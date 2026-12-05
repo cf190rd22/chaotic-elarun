@@ -37072,7 +37072,7 @@
         "race": "Leonin",
         "abilities": {
           "Strength": {
-            "score": 18,
+            "score": 19,
             "mod": 4,
             "_grantScoreBoost": 1
           },
@@ -37087,8 +37087,8 @@
             "_grantScoreBoost": 0
           },
           "Intelligence": {
-            "score": 11,
-            "mod": 0,
+            "score": 12,
+            "mod": 1,
             "_grantScoreBoost": 0
           },
           "Wisdom": {
@@ -37097,16 +37097,16 @@
             "_grantScoreBoost": 0
           },
           "Charisma": {
-            "score": 16,
+            "score": 17,
             "mod": 3,
             "_grantScoreBoost": 0
           }
         },
         "saves": {
-          "Strength": 4,
+          "Strength": 5,
           "Dexterity": 3,
           "Constitution": 4,
-          "Intelligence": 0,
+          "Intelligence": 1,
           "Wisdom": 3,
           "Charisma": 6
         },
@@ -37191,7 +37191,7 @@
             "state": "prof",
             "adv": false,
             "dis": false,
-            "bonus": 3,
+            "bonus": 4,
             "_modeAdv": false,
             "_modeDis": false,
             "_itemDis": false,
@@ -37204,7 +37204,7 @@
             "state": "prof",
             "adv": false,
             "dis": false,
-            "bonus": 7,
+            "bonus": 8,
             "_modeAdv": false,
             "_modeDis": false,
             "_itemDis": false,
@@ -37230,7 +37230,7 @@
             "state": "prof",
             "adv": false,
             "dis": false,
-            "bonus": 3,
+            "bonus": 4,
             "_modeAdv": false,
             "_modeDis": false,
             "_itemDis": false,
@@ -37270,7 +37270,7 @@
             "state": "prof",
             "adv": false,
             "dis": false,
-            "bonus": 3,
+            "bonus": 4,
             "_modeAdv": false,
             "_modeDis": false,
             "_itemDis": false,
@@ -37296,7 +37296,7 @@
             "state": "none",
             "adv": false,
             "dis": false,
-            "bonus": 0,
+            "bonus": 1,
             "_modeAdv": false,
             "_modeDis": false,
             "_itemDis": false,
@@ -37349,7 +37349,7 @@
             "state": "none",
             "adv": false,
             "dis": false,
-            "bonus": 0,
+            "bonus": 1,
             "_modeAdv": false,
             "_modeDis": false,
             "_itemDis": false,
@@ -37401,7 +37401,7 @@
         },
         "passives": {
           "Perception": 13,
-          "Investigation": 13,
+          "Investigation": 14,
           "Insight": 10
         },
         "ac": "13",
@@ -40431,7 +40431,17 @@
         "originName": "Noble",
         "_grantBannerDismissed": [
           189
-        ]
+        ],
+        "_originAsi": {
+          "Strength": 1,
+          "Charisma": 1,
+          "Intelligence": 1
+        },
+        "_originAsiApplied": {
+          "Strength": 1,
+          "Charisma": 1,
+          "Intelligence": 1
+        }
       }
     ],
     "_exportedAt": 1787255886281,
@@ -40479,5 +40489,5 @@
     ]
   },
   "nextId": 401,
-  "_updated": 1796475962949
+  "_updated": 1796480448292
 }

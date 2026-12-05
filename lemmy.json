@@ -18942,7 +18942,9 @@
         "gold": 5947,
         "sp": 0,
         "pp": 50,
-        "_hitDiceUsed": {},
+        "_hitDiceUsed": {
+          "d8": 0
+        },
         "_wasDying": false,
         "_playerNotes": {
           "item:Mac-Fuirmidh Cittern": "<ul><li><br></li></ul>"
@@ -19012,5 +19014,6 @@
     "conditionDescs": {}
   },
   "nextId": 401,
-  "_updated": 1796476798708
+  "_updated": 1796476903630,
+  "_unchanged": true
 }

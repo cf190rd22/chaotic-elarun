@@ -38088,7 +38088,7 @@
             "key": "race_dwarf_stonecunning",
             "label": "Stonecunning",
             "max": 3,
-            "cur": 1,
+            "cur": 2,
             "_trackerType": "boxes",
             "reset": "long",
             "_custom": true,
@@ -38116,7 +38116,7 @@
             "key": "sub_circle_of_the_land_nat.recovery:_cast_circle_spell",
             "label": "Nat.Recovery: Cast Circle Spell",
             "max": 1,
-            "cur": 1,
+            "cur": 0,
             "_trackerType": "boxes",
             "reset": "long",
             "_custom": true,
@@ -38130,7 +38130,7 @@
             "key": "sub_circle_of_the_land_nat.recovery:_recover_spell_slots",
             "label": "Nat.Recovery: Recover Spell Slots",
             "max": 1,
-            "cur": 1,
+            "cur": 0,
             "_trackerType": "boxes",
             "reset": "long",
             "_custom": true,
@@ -43776,7 +43776,9 @@
             "_assigned": true,
             "_subclassSync": true,
             "_syncMinLevel": 3,
-            "group": "Polar Land"
+            "group": "Polar Land",
+            "_freecasted": false,
+            "_singleUsed": false
           },
           {
             "name": "Hold Person",
@@ -43796,7 +43798,9 @@
             "_assigned": true,
             "_subclassSync": true,
             "_syncMinLevel": 3,
-            "group": "Polar Land"
+            "group": "Polar Land",
+            "_freecasted": false,
+            "_singleUsed": false
           },
           {
             "name": "Ray of Frost",
@@ -43815,7 +43819,9 @@
             "_assigned": true,
             "_subclassSync": true,
             "_syncMinLevel": 3,
-            "group": "Polar Land"
+            "group": "Polar Land",
+            "_freecasted": false,
+            "_singleUsed": false
           },
           {
             "name": "Sleet Storm",
@@ -43835,7 +43841,9 @@
             "_assigned": true,
             "_subclassSync": true,
             "_syncMinLevel": 5,
-            "group": "Polar Land"
+            "group": "Polar Land",
+            "_freecasted": false,
+            "_singleUsed": false
           },
           {
             "name": "Ice Storm",
@@ -43854,7 +43862,9 @@
             "_assigned": true,
             "_subclassSync": true,
             "_syncMinLevel": 7,
-            "group": "Polar Land"
+            "group": "Polar Land",
+            "_freecasted": false,
+            "_singleUsed": false
           },
           {
             "name": "Cone of Cold",
@@ -43873,7 +43883,9 @@
             "_assigned": true,
             "_subclassSync": true,
             "_syncMinLevel": 9,
-            "group": "Polar Land"
+            "group": "Polar Land",
+            "_freecasted": false,
+            "_singleUsed": false
           },
           {
             "name": "Misty Step",
@@ -43894,7 +43906,9 @@
             "_syncSourceId": 185,
             "_syncSourceName": "Fey Touched",
             "_freecast": true,
-            "_singleUse": false
+            "_singleUse": false,
+            "_freecasted": false,
+            "_singleUsed": false
           }
         ],
         "_grantImmunities": [],
@@ -44004,10 +44018,8 @@
           "tempHp": 0
         },
         "_slotUsed": {
-          "152-L4": 1,
-          "152-L1": 1,
-          "152-L2": 3,
-          "152-L3": 1
+          "152-L1": 2,
+          "152-L2": 2
         },
         "_collapsedActSubgroups": {},
         "_secCollapsed": {
@@ -44031,8 +44043,8 @@
         "acAdjust": 0,
         "hpAdjust": 0,
         "speedAdjust": 0,
-        "hpCurrent": 16,
-        "hpTemp": 5,
+        "hpCurrent": 59,
+        "hpTemp": 0,
         "_concentratingOn": null,
         "_featAtypes": {
           "feat_258_Chaos: Anchor": "reaction",
@@ -44098,10 +44110,8 @@
         "acEffective": 18,
         "hpMax": 59,
         "_slotUsedCompact": {
-          "1": 1,
-          "2": 3,
-          "3": 1,
-          "4": 1
+          "1": 2,
+          "2": 2
         },
         "_trackersForDm": [
           {
@@ -44172,7 +44182,7 @@
             "key": "race_dwarf_stonecunning",
             "label": "Stonecunning",
             "max": 3,
-            "cur": 1,
+            "cur": 2,
             "_trackerType": "boxes",
             "reset": "long",
             "_custom": true,
@@ -44200,7 +44210,7 @@
             "key": "sub_circle_of_the_land_nat.recovery:_cast_circle_spell",
             "label": "Nat.Recovery: Cast Circle Spell",
             "max": 1,
-            "cur": 1,
+            "cur": 0,
             "_trackerType": "boxes",
             "reset": "long",
             "_custom": true,
@@ -44214,7 +44224,7 @@
             "key": "sub_circle_of_the_land_nat.recovery:_recover_spell_slots",
             "label": "Nat.Recovery: Recover Spell Slots",
             "max": 1,
-            "cur": 1,
+            "cur": 0,
             "_trackerType": "boxes",
             "reset": "long",
             "_custom": true,
@@ -44353,5 +44363,5 @@
     ]
   },
   "nextId": 401,
-  "_updated": 1791647520612
+  "_updated": 1796490880998
 }

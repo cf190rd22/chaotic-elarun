@@ -611,6 +611,8 @@ details.rr-diff > summary::before { content: '▸'; color: var(--muted); } detai
   .statblock .sb-secs .sb-sec { padding-bottom: .9em; }
   .statblock .sb-secs .sb-sec > :last-child { margin-bottom: 0; }
   .statblock .sb-sec .sb-item { break-inside: avoid; }
+  .statblock .sb-keep { break-inside: avoid; -webkit-column-break-inside: avoid; page-break-inside: avoid; }
+  .statblock .sb-secs .sb-sec h3 { break-inside: avoid; -webkit-column-break-after: avoid; }
   .statblock .sb-sec { break-inside: auto; }
 }
 /* Cards style */
@@ -4368,8 +4370,14 @@ function renderOptions(options, anchor) {
 }
 
 function renderSections(sections, { runIn = false, prefix = 'sec', wrap = false } = {}) {
-  const out = sections.map((s, si) => (wrap ? `<div class="sb-sec sb-${slugify(s.heading)}">` : '') + `<h3 data-anchor="${prefix}-${si}">${esc(s.heading)}</h3>` + formatText(s.intro)
-    + s.items.map((it, ii) => {
+  const isTraits = (s) => /^traits$/i.test(String(s && s.heading || '').trim());
+  const out = sections.map((s, si) => {
+    // Stat blocks in two columns: a heading and its first entry are glued together so a column never ends on a bare
+    // heading (Safari ignores "break-after: avoid"). Not for the heading that spans both columns.
+    const spans = wrap && !isTraits(s) && (si === 0 || isTraits(sections[si - 1]));
+    const keep = wrap && runIn && !spans && s.items.length && !s.intro;
+    const head = `<h3 data-anchor="${prefix}-${si}">${esc(s.heading)}</h3>`;
+    const items = s.items.map((it, ii) => {
       Linker.curAnchor = `${prefix}-${si}-${ii}`;
       let html;
       if (runIn) {
@@ -4389,7 +4397,11 @@ function renderSections(sections, { runIn = false, prefix = 'sec', wrap = false 
       }
       Linker.curAnchor = null;
       return html;
-    }).join('') + (wrap ? '</div>' : '')).join('');
+    });
+    return (wrap ? `<div class="sb-sec sb-${slugify(s.heading)}">` : '')
+      + (keep ? `<div class="sb-keep">${head}${items[0]}</div>${items.slice(1).join('')}` : head + formatText(s.intro) + items.join(''))
+      + (wrap ? '</div>' : '');
+  }).join('');
   return wrap ? `<div class="sb-secs">${out}</div>` : out;
 }
 
@@ -6366,7 +6378,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-11-24.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-11.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -7907,7 +7919,7 @@ const FightView = {
     for (const a of extras) {
       let h = [...sb.querySelectorAll('h3')].find((x) => x.textContent.trim().toLowerCase() === a.sec.toLowerCase());
       if (!h) { const w = document.createElement('div'); w.className = `sb-sec sb-${slugify(a.sec)}`; h = document.createElement('h3'); h.textContent = a.sec; w.appendChild(h); (sb.querySelector('.sb-secs') || sb).appendChild(w); }
-      let at = h;
+      let at = h.parentElement && h.parentElement.classList.contains('sb-keep') ? h.parentElement : h;
       while (at.nextElementSibling && at.nextElementSibling.tagName !== 'H3') at = at.nextElementSibling;
       Fmt.sb = true;
       let body;

@@ -18467,6 +18467,30 @@
             "_playerOwned": true,
             "actionType": "reaction",
             "equipped": true
+          },
+          {
+            "name": "Scimitar +1",
+            "subtype": "Scimitar",
+            "effect": "1d6+1",
+            "notes": "Finesse, Light · Melee, Reach 5 ft., Slashing",
+            "desc": "Mastery: Nick\nYou have a +1 bonus to attack and damage rolls made with this magic weapon.",
+            "rarity": "uncommon",
+            "weaponType": "melee",
+            "attackAbility": "STR",
+            "magicBonus": 1,
+            "proficient": false
+          },
+          {
+            "name": "Scimitar +1",
+            "subtype": "Scimitar",
+            "effect": "1d6+1",
+            "notes": "Finesse, Light · Melee, Reach 5 ft., Slashing",
+            "desc": "Mastery: Nick\nYou have a +1 bonus to attack and damage rolls made with this magic weapon.",
+            "rarity": "uncommon",
+            "weaponType": "melee",
+            "attackAbility": "STR",
+            "magicBonus": 1,
+            "proficient": false
           }
         ],
         "_collapsedActSubgroups": {},
@@ -18705,5 +18729,6 @@
     "conditionDescs": {}
   },
   "nextId": 401,
-  "_updated": 1797086061950
+  "_updated": 1797086232775,
+  "_unchanged": true
 }

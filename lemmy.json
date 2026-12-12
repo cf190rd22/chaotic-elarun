@@ -18420,7 +18420,7 @@
         "_secCollapsed": {
           "core": true,
           "saves": true,
-          "skills": false,
+          "skills": true,
           "passives": true,
           "senses": true,
           "defenses": true,
@@ -18452,73 +18452,6 @@
         "conditions": [],
         "items": [
           {
-            "name": "Dream Saber",
-            "subtype": "Scimitar",
-            "effect": "1d6 Slashing",
-            "damage2": "1d4 Psychic",
-            "notes": "Finesse, Light, Nick · Melee, Reach 5ft., Slashing",
-            "desc": "Version: 1\nYou gain a +1 bonus to attack and damage rolls made with this magic weapon, and any creature it hits takes an extra 1d4 psychic damage. When the damage you deal with this weapon would reduce a creature to 0 hit points, you can choose to magically cause it to fall asleep, instead of dealing the damage. The sleeping creature is unconscious for 10 minutes or until it takes damage or someone uses an action to shake or slap it awake. When you cause a creature to fall asleep in this way, you can also force it to make a DC 15 Wisdom saving throw. On a failed save, you immediately learn its surface thoughts and can decide what dreams it has while asleep. Once a creature falls asleep in this way, it is immune to this effect for the next 24 hours.",
-            "attune": "attuned",
-            "actionType": "action",
-            "rarity": "rare",
-            "tags": [],
-            "weaponType": "finesse",
-            "attackAbility": "DEX",
-            "magicBonus": 1,
-            "proficient": false,
-            "_grants": [],
-            "_actionAdjDuration": "",
-            "equipped": true,
-            "damageType": "Slashing"
-          },
-          {
-            "name": "Frostfell Cloak",
-            "subtype": "wondrous item",
-            "desc": "Version: 1\nThis cloak has an icy, geometric pattern of a snowflake inside its warm lining. While wearing the cloak, you have resistance to cold damage and ignore difficult terrain created by ice or snow. As you walk, snowflakes drift behind you and vanish upon touching the ground.\nThe cloak has 5 charges and regains all expended charges daily at dawn. Once on each of your turns while wearing the cloak, you can expend 1, 2, or 3 charges from the cloak (no action required) by forfeiting 10, 20, or 30 feet of your walking speed for that turn, respectively, in order to spin in place instead. If your maximum walking speed is 25 feet, you can choose to forfeit 25 feet instead of 30. As you spin in place, a wave of bitter cold spreads out from the cloak, causing the ground in a 5-foot radius around you to become covered in thick snow. The radius increases by 5 feet for each additional charge you expend, up to 15 feet. Each other creature within the area must make a DC 15 Constitution saving throw or take 1d8 cold damage.\nThe snow is difficult terrain and remains for 1d4 rounds, disappearing at the start of your turn on the round that it would end.",
-            "attune": "attuned",
-            "actionType": "action",
-            "rarity": "rare",
-            "tags": [],
-            "proficient": false,
-            "maxCharges": 5,
-            "chargeReset": "dawn",
-            "_grants": [],
-            "_actionAdjDuration": "",
-            "equipped": true,
-            "damageType": "Cold"
-          },
-          {
-            "name": "Hand Crossbow +1",
-            "subtype": "Hand Crossbow",
-            "effect": "1d6+1",
-            "notes": "Ammunition (Range 30/120; Bolt), Light, Loading · Ranged, Piercing",
-            "desc": "Range: 30/120\nMastery: Vex\nYou have a +1 bonus to attack and damage rolls made with this magic weapon.",
-            "rarity": "uncommon",
-            "weaponType": "ranged",
-            "attackAbility": "DEX",
-            "magicBonus": 1,
-            "proficient": false,
-            "equipped": true,
-            "damageType": "Piercing"
-          },
-          {
-            "name": "Grappling Gun",
-            "subtype": "wondrous item",
-            "desc": "Version:\nA Grappling Gun can shoot a Grappling Hook attached to a rope up to 150 feet, and the hook catches with a successful DC 10 Dexterity (Acrobatics) check.\nAdditionally, if you are falling, you can use a Reaction to shoot the Grappling Gun at an attachable surface to stop your fall. You still must succeed on the check to ensure the Grappling Hook catches on a solid object. On a successful check, you stop your fall.",
-            "rarity": "uncommon",
-            "proficient": false,
-            "equipped": true
-          },
-          {
-            "name": "Hat of Disguise",
-            "subtype": "Wondrous Item",
-            "desc": "While wearing this hat, you can cast the Disguise Self spell. The spell ends if the hat is removed.",
-            "attune": "yes",
-            "rarity": "uncommon",
-            "proficient": false,
-            "equipped": true
-          },
-          {
             "name": "Mac-Fuirmidh Cittern",
             "subtype": "wondrous item",
             "desc": "7 Charges\nBarkskin (2nd) (1 Charge), \nFly (3rd) (1 Charge), \nFog Cloud (1st) (1 Charge), \nProtection from Evil and Good (1st) (1 Charge), \nLevitate (2nd) (1 Charge), \nCure Wounds (1st) (1 Charge), \nInvisibility(2nd) (1 Charge)\n\nAn Instrument of the Bards is superior to an ordinary instrument in every way. Seven types of these instruments exist, each named after a bard college. A creature that attempts to play the instrument without being attuned to it must succeed on a DC 15 Wisdom saving throw or take 2d4 Psychic damage.\nYou can play the Mac-Fuirmidh Cittern to cast one of the following spells: Fly, Invisibility, Levitate, Protection from Evil and Good, Barkskin, Cure Wounds, and Fog Cloud. Once the Mac-Fuirmidh Cittern has been used to cast a spell, it can’t be used to cast that spell again until the next dawn. The spells use your spellcasting ability and spell save DC.",
@@ -18542,194 +18475,6 @@
             "damageType": "Psychic"
           },
           {
-            "name": "Mithral Armor, Half Plate Armor",
-            "subtype": "Half Plate Armor",
-            "effect": "AC 15 + Dex modifier (max 2)",
-            "notes": "Stealth Disadvantage",
-            "desc": "Mithral is a light, flexible metal. Armor made of this substance can be worn under normal clothes. If the armor normally imposes Disadvantage on Dexterity (Stealth) checks or has a Strength requirement, the mithral version of the armor doesn’t.",
-            "rarity": "uncommon",
-            "tags": [],
-            "proficient": false,
-            "_actionAdj": {
-              "ac": ">=15+DEX",
-              "acDur": "",
-              "maxHp": "",
-              "maxHpDur": "",
-              "tempHp": "",
-              "tempHpDur": "",
-              "speed": "",
-              "speedDur": "",
-              "saveDc": "",
-              "saveDcDur": "",
-              "advSkills": [],
-              "advSkillsDur": ""
-            },
-            "_grants": [],
-            "_actionAdjDuration": "",
-            "equipped": true
-          },
-          {
-            "name": "Potion of Healing (Greater)",
-            "subtype": "Potion",
-            "desc": "Charges\nYou regain 4d4 + 4 Hit Points when you drink this potion.\nWhatever its potency, the potion’s red liquid glimmers when agitated.",
-            "rarity": "uncommon",
-            "proficient": false,
-            "equipped": true
-          },
-          {
-            "name": "Acid",
-            "subtype": "Adventuring Gear",
-            "qty": "3",
-            "desc": "When you take the Attack action, you can replace one of your attacks with throwing a vial of Acid. Target one creature or object you can see within 20 feet of yourself. The target must succeed on a Dexterity saving throw (DC 8 plus your Dexterity modifier and Proficiency Bonus) or take 2d6 Acid damage.",
-            "tags": [],
-            "proficient": false,
-            "_grants": [],
-            "_actionAdjDuration": "",
-            "equipped": true,
-            "damageType": "Acid"
-          },
-          {
-            "name": "Cloak of Many Fashions",
-            "subtype": "Wondrous Item",
-            "desc": "While wearing this cloak, you can take a Bonus Action to change the style, color, and apparent quality of the garment. The cloak’s weight doesn’t change. Regardless of its appearance, the cloak can’t be anything but a cloak. Although it can duplicate the appearance of other magic cloaks, it doesn’t gain their magical properties.",
-            "rarity": "common",
-            "proficient": false,
-            "equipped": true
-          },
-          {
-            "name": "Costume",
-            "subtype": "Adventuring Gear",
-            "desc": "While wearing a Costume, you have Advantage on any ability check you make to impersonate the person or type of person it represents.",
-            "proficient": false
-          },
-          {
-            "name": "Dagger",
-            "subtype": "Dagger",
-            "effect": "1d4",
-            "notes": "Finesse, Light, Thrown (Range 20/60) · Melee, Reach 5 ft., Piercing",
-            "desc": "Mastery: Nick",
-            "rarity": "common",
-            "weaponType": "melee",
-            "attackAbility": "STR",
-            "proficient": false,
-            "damageType": "Piercing"
-          },
-          {
-            "name": "Holy Water",
-            "subtype": "Adventuring Gear",
-            "qty": "2",
-            "desc": "When you take the Attack action, you can replace one of your attacks with throwing a flask of Holy Water. Target one creature you can see within 20 feet of yourself. The target must succeed on a Dexterity saving throw (DC 8 plus your Dexterity modifier and Proficiency Bonus) or take 2d8 Radiant damage if it is a Fiend or an Undead.",
-            "tags": [],
-            "proficient": false,
-            "_grants": [],
-            "_actionAdjDuration": "",
-            "equipped": true,
-            "damageType": "Radiant"
-          },
-          {
-            "name": "Mirror",
-            "subtype": "Adventuring Gear",
-            "desc": "A handheld steel Mirror is useful for personal cosmetics but also for peeking around corners and reflecting light as a signal.",
-            "proficient": false
-          },
-          {
-            "name": "Moon-Touched Sword, Scimitar",
-            "subtype": "Scimitar",
-            "effect": "1d6 Slashing",
-            "desc": "In Darkness, the unsheathed blade of this weapon sheds moonlight, creating Bright Light in a 15-foot radius and Dim Light for an additional 15 feet.\nConceptopolis\nMoon-Touched Sword (Rapier)",
-            "actionType": "action",
-            "tags": [],
-            "weaponType": "finesse",
-            "attackAbility": "DEX",
-            "proficient": true,
-            "_grants": [],
-            "_actionAdjDuration": "",
-            "equipped": true,
-            "rarity": "common",
-            "damageType": "Slashing"
-          },
-          {
-            "name": "Perfume",
-            "subtype": "Adventuring Gear",
-            "desc": "Perfume comes in a 4-ounce vial. For 1 hour after applying Perfume to yourself, you have Advantage on Charisma (Persuasion) checks made to influence an Indifferent Humanoid within 5 feet of yourself.",
-            "proficient": false
-          },
-          {
-            "name": "Shortsword",
-            "subtype": "Shortsword",
-            "effect": "1d6",
-            "notes": "Finesse, Light · Melee, Reach 5 ft., Piercing",
-            "desc": "Mastery: Vex",
-            "rarity": "common",
-            "weaponType": "melee",
-            "attackAbility": "STR",
-            "proficient": false,
-            "damageType": "Piercing"
-          },
-          {
-            "name": "Clothes, Traveler's",
-            "subtype": "Adventuring Gear",
-            "desc": "Traveler's Clothes are resilient garments designed for travel in various environments.",
-            "proficient": false
-          },
-          {
-            "name": "Bedroll",
-            "subtype": "Adventuring Gear",
-            "desc": "A Bedroll sleeps one Small or Medium creature. While in a Bedroll, you automatically succeed on saving throws against extreme cold (see the Dungeon Master's Guide).",
-            "proficient": false,
-            "damageType": "Cold"
-          },
-          {
-            "name": "Bell",
-            "subtype": "Adventuring Gear",
-            "desc": "When rung as a Utilize action, a Bell produces a sound that can be heard up to 60 feet away.",
-            "proficient": false
-          },
-          {
-            "name": "Lantern, Bullseye",
-            "subtype": "Adventuring Gear",
-            "desc": "A Bullseye Lantern burns Oil as fuel to cast Bright Light in a 60-foot Cone and Dim Light for an additional 60 feet.",
-            "proficient": false
-          },
-          {
-            "name": "Costume",
-            "subtype": "Adventuring Gear",
-            "desc": "While wearing a Costume, you have Advantage on any ability check you make to impersonate the person or type of person it represents.",
-            "proficient": false
-          },
-          {
-            "name": "Mirror",
-            "subtype": "Adventuring Gear",
-            "desc": "A handheld steel Mirror is useful for personal cosmetics but also for peeking around corners and reflecting light as a signal.",
-            "proficient": false
-          },
-          {
-            "name": "Oil",
-            "subtype": "Adventuring Gear",
-            "desc": "You can douse a creature, object, or space with Oil or use it as fuel, as detailed below.\nDousing a Creature or an Object. When you take the Attack action, you can replace one of your attacks with throwing an Oil flask. Target one creature or object within 20 feet of yourself. The target must succeed on a Dexterity saving throw (DC 8 plus your Dexterity modifier and Proficiency Bonus) or be covered in oil. If the target takes Fire damage before the oil dries (after 1 minute), the target takes an extra 5 Fire damage from burning oil.\nDousing a Space. You can take the Utilize action to pour an Oil flask on level ground to cover a 5-foot-square area within 5 feet of yourself. If lit, the oil burns until the end of the turn 2 rounds from when the oil was lit (or 12 seconds) and deals 5 Fire damage to any creature that enters the area or ends its turn there. A creature can take this damage only once per turn.\nFuel. Oil serves as fuel for Lamps and Lanterns. Once lit, a flask of Oil burns for 6 hours in a Lamp or Lantern. That duration doesn't need to be consecutive; you can extinguish the burning Oil (as a Utilize action) and rekindle it again until it has burned for a total of 6 hours.",
-            "proficient": false,
-            "damageType": "Fire"
-          },
-          {
-            "name": "Rations",
-            "subtype": "Adventuring Gear",
-            "desc": "Rations consist of travel-ready food, including jerky, dried fruit, hardtack, and nuts. See \"Malnutrition\" in the rules glossary for the risks of not eating.",
-            "proficient": false
-          },
-          {
-            "name": "Tinderbox",
-            "subtype": "Adventuring Gear",
-            "desc": "A Tinderbox is a small container holding flint, fire steel, and tinder (usually dry cloth soaked in light oil) used to kindle a fire. Using it to light a Candle, Lamp, Lantern, or Torch—or anything else with exposed fuel—takes a Bonus Action. Lighting any other fire takes 1 minute.",
-            "proficient": false,
-            "damageType": "Fire"
-          },
-          {
-            "name": "Waterskin",
-            "subtype": "Adventuring Gear",
-            "desc": "A Waterskin holds up to 4 pints. If you don’t drink sufficient water, you risk dehydration.",
-            "proficient": false
-          },
-          {
             "name": "Second Fiddle",
             "subtype": "Wondrous Item",
             "desc": "A hand-me-down fiddle that's been enchanted over time by the sheer number of bards to have played it. You have a +3 bonus to Charisma (Performance) checks made with this fiddle. In addition, if you're a bard and are holding the fiddle when a creature other than you who can see and hear you rolls a Bardic Inspiration die, you can use your reaction to play a magical note on the fiddle. When you do, the creature can roll the Bardic Inspiration die again and choose either result. You can use this reaction before or after the creature rolls the Bardic Inspiration die, but before the GM says whether the roll succeeds or fails. Once this property has been used, it can't be used again until the next dawn.",
@@ -18740,54 +18485,6 @@
             "_playerOwned": true,
             "actionType": "reaction",
             "equipped": true
-          },
-          {
-            "name": "Seeker's Compass",
-            "subtype": "Wondrous Item",
-            "desc": "This brass compass has two needles: one large, and one small. The large needle always indicates magnetic north and is unaffected by magical effects that would otherwise mislead it. The small needle remains motionless until activated.  While holding this compass, you can speak its command word as an action to cast the locate object spell from it and activate the smaller needle. This version of the spell has a duration of 1 hour, doesn't require concentration, and causes the smaller needle to indicate the direction of the object located by the spell. If the small needle can't detect the object specified by the spell, it spins wildly for a moment and then becomes motionless again. Once used, this property of the compass can't be used again until the next dawn.",
-            "rarity": "uncommon",
-            "proficient": false,
-            "equipped": true
-          },
-          {
-            "name": "Gossip Earring",
-            "subtype": "Wondrous Item",
-            "desc": "The days of wondering what the socialites across the room are chatting about have come to an end! This brass earring is sculpted into the shape of whispering maidens. Whenever a creature says your name while within 100 feet the earring activates, transmitting the creature’s words as a hushed whisper into your ears until it has gone at least 1 minute without saying your name.",
-            "attune": "yes",
-            "rarity": "rarity: uncommon",
-            "proficient": false
-          },
-          {
-            "name": "Dragon tooth guitar pick",
-            "tags": [],
-            "proficient": false,
-            "_grants": [],
-            "_actionAdjDuration": "",
-            "_playerOwned": true
-          },
-          {
-            "name": "Potions of Healing (varies)",
-            "subtype": "Potion",
-            "desc": "You regain Hit Points when you drink this potion.\nThe number of Hit Points depends on the potion’s rarity, as shown in the table below.Whatever its potency, the potion’s red liquid glimmers when agitated.\n| Potion | HP Regained | Rarity |\n| --- | --- | --- |\n| Potion of Healing | 2d4 + 2 | Common |\n| Potion of Healing (greater) | 4d4 + 4 | Uncommon |\n| Potion of Healing (superior) | 8d4 + 8 | Rare |\n| Potion of Healing (supreme) | 10d4 + 20 | Very Rare |",
-            "proficient": false
-          },
-          {
-            "name": "Potions of Healing (varies)",
-            "subtype": "Potion",
-            "desc": "You regain Hit Points when you drink this potion.\nThe number of Hit Points depends on the potion’s rarity, as shown in the table below.Whatever its potency, the potion’s red liquid glimmers when agitated.\n| Potion | HP Regained | Rarity |\n| --- | --- | --- |\n| Potion of Healing | 2d4 + 2 | Common |\n| Potion of Healing (greater) | 4d4 + 4 | Uncommon |\n| Potion of Healing (superior) | 8d4 + 8 | Rare |\n| Potion of Healing (supreme) | 10d4 + 20 | Very Rare |",
-            "proficient": false
-          },
-          {
-            "name": "Mithral Armor, Plate Armor",
-            "subtype": "Plate Armor",
-            "effect": "AC 18",
-            "desc": "Mithral is a light, flexible metal. Armor made of this substance can be worn under normal clothes. If the armor normally imposes Disadvantage on Dexterity (Stealth) checks or has a Strength requirement, the mithral version of the armor doesn’t.",
-            "rarity": "uncommon",
-            "tags": [],
-            "proficient": false,
-            "_grants": [],
-            "_actionAdjDuration": "",
-            "equipped": false
           }
         ],
         "_collapsedActSubgroups": {},
@@ -19041,6 +18738,6 @@
     "conditionDescs": {}
   },
   "nextId": 401,
-  "_updated": 1797085391230,
+  "_updated": 1797085511261,
   "_unchanged": true
 }

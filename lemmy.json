@@ -13045,7 +13045,7 @@
         "subclassId": 69,
         "classId2": null,
         "subclassId2": null,
-        "level1": 8,
+        "level1": 9,
         "level2": null,
         "raceId": 34,
         "featIds": [
@@ -13054,7 +13054,7 @@
           257,
           216
         ],
-        "level": 8,
+        "level": 9,
         "cls": "Bard",
         "cls2": "",
         "race": "Orc",
@@ -13209,8 +13209,8 @@
             "_grantSources": []
           },
           "History": {
-            "bonus": 3,
-            "state": "prof",
+            "bonus": 6,
+            "state": "exp",
             "adv": false,
             "dis": false,
             "_modeAdv": false,
@@ -13289,7 +13289,7 @@
           "Perception": {
             "bonus": 7,
             "state": "exp",
-            "adv": true,
+            "adv": false,
             "dis": false,
             "_modeAdv": false,
             "_modeDis": false,
@@ -13340,8 +13340,8 @@
             "_grantSources": []
           },
           "Sleight of Hand": {
-            "bonus": 6,
-            "state": "prof",
+            "bonus": 9,
+            "state": "exp",
             "adv": false,
             "dis": false,
             "_modeAdv": false,
@@ -13411,7 +13411,8 @@
           "class_65_Ability Score Improvement_asi": "Scimitar ",
           "feat_188_Heavily Armored_choice": "Constitution ",
           "feat_216_Weapon Master_choice": "Scimitar ",
-          "custom_0_choice": "Entertainer background "
+          "custom_0_choice": "Entertainer background ",
+          "class_65_Expertise_choice": "Sleight of Hand, History "
         },
         "customFeatures": [],
         "spells": [
@@ -18269,13 +18270,30 @@
             "fav": false,
             "used": false,
             "_raceSync": true
+          },
+          {
+            "name": "Potion of Healing",
+            "_fromItem": true,
+            "fav": false,
+            "used": false,
+            "save": "",
+            "kind": "item",
+            "atype": "bonus",
+            "damage": "",
+            "range": "5 ft",
+            "hit": "",
+            "source": "Potion",
+            "effect": "",
+            "notes": "",
+            "desc": "In Party Equipment\nCharges\nThis potion is a magic item. As a Bonus Action, you can drink it or administer it to another creature within 5 feet of yourself. The creature that drinks the magical red fluid in this vial regains 2d4 + 2 Hit Points.",
+            "proficient": false
           }
         ],
         "trackers": [
           {
             "key": "item_charges_frostfell_cloak",
             "label": "Frostfell Cloak Charges",
-            "cur": 0,
+            "cur": 1,
             "max": 5,
             "reset": "dawn",
             "_custom": true,
@@ -18285,7 +18303,7 @@
           {
             "key": "item_charges_mac_fuirmidh_cittern",
             "label": "Mac-Fuirmidh Cittern Charges",
-            "cur": 0,
+            "cur": 3,
             "max": 7,
             "reset": "long",
             "_custom": true,
@@ -18296,7 +18314,7 @@
             "key": "feat_blessing_of_the_elandran_cleric_blessing_of_the_e._cleric",
             "label": "Blessing of the E. Cleric",
             "max": 1,
-            "cur": 0,
+            "cur": 1,
             "_trackerType": "boxes",
             "reset": "long",
             "_custom": true,
@@ -18409,23 +18427,27 @@
           "tempHp": 0
         },
         "_secCollapsed": {
-          "core": false,
-          "saves": false,
+          "core": true,
+          "saves": true,
           "skills": false,
-          "passives": false,
+          "passives": true,
           "senses": true,
           "defenses": true,
-          "feats": false,
-          "languages": false,
-          "proficiencies": false,
+          "feats": true,
+          "languages": true,
+          "proficiencies": true,
           "jump": false,
-          "progression": false,
-          "abilities": false
+          "progression": true,
+          "abilities": true,
+          "quickStats": true
         },
         "_topOpen": false,
         "_autoCalcSkills": true,
         "spellcastingAbility": "CHA",
-        "_slotUsed": {},
+        "_slotUsed": {
+          "399-L2": 3,
+          "399-L4": 1
+        },
         "acAdjust": 0,
         "_panelAcAdj": 0,
         "hpAdjust": 0,
@@ -18433,7 +18455,7 @@
         "_panelSpeedAdj": 0,
         "saveDcAdjust": 0,
         "_panelSaveDcAdj": 0,
-        "hpCurrent": 28,
+        "hpCurrent": 33,
         "hpTemp": 0,
         "_concentratingOn": null,
         "conditions": [],
@@ -18742,8 +18764,7 @@
             "desc": "The days of wondering what the socialites across the room are chatting about have come to an end! This brass earring is sculpted into the shape of whispering maidens. Whenever a creature says your name while within 100 feet the earring activates, transmitting the creature’s words as a hushed whisper into your ears until it has gone at least 1 minute without saying your name.",
             "attune": "yes",
             "rarity": "rarity: uncommon",
-            "proficient": false,
-            "equipped": true
+            "proficient": false
           },
           {
             "name": "Dragon tooth guitar pick",
@@ -18792,6 +18813,7 @@
         "_hideUnassigned": true,
         "_spFiltersCollapsed": false,
         "_collapsedSpLevels": {
+          "0": false,
           "2": false
         },
         "_qsAdjOpen": true,
@@ -18828,12 +18850,16 @@
           "1": 4,
           "2": 3,
           "3": 3,
-          "4": 2
+          "4": 3,
+          "5": 1
         },
         "activeModes": [],
         "acEffective": 18,
         "hpMax": 51,
-        "_slotUsedCompact": {},
+        "_slotUsedCompact": {
+          "2": 3,
+          "4": 1
+        },
         "_featAtypes": {
           "feat_257_Blessing of the Elandran Cleric": "action",
           "custom_5": "feature"
@@ -18850,7 +18876,7 @@
           {
             "key": "item_charges_frostfell_cloak",
             "label": "Frostfell Cloak Charges",
-            "cur": 0,
+            "cur": 1,
             "max": 5,
             "reset": "dawn",
             "_custom": true,
@@ -18860,7 +18886,7 @@
           {
             "key": "item_charges_mac_fuirmidh_cittern",
             "label": "Mac-Fuirmidh Cittern Charges",
-            "cur": 0,
+            "cur": 3,
             "max": 7,
             "reset": "long",
             "_custom": true,
@@ -18871,7 +18897,7 @@
             "key": "feat_blessing_of_the_elandran_cleric_blessing_of_the_e._cleric",
             "label": "Blessing of the E. Cleric",
             "max": 1,
-            "cur": 0,
+            "cur": 1,
             "_trackerType": "boxes",
             "reset": "long",
             "_custom": true,
@@ -19015,5 +19041,6 @@
     "conditionDescs": {}
   },
   "nextId": 401,
-  "_updated": 1797082236081
+  "_updated": 1797082215620,
+  "_unchanged": true
 }

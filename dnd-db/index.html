@@ -6378,7 +6378,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-11.1'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-12.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -8467,28 +8467,30 @@ const Tracker = {
     const amt = m[3] ? Math.round(base * n / 100) : n;
     return Math.max(1, Math.round(sign ? c.max + sign * amt : amt));
   },
+  /** During a fight, changing max HP leaves current HP alone (only trimmed to the new max); before it, an unhurt creature moves with it. */
+  newHp(hp, oldMax, newMax) { return this.st.turn && !this.st.endedAt ? Math.min(hp, newMax) : Math.max(0, hp + (newMax - oldMax)); },
   async editMax(c) {
     if (c.horde) {
       const v = await askText(`HP of each ${esc(this.baseName(c))}`, String(c.horde.each), 'Changes every creature in the group by the same amount.');
       const n = parseInt(v, 10);
-      if (n > 0) { const d = n - c.horde.each; c.horde.each = n; c.horde.hps = c.horde.hps.map((h) => (h > 0 ? Math.max(1, Math.min(n, h + d)) : 0)); c.hp = c.horde.hps.reduce((x, y) => x + y, 0); c.max = n * c.horde.hps.length; this.save(); this.render(); }
+      if (n > 0) { const d = n - c.horde.each; c.horde.each = n; c.horde.hps = c.horde.hps.map((h) => (h > 0 ? Math.max(1, Math.min(n, this.st.turn && !this.st.endedAt ? h : h + d)) : 0)); c.hp = c.horde.hps.reduce((x, y) => x + y, 0); c.max = n * c.horde.hps.length; this.save(); this.render(); }
       return;
     }
     const kind = this.monsters().filter((x) => this.baseName(x) === this.baseName(c));
     const ok = await ask(`Max HP: ${esc(this.nameOf(c))}`,
       `<div class="abf"><label class="abf-wide">New max HP <input id="mxVal" value="${c.max}" autocomplete="off" inputmode="text"></label>`
-      + `<p class="hint abf-wide">Type a number (60), a change (+10, −10) or a percentage of the stat block’s ${c.base} HP (50%, +20%). Current HP moves by the same amount.</p>`
+      + `<p class="hint abf-wide">Type a number (60), a change (+10, −10) or a percentage of the stat block’s ${c.base} HP (50%, +20%). ${this.st.turn && !this.st.endedAt ? 'Current HP stays as it is (mid-fight).' : 'Current HP moves by the same amount.'}</p>`
       + (kind.length > 1 ? `<label class="abf-wide"><input type="checkbox" id="mxAll"> All ${kind.length} ${esc(this.baseName(c))}</label>` : '') + '</div>',
       [{ label: 'Cancel', value: null }, { label: 'Set', value: true, kind: 'primary' }]);
     if (!ok) return;
     const v = $('#mxVal')?.value, who = $('#mxAll')?.checked ? kind : [c];
     let n = 0;
-    for (const x of who) { const nm = this.maxFrom(v, x); if (nm === null) continue; x.hp = Math.max(0, x.hp + (nm - x.max)); x.max = nm; n++; }
+    for (const x of who) { const nm = this.maxFrom(v, x); if (nm === null) continue; x.hp = this.newHp(x.hp, x.max, nm); x.max = nm; n++; }
     if (!n) { toast('Use a number like 60, +10 or 50%', 'warn'); return; }
     this.save(); this.render();
   },
   setPct(members, pct) {
-    for (const c of members) { const nm = Math.max(1, Math.round(c.base * (1 + pct / 100))); c.hp = Math.max(0, c.hp + (nm - c.max)); c.max = nm; }
+    for (const c of members) { const nm = Math.max(1, Math.round(c.base * (1 + pct / 100))); c.hp = this.newHp(c.hp, c.max, nm); c.max = nm; }
   },
   jumpTo(cid) {
     const c = this.st.list.find((x) => x.cid === cid);

@@ -18418,7 +18418,7 @@
           "jump": false,
           "progression": true,
           "abilities": true,
-          "quickStats": true
+          "quickStats": false
         },
         "_topOpen": false,
         "_autoCalcSkills": true,
@@ -19020,6 +19020,6 @@
     "conditionDescs": {}
   },
   "nextId": 401,
-  "_updated": 1797082335656,
+  "_updated": 1797082455650,
   "_unchanged": true
 }

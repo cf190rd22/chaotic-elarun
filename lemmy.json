@@ -17578,52 +17578,6 @@
         ],
         "actions": [
           {
-            "name": "Dream Saber",
-            "kind": "weapon",
-            "_fromItem": true,
-            "atype": "action",
-            "source": "Scimitar",
-            "hit": "",
-            "damage": "1d6 Slashing",
-            "range": "",
-            "magicBonus": 1,
-            "weaponType": "finesse",
-            "attackAbility": "DEX",
-            "save": "DC 15 Wis",
-            "effect": "1d6 Slashing",
-            "notes": "Finesse, Light, Nick · Melee, Reach 5ft., Slashing",
-            "desc": "Version: 1\nYou gain a +1 bonus to attack and damage rolls made with this magic weapon, and any creature it hits takes an extra 1d4 psychic damage. When the damage you deal with this weapon would reduce a creature to 0 hit points, you can choose to magically cause it to fall asleep, instead of dealing the damage. The sleeping creature is unconscious for 10 minutes or until it takes damage or someone uses an action to shake or slap it awake. When you cause a creature to fall asleep in this way, you can also force it to make a DC 15 Wisdom saving throw. On a failed save, you immediately learn its surface thoughts and can decide what dreams it has while asleep. Once a creature falls asleep in this way, it is immune to this effect for the next 24 hours.",
-            "fav": true,
-            "used": false,
-            "proficient": false,
-            "_grants": [],
-            "_onRestTriggers": [],
-            "_playerSetMode": false,
-            "damage2": "1d4 Psychic",
-            "damageType": "Slashing",
-            "_flag": false
-          },
-          {
-            "name": "Frostfell Cloak",
-            "_fromItem": true,
-            "fav": false,
-            "used": false,
-            "save": "",
-            "kind": "item",
-            "atype": "action",
-            "damage": "",
-            "range": "",
-            "hit": "",
-            "source": "wondrous item",
-            "effect": "",
-            "notes": "",
-            "desc": "Version: 1\nThis cloak has an icy, geometric pattern of a snowflake inside its warm lining. While wearing the cloak, you have resistance to cold damage and ignore difficult terrain created by ice or snow. As you walk, snowflakes drift behind you and vanish upon touching the ground.\nThe cloak has 5 charges and regains all expended charges daily at dawn. Once on each of your turns while wearing the cloak, you can expend 1, 2, or 3 charges from the cloak (no action required) by forfeiting 10, 20, or 30 feet of your walking speed for that turn, respectively, in order to spin in place instead. If your maximum walking speed is 25 feet, you can choose to forfeit 25 feet instead of 30. As you spin in place, a wave of bitter cold spreads out from the cloak, causing the ground in a 5-foot radius around you to become covered in thick snow. The radius increases by 5 feet for each additional charge you expend, up to 15 feet. Each other creature within the area must make a DC 15 Constitution saving throw or take 1d8 cold damage.\nThe snow is difficult terrain and remains for 1d4 rounds, disappearing at the start of your turn on the round that it would end.",
-            "proficient": false,
-            "_linkedTracker": "item_charges_frostfell_cloak",
-            "_linkedTrackerLabel": "Frostfell Cloak Charges",
-            "damageType": "Cold"
-          },
-          {
             "name": "Mac-Fuirmidh Cittern",
             "_fromItem": true,
             "fav": false,
@@ -17929,20 +17883,6 @@
             "used": false
           },
           {
-            "name": "Fount of Moonlight",
-            "kind": "spell",
-            "atype": "action",
-            "source": "Evocation",
-            "hit": "CON",
-            "damage": "2d6 Radiant · Blinded",
-            "range": "Self",
-            "save": "",
-            "notes": "Concentration, up to 10 min",
-            "desc": "A cool light wreathes your body for the duration, emitting Bright Light in a 20-foot radius and Dim Light for an additional 20 feet.\nUntil the spell ends, you have Resistance to Radiant damage, and your melee attacks deal an extra 2d6 Radiant damage on a hit.\nIn addition, immediately after you take damage from a creature you can see within 60 feet of yourself, you can take a Reaction to force the creature to make a Constitution saving throw. On a failed save, the creature has the Blinded condition until the end of your next turn.",
-            "fav": false,
-            "used": false
-          },
-          {
             "name": "Chaos: Gust",
             "_libName": "Chaos: Gust",
             "kind": "feat",
@@ -17994,29 +17934,6 @@
             "desc": "You teleport yourself to an unoccupied space you can see within range. Immediately after you disappear, a thunderous boom sounds, and each creature within 10 feet of the space you left must make a Constitution saving throw, taking 3d10 thunder damage on a failed save, or half as much damage on a successful one. The thunder can be heard from up to 300 feet away.\nYou can bring along objects as long as their weight doesn't exceed what you can carry. You can also teleport one willing creature of your size or smaller who is carrying gear up to its carrying capacity. The creature must be within 5 feet of you when you cast this spell, and there must be an unoccupied space within 5 feet of your destination space for the creature to appear in; otherwise, the creature is left behind.",
             "fav": false,
             "used": false
-          },
-          {
-            "name": "Moon-Touched Sword, Scimitar",
-            "_fromItem": true,
-            "fav": true,
-            "used": false,
-            "save": "",
-            "kind": "weapon",
-            "atype": "action",
-            "damage": "1d6 Slashing",
-            "range": "",
-            "hit": "",
-            "source": "Scimitar",
-            "effect": "1d6 Slashing",
-            "notes": "",
-            "desc": "In Darkness, the unsheathed blade of this weapon sheds moonlight, creating Bright Light in a 15-foot radius and Dim Light for an additional 15 feet.\nConceptopolis\nMoon-Touched Sword (Rapier)",
-            "weaponType": "finesse",
-            "proficient": true,
-            "_grants": [],
-            "_onRestTriggers": [],
-            "_playerSetMode": false,
-            "attackAbility": "DEX",
-            "damageType": "Slashing"
           },
           {
             "name": "Second Fiddle",
@@ -18263,23 +18180,6 @@
             "fav": false,
             "used": false,
             "_raceSync": true
-          },
-          {
-            "name": "Potion of Healing",
-            "_fromItem": true,
-            "fav": false,
-            "used": false,
-            "save": "",
-            "kind": "item",
-            "atype": "bonus",
-            "damage": "",
-            "range": "5 ft",
-            "hit": "",
-            "source": "Potion",
-            "effect": "",
-            "notes": "",
-            "desc": "In Party Equipment\nCharges\nThis potion is a magic item. As a Bonus Action, you can drink it or administer it to another creature within 5 feet of yourself. The creature that drinks the magical red fluid in this vial regains 2d4 + 2 Hit Points.",
-            "proficient": false
           }
         ],
         "trackers": [
@@ -18491,6 +18391,16 @@
             "attackAbility": "STR",
             "magicBonus": 1,
             "proficient": false
+          },
+          {
+            "name": "Armor +1, Studded Leather Armor",
+            "subtype": "Studded Leather Armor",
+            "effect": "AC 12 + Dex modifier +1",
+            "desc": "You have a bonus to Armor Class while wearing this armor. The bonus is determined by its rarity.",
+            "rarity": "rare",
+            "magicBonus": 1,
+            "proficient": false,
+            "equipped": true
           }
         ],
         "_collapsedActSubgroups": {},
@@ -18729,6 +18639,6 @@
     "conditionDescs": {}
   },
   "nextId": 401,
-  "_updated": 1797086232775,
+  "_updated": 1797086352163,
   "_unchanged": true
 }

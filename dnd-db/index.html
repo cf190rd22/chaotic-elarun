@@ -536,6 +536,7 @@ details.rr-diff > summary::before { content: '▸'; color: var(--muted); } detai
 .tr-conds { display: inline-flex; gap: 3px; flex-wrap: nowrap; flex: 0 1 auto; overflow: hidden; }
 .tr-table .tr-cond { width: auto !important; height: 22px; min-height: 0; padding: 0 6px !important; border-radius: 11px; font-size: 11px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, #9333ea 16%, var(--panel)); border: 1px solid color-mix(in srgb, #9333ea 40%, transparent); color: inherit; }
 .tr-table .tr-cond small { font-weight: 400; opacity: .8; }
+.tr-table .tr-cond { overflow: hidden; text-overflow: ellipsis; min-width: 34px; max-width: 170px; flex-shrink: 1; }
 .tr-table .tr-cond.c-exh { background: color-mix(in srgb, #b45309 18%, var(--panel)); border-color: color-mix(in srgb, #b45309 45%, transparent); }
 .tr-table .tr-cond.c-prone, .tr-table .tr-cond.c-grappled, .tr-table .tr-cond.c-restrained { background: color-mix(in srgb, #2563eb 15%, var(--panel)); border-color: color-mix(in srgb, #2563eb 40%, transparent); }
 .tr-table .tr-condadd { width: 26px !important; height: 22px; min-height: 0; padding: 0 !important; font-size: 11px; opacity: .6; border-style: dashed; }
@@ -975,6 +976,14 @@ a.xref:hover { text-decoration-style: solid; }
 .peek-t { font: 600 16px var(--serif); }
 .peek .d-sub { font-size: 13px; margin: 2px 0 6px; }
 .peek-b { color: var(--text); margin-bottom: 4px; }
+.peek.peek-cond { width: min(420px, 92vw); max-height: 80vh; overflow: hidden; border-color: color-mix(in srgb, #9333ea 45%, var(--border)); }
+.peek-meta { font-size: 13px; margin: 3px 0 6px; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, #9333ea 10%, var(--panel)); }
+.peek-rules { font-size: 13px; line-height: 1.45; }
+.peek-rules p { margin: 0 0 5px; }
+.peek-rules ul { margin: 0 0 5px; padding-left: 18px; }
+.peek-sub { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .75; margin-bottom: 4px; }
+.peek-one + .peek-one { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 6px; }
+.peek-one .peek-meta { margin: 2px 0 3px; }
 details.refs { margin: 0 0 8px; }
 details.refs > summary { font-weight: 600; margin: 6px 0; }
 .answer { position: relative; padding-left: 30px; }
@@ -4988,12 +4997,21 @@ const Peek = {
     });
   },
   show(a) {
+    if (/^(cond|conds|exh)$/.test(a.dataset.peek || '')) {
+      const html = Conds.peekHtml(a);
+      if (!html) return;
+      this.el.innerHTML = html; this.el.classList.add('peek-cond'); this.place(a); return;
+    }
+    this.el.classList.remove('peek-cond');
     const e = App.entries.get(a.dataset.open);
     if (!e) return;
     const t = Types.get(e.type);
     const body = e.text || Object.entries(e.fields).map(([k, v]) => k + ': ' + v).join(' · ');
     this.el.innerHTML = `<div class="peek-t">${esc(e.name)}</div><div class="d-sub" style="--h:${t.hue}">${esc(subtitleOf(e) || t.label)}</div>
       <div class="peek-b">${esc(body.slice(0, 320))}${body.length > 320 ? '…' : ''}</div><div class="hint">Click to open</div>`;
+    this.place(a);
+  },
+  place(a) {
     const r = a.getBoundingClientRect();
     this.el.hidden = false;
     const w = this.el.offsetWidth, h = this.el.offsetHeight;
@@ -6378,7 +6396,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-12.1'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-12.2'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -7620,8 +7638,8 @@ const Conds = {
   rowForPc(pid) { return Tracker.st.list.find((x) => x.kind === 'pc' && x.pid === pid); },
   chipsHtml(c) {
     const lst = this.of(c);
-    return `<span class="tr-conds">${lst.map((k, i) => `<button class="tr-cond c-${esc(k.n.toLowerCase())}" data-tr="condrm" data-cid="${c.cid}" data-i="${i}" title="${esc(this.EFFECT[k.n] || k.n)}${k.note ? ' · ' + esc(k.note) : ''}${k.until ? ' · ends ' + esc(this.untilText(k.until)) : ''}. Tap to remove">${esc(k.n)}${k.note ? ` <small>${esc(k.note)}</small>` : ''}${k.until ? ' ⏳' : ''}</button>`).join('')}`
-      + (c.exh ? `<button class="tr-cond c-exh" data-tr="cond" data-cid="${c.cid}" title="Exhaustion ${c.exh}: −${2 * c.exh} to d20 tests, speed −${5 * c.exh} ft (2024). Tap to change">Exh ${c.exh}</button>` : '')
+    return `<span class="tr-conds">${lst.map((k, i) => `<button class="tr-cond c-${esc(k.n.toLowerCase())}" data-tr="condrm" data-cid="${c.cid}" data-i="${i}" data-peek="cond" aria-label="${esc(k.n)}${k.note ? ' (' + esc(k.note) + ')' : ''}. Tap to remove">${esc(k.n)}${k.note ? ` <small>${esc(k.note)}</small>` : ''}${k.until ? ' ⏳' : ''}</button>`).join('')}`
+      + (c.exh ? `<button class="tr-cond c-exh" data-tr="cond" data-cid="${c.cid}" data-peek="exh" aria-label="Exhaustion ${c.exh}. Tap to change">Exh ${c.exh}</button>` : '')
       + '</span>'; // add / change is the ◎ by the name
   },
   /** A small badge by the name, so a row with conditions shows even when the notes column is off-screen. */
@@ -7629,7 +7647,40 @@ const Conds = {
     const n = this.of(c).length;
     if (!n && !c.exh) return `<button class="tr-cbadge none" data-tr="cond" data-cid="${c.cid}" title="Add a condition or exhaustion" aria-label="Conditions">◎</button>`;
     const t = [...this.of(c).map((k) => k.n), ...(c.exh ? ['Exhaustion ' + c.exh] : [])].join(', ');
-    return `<button class="tr-cbadge" data-tr="cond" data-cid="${c.cid}" title="${esc(t)}. Tap to change" aria-label="Conditions: ${esc(t)}">◎${n + (c.exh ? 1 : 0) > 1 ? n + (c.exh ? 1 : 0) : ''}</button>`;
+    return `<button class="tr-cbadge" data-tr="cond" data-cid="${c.cid}" data-peek="conds" aria-label="Conditions: ${esc(t)}">◎${n + (c.exh ? 1 : 0) > 1 ? n + (c.exh ? 1 : 0) : ''}</button>`;
+  },
+  /** The condition's own entry in the library (2024 glossary "Prone [Condition]" or a rule with Category: Condition), if imported. */
+  entry(n) {
+    const want = fold(n).replace(/paralysed/, 'paralyzed');
+    for (const e of App.entries.values()) {
+      if (e.type !== 'condition' && !(e.fields && /condition/i.test(e.fields.Category || ''))) continue;
+      if (fold(e.name).replace(/\s*\[.*$/, '').replace(/paralysed/, 'paralyzed').trim() === want) return e;
+    }
+    return null;
+  },
+  /** Hover card for one condition on a creature: its rules, the note and when it ends. */
+  cardHtml(c, k, full) {
+    const e = this.entry(k.n);
+    const meta = [k.note ? `<b>Note:</b> ${esc(k.note)}` : '', k.until ? `<b>Ends:</b> ${esc(this.untilText(k.until))}` : '<b>Ends:</b> when removed'].filter(Boolean).join('<br>');
+    const rules = e && e.text ? `<div class="peek-rules">${formatText(full ? e.text : e.text.slice(0, 700) + (e.text.length > 700 ? '…' : ''))}</div>` : `<div class="peek-b">${esc((this.EFFECT[k.n] || '').replace(/^./, (m) => m.toUpperCase()))}.</div>`;
+    return `<div class="peek-t">${esc(k.n)}</div><div class="peek-meta">${meta}</div>${rules}`;
+  },
+  exhHtml(c) {
+    const e = this.entry('Exhaustion');
+    return `<div class="peek-t">Exhaustion ${c.exh}</div><div class="peek-meta"><b>Now:</b> −${2 * c.exh} to d20 tests, speed −${5 * c.exh} ft${c.exh >= 6 ? '; level 6 is death' : ''}</div>`
+      + (e && e.text ? `<div class="peek-rules">${formatText(e.text.slice(0, 600) + (e.text.length > 600 ? '…' : ''))}</div>` : '<div class="peek-b">Each level: −2 to d20 tests and −5 ft speed (2024). A long rest removes one level; level 6 kills.</div>');
+  },
+  /** Hover text for a chip or badge; null if there is nothing to show. */
+  peekHtml(a) {
+    const c = Tracker.st.list.find((x) => x.cid === a.dataset.cid);
+    if (!c) return null;
+    const kind = a.dataset.peek;
+    if (kind === 'cond') { const k = this.of(c)[+a.dataset.i]; return k ? this.cardHtml(c, k, true) + '<div class="hint">Tap to remove</div>' : null; }
+    if (kind === 'exh') return c.exh ? this.exhHtml(c) + '<div class="hint">Tap to change</div>' : null;
+    const lst = this.of(c);
+    if (!lst.length && !c.exh) return '<div class="peek-t">No conditions</div><div class="hint">Tap to add a condition or exhaustion</div>';
+    return `<div class="peek-sub">${esc(Tracker.nameOf(c))}</div>` + lst.map((k) => `<div class="peek-one"><div class="peek-t">${esc(k.n)}</div><div class="peek-meta">${k.note ? `<b>Note:</b> ${esc(k.note)} · ` : ''}<b>Ends:</b> ${k.until ? esc(this.untilText(k.until)) : 'when removed'}</div><div class="peek-b">${esc((this.EFFECT[k.n] || '').replace(/^./, (m) => m.toUpperCase()))}.</div></div>`).join('')
+      + (c.exh ? `<div class="peek-one"><div class="peek-t">Exhaustion ${c.exh}</div><div class="peek-b">−${2 * c.exh} to d20 tests, speed −${5 * c.exh} ft.</div></div>` : '') + '<div class="hint">Tap to change</div>';
   },
   untilText(u) { const w = Tracker.st.list.find((x) => x.cid === u.cid); return `${u.at === 'start' ? 'start' : 'end'} of ${w ? Tracker.nameOf(w) : 'its'}’s next turn`; },
   async edit(c) {
@@ -7899,7 +7950,7 @@ const FightView = {
     const grp = Tracker.chunk(c);
     const hordeAtk = c.horde ? `<label class="fv-hatk" title="How many of the group attack (those in reach)">Attackers <input data-fv-hatk data-cid="${c.cid}" inputmode="numeric" value="${Math.min(Tracker.alive(c), c.hordeAtk || Tracker.alive(c))}"> of ${Tracker.alive(c)}</label>` : '';
     const grpSeg = c.horde ? hordeAtk : grp.length > 1 && c.cid === Tracker.st.turn ? `<span class="rr-seg rr-mini" role="group" aria-label="Roll for"><button data-fv="grp" data-v="one" class="${Tracker.st.groupRoll ? '' : 'on'}">This one</button><button data-fv="grp" data-v="all" class="${Tracker.st.groupRoll ? 'on' : ''}">All ${grp.length}</button></span>` : '';
-    return `${Remind.html(c)}<div class="fv-bar"><div class="fv-ctl"><b class="fv-who">${c.cid === Tracker.st.turn ? '▶ ' : ''}${esc(Tracker.nameOf(c))}</b><span class="hint">${c.hp}/${c.max} HP</span><button class="fv-cond" data-fv="cond" data-cid="${c.cid}" title="Conditions and exhaustion">◎ ${Conds.of(c).length || c.exh ? esc([...Conds.of(c).map((k) => k.n), ...(c.exh ? ['Exh ' + c.exh] : [])].join(', ')) : 'Conditions'}</button>${tsel}${Roller.modeHtml(c.mode, `data-fv="mode" data-cid="${c.cid}"`)}${grpSeg}</div>`
+    return `${Remind.html(c)}<div class="fv-bar"><div class="fv-ctl"><b class="fv-who">${c.cid === Tracker.st.turn ? '▶ ' : ''}${esc(Tracker.nameOf(c))}</b><span class="hint">${c.hp}/${c.max} HP</span><button class="fv-cond" data-fv="cond" data-cid="${c.cid}" data-peek="conds">◎ ${Conds.of(c).length || c.exh ? esc([...Conds.of(c).map((k) => k.n), ...(c.exh ? ['Exh ' + c.exh] : [])].join(', ')) : 'Conditions'}</button>${tsel}${Roller.modeHtml(c.mode, `data-fv="mode" data-cid="${c.cid}"`)}${grpSeg}</div>`
       + `<div class="fv-ctl">${this.scopeHtml(c, 'data-fv')}<button class="linkish" data-fv="xadd">+ Add an ability, spell or power</button>${Abilities.known(e.id).length ? '<button class="linkish" data-fv="swap">⇄ Swap a spell</button>' : ''}</div>`
       + GroupSave.html(c, 'data-fv')
       + this.swapsHtml(e, c) + '</div>';
@@ -8280,7 +8331,7 @@ const Tracker = {
     const recent = mine.length ? `<details class="tr-recent" data-keep="trRecent"${Keep.open('trRecent', true) ? ' open' : ''}><summary>Rolls this fight (${mine.length})</summary>${mine.slice(0, 3).map((r) => Roller.resultHtml(r)).join('')}</details>` : '';
     const grp = this.chunk(c);
     const grpSeg = grp.length > 1 ? `<span class="rr-seg rr-mini" role="group" aria-label="Roll for"><button data-tr="grp" data-v="one" class="${this.st.groupRoll ? '' : 'on'}">This one</button><button data-tr="grp" data-v="all" class="${this.st.groupRoll ? 'on' : ''}" title="Roll attacks for every ${esc(this.baseName(c))} on this initiative">All ${grp.length}</button></span>` : '';
-    return `<div class="tr-active"><div class="tr-ah"><b>${esc(this.nameOf(c))}’s turn</b> <button class="fv-cond" data-tr="cond" data-cid="${c.cid}" title="Conditions and exhaustion">◎ ${Conds.of(c).length || c.exh ? esc([...Conds.of(c).map((k) => k.n), ...(c.exh ? ['Exh ' + c.exh] : [])].join(', ')) : 'Conditions'}</button> ${tsel}${Roller.modeHtml(c.mode, `data-tr="mode" data-cid="${c.cid}"`)}${grpSeg}</div>`
+    return `<div class="tr-active"><div class="tr-ah"><b>${esc(this.nameOf(c))}’s turn</b> <button class="fv-cond" data-tr="cond" data-cid="${c.cid}" data-peek="conds">◎ ${Conds.of(c).length || c.exh ? esc([...Conds.of(c).map((k) => k.n), ...(c.exh ? ['Exh ' + c.exh] : [])].join(', ')) : 'Conditions'}</button> ${tsel}${Roller.modeHtml(c.mode, `data-tr="mode" data-cid="${c.cid}"`)}${grpSeg}</div>`
       + saves + (rows || '<div class="rr-note">No attacks or saves in its stat block.</div>') + GroupSave.html(c, 'data-tr')
       + `<div class="tr-addab">${FightView.scopeHtml(c, 'data-tr')}<button class="linkish" data-tr="xadd" data-cid="${c.cid}" data-name="${esc(c.bname)}">+ Add an ability, spell or power</button></div>${recent}</div>`;
   },

@@ -18418,19 +18418,7 @@
         "_hideAdjHighlight": false,
         "_hideUnassigned": true,
         "_spFiltersCollapsed": true,
-        "_collapsedSpLevels": {
-          "0": true,
-          "1": true,
-          "2": true,
-          "3": true,
-          "4": false,
-          "5": false,
-          "6": true,
-          "7": true,
-          "8": true,
-          "9": true,
-          "20": true
-        },
+        "_collapsedSpLevels": {},
         "_qsAdjOpen": false,
         "_restNotesOpen": false,
         "shortRestNotes": "+ Give Inspiration",
@@ -18641,6 +18629,6 @@
     "conditionDescs": {}
   },
   "nextId": 401,
-  "_updated": 1797086789201,
+  "_updated": 1797086849193,
   "_unchanged": true
 }

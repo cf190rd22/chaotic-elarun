@@ -16025,27 +16025,6 @@
             "_singleUsed": false
           },
           {
-            "name": "Fount of Moonlight",
-            "level": 4,
-            "school": "Evocation",
-            "time": "A",
-            "range": "Self",
-            "components": "V, S",
-            "duration": "Concentration, up to 10 min",
-            "hit": "CON",
-            "effect": "2d6 Radiant · Blinded",
-            "desc": "A cool light wreathes your body for the duration, emitting Bright Light in a 20-foot radius and Dim Light for an additional 20 feet.\nUntil the spell ends, you have Resistance to Radiant damage, and your melee attacks deal an extra 2d6 Radiant damage on a hit.\nIn addition, immediately after you take damage from a creature you can see within 60 feet of yourself, you can take a Reaction to force the creature to make a Constitution saving throw. On a failed save, the creature has the Blinded condition until the end of your next turn.",
-            "concentration": true,
-            "area": "",
-            "source": "Bard",
-            "_sourceBook": "PHB",
-            "_assigned": true,
-            "_classListImport": true,
-            "_syncSourceId": 65,
-            "_freecasted": false,
-            "_singleUsed": false
-          },
-          {
             "name": "Freedom of Movement",
             "level": 4,
             "school": "Abjuration",
@@ -19041,6 +19020,6 @@
     "conditionDescs": {}
   },
   "nextId": 401,
-  "_updated": 1797082215620,
+  "_updated": 1797082335656,
   "_unchanged": true
 }

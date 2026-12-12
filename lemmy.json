@@ -13385,7 +13385,7 @@
           "Insight": 14
         },
         "ac": "13",
-        "hp": "51",
+        "hp": "57",
         "speed": "30ft",
         "initiative": "+3",
         "profBonus": "+3",
@@ -16737,7 +16737,9 @@
             "concentration": true,
             "area": "10ft Emanation",
             "hit": "WIS",
-            "effect": "4d6 Psychic, WIS Save"
+            "effect": "4d6 Psychic, WIS Save",
+            "_freecasted": false,
+            "_singleUsed": false
           },
           {
             "name": "Yolande’s Regal Presence",
@@ -18284,7 +18286,7 @@
           {
             "key": "item_charges_frostfell_cloak",
             "label": "Frostfell Cloak Charges",
-            "cur": 1,
+            "cur": 0,
             "max": 5,
             "reset": "dawn",
             "_custom": true,
@@ -18294,7 +18296,7 @@
           {
             "key": "item_charges_mac_fuirmidh_cittern",
             "label": "Mac-Fuirmidh Cittern Charges",
-            "cur": 3,
+            "cur": 0,
             "max": 7,
             "reset": "long",
             "_custom": true,
@@ -18305,7 +18307,7 @@
             "key": "feat_blessing_of_the_elandran_cleric_blessing_of_the_e._cleric",
             "label": "Blessing of the E. Cleric",
             "max": 1,
-            "cur": 1,
+            "cur": 0,
             "_trackerType": "boxes",
             "reset": "long",
             "_custom": true,
@@ -18316,7 +18318,7 @@
             "key": "_custom_1786797585106",
             "label": "Portent dice",
             "max": 20,
-            "cur": 0,
+            "cur": 20,
             "reset": "long",
             "_custom": true,
             "_trackerType": "hp"
@@ -18393,14 +18395,7 @@
         "_grantFlatBonusDC": 0,
         "_grantFlatBonusMaxHp": 0,
         "_grantSourcesSpeed": [],
-        "_grantSourcesAC": [
-          {
-            "src": "Mithral Armor, Half Plate Armor",
-            "val": 5,
-            "_tab": "item",
-            "_id": "itrow-399-6"
-          }
-        ],
+        "_grantSourcesAC": [],
         "_grantSourcesInit": [],
         "_grantSourcesDC": [],
         "_grantSourcesHit": [],
@@ -18411,34 +18406,31 @@
         "_modeAdvAttackActive": false,
         "_modeAdvInitiativeActive": false,
         "_passiveItemAdj": {
-          "ac": 5,
+          "ac": 0,
           "speed": 0,
           "saveDc": 0,
           "maxHp": 0,
           "tempHp": 0
         },
         "_secCollapsed": {
-          "core": true,
-          "saves": true,
-          "skills": true,
-          "passives": true,
-          "senses": true,
-          "defenses": true,
-          "feats": true,
-          "languages": true,
-          "proficiencies": true,
+          "core": false,
+          "saves": false,
+          "skills": false,
+          "passives": false,
+          "senses": false,
+          "defenses": false,
+          "feats": false,
+          "languages": false,
+          "proficiencies": false,
           "jump": false,
-          "progression": true,
-          "abilities": true,
+          "progression": false,
+          "abilities": false,
           "quickStats": false
         },
         "_topOpen": false,
         "_autoCalcSkills": true,
         "spellcastingAbility": "CHA",
-        "_slotUsed": {
-          "399-L2": 3,
-          "399-L4": 1
-        },
+        "_slotUsed": {},
         "acAdjust": 0,
         "_panelAcAdj": 0,
         "hpAdjust": 0,
@@ -18446,7 +18438,7 @@
         "_panelSpeedAdj": 0,
         "saveDcAdjust": 0,
         "_panelSaveDcAdj": 0,
-        "hpCurrent": 33,
+        "hpCurrent": 57,
         "hpTemp": 0,
         "_concentratingOn": null,
         "conditions": [],
@@ -18513,7 +18505,7 @@
           "9": true,
           "20": true
         },
-        "_qsAdjOpen": true,
+        "_qsAdjOpen": false,
         "_restNotesOpen": false,
         "shortRestNotes": "+ Give Inspiration",
         "longRestNotes": "+ Give Inspiration",
@@ -18551,12 +18543,9 @@
           "5": 1
         },
         "activeModes": [],
-        "acEffective": 18,
-        "hpMax": 51,
-        "_slotUsedCompact": {
-          "2": 3,
-          "4": 1
-        },
+        "acEffective": 13,
+        "hpMax": 57,
+        "_slotUsedCompact": {},
         "_featAtypes": {
           "feat_257_Blessing of the Elandran Cleric": "action",
           "custom_5": "feature"
@@ -18573,7 +18562,7 @@
           {
             "key": "item_charges_frostfell_cloak",
             "label": "Frostfell Cloak Charges",
-            "cur": 1,
+            "cur": 0,
             "max": 5,
             "reset": "dawn",
             "_custom": true,
@@ -18583,7 +18572,7 @@
           {
             "key": "item_charges_mac_fuirmidh_cittern",
             "label": "Mac-Fuirmidh Cittern Charges",
-            "cur": 3,
+            "cur": 0,
             "max": 7,
             "reset": "long",
             "_custom": true,
@@ -18594,7 +18583,7 @@
             "key": "feat_blessing_of_the_elandran_cleric_blessing_of_the_e._cleric",
             "label": "Blessing of the E. Cleric",
             "max": 1,
-            "cur": 1,
+            "cur": 0,
             "_trackerType": "boxes",
             "reset": "long",
             "_custom": true,
@@ -18605,7 +18594,7 @@
             "key": "_custom_1786797585106",
             "label": "Portent dice",
             "max": 20,
-            "cur": 0,
+            "cur": 20,
             "reset": "long",
             "_custom": true,
             "_trackerType": "hp"
@@ -18666,9 +18655,7 @@
         "gold": 5947,
         "sp": 0,
         "pp": 50,
-        "_hitDiceUsed": {
-          "d8": 0
-        },
+        "_hitDiceUsed": {},
         "_wasDying": false,
         "_playerNotes": {
           "item:Mac-Fuirmidh Cittern": "<ul><li><br></li></ul>"
@@ -18738,6 +18725,6 @@
     "conditionDescs": {}
   },
   "nextId": 401,
-  "_updated": 1797085511261,
+  "_updated": 1797085631249,
   "_unchanged": true
 }

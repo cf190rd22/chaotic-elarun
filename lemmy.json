@@ -13060,8 +13060,8 @@
         "race": "Orc",
         "abilities": {
           "Strength": {
-            "score": 4,
-            "mod": -3
+            "score": 8,
+            "mod": -1
           },
           "Dexterity": {
             "score": 16,
@@ -13085,7 +13085,7 @@
           }
         },
         "saves": {
-          "Strength": -3,
+          "Strength": -1,
           "Dexterity": 6,
           "Constitution": 1,
           "Intelligence": 0,
@@ -13157,7 +13157,7 @@
             "_grantSources": []
           },
           "Athletics": {
-            "bonus": 0,
+            "bonus": 2,
             "state": "prof",
             "adv": false,
             "dis": false,
@@ -18378,7 +18378,8 @@
             "weaponType": "melee",
             "attackAbility": "STR",
             "magicBonus": 1,
-            "proficient": false
+            "proficient": false,
+            "equipped": true
           },
           {
             "name": "Scimitar +1",
@@ -18390,7 +18391,8 @@
             "weaponType": "melee",
             "attackAbility": "STR",
             "magicBonus": 1,
-            "proficient": false
+            "proficient": false,
+            "equipped": true
           },
           {
             "name": "Armor +1, Studded Leather Armor",
@@ -18639,6 +18641,5 @@
     "conditionDescs": {}
   },
   "nextId": 401,
-  "_updated": 1797086352163,
-  "_unchanged": true
+  "_updated": 1797086427724
 }

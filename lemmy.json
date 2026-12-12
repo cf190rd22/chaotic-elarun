@@ -18208,7 +18208,7 @@
             "key": "_custom_1786797585106",
             "label": "Portent dice",
             "max": 20,
-            "cur": 20,
+            "cur": 6,
             "reset": "long",
             "_custom": true,
             "_trackerType": "hp"
@@ -18510,7 +18510,7 @@
             "key": "_custom_1786797585106",
             "label": "Portent dice",
             "max": 20,
-            "cur": 20,
+            "cur": 6,
             "reset": "long",
             "_custom": true,
             "_trackerType": "hp"
@@ -18641,6 +18641,6 @@
     "conditionDescs": {}
   },
   "nextId": 401,
-  "_updated": 1797086609202,
+  "_updated": 1797086729200,
   "_unchanged": true
 }

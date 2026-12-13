@@ -387,6 +387,52 @@ body.tool-open #listPane { display: none; }
   body.tool-open.combat-right.tool-list #listPane { grid-column: 1; } body.tool-open.combat-right.tool-list #detail { grid-column: 2; }
   body.tool-open.combat-right.tool-list #toolSplit { grid-column: 3; } body.tool-open.combat-right.tool-list #toolPane { grid-column: 4; }
 }
+/* Combat tucked away: a slim rail, and the rest of the page becomes a desk of side-by-side references */
+#desk { display: none; }
+@media (min-width: 721px) {
+  body.tool-open.tucked .layout { grid-template-columns: 52px minmax(0, 1fr); }
+  body.tool-open.tucked.tool-list .layout { grid-template-columns: 52px minmax(200px, 260px) minmax(0, 1fr); }
+  body.tool-open.tucked #toolSplit { display: none !important; }
+  body.tool-open.tucked #toolPane { grid-column: 1; grid-row: 1; overflow: hidden; }
+  body.tool-open.tucked.tool-list #listPane { grid-column: 2; }
+  body.tool-open.tucked #desk { display: flex; flex-direction: column; grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; }
+  body.tool-open.tucked.tool-list #desk { grid-column: 3; }
+  body.tool-open.tucked.combat-right .layout { grid-template-columns: minmax(0, 1fr) 52px; }
+  body.tool-open.tucked.combat-right.tool-list .layout { grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) 52px; }
+  body.tool-open.tucked.combat-right #desk { grid-column: 1; } body.tool-open.tucked.combat-right #toolPane { grid-column: 2; border-right: 0; border-left: 1px solid var(--border); }
+  body.tool-open.tucked.combat-right.tool-list #listPane { grid-column: 1; } body.tool-open.tucked.combat-right.tool-list #desk { grid-column: 2; } body.tool-open.tucked.combat-right.tool-list #toolPane { grid-column: 3; }
+}
+.tr-rail { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 4px; height: 100%; }
+.tr-rail button { width: 42px; min-height: 0; padding: 6px 0; font-size: 15px; line-height: 1.1; }
+.tr-rail .rail-open { background: var(--accent); color: #fff; border-color: var(--accent); font-size: 18px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.tr-rail .rail-open small { font-size: 9.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.tr-rail .rail-r { font-size: 11px; font-weight: 700; text-align: center; line-height: 1.2; opacity: .85; }
+.tr-rail .rail-r b { display: block; font-size: 17px; }
+.tr-rail .rail-who { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 700; font-size: 13.5px; max-height: 42vh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: inherit; width: 34px; cursor: pointer; }
+.tr-rail .rail-who.down { opacity: .55; text-decoration: line-through; }
+.tr-rail .rail-next { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 45%, transparent); font-weight: 700; }
+.tr-rail .rail-hp { font-size: 11px; text-align: center; line-height: 1.2; }
+.tr-tuck { font-size: 12.5px; padding: 3px 10px; border-radius: 14px; }
+@media (max-width: 720px) { .tr-tuck { display: none; } }
+.desk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.desk-bar b { font: 700 15px var(--serif); }
+.desk-bar .hint { font-size: 12.5px; margin-right: auto; }
+.desk-bar .rr-seg button.on { background: var(--accent); color: #fff; }
+.desk-bar .desk-back { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+.desk-panes { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 8px; overflow: auto; background: var(--bg); }
+.desk-panes.cols { grid-auto-flow: column; grid-auto-columns: minmax(380px, 1fr); grid-template-rows: minmax(0, 1fr); overflow-y: hidden; }
+.desk-panes.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: calc((100% - 8px) / 2); overflow-x: hidden; }
+.desk-panes > * { min-width: 0; min-height: 0; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+.desk-panes > #detail { grid-column: auto !important; grid-row: auto !important; display: block !important; padding: 10px 18px 40px; border-top: 3px solid var(--accent); }
+.desk-panes.has-max > :not(.max) { display: none !important; }
+.desk-panes.has-max { grid-template-columns: minmax(0, 1fr) !important; grid-auto-columns: minmax(0, 1fr) !important; grid-auto-rows: 100% !important; }
+.refpane { display: flex; flex-direction: column; overflow: hidden !important; }
+.refpane.flash { animation: navhit 1s ease-out; }
+.rp-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
+.rp-bar .rp-t { font: 700 16px var(--serif); margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-bar button { min-height: 0; height: 28px; padding: 0 9px; font-size: 13px; }
+.rp-bar button.rp-x { width: 28px; padding: 0; font-size: 17px; border-radius: 50%; }
+.rp-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 16px 40px; }
 #toolSplit { display: none; cursor: col-resize; background: var(--border); touch-action: none; position: relative; }
 #toolSplit:hover, #toolSplit.drag { background: var(--accent); }
 #toolSplit::after { content: ''; position: absolute; inset: 0 -5px; }
@@ -1271,6 +1317,7 @@ mark.fip.cur { background: var(--amber); color: #111; outline-color: var(--amber
     <div id="list" tabindex="-1"><div class="vspacer"></div><div class="vrows"></div></div>
   </section>
   <article id="detail" aria-live="polite"></article>
+  <section id="desk" aria-label="Quick references"><div class="desk-bar"></div><div class="desk-panes"></div></section>
 </main>
 
 
@@ -4960,8 +5007,8 @@ const Find = {
 };
 
 /** Scroll to a feature/section in the open entry and flash it. */
-function jumpTo(anchor) {
-  const el = $(`#detail [data-anchor="${anchor}"]`);
+function jumpTo(anchor, scope) {
+  const el = (scope || $('#detail')).querySelector(`[data-anchor="${anchor}"]`);
   if (!el) return;
   if (el.matches('details.opt') && !el.open) { el.open = true; OptFold.put(anchor, false); }
   el.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -5318,7 +5365,7 @@ const App = {
     for (const d of $$('dialog[open]')) { if (d.id === 'editDlg') Editor.finish(null); else d.close(); }
     this.setTab('');
     $('#home').scrollTop = 0;
-    if (this.isWide()) this.showDetail(null);
+    if (this.isWide() && !Desk.active()) this.showDetail(null);
   },
 
   cycleTab(delta) {
@@ -5363,7 +5410,7 @@ const App = {
     if (!keepCursor) $('#list').scrollTop = 0;
     this.renderMeta();
     // On wide screens, typing previews the top hit immediately.
-    if (!keepCursor && this.activeQuery().trim() && this.cursor >= 0 && this.isWide()) { this.showDetail(this.rows[this.cursor].id, { fromSearch: true }); this.autoFind(this.rows[this.cursor].id); }
+    if (!keepCursor && this.activeQuery().trim() && this.cursor >= 0 && this.isWide() && !Desk.active()) { this.showDetail(this.rows[this.cursor].id, { fromSearch: true }); this.autoFind(this.rows[this.cursor].id); }
   },
 
   /** Which group an entry belongs to in the current view (null = flat list). */
@@ -5548,13 +5595,14 @@ const App = {
     this.cursor = j;
     VList.scrollToIndex(j);
     VList.paint(true);
-    if (this.isWide()) { this.showDetail(this.rows[j].id, { fromSearch: true }); this.autoFind(this.rows[j].id); }
+    if (this.isWide() && !Desk.active()) { this.showDetail(this.rows[j].id, { fromSearch: true }); this.autoFind(this.rows[j].id); }
   },
 
   /** Open from the results list: starts a fresh trail. */
   open(id) {
     const idx = this.rows.findIndex((r) => r.id === id);
     if (idx >= 0) this.cursor = idx;
+    if (Desk.active() && this.currentId) { Desk.src = null; Desk.add(id); VList.paint(true); return; }
     this.backStack = [];
     this.forwardStack = [];
     this.showDetail(id);
@@ -5587,6 +5635,7 @@ const App = {
   },
   navigate(id) {
     if (!this.entries.has(id)) return;
+    if (Desk.active() && this.currentId) { Desk.add(id); return; }
     if (id === this.currentId) { document.body.classList.add('show-detail'); return; }
     const scroll = $('#detail').scrollTop;
     if (this.currentId) {
@@ -6396,7 +6445,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-12.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-13.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -8242,8 +8291,8 @@ const Tracker = {
       this.save(); this.render();
     } else if (cur && (!this.st.remind || this.st.remind.cid !== cur.cid)) { this.st.remind = { cid: cur.cid, extra: [] }; this.render(); }
     if (cur) { this.focus = cur.cid; this.turnStarted(); const el = $('#trClock'); if (el) el.innerHTML = this.clockText(); else this.render(); }
-    if (this.st.follow && cur && cur.eid && App.isWide()) App.showDetail(cur.eid, { fromSearch: App.currentId === cur.eid }); // stat block follows the turn
-    else if (this.st.follow && cur && cur.kind === 'pc' && App.isWide()) { App.currentId = null; App.showDetail(null); }
+    if (this.st.follow && cur && cur.eid && App.isWide() && !Desk.active()) App.showDetail(cur.eid, { fromSearch: App.currentId === cur.eid }); // stat block follows the turn
+    else if (this.st.follow && cur && cur.kind === 'pc' && App.isWide() && !Desk.active()) { App.currentId = null; App.showDetail(null); }
     else FightView.refresh();
   },
   /** Several groups of one kind: the groups you haven't typed yet are spread evenly through the round from the one you typed. */
@@ -8445,6 +8494,7 @@ const Tracker = {
   render() {
     const pane = $('#toolPane');
     if (!pane || Tools.current !== 'tracker') return;
+    if (Desk.active()) { this.syncParty(); pane.innerHTML = Desk.railHtml(); return; }
     this.syncParty();
     const a = document.activeElement, keep = pane.contains(a) && a.matches('input, select, textarea') ? [...a.attributes].filter((x) => x.name.startsWith('data-') || x.name === 'id').map((x) => (x.name === 'id' ? `#${CSS.escape(x.value)}` : `[${x.name}="${CSS.escape(x.value)}"]`)).join('') : '';
     const keepScroll = pane.querySelector('.rr-scroll')?.scrollTop || 0;
@@ -8463,6 +8513,7 @@ const Tracker = {
         : `<button class="tr-start primary" data-tr="startfight" title="Start the first turn and the timer"${this.st.list.some((c) => this.live(c)) ? '' : ' disabled'}>▶ Start combat</button>`)
       + `<button class="tr-setup${setup ? ' on' : ''}" data-tr="setup" aria-expanded="${setup}">${setup ? 'Hide setup' : 'Setup'}</button>`
       + '<button class="tr-new" data-tr="reset" title="Clear the monsters and start a new fight (your party stays)">↺ New fight</button>'
+      + `<button class="tr-tuck" data-tr="tuck" title="Tuck Combat into a slim strip and look several things up side by side">⇤ Tuck away</button>`
       + Tools.pinHtml('data-tr="pin"') + `<button class="rr-x tr-close" data-tr="close" title="Close Combat (Shift+I)" aria-label="Close Combat">×</button></div>`
       + (battle ? Remind.html(this.st.list.find((c) => c.cid === this.st.turn)) : `<div class="tr-diffwrap">${Roller.diffStrip(!!this.diffOpen)}</div>`)
       + '<div class="rr-scroll">'
@@ -8547,7 +8598,7 @@ const Tracker = {
     const c = this.st.list.find((x) => x.cid === cid);
     if (!c) return;
     this.st.turn = cid; this.focus = cid; this.turnStarted(); this.save(); this.render();
-    if (this.st.follow && App.isWide()) { if (c.eid) App.showDetail(c.eid, { fromSearch: App.currentId === c.eid }); else if (c.kind === 'pc') { App.currentId = null; App.showDetail(null); } }
+    if (this.st.follow && App.isWide() && !Desk.active()) { if (c.eid) App.showDetail(c.eid, { fromSearch: App.currentId === c.eid }); else if (c.kind === 'pc') { App.currentId = null; App.showDetail(null); } }
   },
   async onClick(ev) {
     const t = ev.target.closest('[data-tr]');
@@ -8566,6 +8617,7 @@ const Tracker = {
       return this.step(1);
     }
     if (a === 'endfight') { if (await ask('End combat?', '<p>Stops the timer and shows the round times. Monsters and damage stay until you start a new fight.</p>', [{ label: 'Cancel', value: null }, { label: 'End combat', value: true, kind: 'primary' }])) await this.endBattle(); return; }
+    if (a === 'tuck') return Desk.toggle();
     if (a === 'next') return this.step(1);
     if (a === 'prev') return this.step(-1);
     if (a === 'setup') { st.setup = st.setup === false; this.save(); this.render(); const sc = $('#toolPane .rr-scroll'); if (sc) sc.scrollTop = 0; return; }
@@ -8717,7 +8769,7 @@ const Tracker = {
     st.endedAt = Date.now();
     st.lastTurn = st.turn; st.turn = null; // out of battle: no current turn, no turn panel
     this.save(); this.render();
-    if (this.st.follow && App.isWide()) { App.currentId = null; App.showDetail(null); }
+    if (this.st.follow && App.isWide() && !Desk.active()) { App.currentId = null; App.showDetail(null); }
     await ask('Battle over', `<p><b>${esc(this.fmt(this.fightMs()))}</b> over ${(st.roundLog || []).length} round${(st.roundLog || []).length === 1 ? '' : 's'}.</p>${this.roundsHtml(true)}<p class="hint">It stays under “Round times” until you start a new fight.</p>`, [{ label: 'OK', value: true, kind: 'primary' }]);
   },
   tick() {
@@ -8771,6 +8823,135 @@ const Tracker = {
   },
 };
 
+/* ---------- Quick-reference desk: Combat tucks into a rail; links and searches open side by side ---------- */
+const Desk = {
+  on: false,
+  ids: (() => { try { return JSON.parse(safeLocal.get('dndref.deskIds') || '[]'); } catch { return []; } })(),
+  mode: safeLocal.get('dndref.deskMode') || 'auto',
+  maxId: null,
+  src: null, // the pane the last click came from, so a link opens right beside it
+  active() { return this.on && document.body.classList.contains('tool-open') && App.isWide(); },
+  save() { safeLocal.set('dndref.deskIds', JSON.stringify(this.ids)); },
+  toggle() { this.tuck(!this.on); },
+  tuck(on) {
+    if (on && !App.isWide()) return;
+    this.on = !!on;
+    safeLocal.set('dndref.deskOn', this.on ? '1' : '');
+    document.body.classList.toggle('tucked', this.on);
+    const det = $('#detail'), y = det.scrollTop; // moving the pane resets its scroll: put you back where you were
+    if (this.on) { $('#desk .desk-panes').prepend(det); this.maxId = null; this.render(); }
+    else { $('#desk').before(det); this.maxId = null; }
+    Tracker.render();
+    const cur = !this.on && Tracker.st.follow !== false && Tracker.st.turn && !Tracker.st.endedAt ? Tracker.st.list.find((x) => x.cid === Tracker.st.turn) : null;
+    if (cur && cur.eid && cur.eid !== App.currentId && App.entries.has(cur.eid)) {
+      if (App.currentId) App.backStack.push({ id: App.currentId, scroll: y }); // "← Back" returns to what you were reading
+      App.showDetail(cur.eid); FightView.refresh(); return;
+    }
+    if (App.currentId) App.showDetail(App.currentId, { fromSearch: true });
+    App.restoreScroll(y);
+  },
+  /** Open `id` beside the pane you clicked in (or at the end). Already open: bring it into view. */
+  add(id) {
+    if (!App.entries.has(id)) return;
+    const panes = $('#desk .desk-panes');
+    if (id === App.currentId) { this.flash($('#detail')); return; }
+    const have = this.ids.indexOf(id);
+    if (have >= 0) { const el = panes.querySelector(`.refpane[data-id="${CSS.escape(id)}"]`); this.flash(el); return; }
+    let at = this.ids.length;
+    const from = this.src && this.src.isConnected ? this.src : null;
+    if (from && from.id === 'detail') at = 0;
+    else if (from && from.dataset.id) { const i = this.ids.indexOf(from.dataset.id); if (i >= 0) at = i + 1; }
+    this.ids.splice(at, 0, id);
+    if (this.maxId) this.maxId = null;
+    this.save(); this.render();
+    this.flash(panes.querySelector(`.refpane[data-id="${CSS.escape(id)}"]`));
+  },
+  flash(el) {
+    if (!el) return;
+    if (this.maxId && el.dataset.id !== this.maxId) { this.maxId = null; this.render(); el = el.id === 'detail' ? $('#detail') : $(`#desk .refpane[data-id="${CSS.escape(el.dataset.id)}"]`); if (!el) return; }
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  },
+  layout(n) { return this.mode === 'auto' ? (n <= 3 ? 'cols' : 'grid') : this.mode; },
+  paneHtml(e) {
+    const t = Types.get(e.type);
+    Linker.begin(e.id, featureAnchors(e));
+    return `<section class="refpane${this.maxId === e.id ? ' max' : ''}" data-id="${esc(e.id)}" aria-label="${esc(e.name)}">`
+      + `<div class="rp-bar"><span class="rp-t" title="${esc(e.name)}">${esc(e.name)}</span><span class="badge" style="--h:${t.hue}">${esc(t.label)}</span>`
+      + `<button data-rp="main" title="Swap into the main pane (the one with the blue edge)">⇱ Main</button>`
+      + `<button data-rp="max" title="${this.maxId === e.id ? 'Back to all panes' : 'Fill the desk with this one'}" aria-pressed="${this.maxId === e.id}">${this.maxId === e.id ? '⤡' : '⤢'}</button>`
+      + `<button class="rp-x" data-rp="x" title="Close this pane" aria-label="Close ${esc(e.name)}">×</button></div>`
+      + `<div class="rp-body"><div class="d-sub">${subtitleHtml(e, t)}</div>${headChips(e, t.hue)}<div class="d-body">${renderEntryBody(e)}</div></div></section>`;
+  },
+  render() {
+    const desk = $('#desk'); if (!desk) return;
+    this.ids = this.ids.filter((id) => App.entries.has(id) && id !== App.currentId);
+    const panes = desk.querySelector('.desk-panes'), det = $('#detail');
+    const keep = new Map([...panes.querySelectorAll('.refpane')].map((el) => [el.dataset.id, el.querySelector('.rp-body').scrollTop]));
+    panes.querySelectorAll('.refpane').forEach((el) => el.remove());
+    panes.insertAdjacentHTML('beforeend', this.ids.map((id) => this.paneHtml(App.entries.get(id))).join(''));
+    if (det.parentElement === panes && panes.firstElementChild !== det) panes.prepend(det);
+    for (const el of panes.querySelectorAll('.refpane')) { Tables.enhance(el, el.dataset.id); const y = keep.get(el.dataset.id); if (y) el.querySelector('.rp-body').scrollTop = y; }
+    if (App.currentId && det) det.classList.toggle('max', this.maxId === App.currentId);
+    const n = this.ids.length + 1, lay = this.layout(n);
+    panes.className = `desk-panes ${lay}${this.maxId ? ' has-max' : ''}`;
+    const seg = (v, l, tip) => `<button data-desk="mode" data-v="${v}" class="${this.mode === v ? 'on' : ''}" title="${tip}" aria-pressed="${this.mode === v}">${l}</button>`;
+    desk.querySelector('.desk-bar').innerHTML = `<b>Quick refs</b><span class="rr-seg">${seg('auto', 'Auto', 'Side by side up to 3, then 2 × 2')}${seg('cols', '▥ Side by side', 'All in a row; scroll sideways for more')}${seg('grid', '▦ 2 × 2', 'Two across; scroll down for more')}</span>`
+      + `<span class="hint">Links and search results open beside the one you're reading.</span>`
+      + (this.ids.length ? `<button data-desk="clear" title="Close every pane except the main one">Close ${this.ids.length} other${this.ids.length === 1 ? '' : 's'}</button>` : '')
+      + `<button class="desk-back" data-desk="back" title="Bring back the combat tracker (your panes are kept for next time)">⚔ Back to combat</button>`;
+  },
+  click(ev) {
+    const b = ev.target.closest('[data-desk], [data-rp]');
+    if (!b) return false;
+    ev.preventDefault();
+    if (b.dataset.desk === 'mode') { this.mode = b.dataset.v; safeLocal.set('dndref.deskMode', this.mode); this.render(); return true; }
+    if (b.dataset.desk === 'clear') { this.ids = []; this.maxId = null; this.save(); this.render(); return true; }
+    if (b.dataset.desk === 'back') { this.tuck(false); return true; }
+    const id = b.closest('.refpane')?.dataset.id;
+    if (!id) return true;
+    if (b.dataset.rp === 'x') { this.ids = this.ids.filter((x) => x !== id); if (this.maxId === id) this.maxId = null; this.save(); this.render(); }
+    else if (b.dataset.rp === 'max') { this.maxId = this.maxId === id ? null : id; this.render(); }
+    else if (b.dataset.rp === 'main') { // swap: the main entry takes this pane's place, nothing is lost
+      const old = App.currentId, i = this.ids.indexOf(id);
+      if (old && App.entries.has(old)) this.ids.splice(i, 1, old); else this.ids.splice(i, 1);
+      if (this.maxId === id) this.maxId = null;
+      this.save(); App.showDetail(id); this.render();
+    }
+    return true;
+  },
+  /** Links, rows, in-page jumps and tap-to-roll inside a reference pane (the main pane has its own handler). */
+  paneClick(ev, pane) {
+    if (ev.target.closest('[data-optfold], summary, input, select, textarea')) return false;
+    const o = ev.target.closest('[data-open]');
+    if (o && o.dataset.open) { if (Peek.el) Peek.el.hidden = true; App.navigate(o.dataset.open); return true; }
+    const row = ev.target.closest('.row');
+    if (row) { if (ev.target.closest('[data-act="fav"]')) App.toggleFav(row.dataset.id); else App.navigate(row.dataset.id); return true; }
+    const jump = ev.target.closest('[data-jump]');
+    if (jump) { jumpTo(jump.dataset.jump, pane); return true; }
+    const hl = safeLocal.get('dndref.tapRoll') !== '0' && ev.target.closest('.d-body .hl-tohit, .d-body .hl-dmg');
+    if (hl) { Roller.quick(hl); return true; }
+    const src = ev.target.closest('[data-source]');
+    if (src) { App.setSource(src.dataset.source, { toSearch: true }); return true; }
+    return !!ev.target.closest('a[href^="#"]'); // never let a stray in-page link change the page
+  },
+  railHtml() {
+    const T = Tracker, inFight = !!T.st.turn && !T.st.endedAt;
+    const c = inFight ? T.st.list.find((x) => x.cid === T.st.turn) : null;
+    let who = '', hp = '';
+    if (c) {
+      const name = T.nameOf(c);
+      const down = c.kind === 'pc' ? false : c.kind !== 'lair' && c.hp <= 0;
+      who = `<button class="rail-who${down ? ' down' : ''}"${c.eid ? ` data-open="${esc(c.eid)}" data-cid="${c.cid}"` : ''} title="${esc(name)}’s turn${c.eid ? ': open the stat block beside your references' : ''}">${esc(name)}</button>`;
+      if (c.kind === 'mon' && c.max) hp = `<div class="rail-hp" title="Hit points">${c.hp}<br>/${c.max}</div>`;
+    }
+    return `<div class="tr-rail"><button class="rail-open" data-tr="tuck" title="Bring back the combat tracker" aria-label="Bring back the combat tracker">⚔<small>Open</small></button>`
+      + `<div class="rail-r" title="Round">Rnd<b>${T.st.round}</b></div>`
+      + (inFight ? `<button class="rail-next" data-tr="next" title="Next turn (N or .)" aria-label="Next turn">▶</button>${who}${hp}<button data-tr="prev" title="Previous turn (P or ,)" aria-label="Previous turn">◀</button>` : '<div class="rail-r">Not<br>started</div>')
+      + '</div>';
+  },
+};
+
 /* ---------- Tools menu: the roller, then your own links ---------- */
 const Tools = {
   current: null,
@@ -8786,6 +8967,8 @@ const Tools = {
     document.body.classList.toggle('combat-right', safeLocal.get('dndref.combatRight') === '1');
     document.body.classList.toggle('tool-open', !!name);
     document.body.classList.toggle('tool-pinned', !!name && this.pinned);
+    if (!name && Desk.on) { Desk.on = false; document.body.classList.remove('tucked'); $('#desk').before($('#detail')); }
+    else if (name && !Desk.on && safeLocal.get('dndref.deskOn') === '1' && App.isWide()) { Desk.on = true; document.body.classList.add('tucked'); $('#desk .desk-panes').prepend($('#detail')); Desk.render(); }
     if (name) { document.body.classList.remove('show-detail'); this.render(); }
     if (App.currentId) App.showDetail(App.currentId, { fromSearch: true }); // update "+ Encounter" / "+ Initiative" buttons
   },
@@ -9275,7 +9458,7 @@ function wireEvents() {
       return;
     }
     const jump = ev.target.closest('[data-jump]');
-    if (jump) { ev.preventDefault(); jumpTo(jump.dataset.jump); return; }
+    if (jump) { ev.preventDefault(); jumpTo(jump.dataset.jump, jump.closest('.refpane')); return; }
     if (ev.target.closest('[data-act="fip-next"]')) { Find.step(1); return; }
     if (ev.target.closest('[data-act="fip-prev"]')) { Find.step(-1); return; }
     // Linked rows (e.g. a class's subclasses), parent-class and source chips.
@@ -9288,7 +9471,7 @@ function wireEvents() {
     if (trInDetail) { Tracker.onClick(ev).then(() => FightView.refresh()); return; }
     const fv = ev.target.closest('#detail [data-fv]:not(select)');
     if (fv) { ev.preventDefault(); FightView.onClick(fv).catch((err) => logError('Fight', err)); return; }
-    const hl = safeLocal.get('dndref.tapRoll') !== '0' && ev.target.closest('#detail .d-body .hl-tohit, #detail .d-body .hl-dmg');
+    const hl = safeLocal.get('dndref.tapRoll') !== '0' && ev.target.closest('#detail .d-body .hl-tohit, #detail .d-body .hl-dmg, .refpane .d-body .hl-tohit, .refpane .d-body .hl-dmg');
     if (hl) { Roller.quick(hl); return; }
     const openEl = ev.target.closest('[data-open]');
     if (openEl) {
@@ -9843,6 +10026,14 @@ async function boot() {
     b.hidden = false;
   }
   VList.init();
+  // Quick-reference desk: remember which pane a click came from; its own buttons are handled first.
+  document.addEventListener('click', (ev) => {
+    Desk.src = ev.target.closest('.refpane, #detail');
+    if (ev.target.closest('#desk') && Desk.click(ev)) { ev.stopPropagation(); return; }
+    const pane = ev.target.closest('.refpane');
+    if (pane && Desk.paneClick(ev, pane)) { ev.preventDefault(); ev.stopPropagation(); }
+  }, true);
+  addEventListener('resize', () => { if (Desk.on && !App.isWide()) Desk.tuck(false); });
   Peek.init();
   Swipe.init();
   SourcePicker.init();

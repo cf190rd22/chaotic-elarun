@@ -402,6 +402,13 @@ body.tool-open #listPane { display: none; }
   body.tool-open.tucked.combat-right #desk { grid-column: 1; } body.tool-open.tucked.combat-right #toolPane { grid-column: 2; border-right: 0; border-left: 1px solid var(--border); }
   body.tool-open.tucked.combat-right.tool-list #listPane { grid-column: 1; } body.tool-open.tucked.combat-right.tool-list #desk { grid-column: 2; } body.tool-open.tucked.combat-right.tool-list #toolPane { grid-column: 3; }
 }
+@media (min-width: 721px) {
+  body.desk:not(.tool-open) #desk { display: flex; flex-direction: column; grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; }
+  body.desk.list-hidden:not(.tool-open) #desk { grid-column: 1; }
+}
+.split-btn { font-size: 12.5px; }
+@media (max-width: 720px) { .split-btn { display: none !important; } }
+body.desk .split-btn { display: none; }
 .tr-rail { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 4px; height: 100%; }
 .tr-rail button { width: 42px; min-height: 0; padding: 6px 0; font-size: 15px; line-height: 1.1; }
 .tr-rail .rail-open { background: var(--accent); color: #fff; border-color: var(--accent); font-size: 18px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
@@ -422,6 +429,7 @@ body.tool-open #listPane { display: none; }
 .desk-panes { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 8px; overflow: auto; background: var(--bg); }
 .desk-panes.cols { grid-auto-flow: column; grid-auto-columns: minmax(380px, 1fr); grid-template-rows: minmax(0, 1fr); overflow-y: hidden; }
 .desk-panes.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: calc((100% - 8px) / 2); overflow-x: hidden; }
+.desk-panes.grid > .refpane:last-child:nth-child(odd) { grid-column: span 2; } /* an odd one out takes the full width, no empty slot */
 .desk-panes > * { min-width: 0; min-height: 0; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
 .desk-panes > #detail { grid-column: auto !important; grid-row: auto !important; display: block !important; padding: 10px 18px 40px; border-top: 3px solid var(--accent); }
 .desk-panes.has-max > :not(.max) { display: none !important; }
@@ -5711,7 +5719,7 @@ const App = {
       <div class="d-top">${prev ? `<button class="nav-back" data-act="nav-back" title="Back (Alt+←)">← ${esc(prev.name)}</button>` : ''}<button class="back-btn" data-act="back">☰ List</button></div>
       <div class="d-head">
         <h2${e.type === 'sage-advice' ? ' class="question"' : ''}>${e.type === 'sage-advice' ? Linker.html(e.name) : esc(e.name)}${spellIcons(e)}</h2>
-        <span class="head-acts">${e.type === 'monster' && !isMonGroup(e) ? `<button class="col-btn${Tracker.countOf(e.id) ? ' in' : ''}" data-act="enc-add" title="Add one to the fight (Combat tool)">${Tracker.countOf(e.id) ? `In combat ×${Tracker.countOf(e.id)} · +1` : '+ Combat'}</button>` : ''}${Cols.buttonHtml(e)}<button class="star ${e.fav ? 'on' : ''}" data-act="fav" title="Favourite (f)" aria-label="Toggle favourite">${e.fav ? '★' : '☆'}</button></span>
+        <span class="head-acts">${e.type === 'monster' && !isMonGroup(e) ? `<button class="col-btn${Tracker.countOf(e.id) ? ' in' : ''}" data-act="enc-add" title="Add one to the fight (Combat tool)">${Tracker.countOf(e.id) ? `In combat ×${Tracker.countOf(e.id)} · +1` : '+ Combat'}</button>` : ''}${Cols.buttonHtml(e)}<button class="col-btn split-btn" data-act="split" title="Split view: links and search results open side by side with this (Ctrl- or Shift-click a link does it too)">◫ Split</button><button class="star ${e.fav ? 'on' : ''}" data-act="fav" title="Favourite (f)" aria-label="Toggle favourite">${e.fav ? '★' : '☆'}</button></span>
       </div>
       <div class="d-sub">${subtitleHtml(e, t)}${renderToc(e)}</div>
       ${headChips(e, t.hue)}
@@ -6445,7 +6453,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-13.1'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-13.2'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -8830,19 +8838,22 @@ const Desk = {
   mode: safeLocal.get('dndref.deskMode') || 'auto',
   maxId: null,
   src: null, // the pane the last click came from, so a link opens right beside it
-  active() { return this.on && document.body.classList.contains('tool-open') && App.isWide(); },
+  active() { return this.on && App.isWide(); },
+  combat() { return document.body.classList.contains('tool-open'); },
   save() { safeLocal.set('dndref.deskIds', JSON.stringify(this.ids)); },
   toggle() { this.tuck(!this.on); },
+  /** Split view on or off. With Combat open, "on" tucks Combat into its rail. */
   tuck(on) {
     if (on && !App.isWide()) return;
     this.on = !!on;
-    safeLocal.set('dndref.deskOn', this.on ? '1' : '');
-    document.body.classList.toggle('tucked', this.on);
+    safeLocal.set('dndref.deskOn', this.on && !this.combat() ? '1' : '');
+    document.body.classList.toggle('desk', this.on);
+    document.body.classList.toggle('tucked', this.on && this.combat());
     const det = $('#detail'), y = det.scrollTop; // moving the pane resets its scroll: put you back where you were
     if (this.on) { $('#desk .desk-panes').prepend(det); this.maxId = null; this.render(); }
     else { $('#desk').before(det); this.maxId = null; }
     Tracker.render();
-    const cur = !this.on && Tracker.st.follow !== false && Tracker.st.turn && !Tracker.st.endedAt ? Tracker.st.list.find((x) => x.cid === Tracker.st.turn) : null;
+    const cur = !this.on && this.combat() && Tracker.st.follow !== false && Tracker.st.turn && !Tracker.st.endedAt ? Tracker.st.list.find((x) => x.cid === Tracker.st.turn) : null;
     if (cur && cur.eid && cur.eid !== App.currentId && App.entries.has(cur.eid)) {
       if (App.currentId) App.backStack.push({ id: App.currentId, scroll: y }); // "← Back" returns to what you were reading
       App.showDetail(cur.eid); FightView.refresh(); return;
@@ -8853,6 +8864,7 @@ const Desk = {
   /** Open `id` beside the pane you clicked in (or at the end). Already open: bring it into view. */
   add(id) {
     if (!App.entries.has(id)) return;
+    if (!this.on) { if (!App.isWide()) { App.navigate(id); return; } this.tuck(true); }
     const panes = $('#desk .desk-panes');
     if (id === App.currentId) { this.flash($('#detail')); return; }
     const have = this.ids.indexOf(id);
@@ -8872,7 +8884,12 @@ const Desk = {
     el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
   },
-  layout(n) { return this.mode === 'auto' ? (n <= 3 ? 'cols' : 'grid') : this.mode; },
+  /** Auto: side by side while every pane gets a readable width (and no more than 3), then two across. */
+  layout(n) {
+    if (this.mode !== 'auto') return this.mode;
+    const w = $('#desk .desk-panes')?.clientWidth || 1000;
+    return n <= Math.min(3, Math.max(2, Math.floor(w / 380))) ? 'cols' : 'grid';
+  },
   paneHtml(e) {
     const t = Types.get(e.type);
     Linker.begin(e.id, featureAnchors(e));
@@ -8893,14 +8910,15 @@ const Desk = {
     if (det.parentElement === panes && panes.firstElementChild !== det) panes.prepend(det);
     for (const el of panes.querySelectorAll('.refpane')) { Tables.enhance(el, el.dataset.id); const y = keep.get(el.dataset.id); if (y) el.querySelector('.rp-body').scrollTop = y; }
     if (App.currentId && det) det.classList.toggle('max', this.maxId === App.currentId);
-    const n = this.ids.length + 1, lay = this.layout(n);
-    panes.className = `desk-panes ${lay}${this.maxId ? ' has-max' : ''}`;
+    this.relayout();
     const seg = (v, l, tip) => `<button data-desk="mode" data-v="${v}" class="${this.mode === v ? 'on' : ''}" title="${tip}" aria-pressed="${this.mode === v}">${l}</button>`;
-    desk.querySelector('.desk-bar').innerHTML = `<b>Quick refs</b><span class="rr-seg">${seg('auto', 'Auto', 'Side by side up to 3, then 2 × 2')}${seg('cols', '▥ Side by side', 'All in a row; scroll sideways for more')}${seg('grid', '▦ 2 × 2', 'Two across; scroll down for more')}</span>`
+    desk.querySelector('.desk-bar').innerHTML = `<b>${this.combat() ? 'Quick refs' : 'Split view'}</b><span class="rr-seg">${seg('auto', 'Auto', 'Side by side up to 3, then 2 × 2')}${seg('cols', '▥ Side by side', 'All in a row; scroll sideways for more')}${seg('grid', '▦ 2 × 2', 'Two across; scroll down for more')}</span>`
       + `<span class="hint">Links and search results open beside the one you're reading.</span>`
       + (this.ids.length ? `<button data-desk="clear" title="Close every pane except the main one">Close ${this.ids.length} other${this.ids.length === 1 ? '' : 's'}</button>` : '')
-      + `<button class="desk-back" data-desk="back" title="Bring back the combat tracker (your panes are kept for next time)">⚔ Back to combat</button>`;
+      + (this.combat() ? `<button class="desk-back" data-desk="back" title="Bring back the combat tracker (your panes are kept for next time)">⚔ Back to combat</button>`
+        : `<button class="desk-back" data-desk="back" title="Back to one entry at a time (your panes are kept for next time)">▢ Single view</button>`);
   },
+  relayout() { const panes = $('#desk .desk-panes'); if (panes) panes.className = `desk-panes ${this.layout(this.ids.length + 1)}${this.maxId ? ' has-max' : ''}`; },
   click(ev) {
     const b = ev.target.closest('[data-desk], [data-rp]');
     if (!b) return false;
@@ -8967,8 +8985,8 @@ const Tools = {
     document.body.classList.toggle('combat-right', safeLocal.get('dndref.combatRight') === '1');
     document.body.classList.toggle('tool-open', !!name);
     document.body.classList.toggle('tool-pinned', !!name && this.pinned);
-    if (!name && Desk.on) { Desk.on = false; document.body.classList.remove('tucked'); $('#desk').before($('#detail')); }
-    else if (name && !Desk.on && safeLocal.get('dndref.deskOn') === '1' && App.isWide()) { Desk.on = true; document.body.classList.add('tucked'); $('#desk .desk-panes').prepend($('#detail')); Desk.render(); }
+    if (!name && Desk.on) { document.body.classList.remove('tucked'); Desk.render(); safeLocal.set('dndref.deskOn', '1'); }
+    else if (name && Desk.on) { const y = $('#detail').scrollTop; Desk.on = false; document.body.classList.remove('desk', 'tucked'); $('#desk').before($('#detail')); App.restoreScroll(y); }
     if (name) { document.body.classList.remove('show-detail'); this.render(); }
     if (App.currentId) App.showDetail(App.currentId, { fromSearch: true }); // update "+ Encounter" / "+ Initiative" buttons
   },
@@ -9486,6 +9504,7 @@ function wireEvents() {
     const act = ev.target.closest('[data-act]')?.dataset.act;
     if (act === 'fav' && Cols.skipClick) { Cols.skipClick = false; return; }
     if (act === 'enc-add' && App.currentId) { Tracker.add(App.currentId); App.showDetail(App.currentId, { fromSearch: true }); return; }
+    if (act === 'split') { Desk.tuck(true); return; }
     if (act === 'cols' && App.currentId) { Cols.pickFor(App.currentId, ev.target.closest('[data-act]')); return; }
     if (act === 'tray-menu') { Cols.pickActive(ev.target.closest('[data-act]')); return; }
     const e = App.entries.get(App.currentId);
@@ -10029,11 +10048,16 @@ async function boot() {
   // Quick-reference desk: remember which pane a click came from; its own buttons are handled first.
   document.addEventListener('click', (ev) => {
     Desk.src = ev.target.closest('.refpane, #detail');
+    if ((ev.ctrlKey || ev.metaKey || ev.shiftKey) && App.isWide() && App.currentId) {
+      const o = ev.target.closest('#detail [data-open], .refpane [data-open], #detail .d-body .row, .refpane .row');
+      const id = o && (o.dataset.open || o.dataset.id);
+      if (id && App.entries.has(id) && !ev.target.closest('[data-act="fav"]')) { ev.preventDefault(); ev.stopPropagation(); if (Peek.el) Peek.el.hidden = true; Desk.add(id); return; }
+    }
     if (ev.target.closest('#desk') && Desk.click(ev)) { ev.stopPropagation(); return; }
     const pane = ev.target.closest('.refpane');
     if (pane && Desk.paneClick(ev, pane)) { ev.preventDefault(); ev.stopPropagation(); }
   }, true);
-  addEventListener('resize', () => { if (Desk.on && !App.isWide()) Desk.tuck(false); });
+  addEventListener('resize', () => { if (Desk.on && !App.isWide()) Desk.tuck(false); else if (Desk.on) Desk.relayout(); });
   Peek.init();
   Swipe.init();
   SourcePicker.init();
@@ -10151,6 +10175,7 @@ async function boot() {
   const initial = m && decodeURIComponent(m[1]);
   if (initial && App.entries.has(initial)) App.open(initial);
   else App.showDetail(null);
+  if (safeLocal.get('dndref.deskOn') === '1' && App.isWide() && !Tools.current && App.currentId) Desk.tuck(true);
   await loadSeed().catch((err) => logError('Saved copy', err));
 }
 

@@ -1078,6 +1078,8 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
   border-bottom: 1px solid var(--border); cursor: pointer; background: var(--panel);
 }
 .row:hover { background: var(--hover); }
+.row.sub-hit .chip { color: var(--accent); font-size: 15px; text-align: center; }
+.row.sub-hit .s b { font-weight: 600; color: var(--text); }
 .row.cur { box-shadow: inset 3px 0 0 var(--accent); background: var(--hover); }
 .row.open { background: var(--sel); }
 .row .t { flex: 1; min-width: 0; }
@@ -5410,15 +5412,15 @@ const App = {
     }
     this.lastMs = performance.now() - t0;
     this.ids = ids;
-    const keepId = keepCursor && this.rows[this.cursor] ? this.rows[this.cursor].id : null;
+    const keepRow = keepCursor && this.rows[this.cursor] ? this.rows[this.cursor] : null;
     this.buildRows();
-    const kept = keepId ? this.rows.findIndex((r) => r.id === keepId) : -1;
-    this.cursor = kept >= 0 ? kept : this.rows.findIndex((r) => r.k === 'e');
+    const kept = keepRow ? this.rows.findIndex((r) => r.id === keepRow.id && r.k === keepRow.k && r.anchor === keepRow.anchor) : -1;
+    this.cursor = kept >= 0 ? kept : this.headExact ? this.rows.findIndex((r) => r.k === 'x') : this.rows.findIndex((r) => r.k === 'e');
     VList.setData(this.rows);
     if (!keepCursor) $('#list').scrollTop = 0;
     this.renderMeta();
     // On wide screens, typing previews the top hit immediately.
-    if (!keepCursor && this.activeQuery().trim() && this.cursor >= 0 && this.isWide() && !Desk.active()) { this.showDetail(this.rows[this.cursor].id, { fromSearch: true }); this.autoFind(this.rows[this.cursor].id); }
+    if (!keepCursor && this.activeQuery().trim() && this.cursor >= 0 && this.isWide() && !Desk.active()) this.preview(this.rows[this.cursor]);
   },
 
   /** Which group an entry belongs to in the current view (null = flat list). */
@@ -5431,7 +5433,44 @@ const App = {
   },
 
   /** Flatten results into rows. Grouped views get a header per group, ordered by best hit (or by category/name when browsing). */
+  /** Section cache: an entry's "## / ###" headings and its features (not monster actions), rebuilt when the entry changes. */
+  headsOf(e) {
+    const c = this._heads || (this._heads = new Map());
+    const hit = c.get(e.id);
+    if (hit && hit.u === e.updated) return hit.list;
+    const list = textHeadings(e).map((h) => ({ name: h.name, anchor: h.anchor, where: '' }));
+    if (e.type !== 'monster') { try { for (const f of featureAnchors(e)) list.push({ name: f.name, anchor: f.anchor, where: f.sub || (f.level ? 'Level ' + f.level : f.section || '') }); } catch { /* odd entry */ } }
+    const self = fold(e.name);
+    const out = list.filter((h) => h.name && fold(h.name) !== self).map((h) => ({ ...h, f: SearchIndex.phraseNorm(h.name) }));
+    c.set(e.id, { u: e.updated, list: out });
+    return out;
+  },
+  /** Headings and features whose own name matches the search, as results of their own (best first, at most 12). */
+  headHits() {
+    const q = SearchIndex.phraseNorm(this.parsedQuery().text.replace(/["*?]/g, ' '));
+    if (q.length < 3) return [];
+    const out = [];
+    this.ids.forEach((id, rank) => {
+      const e = this.entries.get(id);
+      if (!e) return;
+      for (const h of this.headsOf(e)) {
+        const sc = h.f === q ? 3 : h.f.startsWith(q) ? 2 : (' ' + h.f).includes(' ' + q) ? 1 : 0;
+        if (sc) out.push({ k: 'x', id, anchor: h.anchor, name: h.name, where: h.where, sc, rank });
+      }
+    });
+    out.sort((a, b) => b.sc - a.sc || a.rank - b.rank || a.name.length - b.name.length);
+    const seen = new Set();
+    return out.filter((x) => { const key = x.id + '|' + x.anchor; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 12);
+  },
   buildRows() {
+    this.buildEntryRows();
+    const hx = this.headHits();
+    this.headExact = hx.some((x) => x.sc === 3) && !this.ids.some((id) => SearchIndex.phraseNorm(this.entries.get(id)?.name || '') === SearchIndex.phraseNorm(this.parsedQuery().text.replace(/["*?]/g, ' ')));
+    if (!hx.length) return;
+    const head = { k: 'h', key: 'x:heads', label: 'Headings & features', count: hx.length };
+    this.rows = [head, ...(this.collapsed.has(head.key) ? [] : hx), ...this.rows];
+  },
+  buildEntryRows() {
     if (!this.grouped() && this.tab !== 'subclass' && this.tab !== 'sage-advice' && !TAB_GROUPS[this.tab]) { this.rows = this.ids.map((id) => ({ k: 'e', id })); return; }
     const groups = new Map();
     for (const id of this.ids) {
@@ -5595,7 +5634,7 @@ const App = {
     let j = this.cursor, left = Math.abs(delta);
     while (left > 0) {
       let k = j + step;
-      while (k >= 0 && k < this.rows.length && this.rows[k].k !== 'e') k += step;
+      while (k >= 0 && k < this.rows.length && this.rows[k].k === 'h') k += step;
       if (k < 0 || k >= this.rows.length) break;
       j = k; left--;
     }
@@ -5603,7 +5642,25 @@ const App = {
     this.cursor = j;
     VList.scrollToIndex(j);
     VList.paint(true);
-    if (this.isWide() && !Desk.active()) { this.showDetail(this.rows[j].id, { fromSearch: true }); this.autoFind(this.rows[j].id); }
+    if (this.isWide() && !Desk.active()) this.preview(this.rows[j]);
+  },
+  /** Show a result on wide screens without starting a new trail; a heading result scrolls to its heading. */
+  preview(r) {
+    if (!r) return;
+    this.showDetail(r.id, { fromSearch: true });
+    if (r.k === 'x') { $('#detail').scrollTop = 0; requestAnimationFrame(() => jumpTo(r.anchor)); } else this.autoFind(r.id);
+  },
+  /** Open a results row: an entry, or a heading/feature inside one (opened there). */
+  openRow(r) {
+    if (!r) return;
+    if (r.k !== 'x') { this.open(r.id); return; }
+    if (Desk.active() && this.currentId && this.currentId !== r.id) {
+      this.open(r.id);
+      setTimeout(() => { const pane = $(`#desk .refpane[data-id="${CSS.escape(r.id)}"]`); if (pane) jumpTo(r.anchor, pane); }, 80);
+      return;
+    }
+    this.open(r.id);
+    setTimeout(() => jumpTo(r.anchor), 60);
   },
 
   /** Open from the results list: starts a fresh trail. */
@@ -5768,7 +5825,7 @@ function bodyMatch(e) {
   if (needles.every((n) => nm.includes(n))) return null;
   const text = [e.text, Object.values(e.fields).join(' · '),
     e.sections.map((s) => s.items.map((i) => i.name + '. ' + i.text).join(' ')).join(' '),
-    e.table ? e.table.rows.map((r) => r.join(' ')).join(' ') : ''].join(' ').replace(/\s+/g, ' ');
+    e.table ? e.table.rows.map((r) => r.join(' ')).join(' ') : ''].join(' ').replace(/(^|\n)\s*#{1,4}(?!#)\s*/g, '$1').replace(/\s+/g, ' '); // no "###" in snippets
   const low = text.toLowerCase();
   let at = -1, len = 0, needle = '';
   // Prefer the whole search as typed ("unarmed strike"), then the earliest single word.
@@ -5801,6 +5858,13 @@ function rowHtml(e, i, style = '', showType = false) {
     <button class="star ${e.fav ? 'on' : ''}" data-act="fav" aria-label="Toggle favourite">${e.fav ? '★' : '☆'}</button></div>`;
 }
 
+/** A heading or feature inside an entry, shown as a result of its own. */
+function subRowHtml(r, e, i, style) {
+  const t = Types.get(e.type);
+  return `<div class="row sub-hit${i === App.cursor ? ' cur' : ''}" data-id="${esc(e.id)}" data-anchor="${esc(r.anchor)}" style="${style}" title="Open ${esc(e.name)} at “${esc(r.name)}”">
+    <span class="chip">§</span><div class="t"><div class="n">${highlight(r.name, App.activeQuery())}</div><div class="s">in <b>${esc(e.name)}</b> · ${esc(t.label)}${r.where ? ' · ' + esc(r.where) : ''}</div></div></div>`;
+}
+
 function groupHeadHtml(r, style) {
   const closed = App.collapsed.has(r.key);
   return `<div class="ghead" data-group="${esc(r.key)}" style="${style}" role="button" aria-expanded="${!closed}">
@@ -5811,7 +5875,7 @@ function groupHeadHtml(r, style) {
 /* ---------- Virtual list: renders only visible rows, so 50k results cost the same as 50.
    Rows have two heights (group header / entry); prefix offsets + binary search find the window. ---------- */
 const VList = {
-  H: { h: 40, e: 58 },
+  H: { h: 40, e: 58, x: 58 },
   rows: [],
   offs: new Float64Array(1),
   range: [-1, -1],
@@ -5847,6 +5911,7 @@ const VList = {
     for (let i = start; i < end; i++) {
       const r = this.rows[i], style = `top:${this.offs[i]}px`;
       if (r.k === 'h') html += groupHeadHtml(r, style);
+      else if (r.k === 'x') { const e = App.entries.get(r.id); if (e) html += subRowHtml(r, e, i, style); }
       else { const e = App.entries.get(r.id); if (e) html += rowHtml(e, i, style); }
     }
     this.box.innerHTML = html;
@@ -6453,7 +6518,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-13.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-15.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -9393,7 +9458,7 @@ function wireEvents() {
   lq.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); App.moveCursor(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); App.moveCursor(-1); }
-    else if (e.key === 'Enter') { const r = App.rows[App.cursor]; if (r && r.k === 'e') App.open(r.id); lq.blur(); }
+    else if (e.key === 'Enter') { const r = App.rows[App.cursor]; if (r && r.k !== 'h') App.openRow(r); lq.blur(); }
     else if (e.key === 'Escape') { e.stopPropagation(); if (lq.value) { lq.value = ''; App.viewState().q = ''; App.runSearch(); } else lq.blur(); }
   });
   $('#list').addEventListener('click', (e) => {
@@ -9449,6 +9514,7 @@ function wireEvents() {
     const row = e.target.closest('.row');
     if (!row) return;
     if (e.target.closest('[data-act="fav"]')) { if (Cols.skipClick) { Cols.skipClick = false; return; } App.toggleFav(row.dataset.id); return; }
+    if (row.dataset.anchor) { const r = App.rows.find((x) => x.k === 'x' && x.id === row.dataset.id && x.anchor === row.dataset.anchor); const i = App.rows.indexOf(r); if (i >= 0) App.cursor = i; App.openRow(r || { k: 'x', id: row.dataset.id, anchor: row.dataset.anchor }); return; }
     App.open(row.dataset.id);
   };
   $('#list').addEventListener('click', onRowClick);
@@ -9743,7 +9809,7 @@ function wireEvents() {
       else if (e.key === 'PageUp') { e.preventDefault(); App.moveCursor(-10); }
       else if (e.key === 'Enter') {
         const r = App.rows[App.cursor];
-        if (r && r.k === 'e') { App.open(r.id); if (!App.isWide()) q.blur(); } else q.blur(); // blur hides the phone keyboard
+        if (r && r.k !== 'h') { App.openRow(r); if (!App.isWide()) q.blur(); } else q.blur(); // blur hides the phone keyboard
       }
       else if (e.key === 'Escape') { if (q.value) { q.value = ''; App.query = ''; App.runSearch(); } else q.blur(); }
       return;
@@ -9769,7 +9835,7 @@ function wireEvents() {
     else if (e.key === 'I') { e.preventDefault(); Tools.show(Tools.current === 'tracker' ? null : 'tracker'); }
     else if (e.key === 'k') { e.preventDefault(); App.moveCursor(1); }  // k down, j up (same as K / J inside an entry)
     else if (e.key === 'j') { e.preventDefault(); App.moveCursor(-1); }
-    else if (e.key === 'Enter') { const r = App.rows[App.cursor]; if (!r || r.k !== 'e' || e.target.closest('button, a')) return; App.open(r.id); }
+    else if (e.key === 'Enter') { const r = App.rows[App.cursor]; if (!r || r.k === 'h' || e.target.closest('button, a')) return; App.openRow(r); }
     else if (e.key === '[') App.cycleTab(-1);
     else if (e.key === ']') App.cycleTab(1);
     else if (/^[1-9]$/.test(e.key) && tabKeys[+e.key - 1] !== undefined) App.setTab(tabKeys[+e.key - 1]);

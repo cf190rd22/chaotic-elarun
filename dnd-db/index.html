@@ -439,9 +439,14 @@ body.desk .split-btn { display: none; }
 .desk-panes { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 8px; overflow: auto; background: var(--bg); }
 .desk-panes.cols { grid-auto-flow: column; grid-auto-columns: minmax(380px, 1fr); grid-template-rows: minmax(0, 1fr); overflow-y: hidden; }
 .desk-panes.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: calc((100% - 8px) / 2); overflow-x: hidden; }
-.desk-panes.grid > .refpane:last-child:nth-child(odd) { grid-column: span 2; } /* an odd one out takes the full width, no empty slot */
 .desk-panes > * { min-width: 0; min-height: 0; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
-.desk-panes > #detail { grid-column: auto !important; grid-row: auto !important; display: block !important; padding: 10px 18px 40px; border-top: 3px solid var(--accent); }
+.desk-panes.snapped { overflow: hidden; }
+.desk-panes:not(.snapped) > #detail { grid-column: auto !important; grid-row: auto !important; }
+.desk-panes.has-max > .max { grid-area: auto !important; }
+.snap-preview { position: fixed; z-index: 55; pointer-events: none; border-radius: 12px; background: color-mix(in srgb, var(--accent) 20%, transparent); border: 2px solid var(--accent); transition: left .12s, top .12s, width .12s, height .12s; }
+.main-grip { cursor: grab; touch-action: none; user-select: none; padding: 4px 6px 4px 2px; font-size: 15px; letter-spacing: -2px; color: var(--muted); }
+.desk-panes > .drop-swap { outline: 3px dashed var(--accent); outline-offset: -3px; }
+.desk-panes > #detail { display: block !important; padding: 10px 18px 40px; border-top: 3px solid var(--accent); }
 .desk-panes.has-max > :not(.max) { display: none !important; }
 .desk-panes.has-max { grid-template-columns: minmax(0, 1fr) !important; grid-auto-columns: minmax(0, 1fr) !important; grid-auto-rows: 100% !important; }
 .refpane { display: flex; flex-direction: column; overflow: hidden !important; }
@@ -5787,7 +5792,7 @@ const App = {
     const prev = this.backStack.length ? this.entries.get(this.backStack[this.backStack.length - 1].id) : null;
     const findQ = Find.forId === id ? Find.q : '';
     el.innerHTML = `
-      <div class="fip-bar">
+      <div class="fip-bar">${Desk.on ? '<span class="main-grip" title="Drag to move the main pane; drop at an edge or corner to snap it" aria-hidden="true">⋮⋮</span>' : ''}
         <span class="clearable fip-wrap"><input type="search" class="fip-in" placeholder="Find in this page…" value="${esc(findQ)}" aria-label="Find in this page" enterkeyhint="search"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span>
         <span class="fip-count"></span>
         <button class="icon-btn" data-act="fip-prev" title="Previous (Shift+Enter)" aria-label="Previous match">↑</button>
@@ -6539,7 +6544,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-15.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-15.3'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -8922,11 +8927,19 @@ const Desk = {
   on: false,
   ids: (() => { try { return JSON.parse(safeLocal.get('dndref.deskIds') || '[]'); } catch { return []; } })(),
   mode: safeLocal.get('dndref.deskMode') || 'auto',
+  mainPos: +(safeLocal.get('dndref.deskMainPos') || 0), // where the main pane sits among the others
+  tile: safeLocal.get('dndref.deskTile') || null, // snapped layout: left / right / top / bottom (big pane there) or quad
   maxId: null,
   src: null, // the pane the last click came from, so a link opens right beside it
   active() { return this.on && App.isWide(); },
   combat() { return document.body.classList.contains('tool-open'); },
-  save() { safeLocal.set('dndref.deskIds', JSON.stringify(this.ids)); },
+  save() { safeLocal.set('dndref.deskIds', JSON.stringify(this.ids)); safeLocal.set('dndref.deskMainPos', String(this.mainPos)); safeLocal.set('dndref.deskTile', this.tile || ''); },
+  /** Every pane in screen order; "@main" is the main pane. */
+  arr() { const a = [...this.ids]; a.splice(Math.max(0, Math.min(this.mainPos, a.length)), 0, '@main'); return a; },
+  setArr(a) { this.mainPos = Math.max(0, a.indexOf('@main')); this.ids = a.filter((t) => t !== '@main'); this.save(); },
+  elOf(tok) { return tok === '@main' ? $('#detail') : $(`#desk .refpane[data-id="${CSS.escape(tok)}"]`); },
+  /** The snapped layout, if it still fits the number of panes. */
+  tileKind(n) { const t = this.tile; if (!t || n < 2) return null; if (t === 'quad') return n === 4 ? 'quad' : n < 4 ? 'left' : null; /* fewer panes: one big one and a stack */ return n <= 5 ? t : null; },
   toggle() { this.tuck(!this.on); },
   /** Split view on or off. With Combat open, "on" tucks Combat into its rail. */
   tuck(on) {
@@ -8955,13 +8968,12 @@ const Desk = {
     if (id === App.currentId) { this.flash($('#detail')); return; }
     const have = this.ids.indexOf(id);
     if (have >= 0) { const el = panes.querySelector(`.refpane[data-id="${CSS.escape(id)}"]`); this.flash(el); return; }
-    let at = this.ids.length;
-    const from = this.src && this.src.isConnected ? this.src : null;
-    if (from && from.id === 'detail') at = 0;
-    else if (from && from.dataset.id) { const i = this.ids.indexOf(from.dataset.id); if (i >= 0) at = i + 1; }
-    this.ids.splice(at, 0, id);
+    const a = this.arr(), from = this.src && this.src.isConnected ? this.src : null;
+    const tok = from ? (from.id === 'detail' ? '@main' : from.dataset.id) : null;
+    const at = tok && a.indexOf(tok) >= 0 ? a.indexOf(tok) + 1 : a.length;
+    a.splice(at, 0, id); this.setArr(a);
     if (this.maxId) this.maxId = null;
-    this.save(); this.render();
+    this.render();
     this.flash(panes.querySelector(`.refpane[data-id="${CSS.escape(id)}"]`));
   },
   flash(el) {
@@ -8980,7 +8992,7 @@ const Desk = {
     const t = Types.get(e.type);
     Linker.begin(e.id, featureAnchors(e));
     return `<section class="refpane${this.maxId === e.id ? ' max' : ''}" data-id="${esc(e.id)}" aria-label="${esc(e.name)}">`
-      + `<div class="rp-bar" title="Drag to move this pane; drop it on the main pane to swap"><span class="rp-grip" aria-hidden="true">⋮⋮</span><span class="rp-t">${esc(e.name)}</span><span class="badge" style="--h:${t.hue}">${esc(t.label)}</span>`
+      + `<div class="rp-bar" title="Drag to an edge or corner to snap it there, or onto another pane to swap places"><span class="rp-grip" aria-hidden="true">⋮⋮</span><span class="rp-t">${esc(e.name)}</span><span class="badge" style="--h:${t.hue}">${esc(t.label)}</span>`
       + `<button data-rp="main" title="Swap into the main pane (the one with the blue edge)">⇱ Main</button>`
       + `<button data-rp="max" title="${this.maxId === e.id ? 'Back to all panes' : 'Fill the desk with this one'}" aria-pressed="${this.maxId === e.id}">${this.maxId === e.id ? '⤡' : '⤢'}</button>`
       + `<button class="rp-x" data-rp="x" title="Close this pane" aria-label="Close ${esc(e.name)}">×</button></div>`
@@ -8988,7 +9000,7 @@ const Desk = {
   },
   render() {
     const desk = $('#desk'); if (!desk) return;
-    this.ids = this.ids.filter((id) => App.entries.has(id) && id !== App.currentId);
+    if (this.ids.some((id) => !App.entries.has(id) || id === App.currentId)) this.setArr(this.arr().filter((t) => t === '@main' || (App.entries.has(t) && t !== App.currentId)));
     const panes = desk.querySelector('.desk-panes'), det = $('#detail');
     const keep = new Map([...panes.querySelectorAll('.refpane')].map((el) => [el.dataset.id, el.querySelector('.rp-body').scrollTop]));
     panes.querySelectorAll('.refpane').forEach((el) => el.remove());
@@ -8997,24 +9009,57 @@ const Desk = {
     for (const el of panes.querySelectorAll('.refpane')) { Tables.enhance(el, el.dataset.id); const y = keep.get(el.dataset.id); if (y) el.querySelector('.rp-body').scrollTop = y; }
     if (App.currentId && det) det.classList.toggle('max', this.maxId === App.currentId);
     this.relayout();
-    const seg = (v, l, tip) => `<button data-desk="mode" data-v="${v}" class="${this.mode === v ? 'on' : ''}" title="${tip}" aria-pressed="${this.mode === v}">${l}</button>`;
-    desk.querySelector('.desk-bar').innerHTML = `<b>${this.combat() ? 'Quick refs' : 'Split view'}</b><span class="rr-seg">${seg('auto', 'Auto', 'Side by side up to 3, then 2 × 2')}${seg('cols', '▥ Side by side', 'All in a row; scroll sideways for more')}${seg('grid', '▦ 2 × 2', 'Two across; scroll down for more')}</span>`
-      + `<span class="hint">Links and search results open beside the one you're reading.</span>`
+    const snapped = !!this.tileKind(this.ids.length + 1);
+    const seg = (v, l, tip) => `<button data-desk="mode" data-v="${v}" class="${!snapped && this.mode === v ? 'on' : ''}" title="${tip}" aria-pressed="${!snapped && this.mode === v}">${l}</button>`;
+    desk.querySelector('.desk-bar').innerHTML = `<b>${this.combat() ? 'Quick refs' : 'Split view'}</b><span class="rr-seg">${seg('auto', 'Auto', 'Side by side up to 3, then 2 × 2')}${seg('cols', '▥ Side by side', 'All in a row; scroll sideways for more')}${seg('grid', '▦ 2 × 2', 'Two across; scroll down for more')}${snapped ? '<button class="on" data-desk="unsnap" title="Your snapped layout. Pick another layout to unsnap">◰ Snapped</button>' : ''}</span>`
+      + `<span class="hint">Drag a pane's ⋮⋮ bar to an edge or corner to snap it, or onto another pane to swap.</span>`
       + (this.ids.length ? `<button data-desk="clear" title="Close every pane except the main one">Close ${this.ids.length} other${this.ids.length === 1 ? '' : 's'}</button>` : '')
       + (this.combat() ? `<button class="desk-back" data-desk="back" title="Bring back the combat tracker (your panes are kept for next time)">⚔ Back to combat</button>`
         : `<button class="desk-back" data-desk="back" title="Back to one entry at a time (your panes are kept for next time)">▢ Single view</button>`);
   },
-  relayout() { const panes = $('#desk .desk-panes'); if (panes) panes.className = `desk-panes ${this.layout(this.ids.length + 1)}${this.maxId ? ' has-max' : ''}`; },
+  relayout() {
+    const panes = $('#desk .desk-panes'); if (!panes) return;
+    const a = this.arr(), n = a.length, els = a.map((t) => this.elOf(t));
+    panes.style.gridTemplateColumns = ''; panes.style.gridTemplateRows = '';
+    els.forEach((el, i) => { if (el) { el.style.gridArea = ''; el.style.order = i; } });
+    const kind = this.maxId ? null : this.tileKind(n);
+    if (!kind) {
+      const lay = this.layout(n);
+      panes.className = `desk-panes ${lay}${this.maxId ? ' has-max' : ''}`;
+      if (lay === 'grid' && n > 1 && n % 2 && els[n - 1]) els[n - 1].style.gridArea = 'auto / span 2'; // an odd one out takes the full width
+      return;
+    }
+    panes.className = 'desk-panes snapped';
+    const k = n - 1, area = (el, v) => { if (el) el.style.gridArea = v; };
+    if (kind === 'quad') { panes.style.gridTemplateColumns = panes.style.gridTemplateRows = 'repeat(2, minmax(0, 1fr))'; els.forEach((el, i) => area(el, `${(i >> 1) + 1} / ${(i & 1) + 1}`)); return; }
+    const side = kind === 'left' || kind === 'right';
+    panes.style.gridTemplateColumns = side ? 'repeat(2, minmax(0, 1fr))' : `repeat(${k}, minmax(0, 1fr))`;
+    panes.style.gridTemplateRows = side ? `repeat(${k}, minmax(0, 1fr))` : 'repeat(2, minmax(0, 1fr))';
+    const big = { left: `1 / 1 / ${k + 1} / 2`, right: `1 / 2 / ${k + 1} / 3`, top: `1 / 1 / 2 / ${k + 1}`, bottom: `2 / 1 / 3 / ${k + 1}` }[kind];
+    area(els[0], big);
+    for (let i = 1; i < n; i++) area(els[i], { left: `${i} / 2`, right: `${i} / 1`, top: `2 / ${i}`, bottom: `1 / ${i}` }[kind]);
+  },
+  /** Where a pane dropped in `zone` goes: returns the new order and snapped layout. */
+  snap(tok, zone) {
+    const others = this.arr().filter((t) => t !== tok), n = others.length + 1;
+    if (['left', 'right', 'top', 'bottom'].includes(zone)) return { a: [tok, ...others], tile: zone };
+    const L = zone.endsWith('l'), T = zone.startsWith('t');
+    if (n === 2) return { a: [tok, ...others], tile: L ? 'left' : 'right' };
+    if (n === 3) return { a: [others[0], ...(T ? [tok, others[1]] : [others[1], tok])], tile: L ? 'right' : 'left' }; // the other side stays one tall pane
+    if (n === 4) { const a = [...others]; a.splice((T ? 0 : 2) + (L ? 0 : 1), 0, tok); return { a, tile: 'quad' }; }
+    return { a: [tok, ...others], tile: L ? 'left' : 'right' };
+  },
   click(ev) {
     const b = ev.target.closest('[data-desk], [data-rp]');
     if (!b) return false;
     ev.preventDefault();
-    if (b.dataset.desk === 'mode') { this.mode = b.dataset.v; safeLocal.set('dndref.deskMode', this.mode); this.render(); return true; }
-    if (b.dataset.desk === 'clear') { this.ids = []; this.maxId = null; this.save(); this.render(); return true; }
+    if (b.dataset.desk === 'mode') { this.mode = b.dataset.v; this.tile = null; this.save(); safeLocal.set('dndref.deskMode', this.mode); this.render(); return true; }
+    if (b.dataset.desk === 'unsnap') return true;
+    if (b.dataset.desk === 'clear') { this.ids = []; this.mainPos = 0; this.maxId = null; this.save(); this.render(); return true; }
     if (b.dataset.desk === 'back') { this.tuck(false); return true; }
     const id = b.closest('.refpane')?.dataset.id;
     if (!id) return true;
-    if (b.dataset.rp === 'x') { this.ids = this.ids.filter((x) => x !== id); if (this.maxId === id) this.maxId = null; this.save(); this.render(); }
+    if (b.dataset.rp === 'x') { this.setArr(this.arr().filter((x) => x !== id)); if (this.maxId === id) this.maxId = null; this.render(); }
     else if (b.dataset.rp === 'max') { this.maxId = this.maxId === id ? null : id; this.render(); }
     else if (b.dataset.rp === 'main') { // swap: the main entry takes this pane's place, nothing is lost
       const old = App.currentId, i = this.ids.indexOf(id);
@@ -9039,57 +9084,73 @@ const Desk = {
     if (src) { App.setSource(src.dataset.source, { toSearch: true }); return true; }
     return !!ev.target.closest('a[href^="#"]'); // never let a stray in-page link change the page
   },
-  /** Drag a pane by its title bar: drop beside another pane to move it there, or on the main pane to swap. */
+  /** Drag a pane by its title bar (the main pane by its ⋮⋮): to an edge or corner of the desk to snap it there, or onto another pane to swap places. */
   dragInit() {
     const desk = $('#desk');
     desk.addEventListener('pointerdown', (ev) => {
-      const bar = ev.target.closest('.rp-bar');
+      const bar = ev.target.closest('.rp-bar, .main-grip');
       if (!bar || ev.button > 0 || ev.target.closest('button')) return;
-      const pane = bar.closest('.refpane'), id = pane.dataset.id, x0 = ev.clientX, y0 = ev.clientY;
+      const pane = bar.closest('.refpane, #detail'), tok = pane.id === 'detail' ? '@main' : pane.dataset.id, x0 = ev.clientX, y0 = ev.clientY;
       const panes = desk.querySelector('.desk-panes');
-      let on = false, ghost = null, hint = null, tgt = null, where = null, raf = 0, last = ev;
-      const clear = () => panes.querySelectorAll('.drop-before, .drop-after, .drop-main').forEach((el) => el.classList.remove('drop-before', 'drop-after', 'drop-main'));
-      const scroll = () => { // nudge the desk when you hold a pane near its edge
-        const r = panes.getBoundingClientRect(), e = last, m = 50, v = 14;
-        if (e.clientX < r.left + m) panes.scrollLeft -= v; else if (e.clientX > r.right - m) panes.scrollLeft += v;
-        if (e.clientY < r.top + m) panes.scrollTop -= v; else if (e.clientY > r.bottom - m) panes.scrollTop += v;
+      let on = false, ghost = null, hint = null, prev = null, tgt = null, zone = null, raf = 0, last = ev;
+      const n = this.arr().length;
+      const clear = () => panes.querySelectorAll('.drop-swap').forEach((el) => el.classList.remove('drop-swap'));
+      const scroll = () => { // only past the edge: the edges themselves are snap zones
+        const r = panes.getBoundingClientRect(), e = last, v = 14;
+        if (e.clientX < r.left) panes.scrollLeft -= v; else if (e.clientX > r.right) panes.scrollLeft += v;
+        if (e.clientY < r.top) panes.scrollTop -= v; else if (e.clientY > r.bottom) panes.scrollTop += v;
         raf = requestAnimationFrame(scroll);
+      };
+      const zoneAt = (e) => {
+        if (n < 2 || n > 5) return null;
+        const r = panes.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return null;
+        const m = Math.max(60, Math.min(r.width, r.height) * 0.12);
+        const L = e.clientX < r.left + m, R = e.clientX > r.right - m, T = e.clientY < r.top + m, B = e.clientY > r.bottom - m;
+        if ((L || R) && (T || B)) return (T ? 't' : 'b') + (L ? 'l' : 'r');
+        return L ? 'left' : R ? 'right' : T ? 'top' : B ? 'bottom' : null;
+      };
+      const show = (z) => { // macOS-style preview of where it will land
+        const r = panes.getBoundingClientRect(), p = 8, W = r.width - 2 * p, H = r.height - 2 * p, x = r.left + p, y = r.top + p;
+        const quarter = z.length === 2 && n >= 3, L = z.endsWith('l') || z === 'left', T = z.startsWith('t') || z === 'top';
+        let b;
+        if (z === 'left' || z === 'right' || (z.length === 2 && !quarter)) b = [L ? x : x + W / 2, y, W / 2, H];
+        else if (z === 'top' || z === 'bottom') b = [x, T ? y : y + H / 2, W, H / 2];
+        else b = [L ? x : x + W / 2, T ? y : y + H / 2, W / 2, H / 2];
+        Object.assign(prev.style, { left: b[0] + 'px', top: b[1] + 'px', width: b[2] - 4 + 'px', height: b[3] - 4 + 'px' });
+        prev.hidden = false;
       };
       const move = (e) => {
         last = e;
         if (!on) {
           if (Math.hypot(e.clientX - x0, e.clientY - y0) < 6) return;
           on = true; pane.classList.add('drag-src'); document.body.classList.add('desk-dragging');
-          ghost = document.createElement('div'); ghost.className = 'desk-ghost'; ghost.textContent = '⋮⋮ ' + (App.entries.get(id)?.name || '');
+          ghost = document.createElement('div'); ghost.className = 'desk-ghost'; ghost.textContent = '⋮⋮ ' + (App.entries.get(tok === '@main' ? App.currentId : tok)?.name || '');
           hint = document.createElement('div'); hint.className = 'desk-drop-hint'; hint.hidden = true;
-          document.body.append(ghost, hint); raf = requestAnimationFrame(scroll);
+          prev = document.createElement('div'); prev.className = 'snap-preview'; prev.hidden = true;
+          document.body.append(prev, ghost, hint); raf = requestAnimationFrame(scroll);
         }
         ghost.style.left = e.clientX + 12 + 'px'; ghost.style.top = e.clientY + 10 + 'px';
-        clear(); tgt = null; where = null;
+        clear(); tgt = null; zone = zoneAt(e);
+        hint.style.left = e.clientX + 12 + 'px'; hint.style.top = e.clientY + 38 + 'px';
+        if (zone) { show(zone); hint.textContent = 'Snap ' + ({ left: 'left', right: 'right', top: 'to the top', bottom: 'to the bottom', tl: 'top left', tr: 'top right', bl: 'bottom left', br: 'bottom right' }[zone]); hint.hidden = false; return; }
+        prev.hidden = true;
         const el = document.elementFromPoint(e.clientX, e.clientY);
         const over = el && el.closest('.desk-panes > .refpane, .desk-panes > #detail');
-        if (over && over !== pane) {
-          tgt = over;
-          if (over.id === 'detail') where = 'main';
-          else { const r = over.getBoundingClientRect(); where = e.clientX < r.left + r.width / 2 ? 'before' : 'after'; }
-          over.classList.add('drop-' + where);
-          hint.textContent = where === 'main' ? 'Swap with the main pane' : where === 'before' ? 'Move here' : 'Move here';
-          hint.hidden = where !== 'main'; hint.style.left = e.clientX + 12 + 'px'; hint.style.top = e.clientY + 38 + 'px';
-        } else hint.hidden = true;
+        if (over && over !== pane) { tgt = over; over.classList.add('drop-swap'); hint.textContent = 'Swap places'; hint.hidden = false; }
+        else hint.hidden = true;
       };
       const up = () => {
         removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
         cancelAnimationFrame(raf); clear(); pane.classList.remove('drag-src'); document.body.classList.remove('desk-dragging');
-        ghost?.remove(); hint?.remove();
-        if (!on || !tgt) return;
-        if (where === 'main') { const sw = pane.querySelector('[data-rp="main"]'); if (sw) sw.click(); return; }
-        const ids = this.ids.filter((x) => x !== id);
-        let at = ids.indexOf(tgt.dataset.id);
-        if (at < 0) return;
-        if (where === 'after') at++;
-        ids.splice(at, 0, id);
-        this.ids = ids; this.save(); this.render();
-        this.flash($(`#desk .refpane[data-id="${CSS.escape(id)}"]`));
+        ghost?.remove(); hint?.remove(); prev?.remove();
+        if (!on) return;
+        if (zone) { const r = this.snap(tok, zone); this.tile = r.tile; this.maxId = null; this.setArr(r.a); this.render(); this.flash(this.elOf(tok)); return; }
+        if (!tgt) return;
+        const a = this.arr(), t2 = tgt.id === 'detail' ? '@main' : tgt.dataset.id, i = a.indexOf(tok), k = a.indexOf(t2);
+        if (i < 0 || k < 0) return;
+        [a[i], a[k]] = [a[k], a[i]];
+        this.setArr(a); this.render(); this.flash(this.elOf(tok));
       };
       addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
     });

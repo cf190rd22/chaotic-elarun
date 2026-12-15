@@ -93,14 +93,38 @@ h1, h2, h3, h4 { font-family: var(--serif); line-height: 1.25; }
 #listToggle:hover { background: var(--hover); color: var(--text); }
 #listToggle { color: var(--text); }
 .list-hide { font-size: 15px; font-weight: 700; min-width: 30px; height: 28px; padding: 0 8px; min-height: 0; border-radius: 8px; }
-#listShow { display: none; position: fixed; z-index: 30; left: 0; top: 50%; transform: translateY(-50%); writing-mode: vertical-rl; transform-origin: center;
-  padding: 12px 5px; border-radius: 0 10px 10px 0; border: 1px solid var(--accent); border-left: 0; background: var(--accent); color: #fff; font-weight: 700; font-size: 13px; letter-spacing: .04em; box-shadow: var(--shadow); cursor: pointer; min-height: 0; }
-#listShow:hover { filter: brightness(1.1); }
-@media (min-width: 721px) {
-  body.list-hidden:not(.tool-open) #listShow, body.tool-open.tucked:not(.tool-list) #listShow { display: block; }
-  body.tool-open.tucked:not(.combat-right) #listShow { left: 52px; }
-}
 @media (max-width: 720px) { .list-hide { display: none; } }
+/* collapsed results list: a slim strip where the list was (every wide layout, combat too) */
+#listStrip { display: none; }
+@media (min-width: 721px) {
+  body.list-hidden:not(.tool-open) .layout { grid-template-columns: 38px minmax(0, 1fr); }
+  body.list-hidden:not(.tool-open) #listPane, body.tool-open:not(.tool-list) #listPane { display: flex !important; }
+  body.list-hidden:not(.tool-open) #listPane > :not(#listStrip), body.tool-open:not(.tool-list) #listPane > :not(#listStrip) { display: none !important; }
+  body.list-hidden:not(.tool-open) #listStrip, body.tool-open:not(.tool-list) #listStrip { display: flex; }
+  body.list-hidden:not(.tool-open) #listPane { grid-column: 1; grid-row: 1; }
+  body.list-hidden:not(.tool-open) #detail, body.desk.list-hidden:not(.tool-open) #desk { grid-column: 2; grid-row: 1; }
+  /* combat beside the entry */
+  body.tool-open:not(.tool-list):not(.tucked):not(.combat-right) .layout { grid-template-columns: minmax(360px, var(--combat-w)) 7px 38px minmax(0, 1fr); }
+  body.tool-open:not(.tool-list):not(.tucked):not(.combat-right) #listPane { grid-column: 3; grid-row: 1; }
+  body.tool-open:not(.tool-list):not(.tucked):not(.combat-right) #detail { grid-column: 4; }
+  body.tool-open.combat-right:not(.tool-list):not(.tucked) .layout { grid-template-columns: 38px minmax(0, 1fr) 7px minmax(360px, var(--combat-w)); }
+  body.tool-open.combat-right:not(.tool-list):not(.tucked) #listPane { grid-column: 1; grid-row: 1; }
+  body.tool-open.combat-right:not(.tool-list):not(.tucked) #detail { grid-column: 2; }
+  body.tool-open.combat-right:not(.tool-list):not(.tucked) #toolSplit { grid-column: 3; }
+  body.tool-open.combat-right:not(.tool-list):not(.tucked) #toolPane { grid-column: 4; }
+  /* combat tucked into its rail */
+  body.tool-open.tucked:not(.tool-list):not(.combat-right) .layout { grid-template-columns: 52px 38px minmax(0, 1fr); }
+  body.tool-open.tucked:not(.tool-list):not(.combat-right) #listPane { grid-column: 2; grid-row: 1; }
+  body.tool-open.tucked:not(.tool-list):not(.combat-right) #desk { grid-column: 3; }
+  body.tool-open.tucked.combat-right:not(.tool-list) .layout { grid-template-columns: 38px minmax(0, 1fr) 52px; }
+  body.tool-open.tucked.combat-right:not(.tool-list) #listPane { grid-column: 1; grid-row: 1; }
+  body.tool-open.tucked.combat-right:not(.tool-list) #desk { grid-column: 2; }
+  body.tool-open.tucked.combat-right:not(.tool-list) #toolPane { grid-column: 3; }
+}
+#listStrip { flex: 1; flex-direction: column; align-items: center; gap: 10px; width: 100%; min-height: 0; padding: 12px 0; border: 0; border-radius: 0; background: var(--panel); color: var(--text); cursor: pointer; }
+#listStrip:hover { background: var(--hover); }
+#listStrip .ls-i { font-size: 16px; font-weight: 700; line-height: 1; }
+#listStrip .ls-t { writing-mode: vertical-rl; font-size: 12.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 #listToggle[aria-pressed="true"] { color: var(--accent); background: var(--accent-dim); }
 #homeBtn {
   display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 6px; margin-left: -6px;
@@ -414,7 +438,6 @@ body.tool-open #listPane { display: none; }
 }
 @media (min-width: 721px) {
   body.desk:not(.tool-open) #desk { display: flex; flex-direction: column; grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; }
-  body.desk.list-hidden:not(.tool-open) #desk { grid-column: 1; }
 }
 .split-btn { font-size: 12.5px; }
 @media (max-width: 720px) { .split-btn { display: none !important; } }
@@ -1340,6 +1363,7 @@ mark.fip.cur { background: var(--amber); color: #111; outline-color: var(--amber
   <section id="toolPane" aria-label="Combat" hidden></section>
   <div id="toolSplit" role="separator" aria-orientation="vertical" aria-label="Drag to resize" title="Drag to resize" hidden></div>
   <section id="listPane" aria-label="Results">
+    <button id="listStrip" title="Show the results list ( \ )" aria-label="Show the results list"><span class="ls-i">»</span><span class="ls-t">Results</span></button>
     <div class="list-search" id="listSearch" hidden>
       <span class="clearable"><input id="listQ" type="search" autocomplete="off" spellcheck="false" placeholder="Filter…" aria-label="Filter this tab" enterkeyhint="search"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span>
     </div>
@@ -1351,7 +1375,6 @@ mark.fip.cur { background: var(--amber); color: #111; outline-color: var(--amber
     <div id="list" tabindex="-1"><div class="vspacer"></div><div class="vrows"></div></div>
   </section>
   <article id="detail" aria-live="polite"></article>
-  <button id="listShow" title="Show the results list ( \\ )" aria-label="Show the results list">» Results</button>
   <section id="desk" aria-label="Quick references"><div class="desk-bar"></div><div class="desk-panes"></div></section>
 </main>
 
@@ -5445,7 +5468,7 @@ const App = {
     if (!keepCursor) $('#list').scrollTop = 0;
     this.renderMeta();
     // On wide screens, typing previews the top hit immediately.
-    if (!keepCursor && this.activeQuery().trim() && this.cursor >= 0 && this.isWide() && !Desk.active()) this.preview(this.rows[this.cursor]);
+    if (!keepCursor && this.activeQuery().trim() && this.cursor >= 0 && this.isWide()) this.preview(this.rows[this.cursor]);
   },
 
   /** Which group an entry belongs to in the current view (null = flat list). */
@@ -5529,7 +5552,7 @@ const App = {
   renderMeta() {
     const el = $('#resultMeta'), sg = $('#suggest');
     sg.hidden = true;
-    const hideBtn = '<button class="list-hide" data-act="hide-list" title="Hide this list ( \\ ). Bring it back with the » Results tab on the left" aria-label="Hide the results list">«</button>';
+    const hideBtn = '<button class="list-hide" data-act="hide-list" title="Hide this list ( \\ ). Click the » Results strip to bring it back" aria-label="Hide the results list">«</button>';
     if (this.isHome()) { el.innerHTML = `<span>${this.entries.size.toLocaleString()} entries</span><span class="rm-right">${hideBtn}</span>`; $('#facetBar').hidden = true; return; }
     const n = this.ids.length, q = this.activeQuery().trim();
     let html = `<span class="rm-count" title="${this.lastMs.toFixed(1)} ms">${n.toLocaleString()} result${n === 1 ? '' : 's'}${q ? ` for “<b>${esc(q)}</b>”` : ''}</span><span class="rm-right">`;
@@ -5668,11 +5691,11 @@ const App = {
     this.cursor = j;
     VList.scrollToIndex(j);
     VList.paint(true);
-    if (this.isWide() && !Desk.active()) this.preview(this.rows[j]);
+    if (this.isWide()) this.preview(this.rows[j]);
   },
   /** Show a result on wide screens without starting a new trail; a heading result scrolls to its heading. */
   preview(r) {
-    if (!r) return;
+    if (!r || Desk.active()) return; // split view: your main pane stays put until you click or press Enter
     this.showDetail(r.id, { fromSearch: true });
     if (r.k === 'x') { $('#detail').scrollTop = 0; requestAnimationFrame(() => jumpTo(r.anchor)); } else this.autoFind(r.id);
   },
@@ -5680,9 +5703,9 @@ const App = {
   openRow(r) {
     if (!r) return;
     if (r.k !== 'x') { this.open(r.id); return; }
-    if (Desk.active() && this.currentId && this.currentId !== r.id) {
+    if (Desk.active()) {
       this.open(r.id);
-      setTimeout(() => { const pane = $(`#desk .refpane[data-id="${CSS.escape(r.id)}"]`); if (pane) jumpTo(r.anchor, pane); }, 80);
+      setTimeout(() => { const pane = $(`#desk .refpane[data-id="${CSS.escape(r.id)}"]`); if (pane) jumpTo(r.anchor, pane); else jumpTo(r.anchor); }, 80);
       return;
     }
     this.open(r.id);
@@ -5693,7 +5716,7 @@ const App = {
   open(id) {
     const idx = this.rows.findIndex((r) => r.id === id);
     if (idx >= 0) this.cursor = idx;
-    if (Desk.active() && this.currentId) { Desk.src = null; Desk.add(id); VList.paint(true); return; }
+    if (Desk.active() && Desk.showing(id)) { Desk.src = null; VList.paint(true); return; }
     this.backStack = [];
     this.forwardStack = [];
     this.showDetail(id);
@@ -5726,7 +5749,7 @@ const App = {
   },
   navigate(id) {
     if (!this.entries.has(id)) return;
-    if (Desk.active() && this.currentId) { Desk.add(id); return; }
+    if (Desk.active() && this.currentId && Desk.navigate(id)) return;
     if (id === this.currentId) { document.body.classList.add('show-detail'); return; }
     const scroll = $('#detail').scrollTop;
     if (this.currentId) {
@@ -5802,7 +5825,7 @@ const App = {
       <div class="d-top">${prev ? `<button class="nav-back" data-act="nav-back" title="Back (Alt+←)">← ${esc(prev.name)}</button>` : ''}<button class="back-btn" data-act="back">☰ List</button></div>
       <div class="d-head">
         <h2${e.type === 'sage-advice' ? ' class="question"' : ''}>${e.type === 'sage-advice' ? Linker.html(e.name) : esc(e.name)}${spellIcons(e)}</h2>
-        <span class="head-acts">${e.type === 'monster' && !isMonGroup(e) ? `<button class="col-btn${Tracker.countOf(e.id) ? ' in' : ''}" data-act="enc-add" title="Add one to the fight (Combat tool)">${Tracker.countOf(e.id) ? `In combat ×${Tracker.countOf(e.id)} · +1` : '+ Combat'}</button>` : ''}${Cols.buttonHtml(e)}<button class="col-btn split-btn" data-act="split" title="Split view: links and search results open side by side with this (Ctrl- or Shift-click a link does it too)">◫ Split</button><button class="star ${e.fav ? 'on' : ''}" data-act="fav" title="Favourite (f)" aria-label="Toggle favourite">${e.fav ? '★' : '☆'}</button></span>
+        <span class="head-acts">${e.type === 'monster' && !isMonGroup(e) ? `<button class="col-btn${Tracker.countOf(e.id) ? ' in' : ''}" data-act="enc-add" title="Add one to the fight (Combat tool)">${Tracker.countOf(e.id) ? `In combat ×${Tracker.countOf(e.id)} · +1` : '+ Combat'}</button>` : ''}${Cols.buttonHtml(e)}<button class="col-btn split-btn" data-act="split" title="Split view. Then Ctrl-click (⌘-click) any link or result to open it beside this one">◫ Split</button><button class="star ${e.fav ? 'on' : ''}" data-act="fav" title="Favourite (f)" aria-label="Toggle favourite">${e.fav ? '★' : '☆'}</button></span>
       </div>
       <div class="d-sub">${subtitleHtml(e, t)}${renderToc(e)}</div>
       ${headChips(e, t.hue)}
@@ -6544,7 +6567,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-15.3'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-16.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -8960,6 +8983,34 @@ const Desk = {
     if (App.currentId) App.showDetail(App.currentId, { fromSearch: true });
     App.restoreScroll(y);
   },
+  hist: {}, // pane id -> the entries it showed before (for its ← button)
+  /** Already open in a pane (or the main one)? Bring it into view. */
+  showing(id) {
+    if (id === App.currentId) { this.flash($('#detail')); return true; }
+    const el = this.ids.includes(id) && $(`#desk .refpane[data-id="${CSS.escape(id)}"]`);
+    if (el) { this.flash(el); return true; }
+    return false;
+  },
+  /** A plain click on a link: open it in the pane you clicked in (true), or leave it to the main pane (false). */
+  navigate(id) {
+    const from = this.src && this.src.isConnected ? this.src : null; this.src = null;
+    if (from && from.classList.contains('refpane')) {
+      if (this.showing(id)) return true;
+      this.replace(from.dataset.id, id); return true;
+    }
+    if (id !== App.currentId && this.ids.includes(id)) { this.showing(id); return true; }
+    return false;
+  },
+  replace(old, id, push = true) {
+    const i = this.ids.indexOf(old);
+    if (i < 0) return;
+    const back = this.hist[old] || [];
+    delete this.hist[old];
+    this.hist[id] = push ? [...back, old].slice(-30) : back;
+    this.ids[i] = id; this.save(); this.render();
+    const el = $(`#desk .refpane[data-id="${CSS.escape(id)}"]`);
+    if (el) el.querySelector('.rp-body').scrollTop = 0;
+  },
   /** Open `id` beside the pane you clicked in (or at the end). Already open: bring it into view. */
   add(id) {
     if (!App.entries.has(id)) return;
@@ -8993,6 +9044,7 @@ const Desk = {
     Linker.begin(e.id, featureAnchors(e));
     return `<section class="refpane${this.maxId === e.id ? ' max' : ''}" data-id="${esc(e.id)}" aria-label="${esc(e.name)}">`
       + `<div class="rp-bar" title="Drag to an edge or corner to snap it there, or onto another pane to swap places"><span class="rp-grip" aria-hidden="true">⋮⋮</span><span class="rp-t">${esc(e.name)}</span><span class="badge" style="--h:${t.hue}">${esc(t.label)}</span>`
+      + (this.hist[e.id]?.length ? `<button data-rp="back" title="Back to ${esc(App.entries.get(this.hist[e.id][this.hist[e.id].length - 1])?.name || 'the previous entry')}" aria-label="Back">←</button>` : '')
       + `<button data-rp="main" title="Swap into the main pane (the one with the blue edge)">⇱ Main</button>`
       + `<button data-rp="max" title="${this.maxId === e.id ? 'Back to all panes' : 'Fill the desk with this one'}" aria-pressed="${this.maxId === e.id}">${this.maxId === e.id ? '⤡' : '⤢'}</button>`
       + `<button class="rp-x" data-rp="x" title="Close this pane" aria-label="Close ${esc(e.name)}">×</button></div>`
@@ -9012,7 +9064,7 @@ const Desk = {
     const snapped = !!this.tileKind(this.ids.length + 1);
     const seg = (v, l, tip) => `<button data-desk="mode" data-v="${v}" class="${!snapped && this.mode === v ? 'on' : ''}" title="${tip}" aria-pressed="${!snapped && this.mode === v}">${l}</button>`;
     desk.querySelector('.desk-bar').innerHTML = `<b>${this.combat() ? 'Quick refs' : 'Split view'}</b><span class="rr-seg">${seg('auto', 'Auto', 'Side by side up to 3, then 2 × 2')}${seg('cols', '▥ Side by side', 'All in a row; scroll sideways for more')}${seg('grid', '▦ 2 × 2', 'Two across; scroll down for more')}${snapped ? '<button class="on" data-desk="unsnap" title="Your snapped layout. Pick another layout to unsnap">◰ Snapped</button>' : ''}</span>`
-      + `<span class="hint">Drag a pane's ⋮⋮ bar to an edge or corner to snap it, or onto another pane to swap.</span>`
+      + `<span class="hint"><b>Ctrl-click</b> (⌘-click on a Mac) a link or result to open it beside. Drag ⋮⋮ to an edge or corner to snap, or onto a pane to swap.</span>`
       + (this.ids.length ? `<button data-desk="clear" title="Close every pane except the main one">Close ${this.ids.length} other${this.ids.length === 1 ? '' : 's'}</button>` : '')
       + (this.combat() ? `<button class="desk-back" data-desk="back" title="Bring back the combat tracker (your panes are kept for next time)">⚔ Back to combat</button>`
         : `<button class="desk-back" data-desk="back" title="Back to one entry at a time (your panes are kept for next time)">▢ Single view</button>`);
@@ -9060,6 +9112,11 @@ const Desk = {
     const id = b.closest('.refpane')?.dataset.id;
     if (!id) return true;
     if (b.dataset.rp === 'x') { this.setArr(this.arr().filter((x) => x !== id)); if (this.maxId === id) this.maxId = null; this.render(); }
+    else if (b.dataset.rp === 'back') {
+      const h = this.hist[id] || [];
+      while (h.length) { const prev = h.pop(); if (App.entries.has(prev) && prev !== App.currentId && !this.ids.includes(prev)) { this.hist[id] = h; this.replace(id, prev, false); return true; } }
+      this.render();
+    }
     else if (b.dataset.rp === 'max') { this.maxId = this.maxId === id ? null : id; this.render(); }
     else if (b.dataset.rp === 'main') { // swap: the main entry takes this pane's place, nothing is lost
       const old = App.currentId, i = this.ids.indexOf(id);
@@ -9614,7 +9671,7 @@ function wireEvents() {
     App.runSearch();
   });
   $('#resultMeta').addEventListener('click', (e) => { if (e.target.closest('[data-act="toggle-all"]')) App.toggleAllGroups(); if (e.target.closest('[data-act="hide-list"]')) setListHidden(true); });
-  $('#listShow').addEventListener('click', () => setListHidden(false));
+  $('#listStrip').addEventListener('click', () => setListHidden(false));
   $('#resultMeta').addEventListener('change', (e) => {
     if (e.target.dataset.act === 'sort') { App.viewState().sort = e.target.value; App.runSearch(); }
   });
@@ -10253,9 +10310,15 @@ async function boot() {
   document.addEventListener('click', (ev) => {
     Desk.src = ev.target.closest('.refpane, #detail');
     if ((ev.ctrlKey || ev.metaKey || ev.shiftKey) && App.isWide() && App.currentId) {
-      const o = ev.target.closest('#detail [data-open], .refpane [data-open], #detail .d-body .row, .refpane .row');
+      const o = ev.target.closest('#detail [data-open], .refpane [data-open], #detail .d-body .row, .refpane .row, #list .row, #home .row, #toolPane [data-open]');
       const id = o && (o.dataset.open || o.dataset.id);
-      if (id && App.entries.has(id) && !ev.target.closest('[data-act="fav"]')) { ev.preventDefault(); ev.stopPropagation(); if (Peek.el) Peek.el.hidden = true; Desk.add(id); return; }
+      if (id && App.entries.has(id) && !ev.target.closest('[data-act="fav"]')) {
+        ev.preventDefault(); ev.stopPropagation(); if (Peek.el) Peek.el.hidden = true;
+        if (o.closest('#list, #home, #toolPane')) Desk.src = null;
+        Desk.add(id);
+        if (o.dataset.anchor) setTimeout(() => { const pane = $(`#desk .refpane[data-id="${CSS.escape(id)}"]`); if (pane) jumpTo(o.dataset.anchor, pane); }, 80);
+        return;
+      }
     }
     if (ev.target.closest('#desk') && Desk.click(ev)) { ev.stopPropagation(); return; }
     const pane = ev.target.closest('.refpane');

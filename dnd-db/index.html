@@ -91,6 +91,16 @@ h1, h2, h3, h4 { font-family: var(--serif); line-height: 1.25; }
 .brand { grid-area: brand; margin: 0; white-space: nowrap; font-size: inherit; display: flex; align-items: center; gap: 6px; }
 #listToggle { align-items: center; justify-content: center; min-width: 36px; min-height: 36px; background: none; border: 0; color: var(--muted); border-radius: 8px; padding: 6px; }
 #listToggle:hover { background: var(--hover); color: var(--text); }
+#listToggle { color: var(--text); }
+.list-hide { font-size: 15px; font-weight: 700; min-width: 30px; height: 28px; padding: 0 8px; min-height: 0; border-radius: 8px; }
+#listShow { display: none; position: fixed; z-index: 30; left: 0; top: 50%; transform: translateY(-50%); writing-mode: vertical-rl; transform-origin: center;
+  padding: 12px 5px; border-radius: 0 10px 10px 0; border: 1px solid var(--accent); border-left: 0; background: var(--accent); color: #fff; font-weight: 700; font-size: 13px; letter-spacing: .04em; box-shadow: var(--shadow); cursor: pointer; min-height: 0; }
+#listShow:hover { filter: brightness(1.1); }
+@media (min-width: 721px) {
+  body.list-hidden:not(.tool-open) #listShow, body.tool-open.tucked:not(.tool-list) #listShow { display: block; }
+  body.tool-open.tucked:not(.combat-right) #listShow { left: 52px; }
+}
+@media (max-width: 720px) { .list-hide { display: none; } }
 #listToggle[aria-pressed="true"] { color: var(--accent); background: var(--accent-dim); }
 #homeBtn {
   display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 6px; margin-left: -6px;
@@ -436,6 +446,15 @@ body.desk .split-btn { display: none; }
 .desk-panes.has-max { grid-template-columns: minmax(0, 1fr) !important; grid-auto-columns: minmax(0, 1fr) !important; grid-auto-rows: 100% !important; }
 .refpane { display: flex; flex-direction: column; overflow: hidden !important; }
 .refpane.flash { animation: navhit 1s ease-out; }
+.rp-bar { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rp-bar .rp-grip { font-size: 15px; color: var(--muted); letter-spacing: -2px; margin-left: -6px; }
+.refpane.drag-src { opacity: .45; }
+.desk-panes > .drop-before { box-shadow: inset 5px 0 0 var(--accent); }
+.desk-panes > .drop-after { box-shadow: inset -5px 0 0 var(--accent); }
+.desk-panes > .drop-main { outline: 3px dashed var(--accent); outline-offset: -3px; }
+.desk-ghost { position: fixed; z-index: 60; pointer-events: none; padding: 6px 12px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; box-shadow: var(--shadow); white-space: nowrap; }
+.desk-drop-hint { position: fixed; z-index: 60; pointer-events: none; font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); }
+body.desk-dragging, body.desk-dragging * { cursor: grabbing !important; }
 .rp-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
 .rp-bar .rp-t { font: 700 16px var(--serif); margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-bar button { min-height: 0; height: 28px; padding: 0 9px; font-size: 13px; }
@@ -1327,6 +1346,7 @@ mark.fip.cur { background: var(--amber); color: #111; outline-color: var(--amber
     <div id="list" tabindex="-1"><div class="vspacer"></div><div class="vrows"></div></div>
   </section>
   <article id="detail" aria-live="polite"></article>
+  <button id="listShow" title="Show the results list ( \\ )" aria-label="Show the results list">» Results</button>
   <section id="desk" aria-label="Quick references"><div class="desk-bar"></div><div class="desk-panes"></div></section>
 </main>
 
@@ -5504,7 +5524,8 @@ const App = {
   renderMeta() {
     const el = $('#resultMeta'), sg = $('#suggest');
     sg.hidden = true;
-    if (this.isHome()) { el.innerHTML = `<span>${this.entries.size.toLocaleString()} entries</span>`; $('#facetBar').hidden = true; return; }
+    const hideBtn = '<button class="list-hide" data-act="hide-list" title="Hide this list ( \\ ). Bring it back with the » Results tab on the left" aria-label="Hide the results list">«</button>';
+    if (this.isHome()) { el.innerHTML = `<span>${this.entries.size.toLocaleString()} entries</span><span class="rm-right">${hideBtn}</span>`; $('#facetBar').hidden = true; return; }
     const n = this.ids.length, q = this.activeQuery().trim();
     let html = `<span class="rm-count" title="${this.lastMs.toFixed(1)} ms">${n.toLocaleString()} result${n === 1 ? '' : 's'}${q ? ` for “<b>${esc(q)}</b>”` : ''}</span><span class="rm-right">`;
     const vs = this.viewState();
@@ -5518,7 +5539,7 @@ const App = {
       const allCollapsed = heads.every((r) => this.collapsed.has(r.key));
       html += `<button data-act="toggle-all" class="icon-btn" title="${allCollapsed ? 'Expand all groups' : 'Collapse all groups'}" aria-label="${allCollapsed ? 'Expand all groups' : 'Collapse all groups'}">${allCollapsed ? '⊞' : '⊟'}</button>`;
     }
-    el.innerHTML = html + '</span>';
+    el.innerHTML = html + hideBtn + '</span>';
     // "Did you mean" only when nothing matched: beside real hits it is just noise.
     if (!n && q) {
       const sugg = this.index.suggest(q).filter((s) => this.index.search(s, this.filter()).length);
@@ -6518,7 +6539,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-15.1'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-15.2'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -8959,7 +8980,7 @@ const Desk = {
     const t = Types.get(e.type);
     Linker.begin(e.id, featureAnchors(e));
     return `<section class="refpane${this.maxId === e.id ? ' max' : ''}" data-id="${esc(e.id)}" aria-label="${esc(e.name)}">`
-      + `<div class="rp-bar"><span class="rp-t" title="${esc(e.name)}">${esc(e.name)}</span><span class="badge" style="--h:${t.hue}">${esc(t.label)}</span>`
+      + `<div class="rp-bar" title="Drag to move this pane; drop it on the main pane to swap"><span class="rp-grip" aria-hidden="true">⋮⋮</span><span class="rp-t">${esc(e.name)}</span><span class="badge" style="--h:${t.hue}">${esc(t.label)}</span>`
       + `<button data-rp="main" title="Swap into the main pane (the one with the blue edge)">⇱ Main</button>`
       + `<button data-rp="max" title="${this.maxId === e.id ? 'Back to all panes' : 'Fill the desk with this one'}" aria-pressed="${this.maxId === e.id}">${this.maxId === e.id ? '⤡' : '⤢'}</button>`
       + `<button class="rp-x" data-rp="x" title="Close this pane" aria-label="Close ${esc(e.name)}">×</button></div>`
@@ -9017,6 +9038,61 @@ const Desk = {
     const src = ev.target.closest('[data-source]');
     if (src) { App.setSource(src.dataset.source, { toSearch: true }); return true; }
     return !!ev.target.closest('a[href^="#"]'); // never let a stray in-page link change the page
+  },
+  /** Drag a pane by its title bar: drop beside another pane to move it there, or on the main pane to swap. */
+  dragInit() {
+    const desk = $('#desk');
+    desk.addEventListener('pointerdown', (ev) => {
+      const bar = ev.target.closest('.rp-bar');
+      if (!bar || ev.button > 0 || ev.target.closest('button')) return;
+      const pane = bar.closest('.refpane'), id = pane.dataset.id, x0 = ev.clientX, y0 = ev.clientY;
+      const panes = desk.querySelector('.desk-panes');
+      let on = false, ghost = null, hint = null, tgt = null, where = null, raf = 0, last = ev;
+      const clear = () => panes.querySelectorAll('.drop-before, .drop-after, .drop-main').forEach((el) => el.classList.remove('drop-before', 'drop-after', 'drop-main'));
+      const scroll = () => { // nudge the desk when you hold a pane near its edge
+        const r = panes.getBoundingClientRect(), e = last, m = 50, v = 14;
+        if (e.clientX < r.left + m) panes.scrollLeft -= v; else if (e.clientX > r.right - m) panes.scrollLeft += v;
+        if (e.clientY < r.top + m) panes.scrollTop -= v; else if (e.clientY > r.bottom - m) panes.scrollTop += v;
+        raf = requestAnimationFrame(scroll);
+      };
+      const move = (e) => {
+        last = e;
+        if (!on) {
+          if (Math.hypot(e.clientX - x0, e.clientY - y0) < 6) return;
+          on = true; pane.classList.add('drag-src'); document.body.classList.add('desk-dragging');
+          ghost = document.createElement('div'); ghost.className = 'desk-ghost'; ghost.textContent = '⋮⋮ ' + (App.entries.get(id)?.name || '');
+          hint = document.createElement('div'); hint.className = 'desk-drop-hint'; hint.hidden = true;
+          document.body.append(ghost, hint); raf = requestAnimationFrame(scroll);
+        }
+        ghost.style.left = e.clientX + 12 + 'px'; ghost.style.top = e.clientY + 10 + 'px';
+        clear(); tgt = null; where = null;
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const over = el && el.closest('.desk-panes > .refpane, .desk-panes > #detail');
+        if (over && over !== pane) {
+          tgt = over;
+          if (over.id === 'detail') where = 'main';
+          else { const r = over.getBoundingClientRect(); where = e.clientX < r.left + r.width / 2 ? 'before' : 'after'; }
+          over.classList.add('drop-' + where);
+          hint.textContent = where === 'main' ? 'Swap with the main pane' : where === 'before' ? 'Move here' : 'Move here';
+          hint.hidden = where !== 'main'; hint.style.left = e.clientX + 12 + 'px'; hint.style.top = e.clientY + 38 + 'px';
+        } else hint.hidden = true;
+      };
+      const up = () => {
+        removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+        cancelAnimationFrame(raf); clear(); pane.classList.remove('drag-src'); document.body.classList.remove('desk-dragging');
+        ghost?.remove(); hint?.remove();
+        if (!on || !tgt) return;
+        if (where === 'main') { const sw = pane.querySelector('[data-rp="main"]'); if (sw) sw.click(); return; }
+        const ids = this.ids.filter((x) => x !== id);
+        let at = ids.indexOf(tgt.dataset.id);
+        if (at < 0) return;
+        if (where === 'after') at++;
+        ids.splice(at, 0, id);
+        this.ids = ids; this.save(); this.render();
+        this.flash($(`#desk .refpane[data-id="${CSS.escape(id)}"]`));
+      };
+      addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    });
   },
   railHtml() {
     const T = Tracker, inFight = !!T.st.turn && !T.st.endedAt;
@@ -9476,7 +9552,8 @@ function wireEvents() {
     else { lq.value = App.viewState().q = a.dataset.q; }
     App.runSearch();
   });
-  $('#resultMeta').addEventListener('click', (e) => { if (e.target.closest('[data-act="toggle-all"]')) App.toggleAllGroups(); });
+  $('#resultMeta').addEventListener('click', (e) => { if (e.target.closest('[data-act="toggle-all"]')) App.toggleAllGroups(); if (e.target.closest('[data-act="hide-list"]')) setListHidden(true); });
+  $('#listShow').addEventListener('click', () => setListHidden(false));
   $('#resultMeta').addEventListener('change', (e) => {
     if (e.target.dataset.act === 'sort') { App.viewState().sort = e.target.value; App.runSearch(); }
   });
@@ -10123,6 +10200,7 @@ async function boot() {
     const pane = ev.target.closest('.refpane');
     if (pane && Desk.paneClick(ev, pane)) { ev.preventDefault(); ev.stopPropagation(); }
   }, true);
+  Desk.dragInit();
   addEventListener('resize', () => { if (Desk.on && !App.isWide()) Desk.tuck(false); else if (Desk.on) Desk.relayout(); });
   Peek.init();
   Swipe.init();

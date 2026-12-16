@@ -6574,7 +6574,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-16.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-16.3'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -8974,6 +8974,12 @@ const Desk = {
   /** Split view on or off. With Combat open, "on" tucks Combat into its rail. */
   tuck(on) {
     if (on && !App.isWide()) return;
+    if (on && !this.on) { // opening split view: what you were reading stays on the left, new panes come in to its right
+      this.mainPos = 0;
+      if (this.tile === 'right') this.tile = 'left';
+      else if (this.tile === 'bottom') this.tile = 'top';
+      this.save();
+    }
     this.on = !!on;
     safeLocal.set('dndref.deskOn', this.on && !this.combat() ? '1' : '');
     document.body.classList.toggle('desk', this.on);
@@ -9040,8 +9046,8 @@ const Desk = {
     const have = this.ids.indexOf(id);
     if (have >= 0) { const el = panes.querySelector(`.refpane[data-id="${CSS.escape(id)}"]`); this.flash(el); return; }
     const a = this.arr(), from = this.src && this.src.isConnected ? this.src : null;
-    const tok = from ? (from.id === 'detail' ? '@main' : from.dataset.id) : null;
-    const at = tok && a.indexOf(tok) >= 0 ? a.indexOf(tok) + 1 : a.length;
+    const tok = from && from.classList.contains('refpane') ? from.dataset.id : '@main'; // beside the pane you clicked in; otherwise right after the main one
+    const at = a.indexOf(tok) >= 0 ? a.indexOf(tok) + 1 : a.length;
     a.splice(at, 0, id); this.setArr(a);
     if (this.maxId) this.maxId = null;
     this.render();

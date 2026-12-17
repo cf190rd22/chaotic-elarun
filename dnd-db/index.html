@@ -1145,6 +1145,8 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
   border-bottom: 1px solid var(--border); cursor: pointer; background: var(--panel);
 }
 .row:hover { background: var(--hover); }
+.dup-src { margin-left: 8px; height: 22px; min-height: 0; padding: 0 8px; font-size: 11.5px; font-weight: 600; border-radius: 11px; vertical-align: 1px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); }
+.dup-src:hover { color: var(--accent); border-color: var(--accent); }
 .row.sub-hit .chip { color: var(--accent); font-size: 15px; text-align: center; }
 .row.sub-hit .s b { font-weight: 600; color: var(--text); }
 .row.cur { box-shadow: inset 3px 0 0 var(--accent); background: var(--hover); }
@@ -4716,7 +4718,18 @@ function subtitleHtml(e, t) {
     main = esc(subtitleOf(e)) + `<span class="sep">·</span>${fam} family`;
   } else main = esc(subtitleOf(e) || ({ class: 'Class', species: 'Species', background: 'Background', item: 'Item', monster: 'Monster', spell: 'Spell', feat: 'Feat', other: 'Other' }[e.type] || t.label));
   const src = e.source ? `<span class="sep">·</span><a href="#" class="sub-link" data-source="${esc(fold(e.source).trim())}" title="Show everything from this source">${esc(e.source)}</a>${e.fields.Page ? `<span class="pg">, p. ${esc(e.fields.Page)}</span>` : ''}` : '';
-  return main + src;
+  const copies = App.copiesOf(e).filter((x) => x.source && x.source !== e.source);
+  const also = copies.length ? copies.map((x) => `<button type="button" class="dup-src" data-open="${esc(x.id)}" title="The same entry is also in ${esc(x.source)}${x.fields.Page ? ', p. ' + esc(x.fields.Page) : ''}. Click to open that copy">also ${esc(shortSource(x.source))}</button>`).join('') : '';
+  return main + src + also;
+}
+/** "Player's Handbook" -> "PHB": short labels for source tags. */
+function shortSource(name) {
+  const known = { "player's handbook": 'PHB', "dungeon master's guide": 'DMG', 'monster manual': 'MM', "xanathar's guide to everything": 'XGE', "tasha's cauldron of everything": 'TCE', 'system reference document': 'SRD' };
+  const k = String(name || '').toLowerCase().replace(/[’]/g, "'").replace(/\s*\(?20\d\d\)?\s*$/, '').trim();
+  if (known[k]) return known[k] + (/20\d\d/.test(name) ? ' ' + name.match(/20\d\d/)[0] : '');
+  if (name.length <= 16) return name;
+  const ini = name.split(/\s+/).filter((w) => /^[A-Z0-9]/.test(w)).map((w) => w[0]).join('');
+  return ini.length >= 2 ? ini : name.slice(0, 14) + '…';
 }
 
 /** Chips under the subtitle: a spell's classes (linked when the class exists) and Sage Advice connections. */
@@ -5305,6 +5318,7 @@ const App = {
       throw err;
     }
     for (const e of list) { this.entries.set(e.id, e); this.index.add(e); }
+    this._byName = null;
     this.index.maybeCompact([...this.entries.values()]);
     Linker.invalidate();
     this.refresh();
@@ -5314,6 +5328,7 @@ const App = {
   async remove(ids) {
     await Store.deleteEntries(ids);
     for (const id of ids) { this.entries.delete(id); this.index.remove(id); }
+    this._byName = null;
     Linker.invalidate();
     this.backStack = this.backStack.filter((x) => !ids.includes(x.id));
     if (ids.includes(this.currentId)) this.currentId = null;
@@ -5473,6 +5488,7 @@ const App = {
     const active = defs.filter((d) => this.facetSel(d.key).length);
     if (active.length) ids = ids.filter((id) => { const e = this.entries.get(id); return active.every((d) => this.facetMatch(d, e)); });
     if (this.tab === 'fav' && Cols.filter) ids = ids.filter((id) => Cols.has(this.entries.get(id), Cols.filter));
+    ids = this.dedupe(ids);
     // Sort: chosen order, or relevance when searching, or the tab's natural order when browsing
     const chosen = SORTS[vs.sort] && SORTS[vs.sort].fn;
     const sorter = chosen || (!this.parsedQuery().text.trim() && TAB_SORT[this.tab]);
@@ -5502,6 +5518,43 @@ const App = {
   },
 
   /** Flatten results into rows. Grouped views get a header per group, ordered by best hit (or by category/name when browsing). */
+  /** The same entry from another book: same type and name, and the same wording (source, page and layout aside). */
+  sigOf(e) {
+    const c = this._sig || (this._sig = new Map()), hit = c.get(e.id);
+    if (hit && hit.u === e.updated) return hit.s;
+    const f = { ...(e.fields || {}) }; delete f.Source; delete f.Page;
+    const body = [Object.keys(f).sort().map((k) => k + ' ' + f[k]).join(' '), e.text || '',
+      (e.sections || []).map((x) => [x.heading, x.intro, ...(x.items || []).map((i) => (i.name || '') + ' ' + (i.text || ''))].join(' ')).join(' '),
+      e.table ? e.table.rows.map((r) => r.join(' ')).join(' ') : ''].join(' ');
+    const s = SearchIndex.phraseNorm(body);
+    c.set(e.id, { u: e.updated, s });
+    return s;
+  },
+  copiesOf(e) {
+    if (!this._byName) { this._byName = new Map(); for (const x of this.entries.values()) { const k = x.type + '|' + SearchIndex.phraseNorm(x.name); (this._byName.get(k) || this._byName.set(k, []).get(k)).push(x.id); } }
+    const same = this._byName.get(e.type + '|' + SearchIndex.phraseNorm(e.name)) || [];
+    if (same.length < 2) return [];
+    const sig = this.sigOf(e);
+    return same.filter((id) => id !== e.id).map((id) => this.entries.get(id)).filter((x) => x && this.sigOf(x) === sig);
+  },
+  /** One result for identical copies of an entry from different books (the first, or the favourite one). */
+  dedupe(ids) {
+    const groups = new Map(), drop = new Set();
+    ids.forEach((id) => { const e = this.entries.get(id); if (!e) return; const k = e.type + '|' + SearchIndex.phraseNorm(e.name); (groups.get(k) || groups.set(k, []).get(k)).push(e); });
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const kept = [];
+      for (const e of list) {
+        const twin = kept.find((k) => this.sigOf(k) === this.sigOf(e));
+        if (!twin) { kept.push(e); continue; }
+        if (e.fav && !twin.fav) { drop.add(twin.id); kept[kept.indexOf(twin)] = e; this._swap = this._swap || new Map(); this._swap.set(twin.id, e.id); }
+        else drop.add(e.id);
+      }
+    }
+    if (!drop.size) return ids;
+    const sw = this._swap; this._swap = null;
+    return ids.map((id) => (sw && sw.has(id) ? sw.get(id) : id)).filter((id, i, a) => !drop.has(id) && a.indexOf(id) === i);
+  },
   /** Section cache: an entry's "## / ###" headings and its features (not monster actions), rebuilt when the entry changes. */
   headsOf(e) {
     const c = this._heads || (this._heads = new Map());
@@ -6605,7 +6658,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-17.3'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-17.4'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {

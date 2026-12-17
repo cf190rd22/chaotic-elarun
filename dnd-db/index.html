@@ -5721,6 +5721,7 @@ const App = {
 
   /** Open from the results list: starts a fresh trail. */
   open(id) {
+    this.lastRead = id; // what you chose to read (previews while typing don't count)
     const idx = this.rows.findIndex((r) => r.id === id);
     if (idx >= 0) this.cursor = idx;
     if (Desk.active() && Desk.showing(id)) { Desk.src = null; VList.paint(true); return; }
@@ -5756,6 +5757,7 @@ const App = {
   },
   navigate(id) {
     if (!this.entries.has(id)) return;
+    if (!Desk.active()) this.lastRead = id;
     if (Desk.active() && this.currentId && Desk.navigate(id)) return;
     if (id === this.currentId) { document.body.classList.add('show-detail'); return; }
     const scroll = $('#detail').scrollTop;
@@ -6574,7 +6576,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-16.3'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-17.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -9040,7 +9042,12 @@ const Desk = {
   /** Open `id` beside the pane you clicked in (or at the end). Already open: bring it into view. */
   add(id) {
     if (!App.entries.has(id)) return;
-    if (!this.on) { if (!App.isWide()) { App.navigate(id); return; } this.tuck(true); }
+    if (!this.on) {
+      if (!App.isWide()) { App.navigate(id); return; }
+      // a fresh Ctrl-click starts clean: just what you were reading and the new one
+      this.ids = []; this.hist = {}; this.mainPos = 0; this.tile = null; this.maxId = null; this.save();
+      this.tuck(true);
+    }
     const panes = $('#desk .desk-panes');
     if (id === App.currentId) { this.flash($('#detail')); return; }
     const have = this.ids.indexOf(id);
@@ -10346,6 +10353,8 @@ async function boot() {
       if (id && App.entries.has(id) && !ev.target.closest('[data-act="fav"]')) {
         ev.preventDefault(); ev.stopPropagation(); if (Peek.el) Peek.el.hidden = true;
         if (o.closest('#list, #home, #toolPane')) Desk.src = null;
+        // the result is only showing as a preview: split it beside what you were actually reading
+        if (!Desk.on && id === App.currentId && App.lastRead && App.lastRead !== id && App.entries.has(App.lastRead)) App.showDetail(App.lastRead);
         Desk.add(id);
         if (o.dataset.anchor) setTimeout(() => { const pane = $(`#desk .refpane[data-id="${CSS.escape(id)}"]`); if (pane) jumpTo(o.dataset.anchor, pane); }, 80);
         return;

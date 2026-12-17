@@ -5535,7 +5535,22 @@ const App = {
       g.ids.push(id);
     }
     const order = [...groups.values()];
-    if (!this.parsedQuery().text.trim() || this.viewState().sort !== 'default') order.sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+    const qt = this.parsedQuery().text.trim();
+    if (!qt || this.viewState().sort !== 'default') order.sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+    else if (this.grouped()) {
+      // Searching everything: groups in a set order (Class, Subclass, Items, Monsters, then the rest),
+      // unless one has a clearly closer match by title; titles beat descriptions within each group too.
+      const q = SearchIndex.phraseNorm(qt.replace(/["*?]/g, ' '));
+      const tier = (id) => { const n = SearchIndex.phraseNorm(this.entries.get(id)?.name || ''); return n === q ? 4 : n.startsWith(q) ? 3 : (' ' + n).includes(' ' + q) ? 2 : n.includes(q) ? 1 : 0; };
+      const PREF = ['class', 'subclass', 'item', 'monster'];
+      const pref = (g) => { const t = g.key.slice(2), i = PREF.indexOf(t); return i >= 0 ? i : PREF.length + g.order; };
+      for (const g of order) {
+        const tiers = new Map(g.ids.map((id) => [id, tier(id)]));
+        g.ids = g.ids.map((id, i) => [id, i]).sort((a, b) => tiers.get(b[0]) - tiers.get(a[0]) || a[1] - b[1]).map(([id]) => id);
+        g.best = Math.max(...tiers.values());
+      }
+      order.sort((a, b) => b.best - a.best || pref(a) - pref(b));
+    }
     const rows = [];
     for (const g of order) {
       rows.push({ k: 'h', key: g.key, label: g.label, tab: g.tab, count: g.ids.length });
@@ -6576,7 +6591,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-17.1'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-17.2'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {

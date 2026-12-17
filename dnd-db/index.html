@@ -481,7 +481,20 @@ body.desk .split-btn { display: none; }
 .desk-panes.has-max { grid-template-columns: minmax(0, 1fr) !important; grid-auto-columns: minmax(0, 1fr) !important; grid-auto-rows: 100% !important; }
 .refpane { display: flex; flex-direction: column; overflow: hidden !important; }
 .refpane.flash { animation: navhit 1s ease-out; }
-.rp-bar { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rp-bar { flex-wrap: nowrap; }
+.rp-bar .rp-grip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; padding: 4px 4px 4px 0; }
+.rp-bar .fip-wrap { flex: 1 1 auto; min-width: 70px; }
+.rp-bar .fip-count, .desk-panes > #detail .fip-count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.desk-panes > #detail .fip-bar { flex-wrap: nowrap; }
+.desk-panes .fip-bar .icon-btn, .rp-bar .icon-btn { flex: none; }
+.desk-panes > .refpane, .desk-panes > #detail { container-type: inline-size; }
+.rp-bar > *, .desk-panes > #detail .fip-bar > * { flex-shrink: 0; }
+.rp-bar > .fip-wrap, .desk-panes > #detail .fip-bar > .fip-wrap { flex-shrink: 1; min-width: 60px; }
+@container (max-width: 420px) {
+  .rp-bar .fip-count, .rp-bar [data-rp="fprev"], .rp-bar [data-rp="fnext"],
+  .fip-bar .fip-count, .fip-bar [data-act="fip-prev"], .fip-bar [data-act="fip-next"] { display: none; }
+}
+@container (max-width: 320px) { .rp-bar [data-rp="max"], .fip-bar [data-desk="mainmax"], .fip-bar .tray-sel.quiet { display: none; } }
 .rp-bar .rp-grip { font-size: 15px; color: var(--muted); letter-spacing: -2px; margin-left: -6px; }
 .refpane.drag-src { opacity: .45; }
 .desk-panes > .drop-before { box-shadow: inset 5px 0 0 var(--accent); }
@@ -5347,6 +5360,7 @@ const App = {
     this.renderTabs();
     if (this.tab === 'fav' || this.isHome()) this.runSearch({ keepCursor: true }); else VList.paint(true);
     if (this.currentId === id) this.showDetail(id, { fromSearch: true });
+    if (Desk.on) Desk.syncActs();
   },
 
   /* ---------- view state ---------- */
@@ -5440,7 +5454,7 @@ const App = {
   },
 
   /* ---------- search / list ---------- */
-  refresh() { this.renderTabs(); Cols.renderChips(); this.runSearch({ keepCursor: true }); if (this.currentId) this.showDetail(this.currentId, { fromSearch: true }); },
+  refresh() { this.renderTabs(); Cols.renderChips(); this.runSearch({ keepCursor: true }); if (this.currentId) this.showDetail(this.currentId, { fromSearch: true }); if (Desk.on) Desk.syncActs(); },
 
   runSearch({ keepCursor = false } = {}) {
     const home = this.isHome();
@@ -6591,7 +6605,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-17.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-17.3'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 5;
 const Tidy = {
@@ -9087,28 +9101,75 @@ const Desk = {
     const w = $('#desk .desk-panes')?.clientWidth || 1000;
     return n <= Math.min(3, Math.max(2, Math.floor(w / 380))) ? 'cols' : 'grid';
   },
+  /** Collection, + Combat and favourite, as in the main pane. */
+  actsHtml(e) {
+    return (e.type === 'monster' && !isMonGroup(e) ? `<button class="col-btn${Tracker.countOf(e.id) ? ' in' : ''}" data-act="enc-add" title="Add one to the fight (Combat tool)">${Tracker.countOf(e.id) ? `In combat ×${Tracker.countOf(e.id)} · +1` : '+ Combat'}</button>` : '')
+      + Cols.buttonHtml(e) + `<button class="star ${e.fav ? 'on' : ''}" data-act="fav" title="Favourite" aria-label="Toggle favourite">${e.fav ? '★' : '☆'}</button>`;
+  },
+  /** Refresh the buttons in every side pane (after a favourite or collection change) without redrawing them. */
+  syncActs() {
+    for (const el of $$('#desk .refpane')) { const e = App.entries.get(el.dataset.id), h = el.querySelector('.rp-body .head-acts'); if (e && h) h.innerHTML = this.actsHtml(e); }
+  },
   paneHtml(e) {
     const t = Types.get(e.type), mx = this.maxId === e.id, back = this.hist[e.id] || [];
     Linker.begin(e.id, featureAnchors(e));
     return `<section class="refpane${mx ? ' max' : ''}" data-id="${esc(e.id)}" aria-label="${esc(e.name)}">`
-      + `<div class="rp-bar" title="Drag to an edge or corner to snap it there, or onto another pane to swap places"><span class="rp-grip" aria-hidden="true">⋮⋮</span><span class="rp-t">${esc(e.name)}</span>`
+      + `<div class="rp-bar"><span class="rp-grip" title="Drag to an edge or corner to snap it there, or onto another pane to swap places" aria-hidden="true">⋮⋮</span>`
+      + `<span class="clearable fip-wrap"><input type="search" class="fip-in rp-find" placeholder="Find in ${esc(e.name)}…" aria-label="Find in ${esc(e.name)}" enterkeyhint="search"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span>`
+      + `<span class="fip-count"></span><button class="icon-btn pane-btn" data-rp="fprev" title="Previous (Shift+Enter)" aria-label="Previous match">↑</button><button class="icon-btn pane-btn" data-rp="fnext" title="Next (Enter)" aria-label="Next match">↓</button>`
       + (back.length ? `<button class="pane-btn" data-rp="back" title="Back to ${esc(App.entries.get(back[back.length - 1])?.name || 'the previous entry')}" aria-label="Back">←</button>` : '')
-      + `<button class="pane-btn" data-rp="main" title="Make this the main pane (blue edge: find in page, fight controls)">⇱ Main</button>`
+      + `<button class="pane-btn" data-rp="main" title="Make this the main pane (blue edge: fight controls, Edit, Referenced in)" aria-label="Make this the main pane">⇱</button>`
       + `<button class="pane-btn" data-rp="max" title="${mx ? 'Back to all panes' : 'Fill the space with this one'}" aria-pressed="${mx}">${mx ? '⤡' : '⤢'}</button>`
       + `<button class="pane-btn rp-x" data-rp="x" title="Close this pane" aria-label="Close ${esc(e.name)}">×</button></div>`
       + `<div class="rp-body"><div class="d-head"><h2${e.type === 'sage-advice' ? ' class="question"' : ''}>${esc(e.name)}${spellIcons(e)}</h2>`
-      + `<span class="head-acts"><button class="star ${e.fav ? 'on' : ''}" data-act="fav" title="Favourite" aria-label="Toggle favourite">${e.fav ? '★' : '☆'}</button></span></div>`
+      + `<span class="head-acts">${this.actsHtml(e)}</span></div>`
       + `<div class="d-sub">${subtitleHtml(e, t)}${renderToc(e)}</div>${headChips(e, t.hue)}<div class="d-body">${renderEntryBody(e)}</div></div></section>`;
+  },
+  /** Find in a side pane: same behaviour as the main pane's box. */
+  find(pane, q, keepPos) {
+    const st = pane._find || (pane._find = { q: '', marks: [], idx: -1 });
+    for (const m of pane.querySelectorAll('mark.fip')) { const par = m.parentNode; m.replaceWith(document.createTextNode(m.textContent)); if (par) par.normalize(); }
+    const prev = st.idx; st.marks = []; st.q = q;
+    const needle = q.trim().toLowerCase();
+    if (needle.length >= 2) {
+      for (const root of pane.querySelectorAll('.rp-body .d-body, .rp-body .toc, .rp-body .chips, .rp-body .d-head h2')) {
+        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue.toLowerCase().includes(needle) && !n.parentElement.closest('svg') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+        const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+        for (const node of nodes) {
+          const text = node.nodeValue, lower = text.toLowerCase(), frag = document.createDocumentFragment();
+          let pos = 0, at;
+          while ((at = lower.indexOf(needle, pos)) >= 0) { frag.append(text.slice(pos, at)); const m = document.createElement('mark'); m.className = 'fip'; m.textContent = text.slice(at, at + needle.length); frag.append(m); st.marks.push(m); pos = at + needle.length; }
+          frag.append(text.slice(pos)); node.replaceWith(frag);
+        }
+      }
+    }
+    st.idx = st.marks.length ? (keepPos && prev >= 0 ? Math.min(prev, st.marks.length - 1) : 0) : -1;
+    this.findShow(pane, !keepPos);
+  },
+  findStep(pane, d) { const st = pane._find; if (!st || !st.marks.length) return; st.idx = (st.idx + d + st.marks.length) % st.marks.length; this.findShow(pane, true); },
+  findShow(pane, scroll) {
+    const st = pane._find, c = pane.querySelector('.fip-count');
+    if (c) c.textContent = !st.q.trim() || st.q.trim().length < 2 ? '' : st.marks.length ? `${st.idx + 1} / ${st.marks.length}` : 'No matches';
+    st.marks.forEach((m, i) => m.classList.toggle('cur', i === st.idx));
+    const m = st.marks[st.idx];
+    if (!m || !scroll) return;
+    for (let d = m.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    m.scrollIntoView({ block: 'center', behavior: 'smooth' });
   },
   render() {
     const desk = $('#desk'); if (!desk) return;
     if (this.ids.some((id) => !App.entries.has(id) || id === App.currentId)) this.setArr(this.arr().filter((t) => t === '@main' || (App.entries.has(t) && t !== App.currentId)));
     const panes = desk.querySelector('.desk-panes'), det = $('#detail');
     const keep = new Map([...panes.querySelectorAll('.refpane')].map((el) => [el.dataset.id, el.querySelector('.rp-body').scrollTop]));
+    const keepQ = new Map([...panes.querySelectorAll('.refpane')].map((el) => [el.dataset.id, el.querySelector('.rp-find')?.value || '']));
     panes.querySelectorAll('.refpane').forEach((el) => el.remove());
     panes.insertAdjacentHTML('beforeend', this.ids.map((id) => this.paneHtml(App.entries.get(id))).join(''));
     if (det.parentElement === panes && panes.firstElementChild !== det) panes.prepend(det);
-    for (const el of panes.querySelectorAll('.refpane')) { Tables.enhance(el, el.dataset.id); const y = keep.get(el.dataset.id); if (y) el.querySelector('.rp-body').scrollTop = y; }
+    for (const el of panes.querySelectorAll('.refpane')) {
+      Tables.enhance(el, el.dataset.id);
+      const q = keepQ.get(el.dataset.id); if (q) { el.querySelector('.rp-find').value = q; this.find(el, q, true); }
+      const y = keep.get(el.dataset.id); if (y) el.querySelector('.rp-body').scrollTop = y;
+    }
     if (App.currentId && det) det.classList.toggle('max', this.maxId === App.currentId);
     this.relayout();
     const snapped = !!this.tileKind(this.ids.length + 1);
@@ -9163,6 +9224,7 @@ const Desk = {
     if (b.dataset.desk === 'back') { this.tuck(false); return true; }
     const id = b.closest('.refpane')?.dataset.id;
     if (!id) return true;
+    if (b.dataset.rp === 'fprev' || b.dataset.rp === 'fnext') { const pane = b.closest('.refpane'), inp = pane.querySelector('.rp-find'); if (!pane._find || pane._find.q !== inp.value) this.find(pane, inp.value); else this.findStep(pane, b.dataset.rp === 'fprev' ? -1 : 1); return true; }
     if (b.dataset.rp === 'x') { this.setArr(this.arr().filter((x) => x !== id)); if (this.maxId === id) this.maxId = null; this.render(); }
     else if (b.dataset.rp === 'back') {
       const h = this.hist[id] || [];
@@ -9181,7 +9243,10 @@ const Desk = {
   /** Links, rows, in-page jumps and tap-to-roll inside a reference pane (the main pane has its own handler). */
   paneClick(ev, pane) {
     if (ev.target.closest('[data-optfold], summary, input, select, textarea')) return false;
-    if (ev.target.closest('.d-head [data-act="fav"]')) { Promise.resolve(App.toggleFav(pane.dataset.id)).then(() => this.render()); return true; }
+    if (ev.target.closest('.d-head [data-act="fav"]')) { Promise.resolve(App.toggleFav(pane.dataset.id)).then(() => this.syncActs()); return true; }
+    if (ev.target.closest('.d-head [data-act="cols"]')) { Cols.pickFor(pane.dataset.id, ev.target.closest('[data-act]')); return true; }
+    if (ev.target.closest('.d-head [data-act="enc-add"]')) { Tracker.add(pane.dataset.id); this.syncActs(); return true; }
+    if (ev.target.closest('.clear-x')) { const inp = pane.querySelector('.rp-find'); inp.value = ''; this.find(pane, ''); inp.focus(); return true; }
     const o = ev.target.closest('[data-open]');
     if (o && o.dataset.open) { if (Peek.el) Peek.el.hidden = true; App.navigate(o.dataset.open); return true; }
     const row = ev.target.closest('.row');
@@ -9199,7 +9264,7 @@ const Desk = {
     const desk = $('#desk');
     desk.addEventListener('pointerdown', (ev) => {
       const bar = ev.target.closest('.rp-bar, .main-grip');
-      if (!bar || ev.button > 0 || ev.target.closest('button')) return;
+      if (!bar || ev.button > 0 || ev.target.closest('button, input, .fip-wrap, .fip-count, .tray')) return;
       const pane = bar.closest('.refpane, #detail'), tok = pane.id === 'detail' ? '@main' : pane.dataset.id, x0 = ev.clientX, y0 = ev.clientY;
       const panes = desk.querySelector('.desk-panes');
       let on = false, ghost = null, hint = null, prev = null, tgt = null, zone = null, raf = 0, last = ev;
@@ -10380,6 +10445,19 @@ async function boot() {
     if (pane && Desk.paneClick(ev, pane)) { ev.preventDefault(); ev.stopPropagation(); }
   }, true);
   Desk.dragInit();
+  $('#desk').addEventListener('input', (e) => {
+    if (!e.target.classList.contains('rp-find')) return;
+    const pane = e.target.closest('.refpane'); clearTimeout(pane._ft);
+    pane._ft = setTimeout(() => Desk.find(pane, e.target.value), 120);
+  });
+  $('#desk').addEventListener('keydown', (e) => {
+    if (!e.target.classList.contains('rp-find')) return;
+    const pane = e.target.closest('.refpane');
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); clearTimeout(pane._ft); if (!pane._find || pane._find.q !== e.target.value) Desk.find(pane, e.target.value); else Desk.findStep(pane, e.shiftKey ? -1 : 1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); Desk.findStep(pane, 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); Desk.findStep(pane, -1); }
+    else if (e.key === 'Escape') { e.stopPropagation(); if (e.target.value) { e.target.value = ''; Desk.find(pane, ''); } else e.target.blur(); }
+  });
   addEventListener('resize', () => { if (Desk.on && !App.isWide()) Desk.tuck(false); else if (Desk.on) Desk.relayout(); });
   Peek.init();
   Swipe.init();

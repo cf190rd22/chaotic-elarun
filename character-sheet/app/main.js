@@ -6,6 +6,8 @@ import * as L from '../lib/levelup.js';
 import * as B from '../lib/build.js';
 import * as Q from '../lib/equipment.js';
 import * as I from '../lib/inventory.js';
+import * as C from '../lib/companions.js';
+import * as S from '../lib/statblock.js';
 import { derive, resolve } from '../lib/engine.js';
 import * as P from '../lib/play.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel } from '../lib/spells.js';
@@ -151,10 +153,10 @@ function render() {
   renderHeader();
   renderVitals();
   renderTabs();
-  const mainTab = ['play', 'gear', 'features', 'notes'].includes(state.tab) ? state.tab : 'play';
+  const mainTab = ['play', 'gear', 'companions', 'features', 'notes'].includes(state.tab) ? state.tab : 'play';
   $('#main').innerHTML = `
     <section class="col c-stats ${state.tab === 'stats' ? 'on' : ''}">${statsHtml()}</section>
-    <section class="col c-main ${['play', 'gear', 'features', 'notes'].includes(state.tab) ? 'on' : ''}">${mainTab === 'play' ? playHtml() : mainTab === 'gear' ? gearHtml() : mainTab === 'features' ? featuresHtml() : notesHtml()}</section>
+    <section class="col c-main ${['play', 'gear', 'companions', 'features', 'notes'].includes(state.tab) ? 'on' : ''}">${mainTab === 'play' ? playHtml() : mainTab === 'gear' ? gearHtml() : mainTab === 'companions' ? companionsHtml() : mainTab === 'features' ? featuresHtml() : notesHtml()}</section>
     <section class="col c-spells ${state.tab === 'spells' ? 'on' : ''}">${spellsHtml()}</section>`;
   renderSaveState();
 }
@@ -194,6 +196,7 @@ function renderVitals() {
     <div class="stat"><span class="v num">${sign(D.pb)}</span><span class="l">Prof</span></div>
     <div class="pills">
       ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End concentration">◈ ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : ''}
+      ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
       <button class="pill insp" data-act="insp" aria-pressed="${!!p.inspiration}">${p.inspiration ? '◆' : '◇'} Heroic Inspiration</button>
       ${D.exhaustion ? `<span class="pill warn">Exhaustion ${D.exhaustion} (${D.d20Penalty} to d20s)</span>` : ''}
       ${conds.map((x) => `<button class="pill warn" data-act="cond" data-name="${esc(x)}" title="Remove">${esc(x)} <span class="x">×</span></button>`).join('')}
@@ -203,7 +206,7 @@ function renderVitals() {
 }
 
 function renderTabs() {
-  const tabs = [['play', 'Play'], ['spells', 'Spells'], ['stats', 'Stats'], ['gear', 'Gear'], ['features', 'Features'], ['notes', 'Notes']];
+  const tabs = [['play', 'Play'], ['spells', 'Spells'], ['stats', 'Stats'], ['gear', 'Gear'], ['companions', 'Companions'], ['features', 'Features'], ['notes', 'Notes']];
   if (!D.casting.length && !(state.char.spells || []).length) tabs.splice(1, 1);
   $('#tabs').innerHTML = tabs.map(([k, l]) => `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}">${l}</button>`).join('');
 }
@@ -256,7 +259,7 @@ function playHtml() {
 
   const logCard = `<div class="card"><h3>Rolls</h3><div id="rollLog" class="rolllog">${rollLogHtml()}</div></div>`;
   const atkCard = D.attacks.length > 1 ? attacksCardHtml() : '';
-  return pendingCardHtml() + missing + hpCheck + hpCard + deathCard + atkCard + slotsCard + trackersCard + hdCard + condCard + logCard;
+  return pendingCardHtml() + missing + hpCheck + hpCard + deathCard + atkCard + playCompanionsHtml() + slotsCard + trackersCard + hdCard + condCard + logCard;
 }
 const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short rest', long: 'long rest', dawn: 'dawn' }[String(r).toLowerCase()] || String(r));
 
@@ -369,6 +372,7 @@ async function onClick(ev) {
   if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return;
   if (act === 'cast') { ev.preventDefault(); ev.stopPropagation(); }
   const amount = () => Math.floor(+($('#hpAmt')?.value || 0));
+  if (/^c[A-Z]/.test(act)) { await companionClick(act, el); return; }
   switch (act) {
     case 'tab': state.tab = el.dataset.tab; render(); window.scrollTo({ top: 0 }); return;
     case 'mode': state.mode = state.mode === el.dataset.mode ? 'normal' : el.dataset.mode; renderModeButtons(); return;
@@ -465,6 +469,8 @@ function onInput(ev) {
 async function onChange(ev) {
   const el = ev.target;
   if (el.dataset.act === 'coin') { await apply(I.setCurrency(CL(), { [el.dataset.coin]: el.value })); return; }
+  if (el.dataset.act === 'cVariant') { await apply(C.updateCompanion(CL(), el.dataset.id, { variant: el.value || null })); return; }
+  if (el.dataset.act === 'cLevel') { await apply(C.updateCompanion(CL(), el.dataset.id, { spellLevel: el.value ? +el.value : null })); return; }
   if (el.dataset.act === 'tLeft') {
     const t = D.trackers.find((x) => x.key === el.dataset.key);
     const left = Math.max(0, Math.min(t.max, Math.floor(+el.value || 0)));
@@ -1097,6 +1103,252 @@ async function startingEquipmentDialog(p, about, later) {
   await apply({ character: r.character, events: [] }, { snapshot: `Before ${p.title}` });
   toast(`${r.added.length} item${r.added.length === 1 ? '' : 's'}${r.gp ? ` and ${r.gp} GP` : ''} added`, '', 4500);
   return 'done';
+}
+
+/* ---------- companions, familiars, summons and Wild Shape forms ---------- */
+let lastCompCrit = null;   // "id|item" after a companion's natural 20
+const compViews = () => (state.char.companions || []).map((comp) => C.companionView(state.char, LB(), D, comp));
+const compById = (id) => (state.char.companions || []).find((x) => x.id === id);
+const compView = (id) => { const comp = compById(id); return comp ? C.companionView(state.char, LB(), D, comp) : null; };
+
+/** Action text with its attack bonuses and damage dice as buttons. */
+function compTextHtml(id, item, text) {
+  return S.rollableParts(text).map((p) => p.t === 'text' ? esc(p.v)
+    : p.t === 'hit' ? `<button class="inl" data-act="cRoll" data-id="${esc(id)}" data-k="hit" data-v="${p.v}" data-item="${esc(item)}" aria-label="Attack roll ${esc(p.raw)}">${esc(p.raw)}</button>`
+    : `<button class="inl dmg" data-act="cRoll" data-id="${esc(id)}" data-k="dmg" data-v="${esc(p.v)}" data-type="${esc(p.type)}" data-item="${esc(item)}" aria-label="Roll ${esc(p.raw)}">${esc(p.raw)}</button>`).join('').replace(/\n/g, '<br>');
+}
+
+function compHpHtml(v) {
+  if (v.hpMax == null) return '';
+  const id = esc(v.comp.id), pct = v.hpMax ? Math.round(v.hp / v.hpMax * 100) : 0;
+  return `<div class="comp-hp"><span class="num"><b>${v.hp}</b> / ${v.hpMax} HP${v.temp ? ` <span class="temp">+${v.temp} temp</span>` : ''}</span>
+    <span class="hp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span>
+    <div class="hp-ctl"><input type="number" inputmode="numeric" min="0" placeholder="Amount" data-camt="${id}" aria-label="Amount for ${esc(v.name)}">
+    <button class="danger" data-act="cDmg" data-id="${id}">Damage</button><button class="ok" data-act="cHeal" data-id="${id}">Heal</button><button data-act="cTemp" data-id="${id}">Temp</button></div></div>`;
+}
+
+function compBlockHtml(v) {
+  const b = v.block, id = esc(v.comp.id), used = v.comp.used || {};
+  const stats = `<div class="comp-stats"><span><b>AC</b> ${esc(b.acValue ?? b.ac ?? '–')}</span><button class="inl" data-act="cRoll" data-id="${id}" data-k="init" data-v="${b.initiative}"><b>Init</b> ${sign(b.initiative)}</button><span><b>Speed</b> ${esc(b.speed || '–')}</span>${b.pb != null ? `<span><b>PB</b> ${sign(b.pb)}</span>` : ''}</div>`;
+  const chk = (ab) => b.mods[ab] + (b.bond ? D.pb : 0);
+  const scores = `<div class="comp-scores">${ABILITIES.map((ab) => `<button data-act="cRoll" data-id="${id}" data-k="check" data-ab="${ab}" data-v="${chk(ab)}" aria-label="${ABILITY_NAMES[ab]} check"><span class="l">${ab}</span><span class="v num">${b.scores[ab] ?? '–'}</span><span class="small num">${sign(chk(ab))}</span></button>`).join('')}</div>
+    <div class="comp-saves small"><span class="muted">Saves</span> ${ABILITIES.map((ab) => `<button class="inl" data-act="cRoll" data-id="${id}" data-k="save" data-ab="${ab}" data-v="${b.saveMods[ab]}">${ab} ${sign(b.saveMods[ab])}</button>`).join('')}</div>`;
+  const lines = b.lines.map(([l, val]) => `<div class="small"><b>${esc(l)}</b> ${esc(val)}</div>`).join('');
+  const item = (it) => {
+    const u = it.uses, n = used[it.name] || 0;
+    const pips = u ? ` <span class="pips inline">${Array.from({ length: u.max }, (_, k) => `<button class="pip sq" data-act="cUse" data-id="${id}" data-item="${esc(it.name)}" data-max="${u.max}" data-i="${k}" aria-pressed="${k < n}" aria-label="${esc(it.name)} use ${k + 1}"></button>`).join('')}${u.recharge && n ? `<button class="inl" data-act="cRecharge" data-id="${id}" data-item="${esc(it.name)}" data-r="${u.recharge}">Roll recharge</button>` : ''}</span>` : '';
+    return `<p class="comp-item"><b>${esc(it.name)}.</b>${pips} ${compTextHtml(v.comp.id, it.name, it.text)}</p>`;
+  };
+  const secs = b.sections.map((s) => `<div class="cat">${esc(s.heading)}</div>${s.intro ? `<p class="comp-item">${compTextHtml(v.comp.id, s.heading, s.intro)}</p>` : ''}${s.items.map(item).join('')}`).join('');
+  const formNote = v.comp.kind === 'form' ? `<p class="small muted">In this form you keep your own HP, Hit Point Dice, Intelligence, Wisdom and Charisma, class features, languages, feats and proficiencies (use the higher of yours and the form's).</p>` : '';
+  return stats + scores + (lines ? `<div class="comp-lines">${lines}</div>` : '') + secs + formNote;
+}
+
+function compChoicesHtml(v) {
+  const id = esc(v.comp.id);
+  const bits = [];
+  if (v.variants.length) bits.push(`<label class="small">${v.needsVariant ? '<b>Choose:</b> ' : ''}Form <select data-act="cVariant" data-id="${id}"><option value="">–</option>${v.variants.map((x) => `<option ${x === v.variant ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`);
+  if (v.comp.spell || v.needsLevel || v.comp.spellLevel) bits.push(`<label class="small">${v.needsLevel ? '<b>Choose:</b> ' : ''}Cast at level <select data-act="cLevel" data-id="${id}"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<option ${n === +v.comp.spellLevel ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`);
+  return bits.length ? `<div class="row wrap comp-choices${v.needsVariant || v.needsLevel ? ' banner' : ''}">${bits.join('')}</div>` : '';
+}
+
+function companionCardHtml(v, { play = false } = {}) {
+  const comp = v.comp, id = esc(comp.id);
+  const kind = C.KINDS[comp.kind] || 'Companion';
+  if (v.missing) return `<div class="card comp"><h3><span class="grow">${esc(v.name)}</span><span class="tag">${esc(kind)}</span></h3>
+    <div class="banner">Its stat block (${esc(v.label)}) isn't in your library. Load the DM database again, or link it to another stat block.</div>
+    <div class="row wrap"><button data-act="cLink" data-id="${id}">Link to a stat block…</button><button class="danger" data-act="cRemove" data-id="${id}">Remove</button></div></div>`;
+  const inForm = state.char.play?.form === comp.id;
+  const sub = [v.nicknamed ? v.blockName : '', kind, comp.spell ? `${comp.spell}${comp.spellLevel ? ' (level ' + comp.spellLevel + ')' : ''}` : '', v.variant || ''].filter(Boolean).join(' · ');
+  const top = comp.kind === 'form'
+    ? `<button class="${inForm ? '' : 'primary'}" data-act="${inForm ? 'cRevert' : 'cTransform'}" data-id="${id}">${inForm ? 'Revert' : 'Transform'}</button>`
+    : `<button data-act="cActive" data-id="${id}" aria-pressed="${!!comp.active}" title="Show on the Play screen">${comp.active ? 'With you' : 'Away'}</button>`;
+  const head = `<h3><span class="grow"><span>${esc(v.name)}</span><span class="sub">${esc(sub)}</span></span>${top}</h3>`;
+  const body = compBlockHtml(v);
+  const tools = `<div class="row wrap" style="margin-top:8px"><button data-act="cEdit" data-id="${id}">Edit</button><button data-act="cLink" data-id="${id}">Change stat block…</button><button class="danger" data-act="cRemove" data-id="${id}">Remove</button></div>`;
+  const notes = comp.notes ? `<p class="small">${esc(comp.notes)}</p>` : '';
+  if (play) return `<div class="card comp ${inForm ? 'form-on' : ''}">${head}${compChoicesHtml(v)}${compHpHtml(v)}<details class="comp-more" ${inForm ? 'open' : ''}><summary>Stat block</summary>${body}</details></div>`;
+  return `<div class="card comp ${inForm ? 'form-on' : ''}">${head}${compChoicesHtml(v)}${compHpHtml(v)}<details class="comp-more" open><summary>Stat block</summary>${body}</details>${notes}${tools}</div>`;
+}
+
+function companionsHtml() {
+  const views = compViews();
+  const lim = C.wildShapeLimits(LB(), D);
+  const forms = views.filter((v) => v.comp.kind === 'form');
+  const shape = lim ? `<p class="small muted">Wild Shape: ${forms.length} of ${lim.known} known forms · up to CR ${lim.maxCr < 1 ? `1/${Math.round(1 / lim.maxCr)}` : lim.maxCr}${lim.fly ? ', Fly Speed allowed' : ', no Fly Speed'}.</p>` : '';
+  const head = `<div class="card"><h3><span class="grow">Companions</span><button class="primary" data-act="cAdd">Add</button></h3>${shape}
+    ${views.length ? '' : '<p class="muted">Familiars, summons, companions such as a Beast Master’s beast, and Wild Shape forms go here. Their numbers come from the stat block and your level.</p>'}</div>`;
+  const order = ['companion', 'familiar', 'summon', 'form'];
+  return head + [...views].sort((a, b) => order.indexOf(a.comp.kind) - order.indexOf(b.comp.kind)).map((v) => companionCardHtml(v)).join('');
+}
+
+/** On the Play screen: companions marked "with you", and the form you're in. */
+function playCompanionsHtml() {
+  const form = state.char.play?.form;
+  return compViews().filter((v) => (v.comp.kind === 'form' ? v.comp.id === form : v.comp.active)).map((v) => companionCardHtml(v, { play: true })).join('');
+}
+
+function rollCompDamage(v, dice, type, item) {
+  const key = `${v.comp.id}|${item}`, crit = lastCompCrit === key;
+  const expr = crit ? dice.replace(/(\d+)d(\d+)/g, (m, a, s) => `${2 * a}d${s}`) : dice;
+  const r = rollExpr(expr);
+  if (!r) return;
+  if (crit) lastCompCrit = null;
+  const detail = r.parts.map((p) => p.rolls ? p.rolls.join(' + ') : sign(p.flat)).join(' ');
+  const label = `${v.name}: ${item}${crit ? ' (critical)' : ''}`;
+  state.rolls.unshift(`${label}: ${r.total} ${type} (${detail})`); state.rolls = state.rolls.slice(0, 30);
+  toast(`${esc(label)}: <b>${r.total}</b> ${esc(type)} <span class="muted">(${esc(detail)})</span>`, 'roll', 5000, true);
+  const log = $('#rollLog'); if (log) log.innerHTML = rollLogHtml();
+}
+
+async function companionClick(act, el) {
+  const id = el.dataset.id, v = id ? compView(id) : null;
+  const amt = () => Math.floor(+(document.querySelector(`[data-camt="${CSS.escape(id)}"]`)?.value || 0));
+  switch (act) {
+    case 'cAdd': return addCompanionDialog();
+    case 'cRoll': {
+      const k = el.dataset.k, n = +el.dataset.v;
+      if (k === 'dmg') return rollCompDamage(v, el.dataset.v, el.dataset.type || '', el.dataset.item || '');
+      const label = k === 'hit' ? `${v.name}: ${el.dataset.item} attack` : k === 'init' ? `${v.name}: initiative` : `${v.name}: ${ABILITY_NAMES[el.dataset.ab]} ${k === 'save' ? 'save' : 'check'}`;
+      const r = rollTest(label, n);
+      if (k === 'hit') { lastCompCrit = r.nat20 ? `${id}|${el.dataset.item}` : null; if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); }
+      return;
+    }
+    case 'cDmg': { const a = amt(); if (a > 0) { await apply(C.companionDamage(CL(), id, a, v.hpMax)); const after = compView(id); if (after?.hp === 0) toast(`${esc(v.name)} is down`, 'bad', 4500); } return; }
+    case 'cHeal': { const a = amt(); if (a > 0) await apply(C.companionHeal(CL(), id, a, v.hpMax)); return; }
+    case 'cTemp': { const a = amt(); if (a > 0) await apply(C.companionTemp(CL(), id, a)); return; }
+    case 'cUse': {
+      const used = (compById(id).used || {})[el.dataset.item] || 0, k = +el.dataset.i;
+      const want = k < used ? k : k + 1;
+      await apply(C.useCompanionAbility(CL(), id, el.dataset.item, want - used, +el.dataset.max));
+      return;
+    }
+    case 'cRecharge': {
+      const roll = rollDie(6), ok = roll >= +el.dataset.r;
+      toast(`${esc(el.dataset.item)}: rolled ${roll}, ${ok ? 'recharged' : 'not yet'}`, ok ? 'roll' : 'roll bad');
+      if (ok) await apply(C.useCompanionAbility(CL(), id, el.dataset.item, -99, 99));
+      return;
+    }
+    case 'cActive': return apply(C.updateCompanion(CL(), id, { active: !compById(id).active }));
+    case 'cTransform': {
+      const r = C.transform(CL(), D, id);
+      await apply(r);
+      if (!r.events.some((e) => e.type === 'blocked')) toast(`${esc(state.char.name)} becomes ${esc(v.name)}${r.events.find((e) => e.type === 'temp') ? ` (+${r.events.find((e) => e.type === 'temp').value} temp HP)` : ''}`);
+      else toast(esc(r.events.find((e) => e.type === 'blocked').text), 'warn');
+      return;
+    }
+    case 'cRevert': return apply(C.revert(CL()));
+    case 'cEdit': return editCompanionDialog(id);
+    case 'cLink': return linkCompanionDialog(id);
+    case 'cRemove': {
+      if (await ask(`Remove ${v ? v.name : 'companion'}?`, '<p>It goes from this character. Undo with History.</p>', [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }]))
+        await apply(C.removeCompanion(CL(), id), { snapshot: `Before removing ${v ? v.name : 'a companion'}` });
+      return;
+    }
+  }
+}
+
+/** A searchable list of stat blocks; resolves with { ref, label, kind?, spell?, spellLevel?, cls? } or a pasted block. */
+function statBlockPicker(title, { suggestions = [], forms = null, allowPaste = true, extraButtons = [] } = {}) {
+  const lib = LB();
+  const monsters = lib.all('monster').filter(allowed);
+  const blocks = new Map();
+  const blockOf = (e) => { if (!blocks.has(e.id)) blocks.set(e.id, S.blockFromEntry(e)); return blocks.get(e.id); };
+  const tabs = [suggestions.length ? ['sugg', 'Yours'] : null, forms ? ['forms', 'Wild Shape'] : null, ['all', 'All'], ['beast', 'Beasts'], allowPaste ? ['paste', 'Paste'] : null].filter(Boolean);
+  let tab = tabs[0][0], q = '', current = [];
+  const crText = (b) => { const cr = S.crValue(b); return cr == null ? '' : `CR ${cr > 0 && cr < 1 ? '1/' + Math.round(1 / cr) : cr}`; };
+  const pool = () => {
+    if (tab === 'sugg') return suggestions.map((o) => ({ ...o, sub: o.from }));
+    const list = [];
+    for (const e of monsters) {
+      if (q && !fold(e.name).includes(fold(q))) continue;
+      if (tab !== 'all' && !/beast/i.test(e.fields?.['Creature Type'] || '') && !/\bBeast\b/.test(String(e.raw || '').slice(0, 300))) continue;
+      const b = blockOf(e);
+      if (!b) continue;
+      if (tab === 'forms' && !C.formFits(b, forms)) continue;
+      list.push({ label: S.titleName(e.name), ref: { type: 'monster', name: e.name, source: e.source }, sub: [b.meta, crText(b), e.source].filter(Boolean).join(' · '), kind: tab === 'forms' ? 'form' : null, block: b });
+      if (list.length >= 80) break;
+    }
+    return list.sort((a, b) => a.label.localeCompare(b.label));
+  };
+  const preview = (x) => {
+    const b = x.block || (x.ref.type === 'monster' ? blockOf(lib.find('monster', x.ref.name, x.ref.source)) : null);
+    if (!b) return '';
+    const items = b.sections.flatMap((s) => s.items.map((it) => `<b>${esc(it.name)}.</b> ${esc(it.text.slice(0, 160))}${it.text.length > 160 ? '…' : ''}`)).slice(0, 4);
+    return `<div class="small"><b>AC</b> ${esc(b.ac)} · <b>HP</b> ${esc(b.hp)} · <b>Speed</b> ${esc(b.speed)}</div>${items.map((t) => `<p class="small">${t}</p>`).join('')}`;
+  };
+  const html = () => {
+    if (tab === 'paste') return `<textarea id="sbPaste" style="min-height:180px" placeholder="Paste a stat block: name, size and type line, AC, HP, Speed, ability scores, traits and actions"></textarea><div id="sbPrev" class="small"></div><button type="button" class="primary" data-sbpaste="1">Use this stat block</button>`;
+    current = pool();
+    return current.map((x, i) => `<details class="opt"><summary><span><b>${esc(x.label)}</b> <span class="muted small" style="display:block">${esc(x.sub || '')}</span></span><span class="info" aria-hidden="true">i</span></summary>
+      ${preview(x)}<button type="button" class="primary" data-sbpick="${i}">Choose ${esc(x.label)}</button></details>`).join('') || `<p class="muted">${tab === 'sugg' ? 'Nothing found in your features and spells.' : 'No matches.'}</p>`;
+  };
+  return ask(title, `<div class="seg" id="sbTabs">${tabs.map(([k, l]) => `<button type="button" data-sbt="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>
+    <input id="sbQ" type="search" placeholder="Search stat blocks" aria-label="Search stat blocks" style="${tab === 'sugg' || tab === 'paste' ? 'display:none' : ''}"><div id="sbList" class="choice" style="max-height:52vh;overflow:auto"></div>`,
+  [...extraButtons, { label: 'Cancel', value: null }], {
+    onOpen: (body) => {
+      const redraw = () => { body.querySelector('#sbQ').style.display = tab === 'sugg' || tab === 'paste' ? 'none' : ''; body.querySelector('#sbList').innerHTML = html(); };
+      redraw();
+      body.querySelector('#sbQ').addEventListener('input', (e) => { q = e.target.value; redraw(); });
+      body.querySelector('#sbTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-sbt]'); if (!b) return; tab = b.dataset.sbt; body.querySelectorAll('[data-sbt]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); redraw(); });
+      body.addEventListener('input', (e) => {
+        if (e.target.id !== 'sbPaste') return;
+        const b = S.parseBlocks(e.target.value)[0];
+        body.querySelector('#sbPrev').innerHTML = b ? `Read as <b>${esc(b.name || 'unnamed')}</b>: AC ${esc(b.ac || '?')}, HP ${esc(b.hp || '?')}, ${Object.keys(b.scores).length} ability scores, ${b.sections.reduce((t, s) => t + s.items.length, 0)} traits and actions.` : '<span class="warn-text">Not read as a stat block yet: it needs at least AC or HP, and ability scores or actions.</span>';
+      });
+    },
+    onBody: (ev, finish) => {
+      const p = ev.target.closest('[data-sbpick]');
+      if (p) { finish({ pick: current[+p.dataset.sbpick] }); return; }
+      if (ev.target.closest('[data-sbpaste]')) {
+        const b = S.parseBlocks($('#sbPaste').value)[0];
+        if (b) finish({ own: b }); else toast('That text isn’t read as a stat block yet', 'warn');
+      }
+    },
+  });
+}
+
+async function addCompanionDialog() {
+  const lib = LB(), c = CL();
+  const suggestions = C.companionOptions(c, lib, D);
+  const lim = C.wildShapeLimits(lib, D);
+  const v = await statBlockPicker('Add a companion', { suggestions, forms: lim });
+  if (!v) return;
+  const pick = v.pick || null;
+  const base = pick ? { kind: pick.kind || 'companion', ref: pick.ref, spell: pick.spell || null, spellLevel: pick.spellLevel || null, cls: pick.cls || null }
+    : { kind: 'companion', ref: { type: 'own' }, own: v.own };
+  const name = pick ? pick.label : v.own.name;
+  const f = await ask(`Add ${name}`, `<label>Nickname (optional) <input id="cpNick" placeholder="${esc(name)}"></label>
+    <label>Kind <select id="cpKind">${Object.entries(C.KINDS).map(([k, l]) => `<option value="${k}" ${k === base.kind ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <p class="small muted">${base.spell ? `From ${esc(base.spell)}: choose the level you cast it at on its card.` : 'Its numbers come from the stat block and your level.'}</p>`,
+  [{ label: 'Cancel', value: null }, { label: 'Add', value: true, kind: 'primary' }]);
+  if (!f) return;
+  const r = C.addCompanion(CL(), { ...base, nickname: $('#cpNick').value.trim(), kind: $('#cpKind').value });
+  await apply(r);
+  toast(`Added ${esc(r.companion.nickname || name)}`);
+}
+
+async function linkCompanionDialog(id) {
+  const comp = compById(id);
+  if (!comp) return;
+  const back = comp.own && comp.ref?.type !== 'own' ? [{ label: `Use the old sheet's copy`, value: 'own' }] : [];
+  const v = await statBlockPicker(`Stat block for ${comp.nickname || comp.own?.name || 'companion'}`, { suggestions: C.companionOptions(CL(), LB(), D), forms: comp.kind === 'form' ? C.wildShapeLimits(LB(), D) : null, extraButtons: back });
+  if (!v) return;
+  if (v === 'own') { await apply(C.relinkCompanion(CL(), id, { type: 'own' }), { snapshot: 'Before changing a stat block' }); return; }
+  if (v.own) { const next = C.relinkCompanion(CL(), id, { type: 'own' }); next.character.companions.find((x) => x.id === id).own = v.own; await apply(next, { snapshot: 'Before changing a stat block' }); return; }
+  await apply(C.relinkCompanion(CL(), id, v.pick.ref, { spellLevel: v.pick.spellLevel ?? undefined }), { snapshot: 'Before changing a stat block' });
+  toast(`${esc(compView(id)?.name || '')} now uses ${esc(v.pick.label)}`);
+}
+
+async function editCompanionDialog(id) {
+  const comp = compById(id), v = compView(id);
+  if (!comp) return;
+  const r = await ask(`Edit ${v?.name || ''}`, `<label>Nickname <input id="ceNick" value="${esc(comp.nickname)}" placeholder="${esc(v?.blockName || '')}"></label>
+    <label>Kind <select id="ceKind">${Object.entries(C.KINDS).map(([k, l]) => `<option value="${k}" ${k === comp.kind ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <label>HP maximum <input id="ceMax" type="number" min="1" value="${comp.hpMax ?? ''}" placeholder="${v?.block?.hpMax ?? ''} from the stat block" style="width:160px"></label>
+    <label>Notes <textarea id="ceNotes" style="min-height:70px">${esc(comp.notes || '')}</textarea></label>`, [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }]);
+  if (!r) return;
+  await apply(C.updateCompanion(CL(), id, { nickname: $('#ceNick').value.trim(), kind: $('#ceKind').value, hpMax: $('#ceMax').value === '' ? null : Math.max(1, +$('#ceMax').value), notes: $('#ceNotes').value.trim() }));
 }
 
 /* ---------- building a character from scratch ---------- */

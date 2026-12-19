@@ -250,3 +250,24 @@ details.item .txt { white-space: pre-wrap; font-size: 14px; margin: 6px 0 10px; 
 .coins { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .coins label { display: flex; flex-direction: column; align-items: center; font-size: 12px; color: var(--muted); }
 .coins input { width: 100%; text-align: center; }
+
+/* Companions */
+.comp h3 .grow { display: flex; flex-direction: column; text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--text); }
+.comp h3 .sub { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.comp.form-on { border-color: var(--accent-border); box-shadow: 0 0 0 2px var(--accent-dim); }
+.comp-hp { display: grid; gap: 6px; margin: 6px 0; }
+.comp-hp .temp { color: var(--teal, var(--accent)); font-size: 13px; }
+.comp-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 6px 0; font-size: 14px; }
+.comp-scores { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 6px 0; }
+.comp-scores button { display: flex; flex-direction: column; align-items: center; padding: 4px 0; min-height: 0; line-height: 1.2; }
+.comp-scores .l { font-size: 11px; color: var(--muted); }
+.comp-scores .v { font-weight: 600; font-size: 15px; }
+.comp-saves { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 6px; }
+.comp-lines { margin: 6px 0; display: grid; gap: 2px; }
+.comp-item { margin: 4px 0; font-size: 14px; line-height: 1.45; }
+.comp-more > summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-top: 4px; }
+.comp-choices { margin: 6px 0; gap: 10px; }
+button.inl { display: inline; min-height: 0; padding: 0 6px; margin: 0 1px; font-size: inherit; line-height: 1.5; border-radius: 6px; border: 1px solid var(--accent-border); background: var(--accent-dim); font-variant-numeric: tabular-nums; }
+button.inl.dmg { border-color: var(--border); background: var(--panel-2); }
+.pips.inline { display: inline-flex; vertical-align: middle; gap: 3px; }
+.pips.inline .pip { width: 20px; height: 20px; min-height: 20px; }

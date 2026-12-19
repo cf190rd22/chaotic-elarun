@@ -12,6 +12,7 @@
    - Pact Magic slots come back on a short rest without touching other slots;
    - exhaustion also reduces speed (handled in engine.js). */
 import { derive, resolve } from './engine.js';
+import { restCompanions } from './companions.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const play = (c) => { c.play = c.play || {}; return c.play; };
@@ -266,8 +267,8 @@ export function shortRest(c, lib, { endConcentration = false } = {}) {
   if (+p.pactUsed) { p.pactUsed = 0; changes.push('Pact Magic slots back'); }
   resetSpellUses(next, 'short', changes);
   if (endConcentration && p.concentration) { changes.push(`Stopped concentrating on ${p.concentration.spell}`); p.concentration = null; }
-  stamp(next, 'trackerUsed', 'pactUsed', 'spells', 'concentration');
-  return { character: next, events: [{ type: 'rest', rest: 'short', changes, notes: (c.restNotes || {}).short || '' }] };
+  stamp(next, 'trackerUsed', 'pactUsed', 'spells', 'concentration', 'companions');
+  return { character: restCompanions(next, lib, 'short'), events: [{ type: 'rest', rest: 'short', changes, notes: (c.restNotes || {}).short || '' }] };
 }
 
 /** Long rest: HP to maximum, Temporary HP gone, all slots and hit dice back, trackers (not manual ones) refilled,
@@ -298,8 +299,9 @@ export function longRest(c, lib, { endConcentration = true } = {}) {
   p.conditions = (p.conditions || []).filter((x) => /exhaustion/i.test(typeof x === 'string' ? x : x.name || ''));
   p.activeModes = [];
   if (endConcentration && p.concentration) { changes.push(`Stopped concentrating on ${p.concentration.spell}`); p.concentration = null; }
-  stamp(next, 'hp', 'temp', 'deathSaves', 'slotsUsed', 'pactUsed', 'hitDiceUsed', 'trackerUsed', 'spells', 'conditions', 'exhaustion', 'concentration', 'tempAdjust', 'activeModes');
-  return { character: next, events: [{ type: 'rest', rest: 'long', changes, notes: (c.restNotes || {}).long || '' }] };
+  if ((next.companions || []).some((x) => x.kind !== 'form' && (x.hp !== null || +x.temp || Object.keys(x.used || {}).length))) changes.push('Companions rested: HP and abilities back');
+  stamp(next, 'hp', 'temp', 'deathSaves', 'slotsUsed', 'pactUsed', 'hitDiceUsed', 'trackerUsed', 'spells', 'conditions', 'exhaustion', 'concentration', 'tempAdjust', 'activeModes', 'companions');
+  return { character: restCompanions(next, lib, 'long'), events: [{ type: 'rest', rest: 'long', changes, notes: (c.restNotes || {}).long || '' }] };
 }
 
 /** End of a fight: temporary adjustments and active modes cleared. */

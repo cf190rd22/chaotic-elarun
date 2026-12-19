@@ -7,6 +7,7 @@ import { fold } from './text.js';
 import { derive } from './engine.js';
 import { ABILITY_FROM_NAME } from './rules-data.js';
 import { equipmentTables, mundane, magicInfo } from './equipment.js';
+import { blockFromOldSheet, blockFromEntry } from './statblock.js';
 
 const AB = (name) => ABILITY_FROM_NAME[String(name).toLowerCase()];
 const byId = (list, id) => (id === null || id === undefined) ? null : (list || []).find((x) => String(x.id) === String(id)) || null;
@@ -200,6 +201,27 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
   if (+old.gold) cur.gp = (+cur.gp || 0) + +old.gold;
   c.currency = Object.fromEntries(Object.entries(cur).filter(([k, v]) => ['pp', 'gp', 'ep', 'sp', 'cp'].includes(k) && +v).map(([k, v]) => [k, +v]));
   if (c.inventory.length) notes.push(`${c.inventory.length} items brought across. Armor Class is worked out from your armour now; if it differs from the old sheet's, the sheet asks which to keep.`);
+
+  // Stat blocks: companions, familiars and Wild Shape forms. Each keeps the old sheet's copy; one whose
+  // name is a monster in the database uses the database's block (the copy stays, to switch back to).
+  const druid = /druid/i.test(`${cls1} ${cls2 || ''}`);
+  c.companions = (old.statblocks || []).filter((sb) => sb && (sb.name || sb._sbData)).map((sb, n) => {
+    const own = blockFromOldSheet(sb);
+    const kind = sb.hideHp ? (druid ? 'form' : 'companion') : /^0$/.test(String(sb._sbData?.cr || '').trim()) ? 'familiar' : 'companion';
+    const hit = lib ? lib.find('monster', own.name) : null;
+    const dbMax = hit ? blockFromEntry(hit)?.hp : null;
+    const oldMax = +sb.hpMax || +own.hp || null;
+    const comp = { id: `m-old-${n}`, nickname: '', kind, ref: hit ? { type: 'monster', name: hit.name, source: hit.source } : { type: 'own' }, own,
+      variant: null, spellLevel: null, spell: null, cls: null, hp: null, temp: +sb.tempHp || 0, hpMax: null, active: kind !== 'form', used: {}, notes: '' };
+    if (!hit && oldMax && +own.hp !== oldMax) comp.hpMax = oldMax;
+    if (kind !== 'form' && !sb.hideHp && oldMax && +sb.hpCur >= 0 && +sb.hpCur < oldMax) comp.hp = +sb.hpCur;
+    if (hit && oldMax && parseInt(dbMax, 10) && parseInt(dbMax, 10) !== oldMax && !sb.hideHp) comp.notes = `The old sheet had ${oldMax} HP maximum; the database's ${own.name} has ${parseInt(dbMax, 10)}.`;
+    return comp;
+  });
+  if (c.companions.length) {
+    const linked = c.companions.filter((x) => x.ref.type === 'monster').length;
+    notes.push(`${c.companions.length} stat block${c.companions.length > 1 ? 's' : ''} brought across (${c.companions.map((x) => x.own.name).join(', ')})${linked ? `; ${linked} now use${linked === 1 ? 's' : ''} the database's stat block` : ''}. On the Companions tab you can give one a nickname or link it to a stat block in your database.`);
+  }
 
   c.legacy = old;
   c.migrationNotes = notes;

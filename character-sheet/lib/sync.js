@@ -75,8 +75,8 @@ export const charPath = (folder, id) => `${folder || 'sheet-data'}/characters/${
 export const libPath = (folder, id) => `${folder || 'sheet-data'}/library/${String(id).replace(/[^A-Za-z0-9_-]+/g, '-')}.json`;
 
 /** What goes in a character's file: the character without device-only fields or anything token-like. */
-export function syncFile(c, device = '') {
-  return JSON.stringify({ format: SYNC_FORMAT, version: 1, savedAt: c.savedAt || new Date().toISOString(), device, character: playerCopy(c) });
+export function syncFile(c, device = '', summary = null) {
+  return JSON.stringify({ format: SYNC_FORMAT, version: 1, savedAt: c.savedAt || new Date().toISOString(), device, ...(summary ? { summary } : {}), character: playerCopy(c) });
 }
 /** A short fingerprint of what would be sent (without the saved time), to skip sends that change nothing. */
 export function contentHash(c) {
@@ -136,7 +136,7 @@ const TOP_LEVEL_PLAY = ['spells', 'companions'];
  * Returns { action, character, notes, st } where st is what to store now. On a clash (someone else wrote
  * in between) it reads again and retries once.
  */
-export async function syncCharacter(gh, folder, local, st = {}, device = '', knownSha) {
+export async function syncCharacter(gh, folder, local, st = {}, device = '', knownSha, summarise = null) {
   const path = charPath(folder, local.id);
   for (let attempt = 0; ; attempt++) {
     let cur = null, r;
@@ -158,7 +158,7 @@ export async function syncCharacter(gh, folder, local, st = {}, device = '', kno
     }
     const words = r.action === 'merge' ? 'merged' : 'saved';
     try {
-      const sha = await gh.write(path, syncFile(r.character, device), cur ? cur.sha : null, `${r.character.name || 'Character'}: ${words}${device ? ` on ${device}` : ''}`);
+      const sha = await gh.write(path, syncFile(r.character, device, summarise ? summarise(r.character) : null), cur ? cur.sha : null, `${r.character.name || 'Character'}: ${words}${device ? ` on ${device}` : ''}`);
       return { ...r, st: { sha, savedAt: r.character.savedAt, hash: contentHash(r.character) } };
     } catch (e) {
       if (e.message === 'conflict' && attempt < 2) continue;
@@ -174,5 +174,23 @@ export async function listCharacters(gh, folder) {
 export async function listLibraries(gh, folder) {
   return (await gh.list(`${folder || 'sheet-data'}/library`)).filter((f) => f.name.endsWith('.json')).map((f) => ({ id: f.name.slice(0, -5), sha: f.sha, path: f.path }));
 }
+/**
+ * The party: other characters' files, read only when they changed. cache: { [id]: { sha, ... } }.
+ * Returns the new cache: { [id]: { sha, name, savedAt, device, summary } } for every id given.
+ */
+export async function readParty(gh, files, cache = {}) {
+  const out = {};
+  for (const f of files) {
+    if (cache[f.id] && cache[f.id].sha === f.sha) { out[f.id] = cache[f.id]; continue; }
+    const got = await gh.read(f.path);
+    if (!got) continue;
+    try {
+      const j = readSyncFile(got.text);
+      out[f.id] = { sha: got.sha, name: j.character.name, savedAt: j.savedAt, device: j.device || '', summary: j.summary || null };
+    } catch { /* not a character file */ }
+  }
+  return out;
+}
+
 /** A character's file name on GitHub (ids with odd characters are made safe). */
 export const fileId = (id) => String(id).replace(/[^A-Za-z0-9_-]+/g, '-');

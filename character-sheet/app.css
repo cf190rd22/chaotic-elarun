@@ -373,3 +373,35 @@ button.linkish { background: none; border: 0; padding: 0; min-height: 0; font: i
   .ar { grid-template-columns: 30px minmax(0, 2fr) 64px 80px minmax(140px, 1.7fr) 40px auto; }
   .ar .dmg { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* ---------- Party panel, as the old sheet's left column ---------- */
+.party { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); z-index: 30; background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; padding: calc(8px + env(safe-area-inset-top)) 8px 80px; transform: translateX(-102%); transition: transform .18s ease; }
+body.party-open .party { transform: none; }
+.party-scrim { display: none; }
+body.party-open .party-scrim { display: block; position: fixed; inset: 0; z-index: 25; background: rgba(0,0,0,.45); }
+.party-head { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 4px 2px 8px; }
+.party-head .sm, .party-foot .sm { min-height: 30px; padding: 2px 10px; font-size: 12px; }
+.party-head .ghost { background: none; border-color: transparent; }
+.party-sub { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 14px 2px 6px; }
+.party-list { display: grid; gap: 6px; }
+.party-foot { margin-top: 14px; }
+.pc { display: grid; gap: 3px; text-align: left; padding: 8px 10px; border-left: 3px solid transparent; min-height: 0; }
+.pc.on { border-left-color: var(--accent); background: var(--accent-dim); }
+.pc.down { border-left-color: var(--danger); }
+.pc-top { display: flex; align-items: center; gap: 6px; }
+.pc-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc.on .pc-top b { color: var(--accent); }
+.pc-insp { color: var(--amber); }
+.pc-ac { font-size: 11px; color: var(--muted); }
+.pc-line, .pc-when { font-size: 11.5px; color: var(--muted); }
+.pc-hp { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.pc-hp .hp-bar { height: 4px; }
+.pc-hp .teal { color: var(--teal); }
+.pc-flags { display: flex; flex-wrap: wrap; gap: 3px; }
+.party-btn { font-size: 18px; }
+@media (min-width: 1400px) {
+  body.party-open .party { top: 0; transform: none; width: 250px; z-index: 5; padding-top: 8px; }
+  body.party-open .party-scrim { display: none; }
+  body.party-open .top, body.party-open .main, body.party-open .tabs { margin-left: 250px; }
+  body.party-open .main { max-width: none; }
+}

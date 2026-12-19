@@ -177,6 +177,7 @@ function render() {
     <section class="col c-trackers">${isWider() ? trackersHtml() : ''}</section>`;
   document.body.dataset.tab = tab;
   if (tab === 'actions' && state.actQ) applyActSearch();
+  if (document.body.classList.contains('party-open')) renderParty();
   renderSaveState();
 }
 
@@ -517,6 +518,15 @@ async function onClick(ev) {
     case 'mode': state.mode = state.mode === el.dataset.mode ? 'normal' : el.dataset.mode; renderModeButtons(); return;
     case 'menu': return openMenu();
     case 'syncInfo': return syncSettingsDialog();
+    case 'party': return setPartyOpen(!document.body.classList.contains('party-open'));
+    case 'partyClose': return setPartyOpen(false);
+    case 'partyView': return partyView(el.dataset.rid);
+    case 'partyOpen': {
+      const c = state.chars.find((x) => x.id === el.dataset.id); if (!c) return;
+      state.char = c; state.savedAt = c.savedAt; await Store.setMeta('lastChar', c.id);
+      if (!matchMedia('(min-width: 1400px)').matches) setPartyOpen(false);
+      render(); window.scrollTo({ top: 0 }); return;
+    }
     case 'aStar': return apply(A.toggleStar(CL(), el.dataset.key));
     case 'aMode': return apply(A.toggleMode(CL(), el.dataset.key));
     case 'aFilter': state.actFilter = el.dataset.f; return render();
@@ -1676,7 +1686,7 @@ async function runSync({ pullAll = false, quiet = true } = {}) {
     let current = null;
     for (const local of [...state.chars]) {
       const known = remote.get(Y.fileId(local.id));
-      const r = await Y.syncCharacter(gh, folder, local, states[local.id] || {}, cfg.device || guessDevice(), known ? known.sha : null);
+      const r = await Y.syncCharacter(gh, folder, local, states[local.id] || {}, cfg.device || guessDevice(), known ? known.sha : null, partySummary);
       const before = states[local.id];
       states[local.id] = { ...r.st, at: new Date().toISOString() };
       if (r.action === 'push') report.pushed.push(local.name);
@@ -1704,6 +1714,11 @@ async function runSync({ pullAll = false, quiet = true } = {}) {
       }
     }
     await Store.setMeta('syncState', states);
+    // The rest of the party: read only, refreshed when their files change.
+    const others = [...remote.values()].filter((f) => !state.chars.some((c) => Y.fileId(c.id) === f.id));
+    state.partyCache = await Y.readParty(gh, others, state.partyCache || {});
+    await Store.setMeta('partyCache', state.partyCache);
+    renderParty();
     // Library updates the DM published for characters on this device (players only: the DM has the database).
     if (!state.dm) report.library = await pullLibraries(gh, folder);
     syncRun.status = 'ok'; syncRun.at = new Date().toISOString(); syncRun.msg = '';
@@ -1835,6 +1850,54 @@ async function takeSyncFromFile(fs) {
     toast('Sync is on for this device');
     return;
   }
+}
+
+/* ---------- Party panel, as the old sheet's left column: this device's characters to switch between,
+   and (with sync) everyone else's live state from GitHub, read only ---------- */
+function partySummary(c) {
+  try {
+    const d = derive(c, state.lib), p = c.play || {};
+    return { level: d.totalLevel, line: d.classes.map((k) => `${k.cls} ${k.level}`).join(' / '), species: c.species || '', hp: P.currentHp(c, d), hpMax: d.hpMax, temp: +p.temp || 0, ac: d.ac,
+      conditions: (p.conditions || []).map(condName).filter(Boolean), exhaustion: d.exhaustion || 0, concentration: p.concentration?.spell || null, inspiration: !!p.inspiration,
+      dead: !!p.dead, deathSaves: p.deathSaves || null, perception: d.passives?.Perception ?? null };
+  } catch { return null; }
+}
+const ago = (iso) => { if (!iso) return ''; const s = (Date.now() - new Date(iso)) / 1000; return s < 90 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : dateTime(iso); };
+function partyCardHtml(name, sm, { id = null, current = false, remote = null } = {}) {
+  if (!sm) return `<button class="pc${current ? ' on' : ''}" ${id ? `data-act="partyOpen" data-id="${esc(id)}"` : 'disabled'}><b>${esc(name)}</b></button>`;
+  const pct = sm.hpMax ? Math.max(0, Math.min(100, Math.round(sm.hp / sm.hpMax * 100))) : 0;
+  const flags = [sm.dead ? 'Dead' : sm.hp === 0 ? 'Down' : '', ...(sm.conditions || []), sm.exhaustion ? `Exhaustion ${sm.exhaustion}` : '', sm.concentration ? `◈ ${sm.concentration}` : ''].filter(Boolean);
+  return `<button class="pc${current ? ' on' : ''}${sm.hp === 0 ? ' down' : ''}" ${id ? `data-act="partyOpen" data-id="${esc(id)}"` : `data-act="partyView" data-rid="${esc(remote)}"`}>
+    <span class="pc-top"><b>${esc(name)}</b>${sm.inspiration ? '<span class="pc-insp" title="Heroic Inspiration">◆</span>' : ''}<span class="pc-ac num" title="Armor Class">AC ${sm.ac}</span></span>
+    <span class="pc-line">${esc([sm.species, sm.line].filter(Boolean).join(' '))}</span>
+    <span class="pc-hp num"><span>${sm.hp}/${sm.hpMax}${sm.temp ? ` <span class="teal">+${sm.temp}</span>` : ''}</span><span class="hp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span></span>
+    ${flags.length ? `<span class="pc-flags">${flags.map((f) => `<span class="tag ${/^(dead|down)$/i.test(f) ? 'miss' : /^◈/.test(f) ? 'c' : 'r'}">${esc(f)}</span>`).join('')}</span>` : ''}
+    ${remote ? `<span class="pc-when">${esc(ago(state.partyCache?.[remote]?.savedAt))}${state.partyCache?.[remote]?.device ? ` · ${esc(state.partyCache[remote].device)}` : ''}</span>` : ''}</button>`;
+}
+function renderParty() {
+  const el = $('#party');
+  if (!el) return;
+  const mine = state.chars.map((c) => partyCardHtml(c.name, partySummary(c), { id: c.id, current: state.char && c.id === state.char.id })).join('');
+  const others = Object.entries(state.partyCache || {}).filter(([id]) => !state.chars.some((c) => Y.fileId(c.id) === id)).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || ''));
+  el.innerHTML = `<div class="party-head"><span class="grow">Party</span><button class="sm" data-act="newChar">+ New</button><button class="sm ghost" data-act="partyClose" aria-label="Close party panel">◀</button></div>
+    <div class="party-list">${mine || '<p class="muted small">No characters on this device.</p>'}</div>
+    ${state.sync?.token ? `<div class="party-sub">On GitHub ${syncRun.at ? `<span class="muted">· ${esc(ago(syncRun.at))}</span>` : ''}</div><div class="party-list">${others.length ? others.map(([id, x]) => partyCardHtml(x.name, x.summary, { remote: id })).join('') : '<p class="muted small">No one else yet.</p>'}</div>` : '<p class="muted small party-sub">Switch on Sync with GitHub to see the rest of the party live.</p>'}
+    <div class="party-foot"><button class="sm" data-act="import">Open a file</button></div>`;
+}
+function setPartyOpen(on) {
+  document.body.classList.toggle('party-open', on);
+  try { localStorage.setItem('elarun.sheet.party', on ? '1' : '0'); } catch { /* blocked */ }
+  if (on) renderParty();
+}
+async function partyView(rid) {
+  const x = state.partyCache?.[rid];
+  if (!x) return;
+  const sm = x.summary;
+  await ask(x.name, sm ? `<p class="muted small">${esc([sm.species, sm.line].filter(Boolean).join(' '))} · updated ${esc(ago(x.savedAt))}${x.device ? ` on ${esc(x.device)}` : ''}</p>
+    <dl class="kv"><dt>Hit points</dt><dd class="num">${sm.hp} / ${sm.hpMax}${sm.temp ? ` (+${sm.temp} temp)` : ''}</dd><dt>Armor Class</dt><dd class="num">${sm.ac}</dd>${sm.perception !== null ? `<dt>Passive Perception</dt><dd class="num">${sm.perception}</dd>` : ''}
+    <dt>Conditions</dt><dd>${esc((sm.conditions || []).join(', ') || 'none')}${sm.exhaustion ? `, Exhaustion ${sm.exhaustion}` : ''}</dd><dt>Concentration</dt><dd>${esc(sm.concentration || 'none')}</dd>
+    ${sm.hp === 0 && sm.deathSaves ? `<dt>Death saves</dt><dd>${sm.deathSaves.pass || 0} successes, ${sm.deathSaves.fail || 0} failures</dd>` : ''}</dl>
+    <p class="small muted">Read only: it's their sheet.${state.dm ? ' As DM, “Pull all players” in the menu brings a full copy to this device.' : ''}</p>` : '<p class="muted">No details yet: they appear after this character next saves with the new sheet.</p>');
 }
 
 /** Earlier versions on GitHub: every sync is kept there. */
@@ -2168,6 +2231,8 @@ async function boot() {
   if (lib && lib.entries) { state.lib = createLibrary(lib); state.libInfo = lib.info || null; }
   state.dm = !!(await Store.getMeta('dmMode'));
   state.sync = (await Store.getMeta('sync')) || null;
+  state.partyCache = (await Store.getMeta('partyCache')) || {};
+  try { if (localStorage.getItem('elarun.sheet.party') === '1' || (localStorage.getItem('elarun.sheet.party') === null && matchMedia('(min-width: 1400px)').matches)) document.body.classList.add('party-open'); } catch { /* blocked */ }
   state.chars = await Store.characters();
   const last = await Store.getMeta('lastChar');
   state.char = state.chars.find((c) => c.id === last) || state.chars[0] || null;

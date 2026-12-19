@@ -1,0 +1,217 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { lib, entries } from './fixtures.js';
+import { createLibrary } from '../lib/library.js';
+import { newCharacter, addLevel } from '../lib/character.js';
+import { derive } from '../lib/engine.js';
+import * as P from '../lib/play.js';
+
+const spellLib = createLibrary({ entries: [...entries,
+  { id: 'sp1', type: 'spell', name: 'Glow Ward', source: 'Test Book', fields: { Level: '2', Duration: 'Concentration, up to 1 minute', Concentration: 'Yes', Classes: 'Singer' }, sections: [], text: '' },
+  { id: 'sp2', type: 'spell', name: 'Quick Note', source: 'Test Book', fields: { Level: '1', 'Casting Time': '1 Action or Ritual', Ritual: 'Yes', Classes: 'Singer' }, sections: [], text: '' },
+  { id: 'sp3', type: 'spell', name: 'Spark', source: 'Test Book', fields: { Level: 'Cantrip', Classes: 'Singer' }, sections: [], text: '' },
+  { id: 'sp4', type: 'spell', name: 'Hold Still', source: 'Test Book', fields: { Level: '2', Concentration: 'Yes', Classes: 'Singer' }, sections: [], text: '' },
+] });
+
+function make(levels, { con = 14, extra = {} } = {}) {
+  let c = newCharacter({ name: 'P' });
+  c.abilities.base = { STR: 10, DEX: 10, CON: con, INT: 10, WIS: 10, CHA: 16 };
+  for (const cls of levels) c = addLevel(c, spellLib, cls).character;
+  return Object.assign(c, extra);
+}
+const hp = (c) => P.currentHp(c, derive(c, spellLib));
+
+test('damage: Temporary HP first, then HP', () => {
+  let c = make(['Singer', 'Singer']);           // 8 + 5 + 2*2 = 17
+  c = P.setTempHp(c, 5).character;
+  c = P.damage(c, spellLib, 7).character;
+  assert.equal(c.play.temp, 0);
+  assert.equal(hp(c), 15);
+});
+
+test('temporary HP do not stack: the higher amount stays', () => {
+  let c = P.setTempHp(make(['Singer']), 8).character;
+  c = P.setTempHp(c, 5).character;
+  assert.equal(c.play.temp, 8);
+  assert.equal(P.setTempHp(c, 3, { replace: true }).character.play.temp, 3);
+});
+
+test('concentration save even when Temporary HP absorb the damage; DC from the full damage, capped at 30', () => {
+  let c = make(['Singer', 'Singer', 'Singer']);
+  c = P.setConcentration(c, 'Glow Ward', 2).character;
+  c = P.setTempHp(c, 30).character;
+  const r = P.damage(c, spellLib, 24);
+  const ev = r.events.find((e) => e.type === 'concentrationSave');
+  assert.ok(ev, 'a save is asked for');
+  assert.equal(ev.dc, 12);
+  assert.equal(ev.bonus, 2, 'CON modifier only: Singer has no CON save proficiency');
+  c = P.setTempHp(c, 200, { replace: true }).character;
+  assert.equal(P.damage(c, spellLib, 100).events.find((e) => e.type === 'concentrationSave').dc, 30);
+});
+
+test('dropping to 0 HP ends concentration; massive damage kills', () => {
+  let c = P.setConcentration(make(['Singer', 'Singer']), 'Glow Ward').character;
+  const r = P.damage(c, spellLib, 20);
+  assert.equal(hp(r.character), 0);
+  assert.equal(r.character.play.concentration, null);
+  assert.ok(r.events.some((e) => e.type === 'down'));
+  assert.ok(!r.events.some((e) => e.type === 'concentrationSave'), 'no save once concentration has ended');
+  const dead = P.damage(make(['Singer', 'Singer']), spellLib, 17 + 17);
+  assert.ok(dead.events.some((e) => e.type === 'dead'));
+});
+
+test('death saves: damage at 0 HP fails, critical fails twice, healing resets', () => {
+  let c = P.damage(make(['Singer', 'Singer']), spellLib, 17).character;
+  c = P.damage(c, spellLib, 3).character;
+  assert.equal(c.play.deathSaves.fail, 1);
+  c = P.damage(c, spellLib, 3, { crit: true }).character;
+  assert.equal(c.play.deathSaves.fail, 3);
+  assert.equal(c.play.dead, true);
+  let d = P.damage(make(['Singer', 'Singer']), spellLib, 17).character;
+  d = P.damage(d, spellLib, 2).character;
+  d = P.heal(d, spellLib, 4).character;
+  assert.deepEqual(d.play.deathSaves, { pass: 0, fail: 0 });
+  assert.equal(hp(d), 4);
+});
+
+test('death save rolls: 20 revives with 1 HP, 1 is two failures, three successes stabilise', () => {
+  const down = P.damage(make(['Singer', 'Singer']), spellLib, 17).character;
+  assert.equal(hp(P.deathSaveRoll(down, spellLib, 20).character), 1);
+  assert.equal(P.deathSaveRoll(down, spellLib, 1).character.play.deathSaves.fail, 2);
+  let c = down;
+  for (const r of [12, 15, 10]) c = P.deathSaveRoll(c, spellLib, r).character;
+  assert.equal(c.play.stable, true);
+  assert.equal(P.deathSaveRoll(down, spellLib, 9).character.play.deathSaves.fail, 1);
+});
+
+test('healing never goes above the maximum', () => {
+  const c = P.damage(make(['Singer', 'Singer']), spellLib, 5).character;
+  assert.equal(hp(P.heal(c, spellLib, 99).character), 17);
+});
+
+test('casting: uses a slot, upcasting uses the higher slot, cantrips and rituals use none', () => {
+  let c = make(['Singer', 'Singer', 'Singer'], { extra: { spells: [{ name: 'Glow Ward' }, { name: 'Quick Note' }, { name: 'Spark' }] } }); // slots 4/2
+  let r = P.castSpell(c, spellLib, 0, { slot: 2 });
+  assert.equal(r.character.play.slotsUsed[2], 1);
+  assert.equal(r.character.play.concentration.spell, 'Glow Ward');
+  r = P.castSpell(c, spellLib, 1, { ritual: true });
+  assert.deepEqual(r.character.play.slotsUsed || {}, {});
+  r = P.castSpell(c, spellLib, 2, {});
+  assert.deepEqual(r.character.play.slotsUsed || {}, {});
+  r = P.castSpell(c, spellLib, 1, { slot: 2 });
+  assert.equal(r.character.play.slotsUsed[2], 1, 'level 1 spell cast with a level 2 slot');
+  assert.ok(P.castSpell(c, spellLib, 0, { slot: 1 }).character.play.slotsUsed[2], 'never below the spell level');
+});
+
+test('casting: blocked when no slot is left; a new concentration spell ends the old one', () => {
+  let c = make(['Singer', 'Singer', 'Singer'], { extra: { spells: [{ name: 'Glow Ward' }, { name: 'Hold Still' }] } });
+  c = P.castSpell(c, spellLib, 0, { slot: 2 }).character;
+  const r = P.castSpell(c, spellLib, 1, { slot: 2 });
+  assert.ok(r.events.some((e) => e.type === 'concentrationEnded' && e.spell === 'Glow Ward'));
+  c = r.character;
+  assert.ok(P.castSpell(c, spellLib, 1, { slot: 2 }).events.some((e) => e.type === 'blocked'));
+});
+
+test('Pact Magic: cast at the pact slot level, back on a short rest without touching other slots', () => {
+  let c = make(['Pactbound', 'Pactbound', 'Pactbound', 'Singer', 'Singer', 'Singer'], { extra: { spells: [{ name: 'Quick Note' }, { name: 'Glow Ward' }] } });
+  let r = P.castSpell(c, spellLib, 0, { pact: true });
+  assert.equal(r.events.find((e) => e.type === 'cast').level, 2);
+  c = P.castSpell(r.character, spellLib, 1, { slot: 2 }).character;
+  c = P.shortRest(c, spellLib).character;
+  assert.equal(c.play.pactUsed, 0);
+  assert.equal(c.play.slotsUsed[2], 1, 'regular slots wait for a long rest');
+});
+
+test('free casting is used once and comes back on a long rest', () => {
+  let c = make(['Singer', 'Singer', 'Singer'], { extra: { spells: [{ name: 'Glow Ward', free: { reset: 'long', used: false } }] } });
+  c = P.castSpell(c, spellLib, 0, { free: true }).character;
+  assert.equal(c.spells[0].free.used, true);
+  assert.deepEqual(c.play.slotsUsed || {}, {});
+  assert.ok(P.castSpell(c, spellLib, 0, { free: true }).events.some((e) => e.type === 'blocked'));
+  assert.equal(P.shortRest(c, spellLib).character.spells[0].free.used, true);
+  assert.equal(P.longRest(c, spellLib).character.spells[0].free.used, false);
+});
+
+test('hit dice: spend on a short rest to heal roll + CON; all back on a long rest', () => {
+  let c = P.damage(make(['Singer', 'Singer', 'Singer']), spellLib, 15).character;
+  const r = P.spendHitDie(c, spellLib, 8, 6);
+  assert.equal(hp(r.character), hp(c) + 6 + 2);
+  assert.equal(r.character.play.hitDiceUsed[8], 1);
+  c = r.character;
+  for (let i = 0; i < 2; i++) c = P.spendHitDie(c, spellLib, 8, 1).character;
+  assert.ok(P.spendHitDie(c, spellLib, 8, 4).events.some((e) => e.type === 'blocked'));
+  c = P.longRest(c, spellLib).character;
+  assert.deepEqual(c.play.hitDiceUsed, {});
+  const low = P.spendHitDie(P.damage(make(['Singer', 'Singer'], { con: 6 }), spellLib, 5).character, spellLib, 8, 1);
+  assert.equal(low.events[0].healed, 0, 'never negative healing');
+});
+
+test('trackers: use, none left, short vs long vs manual resets', () => {
+  let c = make(['Singer', 'Singer'], { extra: { trackers: [
+    { key: 's', label: 'Short', max: 2, reset: 'short' },
+    { key: 'l', label: 'Long', max: 1, reset: 'long' },
+    { key: 'd', label: 'Dawn', max: 3, reset: 'dawn' },
+    { key: 'm', label: 'Manual', max: 1, reset: '' },
+  ] } });
+  for (const k of ['s', 'l', 'd', 'm']) c = P.useTracker(c, spellLib, k).character;
+  assert.ok(P.useTracker(c, spellLib, 'l').events.some((e) => e.type === 'blocked'));
+  const sr = P.shortRest(c, spellLib).character.play.trackerUsed;
+  assert.deepEqual(sr, { l: 1, d: 1, m: 1 });
+  const lr = P.longRest(c, spellLib).character.play.trackerUsed;
+  assert.deepEqual(lr, { m: 1 }, 'manual trackers are left alone');
+});
+
+test('long rest: HP to the real maximum (with adjustments), temp HP gone, exhaustion -1, conditions cleared', () => {
+  let c = make(['Singer', 'Singer'], { extra: { adjust: { hpMax: 9 } } });
+  c = P.damage(c, spellLib, 20).character;
+  c = P.setTempHp(c, 4).character;
+  c = P.setExhaustion(c, 2).character;
+  c = P.toggleCondition(c, 'Poisoned').character;
+  const r = P.longRest(c, spellLib);
+  assert.equal(hp(r.character), 26, '17 + 9');
+  assert.equal(r.character.play.temp, 0);
+  assert.equal(r.character.play.exhaustion, 1);
+  assert.deepEqual(r.character.play.conditions, []);
+  assert.ok(r.events[0].changes.length >= 3);
+});
+
+test('long rest needs at least 1 HP; it is blocked at 0', () => {
+  const c = P.damage(make(['Singer', 'Singer']), spellLib, 17).character;
+  assert.ok(P.longRest(c, spellLib).events.some((e) => e.type === 'blocked'));
+});
+
+test('rests and concentration: short keeps it by default, long ends it by default', () => {
+  const c = P.setConcentration(make(['Singer']), 'Glow Ward').character;
+  assert.equal(P.shortRest(c, spellLib).character.play.concentration.spell, 'Glow Ward');
+  assert.equal(P.shortRest(c, spellLib, { endConcentration: true }).character.play.concentration, null);
+  assert.equal(P.longRest(c, spellLib).character.play.concentration, null);
+});
+
+test('exhaustion: -2 per level to d20 tests and -5 ft speed; level 6 is death', () => {
+  const base = derive(make(['Singer']), spellLib);
+  const c = P.setExhaustion(make(['Singer']), 2).character;
+  const d = derive(c, spellLib);
+  assert.equal(d.saves.DEX.bonus, base.saves.DEX.bonus - 4);
+  assert.equal(d.skills.Stealth.bonus, base.skills.Stealth.bonus - 4);
+  assert.equal(d.initiative, base.initiative - 4);
+  assert.equal(d.speed, base.speed - 10);
+  assert.ok(P.setExhaustion(c, 6).events.some((e) => e.type === 'dead'));
+});
+
+test('temporary adjustments apply until a long rest or the end of a battle', () => {
+  let c = P.setTempAdjust(make(['Singer']), 'ac', 2).character;
+  assert.equal(derive(c, spellLib).ac, derive(make(['Singer']), spellLib).ac + 2);
+  assert.equal(derive(P.endBattle(c).character, spellLib).ac, derive(make(['Singer']), spellLib).ac);
+});
+
+test('every play change records when it happened, for merging between devices', () => {
+  const c = P.damage(make(['Singer']), spellLib, 1).character;
+  assert.ok(c.stamps.hp);
+});
+
+test('play actions never change the character passed in', () => {
+  const c = make(['Singer', 'Singer']);
+  const before = JSON.stringify(c);
+  P.damage(c, spellLib, 5); P.longRest(c, spellLib); P.setTempHp(c, 3); P.toggleCondition(c, 'Prone');
+  assert.equal(JSON.stringify(c), before);
+});

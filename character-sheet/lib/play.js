@@ -1,0 +1,336 @@
+/* Play actions: damage, healing, temporary HP, death saves, casting, slots, trackers, hit dice,
+   rests, conditions and exhaustion. Each takes a character and returns { character, events }
+   without changing the one passed in. `events` tells the screen what to show (a concentration
+   save, dropping to 0 HP, a rest summary...). Rules are the 2024 Player's Handbook.
+
+   Fixes compared with the old sheet:
+   - damage absorbed by Temporary HP still calls for a concentration save, and the DC uses the full damage;
+   - the concentration DC is capped at 30; dropping to 0 HP ends concentration;
+   - damage at 0 HP adds death save failures (two for a critical hit); massive damage kills outright;
+   - a long rest restores HP to the real maximum (the old sheet used the base HP before item bonuses);
+   - "manual" trackers are not refilled by rests; hit dice can be spent to heal on a short rest;
+   - Pact Magic slots come back on a short rest without touching other slots;
+   - exhaustion also reduces speed (handled in engine.js). */
+import { derive, resolve } from './engine.js';
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const play = (c) => { c.play = c.play || {}; return c.play; };
+const now = () => new Date().toISOString();
+/** Record when a play field last changed (used to merge play state between devices). */
+const stamp = (c, ...fields) => { c.stamps = c.stamps || {}; const t = now(); for (const f of fields) c.stamps[f] = t; };
+
+/** Current HP, defaulting to the maximum for a character that has never been damaged. */
+export function currentHp(c, d) { const hp = (c.play || {}).hp; return hp === null || hp === undefined ? d.hpMax : Math.min(hp, d.hpMax); }
+
+/* ---------- hit points ---------- */
+
+export function damage(c, lib, amount, { crit = false } = {}) {
+  const n = Math.max(0, Math.floor(+amount || 0));
+  const next = clone(c), p = play(next), d = derive(c, lib), events = [];
+  if (!n) return { character: c, events };
+  const hpBefore = currentHp(c, d);
+  let rest = n;
+  const temp = +p.temp || 0;
+  if (temp > 0) { const a = Math.min(temp, rest); p.temp = temp - a; rest -= a; }
+
+  if (hpBefore === 0) {
+    // Already at 0: damage is a death save failure (two on a critical hit), or death if it is massive.
+    if (rest >= d.hpMax) { p.dead = true; events.push({ type: 'dead', reason: 'massive damage' }); }
+    else if (rest > 0) addFail(p, crit ? 2 : 1, events);
+  } else {
+    const after = hpBefore - rest;
+    if (after <= 0) {
+      p.hp = 0;
+      if (-after >= d.hpMax) { p.dead = true; events.push({ type: 'dead', reason: 'massive damage' }); }
+      else events.push({ type: 'down' });
+      if (p.concentration) { events.push({ type: 'concentrationEnded', spell: p.concentration.spell, reason: 'dropped to 0 HP' }); p.concentration = null; }
+    } else p.hp = after;
+  }
+  // Any damage while concentrating calls for a Constitution save, even if Temporary HP took it.
+  if (p.concentration && !p.dead) events.push({ type: 'concentrationSave', spell: p.concentration.spell, dc: Math.min(30, Math.max(10, Math.floor(n / 2))), bonus: d.saves.CON.bonus });
+  stamp(next, 'hp', 'temp', 'deathSaves', 'concentration');
+  return { character: next, events };
+}
+
+function addFail(p, k, events) {
+  p.deathSaves = p.deathSaves || { pass: 0, fail: 0 };
+  p.deathSaves.fail = Math.min(3, (+p.deathSaves.fail || 0) + k);
+  events.push({ type: 'deathSave', result: 'fail', count: k });
+  if (p.deathSaves.fail >= 3) { p.dead = true; events.push({ type: 'dead', reason: 'three failed death saves' }); }
+}
+
+export function heal(c, lib, amount) {
+  const n = Math.max(0, Math.floor(+amount || 0));
+  if (!n) return { character: c, events: [] };
+  const next = clone(c), p = play(next), d = derive(c, lib), events = [];
+  if (p.dead) return { character: c, events: [{ type: 'blocked', reason: 'dead' }] };
+  const before = currentHp(c, d);
+  p.hp = Math.min(d.hpMax, before + n);
+  if (before === 0) { p.deathSaves = { pass: 0, fail: 0 }; p.stable = false; events.push({ type: 'revived' }); }
+  stamp(next, 'hp', 'deathSaves');
+  return { character: next, events };
+}
+
+/** Temporary HP don't stack: keep the higher amount unless `replace` is set. */
+export function setTempHp(c, amount, { replace = false } = {}) {
+  const next = clone(c), p = play(next);
+  const n = Math.max(0, Math.floor(+amount || 0));
+  p.temp = replace ? n : Math.max(+p.temp || 0, n);
+  stamp(next, 'temp');
+  return { character: next, events: [] };
+}
+
+export function setHp(c, lib, value) {
+  const next = clone(c), p = play(next), d = derive(c, lib);
+  p.hp = Math.max(0, Math.min(d.hpMax, Math.floor(+value || 0)));
+  if (p.hp > 0) p.deathSaves = { pass: 0, fail: 0 };
+  stamp(next, 'hp');
+  return { character: next, events: [] };
+}
+
+/** Record a death save from a d20 roll: 20 regains 1 HP, 1 counts as two failures, 10+ succeeds. */
+export function deathSaveRoll(c, lib, roll) {
+  const next = clone(c), p = play(next), events = [];
+  p.deathSaves = p.deathSaves || { pass: 0, fail: 0 };
+  const r = Math.floor(+roll);
+  if (r === 20) { p.hp = 1; p.deathSaves = { pass: 0, fail: 0 }; events.push({ type: 'revived', reason: 'natural 20' }); }
+  else if (r === 1) addFail(p, 2, events);
+  else if (r >= 10) {
+    p.deathSaves.pass = Math.min(3, (+p.deathSaves.pass || 0) + 1);
+    events.push({ type: 'deathSave', result: 'pass', count: 1 });
+    if (p.deathSaves.pass >= 3) { p.stable = true; p.deathSaves = { pass: 0, fail: 0 }; events.push({ type: 'stable' }); }
+  } else addFail(p, 1, events);
+  stamp(next, 'hp', 'deathSaves');
+  return { character: next, events };
+}
+
+/** Tick or untick a death save box by hand. */
+export function setDeathSaves(c, pass, fail) {
+  const next = clone(c), p = play(next);
+  p.deathSaves = { pass: Math.max(0, Math.min(3, +pass || 0)), fail: Math.max(0, Math.min(3, +fail || 0)) };
+  p.dead = p.deathSaves.fail >= 3;
+  stamp(next, 'deathSaves');
+  return { character: next, events: [] };
+}
+
+/* ---------- spells ---------- */
+
+/** Spell level from a database entry ("Cantrip" -> 0). */
+export function spellLevel(entry) {
+  const v = String(entry?.fields?.Level ?? entry?.level ?? '');
+  if (/cantrip|^0$/i.test(v)) return 0;
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? n : 0;
+}
+export const isConcentration = (entry) => /yes|true/i.test(String(entry?.fields?.Concentration ?? '')) || /concentration/i.test(String(entry?.fields?.Duration ?? entry?.duration ?? ''));
+export const isRitual = (entry) => /yes|true/i.test(String(entry?.fields?.Ritual ?? '')) || /ritual/i.test(String(entry?.fields?.['Casting Time'] ?? ''));
+
+/** Slots still available: { regular: [left per level], pact: { left, level } | null }. */
+export function slotsLeft(c, d) {
+  const used = (c.play || {}).slotsUsed || {};
+  return {
+    regular: d.slots.map((n, i) => Math.max(0, n - (+used[i + 1] || 0))),
+    pact: d.pact ? { left: Math.max(0, d.pact.count - (+(c.play || {}).pactUsed || 0)), level: d.pact.level, count: d.pact.count } : null,
+  };
+}
+
+/**
+ * Cast a spell from the character's list (index into c.spells).
+ * how: { slot: n } | { pact: true } | { free: true } | { ritual: true } | {} for cantrips.
+ */
+export function castSpell(c, lib, index, how = {}) {
+  const sp = (c.spells || [])[index];
+  if (!sp) return { character: c, events: [{ type: 'blocked', reason: 'no such spell' }] };
+  const entry = resolve(c, lib, 'spell', sp.name).entry || sp.data || null;
+  const lvl = spellLevel(entry || sp);
+  const d = derive(c, lib), left = slotsLeft(c, d);
+  const next = clone(c), p = play(next), events = [];
+  let castAt = lvl;
+  if (lvl > 0) {
+    if (how.ritual) {
+      if (!isRitual(entry)) return { character: c, events: [{ type: 'blocked', reason: 'not a ritual' }] };
+    } else if (how.free) {
+      const s = next.spells[index];
+      if (!s.free || s.free.used) return { character: c, events: [{ type: 'blocked', reason: 'no free casting left' }] };
+      s.free.used = true;
+    } else if (how.pact) {
+      if (!left.pact || left.pact.left < 1 || left.pact.level < lvl) return { character: c, events: [{ type: 'blocked', reason: 'no Pact Magic slot' }] };
+      p.pactUsed = (+p.pactUsed || 0) + 1; castAt = left.pact.level;
+    } else {
+      const at = Math.max(lvl, +how.slot || lvl);
+      if (!(left.regular[at - 1] > 0)) return { character: c, events: [{ type: 'blocked', reason: `no level ${at} slot left` }] };
+      p.slotsUsed = p.slotsUsed || {}; p.slotsUsed[at] = (+p.slotsUsed[at] || 0) + 1; castAt = at;
+    }
+  }
+  if (isConcentration(entry || sp)) {
+    if (p.concentration && p.concentration.spell !== sp.name) events.push({ type: 'concentrationEnded', spell: p.concentration.spell, reason: 'cast ' + sp.name });
+    p.concentration = { spell: sp.name, level: castAt, at: now() };
+  }
+  events.push({ type: 'cast', spell: sp.name, level: castAt, ritual: !!how.ritual });
+  stamp(next, 'slotsUsed', 'pactUsed', 'concentration', 'spells');
+  return { character: next, events };
+}
+
+/** Tick or untick slot boxes by hand. level: 1-9, or 'pact'. */
+export function setSlotsUsed(c, lib, level, used) {
+  const next = clone(c), p = play(next), d = derive(c, lib);
+  if (level === 'pact') p.pactUsed = Math.max(0, Math.min(d.pact ? d.pact.count : 0, +used || 0));
+  else { p.slotsUsed = p.slotsUsed || {}; p.slotsUsed[level] = Math.max(0, Math.min(d.slots[level - 1] || 0, +used || 0)); }
+  stamp(next, 'slotsUsed', 'pactUsed');
+  return { character: next, events: [] };
+}
+
+export function setConcentration(c, spell, level = null) {
+  const next = clone(c), p = play(next);
+  p.concentration = spell ? { spell, level, at: now() } : null;
+  stamp(next, 'concentration');
+  return { character: next, events: [] };
+}
+
+/* ---------- trackers and hit dice ---------- */
+
+/** Use (delta > 0) or restore (delta < 0) uses of a tracker. */
+export function useTracker(c, lib, key, delta = 1) {
+  const d = derive(c, lib), t = d.trackers.find((x) => x.key === key);
+  if (!t) return { character: c, events: [{ type: 'blocked', reason: 'no such tracker' }] };
+  if (delta > 0 && t.left < delta) return { character: c, events: [{ type: 'blocked', reason: `${t.label}: none left` }] };
+  const next = clone(c), p = play(next);
+  p.trackerUsed = p.trackerUsed || {};
+  p.trackerUsed[key] = Math.max(0, Math.min(t.max, (+p.trackerUsed[key] || 0) + delta));
+  stamp(next, 'trackerUsed');
+  return { character: next, events: [] };
+}
+
+/** Hit dice left by die size: { 8: { total, left } }. */
+export function hitDiceLeft(c, d) {
+  const used = (c.play || {}).hitDiceUsed || {};
+  return Object.fromEntries(Object.entries(d.hitDice).map(([die, total]) => [die, { total, left: Math.max(0, total - (+used[die] || 0)) }]));
+}
+
+/** Spend one hit die and heal: the roll plus the Constitution modifier (never less than 0). */
+export function spendHitDie(c, lib, die, roll) {
+  const d = derive(c, lib), left = hitDiceLeft(c, d)[die];
+  if (!left || left.left < 1) return { character: c, events: [{ type: 'blocked', reason: `no d${die} left` }] };
+  const r = Math.max(1, Math.min(+die, Math.floor(+roll || 1)));
+  const healed = Math.max(0, r + d.mods.CON);
+  const next = clone(c), p = play(next);
+  p.hitDiceUsed = p.hitDiceUsed || {};
+  p.hitDiceUsed[die] = (+p.hitDiceUsed[die] || 0) + 1;
+  const res = heal(next, lib, healed);
+  stamp(res.character, 'hitDiceUsed');
+  return { character: res.character, events: [{ type: 'hitDie', die: +die, roll: r, healed }, ...res.events] };
+}
+
+/** Tick or untick hit dice by hand. */
+export function setHitDiceUsed(c, lib, die, used) {
+  const d = derive(c, lib), next = clone(c), p = play(next);
+  p.hitDiceUsed = p.hitDiceUsed || {};
+  p.hitDiceUsed[die] = Math.max(0, Math.min(+d.hitDice[die] || 0, +used || 0));
+  stamp(next, 'hitDiceUsed');
+  return { character: next, events: [] };
+}
+
+/* ---------- rests ---------- */
+
+const resetsOn = (reset, rest) => {
+  const r = String(reset || '').toLowerCase();
+  if (!r || r === 'manual') return false;
+  if (rest === 'short') return /short/.test(r);
+  return /short|long|dawn|day/.test(r);
+};
+
+function resetSpellUses(next, rest, changes) {
+  for (const s of next.spells || []) {
+    for (const k of ['free', 'single']) {
+      const u = s[k];
+      if (u && u.used && (rest === 'long' || /short/.test(u.reset || ''))) { u.used = false; changes.push(`${s.name}: ${k === 'free' ? 'free casting' : 'use'} back`); }
+    }
+  }
+}
+
+/** Short rest: trackers that reset on a short rest, Pact Magic slots, short-rest spell uses. Hit dice are spent separately. */
+export function shortRest(c, lib, { endConcentration = false } = {}) {
+  const d = derive(c, lib), next = clone(c), p = play(next), changes = [];
+  for (const t of d.trackers) if (resetsOn(t.reset, 'short') && (p.trackerUsed || {})[t.key]) { delete p.trackerUsed[t.key]; changes.push(`${t.label} back to ${t.max}`); }
+  if (+p.pactUsed) { p.pactUsed = 0; changes.push('Pact Magic slots back'); }
+  resetSpellUses(next, 'short', changes);
+  if (endConcentration && p.concentration) { changes.push(`Stopped concentrating on ${p.concentration.spell}`); p.concentration = null; }
+  stamp(next, 'trackerUsed', 'pactUsed', 'spells', 'concentration');
+  return { character: next, events: [{ type: 'rest', rest: 'short', changes, notes: (c.restNotes || {}).short || '' }] };
+}
+
+/** Long rest: HP to maximum, Temporary HP gone, all slots and hit dice back, trackers (not manual ones) refilled,
+    one level of Exhaustion removed, temporary adjustments and conditions other than Exhaustion cleared. */
+export function longRest(c, lib, { endConcentration = true } = {}) {
+  const next = clone(c), p = play(next), changes = [];
+  if (p.dead) return { character: c, events: [{ type: 'blocked', reason: 'dead' }] };
+  // 2024: a Long Rest only gives its benefits if you start it with at least 1 Hit Point.
+  if (currentHp(c, derive(c, lib)) < 1) return { character: c, events: [{ type: 'blocked', reason: 'needs at least 1 HP to benefit from a Long Rest' }] };
+  const exhBefore = +p.exhaustion || 0;
+  p.exhaustion = Math.max(0, exhBefore - 1);
+  if (exhBefore) changes.push(`Exhaustion ${exhBefore} → ${p.exhaustion}`);
+  p.tempAdjust = {};
+  const d = derive(next, lib);
+  if (currentHp(c, d) < d.hpMax) changes.push(`HP ${currentHp(c, d)} → ${d.hpMax}`);
+  p.hp = d.hpMax;
+  if (+p.temp) changes.push('Temporary HP gone');
+  p.temp = 0;
+  p.deathSaves = { pass: 0, fail: 0 }; p.stable = false;
+  if (Object.values(p.slotsUsed || {}).some(Boolean) || +p.pactUsed) changes.push('All spell slots back');
+  p.slotsUsed = {}; p.pactUsed = 0;
+  if (Object.values(p.hitDiceUsed || {}).some(Boolean)) changes.push('All hit dice back');
+  p.hitDiceUsed = {};
+  for (const t of d.trackers) if (resetsOn(t.reset, 'long') && (p.trackerUsed || {})[t.key]) { delete p.trackerUsed[t.key]; changes.push(`${t.label} back to ${t.max}`); }
+  resetSpellUses(next, 'long', changes);
+  const cleared = (p.conditions || []).filter((x) => !/exhaustion/i.test(typeof x === 'string' ? x : x.name || ''));
+  if (cleared.length) changes.push('Conditions cleared: ' + cleared.map((x) => (typeof x === 'string' ? x : x.name)).join(', '));
+  p.conditions = (p.conditions || []).filter((x) => /exhaustion/i.test(typeof x === 'string' ? x : x.name || ''));
+  p.activeModes = [];
+  if (endConcentration && p.concentration) { changes.push(`Stopped concentrating on ${p.concentration.spell}`); p.concentration = null; }
+  stamp(next, 'hp', 'temp', 'deathSaves', 'slotsUsed', 'pactUsed', 'hitDiceUsed', 'trackerUsed', 'spells', 'conditions', 'exhaustion', 'concentration', 'tempAdjust', 'activeModes');
+  return { character: next, events: [{ type: 'rest', rest: 'long', changes, notes: (c.restNotes || {}).long || '' }] };
+}
+
+/** End of a fight: temporary adjustments and active modes cleared. */
+export function endBattle(c) {
+  const next = clone(c), p = play(next);
+  p.tempAdjust = {}; p.activeModes = [];
+  stamp(next, 'tempAdjust', 'activeModes');
+  return { character: next, events: [] };
+}
+
+/* ---------- conditions, exhaustion, inspiration, adjustments ---------- */
+
+export function toggleCondition(c, name) {
+  const next = clone(c), p = play(next);
+  const list = p.conditions || [];
+  const has = list.some((x) => (typeof x === 'string' ? x : x.name) === name);
+  p.conditions = has ? list.filter((x) => (typeof x === 'string' ? x : x.name) !== name) : [...list, name];
+  stamp(next, 'conditions');
+  return { character: next, events: [] };
+}
+
+export function setExhaustion(c, level) {
+  const next = clone(c), p = play(next);
+  p.exhaustion = Math.max(0, Math.min(6, Math.floor(+level || 0)));
+  const events = p.exhaustion >= 6 ? [{ type: 'dead', reason: 'Exhaustion 6' }] : [];
+  if (p.exhaustion >= 6) p.dead = true;
+  stamp(next, 'exhaustion');
+  return { character: next, events };
+}
+
+export function setInspiration(c, on) {
+  const next = clone(c), p = play(next);
+  p.inspiration = !!on;
+  stamp(next, 'inspiration');
+  return { character: next, events: [] };
+}
+
+/** Temporary adjustment for this fight: key 'ac' | 'speed' | 'saveDc' | 'initiative' | 'spellAttack'. */
+export function setTempAdjust(c, key, value) {
+  const next = clone(c), p = play(next);
+  p.tempAdjust = { ...(p.tempAdjust || {}), [key]: Math.floor(+value || 0) };
+  if (!p.tempAdjust[key]) delete p.tempAdjust[key];
+  stamp(next, 'tempAdjust');
+  return { character: next, events: [] };
+}

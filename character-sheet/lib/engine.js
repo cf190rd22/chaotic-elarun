@@ -35,6 +35,16 @@ export function classLevels(c) {
 
 const sum = (list) => list.reduce((a, b) => a + (+b || 0), 0);
 
+/** Add two adjustment objects key by key (nested objects such as saves / skills too). */
+function mergeAdjust(a, b) {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) {
+    if (v && typeof v === 'object') out[k] = mergeAdjust(out[k] || {}, v);
+    else out[k] = (+out[k] || 0) + (+v || 0);
+  }
+  return out;
+}
+
 export function derive(c, lib) {
   const missing = [];
   const need = (type, name) => {
@@ -42,7 +52,10 @@ export function derive(c, lib) {
     if (name && !r.entry) missing.push({ type, name });
     return r.entry;
   };
-  const adj = c.adjust || {};
+  // Permanent adjustments plus temporary ones from play (cleared by a long rest or "end battle").
+  const adj = mergeAdjust(c.adjust || {}, (c.play && c.play.tempAdjust) || {});
+  const exhaustion = Math.max(0, Math.min(6, +((c.play || {}).exhaustion) || 0));
+  const d20 = -2 * exhaustion;   // 2024: each level of Exhaustion is -2 to every d20 Test
 
   /* ----- levels and classes ----- */
   const classes = classLevels(c).map(({ cls, level }) => {
@@ -82,7 +95,7 @@ export function derive(c, lib) {
   const saves = {};
   for (const ab of ABILITIES) {
     const prof = saveProfs.has(ab);
-    saves[ab] = { prof, bonus: mods[ab] + (prof ? pb : 0) + (+((adj.saves || {})[ab]) || 0) + (+adj.allSaves || 0) };
+    saves[ab] = { prof, bonus: mods[ab] + (prof ? pb : 0) + (+((adj.saves || {})[ab]) || 0) + (+adj.allSaves || 0) + d20 };
   }
 
   /* ----- skills and passives ----- */
@@ -91,7 +104,7 @@ export function derive(c, lib) {
   for (const [name, ab] of Object.entries(SKILLS)) {
     const p = +((c.proficiencies?.skills || {})[name]) || 0;   // 0 none, 1 proficient, 2 expertise
     const profPart = p ? pb * p : (jack ? Math.floor(pb / 2) : 0);
-    skills[name] = { ab, prof: p, half: !p && jack, bonus: mods[ab] + profPart + (+((adj.skills || {})[name]) || 0) };
+    skills[name] = { ab, prof: p, half: !p && jack, bonus: mods[ab] + profPart + (+((adj.skills || {})[name]) || 0) + d20 };
   }
   const passives = {
     Perception: 10 + skills.Perception.bonus + (+((adj.passives || {}).Perception) || 0),
@@ -121,7 +134,7 @@ export function derive(c, lib) {
     return {
       cls: k.cls, type, ability: ab,
       dc: ab ? 8 + pb + mods[ab] + (+adj.saveDc || 0) : null,
-      attack: ab ? pb + mods[ab] + (+adj.spellAttack || 0) : null,
+      attack: ab ? pb + mods[ab] + (+adj.spellAttack || 0) + d20 : null,
     };
   }).filter((x) => x.type !== 'none');
 
@@ -140,8 +153,8 @@ export function derive(c, lib) {
   const pact = classes.filter((k) => (casting.find((x) => x.cls === k.cls) || {}).type === 'pact').map((k) => pactSlots(k.entry, k.level)).find(Boolean) || null;
 
   /* ----- other numbers ----- */
-  const initiative = mods.DEX + (hasFeat(/^alert$/i) ? pb : 0) + (+adj.initiative || 0);
-  const speed = (speciesSpeed(species) || +c.speedBase || 30) + (+adj.speed || 0);
+  const initiative = mods.DEX + (hasFeat(/^alert$/i) ? pb : 0) + (+adj.initiative || 0) + d20;
+  const speed = Math.max(0, (speciesSpeed(species) || +c.speedBase || 30) + (+adj.speed || 0) - 5 * exhaustion);
   const ac = (+c.acBase || 10 + mods.DEX) + sum((c.acBonuses || []).map((b) => b.value)) + (+adj.ac || 0);
   const columns = Object.fromEntries(classes.map((k) => [k.cls, classColumns(k.entry, k.level)]));
 
@@ -160,7 +173,7 @@ export function derive(c, lib) {
   return {
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
-    hpMax, hpLevels, hitDice, casting, slots, pact, initiative, speed, ac, columns,
+    hpMax, hpLevels, hitDice, exhaustion, d20Penalty: d20, casting, slots, pact, initiative, speed, ac, columns,
     features: features.map(({ text, ...f }) => f), trackers, missing,
   };
 }

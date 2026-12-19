@@ -85,7 +85,34 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
   c.play.temp = +old.hpTemp || 0;
   c.play.conditions = old.conditions || [];
   c.play.exhaustion = +old.exhaustionLevel || 0;
-  c.play.concentration = old._concentratingOn || null;
+  c.play.temp = +old.hpTemp || 0;
+  c.play.concentration = old._concentratingOn ? { spell: String(old._concentratingOn), level: null, at: null } : null;
+  // Hit dice the old sheet ticked as used: { "d8": 3 } -> { 8: 3 }.
+  for (const [k, v] of Object.entries(old._hitDiceUsed || {})) { const m = /(\d+)/.exec(k); if (m && +v) c.play.hitDiceUsed[m[1]] = +v; }
+
+  // Spells: only those the player has (assigned / known / prepared, or with a free or single use).
+  // The rest of the class list is not copied: it comes from the database's spell lists.
+  const seen = new Set();
+  for (const s of old.spells || []) {
+    const has = s._assigned || s._freecast || s._singleUse || s.alwaysPrepared;
+    if (!has || !s.name) continue;
+    const from = s._syncSourceName || (s._classListImport ? (s.source || cls1) : (s.source || ''));
+    const k = s.name.toLowerCase() + '|' + from;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const sp = { name: s.name, from, prepared: !!s._assigned, always: !!(s.alwaysPrepared || s._classSync || s._subclassSync || s._raceSync || s._featSync) && !s._classListImport };
+    if (s._freecast) sp.free = { reset: 'long', used: !!s._freecasted };
+    if (s._singleUse) sp.single = { reset: 'long', used: !!s._singleUsed };
+    if (s.notes) sp.notes = s.notes;
+    // Keep the old sheet's own text for spells the database doesn't have, as the character's copy.
+    if (lib && !lib.find('spell', s.name)) sp.data = { name: s.name, level: s.level, fields: { Level: String(s.level ?? ''), School: s.school || '', 'Casting Time': s.time || '', Range: s.range || '', Components: s.components || '', Duration: s.duration || '', ...(s.concentration ? { Concentration: 'Yes' } : {}), ...(s.ritual ? { Ritual: 'Yes' } : {}) }, text: s.desc || '' };
+    c.spells.push(sp);
+  }
+  // Spells granted by items (e.g. "Barkskin once per long rest").
+  for (const g of old._grantedSpells || []) {
+    if (!g || !g.name || seen.has(g.name.toLowerCase() + '|' + (g.src || ''))) continue;
+    c.spells.push({ name: g.name, from: g.src || 'Item', prepared: true, always: true, ...(g.spellUse === 'single' ? { single: { reset: /short/i.test(g.reset || '') ? 'short' : 'long', used: false } } : {}) });
+  }
   c.play.deathSaves = old.deathSaves || { pass: 0, fail: 0 };
   c.play.inspiration = !!old.heroicInspiration;
   const slotsUsed = {};

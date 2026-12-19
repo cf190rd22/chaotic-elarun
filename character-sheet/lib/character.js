@@ -27,7 +27,7 @@ export function newCharacter(p = {}) {
     acBase: null, acBonuses: [],
     adjust: {},                                         // DM-approved manual adjustments
     trackers: [],
-    inventory: [], currency: {}, spells: {},
+    inventory: [], currency: {}, spells: [],         // spells: [{ name, from, prepared, always, free?, single?, notes?, data? }]
     custom: { features: [], actions: [], notes: '' },
     play: { hp: null, temp: 0, deathSaves: { pass: 0, fail: 0 }, conditions: [], exhaustion: 0, concentration: null, slotsUsed: {}, pactUsed: 0, hitDiceUsed: {}, trackerUsed: {}, inspiration: false, activeModes: [] },
     pending: [],

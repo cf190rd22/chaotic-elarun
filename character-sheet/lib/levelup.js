@@ -195,6 +195,23 @@ export function featChoices(entry, takenAs = '') {
   return out;
 }
 
+/**
+ * The name one copy of a feat goes by, so a feat taken twice (Magic Initiate, Skilled…) keeps its own spells, list
+ * and ability apart: "Magic Initiate", then "Magic Initiate (2nd)" until its list is chosen ("Magic Initiate (Wizard)").
+ */
+const featBase = (n) => String(n || '').replace(/\s*\([^)]*\)\s*$/, '');
+export function featInstanceName(c, featName) {
+  const feats = c.feats || [], base = fold(featBase(featName)).trim();
+  const same = feats.filter((f) => fold(featBase(f.name)).trim() === base);
+  if (!same.length || (featName !== featBase(featName) && !feats.some((f) => fold(f.name) === fold(featName)))) return featName;
+  const ord = ['', '', '2nd', '3rd', '4th', '5th', '6th'];
+  for (let k = same.length + 1; ; k++) { const n = `${featBase(featName)} (${ord[k] || k + 'th'})`; if (!feats.some((f) => fold(f.name) === fold(n))) return n; }
+}
+/** The feat's own choices, named after this copy of the feat. */
+export function featChoicesAs(entry, label) {
+  return featChoices(entry, label).map((x) => (x.feature === entry.name && label !== entry.name ? { ...x, feature: label, title: x.title.replace(entry.name, label) } : x));
+}
+
 /** Limited uses read from a trait or feat: "a number of times equal to your Proficiency Bonus", "Luck Points equal to your
     Proficiency Bonus", "Once you use this trait, you can't use it again until you finish a Long Rest". */
 const ABIL_SHORT = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
@@ -730,11 +747,13 @@ export function featQualifies(c, lib, d, entry) {
 export function chooseFeat(c, lib, id, featName, increases = []) {
   const { next, p, lv } = takePending(c, id);
   const tag = p.origin ? { origin: p.origin, from: p.feature } : { levelIndex: p.levelIndex, from: `${p.cls} ${p.classLevel}` };
+  const entryName = featName;
+  featName = featInstanceName(next, featName);
   next.feats = [...(next.feats || []), { name: featName, ...tag }];
   for (const x of increases) if (x && x.ab && +x.value) next.abilities.bonuses.push({ ab: x.ab, value: +x.value, source: featName, ...tag });
   if (lv) lv.choices.feats = [...(lv.choices.feats || []), featName];
-  const e = resolve(next, lib, 'feat', featName.replace(/\s*\([^)]*\)\s*$/, '')).entry || resolve(next, lib, 'feat', featName).entry;
-  const extra = e ? featChoices(e, featName).map((x) => ({ id: newId(), levelIndex: p.levelIndex ?? null, origin: p.origin || null, cls: p.cls, classLevel: p.classLevel, ...x })) : [];
+  const e = resolve(next, lib, 'feat', featBase(entryName)).entry || resolve(next, lib, 'feat', entryName).entry;
+  const extra = e ? featChoicesAs(e, featName).map((x) => ({ id: newId(), levelIndex: p.levelIndex ?? null, origin: p.origin || null, cls: p.cls, classLevel: p.classLevel, ...x })) : [];
   next.pending = [...next.pending, ...extra];
   const t = e ? usesTracker(next, e.name, e.text, p.origin ? { origin: p.origin } : { levelIndex: p.levelIndex }) : null;
   if (t) next.trackers = [...(next.trackers || []), t];
@@ -811,12 +830,30 @@ export function chooseOptions(c, id, picks = [], note = '') {
  * choices narrow to that list.
  */
 export function chooseFeatList(c, feature, list) {
+  const feats = c.feats || [];
+  const f = feats.find((x) => x.name === feature) || feats.find((x) => fold(featBase(x.name)) === fold(feature) && !x.listChosen && !/\([A-Z][a-z]+\)\s*$/.test(x.name));
+  const base = featBase(feature), name = `${base} (${list})`;
+  if (f && f.name !== name && feats.some((x) => x !== f && fold(x.name) === fold(name)))
+    return { character: c, events: [{ type: 'blocked', reason: `you already have ${name}: each time you take ${base}, choose a different list` }] };
   const next = JSON.parse(JSON.stringify(c));
-  next.featLists = { ...(next.featLists || {}), [feature]: list };
-  const base = fold(feature);
-  for (const f of next.feats || []) if (fold(f.name.replace(/\s*\([^)]*\)\s*$/, '')) === base && (!/\(/.test(f.name) || f.listChosen)) { f.name = `${feature} (${list})`; f.listChosen = true; }
-  for (const p of next.pending || []) if (p.kind === 'spellpick' && p.feature === feature && p.chooseList) p.lists = [list];
-  return { character: next };
+  const old = f ? f.name : feature;
+  const nf = f && next.feats[feats.indexOf(f)];
+  if (nf) { nf.name = name; nf.listChosen = true; }
+  next.featLists = { ...(next.featLists || {}) };
+  delete next.featLists[old];
+  next.featLists[name] = list;
+  for (const p of next.pending || []) if (p.feature === old) {
+    p.feature = name; p.title = String(p.title || '').replace(old, name);
+    if (p.kind === 'spellpick' && p.chooseList) p.lists = [list];
+  }
+  // Spells already picked for this copy, its casting ability and ability increases follow the new name.
+  if (old !== name) {
+    for (const s of next.spells || []) if (s.from === old) s.from = name;
+    if (next.castAbility && old in next.castAbility) { next.castAbility[name] = next.castAbility[old]; delete next.castAbility[old]; }
+    for (const b of next.abilities?.bonuses || []) if (b.source === old) b.source = name;
+    for (const l of next.levels || []) if (l.choices?.feats) l.choices.feats = l.choices.feats.map((x) => (x === old ? name : x));
+  }
+  return { character: next, events: [] };
 }
 
 /** The spellcasting ability for spells from a feat or species trait (they are listed under that name). */

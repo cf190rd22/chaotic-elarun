@@ -41,7 +41,7 @@ test('Magic Initiate: the list is chosen, the feat renamed and the spell picks n
   c = L.chooseFeatList(c, 'Magic Initiate', 'Druid').character;
   assert.equal(c.feats[0].name, 'Magic Initiate (Druid)');
   assert.deepEqual(c.pending[0].lists, ['Druid']);
-  c = L.chooseFeatList(c, 'Magic Initiate', 'Wizard').character;
+  c = L.chooseFeatList(c, 'Magic Initiate (Druid)', 'Wizard').character;
   assert.equal(c.feats[0].name, 'Magic Initiate (Wizard)', 'can change its mind');
 });
 
@@ -88,4 +88,35 @@ test('spells any feature says you always have prepared: class features, feats; a
   r = syncSubclassSpells(r, lib2).character;
   assert.equal(r.spells.find((s) => s.name === 'Fog Cloud').always, undefined, 'counts again after a level down');
   assert.equal(r.spells.some((s) => s.name === 'Blur'), false);
+});
+
+test('Magic Initiate taken twice: each copy has its own list, spells and ability; the same list twice is refused', () => {
+  const lib3 = createLibrary({ entries: [...entries, ...extra.filter((e) => e.id !== 'f-mi'),
+    { id: 'bg-sc', type: 'background', name: 'Scout', source: 'Test Book', sections: [], text: '', fields: { 'Ability Scores': 'Dexterity, Wisdom, Charisma', Feat: 'Magic Initiate (Wizard)', 'Skill Proficiencies': 'Insight and Stealth' } },
+    { id: 'f-mi2', type: 'feat', name: 'Magic Initiate', source: 'Test Book', fields: { Category: 'Origin Feat' }, sections: [],
+      text: extra[0].text + ' You can cast it once without a spell slot.\nIntelligence, Wisdom, or Charisma is your spellcasting ability for this feat’s spells.' }] });
+  let c = B.chooseBackground(B.startCharacter({}), lib3, 'Scout', []).character;
+  const wiz = c.pending.find((p) => p.kind === 'spellpick' && p.level === 0);
+  assert.equal(wiz.feature, 'Magic Initiate (Wizard)');
+  c = L.chooseSpells(c, wiz.id, ['Light']).character;
+  c = L.chooseCastAbility(c, c.pending.find((p) => p.kind === 'castability').id, 'INT').character;
+  // Taken again as a feat (2024: Repeatable, a different list each time).
+  c.pending.push({ id: 'pf', kind: 'feat', origin: 'species', feature: 'Versatile' });
+  c = L.chooseFeat(c, lib3, 'pf', 'Magic Initiate').character;
+  assert.deepEqual(c.feats.map((f) => f.name), ['Magic Initiate (Wizard)', 'Magic Initiate (2nd)']);
+  const mine = c.pending.filter((p) => p.feature === 'Magic Initiate (2nd)');
+  assert.deepEqual(mine.map((p) => p.kind).sort(), ['castability', 'spellpick', 'spellpick']);
+  assert.ok(mine.find((p) => p.kind === 'spellpick').chooseList);
+  const refused = L.chooseFeatList(c, 'Magic Initiate (2nd)', 'Wizard');
+  assert.equal(refused.character, c); assert.equal(refused.events[0].type, 'blocked');
+  c = L.chooseFeatList(c, 'Magic Initiate (2nd)', 'Druid').character;
+  assert.deepEqual(c.feats.map((f) => f.name), ['Magic Initiate (Wizard)', 'Magic Initiate (Druid)']);
+  const dru = c.pending.filter((p) => p.feature === 'Magic Initiate (Druid)');
+  assert.equal(dru.length, 3);
+  assert.ok(dru.filter((p) => p.kind === 'spellpick').every((p) => p.lists.join() === 'Druid'));
+  c = L.chooseSpells(c, dru.find((p) => p.kind === 'spellpick' && p.level === 1).id, ['Blur']).character;
+  c = L.chooseCastAbility(c, dru.find((p) => p.kind === 'castability').id, 'WIS').character;
+  assert.deepEqual(c.spells.map((s) => `${s.name}<${s.from}`), ['Light<Magic Initiate (Wizard)', 'Blur<Magic Initiate (Druid)']);
+  assert.deepEqual(c.castAbility, { 'Magic Initiate (Wizard)': 'INT', 'Magic Initiate (Druid)': 'WIS' });
+  assert.equal(c.spells.find((s) => s.name === 'Blur').free.used, false, 'its own free cast');
 });

@@ -334,9 +334,11 @@ function spellDetail(i) {
 function featSpellList(s) {
   const c = CL(), from = fold(s.from || '').trim();
   if (!from || s.auto) return null;
-  const f = (c.feats || []).find((x) => fold(x.name.replace(/\s*\([^)]*\)\s*$/, '')).trim() === from);
+  const base = (n) => fold(String(n).replace(/\s*\([^)]*\)\s*$/, '')).trim();
+  // This copy of the feat by its own name ("Magic Initiate (Druid)"); older characters list spells under the bare name.
+  const f = (c.feats || []).find((x) => fold(x.name).trim() === from) || (c.feats || []).find((x) => base(x.name) === from);
   if (!f) return null;
-  return c.featLists?.[s.from] || (/\(([A-Z][a-z]+)\)\s*$/.exec(f.name) || [])[1] || null;
+  return c.featLists?.[f.name] || c.featLists?.[s.from] || (/\(([A-Z][a-z]+)\)\s*$/.exec(f.name) || [])[1] || null;
 }
 async function swapFeatSpellDialog(i) {
   const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
@@ -3376,7 +3378,10 @@ async function pickSpellsDialog(p, about, later) {
   const lib = LB(), have = new Set((CL().spells || []).map((s) => fold(s.name)));
   // A feat that offers several lists (Magic Initiate): the list is chosen once, here, and kept for its other picks.
   const live = () => (CL().pending || []).find((x) => x.id === p.id) || p;
-  const chosenList = () => CL().featLists?.[p.feature] || null;
+  const chosenList = () => CL().featLists?.[live().feature] || null;
+  // Taken more than once (Magic Initiate): a different list each time, so lists another copy has are greyed out.
+  const fbase = (n) => fold(String(n || '').replace(/\s*\([^)]*\)\s*$/, '')).trim();
+  const usedLists = () => { const me = live().feature; return new Set((CL().feats || []).filter((f) => f.name !== me && fbase(f.name) === fbase(me)).map((f) => CL().featLists?.[f.name] || (/\(([A-Z][a-z]+)\)\s*$/.exec(f.name) || [])[1]).filter(Boolean)); };
   let lists = (live().lists || []).filter(Boolean);
   const offer = p.chooseList ? (p.lists || []).filter(Boolean) : [];
   if (p.chooseList && chosenList()) lists = [chosenList()];
@@ -3397,9 +3402,9 @@ async function pickSpellsDialog(p, about, later) {
     return [...byL.entries()].map(([l, xs]) => (byL.size > 1 ? `<h4 class="ps-h">${l ? `Level ${l}` : 'Cantrips'}</h4>` : '') + xs.map(row).join('')).join('') || '<p class="muted">No matches.</p>';
   };
   const listBar = () => {
-    if (!offer.length) return p.listFixed ? `<p class="small banner">${esc(p.feature)} (${esc(p.listFixed)}) comes from your background, so the list is <b>${esc(p.listFixed)}</b>. Taken as a feat later, you choose the list yourself.</p>` : '';
-    const cur = chosenList();
-    return `<div class="fl-pick${cur ? '' : ' need'}"><span class="fl-t">Spell list for ${esc(p.feature)}</span><div class="seg">${offer.map((k) => `<button type="button" data-fl="${esc(k)}" aria-pressed="${cur === k}">${esc(k)}</button>`).join('')}</div>${cur ? `<span class="small muted">Its other spells come from the ${esc(cur)} list too.</span>` : '<span class="small">Choose one: every spell from this feat comes from it.</span>'}</div>`;
+    if (!offer.length) return p.listFixed ? `<p class="small banner">${esc(live().feature)} comes from your background, so the list is <b>${esc(p.listFixed)}</b>. Taken as a feat later, you choose the list yourself.</p>` : '';
+    const cur = chosenList(), used = usedLists();
+    return `<div class="fl-pick${cur ? '' : ' need'}"><span class="fl-t">Spell list for ${esc(live().feature)}</span><div class="seg">${offer.map((k) => `<button type="button" data-fl="${esc(k)}" aria-pressed="${cur === k}" ${used.has(k) ? `disabled title="Your other ${esc(String(live().feature).replace(/\s*\([^)]*\)\s*$/, ''))} uses ${esc(k)}"` : ''}>${esc(k)}${used.has(k) ? ' (taken)' : ''}</button>`).join('')}</div>${used.size ? `<span class="small muted">Taken again, this feat needs a different list from your other copy.</span>` : ''}${cur ? `<span class="small muted">Its other spells come from the ${esc(cur)} list too.</span>` : '<span class="small">Choose one: every spell from this feat comes from it.</span>'}</div>`;
   };
   const chosen = new Set();
   const v = await ask(p.title, `${about}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(' / '))}</b> list` : ''}${p.school ? ` (${esc(p.school)})` : ''}.</p>
@@ -3414,7 +3419,8 @@ async function pickSpellsDialog(p, about, later) {
       body.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-fl]'); if (!b) return;
         e.preventDefault();
-        await apply(L.chooseFeatList(CL(), p.feature, b.dataset.fl));
+        if (b.disabled) return;
+        await apply(L.chooseFeatList(CL(), live().feature, b.dataset.fl));
         lists = [b.dataset.fl]; chosen.clear();
         body.querySelector('#flBar').innerHTML = listBar();
         body.querySelector('#psWhat').innerHTML = `Choose ${p.count} from the <b>${esc(b.dataset.fl)}</b> list.`;

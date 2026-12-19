@@ -4,7 +4,7 @@
    everything they give is tagged with where it came from, so choosing another one takes it away. */
 import { newCharacter } from './character.js';
 import { resolve, derive, ownedKey } from './engine.js';
-import { readChoice, inlineOptions, featChoices, usesTracker, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice } from './levelup.js';
+import { readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice } from './levelup.js';
 import { fold, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
 
@@ -202,12 +202,13 @@ export function chooseBackground(c, lib, name, increases = [], custom = null) {
   if (tch) pending.push({ ...base, kind: 'tools', title: `${e.name}: ${tch[1]} ${tch[2]}`, feature: 'Tool Proficiencies', text: tp, count: num(tch[1]) || 1, what: tch[2] });
   else if (tp && !/^none$/i.test(tp)) remember(next, 'background', 'tools', addProficiencies(next, { tools: [tp] }).tools);
   // Origin feat, with its own choices and uses.
-  const featName = String(f.Feat || '').trim();
+  const featEntryName = String(f.Feat || '').trim();
+  const featName = featEntryName && featInstanceName(next, featEntryName);
   if (featName) {
     next.feats.push({ name: featName, origin: 'background', from: e.name });
-    const fe = lib.find('feat', featName.replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', featName);
+    const fe = lib.find('feat', featEntryName.replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', featEntryName);
     if (fe) {
-      pending.push(...featChoices(fe, featName).map((x) => ({ ...base, ...x })));
+      pending.push(...featChoicesAs(fe, featName).map((x) => ({ ...base, ...x })));
       const t = usesTracker(next, fe.name, fe.text, { origin: 'background' });
       if (t) next.trackers.push(t);
     }

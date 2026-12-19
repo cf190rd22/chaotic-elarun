@@ -175,9 +175,10 @@ export function featChoices(entry, takenAs = '') {
       const sp = spellPick(line, ch);
       if (listInName) sp.lists = [listInName[1]];
       lastLists = sp.lists;
-      out.push({ kind: 'spellpick', title: `${entry.name}: choose ${sp.count} ${sp.level === 0 ? 'cantrip' : 'spell'}${sp.count > 1 ? 's' : ''}`, feature: entry.name, text: entry.text, ...sp, always: true });
+      // "from the Cleric, Druid, or Wizard spell list": one list, chosen once for the whole feat.
+      out.push({ kind: 'spellpick', title: `${entry.name}: choose ${sp.count} ${sp.level === 0 ? 'cantrip' : 'spell'}${sp.count > 1 ? 's' : ''}`, feature: entry.name, text: entry.text, ...sp, always: true, ...(sp.lists.length > 1 ? { chooseList: true } : {}), ...(listInName ? { listFixed: listInName[1] } : {}) });
     } else if (lvl) {
-      out.push({ kind: 'spellpick', title: `${entry.name}: choose ${num(lvl[1])} level ${lvl[2]} spell`, feature: entry.name, text: entry.text, count: num(lvl[1]) || 1, level: +lvl[2], lists: lastLists || (listInName ? [listInName[1]] : []), always: true, freeCast: /once without a spell slot/i.test(entry.text) });
+      out.push({ kind: 'spellpick', title: `${entry.name}: choose ${num(lvl[1])} level ${lvl[2]} spell`, feature: entry.name, text: entry.text, count: num(lvl[1]) || 1, level: +lvl[2], lists: lastLists || (listInName ? [listInName[1]] : []), always: true, freeCast: /once without a spell slot/i.test(entry.text), ...((lastLists || []).length > 1 ? { chooseList: true } : {}), ...(listInName ? { listFixed: listInName[1] } : {}) });
     } else if (/proficiency in any combination of (\w+) skills or tools/i.test(line)) {
       const k = num(/combination of (\w+)/i.exec(line)[1]) || 3;
       out.push({ kind: 'skills', title: `${entry.name}: ${k} skills or tools`, feature: entry.name, text: entry.text, count: k, from: Object.keys(SKILLS), tools: true });
@@ -392,13 +393,17 @@ export function choicesForLevel(c, lib, i, before, after) {
       const k = num(/mastery properties of (\w+) kinds? of/i.exec(f.text)[1]) || 1;
       out.push({ ...base, kind: 'choice', title: `${f.name}: choose ${k} kinds of weapon`, feature: f.name, text: f.text, count: k, what: 'weapon mastery', options: masteryOptions(lib), optionsFeature: null });
     } else {
-      const ch = readChoice(f.text);
+      let ch = readChoice(f.text);
+      // "You have dedicated yourself to one of the following sacred roles of your choice." (Primal Order, Divine Order)
+      const role = !ch && /\bone of the following ([a-z][a-z ]{1,30}?) of your choice/i.exec(f.text);
+      const roleSentence = role ? f.text.slice(Math.max(f.text.lastIndexOf('.', role.index), f.text.lastIndexOf('\n', role.index)) + 1, role.index) : '';
+      if (role && !/(whenever|each time|when you|while)/i.test(roleSentence) && inlineOptions(f.text)) ch = { count: 1, what: 'following ' + role[1] };
       const sp = ch && spellPick(f.text, ch, cls);
       if (sp) out.push({ ...base, kind: 'spellpick', title: `${f.name}: choose ${sp.count} ${sp.level === 0 ? 'cantrip' : 'spell'}${sp.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, ...sp });
       else if (ch) {
         const inline = /following/i.test(ch.what) ? inlineOptions(f.text) : null;
         const opts = inline ? { options: inline, feature: f.name } : optionsFor(f.kind === 'subclass' ? se : ce, ch.what) || optionsFor(f.kind === 'subclass' ? ce : se, ch.what);
-        out.push({ ...base, kind: 'choice', title: `${f.name}: choose ${ch.count} ${ch.what}`, feature: f.name, text: f.text, count: ch.count, what: ch.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
+        out.push({ ...base, kind: 'choice', title: role ? `${f.name}: choose one of the ${role[1]}` : `${f.name}: choose ${ch.count} ${ch.what}`, feature: f.name, text: f.text, count: ch.count, what: ch.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
       }
     }
   }
@@ -497,6 +502,8 @@ export function textTrackers(c, lib, d, levelIndex = null) {
   }
   return out;
 }
+
+const cap = (x) => String(x).charAt(0).toUpperCase() + String(x).slice(1).toLowerCase();
 
 /* ---------- levelling ---------- */
 
@@ -747,7 +754,7 @@ export function chooseSpells(c, id, names) {
   const tag = p.levelIndex !== null && p.levelIndex !== undefined ? { levelIndex: p.levelIndex } : {};
   for (const n of names) {
     if ((next.spells || []).some((s) => fold(s.name) === fold(n) && s.from === p.feature)) continue;
-    next.spells.push({ name: n, from: p.feature, prepared: true, always: !!p.always || p.kind === 'spellpick', ...(p.freeCast && p.level > 0 ? { free: { used: false, reset: 'long' } } : {}), ...(p.origin ? { origin: p.origin } : {}), ...tag });
+    next.spells.push({ name: n, from: p.feature, ...(p.extra && p.cls ? { cls: p.cls } : {}), prepared: true, always: !!p.always || (p.kind === 'spellpick' && !p.extra), ...(p.freeCast && p.level > 0 ? { free: { used: false, reset: 'long' } } : {}), ...(p.origin ? { origin: p.origin } : {}), ...tag });
   }
   record(next, p, lv, 'spells', names);
   return { character: next };
@@ -780,8 +787,35 @@ export function chooseOptions(c, id, picks = [], note = '') {
   next.custom = next.custom || { features: [], actions: [], notes: '' };
   next.custom.features = next.custom.features || [];
   for (const o of picks) next.custom.features.push({ name: o.name, text: o.text || '', group: p.feature, ...tag });
+  // What a picked role does to the sheet (Primal Order, Divine Order): weapon and armour training, an extra cantrip.
+  for (const o of picks) {
+    const t = String(o.text || '');
+    const tr = { weapons: [], armor: [] };
+    for (const m of t.matchAll(/proficiency with ([A-Z][a-z]+) weapons/g)) tr.weapons.push(`${m[1]} weapons`);
+    for (const m of t.matchAll(/training with (Light|Medium|Heavy) armor/gi)) tr.armor.push(`${cap(m[1])} armor`);
+    if (tr.weapons.length || tr.armor.length) {
+      const got = addProficiencies(next, tr);
+      if (lv) { const g = lv.choices.grants || {}; lv.choices.grants = { ...g, weapons: [...(g.weapons || []), ...got.weapons], armor: [...(g.armor || []), ...got.armor] }; }
+    }
+    const cm = /know (one|two) extra cantrips? from the ([A-Z][a-z]+) spell list/i.exec(t);
+    if (cm) next.pending.push({ id: newId(), ...(p.levelIndex !== undefined ? { levelIndex: p.levelIndex } : {}), ...(p.origin ? { origin: p.origin } : {}), cls: p.cls, classLevel: p.classLevel, kind: 'spellpick', title: `${o.name}: ${num(cm[1]) || 1} extra ${cm[2]} cantrip${num(cm[1]) > 1 ? 's' : ''}`, feature: o.name, text: t, count: num(cm[1]) || 1, level: 0, lists: [cm[2]], always: false, extra: true });
+  }
   if (note.trim()) next.custom.features.push({ name: `${p.feature} (level ${p.classLevel} ${p.cls})`, text: note.trim(), group: p.feature, ...tag });
   if (lv) lv.choices[p.feature] = [...picks.map((o) => o.name), ...(note.trim() ? [note.trim()] : [])];
+  return { character: next };
+}
+
+/**
+ * The spell list chosen for a feat that offers several ("Magic Initiate": Cleric, Druid or Wizard). Kept in
+ * c.featLists, the feat is renamed "Magic Initiate (Druid)" as the 2024 rules write it, and its other spell
+ * choices narrow to that list.
+ */
+export function chooseFeatList(c, feature, list) {
+  const next = JSON.parse(JSON.stringify(c));
+  next.featLists = { ...(next.featLists || {}), [feature]: list };
+  const base = fold(feature);
+  for (const f of next.feats || []) if (fold(f.name.replace(/\s*\([^)]*\)\s*$/, '')) === base && (!/\(/.test(f.name) || f.listChosen)) { f.name = `${feature} (${list})`; f.listChosen = true; }
+  for (const p of next.pending || []) if (p.kind === 'spellpick' && p.feature === feature && p.chooseList) p.lists = [list];
   return { character: next };
 }
 

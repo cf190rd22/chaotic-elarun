@@ -19,7 +19,8 @@
   (function () {
     var t = null, hc = null, f = null, sp = null, r = document.documentElement;
     try { t = localStorage.getItem('elarun.sheet.theme'); hc = localStorage.getItem('elarun.sheet.contrast'); f = +localStorage.getItem('elarun.sheet.font'); sp = localStorage.getItem('elarun.sheet.density'); } catch (e) {}
-    if (sp === 'compact' || sp === 'roomy') r.dataset.density = sp;
+    var n = parseFloat(sp); if (sp === 'compact') n = 0.5; if (sp === 'roomy') n = 1.6;
+    if (n > 0 && n !== 1) r.style.setProperty('--sp', n);
     r.dataset.theme = t === 'light' ? 'light' : 'dark';
     if (hc === 'high') r.dataset.contrast = 'high';
     if (f && f !== 100) r.style.zoom = f / 100;
@@ -32,11 +33,13 @@
 <header class="top">
   <div class="top-row">
     <button class="icon party-btn" data-act="party" aria-label="Party" title="Party">☰</button>
-    <button id="charBtn" class="char-btn" data-act="characters" aria-label="Characters">
+    <button id="charBtn" class="char-btn" data-act="characters" aria-label="Switch character" title="Switch character">
       <span id="charName" class="char-name">Character Sheet</span>
       <span id="charLine" class="char-line"></span>
     </button>
+    <button id="lockBtn" class="icon lock-btn" data-act="lock" aria-pressed="false" title="Lock stats" hidden>🔓</button>
     <span id="saveState" class="save-state" role="status" aria-live="polite"></span>
+    <button id="saveBtn" class="save-btn" data-act="saveNow" title="Save">💾 <span>Save</span></button>
     <button class="icon" data-act="menu" aria-label="Menu" aria-haspopup="true">⋯</button>
   </div>
 </header>

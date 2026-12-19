@@ -62,3 +62,127 @@ export function castsWithSlots(c, d, s) {
 }
 
 export { canRitual } from './play.js';
+
+/* ----- Spells a subclass always has prepared (Domain, Circle, Oath, Patron, Sorcerous Origin spells) ----- */
+export const LAND_TYPES = ['arid', 'polar', 'temperate', 'tropical'];
+
+/**
+ * The rows of a "… Spells" feature's table: [{ level, names }]. Circle of the Land has one table per land
+ * ("Arid Land", "Polar Land"…): only the chosen land's rows are given (none if no land is chosen yet).
+ */
+export function subclassSpellRows(text, land = null) {
+  const out = [];
+  let cur = null, lands = false;
+  for (const raw of String(text || '').split('\n')) {
+    const l = raw.trim();
+    const lm = /^(Arid|Polar|Temperate|Tropical) Land$/i.exec(l);
+    if (lm) { cur = lm[1].toLowerCase(); lands = true; continue; }
+    const m = /^(\d{1,2})\t(.+)$/.exec(raw.replace(/\s{2,}/g, '\t'));
+    if (!m) continue;
+    if (lands && cur !== land) continue;
+    out.push({ level: +m[1], names: m[2].split(/\s*,\s*/).map((x) => x.replace(/[.*]+$/, '').trim()).filter(Boolean) });
+  }
+  return out;
+}
+/** Whether a feature is a table of spells always prepared. */
+export const isSubclassSpellFeature = (it) => /spells$/i.test(it?.name || '') && /always have (?:the|certain|these|those)?\s*(?:listed )?spells|have the spells listed|you thereafter always have/i.test(it?.text || '') && /^\d{1,2}\t/m.test(it?.text || '');
+/** Whether this character's subclass asks for a land type (Circle of the Land). */
+export function needsLand(c, lib) {
+  return subclassSpellFeatures(c, lib).some(({ it }) => /^(Arid|Polar|Temperate|Tropical) Land$/im.test(it.text));
+}
+function subclassSpellFeatures(c, lib) {
+  const count = new Map(), sub = new Map();
+  for (const l of c.levels || []) { count.set(l.cls, (count.get(l.cls) || 0) + 1); if (l.subclass) sub.set(l.cls, l.subclass); }
+  const out = [];
+  for (const [cls, level] of count) {
+    const name = sub.get(cls) || (c.subclasses || {})[cls];
+    if (!name) continue;
+    const e = resolve(c, lib, 'subclass', name).entry;
+    for (const s of e?.sections || []) for (const it of s.items || []) if ((!it.level || it.level <= level) && isSubclassSpellFeature(it)) out.push({ cls, level, subclass: e.name, it });
+  }
+  return out;
+}
+/** The spells the subclass gives now: [{ name, from: subclass, cls }], plus every other feature's "always have … prepared". */
+export function subclassSpells(c, lib) {
+  const land = c.play?.landType || null, out = [];
+  for (const { cls, level, subclass, it } of subclassSpellFeatures(c, lib)) {
+    for (const r of subclassSpellRows(it.text, land)) if (r.level <= level) for (const n of r.names) {
+      const e = lib.find('spell', n);
+      out.push({ name: e ? e.name : n, from: subclass, cls });
+    }
+  }
+  return [...out, ...featureSpells(c, lib)];
+}
+
+/**
+ * "You always have the Hunter’s Mark spell prepared" and the like, in class features, subclass features without a
+ * table (College of Glamour, Oath of the Ebon Blade…) and feats (Telepathic, Familiar Friend…), up to the
+ * character's level. A feature with three or more such sentences is a list of options (Circle of Flowers' forms):
+ * those come from the option the player picks, not from here. Species spells are granted when the species is chosen.
+ */
+export function alwaysPreparedNames(text, lib) {
+  const ms = [...String(text || '').matchAll(/always have the ([A-Z][^.]*?) spells? prepared/g)];
+  if (ms.length >= 3) return [];
+  const out = [];
+  for (const m of ms) {
+    for (let part of m[1].split(/\s*,\s*/)) {
+      part = part.replace(/^and\s+/i, '').trim();
+      if (!part) continue;
+      const whole = lib.find('spell', part);
+      if (whole) { out.push(whole.name); continue; }
+      for (const p of part.split(/\s+and\s+/)) { const e = lib.find('spell', p.trim()); out.push(e ? e.name : p.trim()); }
+    }
+  }
+  return out;
+}
+export function featureSpells(c, lib) {
+  const count = new Map(), sub = new Map(), out = [];
+  for (const l of c.levels || []) { count.set(l.cls, (count.get(l.cls) || 0) + 1); if (l.subclass) sub.set(l.cls, l.subclass); }
+  const scan = (items, level, from, cls) => {
+    for (const it of items) {
+      if (it.level && it.level > level) continue;
+      if (/options?$/i.test(it.name || '') || isSubclassSpellFeature(it)) continue;
+      for (const n of alwaysPreparedNames(it.text, lib)) out.push({ name: n, from, cls });
+    }
+  };
+  for (const [cls, level] of count) {
+    const ce = resolve(c, lib, 'class', cls).entry;
+    if (ce) scan((ce.sections || []).flatMap((s) => s.items || []), level, cls, cls);
+    const sn = sub.get(cls) || (c.subclasses || {})[cls];
+    const se = sn && resolve(c, lib, 'subclass', sn).entry;
+    if (se) scan((se.sections || []).flatMap((s) => s.items || []), level, se.name, cls);
+  }
+  for (const f of c.feats || []) {
+    const base = String(f.name || '').replace(/\s*\([^)]*\)\s*$/, '');
+    const fe = resolve(c, lib, 'feat', f.name).entry || resolve(c, lib, 'feat', base).entry;
+    if (fe) for (const n of alwaysPreparedNames(fe.text, lib)) out.push({ name: n, from: f.name });
+  }
+  return out;
+}
+/**
+ * Keep the character's list in step: add the subclass spells it should have (marked auto), drop auto ones it
+ * no longer should (a level down, a new land after a Long Rest). A spell the player already has from elsewhere
+ * isn't added twice. Returns { character, added, removed } (the same character if nothing changed).
+ */
+export function syncSubclassSpells(c, lib) {
+  const want = subclassSpells(c, lib), have = c.spells || [];
+  const key = (s) => fold(s.name).trim() + '|' + fold(s.from || '').trim();
+  const wantKeys = new Set(want.map(key));
+  const removed = have.filter((s) => s.auto === 'subclass' && !wantKeys.has(key(s)));
+  // Two features giving the same spell: once is enough.
+  const seen = new Set();
+  for (let i = want.length - 1; i >= 0; i--) { const k = fold(want[i].name).trim(); if (seen.has(k)) want.splice(i, 1); else seen.add(k); }
+  const names = new Set(have.filter((s) => !removed.includes(s)).map((s) => fold(s.name).trim()));
+  const added = want.filter((w) => !names.has(fold(w.name).trim()) && !have.some((s) => key(s) === key(w)));
+  // A spell the player had already prepared themselves that a feature now gives: it stops counting against their
+  // limit (marked granted), and counts again if the feature goes (a level down).
+  const wantNames = new Set(want.map((w) => fold(w.name).trim()));
+  const cover = have.filter((s) => !s.auto && !s.always && s.prepared && !s.origin && wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
+  const uncover = have.filter((s) => s.granted && !wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
+  if (!removed.length && !added.length && !cover.length && !uncover.length) return { character: c, added, removed };
+  const next = JSON.parse(JSON.stringify(c));
+  for (const i of cover) { next.spells[i].always = true; next.spells[i].granted = true; }
+  for (const i of uncover) { delete next.spells[i].always; delete next.spells[i].granted; }
+  next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...(w.cls ? { cls: w.cls } : {}), prepared: true, always: true, auto: 'subclass' }))];
+  return { character: next, added, removed };
+}

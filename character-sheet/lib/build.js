@@ -3,7 +3,7 @@
    Background and species are read from the DM database (fields and the traits in their text), and
    everything they give is tagged with where it came from, so choosing another one takes it away. */
 import { newCharacter } from './character.js';
-import { resolve, derive } from './engine.js';
+import { resolve, derive, ownedKey } from './engine.js';
 import { readChoice, inlineOptions, featChoices, usesTracker, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice } from './levelup.js';
 import { fold, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
@@ -178,10 +178,12 @@ const dropBuildStep = (c, kind) => { c.pending = (c.pending || []).filter((p) =>
  * Choose (or change) the background: ability increases ([{ ab, value }], +2/+1 or +1/+1/+1 among its three),
  * its Origin feat (and what that feat asks for), its two skills and its tool.
  */
-export function chooseBackground(c, lib, name, increases = []) {
-  const e = lib.find('background', name);
+export function chooseBackground(c, lib, name, increases = [], custom = null) {
+  const e = custom || resolve(c, lib, 'background', name).entry;
   if (!e) throw new Error(`${name} is not in your database`);
   const next = removeOrigin(c, 'background');
+  // A background the player made (with the DM's agreement) is kept with the character, as homebrew is.
+  if (custom) next.owned = { ...(next.owned || {}), [ownedKey('background', custom.name)]: custom };
   dropBuildStep(next, 'background');
   next.background = e.name;
   const allowedAb = backgroundAbilities(e);
@@ -210,7 +212,10 @@ export function chooseBackground(c, lib, name, increases = []) {
       if (t) next.trackers.push(t);
     }
   }
-  if (f.Equipment) pending.push({ ...base, kind: 'equipment', source: 'background', title: `Background (${e.name}): starting equipment`, feature: 'Equipment', text: f.Equipment });
+  if (custom) {   // 50 GP to buy equipment with
+    next.currency = { ...(next.currency || {}), gp: (+(next.currency || {}).gp || 0) + 50 };
+    next.origins = next.origins || {}; next.origins.background = { ...(next.origins.background || {}), gp: ((next.origins.background || {}).gp || 0) + 50 };
+  } else if (f.Equipment) pending.push({ ...base, kind: 'equipment', source: 'background', title: `Background (${e.name}): starting equipment`, feature: 'Equipment', text: f.Equipment });
   const withIds = pending.map((p) => ({ id: newId(), ...p }));
   next.pending = [...next.pending, ...withIds];
   return { character: next, pending: withIds, feat: featName || null };
@@ -299,4 +304,15 @@ export function syncTrackers(c, lib) {
   const rc = resetChanges(next, lib, d, next.trackers);
   for (const t of next.trackers) { if (rc[t.key]) t.resetAt = rc[t.key]; }
   return { character: next, added };
+}
+
+/**
+ * A custom background built the way every 2024 background is: three ability scores, an Origin feat, two
+ * skills, one tool and 50 GP of equipment. (The database has no rule for this: it's for the DM to allow.)
+ */
+export function customBackground({ name, abilities, feat, skills, tool, text = '' }) {
+  const full = { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' };
+  return { id: 'custom-bg-' + fold(name).replace(/[^a-z0-9]+/g, '-'), type: 'background', name, source: 'Custom (DM approved)', tags: ['custom'],
+    fields: { 'Ability Scores': abilities.map((a) => full[a] || a).join(', '), Feat: feat, 'Skill Proficiencies': skills.join(' and '), 'Tool Proficiencies': tool || 'None', Equipment: '50 GP' },
+    sections: [], text: text || `A custom background: ${abilities.join(', ')}; ${feat}; ${skills.join(' and ')}; ${tool || 'no tool'}; 50 GP.` };
 }

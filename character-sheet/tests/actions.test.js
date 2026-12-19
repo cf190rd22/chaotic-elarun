@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { economyOf, spellEffect, actionPrefs, modeAdjust, toggleMode, setMode, toggleStar } from '../lib/actions.js';
+import { economyOf, spellEffect, actionPrefs, modeAdjust, toggleMode, setMode, toggleStar, toggleQuick } from '../lib/actions.js';
 
 test('which part of a turn a feature uses', () => {
   assert.equal(economyOf('You can take a Bonus Action to inspire another creature'), 'bonus');
@@ -27,12 +27,16 @@ test('old sheet choices carry over; modes add to the numbers while on', () => {
     { name: 'Blade Flourish', kind: 'feat', atype: 'feature' },
   ] } };
   const p = actionPrefs(c);
-  assert.deepEqual(p.starred, ['f:flourish-defensive']);
+  assert.deepEqual(p.quick, ['f:flourish-defensive']);   // the old red dot is Quick ref
+  assert.deepEqual(p.starred, []);
   assert.equal(p.group['f:blade-flourish'], 'additional');
   assert.deepEqual(modeAdjust(c), {});
   const on = toggleMode(c, 'f:flourish-defensive').character;
   assert.equal(modeAdjust(on).ac, 2);
   const off = setMode(on, 'f:flourish-defensive', null).character;
   assert.deepEqual(off.play.activeModes, []);
-  assert.deepEqual(toggleStar(c, 'f:flourish-defensive').character.actionPrefs.starred, []);
+  assert.deepEqual(toggleStar(c, 'f:flourish-defensive').character.actionPrefs.starred, ['f:flourish-defensive']);
+  assert.deepEqual(toggleQuick(c, 'f:flourish-defensive').character.actionPrefs.quick, []);
+  // saved before the dot existed: stars stay in Quick ref
+  assert.deepEqual(actionPrefs({ actionPrefs: { starred: ['x'], group: {}, hidden: [], modes: {}, custom: [] } }).quick, ['x']);
 });

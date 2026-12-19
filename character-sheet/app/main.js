@@ -16,7 +16,7 @@ import { encryptText, decryptText } from '../lib/secret.js';
 import * as SL from '../lib/sharedlib.js';
 import { derive, resolve } from '../lib/engine.js';
 import * as P from '../lib/play.js';
-import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual } from '../lib/spells.js';
+import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod } from '../lib/rules-data.js';
@@ -212,6 +212,11 @@ function render() {
       }
     } catch (err) { console.warn('Tracker check failed', err); }
   }
+  // Subclass spells (Domain, Circle, Oath, Patron…) follow the level and, for Circle of the Land, the land.
+  try {
+    const r = syncSubclassSpells(state.char, state.lib);
+    if (r.added.length || r.removed.length) { state.char = r.character; persist({ keepTime: true }); }
+  } catch (err) { console.warn('Subclass spells check failed', err); }
   D = derive(state.char, state.lib);
   const tab = normTab();
   renderHeader();
@@ -234,7 +239,7 @@ function render() {
 function foldedCards() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.folded') || '[]')); } catch { return new Set(); } }
 function addCardFolds() {
   const f = foldedCards();
-  document.querySelectorAll('#main .c-stats > .card, #main .c-trackers > .card').forEach((card) => {
+  document.querySelectorAll('#main .col > .card').forEach((card) => {
     const h = card.querySelector(':scope > h3'); if (!h) return;
     const name = (h.querySelector('.grow') || h).childNodes[0]?.textContent.trim() || h.textContent.trim();
     card.dataset.card = name;
@@ -307,7 +312,7 @@ const higherLevelsHtml = (s, text) => text ? `<div class="feat-desc ov-hl"><deta
 function spellDetail(i) {
   const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
   if (!s) return null;
-  const e = s.entry || {}, f = e.fields || {}, cast = castForSpell(s.from), hit = A.spellHit(e, cast);
+  const e = s.entry || {}, f = e.fields || {}, cast = castForSpell(s.cls || s.from), hit = A.spellHit(e, cast);
   const r = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D)).find((x) => x.kind === 'spell' && x.spellIndex === i);
   const slots = castsWithSlots(c, D, s);
   const top = [hit?.save ? ovChip('Save DC', `${hit.dc ?? ''} ${esc(hit.save)}`, 'char blue') : '',
@@ -318,11 +323,35 @@ function spellDetail(i) {
   const icons = (s.concentration ? '<span class="ov-ic" title="Concentration">C</span>' : '') + (s.ritual ? '<span class="ov-ic" title="Ritual">R</span>' : '');
   const tags = [s.always ? 'Always prepared' : s.level > 0 && !s.prepared && slots ? 'Not prepared' : '', s.single ? `Once per ${s.single.reset === 'short' ? 'short' : 'long'} rest${s.single.used ? ' · used' : ''}` : '', s.free ? `Free cast${s.free.used ? ' used' : ''}` : '', s.from ? s.from : ''].filter(Boolean);
   const extra = higherLevelsHtml(s, f['At Higher Levels'])
-    + (tags.length ? `<div class="ov-tags">${tags.map((t) => `<span class="ov-ptag">${esc(t)}</span>`).join('')}</div>` : '')
+    + (tags.length ? `<div class="ov-tags">${tags.map((t) => `<span class="ov-ptag${/^(Free cast|Once per)/.test(t) ? ' free' : ''}">${esc(t)}</span>`).join('')}</div>` : '')
     + (!slots && s.level > 0 ? `<p class="small muted">Cast from ${esc(s.from || 'its item')}${s.single ? `, once per ${s.single.reset === 'short' ? 'short' : 'long'} rest` : ''}: not with spell slots.</p>` : '');
-  const buttons = `<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
+  const swapList = featSpellList(s);
+  const buttons = `${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
   return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: [f.School || f.school, s.level === 0 ? 'Cantrip' : `${ordinal(s.level)} level`].filter(Boolean).join(' · '), top, chips, notesKey: 'sp:' + fold(s.name),
     desc: e.text ? renderDesc(e.text, descCtx()) : (s.notes ? renderDesc(s.notes, descCtx()) : '<p class="muted">Not in your database.</p>'), extra, buttons }) };
+}
+/** The list a feat's spell may be swapped within ("Spell Change", Magic Initiate): null if it isn't a feat's spell. */
+function featSpellList(s) {
+  const c = CL(), from = fold(s.from || '').trim();
+  if (!from || s.auto) return null;
+  const f = (c.feats || []).find((x) => fold(x.name.replace(/\s*\([^)]*\)\s*$/, '')).trim() === from);
+  if (!f) return null;
+  return c.featLists?.[s.from] || (/\(([A-Z][a-z]+)\)\s*$/.exec(f.name) || [])[1] || null;
+}
+async function swapFeatSpellDialog(i) {
+  const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
+  const list = s && featSpellList(s);
+  if (!list) return;
+  const have = new Set((c.spells || []).map((x) => fold(x.name)));
+  const opts = classSpellList(LB(), list, 9).filter((e) => P.spellLevel(e) === s.level && !have.has(fold(e.name))).sort((a, b) => a.name.localeCompare(b.name));
+  const v = await ask(`Swap ${s.name}`, `<p>${esc(s.from)}: replace <b>${esc(s.name)}</b> with another ${esc(list)} ${s.level ? `level ${s.level} spell` : 'cantrip'}. <span class="small muted">(The feat's Spell Change: whenever you gain a level. Your DM may let you do it at other times.)</span></p>
+    <div class="choice">${opts.map((e) => `<details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(e.text || '')}</div><button type="button" class="primary" data-swap="${esc(e.name)}">Take ${esc(e.name)} instead</button></details>`).join('') || '<p class="muted">No other spells of that level on the list.</p>'}</div>`,
+  [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-swap]'); if (b) finish(b.dataset.swap); } });
+  if (!v) return;
+  const old = s.name;
+  await apply(editSpell(i, (x) => { x.name = v; if (x.free) x.free.used = false; delete x.data; }), { snapshot: `Before swapping ${old}` });
+  state.side = null; renderSide();
+  toast(`${esc(old)} → ${esc(v)}`, '', 4000, true);
 }
 /** The tracker that counts a feature, if any (by its link or its name). */
 const cleanName = (n) => fold(String(n || '').replace(/\s*\((?:!|\d+\+?|[^)]*uses?[^)]*)\)\s*$/i, '').replace(/\s+charges?$/i, '').trim());
@@ -351,6 +380,12 @@ function detailContent(s) {
         buttons: r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : '' }) };
     }
     const sub = sum.querySelector('.src, .sub, .lv');
+    const inv = /^it:/.test(s.id) ? (CL().inventory || []).find((x) => x.id === s.id.slice(3)) : null;
+    if (inv) {
+      const ii = itemInfo(inv), btns = d.querySelector('.body .row');
+      return { label: 'Item', title, html: ovHtml({ label: 'Item', name: title, meta: ii.meta, chips: ii.chips, tag: ii.tag, notesKey: s.id,
+        desc: [ii.text ? renderDesc(ii.text, descCtx()) : '', ii.notes ? `<div class="ov-own"><div class="ov-lab">Your notes</div>${renderDesc(ii.notes, descCtx())}</div>` : ''].join('') || '<p class="muted">No description in your database for this item. ✎ Edit to add your own.</p>', descFold: true }) + (btns ? `<div class="ov-cloned">${btns.outerHTML}</div>` : '') };
+    }
     return { label: /^it:/.test(s.id) ? 'Item' : 'Feature', title,
       html: ovHtml({ label: /^it:/.test(s.id) ? 'Item' : 'Feature', name: title, meta: sub ? sub.textContent.trim() : '', notesKey: s.id }) + `<div class="ov-cloned">${[...d.children].filter((x) => x.tagName !== 'SUMMARY').map((x) => x.outerHTML).join('')}</div>` };
   }
@@ -370,11 +405,25 @@ function detailContent(s) {
     const grp = A.GROUPS.find(([g]) => g === r.group)?.[1] || 'Action';
     const hitTxt = !r.hit ? '' : r.hit.attack != null ? `<button class="ov-roll" data-act="aHit" data-key="${esc(r.key)}">${sign(r.hit.attack)}</button>` : r.hit.save ? `DC ${r.hit.dc ?? '?'} ${esc(r.hit.save)}` : esc(r.hit.text || '');
     const chips = [ovChip('Range', esc(r.range || '')), hitTxt ? ovChip('Hit / DC', hitTxt, 'half') : '', r.effects.length ? ovChip('Effect', effectChip(r, r.hit), 'half') : ''].join('');
-    return { label: grp, title: r.name, html: ovHtml({ label: grp, name: r.name, use: useBtn(r.tracker), chips, tag: { weapon: 'Weapon', item: 'Item', feature: 'Feature', custom: 'Custom' }[r.kind] || cap1(r.kind || ''), src: r.from || '', notesKey: 'act:' + r.key,
-      desc: r.text ? renderDesc(r.text, descCtx()) : '', descFold: true, extra: r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : '',
+    // A weapon or item: its own description from the database (or the player's notes), then the weapon's properties.
+    const inv = (CL().inventory || []).find((x) => x.id === (r.itemId || r.attackKey));
+    const ii = inv ? itemInfo(inv) : null;
+    const desc = [ii?.text ? renderDesc(ii.text, descCtx()) : '', ii?.notes ? `<div class="ov-own"><div class="ov-lab">Your notes</div>${renderDesc(ii.notes, descCtx())}</div>` : '', r.text && r.kind === 'weapon' ? `<div class="ov-props"><div class="ov-lab">Weapon</div>${renderDesc(r.text, descCtx())}</div>` : !ii?.text && r.text ? renderDesc(r.text, descCtx()) : ''].join('');
+    return { label: grp, title: r.name, html: ovHtml({ label: grp, name: r.name, meta: ii?.meta || '', use: useBtn(r.tracker), chips, tag: { weapon: 'Weapon', item: 'Item', feature: 'Feature', custom: 'Custom' }[r.kind] || cap1(r.kind || ''), src: r.from || '', notesKey: 'act:' + r.key,
+      desc: desc || '<p class="muted">No description in your database for this. Add your own in the notes above, or with ✎ Edit on the Items page.</p>', descFold: true, extra: r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : '',
       buttons: `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'Switch mode off' : 'Switch mode on'}</button>` : ''}` }) };
   }
   return null;
+}
+/** An inventory item's description and facts, from the database (magic item first, then the base weapon/armour/gear). */
+function itemInfo(it) {
+  const lib = LB(), r = Q.resolveItem(lib, Q.equipmentTables(lib), it), w = r.rec;
+  const meta = [r.magic ? `${r.magic.type || 'Magic item'}, ${r.magic.rarity || ''}${r.magic.attunement ? ` (requires attunement${r.magic.attunement !== 'Required' ? ' ' + r.magic.attunement : ''})` : ''}` : '', w ? `${w.category || ''} ${w.kind === 'weapon' ? (w.ranged ? 'ranged weapon' : 'melee weapon') : w.kind === 'armor' ? 'armor' : ''}`.trim() : ''].filter(Boolean).join(' · ');
+  const chips = w && w.kind === 'weapon' ? [ovChip('Damage', esc(`${w.damage} ${w.damageType}`)), w.properties?.length ? ovChip('Properties', esc(w.properties.join(', ')), 'half') : '', w.mastery ? ovChip('Mastery', esc(w.mastery)) : ''].join('')
+    : w && w.kind === 'armor' ? ovChip('AC', esc(`${w.base}${w.dexCap ? ' + Dex' + (Number.isFinite(w.dexCap) ? ` (max ${w.dexCap})` : '') : ''}`)) : '';
+  // Magic text first; a plain weapon's text only if there's no magic one.
+  const text = r.magic?.text || it.desc || (w?.text && !/^\s*$/.test(w.text) ? w.text : '');
+  return { text, notes: it.notes || '', meta, chips, tag: r.magic ? 'Magic item' : w?.kind === 'weapon' ? 'Weapon' : w?.kind === 'armor' ? 'Armour' : 'Item' };
 }
 function renderSide() {
   document.querySelectorAll('#main details.side-sel').forEach((d) => d.classList.remove('side-sel'));
@@ -399,6 +448,7 @@ function renderHeader() {
   const cls = D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / ');
   $('#charLine').textContent = [`Level ${D.totalLevel}`, cls, c.species].filter(Boolean).join(' · ');
   document.title = c.name + ' · Character Sheet';
+  const lk = $('#lockBtn'); if (lk) { lk.hidden = false; lk.setAttribute('aria-pressed', String(!!c.locked)); lk.textContent = c.locked ? '🔒' : '🔓'; lk.title = c.locked ? 'Stats locked: tap to unlock' : 'Lock stats (abilities, skills) between levels'; }
 }
 function renderSaveState() {
   const el = $('#saveState');
@@ -409,6 +459,8 @@ function renderSaveState() {
   const sync = syncStateText();
   if (syncRun.status === 'error' || syncRun.status === 'offline') el.className += ' off';
   el.innerHTML = `<span class="ss-local${sync ? ' has-sync' : ''}">${esc(local)}</span>` + (sync ? `<span class="ss-sep"> · </span><button type="button" class="linkish" data-act="syncInfo">${esc(sync)}</button>` : '');
+  const sb = $('#saveBtn');
+  if (sb) { const u = unsaved(); sb.classList.toggle('unsaved', u); sb.title = u ? (syncOn() ? 'Changes not on GitHub yet: save now' : 'Changes only on this device: download a copy') : 'Saved'; }
 }
 
 function renderTabs() {
@@ -603,7 +655,7 @@ function trackersHtml() {
   const other = inCat('');
   const body = catList.map((k, i) => catHtml(String(k.id), k.name, i)).join('') + (other.length || !catList.length ? catHtml('', catList.length ? 'Uncategorised' : 'Trackers', 0) : '');
   const trackersCard = `<div class="card tk-card"><h3>Trackers</h3>${tools}${active.length || catList.length ? body : '<p class="muted small">No trackers.</p>'}</div>`;
-  return slotsCard + trackersCard;
+  return trackersCard;   // spell slots live on the Spells page, by each level, as the old sheet
 }
 
 /** Add or edit a tracker by hand, as the old sheet's tracker editor. */
@@ -714,56 +766,103 @@ async function trackerCategoryMenu(id) {
 
 /* ----- Actions, as the old sheet: casting line, Quick ref, Modes, then every action grouped by Action,
    Bonus action, Reaction, Other and Additional features ----- */
-const ACT_FILTERS = [['all', 'All'], ['weapon', 'Weapons'], ['spell', 'Spells'], ['feature', 'Features'], ['item', 'Items']];
+const ACT_FILTERS = [['all', 'All'], ['weapon', 'Weapon'], ['spell', 'Spell'], ['item', 'Item'], ['feature', 'Feature'], ['other', 'Other']];
+const ACT_TYPES = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus Action'], ['reaction', 'Reaction'], ['other', 'Other']];
+const ACT_COLS = [['range', 'Range'], ['hit', 'Hit/DC'], ['eff', 'Effect'], ['comp', 'Comp.']];
+const KIND_SUBS = [['weapon', 'Weapons'], ['item', 'Items'], ['spell', 'Spells'], ['feature', 'Features']];
+const lsGet = (k, d) => { try { const v = localStorage.getItem('elarun.sheet.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem('elarun.sheet.' + k, JSON.stringify(v)); } catch { /* blocked */ } };
+const kindOf = (r) => r.kind === 'custom' ? 'feature' : r.kind;
+/** As the old sheet: starred first, then weapons, items, spells (by level), features; A to Z within each. */
+function sortActs(list) {
+  const ko = { weapon: 0, item: 1, spell: 2, feature: 3 };
+  const lvl = (r) => r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0;
+  return [...list].sort((x, y) => (y.starred - x.starred) || ((ko[kindOf(x)] ?? 4) - (ko[kindOf(y)] ?? 4)) || (kindOf(x) === 'spell' ? lvl(x) - lvl(y) : 0) || x.name.localeCompare(y.name));
+}
+const tbBtn = (act, icon, label, on = false, extra = '') => `<button type="button" class="tb${on ? ' on' : ''}" data-act="${act}" ${extra}><span class="tb-i">${icon}</span><span class="tb-l">${label}</span></button>`;
 function actionsHtml() {
   const rows = state.actRows = A.actionRows(state.char, state.lib, D);
-  const f = state.actFilter || 'all';
-  const shown = rows.filter((r) => f === 'all' || r.kind === f || (f === 'feature' && r.kind === 'custom'));
+  const f = state.actFilter || 'all', t = state.actType || 'all';
+  const shown = rows.filter((r) => (f === 'all' || kindOf(r) === f || (f === 'other' && !['weapon', 'spell', 'item', 'feature'].includes(kindOf(r))))
+    && (t === 'all' || r.group === t || (t === 'other' && !['action', 'bonus', 'reaction'].includes(r.group))));
   const casting = D.casting.length ? `<div class="card cast-card">${castingHeaderHtml()}</div>` : '';
-  const stars = rows.filter((r) => r.starred && !r.hidden);
-  const quick = stars.length ? `<details class="card act-qr" open><summary><span class="grow">▸ Quick ref · ${stars.length} item${stars.length > 1 ? 's' : ''}</span></summary><div class="qr-grid">${stars.map((r) => `<button class="qr t-${r.kind}" data-act="aInfo" data-key="${esc(r.key)}"><span class="qk">${esc(r.tag)}</span><span class="qn">${esc(r.name)}</span>${r.tracker ? `<span class="qu num">${r.tracker.left}/${r.tracker.max}</span>` : ''}${r.tracker && !r.tracker.left ? '<i class="dot-out" title="None left"></i>' : ''}</button>`).join('')}</div></details>` : '';
+  const quickList = sortActs(rows.filter((r) => r.quick && !r.hidden));
+  const qOpen = state.folds?.qref ?? true;
+  const quick = `<details class="card act-qr" data-fold="qref"${qOpen ? ' open' : ''}><summary><span class="grow">▸ Quick ref · ${plural(quickList.length, 'item')}</span><span class="muted">${qOpen ? '▾' : '▸'}</span></summary>${quickList.length ? `<div class="qr-grid">${quickList.map((r) => `<button class="qr t-${kindOf(r)}" data-act="aInfo" data-key="${esc(r.key)}"><span class="qk">${esc(r.kind === 'spell' ? 'Spell' : r.tag)}</span><span class="qn">${esc(r.name)}</span>${r.tracker ? `<span class="qu num">${r.tracker.left}/${r.tracker.max}</span>` : ''}<i class="qdot${r.tracker && !r.tracker.left ? ' out' : ''}"></i></button>`).join('')}</div>` : '<p class="small muted qr-empty">Tap the <i class="qdot-i"></i> dot on any row below to pin it here.</p>'}</details>`;
   const modes = rows.filter((r) => r.mode && !r.hidden);
-  const modesCard = modes.length ? `<details class="card act-modes" open><summary><span class="grow">⚡ Modes</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}">⚡ ${esc(r.mode.label || r.name)}</button>`).join('')}</div></details>` : '';
-  const tools = `<div class="act-tools"><input id="actQ" type="search" placeholder="Search actions…" aria-label="Search actions" value="${esc(state.actQ || '')}">
-    <button data-act="aAdd">+ Add</button><button data-act="aWeapon">+ Weapon</button>
-    <div class="seg">${ACT_FILTERS.map(([k, l]) => `<button type="button" data-act="aFilter" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div></div>`;
-  const head = '<div class="ar ar-head"><span></span><span>Name</span><span class="c-range">Range</span><span>Hit/DC</span><span>Effect</span><span class="c-comp">Comp.</span><span></span></div>';
+  const mOpen = state.folds?.modes ?? true;
+  const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}">⚡ ${esc(r.mode.label || r.name)}</button>`).join('')}</div></details>` : '';
+  const filtersOpen = !!state.actFiltersOpen, cards = lsGet('actView', 'list') === 'cards', flat = lsGet('actFlat', false);
+  const hide = new Set(lsGet('actCols', []));
+  const anyOpen = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false);
+  const colsPanel = `<details class="tb-drop" id="actCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}</div></details>`;
+  const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">⚙</span><span class="tb-l">Tools ▾</span></summary><div class="tb-menu">
+    <button type="button" data-act="aFlat" aria-pressed="${flat}">${flat ? '●' : '○'} Flat (no groups)</button>
+    <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? '●' : '○'} Show hidden rows</button>
+    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${spacingHtml()}</div></details>`;
+  const pills = (list, cur, act) => list.map(([k, l]) => `<button type="button" data-act="${act}" data-f="${k}" aria-pressed="${cur === k}">${l}</button>`).join('');
+  const toolbar = `<input id="actQ" class="act-q" type="search" placeholder="Search actions…" aria-label="Search actions" value="${esc(state.actQ || '')}">
+    <div class="act-tb">${tbBtn('aFilters', '⊟', 'Filters', filtersOpen || f !== 'all' || t !== 'all')}${tbBtn('aCards', cards ? '☰' : '⊞', cards ? 'List' : 'Cards', cards)}${tbBtn('aCollapse', anyOpen ? '⊟' : '⊞', anyOpen ? 'Collapse' : 'Expand')}<span class="grow"></span>${cards ? '' : colsPanel}${toolsPanel}</div>
+    ${filtersOpen ? `<div class="act-pills k">${pills(ACT_FILTERS, f, 'aFilter')}</div><div class="act-pills a">${pills(ACT_TYPES, t, 'aType')}</div>` : ''}`;
+  const head = `<div class="ar ar-head"><span class="c-pin"></span><span class="an">Name</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k, l]) => `<span class="c-${k}">${l}</span>`).join('')}<span class="c-btn"></span></div>`;
+  const one = (r) => cards ? actionCardHtml(r) : actionRowHtml(r, hide);
+  const body = (list) => {
+    const sorted = sortActs(list);
+    const subs = KIND_SUBS.filter(([k]) => sorted.some((r) => kindOf(r) === k));
+    if (flat || subs.length <= 1) return sorted.map(one).join('');
+    return subs.map(([k, l]) => `<div class="act-sub"><span>${l}</span></div>` + sorted.filter((r) => kindOf(r) === k).map(one).join('')).join('') + sorted.filter((r) => !KIND_SUBS.some(([k]) => k === kindOf(r))).map(one).join('');
+  };
+  const wrap = (inner) => cards ? `<div class="ac-grid">${inner}</div>` : head + inner;
   const groups = A.GROUPS.map(([g, label]) => {
-    const list = shown.filter((r) => r.group === g && !r.hidden);
+    const list = shown.filter((r) => r.group === g && (!r.hidden || state.actShowHidden));
     if (!list.length) return '';
-    return `<details class="act-group" open><summary>▾ ${esc(label)} <span class="muted">${list.length}</span></summary>${head}${list.map(actionRowHtml).join('')}</details>`;
+    const open = state.folds?.['ag:' + g] !== false;
+    return `<details class="act-group" data-fold="ag:${g}"${open ? ' open' : ''}><summary><span class="chev">${open ? '▾' : '▸'}</span> ${esc(label)} <span class="muted">${list.length}</span></summary>${wrap(body(list))}</details>`;
   }).join('');
   const hidden = shown.filter((r) => r.hidden);
-  const hiddenHtml = hidden.length ? `<details class="act-group"><summary>▸ Hidden <span class="muted">${hidden.length}</span></summary>${hidden.map(actionRowHtml).join('')}</details>` : '';
+  const hiddenHtml = hidden.length && !state.actShowHidden ? `<p class="small muted act-hid">${plural(hidden.length, 'row')} hidden. <button class="linkish" data-act="aShowHidden">Show</button></p>` : '';
   const logCard = `<div class="card"><h3>Rolls</h3><div id="rollLog" class="rolllog">${rollLogHtml()}</div></div>`;
-  return deathSavesHtml() + casting + quick + modesCard + `<div class="card act-card">${tools}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml() + logCard;
+  return deathSavesHtml() + casting + quick + modesCard + `<div class="card act-card${cards ? ' cards' : ''}">${toolbar}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml() + logCard;
 }
 function applyActSearch() {
   const q = fold((state.actQ || '').trim());
   document.querySelectorAll('.act-card .ar:not(.ar-head)').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); });
+  document.querySelectorAll('.act-card .act-sub').forEach((h) => { let n = h.nextElementSibling, any = false; while (n && !n.classList.contains('act-sub')) { if (n.classList.contains('ar') && !n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !!q && !any; });
   document.querySelectorAll('.act-card .act-group').forEach((g) => { g.hidden = !!q && !g.querySelector('.ar:not(.ar-head):not([hidden])'); if (q && !g.hidden) g.open = true; });
 }
 const modeSummary = (m) => [m.ac ? `AC ${sign(m.ac)}` : '', m.attack ? `attack ${sign(m.attack)}` : '', m.damage ? `damage ${sign(m.damage)}` : '', m.saveDc ? `save DC ${sign(m.saveDc)}` : '', m.notes || ''].filter(Boolean).join(', ') || 'No number changes';
 
-function actionRowHtml(r) {
+function actionCells(r) {
   const k = esc(r.key);
   const hit = !r.hit ? '<span class="muted">—</span>'
-    : r.hit.attack !== undefined && r.hit.attack !== null ? `<button class="hit" data-act="aHit" data-key="${k}">${sign(r.hit.attack)}</button>`
+    : r.hit.attack !== undefined && r.hit.attack !== null ? `<button class="hit" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>`
     : r.hit.save ? `<span class="dc">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted">—</span>';
-  const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted">—</span>';
+  const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted">—</span>';
   const tr = r.tracker;
   const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}">${esc(tr.label)} ${tr.used}/${tr.max} used</span>` : '';
-  const tags = [r.conc ? '<span class="tag c">C</span>' : '', r.ritual ? '<span class="tag r">R</span>' : '', r.uses ? `<span class="tag ${r.uses.used ? '' : 'r'}">${r.uses.label}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">not in database</span>' : ''].join('');
+  const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : '', r.ritual ? '<span class="tag r" title="Ritual">R</span>' : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">not in database</span>' : ''].join('');
   const btns = [
-    r.kind === 'spell' ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">${r.tag === 'Cantrip' ? 'Cast' : 'Cast'}</button>` : '',
+    r.kind === 'spell' ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
     tr ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="1" ${tr.left ? '' : 'disabled'}>Use</button>` : '',
     r.mode ? `<button class="sm mode-btn" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="Mode">⚡</button>` : '',
-    `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}">✎</button>`,
+    `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}" title="Edit">✎</button>`,
   ].join('');
-  return `<div class="ar t-${r.kind}${r.hidden ? ' dim' : ''}" data-name="${esc(fold(r.name))}">
-    <button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" aria-label="Quick ref">★</button>
-    <button class="an" data-act="aInfo" data-key="${k}"><span class="nm">${esc(r.name)}</span> <span class="tag k">${esc(r.tag)}</span>${tags}${uses}</button>
-    <span class="c-range small">${esc(r.range || '—')}</span><span class="c-hit">${hit}</span><span class="c-eff">${eff}</span><span class="c-comp small">${esc(r.comp || '')}</span><span class="c-btn">${btns}</span></div>`;
+  const name = `<span class="nm">${esc(r.name)}</span> ${r.kind === 'spell' ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : `<span class="tag k">${esc(r.tag)}</span>`}${tags}${uses}`;
+  const pins = `<button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" title="${r.starred ? 'Unstar' : 'Star: list first'}">★</button><button class="qpin" data-act="aQuick" data-key="${k}" aria-pressed="${!!r.quick}" title="${r.quick ? 'Remove from Quick ref' : 'Add to Quick ref'}"><i></i></button>`;
+  return { k, hit, eff, btns, name, pins };
+}
+function actionRowHtml(r, hide = new Set()) {
+  const x = actionCells(r);
+  const cell = { range: `<span class="c-range">${esc(r.range || '—')}</span>`, hit: `<span class="c-hit">${x.hit}</span>`, eff: `<span class="c-eff">${x.eff}</span>`, comp: `<span class="c-comp">${esc(r.comp || '')}</span>` };
+  return `<div class="ar t-${kindOf(r)}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && !r.tracker.left) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
+    <span class="c-pin">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join('')}<span class="c-btn">${x.btns}</span></div>`;
+}
+function actionCardHtml(r) {
+  const x = actionCells(r);
+  return `<div class="acard ar t-${kindOf(r)}${r.hidden ? ' dim' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
+    <div class="acard-top"><span class="c-pin">${x.pins}</span><span class="an">${x.name}</span></div>
+    <div class="acard-mid">${r.range ? `<span class="c-range">${esc(r.range)}</span>` : ''}<span class="c-hit">${x.hit}</span><span class="c-eff">${x.eff}</span></div>
+    <div class="c-btn">${x.btns}</div></div>`;
 }
 
 const actRow = (key) => (state.actRows || []).find((r) => r.key === key);
@@ -886,10 +985,14 @@ const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short r
 /* ----- stats column ----- */
 function statsHtml() {
   const c = state.char;
-  const abil = `<div class="card"><h3><span class="grow">Abilities</span><button data-act="editAbilities">Edit</button></h3><div class="abil">${ABILITIES.map((k) => `<button data-act="check" data-ab="${k}"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></button>`).join('')}</div></div>`;
+  const locked = !!c.locked;
+  // Rolling is the 🎲 / A / D buttons only: tapping a name or a number doesn't roll (no accidental rolls).
+  const roll = (act, attr, label) => `<button class="ad rl" data-act="${act}" ${attr} title="Roll ${esc(label)}" aria-label="Roll ${esc(label)}">🎲</button>`;
+  const abil = `<div class="card"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">🔒</span>' : '<button data-act="editAbilities">Edit</button>'}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span><button class="ab-roll" data-act="check" data-ab="${k}" title="Roll a ${ABILITY_NAMES[k]} check" aria-label="Roll a ${ABILITY_NAMES[k]} check">🎲</button></div>`).join('')}</div></div>`;
   const ad = (act, attr) => `<button class="ad" data-act="${act}" ${attr} data-x="adv" title="Roll with Advantage">A</button><button class="ad" data-act="${act}" ${attr} data-x="dis" title="Roll with Disadvantage">D</button>`;
-  const saves = `<div class="card"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><button class="lk" data-act="save" data-ab="${k}"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</button>${ad('save', `data-ab="${k}"`)}<span class="b num">${sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
-  const skills = `<div class="card"><h3>Skills</h3><p class="small muted">○ none · ● prof · ⊙ exp. Tap a circle to change it.</p><div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li"><button class="dot ${s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'}. Change"></button><button class="lk" data-act="skill" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}</button>${ad('skill', `data-skill="${esc(n)}"`)}<span class="b num">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
+  const saves = `<div class="card"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${roll('save', `data-ab="${k}"`, ABILITY_NAMES[k] + ' save')}${ad('save', `data-ab="${k}"`)}<span class="b num">${sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
+  const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
+  const skills = `<div class="card"><h3>Skills</h3><p class="small muted">○ none · ● prof · ⊙ exp. ${locked ? 'Locked: tap 🔒 at the top to change these.' : 'Tap a circle to change it.'}</p><div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}</span>${roll('skill', `data-skill="${esc(n)}"`, n)}${ad('skill', `data-skill="${esc(n)}"`)}<span class="b num">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
   const casting = D.casting.map((x) => `<dt>${esc(x.cls)}</dt><dd>spell DC ${x.dc} · attack ${sign(x.attack)} · ${x.ability || '?'}</dd>`).join('');
   const other = `<div class="card"><h3>Senses and proficiencies</h3><dl class="kv">
@@ -959,7 +1062,7 @@ function spellsHtml() {
     return `<span class="pips sp-slots">${Array.from({ length: n }, (_, k) => `<button class="pip sq" data-act="slot" data-level="${lvl}" data-i="${k}" aria-pressed="${k < used}" aria-label="Level ${lvl} slot ${k + 1}"></button>`).join('')}</span>`;
   };
   const row = (s) => {
-    const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.from);
+    const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
     const slots = castsWithSlots(c, D, s);
     const use = s.single || (!slots && s.free) ? (s.single || s.free) : null;
     const badge = s.level === 0 ? ORD[0] : use ? (s.single ? '1×' : 'Free') : ORD[s.level];
@@ -969,8 +1072,8 @@ function spellsHtml() {
     const eco = A.economyOf('', f['Casting Time']);
     const tags = [
       s.concentration ? '<span class="tag c" title="Concentration">C</span>' : '', s.ritual ? '<span class="tag r" title="Ritual">R</span>' : '',
-      s.free ? `<span class="tag ${s.free.used ? 'miss' : 'r'}">free${s.free.used ? ' used' : ''}</span>` : '',
-      s.single ? `<span class="tag ${s.single.used ? 'miss' : 'one'}">1×${s.single.used ? ' used' : ''}</span>` : '',
+      s.free ? `<span class="tag free${s.free.used ? ' used' : ''}" title="Free cast, once per ${s.free.reset === 'short' ? 'short' : 'long'} rest">Free${s.free.used ? ' used' : ''}</span>` : '',
+      s.single ? `<span class="tag free${s.single.used ? ' used' : ''}" title="Once per ${s.single.reset === 'short' ? 'short' : 'long'} rest, no slot">1×${s.single.used ? ' used' : ''}</span>` : '',
       s.missing ? '<span class="tag miss">not in database</span>' : '',
       conc && conc.spell === s.name ? '<span class="tag c">concentrating</span>' : '',
     ].join('');
@@ -979,7 +1082,7 @@ function spellsHtml() {
     const fromItem = !slots && s.level > 0;
     return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}" data-name="${esc(fold(s.name))}"><summary>
       <button class="lv${use ? ' one' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button>
-      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : esc(s.from || '')}</span></span>
+      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">⇄ swap</button>` : ''}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : esc(s.from || '')}</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
       <span class="rng">${esc(range || '—')}</span>
       <span class="hdc">${hitHtml}</span></summary>
@@ -988,11 +1091,14 @@ function spellsHtml() {
       <div class="row"><button class="primary" data-act="cast" data-i="${s.index}" ${out ? 'disabled' : ''}>Cast</button>${s.always ? '<span class="muted small">Always prepared</span>' : s.level > 0 ? `<button data-act="prep" data-i="${s.index}">${s.prepared ? 'Unprepare' : 'Prepare'}</button>` : ''}<button class="danger" data-act="spRemove" data-i="${s.index}">Remove</button></div></div></details>`;
   };
   const head = '<div class="spr-head"><span>Lv</span><span>Name</span><span></span><span>Range / area</span><span>Hit / DC</span></div>';
-  const groups = [...byLevel.entries()].map(([lvl, spells]) => `<details class="sp-group" open><summary><span class="t">▾ ${lvl === 0 ? 'Cantrips' : 'Level ' + lvl}</span><span class="muted">${spells.length}</span>${lvl ? slotBoxes(lvl) : ''}</summary>${head}${spells.map(row).join('')}</details>`).join('');
+  // Every slot level shows its pips, even with no spell of that level (for upcasting).
+  if (!q) D.slots.forEach((n, k) => { if (n && !byLevel.has(k + 1)) byLevel.set(k + 1, []); });
+  const groups = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([lvl, spells]) => `<details class="sp-group" open><summary><span class="t">▾ ${lvl === 0 ? 'Cantrips' : 'Level ' + lvl}</span><span class="muted">${spells.length}</span>${lvl ? slotBoxes(lvl) : ''}</summary>${spells.length ? head + [...spells].sort((a, b) => a.name.localeCompare(b.name)).map(row).join('') : '<p class="small muted sp-none">No spells of this level: use these slots to upcast.</p>'}</details>`).join('');
   const pact = left.pact ? `<div class="sp-pact small">Pact Magic: level ${left.pact.level} · ${left.pact.left}/${left.pact.count} <span class="pips sp-slots">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k < left.pact.count - left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
   const tools = `<div class="act-tools"><input id="spQ" type="search" placeholder="Search spells…" aria-label="Search spells" value="${esc(state.spQ || '')}">
     ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Show spells you haven't prepared">★ Show all${hidden ? ` (${hidden})` : ''}</button><button data-act="spAdd">+ Add spell</button></div>`;
-  return `<div class="card cast-card">${castingHeaderHtml()}</div><div class="card sp-card">${tools}${counts ? `<div class="sp-head">${counts}</div>` : ''}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
+  const landHtml = needsLand(c, LB()) ? `<div class="sp-land${c.play?.landType ? '' : ' need'}"><span class="sp-land-t">🌿 Land <span class="small muted">(Circle Spells: choose after each Long Rest)</span></span><div class="seg">${LAND_TYPES.map((t) => `<button type="button" data-act="land" data-land="${t}" aria-pressed="${c.play?.landType === t}">${cap1(t)}</button>`).join('')}</div></div>` : '';
+  return `<div class="card cast-card">${castingHeaderHtml()}</div><div class="card sp-card">${tools}${landHtml}${counts ? `<div class="sp-head">${counts}</div>` : ''}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
 }
 
 /* ----- features ----- */
@@ -1046,6 +1152,15 @@ function renderEmpty() {
 /* ---------- actions ---------- */
 const CL = () => state.char, LB = () => state.lib;
 
+/** A tap outside the detail panel or an open menu closes it (a tap on something that opens a panel swaps it). */
+function onOutside(ev) {
+  const t = ev.target;
+  if (t.closest('#dlg, #slotChooser, .sc-back')) return;
+  document.querySelectorAll('details.tb-drop[open], details.sp-tot[open]').forEach((d) => { if (!d.contains(t)) d.open = false; });
+  if (!state.side) return;
+  if (t.closest('#detail, #sideSlot, [data-side] > summary, [data-act="aInfo"], [data-act="tInfo"], [data-act="condInfo"], .qr, .tk-n, [data-act="tDetails"]')) return;
+  state.side = null; renderSide();
+}
 async function onClick(ev) {
   if (ev.target.closest('[data-drag]')) { ev.preventDefault(); return; }
   const sum = ev.target.closest('.c-main details[data-side] > summary');
@@ -1055,6 +1170,9 @@ async function onClick(ev) {
     if (state.side?.kind === 'details' && state.side.id === id) { state.side = null; renderSide(); return; }
     openSide({ kind: 'details', id }); return;
   }
+  // The whole header bar of a box folds it (not only the ▾).
+  const hd = ev.target.closest('#main .card[data-card] > h3');
+  if (hd && !ev.target.closest('button, input, select, a, label, [data-act]')) { toggleCard(hd.parentElement.dataset.card); return; }
   const el = ev.target.closest('[data-act]');
   if (!el || el.closest('#dlgBody')) return;
   const act = el.dataset.act;
@@ -1086,6 +1204,9 @@ async function onClick(ev) {
     case 'initAdv': return apply(P.setInitAdv(CL(), !CL().play?.initAdv));
     case 'qsAdjReset': return setQuickAdjust(el.dataset.k, 0);
     case 'menu': return openMenu();
+    case 'saveNow': return saveNow();
+    case 'spSwap': return swapFeatSpellDialog(+el.dataset.i);
+    case 'land': return setLand(el.dataset.land);
     case 'cardFold': return toggleCard(el.dataset.card);
     case 'sideClose': state.side = null; renderSide(); return;
     case 'ovFoldAll': { const box = el.closest('.ov-inner'); const ds = [...(box?.querySelectorAll('.feat-desc details') || [])]; const open = !ds.every((d) => d.open); ds.forEach((d) => { d.open = open; }); el.textContent = open ? '⊟ All' : '⊞ All'; return; }
@@ -1104,6 +1225,13 @@ async function onClick(ev) {
       render(); window.scrollTo({ top: 0 }); return;
     }
     case 'aStar': return apply(A.toggleStar(CL(), el.dataset.key));
+    case 'aQuick': return apply(A.toggleQuick(CL(), el.dataset.key));
+    case 'aFilters': state.actFiltersOpen = !state.actFiltersOpen; return render();
+    case 'aType': state.actType = el.dataset.f; return render();
+    case 'aCards': lsSet('actView', lsGet('actView', 'list') === 'cards' ? 'list' : 'cards'); return render();
+    case 'aFlat': lsSet('actFlat', !lsGet('actFlat', false)); return render();
+    case 'aShowHidden': state.actShowHidden = !state.actShowHidden; return render();
+    case 'aCollapse': { const open = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false); state.folds = state.folds || {}; for (const [g] of A.GROUPS) state.folds['ag:' + g] = !open; return render(); }
     case 'aMode': return apply(A.toggleMode(CL(), el.dataset.key));
     case 'aFilter': state.actFilter = el.dataset.f; return render();
     case 'aAdd': return actionAdd();
@@ -1120,7 +1248,8 @@ async function onClick(ev) {
     case 'newChar': return newCharacterDialog();
     case 'resolveAll': return resolveAll();
     case 'libGet': return checkSharedLibrary({ ask: true });
-    case 'editAbilities': return abilitiesDialog(null);
+    case 'editAbilities': if (CL().locked) { toast('Stats are locked: tap 🔒 at the top to unlock.'); return; } return abilitiesDialog(null);
+    case 'lock': { const next = JSON.parse(JSON.stringify(CL())); next.locked = !next.locked; await apply({ character: next, events: [] }); toast(next.locked ? '🔒 Stats locked: abilities and skills can’t be changed by accident. Levelling up still works.' : '🔓 Stats unlocked'); return; }
     case 'damage': { const n = amount(); if (n > 0) await apply(P.damage(CL(), LB(), n, { crit: !!$('#hpCrit')?.checked })); return; }
     case 'heal': { const n = amount(); if (n > 0) await apply(P.heal(CL(), LB(), n)); return; }
     case 'temp': { const n = amount(); if (n >= 0) await apply(P.setTempHp(CL(), n, { replace: true })); return; }
@@ -1187,7 +1316,7 @@ async function onClick(ev) {
     case 'check': rollTest(`${ABILITY_NAMES[el.dataset.ab]} check`, D.mods[el.dataset.ab] + D.d20Penalty); return;
     case 'save': rollTest(`${ABILITY_NAMES[el.dataset.ab]} save`, D.saves[el.dataset.ab].bonus, el.dataset.x || null); return;
     case 'skill': rollTest(el.dataset.skill, D.skills[el.dataset.skill].bonus, el.dataset.x || null); return;
-    case 'skProf': {
+    case 'skProf': if (CL().locked) { toast('Stats are locked: tap 🔒 at the top to unlock.'); return; } {
       const n = el.dataset.skill, cur = +(CL().proficiencies?.skills || {})[n] || 0, nxt = (cur + 1) % 3;
       const next = JSON.parse(JSON.stringify(CL()));
       next.proficiencies = next.proficiencies || {}; next.proficiencies.skills = next.proficiencies.skills || {};
@@ -1217,6 +1346,7 @@ function editSpell(i, fn) { const next = JSON.parse(JSON.stringify(CL())); fn(ne
 function editSpells(fn) { const next = JSON.parse(JSON.stringify(CL())); fn(next.spells); return { character: next, events: [] }; }
 
 let notesTimer = null;
+document.addEventListener('input', (ev) => { if (ev.target.classList?.contains('sp-range')) { setAppearance('sp:' + ev.target.value); syncSpacingUi(); } });
 function onInput(ev) {
   const el = ev.target;
   if (el.id === 'actQ') {
@@ -1251,6 +1381,7 @@ function onInput(ev) {
 async function onChange(ev) {
   const el = ev.target;
   if (el.dataset.act === 'castCls') { state.castCls = el.value; render(); return; }
+  if (el.dataset.act === 'aCol') { const h = new Set(lsGet('actCols', [])); if (el.checked) h.delete(el.dataset.col); else h.add(el.dataset.col); lsSet('actCols', [...h]); render(); const d = $('#actCols'); if (d) d.open = true; return; }
   if (el.dataset.act === 'tkCat') { await apply(T.editTracker(CL(), el.dataset.key, { category: el.value || null })); return; }
   if (el.dataset.act === 'qsAdj') { await setQuickAdjust(el.dataset.k, Math.floor(+el.value || 0)); return; }
   if (el.dataset.act === 'coin') { await apply(I.setCurrency(CL(), { [el.dataset.coin]: el.value })); return; }
@@ -1347,7 +1478,7 @@ function slotChooser(s, rows, hint, warn) {
     m.innerHTML = `<div class="sc-box" role="dialog" aria-modal="true" aria-label="Cast ${esc(s.name)}">
       <div class="sc-head"><div><div class="sc-name">${esc(s.name)}</div><div class="sc-sub">${ordinal(s.level)}-level spell · choose a slot</div></div><button class="sc-x" data-sc="x" aria-label="Close">×</button></div>
       ${warn || ''}${hint ? `<div class="sc-hint">${esc(hint)}</div>` : ''}
-      ${rows.length ? rows.map((r, k) => `<button class="sc-row" data-sc="${k}" ${r.disabled ? 'disabled' : ''} style="--lc:${r.colour || LEVEL_COLOURS[r.level] || '#8a8aaa'}"><span class="sc-l"><span class="sc-ord">${esc(r.tag)}</span>${r.note}</span><span class="sc-left">${esc(r.left || '')}</span></button>`).join('') : '<div class="sc-none">No spell slots available at this level or above.</div>'}
+      ${rows.length ? rows.map((r, k) => `<button class="sc-row${r.free ? ' sc-free' : ''}" data-sc="${k}" ${r.disabled ? 'disabled' : ''} style="--lc:${r.free ? 'var(--free)' : r.colour || LEVEL_COLOURS[r.level] || '#8a8aaa'}"><span class="sc-l"><span class="sc-ord">${esc(r.tag)}</span>${r.note}</span><span class="sc-left">${esc(r.left || '')}</span></button>`).join('') : '<div class="sc-none">No spell slots available at this level or above.</div>'}
       <button class="sc-cancel" data-sc="x">Cancel</button></div>`;
     const done = (v) => { m.remove(); document.removeEventListener('keydown', esc_); resolveP(v); };
     const esc_ = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
@@ -1364,14 +1495,15 @@ async function castDialog(i) {
   const left = P.slotsLeft(CL(), D);
   const rows = [];
   const slots = castsWithSlots(CL(), D, s);
+  // A free cast comes first, picked out: it costs nothing.
+  if (s.free) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast · no slot · once per ${s.free.reset === 'short' ? 'short' : 'long'} rest${s.free.used ? ' (used)' : ''}</span>`, left: s.free.used ? '0/1 left' : '1/1 left', value: { free: true }, disabled: s.free.used });
+  if (s.single) rows.push({ level: s.level, free: true, tag: '1×', note: `<span class="sc-note">Free cast · no slot · once per ${s.single.reset === 'short' ? 'short' : 'long'} rest</span>`, left: s.single.used ? 'used' : '1/1 left', value: { single: true }, disabled: s.single.used });
   if (slots) D.slots.forEach((max, k) => {
     const lv = k + 1, n = left.regular[k];
     if (lv < s.level || !max) return;
     rows.push({ level: lv, tag: ordinal(lv), note: lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? 's' : ''})</span></span>`, left: `${n}/${max} left`, value: { slot: lv }, disabled: !n });
   });
   if (slots && left.pact && left.pact.level >= s.level) rows.push({ level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ''}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: !left.pact.left });
-  if (s.free) rows.push({ level: s.level, colour: '#4ba87a', tag: 'Free', note: `<span class="sc-note">Free casting${s.free.used ? ' (used)' : ''}</span>`, left: s.free.used ? '0/1 left' : '1/1 left', value: { free: true }, disabled: s.free.used });
-  if (s.single) rows.push({ level: s.level, colour: '#c97b4a', tag: '1×', note: `<span class="sc-note">Once per ${s.single.reset === 'short' ? 'short' : 'long'} rest, no slot</span>`, left: s.single.used ? 'used' : '1/1 left', value: { single: true }, disabled: s.single.used });
   if (canRitual(CL(), D, s)) rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: '<span class="sc-note">No slot · takes 10 minutes longer</span>', left: '', value: { ritual: true } });
   if (!rows.length || rows.every((o) => o.disabled)) {
     if (s.single?.used || s.free?.used) { toast(`${esc(s.name)}: already used. It comes back on a ${s.single?.reset === 'short' || s.free?.reset === 'short' ? 'short' : 'long'} rest.`, 'warn', 4000, true); return; }
@@ -1429,13 +1561,22 @@ async function shortRestDialog() {
   await apply(P.shortRest(CL(), LB(), { endConcentration: endConc }));
 }
 
+async function setLand(t) {
+  const next = JSON.parse(JSON.stringify(CL()));
+  next.play = { ...(next.play || {}), landType: t };
+  await apply({ character: next, events: [] });
+  toast(`Circle Spells: ${cap1(t)} land`);
+}
 async function longRestDialog() {
   const conc = CL().play?.concentration;
-  const v = await ask('Long rest', `<p>Restore HP, spell slots, hit dice and long-rest trackers; remove one level of Exhaustion.</p>${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ''}${restNotesField('long')}`,
+  const land = needsLand(CL(), LB()) ? `<label>Circle of the Land: land for today's Circle Spells <select id="lrLand">${LAND_TYPES.map((t) => `<option value="${t}" ${CL().play?.landType === t ? 'selected' : ''}>${cap1(t)}</option>`).join('')}</select></label>` : '';
+  const v = await ask('Long rest', `<p>Restore HP, spell slots, hit dice and long-rest trackers; remove one level of Exhaustion.</p>${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ''}${land}${restNotesField('long')}`,
     [{ label: 'Cancel', value: false }, { label: 'Take long rest', value: true, kind: 'primary' }]);
   if (!v) return;
   const endConc = conc ? !!$('#lrConc')?.checked : true;
+  const landPick = $('#lrLand')?.value;
   await apply(P.longRest(CL(), LB(), { endConcentration: endConc }), { snapshot: 'Before long rest' });
+  if (landPick && landPick !== CL().play?.landType) await setLand(landPick);
 }
 
 /** Other classes' spell lists a class's features open up (Magical Secrets and the like). */
@@ -1521,13 +1662,23 @@ function setAppearance(what) {
     const f = Math.max(75, Math.min(150, fontPct() + (what === 'font+' ? 5 : -5)));
     r.style.zoom = f === 100 ? '' : String(f / 100); put('elarun.sheet.font', String(f));
   }
-  if (what.startsWith('density:')) { const v = what.slice(8); if (v === 'normal') delete r.dataset.density; else r.dataset.density = v; put('elarun.sheet.density', v); }
+  if (what.startsWith('sp')) { const v = Math.round(Math.max(0.25, Math.min(2.5, what === 'sp+' ? spacing() + 0.25 : what === 'sp-' ? spacing() - 0.25 : +what.slice(3))) * 100) / 100; r.style.setProperty('--sp', v); put('elarun.sheet.density', String(v)); }
   if (what.startsWith('detail:')) { put('elarun.sheet.detail', what.slice(7)); state.side = null; if (state.char && state.lib) render(); }
   const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(r).getPropertyValue('--panel').trim() || '#0f1117';
 }
 
+/* Spacing control (Menu, and the Actions/Spells tools): a slider and −/+, applied as you move it. */
+const spacing = () => +(getComputedStyle(document.documentElement).getPropertyValue('--sp') || 1) || 1;
+const spacingLabel = (v) => v <= 0.5 ? 'Tight' : v < 1 ? 'Compact' : v === 1 ? 'Normal' : v <= 1.5 ? 'Roomy' : 'Very roomy';
+const spacingHtml = () => `<div class="sp-ctl"><span class="sp-t">⇕ Spacing</span><button type="button" data-ap="sp-" aria-label="Tighter">−</button><input type="range" class="sp-range" min="0.25" max="2.5" step="0.25" value="${spacing()}" aria-label="Spacing"><button type="button" data-ap="sp+" aria-label="Roomier">+</button><span class="sp-v">${spacingLabel(spacing())}</span></div>`;
+function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) => { x.value = spacing(); }); document.querySelectorAll('.sp-v').forEach((x) => { x.textContent = spacingLabel(spacing()); }); }
+async function deletePickDialog() {
+  const v = await ask('Delete a character', `<p>Pick the character to delete. You'll be asked again before anything goes.</p><div class="choice">${state.chars.map((c) => `<button type="button" data-del="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>`, [{ label: 'Cancel', value: null }],
+    { onBody: (ev, finish) => { const d = ev.target.closest('[data-del]'); if (d) finish(d.dataset.del); } });
+  if (v) return deleteCharacterDialog(v);
+}
 async function openMenu() {
-  const v = await ask('Menu', `<div class="menu-list">
+  const v = await ask('Menu', `${spacingHtml()}<div class="menu-list">
     <button type="button" data-m="characters">Characters</button>
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="levelUp" ${state.char ? '' : 'disabled'}>Level up</button>
@@ -1544,21 +1695,22 @@ async function openMenu() {
     <button type="button" data-m="libPublish" ${state.lib && state.sync?.token ? '' : 'disabled'}>Publish library to GitHub <span class="muted small">(encrypted, for every player)</span></button>
     <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>` : ''}
     <button type="button" data-m="dm">DM mode: ${state.dm ? 'on' : 'off'}</button>
+    <button type="button" data-m="delete" class="danger-t" ${state.chars.length ? '' : 'disabled'}>Delete a character…</button>
     </div>
     <div class="cat">Font size</div>
     <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
     <div class="cat">Appearance</div>
     <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>
-    <div class="cat">Spacing between rows</div>
-    <div class="seg ap-seg" id="apDensity">${[['compact', 'Compact'], ['normal', 'Normal'], ['roomy', 'Roomy']].map(([k, l]) => `<button type="button" data-ap="density:${k}" aria-pressed="${(document.documentElement.dataset.density || 'normal') === k}">${l}</button>`).join('')}</div>
+
     <div class="cat">Details open as</div>
     <div class="seg ap-seg" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => `<button type="button" data-ap="detail:${k}" aria-pressed="${detailMode() === k}">${l}</button>`).join('')}</div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`,
   [{ label: 'Close', value: null }], { onBody: (ev, finish) => {
     const a = ev.target.closest('[data-ap]');
-    if (a) { setAppearance(a.dataset.ap); if (/^(density|detail):/.test(a.dataset.ap)) a.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === a))); $('#apFont').textContent = fontPct() + '%'; $('#apTheme').textContent = appearanceLabel('theme'); $('#apContrast').textContent = appearanceLabel('contrast'); return; }
+    if (a) { setAppearance(a.dataset.ap); syncSpacingUi(); if (/^(detail):/.test(a.dataset.ap)) a.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === a))); $('#apFont').textContent = fontPct() + '%'; $('#apTheme').textContent = appearanceLabel('theme'); $('#apContrast').textContent = appearanceLabel('contrast'); return; }
     const b = ev.target.closest('[data-m]'); if (b) finish(b.dataset.m);
   } });
   if (v === 'characters') return openCharacters();
+  if (v === 'delete') return deletePickDialog();
   if (v === 'new') return newCharacterDialog();
   if (v === 'levelUp') return levelUpDialog();
   if (v === 'levelDown') return levelDownDialog();
@@ -1612,8 +1764,8 @@ async function sourcesDialog({ fresh = false } = {}) {
 
 async function openCharacters() {
   if (!state.chars.length) return newCharacterDialog();
-  const rows = () => state.chars.map((c) => { let line = ''; try { const d = derive(c, state.lib); line = `Level ${d.totalLevel} ${d.classes.map((k) => k.cls).join('/')}`; } catch { /* ignore */ } return `<div class="opt-row"><button type="button" class="grow" data-open="${esc(c.id)}"><span><b>${esc(c.name)}</b> <span class="muted small">${esc(line)}</span></span><span class="muted small">${dateTime(c.savedAt)}</span></button><button type="button" class="danger sm" data-del="${esc(c.id)}" aria-label="Delete ${esc(c.name)}" title="Delete">🗑</button></div>`; }).join('');
-  const v = await ask('Characters', `<div class="choice" id="chList">${rows()}</div>`, [{ label: 'New character', value: 'new' }, { label: 'Import character', value: 'import' }, { label: 'Close', value: null }],
+  const rows = () => state.chars.map((c) => { let line = ''; try { const d = derive(c, state.lib); line = `Level ${d.totalLevel} ${d.classes.map((k) => k.cls).join('/')}`; } catch { /* ignore */ } return `<div class="opt-row"><button type="button" class="grow" data-open="${esc(c.id)}"><span><b>${esc(c.name)}</b> <span class="muted small">${esc(line)}</span></span><span class="muted small">${dateTime(c.savedAt)}</span></button></div>`; }).join('');
+  const v = await ask('Characters', `<div class="choice" id="chList">${rows()}</div><p class="small muted">To delete a character: Menu ⋯ → Delete a character.</p>`, [{ label: 'New character', value: 'new' }, { label: 'Import character', value: 'import' }, { label: 'Close', value: null }],
     { onBody: (ev, finish) => { const b = ev.target.closest('[data-open]'); if (b) finish('open:' + b.dataset.open); const d = ev.target.closest('[data-del]'); if (d) finish('del:' + d.dataset.del); } });
   if (v === 'import') return importCharacter();
   if (v === 'new') return newCharacterDialog();
@@ -1650,8 +1802,19 @@ async function openHistory() {
   toast('Restored');
 }
 
+/* ----- "Saved" means two things: on this device (every change, at once) and somewhere else (GitHub sync, or a
+   downloaded copy). The header's Save button and the leave-the-page warning are about the second. ----- */
+const backedUp = () => lsGet('backedUp', {});
+function markBackedUp(c) { if (!c) return; const b = backedUp(); b[c.id] = c.savedAt || new Date().toISOString(); lsSet('backedUp', b); }
+function unsaved(c = state.char) { if (!c || !c.savedAt) return false; const t = backedUp()[c.id]; return !t || t < c.savedAt; }
+async function saveNow() {
+  if (syncOn() && navigator.onLine) { await runSync({ quiet: false }); if (!unsaved()) toast('Saved to GitHub'); return; }
+  exportCharacter();
+  toast(syncOn() ? 'Offline: downloaded a copy. It syncs when you’re back online.' : 'Downloaded a copy of this character. Import it on any device. (Turn on GitHub sync in the Menu to skip this.)', '', 6000);
+}
 function exportCharacter() {
   const c = CL();
+  markBackedUp(c); setTimeout(renderSaveState, 0);
   const blob = new Blob([JSON.stringify({ format: 'elarun-character', version: 1, exportedAt: new Date().toISOString(), character: c }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -1739,10 +1902,11 @@ async function levelUpDialog(opts = {}) {
   const cls = await ask(c.levels.length ? `Level up from ${D.totalLevel}` : 'Choose a class',
     howMany + (!c.levels.length ? `<div class="choice">${others.map((e) => `<button type="button" data-cls="${esc(e.name)}"><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="muted small">d${hitDie(e) || '?'} · ${esc(e.fields?.['Primary Ability'] || '')}</span></button>`).join('')}</div>`
     : `${rows ? `<div class="choice">${rows}</div>` : ''}${others.length ? `<details><summary>A level in a new class (multiclass)</summary><p class="small muted">2024 rules: you need 13 or more in the primary ability of every class you have and of the new one. Your DM can allow it anyway.</p><div class="choice">${multi}</div></details>` : ''}`),
-    [{ label: 'Cancel', value: null }], {
+    [...(opts.inFlow && state.flowCanBack ? [{ label: '◀ Back', value: '__back' }] : []), { label: 'Cancel', value: null }], {
       onOpen: (body) => body.querySelector('#luN').addEventListener('input', (e) => { n = Math.max(1, Math.min(room, Math.floor(+e.target.value || 1))); body.querySelectorAll('.lu-to').forEach((x) => { x.textContent = +x.dataset.from + n; }); }),
       onBody: (ev, finish) => { const b = ev.target.closest('[data-cls]'); if (b && !b.disabled) finish(b.dataset.cls); },
     });
+  if (cls === '__back') return 'back';
   if (!cls) return;
   n = Math.max(1, Math.min(room, n));
 
@@ -1780,7 +1944,7 @@ async function levelUpDialog(opts = {}) {
   if (n === 1) return levelSummary(last, opts);
   const sum = { ...last.summary };
   for (const k of ['pb', 'hpMax', 'totalLevel']) if (first.summary[k] && last.summary[k]) sum[k] = { from: first.summary[k].from, to: last.summary[k].to };
-  const feats = features.length ? `<h4>New features</h4>${features.map((f) => `<details class="feat"><summary>${esc(f.name)} <span class="lv">${esc(f.source)}</span></summary><div class="txt">${esc(f.text || 'No text in your database.')}</div></details>`).join('')}` : '';
+  const feats = features.length ? `<h4>New features</h4>${features.map((f) => `<details class="feat"><summary>${esc(f.name)} <span class="lv">${esc(f.source)}</span></summary><div class="txt rt">${renderDesc(f.text || 'No text in your database.')}</div></details>`).join('')}` : '';
   const choices = pending.length ? `<h4>To choose</h4><ul class="changes">${pendingFlags(pending).map((t) => `<li>${esc(t)}</li>`).join('')}</ul><p class="small muted">Flagged under <b>Choices to make</b> on your sheet until you've made them, in any order.</p>` : '';
   const v = await ask(`Now level ${D.totalLevel}: ${esc(cls)} ${D.classes.find((k) => k.cls === cls)?.level ?? ''}`,
     (rolls.length ? `<p class="small">HP rolls: ${rolls.map((x) => `<b>${x}</b>`).join(', ')} (each ${sign(con)})</p>` : '') + summaryHtml(sum, { trackers }) + feats + choices,
@@ -1804,7 +1968,7 @@ function summaryHtml(sum, extra = {}) {
 }
 
 async function levelSummary(r, opts = {}) {
-  const feats = r.features.length ? `<h4>New features</h4>${r.features.map((f) => `<details class="feat"><summary>${esc(f.name)} <span class="lv">${esc(f.source)}</span></summary><div class="txt">${esc(f.text || 'No text in your database.')}</div></details>`).join('')}` : '';
+  const feats = r.features.length ? `<h4>New features</h4>${r.features.map((f) => `<details class="feat"><summary>${esc(f.name)} <span class="lv">${esc(f.source)}</span></summary><div class="txt rt">${renderDesc(f.text || 'No text in your database.')}</div></details>`).join('')}` : '';
   const choices = r.pending.length ? `<h4>To choose</h4><ul class="changes">${pendingFlags(r.pending).map((t) => `<li>${esc(t)}</li>`).join('')}</ul><p class="small muted">Flagged under <b>Choices to make</b> on your sheet until you've made them, in any order.</p>` : '';
   const v = await ask(`Level ${r.summary.totalLevel?.to ?? r.character.levels.length}: ${r.character.levels[r.levelIndex].cls} ${L.classLevelAt(r.character, r.levelIndex)}`,
     summaryHtml(r.summary, { trackers: r.trackers }) + feats + choices,
@@ -1820,7 +1984,7 @@ async function resolveAll(opts = {}) {
   try {
     let p = sorted()[0];
     while (p) {
-      state.flowCanBack = hist.length > 0;
+      state.flowCanBack = hist.length > 0 || !!opts.onBack;
       { const g = new Set(pendingGroup(p).map((x) => x.id)); state.flowHasMore = sorted().some((x) => !g.has(x.id) && !seen.has(x.id)); }
       const before = JSON.parse(JSON.stringify(CL()));
       const done = await resolvePending(p.id);
@@ -1833,6 +1997,8 @@ async function resolveAll(opts = {}) {
           p = (CL().pending || []).find((x) => x.id === prev.id) || sorted().find((x) => !seen.has(x.id));
           continue;
         }
+        // Back from the first step: the step before the flow (the books to use).
+        if (opts.onBack) { await opts.onBack(); p = (CL().pending || []).find((x) => x.id === p.id) || sorted().find((x) => !seen.has(x.id)); continue; }
       }
       hist.push({ id: p.id, before });
       for (const x of pendingGroup(p, before.pending || [])) seen.add(x.id);
@@ -1872,13 +2038,13 @@ async function levelDownDialog() {
 async function resolvePending(id) {
   const p = (CL().pending || []).find((x) => x.id === id);
   if (!p) return 'done';
-  const about = p.text ? `<details class="feat about"${String(p.text).length < 600 ? ' open' : ''}><summary>What ${esc(p.feature)} says</summary><div class="txt">${esc(p.text)}</div></details>` : '';
+  const about = p.text ? `<details class="feat about"${String(p.text).length < 600 ? ' open' : ''}><summary>What ${esc(p.feature)} says</summary><div class="txt rt">${renderDesc(p.text)}</div></details>` : '';
   const later = state.inFlow
     ? [...(state.flowCanBack ? [{ label: '◀ Back', value: 'back' }] : []), { label: 'Stop for now', value: 'stop' }, { label: 'Skip', value: 'later' }]
     : [{ label: 'Stop for now', value: 'stop' }, { label: 'Later', value: 'later' }];
   const run = { subclass: chooseSubclassDialog, feat: chooseFeatDialog, expertise: chooseSkillsDialog, skills: chooseSkillsDialog, choice: chooseOptionsDialog, spells: chooseSpellsDialog,
     tools: chooseToolsDialog, spellpick: pickSpellsDialog, castability: castAbilityDialog, equipment: startingEquipmentDialog,
-    class0: async () => { const before = CL().levels.length; await levelUpDialog({ inFlow: true }); return CL().levels.length > before ? 'done' : 'later'; },
+    class0: async () => { const before = CL().levels.length; const r = await levelUpDialog({ inFlow: true }); if (r === 'back') return 'back'; return CL().levels.length > before ? 'done' : 'later'; },
     background: chooseBackgroundDialog, species: chooseSpeciesDialog, abilities: (q) => abilitiesDialog(q), languages: languagesDialog }[p.kind];
   return run ? run(p, about, later, pendingGroup(p)) : 'later';
 }
@@ -1911,7 +2077,7 @@ async function chooseFeatDialog(p, about, later) {
     .map((e) => ({ e, qual: L.featQualifies(c, lib, D, e), rank: e.name === p.suggest ? -1 : cats.includes(e.fields?.Category) ? cats.indexOf(e.fields.Category) : 99 }))
     .sort((a, b) => (a.rank === -1 ? -1 : b.rank === -1 ? 1 : 0) || (b.qual.ok - a.qual.ok) || (a.rank - b.rank) || a.e.name.localeCompare(b.e.name));
   const featRow = ({ e, qual }) => `<details class="opt ${qual.ok ? '' : 'no'}"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="small ${qual.ok ? 'muted' : 'warn-text'}">${qual.ok ? (qual.unchecked.length ? 'check: ' + esc(qual.unchecked.join(', ')) : '') : 'needs ' + esc(qual.reasons.join(', '))}</span></summary>
-      ${e.fields?.Prerequisite ? `<p class="small muted">Prerequisite: ${esc(e.fields.Prerequisite)}</p>` : ''}<div class="txt">${esc(featText(e))}</div>
+      ${e.fields?.Prerequisite ? `<p class="small muted">Prerequisite: ${esc(e.fields.Prerequisite)}</p>` : ''}<div class="txt rt">${renderDesc(featText(e))}</div>
       <button type="button" class="primary" data-feat="${esc(e.id)}" ${qual.ok || showAll ? '' : 'disabled'}>Take ${esc(e.name)}</button></details>`;
   // Grouped by category, each A to Z: the suggested feat (Ability Score Improvement) first, then the categories this
   // choice allows in their order, then the rest. Feats you don't qualify for stay in place, greyed.
@@ -1965,7 +2131,7 @@ async function abilityIncreaseDialog(e, rule) {
 
 async function chooseSkillsDialog(p, about, later) {
   const expertise = p.kind === 'expertise';
-  const all = expertise ? Object.entries(D.skills).filter(([, s]) => s.prof >= 1).map(([n]) => n) : (p.from || Object.keys(SKILLS));
+  const all = (expertise ? Object.entries(D.skills).filter(([, s]) => s.prof >= 1).map(([n]) => n) : [...(p.from || Object.keys(SKILLS))]).sort((a, b) => a.localeCompare(b));
   const taken = (n) => (expertise ? D.skills[n]?.prof === 2 : !!D.skills[n]?.prof);
   const skills = all.filter((n) => !taken(n));
   const need = p.tools ? p.count : Math.min(p.count, skills.length);
@@ -1991,12 +2157,12 @@ async function chooseSkillsDialog(p, about, later) {
 async function chooseOptionsDialog(p, about, later) {
   const have = new Set((CL().custom?.features || []).filter((f) => f.group === p.feature).map((f) => fold(f.name)));
   const again = (o) => /more than once|repeatable/i.test(o.text || '');
-  const opts = (p.options || []).filter((o) => !have.has(fold(o.name)) || again(o));
+  const opts = (p.options || []).filter((o) => !have.has(fold(o.name)) || again(o)).sort((a, b) => a.name.localeCompare(b.name));
   const totalLevel = (CL().levels || []).length;
   const cando = (o) => !o.prereq || !p.cls || L.optionLevelOk(o, p.cls, p.classLevel, totalLevel);
   const optRow = (o, i) => {
     const ok = cando(o);
-    return `<div class="opt-row ${ok ? '' : 'no'}"><input type="checkbox" data-op="${i}" aria-label="${esc(o.name)}" ${ok ? '' : 'disabled data-locked'}><details class="opt"><summary><span><b>${esc(o.name)}</b>${have.has(fold(o.name)) ? ' <span class="muted small">(again)</span>' : ''}${o.prereq ? `<span class="small ${ok ? 'muted' : 'warn-text'}" style="display:block">Prerequisite: ${esc(o.prereq)}</span>` : ''}${o.cost ? `<span class="small muted" style="display:block">Cost: ${esc(o.cost)}</span>` : ''}</span><span class="info" aria-hidden="true">i</span></summary><div class="txt">${esc(o.text || 'No description in your database.')}</div></details></div>`;
+    return `<div class="opt-row ${ok ? '' : 'no'}"><input type="checkbox" data-op="${i}" aria-label="${esc(o.name)}" ${ok ? '' : 'disabled data-locked'}><details class="opt"><summary><span><b>${esc(o.name)}</b>${have.has(fold(o.name)) ? ' <span class="muted small">(again)</span>' : ''}${o.prereq ? `<span class="small ${ok ? 'muted' : 'warn-text'}" style="display:block">Prerequisite: ${esc(o.prereq)}</span>` : ''}${o.cost ? `<span class="small muted" style="display:block">Cost: ${esc(o.cost)}</span>` : ''}</span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(o.text || 'No description in your database.')}</div></details></div>`;
   };
   const html = `${about}${opts.length ? `<p>Choose ${p.count}${have.size ? ` (you already have ${have.size})` : ''}. Tap a name to read it.</p><div class="choice">${opts.map(optRow).join('')}</div>${opts.some((o) => !cando(o)) ? '<p class="small muted">Greyed-out options need a higher level. Other prerequisites (a pact, a cantrip) are shown for you to check.</p>' : ''}` : `<p>Your database doesn't list the options for this, so write down what you chose (it goes on your Features).</p>`}
     <label class="small">Notes${opts.length ? ' (optional)' : ''}<textarea id="opNote" style="min-height:60px" placeholder="${opts.length ? '' : 'For example: Agonizing Blast, Pact of the Tome'}"></textarea></label>`;
@@ -2054,6 +2220,7 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
     const shown = all.filter((e) => (need[bucket(e)] > 0) && (!q || fold(e.name).includes(fold(q))));
     const byL = new Map();
     for (const e of shown) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
+    for (const xs of byL.values()) xs.sort((x, y) => x.name.localeCompare(y.name));
     return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) ? '' : 'open'}><summary><span class="t">${l ? `Level ${l}` : 'Cantrips'}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join('')}</details>`).join('') || '<p class="muted">No spells to choose.</p>';
   };
   const sync = (body) => {
@@ -2165,7 +2332,7 @@ function gearHtml() {
     const potion = r.magic && I.potionHealing(lib, it);
     return `<details data-side="it:${esc(it.id)}" class="item ${it.equipped ? 'on' : ''}"><summary><span class="nm"><b>${esc(it.name)}</b>${it.qty > 1 ? ` <span class="num">× ${it.qty}</span>` : ''}<span class="sub">${esc(bits.filter(Boolean).join(' · '))}</span></span>
       <span class="tags">${it.equipped ? '<span class="tag">equipped</span>' : ''}${r.needsAttunement ? `<span class="tag ${it.attuned ? '' : 'warn'}">${it.attuned ? 'attuned' : 'not attuned'}</span>` : ''}</span><span class="info" aria-hidden="true">i</span></summary>
-      <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text ? `<div class="txt">${esc(r.text)}</div>` : ''}
+      <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
       <div class="row wrap">
         ${wear(r) ? `<button data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}">${it.equipped ? 'Unequip' : 'Equip'}</button>` : ''}
         ${r.needsAttunement ? `<button data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}">${it.attuned ? 'End attunement' : 'Attune'}</button>` : ''}
@@ -2195,7 +2362,7 @@ async function addItemDialog(opts = {}) {
     return out.filter((x) => !q || fold(x.name).includes(fold(q))).slice(0, 120);
   };
   const html = () => pool().map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}</span></span><span class="info" aria-hidden="true">i</span></summary>
-      <div class="txt">${esc(x.entry ? (x.entry.text || '') : (x.rec.text || [x.rec.properties?.join(', '), x.rec.mastery ? 'Mastery: ' + x.rec.mastery : '', x.rec.strength ? 'Strength ' + x.rec.strength : '', x.rec.stealthDisadvantage ? 'Stealth Disadvantage' : ''].filter(Boolean).join(' · ')))}</div>
+      <div class="txt rt">${renderDesc(x.entry ? (x.entry.text || '') : (x.rec.text || [x.rec.properties?.join(', '), x.rec.mastery ? 'Mastery: ' + x.rec.mastery : '', x.rec.strength ? 'Strength ' + x.rec.strength : '', x.rec.stealthDisadvantage ? 'Stealth Disadvantage' : ''].filter(Boolean).join(' · ')))}</div>
       <div class="row"><label class="small">Qty <input type="number" min="1" value="${x.rec?.kind === 'ammunition' ? x.rec.amount || 1 : 1}" data-qty="${i}" style="width:70px"></label><button type="button" class="primary" data-addit="${i}">Add</button>${x.rec?.cost ? `<button type="button" data-buy="${i}">Buy (${esc(gpText(x.rec.cost * (x.rec.kind === 'ammunition' ? x.rec.amount || 1 : 1)))})</button>` : ''}</div></details>`).join('') || '<p class="muted">No matches.</p>';
   const cats = [['all', 'All'], ['weapon', 'Weapons'], ['armor', 'Armour'], ['gear', 'Gear'], ['tool', 'Tools'], ['magic', 'Magic items']];
   let current = [];
@@ -2255,9 +2422,10 @@ async function editItemDialog(id) {
   const v = await ask(id ? `Edit ${it.name}` : 'Your own item', `<label>Name <input id="ieName" value="${esc(it.name)}"></label>
     <div class="row"><label>Quantity <input id="ieQty" type="number" min="1" value="${it.qty || 1}" style="width:80px"></label><label>Weight each (lb) <input id="ieW" type="number" min="0" step="0.01" value="${it.weight ?? ''}" style="width:90px" placeholder="from table"></label><label>Magic bonus <select id="ieBonus"><option value="">none</option>${[1, 2, 3].map((n) => `<option value="${n}" ${+it.bonus === n ? 'selected' : ''}>+${n}</option>`).join('')}</select></label></div>
     <label>Works as (weapon or armour from the tables) <select id="ieBase"><option value="">–</option>${[...tables.weapons.values(), ...tables.armor.values()].map((w) => `<option ${it.base === w.name ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select></label>
+    <label>Description <span class="small muted">(what the item does; shown in its panel)</span><textarea id="ieDesc" style="min-height:90px">${esc(it.desc || '')}</textarea></label>
     <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || '')}</textarea></label>`, [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }]);
   if (!v) return;
-  const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim() };
+  const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim(), desc: $('#ieDesc').value.trim() };
   if (!id) { await apply(I.addItem(CL(), LB(), { ...patch, custom: !Q.mundane(tables, patch.name) && !LB().find('item', patch.name) ? true : undefined })); return; }
   await apply(I.updateItem(CL(), LB(), id, patch));
 }
@@ -2724,6 +2892,7 @@ async function runSync({ pullAll = false, quiet = true } = {}) {
     // Library updates the DM published for characters on this device (players only: the DM has the database).
     if (!state.dm) report.library = await pullLibraries(gh, folder);
     syncRun.status = 'ok'; syncRun.at = new Date().toISOString(); syncRun.msg = '';
+    for (const c of state.chars) markBackedUp(c);
     if (current || report.added.length || report.library) render(); else renderSaveState();
     if (report.merged.length) toast(`${report.merged.join(', ')}: changed here and on another device, so both were put together. The version from before is in History.`, 'warn', 7000);
     else if (report.taken.length && !quiet) toast(`Updated from GitHub: ${report.taken.join(', ')}`);
@@ -3002,8 +3171,8 @@ const TOOL_SUGGEST = {
 const toolGroups = (what) => {
   const parts = String(what || '').split(/\s*(?:,|\bor\b|\band\b)\s*/i).map((x) => fold(x).replace(/[’']/g, "'").trim()).filter(Boolean);
   const keys = Object.keys(TOOL_SUGGEST).filter((x) => parts.some((k) => k.replace(/s$/, '').includes(x.replace(/s$/, '')) || x.replace(/s$/, '').includes(k.replace(/s$/, ''))));
-  if (keys.length) return keys.map((k) => [k.replace(/^./, (m) => m.toUpperCase()).replace(/'/, '’'), TOOL_SUGGEST[k]]);
-  return [["Artisan’s tools", TOOL_SUGGEST["artisan's tools"]], ['Gaming sets', TOOL_SUGGEST['gaming set']], ['Musical instruments', TOOL_SUGGEST['musical instrument']], ['Other tools', ['Disguise Kit', 'Forgery Kit', 'Herbalism Kit', "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"]]];
+  if (keys.length) return keys.map((k) => [k.replace(/^./, (m) => m.toUpperCase()).replace(/'/, '’'), [...TOOL_SUGGEST[k]].sort()]);
+  return [["Artisan’s tools", [...TOOL_SUGGEST["artisan's tools"]].sort()], ['Gaming sets', [...TOOL_SUGGEST['gaming set']].sort()], ['Musical instruments', [...TOOL_SUGGEST['musical instrument']].sort()], ['Other tools', ['Disguise Kit', 'Forgery Kit', 'Herbalism Kit', "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"]]];
 };
 const dedupe = (list) => [...new Map(list.map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
 const bonusOf = (c, ab) => (c.abilities?.bonuses || []).filter((b) => b.ab === ab).reduce((t, b) => t + (+b.value || 0), 0);
@@ -3021,7 +3190,7 @@ async function newCharacterDialog() {
   state.tab = 'features'; $('#main').style.display = ''; render();
   if (state.dm || books) await sourcesDialog({ fresh: true });
   // The basics, step by step; spells, feats, Expertise and the like are flagged on the sheet to do in any order.
-  await resolveAll({ kinds: ['class0', 'subclass', 'background', 'species', 'abilities', 'languages', 'skills', 'tools', 'equipment', 'castability'] });
+  await resolveAll({ kinds: ['class0', 'subclass', 'background', 'species', 'abilities', 'languages', 'skills', 'tools', 'equipment', 'castability'], onBack: () => sourcesDialog({ fresh: true }) });
   const left = CL().pending || [];
   if (left.length && !left.some((x) => x.build)) {
     const v = await ask(`${esc(CL().name)} is ready to play`, `<p>Still to choose, flagged under <b>Choices to make</b> on your sheet:</p><ul class="changes">${pendingFlags(left).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`,
@@ -3039,18 +3208,21 @@ const fieldsHtml = (e, keys) => `<dl class="kv small">${keys.filter((k) => e.fie
 
 async function pickEntryDialog(title, intro, list, detail, pickLabel, later) {
   let q = '';
+  list = [...list].sort((a, b) => a.name.localeCompare(b.name));
   const html = () => entryListHtml(list.filter((e) => !q || fold(e.name).includes(fold(q))), detail, pickLabel);
   const v = await ask(title, `${intro}<input id="peQ" type="search" placeholder="Search" aria-label="Search"><div id="peList" class="choice">${html()}</div>`, later, {
     onOpen: (body) => body.querySelector('#peQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#peList').innerHTML = html(); }),
-    onBody: (ev, finish) => { const b = ev.target.closest('[data-pick]'); if (b) finish('pick:' + b.dataset.pick); },
+    onBody: (ev, finish) => { const b = ev.target.closest('[data-pick]'); if (b) finish('pick:' + b.dataset.pick); if (ev.target.closest('[data-custom]')) finish('custom'); },
   });
   return v && v.startsWith('pick:') ? LB().byId(v.slice(5)) : (v || 'later');
 }
 
 async function chooseBackgroundDialog(p, about, later) {
   const lib = LB();
-  const e = await pickEntryDialog(p.title, `<p class="small muted">Your background gives ability score increases, an Origin feat, two skills and a tool.</p>`,
-    dedupe(lib.all('background').filter(allowed)), (x) => fieldsHtml(x, ['Ability Scores', 'Feat', 'Skill Proficiencies', 'Tool Proficiencies', 'Equipment']) + (x.text ? `<div class="txt">${esc(x.text)}</div>` : ''), 'Choose', later);
+  let e = await pickEntryDialog(p.title, `<p class="small muted">Your background gives ability score increases, an Origin feat, two skills and a tool.</p><p><button type="button" data-custom>✎ Make a custom background</button> <span class="small muted">with your DM's agreement</span></p>`,
+    dedupe(lib.all('background').filter(allowed)), (x) => fieldsHtml(x, ['Ability Scores', 'Feat', 'Skill Proficiencies', 'Tool Proficiencies', 'Equipment']) + (x.text ? `<div class="txt rt">${renderDesc(x.text)}</div>` : ''), 'Choose', later);
+  let custom = null;
+  if (e === 'custom') { custom = await customBackgroundDialog(); if (!custom) return chooseBackgroundDialog(p, about, later); e = custom; }
   if (typeof e === 'string') return e;
   const abs = B.backgroundAbilities(e);
   let inc = [];
@@ -3067,12 +3239,39 @@ async function chooseBackgroundDialog(p, about, later) {
       inc = a === b ? [{ ab: a, value: 2 }, { ab: abs.find((x) => x !== a), value: 1 }] : [{ ab: a, value: 2 }, { ab: b, value: 1 }];
     }
   }
-  const r = B.chooseBackground(CL(), lib, e.name, inc);
+  const r = B.chooseBackground(CL(), lib, e.name, inc, custom);
   await apply({ character: r.character, events: [] }, { snapshot: `Before choosing ${e.name}` });
   toast(`${e.name}: ${inc.map((x) => `${x.ab} +${x.value}`).join(', ')}${r.feat ? ` · ${r.feat}` : ''}`, '', 5000);
   return 'done';
 }
 
+/* A custom background, as every 2024 background is made: three ability scores, an Origin feat, two skills,
+   a tool, 50 GP. Nothing in the database describes making one, so it's marked as needing the DM's say-so. */
+async function customBackgroundDialog() {
+  const lib = LB();
+  const feats = dedupe(lib.all('feat').filter(allowed).filter((x) => /origin/i.test(x.fields?.Category || '')));
+  const tools = toolGroups('').flatMap(([, l]) => l).sort();
+  const v = await ask('Custom background', `<p class="small">The 2024 backgrounds all follow one pattern; build yours the same way. <b>Check with your DM first</b>: your database has no rule for custom backgrounds.</p>
+    <label>Name <input id="cbName" placeholder="For example: Ship's Cook"></label>
+    <p><b>Ability scores</b> <span class="small muted">(pick 3; you then increase them +2/+1 or +1/+1/+1)</span></p><div class="choice cols">${ABILITIES.map((a) => `<label class="row"><input type="checkbox" data-cb-ab="${a}"> ${ABILITY_NAMES[a]}</label>`).join('')}</div>
+    <label>Origin feat <select id="cbFeat">${feats.map((f) => `<option>${esc(f.name)}</option>`).join('')}</select></label>
+    <p><b>Skills</b> <span class="small muted">(pick 2)</span></p><div class="choice cols">${Object.keys(SKILLS).sort().map((n) => `<label class="row"><input type="checkbox" data-cb-sk="${esc(n)}"> ${esc(n)}</label>`).join('')}</div>
+    <label>Tool <select id="cbTool"><option value="">None</option>${tools.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>
+    <label>Story <span class="small muted">(optional)</span><textarea id="cbText" rows="3"></textarea></label>
+    <p class="small muted">Equipment: 50 GP to spend, as every background's option B.</p>`,
+  [{ label: 'Back', value: null }, { label: 'Use this background', value: 'ok', kind: 'primary' }], {
+    onOpen: (b) => b.addEventListener('change', () => {
+      const lim = (sel, n) => { const xs = [...b.querySelectorAll(sel)]; const k = xs.filter((x) => x.checked).length; xs.forEach((x) => { x.disabled = !x.checked && k >= n; }); };
+      lim('[data-cb-ab]', 3); lim('[data-cb-sk]', 2);
+    }),
+  });
+  if (v !== 'ok') return null;
+  const abilities = [...document.querySelectorAll('[data-cb-ab]:checked')].map((x) => x.dataset.cbAb);
+  const skills = [...document.querySelectorAll('[data-cb-sk]:checked')].map((x) => x.dataset.cbSk);
+  const name = $('#cbName').value.trim() || 'Custom background';
+  if (abilities.length !== 3 || skills.length !== 2) { await ask('Not finished', `<p>Pick exactly 3 ability scores and 2 skills (you picked ${abilities.length} and ${skills.length}).</p>`); return customBackgroundDialog(); }
+  return B.customBackground({ name, abilities, feat: $('#cbFeat').value, skills, tool: $('#cbTool').value, text: $('#cbText').value.trim() });
+}
 async function chooseSpeciesDialog(p, about, later) {
   const lib = LB();
   const e = await pickEntryDialog(p.title, '', dedupe(lib.all('species').filter(allowed)),
@@ -3143,8 +3342,8 @@ async function languagesDialog(p, about, later) {
   const box = (n) => `<label class="row"><input type="checkbox" data-lang="${esc(n)}" ${have.has(fold(n)) ? 'checked disabled' : ''}> ${esc(n)}</label>`;
   const picked = () => [...document.querySelectorAll('#dlgBody [data-lang]:checked:not([disabled])')].map((x) => x.dataset.lang);
   const others = () => String($('#lgOther')?.value || '').split(/,|\n/).map((x) => x.trim()).filter(Boolean);
-  const v = await ask(p.title, `<p>You know Common and ${p.count} more. Standard languages:</p><div class="choice cols">${B.STANDARD_LANGUAGES.map(box).join('')}</div>
-    <details><summary>Rare languages (with your DM’s say-so)</summary><div class="choice cols">${B.RARE_LANGUAGES.map(box).join('')}</div></details>
+  const v = await ask(p.title, `<p>You know Common and ${p.count} more. Standard languages:</p><div class="choice cols">${[...B.STANDARD_LANGUAGES].sort().map(box).join('')}</div>
+    <details><summary>Rare languages (with your DM’s say-so)</summary><div class="choice cols">${[...B.RARE_LANGUAGES].sort().map(box).join('')}</div></details>
     <label class="small">Other<input id="lgOther" placeholder="For example a language from your setting"></label>`, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => { const upd = () => { const n = picked().length + others().length; body.querySelectorAll('[data-lang]:not([data-had])').forEach((x) => { if (!have.has(fold(x.dataset.lang))) x.disabled = !x.checked && n >= p.count; }); }; body.addEventListener('change', upd); body.addEventListener('input', upd); },
   });
@@ -3175,18 +3374,35 @@ async function chooseToolsDialog(p, about, later, g = [p]) {
 
 async function pickSpellsDialog(p, about, later) {
   const lib = LB(), have = new Set((CL().spells || []).map((s) => fold(s.name)));
-  const lists = (p.lists || []).filter(Boolean);
+  // A feat that offers several lists (Magic Initiate): the list is chosen once, here, and kept for its other picks.
+  const live = () => (CL().pending || []).find((x) => x.id === p.id) || p;
+  const chosenList = () => CL().featLists?.[p.feature] || null;
+  let lists = (live().lists || []).filter(Boolean);
+  const offer = p.chooseList ? (p.lists || []).filter(Boolean) : [];
+  if (p.chooseList && chosenList()) lists = [chosenList()];
   let q = '', all = false;
   const pool = () => {
+    if (p.chooseList && !chosenList() && !all) return [];
     let src = lists.length && !all ? lists.flatMap((k) => classSpellList(lib, k, 9)) : lib.all('spell');
     if (p.level !== null && p.level !== undefined) src = src.filter((e) => P.spellLevel(e) === p.level);
     if (p.school && !all) src = src.filter((e) => new RegExp(p.school, 'i').test(`${e.fields?.School || ''} ${e.fields?.Level || ''} ${(e.tags || []).join(' ')}`));
     if (q) src = src.filter((e) => fold(e.name).includes(fold(q)));
-    return dedupe(src).slice(0, 150);
+    return dedupe(src).sort((x, y) => P.spellLevel(x) - P.spellLevel(y) || x.name.localeCompare(y.name)).slice(0, 200);
   };
-  const html = () => pool().map((e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? 'disabled' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}${have.has(fold(e.name)) ? ' · you have it' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt">${esc(featText(e) || 'No description.')}</div></details></div>`).join('') || '<p class="muted">No matches.</p>';
+  const html = () => {
+    const list = pool();
+    if (p.chooseList && !chosenList() && !all) return '<p class="muted">Choose a spell list above first.</p>';
+    const byL = new Map(); for (const e of list) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
+    const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? 'disabled' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}${have.has(fold(e.name)) ? ' · you have it' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || 'No description.')}</div></details></div>`;
+    return [...byL.entries()].map(([l, xs]) => (byL.size > 1 ? `<h4 class="ps-h">${l ? `Level ${l}` : 'Cantrips'}</h4>` : '') + xs.map(row).join('')).join('') || '<p class="muted">No matches.</p>';
+  };
+  const listBar = () => {
+    if (!offer.length) return p.listFixed ? `<p class="small banner">${esc(p.feature)} (${esc(p.listFixed)}) comes from your background, so the list is <b>${esc(p.listFixed)}</b>. Taken as a feat later, you choose the list yourself.</p>` : '';
+    const cur = chosenList();
+    return `<div class="fl-pick${cur ? '' : ' need'}"><span class="fl-t">Spell list for ${esc(p.feature)}</span><div class="seg">${offer.map((k) => `<button type="button" data-fl="${esc(k)}" aria-pressed="${cur === k}">${esc(k)}</button>`).join('')}</div>${cur ? `<span class="small muted">Its other spells come from the ${esc(cur)} list too.</span>` : '<span class="small">Choose one: every spell from this feat comes from it.</span>'}</div>`;
+  };
   const chosen = new Set();
-  const v = await ask(p.title, `${about}<p>Choose ${p.count}${lists.length ? ` from the ${esc(lists.join(' / '))} list` : ''}${p.school ? ` (${esc(p.school)})` : ''}.</p>
+  const v = await ask(p.title, `${about}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(' / '))}</b> list` : ''}${p.school ? ` (${esc(p.school)})` : ''}.</p>
     <input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells"><label class="row small"><input type="checkbox" id="psAll"> Show spells from every list</label>
     <div id="psList" class="choice">${html()}</div>`, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => {
@@ -3195,6 +3411,15 @@ async function pickSpellsDialog(p, about, later) {
       body.querySelector('#psQ').addEventListener('input', (e) => { q = e.target.value; redraw(); });
       body.querySelector('#psAll').addEventListener('change', (e) => { all = e.target.checked; redraw(); });
       body.addEventListener('change', (e) => { const x = e.target.closest('[data-sp]'); if (!x) return; if (x.checked) chosen.add(x.dataset.sp); else chosen.delete(x.dataset.sp); sync(); });
+      body.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-fl]'); if (!b) return;
+        e.preventDefault();
+        await apply(L.chooseFeatList(CL(), p.feature, b.dataset.fl));
+        lists = [b.dataset.fl]; chosen.clear();
+        body.querySelector('#flBar').innerHTML = listBar();
+        body.querySelector('#psWhat').innerHTML = `Choose ${p.count} from the <b>${esc(b.dataset.fl)}</b> list.`;
+        redraw();
+      });
     },
   });
   if (v !== 'ok') return v || 'later';
@@ -3295,7 +3520,7 @@ async function importCharacter() {
       ? `<p>${esc(c.name)} is already on this device. Replace it with the version your DM sent? If you've played since, choose <b>Keep mine</b>: the DM's library is added either way. The current one is kept in History.</p>`
       : `<p>${esc(c.name)} is already on this device. Replace it with the version from the file? The current one is kept in History.</p>`, [{ label: parsed.kind === 'export' ? 'Keep mine' : 'Keep current', value: false }, { label: 'Replace', value: true, kind: 'primary' }]))) { if (parsed.kind === 'export') { toast('Kept your character; library updated'); render(); } continue; }
     if (existing) await Store.snapshot(existing, 'Before import');
-    state.char = c; await persist({ keepTime: parsed.kind === 'export' }); await Store.snapshot(c, 'Imported from ' + f.name);
+    state.char = c; await persist({ keepTime: parsed.kind === 'export' }); await Store.snapshot(c, 'Imported from ' + f.name); markBackedUp(state.char); renderSaveState();
     last = c;
     if (c.migrationNotes?.length) toast(`${c.name}: ${c.migrationNotes.join(' ')}`, 'warn', 9000);
   }
@@ -3358,6 +3583,12 @@ async function boot() {
   state.char = state.chars.find((c) => c.id === last) || state.chars[0] || null;
   state.savedAt = state.char?.savedAt || null;
   document.addEventListener('click', onClick);
+  document.addEventListener('pointerdown', onOutside, true);
+  document.addEventListener('click', (ev) => { const a = ev.target.closest('[data-ap^="sp"]'); if (a && !a.closest('#dlgBody')) { setAppearance(a.dataset.ap); syncSpacingUi(); } });
+  // Before leaving: browsers show their own "Leave site?" box (they don't allow our wording); it shows when
+  // this character has changes that aren't on GitHub or in a downloaded copy. Sync is started straight away too.
+  addEventListener('beforeunload', (ev) => { if (!unsaved()) return; if (syncOn()) runSync(); ev.preventDefault(); ev.returnValue = ''; });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && syncOn() && unsaved()) runSync(); });
   document.addEventListener('input', onInput);
   document.addEventListener('change', onChange);
   initDragSort();

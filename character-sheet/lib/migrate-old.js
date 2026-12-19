@@ -162,7 +162,9 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
     const sub = String(it.subtype || '').replace(/^Armor\s*\((.*)\)$/i, '$1').replace(/\s*\(.*$/, '').trim();
     const baseRec = tables ? (mundane(tables, `${sub} (${name})`) || mundane(tables, sub) || (!inDb ? mundane(tables, name) : null)) : null;
     const plainNotes = it.notes && !/\u00b7/.test(it.notes) ? String(it.notes) : '';
-    const desc = !inDb && !baseRec && it.desc ? String(it.desc) : '';
+    // The old sheet's description is kept unless the database has this very item (then its text is shown):
+    // a homebrew "Dream Saber" built on a Scimitar keeps its own words.
+    const desc = !inDb && it.desc ? String(it.desc).trim() : '';
     const out = {
       id: 'old-' + n, name, qty: Math.max(1, parseInt(it.qty, 10) || 1),
       equipped: !!it.equipped || it.attune === 'attuned', attuned: it.attune === 'attuned',
@@ -177,7 +179,8 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
     if (!inDb && !baseRec) out.custom = true;
     const w = /([\d.]+)\s*lb/.exec(it.weight || '');
     if (out.custom && w) out.weight = +w[1] / out.qty;
-    const note = [out.notes, plainNotes, desc].filter(Boolean).join('\n');
+    if (desc) out.desc = desc;
+    const note = [out.notes, plainNotes].filter(Boolean).join('\n');
     if (note) out.notes = note;
     if (+it.maxCharges) {
       const t = (old.trackers || []).find((x) => /^item_charges_/.test(x.key || '') && fold(x.label || '').startsWith(fold(name)));

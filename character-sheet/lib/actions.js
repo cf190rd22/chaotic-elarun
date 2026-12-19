@@ -67,12 +67,14 @@ function trackerFor(trackers, name) {
 
 /** The player's choices, starting from the old sheet's when there are none yet. */
 export function actionPrefs(c) {
-  if (c.actionPrefs) return c.actionPrefs;
-  const p = { starred: [], group: {}, hidden: [], modes: {}, custom: [] };
+  // Before the star and the Quick ref dot were separate, a star put a row in Quick ref: keep those there.
+  if (c.actionPrefs) return c.actionPrefs.quick ? c.actionPrefs : { ...c.actionPrefs, quick: [...(c.actionPrefs.starred || [])] };
+  const p = { starred: [], quick: [], group: {}, hidden: [], modes: {}, custom: [] };
   for (const a of c.legacy?.actions || []) {
     const kind = a.kind === 'spell' ? 's' : a.kind === 'item' ? 'i' : a.kind === 'weapon' ? 'w' : 'f';
     const key = keyOf(kind, cleanName(a._libName || a.name));
-    if ([a.fav, a._flag].some((x) => x === true || x === 'True')) p.starred.push(key);   // old Quick ref
+    if (a.fav === true || a.fav === 'True') p.starred.push(key);        // old ★: sorted first
+    if (a._flag === true || a._flag === 'True') p.quick.push(key);     // old red dot: Quick ref
     if (kind === 'f' && a.atype) p.group[key] = a.atype === 'feature' ? 'additional' : a.atype;
     if (a._modeLabel) p.modes[key] = { label: a._modeLabel, ac: +a._modeAcBonus || 0, attack: +a._modeAttackBonus || 0, damage: +a._modeDmgBonus || 0, saveDc: +a._modeDcBonus || 0, notes: a._modeNotes || '', ...(a._modeDuration === 'turn' ? { duration: 'turn' } : {}) };
   }
@@ -102,7 +104,7 @@ export function actionRows(c, lib, d) {
     if (seen.has(r.key)) return;
     seen.add(r.key);
     const group = prefs.group[r.key] || r.group || 'other';
-    rows.push({ ...r, group, starred: prefs.starred.includes(r.key), hidden: prefs.hidden.includes(r.key), mode: prefs.modes[r.key] || null, modeOn: (c.play?.activeModes || []).includes(r.key) });
+    rows.push({ ...r, group, starred: prefs.starred.includes(r.key), quick: prefs.quick.includes(r.key), hidden: prefs.hidden.includes(r.key), mode: prefs.modes[r.key] || null, modeOn: (c.play?.activeModes || []).includes(r.key) });
   };
 
   // Weapons.
@@ -113,7 +115,7 @@ export function actionRows(c, lib, d) {
   // Spells: cantrips and prepared ones (always-prepared and free casts too).
   for (const s of characterSpells(c, lib)) {
     if (!(s.level === 0 || s.prepared || s.always || s.free || s.single)) continue;
-    const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.from);
+    const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
     const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0);
     add({ key: keyOf('s', s.name), kind: 'spell', tag: ORD[s.level] || `L${s.level}`, name: s.name, group: economyOf('', f['Casting Time']) || 'action',
       range: f.Range || '', hit: spellHit(e, cast), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
@@ -137,7 +139,7 @@ export function actionRows(c, lib, d) {
     const key = keyOf('f', cleanName(f.name));
     const tr = trackerFor(d.trackers, f.name);
     const eco = economyOf(f.text);
-    const wanted = eco || tr || prefs.group[key] || prefs.starred.includes(key) || prefs.modes[key];
+    const wanted = eco || tr || prefs.group[key] || prefs.starred.includes(key) || prefs.quick.includes(key) || prefs.modes[key];
     if (!wanted || /^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
     add({ key, kind: 'feature', tag: 'Feature', name: cleanName(f.name), group: eco || 'other', range: '', hit: null, effects: [], comp: '', text: f.text, from: f.from, tracker: tr });
   }
@@ -173,6 +175,7 @@ export function actionRows(c, lib, d) {
 /* ----- the player's choices (each returns { character, events }) ----- */
 const withPrefs = (c, fn) => { const next = JSON.parse(JSON.stringify(c)); next.actionPrefs = JSON.parse(JSON.stringify(actionPrefs(c))); fn(next.actionPrefs, next); return { character: next, events: [] }; };
 export const toggleStar = (c, key) => withPrefs(c, (p) => { p.starred = p.starred.includes(key) ? p.starred.filter((k) => k !== key) : [...p.starred, key]; });
+export const toggleQuick = (c, key) => withPrefs(c, (p) => { p.quick = p.quick.includes(key) ? p.quick.filter((k) => k !== key) : [...p.quick, key]; });
 export const setGroup = (c, key, group) => withPrefs(c, (p) => { if (group === 'hidden') { if (!p.hidden.includes(key)) p.hidden.push(key); } else { p.hidden = p.hidden.filter((k) => k !== key); if (group) p.group[key] = group; else delete p.group[key]; } });
 export const setMode = (c, key, mode) => withPrefs(c, (p, next) => { if (mode) p.modes[key] = mode; else { delete p.modes[key]; if (next.play) next.play.activeModes = (next.play.activeModes || []).filter((k) => k !== key); } });
 export function toggleMode(c, key) {
@@ -184,7 +187,7 @@ export function toggleMode(c, key) {
   return { character: next, events: [] };
 }
 export const addCustom = (c, a) => withPrefs(c, (p) => { p.custom = [...(p.custom || []), { ...a, key: a.key || `c:${Date.now().toString(36)}` }]; });
-export const removeCustom = (c, key) => withPrefs(c, (p) => { p.custom = (p.custom || []).filter((a) => a.key !== key); p.starred = p.starred.filter((k) => k !== key); });
+export const removeCustom = (c, key) => withPrefs(c, (p) => { p.custom = (p.custom || []).filter((a) => a.key !== key); p.starred = p.starred.filter((k) => k !== key); p.quick = p.quick.filter((k) => k !== key); });
 
 /** Keys of modes set to last one turn (switched off by the Turn button). */
 export const turnModeKeys = (c) => Object.entries(actionPrefs(c).modes).filter(([, m]) => m && m.duration === 'turn').map(([k]) => k);

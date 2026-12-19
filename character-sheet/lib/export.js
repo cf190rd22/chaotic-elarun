@@ -102,6 +102,7 @@ export function buildExport(c, lib, opts = {}) {
   const add = (e, why) => { if (e && !picked.has(e.id)) picked.set(e.id, { e, why }); };
   for (const e of lib.all()) if (PLAYER_TYPES.includes(e.type) && sources.some((s) => sameSource(s, e.source || ''))) add(e, 'book');
   for (const e of usedEntries(c, lib)) add(e, 'used');
+  for (const e of lib.all('rule')) add(e, 'rules');   // the conditions, for the info buttons
 
   const monsters = lib.all('monster');
   const byName = new Map(monsters.map((m) => [fold(m.name), m]));

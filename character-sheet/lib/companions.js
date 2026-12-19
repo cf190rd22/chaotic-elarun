@@ -249,3 +249,22 @@ export function companionOptions(c, lib, d) {
   }
   return out;
 }
+
+/** Put a companion before or after another (drag to reorder), or move it up (-1) / down (+1). */
+export function placeCompanion(c, id, targetId, after = false) {
+  const next = clone(c);
+  const list = next.companions || [];
+  const i = list.findIndex((x) => x.id === id);
+  if (i < 0 || id === targetId) return { character: c, events: [] };
+  const [it] = list.splice(i, 1);
+  let j = list.findIndex((x) => x.id === targetId);
+  if (j < 0) j = list.length; else if (after) j++;
+  list.splice(j, 0, it);
+  return { character: next, events: [] };
+}
+export function moveCompanion(c, id, dir) {
+  const list = c.companions || [];
+  const i = list.findIndex((x) => x.id === id), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return { character: c, events: [] };
+  return placeCompanion(c, id, list[j].id, dir > 0);
+}

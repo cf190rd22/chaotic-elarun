@@ -47,6 +47,44 @@ export function moveTracker(c, key, dir) {
   return ok(next);
 }
 
+/**
+ * Drag and drop: put a tracker before or after another, and into that tracker's category; with no
+ * target it goes to the end of `category` (dropped on a category's heading). category null = Other.
+ */
+export function placeTracker(c, key, targetKey, after = false, category) {
+  const next = clone(c);
+  const list = next.trackers || [];
+  const i = list.findIndex((x) => x.key === key);
+  if (i < 0 || key === targetKey) return ok(c);
+  const [t] = list.splice(i, 1);
+  const target = targetKey ? list.find((x) => x.key === targetKey) : null;
+  t.category = target ? (target.category ?? null) : (category ?? null);
+  let j;
+  if (target) j = list.indexOf(target) + (after ? 1 : 0);
+  else { const same = list.map((x, k) => (String(x.category ?? '') === String(t.category ?? '') ? k : -1)).filter((k) => k >= 0); j = same.length ? same[same.length - 1] + 1 : list.length; }
+  list.splice(j, 0, t);
+  return ok(next);
+}
+
+/** Move a category up (-1) or down (+1), or before/after another (drag). */
+export function placeCategory(c, id, targetId, after = false) {
+  const next = clone(c);
+  const list = next.trackerCats || [];
+  const i = list.findIndex((x) => String(x.id) === String(id));
+  if (i < 0 || String(id) === String(targetId)) return ok(c);
+  const [k] = list.splice(i, 1);
+  let j = list.findIndex((x) => String(x.id) === String(targetId));
+  if (j < 0) j = list.length; else if (after) j++;
+  list.splice(j, 0, k);
+  return ok(next);
+}
+export function moveCategory(c, id, dir) {
+  const list = c.trackerCats || [];
+  const i = list.findIndex((x) => String(x.id) === String(id)), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return ok(c);
+  return placeCategory(c, id, list[j].id, dir > 0);
+}
+
 export function addCategory(c, name) {
   const next = clone(c);
   const id = 'cat-' + Date.now().toString(36);

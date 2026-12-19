@@ -280,3 +280,14 @@ test('Adv / Disadv stays on until changed or End battle; New turn switches off t
   assert.deepEqual(e.play.activeModes, []);
   assert.equal(P.setInitAdv(c, true).character.play.initAdv, true);
 });
+
+import { canRitual } from '../lib/spells.js';
+test('ritual casting: prepared spells only, except a Wizard spellbook and Ritual Caster', () => {
+  const d = { classes: [{ cls: 'Bard', level: 5 }] };
+  assert.equal(canRitual({}, d, { ritual: true, level: 1, prepared: true, from: 'Bard' }), true);
+  assert.equal(canRitual({}, d, { ritual: true, level: 1, prepared: false, from: 'Bard' }), false);
+  assert.equal(canRitual({}, d, { ritual: false, level: 1, prepared: true, from: 'Bard' }), false);
+  assert.equal(canRitual({}, { classes: [{ cls: 'Wizard', level: 3 }] }, { ritual: true, level: 1, prepared: false, from: 'Wizard' }), true);
+  assert.equal(canRitual({}, d, { ritual: true, level: 1, prepared: false, from: 'Ritual Caster' }), true);
+  assert.equal(canRitual({}, d, { ritual: true, level: 1, always: true, from: 'Bard' }), true);
+});

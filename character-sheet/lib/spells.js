@@ -1,0 +1,45 @@
+/* Spells for the sheet: the character's own list resolved against the database, class spell
+   lists read from the database's "Classes" field, and how many can be prepared. */
+import { resolve } from './engine.js';
+import { spellLevel, isConcentration, isRitual } from './play.js';
+import { fold } from './text.js';
+
+/** The character's spells with their database entry (or their own copy), sorted by level then name. */
+export function characterSpells(c, lib) {
+  return (c.spells || []).map((s, index) => {
+    const entry = resolve(c, lib, 'spell', s.name).entry || s.data || null;
+    return {
+      ...s, index, entry, missing: !entry,
+      level: spellLevel(entry || s), concentration: isConcentration(entry || s), ritual: isRitual(entry),
+    };
+  }).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+}
+
+/** Spells on a class's list in the database, up to a spell level. */
+export function classSpellList(lib, cls, maxLevel = 9) {
+  const want = fold(cls).trim();
+  return lib.all('spell').filter((e) => String(e.fields?.Classes || '').split(/\s*,\s*/).some((x) => fold(x).trim() === want) && spellLevel(e) <= maxLevel)
+    .sort((a, b) => spellLevel(a) - spellLevel(b) || a.name.localeCompare(b.name));
+}
+
+/** Highest spell level a class can cast at its level (from slots or Pact Magic). */
+export function maxSpellLevel(d) {
+  return Math.max(d.slots.length, d.pact ? d.pact.level : 0);
+}
+
+/** Cantrips and prepared spells allowed per class, read from the class table columns. */
+export function prepLimits(d) {
+  const out = {};
+  for (const [cls, cols] of Object.entries(d.columns)) {
+    const get = (re) => { const k = Object.keys(cols).find((h) => re.test(h)); return k ? parseInt(cols[k], 10) || 0 : null; };
+    const prepared = get(/^prepared spells$/i), cantrips = get(/^cantrips( known)?$/i);
+    if (prepared !== null || cantrips !== null) out[cls] = { prepared, cantrips };
+  }
+  return out;
+}
+
+/** How many of a class's spells are prepared now: { cantrips, prepared } (always-prepared spells don't count). */
+export function prepCounts(list, cls) {
+  const mine = list.filter((s) => fold(s.from || '').trim() === fold(cls).trim() && s.prepared && !s.always);
+  return { cantrips: mine.filter((s) => s.level === 0).length, prepared: mine.filter((s) => s.level > 0).length };
+}

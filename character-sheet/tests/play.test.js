@@ -215,3 +215,36 @@ test('play actions never change the character passed in', () => {
   P.damage(c, spellLib, 5); P.longRest(c, spellLib); P.setTempHp(c, 3); P.toggleCondition(c, 'Prone');
   assert.equal(JSON.stringify(c), before);
 });
+
+test('single-use spells: cast once without a slot, back on a long rest', () => {
+  let c = make(['Singer', 'Singer', 'Singer']);
+  c.spells = [{ name: 'Hold Still', from: 'Feat', prepared: true, single: { used: false } }];
+  const r = P.castSpell(c, spellLib, 0, { single: true });
+  assert.equal(r.character.spells[0].single.used, true);
+  assert.deepEqual(r.character.play.slotsUsed || {}, {});
+  assert.equal(r.character.play.concentration.spell, 'Hold Still');
+  assert.equal(P.castSpell(r.character, spellLib, 0, { single: true }).events[0].type, 'blocked');
+  assert.equal(P.longRest(r.character, spellLib).character.spells[0].single.used, false);
+});
+
+test('damage while stable restarts death saves; setting HP above 0 clears dead and stable', () => {
+  let c = make(['Singer']);
+  c = P.damage(c, spellLib, 10).character;
+  assert.equal(hp(c), 0);
+  for (let i = 0; i < 3; i++) c = P.deathSaveRoll(c, spellLib, 15).character;
+  assert.equal(c.play.stable, true);
+  c = P.damage(c, spellLib, 1).character;
+  assert.equal(c.play.stable, false);
+  assert.equal(c.play.deathSaves.fail, 1);
+  c = P.damage(c, spellLib, 1, { crit: true }).character;
+  assert.equal(c.play.dead, true);
+  c = P.setHp(c, spellLib, 5).character;
+  assert.equal(c.play.dead, false);
+  assert.equal(hp(c), 5);
+});
+
+test('exhaustion 6 is death; lowering it again undoes that death', () => {
+  let c = P.setExhaustion(make(['Singer']), 6).character;
+  assert.equal(c.play.dead, true);
+  assert.equal(P.setExhaustion(c, 5).character.play.dead, false);
+});

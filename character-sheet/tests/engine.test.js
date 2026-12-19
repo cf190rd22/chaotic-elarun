@@ -202,3 +202,17 @@ test('uses and text helpers behave as in the DM database', () => {
   assert.equal(l.gap[0], true);
   assert.equal(fold("Tasha’s"), 'tashas');
 });
+
+test('old-sheet HP is used while a class is missing, then the sheet asks which to keep', () => {
+  let c = newCharacter({ name: 'H' });
+  c.abilities.base = { STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10 };
+  c = addLevel(c, lib, 'Singer').character;
+  c.levels.push({ cls: 'Homebrew Knight', hp: { method: 'avg' } });
+  c.hpFromOldSheet = 30;
+  let d = derive(c, lib);
+  assert.equal(d.hpMax, 30);
+  assert.equal(d.hpCheck, null);
+  c.levels.pop();                                   // as if the class were now known
+  d = derive(c, lib);
+  assert.deepEqual(d.hpCheck, { oldSheet: 30, calculated: d.hpMax });
+});

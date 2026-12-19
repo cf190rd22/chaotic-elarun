@@ -1,6 +1,14 @@
-# Character sheet (new) - core
+# Character sheet (new)
 
-The player-facing character sheet is being rebuilt here. This folder holds the **core** so far: no screens yet.
+The player-facing character sheet is being rebuilt here. So far: the rules core and the **play screen**
+(`index.html`). Building and levelling screens, GitHub sync and the party panel come next.
+
+Open `index.html` from a web server (GitHub Pages, or `python3 -m http.server` in the repository root), then:
+1. **Load library**: a saved copy of the DM database (or its JSON export). Only player content is kept.
+2. **Import character**: an old sheet file such as `../lemmy.json`, or a file saved from this sheet.
+
+Everything is saved on the device straight away (IndexedDB), works offline, and keeps a **History** of
+earlier versions (before rests, imports, restores and other big changes; the last 50 per character).
 
 The DM database is the source of all game content. This code **only reads** it and never changes it.
 
@@ -12,6 +20,10 @@ The DM database is the source of all game content. This code **only reads** it a
 | `lib/formula.js` | Tracker formulas (`CHA`, `LVL*5`, `LVL>=6?3:2`, `TIER(...)`), read safely and giving the same results as the old sheet |
 | `lib/migrate-old.js` | Reads a character from the old sheet's files into the new record (old data kept under `legacy`) |
 | `lib/text.js`, `lib/uses.js` | Text clean-up and limited-use helpers, copied from the DM database |
+| `lib/play.js` | Play actions: damage, healing, temporary HP, death saves, casting, slots, concentration, trackers, hit dice, rests, conditions, exhaustion |
+| `lib/spells.js` | The character's spells resolved against the database; class spell lists; prepared limits |
+| `lib/store.js`, `lib/dice.js` | Local saving with history; dice |
+| `app/main.js`, `app.css`, `index.html` | The play screen (phone, tablet and laptop layouts; light and dark) |
 | `tools/compare-old.mjs` | Report: old sheet values against the new engine |
 
 ## Tests

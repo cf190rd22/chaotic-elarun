@@ -34,13 +34,14 @@ export function damage(c, lib, amount, { crit = false } = {}) {
   if (temp > 0) { const a = Math.min(temp, rest); p.temp = temp - a; rest -= a; }
 
   if (hpBefore === 0) {
+    p.stable = false;   // damage while stable starts the death saves again
     // Already at 0: damage is a death save failure (two on a critical hit), or death if it is massive.
     if (rest >= d.hpMax) { p.dead = true; events.push({ type: 'dead', reason: 'massive damage' }); }
     else if (rest > 0) addFail(p, crit ? 2 : 1, events);
   } else {
     const after = hpBefore - rest;
     if (after <= 0) {
-      p.hp = 0;
+      p.hp = 0; p.stable = false; p.deathSaves = { pass: 0, fail: 0 };   // fresh death saves each time you drop
       if (-after >= d.hpMax) { p.dead = true; events.push({ type: 'dead', reason: 'massive damage' }); }
       else events.push({ type: 'down' });
       if (p.concentration) { events.push({ type: 'concentrationEnded', spell: p.concentration.spell, reason: 'dropped to 0 HP' }); p.concentration = null; }
@@ -83,8 +84,8 @@ export function setTempHp(c, amount, { replace = false } = {}) {
 export function setHp(c, lib, value) {
   const next = clone(c), p = play(next), d = derive(c, lib);
   p.hp = Math.max(0, Math.min(d.hpMax, Math.floor(+value || 0)));
-  if (p.hp > 0) p.deathSaves = { pass: 0, fail: 0 };
-  stamp(next, 'hp');
+  if (p.hp > 0) { p.deathSaves = { pass: 0, fail: 0 }; p.stable = false; p.dead = false; }
+  stamp(next, 'hp', 'deathSaves');
   return { character: next, events: [] };
 }
 
@@ -136,7 +137,7 @@ export function slotsLeft(c, d) {
 
 /**
  * Cast a spell from the character's list (index into c.spells).
- * how: { slot: n } | { pact: true } | { free: true } | { ritual: true } | {} for cantrips.
+ * how: { slot: n } | { pact: true } | { free: true } | { single: true } | { ritual: true } | {} for cantrips.
  */
 export function castSpell(c, lib, index, how = {}) {
   const sp = (c.spells || [])[index];
@@ -153,6 +154,10 @@ export function castSpell(c, lib, index, how = {}) {
       const s = next.spells[index];
       if (!s.free || s.free.used) return { character: c, events: [{ type: 'blocked', reason: 'no free casting left' }] };
       s.free.used = true;
+    } else if (how.single) {
+      const s = next.spells[index];
+      if (!s.single || s.single.used) return { character: c, events: [{ type: 'blocked', reason: 'already used' }] };
+      s.single.used = true;
     } else if (how.pact) {
       if (!left.pact || left.pact.left < 1 || left.pact.level < lvl) return { character: c, events: [{ type: 'blocked', reason: 'no Pact Magic slot' }] };
       p.pactUsed = (+p.pactUsed || 0) + 1; castAt = left.pact.level;
@@ -311,10 +316,11 @@ export function toggleCondition(c, name) {
 }
 
 export function setExhaustion(c, level) {
-  const next = clone(c), p = play(next);
+  const next = clone(c), p = play(next), before = +p.exhaustion || 0;
   p.exhaustion = Math.max(0, Math.min(6, Math.floor(+level || 0)));
+  if (before >= 6 && p.exhaustion < 6 && p.deadReason === 'Exhaustion 6') { p.dead = false; delete p.deadReason; }
   const events = p.exhaustion >= 6 ? [{ type: 'dead', reason: 'Exhaustion 6' }] : [];
-  if (p.exhaustion >= 6) p.dead = true;
+  if (p.exhaustion >= 6) { p.dead = true; p.deadReason = 'Exhaustion 6'; }
   stamp(next, 'exhaustion');
   return { character: next, events };
 }

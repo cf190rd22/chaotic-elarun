@@ -79,13 +79,23 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
     levelFrom: levelFromOf(t), category: t._catId ?? null, actionLink: t.actionLink || null,
   }));
   for (const t of old.trackers || []) if (+t.cur) c.play.trackerUsed[t.key] = +t.cur;
+  // Known old-sheet mistake: Bardic Inspiration is your Charisma modifier in uses (at least 1), and from Bard
+  // level 5 (Font of Inspiration) it also comes back on a short rest. Fixed here, and said so.
+  const bardLevel = (c.levels || []).filter((l) => /^bard$/i.test(String(l.cls).trim())).length;
+  for (const t of c.trackers) {
+    if (!bardLevel || !/^bardic inspiration\b/i.test(t.label || '')) continue;
+    const fixed = [];
+    if (!t.maxFormula) { t.maxFormula = 'MAX(1, CHA)'; fixed.push('uses now follow your Charisma modifier'); }
+    if (bardLevel >= 5 && !/short/i.test(t.reset)) { t.reset = 'short'; fixed.push('comes back on a short rest (Font of Inspiration)'); }
+    if (fixed.length) notes.push(`${t.label}: ${fixed.join('; ')}.`);
+  }
+  c.trackerCats = (old._trackerCats || []).map((x) => ({ id: x.id, name: x.name }));
 
   // Play state.
   c.play.hp = old.hpCurrent ?? null;
   c.play.temp = +old.hpTemp || 0;
   c.play.conditions = old.conditions || [];
   c.play.exhaustion = +old.exhaustionLevel || 0;
-  c.play.temp = +old.hpTemp || 0;
   c.play.concentration = old._concentratingOn ? { spell: String(old._concentratingOn), level: null, at: null } : null;
   // Hit dice the old sheet ticked as used: { "d8": 3 } -> { 8: 3 }.
   for (const [k, v] of Object.entries(old._hitDiceUsed || {})) { const m = /(\d+)/.exec(k); if (m && +v) c.play.hitDiceUsed[m[1]] = +v; }
@@ -113,7 +123,9 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
     if (!g || !g.name || seen.has(g.name.toLowerCase() + '|' + (g.src || ''))) continue;
     c.spells.push({ name: g.name, from: g.src || 'Item', prepared: true, always: true, ...(g.spellUse === 'single' ? { single: { reset: /short/i.test(g.reset || '') ? 'short' : 'long', used: false } } : {}) });
   }
-  c.play.deathSaves = old.deathSaves || { pass: 0, fail: 0 };
+  const ds = old.deathSaves || {};
+  c.play.deathSaves = { pass: Math.min(3, +ds.pass || 0), fail: Math.min(3, +ds.fail || 0) };
+  if (c.play.hp === 0 && c.play.deathSaves.fail >= 3) { c.play.dead = true; notes.push('The old sheet had this character at 0 HP with three failed death saves (dead). Use Adjust to set HP if that was left over from testing.'); }
   c.play.inspiration = !!old.heroicInspiration;
   const slotsUsed = {};
   for (const [k, v] of Object.entries(old._slotUsed || {})) { const m = /-L(\d+)$/.exec(k); if (m && +v) slotsUsed[m[1]] = (slotsUsed[m[1]] || 0) + +v; }
@@ -126,8 +138,13 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
   if (lib) {
     const oldBase = parseInt(old.hp, 10);
     const oldTotal = (+old.hpMax || oldBase) || 0;
-    const engineHp = derive(c, lib).hpMax;
-    if (oldTotal && engineHp !== oldTotal) {
+    const dd = derive(c, lib), engineHp = dd.hpMax;
+    const unknownClasses = [...new Set(dd.hpLevels.filter((h) => h.note).map((h) => h.cls))];
+    if (oldTotal && unknownClasses.length) {
+      // Without every class the average can't be worked out; an adjustment now would be wrong once the class is added.
+      c.hpFromOldSheet = oldTotal;
+      notes.push(`HP max: ${unknownClasses.join(', ')} not in the database yet, so the old sheet's ${oldTotal} is used until it is; then you'll be asked to check it.`);
+    } else if (oldTotal && engineHp !== oldTotal) {
       c.adjust.hpMax = oldTotal - engineHp;
       notes.push(`HP max: average per level gives ${engineHp}; old sheet total ${oldTotal}; difference ${c.adjust.hpMax > 0 ? '+' : ''}${c.adjust.hpMax} kept as an HP adjustment.`);
     }

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1117">
+<title>Character Sheet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap">
+<link rel="stylesheet" href="app.css">
+<script>
+  /* Theme before first paint: stored choice, else the device's. */
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('elarun.sheet.theme'); } catch (e) {}
+    try { if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; } catch (e) { t = 'dark'; }
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <button id="charBtn" class="char-btn" data-act="characters" aria-label="Characters">
+      <span id="charName" class="char-name">Character Sheet</span>
+      <span id="charLine" class="char-line"></span>
+    </button>
+    <span id="saveState" class="save-state" role="status" aria-live="polite"></span>
+    <div class="roll-mode" role="group" aria-label="Roll mode">
+      <button data-act="mode" data-mode="dis" aria-pressed="false" title="Disadvantage">Dis</button>
+      <button data-act="mode" data-mode="adv" aria-pressed="false" title="Advantage">Adv</button>
+    </div>
+    <button class="icon" data-act="menu" aria-label="Menu" aria-haspopup="true">⋯</button>
+  </div>
+  <div id="vitals" class="vitals"></div>
+  <nav id="tabs" class="tabs" role="tablist"></nav>
+</header>
+<main id="main" class="main"></main>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<dialog id="dlg" class="dlg"><form method="dialog" class="dlg-inner"><h2 id="dlgTitle"></h2><div id="dlgBody" class="dlg-body"></div><div id="dlgBtns" class="dlg-btns"></div></form></dialog>
+<input type="file" id="fileIn" hidden>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>

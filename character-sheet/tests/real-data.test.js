@@ -31,6 +31,11 @@ test('real data: Bard 9 and Druid 9 from the DM database', { skip }, () => {
     assert.equal(d.casting[0].ability, expect.ability, file);
     assert.equal(d.hpMax, expect.hpMax, file);
     assert.equal(d.columns[expect.col[0]][expect.col[1]], expect.col[2], file);
+    if (file === 'lemmy.json') {
+      const bi = d.trackers.find((t) => /^Bardic Inspiration/.test(t.label));
+      assert.equal(bi.max, 4, 'Bardic Inspiration = CHA modifier');
+      assert.equal(bi.reset, 'short', 'Font of Inspiration at Bard 5');
+    }
 
     const up = addLevel(c, lib, expect.col[0], { method: 'avg' });
     assert.equal(up.character.levels.length, 10);

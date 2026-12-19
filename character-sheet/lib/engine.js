@@ -122,7 +122,13 @@ export function derive(c, lib) {
     return { cls: l.cls, method: m, value: m === 'roll' ? Math.max(1, Math.min(die, +l.hp.value || 1)) : m === 'max' ? die : Math.floor(die / 2) + 1 };
   });
   const perLevelExtra = (hasFeat(/^tough$/i) ? 2 : 0) + (/dwarven toughness/i.test(speciesText) ? 1 : 0);
-  const hpMax = Math.max(1, sum(hpLevels.map((h) => h.value)) + (mods.CON + perLevelExtra) * totalLevel + (+adj.hpMax || 0));
+  const hpCalc = Math.max(1, sum(hpLevels.map((h) => h.value)) + (mods.CON + perLevelExtra) * totalLevel + (+adj.hpMax || 0));
+  // A character brought over from the old sheet with a class not yet in the database keeps the old sheet's
+  // HP total until that class arrives; then the sheet asks the player which number to keep (hpCheck).
+  const classUnknown = hpLevels.some((h) => h.note);
+  const oldHp = +c.hpFromOldSheet || 0;
+  const hpMax = oldHp && classUnknown ? oldHp : hpCalc;
+  const hpCheck = oldHp && !classUnknown ? { oldSheet: oldHp, calculated: hpCalc } : null;
   const hitDice = {};
   for (const k of classes) { const d = dieOf.get(k.cls); if (d) hitDice[d] = (hitDice[d] || 0) + k.level; }
 
@@ -173,7 +179,7 @@ export function derive(c, lib) {
   return {
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
-    hpMax, hpLevels, hitDice, exhaustion, d20Penalty: d20, casting, slots, pact, initiative, speed, ac, columns,
+    hpMax, hpLevels, hpCheck, hitDice, exhaustion, d20Penalty: d20, casting, slots, pact, initiative, speed, ac, columns,
     features: features.map(({ text, ...f }) => f), trackers, missing,
   };
 }

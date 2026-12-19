@@ -45,3 +45,18 @@ export function prepCounts(list, cls) {
   const mine = list.filter((s) => fold(s.from || '').trim() === fold(cls).trim() && s.prepared && !s.always);
   return { cantrips: mine.filter((s) => s.level === 0).length, prepared: mine.filter((s) => s.level > 0).length };
 }
+
+/**
+ * Whether a spell can be cast with spell slots. Spells from a spellcasting class can; spells from a
+ * feat or species with a free casting can too (2024 rules: "you can also cast it using any spell
+ * slots you have"). Spells from a magic item, or with only a single use, can't: they are cast from
+ * the item, once, as the old sheet's "1×" spells.
+ */
+export function castsWithSlots(c, d, s) {
+  if (s.level === 0) return false;
+  const from = fold(s.from || '').trim();
+  if ((d.casting || []).some((x) => fold(x.cls).trim() === from)) return true;
+  const fromItem = from === 'item' || s.origin === 'item' || (c.inventory || []).some((it) => fold(it.name).trim() === from);
+  if (fromItem || s.single) return false;
+  return true;
+}

@@ -46,7 +46,7 @@ export function spellEffect(entry, level, mod) {
   return { effects: out, upcast: !!higher && !cantrip };
 }
 
-function spellHit(entry, cast) {
+export function spellHit(entry, cast) {
   const text = String(entry?.text || '');
   if (/\b(?:ranged|melee) spell attack\b/i.test(text)) return cast ? { attack: cast.attack } : { attack: null };
   const sv = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i.exec(text);
@@ -54,7 +54,7 @@ function spellHit(entry, cast) {
   return null;
 }
 
-const comps = (s) => String(s || '').split(/\s*,\s*/).map((x) => x.trim().charAt(0).toUpperCase()).filter((x) => /[VSM]/.test(x)).join(' ');
+export const comps = (s) => String(s || '').split(/\s*,\s*/).map((x) => x.trim().charAt(0).toUpperCase()).filter((x) => /[VSM]/.test(x)).join(' ');
 const keyOf = (kind, name) => `${kind}:${fold(name).replace(/[^a-z0-9]+/g, '-')}`;
 const cleanName = (n) => String(n || '').replace(/\s*\((?:!|\d+|[^)]*uses?[^)]*)\)\s*$/i, '').trim();
 
@@ -74,7 +74,7 @@ export function actionPrefs(c) {
     const key = keyOf(kind, cleanName(a._libName || a.name));
     if ([a.fav, a._flag].some((x) => x === true || x === 'True')) p.starred.push(key);   // old Quick ref
     if (kind === 'f' && a.atype) p.group[key] = a.atype === 'feature' ? 'additional' : a.atype;
-    if (a._modeLabel) p.modes[key] = { label: a._modeLabel, ac: +a._modeAcBonus || 0, attack: +a._modeAttackBonus || 0, damage: +a._modeDmgBonus || 0, saveDc: +a._modeDcBonus || 0, notes: a._modeNotes || '' };
+    if (a._modeLabel) p.modes[key] = { label: a._modeLabel, ac: +a._modeAcBonus || 0, attack: +a._modeAttackBonus || 0, damage: +a._modeDmgBonus || 0, saveDc: +a._modeDcBonus || 0, notes: a._modeNotes || '', ...(a._modeDuration === 'turn' ? { duration: 'turn' } : {}) };
   }
   return p;
 }
@@ -185,3 +185,6 @@ export function toggleMode(c, key) {
 }
 export const addCustom = (c, a) => withPrefs(c, (p) => { p.custom = [...(p.custom || []), { ...a, key: a.key || `c:${Date.now().toString(36)}` }]; });
 export const removeCustom = (c, key) => withPrefs(c, (p) => { p.custom = (p.custom || []).filter((a) => a.key !== key); p.starred = p.starred.filter((k) => k !== key); });
+
+/** Keys of modes set to last one turn (switched off by the Turn button). */
+export const turnModeKeys = (c) => Object.entries(actionPrefs(c).modes).filter(([, m]) => m && m.duration === 'turn').map(([k]) => k);

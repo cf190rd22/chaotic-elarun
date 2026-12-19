@@ -13,6 +13,7 @@
    - exhaustion also reduces speed (handled in engine.js). */
 import { derive, resolve } from './engine.js';
 import { restCompanions } from './companions.js';
+import { castsWithSlots } from './spells.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const play = (c) => { c.play = c.play || {}; return c.play; };
@@ -159,6 +160,8 @@ export function castSpell(c, lib, index, how = {}) {
       const s = next.spells[index];
       if (!s.single || s.single.used) return { character: c, events: [{ type: 'blocked', reason: 'already used' }] };
       s.single.used = true;
+    } else if (!castsWithSlots(c, d, { ...sp, level: lvl })) {
+      return { character: c, events: [{ type: 'blocked', reason: sp.single ? 'only its single use (from the item)' : 'cast from its item, not with spell slots' }] };
     } else if (how.pact) {
       if (!left.pact || left.pact.left < 1 || left.pact.level < lvl) return { character: c, events: [{ type: 'blocked', reason: 'no Pact Magic slot' }] };
       p.pactUsed = (+p.pactUsed || 0) + 1; castAt = left.pact.level;
@@ -307,9 +310,28 @@ export function longRest(c, lib, { endConcentration = true } = {}) {
 /** End of a fight: temporary adjustments and active modes cleared. */
 export function endBattle(c) {
   const next = clone(c), p = play(next);
-  p.tempAdjust = {}; p.activeModes = [];
-  stamp(next, 'tempAdjust', 'activeModes');
+  p.tempAdjust = {}; p.activeModes = []; p.rollMode = null;
+  stamp(next, 'tempAdjust', 'activeModes', 'rollMode');
   return { character: next, events: [] };
+}
+
+/** Advantage or Disadvantage on d20 rolls until changed or the battle ends: 'adv' | 'dis' | null.
+    As the old sheet's ADV button: it cycles none → adv → dis → none. */
+export function setRollMode(c, mode) {
+  const next = clone(c), p = play(next);
+  p.rollMode = mode === 'adv' || mode === 'dis' ? mode : null;
+  stamp(next, 'rollMode');
+  return { character: next, events: [] };
+}
+export const nextRollMode = (m) => (m === 'adv' ? 'dis' : m === 'dis' ? null : 'adv');
+
+/** New turn: modes set to last a turn switch off. `turnKeys` are the keys of those modes. */
+export function newTurn(c, turnKeys = []) {
+  const next = clone(c), p = play(next);
+  const before = p.activeModes || [];
+  p.activeModes = before.filter((k) => !turnKeys.includes(k));
+  stamp(next, 'activeModes');
+  return { character: next, events: [{ type: 'turn', ended: before.filter((k) => turnKeys.includes(k)) }] };
 }
 
 /* ---------- conditions, exhaustion, inspiration, adjustments ---------- */
@@ -337,6 +359,14 @@ export function setInspiration(c, on) {
   const next = clone(c), p = play(next);
   p.inspiration = !!on;
   stamp(next, 'inspiration');
+  return { character: next, events: [] };
+}
+
+/** Advantage on Initiative (kept until switched off, as the old sheet's Init Adv). */
+export function setInitAdv(c, on) {
+  const next = clone(c), p = play(next);
+  p.initAdv = !!on;
+  stamp(next, 'initAdv');
   return { character: next, events: [] };
 }
 

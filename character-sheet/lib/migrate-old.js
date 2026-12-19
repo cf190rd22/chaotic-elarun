@@ -124,7 +124,7 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
   // Spells granted by items (e.g. "Barkskin once per long rest").
   for (const g of old._grantedSpells || []) {
     if (!g || !g.name || seen.has(g.name.toLowerCase() + '|' + (g.src || ''))) continue;
-    c.spells.push({ name: g.name, from: g.src || 'Item', prepared: true, always: true, ...(g.spellUse === 'single' ? { single: { reset: /short/i.test(g.reset || '') ? 'short' : 'long', used: false } } : {}) });
+    c.spells.push({ name: g.name, from: g.src || 'Item', origin: 'item', prepared: true, always: true, ...(g.spellUse === 'single' ? { single: { reset: /short/i.test(g.reset || '') ? 'short' : 'long', used: false } } : {}) });
   }
   const ds = old.deathSaves || {};
   c.play.deathSaves = { pass: Math.min(3, +ds.pass || 0), fail: Math.min(3, +ds.fail || 0) };

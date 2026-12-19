@@ -1,0 +1,133 @@
+/* Read-only view of the DM database's data, as exported by the D&D Reference app
+   (format "dnd-reference-db": { types, entries, settings }). Nothing here changes the
+   data: it only looks things up and reads class tables, features and fields. */
+import { fold } from './text.js';
+import { ABILITY_FROM_NAME } from './rules-data.js';
+
+const PLAYER_TYPES = new Set(['class', 'subclass', 'species', 'background', 'feat', 'spell', 'item']);
+
+export function createLibrary(payload) {
+  if (!payload || !Array.isArray(payload.entries)) throw new Error('Not a DM database export: expected { entries: [...] }');
+  const byKey = new Map();   // "type|folded name" -> [entries]
+  const byId = new Map();
+  for (const e of payload.entries) {
+    if (!e || !PLAYER_TYPES.has(e.type)) continue;
+    byId.set(e.id, e);
+    const k = e.type + '|' + fold(e.name).trim();
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(e);
+  }
+  return {
+    /** Look up by type and name. Where a name exists in several books, `source` picks one. */
+    find(type, name, source) {
+      const list = byKey.get(type + '|' + fold(name).trim()) || [];
+      if (source) { const s = fold(source).trim(); const hit = list.find((e) => fold(e.source).trim() === s); if (hit) return hit; }
+      return list[0] || null;
+    },
+    byId: (id) => byId.get(id) || null,
+    all: (type) => [...byId.values()].filter((e) => !type || e.type === type),
+    subclassesOf(className) {
+      const c = fold(className).trim();
+      return [...byId.values()].filter((e) => e.type === 'subclass' && fold(e.fields?.Class || '').trim() === c);
+    },
+  };
+}
+
+/* ---------- reading a class entry ---------- */
+
+const cellNum = (v) => { const n = parseInt(String(v ?? '').replace(/[^\d-]/g, ''), 10); return Number.isFinite(n) ? n : 0; };
+const isBlank = (v) => v === undefined || v === null || /^\s*[-—–]?\s*$/.test(String(v));
+
+/** The class table row for a level, as { header: value }. Rows may start "1" or "1st". */
+export function tableRow(entry, level) {
+  const t = entry?.table;
+  if (!t || !Array.isArray(t.rows)) return null;
+  const row = t.rows.find((r) => parseInt(r[0], 10) === level);
+  if (!row) return null;
+  return Object.fromEntries(t.headers.map((h, i) => [h, row[i] ?? '']));
+}
+
+/** Class-specific columns (Bardic Die, Sorcery Points, Wild Shape...) at a level, blanks left out. */
+const STANDARD_COLS = /^(level|proficiency bonus|(class )?features|\d)$/i;
+export function classColumns(entry, level) {
+  const row = tableRow(entry, level);
+  if (!row) return {};
+  const out = {};
+  for (const [h, v] of Object.entries(row)) if (!STANDARD_COLS.test(h.trim()) && !/^(spell slots|slot level)$/i.test(h) && !isBlank(v)) out[h] = String(v).trim();
+  return out;
+}
+
+/** Hit die size from "D8 per Bard level" (2024) or "1d10 per fighter level" (older). */
+export function hitDie(entry) {
+  const f = entry?.fields || {};
+  const m = /d\s*(\d+)/i.exec(f['Hit Point Die'] || f['Hit Dice'] || '');
+  return m ? +m[1] : null;
+}
+
+/** Saving throw proficiencies granted by a class (used for the first class only). */
+export function classSaves(entry) {
+  const f = entry?.fields || {};
+  const txt = f['Saving Throw Proficiencies'] || f['Saving Throws'] || '';
+  return Object.entries(ABILITY_FROM_NAME).filter(([name]) => new RegExp('\\b' + name + '\\b', 'i').test(txt)).map(([, k]) => k);
+}
+
+/** Features of a class or subclass entry gained at or below a level: [{ name, level, text }]. */
+export function featuresUpTo(entry, level) {
+  if (!entry) return [];
+  const out = [];
+  for (const s of entry.sections || []) for (const it of s.items || []) {
+    if (it.level && it.level <= level) out.push({ name: it.name, level: it.level, text: it.text || '' });
+  }
+  return out;
+}
+
+/** "full" | "half" | "pact" | "none" from the class table's columns. */
+export function casterType(entry) {
+  const h = (entry?.table?.headers || []).map((x) => String(x).trim());
+  if (h.some((x) => /^slot level$/i.test(x))) return 'pact';
+  const nums = h.filter((x) => /^\d$/.test(x)).map(Number);
+  if (!nums.length) return 'none';
+  return Math.max(...nums) >= 6 ? 'full' : 'half';
+}
+
+/** A subclass that brings its own spellcasting (Eldritch Knight, Arcane Trickster...): "third". */
+export function subclassCasterType(entry) {
+  return (entry?.sections || []).some((s) => (s.items || []).some((it) => /^spellcasting$/i.test(String(it.name).trim()))) ? 'third' : 'none';
+}
+
+/** Spellcasting ability from the Spellcasting / Pact Magic feature text, e.g. "Charisma is your spellcasting ability". */
+export function spellcastingAbility(...entries) {
+  const re = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s+is\s+(?:your|the)\s+spellcasting\s+ability|spellcasting\s+ability\s+(?:is|for[^.]{0,40}?is)\s+(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\b/i;
+  for (const e of entries) for (const s of e?.sections || []) for (const it of s.items || []) {
+    if (!/spellcasting|pact magic/i.test(it.name)) continue;
+    const m = re.exec(it.text || '');
+    if (m) return ABILITY_FROM_NAME[(m[1] || m[2]).toLowerCase()];
+  }
+  return null;
+}
+
+/** Spell slots for a single-class caster from its own table: [n1, n2, ...]. */
+export function tableSlots(entry, level) {
+  const row = tableRow(entry, level);
+  if (!row) return [];
+  const out = [];
+  for (let i = 1; i <= 9; i++) out.push(cellNum(row[String(i)]));
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out;
+}
+
+/** Pact Magic slots from the Warlock table: { count, level }. */
+export function pactSlots(entry, level) {
+  const row = tableRow(entry, level);
+  if (!row) return null;
+  const k = Object.keys(row);
+  const countKey = k.find((x) => /^spell slots$/i.test(x)), lvlKey = k.find((x) => /^slot level$/i.test(x));
+  if (!countKey || !lvlKey) return null;
+  return { count: cellNum(row[countKey]), level: cellNum(row[lvlKey]) };
+}
+
+/** Speed in feet from a species' "Speed" field ("30 feet"). */
+export function speciesSpeed(entry) {
+  const m = /(\d+)/.exec(entry?.fields?.Speed || '');
+  return m ? +m[1] : null;
+}

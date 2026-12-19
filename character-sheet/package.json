@@ -1,0 +1,9 @@
+{
+  "name": "elarun-character-sheet",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "compare": "node tools/compare-old.mjs"
+  }
+}

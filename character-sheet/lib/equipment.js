@@ -297,10 +297,14 @@ export function resolveItem(lib, tables, it) {
   const fighting = ['weapon', 'armor', 'shield'].includes(kind);
   const bonus = !fighting ? 0 : it.bonus != null && it.bonus !== '' ? +it.bonus : bonusFromName ? +bonusFromName[1] : magic ? (kind === 'weapon' ? magic.weaponBonus : magic.acBonus) : 0;
   const unitWeight = it.weight != null && it.weight !== '' ? +it.weight : rec?.weight ?? null;
+  // Needs attunement: set by hand on the item, else its database entry, else its own description (an old sheet's
+  // item: "requires attunement", "without being attuned to it").
+  const needs = it.attune === true || it.attune === false ? it.attune
+    : magic ? !!magic.attunement : /requires? attunement|without being attuned|attuned to (?:it|this)/i.test(it.desc || '');
   return {
     item: it, magic, rec, kind, bonus: bonus || 0,
-    needsAttunement: !!magic?.attunement, attuned: !!it.attuned,
-    active: (!magic?.attunement || !!it.attuned),
+    needsAttunement: needs, attuned: !!it.attuned,
+    active: (!needs || !!it.attuned),
     unitWeight, weight: unitWeight == null ? 0 : unitWeight * (+it.qty || 1),
     text: magic?.text || rec?.text || '',
   };

@@ -11,7 +11,7 @@ export const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'];
 /** A new inventory item. fields: { name, entry?, base?, bonus?, qty?, equipped?, attuned?, weight?, notes?, custom?, from?, origin?, levelIndex? } */
 export function makeItem(fields) {
   const it = { id: newId(), name: String(fields.name || 'Item').trim(), qty: Math.max(1, +fields.qty || 1), equipped: !!fields.equipped, attuned: !!fields.attuned };
-  for (const k of ['entry', 'base', 'bonus', 'weight', 'notes', 'desc', 'proficient', 'mastery', 'custom', 'from', 'origin', 'levelIndex', 'pack', 'chargesKey']) if (fields[k] !== undefined && fields[k] !== null && fields[k] !== '') it[k] = fields[k];
+  for (const k of ['entry', 'base', 'bonus', 'weight', 'notes', 'desc', 'proficient', 'mastery', 'attune', 'custom', 'from', 'origin', 'levelIndex', 'pack', 'chargesKey']) if (fields[k] !== undefined && fields[k] !== null && fields[k] !== '') it[k] = fields[k];
   return it;
 }
 

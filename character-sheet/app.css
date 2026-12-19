@@ -549,7 +549,8 @@ body.party-open .party-scrim { display: block; position: fixed; inset: 0; z-inde
 button.box { cursor: pointer; }
 
 /* Spells table */
-.sp-card .act-tools { margin-bottom: 6px; grid-template-columns: 1fr auto auto; }
+.sp-card .act-tools { margin-bottom: 6px; grid-template-columns: 1fr auto auto auto; }
+@media (max-width: 520px) { .sp-card .act-tools { grid-template-columns: 1fr auto auto; } .sp-card .act-tools > input { grid-column: 1 / -1; } }
 .sp-card .act-tools button[aria-pressed="true"] { color: var(--amber); border-color: var(--amber-border); background: var(--amber-dim); }
 .sp-group { margin-top: 8px; }
 .sp-group > summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; padding: 6px 0 4px; font-size: 12.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--teal); border-bottom: 1px solid var(--border); }
@@ -743,8 +744,11 @@ details.feat > summary, details.item > summary { padding-top: calc(4px * var(--s
 .ci-i, .ci { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; min-height: 20px; min-width: 20px; padding: 0; border-radius: 50%; font: italic 700 12px/1 Georgia, serif; border: 1px solid currentColor; opacity: .85; }
 button.ci { background: none; color: var(--muted); }
 button.ci:hover { color: var(--accent); }
-.cgrp { display: inline-flex; align-items: center; gap: 3px; border-radius: 18px; }
-.cgrp.on { background: var(--danger-dim); }
+.cgrp { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px 0 0; border: 1px solid var(--border); border-radius: 16px; background: var(--panel-2, var(--panel)); }
+.cgrp > button:first-child, .cgrp > button[aria-pressed] { border: 0 !important; background: none !important; padding: 3px 2px 3px 10px; min-height: 32px; }
+.cgrp.on { background: var(--danger-dim); border-color: var(--danger); }
+.cgrp.on > button:first-child { color: var(--danger); font-weight: 600; }
+.cgrp.on > button.ci { color: var(--danger); }
 .track.exh-on .name { color: var(--danger); }
 
 /* The detail panel, as the old sheet's: a 380px drawer on the right, full screen on a phone */
@@ -964,15 +968,6 @@ button.sm { min-height: 30px; padding: 3px 10px; font-size: 13px; }
 .wp-b { font-size: 14px; min-height: 34px; padding: 4px 10px; color: var(--muted); }
 .wp-b.on { color: var(--text); border-color: var(--free-border, #3fae74); background: var(--free-dim, rgba(63,174,116,.12)); }
 /* Class list browser on the Spells page */
-.cb-wrap { margin: 6px 0 12px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 10px; background: color-mix(in srgb, var(--accent) 5%, transparent); }
-.cb-h { font-weight: 700; font-size: 14px; margin: 4px 0 6px; }
-.cb-row > summary { display: flex; align-items: center; gap: 8px; padding: 5px 2px; border-bottom: 1px solid var(--border); cursor: pointer; list-style: none; }
-.cb-row > summary::-webkit-details-marker { display: none; }
-.cb-row .n { font-weight: 600; font-size: 14.5px; }
-.cb-row .small { margin-left: auto; text-align: right; }
-.cb-add { flex: none; min-width: 32px; min-height: 30px; padding: 0 8px; font-weight: 700; font-size: 16px; color: var(--free, #3fae74); border-color: var(--free-border, #3fae74); }
-.cb-add.swap { color: var(--amber, #e0a050); border-color: var(--amber-border, #e0a050); }
-.cb-row .txt { padding: 6px 4px 10px 40px; }
 /* Side panel text: the same size, font and colour as the rest of the sheet (it was 10–13px and dimmed). */
 .ov-inner, .side-body { font-size: 15px; color: var(--text); }
 .feat-desc { font-size: 15px; line-height: 1.6; opacity: 1; color: var(--text); }
@@ -1048,3 +1043,44 @@ button.link { border: 0; background: none; padding: 0; min-height: 0; color: var
 .acard-stats .acs:last-child { flex: 1 1 110px; }
 .acs-v .dmg, .acs-v .dc, .acs-v .hit { white-space: normal; overflow: visible; text-overflow: clip; max-width: none; text-align: left; }
 .acard .tag.lv { font-size: 12.5px; }
+/* Round 7 */
+/* Skills: the key to the circles behind a small i on the header line */
+.hint-i { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; min-height: 18px !important; min-width: 18px; padding: 0 !important; margin-left: 8px; border-radius: 50%; border: 1px solid currentColor; background: none; color: var(--muted); font: italic 700 11px/1 Georgia, serif; vertical-align: middle; text-transform: none; letter-spacing: 0; }
+.hint-i[aria-expanded="true"] { color: var(--accent); }
+.li span.ad { cursor: default; opacity: .55; }
+.li span.ad.on-a, .li span.ad.on-d { opacity: 1; }
+/* Casting bar pinned to the top of Spells and Actions while scrolling */
+.cast-card.pinned { position: sticky; top: 0; z-index: 6; box-shadow: 0 6px 12px -8px rgba(0, 0, 0, .6); }
+body:not(.top-min) .cast-card.pinned { top: 0; }
+.cast-pin { margin-left: auto; align-self: center; min-height: 30px !important; min-width: 30px; font-size: 14px; opacity: .45; filter: grayscale(1); background: none; border: 0; }
+.cast-pin[aria-pressed="true"] { opacity: 1; filter: none; }
+/* Show all: the class list's spells inside each level, to add (+) or swap in (⇄) */
+.sp-avail-h { margin: 8px 4px 2px; padding-top: 6px; border-top: 1px dashed var(--border); color: var(--muted); letter-spacing: .04em; }
+.spr.avail > summary { opacity: .78; }
+.spr.avail > summary:hover, .spr.avail[open] > summary { opacity: 1; }
+.spr.avail .lv.add { background: none; border: 1px dashed var(--free-border, #3fae74); color: var(--free, #3fae74); font-size: 17px; font-weight: 700; }
+.spr.avail .lv.add.swap { border-color: var(--amber-border, #e0a050); color: var(--amber, #e0a050); }
+.spr.avail .src { font-style: italic; }
+.sp-rule { margin: 4px 2px 8px; }
+/* Land picker folds away */
+details.sp-land { display: block; }
+details.sp-land > summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; }
+details.sp-land > summary::-webkit-details-marker { display: none; }
+details.sp-land > summary .chev { margin-left: auto; transition: transform .15s; }
+details.sp-land[open] > summary .chev { transform: rotate(90deg); }
+details.sp-land[open] > .seg { margin-top: 8px; }
+/* Attunement */
+.att-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 8px; margin-bottom: 4px; border: 1px solid var(--border); border-radius: 8px; }
+.att-row.on { border-color: var(--accent-border); background: var(--accent-dim); }
+.att-row.empty { border-style: dashed; grid-template-columns: 1fr; min-height: 38px; }
+.att-n { font-weight: 600; text-align: left; font-size: 15px; color: var(--text); text-decoration: none; background: none; border: 0; padding: 0; min-height: 0; }
+.att-card .cat { margin-top: 10px; }
+/* Hidden Stats / Trackers columns: a small arrow at the screen's edge brings them back */
+.col-rs { display: none; position: fixed; top: 50%; transform: translateY(-50%); z-index: 30; min-height: 64px !important; width: 22px; min-width: 22px; padding: 0 !important; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); opacity: .85; }
+.col-rs:hover { opacity: 1; color: var(--accent); }
+.col-rs.l { left: 0; border-left: 0; border-radius: 0 8px 8px 0; }
+.col-rs.r { right: 0; border-right: 0; border-radius: 8px 0 0 8px; }
+@media (min-width: 760px) { body.hide-stats .col-rs.l { display: inline-flex; align-items: center; justify-content: center; } }
+@media (min-width: 1180px) { body.hide-trackers .col-rs.r { display: inline-flex; align-items: center; justify-content: center; } }
+.col-btn { font-size: 11px !important; }
+.att-row button.att-n { text-decoration: none; }

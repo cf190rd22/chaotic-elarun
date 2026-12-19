@@ -169,9 +169,11 @@ export function derive(c, lib) {
   const baseVars = { LVL: totalLevel, PROF: pb, ...mods };
   const trackers = (c.trackers || []).map((t) => {
     const vars = t.levelFrom && levelOf[t.levelFrom] !== undefined ? { ...baseVars, LVL: levelOf[t.levelFrom] } : baseVars;
-    const max = t.maxFormula ? evaluate(t.maxFormula, vars) : Math.max(0, +t.max || 0);
+    // A tracker tied to a class table column (Rages, Second Wind, Wild Shape...) follows that column.
+    const colVal = t.column ? parseInt(((columns[t.column.cls] || {})[t.column.name]), 10) || 0 : null;
+    const max = t.column ? colVal : t.maxFormula ? evaluate(t.maxFormula, vars) : Math.max(0, +t.max || 0);
     const lvlForRange = t.levelFrom && levelOf[t.levelFrom] !== undefined ? levelOf[t.levelFrom] : totalLevel;
-    const active = !(t.minLevel && lvlForRange < t.minLevel) && !(t.maxLevel && lvlForRange > t.maxLevel);
+    const active = !(t.minLevel && lvlForRange < t.minLevel) && !(t.maxLevel && lvlForRange > t.maxLevel) && !(t.column && !colVal);
     const used = Math.min(max, Math.max(0, +((c.play?.trackerUsed || {})[t.key]) || 0));
     return { ...t, max, used, left: max - used, active };
   });

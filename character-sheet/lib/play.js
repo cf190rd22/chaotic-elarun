@@ -256,7 +256,13 @@ function resetSpellUses(next, rest, changes) {
 /** Short rest: trackers that reset on a short rest, Pact Magic slots, short-rest spell uses. Hit dice are spent separately. */
 export function shortRest(c, lib, { endConcentration = false } = {}) {
   const d = derive(c, lib), next = clone(c), p = play(next), changes = [];
-  for (const t of d.trackers) if (resetsOn(t.reset, 'short') && (p.trackerUsed || {})[t.key]) { delete p.trackerUsed[t.key]; changes.push(`${t.label} back to ${t.max}`); }
+  for (const t of d.trackers) {
+    const used = +(p.trackerUsed || {})[t.key] || 0;
+    if (!used) continue;
+    // "short1": one use back on a short rest, all on a long rest (Second Wind, Rage in the 2024 rules).
+    if (t.reset === 'short1') { p.trackerUsed[t.key] = used - 1; changes.push(`${t.label}: one use back (${t.max - used + 1} of ${t.max})`); }
+    else if (resetsOn(t.reset, 'short')) { delete p.trackerUsed[t.key]; changes.push(`${t.label} back to ${t.max}`); }
+  }
   if (+p.pactUsed) { p.pactUsed = 0; changes.push('Pact Magic slots back'); }
   resetSpellUses(next, 'short', changes);
   if (endConcentration && p.concentration) { changes.push(`Stopped concentrating on ${p.concentration.spell}`); p.concentration = null; }

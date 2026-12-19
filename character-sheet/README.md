@@ -1,7 +1,7 @@
 # Character sheet (new)
 
-The player-facing character sheet is being rebuilt here. So far: the rules core and the **play screen**
-(`index.html`). Building and levelling screens, GitHub sync and the party panel come next.
+The player-facing character sheet is being rebuilt here. So far: the rules core, the **play screen**
+(`index.html`) and **levelling up and down**. Building from scratch, GitHub sync and the party panel come next.
 
 Open `index.html` from a web server (GitHub Pages, or `python3 -m http.server` in the repository root), then:
 1. **Load library**: a saved copy of the DM database (or its JSON export). Only player content is kept.
@@ -20,6 +20,7 @@ The DM database is the source of all game content. This code **only reads** it a
 | `lib/formula.js` | Tracker formulas (`CHA`, `LVL*5`, `LVL>=6?3:2`, `TIER(...)`), read safely and giving the same results as the old sheet |
 | `lib/migrate-old.js` | Reads a character from the old sheet's files into the new record (old data kept under `legacy`) |
 | `lib/text.js`, `lib/uses.js` | Text clean-up and limited-use helpers, copied from the DM database |
+| `lib/levelup.js` | Level up and down: what each level gives (read from the class table and feature text), the choices it asks for (subclass, feats and Ability Score Improvement, Expertise, skills, new spells, options such as maneuvers), new trackers (Rages, Second Wind, Superiority Dice...), and undoing all of it on a level down |
 | `lib/play.js` | Play actions: damage, healing, temporary HP, death saves, casting, slots, concentration, trackers, hit dice, rests, conditions, exhaustion |
 | `lib/spells.js` | The character's spells resolved against the database; class spell lists; prepared limits |
 | `lib/store.js`, `lib/dice.js` | Local saving with history; dice |

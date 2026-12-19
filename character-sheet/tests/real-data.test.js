@@ -44,3 +44,21 @@ test('real data: Bard 9 and Druid 9 from the DM database', { skip }, () => {
     assert.equal(derive(down.character, lib).hpMax, d.hpMax, file + ': level down returns to the same HP');
   }
 });
+
+test('real data: levelling Lemmy and Ves to 10 asks for the right things and adds no duplicate trackers', { skip }, async () => {
+  const { levelUp, levelDown } = await import('../lib/levelup.js');
+  const lib = createLibrary(loadDbExport(dbPath));
+  for (const [file, cls] of [['lemmy.json', 'Bard'], ['ves.json', 'Druid']]) {
+    if (!existsSync(root(file))) continue;
+    const db = JSON.parse(readFileSync(root(file), 'utf8')).db;
+    const c = migrateOldCharacter(db.characters[0], db, lib);
+    const r = levelUp(c, lib, cls, { method: 'avg' });
+    assert.deepEqual(r.trackers, [], file + ': trackers already there are not added again');
+    const sp = r.pending.find((p) => p.kind === 'spells');
+    assert.equal(sp.spells.cantrips, 1, file);
+    assert.equal(r.summary.slots[0].level, 5, file);
+    const back = levelDown(r.character, lib).character;
+    assert.equal(derive(back, lib).hpMax, derive(c, lib).hpMax, file);
+    assert.equal(back.pending.length, c.pending.length, file);
+  }
+});

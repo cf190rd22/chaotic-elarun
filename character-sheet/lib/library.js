@@ -22,7 +22,8 @@ export function createLibrary(payload) {
     find(type, name, source) {
       const list = byKey.get(type + '|' + fold(name).trim()) || [];
       if (source) { const s = fold(source).trim(); const hit = list.find((e) => fold(e.source).trim() === s); if (hit) return hit; }
-      return list[0] || null;
+      // Same name in several books and none asked for: prefer anything over the 2014 SRD samples (the sheet is 2024 only).
+      return list.find((e) => !/\bSRD\b/i.test(e.source || '')) || list[0] || null;
     },
     byId: (id) => byId.get(id) || null,
     all: (type) => [...byId.values()].filter((e) => !type || e.type === type),

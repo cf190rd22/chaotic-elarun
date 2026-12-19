@@ -21,7 +21,7 @@ import { fold } from '../lib/text.js';
 
 const CONDITIONS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious'];
 
-const state = { dm: false, lib: null, libInfo: null, chars: [], char: null, tab: 'play', mode: 'normal', rolls: [], savedAt: null };
+const state = { dm: false, lib: null, libInfo: null, chars: [], char: null, tab: (() => { try { return localStorage.getItem('elarun.sheet.tab') || 'features'; } catch { return 'features'; } })(), mode: 'normal', rolls: [], savedAt: null };
 
 /* ---------- small helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -148,21 +148,34 @@ const rollLogHtml = () => state.rolls.length ? state.rolls.map((x) => `<div>${es
 /* ---------- rendering ---------- */
 let D = null;   // the derived sheet for the current character
 
+/* Layout as the old sheet: Stats on the left, Features / Actions / Spells / Items / SB / Notes in the
+   middle, Trackers on the right. Phones get the same bar at the bottom with Stats and Trackers as tabs. */
+const TABS = [['stats', 'Stats', '⊞'], ['trackers', 'Trackers', '⊛'], ['features', 'Features', '⬡'], ['actions', 'Actions', '⚔'], ['spells', 'Spells', '✧'], ['items', 'Items', '◈'], ['sb', 'SB', '⊡'], ['notes', 'Notes', '≡']];
+const TAB_ALIAS = { play: 'features', gear: 'items', companions: 'sb' };
+const isWide = () => matchMedia('(min-width: 760px)').matches, isWider = () => matchMedia('(min-width: 1180px)').matches;
+function normTab() {
+  let t = TAB_ALIAS[state.tab] || state.tab;
+  if (!TABS.some(([k]) => k === t)) t = 'features';
+  if (isWide() && t === 'stats') t = 'features';
+  if (isWider() && t === 'trackers') t = 'features';
+  state.tab = t;
+  try { localStorage.setItem('elarun.sheet.tab', t); } catch { /* blocked */ }
+  return t;
+}
 function render() {
   if (!state.char || !state.lib) { renderEmpty(); return; }
   $('#main').style.display = '';
   D = derive(state.char, state.lib);
-  const wide = matchMedia('(min-width: 760px)').matches, wider = matchMedia('(min-width: 1180px)').matches;
-  if (wide && state.tab === 'stats') state.tab = 'play';
-  if (wider && state.tab === 'spells') state.tab = 'play';
+  const tab = normTab();
   renderHeader();
   renderVitals();
   renderTabs();
-  const mainTab = ['play', 'gear', 'companions', 'features', 'notes'].includes(state.tab) ? state.tab : 'play';
+  const centre = { trackers: trackersHtml, features: featuresHtml, actions: actionsHtml, spells: spellsHtml, items: gearHtml, sb: companionsHtml, notes: notesHtml }[tab];
   $('#main').innerHTML = `
-    <section class="col c-stats ${state.tab === 'stats' ? 'on' : ''}">${statsHtml()}</section>
-    <section class="col c-main ${['play', 'gear', 'companions', 'features', 'notes'].includes(state.tab) ? 'on' : ''}">${mainTab === 'play' ? playHtml() : mainTab === 'gear' ? gearHtml() : mainTab === 'companions' ? companionsHtml() : mainTab === 'features' ? featuresHtml() : notesHtml()}</section>
-    <section class="col c-spells ${state.tab === 'spells' ? 'on' : ''}">${spellsHtml()}</section>`;
+    <section class="col c-stats ${tab === 'stats' ? 'on' : ''}">${statsHtml()}</section>
+    <section class="col c-main ${tab !== 'stats' ? 'on' : ''}">${bannersHtml()}${centre ? centre() : ''}</section>
+    <section class="col c-trackers">${isWider() ? trackersHtml() : ''}</section>`;
+  document.body.dataset.tab = tab;
   renderSaveState();
 }
 
@@ -193,7 +206,7 @@ function renderVitals() {
   const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
   const conds = (p.conditions || []).map(condName).filter(Boolean);
   $('#vitals').innerHTML = `
-    <button class="stat hp ${hp === 0 ? 'down' : ''}" data-act="tab" data-tab="play" aria-label="Hit points ${hp} of ${D.hpMax}">
+    <button class="stat hp ${hp === 0 ? 'down' : ''}" data-act="tab" data-tab="stats" aria-label="Hit points ${hp} of ${D.hpMax}">
       <span><span class="v num">${hp}</span><span class="muted num"> / ${D.hpMax}</span></span>
       <span class="temp num">${+p.temp ? '+' + p.temp + ' temp' : ''}</span>
       <span class="hp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span>
@@ -214,29 +227,62 @@ function renderVitals() {
 }
 
 function renderTabs() {
-  const tabs = [['play', 'Play'], ['spells', 'Spells'], ['stats', 'Stats'], ['gear', 'Gear'], ['companions', 'Companions'], ['features', 'Features'], ['notes', 'Notes']];
-  if (!D.casting.length && !(state.char.spells || []).length) tabs.splice(1, 1);
-  $('#tabs').innerHTML = tabs.map(([k, l]) => `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}">${l}</button>`).join('');
+  const noSpells = !D.casting.length && !(state.char.spells || []).length;
+  $('#tabs').innerHTML = TABS.filter(([k]) => !(k === 'spells' && noSpells)).map(([k, l, i]) => `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}"><span class="ti" aria-hidden="true">${i}</span>${l}</button>`).join('');
 }
 
-/* ----- play column ----- */
-function playHtml() {
-  const c = state.char, p = c.play || {}, hp = P.currentHp(c, D);
+/* ----- banners over the middle column ----- */
+function bannersHtml() {
   const missing = D.missing.length ? `<div class="banner">Not in your database yet, so not counted: ${D.missing.map((m) => `<b>${esc(m.name)}</b> (${esc(m.type)})`).join(', ')}.</div>` : '';
   const hpCheck = D.hpCheck ? `<div class="banner">Your classes are all in the database now. HP maximum: the old sheet said <b>${D.hpCheck.oldSheet}</b>, the 2024 average works out at <b>${D.hpCheck.calculated}</b>.
     <div class="row" style="margin-top:6px"><button data-act="hpCheck" data-keep="old">Keep ${D.hpCheck.oldSheet}</button><button data-act="hpCheck" data-keep="calc">Use ${D.hpCheck.calculated}</button></div></div>` : '';
-  const oldHpNote = state.char.hpFromOldSheet && !D.hpCheck ? `<p class="small muted">HP maximum ${D.hpMax} is the old sheet's total, used until every class is in your database.</p>` : '';
-  const hpCard = `<div class="card"><h3><span class="grow">Hit points</span><button data-act="hpAdjust">Adjust</button></h3>
-    <div class="hp-ctl"><input id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="Amount" aria-label="Amount">
-      <button class="danger" data-act="damage">Damage</button><button class="ok" data-act="heal">Heal</button><button data-act="temp">Temp</button></div>
-    ${hp === 0 && !p.dead ? '<label class="row small" style="margin-top:6px"><input type="checkbox" id="hpCrit"> Critical hit (two death save failures)</label>' : ''}
-    ${oldHpNote}<div class="rests"><button data-act="shortRest">Short rest</button><button data-act="longRest">Long rest</button><button data-act="endBattle">End battle</button></div></div>`;
+  return pendingCardHtml() + missing + hpCheck;
+}
 
+/* ----- Stats column: quick stats, abilities, saves, skills ----- */
+function quickStatsHtml() {
+  const c = state.char, p = c.play || {}, hp = P.currentHp(c, D);
+  const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
+  const dc = D.casting[0];
+  const hd = P.hitDiceLeft(c, D), hdTotal = Object.values(hd).reduce((t, h) => t + h.total, 0), hdLeft = Object.values(hd).reduce((t, h) => t + h.left, 0);
+  const hdRows = Object.entries(hd).map(([die, h]) => `<div class="track${h.total > 6 ? ' wide' : ''}"><span><span class="name">d${die}</span> <span class="sub">${h.left} of ${h.total} left</span></span><span class="pips">${h.total <= 12 ? Array.from({ length: h.total }, (_, k) => `<button class="pip die" data-act="hd" data-die="${die}" data-i="${k}" aria-pressed="${k < h.total - h.left}" aria-label="d${die} ${k + 1}"></button>`).join('') : ''}<button data-act="hdSpend" data-die="${die}" ${h.left ? '' : 'disabled'}>Spend</button></span></div>`).join('');
+  const conds = new Set((p.conditions || []).map(condName));
+  const oldHpNote = c.hpFromOldSheet && !D.hpCheck ? `<p class="small muted">HP maximum ${D.hpMax} is the old sheet's total, used until every class is in your database.</p>` : '';
+  return `<div class="card qs"><h3>Quick stats</h3>
+    <div class="qs4">
+      <button class="qc" data-act="acInfo" aria-label="Armor Class ${D.ac}: how it's worked out"><span class="l">AC</span><span class="v num">${D.ac}</span></button>
+      <button class="qc hpc ${hp === 0 ? 'down' : ''}" data-act="hpAdjust" aria-label="Hit points ${hp} of ${D.hpMax}"><span class="l">HP</span><span class="v num">${hp}<span class="muted">/${D.hpMax}</span></span>${+p.temp ? `<span class="temp num">+${p.temp} temp</span>` : ''}<span class="hp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span></button>
+      <div class="qc"><span class="l">Spd</span><span class="v num">${D.speed}ft</span></div>
+      <button class="qc insp" data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration"><span class="l">Insp.</span><span class="v">${p.inspiration ? '◆' : '◇'}</span></button>
+    </div>
+    <div class="hp-ctl old"><button class="ok" data-act="heal">↑ Heal</button><input id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount"><button class="danger" data-act="damage">↓ Dmg</button><button data-act="temp">Tmp</button></div>
+    ${hp === 0 && !p.dead ? '<label class="row small" style="margin-top:6px"><input type="checkbox" id="hpCrit"> Critical hit (two death save failures)</label>' : ''}${oldHpNote}
+    ${hdTotal ? `<details class="qs-fold"><summary><span class="grow">Hit dice</span><span class="num">${hdLeft}/${hdTotal} ${Object.keys(hd).map((d) => 'd' + d).join(' ')}</span></summary>${hdRows}</details>` : ''}
+    <div class="qs4">
+      <div class="qc"><span class="l">Save DC</span><span class="v num">${dc ? dc.dc : '–'}</span></div>
+      <button class="qc" data-act="rollInit"><span class="l">Initiative</span><span class="v num">${sign(D.initiative)}</span></button>
+      <button class="qc sr" data-act="shortRest"><span class="v">⌛</span><span class="l">SR</span></button>
+      <button class="qc lr" data-act="longRest"><span class="v">☾</span><span class="l">LR</span></button>
+    </div>
+    <div class="qs2"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign(D.pb)}</span></div><button class="qc" data-act="endBattle"><span class="l">Battle</span><span class="v small">End battle</span></button></div>
+    <details class="qs-fold"${conds.size || D.exhaustion ? ' open' : ''}><summary><span class="grow">+ Condition / Exhaustion</span>${conds.size || D.exhaustion ? `<span class="small">${[...conds].join(', ')}${D.exhaustion ? `${conds.size ? ', ' : ''}Exhaustion ${D.exhaustion}` : ''}</span>` : ''}</summary>
+      <div class="conds">${CONDITIONS.map((x) => `<button data-act="cond" data-name="${x}" aria-pressed="${conds.has(x)}">${x}</button>`).join('')}</div>
+      <div class="track" style="margin-top:8px"><span><span class="name">Exhaustion</span> <span class="sub">${D.exhaustion ? `${D.d20Penalty} to d20 tests, −${5 * D.exhaustion} ft speed` : 'none'}</span></span><span class="pips">${[1, 2, 3, 4, 5, 6].map((n) => `<button class="pip fail" data-act="exh" data-n="${n}" aria-pressed="${n <= D.exhaustion}" aria-label="Exhaustion ${n}"></button>`).join('')}</span></div></details>
+    ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End concentration">◈ Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : '<div class="small muted qs-conc">◈ Concentration: none</div>'}
+  </div>`;
+}
+
+function deathSavesHtml() {
+  const c = state.char, p = c.play || {}, hp = P.currentHp(c, D);
   const ds = p.deathSaves || { pass: 0, fail: 0 };
-  const deathCard = hp === 0 && !p.dead ? `<div class="card"><h3><span class="grow">Death saves</span><button class="primary" data-act="deathRoll">Roll</button></h3>
+  return hp === 0 && !p.dead ? `<div class="card"><h3><span class="grow">Death saves</span><button class="primary" data-act="deathRoll">Roll</button></h3>
     <div class="track"><span class="name">Successes</span><span class="pips">${[0, 1, 2].map((i) => `<button class="pip pass" data-act="ds" data-kind="pass" data-i="${i}" aria-pressed="${i < ds.pass}" aria-label="Success ${i + 1}"></button>`).join('')}</span></div>
     <div class="track"><span class="name">Failures</span><span class="pips">${[0, 1, 2].map((i) => `<button class="pip fail" data-act="ds" data-kind="fail" data-i="${i}" aria-pressed="${i < ds.fail}" aria-label="Failure ${i + 1}"></button>`).join('')}</span></div></div>` : '';
+}
 
+/* ----- Trackers: spell slots and every tracker ----- */
+function trackersHtml() {
+  const c = state.char;
   const left = P.slotsLeft(c, D);
   const slotRows = D.slots.map((n, i) => {
     const used = n - left.regular[i];
@@ -256,18 +302,15 @@ function playHtml() {
       : `<span class="pips">${Array.from({ length: t.max }, (_, k) => `<button class="pip sq" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}" aria-label="${esc(t.label)} ${k + 1}"></button>`).join('')}</span>`;
     return `<div class="track${t.type !== 'pool' && t.max > 6 && t.max <= 12 ? ' wide' : ''}"><span><span class="name">${esc(t.label)}</span> <span class="sub">${t.left} of ${t.max} · ${esc(sub)}</span></span>${ctl}</div>`;
   };
-  const trackersCard = active.length ? `<div class="card"><h3>Trackers</h3>${[...groups.entries()].map(([g, list]) => (g ? `<div class="cat">${esc(g)}</div>` : '') + list.map(trackerRow).join('')).join('')}</div>` : '';
+  const trackersCard = `<div class="card"><h3>Trackers</h3>${active.length ? [...groups.entries()].map(([g, list]) => (g ? `<div class="cat">${esc(g)}</div>` : '') + list.map(trackerRow).join('')).join('') : '<p class="muted small">No trackers.</p>'}</div>`;
+  return slotsCard + trackersCard;
+}
 
-  const hd = P.hitDiceLeft(c, D);
-  const hdCard = Object.keys(hd).length ? `<div class="card"><h3>Hit dice</h3>${Object.entries(hd).map(([die, h]) => `<div class="track${h.total > 6 ? ' wide' : ''}"><span><span class="name">d${die}</span> <span class="sub">${h.left} of ${h.total} left</span></span><span class="pips">${h.total <= 12 ? Array.from({ length: h.total }, (_, k) => `<button class="pip die" data-act="hd" data-die="${die}" data-i="${k}" aria-pressed="${k < h.total - h.left}" aria-label="d${die} ${k + 1}"></button>`).join('') : ''}<button data-act="hdSpend" data-die="${die}" ${h.left ? '' : 'disabled'}>Spend</button></span></div>`).join('')}</div>` : '';
-
-  const conds = new Set((p.conditions || []).map(condName));
-  const condCard = `<div class="card"><h3>Conditions</h3><div class="conds">${CONDITIONS.map((x) => `<button data-act="cond" data-name="${x}" aria-pressed="${conds.has(x)}">${x}</button>`).join('')}</div>
-    <div class="track" style="margin-top:8px"><span><span class="name">Exhaustion</span> <span class="sub">${D.exhaustion ? `${D.d20Penalty} to d20 tests, −${5 * D.exhaustion} ft speed` : 'none'}</span></span><span class="pips">${[1, 2, 3, 4, 5, 6].map((n) => `<button class="pip fail" data-act="exh" data-n="${n}" aria-pressed="${n <= D.exhaustion}" aria-label="Exhaustion ${n}"></button>`).join('')}</span></div></div>`;
-
+/* ----- Actions: attacks, casting, companions with you, rolls ----- */
+function actionsHtml() {
+  const casting = D.casting.length ? `<div class="card"><h3>Casting</h3><div class="qs4 cast-line">${D.casting.map((x) => `<div class="qc"><span class="l">${esc(x.cls)}</span><span class="v small">${esc(x.ability || '?')}</span></div><div class="qc"><span class="l">Save DC</span><span class="v num">${x.dc}</span></div><div class="qc"><span class="l">Atk</span><span class="v num">${sign(x.attack)}</span></div>`).join('')}</div></div>` : '';
   const logCard = `<div class="card"><h3>Rolls</h3><div id="rollLog" class="rolllog">${rollLogHtml()}</div></div>`;
-  const atkCard = D.attacks.length > 1 ? attacksCardHtml() : '';
-  return pendingCardHtml() + missing + hpCheck + hpCard + deathCard + atkCard + playCompanionsHtml() + slotsCard + trackersCard + hdCard + condCard + logCard;
+  return deathSavesHtml() + attacksCardHtml() + casting + playCompanionsHtml() + logCard;
 }
 const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short rest', long: 'long rest', dawn: 'dawn' }[String(r).toLowerCase()] || String(r));
 
@@ -285,7 +328,7 @@ function statsHtml() {
     ${pr.armor?.length ? `<dt>Armour</dt><dd>${esc(pr.armor.join(', '))}</dd>` : ''}${pr.weapons?.length ? `<dt>Weapons</dt><dd>${esc(pr.weapons.join(', '))}</dd>` : ''}
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
-  return abil + saves + skills + other;
+  return quickStatsHtml() + deathSavesHtml() + abil + saves + skills + other;
 }
 
 /* ----- spells column ----- */
@@ -458,7 +501,7 @@ async function onClick(ev) {
     case 'levelUp': return levelUpDialog();
     case 'levelDown': return levelDownDialog();
     case 'resolve': return resolvePending(el.dataset.id);
-    case 'pendingList': state.tab = 'play'; render(); window.scrollTo({ top: 0 }); return;
+    case 'pendingList': state.tab = 'features'; render(); window.scrollTo({ top: 0 }); return;
   }
 }
 
@@ -614,8 +657,21 @@ async function addSpellDialog(opts = {}) {
   });
 }
 
+/* Appearance, as the old sheet's Options: font size 75–150 %, dark or light, normal or high contrast. Kept on this device. */
+const fontPct = () => Math.round((+document.documentElement.style.zoom || 1) * 100);
+const appearanceLabel = (k) => k === 'theme' ? (document.documentElement.dataset.theme === 'light' ? '☀ Light' : '🌙 Dark') : (document.documentElement.dataset.contrast === 'high' ? '◑ High contrast' : '◑ Normal');
+function setAppearance(what) {
+  const r = document.documentElement, put = (k, v) => { try { localStorage.setItem(k, v); } catch { /* blocked */ } };
+  if (what === 'theme') { r.dataset.theme = r.dataset.theme === 'light' ? 'dark' : 'light'; put('elarun.sheet.theme', r.dataset.theme); }
+  if (what === 'contrast') { if (r.dataset.contrast === 'high') delete r.dataset.contrast; else r.dataset.contrast = 'high'; put('elarun.sheet.contrast', r.dataset.contrast || 'normal'); }
+  if (what === 'font+' || what === 'font-') {
+    const f = Math.max(75, Math.min(150, fontPct() + (what === 'font+' ? 5 : -5)));
+    r.style.zoom = f === 100 ? '' : String(f / 100); put('elarun.sheet.font', String(f));
+  }
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(r).getPropertyValue('--panel').trim() || '#0f1117';
+}
+
 async function openMenu() {
-  const theme = document.documentElement.dataset.theme;
   const v = await ask('Menu', `<div class="menu-list">
     <button type="button" data-m="characters">Characters</button>
     <button type="button" data-m="new">New character</button>
@@ -630,9 +686,16 @@ async function openMenu() {
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
     <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>` : ''}
     <button type="button" data-m="dm">DM mode: ${state.dm ? 'on' : 'off'}</button>
-    <button type="button" data-m="theme">${theme === 'dark' ? 'Light' : 'Dark'} theme</button>
-    </div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`,
-  [{ label: 'Close', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-m]'); if (b) finish(b.dataset.m); } });
+    </div>
+    <div class="cat">Font size</div>
+    <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
+    <div class="cat">Appearance</div>
+    <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`,
+  [{ label: 'Close', value: null }], { onBody: (ev, finish) => {
+    const a = ev.target.closest('[data-ap]');
+    if (a) { setAppearance(a.dataset.ap); $('#apFont').textContent = fontPct() + '%'; $('#apTheme').textContent = appearanceLabel('theme'); $('#apContrast').textContent = appearanceLabel('contrast'); return; }
+    const b = ev.target.closest('[data-m]'); if (b) finish(b.dataset.m);
+  } });
   if (v === 'characters') return openCharacters();
   if (v === 'new') return newCharacterDialog();
   if (v === 'levelUp') return levelUpDialog();
@@ -645,7 +708,6 @@ async function openMenu() {
   if (v === 'dm') return setDmMode(!state.dm);
   if (v === 'sync') return syncSettingsDialog();
   if (v === 'pullAll') { const r = await runSync({ pullAll: true, quiet: false }); if (r) toast(`Players: ${state.chars.length} on this device${r.added.length ? `, new: ${r.added.join(', ')}` : ''}${r.taken.length ? `, updated: ${r.taken.join(', ')}` : ''}`, '', 5000); return; }
-  if (v === 'theme') { const t = theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('elarun.sheet.theme', t); } catch { /* blocked */ } }
 }
 
 async function openCharacters() {
@@ -655,7 +717,7 @@ async function openCharacters() {
     { onBody: (ev, finish) => { const b = ev.target.closest('[data-open]'); if (b) finish('open:' + b.dataset.open); } });
   if (v === 'import') return importCharacter();
   if (v === 'new') return newCharacterDialog();
-  if (v && v.startsWith('open:')) { state.char = state.chars.find((c) => c.id === v.slice(5)); state.savedAt = state.char.savedAt; await Store.setMeta('lastChar', state.char.id); state.tab = 'play'; $('#main').style.display = ''; render(); }
+  if (v && v.startsWith('open:')) { state.char = state.chars.find((c) => c.id === v.slice(5)); state.savedAt = state.char.savedAt; await Store.setMeta('lastChar', state.char.id); state.tab = 'features'; $('#main').style.display = ''; render(); }
 }
 
 async function openHistory() {
@@ -953,7 +1015,7 @@ function attacksCardHtml() {
     <button class="hit" data-act="atkRoll" data-key="${esc(a.key)}" aria-label="Attack roll for ${esc(a.name)}">${sign(a.attack)}</button>
     <button class="dmg" data-act="dmgRoll" data-key="${esc(a.key)}" aria-label="Damage for ${esc(a.name)}">${esc(a.damage)} <span class="muted small">${esc(a.damageType)}</span></button>
     ${a.versatile ? `<button class="dmg" data-act="dmgRoll" data-key="${esc(a.key)}" data-two="1" aria-label="Two-handed damage">${esc(a.versatile)} <span class="muted small">2h</span></button>` : ''}</div>`).join('');
-  return `<div class="card"><h3><span class="grow">Attacks</span>${state.tab === 'gear' ? '' : '<button data-act="tab" data-tab="gear">Gear</button>'}</h3>${rows}<p class="small muted">Tap the bonus to roll to hit (Adv / Dis at the top apply), the damage to roll it; a critical hit doubles the dice.</p></div>`;
+  return `<div class="card"><h3><span class="grow">Attacks</span>${state.tab === 'items' ? '' : '<button data-act="tab" data-tab="items">Items</button>'}</h3>${rows}<p class="small muted">Tap the bonus to roll to hit (Adv / Dis at the top apply), the damage to roll it; a critical hit doubles the dice.</p></div>`;
 }
 
 function rollDamage(a, two, crit) {
@@ -1658,7 +1720,7 @@ async function getCharacterFromGitHub() {
   states[v.c.id] = { sha: v.got.sha, savedAt: v.c.savedAt, at: new Date().toISOString() };
   await Store.setMeta('syncState', states);
   state.char = v.c; state.savedAt = v.c.savedAt; await Store.setMeta('lastChar', v.c.id);
-  state.tab = 'play'; $('#main').style.display = ''; render();
+  state.tab = 'features'; $('#main').style.display = ''; render();
   toast(`${v.c.name} is on this device now`);
 }
 
@@ -1732,7 +1794,7 @@ async function newCharacterDialog() {
   if (v !== 'go') return;
   const c = B.startCharacter({ name: $('#ncName').value.trim() || 'New character', player: $('#ncPlayer').value.trim() });
   state.char = c; await persist();
-  state.tab = 'play'; $('#main').style.display = ''; render();
+  state.tab = 'features'; $('#main').style.display = ''; render();
   await resolveAll();
 }
 
@@ -1998,7 +2060,7 @@ async function importCharacter() {
     last = c;
     if (c.migrationNotes?.length) toast(`${c.name}: ${c.migrationNotes.join(' ')}`, 'warn', 9000);
   }
-  if (last) { state.tab = 'play'; $('#main').style.display = ''; render(); toast(`Imported ${picks.length} character${picks.length === 1 ? '' : 's'}`); runSync(); }
+  if (last) { state.tab = 'features'; $('#main').style.display = ''; render(); toast(`Imported ${picks.length} character${picks.length === 1 ? '' : 's'}`); runSync(); }
 }
 
 /* ---------- start ---------- */

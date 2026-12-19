@@ -2180,6 +2180,8 @@ async function boot() {
   for (const q of ['(min-width: 760px)', '(min-width: 1180px)']) matchMedia(q).addEventListener?.('change', () => render());
   render();
   startSyncLoop();
+  // Offline copy of the sheet itself (characters are already kept on the device).
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Offline copy not available:', err));
 }
 boot().catch((err) => { console.error(err); document.body.insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin:10px">The sheet could not start: ${esc(err.message)}</div>`); });
 window.__sheet = { state, derive: () => D };   // for checks in tests and the console

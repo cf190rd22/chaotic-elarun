@@ -27,6 +27,12 @@ The DM database is the source of all game content. This code **only reads** it a
 | `app/main.js`, `app.css`, `index.html` | The play screen (phone, tablet and laptop layouts; light and dark) |
 | `tools/compare-old.mjs` | Report: old sheet values against the new engine |
 
+## Offline and the Home Screen
+
+`sw.js` keeps a copy of every file of the sheet on the device the first time it is opened over the web (GitHub Pages or any https host; not when opened as a local file). After that it starts with no signal. With a signal it always fetches the newest files first (falling back to the stored copy after 4 seconds), so updates arrive by themselves. Characters, History and the library are in the browser's database, not in this copy. On iPhone and iPad, Share → Add to Home Screen also stops Safari clearing the data after a week without use.
+
+When adding a file to `app/` or `lib/`, add it to `FILES` in `sw.js` (a test checks this).
+
 ## Sync with GitHub
 
 Menu → Sync with GitHub. Each character is one file, `sheet-data/characters/<id>.json`, in the repository you choose; the DM's library updates go in `sheet-data/library/<id>.json`. Every change is saved on the device first, then sent about 8 seconds later; the sheet also checks GitHub every minute while open, when it comes back into view and when the signal returns. With no signal it keeps working and catches up.

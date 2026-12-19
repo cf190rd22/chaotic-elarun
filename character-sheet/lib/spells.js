@@ -61,17 +61,4 @@ export function castsWithSlots(c, d, s) {
   return true;
 }
 
-/**
- * Whether a Ritual-tagged spell can be cast as a ritual (no slot, 10 minutes longer). The 2024 rule in the
- * database: "If you have a spell prepared that has the Ritual tag, you can cast that spell as a Ritual."
- * So any caster can, but only spells they have prepared, plus the exceptions that skip preparing:
- * a Wizard's spellbook (Ritual Adept), Ritual Caster spells (always prepared) and a Pact of the Tome book.
- */
-export function canRitual(c, d, s) {
-  if (!s || !s.ritual || s.level === 0) return false;
-  if (s.prepared || s.always) return true;
-  const from = fold(s.from || '');
-  if (/ritual caster|pact of the tome|book of shadows|book of ancient secrets/.test(from)) return true;
-  const wiz = (d.classes || []).find((k) => fold(k.cls) === 'wizard');
-  return !!(wiz && from.trim() === 'wizard');
-}
+export { canRitual } from './play.js';

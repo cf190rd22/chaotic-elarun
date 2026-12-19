@@ -11,6 +11,7 @@
    - "manual" trackers are not refilled by rests; hit dice can be spent to heal on a short rest;
    - Pact Magic slots come back on a short rest without touching other slots;
    - exhaustion also reduces speed (handled in engine.js). */
+import { fold } from './text.js';
 import { derive, resolve } from './engine.js';
 import { restCompanions } from './companions.js';
 import { castsWithSlots } from './spells.js';
@@ -126,6 +127,22 @@ export function spellLevel(entry) {
   return Number.isFinite(n) ? n : 0;
 }
 export const isConcentration = (entry) => /yes|true/i.test(String(entry?.fields?.Concentration ?? '')) || /concentration/i.test(String(entry?.fields?.Duration ?? entry?.duration ?? ''));
+/**
+ * Whether a Ritual-tagged spell can be cast as a ritual (no slot, 10 minutes longer). The 2024 rule in the
+ * database: "If you have a spell prepared that has the Ritual tag, you can cast that spell as a Ritual."
+ * So any caster can, but only spells they have prepared, plus the exceptions that skip preparing:
+ * a Wizard's spellbook (Ritual Adept), Ritual Caster spells and a Pact of the Tome book. A spell cast
+ * from a magic item isn't one you have prepared, so it can't be cast as a ritual.
+ */
+export function canRitual(c, d, s) {
+  if (!s || !s.ritual || s.level === 0) return false;
+  const from = fold(s.from || '');
+  const fromItem = s.origin === 'item' || from.trim() === 'item' || (c?.inventory || []).some((it) => fold(it.name).trim() === from.trim());
+  if (fromItem) return false;
+  if (s.prepared || s.always) return true;
+  if (/ritual caster|pact of the tome|book of shadows|book of ancient secrets/.test(from)) return true;
+  return !!((d?.classes || []).some((k) => fold(k.cls) === 'wizard') && from.trim() === 'wizard');
+}
 export const isRitual = (entry) => /yes|true/i.test(String(entry?.fields?.Ritual ?? '')) || /ritual/i.test(String(entry?.fields?.['Casting Time'] ?? ''));
 
 /** Slots still available: { regular: [left per level], pact: { left, level } | null }. */
@@ -152,6 +169,7 @@ export function castSpell(c, lib, index, how = {}) {
   if (lvl > 0) {
     if (how.ritual) {
       if (!isRitual(entry)) return { character: c, events: [{ type: 'blocked', reason: 'not a ritual' }] };
+      if (!canRitual(c, d, { ...sp, level: lvl, ritual: true })) return { character: c, events: [{ type: 'blocked', reason: 'only a prepared spell can be cast as a ritual' }] };
     } else if (how.free) {
       const s = next.spells[index];
       if (!s.free || s.free.used) return { character: c, events: [{ type: 'blocked', reason: 'no free casting left' }] };

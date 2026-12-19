@@ -291,3 +291,8 @@ test('ritual casting: prepared spells only, except a Wizard spellbook and Ritual
   assert.equal(canRitual({}, d, { ritual: true, level: 1, prepared: false, from: 'Ritual Caster' }), true);
   assert.equal(canRitual({}, d, { ritual: true, level: 1, always: true, from: 'Bard' }), true);
 });
+test('ritual casting: not from a magic item', () => {
+  const d = { classes: [{ cls: 'Bard', level: 5 }] };
+  assert.equal(canRitual({}, d, { ritual: true, level: 1, prepared: true, always: true, origin: 'item', from: 'Cittern' }), false);
+  assert.equal(canRitual({ inventory: [{ name: 'Wand of Detection' }] }, d, { ritual: true, level: 1, prepared: true, from: 'Wand of Detection' }), false);
+});

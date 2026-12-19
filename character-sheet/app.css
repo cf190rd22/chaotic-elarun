@@ -271,3 +271,7 @@ button.inl { display: inline; min-height: 0; padding: 0 6px; margin: 0 1px; font
 button.inl.dmg { border-color: var(--border); background: var(--panel-2); }
 .pips.inline { display: inline-flex; vertical-align: middle; gap: 3px; }
 .pips.inline .pip { width: 20px; height: 20px; min-height: 20px; }
+button.linkish { background: none; border: 0; padding: 0; min-height: 0; font: inherit; color: inherit; text-decoration: underline dotted; cursor: pointer; }
+.row > label.grow { display: flex; flex-direction: column; flex-basis: 140px; }
+.row > label.grow input { width: 100%; box-sizing: border-box; }
+@media (max-width: 560px) { .ss-local.has-sync, .ss-sep { display: none; } }

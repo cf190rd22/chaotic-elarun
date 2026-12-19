@@ -56,9 +56,10 @@ export const Store = {
     if (this.mem) return [...this.mem.characters.values()];
     return this._tx('characters', 'readonly', (s) => s.getAll());
   },
-  async saveCharacter(c) {
+  /** keepTime: store as it is (a copy taken from GitHub keeps its own saved time). */
+  async saveCharacter(c, { keepTime = false } = {}) {
     const copy = JSON.parse(JSON.stringify(c));
-    copy.savedAt = new Date().toISOString();
+    if (!keepTime || !copy.savedAt) copy.savedAt = new Date().toISOString();
     if (this.mem) { this.mem.characters.set(copy.id, copy); return copy.savedAt; }
     await this._tx('characters', 'readwrite', (s) => s.put(copy));
     return copy.savedAt;

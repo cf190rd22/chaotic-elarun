@@ -9,6 +9,8 @@ import * as I from '../lib/inventory.js';
 import * as C from '../lib/companions.js';
 import * as S from '../lib/statblock.js';
 import * as X from '../lib/export.js';
+import * as Y from '../lib/sync.js';
+import { encryptText, decryptText } from '../lib/secret.js';
 import { derive, resolve } from '../lib/engine.js';
 import * as P from '../lib/play.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel } from '../lib/spells.js';
@@ -72,12 +74,14 @@ function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary'
 }
 
 /* ---------- saving ---------- */
-async function persist() {
-  state.savedAt = await Store.saveCharacter(state.char);
+async function persist({ keepTime = false } = {}) {
+  state.savedAt = await Store.saveCharacter(state.char, { keepTime });
+  state.char.savedAt = state.savedAt;   // sync compares this with what it last sent
   const i = state.chars.findIndex((c) => c.id === state.char.id);
   if (i >= 0) state.chars[i] = state.char; else state.chars.push(state.char);
   await Store.setMeta('lastChar', state.char.id);
   renderSaveState();
+  scheduleSync();
 }
 
 /** Apply a play result: keep a snapshot first when asked, save, redraw, then show what happened. */
@@ -178,7 +182,10 @@ function renderSaveState() {
   if (!el) return;
   const off = !navigator.onLine;
   el.className = 'save-state' + (off ? ' off' : '') + (Store.mem ? ' off' : '');
-  el.textContent = Store.mem ? 'Not saving: storage blocked' : state.savedAt ? `Saved ${time(state.savedAt)}${off ? ' · offline' : ''}` : (off ? 'Offline' : '');
+  const local = Store.mem ? 'Not saving: storage blocked' : state.savedAt ? `Saved ${time(state.savedAt)}${off && !state.sync?.token ? ' · offline' : ''}` : (off ? 'Offline' : '');
+  const sync = syncStateText();
+  if (syncRun.status === 'error' || syncRun.status === 'offline') el.className += ' off';
+  el.innerHTML = `<span class="ss-local${sync ? ' has-sync' : ''}">${esc(local)}</span>` + (sync ? `<span class="ss-sep"> · </span><button type="button" class="linkish" data-act="syncInfo">${esc(sync)}</button>` : '');
 }
 
 function renderVitals() {
@@ -380,6 +387,7 @@ async function onClick(ev) {
     case 'tab': state.tab = el.dataset.tab; render(); window.scrollTo({ top: 0 }); return;
     case 'mode': state.mode = state.mode === el.dataset.mode ? 'normal' : el.dataset.mode; renderModeButtons(); return;
     case 'menu': return openMenu();
+    case 'syncInfo': return syncSettingsDialog();
     case 'characters': return openCharacters();
     case 'loadLib': return loadLibrary();
     case 'dmLoad': { await setDmMode(true); return loadLibrary(); }
@@ -616,8 +624,10 @@ async function openMenu() {
     <button type="button" data-m="import">Open a file from your DM <span class="muted small">(or an old sheet's file)</span></button>
     <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
     <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
+    <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || 'off')})</span></button>
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
+    ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
     <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>` : ''}
     <button type="button" data-m="dm">DM mode: ${state.dm ? 'on' : 'off'}</button>
     <button type="button" data-m="theme">${theme === 'dark' ? 'Light' : 'Dark'} theme</button>
@@ -633,6 +643,8 @@ async function openMenu() {
   if (v === 'loadLib') return loadLibrary();
   if (v === 'dmExport') return exportForPlayerDialog();
   if (v === 'dm') return setDmMode(!state.dm);
+  if (v === 'sync') return syncSettingsDialog();
+  if (v === 'pullAll') { const r = await runSync({ pullAll: true, quiet: false }); if (r) toast(`Players: ${state.chars.length} on this device${r.added.length ? `, new: ${r.added.join(', ')}` : ''}${r.taken.length ? `, updated: ${r.taken.join(', ')}` : ''}`, '', 5000); return; }
   if (v === 'theme') { const t = theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('elarun.sheet.theme', t); } catch { /* blocked */ } }
 }
 
@@ -648,9 +660,11 @@ async function openCharacters() {
 
 async function openHistory() {
   const snaps = await Store.snapshots(CL().id);
-  if (!snaps.length) { await ask('History', '<p class="muted">No earlier versions yet. One is kept automatically before rests, battles ending, imports and other big changes.</p>'); return; }
-  const v = await ask('History', `<p class="small muted">Restoring keeps a copy of how things are now, so you can undo it.</p><div class="choice">${snaps.map((s) => `<button type="button" data-sid="${s.sid}"><span>${esc(s.reason)}</span><span class="muted small">${dateTime(s.at)}</span></button>`).join('')}</div>`,
-    [{ label: 'Close', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-sid]'); if (b) finish(+b.dataset.sid); } });
+  const gh = state.sync?.token ? [{ label: 'Versions on GitHub', value: 'gh' }] : [];
+  if (!snaps.length) { if ((await ask('History', '<p class="muted">No earlier versions on this device yet. One is kept automatically before rests, battles ending, imports and other big changes.</p>', [...gh, { label: 'Close', value: null }])) === 'gh') return gitHubHistory(); return; }
+  const v = await ask('History', `<p class="small muted">Kept on this device. Restoring keeps a copy of how things are now, so you can undo it.</p><div class="choice">${snaps.map((s) => `<button type="button" data-sid="${s.sid}"><span>${esc(s.reason)}</span><span class="muted small">${dateTime(s.at)}</span></button>`).join('')}</div>`,
+    [...gh, { label: 'Close', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-sid]'); if (b) finish(+b.dataset.sid); } });
+  if (v === 'gh') return gitHubHistory();
   if (!v) return;
   const snap = snaps.find((s) => s.sid === v);
   if (!(await ask('Restore', `<p>Go back to <b>${esc(snap.reason)}</b> (${dateTime(snap.at)})?</p>`, [{ label: 'Cancel', value: false }, { label: 'Restore', value: true, kind: 'primary' }]))) return;
@@ -1389,10 +1403,13 @@ async function exportForPlayerDialog() {
     ${isDruid ? `<div class="cat">Wild Shape</div><label class="row small"><input type="checkbox" id="exMM" ${formsFrom === 'mm' ? 'checked' : ''}> Beasts from the Monster Manual only</label>` : ''}
     <div class="cat">Extra stat blocks (companions)</div><div id="exChips" class="row wrap"></div>
     <input id="exQ" type="search" placeholder="Search stat blocks to add" aria-label="Search stat blocks to add"><div id="exHits" class="choice"></div>
+    ${state.sync?.token ? `<div class="cat">Sync</div>${state.sync.playerToken ? `<label class="row small"><input type="checkbox" id="exSync"> Put sync settings in the file (the player token, locked with a password you tell them)</label>` : '<p class="small muted">To set up sync for the player too, add a “Token for players” in Sync with GitHub.</p>'}
+    <p class="small muted">“Publish to GitHub” sends the library part to ${esc(state.sync.owner)}/${esc(state.sync.repo)}, and the player's sheet adds it by itself. The character syncs anyway.</p>` : ''}
     <div class="banner" id="exSum" style="margin-top:10px">Working out…</div>`;
+  let withSync = false;
   let timer = null, hits = [];
   const opts = () => ({ sources, monsters, formsFrom, includeCharacter });
-  const v = await ask(`Export for a player: ${c.name}`, body, [{ label: 'Cancel', value: null }, { label: 'Download file', value: 'go', kind: 'primary' }], {
+  const v = await ask(`Export for a player: ${c.name}`, body, [{ label: 'Cancel', value: null }, ...(state.sync?.token ? [{ label: 'Publish to GitHub', value: 'publish' }] : []), { label: 'Download file', value: 'go', kind: 'primary' }], {
     onOpen: (el) => {
       const chips = () => { el.querySelector('#exChips').innerHTML = monsters.length ? monsters.map((m, i) => `<button type="button" class="pill" data-rmm="${i}">${esc(S.titleName(m.name))} <span class="x">×</span></button>`).join('') : '<span class="muted small">None. Add any your player needs, such as a Hell Hound for a pet.</span>'; };
       const summary = () => {
@@ -1407,6 +1424,7 @@ async function exportForPlayerDialog() {
       el.addEventListener('change', (e) => {
         if (e.target.dataset.src !== undefined) sources = [...el.querySelectorAll('[data-src]')].filter((x) => x.checked).map((x) => x.dataset.src);
         if (e.target.id === 'exMM') formsFrom = e.target.checked ? 'mm' : 'all';
+        if (e.target.id === 'exSync') { withSync = e.target.checked; return; }
         summary();
       });
       el.querySelector('#exQ').addEventListener('input', (e) => {
@@ -1425,18 +1443,271 @@ async function exportForPlayerDialog() {
     },
   });
   clearTimeout(timer);
-  if (v !== 'go') return;
+  if (v !== 'go' && v !== 'publish') return;
   if (!sources.length && !(await ask('No books ticked', '<p>Only the entries the character already uses will go in. Carry on?</p>', [{ label: 'Back', value: false }, { label: 'Carry on', value: true, kind: 'primary' }]))) return;
+  if (v === 'publish') {
+    const { file, summary: s } = X.buildExport(c, lib, { ...opts(), includeCharacter: false });
+    try { await publishLibrary(file); } catch (err) { await ask('Couldn’t publish', `<p>${esc(err.message)}</p>`); return; }
+    await apply({ character: { ...CL(), dmExport: { sources, monsters, formsFrom, lastExport: file.exportedAt } }, events: [] });
+    toast(`Published ${c.name}'s library to GitHub (${kb(s.bytes)}). Their sheet adds it next time it syncs.`, '', 6000);
+    return;
+  }
   const { file, summary: s } = X.buildExport(c, lib, opts());
+  if (withSync) {
+    const pw = await askPassword(`Password for ${c.name}'s sync`, '<p>The player types this once on each device to switch sync on. Tell them it separately (not in the same message as the file). Use at least 10 characters: anyone with the file and the password can use the token.</p>', { confirm: true });
+    if (!pw) return;
+    const { owner, repo, branch, folder } = state.sync;
+    file.sync = { owner, repo, branch, folder, token: await encryptText(state.sync.playerToken, pw) };
+  }
   await apply({ character: { ...CL(), dmExport: { sources, monsters, formsFrom, lastExport: file.exportedAt } }, events: [] });
   downloadJson(file, `${fold(c.name).replace(/[^a-z0-9]+/g, '-')}-${includeCharacter ? 'character' : 'library-update'}.json`);
   toast(`Saved ${includeCharacter ? 'the character and library' : 'a library update'} for ${esc(c.name)} (${kb(s.bytes)}). Send it to the player; they open it with “Open a file from your DM”.`, '', 7000);
+}
+
+/** Ask for a password (twice when confirm). Resolves with it, or null. */
+async function askPassword(title, intro, { confirm = false, min = confirm ? 10 : 1 } = {}) {
+  for (;;) {
+    let a = '', b = '';
+    const v = await ask(title, `${intro}<label>Password <input id="pw1" type="password" autocomplete="new-password"></label>${confirm ? '<label>Again <input id="pw2" type="password" autocomplete="new-password"></label>' : ''}`,
+      [{ label: 'Cancel', value: null }, { label: 'OK', value: 'ok', kind: 'primary' }],
+      { onOpen: (el) => { el.querySelector('#pw1').focus(); el.addEventListener('input', () => { a = el.querySelector('#pw1').value; b = el.querySelector('#pw2')?.value ?? a; }); } });
+    if (v !== 'ok') return null;
+    if (a.length < min) { toast(`At least ${min} characters, please`, 'warn'); continue; }
+    if (confirm && a !== b) { toast('The two passwords don’t match', 'warn'); continue; }
+    return a;
+  }
 }
 
 async function setDmMode(on) {
   state.dm = on; await Store.setMeta('dmMode', on);
   toast(on ? 'DM mode on: Export for a player and Load DM database are in the menu' : 'DM mode off');
   render();
+}
+
+/* ---------- GitHub sync ----------
+   Settings live on this device only (meta 'sync'); the token never goes into a character or to GitHub.
+   Saves always happen on the device first; sync runs a few seconds after a change, every minute while
+   the sheet is open, when it comes back into view and when the connection returns. */
+const SYNC_DEFAULT = { owner: 'cf190rd22', repo: 'chaotic-elarun', branch: '', folder: 'sheet-data', token: '', device: '', auto: true, playerToken: '' };
+const syncRun = { timer: null, busy: false, again: false, status: null, at: null, msg: '' };
+const syncOn = () => !!(state.sync && state.sync.token && state.sync.owner && state.sync.repo && state.sync.auto !== false);
+const ghFor = (cfg = state.sync) => Y.github({ owner: cfg.owner, repo: cfg.repo, branch: cfg.branch || '', token: cfg.token });
+const guessDevice = () => { const u = navigator.userAgent; return /iPad/.test(u) ? 'iPad' : /iPhone/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'browser'; };
+
+function scheduleSync(ms = 8000) {
+  if (!syncOn()) return;
+  clearTimeout(syncRun.timer);
+  syncRun.timer = setTimeout(() => runSync(), ms);
+  if (!syncRun.busy) { syncRun.status = 'pending'; renderSaveState(); }
+}
+
+/** One round: every character on this device, new ones from GitHub (DM mode, or asked), library updates. */
+async function runSync({ pullAll = false, quiet = true } = {}) {
+  if (!syncOn()) return null;
+  if (syncRun.busy) { syncRun.again = true; return null; }
+  if (!navigator.onLine) { syncRun.status = 'offline'; renderSaveState(); return null; }
+  clearTimeout(syncRun.timer);
+  syncRun.busy = true; syncRun.status = 'busy'; renderSaveState();
+  const cfg = state.sync, gh = ghFor(cfg), folder = cfg.folder || 'sheet-data';
+  const report = { pushed: [], taken: [], merged: [], added: [], library: 0 };
+  try {
+    const states = (await Store.getMeta('syncState')) || {};
+    const remote = new Map((await Y.listCharacters(gh, folder)).map((x) => [x.id, x]));
+    let current = null;
+    for (const local of [...state.chars]) {
+      const known = remote.get(Y.fileId(local.id));
+      const r = await Y.syncCharacter(gh, folder, local, states[local.id] || {}, cfg.device || guessDevice(), known ? known.sha : null);
+      const before = states[local.id];
+      states[local.id] = { ...r.st, at: new Date().toISOString() };
+      if (r.action === 'push') report.pushed.push(local.name);
+      if (r.action === 'take' || r.action === 'merge') {
+        // Changed on this device while GitHub was being asked: leave it for the next round, which merges.
+        const now = state.chars.find((x) => x.id === local.id);
+        if (!now || now.savedAt !== local.savedAt) { if (before) states[local.id] = before; else delete states[local.id]; syncRun.again = true; continue; }
+        if (r.action === 'merge') { await Store.snapshot(local, 'Before merging with GitHub'); report.merged.push(local.name); } else report.taken.push(local.name);
+        const c = r.character;
+        await Store.saveCharacter(c, { keepTime: true });
+        const i = state.chars.findIndex((x) => x.id === c.id); state.chars[i] = c;
+        if (state.char && state.char.id === c.id) { state.char = c; state.savedAt = c.savedAt; current = c; }
+      }
+    }
+    // Characters on GitHub that aren't here: the DM's device takes them all; a player's only when asked.
+    if (state.dm || pullAll) {
+      for (const [id, f] of remote) {
+        if (state.chars.some((c) => Y.fileId(c.id) === id)) continue;
+        const got = await gh.read(f.path);
+        if (!got) continue;
+        const c = Y.readSyncFile(got.text).character;
+        await Store.saveCharacter(c, { keepTime: true });
+        state.chars.push(c); states[c.id] = { sha: got.sha, savedAt: c.savedAt, at: new Date().toISOString() };
+        report.added.push(c.name);
+      }
+    }
+    await Store.setMeta('syncState', states);
+    // Library updates the DM published for characters on this device (players only: the DM has the database).
+    if (!state.dm) report.library = await pullLibraries(gh, folder);
+    syncRun.status = 'ok'; syncRun.at = new Date().toISOString(); syncRun.msg = '';
+    if (current || report.added.length || report.library) render(); else renderSaveState();
+    if (report.merged.length) toast(`${report.merged.join(', ')}: changed here and on another device, so both were put together. The version from before is in History.`, 'warn', 7000);
+    else if (report.taken.length && !quiet) toast(`Updated from GitHub: ${report.taken.join(', ')}`);
+    if (report.added.length) toast(`From GitHub: ${report.added.join(', ')}`, '', 5000);
+    return report;
+  } catch (err) {
+    syncRun.status = err.status === 0 ? 'offline' : 'error'; syncRun.msg = err.message;
+    renderSaveState();
+    if (!quiet) toast('Sync: ' + err.message, 'bad', 6000);
+    return null;
+  } finally {
+    syncRun.busy = false;
+    if (syncRun.again) { syncRun.again = false; scheduleSync(1000); }
+  }
+}
+
+async function pullLibraries(gh, folder) {
+  const seen = (await Store.getMeta('syncLib')) || {};
+  const files = await Y.listLibraries(gh, folder);
+  let added = 0;
+  for (const c of state.chars) {
+    const f = files.find((x) => x.id === Y.fileId(c.id));
+    if (!f || seen[c.id] === f.sha) continue;
+    const got = await gh.read(f.path);
+    const file = JSON.parse(got.text);
+    if (file.format !== X.EXPORT_FORMAT || !file.library) { seen[c.id] = f.sha; continue; }
+    const cur = await Store.getMeta('library');
+    const entries = X.mergeLibrary(cur?.entries, file.library.entries);
+    const info = { ...(cur?.info || {}), name: 'GitHub', exportedAt: file.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, fromDm: true, for: file.for };
+    await Store.setMeta('library', { entries, info });
+    state.lib = createLibrary({ entries }); state.libInfo = info;
+    added += Math.max(0, entries.length - (cur?.entries?.length || 0));
+    seen[c.id] = f.sha;
+    toast(`Library updated by your DM${added ? `: ${added} new entries` : ''}`, '', 5000);
+  }
+  await Store.setMeta('syncLib', seen);
+  return added || 0;
+}
+
+function syncStateText() {
+  if (!state.sync?.token) return '';
+  if (state.sync.auto === false) return 'sync paused';
+  const s = syncRun.status;
+  if (s === 'busy') return 'syncing…';
+  if (s === 'pending') return 'sync soon';
+  if (s === 'offline' || !navigator.onLine) return 'offline: will sync';
+  if (s === 'error') return 'sync problem';
+  if (s === 'ok') return `synced ${time(syncRun.at)}`;
+  return 'sync on';
+}
+
+async function syncSettingsDialog() {
+  const cur = { ...SYNC_DEFAULT, device: guessDevice(), ...(state.sync || {}) };
+  const states = (await Store.getMeta('syncState')) || {};
+  const last = state.char && states[state.char.id]?.at;
+  const body = `<p class="small muted">Keeps your characters in a GitHub repository so you can switch devices, and your DM sees how you're doing. Everything is still saved on this device first, so it works with no signal and catches up later.</p>
+    ${syncRun.status === 'error' ? `<div class="banner bad">Last try: ${esc(syncRun.msg)}</div>` : ''}
+    ${last ? `<p class="small">This character last synced ${dateTime(last)}.</p>` : ''}
+    <div class="row wrap"><label class="grow">Owner <input id="syOwner" value="${esc(cur.owner)}" autocomplete="off"></label><label class="grow">Repository <input id="syRepo" value="${esc(cur.repo)}" autocomplete="off"></label></div>
+    <div class="row wrap"><label class="grow">Folder <input id="syFolder" value="${esc(cur.folder)}" autocomplete="off"></label><label class="grow">Branch <input id="syBranch" value="${esc(cur.branch)}" placeholder="default" autocomplete="off"></label></div>
+    <label>Token <input id="syToken" type="password" value="${esc(cur.token)}" autocomplete="off" placeholder="github_pat_…"></label>
+    <p class="small muted">Kept on this device only. It is never put in a character, a file or on GitHub.</p>
+    <label>This device <input id="syDevice" value="${esc(cur.device)}" autocomplete="off"></label>
+    <label class="row small"><input type="checkbox" id="syAuto" ${cur.auto !== false ? 'checked' : ''}> Sync automatically</label>
+    ${state.dm ? `<div class="cat">DM</div><label>Token for players <input id="syPlayerToken" type="password" value="${esc(cur.playerToken)}" autocomplete="off" placeholder="a separate token with Contents read and write"></label>
+    <p class="small muted">Only on this device. “Export for a player” can put it in the player's file, locked with a password you tell them.</p>` : ''}
+    <div id="syCheck" class="small"></div>`;
+  const read = (el) => ({ owner: el.querySelector('#syOwner').value.trim(), repo: el.querySelector('#syRepo').value.trim(), folder: el.querySelector('#syFolder').value.trim().replace(/^\/+|\/+$/g, '') || 'sheet-data',
+    branch: el.querySelector('#syBranch').value.trim(), token: el.querySelector('#syToken').value.trim(), device: el.querySelector('#syDevice').value.trim() || guessDevice(),
+    auto: el.querySelector('#syAuto').checked, playerToken: el.querySelector('#syPlayerToken')?.value.trim() ?? cur.playerToken });
+  let form = null;
+  const v = await ask('Sync with GitHub', body, [
+    ...(state.sync?.token ? [{ label: 'Turn off', value: 'off', kind: 'danger' }, { label: 'Get a character', value: 'get' }] : []),
+    { label: 'Check', value: 'check' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], {
+    onOpen: (el) => { el.addEventListener('input', () => { form = read(el); }); form = read(el); },
+  });
+  if (!v) return;
+  if (v === 'off') { state.sync = { ...state.sync, token: '', auto: false }; await Store.setMeta('sync', state.sync); syncRun.status = null; renderSaveState(); toast('Sync off on this device: the token is removed from it'); return; }
+  if (v === 'get') return getCharacterFromGitHub();
+  if (v === 'check' || v === 'save') {
+    if (!form.token) { await ask('Sync with GitHub', '<p>Add a token first (your DM gives you one, or make a fine-grained token on GitHub with Contents: read and write for this repository only).</p>'); return syncSettingsDialog(); }
+    let info;
+    try { info = await ghFor(form).check(); } catch (err) { await ask('Couldn’t reach the repository', `<p>${esc(err.message)}</p><p class="small muted">Your settings were not changed.</p>`); return; }
+    if (!info.canWrite) { await ask('Read only', '<p>This token can read the repository but not write to it, so your changes can’t be sent. It needs <b>Contents: read and write</b>.</p>'); return; }
+    if (!info.private && !(await ask('This repository is public', `<p><b>${esc(form.owner)}/${esc(form.repo)}</b> is public: anyone can read the character files in it (no tokens or passwords are ever written there).</p><p class="small muted">A private repository just for sheet data is safer. Carry on anyway?</p>`,
+      [{ label: 'Back', value: false }, { label: 'Use it', value: true, kind: 'primary' }]))) return syncSettingsDialog();
+    if (v === 'check') { toast(`Connected to ${form.owner}/${form.repo} (${info.private ? 'private' : 'public'}): it works`); return syncSettingsDialog(); }
+    const changedRepo = !state.sync || ['owner', 'repo', 'folder', 'branch'].some((k) => (state.sync[k] || '') !== (form[k] || ''));
+    state.sync = form; await Store.setMeta('sync', form);
+    if (changedRepo) { await Store.setMeta('syncState', {}); await Store.setMeta('syncLib', {}); }
+    const r = await runSync({ quiet: false });
+    if (r) toast(`Synced${r.pushed.length ? `: sent ${r.pushed.join(', ')}` : ''}`);
+  }
+}
+
+async function getCharacterFromGitHub() {
+  let list;
+  try { list = await Y.listCharacters(ghFor(), state.sync.folder); } catch (err) { await ask('Sync', `<p>${esc(err.message)}</p>`); return; }
+  const missing = list.filter((f) => !state.chars.some((c) => Y.fileId(c.id) === f.id));
+  if (!missing.length) { await ask('Get a character', '<p class="muted">Every character on GitHub is already on this device.</p>'); return; }
+  const gh = ghFor(), rows = [];
+  for (const f of missing) { try { const got = await gh.read(f.path); rows.push({ f, got, c: Y.readSyncFile(got.text).character }); } catch { /* skip unreadable */ } }
+  const v = await ask('Get a character from GitHub', `<div class="choice">${rows.map((x, i) => `<button type="button" data-gi="${i}"><span><b>${esc(x.c.name)}</b></span><span class="muted small">${dateTime(x.c.savedAt)}</span></button>`).join('')}</div>`,
+    [{ label: 'Close', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-gi]'); if (b) finish(rows[+b.dataset.gi]); } });
+  if (!v) return;
+  await Store.saveCharacter(v.c, { keepTime: true });
+  state.chars.push(v.c);
+  const states = (await Store.getMeta('syncState')) || {};
+  states[v.c.id] = { sha: v.got.sha, savedAt: v.c.savedAt, at: new Date().toISOString() };
+  await Store.setMeta('syncState', states);
+  state.char = v.c; state.savedAt = v.c.savedAt; await Store.setMeta('lastChar', v.c.id);
+  state.tab = 'play'; $('#main').style.display = ''; render();
+  toast(`${v.c.name} is on this device now`);
+}
+
+/** A DM's file can carry sync settings, with the token locked by a password the DM tells the player. */
+async function takeSyncFromFile(fs) {
+  if (state.sync?.token && state.sync.owner === fs.owner && state.sync.repo === fs.repo) return;   // already set up here
+  for (let tries = 0; tries < 5; tries++) {
+    const pw = await askPassword('Switch on sync?', `<p>Your DM's file can keep this sheet in step across your devices (and lets your DM see how you're doing). Type the password your DM gave you.</p>${tries ? '<div class="banner bad">That password didn’t work.</div>' : ''}<p class="small muted">Cancel to skip: you can still play, it just stays on this device.</p>`);
+    if (!pw) return;
+    const token = await decryptText(fs.token, pw);
+    if (!token) continue;
+    state.sync = { ...SYNC_DEFAULT, owner: fs.owner, repo: fs.repo, branch: fs.branch || '', folder: fs.folder || 'sheet-data', token, device: guessDevice(), auto: true };
+    await Store.setMeta('sync', state.sync);
+    toast('Sync is on for this device');
+    return;
+  }
+}
+
+/** Earlier versions on GitHub: every sync is kept there. */
+async function gitHubHistory() {
+  const c = CL(), gh = ghFor(), path = Y.charPath(state.sync.folder, c.id);
+  let list;
+  try { list = await gh.history(path, 30); } catch (err) { await ask('Versions on GitHub', `<p>${esc(err.message)}</p>`); return; }
+  if (!list.length) { await ask('Versions on GitHub', '<p class="muted">None yet: this character hasn’t been synced.</p>'); return; }
+  const v = await ask('Versions on GitHub', `<p class="small muted">Newest first. Restoring keeps a copy of how things are now.</p><div class="choice">${list.map((x, i) => `<button type="button" data-gv="${i}"><span>${esc(x.message.replace(/^[^:]*:\s*/, ''))}</span><span class="muted small">${dateTime(x.date)}</span></button>`).join('')}</div>`,
+    [{ label: 'Close', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-gv]'); if (b) finish(list[+b.dataset.gv]); } });
+  if (!v) return;
+  let old;
+  try { const got = await gh.read(path, v.sha); old = got && Y.readSyncFile(got.text).character; } catch (err) { await ask('Versions on GitHub', `<p>${esc(err.message)}</p>`); return; }
+  if (!old) return;
+  if (!(await ask('Restore', `<p>Go back to the version from <b>${dateTime(v.date)}</b>?</p>`, [{ label: 'Cancel', value: false }, { label: 'Restore', value: true, kind: 'primary' }]))) return;
+  const keep = { legacy: c.legacy, dmExport: c.dmExport };
+  await apply({ character: { ...old, ...Object.fromEntries(Object.entries(keep).filter(([, x]) => x !== undefined)) }, events: [] }, { snapshot: 'Before restoring from GitHub' });
+  toast('Restored');
+}
+
+/** DM: put a library update where the player's sheet picks it up by itself. */
+async function publishLibrary(file) {
+  const c = CL(), gh = ghFor(), path = Y.libPath(state.sync.folder, c.id);
+  let sha = null;
+  try { sha = (await Y.listLibraries(gh, state.sync.folder)).find((x) => x.id === Y.fileId(c.id))?.sha || null; } catch (err) { if (err.status !== 404) throw err; }
+  await gh.write(path, JSON.stringify(file), sha, `Library for ${c.name}${state.sync.device ? ` from ${state.sync.device}` : ''}`);
+}
+
+function startSyncLoop() {
+  setInterval(() => { if (document.visibilityState === 'visible') runSync(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') runSync(); else if (syncRun.status === 'pending') runSync(); });
+  addEventListener('online', () => runSync());
+  runSync();
 }
 
 /* ---------- building a character from scratch ---------- */
@@ -1705,6 +1976,7 @@ async function importCharacter() {
     const info = { name: f.name, exportedAt: parsed.file.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, fromDm: true, for: parsed.file.for };
     await Store.setMeta('library', { entries, info });
     state.lib = createLibrary({ entries }); state.libInfo = info;
+    if (parsed.file.sync?.token) await takeSyncFromFile(parsed.file.sync);
     if (!parsed.list.length) { toast(`Library updated from your DM: ${entries.length} entries${added > 0 ? ` (${added} new)` : ''}`, '', 5000); render(); return; }
   } else if (!state.lib) { await ask('Library first', '<p>Open the file your DM sent you first (or, as the DM, load your DM database), so the sheet can work out each character’s numbers.</p>'); return; }
   let picks = parsed.list;
@@ -1722,11 +1994,11 @@ async function importCharacter() {
       ? `<p>${esc(c.name)} is already on this device. Replace it with the version your DM sent? If you've played since, choose <b>Keep mine</b>: the DM's library is added either way. The current one is kept in History.</p>`
       : `<p>${esc(c.name)} is already on this device. Replace it with the version from the file? The current one is kept in History.</p>`, [{ label: parsed.kind === 'export' ? 'Keep mine' : 'Keep current', value: false }, { label: 'Replace', value: true, kind: 'primary' }]))) { if (parsed.kind === 'export') { toast('Kept your character; library updated'); render(); } continue; }
     if (existing) await Store.snapshot(existing, 'Before import');
-    state.char = c; await persist(); await Store.snapshot(c, 'Imported from ' + f.name);
+    state.char = c; await persist({ keepTime: parsed.kind === 'export' }); await Store.snapshot(c, 'Imported from ' + f.name);
     last = c;
     if (c.migrationNotes?.length) toast(`${c.name}: ${c.migrationNotes.join(' ')}`, 'warn', 9000);
   }
-  if (last) { state.tab = 'play'; $('#main').style.display = ''; render(); toast(`Imported ${picks.length} character${picks.length === 1 ? '' : 's'}`); }
+  if (last) { state.tab = 'play'; $('#main').style.display = ''; render(); toast(`Imported ${picks.length} character${picks.length === 1 ? '' : 's'}`); runSync(); }
 }
 
 /* ---------- start ---------- */
@@ -1735,6 +2007,7 @@ async function boot() {
   const lib = await Store.getMeta('library');
   if (lib && lib.entries) { state.lib = createLibrary(lib); state.libInfo = lib.info || null; }
   state.dm = !!(await Store.getMeta('dmMode'));
+  state.sync = (await Store.getMeta('sync')) || null;
   state.chars = await Store.characters();
   const last = await Store.getMeta('lastChar');
   state.char = state.chars.find((c) => c.id === last) || state.chars[0] || null;
@@ -1742,10 +2015,11 @@ async function boot() {
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
   document.addEventListener('change', onChange);
-  addEventListener('online', renderSaveState);
+  addEventListener('online', renderSaveState);   // sync also restarts then (startSyncLoop)
   addEventListener('offline', renderSaveState);
   for (const q of ['(min-width: 760px)', '(min-width: 1180px)']) matchMedia(q).addEventListener?.('change', () => render());
   render();
+  startSyncLoop();
 }
 boot().catch((err) => { console.error(err); document.body.insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin:10px">The sheet could not start: ${esc(err.message)}</div>`); });
 window.__sheet = { state, derive: () => D };   // for checks in tests and the console

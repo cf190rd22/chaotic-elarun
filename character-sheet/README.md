@@ -27,6 +27,15 @@ The DM database is the source of all game content. This code **only reads** it a
 | `app/main.js`, `app.css`, `index.html` | The play screen (phone, tablet and laptop layouts; light and dark) |
 | `tools/compare-old.mjs` | Report: old sheet values against the new engine |
 
+## Sync with GitHub
+
+Menu → Sync with GitHub. Each character is one file, `sheet-data/characters/<id>.json`, in the repository you choose; the DM's library updates go in `sheet-data/library/<id>.json`. Every change is saved on the device first, then sent about 8 seconds later; the sheet also checks GitHub every minute while open, when it comes back into view and when the signal returns. With no signal it keeps working and catches up.
+
+- **Both devices changed:** play state (HP, slots, uses, conditions, concentration and so on) is merged field by field, newest change wins; everything else comes from the later save. The version before is kept in History.
+- **History:** the device keeps 50 snapshots; "Versions on GitHub" lists every synced version and can restore any of them.
+- **Tokens:** the token stays on the device. It is never written to a character, a sync file or a library file (the sheet refuses to send anything containing it). The DM's "Token for players" can go in a player's export file, encrypted with a password (PBKDF2-SHA256, 600,000 rounds, AES-GCM); the player types the password once per device.
+- **Use a private repository for the data.** Character files in a public repository can be read by anyone. Give players a fine-grained token limited to that one repository with Contents: read and write.
+
 ## Tests
 
 ```bash

@@ -196,15 +196,65 @@ export function featChoices(entry, takenAs = '') {
 
 /** Limited uses read from a trait or feat: "a number of times equal to your Proficiency Bonus", "Luck Points equal to your
     Proficiency Bonus", "Once you use this trait, you can't use it again until you finish a Long Rest". */
+const ABIL_SHORT = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
+const TIMES = { once: 1, twice: 2, 'two times': 2, 'three times': 3, 'four times': 4, 'five times': 5 };
+/** Sentences about something else that happens on a rest (slots, swapping choices, things vanishing). */
+const NOT_USES = /(expended (?:Pact Magic )?(?:spell )?slots|spell slot you create|replace (?:one|any)|change (?:the|your|one|those)|vanishes|lasts until|disappears|weapon drills|DC resets|Exhaustion level|create one or two|store a spell|study your spellbook|2d4 Long Rests)/i;
+
+/**
+ * Limited uses read from a feature's text, as the 2024 rules word them. Returns
+ * { label, max, maxFormula, reset: 'long'|'short'|'short1', type, minLevel } or null.
+ *   "a number of times equal to your Charisma modifier (minimum of once)"  -> MAX(1, CHA)
+ *   "a number of times equal to your Proficiency Bonus"                     -> PROF
+ *   "You can use this feature twice" / "Once you use this feature, you can't … until you finish a Long Rest" -> 2 / 1
+ *   "twice before a Long Rest starting at level 13 and three times … level 17" -> grows with the class level
+ *   "a pool of … equal to five times your Paladin level"                    -> a pool, LVL*5
+ *   "You regain one expended use when you finish a Short Rest"              -> one back on a short rest
+ */
 export function usesFromText(name, text) {
-  const t = String(text || '');
-  const reset = /short or long rest|finish a short rest/i.test(t) ? 'short' : /long rest/i.test(t) ? 'long' : null;
-  if (!reset) return null;
-  const minLevel = /(?:when you reach|starting at|once you reach) character level (\d+)/i.exec(t)?.[1] || null;
-  const pts = /[Yy]ou have a number of ([A-Z][A-Za-z’' ]+?(?:Points|Dice)) equal to your Proficiency Bonus/.exec(t);
-  if (pts) return { label: pts[1], maxFormula: 'PROF', max: 0, reset, minLevel: minLevel && +minLevel };
-  if (/a number of times equal to your Proficiency Bonus/i.test(t)) return { label: name, maxFormula: 'PROF', max: 0, reset, minLevel: minLevel && +minLevel };
-  if (/once you (?:use this (?:trait|benefit|feature|feat)|transform)[^.]*?, you can[’']t (?:use it|do so) again until you finish/i.test(t)) return { label: name, maxFormula: null, max: 1, reset, minLevel: minLevel && +minLevel };
+  const t = String(text || '').replace(/’/g, "'");
+  const sents = t.split(/(?<=[.!?])\s+|\n+/).filter((x) => x && !NOT_USES.test(x));
+  const restText = sents.filter((x) => /(short|long) rest|replenishes/i.test(x)).join(' ');
+  if (!restText) return null;
+  const all = sents.join(' ');
+  // How it comes back: from the sentence that sets the limit, not one about something else done on a rest.
+  const lim = /(?:until|before) you (?:can )?(?:use it again|do so again)?[^.]*?finish an? (Short or Long|Long|Short) Rest|regain all (?:of )?(?:its |your |their )?expended uses[^.]*?when you finish an? (Short or Long|Long|Short) Rest|replenishes when you finish an? (Short or Long|Long|Short) Rest/i.exec(all);
+  const which = lim ? (lim[1] || lim[2] || lim[3]).toLowerCase() : (/short or long rest|finish a short rest/i.test(restText) ? 'short' : 'long');
+  const reset = /regain one (?:of (?:its|your|their) )?expended uses? when you finish a Short Rest/i.test(all) ? 'short1' : which === 'long' ? 'long' : 'short';
+  const minLevel = +((/(?:when you reach|starting at|once you reach) character level (\d+)/i.exec(all) || [])[1]) || null;
+  const out = (o) => ({ label: name, max: 0, maxFormula: null, type: 'boxes', reset, minLevel, ...o });
+  let m;
+  if ((m = /[Yy]ou have a number of ([A-Z][A-Za-z' ]+?(?:Points|Dice)) equal to your Proficiency Bonus/.exec(all))) return out({ label: m[1], maxFormula: 'PROF' });
+  if (/(?:number of times|uses?) equal to your Proficiency Bonus/i.test(all)) return out({ maxFormula: 'PROF' });
+  if ((m = /number of times equal to your (\w+) modifier/i.exec(all)) && ABIL_SHORT[m[1].toLowerCase()]) return out({ maxFormula: `MAX(1, ${ABIL_SHORT[m[1].toLowerCase()]})` });
+  if ((m = /pool of [^.]*?(?:replenishes|regain)[^.]*\.[^.]*?equal to (\w+) times your (?:\w+ )?level/i.exec(all)) || (m = /pool of [^.]*?equal to (\w+) times your (?:\w+ )?level/i.exec(all))) {
+    const k = num(m[1]); if (k) return out({ maxFormula: `LVL*${k}`, type: 'pool' });
+  }
+  // A fixed number of uses, perhaps growing at later levels.
+  let base = null;
+  const flat = sents.filter((x) => !/\blevels? \d+|\d+(?:st|nd|rd|th) level/i.test(x)).join(' ');
+  if ((m = /(?:use|cast) (?:this (?:feature|trait|benefit|ability)|it|the spell|this spell)[^.]*?\b(twice|three times|four times)\b/i.exec(flat))
+    || (m = /\b(?:use|cast) (?:[A-Z][A-Za-z' ]{2,30}?) (twice|three times|four times)\b/.exec(flat))) base = TIMES[m[1].toLowerCase()];
+  else if (/once you (?:use|cast)[^.]*?(?:can't|must)[^.]*?(?:until|before)[^.]*?finish/i.test(all)
+    || /can't (?:use|do) (?:this (?:feature|trait|benefit|ability)|it|so) (?:again )?(?:in this way )?(?:again )?until you finish/i.test(all)
+    || /(?:cast|use) (?:it|the spell|this spell|this feature)[^.]*?\bonce\b[^.]*?without/i.test(all)
+    || /must finish a (?:short or )?long rest before you can (?:use|cast)/i.test(all)) base = 1;
+  if (!base) return null;
+  const steps = [];
+  for (const x of all.matchAll(/\b(twice|three times|four times)\b[^.;]*?(?:starting at|from|at) (?:level )?(\d+)/gi)) steps.push([+x[2], TIMES[x[1].toLowerCase()]]);
+  for (const x of all.matchAll(/(?:starting at|at|from) (?:level )?(\d+)(?:th level)?,? you can use (?:it|this feature) (twice|three times)/gi)) steps.push([+x[1], TIMES[x[2].toLowerCase()]]);
+  if (!steps.length) return out({ max: base });
+  steps.sort((p, q) => q[0] - p[0]);
+  return out({ max: base, maxFormula: steps.map(([lv, n]) => `LVL>=${lv}?${n}:`).join('') + base });
+}
+
+/** A later feature that changes how an earlier one comes back: "You now regain all your expended uses of Bardic Inspiration when you finish a Short or Long Rest". */
+export function resetChange(text) {
+  const t = String(text || '').replace(/’/g, "'");
+  let m = /regain all (?:of )?(?:your )?expended uses of (?:your )?([A-Z][A-Za-z' ]+?)(?: feature)? when you finish a Short or Long Rest/.exec(t);
+  if (m) return { target: m[1].trim(), reset: 'short' };
+  m = /When you finish a Short Rest, you regain one expended use of (?:your )?([A-Z][A-Za-z' ]+?)(?: feature)?\./.exec(t);
+  if (m) return { target: m[1].trim(), reset: 'short1' };
   return null;
 }
 
@@ -212,9 +262,48 @@ export function usesFromText(name, text) {
 export function usesTracker(c, name, text, tag = {}) {
   const u = usesFromText(name, text);
   if (!u) return null;
-  if ((c.trackers || []).some((t) => bare(t.label).startsWith(bare(u.label)) || bare(u.label).startsWith(bare(t.label)))) return null;
-  return { key: 'use:' + fold(u.label).replace(/[^a-z0-9]+/g, '-'), label: u.label, type: 'boxes', max: u.max, maxFormula: u.maxFormula, reset: u.reset,
-    minLevel: u.minLevel || null, maxLevel: null, levelFrom: null, category: null, auto: true, ...tag };
+  const key = 'use:' + fold(u.label).replace(/[^a-z0-9]+/g, '-');
+  if ((c.trackerDismissed || []).includes(key)) return null;
+  if ((c.trackers || []).some((t) => t.key === key || bare(t.label).startsWith(bare(u.label)) || bare(u.label).startsWith(bare(t.label)))) return null;
+  return { key, label: u.label, type: u.type, max: u.max, maxFormula: u.maxFormula, reset: u.reset,
+    minLevel: u.minLevel || null, maxLevel: null, levelFrom: null, category: null, auto: true, link: name, ...tag };
+}
+
+/** Trackers for class and subclass features with limited uses (Bardic Inspiration, Action Surge, Lay On Hands...). */
+export function featureTrackers(c, lib, d, levelIndex = null) {
+  const out = [];
+  const have = () => ({ trackers: [...(c.trackers || []), ...out], trackerDismissed: c.trackerDismissed });
+  for (const k of d.classes) {
+    const entries = [resolve(c, lib, 'class', k.cls).entry, k.subclass ? resolve(c, lib, 'subclass', k.subclass).entry : null].filter(Boolean);
+    for (const e of entries) for (const s of e.sections || []) for (const it of s.items || []) {
+      if (!(+it.level) || +it.level > k.level || /^spellcasting$|^pact magic$/i.test(bare(it.name))) continue;
+      const t = usesTracker(have(), it.name.replace(/\s*\(.*\)\s*$/, ''), it.text, { levelFrom: k.cls, levelIndex: levelIndexFor(c, k.cls, +it.level, levelIndex), origin: e.type });
+      if (t) out.push(t);
+    }
+  }
+  return out;
+}
+/** The index in c.levels at which a class reached a level (so a level down removes what that level brought). */
+function levelIndexFor(c, cls, lv, fallback) {
+  let n = 0;
+  for (let i = 0; i < (c.levels || []).length; i++) if (c.levels[i].cls === cls && ++n === lv) return i;
+  return fallback;
+}
+
+/** Reset changes from later features (Font of Inspiration, Advanced Artifice), as { trackerKey: { level, reset } }. */
+export function resetChanges(c, lib, d, trackers) {
+  const out = {};
+  for (const k of d.classes) {
+    const entries = [resolve(c, lib, 'class', k.cls).entry, k.subclass ? resolve(c, lib, 'subclass', k.subclass).entry : null].filter(Boolean);
+    for (const e of entries) for (const s of e.sections || []) for (const it of s.items || []) {
+      if (!(+it.level)) continue;
+      const ch = resetChange(it.text);
+      if (!ch) continue;
+      const t = trackers.find((x) => bare(x.label).startsWith(bare(ch.target)) || bare(ch.target).startsWith(bare(x.label)));
+      if (t) out[t.key] = { cls: k.cls, level: +it.level, reset: ch.reset };
+    }
+  }
+  return out;
 }
 
 /* ---------- what a class gives at its first level ---------- */
@@ -351,10 +440,13 @@ export function choicesForLevel(c, lib, i, before, after) {
   // Skills for the very first level of a character.
   if (i === 0) {
     const txt = ce?.fields?.['Skill Proficiencies'] || ce?.fields?.Skills || '';
-    const m = /choose\s+(\w+)\s*:?\s*(?:from\s+)?(.+)$/i.exec(txt);
+    // "Choose 2: Athletics, Intimidation, …", "Choose any 3 skills", "Choose three from …".
+    const m = /choose\s+(any\s+)?(\w+)\s*:?\s*(?:skills?\b)?\s*(?:from\s+)?(.*)$/i.exec(txt);
     if (m) {
-      const anyOf = /any/i.test(m[2]) && !/,/.test(m[2]) ? Object.keys(SKILLS) : Object.keys(SKILLS).filter((s) => new RegExp('\\b' + s + '\\b', 'i').test(m[2]));
-      out.push({ ...base, kind: 'skills', title: `${cls} skill proficiencies: choose ${num(m[1]) || 2}`, feature: 'Skill Proficiencies', text: txt, count: num(m[1]) || 2, from: anyOf });
+      const named = Object.keys(SKILLS).filter((s) => new RegExp('\\b' + s + '\\b', 'i').test(m[3]));
+      const anyOf = m[1] || !named.length ? Object.keys(SKILLS) : named;
+      const n = num(m[2]) || 2;
+      out.push({ ...base, kind: 'skills', title: `${cls} skill proficiencies: choose ${n}`, feature: 'Skill Proficiencies', text: txt, count: n, from: anyOf });
     }
   }
   return out.map((p) => ({ id: newId(), ...p }));
@@ -434,7 +526,11 @@ export function levelUp(c, lib, cls, hp = { method: 'avg' }) {
   next.trackers = [...(next.trackers || []), ...colT];
   const txtT = textTrackers(next, lib, after, i);
   next.trackers = [...next.trackers, ...txtT];
-  const trackers = [...colT, ...txtT];
+  const ftT = featureTrackers(next, lib, after, i);
+  next.trackers = [...next.trackers, ...ftT];
+  const rc = resetChanges(next, lib, after, next.trackers);
+  for (const t of next.trackers) if (rc[t.key]) t.resetAt = rc[t.key];
+  const trackers = [...colT, ...txtT, ...ftT];
   return { character: next, summary: res.summary, features: levelFeatures(next, lib, i), pending, trackers, levelIndex: i };
 }
 
@@ -574,7 +670,11 @@ export function chooseSubclass(c, lib, id, name) {
   next.trackers = [...(next.trackers || []), ...colT];
   const txtT = textTrackers(next, lib, after, p.levelIndex);
   next.trackers = [...next.trackers, ...txtT];
-  const trackers = [...colT, ...txtT];
+  const ftT = featureTrackers(next, lib, after, p.levelIndex);
+  next.trackers = [...next.trackers, ...ftT];
+  const rc = resetChanges(next, lib, after, next.trackers);
+  for (const t of next.trackers) if (rc[t.key]) t.resetAt = rc[t.key];
+  const trackers = [...colT, ...txtT, ...ftT];
   return { character: next, pending: extra, trackers, gained: after.features.filter((f) => f.from === name).map((f) => f.name), casting: after.casting.filter((x) => !before.casting.some((y) => y.cls === x.cls)) };
 }
 

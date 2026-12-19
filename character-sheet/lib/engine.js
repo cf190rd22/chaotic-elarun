@@ -201,7 +201,9 @@ export function derive(c, lib) {
     const lvlForRange = t.levelFrom && levelOf[t.levelFrom] !== undefined ? levelOf[t.levelFrom] : totalLevel;
     const active = !(t.minLevel && lvlForRange < t.minLevel) && !(t.maxLevel && lvlForRange > t.maxLevel) && !(t.column && !colVal);
     const used = Math.min(max, Math.max(0, +((c.play?.trackerUsed || {})[t.key]) || 0));
-    return { ...t, max, used, left: max - used, active };
+    // A later feature can change how it comes back (Font of Inspiration: short rest from Bard level 5).
+    const ra = t.resetAt && (levelOf[t.resetAt.cls] ?? 0) >= t.resetAt.level ? t.resetAt.reset : null;
+    return { ...t, reset: ra || t.reset, max, used, left: max - used, active };
   });
 
   return {

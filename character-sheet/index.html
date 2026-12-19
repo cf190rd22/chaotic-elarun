@@ -17,8 +17,9 @@
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
   (function () {
-    var t = null, hc = null, f = null, r = document.documentElement;
-    try { t = localStorage.getItem('elarun.sheet.theme'); hc = localStorage.getItem('elarun.sheet.contrast'); f = +localStorage.getItem('elarun.sheet.font'); } catch (e) {}
+    var t = null, hc = null, f = null, sp = null, r = document.documentElement;
+    try { t = localStorage.getItem('elarun.sheet.theme'); hc = localStorage.getItem('elarun.sheet.contrast'); f = +localStorage.getItem('elarun.sheet.font'); sp = localStorage.getItem('elarun.sheet.density'); } catch (e) {}
+    if (sp === 'compact' || sp === 'roomy') r.dataset.density = sp;
     r.dataset.theme = t === 'light' ? 'light' : 'dark';
     if (hc === 'high') r.dataset.contrast = 'high';
     if (f && f !== 100) r.style.zoom = f / 100;
@@ -40,6 +41,7 @@
   </div>
 </header>
 <main id="main" class="main"></main>
+<aside id="detail" class="detail" hidden aria-label="Details"></aside>
 <nav id="tabs" class="tabs" role="tablist"></nav>
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <dialog id="dlg" class="dlg"><form method="dialog" class="dlg-inner"><h2 id="dlgTitle"></h2><div id="dlgBody" class="dlg-body"></div><div id="dlgBtns" class="dlg-btns"></div></form></dialog>

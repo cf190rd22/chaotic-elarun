@@ -3,8 +3,8 @@
    Background and species are read from the DM database (fields and the traits in their text), and
    everything they give is tagged with where it came from, so choosing another one takes it away. */
 import { newCharacter } from './character.js';
-import { resolve } from './engine.js';
-import { readChoice, inlineOptions, featChoices, usesTracker, completePending, addProficiencies, castingChoice } from './levelup.js';
+import { resolve, derive } from './engine.js';
+import { readChoice, inlineOptions, featChoices, usesTracker, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice } from './levelup.js';
 import { fold, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
 
@@ -274,3 +274,29 @@ export function chooseLanguages(c, names) {
 }
 
 export { completePending };
+
+/**
+ * Add the trackers a character should have but doesn't (from its classes, subclasses, species and feats),
+ * and keep "comes back on a short rest from level 5" style changes up to date. Trackers the player
+ * deleted stay deleted. Returns { character, added }.
+ */
+export function syncTrackers(c, lib) {
+  const next = clone(c);
+  next.trackers = next.trackers || [];
+  const gone = new Set(next.trackerDismissed || []);
+  const d = derive(next, lib);
+  const added = [];
+  const push = (list) => { for (const t of list) if (t && !gone.has(t.key) && !next.trackers.some((x) => x.key === t.key)) { next.trackers.push(t); added.push(t); } };
+  push(columnTrackers(next, lib, d));
+  push(textTrackers(next, lib, d));
+  push(featureTrackers(next, lib, d));
+  const sp = next.species ? lib.find('species', next.species) : null;
+  if (sp) for (const t of speciesTraits(sp)) if (!/lineage|legacy/i.test(t.name)) push([usesTracker(next, t.name, t.text, { origin: 'species' })]);
+  for (const f of next.feats || []) {
+    const fe = lib.find('feat', String(f.name).replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', f.name);
+    if (fe) push([usesTracker(next, fe.name, fe.text, f.levelIndex !== undefined && f.levelIndex !== null ? { levelIndex: f.levelIndex } : { origin: f.origin || 'feat' })]);
+  }
+  const rc = resetChanges(next, lib, d, next.trackers);
+  for (const t of next.trackers) { if (rc[t.key]) t.resetAt = rc[t.key]; }
+  return { character: next, added };
+}

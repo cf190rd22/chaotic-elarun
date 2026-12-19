@@ -11,7 +11,9 @@ import * as S from '../lib/statblock.js';
 import * as X from '../lib/export.js';
 import * as Y from '../lib/sync.js';
 import * as A from '../lib/actions.js';
+import * as T from '../lib/trackers.js';
 import { encryptText, decryptText } from '../lib/secret.js';
+import * as SL from '../lib/sharedlib.js';
 import { derive, resolve } from '../lib/engine.js';
 import * as P from '../lib/play.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots } from '../lib/spells.js';
@@ -173,6 +175,18 @@ function normTab() {
 function render() {
   if (!state.char || !state.lib) { renderEmpty(); return; }
   $('#main').style.display = '';
+  // Once per character per visit: add trackers its features should have (new class features, older characters).
+  state.tkChecked = state.tkChecked || new Set();
+  if (!state.tkChecked.has(state.char.id) && state.char.levels?.length) {
+    state.tkChecked.add(state.char.id);
+    try {
+      const r = B.syncTrackers(state.char, state.lib);
+      if (r.added.length || JSON.stringify(r.character.trackers) !== JSON.stringify(state.char.trackers)) {
+        state.char = r.character; persist({ keepTime: true });
+        if (r.added.length) setTimeout(() => toast(`Trackers added from your features: ${r.added.map((t) => esc(t.label)).join(', ')}`, '', 6000, true), 300);
+      }
+    } catch (err) { console.warn('Tracker check failed', err); }
+  }
   D = derive(state.char, state.lib);
   const tab = normTab();
   renderHeader();
@@ -181,7 +195,7 @@ function render() {
   $('#main').innerHTML = `
     <section class="col c-stats ${tab === 'stats' ? 'on' : ''}">${statsHtml()}</section>
     <section class="col c-main ${tab !== 'stats' ? 'on' : ''}">${bannersHtml()}${centre ? centre() : ''}</section>
-    <section class="col c-trackers">${isWider() ? `<div id="sideSlot"></div>${trackersHtml()}` : ''}</section>`;
+    <section class="col c-trackers">${isWider() ? `${sideOn() ? '<div id="sideSlot"></div>' : ''}${trackersHtml()}` : ''}</section>`;
   document.body.dataset.tab = tab;
   applyHiddenCols();
   addCardFolds();
@@ -211,38 +225,90 @@ function toggleCard(name) {
   render();
 }
 
-/* ----- side panel: descriptions open in the right-hand column on a wide screen, as the old sheet ----- */
-const sideOn = () => isWider() && !hiddenCols().has('trackers');
+/* ----- detail page: what a spell, item, feature, action or tracker does, on a page that slides over the
+   sheet (as the old sheet; full screen on a phone). Settings can put it in the right-hand column instead,
+   or open things in place. ----- */
+const detailMode = () => { try { return localStorage.getItem('elarun.sheet.detail') || 'page'; } catch { return 'page'; } };
+const sideOn = () => detailMode() === 'side' && isWider() && !hiddenCols().has('trackers');
+const detailOn = () => detailMode() === 'page' || sideOn();
 function openSide(side) {
-  if (!sideOn()) return false;
+  if (!detailOn()) return false;
   state.side = side; renderSide();
-  const slot = $('#sideSlot'); if (slot) { const r = slot.getBoundingClientRect(); if (r.top < 60 || r.top > innerHeight - 120) window.scrollTo({ top: Math.max(0, scrollY + r.top - 70), behavior: 'smooth' }); }
+  const slot = sideOn() && $('#sideSlot');
+  if (slot) { const r = slot.getBoundingClientRect(); if (r.top < 60 || r.top > innerHeight - 120) window.scrollTo({ top: Math.max(0, scrollY + r.top - 70), behavior: 'smooth' }); }
+  else $('#detail')?.querySelector('.detail-body')?.scrollTo(0, 0);
   return true;
 }
-function renderSide() {
-  const slot = $('#sideSlot');
-  document.querySelectorAll('#main details.side-sel').forEach((d) => d.classList.remove('side-sel'));
-  if (!slot) return;
-  const s = state.side;
-  let title = '', body = '';
-  if (s?.kind === 'details') {
+const castForSpell = (from) => D.casting.find((x) => fold(x.cls) === fold(from || '')) || D.casting[0] || null;
+const noteFor = (key) => ((CL().custom || {}).notesFor || {})[key] || '';
+const notesBox = (key) => `<div class="my-notes"><div class="mn-h">My notes</div><textarea data-act="noteFor" data-key="${esc(key)}" placeholder="Add notes…">${esc(noteFor(key))}</textarea></div>`;
+function effectsHtml(r) {
+  const k = esc(r.key);
+  return r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '—';
+}
+/** A spell's page: save DC or attack bonus, casting time, range, components, duration, hit/DC, effect, notes, text. */
+function spellDetail(i) {
+  const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
+  if (!s) return null;
+  const e = s.entry || {}, f = e.fields || {}, cast = castForSpell(s.from), hit = A.spellHit(e, cast);
+  const r = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D)).find((x) => x.kind === 'spell' && x.spellIndex === i);
+  const slots = castsWithSlots(c, D, s), use = s.single || (!slots && s.free) ? (s.single || s.free) : null, out = use && use.used;
+  const box = (k, v, cls = '') => `<div class="dbox ${cls}"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+  const top = [hit?.save ? box('Save DC', `${hit.dc ?? ''} <b>${esc(hit.save)}</b>`, 'blue') : '', hit?.attack != null ? `<button class="dbox teal" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}"><span class="k">Spell attack</span><span class="v num">${sign(hit.attack)}</span></button>` : '',
+    cast ? box('Casting', `${esc(cast.ability || '')} · ${esc(cast.cls)}`) : ''].join('');
+  const grid = [['Casting time', f['Casting Time']], ['Range', f.Range], ['Components', f.Components], ['Duration', f.Duration]].filter(([, v]) => v).map(([k, v]) => box(k, esc(v))).join('');
+  const hitTxt = !hit ? '—' : hit.attack != null ? sign(hit.attack) + ' to hit' : `DC ${hit.dc ?? '?'} ${esc(hit.save)}`;
+  const tags = [s.concentration ? '<span class="tag c">Concentration</span>' : '', s.ritual ? '<span class="tag r">Ritual</span>' : '', s.single ? `<span class="tag one">Once per ${s.single.reset === 'short' ? 'short' : 'long'} rest${s.single.used ? ' · used' : ''}</span>` : '', s.free ? `<span class="tag r">Free cast${s.free.used ? ' used' : ''}</span>` : '', s.always ? '<span class="tag">Always prepared</span>' : ''].join(' ');
+  const body = `<p class="d-sub">${esc([f.School || e.fields?.school, s.level === 0 ? 'Cantrip' : 'Level ' + s.level, s.from].filter(Boolean).join(' · '))}</p>${tags ? `<p>${tags}</p>` : ''}
+    <div class="dgrid top">${top}</div><div class="dgrid">${grid}${box('Hit / DC', hitTxt)}${r ? `<div class="dbox wide"><span class="k">Effect</span><span class="v">${effectsHtml(r)}</span></div>` : ''}</div>
+    ${notesBox('sp:' + fold(s.name))}
+    <div class="txt">${paras(e.text) || (s.notes ? paras(s.notes) : '<p class="muted">Not in your database.</p>')}</div>
+    ${f['At Higher Levels'] ? `<div class="d-sec"><div class="d-sec-h">Using a higher-level slot</div><p>${esc(f['At Higher Levels'])}</p></div>` : ''}
+    ${!slots && s.level > 0 ? `<p class="small muted">Cast from ${esc(s.from || 'its item')}${s.single ? `, once per ${s.single.reset === 'short' ? 'short' : 'long'} rest` : ''}: not with spell slots.</p>` : ''}
+    <div class="row wrap d-btns"><button class="primary" data-act="cast" data-i="${s.index}" ${out ? 'disabled' : ''}>Cast</button>${s.always || s.level === 0 ? '' : `<button data-act="prep" data-i="${s.index}">${s.prepared ? 'Unprepare' : 'Prepare'}</button>`}<button class="danger" data-act="spRemove" data-i="${s.index}">Remove</button></div>`;
+  return { label: 'Spell', title: s.name, body };
+}
+function detailContent(s) {
+  if (!s) return null;
+  if (s.kind === 'details' && /^sp:/.test(s.id)) return spellDetail(+s.id.slice(3));
+  if (s.kind === 'details') {
     const d = document.querySelector(`#main .c-main [data-side="${CSS.escape(s.id)}"]`);
-    if (d) {
-      d.classList.add('side-sel');
-      const sum = d.querySelector('summary');
-      title = (sum.querySelector('.nm .n, .nm b') || sum).textContent.trim();
-      const sub = sum.querySelector('.src, .sub, .lv');
-      body = (sub ? `<p class="small muted">${esc(sub.textContent.trim())}</p>` : '') + [...d.children].filter((x) => x.tagName !== 'SUMMARY').map((x) => x.outerHTML).join('');
-    }
-  } else if (s?.kind === 'tracker') {
-    const t = D.trackers.find((x) => x.key === s.key);
-    if (t) { title = t.label; body = trackerInfoHtml(t); }
-  } else if (s?.kind === 'action') {
-    const r = (state.actRows || A.actionRows(state.char, state.lib, D)).find((x) => x.key === s.key);
-    if (r) { title = r.name; body = actionInfoHtml(r) + `<div class="row wrap">${actionButtons(r).map((b) => `<button ${b.attrs} class="${b.kind || ''}" ${b.disabled ? 'disabled' : ''}>${esc(b.label)}</button>`).join('')}</div>`; }
+    if (!d) return null;
+    d.classList.add('side-sel');
+    const sum = d.querySelector('summary');
+    const title = (sum.querySelector('.nm .n, .nm b') || sum.childNodes[0] || sum).textContent.trim();
+    const sub = sum.querySelector('.src, .sub, .lv');
+    return { label: /^it:/.test(s.id) ? 'Item' : 'Feature', title,
+      body: (sub ? `<p class="d-sub">${esc(sub.textContent.trim())}</p>` : '') + notesBox(s.id) + [...d.children].filter((x) => x.tagName !== 'SUMMARY').map((x) => x.outerHTML).join('') };
   }
-  if (!title) { state.side = null; slot.innerHTML = ''; return; }
-  slot.innerHTML = `<div class="card side"><h3><span class="grow">${esc(title)}</span><button class="icon" data-act="sideClose" aria-label="Close">×</button></h3><div class="side-body">${body}</div></div>`;
+  if (s.kind === 'tracker') {
+    const t = D.trackers.find((x) => x.key === s.key);
+    if (!t) return null;
+    const pips = t.type === 'pool' || t.max > 12 ? '' : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}"></button>`).join('')}</span>`;
+    return { label: 'Tracker', title: t.label, body: `<div class="row wrap d-btns"><button class="primary" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? '' : 'disabled'}>◈ Use ${esc(t.label)} (${t.used}/${t.max} used)</button>${pips}<button data-act="tEdit" data-key="${esc(t.key)}">✎ Edit</button></div>${notesBox('tk:' + t.key)}${trackerInfoHtml(t)}` };
+  }
+  if (s.kind === 'action') {
+    const r = (state.actRows || A.actionRows(state.char, state.lib, D)).find((x) => x.key === s.key);
+    if (!r) return null;
+    if (r.kind === 'spell') return spellDetail(r.spellIndex);
+    return { label: r.kind === 'item' ? 'Item' : r.kind === 'weapon' ? 'Weapon' : 'Action', title: r.name,
+      body: `<div class="row wrap d-btns">${actionButtons(r).map((b) => `<button ${b.attrs} class="${b.kind || ''}" ${b.disabled ? 'disabled' : ''}>${esc(b.label)}</button>`).join('')}</div>${r.hit || r.effects.length ? `<div class="dgrid">${r.range ? `<div class="dbox"><span class="k">Range</span><span class="v">${esc(r.range)}</span></div>` : ''}${r.hit ? `<div class="dbox"><span class="k">Hit / DC</span><span class="v">${r.hit.attack != null ? sign(r.hit.attack) : r.hit.save ? `DC ${r.hit.dc ?? '?'} ${esc(r.hit.save)}` : esc(r.hit.text || '—')}</span></div>` : ''}<div class="dbox wide"><span class="k">Effect</span><span class="v">${effectsHtml(r)}</span></div></div>` : ''}${notesBox('act:' + r.key)}${actionInfoHtml(r)}` };
+  }
+  return null;
+}
+function renderSide() {
+  document.querySelectorAll('#main details.side-sel').forEach((d) => d.classList.remove('side-sel'));
+  const slot = $('#sideSlot'), page = $('#detail');
+  const x = detailContent(state.side);
+  if (!x) state.side = null;
+  const inSide = sideOn() && slot;
+  if (slot) slot.innerHTML = x && inSide ? `<div class="card side"><h3><span class="grow">${esc(x.title)}</span><button class="icon" data-act="sideClose" aria-label="Close">×</button></h3><div class="side-body">${x.body}</div></div>` : '';
+  if (!page) return;
+  if (!x || inSide) { page.hidden = true; page.innerHTML = ''; document.body.classList.remove('detail-open'); return; }
+  const scroll = page.querySelector('.detail-body')?.scrollTop || 0;
+  page.innerHTML = `<div class="detail-head"><span class="d-label">${esc(x.label)}</span><button class="icon" data-act="sideClose" aria-label="Close">×</button></div><div class="detail-body"><h2>${esc(x.title)}</h2>${x.body}</div>`;
+  page.hidden = false; document.body.classList.add('detail-open');
+  page.querySelector('.detail-body').scrollTop = scroll;
 }
 
 function renderHeader() {
@@ -390,13 +456,54 @@ function trackersHtml() {
       ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>`
       : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}" aria-label="${esc(t.label)} ${k + 1}${k < t.used ? ' used' : ''}"></button>`).join('')}</span><span class="tk-c num">${t.used}/${t.max}</span>`;
     const out = t.left === 0 && t.max > 0;
-    return `<div class="tk${out ? ' out' : ''}"><div class="tk-h"><span class="tk-n">${esc(t.label)}</span></div>
+    const ctlOpen = state.tkCtl === t.key;
+    const catOpts = [['', 'Other'], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n]) => `<option value="${esc(id)}" ${String(t.category ?? '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    return `<div class="tk${out ? ' out' : ''}"><div class="tk-h"><span class="tk-n">${esc(t.label)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
       <div class="tk-tags">${t.levelFrom || t.maxFormula ? '<span class="tk-lvl">Lvl-based</span>' : ''}${badge(t.reset)}<button class="rb det" data-act="tInfo" data-key="${esc(t.key)}">◆ Details</button></div>
-      <div class="tk-b">${ctl}</div>${out ? '<div class="tk-out small">✓ All used</div>' : ''}</div>`;
+      <div class="tk-b">${ctl}</div>${out ? '<div class="tk-out small">✓ All used</div>' : ''}
+      ${ctlOpen ? `<div class="tk-ctl"><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="-1">▲ Up</button><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="1">▼ Down</button><select class="sm" data-act="tkCat" data-key="${esc(t.key)}" aria-label="Category">${catOpts}</select><button class="sm" data-act="tEdit" data-key="${esc(t.key)}">✎ Edit</button><button class="sm danger" data-act="tkDel" data-key="${esc(t.key)}">✕ Delete</button></div>` : ''}</div>`;
   };
   const catHtml = ([g, list]) => `<details class="tk-cat" data-fold="tk:${esc(g || 'other')}"${state.folds?.['tk:' + (g || 'other')] === false ? '' : ' open'}><summary><span class="t">${esc(g || 'Other')}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map(trackerRow).join('')}</details>`;
-  const trackersCard = `<div class="card tk-card"><h3>Trackers</h3>${active.length ? [...groups.entries()].map(catHtml).join('') : '<p class="muted small">No trackers.</p>'}</div>`;
+  const tools = `<div class="tk-tools"><button class="primary-soft" data-act="tAdd">+ Add tracker</button><button data-act="tkCatAdd">+ Category</button><button data-act="tkSync" title="Look for trackers your class, subclass, species and feats should have">↻ Find</button></div>`;
+  const trackersCard = `<div class="card tk-card"><h3>Trackers</h3>${tools}${active.length ? [...groups.entries()].map(catHtml).join('') : '<p class="muted small">No trackers.</p>'}</div>`;
   return slotsCard + trackersCard;
+}
+
+/** Add or edit a tracker by hand, as the old sheet's tracker editor. */
+async function trackerEditDialog(key) {
+  const c = CL(), t = key ? (c.trackers || []).find((x) => x.key === key) : null;
+  const d = key ? D.trackers.find((x) => x.key === key) : null;
+  const usesFormula = !!(t && (t.maxFormula || t.column));
+  const v = await ask(t ? `Edit: ${t.label}` : 'Add a tracker', `
+    <label>Name <input id="teLabel" value="${esc(t?.label || '')}" placeholder="e.g. Bardic Inspiration"></label>
+    <div class="row wrap"><label class="grow">Uses <input id="teMax" type="number" min="0" value="${t ? (t.column ? d?.max ?? 0 : +t.max || d?.max || 0) : 1}" ${usesFormula ? 'disabled' : ''}></label>
+      <label class="grow">or a formula <input id="teFormula" value="${esc(t?.maxFormula || '')}" placeholder="PROF, CHA, MAX(1, WIS), LVL*5"></label></div>
+    ${t?.column ? `<p class="small muted">Follows the ${esc(t.column.name)} column of the ${esc(t.column.cls)} table. Typing a number or formula replaces that.</p>` : ''}
+    <div class="row wrap"><label class="grow">Comes back <select id="teReset">${[['long', 'Long rest'], ['short', 'Short or long rest'], ['short1', 'One on a short rest, all on a long rest'], ['dawn', 'Dawn'], ['', 'Never (by hand)']].map(([k, l]) => `<option value="${k}" ${(t?.reset ?? 'long') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="grow">Shown as <select id="teType"><option value="boxes">Boxes</option><option value="pool" ${t?.type === 'pool' ? 'selected' : ''}>A number (pool)</option></select></label></div>
+    <div class="row wrap"><label class="grow">Level for formulas <select id="teLvl"><option value="">Character level</option>${D.classes.map((k) => `<option ${t?.levelFrom === k.cls ? 'selected' : ''}>${esc(k.cls)}</option>`).join('')}</select></label>
+      <label class="grow">From level <input id="teMin" type="number" min="1" max="20" value="${t?.minLevel || ''}" placeholder="any"></label></div>
+    <label>Details link (the feature, action or item it counts) <input id="teLink" value="${esc(t?.link || t?.actionLink || '')}" placeholder="${esc(t?.label || 'Name of the feature')}"></label>
+    <p class="small muted">Formulas: PROF (proficiency bonus), STR…CHA (modifiers), LVL (level), e.g. <code>MAX(1, CHA)</code> or <code>LVL>=17?3:LVL>=13?2:1</code>.</p>`,
+  [...(t ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: t ? 'Save' : 'Add', value: 'save', kind: 'primary' }], {
+    onOpen: (b) => b.querySelector('#teFormula').addEventListener('input', (e) => { b.querySelector('#teMax').disabled = !!e.target.value.trim(); }),
+  });
+  if (v === 'del') return trackerDelete(key);
+  if (v !== 'save') return;
+  const val = (id) => (document.getElementById(id)?.value || '').trim();
+  const label = val('teLabel'); if (!label) return toast('A tracker needs a name', 'warn');
+  const formula = val('teFormula');
+  const patch = { label, reset: val('teReset') || null, type: val('teType') || 'boxes', levelFrom: val('teLvl') || null, minLevel: +val('teMin') || null, link: val('teLink') || null };
+  if (formula || !t?.column || +val('teMax') !== (d?.max ?? 0)) Object.assign(patch, formula ? { maxFormula: formula, max: 0 } : { maxFormula: null, max: Math.max(0, +val('teMax') || 0) });
+  return apply(t ? T.editTracker(c, key, patch) : T.addTracker(c, patch));
+}
+async function trackerDelete(key) {
+  const t = (CL().trackers || []).find((x) => x.key === key);
+  if (!t) return;
+  const sure = await ask('Delete tracker?', `<p>Delete <b>${esc(t.label)}</b>?${t.custom ? '' : ' The sheet made this one from your features; it won’t add it again. You can add it back by hand.'}</p>`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, kind: 'danger' }]);
+  if (!sure) return;
+  state.tkCtl = null;
+  return apply(T.deleteTracker(CL(), key));
 }
 
 /* ----- Actions, as the old sheet: casting line, Quick ref, Modes, then every action grouped by Action,
@@ -492,12 +599,32 @@ async function actionInfo(r) {
 }
 
 /** What a tracker is for: the feature, trait, feat or item it counts, found by its link or its name. */
+/** Every feature, trait and feat the character has, with its text: for tracker Details. */
+function allFeatureTexts() {
+  const c = CL(), lib = LB(), out = [];
+  for (const k of D.classes) {
+    const ce = resolve(c, lib, 'class', k.cls).entry;
+    if (ce) out.push(...featuresUpTo(ce, k.level).map((f) => ({ ...f, from: k.cls })));
+    const se = k.subclass ? resolve(c, lib, 'subclass', k.subclass).entry : null;
+    if (se) out.push(...featuresUpTo(se, k.level).map((f) => ({ ...f, from: k.subclass })));
+  }
+  const sp = c.species ? resolve(c, lib, 'species', c.species).entry : null;
+  if (sp) out.push(...B.speciesTraits(sp).map((x) => ({ name: x.name, text: x.text, from: c.species })));
+  for (const f of c.feats || []) { const e = lib.find('feat', String(f.name).replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', f.name); if (e) out.push({ name: e.name, text: featText(e) || e.text || '', from: 'Feat' }); }
+  return out;
+}
 function trackerInfoHtml(t) {
   const clean = (n) => fold(String(n || '').replace(/\s*\((?:!|\d+|[^)]*uses?[^)]*)\)\s*$/i, '').replace(/\s+charges?$/i, '').trim());
   const rows = state.actRows && state.actRows.length ? state.actRows : A.actionRows(state.char, state.lib, D);
-  const want = clean(t.actionLink || t.label);
-  let r = rows.find((x) => x.tracker?.key === t.key) || rows.find((x) => clean(x.name) === want) || rows.find((x) => want && (clean(x.name).startsWith(want) || want.startsWith(clean(x.name)) && clean(x.name).length > 3));
+  const want = clean(t.link || t.actionLink || t.label);
+  let r = rows.find((x) => x.tracker?.key === t.key && x.text) || rows.find((x) => clean(x.name) === want && x.text) || rows.find((x) => x.text && want && (clean(x.name).startsWith(want) || want.startsWith(clean(x.name)) && clean(x.name).length > 3));
   let text = r?.text || '', from = r?.from || '';
+  if (!text) {
+    const all = allFeatureTexts();
+    const f = all.find((x) => clean(x.name) === want) || all.find((x) => want.length > 3 && (clean(x.name).startsWith(want) || want.startsWith(clean(x.name)) && clean(x.name).length > 3))
+      || (t.column ? all.find((x) => x.from === t.column.cls && new RegExp('\\b' + t.column.name.replace(/s$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(x.name)) : null);
+    if (f) { text = f.text; from = f.from; }
+  }
   if (!text) {
     const it = (state.char.inventory || []).find((x) => x.chargesKey === t.key || clean(x.name) === want);
     const e = it ? (LB().find('item', it.entry || it.name) || LB().find('item', it.name)) : ['feat', 'item', 'spell', 'species'].map((k) => LB().find(k, t.actionLink || t.label) || LB().find(k, want)).find(Boolean);
@@ -551,7 +678,7 @@ function statsHtml() {
   const abil = `<div class="card"><h3><span class="grow">Abilities</span><button data-act="editAbilities">Edit</button></h3><div class="abil">${ABILITIES.map((k) => `<button data-act="check" data-ab="${k}"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></button>`).join('')}</div></div>`;
   const ad = (act, attr) => `<button class="ad" data-act="${act}" ${attr} data-x="adv" title="Roll with Advantage">A</button><button class="ad" data-act="${act}" ${attr} data-x="dis" title="Roll with Disadvantage">D</button>`;
   const saves = `<div class="card"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><button class="lk" data-act="save" data-ab="${k}"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</button>${ad('save', `data-ab="${k}"`)}<span class="b num">${sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
-  const skills = `<div class="card"><h3>Skills</h3><p class="small muted">○ none · ● proficient · ◉ Expertise. Tap a circle to change it.</p><div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li"><button class="dot ${s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'}. Change"></button><button class="lk" data-act="skill" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}</button>${ad('skill', `data-skill="${esc(n)}"`)}<span class="b num">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
+  const skills = `<div class="card"><h3>Skills</h3><p class="small muted">○ none · ● prof · ⊙ exp. Tap a circle to change it.</p><div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li"><button class="dot ${s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'}. Change"></button><button class="lk" data-act="skill" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}</button>${ad('skill', `data-skill="${esc(n)}"`)}<span class="b num">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
   const casting = D.casting.map((x) => `<dt>${esc(x.cls)}</dt><dd>spell DC ${x.dc} · attack ${sign(x.attack)} · ${x.ability || '?'}</dd>`).join('');
   const other = `<div class="card"><h3>Senses and proficiencies</h3><dl class="kv">
@@ -680,6 +807,7 @@ function renderEmpty() {
   $('#tabs').innerHTML = '';
   const step1 = state.lib ? `<p>✓ Library loaded: ${state.lib.all().length} entries${state.libInfo?.exportedAt ? ` (${state.libInfo.fromDm ? 'from your DM, ' : ''}exported ${dateTime(state.libInfo.exportedAt)})` : ''}.</p>`
     : `<p><b>Players:</b> open the file your DM sent you. It has your character and everything your sheet needs.</p><button class="primary" data-act="import">Open a file from your DM</button>
+       <p class="small" style="margin-top:12px">Or get the library your DM keeps in GitHub (you need the password from your DM):</p><button data-act="libGet">Get the library from GitHub</button>
        <p class="small muted" style="margin-top:14px"><b>DM:</b> load your DM database (a saved copy of the D&amp;D Reference app, or its JSON export). It is only read, never changed.</p><button data-act="dmLoad">Load DM database</button>`;
   const step2 = state.lib ? (state.chars.length ? `<p><b>2.</b> Choose a character.</p><button class="primary" data-act="characters">Characters</button>` : '<p><b>2.</b> Build a new character, or import one: a file from the old sheet (for example <code>lemmy.json</code>) or one saved from this sheet.</p><div class="row"><button class="primary" data-act="newChar">New character</button><button data-act="import">Import character</button></div>') : '';
   $('#main').innerHTML = `<div class="empty"><h2>Character Sheet</h2><div class="card">${step1}${step2}</div></div>`;
@@ -692,7 +820,7 @@ const CL = () => state.char, LB = () => state.lib;
 
 async function onClick(ev) {
   const sum = ev.target.closest('.c-main details[data-side] > summary');
-  if (sum && !ev.target.closest('[data-act]') && sideOn()) {
+  if (sum && !ev.target.closest('[data-act]') && detailOn()) {
     ev.preventDefault();
     const id = sum.parentElement.dataset.side;
     if (state.side?.kind === 'details' && state.side.id === id) { state.side = null; renderSide(); return; }
@@ -758,6 +886,7 @@ async function onClick(ev) {
     case 'import': return importCharacter();
     case 'newChar': return newCharacterDialog();
     case 'resolveAll': return resolveAll();
+    case 'libGet': return checkSharedLibrary({ ask: true });
     case 'editAbilities': return abilitiesDialog(null);
     case 'damage': { const n = amount(); if (n > 0) await apply(P.damage(CL(), LB(), n, { crit: !!$('#hpCrit')?.checked })); return; }
     case 'heal': { const n = amount(); if (n > 0) await apply(P.heal(CL(), LB(), n)); return; }
@@ -805,6 +934,13 @@ async function onClick(ev) {
     case 'slot': { const lvl = el.dataset.level, i = +el.dataset.i, left = P.slotsLeft(CL(), D); const used = lvl === 'pact' ? left.pact.count - left.pact.left : D.slots[lvl - 1] - left.regular[lvl - 1]; return apply(P.setSlotsUsed(CL(), LB(), lvl === 'pact' ? 'pact' : +lvl, i < used ? i : i + 1)); }
     case 'tpip': { const t = D.trackers.find((x) => x.key === el.dataset.key); const i = +el.dataset.i; const v = i < t.used ? i : i + 1; return apply(P.useTracker(CL(), LB(), t.key, v - t.used)); }
     case 'tUse': return apply(P.useTracker(CL(), LB(), el.dataset.key, +el.dataset.d));
+    case 'tkCtl': state.tkCtl = state.tkCtl === el.dataset.key ? null : el.dataset.key; return render();
+    case 'tkMove': return apply(T.moveTracker(CL(), el.dataset.key, +el.dataset.d));
+    case 'tkDel': return trackerDelete(el.dataset.key);
+    case 'tEdit': return trackerEditDialog(el.dataset.key);
+    case 'tAdd': return trackerEditDialog(null);
+    case 'tkCatAdd': { const v = await ask('New category', '<label>Name <input id="tcName" placeholder="e.g. Items, Chaos, Class"></label>', [{ label: 'Cancel', value: null }, { label: 'Add', value: 'add', kind: 'primary' }], { onOpen: (b) => b.querySelector('#tcName').focus() }); const n = (document.getElementById('tcName')?.value || '').trim(); if (v !== 'add' || !n) return; return apply(T.addCategory(CL(), n)); }
+    case 'tkSync': { const r = B.syncTrackers(CL(), LB()); if (!r.added.length) { toast('No missing trackers found'); return apply({ character: r.character, events: [] }); } await apply({ character: r.character, events: [] }); return toast(`Added: ${r.added.map((t) => esc(t.label)).join(', ')}`, '', 6000, true); }
     case 'hd': { const die = el.dataset.die, h = P.hitDiceLeft(CL(), D)[die], used = h.total - h.left, i = +el.dataset.i; return apply(P.setHitDiceUsed(CL(), LB(), die, i < used ? i : i + 1)); }
     case 'hdSpend': return apply(P.spendHitDie(CL(), LB(), el.dataset.die, rollDie(+el.dataset.die)));
     case 'cond': return apply(P.toggleCondition(CL(), el.dataset.name));
@@ -857,6 +993,15 @@ function onInput(ev) {
     document.querySelectorAll('.sp-card .sp-group').forEach((g) => { g.hidden = !!q && !g.querySelector('.spr:not([hidden])'); });
     return;
   }
+  if (el.dataset.act === 'noteFor') {
+    const next = JSON.parse(JSON.stringify(CL()));
+    next.custom = next.custom || {}; next.custom.notesFor = { ...(next.custom.notesFor || {}), [el.dataset.key]: el.value };
+    if (!el.value) delete next.custom.notesFor[el.dataset.key];
+    state.char = next;
+    clearTimeout(notesTimer);
+    notesTimer = setTimeout(() => persist(), 500);
+    return;
+  }
   if (el.dataset.act === 'notes') {
     const next = JSON.parse(JSON.stringify(CL()));
     next.custom = next.custom || {}; next.restNotes = next.restNotes || {};
@@ -869,6 +1014,7 @@ function onInput(ev) {
 async function onChange(ev) {
   const el = ev.target;
   if (el.dataset.act === 'castCls') { state.castCls = el.value; render(); return; }
+  if (el.dataset.act === 'tkCat') { await apply(T.editTracker(CL(), el.dataset.key, { category: el.value || null })); return; }
   if (el.dataset.act === 'qsAdj') { await setQuickAdjust(el.dataset.k, Math.floor(+el.value || 0)); return; }
   if (el.dataset.act === 'coin') { await apply(I.setCurrency(CL(), { [el.dataset.coin]: el.value })); return; }
   if (el.dataset.act === 'cVariant') { await apply(C.updateCompanion(CL(), el.dataset.id, { variant: el.value || null })); return; }
@@ -1089,6 +1235,8 @@ function setAppearance(what) {
     const f = Math.max(75, Math.min(150, fontPct() + (what === 'font+' ? 5 : -5)));
     r.style.zoom = f === 100 ? '' : String(f / 100); put('elarun.sheet.font', String(f));
   }
+  if (what.startsWith('density:')) { const v = what.slice(8); if (v === 'normal') delete r.dataset.density; else r.dataset.density = v; put('elarun.sheet.density', v); }
+  if (what.startsWith('detail:')) { put('elarun.sheet.detail', what.slice(7)); state.side = null; if (state.char && state.lib) render(); }
   const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(r).getPropertyValue('--panel').trim() || '#0f1117';
 }
 
@@ -1103,19 +1251,25 @@ async function openMenu() {
     <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
     <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
     <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || 'off')})</span></button>
+    <button type="button" data-m="libGet">Update library from GitHub <span class="muted small">(${state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'encrypted, from your DM'})</span></button>
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
+    <button type="button" data-m="libPublish" ${state.lib && state.sync?.token ? '' : 'disabled'}>Publish library to GitHub <span class="muted small">(encrypted, for every player)</span></button>
     <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>` : ''}
     <button type="button" data-m="dm">DM mode: ${state.dm ? 'on' : 'off'}</button>
     </div>
     <div class="cat">Font size</div>
     <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
     <div class="cat">Appearance</div>
-    <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`,
+    <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>
+    <div class="cat">Spacing between rows</div>
+    <div class="seg ap-seg" id="apDensity">${[['compact', 'Compact'], ['normal', 'Normal'], ['roomy', 'Roomy']].map(([k, l]) => `<button type="button" data-ap="density:${k}" aria-pressed="${(document.documentElement.dataset.density || 'normal') === k}">${l}</button>`).join('')}</div>
+    <div class="cat">Details open as</div>
+    <div class="seg ap-seg" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => `<button type="button" data-ap="detail:${k}" aria-pressed="${detailMode() === k}">${l}</button>`).join('')}</div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`,
   [{ label: 'Close', value: null }], { onBody: (ev, finish) => {
     const a = ev.target.closest('[data-ap]');
-    if (a) { setAppearance(a.dataset.ap); $('#apFont').textContent = fontPct() + '%'; $('#apTheme').textContent = appearanceLabel('theme'); $('#apContrast').textContent = appearanceLabel('contrast'); return; }
+    if (a) { setAppearance(a.dataset.ap); if (/^(density|detail):/.test(a.dataset.ap)) a.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === a))); $('#apFont').textContent = fontPct() + '%'; $('#apTheme').textContent = appearanceLabel('theme'); $('#apContrast').textContent = appearanceLabel('contrast'); return; }
     const b = ev.target.closest('[data-m]'); if (b) finish(b.dataset.m);
   } });
   if (v === 'characters') return openCharacters();
@@ -1125,6 +1279,8 @@ async function openMenu() {
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
   if (v === 'sources') return sourcesDialog();
+  if (v === 'libGet') return checkSharedLibrary({ ask: true });
+  if (v === 'libPublish') return publishSharedLibrary();
   if (v === 'export') return exportCharacter();
   if (v === 'loadLib') return loadLibrary();
   if (v === 'dmExport') return exportForPlayerDialog();
@@ -1220,13 +1376,45 @@ function exportCharacter() {
 
 /* ---------- levelling ---------- */
 const KIND_ORDER = { equipment: 8, class0: -10, background: -9, species: -8, abilities: -7, languages: -6, castability: -1, subclass: 0, skills: 1, feat: 2, expertise: 3, choice: 4, tools: 5, spellpick: 6, spells: 7 };
-const pendingSort = (a, b) => (a.levelIndex ?? -1) - (b.levelIndex ?? -1) || (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9);
+/** The main button of a choice: Next while more steps follow in a run-through, Done on the last. */
+const doneLabel = () => (state.inFlow && state.flowHasMore ? 'Next ▶' : 'Done');
+// Getting started first, in order (class, then its subclass straight after, background, species, scores, languages); then the rest by level.
+const FIRST = { class0: 0, subclass: 1, background: 2, species: 3, abilities: 4, languages: 5 };
+const pendingSort = (a, b) => (FIRST[a.kind] ?? 9) - (FIRST[b.kind] ?? 9) || (a.levelIndex ?? -1) - (b.levelIndex ?? -1) || (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9);
+/** Choices of the same sort shown and made together: all of a class's new spells, all musical instruments... */
+const groupKey = (p) => p.kind === 'spells' ? 'spells:' + p.cls : p.kind === 'tools' && p.what ? 'tools:' + fold(p.what).replace(/s$/, '') : null;
+function pendingGroup(p, list = CL().pending || []) {
+  const k = groupKey(p);
+  return k ? list.filter((x) => groupKey(x) === k).sort(pendingSort) : [p];
+}
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+function groupTitle(g) {
+  const p = g[0];
+  if (g.length === 1) return p.title;
+  if (p.kind === 'spells') { const c = g.reduce((a, x) => a + (x.spells?.cantrips || 0), 0), n = g.reduce((a, x) => a + (x.spells?.prepared || 0), 0); return `${p.cls} spells: ${[c ? plural(c, 'cantrip') : '', n ? plural(n, 'spell') : ''].filter(Boolean).join(' and ')}`; }
+  if (p.kind === 'tools') return `${p.what.replace(/s?$/, 's')}: choose ${g.reduce((a, x) => a + (x.count || 1), 0)}`;
+  return p.title;
+}
+const groupWhere = (g) => { if (g[0].kind === 'spells' && g.every((x) => x.classLevel)) { const l = g.map((x) => x.classLevel); return `${g[0].cls} level${l.length > 1 ? 's' : ''} ${Math.min(...l)}${l.length > 1 ? '–' + Math.max(...l) : ''}`; } return [...new Set(g.map(pendingWhereShort))].join(', '); };
+const pendingWhereShort = (p) => p.kind === 'spells' ? (p.classLevel ? `${p.cls} ${p.classLevel}` : p.cls) : p.cls && !p.origin ? `${p.cls}${p.classLevel ? ' ' + p.classLevel : ''}` : ((p.title || '').split(':')[0].replace(/\s*\(.*$/, '') || pendingWhere(p));
+/** One line per group of choices: "7 Bard spells · 2 feats · Expertise". */
+function pendingFlags(list) {
+  const seen = new Set(), out = [];
+  for (const p of list.slice().sort(pendingSort)) {
+    if (seen.has(p.id)) continue;
+    const g = pendingGroup(p, list); g.forEach((x) => seen.add(x.id));
+    out.push(groupTitle(g));
+  }
+  return out;
+}
 const pendingWhere = (p) => p.build ? 'getting started' : p.origin ? ({ background: 'background', species: 'species' }[p.origin] || p.origin) : p.cls ? `${p.cls} level ${p.classLevel}` : '';
 
 function pendingCardHtml() {
   const list = (state.char.pending || []).slice().sort(pendingSort);
   if (!list.length) return '';
-  return `<div class="card todo"><h3><span class="grow">Choices to make</span>${list.length > 1 ? '<button data-act="resolveAll">Go through them</button>' : ''}</h3>${list.map((p) => `<div class="track"><span><span class="name">${esc(p.title)}</span> <span class="sub">${esc(pendingWhere(p))}</span></span><button class="primary" data-act="resolve" data-id="${esc(p.id)}">Choose</button></div>`).join('')}</div>`;
+  const seen = new Set(), rows = [];
+  for (const p of list) { if (seen.has(p.id)) continue; const g = pendingGroup(p, list); g.forEach((x) => seen.add(x.id)); rows.push(g); }
+  return `<div class="card todo"><h3><span class="grow">Choices to make</span>${rows.length > 1 ? '<button data-act="resolveAll">Go through them</button>' : ''}</h3>${rows.map((g) => `<div class="track"><span><span class="name">${esc(groupTitle(g))}</span> <span class="sub">${esc(g.length > 1 ? groupWhere(g) : pendingWhere(g[0]))}</span></span><button class="primary" data-act="resolve" data-id="${esc(g[0].id)}">Choose</button></div>`).join('')}</div>`;
 }
 
 function levelCardHtml() {
@@ -1307,10 +1495,10 @@ async function levelUpDialog(opts = {}) {
   const sum = { ...last.summary };
   for (const k of ['pb', 'hpMax', 'totalLevel']) if (first.summary[k] && last.summary[k]) sum[k] = { from: first.summary[k].from, to: last.summary[k].to };
   const feats = features.length ? `<h4>New features</h4>${features.map((f) => `<details class="feat"><summary>${esc(f.name)} <span class="lv">${esc(f.source)}</span></summary><div class="txt">${esc(f.text || 'No text in your database.')}</div></details>`).join('')}` : '';
-  const choices = pending.length ? `<h4>Choices to make</h4><ul class="changes">${pending.map((p) => `<li>${esc(p.title)}</li>`).join('')}</ul><p class="small muted">${opts.inFlow ? 'These come next.' : 'These stay on your sheet until you’ve made them.'}</p>` : '';
+  const choices = pending.length ? `<h4>To choose</h4><ul class="changes">${pendingFlags(pending).map((t) => `<li>${esc(t)}</li>`).join('')}</ul><p class="small muted">Flagged under <b>Choices to make</b> on your sheet until you've made them, in any order.</p>` : '';
   const v = await ask(`Now level ${D.totalLevel}: ${esc(cls)} ${D.classes.find((k) => k.cls === cls)?.level ?? ''}`,
     (rolls.length ? `<p class="small">HP rolls: ${rolls.map((x) => `<b>${x}</b>`).join(', ')} (each ${sign(con)})</p>` : '') + summaryHtml(sum, { trackers }) + feats + choices,
-    pending.length && !opts.inFlow ? [{ label: 'Later', value: null }, { label: 'Make choices now', value: 'go', kind: 'primary' }] : [{ label: opts.inFlow ? 'Next' : 'OK', value: null, kind: 'primary' }]);
+    pending.length && !opts.inFlow ? [{ label: 'Choose now', value: 'go' }, { label: 'OK', value: null, kind: 'primary' }] : [{ label: opts.inFlow ? 'Next ▶' : 'OK', value: null, kind: 'primary' }]);
   if (v === 'go') await resolveAll();
 }
 
@@ -1331,22 +1519,23 @@ function summaryHtml(sum, extra = {}) {
 
 async function levelSummary(r, opts = {}) {
   const feats = r.features.length ? `<h4>New features</h4>${r.features.map((f) => `<details class="feat"><summary>${esc(f.name)} <span class="lv">${esc(f.source)}</span></summary><div class="txt">${esc(f.text || 'No text in your database.')}</div></details>`).join('')}` : '';
-  const choices = r.pending.length ? `<h4>Choices to make</h4><ul class="changes">${r.pending.map((p) => `<li>${esc(p.title)}</li>`).join('')}</ul><p class="small muted">${opts.inFlow ? 'These come next.' : 'These stay on your Play screen until you’ve made them.'}</p>` : '';
+  const choices = r.pending.length ? `<h4>To choose</h4><ul class="changes">${pendingFlags(r.pending).map((t) => `<li>${esc(t)}</li>`).join('')}</ul><p class="small muted">Flagged under <b>Choices to make</b> on your sheet until you've made them, in any order.</p>` : '';
   const v = await ask(`Level ${r.summary.totalLevel?.to ?? r.character.levels.length}: ${r.character.levels[r.levelIndex].cls} ${L.classLevelAt(r.character, r.levelIndex)}`,
     summaryHtml(r.summary, { trackers: r.trackers }) + feats + choices,
-    r.pending.length && !opts.inFlow ? [{ label: 'Later', value: null }, { label: 'Make choices now', value: 'go', kind: 'primary' }] : [{ label: opts.inFlow ? 'Next' : 'OK', value: null, kind: 'primary' }]);
+    r.pending.length && !opts.inFlow ? [{ label: 'Choose now', value: 'go' }, { label: 'OK', value: null, kind: 'primary' }] : [{ label: opts.inFlow ? 'Next ▶' : 'OK', value: null, kind: 'primary' }]);
   if (v === 'go') await resolveAll();
 }
 
 /** Go through every choice in order. ◀ Back undoes the last step and opens it again; Skip ▶ leaves it for later. */
-async function resolveAll() {
-  const sorted = () => (CL().pending || []).slice().sort(pendingSort);
+async function resolveAll(opts = {}) {
+  const sorted = () => (CL().pending || []).filter((x) => !opts.kinds || opts.kinds.includes(x.kind)).sort(pendingSort);
   const hist = [], seen = new Set();
   state.inFlow = true;
   try {
     let p = sorted()[0];
     while (p) {
       state.flowCanBack = hist.length > 0;
+      { const g = new Set(pendingGroup(p).map((x) => x.id)); state.flowHasMore = sorted().some((x) => !g.has(x.id) && !seen.has(x.id)); }
       const before = JSON.parse(JSON.stringify(CL()));
       const done = await resolvePending(p.id);
       if (done === 'stop') return;
@@ -1360,7 +1549,7 @@ async function resolveAll() {
         }
       }
       hist.push({ id: p.id, before });
-      seen.add(p.id);
+      for (const x of pendingGroup(p, before.pending || [])) seen.add(x.id);
       p = sorted().find((x) => !seen.has(x.id));
     }
   } finally { state.inFlow = false; state.flowCanBack = false; }
@@ -1399,13 +1588,13 @@ async function resolvePending(id) {
   if (!p) return 'done';
   const about = p.text ? `<details class="feat about"${String(p.text).length < 600 ? ' open' : ''}><summary>What ${esc(p.feature)} says</summary><div class="txt">${esc(p.text)}</div></details>` : '';
   const later = state.inFlow
-    ? [...(state.flowCanBack ? [{ label: '◀ Back', value: 'back' }] : []), { label: 'Stop for now', value: 'stop' }, { label: 'Skip ▶', value: 'later' }]
+    ? [...(state.flowCanBack ? [{ label: '◀ Back', value: 'back' }] : []), { label: 'Stop for now', value: 'stop' }, { label: 'Skip', value: 'later' }]
     : [{ label: 'Stop for now', value: 'stop' }, { label: 'Later', value: 'later' }];
   const run = { subclass: chooseSubclassDialog, feat: chooseFeatDialog, expertise: chooseSkillsDialog, skills: chooseSkillsDialog, choice: chooseOptionsDialog, spells: chooseSpellsDialog,
     tools: chooseToolsDialog, spellpick: pickSpellsDialog, castability: castAbilityDialog, equipment: startingEquipmentDialog,
     class0: async () => { const before = CL().levels.length; await levelUpDialog({ inFlow: true }); return CL().levels.length > before ? 'done' : 'later'; },
     background: chooseBackgroundDialog, species: chooseSpeciesDialog, abilities: (q) => abilitiesDialog(q), languages: languagesDialog }[p.kind];
-  return run ? run(p, about, later) : 'later';
+  return run ? run(p, about, later, pendingGroup(p)) : 'later';
 }
 
 async function chooseSubclassDialog(p, about, later) {
@@ -1499,7 +1688,7 @@ async function chooseSkillsDialog(p, about, later) {
     ${p.tools ? `<p class="small">Or tools instead (one per line), each counting as one of the ${p.count}:</p><textarea id="skTools" style="min-height:50px" placeholder="For example: Thieves’ Tools"></textarea>` : ''}`;
   const toolList = () => String($('#skTools')?.value || '').split(/\n|,/).map((x) => x.trim()).filter(Boolean);
   const picked = () => [...document.querySelectorAll('#dlgBody [data-sk]:checked')].map((x) => x.dataset.sk).filter((n) => !taken(n));
-  const v = await ask(p.title, html, [...later, { label: 'Done', value: 'ok', kind: 'primary' }], {
+  const v = await ask(p.title, html, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => { const upd = () => {
       const n = picked().length + toolList().length;
       body.querySelectorAll('[data-sk]').forEach((x) => { x.disabled = taken(x.dataset.sk) || (!x.checked && n >= need); });
@@ -1526,7 +1715,7 @@ async function chooseOptionsDialog(p, about, later) {
   const html = `${about}${opts.length ? `<p>Choose ${p.count}${have.size ? ` (you already have ${have.size})` : ''}. Tap a name to read it.</p><div class="choice">${opts.map(optRow).join('')}</div>${opts.some((o) => !cando(o)) ? '<p class="small muted">Greyed-out options need a higher level. Other prerequisites (a pact, a cantrip) are shown for you to check.</p>' : ''}` : `<p>Your database doesn't list the options for this, so write down what you chose (it goes on your Features).</p>`}
     <label class="small">Notes${opts.length ? ' (optional)' : ''}<textarea id="opNote" style="min-height:60px" placeholder="${opts.length ? '' : 'For example: Agonizing Blast, Pact of the Tome'}"></textarea></label>`;
   const picked = () => [...document.querySelectorAll('#dlgBody [data-op]:checked')].map((x) => opts[+x.dataset.op]);
-  const v = await ask(p.title, html, [...later, { label: 'Done', value: 'ok', kind: 'primary' }], {
+  const v = await ask(p.title, html, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => body.addEventListener('change', () => {
       const n = picked().length;
       body.querySelectorAll('[data-op]').forEach((x) => { x.disabled = x.hasAttribute('data-locked') || (!x.checked && n >= p.count); });
@@ -1579,7 +1768,7 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
     const shown = all.filter((e) => (need[bucket(e)] > 0) && (!q || fold(e.name).includes(fold(q))));
     const byL = new Map();
     for (const e of shown) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
-    return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([l, list]) => `<h4 class="small muted">${l ? `Level ${l}` : 'Cantrips'}</h4>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join('')}`).join('') || '<p class="muted">No spells to choose.</p>';
+    return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) ? '' : 'open'}><summary><span class="t">${l ? `Level ${l}` : 'Cantrips'}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join('')}</details>`).join('') || '<p class="muted">No spells to choose.</p>';
   };
   const sync = (body) => {
     body.querySelectorAll('[data-ps]').forEach((x) => {
@@ -1592,7 +1781,7 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
   };
   const v = await ask(title, `${intro}<p>From the <b>${esc(lists.join(' / '))}</b> list${lists.length > 1 ? 's' : ''}, up to level ${maxL}. Tap a name to read it; tick to pick. <span class="small muted">C = Concentration · R = Ritual</span></p>
     <p id="psCount" class="pill-line">${counter()}</p><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells">
-    <div id="psList" class="choice">${html()}</div>`, [...buttons, { label: 'Done', value: 'ok', kind: 'primary' }], {
+    <div id="psList" class="choice">${html()}</div>`, [...buttons, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => {
       body.querySelector('#psQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#psList').innerHTML = html(); sync(body); });
       body.addEventListener('change', (ev) => { const x = ev.target.closest('[data-ps]'); if (!x) return; const e = lib.byId(x.dataset.ps), b = bucket(e); if (x.checked) picked[b].add(e.id); else picked[b].delete(e.id); sync(body); });
@@ -1605,15 +1794,23 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
   return [...picked.cantrips, ...picked.prepared].map((id) => lib.byId(id).name);
 }
 
-async function chooseSpellsDialog(p, about, later) {
-  const need = { cantrips: p.spells?.cantrips || 0, prepared: p.spells?.prepared || 0 };
-  if (!need.cantrips && !need.prepared) { await apply({ character: L.completePending(CL(), p.id).character, events: [] }); return 'done'; }
-  const names = await classSpellPicker({ cls: p.cls, title: p.title, need, buttons: later, intro: `<p class="small muted">Spells you pick here are removed again if you level down.</p>` });
+async function chooseSpellsDialog(p, about, later, g = [p]) {
+  const need = { cantrips: g.reduce((a, x) => a + (x.spells?.cantrips || 0), 0), prepared: g.reduce((a, x) => a + (x.spells?.prepared || 0), 0) };
+  if (!need.cantrips && !need.prepared) { let c = CL(); for (const x of g) c = L.completePending(c, x.id).character; await apply({ character: c, events: [] }); return 'done'; }
+  const names = await classSpellPicker({ cls: p.cls, title: groupTitle(g), need, buttons: later, intro: `<p class="small muted">${g.length > 1 ? `Everything your ${esc(p.cls)} levels so far give, in one go. ` : ''}Spells you pick here are removed again if you level down.</p>` });
   if (!Array.isArray(names)) return names || 'later';
-  const next = JSON.parse(JSON.stringify(CL()));
+  // Share the picks out between the levels that gave them, so a level down removes the right ones.
+  const isCantrip = (n) => { const e = LB().find('spell', n); return e ? P.spellLevel(e) === 0 : false; };
+  const cants = names.filter(isCantrip), preps = names.filter((n) => !isCantrip(n));
+  let next = JSON.parse(JSON.stringify(CL()));
   next.spells = next.spells || [];
-  for (const n of names) next.spells.push({ name: n, from: p.cls, prepared: true, always: false, levelIndex: p.levelIndex });
-  await apply({ character: L.completePending(next, p.id).character, events: [] });
+  for (const x of g) {
+    const mine = [...cants.splice(0, x.spells?.cantrips || 0), ...preps.splice(0, x.spells?.prepared || 0)];
+    for (const n of mine) next.spells.push({ name: n, from: p.cls, prepared: true, always: false, levelIndex: x.levelIndex });
+    next = L.completePending(next, x.id).character;
+  }
+  for (const n of [...cants, ...preps]) next.spells.push({ name: n, from: p.cls, prepared: true, always: false, levelIndex: g[g.length - 1].levelIndex });
+  await apply({ character: next, events: [] });
   if (names.length) toast(`Added ${names.map(esc).join(', ')}`, '', 4000, true);
   return 'done';
 }
@@ -2359,7 +2556,7 @@ async function takeSyncFromFile(fs) {
     if (!pw) return;
     const token = await decryptText(fs.token, pw);
     if (!token) continue;
-    state.sync = { ...SYNC_DEFAULT, owner: fs.owner, repo: fs.repo, branch: fs.branch || '', folder: fs.folder || 'sheet-data', token, device: guessDevice(), auto: true };
+    state.sync = { ...SYNC_DEFAULT, owner: fs.owner, repo: fs.repo, branch: fs.branch || '', folder: fs.folder || 'sheet-data', token, device: guessDevice(), auto: true, libKey: pw };
     await Store.setMeta('sync', state.sync);
     toast('Sync is on for this device');
     return;
@@ -2440,11 +2637,68 @@ async function publishLibrary(file) {
   await gh.write(path, JSON.stringify(file), sha, `Library for ${c.name}${state.sync.device ? ` from ${state.sync.device}` : ''}`);
 }
 
+/* ---------- shared library: one encrypted file in the repository; the DM publishes, every sheet keeps a copy ---------- */
+/** DM: write this device's library (player-facing entries only) to GitHub, encrypted with the party password. */
+async function publishSharedLibrary() {
+  if (!state.sync?.token || !state.sync.owner) { await ask('Sync first', '<p>Set up GitHub sync (Menu → Sync with GitHub) with a token that can write to the repository first.</p>'); return; }
+  if (!state.lib) return;
+  let pw = state.sync.libKey;
+  if (!pw || !(await ask('Publish library', `<p>Encrypt with the party password you already use?</p>`, [{ label: 'Use another', value: false }, { label: 'Yes', value: true, kind: 'primary' }]))) {
+    pw = await askPassword('Party password for the library', '<p>Players type this once per device (it’s the same one as for sync, if you give them sync). The file in GitHub can’t be read without it. At least 10 characters.</p>', { confirm: true });
+    if (!pw) return;
+  }
+  const entries = state.lib.all().filter(keepForPlayers);
+  toast('Encrypting and uploading the library…', '', 4000);
+  try {
+    const text = await SL.packLibrary(entries, pw);
+    const gh = ghFor(), path = SL.sharedPath(state.sync.folder);
+    let sha = null; try { sha = await gh.sha(path); } catch (err) { if (err.status !== 404) throw err; }
+    const newSha = await gh.write(path, text, sha, `Library: ${entries.length} entries${state.sync.device ? ` from ${state.sync.device}` : ''}`);
+    state.sync = { ...state.sync, libKey: pw }; await Store.setMeta('sync', state.sync);
+    await Store.setMeta('sharedLib', { sha: newSha, at: new Date().toISOString(), count: entries.length });
+    toast(`Library published to GitHub, encrypted (${entries.length} entries, ${kb(text.length)}). Players’ sheets pick it up next time they’re online.`, '', 7000);
+  } catch (err) { await ask('Couldn’t publish the library', `<p>${esc(err.message)}</p>`); }
+}
+
+/** Player (and DM's other devices): fetch the shared library if it changed since last time, and add it. Quiet unless asked. */
+async function checkSharedLibrary({ ask: asking = false } = {}) {
+  // Without sync set up, the party's repository (public) is read without a token.
+  const cfg = state.sync || (asking ? { ...SYNC_DEFAULT } : null);
+  if (!cfg?.owner || !cfg.repo || !navigator.onLine) { if (asking) toast('Not online, or no GitHub repository set', 'warn'); return; }
+  const gh = ghFor(cfg), path = SL.sharedPath(cfg.folder);
+  try {
+    const sha = await gh.sha(path);
+    if (!sha) { if (asking) toast('No shared library in GitHub yet: your DM publishes it from their sheet.'); return; }
+    const meta = (await Store.getMeta('sharedLib')) || {};
+    if (meta.sha === sha && !asking) return;
+    let pw = cfg.libKey;
+    if (!pw && !asking) { if (!state.libNagged) { state.libNagged = true; toast('Your DM has put a library in GitHub. Menu → Update library from GitHub to add it (it asks for the password once).', '', 8000); } return; }
+    const file = await gh.read(path);
+    let got = pw ? await SL.unpackLibrary(file.text, pw) : null;
+    for (let tries = 0; !got && asking && tries < 4; tries++) {
+      pw = await askPassword('Library password', `<p>Your DM keeps the library in GitHub, locked with a password (the same one as for sync, normally). Type it once on this device.</p>${tries ? '<div class="banner bad">That password didn’t work.</div>' : ''}`);
+      if (!pw) return;
+      got = await SL.unpackLibrary(file.text, pw);
+    }
+    if (!got) return;
+    const cur = await Store.getMeta('library');
+    const entries = X.mergeLibrary(cur?.entries, got.entries);
+    const info = { ...(cur?.info || {}), name: 'GitHub (shared library)', exportedAt: got.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, shared: true };
+    await Store.setMeta('library', { entries, info });
+    state.lib = createLibrary({ entries }); state.libInfo = info;
+    state.sync = { ...cfg, libKey: pw }; await Store.setMeta('sync', state.sync);
+    await Store.setMeta('sharedLib', { sha, at: new Date().toISOString(), count: got.entries.length });
+    if (meta.sha !== sha || asking) toast(`Library updated from GitHub: ${got.entries.length} entries${got.exportedAt ? ` (published ${dateTime(got.exportedAt)})` : ''}`, '', 5000);
+    render();
+  } catch (err) { if (asking) await ask('Couldn’t get the library', `<p>${esc(err.message)}</p>`); }
+}
+
 function startSyncLoop() {
   setInterval(() => { if (document.visibilityState === 'visible') runSync(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') runSync(); else if (syncRun.status === 'pending') runSync(); });
-  addEventListener('online', () => runSync());
+  addEventListener('online', () => { runSync(); checkSharedLibrary(); });
   runSync();
+  checkSharedLibrary();
 }
 
 /* ---------- building a character from scratch ---------- */
@@ -2467,7 +2721,7 @@ async function newCharacterDialog() {
   if (!state.lib) { await ask('Library first', '<p>Open the file your DM sent you first (or, as the DM, load your DM database): classes, backgrounds, species, feats and spells all come from it.</p>'); return loadLibrary(); }
   const v = await ask('New character', `<label>Character name <input id="ncName" autocomplete="off"></label><label>Player <input id="ncPlayer" autocomplete="off"></label>
     ${state.dm ? '<p class="small">DM mode: you choose (and can lock) the books this character may use first.</p>' : '<label class="row small"><input type="checkbox" id="ncBooks"> Choose which books to use first (otherwise every book in your library)</label>'}
-    <p class="small muted">Next you choose a class and starting level, then background, species, ability scores and languages, in that order (as in the 2024 Player’s Handbook). Use ◀ Back to change an earlier step; anything you skip waits on your sheet under “Choices to make”.</p>`,
+    <p class="small muted">Next you choose a class and starting level (and subclass, if that level has one), then background, species, ability scores, languages, skills and equipment. Use ◀ Back to change an earlier step. Spells, feats and Expertise are then flagged on your sheet under “Choices to make”, to do in any order.</p>`,
   [{ label: 'Cancel', value: null }, { label: 'Start', value: 'go', kind: 'primary' }], { onOpen: (b) => b.querySelector('#ncName').focus() });
   if (v !== 'go') return;
   const books = $('#ncBooks')?.checked;
@@ -2475,7 +2729,14 @@ async function newCharacterDialog() {
   state.char = c; await persist();
   state.tab = 'features'; $('#main').style.display = ''; render();
   if (state.dm || books) await sourcesDialog({ fresh: true });
-  await resolveAll();
+  // The basics, step by step; spells, feats, Expertise and the like are flagged on the sheet to do in any order.
+  await resolveAll({ kinds: ['class0', 'subclass', 'background', 'species', 'abilities', 'languages', 'skills', 'tools', 'equipment', 'castability'] });
+  const left = CL().pending || [];
+  if (left.length && !left.some((x) => x.build)) {
+    const v = await ask(`${esc(CL().name)} is ready to play`, `<p>Still to choose, flagged under <b>Choices to make</b> on your sheet:</p><ul class="changes">${pendingFlags(left).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`,
+      [{ label: 'Choose now', value: 'go' }, { label: 'OK', value: null, kind: 'primary' }]);
+    if (v === 'go') await resolveAll();
+  }
 }
 
 /** A list of database entries, each opening to its details, with a button to pick it. */
@@ -2568,7 +2829,7 @@ async function abilitiesDialog(p) {
   };
   const fin = (a, b) => { const v = b[a]; if (v === null || v === undefined) return ''; const t = v + bonusOf(c, a); return `<span class="muted small" style="margin-left:auto">→ <b class="num">${t}</b> (${sign(abilityMod(t))})</span>`; };
   const redraw = () => { $('#dlgBody').innerHTML = body(); };
-  const v = await ask(p ? p.title : 'Ability scores', body(), [...(p && state.flowCanBack ? [{ label: '◀ Back', value: 'back' }] : []), { label: p ? (state.flowCanBack !== undefined && state.inFlow ? 'Skip ▶' : 'Later') : 'Cancel', value: null }, { label: 'Done', value: 'ok', kind: 'primary' }], {
+  const v = await ask(p ? p.title : 'Ability scores', body(), [...(p && state.flowCanBack ? [{ label: '◀ Back', value: 'back' }] : []), { label: p ? (state.flowCanBack !== undefined && state.inFlow ? 'Skip' : 'Later') : 'Cancel', value: null }, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onBody: (ev) => {
       const m = ev.target.closest('[data-meth]'); if (m) { method = m.dataset.meth; assign = {}; redraw(); return; }
       if (ev.target.closest('[data-roll6]')) { rolled = Array.from({ length: 6 }, () => B.roll4d6(rollDie)); assign = {}; redraw(); return; }
@@ -2593,7 +2854,7 @@ async function languagesDialog(p, about, later) {
   const others = () => String($('#lgOther')?.value || '').split(/,|\n/).map((x) => x.trim()).filter(Boolean);
   const v = await ask(p.title, `<p>You know Common and ${p.count} more. Standard languages:</p><div class="choice cols">${B.STANDARD_LANGUAGES.map(box).join('')}</div>
     <details><summary>Rare languages (with your DM’s say-so)</summary><div class="choice cols">${B.RARE_LANGUAGES.map(box).join('')}</div></details>
-    <label class="small">Other<input id="lgOther" placeholder="For example a language from your setting"></label>`, [...later, { label: 'Done', value: 'ok', kind: 'primary' }], {
+    <label class="small">Other<input id="lgOther" placeholder="For example a language from your setting"></label>`, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => { const upd = () => { const n = picked().length + others().length; body.querySelectorAll('[data-lang]:not([data-had])').forEach((x) => { if (!have.has(fold(x.dataset.lang))) x.disabled = !x.checked && n >= p.count; }); }; body.addEventListener('change', upd); body.addEventListener('input', upd); },
   });
   if (v !== 'ok') return v || 'later';
@@ -2601,19 +2862,23 @@ async function languagesDialog(p, about, later) {
   return 'done';
 }
 
-async function chooseToolsDialog(p, about, later) {
+async function chooseToolsDialog(p, about, later, g = [p]) {
   const have = new Set((CL().proficiencies?.tools || []).map((x) => fold(x)));
   const groups = toolGroups(p.what);
-  const v = await ask(p.title, `<p><b>Pick ${p.count} tool${p.count > 1 ? 's' : ''} to be proficient with</b>${p.what ? ` (${esc(p.what)})` : ''}. Tick ${p.count > 1 ? 'them' : 'one'}, then Done.</p>
-    ${groups.map(([g, list]) => `<h4 class="small muted">${esc(g)}</h4><div class="choice cols">${list.map((n) => `<label class="row"><input type="checkbox" data-tool="${esc(n)}" ${have.has(fold(n)) ? 'disabled' : ''}> ${esc(n)}${have.has(fold(n)) ? ' <span class="muted small">(already have)</span>' : ''}</label>`).join('')}</div>`).join('')}
-    <label class="small">Something else<input id="tlOther" placeholder="Type a name"></label>${about}`, [...later, { label: 'Done', value: 'ok', kind: 'primary' }], {
-    onOpen: (body) => { const upd = () => { const n = body.querySelectorAll('[data-tool]:checked').length + (body.querySelector('#tlOther').value.trim() ? 1 : 0); body.querySelectorAll('[data-tool]').forEach((x) => { x.disabled = (!x.checked && n >= p.count) || have.has(fold(x.dataset.tool)); }); }; body.addEventListener('change', upd); body.addEventListener('input', upd); },
+  const count = g.reduce((a, x) => a + (x.count || 1), 0);
+  const from = g.length > 1 ? `<p class="small muted">From ${g.map((x) => `${esc(pendingWhereShort(x))} (${x.count || 1})`).join(', ')}.</p>` : '';
+  const v = await ask(groupTitle(g), `<p><b>Pick ${count} tool${count > 1 ? 's' : ''} to be proficient with</b>${p.what ? ` (${esc(p.what)})` : ''}. <span id="tlCount" class="muted">0 of ${count}</span></p>${from}
+    ${groups.map(([gn, list]) => `<h4 class="small muted">${esc(gn)}</h4><div class="choice cols">${list.map((n) => `<label class="row"><input type="checkbox" data-tool="${esc(n)}" ${have.has(fold(n)) ? 'disabled checked' : ''}> ${esc(n)}${have.has(fold(n)) ? ' <span class="muted small">(already have)</span>' : ''}</label>`).join('')}</div>`).join('')}
+    <label class="small">Something else<input id="tlOther" placeholder="Type a name"></label>${g.length > 1 ? '' : about}`, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
+    onOpen: (body) => { const upd = () => { const n = body.querySelectorAll('[data-tool]:checked:not(:disabled), [data-tool].pick:checked').length + (body.querySelector('#tlOther').value.trim() ? 1 : 0); body.querySelectorAll('[data-tool]').forEach((x) => { if (have.has(fold(x.dataset.tool))) return; x.disabled = !x.checked && n >= count; x.classList.toggle('pick', x.checked); }); const c = body.querySelector('#tlCount'); if (c) c.textContent = `${n} of ${count}`; }; body.addEventListener('change', upd); body.addEventListener('input', upd); },
   });
   if (v !== 'ok') return v || 'later';
-  const names = [...document.querySelectorAll('#dlgBody [data-tool]:checked')].map((x) => x.dataset.tool);
+  const names = [...document.querySelectorAll('#dlgBody [data-tool]:checked')].filter((x) => !have.has(fold(x.dataset.tool))).map((x) => x.dataset.tool);
   const other = $('#tlOther')?.value.trim(); if (other) names.push(other);
   if (!names.length) return 'later';
-  await apply({ character: L.chooseTools(CL(), p.id, names.slice(0, p.count)).character, events: [] });
+  let c = CL();
+  for (const x of g) { const mine = names.splice(0, x.count || 1); if (!mine.length) break; c = L.chooseTools(c, x.id, mine).character; }
+  await apply({ character: c, events: [] });
   return 'done';
 }
 
@@ -2632,7 +2897,7 @@ async function pickSpellsDialog(p, about, later) {
   const chosen = new Set();
   const v = await ask(p.title, `${about}<p>Choose ${p.count}${lists.length ? ` from the ${esc(lists.join(' / '))} list` : ''}${p.school ? ` (${esc(p.school)})` : ''}.</p>
     <input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells"><label class="row small"><input type="checkbox" id="psAll"> Show spells from every list</label>
-    <div id="psList" class="choice">${html()}</div>`, [...later, { label: 'Done', value: 'ok', kind: 'primary' }], {
+    <div id="psList" class="choice">${html()}</div>`, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => {
       const sync = () => body.querySelectorAll('[data-sp]').forEach((x) => { if (have.has(fold(x.dataset.sp))) return; x.checked = chosen.has(x.dataset.sp); x.disabled = !x.checked && chosen.size >= p.count; });
       const redraw = () => { body.querySelector('#psList').innerHTML = html(); sync(); };
@@ -2689,6 +2954,7 @@ async function loadLibrary() {
     state.lib = createLibrary(lib); state.libInfo = info;
     toast(`Library loaded: ${lib.entries.length} entries`);
     render();
+    if (state.dm && state.sync?.token && await ask('Publish to players?', '<p>Put this library in GitHub (encrypted) so every player’s sheet updates by itself?</p>', [{ label: 'Not now', value: false }, { label: 'Publish', value: true, kind: 'primary' }])) await publishSharedLibrary();
   } catch (err) { await ask('Could not load the library', `<p>${esc(err.message)}</p>`); }
 }
 
@@ -2762,7 +3028,8 @@ async function boot() {
   document.addEventListener('input', onInput);
   document.addEventListener('change', onChange);
   // Remember which folds are open across redraws (Adjustments, Rest notes, Hit dice…).
-  document.addEventListener('toggle', (ev) => { const d = ev.target; if (d.dataset?.fold) { state.folds = state.folds || {}; state.folds[d.dataset.fold] = d.open; } }, true);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && state.side && !$('#dlg').open) { state.side = null; renderSide(); } });
+  document.addEventListener('toggle', (ev) => { const d = ev.target; if (d.classList?.contains('ps-lvl')) { state.psClosed = state.psClosed || new Set(); if (d.open) state.psClosed.delete(+d.dataset.l); else state.psClosed.add(+d.dataset.l); } if (d.dataset?.fold) { state.folds = state.folds || {}; state.folds[d.dataset.fold] = d.open; } }, true);
   addEventListener('online', renderSaveState);   // sync also restarts then (startSyncLoop)
   addEventListener('offline', renderSaveState);
   for (const q of ['(min-width: 760px)', '(min-width: 1180px)']) matchMedia(q).addEventListener?.('change', () => render());

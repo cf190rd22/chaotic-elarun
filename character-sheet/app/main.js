@@ -23,6 +23,7 @@ import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod } from '../lib/rules-data.
 import { fold } from '../lib/text.js';
 import { evaluate } from '../lib/formula.js';
 import { renderDesc, inlineFmt, cleanNote } from '../lib/richtext.js';
+import { createIndex } from '../lib/search.js';
 
 const CONDITIONS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious'];
 
@@ -96,6 +97,12 @@ function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary'
     if (onBody) fresh.addEventListener('click', (ev) => onBody(ev, finish));
     // The close event of a previous dialog arrives after this one has opened: ignore it while open.
     dlg.onclose = () => { if (!dlg.open) finish(null); };
+    // Click away (outside the box, on the dimmed page) closes it, as Escape does. Press and release must both be
+    // outside, so selecting text in the box and letting go outside doesn't close it.
+    const outside = (e) => { const r = dlg.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+    let downOut = false;
+    dlg.onpointerdown = (e) => { downOut = e.target === dlg && outside(e); };
+    dlg.onclick = (e) => { if (downOut && e.target === dlg && outside(e)) finish(null); downOut = false; };
     dlg.showModal();
     if (onOpen) onOpen(fresh);
   });
@@ -116,12 +123,22 @@ async function persist({ keepTime = false } = {}) {
 async function apply(result, { snapshot } = {}) {
   if (!result) return;
   const { character, events = [] } = result;
+  const before = character && character !== state.char ? usesSnapshot(state.char, D) : null;
   if (character && character !== state.char) {
     if (snapshot) await Store.snapshot(state.char, snapshot);
     state.char = character;
     await persist();
   }
   render();
+  // A rest puts everything back at once: one line for it, not one per slot and feature.
+  const rest = events.find((e) => e.type === 'rest');
+  if (rest) addLog('rest', rest.rest === 'long' ? 'Long rest: HP, spell slots and features back' : 'Short rest');
+  else if (before) { try { logChanges(before, usesSnapshot(state.char, D)); } catch { /* the log never stops play */ } }
+  for (const e of events) {
+    if (e.type === 'cast') addLog('use', `Cast ${e.spell}${e.level ? ` at level ${e.level}` : ''}${e.ritual ? ' as a ritual' : ''}`);
+    else if (e.type === 'hitDie') addLog('hp', `Spent a d${e.die} hit die: rolled ${e.roll}`);
+  }
+  const lg = $('#rollLog'); if (lg && (before || events.length)) lg.innerHTML = rollLogHtml();
   await handleEvents(events);
 }
 
@@ -172,13 +189,59 @@ function rollTest(label, bonus, extra = null) {
   const r = d20(bonus, mode);
   const how = r.rolls.length > 1 ? `${mode === 'adv' ? 'adv' : 'dis'} ${r.rolls.join(' / ')}` : `d20 ${r.kept}`;
   const special = r.nat20 ? ' · natural 20' : r.nat1 ? ' · natural 1' : '';
-  state.rolls.unshift(`${label}: ${r.total} (${how} ${sign(bonus)})${special}`);
+  logRoll(`${label}: ${r.total} (${how} ${sign(bonus)})${special}`);
   state.rolls = state.rolls.slice(0, 30);
   toast(`${esc(label)}: <b>${r.total}</b> <span class="muted">(${how} ${sign(bonus)})${special}</span>`, 'roll' + (r.nat1 ? ' bad' : ''), 4500, true);
   const log = $('#rollLog'); if (log) log.innerHTML = rollLogHtml();
   return r;
 }
-const rollLogHtml = () => state.rolls.length ? state.rolls.map((x) => `<div>${esc(x)}</div>`).join('') : '<div class="muted">Tap a save, skill or ability to roll it.</div>';
+/* ----- the log: rolls, and what was used (spells, slots, features, items), damage taken, healing, rests ----- */
+function logRoll(x) { state.rolls.unshift(x); addLog('roll', x); return state.rolls.length; }
+function loadLog() { state.ulog = state.char ? lsGet('log.' + state.char.id, []) : []; state.ulogId = state.char?.id || null; }
+function addLog(k, x) {
+  if (!state.char) return;
+  if (!state.ulog || state.ulogId !== state.char.id) loadLog();
+  state.ulog.unshift({ t: Date.now(), k, x });
+  state.ulog = state.ulog.slice(0, 200);
+  lsSet('log.' + state.char.id, state.ulog);
+}
+const LOG_ICON = { roll: '🎲', use: '◈', hp: '♥', rest: '☾', cond: '⚠' };
+function rollLogHtml() {
+  if (!state.ulog || state.ulogId !== state.char?.id) loadLog();
+  const f = state.logF || 'all';
+  const list = state.ulog.filter((e) => f === 'all' || (f === 'roll' ? e.k === 'roll' : e.k !== 'roll'));
+  const tm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  return list.length ? list.slice(0, 80).map((e) => `<div class="lg lg-${e.k}"><span class="lg-t num">${tm(e.t)}</span><span class="lg-i" aria-hidden="true">${LOG_ICON[e.k] || '•'}</span><span class="lg-x">${esc(e.x)}</span></div>`).join('')
+    : `<div class="muted">${f === 'roll' ? 'No rolls yet: use the Dice box, or tap a to-hit or damage button.' : 'Nothing yet. Spells cast, slots and features used, damage taken and healing show here.'}</div>`;
+}
+const logCardHtml = () => { const f = state.logF || 'all'; return `<div class="card log-card"><h3><span class="grow">Rolls and uses</span><span class="seg sm">${[['all', 'All'], ['roll', 'Rolls'], ['use', 'Uses']].map(([k, l]) => `<button data-act="logF" data-k="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</span><button class="sm ghost" data-act="logClear" title="Clear the log">Clear</button></h3><div id="rollLog" class="rolllog">${rollLogHtml()}</div></div>`; };
+
+/** What changed between two moments of the character, in words, for the log. */
+function usesSnapshot(c, d) {
+  if (!c || !d) return null;
+  let left = null, spells = [];
+  try { left = P.slotsLeft(c, d); spells = characterSpells(c, state.lib); } catch { /* */ }
+  return { id: c.id, hp: P.currentHp(c, d), temp: +(c.play?.temp || 0), max: d.hpMax,
+    tk: Object.fromEntries((d.trackers || []).map((t) => [t.key, { l: t.label, u: t.used, m: t.max }])),
+    sl: left ? left.regular : [], pact: left?.pact ? left.pact.left : null,
+    once: Object.fromEntries(spells.filter((x) => x.free || x.single).map((x) => [x.name, !!(x.free || x.single).used])),
+    cond: (c.play?.conditions || []).map((x) => (typeof x === 'string' ? x : x.name + (x.level ? ' ' + x.level : ''))),
+    conc: c.play?.concentration?.spell || null };
+}
+function logChanges(a, b) {
+  if (!a || !b || a.id !== b.id) return;
+  if (b.hp < a.hp) addLog('hp', `Took ${a.hp - b.hp} damage (HP ${a.hp} → ${b.hp})`);
+  else if (b.hp > a.hp) addLog('hp', `Healed ${b.hp - a.hp} (HP ${a.hp} → ${b.hp})`);
+  if (b.temp !== a.temp) addLog('hp', b.temp > a.temp ? `Temporary HP ${b.temp}` : `Temporary HP ${a.temp} → ${b.temp}`);
+  for (const [k, t] of Object.entries(b.tk)) { const o = a.tk[k]; if (!o || o.u === t.u) continue; addLog('use', t.u > o.u ? `Used ${t.l}${t.u - o.u > 1 ? ` ×${t.u - o.u}` : ''} (${t.m - t.u}/${t.m} left)` : `${t.l}: got ${o.u - t.u} back (${t.m - t.u}/${t.m} left)`); }
+  b.sl.forEach((n, i) => { const o = a.sl[i]; if (o === undefined || o === n) return; addLog('use', n < o ? `Used a level ${i + 1} spell slot (${n} left)` : `Level ${i + 1} spell slot back (${n} left)`); });
+  if (a.pact !== null && b.pact !== null && a.pact !== b.pact) addLog('use', b.pact < a.pact ? `Used a Pact Magic slot (${b.pact} left)` : `Pact Magic slot back (${b.pact} left)`);
+  for (const [n, u] of Object.entries(b.once)) if (u && a.once[n] === false) addLog('use', `Used ${n}'s free cast`);
+  for (const x of b.cond) if (!a.cond.includes(x)) addLog('cond', `Condition: ${x}`);
+  for (const x of a.cond) if (!b.cond.includes(x)) addLog('cond', `No longer ${x}`);
+  if (b.conc && b.conc !== a.conc) addLog('use', `Concentrating on ${b.conc}`);
+  else if (!b.conc && a.conc) addLog('use', `Concentration on ${a.conc} ended`);
+}
 
 /* ---------- rendering ---------- */
 let D = null;   // the derived sheet for the current character
@@ -223,9 +286,9 @@ function render() {
   renderTabs();
   const centre = { trackers: trackersHtml, features: featuresHtml, actions: actionsHtml, spells: spellsHtml, items: gearHtml, sb: companionsHtml, notes: notesHtml }[tab];
   $('#main').innerHTML = `
-    <section class="col c-stats ${tab === 'stats' ? 'on' : ''}">${statsHtml()}</section>
+    <section class="col c-stats ${tab === 'stats' ? 'on' : ''}">${statsHtml()}<div class="split" data-split="stats" title="Drag to resize · double-click to reset"></div></section>
     <section class="col c-main ${tab !== 'stats' ? 'on' : ''}">${bannersHtml()}${centre ? centre() : ''}</section>
-    <section class="col c-trackers">${isWider() ? `${sideOn() ? '<div id="sideSlot"></div>' : ''}${trackersHtml()}` : ''}</section>`;
+    <section class="col c-trackers">${isWider() ? `<div class="split" data-split="trk" title="Drag to resize · double-click to reset"></div>${sideOn() ? '<div id="sideSlot"></div>' : ''}${trackersHtml()}` : ''}</section>`;
   document.body.dataset.tab = tab;
   applyHiddenCols();
   addCardFolds();
@@ -361,6 +424,14 @@ function trackerFor(name) {
   const w = cleanName(name);
   return D.trackers.find((t) => t.active && (cleanName(t.link) === w || cleanName(t.label) === w)) || null;
 }
+/** A tracker's label without the thing's own name, which the row already shows: "Mac-Fuirmidh Cittern Charges" → "Charges". */
+const usesWord = (label, name) => {
+  let t = String(label || '');
+  const n = String(name || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+  if (n && fold(t).startsWith(fold(n))) t = t.slice(n.length);
+  t = t.replace(/^\s*[-–:·]?\s*/, '').replace(/^\([^)]*\)\s*/, '').trim();
+  return t || 'Uses';
+};
 const useBtn = (t) => t ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? '' : 'disabled'}>◈ Use ${esc(t.label)} (${t.used}/${t.max} used)</button>` : '';
 function detailContent(s) {
   if (!s) return null;
@@ -391,6 +462,14 @@ function detailContent(s) {
     return { label: /^it:/.test(s.id) ? 'Item' : 'Feature', title,
       html: ovHtml({ label: /^it:/.test(s.id) ? 'Item' : 'Feature', name: title, meta: sub ? sub.textContent.trim() : '', notesKey: s.id }) + `<div class="ov-cloned">${[...d.children].filter((x) => x.tagName !== 'SUMMARY').map((x) => x.outerHTML).join('')}</div>` };
   }
+  if (s.kind === 'lib') {
+    const e = LB()?.byId(s.id); if (!e) return null;
+    const keys = Object.keys(e.fields || {}).filter((k) => e.fields[k]);
+    const facts = keys.length ? `<dl class="kv ov-kv">${keys.map((k) => `<dt>${esc(k)}</dt><dd>${esc(e.fields[k])}</dd>`).join('')}</dl>` : '';
+    const secs = (e.sections || []).map((x) => `${x.heading ? `<h4>${esc(x.heading)}</h4>` : ''}${(x.items || []).map((i) => `<p><b>${esc(i.name)}${i.level ? ` (level ${i.level})` : ''}.</b> ${esc(i.text || '')}</p>`).join('')}`).join('');
+    return { label: cap1(e.type), title: e.name, html: ovHtml({ label: cap1(e.type), name: e.name, tag: cap1(e.type), src: e.source || '', notesKey: 'lib:' + e.id,
+      desc: facts + (e.text ? renderDesc(e.text, descCtx()) : '') + secs || '<p class="muted">No text.</p>' }) };
+  }
   if (s.kind === 'tracker') {
     const t = D.trackers.find((x) => x.key === s.key);
     if (!t) return null;
@@ -412,11 +491,54 @@ function detailContent(s) {
     const ii = inv ? itemInfo(inv) : null;
     const desc = [ii?.text ? renderDesc(ii.text, descCtx()) : '', ii?.notes ? `<div class="ov-own"><div class="ov-lab">Your notes</div>${renderDesc(ii.notes, descCtx())}</div>` : '', r.text && r.kind === 'weapon' ? `<div class="ov-props"><div class="ov-lab">Weapon</div>${renderDesc(r.text, descCtx())}</div>` : !ii?.text && r.text ? renderDesc(r.text, descCtx()) : ''].join('');
     return { label: grp, title: r.name, html: ovHtml({ label: grp, name: r.name, meta: ii?.meta || '', use: useBtn(r.tracker), chips, tag: { weapon: 'Weapon', item: 'Item', feature: 'Feature', custom: 'Custom' }[r.kind] || cap1(r.kind || ''), src: r.from || '', notesKey: 'act:' + r.key,
-      desc: desc || '<p class="muted">No description in your database for this. Add your own in the notes above, or with ✎ Edit on the Items page.</p>', descFold: true, extra: r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : '',
+      desc: desc || '<p class="muted">No description in your database for this. Add your own in the notes above, or with ✎ Edit on the Items page.</p>', descFold: true, extra: (inv && r.kind === 'weapon' ? weaponTogglesHtml(inv) : '') + (r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ''),
       buttons: `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'Switch mode off' : 'Switch mode on'}</button>` : ''}` }) };
   }
   return null;
 }
+/** Proficiency and Weapon Mastery for one weapon: worked out from your proficiencies and Weapon Mastery picks,
+    or set by hand (a DM ruling, a feat or feature the sheet doesn't read). */
+function weaponTogglesHtml(inv) {
+  const a = D.attacks.find((x) => x.key === inv.id);
+  const rec = Q.resolveItem(LB(), Q.equipmentTables(LB()), inv).rec;
+  const prop = rec?.mastery || '';
+  const prof = a ? a.proficient : false, mast = !!(a && a.mastery);
+  const how = (v) => (v === true || v === false ? 'set by you' : 'from your sheet');
+  return `<div class="wp-tog">
+    <button class="wp-b${prof ? ' on' : ''}" data-act="wpProf" data-id="${esc(inv.id)}" aria-pressed="${prof}" title="Tap to change">${prof ? '✓' : '✗'} Proficient <span class="small muted">(${how(inv.proficient)})</span></button>
+    ${prop ? `<button class="wp-b${mast ? ' on' : ''}" data-act="wpMast" data-id="${esc(inv.id)}" aria-pressed="${mast}" title="Tap to change">${mast ? '✓' : '✗'} Mastery: ${esc(prop)} <span class="small muted">(${how(inv.mastery)})</span></button>` : '<span class="small muted">This weapon has no mastery property.</span>'}
+    ${inv.proficient != null || inv.mastery != null ? `<button class="wp-b ghost" data-act="wpAuto" data-id="${esc(inv.id)}" title="Work them out from your sheet again">↺ Automatic</button>` : ''}</div>`;
+}
+
+/** Add or remove proficiencies and Weapon Mastery picks by hand (a DM ruling, a feat the sheet doesn't read). */
+async function profEditDialog() {
+  const c = CL(), pr = c.proficiencies || {};
+  const own = (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || ''));
+  const mine = new Set(own.map((f) => fold(f.name)));
+  const opts = (L.masteryOptions(LB()) || []).sort((a, b) => a.name.localeCompare(b.name));
+  const field = (id, label, list, hint) => `<label>${label} <span class="small muted">${hint}</span><textarea id="${id}" rows="2">${esc((list || []).join(', '))}</textarea></label>`;
+  const v = await ask('Proficiencies and Weapon Mastery', `<p class="small muted">Separate with commas. What your class, species, background and feats give is already here; add or remove what your DM allows.</p>
+    ${field('pfArmor', 'Armour', pr.armor, 'e.g. Light armor, Medium armor, Shields')}
+    ${field('pfWeapons', 'Weapons', pr.weapons, 'e.g. Simple weapons, Martial weapons, Scimitar')}
+    ${field('pfTools', 'Tools', pr.tools, 'e.g. Thieves’ Tools, Lute')}
+    ${field('pfLang', 'Languages', pr.languages, 'e.g. Common, Elvish')}
+    <p><b>Weapon Mastery</b> <span class="small muted">(the weapons whose mastery property you can use)</span></p>
+    <div class="choice cols">${opts.map((o) => `<label class="row"><input type="checkbox" data-wm="${esc(o.name)}" ${mine.has(fold(o.name)) ? 'checked' : ''}> ${esc(o.name)} <span class="small muted">${esc(o.cost || '')}</span></label>`).join('') || '<p class="muted">Your database has no weapons table with mastery properties.</p>'}</div>`,
+  [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }]);
+  if (v !== 'ok') return;
+  const list = (id) => [...new Set($('#' + id).value.split(/\s*[,;\n]\s*/).map((x) => x.trim()).filter(Boolean))];
+  const picked = new Set([...document.querySelectorAll('[data-wm]:checked')].map((x) => x.dataset.wm));
+  const next = JSON.parse(JSON.stringify(c));
+  next.proficiencies = { ...(next.proficiencies || {}), armor: list('pfArmor'), weapons: list('pfWeapons'), tools: list('pfTools'), languages: list('pfLang') };
+  next.custom = next.custom || { features: [], actions: [], notes: '' };
+  const kept = (next.custom.features || []).filter((f) => !/weapon mastery/i.test(f.group || '') || picked.has(f.name));
+  const have = new Set(kept.filter((f) => /weapon mastery/i.test(f.group || '')).map((f) => f.name));
+  for (const n of picked) if (!have.has(n)) { const o = opts.find((x) => x.name === n); kept.push({ name: n, text: o?.text || '', group: 'Weapon Mastery' }); }
+  next.custom.features = kept;
+  await apply({ character: next }, { snapshot: 'Before editing proficiencies' });
+  toast('Proficiencies saved');
+}
+
 /** An inventory item's description and facts, from the database (magic item first, then the base weapon/armour/gear). */
 function itemInfo(it) {
   const lib = LB(), r = Q.resolveItem(lib, Q.equipmentTables(lib), it), w = r.rec;
@@ -439,14 +561,14 @@ function renderSide() {
   if (!page) return;
   if (!x || inSide) { page.hidden = true; page.innerHTML = ''; document.body.classList.remove('detail-open'); return; }
   const scroll = page.querySelector('.detail-body')?.scrollTop || 0;
-  page.innerHTML = `<div class="ov-handle"><span class="ov-bar" aria-hidden="true"></span><button class="ov-x" data-act="sideClose" aria-label="Close">✕</button></div><div class="detail-body ov-inner">${x.html}</div>`;
+  page.innerHTML = `<div class="split" data-split="detail" title="Drag to resize · double-click to reset"></div><div class="ov-handle"><span class="ov-bar" aria-hidden="true"></span><button class="ov-x" data-act="sideClose" aria-label="Close">✕</button></div><div class="detail-body ov-inner">${x.html}</div>`;
   page.hidden = false; document.body.classList.add('detail-open');
   page.querySelector('.detail-body').scrollTop = scroll;
 }
 
 function renderHeader() {
   const c = state.char;
-  $('#charName').textContent = c.name;
+  $('#charName').textContent = c.name; const tt = $('#topTabName'); if (tt) tt.textContent = c.name;
   const cls = D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / ');
   $('#charLine').textContent = [`Level ${D.totalLevel}`, cls, c.species].filter(Boolean).join(' · ');
   document.title = c.name + ' · Character Sheet';
@@ -519,6 +641,7 @@ function quickStatsHtml() {
     <div class="hp-ctl old"><button class="ok" data-act="heal">↑ Heal</button><input id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount"><button class="danger" data-act="damage">↓ Dmg</button><button data-act="temp">Tmp</button></div>
     ${hp === 0 && !p.dead ? '<label class="row small" style="margin-top:6px"><input type="checkbox" id="hpCrit"> Critical hit (two death save failures)</label>' : ''}${oldHpNote}
     ${hdTotal ? `<details class="qs-fold" data-fold="hd"${state.folds?.hd ? ' open' : ''}><summary><span class="grow">Hit dice</span><span class="num">${hdLeft}/${hdTotal} ${Object.keys(hd).map((d) => 'd' + d).join(' ')}</span></summary>${hdRows}</details>` : ''}
+    ${slotsQsHtml()}
     ${adjustmentsHtml()}
     <div class="qs4">
       <div class="qc"><span class="l">Save DC</span><span class="v num acc">${dc ? dc.dc : '–'}</span></div>
@@ -538,6 +661,107 @@ function quickStatsHtml() {
     ${p.dead ? '<div class="pill warn">Dead</div>' : p.stable && hp === 0 ? '<div class="pill">Stable at 0 HP</div>' : ''}
     ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End concentration">◈ Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : '<div class="small muted qs-conc">◈ Concentration: none</div>'}
   </div>`;
+}
+
+/** Fold the top bar away to a small tab (and back). */
+function setTopMin(on, quiet) {
+  document.body.classList.toggle('top-min', !!on);
+  if (!quiet) lsSet('topMin', !!on);
+  const b = $('#topMinBtn'); if (b) { b.textContent = on ? '▾' : '▴'; b.title = on ? 'Show the top bar' : 'Hide the top bar'; }
+}
+
+/* ----- search the whole sheet (and your database), as the DM reference: / or Ctrl+K ----- */
+const SEARCH_KINDS = [['all', 'All'], ['spell', 'Spells'], ['action', 'Actions'], ['feature', 'Features'], ['item', 'Items'], ['tracker', 'Trackers'], ['rules', 'Database']];
+const libIndexCache = new WeakMap();
+function libIndex() {
+  const lib = LB(); if (!lib) return null;
+  if (!libIndexCache.has(lib)) libIndexCache.set(lib, createIndex(lib.all().map((e) => ({ id: e.id, kind: 'rules', sub: e.type, name: e.name, text: [Object.values(e.fields || {}).join(' '), e.text || '', ...(e.sections || []).flatMap((x) => (x.items || []).map((i) => `${i.name} ${i.text || ''}`))].join(' '), src: e.source || '' }))));
+  return libIndexCache.get(lib);
+}
+/** Everything on this character, as search documents: what it is, its words, and where tapping it goes. */
+function sheetDocs() {
+  const c = CL(), lib = LB(), docs = [];
+  for (const sp of characterSpells(c, lib)) docs.push({ kind: 'spell', name: sp.name, text: `${sp.from || ''} ${Object.values(sp.entry?.fields || {}).join(' ')} ${sp.entry?.text || ''}`, sub: sp.level ? ORD[sp.level] : 'Cantrip', go: { tab: 'spells', side: { kind: 'details', id: 'sp:' + sp.index } }, boost: 5 });
+  for (const r of (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, lib, D))) if (r.kind !== 'spell') docs.push({ kind: 'action', name: r.name, text: `${r.tag || ''} ${r.text || ''} ${r.from || ''}`, sub: r.tag, go: { tab: 'actions', side: { kind: 'action', key: r.key } }, boost: 4 });
+  const grab = (html, tab, kind, re) => { const box = document.createElement('div'); box.innerHTML = html; box.querySelectorAll('details[data-side]').forEach((d) => { if (!re.test(d.dataset.side)) return; const sum = d.querySelector('summary'); const nm = (sum.querySelector('.nm .n, .nm b') || sum.childNodes[0] || sum).textContent.trim(); docs.push({ kind, name: nm, text: d.textContent.replace(nm, ''), sub: kind === 'feature' ? (d.closest('.card')?.querySelector('h3')?.textContent || '').trim() : '', go: { tab, side: { kind: 'details', id: d.dataset.side } }, boost: 4 }); }); };
+  try { grab(featuresHtml(), 'features', 'feature', /^ft:/); } catch { /* a page that can't draw */ }
+  try { grab(gearHtml(), 'items', 'item', /^it:/); } catch { /* */ }
+  for (const t of D.trackers) docs.push({ kind: 'tracker', name: t.label, text: trackerInfo(t).text || '', sub: `${t.max - t.used}/${t.max} left`, go: { tab: 'trackers', side: { kind: 'tracker', key: t.key } }, boost: 3 });
+  return docs;
+}
+function searchHtml() {
+  const q = state.sq || '', kind = state.sk || 'all';
+  let body = '';
+  if (q.trim()) {
+    const mine = createIndex(sheetDocs()), rules = kind === 'all' || kind === 'rules' ? libIndex() : null;
+    const a = kind === 'rules' ? [] : mine.search(q, { kinds: kind === 'all' ? null : [kind], limit: 60 });
+    const b = rules ? rules.search(q, { limit: kind === 'rules' ? 120 : 30 }) : [];
+    state.sres = [...a, ...b];
+    const label = Object.fromEntries(SEARCH_KINDS);
+    const row = (d, i) => `<button class="sr-row${i === (state.scur || 0) ? ' cur' : ''}" data-act="sGo" data-i="${i}"><span class="sr-k k-${d.kind}">${esc(d.kind === 'rules' ? cap1(d.sub || 'entry') : label[d.kind].replace(/s$/, ''))}</span><span class="sr-n">${esc(d.name)}</span><span class="sr-s small muted">${esc(d.kind === 'rules' ? d.src : d.sub || '')}</span></button>`;
+    const dym = !state.sres.length ? (mine.suggest(q) || rules?.suggest(q)) : null;
+    body = (a.length ? `<div class="sr-h">On your sheet · ${a.length}</div>${a.map((d, i) => row(d, i)).join('')}` : '')
+      + (b.length ? `<div class="sr-h">In your database · ${b.length}${b.length >= 30 && kind === 'all' ? ' (first 30: choose Database for more)' : ''}</div>${b.map((d, i) => row(d, a.length + i)).join('')}` : '')
+      || `<p class="muted sr-none">Nothing matches.${dym ? ` Did you mean <button class="link" data-act="sDym" data-q="${esc(dym)}">${esc(dym)}</button>?` : ''}</p>`;
+  } else body = `<p class="small muted sr-tip">Search everything on this sheet and in your database. Every word must match; <b>"bonus action"</b> finds the exact phrase; <b>fire*</b> or <b>f?re</b> for wildcards. ↑ ↓ to move, Enter to open, Esc to close. Shortcut: <b>/</b> or <b>Ctrl K</b>.</p>`;
+  return `<div class="sr-bar"><input id="sQ" type="search" placeholder="Search sheet and database…" aria-label="Search" value="${esc(q)}" autocomplete="off"><button class="icon" data-act="sClose" aria-label="Close search">✕</button></div>
+    <div class="sr-kinds">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join('')}</div><div class="sr-list">${body}</div>`;
+}
+function openSearch() {
+  let pane = $('#searchPane');
+  if (!pane) { pane = document.createElement('div'); pane.id = 'searchPane'; pane.className = 'search-pane'; document.body.appendChild(pane); }
+  pane.hidden = false; state.scur = 0;
+  pane.innerHTML = searchHtml();
+  const inp = pane.querySelector('#sQ'); inp.focus(); inp.select();
+}
+function redrawSearch() {
+  const pane = $('#searchPane'); if (!pane || pane.hidden) return;
+  const pos = pane.querySelector('#sQ')?.selectionStart;
+  pane.innerHTML = searchHtml();
+  const inp = pane.querySelector('#sQ'); inp.focus(); if (pos != null) inp.setSelectionRange(pos, pos);
+}
+function closeSearch() { const pane = $('#searchPane'); if (pane) pane.hidden = true; }
+function searchGo(i) {
+  const d = (state.sres || [])[i]; if (!d) return;
+  closeSearch();
+  if (d.kind === 'rules') { if (!openSide({ kind: 'lib', id: d.id })) { const e = LB().byId(d.id); ask(e.name, `<div class="txt rt">${renderDesc(e.text || '', descCtx())}</div>`); } return; }
+  const g = d.go;
+  if (g.tab && state.tab !== g.tab && !(g.tab === 'trackers' && isWider())) { state.tab = g.tab; render(); }
+  if (!openSide(g.side)) {
+    const el = g.side.kind === 'details' ? document.querySelector(`[data-side="${CSS.escape(g.side.id)}"]`) : null;
+    if (el) { el.open = true; el.scrollIntoView({ block: 'center' }); }
+  }
+}
+
+/* ----- resizable columns and side panel, as the DM reference: drag the edge, double-click to reset ----- */
+const SPLIT = { stats: ['--w-stats', 240, 640], trk: ['--w-trk', 240, 720], detail: ['--w-detail', 300, 1000] };
+function applySplits() { for (const [k, [v]] of Object.entries(SPLIT)) { const w = +lsGet('w.' + k, 0); if (w) document.documentElement.style.setProperty(v, w + 'px'); } }
+function onSplitDown(ev) {
+  const bar = ev.target.closest('[data-split]'); if (!bar) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const k = bar.dataset.split, [v, lo, hi] = SPLIT[k], main = $('#main').getBoundingClientRect();
+  bar.setPointerCapture(ev.pointerId); bar.classList.add('drag'); document.body.classList.add('resizing');
+  const move = (e) => {
+    let w = k === 'stats' ? e.clientX - main.left - 10 : k === 'trk' ? main.right - e.clientX - 10 : window.innerWidth - e.clientX;
+    w = Math.round(Math.max(lo, Math.min(hi, k === 'detail' ? Math.min(w, window.innerWidth - 240) : w)));
+    document.documentElement.style.setProperty(v, w + 'px');
+  };
+  const up = () => { bar.classList.remove('drag'); document.body.classList.remove('resizing'); bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
+    const w = parseInt(document.documentElement.style.getPropertyValue(v), 10); if (w) lsSet('w.' + k, String(w)); };
+  bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+}
+function onSplitReset(ev) { const bar = ev.target.closest('[data-split]'); if (!bar) return; const k = bar.dataset.split; document.documentElement.style.removeProperty(SPLIT[k][0]); lsSet('w.' + k, ''); }
+
+/** Spell slots remaining, in Quick stats (tap a box to use or get back a slot), with Pact Magic slots. */
+function slotsQsHtml() {
+  const c = state.char, left = P.slotsLeft(c, D);
+  const lv = D.slots.map((n, k) => ({ n, k: k + 1, left: left.regular[k] })).filter((x) => x.n);
+  if (!lv.length && !left.pact) return '';
+  const tot = lv.reduce((t, x) => t + x.n, 0) + (left.pact ? left.pact.count : 0), have = lv.reduce((t, x) => t + x.left, 0) + (left.pact ? left.pact.left : 0);
+  const open = state.folds?.slots !== false;
+  const rows = lv.map((x) => `<div class="qs-slot" style="--lc:${LEVEL_COLOURS[x.k] || '#8a8aaa'}"><span class="qs-sl">${ORD[x.k]}</span><span class="pips">${Array.from({ length: x.n }, (_, i) => `<button class="pip sq" data-act="slot" data-level="${x.k}" data-i="${i}" aria-pressed="${i < x.n - x.left}" aria-label="Level ${x.k} slot ${i + 1}"></button>`).join('')}</span><span class="qs-sn num">${x.left}/${x.n}</span></div>`).join('')
+    + (left.pact ? `<div class="qs-slot pact"><span class="qs-sl">Pact ${ORD[left.pact.level]}</span><span class="pips">${Array.from({ length: left.pact.count }, (_, i) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${i}" aria-pressed="${i < left.pact.count - left.pact.left}" aria-label="Pact slot ${i + 1}"></button>`).join('')}</span><span class="qs-sn num">${left.pact.left}/${left.pact.count}</span></div>` : '');
+  return `<details class="qs-fold qs-slots" data-fold="slots"${open ? ' open' : ''}><summary><span class="grow">Spell slots</span><span class="num">${have}/${tot} left</span></summary><div class="qs-slotrows">${rows}</div></details>`;
 }
 
 /** Conditions and Exhaustion, as the old sheet's "+ Condition / Exhaustion" box: highlighted while you have
@@ -823,7 +1047,7 @@ function actionsHtml() {
   }).join('');
   const hidden = shown.filter((r) => r.hidden);
   const hiddenHtml = hidden.length && !state.actShowHidden ? `<p class="small muted act-hid">${plural(hidden.length, 'row')} hidden. <button class="linkish" data-act="aShowHidden">Show</button></p>` : '';
-  const logCard = `<div class="card"><h3>Rolls</h3><div id="rollLog" class="rolllog">${rollLogHtml()}</div></div>`;
+  const logCard = logCardHtml();
   return deathSavesHtml() + casting + quick + modesCard + `<div class="card act-card${cards ? ' cards' : ''}">${toolbar}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml() + logCard;
 }
 function applyActSearch() {
@@ -841,7 +1065,7 @@ function actionCells(r) {
     : r.hit.save ? `<span class="dc">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted">—</span>';
   const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted">—</span>';
   const tr = r.tracker;
-  const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}">${esc(tr.label)} ${tr.used}/${tr.max} used</span>` : '';
+  const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tr.label)}">${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name)) + ' '}${tr.used}/${tr.max} used</span>` : '';
   const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : '', r.ritual ? '<span class="tag r" title="Ritual">R</span>' : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">not in database</span>' : ''].join('');
   const btns = [
     r.kind === 'spell' ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
@@ -849,7 +1073,9 @@ function actionCells(r) {
     r.mode ? `<button class="sm mode-btn" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="Mode">⚡</button>` : '',
     `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}" title="Edit">✎</button>`,
   ].join('');
-  const name = `<span class="nm">${esc(r.name)}</span> ${r.kind === 'spell' ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : `<span class="tag k">${esc(r.tag)}</span>`}${tags}${uses}`;
+  // Weapons, items and features get an icon before the name (the same as their tabs) instead of a word tag.
+  const icon = r.kind === 'spell' ? '' : `<span class="kicon k-${kindOf(r)}" title="${esc(r.tag)}" aria-label="${esc(r.tag)}">${KIND_ICON[kindOf(r)] || '•'}</span>`;
+  const name = `${icon}<span class="nm">${esc(r.name)}</span> ${r.kind === 'spell' ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : ''}${tags}${uses}`;
   const pins = `<button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" title="${r.starred ? 'Unstar' : 'Star: list first'}">★</button><button class="qpin" data-act="aQuick" data-key="${k}" aria-pressed="${!!r.quick}" title="${r.quick ? 'Remove from Quick ref' : 'Add to Quick ref'}"><i></i></button>`;
   return { k, hit, eff, btns, name, pins };
 }
@@ -859,12 +1085,15 @@ function actionRowHtml(r, hide = new Set()) {
   return `<div class="ar t-${kindOf(r)}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && !r.tracker.left) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
     <span class="c-pin">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join('')}<span class="c-btn">${x.btns}</span></div>`;
 }
+const KIND_ICON = { weapon: '⚔', item: '◈', feature: '⬡', other: '•' };
 function actionCardHtml(r) {
   const x = actionCells(r);
-  return `<div class="acard ar t-${kindOf(r)}${r.hidden ? ' dim' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
-    <div class="acard-top"><span class="c-pin">${x.pins}</span><span class="an">${x.name}</span></div>
-    <div class="acard-mid">${r.range ? `<span class="c-range">${esc(r.range)}</span>` : ''}<span class="c-hit">${x.hit}</span><span class="c-eff">${x.eff}</span></div>
-    <div class="c-btn">${x.btns}</div></div>`;
+  const stat = (l, v) => `<div class="acs"><span class="acs-l">${l}</span><span class="acs-v">${v}</span></div>`;
+  const hasHit = !!r.hit, hasEff = r.effects.length > 0;
+  return `<div class="acard ar t-${kindOf(r)}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && !r.tracker.left) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
+    <div class="acard-top"><span class="an">${x.name}</span><span class="c-pin">${x.pins}</span></div>
+    ${r.range || hasHit || hasEff ? `<div class="acard-stats">${r.range ? stat('Range', esc(r.range)) : ''}${hasHit ? stat('Hit / DC', x.hit) : ''}${hasEff ? stat('Effect', x.eff) : ''}</div>` : ''}
+    <div class="acard-btns c-btn">${x.btns}</div></div>`;
 }
 
 const actRow = (key) => (state.actRows || []).find((r) => r.key === key);
@@ -878,7 +1107,7 @@ function rollEffect(r, i) {
   if (!res) { toast(`${esc(r.name)}: ${esc(e.dice)}`); return; }
   const detail = res.parts.map((p) => p.rolls ? p.rolls.join(' + ') : sign(p.flat)).join(' ');
   const what = e.type === 'heal' ? 'healing' : e.type;
-  state.rolls.unshift(`${r.name}${crit ? ' (critical)' : ''}: ${res.total} ${what} (${detail})`); state.rolls = state.rolls.slice(0, 30);
+  logRoll(`${r.name}${crit ? ' (critical)' : ''}: ${res.total} ${what} (${detail})`); state.rolls = state.rolls.slice(0, 30);
   toast(`${esc(r.name)}${crit ? ' critical' : ''}: <b>${res.total}</b> ${esc(what)} <span class="muted">(${esc(detail)})</span>`, 'roll', 5000, true);
   const log = $('#rollLog'); if (log) log.innerHTML = rollLogHtml();
 }
@@ -988,19 +1217,23 @@ const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short r
 function statsHtml() {
   const c = state.char;
   const locked = !!c.locked;
-  // Rolling is the 🎲 / A / D buttons only: tapping a name or a number doesn't roll (no accidental rolls).
-  const roll = (act, attr, label) => `<button class="ad rl" data-act="${act}" ${attr} title="Roll ${esc(label)}" aria-label="Roll ${esc(label)}">🎲</button>`;
-  const abil = `<div class="card"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">🔒</span>' : '<button data-act="editAbilities">Edit</button>'}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span><button class="ab-roll" data-act="check" data-ab="${k}" title="Roll a ${ABILITY_NAMES[k]} check" aria-label="Roll a ${ABILITY_NAMES[k]} check">🎲</button></div>`).join('')}</div></div>`;
-  const ad = (act, attr) => `<button class="ad" data-act="${act}" ${attr} data-x="adv" title="Roll with Advantage">A</button><button class="ad" data-act="${act}" ${attr} data-x="dis" title="Roll with Disadvantage">D</button>`;
-  const saves = `<div class="card"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${roll('save', `data-ab="${k}"`, ABILITY_NAMES[k] + ' save')}${ad('save', `data-ab="${k}"`)}<span class="b num">${sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
+  // As the old sheet: no rolling from these rows (the DICE box in Quick stats rolls). A and D mark a save or skill as
+  // having Advantage or Disadvantage (from a feature, an item, a spell); the bonus shows green or red.
+  const marks = c.adMarks || {};
+  const ad = (k) => `<button class="ad${marks[k] === 'adv' ? ' on-a' : ''}" data-act="adMark" data-k="${esc(k)}" data-x="adv" aria-pressed="${marks[k] === 'adv'}" title="Has Advantage">A</button><button class="ad${marks[k] === 'dis' ? ' on-d' : ''}" data-act="adMark" data-k="${esc(k)}" data-x="dis" aria-pressed="${marks[k] === 'dis'}" title="Has Disadvantage">D</button>`;
+  const bcls = (k) => (marks[k] === 'adv' ? ' adv' : marks[k] === 'dis' ? ' dis' : '');
+  const abil = `<div class="card"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">🔒</span>' : '<button data-act="editAbilities">Edit</button>'}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join('')}</div></div>`;
+  const saves = `<div class="card"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}">${sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
-  const skills = `<div class="card"><h3>Skills</h3><p class="small muted">○ none · ● prof · ⊙ exp. ${locked ? 'Locked: tap 🔒 at the top to change these.' : 'Tap a circle to change it.'}</p><div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}</span>${roll('skill', `data-skill="${esc(n)}"`, n)}${ad('skill', `data-skill="${esc(n)}"`)}<span class="b num">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
+  const skills = `<div class="card"><h3>Skills</h3><p class="small muted">○ none · ● prof · ⊙ exp. ${locked ? 'Locked: tap 🔒 at the top to change these.' : 'Tap a circle to change it.'}</p><div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
   const casting = D.casting.map((x) => `<dt>${esc(x.cls)}</dt><dd>spell DC ${x.dc} · attack ${sign(x.attack)} · ${x.ability || '?'}</dd>`).join('');
-  const other = `<div class="card"><h3>Senses and proficiencies</h3><dl class="kv">
+  const masteries = D.masteries || (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || '')).map((f) => f.name);
+  const other = `<div class="card"><h3><span class="grow">Senses and proficiencies</span>${locked ? '' : '<button data-act="profEdit">✎ Edit</button>'}</h3><dl class="kv">
     <dt>Passive Perception</dt><dd class="num">${pv.Perception}</dd><dt>Passive Insight</dt><dd class="num">${pv.Insight}</dd><dt>Passive Investigation</dt><dd class="num">${pv.Investigation}</dd>
     ${casting}
     ${pr.armor?.length ? `<dt>Armour</dt><dd>${esc(pr.armor.join(', '))}</dd>` : ''}${pr.weapons?.length ? `<dt>Weapons</dt><dd>${esc(pr.weapons.join(', '))}</dd>` : ''}
+    ${masteries.length ? `<dt>Weapon Mastery</dt><dd>${esc(masteries.join(', '))}</dd>` : ''}
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
   return quickStatsHtml() + deathSavesHtml() + abil + saves + skills + other;
@@ -1098,9 +1331,57 @@ function spellsHtml() {
   const groups = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([lvl, spells]) => `<details class="sp-group" open><summary><span class="t">▾ ${lvl === 0 ? 'Cantrips' : 'Level ' + lvl}</span><span class="muted">${spells.length}</span>${lvl ? slotBoxes(lvl) : ''}</summary>${spells.length ? head + [...spells].sort((a, b) => a.name.localeCompare(b.name)).map(row).join('') : '<p class="small muted sp-none">No spells of this level: use these slots to upcast.</p>'}</details>`).join('');
   const pact = left.pact ? `<div class="sp-pact small">Pact Magic: level ${left.pact.level} · ${left.pact.left}/${left.pact.count} <span class="pips sp-slots">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k < left.pact.count - left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
   const tools = `<div class="act-tools"><input id="spQ" type="search" placeholder="Search spells…" aria-label="Search spells" value="${esc(state.spQ || '')}">
-    ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Show spells you haven't prepared">★ Show all${hidden ? ` (${hidden})` : ''}</button><button data-act="spAdd">+ Add spell</button></div>`;
+    ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Show spells you haven't prepared">★ Show all${hidden ? ` (${hidden})` : ''}</button><button data-act="spBrowse" aria-pressed="${!!state.spBrowse}" title="Every spell on your class list, to prepare or swap in">📖 Class list</button><button data-act="spAdd">+ Add spell</button></div>`;
   const landHtml = needsLand(c, LB()) ? `<div class="sp-land${c.play?.landType ? '' : ' need'}"><span class="sp-land-t">🌿 Land <span class="small muted">(Circle Spells: choose after each Long Rest)</span></span><div class="seg">${LAND_TYPES.map((t) => `<button type="button" data-act="land" data-land="${t}" aria-pressed="${c.play?.landType === t}">${cap1(t)}</button>`).join('')}</div></div>` : '';
-  return `<div class="card cast-card">${castingHeaderHtml()}</div><div class="card sp-card">${tools}${landHtml}${counts ? `<div class="sp-head">${counts}</div>` : ''}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
+  return `<div class="card cast-card">${castingHeaderHtml()}</div><div class="card sp-card">${tools}${landHtml}${counts ? `<div class="sp-head">${counts}</div>` : ''}${pact}${state.spBrowse ? classBrowseHtml(list, limits, q) : ''}${groups || '<p class="muted">No spells here.</p>'}</div>`;
+}
+
+/** Every spell on the character's class lists that they don't have yet, by level, A to Z: + to prepare it
+    (or, when the class is full, to swap it in for one of theirs). */
+function classBrowseHtml(list, limits, q) {
+  const lib = LB(), have = new Set(list.map((s) => fold(s.name)));
+  const out = [];
+  for (const x of D.casting) {
+    if (!limits[x.cls]) continue;
+    const maxL = classMaxSpell(x.cls);
+    const pool = dedupe([x.cls, ...extraSpellLists(x.cls)].flatMap((k) => classSpellList(lib, k, maxL))).filter((e) => !have.has(fold(e.name)) && (!q || fold(e.name).includes(q)));
+    if (!pool.length) continue;
+    const n = prepCounts(list, x.cls), l = limits[x.cls];
+    const byL = new Map();
+    for (const e of pool) { const lv = P.spellLevel(e); if (!byL.has(lv)) byL.set(lv, []); byL.get(lv).push(e); }
+    const rows = [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([lv, xs]) => {
+      const full = lv === 0 ? l.cantrips !== null && n.cantrips >= l.cantrips : l.prepared !== null && n.prepared >= l.prepared;
+      return `<details class="sp-group cb-group" ${q || state.folds?.['cb:' + x.cls + lv] ? 'open' : ''} data-fold="cb:${esc(x.cls)}${lv}"><summary><span class="t">▾ ${lv ? 'Level ' + lv : 'Cantrips'}</span><span class="muted">${xs.length}</span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => {
+        const f = e.fields || {};
+        return `<details class="cb-row"><summary><button class="cb-add${full ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(x.cls)}" data-id="${esc(e.id)}" title="${full ? 'Your list is full: swap this in for one of yours' : lv ? 'Prepare this spell' : 'Learn this cantrip'}">${full ? '⇄' : '+'}</button><span class="n">${esc(e.name)}</span><span class="small muted">${esc([f.School, f['Casting Time'], f.Range].filter(Boolean).join(' · '))}</span></summary><div class="txt rt">${renderDesc(e.text || '', descCtx())}</div></details>`;
+      }).join('')}</details>`;
+    }).join('');
+    out.push(`<div class="cb-cls"><div class="cb-h">📖 ${esc(x.cls)} spell list <span class="small muted">· not on your sheet · ${l.cantrips !== null ? `cantrips ${n.cantrips}/${l.cantrips}` : ''}${l.prepared !== null ? ` · prepared ${n.prepared}/${l.prepared}` : ''}</span></div>${rows}</div>`);
+  }
+  return `<div class="cb-wrap">${out.join('') || '<p class="small muted">Every spell on your class list is already on your sheet.</p>'}<p class="small muted">2024 rules: Clerics, Druids, Paladins and Wizards can change prepared spells after a Long Rest; Bards, Rangers, Sorcerers and Warlocks swap one when they gain a level.</p></div>`;
+}
+
+/** Add a class spell from the Class list, or swap it in for one of the character's own when the class is full. */
+async function learnClassSpell(cls, id) {
+  const e = LB().byId(id); if (!e) return;
+  const list = characterSpells(CL(), LB()), l = prepLimits(D)[cls] || {}, n = prepCounts(list, cls);
+  const lv = P.spellLevel(e), cantrip = lv === 0;
+  const full = cantrip ? l.cantrips != null && n.cantrips >= l.cantrips : l.prepared != null && n.prepared >= l.prepared;
+  if (!full) {
+    await apply(editSpells((sp) => sp.push({ name: e.name, from: cls, prepared: true, always: false })));
+    toast(`${esc(e.name)} ${cantrip ? 'learnt' : 'prepared'}`, '', 3000, true);
+    return;
+  }
+  const mine = list.filter((s) => fold(s.from || '') === fold(cls) && !s.always && !s.auto && (cantrip ? s.level === 0 : s.level > 0 && s.prepared)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+  const v = await ask(`Swap in ${e.name}`, `<p>Your ${esc(cls)} ${cantrip ? 'cantrips are' : 'prepared spells are'} full (${cantrip ? `${n.cantrips}/${l.cantrips}` : `${n.prepared}/${l.prepared}`}). Which one does <b>${esc(e.name)}</b> replace?</p>
+    <div class="choice">${mine.map((s) => `<button type="button" data-i="${s.index}"><span><b>${esc(s.name)}</b></span><span class="muted small">${s.level ? ORD[s.level] : 'Cantrip'}</span></button>`).join('') || '<p class="muted">Nothing of yours to swap.</p>'}</div>`,
+  [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-i]'); if (b) finish(+b.dataset.i); } });
+  if (v === null || v === undefined) return;
+  const old = list.find((s) => s.index === v);
+  // A Wizard keeps the old spell in the spellbook (unprepared); everyone else replaces it.
+  const keep = /wizard/i.test(cls) && !cantrip;
+  await apply(editSpells((sp) => { if (keep) sp[v].prepared = false; else sp.splice(v, 1); sp.push({ name: e.name, from: cls, prepared: true, always: false }); }), { snapshot: `Before swapping ${old?.name} for ${e.name}` });
+  toast(`${esc(old?.name || '')} → ${esc(e.name)}`, '', 3000, true);
 }
 
 /* ----- features ----- */
@@ -1157,7 +1438,8 @@ const CL = () => state.char, LB = () => state.lib;
 /** A tap outside the detail panel or an open menu closes it (a tap on something that opens a panel swaps it). */
 function onOutside(ev) {
   const t = ev.target;
-  if (t.closest('#dlg, #slotChooser, .sc-back')) return;
+  if (t.closest('#dlg, #slotChooser, .sc-back, [data-split]')) return;
+  const sp = $('#searchPane'); if (sp && !sp.hidden && !sp.contains(t) && !t.closest('[data-act="search"]')) sp.hidden = true;
   document.querySelectorAll('details.tb-drop[open], details.sp-tot[open]').forEach((d) => { if (!d.contains(t)) d.open = false; });
   if (!state.side) return;
   if (t.closest('#detail, #sideSlot, [data-side] > summary, [data-act="aInfo"], [data-act="tInfo"], [data-act="condInfo"], .qr, .tk-n, [data-act="tDetails"]')) return;
@@ -1191,7 +1473,7 @@ async function onClick(ev) {
     case 'advCycle': {
       const m = P.nextRollMode(CL().play?.rollMode);
       await apply(P.setRollMode(CL(), m));
-      if (m) { const r = d20(0, m); toast(`${m === 'adv' ? 'Advantage' : 'Disadvantage'} on: <b>${r.kept}</b> <span class="muted">(2d20 ${r.rolls.join(' / ')}, kept ${m === 'adv' ? 'higher' : 'lower'}). Stays on until you change it or End battle.</span>`, 'roll', 5000, true); state.rolls.unshift(`${m === 'adv' ? 'Advantage' : 'Disadvantage'}: ${r.kept} (${r.rolls.join(' / ')})`); }
+      if (m) { const r = d20(0, m); toast(`${m === 'adv' ? 'Advantage' : 'Disadvantage'} on: <b>${r.kept}</b> <span class="muted">(2d20 ${r.rolls.join(' / ')}, kept ${m === 'adv' ? 'higher' : 'lower'}). Stays on until you change it or End battle.</span>`, 'roll', 5000, true); logRoll(`${m === 'adv' ? 'Advantage' : 'Disadvantage'}: ${r.kept} (${r.rolls.join(' / ')})`); }
       return;
     }
     case 'newTurn': {
@@ -1318,6 +1600,29 @@ async function onClick(ev) {
     case 'check': rollTest(`${ABILITY_NAMES[el.dataset.ab]} check`, D.mods[el.dataset.ab] + D.d20Penalty); return;
     case 'save': rollTest(`${ABILITY_NAMES[el.dataset.ab]} save`, D.saves[el.dataset.ab].bonus, el.dataset.x || null); return;
     case 'skill': rollTest(el.dataset.skill, D.skills[el.dataset.skill].bonus, el.dataset.x || null); return;
+    case 'wpProf': case 'wpMast': {
+      const it = (CL().inventory || []).find((x) => x.id === el.dataset.id); if (!it) return;
+      const a = D.attacks.find((x) => x.key === it.id);
+      const k = a === undefined ? null : act === 'wpProf' ? 'proficient' : 'mastery';
+      if (!k) return;
+      const now = k === 'proficient' ? !!a.proficient : !!a.mastery;
+      return apply(I.updateItem(CL(), LB(), it.id, { [k]: !now }));
+    }
+    case 'profEdit': return profEditDialog();
+    case 'logF': state.logF = el.dataset.k; { const c = el.closest('.log-card'); if (c) c.outerHTML = logCardHtml(); } return;
+    case 'logClear': if (await ask('Clear the log?', '<p>Rolls and uses for this character are cleared from this device.</p>', [{ label: 'Cancel', value: null }, { label: 'Clear', value: true, kind: 'danger' }])) { state.ulog = []; state.rolls = []; lsSet('log.' + state.char.id, []); const g = $('#rollLog'); if (g) g.innerHTML = rollLogHtml(); } return;
+    case 'search': return openSearch();
+    case 'sClose': return closeSearch();
+    case 'sKind': state.sk = el.dataset.k; state.scur = 0; return redrawSearch();
+    case 'sGo': return searchGo(+el.dataset.i);
+    case 'sDym': state.sq = el.dataset.q; return redrawSearch();
+    case 'topMin': return setTopMin(!document.body.classList.contains('top-min'));
+    case 'wpAuto': return apply(I.updateItem(CL(), LB(), el.dataset.id, { proficient: null, mastery: null }));
+    case 'adMark': {
+      const m = { ...(CL().adMarks || {}) };
+      if (m[el.dataset.k] === el.dataset.x) delete m[el.dataset.k]; else m[el.dataset.k] = el.dataset.x;
+      return apply({ character: { ...CL(), adMarks: m } });
+    }
     case 'skProf': if (CL().locked) { toast('Stats are locked: tap 🔒 at the top to unlock.'); return; } {
       const n = el.dataset.skill, cur = +(CL().proficiencies?.skills || {})[n] || 0, nxt = (cur + 1) % 3;
       const next = JSON.parse(JSON.stringify(CL()));
@@ -1330,6 +1635,8 @@ async function onClick(ev) {
     case 'prep': return apply(editSpell(+el.dataset.i, (s) => { s.prepared = !s.prepared; }));
     case 'spRemove': { const s = CL().spells[+el.dataset.i]; if (await ask('Remove spell', `<p>Remove <b>${esc(s.name)}</b> from ${esc(CL().name)}'s spells?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await apply(editSpells((list) => list.splice(+el.dataset.i, 1)), { snapshot: `Before removing ${s.name}` }); return; }
     case 'spAdd': return addSpellDialog();
+    case 'spBrowse': state.spBrowse = !state.spBrowse; return render();
+    case 'spLearn': ev.preventDefault(); return learnClassSpell(el.dataset.cls, el.dataset.id);
     case 'spAll': state.spShowAll = !state.spShowAll; return render();
     case 'levelUp': return levelUpDialog();
     case 'levelDown': return levelDownDialog();
@@ -1439,7 +1746,7 @@ async function diceDialog() {
         }
         const label = parts.join(' + ') + (st.mod ? ' ' + sign(st.mod) : '');
         state.diceLast = `<div class="big num">${total}</div><div class="small muted">${esc(label)} · ${esc(detail.join(' · '))}</div>`;
-        state.rolls.unshift(`Dice ${label}: ${total} (${detail.join(' · ')})`); state.rolls = state.rolls.slice(0, 30);
+        logRoll(`Dice ${label}: ${total} (${detail.join(' · ')})`); state.rolls = state.rolls.slice(0, 30);
       } else st.n[k] = Math.max(0, (st.n[k] || 0) + +b.dataset.d);
       $('#dlgBody').innerHTML = body();
     },
@@ -2293,7 +2600,7 @@ function rollDamage(a, two, crit) {
   if (!r) return;
   const detail = r.parts.filter((p) => p.rolls).map((p) => p.rolls.join(' + ')).join(' + ');
   const line = `${a.name}${crit ? ' (critical)' : ''}: ${r.total} ${a.damageType} (${detail}${a.flat ? ' ' + sign(a.flat) : ''})`;
-  state.rolls.unshift(line); state.rolls = state.rolls.slice(0, 30);
+  logRoll(line); state.rolls = state.rolls.slice(0, 30);
   toast(`${esc(a.name)}${crit ? ' critical' : ''}: <b>${r.total}</b> ${esc(a.damageType)} <span class="muted">(${esc(detail)}${a.flat ? ' ' + sign(a.flat) : ''})</span>`, 'roll', 5000, true);
   const log = $('#rollLog'); if (log) log.innerHTML = rollLogHtml();
 }
@@ -2560,7 +2867,7 @@ function rollCompDamage(v, dice, type, item) {
   if (crit) lastCompCrit = null;
   const detail = r.parts.map((p) => p.rolls ? p.rolls.join(' + ') : sign(p.flat)).join(' ');
   const label = `${v.name}: ${item}${crit ? ' (critical)' : ''}`;
-  state.rolls.unshift(`${label}: ${r.total} ${type} (${detail})`); state.rolls = state.rolls.slice(0, 30);
+  logRoll(`${label}: ${r.total} ${type} (${detail})`); state.rolls = state.rolls.slice(0, 30);
   toast(`${esc(label)}: <b>${r.total}</b> ${esc(type)} <span class="muted">(${esc(detail)})</span>`, 'roll', 5000, true);
   const log = $('#rollLog'); if (log) log.innerHTML = rollLogHtml();
 }
@@ -3590,6 +3897,21 @@ async function boot() {
   state.savedAt = state.char?.savedAt || null;
   document.addEventListener('click', onClick);
   document.addEventListener('pointerdown', onOutside, true);
+  document.addEventListener('pointerdown', onSplitDown);
+  document.addEventListener('input', (ev) => { if (ev.target.id === 'sQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); state.sT = setTimeout(redrawSearch, 120); } });
+  document.addEventListener('keydown', (ev) => {
+    const pane = $('#searchPane'), open = pane && !pane.hidden;
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable;
+    if (((ev.key === 'k' && (ev.ctrlKey || ev.metaKey)) || (ev.key === '/' && !typing)) && !$('#dlg').open && state.char) { ev.preventDefault(); openSearch(); return; }
+    if (!open || ev.target.id !== 'sQ') return;
+    const n = (state.sres || []).length;
+    if (ev.key === 'Escape') { ev.preventDefault(); closeSearch(); }
+    else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); state.scur = Math.max(0, Math.min(n - 1, (state.scur || 0) + (ev.key === 'ArrowDown' ? 1 : -1))); pane.querySelectorAll('.sr-row').forEach((r, i) => r.classList.toggle('cur', i === state.scur)); pane.querySelector('.sr-row.cur')?.scrollIntoView({ block: 'nearest' }); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(state.sT); redrawSearch(); searchGo(state.scur || 0); }
+  });
+  setTopMin(lsGet('topMin', false), true);
+  document.addEventListener('dblclick', onSplitReset);
+  applySplits();
   document.addEventListener('click', (ev) => { const a = ev.target.closest('[data-ap^="sp"]'); if (a && !a.closest('#dlgBody')) { setAppearance(a.dataset.ap); syncSpacingUi(); } });
   // Before leaving: browsers show their own "Leave site?" box (they don't allow our wording); it shows when
   // this character has changes that aren't on GitHub or in a downloaded copy. Sync is started straight away too.

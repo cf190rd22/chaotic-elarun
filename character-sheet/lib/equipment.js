@@ -405,7 +405,8 @@ export function weaponAttacks(c, lib, ctx) {
     const monkWeapon = monk && !w.ranged && (w.category === 'Simple' || (w.category === 'Martial' && w.light));
     let ab = w.ranged ? 'DEX' : 'STR';
     if (w.finesse || monkWeapon) ab = mods.DEX > mods.STR ? 'DEX' : 'STR';
-    const prof = weaponProficient(proficiencies.weapons, w);
+    // The player can say outright (a DM ruling, a feat the sheet doesn't read): item.proficient true or false.
+    const prof = r.item.proficient === true || r.item.proficient === false ? r.item.proficient : weaponProficient(proficiencies.weapons, w);
     const archery = w.ranged && has('Archery') ? 2 : 0;
     const attack = mods[ab] + (prof ? pb : 0) + r.bonus + archery + d20 + (+adj.attack || 0);
     let dice = w.damage;
@@ -414,7 +415,7 @@ export function weaponAttacks(c, lib, ctx) {
     const extras = [];
     if (!w.ranged && !w.twoHanded && has('Dueling')) extras.push('+2 damage with Dueling when it’s your only weapon');
     if (has('Great Weapon Fighting') && !w.ranged && (w.twoHanded || w.versatile)) extras.push('Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)');
-    const mastery = w.mastery && masteries.some((m) => key(m) === key(w.name)) ? w.mastery : '';
+    const mastery = w.mastery && (r.item.mastery === true || (r.item.mastery !== false && masteries.some((m) => key(m) === key(w.name)))) ? w.mastery : '';
     out.push({
       key: r.item.id, name: r.item.name, ability: ab, proficient: prof, attack,
       damage: dice ? `${dice}${flat ? (flat > 0 ? '+' : '−') + Math.abs(flat) : ''}` : '', damageType: w.damageType,

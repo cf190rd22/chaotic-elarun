@@ -1,0 +1,269 @@
+/* Building a character from scratch (2024 rules): class, background, species, ability scores and
+   languages, each a choice that waits on the Play screen until it is made, like level-up choices.
+   Background and species are read from the DM database (fields and the traits in their text), and
+   everything they give is tagged with where it came from, so choosing another one takes it away. */
+import { newCharacter } from './character.js';
+import { resolve } from './engine.js';
+import { readChoice, inlineOptions, featChoices, usesTracker, completePending, addProficiencies, castingChoice } from './levelup.js';
+import { fold, leadIn } from './text.js';
+import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const newId = () => 'b-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
+const num = (w) => WORDS[String(w).toLowerCase()] ?? (parseInt(w, 10) || null);
+
+export const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
+export const POINT_COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
+export const POINT_BUDGET = 27;
+export const STANDARD_LANGUAGES = ['Common Sign Language', 'Draconic', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc'];
+export const RARE_LANGUAGES = ['Abyssal', 'Celestial', 'Deep Speech', 'Druidic', 'Infernal', 'Primordial', 'Sylvan', "Thieves' Cant", 'Undercommon'];
+
+/** Points spent on a point-buy set (null if a score is outside 8-15). */
+export function pointsSpent(base) {
+  let t = 0;
+  for (const ab of ABILITIES) { const v = POINT_COST[base[ab]]; if (v === undefined) return null; t += v; }
+  return t;
+}
+
+/** 4d6, drop the lowest. */
+export function roll4d6(rollDie) {
+  const dice = [rollDie(6), rollDie(6), rollDie(6), rollDie(6)];
+  const low = dice.indexOf(Math.min(...dice));
+  return { dice, dropped: low, total: dice.reduce((a, b) => a + b, 0) - dice[low] };
+}
+
+/** A new character with the build steps waiting. */
+export function startCharacter({ name, player = '', allowedSources = null } = {}) {
+  const c = newCharacter({ name: name || 'New character', player, allowedSources });
+  const step = (kind, title, extra = {}) => ({ id: newId(), kind, title, levelIndex: null, origin: 'build', build: true, ...extra });
+  c.pending = [
+    step('class0', 'Choose your class'),
+    step('background', 'Choose your background'),
+    step('species', 'Choose your species'),
+    step('abilities', 'Set your ability scores'),
+    step('languages', 'Choose two languages (you also know Common)', { count: 2 }),
+  ];
+  c.proficiencies.languages = ['Common'];
+  return c;
+}
+
+/* ---------- reading backgrounds and species ---------- */
+
+/** The three abilities a background can raise. */
+export function backgroundAbilities(entry) {
+  const t = String(entry?.fields?.['Ability Scores'] || '');
+  return Object.entries(ABILITY_FROM_NAME).filter(([n]) => new RegExp('\\b' + n + '\\b', 'i').test(t)).map(([, k]) => k);
+}
+
+/** Species traits from "As a …, you have these special traits." onwards; options after a trait ending in ":" are kept with it. */
+export function speciesTraits(entry) {
+  const lines = String(entry?.text || '').split('\n').map((l) => l.trim());
+  const start = lines.findIndex((l) => /you have (?:these|the following) special traits/i.test(l));
+  const out = [];
+  let opener = null;
+  for (const l of start >= 0 ? lines.slice(start + 1) : []) {
+    if (!l || /^\uFFFC$/.test(l)) continue;
+    const li = leadIn(l);
+    const last = out[out.length - 1];
+    if (li && opener && (/\(/.test(li.name) || (opener.options.length && li.name.split(' ').pop() === opener.options[0].name.split(' ').pop()) || new RegExp('\\b' + (entry.name || '#') + '\\b', 'i').test(li.name))) {
+      opener.options.push(li);
+      continue;
+    }
+    if (li) {
+      const t = { name: li.name, text: li.text, options: [] };
+      out.push(t);
+      opener = /:\s*$/.test(li.text) ? t : null;
+    } else if (last) { (opener ? opener : last).text += '\n' + l; opener = null; }
+  }
+  return out;
+}
+
+/** A table inside text: its name line, a header row and rows separated by tabs. */
+export function textTable(text, name) {
+  const L = String(text || '').split('\n');
+  const i = L.findIndex((l) => fold(l.trim()) === fold(name));
+  if (i < 0 || !L[i + 1] || !L[i + 1].includes('\t')) return null;
+  const headers = L[i + 1].split('\t').map((x) => x.trim());
+  const rows = [];
+  for (let k = i + 2; k < L.length && L[k].includes('\t'); k++) rows.push(L[k].split('\t').map((x) => x.trim()));
+  return { headers, rows };
+}
+
+/** Choices a species asks for, read from its traits and fields. */
+export function speciesChoices(entry) {
+  const out = [];
+  const base = { levelIndex: null, origin: 'species' };
+  if (/chosen when you select/i.test(entry?.fields?.Size || '')) {
+    const sizes = (entry.fields.Size.match(/\b(Tiny|Small|Medium|Large)\b/g) || []).filter((v, i, a) => a.indexOf(v) === i);
+    out.push({ ...base, kind: 'choice', title: `${entry.name}: size`, feature: 'Size', text: entry.fields.Size, count: 1, what: 'size', options: sizes.map((s) => ({ name: s, text: (new RegExp(s + '\\s*\\(([^)]*)\\)').exec(entry.fields.Size) || [])[1] || '' })) });
+  }
+  const traits = speciesTraits(entry);
+  const cast = traits.map((t) => castingChoice(t.text, entry.name)).find(Boolean);
+  if (cast) out.push({ ...base, ...cast });
+  for (const t of traits) {
+    const tbl = /choose (?:a|an|the|one) ([\w’' ]+?) from the ([A-Z][\w’' ]+?) table/i.exec(t.text);
+    let m;
+    if (tbl) {
+      const table = textTable(entry.text, tbl[2]);
+      if (table) out.push({ ...base, kind: 'choice', title: `${t.name}: choose a ${tbl[1]}`, feature: t.name, text: t.text, count: 1, what: tbl[1],
+        options: table.rows.map((r) => ({ name: r[0], text: table.headers.slice(1).map((h, k) => `${h}: ${r[k + 1] || '—'}`).join('\n'), row: r, headers: table.headers })) });
+    } else if (t.options.length >= 2) {
+      out.push({ ...base, kind: 'choice', title: `${t.name}: choose one`, feature: t.name, text: t.text, count: 1, what: t.name, options: t.options });
+    } else if ((m = /proficiency in the ([A-Z][A-Za-z ]+(?:, [A-Z][A-Za-z ]+)*,? or [A-Z][A-Za-z ]+) skill/.exec(t.text))) {
+      out.push({ ...base, kind: 'skills', title: `${t.name}: choose a skill`, feature: t.name, text: t.text, count: 1, from: Object.keys(SKILLS).filter((s) => new RegExp('\\b' + s + '\\b').test(m[1])) });
+    } else if ((m = /proficiency in (one|two) skills? of your choice/i.exec(t.text))) {
+      out.push({ ...base, kind: 'skills', title: `${t.name}: choose ${m[1]} skill${num(m[1]) > 1 ? 's' : ''}`, feature: t.name, text: t.text, count: num(m[1]) || 1, from: Object.keys(SKILLS) });
+    } else if (/gain an? origin feat of your choice/i.test(t.text)) {
+      out.push({ ...base, kind: 'feat', title: `${t.name}: an Origin feat`, feature: t.name, text: t.text, categories: ['Origin Feat'], suggest: (/(\w+) is recommended/.exec(t.text) || [])[1] || null });
+    } else {
+      const ch = readChoice(t.text);
+      if (ch && !/cantrip|spell|abilit/i.test(ch.what)) out.push({ ...base, kind: 'choice', title: `${t.name}: choose ${ch.count} ${ch.what}`, feature: t.name, text: t.text, count: ch.count, what: ch.what, options: inlineOptions(t.text) });
+    }
+  }
+  return out.map((p) => ({ id: newId(), ...p }));
+}
+
+/** Spells a species option gives (a lineage or legacy row): "You also know the X cantrip", and the Level 3 / Level 5 columns. */
+export function lineageSpells(option, lib) {
+  const out = [];
+  const text = option.row ? option.row.slice(1).join('\n') : option.text;
+  for (const m of String(text).matchAll(/know the ([A-Z][A-Za-z’' ]+?) cantrips?/g)) for (const n of m[1].split(/\s+and\s+/)) out.push({ name: n.trim(), level: 0 });
+  if (option.row) option.headers.forEach((h, k) => {
+    const lv = /^level (\d+)$/i.exec(h);
+    if (lv && +lv[1] > 1 && option.row[k] && lib.find('spell', option.row[k])) out.push({ name: option.row[k], minLevel: +lv[1], level: null, free: true });
+  });
+  for (const m of String(option.text).matchAll(/always have the ([A-Z][A-Za-z’' ]+?) spell prepared/g)) out.push({ name: m[1], level: null, free: /without a spell slot/i.test(option.text) });
+  return out;
+}
+
+/* ---------- removing what a background or species gave ---------- */
+
+/** Take away everything tagged with an origin ('background' or 'species'), and its waiting choices. */
+export function removeOrigin(c, origin) {
+  const next = clone(c);
+  const keep = (x) => !x || x.origin !== origin;
+  next.feats = (next.feats || []).filter(keep);
+  next.abilities.bonuses = (next.abilities.bonuses || []).filter(keep);
+  next.spells = (next.spells || []).filter(keep);
+  next.trackers = (next.trackers || []).filter(keep);
+  if (next.custom) next.custom.features = (next.custom.features || []).filter(keep);
+  next.pending = (next.pending || []).filter((p) => p.origin !== origin || p.build);
+  const o = (next.origins || {})[origin] || {};
+  for (const s of o.expertise || []) if (next.proficiencies.skills[s] === 2) next.proficiencies.skills[s] = 1;
+  for (const s of o.skills || []) if (next.proficiencies.skills[s] === 1) delete next.proficiencies.skills[s];
+  for (const k of ['tools', 'languages']) {
+    const drop = new Set((o[k] || []).map(fold));
+    next.proficiencies[k] = (next.proficiencies[k] || []).filter((x) => !drop.has(fold(x)));
+  }
+  next.origins = { ...(next.origins || {}), [origin]: {} };
+  return next;
+}
+
+const remember = (c, origin, key, values) => {
+  if (!values.length) return;
+  c.origins = c.origins || {};
+  const o = (c.origins[origin] = c.origins[origin] || {});
+  o[key] = [...(o[key] || []), ...values];
+};
+const dropBuildStep = (c, kind) => { c.pending = (c.pending || []).filter((p) => !(p.build && p.kind === kind)); };
+
+/**
+ * Choose (or change) the background: ability increases ([{ ab, value }], +2/+1 or +1/+1/+1 among its three),
+ * its Origin feat (and what that feat asks for), its two skills and its tool.
+ */
+export function chooseBackground(c, lib, name, increases = []) {
+  const e = lib.find('background', name);
+  if (!e) throw new Error(`${name} is not in your database`);
+  const next = removeOrigin(c, 'background');
+  dropBuildStep(next, 'background');
+  next.background = e.name;
+  const allowedAb = backgroundAbilities(e);
+  for (const x of increases) if (allowedAb.includes(x.ab) && +x.value) next.abilities.bonuses.push({ ab: x.ab, value: +x.value, source: e.name, origin: 'background' });
+  const f = e.fields || {}, pending = [], base = { levelIndex: null, origin: 'background' };
+  // Skills: the two listed; one the character already has is replaced by a choice.
+  const listed = Object.keys(SKILLS).filter((s) => new RegExp('\\b' + s + '\\b', 'i').test(f['Skill Proficiencies'] || ''));
+  next.proficiencies.skills = { ...(next.proficiencies.skills || {}) };
+  const got = listed.filter((s) => !next.proficiencies.skills[s]);
+  for (const s of got) next.proficiencies.skills[s] = 1;
+  remember(next, 'background', 'skills', got);
+  if (got.length < listed.length) pending.push({ ...base, kind: 'skills', title: `${e.name}: you already had ${listed.filter((s) => !got.includes(s)).join(', ')}; choose another`, feature: 'Skill Proficiencies', text: f['Skill Proficiencies'], count: listed.length - got.length, from: Object.keys(SKILLS) });
+  // Tool.
+  const tp = String(f['Tool Proficiencies'] || '').trim();
+  const tch = /choose (one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+)/i.exec(tp);
+  if (tch) pending.push({ ...base, kind: 'tools', title: `${e.name}: ${tch[1]} ${tch[2]}`, feature: 'Tool Proficiencies', text: tp, count: num(tch[1]) || 1, what: tch[2] });
+  else if (tp && !/^none$/i.test(tp)) remember(next, 'background', 'tools', addProficiencies(next, { tools: [tp] }).tools);
+  // Origin feat, with its own choices and uses.
+  const featName = String(f.Feat || '').trim();
+  if (featName) {
+    next.feats.push({ name: featName, origin: 'background', from: e.name });
+    const fe = lib.find('feat', featName.replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', featName);
+    if (fe) {
+      pending.push(...featChoices(fe, featName).map((x) => ({ ...base, ...x })));
+      const t = usesTracker(next, fe.name, fe.text, { origin: 'background' });
+      if (t) next.trackers.push(t);
+    }
+  }
+  const withIds = pending.map((p) => ({ id: newId(), ...p }));
+  next.pending = [...next.pending, ...withIds];
+  return { character: next, pending: withIds, feat: featName || null };
+}
+
+/** Choose (or change) the species: its choices (lineage, size, skills, Origin feat) and limited-use traits. */
+export function chooseSpecies(c, lib, name) {
+  const e = lib.find('species', name);
+  if (!e) throw new Error(`${name} is not in your database`);
+  const next = removeOrigin(c, 'species');
+  if (next.castAbility) delete next.castAbility[c.species];
+  dropBuildStep(next, 'species');
+  next.species = e.name;
+  const pending = speciesChoices(e);
+  const trackers = [];
+  // Cantrips a trait gives outright ("You know the Thaumaturgy cantrip").
+  for (const t of speciesTraits(e)) for (const m of t.text.matchAll(/^You know the ([A-Z][A-Za-z’' ]+?) cantrips?/g)) {
+    for (const n of m[1].split(/\s+and\s+/)) next.spells.push({ name: n.trim(), from: e.name, prepared: true, always: true, origin: 'species' });
+    // "Charisma is your spellcasting ability for it": one ability, nothing to choose.
+    const one = /^(?:[^.]*\.\s*)*?(Intelligence|Wisdom|Charisma) is your spellcasting ability for (?:it|them)/.exec(t.text);
+    if (one) next.castAbility = { ...(next.castAbility || {}), [e.name]: ABILITY_FROM_NAME[one[1].toLowerCase()] };
+  }
+  for (const t of speciesTraits(e)) {
+    const tr = usesTracker({ trackers: [...next.trackers, ...trackers] }, t.name, t.text, { origin: 'species' });
+    if (tr) trackers.push(tr);
+  }
+  next.trackers = [...next.trackers, ...trackers];
+  next.pending = [...next.pending, ...pending];
+  return { character: next, pending, trackers };
+}
+
+/** A species option was picked (lineage, legacy, ancestry): add its spells and uses. Called after chooseOptions. */
+export function applySpeciesOption(c, lib, option) {
+  const next = clone(c);
+  for (const s of lineageSpells(option, lib)) {
+    if ((next.spells || []).some((x) => fold(x.name) === fold(s.name))) continue;
+    next.spells.push({ name: s.name, from: next.species, prepared: true, always: true, origin: 'species', ...(s.minLevel ? { minLevel: s.minLevel } : {}), ...(s.free ? { free: { used: false, reset: 'long' } } : {}) });
+  }
+  const tr = usesTracker(next, option.name, option.text, { origin: 'species' });
+  if (tr) next.trackers.push(tr);
+  return next;
+}
+
+/** Set the base ability scores. method: 'standard' | 'pointbuy' | 'roll' | 'manual'. */
+export function setAbilities(c, method, base, rolledSets = null) {
+  const next = clone(c);
+  next.abilities = { ...next.abilities, method, base: Object.fromEntries(ABILITIES.map((a) => [a, Math.max(1, Math.min(30, Math.floor(+base[a] || 10)))])) };
+  if (rolledSets) next.abilities.rolledSets = rolledSets;
+  dropBuildStep(next, 'abilities');
+  return { character: next };
+}
+
+/** Languages beyond Common. */
+export function chooseLanguages(c, names) {
+  const next = clone(c);
+  const have = new Set((next.proficiencies.languages || []).map(fold));
+  const added = names.map((x) => x.trim()).filter((x) => x && !have.has(fold(x)) && have.add(fold(x)));
+  next.proficiencies.languages = [...(next.proficiencies.languages || []), ...added];
+  dropBuildStep(next, 'languages');
+  return { character: next };
+}
+
+export { completePending };

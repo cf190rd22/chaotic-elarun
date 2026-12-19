@@ -19,7 +19,8 @@ export function resolve(c, lib, type, name) {
   if (!name) return { entry: null, from: null };
   const own = c.owned && c.owned[ownedKey(type, name)];
   if (own) return { entry: own, from: 'owned' };
-  const hit = lib ? lib.find(type, name) : null;
+  // "Magic Initiate (Wizard)" is the Magic Initiate feat taken with the Wizard list.
+  const hit = lib ? lib.find(type, name) || (type === 'feat' && /\([^)]*\)\s*$/.test(name) ? lib.find(type, name.replace(/\s*\([^)]*\)\s*$/, '')) : null) : null;
   return hit ? { entry: hit, from: 'library' } : { entry: null, from: null };
 }
 
@@ -143,6 +144,12 @@ export function derive(c, lib) {
       attack: ab ? pb + mods[ab] + (+adj.spellAttack || 0) + d20 : null,
     };
   }).filter((x) => x.type !== 'none');
+  // Spells from a feat or species trait, cast with the ability chosen for them (Magic Initiate, Fiendish Legacy).
+  for (const [from, ab] of Object.entries(c.castAbility || {})) {
+    if (!mods[ab] && mods[ab] !== 0) continue;
+    if (casting.some((x) => x.cls === from) || !(c.spells || []).some((s) => s.from === from)) continue;
+    casting.push({ cls: from, type: 'other', ability: ab, dc: 8 + pb + mods[ab] + (+adj.saveDc || 0), attack: pb + mods[ab] + (+adj.spellAttack || 0) + d20 });
+  }
 
   const slotCasters = classes.filter((k) => ['full', 'half', 'third'].includes((casting.find((x) => x.cls === k.cls) || {}).type));
   let slots = [];

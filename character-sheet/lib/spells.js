@@ -6,13 +6,15 @@ import { fold } from './text.js';
 
 /** The character's spells with their database entry (or their own copy), sorted by level then name. */
 export function characterSpells(c, lib) {
+  const lvl = (c.levels || []).length;
   return (c.spells || []).map((s, index) => {
     const entry = resolve(c, lib, 'spell', s.name).entry || s.data || null;
     return {
       ...s, index, entry, missing: !entry,
       level: spellLevel(entry || s), concentration: isConcentration(entry || s), ritual: isRitual(entry),
     };
-  }).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+  }).filter((s) => !(s.minLevel && lvl < s.minLevel))   // species spells that arrive at character level 3 or 5
+    .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
 }
 
 /** Spells on a class's list in the database, up to a spell level. */

@@ -60,11 +60,24 @@ export function parseOptions(text) {
   const L = String(text || '').split('\n').map((x) => x.trim()).filter(Boolean);
   const out = [];
   for (let k = 0; k < L.length; k++) {
-    const l = L[k], isName = l.length <= 45 && !/[.:;!?,]$/.test(l) && isTitleCaseName(l) && k + 1 < L.length;
+    const l = L[k], isName = l.length <= 45 && !/[:;!?,]|\.$/.test(l) && isTitleCaseName(l) && k + 1 < L.length;
     if (isName) out.push({ name: l, text: '' });
     else if (out.length) out[out.length - 1].text += (out[out.length - 1].text ? '\n' : '') + l;
   }
-  return out.filter((o) => o.text);
+  // Leading "Prerequisite: …" and "Cost: …" lines become fields of the option.
+  return out.filter((o) => o.text).map((o) => {
+    const r = { name: o.name, text: o.text };
+    for (let m; (m = /^(Prerequisites?|Cost):\s*(.+)(?:\n|$)/.exec(r.text));) { r[/^cost/i.test(m[1]) ? 'cost' : 'prereq'] = m[2].trim(); r.text = r.text.slice(m[0].length).trim(); }
+    return r;
+  });
+}
+
+/** Whether an option's prerequisite level ("Level 5+ Warlock") is met. Other parts are shown, not enforced. */
+export function optionLevelOk(o, cls, classLevel, totalLevel) {
+  const m = /level (\d+)\+\s*([A-Z][a-z]+)?/i.exec(o?.prereq || '');
+  if (!m) return true;
+  const lv = +m[1];
+  return m[2] && fold(m[2]) === fold(cls || '') ? classLevel >= lv : (m[2] ? classLevel >= lv : totalLevel >= lv);
 }
 
 /** "You learn three maneuvers of your choice" -> { count: 3, what: 'maneuvers' }. */
@@ -101,20 +114,157 @@ export function inlineOptions(text) {
   return led.length >= 2 ? led : null;
 }
 
-/** The "… Options" feature in an entry that goes with a choice of `what` (maneuvers -> Maneuver Options). */
+/** Every options list in an entry: features named "… Options", and "… Options" headings inside a feature's text
+    (the Warlock's Eldritch Invocation Options and the Sorcerer's Metamagic Options sit inside another feature). */
+export function optionBlocks(entry) {
+  const out = [];
+  for (const s of entry?.sections || []) for (const it of s.items || []) {
+    if (/options$/i.test(it.name)) out.push({ name: it.name, text: it.text || '' });
+    const L = String(it.text || '').split('\n');
+    L.forEach((l, k) => { if (/^[A-Z][A-Za-z’' ]{2,40} Options$/.test(l.trim()) && fold(l.trim()) !== fold(it.name)) out.push({ name: l.trim(), text: L.slice(k + 1).join('\n') }); });
+  }
+  return out;
+}
+
 function optionsFor(entry, what) {
   if (!entry || !what) return null;
   const sing = (x) => fold(x).replace(/\boptions?\b/g, '').replace(/s\b/g, '').replace(/\s+/g, ' ').trim();
   const w = sing(what), last = w.split(' ').pop();
-  for (const s of entry.sections || []) for (const it of s.items || []) {
-    if (!/options$/i.test(it.name)) continue;
-    const n = sing(it.name);
+  for (const b of optionBlocks(entry)) {
+    const n = sing(b.name);
     if (!(n && (w.includes(n) || n.includes(w) || n.split(' ').pop() === last))) continue;
-    const titled = parseOptions(it.text);
-    const opts = titled.length >= 2 ? titled : String(it.text || '').split('\n').map((l) => leadIn(l.trim())).filter(Boolean);
-    if (opts.length >= 2) return { feature: it.name, options: opts };
+    const titled = parseOptions(b.text);
+    const opts = titled.length >= 2 ? titled : String(b.text || '').split('\n').map((l) => leadIn(l.trim())).filter(Boolean);
+    if (opts.length >= 2) return { feature: b.name, options: opts };
   }
   return null;
+}
+
+/** A choice of spells read from text: "two cantrips of your choice from the Cleric, Druid, or Wizard spell list". */
+export function spellPick(text, ch, defaultList = null) {
+  if (!ch || !/cantrip|spell/i.test(ch.what)) return null;
+  const t = String(text || '');
+  const from = /from the ((?:[A-Z][a-z]+,?\s+)*(?:(?:and|or)\s+)?[A-Z][a-z]+) spell lists?/.exec(t);
+  const inWhat = /^(?:different\s+)?([A-Z][a-z]+(?:,? (?:or |and )?[A-Z][a-z]+)*) (?:cantrips?|spells?)$/.exec(ch.what.trim());
+  const split = (x) => x.split(/,?\s+(?:and|or)\s+|,\s*/).map((y) => y.trim()).filter(Boolean);
+  const lists = from ? split(from[1]) : inWhat ? split(inWhat[1]) : defaultList ? [defaultList] : [];
+  const lv = /cantrip/i.test(ch.what) ? 0 : (/level (\d) spell/i.exec(t) ? +/level (\d) spell/i.exec(t)[1] : null);
+  return { count: ch.count, level: lv, lists, school: (/(Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation)/.exec(ch.what) || /from the (Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation) school/.exec(t) || [])[1] || null };
+}
+
+/** "Intelligence, Wisdom, or Charisma is your spellcasting ability for … (choose …)": a choice of ability for those spells. */
+export function castingChoice(text, forName) {
+  const m = /((?:Intelligence|Wisdom|Charisma)(?:,? (?:or )?(?:Intelligence|Wisdom|Charisma))+) is your spellcasting ability/.exec(String(text || ''));
+  if (!m) return null;
+  const options = m[1].split(/,?\s+or\s+|,\s*/).map((n) => ({ name: n.trim(), ab: ABILITY_FROM_NAME[n.trim().toLowerCase()] || ABILITY_FROM_NAME[n.trim()] })).filter((o) => o.ab);
+  return { kind: 'castability', title: `${forName}: spellcasting ability`, feature: forName, text: m[0], count: 1, options };
+}
+
+/** Choices a feat brings once taken: spells (Magic Initiate), skills or tools (Skilled), instruments (Musician). */
+export function featChoices(entry, takenAs = '') {
+  const out = [];
+  const listInName = /\(([A-Z][a-z]+)\)/.exec(takenAs || '');
+  const lines = String(entry?.text || '').split('\n');
+  let lastLists = null;
+  for (const line of lines) {
+    const ch = readChoice(line);
+    const lvl = /choose (a|one|two) level (\d) spells?/i.exec(line);
+    if (ch && /cantrip|spell/i.test(ch.what)) {
+      const sp = spellPick(line, ch);
+      if (listInName) sp.lists = [listInName[1]];
+      lastLists = sp.lists;
+      out.push({ kind: 'spellpick', title: `${entry.name}: choose ${sp.count} ${sp.level === 0 ? 'cantrip' : 'spell'}${sp.count > 1 ? 's' : ''}`, feature: entry.name, text: entry.text, ...sp, always: true });
+    } else if (lvl) {
+      out.push({ kind: 'spellpick', title: `${entry.name}: choose ${num(lvl[1])} level ${lvl[2]} spell`, feature: entry.name, text: entry.text, count: num(lvl[1]) || 1, level: +lvl[2], lists: lastLists || (listInName ? [listInName[1]] : []), always: true, freeCast: /once without a spell slot/i.test(entry.text) });
+    } else if (/proficiency in any combination of (\w+) skills or tools/i.test(line)) {
+      const k = num(/combination of (\w+)/i.exec(line)[1]) || 3;
+      out.push({ kind: 'skills', title: `${entry.name}: ${k} skills or tools`, feature: entry.name, text: entry.text, count: k, from: Object.keys(SKILLS), tools: true });
+    } else if (/proficiency in (one|two|three) skills? of your choice/i.test(line)) {
+      const k = num(/proficiency in (\w+) skill/i.exec(line)[1]) || 1;
+      out.push({ kind: 'skills', title: `${entry.name}: ${k} skill${k > 1 ? 's' : ''}`, feature: entry.name, text: entry.text, count: k, from: Object.keys(SKILLS) });
+    } else if (/proficiency with (one|two|three) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.test(line)) {
+      const m = /proficiency with (\w+) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.exec(line);
+      out.push({ kind: 'tools', title: `${entry.name}: ${m[1]} ${m[2]}`, feature: entry.name, text: entry.text, count: num(m[1]) || 1, what: m[2] });
+    }
+  }
+  const cast = out.some((p) => p.kind === 'spellpick') && castingChoice(entry.text, entry.name);
+  if (cast) out.push(cast);
+  return out;
+}
+
+/** Limited uses read from a trait or feat: "a number of times equal to your Proficiency Bonus", "Luck Points equal to your
+    Proficiency Bonus", "Once you use this trait, you can't use it again until you finish a Long Rest". */
+export function usesFromText(name, text) {
+  const t = String(text || '');
+  const reset = /short or long rest|finish a short rest/i.test(t) ? 'short' : /long rest/i.test(t) ? 'long' : null;
+  if (!reset) return null;
+  const minLevel = /(?:when you reach|starting at|once you reach) character level (\d+)/i.exec(t)?.[1] || null;
+  const pts = /[Yy]ou have a number of ([A-Z][A-Za-z’' ]+?(?:Points|Dice)) equal to your Proficiency Bonus/.exec(t);
+  if (pts) return { label: pts[1], maxFormula: 'PROF', max: 0, reset, minLevel: minLevel && +minLevel };
+  if (/a number of times equal to your Proficiency Bonus/i.test(t)) return { label: name, maxFormula: 'PROF', max: 0, reset, minLevel: minLevel && +minLevel };
+  if (/once you (?:use this (?:trait|benefit|feature|feat)|transform)[^.]*?, you can[’']t (?:use it|do so) again until you finish/i.test(t)) return { label: name, maxFormula: null, max: 1, reset, minLevel: minLevel && +minLevel };
+  return null;
+}
+
+/** Tracker from uses text, unless the character already tracks something with that name. */
+export function usesTracker(c, name, text, tag = {}) {
+  const u = usesFromText(name, text);
+  if (!u) return null;
+  if ((c.trackers || []).some((t) => bare(t.label).startsWith(bare(u.label)) || bare(u.label).startsWith(bare(t.label)))) return null;
+  return { key: 'use:' + fold(u.label).replace(/[^a-z0-9]+/g, '-'), label: u.label, type: 'boxes', max: u.max, maxFormula: u.maxFormula, reset: u.reset,
+    minLevel: u.minLevel || null, maxLevel: null, levelFrom: null, category: null, auto: true, ...tag };
+}
+
+/* ---------- what a class gives at its first level ---------- */
+
+const splitList = (t) => String(t || '').split(/,\s*(?:and\s+|or\s+)?|\s+and\s+/).map((x) => x.trim()).filter(Boolean);
+/** "Light, Medium, and Heavy armor and Shields" -> ["Light armor", "Medium armor", "Heavy armor", "Shields"]. */
+export function armorList(t) {
+  if (!t || /^none$/i.test(t.trim())) return [];
+  return splitList(String(t).replace(/\barmor\b/gi, '')).map((x) => (/shield/i.test(x) ? 'Shields' : `${cap1(x)} armor`));
+}
+/** "Simple and Martial weapons" -> ["Simple weapons", "Martial weapons"]; longer phrases are kept whole. */
+export function weaponList(t) {
+  if (!t || /^none$/i.test(t.trim())) return [];
+  const m = /^(\w+) and (\w+) weapons$/i.exec(t.trim());
+  if (m) return [`${cap1(m[1])} weapons`, `${cap1(m[2])} weapons`];
+  return String(t).split(/\s+and\s+(?=[A-Z][a-z]+ weapons)/).map((x) => x.trim()).filter(Boolean);
+}
+const cap1 = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+
+/**
+ * What a class's first level gives: as the character's first class, everything in its Core Traits (fields);
+ * as a multiclass, only what its "As a Multiclass Character" text lists. Returns { armor, weapons, tools, pending }.
+ */
+export function classTraits(entry, multiclass) {
+  const f = entry?.fields || {}, cls = entry?.name || '';
+  const out = { armor: [], weapons: [], tools: [], pending: [] };
+  const skillList = () => { const t = f['Skill Proficiencies'] || ''; const l = Object.keys(SKILLS).filter((s) => new RegExp('\\b' + s + '\\b', 'i').test(t)); return l.length ? l : Object.keys(SKILLS); };
+  const toolPart = (part) => {
+    const ch = /(?:choose\s+)?(one|two|three|\d+)\s+(?:type of |kind of |kinds of |different )?([A-Z][A-Za-z’' ]+?)(?:\s+of your choice)?$/i.exec(part.trim());
+    if (/choose|of your choice|^one type/i.test(part) && ch) out.pending.push({ kind: 'tools', title: `${cls}: ${ch[1]} ${ch[2]}`, feature: multiclass ? 'Multiclassing' : 'Tool Proficiencies', text: part, count: num(ch[1]) || 1, what: ch[2] });
+    else if (!/^none$/i.test(part.trim())) out.tools.push(part.trim().replace(/^proficiency with\s+/i, ''));
+  };
+  if (!multiclass) {
+    out.armor = armorList(f['Armor Training']);
+    out.weapons = weaponList(f['Weapon Proficiencies']);
+    const tp = f['Tool Proficiencies'] || '';
+    if (tp && !/^none$/i.test(tp)) (/^choose/i.test(tp) ? [tp] : tp.split(/,\s*(?:and\s+)?/)).forEach(toolPart);
+    return out;
+  }
+  const m = /As a Multiclass [^\n]*\n([^\n]+)/.exec(entry?.text || entry?.raw || '');
+  const line = m ? m[1] : '';
+  const body = line.includes(':') ? line.slice(line.indexOf(':') + 1) : '';
+  for (const raw of body.replace(/\.$/, '').split(/,\s*(?:and\s+)?|\s+and\s+(?=proficiency|training)/)) {
+    const part = raw.trim();
+    let x;
+    if (!part || /hit point die/i.test(part)) continue;
+    if ((x = /^training with (.+)$/i.exec(part))) out.armor.push(...armorList(x[1]));
+    else if ((x = /^proficiency in (\w+) skills? of your choice(?: from the .+ skill list)?/i.exec(part))) out.pending.push({ kind: 'skills', title: `${cls} (multiclass): ${num(x[1]) || 1} skill`, feature: 'Multiclassing', text: line, count: num(x[1]) || 1, from: /skill list/i.test(part) ? skillList() : Object.keys(SKILLS) });
+    else if ((x = /^proficiency with (.+ weapons?)$/i.exec(part))) out.weapons.push(...weaponList(x[1]));
+    else if ((x = /^proficiency with (.+)$/i.exec(part))) toolPart(x[1]);
+  }
+  return out;
 }
 
 /* ---------- what a new level asks for ---------- */
@@ -152,7 +302,9 @@ export function choicesForLevel(c, lib, i, before, after) {
       out.push({ ...base, kind: 'choice', title: `${f.name}: choose ${k} kinds of weapon`, feature: f.name, text: f.text, count: k, what: 'weapon mastery', options: null, optionsFeature: null });
     } else {
       const ch = readChoice(f.text);
-      if (ch) {
+      const sp = ch && spellPick(f.text, ch, cls);
+      if (sp) out.push({ ...base, kind: 'spellpick', title: `${f.name}: choose ${sp.count} ${sp.level === 0 ? 'cantrip' : 'spell'}${sp.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, ...sp });
+      else if (ch) {
         const inline = /following/i.test(ch.what) ? inlineOptions(f.text) : null;
         const opts = inline ? { options: inline, feature: f.name } : optionsFor(f.kind === 'subclass' ? se : ce, ch.what) || optionsFor(f.kind === 'subclass' ? ce : se, ch.what);
         out.push({ ...base, kind: 'choice', title: `${f.name}: choose ${ch.count} ${ch.what}`, feature: f.name, text: f.text, count: ch.count, what: ch.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
@@ -266,13 +418,32 @@ export function levelUp(c, lib, cls, hp = { method: 'avg' }) {
   // Current HP rises with the maximum.
   if (next.play && next.play.hp !== null && next.play.hp !== undefined) next.play.hp = Math.min(after.hpMax, next.play.hp + Math.max(0, after.hpMax - before.hpMax));
   const pending = choicesForLevel(next, lib, i, before, after);
-  next.pending = [...(next.pending || []), ...pending];
+  if (classLevelAt(next, i) === 1) {
+    const tr = classTraits(resolve(next, lib, 'class', cls).entry, i > 0);
+    const grants = addProficiencies(next, tr);
+    next.levels[i].choices = { ...(next.levels[i].choices || {}), grants };
+    for (const p of tr.pending) if (!pending.some((q) => q.kind === p.kind && q.kind === 'skills')) pending.push({ id: newId(), levelIndex: i, cls, classLevel: 1, ...p });
+    res.summary.grants = grants;
+  }
+  next.pending = [...(next.pending || []).filter((q) => !(q.build && q.kind === 'class0')), ...pending];
   const colT = columnTrackers(next, lib, after, i);
   next.trackers = [...(next.trackers || []), ...colT];
   const txtT = textTrackers(next, lib, after, i);
   next.trackers = [...next.trackers, ...txtT];
   const trackers = [...colT, ...txtT];
   return { character: next, summary: res.summary, features: levelFeatures(next, lib, i), pending, trackers, levelIndex: i };
+}
+
+/** Add armour, weapon and tool proficiencies the character doesn't have yet; returns what was added. */
+export function addProficiencies(c, tr) {
+  c.proficiencies = c.proficiencies || {};
+  const added = {};
+  for (const k of ['armor', 'weapons', 'tools']) {
+    const have = new Set((c.proficiencies[k] || []).map((x) => fold(x)));
+    added[k] = (tr[k] || []).filter((x) => !have.has(fold(x)) && have.add(fold(x)));
+    c.proficiencies[k] = [...(c.proficiencies[k] || []), ...added[k]];
+  }
+  return added;
 }
 
 /** Undo everything tagged with a level index (and that level's recorded choices) on a copy. */
@@ -285,6 +456,12 @@ function undoLevelExtras(next, i, choices = {}) {
   if (next.custom) next.custom.features = (next.custom.features || []).filter(keep);
   for (const s of choices.expertise || []) if ((next.proficiencies.skills || {})[s] === 2) next.proficiencies.skills[s] = 1;
   for (const s of choices.skills || []) delete next.proficiencies.skills[s];
+  const g = { ...(choices.grants || {}) };
+  g.tools = [...(g.tools || []), ...(choices.tools || [])];
+  for (const k of ['armor', 'weapons', 'tools']) {
+    const drop = new Set((g[k] || []).map((x) => fold(x)));
+    if (drop.size) next.proficiencies[k] = (next.proficiencies[k] || []).filter((x) => !drop.has(fold(x)));
+  }
   if (choices.subclass && next.subclasses[choices.subclass.cls] === choices.subclass.name) delete next.subclasses[choices.subclass.cls];
 }
 
@@ -300,6 +477,8 @@ export function levelDown(c, lib) {
     ...(c.custom?.features || []).filter((f) => f.levelIndex === i).map((f) => f.name),
     ...((last.choices || {}).expertise || []).map((s) => 'Expertise: ' + s),
     ...((last.choices || {}).skills || []).map((s) => 'Skill: ' + s),
+    ...['armor', 'weapons', 'tools'].flatMap((k) => (((last.choices || {}).grants || {})[k] || []).map((x) => 'Proficiency: ' + x)),
+    ...((last.choices || {}).tools || []).map((x) => 'Tool: ' + x),
     ...((last.choices || {}).subclass ? ['Subclass: ' + last.choices.subclass.name] : []),
   ];
   const pre = clone(c);
@@ -320,9 +499,21 @@ function takePending(c, id) {
   const p = (next.pending || []).find((x) => x.id === id);
   if (!p) throw new Error('That choice is no longer waiting');
   next.pending = next.pending.filter((x) => x.id !== id);
-  const lv = next.levels[p.levelIndex];
+  const lv = p.levelIndex === null || p.levelIndex === undefined ? null : next.levels[p.levelIndex];
   if (lv) lv.choices = lv.choices || {};
   return { next, p, lv };
+}
+
+/** Remember what a choice added: on its level (undone by a level down) or on its origin (background, species), so
+    choosing another background or species takes it away again. */
+function record(next, p, lv, key, values) {
+  if (!values.length) return;
+  if (lv) { lv.choices[key] = [...(lv.choices[key] || []), ...values]; return; }
+  if (p.origin) {
+    next.origins = next.origins || {};
+    const o = (next.origins[p.origin] = next.origins[p.origin] || {});
+    o[key] = [...(o[key] || []), ...values];
+  }
 }
 
 /** Choose a subclass. Its features up to the class level arrive, with any choices they bring. */
@@ -397,40 +588,74 @@ export function featQualifies(c, lib, d, entry) {
 /** Choose a feat for a pending feat choice, with its ability increases: [{ ab, value }]. */
 export function chooseFeat(c, lib, id, featName, increases = []) {
   const { next, p, lv } = takePending(c, id);
-  const tag = { levelIndex: p.levelIndex, from: `${p.cls} ${p.classLevel}` };
+  const tag = p.origin ? { origin: p.origin, from: p.feature } : { levelIndex: p.levelIndex, from: `${p.cls} ${p.classLevel}` };
   next.feats = [...(next.feats || []), { name: featName, ...tag }];
   for (const x of increases) if (x && x.ab && +x.value) next.abilities.bonuses.push({ ab: x.ab, value: +x.value, source: featName, ...tag });
   if (lv) lv.choices.feats = [...(lv.choices.feats || []), featName];
+  const e = resolve(next, lib, 'feat', featName.replace(/\s*\([^)]*\)\s*$/, '')).entry || resolve(next, lib, 'feat', featName).entry;
+  const extra = e ? featChoices(e, featName).map((x) => ({ id: newId(), levelIndex: p.levelIndex ?? null, origin: p.origin || null, cls: p.cls, classLevel: p.classLevel, ...x })) : [];
+  next.pending = [...next.pending, ...extra];
+  const t = e ? usesTracker(next, e.name, e.text, p.origin ? { origin: p.origin } : { levelIndex: p.levelIndex }) : null;
+  if (t) next.trackers = [...(next.trackers || []), t];
+  return { character: next, pending: extra, trackers: t ? [t] : [] };
+}
+
+/** Tool or instrument proficiencies typed or picked by the player. */
+export function chooseTools(c, id, names) {
+  const { next, lv, p } = takePending(c, id);
+  record(next, p, lv, 'tools', addProficiencies(next, { tools: names }).tools);
+  return { character: next };
+}
+
+/** Spells picked for a feature or feat: always prepared, removed again with the level (or the background or species). */
+export function chooseSpells(c, id, names) {
+  const { next, p, lv } = takePending(c, id);
+  const tag = p.levelIndex !== null && p.levelIndex !== undefined ? { levelIndex: p.levelIndex } : {};
+  for (const n of names) {
+    if ((next.spells || []).some((s) => fold(s.name) === fold(n) && s.from === p.feature)) continue;
+    next.spells.push({ name: n, from: p.feature, prepared: true, always: !!p.always || p.kind === 'spellpick', ...(p.freeCast && p.level > 0 ? { free: { used: false, reset: 'long' } } : {}), ...(p.origin ? { origin: p.origin } : {}), ...tag });
+  }
+  record(next, p, lv, 'spells', names);
   return { character: next };
 }
 
 /** Expertise in skills the character is already proficient in. */
 export function chooseExpertise(c, id, skills) {
-  const { next, lv } = takePending(c, id);
+  const { next, p, lv } = takePending(c, id);
   next.proficiencies.skills = { ...(next.proficiencies.skills || {}) };
   for (const s of skills) next.proficiencies.skills[s] = 2;
-  if (lv) lv.choices.expertise = [...(lv.choices.expertise || []), ...skills];
+  record(next, p, lv, 'expertise', skills);
   return { character: next };
 }
 
 /** Skill proficiencies (first level). */
-export function chooseSkills(c, id, skills) {
-  const { next, lv } = takePending(c, id);
+export function chooseSkills(c, id, skills, tools = []) {
+  const { next, p, lv } = takePending(c, id);
   next.proficiencies.skills = { ...(next.proficiencies.skills || {}) };
-  for (const s of skills) if (!next.proficiencies.skills[s]) next.proficiencies.skills[s] = 1;
-  if (lv) lv.choices.skills = [...(lv.choices.skills || []), ...skills];
+  const added = skills.filter((s) => !next.proficiencies.skills[s]);
+  for (const s of added) next.proficiencies.skills[s] = 1;
+  record(next, p, lv, 'skills', added);
+  if (tools.length) record(next, p, lv, 'tools', addProficiencies(next, { tools }).tools);
   return { character: next };
 }
 
 /** Options (maneuvers, invocations, masteries...): picked names and/or a free note. Kept as the character's own features. */
 export function chooseOptions(c, id, picks = [], note = '') {
   const { next, p, lv } = takePending(c, id);
-  const tag = { levelIndex: p.levelIndex };
+  const tag = p.origin ? { origin: p.origin } : { levelIndex: p.levelIndex };
   next.custom = next.custom || { features: [], actions: [], notes: '' };
   next.custom.features = next.custom.features || [];
   for (const o of picks) next.custom.features.push({ name: o.name, text: o.text || '', group: p.feature, ...tag });
   if (note.trim()) next.custom.features.push({ name: `${p.feature} (level ${p.classLevel} ${p.cls})`, text: note.trim(), group: p.feature, ...tag });
   if (lv) lv.choices[p.feature] = [...picks.map((o) => o.name), ...(note.trim() ? [note.trim()] : [])];
+  return { character: next };
+}
+
+/** The spellcasting ability for spells from a feat or species trait (they are listed under that name). */
+export function chooseCastAbility(c, id, ab) {
+  const { next, p, lv } = takePending(c, id);
+  next.castAbility = { ...(next.castAbility || {}), [p.feature]: ab };
+  if (lv) lv.choices[p.feature + ' ability'] = [ab];
   return { character: next };
 }
 

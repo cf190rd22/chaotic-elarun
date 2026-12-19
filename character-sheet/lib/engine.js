@@ -4,6 +4,7 @@
 
    Entries are read from the character's own copies first (character.owned), then the
    database. Anything found in neither is reported in `missing`, never guessed. */
+import { modeAdjust } from './actions.js';
 import { fold } from './text.js';
 import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod } from './rules-data.js';
 import {
@@ -55,7 +56,7 @@ export function derive(c, lib) {
     return r.entry;
   };
   // Permanent adjustments plus temporary ones from play (cleared by a long rest or "end battle").
-  const adj = mergeAdjust(c.adjust || {}, (c.play && c.play.tempAdjust) || {});
+  const adj = mergeAdjust(mergeAdjust(c.adjust || {}, (c.play && c.play.tempAdjust) || {}), modeAdjust(c));   // modes switched on in Actions
   const exhaustion = Math.max(0, Math.min(6, +((c.play || {}).exhaustion) || 0));
   const d20 = -2 * exhaustion;   // 2024: each level of Exhaustion is -2 to every d20 Test
 

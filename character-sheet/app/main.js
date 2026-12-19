@@ -10,6 +10,7 @@ import * as C from '../lib/companions.js';
 import * as S from '../lib/statblock.js';
 import * as X from '../lib/export.js';
 import * as Y from '../lib/sync.js';
+import * as A from '../lib/actions.js';
 import { encryptText, decryptText } from '../lib/secret.js';
 import { derive, resolve } from '../lib/engine.js';
 import * as P from '../lib/play.js';
@@ -175,6 +176,7 @@ function render() {
     <section class="col c-main ${tab !== 'stats' ? 'on' : ''}">${bannersHtml()}${centre ? centre() : ''}</section>
     <section class="col c-trackers">${isWider() ? trackersHtml() : ''}</section>`;
   document.body.dataset.tab = tab;
+  if (tab === 'actions' && state.actQ) applyActSearch();
   renderSaveState();
 }
 
@@ -282,11 +284,120 @@ function trackersHtml() {
   return slotsCard + trackersCard;
 }
 
-/* ----- Actions: attacks, casting, companions with you, rolls ----- */
+/* ----- Actions, as the old sheet: casting line, Quick ref, Modes, then every action grouped by Action,
+   Bonus action, Reaction, Other and Additional features ----- */
+const ACT_FILTERS = [['all', 'All'], ['weapon', 'Weapons'], ['spell', 'Spells'], ['feature', 'Features'], ['item', 'Items']];
 function actionsHtml() {
-  const casting = D.casting.length ? `<div class="card"><h3>Casting</h3><div class="qs4 cast-line">${D.casting.map((x) => `<div class="qc"><span class="l">${esc(x.cls)}</span><span class="v small">${esc(x.ability || '?')}</span></div><div class="qc"><span class="l">Save DC</span><span class="v num">${x.dc}</span></div><div class="qc"><span class="l">Atk</span><span class="v num">${sign(x.attack)}</span></div>`).join('')}</div></div>` : '';
+  const rows = state.actRows = A.actionRows(state.char, state.lib, D);
+  const f = state.actFilter || 'all';
+  const shown = rows.filter((r) => f === 'all' || r.kind === f || (f === 'feature' && r.kind === 'custom'));
+  const casting = D.casting.length ? `<div class="card act-cast">${D.casting.map((x) => `<div class="qs4"><div class="qc"><span class="l">Casting${D.casting.length > 1 ? ` · ${esc(x.cls)}` : ''}</span><span class="v small">${esc(x.ability || '?')}</span></div><div class="qc"><span class="l">Save DC</span><span class="v num acc">${x.dc}</span><span class="l lo">8+mod+prof</span></div><button class="qc" data-act="spellAtk" data-v="${x.attack}" data-cls="${esc(x.cls)}"><span class="l">Atk</span><span class="v num teal">${sign(x.attack)}</span><span class="l lo">mod+prof</span></button><div class="qc"><span class="l">Mod</span><span class="v num">${sign(D.mods[x.ability] ?? 0)}</span></div></div>`).join('')}</div>` : '';
+  const stars = rows.filter((r) => r.starred && !r.hidden);
+  const quick = stars.length ? `<details class="card act-qr" open><summary><span class="grow">▸ Quick ref · ${stars.length} item${stars.length > 1 ? 's' : ''}</span></summary><div class="qr-grid">${stars.map((r) => `<button class="qr t-${r.kind}" data-act="aInfo" data-key="${esc(r.key)}"><span class="qk">${esc(r.tag)}</span><span class="qn">${esc(r.name)}</span>${r.tracker ? `<span class="qu num">${r.tracker.left}/${r.tracker.max}</span>` : ''}${r.tracker && !r.tracker.left ? '<i class="dot-out" title="None left"></i>' : ''}</button>`).join('')}</div></details>` : '';
+  const modes = rows.filter((r) => r.mode && !r.hidden);
+  const modesCard = modes.length ? `<details class="card act-modes" open><summary><span class="grow">⚡ Modes</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}">⚡ ${esc(r.mode.label || r.name)}</button>`).join('')}</div></details>` : '';
+  const tools = `<div class="act-tools"><input id="actQ" type="search" placeholder="Search actions…" aria-label="Search actions" value="${esc(state.actQ || '')}">
+    <button data-act="aAdd">+ Add</button>
+    <div class="seg">${ACT_FILTERS.map(([k, l]) => `<button type="button" data-act="aFilter" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div></div>`;
+  const head = '<div class="ar ar-head"><span></span><span>Name</span><span class="c-range">Range</span><span>Hit/DC</span><span>Effect</span><span class="c-comp">Comp.</span><span></span></div>';
+  const groups = A.GROUPS.map(([g, label]) => {
+    const list = shown.filter((r) => r.group === g && !r.hidden);
+    if (!list.length) return '';
+    return `<details class="act-group" open><summary>▾ ${esc(label)} <span class="muted">${list.length}</span></summary>${head}${list.map(actionRowHtml).join('')}</details>`;
+  }).join('');
+  const hidden = shown.filter((r) => r.hidden);
+  const hiddenHtml = hidden.length ? `<details class="act-group"><summary>▸ Hidden <span class="muted">${hidden.length}</span></summary>${hidden.map(actionRowHtml).join('')}</details>` : '';
   const logCard = `<div class="card"><h3>Rolls</h3><div id="rollLog" class="rolllog">${rollLogHtml()}</div></div>`;
-  return deathSavesHtml() + attacksCardHtml() + casting + playCompanionsHtml() + logCard;
+  return deathSavesHtml() + casting + quick + modesCard + `<div class="card act-card">${tools}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml() + logCard;
+}
+function applyActSearch() {
+  const q = fold((state.actQ || '').trim());
+  document.querySelectorAll('.act-card .ar:not(.ar-head)').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); });
+  document.querySelectorAll('.act-card .act-group').forEach((g) => { g.hidden = !!q && !g.querySelector('.ar:not(.ar-head):not([hidden])'); if (q && !g.hidden) g.open = true; });
+}
+const modeSummary = (m) => [m.ac ? `AC ${sign(m.ac)}` : '', m.attack ? `attack ${sign(m.attack)}` : '', m.damage ? `damage ${sign(m.damage)}` : '', m.saveDc ? `save DC ${sign(m.saveDc)}` : '', m.notes || ''].filter(Boolean).join(', ') || 'No number changes';
+
+function actionRowHtml(r) {
+  const k = esc(r.key);
+  const hit = !r.hit ? '<span class="muted">—</span>'
+    : r.hit.attack !== undefined && r.hit.attack !== null ? `<button class="hit" data-act="aHit" data-key="${k}">${sign(r.hit.attack)}</button>`
+    : r.hit.save ? `<span class="dc">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted">—</span>';
+  const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted">—</span>';
+  const tr = r.tracker;
+  const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}">${esc(tr.label)} ${tr.used}/${tr.max} used</span>` : '';
+  const tags = [r.conc ? '<span class="tag c">C</span>' : '', r.ritual ? '<span class="tag r">R</span>' : '', r.uses ? `<span class="tag ${r.uses.used ? '' : 'r'}">${r.uses.label}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">not in database</span>' : ''].join('');
+  const btns = [
+    r.kind === 'spell' ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">${r.tag === 'Cantrip' ? 'Cast' : 'Cast'}</button>` : '',
+    tr ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="1" ${tr.left ? '' : 'disabled'}>Use</button>` : '',
+    r.mode ? `<button class="sm mode-btn" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="Mode">⚡</button>` : '',
+    `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}">✎</button>`,
+  ].join('');
+  return `<div class="ar t-${r.kind}${r.hidden ? ' dim' : ''}" data-name="${esc(fold(r.name))}">
+    <button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" aria-label="Quick ref">★</button>
+    <button class="an" data-act="aInfo" data-key="${k}"><span class="nm">${esc(r.name)}</span> <span class="tag k">${esc(r.tag)}</span>${tags}${uses}</button>
+    <span class="c-range small">${esc(r.range || '—')}</span><span class="c-hit">${hit}</span><span class="c-eff">${eff}</span><span class="c-comp small">${esc(r.comp || '')}</span><span class="c-btn">${btns}</span></div>`;
+}
+
+const actRow = (key) => (state.actRows || []).find((r) => r.key === key);
+function rollEffect(r, i) {
+  const e = r.effects[i];
+  if (!e || !e.dice) return;
+  if (e.attackKey) { const a = D.attacks.find((x) => x.key === e.attackKey); if (a) { const crit = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name); rollDamage(a, !!e.two, !!crit); } return; }
+  const crit = e.type !== 'heal' && state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(r.name);
+  const expr = crit ? e.dice.replace(/(\d+)d(\d+)/g, (_, n, d) => `${2 * n}d${d}`) : e.dice;
+  const res = rollExpr(expr);
+  if (!res) { toast(`${esc(r.name)}: ${esc(e.dice)}`); return; }
+  const detail = res.parts.map((p) => p.rolls ? p.rolls.join(' + ') : sign(p.flat)).join(' ');
+  const what = e.type === 'heal' ? 'healing' : e.type;
+  state.rolls.unshift(`${r.name}${crit ? ' (critical)' : ''}: ${res.total} ${what} (${detail})`); state.rolls = state.rolls.slice(0, 30);
+  toast(`${esc(r.name)}${crit ? ' critical' : ''}: <b>${res.total}</b> ${esc(what)} <span class="muted">(${esc(detail)})</span>`, 'roll', 5000, true);
+  const log = $('#rollLog'); if (log) log.innerHTML = rollLogHtml();
+}
+
+async function actionInfo(r) {
+  const fields = r.kind === 'spell' ? (() => { const e = (characterSpells(CL(), LB()).find((s) => s.index === r.spellIndex) || {}).entry || {}; const f = e.fields || {}; return ['Casting Time', 'Range', 'Components', 'Duration'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('') + (f['At Higher Levels'] ? `<dt>Higher levels</dt><dd>${esc(f['At Higher Levels'])}</dd>` : ''); })() : '';
+  const v = await ask(r.name, `<p class="small muted">${esc([r.tag, A.GROUPS.find(([g]) => g === r.group)?.[1], r.from].filter(Boolean).join(' · '))}</p>${fields ? `<dl class="fields">${fields}</dl>` : ''}${paras(r.text) || '<p class="muted">No description.</p>'}${r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ''}`,
+    [...(r.kind === 'spell' ? [{ label: 'Cast', value: 'cast', kind: 'primary' }] : []), ...(r.tracker ? [{ label: `Use (${r.tracker.left} left)`, value: 'use', kind: 'primary', disabled: !r.tracker.left }] : []), ...(r.mode ? [{ label: r.modeOn ? 'Switch mode off' : 'Switch mode on', value: 'mode' }] : []), { label: 'Edit', value: 'edit' }, { label: 'Close', value: null }]);
+  if (v === 'cast') return castDialog(r.spellIndex);
+  if (v === 'use') return apply(P.useTracker(CL(), LB(), r.tracker.key, 1));
+  if (v === 'mode') return apply(A.toggleMode(CL(), r.key));
+  if (v === 'edit') return actionEdit(r);
+}
+
+async function actionEdit(r) {
+  const m = r.mode || {};
+  let group = r.hidden ? 'hidden' : r.group, isMode = !!r.mode;
+  const v = await ask(`Edit: ${r.name}`, `<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="row small"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
+    <div id="aeModeBox" ${isMode ? '' : 'hidden'}><label>Label <input id="aeLabel" value="${esc(m.label || r.name)}"></label>
+      <div class="row wrap"><label class="grow">AC <input id="aeAc" type="number" value="${+m.ac || 0}"></label><label class="grow">Attack <input id="aeAtk" type="number" value="${+m.attack || 0}"></label><label class="grow">Damage <input id="aeDmg" type="number" value="${+m.damage || 0}"></label><label class="grow">Save DC <input id="aeDc" type="number" value="${+m.saveDc || 0}"></label></div>
+      <label>Notes <input id="aeNotes" value="${esc(m.notes || '')}" placeholder="e.g. resistance to Fire, Advantage on Strength checks"></label>
+      <p class="small muted">While the mode is on these are added to your numbers. End battle and long rests switch modes off.</p></div>`,
+  [...(r.custom ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], {
+    onOpen: (el) => el.addEventListener('change', (e) => { if (e.target.id === 'aeMode') el.querySelector('#aeModeBox').hidden = !e.target.checked; }),
+  });
+  if (v === 'del') return apply(A.removeCustom(CL(), r.key));
+  if (v !== 'save') return;
+  const val = (id) => document.getElementById(id)?.value ?? '';
+  let c = CL();
+  const g = val('aeGroup');
+  if (g !== (r.hidden ? 'hidden' : r.group)) c = A.setGroup(c, r.key, g).character;
+  if (document.getElementById('aeMode').checked) c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, ac: +val('aeAc') || 0, attack: +val('aeAtk') || 0, damage: +val('aeDmg') || 0, saveDc: +val('aeDc') || 0, notes: val('aeNotes').trim() }).character;
+  else if (r.mode) c = A.setMode(c, r.key, null).character;
+  return apply({ character: c, events: [] });
+}
+
+async function actionAdd() {
+  const v = await ask('Add an action', `<label>Name <input id="aaName" autocomplete="off"></label>
+    <label>Group <select id="aaGroup">${A.GROUPS.map(([g, l]) => `<option value="${g}">${l}</option>`).join('')}</select></label>
+    <div class="row wrap"><label class="grow">Range <input id="aaRange" placeholder="e.g. 30 ft"></label><label class="grow">Hit / DC <input id="aaHit" placeholder="+5 or DC 14 WIS"></label></div>
+    <label>Effect <input id="aaEff" placeholder="e.g. 2d6 Fire, or Prone"></label>
+    <label>Notes <textarea id="aaNotes" style="min-height:70px"></textarea></label>`,
+  [{ label: 'Cancel', value: null }, { label: 'Add', value: 'add', kind: 'primary' }], { onOpen: (b) => b.querySelector('#aaName').focus() });
+  if (v !== 'add') return;
+  const val = (id) => (document.getElementById(id)?.value || '').trim();
+  if (!val('aaName')) return;
+  return apply(A.addCustom(CL(), { name: val('aaName'), group: val('aaGroup'), range: val('aaRange'), hit: val('aaHit'), effect: val('aaEff'), notes: val('aaNotes') }));
 }
 const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short rest', long: 'long rest', dawn: 'dawn' }[String(r).toLowerCase()] || String(r));
 
@@ -406,6 +517,15 @@ async function onClick(ev) {
     case 'mode': state.mode = state.mode === el.dataset.mode ? 'normal' : el.dataset.mode; renderModeButtons(); return;
     case 'menu': return openMenu();
     case 'syncInfo': return syncSettingsDialog();
+    case 'aStar': return apply(A.toggleStar(CL(), el.dataset.key));
+    case 'aMode': return apply(A.toggleMode(CL(), el.dataset.key));
+    case 'aFilter': state.actFilter = el.dataset.f; return render();
+    case 'aAdd': return actionAdd();
+    case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
+    case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
+    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const t = rollTest(`${r.name}`, r.hit.attack); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
+    case 'aDmg': { const r = actRow(el.dataset.key); return r && rollEffect(r, +el.dataset.i); }
+    case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v); return;
     case 'characters': return openCharacters();
     case 'loadLib': return loadLibrary();
     case 'dmLoad': { await setDmMode(true); return loadLibrary(); }
@@ -486,6 +606,9 @@ function editSpells(fn) { const next = JSON.parse(JSON.stringify(CL())); fn(next
 let notesTimer = null;
 function onInput(ev) {
   const el = ev.target;
+  if (el.id === 'actQ') {
+    state.actQ = el.value; applyActSearch(); return;
+  }
   if (el.dataset.act === 'notes') {
     clearTimeout(notesTimer);
     notesTimer = setTimeout(() => {

@@ -54,7 +54,6 @@ h2, h3 { margin: 0; line-height: 1.25; }
 .roll-mode button[aria-pressed="true"][data-mode="adv"] { background: var(--ok); color: var(--accent-text); border-color: var(--ok); }
 .roll-mode button[aria-pressed="true"][data-mode="dis"] { background: var(--danger); color: var(--accent-text); border-color: var(--danger); }
 
-.vitals { display: grid; grid-template-columns: minmax(150px, 1.6fr) repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0 10px 8px; }
 .stat { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 6px; text-align: center; min-height: 54px; display: flex; flex-direction: column; justify-content: center; }
 .stat .v { font-size: 20px; font-weight: 700; line-height: 1.1; }
 .stat .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
@@ -89,14 +88,12 @@ button.stat { padding: 4px 6px; }
   .main { grid-template-columns: minmax(290px, 340px) minmax(0, 1fr); }
   .main > .col.c-stats { display: grid; }
   .tabs button[data-tab="stats"] { display: none; }
-  .vitals { display: none; }
 }
 @media (min-width: 1180px) {
   .main { grid-template-columns: minmax(290px, 330px) minmax(0, 1fr) minmax(280px, 340px); }
   .main > .col.c-trackers { display: grid; }
   .tabs button[data-tab="trackers"] { display: none; }
 }
-body[data-tab="stats"] .vitals { display: none; }
 
 /* Quick stats, as the old sheet */
 .qs4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }

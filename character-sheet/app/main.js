@@ -168,7 +168,6 @@ function render() {
   D = derive(state.char, state.lib);
   const tab = normTab();
   renderHeader();
-  renderVitals();
   renderTabs();
   const centre = { trackers: trackersHtml, features: featuresHtml, actions: actionsHtml, spells: spellsHtml, items: gearHtml, sb: companionsHtml, notes: notesHtml }[tab];
   $('#main').innerHTML = `
@@ -199,31 +198,6 @@ function renderSaveState() {
   const sync = syncStateText();
   if (syncRun.status === 'error' || syncRun.status === 'offline') el.className += ' off';
   el.innerHTML = `<span class="ss-local${sync ? ' has-sync' : ''}">${esc(local)}</span>` + (sync ? `<span class="ss-sep"> · </span><button type="button" class="linkish" data-act="syncInfo">${esc(sync)}</button>` : '');
-}
-
-function renderVitals() {
-  const c = state.char, p = c.play || {}, hp = P.currentHp(c, D);
-  const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
-  const conds = (p.conditions || []).map(condName).filter(Boolean);
-  $('#vitals').innerHTML = `
-    <button class="stat hp ${hp === 0 ? 'down' : ''}" data-act="tab" data-tab="stats" aria-label="Hit points ${hp} of ${D.hpMax}">
-      <span><span class="v num">${hp}</span><span class="muted num"> / ${D.hpMax}</span></span>
-      <span class="temp num">${+p.temp ? '+' + p.temp + ' temp' : ''}</span>
-      <span class="hp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span>
-    </button>
-    <button class="stat" data-act="acInfo" aria-label="Armor Class ${D.ac}: how it's worked out"><span class="v num">${D.ac}</span><span class="l">AC</span></button>
-    <button class="stat" data-act="rollInit"><span class="v num">${sign(D.initiative)}</span><span class="l">Init</span></button>
-    <div class="stat"><span class="v num">${D.speed}</span><span class="l">Speed</span></div>
-    <div class="stat"><span class="v num">${sign(D.pb)}</span><span class="l">Prof</span></div>
-    <div class="pills">
-      ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End concentration">◈ ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : ''}
-      ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
-      <button class="pill insp" data-act="insp" aria-pressed="${!!p.inspiration}">${p.inspiration ? '◆' : '◇'} Heroic Inspiration</button>
-      ${D.exhaustion ? `<span class="pill warn">Exhaustion ${D.exhaustion} (${D.d20Penalty} to d20s)</span>` : ''}
-      ${conds.map((x) => `<button class="pill warn" data-act="cond" data-name="${esc(x)}" title="Remove">${esc(x)} <span class="x">×</span></button>`).join('')}
-      ${(c.pending || []).length ? `<button class="pill todo" data-act="pendingList">⚑ ${c.pending.length} choice${c.pending.length > 1 ? 's' : ''} to make</button>` : ''}
-      ${p.dead ? '<span class="pill warn">Dead</span>' : p.stable && hp === 0 ? '<span class="pill">Stable</span>' : ''}
-    </div>`;
 }
 
 function renderTabs() {
@@ -268,6 +242,8 @@ function quickStatsHtml() {
     <details class="qs-fold"${conds.size || D.exhaustion ? ' open' : ''}><summary><span class="grow">+ Condition / Exhaustion</span>${conds.size || D.exhaustion ? `<span class="small">${[...conds].join(', ')}${D.exhaustion ? `${conds.size ? ', ' : ''}Exhaustion ${D.exhaustion}` : ''}</span>` : ''}</summary>
       <div class="conds">${CONDITIONS.map((x) => `<button data-act="cond" data-name="${x}" aria-pressed="${conds.has(x)}">${x}</button>`).join('')}</div>
       <div class="track" style="margin-top:8px"><span><span class="name">Exhaustion</span> <span class="sub">${D.exhaustion ? `${D.d20Penalty} to d20 tests, −${5 * D.exhaustion} ft speed` : 'none'}</span></span><span class="pips">${[1, 2, 3, 4, 5, 6].map((n) => `<button class="pip fail" data-act="exh" data-n="${n}" aria-pressed="${n <= D.exhaustion}" aria-label="Exhaustion ${n}"></button>`).join('')}</span></div></details>
+    ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
+    ${p.dead ? '<div class="pill warn">Dead</div>' : p.stable && hp === 0 ? '<div class="pill">Stable at 0 HP</div>' : ''}
     ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End concentration">◈ Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : '<div class="small muted qs-conc">◈ Concentration: none</div>'}
   </div>`;
 }
@@ -404,7 +380,6 @@ function notesHtml() {
 function renderEmpty() {
   $('#charName').textContent = 'Character Sheet';
   $('#charLine').textContent = '';
-  $('#vitals').innerHTML = '';
   $('#tabs').innerHTML = '';
   const step1 = state.lib ? `<p>✓ Library loaded: ${state.lib.all().length} entries${state.libInfo?.exportedAt ? ` (${state.libInfo.fromDm ? 'from your DM, ' : ''}exported ${dateTime(state.libInfo.exportedAt)})` : ''}.</p>`
     : `<p><b>Players:</b> open the file your DM sent you. It has your character and everything your sheet needs.</p><button class="primary" data-act="import">Open a file from your DM</button>

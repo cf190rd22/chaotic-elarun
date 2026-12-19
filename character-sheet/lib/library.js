@@ -5,13 +5,17 @@ import { fold } from './text.js';
 import { ABILITY_FROM_NAME } from './rules-data.js';
 
 const PLAYER_TYPES = new Set(['class', 'subclass', 'species', 'background', 'feat', 'spell', 'item']);
+/** The equipment chapters (tables of weapons, armour, gear and tools) are kept with the player types. */
+export const EQUIPMENT_TABLES = ['Weapons', 'Armor', 'Adventuring Gear', 'Tools'];
+/** Whether the sheet keeps an entry from the DM database: player-facing types and the equipment tables. */
+export const keepForPlayers = (e) => !!e && (PLAYER_TYPES.has(e.type) || (e.type === 'other' && EQUIPMENT_TABLES.includes(e.name)));
 
 export function createLibrary(payload) {
   if (!payload || !Array.isArray(payload.entries)) throw new Error('Not a DM database export: expected { entries: [...] }');
   const byKey = new Map();   // "type|folded name" -> [entries]
   const byId = new Map();
   for (const e of payload.entries) {
-    if (!e || !PLAYER_TYPES.has(e.type)) continue;
+    if (!keepForPlayers(e)) continue;
     byId.set(e.id, e);
     const k = e.type + '|' + fold(e.name).trim();
     if (!byKey.has(k)) byKey.set(k, []);
@@ -27,6 +31,8 @@ export function createLibrary(payload) {
     },
     byId: (id) => byId.get(id) || null,
     all: (type) => [...byId.values()].filter((e) => !type || e.type === type),
+    /** Cache for things worked out once per library (the equipment tables). */
+    memo: new Map(),
     subclassesOf(className) {
       const c = fold(className).trim();
       return [...byId.values()].filter((e) => e.type === 'subclass' && fold(e.fields?.Class || '').trim() === c);

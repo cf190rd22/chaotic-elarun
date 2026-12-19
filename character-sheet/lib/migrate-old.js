@@ -3,8 +3,10 @@
    state come across; numbers the old sheet stored (bonuses, PB, HP max) are recalculated by the engine.
    The old record is kept whole under `legacy`, so nothing is lost. Nothing is written anywhere. */
 import { newCharacter } from './character.js';
+import { fold } from './text.js';
 import { derive } from './engine.js';
 import { ABILITY_FROM_NAME } from './rules-data.js';
+import { equipmentTables, mundane, magicInfo } from './equipment.js';
 
 const AB = (name) => ABILITY_FROM_NAME[String(name).toLowerCase()];
 const byId = (list, id) => (id === null || id === undefined) ? null : (list || []).find((x) => String(x.id) === String(id)) || null;
@@ -149,6 +151,55 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
       notes.push(`HP max: average per level gives ${engineHp}; old sheet total ${oldTotal}; difference ${c.adjust.hpMax > 0 ? '+' : ''}${c.adjust.hpMax} kept as an HP adjustment.`);
     }
   }
+
+  // Items and coins. Numbers the old sheet typed in (damage like "1d8+4", AC "+DEX") are left behind:
+  // the new sheet works them out from the item and its weapon or armour in the database.
+  const tables = lib ? equipmentTables(lib) : null;
+  c.inventory = (old.items || []).filter((it) => it && it.name).map((it, n) => {
+    const name = String(it.name).replace(/\*+\s*$/, '').trim();
+    const inDb = lib ? lib.find('item', name) : null;
+    const sub = String(it.subtype || '').replace(/^Armor\s*\((.*)\)$/i, '$1').replace(/\s*\(.*$/, '').trim();
+    const baseRec = tables ? (mundane(tables, `${sub} (${name})`) || mundane(tables, sub) || (!inDb ? mundane(tables, name) : null)) : null;
+    const plainNotes = it.notes && !/\u00b7/.test(it.notes) ? String(it.notes) : '';
+    const desc = !inDb && !baseRec && it.desc ? String(it.desc) : '';
+    const out = {
+      id: 'old-' + n, name, qty: Math.max(1, parseInt(it.qty, 10) || 1),
+      equipped: !!it.equipped || it.attune === 'attuned', attuned: it.attune === 'attuned',
+    };
+    if (inDb && inDb.name !== name) out.entry = inDb.name;
+    if (baseRec && (inDb || fold(baseRec.name) !== fold(name))) out.base = baseRec.name;
+    // The database says what bonus a named magic item has; the old number is kept only where it's the player's to set
+    // ("Weapon, +1, +2, or +3") or the item isn't in the database.
+    const dbSetsBonus = inDb && !magicInfo(inDb)?.variableBonus;
+    if (+it.magicBonus && !dbSetsBonus && (baseRec ? ['weapon', 'armor', 'shield'].includes(baseRec.kind) : !!inDb)) out.bonus = +it.magicBonus;
+    if (it.attune === 'yes') out.notes = 'Needs attunement (the old sheet didn’t say whether it was attuned).';
+    if (!inDb && !baseRec) out.custom = true;
+    const w = /([\d.]+)\s*lb/.exec(it.weight || '');
+    if (out.custom && w) out.weight = +w[1] / out.qty;
+    const note = [out.notes, plainNotes, desc].filter(Boolean).join('\n');
+    if (note) out.notes = note;
+    if (+it.maxCharges) {
+      const t = (old.trackers || []).find((x) => /^item_charges_/.test(x.key || '') && fold(x.label || '').startsWith(fold(name)));
+      if (t) out.chargesKey = t.key;
+    }
+    return out;
+  });
+  // Only one suit of armour and one Shield can be worn: keep the magic one on, take the others off.
+  if (tables) for (const kind of ['armor', 'shield']) {
+    const worn = c.inventory.filter((x) => x.equipped && (() => { const r = mundane(tables, x.base || x.name); return r && r.kind === kind; })());
+    if (worn.length > 1) {
+      const keep = worn.find((x) => x.attuned) || worn.find((x) => x.bonus || x.entry || (lib && lib.find('item', x.name))) || worn[0];
+      for (const x of worn) if (x !== keep) x.equipped = false;
+      notes.push(`Two ${kind === 'shield' ? 'Shields' : 'suits of armour'} were marked as worn; kept ${keep.name} on, took off ${worn.filter((x) => x !== keep).map((x) => x.name).join(', ')}.`);
+    }
+  }
+  const needAtt = c.inventory.filter((x) => /needs attunement \(the old sheet/i.test(x.notes || '')).map((x) => x.name);
+  if (needAtt.length) notes.push(`Not marked as attuned on the old sheet: ${needAtt.join(', ')}. Attune them on the Gear tab if you are.`);
+  const cur = { ...(old.currency || {}) };
+  for (const k of ['pp', 'gp', 'ep', 'sp', 'cp']) if (+old[k]) cur[k] = (+cur[k] || 0) + +old[k];
+  if (+old.gold) cur.gp = (+cur.gp || 0) + +old.gold;
+  c.currency = Object.fromEntries(Object.entries(cur).filter(([k, v]) => ['pp', 'gp', 'ep', 'sp', 'cp'].includes(k) && +v).map(([k, v]) => [k, +v]));
+  if (c.inventory.length) notes.push(`${c.inventory.length} items brought across. Armor Class is worked out from your armour now; if it differs from the old sheet's, the sheet asks which to keep.`);
 
   c.legacy = old;
   c.migrationNotes = notes;

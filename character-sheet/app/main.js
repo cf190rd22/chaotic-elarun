@@ -1,18 +1,19 @@
 /* Character sheet: the screen. All rules live in ../lib; this file shows the character and turns
    taps into play actions. Every change is saved on this device straight away. */
 import { Store } from '../lib/store.js';
-import { createLibrary, featuresUpTo, hitDie } from '../lib/library.js';
+import { createLibrary, featuresUpTo, hitDie, keepForPlayers } from '../lib/library.js';
 import * as L from '../lib/levelup.js';
 import * as B from '../lib/build.js';
+import * as Q from '../lib/equipment.js';
+import * as I from '../lib/inventory.js';
 import { derive, resolve } from '../lib/engine.js';
 import * as P from '../lib/play.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
-import { d20, rollDie } from '../lib/dice.js';
+import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod } from '../lib/rules-data.js';
 import { fold } from '../lib/text.js';
 
-const PLAYER_TYPES = new Set(['class', 'subclass', 'species', 'background', 'feat', 'spell', 'item']);
 const CONDITIONS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious'];
 
 const state = { lib: null, libInfo: null, chars: [], char: null, tab: 'play', mode: 'normal', rolls: [], savedAt: null };
@@ -99,6 +100,8 @@ async function handleEvents(events) {
     else if (e.type === 'stable') toast('Three successes: stable at 0 HP', '', 5000);
     else if (e.type === 'revived') toast(e.reason === 'natural 20' ? 'Natural 20: back up with 1 HP!' : 'Back on your feet', '', 4000);
     else if (e.type === 'dead') await ask('Dead', `<p>${esc(state.char.name)} has died (${esc(e.reason)}).</p><p class="muted">Undo with History if this was a mistake.</p>`);
+    else if (e.type === 'unequipped') toast(`Took off ${esc(e.name)}`);
+    else if (e.type === 'usedUp') toast(`${esc(e.name)}: none left`);
     else if (e.type === 'hitDie') toast(`Hit die d${e.die}: rolled ${e.roll}, healed ${e.healed}`);
     else if (e.type === 'concentrationSave') await concentrationCheck(e);
     else if (e.type === 'rest') await restSummary(e);
@@ -148,10 +151,10 @@ function render() {
   renderHeader();
   renderVitals();
   renderTabs();
-  const mainTab = ['play', 'features', 'notes'].includes(state.tab) ? state.tab : 'play';
+  const mainTab = ['play', 'gear', 'features', 'notes'].includes(state.tab) ? state.tab : 'play';
   $('#main').innerHTML = `
     <section class="col c-stats ${state.tab === 'stats' ? 'on' : ''}">${statsHtml()}</section>
-    <section class="col c-main ${['play', 'features', 'notes'].includes(state.tab) ? 'on' : ''}">${mainTab === 'play' ? playHtml() : mainTab === 'features' ? featuresHtml() : notesHtml()}</section>
+    <section class="col c-main ${['play', 'gear', 'features', 'notes'].includes(state.tab) ? 'on' : ''}">${mainTab === 'play' ? playHtml() : mainTab === 'gear' ? gearHtml() : mainTab === 'features' ? featuresHtml() : notesHtml()}</section>
     <section class="col c-spells ${state.tab === 'spells' ? 'on' : ''}">${spellsHtml()}</section>`;
   renderSaveState();
 }
@@ -185,7 +188,7 @@ function renderVitals() {
       <span class="temp num">${+p.temp ? '+' + p.temp + ' temp' : ''}</span>
       <span class="hp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span>
     </button>
-    <div class="stat"><span class="v num">${D.ac}</span><span class="l">AC</span></div>
+    <button class="stat" data-act="acInfo" aria-label="Armor Class ${D.ac}: how it's worked out"><span class="v num">${D.ac}</span><span class="l">AC</span></button>
     <button class="stat" data-act="rollInit"><span class="v num">${sign(D.initiative)}</span><span class="l">Init</span></button>
     <div class="stat"><span class="v num">${D.speed}</span><span class="l">Speed</span></div>
     <div class="stat"><span class="v num">${sign(D.pb)}</span><span class="l">Prof</span></div>
@@ -200,7 +203,7 @@ function renderVitals() {
 }
 
 function renderTabs() {
-  const tabs = [['play', 'Play'], ['spells', 'Spells'], ['stats', 'Stats'], ['features', 'Features'], ['notes', 'Notes']];
+  const tabs = [['play', 'Play'], ['spells', 'Spells'], ['stats', 'Stats'], ['gear', 'Gear'], ['features', 'Features'], ['notes', 'Notes']];
   if (!D.casting.length && !(state.char.spells || []).length) tabs.splice(1, 1);
   $('#tabs').innerHTML = tabs.map(([k, l]) => `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}">${l}</button>`).join('');
 }
@@ -252,7 +255,8 @@ function playHtml() {
     <div class="track" style="margin-top:8px"><span><span class="name">Exhaustion</span> <span class="sub">${D.exhaustion ? `${D.d20Penalty} to d20 tests, −${5 * D.exhaustion} ft speed` : 'none'}</span></span><span class="pips">${[1, 2, 3, 4, 5, 6].map((n) => `<button class="pip fail" data-act="exh" data-n="${n}" aria-pressed="${n <= D.exhaustion}" aria-label="Exhaustion ${n}"></button>`).join('')}</span></div></div>`;
 
   const logCard = `<div class="card"><h3>Rolls</h3><div id="rollLog" class="rolllog">${rollLogHtml()}</div></div>`;
-  return pendingCardHtml() + missing + hpCheck + hpCard + deathCard + slotsCard + trackersCard + hdCard + condCard + logCard;
+  const atkCard = D.attacks.length > 1 ? attacksCardHtml() : '';
+  return pendingCardHtml() + missing + hpCheck + hpCard + deathCard + atkCard + slotsCard + trackersCard + hdCard + condCard + logCard;
 }
 const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short rest', long: 'long rest', dawn: 'dawn' }[String(r).toLowerCase()] || String(r));
 
@@ -386,6 +390,33 @@ async function onClick(ev) {
       delete next.hpFromOldSheet;
       return apply({ character: next, events: [] }, { snapshot: 'Before HP check' });
     }
+    case 'acInfo': return acDialog();
+    case 'acCheck': {
+      const next = JSON.parse(JSON.stringify(CL()));
+      next.acSource = el.dataset.keep;
+      if (el.dataset.keep === 'calc') next.acBonuses = (next.acBonuses || []).filter((b) => b.manual);
+      return apply({ character: next, events: [] }, { snapshot: 'Before Armor Class check' });
+    }
+    case 'atkRoll': { const a = D.attacks.find((x) => x.key === el.dataset.key); if (a) { const r = rollTest(`${a.name} attack`, a.attack); if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
+    case 'dmgRoll': {
+      const a = D.attacks.find((x) => x.key === el.dataset.key); if (!a) return;
+      const crit = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name) ? true : false;
+      rollDamage(a, !!el.dataset.two, crit); return;
+    }
+    case 'itAdd': return addItemDialog();
+    case 'itEdit': return editItemDialog(el.dataset.id);
+    case 'itRemove': { const it = CL().inventory.find((x) => x.id === el.dataset.id); if (it && await ask('Remove item', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''}?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await apply(I.removeItem(CL(), it.id), { snapshot: `Before removing ${it.name}` }); return; }
+    case 'itEquip': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { equipped: !it.equipped })); }
+    case 'itAttune': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { attuned: !it.attuned, ...(!it.attuned ? { equipped: true } : {}) })); }
+    case 'itQty': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { qty: it.qty + +el.dataset.d })); }
+    case 'itDrink': {
+      const it = CL().inventory.find((x) => x.id === el.dataset.id), expr = I.potionHealing(LB(), it), r = rollExpr(expr);
+      let next = I.updateItem(CL(), LB(), it.id, { qty: it.qty - 1 }).character;
+      const healed = P.heal(next, LB(), r.total);
+      await apply({ character: healed.character, events: healed.events });
+      toast(`${esc(it.name)}: healed <b>${r.total}</b> <span class="muted">(${esc(expr)})</span>`, 'roll', 4500, true); return;
+    }
+    case 'gold': return goldDialog(+el.dataset.d);
     case 'shortRest': return shortRestDialog();
     case 'longRest': return longRestDialog();
     case 'endBattle': return apply(P.endBattle(CL()), { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared'));
@@ -433,6 +464,7 @@ function onInput(ev) {
 }
 async function onChange(ev) {
   const el = ev.target;
+  if (el.dataset.act === 'coin') { await apply(I.setCurrency(CL(), { [el.dataset.coin]: el.value })); return; }
   if (el.dataset.act === 'tLeft') {
     const t = D.trackers.find((x) => x.key === el.dataset.key);
     const left = Math.max(0, Math.min(t.max, Math.floor(+el.value || 0)));
@@ -622,7 +654,7 @@ function exportCharacter() {
 }
 
 /* ---------- levelling ---------- */
-const KIND_ORDER = { class0: -10, background: -9, species: -8, abilities: -7, languages: -6, castability: -1, subclass: 0, skills: 1, feat: 2, expertise: 3, choice: 4, tools: 5, spellpick: 6, spells: 7 };
+const KIND_ORDER = { equipment: 8, class0: -10, background: -9, species: -8, abilities: -7, languages: -6, castability: -1, subclass: 0, skills: 1, feat: 2, expertise: 3, choice: 4, tools: 5, spellpick: 6, spells: 7 };
 const pendingSort = (a, b) => (a.levelIndex ?? -1) - (b.levelIndex ?? -1) || (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9);
 const pendingWhere = (p) => p.build ? 'getting started' : p.origin ? ({ background: 'background', species: 'species' }[p.origin] || p.origin) : p.cls ? `${p.cls} level ${p.classLevel}` : '';
 
@@ -740,7 +772,7 @@ async function resolvePending(id) {
   const about = p.text ? `<details class="feat"><summary>What ${esc(p.feature)} says</summary><div class="txt">${esc(p.text)}</div></details>` : '';
   const later = [{ label: 'Stop for now', value: 'stop' }, { label: 'Later', value: 'later' }];
   const run = { subclass: chooseSubclassDialog, feat: chooseFeatDialog, expertise: chooseSkillsDialog, skills: chooseSkillsDialog, choice: chooseOptionsDialog, spells: chooseSpellsDialog,
-    tools: chooseToolsDialog, spellpick: pickSpellsDialog, castability: castAbilityDialog,
+    tools: chooseToolsDialog, spellpick: pickSpellsDialog, castability: castAbilityDialog, equipment: startingEquipmentDialog,
     class0: async () => { const before = CL().levels.length; await levelUpDialog({ inFlow: true }); return CL().levels.length > before ? 'done' : 'later'; },
     background: chooseBackgroundDialog, species: chooseSpeciesDialog, abilities: (q) => abilitiesDialog(q), languages: languagesDialog }[p.kind];
   return run ? run(p, about, later) : 'later';
@@ -879,6 +911,192 @@ async function chooseSpellsDialog(p, about, later) {
     await apply({ character: L.completePending(CL(), p.id).character, events: [] });
     return 'done';
   }
+}
+
+/* ---------- equipment and inventory ---------- */
+const plus = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '');
+const lb = (n) => (n == null ? '' : `${Math.round(n * 100) / 100} lb`);
+const gpText = (n) => (n == null ? '' : n >= 1 ? `${Math.round(n * 100) / 100} GP` : n >= 0.1 ? `${Math.round(n * 10)} SP` : `${Math.round(n * 100)} CP`);
+
+function attacksCardHtml() {
+  const rows = D.attacks.map((a) => `<div class="atk">
+    <span class="nm"><b>${esc(a.name)}</b><span class="sub">${esc([a.range, a.mastery ? `Mastery: ${a.mastery}` : '', a.properties.filter((p) => !/^(ammunition|thrown)/i.test(p)).join(', ')].filter(Boolean).join(' · '))}</span>${a.notes.length ? `<span class="sub warn-text">${esc(a.notes.join('; '))}</span>` : ''}</span>
+    <button class="hit" data-act="atkRoll" data-key="${esc(a.key)}" aria-label="Attack roll for ${esc(a.name)}">${sign(a.attack)}</button>
+    <button class="dmg" data-act="dmgRoll" data-key="${esc(a.key)}" aria-label="Damage for ${esc(a.name)}">${esc(a.damage)} <span class="muted small">${esc(a.damageType)}</span></button>
+    ${a.versatile ? `<button class="dmg" data-act="dmgRoll" data-key="${esc(a.key)}" data-two="1" aria-label="Two-handed damage">${esc(a.versatile)} <span class="muted small">2h</span></button>` : ''}</div>`).join('');
+  return `<div class="card"><h3><span class="grow">Attacks</span>${state.tab === 'gear' ? '' : '<button data-act="tab" data-tab="gear">Gear</button>'}</h3>${rows}<p class="small muted">Tap the bonus to roll to hit (Adv / Dis at the top apply), the damage to roll it; a critical hit doubles the dice.</p></div>`;
+}
+
+function rollDamage(a, two, crit) {
+  const dice = two ? a.versatile.replace(/[+−-]\d+$/, '') : a.dice;
+  if (!dice) { toast(`${esc(a.name)}: <b>${a.flat}</b> ${esc(a.damageType)}`, 'roll', 4000, true); return; }
+  const m = /^(\d+)d(\d+)$/i.exec(dice);
+  const expr = m ? `${(crit ? 2 : 1) * +m[1]}d${m[2]}` : dice;
+  const r = rollExpr(`${expr}${a.flat ? (a.flat > 0 ? '+' : '-') + Math.abs(a.flat) : ''}`);
+  if (!r) return;
+  const detail = r.parts.filter((p) => p.rolls).map((p) => p.rolls.join(' + ')).join(' + ');
+  const line = `${a.name}${crit ? ' (critical)' : ''}: ${r.total} ${a.damageType} (${detail}${a.flat ? ' ' + sign(a.flat) : ''})`;
+  state.rolls.unshift(line); state.rolls = state.rolls.slice(0, 30);
+  toast(`${esc(a.name)}${crit ? ' critical' : ''}: <b>${r.total}</b> ${esc(a.damageType)} <span class="muted">(${esc(detail)}${a.flat ? ' ' + sign(a.flat) : ''})</span>`, 'roll', 5000, true);
+  const log = $('#rollLog'); if (log) log.innerHTML = rollLogHtml();
+}
+
+async function acDialog() {
+  const parts = D.acParts.map((p) => `<li>${esc(p.source)}: <b>${p.value}</b></li>`).join('');
+  const extra = [...(state.char.acBonuses || []).filter((b) => b.manual).map((b) => `<li>${esc(b.source)}: <b>${sign(b.value)}</b></li>`), ...(+state.char.adjust?.ac ? [`<li>Adjustment: <b>${sign(+state.char.adjust.ac)}</b></li>`] : []), ...(+state.char.play?.tempAdjust?.ac ? [`<li>Temporary: <b>${sign(+state.char.play.tempAdjust.ac)}</b></li>`] : [])].join('');
+  await ask(`Armor Class ${D.ac}`, `<ul class="changes">${parts}${extra}</ul>${D.acNotes.map((n) => `<p class="small warn-text">${esc(n)}</p>`).join('')}
+    <p class="small muted">Worked out from what you have equipped on the Gear tab. ${state.char.acBase && state.char.acSource !== 'calc' ? 'This character still uses the old sheet’s number.' : ''}</p>`);
+}
+
+function gearHtml() {
+  const c = state.char, lib = LB(), tables = Q.equipmentTables(lib);
+  const cur = c.currency || {};
+  const noTables = !tables.loaded ? '<div class="banner">Your saved library doesn’t include the Weapons, Armor, Adventuring Gear and Tools chapters yet. Load the DM database again (Menu → Load library) to get them.</div>' : '';
+  const acCheck = D.acCheck ? `<div class="banner">Armor Class: the old sheet said <b>${D.acCheck.oldSheet}</b>; from your equipped gear it works out at <b>${D.acCheck.calculated}</b>.
+    <div class="row" style="margin-top:6px"><button data-act="acCheck" data-keep="old">Keep ${D.acCheck.oldSheet}</button><button data-act="acCheck" data-keep="calc">Use ${D.acCheck.calculated}</button></div></div>` : '';
+  const coins = `<div class="card"><h3><span class="grow">Money</span><span class="small muted num">${gpText(Q.wealthGp(cur)) || '0 GP'} in all</span></h3><div class="coins">${I.COINS.map((k) => `<label><span>${k.toUpperCase()}</span><input type="number" inputmode="numeric" min="0" class="num" data-act="coin" data-coin="${k}" value="${+cur[k] || 0}"></label>`).join('')}</div>
+    <div class="row" style="margin-top:8px"><button data-act="gold" data-d="-1">Spend…</button><button data-act="gold" data-d="1">Receive…</button></div></div>`;
+  const items = (c.inventory || []).map((it) => ({ it, r: Q.resolveItem(lib, tables, it) }));
+  const wear = (r) => ['weapon', 'armor', 'shield'].includes(r.kind) || r.magic;
+  const line = ({ it, r }) => {
+    const bits = [];
+    if (r.kind === 'weapon' && r.rec) bits.push(`${r.rec.damage} ${r.rec.damageType}`, r.rec.mastery ? `mastery ${r.rec.mastery}` : '');
+    if (r.kind === 'armor' && r.rec) bits.push(`AC ${r.rec.base}${r.rec.dexCap ? ' + Dex' + (Number.isFinite(r.rec.dexCap) ? ` (max ${r.rec.dexCap})` : '') : ''}`);
+    if (r.kind === 'shield') bits.push(`AC +${(r.rec?.base || 2)}`);
+    if (r.bonus) bits.push(`${plus(r.bonus)} magic`);
+    if (r.magic) bits.push(r.magic.rarity);
+    const charge = it.chargesKey ? D.trackers.find((t) => t.key === it.chargesKey) : null;
+    if (charge) bits.push(`${charge.left}/${charge.max} charges`);
+    const detail = [
+      r.rec && r.rec.kind === 'weapon' ? `${r.rec.category} ${r.rec.ranged ? 'ranged' : 'melee'} weapon · ${r.rec.damage} ${r.rec.damageType}${r.rec.properties.length ? ' · ' + r.rec.properties.join(', ') : ''}${r.rec.mastery ? ' · Mastery: ' + r.rec.mastery : ''}` : '',
+      r.rec && r.rec.kind === 'armor' ? `${r.rec.category} armor · AC ${r.rec.base}${r.rec.dexCap ? ' + Dex' + (Number.isFinite(r.rec.dexCap) ? ` (max ${r.rec.dexCap})` : '') : ''}${r.rec.strength ? ` · Strength ${r.rec.strength}` : ''}${r.rec.stealthDisadvantage ? ' · Stealth Disadvantage' : ''}` : '',
+      r.magic ? `${r.magic.type} · ${r.magic.rarity}${r.magic.attunement ? ` · attunement ${r.magic.attunement === 'Required' ? 'required' : r.magic.attunement}` : ''}${it.base && it.base !== it.name ? ` · ${it.base}` : ''}` : '',
+      [r.unitWeight != null ? lb(r.unitWeight) + (it.qty > 1 ? ' each' : '') : '', r.rec?.cost != null ? gpText(r.rec.cost) : ''].filter(Boolean).join(' · '),
+      it.pack ? `From ${it.pack}` : '', it.custom ? 'Your own item (not in the database)' : '',
+    ].filter(Boolean);
+    const potion = r.magic && I.potionHealing(lib, it);
+    return `<details class="item ${it.equipped ? 'on' : ''}"><summary><span class="nm"><b>${esc(it.name)}</b>${it.qty > 1 ? ` <span class="num">× ${it.qty}</span>` : ''}<span class="sub">${esc(bits.filter(Boolean).join(' · '))}</span></span>
+      <span class="tags">${it.equipped ? '<span class="tag">equipped</span>' : ''}${r.needsAttunement ? `<span class="tag ${it.attuned ? '' : 'warn'}">${it.attuned ? 'attuned' : 'not attuned'}</span>` : ''}</span><span class="info" aria-hidden="true">i</span></summary>
+      <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text ? `<div class="txt">${esc(r.text)}</div>` : ''}
+      <div class="row wrap">
+        ${wear(r) ? `<button data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}">${it.equipped ? 'Unequip' : 'Equip'}</button>` : ''}
+        ${r.needsAttunement ? `<button data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}">${it.attuned ? 'End attunement' : 'Attune'}</button>` : ''}
+        ${potion ? `<button class="ok" data-act="itDrink" data-id="${esc(it.id)}">Drink (${esc(potion)})</button>` : r.magic?.consumable ? `<button data-act="itQty" data-id="${esc(it.id)}" data-d="-1">Use one</button>` : ''}
+        <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">−</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
+        <button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
+  };
+  const eq = items.filter((x) => x.it.equipped), carried = items.filter((x) => !x.it.equipped);
+  const att = D.attune, carry = D.carry;
+  const status = `<p class="small ${carry.over ? 'warn-text' : 'muted'}">Carrying ${carry.total} lb of ${carry.capacity} lb${carry.coins ? ` (coins ${Math.round(carry.coins / 50 * 10) / 10} lb)` : ''}${carry.over ? ': over your carrying capacity' : ''} · Attuned ${att.count} of ${att.limit}${att.over ? ' (over the limit)' : ''}</p>`;
+  const list = `<div class="card"><h3><span class="grow">Inventory</span><button class="primary" data-act="itAdd">Add item</button></h3>${status}
+    ${eq.length ? `<div class="cat">Equipped</div>${eq.map(line).join('')}` : ''}${carried.length ? `<div class="cat">Carried</div>${carried.map(line).join('')}` : ''}${items.length ? '' : '<p class="muted">Nothing yet.</p>'}</div>`;
+  return noTables + acCheck + attacksCardHtml() + list + coins;
+}
+
+async function addItemDialog() {
+  const lib = LB(), tables = Q.equipmentTables(lib);
+  let q = '', cat = 'all';
+  const pool = () => {
+    const out = [];
+    const want = (k) => cat === 'all' || cat === k;
+    if (want('weapon')) for (const w of tables.weapons.values()) out.push({ k: 'weapon', name: w.name, sub: `${w.category} ${w.ranged ? 'ranged' : 'melee'} · ${w.damage} ${w.damageType} · ${gpText(w.cost)}`, rec: w });
+    if (want('armor')) for (const a of tables.armor.values()) out.push({ k: 'armor', name: a.name, sub: `${a.category} · AC ${a.base}${a.dexCap ? ' + Dex' : ''} · ${gpText(a.cost)}`, rec: a });
+    if (want('gear')) for (const g of tables.gear.values()) out.push({ k: 'gear', name: g.name, sub: [lb(g.weight), gpText(g.cost)].filter(Boolean).join(' · '), rec: g });
+    if (want('tool')) for (const t of tables.tools.values()) out.push({ k: 'tool', name: t.name, sub: [t.group || '', lb(t.weight), gpText(t.cost)].filter(Boolean).join(' · '), rec: t });
+    if (want('magic')) for (const e of dedupe(lib.all('item').filter(allowed))) { const m = Q.magicInfo(e); out.push({ k: 'magic', name: e.name, sub: `${m.type} · ${m.rarity}${m.attunement ? ' · attunement' : ''}`, entry: e }); }
+    return out.filter((x) => !q || fold(x.name).includes(fold(q))).slice(0, 120);
+  };
+  const html = () => pool().map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}</span></span><span class="info" aria-hidden="true">i</span></summary>
+      <div class="txt">${esc(x.entry ? (x.entry.text || '') : (x.rec.text || [x.rec.properties?.join(', '), x.rec.mastery ? 'Mastery: ' + x.rec.mastery : '', x.rec.strength ? 'Strength ' + x.rec.strength : '', x.rec.stealthDisadvantage ? 'Stealth Disadvantage' : ''].filter(Boolean).join(' · ')))}</div>
+      <div class="row"><label class="small">Qty <input type="number" min="1" value="${x.rec?.kind === 'ammunition' ? x.rec.amount || 1 : 1}" data-qty="${i}" style="width:70px"></label><button type="button" class="primary" data-addit="${i}">Add</button>${x.rec?.cost ? `<button type="button" data-buy="${i}">Buy (${esc(gpText(x.rec.cost * (x.rec.kind === 'ammunition' ? x.rec.amount || 1 : 1)))})</button>` : ''}</div></details>`).join('') || '<p class="muted">No matches.</p>';
+  const cats = [['all', 'All'], ['weapon', 'Weapons'], ['armor', 'Armour'], ['gear', 'Gear'], ['tool', 'Tools'], ['magic', 'Magic items']];
+  let current = [];
+  const v = await ask('Add item', `<div class="seg" id="aiCats">${cats.map(([k, l]) => `<button type="button" data-cat="${k}" aria-pressed="${cat === k}">${l}</button>`).join('')}</div>
+    <input id="aiQ" type="search" placeholder="Search items" aria-label="Search items"><div id="aiList" class="choice" style="max-height:50vh;overflow:auto"></div>`,
+  [{ label: 'Your own item…', value: 'custom' }, { label: 'Done', value: null, kind: 'primary' }], {
+    onOpen: (body) => {
+      const redraw = () => { current = pool(); body.querySelector('#aiList').innerHTML = html(); };
+      redraw();
+      body.querySelector('#aiQ').addEventListener('input', (e) => { q = e.target.value; redraw(); });
+      body.querySelector('#aiCats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; cat = b.dataset.cat; body.querySelectorAll('[data-cat]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); redraw(); });
+    },
+    onBody: async (ev, finish) => {
+      const b = ev.target.closest('[data-addit],[data-buy]');
+      if (!b) return;
+      const i = +(b.dataset.addit ?? b.dataset.buy), x = current[i];
+      const qty = Math.max(1, +$(`#dlgBody [data-qty="${i}"]`)?.value || 1);
+      if (x.entry) { finish({ magic: x.entry, qty }); return; }
+      let next = CL();
+      if (b.dataset.buy !== undefined) {
+        const cost = (x.rec.cost || 0) * qty;
+        const paid = I.addGold(next, -cost);
+        if (paid.events.length) { toast(`Not enough money for ${esc(x.name)} (${gpText(cost)})`, 'warn'); return; }
+        next = paid.character;
+      }
+      await apply(I.addItem(next, LB(), { name: x.name, qty, from: b.dataset.buy !== undefined ? 'bought' : undefined }));
+      toast(`Added ${qty > 1 ? qty + ' × ' : ''}${esc(x.name)}`);
+    },
+  });
+  if (v === 'custom') return editItemDialog(null);
+  if (v && v.magic) return addMagicItem(v.magic, v.qty);
+}
+
+/** A magic item that is "Any Simple or Martial weapon" asks which weapon, and its +1/+2/+3 where that varies. */
+async function addMagicItem(entry, qty) {
+  const lib = LB(), tables = Q.equipmentTables(lib), m = Q.magicInfo(entry);
+  let base, bonus, name = entry.name;
+  const opts = Q.baseOptions(tables, m);
+  if (opts.length || m.variableBonus) {
+    const v = await ask(entry.name, `${opts.length ? `<label>Which ${m.baseChoices.kind === 'weapon' ? 'weapon' : 'armour'}? <select id="mbBase">${opts.map((o) => `<option>${esc(o.name)}</option>`).join('')}</select></label>` : ''}
+      ${m.variableBonus ? `<label>Bonus <select id="mbBonus"><option value="1">+1 (${esc((/(\w[\w ]*?) \(\+1\)/.exec(m.rarity) || [])[1] || '')})</option><option value="2">+2</option><option value="3">+3</option></select></label>` : ''}`,
+    [{ label: 'Cancel', value: null }, { label: 'Add', value: true, kind: 'primary' }]);
+    if (!v) return;
+    base = $('#mbBase')?.value; bonus = m.variableBonus ? +$('#mbBonus').value : undefined;
+    if (m.variableBonus) name = `${base || entry.name.replace(/,.*$/, '')} ${plus(bonus)}`;
+    else if (base) name = `${entry.name} (${base})`;
+  }
+  const r = I.addItem(CL(), lib, { name, entry: entry.name, base, bonus, qty });
+  await apply(r);
+  toast(`Added ${esc(name)}${r.events.some((e) => e.type === 'tracker') ? ' (charges tracked on Play)' : ''}`);
+}
+
+async function editItemDialog(id) {
+  const it = id ? CL().inventory.find((x) => x.id === id) : { name: '', qty: 1, notes: '', weight: '' };
+  if (!it) return;
+  const tables = Q.equipmentTables(LB());
+  const v = await ask(id ? `Edit ${it.name}` : 'Your own item', `<label>Name <input id="ieName" value="${esc(it.name)}"></label>
+    <div class="row"><label>Quantity <input id="ieQty" type="number" min="1" value="${it.qty || 1}" style="width:80px"></label><label>Weight each (lb) <input id="ieW" type="number" min="0" step="0.01" value="${it.weight ?? ''}" style="width:90px" placeholder="from table"></label><label>Magic bonus <select id="ieBonus"><option value="">none</option>${[1, 2, 3].map((n) => `<option value="${n}" ${+it.bonus === n ? 'selected' : ''}>+${n}</option>`).join('')}</select></label></div>
+    <label>Works as (weapon or armour from the tables) <select id="ieBase"><option value="">–</option>${[...tables.weapons.values(), ...tables.armor.values()].map((w) => `<option ${it.base === w.name ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select></label>
+    <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || '')}</textarea></label>`, [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }]);
+  if (!v) return;
+  const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim() };
+  if (!id) { await apply(I.addItem(CL(), LB(), { ...patch, custom: !Q.mundane(tables, patch.name) && !LB().find('item', patch.name) ? true : undefined })); return; }
+  await apply(I.updateItem(CL(), LB(), id, patch));
+}
+
+async function goldDialog(dir) {
+  const v = await ask(dir > 0 ? 'Receive money' : 'Spend money', `<div class="coins">${I.COINS.map((k) => `<label><span>${k.toUpperCase()}</span><input type="number" min="0" class="num" data-g="${k}" value="0"></label>`).join('')}</div>
+    <p class="small muted">${dir > 0 ? 'Added to your purse as these coins.' : 'Paid from your coins; change comes back as gold, silver and copper.'}</p>`, [{ label: 'Cancel', value: null }, { label: dir > 0 ? 'Receive' : 'Spend', value: true, kind: 'primary' }]);
+  if (!v) return;
+  const amt = Object.fromEntries(I.COINS.map((k) => [k, Math.max(0, +document.querySelector(`#dlgBody [data-g="${k}"]`)?.value || 0)]));
+  if (dir > 0) { const cur = { ...(CL().currency || {}) }; for (const k of I.COINS) cur[k] = (+cur[k] || 0) + amt[k]; await apply(I.setCurrency(CL(), cur)); return; }
+  const r = I.addGold(CL(), -Q.wealthGp(amt));
+  await apply(r);
+}
+
+async function startingEquipmentDialog(p, about, later) {
+  const lib = LB();
+  const opts = I.equipmentChoices(lib, p.source === 'background' ? 'background' : 'class', p.source === 'background' ? CL().background : p.cls);
+  if (!opts.length) { await apply({ character: L.completePending(CL(), p.id).character, events: [] }); return 'done'; }
+  const v = await ask(p.title, `<div class="choice">${opts.map((o) => `<details class="opt"><summary><span><b>Option ${o.label}</b> <span class="muted small" style="display:block">${esc(o.text)}</span></span><span class="info" aria-hidden="true">i</span></summary>
+      <ul class="small">${o.items.map((it) => `<li>${it.qty > 1 ? it.qty + ' × ' : ''}${esc(it.name)}${it.detail ? ` (${esc(it.detail)})` : ''}</li>`).join('')}${o.gp ? `<li>${o.gp} GP</li>` : ''}</ul>
+      <button type="button" class="primary" data-opt="${o.label}">Take option ${o.label}</button></details>`).join('')}</div><p class="small muted">Packs are opened into their contents. Armour, a Shield and weapons from your class are put on for you.</p>`, later,
+  { onBody: (ev, finish) => { const b = ev.target.closest('[data-opt]'); if (b) finish('opt:' + b.dataset.opt); } });
+  if (!v || !v.startsWith('opt:')) return v || 'later';
+  const r = L.chooseStartingEquipment(CL(), lib, p.id, v.slice(4));
+  await apply({ character: r.character, events: [] }, { snapshot: `Before ${p.title}` });
+  toast(`${r.added.length} item${r.added.length === 1 ? '' : 's'}${r.gp ? ` and ${r.gp} GP` : ''} added`, '', 4500);
+  return 'done';
 }
 
 /* ---------- building a character from scratch ---------- */
@@ -1103,7 +1321,7 @@ function parseLibraryFile(text) {
     payload = JSON.parse(m[1]);
   }
   if (!Array.isArray(payload.entries)) throw new Error('This file is not a DM database export');
-  return { entries: payload.entries.filter((e) => e && PLAYER_TYPES.has(e.type)), exportedAt: payload.exportedAt || null };
+  return { entries: payload.entries.filter(keepForPlayers), exportedAt: payload.exportedAt || null };
 }
 
 async function loadLibrary() {

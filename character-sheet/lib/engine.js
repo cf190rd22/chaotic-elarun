@@ -11,6 +11,7 @@ import {
   tableSlots, pactSlots, classColumns, speciesSpeed,
 } from './library.js';
 import { evaluate } from './formula.js';
+import { itemScoreEffects, armorClass, weaponAttacks, encumbrance, attunement } from './equipment.js';
 
 export const ownedKey = (type, name) => type + '|' + fold(name).trim();
 
@@ -70,12 +71,14 @@ export function derive(c, lib) {
 
   /* ----- ability scores ----- */
   const scores = {}, mods = {}, scoreParts = {};
+  const gear = itemScoreEffects(c, lib);   // items that set a score (Gauntlets of Ogre Power) or add to saves
   for (const ab of ABILITIES) {
     const base = +((c.abilities?.base || {})[ab]) || 10;
     const bonuses = (c.abilities?.bonuses || []).filter((b) => b.ab === ab);
     scores[ab] = base + sum(bonuses.map((b) => b.value));
+    if (gear.set[ab] && gear.set[ab] > scores[ab]) scores[ab] = gear.set[ab];
     mods[ab] = abilityMod(scores[ab]);
-    scoreParts[ab] = { base, bonuses };
+    scoreParts[ab] = { base, bonuses, setBy: gear.set[ab] && gear.set[ab] === scores[ab] ? gear.set[ab] : null };
   }
 
   /* ----- features (names used for rules such as Jack of All Trades) ----- */
@@ -96,7 +99,7 @@ export function derive(c, lib) {
   const saves = {};
   for (const ab of ABILITIES) {
     const prof = saveProfs.has(ab);
-    saves[ab] = { prof, bonus: mods[ab] + (prof ? pb : 0) + (+((adj.saves || {})[ab]) || 0) + (+adj.allSaves || 0) + d20 };
+    saves[ab] = { prof, bonus: mods[ab] + (prof ? pb : 0) + (+((adj.saves || {})[ab]) || 0) + (+adj.allSaves || 0) + sum(gear.saveBonus.map((b) => b.value)) + d20 };
   }
 
   /* ----- skills and passives ----- */
@@ -167,9 +170,24 @@ export function derive(c, lib) {
 
   /* ----- other numbers ----- */
   const initiative = mods.DEX + (hasFeat(/^alert$/i) ? pb : 0) + (+adj.initiative || 0) + d20;
-  const speed = Math.max(0, (speciesSpeed(species) || +c.speedBase || 30) + (+adj.speed || 0) - 5 * exhaustion);
-  const ac = (+c.acBase || 10 + mods.DEX) + sum((c.acBonuses || []).map((b) => b.value)) + (+adj.ac || 0);
   const columns = Object.fromEntries(classes.map((k) => [k.cls, classColumns(k.entry, k.level)]));
+
+  /* ----- equipment: Armor Class, attacks, weight, attunement ----- */
+  const featNames = feats.map((f) => f.name.replace(/\s*\([^)]*\)\s*$/, ''));
+  const gctx = { mods, scores, pb, d20, adj, resolved: gear.resolved, featureTexts: features, featNames, proficiencies: c.proficiencies || {},
+    masteries: (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || '')).map((f) => f.name),
+    martialArtsDie: Object.values(columns).map((cols) => Object.entries(cols).find(([h]) => /martial arts/i.test(h))?.[1]).find(Boolean) || null };
+  const acCalc = armorClass(c, lib, gctx);
+  const manualAc = sum((c.acBonuses || []).filter((b) => b.manual).map((b) => b.value));
+  // A character from the old sheet keeps its old Armor Class until the player picks which number is right.
+  const acOld = c.acBase ? +c.acBase + sum((c.acBonuses || []).filter((b) => !b.manual).map((b) => b.value)) : null;
+  const useOld = acOld !== null && c.acSource !== 'calc';
+  const ac = (useOld ? acOld : acCalc.ac) + manualAc + (+adj.ac || 0);
+  const acCheck = useOld && c.acSource !== 'old' && acOld !== acCalc.ac ? { oldSheet: acOld, calculated: acCalc.ac } : null;
+  const attacks = weaponAttacks(c, lib, gctx);
+  const carry = encumbrance(c, gear.resolved, scores);
+  const attune = attunement(gear.resolved);
+  const speed = Math.max(0, (speciesSpeed(species) || +c.speedBase || 30) + (+adj.speed || 0) - 5 * exhaustion - (acCalc.heavySpeedPenalty && !useOld ? 10 : 0));
 
   /* ----- trackers ----- */
   const levelOf = Object.fromEntries(classes.map((k) => [k.cls, k.level]));
@@ -189,6 +207,8 @@ export function derive(c, lib) {
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
     hpMax, hpLevels, hpCheck, hitDice, exhaustion, d20Penalty: d20, casting, slots, pact, initiative, speed, ac, columns,
+    acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: useOld ? [] : acCalc.notes, acCheck, armor: acCalc.armor, shield: acCalc.shield,
+    attacks, carry, attune, itemSaves: gear.saveBonus,
     features: features.map(({ text, ...f }) => f), trackers, missing,
   };
 }

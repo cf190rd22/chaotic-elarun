@@ -1,0 +1,184 @@
+/* Changing a character's inventory and coins. Like the other modules, every function returns a new
+   character ({ character, events }) and never changes the one it was given. Items name what they
+   are; their numbers come from the DM database (see equipment.js). */
+import { equipmentTables, resolveItem, magicInfo, mundane, startingOptions, equipmentText, listItems, wealthGp, COIN } from './equipment.js';
+import { fold } from './text.js';
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const newId = () => 'i-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+export const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'];
+
+/** A new inventory item. fields: { name, entry?, base?, bonus?, qty?, equipped?, attuned?, weight?, notes?, custom?, from?, origin?, levelIndex? } */
+export function makeItem(fields) {
+  const it = { id: newId(), name: String(fields.name || 'Item').trim(), qty: Math.max(1, +fields.qty || 1), equipped: !!fields.equipped, attuned: !!fields.attuned };
+  for (const k of ['entry', 'base', 'bonus', 'weight', 'notes', 'custom', 'from', 'origin', 'levelIndex', 'pack', 'chargesKey']) if (fields[k] !== undefined && fields[k] !== null && fields[k] !== '') it[k] = fields[k];
+  return it;
+}
+
+/** A charges tracker for a magic item that has charges ("This wand has 7 charges… regains 1d6 + 1 expended charges daily at dawn"). */
+function chargesTracker(it, magic) {
+  if (!magic?.charges?.max) return null;
+  return { key: 'item:' + it.id, label: `${it.name}: charges`, type: magic.charges.max > 12 ? 'pool' : 'boxes', max: magic.charges.max, maxFormula: null,
+    reset: magic.charges.reset || 'dawn', minLevel: null, maxLevel: null, levelFrom: null, category: null, auto: true, item: it.id,
+    note: magic.charges.regain ? `regains ${magic.charges.regain} at ${magic.charges.reset === 'long' ? 'a long rest' : 'dawn'}` : '' };
+}
+
+/** Add an item (several when qty is given for a stack). Magic items with charges get a tracker. */
+export function addItem(c, lib, fields) {
+  const next = clone(c);
+  next.inventory = next.inventory || [];
+  const tables = equipmentTables(lib);
+  // Same plain item already carried (and not magic, not equipped): add to the stack.
+  const same = !fields.entry && !fields.custom && !fields.base && !fields.bonus && !fields.pack && next.inventory.find((x) => fold(x.name) === fold(fields.name) && !x.entry && !x.custom && !x.pack && x.origin === fields.origin && x.levelIndex === fields.levelIndex);
+  const r0 = resolveItem(lib, tables, fields);
+  if (same && r0.kind !== 'weapon' && r0.kind !== 'armor' && r0.kind !== 'shield') { same.qty += Math.max(1, +fields.qty || 1); return { character: next, item: same, events: [] }; }
+  const it = makeItem(fields);
+  next.inventory.push(it);
+  const r = resolveItem(lib, tables, it);
+  const events = [];
+  const tr = chargesTracker(it, r.magic);
+  if (tr) {
+    next.trackers = [...(next.trackers || []), { ...tr, ...(it.origin ? { origin: it.origin } : {}), ...(it.levelIndex !== undefined ? { levelIndex: it.levelIndex } : {}) }];
+    it.chargesKey = tr.key;
+    events.push({ type: 'tracker', label: tr.label });
+  }
+  return { character: next, item: it, events };
+}
+
+/** Remove an item, its charges tracker with it. */
+export function removeItem(c, id) {
+  const next = clone(c);
+  const it = (next.inventory || []).find((x) => x.id === id);
+  if (!it) return { character: c, events: [] };
+  next.inventory = next.inventory.filter((x) => x.id !== id);
+  if (it.chargesKey && String(it.chargesKey).startsWith('item:')) {
+    next.trackers = (next.trackers || []).filter((t) => t.key !== it.chargesKey);
+    if (next.play?.trackerUsed) delete next.play.trackerUsed[it.chargesKey];
+  }
+  return { character: next, events: [] };
+}
+
+/**
+ * Change an item: { qty, equipped, attuned, notes, name, base, bonus, weight }. Putting on armour takes off other
+ * armour; taking up a Shield puts down another. Attuning past the limit of three is allowed but reported.
+ */
+export function updateItem(c, lib, id, patch) {
+  const next = clone(c);
+  const it = (next.inventory || []).find((x) => x.id === id);
+  if (!it) return { character: c, events: [] };
+  const events = [];
+  const tables = equipmentTables(lib);
+  if (patch.equipped === true) {
+    const kind = resolveItem(lib, tables, it).kind;
+    if (kind === 'armor' || kind === 'shield') for (const o of next.inventory) if (o !== it && o.equipped && resolveItem(lib, tables, o).kind === kind) { o.equipped = false; events.push({ type: 'unequipped', name: o.name }); }
+  }
+  if (patch.attuned === true) {
+    const count = next.inventory.filter((o) => o !== it && o.attuned && resolveItem(lib, tables, o).needsAttunement).length;
+    if (count >= 3) events.push({ type: 'blocked', reason: 'that makes more than three attuned items (the usual limit)' });
+  }
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === 'qty') it.qty = Math.max(0, Math.floor(+v || 0));
+    else if (v === '' || v === null || v === undefined) delete it[k];
+    else it[k] = v;
+  }
+  if (it.qty === 0) return { ...removeItem(next, id), events: [...events, { type: 'usedUp', name: it.name }] };
+  return { character: next, events };
+}
+
+/** Set coins: { pp, gp, ep, sp, cp } (only those given change). */
+export function setCurrency(c, coins) {
+  const next = clone(c);
+  next.currency = { ...(next.currency || {}) };
+  for (const k of COINS) if (coins[k] !== undefined) next.currency[k] = Math.max(0, Math.floor(+coins[k] || 0));
+  return { character: next, events: [] };
+}
+
+/** Add (or with a negative amount, spend) gold pieces; spending breaks larger coins only as far as needed. */
+export function addGold(c, gp) {
+  const next = clone(c);
+  const cur = { ...(next.currency || {}) };
+  if (gp >= 0) cur.gp = (+cur.gp || 0) + gp;
+  else {
+    let owe = Math.round(-gp * 100);   // in copper
+    const total = Math.round(wealthGp(cur) * 100);
+    if (owe > total) return { character: c, events: [{ type: 'blocked', reason: 'not enough money' }] };
+    for (const k of ['cp', 'sp', 'ep', 'gp', 'pp']) {
+      const v = Math.round(COIN[k] * 100), have = +cur[k] || 0;
+      const use = Math.min(have, Math.ceil(owe / v));
+      cur[k] = have - use; owe -= use * v;
+      if (owe <= 0) break;
+    }
+    // Change comes back in copper, silver and gold.
+    let change = -owe;
+    for (const k of ['gp', 'sp', 'cp']) { const v = Math.round(COIN[k] * 100); const n = Math.floor(change / v); if (n) { cur[k] = (+cur[k] || 0) + n; change -= n * v; } }
+  }
+  next.currency = cur;
+  return { character: next, events: [] };
+}
+
+/* ---------- starting equipment ---------- */
+
+/** The A / B (/ C) choices of a class or background. */
+/** The table's name ("Arrows" for "Arrow"), but not a table-style inversion ("Clothes, Traveler’s"): keep what the kit says then. */
+const shownName = (rec, listed) => (rec && !rec.name.includes(',') ? rec.name : listed);
+
+export function equipmentChoices(lib, type, name) {
+  return startingOptions(equipmentText(lib, type, name));
+}
+
+/**
+ * Take one starting-equipment option: its items (packs opened into their contents, "Gaming Set (same as
+ * above)" read from the tool the character chose) and its gold. tag: { origin } or { levelIndex }.
+ */
+export function takeStartingEquipment(c, lib, option, tag = {}, picks = {}) {
+  let next = clone(c);
+  const tables = equipmentTables(lib);
+  const added = [];
+  const tools = next.proficiencies?.tools || [];
+  for (const it of option.items) {
+    let name = it.name, detail = it.detail, qty = it.qty;
+    // "Gaming Set (same as above)", "Musical Instrument of your choice", "Artisan’s Tools or Musical Instrument chosen for the tool proficiency above"
+    const generic = /^(gaming set|musical instrument|artisan[’']s tools)/i.exec(name);
+    if (generic) {
+      const chosen = picks[name] || tools.find((t) => { const r = mundane(tables, t); return r && r.kind === 'tool' && (r.group ? fold(r.group).startsWith(fold(generic[1]).slice(0, 6)) : /artisan/i.test(generic[1]) && /(tools|supplies|utensils)$/i.test(t)); });
+      if (chosen) { name = chosen; detail = ''; } else { name = name.replace(/\s+(of your choice|or .*|chosen .*)$/i, ''); detail = detail || 'your choice'; }
+    }
+    // "Druidic Focus (Quarterstaff)", "Arcane Focus (Quarterstaff)": the focus is that weapon.
+    if (detail && mundane(tables, detail)?.kind === 'weapon') { name = mundane(tables, detail).name; detail = it.name + ' focus'; }
+    else if (detail && /focus|symbol/i.test(name) && mundane(tables, `${name} (${detail})`)) { name = mundane(tables, `${name} (${detail})`).name; detail = ''; }
+    const pack = tables.packs.get(fold(name).replace(/[’'`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim());
+    if (pack) {
+      for (const p of pack) {
+        const nm = shownName(mundane(tables, p.name), p.name);
+        const r = addItem(next, lib, { name: nm, qty: p.qty * qty, pack: name, ...tag });
+        next = r.character; added.push(`${p.qty * qty > 1 ? p.qty * qty + ' × ' : ''}${nm}`);
+      }
+      continue;
+    }
+    const plainName = shownName(mundane(tables, name), name);
+    const r = addItem(next, lib, { name: plainName, qty, notes: detail || undefined, ...tag });
+    next = r.character; added.push(`${qty > 1 ? qty + ' × ' : ''}${plainName}${detail ? ` (${detail})` : ''}`);
+  }
+  if (option.gp) next = addGold(next, option.gp).character;
+  // Put on the first armour, Shield and weapons from the class kit.
+  for (const kind of ['armor', 'shield']) {
+    const first = next.inventory.find((x) => !x.equipped && Object.entries(tag).every(([k, v]) => x[k] === v) && resolveItem(lib, tables, x).kind === kind);
+    if (first && !next.inventory.some((x) => x.equipped && resolveItem(lib, tables, x).kind === kind)) first.equipped = true;
+  }
+  // Weapons from the class kit go in hand; a background's only when nothing else is.
+  const isWeapon = (x) => resolveItem(lib, tables, x).kind === 'weapon';
+  if (tag.origin === undefined || !next.inventory.some((x) => x.equipped && isWeapon(x)))
+    for (const x of next.inventory) if (Object.entries(tag).every(([k, v]) => x[k] === v) && isWeapon(x)) x.equipped = true;
+  return { character: next, added, gp: option.gp };
+}
+
+/* ---------- consumables ---------- */
+
+/** Healing a potion gives: "regain 2d4 + 2 Hit Points". */
+export function potionHealing(lib, it) {
+  const r = resolveItem(lib, equipmentTables(lib), it);
+  const m = /regains? (\d+d\d+(?:\s*\+\s*\d+)?) Hit Points/i.exec(r.text || '');
+  return m ? m[1].replace(/\s+/g, '') : null;
+}
+
+export { magicInfo, listItems };

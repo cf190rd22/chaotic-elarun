@@ -148,8 +148,14 @@ export function removeOrigin(c, origin) {
   next.spells = (next.spells || []).filter(keep);
   next.trackers = (next.trackers || []).filter(keep);
   if (next.custom) next.custom.features = (next.custom.features || []).filter(keep);
+  if (next.inventory) {
+    const gone = next.inventory.filter((x) => !keep(x)).map((x) => x.chargesKey).filter(Boolean);
+    next.inventory = next.inventory.filter(keep);
+    next.trackers = next.trackers.filter((t) => !gone.includes(t.key));
+  }
   next.pending = (next.pending || []).filter((p) => p.origin !== origin || p.build);
   const o = (next.origins || {})[origin] || {};
+  if (o.gp) next.currency = { ...(next.currency || {}), gp: Math.max(0, (+(next.currency || {}).gp || 0) - o.gp) };
   for (const s of o.expertise || []) if (next.proficiencies.skills[s] === 2) next.proficiencies.skills[s] = 1;
   for (const s of o.skills || []) if (next.proficiencies.skills[s] === 1) delete next.proficiencies.skills[s];
   for (const k of ['tools', 'languages']) {
@@ -204,6 +210,7 @@ export function chooseBackground(c, lib, name, increases = []) {
       if (t) next.trackers.push(t);
     }
   }
+  if (f.Equipment) pending.push({ ...base, kind: 'equipment', source: 'background', title: `${e.name}: starting equipment`, feature: 'Equipment', text: f.Equipment });
   const withIds = pending.map((p) => ({ id: newId(), ...p }));
   next.pending = [...next.pending, ...withIds];
   return { character: next, pending: withIds, feat: featName || null };

@@ -13,6 +13,8 @@ import { addLevel, removeLastLevel } from './character.js';
 import { tableRow } from './library.js';
 import { fold, isTitleCaseName, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
+import { equipmentText, equipmentTables } from './equipment.js';
+import { equipmentChoices, takeStartingEquipment } from './inventory.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const newId = () => 'p-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -299,7 +301,7 @@ export function choicesForLevel(c, lib, i, before, after) {
       out.push({ ...base, kind: 'expertise', title: 'Expertise', feature: f.name, text: f.text, count: num(m?.[1]) || 2 });
     } else if (/mastery properties of (\w+) kinds? of/i.test(f.text)) {
       const k = num(/mastery properties of (\w+) kinds? of/i.exec(f.text)[1]) || 1;
-      out.push({ ...base, kind: 'choice', title: `${f.name}: choose ${k} kinds of weapon`, feature: f.name, text: f.text, count: k, what: 'weapon mastery', options: null, optionsFeature: null });
+      out.push({ ...base, kind: 'choice', title: `${f.name}: choose ${k} kinds of weapon`, feature: f.name, text: f.text, count: k, what: 'weapon mastery', options: masteryOptions(lib), optionsFeature: null });
     } else {
       const ch = readChoice(f.text);
       const sp = ch && spellPick(f.text, ch, cls);
@@ -339,7 +341,7 @@ export function choicesForLevel(c, lib, i, before, after) {
     const it = (ce?.sections || []).flatMap((s) => s.items || []).find((x) => fold(x.name).includes(word) || fold(h).includes(fold(x.name)));
     const opts = optionsFor(ce, h) || optionsFor(se, h);
     const isNew = feats.some((f) => fold(f.name).includes(word));
-    out.push({ ...base, kind: 'choice', title: isNew ? `${h}: choose ${d}` : `${h}: ${d} more`, feature: it ? it.name : h, text: it ? it.text : '', count: d, what: h, options: opts?.options || null, optionsFeature: opts?.feature || null });
+    out.push({ ...base, kind: 'choice', title: isNew ? `${h}: choose ${d}` : `${h}: ${d} more`, feature: it ? it.name : h, text: it ? it.text : '', count: d, what: h, options: opts?.options || (/mastery/i.test(h) ? masteryOptions(lib) : null), optionsFeature: opts?.feature || null });
   }
   if (spells.cantrips || spells.prepared) {
     const parts = [spells.cantrips ? `${spells.cantrips} cantrip${spells.cantrips > 1 ? 's' : ''}` : '', spells.prepared ? `${spells.prepared} spell${spells.prepared > 1 ? 's' : ''}` : ''].filter(Boolean);
@@ -424,6 +426,8 @@ export function levelUp(c, lib, cls, hp = { method: 'avg' }) {
     next.levels[i].choices = { ...(next.levels[i].choices || {}), grants };
     for (const p of tr.pending) if (!pending.some((q) => q.kind === p.kind && q.kind === 'skills')) pending.push({ id: newId(), levelIndex: i, cls, classLevel: 1, ...p });
     res.summary.grants = grants;
+    // A new character's first class brings its starting equipment (a multiclass doesn't).
+    if (i === 0 && equipmentText(lib, 'class', cls)) pending.push({ id: newId(), levelIndex: 0, cls, classLevel: 1, kind: 'equipment', source: 'class', title: `${cls}: starting equipment`, feature: 'Starting Equipment', text: equipmentText(lib, 'class', cls) });
   }
   next.pending = [...(next.pending || []).filter((q) => !(q.build && q.kind === 'class0')), ...pending];
   const colT = columnTrackers(next, lib, after, i);
@@ -463,6 +467,12 @@ function undoLevelExtras(next, i, choices = {}) {
     if (drop.size) next.proficiencies[k] = (next.proficiencies[k] || []).filter((x) => !drop.has(fold(x)));
   }
   if (choices.subclass && next.subclasses[choices.subclass.cls] === choices.subclass.name) delete next.subclasses[choices.subclass.cls];
+  if (next.inventory) {
+    const gone = next.inventory.filter((x) => !keep(x)).map((x) => x.chargesKey).filter(Boolean);
+    next.inventory = next.inventory.filter(keep);
+    next.trackers = (next.trackers || []).filter((t) => !gone.includes(t.key));
+  }
+  if (choices.coins) next.currency = { ...(next.currency || {}), gp: Math.max(0, (+(next.currency || {}).gp || 0) - choices.coins) };
 }
 
 /** Level down: remove the last level and everything it brought (its choices, feats, ability increases, trackers). */
@@ -478,6 +488,7 @@ export function levelDown(c, lib) {
     ...((last.choices || {}).expertise || []).map((s) => 'Expertise: ' + s),
     ...((last.choices || {}).skills || []).map((s) => 'Skill: ' + s),
     ...['armor', 'weapons', 'tools'].flatMap((k) => (((last.choices || {}).grants || {})[k] || []).map((x) => 'Proficiency: ' + x)),
+    ...((c.inventory || []).some((x) => x.levelIndex === i) ? [`Starting equipment (${(c.inventory || []).filter((x) => x.levelIndex === i).length} items${(last.choices || {}).coins ? `, ${last.choices.coins} GP` : ''})`] : []),
     ...((last.choices || {}).tools || []).map((x) => 'Tool: ' + x),
     ...((last.choices || {}).subclass ? ['Subclass: ' + last.choices.subclass.name] : []),
   ];
@@ -502,6 +513,12 @@ function takePending(c, id) {
   const lv = p.levelIndex === null || p.levelIndex === undefined ? null : next.levels[p.levelIndex];
   if (lv) lv.choices = lv.choices || {};
   return { next, p, lv };
+}
+
+/** Weapons to pick for Weapon Mastery, from the database's weapons table, with their mastery property. */
+export function masteryOptions(lib) {
+  const list = [...equipmentTables(lib).weapons.values()].filter((w) => w.mastery);
+  return list.length ? list.map((w) => ({ name: w.name, text: `${w.category} ${w.ranged ? 'ranged' : 'melee'} weapon, ${w.damage} ${w.damageType}${w.properties.length ? ' · ' + w.properties.join(', ') : ''}`, cost: `Mastery: ${w.mastery}` })) : null;
 }
 
 /** Remember what a choice added: on its level (undone by a level down) or on its origin (background, species), so
@@ -657,6 +674,21 @@ export function chooseCastAbility(c, id, ab) {
   next.castAbility = { ...(next.castAbility || {}), [p.feature]: ab };
   if (lv) lv.choices[p.feature + ' ability'] = [ab];
   return { character: next };
+}
+
+/** Take one of the starting-equipment options (label 'A', 'B', 'C') of a class or background. */
+export function chooseStartingEquipment(c, lib, id, label, picks = {}) {
+  const { next, p } = takePending(c, id);
+  const type = p.source === 'background' ? 'background' : 'class';
+  const opts = equipmentChoices(lib, type, type === 'class' ? p.cls : next.background);
+  const opt = opts.find((o) => o.label === label);
+  if (!opt) throw new Error('No such option');
+  const tag = p.origin ? { origin: p.origin } : { levelIndex: p.levelIndex };
+  const r = takeStartingEquipment(next, lib, opt, tag, picks);
+  const out = r.character;
+  if (p.origin) { out.origins = out.origins || {}; out.origins[p.origin] = { ...(out.origins[p.origin] || {}), gp: ((out.origins[p.origin] || {}).gp || 0) + (opt.gp || 0) }; }
+  else if (out.levels[p.levelIndex]) out.levels[p.levelIndex].choices = { ...(out.levels[p.levelIndex].choices || {}), coins: opt.gp || 0 };
+  return { character: out, added: r.added, gp: opt.gp };
 }
 
 /** Mark a choice done without recording anything else (spells are added through the spell list). */

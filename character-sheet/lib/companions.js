@@ -197,6 +197,12 @@ export function wildShapeLimits(lib, d) {
     const m = /^(\d+)\t(\d+)\t([\d/]+)\t(Yes|No)/i.exec(line);
     if (m && +m[1] <= k.level) best = { known: +m[2], maxCr: m[3].includes('/') ? +m[3].split('/')[0] / +m[3].split('/')[1] : +m[3], fly: /yes/i.test(m[4]) };
   }
+  // A subclass that raises it: "The maximum Challenge Rating for the form equals your Druid level divided by 3" (Circle Forms).
+  const sub = k.subclass ? lib.find('subclass', k.subclass) : null;
+  for (const f of sub ? featuresUpTo(sub, k.level) : []) {
+    const m = /maximum Challenge Rating for the form equals your Druid level divided by (\d)/i.exec(f.text || '');
+    if (m && best) best = { ...best, maxCr: Math.max(best.maxCr, Math.floor(k.level / +m[1])), rule: f.name };
+  }
   return best;
 }
 

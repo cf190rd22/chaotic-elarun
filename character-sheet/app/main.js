@@ -8,6 +8,7 @@ import * as Q from '../lib/equipment.js';
 import * as I from '../lib/inventory.js';
 import * as C from '../lib/companions.js';
 import * as S from '../lib/statblock.js';
+import * as X from '../lib/export.js';
 import { derive, resolve } from '../lib/engine.js';
 import * as P from '../lib/play.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel } from '../lib/spells.js';
@@ -18,7 +19,7 @@ import { fold } from '../lib/text.js';
 
 const CONDITIONS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious'];
 
-const state = { lib: null, libInfo: null, chars: [], char: null, tab: 'play', mode: 'normal', rolls: [], savedAt: null };
+const state = { dm: false, lib: null, libInfo: null, chars: [], char: null, tab: 'play', mode: 'normal', rolls: [], savedAt: null };
 
 /* ---------- small helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -355,7 +356,9 @@ function renderEmpty() {
   $('#charLine').textContent = '';
   $('#vitals').innerHTML = '';
   $('#tabs').innerHTML = '';
-  const step1 = state.lib ? `<p>✓ Library loaded: ${state.lib.all().length} entries${state.libInfo?.exportedAt ? ` (exported ${dateTime(state.libInfo.exportedAt)})` : ''}.</p>` : '<p><b>1.</b> Load your DM database (a saved copy of the D&amp;D Reference app, or its JSON export). It is only read, never changed.</p><button class="primary" data-act="loadLib">Load library</button>';
+  const step1 = state.lib ? `<p>✓ Library loaded: ${state.lib.all().length} entries${state.libInfo?.exportedAt ? ` (${state.libInfo.fromDm ? 'from your DM, ' : ''}exported ${dateTime(state.libInfo.exportedAt)})` : ''}.</p>`
+    : `<p><b>Players:</b> open the file your DM sent you. It has your character and everything your sheet needs.</p><button class="primary" data-act="import">Open a file from your DM</button>
+       <p class="small muted" style="margin-top:14px"><b>DM:</b> load your DM database (a saved copy of the D&amp;D Reference app, or its JSON export). It is only read, never changed.</p><button data-act="dmLoad">Load DM database</button>`;
   const step2 = state.lib ? (state.chars.length ? `<p><b>2.</b> Choose a character.</p><button class="primary" data-act="characters">Characters</button>` : '<p><b>2.</b> Build a new character, or import one: a file from the old sheet (for example <code>lemmy.json</code>) or one saved from this sheet.</p><div class="row"><button class="primary" data-act="newChar">New character</button><button data-act="import">Import character</button></div>') : '';
   $('#main').innerHTML = `<div class="empty"><h2>Character Sheet</h2><div class="card">${step1}${step2}</div></div>`;
   $('#main').style.display = 'block';
@@ -379,6 +382,7 @@ async function onClick(ev) {
     case 'menu': return openMenu();
     case 'characters': return openCharacters();
     case 'loadLib': return loadLibrary();
+    case 'dmLoad': { await setDmMode(true); return loadLibrary(); }
     case 'import': return importCharacter();
     case 'newChar': return newCharacterDialog();
     case 'resolveAll': return resolveAll();
@@ -609,10 +613,13 @@ async function openMenu() {
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="levelUp" ${state.char ? '' : 'disabled'}>Level up</button>
     <button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? '' : 'disabled'}>Level down</button>
-    <button type="button" data-m="import">Import character</button>
+    <button type="button" data-m="import">Open a file from your DM <span class="muted small">(or an old sheet's file)</span></button>
     <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
-    <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save character file</button>
-    <button type="button" data-m="loadLib">Load library${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>
+    <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
+    ${state.dm ? `<div class="cat">DM</div>
+    <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
+    <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>` : ''}
+    <button type="button" data-m="dm">DM mode: ${state.dm ? 'on' : 'off'}</button>
     <button type="button" data-m="theme">${theme === 'dark' ? 'Light' : 'Dark'} theme</button>
     </div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`,
   [{ label: 'Close', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-m]'); if (b) finish(b.dataset.m); } });
@@ -624,6 +631,8 @@ async function openMenu() {
   if (v === 'history') return openHistory();
   if (v === 'export') return exportCharacter();
   if (v === 'loadLib') return loadLibrary();
+  if (v === 'dmExport') return exportForPlayerDialog();
+  if (v === 'dm') return setDmMode(!state.dm);
   if (v === 'theme') { const t = theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('elarun.sheet.theme', t); } catch { /* blocked */ } }
 }
 
@@ -1351,6 +1360,85 @@ async function editCompanionDialog(id) {
   await apply(C.updateCompanion(CL(), id, { nickname: $('#ceNick').value.trim(), kind: $('#ceKind').value, hpMax: $('#ceMax').value === '' ? null : Math.max(1, +$('#ceMax').value), notes: $('#ceNotes').value.trim() }));
 }
 
+/* ---------- DM mode: export for a player ---------- */
+function downloadJson(obj, name) {
+  const blob = new Blob([JSON.stringify(obj)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+const kb = (n) => n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`;
+const TYPE_LABEL = { class: 'classes', subclass: 'subclasses', species: 'species', background: 'backgrounds', feat: 'feats', spell: 'spells', item: 'magic items', monster: 'stat blocks', other: 'equipment tables' };
+
+async function exportForPlayerDialog() {
+  const c = CL(), lib = LB();
+  const saved = c.dmExport || {};
+  let sources = saved.sources || X.defaultSources(c, lib);
+  let monsters = [...(saved.monsters || [])];
+  let formsFrom = saved.formsFrom || 'all';
+  let includeCharacter = true;
+  const books = X.librarySources(lib).filter((s) => s.player > 0);
+  const isDruid = (c.levels || []).some((l) => /^druid$/i.test(l.cls));
+  const monsterPool = lib.all('monster');
+  const body = `<p class="small muted">Makes one file for ${esc(c.name)}'s player: the character and only the parts of your database they can use or pick later. Your database isn't changed.</p>
+    <div class="seg" id="exWhat"><button type="button" data-what="all" aria-pressed="true">Character and library</button><button type="button" data-what="lib" aria-pressed="false">Library update only</button></div>
+    <p class="small muted" id="exWhatNote">Use this the first time, or to replace their character with yours.</p>
+    <div class="cat">Books</div><div class="choice ex-books">${books.map((b) => `<label class="row"><input type="checkbox" data-src="${esc(b.source)}" ${sources.some((s) => fold(s) === fold(b.source)) ? 'checked' : ''}> <span class="grow">${esc(b.source)}</span> <span class="muted small num">${b.player}</span></label>`).join('')}</div>
+    ${isDruid ? `<div class="cat">Wild Shape</div><label class="row small"><input type="checkbox" id="exMM" ${formsFrom === 'mm' ? 'checked' : ''}> Beasts from the Monster Manual only</label>` : ''}
+    <div class="cat">Extra stat blocks (companions)</div><div id="exChips" class="row wrap"></div>
+    <input id="exQ" type="search" placeholder="Search stat blocks to add" aria-label="Search stat blocks to add"><div id="exHits" class="choice"></div>
+    <div class="banner" id="exSum" style="margin-top:10px">Working out…</div>`;
+  let timer = null, hits = [];
+  const opts = () => ({ sources, monsters, formsFrom, includeCharacter });
+  const v = await ask(`Export for a player: ${c.name}`, body, [{ label: 'Cancel', value: null }, { label: 'Download file', value: 'go', kind: 'primary' }], {
+    onOpen: (el) => {
+      const chips = () => { el.querySelector('#exChips').innerHTML = monsters.length ? monsters.map((m, i) => `<button type="button" class="pill" data-rmm="${i}">${esc(S.titleName(m.name))} <span class="x">×</span></button>`).join('') : '<span class="muted small">None. Add any your player needs, such as a Hell Hound for a pet.</span>'; };
+      const summary = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const { summary: s } = X.buildExport(c, lib, opts());
+          const parts = Object.entries(s.byType).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} ${TYPE_LABEL[t] || t}`).join(', ');
+          el.querySelector('#exSum').innerHTML = `<b>${kb(s.bytes)}</b>: ${esc(parts)}.<br>${s.wildShape ? `Wild Shape: ${s.wildShape.count} Beasts up to CR ${s.wildShape.cap} (the most this Druid can reach; the sheet only offers what their level allows). ` : 'No Wild Shape Beasts (not a Druid). '}${s.autoMonsters.length ? `Named by their spells and features: ${s.autoMonsters.length} stat blocks.` : ''}`;
+        }, 150);
+      };
+      chips(); summary();
+      el.addEventListener('change', (e) => {
+        if (e.target.dataset.src !== undefined) sources = [...el.querySelectorAll('[data-src]')].filter((x) => x.checked).map((x) => x.dataset.src);
+        if (e.target.id === 'exMM') formsFrom = e.target.checked ? 'mm' : 'all';
+        summary();
+      });
+      el.querySelector('#exQ').addEventListener('input', (e) => {
+        const q = fold(e.target.value.trim());
+        hits = q.length < 2 ? [] : monsterPool.filter((m) => fold(m.name).includes(q)).slice(0, 12);
+        el.querySelector('#exHits').innerHTML = hits.map((m, i) => `<button type="button" data-addm="${i}"><span><b>${esc(S.titleName(m.name))}</b> <span class="muted small">${esc(m.source)}</span></span><span>Add</span></button>`).join('');
+      });
+      el.addEventListener('click', (e) => {
+        const w = e.target.closest('[data-what]');
+        if (w) { includeCharacter = w.dataset.what === 'all'; el.querySelectorAll('[data-what]').forEach((x) => x.setAttribute('aria-pressed', String(x === w))); el.querySelector('#exWhatNote').textContent = includeCharacter ? 'Use this the first time, or to replace their character with yours.' : 'Adds new things (books, subclasses, homebrew, stat blocks) without touching the character they have.'; summary(); return; }
+        const a = e.target.closest('[data-addm]');
+        if (a) { const m = hits[+a.dataset.addm]; if (!monsters.some((x) => x.name === m.name && x.source === m.source)) monsters.push({ name: m.name, source: m.source }); chips(); summary(); return; }
+        const r = e.target.closest('[data-rmm]');
+        if (r) { monsters.splice(+r.dataset.rmm, 1); chips(); summary(); }
+      });
+    },
+  });
+  clearTimeout(timer);
+  if (v !== 'go') return;
+  if (!sources.length && !(await ask('No books ticked', '<p>Only the entries the character already uses will go in. Carry on?</p>', [{ label: 'Back', value: false }, { label: 'Carry on', value: true, kind: 'primary' }]))) return;
+  const { file, summary: s } = X.buildExport(c, lib, opts());
+  await apply({ character: { ...CL(), dmExport: { sources, monsters, formsFrom, lastExport: file.exportedAt } }, events: [] });
+  downloadJson(file, `${fold(c.name).replace(/[^a-z0-9]+/g, '-')}-${includeCharacter ? 'character' : 'library-update'}.json`);
+  toast(`Saved ${includeCharacter ? 'the character and library' : 'a library update'} for ${esc(c.name)} (${kb(s.bytes)}). Send it to the player; they open it with “Open a file from your DM”.`, '', 7000);
+}
+
+async function setDmMode(on) {
+  state.dm = on; await Store.setMeta('dmMode', on);
+  toast(on ? 'DM mode on: Export for a player and Load DM database are in the menu' : 'DM mode off');
+  render();
+}
+
 /* ---------- building a character from scratch ---------- */
 const TOOL_SUGGEST = {
   'musical instrument': ['Bagpipes', 'Drum', 'Dulcimer', 'Flute', 'Horn', 'Lute', 'Lyre', 'Pan Flute', 'Shawm', 'Viol'],
@@ -1366,7 +1454,7 @@ const dedupe = (list) => [...new Map(list.map((e) => [fold(e.name), e])).values(
 const bonusOf = (c, ab) => (c.abilities?.bonuses || []).filter((b) => b.ab === ab).reduce((t, b) => t + (+b.value || 0), 0);
 
 async function newCharacterDialog() {
-  if (!state.lib) { await ask('Library first', '<p>Load your DM database first: classes, backgrounds, species, feats and spells all come from it.</p>'); return loadLibrary(); }
+  if (!state.lib) { await ask('Library first', '<p>Open the file your DM sent you first (or, as the DM, load your DM database): classes, backgrounds, species, feats and spells all come from it.</p>'); return loadLibrary(); }
   const v = await ask('New character', `<label>Character name <input id="ncName" autocomplete="off"></label><label>Player <input id="ncPlayer" autocomplete="off"></label>
     <p class="small muted">Next you choose a class, background, species, ability scores and languages, in that order (as in the 2024 Player’s Handbook). Anything you skip waits on the Play screen.</p>`,
   [{ label: 'Cancel', value: null }, { label: 'Start', value: 'go', kind: 'primary' }], { onOpen: (b) => b.querySelector('#ncName').focus() });
@@ -1594,6 +1682,7 @@ function parseCharacterFile(text) {
   if (/^\s*\{/.test(text)) {
     const j = JSON.parse(text);
     if (j.format === 'elarun-character' && j.character) return { kind: 'new', list: [j.character] };
+    if (j.format === X.EXPORT_FORMAT) return { kind: 'export', file: j, list: j.character ? [j.character] : [] };
     const db = j.db || j;
     if (Array.isArray(db.characters)) return { kind: 'old', db, list: db.characters };
   } else {
@@ -1604,11 +1693,20 @@ function parseCharacterFile(text) {
 }
 
 async function importCharacter() {
-  if (!state.lib) { await ask('Library first', '<p>Load your DM database first, so the sheet can work out each character’s numbers.</p>'); return loadLibrary(); }
   const f = await pickFile('.json,.html,.htm,application/json,text/html');
   if (!f) return;
   let parsed;
-  try { parsed = parseCharacterFile(f.text); } catch (err) { await ask('Could not import', `<p>${esc(err.message)}</p>`); return; }
+  try { parsed = parseCharacterFile(f.text); } catch (err) { await ask('Could not open', `<p>${esc(err.message)}</p>`); return; }
+  if (parsed.kind === 'export') {
+    // A file from the DM: its library is added to the one on this device (same entry: the file's copy).
+    const cur = await Store.getMeta('library');
+    const entries = X.mergeLibrary(cur?.entries, parsed.file.library?.entries);
+    const added = entries.length - (cur?.entries?.length || 0);
+    const info = { name: f.name, exportedAt: parsed.file.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, fromDm: true, for: parsed.file.for };
+    await Store.setMeta('library', { entries, info });
+    state.lib = createLibrary({ entries }); state.libInfo = info;
+    if (!parsed.list.length) { toast(`Library updated from your DM: ${entries.length} entries${added > 0 ? ` (${added} new)` : ''}`, '', 5000); render(); return; }
+  } else if (!state.lib) { await ask('Library first', '<p>Open the file your DM sent you first (or, as the DM, load your DM database), so the sheet can work out each character’s numbers.</p>'); return; }
   let picks = parsed.list;
   if (picks.length > 1) {
     const v = await ask('Import which characters?', `<div class="choice">${picks.map((c, i) => `<label class="row"><input type="checkbox" data-pick="${i}" checked> ${esc(c.name)}</label>`).join('')}</div>`,
@@ -1620,7 +1718,9 @@ async function importCharacter() {
   for (const raw of picks) {
     const c = parsed.kind === 'old' ? migrateOldCharacter(raw, parsed.db, state.lib) : raw;
     const existing = state.chars.find((x) => x.id === c.id);
-    if (existing && !(await ask('Replace?', `<p>${esc(c.name)} is already on this device. Replace it with the version from the file? The current one is kept in History.</p>`, [{ label: 'Keep current', value: false }, { label: 'Replace', value: true, kind: 'primary' }]))) continue;
+    if (existing && !(await ask('Replace?', parsed.kind === 'export'
+      ? `<p>${esc(c.name)} is already on this device. Replace it with the version your DM sent? If you've played since, choose <b>Keep mine</b>: the DM's library is added either way. The current one is kept in History.</p>`
+      : `<p>${esc(c.name)} is already on this device. Replace it with the version from the file? The current one is kept in History.</p>`, [{ label: parsed.kind === 'export' ? 'Keep mine' : 'Keep current', value: false }, { label: 'Replace', value: true, kind: 'primary' }]))) { if (parsed.kind === 'export') { toast('Kept your character; library updated'); render(); } continue; }
     if (existing) await Store.snapshot(existing, 'Before import');
     state.char = c; await persist(); await Store.snapshot(c, 'Imported from ' + f.name);
     last = c;
@@ -1634,6 +1734,7 @@ async function boot() {
   await Store.open();
   const lib = await Store.getMeta('library');
   if (lib && lib.entries) { state.lib = createLibrary(lib); state.libInfo = lib.info || null; }
+  state.dm = !!(await Store.getMeta('dmMode'));
   state.chars = await Store.characters();
   const last = await Store.getMeta('lastChar');
   state.char = state.chars.find((c) => c.id === last) || state.chars[0] || null;

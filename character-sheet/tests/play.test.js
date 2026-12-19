@@ -248,3 +248,35 @@ test('exhaustion 6 is death; lowering it again undoes that death', () => {
   assert.equal(c.play.dead, true);
   assert.equal(P.setExhaustion(c, 5).character.play.dead, false);
 });
+
+test('item spells with a single use are cast from the item, never with slots; class spells use slots', () => {
+  let c = make(['Singer', 'Singer', 'Singer']);
+  c.inventory = [{ id: 'i1', name: 'Lute of Glow', qty: 1 }];
+  c.spells = [
+    { name: 'Glow Ward', from: 'Lute of Glow', origin: 'item', prepared: true, always: true, single: { reset: 'long', used: false } },
+    { name: 'Quick Note', from: 'Singer', prepared: true },
+  ];
+  const r1 = P.castSpell(c, spellLib, 0, { slot: 2 });
+  assert.equal(r1.events[0].type, 'blocked', 'no slot casting for an item spell');
+  const r2 = P.castSpell(c, spellLib, 0, { single: true });
+  assert.equal(r2.events.at(-1).type, 'cast');
+  assert.equal(r2.character.spells[0].single.used, true);
+  assert.equal(P.castSpell(r2.character, spellLib, 0, { single: true }).events[0].type, 'blocked', 'used up until a long rest');
+  assert.equal(P.castSpell(c, spellLib, 1, { slot: 1 }).events.at(-1).type, 'cast');
+});
+
+test('Adv / Disadv stays on until changed or End battle; New turn switches off turn-long modes only', () => {
+  let c = make(['Singer']);
+  c = P.setRollMode(c, P.nextRollMode(null)).character;
+  assert.equal(c.play.rollMode, 'adv');
+  assert.equal(P.nextRollMode('adv'), 'dis');
+  assert.equal(P.nextRollMode('dis'), null);
+  c.play.activeModes = ['a', 'b'];
+  const t = P.newTurn(c, ['a']);
+  assert.deepEqual(t.character.play.activeModes, ['b']);
+  assert.deepEqual(t.events[0].ended, ['a']);
+  const e = P.endBattle(t.character).character;
+  assert.equal(e.play.rollMode, null);
+  assert.deepEqual(e.play.activeModes, []);
+  assert.equal(P.setInitAdv(c, true).character.play.initAdv, true);
+});

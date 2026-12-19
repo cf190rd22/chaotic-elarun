@@ -427,7 +427,7 @@ export function levelUp(c, lib, cls, hp = { method: 'avg' }) {
     for (const p of tr.pending) if (!pending.some((q) => q.kind === p.kind && q.kind === 'skills')) pending.push({ id: newId(), levelIndex: i, cls, classLevel: 1, ...p });
     res.summary.grants = grants;
     // A new character's first class brings its starting equipment (a multiclass doesn't).
-    if (i === 0 && equipmentText(lib, 'class', cls)) pending.push({ id: newId(), levelIndex: 0, cls, classLevel: 1, kind: 'equipment', source: 'class', title: `${cls}: starting equipment`, feature: 'Starting Equipment', text: equipmentText(lib, 'class', cls) });
+    if (i === 0 && equipmentText(lib, 'class', cls)) pending.push({ id: newId(), levelIndex: 0, cls, classLevel: 1, kind: 'equipment', source: 'class', title: `Class (${cls}): starting equipment`, feature: 'Starting Equipment', text: equipmentText(lib, 'class', cls) });
   }
   next.pending = [...(next.pending || []).filter((q) => !(q.build && q.kind === 'class0')), ...pending];
   const colT = columnTrackers(next, lib, after, i);
@@ -534,6 +534,23 @@ function record(next, p, lv, key, values) {
 }
 
 /** Choose a subclass. Its features up to the class level arrive, with any choices they bring. */
+/** A "Choose your subclass" choice for a class that has reached its subclass level without one
+    (for characters whose choice went missing, or was skipped and cleared). */
+export function requestSubclass(c, lib, cls) {
+  if ((c.subclasses || {})[cls]) return { character: c, pending: null };
+  const open = (c.pending || []).find((q) => q.kind === 'subclass' && q.cls === cls);
+  if (open) return { character: c, pending: open };
+  const ce = resolve(c, lib, 'class', cls).entry;
+  const subLv = Math.min(...(ce?.sections || []).flatMap((s) => s.items || []).filter((it) => /subclass$/i.test(it.name) && +it.level).map((it) => +it.level), 3);
+  let idx = -1;
+  for (let i = 0; i < (c.levels || []).length; i++) if (c.levels[i].cls === cls && classLevelAt(c, i) >= subLv) { idx = i; break; }
+  if (idx < 0) return { character: c, pending: null, needLevel: subLv };
+  const next = clone(c);
+  const p = { id: newId(), levelIndex: idx, cls, classLevel: classLevelAt(c, idx), kind: 'subclass', title: `Choose your ${cls} subclass`, feature: `${cls} Subclass`, text: '' };
+  next.pending = [...(next.pending || []), p];
+  return { character: next, pending: p };
+}
+
 export function chooseSubclass(c, lib, id, name) {
   const { next, p, lv } = takePending(c, id);
   const before = derive(next, lib);

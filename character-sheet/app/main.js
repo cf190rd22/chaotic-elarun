@@ -1,7 +1,7 @@
 /* Character sheet: the screen. All rules live in ../lib; this file shows the character and turns
    taps into play actions. Every change is saved on this device straight away. */
 import { Store } from '../lib/store.js';
-import { createLibrary, featuresUpTo, hitDie, keepForPlayers } from '../lib/library.js';
+import { createLibrary, featuresUpTo, hitDie, keepForPlayers, tableSlots, pactSlots } from '../lib/library.js';
 import * as L from '../lib/levelup.js';
 import * as B from '../lib/build.js';
 import * as Q from '../lib/equipment.js';
@@ -181,12 +181,68 @@ function render() {
   $('#main').innerHTML = `
     <section class="col c-stats ${tab === 'stats' ? 'on' : ''}">${statsHtml()}</section>
     <section class="col c-main ${tab !== 'stats' ? 'on' : ''}">${bannersHtml()}${centre ? centre() : ''}</section>
-    <section class="col c-trackers">${isWider() ? trackersHtml() : ''}</section>`;
+    <section class="col c-trackers">${isWider() ? `<div id="sideSlot"></div>${trackersHtml()}` : ''}</section>`;
   document.body.dataset.tab = tab;
   applyHiddenCols();
+  addCardFolds();
+  renderSide();
   if (tab === 'actions' && state.actQ) applyActSearch();
   if (document.body.classList.contains('party-open')) renderParty();
   renderSaveState();
+}
+
+/* ----- every box in the Stats and Trackers columns folds up on its own, as the old sheet (kept on this device) ----- */
+function foldedCards() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.folded') || '[]')); } catch { return new Set(); } }
+function addCardFolds() {
+  const f = foldedCards();
+  document.querySelectorAll('#main .c-stats > .card, #main .c-trackers > .card').forEach((card) => {
+    const h = card.querySelector(':scope > h3'); if (!h) return;
+    const name = (h.querySelector('.grow') || h).childNodes[0]?.textContent.trim() || h.textContent.trim();
+    card.dataset.card = name;
+    const on = f.has(name);
+    card.classList.toggle('folded', on);
+    h.insertAdjacentHTML('beforeend', `<button class="fold-btn" data-act="cardFold" data-card="${esc(name)}" aria-expanded="${!on}" aria-label="${on ? 'Show' : 'Hide'} ${esc(name)}">${on ? '▸' : '▾'}</button>`);
+  });
+}
+function toggleCard(name) {
+  const f = foldedCards();
+  if (f.has(name)) f.delete(name); else f.add(name);
+  try { localStorage.setItem('elarun.sheet.folded', JSON.stringify([...f])); } catch { /* blocked */ }
+  render();
+}
+
+/* ----- side panel: descriptions open in the right-hand column on a wide screen, as the old sheet ----- */
+const sideOn = () => isWider() && !hiddenCols().has('trackers');
+function openSide(side) {
+  if (!sideOn()) return false;
+  state.side = side; renderSide();
+  const slot = $('#sideSlot'); if (slot) { const r = slot.getBoundingClientRect(); if (r.top < 60 || r.top > innerHeight - 120) window.scrollTo({ top: Math.max(0, scrollY + r.top - 70), behavior: 'smooth' }); }
+  return true;
+}
+function renderSide() {
+  const slot = $('#sideSlot');
+  document.querySelectorAll('#main details.side-sel').forEach((d) => d.classList.remove('side-sel'));
+  if (!slot) return;
+  const s = state.side;
+  let title = '', body = '';
+  if (s?.kind === 'details') {
+    const d = document.querySelector(`#main .c-main [data-side="${CSS.escape(s.id)}"]`);
+    if (d) {
+      d.classList.add('side-sel');
+      const sum = d.querySelector('summary');
+      title = (sum.querySelector('.nm .n, .nm b') || sum).textContent.trim();
+      const sub = sum.querySelector('.src, .sub, .lv');
+      body = (sub ? `<p class="small muted">${esc(sub.textContent.trim())}</p>` : '') + [...d.children].filter((x) => x.tagName !== 'SUMMARY').map((x) => x.outerHTML).join('');
+    }
+  } else if (s?.kind === 'tracker') {
+    const t = D.trackers.find((x) => x.key === s.key);
+    if (t) { title = t.label; body = trackerInfoHtml(t); }
+  } else if (s?.kind === 'action') {
+    const r = (state.actRows || A.actionRows(state.char, state.lib, D)).find((x) => x.key === s.key);
+    if (r) { title = r.name; body = actionInfoHtml(r) + `<div class="row wrap">${actionButtons(r).map((b) => `<button ${b.attrs} class="${b.kind || ''}" ${b.disabled ? 'disabled' : ''}>${esc(b.label)}</button>`).join('')}</div>`; }
+  }
+  if (!title) { state.side = null; slot.innerHTML = ''; return; }
+  slot.innerHTML = `<div class="card side"><h3><span class="grow">${esc(title)}</span><button class="icon" data-act="sideClose" aria-label="Close">×</button></h3><div class="side-body">${body}</div></div>`;
 }
 
 function renderHeader() {
@@ -328,14 +384,18 @@ function trackersHtml() {
   const groups = new Map();
   const active = D.trackers.filter((t) => t.active);
   for (const t of active) { const g = cats.get(String(t.category)) || ''; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(t); }
+  const badge = (r) => { const k = String(r || '').toLowerCase(); return k.startsWith('short') ? '<span class="rb sr">SR</span>' : k === 'long' ? '<span class="rb lr">LR</span>' : k === 'dawn' ? '<span class="rb lr">Dawn</span>' : r ? `<span class="rb">${esc(resetLabel(r))}</span>` : '<span class="rb">Manual</span>'; };
   const trackerRow = (t) => {
-    const sub = t.reset ? resetLabel(t.reset) : 'manual';
     const ctl = t.type === 'pool' || t.max > 12
-      ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span>`
-      : `<span class="pips">${Array.from({ length: t.max }, (_, k) => `<button class="pip sq" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}" aria-label="${esc(t.label)} ${k + 1}"></button>`).join('')}</span>`;
-    return `<div class="track${t.type !== 'pool' && t.max > 6 && t.max <= 12 ? ' wide' : ''}"><span><span class="name">${esc(t.label)}</span> <span class="sub">${t.left} of ${t.max} · ${esc(sub)}</span></span>${ctl}</div>`;
+      ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>`
+      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}" aria-label="${esc(t.label)} ${k + 1}${k < t.used ? ' used' : ''}"></button>`).join('')}</span><span class="tk-c num">${t.used}/${t.max}</span>`;
+    const out = t.left === 0 && t.max > 0;
+    return `<div class="tk${out ? ' out' : ''}"><div class="tk-h"><span class="tk-n">${esc(t.label)}</span></div>
+      <div class="tk-tags">${t.levelFrom || t.maxFormula ? '<span class="tk-lvl">Lvl-based</span>' : ''}${badge(t.reset)}<button class="rb det" data-act="tInfo" data-key="${esc(t.key)}">◆ Details</button></div>
+      <div class="tk-b">${ctl}</div>${out ? '<div class="tk-out small">✓ All used</div>' : ''}</div>`;
   };
-  const trackersCard = `<div class="card"><h3>Trackers</h3>${active.length ? [...groups.entries()].map(([g, list]) => (g ? `<div class="cat">${esc(g)}</div>` : '') + list.map(trackerRow).join('')).join('') : '<p class="muted small">No trackers.</p>'}</div>`;
+  const catHtml = ([g, list]) => `<details class="tk-cat" data-fold="tk:${esc(g || 'other')}"${state.folds?.['tk:' + (g || 'other')] === false ? '' : ' open'}><summary><span class="t">${esc(g || 'Other')}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map(trackerRow).join('')}</details>`;
+  const trackersCard = `<div class="card tk-card"><h3>Trackers</h3>${active.length ? [...groups.entries()].map(catHtml).join('') : '<p class="muted small">No trackers.</p>'}</div>`;
   return slotsCard + trackersCard;
 }
 
@@ -352,7 +412,7 @@ function actionsHtml() {
   const modes = rows.filter((r) => r.mode && !r.hidden);
   const modesCard = modes.length ? `<details class="card act-modes" open><summary><span class="grow">⚡ Modes</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}">⚡ ${esc(r.mode.label || r.name)}</button>`).join('')}</div></details>` : '';
   const tools = `<div class="act-tools"><input id="actQ" type="search" placeholder="Search actions…" aria-label="Search actions" value="${esc(state.actQ || '')}">
-    <button data-act="aAdd">+ Add</button>
+    <button data-act="aAdd">+ Add</button><button data-act="aWeapon">+ Weapon</button>
     <div class="seg">${ACT_FILTERS.map(([k, l]) => `<button type="button" data-act="aFilter" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div></div>`;
   const head = '<div class="ar ar-head"><span></span><span>Name</span><span class="c-range">Range</span><span>Hit/DC</span><span>Effect</span><span class="c-comp">Comp.</span><span></span></div>';
   const groups = A.GROUPS.map(([g, label]) => {
@@ -409,14 +469,43 @@ function rollEffect(r, i) {
   const log = $('#rollLog'); if (log) log.innerHTML = rollLogHtml();
 }
 
-async function actionInfo(r) {
+function actionInfoHtml(r) {
   const fields = r.kind === 'spell' ? (() => { const e = (characterSpells(CL(), LB()).find((s) => s.index === r.spellIndex) || {}).entry || {}; const f = e.fields || {}; return ['Casting Time', 'Range', 'Components', 'Duration'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('') + (f['At Higher Levels'] ? `<dt>Higher levels</dt><dd>${esc(f['At Higher Levels'])}</dd>` : ''); })() : '';
-  const v = await ask(r.name, `<p class="small muted">${esc([r.tag, A.GROUPS.find(([g]) => g === r.group)?.[1], r.from].filter(Boolean).join(' · '))}</p>${fields ? `<dl class="fields">${fields}</dl>` : ''}${paras(r.text) || '<p class="muted">No description.</p>'}${r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ''}`,
+  return `<p class="small muted">${esc([r.tag, A.GROUPS.find(([g]) => g === r.group)?.[1], r.from].filter(Boolean).join(' · '))}</p>${fields ? `<dl class="fields">${fields}</dl>` : ''}${paras(r.text) || '<p class="muted">No description.</p>'}${r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ''}`;
+}
+function actionButtons(r) {
+  return [
+    ...(r.kind === 'spell' ? [{ label: 'Cast', kind: 'primary', attrs: `data-act="cast" data-i="${r.spellIndex}"` }] : []),
+    ...(r.tracker ? [{ label: `Use (${r.tracker.left} left)`, kind: 'primary', disabled: !r.tracker.left, attrs: `data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1"` }] : []),
+    ...(r.mode ? [{ label: r.modeOn ? 'Switch mode off' : 'Switch mode on', attrs: `data-act="aMode" data-key="${esc(r.key)}"` }] : []),
+    { label: 'Edit', attrs: `data-act="aEdit" data-key="${esc(r.key)}"` },
+  ];
+}
+async function actionInfo(r) {
+  if (openSide({ kind: 'action', key: r.key })) return;
+  const v = await ask(r.name, actionInfoHtml(r),
     [...(r.kind === 'spell' ? [{ label: 'Cast', value: 'cast', kind: 'primary' }] : []), ...(r.tracker ? [{ label: `Use (${r.tracker.left} left)`, value: 'use', kind: 'primary', disabled: !r.tracker.left }] : []), ...(r.mode ? [{ label: r.modeOn ? 'Switch mode off' : 'Switch mode on', value: 'mode' }] : []), { label: 'Edit', value: 'edit' }, { label: 'Close', value: null }]);
   if (v === 'cast') return castDialog(r.spellIndex);
   if (v === 'use') return apply(P.useTracker(CL(), LB(), r.tracker.key, 1));
   if (v === 'mode') return apply(A.toggleMode(CL(), r.key));
   if (v === 'edit') return actionEdit(r);
+}
+
+/** What a tracker is for: the feature, trait, feat or item it counts, found by its link or its name. */
+function trackerInfoHtml(t) {
+  const clean = (n) => fold(String(n || '').replace(/\s*\((?:!|\d+|[^)]*uses?[^)]*)\)\s*$/i, '').replace(/\s+charges?$/i, '').trim());
+  const rows = state.actRows && state.actRows.length ? state.actRows : A.actionRows(state.char, state.lib, D);
+  const want = clean(t.actionLink || t.label);
+  let r = rows.find((x) => x.tracker?.key === t.key) || rows.find((x) => clean(x.name) === want) || rows.find((x) => want && (clean(x.name).startsWith(want) || want.startsWith(clean(x.name)) && clean(x.name).length > 3));
+  let text = r?.text || '', from = r?.from || '';
+  if (!text) {
+    const it = (state.char.inventory || []).find((x) => x.chargesKey === t.key || clean(x.name) === want);
+    const e = it ? (LB().find('item', it.entry || it.name) || LB().find('item', it.name)) : ['feat', 'item', 'spell', 'species'].map((k) => LB().find(k, t.actionLink || t.label) || LB().find(k, want)).find(Boolean);
+    if (e) { text = featText(e) || e.text || ''; from = from || e.name; }
+  }
+  const reset = t.reset ? resetLabel(t.reset) : 'not reset by rests';
+  return `<p class="small muted">${t.left} of ${t.max} left · back on a ${esc(reset)}${t.maxFormula ? ` · maximum: ${esc(t.maxFormula)}` : ''}${t.levelFrom ? ` · grows with ${esc(t.levelFrom)} level` : ''}</p>
+    ${from ? `<p class="small"><b>From:</b> ${esc(from)}</p>` : ''}${text ? `<div class="txt">${paras(text)}</div>` : '<p class="muted">No description found for this tracker. Its name doesn’t match a feature, feat or item in your database.</p>'}`;
 }
 
 async function actionEdit(r) {
@@ -460,8 +549,9 @@ const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short r
 function statsHtml() {
   const c = state.char;
   const abil = `<div class="card"><h3><span class="grow">Abilities</span><button data-act="editAbilities">Edit</button></h3><div class="abil">${ABILITIES.map((k) => `<button data-act="check" data-ab="${k}"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></button>`).join('')}</div></div>`;
-  const saves = `<div class="card"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<button class="li" data-act="save" data-ab="${k}"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="grow">${ABILITY_NAMES[k]}</span><span class="b num">${sign(D.saves[k].bonus)}</span></button>`).join('')}</div></div>`;
-  const skills = `<div class="card"><h3>Skills</h3><div class="list">${Object.entries(D.skills).map(([n, s]) => `<button class="li" data-act="skill" data-skill="${esc(n)}"><span class="dot ${s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''}"></span><span class="grow">${esc(n)} <span class="muted small">${s.ab}</span></span><span class="b num">${sign(s.bonus)}</span></button>`).join('')}</div></div>`;
+  const ad = (act, attr) => `<button class="ad" data-act="${act}" ${attr} data-x="adv" title="Roll with Advantage">A</button><button class="ad" data-act="${act}" ${attr} data-x="dis" title="Roll with Disadvantage">D</button>`;
+  const saves = `<div class="card"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><button class="lk" data-act="save" data-ab="${k}"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</button>${ad('save', `data-ab="${k}"`)}<span class="b num">${sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
+  const skills = `<div class="card"><h3>Skills</h3><p class="small muted">○ none · ● proficient · ◉ Expertise. Tap a circle to change it.</p><div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li"><button class="dot ${s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'}. Change"></button><button class="lk" data-act="skill" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}</button>${ad('skill', `data-skill="${esc(n)}"`)}<span class="b num">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
   const casting = D.casting.map((x) => `<dt>${esc(x.cls)}</dt><dd>spell DC ${x.dc} · attack ${sign(x.attack)} · ${x.ability || '?'}</dd>`).join('');
   const other = `<div class="card"><h3>Senses and proficiencies</h3><dl class="kv">
@@ -532,7 +622,7 @@ function spellsHtml() {
     const range = String(f.Range || '').replace(/\s*\(([^)]+)\)/, ', $1');
     const fieldList = ['Casting Time', 'Range', 'Components', 'Duration', 'School'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
     const fromItem = !slots && s.level > 0;
-    return `<details class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}" data-name="${esc(fold(s.name))}"><summary>
+    return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}" data-name="${esc(fold(s.name))}"><summary>
       <button class="lv${use ? ' one' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button>
       <span class="nm"><span class="n">${esc(s.name)}</span>${tags}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : esc(s.from || '')}</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
@@ -553,7 +643,7 @@ function spellsHtml() {
 /* ----- features ----- */
 function featuresHtml() {
   const c = state.char, blocks = [levelCardHtml()];
-  const featBlock = (title, items) => items.length ? `<div class="card"><h3>${esc(title)}</h3>${items.map((f) => `<details class="feat"><summary>${esc(f.name)}${f.level ? ` <span class="lv">level ${f.level}</span>` : ''}</summary><div class="txt">${esc(f.text)}</div></details>`).join('')}</div>` : '';
+  const featBlock = (title, items) => items.length ? `<div class="card"><h3>${esc(title)}</h3>${items.map((f) => `<details class="feat" data-side="ft:${esc(title)}:${esc(f.name)}"><summary>${esc(f.name)}${f.level ? ` <span class="lv">level ${f.level}</span>` : ''}</summary><div class="txt">${esc(f.text)}</div></details>`).join('')}</div>` : '';
   for (const k of D.classes) {
     const ce = resolve(c, state.lib, 'class', k.cls).entry;
     blocks.push(ce ? featBlock(`${k.cls} ${k.level}`, featuresUpTo(ce, k.level)) : `<div class="card"><h3>${esc(k.cls)}</h3><p class="muted">Not in your database yet.</p></div>`);
@@ -601,6 +691,13 @@ function renderEmpty() {
 const CL = () => state.char, LB = () => state.lib;
 
 async function onClick(ev) {
+  const sum = ev.target.closest('.c-main details[data-side] > summary');
+  if (sum && !ev.target.closest('[data-act]') && sideOn()) {
+    ev.preventDefault();
+    const id = sum.parentElement.dataset.side;
+    if (state.side?.kind === 'details' && state.side.id === id) { state.side = null; renderSide(); return; }
+    openSide({ kind: 'details', id }); return;
+  }
   const el = ev.target.closest('[data-act]');
   if (!el || el.closest('#dlgBody')) return;
   const act = el.dataset.act;
@@ -632,6 +729,9 @@ async function onClick(ev) {
     case 'initAdv': return apply(P.setInitAdv(CL(), !CL().play?.initAdv));
     case 'qsAdjReset': return setQuickAdjust(el.dataset.k, 0);
     case 'menu': return openMenu();
+    case 'cardFold': return toggleCard(el.dataset.card);
+    case 'sideClose': state.side = null; renderSide(); return;
+    case 'tInfo': { const t = D.trackers.find((x) => x.key === el.dataset.key); if (!t) return; if (openSide({ kind: 'tracker', key: t.key })) return; return ask(t.label, trackerInfoHtml(t)); }
     case 'syncInfo': return syncSettingsDialog();
     case 'party': return setPartyOpen(!document.body.classList.contains('party-open'));
     case 'partyClose': return setPartyOpen(false);
@@ -646,6 +746,7 @@ async function onClick(ev) {
     case 'aMode': return apply(A.toggleMode(CL(), el.dataset.key));
     case 'aFilter': state.actFilter = el.dataset.f; return render();
     case 'aAdd': return actionAdd();
+    case 'aWeapon': return addItemDialog({ cat: 'weapon', equip: true, title: 'Add a weapon' });
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
     case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const t = rollTest(`${r.name}`, r.hit.attack); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
@@ -712,8 +813,16 @@ async function onClick(ev) {
     case 'endConc': return apply(P.setConcentration(CL(), null)).then(() => toast('Concentration ended'));
     case 'rollInit': rollTest('Initiative', D.initiative, CL().play?.initAdv ? 'adv' : null); return;
     case 'check': rollTest(`${ABILITY_NAMES[el.dataset.ab]} check`, D.mods[el.dataset.ab] + D.d20Penalty); return;
-    case 'save': rollTest(`${ABILITY_NAMES[el.dataset.ab]} save`, D.saves[el.dataset.ab].bonus); return;
-    case 'skill': rollTest(el.dataset.skill, D.skills[el.dataset.skill].bonus); return;
+    case 'save': rollTest(`${ABILITY_NAMES[el.dataset.ab]} save`, D.saves[el.dataset.ab].bonus, el.dataset.x || null); return;
+    case 'skill': rollTest(el.dataset.skill, D.skills[el.dataset.skill].bonus, el.dataset.x || null); return;
+    case 'skProf': {
+      const n = el.dataset.skill, cur = +(CL().proficiencies?.skills || {})[n] || 0, nxt = (cur + 1) % 3;
+      const next = JSON.parse(JSON.stringify(CL()));
+      next.proficiencies = next.proficiencies || {}; next.proficiencies.skills = next.proficiencies.skills || {};
+      if (nxt) next.proficiencies.skills[n] = nxt; else delete next.proficiencies.skills[n];
+      await apply({ character: next, events: [] });
+      toast(`${esc(n)}: ${['not proficient', 'proficient', 'Expertise'][nxt]}`); return;
+    }
     case 'cast': return castDialog(+el.dataset.i);
     case 'prep': return apply(editSpell(+el.dataset.i, (s) => { s.prepared = !s.prepared; }));
     case 'spRemove': { const s = CL().spells[+el.dataset.i]; if (await ask('Remove spell', `<p>Remove <b>${esc(s.name)}</b> from ${esc(CL().name)}'s spells?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await apply(editSpells((list) => list.splice(+el.dataset.i, 1)), { snapshot: `Before removing ${s.name}` }); return; }
@@ -722,6 +831,12 @@ async function onClick(ev) {
     case 'levelUp': return levelUpDialog();
     case 'levelDown': return levelDownDialog();
     case 'resolve': return resolvePending(el.dataset.id);
+    case 'subReq': {
+      const r = L.requestSubclass(CL(), LB(), el.dataset.cls);
+      if (!r.pending) { toast(`${esc(el.dataset.cls)} gets its subclass at level ${r.needLevel || 3}`); return; }
+      if (r.character !== CL()) await apply({ character: r.character, events: [] });
+      return resolvePending(r.pending.id);
+    }
     case 'pendingList': state.tab = 'features'; render(); window.scrollTo({ top: 0 }); return;
   }
 }
@@ -904,26 +1019,47 @@ function extraSpellLists(cls) {
   return out;
 }
 
-async function addSpellDialog(opts = {}) {
+/** + Add spell on the Spells tab: a class's spells, within what it can prepare; or a spell from somewhere else. */
+async function addSpellDialog() {
+  const list = characterSpells(CL(), LB()), limits = prepLimits(D);
+  const rows = D.casting.map((x) => {
+    const l = limits[x.cls] || {}, n = prepCounts(list, x.cls);
+    const need = { cantrips: l.cantrips != null ? Math.max(0, l.cantrips - n.cantrips) : 0, prepared: l.prepared != null ? Math.max(0, l.prepared - n.prepared) : 0 };
+    return { x, need, l, n };
+  });
+  const v = await ask('Add spell', `<div class="choice">${rows.map((r, i) => `<button type="button" data-i="${i}" ${r.need.cantrips + r.need.prepared ? '' : 'disabled'}><span><b>${esc(r.x.cls)}</b></span><span class="muted small">${r.l.cantrips != null ? `cantrips ${r.n.cantrips}/${r.l.cantrips}` : ''}${r.l.prepared != null ? ` · prepared ${r.n.prepared}/${r.l.prepared}` : ''}${r.need.cantrips + r.need.prepared ? '' : ' · full'}</span></button>`).join('')}
+    <button type="button" data-other><span><b>From something else</b></span><span class="muted small">a feat, an item, or your DM said so</span></button></div>
+    <p class="small muted">A class that's full: unprepare a spell first (open it in the Spells tab), then add its replacement. 2024 rules let you change prepared spells after a long rest.</p>`,
+  [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-i],[data-other]'); if (b && !b.disabled) finish(b.dataset.i ?? 'other'); } });
+  if (v === null || v === undefined) return;
+  if (v === 'other') return addOtherSpellDialog();
+  const r = rows[+v];
+  const names = await classSpellPicker({ cls: r.x.cls, title: `Add ${r.x.cls} spells`, need: r.need });
+  if (!Array.isArray(names) || !names.length) return;
+  await apply(editSpells((sp) => { for (const n of names) sp.push({ name: n, from: r.x.cls, prepared: true, always: false }); }));
+  toast(`Added ${names.map(esc).join(', ')}`, '', 4000, true);
+}
+
+async function addOtherSpellDialog(opts = {}) {
   const c = CL();
   const classes = opts.cls ? [opts.cls] : D.casting.map((x) => x.cls);
   const maxLvl = maxSpellLevel(D);
   const have = new Set((c.spells || []).map((s) => fold(s.name)));
   // Features such as Magical Secrets open other classes' lists: "from the Bard, Cleric, Druid, and Wizard spell lists".
   const lists = [...new Set(classes.flatMap((k) => [k, ...extraSpellLists(k)]))];
-  let pool = 'class', q = '';
+  let pool = 'all', q = '';
   const list = () => {
     let src = pool === 'all' ? LB().all('spell') : [...new Map(lists.flatMap((k) => classSpellList(LB(), k, maxLvl).map((e) => [e.id, e]))).values()];
     if (q) src = src.filter((e) => fold(e.name).includes(fold(q)));
     // The character keeps a spell by name, so the same name from two books is listed once.
     src = [...new Map(src.map((e) => [fold(e.name), e])).values()];
     src = src.sort((a, b) => P.spellLevel(a) - P.spellLevel(b) || a.name.localeCompare(b.name)).slice(0, 120);
-    return src.map((e) => `<button type="button" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? 'disabled' : ''}><span>${esc(e.name)}</span><span class="muted">${P.spellLevel(e) ? 'L' + P.spellLevel(e) : 'cantrip'}${have.has(fold(e.name)) ? ' · have' : ''}</span></button>`).join('') || '<p class="muted">No matches.</p>';
+    return src.map((e) => `<div class="opt-row"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? 'disabled' : ''}>${have.has(fold(e.name)) ? 'Have' : 'Add'}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`).join('') || '<p class="muted">No matches.</p>';
   };
-  const fromSel = classes.length ? `<label>Spell for <select id="asFrom">${classes.map((k) => `<option>${esc(k)}</option>`).join('')}<option value="">Other (feat, item…)</option></select></label>` : '';
+  const fromSel = `<label>Where it comes from <input id="asFrom" placeholder="e.g. Fey Touched, Wand of Web, DM gift"></label><label class="row small"><input type="checkbox" id="asOnce"> Once per long rest only (an item's or feat's single use, not with spell slots)</label>`;
   await ask(opts.title || 'Add spell', `${opts.intro || ''}${fromSel}<input id="asQ" type="search" placeholder="Search spells" aria-label="Search spells">
-    <label class="row small"><input type="checkbox" id="asAll"> Show every spell, not just ${esc(lists.join(' / ') || 'class')} spells up to level ${maxLvl}</label>
-    <div id="asList" class="choice" style="max-height:45vh;overflow:auto">${list()}</div>`, [{ label: 'Done', value: true, kind: 'primary' }], {
+    <label class="row small"><input type="checkbox" id="asAll" checked> Show every spell, not just ${esc(lists.join(' / ') || 'class')} spells up to level ${maxLvl}</label>
+    <div id="asList" class="choice">${list()}</div>`, [{ label: 'Done', value: true, kind: 'primary' }], {
     onOpen: (body) => {
       body.querySelector('#asQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#asList').innerHTML = list(); });
       body.querySelector('#asAll').addEventListener('change', (e) => { pool = e.target.checked ? 'all' : 'class'; body.querySelector('#asList').innerHTML = list(); });
@@ -932,8 +1068,9 @@ async function addSpellDialog(opts = {}) {
       const b = ev.target.closest('[data-add]');
       if (!b) return;
       const e = LB().byId(b.dataset.add);
-      const from = $('#asFrom') ? $('#asFrom').value : '';
-      await apply(editSpells((sp) => sp.push({ name: e.name, from, prepared: true, always: false, ...(opts.levelIndex !== undefined ? { levelIndex: opts.levelIndex } : {}) })));
+      const from = ($('#asFrom')?.value || '').trim() || 'Other';
+      const once = !!$('#asOnce')?.checked;
+      await apply(editSpells((sp) => sp.push({ name: e.name, from, prepared: true, always: true, ...(once ? { single: { reset: 'long', used: false }, origin: 'item' } : {}), ...(opts.levelIndex !== undefined ? { levelIndex: opts.levelIndex } : {}) })));
       have.add(fold(e.name));
       b.disabled = true;
       toast(`Added ${e.name}`);
@@ -962,6 +1099,7 @@ async function openMenu() {
     <button type="button" data-m="levelUp" ${state.char ? '' : 'disabled'}>Level up</button>
     <button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? '' : 'disabled'}>Level down</button>
     <button type="button" data-m="import">Open a file from your DM <span class="muted small">(or an old sheet's file)</span></button>
+    <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${state.char.sourcesLocked ? ', locked' : ''}` : 'all'})</span></button>
     <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
     <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
     <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || 'off')})</span></button>
@@ -986,6 +1124,7 @@ async function openMenu() {
   if (v === 'levelDown') return levelDownDialog();
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
+  if (v === 'sources') return sourcesDialog();
   if (v === 'export') return exportCharacter();
   if (v === 'loadLib') return loadLibrary();
   if (v === 'dmExport') return exportForPlayerDialog();
@@ -994,14 +1133,65 @@ async function openMenu() {
   if (v === 'pullAll') { const r = await runSync({ pullAll: true, quiet: false }); if (r) toast(`Players: ${state.chars.length} on this device${r.added.length ? `, new: ${r.added.join(', ')}` : ''}${r.taken.length ? `, updated: ${r.taken.join(', ')}` : ''}`, '', 5000); return; }
 }
 
+/**
+ * Which books a character's choices come from (classes, subclasses, species, backgrounds, feats, spells, items).
+ * The DM can lock the list; a player then sees it but can't change it. null = every book in the library.
+ */
+async function sourcesDialog({ fresh = false } = {}) {
+  const c = CL(), lib = LB();
+  const locked = !!c.sourcesLocked && !state.dm;
+  const types = ['class', 'subclass', 'species', 'background', 'feat', 'spell', 'item'];
+  const count = new Map();
+  for (const e of lib.all()) { if (!types.includes(e.type) || !e.source) continue; const k = e.source; const x = count.get(k) || { n: 0, kinds: new Set() }; x.n++; x.kinds.add(e.type); count.set(k, x); }
+  const books = [...count.entries()].sort((a, b) => (/player.?s handbook/i.test(b[0]) - /player.?s handbook/i.test(a[0])) || b[1].n - a[1].n || a[0].localeCompare(b[0]));
+  const on = new Set(c.allowedSources ? c.allowedSources.map(fold) : books.map(([k]) => fold(k)));
+  const used = new Set();
+  for (const [type, name] of [['species', c.species], ['background', c.background], ...D.classes.map((k) => ['class', k.cls]), ...Object.values(c.subclasses || {}).map((n) => ['subclass', n]), ...(c.feats || []).map((f) => ['feat', f.name])]) { const e = name && resolve(c, lib, type, name).entry; if (e?.source) used.add(fold(e.source)); }
+  const kindName = { class: 'classes', subclass: 'subclasses', species: 'species', background: 'backgrounds', feat: 'feats', spell: 'spells', item: 'items' };
+  const v = await ask('Books this character can use', `${locked ? '<div class="banner">Locked by your DM. Ask them if you want another book.</div>' : `<p class="small muted">Only these books are offered when you level up, pick feats, spells and items, or build. ${state.dm ? 'Lock the list so the player can’t change it.' : ''}</p>`}
+    ${locked ? '' : '<div class="row"><button type="button" data-src="all">All</button><button type="button" data-src="none">None</button><button type="button" data-src="phb">Player’s Handbook only</button></div>'}
+    <div class="choice" id="srcList">${books.map(([k, x]) => `<label class="row"><input type="checkbox" data-book="${esc(k)}" ${on.has(fold(k)) ? 'checked' : ''} ${locked ? 'disabled' : ''}> <span class="grow">${esc(k)}${used.has(fold(k)) ? ' <span class="tag">in use</span>' : ''}<span class="small muted" style="display:block">${x.n} · ${[...x.kinds].map((t) => kindName[t]).join(', ')}</span></span></label>`).join('')}</div>
+    ${state.dm ? `<label class="row"><input type="checkbox" id="srcLock" ${c.sourcesLocked ? 'checked' : ''}> <b>Lock</b>: the player can't change this list</label>` : ''}`,
+  locked ? [{ label: 'Close', value: null }] : [{ label: fresh ? 'Skip' : 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
+    onBody: (ev) => {
+      const b = ev.target.closest('[data-src]'); if (!b) return;
+      document.querySelectorAll('#srcList [data-book]').forEach((x) => { x.checked = b.dataset.src === 'all' || (b.dataset.src === 'phb' && /player.?s handbook/i.test(x.dataset.book)); });
+    },
+  });
+  if (v !== 'ok') return;
+  const picked = [...document.querySelectorAll('#srcList [data-book]:checked')].map((x) => x.dataset.book);
+  const next = JSON.parse(JSON.stringify(CL()));
+  next.allowedSources = picked.length === books.length ? null : picked;
+  if (state.dm) next.sourcesLocked = !!$('#srcLock')?.checked;
+  const lost = [...used].filter((u) => !picked.some((p) => fold(p) === u));
+  await apply({ character: next, events: [] });
+  toast(`${next.allowedSources ? `${picked.length} book${picked.length === 1 ? '' : 's'}` : 'Every book'}${next.sourcesLocked ? ', locked' : ''}${lost.length ? '. Things already chosen from other books are kept.' : ''}`, '', 4500);
+}
+
 async function openCharacters() {
   if (!state.chars.length) return newCharacterDialog();
-  const rows = state.chars.map((c) => { let line = ''; try { const d = derive(c, state.lib); line = `Level ${d.totalLevel} ${d.classes.map((k) => k.cls).join('/')}`; } catch { /* ignore */ } return `<button type="button" data-open="${esc(c.id)}"><span><b>${esc(c.name)}</b> <span class="muted small">${esc(line)}</span></span><span class="muted small">${dateTime(c.savedAt)}</span></button>`; }).join('');
-  const v = await ask('Characters', `<div class="choice">${rows}</div>`, [{ label: 'New character', value: 'new' }, { label: 'Import character', value: 'import' }, { label: 'Close', value: null }],
-    { onBody: (ev, finish) => { const b = ev.target.closest('[data-open]'); if (b) finish('open:' + b.dataset.open); } });
+  const rows = () => state.chars.map((c) => { let line = ''; try { const d = derive(c, state.lib); line = `Level ${d.totalLevel} ${d.classes.map((k) => k.cls).join('/')}`; } catch { /* ignore */ } return `<div class="opt-row"><button type="button" class="grow" data-open="${esc(c.id)}"><span><b>${esc(c.name)}</b> <span class="muted small">${esc(line)}</span></span><span class="muted small">${dateTime(c.savedAt)}</span></button><button type="button" class="danger sm" data-del="${esc(c.id)}" aria-label="Delete ${esc(c.name)}" title="Delete">🗑</button></div>`; }).join('');
+  const v = await ask('Characters', `<div class="choice" id="chList">${rows()}</div>`, [{ label: 'New character', value: 'new' }, { label: 'Import character', value: 'import' }, { label: 'Close', value: null }],
+    { onBody: (ev, finish) => { const b = ev.target.closest('[data-open]'); if (b) finish('open:' + b.dataset.open); const d = ev.target.closest('[data-del]'); if (d) finish('del:' + d.dataset.del); } });
   if (v === 'import') return importCharacter();
   if (v === 'new') return newCharacterDialog();
+  if (v && v.startsWith('del:')) { await deleteCharacterDialog(v.slice(4)); return openCharacters(); }
   if (v && v.startsWith('open:')) { state.char = state.chars.find((c) => c.id === v.slice(5)); state.savedAt = state.char.savedAt; await Store.setMeta('lastChar', state.char.id); state.tab = 'features'; $('#main').style.display = ''; render(); }
+}
+
+async function deleteCharacterDialog(id) {
+  const c = state.chars.find((x) => x.id === id); if (!c) return;
+  const ok = await ask(`Delete ${c.name}?`, `<p>This removes <b>${esc(c.name)}</b> and its history from this device.</p>
+    <label class="row"><input type="checkbox" id="delCopy" checked> Download a copy first (you can import it again)</label>
+    ${state.sync?.token ? '<p class="small muted">Its file on GitHub is left alone: delete that on GitHub if you want it gone everywhere, or another device will bring it back.</p>' : ''}`,
+  [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, kind: 'danger' }]);
+  if (!ok) return;
+  if ($('#delCopy')?.checked) downloadJson(c, `${c.name.replace(/[^\w-]+/g, '_')}.json`);
+  await Store.deleteCharacter(id);
+  state.chars = state.chars.filter((x) => x.id !== id);
+  if (state.char?.id === id) { state.char = state.chars[0] || null; state.savedAt = state.char?.savedAt || null; await Store.setMeta('lastChar', state.char?.id || null); }
+  render();
+  toast(`${esc(c.name)} deleted`);
 }
 
 async function openHistory() {
@@ -1041,8 +1231,13 @@ function pendingCardHtml() {
 
 function levelCardHtml() {
   const c = state.char;
+  const subs = D.classes.map((k) => {
+    const sc = (c.subclasses || {})[k.cls] || k.subclass;
+    const open = (c.pending || []).find((q) => q.kind === 'subclass' && q.cls === k.cls);
+    return `<div class="track"><span><span class="name">${esc(k.cls)} ${k.level}</span> <span class="sub">${sc ? esc(sc) : k.level >= 3 ? 'no subclass yet' : 'subclass at level 3'}</span></span>${!sc && open ? `<button class="primary" data-act="resolve" data-id="${esc(open.id)}">Choose subclass</button>` : !sc && k.level >= 3 ? `<button class="primary" data-act="subReq" data-cls="${esc(k.cls)}">Choose subclass</button>` : ''}</div>`;
+  }).join('');
   return `<div class="card"><h3><span class="grow">Level ${D.totalLevel}</span><button data-act="levelDown" ${c.levels.length ? '' : 'disabled'}>Level down</button><button class="primary" data-act="levelUp">Level up</button></h3>
-    <p class="small muted">${c.levels.length ? c.levels.map((l, i) => `${i + 1}: ${esc(l.cls)}${l.hp?.method === 'roll' ? ` (rolled ${l.hp.value})` : ''}`).join(' · ') : 'No levels yet.'}</p></div>`;
+    ${subs}<p class="small muted">${c.levels.length ? c.levels.map((l, i) => `${i + 1}: ${esc(l.cls)}${l.hp?.method === 'roll' ? ` (rolled ${l.hp.value})` : ''}`).join(' · ') : 'No levels yet.'}</p></div>`;
 }
 
 const allowed = (e) => !state.char.allowedSources || state.char.allowedSources.some((s) => fold(s) === fold(e.source || ''));
@@ -1050,47 +1245,73 @@ const featText = (e) => [e?.text, ...(e?.sections || []).flatMap((s) => (s.items
 
 async function levelUpDialog(opts = {}) {
   const c = CL(), lib = LB();
-  // 1. Which class.
+  const room = 20 - D.totalLevel;
+  if (room <= 0) { toast('Already level 20'); return; }
+  // 1. Which class, and how many levels.
   const current = D.classes.map((k) => k.cls);
   const known = (cls) => !!resolve(c, lib, 'class', cls).entry;
   const others = [...new Map(lib.all('class').filter(allowed).filter((e) => !current.some((x) => fold(x) === fold(e.name))).map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
   const rows = current.map((cls) => {
     const k = D.classes.find((x) => x.cls === cls);
-    return `<button type="button" data-cls="${esc(cls)}" ${known(cls) ? '' : 'disabled'}><span><b>${esc(cls)}</b> ${k.level} → ${k.level + 1}</span><span class="muted small">${known(cls) ? '' : 'not in your database yet'}</span></button>`;
+    return `<button type="button" data-cls="${esc(cls)}" ${known(cls) ? '' : 'disabled'}><span><b>${esc(cls)}</b> ${k.level} → <span class="lu-to" data-from="${k.level}">${k.level + 1}</span></span><span class="muted small">${known(cls) ? '' : 'not in your database yet'}</span></button>`;
   }).join('');
   const multi = others.map((e) => {
     const chk = c.levels.length ? L.multiclassCheck(c, lib, D, e.name) : { ok: true, problems: [] };
     return `<button type="button" data-cls="${esc(e.name)}"><span>${esc(e.name)} <span class="muted small">${esc(e.source || '')}</span></span><span class="small ${chk.ok ? 'muted' : 'warn-text'}">${chk.ok ? (c.levels.length ? 'multiclass' : '') : esc(chk.problems.join('; '))}</span></button>`;
   }).join('');
-  const cls = await ask(c.levels.length ? `Level up to ${D.totalLevel + 1}` : 'Choose a class',
-    !c.levels.length ? `<div class="choice">${others.map((e) => `<button type="button" data-cls="${esc(e.name)}"><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="muted small">d${hitDie(e) || '?'} · ${esc(e.fields?.['Primary Ability'] || '')}</span></button>`).join('')}</div>`
-    : `${rows ? `<div class="choice">${rows}</div>` : ''}${others.length ? `<details><summary>${c.levels.length ? 'A level in a new class (multiclass)' : 'Classes'}</summary><p class="small muted">2024 rules: you need 13 or more in the primary ability of every class you have and of the new one. Your DM can allow it anyway.</p><div class="choice">${multi}</div></details>` : ''}`,
-    [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-cls]'); if (b && !b.disabled) finish(b.dataset.cls); } });
+  const startN = c.levels.length ? 1 : Math.max(1, Math.min(20, +opts.startLevel || 1));
+  const howMany = `<label class="row lu-n">${c.levels.length ? 'Levels to add' : 'Starting level'} <input id="luN" type="number" inputmode="numeric" min="1" max="${room}" value="${startN}" style="width:80px"><span class="small muted">${c.levels.length ? `now level ${D.totalLevel}` : 'you can level up or down later'}</span></label>`;
+  let n = startN;
+  const cls = await ask(c.levels.length ? `Level up from ${D.totalLevel}` : 'Choose a class',
+    howMany + (!c.levels.length ? `<div class="choice">${others.map((e) => `<button type="button" data-cls="${esc(e.name)}"><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="muted small">d${hitDie(e) || '?'} · ${esc(e.fields?.['Primary Ability'] || '')}</span></button>`).join('')}</div>`
+    : `${rows ? `<div class="choice">${rows}</div>` : ''}${others.length ? `<details><summary>A level in a new class (multiclass)</summary><p class="small muted">2024 rules: you need 13 or more in the primary ability of every class you have and of the new one. Your DM can allow it anyway.</p><div class="choice">${multi}</div></details>` : ''}`),
+    [{ label: 'Cancel', value: null }], {
+      onOpen: (body) => body.querySelector('#luN').addEventListener('input', (e) => { n = Math.max(1, Math.min(room, Math.floor(+e.target.value || 1))); body.querySelectorAll('.lu-to').forEach((x) => { x.textContent = +x.dataset.from + n; }); }),
+      onBody: (ev, finish) => { const b = ev.target.closest('[data-cls]'); if (b && !b.disabled) finish(b.dataset.cls); },
+    });
   if (!cls) return;
+  n = Math.max(1, Math.min(room, n));
 
-  // 2. Hit points (the first level of a character is always the maximum).
-  let hp = { method: 'avg' };
-  if (c.levels.length) {
-    const die = hitDie(resolve(c, lib, 'class', cls).entry) || 8, avg = Math.floor(die / 2) + 1, con = D.mods.CON;
-    let rolled = null;
-    const body = () => `<p>Hit points for this level: your d${die} plus Constitution (${sign(con)}).</p>
+  // 2. Hit points: the character's first level is always the maximum; each later level is average or rolled.
+  const die = hitDie(resolve(c, lib, 'class', cls).entry) || 8, avg = Math.floor(die / 2) + 1, con = D.mods.CON;
+  const extra = c.levels.length ? n : n - 1;   // levels that need an HP choice
+  let hpMode = 'avg', rolled = null;
+  if (extra > 0) {
+    const body = () => extra === 1
+      ? `<p>Hit points for this level: your d${die} plus Constitution (${sign(con)}).</p>
       <div class="choice"><label class="row"><input type="radio" name="hpm" value="avg" ${rolled === null ? 'checked' : ''}> Average: ${avg} ${sign(con)} = <b>${Math.max(1, avg + con)}</b></label>
       <label class="row"><input type="radio" name="hpm" value="roll" ${rolled !== null ? 'checked' : ''}> Roll: ${rolled === null ? `<button type="button" data-roll>Roll d${die}</button>` : `rolled <b>${rolled}</b> ${sign(con)} = <b>${Math.max(1, rolled + con)}</b>`}</label></div>
-      <p class="small muted">Feats and traits that add HP per level (Tough, Dwarven Toughness) are added for you.</p>`;
-    const v = await ask(`${cls}: hit points`, body(), [{ label: 'Cancel', value: null }, { label: 'Take the level', value: 'go', kind: 'primary' }], {
-      onBody: (ev) => {
-        if (ev.target.closest('[data-roll]')) { rolled = rollDie(die); $('#dlgBody').innerHTML = body(); }
-      },
+      <p class="small muted">Feats and traits that add HP per level (Tough, Dwarven Toughness) are added for you.</p>`
+      : `<p>${c.levels.length ? `${n} levels of ${esc(cls)}` : `Levels 2 to ${n} of ${esc(cls)} (level 1 is the full d${die})`}: hit points for each.</p>
+      <div class="choice"><label class="row"><input type="radio" name="hpm" value="avg" checked> Average each level: ${avg} ${sign(con)} = <b>${Math.max(1, avg + con)}</b></label>
+      <label class="row"><input type="radio" name="hpm" value="roll"> Roll a d${die} for each level (rolled for you, shown afterwards)</label></div>`;
+    const v = await ask(`${cls}: hit points`, body(), [{ label: 'Cancel', value: null }, { label: n > 1 ? `Take ${n} levels` : 'Take the level', value: 'go', kind: 'primary' }], {
+      onBody: (ev) => { if (ev.target.closest('[data-roll]')) { rolled = rollDie(die); $('#dlgBody').innerHTML = body(); } },
     });
     if (v !== 'go') return;
-    const m = document.querySelector('input[name="hpm"]:checked')?.value || 'avg';
-    if (m === 'roll') { if (rolled === null) rolled = rollDie(die); hp = { method: 'roll', value: rolled }; }
+    hpMode = document.querySelector('input[name="hpm"]:checked')?.value || 'avg';
   }
 
-  // 3. Apply, then show what changed.
-  const r = L.levelUp(c, lib, cls, hp);
-  await apply({ character: r.character, events: [] }, { snapshot: `Before level ${D.totalLevel + 1}` });
-  await levelSummary(r, opts);
+  // 3. Apply each level, then show what changed.
+  let cur = c, first = null, last = null;
+  const features = [], pending = [], trackers = [], rolls = [];
+  for (let i = 0; i < n; i++) {
+    let hp = { method: 'avg' };
+    if (cur.levels.length && hpMode === 'roll') { const v = extra === 1 && rolled !== null ? rolled : rollDie(die); rolls.push(v); hp = { method: 'roll', value: v }; }
+    const r = L.levelUp(cur, lib, cls, hp);
+    cur = r.character; first = first || r; last = r;
+    features.push(...r.features); pending.push(...r.pending); trackers.push(...r.trackers);
+  }
+  await apply({ character: cur, events: [] }, { snapshot: `Before level ${D.totalLevel + 1}` });
+  if (n === 1) return levelSummary(last, opts);
+  const sum = { ...last.summary };
+  for (const k of ['pb', 'hpMax', 'totalLevel']) if (first.summary[k] && last.summary[k]) sum[k] = { from: first.summary[k].from, to: last.summary[k].to };
+  const feats = features.length ? `<h4>New features</h4>${features.map((f) => `<details class="feat"><summary>${esc(f.name)} <span class="lv">${esc(f.source)}</span></summary><div class="txt">${esc(f.text || 'No text in your database.')}</div></details>`).join('')}` : '';
+  const choices = pending.length ? `<h4>Choices to make</h4><ul class="changes">${pending.map((p) => `<li>${esc(p.title)}</li>`).join('')}</ul><p class="small muted">${opts.inFlow ? 'These come next.' : 'These stay on your sheet until you’ve made them.'}</p>` : '';
+  const v = await ask(`Now level ${D.totalLevel}: ${esc(cls)} ${D.classes.find((k) => k.cls === cls)?.level ?? ''}`,
+    (rolls.length ? `<p class="small">HP rolls: ${rolls.map((x) => `<b>${x}</b>`).join(', ')} (each ${sign(con)})</p>` : '') + summaryHtml(sum, { trackers }) + feats + choices,
+    pending.length && !opts.inFlow ? [{ label: 'Later', value: null }, { label: 'Make choices now', value: 'go', kind: 'primary' }] : [{ label: opts.inFlow ? 'Next' : 'OK', value: null, kind: 'primary' }]);
+  if (v === 'go') await resolveAll();
 }
 
 function summaryHtml(sum, extra = {}) {
@@ -1117,26 +1338,58 @@ async function levelSummary(r, opts = {}) {
   if (v === 'go') await resolveAll();
 }
 
+/** Go through every choice in order. ◀ Back undoes the last step and opens it again; Skip ▶ leaves it for later. */
 async function resolveAll() {
   const sorted = () => (CL().pending || []).slice().sort(pendingSort);
-  const seen = new Set();
-  for (let p = sorted()[0]; p && !seen.has(p.id); p = sorted().find((x) => !seen.has(x.id))) {
-    seen.add(p.id);
-    const done = await resolvePending(p.id);
-    if (done === 'stop') return;
-  }
+  const hist = [], seen = new Set();
+  state.inFlow = true;
+  try {
+    let p = sorted()[0];
+    while (p) {
+      state.flowCanBack = hist.length > 0;
+      const before = JSON.parse(JSON.stringify(CL()));
+      const done = await resolvePending(p.id);
+      if (done === 'stop') return;
+      if (done === 'back') {
+        const prev = hist.pop();
+        if (prev) {
+          state.char = prev.before; await persist(); render();
+          seen.delete(prev.id);
+          p = (CL().pending || []).find((x) => x.id === prev.id) || sorted().find((x) => !seen.has(x.id));
+          continue;
+        }
+      }
+      hist.push({ id: p.id, before });
+      seen.add(p.id);
+      p = sorted().find((x) => !seen.has(x.id));
+    }
+  } finally { state.inFlow = false; state.flowCanBack = false; }
 }
 
 async function levelDownDialog() {
   const c = CL();
   if (!c.levels.length) return;
-  const r = L.levelDown(c, LB());
-  const lost = r.summary.lost.length ? `<h4>Features you lose</h4><ul class="changes">${r.summary.lost.map((f) => `<li>${esc(f.name)} <span class="muted small">${esc(f.from)}</span></li>`).join('')}</ul>` : '';
-  const undone = r.undone.length ? `<h4>Choices undone</h4><ul class="changes">${r.undone.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
-  const ok = await ask(`Level down to ${D.totalLevel - 1}`, `<p>Remove level ${D.totalLevel} (${esc(r.removed.cls)}).</p>${summaryHtml(r.summary)}${lost}${undone}<p class="small muted">A copy is kept in History.</p>`,
-    [{ label: 'Cancel', value: false }, { label: 'Remove level', value: true, kind: 'danger' }]);
+  let n = 1;
+  const preview = (k) => {
+    let cur = c; const lost = [], undone = [], removed = [];
+    for (let i = 0; i < k && cur.levels.length; i++) { const r = L.levelDown(cur, LB()); cur = r.character; lost.push(...r.summary.lost); undone.push(...r.undone); removed.push(r.removed.cls); }
+    return { cur, lost, undone, removed };
+  };
+  const prev = () => {
+    const x = preview(n);
+    return `<p>Level ${D.totalLevel} → <b>${D.totalLevel - n}</b>. Removes ${x.removed.map((k, i) => `level ${D.totalLevel - i} (${esc(k)})`).join(', ')}.</p>
+      ${x.lost.length ? `<h4>Features you lose</h4><ul class="changes">${x.lost.map((f) => `<li>${esc(f.name)} <span class="muted small">${esc(f.from)}</span></li>`).join('')}</ul>` : ''}
+      ${x.undone.length ? `<h4>Choices undone</h4><ul class="changes">${x.undone.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}`;
+  };
+  const body = `<label class="row">Levels to remove <input id="ldN" type="number" inputmode="numeric" min="1" max="${c.levels.length}" value="${n}" style="width:80px"></label>
+    <div id="ldPrev">${prev()}</div><p class="small muted">A copy is kept in History. Level up again any time.</p>`;
+  const upd = (e) => { if (e.target.id !== 'ldN' || e.target.value === '') return; n = Math.max(1, Math.min(c.levels.length, Math.floor(+e.target.value || 1))); $('#ldPrev').innerHTML = prev(); };
+  const ok = await ask('Level down', body, [{ label: 'Cancel', value: false }, { label: 'Remove levels', value: true, kind: 'danger' }], {
+    onOpen: (b) => { b.addEventListener('input', upd); b.addEventListener('change', upd); },
+  });
   if (!ok) return;
-  await apply({ character: r.character, events: [] }, { snapshot: `Before level down from ${D.totalLevel}` });
+  const from = D.totalLevel;
+  await apply({ character: preview(n).cur, events: [] }, { snapshot: `Before level down from ${from}` });
   toast(`Now level ${D.totalLevel}`);
 }
 
@@ -1144,8 +1397,10 @@ async function levelDownDialog() {
 async function resolvePending(id) {
   const p = (CL().pending || []).find((x) => x.id === id);
   if (!p) return 'done';
-  const about = p.text ? `<details class="feat"><summary>What ${esc(p.feature)} says</summary><div class="txt">${esc(p.text)}</div></details>` : '';
-  const later = [{ label: 'Stop for now', value: 'stop' }, { label: 'Later', value: 'later' }];
+  const about = p.text ? `<details class="feat about"${String(p.text).length < 600 ? ' open' : ''}><summary>What ${esc(p.feature)} says</summary><div class="txt">${esc(p.text)}</div></details>` : '';
+  const later = state.inFlow
+    ? [...(state.flowCanBack ? [{ label: '◀ Back', value: 'back' }] : []), { label: 'Stop for now', value: 'stop' }, { label: 'Skip ▶', value: 'later' }]
+    : [{ label: 'Stop for now', value: 'stop' }, { label: 'Later', value: 'later' }];
   const run = { subclass: chooseSubclassDialog, feat: chooseFeatDialog, expertise: chooseSkillsDialog, skills: chooseSkillsDialog, choice: chooseOptionsDialog, spells: chooseSpellsDialog,
     tools: chooseToolsDialog, spellpick: pickSpellsDialog, castability: castAbilityDialog, equipment: startingEquipmentDialog,
     class0: async () => { const before = CL().levels.length; await levelUpDialog({ inFlow: true }); return CL().levels.length > before ? 'done' : 'later'; },
@@ -1180,12 +1435,23 @@ async function chooseFeatDialog(p, about, later) {
     .filter((e) => showAll || !cats.length || e.name === p.suggest || cats.includes(e.fields?.Category))
     .map((e) => ({ e, qual: L.featQualifies(c, lib, D, e), rank: e.name === p.suggest ? -1 : cats.includes(e.fields?.Category) ? cats.indexOf(e.fields.Category) : 99 }))
     .sort((a, b) => (a.rank === -1 ? -1 : b.rank === -1 ? 1 : 0) || (b.qual.ok - a.qual.ok) || (a.rank - b.rank) || a.e.name.localeCompare(b.e.name));
-  const list = () => [...new Map(pool().map((x) => [fold(x.e.name), x])).values()].slice(0, 150).map(({ e, qual }) => `<details class="opt ${qual.ok ? '' : 'no'}"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.fields?.Category || '')}</span></span><span class="small ${qual.ok ? 'muted' : 'warn-text'}">${qual.ok ? (qual.unchecked.length ? 'check: ' + esc(qual.unchecked.join(', ')) : '') : 'needs ' + esc(qual.reasons.join(', '))}</span></summary>
+  const featRow = ({ e, qual }) => `<details class="opt ${qual.ok ? '' : 'no'}"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="small ${qual.ok ? 'muted' : 'warn-text'}">${qual.ok ? (qual.unchecked.length ? 'check: ' + esc(qual.unchecked.join(', ')) : '') : 'needs ' + esc(qual.reasons.join(', '))}</span></summary>
       ${e.fields?.Prerequisite ? `<p class="small muted">Prerequisite: ${esc(e.fields.Prerequisite)}</p>` : ''}<div class="txt">${esc(featText(e))}</div>
-      <button type="button" class="primary" data-feat="${esc(e.id)}" ${qual.ok || showAll ? '' : 'disabled'}>Take ${esc(e.name)}</button></details>`).join('') || '<p class="muted">No matches.</p>';
+      <button type="button" class="primary" data-feat="${esc(e.id)}" ${qual.ok || showAll ? '' : 'disabled'}>Take ${esc(e.name)}</button></details>`;
+  // Grouped by category, each A to Z: the suggested feat (Ability Score Improvement) first, then the categories this
+  // choice allows in their order, then the rest. Feats you don't qualify for stay in place, greyed.
+  const list = () => {
+    const rows = [...new Map(pool().map((x) => [fold(x.e.name), x])).values()].sort((a, b) => a.e.name.localeCompare(b.e.name));
+    const sug = rows.filter((x) => x.rank === -1);
+    const groups = new Map();
+    for (const x of rows) { if (x.rank === -1) continue; const g = x.e.fields?.Category || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(x); }
+    const order = [...groups.keys()].sort((a, b) => ((cats.indexOf(a) + 1 || 99) - (cats.indexOf(b) + 1 || 99)) || a.localeCompare(b));
+    const html = (sug.length ? `<h4 class="small muted">Suggested</h4>${sug.map(featRow).join('')}` : '') + order.map((g) => `<h4 class="small muted">${esc(g)} feats <span class="muted">${groups.get(g).length}</span></h4>${groups.get(g).map(featRow).join('')}`).join('');
+    return html || '<p class="muted">No matches.</p>';
+  };
   const v = await ask(p.title, `${about}<input id="ftQ" type="search" placeholder="Search feats" aria-label="Search feats">
     <label class="row small"><input type="checkbox" id="ftAll"> Show every feat, including ones you don't qualify for (with your DM's say-so)</label>
-    <div id="ftList" class="choice" style="max-height:50vh;overflow:auto">${list()}</div>`, later, {
+    <div id="ftList" class="choice">${list()}</div>`, later, {
     onOpen: (body) => {
       body.querySelector('#ftQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#ftList').innerHTML = list(); });
       body.querySelector('#ftAll').addEventListener('change', (e) => { showAll = e.target.checked; body.querySelector('#ftList').innerHTML = list(); });
@@ -1224,23 +1490,25 @@ async function abilityIncreaseDialog(e, rule) {
 
 async function chooseSkillsDialog(p, about, later) {
   const expertise = p.kind === 'expertise';
-  const skills = expertise ? Object.entries(D.skills).filter(([, s]) => s.prof === 1).map(([n]) => n) : (p.from || Object.keys(SKILLS)).filter((n) => !D.skills[n]?.prof);
+  const all = expertise ? Object.entries(D.skills).filter(([, s]) => s.prof >= 1).map(([n]) => n) : (p.from || Object.keys(SKILLS));
+  const taken = (n) => (expertise ? D.skills[n]?.prof === 2 : !!D.skills[n]?.prof);
+  const skills = all.filter((n) => !taken(n));
   const need = p.tools ? p.count : Math.min(p.count, skills.length);
-  const html = `${about}<p>${expertise ? `Choose ${p.count} skill${p.count > 1 ? 's' : ''} you're proficient in to gain Expertise (double proficiency).` : `Choose ${p.count}.`}</p>
-    <div class="choice">${skills.map((n) => `<label class="row"><input type="checkbox" data-sk="${esc(n)}"> ${esc(n)} <span class="muted small">${D.skills[n]?.ab || ''}</span></label>`).join('') || '<p class="muted">No skills to choose from.</p>'}</div>
+  const html = `${about}<p><b>${expertise ? `Pick ${p.count} skill${p.count > 1 ? 's' : ''} to gain Expertise in` : `Pick ${p.count} skill${p.count > 1 ? 's' : ''} to become proficient in`}</b>${expertise ? ' (your Proficiency Bonus is doubled for them)' : ''}. Tick ${p.count > 1 ? 'them' : 'one'}, then Done.</p>
+    <div class="choice">${all.map((n) => `<label class="row"><input type="checkbox" data-sk="${esc(n)}" ${taken(n) ? 'disabled checked' : ''}> ${esc(n)} <span class="muted small">${D.skills[n]?.ab || ''} ${D.skills[n] ? sign(D.skills[n].bonus) : ''}</span>${taken(n) ? ` <span class="muted small">(${expertise ? 'already Expertise' : 'already proficient'})</span>` : ''}</label>`).join('') || '<p class="muted">No skills to choose from.</p>'}</div>
     ${p.tools ? `<p class="small">Or tools instead (one per line), each counting as one of the ${p.count}:</p><textarea id="skTools" style="min-height:50px" placeholder="For example: Thieves’ Tools"></textarea>` : ''}`;
   const toolList = () => String($('#skTools')?.value || '').split(/\n|,/).map((x) => x.trim()).filter(Boolean);
-  const picked = () => [...document.querySelectorAll('#dlgBody [data-sk]:checked')].map((x) => x.dataset.sk);
+  const picked = () => [...document.querySelectorAll('#dlgBody [data-sk]:checked')].map((x) => x.dataset.sk).filter((n) => !taken(n));
   const v = await ask(p.title, html, [...later, { label: 'Done', value: 'ok', kind: 'primary' }], {
     onOpen: (body) => { const upd = () => {
       const n = picked().length + toolList().length;
-      body.querySelectorAll('[data-sk]').forEach((x) => { x.disabled = !x.checked && n >= need; });
+      body.querySelectorAll('[data-sk]').forEach((x) => { x.disabled = taken(x.dataset.sk) || (!x.checked && n >= need); });
     }; body.addEventListener('change', upd); body.addEventListener('input', upd); },
   });
   if (v !== 'ok') return v || 'later';
   const tools = toolList().slice(0, Math.max(0, need - picked().length));
   const list = picked();
-  if (list.length + tools.length < need && !(await ask('Fewer than allowed', `<p>You picked ${list.length} of ${need}. Finish anyway?</p>`, [{ label: 'Back', value: false }, { label: 'Finish', value: true, kind: 'primary' }]))) return 'later';
+  if (list.length + tools.length < need && !(await ask('Fewer than allowed', `<p>You picked ${list.length} of ${need}. Finish anyway?</p>`, [{ label: 'Back', value: false }, { label: 'Finish', value: true, kind: 'primary' }]))) return chooseSkillsDialog(p, about, later);
   await apply({ character: (expertise ? L.chooseExpertise(CL(), p.id, list) : L.chooseSkills(CL(), p.id, list, tools)).character, events: [] });
   return 'done';
 }
@@ -1266,7 +1534,7 @@ async function chooseOptionsDialog(p, about, later) {
   });
   if (v !== 'ok') return v || 'later';
   const picks = picked(), note = $('#opNote')?.value || '';
-  if (!picks.length && !note.trim() && !(await ask('Nothing chosen', '<p>Mark this as done without recording a choice?</p>', [{ label: 'Back', value: false }, { label: 'Mark done', value: true, kind: 'primary' }]))) return 'later';
+  if (!picks.length && !note.trim() && !(await ask('Nothing chosen', '<p>Mark this as done without recording a choice?</p>', [{ label: 'Back', value: false }, { label: 'Mark done', value: true, kind: 'primary' }]))) return chooseOptionsDialog(p, about, later);
   let next = L.chooseOptions(CL(), p.id, picks, note).character;
   // A species choice: size sets the character's size; a lineage, legacy or ancestry brings its spells and uses.
   if (p.origin === 'species' && p.feature === 'Size' && picks[0]) next = { ...next, size: picks[0].name };
@@ -1275,17 +1543,79 @@ async function chooseOptionsDialog(p, about, later) {
   return 'done';
 }
 
+/** The highest spell level a class can prepare by itself (2024 multiclassing: each class's spells as if single-classed). */
+function classMaxSpell(cls) {
+  const k = D.classes.find((x) => x.cls === cls), e = resolve(CL(), LB(), 'class', cls).entry, cast = D.casting.find((x) => x.cls === cls);
+  if (!k || !e || !cast) return maxSpellLevel(D);
+  if (cast.type === 'pact') return pactSlots(e, k.level)?.level || 1;
+  const t = tableSlots(e, k.level);
+  return t && t.length ? t.length : maxSpellLevel(D);
+}
+
+/** A spell's line in a picker: level, school, casting time and the C / R flags, with its description to open. */
+function spellPickRow(e, { have = false, attr = '' } = {}) {
+  const f = e.fields || {}, lvl = P.spellLevel(e);
+  const tags = [P.isConcentration(e) ? '<span class="tag c" title="Concentration">C</span>' : '', P.isRitual(e) ? '<span class="tag r" title="Ritual">R</span>' : ''].join('');
+  const fl = ['Casting Time', 'Range', 'Components', 'Duration'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
+  return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? 'disabled checked' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags} <span class="muted small">${lvl ? ORD[lvl] : 'Cantrip'} · ${esc([f.School, f['Casting Time']].filter(Boolean).join(' · '))}${have ? ' · you have it' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary>
+    <dl class="fields">${fl}</dl>${paras(e.text) || '<p class="muted">No description.</p>'}${f['At Higher Levels'] ? `<p><b>Using a higher-level slot.</b> ${esc(f['At Higher Levels'])}</p>` : ''}</details></div>`;
+}
+
+/**
+ * Pick a class's spells with the numbers enforced: `need` = { cantrips, prepared } to add now.
+ * Only that class's list (and lists its features open, such as Magical Secrets), up to the level it can cast.
+ * Returns the names picked, or a button value ('back', 'stop', 'later') / null.
+ */
+async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ label: 'Cancel', value: null }] }) {
+  const lib = LB(), have = new Set((CL().spells || []).map((s) => fold(s.name)));
+  const maxL = classMaxSpell(cls);
+  const lists = [...new Set([cls, ...extraSpellLists(cls)])];
+  const all = dedupe(lists.flatMap((k) => classSpellList(lib, k, maxL)));
+  const picked = { cantrips: new Set(), prepared: new Set() };
+  const bucket = (e) => (P.spellLevel(e) === 0 ? 'cantrips' : 'prepared');
+  let q = '';
+  const counter = () => [need.cantrips ? `Cantrips <b>${picked.cantrips.size} of ${need.cantrips}</b>` : '', need.prepared ? `Spells <b>${picked.prepared.size} of ${need.prepared}</b>` : ''].filter(Boolean).join(' · ');
+  const html = () => {
+    const shown = all.filter((e) => (need[bucket(e)] > 0) && (!q || fold(e.name).includes(fold(q))));
+    const byL = new Map();
+    for (const e of shown) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
+    return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([l, list]) => `<h4 class="small muted">${l ? `Level ${l}` : 'Cantrips'}</h4>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join('')}`).join('') || '<p class="muted">No spells to choose.</p>';
+  };
+  const sync = (body) => {
+    body.querySelectorAll('[data-ps]').forEach((x) => {
+      const e = lib.byId(x.dataset.ps); if (!e || have.has(fold(e.name))) return;
+      const b = bucket(e);
+      x.checked = picked[b].has(e.id);
+      x.disabled = !x.checked && picked[b].size >= (need[b] || 0);
+    });
+    body.querySelector('#psCount').innerHTML = counter();
+  };
+  const v = await ask(title, `${intro}<p>From the <b>${esc(lists.join(' / '))}</b> list${lists.length > 1 ? 's' : ''}, up to level ${maxL}. Tap a name to read it; tick to pick. <span class="small muted">C = Concentration · R = Ritual</span></p>
+    <p id="psCount" class="pill-line">${counter()}</p><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells">
+    <div id="psList" class="choice">${html()}</div>`, [...buttons, { label: 'Done', value: 'ok', kind: 'primary' }], {
+    onOpen: (body) => {
+      body.querySelector('#psQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#psList').innerHTML = html(); sync(body); });
+      body.addEventListener('change', (ev) => { const x = ev.target.closest('[data-ps]'); if (!x) return; const e = lib.byId(x.dataset.ps), b = bucket(e); if (x.checked) picked[b].add(e.id); else picked[b].delete(e.id); sync(body); });
+      sync(body);
+    },
+  });
+  if (v !== 'ok') return v;
+  const short = (need.cantrips || 0) - picked.cantrips.size + (need.prepared || 0) - picked.prepared.size;
+  if (short > 0 && !(await ask('Not all picked', `<p>You still have ${short} to pick. Finish anyway? You can add the rest later from the Spells tab.</p>`, [{ label: 'Back', value: false }, { label: 'Finish', value: true, kind: 'primary' }]))) return classSpellPicker({ cls, title, need, intro, buttons });
+  return [...picked.cantrips, ...picked.prepared].map((id) => lib.byId(id).name);
+}
+
 async function chooseSpellsDialog(p, about, later) {
-  for (;;) {
-    const list = characterSpells(CL(), LB()), lim = prepLimits(D)[p.cls] || {}, n = prepCounts(list, p.cls);
-    const line = [lim.cantrips != null ? `Cantrips: ${n.cantrips} of ${lim.cantrips}` : '', lim.prepared != null ? `Prepared spells: ${n.prepared} of ${lim.prepared}` : ''].filter(Boolean).join(' · ');
-    const v = await ask(p.title, `<p>${esc(line)}</p><p class="small muted">Add spells from your ${esc(p.cls)} list. Spells you add here are removed again if you level down.</p>`,
-      [...later, { label: 'Add spells', value: 'add' }, { label: 'Done', value: 'ok', kind: 'primary' }]);
-    if (v === 'add') { await addSpellDialog({ cls: p.cls, levelIndex: p.levelIndex, title: p.title, intro: `<p class="small">${esc(line)}</p>` }); continue; }
-    if (v !== 'ok') return v || 'later';
-    await apply({ character: L.completePending(CL(), p.id).character, events: [] });
-    return 'done';
-  }
+  const need = { cantrips: p.spells?.cantrips || 0, prepared: p.spells?.prepared || 0 };
+  if (!need.cantrips && !need.prepared) { await apply({ character: L.completePending(CL(), p.id).character, events: [] }); return 'done'; }
+  const names = await classSpellPicker({ cls: p.cls, title: p.title, need, buttons: later, intro: `<p class="small muted">Spells you pick here are removed again if you level down.</p>` });
+  if (!Array.isArray(names)) return names || 'later';
+  const next = JSON.parse(JSON.stringify(CL()));
+  next.spells = next.spells || [];
+  for (const n of names) next.spells.push({ name: n, from: p.cls, prepared: true, always: false, levelIndex: p.levelIndex });
+  await apply({ character: L.completePending(next, p.id).character, events: [] });
+  if (names.length) toast(`Added ${names.map(esc).join(', ')}`, '', 4000, true);
+  return 'done';
 }
 
 /* ---------- equipment and inventory ---------- */
@@ -1350,7 +1680,7 @@ function gearHtml() {
       it.pack ? `From ${it.pack}` : '', it.custom ? 'Your own item (not in the database)' : '',
     ].filter(Boolean);
     const potion = r.magic && I.potionHealing(lib, it);
-    return `<details class="item ${it.equipped ? 'on' : ''}"><summary><span class="nm"><b>${esc(it.name)}</b>${it.qty > 1 ? ` <span class="num">× ${it.qty}</span>` : ''}<span class="sub">${esc(bits.filter(Boolean).join(' · '))}</span></span>
+    return `<details data-side="it:${esc(it.id)}" class="item ${it.equipped ? 'on' : ''}"><summary><span class="nm"><b>${esc(it.name)}</b>${it.qty > 1 ? ` <span class="num">× ${it.qty}</span>` : ''}<span class="sub">${esc(bits.filter(Boolean).join(' · '))}</span></span>
       <span class="tags">${it.equipped ? '<span class="tag">equipped</span>' : ''}${r.needsAttunement ? `<span class="tag ${it.attuned ? '' : 'warn'}">${it.attuned ? 'attuned' : 'not attuned'}</span>` : ''}</span><span class="info" aria-hidden="true">i</span></summary>
       <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text ? `<div class="txt">${esc(r.text)}</div>` : ''}
       <div class="row wrap">
@@ -1363,14 +1693,14 @@ function gearHtml() {
   const eq = items.filter((x) => x.it.equipped), carried = items.filter((x) => !x.it.equipped);
   const att = D.attune, carry = D.carry;
   const status = `<p class="small ${carry.over ? 'warn-text' : 'muted'}">Carrying ${carry.total} lb of ${carry.capacity} lb${carry.coins ? ` (coins ${Math.round(carry.coins / 50 * 10) / 10} lb)` : ''}${carry.over ? ': over your carrying capacity' : ''} · Attuned ${att.count} of ${att.limit}${att.over ? ' (over the limit)' : ''}</p>`;
-  const list = `<div class="card"><h3><span class="grow">Inventory</span><button class="primary" data-act="itAdd">Add item</button></h3>${status}
+  const list = `<div class="card"><h3><span class="grow">Inventory</span><button data-act="aWeapon">+ Weapon</button><button class="primary" data-act="itAdd">Add item</button></h3>${status}
     ${eq.length ? `<div class="cat">Equipped</div>${eq.map(line).join('')}` : ''}${carried.length ? `<div class="cat">Carried</div>${carried.map(line).join('')}` : ''}${items.length ? '' : '<p class="muted">Nothing yet.</p>'}</div>`;
   return noTables + acCheck + attacksCardHtml() + list + coins;
 }
 
-async function addItemDialog() {
+async function addItemDialog(opts = {}) {
   const lib = LB(), tables = Q.equipmentTables(lib);
-  let q = '', cat = 'all';
+  let q = '', cat = opts.cat || 'all';
   const pool = () => {
     const out = [];
     const want = (k) => cat === 'all' || cat === k;
@@ -1386,8 +1716,8 @@ async function addItemDialog() {
       <div class="row"><label class="small">Qty <input type="number" min="1" value="${x.rec?.kind === 'ammunition' ? x.rec.amount || 1 : 1}" data-qty="${i}" style="width:70px"></label><button type="button" class="primary" data-addit="${i}">Add</button>${x.rec?.cost ? `<button type="button" data-buy="${i}">Buy (${esc(gpText(x.rec.cost * (x.rec.kind === 'ammunition' ? x.rec.amount || 1 : 1)))})</button>` : ''}</div></details>`).join('') || '<p class="muted">No matches.</p>';
   const cats = [['all', 'All'], ['weapon', 'Weapons'], ['armor', 'Armour'], ['gear', 'Gear'], ['tool', 'Tools'], ['magic', 'Magic items']];
   let current = [];
-  const v = await ask('Add item', `<div class="seg" id="aiCats">${cats.map(([k, l]) => `<button type="button" data-cat="${k}" aria-pressed="${cat === k}">${l}</button>`).join('')}</div>
-    <input id="aiQ" type="search" placeholder="Search items" aria-label="Search items"><div id="aiList" class="choice" style="max-height:50vh;overflow:auto"></div>`,
+  const v = await ask(opts.title || 'Add item', `${opts.equip ? '<p class="small muted">Weapons you add here are equipped, so they appear in your Actions with their attack and damage.</p>' : ''}<div class="seg" id="aiCats">${cats.map(([k, l]) => `<button type="button" data-cat="${k}" aria-pressed="${cat === k}">${l}</button>`).join('')}</div>
+    <input id="aiQ" type="search" placeholder="Search items" aria-label="Search items"><div id="aiList" class="choice"></div>`,
   [{ label: 'Your own item…', value: 'custom' }, { label: 'Done', value: null, kind: 'primary' }], {
     onOpen: (body) => {
       const redraw = () => { current = pool(); body.querySelector('#aiList').innerHTML = html(); };
@@ -1408,7 +1738,7 @@ async function addItemDialog() {
         if (paid.events.length) { toast(`Not enough money for ${esc(x.name)} (${gpText(cost)})`, 'warn'); return; }
         next = paid.character;
       }
-      await apply(I.addItem(next, LB(), { name: x.name, qty, from: b.dataset.buy !== undefined ? 'bought' : undefined }));
+      await apply(I.addItem(next, LB(), { name: x.name, qty, from: b.dataset.buy !== undefined ? 'bought' : undefined, ...(opts.equip && x.k === 'weapon' ? { equipped: true } : {}) }));
       toast(`Added ${qty > 1 ? qty + ' × ' : ''}${esc(x.name)}`);
     },
   });
@@ -1463,7 +1793,8 @@ async function startingEquipmentDialog(p, about, later) {
   const lib = LB();
   const opts = I.equipmentChoices(lib, p.source === 'background' ? 'background' : 'class', p.source === 'background' ? CL().background : p.cls);
   if (!opts.length) { await apply({ character: L.completePending(CL(), p.id).character, events: [] }); return 'done'; }
-  const v = await ask(p.title, `<div class="choice">${opts.map((o) => `<details class="opt"><summary><span><b>Option ${o.label}</b> <span class="muted small" style="display:block">${esc(o.text)}</span></span><span class="info" aria-hidden="true">i</span></summary>
+  const other = p.source === 'background' ? 'class' : 'background';
+  const v = await ask(p.title, `<p class="small">${p.source === 'background' ? `From your background, <b>${esc(CL().background || '')}</b>.` : `From your class, <b>${esc(p.cls)}</b>.`} You get your ${other}'s starting equipment as well: under the 2024 rules you take both. Pick one option.</p><div class="choice">${opts.map((o) => `<details class="opt"><summary><span><b>Option ${o.label}</b> <span class="muted small" style="display:block">${esc(o.text)}</span></span><span class="info" aria-hidden="true">i</span></summary>
       <ul class="small">${o.items.map((it) => `<li>${it.qty > 1 ? it.qty + ' × ' : ''}${esc(it.name)}${it.detail ? ` (${esc(it.detail)})` : ''}</li>`).join('')}${o.gp ? `<li>${o.gp} GP</li>` : ''}</ul>
       <button type="button" class="primary" data-opt="${o.label}">Take option ${o.label}</button></details>`).join('')}</div><p class="small muted">Packs are opened into their contents. Armour, a Shield and weapons from your class are put on for you.</p>`, later,
   { onBody: (ev, finish) => { const b = ev.target.closest('[data-opt]'); if (b) finish('opt:' + b.dataset.opt); } });
@@ -1496,21 +1827,28 @@ function compHpHtml(v) {
     <button class="danger" data-act="cDmg" data-id="${id}">Damage</button><button class="ok" data-act="cHeal" data-id="${id}">Heal</button><button data-act="cTemp" data-id="${id}">Temp</button></div></div>`;
 }
 
+/** A stat block as the old sheet drew it: a parchment card, name in red, AC / HP / Speed boxes, the six
+    abilities in a row, then properties and traits on the left, actions on the right. Numbers are buttons that roll. */
 function compBlockHtml(v) {
   const b = v.block, id = esc(v.comp.id), used = v.comp.used || {};
-  const stats = `<div class="comp-stats"><span><b>AC</b> ${esc(b.acValue ?? b.ac ?? '–')}</span><button class="inl" data-act="cRoll" data-id="${id}" data-k="init" data-v="${b.initiative}"><b>Init</b> ${sign(b.initiative)}</button><span><b>Speed</b> ${esc(b.speed || '–')}</span>${b.pb != null ? `<span><b>PB</b> ${sign(b.pb)}</span>` : ''}</div>`;
   const chk = (ab) => b.mods[ab] + (b.bond ? D.pb : 0);
-  const scores = `<div class="comp-scores">${ABILITIES.map((ab) => `<button data-act="cRoll" data-id="${id}" data-k="check" data-ab="${ab}" data-v="${chk(ab)}" aria-label="${ABILITY_NAMES[ab]} check"><span class="l">${ab}</span><span class="v num">${b.scores[ab] ?? '–'}</span><span class="small num">${sign(chk(ab))}</span></button>`).join('')}</div>
-    <div class="comp-saves small"><span class="muted">Saves</span> ${ABILITIES.map((ab) => `<button class="inl" data-act="cRoll" data-id="${id}" data-k="save" data-ab="${ab}" data-v="${b.saveMods[ab]}">${ab} ${sign(b.saveMods[ab])}</button>`).join('')}</div>`;
-  const lines = b.lines.map(([l, val]) => `<div class="small"><b>${esc(l)}</b> ${esc(val)}</div>`).join('');
+  const box = (l, val, extra = '') => val === '' || val == null ? '' : `<div class="sb-box"${extra}><span class="l">${l}</span><span class="v">${val}</span></div>`;
+  const head = `<div class="sb-top"><div class="sb-name"><div class="n">${esc(v.blockName || v.name)}</div>${b.meta ? `<div class="m">${esc(b.meta)}</div>` : ''}</div>
+    <div class="sb-boxes">${box('AC', esc(b.acValue ?? b.ac ?? '–'))}${box('HP', esc(v.hpMax != null ? v.hpMax : b.hp || '–'))}${box('Speed', esc(b.speed || '–'))}
+    <button class="sb-box" data-act="cRoll" data-id="${id}" data-k="init" data-v="${b.initiative}" title="Roll initiative"><span class="l">Init</span><span class="v">${sign(b.initiative)}</span></button>${b.pb != null ? box('PB', sign(b.pb)) : ''}</div></div>`;
+  const scores = `<div class="sb-abil">${ABILITIES.map((ab) => `<div class="sb-ab"><span class="l">${ab}</span><button data-act="cRoll" data-id="${id}" data-k="check" data-ab="${ab}" data-v="${chk(ab)}" title="${ABILITY_NAMES[ab]} check">${b.scores[ab] ?? '–'} (${sign(chk(ab))})</button><button class="sv" data-act="cRoll" data-id="${id}" data-k="save" data-ab="${ab}" data-v="${b.saveMods[ab]}" title="${ABILITY_NAMES[ab]} save">save ${sign(b.saveMods[ab])}</button></div>`).join('')}</div>`;
+  const lines = b.lines.filter(([l]) => l !== 'Saving Throws').map(([l, val]) => `<p class="sb-p"><b>${esc(l === 'CR' ? 'Challenge' : l)}</b> ${esc(val)}${l === 'CR' && b.pb != null && !/PB/.test(val) ? ` · <b>PB</b> ${sign(b.pb)}` : ''}</p>`).join('');
   const item = (it) => {
     const u = it.uses, n = used[it.name] || 0;
     const pips = u ? ` <span class="pips inline">${Array.from({ length: u.max }, (_, k) => `<button class="pip sq" data-act="cUse" data-id="${id}" data-item="${esc(it.name)}" data-max="${u.max}" data-i="${k}" aria-pressed="${k < n}" aria-label="${esc(it.name)} use ${k + 1}"></button>`).join('')}${u.recharge && n ? `<button class="inl" data-act="cRecharge" data-id="${id}" data-item="${esc(it.name)}" data-r="${u.recharge}">Roll recharge</button>` : ''}</span>` : '';
-    return `<p class="comp-item"><b>${esc(it.name)}.</b>${pips} ${compTextHtml(v.comp.id, it.name, it.text)}</p>`;
+    return `<p class="sb-p"><b><i>${esc(it.name)}.</i></b>${pips} ${compTextHtml(v.comp.id, it.name, it.text)}</p>`;
   };
-  const secs = b.sections.map((s) => `<div class="cat">${esc(s.heading)}</div>${s.intro ? `<p class="comp-item">${compTextHtml(v.comp.id, s.heading, s.intro)}</p>` : ''}${s.items.map(item).join('')}`).join('');
+  const sec = (s) => `<div class="sb-sec"><div class="sb-h">${esc(s.heading)}</div>${s.intro ? `<p class="sb-p">${compTextHtml(v.comp.id, s.heading, s.intro)}</p>` : ''}${s.items.map(item).join('')}</div>`;
+  const isAct = (h) => /action|reaction|legendary|lair|bonus/i.test(h);
+  const left = lines + b.sections.filter((s) => !isAct(s.heading)).map(sec).join('');
+  const right = b.sections.filter((s) => isAct(s.heading)).map(sec).join('');
   const formNote = v.comp.kind === 'form' ? `<p class="small muted">In this form you keep your own HP, Hit Point Dice, Intelligence, Wisdom and Charisma, class features, languages, feats and proficiencies (use the higher of yours and the form's).</p>` : '';
-  return stats + scores + (lines ? `<div class="comp-lines">${lines}</div>` : '') + secs + formNote;
+  return `<div class="sb">${head}<div class="sb-rule"></div>${scores}${right ? `<div class="sb-cols"><div>${left}</div><div>${right}</div></div>` : left}</div>${formNote}`;
 }
 
 function compChoicesHtml(v) {
@@ -1653,7 +1991,7 @@ function statBlockPicker(title, { suggestions = [], forms = null, allowPaste = t
       ${preview(x)}<button type="button" class="primary" data-sbpick="${i}">Choose ${esc(x.label)}</button></details>`).join('') || `<p class="muted">${tab === 'sugg' ? 'Nothing found in your features and spells.' : 'No matches.'}</p>`;
   };
   return ask(title, `<div class="seg" id="sbTabs">${tabs.map(([k, l]) => `<button type="button" data-sbt="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>
-    <input id="sbQ" type="search" placeholder="Search stat blocks" aria-label="Search stat blocks" style="${tab === 'sugg' || tab === 'paste' ? 'display:none' : ''}"><div id="sbList" class="choice" style="max-height:52vh;overflow:auto"></div>`,
+    <input id="sbQ" type="search" placeholder="Search stat blocks" aria-label="Search stat blocks" style="${tab === 'sugg' || tab === 'paste' ? 'display:none' : ''}"><div id="sbList" class="choice"></div>`,
   [...extraButtons, { label: 'Cancel', value: null }], {
     onOpen: (body) => {
       const redraw = () => { body.querySelector('#sbQ').style.display = tab === 'sugg' || tab === 'paste' ? 'none' : ''; body.querySelector('#sbList').innerHTML = html(); };
@@ -2115,10 +2453,12 @@ const TOOL_SUGGEST = {
   'gaming set': ['Dice Set', 'Dragonchess Set', 'Playing Card Set', 'Three-Dragon Ante Set'],
   "artisan's tools": ["Alchemist's Supplies", "Brewer's Supplies", "Calligrapher's Supplies", "Carpenter's Tools", "Cartographer's Tools", "Cobbler's Tools", "Cook's Utensils", "Glassblower's Tools", "Jeweler's Tools", "Leatherworker's Tools", "Mason's Tools", "Painter's Supplies", "Potter's Tools", "Smith's Tools", "Tinker's Tools", "Weaver's Tools", "Woodcarver's Tools"],
 };
-const toolSuggestions = (what) => {
-  const k = fold(String(what || '')).replace(/[’']/g, "'").replace(/s$/, '').replace(/instrument$/, 'instrument');
-  const key = Object.keys(TOOL_SUGGEST).find((x) => k.includes(x.replace(/s$/, '')) || x.includes(k));
-  return key ? TOOL_SUGGEST[key] : [...TOOL_SUGGEST["artisan's tools"], ...TOOL_SUGGEST['gaming set'], ...TOOL_SUGGEST['musical instrument'], 'Disguise Kit', 'Forgery Kit', 'Herbalism Kit', "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"];
+/** Tools to offer for "Artisan’s Tools or Musical Instrument" and the like: every kind named, grouped. */
+const toolGroups = (what) => {
+  const parts = String(what || '').split(/\s*(?:,|\bor\b|\band\b)\s*/i).map((x) => fold(x).replace(/[’']/g, "'").trim()).filter(Boolean);
+  const keys = Object.keys(TOOL_SUGGEST).filter((x) => parts.some((k) => k.replace(/s$/, '').includes(x.replace(/s$/, '')) || x.replace(/s$/, '').includes(k.replace(/s$/, ''))));
+  if (keys.length) return keys.map((k) => [k.replace(/^./, (m) => m.toUpperCase()).replace(/'/, '’'), TOOL_SUGGEST[k]]);
+  return [["Artisan’s tools", TOOL_SUGGEST["artisan's tools"]], ['Gaming sets', TOOL_SUGGEST['gaming set']], ['Musical instruments', TOOL_SUGGEST['musical instrument']], ['Other tools', ['Disguise Kit', 'Forgery Kit', 'Herbalism Kit', "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"]]];
 };
 const dedupe = (list) => [...new Map(list.map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
 const bonusOf = (c, ab) => (c.abilities?.bonuses || []).filter((b) => b.ab === ab).reduce((t, b) => t + (+b.value || 0), 0);
@@ -2126,12 +2466,15 @@ const bonusOf = (c, ab) => (c.abilities?.bonuses || []).filter((b) => b.ab === a
 async function newCharacterDialog() {
   if (!state.lib) { await ask('Library first', '<p>Open the file your DM sent you first (or, as the DM, load your DM database): classes, backgrounds, species, feats and spells all come from it.</p>'); return loadLibrary(); }
   const v = await ask('New character', `<label>Character name <input id="ncName" autocomplete="off"></label><label>Player <input id="ncPlayer" autocomplete="off"></label>
-    <p class="small muted">Next you choose a class, background, species, ability scores and languages, in that order (as in the 2024 Player’s Handbook). Anything you skip waits on the Play screen.</p>`,
+    ${state.dm ? '<p class="small">DM mode: you choose (and can lock) the books this character may use first.</p>' : '<label class="row small"><input type="checkbox" id="ncBooks"> Choose which books to use first (otherwise every book in your library)</label>'}
+    <p class="small muted">Next you choose a class and starting level, then background, species, ability scores and languages, in that order (as in the 2024 Player’s Handbook). Use ◀ Back to change an earlier step; anything you skip waits on your sheet under “Choices to make”.</p>`,
   [{ label: 'Cancel', value: null }, { label: 'Start', value: 'go', kind: 'primary' }], { onOpen: (b) => b.querySelector('#ncName').focus() });
   if (v !== 'go') return;
+  const books = $('#ncBooks')?.checked;
   const c = B.startCharacter({ name: $('#ncName').value.trim() || 'New character', player: $('#ncPlayer').value.trim() });
   state.char = c; await persist();
   state.tab = 'features'; $('#main').style.display = ''; render();
+  if (state.dm || books) await sourcesDialog({ fresh: true });
   await resolveAll();
 }
 
@@ -2145,7 +2488,7 @@ const fieldsHtml = (e, keys) => `<dl class="kv small">${keys.filter((k) => e.fie
 async function pickEntryDialog(title, intro, list, detail, pickLabel, later) {
   let q = '';
   const html = () => entryListHtml(list.filter((e) => !q || fold(e.name).includes(fold(q))), detail, pickLabel);
-  const v = await ask(title, `${intro}<input id="peQ" type="search" placeholder="Search" aria-label="Search"><div id="peList" class="choice" style="max-height:55vh;overflow:auto">${html()}</div>`, later, {
+  const v = await ask(title, `${intro}<input id="peQ" type="search" placeholder="Search" aria-label="Search"><div id="peList" class="choice">${html()}</div>`, later, {
     onOpen: (body) => body.querySelector('#peQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#peList').innerHTML = html(); }),
     onBody: (ev, finish) => { const b = ev.target.closest('[data-pick]'); if (b) finish('pick:' + b.dataset.pick); },
   });
@@ -2225,7 +2568,7 @@ async function abilitiesDialog(p) {
   };
   const fin = (a, b) => { const v = b[a]; if (v === null || v === undefined) return ''; const t = v + bonusOf(c, a); return `<span class="muted small" style="margin-left:auto">→ <b class="num">${t}</b> (${sign(abilityMod(t))})</span>`; };
   const redraw = () => { $('#dlgBody').innerHTML = body(); };
-  const v = await ask(p ? p.title : 'Ability scores', body(), [{ label: p ? 'Later' : 'Cancel', value: null }, { label: 'Done', value: 'ok', kind: 'primary' }], {
+  const v = await ask(p ? p.title : 'Ability scores', body(), [...(p && state.flowCanBack ? [{ label: '◀ Back', value: 'back' }] : []), { label: p ? (state.flowCanBack !== undefined && state.inFlow ? 'Skip ▶' : 'Later') : 'Cancel', value: null }, { label: 'Done', value: 'ok', kind: 'primary' }], {
     onBody: (ev) => {
       const m = ev.target.closest('[data-meth]'); if (m) { method = m.dataset.meth; assign = {}; redraw(); return; }
       if (ev.target.closest('[data-roll6]')) { rolled = Array.from({ length: 6 }, () => B.roll4d6(rollDie)); assign = {}; redraw(); return; }
@@ -2236,7 +2579,7 @@ async function abilitiesDialog(p) {
       const n = ev.target.closest('[data-man]'); if (n) { manual[n.dataset.man] = Math.max(1, Math.min(30, +n.value || 10)); redraw(); }
     }),
   });
-  if (v !== 'ok') return 'later';
+  if (v !== 'ok') return v === 'back' ? 'back' : 'later';
   const b = base();
   if (ABILITIES.some((a) => b[a] === null || b[a] === undefined)) { await ask('Not finished', '<p>Give every ability a score first.</p>'); return abilitiesDialog(p); }
   await apply({ character: B.setAbilities(CL(), method, b, method === 'roll' ? rolled : null).character, events: [] }, { snapshot: 'Before changing ability scores' });
@@ -2259,10 +2602,12 @@ async function languagesDialog(p, about, later) {
 }
 
 async function chooseToolsDialog(p, about, later) {
-  const sug = toolSuggestions(p.what);
-  const v = await ask(p.title, `${about}<p>Choose ${p.count}${p.what ? ` (${esc(p.what)})` : ''}.</p><div class="choice cols">${sug.map((n) => `<label class="row"><input type="checkbox" data-tool="${esc(n)}"> ${esc(n)}</label>`).join('')}</div>
-    <label class="small">Something else<input id="tlOther" placeholder="Type a name"></label>`, [...later, { label: 'Done', value: 'ok', kind: 'primary' }], {
-    onOpen: (body) => { const upd = () => { const n = body.querySelectorAll('[data-tool]:checked').length + (body.querySelector('#tlOther').value.trim() ? 1 : 0); body.querySelectorAll('[data-tool]').forEach((x) => { x.disabled = !x.checked && n >= p.count; }); }; body.addEventListener('change', upd); body.addEventListener('input', upd); },
+  const have = new Set((CL().proficiencies?.tools || []).map((x) => fold(x)));
+  const groups = toolGroups(p.what);
+  const v = await ask(p.title, `<p><b>Pick ${p.count} tool${p.count > 1 ? 's' : ''} to be proficient with</b>${p.what ? ` (${esc(p.what)})` : ''}. Tick ${p.count > 1 ? 'them' : 'one'}, then Done.</p>
+    ${groups.map(([g, list]) => `<h4 class="small muted">${esc(g)}</h4><div class="choice cols">${list.map((n) => `<label class="row"><input type="checkbox" data-tool="${esc(n)}" ${have.has(fold(n)) ? 'disabled' : ''}> ${esc(n)}${have.has(fold(n)) ? ' <span class="muted small">(already have)</span>' : ''}</label>`).join('')}</div>`).join('')}
+    <label class="small">Something else<input id="tlOther" placeholder="Type a name"></label>${about}`, [...later, { label: 'Done', value: 'ok', kind: 'primary' }], {
+    onOpen: (body) => { const upd = () => { const n = body.querySelectorAll('[data-tool]:checked').length + (body.querySelector('#tlOther').value.trim() ? 1 : 0); body.querySelectorAll('[data-tool]').forEach((x) => { x.disabled = (!x.checked && n >= p.count) || have.has(fold(x.dataset.tool)); }); }; body.addEventListener('change', upd); body.addEventListener('input', upd); },
   });
   if (v !== 'ok') return v || 'later';
   const names = [...document.querySelectorAll('#dlgBody [data-tool]:checked')].map((x) => x.dataset.tool);
@@ -2287,7 +2632,7 @@ async function pickSpellsDialog(p, about, later) {
   const chosen = new Set();
   const v = await ask(p.title, `${about}<p>Choose ${p.count}${lists.length ? ` from the ${esc(lists.join(' / '))} list` : ''}${p.school ? ` (${esc(p.school)})` : ''}.</p>
     <input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells"><label class="row small"><input type="checkbox" id="psAll"> Show spells from every list</label>
-    <div id="psList" class="choice" style="max-height:50vh;overflow:auto">${html()}</div>`, [...later, { label: 'Done', value: 'ok', kind: 'primary' }], {
+    <div id="psList" class="choice">${html()}</div>`, [...later, { label: 'Done', value: 'ok', kind: 'primary' }], {
     onOpen: (body) => {
       const sync = () => body.querySelectorAll('[data-sp]').forEach((x) => { if (have.has(fold(x.dataset.sp))) return; x.checked = chosen.has(x.dataset.sp); x.disabled = !x.checked && chosen.size >= p.count; });
       const redraw = () => { body.querySelector('#psList').innerHTML = html(); sync(); };

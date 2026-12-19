@@ -210,7 +210,7 @@ export function chooseBackground(c, lib, name, increases = []) {
       if (t) next.trackers.push(t);
     }
   }
-  if (f.Equipment) pending.push({ ...base, kind: 'equipment', source: 'background', title: `${e.name}: starting equipment`, feature: 'Equipment', text: f.Equipment });
+  if (f.Equipment) pending.push({ ...base, kind: 'equipment', source: 'background', title: `Background (${e.name}): starting equipment`, feature: 'Equipment', text: f.Equipment });
   const withIds = pending.map((p) => ({ id: newId(), ...p }));
   next.pending = [...next.pending, ...withIds];
   return { character: next, pending: withIds, feat: featName || null };

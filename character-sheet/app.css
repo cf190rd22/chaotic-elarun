@@ -1280,3 +1280,68 @@ details.item.it-row > summary::-webkit-details-marker { display: none; }
 .att-box .att-row .att-t { flex: 1; font-size: 11px; color: var(--muted); min-width: 0; }
 .att-box .att-b { min-height: 26px; font-size: 11px; padding: 0 10px; }
 .att-box .att-b[aria-pressed="true"] { border-color: #4d9ef5; color: #4d9ef5; }
+/* Totals opens from its own left edge so it stays on the screen */
+.st-pop { left: 0; right: auto; max-width: calc(100vw - 24px); }
+/* Trackers, compact (round 9): name, tags and ⋯ on one line, then the boxes */
+.tk { padding: 6px 8px 7px; margin: 5px 0; gap: 5px; border-radius: 8px; }
+.tk-h { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.tk-h .drag { font-size: 12px; }
+.tk-n { font-size: 14px; flex: 1 1 auto; min-width: 0; }
+.tk-h .tk-tags { display: inline-flex; gap: 4px; flex-wrap: nowrap; margin-left: auto; }
+.tk-h .tk-tags .rb, .tk-h .tk-tags .tk-lvl { font-size: 10.5px; min-height: 20px; padding: 1px 6px; line-height: 16px; }
+.tk-h .tk-tags .tk-lvl { border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: 4px; }
+.tk-h .tk-more { min-height: 24px; min-width: 24px; padding: 0 4px; }
+.tk-pip { width: 22px; height: 22px; min-width: 22px; min-height: 22px; }
+.tk-b { gap: 6px; }
+.tk .pool input { width: 56px; min-height: 28px; }
+.tk .pool button { min-height: 28px; min-width: 28px; }
+.tk-out { margin-left: auto; }
+.tk-cat > summary { padding: 6px 0 3px; font-size: 11px; }
+/* Bottom tabs on a phone: plain glyphs, small title-case labels with room between them */
+.tabs .ti { font-variant-emoji: text; font-family: 'DM Sans', system-ui, sans-serif; }
+@media (max-width: 560px) {
+  .tabs button { font-size: 10px; letter-spacing: 0; text-transform: none; font-weight: 600; padding: 5px 1px 4px; min-height: 46px; gap: 2px; overflow: hidden; text-overflow: ellipsis; }
+  .tabs .ti { font-size: 15px; opacity: .85; }
+  .tabs button[aria-selected="true"] .ti { opacity: 1; }
+}
+/* Modes: clearly on, with what each does underneath */
+.act-modes .mode-btn { display: inline-grid; gap: 1px; text-align: left; padding: 5px 10px; min-height: 36px; }
+.act-modes .mode-btn .mb-s { font-size: 10.5px; color: var(--muted); font-weight: 400; }
+.act-modes .mode-btn[aria-pressed="true"] { background: var(--amber) !important; border-color: var(--amber) !important; color: #1a1300 !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--amber) 35%, transparent); }
+.act-modes .mode-btn[aria-pressed="true"] .mb-s { color: #3a2a00; }
+.mb-on { font-size: 10px; letter-spacing: .08em; background: #1a1300; color: var(--amber); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+.qs-modes { display: flex; flex-wrap: wrap; gap: 4px; }
+.qs-mode { border-color: var(--amber) !important; color: var(--amber) !important; background: color-mix(in srgb, var(--amber) 12%, transparent) !important; font-size: 12px; }
+/* Sizes from the screen in zoomed pixels (--zw/--zh, set by the sheet), so nothing runs off with a bigger font */
+.dlg { width: min(calc(var(--zw, 100vw) - 24px), 520px); max-width: calc(var(--zw, 100vw) - 24px); max-height: calc(var(--zh, 100vh) * .88); }
+.dlg-inner { max-height: calc(var(--zh, 100vh) * .88); }
+.dlg-body { min-width: 0; overflow-wrap: anywhere; }
+.dlg-body > * { min-width: 0; max-width: 100%; }
+.party { width: min(300px, calc(var(--zw, 100vw) * .86)); }
+.search-pane { width: min(720px, calc(var(--zw, 100vw) - 16px)); }
+.st-pop { max-width: calc(var(--zw, 100vw) - 24px); }
+.spr .body { max-width: calc(var(--zw, 100vw) - 30px); }
+@media (max-width: 759px) { .detail { width: var(--zw, 100vw) !important; max-width: var(--zw, 100vw); } }
+.lv-new { border: 1px solid var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--text); border-radius: 8px; padding: 10px 12px; font-size: 15px; }
+.lv-new b { color: var(--amber); }
+/* Dialogs on a phone: full width less a small margin; buttons share the row */
+@media (max-width: 560px) {
+  .dlg { width: calc(var(--zw, 100vw) - 16px); max-width: calc(var(--zw, 100vw) - 16px); }
+  .dlg-inner { padding: 14px 12px; }
+  .dlg-btns button { flex: 1 1 0; min-width: 0; }
+  .dlg-body .feat > summary { flex-wrap: wrap; }
+}
+.tabs .tl-s { display: none; }
+@media (max-width: 430px) { .tabs .tl { display: none; } .tabs .tl-s { display: inline; } }
+/* Spell / action boxes in the details panel: never break a word; on a phone two to a row */
+.ov-chip .v { overflow-wrap: normal; word-break: normal; hyphens: none; }
+.ov-chip .k { white-space: nowrap; }
+@media (max-width: 560px) {
+  .ov-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-chip { min-width: 0; padding: 6px 9px; }
+  .ov-chip .v { font-size: 14.5px; }
+  .ov-chips .ov-chip.half:last-child:nth-child(odd), .ov-chips .ov-chip:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.comp-quick .cq-in { min-height: 28px; padding: 2px 4px; text-align: center; font-size: 15px; font-weight: 600; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; -moz-appearance: textfield; }
+.comp-quick .cq-in::-webkit-inner-spin-button, .comp-quick .cq-in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.comp-quick .cq .v { display: inline-flex; align-items: center; gap: 3px; }

@@ -103,6 +103,7 @@ export function companionView(c, lib, d, comp) {
     // Wild Shape: you keep your HP and your Intelligence, Wisdom and Charisma.
     for (const ab of ['INT', 'WIS', 'CHA']) { b.scores[ab] = d.scores[ab]; b.mods[ab] = d.mods[ab]; b.saveMods[ab] = Math.max(b.saveMods[ab], d.saves?.[ab]?.bonus ?? d.mods[ab]); }
   }
+  if (comp.ac != null && comp.ac !== '' && Number.isFinite(+comp.ac)) b.acValue = +comp.ac;   // set by hand on the card (Mage Armor, a shield...)
   const hpMax = comp.kind === 'form' ? null : (comp.hpMax ?? b.hpMax);
   const hp = hpMax == null ? null : Math.max(0, Math.min(hpMax, comp.hp ?? hpMax));
   const blockName = raw.name;

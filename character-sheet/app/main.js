@@ -248,7 +248,8 @@ let D = null;   // the derived sheet for the current character
 
 /* Layout as the old sheet: Stats on the left, Features / Actions / Spells / Items / SB / Notes in the
    middle, Trackers on the right. Phones get the same bar at the bottom with Stats and Trackers as tabs. */
-const TABS = [['stats', 'Stats', '⊞'], ['trackers', 'Trackers', '⊛'], ['features', 'Features', '⬡'], ['actions', 'Actions', '⚔'], ['spells', 'Spells', '✧'], ['items', 'Items', '◈'], ['sb', 'SB', '⊡'], ['notes', 'Notes', '≡']];
+const TABS = [['stats', 'Stats', '⊞'], ['trackers', 'Trackers', '⊛'], ['features', 'Features', '⬡'], ['actions', 'Actions', '⚔\uFE0E'], ['spells', 'Spells', '✧'], ['items', 'Items', '◈'], ['sb', 'SB', '⊡'], ['notes', 'Notes', '≡']];
+const TAB_SHORT = { trackers: 'Track', features: 'Feats' };   // phone labels, so the bar doesn't run together
 const TAB_ALIAS = { play: 'features', gear: 'items', companions: 'sb' };
 const isWide = () => matchMedia('(min-width: 760px)').matches, isWider = () => matchMedia('(min-width: 1180px)').matches;
 function normTab() {
@@ -486,6 +487,15 @@ function detailContent(s) {
     const keys = Object.keys(e.fields || {}).filter((k) => e.fields[k]);
     const facts = keys.length ? `<dl class="kv ov-kv">${keys.map((k) => `<dt>${esc(k)}</dt><dd>${esc(e.fields[k])}</dd>`).join('')}</dl>` : '';
     const secs = (e.sections || []).map((x) => `${x.heading ? `<h4>${esc(x.heading)}</h4>` : ''}${(x.items || []).map((i) => `<p><b>${esc(i.name)}${i.level ? ` (level ${i.level})` : ''}.</b> ${esc(i.text || '')}</p>`).join('')}`).join('');
+    if (e.type === 'spell') {
+      // A spell from the database (Show all, search): the same boxes as a spell on the sheet.
+      const f = e.fields || {}, lv = parseInt(f.Level, 10) || 0;
+      const chips = [ovChip('Casting Time', esc(f['Casting Time'] || '')), ovChip('Range', esc(f.Range || '')), ovChip('Area', esc(f.Area || '')), ovChip('Components', esc(f.Components || '')), ovChip('Duration', esc(f.Duration || ''))].join('');
+      const icons = (/concentration/i.test(f.Duration || '') ? '<span class="ov-ic" title="Concentration">C</span>' : '') + (/ritual|^yes$/i.test(`${f['Casting Time'] || ''} ${f.Ritual || ''}`) ? '<span class="ov-ic" title="Ritual">R</span>' : '');
+      const extra = (f.Classes ? `<p class="small muted">Classes: ${esc(f.Classes)}</p>` : '') + higherLevelsHtml({ level: lv }, f['At Higher Levels']);
+      return { label: 'Spell', title: e.name, html: ovHtml({ label: 'Spell', name: e.name, icons, meta: [f.School, lv === 0 ? 'Cantrip' : `${ordinal(lv)} level`].filter(Boolean).join(' · '), chips, tag: 'Spell', src: e.source || '', notesKey: 'lib:' + e.id,
+        desc: e.text ? renderDesc(e.text, descCtx()) : '<p class="muted">No text.</p>', extra }) };
+    }
     return { label: cap1(e.type), title: e.name, html: ovHtml({ label: cap1(e.type), name: e.name, tag: cap1(e.type), src: e.source || '', notesKey: 'lib:' + e.id,
       desc: facts + (e.text ? renderDesc(e.text, descCtx()) : '') + secs || '<p class="muted">No text.</p>' }) };
   }
@@ -611,7 +621,7 @@ function renderTabs() {
   const colBtn = (k) => (k === 'stats' && isWide()) || (k === 'trackers' && isWider());
   $('#tabs').innerHTML = TABS.filter(([k]) => !(k === 'spells' && noSpells)).map(([k, l, i]) => colBtn(k)
     ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${i}</span>${l}</button>`
-    : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}"><span class="ti" aria-hidden="true">${i}</span>${l}${k === 'features' && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ''}</button>`).join('');
+    : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === 'features' && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ''}</button>`).join('');
 }
 /** Columns hidden on a wide screen (kept on this device). */
 function hiddenCols() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.hideCols') || '[]')); } catch { return new Set(); } }
@@ -682,6 +692,7 @@ function quickStatsHtml() {
     ${conditionsHtml(conds)}
     ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
     ${p.dead ? '<div class="pill warn">Dead</div>' : p.stable && hp === 0 ? '<div class="pill">Stable at 0 HP</div>' : ''}
+    ${(p.activeModes || []).length ? `<div class="qs-modes">${p.activeModes.map((k) => { const m = A.actionPrefs(CL()).modes[k] || {}; const got = p.modeValues?.[k] || {}; const bits = MODE_F.map(([f, l]) => { const n = got[f] != null ? +got[f] : A.isModeDie(m[f]) ? 0 : +m[f] || 0; return n ? `${l} ${sign(n)}` : ''; }).filter(Boolean).join(', '); return `<button class="pill qs-mode" data-act="aMode" data-key="${esc(k)}" title="Tap to switch off">⚡ ${esc(m.label || k)}${bits ? ` <span class="num">${esc(bits)}</span>` : ''} <span aria-hidden="true">✕</span></button>`; }).join('')}</div>` : ''}
     ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End concentration">◈ Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : '<div class="small muted qs-conc">◈ Concentration: none</div>'}
   </div>`;
 }
@@ -889,9 +900,8 @@ function trackersHtml() {
     const out = t.left === 0 && t.max > 0;
     const ctlOpen = state.tkCtl === t.key;
     const catOpts = [['', 'Other'], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n]) => `<option value="${esc(id)}" ${String(t.category ?? '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
-    return `<div class="tk${out ? ' out' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><span class="tk-n">${esc(t.label)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
-      <div class="tk-tags">${t.levelFrom || t.maxFormula ? '<span class="tk-lvl">Lvl-based</span>' : ''}${badge(t.reset)}<button class="rb det" data-act="tInfo" data-key="${esc(t.key)}">◆ Details</button></div>
-      <div class="tk-b">${ctl}</div>${out ? '<div class="tk-out small">✓ All used</div>' : ''}
+    return `<div class="tk${out ? ' out' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><span class="tk-n">${esc(t.label)}</span><span class="tk-tags">${t.levelFrom || t.maxFormula ? '<span class="tk-lvl" title="Goes up with level">Lvl</span>' : ''}${badge(t.reset)}<button class="rb det" data-act="tInfo" data-key="${esc(t.key)}" aria-label="Details of ${esc(t.label)}">◆ Details</button></span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
+      <div class="tk-b">${ctl}${out ? '<span class="tk-out small">✓ All used</span>' : ''}</div>
       ${ctlOpen ? `<div class="tk-ctl"><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="-1">▲ Up</button><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="1">▼ Down</button><select class="sm" data-act="tkCat" data-key="${esc(t.key)}" aria-label="Category">${catOpts}</select><button class="sm" data-act="tEdit" data-key="${esc(t.key)}">✎ Edit</button><button class="sm danger" data-act="tkDel" data-key="${esc(t.key)}">✕ Delete</button></div>` : ''}</div>`;
   };
   const catHtml = (id, name, i) => {
@@ -1039,7 +1049,7 @@ function actionsHtml() {
   const quick = `<details class="card act-qr" data-fold="qref"${qOpen ? ' open' : ''}><summary><span class="grow">▸ Quick ref · ${plural(quickList.length, 'item')}</span><span class="muted">${qOpen ? '▾' : '▸'}</span></summary>${quickList.length ? `<div class="qr-grid">${quickList.map((r) => `<button class="qr t-${kindOf(r)}" data-act="aInfo" data-key="${esc(r.key)}"><span class="qk">${esc(r.kind === 'spell' ? 'Spell' : r.tag)}</span><span class="qn">${esc(r.name)}</span>${r.tracker ? `<span class="qu num">${r.tracker.left}/${r.tracker.max}</span>` : ''}<i class="qdot${r.tracker && !r.tracker.left ? ' out' : ''}"></i></button>`).join('')}</div>` : '<p class="small muted qr-empty">Tap the <i class="qdot-i"></i> dot on any row below to pin it here.</p>'}</details>`;
   const modes = rows.filter((r) => r.mode && !r.hidden);
   const mOpen = state.folds?.modes ?? true;
-  const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}">⚡ ${esc(r.mode.label || r.name)}</button>`).join('')}</div></details>` : '';
+  const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ''}</span><span class="mb-s">${esc(modeSummary(r.mode))}</span></button>`).join('')}</div></details>` : '';
   const filtersOpen = !!state.actFiltersOpen, cards = lsGet('actView', 'list') === 'cards', flat = lsGet('actFlat', false);
   const hide = new Set(lsGet('actCols', []));
   const anyOpen = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false);
@@ -1078,7 +1088,27 @@ function applyActSearch() {
   document.querySelectorAll('.act-card .act-sub').forEach((h) => { let n = h.nextElementSibling, any = false; while (n && !n.classList.contains('act-sub')) { if (n.classList.contains('ar') && !n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !!q && !any; });
   document.querySelectorAll('.act-card .act-group').forEach((g) => { g.hidden = !!q && !g.querySelector('.ar:not(.ar-head):not([hidden])'); if (q && !g.hidden) g.open = true; });
 }
-const modeSummary = (m) => [m.ac ? `AC ${sign(m.ac)}` : '', m.attack ? `attack ${sign(m.attack)}` : '', m.damage ? `damage ${sign(m.damage)}` : '', m.saveDc ? `save DC ${sign(m.saveDc)}` : '', m.notes || ''].filter(Boolean).join(', ') || 'No number changes';
+const modeNum = (v) => (A.isModeDie(v) ? `+${String(v).trim()}` : sign(+v));
+const modeSummary = (m) => [m.ac ? `AC ${modeNum(m.ac)}` : '', m.attack ? `attack ${modeNum(m.attack)}` : '', m.damage ? `damage ${modeNum(m.damage)}` : '', m.saveDc ? `save DC ${modeNum(m.saveDc)}` : '', m.duration === 'turn' ? 'until your next turn' : '', m.notes || ''].filter(Boolean).join(', ') || 'A reminder only: changes no numbers';
+const MODE_F = [['ac', 'AC'], ['attack', 'Attack'], ['damage', 'Damage'], ['saveDc', 'Save DC']];
+/** Switch a mode on or off. A die in its numbers (Defensive Flourish: AC +1d8) is rolled, or typed, as it comes on. */
+async function modeToggle(key) {
+  const c = CL(), m = A.actionPrefs(c).modes[key] || {}, on = (c.play?.activeModes || []).includes(key), label = m.label || key;
+  if (on) { await apply(A.toggleMode(c, key)); toast(`⚡ ${esc(label)} off`); return; }
+  const dice = MODE_F.filter(([f]) => A.isModeDie(m[f]));
+  let values = null;
+  if (dice.length) {
+    const v = await ask(`⚡ ${label}`, `<p class="small muted">Roll, or type what you rolled.</p>${dice.map(([f, l]) => `<div class="row"><label class="grow">${l} + <span class="muted">(${esc(m[f])})</span> <input type="number" class="num" data-mv="${f}" inputmode="numeric" style="width:80px"></label><button type="button" class="sm" data-mroll="${f}" data-expr="${esc(m[f])}">🎲 Roll</button></div>`).join('')}`,
+      [{ label: 'Cancel', value: null }, { label: 'Switch on', value: 'on', kind: 'primary' }],
+      { onBody: (ev) => { const b = ev.target.closest('[data-mroll]'); if (!b) return; const r = rollExpr(b.dataset.expr); if (r) document.querySelector(`#dlgBody [data-mv="${b.dataset.mroll}"]`).value = r.total; } });
+    if (v !== 'on') return;
+    values = Object.fromEntries(dice.map(([f]) => [f, Math.max(0, +document.querySelector(`#dlgBody [data-mv="${f}"]`)?.value || 0)]));
+  }
+  await apply(A.toggleMode(c, key, values));
+  const fixed = Object.fromEntries(MODE_F.map(([f]) => [f, values?.[f] ?? (A.isModeDie(m[f]) ? 0 : +m[f] || 0)]));
+  const what = MODE_F.filter(([f]) => fixed[f]).map(([f, l]) => `${l} ${sign(fixed[f])}`).join(', ');
+  toast(`⚡ ${esc(label)} on${what ? `: ${what}` : ''}${m.duration === 'turn' ? ' until your next turn' : ''}${!what && m.notes ? ` · ${esc(m.notes)}` : ''}`);
+}
 
 function actionCells(r) {
   const k = esc(r.key);
@@ -1095,8 +1125,8 @@ function actionCells(r) {
     r.mode ? `<button class="sm mode-btn" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="Mode">⚡</button>` : '',
     `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}" title="Edit">✎</button>`,
   ].join('');
-  // Weapons, items and features get an icon before the name (the same as their tabs) instead of a word tag.
-  const icon = r.kind === 'spell' ? '' : `<span class="kicon k-${kindOf(r)}" title="${esc(r.tag)}" aria-label="${esc(r.tag)}">${KIND_ICON[kindOf(r)] || '•'}</span>`;
+  // No icon before the name: the group headings (Weapons, Items, Spells...) already say what each row is.
+  const icon = '';
   const name = `${icon}<span class="nm">${esc(r.name)}</span> ${r.kind === 'spell' ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : ''}${tags}${uses}`;
   const pins = `<button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" title="${r.starred ? 'Unstar' : 'Star: list first'}">★</button><button class="qpin" data-act="aQuick" data-key="${k}" aria-pressed="${!!r.quick}" title="${r.quick ? 'Remove from Quick ref' : 'Add to Quick ref'}"><i></i></button>`;
   return { k, hit, eff, btns, name, pins };
@@ -1204,7 +1234,9 @@ async function actionEdit(r, { mode = false } = {}) {
   const v = await ask(`Edit: ${r.name}`, `<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="row small"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
     <div id="aeModeBox" ${isMode ? '' : 'hidden'}><label>Label <input id="aeLabel" value="${esc(m.label || r.name)}"></label>
-      <div class="row wrap"><label class="grow">AC <input id="aeAc" type="number" value="${+m.ac || 0}"></label><label class="grow">Attack <input id="aeAtk" type="number" value="${+m.attack || 0}"></label><label class="grow">Damage <input id="aeDmg" type="number" value="${+m.damage || 0}"></label><label class="grow">Save DC <input id="aeDc" type="number" value="${+m.saveDc || 0}"></label></div>
+      <div class="row wrap"><label class="grow">AC <input id="aeAc" value="${esc(m.ac || 0)}" inputmode="text" style="width:70px"></label><label class="grow">Attack <input id="aeAtk" value="${esc(m.attack || 0)}" style="width:70px"></label><label class="grow">Damage <input id="aeDmg" value="${esc(m.damage || 0)}" style="width:70px"></label><label class="grow">Save DC <input id="aeDc" value="${esc(m.saveDc || 0)}" style="width:70px"></label></div>
+      <p class="small muted">A number, or a die to roll each time it comes on (e.g. <b>1d8</b> for Defensive Flourish's Bardic Inspiration die).</p>
+      <label>Lasts <select id="aeDur"><option value="">Until I switch it off</option><option value="turn" ${m.duration === 'turn' ? 'selected' : ''}>Until the start of my next turn (Turn button ends it)</option></select></label>
       <label>Notes <input id="aeNotes" value="${esc(m.notes || '')}" placeholder="e.g. resistance to Fire, Advantage on Strength checks"></label>
       <p class="small muted">While the mode is on these are added to your numbers. End battle and long rests switch modes off.</p></div>`,
   [...(r.custom ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], {
@@ -1216,7 +1248,8 @@ async function actionEdit(r, { mode = false } = {}) {
   let c = CL();
   const g = val('aeGroup');
   if (g !== (r.hidden ? 'hidden' : r.group)) c = A.setGroup(c, r.key, g).character;
-  if (document.getElementById('aeMode').checked) c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, ac: +val('aeAc') || 0, attack: +val('aeAtk') || 0, damage: +val('aeDmg') || 0, saveDc: +val('aeDc') || 0, notes: val('aeNotes').trim() }).character;
+  if (document.getElementById('aeMode').checked) { const num = (id) => { const t = val(id).trim(); return A.isModeDie(t) ? t.toLowerCase() : +t || 0; };
+    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, ac: num('aeAc'), attack: num('aeAtk'), damage: num('aeDmg'), saveDc: num('aeDc'), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character; }
   else if (r.mode) c = A.setMode(c, r.key, null).character;
   return apply({ character: c, events: [] });
 }
@@ -1596,7 +1629,7 @@ async function onClick(ev) {
     case 'aFlat': lsSet('actFlat', !lsGet('actFlat', false)); return render();
     case 'aShowHidden': state.actShowHidden = !state.actShowHidden; return render();
     case 'aCollapse': { const open = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false); state.folds = state.folds || {}; for (const [g] of A.GROUPS) state.folds['ag:' + g] = !open; return render(); }
-    case 'aMode': return apply(A.toggleMode(CL(), el.dataset.key));
+    case 'aMode': return modeToggle(el.dataset.key);
     case 'aFilter': state.actFilter = el.dataset.f; return render();
     case 'aAdd': return actionAdd();
     case 'aWeapon': return addItemDialog({ cat: 'weapon', equip: true, title: 'Add a weapon' });
@@ -1787,6 +1820,16 @@ function onInput(ev) {
 }
 async function onChange(ev) {
   const el = ev.target;
+  if (el.dataset.cset) {   // a companion's AC / HP / max / temp typed on its card
+    const comp = compById(el.dataset.id); if (!comp) return;
+    const n = el.value === '' ? null : Math.max(0, Math.floor(+el.value || 0));
+    const v = compView(comp.id), patch = {};
+    if (el.dataset.cset === 'ac') patch.ac = n;
+    if (el.dataset.cset === 'temp') patch.temp = n || 0;
+    if (el.dataset.cset === 'hpMax') { patch.hpMax = n; if (n != null && comp.hp != null && comp.hp > n) patch.hp = n; }
+    if (el.dataset.cset === 'hp') patch.hp = n == null || (v?.hpMax != null && n >= v.hpMax) ? null : n;
+    await apply(C.updateCompanion(CL(), comp.id, patch)); return;
+  }
   if (el.dataset.act === 'castCls') { state.castCls = el.value; render(); return; }
   if (el.dataset.act === 'aCol') { const h = new Set(lsGet('actCols', [])); if (el.checked) h.delete(el.dataset.col); else h.add(el.dataset.col); lsSet('actCols', [...h]); render(); const d = $('#actCols'); if (d) d.open = true; return; }
   if (el.dataset.act === 'tkCat') { await apply(T.editTracker(CL(), el.dataset.key, { category: el.value || null })); return; }
@@ -2067,7 +2110,7 @@ function setAppearance(what) {
   if (what === 'contrast') { if (r.dataset.contrast === 'high') delete r.dataset.contrast; else r.dataset.contrast = 'high'; put('elarun.sheet.contrast', r.dataset.contrast || 'normal'); }
   if (what === 'font+' || what === 'font-') {
     const f = Math.max(75, Math.min(150, fontPct() + (what === 'font+' ? 5 : -5)));
-    r.style.zoom = f === 100 ? '' : String(f / 100); put('elarun.sheet.font', String(f));
+    r.style.zoom = f === 100 ? '' : String(f / 100); put('elarun.sheet.font', String(f)); zoomVars();
   }
   if (what.startsWith('sp')) { const v = Math.round(Math.max(0.25, Math.min(2.5, what === 'sp+' ? spacing() + 0.25 : what === 'sp-' ? spacing() - 0.25 : +what.slice(3))) * 100) / 100; r.style.setProperty('--sp', v); put('elarun.sheet.density', String(v)); }
   if (what.startsWith('detail:')) { put('elarun.sheet.detail', what.slice(7)); state.side = null; if (state.char && state.lib) render(); }
@@ -2371,7 +2414,10 @@ function summaryHtml(sum, extra = {}) {
   const out = [];
   if (sum.pb) out.push(`<li class="hl">Proficiency Bonus ${sign(sum.pb.from)} → <b>${sign(sum.pb.to)}</b> (saves, skills, attacks and spell DCs go up)</li>`);
   if (sum.hpMax && sum.hpMax.from !== sum.hpMax.to) out.push(`<li>HP maximum ${sum.hpMax.from} → <b>${sum.hpMax.to}</b></li>`);
-  for (const x of sum.slots || []) out.push(`<li class="hl">Level ${x.level} spell slots: ${x.from} → <b>${x.to}</b></li>`);
+  // A new spell level is the big news: a banner of its own, above the list.
+  const newLv = (sum.slots || []).filter((x) => !+x.from && +x.to > 0);
+  const banner = newLv.length ? `<div class="lv-new">✨ New: <b>${newLv.map((x) => `${ordinal(x.level)}-level`).join(' and ')} spells</b> unlocked${newLv.length === 1 ? ` (${newLv[0].to} slot${newLv[0].to > 1 ? 's' : ''})` : ''}. You can prepare and cast them now.</div>` : '';
+  for (const x of sum.slots || []) if (!newLv.includes(x)) out.push(`<li class="hl">Level ${x.level} spell slots: ${x.from} → <b>${x.to}</b></li>`);
   if (sum.pact) out.push(`<li class="hl">Pact Magic: ${sum.pact.from ? `${sum.pact.from.count} × level ${sum.pact.from.level}` : 'none'} → <b>${sum.pact.to ? `${sum.pact.to.count} × level ${sum.pact.to.level}` : 'none'}</b></li>`);
   for (const x of sum.casting || []) out.push(`<li class="hl">Spellcasting (${esc(x.cls)}): spell save DC ${x.dc}, attack ${sign(x.attack)}</li>`);
   const oneClass = new Set((sum.columns || []).map((x) => x.cls)).size <= 1 && D.classes.length <= 1;
@@ -2379,7 +2425,7 @@ function summaryHtml(sum, extra = {}) {
   const g = sum.grants || {};
   for (const k of ['armor', 'weapons', 'tools']) for (const x of g[k] || []) out.push(`<li>Proficiency: <b>${esc(x)}</b></li>`);
   for (const t of extra.trackers || []) out.push(`<li>New tracker: <b>${esc(t.label)}</b> (${resetLabel(t.reset)})</li>`);
-  return out.length ? `<ul class="changes">${out.join('')}</ul>` : '';
+  return banner + (out.length ? `<ul class="changes">${out.join('')}</ul>` : '');
 }
 
 async function levelSummary(r, opts = {}) {
@@ -2636,7 +2682,7 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
     const byL = new Map();
     for (const e of shown) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
     for (const xs of byL.values()) xs.sort((x, y) => x.name.localeCompare(y.name));
-    return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) ? '' : 'open'}><summary><span class="t">${l ? `Level ${l}` : 'Cantrips'}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join('')}</details>`).join('') || '<p class="muted">No spells to choose.</p>';
+    return [...byL.entries()].sort((a, b) => (b[0] || -1) - (a[0] || -1)).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) ? '' : 'open'}><summary><span class="t">${l ? `Level ${l}` : 'Cantrips'}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join('')}</details>`).join('') || '<p class="muted">No spells to choose.</p>';
   };
   const sync = (body) => {
     body.querySelectorAll('[data-ps]').forEach((x) => {
@@ -2762,7 +2808,10 @@ function gearHtml() {
         <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">−</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
         <button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
   };
-  const sorted = [...items].sort((a, b) => a.it.name.localeCompare(b.it.name));
+  // As the old sheet: rarest first (artifact, legendary ... common, then plain gear), then A-Z.
+  const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
+  const rank = ({ it, r }) => RANK[String(r.magic?.rarity || it.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '')] || 0;
+  const sorted = [...items].sort((a, b) => rank(b) - rank(a) || a.it.name.localeCompare(b.it.name));
   const att = D.attune, carry = D.carry;
   // Carrying capacity only if the table uses it (Menu); the attunement count lives in the attunement box.
   const status = !lsGet('carry', false) ? '' : `<p class="small ${carry.over ? 'warn-text' : 'muted'}">Carrying ${carry.total} lb of ${carry.capacity} lb${carry.coins ? ` (coins ${Math.round(carry.coins / 50 * 10) / 10} lb)` : ''}${carry.over ? ': over your carrying capacity' : ''}</p>`;
@@ -2912,6 +2961,13 @@ function compTextHtml(id, item, text) {
 }
 
 function compHpHtml(v) {
+  if (v.comp.kind === 'form') {
+    // In a Wild Shape form you're still on your own hit points: damage, healing and temp HP go to you.
+    if (state.char.play?.form !== v.comp.id) return '';
+    const id = esc(v.comp.id);
+    return `<div class="comp-hp"><div class="hp-ctl"><input type="number" inputmode="numeric" min="0" placeholder="Amount" data-camt="${id}" aria-label="Amount">
+    <button class="danger" data-act="cDmg" data-id="${id}">Damage</button><button class="ok" data-act="cHeal" data-id="${id}">Heal</button><button data-act="cTemp" data-id="${id}">Temp</button></div></div>`;
+  }
   if (v.hpMax == null) return '';
   const id = esc(v.comp.id), pct = v.hpMax ? Math.round(v.hp / v.hpMax * 100) : 0;
   return `<div class="comp-hp">
@@ -2964,7 +3020,13 @@ function companionCardHtml(v, { play = false } = {}) {
     ? `<button class="${inForm ? '' : 'primary'}" data-act="${inForm ? 'cRevert' : 'cTransform'}" data-id="${id}">${inForm ? 'Revert' : 'Transform'}</button>`
     : `<button data-act="cActive" data-id="${id}" aria-pressed="${!!comp.active}" title="Show on the Play screen">${comp.active ? 'With you' : 'Away'}</button>`;
   const b = v.block || {};
-  const quick = `<div class="comp-quick"><span class="cq"><span class="l">AC</span><span class="v num">${esc(b.acValue ?? b.ac ?? '–')}</span></span><span class="cq"><span class="l">HP</span><span class="v num">${v.hpMax != null ? `${v.hp}<span class="muted">/${v.hpMax}</span>` : esc(b.hp || '–')}${v.temp ? ` <span class="temp">+${v.temp}</span>` : ''}</span></span><span class="cq wide"><span class="l">Speed</span><span class="v">${esc(b.speed || '–')}</span></span></div>`;
+  // AC, HP (now / most) and temp HP can be typed straight in, as on the old sheet. A Wild Shape form uses your own HP (2024).
+  const num = (k, val, lab, w = 46) => `<input type="number" inputmode="numeric" class="cq-in num" data-cset="${k}" data-id="${id}" value="${val ?? ''}" aria-label="${lab} of ${esc(v.name)}" style="width:${w}px">`;
+  const hpCell = comp.kind === 'form'
+    ? `<span class="cq"><span class="l">HP (yours)</span><span class="v num">${P.currentHp(state.char, D)}<span class="muted">/${D.hpMax}</span>${+state.char.play?.temp ? ` <span class="temp">+${+state.char.play.temp}</span>` : ''}</span></span>`
+    : v.hpMax != null ? `<span class="cq"><span class="l">HP</span><span class="v num">${num('hp', v.hp, 'Hit points')}<span class="muted">/</span>${num('hpMax', v.hpMax, 'Hit point maximum')}</span></span><span class="cq"><span class="l">Temp</span><span class="v">${num('temp', v.temp || 0, 'Temporary hit points', 40)}</span></span>`
+    : `<span class="cq"><span class="l">HP</span><span class="v num">${esc(b.hp || '–')}</span></span>`;
+  const quick = `<div class="comp-quick"><span class="cq"><span class="l">AC</span><span class="v">${num('ac', b.acValue ?? b.ac ?? '', 'Armor Class', 44)}</span></span>${hpCell}<span class="cq wide"><span class="l">Speed</span><span class="v">${esc(b.speed || '–')}</span></span></div>`;
   const order = play ? '' : `<span class="comp-ord"><span class="drag" data-drag title="Drag to reorder" aria-hidden="true">⠿</span><button class="icon sm" data-act="cMove" data-id="${id}" data-d="-1" aria-label="Move ${esc(v.name)} up">▲</button><button class="icon sm" data-act="cMove" data-id="${id}" data-d="1" aria-label="Move ${esc(v.name)} down">▼</button></span>`;
   const head = `<h3>${order}<span class="grow"><span>${esc(v.name)}</span><span class="sub">${esc(sub)}</span></span>${top}</h3>${quick}`;
   const fk = `comp:${comp.id}${play ? ':play' : ''}`, open = state.folds?.[fk] ?? (play ? inForm : true);
@@ -3019,9 +3081,9 @@ async function companionClick(act, el) {
       if (k === 'hit') { lastCompCrit = r.nat20 ? `${id}|${el.dataset.item}` : null; if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); }
       return;
     }
-    case 'cDmg': { const a = amt(); if (a > 0) { await apply(C.companionDamage(CL(), id, a, v.hpMax)); const after = compView(id); if (after?.hp === 0) toast(`${esc(v.name)} is down`, 'bad', 4500); } return; }
-    case 'cHeal': { const a = amt(); if (a > 0) await apply(C.companionHeal(CL(), id, a, v.hpMax)); return; }
-    case 'cTemp': { const a = amt(); if (a > 0) await apply(C.companionTemp(CL(), id, a)); return; }
+    case 'cDmg': if (compById(id)?.kind === 'form') { const a = amt(); if (a > 0) await apply(P.damage(CL(), LB(), a)); return; } { const a = amt(); if (a > 0) { await apply(C.companionDamage(CL(), id, a, v.hpMax)); const after = compView(id); if (after?.hp === 0) toast(`${esc(v.name)} is down`, 'bad', 4500); } return; }
+    case 'cHeal': if (compById(id)?.kind === 'form') { const a = amt(); if (a > 0) await apply(P.heal(CL(), LB(), a)); return; } { const a = amt(); if (a > 0) await apply(C.companionHeal(CL(), id, a, v.hpMax)); return; }
+    case 'cTemp': if (compById(id)?.kind === 'form') { const a = amt(); if (a >= 0) await apply(P.setTempHp(CL(), a, { replace: true })); return; } { const a = amt(); if (a > 0) await apply(C.companionTemp(CL(), id, a)); return; }
     case 'cUse': {
       const used = (compById(id).used || {})[el.dataset.item] || 0, k = +el.dataset.i;
       const want = k < used ? k : k + 1;
@@ -4080,3 +4142,36 @@ async function boot() {
 }
 boot().catch((err) => { console.error(err); document.body.insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin:10px">The sheet could not start: ${esc(err.message)}</div>`); });
 window.__sheet = { state, derive: () => D };   // for checks in tests and the console
+
+/* ----- phone: swipe the details page down from its top to close it (the handle bar, or the text when it's scrolled to the top) ----- */
+(() => {
+  let y0 = null, dy = 0, pg = null;
+  document.addEventListener('touchstart', (e) => {
+    pg = e.target.closest?.('#detail'); if (!pg || isWide() || e.touches.length !== 1) { pg = null; return; }
+    const body = pg.querySelector('.detail-body');
+    const onHandle = !!e.target.closest('.ov-handle');
+    if (!onHandle && (!body || body.scrollTop > 0 || e.target.closest('input, textarea, select, [contenteditable="true"], .mn-ed'))) { pg = null; return; }
+    y0 = e.touches[0].clientY; dy = 0;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!pg || y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { pg.style.transform = ''; return; }
+    pg.style.transition = 'none'; pg.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (!pg || y0 == null) return;
+    const p = pg; pg = null; y0 = null;
+    p.style.transition = 'transform .18s ease';
+    if (dy > 90) { p.style.transform = 'translateY(100%)'; setTimeout(() => { p.style.transform = ''; p.style.transition = ''; p.querySelector('[data-act="sideClose"]')?.click(); }, 170); }
+    else { p.style.transform = ''; setTimeout(() => { p.style.transition = ''; }, 200); }
+  });
+})();
+
+/* The screen's size in the page's own (zoomed) pixels, for dialogs and pop-ups: Safari's zoom doesn't scale vw/vh,
+   so "94vw" inside a zoomed page runs off the screen. Pixels are zoomed the same way in every browser. */
+function zoomVars() {
+  const z = +document.documentElement.style.zoom || 1, r = document.documentElement.style;
+  r.setProperty('--zw', `${Math.round(innerWidth / z)}px`); r.setProperty('--zh', `${Math.round((visualViewport?.height || innerHeight) / z)}px`);
+}
+zoomVars(); addEventListener('resize', zoomVars); visualViewport?.addEventListener('resize', zoomVars);

@@ -87,8 +87,11 @@ export function modeAdjust(c) {
   for (const k of on) {
     const m = p.modes[k];
     if (!m) continue;
-    for (const f of ['ac', 'attack', 'damage', 'saveDc']) if (+m[f]) out[f] = (out[f] || 0) + +m[f];
-    if (+m.attack) out.spellAttack = (out.spellAttack || 0) + +m.attack;   // an attack bonus counts for spell attacks too
+    // A number set on the mode, or (for a die such as "1d8") the number rolled when it was switched on.
+    const got = c.play?.modeValues?.[k] || {};
+    const val = (f) => (got[f] != null ? +got[f] : isModeDie(m[f]) ? 0 : +m[f]) || 0;
+    for (const f of ['ac', 'attack', 'damage', 'saveDc']) if (val(f)) out[f] = (out[f] || 0) + val(f);
+    if (val('attack')) out.spellAttack = (out.spellAttack || 0) + val('attack');   // an attack bonus counts for spell attacks too
   }
   return out;
 }
@@ -178,12 +181,19 @@ export const toggleStar = (c, key) => withPrefs(c, (p) => { p.starred = p.starre
 export const toggleQuick = (c, key) => withPrefs(c, (p) => { p.quick = p.quick.includes(key) ? p.quick.filter((k) => k !== key) : [...p.quick, key]; });
 export const setGroup = (c, key, group) => withPrefs(c, (p) => { if (group === 'hidden') { if (!p.hidden.includes(key)) p.hidden.push(key); } else { p.hidden = p.hidden.filter((k) => k !== key); if (group) p.group[key] = group; else delete p.group[key]; } });
 export const setMode = (c, key, mode) => withPrefs(c, (p, next) => { if (mode) p.modes[key] = mode; else { delete p.modes[key]; if (next.play) next.play.activeModes = (next.play.activeModes || []).filter((k) => k !== key); } });
-export function toggleMode(c, key) {
+/** A mode's number that is a die to roll each time it's switched on ("1d8", "d6+1"). */
+export const isModeDie = (v) => /^\s*\d*d\d+(\s*[+-]\s*\d+)?\s*$/i.test(String(v ?? ''));
+/** Switch a mode on or off. values: the numbers rolled for its dice ({ ac: 5 }), kept while it's on. */
+export function toggleMode(c, key, values = null) {
   const next = JSON.parse(JSON.stringify(c));
   next.play = next.play || {};
   const on = next.play.activeModes || [];
-  next.play.activeModes = on.includes(key) ? on.filter((k) => k !== key) : [...on, key];
-  next.stamps = { ...(next.stamps || {}), activeModes: new Date().toISOString() };
+  const turningOn = !on.includes(key);
+  next.play.activeModes = turningOn ? [...on, key] : on.filter((k) => k !== key);
+  const mv = { ...(next.play.modeValues || {}) };
+  if (turningOn && values) mv[key] = values; else delete mv[key];
+  next.play.modeValues = mv;
+  next.stamps = { ...(next.stamps || {}), activeModes: new Date().toISOString(), modeValues: new Date().toISOString() };
   return { character: next, events: [] };
 }
 export const addCustom = (c, a) => withPrefs(c, (p) => { p.custom = [...(p.custom || []), { ...a, key: a.key || `c:${Date.now().toString(36)}` }]; });

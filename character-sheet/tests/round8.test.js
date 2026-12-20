@@ -16,3 +16,20 @@ test('old sheet items keep their rarity and (homebrew) type, so names show in ra
   assert.equal(fid.rarity, undefined);
   assert.equal(fid.equipped, true);
 });
+
+import * as A from '../lib/actions.js';
+import { newCharacter } from '../lib/character.js';
+
+test('modes: a die is rolled as it comes on and counts until it goes off; plain numbers still count', () => {
+  let c = A.setMode(newCharacter({}), 'f:flourish-defensive', { label: 'Defensive Flourish', ac: '1d8', attack: 0, damage: 0, saveDc: 0, duration: 'turn' }).character;
+  c = A.setMode(c, 'f:rage', { label: 'Rage', ac: 0, attack: 0, damage: 2, saveDc: 0 }).character;
+  assert.equal(A.isModeDie('1d8'), true); assert.equal(A.isModeDie('2'), false);
+  assert.deepEqual(A.modeAdjust(c), {});
+  c = A.toggleMode(c, 'f:flourish-defensive', { ac: 5 }).character;
+  c = A.toggleMode(c, 'f:rage').character;
+  assert.deepEqual(A.modeAdjust(c), { ac: 5, damage: 2 });
+  c = A.toggleMode(c, 'f:flourish-defensive').character;
+  assert.deepEqual(A.modeAdjust(c), { damage: 2 });
+  assert.equal(c.play.modeValues['f:flourish-defensive'], undefined);
+  assert.deepEqual(A.turnModeKeys(c), ['f:flourish-defensive']);
+});

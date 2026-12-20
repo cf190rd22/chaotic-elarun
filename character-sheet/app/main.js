@@ -425,7 +425,20 @@ function featSpellList(s) {
   // This copy of the feat by its own name ("Magic Initiate (Druid)"); older characters list spells under the bare name.
   const f = (c.feats || []).find((x) => fold(x.name).trim() === from) || (c.feats || []).find((x) => base(x.name) === from);
   if (!f) return null;
-  return c.featLists?.[f.name] || c.featLists?.[s.from] || (/\(([A-Z][a-z]+)\)\s*$/.exec(f.name) || [])[1] || null;
+  return c.featLists?.[f.name] || c.featLists?.[s.from] || (/\(([A-Z][a-z]+)\)\s*$/.exec(f.name) || [])[1] || guessFeatList(c, f.name);
+}
+/** An older character's Magic Initiate has no list saved: the one list (Cleric, Druid or Wizard) all its spells are on. */
+function guessFeatList(c, feat) {
+  if (!/^magic initiate$/.test(L.featKey(feat)) || !LB()) return null;
+  const mine = (c.spells || []).filter((s) => fold(s.from || '').trim() === fold(feat).trim()).map((s) => fold(s.name));
+  if (!mine.length) return null;
+  const key = feat + '|' + mine.join(',');
+  if (guessFeatList.memo?.lib === LB() && guessFeatList.memo.has(key)) return guessFeatList.memo.get(key);
+  if (guessFeatList.memo?.lib !== LB()) { guessFeatList.memo = new Map(); guessFeatList.memo.lib = LB(); }
+  const fits = ['Cleric', 'Druid', 'Wizard'].filter((L0) => { const on = new Set(classSpellList(LB(), L0, 9).map((e) => fold(e.name))); return mine.every((n) => on.has(n)); });
+  const out = fits.length === 1 ? fits[0] : null;
+  guessFeatList.memo.set(key, out);
+  return out;
 }
 async function swapFeatSpellDialog(i) {
   const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
@@ -568,21 +581,35 @@ async function profEditDialog() {
   const own = (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || ''));
   const mine = new Set(own.map((f) => fold(f.name)));
   const opts = (L.masteryOptions(LB()) || []).sort((a, b) => a.name.localeCompare(b.name));
-  const field = (id, label, list, hint) => `<label>${label} <span class="small muted">${hint}</span><textarea id="${id}" rows="2">${esc((list || []).join(', '))}</textarea></label>`;
-  const v = await ask('Senses, proficiencies and Weapon Mastery', `<p class="small muted">Separate with commas. What your class, species, background and feats give is already here; add or remove what your DM allows.</p>
-    ${field('pfArmor', 'Armour', pr.armor, 'e.g. Light armor, Medium armor, Shields')}
-    ${field('pfWeapons', 'Weapons', pr.weapons, 'e.g. Simple weapons, Martial weapons, Scimitar')}
-    ${field('pfTools', 'Tools', pr.tools, 'e.g. Thieves’ Tools, Lute')}
-    ${field('pfLang', 'Languages', pr.languages, 'e.g. Common, Elvish')}
-    ${field('pfSenses', 'Senses', sensesList(c), 'e.g. Darkvision 60 ft., Blindsight 10 ft.')}
+  // Tick boxes, as for Weapon Mastery: the usual choices plus whatever the character already has; anything else in "Other".
+  const ticks = (id, label, groups, have) => {
+    const hv = new Set((have || []).map((x) => fold(x))), listed = new Set();
+    const box = (n) => { listed.add(fold(n)); return `<label class="row"><input type="checkbox" data-pf="${id}" value="${esc(n)}" ${hv.has(fold(n)) ? 'checked' : ''}> ${esc(n)}</label>`; };
+    const body = groups.map(([g, list]) => `${g ? `<h4 class="small muted">${esc(g)}</h4>` : ''}<div class="choice cols">${list.map(box).join('')}</div>`).join('');
+    const extra = (have || []).filter((x) => !listed.has(fold(x)));
+    return `<details class="opt pf-grp" open><summary><b>${label}</b> <span class="small muted">${(have || []).length} chosen</span></summary>${body}
+      ${extra.length ? `<div class="choice cols">${extra.map(box).join('')}</div>` : ''}<label class="small">Other <span class="muted">(separate with commas)</span><input type="text" id="${id}Other" autocomplete="off"></label></details>`;
+  };
+  const LANGS = [['Standard', ['Common', 'Common Sign Language', 'Draconic', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc']], ['Rare', ['Abyssal', 'Celestial', 'Deep Speech', 'Druidic', 'Infernal', 'Primordial', 'Sylvan', "Thieves' Cant", 'Undercommon']]];
+  const tools = toolGroups('').map(([g, l]) => [g, l]);
+  const senseHave = new Map(sensesList(c).map((x) => { const m = /^(Darkvision|Blindsight|Tremorsense|Truesight)\b\D*(\d+)?/i.exec(x); return m ? [cap1(m[1].toLowerCase()), m[2] || ''] : [x, null]; }));
+  const senseRows = ['Darkvision', 'Blindsight', 'Tremorsense', 'Truesight'].map((k) => `<label class="row sn-row"><input type="checkbox" data-sense="${k}" ${senseHave.has(k) ? 'checked' : ''}> ${k} <input type="number" min="5" step="5" inputmode="numeric" data-sense-ft="${k}" value="${esc(senseHave.get(k) || '')}" placeholder="${k === 'Darkvision' ? 60 : 10}" style="width:70px"> ft.</label>`).join('');
+  const senseOther = [...senseHave].filter(([, v]) => v === null).map(([k]) => k);
+  const v = await ask('Senses, proficiencies and Weapon Mastery', `<p class="small muted">Tick what you have. What your class, species, background and feats give is already ticked; add or remove what your DM allows.</p>
+    ${ticks('pfArmor', 'Armour', [['', ['Light armor', 'Medium armor', 'Heavy armor', 'Shields']]], pr.armor)}
+    ${ticks('pfWeapons', 'Weapons', [['', ['Simple weapons', 'Martial weapons']]], pr.weapons)}
+    ${ticks('pfTools', 'Tools', tools, pr.tools)}
+    ${ticks('pfLang', 'Languages', LANGS, pr.languages)}
+    <details class="opt pf-grp" open><summary><b>Senses</b></summary><div class="choice">${senseRows}</div><label class="small">Other <span class="muted">(separate with commas)</span><input type="text" id="pfSensesOther" value="${esc(senseOther.join(', '))}" autocomplete="off"></label></details>
     <p><b>Weapon Mastery</b> <span class="small muted">(the weapons whose mastery property you can use)</span></p>
     <div class="choice cols">${opts.map((o) => `<label class="row"><input type="checkbox" data-wm="${esc(o.name)}" ${mine.has(fold(o.name)) ? 'checked' : ''}> ${esc(o.name)} <span class="small muted">${esc(o.cost || '')}</span></label>`).join('') || '<p class="muted">Your database has no weapons table with mastery properties.</p>'}</div>`,
   [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }]);
   if (v !== 'ok') return;
-  const list = (id) => [...new Set($('#' + id).value.split(/\s*[,;\n]\s*/).map((x) => x.trim()).filter(Boolean))];
+  const split = (t) => String(t || '').split(/\s*[,;\n]\s*/).map((x) => x.trim()).filter(Boolean);
+  const list = (id) => { const out = new Map(); for (const n of [...[...document.querySelectorAll(`[data-pf="${id}"]:checked`)].map((x) => x.value), ...split($('#' + id + 'Other')?.value)]) if (!out.has(fold(n))) out.set(fold(n), n); return [...out.values()]; };
   const picked = new Set([...document.querySelectorAll('[data-wm]:checked')].map((x) => x.dataset.wm));
   const next = JSON.parse(JSON.stringify(c));
-  const senses = list('pfSenses');
+  const senses = [...[...document.querySelectorAll('[data-sense]:checked')].map((x) => { const ft = +document.querySelector(`[data-sense-ft="${x.dataset.sense}"]`).value || (x.dataset.sense === 'Darkvision' ? 60 : 10); return `${x.dataset.sense} ${ft} ft.`; }), ...split($('#pfSensesOther').value)];
   if (senses.join('|') !== sensesList(c).join('|')) next.senses = senses;
   next.proficiencies = { ...(next.proficiencies || {}), armor: list('pfArmor'), weapons: list('pfWeapons'), tools: list('pfTools'), languages: list('pfLang') };
   next.custom = next.custom || { features: [], actions: [], notes: '' };
@@ -660,7 +687,8 @@ function renderSaveState() {
   if (syncRun.status === 'error' || syncRun.status === 'offline') el.className += ' off';
   el.innerHTML = `<span class="ss-local${sync ? ' has-sync' : ''}">${esc(local)}</span>` + (sync ? `<span class="ss-sep"> · </span><button type="button" class="linkish" data-act="syncInfo">${esc(sync)}</button>` : '');
   const sb = $('#saveBtn');
-  if (sb) { const u = unsaved(); sb.classList.toggle('unsaved', u); sb.title = u ? (syncOn() ? 'Changes not on GitHub yet: save now' : 'Changes only on this device: download a copy') : 'Saved'; }
+  if (sb) { const u = unsaved(); sb.classList.toggle('unsaved', u); sb.title = u ? (syncOn() ? 'Changes not on GitHub yet: sync now' : 'Changes only on this device: sync is off') : 'Synced'; sb.classList.toggle('unsaved', u && syncOn()); }
+  const bb = $('#backupBtn'); if (bb) bb.classList.toggle('unsaved', !!state.char && !syncOn() && unsaved());
 }
 
 function renderTabs() {
@@ -1486,23 +1514,25 @@ function spBarsHtml() {
   const parts = [];
   if (needsLand(c, lib)) {
     const land = c.play?.landType;
-    parts.push({ need: !land, sum: `🌿 <b>${land ? cap1(land) : 'Choose land'}</b> <span class="muted">· LR</span>`,
-      body: `<div class="sb-row"><span class="sb-l">🌿 Land <span class="muted small">· changes on a Long Rest</span></span><div class="seg">${LAND_TYPES.map((t) => `<button type="button" data-act="land" data-land="${t}" aria-pressed="${land === t}">${cap1(t)}</button>`).join('')}</div></div>` });
+    parts.push({ key: 'land', need: !land, tag: land ? `${cap1(land)} land` : 'Choose land', title: `🌿 Land <span class="muted small">· ${land ? esc(cap1(land)) : 'not chosen'} · changes on a Long Rest</span>`,
+      body: `<div class="seg">${LAND_TYPES.map((t) => `<button type="button" data-act="land" data-land="${t}" aria-pressed="${land === t}">${cap1(t)}</button>`).join('')}</div>` });
   }
   const list = characterSpells(c, lib), pend = (c.pending || []).filter((p) => p.kind === 'spellpick' || (p.kind === 'castability' && (c.feats || []).some((f) => f.name === p.feature)));
-  const names = [...new Set([...(c.feats || []).map((f) => f.name).filter((n) => list.some((s) => featSpellList(s) && fold(s.from || '') === fold(n)) || pend.some((p) => p.feature === n)),
+  // Every feat that gives spells (Magic Initiate, Fey Touched…), with the spells it gave, and those still to pick.
+  const names = [...new Set([...(c.feats || []).map((f) => f.name).filter((n) => list.some((s) => !s.auto && fold(s.from || '') === fold(n)) || pend.some((p) => p.feature === n)),
     ...pend.filter((p) => p.kind === 'spellpick').map((p) => p.feature)])];
   for (const n of names) {
     const mine = list.filter((s) => fold(s.from || '') === fold(n)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
     const todo = pend.filter((p) => p.feature === n);
+    const ls = featSpellList({ from: n });
     const chips = mine.map((s) => featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? 'spell' : 'cantrip'}">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : `<span class="sf-sp">${esc(s.name)}</span>`).join('');
-    const short = esc(n.replace(/^Magic Initiate\b/i, 'MI'));
-    parts.push({ need: todo.length > 0, sum: `✦ <b>${short}</b>${todo.length ? ' <span class="muted">· to pick</span>' : ''}`,
-      body: `<div class="sb-row"><span class="sb-l">✦ ${esc(n)}</span><div class="seg">${chips}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === 'castability' ? 'Pick ability' : mine.length ? 'Pick the rest' : 'Pick spells'}</button>` : ''}</div></div>` });
+    parts.push({ key: 'f:' + n, need: todo.length > 0, tag: n.replace(/^Magic Initiate\b/i, 'MI') + (todo.length ? ' (to pick)' : ''), title: `✦ ${esc(n)}${ls ? ` <span class="muted small">· ${esc(ls)} list</span>` : ''}`,
+      body: `<div class="seg">${chips}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === 'castability' ? 'Pick ability' : mine.length ? 'Pick the rest' : 'Pick spells'}</button>` : ''}</div>` });
   }
   if (!parts.length) return '';
   const need = parts.some((x) => x.need), open = state.folds?.spbars ?? need;
-  return `<details class="sp-bars${need ? ' need' : ''}" data-fold="spbars"${open ? ' open' : ''}><summary>${parts.map((x) => `<span class="sb-c${x.need ? ' need' : ''}">${x.sum}</span>`).join('')}<span class="muted chev" aria-hidden="true">▸</span></summary><div class="sb-body">${parts.map((x) => x.body).join('')}</div></details>`;
+  const sub = (x) => { const o = state.folds?.['spb:' + x.key] ?? (x.need || parts.length === 1); return `<details class="sb-sub${x.need ? ' need' : ''}" data-fold="spb:${esc(x.key)}"${o ? ' open' : ''}><summary><span>${x.title}</span><span class="muted chev" aria-hidden="true">▸</span></summary>${x.body}</details>`; };
+  return `<details class="sp-bars${need ? ' need' : ''}" data-fold="spbars"${open ? ' open' : ''}><summary><b>Options</b><span class="muted small sb-tags">${parts.map((x) => `<span class="${x.need ? 'need' : ''}">${esc(x.tag)}</span>`).join(' · ')}</span><span class="muted chev" aria-hidden="true">▸</span></summary><div class="sb-body">${parts.map(sub).join('')}</div></details>`;
 }
 
 /** The Effect column of the spells table, as the old sheet: damage or healing dice (tap to roll) or the effect. */
@@ -1716,6 +1746,7 @@ async function onClick(ev) {
     case 'qsAdjReset': return setQuickAdjust(el.dataset.k, 0);
     case 'menu': return openMenu();
     case 'saveNow': return saveNow();
+    case 'backupNow': if (!state.char) return; exportCharacter(); return toast('Backup saved. Keep it somewhere safe (Files, Drive, email to yourself).', '', 5000);
     case 'spSwap': return swapFeatSpellDialog(+el.dataset.i);
     case 'land': return setLand(el.dataset.land);
     case 'cardFold': return toggleCard(el.dataset.card);
@@ -2291,16 +2322,16 @@ async function deletePickDialog() {
 async function openMenu() {
   const v = await ask('Menu', `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} · character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ''}${spacingHtml()}<div class="menu-list">
     <button type="button" data-m="characters">Characters</button>
-    <button type="button" data-m="new">New character</button>
     <button type="button" data-m="levelUp" ${state.char ? '' : 'disabled'}>Level up</button>
-    <button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? '' : 'disabled'}>Level down</button>
-    <button type="button" data-m="abilities" ${state.char ? '' : 'disabled'}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ''}</button>
-    <button type="button" data-m="import">Open a file from your DM <span class="muted small">(or an old sheet's file)</span></button>
-    <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${(state.char.sourcesLock || state.char.sourcesLocked) ? ', locked' : ''}` : 'all'})</span></button>
-    <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
-    <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
     <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || 'off')})</span></button>
     <button type="button" data-m="libGet">Update library from GitHub ${state.libUpdate ? '<span class="pill sm">new</span> ' : ''}<span class="muted small">(${state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'encrypted, from your DM'})</span></button>
+    <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
+    <button type="button" data-m="import">Open a file <span class="muted small">(from your DM, a backup, or the old sheet)</span></button>
+    <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
+    <button type="button" data-m="new">New character</button>
+    <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${(state.char.sourcesLock || state.char.sourcesLocked) ? ', locked' : ''}` : 'all'})</span></button>
+    <button type="button" data-m="abilities" ${state.char ? '' : 'disabled'}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ''}</button>
+    <button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? '' : 'disabled'}>Level down</button>
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
@@ -2507,7 +2538,12 @@ const backedUp = () => lsGet('backedUp', {});
 function markBackedUp(c) { if (!c) return; const b = backedUp(); b[c.id] = c.savedAt || new Date().toISOString(); lsSet('backedUp', b); }
 function unsaved(c = state.char) { if (!c || !c.savedAt) return false; const t = backedUp()[c.id]; return !t || t < c.savedAt; }
 async function saveNow() {
-  if (syncOn() && navigator.onLine) { await runSync({ quiet: false }); if (!unsaved()) toast('Saved to GitHub'); return; }
+  if (syncOn() && navigator.onLine) { toast('Syncing…', '', 1500); await runSync({ quiet: false }); if (!unsaved()) toast('Synced: your DM can see it'); return; }
+  if (syncOn()) return toast('Offline: it syncs by itself when you’re back online. Backup saves a file now.', 'warn', 6000);
+  const v = await ask('Sync isn’t on', `<p>This device doesn’t sync yet. The file your DM sends with sync switched on turns it on (Menu → Open a file), or set it up yourself.</p><p class="small muted">Backup saves a file of ${esc(state.char?.name || 'this character')} you can open on any device.</p>`,
+    [{ label: 'Cancel', value: null }, { label: 'Backup instead', value: 'bk' }, { label: 'Set up sync', value: 'sync', kind: 'primary' }]);
+  if (v === 'sync') return syncSettingsDialog();
+  if (v !== 'bk') return;
   exportCharacter();
   toast(syncOn() ? 'Offline: downloaded a copy. It syncs when you’re back online.' : 'Downloaded a copy of this character. Import it on any device. (Turn on GitHub sync in the Menu to skip this.)', '', 6000);
 }
@@ -2811,8 +2847,12 @@ async function chooseFeatDialog(p, about, later) {
     .filter((e) => showAll || !cats.length || e.name === p.suggest || cats.includes(e.fields?.Category))
     .map((e) => ({ e, qual: L.featQualifies(c, lib, D, e), rank: e.name === p.suggest ? -1 : cats.includes(e.fields?.Category) ? cats.indexOf(e.fields.Category) : 99 }))
     .sort((a, b) => (a.rank === -1 ? -1 : b.rank === -1 ? 1 : 0) || (b.qual.ok - a.qual.ok) || (a.rank - b.rank) || a.e.name.localeCompare(b.e.name));
-  const featRow = ({ e, qual }) => `<details class="opt ${qual.ok ? '' : 'no'}"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="small ${qual.ok ? 'muted' : 'warn-text'}">${qual.ok ? (qual.unchecked.length ? 'check: ' + esc(qual.unchecked.join(', ')) : '') : 'needs ' + esc(qual.reasons.join(', '))}</span></summary>
-      ${e.fields?.Prerequisite ? `<p class="small muted">Prerequisite: ${esc(e.fields.Prerequisite)}</p>` : ''}<div class="txt rt">${renderDesc(featText(e))}</div>
+  const mineOf = (e) => (c.feats || []).filter((f) => L.featKey(f.name) === L.featKey(e.name));
+  const haveHtml = (e) => { const m = mineOf(e); if (!m.length) return ''; const sp = characterSpells(c, lib);
+    return `<div class="banner">You have ${m.map((f) => { const ls = featSpellList({ from: f.name }); const names = sp.filter((s) => L.featKey(s.from) === L.featKey(f.name) && (!ls || !featSpellList(s) || featSpellList(s) === ls)).map((s) => s.name);
+      return `<b>${esc(f.name)}</b>${ls ? ` (${esc(ls)} list)` : ''}${names.length ? `: ${esc(names.join(', '))}` : ''}`; }).join('; ')}.${L.featRepeatable(e) ? ' You can take it again: choose a different list.' : ''}</div>`; };
+  const featRow = ({ e, qual }) => `<details class="opt ${qual.ok ? '' : 'no'}"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span>${mineOf(e).length ? ' <span class="pill sm">taken</span>' : ''}</span><span class="small ${qual.ok ? 'muted' : 'warn-text'}">${qual.ok ? (qual.unchecked.length ? 'check: ' + esc(qual.unchecked.join(', ')) : '') : 'needs ' + esc(qual.reasons.join(', '))}</span></summary>
+      ${haveHtml(e)}${e.fields?.Prerequisite ? `<p class="small muted">Prerequisite: ${esc(e.fields.Prerequisite)}</p>` : ''}<div class="txt rt">${renderDesc(featText(e))}</div>
       <button type="button" class="primary" data-feat="${esc(e.id)}" ${qual.ok || showAll ? '' : 'disabled'}>Take ${esc(e.name)}</button></details>`;
   // Grouped by category, each A to Z: the suggested feat (Ability Score Improvement) first, then the categories this
   // choice allows in their order, then the rest. Feats you don't qualify for stay in place, greyed.
@@ -3328,9 +3368,37 @@ async function startingEquipmentDialog(p, about, later) {
 
 /* ---------- companions, familiars, summons and Wild Shape forms ---------- */
 let lastCompCrit = null;   // "id|item" after a companion's natural 20
-const compViews = () => (state.char.companions || []).map((comp) => C.companionView(state.char, LB(), D, comp));
+const compViews = () => (state.char.companions || []).map((comp) => sbEdited(C.companionView(state.char, LB(), D, comp)));
 const compById = (id) => (state.char.companions || []).find((x) => x.id === id);
-const compView = (id) => { const comp = compById(id); return comp ? C.companionView(state.char, LB(), D, comp) : null; };
+const compView = (id) => { const comp = compById(id); return comp ? sbEdited(C.companionView(state.char, LB(), D, comp)) : null; };
+/* A stat block's text tweaked by hand: kept on this device only (not in the character file, so never synced or sent). */
+const sbEditKey = (id) => `sbEdit:${state.char?.id}:${id}`;
+function sbEdited(v) {
+  const ed = v && !v.missing && lsGet(sbEditKey(v.comp.id), null);
+  if (!ed) return v;
+  const b = { ...v.block, lines: (v.block.lines || []).map(([l, t]) => [l, ed['line|' + l] ?? t]),
+    sections: (v.block.sections || []).map((sec) => ({ ...sec, items: (sec.items || []).map((it) => ({ ...it, text: ed[`${sec.heading}|${it.name}`] ?? it.text })) })) };
+  if (ed.speed != null) b.speed = ed.speed;
+  return { ...v, block: b, edited: true };
+}
+async function sbTextDialog(id) {
+  const v = compView(id); if (!v || v.missing) return;
+  const raw = C.companionView(state.char, LB(), D, compById(id));
+  const ed = lsGet(sbEditKey(id), {}) || {};
+  const ta = (k, label, text) => `<label class="small"><b>${esc(label)}</b><textarea data-sbk="${esc(k)}" rows="${Math.min(8, Math.max(2, Math.ceil(String(text || '').length / 60)))}">${esc(ed[k] ?? text ?? '')}</textarea></label>`;
+  const b = raw.block;
+  const html = `<p class="small muted">Changes stay on this device only: they aren't saved in the character, synced or sent to your DM. Reset puts the stat block back.</p>
+    ${ta('speed', 'Speed', b.speed)}${(b.lines || []).map(([l, t]) => ta('line|' + l, l, t)).join('')}
+    ${(b.sections || []).map((sec) => `<h4 class="small muted">${esc(sec.heading)}</h4>${(sec.items || []).map((it) => ta(`${sec.heading}|${it.name}`, it.name, it.text)).join('')}`).join('')}`;
+  const r = await ask(`Edit text: ${v.name}`, html, [{ label: 'Cancel', value: null }, ...(v.edited ? [{ label: 'Reset', value: 'reset', kind: 'danger' }] : []), { label: 'Save', value: 'save', kind: 'primary' }]);
+  if (r === 'reset') { localStorage.removeItem('elarun.sheet.' + sbEditKey(id)); render(); return toast('Stat block back to the original'); }
+  if (r !== 'save') return;
+  const out = {};
+  const orig = { speed: b.speed, ...Object.fromEntries((b.lines || []).map(([l, t]) => ['line|' + l, t])), ...Object.fromEntries((b.sections || []).flatMap((sec) => (sec.items || []).map((it) => [`${sec.heading}|${it.name}`, it.text]))) };
+  document.querySelectorAll('[data-sbk]').forEach((x) => { const k = x.dataset.sbk; if (x.value !== (orig[k] ?? '')) out[k] = x.value; });
+  if (Object.keys(out).length) lsSet(sbEditKey(id), out); else localStorage.removeItem('elarun.sheet.' + sbEditKey(id));
+  render(); toast('Saved on this device');
+}
 
 /** Action text with its attack bonuses and damage dice as buttons. */
 function compTextHtml(id, item, text) {
@@ -3408,9 +3476,9 @@ function companionCardHtml(v, { play = false } = {}) {
   const quick = `<div class="comp-quick"><span class="cq"><span class="l">AC</span><span class="v">${num('ac', b.acValue ?? b.ac ?? '', 'Armor Class', 44)}${v.acSet ? `<button class="cq-reset" data-act="cReset" data-k="ac" data-id="${id}" title="Back to the stat block's AC${v.acBlock != null ? ` (${v.acBlock})` : ''}" aria-label="Reset AC">↺</button>` : ''}</span></span>${hpCell}<span class="cq wide"><span class="l">Speed</span><span class="v">${esc(b.speed || '–')}</span></span></div>`;
   const order = play ? '' : `<span class="comp-ord"><span class="drag" data-drag title="Drag to reorder" aria-hidden="true">⠿</span><button class="icon sm" data-act="cMove" data-id="${id}" data-d="-1" aria-label="Move ${esc(v.name)} up">▲</button><button class="icon sm" data-act="cMove" data-id="${id}" data-d="1" aria-label="Move ${esc(v.name)} down">▼</button></span>`;
   const head = `<h3>${order}<span class="grow"><span>${esc(v.name)}</span><span class="sub">${esc(sub)}</span></span>${top}</h3>${quick}`;
-  const fk = `comp:${comp.id}${play ? ':play' : ''}`, open = state.folds?.[fk] ?? (play ? inForm : true);
+  const fk = `comp:${comp.id}${play ? ':play' : ''}`, open = state.folds?.[fk] ?? (play ? inForm : false);
   const body = compBlockHtml(v);
-  const tools = `<div class="row wrap" style="margin-top:8px"><button data-act="cEdit" data-id="${id}">Edit</button><button data-act="cLink" data-id="${id}">Change stat block…</button><button class="danger" data-act="cRemove" data-id="${id}">Remove</button></div>`;
+  const tools = `<div class="row wrap" style="margin-top:8px"><button data-act="cEdit" data-id="${id}">Edit</button><button data-act="cText" data-id="${id}" title="Change the stat block's wording, on this device only">Edit text${v.edited ? ' <span class="pill sm">changed</span>' : ''}</button><button data-act="cLink" data-id="${id}">Change stat block…</button><button class="danger" data-act="cRemove" data-id="${id}">Remove</button></div>`;
   const notes = comp.notes ? `<p class="small">${esc(comp.notes)}</p>` : '';
   const more = `<details class="comp-more" data-fold="${esc(fk)}"${open ? ' open' : ''}><summary>Stat block</summary>${body}</details>`;
   if (play) return `<div class="card comp ${inForm ? 'form-on' : ''}">${head}${compChoicesHtml(v)}${compHpHtml(v)}${more}</div>`;
@@ -3422,9 +3490,12 @@ function companionsHtml() {
   const lim = C.wildShapeLimits(LB(), D);
   const forms = views.filter((v) => v.comp.kind === 'form');
   const shape = lim ? `<p class="small muted">Wild Shape: ${forms.length} of ${lim.known} known forms · up to CR ${lim.maxCr < 1 ? `1/${Math.round(1 / lim.maxCr)}` : lim.maxCr}${lim.fly ? ', Fly Speed allowed' : ', no Fly Speed'}.</p>` : '';
-  const head = `<div class="card"><h3><span class="grow">Companions</span><button class="primary" data-act="cAdd">Add</button></h3>${shape}
+  const anyOpen = views.some((v) => state.folds?.['comp:' + v.comp.id]);
+  const head = `<div class="card"><h3><span class="grow">Companions</span>${views.length ? `<button data-act="cFoldAll" data-open="${anyOpen ? 0 : 1}">${anyOpen ? '⊟ Collapse all' : '⊞ Expand all'}</button>` : ''}<button class="primary" data-act="cAdd">Add</button></h3>${shape}
     ${views.length ? '' : '<p class="muted">Familiars, summons, companions such as a Beast Master’s beast, and Wild Shape forms go here. Their numbers come from the stat block and your level.</p>'}</div>`;
-  return head + views.map((v) => companionCardHtml(v)).join('');   // in the player's order (drag ⠿ or ▲▼)
+  // Familiars and companions first, then Wild Shape forms; each in the player's order (drag ⠿ or ▲▼).
+  const pals = views.filter((v) => v.comp.kind !== 'form');
+  return head + pals.map((v) => companionCardHtml(v)).join('') + (forms.length ? `${pals.length ? '<h4 class="small muted comp-grp">Wild Shape forms</h4>' : ''}${forms.map((v) => companionCardHtml(v)).join('')}` : '');
 }
 
 /** On the Play screen: companions marked "with you", and the form you're in. */
@@ -3486,6 +3557,8 @@ async function companionClick(act, el) {
     }
     case 'cRevert': return apply(C.revert(CL()));
     case 'cEdit': return editCompanionDialog(id);
+    case 'cText': return sbTextDialog(id);
+    case 'cFoldAll': { state.folds = state.folds || {}; const open = el.dataset.open === '1'; for (const x of state.char.companions || []) state.folds['comp:' + x.id] = open; return render(); }
     case 'cLink': return linkCompanionDialog(id);
     case 'cRemove': {
       if (await ask(`Remove ${v ? v.name : 'companion'}?`, '<p>It goes from this character. Undo with History.</p>', [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }]))
@@ -4147,6 +4220,7 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
   const cfg = state.sync || (asking ? { ...SYNC_DEFAULT } : null);
   if (!cfg?.owner || !cfg.repo || !navigator.onLine) { if (asking) toast('Not online, or no GitHub repository set', 'warn'); return; }
   const gh = ghFor(cfg), path = SL.sharedPath(cfg.folder);
+  if (asking) toast('Checking GitHub for the library…', '', 2500);
   const askPw = (bad) => askPassword('Library password', `<p>Your DM keeps the library in GitHub, locked with a password (the same one as for sync, normally). Type it once on this device.</p>${bad ? '<div class="banner bad">That password didn’t work.</div>' : ''}`);
   try {
     const sha = await gh.sha(path);
@@ -4186,7 +4260,7 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
       }
       if (mine.length && pw) fromInbox = await pullLibraries(gh, cfg.folder, pw);
     }
-    if (!sha && !fromInbox && asking && !state.lib) toast('No library in GitHub yet: your DM publishes it from their sheet.', 'warn', 6000);
+    if (!sha && !fromInbox && asking) toast(state.dm ? 'No library in GitHub yet: Menu → Publish library to GitHub puts yours there.' : 'No library in GitHub yet: your DM publishes it from their sheet.', 'warn', 7000);
     if (pw && pw !== state.sync?.libKey) { state.sync = { ...cfg, libKey: pw }; await Store.setMeta('sync', state.sync); }
     if (got || fromInbox) render();
   } catch (err) { if (asking) await ask('Couldn’t get the library', `<p>${esc(err.message)}</p>`); }
@@ -4424,7 +4498,7 @@ async function pickSpellsDialog(p, about, later) {
   const chosenList = () => CL().featLists?.[live().feature] || null;
   // Taken more than once (Magic Initiate): a different list each time, so lists another copy has are greyed out.
   const fbase = (n) => fold(String(n || '').replace(/\s*\([^)]*\)\s*$/, '')).trim();
-  const usedLists = () => { const me = live().feature; return new Set((CL().feats || []).filter((f) => f.name !== me && fbase(f.name) === fbase(me)).map((f) => CL().featLists?.[f.name] || (/\(([A-Z][a-z]+)\)\s*$/.exec(f.name) || [])[1]).filter(Boolean)); };
+  const usedLists = () => { const me = live().feature; return new Set((CL().feats || []).filter((f) => f.name !== me && fbase(f.name) === fbase(me)).map((f) => featSpellList({ from: f.name })).filter(Boolean)); };
   let lists = (live().lists || []).filter(Boolean);
   const offer = p.chooseList ? (p.lists || []).filter(Boolean) : [];
   if (p.chooseList && chosenList()) lists = [chosenList()];

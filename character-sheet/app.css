@@ -1452,3 +1452,30 @@ table.ct tr.later td { opacity: .55; }
 .sn-types button[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent-border); color: var(--accent); }
 .menu-code { margin: 0 0 8px; }
 .seg [aria-pressed="true"] .muted { color: inherit; opacity: .8; }
+/* Round 14: thin scrollbars as the old sheet */
+* { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+/* Computer and tablet: the full width with a little space each side; the middle never shrinks to its content */
+@media (min-width: 760px) {
+  .main { max-width: none; margin: 0; width: auto; padding-left: 14px; padding-right: 14px; }
+}
+/* Spells tab: one Options line, each option nested inside */
+.sp-bars > summary { flex-wrap: nowrap; gap: 10px; }
+.sp-bars .sb-tags { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sp-bars .sb-tags .need { color: var(--amber); font-weight: 700; }
+.sp-bars .sb-body { gap: 4px; padding: 0 0 8px 10px; border-left: 2px solid var(--line); margin-left: 4px; }
+.sb-sub > summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; min-height: 30px; font-size: 12.5px; font-weight: 600; }
+.sb-sub > summary::-webkit-details-marker { display: none; }
+.sb-sub > summary .chev { margin-left: auto; font-size: 10px; transition: transform .15s; }
+.sb-sub[open] > summary .chev { transform: rotate(90deg); }
+.sb-sub.need > summary { color: var(--amber); }
+.sb-sub > .seg { padding: 2px 0 6px; }
+.pf-grp { margin: 4px 0; }
+.pf-grp > summary { min-height: 34px; }
+.pf-grp h4 { margin: 6px 0 2px; }
+.pf-grp input[type="text"] { width: 100%; }
+.comp-grp { margin: 10px 2px 2px; letter-spacing: .08em; text-transform: uppercase; }
+#backupBtn.unsaved { color: var(--amber); border-color: var(--amber-border); background: var(--amber-dim); }

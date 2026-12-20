@@ -777,11 +777,16 @@ export function featAbilityRule(entry) {
   return null;
 }
 
+/** A feat's name, folded, without the list or choice it was taken with: "Magic Initiate (Wizard)" → "magic initiate". */
+export const featKey = (n) => fold(String(n || '').replace(/\s*\([^)]*\)\s*$/, '')).trim();
+/** Feats that can be taken more than once: a Repeatable field, or the 2024 text "Repeatable. You can take this feat more than once". */
+export const featRepeatable = (entry) => /^yes/i.test(entry?.fields?.Repeatable || '') || /\bRepeatable\b[^.]*\.\s*You can take this feat more than once|can take this feat more than once/i.test(entry?.text || '');
+
 /** Whether the character meets a feat's prerequisite: { ok, reasons, unchecked }. */
 export function featQualifies(c, lib, d, entry) {
   const pre = String(entry?.fields?.Prerequisite || '').trim();
   const reasons = [], unchecked = [];
-  if ((c.feats || []).some((f) => fold(f.name) === fold(entry.name)) && !/^yes/i.test(entry.fields?.Repeatable || '')) reasons.push('already taken');
+  if ((c.feats || []).some((f) => featKey(f.name) === featKey(entry.name)) && !featRepeatable(entry)) reasons.push('already taken');
   if (!pre) return { ok: !reasons.length, reasons, unchecked };
   for (const part of pre.split(/,\s*(?![^()]*\))(?=[A-Z])/)) {
     const lv = /^level (\d+)\+?$/i.exec(part.trim());

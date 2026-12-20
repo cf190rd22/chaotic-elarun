@@ -179,6 +179,15 @@ export function featChoices(entry, takenAs = '') {
       out.push({ kind: 'spellpick', title: `${entry.name}: choose ${sp.count} ${sp.level === 0 ? 'cantrip' : 'spell'}${sp.count > 1 ? 's' : ''}`, feature: entry.name, text: entry.text, ...sp, always: true, ...(sp.lists.length > 1 ? { chooseList: true } : {}), ...(listInName ? { listFixed: listInName[1] } : {}) });
     } else if (lvl) {
       out.push({ kind: 'spellpick', title: `${entry.name}: choose ${num(lvl[1])} level ${lvl[2]} spell`, feature: entry.name, text: entry.text, count: num(lvl[1]) || 1, level: +lvl[2], lists: lastLists || (listInName ? [listInName[1]] : []), always: true, freeCast: /once without a spell slot/i.test(entry.text), ...((lastLists || []).length > 1 ? { chooseList: true } : {}), ...(listInName ? { listFixed: listInName[1] } : {}) });
+    } else if (/Choose (one|two) of the following skills: ([^.]+)\./i.test(line)) {
+      // Observant, Keen Mind: one of a short list; Expertise in it if you already have proficiency.
+      const m = /Choose (one|two) of the following skills: ([^.]+)\./i.exec(line);
+      const from = Object.keys(SKILLS).filter((k) => new RegExp('\\b' + k + '\\b', 'i').test(m[2]));
+      out.push({ kind: 'skills', title: `${entry.name}: ${num(m[1]) || 1} skill`, feature: entry.name, text: entry.text, count: num(m[1]) || 1, from, expertIfHave: /already have (?:proficiency|it)[^.]*Expertise/i.test(entry.text || '') });
+    } else if (/Choose (one|two) skills? in which you lack Expertise/i.test(line)) {
+      out.push({ kind: 'expertise', title: `${entry.name}: Expertise`, feature: entry.name, text: entry.text, count: num(/Choose (\w+)/i.exec(line)[1]) || 1 });
+    } else if (/level 1 spells equal to your Proficiency Bonus that have the Ritual tag/i.test(line)) {
+      out.push({ kind: 'spellpick', title: `${entry.name}: Ritual spells`, feature: entry.name, text: entry.text, count: 'pb', level: 1, lists: [], ritual: true, always: true });
     } else if (/proficiency in any combination of (\w+) skills or tools/i.test(line)) {
       const k = num(/combination of (\w+)/i.exec(line)[1]) || 3;
       out.push({ kind: 'skills', title: `${entry.name}: ${k} skills or tools`, feature: entry.name, text: entry.text, count: k, from: Object.keys(SKILLS), tools: true });
@@ -580,6 +589,7 @@ function undoLevelExtras(next, i, choices = {}) {
   if (next.custom) next.custom.features = (next.custom.features || []).filter(keep);
   for (const s of choices.expertise || []) if ((next.proficiencies.skills || {})[s] === 2) next.proficiencies.skills[s] = 1;
   for (const s of choices.skills || []) delete next.proficiencies.skills[s];
+  if ((choices.saves || []).length) next.proficiencies.saves = (next.proficiencies.saves || []).filter((x) => !choices.saves.includes(x));
   const g = { ...(choices.grants || {}) };
   g.tools = [...(g.tools || []), ...(choices.tools || [])];
   for (const k of ['armor', 'weapons', 'tools']) {
@@ -607,6 +617,7 @@ export function levelDown(c, lib) {
     ...(c.custom?.features || []).filter((f) => f.levelIndex === i).map((f) => f.name),
     ...((last.choices || {}).expertise || []).map((s) => 'Expertise: ' + s),
     ...((last.choices || {}).skills || []).map((s) => 'Skill: ' + s),
+    ...((last.choices || {}).saves || []).map((s) => 'Saving throw: ' + s),
     ...['armor', 'weapons', 'tools'].flatMap((k) => (((last.choices || {}).grants || {})[k] || []).map((x) => 'Proficiency: ' + x)),
     ...((c.inventory || []).some((x) => x.levelIndex === i) ? [`Starting equipment (${(c.inventory || []).filter((x) => x.levelIndex === i).length} items${(last.choices || {}).coins ? `, ${last.choices.coins} GP` : ''})`] : []),
     ...((last.choices || {}).tools || []).map((x) => 'Tool: ' + x),
@@ -707,9 +718,12 @@ export function featAbilityRule(entry) {
   const t = String(entry?.text || '') + '\n' + (entry?.sections || []).flatMap((s) => (s.items || []).map((i) => i.text || '')).join('\n');
   const max = /maximum of 30/i.test(t) ? 30 : 20;
   if (/increase one ability score of your choice by 2,? or increase two ability scores of your choice by 1/i.test(t)) return { mode: 'asi', abilities: [...ABILITIES], max };
+  // Resilient: "Choose one ability in which you lack saving throw proficiency. Increase the chosen ability score by 1".
+  const lack = /Choose one ability in which you lack saving throw proficiency\. Increase the chosen ability score by (\d)/i.exec(t);
+  if (lack) return { mode: 'one', amount: +lack[1], abilities: [...ABILITIES], max, saveProf: true };
   const any = /increase one ability score of your choice by (\d)/i.exec(t);
   if (any) return { mode: 'one', amount: +any[1], abilities: [...ABILITIES], max };
-  const listed = /increase your ([A-Za-z, ]+?) score by (\d)/i.exec(t);
+  const listed = /increase your ([A-Za-z, ]+?)(?: scores?)? by (\d)/i.exec(t);   // "…Strength or Dexterity score by 1", or without "score"
   if (listed) {
     const abilities = Object.entries(ABILITY_FROM_NAME).filter(([n]) => new RegExp('\\b' + n + '\\b', 'i').test(listed[1])).map(([, k]) => k);
     if (abilities.length) return { mode: 'one', amount: +listed[2], abilities, max };
@@ -743,6 +757,38 @@ export function featQualifies(c, lib, d, entry) {
   return { ok: !reasons.length, reasons, unchecked };
 }
 
+/**
+ * What a feat gives outright, read from its text: tool, weapon and armour proficiencies ("You gain proficiency with
+ * the Poisoner's Kit", "with Martial weapons"), every skill (Boon of Skill), and the saving throw of the ability it
+ * raised (Resilient). Recorded with the level (or origin) so levelling down takes them away again.
+ */
+function applyFeatGrants(next, p, lv, e, increases) {
+  const t = [e.text || '', ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text || ''}`))].join('\n');
+  const tools = [...t.matchAll(/(?:gain|have) proficiency with (?:the )?([A-Z][\w’' ]*?(?:Tools|Kit|Utensils|Supplies|Set|Instrument))\b/g)].map((m) => m[1].trim());
+  const weapons = [...t.matchAll(/(?:gain|have) proficiency with (Simple|Martial) weapons/gi)].map((m) => `${cap(m[1])} weapons`);
+  const armor = [...t.matchAll(/(?:gain|have) training with (Light|Medium|Heavy) armor/gi)].map((m) => `${cap(m[1])} armor`)
+    .concat(/(?:gain|have) training with Shields/i.test(t) ? ['Shields'] : []);
+  const got = addProficiencies(next, { tools, weapons, armor });
+  record(next, p, lv, 'tools', got.tools);
+  if (got.weapons.length || got.armor.length) {
+    const g = lv ? (lv.choices.grants || {}) : null;
+    if (lv) lv.choices.grants = { ...g, weapons: [...(g.weapons || []), ...got.weapons], armor: [...(g.armor || []), ...got.armor] };
+    else record(next, p, null, 'grants', [...got.weapons, ...got.armor]);
+  }
+  if (/proficiency in all skills/i.test(t)) {
+    next.proficiencies.skills = { ...(next.proficiencies.skills || {}) };
+    const added = Object.keys(SKILLS).filter((k) => !next.proficiencies.skills[k]);
+    for (const k of added) next.proficiencies.skills[k] = 1;
+    record(next, p, lv, 'skills', added);
+  }
+  if (/saving throw proficiency with the chosen ability/i.test(t)) {
+    const saves = new Set(next.proficiencies.saves || []);
+    const added = increases.map((x) => x.ab).filter((ab) => ab && !saves.has(ab));
+    next.proficiencies.saves = [...saves, ...added];
+    record(next, p, lv, 'saves', added);
+  }
+}
+
 /** Choose a feat for a pending feat choice, with its ability increases: [{ ab, value }]. */
 export function chooseFeat(c, lib, id, featName, increases = []) {
   const { next, p, lv } = takePending(c, id);
@@ -753,7 +799,9 @@ export function chooseFeat(c, lib, id, featName, increases = []) {
   for (const x of increases) if (x && x.ab && +x.value) next.abilities.bonuses.push({ ab: x.ab, value: +x.value, source: featName, ...tag });
   if (lv) lv.choices.feats = [...(lv.choices.feats || []), featName];
   const e = resolve(next, lib, 'feat', featBase(entryName)).entry || resolve(next, lib, 'feat', entryName).entry;
-  const extra = e ? featChoicesAs(e, featName).map((x) => ({ id: newId(), levelIndex: p.levelIndex ?? null, origin: p.origin || null, cls: p.cls, classLevel: p.classLevel, ...x })) : [];
+  if (e) applyFeatGrants(next, p, lv, e, increases);
+  const pb = Math.ceil(Math.max(1, next.levels.length) / 4) + 1;
+  const extra = e ? featChoicesAs(e, featName).map((x) => ({ id: newId(), levelIndex: p.levelIndex ?? null, origin: p.origin || null, cls: p.cls, classLevel: p.classLevel, ...x, ...(x.count === 'pb' ? { count: pb } : {}) })) : [];
   next.pending = [...next.pending, ...extra];
   const t = e ? usesTracker(next, e.name, e.text, p.origin ? { origin: p.origin } : { levelIndex: p.levelIndex }) : null;
   if (t) next.trackers = [...(next.trackers || []), t];
@@ -795,6 +843,11 @@ export function chooseSkills(c, id, skills, tools = []) {
   const added = skills.filter((s) => !next.proficiencies.skills[s]);
   for (const s of added) next.proficiencies.skills[s] = 1;
   record(next, p, lv, 'skills', added);
+  if (p.expertIfHave) {   // Observant, Keen Mind: already proficient → Expertise instead
+    const up = skills.filter((s) => next.proficiencies.skills[s] === 1 && !added.includes(s));
+    for (const s of up) next.proficiencies.skills[s] = 2;
+    record(next, p, lv, 'expertise', up);
+  }
   if (tools.length) record(next, p, lv, 'tools', addProficiencies(next, { tools }).tools);
   return { character: next };
 }

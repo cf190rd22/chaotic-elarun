@@ -158,6 +158,8 @@ export function removeOrigin(c, origin) {
   if (o.gp) next.currency = { ...(next.currency || {}), gp: Math.max(0, (+(next.currency || {}).gp || 0) - o.gp) };
   for (const s of o.expertise || []) if (next.proficiencies.skills[s] === 2) next.proficiencies.skills[s] = 1;
   for (const s of o.skills || []) if (next.proficiencies.skills[s] === 1) delete next.proficiencies.skills[s];
+  if ((o.saves || []).length) next.proficiencies.saves = (next.proficiencies.saves || []).filter((x) => !o.saves.includes(x));
+  for (const k of ['armor', 'weapons']) { const drop = new Set((o.grants || []).map(fold)); if (drop.size) next.proficiencies[k] = (next.proficiencies[k] || []).filter((x) => !drop.has(fold(x))); }
   for (const k of ['tools', 'languages']) {
     const drop = new Set((o[k] || []).map(fold));
     next.proficiencies[k] = (next.proficiencies[k] || []).filter((x) => !drop.has(fold(x)));

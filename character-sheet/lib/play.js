@@ -15,6 +15,7 @@ import { fold } from './text.js';
 import { derive, resolve } from './engine.js';
 import { restCompanions } from './companions.js';
 import { castsWithSlots } from './spells.js';
+import { featuresUpTo } from './library.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const play = (c) => { c.play = c.play || {}; return c.play; };
@@ -52,7 +53,7 @@ export function damage(c, lib, amount, { crit = false } = {}) {
   }
   // Any damage while concentrating calls for a Constitution save, even if Temporary HP took it.
   if (p.concentration && !p.dead) events.push({ type: 'concentrationSave', spell: p.concentration.spell, dc: Math.min(30, Math.max(10, Math.floor(n / 2))), bonus: d.saves.CON.bonus });
-  stamp(next, 'hp', 'temp', 'deathSaves', 'concentration');
+  stamp(next, 'hp', 'temp', 'deathSaves', 'concentration', 'dead');
   return { character: next, events };
 }
 
@@ -92,6 +93,17 @@ export function setHp(c, lib, value) {
   return { character: next, events: [] };
 }
 
+/** Back from death or 0 HP (Revivify, Raise Dead, a DM's ruling): not Dead, death saves cleared, `hp` HP (at least 1). */
+export function revive(c, lib, hp = 1) {
+  const next = clone(c), p = play(next), d = derive(c, lib);
+  if (+p.exhaustion >= 6) p.exhaustion = 5;
+  p.dead = false; delete p.deadReason; p.stable = false;
+  p.deathSaves = { pass: 0, fail: 0 };
+  p.hp = Math.max(1, Math.min(d.hpMax, Math.floor(+hp || 1)));
+  stamp(next, 'hp', 'deathSaves', 'dead', 'exhaustion');
+  return { character: next, events: [{ type: 'revivedSpell', hp: p.hp }] };
+}
+
 /** Record a death save from a d20 roll: 20 regains 1 HP, 1 counts as two failures, 10+ succeeds. */
 export function deathSaveRoll(c, lib, roll) {
   const next = clone(c), p = play(next), events = [];
@@ -112,8 +124,9 @@ export function deathSaveRoll(c, lib, roll) {
 export function setDeathSaves(c, pass, fail) {
   const next = clone(c), p = play(next);
   p.deathSaves = { pass: Math.max(0, Math.min(3, +pass || 0)), fail: Math.max(0, Math.min(3, +fail || 0)) };
-  p.dead = p.deathSaves.fail >= 3;
-  stamp(next, 'deathSaves');
+  p.dead = p.deathSaves.fail >= 3 || (p.deadReason === 'Exhaustion 6' && p.dead);
+  if (!p.dead) delete p.deadReason;
+  stamp(next, 'deathSaves', 'dead');
   return { character: next, events: [] };
 }
 
@@ -303,6 +316,7 @@ export function longRest(c, lib, { endConcentration = true } = {}) {
   p.exhaustion = Math.max(0, exhBefore - 1);
   if (exhBefore) changes.push(`Exhaustion ${exhBefore} → ${p.exhaustion}`);
   p.tempAdjust = {};
+  p.spellSwaps = {};   // "Whenever you finish a Long Rest, you can replace one spell": a fresh count
   const d = derive(next, lib);
   if (currentHp(c, d) < d.hpMax) changes.push(`HP ${currentHp(c, d)} → ${d.hpMax}`);
   p.hp = d.hpMax;
@@ -404,4 +418,38 @@ export function setTempAdjust(c, key, value) {
   if (!p.tempAdjust[key]) delete p.tempAdjust[key];
   stamp(next, 'tempAdjust');
   return { character: next, events: [] };
+}
+
+/* ---------- changing prepared spells (2024: each class's Spellcasting says when) ---------- */
+
+/**
+ * When a class may change its prepared spells, read from its Spellcasting feature's "Changing Your Prepared Spells":
+ * 'any' (change any of them after a Long Rest: Cleric, Druid, Wizard), 'oneRest' (one after each Long Rest: Paladin,
+ * Ranger), 'oneLevel' (one when you gain a level in the class: Bard, Sorcerer, Warlock, Eldritch Knight), or null.
+ */
+export function prepChangeRule(classEntry, subEntry, level = 20) {
+  const all = (e) => [e?.text || '', ...(e?.sections || []).flatMap((s) => [s.intro || '', ...(s.items || []).map((i) => i.text || '')])];
+  const text = [...featuresUpTo(classEntry, level).map((f) => f.text || ''), ...all(classEntry), ...all(subEntry)].join('\n');
+  const m = /Changing Your Prepared Spells\.?\s*Whenever you (finish a Long Rest|gain an? \w+ level), you can (change your list|replace one spell)/i.exec(text);
+  if (!m) return null;
+  if (/level/i.test(m[1])) return 'oneLevel';
+  return /change your list/i.test(m[2]) ? 'any' : 'oneRest';
+}
+
+/** A warning before swapping a prepared spell, if the class's rule says this swap is one too many; else null. */
+export function swapWarning(c, cls, rule, classLevel) {
+  const sw = (c.play?.spellSwaps || {})[cls] || {};
+  if (rule === 'oneRest' && (+sw.rest || 0) >= 1) return `${cls}s replace one prepared spell after each Long Rest, and you've already swapped one since your last Long Rest.`;
+  if (rule === 'oneLevel' && +sw.atLevel === +classLevel && (+sw.level || 0) >= 1) return `${cls}s replace one spell when they gain a ${cls} level, and you've already swapped one at level ${classLevel}.`;
+  return null;
+}
+
+/** Count a swap against the class's rule (since the last Long Rest, and at this class level). */
+export function recordSwap(c, cls, classLevel) {
+  const next = clone(c), p = play(next);
+  p.spellSwaps = p.spellSwaps || {};
+  const sw = p.spellSwaps[cls] || {};
+  p.spellSwaps[cls] = { rest: (+sw.rest || 0) + 1, atLevel: classLevel, level: +sw.atLevel === +classLevel ? (+sw.level || 0) + 1 : 1 };
+  stamp(next, 'spellSwaps');
+  return next;
 }

@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { entries } from './fixtures.js';
+import { createLibrary } from '../lib/library.js';
+import { newCharacter } from '../lib/character.js';
+import * as N from '../lib/inbox.js';
+
+const lib = createLibrary({ entries });
+
+test('an inbox is encrypted: the right password opens it, a wrong one does not, and only counts show', async () => {
+  let inbox = N.emptyInbox();
+  inbox = N.setInboxLibrary(inbox, { entries: [{ id: 'x1', type: 'item', name: 'Homebrew Hat' }] });
+  inbox = N.addMessage(inbox, { note: 'You found a map', gp: 25 }).inbox;
+  const text = await N.packInbox(inbox, 'party-password-1');
+  assert.ok(!text.includes('Homebrew Hat') && !text.includes('map'));
+  assert.equal(JSON.parse(text).messages, 1);
+  assert.equal(await N.unpackInbox(text, 'wrong-password'), null);
+  assert.equal(await N.unpackInbox(text, ''), null);
+  const back = await N.unpackInbox(text, 'party-password-1');
+  assert.equal(back.messages[0].note, 'You found a map');
+  assert.equal(back.library.entries[0].name, 'Homebrew Hat');
+});
+
+test('an old unencrypted library file still reads, as a library with no sends', async () => {
+  const back = await N.unpackInbox(JSON.stringify({ format: 'elarun-character-export', exportedAt: 'x', library: { entries: [{ id: 'a' }] } }), null);
+  assert.equal(back.library.entries.length, 1);
+  assert.equal(back.messages.length, 0);
+});
+
+test('sends arrive once: items and gold added, ids remembered on the character', () => {
+  let inbox = N.addMessage(N.emptyInbox(), { items: [{ name: 'Rope', qty: 2 }], gp: 10, note: 'Loot' }).inbox;
+  inbox = N.addMessage(inbox, { note: 'Just a note' }).inbox;
+  const c0 = newCharacter({ name: 'T' });
+  const r = N.takeMessages(c0, lib, inbox);
+  assert.equal(r.applied.length, 2);
+  assert.equal(r.character.inventory.find((x) => x.name === 'Rope').qty, 2);
+  assert.equal(r.character.currency.gp, (c0.currency?.gp || 0) + 10);
+  assert.equal(r.character.inboxDone.length, 2);
+  const again = N.takeMessages(r.character, lib, inbox);
+  assert.equal(again.applied.length, 0);
+  assert.equal(again.character, r.character);
+});

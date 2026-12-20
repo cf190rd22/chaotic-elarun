@@ -5,7 +5,7 @@
 
    Files, under the chosen folder (default "sheet-data"):
      characters/<id>.json   the character (no tokens, no old-sheet record, no DM export settings)
-     library/<id>.json      library updates the DM publishes for that character's player
+     library/<id>.json      that player's inbox: library entries and the DM's sends (items, gold, notes), encrypted (lib/inbox.js)
    GitHub keeps every version, which the History screen can show and restore. */
 import { playerCopy } from './export.js';
 

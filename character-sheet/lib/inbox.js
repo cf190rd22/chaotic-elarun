@@ -1,0 +1,71 @@
+/* A player's inbox: one file per character in the repository (library/<id>.json), written by the DM and
+   read by that player's sheet. It holds the library entries meant for that player only (homebrew, extra
+   books, stat blocks) and the DM's sends: items, gold and notes. The repository is public, so the file is
+   compressed and encrypted with the party password, like the shared library.
+   Each send has an id; a character remembers the ids it has taken (inboxDone), and that list syncs with
+   the character, so a send arrives once, on whichever device is online first. */
+import { encryptBytes, decryptBytes } from './secret.js';
+import { addItem, addGold } from './inventory.js';
+import { mergeLibrary, EXPORT_FORMAT } from './export.js';
+
+export const INBOX_FORMAT = 'elarun-player-inbox';
+const KEEP = 50;   // sends kept in the file; older ones have long been taken
+
+async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+
+export const emptyInbox = () => ({ format: INBOX_FORMAT, library: null, libraryAt: null, messages: [] });
+
+/** The inbox -> the file's text. Only the format, date and counts are readable without the password. */
+export async function packInbox(inbox, password) {
+  const plain = new TextEncoder().encode(JSON.stringify({ ...inbox, format: INBOX_FORMAT }));
+  const box = await encryptBytes(await pipe(plain, new CompressionStream('gzip')), password);
+  return JSON.stringify({ format: INBOX_FORMAT, v: 1, gzip: true, at: new Date().toISOString(), messages: (inbox.messages || []).length, box });
+}
+
+/** The file's text -> the inbox, or null when the password is wrong (or missing). An old unencrypted
+    library file (from Export for a player) is read as an inbox with that library and no sends. */
+export async function unpackInbox(text, password) {
+  const f = JSON.parse(text);
+  if (f.format === EXPORT_FORMAT) return { ...emptyInbox(), library: f.library || null, libraryAt: f.exportedAt || null, old: true };
+  if (f.format !== INBOX_FORMAT || !f.box) throw new Error('Not a player inbox file');
+  if (!password) return null;
+  const bytes = await decryptBytes(f.box, password);
+  if (!bytes) return null;
+  const j = JSON.parse(new TextDecoder().decode(f.gzip ? await pipe(bytes, new DecompressionStream('gzip')) : bytes));
+  return { ...emptyInbox(), ...j, messages: j.messages || [] };
+}
+
+const newId = () => 'g-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/** A send: { note, items: [{ name, entry?, qty, notes? }], gp, entries: [library entries] }. Newest last. */
+export function addMessage(inbox, { note = '', items = [], gp = 0, entries = [], from = '' } = {}) {
+  const msg = { id: newId(), at: new Date().toISOString(), from, note: String(note || '').trim(), items: items.filter((x) => x && x.name).map((x) => ({ ...x, qty: Math.max(1, +x.qty || 1) })), gp: +gp || 0, entries };
+  return { inbox: { ...inbox, messages: [...(inbox.messages || []), msg].slice(-KEEP) }, message: msg };
+}
+
+/** The player's library for this character, replaced by the DM's newer one. */
+export function setInboxLibrary(inbox, library, at = new Date().toISOString()) { return { ...inbox, library, libraryAt: at }; }
+
+/**
+ * The sends this character hasn't taken yet, applied: items into the inventory, gold into the purse.
+ * Returns { character, applied: [messages], entries: [library entries they bring] }.
+ */
+export function takeMessages(c, lib, inbox) {
+  const done = new Set(c.inboxDone || []);
+  const todo = (inbox.messages || []).filter((m) => !done.has(m.id));
+  if (!todo.length) return { character: c, applied: [], entries: [] };
+  let next = c;
+  const entries = [];
+  for (const m of todo) {
+    entries.push(...(m.entries || []));
+    for (const it of m.items || []) next = addItem(next, lib, { name: it.name, qty: it.qty, ...(it.entry ? { entry: it.entry } : {}), ...(it.notes ? { notes: it.notes } : {}), from: 'DM' }).character;
+    if (m.gp) next = addGold(next, m.gp).character;
+    done.add(m.id);
+  }
+  // Only ids still in the file are worth remembering.
+  const live = new Set((inbox.messages || []).map((m) => m.id));
+  next = { ...next, inboxDone: [...done].filter((id) => live.has(id)) };
+  return { character: next, applied: todo, entries };
+}
+
+export { mergeLibrary };

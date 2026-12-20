@@ -1428,3 +1428,9 @@ table.ct tr.later td { opacity: .55; }
 .sp-bars .seg button[aria-pressed="true"] { color: #fff; background: var(--free); border-color: var(--free); font-weight: 700; }
 .sp-bars .sf-sp { font-size: 12px; min-height: 28px; padding: 2px 9px; border-radius: 14px; border: 1px solid var(--line); background: transparent; }
 .sp-bars button.sf-sp span { opacity: .6; margin-left: 2px; }
+
+/* Send to a player: one line per item */
+.sn-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.sn-row .grow { flex: 1; min-width: 0; }
+.sn-row input { width: 64px; flex: 0 0 auto; }
+.sn-row button { flex: 0 0 auto; min-height: 32px; }

@@ -1,0 +1,80 @@
+/* Damage bonuses read from the character's features, chosen options and feats, as the rules text writes them:
+     "Add your Wisdom modifier to the damage you deal with any Druid cantrip."            (Potent Spellcasting)
+     "Whenever you cast a Wizard spell from the Evocation school, you can add your
+      Intelligence modifier to one damage roll of that spell."                             (Empowered Evocation)
+     "when a spell you cast deals Radiant or Fire damage, you can add your Charisma
+      modifier to that spell's damage"                                                     (Radiant Soul)
+     "Choose one of your known Warlock cantrips that deals damage. You can add your
+      Charisma modifier to that spell's damage rolls."                                     (Agonizing Blast)
+   and extra weapon dice: "Once on each of your turns when you hit a creature with an attack roll using a weapon
+   …, you can cause the target to take an extra 1d8 Cold, Fire, Lightning, or Thunder damage" (Primal Strike,
+   Divine Strike), raised by a later "The extra damage of your Primal Strike increases to 2d8".
+
+   A feature that only offers a choice ("You gain one of the following options of your choice") gives nothing by
+   itself: its bonus comes from the option the player picked. */
+import { fold } from './text.js';
+import { ABILITY_FROM_NAME } from './rules-data.js';
+
+const ab = (n) => ABILITY_FROM_NAME[String(n || '').toLowerCase()] || null;
+export const isChoiceFeature = (t) => /\bone of the following [a-z][a-z ]{1,30}? of your choice/i.test(String(t || ''));
+
+const parts = (name, text) => [{ name, text: String(text || '') }];
+
+/**
+ * sources: [{ name, text, option }]: features (choice features are skipped), the options the player chose, feats.
+ * Returns { spell: [{ source, ab, cls, cantrip, school, types, spell }], weapon: [{ source, dice, type }] }.
+ */
+export function readDamageBonuses(sources) {
+  const spell = [], weapon = [], raise = {};
+  for (const src of sources) {
+    if (!src || !src.text || (!src.option && isChoiceFeature(src.text))) continue;
+    for (const { name, text: t } of parts(src.name, src.text)) {
+      let m;
+      if ((m = /add your (\w+) modifier to the damage you deal with any (\w+) cantrips?/i.exec(t)) && ab(m[1])) spell.push({ source: name, ab: ab(m[1]), cls: m[2], cantrip: true });
+      if ((m = /cast an? (\w+) spell from the (\w+) school, you can add your (\w+) modifier to one damage roll/i.exec(t)) && ab(m[3])) spell.push({ source: name, ab: ab(m[3]), cls: m[1], school: m[2] });
+      if ((m = /(?:when|whenever) (?:a spell you cast deals|you cast a spell that deals) ((?:[A-Z][a-z]+)(?:,? (?:or )?[A-Z][a-z]+)*) damage, you can add your (\w+) modifier/.exec(t)) && ab(m[2])) spell.push({ source: name, ab: ab(m[2]), types: m[1].split(/,?\s+or\s+|,\s*/).map((x) => x.trim()) });
+      if (src.option && (m = /Choose one of your known (\w+) cantrips that deals damage\. You can add your (\w+) modifier to that spell’?'?s damage/i.exec(t)) && ab(m[2])) {
+        const named = /\(([^)]+)\)\s*$/.exec(src.name || '');
+        spell.push({ source: name.replace(/\s*\([^)]*\)\s*$/, ''), ab: ab(m[2]), cls: m[1], cantrip: true, spell: named ? named[1].trim() : (src.note || null), pickOne: !named && !src.note });
+      }
+      if ((m = /Once on each of your turns when you hit a creature with an attack roll using a weapon[^,]*, you can cause the target to take an extra (\d+d\d+) ([A-Z][^.(]*?) damage/.exec(t))) weapon.push({ source: name, dice: m[1], type: m[2].trim() });
+      for (const r of t.matchAll(/extra damage of your ([A-Z][\w’' ]+?) increases to (\d+d\d+)/g)) raise[fold(r[1])] = r[2];
+    }
+  }
+  for (const w of weapon) if (raise[fold(w.source)]) w.dice = raise[fold(w.source)];
+  return { spell, weapon };
+}
+
+/**
+ * The bonus for one spell: { value, label } or null. s: the character's spell record ({ name, from, cls, level });
+ * entry: its database entry; d: the derived sheet (mods, classes, dmgBonus). The spell counts as a class's when it
+ * came from that class, its subclass, or a class feature that named the class (Magician's extra Druid cantrip).
+ */
+export function spellDamageBonus(d, s, entry, list = null) {
+  const bon = d?.dmgBonus?.spell || [];
+  if (!bon.length || !s) return null;
+  const level = s.level ?? (/^cantrip$/i.test(entry?.fields?.Level || '') ? 0 : 1);
+  const owner = (() => {
+    const f = fold(s.cls || s.from || '');
+    const k = (d.classes || []).find((x) => fold(x.cls) === f || (x.subclass && fold(x.subclass) === f));
+    return k ? fold(k.cls) : f;
+  })();
+  const school = fold(entry?.fields?.School || '');
+  const dealt = new Set([...String(entry?.text || '').matchAll(/\d+d\d+(?:\s*\+\s*\d+)?\s+([A-Z][a-z]+)\s+damage/g)].map((m) => m[1]));
+  const parts = [];
+  for (const b of bon) {
+    if (b.cls && fold(b.cls) !== owner) continue;
+    if (b.cantrip && level !== 0) continue;
+    if (b.school && fold(b.school) !== school) continue;
+    if (b.spell && fold(b.spell) !== fold(s.name)) continue;
+    if (b.pickOne) {
+      // Not named: only when exactly one of the class's damaging cantrips could be it.
+      const can = (list || []).filter((x) => x.level === 0 && fold(x.cls || x.from || '') === fold(b.cls) && /\d+d\d+ [A-Z][a-z]+ damage/.test(x.entry?.text || '')).map((x) => x.name);
+      if (can.length !== 1 || fold(can[0]) !== fold(s.name)) continue;
+    }
+    if (b.types && !b.types.some((t) => dealt.has(t))) continue;
+    const v = d.mods?.[b.ab] ?? 0;
+    parts.push({ value: v, label: `${b.source} ${v >= 0 ? '+' : ''}${v}`, types: b.types || null });
+  }
+  return parts.length ? { value: parts.reduce((a, p) => a + p.value, 0), label: parts.map((p) => p.label).join(', '), parts } : null;
+}

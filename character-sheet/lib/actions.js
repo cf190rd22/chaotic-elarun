@@ -6,6 +6,7 @@ import { resolve } from './engine.js';
 import { featuresUpTo } from './library.js';
 import { characterSpells } from './spells.js';
 import { fold } from './text.js';
+import { spellDamageBonus } from './bonuses.js';
 
 export const GROUPS = [['action', 'Action'], ['bonus', 'Bonus action'], ['reaction', 'Reaction'], ['other', 'Other'], ['additional', 'Additional features']];
 const ABIL = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
@@ -25,7 +26,7 @@ export function economyOf(text, castingTime = '') {
 }
 
 /** Damage, healing and conditions in a spell's text, cantrips scaled to the character's level. */
-export function spellEffect(entry, level, mod) {
+export function spellEffect(entry, level, mod, bonus = null) {
   const text = String(entry?.text || ''), higher = String(entry?.fields?.['At Higher Levels'] || '');
   const tier = level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1;
   const cantrip = /^cantrip$/i.test(entry?.fields?.Level || '') || /levels 5 \(/i.test(higher);
@@ -39,6 +40,14 @@ export function spellEffect(entry, level, mod) {
     if (seen.has(k) || out.length >= 2) continue;
     seen.add(k); out.push({ dice: scale(m[1].replace(/\s+/g, '')), type: k });
   }
+  // A feature's bonus to this spell's damage (Potent Spellcasting: + Wisdom modifier to Druid cantrips).
+  // Each bonus goes on the first damage it fits ("Radiant or Fire damage" only on those), all as one + number.
+  for (const p of bonus?.parts || []) {
+    const x = out.find((o) => o.type !== 'heal' && o.dice && (!p.types || p.types.includes(o.type)));
+    if (!x || !p.value) continue;
+    x.add = (x.add || 0) + p.value; x.bonus = [x.bonus, p.label].filter(Boolean).join(', ');
+  }
+  for (const x of out) if (x.add) x.dice += x.add > 0 ? `+${x.add}` : `${x.add}`;
   const beams = cantrip && /beams/i.test(higher) ? tier : 0;
   if (beams > 1 && out[0]) out[0].note = `${beams} beams`;
   const conds = [...new Set([...text.matchAll(/\bthe ([A-Z][a-z]+)(?: and ([A-Z][a-z]+))? conditions?\b/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean))];
@@ -116,10 +125,11 @@ export function actionRows(c, lib, d) {
     comp: '', text: [a.properties.join(', '), a.mastery ? `Mastery: ${a.mastery}` : '', ...a.notes].filter(Boolean).join('\n'), attackKey: a.key });
 
   // Spells: cantrips and prepared ones (always-prepared and free casts too).
-  for (const s of characterSpells(c, lib)) {
+  const spellList = characterSpells(c, lib);
+  for (const s of spellList) {
     if (!(s.level === 0 || s.prepared || s.always || s.free || s.single)) continue;
     const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
-    const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0);
+    const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList));
     add({ key: keyOf('s', s.name), kind: 'spell', tag: ORD[s.level] || `L${s.level}`, name: s.name, group: economyOf('', f['Casting Time']) || 'action',
       range: f.Range || '', hit: spellHit(e, cast), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
       conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'free', used: !!s.free.used } : s.single ? { label: '1×', used: !!s.single.used } : null, missing: s.missing });

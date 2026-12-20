@@ -18,6 +18,7 @@ import * as N from '../lib/inbox.js';
 import * as PI from '../lib/party.js';
 import { derive, resolve } from '../lib/engine.js';
 import * as P from '../lib/play.js';
+import { spellDamageBonus } from '../lib/bonuses.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
@@ -206,19 +207,37 @@ function addLog(k, x) {
   if (!state.char) return;
   if (!state.ulog || state.ulogId !== state.char.id) loadLog();
   state.ulog.unshift({ t: Date.now(), k, x });
-  state.ulog = state.ulog.slice(0, 200);
+  state.ulog = state.ulog.slice(0, 500);
   lsSet('log.' + state.char.id, state.ulog);
 }
 const LOG_ICON = { roll: '🎲', use: '◈', hp: '♥', rest: '☾', cond: '⚠' };
+const logLine = (e) => { const d = new Date(e.t); return `<div class="lg lg-${e.k}"><span class="lg-t num">${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</span><span class="lg-i" aria-hidden="true">${LOG_ICON[e.k] || '•'}</span><span class="lg-x">${esc(e.x)}</span></div>`; };
+const logList = (f) => { if (!state.ulog || state.ulogId !== state.char?.id) loadLog(); return state.ulog.filter((e) => f === 'all' || (f === 'roll' ? e.k === 'roll' : e.k !== 'roll')); };
+/** The card shows the last 5; More opens the whole log, by day. */
 function rollLogHtml() {
-  if (!state.ulog || state.ulogId !== state.char?.id) loadLog();
-  const f = state.logF || 'all';
-  const list = state.ulog.filter((e) => f === 'all' || (f === 'roll' ? e.k === 'roll' : e.k !== 'roll'));
-  const tm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-  return list.length ? list.slice(0, 80).map((e) => `<div class="lg lg-${e.k}"><span class="lg-t num">${tm(e.t)}</span><span class="lg-i" aria-hidden="true">${LOG_ICON[e.k] || '•'}</span><span class="lg-x">${esc(e.x)}</span></div>`).join('')
+  const f = state.logF || 'all', list = logList(f);
+  return list.length ? list.slice(0, 5).map(logLine).join('') + (list.length > 5 ? `<button class="sm ghost lg-more" data-act="logMore">More (${list.length})</button>` : '')
     : `<div class="muted">${f === 'roll' ? 'No rolls yet: use the Dice box, or tap a to-hit or damage button.' : 'Nothing yet. Spells cast, slots and features used, damage taken and healing show here.'}</div>`;
 }
 const logCardHtml = () => { const f = state.logF || 'all'; return `<div class="card log-card"><h3><span class="grow">Rolls and uses</span><span class="seg sm">${[['all', 'All'], ['roll', 'Rolls'], ['use', 'Uses']].map(([k, l]) => `<button data-act="logF" data-k="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</span><button class="sm ghost" data-act="logClear" title="Clear the log">Clear</button></h3><div id="rollLog" class="rolllog">${rollLogHtml()}</div></div>`; };
+
+/** Every roll and use kept on this device for the character, newest first, grouped by day, with the same filter. */
+function logAllDialog() {
+  const body = (f) => {
+    const list = logList(f); let day = '', h = '';
+    for (const e of list) {
+      const d = new Date(e.t), k = d.toDateString();
+      if (k !== day) { day = k; h += `<div class="lg-day">${esc(d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</div>`; }
+      h += logLine(e);
+    }
+    return h || '<p class="muted">Nothing here.</p>';
+  };
+  const seg = (f) => `<span class="seg sm">${[['all', 'All'], ['roll', 'Rolls'], ['use', 'Uses']].map(([k, l]) => `<button type="button" data-lf="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</span>`;
+  const f0 = state.logF || 'all';
+  return ask('Rolls and uses', `<div id="lgSeg">${seg(f0)}</div><div class="rolllog lg-all" id="lgAll">${body(f0)}</div><p class="small muted">The last ${logList('all').length} entries on this device (up to 500).</p>`, [{ label: 'Close', value: null }], {
+    onBody: (ev) => { const b = ev.target.closest('[data-lf]'); if (!b) return; $('#lgSeg').innerHTML = seg(b.dataset.lf); $('#lgAll').innerHTML = body(b.dataset.lf); },
+  });
+}
 
 /** What changed between two moments of the character, in words, for the log. */
 function usesSnapshot(c, d) {
@@ -492,7 +511,7 @@ function detailContent(s) {
       const r = rows.find((x) => x.kind !== 'spell' && cleanName(x.name) === cleanName(title));
       const t = r?.tracker || trackerFor(title);
       const grp = r ? A.GROUPS.find(([g]) => g === r.group)?.[1] : null;
-      return { label: 'Feature', title, html: ovHtml({ label: grp && r.group !== 'other' && r.group !== 'additional' ? grp : 'Feature', name: title, use: useBtn(t), tag: 'Feature', src: src.replace(/\s+\d+$/, ''), notesKey: s.id, desc: renderDesc(text, descCtx()) || '<p class="muted">No description.</p>', descFold: true,
+      return { label: 'Feature', title, html: ovHtml({ label: grp && r.group !== 'other' && r.group !== 'additional' ? grp : 'Feature', name: title, use: useBtn(t), tag: 'Feature', src: src.replace(/\s+\d+$/, ''), notesKey: s.id, desc: renderDesc(text, { ...descCtx(), chosen: (d.dataset.chosen || '').split('|').filter(Boolean) }) || '<p class="muted">No description.</p>', descFold: true,
         buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : '')
           + (op ? `<button class="ov-btn${op.classList.contains('primary') ? ' primary' : ''}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : '')
           + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">✕ Remove feat</button>` : '') }) };
@@ -802,7 +821,11 @@ const libIndexCache = new WeakMap();
 const LIB_PRIOR = { rule: 8, class: 6, subclass: 5, species: 5, background: 5, feat: 5, spell: 4, item: 3, other: 3, monster: 0 };
 function libIndex() {
   const lib = LB(); if (!lib) return null;
-  if (!libIndexCache.has(lib)) libIndexCache.set(lib, createIndex(lib.all().map((e) => ({ id: e.id, kind: 'rules', sub: e.type, name: e.name, prior: LIB_PRIOR[e.type] ?? 1, text: [Object.values(e.fields || {}).join(' '), e.text || '', ...(e.sections || []).flatMap((x) => (x.items || []).map((i) => `${i.name} ${i.text || ''}`))].join(' '), src: e.source || '' }))));
+  // Mundane gear from the equipment tables (Longsword, Rope, Thieves' Tools) is searchable too, to add it.
+  const eqDocs = () => { const t = Q.equipmentTables(lib), out = [], seen = new Set(lib.all().filter((e) => e.type === 'item').map((e) => fold(e.name)));
+    for (const [kind, m] of [['weapon', t.weapons], ['armor', t.armor], ['gear', t.gear], ['tool', t.tools], ['pack', t.packs]]) for (const r of m.values()) if (!seen.has(fold(r.name))) { seen.add(fold(r.name)); out.push({ id: 'eq:' + r.name, kind: 'rules', sub: 'item', src: `${cap1(kind)} · ${r.source || ''}`, name: r.name, prior: 3, text: [kind, r.category || '', r.damage || '', r.damageType || '', (r.properties || []).join(' '), r.text || ''].join(' ') }); }
+    return out; };
+  if (!libIndexCache.has(lib)) libIndexCache.set(lib, createIndex([...eqDocs(), ...lib.all().map((e) => ({ id: e.id, kind: 'rules', sub: e.type, name: e.name, prior: LIB_PRIOR[e.type] ?? 1, text: [Object.values(e.fields || {}).join(' '), e.text || '', ...(e.sections || []).flatMap((x) => (x.items || []).map((i) => `${i.name} ${i.text || ''}`))].join(' '), src: e.source || '' }))]));
   return libIndexCache.get(lib);
 }
 /** Everything on this character, as search documents: what it is, its words, and where tapping it goes. */
@@ -833,7 +856,9 @@ function searchHtml() {
     const b = rules ? rules.search(q, { limit: kind === 'rules' ? 120 : 30 }) : [];
     state.sres = [...a, ...b];
     const label = Object.fromEntries(SEARCH_KINDS);
-    const row = (d, i) => `<button class="sr-row${i === (state.scur || 0) ? ' cur' : ''}" data-act="sGo" data-i="${i}"><span class="sr-k k-${d.kind}">${esc(d.kind === 'rules' ? cap1(d.sub || 'entry') : label[d.kind].replace(/s$/, ''))}</span><span class="sr-n">${esc(d.name)}</span><span class="sr-s small muted">${esc(d.kind === 'rules' ? d.src : d.sub || '')}</span></button>`;
+    const rowBtn = (d, i) => `<button class="sr-row${i === (state.scur || 0) ? ' cur' : ''}" data-act="sGo" data-i="${i}"><span class="sr-k k-${d.kind}">${esc(d.kind === 'rules' ? cap1(d.sub || 'entry') : label[d.kind].replace(/s$/, ''))}</span><span class="sr-n">${esc(d.name)}</span><span class="sr-s small muted">${esc(d.kind === 'rules' ? d.src : d.sub || '')}</span></button>`;
+    // An item in the database can go straight into the inventory.
+    const row = (d, i) => d.kind === 'rules' && d.sub === 'item' && CL() ? `<div class="sr-wrap">${rowBtn(d, i)}<button class="sm sr-add" data-act="sAdd" data-id="${esc(d.id)}" title="Add to your inventory">+ Add</button></div>` : rowBtn(d, i);
     const dym = !state.sres.length ? (mine.suggest(q) || rules?.suggest(q)) : null;
     body = (a.length ? `<div class="sr-h">On your sheet · ${a.length}</div>${a.map((d, i) => row(d, i)).join('')}` : '')
       + (b.length ? `<div class="sr-h">In your database · ${b.length}${b.length >= 30 && kind === 'all' ? ' (first 30: choose Database for more)' : ''}</div>${b.map((d, i) => row(d, a.length + i)).join('')}` : '')
@@ -856,9 +881,13 @@ function redrawSearch() {
   const inp = pane.querySelector('#sQ'); inp.focus(); if (pos != null) inp.setSelectionRange(pos, pos);
 }
 function closeSearch() { const pane = $('#searchPane'); if (pane) pane.hidden = true; }
-function searchGo(i) {
+async function searchGo(i) {
   const d = (state.sres || [])[i]; if (!d) return;
   closeSearch();
+  if (d.kind === 'rules' && String(d.id).startsWith('eq:')) { const name = d.id.slice(3), r = Q.mundane(Q.equipmentTables(LB()), name);
+    const v = await ask(name, `<p class="muted">${esc([r?.category, r?.damage && `${r.damage} ${r.damageType}`, (r?.properties || []).join(', '), r?.cost != null ? gpText(r.cost) : '', r?.weight != null ? lb(r.weight) : ''].filter(Boolean).join(' · '))}</p>${r?.text ? `<div class="txt rt">${renderDesc(r.text, descCtx())}</div>` : ''}`, [{ label: 'Close', value: null }, ...(CL() ? [{ label: 'Add to inventory', value: 'add', kind: 'primary' }] : [])]);
+    if (v === 'add') addFromSearch(d.id);
+    return; }
   if (d.kind === 'rules') { if (!openSide({ kind: 'lib', id: d.id })) { const e = LB().byId(d.id); ask(e.name, `<div class="txt rt">${renderDesc(e.text || '', descCtx())}</div>`); } return; }
   const g = d.go;
   if (g.sel) {
@@ -1395,7 +1424,7 @@ function statsHtml() {
   const abil = `<div class="card" id="abilCard"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">🔒</span>' : ''}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join('')}</div></div>`;
   const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
-  const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: tap 🔒 at the top to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
+  const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: tap 🔒 at the top to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
   // A feat's spells (Magic Initiate) sit on their class's line when the numbers are the same, or under Feat spells.
   const clsCast = D.casting.filter((x) => x.type !== 'other'), featCast = D.casting.filter((x) => x.type === 'other');
@@ -1448,7 +1477,7 @@ const ECO = { action: 'A', bonus: 'BA', reaction: 'R' };
     spells, spells from species, feats and items, and every spell slot level with how many are left. */
 function spellTotalsHtml(list, limits, left) {
   const num = (n, max) => max == null ? `<b class="teal">${n}</b>` : `<b class="${n >= max ? 'amber' : 'teal'}">${n}/${max}</b>`;
-  const cls = D.casting.map((x) => { const l = limits[x.cls] || {}, n = prepCounts(list, x.cls); const lv = D.classes.find((k) => k.cls === x.cls)?.level; return `<div class="st-row"><div class="st-h">${esc(x.cls)} Lv${lv ?? ''}</div><div class="st-v">Cantrips: ${num(n.cantrips, l.cantrips)} <span>Spells: ${num(n.prepared, l.prepared)}</span></div></div>`; }).join('');
+  const cls = D.casting.map((x) => { const l = limits[x.cls] || {}, n = prepCounts(list, x.cls); const lv = D.classes.find((k) => k.cls === x.cls)?.level; return `<div class="st-row"><div class="st-h">${esc(x.cls)} Lv${lv ?? ''}</div><div class="st-v">Cantrips: ${num(n.cantrips, l.cantrips)} <span title="2024 rules: one total, of any level you have spell slots for">Prepared, any level: ${num(n.prepared, l.prepared)}</span></div></div>`; }).join('');
   const classNames = new Set(D.casting.map((x) => fold(x.cls)));
   const always = list.filter((x) => x.always && x.level > 0).length;
   const other = list.filter((x) => !x.always && !classNames.has(fold(x.from || '')));
@@ -1513,7 +1542,7 @@ function spellsHtml() {
       <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">⇄ swap</button>` : ''}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : esc(s.from || '')}</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
       <span class="rng">${esc(range || '—')}</span>
-      <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index)}</span></summary>
+      <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
       <div class="body"><dl class="fields">${fieldList}</dl>${paras(e.text)}${f['At Higher Levels'] ? `<p><b>Using a higher-level slot.</b> ${esc(f['At Higher Levels'])}</p>` : ''}${s.notes ? `<p class="muted">${esc(s.notes)}</p>` : ''}
       ${fromItem ? `<p class="small muted">Cast from ${esc(s.from || 'its item')}${s.single ? `, once per ${s.single.reset === 'short' ? 'short' : 'long'} rest` : ''}: not with spell slots.</p>` : ''}
       <div class="row"><button class="primary" data-act="cast" data-i="${s.index}" ${out ? 'disabled' : ''}>Cast</button>${s.always ? '<span class="muted small">Always prepared</span>' : s.level > 0 ? `<button data-act="prep" data-i="${s.index}">${s.prepared ? 'Unprepare' : 'Prepare'}</button>` : ''}<button class="danger" data-act="spRemove" data-i="${s.index}">Remove</button></div></div></details>`;
@@ -1569,10 +1598,12 @@ function spBarsHtml() {
 }
 
 /** The Effect column of the spells table, as the old sheet: damage or healing dice (tap to roll) or the effect. */
-function spellEffHtml(e, cast, index) {
-  const { effects, upcast } = A.spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0);
+let _spMemo = null;
+const spellsNow = () => (_spMemo && _spMemo.c === CL() && _spMemo.l === LB() ? _spMemo.v : (_spMemo = { c: CL(), l: LB(), v: characterSpells(CL(), LB()) }).v);
+function spellEffHtml(e, cast, index, s = null) {
+  const { effects, upcast } = A.spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null);
   if (!effects.length) return '<span class="muted">—</span>';
-  return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}">${esc(x.dice)} <span class="dt">${esc(x.type === 'heal' ? 'heal' : x.type)}</span>${upcast ? ' <span class="up">▲</span>' : ''}</button>` : `<span class="eff-t">${esc(x.text)}${upcast ? ' ▲' : ''}</span>`).join('');
+  return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ''}" data-si="${s ? s.index : ''}">${esc(x.dice)} <span class="dt">${esc(x.type === 'heal' ? 'heal' : x.type)}</span>${upcast ? ' <span class="up">▲</span>' : ''}</button>` : `<span class="eff-t">${esc(x.text)}${upcast ? ' ▲' : ''}</span>`).join('');
 }
 
 /** Every spell on the character's class lists (and lists a feature adds) that they don't have yet, up to the
@@ -1702,11 +1733,13 @@ function featuresHtml() {
     const spec = !c.locked && (type === 'species' || cls) ? featureOptionSpec(f, type === 'species' ? 'species' : 'class', cls) : null;
     if (ch) used.add(own.get(f.name) ? f.name : cleanName(f.name));
     const picked = picksFor(f, cls);
-    const text = [f.text, ...(ch || []).map((x) => `${x.name}. ${x.text}`)].filter(Boolean).join('\n\n');
+    // A picked option already in the feature's own text (Primal Order: Magician / Warden) isn't repeated under it.
+    const inText = (x) => spec?.options?.some((o) => fold(o.name) === fold(x.name));
+    const text = [f.text, ...(ch || []).filter((x) => !inText(x)).map((x) => `${x.name}. ${x.text}`)].filter(Boolean).join('\n\n');
     const lvOf = (x) => x.levelIndex != null ? ` (level ${x.levelIndex + 1})` : '';
     // A choice made more than once (Expertise at 2 and 9, more maneuvers…) says the level of each pick.
     const chips = [...picked, ...(ch || []).map((x) => x.name + ((ch || []).some((y) => y.levelIndex !== x.levelIndex) ? lvOf(x) : ''))];
-    return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(', '))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ''}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ''}${spec ? `<p><button class="sm${ch ? '' : ' primary'}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === 'species' ? 'species' : 'class'}" data-cls="${esc(cls || '')}">${ch ? 'Change choice' : 'Choose'}</button></p>` : ''}</details>`;
+    return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}" data-chosen="${esc((ch || []).map((x) => x.name).join('|'))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(', '))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ''}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ''}${spec ? `<p><button class="sm${ch ? '' : ' primary'}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === 'species' ? 'species' : 'class'}" data-cls="${esc(cls || '')}">${ch ? 'Change choice' : 'Choose'}</button></p>` : ''}</details>`;
   };
   const rows = (title, src, items, cls, type) => items.map(row(title, src, cls, type)).join('');
   const missingNote = (name) => `<p class="small muted ft-miss">${esc(name)}: not in your database yet.</p>`;
@@ -1866,7 +1899,7 @@ async function onClick(ev) {
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
     case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const t = rollTest(`${r.name}`, r.hit.attack, D.attackAd?.x === 'none' ? null : D.attackAd?.x || null); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
-    case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const { effects } = A.spellEffect(e, D.totalLevel, cast ? D.mods[cast.ability] : 0); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
+    case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'aDmg': { const r = actRow(el.dataset.key); return r && rollEffect(r, +el.dataset.i); }
     case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, D.attackAd?.x === 'none' ? null : D.attackAd?.x || null); return;
     case 'characters': return openCharacters();
@@ -2011,11 +2044,13 @@ async function onClick(ev) {
     }
     case 'logF': state.logF = el.dataset.k; return render();
     case 'skInfo': state.skInfo = !state.skInfo; return render();
+    case 'logMore': return logAllDialog();
     case 'logClear': if (await ask('Clear the log?', '<p>Rolls and uses for this character are cleared from this device.</p>', [{ label: 'Cancel', value: null }, { label: 'Clear', value: true, kind: 'danger' }])) { state.ulog = []; state.rolls = []; lsSet('log.' + state.char.id, []); const g = $('#rollLog'); if (g) g.innerHTML = rollLogHtml(); } return;
     case 'search': return openSearch();
     case 'sClose': return closeSearch();
     case 'sKind': state.sk = el.dataset.k; state.scur = 0; return redrawSearch();
     case 'sGo': return searchGo(+el.dataset.i);
+    case 'sAdd': return addFromSearch(el.dataset.id);
     case 'sDym': state.sq = el.dataset.q; return redrawSearch();
     case 'topMin': return setTopMin(!document.body.classList.contains('top-min'));
     case 'wpAuto': return apply(I.updateItem(CL(), LB(), el.dataset.id, { proficient: null, mastery: null }));
@@ -3412,6 +3447,15 @@ async function addItemDialog(opts = {}) {
   });
   if (v === 'custom') return opts.party ? partyEditDialog(null) : editItemDialog(null);
   if (v && v.magic) return addMagicItem(v.magic, v.qty);
+}
+
+/** + Add on a search result: mundane gear by its name, a magic item through its own questions (which weapon, +1/+2/+3). */
+async function addFromSearch(id) {
+  if (!CL()) return;
+  if (String(id).startsWith('eq:')) { const name = id.slice(3); await apply(I.addItem(CL(), LB(), { name, qty: 1 })); toast(`Added ${esc(name)} to your inventory`); return; }
+  const e = LB().byId(id); if (!e) return;
+  if (fold(Q.mundane(Q.equipmentTables(LB()), e.name)?.name || '') === fold(e.name)) { await apply(I.addItem(CL(), LB(), { name: e.name, qty: 1 })); toast(`Added ${esc(e.name)} to your inventory`); return; }
+  return addMagicItem(e, 1);
 }
 
 /** A magic item that is "Any Simple or Martial weapon" asks which weapon, and its +1/+2/+3 where that varies. */

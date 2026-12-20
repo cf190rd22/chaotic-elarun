@@ -95,26 +95,37 @@ export function renderDesc(text, ctx = null) {
     return '<table class="fd-table"><tbody>' + rows.map((l, ri) => isSep(l) ? '' : '<tr>' + cells(l).map((c) => { const t = head && ri < sep ? 'th' : 'td'; return `<${t}>${f(c)}</${t}>`; }).join('') + '</tr>').join('') + '</tbody></table>';
   };
   const bullets = (i) => { let h = '<ul class="fd-list">'; while (i < lines.length && isBullet(lines[i].trim())) { h += `<li>${f(lines[i].trim().replace(/^[-•*]\s/, ''))}</li>`; i++; } return { h: h + '</ul>', i }; };
+  // A name on a line of its own, then its text ("Magician\nYou know one extra cantrip…"): a heading too.
+  const bareHead = (k) => {
+    const t = (lines[k] || '').trim();
+    if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
+    let j = k + 1; while (j < lines.length && !lines[j].trim()) j++;
+    const n = (lines[j] || '').trim();
+    return n.length > 30 && !isPipe(n) && /[.!?)”"]$/.test(n);
+  };
+  const chosen = ctx?.chosen ? new Set([...ctx.chosen].map((x) => String(x).toLowerCase())) : null;
   let html = '', i = 0, pastIntro = false;
   while (i < lines.length) {
     const t = lines[i].trim();
     if (isPipe(t)) { const r = collect(i); i = r.next; html += table(r.rows); continue; }
     if (isBullet(t)) { const r = bullets(i); i = r.i; html += r.h; continue; }
-    const m = t.match(subRe);
-    if (m && isHead(m[1])) {
+    const sm = t.match(subRe);
+    const m = sm && isHead(sm[1]) ? sm : bareHead(i) ? [t, t, ''] : null;
+    if (m) {
       let body = m[2] ? `<p class="fd-p">${f(m[2])}</p>` : '';
       i++;
       while (i < lines.length) {
         const n = lines[i].trim();
         if (!n) { i++; continue; }
         const nm = n.match(subRe);
-        if (nm && isHead(nm[1])) break;
+        if ((nm && isHead(nm[1])) || bareHead(i)) break;
         if (isBullet(n)) { const r = bullets(i); i = r.i; body += r.h; continue; }
         if (isPipe(n)) { const r = collect(i); i = r.next; body += table(r.rows); continue; }
         body += `<p class="fd-p">${f(n)}</p>`; i++;
       }
       pastIntro = true;
-      html += `<details open><summary>${f(m[1])}</summary><div class="det-body">${body || '<p class="fd-p muted">—</p>'}</div></details>`;
+      const pick = chosen && chosen.has(m[1].trim().toLowerCase());
+      html += `<details open${pick ? ' class="opt-chosen"' : ''}><summary>${f(m[1])}${pick ? ' <span class="opt-tag">✓ Your choice</span>' : ''}</summary><div class="det-body">${body || '<p class="fd-p muted">—</p>'}</div></details>`;
       continue;
     }
     if (!t) { i++; continue; }

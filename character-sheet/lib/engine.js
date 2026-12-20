@@ -5,6 +5,7 @@
    Entries are read from the character's own copies first (character.owned), then the
    database. Anything found in neither is reported in `missing`, never guessed. */
 import { modeAdjust } from './actions.js';
+import { readDamageBonuses } from './bonuses.js';
 import { fold } from './text.js';
 import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod, ABILITY_FROM_NAME } from './rules-data.js';
 import {
@@ -203,6 +204,13 @@ export function derive(c, lib) {
   const ac = (useOld ? acOld : acCalc.ac) + manualAc + (+adj.ac || 0);
   const acCheck = useOld && c.acSource !== 'old' && acOld !== acCalc.ac ? { oldSheet: acOld, calculated: acCalc.ac } : null;
   const attacks = weaponAttacks(c, lib, gctx);
+  // Damage bonuses from features, the options picked for them, and feats (Potent Spellcasting, Primal Strike…).
+  const dmgBonus = readDamageBonuses([
+    ...features.map((f) => ({ name: f.name, text: f.text })),
+    ...(c.custom?.features || []).map((f) => ({ name: f.name, text: f.text, option: true, note: f.note || null })),
+    ...feats.map((f) => ({ name: f.name, text: f.entry?.text || '', option: true })),
+  ]);
+  for (const w of dmgBonus.weapon) for (const a of attacks) if (a.key !== 'unarmed') a.notes = [...(a.notes || []), `${w.source}: +${w.dice} ${w.type} damage, once on each of your turns`];
   const carry = encumbrance(c, gear.resolved, scores);
   const attune = attunement(gear.resolved);
   // Armour rules hold whichever Armor Class number the player keeps (an old sheet's or the worked-out one).
@@ -236,7 +244,7 @@ export function derive(c, lib) {
     scores, mods, scoreParts, saves, skills, passives,
     hpMax, hpLevels, hpCheck, hitDice, exhaustion, d20Penalty: d20, casting, slots, pact, initiative, speed, ac, columns,
     acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
-    attacks, carry, attune, itemSaves: gear.saveBonus, itemChecks: gear.checkBonus, itemSpell: gear.spell,
+    attacks, dmgBonus, carry, attune, itemSaves: gear.saveBonus, itemChecks: gear.checkBonus, itemSpell: gear.spell,
     features: features.map(({ text, ...f }) => f), trackers, missing,
   };
 }

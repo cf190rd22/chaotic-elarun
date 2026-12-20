@@ -1646,11 +1646,12 @@ function renderEmpty() {
   $('#charLine').textContent = '';
   $('#tabs').innerHTML = '';
   const step1 = state.lib ? `<p>✓ Library loaded: ${state.lib.all().length} entries${state.libInfo?.exportedAt ? ` (${state.libInfo.fromDm ? 'from your DM, ' : ''}exported ${dateTime(state.libInfo.exportedAt)})` : ''}.</p>`
-    : `<p><b>Players:</b> open the file your DM sent you. It has your character and everything your sheet needs.</p><button class="primary" data-act="import">Open a file from your DM</button>
+    : `<p><b>Players:</b> open the file your DM sent you, or your own backup (it then asks for the library).</p><button class="primary" data-act="import">Open a file</button>
        <p class="small" style="margin-top:12px">Or get the library your DM keeps in GitHub (you need the password from your DM):</p><button data-act="libGet">Get the library from GitHub</button>
        <p class="small muted" style="margin-top:14px"><b>DM:</b> load your DM database (a saved copy of the D&amp;D Reference app, or its JSON export). It is only read, never changed.</p><button data-act="dmLoad">Load DM database</button>`;
   const step2 = state.lib ? (state.chars.length ? `<p><b>2.</b> Choose a character.</p><button class="primary" data-act="characters">Characters</button>` : '<p><b>2.</b> Build a new character, or import one: a file from the old sheet (for example <code>lemmy.json</code>) or one saved from this sheet.</p><div class="row"><button class="primary" data-act="newChar">New character</button><button data-act="import">Import character</button></div>') : '';
-  $('#main').innerHTML = `<div class="empty"><h2>Character Sheet</h2><div class="card">${step1}${step2}</div></div>`;
+  const waiting = !state.lib && state.chars.length ? `<div class="banner">${state.chars.map((c) => esc(c.name)).join(', ')} ${state.chars.length === 1 ? 'is' : 'are'} saved on this device. The sheet shows once the library is here: get it from GitHub with the party password from your DM.</div>` : '';
+  $('#main').innerHTML = `<div class="empty"><h2>Character Sheet</h2>${waiting}<div class="card">${step1}${step2}</div></div>`;
   $('#main').style.display = 'block';
   renderSaveState();
 }
@@ -3795,7 +3796,7 @@ async function runSync({ pullAll = false, quiet = true } = {}) {
   }
 }
 
-async function pullLibraries(gh, folder) {
+async function pullLibraries(gh, folder, pw = state.sync?.libKey) {
   const seen = (await Store.getMeta('syncLib')) || {};
   const files = await Y.listLibraries(gh, folder);
   let added = 0, nagged = false;
@@ -3804,12 +3805,12 @@ async function pullLibraries(gh, folder) {
     if (!f || seen[c0.id] === f.sha) continue;
     const got = await gh.read(f.path);
     let inbox;
-    try { inbox = await N.unpackInbox(got.text, state.sync?.libKey); } catch { seen[c0.id] = f.sha; continue; }
+    try { inbox = await N.unpackInbox(got.text, pw); } catch { seen[c0.id] = f.sha; continue; }
     if (!inbox) { if (!nagged && !state.libNagged) { nagged = state.libNagged = true; toast('Your DM sent you something. Menu → Update library from GitHub to type the party password.', '', 8000); } continue; }
     // Library entries for this player, and those the sends bring.
     const c = state.chars.find((x) => x.id === c0.id) || c0;
-    const r = N.takeMessages(c, state.lib, inbox);
-    const incoming = [...(inbox.library?.entries || []), ...r.entries];
+    const done = new Set(c.inboxDone || []);
+    const incoming = [...(inbox.library?.entries || []), ...(inbox.messages || []).filter((m) => !done.has(m.id)).flatMap((m) => m.entries || [])];
     if (incoming.length) {
       const cur = await Store.getMeta('library');
       const entries = X.mergeLibrary(cur?.entries, incoming);
@@ -3820,8 +3821,10 @@ async function pullLibraries(gh, folder) {
       added += n;
       if (n) toast(`Library updated by your DM: ${n} new entries`, '', 5000);
     }
+    // The sends' items and gold, once the library has their entries.
+    const r = state.lib ? N.takeMessages(c, state.lib, inbox) : { applied: [] };
     if (r.applied.length) {
-      const next = N.takeMessages(c, state.lib, inbox).character;   // again, now the library has the items' entries
+      const next = r.character;
       next.savedAt = await Store.saveCharacter(next);
       const i = state.chars.findIndex((x) => x.id === next.id); state.chars[i] = next;
       if (state.char && state.char.id === next.id) { state.char = next; state.savedAt = next.savedAt; }
@@ -4144,30 +4147,45 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
   const cfg = state.sync || (asking ? { ...SYNC_DEFAULT } : null);
   if (!cfg?.owner || !cfg.repo || !navigator.onLine) { if (asking) toast('Not online, or no GitHub repository set', 'warn'); return; }
   const gh = ghFor(cfg), path = SL.sharedPath(cfg.folder);
+  const askPw = (bad) => askPassword('Library password', `<p>Your DM keeps the library in GitHub, locked with a password (the same one as for sync, normally). Type it once on this device.</p>${bad ? '<div class="banner bad">That password didn’t work.</div>' : ''}`);
   try {
     const sha = await gh.sha(path);
-    if (!sha) { if (asking) toast('No shared library in GitHub yet: your DM publishes it from their sheet.'); return; }
     const meta = (await Store.getMeta('sharedLib')) || {};
-    if (meta.sha === sha && !asking) return;
-    let pw = cfg.libKey;
-    if (!pw && !asking) { if (!state.libNagged) { state.libNagged = true; toast('Your DM has put a library in GitHub. Menu → Update library from GitHub to add it (it asks for the password once).', '', 8000); } return; }
-    const file = await gh.read(path);
-    let got = pw ? await SL.unpackLibrary(file.text, pw) : null;
-    for (let tries = 0; !got && asking && tries < 4; tries++) {
-      pw = await askPassword('Library password', `<p>Your DM keeps the library in GitHub, locked with a password (the same one as for sync, normally). Type it once on this device.</p>${tries ? '<div class="banner bad">That password didn’t work.</div>' : ''}`);
-      if (!pw) return;
-      got = await SL.unpackLibrary(file.text, pw);
+    let pw = cfg.libKey, got = null;
+    if (sha && (meta.sha !== sha || asking)) {
+      if (!pw && !asking) { if (!state.libNagged) { state.libNagged = true; toast('Your DM has put a library in GitHub. Menu → Update library from GitHub to add it (it asks for the password once).', '', 8000); } return; }
+      const file = await gh.read(path);
+      got = pw ? await SL.unpackLibrary(file.text, pw) : null;
+      for (let tries = 0; !got && asking && tries < 4; tries++) {
+        pw = await askPw(tries > 0 || !!cfg.libKey);
+        if (!pw) return;
+        got = await SL.unpackLibrary(file.text, pw);
+      }
+      if (!got) return;
+      const cur = await Store.getMeta('library');
+      const entries = X.mergeLibrary(cur?.entries, got.entries);
+      const info = { ...(cur?.info || {}), name: 'GitHub (shared library)', exportedAt: got.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, shared: true };
+      await Store.setMeta('library', { entries, info });
+      state.lib = createLibrary({ entries }); state.libInfo = info;
+      await Store.setMeta('sharedLib', { sha, at: new Date().toISOString(), count: got.entries.length });
+      toast(`Library updated from GitHub: ${got.entries.length} entries${got.exportedAt ? ` (published ${dateTime(got.exportedAt)})` : ''}`, '', 5000);
     }
-    if (!got) return;
-    const cur = await Store.getMeta('library');
-    const entries = X.mergeLibrary(cur?.entries, got.entries);
-    const info = { ...(cur?.info || {}), name: 'GitHub (shared library)', exportedAt: got.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, shared: true };
-    await Store.setMeta('library', { entries, info });
-    state.lib = createLibrary({ entries }); state.libInfo = info;
-    state.sync = { ...cfg, libKey: pw }; await Store.setMeta('sync', state.sync);
-    await Store.setMeta('sharedLib', { sha, at: new Date().toISOString(), count: got.entries.length });
-    if (meta.sha !== sha || asking) toast(`Library updated from GitHub: ${got.entries.length} entries${got.exportedAt ? ` (published ${dateTime(got.exportedAt)})` : ''}`, '', 5000);
-    render();
+    // Without sync, this device still reads its characters' own boxes from the DM (library entries, items, messages).
+    let fromInbox = 0;
+    if (!syncOn() && state.chars.length) {
+      const mine = (await Y.listLibraries(gh, cfg.folder)).filter((f) => state.chars.some((c) => Y.fileId(c.id) === f.id));
+      if (mine.length && !pw && asking) {
+        const text = (await gh.read(mine[0].path)).text;
+        for (let tries = 0; tries < 4; tries++) {
+          const p = await askPw(tries > 0); if (!p) break;
+          if (await N.unpackInbox(text, p).catch(() => null)) { pw = p; break; }
+        }
+      }
+      if (mine.length && pw) fromInbox = await pullLibraries(gh, cfg.folder, pw);
+    }
+    if (!sha && !fromInbox && asking && !state.lib) toast('No library in GitHub yet: your DM publishes it from their sheet.', 'warn', 6000);
+    if (pw && pw !== state.sync?.libKey) { state.sync = { ...cfg, libKey: pw }; await Store.setMeta('sync', state.sync); }
+    if (got || fromInbox) render();
   } catch (err) { if (asking) await ask('Couldn’t get the library', `<p>${esc(err.message)}</p>`); }
 }
 
@@ -4518,22 +4536,30 @@ function parseCharacterFile(text) {
   throw new Error('No characters found in this file');
 }
 
+/** A file from the DM: its library is added to the one on this device (same entry: the file's copy). */
+async function takeDmLibrary(file, name) {
+  const cur = await Store.getMeta('library');
+  const entries = X.mergeLibrary(cur?.entries, file.library?.entries);
+  const added = entries.length - (cur?.entries?.length || 0);
+  const info = { name, exportedAt: file.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, fromDm: true, for: file.for };
+  await Store.setMeta('library', { entries, info });
+  state.lib = createLibrary({ entries }); state.libInfo = info;
+  if (file.sync?.token) await takeSyncFromFile(file.sync);
+  return { entries, added };
+}
+
 async function importCharacter() {
   const f = await pickFile('.json,.html,.htm,application/json,text/html');
   if (!f) return;
   let parsed;
   try { parsed = parseCharacterFile(f.text); } catch (err) { await ask('Could not open', `<p>${esc(err.message)}</p>`); return; }
   if (parsed.kind === 'export') {
-    // A file from the DM: its library is added to the one on this device (same entry: the file's copy).
-    const cur = await Store.getMeta('library');
-    const entries = X.mergeLibrary(cur?.entries, parsed.file.library?.entries);
-    const added = entries.length - (cur?.entries?.length || 0);
-    const info = { name: f.name, exportedAt: parsed.file.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, fromDm: true, for: parsed.file.for };
-    await Store.setMeta('library', { entries, info });
-    state.lib = createLibrary({ entries }); state.libInfo = info;
-    if (parsed.file.sync?.token) await takeSyncFromFile(parsed.file.sync);
+    const { entries, added } = await takeDmLibrary(parsed.file, f.name);
     if (!parsed.list.length) { toast(`Library updated from your DM: ${entries.length} entries${added > 0 ? ` (${added} new)` : ''}`, '', 5000); render(); return; }
-  } else if (!state.lib) { await ask('Library first', '<p>Open the file your DM sent you first (or, as the DM, load your DM database), so the sheet can work out each character’s numbers.</p>'); return; }
+  } else if (!state.lib && parsed.kind === 'old') {
+    // An old-sheet file is turned into the new format with the library's help, so the library comes first.
+    if (!(await libraryFirst('To bring in a file from the old sheet, this sheet needs your DM’s library first.'))) return;
+  }
   let picks = parsed.list;
   if (picks.length > 1) {
     const v = await ask('Import which characters?', `<div class="choice">${picks.map((c, i) => `<label class="row"><input type="checkbox" data-pick="${i}" checked> ${esc(c.name)}</label>`).join('')}</div>`,
@@ -4551,9 +4577,29 @@ async function importCharacter() {
     if (existing) await Store.snapshot(existing, 'Before import');
     state.char = c; await persist({ keepTime: parsed.kind === 'export' }); await Store.snapshot(c, 'Imported from ' + f.name); markBackedUp(state.char); renderSaveState();
     last = c;
-    if (c.migrationNotes?.length) toast(`${c.name}: ${c.migrationNotes.join(' ')}`, 'warn', 9000);
+    if (parsed.kind === 'old' && c.migrationNotes?.length) toast(`${c.name}: ${c.migrationNotes.join(' ')}`, 'warn', 9000);
   }
-  if (last) { state.tab = 'features'; $('#main').style.display = ''; render(); toast(`Imported ${picks.length} character${picks.length === 1 ? '' : 's'}`); runSync(); }
+  if (last) {
+    state.tab = 'features'; $('#main').style.display = ''; render(); toast(`Imported ${picks.length} character${picks.length === 1 ? '' : 's'}`);
+    if (syncOn()) runSync();
+    else if (!state.lib) await libraryFirst(`${esc(last.name)} is saved on this device. To show the sheet it needs your DM’s library.`);
+    else if (state.sync?.libKey) checkSharedLibrary();   // anything the DM sent to this character
+  }
+}
+
+/** No library on this device: get it from GitHub (party password; also this device's characters' own sends) or from a DM file. True once there is one. */
+async function libraryFirst(why) {
+  const v = await ask('Get the library', `<p>${why}</p><p>Your DM keeps it in GitHub, locked with the party password. Ask your DM for the password, or for a file.</p>`,
+    [{ label: 'Later', value: null }, { label: 'Open a DM file', value: 'file' }, { label: 'Get it from GitHub', value: 'gh', kind: 'primary' }]);
+  if (v === 'gh') await checkSharedLibrary({ ask: true });
+  else if (v === 'file') {
+    const f = await pickFile('.json,application/json');
+    let parsed = null; try { parsed = f && parseCharacterFile(f.text); } catch { /* not a character file */ }
+    if (parsed?.kind === 'export') { const { entries } = await takeDmLibrary(parsed.file, f.name); toast(`Library from your DM: ${entries.length} entries`, '', 5000); }
+    else if (f) await ask('Not a DM file', '<p>That isn’t a file your DM made for you from their sheet (Menu → Export for a player).</p>');
+  }
+  render();
+  return !!state.lib;
 }
 
 /* ---------- start ---------- */

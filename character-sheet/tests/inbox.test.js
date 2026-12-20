@@ -40,3 +40,12 @@ test('sends arrive once: items and gold added, ids remembered on the character',
   assert.equal(again.applied.length, 0);
   assert.equal(again.character, r.character);
 });
+
+test('library entries sent go into the player library once, the send only names them', () => {
+  const e = [{ id: 'e1', type: 'feat', name: 'Alert' }, { id: 'e2', type: 'spell', name: 'Light' }];
+  let inbox = N.addMessage(N.emptyInbox(), { entries: e }).inbox;
+  inbox = N.addMessage(inbox, { entries: [e[0]] }).inbox;
+  assert.equal(inbox.library.entries.length, 2);
+  assert.equal(inbox.messages[0].entryCount, 2);
+  assert.ok(!('entries' in inbox.messages[0]));
+});

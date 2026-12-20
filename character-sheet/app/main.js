@@ -15,6 +15,7 @@ import * as T from '../lib/trackers.js';
 import { encryptText, decryptText } from '../lib/secret.js';
 import * as SL from '../lib/sharedlib.js';
 import * as N from '../lib/inbox.js';
+import * as PI from '../lib/party.js';
 import { derive, resolve } from '../lib/engine.js';
 import * as P from '../lib/play.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES } from '../lib/spells.js';
@@ -1787,6 +1788,14 @@ async function onClick(ev) {
       rollDamage(a, !!el.dataset.two, crit); return;
     }
     case 'itAdd': return addItemDialog();
+    case 'itView': state.itView = el.dataset.v; return render();
+    case 'piView': state.piView = el.dataset.v; return render();
+    case 'piAdd': return addItemDialog({ party: true, title: 'Add to the party inventory' });
+    case 'piWho': return partyWhoDialog(el.dataset.id);
+    case 'piEdit': return partyEditDialog(el.dataset.id);
+    case 'piTake': return partyTake(el.dataset.id);
+    case 'itParty': return itemToParty(el.dataset.id);
+    case 'piRemove': { const it = PI.liveItems(state.party).find((x) => x.id === el.dataset.id); if (it && await ask('Remove from the party inventory', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''} for everyone?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await saveParty(PI.removePartyItem(state.party, it.id, state.char?.name || '')); return; }
     case 'itEdit': return editItemDialog(el.dataset.id);
     case 'itRemove': { const it = CL().inventory.find((x) => x.id === el.dataset.id); if (it && await ask('Remove item', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''}?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await apply(I.removeItem(CL(), it.id), { snapshot: `Before removing ${it.name}` }); return; }
     case 'itEquip': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { equipped: !it.equipped })); }
@@ -2278,7 +2287,7 @@ async function deletePickDialog() {
   if (v) return deleteCharacterDialog(v);
 }
 async function openMenu() {
-  const v = await ask('Menu', `${spacingHtml()}<div class="menu-list">
+  const v = await ask('Menu', `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} · character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ''}${spacingHtml()}<div class="menu-list">
     <button type="button" data-m="characters">Characters</button>
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="levelUp" ${state.char ? '' : 'disabled'}>Level up</button>
@@ -2452,7 +2461,7 @@ async function booksPasswordDialog() {
 
 async function openCharacters() {
   if (!state.chars.length) return newCharacterDialog();
-  const rows = () => state.chars.map((c) => { let line = ''; try { const d = derive(c, state.lib); line = `Level ${d.totalLevel} ${d.classes.map((k) => k.cls).join('/')}`; } catch { /* ignore */ } return `<div class="opt-row"><button type="button" class="grow" data-open="${esc(c.id)}"><span><b>${esc(c.name)}</b> <span class="muted small">${esc(line)}</span></span><span class="muted small">${dateTime(c.savedAt)}</span></button></div>`; }).join('');
+  const rows = () => state.chars.map((c) => { let line = ''; try { const d = derive(c, state.lib); line = `Level ${d.totalLevel} ${d.classes.map((k) => k.cls).join('/')}`; } catch { /* ignore */ } return `<div class="opt-row"><button type="button" class="grow" data-open="${esc(c.id)}"><span><b>${esc(c.name)}</b> <span class="muted small">${esc(line)} · code ${codeOf(c.id)}</span></span><span class="muted small">${dateTime(c.savedAt)}</span></button></div>`; }).join('');
   const v = await ask('Characters', `<div class="choice" id="chList">${rows()}</div><p class="small muted">To delete a character: Menu ⋯ → Delete a character.</p>`, [{ label: 'New character', value: 'new' }, { label: 'Import character', value: 'import' }, { label: 'Close', value: null }],
     { onBody: (ev, finish) => { const b = ev.target.closest('[data-open]'); if (b) finish('open:' + b.dataset.open); const d = ev.target.closest('[data-del]'); if (d) finish('del:' + d.dataset.del); } });
   if (v === 'import') return importCharacter();
@@ -3052,7 +3061,7 @@ function gearHtml() {
         ${r.needsAttunement ? `<button data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}">${it.attuned ? 'End attunement' : 'Attune'}</button>` : ''}
         ${potion ? `<button class="ok" data-act="itDrink" data-id="${esc(it.id)}">Drink (${esc(potion)})</button>` : r.magic?.consumable ? `<button data-act="itQty" data-id="${esc(it.id)}" data-d="-1">Use one</button>` : ''}
         <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">−</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
-        <button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
+        <button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itParty" data-id="${esc(it.id)}">→ Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
   };
   // As the old sheet: rarest first (artifact, legendary ... common, then plain gear), then A-Z.
   const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
@@ -3080,7 +3089,106 @@ function gearHtml() {
     <div class="att-tiles">${on.map(tile).join('')}${Array.from({ length: empty }, () => '<div class="att-tile empty">Empty slot</div>').join('')}</div>
     <p class="att-h sub">Requires attunement</p>${needs.map(attRow).join('')}
     <p class="small muted">Attuning takes a Short Rest focused on the item. Three items at most.</p></div>`;
-  return noTables + acCheck + list + attCard;
+  const seg = `<div class="seg it-view">${[['mine', 'My items'], ['party', `Party${PI.liveItems(state.party).length ? ` <span class="num muted">${PI.liveItems(state.party).length}</span>` : ''}`]].map(([k, l]) => `<button type="button" data-act="itView" data-v="${k}" aria-pressed="${(state.itView || 'mine') === k}">${l}</button>`).join('')}</div>`;
+  if (state.itView === 'party') return seg + partyInvHtml();
+  return seg + noTables + acCheck + list + attCard;
+}
+
+/* ----- party inventory (the old sheet's Group items): one list for everyone, with who has what ----- */
+const holderKey = (c) => Y.fileId(c.id);
+/** A character's code (from its id: kept when the name changes), the same on every device. */
+const codeOf = (id) => PI.charCode(Y.fileId(id));
+function partyMembers() {
+  const out = new Map();
+  for (const c of state.chars) out.set(holderKey(c), { id: holderKey(c), name: c.name });
+  for (const [id, x] of Object.entries(state.partyCache || {})) if (!out.has(id) && x.name) out.set(id, { id, name: x.name });
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+const holderName = (h) => (h.id && partyMembers().find((m) => m.id === h.id)?.name) || h.name;
+async function saveParty(p) { state.party = p; await Store.setMeta('party', p); render(); scheduleSync(); }
+function partyInvHtml() {
+  const lib = LB(), tables = Q.equipmentTables(lib), items = PI.liveItems(state.party);
+  const rarOf = (it) => { const r = Q.resolveItem(lib, tables, { name: it.name, entry: it.entry }); return String(r.magic?.rarity || it.rarity || ''); };
+  const rk = (x) => String(x).toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '');
+  const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
+  const sorted = [...items].sort((a, b) => (RANK[rk(rarOf(b))] || 0) - (RANK[rk(rarOf(a))] || 0) || a.name.localeCompare(b.name));
+  const chips = (it) => (it.holders || []).map((h) => `<span class="pill sm">${esc(holderName(h))}${h.qty > 1 ? ` ×${h.qty}` : ''}</span>`).join('') || '<span class="muted small">Nobody yet</span>';
+  const row = (it) => { const rar = rarOf(it); const r = Q.resolveItem(lib, tables, { name: it.name, entry: it.entry });
+    return `<details class="item pi-row" data-name="${esc(fold(it.name))}"><summary><span class="nm"><b class="rar-${rk(rar) || 'none'}">${esc(it.name)}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}${rar ? `<span class="sub"><span class="rar rar-${rk(rar)}">${esc(rar)}</span></span>` : ''}${it.notes ? `<span class="sub">${esc(it.notes)}</span>` : ''}</span><span class="pi-who">${chips(it)}</span></summary>
+      <div class="body">${r.magic?.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc)}</div>` : ''}
+      <div class="row wrap"><button data-act="piWho" data-id="${esc(it.id)}">Who has it?</button>${state.char ? `<button data-act="piTake" data-id="${esc(it.id)}">→ To ${esc(state.char.name)}'s items</button>` : ''}<button data-act="piEdit" data-id="${esc(it.id)}">Edit</button><button class="danger" data-act="piRemove" data-id="${esc(it.id)}">Remove</button></div>
+      ${it.by ? `<p class="small muted">Last changed ${esc(dateTime(it.at))}${it.by ? ' by ' + esc(it.by) : ''}</p>` : ''}</div></details>`; };
+  const view = state.piView || 'item';
+  const toggle = `<div class="seg pi-view">${[['item', 'By item'], ['who', 'Who has it']].map(([k, l]) => `<button type="button" data-act="piView" data-v="${k}" aria-pressed="${view === k}">${l}</button>`).join('')}</div>`;
+  let body;
+  if (!items.length) body = '<p class="muted">Nothing in the party inventory yet.</p>';
+  else if (view === 'item') body = sorted.map(row).join('');
+  else {
+    const g = PI.byHolder(state.party, holderName);
+    body = g.groups.map((x) => `<div class="pi-grp"><div class="ft-sub">${esc(x.holder.name)} <span class="muted">${x.items.reduce((t, y) => t + y.qty, 0)}</span></div>${x.items.map((y) => `<div class="pi-line"><span class="rar-${rk(rarOf(y.item)) || 'none'}">${esc(y.item.name)}</span><span class="num muted">${y.qty > 1 ? '×' + y.qty : ''}</span><button class="sm" data-act="piWho" data-id="${esc(y.item.id)}">Change</button></div>`).join('')}</div>`).join('')
+      + (g.nobody.length ? `<div class="pi-grp"><div class="ft-sub">Nobody yet</div>${g.nobody.map((it) => `<div class="pi-line"><span class="rar-${rk(rarOf(it)) || 'none'}">${esc(it.name)}</span><span class="num muted">${it.qty > 1 ? '×' + it.qty : ''}</span><button class="sm" data-act="piWho" data-id="${esc(it.id)}">Who has it?</button></div>`).join('')}</div>` : '');
+  }
+  return `<div class="card inv-card"><h3><span class="grow">Party inventory</span><button class="primary" data-act="piAdd">+ Add</button></h3>
+    <p class="small muted">Shared with the whole party${syncOn() ? ' through GitHub; changes reach everyone when they sync' : ' (on this device only: switch on Sync with GitHub to share it)'}.</p>${toggle}${body}</div>`;
+}
+async function partyWhoDialog(id) {
+  const it = PI.liveItems(state.party).find((x) => x.id === id); if (!it) return;
+  const members = partyMembers();
+  const others = (it.holders || []).filter((h) => !h.id || !members.some((m) => m.id === h.id));
+  const qtyOf = (m) => (it.holders || []).find((h) => (m.id ? h.id === m.id : !h.id && h.name === m.name))?.qty || 0;
+  const v = await ask(`Who has ${it.name}?`, `<p class="small muted">${it.qty} in all.</p><div class="choice">${[...members, ...others.map((h) => ({ id: null, name: h.name }))].map((m, i) => `<label class="row"><span class="grow">${esc(m.name)}</span><input type="number" min="0" max="${it.qty}" value="${qtyOf(m)}" data-pw="${i}" style="width:70px"></label>`).join('')}</div>
+    <label>Someone else (a companion, an NPC…) <input id="pwOther" placeholder="Name"></label>`,
+  [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }]);
+  if (v !== 'ok') return;
+  const list = [...members, ...others.map((h) => ({ id: null, name: h.name }))];
+  let p = state.party; const by = state.char?.name || '';
+  list.forEach((m, i) => { const n = Math.max(0, +$(`#dlgBody [data-pw="${i}"]`)?.value || 0); if (n !== qtyOf(m)) p = PI.setHolder(p, id, m, n, by); });
+  const o = $('#pwOther').value.trim(); if (o) p = PI.setHolder(p, id, { id: null, name: o }, 1, by);
+  await saveParty(p);
+}
+async function partyEditDialog(id) {
+  const it = id ? PI.liveItems(state.party).find((x) => x.id === id) : { name: '', qty: 1, notes: '' };
+  if (!it) return;
+  const v = await ask(id ? `Edit ${it.name}` : 'Party item', `<label>Name <input id="peName" value="${esc(it.name)}"></label><label>Quantity <input id="peQty" type="number" min="1" value="${it.qty}" style="width:80px"></label>
+    <label>Notes <input id="peNotes" value="${esc(it.notes || '')}"></label>${!it.entry ? `<label>Description <textarea id="peDesc" rows="3">${esc(it.desc || '')}</textarea></label>` : ''}`,
+  [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }]);
+  if (v !== 'ok') return;
+  const patch = { name: $('#peName').value.trim() || it.name || 'Item', qty: +$('#peQty').value || 1, notes: $('#peNotes').value.trim(), ...($('#peDesc') ? { desc: $('#peDesc').value.trim() } : {}) };
+  const by = state.char?.name || '';
+  await saveParty(id ? PI.editPartyItem(state.party, id, patch, by) : PI.addPartyItem(state.party, patch, by).party);
+}
+/** Into this character's own items: how many, then fewer left in the party's. */
+async function partyTake(id) {
+  const it = PI.liveItems(state.party).find((x) => x.id === id); if (!it || !state.char) return;
+  let n = 1;
+  if (it.qty > 1) { const v = await ask(`Take ${it.name}`, `<label>How many? <input id="ptN" type="number" min="1" max="${it.qty}" value="${it.qty}" style="width:80px"></label>`, [{ label: 'Cancel', value: null }, { label: 'Take', value: 'ok', kind: 'primary' }]); if (v !== 'ok') return; n = Math.max(1, Math.min(it.qty, +$('#ptN').value || 1)); }
+  await apply(I.addItem(CL(), LB(), { name: it.name, qty: n, ...(it.entry ? { entry: it.entry } : {}), ...(it.desc ? { desc: it.desc, custom: true } : {}), ...(it.notes ? { notes: it.notes } : {}), from: 'party' }));
+  await saveParty(PI.takeOut(state.party, id, n, holderKey(state.char), state.char.name));
+  toast(`${n > 1 ? n + ' × ' : ''}${esc(it.name)} moved to ${esc(state.char.name)}'s items`);
+}
+/** One of this character's items into the party's, with this character down as having it. */
+async function itemToParty(itemId) {
+  const it = CL().inventory.find((x) => x.id === itemId); if (!it) return;
+  const { party } = PI.addPartyItem(state.party, { name: it.name, qty: it.qty, entry: it.entry, rarity: it.rarity, notes: it.notes, desc: it.custom ? it.desc : undefined, holders: [{ id: holderKey(state.char), name: state.char.name, qty: it.qty }] }, state.char.name);
+  await apply(I.removeItem(CL(), it.id), { snapshot: `Before moving ${it.name} to the party` });
+  await saveParty(party);
+  toast(`${esc(it.name)} is in the party inventory now (held by ${esc(state.char.name)})`);
+}
+/** Sync: the party inventory file, put together with this device's copy. Returns true when it changed here. */
+async function syncPartyInventory(gh, folder) {
+  const path = `${folder}/party.json`;
+  const got = await gh.read(path);
+  const remote = got ? JSON.parse(got.text) : null;
+  const local = state.party || PI.emptyParty();
+  if (!remote && !PI.liveItems(local).length && !local.items.length) return false;
+  const merged = PI.mergeParty(local, remote);
+  if (!remote || !PI.sameParty(merged, remote)) {
+    try { await gh.write(path, JSON.stringify(merged), got?.sha || null, `Party inventory${state.sync?.device ? ` from ${state.sync.device}` : ''}`); }
+    catch (err) { if (err.status === 409 || err.status === 422) { syncRun.again = true; } else throw err; }
+  }
+  if (PI.sameParty(merged, local)) return false;
+  state.party = merged; await Store.setMeta('party', merged);
+  return true;
 }
 
 async function addItemDialog(opts = {}) {
@@ -3098,7 +3206,7 @@ async function addItemDialog(opts = {}) {
   };
   const html = () => pool().map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}</span></span><span class="info" aria-hidden="true">i</span></summary>
       <div class="txt rt">${renderDesc(x.entry ? (x.entry.text || '') : (x.rec.text || [x.rec.properties?.join(', '), x.rec.mastery ? 'Mastery: ' + x.rec.mastery : '', x.rec.strength ? 'Strength ' + x.rec.strength : '', x.rec.stealthDisadvantage ? 'Stealth Disadvantage' : ''].filter(Boolean).join(' · ')))}</div>
-      <div class="row"><label class="small">Qty <input type="number" min="1" value="${x.rec?.kind === 'ammunition' ? x.rec.amount || 1 : 1}" data-qty="${i}" style="width:70px"></label><button type="button" class="primary" data-addit="${i}">Add</button>${x.rec?.cost ? `<button type="button" data-buy="${i}">Buy (${esc(gpText(x.rec.cost * (x.rec.kind === 'ammunition' ? x.rec.amount || 1 : 1)))})</button>` : ''}</div></details>`).join('') || '<p class="muted">No matches.</p>';
+      <div class="row"><label class="small">Qty <input type="number" min="1" value="${x.rec?.kind === 'ammunition' ? x.rec.amount || 1 : 1}" data-qty="${i}" style="width:70px"></label><button type="button" class="primary" data-addit="${i}">Add</button>${x.rec?.cost && !opts.party ? `<button type="button" data-buy="${i}">Buy (${esc(gpText(x.rec.cost * (x.rec.kind === 'ammunition' ? x.rec.amount || 1 : 1)))})</button>` : ''}</div></details>`).join('') || '<p class="muted">No matches.</p>';
   const cats = [['all', 'All'], ['weapon', 'Weapons'], ['armor', 'Armour'], ['gear', 'Gear'], ['tool', 'Tools'], ['magic', 'Magic items']];
   let current = [];
   const v = await ask(opts.title || 'Add item', `${opts.equip ? '<p class="small muted">Weapons you add here are equipped, so they appear in your Actions with their attack and damage.</p>' : ''}<div class="seg" id="aiCats">${cats.map(([k, l]) => `<button type="button" data-cat="${k}" aria-pressed="${cat === k}">${l}</button>`).join('')}</div>
@@ -3115,6 +3223,11 @@ async function addItemDialog(opts = {}) {
       if (!b) return;
       const i = +(b.dataset.addit ?? b.dataset.buy), x = current[i];
       const qty = Math.max(1, +$(`#dlgBody [data-qty="${i}"]`)?.value || 1);
+      if (opts.party) {
+        const m = x.entry ? Q.magicInfo(x.entry) : null;
+        await saveParty(PI.addPartyItem(state.party, { name: x.name, qty, ...(x.entry ? { entry: x.entry.name, rarity: m?.rarity } : {}) }, state.char?.name || '').party);
+        toast(`Added ${qty > 1 ? qty + ' × ' : ''}${esc(x.name)} to the party inventory`); return;
+      }
       if (x.entry) { finish({ magic: x.entry, qty }); return; }
       let next = CL();
       if (b.dataset.buy !== undefined) {
@@ -3127,7 +3240,7 @@ async function addItemDialog(opts = {}) {
       toast(`Added ${qty > 1 ? qty + ' × ' : ''}${esc(x.name)}`);
     },
   });
-  if (v === 'custom') return editItemDialog(null);
+  if (v === 'custom') return opts.party ? partyEditDialog(null) : editItemDialog(null);
   if (v && v.magic) return addMagicItem(v.magic, v.qty);
 }
 
@@ -3637,6 +3750,7 @@ async function runSync({ pullAll = false, quiet = true } = {}) {
       }
     }
     await Store.setMeta('syncState', states);
+    const partyChanged = await syncPartyInventory(gh, folder);
     // The rest of the party: read only, refreshed when their files change.
     const others = [...remote.values()].filter((f) => !state.chars.some((c) => Y.fileId(c.id) === f.id));
     state.partyCache = await Y.readParty(gh, others, state.partyCache || {});
@@ -3646,7 +3760,7 @@ async function runSync({ pullAll = false, quiet = true } = {}) {
     if (!state.dm) report.library = await pullLibraries(gh, folder);
     syncRun.status = 'ok'; syncRun.at = new Date().toISOString(); syncRun.msg = '';
     for (const c of state.chars) markBackedUp(c);
-    if (current || report.added.length || report.library) render(); else renderSaveState();
+    if (current || report.added.length || report.library || partyChanged) render(); else renderSaveState();
     if (report.merged.length) toast(`${report.merged.join(', ')}: changed here and on another device, so both were put together. The version from before is in History.`, 'warn', 7000);
     else if (report.taken.length && !quiet) toast(`Updated from GitHub: ${report.taken.join(', ')}`);
     if (report.added.length) toast(`From GitHub: ${report.added.join(', ')}`, '', 5000);
@@ -3706,7 +3820,7 @@ async function pullLibraries(gh, folder) {
 async function showGifts() {
   const q = state.giftQueue || []; if (!q.length || document.querySelector('dialog[open]')) return;
   state.giftQueue = [];
-  const html = q.map((m) => `<div class="card"><p class="small muted">To ${esc(m.who)} · ${esc(dateTime(m.at))}</p>${m.note ? `<p>${esc(m.note)}</p>` : ''}${m.items?.length || m.gp ? `<ul class="changes">${(m.items || []).map((x) => `<li>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</li>`).join('')}${m.gp ? `<li>${m.gp} gp</li>` : ''}</ul>` : ''}${m.entries?.length ? `<p class="small muted">Added to your library: ${esc(m.entries.map((e) => e.name).join(', '))}</p>` : ''}</div>`).join('');
+  const html = q.map((m) => `<div class="card"><p class="small muted">To ${esc(m.who)} · ${esc(dateTime(m.at))}</p>${m.note ? `<p>${esc(m.note)}</p>` : ''}${m.items?.length || m.gp ? `<ul class="changes">${(m.items || []).map((x) => `<li>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</li>`).join('')}${m.gp ? `<li>${m.gp} gp</li>` : ''}</ul>` : ''}${m.entryCount || m.entries?.length ? `<p class="small muted">Added to your library: ${m.entryCount > 20 ? `${m.entryCount} entries, including ` : ''}${esc((m.entryNames || (m.entries || []).map((e) => e.name)).join(', '))}</p>` : ''}</div>`).join('');
   render();
   await ask('From your DM', html + '<p class="small muted">Items are in your inventory, gold in your purse.</p>');
 }
@@ -3897,54 +4011,88 @@ async function publishLibrary(file, c = CL()) {
   return updateInbox(c, (inbox) => N.setInboxLibrary(inbox, file.library, file.exportedAt));
 }
 
-/** DM: send one player items, gold, a note and library entries; their sheet takes them on its next sync. */
+/** DM: send one player items, gold, a note and library entries (picked ones, whole books or everything);
+    their sheet takes them on its next sync. Players are chosen by name or by their character code. */
 async function sendToPlayerDialog() {
   if (!state.sync?.token) { await ask('Sync first', '<p>Sending needs GitHub sync (Menu → Sync with GitHub).</p>'); return; }
-  const lib = LB(), chars = [...state.chars].sort((a, b) => a.name.localeCompare(b.name));
-  if (!chars.length) return;
-  let who = state.char?.id || chars[0].id;
-  const items = [], extra = [];
-  let hits = [], mode = 'item';
-  const pool = () => mode === 'item' ? [...lib.all('item'), ...(() => { const t = Q.equipmentTables(lib); return [t.weapons, t.armor, t.gear, t.tools, t.packs].flatMap((m) => [...(m?.values() || [])]).map((r) => ({ name: r.name, type: 'gear' })); })()]
-    : lib.all().filter((e) => e.type !== 'item' && (keepForPlayers(e)));
+  const lib = LB();
+  const people = partyMembers().map((m) => ({ ...m, code: PI.charCode(m.id) }));
+  if (!people.length) return;
+  let who = state.char ? Y.fileId(state.char.id) : people[0].id;
+  const items = [], picked = new Map();
+  let hits = [], libHits = [], libMode = 'none', types = new Set(), books = new Set();
+  const TYPES = [['item', 'Items'], ['class', 'Classes'], ['subclass', 'Subclasses'], ['species', 'Species'], ['background', 'Backgrounds'], ['feat', 'Feats'], ['spell', 'Spells'], ['monster', 'Stat blocks']];
+  const all = lib.all().filter((e) => keepForPlayers(e) && TYPES.some(([t]) => t === e.type));
+  const typeOk = (e) => !types.size || types.has(e.type);
+  const bookList = X.librarySources(lib).filter((b) => b.player + b.monsters > 0);
+  const sameBook = (a, b) => fold(a).replace(/[^a-z0-9]/g, '') === fold(b).replace(/[^a-z0-9]/g, '');
+  const chosen = () => libMode === 'pick' ? [...picked.values()] : libMode === 'books' ? all.filter((e) => typeOk(e) && [...books].some((b) => sameBook(b, e.source || ''))) : libMode === 'all' ? all.filter(typeOk) : [];
+  const itemPool = () => [...lib.all('item'), ...(() => { const t = Q.equipmentTables(lib); return [t.weapons, t.armor, t.gear, t.tools, t.packs].flatMap((m) => [...(m?.values() || [])]).map((r) => ({ name: r.name, type: 'gear' })); })()];
   const draw = (el) => {
     el.querySelector('#snItems').innerHTML = items.length ? items.map((x, i) => `<div class="sn-row"><span class="grow">${esc(x.name)}</span><input type="number" min="1" value="${x.qty}" data-qty="${i}" aria-label="How many"><button type="button" class="sm" data-rmi="${i}" aria-label="Remove">✕</button></div>`).join('') : '<p class="small muted">No items.</p>';
-    el.querySelector('#snExtra').innerHTML = extra.length ? extra.map((e, i) => `<button type="button" class="pill" data-rme="${i}">${esc(e.name)} <span class="muted small">${esc(e.type)}</span> <span class="x">×</span></button>`).join('') : '<span class="small muted">None.</span>';
+    el.querySelectorAll('[data-lm]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lm === libMode)));
+    el.querySelector('#snLibBody').hidden = libMode === 'none';
+    el.querySelector('#snPick').hidden = libMode !== 'pick';
+    el.querySelector('#snBooks').hidden = libMode !== 'books';
+    el.querySelector('#snPicked').innerHTML = picked.size ? [...picked.values()].map((e) => `<button type="button" class="pill sm" data-rme="${esc(e.id)}">${esc(e.name)} <span class="muted">${esc(e.type)}</span> <span class="x">×</span></button>`).join('') : '';
+    const n = chosen();
+    const by = {}; for (const e of n) by[e.type] = (by[e.type] || 0) + 1;
+    el.querySelector('#snCount').innerHTML = libMode === 'none' ? '' : `<b>${n.length}</b> library entr${n.length === 1 ? 'y' : 'ies'}${n.length ? ': ' + esc(TYPES.filter(([t]) => by[t]).map(([t, l]) => `${by[t]} ${l.toLowerCase()}`).join(', ')) : ''}${n.length > 1500 ? ' <span class="small muted">(a big send: a few MB, encrypted)</span>' : ''}`;
   };
+  const searchItems = (el) => { const q = fold(el.querySelector('#snQ').value.trim()); hits = q.length < 2 ? [] : itemPool().filter((e) => fold(e.name).includes(q)).slice(0, 12);
+    el.querySelector('#snHits').innerHTML = hits.map((e, i) => `<button type="button" data-hit="${i}"><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.type === 'gear' ? 'equipment' : 'magic item')}${e.fields?.Rarity ? ' · ' + esc(e.fields.Rarity) : ''}</span></span><span>Add</span></button>`).join(''); };
+  const searchLib = (el) => { const q = fold(el.querySelector('#snLQ').value.trim()); libHits = all.filter((e) => typeOk(e) && (!q || fold(e.name).includes(q))); const shown = q.length >= 2 || types.size ? libHits.slice(0, 30) : [];
+    el.querySelector('#snLHits').innerHTML = shown.map((e, i) => `<button type="button" data-lhit="${i}" ${picked.has(e.id) ? 'disabled' : ''}><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.type)}${e.source ? ' · ' + esc(e.source) : ''}</span></span><span>${picked.has(e.id) ? 'Added' : 'Add'}</span></button>`).join('')
+      + (libHits.length > 1 && (q.length >= 2 || types.size) ? `<button type="button" data-lall><span>Add all <b>${libHits.length}</b> that match</span></button>` : ''); };
   const v = await ask('Send to a player', `<p class="small muted">Arrives on their sheet next time it's online and synced, once, on whichever of their devices gets it first. Locked with the party password in GitHub.</p>
-    <label>To <select id="snWho">${chars.map((c) => `<option value="${esc(c.id)}" ${c.id === who ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-    <label>Note <textarea id="snNote" rows="3" placeholder="e.g. You find a map tucked in the book"></textarea></label>
+    <label>To <select id="snWho">${people.map((m) => `<option value="${esc(m.id)}" ${m.id === who ? 'selected' : ''}>${esc(m.name)} · ${m.code}</option>`).join('')}</select></label>
+    <label class="small">or their character code <input id="snCode" placeholder="e.g. ${people[0].code}" maxlength="7" style="width:110px;text-transform:uppercase"></label>
+    <label>Note <textarea id="snNote" rows="2" placeholder="e.g. You find a map tucked in the book"></textarea></label>
     <div class="cat">Items</div><div id="snItems"></div>
+    <input id="snQ" type="search" placeholder="Find an item to give" aria-label="Find an item"><div id="snHits" class="choice"></div>
+    <details class="opt"><summary>An item that isn't in your database</summary><label>Name <input id="snOwn"></label><label>Description <textarea id="snOwnD" rows="2"></textarea></label><button type="button" data-own>Add it</button></details>
     <label class="row small">Gold <input id="snGp" type="number" min="0" step="1" value="0" style="width:90px"> gp</label>
-    <div class="cat">Library entries for this player only</div><div id="snExtra" class="row wrap"></div>
-    <div class="seg" id="snMode"><button type="button" data-mode="item" aria-pressed="true">Find an item</button><button type="button" data-mode="entry" aria-pressed="false">Find a feat, spell, stat block…</button></div>
-    <input id="snQ" type="search" placeholder="Search your database" aria-label="Search"><div id="snHits" class="choice"></div>
-    <details class="opt"><summary>An item that isn't in your database</summary><label>Name <input id="snOwn"></label><label>Description <textarea id="snOwnD" rows="2"></textarea></label><button type="button" data-own>Add it</button></details>`,
+    <div class="cat">Library</div>
+    <div class="seg">${[['none', 'Nothing'], ['pick', 'Picked entries'], ['books', 'Whole books'], ['all', 'Everything']].map(([k, l]) => `<button type="button" data-lm="${k}">${l}</button>`).join('')}</div>
+    <div id="snLibBody" hidden>
+      <div class="row wrap sn-types">${TYPES.map(([t, l]) => `<button type="button" class="sm" data-ty="${t}" aria-pressed="false">${l}</button>`).join('')}<span class="small muted">none ticked = every type</span></div>
+      <div id="snPick"><input id="snLQ" type="search" placeholder="Search your database" aria-label="Search the library"><div id="snLHits" class="choice"></div><div id="snPicked" class="row wrap"></div></div>
+      <div id="snBooks" class="choice">${bookList.map((b) => `<label class="row"><input type="checkbox" data-bk="${esc(b.source)}"> <span class="grow">${esc(b.source)}</span> <span class="small muted num">${b.player + b.monsters}</span></label>`).join('')}</div>
+    </div>
+    <p class="small" id="snCount"></p>`,
   [{ label: 'Cancel', value: null }, { label: 'Send', value: 'ok', kind: 'primary' }], {
     onOpen: (el) => {
       draw(el);
-      const search = () => { const q = fold(el.querySelector('#snQ').value.trim()); hits = q.length < 2 ? [] : pool().filter((e) => fold(e.name).includes(q)).slice(0, 12);
-        el.querySelector('#snHits').innerHTML = hits.map((e, i) => `<button type="button" data-hit="${i}"><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.type === 'gear' ? 'equipment' : e.type)}${e.fields?.Rarity ? ' · ' + esc(e.fields.Rarity) : ''}${e.source ? ' · ' + esc(e.source) : ''}</span></span><span>Add</span></button>`).join(''); };
-      el.querySelector('#snQ').addEventListener('input', search);
-      el.addEventListener('change', (e) => { if (e.target.id === 'snWho') who = e.target.value; if (e.target.dataset.qty) items[+e.target.dataset.qty].qty = Math.max(1, +e.target.value || 1); });
+      el.querySelector('#snQ').addEventListener('input', () => searchItems(el));
+      el.querySelector('#snLQ').addEventListener('input', () => searchLib(el));
+      el.querySelector('#snCode').addEventListener('input', (e) => { const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); const m = c.length === 6 && people.find((x) => x.code.replace('-', '') === c); if (m) { who = m.id; el.querySelector('#snWho').value = m.id; e.target.style.borderColor = 'var(--ok)'; } else e.target.style.borderColor = ''; });
+      el.addEventListener('change', (e) => {
+        if (e.target.id === 'snWho') who = e.target.value;
+        if (e.target.dataset.qty) items[+e.target.dataset.qty].qty = Math.max(1, +e.target.value || 1);
+        if (e.target.dataset.bk !== undefined) { if (e.target.checked) books.add(e.target.dataset.bk); else books.delete(e.target.dataset.bk); draw(el); }
+      });
       el.addEventListener('click', (e) => {
-        const m = e.target.closest('[data-mode]'); if (m) { mode = m.dataset.mode; el.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === m))); search(); return; }
-        const h = e.target.closest('[data-hit]'); if (h) { const x = hits[+h.dataset.hit]; if (mode === 'item') items.push({ name: x.name, qty: 1, ...(x.type === 'item' ? { entry: x.name, id: x.id } : {}) }); else if (!extra.some((y) => y.id === x.id)) extra.push(x); draw(el); return; }
+        const lm = e.target.closest('[data-lm]'); if (lm) { libMode = lm.dataset.lm; draw(el); return; }
+        const ty = e.target.closest('[data-ty]'); if (ty) { const t = ty.dataset.ty; if (types.has(t)) types.delete(t); else types.add(t); ty.setAttribute('aria-pressed', String(types.has(t))); searchLib(el); draw(el); return; }
+        const h = e.target.closest('[data-hit]'); if (h) { const x = hits[+h.dataset.hit]; items.push({ name: x.name, qty: 1, ...(x.type === 'item' ? { entry: x.name, id: x.id } : {}) }); draw(el); return; }
+        const lh = e.target.closest('[data-lhit]'); if (lh) { const x = libHits[+lh.dataset.lhit]; picked.set(x.id, x); searchLib(el); draw(el); return; }
+        if (e.target.closest('[data-lall]')) { for (const x of libHits) picked.set(x.id, x); searchLib(el); draw(el); return; }
         if (e.target.closest('[data-own]')) { const n = el.querySelector('#snOwn').value.trim(); if (!n) return; items.push({ name: n, qty: 1, notes: el.querySelector('#snOwnD').value.trim() }); el.querySelector('#snOwn').value = ''; el.querySelector('#snOwnD').value = ''; draw(el); return; }
         const ri = e.target.closest('[data-rmi]'); if (ri) { items.splice(+ri.dataset.rmi, 1); draw(el); return; }
-        const re = e.target.closest('[data-rme]'); if (re) { extra.splice(+re.dataset.rme, 1); draw(el); }
+        const re = e.target.closest('[data-rme]'); if (re) { picked.delete(re.dataset.rme); searchLib(el); draw(el); }
       });
     },
   });
   if (v !== 'ok') return;
   const note = $('#snNote').value, gp = Math.max(0, +$('#snGp').value || 0);
-  if (!note.trim() && !items.length && !gp && !extra.length) { toast('Nothing to send', 'warn'); return; }
-  const c = state.chars.find((x) => x.id === who);
   // The database entries the items come from go too, so the player's sheet can show them.
-  const entries = [...extra, ...items.filter((x) => x.id).map((x) => lib.byId(x.id)).filter(Boolean)];
+  const entries = [...new Map([...chosen(), ...items.filter((x) => x.id).map((x) => lib.byId(x.id)).filter(Boolean)].map((e) => [e.id, e])).values()];
+  if (!note.trim() && !items.length && !gp && !entries.length) { toast('Nothing to send', 'warn'); return; }
+  const to = people.find((m) => m.id === who);
+  toast('Encrypting and sending…', '', 3000);
   try {
-    const ok = await updateInbox(c, (inbox) => N.addMessage(inbox, { note, gp, from: 'DM', items: items.map(({ id, ...x }) => x), entries }).inbox);
-    if (ok) toast(`Sent to ${c.name}. It arrives when their sheet next syncs.`, '', 5000);
+    const ok = await updateInbox({ id: to.id, name: to.name }, (inbox) => N.addMessage(inbox, { note, gp, from: 'DM', items: items.map(({ id, ...x }) => x), entries }).inbox);
+    if (ok) toast(`Sent to ${esc(to.name)} (${to.code})${entries.length ? `: ${entries.length} library entries` : ''}. It arrives when their sheet next syncs.`, '', 5000);
   } catch (err) { await ask('Couldn’t send', `<p>${esc(err.message)}</p>`); }
 }
 
@@ -4044,6 +4192,7 @@ async function newCharacterDialog() {
   const c = B.startCharacter({ name: $('#ncName').value.trim() || 'New character', player: $('#ncPlayer').value.trim() });
   state.char = c; await persist();
   state.tab = 'features'; $('#main').style.display = ''; render();
+  toast(`${esc(c.name)}'s character code: ${codeOf(c.id)}. Give it to your DM: it stays the same if the name changes (Menu shows it).`, '', 9000);
   if (state.dm || books) await sourcesDialog({ fresh: true });
   // The basics, step by step; spells, feats, Expertise and the like are flagged on the sheet to do in any order.
   await resolveAll({ kinds: ['class0', 'subclass', 'background', 'species', 'abilities', 'languages', 'skills', 'tools', 'equipment', 'castability'], onBack: () => sourcesDialog({ fresh: true }) });
@@ -4438,6 +4587,7 @@ async function boot() {
   state.dm = !!(await Store.getMeta('dmMode'));
   state.sync = (await Store.getMeta('sync')) || null;
   state.booksPwSet = !!(await Store.getMeta('booksLock'));
+  state.party = (await Store.getMeta('party')) || PI.emptyParty();
   state.partyCache = (await Store.getMeta('partyCache')) || {};
   try { if (localStorage.getItem('elarun.sheet.party') === '1' || (localStorage.getItem('elarun.sheet.party') === null && matchMedia('(min-width: 1400px)').matches)) document.body.classList.add('party-open'); } catch { /* blocked */ }
   state.chars = await Store.characters();

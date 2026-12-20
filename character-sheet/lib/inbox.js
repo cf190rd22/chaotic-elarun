@@ -39,8 +39,16 @@ const newId = () => 'g-' + Date.now().toString(36) + Math.random().toString(36).
 
 /** A send: { note, items: [{ name, entry?, qty, notes? }], gp, entries: [library entries] }. Newest last. */
 export function addMessage(inbox, { note = '', items = [], gp = 0, entries = [], from = '' } = {}) {
-  const msg = { id: newId(), at: new Date().toISOString(), from, note: String(note || '').trim(), items: items.filter((x) => x && x.name).map((x) => ({ ...x, qty: Math.max(1, +x.qty || 1) })), gp: +gp || 0, entries };
-  return { inbox: { ...inbox, messages: [...(inbox.messages || []), msg].slice(-KEEP) }, message: msg };
+  // Library entries go into the player's library part (once, however many sends), the send just names them.
+  const msg = { id: newId(), at: new Date().toISOString(), from, note: String(note || '').trim(), items: items.filter((x) => x && x.name).map((x) => ({ ...x, qty: Math.max(1, +x.qty || 1) })), gp: +gp || 0,
+    entryCount: entries.length, entryNames: entries.slice(0, 20).map((e) => e.name) };
+  const base = entries.length ? addLibrary(inbox, entries) : inbox;
+  return { inbox: { ...base, messages: [...(base.messages || []), msg].slice(-KEEP) }, message: msg };
+}
+
+/** Library entries added to the player's library part (same entry: the newer copy). */
+export function addLibrary(inbox, entries, at = new Date().toISOString()) {
+  return { ...inbox, library: { entries: mergeLibrary(inbox.library?.entries, entries) }, libraryAt: at };
 }
 
 /** The player's library for this character, replaced by the DM's newer one. */
@@ -57,7 +65,7 @@ export function takeMessages(c, lib, inbox) {
   let next = c;
   const entries = [];
   for (const m of todo) {
-    entries.push(...(m.entries || []));
+    entries.push(...(m.entries || []));   // older sends carried their entries themselves
     for (const it of m.items || []) next = addItem(next, lib, { name: it.name, qty: it.qty, ...(it.entry ? { entry: it.entry } : {}), ...(it.notes ? { notes: it.notes } : {}), from: 'DM' }).character;
     if (m.gp) next = addGold(next, m.gp).character;
     done.add(m.id);

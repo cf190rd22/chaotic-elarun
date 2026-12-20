@@ -153,6 +153,7 @@ async function handleEvents(events) {
     else if (e.type === 'revived') toast(e.reason === 'natural 20' ? 'Natural 20: back up with 1 HP!' : 'Back on your feet', '', 4000);
     else if (e.type === 'dead') await ask('Dead', `<p>${esc(state.char.name)} has died (${esc(e.reason)}).</p><p class="muted">Undo with History if this was a mistake.</p>`);
     else if (e.type === 'unequipped') toast(`Took off ${esc(e.name)}`);
+    else if (e.type === 'acCalc') toast('Armour changed: Armor Class now worked out from what you wear');
     else if (e.type === 'usedUp') toast(`${esc(e.name)}: none left`);
     else if (e.type === 'hitDie') toast(`Hit die d${e.die}: rolled ${e.roll}, healed ${e.healed}`);
     else if (e.type === 'concentrationSave') await concentrationCheck(e);
@@ -682,14 +683,15 @@ function quickStatsHtml() {
       <button class="qc sr" data-act="shortRest"><span class="v">⌛</span><span class="l">SR</span></button>
       <button class="qc lr" data-act="longRest"><span class="v">☾</span><span class="l">LR</span></button>
     </div>
-    <div class="qs2"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign(D.pb)}</span></div>${classDieHtml()}</div>
+    <div class="qs2${classDieHtml() ? ' qs3' : ''}"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign(D.pb)}</span></div><button class="qc" data-act="attacksSet" title="Attacks per Attack action (Extra Attack). Tap to change."><span class="l">Attacks</span><span class="v num">${D.attacksPerAction}</span></button>${classDieHtml()}</div>
     <div class="qs-btns">
-      <button data-act="advCycle" class="${rm ? 'on-' + rm : ''}" title="Cycle: Advantage → Disadvantage → none. Stays on until changed or End battle."><span class="i">${rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕'}</span><span class="l">${rm === 'adv' ? 'Adv' : rm === 'dis' ? 'Disadv' : 'Adv'}</span></button>
+      <button data-act="advCycle" class="${rm ? 'on-' + rm : ''}" title="Cycle: Advantage → Disadvantage → none. Stays on until changed or End battle."><span class="i">${rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕\uFE0E'}</span><span class="l">${rm === 'adv' ? 'Adv' : rm === 'dis' ? 'Disadv' : 'Adv'}</span></button>
       <button data-act="newTurn" title="New turn: switch off modes that last a turn"><span class="i">⟳</span><span class="l">Turn</span></button>
-      <button data-act="endBattle" title="End battle: clears AC / Speed / Save DC adjustments, modes and Adv / Disadv"><span class="i">⚔</span><span class="l">Battle</span></button>
+      <button data-act="endBattle" title="End battle: clears AC / Speed / Save DC adjustments, modes and Adv / Disadv"><span class="i">⚔\uFE0E</span><span class="l">Battle</span></button>
       <button data-act="dice" title="Dice roller"><span class="i">⬡</span><span class="l">Dice</span></button>
     </div>
     ${conditionsHtml(conds)}
+    ${D.effects?.length ? `<ul class="fx-notes">${D.effects.map((x) => `<li>${esc(x)}</li>`).join('')}${D.attackAd && D.attackAd.x !== 'none' ? `<li><b>Your attack rolls: ${D.attackAd.x === 'adv' ? 'Advantage' : 'Disadvantage'}</b> (${esc(D.attackAd.why.join(', '))}), rolled that way</li>` : ''}</ul>` : ''}
     ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
     ${p.dead ? '<div class="pill warn">Dead</div>' : p.stable && hp === 0 ? '<div class="pill">Stable at 0 HP</div>' : ''}
     ${(p.activeModes || []).length ? `<div class="qs-modes">${p.activeModes.map((k) => { const m = A.actionPrefs(CL()).modes[k] || {}; const got = p.modeValues?.[k] || {}; const bits = MODE_F.map(([f, l]) => { const n = got[f] != null ? +got[f] : A.isModeDie(m[f]) ? 0 : +m[f] || 0; return n ? `${l} ${sign(n)}` : ''; }).filter(Boolean).join(', '); return `<button class="pill qs-mode" data-act="aMode" data-key="${esc(k)}" title="Tap to switch off">⚡ ${esc(m.label || k)}${bits ? ` <span class="num">${esc(bits)}</span>` : ''} <span aria-hidden="true">✕</span></button>`; }).join('')}</div>` : ''}
@@ -1274,11 +1276,15 @@ function statsHtml() {
   const locked = !!c.locked;
   // As the old sheet: no rolling from these rows (the DICE box in Quick stats rolls). A and D mark a save or skill as
   // having Advantage or Disadvantage (from a feature, an item, a spell); the bonus shows green or red.
-  const marks = c.adMarks || {};
-  const ad = (k) => locked ? `<span class="ad${marks[k] === 'adv' ? ' on-a' : ''}" title="Locked">A</span><span class="ad${marks[k] === 'dis' ? ' on-d' : ''}" title="Locked">D</span>` : `<button class="ad${marks[k] === 'adv' ? ' on-a' : ''}" data-act="adMark" data-k="${esc(k)}" data-x="adv" aria-pressed="${marks[k] === 'adv'}" title="Has Advantage">A</button><button class="ad${marks[k] === 'dis' ? ' on-d' : ''}" data-act="adMark" data-k="${esc(k)}" data-x="dis" aria-pressed="${marks[k] === 'dis'}" title="Has Disadvantage">D</button>`;
-  const bcls = (k) => (marks[k] === 'adv' ? ' adv' : marks[k] === 'dis' ? ' dis' : '');
+  // Your own marks first; otherwise what armour and conditions do (auto: dotted, with the reason on hover / tap of i).
+  const own = c.adMarks || {}, auto = D.autoAd || {};
+  const marks = Object.fromEntries([...new Set([...Object.keys(own), ...Object.keys(auto)])].map((k) => [k, own[k] || (auto[k] && auto[k].x !== 'none' ? auto[k].x : null)]));
+  const why = (k) => (!own[k] && auto[k] ? auto[k].why.join(', ') : '');
+  const ad0 = (k) => locked ? `<span class="ad${marks[k] === 'adv' ? ' on-a' : ''}" title="Locked">A</span><span class="ad${marks[k] === 'dis' ? ' on-d' : ''}" title="Locked">D</span>` : `<button class="ad${marks[k] === 'adv' ? ' on-a' : ''}" data-act="adMark" data-k="${esc(k)}" data-x="adv" aria-pressed="${marks[k] === 'adv'}" title="Has Advantage">A</button><button class="ad${marks[k] === 'dis' ? ' on-d' : ''}" data-act="adMark" data-k="${esc(k)}" data-x="dis" aria-pressed="${marks[k] === 'dis'}" title="Has Disadvantage">D</button>`;
+  const ad = (k) => { const h = ad0(k); return why(k) ? `<span class="ad-auto" title="${esc(why(k))}">${h}</span>` : h; };
+  const bcls = (k) => (marks[k] === 'adv' ? ' adv' : marks[k] === 'dis' || marks[k] === 'fail' ? ' dis' : '');
   const abil = `<div class="card"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">🔒</span>' : ''}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join('')}</div></div>`;
-  const saves = `<div class="card"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}">${sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
+  const saves = `<div class="card"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
   const skills = `<div class="card"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: tap 🔒 at the top to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
@@ -1287,8 +1293,8 @@ function statsHtml() {
   const casting = clsCast.map((x) => { const same = featCast.filter((f) => f.dc === x.dc && f.attack === x.attack); return `<dt>${esc(x.cls)}</dt><dd>spell DC ${x.dc} · attack ${sign(x.attack)} · ${x.ability || '?'}${same.length ? `<br><span class="small muted">also ${esc(same.map((f) => f.cls).join(', '))}</span>` : ''}</dd>`; }).join('')
     + (() => { const own = featCast.filter((f) => !clsCast.some((x) => x.dc === f.dc && x.attack === f.attack)); return own.length ? `<dt>Feat spells</dt><dd>${own.map((f) => `${esc(f.cls)}: DC ${f.dc} · attack ${sign(f.attack)} · ${f.ability || '?'}`).join('<br>')}</dd>` : ''; })();
   const masteries = D.masteries || (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || '')).map((f) => f.name);
-  const other = `<div class="card"><h3><span class="grow">Senses and proficiencies</span>${locked ? '' : '<button data-act="profEdit">✎ Edit</button>'}</h3><dl class="kv">
-    <dt>Passive Perception</dt><dd class="num">${pv.Perception}</dd><dt>Passive Insight</dt><dd class="num">${pv.Insight}</dd><dt>Passive Investigation</dt><dd class="num">${pv.Investigation}</dd>
+  const other = `<div class="card"><h3><span class="grow">Senses and proficiencies</span>${locked ? '' : '<button data-act="profEdit">✎ Edit</button>'}</h3>
+    <div class="pv3">${[['Perception', pv.Perception], ['Insight', pv.Insight], ['Investigation', pv.Investigation]].map(([k, v]) => `<div class="qc"><span class="l">Passive ${k}</span><span class="v num">${v}</span></div>`).join('')}</div><dl class="kv">
     ${casting}
     ${pr.armor?.length ? `<dt>Armour</dt><dd>${esc(pr.armor.join(', '))}</dd>` : ''}${pr.weapons?.length ? `<dt>Weapons</dt><dd>${esc(pr.weapons.join(', '))}</dd>` : ''}
     ${masteries.length ? `<dt>Weapon Mastery</dt><dd>${esc(masteries.join(', '))}</dd>` : ''}
@@ -1339,7 +1345,10 @@ function spellTotalsHtml(list, limits, left) {
   const sl = (l, n) => `<b class="${l ? 'teal' : 'amber'}">${l}/${n}</b>`;
   const slots = D.slots.map((n, k) => `<span class="st-slot"><span>${ordinal(k + 1)}</span> ${sl(left.regular[k], n)}</span>`).join('') + (left.pact ? `<span class="st-slot"><span>Pact ${ordinal(left.pact.level)}</span> ${sl(left.pact.left, left.pact.count)}</span>` : '');
   const totalSlots = D.slots.reduce((a, b) => a + b, 0) + (left.pact?.count || 0), totalLeft = left.regular.reduce((a, b) => a + b, 0) + (left.pact?.left || 0);
-  return `<details class="sp-tot"><summary><span class="st-i">∑</span><span>Totals</span></summary><div class="st-pop">${cls}
+  // Room to prepare more (or too many): the button lights up, and says how many.
+  const room = D.casting.reduce((t, x) => { const l = limits[x.cls] || {}, n = prepCounts(list, x.cls); return t + Math.max(0, (l.cantrips ?? 0) - n.cantrips) + Math.max(0, (l.prepared ?? 0) - n.prepared); }, 0);
+  const over = D.casting.some((x) => { const l = limits[x.cls] || {}, n = prepCounts(list, x.cls); return (l.cantrips != null && n.cantrips > l.cantrips) || (l.prepared != null && n.prepared > l.prepared); });
+  return `<details class="sp-tot${room ? ' room' : ''}${over ? ' over' : ''}"><summary title="${room ? `You can add ${room} more` : over ? 'More than you can prepare' : 'Totals'}"><span class="st-i">∑</span><span>Totals</span>${room ? `<b class="st-room">+${room}</b>` : over ? '<b class="st-room">!</b>' : ''}</summary><div class="st-pop">${cls}
     ${always ? `<div class="st-row"><div class="st-h t">Subclass / always prepared</div><div class="st-v">Spells: <b class="teal">${always}</b></div></div>` : ''}
     ${oc || os ? `<div class="st-row"><div class="st-h p">Species / Feat / Item / Other</div><div class="st-v">${oc ? `Cantrips: <b class="teal">${oc}</b> ` : ''}${os ? `<span>Spells: <b class="teal">${os}</b></span>` : ''}</div></div>` : ''}
     ${totalSlots ? `<div class="st-row"><div class="st-h">Spell slots · ${totalLeft} of ${totalSlots} left</div><div class="st-v st-slots">${slots}</div></div>` : ''}</div></details>`;
@@ -1421,7 +1430,7 @@ function spellsHtml() {
   const land = c.play?.landType, landOpen = state.folds?.land ?? !land;
   const landHtml = needsLand(c, LB()) ? `<details class="sp-land${land ? '' : ' need'}" data-fold="land"${landOpen ? ' open' : ''}><summary><span class="sp-land-t">🌿 Land: <b>${land ? cap1(land) : 'choose one'}</b> <span class="small muted">(Circle Spells, choose after each Long Rest)</span></span><span class="muted chev">▸</span></summary><div class="seg">${LAND_TYPES.map((t) => `<button type="button" data-act="land" data-land="${t}" aria-pressed="${land === t}">${cap1(t)}</button>`).join('')}</div></details>` : '';
   const rule = showAll ? '<p class="small muted sp-rule">2024 rules: Clerics, Druids, Paladins and Wizards can change their prepared spells after a Long Rest; Bards, Rangers, Sorcerers and Warlocks swap one when they gain a level. + adds a spell, ⇄ swaps it in for one of yours when your list is full.</p>' : '';
-  return `${castCardHtml()}<div class="card sp-card">${tools}${landHtml}${counts ? `<div class="sp-head">${counts}</div>` : ''}${pact}${rule}${groups || '<p class="muted">No spells here.</p>'}</div>`;
+  return `${castCardHtml()}<div class="card sp-card">${tools}${landHtml}${pact}${rule}${groups || '<p class="muted">No spells here.</p>'}</div>`;
 }
 
 /** The Effect column of the spells table, as the old sheet: damage or healing dice (tap to roll) or the effect. */
@@ -1477,7 +1486,7 @@ function featuresHtml() {
   const c = state.char, blocks = [];
   // Choices made for a feature (Fighting Style, Weapon Mastery…) show on its row in amber, as the old sheet.
   const own = new Map();
-  for (const f of c.custom?.features || []) { const g = f.group || 'Your own features'; if (!own.has(g)) own.set(g, []); own.get(g).push({ name: f.name, text: f.text || f.description || '' }); }
+  for (const f of c.custom?.features || []) { const g = f.group || 'Your own features'; if (!own.has(g)) own.set(g, []); own.get(g).push({ name: f.name, text: f.text || f.description || '', level: f.level || null }); }
   const used = new Set();
   const row = (title, src) => (f) => {
     const ch = own.get(f.name) || own.get(cleanName(f.name));
@@ -1500,7 +1509,7 @@ function featuresHtml() {
     const open = state.folds?.['ftg:' + k.cls] !== false;
     return `<details class="ft-grp" data-fold="ftg:${esc(k.cls)}"${open ? ' open' : ''}><summary>${esc(k.cls)}${k.subclass ? ` · ${esc(k.subclass)}` : ''} <span class="muted">${k.level}</span></summary>
       ${ce ? rows(`${k.cls} ${k.level}`, k.cls, featuresUpTo(ce, k.level)) : missingNote(k.cls)}
-      ${k.subclass ? `<div class="ft-sub">${esc(k.subclass)}</div>${se ? rows(k.subclass, k.subclass, featuresUpTo(se, k.level)) : missingNote(k.subclass)}` : ''}</details>`;
+      ${k.subclass ? `<div class="ft-sub">${esc(k.subclass)}</div>${se ? rows(k.subclass, k.subclass, featuresUpTo(se, k.level)) : own.has(k.subclass) ? (used.add(k.subclass), `<p class="small muted ft-miss">Not in your database yet: features from the old sheet.</p>${rows(k.subclass, 'Old sheet', own.get(k.subclass))}`) : missingNote(k.subclass)}` : ''}</details>`;
   }).join('');
   blocks.push(section('Class & subclass features', cls, 'class'));
 
@@ -1635,10 +1644,10 @@ async function onClick(ev) {
     case 'aWeapon': return addItemDialog({ cat: 'weapon', equip: true, title: 'Add a weapon' });
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
-    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const t = rollTest(`${r.name}`, r.hit.attack); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
+    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const t = rollTest(`${r.name}`, r.hit.attack, D.attackAd?.x === 'none' ? null : D.attackAd?.x || null); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
     case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const { effects } = A.spellEffect(e, D.totalLevel, cast ? D.mods[cast.ability] : 0); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'aDmg': { const r = actRow(el.dataset.key); return r && rollEffect(r, +el.dataset.i); }
-    case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v); return;
+    case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, D.attackAd?.x === 'none' ? null : D.attackAd?.x || null); return;
     case 'characters': return openCharacters();
     case 'loadLib': return loadLibrary();
     case 'dmLoad': return loadLibrary();   // the picker opens straight from the tap (phones block it otherwise)
@@ -1666,7 +1675,7 @@ async function onClick(ev) {
       if (el.dataset.keep === 'calc') next.acBonuses = (next.acBonuses || []).filter((b) => b.manual);
       return apply({ character: next, events: [] }, { snapshot: 'Before Armor Class check' });
     }
-    case 'atkRoll': { const a = D.attacks.find((x) => x.key === el.dataset.key); if (a) { const r = rollTest(`${a.name} attack`, a.attack); if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
+    case 'atkRoll': { const a = D.attacks.find((x) => x.key === el.dataset.key); if (a) { const r = rollTest(`${a.name} attack`, a.attack, D.attackAd?.x === 'none' ? null : D.attackAd?.x || null); if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
     case 'dmgRoll': {
       const a = D.attacks.find((x) => x.key === el.dataset.key); if (!a) return;
       const crit = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name) ? true : false;
@@ -1711,7 +1720,14 @@ async function onClick(ev) {
     case 'exh': { const n = +el.dataset.n; return apply(P.setExhaustion(CL(), n === D.exhaustion ? n - 1 : n)); }
     case 'insp': return apply(P.setInspiration(CL(), !CL().play?.inspiration));
     case 'endConc': return apply(P.setConcentration(CL(), null)).then(() => toast('Concentration ended'));
-    case 'rollInit': rollTest('Initiative', D.initiative, CL().play?.initAdv ? 'adv' : null); return;
+    case 'attacksSet': {
+      let n = ''; const v = await ask('Attacks per Attack action', `<label>Attacks <input id="atkN" type="number" min="1" max="8" inputmode="numeric" value="${D.attacksPerAction}" style="width:80px"></label><p class="small muted">From your features: <b>${D.autoAttacks}</b>${D.autoAttacks > 1 ? ' (Extra Attack)' : ''}. Set another number if a feature the sheet can't read gives more.</p>`,
+        [{ label: 'Use features', value: 'auto' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], { onOpen: (b) => { const i = b.querySelector('#atkN'); n = i.value; i.addEventListener('input', () => { n = i.value; }); } });
+      if (v === 'auto') return apply({ character: { ...CL(), attacksPerAction: null }, events: [] });
+      if (v === 'save') return apply({ character: { ...CL(), attacksPerAction: Math.max(1, Math.min(8, +n || 1)) === D.autoAttacks ? null : Math.max(1, Math.min(8, +n || 1)) }, events: [] });
+      return;
+    }
+    case 'rollInit': { const a = [CL().play?.initAdv ? 'adv' : null, D.initAd && D.initAd.x !== 'none' ? D.initAd.x : null].filter(Boolean); rollTest('Initiative', D.initiative, a.length === 2 && a[0] !== a[1] ? null : a[0] || null); return; }
     case 'check': rollTest(`${ABILITY_NAMES[el.dataset.ab]} check`, D.mods[el.dataset.ab] + D.d20Penalty); return;
     case 'save': rollTest(`${ABILITY_NAMES[el.dataset.ab]} save`, D.saves[el.dataset.ab].bonus, el.dataset.x || null); return;
     case 'skill': rollTest(el.dataset.skill, D.skills[el.dataset.skill].bonus, el.dataset.x || null); return;
@@ -1939,6 +1955,7 @@ function slotChooser(s, rows, hint, warn) {
   });
 }
 async function castDialog(i) {
+  if (D.cantCast && (await ask('Can’t cast in this armour', `<p>${esc(D.effects.find((x) => /^Untrained/.test(x)) || 'You’re untrained with the armour you wear: you can’t cast spells.')}</p>`, [{ label: 'Cancel', value: null }, { label: 'Cast anyway (DM says so)', value: 'go' }])) !== 'go') return;
   const s = characterSpells(CL(), LB()).find((x) => x.index === i);
   if (!s) return;
   if (s.level === 0) return apply(P.castSpell(CL(), LB(), i, {}));
@@ -2135,7 +2152,7 @@ async function openMenu() {
     <button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? '' : 'disabled'}>Level down</button>
     <button type="button" data-m="abilities" ${state.char ? '' : 'disabled'}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ''}</button>
     <button type="button" data-m="import">Open a file from your DM <span class="muted small">(or an old sheet's file)</span></button>
-    <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${state.char.sourcesLocked ? ', locked' : ''}` : 'all'})</span></button>
+    <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${(state.char.sourcesLock || state.char.sourcesLocked) ? ', locked' : ''}` : 'all'})</span></button>
     <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
     <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
     <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || 'off')})</span></button>
@@ -2189,9 +2206,48 @@ async function openMenu() {
  * Which books a character's choices come from (classes, subclasses, species, backgrounds, feats, spells, items).
  * The DM can lock the list; a player then sees it but can't change it. null = every book in the library.
  */
+/** A salted SHA-256 of a password, for the books lock (the password itself is never stored). */
+async function pwHash(pw, salt) {
+  const data = new TextEncoder().encode(`${salt}:${pw}`);
+  if (globalThis.crypto?.subtle) { try { const buf = await crypto.subtle.digest('SHA-256', data); return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join(''); } catch { /* not a secure page: below */ } }
+  return sha256Hex(data);
+}
+/** SHA-256 in plain JavaScript, for a page opened as a file where Web Crypto isn't offered. */
+function sha256Hex(bytes) {
+  const K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  const len = bytes.length, total = Math.ceil((len + 9) / 64) * 64, m = new Uint8Array(total);
+  m.set(bytes); m[len] = 0x80; const dv = new DataView(m.buffer); dv.setUint32(total - 4, len * 8); dv.setUint32(total - 8, Math.floor(len / 0x20000000));
+  const r = (x, n) => (x >>> n) | (x << (32 - n)), w = new Uint32Array(64);
+  for (let o = 0; o < total; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) { const a = w[i - 15], b = w[i - 2]; w[i] = (w[i - 16] + (r(a, 7) ^ r(a, 18) ^ (a >>> 3)) + w[i - 7] + (r(b, 17) ^ r(b, 19) ^ (b >>> 10))) >>> 0; }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0, t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    [a, b, c, d, e, f, g, h].forEach((v, i) => { H[i] = (H[i] + v) >>> 0; });
+  }
+  return H.map((v) => v.toString(16).padStart(8, '0')).join('');
+}
 async function sourcesDialog({ fresh = false } = {}) {
-  const c = CL(), lib = LB();
-  const locked = !!c.sourcesLocked && !state.dm;
+  let c = CL(); const lib = LB();
+  state.srcOpen = state.srcOpen || {};
+  // Locked with a password (set by the DM): the list only changes after the password is given.
+  if (c.sourcesLock && !state.srcOpen[c.id]) {
+    let pw = '';
+    const v = await ask('Books: locked', '<p>Your DM locked the books this character can use.</p><label>Password <input id="srcPw" type="password" autocomplete="off"></label>',
+      [{ label: 'Just look', value: 'look' }, { label: 'Cancel', value: null }, { label: 'Unlock', value: 'go', kind: 'primary' }],
+      { onOpen: (b) => { const i = b.querySelector('#srcPw'); i.focus(); i.addEventListener('input', () => { pw = i.value; }); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); b.closest('dialog').querySelector('#dlgBtns .primary')?.click(); } }); } });
+    if (!v) return;
+    if (v === 'go') {
+      if ((await pwHash(pw, c.sourcesLock.salt)) !== c.sourcesLock.hash) { toast('Wrong password', 'warn'); return; }
+      state.srcOpen[c.id] = true;
+    }
+  }
+  c = CL();
+  const locked = (!!c.sourcesLock && !state.srcOpen[c.id]) || (!!c.sourcesLocked && !c.sourcesLock && !state.dm);
   const types = ['class', 'subclass', 'species', 'background', 'feat', 'spell', 'item'];
   const count = new Map();
   for (const e of lib.all()) { if (!types.includes(e.type) || !e.source) continue; const k = e.source; const x = count.get(k) || { n: 0, kinds: new Set() }; x.n++; x.kinds.add(e.type); count.set(k, x); }
@@ -2203,7 +2259,7 @@ async function sourcesDialog({ fresh = false } = {}) {
   const v = await ask('Books this character can use', `${locked ? '<div class="banner">Locked by your DM. Ask them if you want another book.</div>' : `<p class="small muted">Only these books are offered when you level up, pick feats, spells and items, or build. ${state.dm ? 'Lock the list so the player can’t change it.' : ''}</p>`}
     ${locked ? '' : '<div class="row"><button type="button" data-src="all">All</button><button type="button" data-src="none">None</button><button type="button" data-src="phb">Player’s Handbook only</button></div>'}
     <div class="choice" id="srcList">${books.map(([k, x]) => `<label class="row"><input type="checkbox" data-book="${esc(k)}" ${on.has(fold(k)) ? 'checked' : ''} ${locked ? 'disabled' : ''}> <span class="grow">${esc(k)}${used.has(fold(k)) ? ' <span class="tag">in use</span>' : ''}<span class="small muted" style="display:block">${x.n} · ${[...x.kinds].map((t) => kindName[t]).join(', ')}</span></span></label>`).join('')}</div>
-    ${state.dm ? `<label class="row"><input type="checkbox" id="srcLock" ${c.sourcesLocked ? 'checked' : ''}> <b>Lock</b>: the player can't change this list</label>` : ''}`,
+    ${locked ? '' : `<div class="src-lock"><label>🔒 Lock with a password <span class="small muted">(${c.sourcesLock ? 'locked now: type a new one to change it' : 'for the DM: the player then can’t change this list'})</span><input id="srcPw2" type="password" autocomplete="new-password" placeholder="${c.sourcesLock ? 'Leave empty to keep the same password' : 'No lock'}"></label>${c.sourcesLock ? '<label class="row small"><input type="checkbox" id="srcUnlock"> Remove the lock</label>' : ''}</div>`}`,
   locked ? [{ label: 'Close', value: null }] : [{ label: fresh ? 'Skip' : 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
     onBody: (ev) => {
       const b = ev.target.closest('[data-src]'); if (!b) return;
@@ -2214,10 +2270,14 @@ async function sourcesDialog({ fresh = false } = {}) {
   const picked = [...document.querySelectorAll('#srcList [data-book]:checked')].map((x) => x.dataset.book);
   const next = JSON.parse(JSON.stringify(CL()));
   next.allowedSources = picked.length === books.length ? null : picked;
-  if (state.dm) next.sourcesLocked = !!$('#srcLock')?.checked;
+  const pw2 = $('#srcPw2')?.value || '';
+  delete next.sourcesLocked;   // the old DM-mode lock: replaced by the password
+  if ($('#srcUnlock')?.checked) delete next.sourcesLock;
+  else if (pw2) { const salt = Math.random().toString(36).slice(2, 10); next.sourcesLock = { salt, hash: await pwHash(pw2, salt) }; }
+  next.stamps = { ...(next.stamps || {}) };
   const lost = [...used].filter((u) => !picked.some((p) => fold(p) === u));
   await apply({ character: next, events: [] });
-  toast(`${next.allowedSources ? `${picked.length} book${picked.length === 1 ? '' : 's'}` : 'Every book'}${next.sourcesLocked ? ', locked' : ''}${lost.length ? '. Things already chosen from other books are kept.' : ''}`, '', 4500);
+  toast(`${next.allowedSources ? `${picked.length} book${picked.length === 1 ? '' : 's'}` : 'Every book'}${next.sourcesLock ? ', locked with a password' : ''}${lost.length ? '. Things already chosen from other books are kept.' : ''}`, '', 4500);
 }
 
 async function openCharacters() {

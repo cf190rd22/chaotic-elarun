@@ -109,7 +109,7 @@ export function derive(c, lib) {
   for (const [name, ab] of Object.entries(SKILLS)) {
     const p = +((c.proficiencies?.skills || {})[name]) || 0;   // 0 none, 1 proficient, 2 expertise
     const profPart = p ? pb * p : (jack ? Math.floor(pb / 2) : 0);
-    skills[name] = { ab, prof: p, half: !p && jack, bonus: mods[ab] + profPart + (+((adj.skills || {})[name]) || 0) + d20 };
+    skills[name] = { ab, prof: p, half: !p && jack, bonus: mods[ab] + profPart + (+((adj.skills || {})[name]) || 0) + sum(gear.checkBonus.map((b) => b.value)) + d20 };
   }
   const passives = {
     Perception: 10 + skills.Perception.bonus + (+((adj.passives || {}).Perception) || 0),
@@ -155,6 +155,11 @@ export function derive(c, lib) {
     casting.push({ cls: from, type: 'other', ability: ab, dc: 8 + pb + mods[ab] + (+adj.saveDc || 0), attack: pb + mods[ab] + (+adj.spellAttack || 0) + d20 });
   }
 
+  // Items held that add to spell attacks (and some to save DCs): Wand of the War Mage, Rod of the Pact Keeper.
+  for (const x of casting) for (const b of gear.spell) {
+    if (b.only && String(b.only).toLowerCase() !== String(x.cls).toLowerCase()) continue;
+    x.attack += b.value; if (b.dc) x.dc += b.value;
+  }
   const slotCasters = classes.filter((k) => ['full', 'half', 'third'].includes((casting.find((x) => x.cls === k.cls) || {}).type));
   let slots = [];
   if (slotCasters.length === 1) {
@@ -170,7 +175,7 @@ export function derive(c, lib) {
   const pact = classes.filter((k) => (casting.find((x) => x.cls === k.cls) || {}).type === 'pact').map((k) => pactSlots(k.entry, k.level)).find(Boolean) || null;
 
   /* ----- other numbers ----- */
-  const initiative = mods.DEX + (hasFeat(/^alert$/i) ? pb : 0) + (+adj.initiative || 0) + d20;
+  const initiative = mods.DEX + (hasFeat(/^alert$/i) ? pb : 0) + (+adj.initiative || 0) + sum(gear.checkBonus.map((b) => b.value)) + d20;
   const columns = Object.fromEntries(classes.map((k) => [k.cls, classColumns(k.entry, k.level)]));
 
   /* ----- equipment: Armor Class, attacks, weight, attunement ----- */
@@ -188,7 +193,13 @@ export function derive(c, lib) {
   const attacks = weaponAttacks(c, lib, gctx);
   const carry = encumbrance(c, gear.resolved, scores);
   const attune = attunement(gear.resolved);
-  const speed = Math.max(0, (speciesSpeed(species) || +c.speedBase || 30) + (+adj.speed || 0) - 5 * exhaustion - (acCalc.heavySpeedPenalty && !useOld ? 10 : 0));
+  // Armour rules hold whichever Armor Class number the player keeps (an old sheet's or the worked-out one).
+  const fx = rulesEffects(c, acCalc.flags);
+  // Attacks per Attack action: Extra Attack (2), Two / Three Extra Attacks (Fighter 11 / 20), unless the player set it.
+  const featNamesAll = [...features.map((f) => f.name), ...(c.custom?.features || []).map((f) => f.name)];
+  const autoAttacks = featNamesAll.reduce((n, f) => Math.max(n, /^three extra attacks/i.test(f) ? 4 : /^two extra attacks/i.test(f) ? 3 : /^extra attack\b/i.test(f) ? 2 : 1), 1);
+  const attacksPerAction = +c.attacksPerAction > 0 ? +c.attacksPerAction : autoAttacks;
+  const speed = fx.speedZero ? 0 : Math.max(0, (speciesSpeed(species) || +c.speedBase || 30) + (+adj.speed || 0) - 5 * exhaustion - (acCalc.heavySpeedPenalty ? 10 : 0));
 
   /* ----- trackers ----- */
   const levelOf = Object.fromEntries(classes.map((k) => [k.cls, k.level]));
@@ -210,8 +221,54 @@ export function derive(c, lib) {
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
     hpMax, hpLevels, hpCheck, hitDice, exhaustion, d20Penalty: d20, casting, slots, pact, initiative, speed, ac, columns,
-    acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: useOld ? [] : acCalc.notes, acCheck, armor: acCalc.armor, shield: acCalc.shield,
-    attacks, carry, attune, itemSaves: gear.saveBonus,
+    acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
+    attacks, carry, attune, itemSaves: gear.saveBonus, itemChecks: gear.checkBonus, itemSpell: gear.spell,
     features: features.map(({ text, ...f }) => f), trackers, missing,
   };
+}
+
+/* ---------- what armour and conditions do to rolls (2024) ---------- */
+const STR_DEX_SKILLS = ['Athletics', 'Acrobatics', 'Sleight of Hand', 'Stealth'];
+const ALL_SKILLS = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
+const INCAP = ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconscious'];
+/**
+ * Automatic Advantage / Disadvantage marks ({ 'skill:Stealth': { x: 'dis', why } }, x 'fail' for an automatic
+ * failure), what attack rolls and Initiative get, Speed 0, and short notes, from worn armour and conditions.
+ */
+export function rulesEffects(c, armour = {}) {
+  const conds = new Set((c.play?.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)));
+  const marks = {}, notes = [], atk = [], init = [];
+  const mark = (k, x, why) => {
+    const m = marks[k];
+    if (!m) { marks[k] = { x, why: [why] }; return; }
+    m.why.push(why);
+    if (m.x === 'fail' || x === 'fail') m.x = 'fail';
+    else if (m.x !== x) m.x = 'none';   // Advantage and Disadvantage cancel out
+  };
+  if (armour.stealthDis) mark('skill:Stealth', 'dis', armour.stealthDis);
+  if (armour.untrained) {
+    const why = `untrained with ${armour.untrained}`;
+    for (const ab of ['STR', 'DEX']) mark('save:' + ab, 'dis', why);
+    for (const sk of STR_DEX_SKILLS) mark('skill:' + sk, 'dis', why);
+    atk.push(['dis', why]);
+    notes.push(`Untrained with ${armour.untrained}: Disadvantage on Strength and Dexterity tests and attacks, and you can’t cast spells.`);
+  }
+  const has = (n) => conds.has(n);
+  if (has('Blinded')) { atk.push(['dis', 'Blinded']); notes.push('Blinded: attacks against you have Advantage; you fail checks that need sight.'); }
+  for (const n of ['Frightened', 'Poisoned']) if (has(n)) { atk.push(['dis', n]); for (const sk of ALL_SKILLS) mark('skill:' + sk, 'dis', n); }
+  if (has('Frightened')) notes.push('Frightened: Disadvantage only while the source is in sight; you can’t move closer to it.');
+  if (has('Prone')) { atk.push(['dis', 'Prone']); notes.push('Prone: attacks within 5 ft against you have Advantage, from farther away Disadvantage. Standing up costs half your Speed.'); }
+  if (has('Restrained')) { atk.push(['dis', 'Restrained']); mark('save:DEX', 'dis', 'Restrained'); notes.push('Restrained: attacks against you have Advantage.'); }
+  if (has('Grappled')) notes.push('Grappled: Disadvantage on attacks against anyone but the grappler.');
+  if (has('Invisible')) { atk.push(['adv', 'Invisible']); init.push(['adv', 'Invisible']); notes.push('Invisible: attacks against you have Disadvantage.'); }
+  if (has('Charmed')) notes.push('Charmed: you can’t attack the charmer, and it has Advantage on social checks with you.');
+  if (has('Deafened')) notes.push('Deafened: you fail checks that need hearing.');
+  const incap = INCAP.filter(has);
+  if (incap.length) { init.push(['dis', incap[0]]); notes.push(`${incap.join(', ')}: no actions, Bonus Actions or Reactions; Concentration ends; you can’t speak.`); }
+  for (const n of ['Paralyzed', 'Petrified', 'Stunned', 'Unconscious']) if (has(n)) { mark('save:STR', 'fail', n); mark('save:DEX', 'fail', n); }
+  if (['Paralyzed', 'Petrified', 'Stunned', 'Unconscious'].some(has)) notes.push('Attacks against you have Advantage' + (['Paralyzed', 'Unconscious'].some(has) ? '; a hit from within 5 ft is a Critical Hit.' : '.'));
+  const speedZero = ['Grappled', 'Restrained', 'Paralyzed', 'Petrified', 'Unconscious'].filter(has);
+  if (speedZero.length) notes.push(`Speed 0 (${speedZero.join(', ')}).`);
+  const net = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
+  return { marks, notes, attack: net(atk), init: net(init), speedZero: speedZero.length > 0, cantCast: !!armour.untrained, incapacitated: incap.length > 0 };
 }

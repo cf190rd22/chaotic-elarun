@@ -1345,3 +1345,31 @@ details.item.it-row > summary::-webkit-details-marker { display: none; }
 .comp-quick .cq-in { min-height: 28px; padding: 2px 4px; text-align: center; font-size: 15px; font-weight: 600; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; -moz-appearance: textfield; }
 .comp-quick .cq-in::-webkit-inner-spin-button, .comp-quick .cq-in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .comp-quick .cq .v { display: inline-flex; align-items: center; gap: 3px; }
+/* Round 10 */
+.qs2.qs3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.qs-btns { border: 0; border-radius: 0; background: none; gap: 4px; overflow: visible; }
+.qs-btns button { background: none !important; border: 0 !important; border-radius: 6px; color: var(--muted); }
+.qs-btns button.on-adv { background: rgba(107,203,139,.15) !important; color: var(--ok); }
+.qs-btns button.on-dis { background: var(--danger-dim) !important; color: var(--danger); }
+.qs-btns .i { font-variant-emoji: text; font-family: 'DM Sans', system-ui, sans-serif; }
+.pv3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.pv3 .qc { display: grid; justify-items: center; gap: 1px; padding: 6px 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2, var(--panel)); }
+.pv3 .qc .l { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: center; line-height: 1.2; }
+.pv3 .qc .v { font-size: 20px; font-weight: 700; }
+/* Conditions: every one as slim as the active chips */
+.conds { display: flex; flex-wrap: wrap; gap: 5px; }
+.cgrp { min-height: 28px; border-radius: 14px; padding: 0 3px 0 0; gap: 2px; }
+.cgrp > button:first-child, .cgrp > button[aria-pressed] { min-height: 26px !important; padding: 1px 2px 1px 10px !important; font-size: 13px; font-weight: 500; }
+.cgrp > button.ci, .cchip .ci-i { width: 18px; height: 18px; min-width: 18px; min-height: 18px !important; padding: 0 !important; border-radius: 50%; font-size: 10.5px; font-style: italic; font-family: Georgia, serif; line-height: 16px; border: 1px solid currentColor !important; background: none !important; display: inline-flex; align-items: center; justify-content: center; }
+.cchip { min-height: 28px; padding: 1px 4px 1px 10px; border-radius: 14px; font-size: 13px; gap: 6px; }
+.fx-notes { margin: 4px 0 2px; padding: 6px 10px 6px 24px; border-left: 2px solid var(--danger); background: color-mix(in srgb, var(--danger) 7%, transparent); border-radius: 0 6px 6px 0; font-size: 12.5px; display: grid; gap: 2px; }
+.ad-auto .ad { outline: 1px dashed currentColor; outline-offset: 1px; }
+.sp-tot.room > summary { border-color: var(--amber); color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, transparent); }
+.sp-tot.over > summary { border-color: var(--danger); color: var(--danger); }
+.sp-tot > summary { position: relative; }
+.st-room { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--amber); color: #1a1300; font-size: 11px; line-height: 18px; text-align: center; }
+.sp-tot.over .st-room { background: var(--danger); color: #fff; }
+.src-lock { border-top: 1px solid var(--border); padding-top: 8px; display: grid; gap: 6px; }
+/* A folded companion still shows its AC, HP and temp HP (and the Damage / Heal row), as the old sheet */
+.card.comp.folded > .comp-quick { display: flex !important; }
+.card.comp.folded > .comp-hp { display: block !important; }

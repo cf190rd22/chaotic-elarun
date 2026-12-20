@@ -72,6 +72,11 @@ export function updateItem(c, lib, id, patch) {
     const kind = resolveItem(lib, tables, it).kind;
     if (kind === 'armor' || kind === 'shield') for (const o of next.inventory) if (o !== it && o.equipped && resolveItem(lib, tables, o).kind === kind) { o.equipped = false; events.push({ type: 'unequipped', name: o.name }); }
   }
+  // Putting on or taking off armour or a Shield makes an Armor Class kept from the old sheet wrong: work it out from now on.
+  if (patch.equipped !== undefined && !!patch.equipped !== !!it.equipped && next.acBase && next.acSource !== 'calc'
+    && ['armor', 'shield'].includes(resolveItem(lib, tables, it).kind)) {
+    next.acSource = 'calc'; events.push({ type: 'acCalc' });
+  }
   if (patch.attuned === true) {
     const count = next.inventory.filter((o) => o !== it && o.attuned && resolveItem(lib, tables, o).needsAttunement).length;
     if (count >= 3) events.push({ type: 'blocked', reason: 'that makes more than three attuned items (the usual limit)' });

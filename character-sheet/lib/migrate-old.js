@@ -37,6 +37,18 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
   const sub1 = pick('subclasses', old.subclassId)?.name, sub2 = pick('subclasses', old.subclassId2)?.name;
   if (sub1) c.subclasses[cls1] = sub1;
   if (sub2 && cls2) c.subclasses[cls2] = sub2;
+  // A subclass the database doesn't have (College of Swords...): bring its features across from the old file, up to the
+  // class level reached, so they show on Features and count (Extra Attack) until the DM adds it.
+  for (const [id, cls, lvl] of [[old.subclassId, cls1, lv1], [old.subclassId2, cls2, lv2]]) {
+    const sc = id != null ? pick('subclasses', id) : null;
+    if (!sc || !cls || (lib && lib.find('subclass', sc.name))) continue;
+    c.custom = c.custom || { features: [], actions: [], notes: '' };
+    c.custom.features = c.custom.features || [];
+    for (const f of sc.features || []) {
+      if (!f?.name || (+f.level || 0) > (+lvl || 0)) continue;
+      c.custom.features.push({ name: f.name, group: sc.name, level: +f.level || null, text: htmlText(f.description || f.desc), fromOldSheet: true });
+    }
+  }
 
   c.species = old.race || null;
   c.feats = (old.featIds || []).map((id) => pick('feats', id)).filter(Boolean).map((f) => ({ name: f.name }));
@@ -235,4 +247,8 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
   return c;
 }
 
+// The old sheet kept feature text as HTML: plain text with paragraph breaks and bullets.
+const htmlText = (h) => String(h || '').replace(/<\/(p|div|h\d)>|<br\s*\/?>/gi, '\n').replace(/<li[^>]*>/gi, '\n• ').replace(/<[^>]+>/g, '')
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, '’')
+  .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 const splitList = (s) => String(s || '').split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);

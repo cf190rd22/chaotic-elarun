@@ -241,7 +241,16 @@ export function magicInfo(entry) {
   const fixedBonus = /\+(\d) bonus to attack (?:rolls )?and damage rolls/i.exec(t);
   const acBonus = /(?:gain|have) a \+(\d) bonus to Armor Class(?![^.]*\bagainst\b)/i.exec(t);
   const acAgainst = /\+(\d) bonus to Armor Class against ([^.]+?)(?:\s+while\b[^.]*)?\./i.exec(t);
-  const saveBonus = /\+(\d) bonus to (?:Armor Class and )?saving throws/i.exec(t);
+  const saveBonus = /\+(\d) bonus to (?:Armor Class and |ability checks and )?saving throws/i.exec(t);
+  // "+1 bonus to ability checks and saving throws" (Stone of Good Luck).
+  const checkBonus = /\+(\d) bonus to ability checks and saving throws/i.exec(t);
+  // Spell attack / save DC items: a fixed "+1 bonus to spell attack rolls" or one set by rarity (Wand of the War Mage).
+  const spellAtk = /bonus to spell attack rolls/i.test(t);
+  const spellFixed = /\+(\d) bonus to spell attack rolls/i.exec(t);
+  const spellDc = /bonus to spell attack rolls and to the saving throw DCs/i.test(t);
+  const spellOnly = /saving throw DCs of your (\w+) spells/i.exec(t);
+  // An entry that holds many kinds ("Ioun Stone", rarity varies) does nothing until the item says which.
+  const varies = /varies/i.test(clean(f.Rarity));
   const setScore = /Your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?: score)? (?:is|becomes) (\d+)/i.exec(t);
   return {
     name: entry.name, type, rarity: clean(f.Rarity), source: entry.source,
@@ -249,10 +258,12 @@ export function magicInfo(entry) {
     base, baseChoices, isWeapon: /^weapon/i.test(type), isArmor: /^armor/i.test(type) && !/shield/i.test(type), isShield: /shield/i.test(type),
     variableBonus: /\(\+1\)/.test(f.Rarity || ''),
     weaponBonus: fixedBonus ? +fixedBonus[1] : 0,
-    acBonus: acBonus ? +acBonus[1] : 0,
+    acBonus: acBonus && !varies ? +acBonus[1] : 0,
+    checkBonus: checkBonus && !varies ? +checkBonus[1] : 0,
+    spell: spellAtk && !varies ? { fixed: spellFixed ? +spellFixed[1] : null, dc: spellDc, only: spellOnly && !/^your$/i.test(spellOnly[1]) ? spellOnly[1] : null } : null,
     acOnlyUnarmored: /no armor and using no Shield/i.test(t),
     acConditional: acAgainst ? `+${acAgainst[1]} AC against ${acAgainst[2]}` : null,
-    saveBonus: saveBonus ? +saveBonus[1] : 0,
+    saveBonus: saveBonus && !varies ? +saveBonus[1] : 0,
     setScore: setScore ? { ab: ABILITY_FROM_NAME[setScore[1].toLowerCase()], value: +setScore[2] } : null,
     charges: charges ? { max: wordNum(charges[1]), reset: regain ? (/dawn/i.test(regain[2]) ? 'dawn' : 'long') : null, regain: regain ? regain[1] : null } : null,
     consumable: /^(potion|scroll)/i.test(type) || /\bammunition\b/i.test(type),
@@ -315,13 +326,23 @@ export function resolveItem(lib, tables, it) {
 /** Ability scores set by items ("Your Strength is 19 while you wear these gauntlets"), and save bonuses. Worked out before modifiers. */
 export function itemScoreEffects(c, lib) {
   const tables = equipmentTables(lib);
-  const out = { set: {}, saveBonus: [], resolved: [] };
+  const out = { set: {}, saveBonus: [], checkBonus: [], spell: [], resolved: [] };
   for (const it of c.inventory || []) {
     const r = resolveItem(lib, tables, it);
     out.resolved.push(r);
     if (!r.magic || !r.active || !it.equipped) continue;
     if (r.magic.setScore) { const { ab, value } = r.magic.setScore; out.set[ab] = Math.max(out.set[ab] || 0, value); }
     if (r.magic.saveBonus) out.saveBonus.push({ source: it.name, value: r.magic.saveBonus });
+    if (r.magic.checkBonus) out.checkBonus.push({ source: it.name, value: r.magic.checkBonus });
+    if (r.magic.spell) {
+      // The bonus: fixed in the text, else the item's own +N (set by hand or in its name), else its rarity.
+      // A name listing every bonus ("Wand of the War Mage, +1, +2, or +3") says nothing about this one.
+      const fromName = /\+\d,\s*\+\d/.test(it.name || '') ? null : /(?:^|\s|,)\+(\d)\b/.exec(it.name || '');
+      const rar = String(it.rarity || '').toLowerCase();
+      const value = r.magic.spell.fixed ?? (it.bonus != null && it.bonus !== '' ? +it.bonus : fromName ? +fromName[1]
+        : rar === 'very rare' ? 3 : rar === 'rare' ? 2 : 1);
+      out.spell.push({ source: it.name, value, dc: r.magic.spell.dc, only: r.magic.spell.only });
+    }
   }
   return out;
 }
@@ -337,6 +358,7 @@ export function armorClass(c, lib, ctx) {
   const body = eq.find((r) => r.kind === 'armor');
   const shield = eq.find((r) => r.kind === 'shield');
   const parts = [], notes = [];
+  const flags = { stealthDis: null, untrained: null, strShort: null };
   let base;
   if (body) {
     const a = body.rec || { base: 10, dexCap: Infinity, category: '?' };
@@ -344,8 +366,9 @@ export function armorClass(c, lib, ctx) {
     base = a.base + dex;
     parts.push({ source: body.item.name, value: a.base }, ...(a.dexCap ? [{ source: `Dexterity${Number.isFinite(a.dexCap) ? ` (max ${a.dexCap})` : ''}`, value: dex }] : []));
     if (body.bonus) { base += body.bonus; parts.push({ source: `${body.item.name} bonus`, value: body.bonus }); }
-    if (a.strength && scores.STR < a.strength) notes.push(`${a.name} needs Strength ${a.strength}: your Speed is 10 feet lower.`);
-    if (a.stealthDisadvantage) notes.push(`${a.name}: Disadvantage on Dexterity (Stealth) checks.`);
+    if (a.strength && scores.STR < a.strength) { flags.strShort = a.name; notes.push(`${a.name} needs Strength ${a.strength}: your Speed is 10 feet lower.`); }
+    if (a.stealthDisadvantage) { flags.stealthDis = a.name; notes.push(`${a.name}: Disadvantage on Dexterity (Stealth) checks.`); }
+    if (a.category && !trained(proficiencies.armor, a.category)) flags.untrained = `${a.category} armor`;
     if (a.category && !trained(proficiencies.armor, a.category)) notes.push(`You aren’t trained with ${a.category} armor: Disadvantage on Strength and Dexterity d20 tests, and you can’t cast spells.`);
   } else {
     // Unarmored Defense (Barbarian, Monk) and Draconic Resilience: 10 + Dexterity + another modifier.
@@ -365,6 +388,7 @@ export function armorClass(c, lib, ctx) {
   if (shield) {
     const v = (shield.rec?.base || 2) + (shield.bonus || 0);
     ac += v; parts.push({ source: shield.item.name, value: v });
+    if (!trained(proficiencies.armor, 'Shield')) flags.untrained = flags.untrained || 'Shields';
     if (!trained(proficiencies.armor, 'Shield')) notes.push('You aren’t trained with Shields: Disadvantage on Strength and Dexterity d20 tests, and you can’t cast spells.');
   }
   for (const r of eq) {
@@ -376,8 +400,8 @@ export function armorClass(c, lib, ctx) {
   if (body && featNames.some((n) => /^defense$/i.test(n))) { ac += 1; parts.push({ source: 'Defense', value: 1 }); }
   const extraWorn = eq.filter((r) => (r.kind === 'armor' && r !== body) || (r.kind === 'shield' && r !== shield));
   if (extraWorn.length) notes.push(`Only one armour and one Shield count: ${extraWorn.map((r) => r.item.name).join(', ')} ignored.`);
-  for (const r of eq) if (r.needsAttunement && !r.attuned && (r.magic?.acBonus || r.magic?.saveBonus || r.magic?.setScore)) notes.push(`${r.item.name} needs attunement before it works.`);
-  return { ac, parts, notes, armor: body ? body.item.name : null, shield: shield ? shield.item.name : null, heavySpeedPenalty: !!(body?.rec?.strength && scores.STR < body.rec.strength) };
+  for (const r of eq) if (r.needsAttunement && !r.attuned && (r.magic?.acBonus || r.magic?.saveBonus || r.magic?.setScore || r.magic?.checkBonus || r.magic?.spell)) notes.push(`${r.item.name} needs attunement before it works.`);
+  return { ac, parts, notes, flags, armor: body ? body.item.name : null, shield: shield ? shield.item.name : null, heavySpeedPenalty: !!(body?.rec?.strength && scores.STR < body.rec.strength) };
 }
 const trained = (list, category) => (list || []).some((x) => new RegExp('\\b' + (category === 'Shield' ? 'shields?' : category) + '\\b', 'i').test(x) || /\ball armor\b/i.test(x));
 

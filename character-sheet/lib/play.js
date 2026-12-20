@@ -359,8 +359,17 @@ export function toggleCondition(c, name) {
   const list = p.conditions || [];
   const has = list.some((x) => (typeof x === 'string' ? x : x.name) === name);
   p.conditions = has ? list.filter((x) => (typeof x === 'string' ? x : x.name) !== name) : [...list, name];
+  const events = [];
+  if (!has) {
+    // 2024: Unconscious brings Prone with it; anything that makes you Incapacitated ends Concentration.
+    if (name === 'Unconscious' && !p.conditions.some((x) => (typeof x === 'string' ? x : x.name) === 'Prone')) p.conditions.push('Prone');
+    if (['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconscious'].includes(name) && p.concentration) {
+      events.push({ type: 'concentrationEnded', spell: p.concentration.spell, reason: name });
+      p.concentration = null; stamp(next, 'concentration');
+    }
+  }
   stamp(next, 'conditions');
-  return { character: next, events: [] };
+  return { character: next, events };
 }
 
 export function setExhaustion(c, level) {

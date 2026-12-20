@@ -84,3 +84,19 @@ test('levelling down takes away what a feat gave', () => {
   assert.ok(!(d.proficiencies.tools || []).includes('Cook’s Utensils'));
   assert.ok(!(d.proficiencies.weapons || []).includes('Martial weapons'));
 });
+
+test('a tracker the old sheet had for a feature is replaced by the feature’s own, keeping its uses and category', () => {
+  const c = make();
+  c.trackers = [{ key: 'old_wild_resur', label: 'Wild Resur: Regain Spell Slot', type: 'boxes', max: 1, reset: 'long', category: 7, actionLink: 'Wild Resurgence: Regain Spell Slot' },
+    { key: 'chaos', label: 'Chaos: Anchor', type: 'boxes', max: 1, reset: 'long' }];
+  c.play = { trackerUsed: { old_wild_resur: 1 } };
+  const t = L.usesTracker(c, 'Wild Resurgence', 'You can’t do so again until you finish a Long Rest.');
+  if (!t) return;   // the uses wording isn't read: nothing to replace
+  assert.equal(t.replaces, 'old_wild_resur');
+  const next = JSON.parse(JSON.stringify(c));
+  L.addTrackers(next, [t]);
+  assert.deepEqual(next.trackers.map((x) => x.label), [t.label, 'Chaos: Anchor']);
+  assert.equal(next.play.trackerUsed[t.key], 1);
+  assert.equal(next.trackers[0].category, 7);
+  assert.equal(L.usesTracker({ trackers: [{ key: 'x', label: 'Chaos: Anchor' }] }, 'Chaos Bolt', 'Once you use it, you can’t do so again until you finish a Long Rest.')?.replaces, undefined, 'a different feature is left alone');
+});

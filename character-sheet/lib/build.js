@@ -4,7 +4,7 @@
    everything they give is tagged with where it came from, so choosing another one takes it away. */
 import { newCharacter } from './character.js';
 import { resolve, derive, ownedKey } from './engine.js';
-import { readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice } from './levelup.js';
+import { readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, addTrackers, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice } from './levelup.js';
 import { fold, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
 
@@ -294,7 +294,7 @@ export function syncTrackers(c, lib) {
   const gone = new Set(next.trackerDismissed || []);
   const d = derive(next, lib);
   const added = [];
-  const push = (list) => { for (const t of list) if (t && !gone.has(t.key) && !next.trackers.some((x) => x.key === t.key)) { next.trackers.push(t); added.push(t); } };
+  const push = (list) => { for (const t of list) if (t && !gone.has(t.key) && !next.trackers.some((x) => x.key === t.key)) { addTrackers(next, [t]); added.push(t); } };
   push(columnTrackers(next, lib, d));
   push(textTrackers(next, lib, d));
   push(featureTrackers(next, lib, d));

@@ -291,9 +291,43 @@ export function usesTracker(c, name, text, tag = {}) {
   if (!u) return null;
   const key = 'use:' + fold(u.label).replace(/[^a-z0-9]+/g, '-');
   if ((c.trackerDismissed || []).includes(key)) return null;
-  if ((c.trackers || []).some((t) => t.key === key || bare(t.label).startsWith(bare(u.label)) || bare(u.label).startsWith(bare(t.label)))) return null;
-  return { key, label: u.label, type: u.type, max: u.max, maxFormula: u.maxFormula, reset: u.reset,
+  if ((c.trackers || []).some((t) => t.key === key)) return null;
+  // One the character already has for this feature, not made by this sheet (an old sheet's "Wild Resur: Regain Spell
+  // Slot"): the feature's own tracker replaces it, keeping its uses and category.
+  const old = (c.trackers || []).find((t) => !t.auto && (sameFeature(t, u.label) || sameFeature(t, name)));
+  const made = { key, label: u.label, type: u.type, max: u.max, maxFormula: u.maxFormula, reset: u.reset,
     minLevel: u.minLevel || null, maxLevel: null, levelFrom: null, category: null, auto: true, link: name, ...tag };
+  if (old) return { ...made, category: old.category ?? null, replaces: old.key };
+  if ((c.trackers || []).some((t) => bare(t.label).startsWith(bare(u.label)) || bare(u.label).startsWith(bare(t.label)))) return null;
+  return made;
+}
+
+/** A tracker is for this feature: its link or label (before any ":") is the name, or the name cut short mid-word. */
+function sameFeature(t, name) {
+  const n = bare(name);
+  if (!n) return false;
+  return [t.link, t.actionLink, t.label].filter(Boolean).some((x) => {
+    const h = bare(String(x).split(':')[0]);
+    return h === n || (h.length >= 4 && n.startsWith(h) && /[a-z]/.test(n[h.length] || ''));
+  });
+}
+
+/** Put trackers in, each one marked `replaces` taking the place (and the uses) of the one it replaces. */
+export function addTrackers(next, list) {
+  next.trackers = next.trackers || [];
+  for (const t of list) {
+    if (!t) continue;
+    if (t.replaces) {
+      const was = t.replaces; delete t.replaces;
+      const used = next.play?.trackerUsed;
+      if (used && used[was] != null) { used[t.key] = Math.min(+used[was] || 0, +t.max || +used[was] || 0); delete used[was]; }
+      t.replaced = was;
+      const at = next.trackers.findIndex((x) => x.key === was);   // in the same place in the list
+      if (at >= 0) { next.trackers[at] = t; continue; }
+    }
+    next.trackers.push(t);
+  }
+  return next.trackers;
 }
 
 /** Trackers for class and subclass features with limited uses (Bardic Inspiration, Action Surge, Lay On Hands...). */
@@ -302,8 +336,11 @@ export function featureTrackers(c, lib, d, levelIndex = null) {
   const have = () => ({ trackers: [...(c.trackers || []), ...out], trackerDismissed: c.trackerDismissed });
   for (const k of d.classes) {
     const entries = [resolve(c, lib, 'class', k.cls).entry, k.subclass ? resolve(c, lib, 'subclass', k.subclass).entry : null].filter(Boolean);
+    // A feature with its own column in the class table (Wild Shape, Rage) is counted from the table, not its text.
+    const cols = new Set(entries.flatMap((e) => (e.table?.headers || []).map((h) => bare(h))));
     for (const e of entries) for (const s of e.sections || []) for (const it of s.items || []) {
       if (!(+it.level) || +it.level > k.level || /^spellcasting$|^pact magic$/i.test(bare(it.name))) continue;
+      if (cols.has(bare(it.name.replace(/\s*\(.*\)\s*$/, '')))) continue;
       const t = usesTracker(have(), it.name.replace(/\s*\(.*\)\s*$/, ''), it.text, { levelFrom: k.cls, levelIndex: levelIndexFor(c, k.cls, +it.level, levelIndex), origin: e.type });
       if (t) out.push(t);
     }
@@ -560,7 +597,7 @@ export function levelUp(c, lib, cls, hp = { method: 'avg' }) {
   const txtT = textTrackers(next, lib, after, i);
   next.trackers = [...next.trackers, ...txtT];
   const ftT = featureTrackers(next, lib, after, i);
-  next.trackers = [...next.trackers, ...ftT];
+  addTrackers(next, ftT);
   const rc = resetChanges(next, lib, after, next.trackers);
   for (const t of next.trackers) if (rc[t.key]) t.resetAt = rc[t.key];
   const trackers = [...colT, ...txtT, ...ftT];
@@ -706,7 +743,7 @@ export function chooseSubclass(c, lib, id, name) {
   const txtT = textTrackers(next, lib, after, p.levelIndex);
   next.trackers = [...next.trackers, ...txtT];
   const ftT = featureTrackers(next, lib, after, p.levelIndex);
-  next.trackers = [...next.trackers, ...ftT];
+  addTrackers(next, ftT);
   const rc = resetChanges(next, lib, after, next.trackers);
   for (const t of next.trackers) if (rc[t.key]) t.resetAt = rc[t.key];
   const trackers = [...colT, ...txtT, ...ftT];
@@ -804,7 +841,7 @@ export function chooseFeat(c, lib, id, featName, increases = []) {
   const extra = e ? featChoicesAs(e, featName).map((x) => ({ id: newId(), levelIndex: p.levelIndex ?? null, origin: p.origin || null, cls: p.cls, classLevel: p.classLevel, ...x, ...(x.count === 'pb' ? { count: pb } : {}) })) : [];
   next.pending = [...next.pending, ...extra];
   const t = e ? usesTracker(next, e.name, e.text, p.origin ? { origin: p.origin } : { levelIndex: p.levelIndex }) : null;
-  if (t) next.trackers = [...(next.trackers || []), t];
+  if (t) addTrackers(next, [t]);
   return { character: next, pending: extra, trackers: t ? [t] : [] };
 }
 

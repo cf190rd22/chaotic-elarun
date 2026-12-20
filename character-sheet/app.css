@@ -1400,3 +1400,7 @@ table.ct td.ct-f { text-align: left; white-space: normal; min-width: 180px; }
 table.ct tr.ct-grp th { border-bottom: 0; padding-bottom: 0; }
 table.ct tr.now td { background: var(--accent-dim); font-weight: 700; }
 table.ct tr.later td { opacity: .55; }
+/* No callout colour on the choice bars (Land, feat spells, a feat's spell list): a plain line, like the rest of the card.
+   Still to choose: only the label says so, in amber. */
+.sp-land, .sp-land.need, .sp-feat, .sp-feat.need, .fl-pick, .fl-pick.need { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 6px 2px; margin: 0 0 6px; }
+.sp-land.need .sp-land-t b, .sp-feat.need .sf-t b, .fl-pick.need .fl-t { color: var(--amber); }

@@ -53,7 +53,10 @@ test('real data: levelling Lemmy and Ves to 10 asks for the right things and add
     const db = JSON.parse(readFileSync(root(file), 'utf8')).db;
     const c = migrateOldCharacter(db.characters[0], db, lib);
     const r = levelUp(c, lib, cls, { method: 'avg' });
-    assert.deepEqual(r.trackers, [], file + ': trackers already there are not added again');
+    // Nothing tracked twice: a tracker the old sheet had for a feature is replaced by the feature's own.
+    assert.deepEqual(r.trackers.filter((t) => !t.replaced), [], file + ': trackers already there are not added again');
+    const labels = r.character.trackers.map((t) => t.label.toLowerCase());
+    assert.equal(new Set(labels).size, labels.length, file + ': no tracker twice');
     const sp = r.pending.find((p) => p.kind === 'spells');
     assert.equal(sp.spells.cantrips, 1, file);
     assert.equal(r.summary.slots[0].level, 5, file);

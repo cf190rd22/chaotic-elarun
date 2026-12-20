@@ -2185,6 +2185,7 @@ async function longRestDialog() {
   const endConc = conc ? !!$('#lrConc')?.checked : true;
   const landPick = $('#lrLand')?.value;
   await apply(P.longRest(CL(), LB(), { endConcentration: endConc }), { snapshot: 'Before long rest' });
+  setTimeout(() => backupReminder('rest'), 600);
   if (landPick && landPick !== CL().play?.landType) await setLand(landPick);
 }
 
@@ -2509,6 +2510,24 @@ async function saveNow() {
   exportCharacter();
   toast(syncOn() ? 'Offline: downloaded a copy. It syncs when you’re back online.' : 'Downloaded a copy of this character. Import it on any device. (Turn on GitHub sync in the Menu to skip this.)', '', 6000);
 }
+/** Without GitHub sync, nothing is kept off this device: after a Long Rest, or when the sheet opens, a gentle
+    reminder to save a copy (at most once a day per character, and only when there are changes since the last copy).
+    The same file opens the character on another device (Menu → Open a file). */
+async function backupReminder(when, tries = 0) {
+  const c = state.char;
+  if (!c || syncOn() || !unsaved(c)) return;
+  // After whatever is showing (the rest summary) is closed.
+  if (document.querySelector('dialog[open]')) { if (tries < 60) setTimeout(() => backupReminder(when, tries + 1), 1500); return; }
+  const last = backedUp()[c.id], days = last ? Math.floor((Date.now() - Date.parse(last)) / 864e5) : null;
+  if (when === 'open' && days !== null && days < 7) return;   // on opening: only once a week has gone by
+  const nag = lsGet('backupNag', {}); if (nag[c.id] && Date.now() - nag[c.id] < 864e5) return;
+  nag[c.id] = Date.now(); lsSet('backupNag', nag);
+  const v = await ask('Save a copy?', `<p>${esc(c.name)} ${days === null ? 'has never been saved off this device' : `hasn't been saved off this device for ${days === 0 ? 'less than a day' : days + ' day' + (days === 1 ? '' : 's')}`}. If this ${/iphone|ipad|android/i.test(navigator.userAgent) ? 'phone' : 'device'} is lost or the browser clears its data, it's gone.</p>
+    <p class="small muted">The file also opens ${esc(c.name)} on another device: send it to yourself, then on the other device Menu → Open a file. Sync with GitHub (Menu) does this by itself and keeps every device up to date.</p>`,
+  [{ label: 'Not now', value: null }, { label: 'Save a copy', value: 'go', kind: 'primary' }]);
+  if (v === 'go') { exportCharacter(); toast('Saved a copy. Keep it somewhere safe (Files, Drive, email to yourself).', '', 6000); }
+}
+
 function exportCharacter() {
   const c = CL();
   markBackedUp(c); setTimeout(renderSaveState, 0);
@@ -4642,6 +4661,7 @@ async function boot() {
   for (const q of ['(min-width: 760px)', '(min-width: 1180px)']) matchMedia(q).addEventListener?.('change', () => render());
   render();
   startSyncLoop();
+  setTimeout(() => backupReminder('open'), 4000);
   // Offline copy of the sheet itself (characters are already kept on the device).
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Offline copy not available:', err));
 }

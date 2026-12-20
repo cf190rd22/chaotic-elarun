@@ -3,7 +3,7 @@
    one after a few seconds), so updates arrive without anyone clearing caches. Characters and the
    library are not here: they live in the browser's database (IndexedDB) and are never sent anywhere
    by this file. GitHub's API is never cached. */
-const CACHE = 'elarun-sheet-v17';
+const CACHE = 'elarun-sheet-v18';
 const FILES = [
   './', 'index.html', 'app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'app/main.js',

@@ -2300,7 +2300,7 @@ async function openMenu() {
     <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
     <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
     <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || 'off')})</span></button>
-    <button type="button" data-m="libGet">Update library from GitHub <span class="muted small">(${state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'encrypted, from your DM'})</span></button>
+    <button type="button" data-m="libGet">Update library from GitHub ${state.libUpdate ? '<span class="pill sm">new</span> ' : ''}<span class="muted small">(${state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'encrypted, from your DM'})</span></button>
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
@@ -4137,7 +4137,7 @@ async function publishSharedLibrary() {
     const newSha = await gh.write(path, text, sha, `Library: ${entries.length} entries${state.sync.device ? ` from ${state.sync.device}` : ''}`);
     state.sync = { ...state.sync, libKey: pw }; await Store.setMeta('sync', state.sync);
     await Store.setMeta('sharedLib', { sha: newSha, at: new Date().toISOString(), count: entries.length });
-    toast(`Library published to GitHub, encrypted (${entries.length} entries, ${kb(text.length)}). Players’ sheets pick it up next time they’re online.`, '', 7000);
+    toast(`Library published to GitHub, encrypted (${entries.length} entries, ${kb(text.length)}). Players’ sheets say a new one is there; they download it from the Menu when they choose.`, '', 7000);
   } catch (err) { await ask('Couldn’t publish the library', `<p>${esc(err.message)}</p>`); }
 }
 
@@ -4152,8 +4152,11 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
     const sha = await gh.sha(path);
     const meta = (await Store.getMeta('sharedLib')) || {};
     let pw = cfg.libKey, got = null;
-    if (sha && (meta.sha !== sha || asking)) {
-      if (!pw && !asking) { if (!state.libNagged) { state.libNagged = true; toast('Your DM has put a library in GitHub. Menu → Update library from GitHub to add it (it asks for the password once).', '', 8000); } return; }
+    // The library is only downloaded when asked (it is big): otherwise this just says a new one is there.
+    state.libUpdate = !!sha && meta.sha !== sha;
+    if (state.libUpdate && !asking && !state.libNagged) { state.libNagged = true; toast(meta.sha ? 'Your DM has updated the library. Menu → Update library from GitHub when you’re ready.' : 'Your DM has put a library in GitHub. Menu → Update library from GitHub to add it (it asks for the password once).', '', 8000); }
+    if (sha && asking) {
+      toast('Downloading the library…', '', 3000);
       const file = await gh.read(path);
       got = pw ? await SL.unpackLibrary(file.text, pw) : null;
       for (let tries = 0; !got && asking && tries < 4; tries++) {
@@ -4167,7 +4170,7 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
       const info = { ...(cur?.info || {}), name: 'GitHub (shared library)', exportedAt: got.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, shared: true };
       await Store.setMeta('library', { entries, info });
       state.lib = createLibrary({ entries }); state.libInfo = info;
-      await Store.setMeta('sharedLib', { sha, at: new Date().toISOString(), count: got.entries.length });
+      await Store.setMeta('sharedLib', { sha, at: new Date().toISOString(), count: got.entries.length }); state.libUpdate = false;
       toast(`Library updated from GitHub: ${got.entries.length} entries${got.exportedAt ? ` (published ${dateTime(got.exportedAt)})` : ''}`, '', 5000);
     }
     // Without sync, this device still reads its characters' own boxes from the DM (library entries, items, messages).
@@ -4517,7 +4520,7 @@ async function loadLibrary() {
     state.lib = createLibrary(lib); state.libInfo = info;
     toast(`Library loaded: ${lib.entries.length} entries`);
     render();
-    if (state.dm && state.sync?.token && await ask('Publish to players?', '<p>Put this library in GitHub (encrypted) so every player’s sheet updates by itself?</p>', [{ label: 'Not now', value: false }, { label: 'Publish', value: true, kind: 'primary' }])) await publishSharedLibrary();
+    if (state.dm && state.sync?.token && await ask('Publish to players?', '<p>Put this library in GitHub (encrypted) so players can download it from their Menu (their sheets tell them it’s there)?</p>', [{ label: 'Not now', value: false }, { label: 'Publish', value: true, kind: 'primary' }])) await publishSharedLibrary();
   } catch (err) { await ask('Could not load the library', `<p>${esc(err.message)}</p>`); }
 }
 

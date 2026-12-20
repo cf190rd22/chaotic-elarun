@@ -47,7 +47,13 @@ export function github(cfg, fetchImpl = globalThis.fetch) {
       return { sha: j.sha, text: b64ToUtf8(blob.content) };
     },
     /** Just the file's version id (cheap check for changes), or null. */
-    async sha(p) { const j = await call(`${base}/contents/${path(p)}${ref}`); return j && !Array.isArray(j) ? j.sha : null; },
+    // Read from the folder's listing: asking for the file itself would download it whole (up to 1 MB).
+    async sha(p) {
+      const i = p.lastIndexOf('/'), name = p.slice(i + 1);
+      const j = await call(`${base}/contents/${path(p.slice(0, Math.max(0, i)))}${ref}`);
+      const f = Array.isArray(j) ? j.find((x) => x.name === name && x.type !== 'dir') : null;
+      return f ? f.sha : null;
+    },
     /** Write a file; sha is the version being replaced (null for a new file). Returns the new sha. */
     async write(p, text, sha, message) {
       if (cfg.token && text.includes(cfg.token)) throw new SyncError('Refused: the GitHub token appeared in the data being saved', 400);

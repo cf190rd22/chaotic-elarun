@@ -1569,7 +1569,7 @@ async function onClick(ev) {
     case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v); return;
     case 'characters': return openCharacters();
     case 'loadLib': return loadLibrary();
-    case 'dmLoad': { await setDmMode(true); return loadLibrary(); }
+    case 'dmLoad': return loadLibrary();   // the picker opens straight from the tap (phones block it otherwise)
     case 'import': return importCharacter();
     case 'newChar': return newCharacterDialog();
     case 'resolveAll': return resolveAll();
@@ -2062,7 +2062,11 @@ async function openMenu() {
   [{ label: 'Close', value: null }], { onBody: (ev, finish) => {
     const a = ev.target.closest('[data-ap]');
     if (a) { setAppearance(a.dataset.ap); syncSpacingUi(); if (/^(detail):/.test(a.dataset.ap)) a.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === a))); $('#apFont').textContent = fontPct() + '%'; $('#apTheme').textContent = appearanceLabel('theme'); $('#apContrast').textContent = appearanceLabel('contrast'); return; }
-    const b = ev.target.closest('[data-m]'); if (b) finish(b.dataset.m);
+    const b = ev.target.closest('[data-m]'); if (!b) return;
+    // A phone only opens a file picker straight from a tap, so these start it here, before the menu closes.
+    if (b.dataset.m === 'import') { finish(null); importCharacter(); return; }
+    if (b.dataset.m === 'loadLib') { finish(null); loadLibrary(); return; }
+    finish(b.dataset.m);
   } });
   if (v === 'characters') return openCharacters();
   if (v === 'delete') return deletePickDialog();
@@ -3544,7 +3548,12 @@ const dedupe = (list) => [...new Map(list.map((e) => [fold(e.name), e])).values(
 const bonusOf = (c, ab) => (c.abilities?.bonuses || []).filter((b) => b.ab === ab).reduce((t, b) => t + (+b.value || 0), 0);
 
 async function newCharacterDialog() {
-  if (!state.lib) { await ask('Library first', '<p>Open the file your DM sent you first (or, as the DM, load your DM database): classes, backgrounds, species, feats and spells all come from it.</p>'); return loadLibrary(); }
+  if (!state.lib) {
+    await ask('Library first', `<p>Classes, backgrounds, species, feats and spells all come from a library. Open one first:</p>
+      <div class="menu-list"><button type="button" data-lf="import">Open a file from your DM</button><button type="button" data-lf="dm">Load DM database</button></div>`,
+    [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-lf]'); if (!b) return; finish(null); if (b.dataset.lf === 'dm') loadLibrary().then(() => { if (state.lib) newCharacterDialog(); }); else importCharacter(); } });
+    return;
+  }
   const v = await ask('New character', `<label>Character name <input id="ncName" autocomplete="off"></label><label>Player <input id="ncPlayer" autocomplete="off"></label>
     ${state.dm ? '<p class="small">DM mode: you choose (and can lock) the books this character may use first.</p>' : '<label class="row small"><input type="checkbox" id="ncBooks"> Choose which books to use first (otherwise every book in your library)</label>'}
     <p class="small muted">Next you choose a class and starting level (and subclass, if that level has one), then background, species, ability scores, languages, skills and equipment. Use ◀ Back to change an earlier step. Spells, feats and Expertise are then flagged on your sheet under “Choices to make”, to do in any order.</p>`,

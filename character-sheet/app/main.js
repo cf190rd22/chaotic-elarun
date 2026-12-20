@@ -2386,8 +2386,9 @@ async function sourcesDialog({ fresh = false } = {}) {
   const locked = (!!c.sourcesLock && !state.srcOpen[c.id]) || (!!c.sourcesLocked && !c.sourcesLock && !state.dm);
   const types = ['class', 'subclass', 'species', 'background', 'feat', 'spell', 'item'];
   const count = new Map();
-  for (const e of lib.all()) { if (!types.includes(e.type) || !e.source) continue; const k = e.source; const x = count.get(k) || { n: 0, kinds: new Set() }; x.n++; x.kinds.add(e.type); count.set(k, x); }
-  const books = [...count.entries()].sort((a, b) => (/player.?s handbook/i.test(b[0]) - /player.?s handbook/i.test(a[0])) || b[1].n - a[1].n || a[0].localeCompare(b[0]));
+  // One row per book, however its name is spelt (Player's / Player’s Handbook): shown with the commonest spelling.
+  for (const e of lib.all()) { if (!types.includes(e.type) || !e.source) continue; const k = fold(e.source); const x = count.get(k) || { n: 0, kinds: new Set(), names: new Map() }; x.n++; x.kinds.add(e.type); x.names.set(e.source, (x.names.get(e.source) || 0) + 1); count.set(k, x); }
+  const books = [...count.values()].map((x) => [[...x.names].sort((a, b) => b[1] - a[1])[0][0], x]).sort((a, b) => (/player.?s handbook/i.test(b[0]) - /player.?s handbook/i.test(a[0])) || b[1].n - a[1].n || a[0].localeCompare(b[0]));
   const on = new Set(c.allowedSources ? c.allowedSources.map(fold) : books.map(([k]) => fold(k)));
   const used = new Set();
   for (const [type, name] of [['species', c.species], ['background', c.background], ...D.classes.map((k) => ['class', k.cls]), ...Object.values(c.subclasses || {}).map((n) => ['subclass', n]), ...(c.feats || []).map((f) => ['feat', f.name])]) { const e = name && resolve(c, lib, type, name).entry; if (e?.source) used.add(fold(e.source)); }

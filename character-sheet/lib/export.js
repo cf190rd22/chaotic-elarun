@@ -23,11 +23,14 @@ const sameSource = (a, b) => fold(a).replace(/[^a-z0-9]/g, '') === fold(b).repla
 export function librarySources(lib) {
   const map = new Map();
   for (const e of lib.all()) {
-    const k = e.source || '(no book)';
-    if (!map.has(k)) map.set(k, { source: k, player: 0, monsters: 0 });
+    // One book however its name is spelt (Player's / Player’s Handbook), under its commonest spelling.
+    const name = e.source || '(no book)', k = fold(name).replace(/[^a-z0-9]/g, '');
+    if (!map.has(k)) map.set(k, { source: name, player: 0, monsters: 0, names: {} });
     const s = map.get(k);
+    s.names[name] = (s.names[name] || 0) + 1;
     if (PLAYER_TYPES.includes(e.type)) s.player++; else if (e.type === 'monster') s.monsters++;
   }
+  for (const s of map.values()) { s.source = Object.entries(s.names).sort((a, b) => b[1] - a[1])[0][0]; delete s.names; }
   return [...map.values()].sort((a, b) => b.player - a.player || a.source.localeCompare(b.source));
 }
 

@@ -177,6 +177,10 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
     if (+it.magicBonus && !dbSetsBonus && (baseRec ? ['weapon', 'armor', 'shield'].includes(baseRec.kind) : !!inDb)) out.bonus = +it.magicBonus;
     if (it.attune === 'yes') out.notes = 'Needs attunement (the old sheet didn’t say whether it was attuned).';
     if (!inDb && !baseRec) out.custom = true;
+    // A homebrew item keeps the old sheet's type ("Wondrous Item") to show in its row.
+    if (out.custom && it.subtype) out.type = String(it.subtype).trim().replace(/\b\w/g, (m) => m.toUpperCase());
+    // The old sheet's rarity is kept where the database doesn't give one (homebrew, "Armor +1, ..."): it colours the name.
+    if (it.rarity && !(inDb && magicInfo(inDb)?.rarity)) out.rarity = String(it.rarity).trim().toLowerCase();
     const w = /([\d.]+)\s*lb/.exec(it.weight || '');
     if (out.custom && w) out.weight = +w[1] / out.qty;
     if (desc) out.desc = desc;

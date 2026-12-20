@@ -285,11 +285,21 @@ function render() {
   renderHeader();
   renderTabs();
   const centre = { trackers: trackersHtml, features: featuresHtml, actions: actionsHtml, spells: spellsHtml, items: gearHtml, sb: companionsHtml, notes: notesHtml }[tab];
+  // On a tablet or computer each column scrolls on its own (as the old sheet): keep where each one was through a
+  // redraw (the middle one only while the page stays the same).
+  const kept = [...document.querySelectorAll('#main > .col')].map((x) => [x.classList[1], x.scrollTop, [...x.querySelectorAll('.ar-scroll, .sp-group')].map((h) => h.scrollLeft)]);
+  const sameTab = state.lastTab === tab; state.lastTab = tab;
   $('#main').innerHTML = `
     <section class="col c-stats ${tab === 'stats' ? 'on' : ''}">${statsHtml()}<div class="split" data-split="stats" title="Drag to resize · double-click to reset"></div></section>
     <section class="col c-main ${tab !== 'stats' ? 'on' : ''}">${bannersHtml()}${centre ? centre() : ''}</section>
     <section class="col c-trackers">${isWider() ? `<div class="split" data-split="trk" title="Drag to resize · double-click to reset"></div>${sideOn() ? '<div id="sideSlot"></div>' : ''}${trackersHtml()}` : ''}</section>`;
   document.body.dataset.tab = tab;
+  for (const [cls, top, lefts] of kept) {
+    if (cls === 'c-main' && !sameTab) continue;
+    const col = document.querySelector(`#main > .${cls}`); if (!col) continue;
+    col.scrollTop = top;
+    col.querySelectorAll('.ar-scroll, .sp-group').forEach((h, i) => { if (lefts[i]) h.scrollLeft = lefts[i]; });
+  }
   applyHiddenCols();
   addCardFolds();
   renderSide();
@@ -337,7 +347,7 @@ function openSide(side) {
   if (!detailOn()) return false;
   state.side = side; renderSide();
   const slot = sideOn() && $('#sideSlot');
-  if (slot) { const r = slot.getBoundingClientRect(); if (r.top < 60 || r.top > innerHeight - 120) window.scrollTo({ top: Math.max(0, scrollY + r.top - 70), behavior: 'smooth' }); }
+  if (slot) { const r = slot.getBoundingClientRect(); if (r.top < 60 || r.top > innerHeight - 120) slot.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   else $('#detail')?.querySelector('.detail-body')?.scrollTo(0, 0);
   return true;
 }
@@ -623,7 +633,8 @@ function bannersHtml() {
   const hpCheck = D.hpCheck ? `<div class="banner">Your classes are all in the database now. HP maximum: the old sheet said <b>${D.hpCheck.oldSheet}</b>, the 2024 average works out at <b>${D.hpCheck.calculated}</b>.
     <div class="row" style="margin-top:6px"><button data-act="hpCheck" data-keep="old">Keep ${D.hpCheck.oldSheet}</button><button data-act="hpCheck" data-keep="calc">Use ${D.hpCheck.calculated}</button></div></div>` : '';
   // The full list of choices sits on Features; every other page gets one line, so each page keeps its own things.
-  return (state.tab === 'features' ? pendingCardHtml() : pendingBarHtml()) + missing + hpCheck;
+  // What's missing from the database matters on Features (where those features would show), not on every page.
+  return (state.tab === 'features' ? pendingCardHtml() + missing : pendingBarHtml()) + hpCheck;
 }
 /** How many choices are waiting (grouped as the Choices card shows them). */
 function pendingCount() {
@@ -644,7 +655,7 @@ function quickStatsHtml() {
   const conds = new Set((p.conditions || []).map(condName));
   const rm = p.rollMode || null;
   const oldHpNote = c.hpFromOldSheet && !D.hpCheck ? `<p class="small muted">HP maximum ${D.hpMax} is the old sheet's total, used until every class is in your database.</p>` : '';
-  return `<div class="card qs"><h3>Quick stats</h3>
+  return `<div class="card qs"><h3>Quick stats</h3><div class="qs-top">
     <div class="qs4">
       <button class="qc" data-act="acInfo" aria-label="Armor Class ${D.ac}: how it's worked out"><span class="l">AC</span><span class="v num">${D.ac}</span></button>
       <button class="qc hpc ${hp === 0 ? 'down' : ''}" data-act="hpAdjust" aria-label="Hit points ${hp} of ${D.hpMax}"><span class="l">HP</span><span class="v num">${hp}<span class="muted">/${D.hpMax}</span></span>${+p.temp ? `<span class="temp num">+${p.temp} temp</span>` : ''}<span class="hp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span></button>
@@ -654,8 +665,7 @@ function quickStatsHtml() {
     <div class="hp-ctl old"><button class="ok" data-act="heal">↑ Heal</button><input id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount"><button class="danger" data-act="damage">↓ Dmg</button><button data-act="temp">Tmp</button></div>
     ${hp === 0 && !p.dead ? '<label class="row small" style="margin-top:6px"><input type="checkbox" id="hpCrit"> Critical hit (two death save failures)</label>' : ''}${oldHpNote}
     ${hdTotal ? `<details class="qs-fold" data-fold="hd"${state.folds?.hd ? ' open' : ''}><summary><span class="grow">Hit dice</span><span class="num">${hdLeft}/${hdTotal} ${Object.keys(hd).map((d) => 'd' + d).join(' ')}</span></summary>${hdRows}</details>` : ''}
-    ${slotsQsHtml()}
-    ${adjustmentsHtml()}
+    ${adjustmentsHtml()}</div>
     <div class="qs4">
       <div class="qc"><span class="l">Save DC</span><span class="v num acc">${dc ? dc.dc : '–'}</span></div>
       <button class="qc${p.initAdv ? ' adv' : ''}" data-act="rollInit"><span class="l">${p.initAdv ? 'Initiative (Adv)' : 'Initiative'}</span><span class="v num teal">${sign(D.initiative)}</span></button>
@@ -771,10 +781,9 @@ function slotsQsHtml() {
   const lv = D.slots.map((n, k) => ({ n, k: k + 1, left: left.regular[k] })).filter((x) => x.n);
   if (!lv.length && !left.pact) return '';
   const tot = lv.reduce((t, x) => t + x.n, 0) + (left.pact ? left.pact.count : 0), have = lv.reduce((t, x) => t + x.left, 0) + (left.pact ? left.pact.left : 0);
-  const open = state.folds?.slots !== false;
   const rows = lv.map((x) => `<div class="qs-slot" style="--lc:${LEVEL_COLOURS[x.k] || '#8a8aaa'}"><span class="qs-sl">${ORD[x.k]}</span><span class="pips">${Array.from({ length: x.n }, (_, i) => `<button class="pip sq" data-act="slot" data-level="${x.k}" data-i="${i}" aria-pressed="${i < x.n - x.left}" aria-label="Level ${x.k} slot ${i + 1}"></button>`).join('')}</span><span class="qs-sn num">${x.left}/${x.n}</span></div>`).join('')
     + (left.pact ? `<div class="qs-slot pact"><span class="qs-sl">Pact ${ORD[left.pact.level]}</span><span class="pips">${Array.from({ length: left.pact.count }, (_, i) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${i}" aria-pressed="${i < left.pact.count - left.pact.left}" aria-label="Pact slot ${i + 1}"></button>`).join('')}</span><span class="qs-sn num">${left.pact.left}/${left.pact.count}</span></div>` : '');
-  return `<details class="qs-fold qs-slots" data-fold="slots"${open ? ' open' : ''}><summary><span class="grow">Spell slots</span><span class="num">${have}/${tot} left</span></summary><div class="qs-slotrows">${rows}</div></details>`;
+  return `<div class="card slots-card"><h3><span class="grow">Spell slots</span><span class="num sl-left">${have}/${tot} left</span></h3><div class="qs-slotrows">${rows}</div></div>`;
 }
 
 /** Conditions and Exhaustion, as the old sheet's "+ Condition / Exhaustion" box: highlighted while you have
@@ -1051,7 +1060,8 @@ function actionsHtml() {
     if (flat || subs.length <= 1) return sorted.map(one).join('');
     return subs.map(([k, l]) => `<div class="act-sub"><span>${l}</span></div>` + sorted.filter((r) => kindOf(r) === k).map(one).join('')).join('') + sorted.filter((r) => !KIND_SUBS.some(([k]) => k === kindOf(r))).map(one).join('');
   };
-  const wrap = (inner) => cards ? `<div class="ac-grid">${inner}</div>` : head + inner;
+  // As the old sheet: one line per row; on a narrow screen the table scrolls sideways rather than wrapping.
+  const wrap = (inner) => cards ? `<div class="ac-grid">${inner}</div>` : `<div class="ar-scroll"><div class="ar-tbl">${head + inner}</div></div>`;
   const groups = A.GROUPS.map(([g, label]) => {
     const list = shown.filter((r) => r.group === g && (!r.hidden || state.actShowHidden));
     if (!list.length) return '';
@@ -1251,7 +1261,7 @@ function statsHtml() {
     ${masteries.length ? `<dt>Weapon Mastery</dt><dd>${esc(masteries.join(', '))}</dd>` : ''}
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
-  return quickStatsHtml() + deathSavesHtml() + abil + saves + skills + logCardHtml() + other;
+  return quickStatsHtml() + slotsQsHtml() + deathSavesHtml() + abil + saves + skills + logCardHtml() + other;
 }
 
 /* ----- casting header, as the old sheet: CASTING · SAVE DC · ATK · MOD (Spells and Actions tabs) ----- */
@@ -1350,12 +1360,12 @@ function spellsHtml() {
       <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">⇄ swap</button>` : ''}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : esc(s.from || '')}</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
       <span class="rng">${esc(range || '—')}</span>
-      <span class="hdc">${hitHtml}</span></summary>
+      <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index)}</span></summary>
       <div class="body"><dl class="fields">${fieldList}</dl>${paras(e.text)}${f['At Higher Levels'] ? `<p><b>Using a higher-level slot.</b> ${esc(f['At Higher Levels'])}</p>` : ''}${s.notes ? `<p class="muted">${esc(s.notes)}</p>` : ''}
       ${fromItem ? `<p class="small muted">Cast from ${esc(s.from || 'its item')}${s.single ? `, once per ${s.single.reset === 'short' ? 'short' : 'long'} rest` : ''}: not with spell slots.</p>` : ''}
       <div class="row"><button class="primary" data-act="cast" data-i="${s.index}" ${out ? 'disabled' : ''}>Cast</button>${s.always ? '<span class="muted small">Always prepared</span>' : s.level > 0 ? `<button data-act="prep" data-i="${s.index}">${s.prepared ? 'Unprepare' : 'Prepare'}</button>` : ''}<button class="danger" data-act="spRemove" data-i="${s.index}">Remove</button></div></div></details>`;
   };
-  const head = '<div class="spr-head"><span>Lv</span><span>Name</span><span></span><span>Range / area</span><span>Hit / DC</span></div>';
+  const head = '<div class="spr-head"><span>Lv</span><span>Name</span><span>E/</span><span>Range</span><span>Hit / DC</span><span>Effect</span></div>';
   // A spell on the class list that isn't on the sheet: + to take it, or ⇄ to swap it in when the class is full.
   const availRow = (a) => {
     const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = A.spellHit(e, cast), eco = A.economyOf('', f['Casting Time']);
@@ -1365,7 +1375,7 @@ function spellsHtml() {
       <button class="lv add${a.full ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} list is full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.full ? '⇄' : '+'}</button>
       <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || '') ? '<span class="tag c" title="Concentration">C</span>' : ''}${/ritual/i.test(f['Casting Time'] || '') || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ''}<span class="src">${esc(a.cls)} list</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
-      <span class="rng">${esc(range || '—')}</span><span class="hdc">${hitHtml}</span></summary>
+      <span class="rng">${esc(range || '—')}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
       <div class="body"><div class="txt rt">${renderDesc(e.text || '', descCtx())}</div></div></details>`;
   };
   // Every slot level shows its pips, even with no spell of that level (for upcasting).
@@ -1379,6 +1389,13 @@ function spellsHtml() {
   const landHtml = needsLand(c, LB()) ? `<details class="sp-land${land ? '' : ' need'}" data-fold="land"${landOpen ? ' open' : ''}><summary><span class="sp-land-t">🌿 Land: <b>${land ? cap1(land) : 'choose one'}</b> <span class="small muted">(Circle Spells, choose after each Long Rest)</span></span><span class="muted chev">▸</span></summary><div class="seg">${LAND_TYPES.map((t) => `<button type="button" data-act="land" data-land="${t}" aria-pressed="${land === t}">${cap1(t)}</button>`).join('')}</div></details>` : '';
   const rule = showAll ? '<p class="small muted sp-rule">2024 rules: Clerics, Druids, Paladins and Wizards can change their prepared spells after a Long Rest; Bards, Rangers, Sorcerers and Warlocks swap one when they gain a level. + adds a spell, ⇄ swaps it in for one of yours when your list is full.</p>' : '';
   return `${castCardHtml()}<div class="card sp-card">${tools}${landHtml}${counts ? `<div class="sp-head">${counts}</div>` : ''}${pact}${rule}${groups || '<p class="muted">No spells here.</p>'}</div>`;
+}
+
+/** The Effect column of the spells table, as the old sheet: damage or healing dice (tap to roll) or the effect. */
+function spellEffHtml(e, cast, index) {
+  const { effects, upcast } = A.spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0);
+  if (!effects.length) return '<span class="muted">—</span>';
+  return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}">${esc(x.dice)} <span class="dt">${esc(x.type === 'heal' ? 'heal' : x.type)}</span>${upcast ? ' <span class="up">▲</span>' : ''}</button>` : `<span class="eff-t">${esc(x.text)}${upcast ? ' ▲' : ''}</span>`).join('');
 }
 
 /** Every spell on the character's class lists (and lists a feature adds) that they don't have yet, up to the
@@ -1422,30 +1439,50 @@ async function learnClassSpell(cls, id) {
   toast(`${esc(old?.name || '')} → ${esc(e.name)}`, '', 3000, true);
 }
 
-/* ----- features ----- */
+/* ----- features, as the old sheet: a list of rows (▶ · level · name · source) under small headers ----- */
 function featuresHtml() {
-  const c = state.char, blocks = [levelCardHtml()];
-  const featBlock = (title, items) => items.length ? `<div class="card"><h3>${esc(title)}</h3>${items.map((f) => `<details class="feat" data-side="ft:${esc(title)}:${esc(f.name)}"><summary>${esc(f.name)}${f.level ? ` <span class="lv">level ${f.level}</span>` : ''}</summary><div class="txt">${esc(f.text)}</div></details>`).join('')}</div>` : '';
-  for (const k of D.classes) {
+  const c = state.char, blocks = [];
+  // Choices made for a feature (Fighting Style, Weapon Mastery…) show on its row in amber, as the old sheet.
+  const own = new Map();
+  for (const f of c.custom?.features || []) { const g = f.group || 'Your own features'; if (!own.has(g)) own.set(g, []); own.get(g).push({ name: f.name, text: f.text || f.description || '' }); }
+  const used = new Set();
+  const row = (title, src) => (f) => {
+    const ch = own.get(f.name) || own.get(cleanName(f.name));
+    if (ch) used.add(own.get(f.name) ? f.name : cleanName(f.name));
+    const text = [f.text, ...(ch || []).map((x) => `${x.name}. ${x.text}`)].filter(Boolean).join('\n\n');
+    return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${ch ? `<span class="ft-ch">${esc(ch.map((x) => x.name).join(', '))}</span>` : ''}</span><span class="ft-src">${esc(src)}</span></summary><div class="txt">${esc(text)}</div></details>`;
+  };
+  const rows = (title, src, items) => items.map(row(title, src)).join('');
+  const missingNote = (name) => `<p class="small muted ft-miss">${esc(name)}: not in your database yet.</p>`;
+  const section = (title, body, key) => body ? `<div class="card ft-card" data-ft="${esc(key)}"><h3><span class="grow">${esc(title)}</span><button class="sm" data-act="ftCollapse">⊟ Collapse all</button></h3>${body}</div>` : '';
+
+  // Class info & progression (level up / down, the class line), folded away as the old sheet.
+  const infoOpen = !!state.folds?.clsinfo;
+  blocks.push(`<input id="ftQ" class="ft-q" type="search" placeholder="Search features…" aria-label="Search features" value="${esc(state.ftQ || '')}">
+    <details class="cls-info" data-fold="clsinfo"${infoOpen ? ' open' : ''}><summary>▸ Class info &amp; progression</summary>${levelCardHtml()}</details>`);
+
+  const cls = D.classes.map((k) => {
     const ce = resolve(c, state.lib, 'class', k.cls).entry;
-    blocks.push(ce ? featBlock(`${k.cls} ${k.level}`, featuresUpTo(ce, k.level)) : `<div class="card"><h3>${esc(k.cls)}</h3><p class="muted">Not in your database yet.</p></div>`);
-    if (k.subclass) {
-      const se = resolve(c, state.lib, 'subclass', k.subclass).entry;
-      blocks.push(se ? featBlock(k.subclass, featuresUpTo(se, k.level)) : `<div class="card"><h3>${esc(k.subclass)}</h3><p class="muted">Not in your database yet.</p></div>`);
-    }
-  }
-  for (const [type, name] of [['species', c.species], ['background', c.background]]) {
+    const se = k.subclass ? resolve(c, state.lib, 'subclass', k.subclass).entry : null;
+    const open = state.folds?.['ftg:' + k.cls] !== false;
+    return `<details class="ft-grp" data-fold="ftg:${esc(k.cls)}"${open ? ' open' : ''}><summary>${esc(k.cls)}${k.subclass ? ` · ${esc(k.subclass)}` : ''} <span class="muted">${k.level}</span></summary>
+      ${ce ? rows(`${k.cls} ${k.level}`, k.cls, featuresUpTo(ce, k.level)) : missingNote(k.cls)}
+      ${k.subclass ? `<div class="ft-sub">${esc(k.subclass)}</div>${se ? rows(k.subclass, k.subclass, featuresUpTo(se, k.level)) : missingNote(k.subclass)}` : ''}</details>`;
+  }).join('');
+  blocks.push(section('Class & subclass features', cls, 'class'));
+
+  for (const [type, name, label] of [['species', c.species, 'Species traits'], ['background', c.background, 'Background']]) {
     if (!name) continue;
     const e = resolve(c, state.lib, type, name).entry;
     let items = e ? (e.sections || []).flatMap((s) => s.items || []).map((i) => ({ name: i.name, text: i.text })) : [];
     if (e && type === 'species' && !items.length) items = B.speciesTraits(e).map((t) => ({ name: t.name, text: [t.text, ...t.options.map((o) => `${o.name}. ${o.text}`)].join('\n') }));
-    blocks.push(e ? featBlock(name, items.length ? items : [{ name, text: e.text || '' }]) : `<div class="card"><h3>${esc(name)}</h3><p class="muted">Not in your database yet.</p></div>`);
+    blocks.push(section(label, e ? rows(name, name, items.length ? items : [{ name, text: e.text || '' }]) : missingNote(name), type));
   }
   const feats = (c.feats || []).map((f) => { const e = resolve(c, state.lib, 'feat', f.name).entry || resolve(c, state.lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry; return { name: f.name + (e ? '' : ' (not in database)'), text: e ? [e.text, ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join('\n') : '' }; });
-  blocks.push(featBlock('Feats', feats));
-  const own = new Map();
-  for (const f of c.custom?.features || []) { const g = f.group || 'Your own features'; if (!own.has(g)) own.set(g, []); own.get(g).push({ name: f.name, text: f.text || f.description || '' }); }
-  for (const [g, list] of own) blocks.push(featBlock(g === 'Your own features' ? g : `${g}: your choices`, list));
+  blocks.push(section('Feats', rows('Feats', 'Feat', feats), 'feats'));
+  // Anything chosen that didn't match a feature row, and the player's own features.
+  const rest = [...own].filter(([g]) => !used.has(g));
+  blocks.push(section('Your own features and choices', rest.map(([g, list]) => `${g === 'Your own features' ? '' : `<div class="ft-sub">${esc(g)}</div>`}${rows(g === 'Your own features' ? g : `${g}: your choices`, g === 'Your own features' ? 'Yours' : g, list)}`).join(''), 'own'));
   return blocks.join('');
 }
 
@@ -1533,6 +1570,7 @@ async function onClick(ev) {
     case 'spSwap': return swapFeatSpellDialog(+el.dataset.i);
     case 'land': return setLand(el.dataset.land);
     case 'cardFold': return toggleCard(el.dataset.card);
+    case 'ftCollapse': { const card = el.closest('.ft-card'); const ds = [...card.querySelectorAll('details.ft-row[open], details.ft-grp')]; const anyOpen = ds.some((d) => d.open); ds.forEach((d) => { d.open = !anyOpen && d.classList.contains('ft-grp'); }); el.textContent = anyOpen ? '⊞ Expand all' : '⊟ Collapse all'; return; }
     case 'colMin': return toggleColumn(el.dataset.col);
     case 'sideClose': state.side = null; renderSide(); return;
     case 'ovFoldAll': { const box = el.closest('.ov-inner'); const ds = [...(box?.querySelectorAll('.feat-desc details') || [])]; const open = !ds.every((d) => d.open); ds.forEach((d) => { d.open = open; }); el.textContent = open ? '⊟ All' : '⊞ All'; return; }
@@ -1565,6 +1603,7 @@ async function onClick(ev) {
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
     case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const t = rollTest(`${r.name}`, r.hit.attack); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
+    case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const { effects } = A.spellEffect(e, D.totalLevel, cast ? D.mods[cast.ability] : 0); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'aDmg': { const r = actRow(el.dataset.key); return r && rollEffect(r, +el.dataset.i); }
     case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v); return;
     case 'characters': return openCharacters();
@@ -1705,6 +1744,20 @@ function onInput(ev) {
   const el = ev.target;
   if (el.id === 'actQ') {
     state.actQ = el.value; applyActSearch(); return;
+  }
+  if (el.id === 'itQ') {
+    state.itQ = el.value;
+    const q = fold(el.value.trim());
+    document.querySelectorAll('.it-row').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); });
+    return;
+  }
+  if (el.id === 'ftQ') {
+    state.ftQ = el.value;
+    const q = fold(el.value.trim());
+    document.querySelectorAll('.ft-row').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); });
+    document.querySelectorAll('.ft-card').forEach((g) => { g.hidden = !!q && !g.querySelector('.ft-row:not([hidden])'); });
+    if (q) document.querySelectorAll('.ft-grp').forEach((g) => { g.open = true; });
+    return;
   }
   if (el.id === 'spQ') {
     state.spQ = el.value;
@@ -2049,6 +2102,7 @@ async function openMenu() {
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
     <button type="button" data-m="libPublish" ${state.lib && state.sync?.token ? '' : 'disabled'}>Publish library to GitHub <span class="muted small">(encrypted, for every player)</span></button>
     <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>` : ''}
+    <button type="button" data-m="carry">Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'} <span class="muted small">(show weight carried on Items)</span></button>
     <button type="button" data-m="dm">DM mode: ${state.dm ? 'on' : 'off'}</button>
     <button type="button" data-m="delete" class="danger-t" ${state.chars.length ? '' : 'disabled'}>Delete a character…</button>
     </div>
@@ -2083,6 +2137,7 @@ async function openMenu() {
   if (v === 'loadLib') return loadLibrary();
   if (v === 'dmExport') return exportForPlayerDialog();
   if (v === 'dm') return setDmMode(!state.dm);
+  if (v === 'carry') { lsSet('carry', !lsGet('carry', false)); render(); toast(`Carrying capacity ${lsGet('carry', false) ? 'shown on Items' : 'hidden'}`); return; }
   if (v === 'sync') return syncSettingsDialog();
   if (v === 'pullAll') { const r = await runSync({ pullAll: true, quiet: false }); if (r) toast(`Players: ${state.chars.length} on this device${r.added.length ? `, new: ${r.added.join(', ')}` : ''}${r.taken.length ? `, updated: ${r.taken.join(', ')}` : ''}`, '', 5000); return; }
 }
@@ -2669,8 +2724,9 @@ function gearHtml() {
   const noTables = !tables.loaded ? '<div class="banner">Your saved library doesn’t include the Weapons, Armor, Adventuring Gear and Tools chapters yet. Load the DM database again (Menu → Load library) to get them.</div>' : '';
   const acCheck = D.acCheck ? `<div class="banner">Armor Class: the old sheet said <b>${D.acCheck.oldSheet}</b>; from your equipped gear it works out at <b>${D.acCheck.calculated}</b>.
     <div class="row" style="margin-top:6px"><button data-act="acCheck" data-keep="old">Keep ${D.acCheck.oldSheet}</button><button data-act="acCheck" data-keep="calc">Use ${D.acCheck.calculated}</button></div></div>` : '';
-  const coins = `<div class="card"><h3><span class="grow">Money</span><span class="small muted num">${gpText(Q.wealthGp(cur)) || '0 GP'} in all</span></h3><div class="coins">${I.COINS.map((k) => `<label><span>${k.toUpperCase()}</span><input type="number" inputmode="numeric" min="0" class="num" data-act="coin" data-coin="${k}" value="${+cur[k] || 0}"></label>`).join('')}</div>
-    <div class="row" style="margin-top:8px"><button data-act="gold" data-d="-1">Spend…</button><button data-act="gold" data-d="1">Receive…</button></div></div>`;
+  // Money, as the old sheet: one compact row of coins above the list.
+  const coinsRow = `<div class="coins-row"><div class="coins">${I.COINS.filter((k) => ['pp', 'gp', 'sp'].includes(k) || +cur[k]).map((k) => `<label><span>${k.toUpperCase()}</span><input type="number" inputmode="numeric" min="0" class="num" data-act="coin" data-coin="${k}" value="${+cur[k] || 0}"></label>`).join('')}</div>
+    <div class="row coin-btns"><span class="small muted num">${gpText(Q.wealthGp(cur)) || '0 GP'} in all</span><button class="sm" data-act="gold" data-d="-1">Spend…</button><button class="sm" data-act="gold" data-d="1">Receive…</button></div></div>`;
   const items = (c.inventory || []).map((it) => ({ it, r: Q.resolveItem(lib, tables, it) }));
   const wear = (r) => ['weapon', 'armor', 'shield'].includes(r.kind) || r.magic;
   const line = ({ it, r }) => {
@@ -2690,8 +2746,14 @@ function gearHtml() {
       it.pack ? `From ${it.pack}` : '', it.custom ? 'Your own item (not in the database)' : '',
     ].filter(Boolean);
     const potion = r.magic && I.potionHealing(lib, it);
-    return `<details data-side="it:${esc(it.id)}" class="item ${it.equipped ? 'on' : ''}"><summary><span class="nm"><b>${esc(it.name)}</b>${it.qty > 1 ? ` <span class="num">× ${it.qty}</span>` : ''}<span class="sub">${esc(bits.filter(Boolean).join(' · '))}</span></span>
-      <span class="tags">${it.equipped ? '<span class="tag">equipped</span>' : ''}${r.needsAttunement ? `<span class="tag ${it.attuned ? '' : 'warn'}">${it.attuned ? 'attuned' : 'not attuned'}</span>` : ''}</span><span class="info" aria-hidden="true">i</span></summary>
+    // As the old sheet: name in its rarity colour (▲ needs attunement), its type and rarity under it, then TYPE and EFFECT.
+    const rar = String(r.magic?.rarity || it.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '');
+    const type = it.base || r.rec?.name || r.magic?.type || it.type || { weapon: 'Weapon', armor: 'Armour', shield: 'Shield', gear: 'Gear', magic: 'Magic item' }[r.kind] || 'Gear';
+    const effect = r.kind === 'weapon' && r.rec ? `${r.rec.damage}${r.bonus ? plus(r.bonus) : ''} ${r.rec.damageType}` : r.kind === 'armor' && r.rec ? `AC ${r.rec.base + (r.bonus || 0)}${r.rec.dexCap ? ' + Dex' + (Number.isFinite(r.rec.dexCap) ? ` (max ${r.rec.dexCap})` : '') : ''}` : r.kind === 'shield' ? `+${(r.rec?.base || 2) + (r.bonus || 0)} AC` : potion ? `Heals ${potion}` : '—';
+    const sub = [r.magic?.type && type !== r.magic.type ? r.magic.type : r.rec?.category ? `${r.rec.category}${r.kind === 'weapon' ? (r.rec.ranged ? ' ranged' : ' melee') : ''}` : '', charge ? `${charge.left}/${charge.max} charges` : ''].filter(Boolean).join(' · ');
+    return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? 'on' : ''}" data-name="${esc(fold(it.name))}"><summary>${true ? `<button class="it-sq${it.equipped ? ' on' : ''}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? 'Equipped: tap to unequip' : 'Tap to equip'}"></button>` : '<span class="it-sq none"></span>'}
+      <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(r.magic?.rarity || it.rarity) ? ` <span class="rar rar-${rar}">${esc(r.magic?.rarity || it.rarity)}</span>` : ''}</span></span>
+      <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
       <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
       <div class="row wrap">
         ${wear(r) ? `<button data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}">${it.equipped ? 'Unequip' : 'Equip'}</button>` : ''}
@@ -2700,21 +2762,30 @@ function gearHtml() {
         <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">−</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
         <button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
   };
-  const eq = items.filter((x) => x.it.equipped), carried = items.filter((x) => !x.it.equipped);
+  const sorted = [...items].sort((a, b) => a.it.name.localeCompare(b.it.name));
   const att = D.attune, carry = D.carry;
-  const status = `<p class="small ${carry.over ? 'warn-text' : 'muted'}">Carrying ${carry.total} lb of ${carry.capacity} lb${carry.coins ? ` (coins ${Math.round(carry.coins / 50 * 10) / 10} lb)` : ''}${carry.over ? ': over your carrying capacity' : ''} · Attuned ${att.count} of ${att.limit}${att.over ? ' (over the limit)' : ''}</p>`;
-  const list = `<div class="card"><h3><span class="grow">Inventory</span><button data-act="aWeapon">+ Weapon</button><button class="primary" data-act="itAdd">Add item</button></h3>${status}
-    ${eq.length ? `<div class="cat">Equipped</div>${eq.map(line).join('')}` : ''}${carried.length ? `<div class="cat">Carried</div>${carried.map(line).join('')}` : ''}${items.length ? '' : '<p class="muted">Nothing yet.</p>'}</div>`;
+  // Carrying capacity only if the table uses it (Menu); the attunement count lives in the attunement box.
+  const status = !lsGet('carry', false) ? '' : `<p class="small ${carry.over ? 'warn-text' : 'muted'}">Carrying ${carry.total} lb of ${carry.capacity} lb${carry.coins ? ` (coins ${Math.round(carry.coins / 50 * 10) / 10} lb)` : ''}${carry.over ? ': over your carrying capacity' : ''}</p>`;
+  const list = `<div class="card inv-card"><h3><span class="grow">Inventory</span><button data-act="aWeapon">+ Weapon</button><button class="primary" data-act="itAdd">+ Add item</button></h3>
+    <p class="small muted">Equipment, consumables, magic items. ▲ = requires attunement; the square equips.</p>
+    <input id="itQ" type="search" class="it-q" placeholder="Search items…" aria-label="Search items" value="${esc(state.itQ || '')}">
+    ${coinsRow}
+    ${status}
+    ${items.length ? `<div class="it-head"><span></span><span>Name</span><span>Type</span><span>Effect</span></div>${sorted.map(line).join('')}` : '<p class="muted">Nothing yet.</p>'}</div>`;
   // Attunement: the three slots, what fills them, and anything carried that needs attuning.
   const needs = items.filter((x) => x.r.needsAttunement), on = needs.filter((x) => x.it.attuned), off = needs.filter((x) => !x.it.attuned);
   const full = on.length >= att.limit;
-  const attRow = ({ it, r }) => `<div class="att-row${it.attuned ? ' on' : ''}"><button class="linkish att-n" data-act="attOpen" data-id="${esc(it.id)}">${esc(it.name)}</button><span class="small muted">${esc(r.magic?.rarity || '')}${r.magic?.attunement && r.magic.attunement !== 'Required' ? ` · ${esc(r.magic.attunement)}` : ''}</span><button class="sm" data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}" ${!it.attuned && full ? 'disabled title="All three slots are full: end one first"' : ''}>${it.attuned ? 'End' : 'Attune'}</button></div>`;
+  // As the old sheet: one box, the slots as tiles along the top, then every item that needs attuning, in rarity colours.
+  const rarCls = ({ it, r }) => 'rar-' + (String(r.magic?.rarity || it.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '') || 'none');
+  const attType = ({ it, r }) => r.magic?.type || it.type || it.base || r.rec?.name || 'Wondrous item';
   const empty = Math.max(0, att.limit - on.length);
-  const attCard = `<div class="card att-card"><h3><span class="grow">Attunement</span><span class="num ${att.over ? 'warn-text' : full ? 'amber' : 'muted'} small">${on.length} / ${att.limit}</span></h3>
-    ${on.map(attRow).join('')}${Array.from({ length: empty }, () => '<div class="att-row empty"><span class="muted small">Empty slot</span></div>').join('')}
-    ${off.length ? `<div class="cat">Needs attunement, not attuned</div>${off.map(attRow).join('')}` : ''}
+  const tile = (x) => `<button class="att-tile" data-act="attOpen" data-id="${esc(x.it.id)}"><b class="${rarCls(x)}">${esc(x.it.name)}</b><span>${esc(attType(x))}</span></button>`;
+  const attRow = (x) => `<div class="att-row${x.it.attuned ? ' on' : ''}"><button class="linkish att-n ${rarCls(x)}" data-act="attOpen" data-id="${esc(x.it.id)}">${esc(x.it.name)}</button><span class="att-t">${esc(attType(x))}${x.r.magic?.attunement && x.r.magic.attunement !== 'Required' ? ` · ${esc(x.r.magic.attunement)}` : ''}</span><button class="sm att-b" data-act="itAttune" data-id="${esc(x.it.id)}" aria-pressed="${!!x.it.attuned}" ${!x.it.attuned && full ? 'disabled title="All three slots are full: end one first"' : ''}>${x.it.attuned ? 'Attuned' : 'Needs'}</button></div>`;
+  const attCard = !needs.length && !on.length ? '' : `<div class="att-box"><p class="att-h">Attunement - <span class="${att.over ? 'warn-text' : ''}">${on.length}/${att.limit} slots used</span></p>
+    <div class="att-tiles">${on.map(tile).join('')}${Array.from({ length: empty }, () => '<div class="att-tile empty">Empty slot</div>').join('')}</div>
+    <p class="att-h sub">Requires attunement</p>${needs.map(attRow).join('')}
     <p class="small muted">Attuning takes a Short Rest focused on the item. Three items at most.</p></div>`;
-  return noTables + acCheck + attacksCardHtml() + attCard + list + coins;
+  return noTables + acCheck + list + attCard;
 }
 
 async function addItemDialog(opts = {}) {
@@ -2792,10 +2863,11 @@ async function editItemDialog(id) {
     <div class="row"><label>Quantity <input id="ieQty" type="number" min="1" value="${it.qty || 1}" style="width:80px"></label><label>Weight each (lb) <input id="ieW" type="number" min="0" step="0.01" value="${it.weight ?? ''}" style="width:90px" placeholder="from table"></label><label>Magic bonus <select id="ieBonus"><option value="">none</option>${[1, 2, 3].map((n) => `<option value="${n}" ${+it.bonus === n ? 'selected' : ''}>+${n}</option>`).join('')}</select></label></div>
     <label>Works as (weapon or armour from the tables) <select id="ieBase"><option value="">–</option>${[...tables.weapons.values(), ...tables.armor.values()].map((w) => `<option ${it.base === w.name ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select></label>
     <label>Needs attunement <select id="ieAtt"><option value="">Automatic${id ? ` (${Q.resolveItem(LB(), tables, { ...it, attune: undefined }).needsAttunement ? 'yes' : 'no'})` : ''}</option><option value="yes" ${it.attune === true ? 'selected' : ''}>Yes</option><option value="no" ${it.attune === false ? 'selected' : ''}>No</option></select></label>
+    <label>Rarity <select id="ieRar"><option value="">${(() => { const m = Q.resolveItem(LB(), tables, { ...it, rarity: undefined }).magic; return m?.rarity ? `From the database (${esc(m.rarity)})` : 'None'; })()}</option>${['common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact'].map((x) => `<option value="${x}" ${String(it.rarity || '').toLowerCase() === x ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select></label>
     <label>Description <span class="small muted">(what the item does; shown in its panel)</span><textarea id="ieDesc" style="min-height:90px">${esc(it.desc || '')}</textarea></label>
     <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || '')}</textarea></label>`, [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }]);
   if (!v) return;
-  const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim(), desc: $('#ieDesc').value.trim(), attune: $('#ieAtt').value === 'yes' ? true : $('#ieAtt').value === 'no' ? false : '' };
+  const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim(), desc: $('#ieDesc').value.trim(), attune: $('#ieAtt').value === 'yes' ? true : $('#ieAtt').value === 'no' ? false : '', rarity: $('#ieRar').value };
   if (!id) { await apply(I.addItem(CL(), LB(), { ...patch, custom: !Q.mundane(tables, patch.name) && !LB().find('item', patch.name) ? true : undefined })); return; }
   await apply(I.updateItem(CL(), LB(), id, patch));
 }

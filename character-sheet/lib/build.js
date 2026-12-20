@@ -4,7 +4,7 @@
    everything they give is tagged with where it came from, so choosing another one takes it away. */
 import { newCharacter } from './character.js';
 import { resolve, derive, ownedKey } from './engine.js';
-import { readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, freeCastOnSpell, addTrackers, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice } from './levelup.js';
+import { usesFromText, readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, freeCastOnSpell, addTrackers, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice } from './levelup.js';
 import { fold, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
 
@@ -365,5 +365,36 @@ export function dropHandPending(c, id) {
   const next = clone(c);
   next.pending = next.pending.filter((x) => x.id !== id);
   if (next.origins) delete next.origins[p.origin];
+  return next;
+}
+
+/**
+ * Take back a choice made for a feature with options (Primal Order: Magician or Warden; Elven Lineage; Giant
+ * Ancestry): the picked option, the weapon and armour training and the extra cantrip it gave, and a species
+ * option's spells and uses. A class's own training stays. The caller then offers the choice again.
+ */
+export function clearOption(c, lib, feature) {
+  const next = clone(c);
+  const old = (next.custom?.features || []).filter((f) => f.group === feature);
+  if (!old.length) return next;
+  next.custom.features = next.custom.features.filter((f) => f.group !== feature);
+  // Training a class gives by itself (its fields) is kept: a Fighter/Druid keeps Martial weapons.
+  const classFields = [...new Set((next.levels || []).map((l) => l.cls))].map((n) => lib.find('class', n)?.fields || {});
+  const fromClass = (kind, name) => { const w = fold(name).split(' ')[0]; return classFields.some((f) => Object.entries(f).some(([k, v]) => new RegExp(kind, 'i').test(k) && fold(String(v)).includes(w))); };
+  for (const o of old) {
+    const t = String(o.text || '');
+    const pr = next.proficiencies || {};
+    for (const m of t.matchAll(/proficiency with ([A-Z][a-z]+) weapons/g)) if (!fromClass('weapon', m[1])) pr.weapons = (pr.weapons || []).filter((x) => fold(x) !== fold(`${m[1]} weapons`));
+    for (const m of t.matchAll(/training with (Light|Medium|Heavy) armor/gi)) if (!fromClass('armor', m[1])) pr.armor = (pr.armor || []).filter((x) => fold(x) !== fold(`${m[1]} armor`));
+    next.spells = (next.spells || []).filter((s) => fold(s.from || '') !== fold(o.name));
+    next.pending = (next.pending || []).filter((p) => p.feature !== o.name);
+    if (o.origin === 'species') {
+      const gone = new Set(lineageSpells(o, lib).map((s) => fold(s.name)));
+      next.spells = next.spells.filter((s) => !(gone.has(fold(s.name)) && (s.origin === 'species' || [feature, next.species].some((n) => n && fold(s.from || '') === fold(n)))));
+      const u = usesFromText(o.name, o.text);
+      if (u) { const key = 'use:' + fold(u.label).replace(/[^a-z0-9]+/g, '-'); next.trackers = (next.trackers || []).filter((x) => x.key !== key); }
+    }
+  }
+  for (const l of next.levels || []) if (l.choices && feature in l.choices) delete l.choices[feature];
   return next;
 }

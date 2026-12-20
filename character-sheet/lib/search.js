@@ -2,7 +2,7 @@
  * Sheet search, after the DM reference's: every word must match (AND), a word matches the start of a word in the
  * name or text ("fir" finds Fire Bolt), "quoted phrases" must appear as written, * and ? are wildcards
  * (fire*, f?re), names rank first (exact, then starts with, then contains), and when nothing matches it suggests
- * the closest words ("Did you mean").
+ * the closest words ("Did you mean"). When only the text matches, the phrase as typed and the doc's prior (its kind) rank it.
  * docs: [{ id, kind, name, text, ... }]. Pure: no DOM.
  */
 import { fold } from './text.js';
@@ -65,8 +65,15 @@ export function createIndex(docs) {
       if (phrases.length && !phrases.every((p) => full[i].includes(' ' + p + ' ') || full[i].includes(' ' + p))) continue;
       const nm = norm(d.name);
       let sc = v + (d.boost || 0);
+      let named = true;
       if (nm === qName) sc += 1000; else if (nm.startsWith(qName)) sc += 600; else if ((' ' + nm).includes(' ' + qName)) sc += 400; else if (nm.includes(qName)) sc += 250;
-      out.push([sc - nm.length * 0.05, d]);
+      else {
+        named = false;
+        // Only the text matches: the words side by side as typed count for more, then what kind of thing it is.
+        if (qName.includes(' ') && full[i].includes(' ' + qName)) sc += 20;
+        sc += d.prior || 0;
+      }
+      out.push([sc - (named ? nm.length * 0.05 : 0), d]);
     }
     out.sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name));
     return out.slice(0, limit).map((x) => x[1]);

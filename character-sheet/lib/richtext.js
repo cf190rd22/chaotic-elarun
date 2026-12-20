@@ -74,6 +74,10 @@ export function renderDesc(text, ctx = null) {
   const isSep = (l) => /^[\s|:\-]+$/.test(l);
   const isBullet = (l) => /^[-•*]\s/.test(l);
   const subRe = /^([A-Z][^.]{2,60})\.\s*(.*)/;
+  // A heading looks like a title ("Two Cantrips", "Level 1 Spell"); a sentence ("You gain the following benefits.") stays text.
+  const SMALL = new Set(['of', 'the', 'and', 'a', 'an', 'to', 'in', 'on', 'with', 'for', 'or', 'at', 'by', 'from', 'into', 'vs']);
+  const isHead = (h) => { const w = h.trim().split(/\s+/); if (w.length > 8 || /^(you|your|when|if|as|this|while|once|each|whenever|until|after|before|it|they|these|those)$/i.test(w[0])) return false;
+    return w.length <= 2 || w.every((x, k) => k === 0 || SMALL.has(x.toLowerCase()) || /^[A-Z0-9(“"'‘]/.test(x)); };
   const collect = (j) => {
     const rows = [];
     while (j < lines.length) {
@@ -97,14 +101,14 @@ export function renderDesc(text, ctx = null) {
     if (isPipe(t)) { const r = collect(i); i = r.next; html += table(r.rows); continue; }
     if (isBullet(t)) { const r = bullets(i); i = r.i; html += r.h; continue; }
     const m = t.match(subRe);
-    if (m && m[1].split(' ').length <= 8) {
+    if (m && isHead(m[1])) {
       let body = m[2] ? `<p class="fd-p">${f(m[2])}</p>` : '';
       i++;
       while (i < lines.length) {
         const n = lines[i].trim();
         if (!n) { i++; continue; }
         const nm = n.match(subRe);
-        if (nm && nm[1].split(' ').length <= 8) break;
+        if (nm && isHead(nm[1])) break;
         if (isBullet(n)) { const r = bullets(i); i = r.i; body += r.h; continue; }
         if (isPipe(n)) { const r = collect(i); i = r.next; body += table(r.rows); continue; }
         body += `<p class="fd-p">${f(n)}</p>`; i++;

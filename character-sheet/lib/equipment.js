@@ -427,6 +427,7 @@ export function weaponAttacks(c, lib, ctx) {
   const has = (n) => featNames.some((x) => fold(x) === fold(n));
   const monk = featureTexts.some((t) => /^martial arts$/i.test(t.name));
   const out = [];
+  const shieldOn = resolved.some((r) => r.kind === 'shield' && r.item.equipped);
   for (const r of resolved) {
     if (r.kind !== 'weapon' || !r.item.equipped) continue;
     const w = r.rec || { name: r.item.name, category: 'Simple', ranged: false, damage: '', damageType: '', properties: [], mastery: '', finesse: false, thrown: false, twoHanded: false };
@@ -443,11 +444,15 @@ export function weaponAttacks(c, lib, ctx) {
     const extras = [];
     if (!w.ranged && !w.twoHanded && has('Dueling')) extras.push('+2 damage with Dueling when it’s your only weapon');
     if (has('Great Weapon Fighting') && !w.ranged && (w.twoHanded || w.versatile)) extras.push('Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)');
+    // A Versatile weapon is held in one hand or two (the player says which; with a Shield, one): only that damage shows.
+    const grip = w.versatile ? (r.item.grip === 'one' || r.item.grip === 'two' ? r.item.grip : shieldOn ? 'one' : 'two') : (w.twoHanded ? 'two' : null);
+    if (w.versatile && grip === 'two' && dieSize(w.versatile) >= dieSize(dice)) dice = w.versatile;
+    if (grip === 'two' && shieldOn) extras.push('Held in two hands: you can’t use your Shield with it');
     const mastery = w.mastery && (r.item.mastery === true || (r.item.mastery !== false && masteries.some((m) => key(m) === key(w.name)))) ? w.mastery : '';
     out.push({
       key: r.item.id, name: r.item.name, ability: ab, proficient: prof, attack,
       damage: dice ? `${dice}${flat ? (flat > 0 ? '+' : '−') + Math.abs(flat) : ''}` : '', damageType: w.damageType,
-      versatile: w.versatile ? `${w.versatile}${flat ? (flat > 0 ? '+' : '−') + Math.abs(flat) : ''}` : '',
+      versatile: '', grip, gripChoice: !!w.versatile, oneHand: w.damage, twoHand: w.versatile || '',
       range: w.ranged || w.thrown ? w.range : (w.reach ? 'reach 10 ft' : '5 ft'),
       properties: w.properties, mastery, notes: [...extras, ...(prof ? [] : ['not proficient: no Proficiency Bonus'])],
       dice, flat,

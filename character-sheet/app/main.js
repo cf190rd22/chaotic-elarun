@@ -487,12 +487,14 @@ function detailContent(s) {
       const src = s.id.slice(3, s.id.lastIndexOf(':' + title)) || s.id.slice(3).split(':')[0];
       const text = d.querySelector('.txt')?.textContent || '';
       const rm = d.querySelector('[data-act="ftRemove"]');
+      const op = d.querySelector('[data-act="ftOpt"]');
       const rows = state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D);
       const r = rows.find((x) => x.kind !== 'spell' && cleanName(x.name) === cleanName(title));
       const t = r?.tracker || trackerFor(title);
       const grp = r ? A.GROUPS.find(([g]) => g === r.group)?.[1] : null;
       return { label: 'Feature', title, html: ovHtml({ label: grp && r.group !== 'other' && r.group !== 'additional' ? grp : 'Feature', name: title, use: useBtn(t), tag: 'Feature', src: src.replace(/\s+\d+$/, ''), notesKey: s.id, desc: renderDesc(text, descCtx()) || '<p class="muted">No description.</p>', descFold: true,
         buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : '')
+          + (op ? `<button class="ov-btn${op.classList.contains('primary') ? ' primary' : ''}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : '')
           + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">✕ Remove feat</button>` : '') }) };
     }
     const sub = sum.querySelector('.src, .sub, .lv');
@@ -548,6 +550,19 @@ function detailContent(s) {
   }
   return null;
 }
+/** How many kinds of weapon the character's classes give Weapon Mastery with (the class table's column, or the
+    feature's own words, "two kinds of weapons"); 0 when no class gives it. */
+function masteryAllowance() {
+  let n = 0;
+  for (const cols of Object.values(D.columns || {})) for (const [h, v] of Object.entries(cols || {})) if (/mastery/i.test(h)) n += parseInt(v, 10) || 0;
+  if (n) return n;
+  const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  for (const f of (D.features || []).filter((x) => /^weapon mastery$/i.test(String(x.name || '').trim()))) {
+    const m = /\b(one|two|three|four|five|six|\d+) kinds? of\b/i.exec(f.text || '');
+    n += m ? (words[m[1].toLowerCase()] || +m[1]) : 2;
+  }
+  return n;
+}
 /** Proficiency and Weapon Mastery for one weapon: worked out from your proficiencies and Weapon Mastery picks,
     or set by hand (a DM ruling, a feat or feature the sheet doesn't read). */
 function weaponTogglesHtml(inv) {
@@ -556,9 +571,9 @@ function weaponTogglesHtml(inv) {
   const prop = rec?.mastery || '';
   const prof = a ? a.proficient : false, mast = !!(a && a.mastery);
   const how = (v) => (v === true || v === false ? 'set by you' : 'from your sheet');
-  return `<div class="wp-tog">
+  return `<div class="wp-tog">${a?.gripChoice ? `<span class="seg grip-seg"><button type="button" data-act="wpGrip" data-id="${esc(inv.id)}" data-g="one" aria-pressed="${a.grip === 'one'}">One hand <span class="muted small">${esc(a.oneHand)}</span></button><button type="button" data-act="wpGrip" data-id="${esc(inv.id)}" data-g="two" aria-pressed="${a.grip === 'two'}">Two hands <span class="muted small">${esc(a.twoHand)}</span></button></span>` : ''}
     <button class="wp-b${prof ? ' on' : ''}" data-act="wpProf" data-id="${esc(inv.id)}" aria-pressed="${prof}" title="Tap to change">${prof ? '✓' : '✗'} Proficient <span class="small muted">(${how(inv.proficient)})</span></button>
-    ${prop ? `<button class="wp-b${mast ? ' on' : ''}" data-act="wpMast" data-id="${esc(inv.id)}" aria-pressed="${mast}" title="Tap to change">${mast ? '✓' : '✗'} Mastery: ${esc(prop)} <span class="small muted">(${how(inv.mastery)})</span></button>` : '<span class="small muted">This weapon has no mastery property.</span>'}
+    ${prop && !mast && !masteryAllowance() ? `<span class="small muted">Mastery: ${esc(prop)} (your class doesn’t give Weapon Mastery)</span>` : prop ? `<button class="wp-b${mast ? ' on' : ''}" data-act="wpMast" data-id="${esc(inv.id)}" aria-pressed="${mast}" title="Tap to change">${mast ? '✓' : '✗'} Mastery: ${esc(prop)} <span class="small muted">(${how(inv.mastery)})</span></button>` : '<span class="small muted">This weapon has no mastery property.</span>'}
     ${inv.proficient != null || inv.mastery != null ? `<button class="wp-b ghost" data-act="wpAuto" data-id="${esc(inv.id)}" title="Work them out from your sheet again">↺ Automatic</button>` : ''}</div>`;
 }
 
@@ -574,6 +589,8 @@ function sensesList(c = CL()) {
   for (const m of t.matchAll(/\b(?:you have|range of your)\s+(Darkvision|Blindsight|Tremorsense|Truesight)\b[^.\n]{0,60}?(\d+)\s*(?:feet|ft)/gi)) {
     const k = cap1(m[1].toLowerCase()); if (!out.has(k)) out.set(k, `${k} ${m[2]} ft.`);
   }
+  // A lineage can extend it ("The range of your Darkvision increases to 120 feet": Drow).
+  for (const f of (c.custom?.features || []).filter((x) => x.origin === 'species')) for (const m of String(f.text || '').matchAll(/range of your (Darkvision|Blindsight|Tremorsense|Truesight) increases to (\d+) feet/gi)) { const k = cap1(m[1].toLowerCase()); out.set(k, `${k} ${m[2]} ft.`); }
   return [...out.values()];
 }
 async function profEditDialog() {
@@ -601,9 +618,14 @@ async function profEditDialog() {
     ${ticks('pfTools', 'Tools', tools, pr.tools)}
     ${ticks('pfLang', 'Languages', LANGS, pr.languages)}
     <details class="opt pf-grp" open><summary><b>Senses</b></summary><div class="choice">${senseRows}</div><label class="small">Other <span class="muted">(separate with commas)</span><input type="text" id="pfSensesOther" value="${esc(senseOther.join(', '))}" autocomplete="off"></label></details>
-    <p><b>Weapon Mastery</b> <span class="small muted">(the weapons whose mastery property you can use)</span></p>
-    <div class="choice cols">${opts.map((o) => `<label class="row"><input type="checkbox" data-wm="${esc(o.name)}" ${mine.has(fold(o.name)) ? 'checked' : ''}> ${esc(o.name)} <span class="small muted">${esc(o.cost || '')}</span></label>`).join('') || '<p class="muted">Your database has no weapons table with mastery properties.</p>'}</div>`,
-  [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }]);
+    ${masteryAllowance() || mine.size ? `<p><b>Weapon Mastery</b> <span class="small muted">${masteryAllowance() ? `(your class gives ${masteryAllowance()}: <span id="wmCount">${mine.size}</span> chosen)` : '(your class doesn’t give it: you can only untick these)'}</span></p>
+    <div class="choice cols">${(masteryAllowance() ? opts : opts.filter((o) => mine.has(fold(o.name)))).map((o) => `<label class="row"><input type="checkbox" data-wm="${esc(o.name)}" ${mine.has(fold(o.name)) ? 'checked' : ''}> ${esc(o.name)} <span class="small muted">${esc(o.mastery || o.cost || '')}</span></label>`).join('') || '<p class="muted">Your database has no weapons table with mastery properties.</p>'}</div>` : '<p class="small muted"><b>Weapon Mastery:</b> your class doesn’t give it.</p>'}`,
+  [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], { onOpen: (body) => {
+    // No more ticks than the class gives (a DM can still allow more: untick one, tick another).
+    const cap = masteryAllowance();
+    const sync = () => { const on = body.querySelectorAll('[data-wm]:checked').length; const n = body.querySelector('#wmCount'); if (n) n.textContent = on; body.querySelectorAll('[data-wm]').forEach((x) => { x.disabled = !x.checked && (!cap || on >= cap); }); };
+    body.addEventListener('change', (e) => { if (e.target.closest('[data-wm]')) sync(); }); sync();
+  } });
   if (v !== 'ok') return;
   const split = (t) => String(t || '').split(/\s*[,;\n]\s*/).map((x) => x.trim()).filter(Boolean);
   const list = (id) => { const out = new Map(); for (const n of [...[...document.querySelectorAll(`[data-pf="${id}"]:checked`)].map((x) => x.value), ...split($('#' + id + 'Other')?.value)]) if (!out.has(fold(n))) out.set(fold(n), n); return [...out.values()]; };
@@ -623,15 +645,7 @@ async function profEditDialog() {
 
 /** Add a feat by hand: one from the database (with its increases, spells and choices) or one written by the player. */
 async function addFeatDialog() {
-  const v = await ask('Add a feat', `<p class="small muted">For a feat your DM gives you outside a level-up or your background. You can remove it again from its row.</p>
-    <div class="choice"><button type="button" class="primary" data-pick="db">Pick from your database</button></div>
-    <details class="opt"><summary><b>Write your own</b></summary>
-      <label>Name <input id="ofName" type="text" maxlength="80"></label>
-      <label>What it does <textarea id="ofText" rows="4"></textarea></label>
-      <button type="button" data-pick="own">Add it</button></details>`, [{ label: 'Cancel', value: null }],
-  { onBody: (ev, finish) => { const b = ev.target.closest('[data-pick]'); if (!b) return; if (b.dataset.pick === 'own') { const n = $('#ofName').value.trim(); if (!n) { $('#ofName').focus(); return; } finish({ own: n, text: $('#ofText').value }); } else finish('db'); } });
-  if (!v) return;
-  if (v.own) { await apply({ character: B.addOwnFeat(CL(), v.own, v.text) }, { snapshot: `Before adding ${v.own}` }); return toast(`Added ${v.own}`); }
+  // Feats come from the database only (a feat your DM gives you outside a level-up or your background).
   const r = B.addFeatByHand(CL());
   await apply({ character: r.character });
   const res = await resolvePending(r.id);
@@ -782,16 +796,26 @@ function setTopMin(on, quiet) {
 }
 
 /* ----- search the whole sheet (and your database), as the DM reference: / or Ctrl+K ----- */
-const SEARCH_KINDS = [['all', 'All'], ['spell', 'Spells'], ['action', 'Actions'], ['feature', 'Features'], ['item', 'Items'], ['tracker', 'Trackers'], ['rules', 'Database']];
+const SEARCH_KINDS = [['all', 'All'], ['stat', 'Stats'], ['spell', 'Spells'], ['action', 'Actions'], ['feature', 'Features'], ['item', 'Items'], ['tracker', 'Trackers'], ['rules', 'Database']];
 const libIndexCache = new WeakMap();
+/** When only the text matches, rules come before class options, spells, items and (last) monsters: every stat block mentions "passive Perception". */
+const LIB_PRIOR = { rule: 8, class: 6, subclass: 5, species: 5, background: 5, feat: 5, spell: 4, item: 3, other: 3, monster: 0 };
 function libIndex() {
   const lib = LB(); if (!lib) return null;
-  if (!libIndexCache.has(lib)) libIndexCache.set(lib, createIndex(lib.all().map((e) => ({ id: e.id, kind: 'rules', sub: e.type, name: e.name, text: [Object.values(e.fields || {}).join(' '), e.text || '', ...(e.sections || []).flatMap((x) => (x.items || []).map((i) => `${i.name} ${i.text || ''}`))].join(' '), src: e.source || '' }))));
+  if (!libIndexCache.has(lib)) libIndexCache.set(lib, createIndex(lib.all().map((e) => ({ id: e.id, kind: 'rules', sub: e.type, name: e.name, prior: LIB_PRIOR[e.type] ?? 1, text: [Object.values(e.fields || {}).join(' '), e.text || '', ...(e.sections || []).flatMap((x) => (x.items || []).map((i) => `${i.name} ${i.text || ''}`))].join(' '), src: e.source || '' }))));
   return libIndexCache.get(lib);
 }
 /** Everything on this character, as search documents: what it is, its words, and where tapping it goes. */
 function sheetDocs() {
   const c = CL(), lib = LB(), docs = [];
+  // The numbers on the Stats column: passives, skills, saves, abilities and the quick stats.
+  const st = (name, sub, text, sel, boost = 6) => docs.push({ kind: 'stat', name, sub, text, go: { tab: 'stats', sel }, boost });
+  for (const [k, v] of Object.entries(D.passives || {})) st(`Passive ${k}`, String(v), `passive ${k} score 10 + ${k} skill`, '#passivesCard', 8);
+  for (const [k, v] of Object.entries(D.skills || {})) st(k, sign(v.bonus), `skill check ${v.ability || ''} ${v.prof === 2 ? 'expertise' : v.prof ? 'proficient' : ''}`, '#skillsCard');
+  for (const k of ABILITIES) { st(`${ABILITY_NAMES[k]} saving throw`, sign(D.saves[k].bonus), `save ${k}`, '#savesCard'); st(ABILITY_NAMES[k], `${D.scores[k]} (${sign(D.mods[k])})`, `ability score modifier ${k}`, '#abilCard'); }
+  st('Armor Class', String(D.ac), 'AC armour armor', '.qs'); st('Hit Points', `${P.currentHp(c, D)}/${D.hpMax}`, 'HP hit points', '.qs'); st('Speed', `${D.speed} ft.`, 'speed walking', '.qs');
+  st('Initiative', sign(D.initiative), 'initiative', '.qs'); st('Proficiency Bonus', sign(D.pb), 'proficiency bonus', '.qs');
+  for (const x of D.casting || []) st(`Spell save DC (${x.cls})`, String(x.dc), `spell attack ${sign(x.attack)} spellcasting ${x.ability || ''}`, '.qs');
   for (const sp of characterSpells(c, lib)) docs.push({ kind: 'spell', name: sp.name, text: `${sp.from || ''} ${Object.values(sp.entry?.fields || {}).join(' ')} ${sp.entry?.text || ''}`, sub: sp.level ? ORD[sp.level] : 'Cantrip', go: { tab: 'spells', side: { kind: 'details', id: 'sp:' + sp.index } }, boost: 5 });
   for (const r of (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, lib, D))) if (r.kind !== 'spell') docs.push({ kind: 'action', name: r.name, text: `${r.tag || ''} ${r.text || ''} ${r.from || ''}`, sub: r.tag, go: { tab: 'actions', side: { kind: 'action', key: r.key } }, boost: 4 });
   const grab = (html, tab, kind, re) => { const box = document.createElement('div'); box.innerHTML = html; box.querySelectorAll('details[data-side]').forEach((d) => { if (!re.test(d.dataset.side)) return; const sum = d.querySelector('summary'); const nm = (sum.querySelector('.nm .n, .nm b') || sum.childNodes[0] || sum).textContent.trim(); docs.push({ kind, name: nm, text: d.textContent.replace(nm, ''), sub: kind === 'feature' ? (d.closest('.card')?.querySelector('h3')?.textContent || '').trim() : '', go: { tab, side: { kind: 'details', id: d.dataset.side } }, boost: 4 }); }); };
@@ -837,6 +861,13 @@ function searchGo(i) {
   closeSearch();
   if (d.kind === 'rules') { if (!openSide({ kind: 'lib', id: d.id })) { const e = LB().byId(d.id); ask(e.name, `<div class="txt rt">${renderDesc(e.text || '', descCtx())}</div>`); } return; }
   const g = d.go;
+  if (g.sel) {
+    // A number on the Stats column: show the column (or page) and flash the card.
+    if (isWide() && hiddenCols().has('stats')) { const h = hiddenCols(); h.delete('stats'); localStorage.setItem('elarun.sheet.hideCols', JSON.stringify([...h])); applyHiddenCols(); render(); }
+    else if (!isWide() && state.tab !== 'stats') { state.tab = 'stats'; render(); }
+    const el = document.querySelector(g.sel); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+    return;
+  }
   if (g.tab && state.tab !== g.tab && !(g.tab === 'trackers' && isWider())) { state.tab = g.tab; render(); }
   if (!openSide(g.side)) {
     const el = g.side.kind === 'details' ? document.querySelector(`[data-side="${CSS.escape(g.side.id)}"]`) : null;
@@ -1206,7 +1237,8 @@ function actionCells(r) {
   ].join('');
   // No icon before the name: the group headings (Weapons, Items, Spells...) already say what each row is.
   const icon = '';
-  const name = `${icon}<span class="nm">${esc(r.name)}</span> ${r.kind === 'spell' ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : ''}${tags}${uses}`;
+  const ga = r.kind === 'weapon' && r.attackKey ? D.attacks.find((x) => x.key === r.attackKey) : null, grip = ga?.gripChoice ? gripBtn(ga) : '';
+  const name = `${icon}<span class="nm">${esc(r.name)}</span> ${r.kind === 'spell' ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : ''}${tags}${uses}${grip}`;
   const pins = `<button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" title="${r.starred ? 'Unstar' : 'Star: list first'}">★</button><button class="qpin" data-act="aQuick" data-key="${k}" aria-pressed="${!!r.quick}" title="${r.quick ? 'Remove from Quick ref' : 'Add to Quick ref'}"><i></i></button>`;
   return { k, hit, eff, btns, name, pins };
 }
@@ -1360,10 +1392,10 @@ function statsHtml() {
   const ad0 = (k) => locked ? `<span class="ad${marks[k] === 'adv' ? ' on-a' : ''}" title="Locked">A</span><span class="ad${marks[k] === 'dis' ? ' on-d' : ''}" title="Locked">D</span>` : `<button class="ad${marks[k] === 'adv' ? ' on-a' : ''}" data-act="adMark" data-k="${esc(k)}" data-x="adv" aria-pressed="${marks[k] === 'adv'}" title="Has Advantage">A</button><button class="ad${marks[k] === 'dis' ? ' on-d' : ''}" data-act="adMark" data-k="${esc(k)}" data-x="dis" aria-pressed="${marks[k] === 'dis'}" title="Has Disadvantage">D</button>`;
   const ad = (k) => { const h = ad0(k); return why(k) ? `<span class="ad-auto" title="${esc(why(k))}">${h}</span>` : h; };
   const bcls = (k) => (marks[k] === 'adv' ? ' adv' : marks[k] === 'dis' || marks[k] === 'fail' ? ' dis' : '');
-  const abil = `<div class="card"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">🔒</span>' : ''}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join('')}</div></div>`;
-  const saves = `<div class="card"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
+  const abil = `<div class="card" id="abilCard"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">🔒</span>' : ''}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join('')}</div></div>`;
+  const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
-  const skills = `<div class="card"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: tap 🔒 at the top to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
+  const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: tap 🔒 at the top to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
   // A feat's spells (Magic Initiate) sit on their class's line when the numbers are the same, or under Feat spells.
   const clsCast = D.casting.filter((x) => x.type !== 'other'), featCast = D.casting.filter((x) => x.type === 'other');
@@ -1371,14 +1403,15 @@ function statsHtml() {
     + (() => { const own = featCast.filter((f) => !clsCast.some((x) => x.dc === f.dc && x.attack === f.attack)); return own.length ? `<dt>Feat spells</dt><dd>${own.map((f) => `${esc(f.cls)}: DC ${f.dc} · attack ${sign(f.attack)} · ${f.ability || '?'}`).join('<br>')}</dd>` : ''; })();
   const masteries = D.masteries || (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || '')).map((f) => f.name);
   const other = `<div class="card"><h3><span class="grow">Senses and proficiencies</span>${locked ? '' : '<button data-act="profEdit">✎ Edit</button>'}</h3>
-    <div class="pv3">${[['Perception', pv.Perception], ['Insight', pv.Insight], ['Investigation', pv.Investigation]].map(([k, v]) => `<div class="qc"><span class="l">Passive ${k}</span><span class="v num">${v}</span></div>`).join('')}</div><dl class="kv">
+    <dl class="kv">
     ${sensesList(c).length ? `<dt>Senses</dt><dd>${esc(sensesList(c).join(', '))}</dd>` : ''}
     ${casting}
     ${pr.armor?.length ? `<dt>Armour</dt><dd>${esc(pr.armor.join(', '))}</dd>` : ''}${pr.weapons?.length ? `<dt>Weapons</dt><dd>${esc(pr.weapons.join(', '))}</dd>` : ''}
     ${masteries.length ? `<dt>Weapon Mastery</dt><dd>${esc(masteries.join(', '))}</dd>` : ''}
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
-  return deathSavesHtml() + quickStatsHtml() + slotsQsHtml() + abil + saves + skills + logCardHtml() + other;
+  const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[['Perception', pv.Perception], ['Investigation', pv.Investigation], ['Insight', pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join('')}</div></div>`;
+  return deathSavesHtml() + quickStatsHtml() + slotsQsHtml() + abil + saves + skills + passives + logCardHtml() + other;
 }
 
 /* ----- casting header, as the old sheet: CASTING · SAVE DC · ATK · MOD (Spells and Actions tabs) ----- */
@@ -1526,7 +1559,7 @@ function spBarsHtml() {
     const todo = pend.filter((p) => p.feature === n);
     const ls = featSpellList({ from: n });
     const chips = mine.map((s) => featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? 'spell' : 'cantrip'}">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : `<span class="sf-sp">${esc(s.name)}</span>`).join('');
-    parts.push({ key: 'f:' + n, need: todo.length > 0, tag: n.replace(/^Magic Initiate\b/i, 'MI') + (todo.length ? ' (to pick)' : ''), title: `✦ ${esc(n)}${ls ? ` <span class="muted small">· ${esc(ls)} list</span>` : ''}`,
+    parts.push({ key: 'f:' + n, need: todo.length > 0, tag: n + (todo.length ? ' (to pick)' : ''), title: `✦ ${esc(n)}${ls ? ` <span class="muted small">· ${esc(ls)} list</span>` : ''}`,
       body: `<div class="seg">${chips}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === 'castability' ? 'Pick ability' : mine.length ? 'Pick the rest' : 'Pick spells'}</button>` : ''}</div>` });
   }
   if (!parts.length) return '';
@@ -1596,6 +1629,55 @@ async function learnClassSpell(cls, id) {
 }
 
 /* ----- features, as the old sheet: a list of rows (▶ · level · name · source) under small headers ----- */
+/** A feature that offers options to pick from (Primal Order's roles, Elemental Fury, Elven Lineage, Giant Ancestry):
+    what to offer, as a pending choice, or null. type: 'class' (with cls) or 'species'. */
+function featureOptionSpec(f, type, cls) {
+  if (type === 'species') {
+    const e = CL().species ? resolve(CL(), LB(), 'species', CL().species).entry : null;
+    const p = e ? B.speciesChoices(e).find((x) => x.kind === 'choice' && x.feature === f.name && x.feature !== 'Size') : null;
+    return p && p.options?.length ? { ...p } : null;
+  }
+  if (!cls) return null;
+  const role = /\bone of the following ([a-z][a-z ]{1,30}?) of your choice/i.exec(f.text || '');
+  const before = role ? String(f.text).slice(0, role.index) : '';
+  if (!role || /(whenever|each time|when you|while)[^.]*$/i.test(before)) return null;
+  const options = L.inlineOptions(f.text);
+  if (!options || options.length < 2) return null;
+  let n = 0; const levelIndex = (CL().levels || []).findIndex((l) => fold(l.cls) === fold(cls) && ++n === +f.level);
+  return { kind: 'choice', title: `${f.name}: choose one of the ${role[1]}`, feature: f.name, text: f.text, count: 1, what: 'following ' + role[1], options, cls, classLevel: +f.level || 1, ...(levelIndex >= 0 ? { levelIndex } : {}) };
+}
+/** Choose (or change) a feature's option: the old pick and what it gave go, then the choice is offered again. */
+async function changeFeatureOption(feature, type, cls) {
+  const f = featureForOption(feature, type, cls); if (!f) return;
+  const spec = featureOptionSpec(f, type, cls); if (!spec) return;
+  const before = CL();
+  const id = 'opt-' + Date.now().toString(36);
+  const next = B.clearOption(before, LB(), feature);
+  next.pending = [...(next.pending || []).filter((p) => p.feature !== feature), { ...spec, id }];
+  await apply({ character: next });
+  const r = await resolvePending(id);
+  if (r !== 'done') { await apply({ character: before }); toast('Nothing changed'); return; }
+  // A lineage's spells need a spellcasting ability ("Intelligence, Wisdom, or Charisma … choose when you select the lineage").
+  if (type === 'species' && !CL().castAbility?.[CL().species]) {
+    const e = resolve(CL(), LB(), 'species', CL().species).entry;
+    const cast = e ? B.speciesChoices(e).find((x) => x.kind === 'castability') : null;
+    if (cast) { const cid = 'cab-' + Date.now().toString(36); await apply({ character: { ...CL(), pending: [...(CL().pending || []), { ...cast, id: cid }] } }); await resolvePending(cid); }
+  }
+  // What the new choice brings with it (an extra cantrip, a skill) is asked for now, not left on the to-do list.
+  for (const p of (CL().pending || []).filter((x) => x.feature !== feature && x.id !== id && !(before.pending || []).some((b) => b.id === x.id))) {
+    if ((await resolvePending(p.id)) === 'stop') break;
+  }
+  toast(`${esc(feature)}: ${esc((CL().custom?.features || []).filter((x) => x.group === feature).map((x) => x.name).join(', ') || 'done')}`);
+}
+function featureForOption(feature, type, cls) {
+  const c = CL();
+  if (type === 'species') { const e = c.species ? resolve(c, LB(), 'species', c.species).entry : null; const t = e ? B.speciesTraits(e).find((x) => x.name === feature) : null; return t ? { name: t.name, text: t.text } : null; }
+  const k = D.classes.find((x) => fold(x.cls) === fold(cls)); if (!k) return null;
+  for (const ent of [resolve(c, LB(), 'class', k.cls).entry, k.subclass ? resolve(c, LB(), 'subclass', k.subclass).entry : null]) {
+    const f = ent ? featuresUpTo(ent, k.level).find((x) => x.name === feature) : null; if (f) return f;
+  }
+  return null;
+}
 function featuresHtml() {
   const c = state.char, blocks = [];
   // Choices made for a feature (Fighting Style, Weapon Mastery…) show on its row in amber, as the old sheet.
@@ -1615,17 +1697,18 @@ function featuresHtml() {
     if (/subclass/i.test(f.name) && ch.subclass) out.push(ch.subclass.name || String(ch.subclass));
     return out;
   };
-  const row = (title, src, cls) => (f) => {
+  const row = (title, src, cls, type) => (f) => {
     const ch = own.get(f.name) || own.get(cleanName(f.name));
+    const spec = !c.locked && (type === 'species' || cls) ? featureOptionSpec(f, type === 'species' ? 'species' : 'class', cls) : null;
     if (ch) used.add(own.get(f.name) ? f.name : cleanName(f.name));
     const picked = picksFor(f, cls);
     const text = [f.text, ...(ch || []).map((x) => `${x.name}. ${x.text}`)].filter(Boolean).join('\n\n');
     const lvOf = (x) => x.levelIndex != null ? ` (level ${x.levelIndex + 1})` : '';
     // A choice made more than once (Expertise at 2 and 9, more maneuvers…) says the level of each pick.
     const chips = [...picked, ...(ch || []).map((x) => x.name + ((ch || []).some((y) => y.levelIndex !== x.levelIndex) ? lvOf(x) : ''))];
-    return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(', '))}</span>` : ''}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ''}</details>`;
+    return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(', '))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ''}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ''}${spec ? `<p><button class="sm${ch ? '' : ' primary'}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === 'species' ? 'species' : 'class'}" data-cls="${esc(cls || '')}">${ch ? 'Change choice' : 'Choose'}</button></p>` : ''}</details>`;
   };
-  const rows = (title, src, items, cls) => items.map(row(title, src, cls)).join('');
+  const rows = (title, src, items, cls, type) => items.map(row(title, src, cls, type)).join('');
   const missingNote = (name) => `<p class="small muted ft-miss">${esc(name)}: not in your database yet.</p>`;
   const section = (title, body, key, add = '') => body || add ? `<div class="card ft-card" data-ft="${esc(key)}"><h3><span class="grow">${esc(title)}</span>${add}${body ? '<button class="sm" data-act="ftCollapse">⊟ Collapse all</button>' : ''}</h3>${body || ''}</div>` : '';
 
@@ -1649,7 +1732,7 @@ function featuresHtml() {
     const e = resolve(c, state.lib, type, name).entry;
     let items = e ? (e.sections || []).flatMap((s) => s.items || []).map((i) => ({ name: i.name, text: i.text })) : [];
     if (e && type === 'species' && !items.length) items = B.speciesTraits(e).map((t) => ({ name: t.name, text: [t.text, ...t.options.map((o) => `${o.name}. ${o.text}`)].join('\n') }));
-    blocks.push(section(label, e ? rows(name, name, items.length ? items : [{ name, text: e.text || '' }]) : missingNote(name), type));
+    blocks.push(section(label, e ? rows(name, name, items.length ? items : [{ name, text: e.text || '' }], null, type) : missingNote(name), type));
   }
   const feats = (c.feats || []).map((f) => {
     const e = resolve(c, state.lib, 'feat', f.name).entry || resolve(c, state.lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry;
@@ -1830,7 +1913,17 @@ async function onClick(ev) {
     case 'piRemove': { const it = PI.liveItems(state.party).find((x) => x.id === el.dataset.id); if (it && await ask('Remove from the party inventory', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''} for everyone?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await saveParty(PI.removePartyItem(state.party, it.id, state.char?.name || '')); return; }
     case 'itEdit': return editItemDialog(el.dataset.id);
     case 'itRemove': { const it = CL().inventory.find((x) => x.id === el.dataset.id); if (it && await ask('Remove item', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''}?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await apply(I.removeItem(CL(), it.id), { snapshot: `Before removing ${it.name}` }); return; }
-    case 'itEquip': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { equipped: !it.equipped })); }
+    case 'itEquip': {
+      const it = CL().inventory.find((x) => x.id === el.dataset.id);
+      let r = I.updateItem(CL(), LB(), it.id, { equipped: !it.equipped });
+      // A Shield taken up: a Versatile weapon set to two hands goes to one hand.
+      if (!it.equipped && Q.resolveItem(LB(), Q.equipmentTables(LB()), it).kind === 'shield') {
+        const two = D.attacks.filter((a) => a.gripChoice && a.grip === 'two');
+        for (const a of two) r = I.updateItem(r.character, LB(), a.key, { grip: 'one' });
+        if (two.length) toast(`${esc(two.map((a) => a.name).join(', '))}: now in one hand, with the Shield`);
+      }
+      return apply(r);
+    }
     case 'attOpen': { const id = `it:${el.dataset.id}`; if (!openSide({ kind: 'details', id })) { const d = document.querySelector(`details[data-side="${CSS.escape(id)}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } } return; }
     case 'itAttune': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { attuned: !it.attuned, ...(!it.attuned ? { equipped: true } : {}) })); }
     case 'itQty': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { qty: it.qty + +el.dataset.d })); }
@@ -1892,8 +1985,23 @@ async function onClick(ev) {
       const now = k === 'proficient' ? !!a.proficient : !!a.mastery;
       return apply(I.updateItem(CL(), LB(), it.id, { [k]: !now }));
     }
+    case 'wpGrip': {
+      const it = (CL().inventory || []).find((x) => x.id === el.dataset.id); if (!it) return;
+      const a = D.attacks.find((x) => x.key === it.id);
+      const want = el.dataset.g || (a?.grip === 'two' ? 'one' : 'two');
+      const shield = (CL().inventory || []).find((x) => x.equipped && Q.resolveItem(LB(), Q.equipmentTables(LB()), x).kind === 'shield');
+      if (want === 'two' && shield) {
+        const v = await ask('Two hands', `<p>Holding ${esc(it.name)} in two hands leaves no hand for your ${esc(shield.name)}. Put the Shield away (your AC goes down)?</p>`, [{ label: 'Cancel', value: null }, { label: 'Put the Shield away', value: 'ok', kind: 'primary' }]);
+        if (v !== 'ok') return;
+        let r = I.updateItem(CL(), LB(), shield.id, { equipped: false });
+        r = I.updateItem(r.character, LB(), it.id, { grip: 'two' });
+        return apply(r);
+      }
+      return apply(I.updateItem(CL(), LB(), it.id, { grip: want }));
+    }
     case 'profEdit': return profEditDialog();
     case 'ftAdd': return addFeatDialog();
+    case 'ftOpt': state.side = null; renderSide(); return changeFeatureOption(el.dataset.f, el.dataset.t, el.dataset.cls);
     case 'ftRemove': {
       const n = el.dataset.name;
       if (await ask(`Remove ${n}?`, `<p>Takes away ${esc(n)} and what it gave: ability increases, proficiencies, spells and its uses.</p>`, [{ label: 'Cancel', value: null }, { label: 'Remove', value: 'ok', kind: 'danger' }]) !== 'ok') return;
@@ -3049,17 +3157,19 @@ const plus = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '');
 const lb = (n) => (n == null ? '' : `${Math.round(n * 100) / 100} lb`);
 const gpText = (n) => (n == null ? '' : n >= 1 ? `${Math.round(n * 100) / 100} GP` : n >= 0.1 ? `${Math.round(n * 10)} SP` : `${Math.round(n * 100)} CP`);
 
+/** One hand or two, for a Versatile weapon: tap to switch. */
+const gripBtn = (a) => `<button class="grip-b" data-act="wpGrip" data-id="${esc(a.key)}" title="Versatile: ${esc(a.oneHand)} in one hand, ${esc(a.twoHand)} in two. Tap to switch.">${a.grip === 'two' ? '2 hands' : '1 hand'}</button>`;
 function attacksCardHtml() {
   const rows = D.attacks.map((a) => `<div class="atk">
     <span class="nm"><b>${esc(a.name)}</b><span class="sub">${esc([a.range, a.mastery ? `Mastery: ${a.mastery}` : '', a.properties.filter((p) => !/^(ammunition|thrown)/i.test(p)).join(', ')].filter(Boolean).join(' · '))}</span>${a.notes.length ? `<span class="sub warn-text">${esc(a.notes.join('; '))}</span>` : ''}</span>
     <button class="hit" data-act="atkRoll" data-key="${esc(a.key)}" aria-label="Attack roll for ${esc(a.name)}">${sign(a.attack)}</button>
     <button class="dmg" data-act="dmgRoll" data-key="${esc(a.key)}" aria-label="Damage for ${esc(a.name)}">${esc(a.damage)} <span class="muted small">${esc(a.damageType)}</span></button>
-    ${a.versatile ? `<button class="dmg" data-act="dmgRoll" data-key="${esc(a.key)}" data-two="1" aria-label="Two-handed damage">${esc(a.versatile)} <span class="muted small">2h</span></button>` : ''}</div>`).join('');
+    ${a.gripChoice ? gripBtn(a) : ''}</div>`).join('');
   return `<div class="card"><h3><span class="grow">Attacks</span>${state.tab === 'items' ? '' : '<button data-act="tab" data-tab="items">Items</button>'}</h3>${rows}<p class="small muted">Tap the bonus to roll to hit (Adv / Dis at the top apply), the damage to roll it; a critical hit doubles the dice.</p></div>`;
 }
 
 function rollDamage(a, two, crit) {
-  const dice = two ? a.versatile.replace(/[+−-]\d+$/, '') : a.dice;
+  const dice = a.dice;   // one hand or two is the weapon's grip, already in its dice
   if (!dice) { toast(`${esc(a.name)}: <b>${a.flat}</b> ${esc(a.damageType)}`, 'roll', 4000, true); return; }
   const m = /^(\d+)d(\d+)$/i.exec(dice);
   const expr = m ? `${(crit ? 2 : 1) * +m[1]}d${m[2]}` : dice;
@@ -4522,7 +4632,7 @@ async function pickSpellsDialog(p, about, later) {
   const listBar = () => {
     if (!offer.length) return p.listFixed ? `<p class="small banner">${esc(live().feature)} comes from your background, so the list is <b>${esc(p.listFixed)}</b>. Taken as a feat later, you choose the list yourself.</p>` : '';
     const cur = chosenList(), used = usedLists();
-    return `<div class="fl-pick${cur ? '' : ' need'}"><span class="fl-t">Spell list for ${esc(live().feature)}</span><div class="seg">${offer.map((k) => `<button type="button" data-fl="${esc(k)}" aria-pressed="${cur === k}" ${used.has(k) ? `disabled title="Your other ${esc(String(live().feature).replace(/\s*\([^)]*\)\s*$/, ''))} uses ${esc(k)}"` : ''}>${esc(k)}${used.has(k) ? ' (taken)' : ''}</button>`).join('')}</div>${used.size ? `<span class="small muted">Taken again, this feat needs a different list from your other copy.</span>` : ''}${cur ? `<span class="small muted">Its other spells come from the ${esc(cur)} list too.</span>` : '<span class="small">Choose one: every spell from this feat comes from it.</span>'}</div>`;
+    return `<div class="fl-pick${cur ? '' : ' need'}"><span class="fl-t">Spell list for ${esc(live().feature)}</span><div class="seg">${offer.map((k) => `<button type="button" data-fl="${esc(k)}" aria-pressed="${cur === k}" >${esc(k)}${used.has(k) ? ' <span class="muted small">(again)</span>' : ''}</button>`).join('')}</div>${used.size ? `<span class="small muted">You already have ${esc([...used].join(', '))}: you can take the same list again.</span>` : ''}${cur ? `<span class="small muted">Its other spells come from the ${esc(cur)} list too.</span>` : '<span class="small">Choose one: every spell from this feat comes from it.</span>'}</div>`;
   };
   const chosen = new Set();
   const v = await ask(p.title, `${about}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(' / '))}</b> list` : ''}${p.school ? ` (${esc(p.school)})` : ''}.</p>

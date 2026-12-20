@@ -6,7 +6,7 @@
    database. Anything found in neither is reported in `missing`, never guessed. */
 import { modeAdjust } from './actions.js';
 import { fold } from './text.js';
-import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod } from './rules-data.js';
+import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod, ABILITY_FROM_NAME } from './rules-data.js';
 import {
   hitDie, classSaves, featuresUpTo, casterType, subclassCasterType, spellcastingAbility,
   tableSlots, pactSlots, classColumns, speciesSpeed,
@@ -111,6 +111,18 @@ export function derive(c, lib) {
     const profPart = p ? pb * p : (jack ? Math.floor(pb / 2) : 0);
     skills[name] = { ab, prof: p, half: !p && jack, bonus: mods[ab] + profPart + (+((adj.skills || {})[name]) || 0) + sum(gear.checkBonus.map((b) => b.value)) + d20 };
   }
+  // A picked option that adds to some checks: Magician ("a bonus to your Intelligence (Arcana or Nature) checks.
+  // The bonus equals your Wisdom modifier (minimum bonus of +1)"), Thaumaturge ("add your Wisdom modifier … to your
+  // Intelligence (Arcana or Religion) checks").
+  for (const f of c.custom?.features || []) {
+    const t = String(f.text || '');
+    const m = /bonus to your \w+ \(([^)]+)\) checks\.?\s*The bonus equals your (\w+) modifier(?: \(minimum (?:bonus )?of \+(\d)\))?/i.exec(t)
+      || ((x) => x && [x[0], x[3], x[1], x[2]])(/add your (\w+) modifier(?: \(minimum (?:bonus )?of \+(\d)\))? to (?:your |any )?\w+ \(([^)]+)\) checks/i.exec(t));
+    if (!m) continue;
+    const ab = ABILITY_FROM_NAME[String(m[2]).toLowerCase()]; if (!ab) continue;
+    const v = Math.max(+m[3] || -99, mods[ab]);
+    for (const sk of String(m[1]).split(/\s*,\s*|\s+or\s+|\s+and\s+/)) { const k = Object.keys(skills).find((x) => x.toLowerCase() === sk.trim().toLowerCase()); if (k) { skills[k].bonus += v; skills[k].extra = [...(skills[k].extra || []), `${f.name} ${v >= 0 ? '+' : ''}${v}`]; } }
+  }
   const passives = {
     Perception: 10 + skills.Perception.bonus + (+((adj.passives || {}).Perception) || 0),
     Insight: 10 + skills.Insight.bonus + (+((adj.passives || {}).Insight) || 0),
@@ -199,7 +211,9 @@ export function derive(c, lib) {
   const featNamesAll = [...features.map((f) => f.name), ...(c.custom?.features || []).map((f) => f.name)];
   const autoAttacks = featNamesAll.reduce((n, f) => Math.max(n, /^three extra attacks/i.test(f) ? 4 : /^two extra attacks/i.test(f) ? 3 : /^extra attack\b/i.test(f) ? 2 : 1), 1);
   const attacksPerAction = +c.attacksPerAction > 0 ? +c.attacksPerAction : autoAttacks;
-  const speed = fx.speedZero ? 0 : Math.max(0, (speciesSpeed(species) || +c.speedBase || 30) + (+adj.speed || 0) - 5 * exhaustion - (acCalc.heavySpeedPenalty ? 10 : 0));
+  // A species option can raise it ("Your Speed increases to 35 feet": Wood Elf).
+  const optSpeed = Math.max(0, ...(c.custom?.features || []).filter((f) => f.origin === 'species').map((f) => +(/Speed increases to (\d+) feet/i.exec(f.text || '') || [])[1] || 0));
+  const speed = fx.speedZero ? 0 : Math.max(0, (Math.max(speciesSpeed(species) || +c.speedBase || 30, optSpeed)) + (+adj.speed || 0) - 5 * exhaustion - (acCalc.heavySpeedPenalty ? 10 : 0));
 
   /* ----- trackers ----- */
   const levelOf = Object.fromEntries(classes.map((k) => [k.cls, k.level]));

@@ -100,15 +100,17 @@ test('Magic Initiate taken twice: each copy has its own list, spells and ability
   assert.equal(wiz.feature, 'Magic Initiate (Wizard)');
   c = L.chooseSpells(c, wiz.id, ['Light']).character;
   c = L.chooseCastAbility(c, c.pending.find((p) => p.kind === 'castability').id, 'INT').character;
-  // Taken again as a feat (2024: Repeatable, a different list each time).
+  // Taken again as a feat (2024: Repeatable; the rules say a different list, the table allows the same one).
   c.pending.push({ id: 'pf', kind: 'feat', origin: 'species', feature: 'Versatile' });
   c = L.chooseFeat(c, lib3, 'pf', 'Magic Initiate').character;
   assert.deepEqual(c.feats.map((f) => f.name), ['Magic Initiate (Wizard)', 'Magic Initiate (2nd)']);
   const mine = c.pending.filter((p) => p.feature === 'Magic Initiate (2nd)');
   assert.deepEqual(mine.map((p) => p.kind).sort(), ['castability', 'spellpick', 'spellpick']);
   assert.ok(mine.find((p) => p.kind === 'spellpick').chooseList);
-  const refused = L.chooseFeatList(c, 'Magic Initiate (2nd)', 'Wizard');
-  assert.equal(refused.character, c); assert.equal(refused.events[0].type, 'blocked');
+  // The same list again is allowed (the DM's call): a copy of its own.
+  const again = L.chooseFeatList(c, 'Magic Initiate (2nd)', 'Wizard').character;
+  assert.deepEqual(again.feats.map((f) => f.name), ['Magic Initiate (Wizard)', 'Magic Initiate (Wizard, 2nd)']);
+  assert.equal(again.featLists['Magic Initiate (Wizard, 2nd)'], 'Wizard');
   c = L.chooseFeatList(c, 'Magic Initiate (2nd)', 'Druid').character;
   assert.deepEqual(c.feats.map((f) => f.name), ['Magic Initiate (Wizard)', 'Magic Initiate (Druid)']);
   const dru = c.pending.filter((p) => p.feature === 'Magic Initiate (Druid)');

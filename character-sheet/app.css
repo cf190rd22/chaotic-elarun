@@ -1479,3 +1479,12 @@ table.ct tr.later td { opacity: .55; }
 .pf-grp input[type="text"] { width: 100%; }
 .comp-grp { margin: 10px 2px 2px; letter-spacing: .08em; text-transform: uppercase; }
 #backupBtn.unsaved { color: var(--amber); border-color: var(--amber-border); background: var(--amber-dim); }
+/* A card found by search flashes */
+@keyframes flashIn { 0% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.card.flash, .flash { animation: flashIn 1.6s ease-out; }
+.pv-card .pv3 { margin: 0; }
+.grip-b { min-height: 26px; padding: 1px 8px; font-size: 12px; white-space: nowrap; border-radius: 999px; }
+.ar .grip-b { min-height: 26px; }
+.wp-tog .grip-seg { display: inline-flex; gap: 0; }
+.wp-tog .grip-seg button { min-height: 32px; padding: 3px 10px; font-size: 13px; }
+.wp-tog .grip-seg button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }

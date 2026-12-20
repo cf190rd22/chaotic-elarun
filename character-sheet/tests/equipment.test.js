@@ -115,7 +115,16 @@ test('attacks: finesse uses the better of Strength and Dexterity, proficiency, m
   const dagger = d.attacks.find((a) => a.name === 'Dagger');
   assert.deepEqual([dagger.ability, dagger.attack, dagger.damage, dagger.range], ['DEX', 5, '1d4+3', '20/60 ft']);
   const ls = d.attacks.find((a) => a.name === 'Longsword +1');
-  assert.deepEqual([ls.ability, ls.attack, ls.damage, ls.versatile], ['STR', 2 + 2 + 1, '1d8+3', '1d10+3']);
+  // Versatile, no Shield: two hands unless the player says one; only that damage shows.
+  assert.deepEqual([ls.ability, ls.attack, ls.damage, ls.grip, ls.gripChoice], ['STR', 2 + 2 + 1, '1d10+3', 'two', true]);
+  const it = c.inventory.find((x) => x.name === 'Longsword +1');
+  const one = derive({ ...c, inventory: c.inventory.map((x) => (x === it ? { ...x, grip: 'one' } : x)) }, lib).attacks.find((a) => a.name === 'Longsword +1');
+  assert.deepEqual([one.damage, one.grip], ['1d8+3', 'one']);
+  // With a Shield it is one hand unless set otherwise, and two hands with a Shield is flagged.
+  const sh = add(c, { name: 'Shield', equipped: true });
+  assert.equal(derive(sh, lib).attacks.find((a) => a.name === 'Longsword +1').grip, 'one');
+  const two = derive({ ...sh, inventory: sh.inventory.map((x) => (x.name === 'Longsword +1' ? { ...x, grip: 'two' } : x)) }, lib).attacks.find((a) => a.name === 'Longsword +1');
+  assert.ok(two.notes.some((n) => /Shield/.test(n)));
   const un = d.attacks.find((a) => a.key === 'unarmed');
   assert.deepEqual([un.attack, un.damage], [4, '3']);
   // Without proficiency, no Proficiency Bonus.

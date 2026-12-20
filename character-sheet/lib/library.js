@@ -9,10 +9,10 @@ const PLAYER_TYPES = new Set(['class', 'subclass', 'species', 'background', 'fea
 export const EQUIPMENT_TABLES = ['Weapons', 'Armor', 'Adventuring Gear', 'Tools'];
 /** Monsters with a stat block (not the lore pages that introduce a group): for companions, familiars, summons and Wild Shape. */
 const hasStatBlock = (e) => !!(e.fields?.AC || /(^|\n)\s*(?:[-*]\s*)?(?:\*\*)?(?:AC|Armor Class)\b/.test(e.raw || ''));
-/** Whether the sheet keeps an entry from the DM database: player-facing types, the equipment tables and stat blocks. */
+/** Whether the sheet keeps an entry from the DM database: player-facing types, the rules glossary, the equipment tables and stat blocks. */
 /** The conditions' rules, for the sheet's condition info buttons. */
 export const CONDITION_RULES = ['Blinded', 'Charmed', 'Deafened', 'Exhaustion', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Condition'];
-export const keepForPlayers = (e) => !!e && (PLAYER_TYPES.has(e.type) || (e.type === 'rule' && CONDITION_RULES.includes(e.name)) || (e.type === 'other' && EQUIPMENT_TABLES.includes(e.name)) || (e.type === 'monster' && hasStatBlock(e)));
+export const keepForPlayers = (e) => !!e && (PLAYER_TYPES.has(e.type) || e.type === 'rule' || (e.type === 'other' && EQUIPMENT_TABLES.includes(e.name)) || (e.type === 'monster' && hasStatBlock(e)));
 
 export function createLibrary(payload) {
   if (!payload || !Array.isArray(payload.entries)) throw new Error('Not a DM database export: expected { entries: [...] }');

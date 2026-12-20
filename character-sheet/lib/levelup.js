@@ -936,9 +936,11 @@ export function chooseOptions(c, id, picks = [], note = '') {
 export function chooseFeatList(c, feature, list) {
   const feats = c.feats || [];
   const f = feats.find((x) => x.name === feature) || feats.find((x) => fold(featBase(x.name)) === fold(feature) && !x.listChosen && !/\([A-Z][a-z]+\)\s*$/.test(x.name));
-  const base = featBase(feature), name = `${base} (${list})`;
-  if (f && f.name !== name && feats.some((x) => x !== f && fold(x.name) === fold(name)))
-    return { character: c, events: [{ type: 'blocked', reason: `you already have ${name}: each time you take ${base}, choose a different list` }] };
+  const base = featBase(feature);
+  // The same list again is allowed (the DM's call): that copy is "Magic Initiate (Wizard, 2nd)".
+  let name = `${base} (${list})`;
+  const taken = (n) => feats.some((x) => x !== f && fold(x.name) === fold(n));
+  for (let k = 2; taken(name); k++) name = `${base} (${list}, ${['', '', '2nd', '3rd'][k] || k + 'th'})`;
   const next = JSON.parse(JSON.stringify(c));
   const old = f ? f.name : feature;
   const nf = f && next.feats[feats.indexOf(f)];

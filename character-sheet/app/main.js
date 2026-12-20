@@ -471,12 +471,14 @@ function detailContent(s) {
     if (/^ft:/.test(s.id)) {
       const src = s.id.slice(3, s.id.lastIndexOf(':' + title)) || s.id.slice(3).split(':')[0];
       const text = d.querySelector('.txt')?.textContent || '';
+      const rm = d.querySelector('[data-act="ftRemove"]');
       const rows = state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D);
       const r = rows.find((x) => x.kind !== 'spell' && cleanName(x.name) === cleanName(title));
       const t = r?.tracker || trackerFor(title);
       const grp = r ? A.GROUPS.find(([g]) => g === r.group)?.[1] : null;
       return { label: 'Feature', title, html: ovHtml({ label: grp && r.group !== 'other' && r.group !== 'additional' ? grp : 'Feature', name: title, use: useBtn(t), tag: 'Feature', src: src.replace(/\s+\d+$/, ''), notesKey: s.id, desc: renderDesc(text, descCtx()) || '<p class="muted">No description.</p>', descFold: true,
-        buttons: r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : '' }) };
+        buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : '')
+          + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">✕ Remove feat</button>` : '') }) };
     }
     const sub = sum.querySelector('.src, .sub, .lv');
     const inv = /^it:/.test(s.id) ? (CL().inventory || []).find((x) => x.id === s.id.slice(3)) : null;
@@ -546,17 +548,31 @@ function weaponTogglesHtml(inv) {
 }
 
 /** Add or remove proficiencies and Weapon Mastery picks by hand (a DM ruling, a feat the sheet doesn't read). */
+/** Senses: what the player wrote, or else what the species' traits give (Darkvision 60 ft.). */
+function sensesList(c = CL()) {
+  if (Array.isArray(c.senses)) return c.senses;
+  const e = c.species ? resolve(c, state.lib, 'species', c.species).entry : null;
+  if (!e) return [];
+  const t = [e.text || '', ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text || ''}`))].join('\n');
+  const out = new Map();
+  // Only what you always have ("You have Darkvision with a range of 60 feet"), not a sense a trait gives for a while.
+  for (const m of t.matchAll(/\b(?:you have|range of your)\s+(Darkvision|Blindsight|Tremorsense|Truesight)\b[^.\n]{0,60}?(\d+)\s*(?:feet|ft)/gi)) {
+    const k = cap1(m[1].toLowerCase()); if (!out.has(k)) out.set(k, `${k} ${m[2]} ft.`);
+  }
+  return [...out.values()];
+}
 async function profEditDialog() {
   const c = CL(), pr = c.proficiencies || {};
   const own = (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || ''));
   const mine = new Set(own.map((f) => fold(f.name)));
   const opts = (L.masteryOptions(LB()) || []).sort((a, b) => a.name.localeCompare(b.name));
   const field = (id, label, list, hint) => `<label>${label} <span class="small muted">${hint}</span><textarea id="${id}" rows="2">${esc((list || []).join(', '))}</textarea></label>`;
-  const v = await ask('Proficiencies and Weapon Mastery', `<p class="small muted">Separate with commas. What your class, species, background and feats give is already here; add or remove what your DM allows.</p>
+  const v = await ask('Senses, proficiencies and Weapon Mastery', `<p class="small muted">Separate with commas. What your class, species, background and feats give is already here; add or remove what your DM allows.</p>
     ${field('pfArmor', 'Armour', pr.armor, 'e.g. Light armor, Medium armor, Shields')}
     ${field('pfWeapons', 'Weapons', pr.weapons, 'e.g. Simple weapons, Martial weapons, Scimitar')}
     ${field('pfTools', 'Tools', pr.tools, 'e.g. Thieves’ Tools, Lute')}
     ${field('pfLang', 'Languages', pr.languages, 'e.g. Common, Elvish')}
+    ${field('pfSenses', 'Senses', sensesList(c), 'e.g. Darkvision 60 ft., Blindsight 10 ft.')}
     <p><b>Weapon Mastery</b> <span class="small muted">(the weapons whose mastery property you can use)</span></p>
     <div class="choice cols">${opts.map((o) => `<label class="row"><input type="checkbox" data-wm="${esc(o.name)}" ${mine.has(fold(o.name)) ? 'checked' : ''}> ${esc(o.name)} <span class="small muted">${esc(o.cost || '')}</span></label>`).join('') || '<p class="muted">Your database has no weapons table with mastery properties.</p>'}</div>`,
   [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }]);
@@ -564,6 +580,8 @@ async function profEditDialog() {
   const list = (id) => [...new Set($('#' + id).value.split(/\s*[,;\n]\s*/).map((x) => x.trim()).filter(Boolean))];
   const picked = new Set([...document.querySelectorAll('[data-wm]:checked')].map((x) => x.dataset.wm));
   const next = JSON.parse(JSON.stringify(c));
+  const senses = list('pfSenses');
+  if (senses.join('|') !== sensesList(c).join('|')) next.senses = senses;
   next.proficiencies = { ...(next.proficiencies || {}), armor: list('pfArmor'), weapons: list('pfWeapons'), tools: list('pfTools'), languages: list('pfLang') };
   next.custom = next.custom || { features: [], actions: [], notes: '' };
   const kept = (next.custom.features || []).filter((f) => !/weapon mastery/i.test(f.group || '') || picked.has(f.name));
@@ -572,6 +590,27 @@ async function profEditDialog() {
   next.custom.features = kept;
   await apply({ character: next }, { snapshot: 'Before editing proficiencies' });
   toast('Proficiencies saved');
+}
+
+/** Add a feat by hand: one from the database (with its increases, spells and choices) or one written by the player. */
+async function addFeatDialog() {
+  const v = await ask('Add a feat', `<p class="small muted">For a feat your DM gives you outside a level-up or your background. You can remove it again from its row.</p>
+    <div class="choice"><button type="button" class="primary" data-pick="db">Pick from your database</button></div>
+    <details class="opt"><summary><b>Write your own</b></summary>
+      <label>Name <input id="ofName" type="text" maxlength="80"></label>
+      <label>What it does <textarea id="ofText" rows="4"></textarea></label>
+      <button type="button" data-pick="own">Add it</button></details>`, [{ label: 'Cancel', value: null }],
+  { onBody: (ev, finish) => { const b = ev.target.closest('[data-pick]'); if (!b) return; if (b.dataset.pick === 'own') { const n = $('#ofName').value.trim(); if (!n) { $('#ofName').focus(); return; } finish({ own: n, text: $('#ofText').value }); } else finish('db'); } });
+  if (!v) return;
+  if (v.own) { await apply({ character: B.addOwnFeat(CL(), v.own, v.text) }, { snapshot: `Before adding ${v.own}` }); return toast(`Added ${v.own}`); }
+  const r = B.addFeatByHand(CL());
+  await apply({ character: r.character });
+  const res = await resolvePending(r.id);
+  if ((CL().pending || []).some((x) => x.id === r.id)) { await apply({ character: B.dropHandPending(CL(), r.id) }); return; }
+  // What the feat asks for next (Magic Initiate's spells…), straight away; "Later" leaves it with your other choices.
+  const origin = 'manual:' + r.id;
+  for (const p of (CL().pending || []).filter((x) => x.origin === origin)) { const o = await resolvePending(p.id); if (o === 'stop') break; }
+  return res;
 }
 
 /** An inventory item's description and facts, from the database (magic item first, then the base weapon/armour/gear). */
@@ -1303,6 +1342,7 @@ function statsHtml() {
   const masteries = D.masteries || (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || '')).map((f) => f.name);
   const other = `<div class="card"><h3><span class="grow">Senses and proficiencies</span>${locked ? '' : '<button data-act="profEdit">✎ Edit</button>'}</h3>
     <div class="pv3">${[['Perception', pv.Perception], ['Insight', pv.Insight], ['Investigation', pv.Investigation]].map(([k, v]) => `<div class="qc"><span class="l">Passive ${k}</span><span class="v num">${v}</span></div>`).join('')}</div><dl class="kv">
+    ${sensesList(c).length ? `<dt>Senses</dt><dd>${esc(sensesList(c).join(', '))}</dd>` : ''}
     ${casting}
     ${pr.armor?.length ? `<dt>Armour</dt><dd>${esc(pr.armor.join(', '))}</dd>` : ''}${pr.weapons?.length ? `<dt>Weapons</dt><dd>${esc(pr.weapons.join(', '))}</dd>` : ''}
     ${masteries.length ? `<dt>Weapon Mastery</dt><dd>${esc(masteries.join(', '))}</dd>` : ''}
@@ -1434,23 +1474,33 @@ function spellsHtml() {
   const pact = left.pact ? `<div class="sp-pact small">Pact Magic: level ${left.pact.level} · ${left.pact.left}/${left.pact.count} <span class="pips sp-slots">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k < left.pact.count - left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
   const tools = `<div class="act-tools"><input id="spQ" type="search" placeholder="Search spells…" aria-label="Search spells" value="${esc(state.spQ || '')}">
     ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Every spell you could pick: the ones you haven't prepared and the rest of your class list, to add or swap in">★ Show all${hidden && !showAll ? ` (${hidden} unprepared)` : ''}</button><button data-act="spAdd" title="Any spell from your database, on any list">+ Add spell</button></div>`;
-  // Folds away once a land is chosen (open while none is), and remembers being opened or closed.
-  const land = c.play?.landType, landOpen = state.folds?.land ?? !land;
-  const landHtml = needsLand(c, LB()) ? `<details class="sp-land${land ? '' : ' need'}" data-fold="land"${landOpen ? ' open' : ''}><summary><span class="sp-land-t">🌿 Land: <b>${land ? cap1(land) : 'choose one'}</b> <span class="small muted">· pick each LR</span></span><span class="muted chev">▸</span></summary><div class="seg">${LAND_TYPES.map((t) => `<button type="button" data-act="land" data-land="${t}" aria-pressed="${land === t}">${cap1(t)}</button>`).join('')}</div></details>` : '';
-  return `${castCardHtml()}<div class="card sp-card">${tools}${landHtml}${featBarHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
+  return `${castCardHtml()}<div class="card sp-card">${tools}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
 }
 
-/** A bar per feat that brings spells (Magic Initiate…): its spells, each tap to swap, and a button while some are still to pick. */
-function featBarHtml() {
-  const c = CL(), list = characterSpells(c, LB()), pend = (c.pending || []).filter((p) => p.kind === 'spellpick' || (p.kind === 'castability' && (c.feats || []).some((f) => f.name === p.feature)));
+/** Land type (Circle of the Land) and each feat that brings spells (Magic Initiate…), folded together into one small line:
+    their names and choices in the line, the land buttons and the feat's spells (tap to swap) inside. Open while something is still to choose. */
+function spBarsHtml() {
+  const c = CL(), lib = LB();
+  const parts = [];
+  if (needsLand(c, lib)) {
+    const land = c.play?.landType;
+    parts.push({ need: !land, sum: `🌿 <b>${land ? cap1(land) : 'Choose land'}</b> <span class="muted">· LR</span>`,
+      body: `<div class="sb-row"><span class="sb-l">🌿 Land <span class="muted small">· changes on a Long Rest</span></span><div class="seg">${LAND_TYPES.map((t) => `<button type="button" data-act="land" data-land="${t}" aria-pressed="${land === t}">${cap1(t)}</button>`).join('')}</div></div>` });
+  }
+  const list = characterSpells(c, lib), pend = (c.pending || []).filter((p) => p.kind === 'spellpick' || (p.kind === 'castability' && (c.feats || []).some((f) => f.name === p.feature)));
   const names = [...new Set([...(c.feats || []).map((f) => f.name).filter((n) => list.some((s) => featSpellList(s) && fold(s.from || '') === fold(n)) || pend.some((p) => p.feature === n)),
     ...pend.filter((p) => p.kind === 'spellpick').map((p) => p.feature)])];
-  return names.map((n) => {
+  for (const n of names) {
     const mine = list.filter((s) => fold(s.from || '') === fold(n)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
     const todo = pend.filter((p) => p.feature === n);
     const chips = mine.map((s) => featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? 'spell' : 'cantrip'}">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : `<span class="sf-sp">${esc(s.name)}</span>`).join('');
-    return `<div class="sp-feat${todo.length ? ' need' : ''}"><span class="sf-t">✦ <b>${esc(n)}</b></span>${chips}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === 'castability' ? 'Pick ability' : mine.length ? 'Pick the rest' : 'Pick spells'}</button>` : ''}</div>`;
-  }).join('');
+    const short = esc(n.replace(/^Magic Initiate\b/i, 'MI'));
+    parts.push({ need: todo.length > 0, sum: `✦ <b>${short}</b>${todo.length ? ' <span class="muted">· to pick</span>' : ''}`,
+      body: `<div class="sb-row"><span class="sb-l">✦ ${esc(n)}</span><div class="seg">${chips}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === 'castability' ? 'Pick ability' : mine.length ? 'Pick the rest' : 'Pick spells'}</button>` : ''}</div></div>` });
+  }
+  if (!parts.length) return '';
+  const need = parts.some((x) => x.need), open = state.folds?.spbars ?? need;
+  return `<details class="sp-bars${need ? ' need' : ''}" data-fold="spbars"${open ? ' open' : ''}><summary>${parts.map((x) => `<span class="sb-c${x.need ? ' need' : ''}">${x.sum}</span>`).join('')}<span class="muted chev" aria-hidden="true">▸</span></summary><div class="sb-body">${parts.map((x) => x.body).join('')}</div></details>`;
 }
 
 /** The Effect column of the spells table, as the old sheet: damage or healing dice (tap to roll) or the effect. */
@@ -1541,11 +1591,11 @@ function featuresHtml() {
     const lvOf = (x) => x.levelIndex != null ? ` (level ${x.levelIndex + 1})` : '';
     // A choice made more than once (Expertise at 2 and 9, more maneuvers…) says the level of each pick.
     const chips = [...picked, ...(ch || []).map((x) => x.name + ((ch || []).some((y) => y.levelIndex !== x.levelIndex) ? lvOf(x) : ''))];
-    return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(', '))}</span>` : ''}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div></details>`;
+    return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(', '))}</span>` : ''}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ''}</details>`;
   };
   const rows = (title, src, items, cls) => items.map(row(title, src, cls)).join('');
   const missingNote = (name) => `<p class="small muted ft-miss">${esc(name)}: not in your database yet.</p>`;
-  const section = (title, body, key) => body ? `<div class="card ft-card" data-ft="${esc(key)}"><h3><span class="grow">${esc(title)}</span><button class="sm" data-act="ftCollapse">⊟ Collapse all</button></h3>${body}</div>` : '';
+  const section = (title, body, key, add = '') => body || add ? `<div class="card ft-card" data-ft="${esc(key)}"><h3><span class="grow">${esc(title)}</span>${add}${body ? '<button class="sm" data-act="ftCollapse">⊟ Collapse all</button>' : ''}</h3>${body || ''}</div>` : '';
 
   // Class info & progression (level up / down, the class line), folded away as the old sheet.
   const infoOpen = !!state.folds?.clsinfo;
@@ -1569,8 +1619,13 @@ function featuresHtml() {
     if (e && type === 'species' && !items.length) items = B.speciesTraits(e).map((t) => ({ name: t.name, text: [t.text, ...t.options.map((o) => `${o.name}. ${o.text}`)].join('\n') }));
     blocks.push(section(label, e ? rows(name, name, items.length ? items : [{ name, text: e.text || '' }]) : missingNote(name), type));
   }
-  const feats = (c.feats || []).map((f) => { const e = resolve(c, state.lib, 'feat', f.name).entry || resolve(c, state.lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry; return { name: f.name + (e ? '' : ' (not in database)'), level: f.levelIndex != null ? f.levelIndex + 1 : null, src: f.origin ? cap1(f.origin) : f.from || 'Feat', text: e ? [e.text, ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join('\n') : '' }; });
-  blocks.push(section('Feats', rows('Feats', 'Feat', feats), 'feats'));
+  const feats = (c.feats || []).map((f) => {
+    const e = resolve(c, state.lib, 'feat', f.name).entry || resolve(c, state.lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry;
+    const hand = String(f.origin || '').startsWith('manual:');
+    return { name: f.name + (e || f.text ? '' : ' (not in database)'), level: f.levelIndex != null ? f.levelIndex + 1 : null, src: hand ? 'By hand' : f.origin ? cap1(f.origin) : f.from || 'Feat', remove: hand && !c.locked ? f.name : '',
+      text: e ? [e.text, ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join('\n') : f.text ? `${f.name}. ${f.text}` : '' };
+  });
+  blocks.push(section('Feats', rows('Feats', 'Feat', feats), 'feats', c.locked ? '' : '<button class="sm" data-act="ftAdd">+ Add</button>'));
   // Anything chosen that didn't match a feature row, and the player's own features.
   const rest = [...own].filter(([g]) => !used.has(g));
   blocks.push(section('Your own features and choices', rest.map(([g, list]) => `${g === 'Your own features' ? '' : `<div class="ft-sub">${esc(g)}</div>`}${rows(g === 'Your own features' ? g : `${g}: your choices`, g === 'Your own features' ? 'Yours' : g, list)}`).join(''), 'own'));
@@ -1796,6 +1851,14 @@ async function onClick(ev) {
       return apply(I.updateItem(CL(), LB(), it.id, { [k]: !now }));
     }
     case 'profEdit': return profEditDialog();
+    case 'ftAdd': return addFeatDialog();
+    case 'ftRemove': {
+      const n = el.dataset.name;
+      if (await ask(`Remove ${n}?`, `<p>Takes away ${esc(n)} and what it gave: ability increases, proficiencies, spells and its uses.</p>`, [{ label: 'Cancel', value: null }, { label: 'Remove', value: 'ok', kind: 'danger' }]) !== 'ok') return;
+      state.side = null;
+      await apply({ character: B.removeHandFeat(CL(), n) }, { snapshot: `Before removing ${n}` });
+      return toast(`Removed ${n}`);
+    }
     case 'logF': state.logF = el.dataset.k; return render();
     case 'skInfo': state.skInfo = !state.skInfo; return render();
     case 'logClear': if (await ask('Clear the log?', '<p>Rolls and uses for this character are cleared from this device.</p>', [{ label: 'Cancel', value: null }, { label: 'Clear', value: true, kind: 'danger' }])) { state.ulog = []; state.rolls = []; lsSet('log.' + state.char.id, []); const g = $('#rollLog'); if (g) g.innerHTML = rollLogHtml(); } return;
@@ -4278,7 +4341,13 @@ async function boot() {
   });
   // Remember which folds are open across redraws (Adjustments, Rest notes, Hit dice…).
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && state.side && !$('#dlg').open) { state.side = null; renderSide(); } });
-  document.addEventListener('toggle', (ev) => { const d = ev.target; if (d.classList?.contains('ps-lvl')) { state.psClosed = state.psClosed || new Set(); if (d.open) state.psClosed.delete(+d.dataset.l); else state.psClosed.add(+d.dataset.l); } if (d.dataset?.fold) { state.folds = state.folds || {}; state.folds[d.dataset.fold] = d.open; } }, true);
+  document.addEventListener('toggle', (ev) => { const d = ev.target; if (d.classList?.contains('ps-lvl')) { state.psClosed = state.psClosed || new Set(); if (d.open) state.psClosed.delete(+d.dataset.l); else state.psClosed.add(+d.dataset.l); } if (d.dataset?.fold) {
+    // A box drawn open by default isn't remembered as opened: only a tap, a close, or reopening one closed before.
+    state.folds = state.folds || {};
+    if (d.open && !d._tapped && state.folds[d.dataset.fold] === undefined) return;
+    d._tapped = false; state.folds[d.dataset.fold] = d.open;
+  } }, true);
+  document.addEventListener('click', (ev) => { const sm = ev.target.closest?.('summary'); if (sm && sm.parentElement?.dataset?.fold) sm.parentElement._tapped = true; }, true);
   addEventListener('online', renderSaveState);   // sync also restarts then (startSyncLoop)
   addEventListener('offline', renderSaveState);
   for (const q of ['(min-width: 760px)', '(min-width: 1180px)']) matchMedia(q).addEventListener?.('change', () => render());
@@ -4290,27 +4359,32 @@ async function boot() {
 boot().catch((err) => { console.error(err); document.body.insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin:10px">The sheet could not start: ${esc(err.message)}</div>`); });
 window.__sheet = { state, derive: () => D };   // for checks in tests and the console
 
-/* ----- phone: swipe the details page down from its top to close it (the handle bar, or the text when it's scrolled to the top) ----- */
+/* ----- phone: swipe the details page down (from its top) or to the right to close it. While it's open the page
+   underneath stays where it is: the drag is the panel's own, never a scroll of the sheet. ----- */
 (() => {
-  let y0 = null, dy = 0, pg = null;
+  let x0 = null, y0 = null, dx = 0, dy = 0, pg = null, way = null, canDown = false;
   document.addEventListener('touchstart', (e) => {
     pg = e.target.closest?.('#detail'); if (!pg || isWide() || e.touches.length !== 1) { pg = null; return; }
+    if (e.target.closest('input, textarea, select, [contenteditable="true"], .mn-ed, .ar-scroll, .ct-scroll')) { pg = null; return; }
     const body = pg.querySelector('.detail-body');
-    const onHandle = !!e.target.closest('.ov-handle');
-    if (!onHandle && (!body || body.scrollTop > 0 || e.target.closest('input, textarea, select, [contenteditable="true"], .mn-ed'))) { pg = null; return; }
-    y0 = e.touches[0].clientY; dy = 0;
+    canDown = !!e.target.closest('.ov-handle') || !body || body.scrollTop <= 0;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; dy = 0; way = null;
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
     if (!pg || y0 == null) return;
-    dy = e.touches[0].clientY - y0;
-    if (dy <= 0) { pg.style.transform = ''; return; }
-    pg.style.transition = 'none'; pg.style.transform = `translateY(${dy}px)`;
-  }, { passive: true });
+    dx = e.touches[0].clientX - x0; dy = e.touches[0].clientY - y0;
+    if (!way && Math.hypot(dx, dy) > 8) way = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'no') : (dy > 0 && canDown ? 'down' : 'no');
+    if (way !== 'right' && way !== 'down') return;   // still deciding, or a scroll of the panel's own text (up, or down when not at the top)
+    e.preventDefault();   // ours: not a scroll of the panel or of the sheet behind it
+    pg.style.transition = 'none';
+    pg.style.transform = way === 'down' ? `translateY(${Math.max(0, dy)}px)` : `translateX(${Math.max(0, dx)}px)`;
+  }, { passive: false });
   document.addEventListener('touchend', () => {
     if (!pg || y0 == null) return;
-    const p = pg; pg = null; y0 = null;
+    const p = pg, w = way; pg = null; y0 = null; way = null;
     p.style.transition = 'transform .18s ease';
-    if (dy > 90) { p.style.transform = 'translateY(100%)'; setTimeout(() => { p.style.transform = ''; p.style.transition = ''; p.querySelector('[data-act="sideClose"]')?.click(); }, 170); }
+    const go = (w === 'down' && dy > 90) || (w === 'right' && dx > 80);
+    if (go) { p.style.transform = w === 'down' ? 'translateY(100%)' : 'translateX(100%)'; setTimeout(() => { p.style.transform = ''; p.style.transition = ''; p.querySelector('[data-act="sideClose"]')?.click(); }, 170); }
     else { p.style.transform = ''; setTimeout(() => { p.style.transition = ''; }, 200); }
   });
 })();

@@ -4,7 +4,7 @@
    everything they give is tagged with where it came from, so choosing another one takes it away. */
 import { newCharacter } from './character.js';
 import { resolve, derive, ownedKey } from './engine.js';
-import { readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, addTrackers, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice } from './levelup.js';
+import { readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, freeCastOnSpell, addTrackers, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice } from './levelup.js';
 import { fold, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
 
@@ -168,6 +168,7 @@ export function removeOrigin(c, origin) {
   return next;
 }
 
+const lvOf = (e) => { const v = String(e?.fields?.Level ?? e?.level ?? ''); return /cantrip|^0$/i.test(v) ? 0 : parseInt(v, 10) || 0; };
 const remember = (c, origin, key, values) => {
   if (!values.length) return;
   c.origins = c.origins || {};
@@ -302,7 +303,16 @@ export function syncTrackers(c, lib) {
   if (sp) for (const t of speciesTraits(sp)) if (!/lineage|legacy/i.test(t.name)) push([usesTracker(next, t.name, t.text, { origin: 'species' })]);
   for (const f of next.feats || []) {
     const fe = lib.find('feat', String(f.name).replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', f.name);
-    if (fe) push([usesTracker(next, fe.name, fe.text, f.levelIndex !== undefined && f.levelIndex !== null ? { levelIndex: f.levelIndex } : { origin: f.origin || 'feat' })]);
+    if (fe && !freeCastOnSpell(next, fe.name, fe)) push([usesTracker(next, fe.name, fe.text, f.levelIndex !== undefined && f.levelIndex !== null ? { levelIndex: f.levelIndex } : { origin: f.origin || 'feat' })]);
+  }
+  // A tracker this sheet made for a feat whose free cast is counted on its spell (Magic Initiate): taken away again.
+  for (const f of next.feats || []) {
+    const fe = lib.find('feat', String(f.name).replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', f.name);
+    if (!fe || !freeCastOnSpell(next, fe.name, fe)) continue;
+    const mine = (t) => t.auto && [fe.name, f.name].some((n) => fold(t.link || '') === fold(n));
+    next.trackers = next.trackers.filter((t) => !mine(t));
+    // Its levelled spell gets the once-a-Long-Rest free cast instead (a character brought over from the old sheet).
+    for (const sp of next.spells || []) if (fold(sp.from || '') === fold(f.name) && lvOf(lib.find('spell', sp.name)) > 0 && !sp.free && /without (?:expending )?a spell slot/i.test(fe.text || '')) sp.free = { used: false, reset: 'long' };
   }
   const rc = resetChanges(next, lib, d, next.trackers);
   for (const t of next.trackers) { if (rc[t.key]) t.resetAt = rc[t.key]; }
@@ -318,4 +328,42 @@ export function customBackground({ name, abilities, feat, skills, tool, text = '
   return { id: 'custom-bg-' + fold(name).replace(/[^a-z0-9]+/g, '-'), type: 'background', name, source: 'Custom (DM approved)', tags: ['custom'],
     fields: { 'Ability Scores': abilities.map((a) => full[a] || a).join(', '), Feat: feat, 'Skill Proficiencies': skills.join(' and '), 'Tool Proficiencies': tool || 'None', Equipment: '50 GP' },
     sections: [], text: text || `A custom background: ${abilities.join(', ')}; ${feat}; ${skills.join(' and ')}; ${tool || 'no tool'}; 50 GP.` };
+}
+
+/* ----- Adding a feat by hand (with the DM's say-so), outside a level-up or a background ----- */
+/** A waiting feat choice whose feat, ability increases, spells and trackers can all be taken away again. */
+export function addFeatByHand(c) {
+  const next = clone(c);
+  const id = newId(), origin = 'manual:' + id;
+  next.pending = [...(next.pending || []), { id, kind: 'feat', origin, title: 'Add a feat', feature: 'Added by hand', categories: [], levelIndex: null }];
+  return { character: next, id };
+}
+/** A feat the database doesn't have: a name and its text, kept on the character. */
+export function addOwnFeat(c, name, text = '') {
+  const next = clone(c);
+  name = String(name || '').trim();
+  if (!name) return next;
+  next.feats = [...(next.feats || []), { name: featInstanceName(next, name), origin: 'manual:' + newId(), from: 'Added by hand', text: String(text || '') }];
+  return next;
+}
+/** Takes away a feat added by hand, with everything it gave. */
+export function removeHandFeat(c, name) {
+  const f = (c.feats || []).find((x) => x.name === name && String(x.origin || '').startsWith('manual:'));
+  if (!f) return c;
+  const next = removeOrigin(c, f.origin);
+  delete next.origins[f.origin];
+  if (next.featLists) delete next.featLists[f.name];
+  if (next.castAbility) delete next.castAbility[f.name];
+  next.trackers = (next.trackers || []).filter((t) => !(t.auto && t.link === f.name));
+  next.spells = (next.spells || []).filter((s) => s.from !== f.name);
+  return next;
+}
+/** A waiting choice made by hand that was cancelled: removed, with its record. */
+export function dropHandPending(c, id) {
+  const p = (c.pending || []).find((x) => x.id === id);
+  if (!p || !String(p.origin || '').startsWith('manual:')) return c;
+  const next = clone(c);
+  next.pending = next.pending.filter((x) => x.id !== id);
+  if (next.origins) delete next.origins[p.origin];
+  return next;
 }

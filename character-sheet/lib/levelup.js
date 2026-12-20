@@ -292,6 +292,7 @@ export function usesTracker(c, name, text, tag = {}) {
   const key = 'use:' + fold(u.label).replace(/[^a-z0-9]+/g, '-');
   if ((c.trackerDismissed || []).includes(key)) return null;
   if ((c.trackers || []).some((t) => t.key === key)) return null;
+  if (freeCastOnSpell(c, name)) return null;
   // One the character already has for this feature, not made by this sheet (an old sheet's "Wild Resur: Regain Spell
   // Slot"): the feature's own tracker replaces it, keeping its uses and category.
   const old = (c.trackers || []).find((t) => !t.auto && (sameFeature(t, u.label) || sameFeature(t, name)));
@@ -300,6 +301,14 @@ export function usesTracker(c, name, text, tag = {}) {
   if (old) return { ...made, category: old.category ?? null, replaces: old.key };
   if ((c.trackers || []).some((t) => bare(t.label).startsWith(bare(u.label)) || bare(u.label).startsWith(bare(t.label)))) return null;
   return made;
+}
+
+/** The feat's free cast is already counted on its spell (Magic Initiate's level 1 spell): no tracker for the feat. */
+export function freeCastOnSpell(c, name, entry = null) {
+  const n = bare(name);
+  if (!n) return false;
+  if (entry && featChoices(entry).some((x) => x.kind === 'spellpick' && x.freeCast)) return true;
+  return (c.spells || []).some((s) => s.free && bare(s.from || '').startsWith(n));
 }
 
 /** A tracker is for this feature: its link or label (before any ":") is the name, or the name cut short mid-word. */
@@ -840,7 +849,7 @@ export function chooseFeat(c, lib, id, featName, increases = []) {
   const pb = Math.ceil(Math.max(1, next.levels.length) / 4) + 1;
   const extra = e ? featChoicesAs(e, featName).map((x) => ({ id: newId(), levelIndex: p.levelIndex ?? null, origin: p.origin || null, cls: p.cls, classLevel: p.classLevel, ...x, ...(x.count === 'pb' ? { count: pb } : {}) })) : [];
   next.pending = [...next.pending, ...extra];
-  const t = e ? usesTracker(next, e.name, e.text, p.origin ? { origin: p.origin } : { levelIndex: p.levelIndex }) : null;
+  const t = e && !freeCastOnSpell(next, e.name, e) ? usesTracker(next, e.name, e.text, p.origin ? { origin: p.origin } : { levelIndex: p.levelIndex }) : null;
   if (t) addTrackers(next, [t]);
   return { character: next, pending: extra, trackers: t ? [t] : [] };
 }

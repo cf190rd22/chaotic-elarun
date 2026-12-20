@@ -1404,3 +1404,26 @@ table.ct tr.later td { opacity: .55; }
    Still to choose: only the label says so, in amber. */
 .sp-land, .sp-land.need, .sp-feat, .sp-feat.need, .fl-pick, .fl-pick.need { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 6px 2px; margin: 0 0 6px; }
 .sp-land.need .sp-land-t b, .sp-feat.need .sf-t b, .fl-pick.need .fl-t { color: var(--amber); }
+/* Details page on a phone: its own scrolling never carries on into the sheet underneath. */
+.detail-body { overscroll-behavior: contain; }
+@media (max-width: 759px) { body.detail-open, body.detail-open #main, body.detail-open #main > .col { overflow: hidden; overscroll-behavior: none; } }
+/* A tick box and its words stay on one line; long names ("Common Sign Language") wrap beside the box, not under it. */
+.choice label.row { flex-wrap: nowrap; align-items: center; text-align: left; }
+.choice label.row > input[type="checkbox"], .choice label.row > input[type="radio"] { flex: 0 0 auto; }
+#lgOther { width: 100%; min-width: 0; }
+/* Land and feat-spell bars: small chips side by side under the tools; a tapped one opens to the full width. */
+.sp-bars { display: block; margin: 0 0 8px; border-bottom: 1px solid var(--line); }
+.sp-bars > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; list-style: none; cursor: pointer; min-height: 32px; padding: 4px 2px; font-size: 13px; }
+.sp-bars > summary::-webkit-details-marker { display: none; }
+.sp-bars > summary .chev { margin-left: auto; font-size: 11px; transition: transform .15s; }
+.sp-bars[open] > summary .chev { transform: rotate(90deg); }
+.sp-bars .sb-c { white-space: nowrap; }
+.sp-bars .sb-c.need b { color: var(--amber); }
+.sp-bars .sb-body { padding: 2px 2px 8px; display: grid; gap: 8px; }
+.sp-bars .sb-row { display: grid; gap: 4px; }
+.sp-bars .sb-l { font-size: 12px; font-weight: 600; }
+.sp-bars .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp-bars .seg button { min-height: 30px; padding: 2px 11px; font-size: 13px; }
+.sp-bars .seg button[aria-pressed="true"] { color: #fff; background: var(--free); border-color: var(--free); font-weight: 700; }
+.sp-bars .sf-sp { font-size: 12px; min-height: 28px; padding: 2px 9px; border-radius: 14px; border: 1px solid var(--line); background: transparent; }
+.sp-bars button.sf-sp span { opacity: .6; margin-left: 2px; }

@@ -2293,6 +2293,7 @@ async function openMenu() {
     <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
     <button type="button" data-m="libPublish" ${state.lib && state.sync?.token ? '' : 'disabled'}>Publish library to GitHub <span class="muted small">(encrypted, for every player)</span></button>
+    <button type="button" data-m="booksPw">Books password <span class="muted small">(${state.booksPwSet ? 'set: locks which books players can use' : 'not set'})</span></button>
     <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>` : ''}
     <button type="button" data-m="carry">Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'} <span class="muted small">(show weight carried on Items)</span></button>
     <button type="button" data-m="dm">DM mode: ${state.dm ? 'on' : 'off'}</button>
@@ -2323,6 +2324,7 @@ async function openMenu() {
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
   if (v === 'sources') return sourcesDialog();
+  if (v === 'booksPw') return booksPasswordDialog();
   if (v === 'libGet') return checkSharedLibrary({ ask: true });
   if (v === 'libPublish') return publishSharedLibrary();
   if (v === 'export') return exportCharacter();
@@ -2367,6 +2369,8 @@ async function sourcesDialog({ fresh = false } = {}) {
   let c = CL(); const lib = LB();
   state.srcOpen = state.srcOpen || {};
   // Locked with a password (set by the DM): the list only changes after the password is given.
+  const dmLock = state.dm ? await Store.getMeta('booksLock') : null;
+  if (c.sourcesLock && dmLock && dmLock.hash === c.sourcesLock.hash) state.srcOpen[c.id] = true;   // the DM's device, with the DM's password
   if (c.sourcesLock && !state.srcOpen[c.id]) {
     let pw = '';
     const v = await ask('Books: locked', '<p>Your DM locked the books this character can use.</p><label>Password <input id="srcPw" type="password" autocomplete="off"></label>',
@@ -2391,7 +2395,7 @@ async function sourcesDialog({ fresh = false } = {}) {
   const v = await ask('Books this character can use', `${locked ? '<div class="banner">Locked by your DM. Ask them if you want another book.</div>' : `<p class="small muted">Only these books are offered when you level up, pick feats, spells and items, or build. ${state.dm ? 'Lock the list so the player can’t change it.' : ''}</p>`}
     ${locked ? '' : '<div class="row"><button type="button" data-src="all">All</button><button type="button" data-src="none">None</button><button type="button" data-src="phb">Player’s Handbook only</button></div>'}
     <div class="choice" id="srcList">${books.map(([k, x]) => `<label class="row"><input type="checkbox" data-book="${esc(k)}" ${on.has(fold(k)) ? 'checked' : ''} ${locked ? 'disabled' : ''}> <span class="grow">${esc(k)}${used.has(fold(k)) ? ' <span class="tag">in use</span>' : ''}<span class="small muted" style="display:block">${x.n} · ${[...x.kinds].map((t) => kindName[t]).join(', ')}</span></span></label>`).join('')}</div>
-    ${locked ? '' : `<div class="src-lock"><label>🔒 Lock with a password <span class="small muted">(${c.sourcesLock ? 'locked now: type a new one to change it' : 'for the DM: the player then can’t change this list'})</span><input id="srcPw2" type="password" autocomplete="new-password" placeholder="${c.sourcesLock ? 'Leave empty to keep the same password' : 'No lock'}"></label>${c.sourcesLock ? '<label class="row small"><input type="checkbox" id="srcUnlock"> Remove the lock</label>' : ''}</div>`}`,
+    ${locked ? '' : dmLock ? `<div class="src-lock"><label class="row"><input type="checkbox" id="srcDmLock" ${!c.sourcesLock || c.sourcesLock.hash === dmLock.hash ? (c.sourcesLock || state.dm ? 'checked' : '') : ''}> 🔒 Lock with your books password <span class="small muted">(the player then can’t change this list)</span></label></div>` : `<div class="src-lock"><label>🔒 Lock with a password <span class="small muted">(${c.sourcesLock ? 'locked now: type a new one to change it' : 'for the DM: the player then can’t change this list'})</span><input id="srcPw2" type="password" autocomplete="new-password" placeholder="${c.sourcesLock ? 'Leave empty to keep the same password' : 'No lock'}"></label>${c.sourcesLock ? '<label class="row small"><input type="checkbox" id="srcUnlock"> Remove the lock</label>' : ''}</div>`}`,
   locked ? [{ label: 'Close', value: null }] : [{ label: fresh ? 'Skip' : 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
     onBody: (ev) => {
       const b = ev.target.closest('[data-src]'); if (!b) return;
@@ -2404,12 +2408,42 @@ async function sourcesDialog({ fresh = false } = {}) {
   next.allowedSources = picked.length === books.length ? null : picked;
   const pw2 = $('#srcPw2')?.value || '';
   delete next.sourcesLocked;   // the old DM-mode lock: replaced by the password
-  if ($('#srcUnlock')?.checked) delete next.sourcesLock;
+  const dmBox = $('#srcDmLock');
+  if (dmBox) { if (dmBox.checked) next.sourcesLock = { ...dmLock }; else delete next.sourcesLock; }
+  else if ($('#srcUnlock')?.checked) delete next.sourcesLock;
   else if (pw2) { const salt = Math.random().toString(36).slice(2, 10); next.sourcesLock = { salt, hash: await pwHash(pw2, salt) }; }
   next.stamps = { ...(next.stamps || {}) };
   const lost = [...used].filter((u) => !picked.some((p) => fold(p) === u));
   await apply({ character: next, events: [] });
   toast(`${next.allowedSources ? `${picked.length} book${picked.length === 1 ? '' : 's'}` : 'Every book'}${next.sourcesLock ? ', locked with a password' : ''}${lost.length ? '. Things already chosen from other books are kept.' : ''}`, '', 4500);
+}
+
+/** DM: one books password for this device. Only a salted hash is kept (here and on each locked character). */
+async function booksPasswordDialog() {
+  const cur = await Store.getMeta('booksLock');
+  const others = state.chars.filter((c) => c.sourcesLock && (!cur || c.sourcesLock.hash !== cur.hash)).length;
+  const v = await ask('Books password', `<p>Locks the list of books each player can use (Menu → Books this character can use), so only you can change it. ${cur ? 'A password is set on this device.' : 'None set on this device yet.'}</p>
+    <label>Password <input id="bp1" type="password" autocomplete="new-password"></label><label>Again <input id="bp2" type="password" autocomplete="new-password"></label>
+    <label class="row small"><input type="checkbox" id="bpAll" checked> Lock every character on this device with it now (${state.chars.length})${others ? `: replaces ${others} other lock${others === 1 ? '' : 's'}` : ''}</label>
+    <p class="small muted">Not stored as typed: only a salted hash. Players' sheets get the lock with the character (sync or your export). It stops changes in the sheet; it isn't encryption.</p>`,
+  [...(cur ? [{ label: 'Remove', value: 'rm', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }]);
+  if (v === 'rm') { await Store.setMeta('booksLock', null); state.booksPwSet = false; toast('Books password removed from this device (characters keep their locks until you change them)', '', 5000); return; }
+  if (v !== 'ok') return;
+  const a = $('#bp1').value, b = $('#bp2').value, all = $('#bpAll').checked;
+  if (a.length < 4) { toast('At least 4 characters', 'warn'); return booksPasswordDialog(); }
+  if (a !== b) { toast('The two passwords don’t match', 'warn'); return booksPasswordDialog(); }
+  const salt = Math.random().toString(36).slice(2, 10), lock = { salt, hash: await pwHash(a, salt) };
+  await Store.setMeta('booksLock', lock); state.booksPwSet = true;
+  let n = 0;
+  if (all) for (const c of state.chars) {
+    const next = { ...JSON.parse(JSON.stringify(c)), sourcesLock: { ...lock } }; delete next.sourcesLocked;
+    if (state.char && c.id === state.char.id) { state.char = next; await persist(); }
+    else { next.savedAt = await Store.saveCharacter(next); state.chars[state.chars.indexOf(c)] = next; }
+    n++;
+  }
+  if (n) scheduleSync();
+  render();
+  toast(`Books password saved${n ? `; ${n} character${n === 1 ? '' : 's'} locked` : ''}`, '', 4500);
 }
 
 async function openCharacters() {
@@ -3533,6 +3567,7 @@ async function askPassword(title, intro, { confirm = false, min = confirm ? 10 :
 
 async function setDmMode(on) {
   state.dm = on; await Store.setMeta('dmMode', on);
+  if (!on) state.srcOpen = {};   // books opened with the DM's password lock again
   toast(on ? 'DM mode on: Export for a player and Load DM database are in the menu' : 'DM mode off');
   render();
 }
@@ -4299,6 +4334,7 @@ async function boot() {
   if (lib && lib.entries) { state.lib = createLibrary(lib); state.libInfo = lib.info || null; }
   state.dm = !!(await Store.getMeta('dmMode'));
   state.sync = (await Store.getMeta('sync')) || null;
+  state.booksPwSet = !!(await Store.getMeta('booksLock'));
   state.partyCache = (await Store.getMeta('partyCache')) || {};
   try { if (localStorage.getItem('elarun.sheet.party') === '1' || (localStorage.getItem('elarun.sheet.party') === null && matchMedia('(min-width: 1400px)').matches)) document.body.classList.add('party-open'); } catch { /* blocked */ }
   state.chars = await Store.characters();

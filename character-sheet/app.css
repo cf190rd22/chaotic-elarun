@@ -1347,10 +1347,11 @@ details.item.it-row > summary::-webkit-details-marker { display: none; }
 .comp-quick .cq .v { display: inline-flex; align-items: center; gap: 3px; }
 /* Round 10 */
 .qs2.qs3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.qs-btns { border: 0; border-radius: 0; background: none; gap: 4px; overflow: visible; }
-.qs-btns button { background: none !important; border: 0 !important; border-radius: 6px; color: var(--muted); }
-.qs-btns button.on-adv { background: rgba(107,203,139,.15) !important; color: var(--ok); }
-.qs-btns button.on-dis { background: var(--danger-dim) !important; color: var(--danger); }
+/* Boxed like the other quick-stat rows (AC, Save DC, Prof bonus…). */
+.qs-btns { border: 0; border-radius: 0; background: none; gap: 5px; overflow: visible; margin: 5px 0; }
+.qs-btns button { background: var(--panel-2) !important; border: 1px solid var(--border) !important; border-radius: 6px; color: var(--muted); }
+.qs-btns button.on-adv { background: rgba(107,203,139,.15) !important; border-color: var(--ok) !important; color: var(--ok); }
+.qs-btns button.on-dis { background: var(--danger-dim) !important; border-color: var(--danger) !important; color: var(--danger); }
 .qs-btns .i { font-variant-emoji: text; font-family: 'DM Sans', system-ui, sans-serif; }
 .pv3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
 .pv3 .qc { display: grid; justify-items: center; gap: 1px; padding: 6px 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2, var(--panel)); }

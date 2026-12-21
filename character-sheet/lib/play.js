@@ -11,6 +11,7 @@
    - "manual" trackers are not refilled by rests; hit dice can be spent to heal on a short rest;
    - Pact Magic slots come back on a short rest without touching other slots;
    - exhaustion also reduces speed (handled in engine.js). */
+import { releaseHold } from './hold.js';
 import { fold } from './text.js';
 import { derive, resolve } from './engine.js';
 import { restCompanions } from './companions.js';
@@ -308,8 +309,11 @@ export function shortRest(c, lib, { endConcentration = false } = {}) {
 /** Long rest: HP to maximum, Temporary HP gone, all slots and hit dice back, trackers (not manual ones) refilled,
     one level of Exhaustion removed, temporary adjustments and conditions other than Exhaustion cleared. */
 export function longRest(c, lib, { endConcentration = true } = {}) {
-  const next = clone(c), p = play(next), changes = [];
+  // Changes from a sheet or library update that were held (lib/hold.js) come in now.
+  const wasHeld = c.play?.held || null;
+  const next = clone(releaseHold(c)), p = play(next), changes = [];
   if (p.dead) return { character: c, events: [{ type: 'blocked', reason: 'dead' }] };
+  if (wasHeld) changes.push('Updates to your maximums now apply');
   // 2024: a Long Rest only gives its benefits if you start it with at least 1 Hit Point.
   if (currentHp(c, derive(c, lib)) < 1) return { character: c, events: [{ type: 'blocked', reason: 'needs at least 1 HP to benefit from a Long Rest' }] };
   const exhBefore = +p.exhaustion || 0;

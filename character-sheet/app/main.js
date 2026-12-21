@@ -20,6 +20,7 @@ import * as N from '../lib/inbox.js';
 import * as PI from '../lib/party.js';
 import { derive, resolve, netAd } from '../lib/engine.js';
 import * as P from '../lib/play.js';
+import * as H from '../lib/hold.js';
 import { spellDamageBonus } from '../lib/bonuses.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
@@ -327,6 +328,14 @@ function render() {
     const r = syncSubclassSpells(state.char, state.lib);
     if (r.added.length || r.removed.length) { state.char = r.character; persist({ keepTime: true }); }
   } catch (err) { console.warn('Subclass spells check failed', err); }
+  // An update to the sheet or the library never changes maximums mid-adventure: they wait for the next long rest.
+  try {
+    const h = H.reconcileHold(state.char, (x) => derive(x, state.lib));
+    if (h.character !== state.char) {
+      state.char = h.character; persist({ keepTime: true });
+      if (h.held.length) setTimeout(() => toast(`An update changes ${h.held.map((x) => `${esc(x.what)} ${x.from} → ${x.to}`).join(', ')}. You keep your current numbers until your next long rest.`, '', 9000, true), 300);
+    }
+  } catch { /* the hold never stops the sheet */ }
   D = derive(state.char, state.lib);
   const tab = normTab();
   renderHeader();
@@ -2713,10 +2722,22 @@ async function setLand(t) {
   await apply({ character: next, events: [] });
   toast(`Circle Spells: ${cap1(t)} land`);
 }
+/** Maximums an update changed, waiting for this long rest. */
+function heldRestHtml() {
+  const h = CL().play?.held; if (!h) return '';
+  const out = [];
+  if (h.hpMax) out.push(`Max HP ${h.hpMax.old} → ${h.hpMax.new}`);
+  if (h.pact) out.push(`Pact slots ${h.pact.old} → ${h.pact.new}`);
+  for (const [k, v] of Object.entries(h.slots || {})) out.push(`Level ${k} slots ${v.old} → ${v.new}`);
+  for (const [k, v] of Object.entries(h.trackers || {})) out.push(`${esc((D.trackers || []).find((t) => t.key === k)?.label || k)} ${v.old} → ${v.new}`);
+  for (const [k, v] of Object.entries(h.hitDice || {})) out.push(`Hit dice (${k}) ${v.old} → ${v.new}`);
+  return out.length ? `<p class="small"><b>Updates that apply now:</b> ${out.join(', ')}</p>` : '';
+}
+
 async function longRestDialog() {
   const conc = CL().play?.concentration;
   const land = needsLand(CL(), LB()) ? `<label>Circle of the Land: land for today's Circle Spells <select id="lrLand">${LAND_TYPES.map((t) => `<option value="${t}" ${CL().play?.landType === t ? 'selected' : ''}>${cap1(t)}</option>`).join('')}</select></label>` : '';
-  const v = await ask('Long rest', `<p>Restore HP, spell slots, hit dice and long-rest trackers; remove one level of Exhaustion.</p>${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ''}${land}${restRemHtml('long')}${restNotesField('long')}`,
+  const v = await ask('Long rest', `<p>Restore HP, spell slots, hit dice and long-rest trackers; remove one level of Exhaustion.</p>${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ''}${land}${heldRestHtml()}${restRemHtml('long')}${restNotesField('long')}`,
     [{ label: 'Cancel', value: false }, { label: 'Take long rest', value: true, kind: 'primary' }]);
   if (!v) return;
   const endConc = conc ? !!$('#lrConc')?.checked : true;

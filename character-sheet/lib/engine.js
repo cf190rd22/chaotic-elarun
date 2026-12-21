@@ -5,6 +5,7 @@
    Entries are read from the character's own copies first (character.owned), then the
    database. Anything found in neither is reported in `missing`, never guessed. */
 import { modeAdjust, modeMarks, modeNotes, onlyKey } from './actions.js';
+import { heldValue } from './hold.js';
 /** Advantage and Disadvantage from a list of [x, why]: both cancel out ('none'). */
 export const netAd = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
 import { readDamageBonuses } from './bonuses.js';
@@ -149,10 +150,13 @@ export function derive(c, lib) {
   // HP total until that class arrives; then the sheet asks the player which number to keep (hpCheck).
   const classUnknown = hpLevels.some((h) => h.note);
   const oldHp = +c.hpFromOldSheet || 0;
-  const hpMax = oldHp && classUnknown ? oldHp : hpCalc;
+  // A maximum an update changed is held at the old number until the next long rest (lib/hold.js).
+  const held = c.play?.held || null;
+  const hpMax = heldValue(held, 'hpMax', null, oldHp && classUnknown ? oldHp : hpCalc);
   const hpCheck = oldHp && !classUnknown ? { oldSheet: oldHp, calculated: hpCalc } : null;
   const hitDice = {};
   for (const k of classes) { const d = dieOf.get(k.cls); if (d) hitDice[d] = (hitDice[d] || 0) + k.level; }
+  if (c.play?.held?.hitDice) for (const d of Object.keys(hitDice)) hitDice[d] = heldValue(c.play.held, 'hitDice', d, hitDice[d]);
 
   /* ----- spellcasting ----- */
   const casting = classes.map((k) => {
@@ -189,7 +193,9 @@ export function derive(c, lib) {
     }));
     slots = [...(MULTICLASS_SLOTS[Math.min(20, casterLevel)] || [])];
   }
-  const pact = classes.filter((k) => (casting.find((x) => x.cls === k.cls) || {}).type === 'pact').map((k) => pactSlots(k.entry, k.level)).find(Boolean) || null;
+  if (held?.slots) slots = slots.map((n, i) => heldValue(held, 'slots', i + 1, n));
+  const pact0 = classes.filter((k) => (casting.find((x) => x.cls === k.cls) || {}).type === 'pact').map((k) => pactSlots(k.entry, k.level)).find(Boolean) || null;
+  const pact = pact0 && held?.pact ? { ...pact0, count: heldValue(held, 'pact', null, pact0.count) } : pact0;
 
   /* ----- other numbers ----- */
   const initiative = mods.DEX + (hasFeat(/^alert$/i) ? pb : 0) + (+adj.initiative || 0) + sum(gear.checkBonus.map((b) => b.value)) + d20;
@@ -237,7 +243,7 @@ export function derive(c, lib) {
     const vars = t.levelFrom && levelOf[t.levelFrom] !== undefined ? { ...baseVars, LVL: levelOf[t.levelFrom] } : baseVars;
     // A tracker tied to a class table column (Rages, Second Wind, Wild Shape...) follows that column.
     const colVal = t.column ? parseInt(((columns[t.column.cls] || {})[t.column.name]), 10) || 0 : null;
-    const max = t.column ? colVal : t.maxFormula ? evaluate(t.maxFormula, vars) : Math.max(0, +t.max || 0);
+    const max = heldValue(held, 'trackers', t.key, t.column ? colVal : t.maxFormula ? evaluate(t.maxFormula, vars) : Math.max(0, +t.max || 0));
     const lvlForRange = t.levelFrom && levelOf[t.levelFrom] !== undefined ? levelOf[t.levelFrom] : totalLevel;
     const active = !(t.minLevel && lvlForRange < t.minLevel) && !(t.maxLevel && lvlForRange > t.maxLevel) && !(t.column && !colVal);
     const used = Math.min(max, Math.max(0, +((c.play?.trackerUsed || {})[t.key]) || 0));

@@ -7,7 +7,42 @@
  */
 import { fold } from './text.js';
 
-const STOP = new Set(['a', 'an', 'the', 'of', 'to', 'and', 'or', 'in', 'on', 'for', 'with', 'is', 'it', 'you', 'your', 'at', 'by']);
+const STOP = new Set(['a', 'an', 'the', 'of', 'to', 'and', 'or', 'in', 'on', 'for', 'with', 'is', 'it', 'you', 'your', 'at', 'by',
+  // Plain-English searches ("I want something to heal"): these words don't narrow anything.
+  'i', 'me', 'my', 'want', 'need', 'something', 'some', 'any', 'that', 'can', 'find', 'show', 'give', 'get', 'looking', 'thing', 'things', 'way', 'ways']);
+
+/*
+ * What a spell, item or feature is FOR, read from its words, so "control" finds Hold Person (Paralyzed) and "heal" finds
+ * potions and healing spells. Each concept: the words that find it, and what in the text shows it (shown as the reason).
+ */
+const CONCEPTS = [
+  ['control', ['control', 'cc', 'disable', 'lockdown', 'crowd'], /\b(paralyzed|restrained|stunned|charmed|frightened|incapacitated|petrified|prone|blinded|grappled|speed (?:is|becomes) 0|can t move|pushe?s? (?:the target|it|them)?\s*(?:up to )?\d+ feet)/],
+  ['heal', ['heal', 'healing', 'cure', 'restore', 'recovery'], /\b(regains? (?:a number of |\d+d?\d* )?hit points|restores? (?:\d+ )?hit points|healing|regain hit points)/],
+  ['cleanse', ['cleanse', 'cure', 'remove'], /\b(ends? (?:one |the )?(?:disease|curse|condition|poison)|removes? (?:a |one |the )?(?:curse|disease|condition|poison))/],
+  ['revive', ['revive', 'resurrect', 'raise', 'life'], /\b(returns? (?:a dead creature )?to life|revives?|back to life|restore[sd]? to life)/],
+  ['defence', ['defence', 'defense', 'protect', 'protection', 'tank'], /\b(bonus to (?:its |your |their )?(?:ac|armor class)|\+\d to ac|resistance to|temporary hit points|ac increases|immune to)/],
+  ['buff', ['buff', 'boost', 'support', 'help', 'ally'], /\b(advantage on|adds? (?:a |\d)?d\d+ (?:to|on)|roll a d4 and add|bonus to (?:attack|saving|ability)|extra \d+d\d+ damage)/],
+  ['debuff', ['debuff', 'weaken', 'hinder', 'curse'], /\b(disadvantage on|subtracts? (?:a )?d\d+|vulnerab|can t (?:take reactions|regain hit points))/],
+  ['movement', ['movement', 'mobility', 'escape', 'travel'], /\b(teleports?|fly speed|flying speed|speed increases|you can fly|jump distance|climb speed|swim speed|walk on)/],
+  ['area', ['area', 'aoe', 'multiple', 'group'], /\b(\d+ foot (?:radius|cone|cube|line|emanation|sphere|cylinder)|each creature in)/],
+  ['summon', ['summon', 'minion', 'companion', 'conjure'], /\b(summon|conjure|spirit appears|creature appears|you create a|familiar)/],
+  ['stealth', ['stealth', 'sneak', 'hide', 'disguise'], /\b(invisible|invisibility|disguise|stealth|silence|can t be detected)/],
+  ['information', ['information', 'scout', 'detect', 'divination', 'investigate', 'sense'], /\b(detect|divination|you sense|you learn|you know (?:the|whether|if)|scry|see through)/],
+  ['social', ['social', 'talk', 'persuade', 'influence', 'charm'], /\b(charmed|persuasion|deception|intimidation|friendly|understand any spoken language)/],
+];
+/** Concepts a thing serves: { heal: 'regains hit points', control: 'paralyzed' }. */
+export function conceptsOf(name, text) {
+  const t = ' ' + norm(`${name} ${text || ''}`) + ' ', out = {};
+  for (const [k, , re] of CONCEPTS) { const m = re.exec(t); if (m) out[k] = m[1]; }
+  return out;
+}
+/** The concept a query word asks for ("heal" → heal, "cc" → control), or null. */
+export function conceptFor(word) {
+  const w = norm(word); if (w.length < 2) return null;
+  for (const [k, words] of CONCEPTS) if (words.some((x) => x === w || (w.length >= 4 && x.startsWith(w)))) return k;
+  return null;
+}
+const CONCEPT_KINDS = new Set(['spell', 'item', 'feat', 'action', 'feature']);
 const norm = (s) => fold(String(s || '')).replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 export const tokens = (s) => norm(s).split(' ').filter(Boolean);
 
@@ -44,9 +79,17 @@ export function createIndex(docs) {
     const add = (t, w) => { let m = vocab.get(t); if (!m) vocab.set(t, (m = new Map())); if ((m.get(i) || 0) < w) m.set(i, w); };
     for (const t of tokens(d.name)) add(t, 3);
     for (const t of tokens(d.text)) add(t, 1);
+    for (const t of tokens(d.sub)) add(t, 0.5);   // "control spell", "healing potion item"
+    // What it's for, under its concept's words, a little under a word in the text.
+    if (CONCEPT_KINDS.has(d.kind === 'rules' ? d.sub : d.kind)) {
+      d.concepts = conceptsOf(d.name, d.text);
+      for (const [k, words] of CONCEPTS) if (d.concepts[k]) for (const w of words) add(w, 0.9);
+    }
   });
   const words = [...vocab.keys()];
-  const matchTerm = (t) => { const out = new Map(); for (const w of words) if (w.startsWith(t)) { const q = w === t ? 1 : 0.8; for (const [i, wt] of vocab.get(w)) out.set(i, Math.max(out.get(i) || 0, wt * q)); } return out; };
+  const matchTerm0 = (t) => { const out = new Map(); for (const w of words) if (w.startsWith(t)) { const q = w === t ? 1 : 0.8; for (const [i, wt] of vocab.get(w)) out.set(i, Math.max(out.get(i) || 0, wt * q)); } return out; };
+  // "spells" finds spell, "potions" finds potion.
+  const matchTerm = (t) => { const m = matchTerm0(t); return m.size || !/s$/.test(t) || t.length < 4 ? m : matchTerm0(t.replace(/(es|s)$/, '').length >= 3 ? t.replace(/e?s$/, '') : t.slice(0, -1)); };
   const matchWild = (pat) => { const re = new RegExp('^' + pat.replace(/\*/g, '[a-z0-9]*').replace(/\?/g, '[a-z0-9]') + '$'); const out = new Map(); for (const w of words) if (re.test(w)) for (const [i, wt] of vocab.get(w)) out.set(i, Math.max(out.get(i) || 0, wt * 0.9)); return out; };
 
   function search(q, { kinds = null, limit = 200 } = {}) {

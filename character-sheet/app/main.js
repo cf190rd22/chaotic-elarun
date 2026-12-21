@@ -12,6 +12,7 @@ import * as X from '../lib/export.js';
 import * as Y from '../lib/sync.js';
 import * as A from '../lib/actions.js';
 import * as T from '../lib/trackers.js';
+import * as RM from '../lib/reminders.js';
 import { encryptText, decryptText } from '../lib/secret.js';
 import * as SL from '../lib/sharedlib.js';
 import * as N from '../lib/inbox.js';
@@ -26,7 +27,7 @@ import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod } from '../lib/rules-data.
 import { fold } from '../lib/text.js';
 import { evaluate } from '../lib/formula.js';
 import { renderDesc, inlineFmt, cleanNote } from '../lib/richtext.js';
-import { createIndex } from '../lib/search.js';
+import { createIndex, conceptFor, tokens as sTokens } from '../lib/search.js';
 
 const CONDITIONS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious'];
 
@@ -411,7 +412,49 @@ function ovHtml(x) {
     ${x.tag ? `<div class="ov-tagline"><span class="ov-tag">${esc(x.tag)}</span>${x.src ? `<span class="ov-src">${esc(x.src)}</span>` : ''}<span class="grow"></span>${x.desc && x.descFold ? '<button type="button" class="ov-fold" data-act="ovFoldDesc" aria-label="Fold the description">⊟</button>' : ''}</div>` : ''}
     ${x.notesKey ? notesBox(x.notesKey) : ''}
     ${desc}${x.extra || ''}
+    ${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ''}
     ${x.buttons ? `<div class="ov-btns">${x.buttons}</div>` : ''}`;
+}
+/* ----- reminders (lib/reminders.js): yours, and the spell you concentrate on's own ----- */
+const remChip = (r, withLink = true) => `<button type="button" class="rem${r.auto ? ' auto' : ''}" data-act="remEdit" data-id="${esc(r.id || '')}" data-link="${esc(r.link || '')}" data-text="${esc(r.auto ? r.text : '')}" data-when="${esc(r.when)}" title="${esc(r.auto ? `${r.full || r.text}\n\nFrom the spell you concentrate on (gone when it ends). Tap to keep or change it.` : 'Tap to change or delete')}"><span class="rw">🔔 ${esc(r.when === 'always' ? (r.auto ? 'While it lasts' : 'Note') : RM.whenLabel(r.when))}</span>${withLink && r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</button>`;
+/** In a spell's, feature's or item's panel: its reminders and 🔔 Remind me. */
+function remindBlock(name) {
+  if (!CL() || !name) return '';
+  const list = RM.activeReminders(CL(), LB()).filter((r) => fold(r.link || '') === fold(name));
+  return `<div class="ov-rem">${list.map((r) => remChip(r, false)).join('')}<button type="button" class="ov-btn" data-act="remAdd" data-link="${esc(name)}">🔔 Remind me</button></div>`;
+}
+/** The text a reminder's link points at (spell, feature, item), for suggestions. */
+function linkText(link) {
+  if (!link) return '';
+  const lib = LB(), e = lib?.find?.('spell', link) || lib?.all().find((x) => fold(x.name) === fold(link));
+  return e?.text || '';
+}
+async function reminderDialog({ id = '', link = '', text = '', when = '' } = {}) {
+  const own = id ? (CL().reminders || []).find((r) => r.id === id) : null;
+  const r = own || { text, when: when || 'turn', link, until: '' };
+  const conc = !!LB()?.find?.('spell', r.link || '') && /concentration/i.test(LB().find('spell', r.link).fields?.Duration || '');
+  const hints = RM.hintsFrom(linkText(r.link));
+  if (conc) hints.push({ when: 'always', text: 'Concentration: when you take damage, make a CON save (DC 10 or half the damage, up to 30) or it ends.' });
+  const v = await ask(own ? 'Change reminder' : '🔔 New reminder', `${r.link ? `<p class="small">About <b>${esc(r.link)}</b></p>` : ''}
+    ${hints.length ? `<p class="small muted">From its text: tap one to use it, then change it as you like.</p><div class="rem-hints">${hints.map((h, i) => `<button type="button" class="rem auto" data-hint="${i}" title="${esc(h.full || h.text)}"><span class="rw">${esc(RM.whenLabel(h.when))}</span>${esc(h.text)}</button>`).join('')}</div>` : ''}
+    <label>Remind me to <textarea id="rmText" rows="3" placeholder="e.g. Roll a DEX save · Bonus Action: move the sphere · Drop the Hunter’s Mark on a new target">${esc(r.text || '')}</textarea></label>
+    <label>When <select id="rmWhen">${RM.WHEN.map(([k, l]) => `<option value="${k}" ${k === r.when ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>Keep it <select id="rmUntil">${RM.UNTIL.filter(([k]) => k !== 'conc' || conc).map(([k, l]) => `<option value="${k}" ${k === (r.until || (conc && !own ? 'conc' : '')) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <p class="small muted">Start / end of turn ones come up when you tap ⟳ Turn; rest ones in the rest; "When I cast it" when you cast ${r.link ? esc(r.link) : 'the spell'}. All of them show under Quick stats.</p>`,
+  [...(own ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }],
+  { onBody: (ev) => { const b = ev.target.closest('[data-hint]'); if (!b) return; const h = hints[+b.dataset.hint]; $('#rmText').value = h.text; $('#rmWhen').value = h.when; } });
+  if (v === 'del') { await apply(RM.removeReminder(CL(), id)); toast('Reminder deleted'); return; }
+  if (v !== 'save') return;
+  const t = $('#rmText').value.trim();
+  if (!t) return toast('A reminder needs some words', 'warn');
+  const data = { text: t, when: $('#rmWhen').value, link: r.link, until: $('#rmUntil').value };
+  await apply(own ? RM.updateReminder(CL(), id, data) : RM.addReminder(CL(), data));
+  toast(`🔔 ${esc(RM.whenLabel(data.when))}: ${esc(t)}`, '', 3500, true);
+}
+/** A moment's reminders as a toast ("Start of your turn: …"). */
+function remindNow(title, list, ms = 9000) {
+  if (!list.length) return;
+  toast(`<b>🔔 ${esc(title)}</b><ul class="rem-toast">${list.map((r) => `<li>${r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</li>`).join('')}</ul>`, 'rem', ms, true);
 }
 const higherLevelsHtml = (s, text) => text ? `<div class="feat-desc ov-hl"><details open><summary>At Higher Levels:&nbsp;${inlineFmt(s.level === 0 ? 'Cantrip Upgrade' : 'Using a Higher-Level Spell Slot')}</summary><div class="det-body"><p class="fd-p">${inlineFmt(text, descCtx())}</p></div></details></div>` : '';
 /** A spell, as the old sheet's spell panel. */
@@ -804,6 +847,7 @@ function quickStatsHtml() {
     ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
     ${(p.activeModes || []).length ? `<div class="qs-modes">${p.activeModes.map((k) => { const m = A.actionPrefs(CL()).modes[k] || {}; const got = p.modeValues?.[k] || {}; const bits = A.modeNowText(m, got); return `<button class="pill qs-mode" data-act="aMode" data-key="${esc(k)}" title="Tap to switch off">⚡ ${esc(m.label || k)}${bits ? ` <span class="num">${esc(bits)}</span>` : ''} <span aria-hidden="true">✕</span></button>`; }).join('')}</div>` : ''}
     ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End concentration">◈ Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : '<div class="small muted qs-conc">◈ Concentration: none</div>'}
+    ${(() => { const rs = RM.activeReminders(CL(), LB()).filter((r) => r.when !== 'cast'); return `<div class="qs-rem">${rs.map((r) => remChip(r)).join('')}<button type="button" class="rem add" data-act="remAdd" title="A reminder: at the start or end of your turn, on a rest, or always">+ 🔔 Reminder</button></div>`; })()}
   </div>`;
 }
 
@@ -856,14 +900,17 @@ function searchHtml() {
     const b = rules ? rules.search(q, { limit: kind === 'rules' ? 120 : 30 }) : [];
     state.sres = [...a, ...b];
     const label = Object.fromEntries(SEARCH_KINDS);
-    const rowBtn = (d, i) => `<button class="sr-row${i === (state.scur || 0) ? ' cur' : ''}" data-act="sGo" data-i="${i}"><span class="sr-k k-${d.kind}">${esc(d.kind === 'rules' ? cap1(d.sub || 'entry') : label[d.kind].replace(/s$/, ''))}</span><span class="sr-n">${esc(d.name)}</span><span class="sr-s small muted">${esc(d.kind === 'rules' ? d.src : d.sub || '')}</span></button>`;
+    // Found by what it's for ("control" → Hold Person): say why, from its own words.
+    const asked = [...new Set(sTokens(q).map(conceptFor).filter(Boolean))];
+    const why = (d) => { const k = asked.find((x) => d.concepts?.[x]); return k ? `<span class="sr-why">${esc(k)}: ${esc(d.concepts[k])}</span>` : ''; };
+    const rowBtn = (d, i) => `<button class="sr-row${i === (state.scur || 0) ? ' cur' : ''}" data-act="sGo" data-i="${i}"><span class="sr-k k-${d.kind}">${esc(d.kind === 'rules' ? cap1(d.sub || 'entry') : label[d.kind].replace(/s$/, ''))}</span><span class="sr-n">${esc(d.name)}${why(d)}</span><span class="sr-s small muted">${esc(d.kind === 'rules' ? d.src : d.sub || '')}</span></button>`;
     // An item in the database can go straight into the inventory.
     const row = (d, i) => d.kind === 'rules' && d.sub === 'item' && CL() ? `<div class="sr-wrap">${rowBtn(d, i)}<button class="sm sr-add" data-act="sAdd" data-id="${esc(d.id)}" title="Add to your inventory">+ Add</button></div>` : rowBtn(d, i);
     const dym = !state.sres.length ? (mine.suggest(q) || rules?.suggest(q)) : null;
     body = (a.length ? `<div class="sr-h">On your sheet · ${a.length}</div>${a.map((d, i) => row(d, i)).join('')}` : '')
       + (b.length ? `<div class="sr-h">In your database · ${b.length}${b.length >= 30 && kind === 'all' ? ' (first 30: choose Database for more)' : ''}</div>${b.map((d, i) => row(d, a.length + i)).join('')}` : '')
       || `<p class="muted sr-none">Nothing matches.${dym ? ` Did you mean <button class="link" data-act="sDym" data-q="${esc(dym)}">${esc(dym)}</button>?` : ''}</p>`;
-  } else body = `<p class="small muted sr-tip">Search everything on this sheet and in your database. Every word must match; <b>"bonus action"</b> finds the exact phrase; <b>fire*</b> or <b>f?re</b> for wildcards. ↑ ↓ to move, Enter to open, Esc to close. Shortcut: <b>/</b> or <b>Ctrl K</b>.</p>`;
+  } else body = `<p class="small muted sr-tip">Search everything on this sheet and in your database. Every word must match; <b>"bonus action"</b> finds the exact phrase; <b>fire*</b> or <b>f?re</b> for wildcards. Or search by what it does: <b>control</b>, <b>heal</b>, <b>defence</b>, <b>movement</b>, <b>stealth</b>, <b>area</b>, <b>buff</b>, <b>summon</b>. ↑ ↓ to move, Enter to open, Esc to close. Shortcut: <b>/</b> or <b>Ctrl K</b>.</p>`;
   return `<div class="sr-bar"><input id="sQ" type="search" placeholder="Search sheet and database…" aria-label="Search" value="${esc(q)}" autocomplete="off"><button class="icon" data-act="sClose" aria-label="Close search">✕</button></div>
     <div class="sr-kinds">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join('')}</div><div class="sr-list">${body}</div>`;
 }
@@ -1902,7 +1949,9 @@ async function onClick(ev) {
       const r = P.newTurn(CL(), keys);
       await apply({ character: r.character, events: [] });
       const ended = r.events[0].ended;
-      toast(ended.length ? `New turn: ${ended.length} mode${ended.length > 1 ? 's' : ''} switched off` : 'New turn. No turn-long modes were on.');
+      const rs = [...RM.remindersAt(CL(), LB(), 'turn'), ...RM.remindersAt(CL(), LB(), 'turnEnd').map((r) => ({ ...r, text: `(before you end) ${r.text}` }))];
+      if (rs.length) remindNow(`Your turn${ended.length ? ` · ${ended.length} mode${ended.length > 1 ? 's' : ''} off` : ''}`, rs);
+      else toast(ended.length ? `New turn: ${ended.length} mode${ended.length > 1 ? 's' : ''} switched off` : 'New turn. No turn-long modes were on.');
       return;
     }
     case 'dice': return diceDialog();
@@ -2018,7 +2067,9 @@ async function onClick(ev) {
     case 'gold': return goldDialog(+el.dataset.d);
     case 'shortRest': return shortRestDialog();
     case 'longRest': return longRestDialog();
-    case 'endBattle': return apply(P.endBattle(CL()), { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared'));
+    case 'endBattle': { const r = P.endBattle(CL()); return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared')); }
+    case 'remAdd': return reminderDialog({ link: el.dataset.link || '' });
+    case 'remEdit': return reminderDialog({ id: el.dataset.id, link: el.dataset.link, text: el.dataset.text, when: el.dataset.when });
     case 'revive': {
       const p = CL().play || {};
       const v = await ask('Revive', `<p>${p.dead ? 'Brought back from the dead (Revivify, Raise Dead…)' : 'Back up from 0 HP (healing, a potion, Spare the Dying is only stable)'}: death saves are cleared and Dead taken off.</p><label>HP to come back with <input id="rvHp" type="number" inputmode="numeric" min="1" value="1" style="width:80px"></label>${+p.exhaustion >= 6 ? '<p class="small">Exhaustion goes down to 5, or you would die again straight away.</p>' : ''}`,
@@ -2343,7 +2394,7 @@ async function castDialog(i) {
   if (D.cantCast && (await ask('Can’t cast in this armour', `<p>${esc(D.effects.find((x) => /^Untrained/.test(x)) || 'You’re untrained with the armour you wear: you can’t cast spells.')}</p>`, [{ label: 'Cancel', value: null }, { label: 'Cast anyway (DM says so)', value: 'go' }])) !== 'go') return;
   const s = characterSpells(CL(), LB()).find((x) => x.index === i);
   if (!s) return;
-  if (s.level === 0) return apply(P.castSpell(CL(), LB(), i, {}));
+  if (s.level === 0) { await apply(P.castSpell(CL(), LB(), i, {})); remindAfterCast(s.name); return; }
   const left = P.slotsLeft(CL(), D);
   const rows = [];
   const slots = castsWithSlots(CL(), D, s);
@@ -2364,7 +2415,15 @@ async function castDialog(i) {
   const warn = s.concentration && conc && conc.spell !== s.name ? `<div class="sc-warn">Casting this ends concentration on <b>${esc(conc.spell)}</b>.</div>` : '';
   const how = await slotChooser(s, rows, s.entry?.fields?.['At Higher Levels'] || '', warn);
   if (!how) return;
-  return apply(P.castSpell(CL(), LB(), i, how));
+  await apply(P.castSpell(CL(), LB(), i, how));
+  remindAfterCast(s.name);
+}
+/** After a cast: its "when I cast it" reminders, and what the spell you now concentrate on asks of you each turn. */
+function remindAfterCast(name) {
+  const rs = RM.remindersAt(CL(), LB(), 'cast', name);
+  const conc = CL().play?.concentration?.spell;
+  const auto = conc && fold(conc) === fold(name) ? RM.activeReminders(CL(), LB()).filter((r) => r.auto && fold(r.link) === fold(name)) : [];
+  remindNow(name, [...rs.map((r) => ({ ...r, link: '' })), ...auto.map((r) => ({ ...r, link: '', text: `${r.when === 'always' ? 'While it lasts' : RM.whenLabel(r.when)}: ${r.text}` }))]);
 }
 
 async function hpAdjustDialog() {
@@ -2386,6 +2445,7 @@ async function hpAdjustDialog() {
   await apply({ character: r, events: [] });
 }
 
+const restRemHtml = (kind) => { const rs = RM.remindersAt(CL(), LB(), kind); return rs.length ? `<div class="rem-rest"><b>🔔 Reminders</b><ul>${rs.map((r) => `<li>${r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</li>`).join('')}</ul></div>` : ''; };
 const restNotesField = (kind) => `<details class="qs-fold"${(CL().restNotes || {})[kind] ? ' open' : ''}><summary><span class="grow">${kind === 'short' ? 'Short' : 'Long'} rest notes</span></summary><textarea data-act="notes" data-field="${kind}" rows="3" aria-label="${kind === 'short' ? 'Short' : 'Long'} rest notes" placeholder="Reminders shown when you finish this rest">${esc((CL().restNotes || {})[kind] || '')}</textarea></details>`;
 async function shortRestDialog() {
   await Store.snapshot(CL(), 'Before short rest');
@@ -2393,7 +2453,7 @@ async function shortRestDialog() {
     const hd = P.hitDiceLeft(CL(), derive(CL(), LB())), dd = derive(CL(), LB());
     return `<p>HP <b>${P.currentHp(CL(), dd)}</b> / ${dd.hpMax}. Spend hit dice to heal (roll + CON ${sign(dd.mods.CON)} each).</p>
       <div class="choice">${Object.entries(hd).map(([die, h]) => `<button type="button" data-hd="${die}" ${h.left ? '' : 'disabled'}><span>Roll a d${die}</span><span class="muted">${h.left} of ${h.total} left</span></button>`).join('')}</div>
-      ${CL().play?.concentration ? `<label class="row"><input type="checkbox" id="srConc"> Stop concentrating on ${esc(CL().play.concentration.spell)}</label>` : ''}${restNotesField('short')}`;
+      ${CL().play?.concentration ? `<label class="row"><input type="checkbox" id="srConc"> Stop concentrating on ${esc(CL().play.concentration.spell)}</label>` : ''}${restRemHtml('short')}${restNotesField('short')}`;
   };
   const v = await ask('Short rest', body(), [{ label: 'Cancel', value: false }, { label: 'Finish short rest', value: true, kind: 'primary' }], {
     onBody: async (ev) => {
@@ -2422,7 +2482,7 @@ async function setLand(t) {
 async function longRestDialog() {
   const conc = CL().play?.concentration;
   const land = needsLand(CL(), LB()) ? `<label>Circle of the Land: land for today's Circle Spells <select id="lrLand">${LAND_TYPES.map((t) => `<option value="${t}" ${CL().play?.landType === t ? 'selected' : ''}>${cap1(t)}</option>`).join('')}</select></label>` : '';
-  const v = await ask('Long rest', `<p>Restore HP, spell slots, hit dice and long-rest trackers; remove one level of Exhaustion.</p>${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ''}${land}${restNotesField('long')}`,
+  const v = await ask('Long rest', `<p>Restore HP, spell slots, hit dice and long-rest trackers; remove one level of Exhaustion.</p>${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ''}${land}${restRemHtml('long')}${restNotesField('long')}`,
     [{ label: 'Cancel', value: false }, { label: 'Take long rest', value: true, kind: 'primary' }]);
   if (!v) return;
   const endConc = conc ? !!$('#lrConc')?.checked : true;

@@ -135,7 +135,7 @@ export function reconcile(local, remote, remoteSha, state = {}) {
   return { action: 'merge', character: out, notes, newerFrom: remoteNewer ? 'github' : 'device' };
 }
 /** Stamped play fields that live on the character itself rather than under play. */
-const TOP_LEVEL_PLAY = ['spells', 'companions'];
+const TOP_LEVEL_PLAY = ['spells', 'companions', 'reminders'];
 
 /**
  * Sync one character with its file on GitHub. st: what was stored after the last sync ({ sha, savedAt }).

@@ -1,7 +1,7 @@
 /* Character sheet: the screen. All rules live in ../lib; this file shows the character and turns
    taps into play actions. Every change is saved on this device straight away. */
 import { Store } from '../lib/store.js';
-import { createLibrary, featuresUpTo, hitDie, keepForPlayers, tableSlots, pactSlots } from '../lib/library.js';
+import { createLibrary, featuresUpTo, hitDie, keepForPlayers, isLegacy, tableSlots, pactSlots } from '../lib/library.js';
 import * as L from '../lib/levelup.js';
 import * as B from '../lib/build.js';
 import * as Q from '../lib/equipment.js';
@@ -562,17 +562,17 @@ function remindNow(title, list, ms = 9000) {
 /** As your database shows it: a quiet box, "At Higher Levels." then the text. */
 const higherLevelsHtml = (s, text) => text ? `<div class="ov-hl2"><i>${s.level === 0 ? 'Cantrip Upgrade' : 'At Higher Levels'}.</i> ${inlineFmt(text, descCtx())}</div>` : '';
 /* A spell's area (2024 shapes), as a small symbol and size: rows show "◯ 20 ft", the panel the full words. */
-// Your database's own area icons (filled, as in its spell pages).
+// Area icons: outline and soft fill, with a dot at the point of origin (where the area starts), so each shape reads at phone size.
 const AREA_SVG = {
-  Sphere: '<circle cx="12" cy="12" r="10" fill="currentColor"/><circle cx="8.5" cy="8.5" r="3.2" fill="#fff" opacity=".35"/>',
-  Cone: '<path d="M2 12 L21 3.5 Q24.5 12 21 20.5 Z" fill="currentColor"/><path d="M21 3.5 Q24.5 12 21 20.5 Q18.5 12 21 3.5Z" fill="#fff" opacity=".3"/>',
-  Cube: '<path d="M12 2 21 6.8 12 11.6 3 6.8Z" fill="currentColor" opacity=".75"/><path d="M3 6.8 12 11.6V22L3 17.2Z" fill="currentColor"/><path d="M21 6.8 12 11.6V22L21 17.2Z" fill="currentColor" opacity=".55"/>',
-  Cylinder: '<path d="M3.5 5.5V18.5A8.5 3.3 0 0 0 20.5 18.5V5.5Z" fill="currentColor"/><ellipse cx="12" cy="5.5" rx="8.5" ry="3.3" fill="currentColor"/><ellipse cx="12" cy="5.5" rx="8.5" ry="3.3" fill="#fff" opacity=".35"/>',
-  Line: '<path d="M1.5 9H17V5L23 12 17 19V15H1.5Z" fill="currentColor"/>',
-  Emanation: '<circle cx="12" cy="12" r="10.5" fill="currentColor" opacity=".3"/><circle cx="12" cy="12" r="7" fill="currentColor" opacity=".55"/><circle cx="12" cy="12" r="3.3" fill="currentColor"/>',
-  Wall: '<rect x="1.5" y="5" width="21" height="14" rx="1" fill="currentColor"/><path d="M1.5 12H22.5M8 5V12M16 5V12M12 12V19M5 12V19M19 12V19" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/>',
+  Sphere: '<circle cx="12" cy="12" r="10" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-width="1.8"/><ellipse cx="12" cy="12" rx="10" ry="3.6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-opacity=".55"/><path d="M12 12H22" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 1.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/>',
+  Cube: '<path d="M12 2.5 21 7v10l-9 4.5L3 17V7z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 7l9 4.5L21 7M12 11.5v10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 11.5 21 7v10l-9 4.5z" fill="currentColor" fill-opacity=".35"/><circle cx="7.5" cy="14.2" r="2" fill="currentColor"/>',
+  Cone: '<path d="M2.5 12 20 4.2v15.6z" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><ellipse cx="20" cy="12" rx="2.3" ry="7.8" fill="currentColor" fill-opacity=".45" stroke="currentColor" stroke-width="1.4"/><circle cx="3.2" cy="12" r="2.2" fill="currentColor"/>',
+  Cylinder: '<path d="M4 6v12c0 1.9 3.6 3.4 8 3.4s8-1.5 8-3.4V6" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-width="1.8"/><ellipse cx="12" cy="6" rx="8" ry="3.4" fill="currentColor" fill-opacity=".45" stroke="currentColor" stroke-width="1.8"/><path d="M4 18c0-1.9 3.6-3.4 8-3.4s8 1.5 8 3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-opacity=".5" stroke-dasharray="2 1.5"/><circle cx="12" cy="18" r="2" fill="currentColor"/>',
+  Line: '<rect x="4" y="9" width="15" height="6" rx="1" fill="currentColor" fill-opacity=".3" stroke="currentColor" stroke-width="1.8"/><path d="M18.5 6.5 23 12l-4.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="3.2" cy="12" r="2.2" fill="currentColor"/>',
+  Emanation: '<circle cx="12" cy="12" r="10.2" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="6.6" fill="currentColor" fill-opacity=".2" stroke="currentColor" stroke-width="1.3" stroke-opacity=".7"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/>',
+  Wall: '<rect x="2" y="6" width="20" height="12" rx="1" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="1.8"/><path d="M2 12h20M8 6v6M16 6v6M12 12v6M5 12v6M19 12v6" stroke="currentColor" stroke-width="1.3" stroke-opacity=".75"/>',
 };
-const areaIcon = (shape) => `<svg class="area-ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">${AREA_SVG[shape] || ''}</svg>`;
+const areaIcon = (shape) => `<svg class="area-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${AREA_SVG[shape] || ''}</svg>`;
 const areaHtml = (a, full = false) => a ? `<span class="area${full ? ' full' : ''}" title="${esc(a.label)}">${areaIcon(a.shape)}${esc(full ? a.label : a.short)}</span>` : '';
 /** As your database's spell page: "3rd-Level Evocation" / "Evocation Cantrip", then the book. */
 const spellMeta = (school, lv, src) => [lv === 0 ? `${school || ''} Cantrip`.trim() : `${ordinal(lv)}-Level${school ? ' ' + school : ''}`, src].filter(Boolean).join(' · ');
@@ -994,7 +994,7 @@ function libIndex() {
   const eqDocs = () => { const t = Q.equipmentTables(lib), out = [], seen = new Set(lib.all().filter((e) => e.type === 'item').map((e) => fold(e.name)));
     for (const [kind, m] of [['weapon', t.weapons], ['armor', t.armor], ['gear', t.gear], ['tool', t.tools], ['pack', t.packs]]) for (const r of m.values()) if (!seen.has(fold(r.name))) { seen.add(fold(r.name)); out.push({ id: 'eq:' + r.name, kind: 'rules', sub: 'item', src: `${cap1(kind)} · ${r.source || ''}`, name: r.name, prior: 3, text: [kind, r.category || '', r.damage || '', r.damageType || '', (r.properties || []).join(' '), r.text || ''].join(' ') }); }
     return out; };
-  if (!libIndexCache.has(lib)) libIndexCache.set(lib, createIndex([...eqDocs(), ...lib.all().map((e) => ({ id: e.id, kind: 'rules', sub: e.type, name: e.name, prior: LIB_PRIOR[e.type] ?? 1, text: [Object.values(e.fields || {}).join(' '), e.text || '', ...(e.sections || []).flatMap((x) => (x.items || []).map((i) => `${i.name} ${i.text || ''}`))].join(' '), src: e.source || '' }))]));
+  if (!libIndexCache.has(lib)) libIndexCache.set(lib, createIndex([...eqDocs(), ...lib.all().map((e) => ({ id: e.id, kind: 'rules', sub: e.type, name: e.name, prior: LIB_PRIOR[e.type] ?? 1, text: [Object.values(e.fields || {}).join(' '), e.text || '', ...(e.sections || []).flatMap((x) => (x.items || []).map((i) => `${i.name} ${i.text || ''}`))].join(' '), src: e.source || '', legacy: isLegacy(e.source) }))]));
   return libIndexCache.get(lib);
 }
 /** Everything on this character, as search documents: what it is, its words, and where tapping it goes. */

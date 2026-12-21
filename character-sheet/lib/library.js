@@ -14,6 +14,9 @@ const hasStatBlock = (e) => !!(e.fields?.AC || /(^|\n)\s*(?:[-*]\s*)?(?:\*\*)?(?
 export const CONDITION_RULES = ['Blinded', 'Charmed', 'Deafened', 'Exhaustion', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Condition'];
 export const keepForPlayers = (e) => !!e && (PLAYER_TYPES.has(e.type) || e.type === 'rule' || (e.type === 'other' && EQUIPMENT_TABLES.includes(e.name)) || (e.type === 'monster' && hasStatBlock(e)));
 
+/** Sample material from before the 2024 rules (the 5.1 SRD, anything marked 2014): always listed after the 2024 books. */
+export const isLegacy = (source) => /\bSRD\b|\b2014\b/i.test(String(source || ''));
+
 export function createLibrary(payload) {
   if (!payload || !Array.isArray(payload.entries)) throw new Error('Not a DM database export: expected { entries: [...] }');
   const byKey = new Map();   // "type|folded name" -> [entries]
@@ -31,10 +34,11 @@ export function createLibrary(payload) {
       const list = byKey.get(type + '|' + fold(name).trim()) || [];
       if (source) { const s = fold(source).trim(); const hit = list.find((e) => fold(e.source).trim() === s); if (hit) return hit; }
       // Same name in several books and none asked for: prefer anything over the 2014 SRD samples (the sheet is 2024 only).
-      return list.find((e) => !/\bSRD\b/i.test(e.source || '')) || list[0] || null;
+      return list.find((e) => !isLegacy(e.source)) || list[0] || null;
     },
     byId: (id) => byId.get(id) || null,
-    all: (type) => [...byId.values()].filter((e) => !type || e.type === type),
+    // 2024 first: anything older after, so a list or search that keeps this order shows the 2024 version first.
+    all: (type) => { const l = [...byId.values()].filter((e) => !type || e.type === type); return [...l.filter((e) => !isLegacy(e.source)), ...l.filter((e) => isLegacy(e.source))]; },
     /** Cache for things worked out once per library (the equipment tables). */
     memo: new Map(),
     subclassesOf(className) {

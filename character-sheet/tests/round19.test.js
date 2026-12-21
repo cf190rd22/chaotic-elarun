@@ -11,3 +11,16 @@ test('spell areas: read as the database reads them', () => {
   assert.equal(spellArea('', { Range: 'Self (30-foot cone)' }).label, '30-ft Cone');               // the Range field first
   assert.equal(spellArea('You touch a creature.'), null);
 });
+
+import { createLibrary } from '../lib/library.js';
+import { createIndex } from '../lib/search.js';
+test('2024 first: the 2014 SRD copy comes after the 2024 one, in the library and in search', () => {
+  const lib = createLibrary({ entries: [
+    { id: 'a', type: 'spell', name: 'Fireball', source: 'SRD 5.1 (CC-BY-4.0)', text: 'old', fields: {} },
+    { id: 'b', type: 'spell', name: 'Fireball', source: "Player's Handbook", text: 'new', fields: {} },
+  ] });
+  assert.equal(lib.find('spell', 'Fireball').id, 'b');
+  assert.deepEqual(lib.all('spell').map((e) => e.id), ['b', 'a']);
+  const ix = createIndex([{ name: 'Fireball', text: 'x', kind: 'rules', legacy: true, id: 'a' }, { name: 'Fireball Wand', text: 'x', kind: 'rules', id: 'c' }]);
+  assert.deepEqual(ix.search('fireball').map((d) => d.id), ['c', 'a']);
+});

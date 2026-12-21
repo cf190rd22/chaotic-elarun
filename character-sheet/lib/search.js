@@ -118,7 +118,8 @@ export function createIndex(docs) {
       }
       out.push([sc - (named ? nm.length * 0.05 : 0), d]);
     }
-    out.sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name));
+    // 2024 always first: older material (d.legacy) after every 2024 match, however well it scores.
+    out.sort((a, b) => (a[1].legacy ? 1 : 0) - (b[1].legacy ? 1 : 0) || b[0] - a[0] || a[1].name.localeCompare(b[1].name));
     return out.slice(0, limit).map((x) => x[1]);
   }
 

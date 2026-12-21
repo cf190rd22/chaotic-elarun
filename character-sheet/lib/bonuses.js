@@ -72,6 +72,7 @@ export function spellDamageBonus(d, s, entry, list = null) {
   })();
   const school = fold(entry?.fields?.School || '');
   const dealt = new Set([...String(entry?.text || '').matchAll(/\d+d\d+(?:\s*\+\s*\d+)?\s+([A-Z][a-z]+)\s+damage/g)].map((m) => m[1]));
+  for (const ch of chosenDamage(entry?.text)) for (const t of ch.types) dealt.add(t);
   const parts = [];
   for (const b of bon) {
     if (b.cls && fold(b.cls) !== owner) continue;
@@ -93,3 +94,17 @@ export function spellDamageBonus(d, s, entry, list = null) {
   const sure = parts.filter((p) => !p.maybe);
   return parts.length ? { value: sure.reduce((a, p) => a + p.value, 0), label: sure.map((p) => p.label).join(', '), parts } : null;
 }
+
+/** The damage types a spell lets you choose from: "1d8 damage of a type you choose: Acid, Cold…" (Sorcerous Burst),
+    "Choose Acid, Cold, Fire… for the type of orb … 3d8 damage of the chosen type" (Chromatic Orb), "5d8 Acid, Cold,
+    Fire, Lightning, or Thunder damage (your choice…)" (Glyph of Warding). */
+const typeList = (x) => String(x).split(/,\s*(?:or\s+)?|\s+or\s+/).map((y) => y.trim()).filter((y) => /^[A-Z][a-z]+$/.test(y));
+export function chosenDamage(text) {
+  const t = String(text || ''), out = [];
+  for (const m of t.matchAll(/(\d+d\d+(?:\s*\+\s*\d+)?) damage of a type you choose:\s*([^.]+)\./g)) out.push({ dice: m[1].replace(/\s+/g, ''), types: typeList(m[2]) });
+  const listed = /\b[Cc]hoose ((?:[A-Z][a-z]+, )+(?:or )?[A-Z][a-z]+)\b/.exec(t);
+  for (const m of t.matchAll(/(\d+d\d+(?:\s*\+\s*\d+)?) damage of the chosen type/g)) if (listed) out.push({ dice: m[1].replace(/\s+/g, ''), types: typeList(listed[1]) });
+  for (const m of t.matchAll(/(\d+d\d+(?:\s*\+\s*\d+)?) ((?:[A-Z][a-z]+, )+(?:or )?[A-Z][a-z]+) damage(?! type)/g)) out.push({ dice: m[1].replace(/\s+/g, ''), types: typeList(m[2]) });
+  return out.filter((x) => x.types.length > 1);
+}
+

@@ -1499,3 +1499,4 @@ details.opt-chosen { border-color: var(--accent) !important; }
 .lg-all { max-height: 60vh; overflow: auto; margin-top: 8px; }
 .lg-day { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 0 2px; position: sticky; top: 0; background: var(--card, var(--bg)); }
 .maybe { min-height: 26px; padding: 1px 7px; font-size: 12px; font-weight: 600; border-style: dashed; color: var(--amber); white-space: nowrap; background: none; }
+.me-row{gap:4px;flex-wrap:wrap;margin:3px 0;align-items:center}.me-row select{max-width:46%}

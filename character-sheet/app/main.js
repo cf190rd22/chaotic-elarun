@@ -802,7 +802,7 @@ function quickStatsHtml() {
     ${conditionsHtml(conds)}
     ${D.effects?.length ? `<ul class="fx-notes">${D.effects.map((x) => `<li>${esc(x)}</li>`).join('')}${D.attackAd && D.attackAd.x !== 'none' ? `<li><b>Your attack rolls: ${D.attackAd.x === 'adv' ? 'Advantage' : 'Disadvantage'}</b> (${esc(D.attackAd.why.join(', '))}), rolled that way</li>` : ''}</ul>` : ''}
     ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
-    ${(p.activeModes || []).length ? `<div class="qs-modes">${p.activeModes.map((k) => { const m = A.actionPrefs(CL()).modes[k] || {}; const got = p.modeValues?.[k] || {}; const bits = MODE_F.map(([f, l]) => { const n = got[f] != null ? +got[f] : A.isModeDie(m[f]) ? 0 : +m[f] || 0; return n ? `${l} ${sign(n)}` : ''; }).filter(Boolean).join(', '); return `<button class="pill qs-mode" data-act="aMode" data-key="${esc(k)}" title="Tap to switch off">⚡ ${esc(m.label || k)}${bits ? ` <span class="num">${esc(bits)}</span>` : ''} <span aria-hidden="true">✕</span></button>`; }).join('')}</div>` : ''}
+    ${(p.activeModes || []).length ? `<div class="qs-modes">${p.activeModes.map((k) => { const m = A.actionPrefs(CL()).modes[k] || {}; const got = p.modeValues?.[k] || {}; const bits = A.modeNowText(m, got); return `<button class="pill qs-mode" data-act="aMode" data-key="${esc(k)}" title="Tap to switch off">⚡ ${esc(m.label || k)}${bits ? ` <span class="num">${esc(bits)}</span>` : ''} <span aria-hidden="true">✕</span></button>`; }).join('')}</div>` : ''}
     ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End concentration">◈ Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : '<div class="small muted qs-conc">◈ Concentration: none</div>'}
   </div>`;
 }
@@ -1228,25 +1228,46 @@ function applyActSearch() {
   document.querySelectorAll('.act-card .act-group').forEach((g) => { g.hidden = !!q && !g.querySelector('.ar:not(.ar-head):not([hidden])'); if (q && !g.hidden) g.open = true; });
 }
 const modeNum = (v) => (A.isModeDie(v) ? `+${String(v).trim()}` : sign(+v));
-const modeSummary = (m) => [m.ac ? `AC ${modeNum(m.ac)}` : '', m.attack ? `attack ${modeNum(m.attack)}` : '', m.damage ? `damage ${modeNum(m.damage)}` : '', m.saveDc ? `save DC ${modeNum(m.saveDc)}` : '', m.duration === 'turn' ? 'until your next turn' : '', m.notes || ''].filter(Boolean).join(', ') || 'A reminder only: changes no numbers';
-const MODE_F = [['ac', 'AC'], ['attack', 'Attack'], ['damage', 'Damage'], ['saveDc', 'Save DC']];
+const modeStatLabel = (st) => { const [k, a] = String(st).split(':'); const base = (A.MODE_STATS.find(([x]) => x === k) || A.MODE_AD.find(([x]) => x === k) || [k, k])[1]; return a ? ({ save: `${a} saves`, check: `${a} checks`, skill: a, passive: `Passive ${a}` }[k] || a) : base; };
+const modeSummary = (m) => [...A.modeEffects(m).map((e) => `${modeStatLabel(e.stat)} ${modeNum(e.value)}`), ...(m.adv || []).filter((x) => x && x.target).map((x) => `${x.x === 'dis' ? 'Disadvantage' : 'Advantage'} on ${modeStatLabel(x.target)}`), m.duration === 'turn' ? 'until your next turn' : '', m.notes || ''].filter(Boolean).join(', ') || 'A reminder only: changes no numbers';
 /** Switch a mode on or off. A die in its numbers (Defensive Flourish: AC +1d8) is rolled, or typed, as it comes on. */
 async function modeToggle(key) {
   const c = CL(), m = A.actionPrefs(c).modes[key] || {}, on = (c.play?.activeModes || []).includes(key), label = m.label || key;
   if (on) { await apply(A.toggleMode(c, key)); toast(`⚡ ${esc(label)} off`); return; }
-  const dice = MODE_F.filter(([f]) => A.isModeDie(m[f]));
+  const dice = A.modeEffects(m).filter((e) => A.isModeDie(e.value));
   let values = null;
   if (dice.length) {
-    const v = await ask(`⚡ ${label}`, `<p class="small muted">Roll, or type what you rolled.</p>${dice.map(([f, l]) => `<div class="row"><label class="grow">${l} + <span class="muted">(${esc(m[f])})</span> <input type="number" class="num" data-mv="${f}" inputmode="numeric" style="width:80px"></label><button type="button" class="sm" data-mroll="${f}" data-expr="${esc(m[f])}">🎲 Roll</button></div>`).join('')}`,
+    const v = await ask(`⚡ ${label}`, `<p class="small muted">Roll, or type what you rolled.</p>${dice.map((e) => `<div class="row"><label class="grow">${esc(modeStatLabel(e.stat))} + <span class="muted">(${esc(e.value)})</span> <input type="number" class="num" data-mv="${e.id}" inputmode="numeric" style="width:80px"></label><button type="button" class="sm" data-mroll="${e.id}" data-expr="${esc(e.value)}">🎲 Roll</button></div>`).join('')}`,
       [{ label: 'Cancel', value: null }, { label: 'Switch on', value: 'on', kind: 'primary' }],
       { onBody: (ev) => { const b = ev.target.closest('[data-mroll]'); if (!b) return; const r = rollExpr(b.dataset.expr); if (r) document.querySelector(`#dlgBody [data-mv="${b.dataset.mroll}"]`).value = r.total; } });
     if (v !== 'on') return;
-    values = Object.fromEntries(dice.map(([f]) => [f, Math.max(0, +document.querySelector(`#dlgBody [data-mv="${f}"]`)?.value || 0)]));
+    values = Object.fromEntries(dice.map((e) => [e.id, Math.max(0, +document.querySelector(`#dlgBody [data-mv="${e.id}"]`)?.value || 0)]));
   }
   await apply(A.toggleMode(c, key, values));
-  const fixed = Object.fromEntries(MODE_F.map(([f]) => [f, values?.[f] ?? (A.isModeDie(m[f]) ? 0 : +m[f] || 0)]));
-  const what = MODE_F.filter(([f]) => fixed[f]).map(([f, l]) => `${l} ${sign(fixed[f])}`).join(', ');
-  toast(`⚡ ${esc(label)} on${what ? `: ${what}` : ''}${m.duration === 'turn' ? ' until your next turn' : ''}${!what && m.notes ? ` · ${esc(m.notes)}` : ''}`);
+  const what = A.modeNowText(m, values || {});
+  toast(`⚡ ${esc(label)} on${what ? `: ${esc(what)}` : ''}${m.duration === 'turn' ? ' until your next turn' : ''}${!what && m.notes ? ` · ${esc(m.notes)}` : ''}`);
+}
+/** One row of a mode's changes (kind 'num': a stat and a number; kind 'ad': Advantage / Disadvantage on something). */
+function modeRowHtml(kind, st = '', val = '') {
+  const [k, arg] = String(st).split(':');
+  const list = kind === 'num' ? A.MODE_STATS : A.MODE_AD;
+  const sub = modeSubOptions(k, arg);
+  return `<div class="row me-row" data-me="${kind}"><select class="me-stat">${list.map(([x, l]) => `<option value="${x}" ${x === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select class="me-sub" ${sub ? '' : 'hidden'}>${sub}</select>${kind === 'num' ? `<input class="me-val" value="${esc(val || '')}" placeholder="+2 or 1d8" style="width:80px">` : `<select class="me-val"><option value="adv" ${val !== 'dis' ? 'selected' : ''}>Advantage</option><option value="dis" ${val === 'dis' ? 'selected' : ''}>Disadvantage</option></select>`}<button type="button" class="sm" data-me-del aria-label="Remove">✕</button></div>`;
+}
+function modeSubOptions(k, arg) {
+  const opts = k === 'save' || k === 'check' ? ABILITIES.map((a) => [a, ABILITY_NAMES[a]]) : k === 'skill' ? Object.keys(SKILLS).map((n) => [n, n]) : k === 'passive' ? [['Perception', 'Perception'], ['Insight', 'Insight'], ['Investigation', 'Investigation']] : null;
+  return opts ? opts.map(([v, l]) => `<option value="${esc(v)}" ${v === arg ? 'selected' : ''}>${esc(l)}</option>`).join('') : '';
+}
+function readModeRows(root) {
+  const effects = [], adv = [];
+  root.querySelectorAll('.me-row').forEach((r) => {
+    const k = r.querySelector('.me-stat').value, sub = r.querySelector('.me-sub');
+    const st = sub && !sub.hidden && sub.value ? `${k}:${sub.value}` : k;
+    const v = r.querySelector('.me-val').value.trim();
+    if (r.dataset.me === 'num') { const n = A.isModeDie(v) ? v.toLowerCase() : +v || 0; if (n) effects.push({ stat: st, value: n }); }
+    else adv.push({ target: st, x: v === 'dis' ? 'dis' : 'adv' });
+  });
+  return { effects, adv };
 }
 
 function actionCells(r) {
@@ -1375,13 +1396,24 @@ async function actionEdit(r, { mode = false } = {}) {
   const v = await ask(`Edit: ${r.name}`, `<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="row small"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
     <div id="aeModeBox" ${isMode ? '' : 'hidden'}><label>Label <input id="aeLabel" value="${esc(m.label || r.name)}"></label>
-      <div class="row wrap"><label class="grow">AC <input id="aeAc" value="${esc(m.ac || 0)}" inputmode="text" style="width:70px"></label><label class="grow">Attack <input id="aeAtk" value="${esc(m.attack || 0)}" style="width:70px"></label><label class="grow">Damage <input id="aeDmg" value="${esc(m.damage || 0)}" style="width:70px"></label><label class="grow">Save DC <input id="aeDc" value="${esc(m.saveDc || 0)}" style="width:70px"></label></div>
-      <p class="small muted">A number, or a die to roll each time it comes on (e.g. <b>1d8</b> for Defensive Flourish's Bardic Inspiration die).</p>
+      <p class="small"><b>Numbers it changes</b></p><div id="aeNums">${A.modeEffects(m).map((e) => modeRowHtml('num', e.stat, e.value)).join('')}</div>
+      <button type="button" class="sm" data-me-add="num">+ Add a number</button>
+      <p class="small muted">A number (+2, -1), or a die to roll each time it comes on (e.g. <b>1d8</b> for Defensive Flourish's Bardic Inspiration die).</p>
+      <p class="small"><b>Advantage / Disadvantage</b></p><div id="aeAds">${(m.adv || []).map((x) => modeRowHtml('ad', x.target, x.x)).join('')}</div>
+      <button type="button" class="sm" data-me-add="ad">+ Add Advantage or Disadvantage</button>
       <label>Lasts <select id="aeDur"><option value="">Until I switch it off</option><option value="turn" ${m.duration === 'turn' ? 'selected' : ''}>Until the start of my next turn (Turn button ends it)</option></select></label>
-      <label>Notes <input id="aeNotes" value="${esc(m.notes || '')}" placeholder="e.g. resistance to Fire, Advantage on Strength checks"></label>
+      <label>Notes <input id="aeNotes" value="${esc(m.notes || '')}" placeholder="e.g. resistance to Bludgeoning, Piercing and Slashing"></label>
       <p class="small muted">While the mode is on these are added to your numbers. End battle and long rests switch modes off.</p></div>`,
   [...(r.custom ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], {
-    onOpen: (el) => el.addEventListener('change', (e) => { if (e.target.id === 'aeMode') el.querySelector('#aeModeBox').hidden = !e.target.checked; }),
+    onOpen: (el) => el.addEventListener('change', (e) => {
+      if (e.target.id === 'aeMode') el.querySelector('#aeModeBox').hidden = !e.target.checked;
+      if (e.target.classList.contains('me-stat')) { const sub = e.target.parentElement.querySelector('.me-sub'), h = modeSubOptions(e.target.value, ''); sub.innerHTML = h; sub.hidden = !h; }
+    }),
+    onBody: (ev) => {
+      const add = ev.target.closest('[data-me-add]'), del = ev.target.closest('[data-me-del]');
+      if (add) document.getElementById(add.dataset.meAdd === 'num' ? 'aeNums' : 'aeAds').insertAdjacentHTML('beforeend', modeRowHtml(add.dataset.meAdd, add.dataset.meAdd === 'num' ? 'ac' : 'save:STR', add.dataset.meAdd === 'num' ? '' : 'adv'));
+      if (del) del.closest('.me-row').remove();
+    },
   });
   if (v === 'del') return apply(A.removeCustom(CL(), r.key));
   if (v !== 'save') return;
@@ -1389,8 +1421,8 @@ async function actionEdit(r, { mode = false } = {}) {
   let c = CL();
   const g = val('aeGroup');
   if (g !== (r.hidden ? 'hidden' : r.group)) c = A.setGroup(c, r.key, g).character;
-  if (document.getElementById('aeMode').checked) { const num = (id) => { const t = val(id).trim(); return A.isModeDie(t) ? t.toLowerCase() : +t || 0; };
-    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, ac: num('aeAc'), attack: num('aeAtk'), damage: num('aeDmg'), saveDc: num('aeDc'), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character; }
+  if (document.getElementById('aeMode').checked) { const { effects, adv } = readModeRows(document.getElementById('aeModeBox'));
+    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character; }
   else if (r.mode) c = A.setMode(c, r.key, null).character;
   return apply({ character: c, events: [] });
 }
@@ -1555,7 +1587,7 @@ function spellsHtml() {
     const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}</span>` : '<span class="muted">—</span>';
     const range = String(f.Range || '').replace(/\s*\(([^)]+)\)/, ', $1');
     return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
-      <button class="lv add${a.full ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} list is full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.full ? '⇄' : '+'}</button>
+      <button class="lv add${a.full ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? 'prepared spells are' : 'cantrips are'} full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.full ? '⇄' : '+'}</button>
       <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || '') ? '<span class="tag c" title="Concentration">C</span>' : ''}${/ritual/i.test(f['Casting Time'] || '') || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ''}<span class="src">${esc(a.cls)} list</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
       <span class="rng">${esc(range || '—')}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
@@ -1613,7 +1645,7 @@ function maybeHtml(x) {
 let _spMemo = null;
 const spellsNow = () => (_spMemo && _spMemo.c === CL() && _spMemo.l === LB() ? _spMemo.v : (_spMemo = { c: CL(), l: LB(), v: characterSpells(CL(), LB()) }).v);
 function spellEffHtml(e, cast, index, s = null) {
-  const { effects, upcast } = A.spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null);
+  const { effects, upcast } = A.spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null, CL()?.play?.dmgPick);
   if (!effects.length) return '<span class="muted">—</span>';
   return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ''}" data-si="${s ? s.index : ''}">${esc(x.dice)} <span class="dt">${esc(x.type === 'heal' ? 'heal' : x.type)}</span>${upcast ? ' <span class="up">▲</span>' : ''}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? ' ▲' : ''}</span>`).join('');
 }
@@ -1915,7 +1947,7 @@ async function onClick(ev) {
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
     case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const t = rollTest(`${r.name}`, r.hit.attack, D.attackAd?.x === 'none' ? null : D.attackAd?.x || null); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
-    case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
+    case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, CL()?.play?.dmgPick); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'aDmg': { const r = actRow(el.dataset.key); return r && rollEffect(r, +el.dataset.i); }
     case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, D.attackAd?.x === 'none' ? null : D.attackAd?.x || null); return;
     case 'characters': return openCharacters();
@@ -2421,7 +2453,7 @@ async function addSpellDialog() {
     const need = { cantrips: l.cantrips != null ? Math.max(0, l.cantrips - n.cantrips) : 0, prepared: l.prepared != null ? Math.max(0, l.prepared - n.prepared) : 0 };
     return { x, need, l, n };
   });
-  const v = await ask('Add spell', `<div class="choice">${rows.map((r, i) => `<button type="button" data-i="${i}" ${r.need.cantrips + r.need.prepared ? '' : 'disabled'}><span><b>${esc(r.x.cls)}</b></span><span class="muted small">${r.l.cantrips != null ? `cantrips ${r.n.cantrips}/${r.l.cantrips}` : ''}${r.l.prepared != null ? ` · prepared ${r.n.prepared}/${r.l.prepared}` : ''}${r.need.cantrips + r.need.prepared ? '' : ' · full'}</span></button>`).join('')}
+  const v = await ask('Add spell', `<div class="choice">${rows.map((r, i) => `<button type="button" data-i="${i}" ${r.need.cantrips + r.need.prepared ? '' : 'disabled'}><span><b>${esc(r.x.cls)}</b></span><span class="muted small">${r.l.cantrips != null ? `cantrips ${r.n.cantrips}/${r.l.cantrips}` : ''}${r.l.prepared != null ? ` · prepared ${r.n.prepared}/${r.l.prepared}` : ''}${r.need.cantrips + r.need.prepared ? (r.l.cantrips != null && !r.need.cantrips ? ' · cantrips full' : r.l.prepared != null && !r.need.prepared ? ' · prepared full' : '') : ' · all full'}</span></button>`).join('')}
     <button type="button" data-other><span><b>From something else</b></span><span class="muted small">a feat, an item, or your DM said so</span></button></div>
     <p class="small muted">A class that's full: unprepare a spell first (open it in the Spells tab), then add its replacement.</p>`,
   [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-i],[data-other]'); if (b && !b.disabled) finish(b.dataset.i ?? 'other'); } });

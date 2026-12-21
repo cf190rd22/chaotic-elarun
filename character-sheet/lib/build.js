@@ -212,7 +212,7 @@ export function chooseBackground(c, lib, name, increases = [], custom = null) {
     const fe = lib.find('feat', featEntryName.replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', featEntryName);
     if (fe) {
       pending.push(...featChoicesAs(fe, featName).map((x) => ({ ...base, ...x })));
-      const t = usesTracker(next, fe.name, fe.text, { origin: 'background' });
+      const t = freeCastOnSpell(next, fe.name, fe) ? null : usesTracker(next, fe.name, fe.text, { origin: 'background' });
       if (t) next.trackers.push(t);
     }
   }
@@ -243,6 +243,8 @@ export function chooseSpecies(c, lib, name) {
     if (one) next.castAbility = { ...(next.castAbility || {}), [e.name]: ABILITY_FROM_NAME[one[1].toLowerCase()] };
   }
   for (const t of speciesTraits(e)) {
+    // A lineage's or legacy's "cast it once without a spell slot" is counted on the spell (its Free tag), not a tracker.
+    if (/lineage|legacy/i.test(t.name)) continue;
     const tr = usesTracker({ trackers: [...next.trackers, ...trackers] }, t.name, t.text, { origin: 'species' });
     if (tr) trackers.push(tr);
   }
@@ -314,6 +316,8 @@ export function syncTrackers(c, lib) {
     // Its levelled spell gets the once-a-Long-Rest free cast instead (a character brought over from the old sheet).
     for (const sp of next.spells || []) if (fold(sp.from || '') === fold(f.name) && lvOf(lib.find('spell', sp.name)) > 0 && !sp.free && /without (?:expending )?a spell slot/i.test(fe.text || '')) sp.free = { used: false, reset: 'long' };
   }
+  // Made by an earlier version for a lineage or legacy trait: its free casts are on the spells (Free tag).
+  next.trackers = next.trackers.filter((t) => !(t.auto && t.origin === 'species' && /lineage|legacy/i.test(t.link || t.label || '')));
   const rc = resetChanges(next, lib, d, next.trackers);
   for (const t of next.trackers) { if (rc[t.key]) t.resetAt = rc[t.key]; }
   return { character: next, added };

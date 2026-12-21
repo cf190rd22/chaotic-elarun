@@ -6,7 +6,8 @@ import { resolve } from './engine.js';
 import { featuresUpTo } from './library.js';
 import { characterSpells } from './spells.js';
 import { fold } from './text.js';
-import { spellDamageBonus } from './bonuses.js';
+import { spellDamageBonus, chosenDamage } from './bonuses.js';
+import { SKILLS } from './rules-data.js';
 
 export const GROUPS = [['action', 'Action'], ['bonus', 'Bonus action'], ['reaction', 'Reaction'], ['other', 'Other'], ['additional', 'Additional features']];
 const ABIL = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
@@ -26,7 +27,8 @@ export function economyOf(text, castingTime = '') {
 }
 
 /** Damage, healing and conditions in a spell's text, cantrips scaled to the character's level. */
-export function spellEffect(entry, level, mod, bonus = null) {
+/** picks: { [spell name]: type } the player last chose for a spell whose damage type they pick. */
+export function spellEffect(entry, level, mod, bonus = null, picks = null) {
   const text = String(entry?.text || ''), higher = String(entry?.fields?.['At Higher Levels'] || '');
   const tier = level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1;
   const cantrip = /^cantrip$/i.test(entry?.fields?.Level || '') || /levels 5 \(/i.test(higher);
@@ -40,13 +42,21 @@ export function spellEffect(entry, level, mod, bonus = null) {
     if (seen.has(k) || out.length >= 2) continue;
     seen.add(k); out.push({ dice: scale(m[1].replace(/\s+/g, '')), type: k });
   }
+  // Damage of a type you choose: one damage with a pick button; the type last picked stays.
+  for (const ch of chosenDamage(text)) {
+    if (out.length >= 2) break;
+    const got = picks?.[entry?.name];
+    out.push({ dice: scale(ch.dice), type: ch.types.includes(got) ? got : 'damage', pick: { source: entry?.name || '', types: ch.types, type: ch.types.includes(got) ? got : null } });
+  }
   // A feature's bonus to this spell's damage (Potent Spellcasting: + Wisdom modifier to Druid cantrips).
   // Each bonus goes on the first damage it fits ("Radiant or Fire damage" only on those), all as one + number.
   // A maybe (a type or cantrip not chosen yet) is listed with the damage, not added: "+3 if Fire is your type".
   for (const p of bonus?.parts || []) {
-    const x = out.find((o) => o.type !== 'heal' && o.dice && (!p.types || p.types.includes(o.type)));
+    // A damage whose type is picked each cast counts as the picked type; not picked yet, a typed bonus is a maybe.
+    const fits = (o) => !p.types || p.types.includes(o.type) || (o.pick && !o.pick.type && o.pick.types.some((t) => p.types.includes(t)));
+    const x = out.find((o) => o.type !== 'heal' && o.dice && fits(o));
     if (!x || !p.value) continue;
-    if (p.maybe) { x.maybe = [...(x.maybe || []), { value: p.value, source: p.source, type: x.type, pick: p.pick }]; continue; }
+    if (p.maybe || (p.types && x.pick && !x.pick.type)) { x.maybe = [...(x.maybe || []), { value: p.value, source: p.source, type: x.type, pick: p.pick }]; continue; }
     x.add = (x.add || 0) + p.value; x.bonus = [x.bonus, p.label].filter(Boolean).join(', ');
   }
   for (const x of out) if (x.add) x.dice += x.add > 0 ? `+${x.add}` : `${x.add}`;
@@ -92,19 +102,56 @@ export function actionPrefs(c) {
   return p;
 }
 
+/** What a mode can change: stat key -> label. save:/check:/skill:/passive: keys take an ability or skill after the colon. */
+export const MODE_STATS = [['ac', 'AC'], ['attack', 'Attack rolls (weapons and spells)'], ['spellAttack', 'Spell attack only'], ['damage', 'Weapon damage'], ['saveDc', 'Spell save DC'],
+  ['initiative', 'Initiative'], ['speed', 'Speed'], ['hpMax', 'Hit Point maximum'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'], ['check', 'Ability checks of one ability'], ['skill', 'One skill'], ['passive', 'One passive score']];
+/** What a mode can give Advantage / Disadvantage on. */
+export const MODE_AD = [['attack', 'Attack rolls'], ['initiative', 'Initiative'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'], ['check', 'Ability checks of one ability'], ['skill', 'One skill']];
+const LEGACY_F = ['ac', 'attack', 'damage', 'saveDc'];
+/** A mode's number changes as one list ({ id, stat, value }); the old ac / attack / damage / saveDc fields count too. */
+export function modeEffects(m) {
+  if (!m) return [];
+  const out = LEGACY_F.filter((f) => m[f] && (isModeDie(m[f]) || +m[f])).map((f) => ({ id: f, stat: f, value: m[f] }));
+  (m.effects || []).forEach((e, i) => { if (e && e.stat && (isModeDie(e.value) || +e.value)) out.push({ id: 'e' + i, stat: e.stat, value: e.value }); });
+  return out;
+}
+/** The number an effect adds now: set on the mode, or (for a die such as "1d8") rolled when it was switched on. */
+const effNow = (e, got) => (got[e.id] != null ? +got[e.id] : isModeDie(e.value) ? 0 : +e.value) || 0;
 /** Adjustments from the modes switched on (added to the character's numbers by the engine). */
 export function modeAdjust(c) {
   const p = actionPrefs(c), on = c.play?.activeModes || [], out = {};
+  const add = (k, n) => { out[k] = (out[k] || 0) + n; };
+  const addIn = (g, k, n) => { out[g] = out[g] || {}; out[g][k] = (out[g][k] || 0) + n; };
   for (const k of on) {
     const m = p.modes[k];
     if (!m) continue;
-    // A number set on the mode, or (for a die such as "1d8") the number rolled when it was switched on.
     const got = c.play?.modeValues?.[k] || {};
-    const val = (f) => (got[f] != null ? +got[f] : isModeDie(m[f]) ? 0 : +m[f]) || 0;
-    for (const f of ['ac', 'attack', 'damage', 'saveDc']) if (val(f)) out[f] = (out[f] || 0) + val(f);
-    if (val('attack')) out.spellAttack = (out.spellAttack || 0) + val('attack');   // an attack bonus counts for spell attacks too
+    for (const e of modeEffects(m)) {
+      const n = effNow(e, got);
+      if (!n) continue;
+      const [st, arg] = String(e.stat).split(':');
+      if (st === 'attack') { add('attack', n); add('spellAttack', n); }   // an attack bonus counts for spell attacks too
+      else if (['ac', 'spellAttack', 'damage', 'saveDc', 'initiative', 'speed', 'hpMax', 'allSaves'].includes(st)) add(st, n);
+      else if (st === 'save' && arg) addIn('saves', arg, n);
+      else if (st === 'skill' && arg) addIn('skills', arg, n);
+      else if (st === 'passive' && arg) addIn('passives', arg, n);
+      else if (st === 'check' && arg) { for (const [sk, ab] of Object.entries(SKILLS)) if (ab === arg) addIn('skills', sk, n); if (arg === 'DEX') add('initiative', n); }
+    }
   }
   return out;
+}
+/** Advantage / Disadvantage from the modes switched on: [{ target: 'save:STR' | 'check:STR' | 'skill:Stealth' | 'allSaves' | 'attack' | 'initiative', x: 'adv' | 'dis', why }]. */
+export function modeMarks(c) {
+  const p = actionPrefs(c), out = [];
+  for (const k of c.play?.activeModes || []) { const m = p.modes[k]; if (!m) continue; for (const a of m.adv || []) if (a && a.target && (a.x === 'adv' || a.x === 'dis')) out.push({ target: a.target, x: a.x, why: m.label || k }); }
+  return out;
+}
+/** Short text of what a switched-on mode is doing now ("AC +2, STR saves Adv"). */
+export function modeNowText(m, got = {}) {
+  const lab = (st) => { const [s, a] = String(st).split(':'); return a ? `${a}${s === 'save' ? ' saves' : s === 'check' ? ' checks' : s === 'passive' ? ' passive' : ''}` : ({ ac: 'AC', attack: 'Attack', spellAttack: 'Spell attack', damage: 'Damage', saveDc: 'Save DC', initiative: 'Init', speed: 'Speed', hpMax: 'Max HP', allSaves: 'Saves' }[s] || s); };
+  const nums = modeEffects(m).map((e) => { const n = effNow(e, got); return n ? `${lab(e.stat)} ${n > 0 ? '+' : ''}${n}` : ''; }).filter(Boolean);
+  const ads = (m.adv || []).filter((a) => a && a.target).map((a) => `${lab(a.target)} ${a.x === 'dis' ? 'Dis' : 'Adv'}`);
+  return [...nums, ...ads].join(', ');
 }
 
 /**
@@ -144,7 +191,7 @@ export function actionRows(c, lib, d) {
   for (const s of spellList) {
     if (!(s.level === 0 || s.prepared || s.always || s.free || s.single)) continue;
     const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
-    const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList));
+    const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), c.play?.dmgPick);
     add({ key: keyOf('s', s.name), kind: 'spell', tag: ORD[s.level] || `L${s.level}`, name: s.name, group: economyOf('', f['Casting Time']) || 'action',
       range: f.Range || '', hit: spellHit(e, cast), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
       conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'free', used: !!s.free.used } : s.single ? { label: '1×', used: !!s.single.used } : null, missing: s.missing });

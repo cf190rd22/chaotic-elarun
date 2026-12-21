@@ -4,7 +4,7 @@
 
    Entries are read from the character's own copies first (character.owned), then the
    database. Anything found in neither is reported in `missing`, never guessed. */
-import { modeAdjust } from './actions.js';
+import { modeAdjust, modeMarks } from './actions.js';
 import { readDamageBonuses } from './bonuses.js';
 import { fold } from './text.js';
 import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod, ABILITY_FROM_NAME } from './rules-data.js';
@@ -213,7 +213,7 @@ export function derive(c, lib) {
   const carry = encumbrance(c, gear.resolved, scores);
   const attune = attunement(gear.resolved);
   // Armour rules hold whichever Armor Class number the player keeps (an old sheet's or the worked-out one).
-  const fx = rulesEffects(c, acCalc.flags);
+  const fx = rulesEffects(c, acCalc.flags, modeMarks(c));
   // Attacks per Attack action: Extra Attack (2), Two / Three Extra Attacks (Fighter 11 / 20), unless the player set it.
   const featNamesAll = [...features.map((f) => f.name), ...(c.custom?.features || []).map((f) => f.name)];
   const autoAttacks = featNamesAll.reduce((n, f) => Math.max(n, /^three extra attacks/i.test(f) ? 4 : /^two extra attacks/i.test(f) ? 3 : /^extra attack\b/i.test(f) ? 2 : 1), 1);
@@ -249,6 +249,7 @@ export function derive(c, lib) {
 }
 
 /* ---------- what armour and conditions do to rolls (2024) ---------- */
+const ABILITY_NAMES_LONG = { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' };
 const STR_DEX_SKILLS = ['Athletics', 'Acrobatics', 'Sleight of Hand', 'Stealth'];
 const ALL_SKILLS = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
 const INCAP = ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconscious'];
@@ -256,7 +257,7 @@ const INCAP = ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconsciou
  * Automatic Advantage / Disadvantage marks ({ 'skill:Stealth': { x: 'dis', why } }, x 'fail' for an automatic
  * failure), what attack rolls and Initiative get, Speed 0, and short notes, from worn armour and conditions.
  */
-export function rulesEffects(c, armour = {}) {
+export function rulesEffects(c, armour = {}, extra = []) {
   const conds = new Set((c.play?.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)));
   const marks = {}, notes = [], atk = [], init = [];
   const mark = (k, x, why) => {
@@ -284,6 +285,17 @@ export function rulesEffects(c, armour = {}) {
   if (has('Invisible')) { atk.push(['adv', 'Invisible']); init.push(['adv', 'Invisible']); notes.push('Invisible: attacks against you have Disadvantage.'); }
   if (has('Charmed')) notes.push('Charmed: you can’t attack the charmer, and it has Advantage on social checks with you.');
   if (has('Deafened')) notes.push('Deafened: you fail checks that need hearing.');
+  // Modes switched on (Rage: Advantage on Strength checks and saves; a reckless turn: Advantage on attacks).
+  for (const { target, x, why } of extra) {
+    const [t, a] = String(target).split(':');
+    if (t === 'check' && a) notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on ${ABILITY_NAMES_LONG[a] || a} checks.`);
+    if (t === 'attack') atk.push([x, why]);
+    else if (t === 'initiative') init.push([x, why]);
+    else if (t === 'allSaves') for (const ab of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) mark('save:' + ab, x, why);
+    else if (t === 'save' && a) mark('save:' + a, x, why);
+    else if (t === 'skill' && a) mark('skill:' + a, x, why);
+    else if (t === 'check' && a) { for (const [sk, ab] of Object.entries(SKILLS)) if (ab === a) mark('skill:' + sk, x, why); if (a === 'DEX') init.push([x, why]); }
+  }
   const incap = INCAP.filter(has);
   if (incap.length) { init.push(['dis', incap[0]]); notes.push(`${incap.join(', ')}: no actions, Bonus Actions or Reactions; Concentration ends; you can’t speak.`); }
   for (const n of ['Paralyzed', 'Petrified', 'Stunned', 'Unconscious']) if (has(n)) { mark('save:STR', 'fail', n); mark('save:DEX', 'fail', n); }

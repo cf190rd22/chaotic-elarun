@@ -2953,6 +2953,7 @@ async function openMenu() {
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
+    <button type="button" data-m="book">Player address book <span class="muted small">(your names for players' codes)</span></button>
     <button type="button" data-m="send">Send to a player… <span class="muted small">(${state.sync?.token ? 'items, gold, a note, library entries' : 'needs GitHub sync: tap to set it up'})</span></button>
     <button type="button" data-m="libPublish" ${state.lib ? '' : 'disabled'}>Publish library to GitHub <span class="muted small">(${state.sync?.token ? 'encrypted, for every player' : 'needs GitHub sync: tap to set it up'})</span></button>
     <button type="button" data-m="booksPw">Books password <span class="muted small">(${state.booksPwSet ? 'set: locks which books players can use' : 'not set'})</span></button>
@@ -2992,6 +2993,7 @@ async function openMenu() {
   if (v === 'booksPw') return booksPasswordDialog();
   if (['send', 'libPublish'].includes(v) && !state.sync?.token) return needSyncDialog(v === 'send' ? 'send things to players' : 'publish the library');
   if (v === 'send') return sendToPlayerDialog();
+  if (v === 'book') return addressBookDialog();
   if (v === 'libGet') return checkSharedLibrary({ ask: true });
   if (v === 'libPublish') return publishSharedLibrary();
   if (v === 'export') return exportCharacter();
@@ -4835,6 +4837,45 @@ async function publishLibrary(file, c = CL()) {
   return updateInbox(c, (inbox) => N.setInboxLibrary(inbox, file.library, file.exportedAt));
 }
 
+/* ---------- DM's address book: your names for players' character codes (kept on this device) ---------- */
+const fmtCode = (c) => `${c.slice(0, 3)}-${c.slice(3)}`;
+const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const validCode = (c) => /^[A-HJ-NP-Z2-9]{6}$/.test(c);
+async function getBook() { return (await Store.getMeta('dmBook')) || []; }
+async function saveBook(b) { await Store.setMeta('dmBook', b); }
+async function askName(title, intro, value = '') {
+  const v = await ask(title, `<p class="small muted">${intro}</p><input id="anName" value="${esc(value)}" autocomplete="off" maxlength="40">`,
+    [{ label: 'Skip', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], { onOpen: (el) => setTimeout(() => el.querySelector('#anName')?.focus(), 50) });
+  return v === 'ok' ? ($('#anName')?.value || '').trim() || null : null;
+}
+async function addressBookDialog() {
+  let book = await getBook();
+  const rows = () => book.length ? book.map((b, i) => `<div class="sn-row"><input data-bn="${i}" value="${esc(b.name)}" aria-label="Name" class="grow" style="flex:1;min-width:0"><span class="num small muted">${fmtCode(b.code)}</span><button type="button" class="sm" data-brm="${i}" aria-label="Remove">✕</button></div>`).join('') : '<p class="small muted">No one yet.</p>';
+  const v = await ask('Player address book', `<p class="small muted">Your own names for players' character codes (each player's Menu shows theirs). Send to a player then lists them by these names. Only on this device; players don't see them.</p>
+    <div id="bkRows">${rows()}</div>
+    <div class="row wrap" style="margin-top:8px"><input id="bkCode" placeholder="Code, e.g. 645-4YB" maxlength="7" style="width:130px;text-transform:uppercase"><input id="bkName" placeholder="Your name for them" style="flex:1;min-width:120px"><button type="button" data-badd>Add</button></div><p id="bkMsg" class="small"></p>`,
+    [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
+      onBody: (ev) => {
+        const el = ev.currentTarget || document.querySelector('dialog[open]');
+        const rm = ev.target.closest('[data-brm]'); if (rm) { book.splice(+rm.dataset.brm, 1); document.querySelector('#bkRows').innerHTML = rows(); return; }
+        if (ev.target.closest('[data-badd]')) {
+          const c = cleanCode($('#bkCode').value), n = $('#bkName').value.trim(), msg = $('#bkMsg');
+          if (!validCode(c)) { msg.textContent = 'That isn’t a character code: 6 letters and numbers, as in their Menu.'; return; }
+          if (book.some((b) => b.code === c)) { msg.textContent = `${fmtCode(c)} is already in the book.`; return; }
+          book.push({ code: c, name: n || fmtCode(c) }); $('#bkCode').value = ''; $('#bkName').value = ''; msg.textContent = '';
+          document.querySelector('#bkRows').innerHTML = rows();
+        }
+      },
+      onOpen: (el) => el.addEventListener('input', (e) => { if (e.target.dataset.bn !== undefined) book[+e.target.dataset.bn].name = e.target.value; }),
+    });
+  if (v !== 'ok') return;
+  // Typed but not added: added on Save.
+  const pc = cleanCode($('#bkCode')?.value), pn = ($('#bkName')?.value || '').trim();
+  if (validCode(pc) && !book.some((b) => b.code === pc)) book.push({ code: pc, name: pn || fmtCode(pc) });
+  await saveBook(book.map((b) => ({ ...b, name: b.name.trim() || fmtCode(b.code) })));
+  toast(`Address book saved: ${book.length} player${book.length === 1 ? '' : 's'}`);
+}
+
 /** The inbox a DM can send to with only a character's code: library/code-ABC123.json. */
 const codeBoxId = (id) => 'code-' + PI.charCode(id).replace('-', '');
 
@@ -4843,7 +4884,10 @@ const codeBoxId = (id) => 'code-' + PI.charCode(id).replace('-', '');
 async function sendToPlayerDialog() {
   if (!state.sync?.token) { await ask('Sync first', '<p>Sending needs GitHub sync (Menu → Sync with GitHub).</p>'); return; }
   const lib = LB();
-  const people = partyMembers().map((m) => ({ ...m, code: PI.charCode(m.id) }));
+  const book = await getBook();
+  const known = partyMembers().map((m) => ({ ...m, code: PI.charCode(m.id) }));
+  // The address book's players, unless the same character is already here under its own file.
+  const people = [...known, ...book.filter((b) => !known.some((m) => m.code.replace('-', '') === b.code)).map((b) => ({ id: 'code-' + b.code, name: b.name, code: fmtCode(b.code), book: true }))].sort((a, b) => a.name.localeCompare(b.name));
   let byCode = null;   // a code typed that's no character on this device: sent to that code's inbox
   let who = state.char ? Y.fileId(state.char.id) : people[0]?.id;
   const items = [], picked = new Map();
@@ -4928,6 +4972,10 @@ async function sendToPlayerDialog() {
   toast('Encrypting and sending…', '', 3000);
   try {
     const ok = await updateInbox({ id: to.id, name: to.name }, (inbox) => N.addMessage(inbox, { note, gp, from: 'DM', items: items.map(({ id, ...x }) => x), entries }).inbox);
+    if (ok && byCode && !book.some((b) => b.code === byCode)) {
+      const name = await askName(`Add ${to.code} to your address book?`, 'Your name for this player, so next time you pick them from the list.', '');
+      if (name) { await saveBook([...book, { code: byCode, name }]); to.name = name; }
+    }
     if (ok) toast(`Sent to ${esc(to.name)} (${to.code})${entries.length ? `: ${entries.length} library entries` : ''}. It arrives when their sheet next syncs.`, '', 5000);
   } catch (err) { await ask('Couldn’t send', `<p>${esc(err.message)}</p>`); }
 }

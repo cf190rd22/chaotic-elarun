@@ -990,8 +990,8 @@ button.sm { min-height: 30px; padding: 3px 10px; font-size: 13px; }
 .split { display: none; position: absolute; top: 0; bottom: 0; width: 12px; cursor: col-resize; touch-action: none; z-index: 6; }
 .split::after { content: ''; position: absolute; top: 0; bottom: 0; left: 5px; width: 2px; border-radius: 1px; background: transparent; transition: background .12s; }
 .split:hover::after, .split.drag::after { background: var(--accent); }
-.c-stats > .split { right: -11px; }
-.c-trackers > .split { left: -11px; }
+.c-stats > .split { right: 0; }
+.c-trackers > .split { left: 0; }
 .detail > .split { left: -6px; display: block; }
 @media (min-width: 760px) { .c-stats > .split { display: block; } }
 @media (min-width: 1180px) { .c-trackers > .split { display: block; } }
@@ -1582,6 +1582,9 @@ details.opt-chosen { border-color: var(--accent) !important; }
 .battle-dock.min .dk-ticks .tt{min-height:28px;padding:1px 4px;font-size:12px}
 .dk-n{font-size:12px;white-space:nowrap}
 .dk-min{min-width:32px}
+.battle-dock.min .dk-head{flex-wrap:wrap;row-gap:4px}
+.battle-dock.min .dk-q{min-height:28px;padding:1px 8px;font-size:12px;white-space:nowrap}
+.battle-dock.min .dk-head .grow{display:none}
 .dk-sec{display:flex;flex-wrap:wrap;gap:4px;align-items:baseline}
 .dk-l{flex-basis:100%;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .dk-row{display:flex;gap:4px;align-items:center;width:100%}
@@ -1699,6 +1702,18 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
 .me-row label.me-only input { flex: 1; min-width: 0; }
 .lv-btns { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; flex: none; }
 .lv-btns button { white-space: nowrap; }
+/* Columns never scroll sideways (a flick on a tablet moved the whole stats column). */
+.col.c-stats, .col.c-trackers { overflow-x: hidden; overscroll-behavior-x: none; }
+
+/* Battle bar: a chip per stat block with you (quick look). */
+.dk-sbs{gap:6px}
+.cchip.dk-sb{color:var(--text);border-color:var(--accent-border,#4a6ad0)}
+.dk-sbn{font-weight:500;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.to-top{position:fixed;z-index:58;width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;border:1px solid var(--border);background:var(--panel-2);color:inherit;font-size:20px;font-weight:700;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.35);opacity:.92}
+.to-top[hidden]{display:none}
+.battle-dock.min .dk-ticks .tt{min-width:0;padding:1px 3px}
+.battle-dock.min .dk-ticks{min-width:0}
+@media (max-width:440px){.battle-dock.min .dk-qt{display:none}.battle-dock.min .dk-head{gap:4px}.battle-dock.min .dk-q{padding:1px 6px;min-width:30px}}
 
 </style>
 <script>
@@ -1744,7 +1759,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
 <input type="file" id="fileIn" hidden>
 <script type="text/plain" id="appCode">
 (() => {
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/store.js
+  // lib/store.js
   var DB_NAME = "elarun-character-sheet";
   var KEEP_SNAPSHOTS = 50;
   var Store = {
@@ -1855,7 +1870,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     }
   };
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/text.js
+  // lib/text.js
   function fold(s) {
     return String(s ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’‘`]/g, "");
   }
@@ -1876,7 +1891,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return String(html ?? "").replace(/<\s*br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6]|tr|table|ul|ol)>/gi, "\n").replace(/<li[^>]*>/gi, "* ").replace(/<\/t[dh]>/gi, "	").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/rules-data.js
+  // lib/rules-data.js
   var ABILITIES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
   var ABILITY_NAMES = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
   var ABILITY_FROM_NAME = Object.fromEntries(Object.entries(ABILITY_NAMES).map(([k, v]) => [v.toLowerCase(), k]));
@@ -1926,7 +1941,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   var proficiencyBonus = (totalLevel) => 2 + Math.floor((Math.max(1, totalLevel) - 1) / 4);
   var abilityMod = (score) => Math.floor(((+score || 0) - 10) / 2);
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/library.js
+  // lib/library.js
   var PLAYER_TYPES = /* @__PURE__ */ new Set(["class", "subclass", "species", "background", "feat", "spell", "item"]);
   var EQUIPMENT_TABLES = ["Weapons", "Armor", "Adventuring Gear", "Tools"];
   var hasStatBlock = (e) => !!(e.fields?.AC || /(^|\n)\s*(?:[-*]\s*)?(?:\*\*)?(?:AC|Armor Class)\b/.test(e.raw || ""));
@@ -2054,7 +2069,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return m ? +m[1] : null;
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/hold.js
+  // lib/hold.js
   var SKIP = /* @__PURE__ */ new Set(["play", "stamps", "savedAt", "syncedAt", "pending", "migrationNotes"]);
   function structKey(c) {
     const p = c.play || {};
@@ -2141,7 +2156,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return next;
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/statblock.js
+  // lib/statblock.js
   var SIZE = /^(Tiny|Small|Medium|Large|Huge|Gargantuan)\b/;
   var HEADINGS = {
     traits: "Traits",
@@ -2479,7 +2494,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   var hasFly = (b) => /\bfly\b/i.test(b.speed || "");
   var isBeast = (b) => /\bBeast\b/.test(b.meta || "");
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/companions.js
+  // lib/companions.js
   var clone = (o) => JSON.parse(JSON.stringify(o));
   var newId = () => "m-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var KINDS = { companion: "Companion", familiar: "Familiar", summon: "Summon", form: "Wild Shape form" };
@@ -2757,7 +2772,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return placeCompanion(c, id, list[j].id, dir > 0);
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/play.js
+  // lib/play.js
   var clone2 = (o) => JSON.parse(JSON.stringify(o));
   var play = (c) => {
     c.play = c.play || {};
@@ -3186,7 +3201,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return next;
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/spells.js
+  // lib/spells.js
   function characterSpells(c, lib) {
     const lvl = (c.levels || []).length;
     return (c.spells || []).map((s, index) => {
@@ -3359,7 +3374,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { character: next, added, removed };
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/bonuses.js
+  // lib/bonuses.js
   var ab = (n2) => ABILITY_FROM_NAME[String(n2 || "").toLowerCase()] || null;
   var isChoiceFeature = (t) => /\bone of the following [a-z][a-z ]{1,30}? of your choice/i.test(String(t || ""));
   var parts = (name, text) => [{ name, text: String(text || "") }];
@@ -3434,7 +3449,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return out.filter((x) => x.types.length > 1);
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/actions.js
+  // lib/actions.js
   var GROUPS2 = [["action", "Action"], ["bonus", "Bonus action"], ["reaction", "Reaction"], ["other", "Other"], ["additional", "Additional features"]];
   var ABIL = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
   var ORD = ["Cantrip", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"];
@@ -3826,7 +3841,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   });
   var turnModeKeys = (c) => Object.entries(actionPrefs(c).modes).filter(([, m]) => m && m.duration === "turn").map(([k]) => k);
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/formula.js
+  // lib/formula.js
   var FUNCS = {
     MIN: (...a) => Math.min(...a),
     MAX: (...a) => Math.max(...a),
@@ -3987,7 +4002,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     }
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/equipment.js
+  // lib/equipment.js
   var clean = (s) => String(s ?? "").trim();
   var key = (s) => fold(String(s || "")).replace(/[’'`]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   function parseWeight(s) {
@@ -4527,7 +4542,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   }
   var wealthGp = (cur) => Object.entries(cur || {}).reduce((t, [k, v]) => t + (+v || 0) * (COIN[k] || 0), 0);
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/engine.js
+  // lib/engine.js
   var netAd = (list) => {
     const a = list.some(([x]) => x === "adv"), d = list.some(([x]) => x === "dis");
     return list.length ? { x: a && d ? "none" : a ? "adv" : "dis", why: list.map(([, w]) => w) } : null;
@@ -4903,7 +4918,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { marks, notes, attack: net(atk), attackLists: { all: atk, by: atkBy }, spellAttack: net([...atk, ...spAtk]), spellAttackBy: Object.fromEntries(Object.entries(spAtkBy).map(([k, l]) => [k, net([...atk, ...spAtk, ...l])])), conc: net(conc), init: net(init), speedZero: speedZero.length > 0, cantCast: !!armour.untrained, incapacitated: incap.length > 0 };
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/character.js
+  // lib/character.js
   var SCHEMA = 1;
   var newId2 = () => globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : "c-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   var clone3 = (o) => JSON.parse(JSON.stringify(o));
@@ -4996,7 +5011,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { character: next, summary: changeSummary(before, after), removed };
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/inventory.js
+  // lib/inventory.js
   var clone4 = (o) => JSON.parse(JSON.stringify(o));
   var newId3 = () => "i-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var COINS = ["pp", "gp", "ep", "sp", "cp"];
@@ -5185,7 +5200,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return m ? m[1].replace(/\s+/g, "") : null;
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/levelup.js
+  // lib/levelup.js
   var clone5 = (o) => JSON.parse(JSON.stringify(o));
   var newId4 = () => "p-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var WORDS3 = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -5355,6 +5370,9 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       } else if (/proficiency in any combination of (\w+) skills or tools/i.test(line)) {
         const k = num2(/combination of (\w+)/i.exec(line)[1]) || 3;
         out.push({ kind: "skills", title: `${entry.name}: ${k} skills or tools`, feature: entry.name, text: entry.text, count: k, from: Object.keys(SKILLS), tools: true });
+      } else if (/proficiency in (one|two|three) of the following skills of your choice/i.test(line) && skillChoices(line).length) {
+        const sc = skillChoices(line)[0];
+        out.push({ kind: "skills", title: `${entry.name}: ${sc.count} skill${sc.count > 1 ? "s" : ""}`, feature: entry.name, text: entry.text, count: sc.count, from: sc.from });
       } else if (/proficiency in (one|two|three) skills? of your choice/i.test(line)) {
         const k = num2(/proficiency in (\w+) skill/i.exec(line)[1]) || 1;
         out.push({ kind: "skills", title: `${entry.name}: ${k} skill${k > 1 ? "s" : ""}`, feature: entry.name, text: entry.text, count: k, from: Object.keys(SKILLS) });
@@ -5570,6 +5588,27 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   var CHOICE_COLUMN = /(mastery|invocation|known|options)/i;
   var SPELL_COLUMN = /^(cantrips( known)?|prepared spells|spells known)$/i;
   var NOT_TRACKER = /^(magic items|rage damage|sneak attack|martial arts|unarmored movement|bardic die|slot level|spell slots)$/i;
+  function skillChoices(text, classSkills = () => null) {
+    const out = [];
+    for (const s of String(text || "").split(/(?<=[.!?])\s+|\n/)) {
+      if (!/proficiency/i.test(s) || !/of your choice/i.test(s) || /DM[’']s choice/i.test(s)) continue;
+      if (/^\s*(whenever|each time|when you|while)/i.test(s)) continue;
+      if (/\binstead\b|if you already have/i.test(s)) continue;
+      const m = /\b(one|two|three)\s+(?:of the following\s+)?skills?\b/i.exec(s);
+      if (!m) continue;
+      const after = s.slice(m.index);
+      const listed = /:\s*(.+)$/.exec(after);
+      let from = listed ? Object.keys(SKILLS).filter((k) => new RegExp("\\b" + k + "\\b", "i").test(listed[1])) : [];
+      if (!from.length) {
+        const cm = /skills available to (\w+?)s? at level 1|from the (\w+?)[’']s? skill list/i.exec(after);
+        from = cm && classSkills(cm[1] || cm[2]) || Object.keys(SKILLS);
+      }
+      const named = /proficiency in the ([A-Z][a-z]+(?: [A-Z][a-z]+)?) skill/.exec(s.slice(0, m.index));
+      if (named && SKILLS[named[1]] && !from.includes(named[1])) from = [named[1], ...from];
+      out.push({ count: num2(m[1]) || 1, from, sentence: s.trim() });
+    }
+    return out;
+  }
   function choicesForLevel(c, lib, i, before, after) {
     const cls = c.levels[i].cls, lvl = classLevelAt(c, i);
     const ce = resolve(c, lib, "class", cls).entry;
@@ -5664,6 +5703,19 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
         const anyOf = m[1] || !named.length ? Object.keys(SKILLS) : named;
         const n2 = num2(m[2]) || 2;
         out.push({ ...base, kind: "skills", title: `${cls} skill proficiencies: choose ${n2}`, feature: "Skill Proficiencies", text: txt, count: n2, from: anyOf });
+      }
+    }
+    const classSkills = (name) => {
+      const e = resolve(c, lib, "class", String(name).replace(/s$/, "")).entry || resolve(c, lib, "class", name).entry;
+      const t = e?.fields?.["Skill Proficiencies"] || e?.fields?.Skills || "";
+      const l = Object.keys(SKILLS).filter((k) => new RegExp("\\b" + k + "\\b", "i").test(t));
+      return l.length ? l : null;
+    };
+    for (const f of feats) {
+      if (inlineOptions(f.text)) continue;
+      if (out.some((p) => p.kind === "skills" && p.feature === f.name)) continue;
+      for (const sc of skillChoices(f.text, classSkills)) {
+        out.push({ ...base, kind: "skills", featureSkill: true, title: `${f.name}: ${sc.count} skill${sc.count > 1 ? "s" : ""}`, feature: f.name, text: f.text, count: sc.count, from: sc.from });
       }
     }
     return out.map((p) => ({ id: newId4(), ...p }));
@@ -5958,7 +6010,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       if (!(sub?.sections || []).some((s) => (s.items || []).some((it) => +it.level === lvl))) continue;
       const nosub = clone5(next);
       delete nosub.subclasses[p.cls];
-      const found = choicesForLevel(next, lib, i, derive(nosub, lib), after).filter((x) => !["spells", "skills"].includes(x.kind) && !(next.pending || []).some((q) => q.levelIndex === i && q.kind === x.kind && q.feature === x.feature)).filter((x) => (sub.sections || []).some((s) => (s.items || []).some((it) => it.name === x.feature)));
+      const found = choicesForLevel(next, lib, i, derive(nosub, lib), after).filter((x) => !(x.kind === "spells" || x.kind === "skills" && !x.featureSkill) && !(next.pending || []).some((q) => q.levelIndex === i && q.kind === x.kind && q.feature === x.feature)).filter((x) => (sub.sections || []).some((s) => (s.items || []).some((it) => it.name === x.feature)));
       extra.push(...found);
     }
     next.pending = [...next.pending, ...extra];
@@ -6194,8 +6246,41 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     }
     return { ok: !problems.length, problems };
   }
+  function removeFeat(c, lib, name) {
+    const f = (c.feats || []).find((x) => x.name === name);
+    if (!f) return { character: c, reopened: null };
+    const next = clone5(c);
+    const same2 = (x) => x && (x.source === name || x.from === name || x.link === name || x.feature === name);
+    const tagOk = (x) => f.levelIndex != null ? x.levelIndex === f.levelIndex : f.origin ? x.origin === f.origin : true;
+    next.feats = next.feats.filter((x) => x !== next.feats.find((y) => y.name === name));
+    next.abilities.bonuses = (next.abilities.bonuses || []).filter((b) => !(b.source === name && tagOk(b)));
+    next.spells = (next.spells || []).filter((s) => !(s.from === name));
+    next.trackers = (next.trackers || []).filter((t) => !(same2(t) || t.auto && fold(t.label || "").startsWith(fold(name))));
+    next.pending = (next.pending || []).filter((p) => !(p.feature === name || fold(p.feature || "") === fold(featBase(name))) || p.kind === "feat");
+    if (next.featLists) delete next.featLists[name];
+    if (next.castAbility) delete next.castAbility[name];
+    const lv = f.levelIndex != null ? next.levels[f.levelIndex] : null;
+    if (lv?.choices?.feats) lv.choices.feats = lv.choices.feats.filter((x) => x !== name);
+    let reopened = null;
+    if (String(f.origin || "").startsWith("manual:")) {
+      if (next.origins) delete next.origins[f.origin];
+    } else if (lv) {
+      const cls = lv.cls, classLevel = classLevelAt(next, f.levelIndex);
+      let epic = false;
+      try {
+        epic = levelFeatures(next, lib, f.levelIndex).some((x) => /^epic boon$/i.test(bare(x.name)));
+      } catch {
+      }
+      reopened = newId4();
+      next.pending = [...next.pending, { id: reopened, kind: "feat", levelIndex: f.levelIndex, cls, classLevel, title: epic ? "Epic Boon or a feat" : "Ability Score Improvement or a feat", feature: epic ? "Epic Boon" : "Ability Score Improvement", text: "", suggest: epic ? void 0 : "Ability Score Improvement", categories: epic ? ["Epic Boon Feat", "General Feat", "Origin Feat"] : ["General Feat", "Origin Feat"] }];
+    } else if (f.origin === "background") {
+      reopened = newId4();
+      next.pending = [...next.pending, { id: reopened, kind: "feat", levelIndex: null, origin: "background", title: `${f.from || "Background"}: choose a feat`, feature: f.from || "Background", categories: ["Origin Feat"] }];
+    }
+    return { character: next, reopened };
+  }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/build.js
+  // lib/build.js
   var clone6 = (o) => JSON.parse(JSON.stringify(o));
   var newId5 = () => "b-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var WORDS4 = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
@@ -6559,7 +6644,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return next;
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/export.js
+  // lib/export.js
   var EXPORT_FORMAT = "elarun-character-export";
   var PLAYER_TYPES2 = ["class", "subclass", "species", "background", "feat", "spell", "item"];
   var SECRET = /token|secret|password|passphrase|^pat$|apikey|api_key/i;
@@ -6711,7 +6796,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return [...map.values()];
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/sync.js
+  // lib/sync.js
   var SYNC_FORMAT = "elarun-character-sync";
   var LOCAL_ONLY = ["legacy", "dmExport"];
   var utf8ToB64 = (s) => {
@@ -6975,7 +7060,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   }
   var fileId = (id) => String(id).replace(/[^A-Za-z0-9_-]+/g, "-");
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/modetext.js
+  // lib/modetext.js
   var AB = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
   var AB_RE = "Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma";
   var SKILL_NAMES = [
@@ -7099,7 +7184,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return out;
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/trackers.js
+  // lib/trackers.js
   var clone7 = (o) => JSON.parse(JSON.stringify(o));
   var newKey = () => "tk-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   var ok2 = (character, events = []) => ({ character, events });
@@ -7192,7 +7277,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return ok2(next);
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/reminders.js
+  // lib/reminders.js
   var WHEN = [["turn", "Start of my turn"], ["turnEnd", "End of my turn"], ["cast", "When I cast it"], ["always", "All through a battle"]];
   var OLD_WHEN = [["short", "On a short rest"], ["long", "On a long rest"]];
   var UNTIL = [["", "Keep it"], ["conc", "While I concentrate on it"], ["battle", "Until the battle ends"]];
@@ -7242,7 +7327,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   var removeReminder = (c, id) => withList(c, (l) => l.filter((x) => x.id !== id));
   var endBattleReminders = (c) => (c.reminders || []).some((r) => r.until === "battle") ? withList(c, (l) => l.filter((r) => r.until !== "battle")).character : c;
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/secret.js
+  // lib/secret.js
   var enc = new TextEncoder();
   var dec = new TextDecoder();
   var b64 = (u8) => {
@@ -7285,7 +7370,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     }
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/sharedlib.js
+  // lib/sharedlib.js
   var SHARED_FORMAT = "elarun-shared-library";
   var sharedPath = (folder) => `${folder || "sheet-data"}/library.enc.json`;
   async function pipe(bytes, stream) {
@@ -7308,7 +7393,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { entries: j.entries || [], exportedAt: j.exportedAt || f.exportedAt || null };
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/inbox.js
+  // lib/inbox.js
   var INBOX_FORMAT = "elarun-player-inbox";
   var KEEP = 50;
   async function pipe2(bytes, stream) {
@@ -7368,7 +7453,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { character: next, applied: todo, entries };
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/party.js
+  // lib/party.js
   var PARTY_FORMAT = "elarun-party-inventory";
   var newId8 = () => "pi-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var now2 = () => (/* @__PURE__ */ new Date()).toISOString();
@@ -7461,7 +7546,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return out.slice(0, 3) + "-" + out.slice(3);
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/migrate-old.js
+  // lib/migrate-old.js
   var AB2 = (name) => ABILITY_FROM_NAME[String(name).toLowerCase()];
   var byId = (list, id) => id === null || id === void 0 ? null : (list || []).find((x) => String(x.id) === String(id)) || null;
   function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
@@ -7699,7 +7784,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   var htmlText = (h) => String(h || "").replace(/<\/(p|div|h\d)>|<br\s*\/?>/gi, "\n").replace(/<li[^>]*>/gi, "\n\u2022 ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "\u2019").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   var splitList2 = (s) => String(s || "").split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/dice.js
+  // lib/dice.js
   function rollDie(sides) {
     const n2 = Math.max(1, Math.floor(+sides || 20));
     if (globalThis.crypto && crypto.getRandomValues) {
@@ -7738,7 +7823,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { total, parts: parts2 };
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/richtext.js
+  // lib/richtext.js
   var CONDITIONS = [
     "Blinded",
     "Charmed",
@@ -7985,7 +8070,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return escT(marked).replace(/\u0001(\d+)\u0002/g, (m, n2) => keep[+n2]).replace(/<(div|p)><br><\/\1>/g, "<br>").trim();
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/search.js
+  // lib/search.js
   var STOP = /* @__PURE__ */ new Set([
     "a",
     "an",
@@ -8182,7 +8267,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { search, suggest, size: docs.length };
   }
 
-  // ../../../../../home/user/chaotic-elarun/character-sheet/app/main.js
+  // app/main.js
   var CONDITIONS2 = ["Blinded", "Charmed", "Deafened", "Frightened", "Grappled", "Incapacitated", "Invisible", "Paralyzed", "Petrified", "Poisoned", "Prone", "Restrained", "Stunned", "Unconscious"];
   var state = { dm: false, lib: null, libInfo: null, chars: [], char: null, tab: (() => {
     try {
@@ -8725,18 +8810,18 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
         return null;
       }
     }).filter(Boolean);
-    const HOW = { companion: "acts on your turn (a Primal Companion Dodges unless you use a Bonus Action to command it)", familiar: "rolls its own Initiative and can\u2019t attack: it can Help, or deliver your touch spells", summon: "takes its turn right after yours: give it a command, or it Dodges" };
     const compRows = comps2.map((v) => {
-      const acts = (v.block?.sections || []).filter((x) => /^(actions|bonus actions)$/i.test(x.heading)).flatMap((x) => x.items.map((i) => i.name)).filter((n2) => !/^multiattack/i.test(n2)).slice(0, v.comp.kind === "familiar" ? 0 : 3);
-      return `<button type="button" class="rem dk-comp" data-act="tab" data-tab="sb" title="Open on the SB page"><span class="rw">\u{1F43E} ${esc(KINDS[v.comp.kind] || "Companion")}</span><b>${esc(v.name)}</b> ${HOW[v.comp.kind] || HOW.summon}${acts.length ? ` \xB7 <span class="muted">${esc(acts.join(", "))}</span>` : ""}</button>`;
+      const b = v.block || {}, ac = b.acValue ?? b.ac;
+      return `<button type="button" class="cchip dk-sb" data-act="dkComp" data-id="${esc(v.comp.id)}" title="Quick look at ${esc(v.name)}">\u{1F43E} ${esc(v.name)}${ac != null && ac !== "" ? ` <span class="dk-sbn">AC ${esc(ac)}</span>` : ""}${v.hpMax != null ? ` <span class="dk-sbn">HP ${v.hp ?? v.hpMax}/${v.hpMax}</span>` : ""}</button>`;
     }).join("");
-    const nRem = start.length + end.length + conds.filter((n2) => cs[n2]).length + comps2.length;
-    const head = `<div class="dk-head"><span class="dk-t">\u2694 Round ${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
-    ${min ? "" : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">\u27F3 Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
+    const nRem = start.length + end.length + conds.filter((n2) => cs[n2]).length;
+    const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">\u2694 ${min ? "R" : "Round "}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
+    ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">\u27F3 Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
     if (min) return head;
     return `${head}<div class="dk-ticks">${ticks}</div>
-    <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || (compRows ? "" : '<span class="small muted">Nothing</span>')}${compRows}</div>
+    ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ""}
+    <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || '<span class="small muted">Nothing</span>'}</div>
     <div class="dk-sec"><div class="dk-l">End of your turn</div>${list(end)}${condRows}${!end.length && !condRows ? '<span class="small muted">Nothing</span>' : ""}</div>
     ${all.length ? `<div class="dk-sec"><div class="dk-l">All battle</div>${list(all)}</div>` : ""}
     <button type="button" class="rem add" data-act="remAdd" data-when="turn">+ \u{1F514} Reminder</button>`;
@@ -8757,6 +8842,74 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     }
     el.classList.toggle("min", !!lsGet("dockMin", false));
     el.innerHTML = battleDockHtml();
+  }
+  function setupToTop() {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "to-top";
+    btn.hidden = true;
+    btn.textContent = "\u2191";
+    btn.setAttribute("aria-label", "Back to the top");
+    document.body.appendChild(btn);
+    let target = null;
+    const place = () => {
+      if (!target) {
+        btn.hidden = true;
+        return;
+      }
+      const win = target === window, st = win ? window.scrollY : target.scrollTop;
+      if (st < 400) {
+        btn.hidden = true;
+        return;
+      }
+      const r = win ? { left: 0, bottom: innerHeight } : target.getBoundingClientRect();
+      const dock = $("#battleDock"), dt = dock ? dock.getBoundingClientRect().top : innerHeight;
+      const floor = Math.min(r.bottom, innerHeight - (window.innerWidth < 900 || win ? 62 : 0), dt);
+      btn.style.left = Math.max(8, r.left + 10) + "px";
+      btn.style.top = Math.max(60, floor - 52) + "px";
+      btn.hidden = false;
+    };
+    document.addEventListener("scroll", (e) => {
+      const t = e.target === document || e.target === document.documentElement ? window : e.target;
+      if (t !== window && !(t.matches && t.matches(".main > .col"))) return;
+      target = t;
+      place();
+    }, { capture: true, passive: true });
+    window.addEventListener("resize", place);
+    btn.addEventListener("click", () => {
+      const t = target;
+      btn.hidden = true;
+      if (t) (t === window ? window : t).scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+  function compTurnNote(v) {
+    const k = v.comp.kind, from = fold([v.comp.ref?.feature, v.comp.ref?.entryName, v.comp.spell].filter(Boolean).join(" "));
+    if (k === "familiar") return "A familiar rolls its own Initiative and acts on its own turn. It can\u2019t attack, but can take other actions; it can deliver your touch spells.";
+    if (/primal companion/.test(from)) return "Primal Companion: it acts during your turn and takes the Dodge action unless you take a Bonus Action to command it to take another action.";
+    if (k === "summon") return "Summoned by a spell: it usually shares your Initiative count and takes its turn right after yours, obeying your commands. See the spell for the details.";
+    return "How and when it acts is set by the feature or spell it comes from: check that text.";
+  }
+  async function compQuickLook(id) {
+    const comp = (CL().companions || []).find((x) => x.id === id);
+    if (!comp) return;
+    let v;
+    try {
+      v = sbEdited(companionView(CL(), LB(), D, comp));
+    } catch {
+      return;
+    }
+    const b = v.block || {}, ac = b.acValue ?? b.ac;
+    const stats = [ac != null && ac !== "" ? `<b>AC</b> ${esc(ac)}` : "", v.hpMax != null ? `<b>HP</b> ${v.hp ?? v.hpMax}/${v.hpMax}` : b.hp ? `<b>HP</b> ${esc(b.hp)}` : "", b.speed ? `<b>Speed</b> ${esc(b.speed)}` : ""].filter(Boolean).join(" \xB7 ");
+    await ask(
+      `${v.name}`,
+      `<p class="small muted">${esc(KINDS[comp.kind] || "Companion")}${comp.spell ? " \xB7 " + esc(comp.spell) : ""}</p>${stats ? `<p>${stats}</p>` : ""}<p class="small">${esc(compTurnNote(v))}</p>${v.missing ? '<p class="banner">Its stat block isn\u2019t in your library.</p>' : compBlockHtml(v)}`,
+      [{ label: "Open on the SB page", value: "sb" }, { label: "Close", value: null, kind: "primary" }]
+    ).then((r) => {
+      if (r === "sb") {
+        state.tab = "sb";
+        render();
+      }
+    });
   }
   async function setPlay(patch, keys) {
     const next = JSON.parse(JSON.stringify(CL()));
@@ -10072,9 +10225,20 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ].join("");
     const icon = "";
     const ga = r.kind === "weapon" && r.attackKey ? D.attacks.find((x) => x.key === r.attackKey) : null, grip = ga?.gripChoice ? gripBtn(ga) : "";
-    const name = `${icon}<span class="nm">${esc(r.name)}</span> ${r.kind === "spell" ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === "Cantrip" ? 0 : parseInt(r.tag, 10) || 0] || "var(--accent)"}">${esc(r.tag)}</span>` : ""}${tags}${uses}${grip}`;
+    const rar = r.kind === "item" || r.kind === "weapon" ? itemRarClass(r.itemId || r.attackKey) : "";
+    const name = `${icon}<span class="nm${rar ? " " + rar : ""}">${esc(r.name)}</span> ${r.kind === "spell" ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === "Cantrip" ? 0 : parseInt(r.tag, 10) || 0] || "var(--accent)"}">${esc(r.tag)}</span>` : ""}${tags}${uses}${grip}`;
     const pins = `<button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" title="${r.starred ? "Unstar" : "Star: list first"}">\u2605</button><button class="qpin" data-act="aQuick" data-key="${k}" aria-pressed="${!!r.quick}" title="${r.quick ? "Remove from Quick ref" : "Add to Quick ref"}"><i></i></button>`;
     return { k, hit, eff, btns, name, pins };
+  }
+  var rarMemo = { lib: null, t: null };
+  function itemRarClass(itemId) {
+    const it = itemId && (CL()?.inventory || []).find((x) => x.id === itemId);
+    if (!it) return "";
+    const lib = LB();
+    if (rarMemo.lib !== lib) rarMemo = { lib, t: equipmentTables(lib) };
+    const r = resolveItem(lib, rarMemo.t, it);
+    const k = String(it.rarity || r.magic?.rarity || "").toLowerCase().replace(/varies.*/, "").replace(/[^a-z]/g, "");
+    return k ? "rar-" + k : "";
   }
   function actionRowHtml(r, hide = /* @__PURE__ */ new Set()) {
     const x = actionCells(r);
@@ -10794,7 +10958,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         name: f.name + (e || f.text ? "" : " (not in database)"),
         level: f.levelIndex != null ? f.levelIndex + 1 : null,
         src: hand ? "By hand" : f.origin ? cap12(f.origin) : f.from || "Feat",
-        remove: hand && !c.locked ? f.name : "",
+        remove: !c.locked ? f.name : "",
         text: e ? [e.text, ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join("\n") : f.text ? `${f.name}. ${f.text}` : ""
       };
     });
@@ -11246,6 +11410,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return renderDock();
       case "dockTurn":
         return nextTurn();
+      case "dkComp":
+        return compQuickLook(el.dataset.id);
       case "condSaveSet":
         return condSaveSet(el.dataset.name);
       case "condSave":
@@ -11436,10 +11602,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return changeFeatureOption(el.dataset.f, el.dataset.t, el.dataset.cls);
       case "ftRemove": {
         const n2 = el.dataset.name;
-        if (await ask(`Remove ${n2}?`, `<p>Takes away ${esc(n2)} and what it gave: ability increases, proficiencies, spells and its uses.</p>`, [{ label: "Cancel", value: null }, { label: "Remove", value: "ok", kind: "danger" }]) !== "ok") return;
+        const f = (CL().feats || []).find((x) => x.name === n2);
+        if (!f) return;
+        const hand = String(f.origin || "").startsWith("manual:");
+        const where = f.levelIndex != null ? `the feat choice at level ${f.levelIndex + 1} opens again, so you can pick another feat or the ability increase` : f.origin === "background" ? "your background\u2019s feat choice opens again, so you can pick another" : "";
+        if (await ask(`Remove ${n2}?`, `<p>Takes away ${esc(n2)} and what it gave: ability increases, spells and its uses${hand ? " and proficiencies" : ""}.${where ? ` Then ${where}.` : ""}</p>${hand ? "" : '<p class="small muted">Proficiencies it gave stay, as they may come from elsewhere too: change them in Proficiencies if needed.</p>'}<p class="small muted">Undo brings it back.</p>`, [{ label: "Cancel", value: null }, { label: "Remove", value: "ok", kind: "danger" }]) !== "ok") return;
         state.side = null;
-        await apply({ character: removeHandFeat(CL(), n2) }, { snapshot: `Before removing ${n2}` });
-        return toast(`Removed ${n2}`);
+        if (hand) {
+          await apply({ character: removeHandFeat(CL(), n2) }, { snapshot: `Before removing ${n2}` });
+          return toast(`Removed ${n2}`);
+        }
+        const r = removeFeat(CL(), LB(), n2);
+        await apply({ character: r.character }, { snapshot: `Before removing ${n2}` });
+        toast(`Removed ${n2}`);
+        if (r.reopened) await resolvePending(r.reopened);
+        return;
       }
       case "logF":
         state.logF = el.dataset.k;
@@ -13359,12 +13536,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         it.custom ? "Your own item (not in the database)" : ""
       ].filter(Boolean);
       const potion = r.magic && potionHealing(lib, it);
-      const rar = String(r.magic?.rarity || it.rarity || "").toLowerCase().replace(/[^a-z]/g, "").replace(/varies.*/, "");
+      const rar = String(it.rarity || r.magic?.rarity || "").toLowerCase().replace(/[^a-z]/g, "").replace(/varies.*/, "");
       const type = it.base || r.rec?.name || r.magic?.type || it.type || { weapon: "Weapon", armor: "Armour", shield: "Shield", gear: "Gear", magic: "Magic item" }[r.kind] || "Gear";
       const effect = r.kind === "weapon" && r.rec ? `${r.rec.damage}${r.bonus ? plus(r.bonus) : ""} ${r.rec.damageType}` : r.kind === "armor" && r.rec ? `AC ${r.rec.base + (r.bonus || 0)}${r.rec.dexCap ? " + Dex" + (Number.isFinite(r.rec.dexCap) ? ` (max ${r.rec.dexCap})` : "") : ""}` : r.kind === "shield" ? `+${(r.rec?.base || 2) + (r.bonus || 0)} AC` : potion ? `Heals ${potion}` : "\u2014";
       const sub = [r.magic?.type && type !== r.magic.type ? r.magic.type : r.rec?.category ? `${r.rec.category}${r.kind === "weapon" ? r.rec.ranged ? " ranged" : " melee" : ""}` : "", charge ? `${charge.left}/${charge.max} charges` : ""].filter(Boolean).join(" \xB7 ");
       return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? "on" : ""}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? " sel" : ""}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? "\u2713" : ""}</button>` : true ? `<button class="it-sq${it.equipped ? " on" : ""}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? "Equipped: tap to unequip" : "Tap to equip"}"></button>` : '<span class="it-sq none"></span>'}
-      <span class="nm"><b class="rar-${rar || "none"}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? " on" : ""}" title="${it.attuned ? "Attuned" : "Needs attunement"}">\u25B2</span>` : ""}</b>${it.qty > 1 ? ` <span class="num qty">\xD7 ${it.qty}</span>` : ""}<span class="sub">${esc(sub)}${r.magic?.rarity || it.rarity ? ` <span class="rar rar-${rar}">${esc(r.magic?.rarity || it.rarity)}</span>` : ""}</span></span>
+      <span class="nm"><b class="rar-${rar || "none"}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? " on" : ""}" title="${it.attuned ? "Attuned" : "Needs attunement"}">\u25B2</span>` : ""}</b>${it.qty > 1 ? ` <span class="num qty">\xD7 ${it.qty}</span>` : ""}<span class="sub">${esc(sub)}${it.rarity || r.magic?.rarity ? ` <span class="rar rar-${rar}">${esc(it.rarity || r.magic?.rarity)}</span>` : ""}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
       <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join("")}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ""}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ""}
       <div class="row wrap">
@@ -13375,7 +13552,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         <button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itParty" data-id="${esc(it.id)}">\u2192 Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
     };
     const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
-    const rank = ({ it, r }) => RANK[String(r.magic?.rarity || it.rarity || "").toLowerCase().replace(/[^a-z]/g, "").replace(/varies.*/, "")] || 0;
+    const rank = ({ it, r }) => RANK[String(it.rarity || r.magic?.rarity || "").toLowerCase().replace(/[^a-z]/g, "").replace(/varies.*/, "")] || 0;
     const sorted = [...items].sort((a, b) => rank(b) - rank(a) || a.it.name.localeCompare(b.it.name));
     const att = D.attune, carry = D.carry;
     const status = !lsGet("carry", false) ? "" : `<p class="small ${carry.over ? "warn-text" : "muted"}">Carrying ${carry.total} lb of ${carry.capacity} lb${carry.coins ? ` (coins ${Math.round(carry.coins / 50 * 10) / 10} lb)` : ""}${carry.over ? ": over your carrying capacity" : ""}</p>`;
@@ -13387,7 +13564,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${items.length ? `<div class="it-head"><span></span><span>Name${cwHandle("it", "nm")}</span><span>Type${cwHandle("it", "ty")}</span><span>Effect${cwHandle("it", "ef")}</span></div>${sorted.map(line).join("")}` : '<p class="muted">Nothing yet.</p>'}</div>`;
     const needs = items.filter((x) => x.r.needsAttunement), on = needs.filter((x) => x.it.attuned), off = needs.filter((x) => !x.it.attuned);
     const full = on.length >= att.limit;
-    const rarCls = ({ it, r }) => "rar-" + (String(r.magic?.rarity || it.rarity || "").toLowerCase().replace(/[^a-z]/g, "").replace(/varies.*/, "") || "none");
+    const rarCls = ({ it, r }) => "rar-" + (String(it.rarity || r.magic?.rarity || "").toLowerCase().replace(/[^a-z]/g, "").replace(/varies.*/, "") || "none");
     const attType = ({ it, r }) => r.magic?.type || it.type || it.base || r.rec?.name || "Wondrous item";
     const empty = Math.max(0, att.limit - on.length);
     const tile = (x) => `<button class="att-tile" data-act="attOpen" data-id="${esc(x.it.id)}"><b class="${rarCls(x)}">${esc(x.it.name)}</b><span>${esc(attType(x))}</span></button>`;
@@ -13419,7 +13596,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const lib = LB(), tables = equipmentTables(lib), items = liveItems(state.party);
     const rarOf = (it) => {
       const r = resolveItem(lib, tables, { name: it.name, entry: it.entry });
-      return String(r.magic?.rarity || it.rarity || "");
+      return String(it.rarity || r.magic?.rarity || "");
     };
     const rk = (x) => String(x).toLowerCase().replace(/[^a-z]/g, "").replace(/varies.*/, "");
     const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
@@ -15723,6 +15900,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     state.char = state.chars.find((c) => c.id === last) || state.chars[0] || null;
     state.savedAt = state.char?.savedAt || null;
     document.addEventListener("click", onClick);
+    setupToTop();
     document.addEventListener("pointerdown", onOutside, true);
     document.addEventListener("pointerdown", onSplitDown);
     document.addEventListener("pointerdown", onColDown);
@@ -15944,7 +16122,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 49;
+  var BUILD = 50;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

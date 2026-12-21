@@ -2930,6 +2930,13 @@ async function sheetVersionDialog() {
 function updateReadyToast(version) {
   toast(`Sheet v${+version} is ready: it opens next time. <button class="sm" data-act="reloadSheet">Use it now</button>`, '', 9000, true);
 }
+/** A DM action that writes to GitHub, on a device without sync set up: say why, and offer to set it up. */
+async function needSyncDialog(what) {
+  const go = await ask('GitHub sync needed', `<p>To ${esc(what)}, this device writes to your party's GitHub repository, so it needs GitHub sync set up with your access token. Players don't need a token to read; you do to write.</p><p class="small muted">Menu → Sync with GitHub. Once it's on, this works straight away.</p>`,
+    [{ label: 'Not now', value: false }, { label: 'Set up sync', value: true, kind: 'primary' }]);
+  if (go) return syncSettingsDialog();
+}
+
 async function openMenu() {
   const v = await ask('Menu', `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} · character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ''}${spacingHtml()}<div class="menu-list">
     <button type="button" data-m="characters">Characters</button>
@@ -2946,8 +2953,8 @@ async function openMenu() {
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
-    <button type="button" data-m="send" ${state.sync?.token && state.chars.length ? '' : 'disabled'}>Send to a player… <span class="muted small">(items, gold, a note, library entries)</span></button>
-    <button type="button" data-m="libPublish" ${state.lib && state.sync?.token ? '' : 'disabled'}>Publish library to GitHub <span class="muted small">(encrypted, for every player)</span></button>
+    <button type="button" data-m="send" ${state.chars.length ? '' : 'disabled'}>Send to a player… <span class="muted small">(${state.sync?.token ? 'items, gold, a note, library entries' : 'needs GitHub sync: tap to set it up'})</span></button>
+    <button type="button" data-m="libPublish" ${state.lib ? '' : 'disabled'}>Publish library to GitHub <span class="muted small">(${state.sync?.token ? 'encrypted, for every player' : 'needs GitHub sync: tap to set it up'})</span></button>
     <button type="button" data-m="booksPw">Books password <span class="muted small">(${state.booksPwSet ? 'set: locks which books players can use' : 'not set'})</span></button>
     <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>` : ''}
     <button type="button" data-m="carry">Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'} <span class="muted small">(show weight carried on Items)</span></button>
@@ -2983,6 +2990,7 @@ async function openMenu() {
   if (v === 'history') return openHistory();
   if (v === 'sources') return sourcesDialog();
   if (v === 'booksPw') return booksPasswordDialog();
+  if (['send', 'libPublish'].includes(v) && !state.sync?.token) return needSyncDialog(v === 'send' ? 'send things to players' : 'publish the library');
   if (v === 'send') return sendToPlayerDialog();
   if (v === 'libGet') return checkSharedLibrary({ ask: true });
   if (v === 'libPublish') return publishSharedLibrary();

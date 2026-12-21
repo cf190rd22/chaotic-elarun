@@ -428,6 +428,7 @@ function ovHtml(x) {
   return `<div class="ov-lab">${esc(x.label)}</div>
     <div class="ov-name"><span>${esc(x.name)}</span>${x.icons || ''}</div>
     ${x.meta ? `<div class="ov-meta">${esc(x.meta)}</div>` : ''}
+    ${x.cards || ''}
     ${x.top ? `<div class="ov-chips">${x.top}</div>` : ''}
     ${x.chips ? `<div class="ov-chips">${x.chips}</div>` : ''}
     ${x.use || ''}
@@ -558,18 +559,26 @@ function remindNow(title, list, ms = 9000) {
   if (!list.length) return;
   toast(`<b>🔔 ${esc(title)}</b><ul class="rem-toast">${list.map((r) => `<li>${r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</li>`).join('')}</ul>`, 'rem', ms, true);
 }
-const higherLevelsHtml = (s, text) => text ? `<div class="feat-desc ov-hl"><details open><summary>At Higher Levels:&nbsp;${inlineFmt(s.level === 0 ? 'Cantrip Upgrade' : 'Using a Higher-Level Spell Slot')}</summary><div class="det-body"><p class="fd-p">${inlineFmt(text, descCtx())}</p></div></details></div>` : '';
+/** As your database shows it: a quiet box, "At Higher Levels." then the text. */
+const higherLevelsHtml = (s, text) => text ? `<div class="ov-hl2"><i>${s.level === 0 ? 'Cantrip Upgrade' : 'At Higher Levels'}.</i> ${inlineFmt(text, descCtx())}</div>` : '';
 /* A spell's area (2024 shapes), as a small symbol and size: rows show "◯ 20 ft", the panel the full words. */
+// Your database's own area icons (filled, as in its spell pages).
 const AREA_SVG = {
-  Sphere: '<circle cx="8" cy="8" r="6"/><ellipse cx="8" cy="8" rx="6" ry="2.2" opacity=".6"/>',
-  Cube: '<path d="M3 5.5 8 3l5 2.5v6L8 14l-5-2.5z"/><path d="M3 5.5 8 8l5-2.5M8 8v6" opacity=".6"/>',
-  Cone: '<path d="M2 8 14 3v10z"/><path d="M14 3a2 5 0 0 1 0 10" opacity=".6"/>',
-  Cylinder: '<ellipse cx="8" cy="4" rx="5" ry="1.8"/><path d="M3 4v8a5 1.8 0 0 0 10 0V4"/>',
-  Line: '<path d="M1.5 6.5h13v3h-13z"/>',
-  Emanation: '<circle cx="8" cy="8" r="2" fill="currentColor"/><circle cx="8" cy="8" r="6" stroke-dasharray="2 1.6"/>',
+  Sphere: '<circle cx="12" cy="12" r="10" fill="currentColor"/><circle cx="8.5" cy="8.5" r="3.2" fill="#fff" opacity=".35"/>',
+  Cone: '<path d="M2 12 L21 3.5 Q24.5 12 21 20.5 Z" fill="currentColor"/><path d="M21 3.5 Q24.5 12 21 20.5 Q18.5 12 21 3.5Z" fill="#fff" opacity=".3"/>',
+  Cube: '<path d="M12 2 21 6.8 12 11.6 3 6.8Z" fill="currentColor" opacity=".75"/><path d="M3 6.8 12 11.6V22L3 17.2Z" fill="currentColor"/><path d="M21 6.8 12 11.6V22L21 17.2Z" fill="currentColor" opacity=".55"/>',
+  Cylinder: '<path d="M3.5 5.5V18.5A8.5 3.3 0 0 0 20.5 18.5V5.5Z" fill="currentColor"/><ellipse cx="12" cy="5.5" rx="8.5" ry="3.3" fill="currentColor"/><ellipse cx="12" cy="5.5" rx="8.5" ry="3.3" fill="#fff" opacity=".35"/>',
+  Line: '<path d="M1.5 9H17V5L23 12 17 19V15H1.5Z" fill="currentColor"/>',
+  Emanation: '<circle cx="12" cy="12" r="10.5" fill="currentColor" opacity=".3"/><circle cx="12" cy="12" r="7" fill="currentColor" opacity=".55"/><circle cx="12" cy="12" r="3.3" fill="currentColor"/>',
+  Wall: '<rect x="1.5" y="5" width="21" height="14" rx="1" fill="currentColor"/><path d="M1.5 12H22.5M8 5V12M16 5V12M12 12V19M5 12V19M19 12V19" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/>',
 };
-const areaIcon = (shape) => `<svg class="area-ic" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">${AREA_SVG[shape] || ''}</svg>`;
-const areaHtml = (a, full = false) => a ? `<span class="area" title="${esc(a.label)}">${areaIcon(a.shape)}${esc(full ? a.label : a.short)}</span>` : '';
+const areaIcon = (shape) => `<svg class="area-ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">${AREA_SVG[shape] || ''}</svg>`;
+const areaHtml = (a, full = false) => a ? `<span class="area${full ? ' full' : ''}" title="${esc(a.label)}">${areaIcon(a.shape)}${esc(full ? a.label : a.short)}</span>` : '';
+/** As your database's spell page: "3rd-Level Evocation" / "Evocation Cantrip", then the book. */
+const spellMeta = (school, lv, src) => [lv === 0 ? `${school || ''} Cantrip`.trim() : `${ordinal(lv)}-Level${school ? ' ' + school : ''}`, src].filter(Boolean).join(' · ');
+/** Its four boxes: Casting Time, Range / Area, Components, Duration. */
+const spellCards = (f, text) => { const card = (k, v) => v ? `<div class="ov-card"><div class="k">${k}</div><div class="v">${v}</div></div>` : ''; const a = A.spellArea(text, f);
+  return `<div class="ov-cards">${card('Casting Time', esc(f['Casting Time'] || '–'))}${card('Range / Area', esc(f.Range || '–') + (a ? `<div>${areaHtml(a, true)}</div>` : ''))}${card('Components', esc(f.Components || '–'))}${card('Duration', esc(f.Duration || '–'))}</div>`; };
 const rangeShort = (r) => String(r || '').replace(/\s*\(([^)]+)\)/, ', $1').replace(/(\d) feet\b/g, '$1 ft');
 /** A spell, as the old sheet's spell panel. */
 function spellDetail(i) {
@@ -581,8 +590,8 @@ function spellDetail(i) {
   const top = [hit?.save ? ovChip('Save DC', `${hit.dc ?? ''} ${esc(hit.save)}`, 'char blue') : '',
     hit?.attack != null ? `<button class="ov-chip char amber" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}" title="Roll a spell attack"><span class="k">Spell Atk</span><span class="v">${sign(hit.attack)}</span></button>` : ''].join('');
   const hitTxt = !hit ? '' : hit.attack != null ? `${sign(hit.attack)} to hit` : `DC ${hit.dc ?? '?'} ${esc(hit.save)}`;
-  const chips = [ovChip('Casting Time', esc(f['Casting Time'] || '')), ovChip('Range', esc(f.Range || '')), ovChip('Area', areaHtml(A.spellArea(e.text), true)), ovChip('Components', esc(f.Components || '')), ovChip('Duration', esc(f.Duration || '')),
-    hitTxt ? ovChip('Hit / DC', hitTxt, 'half') : '', r && r.effects.length ? ovChip('Effect', effectChip(r, hit), 'half') : ''].join('');
+  // Save DC / Spell Atk are in the boxes above, so no Hit / DC box repeating them.
+  const chips = [!top && hitTxt ? ovChip('Hit / DC', hitTxt, 'half') : '', r && r.effects.length ? ovChip('Effect', effectChip(r, hit), 'half') : ''].join('');
   const icons = (s.concentration ? '<span class="ov-ic" title="Concentration">C</span>' : '') + (s.ritual ? '<span class="ov-ic" title="Ritual">R</span>' : '');
   const tags = [s.always ? 'Always prepared' : s.level > 0 && !s.prepared && slots ? 'Not prepared' : '', s.single ? `Once per ${s.single.reset === 'short' ? 'short' : 'long'} rest${s.single.used ? ' · used' : ''}` : '', s.free ? `Free cast${s.free.used ? ' used' : ''}` : '', s.from ? s.from : ''].filter(Boolean);
   const extra = higherLevelsHtml(s, f['At Higher Levels'])
@@ -593,7 +602,7 @@ function spellDetail(i) {
   const once = s.single || (!slots && s.free) ? (s.single || s.free) : null, spent = once && once.used;
   const castBtn = `<button type="button" class="ov-cast primary" data-act="cast" data-i="${s.index}" ${spent ? 'disabled' : ''}>${spent ? 'Used: back on a rest' : `✦ Cast ${esc(s.name)}`}${!spent && s.level > 0 && slots ? ` <span class="small">(level ${s.level}+ slot)</span>` : ''}</button>`;
   const buttons = `${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
-  return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: [f.School || f.school, s.level === 0 ? 'Cantrip' : `${ordinal(s.level)} level`].filter(Boolean).join(' · '), top, chips, use: castBtn, notesKey: 'sp:' + fold(s.name),
+  return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: spellMeta(f.School || f.school, s.level, e.source), cards: spellCards(f, e.text), top, chips, use: castBtn, notesKey: 'sp:' + fold(s.name),
     desc: e.text ? renderDesc(e.text, descCtx()) : (s.notes ? renderDesc(s.notes, descCtx()) : '<p class="muted">Not in your database.</p>'), extra, buttons }) };
 }
 /** The list a feat's spell may be swapped within ("Spell Change", Magic Initiate): null if it isn't a feat's spell. */
@@ -694,10 +703,10 @@ function detailContent(s) {
     if (e.type === 'spell') {
       // A spell from the database (Show all, search): the same boxes as a spell on the sheet.
       const f = e.fields || {}, lv = parseInt(f.Level, 10) || 0;
-      const chips = [ovChip('Casting Time', esc(f['Casting Time'] || '')), ovChip('Range', esc(f.Range || '')), ovChip('Area', areaHtml(A.spellArea(e.text), true)), ovChip('Components', esc(f.Components || '')), ovChip('Duration', esc(f.Duration || ''))].join('');
+      const chips = '';
       const icons = (/concentration/i.test(f.Duration || '') ? '<span class="ov-ic" title="Concentration">C</span>' : '') + (/ritual|^yes$/i.test(`${f['Casting Time'] || ''} ${f.Ritual || ''}`) ? '<span class="ov-ic" title="Ritual">R</span>' : '');
-      const extra = (f.Classes ? `<p class="small muted">Classes: ${esc(f.Classes)}</p>` : '') + higherLevelsHtml({ level: lv }, f['At Higher Levels']);
-      return { label: 'Spell', title: e.name, html: ovHtml({ label: 'Spell', name: e.name, icons, meta: [f.School, lv === 0 ? 'Cantrip' : `${ordinal(lv)} level`].filter(Boolean).join(' · '), chips, tag: 'Spell', src: e.source || '', notesKey: 'lib:' + e.id,
+      const extra = higherLevelsHtml({ level: lv }, f['At Higher Levels']);
+      return { label: 'Spell', title: e.name, html: ovHtml({ label: 'Spell', name: e.name, icons, meta: spellMeta(f.School, lv, e.source), cards: spellCards(f, e.text), chips, notesKey: 'lib:' + e.id,
         desc: e.text ? renderDesc(e.text, descCtx()) : '<p class="muted">No text.</p>', extra }) };
     }
     return { label: cap1(e.type), title: e.name, html: ovHtml({ label: cap1(e.type), name: e.name, tag: cap1(e.type), src: e.source || '', notesKey: 'lib:' + e.id,
@@ -1730,7 +1739,7 @@ function spellsHtml() {
       s.missing ? '<span class="tag miss">not in database</span>' : '',
       conc && conc.spell === s.name ? '<span class="tag c">concentrating</span>' : '',
     ].join('');
-    const range = rangeShort(f.Range), area = A.spellArea(e.text);
+    const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     const fieldList = ['Casting Time', 'Range', 'Components', 'Duration', 'School'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
     const fromItem = !slots && s.level > 0;
     return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}" data-name="${esc(fold(s.name))}"><summary>
@@ -1748,7 +1757,7 @@ function spellsHtml() {
   const availRow = (a) => {
     const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = A.spellHit(e, cast), eco = A.economyOf('', f['Casting Time']);
     const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}</span>` : '<span class="muted">—</span>';
-    const range = rangeShort(f.Range), area = A.spellArea(e.text);
+    const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <button class="lv add${a.full ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? 'prepared spells are' : 'cantrips are'} full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.full ? '⇄' : '+'}</button>
       <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || '') ? '<span class="tag c" title="Concentration">C</span>' : ''}${/ritual/i.test(f['Casting Time'] || '') || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ''}<span class="src">${esc(a.cls)} list</span></span>

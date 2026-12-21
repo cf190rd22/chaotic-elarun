@@ -1579,3 +1579,11 @@ body.in-battle #main{padding-bottom:120px}
 .ov-cast[disabled] { opacity: .55; }
 .ov-chip .area { display: inline; white-space: normal; }
 .ov-chip .area .area-ic { margin-right: 4px; }
+/* A spell's panel, as your database's: four boxes (Casting Time, Range / Area, Components, Duration). */
+.ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 4px 0 10px; }
+.ov-card { border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; background: var(--bg); }
+.ov-card .k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+.ov-card .v { font-size: 14px; line-height: 1.35; color: var(--text); }
+.area.full { margin: 4px 0 0; font-weight: 600; white-space: normal; }
+.area.full .area-ic { width: 1.25em; height: 1.25em; }
+.ov-hl2 { margin: 10px 0; padding: 10px 14px; border-left: 4px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--panel-2); line-height: 1.5; }

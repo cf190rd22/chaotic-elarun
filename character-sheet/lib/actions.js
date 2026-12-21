@@ -76,32 +76,19 @@ export function spellHit(entry, cast) {
 }
 
 /**
- * A spell's area of effect (2024 rules: Cone, Cube, Cylinder, Emanation, Line, Sphere), read from its text, since
- * the database gives Range but not the area: { shape, size, h?, w?, short, label } or null. The first one named wins.
+ * A spell's area of effect, read exactly as your database reads it (its spellArea): the Range field, then the
+ * Damage/Effect field, then the text; the first "<n>-foot[ radius|long|wide…] <Shape>" wins, else a bare shape word.
+ * { shape: 'Sphere', size: '20-ft radius', label: '20-ft radius Sphere', short: '20 ft' } or null.
  */
-const AREA_RES = [
-  ['Cylinder', /(\d+)-foot-radius,\s*(\d+)-foot[- ](?:high|tall)\s+Cylinder/, (m) => ({ size: +m[1], h: +m[2] })],
-  ['Cylinder', /(\d+)-foot[- ](?:high|tall),\s*(\d+)-foot-radius\s+Cylinder/, (m) => ({ size: +m[2], h: +m[1] })],
-  ['Cylinder', /Cylinder that is (\d+) feet (?:high|tall) with an? (\d+)-foot radius/, (m) => ({ size: +m[2], h: +m[1] })],
-  ['Line', /(\d+)-foot[- ]long,\s*(\d+)-foot[- ]wide\s+Line/, (m) => ({ size: +m[1], w: +m[2] })],
-  ['Line', /(\d+)-foot[- ]wide,\s*(\d+)-foot[- ]long\s+Line/, (m) => ({ size: +m[2], w: +m[1] })],
-  ['Line', /\bLine of [\w\s]{1,30}? (\d+) feet long and (\d+) feet wide/, (m) => ({ size: +m[1], w: +m[2] })],
-  ['Sphere', /(\d+)-foot-radius\s+Sphere/, (m) => ({ size: +m[1] })],
-  ['Cube', /(\d+)-foot\s+Cube/, (m) => ({ size: +m[1] })],
-  ['Cube', /\bCube (?:that can be [^.]*?as large as|up to) (\d+) feet/, (m) => ({ size: +m[1], upTo: true })],
-  ['Cone', /(\d+)-foot\s+Cone/, (m) => ({ size: +m[1] })],
-  ['Emanation', /(\d+)-foot\s+Emanation/, (m) => ({ size: +m[1] })],
-];
-export function spellArea(text) {
-  const t = String(text || '');
-  let best = null;
-  for (const [shape, re, f] of AREA_RES) { const m = re.exec(t); if (m && (!best || m.index < best.at)) best = { at: m.index, shape, ...f(m) }; }
-  if (!best) return null;
-  const { shape, size, h, w, upTo } = best;
-  const short = (upTo ? '≤' : '') + (shape === 'Line' ? `${size}×${w} ft` : `${size} ft`);
-  const label = `${shape} · ${upTo ? 'up to ' : ''}` + (shape === 'Sphere' ? `${size} ft radius` : shape === 'Cylinder' ? `${size} ft radius, ${h} ft high`
-    : shape === 'Line' ? `${size} ft long, ${w} ft wide` : shape === 'Cube' ? `${size} ft each side` : `${size} ft`);
-  return { shape, size, ...(h ? { h } : {}), ...(w ? { w } : {}), short, label };
+export function spellArea(text, fields = {}) {
+  const hay = (fields.Range || '') + ' ' + (fields['Damage/Effect'] || '') + ' ' + String(text || '');
+  let shape = null, size = '';
+  let m = /(\d+)(?:-foot|-ft\.?|\s*ft\.?|\s*feet)((?:[- ](?:radius|long|wide|tall|high|diameter|square|thick))*)\s+(sphere|cone|cube|cylinder|line|emanation|wall)\b/i.exec(hay);
+  if (m) { size = `${m[1]}-ft${m[2] ? m[2].replace(/^[- ]/, ' ').replace(/-/g, ' ') : ''}`; shape = m[3]; }
+  else { m = /\b(Sphere|Cone|Cube|Cylinder|Line|Emanation|Wall)\b/.exec(hay); if (m) shape = m[1]; }
+  if (!shape) return null;
+  shape = shape.charAt(0).toUpperCase() + shape.slice(1).toLowerCase();
+  return { shape, size, label: `${size ? size + ' ' : ''}${shape}`, short: size.replace(/-ft\b/, ' ft') };
 }
 export const comps = (s) => String(s || '').split(/\s*,\s*/).map((x) => x.trim().charAt(0).toUpperCase()).filter((x) => /[VSM]/.test(x)).join(' ');
 const keyOf = (kind, name) => `${kind}:${fold(name).replace(/[^a-z0-9]+/g, '-')}`;
@@ -221,7 +208,7 @@ export function actionRows(c, lib, d) {
     const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
     const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), c.play?.dmgPick);
     add({ key: keyOf('s', s.name), kind: 'spell', tag: ORD[s.level] || `L${s.level}`, name: s.name, group: economyOf('', f['Casting Time']) || 'action',
-      range: f.Range || '', area: spellArea(e.text), hit: spellHit(e, cast), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
+      range: f.Range || '', area: spellArea(e.text, f), hit: spellHit(e, cast), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
       conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'free', used: !!s.free.used } : s.single ? { label: '1×', used: !!s.single.used } : null, missing: s.missing });
   }
 

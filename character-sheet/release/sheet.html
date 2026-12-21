@@ -47,6 +47,7 @@ button.ok { color: var(--ok); border-color: var(--ok); }
 button:disabled { opacity: .45; cursor: default; }
 button.icon { min-width: 40px; padding: 4px 8px; font-size: 20px; line-height: 1; }
 input, select, textarea { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-height: 40px; }
+input[type="checkbox"], input[type="radio"] { min-height: 0; padding: 0; }
 /* Dropdowns as the old sheet: flat, the panel colour, a small chevron */
 select { -webkit-appearance: none; appearance: none; background-color: var(--panel-2); padding-right: 28px; cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--text);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238892a8' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
@@ -1244,6 +1245,9 @@ details.item.it-row > summary { list-style: none; cursor: pointer; padding: 8px 
 details.item.it-row > summary::-webkit-details-marker { display: none; }
 .it-sq { width: 18px; height: 18px; min-width: 18px; min-height: 18px !important; padding: 0 !important; border-radius: 4px; border: 1.5px solid var(--border); background: none; }
 .it-sq.on { background: #f07070; border-color: #f07070; }
+.it-sq.pick { border-color: var(--accent, #7aa2f7); color: #fff; font-size: 12px; line-height: 1; display: inline-grid; place-items: center; }
+.it-sq.pick.sel { background: var(--accent, #7aa2f7); }
+.it-selbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin: 6px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
 .it-sq.none { border-style: dashed; opacity: .4; }
 .it-row .nm { display: flex; flex-direction: column; min-width: 0; }
 .it-row .nm b { font-weight: 500; font-size: 14.5px; color: var(--text); }
@@ -1448,7 +1452,7 @@ table.ct tr.later td { opacity: .55; }
 /* Send to a player: one line per item */
 .sn-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .sn-row .grow { flex: 1; min-width: 0; }
-.sn-row input { width: 64px; flex: 0 0 auto; }
+.sn-row input[type="number"] { width: 64px; flex: 0 0 auto; }
 .sn-row button { flex: 0 0 auto; min-height: 32px; }
 
 /* Items: My items / Party, and the party inventory (who has what) */
@@ -1693,6 +1697,8 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
 .me-row label.me-only { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; }
 .me-row label.me-only span { flex: none; color: var(--muted); font-size: 12px; }
 .me-row label.me-only input { flex: 1; min-width: 0; }
+.lv-btns { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; flex: none; }
+.lv-btns button { white-space: nowrap; }
 
 </style>
 <script>
@@ -4259,6 +4265,9 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       checkBonus: checkBonus && !varies ? +checkBonus[1] : 0,
       spell: spellAtk && !varies ? { fixed: spellFixed ? +spellFixed[1] : null, dc: spellDc, only: spellOnly && !/^your$/i.test(spellOnly[1]) ? spellOnly[1] : null } : null,
       acOnlyUnarmored: /no armor and using no Shield/i.test(t),
+      // Armour made of something that takes away what the armour normally brings (Mithral: no Stealth Disadvantage and no
+      // Strength requirement; Elven Chain: anyone counts as trained with it).
+      ...armourExceptions(t),
       acConditional: acAgainst ? `+${acAgainst[1]} AC against ${acAgainst[2]}` : null,
       saveBonus: saveBonus && !varies ? +saveBonus[1] : 0,
       setScore: setScore ? { ab: ABILITY_FROM_NAME[setScore[1].toLowerCase()], value: +setScore[2] } : null,
@@ -4266,6 +4275,19 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       consumable: /^(potion|scroll)/i.test(type) || /\bammunition\b/i.test(type),
       text: t
     };
+  }
+  function armourExceptions(t) {
+    const s = String(t || "").replace(/[’‘]/g, "'");
+    const out = {};
+    for (const sent of s.split(/(?<=\.)\s+/)) {
+      const neg = /\b(?:doesn't|does not|no longer|don't|do not|isn't|is not|without)\b|\bnot (?:impose|have|subject)/i.test(sent) || /\bdoesn't\.?$/i.test(sent);
+      if (!neg) continue;
+      if (/Disadvantage on Dexterity \(Stealth\)|Stealth\)? checks/i.test(sent)) out.noStealthDis = true;
+      if (/Strength requirement|Strength score requirement/i.test(sent)) out.noStrength = true;
+    }
+    if (/Critical Hit against you becomes a normal hit/i.test(s)) out.critNormal = true;
+    if (/considered (?:trained|proficient) with (?:this|the) armor|(?:trained|proficient) with this armor even if/i.test(s)) out.anyTrained = true;
+    return out;
   }
   var WORDS2 = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, twenty: 20, fifty: 50 };
   var wordNum = (w) => WORDS2[String(w).toLowerCase()] ?? (parseInt(w, 10) || 0);
@@ -4352,16 +4374,19 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
         base += body.bonus;
         parts2.push({ source: `${body.item.name} bonus`, value: body.bonus });
       }
-      if (a.strength && scores.STR < a.strength) {
+      const ex = { ...armourExceptions(body.item.desc || body.item.description || ""), ...body.magic || {} };
+      if (a.strength && scores.STR < a.strength && !ex.noStrength) {
         flags.strShort = a.name;
         notes.push(`${a.name} needs Strength ${a.strength}: your Speed is 10 feet lower.`);
       }
-      if (a.stealthDisadvantage) {
+      if (ex.critNormal) notes.push(`${body.item.name}: a Critical Hit against you becomes a normal hit.`);
+      if (a.stealthDisadvantage && ex.noStealthDis) notes.push(`${body.item.name}: no Disadvantage on Stealth, though ${a.name} normally has it.`);
+      else if (a.stealthDisadvantage) {
         flags.stealthDis = a.name;
         notes.push(`${a.name}: Disadvantage on Dexterity (Stealth) checks.`);
       }
-      if (a.category && !trained(proficiencies.armor, a.category)) flags.untrained = `${a.category} armor`;
-      if (a.category && !trained(proficiencies.armor, a.category)) notes.push(`You aren\u2019t trained with ${a.category} armor: Disadvantage on Strength and Dexterity d20 tests, and you can\u2019t cast spells.`);
+      if (a.category && !ex.anyTrained && !trained(proficiencies.armor, a.category)) flags.untrained = `${a.category} armor`;
+      if (a.category && !ex.anyTrained && !trained(proficiencies.armor, a.category)) notes.push(`You aren\u2019t trained with ${a.category} armor: Disadvantage on Strength and Dexterity d20 tests, and you can\u2019t cast spells.`);
     } else {
       const options = [{ source: "No armor: 10 + Dexterity", value: 10 + mods.DEX, ab: null }];
       for (const t of featureTexts) {
@@ -5720,6 +5745,70 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     for (const t of next.trackers) if (rc[t.key]) t.resetAt = rc[t.key];
     const trackers = [...colT, ...txtT, ...ftT];
     return { character: next, summary: res.summary, features: levelFeatures(next, lib, i), pending, trackers, levelIndex: i };
+  }
+  function changeClass(c, lib, from, to) {
+    if (!from || !to || fold(from) === fold(to)) return { character: c, pending: [], removed: [] };
+    const idx = (c.levels || []).map((l, i) => l.cls === from ? i : -1).filter((i) => i >= 0);
+    if (!idx.length) return { character: c, pending: [], removed: [] };
+    const next = clone5(c);
+    const inventory = clone5(next.inventory || []), currency = clone5(next.currency || {});
+    const removed = [];
+    const oldSub = (next.subclasses || {})[from];
+    const entries = [resolve(c, lib, "class", from).entry, oldSub ? resolve(c, lib, "subclass", oldSub).entry : null].filter(Boolean);
+    const featNames = new Set(entries.flatMap((e) => (e.sections || []).flatMap((s) => (s.items || []).map((it) => fold(String(it.name).replace(/\s*\(.*\)\s*$/, "")).trim()))));
+    const mineName = (n2) => n2 && featNames.has(fold(String(n2).replace(/\s*\(.*\)\s*$/, "")).trim());
+    for (const i of idx) {
+      const ch = next.levels[i].choices || {};
+      for (const f of (next.feats || []).filter((x) => x.levelIndex === i)) removed.push("Feat: " + f.name);
+      for (const b of (next.abilities?.bonuses || []).filter((x) => x.levelIndex === i)) removed.push(`${b.ab} +${b.value}`);
+      for (const k of ch.expertise || []) removed.push("Expertise: " + k);
+      for (const k of ch.skills || []) removed.push("Skill: " + k);
+      undoLevelExtras(next, i, ch);
+    }
+    next.inventory = inventory;
+    next.currency = currency;
+    if (oldSub) {
+      removed.push("Subclass: " + oldSub);
+      delete next.subclasses[from];
+    }
+    const fromCls = (x) => fold(x || "") === fold(from) || oldSub && fold(x || "") === fold(oldSub);
+    const keepS = (s) => !(fromCls(s.from) || fromCls(s.cls) || s.auto === "subclass" && fromCls(s.from));
+    for (const s of next.spells || []) if (!keepS(s)) removed.push("Spell: " + s.name);
+    next.spells = (next.spells || []).filter(keepS);
+    const keepT = (t) => !(t.levelFrom === from || t.auto && (mineName(t.link) || mineName(t.label)));
+    for (const t of next.trackers || []) if (!keepT(t)) removed.push("Tracker: " + t.label);
+    next.trackers = (next.trackers || []).filter(keepT);
+    if (next.custom?.features) next.custom.features = next.custom.features.filter((f) => !fromCls(f.group) && !(f.levelIndex != null && idx.includes(f.levelIndex)));
+    next.pending = (next.pending || []).filter((q) => q.cls !== from && !idx.includes(q.levelIndex));
+    const first = idx[0];
+    if (classLevelAt(c, first) === 1) {
+      const oldTr = classTraits(entries[0], first > 0);
+      const others = [...new Set(next.levels.filter((l, i) => !idx.includes(i)).map((l) => l.cls))].map((k, j) => classTraits(resolve(next, lib, "class", k).entry, true));
+      for (const k of ["armor", "weapons", "tools"]) {
+        const still = new Set(others.flatMap((t) => t[k] || []).map((x) => fold(x)));
+        const drop = new Set((oldTr[k] || []).map((x) => fold(x)).filter((x) => !still.has(x)));
+        if (!drop.size || !next.proficiencies?.[k]) continue;
+        for (const x of next.proficiencies[k]) if (drop.has(fold(x))) removed.push("Training: " + x);
+        next.proficiencies[k] = next.proficiencies[k].filter((x) => !drop.has(fold(x)));
+      }
+    }
+    for (const i of idx) next.levels[i] = { ...next.levels[i], cls: to, choices: {} };
+    const pending = [];
+    for (const i of idx) {
+      const upTo = (n2) => ({ ...next, levels: next.levels.slice(0, n2) });
+      const before = derive(upTo(i), lib), after = derive(upTo(i + 1), lib);
+      const found = choicesForLevel(upTo(i + 1), lib, i, before, after);
+      if (classLevelAt(next, i) === 1) {
+        const tr = classTraits(resolve(next, lib, "class", to).entry, i > 0);
+        next.levels[i].choices.grants = addProficiencies(next, tr);
+        for (const p of tr.pending) if (!found.some((q) => q.kind === p.kind && q.kind === "skills")) found.push({ id: newId4(), levelIndex: i, cls: to, classLevel: 1, ...p });
+      }
+      pending.push(...found);
+    }
+    next.pending = [...next.pending, ...pending];
+    const d = derive(next, lib);
+    addTrackers(next, [...columnTrackers(next, lib, d), ...textTrackers(next, lib, d), ...featureTrackers(next, lib, d)].filter((t) => t && !(next.trackers || []).some((x) => x.key === t.key)));
+    return { character: next, pending, removed };
   }
   function addProficiencies(c, tr) {
     c.proficiencies = c.proficiencies || {};
@@ -8410,6 +8499,17 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     } catch {
     }
     D = derive(state.char, state.lib);
+    if ((state.char.pending || []).some((q) => q.kind === "spells")) {
+      try {
+        const fixed = settleSpellPending(state.char);
+        if (fixed !== state.char) {
+          state.char = fixed;
+          persist({ keepTime: true });
+          D = derive(state.char, state.lib);
+        }
+      } catch {
+      }
+    }
     const tab = normTab();
     renderHeader();
     renderTabs();
@@ -9007,7 +9107,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const m = /^(Darkvision|Blindsight|Tremorsense|Truesight)\b\D*(\d+)?/i.exec(x);
       return m ? [cap12(m[1].toLowerCase()), m[2] || ""] : [x, null];
     }));
-    const senseRows = ["Darkvision", "Blindsight", "Tremorsense", "Truesight"].map((k) => `<label class="row sn-row"><input type="checkbox" data-sense="${k}" ${senseHave.has(k) ? "checked" : ""}> ${k} <input type="number" min="5" step="5" inputmode="numeric" data-sense-ft="${k}" value="${esc(senseHave.get(k) || "")}" placeholder="${k === "Darkvision" ? 60 : 10}" style="width:70px"> ft.</label>`).join("");
+    const senseRows = ["Darkvision", "Blindsight", "Tremorsense", "Truesight"].map((k) => `<label class="row pf-sense"><input type="checkbox" data-sense="${k}" ${senseHave.has(k) ? "checked" : ""}> ${k} <input type="number" min="5" step="5" inputmode="numeric" data-sense-ft="${k}" value="${esc(senseHave.get(k) || "")}" placeholder="${k === "Darkvision" ? 60 : 10}" style="width:70px"> ft.</label>`).join("");
     const senseOther = [...senseHave].filter(([, v2]) => v2 === null).map(([k]) => k);
     const v = await ask(
       "Senses, proficiencies and Weapon Mastery",
@@ -10400,6 +10500,50 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const k = D.classes.find((x) => fold(x.cls) === fold(cls));
     return k && prepChangeRule(k.entry, k.subEntry, k.level) !== "any" ? recordSwap(c, k.cls, k.level) : c;
   };
+  async function classBrowseDialog(cls, q = "") {
+    const lib = LB(), maxL = classMaxSpell(cls);
+    const lists = [.../* @__PURE__ */ new Set([cls, ...extraSpellLists(cls)])];
+    const all = dedupe(lists.flatMap((k) => classSpellList(lib, k, maxL)));
+    const head = () => {
+      const l = prepLimits(D)[cls] || {}, n2 = prepCounts(characterSpells(CL(), lib), cls);
+      return [l.cantrips != null ? `Cantrips <b>${n2.cantrips}/${l.cantrips}</b>${n2.cantrips >= l.cantrips ? " (full: \u21C4 swaps)" : ""}` : "", l.prepared != null ? `Prepared <b>${n2.prepared}/${l.prepared}</b>${n2.prepared >= l.prepared ? " (full: \u21C4 swaps)" : ""}` : ""].filter(Boolean).join(" \xB7 ");
+    };
+    const html = () => {
+      const have = new Set((CL().spells || []).map((s) => fold(s.name)));
+      const l = prepLimits(D)[cls] || {}, n2 = prepCounts(characterSpells(CL(), lib), cls);
+      const full = (lv) => lv === 0 ? l.cantrips != null && n2.cantrips >= l.cantrips : l.prepared != null && n2.prepared >= l.prepared;
+      const shown = all.filter((e) => !q || fold(e.name).includes(fold(q)));
+      const byL = /* @__PURE__ */ new Map();
+      for (const e of shown) {
+        const lv = spellLevel(e);
+        if (!byL.has(lv)) byL.set(lv, []);
+        byL.get(lv).push(e);
+      }
+      return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([lv, xs]) => `<details class="ps-lvl" open><summary><span class="t">${lv ? `Level ${lv}` : "Cantrips"}</span><span class="muted">${xs.length}</span><span class="line"></span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => {
+        const h = have.has(fold(e.name));
+        const btn = h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}" title="Swap it in for one of yours">\u21C4 Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}">+ Add</button>`;
+        return `<div class="opt-row">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`;
+      }).join("")}</details>`).join("") || '<p class="muted">No matches.</p>';
+    };
+    const v = await ask(
+      `${cls} spells`,
+      `<p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbList" class="choice">${html()}</div>`,
+      [{ label: "Done", value: null, kind: "primary" }],
+      {
+        onOpen: (body) => body.querySelector("#cbQ").addEventListener("input", (e) => {
+          q = e.target.value;
+          body.querySelector("#cbList").innerHTML = html();
+        }),
+        onBody: (ev, finish) => {
+          const b = ev.target.closest("[data-learn]");
+          if (b) finish("learn:" + b.dataset.learn);
+        }
+      }
+    );
+    if (!v || !String(v).startsWith("learn:")) return;
+    await learnClassSpell(cls, v.slice(6));
+    return classBrowseDialog(cls, q);
+  }
   async function learnClassSpell(cls, id) {
     const e = LB().byId(id);
     if (!e) return;
@@ -10926,6 +11070,36 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "itEdit":
         return editItemDialog(el.dataset.id);
+      case "itSelMode":
+        state.itSel = state.itSel ? null : /* @__PURE__ */ new Set();
+        return render();
+      case "itPick": {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const id = el.dataset.id;
+        if (state.itSel.has(id)) state.itSel.delete(id);
+        else state.itSel.add(id);
+        return render();
+      }
+      case "itSelAll": {
+        const q = fold(state.itQ || "");
+        state.itSel = new Set((CL().inventory || []).filter((x) => !q || fold(x.name).includes(q)).map((x) => x.id));
+        return render();
+      }
+      case "itSelNone":
+        state.itSel = /* @__PURE__ */ new Set();
+        return render();
+      case "itSelDelete": {
+        const gone = (CL().inventory || []).filter((x) => state.itSel.has(x.id));
+        if (!gone.length) return;
+        if (!await ask(`Delete ${gone.length} item${gone.length > 1 ? "s" : ""}`, `<p>Delete these from your inventory?</p><ul class="changes">${gone.map((x) => `<li>${esc(x.name)}${x.qty > 1 ? ` \xD7 ${x.qty}` : ""}</li>`).join("")}</ul><p class="small muted">A copy is kept in History.</p>`, [{ label: "Cancel", value: false }, { label: "Delete", value: true, kind: "danger" }])) return;
+        let c = CL();
+        for (const x of gone) c = removeItem(c, x.id).character;
+        state.itSel = null;
+        await apply({ character: c, events: [] }, { snapshot: `Before deleting ${gone.length} items` });
+        toast(`Deleted ${gone.length} item${gone.length > 1 ? "s" : ""}`);
+        return;
+      }
       case "itRemove": {
         const it = CL().inventory.find((x) => x.id === el.dataset.id);
         if (it && await ask("Remove item", `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ""}?</p>`, [{ label: "Cancel", value: false }, { label: "Remove", value: true, kind: "danger" }])) await apply(removeItem(CL(), it.id), { snapshot: `Before removing ${it.name}` });
@@ -11317,6 +11491,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return resolvePending(el.dataset.id);
       case "subChange":
         return changeSubclassDialog(el.dataset.cls);
+      case "clsChange":
+        return changeClassDialog(el.dataset.cls);
       case "subReq": {
         const r = requestSubclass(CL(), LB(), el.dataset.cls);
         if (!r.pending) {
@@ -11777,12 +11953,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === null || v === void 0) return;
     if (v === "other") return addOtherSpellDialog();
     const r = rows[+v];
-    if (!r.need.cantrips && !r.need.prepared) {
-      state.spShowAll = true;
-      render();
-      toast(`Your ${esc(r.x.cls)} spells are full (cantrips ${r.n.cantrips}/${r.l.cantrips} \xB7 prepared ${r.n.prepared}/${r.l.prepared}). Tap \u21C4 on a spell to swap it in for one of yours.`, "", 6e3);
-      return;
-    }
+    if (r.l.cantrips != null && !r.need.cantrips || r.l.prepared != null && !r.need.prepared) return classBrowseDialog(r.x.cls);
     const names = await classSpellPicker({ cls: r.x.cls, title: `Add ${r.x.cls} spells`, need: r.need });
     if (!Array.isArray(names) || !names.length) return;
     await apply(editSpells((sp) => {
@@ -11924,7 +12095,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} \xB7 character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ""}${spacingHtml()}<div class="menu-list">
     <button type="button" data-m="characters">Characters</button>
     <div class="menu-pair"><button type="button" data-m="levelUp" ${state.char ? "" : "disabled"}>Level up</button><button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? "" : "disabled"}>Level down</button></div>
-    ${state.char && Object.keys(state.char.subclasses || {}).length ? '<button type="button" data-m="subChange">Change subclass</button>' : ""}
+    <div class="menu-pair"><button type="button" data-m="clsChange" ${state.char?.levels?.length && state.lib ? "" : "disabled"}>Change class</button><button type="button" data-m="subChange" ${Object.keys(state.char?.subclasses || {}).length ? "" : "disabled"}>Change subclass</button></div>
     <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || "off")})</span></button>
     <button type="button" data-m="libGet">Update library from GitHub ${state.libUpdate ? '<span class="pill sm">new</span> ' : ""}<span class="muted small">(${state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : "encrypted, from your DM"})</span></button>
     <button type="button" data-m="export" ${state.char ? "" : "disabled"}>Save a backup of this character</button>
@@ -11985,6 +12156,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "levelUp") return levelUpDialog();
     if (v === "levelDown") return levelDownDialog();
     if (v === "subChange") return changeSubclassDialog();
+    if (v === "clsChange") return changeClassDialog();
     if (v === "abilities") {
       if (CL().locked) {
         toast("Stats are locked: tap \u{1F512} at the top to unlock.");
@@ -12410,7 +12582,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const subs = D.classes.map((k) => {
       const sc = (c.subclasses || {})[k.cls] || k.subclass;
       const open = (c.pending || []).find((q) => q.kind === "subclass" && q.cls === k.cls);
-      return `<div class="track"><span><span class="name">${esc(k.cls)} ${k.level}</span> <span class="sub">${sc ? esc(sc) : k.level >= 3 ? "no subclass yet" : "subclass at level 3"}</span></span>${sc ? `<button data-act="subChange" data-cls="${esc(k.cls)}">Change</button>` : ""}${!sc && open ? `<button class="primary" data-act="resolve" data-id="${esc(open.id)}">Choose subclass</button>` : !sc && k.level >= 3 ? `<button class="primary" data-act="subReq" data-cls="${esc(k.cls)}">Choose subclass</button>` : ""}</div>`;
+      return `<div class="track"><span><span class="name">${esc(k.cls)} ${k.level}</span> <span class="sub">${sc ? esc(sc) : k.level >= 3 ? "no subclass yet" : "subclass at level 3"}</span></span><span class="lv-btns"><button class="sm" data-act="clsChange" data-cls="${esc(k.cls)}">Change class</button>${sc ? `<button class="sm" data-act="subChange" data-cls="${esc(k.cls)}">Change subclass</button>` : ""}</span>${!sc && open ? `<button class="primary" data-act="resolve" data-id="${esc(open.id)}">Choose subclass</button>` : !sc && k.level >= 3 ? `<button class="primary" data-act="subReq" data-cls="${esc(k.cls)}">Choose subclass</button>` : ""}</div>`;
     }).join("");
     return `<div class="card"><h3><span class="grow">Level ${D.totalLevel}</span><button data-act="levelDown" ${c.levels.length ? "" : "disabled"}>Level down</button><button class="primary" data-act="levelUp">Level up</button></h3>
     ${subs}<p class="small muted">${c.levels.length ? c.levels.map((l, i) => `${i + 1}: ${esc(l.cls)}${l.hp?.method === "roll" ? ` (rolled ${l.hp.value})` : ""}`).join(" \xB7 ") : "No levels yet."}</p></div>${classTablesHtml()}`;
@@ -12656,6 +12828,54 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       languages: languagesDialog
     }[p.kind];
     return run ? run(p, about, later, pendingGroup(p)) : "later";
+  }
+  async function changeClassDialog(from) {
+    const c = CL(), lib = LB();
+    const have = [...new Set((c.levels || []).map((l) => l.cls))];
+    if (!from) {
+      if (have.length > 1) {
+        const v = await ask(
+          "Change class",
+          `<p>Which class?</p><div class="choice">${have.map((k) => `<button type="button" data-c="${esc(k)}"><span><b>${esc(k)}</b> <span class="muted small">level ${c.levels.filter((l) => l.cls === k).length}</span></span></button>`).join("")}</div>`,
+          [{ label: "Cancel", value: null }],
+          { onBody: (ev, finish) => {
+            const b = ev.target.closest("[data-c]");
+            if (b) finish(b.dataset.c);
+          } }
+        );
+        if (!v) return;
+        from = v;
+      } else from = have[0];
+    }
+    if (!from) return;
+    const n2 = c.levels.filter((l) => l.cls === from).length;
+    const pool = lib.all("class").filter(allowed).filter((e) => fold(e.name) !== fold(from));
+    const opts = [...new Map(pool.map((e) => [fold(e.name), e])).values()];
+    const to = await ask(
+      `Change ${esc(from)}`,
+      `<p>Your ${n2} ${esc(from)} level${n2 > 1 ? "s" : ""} become levels of:</p><div class="choice">${opts.map((e) => `<button type="button" data-to="${esc(e.name)}"><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || "")}</span></span><span class="muted small">${esc(e.fields?.["Hit Point Die"] || "")}</span></button>`).join("") || '<p class="muted">No other classes in your database.</p>'}</div>`,
+      [{ label: "Cancel", value: null }],
+      { onBody: (ev, finish) => {
+        const b = ev.target.closest("[data-to]");
+        if (b) finish(b.dataset.to);
+      } }
+    );
+    if (!to) return;
+    const r = changeClass(CL(), lib, from, to);
+    const old = !(c.levels || []).some((l) => Object.keys(l.choices || {}).length);
+    const ok3 = await ask(
+      `${esc(from)} \u2192 ${esc(to)}`,
+      `<p>Everything your ${esc(from)} levels gave goes${r.removed.length ? ":" : "."}</p>${r.removed.length ? `<ul class="changes small">${r.removed.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <p>You keep your items, gold, background, species, HP rolls and anything from other classes. ${r.pending.length ? `Then you choose what ${esc(to)} brings at each level (${r.pending.length} choice${r.pending.length > 1 ? "s" : ""}), as on a level up.` : ""}</p>
+    ${old ? `<div class="banner small">This character came from the old sheet, which didn't record which level gave what. Ability Score Improvements, feats, skills and Expertise from your ${esc(from)} levels stay: if a new choice repeats one, change it or skip it.</div>` : ""}
+    <p class="small muted">A copy is kept in History.</p>`,
+      [{ label: "Cancel", value: false }, { label: `Change to ${esc(to)}`, value: true, kind: "primary" }]
+    );
+    if (!ok3) return;
+    state.tkChecked?.delete(c.id);
+    await apply({ character: r.character, events: [] }, { snapshot: `Before changing ${from} to ${to}` });
+    toast(`${esc(from)} is now ${esc(to)}`);
+    if (r.pending.length && await ask("Choices to make", `<ul class="changes">${pendingFlags(r.pending).map((t) => `<li>${esc(t)}</li>`).join("")}</ul><p class="small muted">Flagged under <b>Choices to make</b> until you've made them.</p>`, [{ label: "Later", value: false }, { label: "Choose now", value: true, kind: "primary" }])) await resolveAll();
   }
   async function changeSubclassDialog(cls) {
     const have = Object.keys(CL().subclasses || {});
@@ -12937,6 +13157,33 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (short2 > 0 && !await ask("Not all picked", `<p>You still have ${short2} to pick. Finish anyway? You can add the rest later from the Spells tab.</p>`, [{ label: "Back", value: false }, { label: "Finish", value: true, kind: "primary" }])) return classSpellPicker({ cls, title, need, intro, buttons });
     return [...picked.cantrips, ...picked.prepared].map((id) => lib.byId(id).name);
   }
+  function spellsLeft(c, cls) {
+    const l = prepLimits(D)[cls] || {}, n2 = prepCounts(characterSpells(c, LB()), cls);
+    return { cantrips: l.cantrips != null ? Math.max(0, l.cantrips - n2.cantrips) : null, prepared: l.prepared != null ? Math.max(0, l.prepared - n2.prepared) : null };
+  }
+  function settleSpellPending(c) {
+    let next = c;
+    for (const cls of new Set((c.pending || []).filter((q) => q.kind === "spells").map((q) => q.cls))) {
+      const left = spellsLeft(c, cls);
+      let room = { ...left };
+      for (const q of (next.pending || []).filter((x) => x.kind === "spells" && x.cls === cls)) {
+        const want = { cantrips: q.spells?.cantrips || 0, prepared: q.spells?.prepared || 0 };
+        const keep = { cantrips: room.cantrips == null ? want.cantrips : Math.min(want.cantrips, room.cantrips), prepared: room.prepared == null ? want.prepared : Math.min(want.prepared, room.prepared) };
+        if (room.cantrips != null) room.cantrips -= keep.cantrips;
+        if (room.prepared != null) room.prepared -= keep.prepared;
+        if (keep.cantrips === want.cantrips && keep.prepared === want.prepared) continue;
+        if (next === c) next = JSON.parse(JSON.stringify(c));
+        if (!keep.cantrips && !keep.prepared) {
+          next.pending = next.pending.filter((x) => x.id !== q.id);
+          continue;
+        }
+        const t = next.pending.find((x) => x.id === q.id);
+        t.spells = keep;
+        t.title = `${cls} spells: ${[keep.cantrips ? `${keep.cantrips} cantrip${keep.cantrips > 1 ? "s" : ""}` : "", keep.prepared ? `${keep.prepared} spell${keep.prepared > 1 ? "s" : ""}` : ""].filter(Boolean).join(" and ")} more`;
+      }
+    }
+    return next;
+  }
   async function chooseSpellsDialog(p, about, later, g = [p]) {
     const need = { cantrips: g.reduce((a, x) => a + (x.spells?.cantrips || 0), 0), prepared: g.reduce((a, x) => a + (x.spells?.prepared || 0), 0) };
     if (!need.cantrips && !need.prepared) {
@@ -13024,7 +13271,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const type = it.base || r.rec?.name || r.magic?.type || it.type || { weapon: "Weapon", armor: "Armour", shield: "Shield", gear: "Gear", magic: "Magic item" }[r.kind] || "Gear";
       const effect = r.kind === "weapon" && r.rec ? `${r.rec.damage}${r.bonus ? plus(r.bonus) : ""} ${r.rec.damageType}` : r.kind === "armor" && r.rec ? `AC ${r.rec.base + (r.bonus || 0)}${r.rec.dexCap ? " + Dex" + (Number.isFinite(r.rec.dexCap) ? ` (max ${r.rec.dexCap})` : "") : ""}` : r.kind === "shield" ? `+${(r.rec?.base || 2) + (r.bonus || 0)} AC` : potion ? `Heals ${potion}` : "\u2014";
       const sub = [r.magic?.type && type !== r.magic.type ? r.magic.type : r.rec?.category ? `${r.rec.category}${r.kind === "weapon" ? r.rec.ranged ? " ranged" : " melee" : ""}` : "", charge ? `${charge.left}/${charge.max} charges` : ""].filter(Boolean).join(" \xB7 ");
-      return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? "on" : ""}" data-name="${esc(fold(it.name))}"><summary>${true ? `<button class="it-sq${it.equipped ? " on" : ""}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? "Equipped: tap to unequip" : "Tap to equip"}"></button>` : '<span class="it-sq none"></span>'}
+      return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? "on" : ""}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? " sel" : ""}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? "\u2713" : ""}</button>` : true ? `<button class="it-sq${it.equipped ? " on" : ""}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? "Equipped: tap to unequip" : "Tap to equip"}"></button>` : '<span class="it-sq none"></span>'}
       <span class="nm"><b class="rar-${rar || "none"}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? " on" : ""}" title="${it.attuned ? "Attuned" : "Needs attunement"}">\u25B2</span>` : ""}</b>${it.qty > 1 ? ` <span class="num qty">\xD7 ${it.qty}</span>` : ""}<span class="sub">${esc(sub)}${r.magic?.rarity || it.rarity ? ` <span class="rar rar-${rar}">${esc(r.magic?.rarity || it.rarity)}</span>` : ""}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
       <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join("")}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ""}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ""}
@@ -13040,10 +13287,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const sorted = [...items].sort((a, b) => rank(b) - rank(a) || a.it.name.localeCompare(b.it.name));
     const att = D.attune, carry = D.carry;
     const status = !lsGet("carry", false) ? "" : `<p class="small ${carry.over ? "warn-text" : "muted"}">Carrying ${carry.total} lb of ${carry.capacity} lb${carry.coins ? ` (coins ${Math.round(carry.coins / 50 * 10) / 10} lb)` : ""}${carry.over ? ": over your carrying capacity" : ""}</p>`;
-    const list = `<div class="card inv-card" data-cwbox="it" style="${cwStyle("it")}"><h3><span class="grow">Inventory</span><button data-act="aWeapon">+ Weapon</button><button class="primary" data-act="itAdd">+ Add item</button></h3>
+    const list = `<div class="card inv-card" data-cwbox="it" style="${cwStyle("it")}"><h3><span class="grow">Inventory</span>${items.length ? `<button data-act="itSelMode" aria-pressed="${!!state.itSel}">${state.itSel ? "Done selecting" : "Select"}</button>` : ""}<button data-act="aWeapon">+ Weapon</button><button class="primary" data-act="itAdd">+ Add item</button></h3>
     <p class="small muted">Equipment, consumables, magic items. \u25B2 = requires attunement; the square equips.</p>
     <input id="itQ" type="search" class="it-q" placeholder="Search items\u2026" aria-label="Search items" value="${esc(state.itQ || "")}">
-    ${coinsRow}
+    ${state.itSel ? `<div class="it-selbar"><span class="grow small"><b class="num">${state.itSel.size}</b> selected</span><button class="sm" data-act="itSelAll">All</button><button class="sm" data-act="itSelNone">None</button><button class="sm danger" data-act="itSelDelete" ${state.itSel.size ? "" : "disabled"}>Delete ${state.itSel.size || ""}</button></div>` : coinsRow}
     ${status}
     ${items.length ? `<div class="it-head"><span></span><span>Name${cwHandle("it", "nm")}</span><span>Type${cwHandle("it", "ty")}</span><span>Effect${cwHandle("it", "ef")}</span></div>${sorted.map(line).join("")}` : '<p class="muted">Nothing yet.</p>'}</div>`;
     const needs = items.filter((x) => x.r.needsAttunement), on = needs.filter((x) => x.it.attuned), off = needs.filter((x) => !x.it.attuned);
@@ -15512,7 +15759,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 44;
+  var BUILD = 45;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

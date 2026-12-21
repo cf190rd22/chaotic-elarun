@@ -293,6 +293,7 @@ details.feat .txt { white-space: pre-wrap; font-size: 14px; padding-bottom: 10px
 .choice button { text-align: left; display: flex; justify-content: space-between; gap: 10px; }
 .menu-list { display: grid; gap: 6px; }
 .menu-list button { text-align: left; }
+.menu-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .empty { text-align: center; padding: 30px 10px; display: grid; gap: 12px; justify-items: center; }
 .empty .card { width: min(100%, 520px); text-align: left; }
 ul.changes { margin: 0; padding-left: 18px; }
@@ -1925,21 +1926,29 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   var hasStatBlock = (e) => !!(e.fields?.AC || /(^|\n)\s*(?:[-*]\s*)?(?:\*\*)?(?:AC|Armor Class)\b/.test(e.raw || ""));
   var keepForPlayers = (e) => !!e && (PLAYER_TYPES.has(e.type) || e.type === "rule" || e.type === "other" && EQUIPMENT_TABLES.includes(e.name) || e.type === "monster" && hasStatBlock(e));
   var isLegacy = (source) => /\bSRD\b|\b2014\b/i.test(String(source || ""));
+  var looseName = (n2) => fold(String(n2 || "")).replace(/\(.*?\)/g, " ").replace(/^\s*(?:the\s+)?(?:college|path|oath|circle|school|domain|way|order|conclave|archetype|tradition|patron|bloodline|origin)\s+(?:of\s+)?(?:the\s+)?/, "").replace(/[^a-z0-9]+/g, " ").trim();
   function createLibrary(payload) {
     if (!payload || !Array.isArray(payload.entries)) throw new Error("Not a DM database export: expected { entries: [...] }");
     const byKey = /* @__PURE__ */ new Map();
     const byId2 = /* @__PURE__ */ new Map();
+    const loose = /* @__PURE__ */ new Map();
     for (const e of payload.entries) {
       if (!keepForPlayers(e)) continue;
       byId2.set(e.id, e);
       const k = e.type + "|" + fold(e.name).trim();
       if (!byKey.has(k)) byKey.set(k, []);
       byKey.get(k).push(e);
+      if (e.type === "subclass") {
+        const l = looseName(e.name);
+        if (!loose.has(l)) loose.set(l, []);
+        loose.get(l).push(e);
+      }
     }
     return {
       /** Look up by type and name. Where a name exists in several books, `source` picks one. */
       find(type, name, source) {
-        const list = byKey.get(type + "|" + fold(name).trim()) || [];
+        let list = byKey.get(type + "|" + fold(name).trim()) || [];
+        if (!list.length && type === "subclass") list = loose.get(looseName(name)) || [];
         if (source) {
           const s = fold(source).trim();
           const hit = list.find((e) => fold(e.source).trim() === s);
@@ -1957,7 +1966,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       memo: /* @__PURE__ */ new Map(),
       subclassesOf(className) {
         const c = fold(className).trim();
-        return [...byId2.values()].filter((e) => e.type === "subclass" && fold(e.fields?.Class || "").trim() === c);
+        return [...byId2.values()].filter((e) => e.type === "subclass" && fold(e.fields?.Class || "").replace(/\(.*?\)/g, "").split(/[,;/]/)[0].trim() === c);
       }
     };
   }
@@ -5814,6 +5823,38 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     next.pending = [...next.pending || [], p];
     return { character: next, pending: p };
   }
+  function changeSubclass(c, lib, cls) {
+    const old = (c.subclasses || {})[cls];
+    if (!old) return requestSubclass(c, lib, cls);
+    const next = clone5(c);
+    const se = resolve(c, lib, "subclass", old).entry;
+    const feats = /* @__PURE__ */ new Set([
+      ...(se?.sections || []).flatMap((s) => (s.items || []).map((it) => fold(String(it.name).replace(/\s*\(.*\)\s*$/, "")).trim())),
+      ...(c.custom?.features || []).filter((f) => f.group === old).map((f) => fold(f.name).trim())
+    ]);
+    const mine = (n2) => n2 && (feats.has(fold(String(n2).replace(/\s*\(.*\)\s*$/, "")).trim()) || fold(n2).trim() === fold(old).trim());
+    const removed = [];
+    const keepT = (t) => !(t.origin === "subclass" || t.auto) || !(mine(t.link) || mine(t.label));
+    for (const t of next.trackers || []) if (!keepT(t)) removed.push("Tracker: " + t.label);
+    next.trackers = (next.trackers || []).filter(keepT);
+    const keepS = (s) => !(s.auto === "subclass" || mine(s.from));
+    for (const s of next.spells || []) if (!keepS(s)) removed.push("Spell: " + s.name);
+    next.spells = (next.spells || []).filter(keepS);
+    if (next.custom?.features) {
+      const keepF = (f) => !(f.group === old || mine(f.group));
+      for (const f of next.custom.features) if (!keepF(f)) removed.push(f.name);
+      next.custom.features = next.custom.features.filter(keepF);
+    }
+    next.pending = (next.pending || []).filter((q) => !mine(q.feature) && !(q.kind === "subclass" && q.cls === cls));
+    for (const l of next.levels || []) {
+      if (!l.choices) continue;
+      if (l.choices.subclass?.cls === cls) delete l.choices.subclass;
+      for (const k of Object.keys(l.choices)) if (mine(k)) delete l.choices[k];
+    }
+    delete next.subclasses[cls];
+    const r = requestSubclass(next, lib, cls);
+    return { ...r, removed };
+  }
   function chooseSubclass(c, lib, id, name) {
     const { next, p, lv } = takePending(c, id);
     const before = derive(next, lib);
@@ -8352,6 +8393,12 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       }
     } catch (err) {
       console.warn("Subclass spells check failed", err);
+    }
+    const oldCopies = (state.char.custom?.features || []).filter((f) => f.fromOldSheet && f.group && Object.values(state.char.subclasses || {}).includes(f.group) && state.lib.find("subclass", f.group));
+    if (oldCopies.length) {
+      state.char = { ...state.char, custom: { ...state.char.custom, features: state.char.custom.features.filter((f) => !oldCopies.includes(f)) } };
+      persist({ keepTime: true });
+      setTimeout(() => toast(`${esc(oldCopies[0].group)} is in your database now: its features come from there.`, "", 6e3, true), 300);
     }
     try {
       const h = reconcileHold(state.char, (x) => derive(x, state.lib));
@@ -11268,6 +11315,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return levelDownDialog();
       case "resolve":
         return resolvePending(el.dataset.id);
+      case "subChange":
+        return changeSubclassDialog(el.dataset.cls);
       case "subReq": {
         const r = requestSubclass(CL(), LB(), el.dataset.cls);
         if (!r.pending) {
@@ -11874,7 +11923,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       "Menu",
       `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} \xB7 character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ""}${spacingHtml()}<div class="menu-list">
     <button type="button" data-m="characters">Characters</button>
-    <button type="button" data-m="levelUp" ${state.char ? "" : "disabled"}>Level up</button>
+    <div class="menu-pair"><button type="button" data-m="levelUp" ${state.char ? "" : "disabled"}>Level up</button><button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? "" : "disabled"}>Level down</button></div>
+    ${state.char && Object.keys(state.char.subclasses || {}).length ? '<button type="button" data-m="subChange">Change subclass</button>' : ""}
     <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || "off")})</span></button>
     <button type="button" data-m="libGet">Update library from GitHub ${state.libUpdate ? '<span class="pill sm">new</span> ' : ""}<span class="muted small">(${state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : "encrypted, from your DM"})</span></button>
     <button type="button" data-m="export" ${state.char ? "" : "disabled"}>Save a backup of this character</button>
@@ -11883,7 +11933,6 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="sources" ${state.char && state.lib ? "" : "disabled"}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${state.char.sourcesLock || state.char.sourcesLocked ? ", locked" : ""}` : "all"})</span></button>
     <button type="button" data-m="abilities" ${state.char ? "" : "disabled"}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ""}</button>
-    <button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? "" : "disabled"}>Level down</button>
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? "" : "disabled"}>Export for a player\u2026${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ""}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ""}
@@ -11935,6 +11984,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "new") return newCharacterDialog();
     if (v === "levelUp") return levelUpDialog();
     if (v === "levelDown") return levelDownDialog();
+    if (v === "subChange") return changeSubclassDialog();
     if (v === "abilities") {
       if (CL().locked) {
         toast("Stats are locked: tap \u{1F512} at the top to unlock.");
@@ -12360,7 +12410,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const subs = D.classes.map((k) => {
       const sc = (c.subclasses || {})[k.cls] || k.subclass;
       const open = (c.pending || []).find((q) => q.kind === "subclass" && q.cls === k.cls);
-      return `<div class="track"><span><span class="name">${esc(k.cls)} ${k.level}</span> <span class="sub">${sc ? esc(sc) : k.level >= 3 ? "no subclass yet" : "subclass at level 3"}</span></span>${!sc && open ? `<button class="primary" data-act="resolve" data-id="${esc(open.id)}">Choose subclass</button>` : !sc && k.level >= 3 ? `<button class="primary" data-act="subReq" data-cls="${esc(k.cls)}">Choose subclass</button>` : ""}</div>`;
+      return `<div class="track"><span><span class="name">${esc(k.cls)} ${k.level}</span> <span class="sub">${sc ? esc(sc) : k.level >= 3 ? "no subclass yet" : "subclass at level 3"}</span></span>${sc ? `<button data-act="subChange" data-cls="${esc(k.cls)}">Change</button>` : ""}${!sc && open ? `<button class="primary" data-act="resolve" data-id="${esc(open.id)}">Choose subclass</button>` : !sc && k.level >= 3 ? `<button class="primary" data-act="subReq" data-cls="${esc(k.cls)}">Choose subclass</button>` : ""}</div>`;
     }).join("");
     return `<div class="card"><h3><span class="grow">Level ${D.totalLevel}</span><button data-act="levelDown" ${c.levels.length ? "" : "disabled"}>Level down</button><button class="primary" data-act="levelUp">Level up</button></h3>
     ${subs}<p class="small muted">${c.levels.length ? c.levels.map((l, i) => `${i + 1}: ${esc(l.cls)}${l.hp?.method === "roll" ? ` (rolled ${l.hp.value})` : ""}`).join(" \xB7 ") : "No levels yet."}</p></div>${classTablesHtml()}`;
@@ -12607,7 +12657,48 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }[p.kind];
     return run ? run(p, about, later, pendingGroup(p)) : "later";
   }
-  async function chooseSubclassDialog(p, about, later) {
+  async function changeSubclassDialog(cls) {
+    const have = Object.keys(CL().subclasses || {});
+    if (!cls) {
+      if (have.length > 1) {
+        const v2 = await ask(
+          "Change subclass",
+          `<div class="choice">${have.map((k) => `<button type="button" data-c="${esc(k)}"><span><b>${esc(k)}</b> <span class="muted small">${esc(CL().subclasses[k])}</span></span></button>`).join("")}</div>`,
+          [{ label: "Cancel", value: null }],
+          { onBody: (ev, finish) => {
+            const b = ev.target.closest("[data-c]");
+            if (b) finish(b.dataset.c);
+          } }
+        );
+        if (!v2) return;
+        cls = v2;
+      } else cls = have[0];
+    }
+    if (!cls) return;
+    const before = CL(), old = before.subclasses?.[cls];
+    const r = changeSubclass(before, LB(), cls);
+    if (!r.pending) {
+      toast(`${esc(cls)} gets its subclass at level ${r.needLevel || 3}`);
+      return;
+    }
+    const ok3 = await ask(
+      `Change ${esc(old)}`,
+      `<p>Choose a new ${esc(cls)} subclass. Everything ${esc(old)} gave goes${r.removed?.length ? `: <span class="small">${esc(r.removed.join(", "))}</span>` : ""}. Your other choices stay.</p><p class="small muted">A copy is kept in History, and cancelling the next step keeps ${esc(old)}.</p>`,
+      [{ label: "Cancel", value: false }, { label: "Choose new subclass", value: true, kind: "primary" }]
+    );
+    if (!ok3) return;
+    state.char = r.character;
+    render();
+    const p = (CL().pending || []).find((x) => x.id === r.pending.id);
+    const v = await chooseSubclassDialog(p, "", [{ label: "Cancel", value: "later" }], { snapshotOf: before });
+    if (v !== "done") {
+      state.char = before;
+      await persist();
+      render();
+      toast(`Kept ${esc(old)}`);
+    }
+  }
+  async function chooseSubclassDialog(p, about, later, opts = {}) {
     const lib = LB();
     const subs = lib.subclassesOf(p.cls).filter(allowed).sort((a, b) => a.name.localeCompare(b.name));
     if (!subs.length) {
@@ -12627,7 +12718,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     );
     if (!v || !v.startsWith("sub:")) return v || "later";
     const r = chooseSubclass(CL(), lib, p.id, v.slice(4));
-    await apply({ character: r.character, events: [] }, { snapshot: `Before choosing ${v.slice(4)}` });
+    if (opts.snapshotOf) await Store.snapshot(opts.snapshotOf, `Before changing to ${v.slice(4)}`);
+    await apply({ character: r.character, events: [] }, opts.snapshotOf ? {} : { snapshot: `Before choosing ${v.slice(4)}` });
     const bits = [
       r.gained.length ? `<h4>Features</h4><ul class="changes">${r.gained.map((n2) => `<li>${esc(n2)}</li>`).join("")}</ul>` : "",
       r.casting.length ? summaryHtml({ casting: r.casting }) : "",
@@ -15420,7 +15512,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 43;
+  var BUILD = 44;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

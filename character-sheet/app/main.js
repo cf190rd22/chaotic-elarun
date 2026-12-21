@@ -706,10 +706,18 @@ function detailContent(s) {
       const chips = '';
       const icons = (/concentration/i.test(f.Duration || '') ? '<span class="ov-ic" title="Concentration">C</span>' : '') + (/ritual|^yes$/i.test(`${f['Casting Time'] || ''} ${f.Ritual || ''}`) ? '<span class="ov-ic" title="Ritual">R</span>' : '');
       const extra = higherLevelsHtml({ level: lv }, f['At Higher Levels']);
-      return { label: 'Spell', title: e.name, html: ovHtml({ label: 'Spell', name: e.name, icons, meta: spellMeta(f.School, lv, e.source), cards: spellCards(f, e.text), chips, notesKey: 'lib:' + e.id,
+      // On one of your class lists and not on your sheet: take it, or swap it in (the same as + / ⇄ in Show all).
+      let use = '';
+      if (CL() && D?.casting?.length) {
+        const a = classPool(characterSpells(CL(), LB()), prepLimits(D), fold(e.name)).find((x) => fold(x.e.name) === fold(e.name));
+        if (a) use = `<button type="button" class="ov-cast primary" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(a.e.id)}">${a.full ? `⇄ Swap in for one of your ${esc(a.cls)} ${a.lv ? 'spells' : 'cantrips'}` : `+ Add to your ${esc(a.cls)} ${a.lv ? 'spells (prepared)' : 'cantrips'}`}</button>`;
+      }
+      return { label: 'Spell', title: e.name, html: ovHtml({ label: 'Spell', name: e.name, icons, meta: spellMeta(f.School, lv, e.source), cards: spellCards(f, e.text), chips, use, notesKey: 'lib:' + e.id,
         desc: e.text ? renderDesc(e.text, descCtx()) : '<p class="muted">No text.</p>', extra }) };
     }
-    return { label: cap1(e.type), title: e.name, html: ovHtml({ label: cap1(e.type), name: e.name, tag: cap1(e.type), src: e.source || '', notesKey: 'lib:' + e.id,
+    // An item: straight into your inventory or the party's, from here.
+    const use = e.type === 'item' ? `<div class="ov-userow ov-add">${CL() ? `<button type="button" class="ov-cast primary" data-act="sAdd" data-id="${esc(e.id)}">+ Add to my inventory</button>` : ''}<button type="button" class="ov-cast" data-act="partyAddLib" data-id="${esc(e.id)}">+ Add to party inventory</button></div>` : '';
+    return { label: cap1(e.type), title: e.name, html: ovHtml({ label: cap1(e.type), name: e.name, tag: cap1(e.type), src: e.source || '', notesKey: 'lib:' + e.id, use,
       desc: facts + (e.text ? renderDesc(e.text, descCtx()) : '') + secs || '<p class="muted">No text.</p>' }) };
   }
   if (s.kind === 'tracker') {
@@ -1036,18 +1044,35 @@ function searchHtml() {
       + (b.length ? `<div class="sr-h">In your database · ${b.length}${b.length >= 30 && kind === 'all' ? ' (first 30: choose Database for more)' : ''}</div>${b.map((d, i) => row(d, a.length + i)).join('')}` : '')
       || `<p class="muted sr-none">Nothing matches.${dym ? ` Did you mean <button class="link" data-act="sDym" data-q="${esc(dym)}">${esc(dym)}</button>?` : ''}</p>`;
   } else body = `<p class="small muted sr-tip">Search everything on this sheet and in your database. Every word must match; <b>"bonus action"</b> finds the exact phrase; <b>fire*</b> or <b>f?re</b> for wildcards. Or search by what it does: <b>control</b>, <b>heal</b>, <b>defence</b>, <b>movement</b>, <b>stealth</b>, <b>area</b>, <b>buff</b>, <b>summon</b>. ↑ ↓ to move, Enter to open, Esc to close. Shortcut: <b>/</b> or <b>Ctrl K</b>.</p>`;
+  // From the search box in the top bar the results come up under it, without a box of their own.
+  if (state.sTop) return `<div class="sr-kinds sr-kinds-top">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join('')}<span class="grow"></span><button class="icon" data-act="sClose" aria-label="Close search">✕</button></div><div class="sr-list">${body}</div>`;
   return `<div class="sr-bar"><input id="sQ" type="search" placeholder="Search sheet and database…" aria-label="Search" value="${esc(q)}" autocomplete="off"><button class="icon" data-act="sClose" aria-label="Close search">✕</button></div>
     <div class="sr-kinds">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join('')}</div><div class="sr-list">${body}</div>`;
 }
+/** The search box in the top bar (always there); with the top bar folded away, the search pane's own box. */
+const topQ = () => { const q = $('#topQ'); return q && q.offsetParent ? q : null; };
 function openSearch() {
+  const tq = topQ();
+  if (tq) { tq.focus(); tq.select(); if (tq.value.trim()) showTopResults(); return; }
   let pane = $('#searchPane');
   if (!pane) { pane = document.createElement('div'); pane.id = 'searchPane'; pane.className = 'search-pane'; document.body.appendChild(pane); }
+  state.sTop = false; pane.classList.remove('from-top'); pane.style.top = '';
   pane.hidden = false; state.scur = 0;
   pane.innerHTML = searchHtml();
   const inp = pane.querySelector('#sQ'); inp.focus(); inp.select();
 }
+/** Results for the top bar's box, just under the top bar; the box keeps the focus. */
+function showTopResults() {
+  let pane = $('#searchPane');
+  if (!pane) { pane = document.createElement('div'); pane.id = 'searchPane'; pane.className = 'search-pane'; document.body.appendChild(pane); }
+  state.sTop = true; pane.classList.add('from-top');
+  pane.style.top = Math.max(0, ($('.top-search')?.closest('header, .search-row') || $('header.top')).getBoundingClientRect().bottom + 4) + 'px';
+  pane.hidden = false;
+  pane.innerHTML = searchHtml();
+}
 function redrawSearch() {
   const pane = $('#searchPane'); if (!pane || pane.hidden) return;
+  if (state.sTop) { pane.innerHTML = searchHtml(); return; }
   const pos = pane.querySelector('#sQ')?.selectionStart;
   pane.innerHTML = searchHtml();
   const inp = pane.querySelector('#sQ'); inp.focus(); if (pos != null) inp.setSelectionRange(pos, pos);
@@ -1057,8 +1082,9 @@ async function searchGo(i) {
   const d = (state.sres || [])[i]; if (!d) return;
   closeSearch();
   if (d.kind === 'rules' && String(d.id).startsWith('eq:')) { const name = d.id.slice(3), r = Q.mundane(Q.equipmentTables(LB()), name);
-    const v = await ask(name, `<p class="muted">${esc([r?.category, r?.damage && `${r.damage} ${r.damageType}`, (r?.properties || []).join(', '), r?.cost != null ? gpText(r.cost) : '', r?.weight != null ? lb(r.weight) : ''].filter(Boolean).join(' · '))}</p>${r?.text ? `<div class="txt rt">${renderDesc(r.text, descCtx())}</div>` : ''}`, [{ label: 'Close', value: null }, ...(CL() ? [{ label: 'Add to inventory', value: 'add', kind: 'primary' }] : [])]);
+    const v = await ask(name, `<p class="muted">${esc([r?.category, r?.damage && `${r.damage} ${r.damageType}`, (r?.properties || []).join(', '), r?.cost != null ? gpText(r.cost) : '', r?.weight != null ? lb(r.weight) : ''].filter(Boolean).join(' · '))}</p>${r?.text ? `<div class="txt rt">${renderDesc(r.text, descCtx())}</div>` : ''}`, [{ label: 'Close', value: null }, { label: 'Add to party inventory', value: 'party' }, ...(CL() ? [{ label: 'Add to inventory', value: 'add', kind: 'primary' }] : [])]);
     if (v === 'add') addFromSearch(d.id);
+    if (v === 'party') addToParty(name);
     return; }
   if (d.kind === 'rules') { if (!openSide({ kind: 'lib', id: d.id })) { const e = LB().byId(d.id); ask(e.name, `<div class="txt rt">${renderDesc(e.text || '', descCtx())}</div>`); } return; }
   const g = d.go;
@@ -1807,7 +1833,7 @@ function spBarsHtml() {
     chosen, or for Agonizing Blast when several cantrips could be the one. Tap it to choose. */
 function maybeHtml(x) {
   // A type picked each time (Primal Strike): a small pick button beside the damage; the pick stays until changed.
-  const pick = x.pick ? `<button class="maybe pick" data-act="dmgPick" data-src="${esc(x.pick.source)}" data-types="${esc(x.pick.types.join('|'))}" title="${esc(x.pick.source)}: choose the damage type (${esc(x.pick.types.join(', '))})" aria-label="Choose the damage type">${x.pick.type ? '⇄' : '◇ pick'}</button>` : '';
+  const pick = x.pick ? `<button class="maybe pick" data-act="dmgPick" data-src="${esc(x.pick.source)}" data-types="${esc(x.pick.types.join('|'))}" title="${esc(x.pick.source)}: you choose the damage type each time (${esc(x.pick.types.join(', '))})" aria-label="Damage types you can pick">◇ pick</button>` : '';
   return pick + (x.maybe || []).map((m) => {
     const why = m.pick?.owner ? `${m.source}: ${sign(m.value)} if this is the cantrip you chose for it. Tap to choose this one.`
       : `${m.source}: ${sign(m.value)} if ${m.type} is the damage type you chose. Tap to choose it.`;
@@ -1817,7 +1843,7 @@ function maybeHtml(x) {
 let _spMemo = null;
 const spellsNow = () => (_spMemo && _spMemo.c === CL() && _spMemo.l === LB() ? _spMemo.v : (_spMemo = { c: CL(), l: LB(), v: characterSpells(CL(), LB()) }).v);
 function spellEffHtml(e, cast, index, s = null) {
-  const { effects, upcast } = A.spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null, CL()?.play?.dmgPick);
+  const { effects, upcast } = A.spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null, null);
   if (!effects.length) return '<span class="muted">—</span>';
   return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ''}" data-si="${s ? s.index : ''}">${esc(x.dice)} <span class="dt">${esc(x.type === 'heal' ? 'heal' : x.type)}</span>${upcast ? ' <span class="up">▲</span>' : ''}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? ' ▲' : ''}</span>`).join('');
 }
@@ -2029,7 +2055,7 @@ const CL = () => state.char, LB = () => state.lib;
 function onOutside(ev) {
   const t = ev.target;
   if (t.closest('#dlg, #slotChooser, .sc-back, [data-split]')) return;
-  const sp = $('#searchPane'); if (sp && !sp.hidden && !sp.contains(t) && !t.closest('[data-act="search"]')) sp.hidden = true;
+  const sp = $('#searchPane'); if (sp && !sp.hidden && !sp.contains(t) && !t.closest('[data-act="search"], .top-search')) sp.hidden = true;
   document.querySelectorAll('details.tb-drop[open], details.sp-tot[open]').forEach((d) => { if (!d.contains(t)) d.open = false; });
   if (!state.side) return;
   if (t.closest('#detail, #sideSlot, [data-side] > summary, [data-act="aInfo"], [data-act="tInfo"], [data-act="condInfo"], .qr, .tk-n, [data-act="tDetails"]')) return;
@@ -2112,7 +2138,7 @@ async function onClick(ev) {
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
     case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const t = rollTest(`${r.name}`, r.hit.attack, D.attackAd?.x === 'none' ? null : D.attackAd?.x || null); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
-    case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, CL()?.play?.dmgPick); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
+    case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'aDmg': { const r = actRow(el.dataset.key); return r && rollEffect(r, +el.dataset.i); }
     case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, D.attackAd?.x === 'none' ? null : D.attackAd?.x || null); return;
     case 'characters': return openCharacters();
@@ -2271,11 +2297,10 @@ async function onClick(ev) {
     case 'skInfo': state.skInfo = !state.skInfo; return render();
     case 'logMore': return logAllDialog();
     case 'dmgPick': {
-      const src = el.dataset.src, types = el.dataset.types.split('|'), cur = CL().play?.dmgPick?.[src];
-      const v = await ask(src, `<p>Damage type for ${esc(src)}:</p><div class="choice">${types.map((t) => `<button type="button" data-ty="${esc(t)}" aria-pressed="${t === cur}"><span><b>${esc(t)}</b></span></button>`).join('')}</div><p class="small muted">It stays picked until you change it.</p>`, [{ label: 'Cancel', value: null }], { onBody: (e2, finish) => { const b = e2.target.closest('[data-ty]'); if (b) finish(b.dataset.ty); } });
-      if (!v) return;
-      const next = JSON.parse(JSON.stringify(CL())); next.play = next.play || {}; next.play.dmgPick = { ...(next.play.dmgPick || {}), [src]: v };
-      return apply({ character: next });
+      // Information only: the types you can choose from when you use it. Nothing is chosen or saved.
+      const src = el.dataset.src, types = el.dataset.types.split('|');
+      await ask(src, `<p>You choose the damage type each time you use ${esc(src)}:</p><div class="pick-types">${types.map((t) => `<span class="pill">${esc(t)}</span>`).join('')}</div>`, [{ label: 'OK', value: null, kind: 'primary' }]);
+      return;
     }
     case 'bonusPick': {
       if (el.dataset.owner) {
@@ -2296,6 +2321,7 @@ async function onClick(ev) {
     case 'sKind': state.sk = el.dataset.k; state.scur = 0; return redrawSearch();
     case 'sGo': return searchGo(+el.dataset.i);
     case 'sAdd': return addFromSearch(el.dataset.id);
+    case 'partyAddLib': { const e = LB().byId(el.dataset.id); if (e) await addToParty(e.name, e); return; }
     case 'sDym': state.sq = el.dataset.q; return redrawSearch();
     case 'topMin': return setTopMin(!document.body.classList.contains('top-min'));
     case 'wpAuto': return apply(I.updateItem(CL(), LB(), el.dataset.id, { proficient: null, mastery: null }));
@@ -3715,6 +3741,12 @@ async function addItemDialog(opts = {}) {
   if (v && v.magic) return addMagicItem(v.magic, v.qty);
 }
 
+/** One of something into the party inventory (held by this character), from search or a database panel. */
+async function addToParty(name, entry = null) {
+  const m = entry && !Q.mundane(Q.equipmentTables(LB()), entry.name) ? Q.magicInfo(entry) : null;
+  await saveParty(PI.addPartyItem(state.party, { name, qty: 1, ...(m ? { entry: entry.name, rarity: m.rarity } : {}) }, state.char?.name || '').party);
+  toast(`Added ${esc(name)} to the party inventory`);
+}
 /** + Add on a search result: mundane gear by its name, a magic item through its own questions (which weapon, +1/+2/+3). */
 async function addFromSearch(id) {
   if (!CL()) return;
@@ -5159,13 +5191,20 @@ async function boot() {
   document.addEventListener('click', onClick);
   document.addEventListener('pointerdown', onOutside, true);
   document.addEventListener('pointerdown', onSplitDown);
-  document.addEventListener('input', (ev) => { if (ev.target.id === 'sQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); state.sT = setTimeout(redrawSearch, 120); } });
+  document.addEventListener('input', (ev) => { if (ev.target.id === 'topQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); if (!ev.target.value.trim()) { closeSearch(); return; } state.sT = setTimeout(showTopResults, 120); return; }
+    if (ev.target.id === 'sQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); state.sT = setTimeout(redrawSearch, 120); } });
+  // The search box: in the top bar on a wide screen; on a phone its own row that stays at the top as you scroll.
+  const placeSearch = () => { const box = $('.top-search'); if (!box) return; const narrow = matchMedia('(max-width: 700px)').matches;
+    if (narrow && box.parentElement.id !== 'searchRow') $('#searchRow').appendChild(box);
+    else if (!narrow && box.parentElement.id === 'searchRow') $('#charBtn').after(box); };
+  placeSearch(); matchMedia('(max-width: 700px)').addEventListener('change', placeSearch);
+  document.addEventListener('focusin', (ev) => { if (ev.target.id === 'topQ' && ev.target.value.trim()) { state.sq = ev.target.value; showTopResults(); } });
   document.addEventListener('keydown', (ev) => {
     const pane = $('#searchPane'), open = pane && !pane.hidden;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable;
     if (ev.key === 'z' && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !typing && !$('#dlg').open && state.char) { ev.preventDefault(); undoLast(); return; }
     if (((ev.key === 'k' && (ev.ctrlKey || ev.metaKey)) || (ev.key === '/' && !typing)) && !$('#dlg').open && state.char) { ev.preventDefault(); openSearch(); return; }
-    if (!open || ev.target.id !== 'sQ') return;
+    if (!open || (ev.target.id !== 'sQ' && ev.target.id !== 'topQ')) return;
     const n = (state.sres || []).length;
     if (ev.key === 'Escape') { ev.preventDefault(); closeSearch(); }
     else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); state.scur = Math.max(0, Math.min(n - 1, (state.scur || 0) + (ev.key === 'ArrowDown' ? 1 : -1))); pane.querySelectorAll('.sr-row').forEach((r, i) => r.classList.toggle('cur', i === state.scur)); pane.querySelector('.sr-row.cur')?.scrollIntoView({ block: 'nearest' }); }

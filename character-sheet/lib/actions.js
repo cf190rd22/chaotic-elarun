@@ -180,8 +180,8 @@ export function modeNowText(m, got = {}) {
 export function extraWeaponDice(c, d) {
   return (d.dmgBonus?.weapon || []).map((w) => {
     const types = String(w.type).split(/,\s*(?:or\s+)?|\s+or\s+/).map((x) => x.trim()).filter(Boolean);
-    const got = c.play?.dmgPick?.[w.source];
-    const type = types.length > 1 ? (types.includes(got) ? got : null) : types[0];
+    // Picked each time you hit: the sheet lists the types and doesn't choose one.
+    const type = types.length > 1 ? null : types[0];
     return { dice: w.dice, type: type || types.join('/'), note: `${w.source}, once a turn`, pick: types.length > 1 ? { source: w.source, types, type } : null };
   });
 }
@@ -206,7 +206,7 @@ export function actionRows(c, lib, d) {
   for (const s of spellList) {
     if (!(s.level === 0 || s.prepared || s.always || s.free || s.single)) continue;
     const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
-    const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), c.play?.dmgPick);
+    const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), null);
     add({ key: keyOf('s', s.name), kind: 'spell', tag: ORD[s.level] || `L${s.level}`, name: s.name, group: economyOf('', f['Casting Time']) || 'action',
       range: f.Range || '', area: spellArea(e.text, f), hit: spellHit(e, cast), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
       conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'free', used: !!s.free.used } : s.single ? { label: '1×', used: !!s.single.used } : null, missing: s.missing });

@@ -2452,14 +2452,15 @@ async function addSpellDialog() {
     const l = limits[x.cls] || {}, n = prepCounts(list, x.cls);
     const need = { cantrips: l.cantrips != null ? Math.max(0, l.cantrips - n.cantrips) : 0, prepared: l.prepared != null ? Math.max(0, l.prepared - n.prepared) : 0 };
     return { x, need, l, n };
-  });
-  const v = await ask('Add spell', `<div class="choice">${rows.map((r, i) => `<button type="button" data-i="${i}" ${r.need.cantrips + r.need.prepared ? '' : 'disabled'}><span><b>${esc(r.x.cls)}</b></span><span class="muted small">${r.l.cantrips != null ? `cantrips ${r.n.cantrips}/${r.l.cantrips}` : ''}${r.l.prepared != null ? ` · prepared ${r.n.prepared}/${r.l.prepared}` : ''}${r.need.cantrips + r.need.prepared ? (r.l.cantrips != null && !r.need.cantrips ? ' · cantrips full' : r.l.prepared != null && !r.need.prepared ? ' · prepared full' : '') : ' · all full'}</span></button>`).join('')}
+  }).filter((r) => r.l.cantrips != null || r.l.prepared != null);   // a species or feat's spells are set by the trait, not picked here
+  const v = await ask('Add spell', `<div class="choice">${rows.map((r, i) => `<button type="button" data-i="${i}"><span><b>${esc(r.x.cls)}</b></span><span class="muted small">${r.l.cantrips != null ? `cantrips ${r.n.cantrips}/${r.l.cantrips}` : ''}${r.l.prepared != null ? ` · prepared ${r.n.prepared}/${r.l.prepared}` : ''}${r.need.cantrips + r.need.prepared ? (r.l.cantrips != null && !r.need.cantrips ? ' · cantrips full' : r.l.prepared != null && !r.need.prepared ? ' · prepared full' : '') : ' · full: tap to swap one'}</span></button>`).join('')}
     <button type="button" data-other><span><b>From something else</b></span><span class="muted small">a feat, an item, or your DM said so</span></button></div>
-    <p class="small muted">A class that's full: unprepare a spell first (open it in the Spells tab), then add its replacement.</p>`,
+    <p class="small muted">A class that's full: tap it to see its whole list, then ⇄ on a spell to swap it in for one of yours.</p>`,
   [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-i],[data-other]'); if (b && !b.disabled) finish(b.dataset.i ?? 'other'); } });
   if (v === null || v === undefined) return;
   if (v === 'other') return addOtherSpellDialog();
   const r = rows[+v];
+  if (!r.need.cantrips && !r.need.prepared) { state.spShowAll = true; render(); toast(`Your ${esc(r.x.cls)} spells are full (cantrips ${r.n.cantrips}/${r.l.cantrips} · prepared ${r.n.prepared}/${r.l.prepared}). Tap ⇄ on a spell to swap it in for one of yours.`, '', 6000); return; }
   const names = await classSpellPicker({ cls: r.x.cls, title: `Add ${r.x.cls} spells`, need: r.need });
   if (!Array.isArray(names) || !names.length) return;
   await apply(editSpells((sp) => { for (const n of names) sp.push({ name: n, from: r.x.cls, prepared: true, always: false }); }));

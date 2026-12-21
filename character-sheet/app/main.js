@@ -450,13 +450,18 @@ function battleDockHtml() {
   const condRows = conds.map((n) => cs[n] ? `<div class="dk-row"><button type="button" class="dk-save" data-act="condSave" data-name="${esc(n)}">🎲 ${esc(cs[n].ab)} save DC ${cs[n].dc} to end <b>${esc(n)}</b></button><button type="button" class="sm ghost" data-act="condSaveSet" data-name="${esc(n)}" aria-label="Change">✎</button></div>`
     : `<div class="dk-row"><button type="button" class="dk-add" data-act="condSaveSet" data-name="${esc(n)}"><b>${esc(n)}</b>: does a save end it at the end of your turn? Set it</button></div>`).join('');
   const list = (rs) => rs.map((r) => remChip(r)).join('');
-  const nRem = start.length + end.length + conds.filter((n) => cs[n]).length;
+  // Companions, familiars and summons out with you: when they act and what they can do (2024 rules), tap to open.
+  const comps = (c.companions || []).filter((x) => x.active && x.kind !== 'form').map((x) => { try { return C.companionView(c, LB(), D, x); } catch { return null; } }).filter(Boolean);
+  const HOW = { companion: 'acts on your turn (a Primal Companion Dodges unless you use a Bonus Action to command it)', familiar: 'rolls its own Initiative and can’t attack: it can Help, or deliver your touch spells', summon: 'takes its turn right after yours: give it a command, or it Dodges' };
+  const compRows = comps.map((v) => { const acts = (v.block?.sections || []).filter((x) => /^(actions|bonus actions)$/i.test(x.heading)).flatMap((x) => x.items.map((i) => i.name)).filter((n) => !/^multiattack/i.test(n)).slice(0, v.comp.kind === 'familiar' ? 0 : 3);
+    return `<button type="button" class="rem dk-comp" data-act="tab" data-tab="sb" title="Open on the SB page"><span class="rw">🐾 ${esc(C.KINDS[v.comp.kind] || 'Companion')}</span><b>${esc(v.name)}</b> ${HOW[v.comp.kind] || HOW.summon}${acts.length ? ` · <span class="muted">${esc(acts.join(', '))}</span>` : ''}</button>`; }).join('');
+  const nRem = start.length + end.length + conds.filter((n) => cs[n]).length + comps.length;
   const head = `<div class="dk-head"><span class="dk-t">⚔ Round ${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
     ${min ? '' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
   if (min) return head;
   return `${head}<div class="dk-ticks">${ticks}</div>
-    <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || '<span class="small muted">Nothing</span>'}</div>
+    <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || (compRows ? '' : '<span class="small muted">Nothing</span>')}${compRows}</div>
     <div class="dk-sec"><div class="dk-l">End of your turn</div>${list(end)}${condRows}${!end.length && !condRows ? '<span class="small muted">Nothing</span>' : ''}</div>
     <button type="button" class="rem add" data-act="remAdd" data-when="turn">+ 🔔 Turn reminder</button>`;
 }
@@ -2517,7 +2522,16 @@ async function castDialog(i) {
   remindAfterCast(s.name);
 }
 /** After a cast: its "when I cast it" reminders, and what the spell you now concentrate on asks of you each turn. */
-function remindAfterCast(name) {
+async function remindAfterCast(name) {
+  // In a battle, a spell without Concentration that asks for something on later turns (Animate Dead's command,
+  // Produce Flame's attack) goes on the battle bar until End battle. Concentration spells add theirs already.
+  const e = LB()?.find?.('spell', name);
+  if (inBattle() && e && !/concentration/i.test(e.fields?.Duration || '')) {
+    const have = new Set((CL().reminders || []).filter((r) => fold(r.link || '') === fold(name)).map((r) => fold(r.text)));
+    const add = RM.hintsFrom(e.text).filter((h) => h.when === 'turn' && !have.has(fold(h.text)));
+    let c = CL(); for (const h of add) c = RM.addReminder(c, { text: h.text, when: 'turn', link: name, until: 'battle' }).character;
+    if (add.length) await apply({ character: c, events: [] });
+  }
   const rs = RM.remindersAt(CL(), LB(), 'cast', name);
   const conc = CL().play?.concentration?.spell;
   const auto = conc && fold(conc) === fold(name) ? RM.activeReminders(CL(), LB()).filter((r) => r.auto && fold(r.link) === fold(name)) : [];

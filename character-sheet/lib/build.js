@@ -377,11 +377,15 @@ export function dropHandPending(c, id) {
  * Ancestry): the picked option, the weapon and armour training and the extra cantrip it gave, and a species
  * option's spells and uses. A class's own training stays. The caller then offers the choice again.
  */
-export function clearOption(c, lib, feature) {
+export function clearOption(c, lib, feature, optionNames = []) {
   const next = clone(c);
-  const old = (next.custom?.features || []).filter((f) => f.group === feature);
+  // The feature's picks, and any of its options kept under another heading (an older save, an import): picking
+  // again must leave none behind, or the old one keeps working (Magician's Wisdom bonus after choosing Warden).
+  const names = new Set(optionNames.map((n) => fold(n)));
+  const isOld = (f) => f.group === feature || (names.size && names.has(fold(String(f.name || '').replace(/^.*:\s*/, ''))));
+  const old = (next.custom?.features || []).filter(isOld);
   if (!old.length) return next;
-  next.custom.features = next.custom.features.filter((f) => f.group !== feature);
+  next.custom.features = next.custom.features.filter((f) => !isOld(f));
   // Training a class gives by itself (its fields) is kept: a Fighter/Druid keeps Martial weapons.
   const classFields = [...new Set((next.levels || []).map((l) => l.cls))].map((n) => lib.find('class', n)?.fields || {});
   const fromClass = (kind, name) => { const w = fold(name).split(' ')[0]; return classFields.some((f) => Object.entries(f).some(([k, v]) => new RegExp(kind, 'i').test(k) && fold(String(v)).includes(w))); };

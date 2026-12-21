@@ -1997,7 +1997,7 @@ async function changeFeatureOption(feature, type, cls) {
   const spec = featureOptionSpec(f, type, cls); if (!spec) return;
   const before = CL();
   const id = 'opt-' + Date.now().toString(36);
-  const next = B.clearOption(before, LB(), feature);
+  const next = B.clearOption(before, LB(), feature, (spec.options || []).map((o) => o.name));
   next.pending = [...(next.pending || []).filter((p) => p.feature !== feature), { ...spec, id }];
   await apply({ character: next });
   const r = await resolvePending(id);

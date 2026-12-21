@@ -81,3 +81,15 @@ test('Advantage on Strength checks: plain Strength checks too, not only Athletic
   const p = rulesEffects({ play: { conditions: ['Poisoned'] } }, {}, []);
   assert.equal(p.marks['check:WIS'].x, 'dis');
 });
+
+import { clearOption } from '../lib/build.js';
+test('changing an option removes the old pick even when it was kept under another heading', () => {
+  const lib = { find: () => null };
+  const c = { levels: [{ cls: 'Druid', choices: { 'Primal Order': ['Magician'] } }], spells: [{ name: 'Guidance', from: 'Magician' }],
+    custom: { features: [{ name: 'Magician', group: 'Druid', text: 'a bonus to your Intelligence (Arcana or Nature) checks. The bonus equals your Wisdom modifier' }, { name: 'Lvl 1: Primal Order: Magician', group: 'Class features', text: '' }, { name: 'Alert', group: 'Feat', text: '' }] } };
+  const n = clearOption(c, lib, 'Primal Order', ['Magician', 'Warden']);
+  assert.deepEqual(n.custom.features.map((f) => f.name), ['Alert']);
+  assert.deepEqual(n.spells, []);
+  assert.equal(n.levels[0].choices['Primal Order'], undefined);
+  assert.deepEqual(clearOption(c, lib, 'Primal Order').custom.features.length, 3);   // without names: only its own heading
+});

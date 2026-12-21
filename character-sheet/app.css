@@ -1608,3 +1608,20 @@ body.in-battle #main{padding-bottom:120px}
 }
 .search-pane.from-top { max-height: min(72vh, 700px); }
 .sr-kinds-top { align-items: center; padding-top: 8px; }
+/* Spells table: the name only as wide as it needs (drag any heading's edge to size a column), the rest after it. */
+@media (min-width: 601px) {
+  .sp-card .spr-head, .sp-card .spr > summary { grid-template-columns: var(--c-lv, 52px) var(--c-nm, 230px) var(--c-eco, 30px) var(--c-rng, 92px) var(--c-hdc, 60px) var(--c-eff, 190px) minmax(0, 1fr); }
+  .sp-card.hide-eco .eco, .sp-card.hide-rng .rng, .sp-card.hide-hdc .hdc, .sp-card.hide-eff .eff { visibility: hidden; overflow: hidden; }
+}
+@media (max-width: 600px) {
+  .sp-card.hide-eco .spr .eco, .sp-card.hide-rng .spr .rng, .sp-card.hide-hdc .spr .hdc, .sp-card.hide-eff .spr .eff { display: none; }
+}
+.spr-head > span { position: relative; }
+.spr-head .cw { position: absolute; top: -4px; bottom: -4px; right: -6px; width: 10px; cursor: col-resize; touch-action: none; z-index: 2; }
+.spr-head .cw::after { content: ''; position: absolute; top: 3px; bottom: 3px; left: 4px; width: 2px; border-radius: 1px; background: var(--border); }
+.spr-head .cw:hover::after, body.resizing .spr-head .cw::after { background: var(--accent); }
+.sp-card .act-tools { grid-template-columns: 1fr auto auto auto auto; }
+@media (max-width: 520px) { .sp-card .act-tools { grid-template-columns: 1fr auto auto auto; } }
+.sp-card .act-tools .tb-menu input[type="checkbox"] { width: auto; min-height: 0; }
+.sp-card .act-tools .tb-menu label { display: flex; align-items: center; }
+#spCols .tb-menu { right: 0; left: auto; min-width: 200px; }

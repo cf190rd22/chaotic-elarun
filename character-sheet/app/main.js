@@ -1778,7 +1778,9 @@ function spellsHtml() {
       ${fromItem ? `<p class="small muted">Cast from ${esc(s.from || 'its item')}${s.single ? `, once per ${s.single.reset === 'short' ? 'short' : 'long'} rest` : ''}: not with spell slots.</p>` : ''}
       <div class="row"><button class="primary" data-act="cast" data-i="${s.index}" ${out ? 'disabled' : ''}>Cast</button>${s.always ? '<span class="muted small">Always prepared</span>' : s.level > 0 ? `<button data-act="prep" data-i="${s.index}">${s.prepared ? 'Unprepare' : 'Prepare'}</button>` : ''}<button class="danger" data-act="spRemove" data-i="${s.index}">Remove</button></div></div></details>`;
   };
-  const head = '<div class="spr-head"><span>Lv</span><span>Name</span><span>E/</span><span>Range</span><span>Hit / DC</span><span>Effect</span></div>';
+  // Drag a heading's right edge to size its column (double-click: back to normal); ⊞ Cols shows or hides them.
+  const cw = (k) => `<i class="cw" data-cw="${k}" title="Drag to resize · double-click to reset"></i>`;
+  const head = `<div class="spr-head"><span>Lv</span><span>Name${cw('nm')}</span><span class="eco">E/${cw('eco')}</span><span class="rng">Range${cw('rng')}</span><span class="hdc">Hit / DC${cw('hdc')}</span><span class="eff">Effect${cw('eff')}</span></div>`;
   // A spell on the class list that isn't on the sheet: + to take it, or ⇄ to swap it in when the class is full.
   const availRow = (a) => {
     const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = A.spellHit(e, cast), eco = A.economyOf('', f['Casting Time']);
@@ -1796,10 +1798,25 @@ function spellsHtml() {
   const groups = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([lvl, spells]) => `<details class="sp-group" open><summary><span class="t">▾ ${lvl === 0 ? 'Cantrips' : 'Level ' + lvl}</span><span class="muted">${spells.length}</span>${lvl ? slotBoxes(lvl) : ''}</summary>${spells.length || availBy.has(lvl) ? head + [...spells].sort((a, b) => a.name.localeCompare(b.name)).map(row).join('') + (availBy.has(lvl) ? `<div class="sp-avail-h small">Not on your sheet: ${availBy.get(lvl).length} on your class list</div>` + availBy.get(lvl).map(availRow).join('') : '') : '<p class="small muted sp-none">No spells of this level: use these slots to upcast.</p>'}</details>`).join('');
   const pact = left.pact ? `<div class="sp-pact small">Pact Magic: level ${left.pact.level} · ${left.pact.left}/${left.pact.count} <span class="pips sp-slots">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k < left.pact.count - left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
   const tools = `<div class="act-tools"><input id="spQ" type="search" placeholder="Search spells…" aria-label="Search spells" value="${esc(state.spQ || '')}">
-    ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Every spell you could pick: the ones you haven't prepared and the rest of your class list, to add or swap in">★ Show all${hidden && !showAll ? ` (${hidden} unprepared)` : ''}</button><button data-act="spAdd" title="Any spell from your database, on any list">+ Add spell</button></div>`;
-  return `${castCardHtml()}<div class="card sp-card">${tools}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
+    ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Every spell you could pick: the ones you haven't prepared and the rest of your class list, to add or swap in">★ Show all${hidden && !showAll ? ` (${hidden} unprepared)` : ''}</button><button data-act="spAdd" title="Any spell from your database, on any list">+ Add spell</button>${spColsHtml()}</div>`;
+  const spHide = lsGet('spCols', []), spW = lsGet('spColW', {});
+  const cardStyle = Object.entries(spW).map(([k, w]) => `--c-${k}:${+w}px`).concat(spHide.map((k) => `--c-${k}:0px`)).join(';');
+  return `${castCardHtml()}<div class="card sp-card${spHide.map((k) => ' hide-' + k).join('')}" style="${cardStyle}">${tools}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
 }
 
+const SP_COLS = [['eco', 'E/ (action type)'], ['rng', 'Range'], ['hdc', 'Hit / DC'], ['eff', 'Effect']];
+const spColsHtml = () => { const h = new Set(lsGet('spCols', [])); return `<details class="tb-drop" id="spCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${SP_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="spCol" data-col="${k}" ${h.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}<button type="button" data-act="spColReset">Reset column widths</button></div></details>`; };
+/** Dragging a spells-table heading's edge: that column's width, kept on this device. */
+function onColDown(ev) {
+  const h = ev.target.closest('[data-cw]'); if (!h) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const k = h.dataset.cw, card = h.closest('.sp-card'), cell = h.parentElement, x0 = ev.clientX, w0 = cell.getBoundingClientRect().width;
+  h.setPointerCapture(ev.pointerId); document.body.classList.add('resizing');
+  const move = (e) => { const w = Math.round(Math.max(k === 'nm' ? 100 : 28, Math.min(600, w0 + e.clientX - x0))); card.style.setProperty('--c-' + k, w + 'px'); };
+  const up = () => { document.body.classList.remove('resizing'); h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+    const w = parseInt(card.style.getPropertyValue('--c-' + k), 10); if (w) lsSet('spColW', { ...lsGet('spColW', {}), [k]: w }); };
+  h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+}
 /** Land type (Circle of the Land) and each feat that brings spells (Magic Initiate…), folded together into one small line:
     their names and choices in the line, the land buttons and the feat's spells (tap to swap) inside. Open while something is still to choose. */
 function spBarsHtml() {
@@ -2358,6 +2375,7 @@ async function onClick(ev) {
     case 'spAdd': return addSpellDialog();
     case 'castPin': lsSet('castPin', !lsGet('castPin', true)); return render();
     case 'spLearn': ev.preventDefault(); return learnClassSpell(el.dataset.cls, el.dataset.id);
+    case 'spColReset': lsSet('spColW', {}); return render();
     case 'spAll': state.spShowAll = !state.spShowAll; return render();
     case 'levelUp': return levelUpDialog();
     case 'levelDown': return levelDownDialog();
@@ -2435,6 +2453,7 @@ async function onChange(ev) {
     await apply(C.updateCompanion(CL(), comp.id, patch)); return;
   }
   if (el.dataset.act === 'castCls') { state.castCls = el.value; render(); return; }
+  if (el.dataset.act === 'spCol') { const h = new Set(lsGet('spCols', [])); if (el.checked) h.delete(el.dataset.col); else h.add(el.dataset.col); lsSet('spCols', [...h]); render(); const d = $('#spCols'); if (d) d.open = true; return; }
   if (el.dataset.act === 'aCol') { const h = new Set(lsGet('actCols', [])); if (el.checked) h.delete(el.dataset.col); else h.add(el.dataset.col); lsSet('actCols', [...h]); render(); const d = $('#actCols'); if (d) d.open = true; return; }
   if (el.dataset.act === 'tkCat') { await apply(T.editTracker(CL(), el.dataset.key, { category: el.value || null })); return; }
   if (el.dataset.act === 'qsAdj') { await setQuickAdjust(el.dataset.k, Math.floor(+el.value || 0)); return; }
@@ -5191,6 +5210,8 @@ async function boot() {
   document.addEventListener('click', onClick);
   document.addEventListener('pointerdown', onOutside, true);
   document.addEventListener('pointerdown', onSplitDown);
+  document.addEventListener('pointerdown', onColDown);
+  document.addEventListener('dblclick', (ev) => { const h = ev.target.closest('[data-cw]'); if (!h) return; const w = lsGet('spColW', {}); delete w[h.dataset.cw]; lsSet('spColW', w); render(); });
   document.addEventListener('input', (ev) => { if (ev.target.id === 'topQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); if (!ev.target.value.trim()) { closeSearch(); return; } state.sT = setTimeout(showTopResults, 120); return; }
     if (ev.target.id === 'sQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); state.sT = setTimeout(redrawSearch, 120); } });
   // The search box: in the top bar on a wide screen; on a phone its own row that stays at the top as you scroll.

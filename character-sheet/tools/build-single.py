@@ -6,14 +6,15 @@
 - The version is the number in sw.js's cache name (elarun-sheet-v42 -> 42).
 - The app code goes in as text (script type="text/plain" id="appCode"); tools/boot.js starts it, or a newer
   release kept on the device (see boot.js).
-- Writes <out dir>/character-sheet.html and release/sheet.html + release/version.json (the same file: what
-  players hold and what their file fetches are one build).
+- Writes <out dir>/character-sheet.html and <out dir>/release/sheet.html + version.json (the same file: what
+  players hold and what their file fetches are one build). Publishing = committing release/ to the
+  'sheet-release' branch at character-sheet/release/ (players' files read it from there).
 """
 import json, os, re, sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'
 bundle, out = sys.argv[1], sys.argv[2]
-branch = sys.argv[3] if len(sys.argv) > 3 else 'main'
+branch = sys.argv[3] if len(sys.argv) > 3 else 'sheet-release'
 REPO = 'cf190rd22/chaotic-elarun'
 url = f'https://raw.githubusercontent.com/{REPO}/{branch}/character-sheet/release/'
 
@@ -34,7 +35,7 @@ html = html.replace(tag, '<script type="text/plain" id="appCode">\n' + js + '\n<
 
 os.makedirs(out, exist_ok=True)
 open(os.path.join(out, 'character-sheet.html'), 'w').write(html)
-rel = root + 'release/'
+rel = os.path.join(out, 'release') + '/'
 os.makedirs(rel, exist_ok=True)
 open(rel + 'sheet.html', 'w').write(html)
 open(rel + 'version.json', 'w').write(json.dumps({'version': version, 'bytes': len(html.encode())}) + '\n')

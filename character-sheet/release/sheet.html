@@ -12089,6 +12089,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function updateReadyToast(version) {
     toast(`Sheet v${+version} is ready: it opens next time. <button class="sm" data-act="reloadSheet">Use it now</button>`, "", 9e3, true);
   }
+  async function needSyncDialog(what) {
+    const go = await ask(
+      "GitHub sync needed",
+      `<p>To ${esc(what)}, this device writes to your party's GitHub repository, so it needs GitHub sync set up with your access token. Players don't need a token to read; you do to write.</p><p class="small muted">Menu \u2192 Sync with GitHub. Once it's on, this works straight away.</p>`,
+      [{ label: "Not now", value: false }, { label: "Set up sync", value: true, kind: "primary" }]
+    );
+    if (go) return syncSettingsDialog();
+  }
   async function openMenu() {
     const v = await ask(
       "Menu",
@@ -12107,8 +12115,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? "" : "disabled"}>Export for a player\u2026${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ""}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ""}
-    <button type="button" data-m="send" ${state.sync?.token && state.chars.length ? "" : "disabled"}>Send to a player\u2026 <span class="muted small">(items, gold, a note, library entries)</span></button>
-    <button type="button" data-m="libPublish" ${state.lib && state.sync?.token ? "" : "disabled"}>Publish library to GitHub <span class="muted small">(encrypted, for every player)</span></button>
+    <button type="button" data-m="send" ${state.chars.length ? "" : "disabled"}>Send to a player\u2026 <span class="muted small">(${state.sync?.token ? "items, gold, a note, library entries" : "needs GitHub sync: tap to set it up"})</span></button>
+    <button type="button" data-m="libPublish" ${state.lib ? "" : "disabled"}>Publish library to GitHub <span class="muted small">(${state.sync?.token ? "encrypted, for every player" : "needs GitHub sync: tap to set it up"})</span></button>
     <button type="button" data-m="booksPw">Books password <span class="muted small">(${state.booksPwSet ? "set: locks which books players can use" : "not set"})</span></button>
     <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ""}</button>` : ""}
     <button type="button" data-m="carry">Carrying capacity: ${lsGet("carry", false) ? "on" : "off"} <span class="muted small">(show weight carried on Items)</span></button>
@@ -12168,6 +12176,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "history") return openHistory();
     if (v === "sources") return sourcesDialog();
     if (v === "booksPw") return booksPasswordDialog();
+    if (["send", "libPublish"].includes(v) && !state.sync?.token) return needSyncDialog(v === "send" ? "send things to players" : "publish the library");
     if (v === "send") return sendToPlayerDialog();
     if (v === "libGet") return checkSharedLibrary({ ask: true });
     if (v === "libPublish") return publishSharedLibrary();
@@ -15759,7 +15768,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 45;
+  var BUILD = 46;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

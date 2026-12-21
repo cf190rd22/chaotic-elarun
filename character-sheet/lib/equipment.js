@@ -262,6 +262,9 @@ export function magicInfo(entry) {
     checkBonus: checkBonus && !varies ? +checkBonus[1] : 0,
     spell: spellAtk && !varies ? { fixed: spellFixed ? +spellFixed[1] : null, dc: spellDc, only: spellOnly && !/^your$/i.test(spellOnly[1]) ? spellOnly[1] : null } : null,
     acOnlyUnarmored: /no armor and using no Shield/i.test(t),
+    // Armour made of something that takes away what the armour normally brings (Mithral: no Stealth Disadvantage and no
+    // Strength requirement; Elven Chain: anyone counts as trained with it).
+    ...armourExceptions(t),
     acConditional: acAgainst ? `+${acAgainst[1]} AC against ${acAgainst[2]}` : null,
     saveBonus: saveBonus && !varies ? +saveBonus[1] : 0,
     setScore: setScore ? { ab: ABILITY_FROM_NAME[setScore[1].toLowerCase()], value: +setScore[2] } : null,
@@ -269,6 +272,20 @@ export function magicInfo(entry) {
     consumable: /^(potion|scroll)/i.test(type) || /\bammunition\b/i.test(type),
     text: t,
   };
+}
+/** What a magic armour's text takes away from the base armour's rules. */
+export function armourExceptions(t) {
+  const s = String(t || '').replace(/[’‘]/g, "'");
+  const out = {};
+  for (const sent of s.split(/(?<=\.)\s+/)) {
+    const neg = /\b(?:doesn't|does not|no longer|don't|do not|isn't|is not|without)\b|\bnot (?:impose|have|subject)/i.test(sent) || /\bdoesn't\.?$/i.test(sent);
+    if (!neg) continue;
+    if (/Disadvantage on Dexterity \(Stealth\)|Stealth\)? checks/i.test(sent)) out.noStealthDis = true;
+    if (/Strength requirement|Strength score requirement/i.test(sent)) out.noStrength = true;
+  }
+  if (/Critical Hit against you becomes a normal hit/i.test(s)) out.critNormal = true;
+  if (/considered (?:trained|proficient) with (?:this|the) armor|(?:trained|proficient) with this armor even if/i.test(s)) out.anyTrained = true;
+  return out;
 }
 const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, twenty: 20, fifty: 50 };
 const wordNum = (w) => WORDS[String(w).toLowerCase()] ?? (parseInt(w, 10) || 0);
@@ -366,10 +383,13 @@ export function armorClass(c, lib, ctx) {
     base = a.base + dex;
     parts.push({ source: body.item.name, value: a.base }, ...(a.dexCap ? [{ source: `Dexterity${Number.isFinite(a.dexCap) ? ` (max ${a.dexCap})` : ''}`, value: dex }] : []));
     if (body.bonus) { base += body.bonus; parts.push({ source: `${body.item.name} bonus`, value: body.bonus }); }
-    if (a.strength && scores.STR < a.strength) { flags.strShort = a.name; notes.push(`${a.name} needs Strength ${a.strength}: your Speed is 10 feet lower.`); }
-    if (a.stealthDisadvantage) { flags.stealthDis = a.name; notes.push(`${a.name}: Disadvantage on Dexterity (Stealth) checks.`); }
-    if (a.category && !trained(proficiencies.armor, a.category)) flags.untrained = `${a.category} armor`;
-    if (a.category && !trained(proficiencies.armor, a.category)) notes.push(`You aren’t trained with ${a.category} armor: Disadvantage on Strength and Dexterity d20 tests, and you can’t cast spells.`);
+    const ex = { ...armourExceptions(body.item.desc || body.item.description || ""), ...(body.magic || {}) };
+    if (a.strength && scores.STR < a.strength && !ex.noStrength) { flags.strShort = a.name; notes.push(`${a.name} needs Strength ${a.strength}: your Speed is 10 feet lower.`); }
+    if (ex.critNormal) notes.push(`${body.item.name}: a Critical Hit against you becomes a normal hit.`);
+    if (a.stealthDisadvantage && ex.noStealthDis) notes.push(`${body.item.name}: no Disadvantage on Stealth, though ${a.name} normally has it.`);
+    else if (a.stealthDisadvantage) { flags.stealthDis = a.name; notes.push(`${a.name}: Disadvantage on Dexterity (Stealth) checks.`); }
+    if (a.category && !ex.anyTrained && !trained(proficiencies.armor, a.category)) flags.untrained = `${a.category} armor`;
+    if (a.category && !ex.anyTrained && !trained(proficiencies.armor, a.category)) notes.push(`You aren’t trained with ${a.category} armor: Disadvantage on Strength and Dexterity d20 tests, and you can’t cast spells.`);
   } else {
     // Unarmored Defense (Barbarian, Monk) and Draconic Resilience: 10 + Dexterity + another modifier.
     const options = [{ source: 'No armor: 10 + Dexterity', value: 10 + mods.DEX, ab: null }];

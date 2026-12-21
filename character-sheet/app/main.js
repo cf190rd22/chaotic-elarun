@@ -345,6 +345,13 @@ function render() {
     }
   } catch { /* the hold never stops the sheet */ }
   D = derive(state.char, state.lib);
+  // A "pick N spells" choice the player has already filled another way (Add spell): it goes, or shrinks to what's left.
+  if ((state.char.pending || []).some((q) => q.kind === 'spells')) {
+    try {
+      const fixed = settleSpellPending(state.char);
+      if (fixed !== state.char) { state.char = fixed; persist({ keepTime: true }); D = derive(state.char, state.lib); }
+    } catch { /* never stops the sheet */ }
+  }
   const tab = normTab();
   renderHeader();
   renderTabs();
@@ -824,7 +831,7 @@ async function profEditDialog() {
   const LANGS = [['Standard', ['Common', 'Common Sign Language', 'Draconic', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc']], ['Rare', ['Abyssal', 'Celestial', 'Deep Speech', 'Druidic', 'Infernal', 'Primordial', 'Sylvan', "Thieves' Cant", 'Undercommon']]];
   const tools = toolGroups('').map(([g, l]) => [g, l]);
   const senseHave = new Map(sensesList(c).map((x) => { const m = /^(Darkvision|Blindsight|Tremorsense|Truesight)\b\D*(\d+)?/i.exec(x); return m ? [cap1(m[1].toLowerCase()), m[2] || ''] : [x, null]; }));
-  const senseRows = ['Darkvision', 'Blindsight', 'Tremorsense', 'Truesight'].map((k) => `<label class="row sn-row"><input type="checkbox" data-sense="${k}" ${senseHave.has(k) ? 'checked' : ''}> ${k} <input type="number" min="5" step="5" inputmode="numeric" data-sense-ft="${k}" value="${esc(senseHave.get(k) || '')}" placeholder="${k === 'Darkvision' ? 60 : 10}" style="width:70px"> ft.</label>`).join('');
+  const senseRows = ['Darkvision', 'Blindsight', 'Tremorsense', 'Truesight'].map((k) => `<label class="row pf-sense"><input type="checkbox" data-sense="${k}" ${senseHave.has(k) ? 'checked' : ''}> ${k} <input type="number" min="5" step="5" inputmode="numeric" data-sense-ft="${k}" value="${esc(senseHave.get(k) || '')}" placeholder="${k === 'Darkvision' ? 60 : 10}" style="width:70px"> ft.</label>`).join('');
   const senseOther = [...senseHave].filter(([, v]) => v === null).map(([k]) => k);
   const v = await ask('Senses, proficiencies and Weapon Mastery', `<p class="small muted">Tick what you have. What your class, species, background and feats give is already ticked; add or remove what your DM allows.</p>
     ${ticks('pfArmor', 'Armour', [['', ['Light armor', 'Medium armor', 'Heavy armor', 'Shields']]], pr.armor)}
@@ -1961,6 +1968,36 @@ async function swapOk(cls) {
 const swapCount = (c, cls) => { const k = D.classes.find((x) => fold(x.cls) === fold(cls)); return k && P.prepChangeRule(k.entry, k.subEntry, k.level) !== 'any' ? P.recordSwap(c, k.cls, k.level) : c; };
 
 /** Add a class spell from the Class list, or swap it in for one of the character's own when the class is full. */
+/** A class's whole spell list: + where there's room, ⇄ to swap in where full. Stays open for several. */
+async function classBrowseDialog(cls, q = '') {
+  const lib = LB(), maxL = classMaxSpell(cls);
+  const lists = [...new Set([cls, ...extraSpellLists(cls)])];
+  const all = dedupe(lists.flatMap((k) => classSpellList(lib, k, maxL)));
+  const head = () => { const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
+    return [l.cantrips != null ? `Cantrips <b>${n.cantrips}/${l.cantrips}</b>${n.cantrips >= l.cantrips ? ' (full: ⇄ swaps)' : ''}` : '', l.prepared != null ? `Prepared <b>${n.prepared}/${l.prepared}</b>${n.prepared >= l.prepared ? ' (full: ⇄ swaps)' : ''}` : ''].filter(Boolean).join(' · '); };
+  const html = () => {
+    const have = new Set((CL().spells || []).map((s) => fold(s.name)));
+    const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
+    const full = (lv) => (lv === 0 ? l.cantrips != null && n.cantrips >= l.cantrips : l.prepared != null && n.prepared >= l.prepared);
+    const shown = all.filter((e) => !q || fold(e.name).includes(fold(q)));
+    const byL = new Map();
+    for (const e of shown) { const lv = P.spellLevel(e); if (!byL.has(lv)) byL.set(lv, []); byL.get(lv).push(e); }
+    return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([lv, xs]) => `<details class="ps-lvl" open><summary><span class="t">${lv ? `Level ${lv}` : 'Cantrips'}</span><span class="muted">${xs.length}</span><span class="line"></span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => {
+      const h = have.has(fold(e.name));
+      const btn = h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}" title="Swap it in for one of yours">⇄ Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}">+ Add</button>`;
+      return `<div class="opt-row">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
+    }).join('')}</details>`).join('') || '<p class="muted">No matches.</p>';
+  };
+  const v = await ask(`${cls} spells`, `<p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbList" class="choice">${html()}</div>`,
+    [{ label: 'Done', value: null, kind: 'primary' }], {
+      onOpen: (body) => body.querySelector('#cbQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#cbList').innerHTML = html(); }),
+      onBody: (ev, finish) => { const b = ev.target.closest('[data-learn]'); if (b) finish('learn:' + b.dataset.learn); },
+    });
+  if (!v || !String(v).startsWith('learn:')) return;
+  await learnClassSpell(cls, v.slice(6));
+  return classBrowseDialog(cls, q);
+}
+
 async function learnClassSpell(cls, id) {
   const e = LB().byId(id); if (!e) return;
   const list = characterSpells(CL(), LB()), l = prepLimits(D)[cls] || {}, n = prepCounts(list, cls);
@@ -2270,6 +2307,21 @@ async function onClick(ev) {
     case 'itParty': return itemToParty(el.dataset.id);
     case 'piRemove': { const it = PI.liveItems(state.party).find((x) => x.id === el.dataset.id); if (it && await ask('Remove from the party inventory', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''} for everyone?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await saveParty(PI.removePartyItem(state.party, it.id, state.char?.name || '')); return; }
     case 'itEdit': return editItemDialog(el.dataset.id);
+    case 'itSelMode': state.itSel = state.itSel ? null : new Set(); return render();
+    case 'itPick': { ev.preventDefault(); ev.stopPropagation(); const id = el.dataset.id; if (state.itSel.has(id)) state.itSel.delete(id); else state.itSel.add(id); return render(); }
+    case 'itSelAll': { const q = fold(state.itQ || ''); state.itSel = new Set((CL().inventory || []).filter((x) => !q || fold(x.name).includes(q)).map((x) => x.id)); return render(); }
+    case 'itSelNone': state.itSel = new Set(); return render();
+    case 'itSelDelete': {
+      const gone = (CL().inventory || []).filter((x) => state.itSel.has(x.id));
+      if (!gone.length) return;
+      if (!(await ask(`Delete ${gone.length} item${gone.length > 1 ? 's' : ''}`, `<p>Delete these from your inventory?</p><ul class="changes">${gone.map((x) => `<li>${esc(x.name)}${x.qty > 1 ? ` × ${x.qty}` : ''}</li>`).join('')}</ul><p class="small muted">A copy is kept in History.</p>`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, kind: 'danger' }]))) return;
+      let c = CL();
+      for (const x of gone) c = I.removeItem(c, x.id).character;
+      state.itSel = null;
+      await apply({ character: c, events: [] }, { snapshot: `Before deleting ${gone.length} items` });
+      toast(`Deleted ${gone.length} item${gone.length > 1 ? 's' : ''}`);
+      return;
+    }
     case 'itRemove': { const it = CL().inventory.find((x) => x.id === el.dataset.id); if (it && await ask('Remove item', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''}?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await apply(I.removeItem(CL(), it.id), { snapshot: `Before removing ${it.name}` }); return; }
     case 'itEquip': {
       const it = CL().inventory.find((x) => x.id === el.dataset.id);
@@ -2450,6 +2502,7 @@ async function onClick(ev) {
     case 'levelDown': return levelDownDialog();
     case 'resolve': return resolvePending(el.dataset.id);
     case 'subChange': return changeSubclassDialog(el.dataset.cls);
+    case 'clsChange': return changeClassDialog(el.dataset.cls);
     case 'subReq': {
       const r = L.requestSubclass(CL(), LB(), el.dataset.cls);
       if (!r.pending) { toast(`${esc(el.dataset.cls)} gets its subclass at level ${r.needLevel || 3}`); return; }
@@ -2784,7 +2837,8 @@ async function addSpellDialog() {
   if (v === null || v === undefined) return;
   if (v === 'other') return addOtherSpellDialog();
   const r = rows[+v];
-  if (!r.need.cantrips && !r.need.prepared) { state.spShowAll = true; render(); toast(`Your ${esc(r.x.cls)} spells are full (cantrips ${r.n.cantrips}/${r.l.cantrips} · prepared ${r.n.prepared}/${r.l.prepared}). Tap ⇄ on a spell to swap it in for one of yours.`, '', 6000); return; }
+  // Full, or full on one side (prepared full, a cantrip free): the whole list, to add where there's room and swap where not.
+  if ((r.l.cantrips != null && !r.need.cantrips) || (r.l.prepared != null && !r.need.prepared)) return classBrowseDialog(r.x.cls);
   const names = await classSpellPicker({ cls: r.x.cls, title: `Add ${r.x.cls} spells`, need: r.need });
   if (!Array.isArray(names) || !names.length) return;
   await apply(editSpells((sp) => { for (const n of names) sp.push({ name: n, from: r.x.cls, prepared: true, always: false }); }));
@@ -2880,7 +2934,7 @@ async function openMenu() {
   const v = await ask('Menu', `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} · character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ''}${spacingHtml()}<div class="menu-list">
     <button type="button" data-m="characters">Characters</button>
     <div class="menu-pair"><button type="button" data-m="levelUp" ${state.char ? '' : 'disabled'}>Level up</button><button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? '' : 'disabled'}>Level down</button></div>
-    ${state.char && Object.keys(state.char.subclasses || {}).length ? '<button type="button" data-m="subChange">Change subclass</button>' : ''}
+    <div class="menu-pair"><button type="button" data-m="clsChange" ${state.char?.levels?.length && state.lib ? '' : 'disabled'}>Change class</button><button type="button" data-m="subChange" ${Object.keys(state.char?.subclasses || {}).length ? '' : 'disabled'}>Change subclass</button></div>
     <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || 'off')})</span></button>
     <button type="button" data-m="libGet">Update library from GitHub ${state.libUpdate ? '<span class="pill sm">new</span> ' : ''}<span class="muted small">(${state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'encrypted, from your DM'})</span></button>
     <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
@@ -2923,6 +2977,7 @@ async function openMenu() {
   if (v === 'levelUp') return levelUpDialog();
   if (v === 'levelDown') return levelDownDialog();
   if (v === 'subChange') return changeSubclassDialog();
+  if (v === 'clsChange') return changeClassDialog();
   if (v === 'abilities') { if (CL().locked) { toast('Stats are locked: tap 🔒 at the top to unlock.'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
@@ -3185,7 +3240,7 @@ function levelCardHtml() {
   const subs = D.classes.map((k) => {
     const sc = (c.subclasses || {})[k.cls] || k.subclass;
     const open = (c.pending || []).find((q) => q.kind === 'subclass' && q.cls === k.cls);
-    return `<div class="track"><span><span class="name">${esc(k.cls)} ${k.level}</span> <span class="sub">${sc ? esc(sc) : k.level >= 3 ? 'no subclass yet' : 'subclass at level 3'}</span></span>${sc ? `<button data-act="subChange" data-cls="${esc(k.cls)}">Change</button>` : ''}${!sc && open ? `<button class="primary" data-act="resolve" data-id="${esc(open.id)}">Choose subclass</button>` : !sc && k.level >= 3 ? `<button class="primary" data-act="subReq" data-cls="${esc(k.cls)}">Choose subclass</button>` : ''}</div>`;
+    return `<div class="track"><span><span class="name">${esc(k.cls)} ${k.level}</span> <span class="sub">${sc ? esc(sc) : k.level >= 3 ? 'no subclass yet' : 'subclass at level 3'}</span></span><span class="lv-btns"><button class="sm" data-act="clsChange" data-cls="${esc(k.cls)}">Change class</button>${sc ? `<button class="sm" data-act="subChange" data-cls="${esc(k.cls)}">Change subclass</button>` : ''}</span>${!sc && open ? `<button class="primary" data-act="resolve" data-id="${esc(open.id)}">Choose subclass</button>` : !sc && k.level >= 3 ? `<button class="primary" data-act="subReq" data-cls="${esc(k.cls)}">Choose subclass</button>` : ''}</div>`;
   }).join('');
   return `<div class="card"><h3><span class="grow">Level ${D.totalLevel}</span><button data-act="levelDown" ${c.levels.length ? '' : 'disabled'}>Level down</button><button class="primary" data-act="levelUp">Level up</button></h3>
     ${subs}<p class="small muted">${c.levels.length ? c.levels.map((l, i) => `${i + 1}: ${esc(l.cls)}${l.hp?.method === 'roll' ? ` (rolled ${l.hp.value})` : ''}`).join(' · ') : 'No levels yet.'}</p></div>${classTablesHtml()}`;
@@ -3379,6 +3434,39 @@ async function resolvePending(id) {
     class0: async () => { const before = CL().levels.length; const r = await levelUpDialog({ inFlow: true }); if (r === 'back') return 'back'; return CL().levels.length > before ? 'done' : 'later'; },
     background: chooseBackgroundDialog, species: chooseSpeciesDialog, abilities: (q) => abilitiesDialog(q), languages: languagesDialog }[p.kind];
   return run ? run(p, about, later, pendingGroup(p)) : 'later';
+}
+
+/** Change class: which class (if more than one), the new one, what goes; then its choices, as a level up. */
+async function changeClassDialog(from) {
+  const c = CL(), lib = LB();
+  const have = [...new Set((c.levels || []).map((l) => l.cls))];
+  if (!from) {
+    if (have.length > 1) {
+      const v = await ask('Change class', `<p>Which class?</p><div class="choice">${have.map((k) => `<button type="button" data-c="${esc(k)}"><span><b>${esc(k)}</b> <span class="muted small">level ${c.levels.filter((l) => l.cls === k).length}</span></span></button>`).join('')}</div>`,
+        [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-c]'); if (b) finish(b.dataset.c); } });
+      if (!v) return;
+      from = v;
+    } else from = have[0];
+  }
+  if (!from) return;
+  const n = c.levels.filter((l) => l.cls === from).length;
+  const pool = lib.all('class').filter(allowed).filter((e) => fold(e.name) !== fold(from));
+  const opts = [...new Map(pool.map((e) => [fold(e.name), e])).values()];
+  const to = await ask(`Change ${esc(from)}`, `<p>Your ${n} ${esc(from)} level${n > 1 ? 's' : ''} become levels of:</p><div class="choice">${opts.map((e) => `<button type="button" data-to="${esc(e.name)}"><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="muted small">${esc(e.fields?.['Hit Point Die'] || '')}</span></button>`).join('') || '<p class="muted">No other classes in your database.</p>'}</div>`,
+    [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-to]'); if (b) finish(b.dataset.to); } });
+  if (!to) return;
+  const r = L.changeClass(CL(), lib, from, to);
+  const old = !(c.levels || []).some((l) => Object.keys(l.choices || {}).length);
+  const ok = await ask(`${esc(from)} → ${esc(to)}`, `<p>Everything your ${esc(from)} levels gave goes${r.removed.length ? ':' : '.'}</p>${r.removed.length ? `<ul class="changes small">${r.removed.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <p>You keep your items, gold, background, species, HP rolls and anything from other classes. ${r.pending.length ? `Then you choose what ${esc(to)} brings at each level (${r.pending.length} choice${r.pending.length > 1 ? 's' : ''}), as on a level up.` : ''}</p>
+    ${old ? `<div class="banner small">This character came from the old sheet, which didn't record which level gave what. Ability Score Improvements, feats, skills and Expertise from your ${esc(from)} levels stay: if a new choice repeats one, change it or skip it.</div>` : ''}
+    <p class="small muted">A copy is kept in History.</p>`,
+    [{ label: 'Cancel', value: false }, { label: `Change to ${esc(to)}`, value: true, kind: 'primary' }]);
+  if (!ok) return;
+  state.tkChecked?.delete(c.id);
+  await apply({ character: r.character, events: [] }, { snapshot: `Before changing ${from} to ${to}` });
+  toast(`${esc(from)} is now ${esc(to)}`);
+  if (r.pending.length && await ask('Choices to make', `<ul class="changes">${pendingFlags(r.pending).map((t) => `<li>${esc(t)}</li>`).join('')}</ul><p class="small muted">Flagged under <b>Choices to make</b> until you've made them.</p>`, [{ label: 'Later', value: false }, { label: 'Choose now', value: true, kind: 'primary' }])) await resolveAll();
 }
 
 /** Change subclass: pick the class (if more than one has a subclass), say what goes, then choose the new one.
@@ -3610,6 +3698,33 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
   return [...picked.cantrips, ...picked.prepared].map((id) => lib.byId(id).name);
 }
 
+/** Spells still to pick for a class: what its limits allow minus what it has. */
+function spellsLeft(c, cls) {
+  const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(c, LB()), cls);
+  return { cantrips: l.cantrips != null ? Math.max(0, l.cantrips - n.cantrips) : null, prepared: l.prepared != null ? Math.max(0, l.prepared - n.prepared) : null };
+}
+/** Pending spell picks, cut down to what each class still has room for. */
+function settleSpellPending(c) {
+  let next = c;
+  for (const cls of new Set((c.pending || []).filter((q) => q.kind === 'spells').map((q) => q.cls))) {
+    const left = spellsLeft(c, cls);
+    let room = { ...left };
+    for (const q of (next.pending || []).filter((x) => x.kind === 'spells' && x.cls === cls)) {
+      const want = { cantrips: q.spells?.cantrips || 0, prepared: q.spells?.prepared || 0 };
+      const keep = { cantrips: room.cantrips == null ? want.cantrips : Math.min(want.cantrips, room.cantrips), prepared: room.prepared == null ? want.prepared : Math.min(want.prepared, room.prepared) };
+      if (room.cantrips != null) room.cantrips -= keep.cantrips;
+      if (room.prepared != null) room.prepared -= keep.prepared;
+      if (keep.cantrips === want.cantrips && keep.prepared === want.prepared) continue;
+      if (next === c) next = JSON.parse(JSON.stringify(c));
+      if (!keep.cantrips && !keep.prepared) { next.pending = next.pending.filter((x) => x.id !== q.id); continue; }
+      const t = next.pending.find((x) => x.id === q.id);
+      t.spells = keep;
+      t.title = `${cls} spells: ${[keep.cantrips ? `${keep.cantrips} cantrip${keep.cantrips > 1 ? 's' : ''}` : '', keep.prepared ? `${keep.prepared} spell${keep.prepared > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ')} more`;
+    }
+  }
+  return next;
+}
+
 async function chooseSpellsDialog(p, about, later, g = [p]) {
   const need = { cantrips: g.reduce((a, x) => a + (x.spells?.cantrips || 0), 0), prepared: g.reduce((a, x) => a + (x.spells?.prepared || 0), 0) };
   if (!need.cantrips && !need.prepared) { let c = CL(); for (const x of g) c = L.completePending(c, x.id).character; await apply({ character: c, events: [] }); return 'done'; }
@@ -3701,7 +3816,7 @@ function gearHtml() {
     const type = it.base || r.rec?.name || r.magic?.type || it.type || { weapon: 'Weapon', armor: 'Armour', shield: 'Shield', gear: 'Gear', magic: 'Magic item' }[r.kind] || 'Gear';
     const effect = r.kind === 'weapon' && r.rec ? `${r.rec.damage}${r.bonus ? plus(r.bonus) : ''} ${r.rec.damageType}` : r.kind === 'armor' && r.rec ? `AC ${r.rec.base + (r.bonus || 0)}${r.rec.dexCap ? ' + Dex' + (Number.isFinite(r.rec.dexCap) ? ` (max ${r.rec.dexCap})` : '') : ''}` : r.kind === 'shield' ? `+${(r.rec?.base || 2) + (r.bonus || 0)} AC` : potion ? `Heals ${potion}` : '—';
     const sub = [r.magic?.type && type !== r.magic.type ? r.magic.type : r.rec?.category ? `${r.rec.category}${r.kind === 'weapon' ? (r.rec.ranged ? ' ranged' : ' melee') : ''}` : '', charge ? `${charge.left}/${charge.max} charges` : ''].filter(Boolean).join(' · ');
-    return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? 'on' : ''}" data-name="${esc(fold(it.name))}"><summary>${true ? `<button class="it-sq${it.equipped ? ' on' : ''}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? 'Equipped: tap to unequip' : 'Tap to equip'}"></button>` : '<span class="it-sq none"></span>'}
+    return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? 'on' : ''}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? ' sel' : ''}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? '✓' : ''}</button>` : true ? `<button class="it-sq${it.equipped ? ' on' : ''}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? 'Equipped: tap to unequip' : 'Tap to equip'}"></button>` : '<span class="it-sq none"></span>'}
       <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(r.magic?.rarity || it.rarity) ? ` <span class="rar rar-${rar}">${esc(r.magic?.rarity || it.rarity)}</span>` : ''}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
       <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
@@ -3719,10 +3834,10 @@ function gearHtml() {
   const att = D.attune, carry = D.carry;
   // Carrying capacity only if the table uses it (Menu); the attunement count lives in the attunement box.
   const status = !lsGet('carry', false) ? '' : `<p class="small ${carry.over ? 'warn-text' : 'muted'}">Carrying ${carry.total} lb of ${carry.capacity} lb${carry.coins ? ` (coins ${Math.round(carry.coins / 50 * 10) / 10} lb)` : ''}${carry.over ? ': over your carrying capacity' : ''}</p>`;
-  const list = `<div class="card inv-card" data-cwbox="it" style="${cwStyle('it')}"><h3><span class="grow">Inventory</span><button data-act="aWeapon">+ Weapon</button><button class="primary" data-act="itAdd">+ Add item</button></h3>
+  const list = `<div class="card inv-card" data-cwbox="it" style="${cwStyle('it')}"><h3><span class="grow">Inventory</span>${items.length ? `<button data-act="itSelMode" aria-pressed="${!!state.itSel}">${state.itSel ? 'Done selecting' : 'Select'}</button>` : ''}<button data-act="aWeapon">+ Weapon</button><button class="primary" data-act="itAdd">+ Add item</button></h3>
     <p class="small muted">Equipment, consumables, magic items. ▲ = requires attunement; the square equips.</p>
     <input id="itQ" type="search" class="it-q" placeholder="Search items…" aria-label="Search items" value="${esc(state.itQ || '')}">
-    ${coinsRow}
+    ${state.itSel ? `<div class="it-selbar"><span class="grow small"><b class="num">${state.itSel.size}</b> selected</span><button class="sm" data-act="itSelAll">All</button><button class="sm" data-act="itSelNone">None</button><button class="sm danger" data-act="itSelDelete" ${state.itSel.size ? '' : 'disabled'}>Delete ${state.itSel.size || ''}</button></div>` : coinsRow}
     ${status}
     ${items.length ? `<div class="it-head"><span></span><span>Name${cwHandle('it', 'nm')}</span><span>Type${cwHandle('it', 'ty')}</span><span>Effect${cwHandle('it', 'ef')}</span></div>${sorted.map(line).join('')}` : '<p class="muted">Nothing yet.</p>'}</div>`;
   // Attunement: the three slots, what fills them, and anything carried that needs attuning.

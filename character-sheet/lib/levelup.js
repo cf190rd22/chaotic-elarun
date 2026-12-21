@@ -632,6 +632,78 @@ export function levelUp(c, lib, cls, hp = { method: 'avg' }) {
   return { character: next, summary: res.summary, features: levelFeatures(next, lib, i), pending, trackers, levelIndex: i };
 }
 
+/**
+ * Change a class for another (a Bard who should have been a Wizard): every level of `from` becomes `to`, and what
+ * those levels brought (their choices, feats and ability increases taken at them, subclass, class spells, class
+ * trackers, armour and weapon training) goes. Each level's choices for the new class are asked for again, as on a
+ * level up. Kept: HP rolls, items (starting equipment too), background and species, everything from other classes.
+ * Returns { character, pending, removed: [what went] }.
+ */
+export function changeClass(c, lib, from, to) {
+  if (!from || !to || fold(from) === fold(to)) return { character: c, pending: [], removed: [] };
+  const idx = (c.levels || []).map((l, i) => (l.cls === from ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length) return { character: c, pending: [], removed: [] };
+  const next = clone(c);
+  const inventory = clone(next.inventory || []), currency = clone(next.currency || {});
+  const removed = [];
+  const oldSub = (next.subclasses || {})[from];
+  const entries = [resolve(c, lib, 'class', from).entry, oldSub ? resolve(c, lib, 'subclass', oldSub).entry : null].filter(Boolean);
+  const featNames = new Set(entries.flatMap((e) => (e.sections || []).flatMap((s) => (s.items || []).map((it) => fold(String(it.name).replace(/\s*\(.*\)\s*$/, '')).trim()))));
+  const mineName = (n) => n && featNames.has(fold(String(n).replace(/\s*\(.*\)\s*$/, '')).trim());
+  for (const i of idx) {
+    const ch = next.levels[i].choices || {};
+    for (const f of (next.feats || []).filter((x) => x.levelIndex === i)) removed.push('Feat: ' + f.name);
+    for (const b of (next.abilities?.bonuses || []).filter((x) => x.levelIndex === i)) removed.push(`${b.ab} +${b.value}`);
+    for (const k of ch.expertise || []) removed.push('Expertise: ' + k);
+    for (const k of ch.skills || []) removed.push('Skill: ' + k);
+    undoLevelExtras(next, i, ch);
+  }
+  // Items stay: starting equipment is the player's now.
+  next.inventory = inventory; next.currency = currency;
+  if (oldSub) { removed.push('Subclass: ' + oldSub); delete next.subclasses[from]; }
+  const fromCls = (x) => fold(x || '') === fold(from) || (oldSub && fold(x || '') === fold(oldSub));
+  const keepS = (s) => !(fromCls(s.from) || fromCls(s.cls) || (s.auto === 'subclass' && fromCls(s.from)));
+  for (const s of next.spells || []) if (!keepS(s)) removed.push('Spell: ' + s.name);
+  next.spells = (next.spells || []).filter(keepS);
+  const keepT = (t) => !(t.levelFrom === from || (t.auto && (mineName(t.link) || mineName(t.label))));
+  for (const t of next.trackers || []) if (!keepT(t)) removed.push('Tracker: ' + t.label);
+  next.trackers = (next.trackers || []).filter(keepT);
+  if (next.custom?.features) next.custom.features = next.custom.features.filter((f) => !fromCls(f.group) && !(f.levelIndex != null && idx.includes(f.levelIndex)));
+  next.pending = (next.pending || []).filter((q) => q.cls !== from && !idx.includes(q.levelIndex));
+  // Training the old class gives by itself (a character from the old sheet has it without a record of where from): it
+  // goes unless another class still gives it. The new class's own comes back just below.
+  const first = idx[0];
+  if (classLevelAt(c, first) === 1) {
+    const oldTr = classTraits(entries[0], first > 0);
+    const others = [...new Set(next.levels.filter((l, i) => !idx.includes(i)).map((l) => l.cls))].map((k, j) => classTraits(resolve(next, lib, 'class', k).entry, true));
+    for (const k of ['armor', 'weapons', 'tools']) {
+      const still = new Set(others.flatMap((t) => t[k] || []).map((x) => fold(x)));
+      const drop = new Set((oldTr[k] || []).map((x) => fold(x)).filter((x) => !still.has(x)));
+      if (!drop.size || !next.proficiencies?.[k]) continue;
+      for (const x of next.proficiencies[k]) if (drop.has(fold(x))) removed.push('Training: ' + x);
+      next.proficiencies[k] = next.proficiencies[k].filter((x) => !drop.has(fold(x)));
+    }
+  }
+  for (const i of idx) next.levels[i] = { ...next.levels[i], cls: to, choices: {} };
+  // Each changed level, in order: its choices as a level up would ask them.
+  const pending = [];
+  for (const i of idx) {
+    const upTo = (n) => ({ ...next, levels: next.levels.slice(0, n) });
+    const before = derive(upTo(i), lib), after = derive(upTo(i + 1), lib);
+    const found = choicesForLevel(upTo(i + 1), lib, i, before, after);
+    if (classLevelAt(next, i) === 1) {
+      const tr = classTraits(resolve(next, lib, 'class', to).entry, i > 0);
+      next.levels[i].choices.grants = addProficiencies(next, tr);
+      for (const p of tr.pending) if (!found.some((q) => q.kind === p.kind && q.kind === 'skills')) found.push({ id: newId(), levelIndex: i, cls: to, classLevel: 1, ...p });
+    }
+    pending.push(...found);
+  }
+  next.pending = [...next.pending, ...pending];
+  const d = derive(next, lib);
+  addTrackers(next, [...columnTrackers(next, lib, d), ...textTrackers(next, lib, d), ...featureTrackers(next, lib, d)].filter((t) => t && !(next.trackers || []).some((x) => x.key === t.key)));
+  return { character: next, pending, removed };
+}
+
 /** Add armour, weapon and tool proficiencies the character doesn't have yet; returns what was added. */
 export function addProficiencies(c, tr) {
   c.proficiencies = c.proficiencies || {};

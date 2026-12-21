@@ -33,6 +33,7 @@ button.ok { color: var(--ok); border-color: var(--ok); }
 button:disabled { opacity: .45; cursor: default; }
 button.icon { min-width: 40px; padding: 4px 8px; font-size: 20px; line-height: 1; }
 input, select, textarea { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-height: 40px; }
+input[type="checkbox"], input[type="radio"] { min-height: 0; padding: 0; }
 /* Dropdowns as the old sheet: flat, the panel colour, a small chevron */
 select { -webkit-appearance: none; appearance: none; background-color: var(--panel-2); padding-right: 28px; cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--text);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238892a8' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
@@ -1230,6 +1231,9 @@ details.item.it-row > summary { list-style: none; cursor: pointer; padding: 8px 
 details.item.it-row > summary::-webkit-details-marker { display: none; }
 .it-sq { width: 18px; height: 18px; min-width: 18px; min-height: 18px !important; padding: 0 !important; border-radius: 4px; border: 1.5px solid var(--border); background: none; }
 .it-sq.on { background: #f07070; border-color: #f07070; }
+.it-sq.pick { border-color: var(--accent, #7aa2f7); color: #fff; font-size: 12px; line-height: 1; display: inline-grid; place-items: center; }
+.it-sq.pick.sel { background: var(--accent, #7aa2f7); }
+.it-selbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin: 6px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
 .it-sq.none { border-style: dashed; opacity: .4; }
 .it-row .nm { display: flex; flex-direction: column; min-width: 0; }
 .it-row .nm b { font-weight: 500; font-size: 14.5px; color: var(--text); }
@@ -1434,7 +1438,7 @@ table.ct tr.later td { opacity: .55; }
 /* Send to a player: one line per item */
 .sn-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .sn-row .grow { flex: 1; min-width: 0; }
-.sn-row input { width: 64px; flex: 0 0 auto; }
+.sn-row input[type="number"] { width: 64px; flex: 0 0 auto; }
 .sn-row button { flex: 0 0 auto; min-height: 32px; }
 
 /* Items: My items / Party, and the party inventory (who has what) */
@@ -1679,3 +1683,5 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
 .me-row label.me-only { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; }
 .me-row label.me-only span { flex: none; color: var(--muted); font-size: 12px; }
 .me-row label.me-only input { flex: 1; min-width: 0; }
+.lv-btns { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; flex: none; }
+.lv-btns button { white-space: nowrap; }

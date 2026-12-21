@@ -1571,3 +1571,11 @@ details.opt-chosen { border-color: var(--accent) !important; }
 body.in-battle .undo-btn{bottom:auto;top:calc(64px + env(safe-area-inset-top))}
 body.in-battle #toasts{bottom:auto;top:calc(110px + env(safe-area-inset-top))}
 body.in-battle #main{padding-bottom:120px}
+/* A spell's area: symbol and size after its range; Cast in the spell's side panel. */
+.area { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; color: var(--accent, #d9a441); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.area-ic { flex: none; vertical-align: -2px; }
+.ov-chip .area { margin-left: 0; }
+.ov-cast { display: block; width: 100%; margin: 8px 0; padding: 10px 12px; font-weight: 700; font-size: 15px; border-radius: 10px; }
+.ov-cast[disabled] { opacity: .55; }
+.ov-chip .area { display: inline; white-space: normal; }
+.ov-chip .area .area-ic { margin-right: 4px; }

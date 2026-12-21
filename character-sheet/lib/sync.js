@@ -46,6 +46,8 @@ export function github(cfg, fetchImpl = globalThis.fetch) {
       const blob = await call(`${base}/git/blobs/${j.sha}`);
       return { sha: j.sha, text: b64ToUtf8(blob.content) };
     },
+    /** A file as it was, by its version id (the sha a sync remembered): the text, or null. */
+    async blob(sha) { const j = await call(`${base}/git/blobs/${sha}`); return j && j.content ? b64ToUtf8(j.content) : null; },
     /** Just the file's version id (cheap check for changes), or null. */
     // Read from the folder's listing: asking for the file itself would download it whole (up to 1 MB).
     async sha(p) {
@@ -107,7 +109,7 @@ export function readSyncFile(text) {
  * - both changed: play state (HP, slots, uses, conditions…) field by field, whichever changed last;
  *   everything else from whichever was saved last. The other version stays in History.
  */
-export function reconcile(local, remote, remoteSha, state = {}) {
+export function reconcile(local, remote, remoteSha, state = {}, base = null) {
   // Equality, not order: device clocks needn't agree. A device that never synced and holds the very
   // same save as GitHub counts as unchanged.
   const known = state.savedAt || (remote && remote.savedAt);
@@ -131,8 +133,58 @@ export function reconcile(local, remote, remoteSha, state = {}) {
     else continue;
     out.stamps[k] = t; notes.push(k);
   }
+  // Items, coins and notes: both sides' changes kept, measured against the version both started from (base).
+  // Without it (an older sync), only the sends taken are combined, and the rest is as above.
+  mergeParts(out, local, r, base, remoteNewer, notes);
   out.savedAt = new Date().toISOString();
   return { action: 'merge', character: out, notes, newerFrom: remoteNewer ? 'github' : 'device' };
+}
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** Three-way choice: the side that changed from base wins; both changed: the newer save's. */
+const pick3 = (b, l, r, remoteNewer) => (same(l, b) ? r : same(r, b) ? l : remoteNewer ? r : l);
+/** Inventory, item by item (by id): additions on both sides kept, a removal kept unless the other side changed that item. */
+export function mergeItems(base = [], local = [], remote = [], remoteNewer = false) {
+  const byId = (xs) => new Map((xs || []).filter((x) => x && x.id).map((x) => [x.id, x]));
+  const B = byId(base), L = byId(local), R = byId(remote);
+  const out = [];
+  const ids = [...L.keys(), ...[...R.keys()].filter((k) => !L.has(k))];
+  for (const id of ids) {
+    const b = B.get(id), l = L.get(id), r = R.get(id);
+    if (l && r) out.push(pick3(b, l, r, remoteNewer));
+    else if (l) { if (!b || !same(l, b)) out.push(l); }        // only here: new, or changed here after the other side removed it
+    else if (r) { if (!b || !same(r, b)) out.push(r); }
+  }
+  // Items without an id (very old saves): from the newer side.
+  out.push(...((remoteNewer ? remote : local) || []).filter((x) => x && !x.id));
+  return out;
+}
+/** Coins: each side's spending and receiving added together. */
+export function mergeCoins(base = {}, local = {}, remote = {}) {
+  const out = {};
+  for (const k of new Set([...Object.keys(base || {}), ...Object.keys(local || {}), ...Object.keys(remote || {})])) {
+    const b = +(base || {})[k] || 0, l = +(local || {})[k] || 0, r = +(remote || {})[k] || 0;
+    out[k] = Math.max(0, b + (l - b) + (r - b));
+  }
+  return out;
+}
+function mergeParts(out, local, remote, base, remoteNewer, notes) {
+  const done = [...new Set([...(local.inboxDone || []), ...(remote.inboxDone || [])])];
+  if (done.length) out.inboxDone = done;
+  if (!base) return;
+  const inv = mergeItems(base.inventory, local.inventory, remote.inventory, remoteNewer);
+  if (!same(inv, out.inventory)) { out.inventory = inv; notes.push('inventory'); }
+  const coins = mergeCoins(base.currency, local.currency, remote.currency);
+  if (!same(coins, out.currency)) { out.currency = coins; notes.push('currency'); }
+  const bc = base.custom || {}, lc = local.custom || {}, rc = remote.custom || {};
+  out.custom = { ...(out.custom || {}) };
+  const n = pick3(bc.notes, lc.notes, rc.notes, remoteNewer);
+  if (!same(n, out.custom.notes)) { out.custom.notes = n; notes.push('notes'); }
+  const nf = {};
+  for (const k of new Set([...Object.keys(bc.notesFor || {}), ...Object.keys(lc.notesFor || {}), ...Object.keys(rc.notesFor || {})])) {
+    const v = pick3((bc.notesFor || {})[k], (lc.notesFor || {})[k], (rc.notesFor || {})[k], remoteNewer);
+    if (v !== undefined && v !== null && v !== '') nf[k] = v;
+  }
+  out.custom.notesFor = nf;
 }
 /** Stamped play fields that live on the character itself rather than under play. */
 const TOP_LEVEL_PLAY = ['spells', 'companions', 'reminders'];
@@ -154,7 +206,16 @@ export async function syncCharacter(gh, folder, local, st = {}, device = '', kno
       cur = { sha: st.sha }; r = { action: 'push', character: local, notes: [] };
     } else {
       cur = await gh.read(path);
+      // Two characters from different players' old sheets with the same old number would share a file: never mix them.
+      if (cur && local.importedAs) { let other = null; try { other = readSyncFile(cur.text).character; } catch { other = null; }
+        if (other?.importedAs && other.importedAs !== local.importedAs) throw new SyncError(`${local.name} and ${other.name} (another player’s character) would share a file in GitHub. Not synced: tell your DM.`, 409); }
       r = reconcile(local, cur ? readSyncFile(cur.text) : null, cur ? cur.sha : null, st);
+      // Both changed: merge again against the version both started from, so items, coins and notes from both stay.
+      if (r.action === 'merge' && st.sha && gh.blob) {
+        let base = null;
+        try { const t = await gh.blob(st.sha); base = t ? readSyncFile(t).character : null; } catch { base = null; }
+        if (base) r = reconcile(local, readSyncFile(cur.text), cur.sha, st, base);
+      }
       if (r.action === 'none' || r.action === 'take') return { ...r, st: { sha: cur ? cur.sha : null, savedAt: r.character?.savedAt || null, hash: r.character ? contentHash(r.character) : undefined } };
       // Both sides "changed" but the content is the same: nothing to merge or send.
       if (r.action === 'merge' && contentHash(local) === contentHash(JSON.parse(cur.text).character)) {

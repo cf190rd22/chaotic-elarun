@@ -21,6 +21,8 @@ export function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
   const pick = (k, id) => byId(oldDb[k], id) || byId(extraDb[k], id);
   const notes = [];
   const c = newCharacter({ id: 'migrated-' + old.id, name: old.name, player: old.player || '' });
+  // The old sheet's numbers are only unique within one player's file: the name it was imported under tells two apart.
+  c.importedAs = String(old.name || '');
 
   // Ability scores: the old scores already include species / background increases; kept as the base.
   c.abilities.method = 'manual';

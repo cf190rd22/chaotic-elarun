@@ -2953,7 +2953,7 @@ async function openMenu() {
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
-    <button type="button" data-m="send" ${state.chars.length ? '' : 'disabled'}>Send to a player… <span class="muted small">(${state.sync?.token ? 'items, gold, a note, library entries' : 'needs GitHub sync: tap to set it up'})</span></button>
+    <button type="button" data-m="send">Send to a player… <span class="muted small">(${state.sync?.token ? 'items, gold, a note, library entries' : 'needs GitHub sync: tap to set it up'})</span></button>
     <button type="button" data-m="libPublish" ${state.lib ? '' : 'disabled'}>Publish library to GitHub <span class="muted small">(${state.sync?.token ? 'encrypted, for every player' : 'needs GitHub sync: tap to set it up'})</span></button>
     <button type="button" data-m="booksPw">Books password <span class="muted small">(${state.booksPwSet ? 'set: locks which books players can use' : 'not set'})</span></button>
     <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>` : ''}
@@ -4600,12 +4600,14 @@ async function pullLibraries(gh, folder, pw = state.sync?.libKey) {
   const seen = (await Store.getMeta('syncLib')) || {};
   const files = await Y.listLibraries(gh, folder);
   let added = 0, nagged = false;
-  for (const c0 of [...state.chars]) {
-    const f = files.find((x) => x.id === Y.fileId(c0.id));
-    if (!f || seen[c0.id] === f.sha) continue;
+  // Each character's inbox, and its by-code inbox (sent by a DM who doesn't have this character on their device).
+  const boxes = [];
+  for (const c0 of [...state.chars]) for (const [fid, key] of [[Y.fileId(c0.id), c0.id], [codeBoxId(c0.id), c0.id + '#code']]) { const f = files.find((x) => x.id === fid); if (f) boxes.push({ c0, f, key }); }
+  for (const { c0, f, key } of boxes) {
+    if (seen[key] === f.sha) continue;
     const got = await gh.read(f.path);
     let inbox;
-    try { inbox = await N.unpackInbox(got.text, pw); } catch { seen[c0.id] = f.sha; continue; }
+    try { inbox = await N.unpackInbox(got.text, pw); } catch { seen[key] = f.sha; continue; }
     if (!inbox) { if (!nagged && !state.libNagged) { nagged = state.libNagged = true; toast('Your DM sent you something. Menu → Update library from GitHub to type the party password.', '', 8000); } continue; }
     // Library entries for this player, and those the sends bring.
     const c = state.chars.find((x) => x.id === c0.id) || c0;
@@ -4631,7 +4633,7 @@ async function pullLibraries(gh, folder, pw = state.sync?.libKey) {
       syncRun.again = true;   // send the character back with the gifts (and which sends it took)
       state.giftQueue = [...(state.giftQueue || []), ...r.applied.map((m) => ({ ...m, who: next.name }))];
     }
-    seen[c0.id] = f.sha;
+    seen[key] = f.sha;
   }
   await Store.setMeta('syncLib', seen);
   if (state.giftQueue?.length) setTimeout(showGifts, 300);
@@ -4833,14 +4835,17 @@ async function publishLibrary(file, c = CL()) {
   return updateInbox(c, (inbox) => N.setInboxLibrary(inbox, file.library, file.exportedAt));
 }
 
+/** The inbox a DM can send to with only a character's code: library/code-ABC123.json. */
+const codeBoxId = (id) => 'code-' + PI.charCode(id).replace('-', '');
+
 /** DM: send one player items, gold, a note and library entries (picked ones, whole books or everything);
     their sheet takes them on its next sync. Players are chosen by name or by their character code. */
 async function sendToPlayerDialog() {
   if (!state.sync?.token) { await ask('Sync first', '<p>Sending needs GitHub sync (Menu → Sync with GitHub).</p>'); return; }
   const lib = LB();
   const people = partyMembers().map((m) => ({ ...m, code: PI.charCode(m.id) }));
-  if (!people.length) return;
-  let who = state.char ? Y.fileId(state.char.id) : people[0].id;
+  let byCode = null;   // a code typed that's no character on this device: sent to that code's inbox
+  let who = state.char ? Y.fileId(state.char.id) : people[0]?.id;
   const items = [], picked = new Map();
   let hits = [], libHits = [], libMode = 'none', types = new Set(), books = new Set();
   const TYPES = [['item', 'Items'], ['class', 'Classes'], ['subclass', 'Subclasses'], ['species', 'Species'], ['background', 'Backgrounds'], ['feat', 'Feats'], ['spell', 'Spells'], ['monster', 'Stat blocks']];
@@ -4868,7 +4873,7 @@ async function sendToPlayerDialog() {
       + (libHits.length > 1 && (q.length >= 2 || types.size) ? `<button type="button" data-lall><span>Add all <b>${libHits.length}</b> that match</span></button>` : ''); };
   const v = await ask('Send to a player', `<p class="small muted">Arrives on their sheet next time it's online and synced, once, on whichever of their devices gets it first. Locked with the party password in GitHub.</p>
     <label>To <select id="snWho">${people.map((m) => `<option value="${esc(m.id)}" ${m.id === who ? 'selected' : ''}>${esc(m.name)} · ${m.code}</option>`).join('')}</select></label>
-    <label class="small">or their character code <input id="snCode" placeholder="e.g. ${people[0].code}" maxlength="7" style="width:110px;text-transform:uppercase"></label>
+    <label class="small">or their character code <input id="snCode" placeholder="e.g. ${people[0]?.code || 'ABC-123'}" maxlength="7" style="width:110px;text-transform:uppercase"></label> <span id="snCodeInfo" class="small muted"></span>
     <label>Note <textarea id="snNote" rows="2" placeholder="e.g. You find a map tucked in the book"></textarea></label>
     <div class="cat">Items</div><div id="snItems"></div>
     <input id="snQ" type="search" placeholder="Find an item to give" aria-label="Find an item"><div id="snHits" class="choice"></div>
@@ -4887,7 +4892,15 @@ async function sendToPlayerDialog() {
       draw(el);
       el.querySelector('#snQ').addEventListener('input', () => searchItems(el));
       el.querySelector('#snLQ').addEventListener('input', () => searchLib(el));
-      el.querySelector('#snCode').addEventListener('input', (e) => { const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); const m = c.length === 6 && people.find((x) => x.code.replace('-', '') === c); if (m) { who = m.id; el.querySelector('#snWho').value = m.id; e.target.style.borderColor = 'var(--ok)'; } else e.target.style.borderColor = ''; });
+      el.querySelector('#snCode').addEventListener('input', (e) => {
+        const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); const m = c.length === 6 && people.find((x) => x.code.replace('-', '') === c);
+        const info = el.querySelector('#snCodeInfo');
+        byCode = null;
+        if (m) { who = m.id; el.querySelector('#snWho').value = m.id; e.target.style.borderColor = 'var(--ok)'; info.textContent = `${m.name}`; }
+        else if (c.length === 6 && /^[A-HJ-NP-Z2-9]{6}$/.test(c)) { byCode = c; e.target.style.borderColor = 'var(--ok)'; info.textContent = `Code ${c.slice(0, 3)}-${c.slice(3)}: not on this device, sent by code`; }
+        else { e.target.style.borderColor = ''; info.textContent = ''; }
+        el.querySelector('#snWho').disabled = !!byCode;
+      });
       el.addEventListener('change', (e) => {
         if (e.target.id === 'snWho') who = e.target.value;
         if (e.target.dataset.qty) items[+e.target.dataset.qty].qty = Math.max(1, +e.target.value || 1);
@@ -4910,7 +4923,8 @@ async function sendToPlayerDialog() {
   // The database entries the items come from go too, so the player's sheet can show them.
   const entries = [...new Map([...chosen(), ...items.filter((x) => x.id).map((x) => lib.byId(x.id)).filter(Boolean)].map((e) => [e.id, e])).values()];
   if (!note.trim() && !items.length && !gp && !entries.length) { toast('Nothing to send', 'warn'); return; }
-  const to = people.find((m) => m.id === who);
+  const to = byCode ? { id: 'code-' + byCode, name: `code ${byCode.slice(0, 3)}-${byCode.slice(3)}`, code: `${byCode.slice(0, 3)}-${byCode.slice(3)}` } : people.find((m) => m.id === who);
+  if (!to) { toast('Choose who to send to, or type their character code', 'warn'); return; }
   toast('Encrypting and sending…', '', 3000);
   try {
     const ok = await updateInbox({ id: to.id, name: to.name }, (inbox) => N.addMessage(inbox, { note, gp, from: 'DM', items: items.map(({ id, ...x }) => x), entries }).inbox);
@@ -4977,7 +4991,7 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
     // Without sync, this device still reads its characters' own boxes from the DM (library entries, items, messages).
     let fromInbox = 0;
     if (!syncOn() && state.chars.length) {
-      const mine = (await Y.listLibraries(gh, cfg.folder)).filter((f) => state.chars.some((c) => Y.fileId(c.id) === f.id));
+      const mine = (await Y.listLibraries(gh, cfg.folder)).filter((f) => state.chars.some((c) => Y.fileId(c.id) === f.id || codeBoxId(c.id) === f.id));
       if (mine.length && !pw && asking) {
         const text = (await gh.read(mine[0].path)).text;
         for (let tries = 0; tries < 4; tries++) {

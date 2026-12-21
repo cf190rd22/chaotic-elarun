@@ -1390,7 +1390,7 @@ function actionsHtml() {
   const filtersOpen = !!state.actFiltersOpen, cards = lsGet('actView', 'list') === 'cards', flat = lsGet('actFlat', false);
   const hide = new Set(lsGet('actCols', []));
   const anyOpen = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false);
-  const colsPanel = `<details class="tb-drop" id="actCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}</div></details>`;
+  const colsPanel = `<details class="tb-drop" id="actCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button></div></details>`;
   const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">⚙</span><span class="tb-l">Tools ▾</span></summary><div class="tb-menu">
     <button type="button" data-act="aFlat" aria-pressed="${flat}">${flat ? '●' : '○'} Flat (no groups)</button>
     <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? '●' : '○'} Show hidden rows</button>
@@ -1399,7 +1399,7 @@ function actionsHtml() {
   const toolbar = `<input id="actQ" class="act-q" type="search" placeholder="Search actions…" aria-label="Search actions" value="${esc(state.actQ || '')}">
     <div class="act-tb">${tbBtn('aFilters', '⊟', 'Filters', filtersOpen || f !== 'all' || t !== 'all')}${tbBtn('aCards', cards ? '☰' : '⊞', cards ? 'List' : 'Cards', cards)}${tbBtn('aCollapse', anyOpen ? '⊟' : '⊞', anyOpen ? 'Collapse' : 'Expand')}<span class="grow"></span>${cards ? '' : colsPanel}${toolsPanel}</div>
     ${filtersOpen ? `<div class="act-pills k">${pills(ACT_FILTERS, f, 'aFilter')}</div><div class="act-pills a">${pills(ACT_TYPES, t, 'aType')}</div>` : ''}`;
-  const head = `<div class="ar ar-head"><span class="c-pin"></span><span class="an">Name</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k, l]) => `<span class="c-${k}">${l}</span>`).join('')}<span class="c-btn"></span></div>`;
+  const head = `<div class="ar ar-head"><span class="c-pin"></span><span class="an">Name${cwHandle('act', 'an')}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k, l]) => `<span class="c-${k}">${l}${cwHandle('act', k)}</span>`).join('')}<span class="c-btn"></span></div>`;
   const one = (r) => cards ? actionCardHtml(r) : actionRowHtml(r, hide);
   const body = (list) => {
     const sorted = sortActs(list);
@@ -1417,7 +1417,7 @@ function actionsHtml() {
   }).join('');
   const hidden = shown.filter((r) => r.hidden);
   const hiddenHtml = hidden.length && !state.actShowHidden ? `<p class="small muted act-hid">${plural(hidden.length, 'row')} hidden. <button class="linkish" data-act="aShowHidden">Show</button></p>` : '';
-  return casting + quick + modesCard + `<div class="card act-card${cards ? ' cards' : ''}">${toolbar}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml();
+  return casting + quick + modesCard + `<div class="card act-card${cards ? ' cards' : ''}" data-cwbox="act" style="${cwStyle('act')}">${toolbar}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml();
 }
 function applyActSearch() {
   const q = fold((state.actQ || '').trim());
@@ -1779,7 +1779,7 @@ function spellsHtml() {
       <div class="row"><button class="primary" data-act="cast" data-i="${s.index}" ${out ? 'disabled' : ''}>Cast</button>${s.always ? '<span class="muted small">Always prepared</span>' : s.level > 0 ? `<button data-act="prep" data-i="${s.index}">${s.prepared ? 'Unprepare' : 'Prepare'}</button>` : ''}<button class="danger" data-act="spRemove" data-i="${s.index}">Remove</button></div></div></details>`;
   };
   // Drag a heading's right edge to size its column (double-click: back to normal); ⊞ Cols shows or hides them.
-  const cw = (k) => `<i class="cw" data-cw="${k}" title="Drag to resize · double-click to reset"></i>`;
+  const cw = (k) => cwHandle('sp', k);
   const head = `<div class="spr-head"><span>Lv</span><span>Name${cw('nm')}</span><span class="eco">E/${cw('eco')}</span><span class="rng">Range${cw('rng')}</span><span class="hdc">Hit / DC${cw('hdc')}</span><span class="eff">Effect${cw('eff')}</span></div>`;
   // A spell on the class list that isn't on the sheet: + to take it, or ⇄ to swap it in when the class is full.
   const availRow = (a) => {
@@ -1799,22 +1799,25 @@ function spellsHtml() {
   const pact = left.pact ? `<div class="sp-pact small">Pact Magic: level ${left.pact.level} · ${left.pact.left}/${left.pact.count} <span class="pips sp-slots">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k < left.pact.count - left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
   const tools = `<div class="act-tools"><input id="spQ" type="search" placeholder="Search spells…" aria-label="Search spells" value="${esc(state.spQ || '')}">
     ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Every spell you could pick: the ones you haven't prepared and the rest of your class list, to add or swap in">★ Show all${hidden && !showAll ? ` (${hidden} unprepared)` : ''}</button><button data-act="spAdd" title="Any spell from your database, on any list">+ Add spell</button>${spColsHtml()}</div>`;
-  const spHide = lsGet('spCols', []), spW = lsGet('spColW', {});
-  const cardStyle = Object.entries(spW).map(([k, w]) => `--c-${k}:${+w}px`).concat(spHide.map((k) => `--c-${k}:0px`)).join(';');
-  return `${castCardHtml()}<div class="card sp-card${spHide.map((k) => ' hide-' + k).join('')}" style="${cardStyle}">${tools}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
+  const spHide = lsGet('spCols', []);
+  return `${castCardHtml()}<div class="card sp-card${spHide.map((k) => ' hide-' + k).join('')}" data-cwbox="sp" style="${cwStyle('sp', spHide)}">${tools}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
 }
 
 const SP_COLS = [['eco', 'E/ (action type)'], ['rng', 'Range'], ['hdc', 'Hit / DC'], ['eff', 'Effect']];
-const spColsHtml = () => { const h = new Set(lsGet('spCols', [])); return `<details class="tb-drop" id="spCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${SP_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="spCol" data-col="${k}" ${h.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}<button type="button" data-act="spColReset">Reset column widths</button></div></details>`; };
-/** Dragging a spells-table heading's edge: that column's width, kept on this device. */
+const spColsHtml = () => { const h = new Set(lsGet('spCols', [])); return `<details class="tb-drop" id="spCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${SP_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="spCol" data-col="${k}" ${h.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}<button type="button" data-act="colReset" data-tbl="sp">Reset column widths</button></div></details>`; };
+/* Table columns (Spells, Actions, Items): drag a heading's right edge to size that column, double-click to reset.
+   Widths are kept per table on this device, as CSS variables on the table's card (--c-<column>). */
+const cwHandle = (tbl, k) => `<i class="cw" data-tbl="${tbl}" data-cw="${k}" title="Drag to resize · double-click to reset"></i>`;
+const cwStyle = (tbl, hidden = []) => Object.entries(lsGet('colW.' + tbl, {})).map(([k, w]) => `--c-${k}:${+w}px`).concat(hidden.map((k) => `--c-${k}:0px`)).join(';');
 function onColDown(ev) {
   const h = ev.target.closest('[data-cw]'); if (!h) return;
   ev.preventDefault(); ev.stopPropagation();
-  const k = h.dataset.cw, card = h.closest('.sp-card'), cell = h.parentElement, x0 = ev.clientX, w0 = cell.getBoundingClientRect().width;
+  const k = h.dataset.cw, tbl = h.dataset.tbl, box = h.closest('[data-cwbox]'), cell = h.parentElement, x0 = ev.clientX, w0 = cell.getBoundingClientRect().width;
+  if (!box) return;
   h.setPointerCapture(ev.pointerId); document.body.classList.add('resizing');
-  const move = (e) => { const w = Math.round(Math.max(k === 'nm' ? 100 : 28, Math.min(600, w0 + e.clientX - x0))); card.style.setProperty('--c-' + k, w + 'px'); };
+  const move = (e) => { const w = Math.round(Math.max(/^(nm|an)$/.test(k) ? 100 : 28, Math.min(640, w0 + e.clientX - x0))); box.style.setProperty('--c-' + k, w + 'px'); };
   const up = () => { document.body.classList.remove('resizing'); h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
-    const w = parseInt(card.style.getPropertyValue('--c-' + k), 10); if (w) lsSet('spColW', { ...lsGet('spColW', {}), [k]: w }); };
+    const w = parseInt(box.style.getPropertyValue('--c-' + k), 10); if (w) lsSet('colW.' + tbl, { ...lsGet('colW.' + tbl, {}), [k]: w }); };
   h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
 }
 /** Land type (Circle of the Land) and each feat that brings spells (Magic Initiate…), folded together into one small line:
@@ -2375,7 +2378,7 @@ async function onClick(ev) {
     case 'spAdd': return addSpellDialog();
     case 'castPin': lsSet('castPin', !lsGet('castPin', true)); return render();
     case 'spLearn': ev.preventDefault(); return learnClassSpell(el.dataset.cls, el.dataset.id);
-    case 'spColReset': lsSet('spColW', {}); return render();
+    case 'colReset': lsSet('colW.' + el.dataset.tbl, {}); return render();
     case 'spAll': state.spShowAll = !state.spShowAll; return render();
     case 'levelUp': return levelUpDialog();
     case 'levelDown': return levelDownDialog();
@@ -3586,12 +3589,12 @@ function gearHtml() {
   const att = D.attune, carry = D.carry;
   // Carrying capacity only if the table uses it (Menu); the attunement count lives in the attunement box.
   const status = !lsGet('carry', false) ? '' : `<p class="small ${carry.over ? 'warn-text' : 'muted'}">Carrying ${carry.total} lb of ${carry.capacity} lb${carry.coins ? ` (coins ${Math.round(carry.coins / 50 * 10) / 10} lb)` : ''}${carry.over ? ': over your carrying capacity' : ''}</p>`;
-  const list = `<div class="card inv-card"><h3><span class="grow">Inventory</span><button data-act="aWeapon">+ Weapon</button><button class="primary" data-act="itAdd">+ Add item</button></h3>
+  const list = `<div class="card inv-card" data-cwbox="it" style="${cwStyle('it')}"><h3><span class="grow">Inventory</span><button data-act="aWeapon">+ Weapon</button><button class="primary" data-act="itAdd">+ Add item</button></h3>
     <p class="small muted">Equipment, consumables, magic items. ▲ = requires attunement; the square equips.</p>
     <input id="itQ" type="search" class="it-q" placeholder="Search items…" aria-label="Search items" value="${esc(state.itQ || '')}">
     ${coinsRow}
     ${status}
-    ${items.length ? `<div class="it-head"><span></span><span>Name</span><span>Type</span><span>Effect</span></div>${sorted.map(line).join('')}` : '<p class="muted">Nothing yet.</p>'}</div>`;
+    ${items.length ? `<div class="it-head"><span></span><span>Name${cwHandle('it', 'nm')}</span><span>Type${cwHandle('it', 'ty')}</span><span>Effect${cwHandle('it', 'ef')}</span></div>${sorted.map(line).join('')}` : '<p class="muted">Nothing yet.</p>'}</div>`;
   // Attunement: the three slots, what fills them, and anything carried that needs attuning.
   const needs = items.filter((x) => x.r.needsAttunement), on = needs.filter((x) => x.it.attuned), off = needs.filter((x) => !x.it.attuned);
   const full = on.length >= att.limit;
@@ -5211,7 +5214,7 @@ async function boot() {
   document.addEventListener('pointerdown', onOutside, true);
   document.addEventListener('pointerdown', onSplitDown);
   document.addEventListener('pointerdown', onColDown);
-  document.addEventListener('dblclick', (ev) => { const h = ev.target.closest('[data-cw]'); if (!h) return; const w = lsGet('spColW', {}); delete w[h.dataset.cw]; lsSet('spColW', w); render(); });
+  document.addEventListener('dblclick', (ev) => { const h = ev.target.closest('[data-cw]'); if (!h) return; const key = 'colW.' + h.dataset.tbl, w = lsGet(key, {}); delete w[h.dataset.cw]; lsSet(key, w); render(); });
   document.addEventListener('input', (ev) => { if (ev.target.id === 'topQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); if (!ev.target.value.trim()) { closeSearch(); return; } state.sT = setTimeout(showTopResults, 120); return; }
     if (ev.target.id === 'sQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); state.sT = setTimeout(redrawSearch, 120); } });
   // The search box: in the top bar on a wide screen; on a phone its own row that stays at the top as you scroll.

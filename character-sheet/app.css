@@ -1616,12 +1616,26 @@ body.in-battle #main{padding-bottom:120px}
 @media (max-width: 600px) {
   .sp-card.hide-eco .spr .eco, .sp-card.hide-rng .spr .rng, .sp-card.hide-hdc .spr .hdc, .sp-card.hide-eff .spr .eff { display: none; }
 }
-.spr-head > span { position: relative; }
-.spr-head .cw { position: absolute; top: -4px; bottom: -4px; right: -6px; width: 10px; cursor: col-resize; touch-action: none; z-index: 2; }
-.spr-head .cw::after { content: ''; position: absolute; top: 3px; bottom: 3px; left: 4px; width: 2px; border-radius: 1px; background: var(--border); }
-.spr-head .cw:hover::after, body.resizing .spr-head .cw::after { background: var(--accent); }
+.spr-head > span, .ar-head > span, .it-head > span { position: relative; }
+.spr-head .cw, .ar-head .cw, .it-head .cw { position: absolute; top: -4px; bottom: -4px; right: -6px; width: 10px; cursor: col-resize; touch-action: none; z-index: 2; }
+.spr-head .cw::after, .ar-head .cw::after, .it-head .cw::after { content: ''; position: absolute; top: 3px; bottom: 3px; left: 4px; width: 2px; border-radius: 1px; background: var(--border); }
+.cw:hover::after, body.resizing .cw::after { background: var(--accent); }
 .sp-card .act-tools { grid-template-columns: 1fr auto auto auto auto; }
 @media (max-width: 520px) { .sp-card .act-tools { grid-template-columns: 1fr auto auto auto; } }
 .sp-card .act-tools .tb-menu input[type="checkbox"] { width: auto; min-height: 0; }
 .sp-card .act-tools .tb-menu label { display: flex; align-items: center; }
 #spCols .tb-menu { right: 0; left: auto; min-width: 200px; }
+
+/* Actions table: the name only as wide as it needs (drag to change), the buttons kept at the right. */
+@container act (min-width: 521px) {
+  .ar > .an { flex: 0 1 var(--c-an, 240px); }
+  .ar > .c-range { flex: 0 0 var(--c-range, 76px); }
+  .ar > .c-hit { flex: 0 0 var(--c-hit, 80px); }
+  .ar > .c-eff { flex: 0 0 var(--c-eff, 168px); }
+  .ar > .c-comp { flex: 0 0 var(--c-comp, 50px); }
+  .ar > .c-btn { margin-left: auto; }
+}
+/* Items table: the same. */
+@media (min-width: 601px) {
+  .inv-card .it-head, .inv-card details.item.it-row > summary { grid-template-columns: 22px var(--c-nm, minmax(0, 1.6fr)) var(--c-ty, minmax(0, 1fr)) var(--c-ef, minmax(0, 1fr)); }
+}

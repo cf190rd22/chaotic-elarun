@@ -184,14 +184,14 @@ export function modeNotes(c) {
 /** Advantage / Disadvantage from the modes switched on: [{ target: 'save:STR' | 'check:STR' | 'skill:Stealth' | 'allSaves' | 'attack' | 'initiative', x: 'adv' | 'dis', why }]. */
 export function modeMarks(c) {
   const p = actionPrefs(c), out = [];
-  for (const k of c.play?.activeModes || []) { const m = p.modes[k]; if (!m) continue; for (const a of m.adv || []) if (a && a.target && (a.x === 'adv' || a.x === 'dis')) out.push({ target: a.target, x: a.x, why: m.label || k }); }
+  for (const k of c.play?.activeModes || []) { const m = p.modes[k]; if (!m) continue; for (const a of m.adv || []) if (a && a.target && (a.x === 'adv' || a.x === 'dis')) out.push({ target: a.target, x: a.x, why: (m.label || k) + (a.only ? ` (${a.only} only)` : ''), ...(a.only ? { only: a.only } : {}) }); }
   return out;
 }
 /** Short text of what a switched-on mode is doing now ("AC +2, STR saves Adv"). */
 export function modeNowText(m, got = {}, ctx = {}) {
   const lab = (st) => { const [s, a] = String(st).split(':'); return a ? `${a}${s === 'save' ? ' saves' : s === 'check' ? ' checks' : s === 'passive' ? ' passive' : s === 'saveDc' ? ' save DC' : ''}` : ({ ac: 'AC', attack: 'Attack', spellAttack: 'Spell attack', damage: 'Damage', saveDc: 'Save DC', initiative: 'Init', speed: 'Speed', hpMax: 'Max HP', allSaves: 'Saves', conc: 'Concentration', tempHp: 'Temp HP' }[s] || s); };
   const nums = modeEffects(m).map((e) => { const n = effNow(e, got, ctx); return n ? `${lab(e.stat)} ${n > 0 ? '+' : ''}${n}` : ''; }).filter(Boolean);
-  const ads = (m.adv || []).filter((a) => a && a.target).map((a) => a.target === 'against' ? `attacks against you ${a.x === 'dis' ? 'Dis' : 'Adv'}` : `${lab(a.target)} ${a.x === 'dis' ? 'Dis' : 'Adv'}`);
+  const ads = (m.adv || []).filter((a) => a && a.target).map((a) => (a.target === 'against' ? `attacks against you ${a.x === 'dis' ? 'Dis' : 'Adv'}` : `${lab(a.target)} ${a.x === 'dis' ? 'Dis' : 'Adv'}`) + (a.only ? ` (${a.only} only)` : ''));
   return [...nums, ...ads, ...(m.resist?.length ? [`Resistance: ${m.resist.join(', ')}`] : [])].join(', ');
 }
 

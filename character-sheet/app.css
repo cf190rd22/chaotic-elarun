@@ -1674,3 +1674,7 @@ body.in-battle #main{padding-bottom:120px}
 .chip-ck:has(input:checked) { border-color: var(--accent); background: var(--accent-dim); }
 label.me-ck { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; }
 label.me-ck input { width: auto; flex: none; margin: 0; }
+.me-row .me-only { grid-column: 1 / -1 !important; font-size: 13px; }
+.me-row label.me-only { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+.me-row label.me-only span { flex: none; color: var(--muted); font-size: 12px; }
+.me-row label.me-only input { flex: 1; min-width: 0; }

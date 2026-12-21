@@ -9,6 +9,7 @@ const pick = (s) => ({ eff: s.effects.map((e) => `${e.stat}=${e.value}`), adv: s
 test('mode suggestions: Innate Sorcery, Bladesong, Rage, Reckless Attack, Blur (2024 wording)', () => {
   let s = suggestMode('As a Bonus Action, you can unleash that magic for 1 minute, during which you gain the following benefits:\nThe spell save DC of your Sorcerer spells increases by 1.\nYou have Advantage on the attack rolls of Sorcerer spells you cast.');
   assert.deepEqual(pick(s), { eff: ['saveDc:Sorcerer=1'], adv: ['spellAttack:adv'] });   // Sorcerer spells only
+  assert.equal(s.adv[0].only, 'Sorcerer spells');
   assert.equal(s.lasts, '1 minute');
   s = suggestMode('Agility. You gain a bonus to your AC equal to your Intelligence modifier (minimum of +1), and your Speed increases by 10 feet. In addition, you have Advantage on Dexterity (Acrobatics) checks.\nFocus. When you make a Constitution saving throw to maintain Concentration, you can add your Intelligence modifier to the total.');
   assert.deepEqual(pick(s), { eff: ['ac=INT min 1', 'speed=10', 'conc=INT'], adv: ['skill:Acrobatics:adv'] });
@@ -43,4 +44,15 @@ test('mode Advantage on spell attacks, Concentration and attacks against you', (
   assert.equal(fx.attack, null);   // weapon attacks are not changed
   assert.equal(fx.conc.x, 'adv');
   assert.ok(fx.notes.some((n) => /attack rolls against you have Advantage/.test(n)));
+});
+
+test('"only for" on Advantage: a class\'s spell attacks get it alone; others keep the flag in the reason', () => {
+  const fx = rulesEffects({}, {}, [{ target: 'spellAttack', x: 'adv', why: 'Innate Sorcery (Sorcerer spells only)', only: 'Sorcerer spells' }, { target: 'attack', x: 'adv', why: 'Reckless Attack (Strength attacks only)', only: 'Strength attacks' }]);
+  assert.equal(fx.spellAttackBy.Sorcerer.x, 'adv');
+  assert.equal(fx.spellAttack.x, 'adv');   // from Reckless (all attacks), not from Innate Sorcery
+  assert.deepEqual(fx.spellAttack.why, ['Reckless Attack (Strength attacks only)']);
+  const fx2 = rulesEffects({}, {}, [{ target: 'spellAttack', x: 'adv', why: 'Innate Sorcery', only: 'Sorcerer spells' }]);
+  assert.equal(fx2.spellAttack, null);     // Elf spells: no Advantage
+  assert.equal(fx2.spellAttackBy.Sorcerer.x, 'adv');
+  assert.equal(suggestMode('Doing so gives you Advantage on attack rolls using Strength until the start of your next turn.').adv[0].only, 'Strength attacks');
 });

@@ -1426,9 +1426,11 @@ function applyActSearch() {
   document.querySelectorAll('.act-card .act-sub').forEach((h) => { let n = h.nextElementSibling, any = false; while (n && !n.classList.contains('act-sub')) { if (n.classList.contains('ar') && !n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !!q && !any; });
   document.querySelectorAll('.act-card .act-group').forEach((g) => { g.hidden = !!q && !g.querySelector('.ar:not(.ar-head):not([hidden])'); if (q && !g.hidden) g.open = true; });
 }
+/** Advantage / Disadvantage for one class's spell attacks (a mode can be for "Sorcerer spells" only). */
+const spAdFor = (cls) => { const by = D.spellAttackAdBy || {}; const k = Object.keys(by).find((x) => x.toLowerCase() === String(cls || '').toLowerCase()); const a = k ? by[k] : D.spellAttackAd; return a?.x === 'none' ? null : a?.x || null; };
 const modeNum = (v) => (A.isModeDie(v) ? `+${String(v).trim()}` : A.isModeRef(v) ? (/^\s*-/.test(v) ? String(v).trim() : `+${String(v).trim()}`) : sign(+v));
 const modeStatLabel = (st, ad = false) => { const [k, a] = String(st).split(':'); const base = ((ad ? A.MODE_AD : A.MODE_STATS).find(([x]) => x === k) || A.MODE_AD.find(([x]) => x === k) || [k, k])[1]; return a ? ({ save: `${a} saves`, check: `${a} checks`, skill: a, passive: `Passive ${a}`, saveDc: `${a} spell save DC` }[k] || a) : base; };
-const modeSummary = (m) => [...A.modeEffects(m).map((e) => `${modeStatLabel(e.stat)} ${modeNum(e.value)}`), ...(m.adv || []).filter((x) => x && x.target).map((x) => `${x.x === 'dis' ? 'Disadvantage' : 'Advantage'} on ${modeStatLabel(x.target, true).replace(/^Attack rolls against you$/, 'attack rolls against you')}`), m.resist?.length ? `Resistance to ${m.resist.join(', ')}` : '', m.duration === 'turn' ? 'until your next turn' : '', m.notes || ''].filter(Boolean).join(', ') || 'A reminder only: changes no numbers';
+const modeSummary = (m) => [...A.modeEffects(m).map((e) => `${modeStatLabel(e.stat)} ${modeNum(e.value)}`), ...(m.adv || []).filter((x) => x && x.target).map((x) => `${x.x === 'dis' ? 'Disadvantage' : 'Advantage'} on ${modeStatLabel(x.target, true).replace(/^Attack rolls against you$/, 'attack rolls against you')}${x.only ? ` (${x.only} only)` : ''}`), m.resist?.length ? `Resistance to ${m.resist.join(', ')}` : '', m.duration === 'turn' ? 'until your next turn' : '', m.notes || ''].filter(Boolean).join(', ') || 'A reminder only: changes no numbers';
 /** Switch a mode on or off. A die in its numbers (Defensive Flourish: AC +1d8) is rolled, or typed, as it comes on. */
 async function modeToggle(key) {
   const c = CL(), m = A.actionPrefs(c).modes[key] || {}, on = (c.play?.activeModes || []).includes(key), label = m.label || key;
@@ -1452,11 +1454,11 @@ async function modeToggle(key) {
   toast(`⚡ ${esc(label)} on${what ? `: ${esc(what)}` : ''}${m.duration === 'turn' ? ' until your next turn' : ''}${!what && m.notes ? ` · ${esc(m.notes)}` : ''}`);
 }
 /** One row of a mode's changes (kind 'num': a stat and a number; kind 'ad': Advantage / Disadvantage on something). */
-function modeRowHtml(kind, st = '', val = '', why = '') {
+function modeRowHtml(kind, st = '', val = '', why = '', only = '') {
   const [k, arg] = String(st).split(':');
   const list = kind === 'num' ? A.MODE_STATS : A.MODE_AD;
   const sub = modeSubOptions(k, arg);
-  return `<div class="row me-row${why ? ' me-new' : ''}" data-me="${kind}"${why ? ` title="From its text: ${esc(why)}"` : ''}><select class="me-stat">${list.map(([x, l]) => `<option value="${x}" ${x === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select class="me-sub" ${sub ? '' : 'hidden'}>${sub}</select>${kind === 'num' ? `<input class="me-val" value="${esc(val || '')}" placeholder="+2, INT, PB, 1d8" list="meVals" autocomplete="off">` : `<select class="me-val"><option value="adv" ${val !== 'dis' ? 'selected' : ''}>Advantage</option><option value="dis" ${val === 'dis' ? 'selected' : ''}>Disadvantage</option></select>`}<button type="button" class="sm" data-me-del aria-label="Remove">✕</button></div>`;
+  return `<div class="row me-row${why ? ' me-new' : ''}" data-me="${kind}"${why ? ` title="From its text: ${esc(why)}"` : ''}><select class="me-stat">${list.map(([x, l]) => `<option value="${x}" ${x === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select class="me-sub" ${sub ? '' : 'hidden'}>${sub}</select>${kind === 'num' ? `<input class="me-val" value="${esc(val || '')}" placeholder="+2, INT, PB, 1d8" list="meVals" autocomplete="off">` : `<select class="me-val"><option value="adv" ${val !== 'dis' ? 'selected' : ''}>Advantage</option><option value="dis" ${val === 'dis' ? 'selected' : ''}>Disadvantage</option></select>`}${kind === 'ad' ? `<label class="me-only"><span>Only for</span><input value="${esc(only || '')}" placeholder="optional, e.g. Strength attacks"></label>` : ''}<button type="button" class="sm" data-me-del aria-label="Remove">✕</button></div>`;
 }
 function modeSubOptions(k, arg) {
   if (k === 'saveDc') return [['', 'All my spells'], ...(D?.casting || []).filter((x) => x.type !== 'other').map((x) => [x.cls, `${x.cls} spells only`])].map(([v, l]) => `<option value="${esc(v)}" ${v === (arg || '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
@@ -1470,7 +1472,7 @@ function readModeRows(root) {
     const st = sub && !sub.hidden && sub.value ? `${k}:${sub.value}` : k;
     const v = r.querySelector('.me-val').value.trim();
     if (r.dataset.me === 'num') { const n = A.isModeDie(v) ? v.toLowerCase() : A.isModeRef(v) ? v.toUpperCase().replace(/\s+/g, ' ').replace(/\(?MIN(?:IMUM)?\s*(?:OF\s*)?/, 'min ').replace(/\)/, '').trim() : +v || 0; if (n) effects.push({ stat: st, value: n }); }
-    else adv.push({ target: st, x: v === 'dis' ? 'dis' : 'adv' });
+    else { const only = (r.querySelector('.me-only input')?.value || '').trim(); adv.push({ target: st, x: v === 'dis' ? 'dis' : 'adv', ...(only ? { only } : {}) }); }
   });
   return { effects, adv };
 }
@@ -1612,8 +1614,9 @@ async function actionEdit(r, { mode = false } = {}) {
         <p class="small muted">A number (<b>+2</b>, <b>-1</b>); an ability modifier or Proficiency Bonus (<b>INT</b>, <b>INT min 1</b>, <b>PB</b>), worked out from your sheet; or a die rolled as it comes on (<b>1d8</b>).</p>
         <datalist id="meVals">${['+1', '+2', '+5', 'STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'INT min 1', 'PB', '1d4', '1d6', '1d8', '1d10'].map((x) => `<option value="${x}">`).join('')}</datalist></section>
       <section class="me-sec"><h4>Advantage / Disadvantage</h4>
-        <div id="aeAds">${(m.adv || []).map((x) => modeRowHtml('ad', x.target, x.x)).join('')}</div>
-        <button type="button" class="sm" data-me-add="ad">+ Add Advantage or Disadvantage</button></section>
+        <div id="aeAds">${(m.adv || []).map((x) => modeRowHtml('ad', x.target, x.x, '', x.only)).join('')}</div>
+        <button type="button" class="sm" data-me-add="ad">+ Add Advantage or Disadvantage</button>
+        <p class="small muted"><b>Only for</b>: fill it in when it isn't every roll of that kind. "Sorcerer spells" (any class) on spell attacks is rolled that way for that class's spells alone; anything else is shown with its flag wherever the Advantage shows, so you can check it fits the roll.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div></section>
       <section class="me-sec"><h4>How long</h4>
@@ -1654,7 +1657,7 @@ function modeSuggest(text) {
   const have = readModeRows(box);
   let added = 0;
   for (const e of s.effects) if (!have.effects.some((x) => x.stat === e.stat)) { document.getElementById('aeNums').insertAdjacentHTML('beforeend', modeRowHtml('num', e.stat, e.value, e.why)); added++; }
-  for (const a of s.adv) if (!have.adv.some((x) => x.target === a.target)) { document.getElementById('aeAds').insertAdjacentHTML('beforeend', modeRowHtml('ad', a.target, a.x, a.why)); added++; }
+  for (const a of s.adv) if (!have.adv.some((x) => x.target === a.target)) { document.getElementById('aeAds').insertAdjacentHTML('beforeend', modeRowHtml('ad', a.target, a.x, a.why, a.only)); added++; }
   for (const d of s.resist) { const ck = box.querySelector(`[data-res="${d}"]`); if (ck && !ck.checked) { ck.checked = true; ck.parentElement.classList.add('me-new'); added++; } }
   if (s.duration && !box.querySelector('#aeDur').value) { box.querySelector('#aeDur').value = s.duration; box.querySelector('#aeDur').classList.add('me-new'); added++; }
   // Things the sheet can't count (Bless's 1d4, "can't cast spells", how long it lasts) go in Notes.
@@ -2199,10 +2202,10 @@ async function onClick(ev) {
     case 'aWeapon': return addItemDialog({ cat: 'weapon', equip: true, title: 'Add a weapon' });
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
-    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? D.spellAttackAd : D.attackAd; const t = rollTest(`${r.name}`, r.hit.attack, ad?.x === 'none' ? null : ad?.x || null); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
+    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? spAdFor(r.from || D.casting[0]?.cls) : D.attackAd?.x === 'none' ? null : D.attackAd?.x || null; const t = rollTest(`${r.name}`, r.hit.attack, ad); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
     case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'aDmg': { const r = actRow(el.dataset.key); return r && rollEffect(r, +el.dataset.i); }
-    case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, D.spellAttackAd?.x === 'none' ? null : D.spellAttackAd?.x || null); return;
+    case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, spAdFor(el.dataset.cls)); return;
     case 'characters': return openCharacters();
     case 'loadLib': return loadLibrary();
     case 'dmLoad': return loadLibrary();   // the picker opens straight from the tap (phones block it otherwise)

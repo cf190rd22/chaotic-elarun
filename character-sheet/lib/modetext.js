@@ -18,7 +18,7 @@ export function suggestMode(text, { columns = {} } = {}) {
   const out = { effects: [], adv: [], resist: [], duration: '', lasts: '', notes: [] };
   const seen = new Set();
   const eff = (stat, value, why) => { const k = 'e|' + stat; if (seen.has(k)) return; seen.add(k); out.effects.push({ stat, value, why: short(why) }); };
-  const adv = (target, x, why) => { const k = 'a|' + target; if (seen.has(k)) return; seen.add(k); out.adv.push({ target, x, why: short(why) }); };
+  const adv = (target, x, why, only = '') => { const k = 'a|' + target; if (seen.has(k)) return; seen.add(k); out.adv.push({ target, x, why: short(why), ...(only ? { only } : {}) }); };
   const note = (n) => { if (!out.notes.includes(n)) out.notes.push(n); };
   const col = (re) => { for (const cols of Object.values(columns || {})) for (const [h, v] of Object.entries(cols || {})) if (re.test(h) && v != null && v !== '' && v !== '-') return String(v).replace(/^\+/, '').trim(); return null; };
   const t = String(text || '').replace(/[’‘]/g, "'").replace(/\u2014/g, ' - ');
@@ -63,7 +63,7 @@ export function suggestMode(text, { columns = {} } = {}) {
       let rest = s;
       // Attacks against you.
       for (const re of [/attack rolls against you have (Advantage|Disadvantage)/i, /(?:has|have) (Advantage|Disadvantage) on attack rolls against you/i, /(Opportunity Attacks) have (Advantage|Disadvantage) against you/i, /attacks? against you (?:have|has|with) (Advantage|Disadvantage)/i]) {
-        if ((m = re.exec(rest))) { const x = /dis/i.test(m[m.length - 1]) ? 'dis' : 'adv'; adv('against', x, s + (m[1] === 'Opportunity Attacks' ? ' (Opportunity Attacks only)' : '')); rest = rest.replace(m[0], ''); }
+        if ((m = re.exec(rest))) { const x = /dis/i.test(m[m.length - 1]) ? 'dis' : 'adv'; adv('against', x, s, m[1] === 'Opportunity Attacks' ? 'Opportunity Attacks' : ''); rest = rest.replace(m[0], ''); }
       }
       // "you make Dexterity saving throws with Advantage" (Dodge).
       for (const wm of rest.matchAll(new RegExp(`(${AB_RE}) (saving throws|checks) with (Advantage|Disadvantage)`, 'gi'))) { adv((/check/i.test(wm[2]) ? 'check:' : 'save:') + ab(wm[1]), /dis/i.test(wm[3]) ? 'dis' : 'adv', s); rest = rest.replace(wm[0], ''); }
@@ -72,8 +72,9 @@ export function suggestMode(text, { columns = {} } = {}) {
         const x = xm[1] === 'Disadvantage' ? 'dis' : 'adv';
         const after = rest.slice(xm.index);
         if (/Constitution saving throws? (?:you make )?to maintain Concentration|on Concentration/i.test(after)) adv('conc', x, s);
-        if (/attack rolls of [\w ]*?spells|spell attack rolls/i.test(after)) adv('spellAttack', x, s);
-        else if (/attack rolls/i.test(after)) adv('attack', x, s + (/using Strength/i.test(after) ? ' (Strength attacks only)' : ''));
+        if ((m = /attack rolls of (?:your )?(\w+) spells/i.exec(after))) adv('spellAttack', x, s, `${m[1]} spells`);
+        else if (/attack rolls of [\w ]*?spells|spell attack rolls/i.test(after)) adv('spellAttack', x, s);
+        else if (/attack rolls/i.test(after)) adv('attack', x, s, /using Strength/i.test(after) ? 'Strength attacks' : '');
         if (/\bInitiative\b/i.test(after)) adv('initiative', x, s);
         // Dexterity (Acrobatics) checks, or "Stealth checks".
         for (const sk of SKILL_NAMES) if (new RegExp(`\\(${sk}\\)|\\b${sk} checks`, 'i').test(after)) adv('skill:' + sk, x, s);

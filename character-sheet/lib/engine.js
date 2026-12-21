@@ -246,7 +246,7 @@ export function derive(c, lib) {
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
     hpMax, hpLevels, hpCheck, hitDice, exhaustion, d20Penalty: d20, casting, slots, pact, initiative, speed, ac, columns,
-    acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, spellAttackAd: fx.spellAttack, concBonus: saves.CON.bonus + (+adj.conc || 0), concAd: (() => { const x = fx.marks['save:CON']?.x; const a = [fx.conc?.x, x].filter((v) => v === 'adv' || v === 'dis'); return a.includes('adv') && a.includes('dis') ? null : a[0] || null; })(), initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
+    acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, spellAttackAd: fx.spellAttack, spellAttackAdBy: fx.spellAttackBy, concBonus: saves.CON.bonus + (+adj.conc || 0), concAd: (() => { const x = fx.marks['save:CON']?.x; const a = [fx.conc?.x, x].filter((v) => v === 'adv' || v === 'dis'); return a.includes('adv') && a.includes('dis') ? null : a[0] || null; })(), initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
     attacks, dmgBonus, carry, attune, itemSaves: gear.saveBonus, itemChecks: gear.checkBonus, itemSpell: gear.spell,
     features: features.map(({ text, ...f }) => f), trackers, missing,
   };
@@ -263,7 +263,7 @@ const INCAP = ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconsciou
  */
 export function rulesEffects(c, armour = {}, extra = []) {
   const conds = new Set((c.play?.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)));
-  const marks = {}, notes = [], atk = [], spAtk = [], init = [], conc = [];
+  const marks = {}, notes = [], atk = [], spAtk = [], spAtkBy = {}, init = [], conc = [];
   const mark = (k, x, why) => {
     const m = marks[k];
     if (!m) { marks[k] = { x, why: [why] }; return; }
@@ -290,13 +290,15 @@ export function rulesEffects(c, armour = {}, extra = []) {
   if (has('Charmed')) notes.push('Charmed: you can’t attack the charmer, and it has Advantage on social checks with you.');
   if (has('Deafened')) notes.push('Deafened: you fail checks that need hearing.');
   // Modes switched on (Rage: Advantage on Strength checks and saves; a reckless turn: Advantage on attacks).
-  for (const { target, x, why } of extra) {
+  for (const { target, x, why, only } of extra) {
     const [t, a] = String(target).split(':');
     if (t === 'check' && a) notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on ${ABILITY_NAMES_LONG[a] || a} checks.`);
     if (t === 'conc') conc.push([x, why]);
     if (t === 'conc') notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on Constitution saves to keep Concentration.`);
     if (t === 'against') notes.push(`${why}: attack rolls against you have ${x === 'adv' ? 'Advantage' : 'Disadvantage'}.`);
-    if (t === 'spellAttack') { spAtk.push([x, why]); notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on spell attack rolls (rolled that way).`); }
+    // "Sorcerer spells" only: rolled that way for that class's spells alone.
+    const onlyCls = t === 'spellAttack' && only ? (/^(.+?) spells$/i.exec(only) || [])[1] : null;
+    if (t === 'spellAttack') { if (onlyCls) (spAtkBy[onlyCls] = spAtkBy[onlyCls] || []).push([x, why]); else spAtk.push([x, why]); notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on spell attack rolls (rolled that way).`); }
     if (t === 'attack') atk.push([x, why]);
     else if (t === 'initiative') init.push([x, why]);
     else if (t === 'allSaves') for (const ab of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) mark('save:' + ab, x, why);
@@ -311,5 +313,5 @@ export function rulesEffects(c, armour = {}, extra = []) {
   const speedZero = ['Grappled', 'Restrained', 'Paralyzed', 'Petrified', 'Unconscious'].filter(has);
   if (speedZero.length) notes.push(`Speed 0 (${speedZero.join(', ')}).`);
   const net = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
-  return { marks, notes, attack: net(atk), spellAttack: net([...atk, ...spAtk]), conc: net(conc), init: net(init), speedZero: speedZero.length > 0, cantCast: !!armour.untrained, incapacitated: incap.length > 0 };
+  return { marks, notes, attack: net(atk), spellAttack: net([...atk, ...spAtk]), spellAttackBy: Object.fromEntries(Object.entries(spAtkBy).map(([k, l]) => [k, net([...atk, ...spAtk, ...l])])), conc: net(conc), init: net(init), speedZero: speedZero.length > 0, cantCast: !!armour.untrained, incapacitated: incap.length > 0 };
 }

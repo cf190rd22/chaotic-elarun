@@ -127,6 +127,17 @@ export const MODE_AD = [['attack', 'Attack rolls'], ['spellAttack', 'Spell attac
 const LEGACY_F = ['ac', 'attack', 'damage', 'saveDc'];
 /** A mode's value taken from the sheet: an ability modifier or the Proficiency Bonus ("INT", "-PB", "INT min 1"). */
 export const isModeRef = (v) => /^\s*[+-]?\s*(STR|DEX|CON|INT|WIS|CHA|PB)(\s*\(?\s*min(?:imum)?\s*(?:of\s*)?[+-]?\d+\s*\)?)?\s*$/i.test(String(v ?? ''));
+/** What an "Only for" says, as the sheet can apply it: an ability ('STR'), 'melee' / 'ranged', or a class's spells ('cls:Sorcerer'); null if it can't tell. */
+export function onlyKey(only) {
+  const t = String(only || '').trim(); if (!t) return null;
+  const AB = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA', str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
+  let m;
+  if ((m = /^(strength|dexterity|constitution|intelligence|wisdom|charisma|str|dex|con|int|wis|cha)\b/i.exec(t))) return AB[m[1].toLowerCase()];
+  if (/^melee\b/i.test(t)) return 'melee';
+  if (/^ranged\b/i.test(t)) return 'ranged';
+  if ((m = /^(.+?) spells?$/i.exec(t))) return 'cls:' + m[1].trim();
+  return null;
+}
 /** The number a reference stands for now. ctx: { mods, pb }. */
 export function modeRefValue(v, ctx = {}) {
   const m = /^\s*([+-])?\s*(STR|DEX|CON|INT|WIS|CHA|PB)(?:\s*\(?\s*min(?:imum)?\s*(?:of\s*)?([+-]?\d+)\s*\)?)?\s*$/i.exec(String(v ?? ''));
@@ -141,7 +152,7 @@ const valueOk = (v) => isModeDie(v) || isModeRef(v) || !!+v;
 export function modeEffects(m) {
   if (!m) return [];
   const out = LEGACY_F.filter((f) => m[f] && valueOk(m[f])).map((f) => ({ id: f, stat: f, value: m[f] }));
-  (m.effects || []).forEach((e, i) => { if (e && e.stat && valueOk(e.value)) out.push({ id: 'e' + i, stat: e.stat, value: e.value }); });
+  (m.effects || []).forEach((e, i) => { if (e && e.stat && valueOk(e.value)) out.push({ id: 'e' + i, stat: e.stat, value: e.value, ...(e.only ? { only: e.only } : {}) }); });
   return out;
 }
 /** The number an effect adds now: set on the mode, an ability modifier or PB, or (a die such as "1d8") rolled when it came on. */
@@ -159,13 +170,16 @@ export function modeAdjust(c, ctx = {}) {
       const n = effNow(e, got, ctx);
       if (!n) continue;
       const [st, arg] = String(e.stat).split(':');
-      if (st === 'saveDc' && arg) addIn('saveDcBy', arg, n);   // one class's spells only (Innate Sorcery: Sorcerer spells)
+      const ok = onlyKey(e.only);
+      if (st === 'saveDc' && (arg || ok?.startsWith('cls:'))) addIn('saveDcBy', arg || ok.slice(4), n);   // one class's spells only (Innate Sorcery: Sorcerer spells)
+      else if ((st === 'attack' || st === 'spellAttack') && ok?.startsWith('cls:')) addIn('spellAttackBy', ok.slice(4), n);
+      else if ((st === 'attack' || st === 'damage') && ok && !ok.startsWith('cls:')) addIn(st + 'By', ok, n);   // Rage: Strength attacks only
       else if (st === 'attack') { add('attack', n); add('spellAttack', n); }   // an attack bonus counts for spell attacks too
       else if (['ac', 'spellAttack', 'damage', 'saveDc', 'initiative', 'speed', 'hpMax', 'allSaves', 'conc'].includes(st)) add(st, n);
       else if (st === 'save' && arg) addIn('saves', arg, n);
       else if (st === 'skill' && arg) addIn('skills', arg, n);
       else if (st === 'passive' && arg) addIn('passives', arg, n);
-      else if (st === 'check' && arg) { for (const [sk, ab] of Object.entries(SKILLS)) if (ab === arg) addIn('skills', sk, n); if (arg === 'DEX') add('initiative', n); }
+      else if (st === 'check' && arg) { addIn('checks', arg, n); for (const [sk, ab] of Object.entries(SKILLS)) if (ab === arg) addIn('skills', sk, n); if (arg === 'DEX') add('initiative', n); }
     }
   }
   return out;
@@ -190,7 +204,7 @@ export function modeMarks(c) {
 /** Short text of what a switched-on mode is doing now ("AC +2, STR saves Adv"). */
 export function modeNowText(m, got = {}, ctx = {}) {
   const lab = (st) => { const [s, a] = String(st).split(':'); return a ? `${a}${s === 'save' ? ' saves' : s === 'check' ? ' checks' : s === 'passive' ? ' passive' : s === 'saveDc' ? ' save DC' : ''}` : ({ ac: 'AC', attack: 'Attack', spellAttack: 'Spell attack', damage: 'Damage', saveDc: 'Save DC', initiative: 'Init', speed: 'Speed', hpMax: 'Max HP', allSaves: 'Saves', conc: 'Concentration', tempHp: 'Temp HP' }[s] || s); };
-  const nums = modeEffects(m).map((e) => { const n = effNow(e, got, ctx); return n ? `${lab(e.stat)} ${n > 0 ? '+' : ''}${n}` : ''; }).filter(Boolean);
+  const nums = modeEffects(m).map((e) => { const n = effNow(e, got, ctx); return n ? `${lab(e.stat)} ${n > 0 ? '+' : ''}${n}${e.only ? ` (${e.only} only)` : ''}` : ''; }).filter(Boolean);
   const ads = (m.adv || []).filter((a) => a && a.target).map((a) => (a.target === 'against' ? `attacks against you ${a.x === 'dis' ? 'Dis' : 'Adv'}` : `${lab(a.target)} ${a.x === 'dis' ? 'Dis' : 'Adv'}`) + (a.only ? ` (${a.only} only)` : ''));
   return [...nums, ...ads, ...(m.resist?.length ? [`Resistance: ${m.resist.join(', ')}`] : [])].join(', ');
 }

@@ -49,10 +49,35 @@ test('mode Advantage on spell attacks, Concentration and attacks against you', (
 test('"only for" on Advantage: a class\'s spell attacks get it alone; others keep the flag in the reason', () => {
   const fx = rulesEffects({}, {}, [{ target: 'spellAttack', x: 'adv', why: 'Innate Sorcery (Sorcerer spells only)', only: 'Sorcerer spells' }, { target: 'attack', x: 'adv', why: 'Reckless Attack (Strength attacks only)', only: 'Strength attacks' }]);
   assert.equal(fx.spellAttackBy.Sorcerer.x, 'adv');
-  assert.equal(fx.spellAttack.x, 'adv');   // from Reckless (all attacks), not from Innate Sorcery
-  assert.deepEqual(fx.spellAttack.why, ['Reckless Attack (Strength attacks only)']);
+  assert.equal(fx.spellAttack, null);       // neither: Reckless is Strength attacks, Innate Sorcery Sorcerer spells
+  assert.equal(fx.attack, null);
+  assert.deepEqual(fx.attackLists.by.STR.map(([x]) => x), ['adv']);
   const fx2 = rulesEffects({}, {}, [{ target: 'spellAttack', x: 'adv', why: 'Innate Sorcery', only: 'Sorcerer spells' }]);
   assert.equal(fx2.spellAttack, null);     // Elf spells: no Advantage
   assert.equal(fx2.spellAttackBy.Sorcerer.x, 'adv');
   assert.equal(suggestMode('Doing so gives you Advantage on attack rolls using Strength until the start of your next turn.').adv[0].only, 'Strength attacks');
+});
+
+import { weaponAttacks } from '../lib/equipment.js';
+import { onlyKey } from '../lib/actions.js';
+test('"only for" Strength attacks: each weapon by the ability it uses (Rage Damage not on a Dexterity rapier)', () => {
+  assert.equal(onlyKey('Strength attacks'), 'STR'); assert.equal(onlyKey('melee attacks'), 'melee'); assert.equal(onlyKey('Sorcerer spells'), 'cls:Sorcerer'); assert.equal(onlyKey('when raging'), null);
+  const w = (id, name, rec) => ({ kind: 'weapon', item: { id, name, equipped: true, proficient: true }, bonus: 0, rec: { name, category: 'Martial', damage: '1d8', damageType: 'Slashing', properties: [], ...rec } });
+  const resolved = [w('a', 'Longsword', {}), w('b', 'Rapier', { finesse: true }), w('c', 'Longbow', { ranged: true, range: '150/600' })];
+  const at = weaponAttacks({}, {}, { mods: { STR: 3, DEX: 4 }, pb: 2, resolved, adj: { damageBy: { STR: 2 }, attackBy: { melee: 1 } } });
+  const by = Object.fromEntries(at.map((a) => [a.name, a]));
+  assert.equal(by.Longsword.flat, 5);   // STR 3 + Rage 2
+  assert.equal(by.Rapier.flat, 4);      // DEX 4, no Rage
+  assert.equal(by['Unarmed Strike'].flat, 6);   // 1 + STR 3 + Rage 2
+  assert.equal(by.Longsword.attack, 6); assert.equal(by.Longbow.attack, 6);   // melee +1 only on the sword (3+2+1); bow 4+2
+  assert.equal(by.Rapier.ability, 'DEX'); assert.equal(by.Longbow.ranged, true);
+});
+
+test('Advantage on Strength checks: plain Strength checks too, not only Athletics', () => {
+  const fx = rulesEffects({}, {}, [{ target: 'check:STR', x: 'adv', why: 'Rage' }]);
+  assert.equal(fx.marks['check:STR'].x, 'adv');
+  assert.equal(fx.marks['skill:Athletics'].x, 'adv');
+  assert.equal(fx.marks['skill:Acrobatics'], undefined);
+  const p = rulesEffects({ play: { conditions: ['Poisoned'] } }, {}, []);
+  assert.equal(p.marks['check:WIS'].x, 'dis');
 });

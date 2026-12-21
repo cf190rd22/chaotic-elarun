@@ -437,10 +437,12 @@ export function weaponAttacks(c, lib, ctx) {
     // The player can say outright (a DM ruling, a feat the sheet doesn't read): item.proficient true or false.
     const prof = r.item.proficient === true || r.item.proficient === false ? r.item.proficient : weaponProficient(proficiencies.weapons, w);
     const archery = w.ranged && has('Archery') ? 2 : 0;
-    const attack = mods[ab] + (prof ? pb : 0) + r.bonus + archery + d20 + (+adj.attack || 0);
+    // A mode's bonus for some attacks only (Rage: Strength attacks): by the ability this attack uses, or melee / ranged.
+    const by = (g) => (+((adj[g] || {})[ab]) || 0) + (+((adj[g] || {})[w.ranged ? 'ranged' : 'melee']) || 0);
+    const attack = mods[ab] + (prof ? pb : 0) + r.bonus + archery + d20 + (+adj.attack || 0) + by('attackBy');
     let dice = w.damage;
     if (monkWeapon && martialArtsDie && dieSize(martialArtsDie) > dieSize(dice)) dice = '1' + martialArtsDie.replace(/^1?/, '').toLowerCase().replace(/^d/, 'd');
-    const flat = mods[ab] + r.bonus + (+adj.damage || 0) + (w.thrown && has('Thrown Weapon Fighting') ? 2 : 0);
+    const flat = mods[ab] + r.bonus + (+adj.damage || 0) + by('damageBy') + (w.thrown && has('Thrown Weapon Fighting') ? 2 : 0);
     const extras = [];
     if (!w.ranged && !w.twoHanded && has('Dueling')) extras.push('+2 damage with Dueling when it’s your only weapon');
     if (has('Great Weapon Fighting') && !w.ranged && (w.twoHanded || w.versatile)) extras.push('Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)');
@@ -450,7 +452,7 @@ export function weaponAttacks(c, lib, ctx) {
     if (grip === 'two' && shieldOn) extras.push('Held in two hands: you can’t use your Shield with it');
     const mastery = w.mastery && (r.item.mastery === true || (r.item.mastery !== false && masteries.some((m) => key(m) === key(w.name)))) ? w.mastery : '';
     out.push({
-      key: r.item.id, name: r.item.name, ability: ab, proficient: prof, attack,
+      key: r.item.id, name: r.item.name, ability: ab, ranged: !!w.ranged, proficient: prof, attack,
       damage: dice ? `${dice}${flat ? (flat > 0 ? '+' : '−') + Math.abs(flat) : ''}` : '', damageType: w.damageType,
       versatile: '', grip, gripChoice: !!w.versatile, oneHand: w.damage, twoHand: w.versatile || '',
       range: w.ranged || w.thrown ? w.range : (w.reach ? 'reach 10 ft' : '5 ft'),
@@ -461,8 +463,9 @@ export function weaponAttacks(c, lib, ctx) {
   // Unarmed Strike: 1 + Strength, or the Martial Arts die with Dexterity if better.
   const uab = monk && mods.DEX > mods.STR ? 'DEX' : 'STR';
   const udice = monk && martialArtsDie ? '1' + martialArtsDie.toLowerCase().replace(/^1?d/, 'd') : '';
-  const uflat = udice ? mods[uab] : 1 + mods[uab];
-  out.push({ key: 'unarmed', name: 'Unarmed Strike', ability: uab, proficient: true, attack: mods[uab] + pb + d20 + (+adj.attack || 0),
+  const uby = (g) => (+((adj[g] || {})[uab]) || 0) + (+((adj[g] || {}).melee) || 0);
+  const uflat = (udice ? mods[uab] : 1 + mods[uab]) + (+adj.damage || 0) + uby('damageBy');
+  out.push({ key: 'unarmed', name: 'Unarmed Strike', ability: uab, ranged: false, proficient: true, attack: mods[uab] + pb + d20 + (+adj.attack || 0) + uby('attackBy'),
     damage: udice ? `${udice}${uflat ? (uflat > 0 ? '+' : '−') + Math.abs(uflat) : ''}` : String(Math.max(1, uflat)), damageType: 'Bludgeoning', versatile: '', range: '5 ft', properties: [], mastery: '', notes: [], dice: udice, flat: udice ? uflat : Math.max(1, uflat) });
   return out;
 }

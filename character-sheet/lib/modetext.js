@@ -17,7 +17,7 @@ const short = (s) => { const t = s.trim(); return t.length > 120 ? t.slice(0, 11
 export function suggestMode(text, { columns = {} } = {}) {
   const out = { effects: [], adv: [], resist: [], duration: '', lasts: '', notes: [] };
   const seen = new Set();
-  const eff = (stat, value, why) => { const k = 'e|' + stat; if (seen.has(k)) return; seen.add(k); out.effects.push({ stat, value, why: short(why) }); };
+  const eff = (stat, value, why, only = '') => { const k = 'e|' + stat; if (seen.has(k)) return; seen.add(k); out.effects.push({ stat, value, why: short(why), ...(only ? { only } : {}) }); };
   const adv = (target, x, why, only = '') => { const k = 'a|' + target; if (seen.has(k)) return; seen.add(k); out.adv.push({ target, x, why: short(why), ...(only ? { only } : {}) }); };
   const note = (n) => { if (!out.notes.includes(n)) out.notes.push(n); };
   const col = (re) => { for (const cols of Object.values(columns || {})) for (const [h, v] of Object.entries(cols || {})) if (re.test(h) && v != null && v !== '' && v !== '-') return String(v).replace(/^\+/, '').trim(); return null; };
@@ -38,7 +38,7 @@ export function suggestMode(text, { columns = {} } = {}) {
     if ((m = /\+(\d+) bonus to (?:your )?spell attack rolls/i.exec(s))) eff('spellAttack', +m[1], s);
     else if ((m = /\+(\d+) bonus to (?:your )?attack rolls/i.exec(s))) eff('attack', +m[1], s);
     // Damage: a fixed bonus, or a class table column (Rage Damage).
-    if (/Rage Damage column/i.test(s)) { const v = col(/rage damage/i); if (v && /^\d+$/.test(v)) eff('damage', +v, s + ' (Strength attacks only)'); else note('Damage bonus from your class table (Rage Damage)'); }
+    if (/Rage Damage column/i.test(s)) { const v = col(/rage damage/i); if (v && /^\d+$/.test(v)) eff('damage', +v, s, /using Strength/i.test(t) ? 'Strength attacks' : ''); else note('Damage bonus from your class table (Rage Damage)'); }
     else if ((m = /\+(\d+) bonus to (?:the )?damage rolls?/i.exec(s))) eff('damage', +m[1], s);
     // Concentration.
     if ((m = new RegExp(`maintain Concentration, you can add your (${AB_RE}) modifier`, 'i').exec(s))) eff('conc', ab(m[1]), s);

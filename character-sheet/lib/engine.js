@@ -4,7 +4,9 @@
 
    Entries are read from the character's own copies first (character.owned), then the
    database. Anything found in neither is reported in `missing`, never guessed. */
-import { modeAdjust, modeMarks, modeNotes } from './actions.js';
+import { modeAdjust, modeMarks, modeNotes, onlyKey } from './actions.js';
+/** Advantage and Disadvantage from a list of [x, why]: both cancel out ('none'). */
+export const netAd = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
 import { readDamageBonuses } from './bonuses.js';
 import { fold } from './text.js';
 import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod, ABILITY_FROM_NAME } from './rules-data.js';
@@ -160,7 +162,7 @@ export function derive(c, lib) {
     return {
       cls: k.cls, type, ability: ab,
       dc: ab ? 8 + pb + mods[ab] + (+adj.saveDc || 0) + (+(adj.saveDcBy || {})[k.cls] || 0) : null,
-      attack: ab ? pb + mods[ab] + (+adj.spellAttack || 0) + d20 : null,
+      attack: ab ? pb + mods[ab] + (+adj.spellAttack || 0) + (+(adj.spellAttackBy || {})[k.cls] || 0) + d20 : null,
     };
   }).filter((x) => x.type !== 'none');
   // Spells from a feat or species trait, cast with the ability chosen for them (Magic Initiate, Fiendish Legacy).
@@ -217,6 +219,8 @@ export function derive(c, lib) {
   // Armour rules hold whichever Armor Class number the player keeps (an old sheet's or the worked-out one).
   const fx = rulesEffects(c, acCalc.flags, modeMarks(c));
   fx.notes.push(...modeNotes(c));
+  // 2024: Advantage on the check is +5 to its passive score, Disadvantage -5 (your own A / D marks first).
+  for (const k of Object.keys(passives)) { const x = (c.adMarks || {})['skill:' + k] || fx.marks['skill:' + k]?.x; if (x === 'adv') passives[k] += 5; else if (x === 'dis') passives[k] -= 5; }
   if (+adj.conc) fx.notes.push(`Concentration saves ${adj.conc > 0 ? '+' : ''}${adj.conc} (Constitution save ${(() => { const n = saves.CON.bonus + +adj.conc; return n >= 0 ? '+' + n : n; })()} to keep Concentration).`);
   // Attacks per Attack action: Extra Attack (2), Two / Three Extra Attacks (Fighter 11 / 20), unless the player set it.
   const featNamesAll = [...features.map((f) => f.name), ...(c.custom?.features || []).map((f) => f.name)];
@@ -246,7 +250,7 @@ export function derive(c, lib) {
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
     hpMax, hpLevels, hpCheck, hitDice, exhaustion, d20Penalty: d20, casting, slots, pact, initiative, speed, ac, columns,
-    acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, spellAttackAd: fx.spellAttack, spellAttackAdBy: fx.spellAttackBy, concBonus: saves.CON.bonus + (+adj.conc || 0), concAd: (() => { const x = fx.marks['save:CON']?.x; const a = [fx.conc?.x, x].filter((v) => v === 'adv' || v === 'dis'); return a.includes('adv') && a.includes('dis') ? null : a[0] || null; })(), initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
+    acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, attackAdLists: fx.attackLists, checkBonus: Object.fromEntries(ABILITIES.map((ab) => [ab, mods[ab] + d20 + (+((adj.checks || {})[ab]) || 0)])), spellAttackAd: fx.spellAttack, spellAttackAdBy: fx.spellAttackBy, concBonus: saves.CON.bonus + (+adj.conc || 0), concAd: (() => { const x = fx.marks['save:CON']?.x; const a = [fx.conc?.x, x].filter((v) => v === 'adv' || v === 'dis'); return a.includes('adv') && a.includes('dis') ? null : a[0] || null; })(), initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
     attacks, dmgBonus, carry, attune, itemSaves: gear.saveBonus, itemChecks: gear.checkBonus, itemSpell: gear.spell,
     features: features.map(({ text, ...f }) => f), trackers, missing,
   };
@@ -263,7 +267,7 @@ const INCAP = ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconsciou
  */
 export function rulesEffects(c, armour = {}, extra = []) {
   const conds = new Set((c.play?.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)));
-  const marks = {}, notes = [], atk = [], spAtk = [], spAtkBy = {}, init = [], conc = [];
+  const marks = {}, notes = [], atk = [], atkBy = {}, spAtk = [], spAtkBy = {}, init = [], conc = [];
   const mark = (k, x, why) => {
     const m = marks[k];
     if (!m) { marks[k] = { x, why: [why] }; return; }
@@ -276,12 +280,13 @@ export function rulesEffects(c, armour = {}, extra = []) {
     const why = `untrained with ${armour.untrained}`;
     for (const ab of ['STR', 'DEX']) mark('save:' + ab, 'dis', why);
     for (const sk of STR_DEX_SKILLS) mark('skill:' + sk, 'dis', why);
+    for (const ab of ['STR', 'DEX']) mark('check:' + ab, 'dis', why);
     atk.push(['dis', why]);
     notes.push(`Untrained with ${armour.untrained}: Disadvantage on Strength and Dexterity tests and attacks, and you can’t cast spells.`);
   }
   const has = (n) => conds.has(n);
   if (has('Blinded')) { atk.push(['dis', 'Blinded']); notes.push('Blinded: attacks against you have Advantage; you fail checks that need sight.'); }
-  for (const n of ['Frightened', 'Poisoned']) if (has(n)) { atk.push(['dis', n]); for (const sk of ALL_SKILLS) mark('skill:' + sk, 'dis', n); }
+  for (const n of ['Frightened', 'Poisoned']) if (has(n)) { atk.push(['dis', n]); for (const sk of ALL_SKILLS) mark('skill:' + sk, 'dis', n); for (const ab of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) mark('check:' + ab, 'dis', n); }
   if (has('Frightened')) notes.push('Frightened: Disadvantage only while the source is in sight; you can’t move closer to it.');
   if (has('Prone')) { atk.push(['dis', 'Prone']); notes.push('Prone: attacks within 5 ft against you have Advantage, from farther away Disadvantage. Standing up costs half your Speed.'); }
   if (has('Restrained')) { atk.push(['dis', 'Restrained']); mark('save:DEX', 'dis', 'Restrained'); notes.push('Restrained: attacks against you have Advantage.'); }
@@ -297,14 +302,16 @@ export function rulesEffects(c, armour = {}, extra = []) {
     if (t === 'conc') notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on Constitution saves to keep Concentration.`);
     if (t === 'against') notes.push(`${why}: attack rolls against you have ${x === 'adv' ? 'Advantage' : 'Disadvantage'}.`);
     // "Sorcerer spells" only: rolled that way for that class's spells alone.
-    const onlyCls = t === 'spellAttack' && only ? (/^(.+?) spells$/i.exec(only) || [])[1] : null;
+    const ok = onlyKey(only), onlyCls = (t === 'spellAttack' || t === 'attack') && ok?.startsWith('cls:') ? ok.slice(4) : null;
     if (t === 'spellAttack') { if (onlyCls) (spAtkBy[onlyCls] = spAtkBy[onlyCls] || []).push([x, why]); else spAtk.push([x, why]); notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on spell attack rolls (rolled that way).`); }
-    if (t === 'attack') atk.push([x, why]);
+    if (t === 'attack' && onlyCls) (spAtkBy[onlyCls] = spAtkBy[onlyCls] || []).push([x, why]);
+    else if (t === 'attack' && ok) { (atkBy[ok] = atkBy[ok] || []).push([x, why]); notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on those attack rolls (rolled that way).`); }
+    else if (t === 'attack') atk.push([x, why]);
     else if (t === 'initiative') init.push([x, why]);
     else if (t === 'allSaves') for (const ab of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) mark('save:' + ab, x, why);
     else if (t === 'save' && a) mark('save:' + a, x, why);
     else if (t === 'skill' && a) mark('skill:' + a, x, why);
-    else if (t === 'check' && a) { for (const [sk, ab] of Object.entries(SKILLS)) if (ab === a) mark('skill:' + sk, x, why); if (a === 'DEX') init.push([x, why]); }
+    else if (t === 'check' && a) { mark('check:' + a, x, why); for (const [sk, ab] of Object.entries(SKILLS)) if (ab === a) mark('skill:' + sk, x, why); if (a === 'DEX') init.push([x, why]); }
   }
   const incap = INCAP.filter(has);
   if (incap.length) { init.push(['dis', incap[0]]); notes.push(`${incap.join(', ')}: no actions, Bonus Actions or Reactions; Concentration ends; you can’t speak.`); }
@@ -312,6 +319,6 @@ export function rulesEffects(c, armour = {}, extra = []) {
   if (['Paralyzed', 'Petrified', 'Stunned', 'Unconscious'].some(has)) notes.push('Attacks against you have Advantage' + (['Paralyzed', 'Unconscious'].some(has) ? '; a hit from within 5 ft is a Critical Hit.' : '.'));
   const speedZero = ['Grappled', 'Restrained', 'Paralyzed', 'Petrified', 'Unconscious'].filter(has);
   if (speedZero.length) notes.push(`Speed 0 (${speedZero.join(', ')}).`);
-  const net = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
-  return { marks, notes, attack: net(atk), spellAttack: net([...atk, ...spAtk]), spellAttackBy: Object.fromEntries(Object.entries(spAtkBy).map(([k, l]) => [k, net([...atk, ...spAtk, ...l])])), conc: net(conc), init: net(init), speedZero: speedZero.length > 0, cantCast: !!armour.untrained, incapacitated: incap.length > 0 };
+  const net = netAd;
+  return { marks, notes, attack: net(atk), attackLists: { all: atk, by: atkBy }, spellAttack: net([...atk, ...spAtk]), spellAttackBy: Object.fromEntries(Object.entries(spAtkBy).map(([k, l]) => [k, net([...atk, ...spAtk, ...l])])), conc: net(conc), init: net(init), speedZero: speedZero.length > 0, cantCast: !!armour.untrained, incapacitated: incap.length > 0 };
 }

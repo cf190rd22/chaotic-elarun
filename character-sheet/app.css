@@ -1639,3 +1639,38 @@ body.in-battle #main{padding-bottom:120px}
 @media (min-width: 601px) {
   .inv-card .it-head, .inv-card details.item.it-row > summary { grid-template-columns: 22px var(--c-nm, minmax(0, 1.6fr)) var(--c-ty, minmax(0, 1fr)) var(--c-ef, minmax(0, 1fr)); }
 }
+
+/* Spacing side to side (Menu → Spacing → ⇔ Columns, kept on this device apart from rows): the gaps between columns and
+   the padding at the sides. 1 = normal. */
+:root { --sph: 1; }
+.sp-two .sp-ctl + .sp-ctl { margin-top: -4px; }
+.main { column-gap: calc(10px * var(--sph)); }
+.card { padding-left: calc(6px + 4px * var(--sph)); padding-right: calc(6px + 4px * var(--sph)); }
+.spr-head, .spr > summary, .sp-card .spr-head, .sp-card .spr > summary { column-gap: calc(6px * var(--sph)); }
+.ar, .ar-head { column-gap: calc(6px * var(--sph)); }
+.it-head, details.item.it-row > summary { column-gap: calc(10px * var(--sph)); }
+.li, details.item > summary, details.feat > summary { column-gap: calc(8px * var(--sph)); }
+.kv { column-gap: calc(10px * var(--sph)); }
+.tk { padding-left: calc(6px + 4px * var(--sph)); padding-right: calc(6px + 4px * var(--sph)); column-gap: calc(6px * var(--sph)); }
+/* Mode editor: headed sections, a "fill in from its text" bar, and lines added from the text highlighted for review. */
+.me-box { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.me-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--accent-border); background: var(--accent-dim); border-radius: 8px; }
+.me-suggest .small { flex: 1 1 200px; }
+.me-sugnote { padding: 6px 10px; border-left: 3px solid var(--accent); font-size: 13px; }
+.me-sec { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.me-sec h4 { margin: 0 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.me-sec > p.small { margin: 6px 0 0; }
+.me-sec input#aeLabel, .me-sec textarea, .me-sec select#aeDur { width: 100%; }
+.me-row { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 6px; margin: 0 0 6px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; align-items: center; }
+.me-row select, .me-row input { max-width: none !important; width: 100%; min-width: 0; }
+.me-row .me-stat { grid-column: 1; }
+.me-row [data-me-del] { grid-column: 2; grid-row: 1; }
+.me-row .me-sub, .me-row .me-val { grid-column: 1 / -1; }
+@media (min-width: 560px) { .me-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .9fr) auto; } .me-row .me-sub, .me-row .me-val { grid-column: auto; } .me-row [data-me-del] { grid-column: 4; } .me-row .me-sub[hidden] + .me-val { grid-column: 2 / 4; } }
+.me-new { outline: 2px solid var(--accent); outline-offset: 1px; background: var(--accent-dim); }
+.me-res { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.chip-ck { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; cursor: pointer; }
+.chip-ck input { width: auto; margin: 0; }
+.chip-ck:has(input:checked) { border-color: var(--accent); background: var(--accent-dim); }
+label.me-ck { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; }
+label.me-ck input { width: auto; flex: none; margin: 0; }

@@ -52,7 +52,7 @@ export function damage(c, lib, amount, { crit = false } = {}) {
     } else p.hp = after;
   }
   // Any damage while concentrating calls for a Constitution save, even if Temporary HP took it.
-  if (p.concentration && !p.dead) events.push({ type: 'concentrationSave', spell: p.concentration.spell, dc: Math.min(30, Math.max(10, Math.floor(n / 2))), bonus: d.saves.CON.bonus });
+  if (p.concentration && !p.dead) events.push({ type: 'concentrationSave', spell: p.concentration.spell, dc: Math.min(30, Math.max(10, Math.floor(n / 2))), bonus: d.concBonus ?? d.saves.CON.bonus, x: d.concAd || null });
   stamp(next, 'hp', 'temp', 'deathSaves', 'concentration', 'dead');
   return { character: next, events };
 }

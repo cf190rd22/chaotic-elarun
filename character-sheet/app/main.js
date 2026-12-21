@@ -11,6 +11,7 @@ import * as S from '../lib/statblock.js';
 import * as X from '../lib/export.js';
 import * as Y from '../lib/sync.js';
 import * as A from '../lib/actions.js';
+import { suggestMode, DAMAGE_TYPES } from '../lib/modetext.js';
 import * as T from '../lib/trackers.js';
 import * as RM from '../lib/reminders.js';
 import { encryptText, decryptText } from '../lib/secret.js';
@@ -189,10 +190,10 @@ async function handleEvents(events) {
 const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 
 async function concentrationCheck(e) {
-  const v = await ask('Concentration save', `<p>Keep concentrating on <b>${esc(e.spell)}</b>?</p><p>Constitution save <b>DC ${e.dc}</b> (your bonus ${sign(e.bonus)}).</p>`,
+  const v = await ask('Concentration save', `<p>Keep concentrating on <b>${esc(e.spell)}</b>?</p><p>Constitution save <b>DC ${e.dc}</b> (your bonus ${sign(e.bonus)}${e.x ? `, with ${e.x === 'adv' ? 'Advantage' : 'Disadvantage'}` : ''}).</p>`,
     [{ label: 'Lost it', value: 'lost', kind: 'danger' }, { label: 'Kept it', value: 'kept' }, { label: 'Roll', value: 'roll', kind: 'primary' }]);
   if (v === 'roll') {
-    const r = rollTest(`Concentration (DC ${e.dc})`, e.bonus);
+    const r = rollTest(`Concentration (DC ${e.dc})`, e.bonus, e.x || null);
     if (r.total < e.dc) { toast(`Failed (${r.total}): concentration on ${e.spell} ends`, 'bad', 5000); await apply(P.setConcentration(state.char, null)); }
     else toast(`Saved (${r.total}): still concentrating`, '', 4000);
   } else if (v === 'lost') await apply(P.setConcentration(state.char, null));
@@ -960,7 +961,7 @@ function quickStatsHtml() {
       <button class="qc insp" data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration"><span class="l">Insp.</span><span class="v">${p.inspiration ? '◆' : '◇'}</span></button>
     </div>
     <div class="hp-ctl old"><button class="ok" data-act="heal">↑ Heal</button><input id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount"><button class="danger" data-act="damage">↓ Dmg</button><button data-act="temp">Tmp</button></div>
-    ${hp === 0 && !p.dead ? '<label class="row small" style="margin-top:6px"><input type="checkbox" id="hpCrit"> Critical hit (two death save failures)</label>' : ''}${oldHpNote}
+    ${oldHpNote}
     ${hdTotal ? `<details class="qs-fold" data-fold="hd"${state.folds?.hd ? ' open' : ''}><summary><span class="grow">Hit dice</span><span class="num">${hdLeft}/${hdTotal} ${Object.keys(hd).map((d) => 'd' + d).join(' ')}</span></summary>${hdRows}</details>` : ''}
     ${adjustmentsHtml()}</div>
     <div class="qs4">
@@ -979,7 +980,7 @@ function quickStatsHtml() {
     ${conditionsHtml(conds)}
     ${D.effects?.length ? `<ul class="fx-notes">${D.effects.map((x) => `<li>${esc(x)}</li>`).join('')}${D.attackAd && D.attackAd.x !== 'none' ? `<li><b>Your attack rolls: ${D.attackAd.x === 'adv' ? 'Advantage' : 'Disadvantage'}</b> (${esc(D.attackAd.why.join(', '))}), rolled that way</li>` : ''}</ul>` : ''}
     ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
-    ${(p.activeModes || []).length ? `<div class="qs-modes">${p.activeModes.map((k) => { const m = A.actionPrefs(CL()).modes[k] || {}; const got = p.modeValues?.[k] || {}; const bits = A.modeNowText(m, got); return `<button class="pill qs-mode" data-act="aMode" data-key="${esc(k)}" title="Tap to switch off">⚡ ${esc(m.label || k)}${bits ? ` <span class="num">${esc(bits)}</span>` : ''} <span aria-hidden="true">✕</span></button>`; }).join('')}</div>` : ''}
+    ${(p.activeModes || []).length ? `<div class="qs-modes">${p.activeModes.map((k) => { const m = A.actionPrefs(CL()).modes[k] || {}; const got = p.modeValues?.[k] || {}; const bits = A.modeNowText(m, got, { mods: D.mods, pb: D.pb }); return `<button class="pill qs-mode" data-act="aMode" data-key="${esc(k)}" title="Tap to switch off">⚡ ${esc(m.label || k)}${bits ? ` <span class="num">${esc(bits)}</span>` : ''} <span aria-hidden="true">✕</span></button>`; }).join('')}</div>` : ''}
     ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End concentration">◈ Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : '<div class="small muted qs-conc">◈ Concentration: none</div>'}
   </div>`;
 }
@@ -1425,9 +1426,9 @@ function applyActSearch() {
   document.querySelectorAll('.act-card .act-sub').forEach((h) => { let n = h.nextElementSibling, any = false; while (n && !n.classList.contains('act-sub')) { if (n.classList.contains('ar') && !n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !!q && !any; });
   document.querySelectorAll('.act-card .act-group').forEach((g) => { g.hidden = !!q && !g.querySelector('.ar:not(.ar-head):not([hidden])'); if (q && !g.hidden) g.open = true; });
 }
-const modeNum = (v) => (A.isModeDie(v) ? `+${String(v).trim()}` : sign(+v));
-const modeStatLabel = (st) => { const [k, a] = String(st).split(':'); const base = (A.MODE_STATS.find(([x]) => x === k) || A.MODE_AD.find(([x]) => x === k) || [k, k])[1]; return a ? ({ save: `${a} saves`, check: `${a} checks`, skill: a, passive: `Passive ${a}` }[k] || a) : base; };
-const modeSummary = (m) => [...A.modeEffects(m).map((e) => `${modeStatLabel(e.stat)} ${modeNum(e.value)}`), ...(m.adv || []).filter((x) => x && x.target).map((x) => `${x.x === 'dis' ? 'Disadvantage' : 'Advantage'} on ${modeStatLabel(x.target)}`), m.duration === 'turn' ? 'until your next turn' : '', m.notes || ''].filter(Boolean).join(', ') || 'A reminder only: changes no numbers';
+const modeNum = (v) => (A.isModeDie(v) ? `+${String(v).trim()}` : A.isModeRef(v) ? (/^\s*-/.test(v) ? String(v).trim() : `+${String(v).trim()}`) : sign(+v));
+const modeStatLabel = (st, ad = false) => { const [k, a] = String(st).split(':'); const base = ((ad ? A.MODE_AD : A.MODE_STATS).find(([x]) => x === k) || A.MODE_AD.find(([x]) => x === k) || [k, k])[1]; return a ? ({ save: `${a} saves`, check: `${a} checks`, skill: a, passive: `Passive ${a}`, saveDc: `${a} spell save DC` }[k] || a) : base; };
+const modeSummary = (m) => [...A.modeEffects(m).map((e) => `${modeStatLabel(e.stat)} ${modeNum(e.value)}`), ...(m.adv || []).filter((x) => x && x.target).map((x) => `${x.x === 'dis' ? 'Disadvantage' : 'Advantage'} on ${modeStatLabel(x.target, true).replace(/^Attack rolls against you$/, 'attack rolls against you')}`), m.resist?.length ? `Resistance to ${m.resist.join(', ')}` : '', m.duration === 'turn' ? 'until your next turn' : '', m.notes || ''].filter(Boolean).join(', ') || 'A reminder only: changes no numbers';
 /** Switch a mode on or off. A die in its numbers (Defensive Flourish: AC +1d8) is rolled, or typed, as it comes on. */
 async function modeToggle(key) {
   const c = CL(), m = A.actionPrefs(c).modes[key] || {}, on = (c.play?.activeModes || []).includes(key), label = m.label || key;
@@ -1441,18 +1442,24 @@ async function modeToggle(key) {
     if (v !== 'on') return;
     values = Object.fromEntries(dice.map((e) => [e.id, Math.max(0, +document.querySelector(`#dlgBody [data-mv="${e.id}"]`)?.value || 0)]));
   }
-  await apply(A.toggleMode(c, key, values));
-  const what = A.modeNowText(m, values || {});
+  let next = A.toggleMode(c, key, values).character;
+  // Temporary HP as it comes on (False Life): kept only if more than you have, as temporary HP don't stack.
+  const ctx = { mods: D.mods, pb: D.pb };
+  const temp = A.modeEffects(m).filter((e) => e.stat === 'tempHp').reduce((n, e) => Math.max(n, A.effNow(e, values || {}, ctx)), 0);
+  if (temp > 0) next = P.setTempHp(next, temp).character;
+  await apply({ character: next, events: [] });
+  const what = A.modeNowText(m, values || {}, ctx);
   toast(`⚡ ${esc(label)} on${what ? `: ${esc(what)}` : ''}${m.duration === 'turn' ? ' until your next turn' : ''}${!what && m.notes ? ` · ${esc(m.notes)}` : ''}`);
 }
 /** One row of a mode's changes (kind 'num': a stat and a number; kind 'ad': Advantage / Disadvantage on something). */
-function modeRowHtml(kind, st = '', val = '') {
+function modeRowHtml(kind, st = '', val = '', why = '') {
   const [k, arg] = String(st).split(':');
   const list = kind === 'num' ? A.MODE_STATS : A.MODE_AD;
   const sub = modeSubOptions(k, arg);
-  return `<div class="row me-row" data-me="${kind}"><select class="me-stat">${list.map(([x, l]) => `<option value="${x}" ${x === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select class="me-sub" ${sub ? '' : 'hidden'}>${sub}</select>${kind === 'num' ? `<input class="me-val" value="${esc(val || '')}" placeholder="+2 or 1d8" style="width:80px">` : `<select class="me-val"><option value="adv" ${val !== 'dis' ? 'selected' : ''}>Advantage</option><option value="dis" ${val === 'dis' ? 'selected' : ''}>Disadvantage</option></select>`}<button type="button" class="sm" data-me-del aria-label="Remove">✕</button></div>`;
+  return `<div class="row me-row${why ? ' me-new' : ''}" data-me="${kind}"${why ? ` title="From its text: ${esc(why)}"` : ''}><select class="me-stat">${list.map(([x, l]) => `<option value="${x}" ${x === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select class="me-sub" ${sub ? '' : 'hidden'}>${sub}</select>${kind === 'num' ? `<input class="me-val" value="${esc(val || '')}" placeholder="+2, INT, PB, 1d8" list="meVals" autocomplete="off">` : `<select class="me-val"><option value="adv" ${val !== 'dis' ? 'selected' : ''}>Advantage</option><option value="dis" ${val === 'dis' ? 'selected' : ''}>Disadvantage</option></select>`}<button type="button" class="sm" data-me-del aria-label="Remove">✕</button></div>`;
 }
 function modeSubOptions(k, arg) {
+  if (k === 'saveDc') return [['', 'All my spells'], ...(D?.casting || []).filter((x) => x.type !== 'other').map((x) => [x.cls, `${x.cls} spells only`])].map(([v, l]) => `<option value="${esc(v)}" ${v === (arg || '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
   const opts = k === 'save' || k === 'check' ? ABILITIES.map((a) => [a, ABILITY_NAMES[a]]) : k === 'skill' ? Object.keys(SKILLS).map((n) => [n, n]) : k === 'passive' ? [['Perception', 'Perception'], ['Insight', 'Insight'], ['Investigation', 'Investigation']] : null;
   return opts ? opts.map(([v, l]) => `<option value="${esc(v)}" ${v === arg ? 'selected' : ''}>${esc(l)}</option>`).join('') : '';
 }
@@ -1462,7 +1469,7 @@ function readModeRows(root) {
     const k = r.querySelector('.me-stat').value, sub = r.querySelector('.me-sub');
     const st = sub && !sub.hidden && sub.value ? `${k}:${sub.value}` : k;
     const v = r.querySelector('.me-val').value.trim();
-    if (r.dataset.me === 'num') { const n = A.isModeDie(v) ? v.toLowerCase() : +v || 0; if (n) effects.push({ stat: st, value: n }); }
+    if (r.dataset.me === 'num') { const n = A.isModeDie(v) ? v.toLowerCase() : A.isModeRef(v) ? v.toUpperCase().replace(/\s+/g, ' ').replace(/\(?MIN(?:IMUM)?\s*(?:OF\s*)?/, 'min ').replace(/\)/, '').trim() : +v || 0; if (n) effects.push({ stat: st, value: n }); }
     else adv.push({ target: st, x: v === 'dis' ? 'dis' : 'adv' });
   });
   return { effects, adv };
@@ -1591,17 +1598,30 @@ function trackerInfoHtml(t) {
 async function actionEdit(r, { mode = false } = {}) {
   const m = r.mode || {};
   let group = r.hidden ? 'hidden' : r.group, isMode = !!r.mode || mode;
+  const text = r.text || '';
+  const resist = new Set(m.resist || []);
   const v = await ask(`Edit: ${r.name}`, `<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <label class="row small"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
-    <div id="aeModeBox" ${isMode ? '' : 'hidden'}><label>Label <input id="aeLabel" value="${esc(m.label || r.name)}"></label>
-      <p class="small"><b>Numbers it changes</b></p><div id="aeNums">${A.modeEffects(m).map((e) => modeRowHtml('num', e.stat, e.value)).join('')}</div>
-      <button type="button" class="sm" data-me-add="num">+ Add a number</button>
-      <p class="small muted">A number (+2, -1), or a die to roll each time it comes on (e.g. <b>1d8</b> for Defensive Flourish's Bardic Inspiration die).</p>
-      <p class="small"><b>Advantage / Disadvantage</b></p><div id="aeAds">${(m.adv || []).map((x) => modeRowHtml('ad', x.target, x.x)).join('')}</div>
-      <button type="button" class="sm" data-me-add="ad">+ Add Advantage or Disadvantage</button>
-      <label>Lasts <select id="aeDur"><option value="">Until I switch it off</option><option value="turn" ${m.duration === 'turn' ? 'selected' : ''}>Until the start of my next turn (Turn button ends it)</option></select></label>
-      <label>Notes <input id="aeNotes" value="${esc(m.notes || '')}" placeholder="e.g. resistance to Bludgeoning, Piercing and Slashing"></label>
-      <p class="small muted">While the mode is on these are added to your numbers. End battle and long rests switch modes off.</p></div>`,
+    <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
+    <div id="aeModeBox" class="me-box" ${isMode ? '' : 'hidden'}>
+      ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>✨ Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ''}
+      <div id="aeSugNote" class="me-sugnote" hidden></div>
+      <section class="me-sec"><h4>Name on the ⚡ Modes button</h4><input id="aeLabel" value="${esc(m.label || r.name)}"></section>
+      <section class="me-sec"><h4>Numbers it changes</h4>
+        <div id="aeNums">${A.modeEffects(m).map((e) => modeRowHtml('num', e.stat, e.value)).join('')}</div>
+        <button type="button" class="sm" data-me-add="num">+ Add a number</button>
+        <p class="small muted">A number (<b>+2</b>, <b>-1</b>); an ability modifier or Proficiency Bonus (<b>INT</b>, <b>INT min 1</b>, <b>PB</b>), worked out from your sheet; or a die rolled as it comes on (<b>1d8</b>).</p>
+        <datalist id="meVals">${['+1', '+2', '+5', 'STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'INT min 1', 'PB', '1d4', '1d6', '1d8', '1d10'].map((x) => `<option value="${x}">`).join('')}</datalist></section>
+      <section class="me-sec"><h4>Advantage / Disadvantage</h4>
+        <div id="aeAds">${(m.adv || []).map((x) => modeRowHtml('ad', x.target, x.x)).join('')}</div>
+        <button type="button" class="sm" data-me-add="ad">+ Add Advantage or Disadvantage</button></section>
+      <section class="me-sec"><h4>Resistance</h4>
+        <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div></section>
+      <section class="me-sec"><h4>How long</h4>
+        <select id="aeDur"><option value="">Until I switch it off</option><option value="turn" ${m.duration === 'turn' ? 'selected' : ''}>Until the start of my next turn (the Turn button ends it)</option></select>
+        <p class="small muted">End battle and long rests switch every mode off.</p></section>
+      <section class="me-sec"><h4>Notes</h4><textarea id="aeNotes" rows="2" placeholder="Anything else to remember while it's on, e.g. can't cast spells">${esc(m.notes || '')}</textarea>
+        <p class="small muted">Shown with your effects while the mode is on.</p></section>
+    </div>`,
   [...(r.custom ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], {
     onOpen: (el) => el.addEventListener('change', (e) => {
       if (e.target.id === 'aeMode') el.querySelector('#aeModeBox').hidden = !e.target.checked;
@@ -1611,6 +1631,7 @@ async function actionEdit(r, { mode = false } = {}) {
       const add = ev.target.closest('[data-me-add]'), del = ev.target.closest('[data-me-del]');
       if (add) document.getElementById(add.dataset.meAdd === 'num' ? 'aeNums' : 'aeAds').insertAdjacentHTML('beforeend', modeRowHtml(add.dataset.meAdd, add.dataset.meAdd === 'num' ? 'ac' : 'save:STR', add.dataset.meAdd === 'num' ? '' : 'adv'));
       if (del) del.closest('.me-row').remove();
+      if (ev.target.closest('[data-me-suggest]')) modeSuggest(text);
     },
   });
   if (v === 'del') return apply(A.removeCustom(CL(), r.key));
@@ -1619,10 +1640,32 @@ async function actionEdit(r, { mode = false } = {}) {
   let c = CL();
   const g = val('aeGroup');
   if (g !== (r.hidden ? 'hidden' : r.group)) c = A.setGroup(c, r.key, g).character;
-  if (document.getElementById('aeMode').checked) { const { effects, adv } = readModeRows(document.getElementById('aeModeBox'));
-    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character; }
-  else if (r.mode) c = A.setMode(c, r.key, null).character;
+  if (document.getElementById('aeMode').checked) {
+    const box = document.getElementById('aeModeBox'), { effects, adv } = readModeRows(box);
+    const res = [...box.querySelectorAll('[data-res]:checked')].map((x) => x.dataset.res);
+    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, ...(res.length ? { resist: res } : {}), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character;
+  } else if (r.mode) c = A.setMode(c, r.key, null).character;
   return apply({ character: c, events: [] });
+}
+/** The mode editor's "Fill in from its text": adds what the text says (rows highlighted), never removes what is there. */
+function modeSuggest(text) {
+  const box = document.getElementById('aeModeBox'); if (!box) return;
+  const s = suggestMode(text, { columns: D.columns });
+  const have = readModeRows(box);
+  let added = 0;
+  for (const e of s.effects) if (!have.effects.some((x) => x.stat === e.stat)) { document.getElementById('aeNums').insertAdjacentHTML('beforeend', modeRowHtml('num', e.stat, e.value, e.why)); added++; }
+  for (const a of s.adv) if (!have.adv.some((x) => x.target === a.target)) { document.getElementById('aeAds').insertAdjacentHTML('beforeend', modeRowHtml('ad', a.target, a.x, a.why)); added++; }
+  for (const d of s.resist) { const ck = box.querySelector(`[data-res="${d}"]`); if (ck && !ck.checked) { ck.checked = true; ck.parentElement.classList.add('me-new'); added++; } }
+  if (s.duration && !box.querySelector('#aeDur').value) { box.querySelector('#aeDur').value = s.duration; box.querySelector('#aeDur').classList.add('me-new'); added++; }
+  // Things the sheet can't count (Bless's 1d4, "can't cast spells", how long it lasts) go in Notes.
+  const notes = [...s.notes.filter((n) => !/^Resistance to (?!every)/.test(n)), ...(s.lasts ? [`Lasts ${s.lasts}`] : [])];
+  const ta = box.querySelector('#aeNotes'), cur = ta.value.trim();
+  const newNotes = notes.filter((n) => !cur.toLowerCase().includes(n.toLowerCase()));
+  if (newNotes.length) { ta.value = [cur.replace(/[.\s]+$/, ''), newNotes.join('. ')].filter(Boolean).join('. ') + '.'; ta.classList.add('me-new'); added++; }
+  const note = box.querySelector('#aeSugNote');
+  note.hidden = false;
+  note.innerHTML = added ? `<b>Added ${added} ${added === 1 ? 'thing' : 'things'} from its text</b> (highlighted; hover or long-press a line to see the words it came from). Check them, change or ✕ any that don't fit, then Save.`
+    : (s.effects.length || s.adv.length || s.resist.length || s.notes.length) ? 'Everything its text suggests is already here.' : 'Nothing in its text that the sheet can work out. Add the lines yourself.';
 }
 
 async function actionAdd() {
@@ -1657,10 +1700,9 @@ function statsHtml() {
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
   const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: tap 🔒 at the top to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
-  // A feat's spells (Magic Initiate) sit on their class's line when the numbers are the same, or under Feat spells.
-  const clsCast = D.casting.filter((x) => x.type !== 'other'), featCast = D.casting.filter((x) => x.type === 'other');
-  const casting = clsCast.map((x) => { const same = featCast.filter((f) => f.dc === x.dc && f.attack === x.attack); return `<dt>${esc(x.cls)}</dt><dd>spell DC ${x.dc} · attack ${sign(x.attack)} · ${x.ability || '?'}${same.length ? `<br><span class="small muted">also ${esc(same.map((f) => f.cls).join(', '))}</span>` : ''}</dd>`; }).join('')
-    + (() => { const own = featCast.filter((f) => !clsCast.some((x) => x.dc === f.dc && x.attack === f.attack)); return own.length ? `<dt>Feat spells</dt><dd>${own.map((f) => `${esc(f.cls)}: DC ${f.dc} · attack ${sign(f.attack)} · ${f.ability || '?'}`).join('<br>')}</dd>` : ''; })();
+  // One line per way of casting: each class, then each feat or species trait that gives spells (Magic Initiate, Elven
+  // Lineage), named "<source> spells", even when its numbers match a class's.
+  const casting = D.casting.map((x) => `<dt>${esc(x.type === 'other' ? `${x.cls} spells` : x.cls)}</dt><dd>spell DC ${x.dc} · attack ${sign(x.attack)} · ${x.ability || '?'}</dd>`).join('');
   const masteries = D.masteries || (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || '')).map((f) => f.name);
   const other = `<div class="card"><h3><span class="grow">Senses and proficiencies</span>${locked ? '' : '<button data-act="profEdit">✎ Edit</button>'}</h3>
     <dl class="kv">
@@ -2157,10 +2199,10 @@ async function onClick(ev) {
     case 'aWeapon': return addItemDialog({ cat: 'weapon', equip: true, title: 'Add a weapon' });
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
-    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const t = rollTest(`${r.name}`, r.hit.attack, D.attackAd?.x === 'none' ? null : D.attackAd?.x || null); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
+    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? D.spellAttackAd : D.attackAd; const t = rollTest(`${r.name}`, r.hit.attack, ad?.x === 'none' ? null : ad?.x || null); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
     case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'aDmg': { const r = actRow(el.dataset.key); return r && rollEffect(r, +el.dataset.i); }
-    case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, D.attackAd?.x === 'none' ? null : D.attackAd?.x || null); return;
+    case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, D.spellAttackAd?.x === 'none' ? null : D.spellAttackAd?.x || null); return;
     case 'characters': return openCharacters();
     case 'loadLib': return loadLibrary();
     case 'dmLoad': return loadLibrary();   // the picker opens straight from the tap (phones block it otherwise)
@@ -2170,7 +2212,7 @@ async function onClick(ev) {
     case 'libGet': return checkSharedLibrary({ ask: true });
     case 'editAbilities': if (CL().locked) { toast('Stats are locked: tap 🔒 at the top to unlock.'); return; } return abilitiesDialog(null);
     case 'lock': { const next = JSON.parse(JSON.stringify(CL())); next.locked = !next.locked; await apply({ character: next, events: [] }); toast(next.locked ? '🔒 Stats locked: abilities and skills can’t be changed by accident. Levelling up still works.' : '🔓 Stats unlocked'); return; }
-    case 'damage': { const n = amount(); if (n > 0) await apply(P.damage(CL(), LB(), n, { crit: !!$('#hpCrit')?.checked })); return; }
+    case 'damage': { const n = amount(); if (n > 0) await apply(P.damage(CL(), LB(), n)); return; }
     case 'heal': { const n = amount(); if (n > 0) await apply(P.heal(CL(), LB(), n)); return; }
     case 'temp': { const n = amount(); if (n >= 0) await apply(P.setTempHp(CL(), n, { replace: true })); return; }
     case 'hpAdjust': return hpAdjustDialog();
@@ -2397,7 +2439,7 @@ function editSpell(i, fn) { const next = JSON.parse(JSON.stringify(CL())); fn(ne
 function editSpells(fn) { const next = JSON.parse(JSON.stringify(CL())); fn(next.spells); return { character: next, events: [] }; }
 
 let notesTimer = null;
-document.addEventListener('input', (ev) => { if (ev.target.classList?.contains('sp-range')) { setAppearance('sp:' + ev.target.value); syncSpacingUi(); } });
+document.addEventListener('input', (ev) => { if (ev.target.classList?.contains('sp-range')) { setAppearance((ev.target.dataset.ax || 'sp') + ':' + ev.target.value); syncSpacingUi(); } });
 function onInput(ev) {
   const el = ev.target;
   if (el.id === 'actQ') {
@@ -2761,16 +2803,18 @@ function setAppearance(what) {
     const f = Math.max(75, Math.min(150, fontPct() + (what === 'font+' ? 5 : -5)));
     r.style.zoom = f === 100 ? '' : String(f / 100); put('elarun.sheet.font', String(f)); zoomVars();
   }
-  if (what.startsWith('sp')) { const v = Math.round(Math.max(0.25, Math.min(2.5, what === 'sp+' ? spacing() + 0.25 : what === 'sp-' ? spacing() - 0.25 : +what.slice(3))) * 100) / 100; r.style.setProperty('--sp', v); put('elarun.sheet.density', String(v)); }
+  // Spacing: 'sp' rows (up and down), 'sh' columns (side to side), each kept on its own.
+  if (what.startsWith('sp') || what.startsWith('sh')) { const ax = what.slice(0, 2), cur = spacing(ax); const v = Math.round(Math.max(0.25, Math.min(2.5, what === ax + '+' ? cur + 0.25 : what === ax + '-' ? cur - 0.25 : +what.slice(3))) * 100) / 100; r.style.setProperty(ax === 'sp' ? '--sp' : '--sph', v); put(ax === 'sp' ? 'elarun.sheet.density' : 'elarun.sheet.hspacing', String(v)); }
   if (what.startsWith('detail:')) { put('elarun.sheet.detail', what.slice(7)); state.side = null; if (state.char && state.lib) render(); }
   const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(r).getPropertyValue('--panel').trim() || '#0f1117';
 }
 
 /* Spacing control (Menu, and the Actions/Spells tools): a slider and −/+, applied as you move it. */
-const spacing = () => +(getComputedStyle(document.documentElement).getPropertyValue('--sp') || 1) || 1;
+const spacing = (ax = 'sp') => +(getComputedStyle(document.documentElement).getPropertyValue(ax === 'sp' ? '--sp' : '--sph') || 1) || 1;
 const spacingLabel = (v) => v <= 0.5 ? 'Tight' : v < 1 ? 'Compact' : v === 1 ? 'Normal' : v <= 1.5 ? 'Roomy' : 'Very roomy';
-const spacingHtml = () => `<div class="sp-ctl"><span class="sp-t">⇕ Spacing</span><button type="button" data-ap="sp-" aria-label="Tighter">−</button><input type="range" class="sp-range" min="0.25" max="2.5" step="0.25" value="${spacing()}" aria-label="Spacing"><button type="button" data-ap="sp+" aria-label="Roomier">+</button><span class="sp-v">${spacingLabel(spacing())}</span></div>`;
-function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) => { x.value = spacing(); }); document.querySelectorAll('.sp-v').forEach((x) => { x.textContent = spacingLabel(spacing()); }); }
+const spacingRow = (ax) => { const v = spacing(ax), rows = ax === 'sp'; return `<div class="sp-ctl"><span class="sp-t" title="${rows ? 'Up and down: row height and the gaps between rows' : 'Side to side: the gaps between columns and the padding at the sides'}">${rows ? '⇕ Rows' : '⇔ Columns'}</span><button type="button" data-ap="${ax}-" aria-label="${rows ? 'Rows' : 'Columns'} tighter">−</button><input type="range" class="sp-range" data-ax="${ax}" min="0.25" max="2.5" step="0.25" value="${v}" aria-label="${rows ? 'Spacing between rows' : 'Spacing between columns'}"><button type="button" data-ap="${ax}+" aria-label="${rows ? 'Rows' : 'Columns'} roomier">+</button><span class="sp-v" data-ax="${ax}">${spacingLabel(v)}</span></div>`; };
+const spacingHtml = () => `<div class="sp-two">${spacingRow('sp')}${spacingRow('sh')}</div>`;
+function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) => { x.value = spacing(x.dataset.ax); }); document.querySelectorAll('.sp-v').forEach((x) => { x.textContent = spacingLabel(spacing(x.dataset.ax)); }); }
 async function deletePickDialog() {
   const v = await ask('Delete a character', `<p>Pick the character to delete. You'll be asked again before anything goes.</p><div class="choice">${state.chars.map((c) => `<button type="button" data-del="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>`, [{ label: 'Cancel', value: null }],
     { onBody: (ev, finish) => { const d = ev.target.closest('[data-del]'); if (d) finish(d.dataset.del); } });
@@ -5237,7 +5281,7 @@ async function boot() {
   setTopMin(lsGet('topMin', false), true);
   document.addEventListener('dblclick', onSplitReset);
   applySplits();
-  document.addEventListener('click', (ev) => { const a = ev.target.closest('[data-ap^="sp"]'); if (a && !a.closest('#dlgBody')) { setAppearance(a.dataset.ap); syncSpacingUi(); } });
+  document.addEventListener('click', (ev) => { const a = ev.target.closest('[data-ap^="sp"], [data-ap^="sh"]'); if (a && !a.closest('#dlgBody')) { setAppearance(a.dataset.ap); syncSpacingUi(); } });
   // Before leaving: browsers show their own "Leave site?" box (they don't allow our wording); it shows when
   // this character has changes that aren't on GitHub or in a downloaded copy. Sync is started straight away too.
   addEventListener('beforeunload', (ev) => { if (!unsaved()) return; if (syncOn()) runSync(); ev.preventDefault(); ev.returnValue = ''; });

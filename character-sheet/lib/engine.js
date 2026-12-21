@@ -4,7 +4,7 @@
 
    Entries are read from the character's own copies first (character.owned), then the
    database. Anything found in neither is reported in `missing`, never guessed. */
-import { modeAdjust, modeMarks } from './actions.js';
+import { modeAdjust, modeMarks, modeNotes } from './actions.js';
 import { readDamageBonuses } from './bonuses.js';
 import { fold } from './text.js';
 import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod, ABILITY_FROM_NAME } from './rules-data.js';
@@ -56,8 +56,6 @@ export function derive(c, lib) {
     if (name && !r.entry) missing.push({ type, name });
     return r.entry;
   };
-  // Permanent adjustments plus temporary ones from play (cleared by a long rest or "end battle").
-  const adj = mergeAdjust(mergeAdjust(c.adjust || {}, (c.play && c.play.tempAdjust) || {}), modeAdjust(c));   // modes switched on in Actions
   const exhaustion = Math.max(0, Math.min(6, +((c.play || {}).exhaustion) || 0));
   const d20 = -2 * exhaustion;   // 2024: each level of Exhaustion is -2 to every d20 Test
 
@@ -82,6 +80,10 @@ export function derive(c, lib) {
     mods[ab] = abilityMod(scores[ab]);
     scoreParts[ab] = { base, bonuses, setBy: gear.set[ab] && gear.set[ab] === scores[ab] ? gear.set[ab] : null };
   }
+
+  // Permanent adjustments plus temporary ones from play (cleared by a long rest or "end battle"), and the modes switched
+  // on in Actions (worked out here, after the ability modifiers, as a mode can add one: Bladesong's AC +INT).
+  const adj = mergeAdjust(mergeAdjust(c.adjust || {}, (c.play && c.play.tempAdjust) || {}), modeAdjust(c, { mods, pb }));
 
   /* ----- features (names used for rules such as Jack of All Trades) ----- */
   const features = [];
@@ -157,7 +159,7 @@ export function derive(c, lib) {
     const ab = type === 'none' ? null : spellcastingAbility(k.entry, k.subEntry);
     return {
       cls: k.cls, type, ability: ab,
-      dc: ab ? 8 + pb + mods[ab] + (+adj.saveDc || 0) : null,
+      dc: ab ? 8 + pb + mods[ab] + (+adj.saveDc || 0) + (+(adj.saveDcBy || {})[k.cls] || 0) : null,
       attack: ab ? pb + mods[ab] + (+adj.spellAttack || 0) + d20 : null,
     };
   }).filter((x) => x.type !== 'none');
@@ -214,6 +216,8 @@ export function derive(c, lib) {
   const attune = attunement(gear.resolved);
   // Armour rules hold whichever Armor Class number the player keeps (an old sheet's or the worked-out one).
   const fx = rulesEffects(c, acCalc.flags, modeMarks(c));
+  fx.notes.push(...modeNotes(c));
+  if (+adj.conc) fx.notes.push(`Concentration saves ${adj.conc > 0 ? '+' : ''}${adj.conc} (Constitution save ${(() => { const n = saves.CON.bonus + +adj.conc; return n >= 0 ? '+' + n : n; })()} to keep Concentration).`);
   // Attacks per Attack action: Extra Attack (2), Two / Three Extra Attacks (Fighter 11 / 20), unless the player set it.
   const featNamesAll = [...features.map((f) => f.name), ...(c.custom?.features || []).map((f) => f.name)];
   const autoAttacks = featNamesAll.reduce((n, f) => Math.max(n, /^three extra attacks/i.test(f) ? 4 : /^two extra attacks/i.test(f) ? 3 : /^extra attack\b/i.test(f) ? 2 : 1), 1);
@@ -242,7 +246,7 @@ export function derive(c, lib) {
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
     hpMax, hpLevels, hpCheck, hitDice, exhaustion, d20Penalty: d20, casting, slots, pact, initiative, speed, ac, columns,
-    acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
+    acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, spellAttackAd: fx.spellAttack, concBonus: saves.CON.bonus + (+adj.conc || 0), concAd: (() => { const x = fx.marks['save:CON']?.x; const a = [fx.conc?.x, x].filter((v) => v === 'adv' || v === 'dis'); return a.includes('adv') && a.includes('dis') ? null : a[0] || null; })(), initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
     attacks, dmgBonus, carry, attune, itemSaves: gear.saveBonus, itemChecks: gear.checkBonus, itemSpell: gear.spell,
     features: features.map(({ text, ...f }) => f), trackers, missing,
   };
@@ -259,7 +263,7 @@ const INCAP = ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconsciou
  */
 export function rulesEffects(c, armour = {}, extra = []) {
   const conds = new Set((c.play?.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)));
-  const marks = {}, notes = [], atk = [], init = [];
+  const marks = {}, notes = [], atk = [], spAtk = [], init = [], conc = [];
   const mark = (k, x, why) => {
     const m = marks[k];
     if (!m) { marks[k] = { x, why: [why] }; return; }
@@ -289,6 +293,10 @@ export function rulesEffects(c, armour = {}, extra = []) {
   for (const { target, x, why } of extra) {
     const [t, a] = String(target).split(':');
     if (t === 'check' && a) notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on ${ABILITY_NAMES_LONG[a] || a} checks.`);
+    if (t === 'conc') conc.push([x, why]);
+    if (t === 'conc') notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on Constitution saves to keep Concentration.`);
+    if (t === 'against') notes.push(`${why}: attack rolls against you have ${x === 'adv' ? 'Advantage' : 'Disadvantage'}.`);
+    if (t === 'spellAttack') { spAtk.push([x, why]); notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on spell attack rolls (rolled that way).`); }
     if (t === 'attack') atk.push([x, why]);
     else if (t === 'initiative') init.push([x, why]);
     else if (t === 'allSaves') for (const ab of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) mark('save:' + ab, x, why);
@@ -303,5 +311,5 @@ export function rulesEffects(c, armour = {}, extra = []) {
   const speedZero = ['Grappled', 'Restrained', 'Paralyzed', 'Petrified', 'Unconscious'].filter(has);
   if (speedZero.length) notes.push(`Speed 0 (${speedZero.join(', ')}).`);
   const net = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
-  return { marks, notes, attack: net(atk), init: net(init), speedZero: speedZero.length > 0, cantCast: !!armour.untrained, incapacitated: incap.length > 0 };
+  return { marks, notes, attack: net(atk), spellAttack: net([...atk, ...spAtk]), conc: net(conc), init: net(init), speedZero: speedZero.length > 0, cantCast: !!armour.untrained, incapacitated: incap.length > 0 };
 }

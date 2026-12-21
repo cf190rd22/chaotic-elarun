@@ -17,10 +17,11 @@
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
   (function () {
-    var t = null, hc = null, f = null, sp = null, r = document.documentElement;
-    try { t = localStorage.getItem('elarun.sheet.theme'); hc = localStorage.getItem('elarun.sheet.contrast'); f = +localStorage.getItem('elarun.sheet.font'); sp = localStorage.getItem('elarun.sheet.density'); } catch (e) {}
+    var t = null, hc = null, f = null, sp = null, sh = null, r = document.documentElement;
+    try { t = localStorage.getItem('elarun.sheet.theme'); hc = localStorage.getItem('elarun.sheet.contrast'); f = +localStorage.getItem('elarun.sheet.font'); sp = localStorage.getItem('elarun.sheet.density'); sh = localStorage.getItem('elarun.sheet.hspacing'); } catch (e) {}
     var n = parseFloat(sp); if (sp === 'compact') n = 0.5; if (sp === 'roomy') n = 1.6;
     if (n > 0 && n !== 1) r.style.setProperty('--sp', n);
+    var h = parseFloat(sh); if (h > 0 && h !== 1) r.style.setProperty('--sph', h);
     r.dataset.theme = t === 'light' ? 'light' : 'dark';
     if (hc === 'high') r.dataset.contrast = 'high';
     if (f && f !== 100) r.style.zoom = f / 100;

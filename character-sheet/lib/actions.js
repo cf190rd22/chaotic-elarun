@@ -119,21 +119,35 @@ export function actionPrefs(c) {
 
 /** What a mode can change: stat key -> label. save:/check:/skill:/passive: keys take an ability or skill after the colon. */
 export const MODE_STATS = [['ac', 'AC'], ['attack', 'Attack rolls (weapons and spells)'], ['spellAttack', 'Spell attack only'], ['damage', 'Weapon damage'], ['saveDc', 'Spell save DC'],
-  ['initiative', 'Initiative'], ['speed', 'Speed'], ['hpMax', 'Hit Point maximum'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'], ['check', 'Ability checks of one ability'], ['skill', 'One skill'], ['passive', 'One passive score']];
+  ['initiative', 'Initiative'], ['speed', 'Speed'], ['hpMax', 'Hit Point maximum'], ['tempHp', 'Temporary HP when it comes on'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'],
+  ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill'], ['passive', 'One passive score']];
 /** What a mode can give Advantage / Disadvantage on. */
-export const MODE_AD = [['attack', 'Attack rolls'], ['initiative', 'Initiative'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'], ['check', 'Ability checks of one ability'], ['skill', 'One skill']];
+export const MODE_AD = [['attack', 'Attack rolls'], ['spellAttack', 'Spell attack rolls'], ['against', 'Attack rolls against you'], ['initiative', 'Initiative'], ['allSaves', 'All saving throws'],
+  ['save', 'One saving throw'], ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill']];
 const LEGACY_F = ['ac', 'attack', 'damage', 'saveDc'];
+/** A mode's value taken from the sheet: an ability modifier or the Proficiency Bonus ("INT", "-PB", "INT min 1"). */
+export const isModeRef = (v) => /^\s*[+-]?\s*(STR|DEX|CON|INT|WIS|CHA|PB)(\s*\(?\s*min(?:imum)?\s*(?:of\s*)?[+-]?\d+\s*\)?)?\s*$/i.test(String(v ?? ''));
+/** The number a reference stands for now. ctx: { mods, pb }. */
+export function modeRefValue(v, ctx = {}) {
+  const m = /^\s*([+-])?\s*(STR|DEX|CON|INT|WIS|CHA|PB)(?:\s*\(?\s*min(?:imum)?\s*(?:of\s*)?([+-]?\d+)\s*\)?)?\s*$/i.exec(String(v ?? ''));
+  if (!m) return 0;
+  const k = m[2].toUpperCase();
+  let n = k === 'PB' ? +ctx.pb || 0 : +(ctx.mods || {})[k] || 0;
+  if (m[3] != null) n = Math.max(+m[3], n);
+  return m[1] === '-' ? -n : n;
+}
+const valueOk = (v) => isModeDie(v) || isModeRef(v) || !!+v;
 /** A mode's number changes as one list ({ id, stat, value }); the old ac / attack / damage / saveDc fields count too. */
 export function modeEffects(m) {
   if (!m) return [];
-  const out = LEGACY_F.filter((f) => m[f] && (isModeDie(m[f]) || +m[f])).map((f) => ({ id: f, stat: f, value: m[f] }));
-  (m.effects || []).forEach((e, i) => { if (e && e.stat && (isModeDie(e.value) || +e.value)) out.push({ id: 'e' + i, stat: e.stat, value: e.value }); });
+  const out = LEGACY_F.filter((f) => m[f] && valueOk(m[f])).map((f) => ({ id: f, stat: f, value: m[f] }));
+  (m.effects || []).forEach((e, i) => { if (e && e.stat && valueOk(e.value)) out.push({ id: 'e' + i, stat: e.stat, value: e.value }); });
   return out;
 }
-/** The number an effect adds now: set on the mode, or (for a die such as "1d8") rolled when it was switched on. */
-const effNow = (e, got) => (got[e.id] != null ? +got[e.id] : isModeDie(e.value) ? 0 : +e.value) || 0;
-/** Adjustments from the modes switched on (added to the character's numbers by the engine). */
-export function modeAdjust(c) {
+/** The number an effect adds now: set on the mode, an ability modifier or PB, or (a die such as "1d8") rolled when it came on. */
+export const effNow = (e, got = {}, ctx = {}) => (got[e.id] != null ? +got[e.id] : isModeDie(e.value) ? 0 : isModeRef(e.value) ? modeRefValue(e.value, ctx) : +e.value) || 0;
+/** Adjustments from the modes switched on (added to the character's numbers by the engine). ctx: { mods, pb }. */
+export function modeAdjust(c, ctx = {}) {
   const p = actionPrefs(c), on = c.play?.activeModes || [], out = {};
   const add = (k, n) => { out[k] = (out[k] || 0) + n; };
   const addIn = (g, k, n) => { out[g] = out[g] || {}; out[g][k] = (out[g][k] || 0) + n; };
@@ -142,16 +156,28 @@ export function modeAdjust(c) {
     if (!m) continue;
     const got = c.play?.modeValues?.[k] || {};
     for (const e of modeEffects(m)) {
-      const n = effNow(e, got);
+      const n = effNow(e, got, ctx);
       if (!n) continue;
       const [st, arg] = String(e.stat).split(':');
-      if (st === 'attack') { add('attack', n); add('spellAttack', n); }   // an attack bonus counts for spell attacks too
-      else if (['ac', 'spellAttack', 'damage', 'saveDc', 'initiative', 'speed', 'hpMax', 'allSaves'].includes(st)) add(st, n);
+      if (st === 'saveDc' && arg) addIn('saveDcBy', arg, n);   // one class's spells only (Innate Sorcery: Sorcerer spells)
+      else if (st === 'attack') { add('attack', n); add('spellAttack', n); }   // an attack bonus counts for spell attacks too
+      else if (['ac', 'spellAttack', 'damage', 'saveDc', 'initiative', 'speed', 'hpMax', 'allSaves', 'conc'].includes(st)) add(st, n);
       else if (st === 'save' && arg) addIn('saves', arg, n);
       else if (st === 'skill' && arg) addIn('skills', arg, n);
       else if (st === 'passive' && arg) addIn('passives', arg, n);
       else if (st === 'check' && arg) { for (const [sk, ab] of Object.entries(SKILLS)) if (ab === arg) addIn('skills', sk, n); if (arg === 'DEX') add('initiative', n); }
     }
+  }
+  return out;
+}
+/** Lines for the effects list while modes are on: resistances, and the notes kept on the mode. */
+export function modeNotes(c) {
+  const p = actionPrefs(c), out = [];
+  for (const k of c.play?.activeModes || []) {
+    const m = p.modes[k]; if (!m) continue;
+    const label = m.label || k;
+    if (m.resist?.length) out.push(`${label}: Resistance to ${m.resist.join(', ')} damage.`);
+    if (m.notes) out.push(`${label}: ${m.notes}`);
   }
   return out;
 }
@@ -162,11 +188,11 @@ export function modeMarks(c) {
   return out;
 }
 /** Short text of what a switched-on mode is doing now ("AC +2, STR saves Adv"). */
-export function modeNowText(m, got = {}) {
-  const lab = (st) => { const [s, a] = String(st).split(':'); return a ? `${a}${s === 'save' ? ' saves' : s === 'check' ? ' checks' : s === 'passive' ? ' passive' : ''}` : ({ ac: 'AC', attack: 'Attack', spellAttack: 'Spell attack', damage: 'Damage', saveDc: 'Save DC', initiative: 'Init', speed: 'Speed', hpMax: 'Max HP', allSaves: 'Saves' }[s] || s); };
-  const nums = modeEffects(m).map((e) => { const n = effNow(e, got); return n ? `${lab(e.stat)} ${n > 0 ? '+' : ''}${n}` : ''; }).filter(Boolean);
-  const ads = (m.adv || []).filter((a) => a && a.target).map((a) => `${lab(a.target)} ${a.x === 'dis' ? 'Dis' : 'Adv'}`);
-  return [...nums, ...ads].join(', ');
+export function modeNowText(m, got = {}, ctx = {}) {
+  const lab = (st) => { const [s, a] = String(st).split(':'); return a ? `${a}${s === 'save' ? ' saves' : s === 'check' ? ' checks' : s === 'passive' ? ' passive' : s === 'saveDc' ? ' save DC' : ''}` : ({ ac: 'AC', attack: 'Attack', spellAttack: 'Spell attack', damage: 'Damage', saveDc: 'Save DC', initiative: 'Init', speed: 'Speed', hpMax: 'Max HP', allSaves: 'Saves', conc: 'Concentration', tempHp: 'Temp HP' }[s] || s); };
+  const nums = modeEffects(m).map((e) => { const n = effNow(e, got, ctx); return n ? `${lab(e.stat)} ${n > 0 ? '+' : ''}${n}` : ''; }).filter(Boolean);
+  const ads = (m.adv || []).filter((a) => a && a.target).map((a) => a.target === 'against' ? `attacks against you ${a.x === 'dis' ? 'Dis' : 'Adv'}` : `${lab(a.target)} ${a.x === 'dis' ? 'Dis' : 'Adv'}`);
+  return [...nums, ...ads, ...(m.resist?.length ? [`Resistance: ${m.resist.join(', ')}`] : [])].join(', ');
 }
 
 /**

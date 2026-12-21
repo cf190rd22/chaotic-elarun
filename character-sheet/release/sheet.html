@@ -9848,7 +9848,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const quick = `<details class="card act-qr" data-fold="qref"${qOpen ? " open" : ""}><summary><span class="grow">\u25B8 Quick ref \xB7 ${plural(quickList.length, "item")}</span><span class="muted">${qOpen ? "\u25BE" : "\u25B8"}</span></summary>${quickList.length ? `<div class="qr-grid">${quickList.map((r) => `<button class="qr t-${kindOf(r)}" data-act="aInfo" data-key="${esc(r.key)}"><span class="qk">${esc(r.kind === "spell" ? "Spell" : r.tag)}</span><span class="qn">${esc(r.name)}</span>${r.tracker ? `<span class="qu num">${r.tracker.left}/${r.tracker.max}</span>` : ""}<i class="qdot${r.tracker && !r.tracker.left ? " out" : ""}"></i></button>`).join("")}</div>` : '<p class="small muted qr-empty">Tap the <i class="qdot-i"></i> dot on any row below to pin it here.</p>'}</details>`;
     const modes = rows.filter((r) => r.mode && !r.hidden);
     const mOpen = state.folds?.modes ?? true;
-    const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? " open" : ""}><summary><span class="grow">\u26A1 Modes</span><span>${mOpen ? "\u25BE" : "\u25B8"}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">\u26A1 ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ""}</span><span class="mb-s">${esc(modeSummary(r.mode))}</span></button>`).join("")}</div></details>` : "";
+    const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? " open" : ""}><summary><span class="grow">\u26A1 Modes</span><span>${mOpen ? "\u25BE" : "\u25B8"}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">\u26A1 ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ""}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ""}</button>`).join("")}</div></details>` : "";
     const filtersOpen = !!state.actFiltersOpen, cards = lsGet("actView", "list") === "cards", flat = lsGet("actFlat", false);
     const hide = new Set(lsGet("actCols", []));
     const anyOpen = GROUPS2.some(([g]) => state.folds?.["ag:" + g] !== false);
@@ -9916,7 +9916,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const base = ((ad ? MODE_AD : MODE_STATS).find(([x]) => x === k) || MODE_AD.find(([x]) => x === k) || [k, k])[1];
     return a ? { save: `${a} saves`, check: `${a} checks`, skill: a, passive: `Passive ${a}`, saveDc: `${a} spell save DC` }[k] || a : base;
   };
-  var modeSummary = (m) => [...modeEffects(m).map((e) => `${modeStatLabel(e.stat)} ${modeNum(e.value)}${e.only ? ` (${e.only} only)` : ""}`), ...(m.adv || []).filter((x) => x && x.target).map((x) => `${x.x === "dis" ? "Disadvantage" : "Advantage"} on ${modeStatLabel(x.target, true).replace(/^Attack rolls against you$/, "attack rolls against you")}${x.only ? ` (${x.only} only)` : ""}`), m.resist?.length ? `Resistance to ${m.resist.join(", ")}` : "", m.duration === "turn" ? "until your next turn" : "", m.notes || ""].filter(Boolean).join(", ") || "A reminder only: changes no numbers";
+  var modeSummary = (m) => [...modeEffects(m).map((e) => `${modeStatLabel(e.stat)} ${modeNum(e.value)}${e.only ? ` (${e.only} only)` : ""}`), ...(m.adv || []).filter((x) => x && x.target).map((x) => `${x.x === "dis" ? "Disadvantage" : "Advantage"} on ${modeStatLabel(x.target, true).replace(/^Attack rolls against you$/, "attack rolls against you")}${x.only ? ` (${x.only} only)` : ""}`), m.resist?.length ? `Resistance to ${m.resist.join(", ")}` : "", m.duration === "turn" ? "until your next turn" : "", m.notes || ""].filter(Boolean).join(", ");
   async function modeToggle(key2) {
     const c = CL(), m = actionPrefs(c).modes[key2] || {}, on = (c.play?.activeModes || []).includes(key2), label = m.label || key2;
     if (on) {
@@ -15768,7 +15768,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 46;
+  var BUILD = 47;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

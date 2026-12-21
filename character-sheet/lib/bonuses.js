@@ -21,8 +21,9 @@ export const isChoiceFeature = (t) => /\bone of the following [a-z][a-z ]{1,30}?
 const parts = (name, text) => [{ name, text: String(text || '') }];
 
 /**
- * sources: [{ name, text, option }]: features (choice features are skipped), the options the player chose, feats.
- * Returns { spell: [{ source, ab, cls, cantrip, school, types, spell }], weapon: [{ source, dice, type }] }.
+ * sources: [{ name, text, option, note, picked }]: features (choice features are skipped), the options the player
+ * chose, feats; picked: the names chosen for that feature (a damage type). Returns { spell: [{ source, ab, cls,
+ * cantrip, school, types, spell, maybe }], weapon: [{ source, dice, type }] }. A maybe is shown, not added.
  */
 export function readDamageBonuses(sources) {
   const spell = [], weapon = [], raise = {};
@@ -35,7 +36,17 @@ export function readDamageBonuses(sources) {
       if ((m = /(?:when|whenever) (?:a spell you cast deals|you cast a spell that deals) ((?:[A-Z][a-z]+)(?:,? (?:or )?[A-Z][a-z]+)*) damage, you can add your (\w+) modifier/.exec(t)) && ab(m[2])) spell.push({ source: name, ab: ab(m[2]), types: m[1].split(/,?\s+or\s+|,\s*/).map((x) => x.trim()) });
       if (src.option && (m = /Choose one of your known (\w+) cantrips that deals damage\. You can add your (\w+) modifier to that spell’?'?s damage/i.exec(t)) && ab(m[2])) {
         const named = /\(([^)]+)\)\s*$/.exec(src.name || '');
-        spell.push({ source: name.replace(/\s*\([^)]*\)\s*$/, ''), ab: ab(m[2]), cls: m[1], cantrip: true, spell: named ? named[1].trim() : (src.note || null), pickOne: !named && !src.note });
+        spell.push({ source: name.replace(/\s*\([^)]*\)\s*$/, ''), owner: src.name, ab: ab(m[2]), cls: m[1], cantrip: true, spell: named ? named[1].trim() : (src.note || null), pickOne: !named && !src.note });
+      }
+      // A type chosen from a list (Elemental Affinity: "Choose one of those types: Acid, Cold, Fire, Lightning, or
+      // Poison. … when you cast a spell that deals damage of that type, you can add your Charisma modifier"). Until
+      // the type is chosen, each listed type is a maybe.
+      if ((m = /spell that deals damage of that type, you can add your (\w+) modifier/i.exec(t)) && ab(m[1])) {
+        const list = /[Cc]hoose one of (?:those|these|the following)[a-z ]*:\s*([^.]+)\./.exec(t);
+        const all = list ? list[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map((x) => x.trim()).filter(Boolean) : [];
+        const got = (src.picked || []).filter((x) => all.includes(x));
+        if (got.length) spell.push({ source: name, ab: ab(m[1]), types: got });
+        else if (all.length) spell.push({ source: name, ab: ab(m[1]), types: all, maybe: true, choose: name });
       }
       if ((m = /Once on each of your turns when you hit a creature with an attack roll using a weapon[^,]*, you can cause the target to take an extra (\d+d\d+) ([A-Z][^.(]*?) damage/.exec(t))) weapon.push({ source: name, dice: m[1], type: m[2].trim() });
       for (const r of t.matchAll(/extra damage of your ([A-Z][\w’' ]+?) increases to (\d+d\d+)/g)) raise[fold(r[1])] = r[2];
@@ -67,14 +78,18 @@ export function spellDamageBonus(d, s, entry, list = null) {
     if (b.cantrip && level !== 0) continue;
     if (b.school && fold(b.school) !== school) continue;
     if (b.spell && fold(b.spell) !== fold(s.name)) continue;
+    let maybe = !!b.maybe, pick = b.choose ? { feature: b.choose } : null;
     if (b.pickOne) {
-      // Not named: only when exactly one of the class's damaging cantrips could be it.
+      // Not named: certain when only one of the class's damaging cantrips could be it; otherwise a maybe on each,
+      // until the player taps one to say which.
       const can = (list || []).filter((x) => x.level === 0 && fold(x.cls || x.from || '') === fold(b.cls) && /\d+d\d+ [A-Z][a-z]+ damage/.test(x.entry?.text || '')).map((x) => x.name);
-      if (can.length !== 1 || fold(can[0]) !== fold(s.name)) continue;
+      if (!can.some((n) => fold(n) === fold(s.name))) continue;
+      if (can.length > 1) { maybe = true; pick = { owner: b.owner, spell: s.name }; }
     }
     if (b.types && !b.types.some((t) => dealt.has(t))) continue;
     const v = d.mods?.[b.ab] ?? 0;
-    parts.push({ value: v, label: `${b.source} ${v >= 0 ? '+' : ''}${v}`, types: b.types || null });
+    parts.push({ value: v, label: `${b.source} ${v >= 0 ? '+' : ''}${v}`, source: b.source, types: b.types || null, ...(maybe ? { maybe: true, pick } : {}) });
   }
-  return parts.length ? { value: parts.reduce((a, p) => a + p.value, 0), label: parts.map((p) => p.label).join(', '), parts } : null;
+  const sure = parts.filter((p) => !p.maybe);
+  return parts.length ? { value: sure.reduce((a, p) => a + p.value, 0), label: sure.map((p) => p.label).join(', '), parts } : null;
 }

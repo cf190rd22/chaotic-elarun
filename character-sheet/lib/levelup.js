@@ -107,6 +107,23 @@ function laterChoices(text, lvl) {
   return out;
 }
 
+/**
+ * A choice from a list written in one sentence: "Choose one of those types: Acid, Cold, Fire, Lightning, or Poison."
+ * (Elemental Affinity, Elemental Arrows). Not one made again each time ("When you finish a Long Rest, choose…"), and
+ * not skills (read as skill choices elsewhere). Returns { what, options: [{ name, text }] } or null.
+ */
+export function listChoice(text) {
+  const t = String(text || '');
+  const m = /\b[Cc]hoose one of (?:those|these|the following) ([a-z ]+?):\s*((?:[A-Z][\w’' ]*?,\s*)+(?:or\s+)?[A-Z][\w’' ]*?)\./.exec(t);
+  if (!m || /skill/i.test(m[1])) return null;
+  const start = Math.max(t.lastIndexOf('.', m.index), t.lastIndexOf('\n', m.index)) + 1;
+  if (/\b(when|whenever|each time|after)\b/i.test(t.slice(start, m.index))) return null;
+  const names = m[2].split(/,\s*(?:or\s+)?|\s+or\s+/).map((x) => x.trim()).filter(Boolean);
+  if (names.length < 2) return null;
+  const what = /those|these/.test(m[0]) ? (/types?/.test(m[1]) ? 'damage type' : m[1]) : m[1].replace(/s$/, '');
+  return { what, options: names.map((n) => ({ name: n, text: '' })) };
+}
+
 /** Options listed inside the feature itself ("one of the following options"): title lines or "Name. Text" lines. */
 export function inlineOptions(text) {
   const lines = String(text || '').split('\n').slice(1);
@@ -470,6 +487,8 @@ export function choicesForLevel(c, lib, i, before, after) {
       const role = !ch && /\bone of the following ([a-z][a-z ]{1,30}?) of your choice/i.exec(f.text);
       const roleSentence = role ? f.text.slice(Math.max(f.text.lastIndexOf('.', role.index), f.text.lastIndexOf('\n', role.index)) + 1, role.index) : '';
       if (role && !/(whenever|each time|when you|while)/i.test(roleSentence) && inlineOptions(f.text)) ch = { count: 1, what: 'following ' + role[1] };
+      const lc = !ch && !role ? listChoice(f.text) : null;
+      if (lc) { out.push({ ...base, kind: 'choice', title: `${f.name}: choose a ${lc.what}`, feature: f.name, text: f.text, count: 1, what: lc.what, options: lc.options, optionsFeature: f.name }); continue; }
       const sp = ch && spellPick(f.text, ch, cls);
       if (sp) out.push({ ...base, kind: 'spellpick', title: `${f.name}: choose ${sp.count} ${sp.level === 0 ? 'cantrip' : 'spell'}${sp.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, ...sp });
       else if (ch) {

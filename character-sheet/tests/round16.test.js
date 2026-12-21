@@ -50,3 +50,21 @@ test('an option name on its own line is a heading, and the chosen one is marked'
   assert.match(html, /class="opt-chosen"><summary>Warden <span class="opt-tag">✓ Your choice/);
   assert.match(html, /^<p class="fd-intro">You have dedicated/);
 });
+
+test('Elemental Affinity: a maybe on each listed type until chosen, then only the chosen type counts', async () => {
+  const { listChoice } = await import('../lib/levelup.js');
+  const EA = 'Your draconic magic has an affinity with a damage type associated with dragons. Choose one of those types: Acid, Cold, Fire, Lightning, or Poison.\nYou have Resistance to that damage type, and when you cast a spell that deals damage of that type, you can add your Charisma modifier to one damage roll of that spell.';
+  assert.deepEqual(listChoice(EA).options.map((o) => o.name), ['Acid', 'Cold', 'Fire', 'Lightning', 'Poison']);
+  assert.equal(listChoice('When you finish a Long Rest, choose one of the following damage types: Acid, Cold, or Fire.'), null);
+  const fireball = { fields: { Level: '3', School: 'Evocation' }, text: 'Each creature takes 8d6 Fire damage.' };
+  const sp = { name: 'Fireball', from: 'Sorcerer', level: 3 };
+  const D0 = d(readDamageBonuses([{ name: 'Elemental Affinity', text: EA, picked: [] }]));
+  const b0 = spellDamageBonus(D0, sp, fireball);
+  assert.equal(b0.value, 0); assert.equal(b0.parts[0].maybe, true);
+  const e0 = spellEffect(fireball, 9, 2, b0).effects[0];
+  assert.equal(e0.dice, '8d6'); assert.deepEqual(e0.maybe.map((m) => [m.value, m.source, m.type]), [[2, 'Elemental Affinity', 'Fire']]);
+  const D1 = d(readDamageBonuses([{ name: 'Elemental Affinity', text: EA, picked: ['Fire'] }]));
+  assert.equal(spellEffect(fireball, 9, 2, spellDamageBonus(D1, sp, fireball)).effects[0].dice, '8d6+2');
+  const D2 = d(readDamageBonuses([{ name: 'Elemental Affinity', text: EA, picked: ['Cold'] }]));
+  assert.equal(spellDamageBonus(D2, sp, fireball), null);
+});

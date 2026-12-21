@@ -1498,3 +1498,4 @@ details.opt-chosen { border-color: var(--accent) !important; }
 .lg-more { margin-top: 4px; width: 100%; }
 .lg-all { max-height: 60vh; overflow: auto; margin-top: 8px; }
 .lg-day { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 0 2px; position: sticky; top: 0; background: var(--card, var(--bg)); }
+.maybe { min-height: 26px; padding: 1px 7px; font-size: 12px; font-weight: 600; border-style: dashed; color: var(--amber); white-space: nowrap; background: none; }

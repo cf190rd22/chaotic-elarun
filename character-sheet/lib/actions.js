@@ -42,9 +42,11 @@ export function spellEffect(entry, level, mod, bonus = null) {
   }
   // A feature's bonus to this spell's damage (Potent Spellcasting: + Wisdom modifier to Druid cantrips).
   // Each bonus goes on the first damage it fits ("Radiant or Fire damage" only on those), all as one + number.
+  // A maybe (a type or cantrip not chosen yet) is listed with the damage, not added: "+3 if Fire is your type".
   for (const p of bonus?.parts || []) {
     const x = out.find((o) => o.type !== 'heal' && o.dice && (!p.types || p.types.includes(o.type)));
     if (!x || !p.value) continue;
+    if (p.maybe) { x.maybe = [...(x.maybe || []), { value: p.value, source: p.source, type: x.type, pick: p.pick }]; continue; }
     x.add = (x.add || 0) + p.value; x.bonus = [x.bonus, p.label].filter(Boolean).join(', ');
   }
   for (const x of out) if (x.add) x.dice += x.add > 0 ? `+${x.add}` : `${x.add}`;
@@ -109,6 +111,19 @@ export function modeAdjust(c) {
  * Every row of the Actions tab. d is the derived sheet.
  * Row: { key, kind, tag, name, group, range, hit, effects, comp, text, from, spellIndex?, attackKey?, tracker?, mode?, starred, hidden, conc, ritual, upcast, dim }
  */
+/**
+ * Extra weapon dice whose type is picked each time ("an extra 1d8 Cold, Fire, Lightning, or Thunder damage (choose
+ * when you hit)": Primal Strike; Divine Strike): a damage of its own, with the type last picked, and a pick button.
+ */
+export function extraWeaponDice(c, d) {
+  return (d.dmgBonus?.weapon || []).map((w) => {
+    const types = String(w.type).split(/,\s*(?:or\s+)?|\s+or\s+/).map((x) => x.trim()).filter(Boolean);
+    const got = c.play?.dmgPick?.[w.source];
+    const type = types.length > 1 ? (types.includes(got) ? got : null) : types[0];
+    return { dice: w.dice, type: type || types.join('/'), note: `${w.source}, once a turn`, pick: types.length > 1 ? { source: w.source, types, type } : null };
+  });
+}
+
 export function actionRows(c, lib, d) {
   const prefs = actionPrefs(c), rows = [], seen = new Set();
   const castFor = (from) => d.casting.find((x) => fold(x.cls) === fold(from || '')) || d.casting[0] || null;
@@ -121,7 +136,7 @@ export function actionRows(c, lib, d) {
 
   // Weapons.
   for (const a of d.attacks) add({ key: keyOf('w', a.name + (a.key === 'unarmed' ? '' : '-' + a.key)), kind: 'weapon', tag: 'Weapon', name: a.name, group: 'action', range: a.range,
-    hit: { attack: a.attack }, effects: [{ dice: a.damage, type: a.damageType + (a.gripChoice ? (a.grip === 'two' ? ' (two hands)' : ' (one hand)') : ''), attackKey: a.key }],
+    hit: { attack: a.attack }, effects: [{ dice: a.damage, type: a.damageType + (a.gripChoice ? (a.grip === 'two' ? ' (two hands)' : ' (one hand)') : ''), attackKey: a.key }, ...(a.key === 'unarmed' ? [] : extraWeaponDice(c, d))],
     comp: '', text: [a.properties.join(', '), a.mastery ? `Mastery: ${a.mastery}` : '', ...a.notes].filter(Boolean).join('\n'), attackKey: a.key });
 
   // Spells: cantrips and prepared ones (always-prepared and free casts too).

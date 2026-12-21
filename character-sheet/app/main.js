@@ -381,7 +381,7 @@ const noteFor = (key) => ((CL().custom || {}).notesFor || {})[key] || '';
 const notesBox = (key) => `<div class="my-notes"><div class="mn-h"><span class="grow">My notes</span><span class="mn-tb"><button type="button" data-fmt="bold" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="insertUnorderedList" aria-label="List">≡</button></span></div><div class="mn-ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="My notes" data-act="noteFor" data-key="${esc(key)}" data-ph="Add notes…">${cleanNote(noteFor(key))}</div></div>`;
 function effectsHtml(r) {
   const k = esc(r.key);
-  return r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '—';
+  return r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '—';
 }
 /** The old sheet's Effect chip: "2d6 Psychic, WIS Save", each dice part a button that rolls. */
 function effectChip(r, hit) {
@@ -1254,7 +1254,7 @@ function actionCells(r) {
   const hit = !r.hit ? '<span class="muted">—</span>'
     : r.hit.attack !== undefined && r.hit.attack !== null ? `<button class="hit" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>`
     : r.hit.save ? `<span class="dc">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted">—</span>';
-  const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted">—</span>';
+  const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted">—</span>';
   const tr = r.tracker;
   const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tr.label)}">${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name)) + ' '}${tr.used}/${tr.max} used</span>` : '';
   const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : '', r.ritual ? '<span class="tag r" title="Ritual">R</span>' : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">not in database</span>' : ''].join('');
@@ -1294,6 +1294,7 @@ function rollEffect(r, i) {
   if (!e || !e.dice) return;
   if (e.attackKey) { const a = D.attacks.find((x) => x.key === e.attackKey); if (a) { const crit = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name); rollDamage(a, !!e.two, !!crit); } return; }
   const crit = e.type !== 'heal' && state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(r.name);
+  if (e.pick) r = { ...r, name: `${r.name} · ${e.pick.source}` };
   const expr = crit ? e.dice.replace(/(\d+)d(\d+)/g, (_, n, d) => `${2 * n}d${d}`) : e.dice;
   const res = rollExpr(expr);
   if (!res) { toast(`${esc(r.name)}: ${esc(e.dice)}`); return; }
@@ -1598,12 +1599,23 @@ function spBarsHtml() {
 }
 
 /** The Effect column of the spells table, as the old sheet: damage or healing dice (tap to roll) or the effect. */
+/** A bonus that may apply, shown beside the damage and not added: "+3?" for Elemental Affinity until a type is
+    chosen, or for Agonizing Blast when several cantrips could be the one. Tap it to choose. */
+function maybeHtml(x) {
+  // A type picked each time (Primal Strike): a small pick button beside the damage; the pick stays until changed.
+  const pick = x.pick ? `<button class="maybe pick" data-act="dmgPick" data-src="${esc(x.pick.source)}" data-types="${esc(x.pick.types.join('|'))}" title="${esc(x.pick.source)}: choose the damage type (${esc(x.pick.types.join(', '))})" aria-label="Choose the damage type">${x.pick.type ? '⇄' : '◇ pick'}</button>` : '';
+  return pick + (x.maybe || []).map((m) => {
+    const why = m.pick?.owner ? `${m.source}: ${sign(m.value)} if this is the cantrip you chose for it. Tap to choose this one.`
+      : `${m.source}: ${sign(m.value)} if ${m.type} is the damage type you chose. Tap to choose it.`;
+    return `<button class="maybe" data-act="bonusPick" data-f="${esc(m.pick?.feature || '')}" data-owner="${esc(m.pick?.owner || '')}" data-spell="${esc(m.pick?.spell || '')}" title="${esc(why)}">${sign(m.value)} ${esc(m.source)}?</button>`;
+  }).join('');
+}
 let _spMemo = null;
 const spellsNow = () => (_spMemo && _spMemo.c === CL() && _spMemo.l === LB() ? _spMemo.v : (_spMemo = { c: CL(), l: LB(), v: characterSpells(CL(), LB()) }).v);
 function spellEffHtml(e, cast, index, s = null) {
   const { effects, upcast } = A.spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null);
   if (!effects.length) return '<span class="muted">—</span>';
-  return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ''}" data-si="${s ? s.index : ''}">${esc(x.dice)} <span class="dt">${esc(x.type === 'heal' ? 'heal' : x.type)}</span>${upcast ? ' <span class="up">▲</span>' : ''}</button>` : `<span class="eff-t">${esc(x.text)}${upcast ? ' ▲' : ''}</span>`).join('');
+  return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ''}" data-si="${s ? s.index : ''}">${esc(x.dice)} <span class="dt">${esc(x.type === 'heal' ? 'heal' : x.type)}</span>${upcast ? ' <span class="up">▲</span>' : ''}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? ' ▲' : ''}</span>`).join('');
 }
 
 /** Every spell on the character's class lists (and lists a feature adds) that they don't have yet, up to the
@@ -1669,13 +1681,17 @@ function featureOptionSpec(f, type, cls) {
     return p && p.options?.length ? { ...p } : null;
   }
   if (!cls) return null;
+  let n = 0; const levelIndex = (CL().levels || []).findIndex((l) => fold(l.cls) === fold(cls) && ++n === +f.level);
+  const at = { cls, classLevel: +f.level || 1, ...(levelIndex >= 0 ? { levelIndex } : {}) };
+  // "Choose one of those types: Acid, Cold, Fire, Lightning, or Poison." (Elemental Affinity)
+  const lc = L.listChoice(f.text);
+  if (lc) return { kind: 'choice', title: `${f.name}: choose a ${lc.what}`, feature: f.name, text: f.text, count: 1, what: lc.what, options: lc.options, ...at };
   const role = /\bone of the following ([a-z][a-z ]{1,30}?) of your choice/i.exec(f.text || '');
   const before = role ? String(f.text).slice(0, role.index) : '';
   if (!role || /(whenever|each time|when you|while)[^.]*$/i.test(before)) return null;
   const options = L.inlineOptions(f.text);
   if (!options || options.length < 2) return null;
-  let n = 0; const levelIndex = (CL().levels || []).findIndex((l) => fold(l.cls) === fold(cls) && ++n === +f.level);
-  return { kind: 'choice', title: `${f.name}: choose one of the ${role[1]}`, feature: f.name, text: f.text, count: 1, what: 'following ' + role[1], options, cls, classLevel: +f.level || 1, ...(levelIndex >= 0 ? { levelIndex } : {}) };
+  return { kind: 'choice', title: `${f.name}: choose one of the ${role[1]}`, feature: f.name, text: f.text, count: 1, what: 'following ' + role[1], options, ...at };
 }
 /** Choose (or change) a feature's option: the old pick and what it gave go, then the choice is offered again. */
 async function changeFeatureOption(feature, type, cls) {
@@ -2045,6 +2061,26 @@ async function onClick(ev) {
     case 'logF': state.logF = el.dataset.k; return render();
     case 'skInfo': state.skInfo = !state.skInfo; return render();
     case 'logMore': return logAllDialog();
+    case 'dmgPick': {
+      const src = el.dataset.src, types = el.dataset.types.split('|'), cur = CL().play?.dmgPick?.[src];
+      const v = await ask(src, `<p>Damage type for ${esc(src)}:</p><div class="choice">${types.map((t) => `<button type="button" data-ty="${esc(t)}" aria-pressed="${t === cur}"><span><b>${esc(t)}</b></span></button>`).join('')}</div><p class="small muted">It stays picked until you change it.</p>`, [{ label: 'Cancel', value: null }], { onBody: (e2, finish) => { const b = e2.target.closest('[data-ty]'); if (b) finish(b.dataset.ty); } });
+      if (!v) return;
+      const next = JSON.parse(JSON.stringify(CL())); next.play = next.play || {}; next.play.dmgPick = { ...(next.play.dmgPick || {}), [src]: v };
+      return apply({ character: next });
+    }
+    case 'bonusPick': {
+      if (el.dataset.owner) {
+        // Agonizing Blast and the like: which cantrip it was chosen for, kept as the option's note.
+        const owner = el.dataset.owner, sp = el.dataset.spell;
+        if (!(await ask(owner, `<p>Use <b>${esc(owner)}</b> on <b>${esc(sp)}</b>?</p>`, [{ label: 'Cancel', value: false }, { label: `Choose ${sp}`, value: true, kind: 'primary' }]))) return;
+        const next = JSON.parse(JSON.stringify(CL())), f = (next.custom?.features || []).find((x) => x.name === owner);
+        if (f) f.note = sp;
+        return apply({ character: next });
+      }
+      const f = el.dataset.f; if (!f) return;
+      const k = D.classes.find((x) => (D.features || []).some((y) => y.name === f && (y.from === x.cls || y.from === x.subclass)));
+      return changeFeatureOption(f, 'class', k?.cls || '');
+    }
     case 'logClear': if (await ask('Clear the log?', '<p>Rolls and uses for this character are cleared from this device.</p>', [{ label: 'Cancel', value: null }, { label: 'Clear', value: true, kind: 'danger' }])) { state.ulog = []; state.rolls = []; lsSet('log.' + state.char.id, []); const g = $('#rollLog'); if (g) g.innerHTML = rollLogHtml(); } return;
     case 'search': return openSearch();
     case 'sClose': return closeSearch();

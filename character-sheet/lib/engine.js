@@ -206,11 +206,10 @@ export function derive(c, lib) {
   const attacks = weaponAttacks(c, lib, gctx);
   // Damage bonuses from features, the options picked for them, and feats (Potent Spellcasting, Primal Strike…).
   const dmgBonus = readDamageBonuses([
-    ...features.map((f) => ({ name: f.name, text: f.text })),
+    ...features.map((f) => ({ name: f.name, text: f.text, picked: (c.custom?.features || []).filter((x) => x.group === f.name).map((x) => x.name) })),
     ...(c.custom?.features || []).map((f) => ({ name: f.name, text: f.text, option: true, note: f.note || null })),
     ...feats.map((f) => ({ name: f.name, text: f.entry?.text || '', option: true })),
   ]);
-  for (const w of dmgBonus.weapon) for (const a of attacks) if (a.key !== 'unarmed') a.notes = [...(a.notes || []), `${w.source}: +${w.dice} ${w.type} damage, once on each of your turns`];
   const carry = encumbrance(c, gear.resolved, scores);
   const attune = attunement(gear.resolved);
   // Armour rules hold whichever Armor Class number the player keeps (an old sheet's or the worked-out one).

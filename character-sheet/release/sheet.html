@@ -1737,7 +1737,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
 <input type="file" id="fileIn" hidden>
 <script type="text/plain" id="appCode">
 (() => {
-  // lib/store.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/store.js
   var DB_NAME = "elarun-character-sheet";
   var KEEP_SNAPSHOTS = 50;
   var Store = {
@@ -1848,7 +1848,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     }
   };
 
-  // lib/text.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/text.js
   function fold(s) {
     return String(s ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’‘`]/g, "");
   }
@@ -1869,7 +1869,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return String(html ?? "").replace(/<\s*br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6]|tr|table|ul|ol)>/gi, "\n").replace(/<li[^>]*>/gi, "* ").replace(/<\/t[dh]>/gi, "	").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   }
 
-  // lib/rules-data.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/rules-data.js
   var ABILITIES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
   var ABILITY_NAMES = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
   var ABILITY_FROM_NAME = Object.fromEntries(Object.entries(ABILITY_NAMES).map(([k, v]) => [v.toLowerCase(), k]));
@@ -1919,7 +1919,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   var proficiencyBonus = (totalLevel) => 2 + Math.floor((Math.max(1, totalLevel) - 1) / 4);
   var abilityMod = (score) => Math.floor(((+score || 0) - 10) / 2);
 
-  // lib/library.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/library.js
   var PLAYER_TYPES = /* @__PURE__ */ new Set(["class", "subclass", "species", "background", "feat", "spell", "item"]);
   var EQUIPMENT_TABLES = ["Weapons", "Armor", "Adventuring Gear", "Tools"];
   var hasStatBlock = (e) => !!(e.fields?.AC || /(^|\n)\s*(?:[-*]\s*)?(?:\*\*)?(?:AC|Armor Class)\b/.test(e.raw || ""));
@@ -2039,7 +2039,94 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return m ? +m[1] : null;
   }
 
-  // lib/statblock.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/hold.js
+  var SKIP = /* @__PURE__ */ new Set(["play", "stamps", "savedAt", "syncedAt", "pending", "migrationNotes"]);
+  function structKey(c) {
+    const p = c.play || {};
+    const s = JSON.stringify([Object.keys(c).filter((k) => !SKIP.has(k)).sort().map((k) => [k, c[k]]), p.activeModes || [], p.modeValues || {}, p.tempAdjust || {}]);
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0;
+    return h.toString(36) + ":" + s.length.toString(36);
+  }
+  function maxima(d) {
+    return {
+      hpMax: d.hpMax,
+      slots: Object.fromEntries((d.slots || []).map((n2, i) => [i + 1, n2]).filter(([, n2]) => n2)),
+      pact: d.pact ? d.pact.count : null,
+      trackers: Object.fromEntries((d.trackers || []).filter((t) => t.key).map((t) => [t.key, t.max])),
+      hitDice: { ...d.hitDice || {} }
+    };
+  }
+  function heldValue(held, group, key2, raw) {
+    const h = !held ? null : key2 == null ? held[group] : (held[group] || {})[key2];
+    return h && h.new === raw ? h.old : raw;
+  }
+  var GROUPS = ["slots", "trackers", "hitDice"];
+  function reconcileHold(c, derive2) {
+    const p = c.play || {};
+    const plain = { ...c, play: { ...p, held: void 0 } };
+    const d = derive2(plain), now3 = maxima(d);
+    const tname = Object.fromEntries((d.trackers || []).map((t) => [t.key, t.name || t.label || t.key]));
+    const key2 = structKey(c);
+    const last = p.lastMax;
+    let held = p.held ? JSON.parse(JSON.stringify(p.held)) : {};
+    const newly = [];
+    const same = !!(last && last.key === key2 && last.m);
+    if (!same && held.hpMax && held.hpMax.new !== now3.hpMax) delete held.hpMax;
+    if (!same && held.pact && held.pact.new !== now3.pact) delete held.pact;
+    if (!same) {
+      for (const g of GROUPS) for (const k of Object.keys(held[g] || {})) if (held[g][k].new !== now3[g][k]) delete held[g][k];
+    }
+    if (same) {
+      const hold1 = (cur, oldV, newV, set, label) => {
+        if (oldV == null || newV == null || oldV === newV) return;
+        if (cur && cur.old === newV) {
+          set(void 0);
+          return;
+        }
+        set({ old: cur ? cur.old : oldV, new: newV });
+        newly.push({ what: label, from: cur ? cur.old : oldV, to: newV });
+      };
+      hold1(held.hpMax, last.m.hpMax, now3.hpMax, (v) => {
+        held.hpMax = v;
+      }, "Max HP");
+      hold1(held.pact, last.m.pact, now3.pact, (v) => {
+        held.pact = v;
+      }, "Pact slots");
+      for (const g of GROUPS) {
+        for (const k of /* @__PURE__ */ new Set([...Object.keys(last.m[g] || {}), ...Object.keys(now3[g] || {})])) {
+          const o = (last.m[g] || {})[k], n2 = (now3[g] || {})[k];
+          if (o === void 0 || n2 === void 0) continue;
+          held[g] = held[g] || {};
+          hold1(held[g][k], o, n2, (v) => {
+            held[g][k] = v;
+          }, g === "slots" ? `Level ${k} slots` : g === "hitDice" ? `Hit dice (${k})` : tname[k] || k);
+        }
+      }
+    }
+    for (const g of ["hpMax", "pact"]) if (!held[g]) delete held[g];
+    for (const g of GROUPS) {
+      for (const k of Object.keys(held[g] || {})) if (!held[g][k]) delete held[g][k];
+      if (held[g] && !Object.keys(held[g]).length) delete held[g];
+    }
+    const hasHeld = Object.keys(held).length > 0;
+    const sameLast = last && last.key === key2 && JSON.stringify(last.m) === JSON.stringify(now3);
+    const sameHeld = JSON.stringify(p.held || null) === JSON.stringify(hasHeld ? held : null);
+    if (sameLast && sameHeld) return { character: c, held: [] };
+    const next = { ...c, play: { ...p, lastMax: { key: key2, m: now3 } } };
+    if (hasHeld) next.play.held = held;
+    else delete next.play.held;
+    return { character: next, held: newly };
+  }
+  function releaseHold(c) {
+    if (!c.play?.held && !c.play?.lastMax) return c;
+    const next = { ...c, play: { ...c.play } };
+    delete next.play.held;
+    delete next.play.lastMax;
+    return next;
+  }
+
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/statblock.js
   var SIZE = /^(Tiny|Small|Medium|Large|Huge|Gargantuan)\b/;
   var HEADINGS = {
     traits: "Traits",
@@ -2377,7 +2464,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   var hasFly = (b) => /\bfly\b/i.test(b.speed || "");
   var isBeast = (b) => /\bBeast\b/.test(b.meta || "");
 
-  // lib/companions.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/companions.js
   var clone = (o) => JSON.parse(JSON.stringify(o));
   var newId = () => "m-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var KINDS = { companion: "Companion", familiar: "Familiar", summon: "Summon", form: "Wild Shape form" };
@@ -2655,7 +2742,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return placeCompanion(c, id, list[j].id, dir > 0);
   }
 
-  // lib/play.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/play.js
   var clone2 = (o) => JSON.parse(JSON.stringify(o));
   var play = (c) => {
     c.play = c.play || {};
@@ -2949,8 +3036,10 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { character: restCompanions(next, lib, "short"), events: [{ type: "rest", rest: "short", changes, notes: (c.restNotes || {}).short || "" }] };
   }
   function longRest(c, lib, { endConcentration = true } = {}) {
-    const next = clone2(c), p = play(next), changes = [];
+    const wasHeld = c.play?.held || null;
+    const next = clone2(releaseHold(c)), p = play(next), changes = [];
     if (p.dead) return { character: c, events: [{ type: "blocked", reason: "dead" }] };
+    if (wasHeld) changes.push("Updates to your maximums now apply");
     if (currentHp(c, derive(c, lib)) < 1) return { character: c, events: [{ type: "blocked", reason: "needs at least 1 HP to benefit from a Long Rest" }] };
     const exhBefore = +p.exhaustion || 0;
     p.exhaustion = Math.max(0, exhBefore - 1);
@@ -3082,7 +3171,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return next;
   }
 
-  // lib/spells.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/spells.js
   function characterSpells(c, lib) {
     const lvl = (c.levels || []).length;
     return (c.spells || []).map((s, index) => {
@@ -3255,7 +3344,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { character: next, added, removed };
   }
 
-  // lib/bonuses.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/bonuses.js
   var ab = (n2) => ABILITY_FROM_NAME[String(n2 || "").toLowerCase()] || null;
   var isChoiceFeature = (t) => /\bone of the following [a-z][a-z ]{1,30}? of your choice/i.test(String(t || ""));
   var parts = (name, text) => [{ name, text: String(text || "") }];
@@ -3330,8 +3419,8 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return out.filter((x) => x.types.length > 1);
   }
 
-  // lib/actions.js
-  var GROUPS = [["action", "Action"], ["bonus", "Bonus action"], ["reaction", "Reaction"], ["other", "Other"], ["additional", "Additional features"]];
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/actions.js
+  var GROUPS2 = [["action", "Action"], ["bonus", "Bonus action"], ["reaction", "Reaction"], ["other", "Other"], ["additional", "Additional features"]];
   var ABIL = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
   var ORD = ["Cantrip", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"];
   function economyOf(text, castingTime = "") {
@@ -3722,7 +3811,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   });
   var turnModeKeys = (c) => Object.entries(actionPrefs(c).modes).filter(([, m]) => m && m.duration === "turn").map(([k]) => k);
 
-  // lib/formula.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/formula.js
   var FUNCS = {
     MIN: (...a) => Math.min(...a),
     MAX: (...a) => Math.max(...a),
@@ -3883,7 +3972,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     }
   }
 
-  // lib/equipment.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/equipment.js
   var clean = (s) => String(s ?? "").trim();
   var key = (s) => fold(String(s || "")).replace(/[’'`]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   function parseWeight(s) {
@@ -4404,7 +4493,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   }
   var wealthGp = (cur) => Object.entries(cur || {}).reduce((t, [k, v]) => t + (+v || 0) * (COIN[k] || 0), 0);
 
-  // lib/engine.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/engine.js
   var netAd = (list) => {
     const a = list.some(([x]) => x === "adv"), d = list.some(([x]) => x === "dis");
     return list.length ? { x: a && d ? "none" : a ? "adv" : "dis", why: list.map(([, w]) => w) } : null;
@@ -4521,13 +4610,15 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     const hpCalc = Math.max(1, sum(hpLevels.map((h) => h.value)) + (mods.CON + perLevelExtra) * totalLevel + (+adj.hpMax || 0));
     const classUnknown = hpLevels.some((h) => h.note);
     const oldHp = +c.hpFromOldSheet || 0;
-    const hpMax = oldHp && classUnknown ? oldHp : hpCalc;
+    const held = c.play?.held || null;
+    const hpMax = heldValue(held, "hpMax", null, oldHp && classUnknown ? oldHp : hpCalc);
     const hpCheck = oldHp && !classUnknown ? { oldSheet: oldHp, calculated: hpCalc } : null;
     const hitDice = {};
     for (const k of classes) {
       const d = dieOf.get(k.cls);
       if (d) hitDice[d] = (hitDice[d] || 0) + k.level;
     }
+    if (c.play?.held?.hitDice) for (const d of Object.keys(hitDice)) hitDice[d] = heldValue(c.play.held, "hitDice", d, hitDice[d]);
     const casting = classes.map((k) => {
       let type = casterType(k.entry);
       if (type === "none" && k.subEntry) type = subclassCasterType(k.subEntry);
@@ -4562,7 +4653,9 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       }));
       slots = [...MULTICLASS_SLOTS[Math.min(20, casterLevel)] || []];
     }
-    const pact = classes.filter((k) => (casting.find((x) => x.cls === k.cls) || {}).type === "pact").map((k) => pactSlots(k.entry, k.level)).find(Boolean) || null;
+    if (held?.slots) slots = slots.map((n2, i) => heldValue(held, "slots", i + 1, n2));
+    const pact0 = classes.filter((k) => (casting.find((x) => x.cls === k.cls) || {}).type === "pact").map((k) => pactSlots(k.entry, k.level)).find(Boolean) || null;
+    const pact = pact0 && held?.pact ? { ...pact0, count: heldValue(held, "pact", null, pact0.count) } : pact0;
     const initiative = mods.DEX + (hasFeat(/^alert$/i) ? pb : 0) + (+adj.initiative || 0) + sum(gear.checkBonus.map((b) => b.value)) + d202;
     const columns = Object.fromEntries(classes.map((k) => [k.cls, classColumns(k.entry, k.level)]));
     const featNames = feats.map((f) => f.name.replace(/\s*\([^)]*\)\s*$/, ""));
@@ -4614,7 +4707,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     const trackers = (c.trackers || []).map((t) => {
       const vars = t.levelFrom && levelOf[t.levelFrom] !== void 0 ? { ...baseVars, LVL: levelOf[t.levelFrom] } : baseVars;
       const colVal = t.column ? parseInt((columns[t.column.cls] || {})[t.column.name], 10) || 0 : null;
-      const max = t.column ? colVal : t.maxFormula ? evaluate(t.maxFormula, vars) : Math.max(0, +t.max || 0);
+      const max = heldValue(held, "trackers", t.key, t.column ? colVal : t.maxFormula ? evaluate(t.maxFormula, vars) : Math.max(0, +t.max || 0));
       const lvlForRange = t.levelFrom && levelOf[t.levelFrom] !== void 0 ? levelOf[t.levelFrom] : totalLevel;
       const active = !(t.minLevel && lvlForRange < t.minLevel) && !(t.maxLevel && lvlForRange > t.maxLevel) && !(t.column && !colVal);
       const used = Math.min(max, Math.max(0, +(c.play?.trackerUsed || {})[t.key] || 0));
@@ -4776,7 +4869,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { marks, notes, attack: net(atk), attackLists: { all: atk, by: atkBy }, spellAttack: net([...atk, ...spAtk]), spellAttackBy: Object.fromEntries(Object.entries(spAtkBy).map(([k, l]) => [k, net([...atk, ...spAtk, ...l])])), conc: net(conc), init: net(init), speedZero: speedZero.length > 0, cantCast: !!armour.untrained, incapacitated: incap.length > 0 };
   }
 
-  // lib/character.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/character.js
   var SCHEMA = 1;
   var newId2 = () => globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : "c-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   var clone3 = (o) => JSON.parse(JSON.stringify(o));
@@ -4869,7 +4962,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { character: next, summary: changeSummary(before, after), removed };
   }
 
-  // lib/inventory.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/inventory.js
   var clone4 = (o) => JSON.parse(JSON.stringify(o));
   var newId3 = () => "i-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var COINS = ["pp", "gp", "ep", "sp", "cp"];
@@ -5058,7 +5151,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return m ? m[1].replace(/\s+/g, "") : null;
   }
 
-  // lib/levelup.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/levelup.js
   var clone5 = (o) => JSON.parse(JSON.stringify(o));
   var newId4 = () => "p-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var WORDS3 = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -5972,7 +6065,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { ok: !problems.length, problems };
   }
 
-  // lib/build.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/build.js
   var clone6 = (o) => JSON.parse(JSON.stringify(o));
   var newId5 = () => "b-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var WORDS4 = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
@@ -6336,7 +6429,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return next;
   }
 
-  // lib/export.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/export.js
   var EXPORT_FORMAT = "elarun-character-export";
   var PLAYER_TYPES2 = ["class", "subclass", "species", "background", "feat", "spell", "item"];
   var SECRET = /token|secret|password|passphrase|^pat$|apikey|api_key/i;
@@ -6488,7 +6581,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return [...map.values()];
   }
 
-  // lib/sync.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/sync.js
   var SYNC_FORMAT = "elarun-character-sync";
   var LOCAL_ONLY = ["legacy", "dmExport"];
   var utf8ToB64 = (s) => {
@@ -6672,7 +6765,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   }
   var fileId = (id) => String(id).replace(/[^A-Za-z0-9_-]+/g, "-");
 
-  // lib/modetext.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/modetext.js
   var AB = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
   var AB_RE = "Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma";
   var SKILL_NAMES = [
@@ -6796,7 +6889,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return out;
   }
 
-  // lib/trackers.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/trackers.js
   var clone7 = (o) => JSON.parse(JSON.stringify(o));
   var newKey = () => "tk-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   var ok2 = (character, events = []) => ({ character, events });
@@ -6889,7 +6982,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return ok2(next);
   }
 
-  // lib/reminders.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/reminders.js
   var WHEN = [["turn", "Start of my turn"], ["turnEnd", "End of my turn"], ["cast", "When I cast it"], ["always", "All through a battle"]];
   var OLD_WHEN = [["short", "On a short rest"], ["long", "On a long rest"]];
   var UNTIL = [["", "Keep it"], ["conc", "While I concentrate on it"], ["battle", "Until the battle ends"]];
@@ -6939,7 +7032,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   var removeReminder = (c, id) => withList(c, (l) => l.filter((x) => x.id !== id));
   var endBattleReminders = (c) => (c.reminders || []).some((r) => r.until === "battle") ? withList(c, (l) => l.filter((r) => r.until !== "battle")).character : c;
 
-  // lib/secret.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/secret.js
   var enc = new TextEncoder();
   var dec = new TextDecoder();
   var b64 = (u8) => {
@@ -6982,7 +7075,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     }
   }
 
-  // lib/sharedlib.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/sharedlib.js
   var SHARED_FORMAT = "elarun-shared-library";
   var sharedPath = (folder) => `${folder || "sheet-data"}/library.enc.json`;
   async function pipe(bytes, stream) {
@@ -7005,7 +7098,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { entries: j.entries || [], exportedAt: j.exportedAt || f.exportedAt || null };
   }
 
-  // lib/inbox.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/inbox.js
   var INBOX_FORMAT = "elarun-player-inbox";
   var KEEP = 50;
   async function pipe2(bytes, stream) {
@@ -7065,7 +7158,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { character: next, applied: todo, entries };
   }
 
-  // lib/party.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/party.js
   var PARTY_FORMAT = "elarun-party-inventory";
   var newId8 = () => "pi-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var now2 = () => (/* @__PURE__ */ new Date()).toISOString();
@@ -7158,7 +7251,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return out.slice(0, 3) + "-" + out.slice(3);
   }
 
-  // lib/migrate-old.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/migrate-old.js
   var AB2 = (name) => ABILITY_FROM_NAME[String(name).toLowerCase()];
   var byId = (list, id) => id === null || id === void 0 ? null : (list || []).find((x) => String(x.id) === String(id)) || null;
   function migrateOldCharacter(old, oldDb = {}, lib = null, extraDb = {}) {
@@ -7395,7 +7488,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   var htmlText = (h) => String(h || "").replace(/<\/(p|div|h\d)>|<br\s*\/?>/gi, "\n").replace(/<li[^>]*>/gi, "\n\u2022 ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "\u2019").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   var splitList2 = (s) => String(s || "").split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);
 
-  // lib/dice.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/dice.js
   function rollDie(sides) {
     const n2 = Math.max(1, Math.floor(+sides || 20));
     if (globalThis.crypto && crypto.getRandomValues) {
@@ -7434,7 +7527,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { total, parts: parts2 };
   }
 
-  // lib/richtext.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/richtext.js
   var CONDITIONS = [
     "Blinded",
     "Charmed",
@@ -7681,7 +7774,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return escT(marked).replace(/\u0001(\d+)\u0002/g, (m, n2) => keep[+n2]).replace(/<(div|p)><br><\/\1>/g, "<br>").trim();
   }
 
-  // lib/search.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/lib/search.js
   var STOP = /* @__PURE__ */ new Set([
     "a",
     "an",
@@ -7878,7 +7971,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     return { search, suggest, size: docs.length };
   }
 
-  // app/main.js
+  // ../../../../../home/user/chaotic-elarun/character-sheet/app/main.js
   var CONDITIONS2 = ["Blinded", "Charmed", "Deafened", "Frightened", "Grappled", "Incapacitated", "Invisible", "Paralyzed", "Petrified", "Poisoned", "Prone", "Restrained", "Stunned", "Unconscious"];
   var state = { dm: false, lib: null, libInfo: null, chars: [], char: null, tab: (() => {
     try {
@@ -8259,6 +8352,15 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       }
     } catch (err) {
       console.warn("Subclass spells check failed", err);
+    }
+    try {
+      const h = reconcileHold(state.char, (x) => derive(x, state.lib));
+      if (h.character !== state.char) {
+        state.char = h.character;
+        persist({ keepTime: true });
+        if (h.held.length) setTimeout(() => toast(`An update changes ${h.held.map((x) => `${esc(x.what)} ${x.from} \u2192 ${x.to}`).join(", ")}. You keep your current numbers until your next long rest.`, "", 9e3, true), 300);
+      }
+    } catch {
     }
     D = derive(state.char, state.lib);
     const tab = normTab();
@@ -8679,7 +8781,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const rows = state.actRows && state.actRows.length ? state.actRows : actionRows(CL(), LB(), D);
         const r = rows.find((x) => x.kind !== "spell" && cleanName2(x.name) === cleanName2(title));
         const t = r?.tracker || trackerFor2(title);
-        const grp = r ? GROUPS.find(([g]) => g === r.group)?.[1] : null;
+        const grp = r ? GROUPS2.find(([g]) => g === r.group)?.[1] : null;
         return { label: "Feature", title, html: ovHtml({
           label: grp && r.group !== "other" && r.group !== "additional" ? grp : "Feature",
           name: title,
@@ -8775,7 +8877,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const r = (state.actRows || actionRows(state.char, state.lib, D)).find((x) => x.key === s.key);
       if (!r) return null;
       if (r.kind === "spell") return spellDetail(r.spellIndex);
-      const grp = GROUPS.find(([g]) => g === r.group)?.[1] || "Action";
+      const grp = GROUPS2.find(([g]) => g === r.group)?.[1] || "Action";
       const hitTxt = !r.hit ? "" : r.hit.attack != null ? `<button class="ov-roll" data-act="aHit" data-key="${esc(r.key)}">${sign(r.hit.attack)}</button>` : r.hit.save ? `DC ${r.hit.dc ?? "?"} ${esc(r.hit.save)}` : esc(r.hit.text || "");
       const chips = [ovChip("Range", esc(r.range || "")), hitTxt ? ovChip("Hit / DC", hitTxt, "half") : "", r.effects.length ? ovChip("Effect", effectChip(r, r.hit), "half") : ""].join("");
       const inv = (CL().inventory || []).find((x) => x.id === (r.itemId || r.attackKey));
@@ -9602,7 +9704,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? " open" : ""}><summary><span class="grow">\u26A1 Modes</span><span>${mOpen ? "\u25BE" : "\u25B8"}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">\u26A1 ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ""}</span><span class="mb-s">${esc(modeSummary(r.mode))}</span></button>`).join("")}</div></details>` : "";
     const filtersOpen = !!state.actFiltersOpen, cards = lsGet("actView", "list") === "cards", flat = lsGet("actFlat", false);
     const hide = new Set(lsGet("actCols", []));
-    const anyOpen = GROUPS.some(([g]) => state.folds?.["ag:" + g] !== false);
+    const anyOpen = GROUPS2.some(([g]) => state.folds?.["ag:" + g] !== false);
     const colsPanel = `<details class="tb-drop" id="actCols"><summary class="tb"><span class="tb-i">\u229E</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? "" : "checked"}> ${l}</label>`).join("")}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button></div></details>`;
     const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">\u2699</span><span class="tb-l">Tools \u25BE</span></summary><div class="tb-menu">
     <button type="button" data-act="aFlat" aria-pressed="${flat}">${flat ? "\u25CF" : "\u25CB"} Flat (no groups)</button>
@@ -9621,7 +9723,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return subs.map(([k, l]) => `<div class="act-sub"><span>${l}</span></div>` + sorted.filter((r) => kindOf(r) === k).map(one).join("")).join("") + sorted.filter((r) => !KIND_SUBS.some(([k]) => k === kindOf(r))).map(one).join("");
     };
     const wrap = (inner) => cards ? `<div class="ac-grid">${inner}</div>` : `<div class="ar-scroll"><div class="ar-tbl">${head + inner}</div></div>`;
-    const groups = GROUPS.map(([g, label]) => {
+    const groups = GROUPS2.map(([g, label]) => {
       const list = shown.filter((r) => r.group === g && (!r.hidden || state.actShowHidden));
       if (!list.length) return "";
       const open = state.folds?.["ag:" + g] !== false;
@@ -9795,7 +9897,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const f = e.fields || {};
       return ["Casting Time", "Range", "Components", "Duration"].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join("") + (f["At Higher Levels"] ? `<dt>Higher levels</dt><dd>${esc(f["At Higher Levels"])}</dd>` : "");
     })() : "";
-    return `<p class="small muted">${esc([r.tag, GROUPS.find(([g]) => g === r.group)?.[1], r.from].filter(Boolean).join(" \xB7 "))}</p>${fields ? `<dl class="fields">${fields}</dl>` : ""}${paras(r.text) || '<p class="muted">No description.</p>'}${r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ""}`;
+    return `<p class="small muted">${esc([r.tag, GROUPS2.find(([g]) => g === r.group)?.[1], r.from].filter(Boolean).join(" \xB7 "))}</p>${fields ? `<dl class="fields">${fields}</dl>` : ""}${paras(r.text) || '<p class="muted">No description.</p>'}${r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ""}`;
   }
   async function actionInfo(r) {
     if (openSide({ kind: "action", key: r.key })) return;
@@ -9862,7 +9964,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const resist = new Set(m.resist || []);
     const v = await ask(
       `Edit: ${r.name}`,
-      `<label>Group <select id="aeGroup">${[...GROUPS, ["hidden", "Hidden"]].map(([g2, l]) => `<option value="${g2}" ${group === g2 ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      `<label>Group <select id="aeGroup">${[...GROUPS2, ["hidden", "Hidden"]].map(([g2, l]) => `<option value="${g2}" ${group === g2 ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? "checked" : ""}> A mode you switch on and off (shown under \u26A1 Modes)</label>
     <div id="aeModeBox" class="me-box" ${isMode ? "" : "hidden"}>
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>\u2728 Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ""}
@@ -9959,7 +10061,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const v = await ask(
       "Add an action",
       `<label>Name <input id="aaName" autocomplete="off"></label>
-    <label>Group <select id="aaGroup">${GROUPS.map(([g, l]) => `<option value="${g}">${l}</option>`).join("")}</select></label>
+    <label>Group <select id="aaGroup">${GROUPS2.map(([g, l]) => `<option value="${g}">${l}</option>`).join("")}</select></label>
     <div class="row wrap"><label class="grow">Range <input id="aaRange" placeholder="e.g. 30 ft"></label><label class="grow">Hit / DC <input id="aaHit" placeholder="+5 or DC 14 WIS"></label></div>
     <label>Effect <input id="aaEff" placeholder="e.g. 2d6 Fire, or Prone"></label>
     <label>Notes <textarea id="aaNotes" style="min-height:70px"></textarea></label>`,
@@ -10631,9 +10733,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         state.actShowHidden = !state.actShowHidden;
         return render();
       case "aCollapse": {
-        const open = GROUPS.some(([g]) => state.folds?.["ag:" + g] !== false);
+        const open = GROUPS2.some(([g]) => state.folds?.["ag:" + g] !== false);
         state.folds = state.folds || {};
-        for (const [g] of GROUPS) state.folds["ag:" + g] = !open;
+        for (const [g] of GROUPS2) state.folds["ag:" + g] = !open;
         return render();
       }
       case "aMode":
@@ -11568,12 +11670,23 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply({ character: next, events: [] });
     toast(`Circle Spells: ${cap12(t)} land`);
   }
+  function heldRestHtml() {
+    const h = CL().play?.held;
+    if (!h) return "";
+    const out = [];
+    if (h.hpMax) out.push(`Max HP ${h.hpMax.old} \u2192 ${h.hpMax.new}`);
+    if (h.pact) out.push(`Pact slots ${h.pact.old} \u2192 ${h.pact.new}`);
+    for (const [k, v] of Object.entries(h.slots || {})) out.push(`Level ${k} slots ${v.old} \u2192 ${v.new}`);
+    for (const [k, v] of Object.entries(h.trackers || {})) out.push(`${esc((D.trackers || []).find((t) => t.key === k)?.label || k)} ${v.old} \u2192 ${v.new}`);
+    for (const [k, v] of Object.entries(h.hitDice || {})) out.push(`Hit dice (${k}) ${v.old} \u2192 ${v.new}`);
+    return out.length ? `<p class="small"><b>Updates that apply now:</b> ${out.join(", ")}</p>` : "";
+  }
   async function longRestDialog() {
     const conc = CL().play?.concentration;
     const land = needsLand(CL(), LB()) ? `<label>Circle of the Land: land for today's Circle Spells <select id="lrLand">${LAND_TYPES.map((t) => `<option value="${t}" ${CL().play?.landType === t ? "selected" : ""}>${cap12(t)}</option>`).join("")}</select></label>` : "";
     const v = await ask(
       "Long rest",
-      `<p>Restore HP, spell slots, hit dice and long-rest trackers; remove one level of Exhaustion.</p>${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ""}${land}${restRemHtml("long")}${restNotesField("long")}`,
+      `<p>Restore HP, spell slots, hit dice and long-rest trackers; remove one level of Exhaustion.</p>${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ""}${land}${heldRestHtml()}${restRemHtml("long")}${restNotesField("long")}`,
       [{ label: "Cancel", value: false }, { label: "Take long rest", value: true, kind: "primary" }]
     );
     if (!v) return;
@@ -15307,7 +15420,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 42;
+  var BUILD = 43;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

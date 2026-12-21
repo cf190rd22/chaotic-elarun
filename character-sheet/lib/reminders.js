@@ -10,9 +10,11 @@
  */
 import { fold } from './text.js';
 
-export const WHEN = [['turn', 'Start of my turn'], ['turnEnd', 'End of my turn'], ['cast', 'When I cast it'], ['short', 'On a short rest'], ['long', 'On a long rest'], ['always', 'Always show']];
+// Rests have their own notes (Quick stats → Adjustments), so a new reminder can't be set for one; old ones still show.
+export const WHEN = [['turn', 'Start of my turn'], ['turnEnd', 'End of my turn'], ['cast', 'When I cast it'], ['always', 'All through a battle']];
+const OLD_WHEN = [['short', 'On a short rest'], ['long', 'On a long rest']];
 export const UNTIL = [['', 'Keep it'], ['conc', 'While I concentrate on it'], ['battle', 'Until the battle ends']];
-export const whenLabel = (w) => (WHEN.find(([k]) => k === w) || [w, w])[1];
+export const whenLabel = (w) => ([...WHEN, ...OLD_WHEN].find(([k]) => k === w) || [w, w])[1];
 const newId = () => 'r-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 /** A reminder's words, short: the rule's lead-in dropped, cut at a word near 120 characters. */

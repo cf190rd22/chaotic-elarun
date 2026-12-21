@@ -444,7 +444,7 @@ const DOCK_TICKS = [['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reac
 function battleDockHtml() {
   const c = CL(), p = c.play || {}, t = p.turn || {}, min = lsGet('dockMin', false);
   const ticks = DOCK_TICKS.map(([k, l]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" title="${l}: tap when used this turn">${t[k] ? '✓ ' : ''}${l}</button>`).join('');
-  const start = RM.remindersAt(c, LB(), 'turn'), end = RM.remindersAt(c, LB(), 'turnEnd');
+  const start = RM.remindersAt(c, LB(), 'turn'), end = RM.remindersAt(c, LB(), 'turnEnd'), all = RM.remindersAt(c, LB(), 'always');
   const conds = (p.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)).filter((n) => !['Prone', 'Grappled'].includes(n));
   const cs = p.condSaves || {};
   const condRows = conds.map((n) => cs[n] ? `<div class="dk-row"><button type="button" class="dk-save" data-act="condSave" data-name="${esc(n)}">🎲 ${esc(cs[n].ab)} save DC ${cs[n].dc} to end <b>${esc(n)}</b></button><button type="button" class="sm ghost" data-act="condSaveSet" data-name="${esc(n)}" aria-label="Change">✎</button></div>`
@@ -463,7 +463,8 @@ function battleDockHtml() {
   return `${head}<div class="dk-ticks">${ticks}</div>
     <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || (compRows ? '' : '<span class="small muted">Nothing</span>')}${compRows}</div>
     <div class="dk-sec"><div class="dk-l">End of your turn</div>${list(end)}${condRows}${!end.length && !condRows ? '<span class="small muted">Nothing</span>' : ''}</div>
-    <button type="button" class="rem add" data-act="remAdd" data-when="turn">+ 🔔 Turn reminder</button>`;
+    ${all.length ? `<div class="dk-sec"><div class="dk-l">All battle</div>${list(all)}</div>` : ''}
+    <button type="button" class="rem add" data-act="remAdd" data-when="turn">+ 🔔 Reminder</button>`;
 }
 function renderDock() {
   let el = $('#battleDock');
@@ -491,9 +492,7 @@ async function nextTurn() {
   await apply({ character: r.character, events: [] });
   const ended = r.events[0].ended;
   if (inBattle()) { if (lsGet('dockMin', false) && (RM.remindersAt(CL(), LB(), 'turn').length || RM.remindersAt(CL(), LB(), 'turnEnd').length)) { lsSet('dockMin', false); renderDock(); } if (ended.length) toast(`${ended.length} mode${ended.length > 1 ? 's' : ''} switched off`); return; }
-  const rs = [...RM.remindersAt(CL(), LB(), 'turn'), ...RM.remindersAt(CL(), LB(), 'turnEnd').map((x) => ({ ...x, text: `(before you end) ${x.text}` }))];
-  if (rs.length) remindNow(`Your turn${ended.length ? ` · ${ended.length} mode${ended.length > 1 ? 's' : ''} off` : ''}`, rs);
-  else toast(ended.length ? `New turn: ${ended.length} mode${ended.length > 1 ? 's' : ''} switched off` : 'New turn. No turn-long modes were on.');
+  toast(ended.length ? `New turn: ${ended.length} mode${ended.length > 1 ? 's' : ''} switched off` : 'New turn. No turn-long modes were on.');
 }
 /** A save that ends a condition at the end of your turn (Hold Person: WIS): set it once, roll it each turn. */
 async function condSaveSet(name) {
@@ -520,7 +519,7 @@ async function condSave(name) {
 }
 
 /* ----- reminders (lib/reminders.js): yours, and the spell you concentrate on's own ----- */
-const remChip = (r, withLink = true) => `<button type="button" class="rem${r.auto ? ' auto' : ''}" data-act="remEdit" data-id="${esc(r.id || '')}" data-link="${esc(r.link || '')}" data-text="${esc(r.auto ? r.text : '')}" data-when="${esc(r.when)}" title="${esc(r.auto ? `${r.full || r.text}\n\nFrom the spell you concentrate on (gone when it ends). Tap to keep or change it.` : 'Tap to change or delete')}"><span class="rw">🔔 ${esc(r.when === 'always' ? (r.auto ? 'While it lasts' : 'Note') : RM.whenLabel(r.when))}</span>${withLink && r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</button>`;
+const remChip = (r, withLink = true) => `<button type="button" class="rem${r.auto ? ' auto' : ''}" data-act="remEdit" data-id="${esc(r.id || '')}" data-link="${esc(r.link || '')}" data-text="${esc(r.auto ? r.text : '')}" data-when="${esc(r.when)}" title="${esc(r.auto ? `${r.full || r.text}\n\nFrom the spell you concentrate on (gone when it ends). Tap to keep or change it.` : 'Tap to change or delete')}"><span class="rw">🔔 ${esc(r.when === 'always' ? (r.auto ? 'While it lasts' : 'All battle') : RM.whenLabel(r.when))}</span>${withLink && r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</button>`;
 /** In a spell's, feature's or item's panel: its reminders and 🔔 Remind me. */
 function remindBlock(name) {
   if (!CL() || !name) return '';
@@ -543,7 +542,7 @@ async function reminderDialog({ id = '', link = '', text = '', when = '' } = {})
     <label>Remind me to <textarea id="rmText" rows="3" placeholder="e.g. Roll a DEX save · Bonus Action: move the sphere · Drop the Hunter’s Mark on a new target">${esc(r.text || '')}</textarea></label>
     <label>When <select id="rmWhen">${RM.WHEN.map(([k, l]) => `<option value="${k}" ${k === r.when ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label>Keep it <select id="rmUntil">${RM.UNTIL.filter(([k]) => k !== 'conc' || conc).map(([k, l]) => `<option value="${k}" ${k === (r.until || (conc && !own ? 'conc' : '')) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <p class="small muted">Start / end of turn ones come up when you tap ⟳ Turn; rest ones in the rest; "When I cast it" when you cast ${r.link ? esc(r.link) : 'the spell'}. All of them show under Quick stats.</p>`,
+    <p class="small muted">Turn and battle ones show only in a battle, on the battle bar. "When I cast it" comes up when you cast ${r.link ? esc(r.link) : 'the spell'}. For rests, use your rest notes.</p>`,
   [...(own ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }],
   { onBody: (ev) => { const b = ev.target.closest('[data-hint]'); if (!b) return; const h = hints[+b.dataset.hint]; $('#rmText').value = h.text; $('#rmWhen').value = h.when; } });
   if (v === 'del') { await apply(RM.removeReminder(CL(), id)); toast('Reminder deleted'); return; }
@@ -942,7 +941,7 @@ function quickStatsHtml() {
     <div class="qs-btns">
       <button data-act="advCycle" class="${rm ? 'on-' + rm : ''}" title="Cycle: Advantage → Disadvantage → none. Stays on until changed or End battle."><span class="i">${rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕\uFE0E'}</span><span class="l">${rm === 'adv' ? 'Adv' : rm === 'dis' ? 'Disadv' : 'Adv'}</span></button>
       <button data-act="newTurn" title="New turn: switch off modes that last a turn"><span class="i">⟳</span><span class="l">Turn</span></button>
-      <button data-act="endBattle" title="End battle: clears AC / Speed / Save DC adjustments, modes and Adv / Disadv"><span class="i">⚔\uFE0E</span><span class="l">Battle</span></button>
+      ${inBattle() ? `<button data-act="endBattle" class="on-battle" aria-pressed="true" title="In a battle (round ${CL().play.battle.round || 1}). Tap to end it: clears AC / Speed / Save DC adjustments, modes and Adv / Disadv"><span class="i">⚔\uFE0E</span><span class="l">End battle</span></button>` : `<button data-act="startBattle" aria-pressed="false" title="Start a battle: the battle bar comes up (rolling Initiative does this too)"><span class="i">⚔\uFE0E</span><span class="l">Battle</span></button>`}
       <button data-act="dice" title="Dice roller"><span class="i">⬡</span><span class="l">Dice</span></button>
     </div>
     ${conditionsHtml(conds)}
@@ -950,7 +949,6 @@ function quickStatsHtml() {
     ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
     ${(p.activeModes || []).length ? `<div class="qs-modes">${p.activeModes.map((k) => { const m = A.actionPrefs(CL()).modes[k] || {}; const got = p.modeValues?.[k] || {}; const bits = A.modeNowText(m, got); return `<button class="pill qs-mode" data-act="aMode" data-key="${esc(k)}" title="Tap to switch off">⚡ ${esc(m.label || k)}${bits ? ` <span class="num">${esc(bits)}</span>` : ''} <span aria-hidden="true">✕</span></button>`; }).join('')}</div>` : ''}
     ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End concentration">◈ Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : '<div class="small muted qs-conc">◈ Concentration: none</div>'}
-    ${(() => { const rs = RM.activeReminders(CL(), LB()).filter((r) => r.when !== 'cast'); return `<div class="qs-rem">${rs.map((r) => remChip(r)).join('')}<button type="button" class="rem add" data-act="remAdd" title="A reminder: at the start or end of your turn, on a rest, or always">+ 🔔 Reminder</button></div>`; })()}
   </div>`;
 }
 
@@ -2205,6 +2203,7 @@ async function onClick(ev) {
       if (v === 'save') return apply({ character: { ...CL(), attacksPerAction: Math.max(1, Math.min(8, +n || 1)) === D.autoAttacks ? null : Math.max(1, Math.min(8, +n || 1)) }, events: [] });
       return;
     }
+    case 'startBattle': lsSet('dockMin', false); await setPlay({ battle: { round: 1 }, turn: {} }, ['battle', 'turn']); toast('Battle started: the battle bar is at the bottom'); return;
     case 'rollInit': { const a = [CL().play?.initAdv ? 'adv' : null, D.initAd && D.initAd.x !== 'none' ? D.initAd.x : null].filter(Boolean); rollTest('Initiative', D.initiative, a.length === 2 && a[0] !== a[1] ? null : a[0] || null);
       // Rolling Initiative starts a battle: the battle bar comes up (once; a re-roll keeps the round).
       if (!inBattle()) { lsSet('dockMin', false); await setPlay({ battle: { round: 1 }, turn: {} }, ['battle', 'turn']); }
@@ -2534,7 +2533,7 @@ async function remindAfterCast(name) {
   }
   const rs = RM.remindersAt(CL(), LB(), 'cast', name);
   const conc = CL().play?.concentration?.spell;
-  const auto = conc && fold(conc) === fold(name) ? RM.activeReminders(CL(), LB()).filter((r) => r.auto && fold(r.link) === fold(name)) : [];
+  const auto = inBattle() && conc && fold(conc) === fold(name) ? RM.activeReminders(CL(), LB()).filter((r) => r.auto && fold(r.link) === fold(name)) : [];
   remindNow(name, [...rs.map((r) => ({ ...r, link: '' })), ...auto.map((r) => ({ ...r, link: '', text: `${r.when === 'always' ? 'While it lasts' : RM.whenLabel(r.when)}: ${r.text}` }))]);
 }
 

@@ -17,21 +17,29 @@ export const keepForPlayers = (e) => !!e && (PLAYER_TYPES.has(e.type) || e.type 
 /** Sample material from before the 2024 rules (the 5.1 SRD, anything marked 2014): always listed after the 2024 books. */
 export const isLegacy = (source) => /\bSRD\b|\b2014\b/i.test(String(source || ''));
 
+/** "College of Swords (XGtE)" → "swords": the part of a subclass name that tells it apart. */
+export const looseName = (n) => fold(String(n || '')).replace(/\(.*?\)/g, ' ')
+  .replace(/^\s*(?:the\s+)?(?:college|path|oath|circle|school|domain|way|order|conclave|archetype|tradition|patron|bloodline|origin)\s+(?:of\s+)?(?:the\s+)?/, '')
+  .replace(/[^a-z0-9]+/g, ' ').trim();
+
 export function createLibrary(payload) {
   if (!payload || !Array.isArray(payload.entries)) throw new Error('Not a DM database export: expected { entries: [...] }');
   const byKey = new Map();   // "type|folded name" -> [entries]
   const byId = new Map();
+  const loose = new Map();   // subclass names without "College of", "(XGtE)" and the like: a fallback when the exact name misses
   for (const e of payload.entries) {
     if (!keepForPlayers(e)) continue;
     byId.set(e.id, e);
     const k = e.type + '|' + fold(e.name).trim();
     if (!byKey.has(k)) byKey.set(k, []);
     byKey.get(k).push(e);
+    if (e.type === 'subclass') { const l = looseName(e.name); if (!loose.has(l)) loose.set(l, []); loose.get(l).push(e); }
   }
   return {
     /** Look up by type and name. Where a name exists in several books, `source` picks one. */
     find(type, name, source) {
-      const list = byKey.get(type + '|' + fold(name).trim()) || [];
+      let list = byKey.get(type + '|' + fold(name).trim()) || [];
+      if (!list.length && type === 'subclass') list = loose.get(looseName(name)) || [];
       if (source) { const s = fold(source).trim(); const hit = list.find((e) => fold(e.source).trim() === s); if (hit) return hit; }
       // Same name in several books and none asked for: prefer anything over the 2014 SRD samples (the sheet is 2024 only).
       return list.find((e) => !isLegacy(e.source)) || list[0] || null;
@@ -43,7 +51,8 @@ export function createLibrary(payload) {
     memo: new Map(),
     subclassesOf(className) {
       const c = fold(className).trim();
-      return [...byId.values()].filter((e) => e.type === 'subclass' && fold(e.fields?.Class || '').trim() === c);
+      // "Bard", "Bard (2024)", "Bard, College": the class named first.
+      return [...byId.values()].filter((e) => e.type === 'subclass' && fold(e.fields?.Class || '').replace(/\(.*?\)/g, '').split(/[,;/]/)[0].trim() === c);
     },
   };
 }

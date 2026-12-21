@@ -747,6 +747,42 @@ export function requestSubclass(c, lib, cls) {
   return { character: next, pending: p };
 }
 
+/**
+ * Change subclass: take the old one off (its features' trackers, spells, picks and open choices, and features
+ * brought from the old sheet) and ask for a new one, at the level the class reached its subclass.
+ * Returns { character, pending, removed: [what went] }.
+ */
+export function changeSubclass(c, lib, cls) {
+  const old = (c.subclasses || {})[cls];
+  if (!old) return requestSubclass(c, lib, cls);
+  const next = clone(c);
+  const se = resolve(c, lib, 'subclass', old).entry;
+  const feats = new Set([...(se?.sections || []).flatMap((s) => (s.items || []).map((it) => fold(String(it.name).replace(/\s*\(.*\)\s*$/, '')).trim())),
+    ...(c.custom?.features || []).filter((f) => f.group === old).map((f) => fold(f.name).trim())]);
+  const mine = (n) => n && (feats.has(fold(String(n).replace(/\s*\(.*\)\s*$/, '')).trim()) || fold(n).trim() === fold(old).trim());
+  const removed = [];
+  const keepT = (t) => !(t.origin === 'subclass' || t.auto) || !(mine(t.link) || mine(t.label));
+  for (const t of next.trackers || []) if (!keepT(t)) removed.push('Tracker: ' + t.label);
+  next.trackers = (next.trackers || []).filter(keepT);
+  const keepS = (s) => !(s.auto === 'subclass' || mine(s.from));
+  for (const s of next.spells || []) if (!keepS(s)) removed.push('Spell: ' + s.name);
+  next.spells = (next.spells || []).filter(keepS);
+  if (next.custom?.features) {
+    const keepF = (f) => !(f.group === old || mine(f.group));
+    for (const f of next.custom.features) if (!keepF(f)) removed.push(f.name);
+    next.custom.features = next.custom.features.filter(keepF);
+  }
+  next.pending = (next.pending || []).filter((q) => !mine(q.feature) && !(q.kind === 'subclass' && q.cls === cls));
+  for (const l of next.levels || []) {
+    if (!l.choices) continue;
+    if (l.choices.subclass?.cls === cls) delete l.choices.subclass;
+    for (const k of Object.keys(l.choices)) if (mine(k)) delete l.choices[k];
+  }
+  delete next.subclasses[cls];
+  const r = requestSubclass(next, lib, cls);
+  return { ...r, removed };
+}
+
 export function chooseSubclass(c, lib, id, name) {
   const { next, p, lv } = takePending(c, id);
   const before = derive(next, lib);

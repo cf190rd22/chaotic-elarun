@@ -279,6 +279,7 @@ details.feat .txt { white-space: pre-wrap; font-size: 14px; padding-bottom: 10px
 .choice button { text-align: left; display: flex; justify-content: space-between; gap: 10px; }
 .menu-list { display: grid; gap: 6px; }
 .menu-list button { text-align: left; }
+.menu-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .empty { text-align: center; padding: 30px 10px; display: grid; gap: 12px; justify-items: center; }
 .empty .card { width: min(100%, 520px); text-align: left; }
 ul.changes { margin: 0; padding-left: 18px; }

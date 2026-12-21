@@ -328,6 +328,14 @@ function render() {
     const r = syncSubclassSpells(state.char, state.lib);
     if (r.added.length || r.removed.length) { state.char = r.character; persist({ keepTime: true }); }
   } catch (err) { console.warn('Subclass spells check failed', err); }
+  // A subclass brought from the old sheet's own copy (not in the database then): once the database has it, its
+  // features come from there, and the old copies go so nothing counts twice.
+  const oldCopies = (state.char.custom?.features || []).filter((f) => f.fromOldSheet && f.group && Object.values(state.char.subclasses || {}).includes(f.group) && state.lib.find('subclass', f.group));
+  if (oldCopies.length) {
+    state.char = { ...state.char, custom: { ...state.char.custom, features: state.char.custom.features.filter((f) => !oldCopies.includes(f)) } };
+    persist({ keepTime: true });
+    setTimeout(() => toast(`${esc(oldCopies[0].group)} is in your database now: its features come from there.`, '', 6000, true), 300);
+  }
   // An update to the sheet or the library never changes maximums mid-adventure: they wait for the next long rest.
   try {
     const h = H.reconcileHold(state.char, (x) => derive(x, state.lib));
@@ -2441,6 +2449,7 @@ async function onClick(ev) {
     case 'levelUp': return levelUpDialog();
     case 'levelDown': return levelDownDialog();
     case 'resolve': return resolvePending(el.dataset.id);
+    case 'subChange': return changeSubclassDialog(el.dataset.cls);
     case 'subReq': {
       const r = L.requestSubclass(CL(), LB(), el.dataset.cls);
       if (!r.pending) { toast(`${esc(el.dataset.cls)} gets its subclass at level ${r.needLevel || 3}`); return; }
@@ -2870,7 +2879,8 @@ function updateReadyToast(version) {
 async function openMenu() {
   const v = await ask('Menu', `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} · character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ''}${spacingHtml()}<div class="menu-list">
     <button type="button" data-m="characters">Characters</button>
-    <button type="button" data-m="levelUp" ${state.char ? '' : 'disabled'}>Level up</button>
+    <div class="menu-pair"><button type="button" data-m="levelUp" ${state.char ? '' : 'disabled'}>Level up</button><button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? '' : 'disabled'}>Level down</button></div>
+    ${state.char && Object.keys(state.char.subclasses || {}).length ? '<button type="button" data-m="subChange">Change subclass</button>' : ''}
     <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || 'off')})</span></button>
     <button type="button" data-m="libGet">Update library from GitHub ${state.libUpdate ? '<span class="pill sm">new</span> ' : ''}<span class="muted small">(${state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'encrypted, from your DM'})</span></button>
     <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
@@ -2879,7 +2889,6 @@ async function openMenu() {
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${(state.char.sourcesLock || state.char.sourcesLocked) ? ', locked' : ''}` : 'all'})</span></button>
     <button type="button" data-m="abilities" ${state.char ? '' : 'disabled'}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ''}</button>
-    <button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? '' : 'disabled'}>Level down</button>
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
@@ -2913,6 +2922,7 @@ async function openMenu() {
   if (v === 'new') return newCharacterDialog();
   if (v === 'levelUp') return levelUpDialog();
   if (v === 'levelDown') return levelDownDialog();
+  if (v === 'subChange') return changeSubclassDialog();
   if (v === 'abilities') { if (CL().locked) { toast('Stats are locked: tap 🔒 at the top to unlock.'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
@@ -3175,7 +3185,7 @@ function levelCardHtml() {
   const subs = D.classes.map((k) => {
     const sc = (c.subclasses || {})[k.cls] || k.subclass;
     const open = (c.pending || []).find((q) => q.kind === 'subclass' && q.cls === k.cls);
-    return `<div class="track"><span><span class="name">${esc(k.cls)} ${k.level}</span> <span class="sub">${sc ? esc(sc) : k.level >= 3 ? 'no subclass yet' : 'subclass at level 3'}</span></span>${!sc && open ? `<button class="primary" data-act="resolve" data-id="${esc(open.id)}">Choose subclass</button>` : !sc && k.level >= 3 ? `<button class="primary" data-act="subReq" data-cls="${esc(k.cls)}">Choose subclass</button>` : ''}</div>`;
+    return `<div class="track"><span><span class="name">${esc(k.cls)} ${k.level}</span> <span class="sub">${sc ? esc(sc) : k.level >= 3 ? 'no subclass yet' : 'subclass at level 3'}</span></span>${sc ? `<button data-act="subChange" data-cls="${esc(k.cls)}">Change</button>` : ''}${!sc && open ? `<button class="primary" data-act="resolve" data-id="${esc(open.id)}">Choose subclass</button>` : !sc && k.level >= 3 ? `<button class="primary" data-act="subReq" data-cls="${esc(k.cls)}">Choose subclass</button>` : ''}</div>`;
   }).join('');
   return `<div class="card"><h3><span class="grow">Level ${D.totalLevel}</span><button data-act="levelDown" ${c.levels.length ? '' : 'disabled'}>Level down</button><button class="primary" data-act="levelUp">Level up</button></h3>
     ${subs}<p class="small muted">${c.levels.length ? c.levels.map((l, i) => `${i + 1}: ${esc(l.cls)}${l.hp?.method === 'roll' ? ` (rolled ${l.hp.value})` : ''}`).join(' · ') : 'No levels yet.'}</p></div>${classTablesHtml()}`;
@@ -3371,7 +3381,32 @@ async function resolvePending(id) {
   return run ? run(p, about, later, pendingGroup(p)) : 'later';
 }
 
-async function chooseSubclassDialog(p, about, later) {
+/** Change subclass: pick the class (if more than one has a subclass), say what goes, then choose the new one.
+    Cancelling the new choice puts the old subclass back as it was. */
+async function changeSubclassDialog(cls) {
+  const have = Object.keys(CL().subclasses || {});
+  if (!cls) {
+    if (have.length > 1) {
+      const v = await ask('Change subclass', `<div class="choice">${have.map((k) => `<button type="button" data-c="${esc(k)}"><span><b>${esc(k)}</b> <span class="muted small">${esc(CL().subclasses[k])}</span></span></button>`).join('')}</div>`,
+        [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-c]'); if (b) finish(b.dataset.c); } });
+      if (!v) return;
+      cls = v;
+    } else cls = have[0];
+  }
+  if (!cls) return;
+  const before = CL(), old = before.subclasses?.[cls];
+  const r = L.changeSubclass(before, LB(), cls);
+  if (!r.pending) { toast(`${esc(cls)} gets its subclass at level ${r.needLevel || 3}`); return; }
+  const ok = await ask(`Change ${esc(old)}`, `<p>Choose a new ${esc(cls)} subclass. Everything ${esc(old)} gave goes${r.removed?.length ? `: <span class="small">${esc(r.removed.join(', '))}</span>` : ''}. Your other choices stay.</p><p class="small muted">A copy is kept in History, and cancelling the next step keeps ${esc(old)}.</p>`,
+    [{ label: 'Cancel', value: false }, { label: 'Choose new subclass', value: true, kind: 'primary' }]);
+  if (!ok) return;
+  state.char = r.character; render();
+  const p = (CL().pending || []).find((x) => x.id === r.pending.id);
+  const v = await chooseSubclassDialog(p, '', [{ label: 'Cancel', value: 'later' }], { snapshotOf: before });
+  if (v !== 'done') { state.char = before; await persist(); render(); toast(`Kept ${esc(old)}`); }
+}
+
+async function chooseSubclassDialog(p, about, later, opts = {}) {
   const lib = LB();
   const subs = lib.subclassesOf(p.cls).filter(allowed).sort((a, b) => a.name.localeCompare(b.name));
   if (!subs.length) { await ask(p.title, `<p>Your database has no ${esc(p.cls)} subclasses yet.</p>`, later); return 'later'; }
@@ -3381,7 +3416,8 @@ async function chooseSubclassDialog(p, about, later) {
   { onBody: (ev, finish) => { const b = ev.target.closest('[data-sub]'); if (b) finish('sub:' + b.dataset.sub); } });
   if (!v || !v.startsWith('sub:')) return v || 'later';
   const r = L.chooseSubclass(CL(), lib, p.id, v.slice(4));
-  await apply({ character: r.character, events: [] }, { snapshot: `Before choosing ${v.slice(4)}` });
+  if (opts.snapshotOf) await Store.snapshot(opts.snapshotOf, `Before changing to ${v.slice(4)}`);
+  await apply({ character: r.character, events: [] }, opts.snapshotOf ? {} : { snapshot: `Before choosing ${v.slice(4)}` });
   const bits = [r.gained.length ? `<h4>Features</h4><ul class="changes">${r.gained.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '',
     r.casting.length ? summaryHtml({ casting: r.casting }) : '', r.trackers.length ? summaryHtml({}, { trackers: r.trackers }) : '',
     r.pending.length ? `<h4>New choices</h4><ul class="changes">${r.pending.map((x) => `<li>${esc(x.title)}</li>`).join('')}</ul>` : ''].join('');

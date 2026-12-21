@@ -340,6 +340,7 @@ function render() {
     <section class="col c-main ${tab !== 'stats' ? 'on' : ''}">${bannersHtml()}${centre ? centre() : ''}</section>
     <section class="col c-trackers">${isWider() ? `<div class="split" data-split="trk" title="Drag to resize · double-click to reset"></div>${sideOn() ? '<div id="sideSlot"></div>' : ''}${trackersHtml()}` : ''}</section>`;
   document.body.dataset.tab = tab;
+  renderDock();
   for (const [cls, top, lefts] of kept) {
     if (cls === 'c-main' && !sameTab) continue;
     const col = document.querySelector(`#main > .${cls}`); if (!col) continue;
@@ -436,29 +437,81 @@ function ovHtml(x) {
     ${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ''}
     ${x.buttons ? `<div class="ov-btns">${x.buttons}</div>` : ''}`;
 }
-/* ----- this turn: Action, Bonus Action, Reaction and movement, cleared by ⟳ Turn and End battle; your reactions at a glance ----- */
-function reactionTrigger(r) {
-  const ct = r.kind === 'spell' ? LB()?.find?.('spell', r.name)?.fields?.['Casting Time'] || '' : '';
-  const m = /\b(?:when|whenever|if)\b\s*([^.;,]+)/i.exec(/reaction/i.test(ct) ? ct : (/[^.]*\breaction\b[^.]*/i.exec(r.text || '') || [''])[0]);
-  if (!m) return '';
-  const t = m[1].trim();
-  return t.length > 64 ? t.slice(0, 61).replace(/\s+\S*$/, '') + '…' : t;
+/* ----- the battle dock: opens when you roll Initiative, closes at End battle. This turn's Action, Bonus Action,
+   Reaction and Movement (tap when used), the start and end of turn reminders, and end-of-turn saves against conditions. */
+const inBattle = () => !!CL()?.play?.battle;
+const DOCK_TICKS = [['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction'], ['move', 'Move']];
+function battleDockHtml() {
+  const c = CL(), p = c.play || {}, t = p.turn || {}, min = lsGet('dockMin', false);
+  const ticks = DOCK_TICKS.map(([k, l]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" title="${l}: tap when used this turn">${t[k] ? '✓ ' : ''}${l}</button>`).join('');
+  const start = RM.remindersAt(c, LB(), 'turn'), end = RM.remindersAt(c, LB(), 'turnEnd');
+  const conds = (p.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)).filter((n) => !['Prone', 'Grappled'].includes(n));
+  const cs = p.condSaves || {};
+  const condRows = conds.map((n) => cs[n] ? `<div class="dk-row"><button type="button" class="dk-save" data-act="condSave" data-name="${esc(n)}">🎲 ${esc(cs[n].ab)} save DC ${cs[n].dc} to end <b>${esc(n)}</b></button><button type="button" class="sm ghost" data-act="condSaveSet" data-name="${esc(n)}" aria-label="Change">✎</button></div>`
+    : `<div class="dk-row"><button type="button" class="dk-add" data-act="condSaveSet" data-name="${esc(n)}"><b>${esc(n)}</b>: does a save end it at the end of your turn? Set it</button></div>`).join('');
+  const list = (rs) => rs.map((r) => remChip(r)).join('');
+  const nRem = start.length + end.length + conds.filter((n) => cs[n]).length;
+  const head = `<div class="dk-head"><span class="dk-t">⚔ Round ${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
+    ${min ? '' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
+    <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
+  if (min) return head;
+  return `${head}<div class="dk-ticks">${ticks}</div>
+    <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || '<span class="small muted">Nothing</span>'}</div>
+    <div class="dk-sec"><div class="dk-l">End of your turn</div>${list(end)}${condRows}${!end.length && !condRows ? '<span class="small muted">Nothing</span>' : ''}</div>
+    <button type="button" class="rem add" data-act="remAdd" data-when="turn">+ 🔔 Turn reminder</button>`;
 }
-function turnHtml() {
-  const c = CL(), t = c.play?.turn || {}, max = (D.speed || 0) * (t.dash ? 2 : 1), moved = +t.moved || 0;
-  const b = (k, l, title) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" title="${title}">${t[k] ? '✓ ' : ''}${l}</button>`;
-  const rows = state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D);
-  const reacts = rows.filter((r) => r.group === 'reaction' && !r.hidden);
-  return `<div class="turn-box"><div class="tt-row">${b('action', 'Action', 'Your Action this turn: tap when used')}${b('bonus', 'Bonus', 'Your Bonus Action this turn: tap when used')}${b('reaction', 'Reaction', 'Your Reaction: comes back at the start of your turn')}
-    <span class="tt-move${moved > max ? ' over' : ''}" title="Movement used this turn"><button type="button" data-act="turnMove" data-d="-5" aria-label="5 feet less">−</button><span class="num">${moved}/${max} ft</span><button type="button" data-act="turnMove" data-d="5" aria-label="5 feet more">+</button></span>${b('dash', 'Dash', 'Dash: twice your Speed this turn')}</div>
-    <div class="tt-react"><span class="tt-l">Reactions</span>${reacts.map((r) => { const w = reactionTrigger(r); return `<button type="button" class="tt-r" data-act="aInfo" data-key="${esc(r.key)}" title="${esc(w ? 'When ' + w : r.name)}"><b>${esc(r.name)}</b>${w ? ` <span class="muted">when ${esc(w)}</span>` : ''}</button>`; }).join('')}<span class="tt-r plain" title="Everyone has this"><b>Opportunity Attack</b> <span class="muted">when a creature you can see leaves your reach</span></span></div></div>`;
+function renderDock() {
+  let el = $('#battleDock');
+  const on = !!(state.char && state.lib && inBattle());
+  document.body.classList.toggle('in-battle', on);
+  if (!on) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'battleDock'; el.className = 'battle-dock'; document.body.appendChild(el); }
+  el.classList.toggle('min', !!lsGet('dockMin', false));
+  el.innerHTML = battleDockHtml();
 }
-async function setTurn(patch) {
+async function setPlay(patch, keys) {
   const next = JSON.parse(JSON.stringify(CL()));
-  next.play = next.play || {};
-  next.play.turn = patch === null ? {} : { ...(next.play.turn || {}), ...patch };
-  next.stamps = { ...(next.stamps || {}), turn: new Date().toISOString() };
+  next.play = { ...(next.play || {}), ...patch };
+  next.stamps = { ...(next.stamps || {}), ...Object.fromEntries(keys.map((k) => [k, new Date().toISOString()])) };
   return apply({ character: next, events: [] });
+}
+const setTurn = (patch) => setPlay({ turn: patch === null ? {} : { ...(CL().play?.turn || {}), ...patch } }, ['turn']);
+/** Next turn (the dock's ⟳ or Quick stats' Turn): turn-long modes off, ticks back, the round on by one. */
+async function nextTurn() {
+  const keys = A.turnModeKeys(CL());
+  const r = P.newTurn(CL(), keys);
+  const p = r.character.play = { ...(r.character.play || {}), turn: {} };
+  if (p.battle) p.battle = { ...p.battle, round: (p.battle.round || 1) + 1 };
+  r.character.stamps = { ...(r.character.stamps || {}), turn: new Date().toISOString(), battle: new Date().toISOString() };
+  await apply({ character: r.character, events: [] });
+  const ended = r.events[0].ended;
+  if (inBattle()) { if (lsGet('dockMin', false) && (RM.remindersAt(CL(), LB(), 'turn').length || RM.remindersAt(CL(), LB(), 'turnEnd').length)) { lsSet('dockMin', false); renderDock(); } if (ended.length) toast(`${ended.length} mode${ended.length > 1 ? 's' : ''} switched off`); return; }
+  const rs = [...RM.remindersAt(CL(), LB(), 'turn'), ...RM.remindersAt(CL(), LB(), 'turnEnd').map((x) => ({ ...x, text: `(before you end) ${x.text}` }))];
+  if (rs.length) remindNow(`Your turn${ended.length ? ` · ${ended.length} mode${ended.length > 1 ? 's' : ''} off` : ''}`, rs);
+  else toast(ended.length ? `New turn: ${ended.length} mode${ended.length > 1 ? 's' : ''} switched off` : 'New turn. No turn-long modes were on.');
+}
+/** A save that ends a condition at the end of your turn (Hold Person: WIS): set it once, roll it each turn. */
+async function condSaveSet(name) {
+  const cur = CL().play?.condSaves?.[name] || {};
+  const v = await ask(`${name}: end-of-turn save`, `<p class="small muted">Many spells and effects let you repeat the save at the end of each of your turns (Hold Person: Wisdom). Set it here and the battle bar shows a roll for it.</p>
+    <div class="row"><label class="grow">Ability <select id="csAb">${ABILITIES.map((a) => `<option ${a === (cur.ab || 'WIS') ? 'selected' : ''}>${a}</option>`).join('')}</select></label><label class="grow">DC <input id="csDc" type="number" inputmode="numeric" value="${cur.dc || ''}" style="width:80px"></label></div>`,
+  [...(cur.ab ? [{ label: 'No save', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }]);
+  if (!v) return;
+  const cs = { ...(CL().play?.condSaves || {}) };
+  if (v === 'del') delete cs[name]; else { const dc = +$('#csDc').value; if (!dc) return toast('Add the DC', 'warn'); cs[name] = { ab: $('#csAb').value, dc }; }
+  await setPlay({ condSaves: cs }, ['condSaves']);
+}
+async function condSave(name) {
+  const s = CL().play?.condSaves?.[name]; if (!s) return;
+  const mark = D.autoAd?.['save:' + s.ab]?.x;
+  const r = rollTest(`${s.ab} save vs ${name} (DC ${s.dc})`, D.saves[s.ab].bonus, mark === 'adv' || mark === 'dis' ? mark : null);
+  if (mark === 'fail') { toast(`${esc(name)}: you automatically fail ${s.ab} saves`, 'warn'); return; }
+  if (r.total >= s.dc && await ask(`Saved: ${r.total} vs DC ${s.dc}`, `<p>End <b>${esc(name)}</b>?</p>`, [{ label: 'Keep it', value: false }, { label: `End ${esc(name)}`, value: true, kind: 'primary' }])) {
+    const cs = { ...(CL().play?.condSaves || {}) }; delete cs[name];
+    const res = P.toggleCondition(CL(), name);
+    res.character.play.condSaves = cs; res.character.stamps = { ...(res.character.stamps || {}), condSaves: new Date().toISOString() };
+    await apply(res);
+  }
 }
 
 /* ----- reminders (lib/reminders.js): yours, and the spell you concentrate on's own ----- */
@@ -887,7 +940,6 @@ function quickStatsHtml() {
       <button data-act="endBattle" title="End battle: clears AC / Speed / Save DC adjustments, modes and Adv / Disadv"><span class="i">⚔\uFE0E</span><span class="l">Battle</span></button>
       <button data-act="dice" title="Dice roller"><span class="i">⬡</span><span class="l">Dice</span></button>
     </div>
-    ${turnHtml()}
     ${conditionsHtml(conds)}
     ${D.effects?.length ? `<ul class="fx-notes">${D.effects.map((x) => `<li>${esc(x)}</li>`).join('')}${D.attackAd && D.attackAd.x !== 'none' ? `<li><b>Your attack rolls: ${D.attackAd.x === 'adv' ? 'Advantage' : 'Disadvantage'}</b> (${esc(D.attackAd.why.join(', '))}), rolled that way</li>` : ''}</ul>` : ''}
     ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
@@ -1990,17 +2042,7 @@ async function onClick(ev) {
       if (m) toast(`${m === 'adv' ? 'Advantage' : 'Disadvantage'} on <span class="muted">for your next d20 rolls, until you change it or End battle.</span>`, '', 3500, true);
       return;
     }
-    case 'newTurn': {
-      const keys = A.turnModeKeys(CL());
-      const r = P.newTurn(CL(), keys);
-      r.character.play = { ...(r.character.play || {}), turn: {} };
-      await apply({ character: r.character, events: [] });
-      const ended = r.events[0].ended;
-      const rs = [...RM.remindersAt(CL(), LB(), 'turn'), ...RM.remindersAt(CL(), LB(), 'turnEnd').map((r) => ({ ...r, text: `(before you end) ${r.text}` }))];
-      if (rs.length) remindNow(`Your turn${ended.length ? ` · ${ended.length} mode${ended.length > 1 ? 's' : ''} off` : ''}`, rs);
-      else toast(ended.length ? `New turn: ${ended.length} mode${ended.length > 1 ? 's' : ''} switched off` : 'New turn. No turn-long modes were on.');
-      return;
-    }
+    case 'newTurn': return nextTurn();
     case 'dice': return diceDialog();
     case 'initAdv': return apply(P.setInitAdv(CL(), !CL().play?.initAdv));
     case 'qsAdjReset': return setQuickAdjust(el.dataset.k, 0);
@@ -2114,11 +2156,14 @@ async function onClick(ev) {
     case 'gold': return goldDialog(+el.dataset.d);
     case 'shortRest': return shortRestDialog();
     case 'longRest': return longRestDialog();
-    case 'endBattle': { const r = P.endBattle(CL()); r.character.play = { ...(r.character.play || {}), turn: {} }; return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared')); }
+    case 'endBattle': { const r = P.endBattle(CL()); r.character.play = { ...(r.character.play || {}), turn: {}, battle: null, condSaves: {} }; r.character.stamps = { ...(r.character.stamps || {}), turn: new Date().toISOString(), battle: new Date().toISOString(), condSaves: new Date().toISOString() }; return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared')); }
     case 'undo': return undoLast();
     case 'turnTick': { const k = el.dataset.k; return setTurn({ [k]: !CL().play?.turn?.[k] }); }
-    case 'turnMove': { const m = Math.max(0, (+CL().play?.turn?.moved || 0) + +el.dataset.d); return setTurn({ moved: m }); }
-    case 'remAdd': return reminderDialog({ link: el.dataset.link || '' });
+    case 'dockMin': lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
+    case 'dockTurn': return nextTurn();
+    case 'condSaveSet': return condSaveSet(el.dataset.name);
+    case 'condSave': return condSave(el.dataset.name);
+    case 'remAdd': return reminderDialog({ link: el.dataset.link || '', when: el.dataset.when || '' });
     case 'remEdit': return reminderDialog({ id: el.dataset.id, link: el.dataset.link, text: el.dataset.text, when: el.dataset.when });
     case 'revive': {
       const p = CL().play || {};
@@ -2143,7 +2188,7 @@ async function onClick(ev) {
     case 'tkSync': { const r = B.syncTrackers(CL(), LB()); if (!r.added.length) { toast('No missing trackers found'); return apply({ character: r.character, events: [] }); } await apply({ character: r.character, events: [] }); return toast(`Added: ${r.added.map((t) => esc(t.label)).join(', ')}`, '', 6000, true); }
     case 'hd': { const die = el.dataset.die, h = P.hitDiceLeft(CL(), D)[die], used = h.total - h.left, i = +el.dataset.i; return apply(P.setHitDiceUsed(CL(), LB(), die, i < used ? i : i + 1)); }
     case 'hdSpend': return apply(P.spendHitDie(CL(), LB(), el.dataset.die, rollDie(+el.dataset.die)));
-    case 'cond': return apply(P.toggleCondition(CL(), el.dataset.name));
+    case 'cond': { const r = P.toggleCondition(CL(), el.dataset.name); const cs = r.character.play?.condSaves; if (cs?.[el.dataset.name] && !(r.character.play.conditions || []).some((x) => (typeof x === 'string' ? x : x.name) === el.dataset.name)) { const n = { ...cs }; delete n[el.dataset.name]; r.character.play.condSaves = n; } return apply(r); }
     case 'condInfo': return conditionInfo(el.dataset.name);
     case 'exh': { const n = +el.dataset.n; return apply(P.setExhaustion(CL(), n === D.exhaustion ? n - 1 : n)); }
     case 'insp': return apply(P.setInspiration(CL(), !CL().play?.inspiration));
@@ -2155,7 +2200,10 @@ async function onClick(ev) {
       if (v === 'save') return apply({ character: { ...CL(), attacksPerAction: Math.max(1, Math.min(8, +n || 1)) === D.autoAttacks ? null : Math.max(1, Math.min(8, +n || 1)) }, events: [] });
       return;
     }
-    case 'rollInit': { const a = [CL().play?.initAdv ? 'adv' : null, D.initAd && D.initAd.x !== 'none' ? D.initAd.x : null].filter(Boolean); rollTest('Initiative', D.initiative, a.length === 2 && a[0] !== a[1] ? null : a[0] || null); return; }
+    case 'rollInit': { const a = [CL().play?.initAdv ? 'adv' : null, D.initAd && D.initAd.x !== 'none' ? D.initAd.x : null].filter(Boolean); rollTest('Initiative', D.initiative, a.length === 2 && a[0] !== a[1] ? null : a[0] || null);
+      // Rolling Initiative starts a battle: the battle bar comes up (once; a re-roll keeps the round).
+      if (!inBattle()) { lsSet('dockMin', false); await setPlay({ battle: { round: 1 }, turn: {} }, ['battle', 'turn']); }
+      return; }
     case 'check': rollTest(`${ABILITY_NAMES[el.dataset.ab]} check`, D.mods[el.dataset.ab] + D.d20Penalty); return;
     case 'save': rollTest(`${ABILITY_NAMES[el.dataset.ab]} save`, D.saves[el.dataset.ab].bonus, el.dataset.x || null); return;
     case 'skill': rollTest(el.dataset.skill, D.skills[el.dataset.skill].bonus, el.dataset.x || null); return;

@@ -1552,3 +1552,21 @@ details.opt-chosen { border-color: var(--accent) !important; }
 .tt-l{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-right:2px}
 .tt-r{font-size:12px;padding:2px 7px;border-radius:7px;border:1px solid var(--border);background:transparent;color:inherit;text-align:left;max-width:100%}
 .tt-r.plain{border-style:dashed;opacity:.8}
+/* Battle bar: from rolling Initiative to End battle, above the tab bar on every page */
+.battle-dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(62px + env(safe-area-inset-bottom));z-index:55;width:min(560px,calc(100% - 16px));max-height:55vh;overflow:auto;padding:8px 10px;border-radius:12px;border:1px solid rgba(230,120,90,.45);background:var(--panel,#1b1c24);box-shadow:0 6px 24px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:6px}
+.battle-dock.min{padding:5px 8px}
+.dk-head{display:flex;align-items:center;gap:6px}
+.dk-t{font-weight:700;font-size:13px;color:#f0906a;white-space:nowrap}
+.dk-ticks{display:flex;gap:4px;flex:1 1 auto}
+.dk-ticks .tt{flex:1 1 0}
+.battle-dock.min .dk-ticks .tt{min-height:28px;padding:1px 4px;font-size:12px}
+.dk-n{font-size:12px;white-space:nowrap}
+.dk-min{min-width:32px}
+.dk-sec{display:flex;flex-wrap:wrap;gap:4px;align-items:baseline}
+.dk-l{flex-basis:100%;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.dk-row{display:flex;gap:4px;align-items:center;width:100%}
+.dk-save{flex:1;text-align:left;font-size:13px;padding:4px 8px;border-radius:8px;border:1px solid var(--accent-border,#4a6ad0);background:var(--accent-dim,rgba(80,110,220,.12));color:inherit}
+.dk-add{flex:1;text-align:left;font-size:12px;padding:3px 8px;border-radius:8px;border:1px dashed var(--border);background:none;color:var(--muted)}
+body.in-battle .undo-btn{bottom:auto;top:calc(64px + env(safe-area-inset-top))}
+body.in-battle #toasts{bottom:auto;top:calc(64px + env(safe-area-inset-top))}
+body.in-battle #main{padding-bottom:120px}

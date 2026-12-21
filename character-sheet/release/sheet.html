@@ -2086,13 +2086,13 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     const last = p.lastMax;
     let held = p.held ? JSON.parse(JSON.stringify(p.held)) : {};
     const newly = [];
-    const same = !!(last && last.key === key2 && last.m);
-    if (!same && held.hpMax && held.hpMax.new !== now3.hpMax) delete held.hpMax;
-    if (!same && held.pact && held.pact.new !== now3.pact) delete held.pact;
-    if (!same) {
+    const same2 = !!(last && last.key === key2 && last.m);
+    if (!same2 && held.hpMax && held.hpMax.new !== now3.hpMax) delete held.hpMax;
+    if (!same2 && held.pact && held.pact.new !== now3.pact) delete held.pact;
+    if (!same2) {
       for (const g of GROUPS) for (const k of Object.keys(held[g] || {})) if (held[g][k].new !== now3[g][k]) delete held[g][k];
     }
-    if (same) {
+    if (same2) {
       const hold1 = (cur, oldV, newV, set, label) => {
         if (oldV == null || newV == null || oldV === newV) return;
         if (cur && cur.old === newV) {
@@ -5027,11 +5027,11 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     const next = clone4(c);
     next.inventory = next.inventory || [];
     const tables = equipmentTables(lib);
-    const same = !fields.entry && !fields.custom && !fields.base && !fields.bonus && !fields.pack && next.inventory.find((x) => fold(x.name) === fold(fields.name) && !x.entry && !x.custom && !x.pack && x.origin === fields.origin && x.levelIndex === fields.levelIndex);
+    const same2 = !fields.entry && !fields.custom && !fields.base && !fields.bonus && !fields.pack && next.inventory.find((x) => fold(x.name) === fold(fields.name) && !x.entry && !x.custom && !x.pack && x.origin === fields.origin && x.levelIndex === fields.levelIndex);
     const r0 = resolveItem(lib, tables, fields);
-    if (same && r0.kind !== "weapon" && r0.kind !== "armor" && r0.kind !== "shield") {
-      same.qty += Math.max(1, +fields.qty || 1);
-      return { character: next, item: same, events: [] };
+    if (same2 && r0.kind !== "weapon" && r0.kind !== "armor" && r0.kind !== "shield") {
+      same2.qty += Math.max(1, +fields.qty || 1);
+      return { character: next, item: same2, events: [] };
     }
     const it = makeItem(fields);
     next.inventory.push(it);
@@ -5370,10 +5370,10 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   var featBase = (n2) => String(n2 || "").replace(/\s*\([^)]*\)\s*$/, "");
   function featInstanceName(c, featName) {
     const feats = c.feats || [], base = fold(featBase(featName)).trim();
-    const same = feats.filter((f) => fold(featBase(f.name)).trim() === base);
-    if (!same.length || featName !== featBase(featName) && !feats.some((f) => fold(f.name) === fold(featName))) return featName;
+    const same2 = feats.filter((f) => fold(featBase(f.name)).trim() === base);
+    if (!same2.length || featName !== featBase(featName) && !feats.some((f) => fold(f.name) === fold(featName))) return featName;
     const ord = ["", "", "2nd", "3rd", "4th", "5th", "6th"];
-    for (let k = same.length + 1; ; k++) {
+    for (let k = same2.length + 1; ; k++) {
       const n2 = `${featBase(featName)} (${ord[k] || k + "th"})`;
       if (!feats.some((f) => fold(f.name) === fold(n2))) return n2;
     }
@@ -6757,6 +6757,11 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
         const blob = await call(`${base}/git/blobs/${j.sha}`);
         return { sha: j.sha, text: b64ToUtf8(blob.content) };
       },
+      /** A file as it was, by its version id (the sha a sync remembered): the text, or null. */
+      async blob(sha) {
+        const j = await call(`${base}/git/blobs/${sha}`);
+        return j && j.content ? b64ToUtf8(j.content) : null;
+      },
       /** Just the file's version id (cheap check for changes), or null. */
       // Read from the folder's listing: asking for the file itself would download it whole (up to 1 MB).
       async sha(p) {
@@ -6810,7 +6815,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     if (j.format !== SYNC_FORMAT || !j.character) throw new SyncError("Not a character sync file", 400);
     return j;
   }
-  function reconcile(local, remote, remoteSha, state2 = {}) {
+  function reconcile(local, remote, remoteSha, state2 = {}, base = null) {
     const known = state2.savedAt || remote && remote.savedAt;
     const localChanged = !known || !local || local.savedAt !== known;
     const remoteChanged = !!remote && remoteSha !== state2.sha;
@@ -6837,8 +6842,64 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       out.stamps[k] = t;
       notes.push(k);
     }
+    mergeParts(out, local, r, base, remoteNewer, notes);
     out.savedAt = (/* @__PURE__ */ new Date()).toISOString();
     return { action: "merge", character: out, notes, newerFrom: remoteNewer ? "github" : "device" };
+  }
+  var same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  var pick3 = (b, l, r, remoteNewer) => same(l, b) ? r : same(r, b) ? l : remoteNewer ? r : l;
+  function mergeItems(base = [], local = [], remote = [], remoteNewer = false) {
+    const byId2 = (xs) => new Map((xs || []).filter((x) => x && x.id).map((x) => [x.id, x]));
+    const B = byId2(base), L = byId2(local), R = byId2(remote);
+    const out = [];
+    const ids = [...L.keys(), ...[...R.keys()].filter((k) => !L.has(k))];
+    for (const id of ids) {
+      const b = B.get(id), l = L.get(id), r = R.get(id);
+      if (l && r) out.push(pick3(b, l, r, remoteNewer));
+      else if (l) {
+        if (!b || !same(l, b)) out.push(l);
+      } else if (r) {
+        if (!b || !same(r, b)) out.push(r);
+      }
+    }
+    out.push(...((remoteNewer ? remote : local) || []).filter((x) => x && !x.id));
+    return out;
+  }
+  function mergeCoins(base = {}, local = {}, remote = {}) {
+    const out = {};
+    for (const k of /* @__PURE__ */ new Set([...Object.keys(base || {}), ...Object.keys(local || {}), ...Object.keys(remote || {})])) {
+      const b = +(base || {})[k] || 0, l = +(local || {})[k] || 0, r = +(remote || {})[k] || 0;
+      out[k] = Math.max(0, b + (l - b) + (r - b));
+    }
+    return out;
+  }
+  function mergeParts(out, local, remote, base, remoteNewer, notes) {
+    const done = [.../* @__PURE__ */ new Set([...local.inboxDone || [], ...remote.inboxDone || []])];
+    if (done.length) out.inboxDone = done;
+    if (!base) return;
+    const inv = mergeItems(base.inventory, local.inventory, remote.inventory, remoteNewer);
+    if (!same(inv, out.inventory)) {
+      out.inventory = inv;
+      notes.push("inventory");
+    }
+    const coins = mergeCoins(base.currency, local.currency, remote.currency);
+    if (!same(coins, out.currency)) {
+      out.currency = coins;
+      notes.push("currency");
+    }
+    const bc = base.custom || {}, lc = local.custom || {}, rc = remote.custom || {};
+    out.custom = { ...out.custom || {} };
+    const n2 = pick3(bc.notes, lc.notes, rc.notes, remoteNewer);
+    if (!same(n2, out.custom.notes)) {
+      out.custom.notes = n2;
+      notes.push("notes");
+    }
+    const nf = {};
+    for (const k of /* @__PURE__ */ new Set([...Object.keys(bc.notesFor || {}), ...Object.keys(lc.notesFor || {}), ...Object.keys(rc.notesFor || {})])) {
+      const v = pick3((bc.notesFor || {})[k], (lc.notesFor || {})[k], (rc.notesFor || {})[k], remoteNewer);
+      if (v !== void 0 && v !== null && v !== "") nf[k] = v;
+    }
+    out.custom.notesFor = nf;
   }
   var TOP_LEVEL_PLAY = ["spells", "companions", "reminders"];
   async function syncCharacter(gh, folder, local, st = {}, device = "", knownSha, summarise = null) {
@@ -6852,7 +6913,26 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
         r = { action: "push", character: local, notes: [] };
       } else {
         cur = await gh.read(path);
+        if (cur && local.importedAs) {
+          let other = null;
+          try {
+            other = readSyncFile(cur.text).character;
+          } catch {
+            other = null;
+          }
+          if (other?.importedAs && other.importedAs !== local.importedAs) throw new SyncError(`${local.name} and ${other.name} (another player\u2019s character) would share a file in GitHub. Not synced: tell your DM.`, 409);
+        }
         r = reconcile(local, cur ? readSyncFile(cur.text) : null, cur ? cur.sha : null, st);
+        if (r.action === "merge" && st.sha && gh.blob) {
+          let base = null;
+          try {
+            const t = await gh.blob(st.sha);
+            base = t ? readSyncFile(t).character : null;
+          } catch {
+            base = null;
+          }
+          if (base) r = reconcile(local, readSyncFile(cur.text), cur.sha, st, base);
+        }
         if (r.action === "none" || r.action === "take") return { ...r, st: { sha: cur ? cur.sha : null, savedAt: r.character?.savedAt || null, hash: r.character ? contentHash(r.character) : void 0 } };
         if (r.action === "merge" && contentHash(local) === contentHash(JSON.parse(cur.text).character)) {
           const c = { ...readSyncFile(cur.text).character };
@@ -7069,8 +7149,8 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     let j;
     if (target) j = list.indexOf(target) + (after ? 1 : 0);
     else {
-      const same = list.map((x, k) => String(x.category ?? "") === String(t.category ?? "") ? k : -1).filter((k) => k >= 0);
-      j = same.length ? same[same.length - 1] + 1 : list.length;
+      const same2 = list.map((x, k) => String(x.category ?? "") === String(t.category ?? "") ? k : -1).filter((k) => k >= 0);
+      j = same2.length ? same2[same2.length - 1] + 1 : list.length;
     }
     list.splice(j, 0, t);
     return ok2(next);
@@ -7323,8 +7403,8 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     const next = clone8(p);
     const it = next.items.find((x) => x.id === itemId && !x.deleted);
     if (!it) return next;
-    const same = (h) => holder.id ? h.id === holder.id : !h.id && h.name.toLowerCase() === String(holder.name).toLowerCase();
-    it.holders = (it.holders || []).filter((h) => !same(h));
+    const same2 = (h) => holder.id ? h.id === holder.id : !h.id && h.name.toLowerCase() === String(holder.name).toLowerCase();
+    it.holders = (it.holders || []).filter((h) => !same2(h));
     if (+qty > 0) it.holders.push({ id: holder.id || null, name: holder.name, qty: +qty });
     it.at = now2();
     it.by = by;
@@ -7388,6 +7468,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     const pick = (k, id) => byId(oldDb[k], id) || byId(extraDb[k], id);
     const notes = [];
     const c = newCharacter({ id: "migrated-" + old.id, name: old.name, player: old.player || "" });
+    c.importedAs = String(old.name || "");
     c.abilities.method = "manual";
     for (const [name, v] of Object.entries(old.abilities || {})) {
       const k = AB2(name);
@@ -12115,7 +12196,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? "" : "disabled"}>Export for a player\u2026${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ""}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ""}
-    <button type="button" data-m="send" ${state.chars.length ? "" : "disabled"}>Send to a player\u2026 <span class="muted small">(${state.sync?.token ? "items, gold, a note, library entries" : "needs GitHub sync: tap to set it up"})</span></button>
+    <button type="button" data-m="send">Send to a player\u2026 <span class="muted small">(${state.sync?.token ? "items, gold, a note, library entries" : "needs GitHub sync: tap to set it up"})</span></button>
     <button type="button" data-m="libPublish" ${state.lib ? "" : "disabled"}>Publish library to GitHub <span class="muted small">(${state.sync?.token ? "encrypted, for every player" : "needs GitHub sync: tap to set it up"})</span></button>
     <button type="button" data-m="booksPw">Books password <span class="muted small">(${state.booksPwSet ? "set: locks which books players can use" : "not set"})</span></button>
     <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ""}</button>` : ""}
@@ -14268,15 +14349,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const seen = await Store.getMeta("syncLib") || {};
     const files = await listLibraries(gh, folder);
     let added = 0, nagged = false;
-    for (const c0 of [...state.chars]) {
-      const f = files.find((x) => x.id === fileId(c0.id));
-      if (!f || seen[c0.id] === f.sha) continue;
+    const boxes = [];
+    for (const c0 of [...state.chars]) for (const [fid, key2] of [[fileId(c0.id), c0.id], [codeBoxId(c0.id), c0.id + "#code"]]) {
+      const f = files.find((x) => x.id === fid);
+      if (f) boxes.push({ c0, f, key: key2 });
+    }
+    for (const { c0, f, key: key2 } of boxes) {
+      if (seen[key2] === f.sha) continue;
       const got = await gh.read(f.path);
       let inbox;
       try {
         inbox = await unpackInbox(got.text, pw);
       } catch {
-        seen[c0.id] = f.sha;
+        seen[key2] = f.sha;
         continue;
       }
       if (!inbox) {
@@ -14313,7 +14398,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         syncRun.again = true;
         state.giftQueue = [...state.giftQueue || [], ...r.applied.map((m) => ({ ...m, who: next.name }))];
       }
-      seen[c0.id] = f.sha;
+      seen[key2] = f.sha;
     }
     await Store.setMeta("syncLib", seen);
     if (state.giftQueue?.length) setTimeout(showGifts, 300);
@@ -14617,6 +14702,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function publishLibrary(file, c = CL()) {
     return updateInbox(c, (inbox) => setInboxLibrary(inbox, file.library, file.exportedAt));
   }
+  var codeBoxId = (id) => "code-" + charCode(id).replace("-", "");
   async function sendToPlayerDialog() {
     if (!state.sync?.token) {
       await ask("Sync first", "<p>Sending needs GitHub sync (Menu \u2192 Sync with GitHub).</p>");
@@ -14624,8 +14710,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     const lib = LB();
     const people = partyMembers().map((m) => ({ ...m, code: charCode(m.id) }));
-    if (!people.length) return;
-    let who = state.char ? fileId(state.char.id) : people[0].id;
+    let byCode = null;
+    let who = state.char ? fileId(state.char.id) : people[0]?.id;
     const items = [], picked = /* @__PURE__ */ new Map();
     let hits = [], libHits = [], libMode = "none", types = /* @__PURE__ */ new Set(), books = /* @__PURE__ */ new Set();
     const TYPES = [["item", "Items"], ["class", "Classes"], ["subclass", "Subclasses"], ["species", "Species"], ["background", "Backgrounds"], ["feat", "Feats"], ["spell", "Spells"], ["monster", "Stat blocks"]];
@@ -14665,7 +14751,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       "Send to a player",
       `<p class="small muted">Arrives on their sheet next time it's online and synced, once, on whichever of their devices gets it first. Locked with the party password in GitHub.</p>
     <label>To <select id="snWho">${people.map((m) => `<option value="${esc(m.id)}" ${m.id === who ? "selected" : ""}>${esc(m.name)} \xB7 ${m.code}</option>`).join("")}</select></label>
-    <label class="small">or their character code <input id="snCode" placeholder="e.g. ${people[0].code}" maxlength="7" style="width:110px;text-transform:uppercase"></label>
+    <label class="small">or their character code <input id="snCode" placeholder="e.g. ${people[0]?.code || "ABC-123"}" maxlength="7" style="width:110px;text-transform:uppercase"></label> <span id="snCodeInfo" class="small muted"></span>
     <label>Note <textarea id="snNote" rows="2" placeholder="e.g. You find a map tucked in the book"></textarea></label>
     <div class="cat">Items</div><div id="snItems"></div>
     <input id="snQ" type="search" placeholder="Find an item to give" aria-label="Find an item"><div id="snHits" class="choice"></div>
@@ -14688,11 +14774,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           el.querySelector("#snCode").addEventListener("input", (e) => {
             const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
             const m = c.length === 6 && people.find((x) => x.code.replace("-", "") === c);
+            const info = el.querySelector("#snCodeInfo");
+            byCode = null;
             if (m) {
               who = m.id;
               el.querySelector("#snWho").value = m.id;
               e.target.style.borderColor = "var(--ok)";
-            } else e.target.style.borderColor = "";
+              info.textContent = `${m.name}`;
+            } else if (c.length === 6 && /^[A-HJ-NP-Z2-9]{6}$/.test(c)) {
+              byCode = c;
+              e.target.style.borderColor = "var(--ok)";
+              info.textContent = `Code ${c.slice(0, 3)}-${c.slice(3)}: not on this device, sent by code`;
+            } else {
+              e.target.style.borderColor = "";
+              info.textContent = "";
+            }
+            el.querySelector("#snWho").disabled = !!byCode;
           });
           el.addEventListener("change", (e) => {
             if (e.target.id === "snWho") who = e.target.value;
@@ -14773,7 +14870,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       toast("Nothing to send", "warn");
       return;
     }
-    const to = people.find((m) => m.id === who);
+    const to = byCode ? { id: "code-" + byCode, name: `code ${byCode.slice(0, 3)}-${byCode.slice(3)}`, code: `${byCode.slice(0, 3)}-${byCode.slice(3)}` } : people.find((m) => m.id === who);
+    if (!to) {
+      toast("Choose who to send to, or type their character code", "warn");
+      return;
+    }
     toast("Encrypting and sending\u2026", "", 3e3);
     try {
       const ok3 = await updateInbox({ id: to.id, name: to.name }, (inbox) => addMessage(inbox, { note, gp, from: "DM", items: items.map(({ id, ...x }) => x), entries }).inbox);
@@ -14853,7 +14954,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       let fromInbox = 0;
       if (!syncOn() && state.chars.length) {
-        const mine = (await listLibraries(gh, cfg.folder)).filter((f) => state.chars.some((c) => fileId(c.id) === f.id));
+        const mine = (await listLibraries(gh, cfg.folder)).filter((f) => state.chars.some((c) => fileId(c.id) === f.id || codeBoxId(c.id) === f.id));
         if (mine.length && !pw && asking) {
           const text = (await gh.read(mine[0].path)).text;
           for (let tries = 0; tries < 4; tries++) {
@@ -15768,7 +15869,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 47;
+  var BUILD = 48;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

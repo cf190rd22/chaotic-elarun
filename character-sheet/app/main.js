@@ -130,6 +130,8 @@ async function apply(result, { snapshot } = {}) {
   const before = character && character !== state.char ? usesSnapshot(state.char, D) : null;
   if (character && character !== state.char) {
     if (snapshot) await Store.snapshot(state.char, snapshot);
+    // Quick undo: the last changes to this character, in memory (History keeps the long-term copies).
+    if (state.char && character.id === state.char.id && !state.undoing) { state.undo = [...(state.undo || []).filter((u) => u.id === character.id).slice(-29), state.char]; showUndo(); }
     state.char = character;
     await persist();
   }
@@ -144,6 +146,25 @@ async function apply(result, { snapshot } = {}) {
   }
   const lg = $('#rollLog'); if (lg && (before || events.length)) lg.innerHTML = rollLogHtml();
   await handleEvents(events);
+}
+
+/** A small ↶ Undo button for a few seconds after each change; tap again to go further back. Ctrl/Cmd+Z works too. */
+let undoTimer = null;
+function showUndo() {
+  let b = $('#undoBtn');
+  if (!b) { b = document.createElement('button'); b.id = 'undoBtn'; b.className = 'undo-btn'; b.dataset.act = 'undo'; b.title = 'Undo the last change (Ctrl+Z)'; document.body.appendChild(b); }
+  b.textContent = `↶ Undo${(state.undo || []).length > 1 ? ` (${state.undo.length})` : ''}`;
+  b.hidden = false;
+  clearTimeout(undoTimer); undoTimer = setTimeout(() => { b.hidden = true; }, 8000);
+}
+async function undoLast() {
+  const prev = (state.undo || []).pop();
+  if (!prev || !state.char || prev.id !== state.char.id) { toast('Nothing to undo'); const b = $('#undoBtn'); if (b) b.hidden = true; return; }
+  state.undoing = true;
+  try { await apply({ character: { ...prev, savedAt: state.char.savedAt }, events: [] }); } finally { state.undoing = false; }
+  addLog('use', 'Undid the last change');
+  if (state.undo.length) showUndo(); else { const b = $('#undoBtn'); if (b) b.hidden = true; }
+  toast('Undone');
 }
 
 async function handleEvents(events) {
@@ -415,6 +436,31 @@ function ovHtml(x) {
     ${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ''}
     ${x.buttons ? `<div class="ov-btns">${x.buttons}</div>` : ''}`;
 }
+/* ----- this turn: Action, Bonus Action, Reaction and movement, cleared by ⟳ Turn and End battle; your reactions at a glance ----- */
+function reactionTrigger(r) {
+  const ct = r.kind === 'spell' ? LB()?.find?.('spell', r.name)?.fields?.['Casting Time'] || '' : '';
+  const m = /\b(?:when|whenever|if)\b\s*([^.;,]+)/i.exec(/reaction/i.test(ct) ? ct : (/[^.]*\breaction\b[^.]*/i.exec(r.text || '') || [''])[0]);
+  if (!m) return '';
+  const t = m[1].trim();
+  return t.length > 64 ? t.slice(0, 61).replace(/\s+\S*$/, '') + '…' : t;
+}
+function turnHtml() {
+  const c = CL(), t = c.play?.turn || {}, max = (D.speed || 0) * (t.dash ? 2 : 1), moved = +t.moved || 0;
+  const b = (k, l, title) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" title="${title}">${t[k] ? '✓ ' : ''}${l}</button>`;
+  const rows = state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D);
+  const reacts = rows.filter((r) => r.group === 'reaction' && !r.hidden);
+  return `<div class="turn-box"><div class="tt-row">${b('action', 'Action', 'Your Action this turn: tap when used')}${b('bonus', 'Bonus', 'Your Bonus Action this turn: tap when used')}${b('reaction', 'Reaction', 'Your Reaction: comes back at the start of your turn')}
+    <span class="tt-move${moved > max ? ' over' : ''}" title="Movement used this turn"><button type="button" data-act="turnMove" data-d="-5" aria-label="5 feet less">−</button><span class="num">${moved}/${max} ft</span><button type="button" data-act="turnMove" data-d="5" aria-label="5 feet more">+</button></span>${b('dash', 'Dash', 'Dash: twice your Speed this turn')}</div>
+    <div class="tt-react"><span class="tt-l">Reactions</span>${reacts.map((r) => { const w = reactionTrigger(r); return `<button type="button" class="tt-r" data-act="aInfo" data-key="${esc(r.key)}" title="${esc(w ? 'When ' + w : r.name)}"><b>${esc(r.name)}</b>${w ? ` <span class="muted">when ${esc(w)}</span>` : ''}</button>`; }).join('')}<span class="tt-r plain" title="Everyone has this"><b>Opportunity Attack</b> <span class="muted">when a creature you can see leaves your reach</span></span></div></div>`;
+}
+async function setTurn(patch) {
+  const next = JSON.parse(JSON.stringify(CL()));
+  next.play = next.play || {};
+  next.play.turn = patch === null ? {} : { ...(next.play.turn || {}), ...patch };
+  next.stamps = { ...(next.stamps || {}), turn: new Date().toISOString() };
+  return apply({ character: next, events: [] });
+}
+
 /* ----- reminders (lib/reminders.js): yours, and the spell you concentrate on's own ----- */
 const remChip = (r, withLink = true) => `<button type="button" class="rem${r.auto ? ' auto' : ''}" data-act="remEdit" data-id="${esc(r.id || '')}" data-link="${esc(r.link || '')}" data-text="${esc(r.auto ? r.text : '')}" data-when="${esc(r.when)}" title="${esc(r.auto ? `${r.full || r.text}\n\nFrom the spell you concentrate on (gone when it ends). Tap to keep or change it.` : 'Tap to change or delete')}"><span class="rw">🔔 ${esc(r.when === 'always' ? (r.auto ? 'While it lasts' : 'Note') : RM.whenLabel(r.when))}</span>${withLink && r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</button>`;
 /** In a spell's, feature's or item's panel: its reminders and 🔔 Remind me. */
@@ -434,7 +480,6 @@ async function reminderDialog({ id = '', link = '', text = '', when = '' } = {})
   const r = own || { text, when: when || 'turn', link, until: '' };
   const conc = !!LB()?.find?.('spell', r.link || '') && /concentration/i.test(LB().find('spell', r.link).fields?.Duration || '');
   const hints = RM.hintsFrom(linkText(r.link));
-  if (conc) hints.push({ when: 'always', text: 'Concentration: when you take damage, make a CON save (DC 10 or half the damage, up to 30) or it ends.' });
   const v = await ask(own ? 'Change reminder' : '🔔 New reminder', `${r.link ? `<p class="small">About <b>${esc(r.link)}</b></p>` : ''}
     ${hints.length ? `<p class="small muted">From its text: tap one to use it, then change it as you like.</p><div class="rem-hints">${hints.map((h, i) => `<button type="button" class="rem auto" data-hint="${i}" title="${esc(h.full || h.text)}"><span class="rw">${esc(RM.whenLabel(h.when))}</span>${esc(h.text)}</button>`).join('')}</div>` : ''}
     <label>Remind me to <textarea id="rmText" rows="3" placeholder="e.g. Roll a DEX save · Bonus Action: move the sphere · Drop the Hunter’s Mark on a new target">${esc(r.text || '')}</textarea></label>
@@ -842,6 +887,7 @@ function quickStatsHtml() {
       <button data-act="endBattle" title="End battle: clears AC / Speed / Save DC adjustments, modes and Adv / Disadv"><span class="i">⚔\uFE0E</span><span class="l">Battle</span></button>
       <button data-act="dice" title="Dice roller"><span class="i">⬡</span><span class="l">Dice</span></button>
     </div>
+    ${turnHtml()}
     ${conditionsHtml(conds)}
     ${D.effects?.length ? `<ul class="fx-notes">${D.effects.map((x) => `<li>${esc(x)}</li>`).join('')}${D.attackAd && D.attackAd.x !== 'none' ? `<li><b>Your attack rolls: ${D.attackAd.x === 'adv' ? 'Advantage' : 'Disadvantage'}</b> (${esc(D.attackAd.why.join(', '))}), rolled that way</li>` : ''}</ul>` : ''}
     ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
@@ -1356,7 +1402,7 @@ function actionCardHtml(r) {
     <div class="acard-btns c-btn">${x.btns}</div></div>`;
 }
 
-const actRow = (key) => (state.actRows || []).find((r) => r.key === key);
+const actRow = (key) => (state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((r) => r.key === key);
 function rollEffect(r, i) {
   const e = r.effects[i];
   if (!e || !e.dice) return;
@@ -1947,6 +1993,7 @@ async function onClick(ev) {
     case 'newTurn': {
       const keys = A.turnModeKeys(CL());
       const r = P.newTurn(CL(), keys);
+      r.character.play = { ...(r.character.play || {}), turn: {} };
       await apply({ character: r.character, events: [] });
       const ended = r.events[0].ended;
       const rs = [...RM.remindersAt(CL(), LB(), 'turn'), ...RM.remindersAt(CL(), LB(), 'turnEnd').map((r) => ({ ...r, text: `(before you end) ${r.text}` }))];
@@ -2067,7 +2114,10 @@ async function onClick(ev) {
     case 'gold': return goldDialog(+el.dataset.d);
     case 'shortRest': return shortRestDialog();
     case 'longRest': return longRestDialog();
-    case 'endBattle': { const r = P.endBattle(CL()); return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared')); }
+    case 'endBattle': { const r = P.endBattle(CL()); r.character.play = { ...(r.character.play || {}), turn: {} }; return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared')); }
+    case 'undo': return undoLast();
+    case 'turnTick': { const k = el.dataset.k; return setTurn({ [k]: !CL().play?.turn?.[k] }); }
+    case 'turnMove': { const m = Math.max(0, (+CL().play?.turn?.moved || 0) + +el.dataset.d); return setTurn({ moved: m }); }
     case 'remAdd': return reminderDialog({ link: el.dataset.link || '' });
     case 'remEdit': return reminderDialog({ id: el.dataset.id, link: el.dataset.link, text: el.dataset.text, when: el.dataset.when });
     case 'revive': {
@@ -2445,6 +2495,8 @@ async function hpAdjustDialog() {
   await apply({ character: r, events: [] });
 }
 
+/** What a short rest would bring back, worked out on a copy before you take it. */
+const srPreview = () => { try { const ch = (P.shortRest(CL(), LB(), { endConcentration: false }).events.find((e) => e.type === 'rest') || {}).changes || []; return `<p class="small"><b>Comes back:</b> ${ch.length ? ch.map(esc).join(' · ') : '<span class="muted">nothing (no short-rest uses spent)</span>'}</p>`; } catch { return ''; } };
 const restRemHtml = (kind) => { const rs = RM.remindersAt(CL(), LB(), kind); return rs.length ? `<div class="rem-rest"><b>🔔 Reminders</b><ul>${rs.map((r) => `<li>${r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</li>`).join('')}</ul></div>` : ''; };
 const restNotesField = (kind) => `<details class="qs-fold"${(CL().restNotes || {})[kind] ? ' open' : ''}><summary><span class="grow">${kind === 'short' ? 'Short' : 'Long'} rest notes</span></summary><textarea data-act="notes" data-field="${kind}" rows="3" aria-label="${kind === 'short' ? 'Short' : 'Long'} rest notes" placeholder="Reminders shown when you finish this rest">${esc((CL().restNotes || {})[kind] || '')}</textarea></details>`;
 async function shortRestDialog() {
@@ -2453,7 +2505,7 @@ async function shortRestDialog() {
     const hd = P.hitDiceLeft(CL(), derive(CL(), LB())), dd = derive(CL(), LB());
     return `<p>HP <b>${P.currentHp(CL(), dd)}</b> / ${dd.hpMax}. Spend hit dice to heal (roll + CON ${sign(dd.mods.CON)} each).</p>
       <div class="choice">${Object.entries(hd).map(([die, h]) => `<button type="button" data-hd="${die}" ${h.left ? '' : 'disabled'}><span>Roll a d${die}</span><span class="muted">${h.left} of ${h.total} left</span></button>`).join('')}</div>
-      ${CL().play?.concentration ? `<label class="row"><input type="checkbox" id="srConc"> Stop concentrating on ${esc(CL().play.concentration.spell)}</label>` : ''}${restRemHtml('short')}${restNotesField('short')}`;
+      ${CL().play?.concentration ? `<label class="row"><input type="checkbox" id="srConc"> Stop concentrating on ${esc(CL().play.concentration.spell)}</label>` : ''}${srPreview()}${restRemHtml('short')}${restNotesField('short')}`;
   };
   const v = await ask('Short rest', body(), [{ label: 'Cancel', value: false }, { label: 'Finish short rest', value: true, kind: 'primary' }], {
     onBody: async (ev) => {
@@ -5026,6 +5078,7 @@ async function boot() {
   document.addEventListener('keydown', (ev) => {
     const pane = $('#searchPane'), open = pane && !pane.hidden;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable;
+    if (ev.key === 'z' && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !typing && !$('#dlg').open && state.char) { ev.preventDefault(); undoLast(); return; }
     if (((ev.key === 'k' && (ev.ctrlKey || ev.metaKey)) || (ev.key === '/' && !typing)) && !$('#dlg').open && state.char) { ev.preventDefault(); openSearch(); return; }
     if (!open || ev.target.id !== 'sQ') return;
     const n = (state.sres || []).length;

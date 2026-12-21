@@ -2182,6 +2182,7 @@ async function onClick(ev) {
     case 'spEdit': return spellEditDialog(+el.dataset.i);
     case 'tInfo': { const t = D.trackers.find((x) => x.key === el.dataset.key); if (!t) return; if (openSide({ kind: 'tracker', key: t.key })) return; return ask(t.label, trackerInfoHtml(t)); }
     case 'syncInfo': return syncSettingsDialog();
+    case 'reloadSheet': if (unsaved() && syncOn()) await runSync(); location.reload(); return;
     case 'party': return setPartyOpen(!document.body.classList.contains('party-open'));
     case 'partyClose': return setPartyOpen(false);
     case 'partyView': return partyView(el.dataset.rid);
@@ -2826,6 +2827,25 @@ async function deletePickDialog() {
     { onBody: (ev, finish) => { const d = ev.target.closest('[data-del]'); if (d) finish(d.dataset.del); } });
   if (v) return deleteCharacterDialog(v);
 }
+/** The single-file sheet keeps itself up to date from GitHub (tools/boot.js): which copy is running, check now, or use the file's own copy. */
+async function sheetVersionDialog() {
+  const b = window.__elarunBoot; if (!b) return;
+  const line = b.fromUpdate ? `Running <b>v${b.build}</b>, updated from GitHub (your file is v${b.fileBuild}).` : `Running <b>v${b.build}</b>, the copy inside your file.`;
+  const v = await ask('Sheet version', `<p>${line}</p><p class="small muted">When you're online the sheet looks for a newer version on GitHub and uses it the next time it opens. Your characters stay on this device whichever version runs. If a new version ever fails to start, the copy inside your file opens instead.</p>${b.pinned ? '<p class="small"><b>Updates are off on this device</b>: the copy inside your file always opens.</p>' : ''}`,
+    [{ label: 'Close', value: null }, b.pinned ? { label: 'Turn updates back on', value: 'on' } : { label: "Use my file's own copy", value: 'file' }, { label: 'Check now', value: 'check', kind: 'primary' }]);
+  if (v === 'file') return b.useFileCopy();
+  if (v === 'on') return b.useUpdates();
+  if (v !== 'check') return;
+  toast('Looking for a newer version…');
+  const r = await b.check();
+  if (r.state === 'downloaded') updateReadyToast(r.version);
+  else if (r.state === 'current') toast(`Up to date (v${r.version})${r.version > b.build ? ': that version opens next time' : ''}.`);
+  else if (r.state === 'offline') toast('Offline: it checks again when you are online.', 'warn');
+  else toast(`Couldn't check: ${r.error || 'no connection'}`, 'warn', 6000);
+}
+function updateReadyToast(version) {
+  toast(`Sheet v${+version} is ready: it opens next time. <button class="sm" data-act="reloadSheet">Use it now</button>`, '', 9000, true);
+}
 async function openMenu() {
   const v = await ask('Menu', `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} · character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ''}${spacingHtml()}<div class="menu-list">
     <button type="button" data-m="characters">Characters</button>
@@ -2848,6 +2868,7 @@ async function openMenu() {
     <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>` : ''}
     <button type="button" data-m="carry">Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'} <span class="muted small">(show weight carried on Items)</span></button>
     <button type="button" data-m="dm">DM mode: ${state.dm ? 'on' : 'off'}</button>
+    ${window.__elarunBoot ? `<button type="button" data-m="sheetVersion">Sheet version <span class="muted small">(v${window.__elarunBoot.build}${window.__elarunBoot.fromUpdate ? ', updated from GitHub' : ''})</span></button>` : ''}
     <button type="button" data-m="delete" class="danger-t" ${state.chars.length ? '' : 'disabled'}>Delete a character…</button>
     </div>
     <div class="cat">Font size</div>
@@ -2885,6 +2906,7 @@ async function openMenu() {
   if (v === 'dm') return setDmMode(!state.dm);
   if (v === 'carry') { lsSet('carry', !lsGet('carry', false)); render(); toast(`Carrying capacity ${lsGet('carry', false) ? 'shown on Items' : 'hidden'}`); return; }
   if (v === 'sync') return syncSettingsDialog();
+  if (v === 'sheetVersion') return sheetVersionDialog();
   if (v === 'pullAll') { const r = await runSync({ pullAll: true, quiet: false }); if (r) toast(`Players: ${state.chars.length} on this device${r.added.length ? `, new: ${r.added.join(', ')}` : ''}${r.taken.length ? `, updated: ${r.taken.join(', ')}` : ''}`, '', 5000); return; }
 }
 
@@ -3050,6 +3072,7 @@ async function saveNow() {
   const v = await ask('Sync isn’t on', `<p>This device doesn’t sync yet. The file your DM sends with sync switched on turns it on (Menu → Open a file), or set it up yourself.</p><p class="small muted">Backup saves a file of ${esc(state.char?.name || 'this character')} you can open on any device.</p>`,
     [{ label: 'Cancel', value: null }, { label: 'Backup instead', value: 'bk' }, { label: 'Set up sync', value: 'sync', kind: 'primary' }]);
   if (v === 'sync') return syncSettingsDialog();
+  if (v === 'sheetVersion') return sheetVersionDialog();
   if (v !== 'bk') return;
   exportCharacter();
   toast(syncOn() ? 'Offline: downloaded a copy. It syncs when you’re back online.' : 'Downloaded a copy of this character. Import it on any device. (Turn on GitHub sync in the Menu to skip this.)', '', 6000);
@@ -5317,6 +5340,8 @@ async function boot() {
   addEventListener('offline', renderSaveState);
   for (const q of ['(min-width: 760px)', '(min-width: 1180px)']) matchMedia(q).addEventListener?.('change', () => render());
   render();
+  window.__elarunBoot?.ready?.();   // the single-file start-up: this version works
+  addEventListener('elarun-update', (e) => updateReadyToast(e.detail?.version));
   startSyncLoop();
   setTimeout(() => backupReminder('open'), 4000);
   // Offline copy of the sheet itself (characters are already kept on the device).

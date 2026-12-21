@@ -976,8 +976,8 @@ button.sm { min-height: 30px; padding: 3px 10px; font-size: 13px; }
 .split { display: none; position: absolute; top: 0; bottom: 0; width: 12px; cursor: col-resize; touch-action: none; z-index: 6; }
 .split::after { content: ''; position: absolute; top: 0; bottom: 0; left: 5px; width: 2px; border-radius: 1px; background: transparent; transition: background .12s; }
 .split:hover::after, .split.drag::after { background: var(--accent); }
-.c-stats > .split { right: -11px; }
-.c-trackers > .split { left: -11px; }
+.c-stats > .split { right: 0; }
+.c-trackers > .split { left: 0; }
 .detail > .split { left: -6px; display: block; }
 @media (min-width: 760px) { .c-stats > .split { display: block; } }
 @media (min-width: 1180px) { .c-trackers > .split { display: block; } }
@@ -1568,6 +1568,9 @@ details.opt-chosen { border-color: var(--accent) !important; }
 .battle-dock.min .dk-ticks .tt{min-height:28px;padding:1px 4px;font-size:12px}
 .dk-n{font-size:12px;white-space:nowrap}
 .dk-min{min-width:32px}
+.battle-dock.min .dk-head{flex-wrap:wrap;row-gap:4px}
+.battle-dock.min .dk-q{min-height:28px;padding:1px 8px;font-size:12px;white-space:nowrap}
+.battle-dock.min .dk-head .grow{display:none}
 .dk-sec{display:flex;flex-wrap:wrap;gap:4px;align-items:baseline}
 .dk-l{flex-basis:100%;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .dk-row{display:flex;gap:4px;align-items:center;width:100%}
@@ -1685,3 +1688,15 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
 .me-row label.me-only input { flex: 1; min-width: 0; }
 .lv-btns { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; flex: none; }
 .lv-btns button { white-space: nowrap; }
+/* Columns never scroll sideways (a flick on a tablet moved the whole stats column). */
+.col.c-stats, .col.c-trackers { overflow-x: hidden; overscroll-behavior-x: none; }
+
+/* Battle bar: a chip per stat block with you (quick look). */
+.dk-sbs{gap:6px}
+.cchip.dk-sb{color:var(--text);border-color:var(--accent-border,#4a6ad0)}
+.dk-sbn{font-weight:500;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.to-top{position:fixed;z-index:58;width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;border:1px solid var(--border);background:var(--panel-2);color:inherit;font-size:20px;font-weight:700;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.35);opacity:.92}
+.to-top[hidden]{display:none}
+.battle-dock.min .dk-ticks .tt{min-width:0;padding:1px 3px}
+.battle-dock.min .dk-ticks{min-width:0}
+@media (max-width:440px){.battle-dock.min .dk-qt{display:none}.battle-dock.min .dk-head{gap:4px}.battle-dock.min .dk-q{padding:1px 6px;min-width:30px}}

@@ -478,16 +478,17 @@ function battleDockHtml() {
   const list = (rs) => rs.map((r) => remChip(r)).join('');
   // Companions, familiars and summons out with you: when they act and what they can do (2024 rules), tap to open.
   const comps = (c.companions || []).filter((x) => x.active && x.kind !== 'form').map((x) => { try { return C.companionView(c, LB(), D, x); } catch { return null; } }).filter(Boolean);
-  const HOW = { companion: 'acts on your turn (a Primal Companion Dodges unless you use a Bonus Action to command it)', familiar: 'rolls its own Initiative and can’t attack: it can Help, or deliver your touch spells', summon: 'takes its turn right after yours: give it a command, or it Dodges' };
-  const compRows = comps.map((v) => { const acts = (v.block?.sections || []).filter((x) => /^(actions|bonus actions)$/i.test(x.heading)).flatMap((x) => x.items.map((i) => i.name)).filter((n) => !/^multiattack/i.test(n)).slice(0, v.comp.kind === 'familiar' ? 0 : 3);
-    return `<button type="button" class="rem dk-comp" data-act="tab" data-tab="sb" title="Open on the SB page"><span class="rw">🐾 ${esc(C.KINDS[v.comp.kind] || 'Companion')}</span><b>${esc(v.name)}</b> ${HOW[v.comp.kind] || HOW.summon}${acts.length ? ` · <span class="muted">${esc(acts.join(', '))}</span>` : ''}</button>`; }).join('');
-  const nRem = start.length + end.length + conds.filter((n) => cs[n]).length + comps.length;
-  const head = `<div class="dk-head"><span class="dk-t">⚔ Round ${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
-    ${min ? '' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
+  // A chip per stat block out with you (as the condition chips): tap for a quick look at it.
+  const compRows = comps.map((v) => { const b = v.block || {}, ac = b.acValue ?? b.ac;
+    return `<button type="button" class="cchip dk-sb" data-act="dkComp" data-id="${esc(v.comp.id)}" title="Quick look at ${esc(v.name)}">🐾 ${esc(v.name)}${ac != null && ac !== '' ? ` <span class="dk-sbn">AC ${esc(ac)}</span>` : ''}${v.hpMax != null ? ` <span class="dk-sbn">HP ${v.hp ?? v.hpMax}/${v.hpMax}</span>` : ''}</button>`; }).join('');
+  const nRem = start.length + end.length + conds.filter((n) => cs[n]).length;
+  const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
+    ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
   if (min) return head;
   return `${head}<div class="dk-ticks">${ticks}</div>
-    <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || (compRows ? '' : '<span class="small muted">Nothing</span>')}${compRows}</div>
+    ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ''}
+    <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || '<span class="small muted">Nothing</span>'}</div>
     <div class="dk-sec"><div class="dk-l">End of your turn</div>${list(end)}${condRows}${!end.length && !condRows ? '<span class="small muted">Nothing</span>' : ''}</div>
     ${all.length ? `<div class="dk-sec"><div class="dk-l">All battle</div>${list(all)}</div>` : ''}
     <button type="button" class="rem add" data-act="remAdd" data-when="turn">+ 🔔 Reminder</button>`;
@@ -500,6 +501,48 @@ function renderDock() {
   if (!el) { el = document.createElement('div'); el.id = 'battleDock'; el.className = 'battle-dock'; document.body.appendChild(el); }
   el.classList.toggle('min', !!lsGet('dockMin', false));
   el.innerHTML = battleDockHtml();
+}
+/* ----- Back to top: a ↑ at the bottom-left of whichever block you scrolled (the page on a phone, a column on a
+   tablet or computer), once you're a screen or so down. */
+function setupToTop() {
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'to-top'; btn.hidden = true; btn.textContent = '↑'; btn.setAttribute('aria-label', 'Back to the top');
+  document.body.appendChild(btn);
+  let target = null;
+  const place = () => {
+    if (!target) { btn.hidden = true; return; }
+    const win = target === window, st = win ? window.scrollY : target.scrollTop;
+    if (st < 400) { btn.hidden = true; return; }
+    const r = win ? { left: 0, bottom: innerHeight } : target.getBoundingClientRect();
+    const dock = $('#battleDock'), dt = dock ? dock.getBoundingClientRect().top : innerHeight;
+    const floor = Math.min(r.bottom, innerHeight - (window.innerWidth < 900 || win ? 62 : 0), dt);
+    btn.style.left = Math.max(8, r.left + 10) + 'px';
+    btn.style.top = Math.max(60, floor - 52) + 'px';
+    btn.hidden = false;
+  };
+  document.addEventListener('scroll', (e) => {
+    const t = e.target === document || e.target === document.documentElement ? window : e.target;
+    if (t !== window && !(t.matches && t.matches('.main > .col'))) return;
+    target = t; place();
+  }, { capture: true, passive: true });
+  window.addEventListener('resize', place);
+  btn.addEventListener('click', () => { const t = target; btn.hidden = true; if (t) (t === window ? window : t).scrollTo({ top: 0, behavior: 'smooth' }); });
+}
+/** The battle bar's quick look at a companion, familiar or summon: when it acts (2024 rules, by kind), then its stat block. */
+function compTurnNote(v) {
+  const k = v.comp.kind, from = fold([v.comp.ref?.feature, v.comp.ref?.entryName, v.comp.spell].filter(Boolean).join(' '));
+  if (k === 'familiar') return 'A familiar rolls its own Initiative and acts on its own turn. It can’t attack, but can take other actions; it can deliver your touch spells.';
+  if (/primal companion/.test(from)) return 'Primal Companion: it acts during your turn and takes the Dodge action unless you take a Bonus Action to command it to take another action.';
+  if (k === 'summon') return 'Summoned by a spell: it usually shares your Initiative count and takes its turn right after yours, obeying your commands. See the spell for the details.';
+  return 'How and when it acts is set by the feature or spell it comes from: check that text.';
+}
+async function compQuickLook(id) {
+  const comp = (CL().companions || []).find((x) => x.id === id); if (!comp) return;
+  let v; try { v = sbEdited(C.companionView(CL(), LB(), D, comp)); } catch { return; }
+  const b = v.block || {}, ac = b.acValue ?? b.ac;
+  const stats = [ac != null && ac !== '' ? `<b>AC</b> ${esc(ac)}` : '', v.hpMax != null ? `<b>HP</b> ${v.hp ?? v.hpMax}/${v.hpMax}` : b.hp ? `<b>HP</b> ${esc(b.hp)}` : '', b.speed ? `<b>Speed</b> ${esc(b.speed)}` : ''].filter(Boolean).join(' · ');
+  await ask(`${v.name}`, `<p class="small muted">${esc(C.KINDS[comp.kind] || 'Companion')}${comp.spell ? ' · ' + esc(comp.spell) : ''}</p>${stats ? `<p>${stats}</p>` : ''}<p class="small">${esc(compTurnNote(v))}</p>${v.missing ? '<p class="banner">Its stat block isn’t in your library.</p>' : compBlockHtml(v)}`,
+    [{ label: 'Open on the SB page', value: 'sb' }, { label: 'Close', value: null, kind: 'primary' }]).then((r) => { if (r === 'sb') { state.tab = 'sb'; render(); } });
 }
 async function setPlay(patch, keys) {
   const next = JSON.parse(JSON.stringify(CL()));
@@ -1522,9 +1565,20 @@ function actionCells(r) {
   // No icon before the name: the group headings (Weapons, Items, Spells...) already say what each row is.
   const icon = '';
   const ga = r.kind === 'weapon' && r.attackKey ? D.attacks.find((x) => x.key === r.attackKey) : null, grip = ga?.gripChoice ? gripBtn(ga) : '';
-  const name = `${icon}<span class="nm">${esc(r.name)}</span> ${r.kind === 'spell' ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : ''}${tags}${uses}${grip}`;
+  const rar = r.kind === 'item' || r.kind === 'weapon' ? itemRarClass(r.itemId || r.attackKey) : '';
+  const name = `${icon}<span class="nm${rar ? ' ' + rar : ''}">${esc(r.name)}</span> ${r.kind === 'spell' ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : ''}${tags}${uses}${grip}`;
   const pins = `<button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" title="${r.starred ? 'Unstar' : 'Star: list first'}">★</button><button class="qpin" data-act="aQuick" data-key="${k}" aria-pressed="${!!r.quick}" title="${r.quick ? 'Remove from Quick ref' : 'Add to Quick ref'}"><i></i></button>`;
   return { k, hit, eff, btns, name, pins };
+}
+/** An item's rarity as a class name (rar-veryrare): set by hand first, else from the database. '' when it has none. */
+let rarMemo = { lib: null, t: null };
+function itemRarClass(itemId) {
+  const it = itemId && (CL()?.inventory || []).find((x) => x.id === itemId);
+  if (!it) return '';
+  const lib = LB(); if (rarMemo.lib !== lib) rarMemo = { lib, t: Q.equipmentTables(lib) };
+  const r = Q.resolveItem(lib, rarMemo.t, it);
+  const k = String(it.rarity || r.magic?.rarity || '').toLowerCase().replace(/varies.*/, '').replace(/[^a-z]/g, '');
+  return k ? 'rar-' + k : '';
 }
 function actionRowHtml(r, hide = new Set()) {
   const x = actionCells(r);
@@ -2138,7 +2192,7 @@ function featuresHtml() {
   const feats = (c.feats || []).map((f) => {
     const e = resolve(c, state.lib, 'feat', f.name).entry || resolve(c, state.lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry;
     const hand = String(f.origin || '').startsWith('manual:');
-    return { name: f.name + (e || f.text ? '' : ' (not in database)'), level: f.levelIndex != null ? f.levelIndex + 1 : null, src: hand ? 'By hand' : f.origin ? cap1(f.origin) : f.from || 'Feat', remove: hand && !c.locked ? f.name : '',
+    return { name: f.name + (e || f.text ? '' : ' (not in database)'), level: f.levelIndex != null ? f.levelIndex + 1 : null, src: hand ? 'By hand' : f.origin ? cap1(f.origin) : f.from || 'Feat', remove: !c.locked ? f.name : '',
       text: e ? [e.text, ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join('\n') : f.text ? `${f.name}. ${f.text}` : '' };
   });
   blocks.push(section('Feats', rows('Feats', 'Feat', feats), 'feats', c.locked ? '' : '<button class="sm" data-act="ftAdd">+ Add</button>'));
@@ -2352,6 +2406,7 @@ async function onClick(ev) {
     case 'turnTick': { const k = el.dataset.k; return setTurn({ [k]: !CL().play?.turn?.[k] }); }
     case 'dockMin': lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
     case 'dockTurn': return nextTurn();
+    case 'dkComp': return compQuickLook(el.dataset.id);
     case 'condSaveSet': return condSaveSet(el.dataset.name);
     case 'condSave': return condSave(el.dataset.name);
     case 'remAdd': return reminderDialog({ link: el.dataset.link || '', when: el.dataset.when || '' });
@@ -2426,10 +2481,19 @@ async function onClick(ev) {
     case 'ftOpt': state.side = null; renderSide(); return changeFeatureOption(el.dataset.f, el.dataset.t, el.dataset.cls);
     case 'ftRemove': {
       const n = el.dataset.name;
-      if (await ask(`Remove ${n}?`, `<p>Takes away ${esc(n)} and what it gave: ability increases, proficiencies, spells and its uses.</p>`, [{ label: 'Cancel', value: null }, { label: 'Remove', value: 'ok', kind: 'danger' }]) !== 'ok') return;
+      const f = (CL().feats || []).find((x) => x.name === n);
+      if (!f) return;
+      const hand = String(f.origin || '').startsWith('manual:');
+      const where = f.levelIndex != null ? `the feat choice at level ${f.levelIndex + 1} opens again, so you can pick another feat or the ability increase`
+        : f.origin === 'background' ? 'your background’s feat choice opens again, so you can pick another' : '';
+      if (await ask(`Remove ${n}?`, `<p>Takes away ${esc(n)} and what it gave: ability increases, spells and its uses${hand ? ' and proficiencies' : ''}.${where ? ` Then ${where}.` : ''}</p>${hand ? '' : '<p class="small muted">Proficiencies it gave stay, as they may come from elsewhere too: change them in Proficiencies if needed.</p>'}<p class="small muted">Undo brings it back.</p>`, [{ label: 'Cancel', value: null }, { label: 'Remove', value: 'ok', kind: 'danger' }]) !== 'ok') return;
       state.side = null;
-      await apply({ character: B.removeHandFeat(CL(), n) }, { snapshot: `Before removing ${n}` });
-      return toast(`Removed ${n}`);
+      if (hand) { await apply({ character: B.removeHandFeat(CL(), n) }, { snapshot: `Before removing ${n}` }); return toast(`Removed ${n}`); }
+      const r = L.removeFeat(CL(), LB(), n);
+      await apply({ character: r.character }, { snapshot: `Before removing ${n}` });
+      toast(`Removed ${n}`);
+      if (r.reopened) await resolvePending(r.reopened);
+      return;
     }
     case 'logF': state.logF = el.dataset.k; return render();
     case 'skInfo': state.skInfo = !state.skInfo; return render();
@@ -3822,12 +3886,12 @@ function gearHtml() {
     ].filter(Boolean);
     const potion = r.magic && I.potionHealing(lib, it);
     // As the old sheet: name in its rarity colour (▲ needs attunement), its type and rarity under it, then TYPE and EFFECT.
-    const rar = String(r.magic?.rarity || it.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '');
+    const rar = String(it.rarity || r.magic?.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '');
     const type = it.base || r.rec?.name || r.magic?.type || it.type || { weapon: 'Weapon', armor: 'Armour', shield: 'Shield', gear: 'Gear', magic: 'Magic item' }[r.kind] || 'Gear';
     const effect = r.kind === 'weapon' && r.rec ? `${r.rec.damage}${r.bonus ? plus(r.bonus) : ''} ${r.rec.damageType}` : r.kind === 'armor' && r.rec ? `AC ${r.rec.base + (r.bonus || 0)}${r.rec.dexCap ? ' + Dex' + (Number.isFinite(r.rec.dexCap) ? ` (max ${r.rec.dexCap})` : '') : ''}` : r.kind === 'shield' ? `+${(r.rec?.base || 2) + (r.bonus || 0)} AC` : potion ? `Heals ${potion}` : '—';
     const sub = [r.magic?.type && type !== r.magic.type ? r.magic.type : r.rec?.category ? `${r.rec.category}${r.kind === 'weapon' ? (r.rec.ranged ? ' ranged' : ' melee') : ''}` : '', charge ? `${charge.left}/${charge.max} charges` : ''].filter(Boolean).join(' · ');
     return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? 'on' : ''}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? ' sel' : ''}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? '✓' : ''}</button>` : true ? `<button class="it-sq${it.equipped ? ' on' : ''}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? 'Equipped: tap to unequip' : 'Tap to equip'}"></button>` : '<span class="it-sq none"></span>'}
-      <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(r.magic?.rarity || it.rarity) ? ` <span class="rar rar-${rar}">${esc(r.magic?.rarity || it.rarity)}</span>` : ''}</span></span>
+      <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar rar-${rar}">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
       <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
       <div class="row wrap">
@@ -3839,7 +3903,7 @@ function gearHtml() {
   };
   // As the old sheet: rarest first (artifact, legendary ... common, then plain gear), then A-Z.
   const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
-  const rank = ({ it, r }) => RANK[String(r.magic?.rarity || it.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '')] || 0;
+  const rank = ({ it, r }) => RANK[String(it.rarity || r.magic?.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '')] || 0;
   const sorted = [...items].sort((a, b) => rank(b) - rank(a) || a.it.name.localeCompare(b.it.name));
   const att = D.attune, carry = D.carry;
   // Carrying capacity only if the table uses it (Menu); the attunement count lives in the attunement box.
@@ -3854,7 +3918,7 @@ function gearHtml() {
   const needs = items.filter((x) => x.r.needsAttunement), on = needs.filter((x) => x.it.attuned), off = needs.filter((x) => !x.it.attuned);
   const full = on.length >= att.limit;
   // As the old sheet: one box, the slots as tiles along the top, then every item that needs attuning, in rarity colours.
-  const rarCls = ({ it, r }) => 'rar-' + (String(r.magic?.rarity || it.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '') || 'none');
+  const rarCls = ({ it, r }) => 'rar-' + (String(it.rarity || r.magic?.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '') || 'none');
   const attType = ({ it, r }) => r.magic?.type || it.type || it.base || r.rec?.name || 'Wondrous item';
   const empty = Math.max(0, att.limit - on.length);
   const tile = (x) => `<button class="att-tile" data-act="attOpen" data-id="${esc(x.it.id)}"><b class="${rarCls(x)}">${esc(x.it.name)}</b><span>${esc(attType(x))}</span></button>`;
@@ -3882,7 +3946,7 @@ const holderName = (h) => (h.id && partyMembers().find((m) => m.id === h.id)?.na
 async function saveParty(p) { state.party = p; await Store.setMeta('party', p); render(); scheduleSync(); }
 function partyInvHtml() {
   const lib = LB(), tables = Q.equipmentTables(lib), items = PI.liveItems(state.party);
-  const rarOf = (it) => { const r = Q.resolveItem(lib, tables, { name: it.name, entry: it.entry }); return String(r.magic?.rarity || it.rarity || ''); };
+  const rarOf = (it) => { const r = Q.resolveItem(lib, tables, { name: it.name, entry: it.entry }); return String(it.rarity || r.magic?.rarity || ''); };
   const rk = (x) => String(x).toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '');
   const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
   const sorted = [...items].sort((a, b) => (RANK[rk(rarOf(b))] || 0) - (RANK[rk(rarOf(a))] || 0) || a.name.localeCompare(b.name));
@@ -5526,6 +5590,7 @@ async function boot() {
   state.char = state.chars.find((c) => c.id === last) || state.chars[0] || null;
   state.savedAt = state.char?.savedAt || null;
   document.addEventListener('click', onClick);
+  setupToTop();
   document.addEventListener('pointerdown', onOutside, true);
   document.addEventListener('pointerdown', onSplitDown);
   document.addEventListener('pointerdown', onColDown);

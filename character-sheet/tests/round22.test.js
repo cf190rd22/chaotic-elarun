@@ -1,0 +1,54 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createLibrary } from '../lib/library.js';
+import { skillChoices, removeFeat, chooseSubclass, requestSubclass } from '../lib/levelup.js';
+
+const lib = createLibrary({ entries: [
+  { id: 1, type: 'class', name: 'Fighter', source: 'Player’s Handbook', fields: { 'Hit Point Die': 'D10', 'Skill Proficiencies': 'Choose 2: Acrobatics, Animal Handling, Athletics, History, Insight, Intimidation, Persuasion, Perception, or Survival' }, sections: [{ name: 'Fighter Class Features', items: [{ name: 'Fighter Subclass', level: 3, text: 'You gain a Fighter subclass of your choice.' }, { name: 'Ability Score Improvement', level: 4, text: 'You gain the Ability Score Improvement feat or another feat of your choice.' }] }] },
+  { id: 2, type: 'subclass', name: 'Battle Master', source: 'Player’s Handbook', fields: { Class: 'Fighter' }, sections: [{ name: 'Features', items: [{ name: 'Student of War', level: 3, text: 'You gain proficiency with one type of Artisan’s Tools of your choice, and you gain proficiency in one skill of your choice from the skills available to Fighters at level 1.' }] }] },
+  { id: 3, type: 'feat', name: 'Alert', source: 'Player’s Handbook', fields: { Category: 'Origin Feat' }, text: 'Initiative Proficiency.' },
+  { id: 4, type: 'feat', name: 'Actor', source: 'Player’s Handbook', fields: { Category: 'General Feat' }, text: 'Ability Score Increase. Increase your Charisma score by 1.' },
+] });
+
+test('skill choices in class and subclass features are read, with their lists', () => {
+  assert.deepEqual(skillChoices('You also gain proficiency in one of the following skills of your choice: Animal Handling, Nature, or Survival.').map((x) => [x.count, x.from]), [[1, ['Animal Handling', 'Nature', 'Survival']]]);
+  assert.equal(skillChoices('You gain proficiency with three skills of your choice.')[0].count, 3);
+  assert.deepEqual(skillChoices('You gain proficiency in two skills of your choice from the following list: Deception, History, or Stealth.')[0].from, ['Deception', 'History', 'Stealth']);
+  assert.deepEqual(skillChoices('You gain proficiency in the Arcana skill or one skill of your choice from the skills available to Clerics at level 1.', () => ['Insight', 'Religion'])[0].from, ['Arcana', 'Insight', 'Religion']);
+  // Only if you already have one: not a free choice. Nor a bonus to checks ("Arcana or Nature" checks get it both).
+  assert.equal(skillChoices('You gain proficiency in the Arcana and Nature skills. If you already have one of these proficiencies, you instead gain proficiency in a different skill of your choice.').length, 0);
+  assert.equal(skillChoices('Your mystical connection to nature gives you a bonus to your Intelligence (Arcana or Nature) checks.').length, 0);
+  assert.equal(skillChoices('The commoner has proficiency in one skill of the DM’s choice.').length, 0);
+});
+
+const fighter = (n) => ({ id: 'f', name: 'Bo', levels: Array.from({ length: n }, () => ({ cls: 'Fighter', hp: { method: 'avg' }, choices: {} })), subclasses: {},
+  abilities: { base: { STR: 15, DEX: 14, CON: 13, INT: 10, WIS: 12, CHA: 8 }, bonuses: [] }, proficiencies: { skills: {}, saves: [], tools: [], armor: [], weapons: [], languages: [] }, spells: [], trackers: [], feats: [], pending: [], origins: {} });
+
+test('choosing Battle Master asks for its skill, from the Fighter list', () => {
+  const c = requestSubclass(fighter(3), lib, 'Fighter');
+  const ch = c.character || c;
+  const p = (ch.pending || []).find((x) => x.kind === 'subclass');
+  const r = chooseSubclass(ch, lib, p.id, 'Battle Master');
+  const sk = r.pending.find((x) => x.kind === 'skills');
+  assert.ok(sk, 'a skill choice');
+  assert.equal(sk.count, 1);
+  assert.ok(sk.from.includes('Athletics') && !sk.from.includes('Arcana'));
+});
+
+test('remove any feat: a level feat goes with its increases and the choice opens again', () => {
+  const c = fighter(4);
+  c.feats = [{ name: 'Actor', levelIndex: 3, from: 'Fighter 4' }, { name: 'Alert', origin: 'background', from: 'Soldier' }, { name: 'Lucky' }];
+  c.abilities.bonuses = [{ ab: 'CHA', value: 1, source: 'Actor', levelIndex: 3 }, { ab: 'STR', value: 2, source: 'Soldier', origin: 'background' }];
+  c.levels[3].choices.feats = ['Actor'];
+  const r = removeFeat(c, lib, 'Actor');
+  assert.deepEqual(r.character.feats.map((f) => f.name), ['Alert', 'Lucky']);
+  assert.deepEqual(r.character.abilities.bonuses.map((b) => b.ab), ['STR']);
+  const p = r.character.pending.find((x) => x.id === r.reopened);
+  assert.equal(p.kind, 'feat'); assert.equal(p.levelIndex, 3);
+  const b = removeFeat(r.character, lib, 'Alert');
+  assert.equal(b.character.pending.find((x) => x.id === b.reopened).origin, 'background');
+  assert.deepEqual(b.character.abilities.bonuses.map((x) => x.ab), ['STR'], 'background increases stay');
+  const o = removeFeat(b.character, lib, 'Lucky');   // from the old sheet: just goes
+  assert.equal(o.reopened, null);
+  assert.equal(o.character.feats.length, 0);
+});

@@ -208,6 +208,9 @@ export function featChoices(entry, takenAs = '') {
     } else if (/proficiency in any combination of (\w+) skills or tools/i.test(line)) {
       const k = num(/combination of (\w+)/i.exec(line)[1]) || 3;
       out.push({ kind: 'skills', title: `${entry.name}: ${k} skills or tools`, feature: entry.name, text: entry.text, count: k, from: Object.keys(SKILLS), tools: true });
+    } else if (/proficiency in (one|two|three) of the following skills of your choice/i.test(line) && skillChoices(line).length) {
+      const sc = skillChoices(line)[0];
+      out.push({ kind: 'skills', title: `${entry.name}: ${sc.count} skill${sc.count > 1 ? 's' : ''}`, feature: entry.name, text: entry.text, count: sc.count, from: sc.from });
     } else if (/proficiency in (one|two|three) skills? of your choice/i.test(line)) {
       const k = num(/proficiency in (\w+) skill/i.exec(line)[1]) || 1;
       out.push({ kind: 'skills', title: `${entry.name}: ${k} skill${k > 1 ? 's' : ''}`, feature: entry.name, text: entry.text, count: k, from: Object.keys(SKILLS) });
@@ -455,6 +458,36 @@ const SPELL_COLUMN = /^(cantrips( known)?|prepared spells|spells known)$/i;
 const NOT_TRACKER = /^(magic items|rage damage|sneak attack|martial arts|unarmored movement|bardic die|slot level|spell slots)$/i;
 
 /** The choices a level gives. `before` and `after` are derived sheets around the level. */
+/**
+ * Skill proficiency a class or subclass feature lets you choose: "proficiency in one of the following skills of your
+ * choice: Animal Handling, Nature, or Survival", "two skills of your choice from the following list: …", "one skill of
+ * your choice from the skills available to Fighters at level 1", "the Arcana skill or one skill of your choice from …".
+ * Returns [{ count, from, sentence }] (none for choices made each time, or the DM's).
+ */
+export function skillChoices(text, classSkills = () => null) {
+  const out = [];
+  for (const s of String(text || '').split(/(?<=[.!?])\s+|\n/)) {
+    if (!/proficiency/i.test(s) || !/of your choice/i.test(s) || /DM[’']s choice/i.test(s)) continue;
+    if (/^\s*(whenever|each time|when you|while)/i.test(s)) continue;
+    // Only if you already have a skill ("you instead gain…", "or if you already have it"): not a free choice.
+    if (/\binstead\b|if you already have/i.test(s)) continue;
+    const m = /\b(one|two|three)\s+(?:of the following\s+)?skills?\b/i.exec(s);
+    if (!m) continue;
+    const after = s.slice(m.index);
+    const listed = /:\s*(.+)$/.exec(after);
+    let from = listed ? Object.keys(SKILLS).filter((k) => new RegExp('\\b' + k + '\\b', 'i').test(listed[1])) : [];
+    if (!from.length) {
+      const cm = /skills available to (\w+?)s? at level 1|from the (\w+?)[’']s? skill list/i.exec(after);
+      from = (cm && classSkills(cm[1] || cm[2])) || Object.keys(SKILLS);
+    }
+    // "the Arcana skill or one skill of your choice", "the Performance skill, or if you already have it, …"
+    const named = /proficiency in the ([A-Z][a-z]+(?: [A-Z][a-z]+)?) skill/.exec(s.slice(0, m.index));
+    if (named && SKILLS[named[1]] && !from.includes(named[1])) from = [named[1], ...from];
+    out.push({ count: num(m[1]) || 1, from, sentence: s.trim() });
+  }
+  return out;
+}
+
 export function choicesForLevel(c, lib, i, before, after) {
   const cls = c.levels[i].cls, lvl = classLevelAt(c, i);
   const ce = resolve(c, lib, 'class', cls).entry;
@@ -543,6 +576,21 @@ export function choicesForLevel(c, lib, i, before, after) {
       const anyOf = m[1] || !named.length ? Object.keys(SKILLS) : named;
       const n = num(m[2]) || 2;
       out.push({ ...base, kind: 'skills', title: `${cls} skill proficiencies: choose ${n}`, feature: 'Skill Proficiencies', text: txt, count: n, from: anyOf });
+    }
+  }
+  // Skills a feature at this level lets you choose (subclass and class features; a feature with options to pick
+  // from asks inside its option instead).
+  const classSkills = (name) => {
+    const e = resolve(c, lib, 'class', String(name).replace(/s$/, '')).entry || resolve(c, lib, 'class', name).entry;
+    const t = e?.fields?.['Skill Proficiencies'] || e?.fields?.Skills || '';
+    const l = Object.keys(SKILLS).filter((k) => new RegExp('\\b' + k + '\\b', 'i').test(t));
+    return l.length ? l : null;
+  };
+  for (const f of feats) {
+    if (inlineOptions(f.text)) continue;
+    if (out.some((p) => p.kind === 'skills' && p.feature === f.name)) continue;
+    for (const sc of skillChoices(f.text, classSkills)) {
+      out.push({ ...base, kind: 'skills', featureSkill: true, title: `${f.name}: ${sc.count} skill${sc.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, count: sc.count, from: sc.from });
     }
   }
   return out.map((p) => ({ id: newId(), ...p }));
@@ -869,7 +917,7 @@ export function chooseSubclass(c, lib, id, name) {
     const sub = resolve(next, lib, 'subclass', name).entry;
     if (!(sub?.sections || []).some((s) => (s.items || []).some((it) => +it.level === lvl))) continue;
     const nosub = clone(next); delete nosub.subclasses[p.cls];
-    const found = choicesForLevel(next, lib, i, derive(nosub, lib), after).filter((x) => !['spells', 'skills'].includes(x.kind) && !(next.pending || []).some((q) => q.levelIndex === i && q.kind === x.kind && q.feature === x.feature))
+    const found = choicesForLevel(next, lib, i, derive(nosub, lib), after).filter((x) => !(x.kind === 'spells' || (x.kind === 'skills' && !x.featureSkill)) && !(next.pending || []).some((q) => q.levelIndex === i && q.kind === x.kind && q.feature === x.feature))
       .filter((x) => (sub.sections || []).some((s) => (s.items || []).some((it) => it.name === x.feature)));
     extra.push(...found);
   }
@@ -1131,4 +1179,40 @@ export function multiclassCheck(c, lib, d, cls) {
     if (!ok) problems.push(`${k} needs ${txt} 13+`);
   }
   return { ok: !problems.length, problems };
+}
+
+/**
+ * Take away any feat (from a level, your background, an old-sheet import, or added by hand): the feat, the ability
+ * increases it gave, its spells, uses and waiting choices. A feat chosen at a level or for a background leaves that
+ * choice open again, so another can be picked. Proficiencies it gave stay (they may come from elsewhere too): the
+ * caller says so. Returns { character, reopened: pending id or null }.
+ */
+export function removeFeat(c, lib, name) {
+  const f = (c.feats || []).find((x) => x.name === name);
+  if (!f) return { character: c, reopened: null };
+  const next = clone(c);
+  const same = (x) => x && (x.source === name || x.from === name || x.link === name || x.feature === name);
+  const tagOk = (x) => f.levelIndex != null ? x.levelIndex === f.levelIndex : f.origin ? x.origin === f.origin : true;
+  next.feats = next.feats.filter((x) => x !== next.feats.find((y) => y.name === name));
+  next.abilities.bonuses = (next.abilities.bonuses || []).filter((b) => !(b.source === name && tagOk(b)));
+  next.spells = (next.spells || []).filter((s) => !(s.from === name));
+  next.trackers = (next.trackers || []).filter((t) => !(same(t) || (t.auto && fold(t.label || '').startsWith(fold(name)))));
+  next.pending = (next.pending || []).filter((p) => !(p.feature === name || fold(p.feature || '') === fold(featBase(name))) || p.kind === 'feat');
+  if (next.featLists) delete next.featLists[name];
+  if (next.castAbility) delete next.castAbility[name];
+  const lv = f.levelIndex != null ? next.levels[f.levelIndex] : null;
+  if (lv?.choices?.feats) lv.choices.feats = lv.choices.feats.filter((x) => x !== name);
+  let reopened = null;
+  if (String(f.origin || '').startsWith('manual:')) {
+    if (next.origins) delete next.origins[f.origin];
+  } else if (lv) {
+    const cls = lv.cls, classLevel = classLevelAt(next, f.levelIndex);
+    let epic = false; try { epic = levelFeatures(next, lib, f.levelIndex).some((x) => /^epic boon$/i.test(bare(x.name))); } catch { /* no library */ }
+    reopened = newId();
+    next.pending = [...next.pending, { id: reopened, kind: 'feat', levelIndex: f.levelIndex, cls, classLevel, title: epic ? 'Epic Boon or a feat' : 'Ability Score Improvement or a feat', feature: epic ? 'Epic Boon' : 'Ability Score Improvement', text: '', suggest: epic ? undefined : 'Ability Score Improvement', categories: epic ? ['Epic Boon Feat', 'General Feat', 'Origin Feat'] : ['General Feat', 'Origin Feat'] }];
+  } else if (f.origin === 'background') {
+    reopened = newId();
+    next.pending = [...next.pending, { id: reopened, kind: 'feat', levelIndex: null, origin: 'background', title: `${f.from || 'Background'}: choose a feat`, feature: f.from || 'Background', categories: ['Origin Feat'] }];
+  }
+  return { character: next, reopened };
 }

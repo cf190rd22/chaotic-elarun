@@ -984,8 +984,8 @@ function vitalsHtml() {
     cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"'),
     dc ? cell(dc.dc, 'DC', '', ' dc') : '',
     cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
-    cell('SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest'),
-    cell('LR', 'Rest', 'data-act="longRest" aria-label="Long rest"', ' rest'),
+    cell('<span class="ri" aria-hidden="true">⌛</span>SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest'),
+    cell('<span class="ri" aria-hidden="true">☾</span>LR', 'Rest', 'data-act="longRest" aria-label="Long rest"', ' rest'),
   ].join('');
 }
 /** Take damage, heal, or set temp HP: one number, three buttons. */

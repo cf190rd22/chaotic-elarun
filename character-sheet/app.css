@@ -1755,3 +1755,13 @@ body:not(.in-battle):has(#tabs:not(:empty)) #toasts{bottom:calc(var(--tabs-h,58p
 }
 .cl-short { display: none; }
 @media (max-width: 700px) { .cl-full { display: none; } .cl-short { display: inline; } }
+.vc.rest b { display: inline-flex; align-items: center; gap: 2px; }
+.vc.rest .ri { font-size: 12px; font-weight: 400; font-variant-emoji: text; }
+.vc.rest .ri + * { }
+@media (max-width: 380px) { .vc.rest b { font-size: 12px; gap: 1px; } .vc.rest .ri { font-size: 10.5px; } }
+@media (max-width: 380px) {
+  .top-row { gap: 4px; padding-left: 6px; padding-right: 6px; }
+  .top-row .icon, .top-row .save-btn { min-width: 32px !important; padding-left: 4px; padding-right: 4px; }
+  .pf { width: 34px; height: 34px; }
+  .char-btn { padding: 2px 2px; }
+}

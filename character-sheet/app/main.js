@@ -960,9 +960,73 @@ function renderHeader() {
   const c = state.char;
   $('#charName').textContent = c.name; const tt = $('#topTabName'); if (tt) tt.textContent = c.name;
   const cls = D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / ');
-  $('#charLine').textContent = [`Level ${D.totalLevel}`, cls, c.species].filter(Boolean).join(' · ');
+  const full = [`Level ${D.totalLevel}`, cls, c.species].filter(Boolean).join(' · ');
+  // Phones: the same facts, shorter. One class already says its level; "College of Swords" reads as Swords.
+  const shortSub = (x) => String(x || '').replace(/^(college|path|circle|oath|way|school|order|domain|house)\s+of\s+(the\s+)?/i, '');
+  const short = [D.classes.length > 1 ? `Level ${D.totalLevel}` : '', D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` ${shortSub(k.subclass)}` : ''}`).join(' / '), c.species].filter(Boolean).join(' · ');
+  const cl = $('#charLine'); cl.innerHTML = `<span class="cl-full">${esc(full)}</span><span class="cl-short">${esc(short)}</span>`; cl.title = full;
   document.title = c.name + ' · Character Sheet';
+  const pf = $('#pfSlot'); if (pf) pf.innerHTML = c.portrait
+    ? `<button type="button" class="pf" data-act="portrait" title="Portrait: tap to change or remove" aria-label="Portrait"><img src="${esc(c.portrait)}" alt=""></button>`
+    : `<label class="pf pf-add" title="Add a portrait (a square crop of any photo)" aria-label="Add a portrait"><span aria-hidden="true">＋</span><input type="file" accept="image/*" data-pf hidden></label>`;
+  const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); }
   const lk = $('#lockBtn'); if (lk) { lk.hidden = false; lk.setAttribute('aria-pressed', String(!!c.locked)); lk.textContent = c.locked ? '🔒' : '🔓'; lk.title = c.locked ? 'Stats locked: tap to unlock' : 'Lock stats (abilities, skills) between levels'; }
+}
+/* The slim row under the name: the numbers you look at most, and the buttons you tap most. */
+function vitalsHtml() {
+  const c = state.char, p = c.play || {}, hp = P.currentHp(c, D), temp = +p.temp || 0, dc = D.casting[0];
+  const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
+  const cell = (v, l, attrs = '', cls = '') => `<${attrs ? 'button type="button"' : 'div'} class="vc${cls}" ${attrs}><b class="num">${v}</b><i>${l}</i></${attrs ? 'button' : 'div'}>`;
+  return [
+    cell(D.ac, 'AC', `data-act="acInfo" aria-label="Armor Class ${D.ac}"`),
+    `<button type="button" class="vc hp${hp === 0 ? ' down' : ''}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><s style="width:${pct}%"></s></span></button>`,
+    cell(`${D.speed}`, 'Speed'),
+    cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"'),
+    dc ? cell(dc.dc, 'DC', '', ' dc') : '',
+    cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
+    cell('SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest'),
+    cell('LR', 'Rest', 'data-act="longRest" aria-label="Long rest"', ' rest'),
+  ].join('');
+}
+/** Take damage, heal, or set temp HP: one number, three buttons. */
+async function hpPadDialog() {
+  const c = CL(), hp = P.currentHp(c, D), temp = +c.play?.temp || 0;
+  const v = await ask('Hit points', `<p class="hp-pad-now"><b class="num">${hp}</b> / ${D.hpMax}${temp ? ` <span class="teal">+${temp} temp</span>` : ''}</p>
+    <input id="hpPadN" class="hp-pad-n" type="number" inputmode="numeric" min="0" placeholder="Amount" aria-label="Amount">
+    <p class="small muted">Damage uses temp HP first. Temp HP replaces what you have (it doesn't stack). <button type="button" class="linkish" data-more>Set HP exactly…</button></p>`,
+  [{ label: 'Temp', value: 'temp' }, { label: '↑ Heal', value: 'heal', kind: 'ok' }, { label: '↓ Damage', value: 'dmg', kind: 'danger' }], {
+    onOpen: (body) => { const i = body.querySelector('#hpPadN'); i.focus(); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#dlgBtns button:last-child')?.click(); } }); },
+    onBody: (ev, finish) => { if (ev.target.closest('[data-more]')) finish('more'); },
+  });
+  if (v === 'more') return hpAdjustDialog();
+  const n = Math.floor(+($('#hpPadN')?.value || 0));
+  if (!v || !(n > 0 || (v === 'temp' && n === 0 && $('#hpPadN')?.value !== ''))) return;
+  if (v === 'dmg') await apply(P.damage(CL(), LB(), n));
+  else if (v === 'heal') await apply(P.heal(CL(), LB(), n));
+  else await apply(P.setTempHp(CL(), n, { replace: true }));
+}
+/** A photo turned into a small square portrait (centre crop), kept with the character. */
+async function setPortraitFrom(file) {
+  if (!file || !/^image\//.test(file.type)) { toast('That isn\u2019t an image.', 'warn'); return; }
+  try {
+    const url = URL.createObjectURL(file), img = new Image();
+    await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = url; });
+    const side = Math.min(img.naturalWidth, img.naturalHeight), N = 192, cv = document.createElement('canvas');
+    cv.width = cv.height = N;
+    cv.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, N, N);
+    URL.revokeObjectURL(url);
+    const next = JSON.parse(JSON.stringify(CL())); next.portrait = cv.toDataURL('image/jpeg', 0.82);
+    await apply({ character: next, events: [] }); toast('Portrait set');
+  } catch { toast('Couldn\u2019t read that image. Try a JPEG or PNG.', 'warn'); }
+}
+async function portraitDialog() {
+  const v = await ask('Portrait', `<div class="pf-big"><img src="${esc(CL().portrait || '')}" alt="Portrait"></div>
+    <p class="small muted">A square crop from the middle of the photo. It travels with the character (sync and backups).</p>
+    <label class="btn-like">Change photo<input type="file" accept="image/*" id="pfNew" hidden></label>`,
+  [{ label: 'Remove', value: 'rm', kind: 'danger' }, { label: 'Close', value: null, kind: 'primary' }], {
+    onOpen: (body) => body.querySelector('#pfNew').addEventListener('change', (e) => { const f = e.target.files[0]; $('#dlg').close(); setPortraitFrom(f); }),
+  });
+  if (v === 'rm') { const next = JSON.parse(JSON.stringify(CL())); delete next.portrait; await apply({ character: next, events: [] }); }
 }
 function renderSaveState() {
   const el = $('#saveState');
@@ -2368,6 +2432,8 @@ async function onClick(ev) {
     case 'heal': { const n = amount(); if (n > 0) await apply(P.heal(CL(), LB(), n)); return; }
     case 'temp': { const n = amount(); if (n >= 0) await apply(P.setTempHp(CL(), n, { replace: true })); return; }
     case 'hpAdjust': return hpAdjustDialog();
+    case 'hpPad': return hpPadDialog();
+    case 'portrait': return portraitDialog();
     case 'hpCheck': {
       const next = JSON.parse(JSON.stringify(CL())), chk = D.hpCheck;
       next.adjust = next.adjust || {};
@@ -5739,6 +5805,7 @@ async function boot() {
   state.char = state.chars.find((c) => c.id === last) || state.chars[0] || null;
   state.savedAt = state.char?.savedAt || null;
   document.addEventListener('click', onClick);
+  document.addEventListener('change', (e) => { if (e.target.matches?.('[data-pf]')) { const f = e.target.files[0]; e.target.value = ''; setPortraitFrom(f); } });
   setupToTop();
   document.addEventListener('pointerdown', onOutside, true);
   document.addEventListener('pointerdown', onSplitDown);

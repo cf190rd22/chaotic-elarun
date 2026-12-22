@@ -1714,3 +1714,44 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
 
 /* Toasts sit above the bottom tab bar, never over it. */
 body:not(.in-battle):has(#tabs:not(:empty)) #toasts{bottom:calc(var(--tabs-h,58px) + 10px + env(safe-area-inset-bottom))}
+
+/* Top bar: a square portrait, and one slim row of vitals under the name. */
+.pf-slot { display: contents; }
+.pf { flex: 0 0 auto; width: 40px; height: 40px; padding: 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: var(--panel-2); display: grid; place-items: center; cursor: pointer; }
+.pf img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf-add { color: var(--muted); font-size: 18px; border-style: dashed; }
+.pf-big { display: grid; place-items: center; margin: 4px 0 8px; }
+.pf-big img { width: min(220px, 60vw); aspect-ratio: 1; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); }
+.btn-like { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); cursor: pointer; font-weight: 600; }
+.vitals { display: flex; gap: 4px; padding: 0 10px 6px; }
+.vitals[hidden] { display: none; }
+.vc { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-height: 38px; padding: 2px 2px 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: inherit; line-height: 1.1; position: relative; overflow: hidden; }
+.vc b { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.vc b small { font-size: 11px; color: var(--muted); font-weight: 500; }
+.vc b em { font-style: normal; font-size: 11px; color: var(--teal, #3cc8b4); margin-left: 2px; }
+.vc i { font-style: normal; font-size: 9.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.vc.hp { flex-grow: 1.9; }
+.vc.hp.down b { color: var(--danger); }
+.vc .vbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.06); }
+.vc .vbar s { display: block; height: 100%; background: var(--ok); text-decoration: none; }
+.vc .vbar.low s { background: var(--amber); }
+.vc .vbar.crit s { background: var(--danger); }
+.vc.dc b { color: var(--accent); }
+.vc.insp.on { border-color: var(--amber); }
+.vc.insp.on b { color: var(--amber); }
+.vc.rest b { font-size: 13px; }
+.vc.rest i { display: none; }
+.hp-pad-now { font-size: 18px; text-align: center; margin: 0 0 8px; }
+.hp-pad-now b { font-size: 26px; }
+.hp-pad-n { font-size: 22px; text-align: center; width: 100%; }
+@media (max-width: 380px) { .vitals { gap: 3px; padding: 0 6px 5px; } .vc b { font-size: 14px; } .vc i { font-size: 9px; } }
+/* Wide screens: the vitals stay compact chips, not stretched bars. */
+.vc { max-width: 96px; }
+.vc.hp { max-width: 150px; }
+/* Narrow screens: the level / class / species line wraps to two small lines instead of being cut off. */
+@media (max-width: 700px) {
+  .char-line { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 11.5px; line-height: 1.25; }
+  .char-name { font-size: 16px; line-height: 1.2; }
+}
+.cl-short { display: none; }
+@media (max-width: 700px) { .cl-full { display: none; } .cl-short { display: inline; } }

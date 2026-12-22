@@ -34,6 +34,7 @@
 <header class="top">
   <div class="top-row">
     <button class="icon party-btn" data-act="party" aria-label="Party" title="Party">☰</button>
+    <span id="pfSlot" class="pf-slot"></span>
     <button id="charBtn" class="char-btn" data-act="characters" aria-label="Switch character" title="Switch character">
       <span id="charName" class="char-name">Character Sheet</span>
       <span id="charLine" class="char-line"></span>
@@ -46,6 +47,7 @@
     <button class="icon" data-act="menu" aria-label="Menu" aria-haspopup="true">⋯</button>
     <button id="topMinBtn" class="icon top-min-btn" data-act="topMin" aria-label="Hide the top bar" title="Hide the top bar">▴</button>
   </div>
+  <div id="vitals" class="vitals" hidden></div>
 </header>
 <div id="searchRow" class="search-row"></div>
 <div class="top-tab"><button data-act="topMin" title="Show the top bar" aria-label="Show the top bar">▾ <span id="topTabName"></span></button><button data-act="search" aria-label="Search">🔍</button></div>

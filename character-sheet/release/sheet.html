@@ -1788,6 +1788,19 @@ body.tb-no-syncBtn #saveBtn, body.tb-no-backupBtn #backupBtn, body.tb-no-portrai
 body.tb-no-ac.tb-no-hp.tb-no-speed.tb-no-init.tb-no-dc.tb-no-insp.tb-no-sr.tb-no-lr .vitals { display: none; }
 .tb-pick { display: grid; gap: 2px; }
 @media (max-width: 700px) { body.tb-no-search .top-tab [data-act="search"] { display: inline-flex; } }
+/* Sync dot by the name: tap for sync, hover for what it means. */
+.char-top { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+.char-top .char-name { min-width: 0; max-width: none; flex: 0 1 auto; }
+.sync-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; position: relative; cursor: pointer; background: var(--muted); box-shadow: 0 0 0 2px var(--panel); }
+.sync-dot::after { content: ''; position: absolute; inset: -9px; }   /* a finger-sized target */
+.sync-dot[hidden] { display: none; }
+.sync-dot.ok { background: var(--ok); }
+.sync-dot.wait { background: #f0a030; }
+.sync-dot.bad { background: var(--danger); }
+.sync-dot.off { background: transparent; border: 1.5px solid var(--muted); }
+.sync-dot.busy { animation: syncPulse 1s ease-in-out infinite; }
+@keyframes syncPulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .sync-dot.busy { animation: none; } }
 
 </style>
 <script>
@@ -1812,11 +1825,10 @@ body.tb-no-ac.tb-no-hp.tb-no-speed.tb-no-init.tb-no-dc.tb-no-insp.tb-no-sr.tb-no
     <button class="icon party-btn" data-act="party" aria-label="Party" title="Party">☰</button>
     <span id="pfSlot" class="pf-slot"></span>
     <button id="charBtn" class="char-btn" data-act="characters" aria-label="Switch character" title="Switch character">
-      <span id="charName" class="char-name">Character Sheet</span>
+      <span class="char-top"><span id="charName" class="char-name">Character Sheet</span><span id="syncDot" class="sync-dot" data-act="syncInfo" role="button" tabindex="0" hidden></span></span>
       <span id="charLine" class="char-line"></span>
     </button>
     <label class="top-search" title="Search the sheet and your database (/ or Ctrl K)"><span aria-hidden="true">🔍</span><input id="topQ" type="search" placeholder="Search sheet and database…" aria-label="Search the sheet and your database" autocomplete="off" enterkeyhint="search"></label>
-    <button id="lockBtn" class="icon lock-btn" data-act="lock" aria-pressed="false" title="Lock stats" hidden>🔓</button>
     <span id="saveState" class="save-state" role="status" aria-live="polite"></span>
     <button id="saveBtn" class="save-btn" data-act="saveNow" title="Sync to GitHub, where your DM sees it">⇅ <span>Sync</span></button>
     <button id="backupBtn" class="save-btn" data-act="backupNow" title="Save a backup file of this character">⤓ <span>Backup</span></button>
@@ -9690,6 +9702,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     document.title = c.name + " \xB7 Character Sheet";
     const pf = $("#pfSlot");
     if (pf) pf.innerHTML = c.portrait ? `<button type="button" class="pf" data-act="portrait" title="Portrait: tap to change or remove" aria-label="Portrait"><img src="${esc(c.portrait)}" alt=""></button>` : `<label class="pf pf-add" title="Add a portrait (a square crop of any photo)" aria-label="Add a portrait"><span aria-hidden="true">\uFF0B</span><input type="file" accept="image/*" data-pf hidden></label>`;
+    updateSyncDot();
     const vt = $("#vitals");
     if (vt) {
       vt.hidden = false;
@@ -9706,7 +9719,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var TOPBAR_ITEMS = [
     ["Numbers and buttons", [["ac", "AC"], ["hp", "HP (tap: damage, heal, temp)"], ["speed", "Speed"], ["init", "Initiative"], ["dc", "Spell save DC"], ["insp", "Heroic Inspiration"], ["sr", "Short rest"], ["lr", "Long rest"]]],
     ["Character", [["portrait", "Portrait"], ["line", "Level \xB7 class \xB7 species line"]]],
-    ["Sheet tools", [["party", "\u2630 Party panel"], ["search", "Search box (a \u{1F50D} button stays when hidden)"], ["lock", "\u{1F513} Lock stats (also in \u22EF menu)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"]]]
+    ["Sheet tools", [["party", "\u2630 Party panel"], ["search", "Search box (a \u{1F50D} button stays when hidden)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"]]]
   ];
   function topBarHidden() {
     try {
@@ -9750,7 +9763,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           body.addEventListener("click", (e) => {
             const b = e.target.closest("[data-tb-preset]");
             if (!b) return;
-            const hide = b.dataset.tbPreset === "play" ? /* @__PURE__ */ new Set(["lock", "saved", "syncBtn", "backupBtn", "search", "party"]) : /* @__PURE__ */ new Set();
+            const hide = b.dataset.tbPreset === "play" ? /* @__PURE__ */ new Set(["saved", "syncBtn", "backupBtn", "search", "party"]) : /* @__PURE__ */ new Set();
             body.querySelectorAll("[data-tb]").forEach((x) => {
               x.checked = !hide.has(x.dataset.tb);
             });
@@ -9852,6 +9865,26 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       await apply({ character: next, events: [] });
     }
   }
+  function syncDotState() {
+    if (Store.mem) return ["bad", "Not saving: this browser is blocking storage. Tap for sync settings."];
+    if (!state.sync?.token) return ["off", unsaved() ? "Sync is off: changes are only on this device. Tap to set up sync." : "Sync is off: this character lives on this device. Tap to set up sync."];
+    const s = syncRun.status, u = unsaved();
+    if (s === "error") return ["bad", `Sync problem${syncRun.msg ? `: ${syncRun.msg}` : ""}. Tap for details.`];
+    if (state.sync.auto === false) return [u ? "wait" : "off", u ? "Sync paused: changes waiting. Tap to sync or resume." : "Sync paused. Tap to resume."];
+    if (s === "busy") return ["wait busy", "Syncing\u2026"];
+    if (s === "offline" || !navigator.onLine) return [u ? "wait" : "ok", u ? "Offline: changes will sync when you\u2019re back online." : "Offline, but nothing waiting to sync."];
+    if (u || s === "pending") return ["wait", "Changes waiting to sync (in a moment)."];
+    return ["ok", `Synced${syncRun.at ? " " + time(syncRun.at) : ""}: your DM sees the latest.`];
+  }
+  function updateSyncDot() {
+    const dot = $("#syncDot");
+    if (!dot) return;
+    const [k, t] = syncDotState();
+    dot.hidden = !state.char;
+    dot.className = "sync-dot " + k;
+    dot.title = t;
+    dot.setAttribute("aria-label", t);
+  }
   function renderSaveState() {
     const el = $("#saveState");
     if (!el) return;
@@ -9870,6 +9903,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     const bb = $("#backupBtn");
     if (bb) bb.classList.toggle("unsaved", !!state.char && !syncOn() && unsaved());
+    updateSyncDot();
   }
   function renderTabs() {
     const noSpells = !D.casting.length && !(state.char.spells || []).length;
@@ -10924,7 +10958,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const what = s.prof === 2 ? "expertise" : s.prof ? "proficient" : "not proficient";
       return locked ? `<span class="dot ${cls}" title="${esc(n2)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n2)}" aria-label="${esc(n2)}: ${what}. Change"></button>`;
     };
-    const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">\u25CB none \xB7 \u25CF prof \xB7 \u2299 exp. A / D: has Advantage / Disadvantage. ${locked ? "Locked: tap \u{1F512} at the top to change these." : "Tap a circle or A / D to change it."}</p>` : ""}<div class="list">${Object.entries(D.skills).map(([n2, s]) => `<div class="li">${dot(n2, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n2)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(", "))}</span>` : ""}</span>${ad("skill:" + n2)}<span class="b num${bcls("skill:" + n2)}">${sign(s.bonus)}</span></div>`).join("")}</div></div>`;
+    const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">\u25CB none \xB7 \u25CF prof \xB7 \u2299 exp. A / D: has Advantage / Disadvantage. ${locked ? "Locked: unlock at the top of the \u22EF menu to change these." : "Tap a circle or A / D to change it."}</p>` : ""}<div class="list">${Object.entries(D.skills).map(([n2, s]) => `<div class="li">${dot(n2, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n2)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(", "))}</span>` : ""}</span>${ad("skill:" + n2)}<span class="b num${bcls("skill:" + n2)}">${sign(s.bonus)}</span></div>`).join("")}</div></div>`;
     const pv = D.passives, pr = c.proficiencies || {};
     const casting = D.casting.map((x) => `<dt>${esc(x.type === "other" ? `${x.cls} spells` : x.cls)}</dt><dd>spell DC ${x.dc} \xB7 attack ${sign(x.attack)} \xB7 ${x.ability || "?"}</dd>`).join("");
     const masteries = D.masteries || (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || "")).map((f) => f.name);
@@ -11677,7 +11711,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return checkSharedLibrary({ ask: true });
       case "editAbilities":
         if (CL().locked) {
-          toast("Stats are locked: unlock with \u{1F512} (top bar or \u22EF menu).");
+          toast("Stats are locked: unlock at the top of the \u22EF menu.");
           return;
         }
         return abilitiesDialog(null);
@@ -12123,7 +12157,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return apply(updateItem(CL(), LB(), el.dataset.id, { proficient: null, mastery: null }));
       case "adMark": {
         if (CL().locked) {
-          toast("Stats are locked: unlock with \u{1F512} (top bar or \u22EF menu).");
+          toast("Stats are locked: unlock at the top of the \u22EF menu.");
           return;
         }
         const m = { ...CL().adMarks || {} };
@@ -12133,7 +12167,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "skProf":
         if (CL().locked) {
-          toast("Stats are locked: unlock with \u{1F512} (top bar or \u22EF menu).");
+          toast("Stats are locked: unlock at the top of the \u22EF menu.");
           return;
         }
         {
@@ -12813,6 +12847,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const v = await ask(
       "Menu",
       `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} \xB7 character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ""}${spacingHtml()}<div class="menu-list">
+    <button type="button" data-m="lockStats" ${state.char ? "" : "disabled"}>${state.char?.locked ? "\u{1F512} Stats locked: tap to unlock" : "\u{1F513} Lock stats"} <span class="muted small">(abilities and skills, between levels)</span></button>
     <button type="button" data-m="characters">Characters</button>
     ${topBarHidden().has("party") ? '<button type="button" data-m="partyOpen">Party panel</button>' : ""}
     <div class="menu-pair"><button type="button" data-m="levelUp" ${state.char ? "" : "disabled"}>Level up</button><button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? "" : "disabled"}>Level down</button></div>
@@ -12825,7 +12860,6 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="sources" ${state.char && state.lib ? "" : "disabled"}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${state.char.sourcesLock || state.char.sourcesLocked ? ", locked" : ""}` : "all"})</span></button>
     <button type="button" data-m="topbar">Top bar: choose what shows</button>
-    <button type="button" data-m="lockStats" ${state.char ? "" : "disabled"}>${state.char?.locked ? "\u{1F512} Stats locked: tap to unlock" : "\u{1F513} Lock stats"} <span class="muted small">(abilities and skills, between levels)</span></button>
     <button type="button" data-m="abilities" ${state.char ? "" : "disabled"}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ""}</button>
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="rulings">Rulings for every player <span class="muted small">(${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes)</span></button>
@@ -12887,7 +12921,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "clsChange") return changeClassDialog();
     if (v === "abilities") {
       if (CL().locked) {
-        toast("Stats are locked: unlock with \u{1F512} (top bar or \u22EF menu).");
+        toast("Stats are locked: unlock at the top of the \u22EF menu.");
         return;
       }
       return abilitiesDialog(null);
@@ -16545,6 +16579,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     state.savedAt = state.char?.savedAt || null;
     applyTopBar();
     document.addEventListener("click", onClick);
+    document.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.id === "syncDot") {
+        e.preventDefault();
+        e.stopPropagation();
+        syncSettingsDialog();
+      }
+    }, true);
     document.addEventListener("change", (e) => {
       if (e.target.matches?.("[data-pf]")) {
         const f = e.target.files[0];

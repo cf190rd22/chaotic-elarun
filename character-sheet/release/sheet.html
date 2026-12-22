@@ -1933,6 +1933,12 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .box.dcg-1, .box.dcg-2, .box.dcg-3 { color: var(--dcc) !important; border-color: color-mix(in srgb, var(--dcc) 55%, transparent) !important; background: color-mix(in srgb, var(--dcc) 12%, transparent) !important; }
 .dcl.dcg-1, .dcl.dcg-2, .dcl.dcg-3, .v.dcg-1, .v.dcg-2, .v.dcg-3, .cm-who.dcg-1 b, .cm-who.dcg-2 b, .cm-who.dcg-3 b { color: var(--dcc) !important; }
 .dc.dcg-1, .dc.dcg-2, .dc.dcg-3, .hit.dcg-1, .hit.dcg-2, .hit.dcg-3 { color: var(--dcc) !important; border-color: color-mix(in srgb, var(--dcc) 55%, transparent) !important; }
+/* Import check: what an import couldn't bring across cleanly, to tick off. */
+.banner.ic-bar { display: block; width: 100%; text-align: left; cursor: pointer; font: inherit; }
+.ic-list { display: grid; gap: 6px; }
+.ic-item { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; line-height: 1.4; }
+.ic-item input { margin-top: 3px; }
+.ic-item.done span { opacity: .55; text-decoration: line-through; }
 
 </style>
 <script>
@@ -8499,6 +8505,19 @@ table.ct tr.ct-read td > b { display: inline-block; }
     }
     c.inventory = [...byName.values()];
     c.currency = Object.fromEntries(["pp", "gp", "ep", "sp", "cp"].map((k) => [k, num4(f[k.toUpperCase()]) || 0]).filter(([, v]) => v));
+    if (tables) {
+      const seen = /* @__PURE__ */ new Set();
+      for (const block of features.split(/\n(?=\* )/)) {
+        if (!/mastery propert/i.test(block)) continue;
+        const head = (/^\*?\s*([^•\n]+?)\s*•/.exec(block.trim()) || [])[1] || "Weapon Mastery";
+        for (const m of block.matchAll(/^\s*\|\s*([^|(\n•]+?)\s*\(([A-Za-z]+)\)\s*•/gm)) {
+          const w = tables.weapons.get(fold(m[1])) || [...tables.weapons.values()].find((x) => fold(x.name) === fold(m[1]));
+          if (!w || seen.has(fold(w.name))) continue;
+          seen.add(fold(w.name));
+          c.custom.features.push({ name: w.name, text: `Mastery: ${w.mastery || m[2]}`, group: /mastery/i.test(head) ? head : `Weapon Mastery (${head})`, origin: c.feats.some((x) => fold(x.name) === fold(head)) ? "feat" : "class" });
+        }
+      }
+    }
     const items = new Set(c.inventory.map((x) => fold(x.name)));
     const classOf = (src) => c.levels.find((l) => fold(l.cls) === fold(src))?.cls || null;
     const spells = /* @__PURE__ */ new Map();
@@ -8620,8 +8639,48 @@ table.ct tr.ct-read td > b { display: inline-block; }
       f.Speed && !/^30 ft\.?(\s*\(Walking\))?$/i.test(tidy(f.Speed)) && `Speed: ${tidy(f.Speed)}`
     ].filter(Boolean);
     c.custom.notes = [`Imported from D&D Beyond${f["EXPERIENCE POINTS"] ? ` (${tidy(f["EXPERIENCE POINTS"]).replace(/[()]/g, "")})` : ""}.`, ...extra].join("\n");
+    if (f.Defenses && tidy(f.Defenses)) notes.push(`Defences on D&D Beyond: ${tidy(f.Defenses)}. The sheet has no box for these (copied to Notes): check your features cover them.`);
+    if (f.SaveModifiers && tidy(f.SaveModifiers)) notes.push(`Saving throw modifiers on D&D Beyond: ${tidy(f.SaveModifiers).replace(/\s*\n\s*/g, " ")} (the PDF may cut this short). Bonuses from items are worked out by the sheet; advantage from a trait is in its text only.`);
+    const guessed = (c.trackers || []).filter((t) => /from D&D Beyond/.test(t.note || "")).map((t) => t.label.replace(/: charges$/, ""));
+    if (guessed.length) notes.push(`Charges taken from D&D Beyond, recharge set to dawn as a guess: ${guessed.join(", ")}. Check each item's rules.`);
+    const masteries = c.custom.features.filter((x) => /weapon mastery/i.test(x.group || ""));
+    if (masteries.length) notes.push(`Weapon mastery picks brought across: ${masteries.map((x) => x.name).join(", ")}.`);
+    else if (/mastery propert/i.test(features)) notes.push("Weapon mastery: your feature or feat gives it, but no weapon pick was found in the PDF. Choose it on Features.");
+    if (lib) {
+      const d = derive(c, lib), diff = [];
+      const v = (k) => {
+        const key2 = Object.keys(f).find((x) => x.trim() === k);
+        return key2 ? num4(f[key2]) : null;
+      };
+      const cmp = (label, theirs, ours, signed2 = true) => {
+        if (theirs == null || ours == null || theirs === ours) return;
+        const fm = (n2) => (signed2 && n2 >= 0 ? "+" : "") + n2;
+        diff.push(`${label} ${fm(ours)} here, ${fm(theirs)} on D&D Beyond`);
+      };
+      cmp("Proficiency bonus", v("ProfBonus"), d.pb);
+      cmp("Initiative", v("Init"), d.initiative);
+      cmp("Speed", v("Speed"), d.speed, false);
+      const FULL = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
+      for (const a of ABIL2) cmp(`${FULL[a]} save`, v(`ST ${FULL[a]}`), d.saves?.[a]?.bonus);
+      const SKILL_BOX = { "Animal Handling": "Animal", "Sleight of Hand": "SleightofHand" };
+      for (const n2 of Object.keys(SKILLS)) {
+        cmp(n2, v(SKILL_BOX[n2] || n2.replace(/\s+/g, "")), d.skills?.[n2]?.bonus);
+      }
+      [["Perception", "Passive1"], ["Insight", "Passive2"], ["Investigation", "Passive3"]].forEach(([n2, k]) => cmp(`Passive ${n2}`, v(k), d.passives?.[n2], false));
+      for (let i = 0; f[`spellCastingClass${i}`] !== void 0; i++) {
+        const cls2 = tidy(f[`spellCastingClass${i}`]), cs = (d.casting || []).find((x) => fold(x.cls) === fold(cls2));
+        if (!cs) {
+          if (cls2) diff.push(`${cls2} spellcasting isn't worked out by this sheet`);
+          continue;
+        }
+        cmp(`${cls2} spell save DC`, num4(f[`spellSaveDC${i}`]), cs.dc, false);
+        cmp(`${cls2} spell attack`, num4(f[`spellAtkBonus${i}`]), cs.attack);
+      }
+      if (diff.length) notes.push(`Different from D&D Beyond (the sheet's own numbers are used; check why): ${diff.join("; ")}.`);
+    }
     c.legacy = { from: "ddb", fields: f };
     c.migrationNotes = notes;
+    c.importCheck = { from: "D&D Beyond", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })) };
     return { character: c, notes };
   }
 
@@ -9541,7 +9600,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     const sameTab = state.lastTab === tab;
     state.lastTab = tab;
     $("#main").innerHTML = `
-    <section class="col c-stats ${tab === "stats" ? "on" : ""}">${statsHtml()}<div class="split" data-split="stats" title="Drag to resize \xB7 double-click to reset"></div></section>
+    <section class="col c-stats ${tab === "stats" ? "on" : ""}">${!isWider() ? importBarHtml() : ""}${statsHtml()}<div class="split" data-split="stats" title="Drag to resize \xB7 double-click to reset"></div></section>
     <section class="col c-main ${tab !== "stats" ? "on" : ""}">${bannersHtml()}${centre ? centre() : ""}</section>
     <section class="col c-trackers">${isWider() ? `<div class="split" data-split="trk" title="Drag to resize \xB7 double-click to reset"></div>${sideOn() ? '<div id="sideSlot"></div>' : ""}${trackersHtml()}` : ""}</section>`;
     document.body.dataset.tab = tab;
@@ -10566,12 +10625,41 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     applyHiddenCols();
     renderTabs();
   }
+  function importBarHtml() {
+    const ic = state.char?.importCheck;
+    if (!ic?.items?.length) return "";
+    const open = ic.items.filter((x) => !x.done).length;
+    if (!open) return "";
+    return `<button class="banner warn ic-bar" data-act="importCheck">\u26A0 <b>Import check</b>: ${open} of ${ic.items.length} thing${ic.items.length === 1 ? "" : "s"} from ${esc(ic.from)} to sort \xB7 <u>Open</u></button>`;
+  }
+  async function importCheckDialog() {
+    const ic = state.char?.importCheck;
+    if (!ic?.items?.length) return;
+    const list = () => ic.items.map((x, i) => `<label class="ic-item${x.done ? " done" : ""}"><input type="checkbox" data-ic="${i}" ${x.done ? "checked" : ""}><span>${esc(x.text)}</span></label>`).join("");
+    await ask(
+      "Import check",
+      `<p class="small muted">From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ""}. What didn't come across cleanly: sort each on the sheet, then tick it off. This list stays on the character (Notes tab).</p><div class="ic-list">${list()}</div>`,
+      [{ label: "Done", value: true, kind: "primary" }],
+      {
+        onBody: (ev) => {
+          const b = ev.target.closest("[data-ic]");
+          if (!b) return;
+          const c = structuredClone(state.char);
+          c.importCheck.items[+b.dataset.ic].done = b.checked;
+          state.char = c;
+          persist();
+          b.closest(".ic-item").classList.toggle("done", b.checked);
+        }
+      }
+    );
+    render();
+  }
   function bannersHtml() {
     const missing = D.missing.length ? `<div class="banner">Not in your database yet, so not counted: ${D.missing.map((m) => `<b>${esc(m.name)}</b> (${esc(m.type)})`).join(", ")}.</div>` : "";
     const hpCheck = D.hpCheck ? `<div class="banner">Your classes are all in the database now. HP maximum: the old sheet said <b>${D.hpCheck.oldSheet}</b>, the 2024 average works out at <b>${D.hpCheck.calculated}</b>.
     <div class="row" style="margin-top:6px"><button data-act="hpCheck" data-keep="old">Keep ${D.hpCheck.oldSheet}</button><button data-act="hpCheck" data-keep="calc">Use ${D.hpCheck.calculated}</button></div></div>` : "";
     const ds = !isWider() || hiddenCols().has("stats") ? deathSavesHtml() : "";
-    return ds + (state.tab === "features" ? pendingCardHtml() + missing : pendingBarHtml()) + hpCheck;
+    return importBarHtml() + ds + (state.tab === "features" ? pendingCardHtml() + missing : pendingBarHtml()) + hpCheck;
   }
   function pendingCount() {
     const list = state.char?.pending || [], seen = /* @__PURE__ */ new Set();
@@ -12115,7 +12203,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   function notesHtml() {
     const c = state.char;
-    return `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes are in Quick stats \u2192 Adjustments.</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || "")}</textarea></div>`;
+    const ic = c.importCheck?.items?.length ? `<div class="card ic-card"><h3>Import check</h3><p class="small">From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ""}: ${c.importCheck.items.filter((x) => x.done).length} of ${c.importCheck.items.length} sorted. <button class="sm" data-act="importCheck">Open the list</button></p></div>` : "";
+    return ic + `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes are in Quick stats \u2192 Adjustments.</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || "")}</textarea></div>`;
   }
   function renderEmpty() {
     $("#charName").textContent = "Character Sheet";
@@ -12458,6 +12547,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return partyEditDialog(el.dataset.id);
       case "piTake":
         return partyTake(el.dataset.id);
+      case "importCheck":
+        return importCheckDialog();
       case "piSettle":
         return saveParty(settleClash(state.party, el.dataset.id, state.char?.name || ""));
       case "itParty":
@@ -17238,6 +17329,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     let last = null;
     for (const raw of picks) {
       const c = parsed.kind === "old" ? migrateOldCharacter(raw, parsed.db, state.lib) : raw;
+      if (parsed.kind === "old" && c.migrationNotes?.length && !c.importCheck) c.importCheck = { from: "the old sheet", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), items: c.migrationNotes.map((text) => ({ text, done: false })) };
       const existing = state.chars.find((x) => x.id === c.id);
       if (existing && !await ask("Replace?", parsed.kind === "export" ? `<p>${esc(c.name)} is already on this device. Replace it with the version your DM sent? If you've played since, choose <b>Keep mine</b>: the DM's library is added either way. The current one is kept in History.</p>` : `<p>${esc(c.name)} is already on this device. Replace it with the version from the file? The current one is kept in History.</p>`, [{ label: parsed.kind === "export" ? "Keep mine" : "Keep current", value: false }, { label: "Replace", value: true, kind: "primary" }])) {
         if (parsed.kind === "export") {
@@ -17253,7 +17345,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       markBackedUp(state.char);
       renderSaveState();
       last = c;
-      if (parsed.kind === "old" && c.migrationNotes?.length) toast(`${c.name}: ${c.migrationNotes.join(" ")}`, "warn", 9e3);
+      if (parsed.kind === "old" && c.migrationNotes?.length) toast(`${esc(c.name)}: ${c.migrationNotes.length} thing${c.migrationNotes.length === 1 ? "" : "s"} to check: see Import check.`, "warn", 7e3);
     }
     if (last) {
       state.tab = "features";
@@ -17297,6 +17389,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     render();
     await ask(`${c.name} imported`, `<p>From D&D Beyond: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ""}`).join(" / "))}, ${esc(c.species || "")}. Check these:</p>
     <ul class="small">${notes.map((n2) => `<li>${esc(n2)}</li>`).join("") || "<li>Nothing: everything matched your database.</li>"}</ul>
+    <p class="small">This list stays on ${esc(c.name)}: the <b>Import check</b> bar (every page) and the Notes tab, to tick off as you sort each one.</p>
     <p class="small muted">Your feats, items and spells came across with where they're from. The numbers are worked out by this sheet from your database; anything that differs from D&D Beyond is listed above.</p>`, [{ label: "OK", value: true, kind: "primary" }]);
     if (syncOn()) runSync();
   }
@@ -17641,7 +17734,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 66;
+  var BUILD = 67;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

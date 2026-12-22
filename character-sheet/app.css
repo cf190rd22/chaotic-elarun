@@ -1896,3 +1896,5 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .hdc .box:has(.hdc-dc) { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 .hdc .box:has(.hdc-dc) { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; min-width: 40px; padding: 2px 4px; }
 .hdc .box .hdc-dc { margin-left: 0; }
+/* The DC under a save: as big as the save and the same colour. */
+.hdc .box .hdc-dc { font-size: inherit; color: inherit; font-weight: 700; }

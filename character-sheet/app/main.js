@@ -793,7 +793,7 @@ function detailContent(s) {
       let use = '';
       if (CL() && D?.casting?.length) {
         const a = classPool(characterSpells(CL(), LB()), prepLimits(D), fold(e.name)).find((x) => fold(x.e.name) === fold(e.name));
-        if (a) use = `<button type="button" class="ov-cast primary" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(a.e.id)}">${a.full ? `⇄ Swap in for one of your ${esc(a.cls)} ${a.lv ? 'spells' : 'cantrips'}` : `+ Add to your ${esc(a.cls)} ${a.lv ? 'spells (prepared)' : 'cantrips'}`}</button>`;
+        if (a) use = `<button type="button" class="ov-cast primary" data-act="spLearn" data-cls="${esc((a.all || [a]).map((o) => o.cls).join('|'))}" data-id="${esc(a.e.id)}">${a.full ? `⇄ Swap in for one of your ${esc(a.cls)} ${a.lv ? 'spells' : 'cantrips'}` : `+ Add to your ${esc(a.cls)} ${a.lv ? 'spells (prepared)' : 'cantrips'}`}</button>`;
       }
       return { label: 'Spell', title: e.name, html: ovHtml({ label: 'Spell', name: e.name, icons, meta: spellMeta(f.School, lv, e.source), cards: spellCards(f, e.text), chips, use, notesKey: 'lib:' + e.id,
         desc: e.text ? renderDesc(e.text, descCtx()) : '<p class="muted">No text.</p>', extra }) };
@@ -2098,8 +2098,8 @@ function spellsHtml() {
     const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ''}</span>` : '<span class="muted">—</span>';
     const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
-      <button class="lv add${a.full ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? 'prepared spells are' : 'cantrips are'} full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.full ? '⇄' : '+'}</button>
-      <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || '') ? '<span class="tag c" title="Concentration">C</span>' : ''}${/ritual/i.test(f['Casting Time'] || '') || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ''}<span class="src">${esc(a.cls)} list</span></span>
+      <button class="lv add${a.all.every((o) => o.full) ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join('|'))}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? 'prepared spells are' : 'cantrips are'} full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.all.every((o) => o.full) ? '⇄' : '+'}</button>
+      <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || '') ? '<span class="tag c" title="Concentration">C</span>' : ''}${/ritual/i.test(f['Casting Time'] || '') || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ''}<span class="src">${esc(a.all.map((o) => o.cls).join(' · '))} list</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
       <span class="rng">${esc(range || '—')}${areaHtml(area)}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
       <div class="body"><div class="txt rt">${renderDesc(e.text || '', descCtx())}</div></div></details>`;
@@ -2182,16 +2182,18 @@ function spellEffHtml(e, cast, index, s = null) {
 /** Every spell on the character's class lists (and lists a feature adds) that they don't have yet, up to the
     highest level they can cast: { cls, e, lv, full }, full when that class's cantrips or prepared spells are full. */
 function classPool(list, limits, q) {
-  const lib = LB(), have = new Set(list.map((s) => fold(s.name))), seen = new Set(), out = [];
+  const lib = LB(), have = new Set(list.map((s) => fold(s.name))), seen = new Map(), out = [];
   for (const x of D.casting) {
     const l = limits[x.cls]; if (!l) continue;
     const n = prepCounts(list, x.cls), maxL = classMaxSpell(x.cls);
     for (const e of dedupe([x.cls, ...extraSpellLists(x.cls)].flatMap((k) => classSpellList(lib, k, maxL)))) {
       const k = fold(e.name);
-      if (have.has(k) || seen.has(k) || (q && !k.includes(q))) continue;
-      seen.add(k);
-      const lv = P.spellLevel(e);
-      out.push({ cls: x.cls, e, lv, full: lv === 0 ? l.cantrips !== null && n.cantrips >= l.cantrips : l.prepared !== null && n.prepared >= l.prepared });
+      if (have.has(k) || (q && !k.includes(q))) continue;
+      const lv = P.spellLevel(e), full = lv === 0 ? l.cantrips !== null && n.cantrips >= l.cantrips : l.prepared !== null && n.prepared >= l.prepared;
+      // On more than one of your classes' lists: one row, which you can take as either class's spell.
+      if (seen.has(k)) { const a = seen.get(k); if (!a.all.some((o) => o.cls === x.cls)) a.all.push({ cls: x.cls, full }); continue; }
+      const a = { cls: x.cls, e, lv, full, all: [{ cls: x.cls, full }] };
+      seen.set(k, a); out.push(a);
     }
   }
   return out.sort((a, b) => a.e.name.localeCompare(b.e.name));
@@ -2755,7 +2757,16 @@ async function onClick(ev) {
     case 'spRemove': { const s = CL().spells[+el.dataset.i]; if (await ask('Remove spell', `<p>Remove <b>${esc(s.name)}</b> from ${esc(CL().name)}'s spells?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await apply(editSpells((list) => list.splice(+el.dataset.i, 1)), { snapshot: `Before removing ${s.name}` }); return; }
     case 'spAdd': return addSpellDialog();
     case 'castPin': lsSet('castPin', !lsGet('castPin', true)); return render();
-    case 'spLearn': ev.preventDefault(); return learnClassSpell(el.dataset.cls, el.dataset.id);
+    case 'spLearn': {
+      ev.preventDefault();
+      const opts = el.dataset.cls.split('|');
+      if (opts.length < 2) return learnClassSpell(opts[0], el.dataset.id);
+      // On several of your lists: which class's spell (its DC, attack and count) it becomes.
+      const e = LB().byId(el.dataset.id), byCls = Object.fromEntries(D.casting.map((x) => [x.cls, x]));
+      return ask(`Add ${e?.name || 'spell'} as…`, '<p class="small muted">It counts towards that class\'s prepared spells and uses its save DC and spell attack.</p>',
+        [...opts.map((k) => ({ label: `${k}${byCls[k] ? ` (${byCls[k].ability} · DC ${byCls[k].dc})` : ''}`, value: k, kind: 'primary' })), { label: 'Cancel', value: null }])
+        .then((k) => k && learnClassSpell(k, el.dataset.id));
+    }
     case 'colReset': lsSet('colW.' + el.dataset.tbl, {}); return render();
     case 'spAll': state.spShowAll = !state.spShowAll; return render();
     case 'levelUp': return levelUpDialog();

@@ -1901,6 +1901,15 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .vc.dc.multi { padding-left: 3px; padding-right: 3px; }
 .vc.dc.multi sub { font-size: 8.5px; letter-spacing: 0; margin-left: 1px; }
 @media (max-width: 440px) { .vc.dc.multi b { font-size: 12.5px; } .vc.dc.multi sub { font-size: 8px; } }
+/* Packed to the left, as tight as the single-class header, not stretched across wide screens. */
+.cast-multi { grid-template-columns: auto auto auto auto auto; justify-content: start; column-gap: 14px; }
+.cast-multi .cm-who { max-width: 38vw; }
+.cast-multi .cast-pin { justify-self: start; }
+/* A save spell's DC beside its save when classes' DCs differ: small, so it fits the Hit/DC column. */
+.hdc .box .hdc-dc { font-size: 10px; font-weight: 700; margin-left: 2px; color: var(--accent); }
+.hdc .box:has(.hdc-dc) { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+.hdc .box:has(.hdc-dc) { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; min-width: 40px; padding: 2px 4px; }
+.hdc .box .hdc-dc { margin-left: 0; }
 
 </style>
 <script>
@@ -11284,7 +11293,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const badge = s.level === 0 ? ORD2[0] : use ? s.single ? "1\xD7" : "Free" : ORD2[s.level];
       const out = use && use.used;
       const hit = spellHit(e, cast);
-      const hitHtml = !hit ? '<span class="muted">\u2014</span>' : hit.attack != null ? `<button class="box teal num" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? ` <b class="num">${hit.dc}</b>` : ""}</span>` : '<span class="muted">\u2014</span>';
+      const hitHtml = !hit ? '<span class="muted">\u2014</span>' : hit.attack != null ? `<button class="box teal num" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ""}</span>` : '<span class="muted">\u2014</span>';
       const eco = economyOf("", f["Casting Time"]);
       const tags = [
         s.concentration ? '<span class="tag c" title="Concentration">C</span>' : "",
@@ -11311,7 +11320,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const head = `<div class="spr-head"><span>Lv</span><span>Name${cw("nm")}</span><span class="eco">E/${cw("eco")}</span><span class="rng">Range${cw("rng")}</span><span class="hdc">Hit / DC${cw("hdc")}</span><span class="eff">Effect${cw("eff")}</span></div>`;
     const availRow = (a) => {
       const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = spellHit(e, cast), eco = economyOf("", f["Casting Time"]);
-      const hitHtml = !hit ? '<span class="muted">\u2014</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? ` <b class="num">${hit.dc}</b>` : ""}</span>` : '<span class="muted">\u2014</span>';
+      const hitHtml = !hit ? '<span class="muted">\u2014</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ""}</span>` : '<span class="muted">\u2014</span>';
       const range = rangeShort(f.Range), area = spellArea(e.text, f);
       return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <button class="lv add${a.full ? " swap" : ""}" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? "prepared spells are" : "cantrips are"} full: swap this in for one of yours` : a.lv ? "Add and prepare this spell" : "Learn this cantrip"}">${a.full ? "\u21C4" : "+"}</button>
@@ -17145,7 +17154,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 63;
+  var BUILD = 64;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

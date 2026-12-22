@@ -2343,7 +2343,7 @@ function featuresHtml() {
     const se = k.subclass ? resolve(c, state.lib, 'subclass', k.subclass).entry : null;
     const open = state.folds?.['ftg:' + k.cls] !== false;
     return `<details class="ft-grp" data-fold="ftg:${esc(k.cls)}"${open ? ' open' : ''}><summary>${esc(k.cls)}${k.subclass ? ` · ${esc(k.subclass)}` : ''} <span class="muted">${k.level}</span></summary>
-      <button type="button" class="ft-ahead" data-act="roadmap" data-cls="${esc(k.cls)}">📖 All ${esc(k.cls)} levels, 1-20${k.subclass ? ` with ${esc(k.subclass)}` : ', and the subclasses'} ▸</button>
+      <button type="button" class="ft-ahead" data-act="roadmap" data-cls="${esc(k.cls)}">📖 ${esc(k.cls)} table, levels 1-20${k.subclass ? '' : ', and the subclasses'} ▸</button>
       ${ce ? rows(`${k.cls} ${k.level}`, k.cls, featuresUpTo(ce, k.level), k.cls) : missingNote(k.cls)}
       ${k.subclass ? `<div class="ft-sub">${esc(k.subclass)}</div>${se ? rows(k.subclass, k.subclass, featuresUpTo(se, k.level), k.cls) : own.has(k.subclass) ? (used.add(k.subclass), `<p class="small muted ft-miss">Not in your database yet: features from the old sheet.</p>${rows(k.subclass, 'Old sheet', own.get(k.subclass))}`) : missingNote(k.subclass)}` : ''}</details>`;
   }).join('');
@@ -2501,6 +2501,7 @@ async function onClick(ev) {
     case 'hpPad': return hpPadDialog();
     case 'vitalsMin': lsSet('vitalsMin', !lsGet('vitalsMin', false)); return applyTopBar();
     case 'roadmap': return roadmapDialog(el.dataset.cls);
+    case 'ctRead': return ctRead(el);
     case 'portrait': return portraitDialog();
     case 'hpCheck': {
       const next = JSON.parse(JSON.stringify(CL())), chk = D.hpCheck;
@@ -3506,35 +3507,54 @@ function levelCardHtml() {
 }
 /** Every level of a class, 1-20: what you have (✓) and what's ahead, each feature readable; the subclass's too,
  * or, before you choose one, every subclass you could pick with its features. */
-async function roadmapDialog(cls, tab = null) {
-  const c = CL(), lib = LB(), k = D.classes.find((x) => x.cls === cls) || { cls, level: 0, subclass: null };
+async function roadmapDialog(cls) {
+  const c = CL(), lib = LB(), k = D.classes.find((x) => x.cls === cls) || { cls, level: 0 };
   const sub = (c.subclasses || {})[cls] || k.subclass || null;
   const subs = sub ? [] : (lib.subclassesOf?.(cls) || []).filter(allowed).sort((a, b) => a.name.localeCompare(b.name));
-  const feat = (f) => `<details class="rm-f"><summary><b>${esc(f.name)}</b>${f.kind === 'subclass' ? ` <span class="rm-tag">${esc(f.source)}</span>` : ''}</summary><div class="txt">${esc(f.text || 'No text in your database.')}</div></details>`;
-  const levels = L.classRoadmap(c, lib, cls, sub);
   const subRows = (e) => (e.sections || []).flatMap((s0) => s0.items || []).filter((i) => +i.level).sort((a, b) => a.level - b.level)
-    .map((i) => `<div class="rm-lv"><span class="rm-n num">${i.level}</span><div class="rm-fs">${feat({ name: i.name, text: i.text }, false)}</div></div>`).join('');
-  const body = `<p class="small muted">${esc(cls)} level ${k.level || 0}${sub ? ` · ${esc(sub)}` : ''}. <span class="rm-key">Green</span> = you have it. Tap a feature to read it.</p>
-    <div class="rm-list">${levels.map((l) => `<div class="rm-lv${l.reached ? ' have' : ''}${l.level === k.level ? ' now' : ''}"><span class="rm-n num">${l.level}</span><div class="rm-fs">${l.features.length ? l.features.map((f) => feat(f, l.reached)).join('') : '<span class="muted small">-</span>'}</div></div>`).join('')}</div>
-    ${subs.length ? `<h4 class="rm-h">Subclasses you could choose</h4>${subs.map((e) => `<details class="rm-sub"><summary><b>${esc(e.name)}</b>${e.fields?.Tagline ? ` <span class="muted small">${esc(e.fields.Tagline)}</span>` : ''}</summary>${e.text ? `<div class="txt small">${esc(e.text)}</div>` : ''}${subRows(e)}</details>`).join('')}` : ''}`;
-  await ask(`${cls}: levels 1-20`, body, [{ label: 'Close', value: null, kind: 'primary' }], {
-    onOpen: (b) => { const now = b.querySelector('.rm-lv.now'); if (now) now.scrollIntoView({ block: 'center' }); },
-  });
+    .map((i) => `<details class="rm-f"><summary><span class="num muted">${i.level}</span> <b>${esc(i.name)}</b></summary><div class="txt">${esc(i.text || '')}</div></details>`).join('');
+  const table = classTablesHtml(cls, { fade: false });
+  await ask(`${cls}: levels 1-20`, `<p class="small muted">Tap a feature to read it${sub ? `; <span class="ct-key">${esc(sub)}</span> features in blue` : ''}. Your level is highlighted.</p>
+    ${table || '<p class="muted">Your database has no table for this class.</p>'}
+    ${subs.length ? `<h4 class="rm-h">Subclasses you could choose</h4>${subs.map((e) => `<details class="rm-sub"><summary><b>${esc(e.name)}</b>${e.fields?.Tagline ? ` <span class="muted small">${esc(e.fields.Tagline)}</span>` : ''}</summary>${e.text ? `<div class="txt small">${esc(e.text)}</div>` : ''}${subRows(e)}</details>`).join('')}` : ''}`,
+  [{ label: 'Close', value: null, kind: 'primary' }], { onOpen: (b) => { const d = $('#dlg'); d.classList.add('wide'); d.addEventListener('close', () => d.classList.remove('wide'), { once: true }); const now = b.querySelector('tr.now'); if (now) now.scrollIntoView({ block: 'center' }); }, onBody: (ev) => { const l = ev.target.closest('[data-act="ctRead"]'); if (l) ctRead(l); } });
 }
 /** Each class's table as the database has it (and a subclass's, if it has one), this level's row picked out. */
-function classTablesHtml() {
+function classTablesHtml(only = null, { fade = true } = {}) {
   const c = state.char, out = [];
-  for (const k of D.classes) {
+  for (const k of D.classes.filter((x) => !only || x.cls === only)) {
+    const sub = (c.subclasses || {})[k.cls] || k.subclass || null;
     for (const [name, e] of [[k.cls, resolve(c, LB(), 'class', k.cls).entry], [k.subclass, k.subclass ? resolve(c, LB(), 'subclass', k.subclass).entry : null]]) {
       const t = e?.table;
       if (!t?.headers?.length || !t.rows?.length) continue;
       // Spell slot columns ("1"…"9") under one heading, as the book prints them.
       const slotAt = t.headers.findIndex((h) => /^1$/.test(String(h).trim()));
+      const fCol = t.headers.findIndex((h) => /feature/i.test(String(h)));
       const top = slotAt > 0 ? `<tr class="ct-grp">${t.headers.slice(0, slotAt).map(() => '<th></th>').join('')}<th colspan="${t.headers.length - slotAt}">Spell slots per spell level</th></tr>` : '';
-      out.push(`<div class="ct-wrap"><div class="ct-h">${esc(name)}</div><div class="ct-scroll"><table class="ct"><thead>${top}<tr>${t.headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((r) => `<tr class="${+r[0] === k.level ? 'now' : +r[0] > k.level ? 'later' : ''}">${r.map((x, i) => `<td${i === 2 && /feature/i.test(t.headers[2] || '') ? ' class="ct-f"' : ''}>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`);
+      out.push(`<div class="ct-wrap"><div class="ct-h">${esc(name)}</div><div class="ct-scroll"><table class="ct"><thead>${top}<tr>${t.headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((r) => `<tr class="${+r[0] === k.level ? 'now' : +r[0] > k.level && fade ? 'later' : ''}" data-ctlv="${esc(r[0])}">${r.map((x, i) => `<td${i === fCol ? ' class="ct-f"' : ''}>${i === fCol && name === k.cls ? featCell(k.cls, +r[0], sub, x) : esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`);
     }
   }
   return out.join('');
+}
+
+/** A level's features in the class table, each one tappable to read; the subclass's added in its colour. */
+function featCell(cls, lvl, sub, raw) {
+  const fs = lvl ? L.classLevelFeatures(state.char, LB(), cls, lvl, sub) : [];
+  if (!fs.length) return esc(raw);
+  const links = fs.map((f, i) => `<button type="button" class="ct-link${f.kind === 'subclass' ? ' sub' : ''}" data-act="ctRead" data-cls="${esc(cls)}" data-lv="${lvl}" data-i="${i}">${esc(f.name)}</button>`);
+  // "Subclass feature" with no subclass yet stays as words.
+  if (!sub && /subclass feature/i.test(raw)) links.push('<span class="muted">Subclass feature</span>');
+  return links.join('<span class="ct-sep">, </span>');
+}
+/** Open (or close) a feature's text in a row under its level. */
+function ctRead(el) {
+  const tr = el.closest('tr'), open = tr.nextElementSibling?.classList.contains('ct-read') ? tr.nextElementSibling : null;
+  const key = `${el.dataset.lv}:${el.dataset.i}`;
+  if (open) { open.remove(); tr.querySelectorAll('.ct-link').forEach((b) => b.classList.remove('on')); if (open.dataset.key === key) return; }
+  const cls = el.dataset.cls, sub = (state.char.subclasses || {})[cls] || D.classes.find((k) => k.cls === cls)?.subclass || null;
+  const f = L.classLevelFeatures(state.char, LB(), cls, +el.dataset.lv, sub)[+el.dataset.i]; if (!f) return;
+  el.classList.add('on');
+  tr.insertAdjacentHTML('afterend', `<tr class="ct-read" data-key="${key}"><td colspan="${tr.children.length}"><b>${esc(f.name)}</b>${f.kind === 'subclass' ? ` <span class="rm-tag">${esc(f.source)}</span>` : ''}<div class="txt">${esc(f.text || 'No text in your database.')}</div></td></tr>`);
 }
 
 const allowed = (e) => !state.char.allowedSources || state.char.allowedSources.some((s) => fold(s) === fold(e.source || ''));

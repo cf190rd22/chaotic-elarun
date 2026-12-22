@@ -1765,3 +1765,12 @@ body:not(.in-battle):has(#tabs:not(:empty)) #toasts{bottom:calc(var(--tabs-h,58p
   .pf { width: 34px; height: 34px; }
   .char-btn { padding: 2px 2px; }
 }
+/* Top bar items switched off on this device (⋯ menu → Top bar). */
+.tb-search-btn { display: none; }
+body.tb-no-search .tb-search-btn { display: inline-flex; }
+body.tb-no-search .top-search, body.tb-no-search .search-row { display: none !important; }
+body.tb-no-party .party-btn, body.tb-no-lock .lock-btn, body.tb-no-saved .save-state,
+body.tb-no-syncBtn #saveBtn, body.tb-no-backupBtn #backupBtn, body.tb-no-portrait .pf-slot, body.tb-no-line .char-line { display: none !important; }
+body.tb-no-ac.tb-no-hp.tb-no-speed.tb-no-init.tb-no-dc.tb-no-insp.tb-no-sr.tb-no-lr .vitals { display: none; }
+.tb-pick { display: grid; gap: 2px; }
+@media (max-width: 700px) { body.tb-no-search .top-tab [data-act="search"] { display: inline-flex; } }

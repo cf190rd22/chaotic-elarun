@@ -972,21 +972,49 @@ function renderHeader() {
   const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); }
   const lk = $('#lockBtn'); if (lk) { lk.hidden = false; lk.setAttribute('aria-pressed', String(!!c.locked)); lk.textContent = c.locked ? '🔒' : '🔓'; lk.title = c.locked ? 'Stats locked: tap to unlock' : 'Lock stats (abilities, skills) between levels'; }
 }
+/* The top bar, chosen per device: which numbers and which tools show. The ⋯ menu and ▴ always stay. */
+const TOPBAR_ITEMS = [
+  ['Numbers and buttons', [['ac', 'AC'], ['hp', 'HP (tap: damage, heal, temp)'], ['speed', 'Speed'], ['init', 'Initiative'], ['dc', 'Spell save DC'], ['insp', 'Heroic Inspiration'], ['sr', 'Short rest'], ['lr', 'Long rest']]],
+  ['Character', [['portrait', 'Portrait'], ['line', 'Level · class · species line']]],
+  ['Sheet tools', [['party', '☰ Party panel'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['lock', '🔓 Lock stats (also in ⋯ menu)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)']]],
+];
+function topBarHidden() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.topbar') || '[]')); } catch { return new Set(); } }
+function applyTopBar() {
+  const off = topBarHidden();
+  for (const [, items] of TOPBAR_ITEMS) for (const [k] of items) document.body.classList.toggle('tb-no-' + k, off.has(k));
+}
+async function toggleLock() { const next = JSON.parse(JSON.stringify(CL())); next.locked = !next.locked; await apply({ character: next, events: [] }); toast(next.locked ? '🔒 Stats locked: abilities and skills can’t be changed by accident. Levelling up still works.' : '🔓 Stats unlocked'); }
+async function topBarDialog() {
+  const off = topBarHidden();
+  await ask('Top bar: choose what shows', `<p class="small muted">Just for this device. The ⋯ menu and ▴ (hide the bar) always stay.</p>
+    ${TOPBAR_ITEMS.map(([cat, items]) => `<div class="cat">${cat}</div><div class="tb-pick">${items.map(([k, l]) => `<label class="row"><input type="checkbox" data-tb="${k}" ${off.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}</div>`).join('')}
+    <div class="row" style="margin-top:8px"><button type="button" data-tb-preset="play">Just the numbers</button><button type="button" data-tb-preset="all">Show everything</button></div>`,
+  [{ label: 'Done', value: true, kind: 'primary' }], {
+    onOpen: (body) => {
+      const save = () => { const h = [...body.querySelectorAll('[data-tb]')].filter((x) => !x.checked).map((x) => x.dataset.tb); try { localStorage.setItem('elarun.sheet.topbar', JSON.stringify(h)); } catch { /* blocked */ } applyTopBar(); if (state.char) renderHeader(); };
+      body.addEventListener('change', (e) => { if (e.target.matches('[data-tb]')) save(); });
+      body.addEventListener('click', (e) => { const b = e.target.closest('[data-tb-preset]'); if (!b) return;
+        const hide = b.dataset.tbPreset === 'play' ? new Set(['lock', 'saved', 'syncBtn', 'backupBtn', 'search', 'party']) : new Set();
+        body.querySelectorAll('[data-tb]').forEach((x) => { x.checked = !hide.has(x.dataset.tb); }); save(); });
+    },
+  });
+}
 /* The slim row under the name: the numbers you look at most, and the buttons you tap most. */
 function vitalsHtml() {
   const c = state.char, p = c.play || {}, hp = P.currentHp(c, D), temp = +p.temp || 0, dc = D.casting[0];
   const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
   const cell = (v, l, attrs = '', cls = '') => `<${attrs ? 'button type="button"' : 'div'} class="vc${cls}" ${attrs}><b class="num">${v}</b><i>${l}</i></${attrs ? 'button' : 'div'}>`;
+  const off = topBarHidden(), on = (k) => !off.has(k);
   return [
-    cell(D.ac, 'AC', `data-act="acInfo" aria-label="Armor Class ${D.ac}"`),
-    `<button type="button" class="vc hp${hp === 0 ? ' down' : ''}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><s style="width:${pct}%"></s></span></button>`,
-    cell(`${D.speed}`, 'Speed'),
-    cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"'),
-    dc ? cell(dc.dc, 'DC', '', ' dc') : '',
-    cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
-    cell('<span class="ri" aria-hidden="true">⌛</span>SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest'),
-    cell('<span class="ri" aria-hidden="true">☾</span>LR', 'Rest', 'data-act="longRest" aria-label="Long rest"', ' rest'),
-  ].join('');
+    on('ac') && cell(D.ac, 'AC', `data-act="acInfo" aria-label="Armor Class ${D.ac}"`),
+    on('hp') && `<button type="button" class="vc hp${hp === 0 ? ' down' : ''}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><s style="width:${pct}%"></s></span></button>`,
+    on('speed') && cell(`${D.speed}`, 'Speed'),
+    on('init') && cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"'),
+    on('dc') && dc ? cell(dc.dc, 'DC', '', ' dc') : '',
+    on('insp') && cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
+    on('sr') && cell('<span class="ri" aria-hidden="true">⌛</span>SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest'),
+    on('lr') && cell('<span class="ri" aria-hidden="true">☾</span>LR', 'Rest', 'data-act="longRest" aria-label="Long rest"', ' rest'),
+  ].filter(Boolean).join('');
 }
 /** Take damage, heal, or set temp HP: one number, three buttons. */
 async function hpPadDialog() {
@@ -2426,8 +2454,8 @@ async function onClick(ev) {
     case 'newChar': return newCharacterDialog();
     case 'resolveAll': return resolveAll();
     case 'libGet': return checkSharedLibrary({ ask: true });
-    case 'editAbilities': if (CL().locked) { toast('Stats are locked: tap 🔒 at the top to unlock.'); return; } return abilitiesDialog(null);
-    case 'lock': { const next = JSON.parse(JSON.stringify(CL())); next.locked = !next.locked; await apply({ character: next, events: [] }); toast(next.locked ? '🔒 Stats locked: abilities and skills can’t be changed by accident. Levelling up still works.' : '🔓 Stats unlocked'); return; }
+    case 'editAbilities': if (CL().locked) { toast('Stats are locked: unlock with 🔒 (top bar or ⋯ menu).'); return; } return abilitiesDialog(null);
+    case 'lock': return toggleLock();
     case 'damage': { const n = amount(); if (n > 0) await apply(P.damage(CL(), LB(), n)); return; }
     case 'heal': { const n = amount(); if (n > 0) await apply(P.heal(CL(), LB(), n)); return; }
     case 'temp': { const n = amount(); if (n >= 0) await apply(P.setTempHp(CL(), n, { replace: true })); return; }
@@ -2631,12 +2659,12 @@ async function onClick(ev) {
     case 'topMin': return setTopMin(!document.body.classList.contains('top-min'));
     case 'wpAuto': return apply(I.updateItem(CL(), LB(), el.dataset.id, { proficient: null, mastery: null }));
     case 'adMark': {
-      if (CL().locked) { toast('Stats are locked: tap 🔒 at the top to unlock.'); return; }
+      if (CL().locked) { toast('Stats are locked: unlock with 🔒 (top bar or ⋯ menu).'); return; }
       const m = { ...(CL().adMarks || {}) };
       if (m[el.dataset.k] === el.dataset.x) delete m[el.dataset.k]; else m[el.dataset.k] = el.dataset.x;
       return apply({ character: { ...CL(), adMarks: m } });
     }
-    case 'skProf': if (CL().locked) { toast('Stats are locked: tap 🔒 at the top to unlock.'); return; } {
+    case 'skProf': if (CL().locked) { toast('Stats are locked: unlock with 🔒 (top bar or ⋯ menu).'); return; } {
       const n = el.dataset.skill, cur = +(CL().proficiencies?.skills || {})[n] || 0, nxt = (cur + 1) % 3;
       const next = JSON.parse(JSON.stringify(CL()));
       next.proficiencies = next.proficiencies || {}; next.proficiencies.skills = next.proficiencies.skills || {};
@@ -3112,6 +3140,7 @@ async function needSyncDialog(what) {
 async function openMenu() {
   const v = await ask('Menu', `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} · character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ''}${spacingHtml()}<div class="menu-list">
     <button type="button" data-m="characters">Characters</button>
+    ${topBarHidden().has('party') ? '<button type="button" data-m="partyOpen">Party panel</button>' : ''}
     <div class="menu-pair"><button type="button" data-m="levelUp" ${state.char ? '' : 'disabled'}>Level up</button><button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? '' : 'disabled'}>Level down</button></div>
     <div class="menu-pair"><button type="button" data-m="clsChange" ${state.char?.levels?.length && state.lib ? '' : 'disabled'}>Change class</button><button type="button" data-m="subChange" ${Object.keys(state.char?.subclasses || {}).length ? '' : 'disabled'}>Change subclass</button></div>
     <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || 'off')})</span></button>
@@ -3121,6 +3150,8 @@ async function openMenu() {
     <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${(state.char.sourcesLock || state.char.sourcesLocked) ? ', locked' : ''}` : 'all'})</span></button>
+    <button type="button" data-m="topbar">Top bar: choose what shows</button>
+    <button type="button" data-m="lockStats" ${state.char ? '' : 'disabled'}>${state.char?.locked ? '🔒 Stats locked: tap to unlock' : '🔓 Lock stats'} <span class="muted small">(abilities and skills, between levels)</span></button>
     <button type="button" data-m="abilities" ${state.char ? '' : 'disabled'}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ''}</button>
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="rulings">Rulings for every player <span class="muted small">(${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes)</span></button>
@@ -3153,13 +3184,16 @@ async function openMenu() {
     finish(b.dataset.m);
   } });
   if (v === 'characters') return openCharacters();
+  if (v === 'topbar') return topBarDialog();
+  if (v === 'partyOpen') return setPartyOpen(true);
+  if (v === 'lockStats') return toggleLock();
   if (v === 'delete') return deletePickDialog();
   if (v === 'new') return newCharacterDialog();
   if (v === 'levelUp') return levelUpDialog();
   if (v === 'levelDown') return levelDownDialog();
   if (v === 'subChange') return changeSubclassDialog();
   if (v === 'clsChange') return changeClassDialog();
-  if (v === 'abilities') { if (CL().locked) { toast('Stats are locked: tap 🔒 at the top to unlock.'); return; } return abilitiesDialog(null); }
+  if (v === 'abilities') { if (CL().locked) { toast('Stats are locked: unlock with 🔒 (top bar or ⋯ menu).'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
   if (v === 'sources') return sourcesDialog();
@@ -5804,6 +5838,7 @@ async function boot() {
   const last = await Store.getMeta('lastChar');
   state.char = state.chars.find((c) => c.id === last) || state.chars[0] || null;
   state.savedAt = state.char?.savedAt || null;
+  applyTopBar();
   document.addEventListener('click', onClick);
   document.addEventListener('change', (e) => { if (e.target.matches?.('[data-pf]')) { const f = e.target.files[0]; e.target.value = ''; setPortraitFrom(f); } });
   setupToTop();

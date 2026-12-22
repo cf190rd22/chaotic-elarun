@@ -22,6 +22,24 @@ export const looseName = (n) => fold(String(n || '')).replace(/\(.*?\)/g, ' ')
   .replace(/^\s*(?:the\s+)?(?:college|path|oath|circle|school|domain|way|order|conclave|archetype|tradition|patron|bloodline|origin)\s+(?:of\s+)?(?:the\s+)?/, '')
   .replace(/[^a-z0-9]+/g, ' ').trim();
 
+/**
+ * The DM database's data in a saved copy of its page: its <script id="seedData"> block. The page's own code holds a
+ * template of that same block ("${json}") for saving itself, which may come first: every candidate is tried, and the
+ * one that really is the data (JSON with entries) is used. Throws, saying why, when there is none.
+ */
+export function seedFromHtml(text) {
+  const re = /<script\b[^>]*\bid=["']seedData["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m, templates = 0, best = null;
+  while ((m = re.exec(text))) {
+    const body = m[1].trim();
+    if (!body.startsWith('{')) { templates++; re.lastIndex = m.index + 20; continue; }
+    try { const j = JSON.parse(body); if (Array.isArray(j.entries) && (!best || j.entries.length > best.entries.length)) best = j; } catch { templates++; re.lastIndex = m.index + 20; }
+  }
+  if (best) return best;
+  if (templates) throw new Error('This copy of the DM database has no data saved inside it (only the page itself). In the database, export or save it with its data, then load that file.');
+  throw new Error('No DM database data found in this file');
+}
+
 export function createLibrary(payload) {
   if (!payload || !Array.isArray(payload.entries)) throw new Error('Not a DM database export: expected { entries: [...] }');
   const byKey = new Map();   // "type|folded name" -> [entries]

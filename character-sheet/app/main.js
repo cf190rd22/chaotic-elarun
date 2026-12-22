@@ -1,7 +1,7 @@
 /* Character sheet: the screen. All rules live in ../lib; this file shows the character and turns
    taps into play actions. Every change is saved on this device straight away. */
 import { Store } from '../lib/store.js';
-import { createLibrary, featuresUpTo, hitDie, keepForPlayers, isLegacy, tableSlots, pactSlots } from '../lib/library.js';
+import { createLibrary, seedFromHtml, featuresUpTo, hitDie, keepForPlayers, isLegacy, tableSlots, pactSlots } from '../lib/library.js';
 import * as L from '../lib/levelup.js';
 import * as B from '../lib/build.js';
 import * as Q from '../lib/equipment.js';
@@ -5887,9 +5887,7 @@ function parseLibraryFile(text) {
   let payload;
   if (/^\s*\{/.test(text)) payload = JSON.parse(text);
   else {
-    const m = /<script id="seedData" type="application\/json">([\s\S]*?)<\/script>/.exec(text);
-    if (!m) throw new Error('No DM database data found in this file');
-    payload = JSON.parse(m[1]);
+    payload = seedFromHtml(text);
   }
   if (!Array.isArray(payload.entries)) throw new Error('This file is not a DM database export');
   return { entries: payload.entries.filter(keepForPlayers), exportedAt: payload.exportedAt || null };

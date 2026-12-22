@@ -137,3 +137,15 @@ test('defences: a feature you use (Rage) is "sometimes", never always; your own 
   assert.deepEqual(r.immune.map((e) => [e.what, e.why, e.own]), [['Poison', 'DM ruling', true]]);
   assert.deepEqual(parseDdbDefences('Resistances - Fire, Poison\nImmunities - Charmed'), [{ kind: 'resist', what: 'Fire' }, { kind: 'resist', what: 'Poison' }, { kind: 'immune', what: 'Charmed' }]);
 });
+
+import { seedFromHtml } from '../lib/library.js';
+
+test('DM database page: the data block is found even when the page\'s own save template comes first', () => {
+  const data = JSON.stringify({ format: 'dnd-reference-db', entries: [{ id: 1, type: 'feat', name: 'Alert' }] });
+  const template = '<script>function save(){ return `<script id="seedData" type="application/json">${json}<\\/script>\\n` + src; }</script>';
+  assert.equal(seedFromHtml(`<html>${template}<script id="seedData" type="application/json">${data}</script></html>`).entries[0].name, 'Alert');
+  assert.equal(seedFromHtml(`<html><script id="seedData" type="application/json">${data}</script>${template}</html>`).entries.length, 1);
+  assert.equal(seedFromHtml(`<html><script type="application/json" id="seedData">${data}</script></html>`).entries.length, 1);   // attributes either way round
+  assert.throws(() => seedFromHtml(`<html>${template}</html>`), /no data saved inside it/);
+  assert.throws(() => seedFromHtml('<html><p>hello</p></html>'), /No DM database data/);
+});

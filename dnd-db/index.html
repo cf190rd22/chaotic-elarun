@@ -3968,13 +3968,72 @@ const Parsers = (() => {
     });
     const starts = [];
     for (let x = s0; x < T.length; x++) if (spell.startsAt(T, x)) starts.push(x);
+    // keep "Additional Spells / The following spells are new..." on the class, naming the spells
+    if (optEnd < s0) sections.push({ heading: T[optEnd], intro: [...T.slice(optEnd + 1, s0), starts.map((x) => T[x]).join(', ')].join('\n'), items: [] });
     starts.forEach((st, k) => out.push(chunk(T.slice(st, k + 1 < starts.length ? starts[k + 1] : T.length), spell, { fields: { Classes: cname } })));
     return out;
   }
 
+
+  /* ---------- Tables copied one cell per line ----------
+     Web pages and some PDFs copy a table as "Level / Proficiency Bonus / ... / 1st / +2 / ..." with
+     every cell on its own line. A run of rows is found by its level column: "1st", "2nd", "5th"...
+     at a fixed spacing (the number of columns), rising each time. The header is the same number of
+     short lines just before it. Each row is put back on one line, cells separated by tabs. */
+  function rejoinCellTables(text) {
+    const raw = text.split('\n');
+    const idx = [];
+    raw.forEach((l, i) => { if (l.trim()) idx.push(i); });
+    const L = idx.map((i) => raw[i].trim());
+    const reOrd = /^(\d{1,2})(?:st|nd|rd|th)$/i;
+    const ord = (x) => { const m = reOrd.exec(L[x] || ''); return m ? +m[1] : 0; };
+    const cellOk = (c) => c.length <= 60 && !c.includes('\t') && !/[.!?:]$/.test(c) && !/\.\s+[A-Z]/.test(c);
+    const out = [];
+    let x = 0;
+    const done = new Set();
+    const tableAt = (x) => {
+      let best = null;
+      if (!ord(x)) return null;
+      for (let st = 2; st <= 20; st++) {
+        let n = 1;
+        while (ord(x + n * st) > ord(x + (n - 1) * st) && L.slice(x + (n - 1) * st, x + n * st).every(cellOk)) n++;
+        // the last row needs its cells too
+        if (!(x + n * st <= L.length && L.slice(x + (n - 1) * st, x + n * st).every(cellOk))) n--;
+        if (n >= 3 && (!best || n * st > best.n * best.st)) best = { st, n };
+      }
+      return best;
+    };
+    while (x < L.length) {
+      let best = tableAt(x);
+      // a header's own "1st 2nd 3rd" can look like a small table: a bigger one starting just after wins
+      if (best) for (let y = x + 1; y < x + best.n * best.st; y++) { const b2 = tableAt(y); if (b2 && b2.n * b2.st > best.n * best.st) { best = null; break; } }
+      if (!best) { out.push(x); x++; continue; }
+      const { st, n } = best;
+      // header: the st lines just before, all short labels, none of them already used
+      const h0 = x - st;
+      const head = h0 >= 0 && out.length >= st && L.slice(h0, x).every((c) => c.length <= 40 && cellOk(c)) ? L.slice(h0, x) : null;
+      if (head) out.splice(out.length - st, st);
+      const rows = [];
+      if (head) rows.push(head.join('\t'));
+      for (let r = 0; r < n; r++) rows.push(L.slice(x + r * st, x + (r + 1) * st).join('\t'));
+      out.push({ rows, first: idx[head ? h0 : x], last: idx[x + n * st - 1] });
+      x += n * st;
+    }
+    if (!out.some((o) => typeof o === 'object')) return text;
+    // rebuild: keep the original blank lines between untouched lines
+    const res = [];
+    let prev = -1;
+    for (const o of out) {
+      const first = typeof o === 'number' ? idx[o] : o.first;
+      if (prev >= 0 && first - prev > 1) res.push(...raw.slice(prev + 1, first).map(() => ''));
+      if (typeof o === 'number') { res.push(raw[idx[o]]); prev = idx[o]; } else { res.push(...o.rows); prev = o.last; }
+    }
+    return res.join('\n');
+  }
+
   /** Split a paste into chunks: explicit separators first, then layout start markers. */
   function split(text, forceSingle, forced) {
-    const norm = normalise(text);
+    const norm = rejoinCellTables(normalise(text));
     if (forceSingle) { const l = toLines(norm); return l.length ? [l] : []; }
     if (!forced || forced.type === 'class') {
       // Remember where the document has a wide gap (two or more blank lines): a new part starts there.
@@ -4071,7 +4130,7 @@ const Parsers = (() => {
     return { ...runParser(generic, lines, 0, type), rawLines: lines };
   }
 
-  return { register, parseText, reparseAs, asRaw, normalise, toLines, registry, hooks, CORE_CLASSES, isItemLine, tidyEntry, classDocSplit, isQuoteBy, isStatMeta: (l) => reMeta.test(String(l).trim()) };
+  return { register, parseText, reparseAs, asRaw, normalise, toLines, registry, hooks, CORE_CLASSES, isItemLine, tidyEntry, classDocSplit, rejoinCellTables, isQuoteBy, isStatMeta: (l) => reMeta.test(String(l).trim()) };
 })();
 
 
@@ -7047,7 +7106,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-22.9'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-22.10'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 11;
 const Tidy = {

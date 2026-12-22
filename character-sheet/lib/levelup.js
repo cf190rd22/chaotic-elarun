@@ -32,9 +32,11 @@ export function classLevelAt(c, i) {
 export function levelFeatures(c, lib, i) {
   const cls = c.levels[i]?.cls;
   if (!cls) return [];
-  const lvl = classLevelAt(c, i);
+  return classLevelFeatures(c, lib, cls, classLevelAt(c, i), (c.subclasses || {})[cls]);
+}
+/** Features a class (and a subclass, if named) gives at one class level, as levelFeatures reads them. */
+export function classLevelFeatures(c, lib, cls, lvl, subName = null) {
   const ce = resolve(c, lib, 'class', cls).entry;
-  const subName = (c.subclasses || {})[cls];
   const se = subName ? resolve(c, lib, 'subclass', subName).entry : null;
   const items = (e) => (e?.sections || []).flatMap((s) => s.items || []);
   const out = [];
@@ -53,6 +55,11 @@ export function levelFeatures(c, lib, i) {
   }
   if (se) for (const it of items(se)) if (+it.level === lvl) add({ name: it.name, text: it.text || '', source: subName, kind: 'subclass' });
   return out;
+}
+/** The road ahead for one class: levels 1-20, each with its features, and whether the character has reached it. */
+export function classRoadmap(c, lib, cls, subName = null) {
+  const have = (c.levels || []).filter((l) => l.cls === cls).length;
+  return Array.from({ length: 20 }, (_, k) => ({ level: k + 1, reached: k + 1 <= have, features: classLevelFeatures(c, lib, cls, k + 1, subName) }));
 }
 
 /* ---------- reading choices from feature text ---------- */

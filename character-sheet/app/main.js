@@ -176,7 +176,7 @@ async function handleEvents(events) {
     if (e.type === 'blocked') toast(e.reason === 'dead' ? 'Dead: use Revive… on the death saves card first' : cap(e.reason), 'warn');
     else if (e.type === 'cast') toast(`Cast ${e.spell}${e.level ? ` at level ${e.level}` : ''}${e.ritual ? ' as a ritual' : ''}`);
     else if (e.type === 'concentrationEnded') toast(`Concentration on ${e.spell} ended (${e.reason})`, 'warn', 5000);
-    else if (e.type === 'down') toast('Down to 0 HP: death saves at the start of your turns', 'bad', 6000);
+    else if (e.type === 'down') { const rs = RM.remindersAt(state.char, LB(), 'down'); if (rs.length) remindNow('Down to 0 HP', rs, 15000); toast('Down to 0 HP: death saves at the start of your turns', 'bad', 6000); }
     else if (e.type === 'deathSave') toast(e.result === 'pass' ? 'Death save: success' : `Death save: ${e.count} failure${e.count > 1 ? 's' : ''}`, e.result === 'pass' ? '' : 'bad');
     else if (e.type === 'stable') toast('Three successes: stable at 0 HP', '', 5000);
     else if (e.type === 'revived') toast(e.reason === 'natural 20' ? 'Natural 20: back up with 1 HP!' : 'Back on your feet', '', 4000);
@@ -620,7 +620,7 @@ async function reminderDialog({ id = '', link = '', text = '', when = '' } = {})
     <label>Remind me to <textarea id="rmText" rows="3" placeholder="e.g. Roll a DEX save · Bonus Action: move the sphere · Drop the Hunter’s Mark on a new target">${esc(r.text || '')}</textarea></label>
     <label>When <select id="rmWhen">${RM.WHEN.map(([k, l]) => `<option value="${k}" ${k === r.when ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label>Keep it <select id="rmUntil">${RM.UNTIL.filter(([k]) => k !== 'conc' || conc).map(([k, l]) => `<option value="${k}" ${k === (r.until || (conc && !own ? 'conc' : '')) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <p class="small muted">Turn and battle ones show only in a battle, on the battle bar. "When I cast it" comes up when you cast ${r.link ? esc(r.link) : 'the spell'}. For rests, use your rest notes.</p>`,
+    <p class="small muted">Turn and battle ones show only in a battle, on the battle bar. "When I cast it" comes up when you cast ${r.link ? esc(r.link) : 'the spell'}. Damage and 0 HP ones pop up when it happens (from the HP buttons); death-save ones sit on the death saves card. For rests, use your rest notes.</p>`,
   [...(own ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }],
   { onBody: (ev) => { const b = ev.target.closest('[data-hint]'); if (!b) return; const h = hints[+b.dataset.hint]; $('#rmText').value = h.text; $('#rmWhen').value = h.when; } });
   if (v === 'del') { await apply(RM.removeReminder(CL(), id)); toast('Reminder deleted'); return; }
@@ -630,6 +630,12 @@ async function reminderDialog({ id = '', link = '', text = '', when = '' } = {})
   const data = { text: t, when: $('#rmWhen').value, link: r.link, until: $('#rmUntil').value };
   await apply(own ? RM.updateReminder(CL(), id, data) : RM.addReminder(CL(), data));
   toast(`🔔 ${esc(RM.whenLabel(data.when))}: ${esc(t)}`, '', 3500, true);
+}
+/** Damage, then what you asked to be reminded of when hit (while still standing: dropping to 0 has its own). */
+async function takeDamage(n) {
+  const was = P.currentHp(CL(), D);
+  await apply(P.damage(CL(), LB(), n));
+  if (was > 0 && P.currentHp(CL(), derive(CL(), LB())) > 0) remindNow(`Took ${n} damage`, RM.remindersAt(CL(), LB(), 'hurt'));
 }
 /** A moment's reminders as a toast ("Start of your turn: …"). */
 function remindNow(title, list, ms = 9000) {
@@ -975,13 +981,15 @@ function renderHeader() {
 }
 /* The top bar, chosen per device: which numbers and which tools show. The ⋯ menu and ▴ always stay. */
 const TOPBAR_ITEMS = [
-  ['Numbers and buttons', [['ac', 'AC'], ['hp', 'HP (tap: damage, heal, temp)'], ['speed', 'Speed'], ['init', 'Initiative'], ['dc', 'Spell save DC'], ['insp', 'Heroic Inspiration'], ['sr', 'Short rest'], ['lr', 'Long rest']]],
+  ['Numbers and buttons', [['ac', 'AC'], ['hp', 'HP (tap: damage, heal, temp)'], ['speed', 'Speed'], ['init', 'Initiative'], ['dc', 'Spell save DC'], ['insp', 'Heroic Inspiration'], ['sr', 'Short rest'], ['lr', 'Long rest'], ['battle', '⚔ Battle (start one; in a battle: the round, tap to show or hide the battle bar)']]],
   ['Character', [['portrait', 'Portrait'], ['line', 'Level · class · species line']]],
   ['Sheet tools', [['party', '☰ Party panel'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)']]],
 ];
 function topBarHidden() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.topbar') || '[]')); } catch { return new Set(); } }
 function applyTopBar() {
   const off = topBarHidden();
+  document.body.classList.toggle('tb-center', lsGet('tbAlign', 'left') === 'center');
+  document.body.classList.toggle('vt-hidden', !!lsGet('vitalsMin', false));
   for (const [, items] of TOPBAR_ITEMS) for (const [k] of items) document.body.classList.toggle('tb-no-' + k, off.has(k));
 }
 async function toggleLock() { const next = JSON.parse(JSON.stringify(CL())); next.locked = !next.locked; await apply({ character: next, events: [] }); toast(next.locked ? '🔒 Stats locked: abilities and skills can’t be changed by accident. Levelling up still works.' : '🔓 Stats unlocked'); }
@@ -989,12 +997,16 @@ async function topBarDialog() {
   const off = topBarHidden();
   await ask('Top bar: choose what shows', `<p class="small muted">Just for this device. The ⋯ menu and ▴ (hide the bar) always stay.</p>
     ${TOPBAR_ITEMS.map(([cat, items]) => `<div class="cat">${cat}</div><div class="tb-pick">${items.map(([k, l]) => `<label class="row"><input type="checkbox" data-tb="${k}" ${off.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}</div>`).join('')}
+    <div class="cat">The numbers row sits</div><div class="seg ap-seg">${[['left', 'On the left'], ['center', 'In the middle']].map(([k, l]) => `<button type="button" data-tb-align="${k}" aria-pressed="${lsGet('tbAlign', 'left') === k}">${l}</button>`).join('')}</div>
     <div class="row" style="margin-top:8px"><button type="button" data-tb-preset="play">Just the numbers</button><button type="button" data-tb-preset="all">Show everything</button></div>`,
   [{ label: 'Done', value: true, kind: 'primary' }], {
     onOpen: (body) => {
       const save = () => { const h = [...body.querySelectorAll('[data-tb]')].filter((x) => !x.checked).map((x) => x.dataset.tb); try { localStorage.setItem('elarun.sheet.topbar', JSON.stringify(h)); } catch { /* blocked */ } applyTopBar(); if (state.char) renderHeader(); };
       body.addEventListener('change', (e) => { if (e.target.matches('[data-tb]')) save(); });
-      body.addEventListener('click', (e) => { const b = e.target.closest('[data-tb-preset]'); if (!b) return;
+      body.addEventListener('click', (e) => {
+        const al = e.target.closest('[data-tb-align]');
+        if (al) { lsSet('tbAlign', al.dataset.tbAlign); body.querySelectorAll('[data-tb-align]').forEach((x) => x.setAttribute('aria-pressed', String(x === al))); applyTopBar(); return; }
+        const b = e.target.closest('[data-tb-preset]'); if (!b) return;
         const hide = b.dataset.tbPreset === 'play' ? new Set(['saved', 'syncBtn', 'backupBtn', 'search', 'party']) : new Set();
         body.querySelectorAll('[data-tb]').forEach((x) => { x.checked = !hide.has(x.dataset.tb); }); save(); });
     },
@@ -1009,28 +1021,36 @@ function vitalsHtml() {
   return [
     on('ac') && cell(D.ac, 'AC', `data-act="acInfo" aria-label="Armor Class ${D.ac}"`),
     on('hp') && `<button type="button" class="vc hp${hp === 0 ? ' down' : ''}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><s style="width:${pct}%"></s></span></button>`,
-    on('speed') && cell(`${D.speed}`, 'Speed'),
+    on('speed') && cell(`${D.speed}<small>ft</small>`, 'Spd'),
     on('init') && cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"'),
     on('dc') && dc ? cell(dc.dc, 'DC', '', ' dc') : '',
     on('insp') && cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
-    on('sr') && cell('<span class="ri" aria-hidden="true">⌛</span>SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest'),
-    on('lr') && cell('<span class="ri" aria-hidden="true">☾</span>LR', 'Rest', 'data-act="longRest" aria-label="Long rest"', ' rest'),
+    on('sr') && cell('<span class="ri" aria-hidden="true">⌛</span>SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest sr'),
+    on('lr') && cell('<span class="ri" aria-hidden="true">☾</span>LR', 'Rest', 'data-act="longRest" aria-label="Long rest"', ' rest lr'),
+    on('battle') && (inBattle()
+      ? cell(`⚔<small>R${p.battle.round || 1}</small>`, 'Battle', `data-act="dockMin" aria-label="Battle, round ${p.battle.round || 1}: show or hide the battle bar"`, ' battle on')
+      : cell('⚔', 'Battle', 'data-act="startBattle" aria-label="Start a battle"', ' battle')),
+    '<button type="button" class="vt-min" data-act="vitalsMin" aria-label="Hide this row" title="Hide this row (▾ by the menu brings it back)">▴</button>',
   ].filter(Boolean).join('');
 }
 /** Take damage, heal, or set temp HP: one number, three buttons. */
 async function hpPadDialog() {
   const c = CL(), hp = P.currentHp(c, D), temp = +c.play?.temp || 0;
-  const v = await ask('Hit points', `<p class="hp-pad-now"><b class="num">${hp}</b> / ${D.hpMax}${temp ? ` <span class="teal">+${temp} temp</span>` : ''}</p>
-    <input id="hpPadN" class="hp-pad-n" type="number" inputmode="numeric" min="0" placeholder="Amount" aria-label="Amount">
-    <p class="small muted">Damage uses temp HP first. Temp HP replaces what you have (it doesn't stack). <button type="button" class="linkish" data-more>Set HP exactly…</button></p>`,
-  [{ label: 'Temp', value: 'temp' }, { label: '↑ Heal', value: 'heal', kind: 'ok' }, { label: '↓ Damage', value: 'dmg', kind: 'danger' }], {
-    onOpen: (body) => { const i = body.querySelector('#hpPadN'); i.focus(); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#dlgBtns button:last-child')?.click(); } }); },
-    onBody: (ev, finish) => { if (ev.target.closest('[data-more]')) finish('more'); },
+  const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
+  const v = await ask('Hit points', `<div class="hpp">
+      <div class="hpp-now"><b class="num">${hp}</b><span class="num">/ ${D.hpMax}</span>${temp ? `<span class="hpp-temp num">+${temp} temp</span>` : ''}</div>
+      <div class="hpp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></div>
+      <input id="hpPadN" class="hpp-n" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount">
+      <div class="hpp-btns"><button type="button" class="hpp-b dmg" data-hp="dmg">↓ Damage</button><button type="button" class="hpp-b heal" data-hp="heal">↑ Heal</button><button type="button" class="hpp-b tmp" data-hp="temp" title="Temp HP replaces what you have">◇ Temp</button></div>
+      <button type="button" class="linkish hpp-more" data-more>Set HP exactly…</button></div>`,
+  [], {
+    onOpen: (body) => { const i = body.querySelector('#hpPadN'); i.focus(); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); body.querySelector('[data-hp="dmg"]').click(); } }); },
+    onBody: (ev, finish) => { if (ev.target.closest('[data-more]')) return finish('more'); const b = ev.target.closest('[data-hp]'); if (b) finish(b.dataset.hp); },
   });
   if (v === 'more') return hpAdjustDialog();
-  const n = Math.floor(+($('#hpPadN')?.value || 0));
-  if (!v || !(n > 0 || (v === 'temp' && n === 0 && $('#hpPadN')?.value !== ''))) return;
-  if (v === 'dmg') await apply(P.damage(CL(), LB(), n));
+  const raw = $('#hpPadN')?.value ?? '', n = Math.floor(+(raw || 0));
+  if (!v || !(n > 0 || (v === 'temp' && raw !== ''))) return;
+  if (v === 'dmg') await takeDamage(n);
   else if (v === 'heal') await apply(P.heal(CL(), LB(), n));
   else await apply(P.setTempHp(CL(), n, { replace: true }));
 }
@@ -1391,10 +1411,12 @@ function deathSavesHtml() {
   const c = state.char, p = c.play || {}, hp = P.currentHp(c, D);
   if (hp > 0 && !p.dead) return '';
   const ds = p.deathSaves || { pass: 0, fail: 0 };
+  const dsR = p.dead ? [] : RM.remindersAt(c, LB(), 'deathSave');
+  const dsRem = dsR.length ? `<div class="rem-rest"><b>🔔 Reminders</b><ul>${dsR.map((r) => `<li>${r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</li>`).join('')}</ul></div>` : '';
   const pips = (kind, n, lab) => `<div class="track"><span class="name">${lab}</span><span class="pips">${[0, 1, 2].map((i) => `<button class="pip ${kind}" data-act="ds" data-kind="${kind}" data-i="${i}" aria-pressed="${i < n}" aria-label="${lab} ${i + 1}"></button>`).join('')}</span></div>`;
   // At the very top of every page while it matters. Dead isn't final: untick a failure (a mistake) or Revive (a spell).
   return `<div class="card ds-card${p.dead ? ' dead' : ''}"><h3><span class="grow">${p.dead ? '💀 Dead' : p.stable ? 'Stable at 0 HP' : 'Death saves'}</span>${p.dead ? '' : '<button class="primary" data-act="deathRoll">Roll</button>'}<button data-act="revive">Revive…</button></h3>
-    ${p.dead && p.deadReason === 'Exhaustion 6' ? '<p class="small muted">Died of Exhaustion 6.</p>' : `${pips('pass', ds.pass, 'Successes')}${pips('fail', ds.fail, 'Failures')}`}</div>`;
+    ${p.dead && p.deadReason === 'Exhaustion 6' ? '<p class="small muted">Died of Exhaustion 6.</p>' : `${pips('pass', ds.pass, 'Successes')}${pips('fail', ds.fail, 'Failures')}`}${dsRem}</div>`;
 }
 
 /* ----- Trackers: spell slots and every tracker ----- */
@@ -2321,6 +2343,7 @@ function featuresHtml() {
     const se = k.subclass ? resolve(c, state.lib, 'subclass', k.subclass).entry : null;
     const open = state.folds?.['ftg:' + k.cls] !== false;
     return `<details class="ft-grp" data-fold="ftg:${esc(k.cls)}"${open ? ' open' : ''}><summary>${esc(k.cls)}${k.subclass ? ` · ${esc(k.subclass)}` : ''} <span class="muted">${k.level}</span></summary>
+      <button type="button" class="ft-ahead" data-act="roadmap" data-cls="${esc(k.cls)}">📖 All ${esc(k.cls)} levels, 1-20${k.subclass ? ` with ${esc(k.subclass)}` : ', and the subclasses'} ▸</button>
       ${ce ? rows(`${k.cls} ${k.level}`, k.cls, featuresUpTo(ce, k.level), k.cls) : missingNote(k.cls)}
       ${k.subclass ? `<div class="ft-sub">${esc(k.subclass)}</div>${se ? rows(k.subclass, k.subclass, featuresUpTo(se, k.level), k.cls) : own.has(k.subclass) ? (used.add(k.subclass), `<p class="small muted ft-miss">Not in your database yet: features from the old sheet.</p>${rows(k.subclass, 'Old sheet', own.get(k.subclass))}`) : missingNote(k.subclass)}` : ''}</details>`;
   }).join('');
@@ -2471,11 +2494,13 @@ async function onClick(ev) {
     case 'libGet': return checkSharedLibrary({ ask: true });
     case 'editAbilities': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.'); return; } return abilitiesDialog(null);
     case 'lock': return toggleLock();
-    case 'damage': { const n = amount(); if (n > 0) await apply(P.damage(CL(), LB(), n)); return; }
+    case 'damage': { const n = amount(); if (n > 0) await takeDamage(n); return; }
     case 'heal': { const n = amount(); if (n > 0) await apply(P.heal(CL(), LB(), n)); return; }
     case 'temp': { const n = amount(); if (n >= 0) await apply(P.setTempHp(CL(), n, { replace: true })); return; }
     case 'hpAdjust': return hpAdjustDialog();
     case 'hpPad': return hpPadDialog();
+    case 'vitalsMin': lsSet('vitalsMin', !lsGet('vitalsMin', false)); return applyTopBar();
+    case 'roadmap': return roadmapDialog(el.dataset.cls);
     case 'portrait': return portraitDialog();
     case 'hpCheck': {
       const next = JSON.parse(JSON.stringify(CL())), chk = D.hpCheck;
@@ -3477,6 +3502,23 @@ function levelCardHtml() {
   }).join('');
   return `<div class="card"><h3><span class="grow">Level ${D.totalLevel}</span><button data-act="levelDown" ${c.levels.length ? '' : 'disabled'}>Level down</button><button class="primary" data-act="levelUp">Level up</button></h3>
     ${subs}<p class="small muted">${c.levels.length ? c.levels.map((l, i) => `${i + 1}: ${esc(l.cls)}${l.hp?.method === 'roll' ? ` (rolled ${l.hp.value})` : ''}`).join(' · ') : 'No levels yet.'}</p></div>${classTablesHtml()}`;
+}
+/** Every level of a class, 1-20: what you have (✓) and what's ahead, each feature readable; the subclass's too,
+ * or, before you choose one, every subclass you could pick with its features. */
+async function roadmapDialog(cls, tab = null) {
+  const c = CL(), lib = LB(), k = D.classes.find((x) => x.cls === cls) || { cls, level: 0, subclass: null };
+  const sub = (c.subclasses || {})[cls] || k.subclass || null;
+  const subs = sub ? [] : (lib.subclassesOf?.(cls) || []).filter(allowed).sort((a, b) => a.name.localeCompare(b.name));
+  const feat = (f) => `<details class="rm-f"><summary><b>${esc(f.name)}</b>${f.kind === 'subclass' ? ` <span class="rm-tag">${esc(f.source)}</span>` : ''}</summary><div class="txt">${esc(f.text || 'No text in your database.')}</div></details>`;
+  const levels = L.classRoadmap(c, lib, cls, sub);
+  const subRows = (e) => (e.sections || []).flatMap((s0) => s0.items || []).filter((i) => +i.level).sort((a, b) => a.level - b.level)
+    .map((i) => `<div class="rm-lv"><span class="rm-n num">${i.level}</span><div class="rm-fs">${feat({ name: i.name, text: i.text }, false)}</div></div>`).join('');
+  const body = `<p class="small muted">${esc(cls)} level ${k.level || 0}${sub ? ` · ${esc(sub)}` : ''}. <span class="rm-key">Green</span> = you have it. Tap a feature to read it.</p>
+    <div class="rm-list">${levels.map((l) => `<div class="rm-lv${l.reached ? ' have' : ''}${l.level === k.level ? ' now' : ''}"><span class="rm-n num">${l.level}</span><div class="rm-fs">${l.features.length ? l.features.map((f) => feat(f, l.reached)).join('') : '<span class="muted small">-</span>'}</div></div>`).join('')}</div>
+    ${subs.length ? `<h4 class="rm-h">Subclasses you could choose</h4>${subs.map((e) => `<details class="rm-sub"><summary><b>${esc(e.name)}</b>${e.fields?.Tagline ? ` <span class="muted small">${esc(e.fields.Tagline)}</span>` : ''}</summary>${e.text ? `<div class="txt small">${esc(e.text)}</div>` : ''}${subRows(e)}</details>`).join('')}` : ''}`;
+  await ask(`${cls}: levels 1-20`, body, [{ label: 'Close', value: null, kind: 'primary' }], {
+    onOpen: (b) => { const now = b.querySelector('.rm-lv.now'); if (now) now.scrollIntoView({ block: 'center' }); },
+  });
 }
 /** Each class's table as the database has it (and a subclass's, if it has one), this level's row picked out. */
 function classTablesHtml() {

@@ -2,6 +2,7 @@
  * Reminders: short notes that come up at the right moment ("Roll a CON save", "Bonus Action: move the Spiritual Weapon").
  * The player's own live in c.reminders: { id, text, when, link?, until? }.
  *   when:  'turn' (start of my turn: the Turn button), 'turnEnd' (end of my turn: also shown on Turn, as "before you end"),
+ *          'hurt' (I take damage and stay up), 'down' (I drop to 0 HP), 'deathSave' (on the death saves card while I'm down),
  *          'short' / 'long' (on that rest), 'cast' (when I cast the linked spell), 'always'.
  *   link:  the spell, action, feature or item it's about (a name), shown with it.
  *   until: 'conc' (while concentrating on the linked spell), 'battle' (gone at End battle), or none (kept).
@@ -11,7 +12,7 @@
 import { fold } from './text.js';
 
 // Rests have their own notes (Quick stats → Adjustments), so a new reminder can't be set for one; old ones still show.
-export const WHEN = [['turn', 'Start of my turn'], ['turnEnd', 'End of my turn'], ['cast', 'When I cast it'], ['always', 'All through a battle']];
+export const WHEN = [['turn', 'Start of my turn'], ['turnEnd', 'End of my turn'], ['cast', 'When I cast it'], ['always', 'All through a battle'], ['hurt', 'When I take damage'], ['down', 'When I drop to 0 HP'], ['deathSave', 'While I make death saves']];
 const OLD_WHEN = [['short', 'On a short rest'], ['long', 'On a long rest']];
 export const UNTIL = [['', 'Keep it'], ['conc', 'While I concentrate on it'], ['battle', 'Until the battle ends']];
 export const whenLabel = (w) => ([...WHEN, ...OLD_WHEN].find(([k]) => k === w) || [w, w])[1];
@@ -40,6 +41,9 @@ export function hintsFrom(text) {
     else if (/\b(?:on|during) (?:each of )?(?:your )?(?:later|subsequent) turns\b|\bon each of your turns\b|\buntil the spell ends, you can take an? (?:Magic action|Bonus Action|action)\b/i.test(t)) when = 'turn';
     else if (/\bas a Bonus Action\b.*\byou can (?:move|repeat|make)\b/i.test(t)) when = 'turn';
     else if (/\b(?:starts?|ends?) (?:its|their) turn\b|\b(?:start|end) of each of (?:its|their) turns\b|\brepeats? the sav(?:e|ing throw)\b/i.test(t)) when = 'always';
+    // Your own moments of danger: a Reaction or trait for when you're hit, or reduced to 0 HP (Relentless Endurance).
+    if (!when && /\b(?:reduced|drop(?:s|ped)?) to 0 Hit Points\b/i.test(t) && /\byou\b/i.test(t)) when = 'down';
+    else if (!when && /\bwhen(?:ever)? you take damage\b|\bwhen(?:ever)? (?:a creature|an attacker|an enemy|another creature)[^.]{0,60}\bhits you\b|\bwhen you are hit\b/i.test(t)) when = 'hurt';
     if (when) out.push({ when, text: shortText(t), full: t });
   }
   // One per sentence, at most four: a long spell shouldn't flood the list.

@@ -108,3 +108,15 @@ test('spell filters: Action, Bonus Action and Reaction apart', () => {
   assert.deepEqual([t('Reaction, which you take when…').action, t('Reaction, which you take when…').reaction], [false, true]);
   assert.equal(t('Action or Ritual').action, true);
 });
+
+import * as RMx from '../lib/reminders.js';
+test('reminders: moments of danger from a trait\'s text, and the new moments', () => {
+  const h = RMx.hintsFrom('When you are reduced to 0 Hit Points but not killed outright, you can drop to 1 Hit Point instead. Once you use this trait, you can’t do so again until you finish a Long Rest.');
+  assert.equal(h[0]?.when, 'down');
+  const h2 = RMx.hintsFrom('When a creature you can see hits you with an attack roll, you can take a Reaction to halve the attack’s damage against you.');
+  assert.equal(h2[0]?.when, 'hurt');
+  assert.ok(['hurt', 'down', 'deathSave'].every((k) => RMx.WHEN.some(([w]) => w === k)));
+  const c = RMx.addReminder({ reminders: [] }, { text: 'Relentless Endurance', when: 'down' }).character;
+  assert.equal(RMx.remindersAt(c, null, 'down').length, 1);
+  assert.equal(RMx.remindersAt(c, null, 'hurt').length, 0);
+});

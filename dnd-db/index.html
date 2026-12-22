@@ -2829,14 +2829,26 @@ const Parsers = (() => {
       const scan = (from, to) => {
         for (let i = from; i < to; i++) {
           const L = lines[i];
-          if (L.length < 45 && /^(core .+ traits|.+ features|class features)$/i.test(L)) continue;
+          if (L.length < 45 && /^(core .+ traits|.+ features|class features|(?:.+ )?class table)$/i.test(L)) continue;
           if (!cur) {
             const lab = matchLabel(L, CLASS_LABELS, true);
             if (lab) {
               let v = lab.rest;
-              if (!v && i + 1 < to && !matchLabel(lines[i + 1], CLASS_LABELS, true)) v = lines[++i];
+              if (!v && /equipment/i.test(lab.key)) {
+                // "Equipment" then its lines, up to the next heading ("Multiclassing")
+                const got = [];
+                while (i + 1 < to && !reLevelHead.test(lines[i + 1]) && !matchLabel(lines[i + 1], CLASS_LABELS, true)
+                  && !(isHeadLine(lines[i + 1]) && /[.!?]$/.test(lines[i + 2] || ''))) got.push(lines[++i]);
+                v = got.join('\n');
+              } else if (!v && i + 1 < to && !matchLabel(lines[i + 1], CLASS_LABELS, true)) v = lines[++i];
               if (v) f[lab.key] = v;
               continue;
+            }
+            // "Building your Character" / "Hit Points" / "Proficiencies": titles over the core traits
+            if ((isHeadLine(L) || (L.length <= 40 && /^[A-Z]/.test(L) && !/[.:;,!?]$/.test(L))) && !reLevelHead.test(L)) {
+              let j = i + 1;
+              while (j < to && isHeadLine(lines[j]) && !reLevelHead.test(lines[j]) && !matchLabel(lines[j], CLASS_LABELS, true)) j++;
+              if (j < to && matchLabel(lines[j], CLASS_LABELS, true)) continue;
             }
           }
           let m;
@@ -3690,6 +3702,13 @@ const Parsers = (() => {
 
   /** Family / description / lore around a stat block (from mmSplit). */
   function applyExtra(r, x) {
+    if (x && r.type !== 'monster') {
+      if (x.fields) r.fields = { ...x.fields, ...r.fields };
+      if (x.intro && x.intro.length) r.text = [x.intro.join('\n'), r.text].filter(Boolean).join('\n');
+      if (x.sections) r.sections = [...(r.sections || []), ...x.sections];
+      if (r.fields && r.fields.Class && r.warnings) r.warnings = r.warnings.filter((w) => !/^Parent class/.test(w));
+      return r;
+    }
     if (!x || r.type !== 'monster') return r;
     r.fields = { ...x.fields, ...r.fields };
     const intro = x.intro && x.intro.length ? mh(x.intro).join('\n') : '';
@@ -3826,10 +3845,147 @@ const Parsers = (() => {
     }
   }
 
+
+  /* ---------- Whole class documents (homebrew, 2014 layout) ----------
+     Name, lore, "Hit Dice: ...", the class table, "Class Features" with each feature over
+     "1st-level Sojourner feature", a subclass group ("Sojourner's Impulse") whose options have
+     "3rd-level Warden feature" lines, then class options (spirits, invocations...) and new spells.
+     Becomes: the class (features, spell list by level, the options as a section), one subclass
+     per option, and one spell entry per new spell. */
+  const reFeatTag = /^((?:\d{1,2}(?:st|nd|rd|th)[,\s]*(?:and\s+)?)+)-?\s*level\s+(.+?)\s+feature$/i;
+  const BOOK_TAGS = 'XGE|TCE|VOY|FTD|SCAG|EGW|MPMM|BMT|AAG|VGM|MTF|PHB|DMG|AI|GGR|SCC|FToD';
+  const reBookTail = new RegExp(`(?:(?<=[a-z])|\\s+)(${BOOK_TAGS})$`);
+  const bookTag = (cell) => cell.replace(reBookTail, ' ($1)');
+  function fixSchool(l) {
+    const m = /^(\d(?:st|nd|rd|th)[- ]level\s+)?([A-Za-z]+)(\s+cantrip)?(.*)$/.exec(l);
+    if (!m || (!m[1] && !m[3])) return l;
+    const w = m[2].toLowerCase();
+    if (SCHOOLS.split('|').includes(w)) return l;
+    const near = SCHOOLS.split('|').find((sc) => editDist(sc, w) <= 2);
+    return near ? (m[1] || '') + near[0].toUpperCase() + near.slice(1) + (m[3] || '') + m[4] : l;
+  }
+  function editDist(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  /** Spell list copied column by column ("Cantrips / 1st Level / ... " then every name): one line per level. */
+  function spellColumns(L) {
+    const out = [];
+    for (let i = 0; i < L.length; i++) {
+      const heads = [];
+      let j = i;
+      while (j < L.length && /^(cantrips?|\d(?:st|nd|rd|th) level|level \d)$/i.test(L[j])) heads.push(L[j++]);
+      if (heads.length < 3) { out.push(L[i]); continue; }
+      const names = [];
+      while (j < L.length && L[j].length <= 40 && !/[.:!?]$/.test(L[j]) && !reLevelHead.test(L[j]) && !L[j].includes('\t')) names.push(L[j++]);
+      // Each column is in alphabetical order, so a new one starts where the alphabet jumps back the most
+      // (Vicious Mockery -> Absorb Elements), not at small slips inside a column (Locate Object, Knock).
+      const drops = names.map((n, k) => ({ k, d: k ? names[k - 1][0].toUpperCase().charCodeAt(0) - n[0].toUpperCase().charCodeAt(0) : -99 }))
+        .filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, heads.length - 1).map((x) => x.k).sort((a, b) => a - b);
+      if (drops.length !== heads.length - 1) { out.push(...heads, ...names); i = j - 1; continue; }
+      const cols = [];
+      [0, ...drops].forEach((st, k) => cols.push(names.slice(st, k + 1 < heads.length ? drops[k] : names.length).map(bookTag)));
+      heads.forEach((h, k) => out.push(`${h}. ${cols[k].join(', ')}`));
+      i = j - 1;
+    }
+    return out;
+  }
+  function classDocSplit(lines) {
+    const tIdx = findClassTable(lines);
+    if (tIdx < 0) return null;
+    const cname = lines[0].replace(/^the\s+/i, '').replace(/\s+class$/i, '').trim();
+    const tags = [];
+    lines.forEach((l, i) => { const m = reFeatTag.exec(l); if (m && i > 0) tags.push({ i, level: parseInt(m[1], 10), owner: m[2].trim() }); });
+    const own = tags.filter((t) => fold(t.owner) === fold(cname));
+    if (own.length < 3) return null;
+    // "Name / 3rd-level X feature" -> "Level 3: Name"
+    const L = [], gap = [], where = new Map(), wideL = new Set();
+    const tagAt = new Map(tags.map((t) => [t.i, t]));
+    lines.forEach((l, i) => {
+      if (tagAt.has(i)) return;
+      const t = tagAt.get(i + 1);
+      where.set(i, L.length);
+      L.push(t ? `Level ${t.level}: ${l}` : l.split('\t').map((c) => bookTag(c.trim())).join('\t'));
+      gap.push(!!(lines.gap || [])[i] || !!(t && (lines.gap || [])[i + 1]));
+      if (lines.wide && (lines.wide.has(i) || (t && lines.wide.has(i + 1)))) wideL.add(L.length - 1);
+    });
+    tags.forEach((t) => { if (lines.wide && lines.wide.has(t.i) && where.has(t.i - 1)) wideL.add(where.get(t.i - 1)); });
+    const subs = [];
+    for (const t of tags) {
+      if (fold(t.owner) === fold(cname) || subs.some((x) => x.owner === fold(t.owner))) continue;
+      const head = where.get(t.i - 1);
+      let st = -1;
+      for (let x = head - 1; x >= 0; x--) if (fold(L[x]) === fold(t.owner)) { st = x; break; }
+      if (st < 0) return null;
+      subs.push({ owner: fold(t.owner), name: L[st], st });
+    }
+    const lastOwn = where.get(own[own.length - 1].i - 1);
+    // The end of the last subclass: the next gap of several blank lines (a new part of the document).
+    const lastSubHead = subs.length ? Math.max(...tags.filter((t) => fold(t.owner) !== fold(cname)).map((t) => where.get(t.i - 1))) : lastOwn;
+    let tail = L.length;
+    for (let x = lastSubHead + 1; x < L.length; x++) if (wideL.has(x)) { tail = x + 1; break; }
+    if (tail === L.length) { // no wide gap: stop at the first new spell
+      for (let x = lastSubHead + 1; x < L.length; x++) if (spell.startsAt(L.map(fixSchool), x)) { tail = x; while (tail > lastSubHead + 1 && isHeadLine(L[tail - 1]) === false && L[tail - 1].length < 200 && /^the following/i.test(L[tail - 1])) tail--; break; }
+    }
+    const firstSub = subs.length ? subs[0].st : tail;
+    // The subclass group heading ("Sojourner's Impulse") and its introduction.
+    let g = firstSub;
+    for (let x = firstSub - 1; x > lastOwn; x--) if (isHeadLine(L[x]) && !reLevelHead.test(L[x])) { g = x; break; }
+    const sections = [];
+    if (g < firstSub) sections.push({ heading: L[g], intro: L.slice(g + 1, firstSub).join('\n'), items: [] });
+    // After the subclasses: class options, then the new spells.
+    const T = L.slice(tail).map(fixSchool);
+    let s0 = T.findIndex((_, x) => spell.startsAt(T, x));
+    if (s0 < 0) s0 = T.length;
+    let optEnd = s0;
+    // "Additional Spells / The following spells are new ..." just above the spells is a heading for them.
+    if (s0 < T.length && s0 >= 2 && isHeadLine(T[s0 - 2]) && !/[.:]$/.test(T[s0 - 2])) optEnd = s0 - 2;
+    const opt = T.slice(0, optEnd);
+    if (opt.length >= 3 && isHeadLine(opt[0])) {
+      const items = [];
+      const introL = [];
+      let cur = null;
+      const sig = (n) => fold(n).split(/[^a-z0-9']+/).filter((w) => w.length > 3 && w !== 'the');
+      for (let x = 1; x < opt.length; x++) {
+        const l = opt[x], nx = opt[x + 1] || '';
+        const titled = l.length <= 40 && !/[.:;,!?]$/.test(l) && !l.includes('\t') && /^[A-Z]/.test(l) && !/^[^.]{1,30}\.\s/.test(l) && nx && !nx.includes('\t') || (l.length <= 40 && /^[A-Z]/.test(l) && !/[.:;,!?]$/.test(l) && !l.includes('\t') && nx.includes('\t'));
+        if (titled && !(cur && sig(l).some((w) => sig(cur.name).includes(w)))) {
+          if (cur || !introL.length || true) { cur = { name: l, level: null, text: '' }; items.push(cur); continue; }
+        }
+        const line = titled && cur ? '### ' + l : l;
+        if (cur) cur.text += (cur.text ? '\n' : '') + line; else introL.push(l);
+      }
+      if (items.length >= 2) sections.push({ heading: opt[0], intro: introL.join('\n'), items });
+      else sections.push({ heading: opt[0], intro: opt.slice(1).join('\n'), items: [] });
+    }
+    const chunk = (arr, hint, extra) => { const c = arr.slice(); c.gap = arr.map(() => false); c.hint = hint; c.keepHint = true; if (extra) c.extra = extra; return c; };
+    const out = [chunk(spellColumns(L.slice(0, g)), klass, { sections })];
+    subs.forEach((sb, k) => {
+      const end = k + 1 < subs.length ? subs[k + 1].st : tail;
+      out.push(chunk(L.slice(sb.st, end).filter((l) => l.trim()), subclass, { fields: { Class: cname } }));
+    });
+    const starts = [];
+    for (let x = s0; x < T.length; x++) if (spell.startsAt(T, x)) starts.push(x);
+    starts.forEach((st, k) => out.push(chunk(T.slice(st, k + 1 < starts.length ? starts[k + 1] : T.length), spell, { fields: { Classes: cname } })));
+    return out;
+  }
+
   /** Split a paste into chunks: explicit separators first, then layout start markers. */
   function split(text, forceSingle, forced) {
     const norm = normalise(text);
     if (forceSingle) { const l = toLines(norm); return l.length ? [l] : []; }
+    if (!forced || forced.type === 'class') {
+      // Remember where the document has a wide gap (two or more blank lines): a new part starts there.
+      const all = toLines(norm.replace(/\n(?:[ \t]*\n){2,}/g, '\n\u0000\n'));
+      const wide = new Set(), clean = [];
+      all.forEach((l) => { if (l === '\u0000') { if (clean.length) wide.add(clean.length - 1); } else clean.push(l); });
+      clean.gap = all.gap ? all.filter((l) => l !== '\u0000').map(() => false) : [];
+      clean.wide = wide;
+      const doc = safe(() => classDocSplit(clean));
+      if (doc) return doc;
+    }
     const blocks = ('\n' + norm + '\n').split(/\n[ \t]*(?:-{3,}|={3,}|\*{3,}|_{3,})[ \t]*(?=\n)|\n(?:[ \t]*\n){3,}/);
     // A class's own parts after a wide gap ("Multiclassing", "Sojourner Features", "Level 1: ...") continue it.
     for (let k = blocks.length - 1; k > 0; k--) {
@@ -3895,7 +4051,7 @@ const Parsers = (() => {
     const forced = forceType ? (registry.find((p) => p.type === forceType) || null) : null;
     const links = variantLinks(text);
     return split(text, forceSingle, forced).map((lines) => {
-      if (forceType && !(lines.hint && lines.hint.type === forceType)) return reparseAs(forceType, lines);
+      if (forceType && !lines.keepHint && !(lines.hint && lines.hint.type === forceType)) return reparseAs(forceType, lines);
       const { parser, score } = lines.hint ? { parser: lines.hint, score: 0.8 } : detect(lines);
       return { ...runParser(parser, lines, score), rawLines: lines };
     }).flatMap((r) => {
@@ -3915,7 +4071,7 @@ const Parsers = (() => {
     return { ...runParser(generic, lines, 0, type), rawLines: lines };
   }
 
-  return { register, parseText, reparseAs, asRaw, normalise, toLines, registry, hooks, CORE_CLASSES, isItemLine, tidyEntry, isQuoteBy, isStatMeta: (l) => reMeta.test(String(l).trim()) };
+  return { register, parseText, reparseAs, asRaw, normalise, toLines, registry, hooks, CORE_CLASSES, isItemLine, tidyEntry, classDocSplit, isQuoteBy, isStatMeta: (l) => reMeta.test(String(l).trim()) };
 })();
 
 
@@ -6891,7 +7047,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-22.8'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-22.9'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 11;
 const Tidy = {

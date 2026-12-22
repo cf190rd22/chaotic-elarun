@@ -3,13 +3,13 @@
    one after a few seconds), so updates arrive without anyone clearing caches. Characters and the
    library are not here: they live in the browser's database (IndexedDB) and are never sent anywhere
    by this file. GitHub's API is never cached. */
-const CACHE = 'elarun-sheet-v67';
+const CACHE = 'elarun-sheet-v68';
 const FILES = [
   './', 'index.html', 'app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'app/main.js',
   'lib/actions.js', 'lib/modetext.js',
   'lib/hold.js', 'lib/rulings.js', 'lib/bonuses.js', 'lib/reminders.js', 'lib/trackers.js', 'lib/sharedlib.js', 'lib/richtext.js', 'lib/build.js', 'lib/character.js', 'lib/companions.js', 'lib/dice.js', 'lib/engine.js', 'lib/equipment.js',
-  'lib/export.js', 'lib/formula.js', 'lib/inbox.js', 'lib/party.js', 'lib/inventory.js', 'lib/levelup.js', 'lib/library.js', 'lib/migrate-old.js', 'lib/ddb.js', 'lib/play.js',
+  'lib/export.js', 'lib/formula.js', 'lib/inbox.js', 'lib/party.js', 'lib/inventory.js', 'lib/levelup.js', 'lib/library.js', 'lib/migrate-old.js', 'lib/ddb.js', 'lib/defences.js', 'lib/play.js',
   'lib/rules-data.js', 'lib/search.js', 'lib/secret.js', 'lib/spells.js', 'lib/statblock.js', 'lib/store.js', 'lib/sync.js', 'lib/text.js', 'lib/uses.js',
 ];
 const WAIT_MS = 4000;

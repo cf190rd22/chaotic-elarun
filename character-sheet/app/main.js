@@ -26,6 +26,7 @@ import { spellDamageBonus } from '../lib/bonuses.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
+import { defences } from '../lib/defences.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod } from '../lib/rules-data.js';
 import { fold } from '../lib/text.js';
@@ -1954,6 +1955,27 @@ async function actionAdd() {
 const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short rest', long: 'long rest', dawn: 'dawn' }[String(r).toLowerCase()] || String(r));
 
 /* ----- stats column ----- */
+/** Resistances, Immunities, Vulnerabilities (each with why), and what they are only when a feature is used. */
+function defencesCardHtml(DF) {
+  const chip = (e) => `<span class="df-chip${e.own ? ' own' : ''}" title="${esc(e.why + (e.note ? ': ' + e.note : ''))}">${esc(e.what)} <small>${esc(e.why)}</small>${e.own ? `<button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.what)}">×</button>` : ''}</span>`;
+  const row = (label, list) => `<div class="df-row"><span class="df-k">${label}</span><span class="df-v">${list.length ? list.map(chip).join('') : '<span class="muted">None</span>'}</span></div>`;
+  const KIND = { resist: 'Resistance', immune: 'Immunity', vuln: 'Vulnerability', saves: 'Saves' };
+  const groups = new Map();
+  for (const e of DF.when) { const k = `${e.kind}|${e.why}|${e.when}`; if (!groups.has(k)) groups.set(k, { ...e, whats: [] }); groups.get(k).whats.push(e.what); }
+  const when = groups.size ? `<details class="df-when"><summary>Only sometimes (${groups.size})</summary>${[...groups.values()].map((g) => `<div class="df-w"><b>${KIND[g.kind]}</b>: ${esc(g.whats.join(', '))} <span class="muted small">· ${esc(g.why)} · ${esc(g.when)}</span></div>`).join('')}</details>` : '';
+  return `<div class="card" id="defCard"><h3><span class="grow">Defences</span><button class="sm" data-act="defAdd">+ Add</button></h3>
+    ${row('Resistances', DF.resist)}${row('Immunities', DF.immune)}${row('Vulnerabilities', DF.vuln)}${when}</div>`;
+}
+async function defAddDialog() {
+  const v = await ask('Add a defence', `<label>Kind<select id="dfKind"><option value="resist">Resistance</option><option value="immune">Immunity</option><option value="vuln">Vulnerability</option><option value="saves">Saving throw note</option></select></label>
+    <label>What<input id="dfWhat" placeholder="Fire · Charmed · Advantage on saves against spells"></label>
+    <label>Why<input id="dfWhy" placeholder="Ring of Fire Resistance · a blessing · DM ruling"></label>`, [{ label: 'Cancel', value: null }, { label: 'Add', value: true, kind: 'primary' }]);
+  if (!v) return;
+  const what = document.getElementById('dfWhat')?.value.trim(); if (!what) return;
+  const next = JSON.parse(JSON.stringify(CL()));
+  next.defences = [...(next.defences || []), { id: 'df' + Date.now().toString(36), kind: document.getElementById('dfKind').value, what, why: document.getElementById('dfWhy')?.value.trim() || '' }];
+  await apply({ character: next, events: [] });
+}
 function statsHtml() {
   const c = state.char;
   const locked = !!c.locked;
@@ -1968,6 +1990,10 @@ function statsHtml() {
   const bcls = (k) => (marks[k] === 'adv' ? ' adv' : marks[k] === 'dis' || marks[k] === 'fail' ? ' dis' : '');
   const abil = `<div class="card" id="abilCard"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">🔒</span>' : ''}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join('')}</div></div>`;
   const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
+  const DF = defences(c, LB(), D);
+  const svIcon = (x) => x === 'adv' ? '<span class="sv-ic a" title="Advantage">A</span>' : x === 'dis' ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
+  const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, ''))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : ''}</span></div>`).join('')}</div>` : '';
+  const savesAll = saves.replace(/<\/div>$/, svNotes + '</div>') + defencesCardHtml(DF);
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
   const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
@@ -1984,7 +2010,7 @@ function statsHtml() {
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
   const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[['Perception', pv.Perception], ['Investigation', pv.Investigation], ['Insight', pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join('')}</div></div>`;
-  return deathSavesHtml() + quickStatsHtml() + slotsQsHtml() + abil + saves + skills + passives + logCardHtml() + other;
+  return deathSavesHtml() + quickStatsHtml() + slotsQsHtml() + abil + savesAll + skills + passives + logCardHtml() + other;
 }
 
 /* ----- casting header, as the old sheet: CASTING · SAVE DC · ATK · MOD (Spells and Actions tabs) ----- */
@@ -2584,6 +2610,8 @@ async function onClick(ev) {
     case 'piEdit': return partyEditDialog(el.dataset.id);
     case 'piTake': return partyTake(el.dataset.id);
     case 'importCheck': return importCheckDialog();
+    case 'defAdd': return defAddDialog();
+    case 'defDel': { const next = JSON.parse(JSON.stringify(CL())); next.defences = (next.defences || []).filter((x) => x.id !== el.dataset.id); return apply({ character: next, events: [] }); }
     case 'piSettle': return saveParty(PI.settleClash(state.party, el.dataset.id, state.char?.name || ''));
     case 'itParty': return itemToParty(el.dataset.id);
     case 'piRemove': { const it = PI.liveItems(state.party).find((x) => x.id === el.dataset.id); if (it && await ask('Remove from the party inventory', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''} for everyone?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await saveParty(PI.removePartyItem(state.party, it.id, state.char?.name || '')); return; }

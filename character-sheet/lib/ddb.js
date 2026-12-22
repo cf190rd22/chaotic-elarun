@@ -8,6 +8,7 @@ import { derive } from './engine.js';
 import { SKILLS, ABILITY_FROM_NAME } from './rules-data.js';
 import { equipmentTables, mundane, resolveItem } from './equipment.js';
 import { speciesChoices } from './build.js';
+import { defences, parseDdbDefences } from './defences.js';
 
 /* ---------------- reading the PDF's form fields ---------------- */
 
@@ -372,8 +373,21 @@ export function fromDdb(f, lib = null) {
   c.custom.notes = [`Imported from D&D Beyond${f['EXPERIENCE POINTS'] ? ` (${tidy(f['EXPERIENCE POINTS']).replace(/[()]/g, '')})` : ''}.`, ...extra].join('\n');
 
   // Things the sheet doesn't apply by itself: listed so they get sorted.
-  if (f.Defenses && tidy(f.Defenses)) notes.push(`Defences on D&D Beyond: ${tidy(f.Defenses)}. The sheet has no box for these (copied to Notes): check your features cover them.`);
-  if (f.SaveModifiers && tidy(f.SaveModifiers)) notes.push(`Saving throw modifiers on D&D Beyond: ${tidy(f.SaveModifiers).replace(/\s*\n\s*/g, ' ')} (the PDF may cut this short). Bonuses from items are worked out by the sheet; advantage from a trait is in its text only.`);
+  // Defences: what the sheet finds itself from your features and items; anything else D&D Beyond lists is added (and said).
+  if (lib && f.Defenses && tidy(f.Defenses)) {
+    const DF = defences(c, lib), key = (w) => fold(String(w).replace(/\s*\(condition\)$/i, ''));
+    const have = (k, w) => DF[k].some((e) => key(e.what) === key(w));
+    const theirs = parseDdbDefences(f.Defenses.replace(/\s*•\s*/g, ', ').replace(/^(\w+),\s*/gm, '$1 - '));
+    const found = theirs.filter((x) => have(x.kind, x.what)), extra = theirs.filter((x) => !have(x.kind, x.what));
+    c.defences = extra.map((x, i) => ({ id: `ddb${i}`, kind: x.kind, what: x.what, why: 'D&D Beyond' }));
+    if (found.length) notes.push(`Defences from D&D Beyond found by the sheet with their reasons: ${found.map((x) => x.what).join(', ')} (Stats → Defences).`);
+    if (extra.length) notes.push(`Defences from D&D Beyond the sheet couldn't find a reason for, added as "D&D Beyond": ${extra.map((x) => x.what).join(', ')}. Check where each comes from.`);
+    if (!theirs.length) notes.push(`D&D Beyond's defences weren't in a form the sheet reads: "${tidy(f.Defenses)}". Add them on Stats → Defences.`);
+  }
+  if (f.SaveModifiers && tidy(f.SaveModifiers)) {
+    const mine = lib ? defences(c, lib).saves.map((e) => `${e.what} (${e.why})`) : [];
+    notes.push(`Saving throw notes on D&D Beyond: "${tidy(f.SaveModifiers).replace(/\s*\n\s*/g, ' ')}" (the PDF cuts this short). The sheet shows${mine.length ? `: ${mine.join('; ')}` : ' none'}. Check they match.`);
+  }
   const guessed = (c.trackers || []).filter((t) => /from D&D Beyond/.test(t.note || '')).map((t) => t.label.replace(/: charges$/, ''));
   if (guessed.length) notes.push(`Charges taken from D&D Beyond, recharge set to dawn as a guess: ${guessed.join(', ')}. Check each item's rules.`);
   const masteries = c.custom.features.filter((x) => /weapon mastery/i.test(x.group || ''));

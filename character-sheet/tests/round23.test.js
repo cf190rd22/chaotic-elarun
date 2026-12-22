@@ -104,3 +104,36 @@ test('D&D Beyond PDF: numbers that differ from the sheet are listed', () => {
   assert.match(n, /Singer spell save DC 13 here, 14 on D&D Beyond/);
   assert.doesNotMatch(n, /Initiative|Passive Perception|spell attack/);   // those agree
 });
+
+import { readSentence, parseDdbDefences, defences } from '../lib/defences.js';
+
+test('defences: what a sentence gives, only when it is about you', () => {
+  const k = (s, o) => readSentence(s, o).map((x) => `${x.kind}:${typeof x.what === 'string' ? x.what : 'ref'}`);
+  assert.deepEqual(k('You have Resistance to Necrotic damage and Radiant damage.'), ['resist:Necrotic', 'resist:Radiant']);
+  assert.deepEqual(k('You have Advantage on saving throws you make to avoid or end the Charmed condition.'), ['saves:Advantage on saves to avoid or end the Charmed condition']);
+  assert.deepEqual(k('You don’t need to sleep, and magic can’t put you to sleep.'), ['immune:Magical sleep']);
+  assert.deepEqual(k('During that time, you have Resistance to all damage except Force damage.'), ['resist:All damage except Force']);
+  assert.deepEqual(k('You have Immunity to the Frightened condition while in your Aura of Protection.'), ['immune:Frightened (condition)']);
+  assert.deepEqual(k('You have Resistance to one damage type while wearing this ring.', { itemName: 'Ring of Resistance (Fire)' }), ['resist:Fire']);
+  assert.deepEqual(k('The target has Resistance to Fire damage until the spell ends.'), []);           // not you
+  assert.deepEqual(k('Each creature in the area has Disadvantage on saving throws.'), []);
+});
+
+test('defences: a feature you use (Rage) is "sometimes", never always; your own added ones show with their reason', () => {
+  const ents = [...entries,
+    { id: 'c-rager', type: 'class', name: 'Rager', source: 'T', fields: { 'Hit Point Die': 'D12 per Rager level', 'Saving Throw Proficiencies': 'Strength and Constitution' },
+      table: { headers: ['Level', 'Proficiency Bonus', 'Class Features'], rows: Array.from({ length: 20 }, (_, i) => [String(i + 1), '+2', '—']) },
+      sections: [{ heading: 'Class Features', intro: '', items: [
+        { name: 'Rage', level: 1, text: 'You can enter a Rage as a Bonus Action. While active, your Rage follows these rules:\nDamage Resistance. You have Resistance to Bludgeoning, Piercing, and Slashing damage.' },
+        { name: 'Danger Sense', level: 1, text: 'You have Advantage on Dexterity saving throws unless you have the Incapacitated condition.' }] }], text: '' }];
+  const L = createLibrary({ entries: ents });
+  let c = newCharacter({ name: 'R' }); c = addLevel(c, L, 'Rager').character;
+  c.defences = [{ id: 'd1', kind: 'immune', what: 'Poison', why: 'DM ruling' }];
+  const r = defences(c, L);
+  assert.deepEqual(r.resist, []);
+  assert.deepEqual(r.when.map((e) => [e.kind, e.what, e.why]), [['resist', 'Bludgeoning', 'Rager: Rage'], ['resist', 'Piercing', 'Rager: Rage'], ['resist', 'Slashing', 'Rager: Rage']]);
+  assert.equal(r.saves[0].what, 'Advantage on Dexterity saves unless you have the Incapacitated condition');
+  assert.equal(r.saves[0].why, 'Rager: Danger Sense');
+  assert.deepEqual(r.immune.map((e) => [e.what, e.why, e.own]), [['Poison', 'DM ruling', true]]);
+  assert.deepEqual(parseDdbDefences('Resistances - Fire, Poison\nImmunities - Charmed'), [{ kind: 'resist', what: 'Fire' }, { kind: 'resist', what: 'Poison' }, { kind: 'immune', what: 'Charmed' }]);
+});

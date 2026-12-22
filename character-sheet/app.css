@@ -1699,7 +1699,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
 .to-top[hidden]{display:none}
 .battle-dock.min .dk-ticks .tt{min-width:0;padding:1px 3px}
 .battle-dock.min .dk-ticks{min-width:0}
-@media (max-width:440px){.battle-dock.min .dk-qt{display:none}.battle-dock.min .dk-head{gap:4px}.battle-dock.min .dk-q{padding:1px 6px;min-width:30px}}
+@media (max-width:340px){.battle-dock.min .dk-qt{display:none}.battle-dock.min .dk-head{gap:4px}.battle-dock.min .dk-q{padding:1px 6px;min-width:30px}}
 
 /* The spell finder: chips to narrow the list, what's picked so far, a one-line gist on each spell. */
 .sf-bar{display:grid;gap:6px;margin:8px 0 4px}

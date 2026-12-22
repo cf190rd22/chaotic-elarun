@@ -201,13 +201,13 @@ export function spellGist(e) {
   return [ct, range, dmg ? `${dmg[1].replace(/\s+/g, '')} ${dmg[2]}` : heal ? `heals${heal[1] ? ' ' + heal[1] : ''}` : '', save ? `${ABBR[save[1]]} save` : atk ? 'spell attack' : ''].filter(Boolean).join(' · ');
 }
 /** Quick filters for a spell list. */
-export const SPELL_FILTERS = [['damage', '⚔ Damage'], ['heal', '✚ Healing'], ['bonus', 'Bonus Action'], ['reaction', 'Reaction'], ['ritual', 'Ritual'], ['noconc', 'No Concentration']];
+export const SPELL_FILTERS = [['action', 'A', 'Cast with an Action'], ['bonus', 'BA', 'Cast with a Bonus Action'], ['reaction', 'R', 'Cast with a Reaction'], ['damage', '⚔ Damage'], ['heal', '✚ Healing'], ['ritual', 'Ritual'], ['noconc', 'No Concentration']];
 export function spellTags(e) {
   const f = e?.fields || {}, t = String(e?.text || ''), ct = String(f['Casting Time'] || '');
   const conc = /yes|true/i.test(String(f.Concentration ?? '')) || /concentration/i.test(String(f.Duration ?? ''));
   return {
     damage: /\d+d\d+(?:\s*\+\s*\d+)?\s+[A-Z][a-z]+ damage/.test(t), heal: /regains? .{0,60}Hit Points/i.test(t),
-    bonus: /bonus action/i.test(ct), reaction: /reaction/i.test(ct), ritual: /yes|true/i.test(String(f.Ritual ?? '')) || /ritual/i.test(ct), noconc: !conc,
+    action: /\baction\b/i.test(ct.replace(/bonus action/ig, '')), bonus: /bonus action/i.test(ct), reaction: /reaction/i.test(ct), ritual: /yes|true/i.test(String(f.Ritual ?? '')) || /ritual/i.test(ct), noconc: !conc,
   };
 }
 /** The spells that pass every filter switched on (filters: a Set of SPELL_FILTERS keys). */

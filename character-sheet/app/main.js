@@ -474,10 +474,10 @@ function ovHtml(x) {
 /* ----- the battle dock: opens when you roll Initiative, closes at End battle. This turn's Action, Bonus Action,
    Reaction and Movement (tap when used), the start and end of turn reminders, and end-of-turn saves against conditions. */
 const inBattle = () => !!CL()?.play?.battle;
-const DOCK_TICKS = [['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction'], ['move', 'Move']];
+const DOCK_TICKS = [['action', 'A', 'Action'], ['bonus', 'BA', 'Bonus Action'], ['reaction', 'R', 'Reaction'], ['move', 'Move', 'Movement']];
 function battleDockHtml() {
   const c = CL(), p = c.play || {}, t = p.turn || {}, min = lsGet('dockMin', false);
-  const ticks = DOCK_TICKS.map(([k, l]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" title="${l}: tap when used this turn">${t[k] ? '✓ ' : ''}${l}</button>`).join('');
+  const ticks = DOCK_TICKS.map(([k, l, full]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full}" title="${full}: tap when used this turn">${t[k] ? '✓ ' : ''}${l}</button>`).join('');
   const start = RM.remindersAt(c, LB(), 'turn'), end = RM.remindersAt(c, LB(), 'turnEnd'), all = RM.remindersAt(c, LB(), 'always');
   const conds = (p.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)).filter((n) => !['Prone', 'Grappled'].includes(n));
   const cs = p.condSaves || {};
@@ -3766,7 +3766,7 @@ function classMaxSpell(cls) {
 /* The spell finder used by the pickers: level chips, quick filters, and what's picked so far. */
 function finderBarHtml(levels, sel, { showLevels = true } = {}) {
   const lv = showLevels && levels.length > 1 ? `<div class="sf-row">${[['', 'All'], ...levels.map((l) => [String(l), l ? `Level ${l}` : 'Cantrips'])].map(([k, l]) => `<button type="button" class="sf-chip${String(sel.lv ?? '') === k ? ' on' : ''}" data-sf-lv="${k}">${l}</button>`).join('')}</div>` : '';
-  return `${lv}<div class="sf-row">${SPELL_FILTERS.map(([k, l]) => `<button type="button" class="sf-chip sm${sel.f.has(k) ? ' on' : ''}" data-sf-f="${k}">${l}</button>`).join('')}</div>`;
+  return `${lv}<div class="sf-row">${SPELL_FILTERS.map(([k, l, t]) => `<button type="button" class="sf-chip sm${sel.f.has(k) ? ' on' : ''}" data-sf-f="${k}"${t ? ` title="${t}" aria-label="${t}"` : ''}>${l}</button>`).join('')}</div>`;
 }
 /** A tap on the finder's chips: true when something changed (the list is then drawn again). */
 function finderClick(ev, sel) {
@@ -3817,7 +3817,7 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
     body.querySelector('#psCount').innerHTML = counter();
     body.querySelector('#psTray').innerHTML = trayHtml([...picked.cantrips, ...picked.prepared].map((id) => [id, lib.byId(id)?.name || id]));
   };
-  const v = await ask(title, `${intro}<p>From the <b>${esc(lists.join(' / '))}</b> list${lists.length > 1 ? 's' : ''}, up to level ${maxL}. Tap a name to read it; tick to pick. <span class="small muted">C = Concentration · R = Ritual</span></p>
+  const v = await ask(title, `${intro}<p>From the <b>${esc(lists.join(' / '))}</b> list${lists.length > 1 ? 's' : ''}, up to level ${maxL}. Tap a name to read it; tick to pick. <span class="small muted">Tags: C = Concentration, R = Ritual. Filters: A / BA / R = cast with an Action / Bonus Action / Reaction.</span></p>
     <div class="sf-top"><p id="psCount" class="pill-line">${counter()}</p><div id="psTray"></div></div><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells">
     <div id="psBar" class="sf-bar">${finderBarHtml(levels, sel)}</div>
     <div id="psList" class="choice">${html()}</div>`, [...buttons, { label: doneLabel(), value: 'ok', kind: 'primary' }], {

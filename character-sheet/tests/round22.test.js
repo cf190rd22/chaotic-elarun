@@ -99,3 +99,12 @@ test('DM rulings: a flag cleared, turned into a question, or given a note; share
   assert.equal(setMode(ch, 'f:other', { label: 'X' }).character.actionPrefs.modes['f:bless'], undefined, 'shared modes are not copied into the character');
   setSharedModes({});
 });
+
+import { spellTags } from '../lib/spells.js';
+test('spell filters: Action, Bonus Action and Reaction apart', () => {
+  const t = (ct) => spellTags({ fields: { 'Casting Time': ct }, text: '' });
+  assert.deepEqual([t('Action').action, t('Action').bonus], [true, false]);
+  assert.deepEqual([t('Bonus Action').action, t('Bonus Action').bonus], [false, true]);
+  assert.deepEqual([t('Reaction, which you take when…').action, t('Reaction, which you take when…').reaction], [false, true]);
+  assert.equal(t('Action or Ritual').action, true);
+});

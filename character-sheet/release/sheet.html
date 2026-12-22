@@ -1984,12 +1984,14 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .df-when { margin-top: 6px; font-size: 13px; }
 .df-when summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .df-w { padding: 4px 0; line-height: 1.4; }
-.srctag { display: inline-block; margin-left: 6px; font-size: 10.5px; line-height: 1.4; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); font-weight: 600; letter-spacing: .02em; vertical-align: middle; white-space: nowrap; }
+.srctag { width: max-content; max-width: 100%; align-self: flex-start; justify-self: start; display: inline-block; margin-left: 6px; font-size: 10.5px; line-height: 1.4; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); font-weight: 600; letter-spacing: .02em; vertical-align: middle; white-space: nowrap; }
 .bt-list { display: grid; gap: 4px; }
 .bt-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
 .bt-name { flex: 1 1 auto; min-width: 0; }
 .bt-name small { display: block; }
 .bt-in { width: 9em; flex: 0 0 auto; }
+.ov-meta .ov-book { color: var(--accent, #6ea8ff); font-weight: 600; }
+.ov-meta .sep { opacity: .6; }
 
 </style>
 <script>
@@ -5596,6 +5598,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
     if (!n2 || !lib) return null;
     const e = lib.find("item", n2);
     if (e) return { entry: e.name, how: "name" };
+    const variants = [...new Map(lib.all("item").filter((x) => /\)\s*$/.test(x.name) && fold(x.name.replace(/\s*\([^)]*\)\s*$/, "")) === fold(n2)).map((x) => [fold(x.name), x])).values()];
+    if (variants.length === 1) return { entry: variants[0].name, how: "name" };
     const plain = n2.replace(/\s*\([^)]*\)\s*$/, "").trim(), inner = (/\(([^)]+)\)\s*$/.exec(n2) || [])[1];
     const m0 = mundane(tables, n2) || (plain !== n2 ? mundane(tables, plain) : null);
     if (m0) return { base: m0.name, how: "gear" };
@@ -5646,6 +5650,14 @@ table.ct tr.ct-read td > b { display: inline-block; }
         }
       }
       recs.push(rec);
+    }
+    for (const it of next.inventory || []) {
+      if (it.custom || !it.entry || fold(it.entry) === fold(it.name)) continue;
+      const v = lib.find("item", `${it.name} (${it.entry})`);
+      if (!v || v.name === it.entry) continue;
+      recs.push({ kind: "item", ref: it.id, from: it.name, to: v.name, how: "name", ok: false });
+      matched.push(`${it.name} \u2192 ${v.name}`);
+      it.entry = v.name;
     }
     for (const s of next.spells || []) {
       if (!s.data) continue;
@@ -10239,7 +10251,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     const desc = x.desc ? x.descFold ? `<details class="ov-desc" open><summary><span class="grow">Description</span><button type="button" class="ov-all" data-act="ovFoldAll" aria-label="Fold or unfold every section">\u229F All</button></summary><div class="feat-desc">${x.desc}</div></details>` : `<div class="feat-desc">${x.desc}</div>` : "";
     return `<div class="ov-lab">${esc(x.label)}</div>
     <div class="ov-name"><span>${esc(x.name)}</span>${x.icons || ""}</div>
-    ${x.meta ? `<div class="ov-meta">${esc(x.meta)}</div>` : ""}
+    ${x.meta || x.metaSrc ? `<div class="ov-meta">${esc(x.meta || "")}${x.meta && x.metaSrc ? '<span class="sep"> \xB7 </span>' : ""}${x.metaSrc ? `<span class="ov-book" title="Tag: ${esc(shortSource(x.metaSrc))}">${esc(x.metaSrc)}</span>` : ""}</div>` : ""}
     ${x.cards || ""}
     ${x.top ? `<div class="ov-chips">${x.top}</div>` : ""}
     ${x.chips ? `<div class="ov-chips">${x.chips}</div>` : ""}
@@ -10497,7 +10509,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   };
   var areaIcon = (shape) => `<svg class="area-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${AREA_SVG[shape] || ""}</svg>`;
   var areaHtml = (a, full = false) => a ? `<span class="area${full ? " full" : ""}" title="${esc(a.label)}">${areaIcon(a.shape)}${esc(full ? a.label : a.short)}</span>` : "";
-  var spellMeta = (school, lv, src) => [lv === 0 ? `${school || ""} Cantrip`.trim() : `${ordinal(lv)}-Level${school ? " " + school : ""}`, src].filter(Boolean).join(" \xB7 ");
+  var spellMeta = (school, lv) => lv === 0 ? `${school || ""} Cantrip`.trim() : `${ordinal(lv)}-Level${school ? " " + school : ""}`;
   var spellCards = (f, text) => {
     const card = (k, v) => v ? `<div class="ov-card"><div class="k">${k}</div><div class="v">${v}</div></div>` : "";
     const a = spellArea(text, f);
@@ -10527,7 +10539,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       label: "Spell",
       name: s.name,
       icons,
-      meta: spellMeta(f.School || f.school, s.level, e.source),
+      meta: spellMeta(f.School || f.school, s.level),
+      metaSrc: e.source,
       cards: spellCards(f, e.text),
       top,
       chips,
@@ -10645,6 +10658,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           label: "Item",
           name: title,
           meta: ii.meta,
+          metaSrc: ii.src,
           chips: ii.chips,
           tag: ii.tag,
           notesKey: s.id,
@@ -10678,7 +10692,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           label: "Spell",
           name: e.name,
           icons,
-          meta: spellMeta(f.School, lv, e.source),
+          meta: spellMeta(f.School, lv),
+          metaSrc: e.source,
           cards: spellCards(f, e.text),
           chips,
           use: use2,
@@ -10730,6 +10745,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         label: grp,
         name: r.name,
         meta: ii?.meta || "",
+        metaSrc: ii?.src,
         use: useBtn(r.tracker),
         chips,
         tag: { weapon: "Weapon", item: "Item", feature: "Feature", custom: "Custom" }[r.kind] || cap12(r.kind || ""),
@@ -10875,10 +10891,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   function itemInfo(it) {
     const lib = LB(), r = resolveItem(lib, equipmentTables(lib), it), w = r.rec;
-    const meta = [r.magic ? `${r.magic.type || "Magic item"}, ${r.magic.rarity || ""}${r.magic.attunement ? ` (requires attunement${r.magic.attunement !== "Required" ? " " + r.magic.attunement : ""})` : ""}` : "", w ? `${w.category || ""} ${w.kind === "weapon" ? w.ranged ? "ranged weapon" : "melee weapon" : w.kind === "armor" ? "armor" : ""}`.trim() : ""].filter(Boolean).join(" \xB7 ");
+    const meta = [r.magic ? `${r.magic.type || "Magic item"}, ${String(r.magic.rarity || "").toLowerCase()}${r.magic.attunement ? ` (requires attunement${r.magic.attunement !== "Required" ? " " + r.magic.attunement : ""})` : ""}` : "", w ? `${w.category || ""} ${w.kind === "weapon" ? w.ranged ? "ranged weapon" : "melee weapon" : w.kind === "armor" ? "armor" : ""}`.trim() : ""].filter(Boolean).join(" \xB7 ");
     const chips = w && w.kind === "weapon" ? [ovChip("Damage", esc(`${w.damage} ${w.damageType}`)), w.properties?.length ? ovChip("Properties", esc(w.properties.join(", ")), "half") : "", w.mastery ? ovChip("Mastery", esc(w.mastery)) : ""].join("") : w && w.kind === "armor" ? ovChip("AC", esc(`${w.base}${w.dexCap ? " + Dex" + (Number.isFinite(w.dexCap) ? ` (max ${w.dexCap})` : "") : ""}`)) : "";
     const text = r.magic?.text || it.desc || (w?.text && !/^\s*$/.test(w.text) ? w.text : "");
-    return { text, notes: it.notes || "", meta, chips, tag: r.magic ? "Magic item" : w?.kind === "weapon" ? "Weapon" : w?.kind === "armor" ? "Armour" : "Item" };
+    return { text, notes: it.notes || "", meta, chips, src: it.custom ? "" : r.magic?.source || w?.source || "", tag: r.magic ? "Magic item" : w?.kind === "weapon" ? "Weapon" : w?.kind === "armor" ? "Armour" : "Item" };
   }
   function renderSide() {
     document.querySelectorAll("#main details.side-sel").forEach((d) => d.classList.remove("side-sel"));
@@ -18560,7 +18576,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 73;
+  var BUILD = 74;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

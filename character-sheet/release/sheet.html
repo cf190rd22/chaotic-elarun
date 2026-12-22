@@ -1910,6 +1910,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .hdc .box:has(.hdc-dc) { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 .hdc .box:has(.hdc-dc) { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; min-width: 40px; padding: 2px 4px; }
 .hdc .box .hdc-dc { margin-left: 0; }
+/* The DC under a save: as big as the save and the same colour. */
+.hdc .box .hdc-dc { font-size: inherit; color: inherit; font-weight: 700; }
 
 </style>
 <script>
@@ -9651,7 +9653,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         let use2 = "";
         if (CL() && D?.casting?.length) {
           const a = classPool(characterSpells(CL(), LB()), prepLimits(D), fold(e.name)).find((x) => fold(x.e.name) === fold(e.name));
-          if (a) use2 = `<button type="button" class="ov-cast primary" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(a.e.id)}">${a.full ? `\u21C4 Swap in for one of your ${esc(a.cls)} ${a.lv ? "spells" : "cantrips"}` : `+ Add to your ${esc(a.cls)} ${a.lv ? "spells (prepared)" : "cantrips"}`}</button>`;
+          if (a) use2 = `<button type="button" class="ov-cast primary" data-act="spLearn" data-cls="${esc((a.all || [a]).map((o) => o.cls).join("|"))}" data-id="${esc(a.e.id)}">${a.full ? `\u21C4 Swap in for one of your ${esc(a.cls)} ${a.lv ? "spells" : "cantrips"}` : `+ Add to your ${esc(a.cls)} ${a.lv ? "spells (prepared)" : "cantrips"}`}</button>`;
         }
         return { label: "Spell", title: e.name, html: ovHtml({
           label: "Spell",
@@ -11323,8 +11325,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const hitHtml = !hit ? '<span class="muted">\u2014</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ""}</span>` : '<span class="muted">\u2014</span>';
       const range = rangeShort(f.Range), area = spellArea(e.text, f);
       return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
-      <button class="lv add${a.full ? " swap" : ""}" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? "prepared spells are" : "cantrips are"} full: swap this in for one of yours` : a.lv ? "Add and prepare this spell" : "Learn this cantrip"}">${a.full ? "\u21C4" : "+"}</button>
-      <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || "") ? '<span class="tag c" title="Concentration">C</span>' : ""}${/ritual/i.test(f["Casting Time"] || "") || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ""}<span class="src">${esc(a.cls)} list</span></span>
+      <button class="lv add${a.all.every((o) => o.full) ? " swap" : ""}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join("|"))}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? "prepared spells are" : "cantrips are"} full: swap this in for one of yours` : a.lv ? "Add and prepare this spell" : "Learn this cantrip"}">${a.all.every((o) => o.full) ? "\u21C4" : "+"}</button>
+      <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || "") ? '<span class="tag c" title="Concentration">C</span>' : ""}${/ritual/i.test(f["Casting Time"] || "") || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ""}<span class="src">${esc(a.all.map((o) => o.cls).join(" \xB7 "))} list</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ""}</span>
       <span class="rng">${esc(range || "\u2014")}${areaHtml(area)}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
       <div class="body"><div class="txt rt">${renderDesc(e.text || "", descCtx())}</div></div></details>`;
@@ -11425,17 +11427,23 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === "heal" ? " heal" : ""}" data-act="spDmg" data-id="${esc(e.id || "")}" data-cls="${esc(cast?.cls || "")}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ""}" data-si="${s ? s.index : ""}">${esc(x.dice)} <span class="dt">${esc(x.type === "heal" ? "heal" : x.type)}</span>${upcast ? ' <span class="up">\u25B2</span>' : ""}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? " \u25B2" : ""}</span>`).join("");
   }
   function classPool(list, limits, q) {
-    const lib = LB(), have = new Set(list.map((s) => fold(s.name))), seen = /* @__PURE__ */ new Set(), out = [];
+    const lib = LB(), have = new Set(list.map((s) => fold(s.name))), seen = /* @__PURE__ */ new Map(), out = [];
     for (const x of D.casting) {
       const l = limits[x.cls];
       if (!l) continue;
       const n2 = prepCounts(list, x.cls), maxL = classMaxSpell(x.cls);
       for (const e of dedupe([x.cls, ...extraSpellLists(x.cls)].flatMap((k) => classSpellList(lib, k, maxL)))) {
         const k = fold(e.name);
-        if (have.has(k) || seen.has(k) || q && !k.includes(q)) continue;
-        seen.add(k);
-        const lv = spellLevel(e);
-        out.push({ cls: x.cls, e, lv, full: lv === 0 ? l.cantrips !== null && n2.cantrips >= l.cantrips : l.prepared !== null && n2.prepared >= l.prepared });
+        if (have.has(k) || q && !k.includes(q)) continue;
+        const lv = spellLevel(e), full = lv === 0 ? l.cantrips !== null && n2.cantrips >= l.cantrips : l.prepared !== null && n2.prepared >= l.prepared;
+        if (seen.has(k)) {
+          const a2 = seen.get(k);
+          if (!a2.all.some((o) => o.cls === x.cls)) a2.all.push({ cls: x.cls, full });
+          continue;
+        }
+        const a = { cls: x.cls, e, lv, full, all: [{ cls: x.cls, full }] };
+        seen.set(k, a);
+        out.push(a);
       }
     }
     return out.sort((a, b) => a.e.name.localeCompare(b.e.name));
@@ -12452,9 +12460,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "castPin":
         lsSet("castPin", !lsGet("castPin", true));
         return render();
-      case "spLearn":
+      case "spLearn": {
         ev.preventDefault();
-        return learnClassSpell(el.dataset.cls, el.dataset.id);
+        const opts = el.dataset.cls.split("|");
+        if (opts.length < 2) return learnClassSpell(opts[0], el.dataset.id);
+        const e = LB().byId(el.dataset.id), byCls = Object.fromEntries(D.casting.map((x) => [x.cls, x]));
+        return ask(
+          `Add ${e?.name || "spell"} as\u2026`,
+          `<p class="small muted">It counts towards that class's prepared spells and uses its save DC and spell attack.</p>`,
+          [...opts.map((k) => ({ label: `${k}${byCls[k] ? ` (${byCls[k].ability} \xB7 DC ${byCls[k].dc})` : ""}`, value: k, kind: "primary" })), { label: "Cancel", value: null }]
+        ).then((k) => k && learnClassSpell(k, el.dataset.id));
+      }
       case "colReset":
         lsSet("colW." + el.dataset.tbl, {});
         return render();
@@ -17154,7 +17170,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 64;
+  var BUILD = 65;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

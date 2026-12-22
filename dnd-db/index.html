@@ -3014,6 +3014,74 @@ const Parsers = (() => {
     },
   };
 
+
+  /* ---------- Items made in several forms ----------
+     "Vorpal Sword - Weapon (Glaive, Greatsword, Longsword, or Scimitar)" becomes one entry per
+     weapon ("Vorpal Glaive"...), each with its own row of the Weapons table as fields. */
+  const BASE_GEAR = new Set(['club', 'dagger', 'greatclub', 'handaxe', 'javelin', 'light hammer', 'mace', 'quarterstaff', 'sickle', 'spear', 'dart', 'light crossbow',
+    'shortbow', 'sling', 'battleaxe', 'flail', 'glaive', 'greataxe', 'greatsword', 'halberd', 'lance', 'longsword', 'maul', 'morningstar', 'pike', 'rapier',
+    'scimitar', 'shortsword', 'trident', 'war pick', 'warhammer', 'whip', 'blowgun', 'hand crossbow', 'heavy crossbow', 'longbow', 'musket', 'pistol', 'net',
+    'padded', 'leather', 'studded leather', 'hide', 'chain shirt', 'scale mail', 'breastplate', 'half plate', 'ring mail', 'chain mail', 'splint', 'plate', 'shield']);
+  const gearKey = (x) => String(x).toLowerCase().replace(/[’']/g, "'").replace(/\s+(?:armou?r)$/, '').replace(/\s+/g, ' ').trim();
+  const VARIANT_COLS = { damage: 'Damage', properties: 'Properties', property: 'Properties', mastery: 'Mastery', 'armor class': 'Armor Class', 'armour class': 'Armor Class',
+    ac: 'Armor Class', strength: 'Strength', stealth: 'Stealth', weight: 'Weight', cost: 'Cost', price: 'Cost' };
+  /** Names D&D Beyond gives each form, from the links in a paste: "[Glaive](…/magic-items/9229177-vorpal-glaive)". */
+  function variantLinks(text) {
+    const m = new Map(), re = /\[([^\[\]\n]+)\]\((?:https?:\/\/[^)\s]*)?\/magic-items\/\d+-([a-z0-9-]+)[^)\s]*\)/gi;
+    let x;
+    while ((x = re.exec(String(text)))) {
+      const name = x[2].split('-').filter(Boolean).map((w, i) => (i && /^(of|the|and|or|a|an|in|to)$/.test(w) ? w : w[0].toUpperCase() + w.slice(1))).join(' ');
+      if (!m.has(gearKey(x[1]))) m.set(gearKey(x[1]), name);
+    }
+    return m;
+  }
+  /** "Vorpal Sword" + Glaive -> "Vorpal Glaive"; "+1 Weapon" -> "+1 Glaive"; otherwise "Flame Tongue (Glaive)". */
+  function variantName(name, base) {
+    if (/\s(?:sword|weapon|blade|armou?r)$/i.test(name)) return name.replace(/\S+$/, base);
+    return `${name} (${base})`;
+  }
+  /** One entry per form, or null when the item isn't one of these. */
+  function splitVariants(e, links = new Map()) {
+    if (!e || e.type !== 'item' || (e.fields || {})['Variant of']) return null;
+    const tm = /^(weapon|armou?r)\s*\((.+)\)\s*$/i.exec((e.fields && e.fields.Type) || '');
+    let bases = [];
+    if (tm) {
+      const list = tm[2].split(/\s*,\s*(?:or\s+)?|\s+or\s+/i).map((x) => x.trim()).filter(Boolean);
+      if (list.length > 1 && list.every((x) => BASE_GEAR.has(gearKey(x)))) bases = list.map(cap);
+    }
+    // The "Weapons" / "Armor" table: Name, Damage, Properties, Mastery (or AC, Strength, Stealth).
+    const lines = String(e.text || '').split('\n'), rows = new Map();
+    let cols = null, from = -1, to = -1;
+    for (let i = 0; i < lines.length; i++) {
+      const c = lines[i].split('\t').map((x) => x.trim());
+      if (c.length < 2 || !/^(name|weapon|armou?r|item)$/i.test(c[0])) continue;
+      const body = [];
+      let j = i + 1;
+      for (; j < lines.length && lines[j].includes('\t'); j++) body.push(lines[j].split('\t').map((x) => x.trim()));
+      if (body.length < 2 || !body.every((r) => BASE_GEAR.has(gearKey(r[0])))) continue;
+      cols = c.map((h) => VARIANT_COLS[h.toLowerCase()] || cap(h.toLowerCase()));
+      for (const r of body) rows.set(gearKey(r[0]), r);
+      from = i > 0 && /^(weapons?|armou?rs?|variants?|forms?|options?)$/i.test(lines[i - 1].trim()) ? i - 1 : i;
+      to = j;
+      if (!bases.length || !tm) bases = body.map((r) => cap(r[0].toLowerCase()));
+      else for (const r of body) if (!bases.some((b) => gearKey(b) === gearKey(r[0]))) bases.push(cap(r[0].toLowerCase()));
+      break;
+    }
+    if (bases.length < 2) return null;
+    const kind = tm ? cap(tm[1].toLowerCase()) : (rows.size && cols && cols.includes('Damage') ? 'Weapon' : 'Armor');
+    const text = from >= 0 ? [...lines.slice(0, from), ...lines.slice(to)].join('\n').replace(/\n{3,}/g, '\n\n').trim() : e.text;
+    const names = bases.map((b) => links.get(gearKey(b)) || variantName(e.name, b));
+    return bases.map((b, k) => {
+      const f = { ...e.fields, Type: `${kind} (${b})` };
+      const r = rows.get(gearKey(b));
+      if (r && cols) cols.forEach((h, ci) => { if (ci && r[ci]) f[h] = r[ci]; });
+      f['Variant of'] = e.name;
+      const others = names.filter((_, x) => x !== k);
+      if (others.length) f['Other forms'] = others.join(', ');
+      return { ...e, name: names[k], fields: orderFields(f, ['Type', 'Rarity', 'Attunement', 'Cost', 'Weight', 'Damage', 'Properties', 'Mastery', 'Armor Class']), text };
+    });
+  }
+
   /* ---------- FEAT ----------
      2024: "Alert" / "Origin Feat" or "General Feat (Prerequisite: Level 4+)"
      2014: "Grappler" / "Prerequisite: Strength 13 or higher" */
@@ -3369,6 +3437,16 @@ const Parsers = (() => {
       return [c];
     }
     const edited = !includeEdited && isEdited(e);
+    if (e.type === 'item' && !edited && !(e.fields || {})['Variant of']) {
+      // Rebuild from the original paste when the table was lost; otherwise split what is stored.
+      let base = e;
+      if (e.raw && !/\t/.test(e.text || '') && /\t/.test(e.raw)) {
+        const n = item.parse(toLines(normalise(e.raw)));
+        base = { ...e, fields: { ...n.fields, ...e.fields }, text: n.text };
+      }
+      const v = splitVariants(base);
+      if (v) return v.map((x, k) => ({ ...x, id: k ? undefined : e.id, fav: k ? false : e.fav, ...(k === 0 && e.cols ? { cols: e.cols } : {}) }));
+    }
     if (e.raw && ['background', 'species', 'rule', 'other'].includes(e.type) && !edited) {
       const lines = dropCreditLines(toLines(normalise(e.raw)));
       const p = registry.find((x) => x.type === e.type);
@@ -3674,10 +3752,14 @@ const Parsers = (() => {
   /** Full pipeline: text -> [{ entry, parser, confidence, warnings, rawLines }] */
   function parseText(text, { forceSingle = false, forceType = '' } = {}) {
     const forced = forceType ? (registry.find((p) => p.type === forceType) || null) : null;
+    const links = variantLinks(text);
     return split(text, forceSingle, forced).map((lines) => {
       if (forceType) return reparseAs(forceType, lines);
       const { parser, score } = lines.hint ? { parser: lines.hint, score: 0.8 } : detect(lines);
       return { ...runParser(parser, lines, score), rawLines: lines };
+    }).flatMap((r) => {
+      const v = safe(() => splitVariants(r.entry, links));
+      return v ? v.map((x, k) => ({ ...r, entry: makeEntry({ ...x, id: k ? undefined : r.entry.id }) })) : [r];
     });
   }
 
@@ -5520,14 +5602,14 @@ const App = {
   /** Flatten results into rows. Grouped views get a header per group, ordered by best hit (or by category/name when browsing). */
   /** The same entry from another book: same type and name, and the same wording (source, page and layout aside). */
   sigOf(e) {
-    const c = this._sig || (this._sig = new Map()), hit = c.get(e.id);
-    if (hit && hit.u === e.updated) return hit.s;
+    const c = this._sig || (this._sig = new WeakMap()), hit = c.get(e); // per stored object: a rewrite (tidy, edit) is a new object
+    if (hit !== undefined) return hit;
     const f = { ...(e.fields || {}) }; delete f.Source; delete f.Page;
     const body = [Object.keys(f).sort().map((k) => k + ' ' + f[k]).join(' '), e.text || '',
       (e.sections || []).map((x) => [x.heading, x.intro, ...(x.items || []).map((i) => (i.name || '') + ' ' + (i.text || ''))].join(' ')).join(' '),
       e.table ? e.table.rows.map((r) => r.join(' ')).join(' ') : ''].join(' ');
     const s = SearchIndex.phraseNorm(body);
-    c.set(e.id, { u: e.updated, s });
+    c.set(e, s);
     return s;
   },
   copiesOf(e) {
@@ -6658,9 +6740,9 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-17.4'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-22.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
-const TIDY_VERSION = 5;
+const TIDY_VERSION = 6;
 const Tidy = {
   async run({ manual = false } = {}) {
     let includeEdited = false;

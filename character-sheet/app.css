@@ -1970,9 +1970,11 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .df-when { margin-top: 6px; font-size: 13px; }
 .df-when summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .df-w { padding: 4px 0; line-height: 1.4; }
-.srctag { display: inline-block; margin-left: 6px; font-size: 10.5px; line-height: 1.4; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); font-weight: 600; letter-spacing: .02em; vertical-align: middle; white-space: nowrap; }
+.srctag { width: max-content; max-width: 100%; align-self: flex-start; justify-self: start; display: inline-block; margin-left: 6px; font-size: 10.5px; line-height: 1.4; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); font-weight: 600; letter-spacing: .02em; vertical-align: middle; white-space: nowrap; }
 .bt-list { display: grid; gap: 4px; }
 .bt-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
 .bt-name { flex: 1 1 auto; min-width: 0; }
 .bt-name small { display: block; }
 .bt-in { width: 9em; flex: 0 0 auto; }
+.ov-meta .ov-book { color: var(--accent, #6ea8ff); font-weight: 600; }
+.ov-meta .sep { opacity: .6; }

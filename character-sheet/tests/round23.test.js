@@ -266,3 +266,15 @@ test('the DM\'s friendly book tags: used everywhere, kept by the rulings, any sp
   setSourceTags({});
   assert.equal(shortSource("Player's Handbook"), 'PHB');
 });
+
+test('a variant kept as its own entry ("Mac-Fuirmidh Cittern (Instrument of the Bards)"): matched, and items move onto it', () => {
+  const L = itemLib([{ id: 'v', type: 'item', name: 'Mac-Fuirmidh Cittern (Instrument of the Bards)', source: 'T', fields: { Rarity: 'Uncommon', 'Variant of': 'Instrument of the Bards' }, sections: [], text: 'Cittern.' }]);
+  assert.deepEqual(matchItem(L, 'Mac-Fuirmidh Cittern'), { entry: 'Mac-Fuirmidh Cittern (Instrument of the Bards)', how: 'name' });
+  const c = newCharacter({ name: 'V' });
+  c.inventory = [{ id: 'x', name: 'Mac-Fuirmidh Cittern', entry: 'Instrument of the Bards', qty: 1 }];
+  const r = relinkToLibrary(c, L);
+  assert.equal(r.character.inventory[0].entry, 'Mac-Fuirmidh Cittern (Instrument of the Bards)');
+  assert.equal(M.toConfirm(r.character).length, 1);
+  assert.equal(relinkToLibrary(r.character, L).matched.length, 0);
+  assert.equal(rarityRank(r.character, L, r.character.inventory[0]), 2);
+});

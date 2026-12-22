@@ -202,6 +202,9 @@ export function matchItem(lib, name, tables = equipmentTables(lib)) {
   const n = String(name || '').trim(); if (!n || !lib) return null;
   const e = lib.find('item', n);
   if (e) return { entry: e.name, how: 'name' };
+  // A variant kept as its own entry: "Mac-Fuirmidh Cittern (Instrument of the Bards)".
+  const variants = [...new Map(lib.all('item').filter((x) => /\)\s*$/.test(x.name) && fold(x.name.replace(/\s*\([^)]*\)\s*$/, '')) === fold(n)).map((x) => [fold(x.name), x])).values()];
+  if (variants.length === 1) return { entry: variants[0].name, how: 'name' };
   const plain = n.replace(/\s*\([^)]*\)\s*$/, '').trim(), inner = (/\(([^)]+)\)\s*$/.exec(n) || [])[1];
   const m0 = mundane(tables, n) || (plain !== n ? mundane(tables, plain) : null);
   if (m0) return { base: m0.name, how: 'gear' };
@@ -253,6 +256,14 @@ export function relinkToLibrary(c, lib) {
       if (tr) { next.trackers = [...(next.trackers || []), tr]; it.chargesKey = tr.key; rec.tracker = tr.key; }
     }
     recs.push(rec);
+  }
+  // Linked to a family entry ("Instrument of the Bards") that now has this one as its own entry: use that.
+  for (const it of next.inventory || []) {
+    if (it.custom || !it.entry || fold(it.entry) === fold(it.name)) continue;
+    const v = lib.find('item', `${it.name} (${it.entry})`);
+    if (!v || v.name === it.entry) continue;
+    recs.push({ kind: 'item', ref: it.id, from: it.name, to: v.name, how: 'name', ok: false });
+    matched.push(`${it.name} → ${v.name}`); it.entry = v.name;
   }
   for (const s of next.spells || []) {
     if (!s.data) continue;

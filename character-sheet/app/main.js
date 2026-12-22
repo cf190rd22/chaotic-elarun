@@ -483,7 +483,7 @@ function ovHtml(x) {
     : `<div class="feat-desc">${x.desc}</div>`) : '';
   return `<div class="ov-lab">${esc(x.label)}</div>
     <div class="ov-name"><span>${esc(x.name)}</span>${x.icons || ''}</div>
-    ${x.meta ? `<div class="ov-meta">${esc(x.meta)}</div>` : ''}
+    ${x.meta || x.metaSrc ? `<div class="ov-meta">${esc(x.meta || '')}${x.meta && x.metaSrc ? '<span class="sep"> · </span>' : ''}${x.metaSrc ? `<span class="ov-book" title="Tag: ${esc(shortSource(x.metaSrc))}">${esc(x.metaSrc)}</span>` : ''}</div>` : ''}
     ${x.cards || ''}
     ${x.top ? `<div class="ov-chips">${x.top}</div>` : ''}
     ${x.chips ? `<div class="ov-chips">${x.chips}</div>` : ''}
@@ -680,7 +680,7 @@ const AREA_SVG = {
 const areaIcon = (shape) => `<svg class="area-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${AREA_SVG[shape] || ''}</svg>`;
 const areaHtml = (a, full = false) => a ? `<span class="area${full ? ' full' : ''}" title="${esc(a.label)}">${areaIcon(a.shape)}${esc(full ? a.label : a.short)}</span>` : '';
 /** As your database's spell page: "3rd-Level Evocation" / "Evocation Cantrip", then the book. */
-const spellMeta = (school, lv, src) => [lv === 0 ? `${school || ''} Cantrip`.trim() : `${ordinal(lv)}-Level${school ? ' ' + school : ''}`, src].filter(Boolean).join(' · ');
+const spellMeta = (school, lv) => (lv === 0 ? `${school || ''} Cantrip`.trim() : `${ordinal(lv)}-Level${school ? ' ' + school : ''}`);
 /** Its four boxes: Casting Time, Range / Area, Components, Duration. */
 const spellCards = (f, text) => { const card = (k, v) => v ? `<div class="ov-card"><div class="k">${k}</div><div class="v">${v}</div></div>` : ''; const a = A.spellArea(text, f);
   return `<div class="ov-cards">${card('Casting Time', esc(f['Casting Time'] || '–'))}${card('Range / Area', esc(f.Range || '–') + (a ? `<div>${areaHtml(a, true)}</div>` : ''))}${card('Components', esc(f.Components || '–'))}${card('Duration', esc(f.Duration || '–'))}</div>`; };
@@ -707,7 +707,7 @@ function spellDetail(i) {
   const once = s.single || (!slots && s.free) ? (s.single || s.free) : null, spent = once && once.used;
   const castBtn = `<button type="button" class="ov-cast primary" data-act="cast" data-i="${s.index}" ${spent ? 'disabled' : ''}>${spent ? 'Used: back on a rest' : `✦ Cast ${esc(s.name)}`}${!spent && s.level > 0 && slots ? ` <span class="small">(level ${s.level}+ slot)</span>` : ''}</button>`;
   const buttons = `${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
-  return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: spellMeta(f.School || f.school, s.level, e.source), cards: spellCards(f, e.text), top, chips, use: castBtn, notesKey: 'sp:' + fold(s.name),
+  return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: spellMeta(f.School || f.school, s.level), metaSrc: e.source, cards: spellCards(f, e.text), top, chips, use: castBtn, notesKey: 'sp:' + fold(s.name),
     desc: e.text ? renderDesc(e.text, descCtx()) : (s.notes ? renderDesc(s.notes, descCtx()) : '<p class="muted">Not in your database.</p>'), extra, buttons }) };
 }
 /** The list a feat's spell may be swapped within ("Spell Change", Magic Initiate): null if it isn't a feat's spell. */
@@ -794,7 +794,7 @@ function detailContent(s) {
     const inv = /^it:/.test(s.id) ? (CL().inventory || []).find((x) => x.id === s.id.slice(3)) : null;
     if (inv) {
       const ii = itemInfo(inv), btns = d.querySelector('.body .row');
-      return { label: 'Item', title, html: ovHtml({ label: 'Item', name: title, meta: ii.meta, chips: ii.chips, tag: ii.tag, notesKey: s.id,
+      return { label: 'Item', title, html: ovHtml({ label: 'Item', name: title, meta: ii.meta, metaSrc: ii.src, chips: ii.chips, tag: ii.tag, notesKey: s.id,
         desc: [ii.text ? renderDesc(ii.text, descCtx()) : '', ii.notes ? `<div class="ov-own"><div class="ov-lab">Your notes</div>${renderDesc(ii.notes, descCtx())}</div>` : ''].join('') || '<p class="muted">No description in your database for this item. ✎ Edit to add your own.</p>', descFold: true }) + (btns ? `<div class="ov-cloned">${btns.outerHTML}</div>` : '') };
     }
     return { label: /^it:/.test(s.id) ? 'Item' : 'Feature', title,
@@ -817,7 +817,7 @@ function detailContent(s) {
         const a = classPool(characterSpells(CL(), LB()), prepLimits(D), fold(e.name)).find((x) => fold(x.e.name) === fold(e.name));
         if (a) use = `<button type="button" class="ov-cast primary" data-act="spLearn" data-cls="${esc((a.all || [a]).map((o) => o.cls).join('|'))}" data-id="${esc(a.e.id)}">${a.full ? `⇄ Swap in for one of your ${esc(a.cls)} ${a.lv ? 'spells' : 'cantrips'}` : `+ Add to your ${esc(a.cls)} ${a.lv ? 'spells (prepared)' : 'cantrips'}`}</button>`;
       }
-      return { label: 'Spell', title: e.name, html: ovHtml({ label: 'Spell', name: e.name, icons, meta: spellMeta(f.School, lv, e.source), cards: spellCards(f, e.text), chips, use, notesKey: 'lib:' + e.id,
+      return { label: 'Spell', title: e.name, html: ovHtml({ label: 'Spell', name: e.name, icons, meta: spellMeta(f.School, lv), metaSrc: e.source, cards: spellCards(f, e.text), chips, use, notesKey: 'lib:' + e.id,
         desc: e.text ? renderDesc(e.text, descCtx()) : '<p class="muted">No text.</p>', extra }) };
     }
     // An item: straight into your inventory or the party's, from here.
@@ -845,7 +845,7 @@ function detailContent(s) {
     const inv = (CL().inventory || []).find((x) => x.id === (r.itemId || r.attackKey));
     const ii = inv ? itemInfo(inv) : null;
     const desc = [ii?.text ? renderDesc(ii.text, descCtx()) : '', ii?.notes ? `<div class="ov-own"><div class="ov-lab">Your notes</div>${renderDesc(ii.notes, descCtx())}</div>` : '', r.text && r.kind === 'weapon' ? `<div class="ov-props"><div class="ov-lab">Weapon</div>${renderDesc(r.text, descCtx())}</div>` : !ii?.text && r.text ? renderDesc(r.text, descCtx()) : ''].join('');
-    return { label: grp, title: r.name, html: ovHtml({ label: grp, name: r.name, meta: ii?.meta || '', use: useBtn(r.tracker), chips, tag: { weapon: 'Weapon', item: 'Item', feature: 'Feature', custom: 'Custom' }[r.kind] || cap1(r.kind || ''), src: r.from || '', notesKey: 'act:' + r.key,
+    return { label: grp, title: r.name, html: ovHtml({ label: grp, name: r.name, meta: ii?.meta || '', metaSrc: ii?.src, use: useBtn(r.tracker), chips, tag: { weapon: 'Weapon', item: 'Item', feature: 'Feature', custom: 'Custom' }[r.kind] || cap1(r.kind || ''), src: r.from || '', notesKey: 'act:' + r.key,
       desc: desc || '<p class="muted">No description in your database for this. Add your own in the notes above, or with ✎ Edit on the Items page.</p>', descFold: true, extra: (inv && r.kind === 'weapon' ? weaponTogglesHtml(inv) : '') + (r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ''),
       buttons: `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'Switch mode off' : 'Switch mode on'}</button>` : ''}` }) };
   }
@@ -960,12 +960,12 @@ async function addFeatDialog() {
 /** An inventory item's description and facts, from the database (magic item first, then the base weapon/armour/gear). */
 function itemInfo(it) {
   const lib = LB(), r = Q.resolveItem(lib, Q.equipmentTables(lib), it), w = r.rec;
-  const meta = [r.magic ? `${r.magic.type || 'Magic item'}, ${r.magic.rarity || ''}${r.magic.attunement ? ` (requires attunement${r.magic.attunement !== 'Required' ? ' ' + r.magic.attunement : ''})` : ''}` : '', w ? `${w.category || ''} ${w.kind === 'weapon' ? (w.ranged ? 'ranged weapon' : 'melee weapon') : w.kind === 'armor' ? 'armor' : ''}`.trim() : ''].filter(Boolean).join(' · ');
+  const meta = [r.magic ? `${r.magic.type || 'Magic item'}, ${String(r.magic.rarity || '').toLowerCase()}${r.magic.attunement ? ` (requires attunement${r.magic.attunement !== 'Required' ? ' ' + r.magic.attunement : ''})` : ''}` : '', w ? `${w.category || ''} ${w.kind === 'weapon' ? (w.ranged ? 'ranged weapon' : 'melee weapon') : w.kind === 'armor' ? 'armor' : ''}`.trim() : ''].filter(Boolean).join(' · ');
   const chips = w && w.kind === 'weapon' ? [ovChip('Damage', esc(`${w.damage} ${w.damageType}`)), w.properties?.length ? ovChip('Properties', esc(w.properties.join(', ')), 'half') : '', w.mastery ? ovChip('Mastery', esc(w.mastery)) : ''].join('')
     : w && w.kind === 'armor' ? ovChip('AC', esc(`${w.base}${w.dexCap ? ' + Dex' + (Number.isFinite(w.dexCap) ? ` (max ${w.dexCap})` : '') : ''}`)) : '';
   // Magic text first; a plain weapon's text only if there's no magic one.
   const text = r.magic?.text || it.desc || (w?.text && !/^\s*$/.test(w.text) ? w.text : '');
-  return { text, notes: it.notes || '', meta, chips, tag: r.magic ? 'Magic item' : w?.kind === 'weapon' ? 'Weapon' : w?.kind === 'armor' ? 'Armour' : 'Item' };
+  return { text, notes: it.notes || '', meta, chips, src: it.custom ? '' : r.magic?.source || w?.source || '', tag: r.magic ? 'Magic item' : w?.kind === 'weapon' ? 'Weapon' : w?.kind === 'armor' ? 'Armour' : 'Item' };
 }
 function renderSide() {
   document.querySelectorAll('#main details.side-sel').forEach((d) => d.classList.remove('side-sel'));

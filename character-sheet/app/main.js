@@ -2529,6 +2529,7 @@ async function onClick(ev) {
     case 'piWho': return partyWhoDialog(el.dataset.id);
     case 'piEdit': return partyEditDialog(el.dataset.id);
     case 'piTake': return partyTake(el.dataset.id);
+    case 'piSettle': return saveParty(PI.settleClash(state.party, el.dataset.id, state.char?.name || ''));
     case 'itParty': return itemToParty(el.dataset.id);
     case 'piRemove': { const it = PI.liveItems(state.party).find((x) => x.id === el.dataset.id); if (it && await ask('Remove from the party inventory', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''} for everyone?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await saveParty(PI.removePartyItem(state.party, it.id, state.char?.name || '')); return; }
     case 'itEdit': return editItemDialog(el.dataset.id);
@@ -4191,7 +4192,12 @@ function partyInvHtml() {
       + (g.nobody.length ? `<div class="pi-grp"><div class="ft-sub">Nobody yet</div>${g.nobody.map((it) => `<div class="pi-line"><span class="rar-${rk(rarOf(it)) || 'none'}">${esc(it.name)}</span><span class="num muted">${it.qty > 1 ? '×' + it.qty : ''}</span><button class="sm" data-act="piWho" data-id="${esc(it.id)}">Who has it?</button></div>`).join('')}</div>` : '');
   }
   return `<div class="card inv-card"><h3><span class="grow">Party inventory</span><button class="primary" data-act="piAdd">+ Add</button></h3>
-    <p class="small muted">Shared with the whole party${syncOn() ? ' through GitHub; changes reach everyone when they sync' : ' (on this device only: switch on Sync with GitHub to share it)'}.</p>${toggle}${body}</div>`;
+    <p class="small muted">Shared with the whole party${syncOn() ? ' through GitHub; changes reach everyone when they sync' : ' (on this device only: switch on Sync with GitHub to share it)'}.</p>${clashHtml()}${toggle}${body}</div>`;
+}
+/** Taken more than there were (two players took the last one while offline): say who, for the party to sort out. */
+function clashHtml() {
+  return PI.clashes(state.party).map((x) => `<div class="banner warn pi-clash">⚠ <b>${esc(x.item.name)}</b>: taken ${x.over === 1 ? 'once' : x.over + ' times'} more than there were${x.takers.length ? ` (${x.takers.map(esc).join(', ')} each took one while apart)` : ''}. Someone gives it back with <i>→ Party</i> on their item, then tap Sorted.
+    <div class="row" style="margin-top:6px"><button class="sm" data-act="piSettle" data-id="${esc(x.item.id)}">Sorted</button></div></div>`).join('');
 }
 async function partyWhoDialog(id) {
   const it = PI.liveItems(state.party).find((x) => x.id === id); if (!it) return;
@@ -4224,9 +4230,11 @@ async function partyTake(id) {
   const it = PI.liveItems(state.party).find((x) => x.id === id); if (!it || !state.char) return;
   let n = 1;
   if (it.qty > 1) { const v = await ask(`Take ${it.name}`, `<label>How many? <input id="ptN" type="number" min="1" max="${it.qty}" value="${it.qty}" style="width:80px"></label>`, [{ label: 'Cancel', value: null }, { label: 'Take', value: 'ok', kind: 'primary' }]); if (v !== 'ok') return; n = Math.max(1, Math.min(it.qty, +$('#ptN').value || 1)); }
+  // Claimed on the shared file first, so two players can't both take the last one; then into this character's items.
+  const got = await partyCommit((p) => { const ok = PI.canTake(p, id, n); return ok.ok ? { party: PI.takeOut(p, id, n, holderKey(state.char), state.char.name) } : { refuse: ok.msg }; });
+  if (got.refuse) { await ask(`Can't take ${it.name}`, `<p>${esc(got.refuse)}</p><p class="small muted">The party inventory has been brought up to date.</p>`); return; }
   await apply(I.addItem(CL(), LB(), { name: it.name, qty: n, ...(it.entry ? { entry: it.entry } : {}), ...(it.desc ? { desc: it.desc, custom: true } : {}), ...(it.notes ? { notes: it.notes } : {}), from: 'party' }));
-  await saveParty(PI.takeOut(state.party, id, n, holderKey(state.char), state.char.name));
-  toast(`${n > 1 ? n + ' × ' : ''}${esc(it.name)} moved to ${esc(state.char.name)}'s items`);
+  toast(`${n > 1 ? n + ' × ' : ''}${esc(it.name)} moved to ${esc(state.char.name)}'s items${got.offline ? '. Offline: if someone else took it meanwhile, the party inventory will show a clash.' : ''}`, got.offline ? 'warn' : '', got.offline ? 7000 : 3500);
 }
 /** One of this character's items into the party's, with this character down as having it. */
 async function itemToParty(itemId) {
@@ -4235,6 +4243,29 @@ async function itemToParty(itemId) {
   await apply(I.removeItem(CL(), it.id), { snapshot: `Before moving ${it.name} to the party` });
   await saveParty(party);
   toast(`${esc(it.name)} is in the party inventory now (held by ${esc(state.char.name)})`);
+}
+/**
+ * A change to the party inventory made against the shared file: read it fresh, merge, check and change, write it
+ * straight back (again, from a fresh read, if someone wrote in between). change(p) → { party } or { refuse: message }.
+ * Offline or without sync: made here, merged on the next sync. Returns { refuse?, offline? }.
+ */
+async function partyCommit(change) {
+  if (!syncOn() || !navigator.onLine) {
+    const r = change(state.party || PI.emptyParty()); if (r.refuse) return r;
+    await saveParty(r.party); return { offline: syncOn() };
+  }
+  const gh = ghFor(), path = `${state.sync.folder || 'sheet-data'}/party.json`;
+  for (let i = 0; i < 4; i++) {
+    let got;
+    try { got = await gh.read(path); } catch { const r = change(state.party || PI.emptyParty()); if (r.refuse) return r; await saveParty(r.party); return { offline: true }; }
+    const merged = PI.mergeParty(state.party || PI.emptyParty(), got ? JSON.parse(got.text) : null);
+    const r = change(merged);
+    if (r.refuse) { await saveParty(merged); return r; }
+    try { await gh.write(path, JSON.stringify(r.party), got?.sha || null, `Party inventory${state.sync?.device ? ` from ${state.sync.device}` : ''}`); }
+    catch (err) { if (err.status === 409 || err.status === 422) continue; await saveParty(r.party); return { offline: true }; }
+    await saveParty(r.party); return {};
+  }
+  const r = change(state.party); if (r.refuse) return r; await saveParty(r.party); return { offline: true };
 }
 /** Sync: the party inventory file, put together with this device's copy. Returns true when it changed here. */
 async function syncPartyInventory(gh, folder) {

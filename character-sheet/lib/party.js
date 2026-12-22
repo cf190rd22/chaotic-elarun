@@ -7,26 +7,51 @@ export const PARTY_FORMAT = 'elarun-party-inventory';
 const newId = () => 'pi-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const now = () => new Date().toISOString();
 const clone = (o) => JSON.parse(JSON.stringify(o));
+const hKey = (h) => (h.id ? 'c:' + h.id : 'n:' + String(h.name || '').toLowerCase());
+/*
+ * Safe when several players change it at once, each part merging on its own:
+ *   details (name, notes…): the newer edit wins (at);
+ *   who holds it: per person, the newer change for that person wins (holder.at), so two players' own changes both stay;
+ *   how many: a starting count (qtyBase, set at qtyAt) less every take since (takes: { id: { n, by, at } }), the takes
+ *   gathered from every copy, so two players taking at once both count instead of one overwriting the other;
+ *   removed: sticks.
+ * Taken more than there were (both took the last one while apart) shows as a clash for the party to sort out.
+ */
+function norm(it) {
+  if (!it || it.deleted) return it;
+  const x = { ...it };
+  if (x.qtyBase === undefined) { x.qtyBase = Math.max(1, +x.qty || 1); x.qtyAt = x.at || ''; }
+  x.takes = { ...(x.takes || {}) };
+  x.holders = (x.holders || []).map((h) => ({ ...h, at: h.at || x.at || '' }));
+  return x;
+}
+const takenSince = (it) => Object.values(it.takes || {}).filter((t) => String(t.at || '') > String(it.qtyAt || '')).reduce((n, t) => n + (+t.n || 0), 0);
+/** How many are left: the count less what's been taken since it was set. */
+export const qtyLeft = (it) => { const x = norm(it); return x.qtyBase - takenSince(x); };
+/** The stored item brought up to date: qty as it stands, holders who hold none left out. */
+function view(it) { const x = norm(it); return { ...x, qty: qtyLeft(x), holders: x.holders.filter((h) => +h.qty > 0) }; }
 
 export const emptyParty = () => ({ format: PARTY_FORMAT, items: [] });
-export const liveItems = (p) => (p?.items || []).filter((x) => !x.deleted);
+export const liveItems = (p) => (p?.items || []).filter((x) => !x.deleted).map(view).filter((x) => x.qty > 0);
 
 /** fields: { name, entry?, rarity?, qty?, notes?, holders? } */
 export function addPartyItem(p, fields, by = '') {
   const next = clone(p || emptyParty());
-  const it = { id: newId(), name: String(fields.name || 'Item').trim(), qty: Math.max(1, +fields.qty || 1), notes: String(fields.notes || ''), holders: fields.holders || [], at: now(), by };
+  const at = now(), q = Math.max(1, +fields.qty || 1);
+  const it = { id: newId(), name: String(fields.name || 'Item').trim(), qty: q, qtyBase: q, qtyAt: at, takes: {}, notes: String(fields.notes || ''), holders: (fields.holders || []).map((h) => ({ ...h, at })), at, by };
   for (const k of ['entry', 'rarity', 'desc']) if (fields[k]) it[k] = fields[k];
   next.items.push(it);
   return { party: next, item: it };
 }
+const edit = (p, id, f) => { const next = clone(p); const i = next.items.findIndex((x) => x.id === id && !x.deleted); if (i < 0) return next; next.items[i] = norm(next.items[i]); f(next.items[i]); next.items[i].qty = qtyLeft(next.items[i]); return next; };
 
 export function editPartyItem(p, id, patch, by = '') {
-  const next = clone(p);
-  const it = next.items.find((x) => x.id === id && !x.deleted);
-  if (!it) return next;
-  Object.assign(it, patch, { at: now(), by });
-  if (patch.qty !== undefined) it.qty = Math.max(1, +patch.qty || 1);
-  return next;
+  return edit(p, id, (it) => {
+    const t = now(), { qty, ...rest } = patch;
+    Object.assign(it, rest, { at: t, by });
+    // A new count, set by hand: counted from now (takes before it are already in it).
+    if (qty !== undefined) { it.qtyBase = Math.max(1, +qty || 1); it.qtyAt = t; }
+  });
 }
 
 export function removePartyItem(p, id, by = '') {
@@ -38,39 +63,72 @@ export function removePartyItem(p, id, by = '') {
 
 /** Who has it: holder { id (a character's id, or null for anyone else), name }, qty 0 takes them off. */
 export function setHolder(p, itemId, holder, qty, by = '') {
-  const next = clone(p);
-  const it = next.items.find((x) => x.id === itemId && !x.deleted);
-  if (!it) return next;
-  const same = (h) => (holder.id ? h.id === holder.id : !h.id && h.name.toLowerCase() === String(holder.name).toLowerCase());
-  it.holders = (it.holders || []).filter((h) => !same(h));
-  if (+qty > 0) it.holders.push({ id: holder.id || null, name: holder.name, qty: +qty });
-  it.at = now(); it.by = by;
-  return next;
+  return edit(p, itemId, (it) => {
+    const k = hKey(holder), t = now();
+    it.holders = it.holders.filter((h) => hKey(h) !== k);
+    // Kept at 0 too, so taking someone off isn't undone by an older copy that still has them.
+    it.holders.push({ id: holder.id || null, name: holder.name, qty: Math.max(0, +qty || 0), at: t, by });
+  });
 }
 
-/** Take some out (into a character's own items): fewer left, gone at none. The holder entry for the taker goes too. */
+/** Take some out (into a character's own items): one take, counted on every copy; the taker's holder entry goes to 0. */
 export function takeOut(p, itemId, qty, takerId = null, by = '') {
-  const it = (p.items || []).find((x) => x.id === itemId && !x.deleted);
-  if (!it) return p;
-  const n = Math.max(1, Math.min(it.qty, +qty || 1));
-  if (n >= it.qty) return removePartyItem(p, itemId, by);
-  const next = editPartyItem(p, itemId, { qty: it.qty - n }, by);
-  if (takerId) { const x = next.items.find((y) => y.id === itemId); x.holders = (x.holders || []).filter((h) => h.id !== takerId); }
-  return next;
+  const cur = (p.items || []).find((x) => x.id === itemId && !x.deleted);
+  if (!cur) return p;
+  const n = Math.max(1, Math.min(qtyLeft(cur), +qty || 1));
+  return edit(p, itemId, (it) => {
+    const t = now();
+    it.takes[newId()] = { n, by, at: t };
+    if (takerId) { const h = it.holders.find((x) => x.id === takerId); if (h) Object.assign(h, { qty: 0, at: t }); }
+  });
 }
 
-/** Two copies put together: every item from both, the newer change of each. */
+/** Can this be taken? { ok, left, msg }: none left means someone got there first. */
+export function canTake(p, itemId, qty = 1) {
+  const raw = (p?.items || []).find((x) => x.id === itemId);
+  if (!raw || raw.deleted) return { ok: false, left: 0, msg: `It's gone from the party inventory${raw?.by ? ` (${raw.by} removed it)` : ''}.` };
+  const left = qtyLeft(raw), last = Object.values(norm(raw).takes).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+  if (left <= 0) return { ok: false, left, msg: `Already taken${last?.by ? ` by ${last.by}` : ''}.` };
+  if (left < qty) return { ok: false, left, msg: `Only ${left} left now${last?.by ? ` (${last.by} took some)` : ''}.` };
+  return { ok: true, left };
+}
+
+/** Taken more than there were (two players took the last one while apart): [{ item, over, takers }]. */
+export function clashes(p) {
+  return (p?.items || []).filter((x) => !x.deleted).map(norm).filter((x) => qtyLeft(x) < 0)
+    .map((x) => ({ item: x, over: -qtyLeft(x), takers: [...new Set(Object.values(x.takes).filter((t) => String(t.at) > String(x.qtyAt)).map((t) => t.by).filter(Boolean))] }));
+}
+/** A clash sorted: the count set to none left, from now. */
+export const settleClash = (p, id, by = '') => edit(p, id, (it) => { it.qtyBase = 0; it.qtyAt = now(); it.at = it.qtyAt; it.by = by; });
+
+/** Two copies put together, part by part (see above). The same result whichever way round. */
 export function mergeParty(a, b) {
   const map = new Map();
-  for (const it of [...(a?.items || []), ...(b?.items || [])]) {
-    const cur = map.get(it.id);
-    if (!cur || String(it.at || '') > String(cur.at || '')) map.set(it.id, it);
+  for (const raw of [...(a?.items || []), ...(b?.items || [])]) {
+    const it = norm(raw), cur = map.get(it.id);
+    if (!cur) { map.set(it.id, it); continue; }
+    if (cur.deleted || it.deleted) { const d = [cur, it].filter((x) => x.deleted).sort((x, y) => String(x.at).localeCompare(String(y.at)))[0]; map.set(it.id, d); continue; }
+    const newer = String(it.at || '') > String(cur.at || '') ? it : cur;
+    const q = String(it.qtyAt || '') > String(cur.qtyAt || '') ? it : cur;
+    const hs = new Map();
+    for (const h of [...cur.holders, ...it.holders]) { const k = hKey(h), o = hs.get(k); if (!o || String(h.at || '') > String(o.at || '')) hs.set(k, h); }
+    const m = { ...newer, qtyBase: q.qtyBase, qtyAt: q.qtyAt, takes: { ...cur.takes, ...it.takes }, holders: [...hs.values()] };
+    map.set(it.id, m);
   }
-  return { format: PARTY_FORMAT, items: [...map.values()] };
+  return canon({ format: PARTY_FORMAT, items: [...map.values()] });
+}
+/** One order for everything, so two equal copies write the same file. */
+function canon(p) {
+  return { format: PARTY_FORMAT, items: [...p.items].sort((x, y) => x.id.localeCompare(y.id)).map((it) => {
+    if (it.deleted) return it;
+    const x = { ...it, holders: [...it.holders].sort((a, b) => hKey(a).localeCompare(hKey(b))), takes: Object.fromEntries(Object.entries(it.takes || {}).sort(([a], [b]) => a.localeCompare(b))) };
+    x.qty = qtyLeft(x);
+    return Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)));
+  }) };
 }
 
 /** Same content (to skip writing when nothing changed). */
-export const sameParty = (a, b) => JSON.stringify([...(a?.items || [])].sort((x, y) => x.id.localeCompare(y.id))) === JSON.stringify([...(b?.items || [])].sort((x, y) => x.id.localeCompare(y.id)));
+export const sameParty = (a, b) => JSON.stringify(canon(mergeParty(a, emptyParty())).items) === JSON.stringify(canon(mergeParty(b, emptyParty())).items);
 
 /** Who has what: [{ holder: { id, name }, items: [{ item, qty }] }], plus items nobody has been put down for. */
 export function byHolder(p, nameOf = (h) => h.name) {

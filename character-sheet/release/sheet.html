@@ -1715,6 +1715,17 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
 .battle-dock.min .dk-ticks{min-width:0}
 @media (max-width:440px){.battle-dock.min .dk-qt{display:none}.battle-dock.min .dk-head{gap:4px}.battle-dock.min .dk-q{padding:1px 6px;min-width:30px}}
 
+/* The spell finder: chips to narrow the list, what's picked so far, a one-line gist on each spell. */
+.sf-bar{display:grid;gap:6px;margin:8px 0 4px}
+.sf-row{display:flex;flex-wrap:wrap;gap:5px}
+.sf-chip{min-height:30px;padding:2px 10px;border-radius:15px;font-size:13px;border:1px solid var(--border);background:var(--panel-2);color:inherit}
+.sf-chip.sm{min-height:28px;font-size:12px;padding:1px 9px}
+.sf-chip.on{background:var(--accent-dim,rgba(80,110,220,.18));border-color:var(--accent,#5b8ef0);color:var(--text);font-weight:600}
+.sf-top{position:sticky;top:-2px;z-index:2;background:var(--panel);padding:4px 0}
+.sf-tray{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.sf-pick{min-height:26px;padding:1px 9px;border-radius:13px;font-size:12.5px;border:1px solid var(--accent,#5b8ef0);background:var(--accent-dim,rgba(80,110,220,.15));color:inherit}
+.ps-gist{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:1px}
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -3373,6 +3384,34 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...w.cls ? { cls: w.cls } : {}, prepared: true, always: true, auto: "subclass" }))];
     return { character: next, added, removed };
   }
+  var ABBR = { Strength: "STR", Dexterity: "DEX", Constitution: "CON", Intelligence: "INT", Wisdom: "WIS", Charisma: "CHA" };
+  function spellGist(e) {
+    const f = e?.fields || {}, t = String(e?.text || "");
+    const ct = String(f["Casting Time"] || "").replace(/^1 /, "").replace(/,.*$/, "").replace(/^action$/i, "Action").replace(/^bonus action$/i, "Bonus Action").replace(/^reaction$/i, "Reaction");
+    const range = String(f.Range || "").replace(/\s*feet\b/i, " ft").replace(/\s*\(.*\)$/, "");
+    const dmg = /(\d+d\d+(?:\s*\+\s*\d+)?)\s+([A-Z][a-z]+) damage/.exec(t);
+    const heal2 = /regains? (?:a number of )?Hit Points equal to (\d+d\d+|\w+)/i.exec(t) || (/regains? .{0,40}Hit Points/i.test(t) ? ["", ""] : null);
+    const save = /(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/.exec(t);
+    const atk = /\b(melee|ranged) spell attack/i.exec(t);
+    return [ct, range, dmg ? `${dmg[1].replace(/\s+/g, "")} ${dmg[2]}` : heal2 ? `heals${heal2[1] ? " " + heal2[1] : ""}` : "", save ? `${ABBR[save[1]]} save` : atk ? "spell attack" : ""].filter(Boolean).join(" \xB7 ");
+  }
+  var SPELL_FILTERS = [["damage", "\u2694 Damage"], ["heal", "\u271A Healing"], ["bonus", "Bonus Action"], ["reaction", "Reaction"], ["ritual", "Ritual"], ["noconc", "No Concentration"]];
+  function spellTags(e) {
+    const f = e?.fields || {}, t = String(e?.text || ""), ct = String(f["Casting Time"] || "");
+    const conc = /yes|true/i.test(String(f.Concentration ?? "")) || /concentration/i.test(String(f.Duration ?? ""));
+    return {
+      damage: /\d+d\d+(?:\s*\+\s*\d+)?\s+[A-Z][a-z]+ damage/.test(t),
+      heal: /regains? .{0,60}Hit Points/i.test(t),
+      bonus: /bonus action/i.test(ct),
+      reaction: /reaction/i.test(ct),
+      ritual: /yes|true/i.test(String(f.Ritual ?? "")) || /ritual/i.test(ct),
+      noconc: !conc
+    };
+  }
+  var filterSpells = (list, filters) => !filters?.size ? list : list.filter((e) => {
+    const t = spellTags(e);
+    return [...filters].every((k) => t[k]);
+  });
 
   // lib/bonuses.js
   var ab = (n2) => ABILITY_FROM_NAME[String(n2 || "").toLowerCase()] || null;
@@ -3535,7 +3574,16 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     if (n2.length < 3) return null;
     return trackers.find((t) => t.active && (fold(cleanName(t.label)) === n2 || fold(t.label).startsWith(n2 + " ") || fold(t.label).startsWith(n2 + ":"))) || null;
   }
+  var sharedModes = {};
+  function setSharedModes(m) {
+    sharedModes = m && typeof m === "object" ? m : {};
+  }
   function actionPrefs(c) {
+    const p = ownPrefs(c);
+    if (!Object.keys(sharedModes).length) return p;
+    return { ...p, modes: { ...sharedModes, ...p.modes } };
+  }
+  function ownPrefs(c) {
     if (c.actionPrefs) return c.actionPrefs.quick ? c.actionPrefs : { ...c.actionPrefs, quick: [...c.actionPrefs.starred || []] };
     const p = { starred: [], quick: [], group: {}, hidden: [], modes: {}, custom: [] };
     for (const a of c.legacy?.actions || []) {
@@ -3563,7 +3611,8 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     ["conc", "Concentration saves"],
     ["check", "Ability checks of one ability"],
     ["skill", "One skill"],
-    ["passive", "One passive score"]
+    ["passive", "One passive score"],
+    ["d20", "Every d20 Test (attacks, checks, saves)"]
   ];
   var MODE_AD = [
     ["attack", "Attack rolls"],
@@ -3632,7 +3681,14 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
           add("attack", n2);
           add("spellAttack", n2);
         } else if (["ac", "spellAttack", "damage", "saveDc", "initiative", "speed", "hpMax", "allSaves", "conc"].includes(st)) add(st, n2);
-        else if (st === "save" && arg) addIn("saves", arg, n2);
+        else if (st === "d20") {
+          add("attack", n2);
+          add("spellAttack", n2);
+          add("allSaves", n2);
+          add("initiative", n2);
+          for (const ab3 of ["STR", "DEX", "CON", "INT", "WIS", "CHA"]) addIn("checks", ab3, n2);
+          for (const sk of Object.keys(SKILLS)) addIn("skills", sk, n2);
+        } else if (st === "save" && arg) addIn("saves", arg, n2);
         else if (st === "skill" && arg) addIn("skills", arg, n2);
         else if (st === "passive" && arg) addIn("passives", arg, n2);
         else if (st === "check" && arg) {
@@ -3791,7 +3847,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   }
   var withPrefs = (c, fn) => {
     const next = JSON.parse(JSON.stringify(c));
-    next.actionPrefs = JSON.parse(JSON.stringify(actionPrefs(c)));
+    next.actionPrefs = JSON.parse(JSON.stringify(ownPrefs(c)));
     fn(next.actionPrefs, next);
     return { character: next, events: [] };
   };
@@ -5349,6 +5405,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     const listInName = /\(([A-Z][a-z]+)\)/.exec(takenAs || "");
     const lines = String(entry?.text || "").split("\n");
     let lastLists = null;
+    const unread = [];
     for (const line of lines) {
       const ch = readChoice(line);
       const lvl = /choose (a|one|two) level (\d) spells?/i.exec(line);
@@ -5363,7 +5420,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
         const m = /Choose (one|two) of the following skills: ([^.]+)\./i.exec(line);
         const from = Object.keys(SKILLS).filter((k) => new RegExp("\\b" + k + "\\b", "i").test(m[2]));
         out.push({ kind: "skills", title: `${entry.name}: ${num2(m[1]) || 1} skill`, feature: entry.name, text: entry.text, count: num2(m[1]) || 1, from, expertIfHave: /already have (?:proficiency|it)[^.]*Expertise/i.test(entry.text || "") });
-      } else if (/Choose (one|two) skills? in which you lack Expertise/i.test(line)) {
+      } else if (/Choose (one|two) skills? in which you lack Expertise|Choose (one|two) skills? in which you have proficiency but lack Expertise/i.test(line)) {
         out.push({ kind: "expertise", title: `${entry.name}: Expertise`, feature: entry.name, text: entry.text, count: num2(/Choose (\w+)/i.exec(line)[1]) || 1 });
       } else if (/level 1 spells equal to your Proficiency Bonus that have the Ritual tag/i.test(line)) {
         out.push({ kind: "spellpick", title: `${entry.name}: Ritual spells`, feature: entry.name, text: entry.text, count: "pb", level: 1, lists: [], ritual: true, always: true });
@@ -5379,8 +5436,11 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       } else if (/proficiency with (one|two|three) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.test(line)) {
         const m = /proficiency with (\w+) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.exec(line);
         out.push({ kind: "tools", title: `${entry.name}: ${m[1]} ${m[2]}`, feature: entry.name, text: entry.text, count: num2(m[1]) || 1, what: m[2] });
+      } else {
+        unread.push(...unreadChoices(line).filter((x) => !/ability score|\bincrease\b|lack saving throw proficiency/i.test(x)));
       }
     }
+    if (unread.length) out.push({ kind: "confirm", title: `${entry.name}: check your choice`, feature: entry.name, text: entry.text, sentences: unread });
     const cast = out.some((p) => p.kind === "spellpick") && castingChoice(entry.text, entry.name);
     if (cast) out.push(cast);
     return out;
@@ -6415,6 +6475,10 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       } else {
         const ch = readChoice(t.text);
         if (ch && !/cantrip|spell|abilit/i.test(ch.what)) out.push({ ...base, kind: "choice", title: `${t.name}: choose ${ch.count} ${ch.what}`, feature: t.name, text: t.text, count: ch.count, what: ch.what, options: inlineOptions(t.text) });
+        else {
+          const u = unreadChoices(t.text).filter((x) => !/spellcasting ability|ability scores?/i.test(x));
+          if (u.length) out.push({ ...base, kind: "confirm", title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u });
+        }
       }
     }
     return out.map((p) => ({ id: newId5(), ...p }));
@@ -6490,8 +6554,9 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     remember(next, "background", "skills", got);
     if (got.length < listed.length) pending.push({ ...base, kind: "skills", title: `${e.name}: you already had ${listed.filter((s) => !got.includes(s)).join(", ")}; choose another`, feature: "Skill Proficiencies", text: f["Skill Proficiencies"], count: listed.length - got.length, from: Object.keys(SKILLS) });
     const tp = String(f["Tool Proficiencies"] || "").trim();
-    const tch = /choose (one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+)/i.exec(tp);
+    const tch = /choose (one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+)/i.exec(tp) || /\b(one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+?) of your choice/i.exec(tp);
     if (tch) pending.push({ ...base, kind: "tools", title: `${e.name}: ${tch[1]} ${tch[2]}`, feature: "Tool Proficiencies", text: tp, count: num3(tch[1]) || 1, what: tch[2] });
+    else if (/\bchoose\b|of your choice/i.test(tp)) pending.push({ ...base, kind: "confirm", title: `${e.name}: check your tool choice`, feature: "Tool Proficiencies", text: tp, sentences: [tp] });
     else if (tp && !/^none$/i.test(tp)) remember(next, "background", "tools", addProficiencies(next, { tools: [tp] }).tools);
     const featEntryName = String(f.Feat || "").trim();
     const featName = featEntryName && featInstanceName(next, featEntryName);
@@ -6503,6 +6568,10 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
         const t = freeCastOnSpell(next, fe.name, fe) ? null : usesTracker(next, fe.name, fe.text, { origin: "background" });
         if (t) next.trackers.push(t);
       }
+    }
+    for (const t of [{ name: e.name, text: e.text || "" }, ...(e.sections || []).flatMap((x) => x.items || [])]) {
+      const u = unreadChoices(t.text).filter((x) => !/ability scores?|\bincrease\b|starting equipment|\bgp\b/i.test(x));
+      if (u.length) pending.push({ ...base, kind: "confirm", title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u });
     }
     if (custom) {
       next.currency = { ...next.currency || {}, gp: (+(next.currency || {}).gp || 0) + 50 };
@@ -7404,8 +7473,8 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   }
   var gzip = (b) => pipe(b, new CompressionStream("gzip"));
   var gunzip = (b) => pipe(b, new DecompressionStream("gzip"));
-  async function packLibrary(entries, password, exportedAt = (/* @__PURE__ */ new Date()).toISOString()) {
-    const plain = new TextEncoder().encode(JSON.stringify({ format: SHARED_FORMAT, exportedAt, entries }));
+  async function packLibrary(entries, password, exportedAt = (/* @__PURE__ */ new Date()).toISOString(), rulings = null) {
+    const plain = new TextEncoder().encode(JSON.stringify({ format: SHARED_FORMAT, exportedAt, entries, ...rulings ? { rulings } : {} }));
     const box = await encryptBytes(await gzip(plain), password);
     return JSON.stringify({ format: SHARED_FORMAT, v: 1, gzip: true, exportedAt, count: entries.length, box });
   }
@@ -7415,7 +7484,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
     const bytes = await decryptBytes(f.box, password);
     if (!bytes) return null;
     const j = JSON.parse(new TextDecoder().decode(f.gzip ? await gunzip(bytes) : bytes));
-    return { entries: j.entries || [], exportedAt: j.exportedAt || f.exportedAt || null };
+    return { entries: j.entries || [], exportedAt: j.exportedAt || f.exportedAt || null, rulings: j.rulings || null };
   }
 
   // lib/inbox.js
@@ -7569,6 +7638,68 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       out += A[v & 31];
     }
     return out.slice(0, 3) + "-" + out.slice(3);
+  }
+
+  // lib/rulings.js
+  var RULING_KINDS = [
+    ["none", "Not a choice: clear it for everyone"],
+    ["note", "A choice: tell players how to record it"],
+    ["skills", "Ask for skill proficiencies"],
+    ["expertise", "Ask for Expertise"],
+    ["tools", "Ask for tool proficiencies"],
+    ["spells", "Ask for spells"]
+  ];
+  function flagKey(p) {
+    return fold(p.feature || "") + "|" + fold((p.sentences || []).join(" ")).replace(/\s+/g, " ").slice(0, 240);
+  }
+  function ruledPending(p, r) {
+    if (!r) return p;
+    const keep = { id: p.id, levelIndex: p.levelIndex ?? null, ...p.origin ? { origin: p.origin } : {}, ...p.cls ? { cls: p.cls, classLevel: p.classLevel } : {}, feature: p.feature, text: p.text, ruled: true };
+    const n2 = Math.max(1, +r.count || 1), s = n2 > 1 ? "s" : "";
+    switch (r.as) {
+      case "none":
+        return null;
+      case "skills":
+        return { ...keep, kind: "skills", title: `${p.feature}: ${n2} skill${s}`, count: n2, from: (r.from || []).filter((x) => SKILLS[x]).length ? r.from.filter((x) => SKILLS[x]) : Object.keys(SKILLS), ...r.note ? { dmNote: r.note } : {} };
+      case "expertise":
+        return { ...keep, kind: "expertise", title: `${p.feature}: Expertise`, count: n2, ...(r.from || []).length ? { from: r.from } : {}, ...r.note ? { dmNote: r.note } : {} };
+      case "tools":
+        return { ...keep, kind: "tools", title: `${p.feature}: ${n2} ${r.what || "tool"}${s}`, count: n2, what: r.what || "Tools", ...r.note ? { dmNote: r.note } : {} };
+      case "spells":
+        return { ...keep, kind: "spellpick", title: `${p.feature}: choose ${n2} ${+r.level === 0 ? "cantrip" : "spell"}${s}`, count: n2, level: r.level === "" || r.level == null ? null : +r.level, lists: r.lists || [], always: true, ...r.note ? { dmNote: r.note } : {} };
+      default:
+        return { ...p, dmNote: r.note || "" };
+    }
+  }
+  function applyRulings(c, rulings) {
+    const flags = rulings?.flags || {};
+    const needs = (p) => {
+      const r = p.kind === "confirm" && flags[flagKey(p)];
+      return !!r && !(r.as === "note" && p.dmNote === (r.note || ""));
+    };
+    if (!c?.pending?.some(needs)) return c;
+    const pending = [];
+    for (const p of c.pending) {
+      if (p.kind !== "confirm") {
+        pending.push(p);
+        continue;
+      }
+      const r = flags[flagKey(p)];
+      if (!r) {
+        pending.push(p);
+        continue;
+      }
+      if (r.as === "note" && p.dmNote === (r.note || "")) {
+        pending.push(p);
+        continue;
+      }
+      const q = ruledPending(p, r);
+      if (q) pending.push(q);
+    }
+    return { ...c, pending };
+  }
+  function cleanRulings(r) {
+    return { flags: { ...r?.flags || {} }, modes: { ...r?.modes || {} } };
   }
 
   // lib/migrate-old.js
@@ -8695,6 +8826,17 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
         const fixed = settleSpellPending(state.char);
         if (fixed !== state.char) {
           state.char = fixed;
+          persist({ keepTime: true });
+          D = derive(state.char, state.lib);
+        }
+      } catch {
+      }
+    }
+    if ((state.char.pending || []).some((q) => q.kind === "confirm")) {
+      try {
+        const ruled = applyRulings(state.char, state.rulings);
+        if (ruled !== state.char) {
+          state.char = ruled;
           persist({ keepTime: true });
           D = derive(state.char, state.lib);
         }
@@ -10200,7 +10342,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (v !== "on") return;
       values = Object.fromEntries(dice.map((e) => [e.id, Math.max(0, +document.querySelector(`#dlgBody [data-mv="${e.id}"]`)?.value || 0)]));
     }
+    if (m.spend) {
+      const t = D.trackers.find((x) => x.key === m.spend);
+      if (t && t.left < 1) {
+        toast(`${esc(t.label)}: none left`, "warn");
+        return;
+      }
+    }
     let next = toggleMode(c, key2, values).character;
+    if (m.spend && D.trackers.some((x) => x.key === m.spend)) next = useTracker(next, LB(), m.spend, 1).character;
+    if (m.onInsp) next = setInspiration(next, true).character;
     const ctx = { mods: D.mods, pb: D.pb };
     const temp = modeEffects(m).filter((e) => e.stat === "tempHp").reduce((n2, e) => Math.max(n2, effNow(e, values || {}, ctx)), 0);
     if (temp > 0) next = setTempHp(next, temp).character;
@@ -10396,11 +10547,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         <div id="aeAds">${(m.adv || []).map((x) => modeRowHtml("ad", x.target, x.x, "", x.only)).join("")}</div>
         <button type="button" class="sm" data-me-add="ad">+ Add Advantage or Disadvantage</button>
         <p class="small muted"><b>Only for</b> (numbers and Advantage): leave it empty for every roll of that kind. The sheet applies these exactly: an ability (<b>Strength attacks</b>: each weapon by the ability it uses), <b>melee attacks</b> or <b>ranged attacks</b>, and a class's spells (<b>Sorcerer spells</b>). Anything else is shown as a reminder but counts for every roll.</p></section>
+      <section class="me-sec"><h4>When it comes on</h4>
+        <label class="row small me-ck"><input type="checkbox" id="aeInsp" ${m.onInsp ? "checked" : ""}> Gives me Heroic Inspiration</label>
+        <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? "selected" : ""}>${esc(t.label)} (${t.left}/${t.max})</option>`).join("")}</select></label>
+        <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? "checked" : ""}> ${d}</label>`).join("")}</div></section>
       <section class="me-sec"><h4>How long</h4>
         <select id="aeDur"><option value="">Until I switch it off</option><option value="turn" ${m.duration === "turn" ? "selected" : ""}>Until the start of my next turn (the Turn button ends it)</option></select>
         <p class="small muted">End battle and long rests switch every mode off.</p></section>
+      ${state.dm ? `<section class="me-sec"><label class="row small me-ck"><input type="checkbox" id="aeShare" ${state.rulings?.modes?.[r.key] ? "checked" : ""}> <b>DM: share this mode with every player</b></label><p class="small muted">Anyone with ${esc(r.name)} gets this mode (unless they set up their own). Goes out with the library.</p></section>` : ""}
       <section class="me-sec"><h4>Notes</h4><textarea id="aeNotes" rows="2" placeholder="Anything else to remember while it's on, e.g. can't cast spells">${esc(m.notes || "")}</textarea>
         <p class="small muted">Shown with your effects while the mode is on.</p></section>
     </div>`,
@@ -10431,9 +10587,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (document.getElementById("aeMode").checked) {
       const box = document.getElementById("aeModeBox"), { effects, adv } = readModeRows(box);
       const res = [...box.querySelectorAll("[data-res]:checked")].map((x) => x.dataset.res);
-      c = setMode(c, r.key, { label: val("aeLabel").trim() || r.name, effects, adv, ...res.length ? { resist: res } : {}, notes: val("aeNotes").trim(), ...val("aeDur") ? { duration: val("aeDur") } : {} }).character;
+      c = setMode(c, r.key, { label: val("aeLabel").trim() || r.name, effects, adv, ...res.length ? { resist: res } : {}, ...document.getElementById("aeInsp")?.checked ? { onInsp: true } : {}, ...val("aeSpend") ? { spend: val("aeSpend") } : {}, notes: val("aeNotes").trim(), ...val("aeDur") ? { duration: val("aeDur") } : {} }).character;
     } else if (r.mode) c = setMode(c, r.key, null).character;
-    return apply({ character: c, events: [] });
+    await apply({ character: c, events: [] });
+    if (state.dm && document.getElementById("aeShare")) {
+      const share = document.getElementById("aeMode").checked && document.getElementById("aeShare").checked, had = !!state.rulings.modes[r.key];
+      if (share || had) {
+        const modes = { ...state.rulings.modes };
+        if (share) modes[r.key] = (c.actionPrefs?.modes || {})[r.key];
+        else delete modes[r.key];
+        state.rulings = { ...state.rulings, modes };
+        await Store.setMeta("rulings", state.rulings);
+        setSharedModes(modes);
+        render();
+        await offerPublishRulings(share ? `${r.name}: mode shared with every player.` : `${r.name}: no longer shared.`);
+      }
+    }
   }
   function modeSuggest(text) {
     const box = document.getElementById("aeModeBox");
@@ -10461,6 +10630,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       box.querySelector("#aeDur").value = s.duration;
       box.querySelector("#aeDur").classList.add("me-new");
       added++;
+    }
+    const insp = box.querySelector("#aeInsp");
+    if (insp && !insp.checked && /\b(?:gain|gains|give|gives|have) Heroic Inspiration\b/i.test(text)) {
+      insp.checked = true;
+      insp.parentElement.classList.add("me-new");
+      added++;
+    }
+    const sp = box.querySelector("#aeSpend"), em = /\bexpend(?:ing)? (?:one|a|1) use of (?:your )?([A-Z][\w’' ]+?)(?:[.,;]|\s+to\b|\s+and\b|$)/.exec(text);
+    if (sp && !sp.value && em) {
+      const t = (D.trackers || []).find((x) => fold(x.label).startsWith(fold(em[1])));
+      if (t) {
+        sp.value = t.key;
+        sp.classList.add("me-new");
+        added++;
+      }
     }
     const notes = [...s.notes.filter((n2) => !/^Resistance to (?!every)/.test(n2)), ...s.lasts ? [`Lasts ${s.lasts}`] : []];
     const ta = box.querySelector("#aeNotes"), cur = ta.value.trim();
@@ -10770,10 +10954,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const k = D.classes.find((x) => fold(x.cls) === fold(cls));
     return k && prepChangeRule(k.entry, k.subEntry, k.level) !== "any" ? recordSwap(c, k.cls, k.level) : c;
   };
-  async function classBrowseDialog(cls, q = "") {
+  async function classBrowseDialog(cls, q = "", sel = { lv: null, f: /* @__PURE__ */ new Set() }) {
     const lib = LB(), maxL = classMaxSpell(cls);
     const lists = [.../* @__PURE__ */ new Set([cls, ...extraSpellLists(cls)])];
     const all = dedupe(lists.flatMap((k) => classSpellList(lib, k, maxL)));
+    const levels = [...new Set(all.map((e) => spellLevel(e)))].sort((a, b) => a - b);
     const head = () => {
       const l = prepLimits(D)[cls] || {}, n2 = prepCounts(characterSpells(CL(), lib), cls);
       return [l.cantrips != null ? `Cantrips <b>${n2.cantrips}/${l.cantrips}</b>${n2.cantrips >= l.cantrips ? " (full: \u21C4 swaps)" : ""}` : "", l.prepared != null ? `Prepared <b>${n2.prepared}/${l.prepared}</b>${n2.prepared >= l.prepared ? " (full: \u21C4 swaps)" : ""}` : ""].filter(Boolean).join(" \xB7 ");
@@ -10782,7 +10967,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const have = new Set((CL().spells || []).map((s) => fold(s.name)));
       const l = prepLimits(D)[cls] || {}, n2 = prepCounts(characterSpells(CL(), lib), cls);
       const full = (lv) => lv === 0 ? l.cantrips != null && n2.cantrips >= l.cantrips : l.prepared != null && n2.prepared >= l.prepared;
-      const shown = all.filter((e) => !q || fold(e.name).includes(fold(q)));
+      const shown = filterSpells(all.filter((e) => (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || spellLevel(e) === sel.lv)), sel.f);
       const byL = /* @__PURE__ */ new Map();
       for (const e of shown) {
         const lv = spellLevel(e);
@@ -10797,7 +10982,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     };
     const v = await ask(
       `${cls} spells`,
-      `<p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbList" class="choice">${html()}</div>`,
+      `<p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel)}</div><div id="cbList" class="choice">${html()}</div>`,
       [{ label: "Done", value: null, kind: "primary" }],
       {
         onOpen: (body) => body.querySelector("#cbQ").addEventListener("input", (e) => {
@@ -10805,6 +10990,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           body.querySelector("#cbList").innerHTML = html();
         }),
         onBody: (ev, finish) => {
+          if (finderClick(ev, sel)) {
+            $("#cbBar").innerHTML = finderBarHtml(levels, sel);
+            $("#cbList").innerHTML = html();
+            return;
+          }
           const b = ev.target.closest("[data-learn]");
           if (b) finish("learn:" + b.dataset.learn);
         }
@@ -10812,7 +11002,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     );
     if (!v || !String(v).startsWith("learn:")) return;
     await learnClassSpell(cls, v.slice(6));
-    return classBrowseDialog(cls, q);
+    return classBrowseDialog(cls, q, sel);
   }
   async function learnClassSpell(cls, id) {
     const e = LB().byId(id);
@@ -12251,9 +12441,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const have = new Set((c.spells || []).map((s) => fold(s.name)));
     const lists = [...new Set(classes.flatMap((k) => [k, ...extraSpellLists(k)]))];
     let pool = "all", q = "";
+    const sel = { lv: null, f: /* @__PURE__ */ new Set() };
     const list = () => {
       let src = pool === "all" ? LB().all("spell") : [...new Map(lists.flatMap((k) => classSpellList(LB(), k, maxLvl).map((e) => [e.id, e]))).values()];
       if (q) src = src.filter((e) => fold(e.name).includes(fold(q)));
+      if (sel.lv != null) src = src.filter((e) => spellLevel(e) === sel.lv);
+      src = filterSpells(src, sel.f);
       src = [...new Map(src.map((e) => [fold(e.name), e])).values()];
       src = src.sort((a, b) => spellLevel(a) - spellLevel(b) || a.name.localeCompare(b.name)).slice(0, 120);
       return src.map((e) => `<div class="opt-row"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? "disabled" : ""}>${have.has(fold(e.name)) ? "Have" : "Add"}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`).join("") || '<p class="muted">No matches.</p>';
@@ -12261,8 +12454,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const fromSel = `<label>Where it comes from <input id="asFrom" placeholder="e.g. Fey Touched, Wand of Web, DM gift"></label><label class="row small"><input type="checkbox" id="asOnce"> Once per long rest only (an item's or feat's single use, not with spell slots)</label>`;
     await ask(opts.title || "Add spell", `${opts.intro || ""}${fromSel}<input id="asQ" type="search" placeholder="Search spells" aria-label="Search spells">
     <label class="row small"><input type="checkbox" id="asAll" checked> Show every spell, not just ${esc(lists.join(" / ") || "class")} spells up to level ${maxLvl}</label>
+    <div id="asBar" class="sf-bar">${finderBarHtml([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], sel)}</div>
     <div id="asList" class="choice">${list()}</div>`, [{ label: "Done", value: true, kind: "primary" }], {
       onOpen: (body) => {
+        body.addEventListener("click", (ev) => {
+          if (finderClick(ev, sel)) {
+            body.querySelector("#asBar").innerHTML = finderBarHtml([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], sel);
+            body.querySelector("#asList").innerHTML = list();
+          }
+        });
         body.querySelector("#asQ").addEventListener("input", (e) => {
           q = e.target.value;
           body.querySelector("#asList").innerHTML = list();
@@ -12396,6 +12596,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <button type="button" data-m="sources" ${state.char && state.lib ? "" : "disabled"}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${state.char.sourcesLock || state.char.sourcesLocked ? ", locked" : ""}` : "all"})</span></button>
     <button type="button" data-m="abilities" ${state.char ? "" : "disabled"}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ""}</button>
     ${state.dm ? `<div class="cat">DM</div>
+    <button type="button" data-m="rulings">Rulings for every player <span class="muted small">(${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes)</span></button>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? "" : "disabled"}>Export for a player\u2026${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ""}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ""}
     <button type="button" data-m="book">Player address book <span class="muted small">(your names for players' codes)</span></button>
@@ -12469,6 +12670,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "loadLib") return loadLibrary();
     if (v === "dmExport") return exportForPlayerDialog();
     if (v === "dm") return setDmMode(!state.dm);
+    if (v === "rulings") return rulingsDialog();
     if (v === "carry") {
       lsSet("carry", !lsGet("carry", false));
       render();
@@ -13097,7 +13299,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function resolvePending(id) {
     const p = (CL().pending || []).find((x) => x.id === id);
     if (!p) return "done";
-    const about = p.text ? `<details class="feat about"${String(p.text).length < 600 ? " open" : ""}><summary>What ${esc(p.feature)} says</summary><div class="txt rt">${renderDesc(p.text)}</div></details>` : "";
+    const dmNote = p.dmNote ? `<div class="banner small"><b>Your DM:</b> ${esc(p.dmNote)}</div>` : "";
+    const about = dmNote + (p.text ? `<details class="feat about"${String(p.text).length < 600 ? " open" : ""}><summary>What ${esc(p.feature)} says</summary><div class="txt rt">${renderDesc(p.text)}</div></details>` : "");
     const later = state.inFlow ? [...state.flowCanBack ? [{ label: "\u25C0 Back", value: "back" }] : [], { label: "Stop for now", value: "stop" }, { label: "Skip", value: "later" }] : [{ label: "Stop for now", value: "stop" }, { label: "Later", value: "later" }];
     const run = {
       subclass: chooseSubclassDialog,
@@ -13390,11 +13593,30 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const t = tableSlots(e, k.level);
     return t && t.length ? t.length : maxSpellLevel(D);
   }
+  function finderBarHtml(levels, sel, { showLevels = true } = {}) {
+    const lv = showLevels && levels.length > 1 ? `<div class="sf-row">${[["", "All"], ...levels.map((l) => [String(l), l ? `Level ${l}` : "Cantrips"])].map(([k, l]) => `<button type="button" class="sf-chip${String(sel.lv ?? "") === k ? " on" : ""}" data-sf-lv="${k}">${l}</button>`).join("")}</div>` : "";
+    return `${lv}<div class="sf-row">${SPELL_FILTERS.map(([k, l]) => `<button type="button" class="sf-chip sm${sel.f.has(k) ? " on" : ""}" data-sf-f="${k}">${l}</button>`).join("")}</div>`;
+  }
+  function finderClick(ev, sel) {
+    const lv = ev.target.closest("[data-sf-lv]"), f = ev.target.closest("[data-sf-f]");
+    if (lv) {
+      sel.lv = lv.dataset.sfLv === "" ? null : +lv.dataset.sfLv;
+      return true;
+    }
+    if (f) {
+      const k = f.dataset.sfF;
+      if (sel.f.has(k)) sel.f.delete(k);
+      else sel.f.add(k);
+      return true;
+    }
+    return false;
+  }
+  var trayHtml = (names) => names.length ? `<div class="sf-tray">${names.map(([id, n2]) => `<button type="button" class="sf-pick" data-unpick="${esc(id)}" title="Tap to take it back">${esc(n2)} \u2715</button>`).join("")}</div>` : "";
   function spellPickRow(e, { have = false, attr = "" } = {}) {
     const f = e.fields || {}, lvl = spellLevel(e);
     const tags = [isConcentration(e) ? '<span class="tag c" title="Concentration">C</span>' : "", isRitual(e) ? '<span class="tag r" title="Ritual">R</span>' : ""].join("");
     const fl = ["Casting Time", "Range", "Components", "Duration"].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join("");
-    return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? "disabled checked" : ""} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags} <span class="muted small">${lvl ? ORD2[lvl] : "Cantrip"} \xB7 ${esc([f.School, f["Casting Time"]].filter(Boolean).join(" \xB7 "))}${have ? " \xB7 you have it" : ""}</span></span><span class="info" aria-hidden="true">i</span></summary>
+    return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? "disabled checked" : ""} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags} <span class="muted small">${lvl ? ORD2[lvl] : "Cantrip"}${f.School ? " \xB7 " + esc(f.School) : ""}${have ? " \xB7 you have it" : ""}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
     <dl class="fields">${fl}</dl>${paras(e.text) || '<p class="muted">No description.</p>'}${f["At Higher Levels"] ? `<p><b>Using a higher-level slot.</b> ${esc(f["At Higher Levels"])}</p>` : ""}</details></div>`;
   }
   async function classSpellPicker({ cls, title, need, intro = "", buttons = [{ label: "Cancel", value: null }] }) {
@@ -13405,9 +13627,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const picked = { cantrips: /* @__PURE__ */ new Set(), prepared: /* @__PURE__ */ new Set() };
     const bucket = (e) => spellLevel(e) === 0 ? "cantrips" : "prepared";
     let q = "";
+    const sel = { lv: null, f: /* @__PURE__ */ new Set() };
+    const levels = [...new Set(all.filter((e) => need[bucket(e)] > 0).map((e) => spellLevel(e)))].sort((a, b) => a - b);
     const counter = () => [need.cantrips ? `Cantrips <b>${picked.cantrips.size} of ${need.cantrips}</b>` : "", need.prepared ? `Spells <b>${picked.prepared.size} of ${need.prepared}</b>` : ""].filter(Boolean).join(" \xB7 ");
     const html = () => {
-      const shown = all.filter((e) => need[bucket(e)] > 0 && (!q || fold(e.name).includes(fold(q))));
+      const shown = filterSpells(all.filter((e) => need[bucket(e)] > 0 && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || spellLevel(e) === sel.lv)), sel.f);
       const byL = /* @__PURE__ */ new Map();
       for (const e of shown) {
         const l = spellLevel(e);
@@ -13415,7 +13639,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         byL.get(l).push(e);
       }
       for (const xs of byL.values()) xs.sort((x, y) => x.name.localeCompare(y.name));
-      return [...byL.entries()].sort((a, b) => (b[0] || -1) - (a[0] || -1)).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) ? "" : "open"}><summary><span class="t">${l ? `Level ${l}` : "Cantrips"}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join("")}</details>`).join("") || '<p class="muted">No spells to choose.</p>';
+      return [...byL.entries()].sort((a, b) => (b[0] || -1) - (a[0] || -1)).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) && sel.lv == null ? "" : "open"}><summary><span class="t">${l ? `Level ${l}` : "Cantrips"}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join("")}</details>`).join("") || (sel.f.size || sel.lv != null || q ? '<p class="muted">No spells match. Tap a filter again to switch it off.</p>' : '<p class="muted">No spells to choose.</p>');
     };
     const sync = (body) => {
       body.querySelectorAll("[data-ps]").forEach((x) => {
@@ -13426,11 +13650,27 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         x.disabled = !x.checked && picked[b].size >= (need[b] || 0);
       });
       body.querySelector("#psCount").innerHTML = counter();
+      body.querySelector("#psTray").innerHTML = trayHtml([...picked.cantrips, ...picked.prepared].map((id) => [id, lib.byId(id)?.name || id]));
     };
     const v = await ask(title, `${intro}<p>From the <b>${esc(lists.join(" / "))}</b> list${lists.length > 1 ? "s" : ""}, up to level ${maxL}. Tap a name to read it; tick to pick. <span class="small muted">C = Concentration \xB7 R = Ritual</span></p>
-    <p id="psCount" class="pill-line">${counter()}</p><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells">
+    <div class="sf-top"><p id="psCount" class="pill-line">${counter()}</p><div id="psTray"></div></div><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells">
+    <div id="psBar" class="sf-bar">${finderBarHtml(levels, sel)}</div>
     <div id="psList" class="choice">${html()}</div>`, [...buttons, { label: doneLabel(), value: "ok", kind: "primary" }], {
       onOpen: (body) => {
+        body.addEventListener("click", (ev) => {
+          const un = ev.target.closest("[data-unpick]");
+          if (un) {
+            picked.cantrips.delete(un.dataset.unpick);
+            picked.prepared.delete(un.dataset.unpick);
+            sync(body);
+            return;
+          }
+          if (finderClick(ev, sel)) {
+            body.querySelector("#psBar").innerHTML = finderBarHtml(levels, sel);
+            body.querySelector("#psList").innerHTML = html();
+            sync(body);
+          }
+        });
         body.querySelector("#psQ").addEventListener("input", (e) => {
           q = e.target.value;
           body.querySelector("#psList").innerHTML = html();
@@ -14396,6 +14636,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return;
     }
     const { file, summary: s } = buildExport(c, lib, opts());
+    if (Object.keys(state.rulings?.flags || {}).length || Object.keys(state.rulings?.modes || {}).length) file.rulings = cleanRulings(state.rulings);
     if (withSync) {
       const pw = await partyPassword();
       if (!pw) return;
@@ -15175,7 +15416,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const entries = state.lib.all().filter(keepForPlayers);
     toast("Encrypting and uploading the library\u2026", "", 4e3);
     try {
-      const text = await packLibrary(entries, pw);
+      const text = await packLibrary(entries, pw, void 0, cleanRulings(state.rulings));
       const gh = ghFor(), path = sharedPath(state.sync.folder);
       let sha = null;
       try {
@@ -15226,6 +15467,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         await Store.setMeta("library", { entries, info });
         state.lib = createLibrary({ entries });
         state.libInfo = info;
+        if (got.rulings) {
+          const g = cleanRulings(got.rulings);
+          state.rulings = state.dm ? { flags: { ...g.flags, ...state.rulings.flags }, modes: { ...g.modes, ...state.rulings.modes } } : g;
+          await Store.setMeta("rulings", state.rulings);
+          setSharedModes(state.rulings.modes);
+        }
         await Store.setMeta("sharedLib", { sha, at: (/* @__PURE__ */ new Date()).toISOString(), count: got.entries.length });
         state.libUpdate = false;
         toast(`Library updated from GitHub: ${got.entries.length} entries${got.exportedAt ? ` (published ${dateTime(got.exportedAt)})` : ""}`, "", 5e3);
@@ -15560,13 +15807,104 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   async function confirmDialog(p, about, later) {
     const where = /spell|cantrip|arcanum/i.test((p.sentences || []).join(" ")) ? "Add spells on the Spells page (+ Add spell)." : /language/i.test((p.sentences || []).join(" ")) ? "Add languages in Senses and proficiencies (\u270E Edit)." : /skill|proficien|expertise/i.test((p.sentences || []).join(" ")) ? "Set skills in Senses and proficiencies (\u270E Edit), or tap a skill\u2019s circle." : "If it changes your numbers, note it on the feature or add a mode.";
+    const key2 = flagKey(p), had = state.rulings?.flags?.[key2] || null;
+    const dm = state.dm ? `<details class="dm-rule"${had ? " open" : ""}><summary><b>DM: decide this for every player</b>${had ? ' <span class="pill sm">decided</span>' : ""}</summary>
+    <label>It is <select id="ruAs">${RULING_KINDS.map(([k, l]) => `<option value="${k}" ${(had?.as || "note") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+    <div class="row wrap" id="ruQ"><label>How many <input id="ruN" type="number" min="1" max="6" value="${esc(had?.count || 1)}" style="width:64px"></label>
+      <label class="grow" data-ru="skills expertise">From (empty: any) <input id="ruFrom" value="${esc((had?.from || []).join(", "))}" placeholder="e.g. Arcana, History"></label>
+      <label class="grow" data-ru="tools">What <input id="ruWhat" value="${esc(had?.what || "")}" placeholder="e.g. Artisan\u2019s Tools"></label>
+      <label data-ru="spells">Level <input id="ruLv" value="${esc(had?.level ?? "")}" placeholder="0 = cantrip" style="width:90px"></label>
+      <label class="grow" data-ru="spells">Spell lists <input id="ruLists" value="${esc((had?.lists || []).join(", "))}" placeholder="e.g. Wizard"></label></div>
+    <label>Note to players <input id="ruNote" value="${esc(had?.note || "")}" placeholder="e.g. Pick any standard language"></label>
+    <p class="small muted">Saved with your rulings and sent to every player with the library (Menu \u2192 Publish library to GitHub). Your database isn\u2019t changed.</p>
+    <div class="row wrap"><button type="button" class="primary sm" data-ru-save>Save for every player</button>${had ? '<button type="button" class="sm danger" data-ru-del>Remove this ruling</button>' : ""}</div></details>` : "";
     const html = `<p>This looks like a choice you make when you gain <b>${esc(p.feature)}</b>, but the sheet can\u2019t read it for certain, so it doesn\u2019t ask or apply anything for it:</p>
     <ul class="changes small">${(p.sentences || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-    <p class="small">If it is a choice, make it and record it yourself. ${esc(where)} If it isn\u2019t (it\u2019s chosen each time you use it, for example), just tap Checked.</p>${about}`;
-    const v = await ask(p.title, html, [...later, { label: "Checked", value: "ok", kind: "primary" }]);
+    <p class="small">If it is a choice, make it and record it yourself. ${esc(where)} If it isn\u2019t (it\u2019s chosen each time you use it, for example), just tap Checked.</p>${about}${dm}`;
+    const show = (body) => {
+      const as = body.querySelector("#ruAs")?.value;
+      if (!as) return;
+      body.querySelector("#ruQ").hidden = ["none", "note"].includes(as);
+      body.querySelectorAll("[data-ru]").forEach((x) => {
+        x.hidden = !x.dataset.ru.split(" ").includes(as);
+      });
+    };
+    const v = await ask(p.title, html, [...later, { label: "Checked", value: "ok", kind: "primary" }], {
+      onOpen: (body) => {
+        show(body);
+        body.addEventListener("change", (e) => {
+          if (e.target.id === "ruAs") show(body);
+        });
+      },
+      onBody: (ev, finish) => {
+        if (ev.target.closest("[data-ru-del]")) finish("ruDel");
+        if (!ev.target.closest("[data-ru-save]")) return;
+        const val = (id) => String(document.getElementById(id)?.value || "").trim(), list = (id) => val(id).split(/,\s*/).map((x) => x.trim()).filter(Boolean);
+        const as = val("ruAs");
+        const r = {
+          as,
+          at: (/* @__PURE__ */ new Date()).toISOString(),
+          ...val("ruNote") ? { note: val("ruNote") } : {},
+          ...["none", "note"].includes(as) ? {} : { count: Math.max(1, +val("ruN") || 1) },
+          ...as === "skills" || as === "expertise" ? { from: list("ruFrom").map((x) => Object.keys(SKILLS).find((k) => fold(k) === fold(x)) || x) } : {},
+          ...as === "tools" ? { what: val("ruWhat") || "Tools" } : {},
+          ...as === "spells" ? { level: val("ruLv") === "" ? null : +val("ruLv"), lists: list("ruLists") } : {}
+        };
+        state.ruleNew = r;
+        finish("ruSave");
+      }
+    });
+    if (v === "ruSave" || v === "ruDel") {
+      const flags = { ...state.rulings.flags || {} };
+      if (v === "ruSave") flags[key2] = state.ruleNew;
+      else delete flags[key2];
+      state.rulings = { ...state.rulings, flags };
+      await Store.setMeta("rulings", state.rulings);
+      if (v === "ruDel") {
+        const back = { ...p };
+        delete back.dmNote;
+        await apply({ character: { ...CL(), pending: CL().pending.map((x) => x.id === p.id ? back : x) } });
+      } else render();
+      await offerPublishRulings(v === "ruSave" ? "Ruling saved for every player." : "Ruling removed.");
+      return "later";
+    }
     if (v !== "ok") return v || "later";
     await apply({ character: completePending(CL(), p.id).character });
     return "done";
+  }
+  async function rulingsDialog() {
+    for (; ; ) {
+      const f = Object.entries(state.rulings.flags || {}), m = Object.entries(state.rulings.modes || {});
+      const AS = Object.fromEntries(RULING_KINDS);
+      const row = (kind, k, title, sub) => `<div class="row ru-row"><span class="grow"><b>${esc(title)}</b><br><span class="small muted">${esc(sub)}</span></span><button type="button" class="sm danger" data-ru-rm="${kind}" data-k="${esc(k)}">Remove</button></div>`;
+      const v = await ask(
+        "Rulings for every player",
+        `<p class="small muted">Decided in DM mode: in a \u201Ccheck your choice\u201D item, or a mode\u2019s \u270E (Share this mode with every player). They go out with the library when you publish it; your database isn\u2019t changed.</p>
+      <h4>Choices</h4>${f.length ? f.map(([k, r]) => row("flag", k, k.split("|")[0].replace(/\b\w/g, (x) => x.toUpperCase()), `${AS[r.as] || r.as}${r.count ? ` \xB7 ${r.count}` : ""}${r.note ? ` \xB7 \u201C${r.note}\u201D` : ""}`)).join("") : '<p class="small muted">None yet.</p>'}
+      <h4>Modes</h4>${m.length ? m.map(([k, x]) => row("mode", k, x?.label || k, modeNowText ? modeNowText(x, {}, { mods: D?.mods || {}, pb: D?.pb || 2 }) || x?.notes || "" : "")).join("") : '<p class="small muted">None yet.</p>'}`,
+        [{ label: "Close", value: null }, { label: "Publish library now", value: "pub", kind: "primary" }],
+        { onBody: (ev, finish) => {
+          const b = ev.target.closest("[data-ru-rm]");
+          if (b) finish({ rm: b.dataset.ruRm, k: b.dataset.k });
+        } }
+      );
+      if (v === "pub") return publishSharedLibrary();
+      if (!v?.rm) return;
+      const next = { flags: { ...state.rulings.flags }, modes: { ...state.rulings.modes } };
+      if (v.rm === "flag") delete next.flags[v.k];
+      else delete next.modes[v.k];
+      state.rulings = next;
+      await Store.setMeta("rulings", next);
+      setSharedModes(next.modes);
+      render();
+    }
+  }
+  async function offerPublishRulings(what) {
+    if (!state.sync?.token) {
+      toast(`${what} It reaches players the next time you publish the library (needs GitHub sync).`, "", 6e3);
+      return;
+    }
+    if (await ask("Send to players?", `<p>${esc(what)} Players get it with the library. Publish the library to GitHub now?</p><p class="small muted">You can also do it later: Menu \u2192 Publish library to GitHub.</p>`, [{ label: "Later", value: false }, { label: "Publish now", value: true, kind: "primary" }])) await publishSharedLibrary();
   }
   async function chooseToolsDialog(p, about, later, g = [p]) {
     const have = new Set((CL().proficiencies?.tools || []).map((x) => fold(x)));
@@ -15618,6 +15956,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const offer = p.chooseList ? (p.lists || []).filter(Boolean) : [];
     if (p.chooseList && chosenList()) lists = [chosenList()];
     let q = "", all = false;
+    const sel = { lv: null, f: /* @__PURE__ */ new Set() };
     const pool = () => {
       if (p.chooseList && !chosenList() && !all) return [];
       let src = lists.length && !all ? lists.flatMap((k) => classSpellList(lib, k, 9)) : lib.all("spell");
@@ -15625,6 +15964,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (p.ritual && !all) src = src.filter((e) => e.ritual || /ritual/i.test(`${e.fields?.["Casting Time"] || ""} ${(e.tags || []).join(" ")}`));
       if (p.school && !all) src = src.filter((e) => new RegExp(p.school, "i").test(`${e.fields?.School || ""} ${e.fields?.Level || ""} ${(e.tags || []).join(" ")}`));
       if (q) src = src.filter((e) => fold(e.name).includes(fold(q)));
+      if (sel.lv != null) src = src.filter((e) => spellLevel(e) === sel.lv);
+      src = filterSpells(src, sel.f);
       return dedupe(src).sort((x, y) => spellLevel(x) - spellLevel(y) || x.name.localeCompare(y.name)).slice(0, 200);
     };
     const html = () => {
@@ -15636,7 +15977,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         if (!byL.has(l)) byL.set(l, []);
         byL.get(l).push(e);
       }
-      const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? "disabled" : ""} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc([e.fields?.School, e.fields?.["Casting Time"]].filter(Boolean).join(" \xB7 "))}${have.has(fold(e.name)) ? " \xB7 you have it" : ""}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || "No description.")}</div></details></div>`;
+      const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? "disabled" : ""} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="ps-gist">${esc(spellGist(e))}</span> <span class="muted small">${esc([e.fields?.School, e.fields?.["Casting Time"]].filter(Boolean).join(" \xB7 "))}${have.has(fold(e.name)) ? " \xB7 you have it" : ""}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || "No description.")}</div></details></div>`;
       return [...byL.entries()].map(([l, xs]) => (byL.size > 1 ? `<h4 class="ps-h">${l ? `Level ${l}` : "Cantrips"}</h4>` : "") + xs.map(row).join("")).join("") || '<p class="muted">No matches.</p>';
     };
     const listBar = () => {
@@ -15645,15 +15986,29 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return `<div class="fl-pick${cur ? "" : " need"}"><span class="fl-t">Spell list for ${esc(live().feature)}</span><div class="seg">${offer.map((k) => `<button type="button" data-fl="${esc(k)}" aria-pressed="${cur === k}" >${esc(k)}${used.has(k) ? ' <span class="muted small">(again)</span>' : ""}</button>`).join("")}</div>${used.size ? `<span class="small muted">You already have ${esc([...used].join(", "))}: you can take the same list again.</span>` : ""}${cur ? `<span class="small muted">Its other spells come from the ${esc(cur)} list too.</span>` : '<span class="small">Choose one: every spell from this feat comes from it.</span>'}</div>`;
     };
     const chosen = /* @__PURE__ */ new Set();
+    const fLevels = () => {
+      const keep = { ...sel };
+      sel.lv = null;
+      const f = sel.f;
+      sel.f = /* @__PURE__ */ new Set();
+      const l = [...new Set(pool().map((e) => spellLevel(e)))].sort((a, b) => a - b);
+      sel.lv = keep.lv;
+      sel.f = f;
+      return l;
+    };
     const v = await ask(p.title, `${about}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(" / "))}</b> list` : ""}${p.school ? ` (${esc(p.school)})` : ""}.</p>
-    <input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells"><label class="row small"><input type="checkbox" id="psAll"> Show spells from every list</label>
+    <div class="sf-top"><div id="psTray"></div></div><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells"><label class="row small"><input type="checkbox" id="psAll"> Show spells from every list</label>
+    <div id="psBar" class="sf-bar">${finderBarHtml(fLevels(), sel, { showLevels: p.level == null })}</div>
     <div id="psList" class="choice">${html()}</div>`, [...later, { label: doneLabel(), value: "ok", kind: "primary" }], {
       onOpen: (body) => {
-        const sync = () => body.querySelectorAll("[data-sp]").forEach((x) => {
-          if (have.has(fold(x.dataset.sp))) return;
-          x.checked = chosen.has(x.dataset.sp);
-          x.disabled = !x.checked && chosen.size >= p.count;
-        });
+        const sync = () => {
+          body.querySelectorAll("[data-sp]").forEach((x) => {
+            if (have.has(fold(x.dataset.sp))) return;
+            x.checked = chosen.has(x.dataset.sp);
+            x.disabled = !x.checked && chosen.size >= p.count;
+          });
+          body.querySelector("#psTray").innerHTML = trayHtml([...chosen].map((n2) => [n2, n2]));
+        };
         const redraw = () => {
           body.querySelector("#psList").innerHTML = html();
           sync();
@@ -15674,6 +16029,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           sync();
         });
         body.addEventListener("click", async (e) => {
+          const un = e.target.closest("[data-unpick]");
+          if (un) {
+            chosen.delete(un.dataset.unpick);
+            sync();
+            return;
+          }
+          if (finderClick(e, sel)) {
+            body.querySelector("#psBar").innerHTML = finderBarHtml(fLevels(), sel, { showLevels: p.level == null });
+            redraw();
+            return;
+          }
           const b = e.target.closest("[data-fl]");
           if (!b) return;
           e.preventDefault();
@@ -15771,6 +16137,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await Store.setMeta("library", { entries, info });
     state.lib = createLibrary({ entries });
     state.libInfo = info;
+    if (file.rulings && !state.dm) {
+      state.rulings = cleanRulings(file.rulings);
+      await Store.setMeta("rulings", state.rulings);
+      setSharedModes(state.rulings.modes);
+    }
     if (file.sync?.token) await takeSyncFromFile(file.sync);
     return { entries, added };
   }
@@ -15926,6 +16297,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     state.sync = await Store.getMeta("sync") || null;
     state.booksPwSet = !!await Store.getMeta("booksLock");
     state.party = await Store.getMeta("party") || emptyParty();
+    state.rulings = cleanRulings(await Store.getMeta("rulings"));
+    setSharedModes(state.rulings.modes);
     state.partyCache = await Store.getMeta("partyCache") || {};
     try {
       if (localStorage.getItem("elarun.sheet.party") === "1" || localStorage.getItem("elarun.sheet.party") === null && matchMedia("(min-width: 1400px)").matches) document.body.classList.add("party-open");
@@ -16158,7 +16531,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 51;
+  var BUILD = 52;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

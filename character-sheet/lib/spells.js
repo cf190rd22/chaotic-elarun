@@ -186,3 +186,29 @@ export function syncSubclassSpells(c, lib) {
   next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...(w.cls ? { cls: w.cls } : {}), prepared: true, always: true, auto: 'subclass' }))];
   return { character: next, added, removed };
 }
+
+/* ---------- finding a spell to pick: what it does at a glance, and quick filters ---------- */
+const ABBR = { Strength: 'STR', Dexterity: 'DEX', Constitution: 'CON', Intelligence: 'INT', Wisdom: 'WIS', Charisma: 'CHA' };
+/** What a spell does in one line: "Action · 150 ft · 8d6 Fire · DEX save" (from its fields and first damage / save / healing). */
+export function spellGist(e) {
+  const f = e?.fields || {}, t = String(e?.text || '');
+  const ct = String(f['Casting Time'] || '').replace(/^1 /, '').replace(/,.*$/, '').replace(/^action$/i, 'Action').replace(/^bonus action$/i, 'Bonus Action').replace(/^reaction$/i, 'Reaction');
+  const range = String(f.Range || '').replace(/\s*feet\b/i, ' ft').replace(/\s*\(.*\)$/, '');
+  const dmg = /(\d+d\d+(?:\s*\+\s*\d+)?)\s+([A-Z][a-z]+) damage/.exec(t);
+  const heal = /regains? (?:a number of )?Hit Points equal to (\d+d\d+|\w+)/i.exec(t) || (/regains? .{0,40}Hit Points/i.test(t) ? ['', ''] : null);
+  const save = /(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/.exec(t);
+  const atk = /\b(melee|ranged) spell attack/i.exec(t);
+  return [ct, range, dmg ? `${dmg[1].replace(/\s+/g, '')} ${dmg[2]}` : heal ? `heals${heal[1] ? ' ' + heal[1] : ''}` : '', save ? `${ABBR[save[1]]} save` : atk ? 'spell attack' : ''].filter(Boolean).join(' · ');
+}
+/** Quick filters for a spell list. */
+export const SPELL_FILTERS = [['damage', '⚔ Damage'], ['heal', '✚ Healing'], ['bonus', 'Bonus Action'], ['reaction', 'Reaction'], ['ritual', 'Ritual'], ['noconc', 'No Concentration']];
+export function spellTags(e) {
+  const f = e?.fields || {}, t = String(e?.text || ''), ct = String(f['Casting Time'] || '');
+  const conc = /yes|true/i.test(String(f.Concentration ?? '')) || /concentration/i.test(String(f.Duration ?? ''));
+  return {
+    damage: /\d+d\d+(?:\s*\+\s*\d+)?\s+[A-Z][a-z]+ damage/.test(t), heal: /regains? .{0,60}Hit Points/i.test(t),
+    bonus: /bonus action/i.test(ct), reaction: /reaction/i.test(ct), ritual: /yes|true/i.test(String(f.Ritual ?? '')) || /ritual/i.test(ct), noconc: !conc,
+  };
+}
+/** The spells that pass every filter switched on (filters: a Set of SPELL_FILTERS keys). */
+export const filterSpells = (list, filters) => (!filters?.size ? list : list.filter((e) => { const t = spellTags(e); return [...filters].every((k) => t[k]); }));

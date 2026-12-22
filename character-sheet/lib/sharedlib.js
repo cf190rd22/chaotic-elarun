@@ -15,8 +15,8 @@ const gzip = (b) => pipe(b, new CompressionStream('gzip'));
 const gunzip = (b) => pipe(b, new DecompressionStream('gzip'));
 
 /** entries -> the file's text. Only the entry count and date are readable without the password. */
-export async function packLibrary(entries, password, exportedAt = new Date().toISOString()) {
-  const plain = new TextEncoder().encode(JSON.stringify({ format: SHARED_FORMAT, exportedAt, entries }));
+export async function packLibrary(entries, password, exportedAt = new Date().toISOString(), rulings = null) {
+  const plain = new TextEncoder().encode(JSON.stringify({ format: SHARED_FORMAT, exportedAt, entries, ...(rulings ? { rulings } : {}) }));
   const box = await encryptBytes(await gzip(plain), password);
   return JSON.stringify({ format: SHARED_FORMAT, v: 1, gzip: true, exportedAt, count: entries.length, box });
 }
@@ -28,7 +28,7 @@ export async function unpackLibrary(text, password) {
   const bytes = await decryptBytes(f.box, password);
   if (!bytes) return null;
   const j = JSON.parse(new TextDecoder().decode(f.gzip ? await gunzip(bytes) : bytes));
-  return { entries: j.entries || [], exportedAt: j.exportedAt || f.exportedAt || null };
+  return { entries: j.entries || [], exportedAt: j.exportedAt || f.exportedAt || null, rulings: j.rulings || null };
 }
 
 /** Just the readable header: { exportedAt, count }. */

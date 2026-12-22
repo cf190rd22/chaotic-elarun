@@ -4,7 +4,7 @@
    everything they give is tagged with where it came from, so choosing another one takes it away. */
 import { newCharacter } from './character.js';
 import { resolve, derive, ownedKey } from './engine.js';
-import { usesFromText, readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, freeCastOnSpell, addTrackers, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice } from './levelup.js';
+import { usesFromText, readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, freeCastOnSpell, addTrackers, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice, unreadChoices } from './levelup.js';
 import { fold, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
 
@@ -119,6 +119,7 @@ export function speciesChoices(entry) {
     } else {
       const ch = readChoice(t.text);
       if (ch && !/cantrip|spell|abilit/i.test(ch.what)) out.push({ ...base, kind: 'choice', title: `${t.name}: choose ${ch.count} ${ch.what}`, feature: t.name, text: t.text, count: ch.count, what: ch.what, options: inlineOptions(t.text) });
+      else { const u = unreadChoices(t.text).filter((x) => !/spellcasting ability|ability scores?/i.test(x)); if (u.length) out.push({ ...base, kind: 'confirm', title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u }); }
     }
   }
   return out.map((p) => ({ id: newId(), ...p }));
@@ -201,8 +202,9 @@ export function chooseBackground(c, lib, name, increases = [], custom = null) {
   if (got.length < listed.length) pending.push({ ...base, kind: 'skills', title: `${e.name}: you already had ${listed.filter((s) => !got.includes(s)).join(', ')}; choose another`, feature: 'Skill Proficiencies', text: f['Skill Proficiencies'], count: listed.length - got.length, from: Object.keys(SKILLS) });
   // Tool.
   const tp = String(f['Tool Proficiencies'] || '').trim();
-  const tch = /choose (one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+)/i.exec(tp);
+  const tch = /choose (one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+)/i.exec(tp) || /\b(one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+?) of your choice/i.exec(tp);
   if (tch) pending.push({ ...base, kind: 'tools', title: `${e.name}: ${tch[1]} ${tch[2]}`, feature: 'Tool Proficiencies', text: tp, count: num(tch[1]) || 1, what: tch[2] });
+  else if (/\bchoose\b|of your choice/i.test(tp)) pending.push({ ...base, kind: 'confirm', title: `${e.name}: check your tool choice`, feature: 'Tool Proficiencies', text: tp, sentences: [tp] });
   else if (tp && !/^none$/i.test(tp)) remember(next, 'background', 'tools', addProficiencies(next, { tools: [tp] }).tools);
   // Origin feat, with its own choices and uses.
   const featEntryName = String(f.Feat || '').trim();
@@ -215,6 +217,11 @@ export function chooseBackground(c, lib, name, increases = [], custom = null) {
       const t = freeCastOnSpell(next, fe.name, fe) ? null : usesTracker(next, fe.name, fe.text, { origin: 'background' });
       if (t) next.trackers.push(t);
     }
+  }
+  // Choices in the background's own text (homebrew backgrounds with features): flagged to check.
+  for (const t of [{ name: e.name, text: e.text || '' }, ...(e.sections || []).flatMap((x) => x.items || [])]) {
+    const u = unreadChoices(t.text).filter((x) => !/ability scores?|\bincrease\b|starting equipment|\bgp\b/i.test(x));
+    if (u.length) pending.push({ ...base, kind: 'confirm', title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u });
   }
   if (custom) {   // 50 GP to buy equipment with
     next.currency = { ...(next.currency || {}), gp: (+(next.currency || {}).gp || 0) + 50 };

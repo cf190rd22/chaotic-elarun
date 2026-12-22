@@ -63,3 +63,39 @@ test('a choice the sheet can’t read is flagged to check; uses and targets are 
     'Whenever you finish a Long Rest, choose one of the following options.',
     'Immediately after you cast a Sorcerer spell, you can create an effect of your choice from the table.']) assert.equal(unreadChoices(t).length, 0, t);
 });
+
+import { speciesChoices } from '../lib/build.js';
+import { featChoices } from '../lib/levelup.js';
+test('flags in species and feats too; Skill Expert asks for Expertise', () => {
+  const sp = { name: 'Wanderer', type: 'species', fields: { Size: 'Medium' }, text: 'As a Wanderer, you have these special traits.\nFar Tongue. You know one extra language of your choice.\nSturdy. Your Hit Point maximum increases by 1.' };
+  const f = speciesChoices(sp).filter((p) => p.kind === 'confirm');
+  assert.equal(f.length, 1); assert.equal(f[0].feature, 'Far Tongue');
+  const ea = featChoices({ name: 'Elemental Adept', text: 'Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1.\nEnergy Mastery. Choose one of the following damage types: Acid, Cold, Fire, Lightning, or Thunder.' });
+  assert.deepEqual(ea.map((p) => p.kind), ['confirm']);
+  assert.equal(ea[0].sentences.length, 1);
+  const se = featChoices({ name: 'Skill Expert', text: 'Expertise. Choose one skill in which you have proficiency but lack Expertise. You gain Expertise with that skill.' });
+  assert.deepEqual(se.map((p) => p.kind), ['expertise']);
+});
+
+import { flagKey, applyRulings } from '../lib/rulings.js';
+import { setSharedModes, actionPrefs, setMode } from '../lib/actions.js';
+test('DM rulings: a flag cleared, turned into a question, or given a note; shared modes fill in', () => {
+  const flag = (id, s) => ({ id, kind: 'confirm', levelIndex: 2, cls: 'Rogue', classLevel: 3, feature: 'Odd Feature', text: 't', sentences: [s] });
+  const c = { pending: [flag('a', 'You know one other language of your choice.'), flag('b', 'Choose two spells of your choice.'), flag('c', 'Choose an ability.'), { id: 'd', kind: 'skills', count: 1 }] };
+  const r = { flags: {
+    [flagKey(c.pending[0])]: { as: 'note', note: 'Any standard language' },
+    [flagKey(c.pending[1])]: { as: 'spells', count: 2, level: 1, lists: ['Wizard'] },
+    [flagKey(c.pending[2])]: { as: 'none' } } };
+  const out = applyRulings(c, r);
+  assert.deepEqual(out.pending.map((p) => p.id + ':' + p.kind), ['a:confirm', 'b:spellpick', 'd:skills']);
+  assert.equal(out.pending[0].dmNote, 'Any standard language');
+  assert.deepEqual([out.pending[1].count, out.pending[1].level, out.pending[1].lists, out.pending[1].levelIndex], [2, 1, ['Wizard'], 2]);
+  assert.equal(applyRulings(out, r), out, 'nothing more to do: the same character');
+  setSharedModes({ 'f:bless': { label: 'Blessed', effects: [{ stat: 'd20', value: '1d4' }] } });
+  const ch = { actionPrefs: { starred: [], quick: [], group: {}, hidden: [], modes: {}, custom: [] } };
+  assert.equal(actionPrefs(ch).modes['f:bless'].label, 'Blessed');
+  const own = setMode(ch, 'f:bless', { label: 'Mine' }).character;
+  assert.equal(actionPrefs(own).modes['f:bless'].label, 'Mine', 'the player’s own wins');
+  assert.equal(setMode(ch, 'f:other', { label: 'X' }).character.actionPrefs.modes['f:bless'], undefined, 'shared modes are not copied into the character');
+  setSharedModes({});
+});

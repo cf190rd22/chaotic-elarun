@@ -102,7 +102,17 @@ function trackerFor(trackers, name) {
 }
 
 /** The player's choices, starting from the old sheet's when there are none yet. */
+/* Modes the DM set up for everyone (from the shared library's rulings): used where a character has none of its own. */
+let sharedModes = {};
+export function setSharedModes(m) { sharedModes = m && typeof m === 'object' ? m : {}; }
+export const sharedModeFor = (key) => sharedModes[key] || null;
+/** The character's action settings, with the DM's shared modes filling in where it has none of its own. */
 export function actionPrefs(c) {
+  const p = ownPrefs(c);
+  if (!Object.keys(sharedModes).length) return p;
+  return { ...p, modes: { ...sharedModes, ...p.modes } };
+}
+function ownPrefs(c) {
   // Before the star and the Quick ref dot were separate, a star put a row in Quick ref: keep those there.
   if (c.actionPrefs) return c.actionPrefs.quick ? c.actionPrefs : { ...c.actionPrefs, quick: [...(c.actionPrefs.starred || [])] };
   const p = { starred: [], quick: [], group: {}, hidden: [], modes: {}, custom: [] };
@@ -120,7 +130,8 @@ export function actionPrefs(c) {
 /** What a mode can change: stat key -> label. save:/check:/skill:/passive: keys take an ability or skill after the colon. */
 export const MODE_STATS = [['ac', 'AC'], ['attack', 'Attack rolls (weapons and spells)'], ['spellAttack', 'Spell attack only'], ['damage', 'Weapon damage'], ['saveDc', 'Spell save DC'],
   ['initiative', 'Initiative'], ['speed', 'Speed'], ['hpMax', 'Hit Point maximum'], ['tempHp', 'Temporary HP when it comes on'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'],
-  ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill'], ['passive', 'One passive score']];
+  ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill'], ['passive', 'One passive score'],
+  ['d20', 'Every d20 Test (attacks, checks, saves)']];
 /** What a mode can give Advantage / Disadvantage on. */
 export const MODE_AD = [['attack', 'Attack rolls'], ['spellAttack', 'Spell attack rolls'], ['against', 'Attack rolls against you'], ['initiative', 'Initiative'], ['allSaves', 'All saving throws'],
   ['save', 'One saving throw'], ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill']];
@@ -176,6 +187,11 @@ export function modeAdjust(c, ctx = {}) {
       else if ((st === 'attack' || st === 'damage') && ok && !ok.startsWith('cls:')) addIn(st + 'By', ok, n);   // Rage: Strength attacks only
       else if (st === 'attack') { add('attack', n); add('spellAttack', n); }   // an attack bonus counts for spell attacks too
       else if (['ac', 'spellAttack', 'damage', 'saveDc', 'initiative', 'speed', 'hpMax', 'allSaves', 'conc'].includes(st)) add(st, n);
+      else if (st === 'd20') {   // a die or bonus on every d20 Test (Bless counts attacks and saves only: use those)
+        add('attack', n); add('spellAttack', n); add('allSaves', n); add('initiative', n);
+        for (const ab of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) addIn('checks', ab, n);
+        for (const sk of Object.keys(SKILLS)) addIn('skills', sk, n);
+      }
       else if (st === 'save' && arg) addIn('saves', arg, n);
       else if (st === 'skill' && arg) addIn('skills', arg, n);
       else if (st === 'passive' && arg) addIn('passives', arg, n);
@@ -303,7 +319,7 @@ export function actionRows(c, lib, d) {
 }
 
 /* ----- the player's choices (each returns { character, events }) ----- */
-const withPrefs = (c, fn) => { const next = JSON.parse(JSON.stringify(c)); next.actionPrefs = JSON.parse(JSON.stringify(actionPrefs(c))); fn(next.actionPrefs, next); return { character: next, events: [] }; };
+const withPrefs = (c, fn) => { const next = JSON.parse(JSON.stringify(c)); next.actionPrefs = JSON.parse(JSON.stringify(ownPrefs(c))); fn(next.actionPrefs, next); return { character: next, events: [] }; };
 export const toggleStar = (c, key) => withPrefs(c, (p) => { p.starred = p.starred.includes(key) ? p.starred.filter((k) => k !== key) : [...p.starred, key]; });
 export const toggleQuick = (c, key) => withPrefs(c, (p) => { p.quick = p.quick.includes(key) ? p.quick.filter((k) => k !== key) : [...p.quick, key]; });
 export const setGroup = (c, key, group) => withPrefs(c, (p) => { if (group === 'hidden') { if (!p.hidden.includes(key)) p.hidden.push(key); } else { p.hidden = p.hidden.filter((k) => k !== key); if (group) p.group[key] = group; else delete p.group[key]; } });

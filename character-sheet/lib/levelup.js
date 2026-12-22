@@ -185,6 +185,7 @@ export function featChoices(entry, takenAs = '') {
   const listInName = /\(([A-Z][a-z]+)\)/.exec(takenAs || '');
   const lines = String(entry?.text || '').split('\n');
   let lastLists = null;
+  const unread = [];
   for (const line of lines) {
     const ch = readChoice(line);
     const lvl = /choose (a|one|two) level (\d) spells?/i.exec(line);
@@ -201,7 +202,7 @@ export function featChoices(entry, takenAs = '') {
       const m = /Choose (one|two) of the following skills: ([^.]+)\./i.exec(line);
       const from = Object.keys(SKILLS).filter((k) => new RegExp('\\b' + k + '\\b', 'i').test(m[2]));
       out.push({ kind: 'skills', title: `${entry.name}: ${num(m[1]) || 1} skill`, feature: entry.name, text: entry.text, count: num(m[1]) || 1, from, expertIfHave: /already have (?:proficiency|it)[^.]*Expertise/i.test(entry.text || '') });
-    } else if (/Choose (one|two) skills? in which you lack Expertise/i.test(line)) {
+    } else if (/Choose (one|two) skills? in which you lack Expertise|Choose (one|two) skills? in which you have proficiency but lack Expertise/i.test(line)) {
       out.push({ kind: 'expertise', title: `${entry.name}: Expertise`, feature: entry.name, text: entry.text, count: num(/Choose (\w+)/i.exec(line)[1]) || 1 });
     } else if (/level 1 spells equal to your Proficiency Bonus that have the Ritual tag/i.test(line)) {
       out.push({ kind: 'spellpick', title: `${entry.name}: Ritual spells`, feature: entry.name, text: entry.text, count: 'pb', level: 1, lists: [], ritual: true, always: true });
@@ -217,8 +218,12 @@ export function featChoices(entry, takenAs = '') {
     } else if (/proficiency with (one|two|three) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.test(line)) {
       const m = /proficiency with (\w+) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.exec(line);
       out.push({ kind: 'tools', title: `${entry.name}: ${m[1]} ${m[2]}`, feature: entry.name, text: entry.text, count: num(m[1]) || 1, what: m[2] });
+    } else {
+      unread.push(...unreadChoices(line).filter((x) => !/ability score|\bincrease\b|lack saving throw proficiency/i.test(x)));
     }
   }
+  // A choice the sheet couldn't read: one item to check for the feat.
+  if (unread.length) out.push({ kind: 'confirm', title: `${entry.name}: check your choice`, feature: entry.name, text: entry.text, sentences: unread });
   const cast = out.some((p) => p.kind === 'spellpick') && castingChoice(entry.text, entry.name);
   if (cast) out.push(cast);
   return out;

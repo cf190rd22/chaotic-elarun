@@ -21,8 +21,9 @@ import * as PI from '../lib/party.js';
 import { derive, resolve, netAd } from '../lib/engine.js';
 import * as P from '../lib/play.js';
 import * as H from '../lib/hold.js';
+import * as RU from '../lib/rulings.js';
 import { spellDamageBonus } from '../lib/bonuses.js';
-import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES } from '../lib/spells.js';
+import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod } from '../lib/rules-data.js';
@@ -350,6 +351,13 @@ function render() {
     try {
       const fixed = settleSpellPending(state.char);
       if (fixed !== state.char) { state.char = fixed; persist({ keepTime: true }); D = derive(state.char, state.lib); }
+    } catch { /* never stops the sheet */ }
+  }
+  // The DM's rulings on "check your choice" items: cleared, a note, or a real question, for every player.
+  if ((state.char.pending || []).some((q) => q.kind === 'confirm')) {
+    try {
+      const ruled = RU.applyRulings(state.char, state.rulings);
+      if (ruled !== state.char) { state.char = ruled; persist({ keepTime: true }); D = derive(state.char, state.lib); }
     } catch { /* never stops the sheet */ }
   }
   const tab = normTab();
@@ -1513,7 +1521,11 @@ async function modeToggle(key) {
     if (v !== 'on') return;
     values = Object.fromEntries(dice.map((e) => [e.id, Math.max(0, +document.querySelector(`#dlgBody [data-mv="${e.id}"]`)?.value || 0)]));
   }
+  // A use it takes as it comes on (giving a Bardic Inspiration): none left, it doesn't come on.
+  if (m.spend) { const t = D.trackers.find((x) => x.key === m.spend); if (t && t.left < 1) { toast(`${esc(t.label)}: none left`, 'warn'); return; } }
   let next = A.toggleMode(c, key, values).character;
+  if (m.spend && D.trackers.some((x) => x.key === m.spend)) next = P.useTracker(next, LB(), m.spend, 1).character;
+  if (m.onInsp) next = P.setInspiration(next, true).character;
   // Temporary HP as it comes on (False Life): kept only if more than you have, as temporary HP don't stack.
   const ctx = { mods: D.mods, pb: D.pb };
   const temp = A.modeEffects(m).filter((e) => e.stat === 'tempHp').reduce((n, e) => Math.max(n, A.effNow(e, values || {}, ctx)), 0);
@@ -1698,11 +1710,16 @@ async function actionEdit(r, { mode = false } = {}) {
         <div id="aeAds">${(m.adv || []).map((x) => modeRowHtml('ad', x.target, x.x, '', x.only)).join('')}</div>
         <button type="button" class="sm" data-me-add="ad">+ Add Advantage or Disadvantage</button>
         <p class="small muted"><b>Only for</b> (numbers and Advantage): leave it empty for every roll of that kind. The sheet applies these exactly: an ability (<b>Strength attacks</b>: each weapon by the ability it uses), <b>melee attacks</b> or <b>ranged attacks</b>, and a class's spells (<b>Sorcerer spells</b>). Anything else is shown as a reminder but counts for every roll.</p></section>
+      <section class="me-sec"><h4>When it comes on</h4>
+        <label class="row small me-ck"><input type="checkbox" id="aeInsp" ${m.onInsp ? 'checked' : ''}> Gives me Heroic Inspiration</label>
+        <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? 'selected' : ''}>${esc(t.label)} (${t.left}/${t.max})</option>`).join('')}</select></label>
+        <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div></section>
       <section class="me-sec"><h4>How long</h4>
         <select id="aeDur"><option value="">Until I switch it off</option><option value="turn" ${m.duration === 'turn' ? 'selected' : ''}>Until the start of my next turn (the Turn button ends it)</option></select>
         <p class="small muted">End battle and long rests switch every mode off.</p></section>
+      ${state.dm ? `<section class="me-sec"><label class="row small me-ck"><input type="checkbox" id="aeShare" ${state.rulings?.modes?.[r.key] ? 'checked' : ''}> <b>DM: share this mode with every player</b></label><p class="small muted">Anyone with ${esc(r.name)} gets this mode (unless they set up their own). Goes out with the library.</p></section>` : ''}
       <section class="me-sec"><h4>Notes</h4><textarea id="aeNotes" rows="2" placeholder="Anything else to remember while it's on, e.g. can't cast spells">${esc(m.notes || '')}</textarea>
         <p class="small muted">Shown with your effects while the mode is on.</p></section>
     </div>`,
@@ -1727,9 +1744,19 @@ async function actionEdit(r, { mode = false } = {}) {
   if (document.getElementById('aeMode').checked) {
     const box = document.getElementById('aeModeBox'), { effects, adv } = readModeRows(box);
     const res = [...box.querySelectorAll('[data-res]:checked')].map((x) => x.dataset.res);
-    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, ...(res.length ? { resist: res } : {}), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character;
+    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, ...(res.length ? { resist: res } : {}), ...(document.getElementById('aeInsp')?.checked ? { onInsp: true } : {}), ...(val('aeSpend') ? { spend: val('aeSpend') } : {}), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character;
   } else if (r.mode) c = A.setMode(c, r.key, null).character;
-  return apply({ character: c, events: [] });
+  await apply({ character: c, events: [] });
+  // DM: the mode for everyone (kept with the rulings, sent with the library).
+  if (state.dm && document.getElementById('aeShare')) {
+    const share = document.getElementById('aeMode').checked && document.getElementById('aeShare').checked, had = !!state.rulings.modes[r.key];
+    if (share || had) {
+      const modes = { ...state.rulings.modes };
+      if (share) modes[r.key] = (c.actionPrefs?.modes || {})[r.key]; else delete modes[r.key];
+      state.rulings = { ...state.rulings, modes }; await Store.setMeta('rulings', state.rulings); A.setSharedModes(modes); render();
+      await offerPublishRulings(share ? `${r.name}: mode shared with every player.` : `${r.name}: no longer shared.`);
+    }
+  }
 }
 /** The mode editor's "Fill in from its text": adds what the text says (rows highlighted), never removes what is there. */
 function modeSuggest(text) {
@@ -1741,6 +1768,11 @@ function modeSuggest(text) {
   for (const a of s.adv) if (!have.adv.some((x) => x.target === a.target)) { document.getElementById('aeAds').insertAdjacentHTML('beforeend', modeRowHtml('ad', a.target, a.x, a.why, a.only)); added++; }
   for (const d of s.resist) { const ck = box.querySelector(`[data-res="${d}"]`); if (ck && !ck.checked) { ck.checked = true; ck.parentElement.classList.add('me-new'); added++; } }
   if (s.duration && !box.querySelector('#aeDur').value) { box.querySelector('#aeDur').value = s.duration; box.querySelector('#aeDur').classList.add('me-new'); added++; }
+  // Heroic Inspiration it gives, and a use it takes ("expend one use of your Bardic Inspiration").
+  const insp = box.querySelector('#aeInsp');
+  if (insp && !insp.checked && /\b(?:gain|gains|give|gives|have) Heroic Inspiration\b/i.test(text)) { insp.checked = true; insp.parentElement.classList.add('me-new'); added++; }
+  const sp = box.querySelector('#aeSpend'), em = /\bexpend(?:ing)? (?:one|a|1) use of (?:your )?([A-Z][\w’' ]+?)(?:[.,;]|\s+to\b|\s+and\b|$)/.exec(text);
+  if (sp && !sp.value && em) { const t = (D.trackers || []).find((x) => fold(x.label).startsWith(fold(em[1]))); if (t) { sp.value = t.key; sp.classList.add('me-new'); added++; } }
   // Things the sheet can't count (Bless's 1d4, "can't cast spells", how long it lasts) go in Notes.
   const notes = [...s.notes.filter((n) => !/^Resistance to (?!every)/.test(n)), ...(s.lasts ? [`Lasts ${s.lasts}`] : [])];
   const ta = box.querySelector('#aeNotes'), cur = ta.value.trim();
@@ -2023,17 +2055,18 @@ const swapCount = (c, cls) => { const k = D.classes.find((x) => fold(x.cls) === 
 
 /** Add a class spell from the Class list, or swap it in for one of the character's own when the class is full. */
 /** A class's whole spell list: + where there's room, ⇄ to swap in where full. Stays open for several. */
-async function classBrowseDialog(cls, q = '') {
+async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) {
   const lib = LB(), maxL = classMaxSpell(cls);
   const lists = [...new Set([cls, ...extraSpellLists(cls)])];
   const all = dedupe(lists.flatMap((k) => classSpellList(lib, k, maxL)));
+  const levels = [...new Set(all.map((e) => P.spellLevel(e)))].sort((a, b) => a - b);
   const head = () => { const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
     return [l.cantrips != null ? `Cantrips <b>${n.cantrips}/${l.cantrips}</b>${n.cantrips >= l.cantrips ? ' (full: ⇄ swaps)' : ''}` : '', l.prepared != null ? `Prepared <b>${n.prepared}/${l.prepared}</b>${n.prepared >= l.prepared ? ' (full: ⇄ swaps)' : ''}` : ''].filter(Boolean).join(' · '); };
   const html = () => {
     const have = new Set((CL().spells || []).map((s) => fold(s.name)));
     const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
     const full = (lv) => (lv === 0 ? l.cantrips != null && n.cantrips >= l.cantrips : l.prepared != null && n.prepared >= l.prepared);
-    const shown = all.filter((e) => !q || fold(e.name).includes(fold(q)));
+    const shown = filterSpells(all.filter((e) => (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || P.spellLevel(e) === sel.lv)), sel.f);
     const byL = new Map();
     for (const e of shown) { const lv = P.spellLevel(e); if (!byL.has(lv)) byL.set(lv, []); byL.get(lv).push(e); }
     return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([lv, xs]) => `<details class="ps-lvl" open><summary><span class="t">${lv ? `Level ${lv}` : 'Cantrips'}</span><span class="muted">${xs.length}</span><span class="line"></span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => {
@@ -2042,14 +2075,17 @@ async function classBrowseDialog(cls, q = '') {
       return `<div class="opt-row">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
     }).join('')}</details>`).join('') || '<p class="muted">No matches.</p>';
   };
-  const v = await ask(`${cls} spells`, `<p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbList" class="choice">${html()}</div>`,
+  const v = await ask(`${cls} spells`, `<p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel)}</div><div id="cbList" class="choice">${html()}</div>`,
     [{ label: 'Done', value: null, kind: 'primary' }], {
       onOpen: (body) => body.querySelector('#cbQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#cbList').innerHTML = html(); }),
-      onBody: (ev, finish) => { const b = ev.target.closest('[data-learn]'); if (b) finish('learn:' + b.dataset.learn); },
+      onBody: (ev, finish) => {
+        if (finderClick(ev, sel)) { $('#cbBar').innerHTML = finderBarHtml(levels, sel); $('#cbList').innerHTML = html(); return; }
+        const b = ev.target.closest('[data-learn]'); if (b) finish('learn:' + b.dataset.learn);
+      },
     });
   if (!v || !String(v).startsWith('learn:')) return;
   await learnClassSpell(cls, v.slice(6));
-  return classBrowseDialog(cls, q);
+  return classBrowseDialog(cls, q, sel);
 }
 
 async function learnClassSpell(cls, id) {
@@ -2917,9 +2953,12 @@ async function addOtherSpellDialog(opts = {}) {
   // Features such as Magical Secrets open other classes' lists: "from the Bard, Cleric, Druid, and Wizard spell lists".
   const lists = [...new Set(classes.flatMap((k) => [k, ...extraSpellLists(k)]))];
   let pool = 'all', q = '';
+  const sel = { lv: null, f: new Set() };
   const list = () => {
     let src = pool === 'all' ? LB().all('spell') : [...new Map(lists.flatMap((k) => classSpellList(LB(), k, maxLvl).map((e) => [e.id, e]))).values()];
     if (q) src = src.filter((e) => fold(e.name).includes(fold(q)));
+    if (sel.lv != null) src = src.filter((e) => P.spellLevel(e) === sel.lv);
+    src = filterSpells(src, sel.f);
     // The character keeps a spell by name, so the same name from two books is listed once.
     src = [...new Map(src.map((e) => [fold(e.name), e])).values()];
     src = src.sort((a, b) => P.spellLevel(a) - P.spellLevel(b) || a.name.localeCompare(b.name)).slice(0, 120);
@@ -2928,8 +2967,10 @@ async function addOtherSpellDialog(opts = {}) {
   const fromSel = `<label>Where it comes from <input id="asFrom" placeholder="e.g. Fey Touched, Wand of Web, DM gift"></label><label class="row small"><input type="checkbox" id="asOnce"> Once per long rest only (an item's or feat's single use, not with spell slots)</label>`;
   await ask(opts.title || 'Add spell', `${opts.intro || ''}${fromSel}<input id="asQ" type="search" placeholder="Search spells" aria-label="Search spells">
     <label class="row small"><input type="checkbox" id="asAll" checked> Show every spell, not just ${esc(lists.join(' / ') || 'class')} spells up to level ${maxLvl}</label>
+    <div id="asBar" class="sf-bar">${finderBarHtml([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], sel)}</div>
     <div id="asList" class="choice">${list()}</div>`, [{ label: 'Done', value: true, kind: 'primary' }], {
     onOpen: (body) => {
+      body.addEventListener('click', (ev) => { if (finderClick(ev, sel)) { body.querySelector('#asBar').innerHTML = finderBarHtml([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], sel); body.querySelector('#asList').innerHTML = list(); } });
       body.querySelector('#asQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#asList').innerHTML = list(); });
       body.querySelector('#asAll').addEventListener('change', (e) => { pool = e.target.checked ? 'all' : 'class'; body.querySelector('#asList').innerHTML = list(); });
     },
@@ -3015,6 +3056,7 @@ async function openMenu() {
     <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${(state.char.sourcesLock || state.char.sourcesLocked) ? ', locked' : ''}` : 'all'})</span></button>
     <button type="button" data-m="abilities" ${state.char ? '' : 'disabled'}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ''}</button>
     ${state.dm ? `<div class="cat">DM</div>
+    <button type="button" data-m="rulings">Rulings for every player <span class="muted small">(${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes)</span></button>
     <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
     ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
     <button type="button" data-m="book">Player address book <span class="muted small">(your names for players' codes)</span></button>
@@ -3064,6 +3106,7 @@ async function openMenu() {
   if (v === 'loadLib') return loadLibrary();
   if (v === 'dmExport') return exportForPlayerDialog();
   if (v === 'dm') return setDmMode(!state.dm);
+  if (v === 'rulings') return rulingsDialog();
   if (v === 'carry') { lsSet('carry', !lsGet('carry', false)); render(); toast(`Carrying capacity ${lsGet('carry', false) ? 'shown on Items' : 'hidden'}`); return; }
   if (v === 'sync') return syncSettingsDialog();
   if (v === 'sheetVersion') return sheetVersionDialog();
@@ -3499,7 +3542,8 @@ async function levelDownDialog() {
 async function resolvePending(id) {
   const p = (CL().pending || []).find((x) => x.id === id);
   if (!p) return 'done';
-  const about = p.text ? `<details class="feat about"${String(p.text).length < 600 ? ' open' : ''}><summary>What ${esc(p.feature)} says</summary><div class="txt rt">${renderDesc(p.text)}</div></details>` : '';
+  const dmNote = p.dmNote ? `<div class="banner small"><b>Your DM:</b> ${esc(p.dmNote)}</div>` : '';
+  const about = dmNote + (p.text ? `<details class="feat about"${String(p.text).length < 600 ? ' open' : ''}><summary>What ${esc(p.feature)} says</summary><div class="txt rt">${renderDesc(p.text)}</div></details>` : '');
   const later = state.inFlow
     ? [...(state.flowCanBack ? [{ label: '◀ Back', value: 'back' }] : []), { label: 'Stop for now', value: 'stop' }, { label: 'Skip', value: 'later' }]
     : [{ label: 'Stop for now', value: 'stop' }, { label: 'Later', value: 'later' }];
@@ -3719,11 +3763,24 @@ function classMaxSpell(cls) {
 }
 
 /** A spell's line in a picker: level, school, casting time and the C / R flags, with its description to open. */
+/* The spell finder used by the pickers: level chips, quick filters, and what's picked so far. */
+function finderBarHtml(levels, sel, { showLevels = true } = {}) {
+  const lv = showLevels && levels.length > 1 ? `<div class="sf-row">${[['', 'All'], ...levels.map((l) => [String(l), l ? `Level ${l}` : 'Cantrips'])].map(([k, l]) => `<button type="button" class="sf-chip${String(sel.lv ?? '') === k ? ' on' : ''}" data-sf-lv="${k}">${l}</button>`).join('')}</div>` : '';
+  return `${lv}<div class="sf-row">${SPELL_FILTERS.map(([k, l]) => `<button type="button" class="sf-chip sm${sel.f.has(k) ? ' on' : ''}" data-sf-f="${k}">${l}</button>`).join('')}</div>`;
+}
+/** A tap on the finder's chips: true when something changed (the list is then drawn again). */
+function finderClick(ev, sel) {
+  const lv = ev.target.closest('[data-sf-lv]'), f = ev.target.closest('[data-sf-f]');
+  if (lv) { sel.lv = lv.dataset.sfLv === '' ? null : +lv.dataset.sfLv; return true; }
+  if (f) { const k = f.dataset.sfF; if (sel.f.has(k)) sel.f.delete(k); else sel.f.add(k); return true; }
+  return false;
+}
+const trayHtml = (names) => names.length ? `<div class="sf-tray">${names.map(([id, n]) => `<button type="button" class="sf-pick" data-unpick="${esc(id)}" title="Tap to take it back">${esc(n)} ✕</button>`).join('')}</div>` : '';
 function spellPickRow(e, { have = false, attr = '' } = {}) {
   const f = e.fields || {}, lvl = P.spellLevel(e);
   const tags = [P.isConcentration(e) ? '<span class="tag c" title="Concentration">C</span>' : '', P.isRitual(e) ? '<span class="tag r" title="Ritual">R</span>' : ''].join('');
   const fl = ['Casting Time', 'Range', 'Components', 'Duration'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
-  return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? 'disabled checked' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags} <span class="muted small">${lvl ? ORD[lvl] : 'Cantrip'} · ${esc([f.School, f['Casting Time']].filter(Boolean).join(' · '))}${have ? ' · you have it' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary>
+  return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? 'disabled checked' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags} <span class="muted small">${lvl ? ORD[lvl] : 'Cantrip'}${f.School ? ' · ' + esc(f.School) : ''}${have ? ' · you have it' : ''}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
     <dl class="fields">${fl}</dl>${paras(e.text) || '<p class="muted">No description.</p>'}${f['At Higher Levels'] ? `<p><b>Using a higher-level slot.</b> ${esc(f['At Higher Levels'])}</p>` : ''}</details></div>`;
 }
 
@@ -3740,13 +3797,15 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
   const picked = { cantrips: new Set(), prepared: new Set() };
   const bucket = (e) => (P.spellLevel(e) === 0 ? 'cantrips' : 'prepared');
   let q = '';
+  const sel = { lv: null, f: new Set() };
+  const levels = [...new Set(all.filter((e) => need[bucket(e)] > 0).map((e) => P.spellLevel(e)))].sort((a, b) => a - b);
   const counter = () => [need.cantrips ? `Cantrips <b>${picked.cantrips.size} of ${need.cantrips}</b>` : '', need.prepared ? `Spells <b>${picked.prepared.size} of ${need.prepared}</b>` : ''].filter(Boolean).join(' · ');
   const html = () => {
-    const shown = all.filter((e) => (need[bucket(e)] > 0) && (!q || fold(e.name).includes(fold(q))));
+    const shown = filterSpells(all.filter((e) => (need[bucket(e)] > 0) && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || P.spellLevel(e) === sel.lv)), sel.f);
     const byL = new Map();
     for (const e of shown) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
     for (const xs of byL.values()) xs.sort((x, y) => x.name.localeCompare(y.name));
-    return [...byL.entries()].sort((a, b) => (b[0] || -1) - (a[0] || -1)).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) ? '' : 'open'}><summary><span class="t">${l ? `Level ${l}` : 'Cantrips'}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join('')}</details>`).join('') || '<p class="muted">No spells to choose.</p>';
+    return [...byL.entries()].sort((a, b) => (b[0] || -1) - (a[0] || -1)).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) && sel.lv == null ? '' : 'open'}><summary><span class="t">${l ? `Level ${l}` : 'Cantrips'}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join('')}</details>`).join('') || (sel.f.size || sel.lv != null || q ? '<p class="muted">No spells match. Tap a filter again to switch it off.</p>' : '<p class="muted">No spells to choose.</p>');
   };
   const sync = (body) => {
     body.querySelectorAll('[data-ps]').forEach((x) => {
@@ -3756,11 +3815,18 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
       x.disabled = !x.checked && picked[b].size >= (need[b] || 0);
     });
     body.querySelector('#psCount').innerHTML = counter();
+    body.querySelector('#psTray').innerHTML = trayHtml([...picked.cantrips, ...picked.prepared].map((id) => [id, lib.byId(id)?.name || id]));
   };
   const v = await ask(title, `${intro}<p>From the <b>${esc(lists.join(' / '))}</b> list${lists.length > 1 ? 's' : ''}, up to level ${maxL}. Tap a name to read it; tick to pick. <span class="small muted">C = Concentration · R = Ritual</span></p>
-    <p id="psCount" class="pill-line">${counter()}</p><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells">
+    <div class="sf-top"><p id="psCount" class="pill-line">${counter()}</p><div id="psTray"></div></div><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells">
+    <div id="psBar" class="sf-bar">${finderBarHtml(levels, sel)}</div>
     <div id="psList" class="choice">${html()}</div>`, [...buttons, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => {
+      body.addEventListener('click', (ev) => {
+        const un = ev.target.closest('[data-unpick]');
+        if (un) { picked.cantrips.delete(un.dataset.unpick); picked.prepared.delete(un.dataset.unpick); sync(body); return; }
+        if (finderClick(ev, sel)) { body.querySelector('#psBar').innerHTML = finderBarHtml(levels, sel); body.querySelector('#psList').innerHTML = html(); sync(body); }
+      });
       body.querySelector('#psQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#psList').innerHTML = html(); sync(body); });
       body.addEventListener('change', (ev) => { const x = ev.target.closest('[data-ps]'); if (!x) return; const e = lib.byId(x.dataset.ps), b = bucket(e); if (x.checked) picked[b].add(e.id); else picked[b].delete(e.id); sync(body); });
       sync(body);
@@ -4543,6 +4609,7 @@ async function exportForPlayerDialog() {
     return;
   }
   const { file, summary: s } = X.buildExport(c, lib, opts());
+  if (Object.keys(state.rulings?.flags || {}).length || Object.keys(state.rulings?.modes || {}).length) file.rulings = RU.cleanRulings(state.rulings);
   if (withSync) {
     // The party password: the same one opens the library and the DM's sends, so the player types one password per device.
     const pw = await partyPassword();
@@ -5057,7 +5124,7 @@ async function publishSharedLibrary() {
   const entries = state.lib.all().filter(keepForPlayers);
   toast('Encrypting and uploading the library…', '', 4000);
   try {
-    const text = await SL.packLibrary(entries, pw);
+    const text = await SL.packLibrary(entries, pw, undefined, RU.cleanRulings(state.rulings));
     const gh = ghFor(), path = SL.sharedPath(state.sync.folder);
     let sha = null; try { sha = await gh.sha(path); } catch (err) { if (err.status !== 404) throw err; }
     const newSha = await gh.write(path, text, sha, `Library: ${entries.length} entries${state.sync.device ? ` from ${state.sync.device}` : ''}`);
@@ -5097,6 +5164,7 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
       const info = { ...(cur?.info || {}), name: 'GitHub (shared library)', exportedAt: got.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, shared: true };
       await Store.setMeta('library', { entries, info });
       state.lib = createLibrary({ entries }); state.libInfo = info;
+      if (got.rulings) { const g = RU.cleanRulings(got.rulings); state.rulings = state.dm ? { flags: { ...g.flags, ...state.rulings.flags }, modes: { ...g.modes, ...state.rulings.modes } } : g; await Store.setMeta('rulings', state.rulings); A.setSharedModes(state.rulings.modes); }
       await Store.setMeta('sharedLib', { sha, at: new Date().toISOString(), count: got.entries.length }); state.libUpdate = false;
       toast(`Library updated from GitHub: ${got.entries.length} entries${got.exportedAt ? ` (published ${dateTime(got.exportedAt)})` : ''}`, '', 5000);
     }
@@ -5330,13 +5398,69 @@ async function confirmDialog(p, about, later) {
     : /language/i.test((p.sentences || []).join(' ')) ? 'Add languages in Senses and proficiencies (✎ Edit).'
     : /skill|proficien|expertise/i.test((p.sentences || []).join(' ')) ? 'Set skills in Senses and proficiencies (✎ Edit), or tap a skill’s circle.'
     : 'If it changes your numbers, note it on the feature or add a mode.';
+  const key = RU.flagKey(p), had = state.rulings?.flags?.[key] || null;
+  // DM mode: decide once for every player. It goes out with the library when it's published.
+  const dm = state.dm ? `<details class="dm-rule"${had ? ' open' : ''}><summary><b>DM: decide this for every player</b>${had ? ' <span class="pill sm">decided</span>' : ''}</summary>
+    <label>It is <select id="ruAs">${RU.RULING_KINDS.map(([k, l]) => `<option value="${k}" ${(had?.as || 'note') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <div class="row wrap" id="ruQ"><label>How many <input id="ruN" type="number" min="1" max="6" value="${esc(had?.count || 1)}" style="width:64px"></label>
+      <label class="grow" data-ru="skills expertise">From (empty: any) <input id="ruFrom" value="${esc((had?.from || []).join(', '))}" placeholder="e.g. Arcana, History"></label>
+      <label class="grow" data-ru="tools">What <input id="ruWhat" value="${esc(had?.what || '')}" placeholder="e.g. Artisan’s Tools"></label>
+      <label data-ru="spells">Level <input id="ruLv" value="${esc(had?.level ?? '')}" placeholder="0 = cantrip" style="width:90px"></label>
+      <label class="grow" data-ru="spells">Spell lists <input id="ruLists" value="${esc((had?.lists || []).join(', '))}" placeholder="e.g. Wizard"></label></div>
+    <label>Note to players <input id="ruNote" value="${esc(had?.note || '')}" placeholder="e.g. Pick any standard language"></label>
+    <p class="small muted">Saved with your rulings and sent to every player with the library (Menu → Publish library to GitHub). Your database isn’t changed.</p>
+    <div class="row wrap"><button type="button" class="primary sm" data-ru-save>Save for every player</button>${had ? '<button type="button" class="sm danger" data-ru-del>Remove this ruling</button>' : ''}</div></details>` : '';
   const html = `<p>This looks like a choice you make when you gain <b>${esc(p.feature)}</b>, but the sheet can’t read it for certain, so it doesn’t ask or apply anything for it:</p>
     <ul class="changes small">${(p.sentences || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-    <p class="small">If it is a choice, make it and record it yourself. ${esc(where)} If it isn’t (it’s chosen each time you use it, for example), just tap Checked.</p>${about}`;
-  const v = await ask(p.title, html, [...later, { label: 'Checked', value: 'ok', kind: 'primary' }]);
+    <p class="small">If it is a choice, make it and record it yourself. ${esc(where)} If it isn’t (it’s chosen each time you use it, for example), just tap Checked.</p>${about}${dm}`;
+  const show = (body) => { const as = body.querySelector('#ruAs')?.value; if (!as) return; body.querySelector('#ruQ').hidden = ['none', 'note'].includes(as); body.querySelectorAll('[data-ru]').forEach((x) => { x.hidden = !x.dataset.ru.split(' ').includes(as); }); };
+  const v = await ask(p.title, html, [...later, { label: 'Checked', value: 'ok', kind: 'primary' }], {
+    onOpen: (body) => { show(body); body.addEventListener('change', (e) => { if (e.target.id === 'ruAs') show(body); }); },
+    onBody: (ev, finish) => {
+      if (ev.target.closest('[data-ru-del]')) finish('ruDel');
+      if (!ev.target.closest('[data-ru-save]')) return;
+      const val = (id) => String(document.getElementById(id)?.value || '').trim(), list = (id) => val(id).split(/,\s*/).map((x) => x.trim()).filter(Boolean);
+      const as = val('ruAs');
+      const r = { as, at: new Date().toISOString(), ...(val('ruNote') ? { note: val('ruNote') } : {}), ...(['none', 'note'].includes(as) ? {} : { count: Math.max(1, +val('ruN') || 1) }),
+        ...(as === 'skills' || as === 'expertise' ? { from: list('ruFrom').map((x) => Object.keys(SKILLS).find((k) => fold(k) === fold(x)) || x) } : {}),
+        ...(as === 'tools' ? { what: val('ruWhat') || 'Tools' } : {}), ...(as === 'spells' ? { level: val('ruLv') === '' ? null : +val('ruLv'), lists: list('ruLists') } : {}) };
+      state.ruleNew = r; finish('ruSave');
+    },
+  });
+  if (v === 'ruSave' || v === 'ruDel') {
+    const flags = { ...(state.rulings.flags || {}) };
+    if (v === 'ruSave') flags[key] = state.ruleNew; else delete flags[key];
+    state.rulings = { ...state.rulings, flags }; await Store.setMeta('rulings', state.rulings);
+    if (v === 'ruDel') { const back = { ...p }; delete back.dmNote; await apply({ character: { ...CL(), pending: CL().pending.map((x) => (x.id === p.id ? back : x)) } }); }
+    else render();
+    await offerPublishRulings(v === 'ruSave' ? 'Ruling saved for every player.' : 'Ruling removed.');
+    return 'later';
+  }
   if (v !== 'ok') return v || 'later';
   await apply({ character: L.completePending(CL(), p.id).character });
   return 'done';
+}
+/** DM: the rulings every player's sheet follows (choices decided, modes shared), to look over and take back. */
+async function rulingsDialog() {
+  for (;;) {
+    const f = Object.entries(state.rulings.flags || {}), m = Object.entries(state.rulings.modes || {});
+    const AS = Object.fromEntries(RU.RULING_KINDS);
+    const row = (kind, k, title, sub) => `<div class="row ru-row"><span class="grow"><b>${esc(title)}</b><br><span class="small muted">${esc(sub)}</span></span><button type="button" class="sm danger" data-ru-rm="${kind}" data-k="${esc(k)}">Remove</button></div>`;
+    const v = await ask('Rulings for every player', `<p class="small muted">Decided in DM mode: in a “check your choice” item, or a mode’s ✎ (Share this mode with every player). They go out with the library when you publish it; your database isn’t changed.</p>
+      <h4>Choices</h4>${f.length ? f.map(([k, r]) => row('flag', k, k.split('|')[0].replace(/\b\w/g, (x) => x.toUpperCase()), `${AS[r.as] || r.as}${r.count ? ` · ${r.count}` : ''}${r.note ? ` · “${r.note}”` : ''}`)).join('') : '<p class="small muted">None yet.</p>'}
+      <h4>Modes</h4>${m.length ? m.map(([k, x]) => row('mode', k, x?.label || k, A.modeNowText ? (A.modeNowText(x, {}, { mods: D?.mods || {}, pb: D?.pb || 2 }) || x?.notes || '') : '')).join('') : '<p class="small muted">None yet.</p>'}`,
+      [{ label: 'Close', value: null }, { label: 'Publish library now', value: 'pub', kind: 'primary' }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-ru-rm]'); if (b) finish({ rm: b.dataset.ruRm, k: b.dataset.k }); } });
+    if (v === 'pub') return publishSharedLibrary();
+    if (!v?.rm) return;
+    const next = { flags: { ...state.rulings.flags }, modes: { ...state.rulings.modes } };
+    if (v.rm === 'flag') delete next.flags[v.k]; else delete next.modes[v.k];
+    state.rulings = next; await Store.setMeta('rulings', next); A.setSharedModes(next.modes); render();
+  }
+}
+/** After the DM changes a ruling: it reaches players with the library. Publish now, if GitHub is set up. */
+async function offerPublishRulings(what) {
+  if (!state.sync?.token) { toast(`${what} It reaches players the next time you publish the library (needs GitHub sync).`, '', 6000); return; }
+  if (await ask('Send to players?', `<p>${esc(what)} Players get it with the library. Publish the library to GitHub now?</p><p class="small muted">You can also do it later: Menu → Publish library to GitHub.</p>`, [{ label: 'Later', value: false }, { label: 'Publish now', value: true, kind: 'primary' }])) await publishSharedLibrary();
 }
 async function chooseToolsDialog(p, about, later, g = [p]) {
   const have = new Set((CL().proficiencies?.tools || []).map((x) => fold(x)));
@@ -5370,6 +5494,7 @@ async function pickSpellsDialog(p, about, later) {
   const offer = p.chooseList ? (p.lists || []).filter(Boolean) : [];
   if (p.chooseList && chosenList()) lists = [chosenList()];
   let q = '', all = false;
+  const sel = { lv: null, f: new Set() };
   const pool = () => {
     if (p.chooseList && !chosenList() && !all) return [];
     let src = lists.length && !all ? lists.flatMap((k) => classSpellList(lib, k, 9)) : lib.all('spell');
@@ -5377,13 +5502,15 @@ async function pickSpellsDialog(p, about, later) {
     if (p.ritual && !all) src = src.filter((e) => e.ritual || /ritual/i.test(`${e.fields?.['Casting Time'] || ''} ${(e.tags || []).join(' ')}`));
     if (p.school && !all) src = src.filter((e) => new RegExp(p.school, 'i').test(`${e.fields?.School || ''} ${e.fields?.Level || ''} ${(e.tags || []).join(' ')}`));
     if (q) src = src.filter((e) => fold(e.name).includes(fold(q)));
+    if (sel.lv != null) src = src.filter((e) => P.spellLevel(e) === sel.lv);
+    src = filterSpells(src, sel.f);
     return dedupe(src).sort((x, y) => P.spellLevel(x) - P.spellLevel(y) || x.name.localeCompare(y.name)).slice(0, 200);
   };
   const html = () => {
     const list = pool();
     if (p.chooseList && !chosenList() && !all) return '<p class="muted">Choose a spell list above first.</p>';
     const byL = new Map(); for (const e of list) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
-    const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? 'disabled' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}${have.has(fold(e.name)) ? ' · you have it' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || 'No description.')}</div></details></div>`;
+    const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? 'disabled' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="ps-gist">${esc(spellGist(e))}</span> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}${have.has(fold(e.name)) ? ' · you have it' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || 'No description.')}</div></details></div>`;
     return [...byL.entries()].map(([l, xs]) => (byL.size > 1 ? `<h4 class="ps-h">${l ? `Level ${l}` : 'Cantrips'}</h4>` : '') + xs.map(row).join('')).join('') || '<p class="muted">No matches.</p>';
   };
   const listBar = () => {
@@ -5392,16 +5519,21 @@ async function pickSpellsDialog(p, about, later) {
     return `<div class="fl-pick${cur ? '' : ' need'}"><span class="fl-t">Spell list for ${esc(live().feature)}</span><div class="seg">${offer.map((k) => `<button type="button" data-fl="${esc(k)}" aria-pressed="${cur === k}" >${esc(k)}${used.has(k) ? ' <span class="muted small">(again)</span>' : ''}</button>`).join('')}</div>${used.size ? `<span class="small muted">You already have ${esc([...used].join(', '))}: you can take the same list again.</span>` : ''}${cur ? `<span class="small muted">Its other spells come from the ${esc(cur)} list too.</span>` : '<span class="small">Choose one: every spell from this feat comes from it.</span>'}</div>`;
   };
   const chosen = new Set();
+  const fLevels = () => { const keep = { ...sel }; sel.lv = null; const f = sel.f; sel.f = new Set(); const l = [...new Set(pool().map((e) => P.spellLevel(e)))].sort((a, b) => a - b); sel.lv = keep.lv; sel.f = f; return l; };
   const v = await ask(p.title, `${about}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(' / '))}</b> list` : ''}${p.school ? ` (${esc(p.school)})` : ''}.</p>
-    <input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells"><label class="row small"><input type="checkbox" id="psAll"> Show spells from every list</label>
+    <div class="sf-top"><div id="psTray"></div></div><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells"><label class="row small"><input type="checkbox" id="psAll"> Show spells from every list</label>
+    <div id="psBar" class="sf-bar">${finderBarHtml(fLevels(), sel, { showLevels: p.level == null })}</div>
     <div id="psList" class="choice">${html()}</div>`, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => {
-      const sync = () => body.querySelectorAll('[data-sp]').forEach((x) => { if (have.has(fold(x.dataset.sp))) return; x.checked = chosen.has(x.dataset.sp); x.disabled = !x.checked && chosen.size >= p.count; });
+      const sync = () => { body.querySelectorAll('[data-sp]').forEach((x) => { if (have.has(fold(x.dataset.sp))) return; x.checked = chosen.has(x.dataset.sp); x.disabled = !x.checked && chosen.size >= p.count; }); body.querySelector('#psTray').innerHTML = trayHtml([...chosen].map((n) => [n, n])); };
       const redraw = () => { body.querySelector('#psList').innerHTML = html(); sync(); };
       body.querySelector('#psQ').addEventListener('input', (e) => { q = e.target.value; redraw(); });
       body.querySelector('#psAll').addEventListener('change', (e) => { all = e.target.checked; redraw(); });
       body.addEventListener('change', (e) => { const x = e.target.closest('[data-sp]'); if (!x) return; if (x.checked) chosen.add(x.dataset.sp); else chosen.delete(x.dataset.sp); sync(); });
       body.addEventListener('click', async (e) => {
+        const un = e.target.closest('[data-unpick]');
+        if (un) { chosen.delete(un.dataset.unpick); sync(); return; }
+        if (finderClick(e, sel)) { body.querySelector('#psBar').innerHTML = finderBarHtml(fLevels(), sel, { showLevels: p.level == null }); redraw(); return; }
         const b = e.target.closest('[data-fl]'); if (!b) return;
         e.preventDefault();
         if (b.disabled) return;
@@ -5488,6 +5620,7 @@ async function takeDmLibrary(file, name) {
   const info = { name, exportedAt: file.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, fromDm: true, for: file.for };
   await Store.setMeta('library', { entries, info });
   state.lib = createLibrary({ entries }); state.libInfo = info;
+  if (file.rulings && !state.dm) { state.rulings = RU.cleanRulings(file.rulings); await Store.setMeta('rulings', state.rulings); A.setSharedModes(state.rulings.modes); }
   if (file.sync?.token) await takeSyncFromFile(file.sync);
   return { entries, added };
 }
@@ -5597,6 +5730,7 @@ async function boot() {
   state.sync = (await Store.getMeta('sync')) || null;
   state.booksPwSet = !!(await Store.getMeta('booksLock'));
   state.party = (await Store.getMeta('party')) || PI.emptyParty();
+  state.rulings = RU.cleanRulings(await Store.getMeta('rulings')); A.setSharedModes(state.rulings.modes);
   state.partyCache = (await Store.getMeta('partyCache')) || {};
   try { if (localStorage.getItem('elarun.sheet.party') === '1' || (localStorage.getItem('elarun.sheet.party') === null && matchMedia('(min-width: 1400px)').matches)) document.body.classList.add('party-open'); } catch { /* blocked */ }
   state.chars = await Store.characters();

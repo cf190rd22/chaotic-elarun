@@ -1700,3 +1700,14 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
 .battle-dock.min .dk-ticks .tt{min-width:0;padding:1px 3px}
 .battle-dock.min .dk-ticks{min-width:0}
 @media (max-width:440px){.battle-dock.min .dk-qt{display:none}.battle-dock.min .dk-head{gap:4px}.battle-dock.min .dk-q{padding:1px 6px;min-width:30px}}
+
+/* The spell finder: chips to narrow the list, what's picked so far, a one-line gist on each spell. */
+.sf-bar{display:grid;gap:6px;margin:8px 0 4px}
+.sf-row{display:flex;flex-wrap:wrap;gap:5px}
+.sf-chip{min-height:30px;padding:2px 10px;border-radius:15px;font-size:13px;border:1px solid var(--border);background:var(--panel-2);color:inherit}
+.sf-chip.sm{min-height:28px;font-size:12px;padding:1px 9px}
+.sf-chip.on{background:var(--accent-dim,rgba(80,110,220,.18));border-color:var(--accent,#5b8ef0);color:var(--text);font-weight:600}
+.sf-top{position:sticky;top:-2px;z-index:2;background:var(--panel);padding:4px 0}
+.sf-tray{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.sf-pick{min-height:26px;padding:1px 9px;border-radius:13px;font-size:12.5px;border:1px solid var(--accent,#5b8ef0);background:var(--accent-dim,rgba(80,110,220,.15));color:inherit}
+.ps-gist{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:1px}

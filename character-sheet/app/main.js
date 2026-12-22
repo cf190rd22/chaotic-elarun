@@ -30,7 +30,7 @@ import * as DDB from '../lib/ddb.js';
 import { defences } from '../lib/defences.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod } from '../lib/rules-data.js';
-import { fold, shortSource } from '../lib/text.js';
+import { fold, shortSource, setSourceTags, defaultShortSource } from '../lib/text.js';
 import { evaluate } from '../lib/formula.js';
 import { renderDesc, inlineFmt, cleanNote } from '../lib/richtext.js';
 import { createIndex, conceptFor, tokens as sTokens } from '../lib/search.js';
@@ -2015,7 +2015,7 @@ async function actionEdit(r, { mode = false } = {}) {
     if (share || had) {
       const modes = { ...state.rulings.modes };
       if (share) modes[r.key] = (c.actionPrefs?.modes || {})[r.key]; else delete modes[r.key];
-      state.rulings = { ...state.rulings, modes }; await Store.setMeta('rulings', state.rulings); A.setSharedModes(modes); render();
+      state.rulings = { ...state.rulings, modes }; await Store.setMeta('rulings', state.rulings); A.setSharedModes(modes); setSourceTags(state.rulings.tags); render();
       await offerPublishRulings(share ? `${r.name}: mode shared with every player.` : `${r.name}: no longer shared.`);
     }
   }
@@ -3407,6 +3407,7 @@ async function openMenu() {
     <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${(state.char.sourcesLock || state.char.sourcesLocked) ? ', locked' : ''}` : 'all'})</span></button>
+    <button type="button" data-m="bookTags" ${state.lib ? '' : 'disabled'}>Books and their tags <span class="muted small">(PHB, DMG… what each tag means${state.dm ? '; set friendly tags' : ''})</span></button>
     <button type="button" data-m="topbar">Top bar: choose what shows</button>
     <button type="button" data-m="abilities" ${state.char ? '' : 'disabled'}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ''}</button>
     ${state.dm ? `<div class="cat">DM</div>
@@ -3464,6 +3465,7 @@ async function openMenu() {
   if (v === 'dmExport') return exportForPlayerDialog();
   if (v === 'dm') return setDmMode(!state.dm);
   if (v === 'rulings') return rulingsDialog();
+  if (v === 'bookTags') return bookTagsDialog();
   if (v === 'carry') { lsSet('carry', !lsGet('carry', false)); render(); toast(`Carrying capacity ${lsGet('carry', false) ? 'shown on Items' : 'hidden'}`); return; }
   if (v === 'sync') return syncSettingsDialog();
   if (v === 'sheetVersion') return sheetVersionDialog();
@@ -4203,7 +4205,7 @@ function spellPickRow(e, { have = false, attr = '' } = {}) {
   const f = e.fields || {}, lvl = P.spellLevel(e);
   const tags = [P.isConcentration(e) ? '<span class="tag c" title="Concentration">C</span>' : '', P.isRitual(e) ? '<span class="tag r" title="Ritual">R</span>' : ''].join('');
   const fl = ['Casting Time', 'Range', 'Components', 'Duration'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
-  return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? 'disabled checked' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags} <span class="muted small">${lvl ? ORD[lvl] : 'Cantrip'}${f.School ? ' · ' + esc(f.School) : ''}${have ? ' · you have it' : ''}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
+  return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? 'disabled checked' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags}${srcTag(e.source)} <span class="muted small">${lvl ? ORD[lvl] : 'Cantrip'}${f.School ? ' · ' + esc(f.School) : ''}${have ? ' · you have it' : ''}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
     <dl class="fields">${fl}</dl>${paras(e.text) || '<p class="muted">No description.</p>'}${f['At Higher Levels'] ? `<p><b>Using a higher-level slot.</b> ${esc(f['At Higher Levels'])}</p>` : ''}</details></div>`;
 }
 
@@ -5076,7 +5078,7 @@ async function exportForPlayerDialog() {
     return;
   }
   const { file, summary: s } = X.buildExport(c, lib, opts());
-  if (Object.keys(state.rulings?.flags || {}).length || Object.keys(state.rulings?.modes || {}).length) file.rulings = RU.cleanRulings(state.rulings);
+  if (Object.keys(state.rulings?.flags || {}).length || Object.keys(state.rulings?.modes || {}).length || Object.keys(state.rulings?.tags || {}).length) file.rulings = RU.cleanRulings(state.rulings);
   if (withSync) {
     // The party password: the same one opens the library and the DM's sends, so the player types one password per device.
     const pw = await partyPassword();
@@ -5631,7 +5633,7 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
       const info = { ...(cur?.info || {}), name: 'GitHub (shared library)', exportedAt: got.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, shared: true };
       await Store.setMeta('library', { entries, info });
       state.lib = createLibrary({ entries }); state.libInfo = info; await relinkAll();
-      if (got.rulings) { const g = RU.cleanRulings(got.rulings); state.rulings = state.dm ? { flags: { ...g.flags, ...state.rulings.flags }, modes: { ...g.modes, ...state.rulings.modes } } : g; await Store.setMeta('rulings', state.rulings); A.setSharedModes(state.rulings.modes); }
+      if (got.rulings) { const g = RU.cleanRulings(got.rulings); state.rulings = state.dm ? { flags: { ...g.flags, ...state.rulings.flags }, modes: { ...g.modes, ...state.rulings.modes }, tags: { ...g.tags, ...state.rulings.tags } } : g; await Store.setMeta('rulings', state.rulings); A.setSharedModes(state.rulings.modes); setSourceTags(state.rulings.tags); }
       await Store.setMeta('sharedLib', { sha, at: new Date().toISOString(), count: got.entries.length }); state.libUpdate = false;
       toast(`Library updated from GitHub: ${got.entries.length} entries${got.exportedAt ? ` (published ${dateTime(got.exportedAt)})` : ''}`, '', 5000);
     }
@@ -5907,6 +5909,26 @@ async function confirmDialog(p, about, later) {
   await apply({ character: L.completePending(CL(), p.id).character });
   return 'done';
 }
+/** Every book in the library with its tag. In DM mode, a friendly tag can be typed for any book: kept with the
+    rulings and sent to every player with the library. The database itself isn't changed. */
+async function bookTagsDialog() {
+  const lib = LB(); if (!lib) return;
+  const books = new Map();
+  for (const e of lib.all()) { if (!e.source) continue; const k = RU.sourceKey(e.source); const b = books.get(k) || { name: e.source, n: 0, kinds: new Set() }; b.n++; b.kinds.add(e.type); books.set(k, b); }
+  const list = [...books.entries()].sort((a, b) => b[1].n - a[1].n || a[1].name.localeCompare(b[1].name));
+  const tags = state.rulings.tags || {};
+  const v = await ask('Books and their tags', `<p class="small muted">The short tag beside each spell, item and feat says which book it’s from.${state.dm ? ' Type a friendlier tag for any book (leave it empty for the usual one). Saved with your rulings: players get it with the library next time you publish it (Menu → Publish library to GitHub). Your database isn’t changed.' : ' Your DM can set friendlier tags.'}</p>
+    <div class="bt-list">${list.map(([k, b]) => `<div class="bt-row"><span class="bt-name">${esc(b.name)} <small class="muted">${b.n} entr${b.n === 1 ? 'y' : 'ies'}</small></span>${state.dm
+      ? `<input class="bt-in" data-bt="${esc(k)}" value="${esc(tags[k] || '')}" placeholder="${esc(defaultShortSource(b.name))}" maxlength="16" aria-label="Tag for ${esc(b.name)}">`
+      : `<span class="srctag">${esc(shortSource(b.name))}</span>`}</div>`).join('')}</div>`,
+  state.dm ? [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }] : [{ label: 'Close', value: null }]);
+  if (v !== 'ok') return;
+  const next = {};
+  document.querySelectorAll('#dlgBody [data-bt]').forEach((i) => { const t = i.value.trim(); if (t) next[i.dataset.bt] = t.slice(0, 16); });
+  state.rulings = { ...state.rulings, tags: next }; await Store.setMeta('rulings', state.rulings); setSourceTags(next); render();
+  toast(`${Object.keys(next).length} friendly tag${Object.keys(next).length === 1 ? '' : 's'} saved. Publish the library to send them to players.`, '', 5000);
+}
+
 /** DM: the rulings every player's sheet follows (choices decided, modes shared), to look over and take back. */
 async function rulingsDialog() {
   for (;;) {
@@ -5919,9 +5941,9 @@ async function rulingsDialog() {
       [{ label: 'Close', value: null }, { label: 'Publish library now', value: 'pub', kind: 'primary' }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-ru-rm]'); if (b) finish({ rm: b.dataset.ruRm, k: b.dataset.k }); } });
     if (v === 'pub') return publishSharedLibrary();
     if (!v?.rm) return;
-    const next = { flags: { ...state.rulings.flags }, modes: { ...state.rulings.modes } };
+    const next = { flags: { ...state.rulings.flags }, modes: { ...state.rulings.modes }, tags: { ...(state.rulings.tags || {}) } };
     if (v.rm === 'flag') delete next.flags[v.k]; else delete next.modes[v.k];
-    state.rulings = next; await Store.setMeta('rulings', next); A.setSharedModes(next.modes); render();
+    state.rulings = next; await Store.setMeta('rulings', next); A.setSharedModes(next.modes); setSourceTags(state.rulings.tags); render();
   }
 }
 /** After the DM changes a ruling: it reaches players with the library. Publish now, if GitHub is set up. */
@@ -5977,7 +5999,7 @@ async function pickSpellsDialog(p, about, later) {
     const list = pool();
     if (p.chooseList && !chosenList() && !all) return '<p class="muted">Choose a spell list above first.</p>';
     const byL = new Map(); for (const e of list) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
-    const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? 'disabled' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="ps-gist">${esc(spellGist(e))}</span> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}${have.has(fold(e.name)) ? ' · you have it' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || 'No description.')}</div></details></div>`;
+    const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? 'disabled' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b>${srcTag(e.source)} <span class="ps-gist">${esc(spellGist(e))}</span> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}${have.has(fold(e.name)) ? ' · you have it' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || 'No description.')}</div></details></div>`;
     return [...byL.entries()].map(([l, xs]) => (byL.size > 1 ? `<h4 class="ps-h">${l ? `Level ${l}` : 'Cantrips'}</h4>` : '') + xs.map(row).join('')).join('') || '<p class="muted">No matches.</p>';
   };
   const listBar = () => {
@@ -6086,7 +6108,7 @@ async function takeDmLibrary(file, name) {
   const info = { name, exportedAt: file.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, fromDm: true, for: file.for };
   await Store.setMeta('library', { entries, info });
   state.lib = createLibrary({ entries }); state.libInfo = info; await relinkAll();
-  if (file.rulings && !state.dm) { state.rulings = RU.cleanRulings(file.rulings); await Store.setMeta('rulings', state.rulings); A.setSharedModes(state.rulings.modes); }
+  if (file.rulings && !state.dm) { state.rulings = RU.cleanRulings(file.rulings); await Store.setMeta('rulings', state.rulings); A.setSharedModes(state.rulings.modes); setSourceTags(state.rulings.tags); }
   if (file.sync?.token) await takeSyncFromFile(file.sync);
   return { entries, added };
 }
@@ -6217,7 +6239,7 @@ async function boot() {
   state.sync = (await Store.getMeta('sync')) || null;
   state.booksPwSet = !!(await Store.getMeta('booksLock'));
   state.party = (await Store.getMeta('party')) || PI.emptyParty();
-  state.rulings = RU.cleanRulings(await Store.getMeta('rulings')); A.setSharedModes(state.rulings.modes);
+  state.rulings = RU.cleanRulings(await Store.getMeta('rulings')); A.setSharedModes(state.rulings.modes); setSourceTags(state.rulings.tags);
   state.partyCache = (await Store.getMeta('partyCache')) || {};
   try { if (localStorage.getItem('elarun.sheet.party') === '1' || (localStorage.getItem('elarun.sheet.party') === null && matchMedia('(min-width: 1400px)').matches)) document.body.classList.add('party-open'); } catch { /* blocked */ }
   state.chars = await Store.characters();

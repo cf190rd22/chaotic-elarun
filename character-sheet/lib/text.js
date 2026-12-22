@@ -156,8 +156,18 @@ export function stableStringify(v) {
   return JSON.stringify(v ?? null);
 }
 
-/** "Player's Handbook" -> "PHB": the DM database's own short labels for a book (same rules, so they match). */
+/** One key per book however its name is spelt ("Player's" / "Player’s Handbook"). */
+export const sourceKey = (name) => String(name || '').toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+let SOURCE_TAGS = {};
+/** The DM's friendly tags ({ [sourceKey]: 'CM' }), from the rulings. */
+export function setSourceTags(map) { SOURCE_TAGS = { ...(map || {}) }; }
+/** A book's tag: the DM's, else the database's usual one. */
 export function shortSource(name) {
+  if (!name) return '';
+  return SOURCE_TAGS[sourceKey(name)] || defaultShortSource(name);
+}
+/** "Player's Handbook" -> "PHB": the DM database's own short labels for a book (same rules, so they match). */
+export function defaultShortSource(name) {
   if (!name) return '';
   const known = { "player's handbook": 'PHB', "dungeon master's guide": 'DMG', 'monster manual': 'MM', "xanathar's guide to everything": 'XGE', "tasha's cauldron of everything": 'TCE', 'system reference document': 'SRD' };
   const k = String(name).toLowerCase().replace(/[’]/g, "'").replace(/\s*\(?20\d\d\)?\s*$/, '').trim();

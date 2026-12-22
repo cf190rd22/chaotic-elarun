@@ -2,11 +2,13 @@
    database (which is never changed) and go out with the shared library when the DM publishes it.
      flags: { [key]: { as: 'none' | 'note' | 'skills' | 'expertise' | 'tools' | 'spells', note?, count?, from?, what?, level?, lists?, at } }
        for "check your choice" items: not a choice at all, a note to players, or a real question.
-     modes: { [actionKey]: mode } a mode set up once by the DM for a feature, spell or item, for everyone. */
-import { fold } from './text.js';
+     modes: { [actionKey]: mode } a mode set up once by the DM for a feature, spell or item, for everyone.
+     tags:  { [sourceKey]: 'CM' } the DM's friendly short tag for a book. */
+import { fold, sourceKey } from './text.js';
+export { sourceKey };
 import { SKILLS } from './rules-data.js';
 
-export const emptyRulings = () => ({ flags: {}, modes: {} });
+export const emptyRulings = () => ({ flags: {}, modes: {}, tags: {} });
 export const RULING_KINDS = [['none', 'Not a choice: clear it for everyone'], ['note', 'A choice: tell players how to record it'], ['skills', 'Ask for skill proficiencies'],
   ['expertise', 'Ask for Expertise'], ['tools', 'Ask for tool proficiencies'], ['spells', 'Ask for spells']];
 
@@ -49,5 +51,7 @@ export function applyRulings(c, rulings) {
 
 /** Rulings from the DM replace what a player's sheet had: players don't make rulings of their own. */
 export function cleanRulings(r) {
-  return { flags: { ...(r?.flags || {}) }, modes: { ...(r?.modes || {}) } };
+  const tags = {};
+  for (const [k, v] of Object.entries(r?.tags || {})) if (typeof v === 'string' && v.trim()) tags[k] = v.trim().slice(0, 16);
+  return { flags: { ...(r?.flags || {}) }, modes: { ...(r?.modes || {}) }, tags };
 }

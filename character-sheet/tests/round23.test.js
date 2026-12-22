@@ -252,3 +252,17 @@ test('attunement slots: 3, or what the DM set on the sheet; sources shortened as
   assert.equal(shortSource('Grim Hollow: Player’s Guide'), 'GHPG');
   assert.equal(shortSource('Arcana Unleashed'), 'Arcana Unleashed');
 });
+
+test('the DM\'s friendly book tags: used everywhere, kept by the rulings, any spelling of the name', async () => {
+  const { shortSource, setSourceTags, sourceKey } = await import('../lib/text.js');
+  const RU = await import('../lib/rulings.js');
+  const long = 'The Crooked Moon Part One: Player Options & Campaign Setting';
+  assert.equal(shortSource(long), 'TCMPOPOCS');
+  const r = RU.cleanRulings({ flags: {}, modes: {}, tags: { [sourceKey(long)]: ' Crooked Moon ', [sourceKey('Player’s Handbook')]: 'PHB24', x: '' } });
+  assert.deepEqual(Object.values(r.tags), ['Crooked Moon', 'PHB24']);
+  setSourceTags(r.tags);
+  assert.equal(shortSource(long), 'Crooked Moon');
+  assert.equal(shortSource("Player's Handbook"), 'PHB24');            // straight or curly apostrophe: the same book
+  setSourceTags({});
+  assert.equal(shortSource("Player's Handbook"), 'PHB');
+});

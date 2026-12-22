@@ -2445,7 +2445,8 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
     for (const e of shown) { const lv = P.spellLevel(e); if (!byL.has(lv)) byL.set(lv, []); byL.get(lv).push(e); }
     return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([lv, xs]) => `<details class="ps-lvl" open><summary><span class="t">${lv ? `Level ${lv}` : 'Cantrips'}</span><span class="muted">${xs.length}</span><span class="line"></span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => {
       const h = have.has(fold(e.name));
-      const btn = h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}" title="Swap it in for one of yours">⇄ Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}">+ Add</button>`;
+      const ob = !h && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : '';
+      const btn = h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">⇄ Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
       return `<div class="opt-row">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
     }).join('')}</details>`).join('') || '<p class="muted">No matches.</p>';
   };
@@ -3381,7 +3382,7 @@ async function addOtherSpellDialog(opts = {}) {
     // The character keeps a spell by name, so the same name from two books is listed once.
     src = [...new Map(src.map((e) => [fold(e.name), e])).values()];
     src = src.sort((a, b) => P.spellLevel(a) - P.spellLevel(b) || a.name.localeCompare(b.name)).slice(0, 120);
-    return src.map((e) => `<div class="opt-row"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? 'disabled' : ''}>${have.has(fold(e.name)) ? 'Have' : 'Add'}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`).join('') || '<p class="muted">No matches.</p>';
+    return src.map((e) => `<div class="opt-row"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? 'disabled' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''}>${have.has(fold(e.name)) ? 'Have' : 'Add'}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`).join('') || '<p class="muted">No matches.</p>';
   };
   const fromSel = `<label>Where it comes from <input id="asFrom" placeholder="e.g. Fey Touched, Wand of Web, DM gift"></label><label class="row small"><input type="checkbox" id="asOnce"> Once per long rest only (an item's or feat's single use, not with spell slots)</label>`;
   await ask(opts.title || 'Add spell', `${opts.intro || ''}${fromSel}<input id="asQ" type="search" placeholder="Search spells" aria-label="Search spells">
@@ -3598,7 +3599,7 @@ async function sourcesDialog({ fresh = false } = {}) {
   for (const [type, name] of [['species', c.species], ['background', c.background], ...D.classes.map((k) => ['class', k.cls]), ...Object.values(c.subclasses || {}).map((n) => ['subclass', n]), ...(c.feats || []).map((f) => ['feat', f.name])]) { const e = name && resolve(c, lib, type, name).entry; if (e?.source) used.add(fold(e.source)); }
   const kindName = { class: 'classes', subclass: 'subclasses', species: 'species', background: 'backgrounds', feat: 'feats', spell: 'spells', item: 'items' };
   const v = await ask('Books this character can use', `${locked ? '<div class="banner">Locked by your DM. Ask them if you want another book.</div>' : `<p class="small muted">Only these books are offered when you level up, pick feats, spells and items, or build. ${state.dm ? 'Lock the list so the player can’t change it.' : ''}</p>`}
-    ${locked ? '' : '<div class="row"><button type="button" data-src="all">All</button><button type="button" data-src="none">None</button><button type="button" data-src="phb">Player’s Handbook only</button></div>'}
+    ${locked ? '' : '<div class="row"><button type="button" data-src="all">Select all</button><button type="button" data-src="none">Deselect all</button><button type="button" data-src="phb">Player’s Handbook only</button></div>'}
     <div class="choice" id="srcList">${books.map(([k, x]) => `<label class="row"><input type="checkbox" data-book="${esc(k)}" ${on.has(fold(k)) ? 'checked' : ''} ${locked ? 'disabled' : ''}> <span class="grow">${esc(k)}${used.has(fold(k)) ? ' <span class="tag">in use</span>' : ''}<span class="small muted" style="display:block">${x.n} · ${[...x.kinds].map((t) => kindName[t]).join(', ')}</span></span></label>`).join('')}</div>
     ${locked ? '' : dmLock ? `<div class="src-lock"><label class="row"><input type="checkbox" id="srcDmLock" ${!c.sourcesLock || c.sourcesLock.hash === dmLock.hash ? (c.sourcesLock || state.dm ? 'checked' : '') : ''}> 🔒 Lock with your books password <span class="small muted">(the player then can’t change this list)</span></label></div>` : `<div class="src-lock"><label>🔒 Lock with a password <span class="small muted">(${c.sourcesLock ? 'locked now: type a new one to change it' : 'for the DM: the player then can’t change this list'})</span><input id="srcPw2" type="password" autocomplete="new-password" placeholder="${c.sourcesLock ? 'Leave empty to keep the same password' : 'No lock'}"></label>${c.sourcesLock ? '<label class="row small"><input type="checkbox" id="srcUnlock"> Remove the lock</label>' : ''}</div>`}`,
   locked ? [{ label: 'Close', value: null }] : [{ label: fresh ? 'Skip' : 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
@@ -3871,7 +3872,28 @@ function ctRead(el) {
   tr.insertAdjacentHTML('afterend', `<tr class="ct-read" data-key="${key}"><td colspan="${tr.children.length}"><b>${esc(f.name)}</b>${f.kind === 'subclass' ? ` <span class="rm-tag">${esc(f.source)}</span>` : ''}<div class="txt">${esc(f.text || 'No text in your database.')}</div></td></tr>`);
 }
 
-const allowed = (e) => !state.char.allowedSources || state.char.allowedSources.some((s) => fold(s) === fold(e.source || ''));
+const allowed = (e) => !state.char?.allowedSources || state.char.allowedSources.some((s) => fold(s) === fold(e.source || ''));
+/** Anything from a book that isn't on this character's list: only after "Check with your DM". Resolves true to go ahead. */
+async function offBookOk(list, what = '', { book = false } = {}) {
+  const c = CL();
+  const off = (list || []).filter((e) => e && c.allowedSources && !allowed(e));
+  if (!off.length) return true;
+  const books = [...new Set(off.map((e) => e.source || 'no book'))];
+  const names = what || off.map((e) => e.name).join(', ');
+  const v = await ask('Check with your DM', book ? `<p>Add <b>${esc(books[0])}</b> to this character’s books?</p><p>Only go ahead if your DM has agreed.</p>` : `<p><b>${esc(names)}</b> ${off.length > 1 && !what ? 'are' : 'is'} from <b>${esc(books.join(', '))}</b>, which isn’t on this character’s books.</p><p>Only go ahead if your DM has agreed.</p>`,
+    [{ label: 'Cancel', value: null }, { label: 'My DM agreed', value: 'ok', kind: 'danger' }]);
+  return v === 'ok';
+}
+/* Off-book picks inside an open picker: the first tap warns in place ("check with your DM"), the second goes ahead. */
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest?.('[data-offbook]');
+  if (!b || b.dataset.warned) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  b.dataset.warned = '1';
+  const row = b.closest('.opt-row, .row, details') || b.parentElement;
+  row.insertAdjacentHTML('afterend', `<div class="offbook-note">⚠ From <b>${esc(b.dataset.offbook)}</b>, which isn’t on this character’s books. Check with your DM, then tap again to add it.</div>`);
+  if (b.tagName === 'BUTTON') b.classList.add('offbook-armed');
+}, true);
 const featText = (e) => [e?.text, ...(e?.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join('\n');
 
 async function levelUpDialog(opts = {}) {
@@ -3882,6 +3904,10 @@ async function levelUpDialog(opts = {}) {
   const current = D.classes.map((k) => k.cls);
   const known = (cls) => !!resolve(c, lib, 'class', cls).entry;
   const others = [...new Map(lib.all('class').filter(allowed).filter((e) => !current.some((x) => fold(x) === fold(e.name))).map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  // Classes in books this character's book list doesn't have (a book added to the database after the list was made):
+  // shown, so they aren't silently missing, with a tap to allow the book.
+  const hiddenCls = [...new Map(lib.all('class').filter((e) => !allowed(e) && !current.some((x) => fold(x) === fold(e.name))).map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  const hiddenHtml = hiddenCls.length ? `<div class="lu-hidden"><p class="small muted">Not on this character's books (Menu → Books this character can use):</p><div class="choice">${hiddenCls.map((e) => `<button type="button" data-allowbook="${esc(e.source || '')}"><span>${esc(e.name)} <span class="muted small">${esc(e.source || 'no book')}</span></span><span class="small">Allow this book</span></button>`).join('')}</div></div>` : '';
   const rows = current.map((cls) => {
     const k = D.classes.find((x) => x.cls === cls);
     return `<button type="button" data-cls="${esc(cls)}" ${known(cls) ? '' : 'disabled'}><span><b>${esc(cls)}</b> ${k.level} → <span class="lu-to" data-from="${k.level}">${k.level + 1}</span></span><span class="muted small">${known(cls) ? '' : 'not in your database yet'}</span></button>`;
@@ -3895,12 +3921,22 @@ async function levelUpDialog(opts = {}) {
   let n = startN;
   const cls = await ask(c.levels.length ? `Level up from ${D.totalLevel}` : 'Choose a class',
     howMany + (!c.levels.length ? `<div class="choice">${others.map((e) => `<button type="button" data-cls="${esc(e.name)}"><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="muted small">d${hitDie(e) || '?'} · ${esc(e.fields?.['Primary Ability'] || '')}</span></button>`).join('')}</div>`
-    : `${rows ? `<div class="choice">${rows}</div>` : ''}${others.length ? `<details><summary>A level in a new class (multiclass)</summary><p class="small muted">2024 rules: you need 13 or more in the primary ability of every class you have and of the new one. Your DM can allow it anyway.</p><div class="choice">${multi}</div></details>` : ''}`),
+    : `${rows ? `<div class="choice">${rows}</div>` : ''}${others.length ? `<details><summary>A level in a new class (multiclass)</summary><p class="small muted">2024 rules: you need 13 or more in the primary ability of every class you have and of the new one. Your DM can allow it anyway.</p><div class="choice">${multi}</div></details>` : ''}`) + hiddenHtml,
     [...(opts.inFlow && state.flowCanBack ? [{ label: '◀ Back', value: '__back' }] : []), { label: 'Cancel', value: null }], {
       onOpen: (body) => body.querySelector('#luN').addEventListener('input', (e) => { n = Math.max(1, Math.min(room, Math.floor(+e.target.value || 1))); body.querySelectorAll('.lu-to').forEach((x) => { x.textContent = +x.dataset.from + n; }); }),
-      onBody: (ev, finish) => { const b = ev.target.closest('[data-cls]'); if (b && !b.disabled) finish(b.dataset.cls); },
+      onBody: (ev, finish) => { const a = ev.target.closest('[data-allowbook]'); if (a) return finish('__book:' + a.dataset.allowbook); const b = ev.target.closest('[data-cls]'); if (b && !b.disabled) finish(b.dataset.cls); },
     });
   if (cls === '__back') return 'back';
+  if (cls && cls.startsWith('__book:')) {
+    const book = cls.slice(7), locked = (!!c.sourcesLock && !state.srcOpen?.[c.id]) || (!!c.sourcesLocked && !c.sourcesLock && !state.dm);
+    if (locked) { toast(`Your DM has locked this character's books. Unlock them in Menu → Books this character can use to add ${esc(book)}.`, 'warn', 7000); return levelUpDialog(opts); }
+    if (!(await offBookOk([{ name: book, source: book }], '', { book: true }))) return levelUpDialog(opts);
+    const next = JSON.parse(JSON.stringify(CL()));
+    next.allowedSources = [...(next.allowedSources || []), book];
+    apply({ character: next });
+    toast(`${esc(book)} added to this character's books.`);
+    return levelUpDialog(opts);
+  }
   if (!cls) return;
   n = Math.max(1, Math.min(room, n));
 
@@ -4128,7 +4164,7 @@ async function chooseFeatDialog(p, about, later) {
   const lib = LB(), c = CL();
   let showAll = false, q = '';
   const cats = p.categories || [];
-  const pool = () => lib.all('feat').filter(allowed)
+  const pool = () => lib.all('feat').filter((e) => showAll || allowed(e))
     .filter((e) => !q || fold(e.name).includes(fold(q)))
     .filter((e) => showAll || !cats.length || e.name === p.suggest || cats.includes(e.fields?.Category))
     .map((e) => ({ e, qual: L.featQualifies(c, lib, D, e), rank: e.name === p.suggest ? -1 : cats.includes(e.fields?.Category) ? cats.indexOf(e.fields.Category) : 99 }))
@@ -4137,7 +4173,7 @@ async function chooseFeatDialog(p, about, later) {
   const haveHtml = (e) => { const m = mineOf(e); if (!m.length) return ''; const sp = characterSpells(c, lib);
     return `<div class="banner">You have ${m.map((f) => { const ls = featSpellList({ from: f.name }); const names = sp.filter((s) => L.featKey(s.from) === L.featKey(f.name) && (!ls || !featSpellList(s) || featSpellList(s) === ls)).map((s) => s.name);
       return `<b>${esc(f.name)}</b>${ls ? ` (${esc(ls)} list)` : ''}${names.length ? `: ${esc(names.join(', '))}` : ''}`; }).join('; ')}.${L.featRepeatable(e) ? ' You can take it again: choose a different list.' : ''}</div>`; };
-  const featRow = ({ e, qual }) => `<details class="opt ${qual.ok ? '' : 'no'}"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span>${mineOf(e).length ? ' <span class="pill sm">taken</span>' : ''}</span><span class="small ${qual.ok ? 'muted' : 'warn-text'}">${qual.ok ? (qual.unchecked.length ? 'check: ' + esc(qual.unchecked.join(', ')) : '') : 'needs ' + esc(qual.reasons.join(', '))}</span></summary>
+  const featRow = ({ e, qual }) => `<details class="opt ${qual.ok ? '' : 'no'}"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span>${allowed(e) ? '' : ' <span class="pill sm warn-text">not on your books</span>'}${mineOf(e).length ? ' <span class="pill sm">taken</span>' : ''}</span><span class="small ${qual.ok ? 'muted' : 'warn-text'}">${qual.ok ? (qual.unchecked.length ? 'check: ' + esc(qual.unchecked.join(', ')) : '') : 'needs ' + esc(qual.reasons.join(', '))}</span></summary>
       ${haveHtml(e)}${e.fields?.Prerequisite ? `<p class="small muted">Prerequisite: ${esc(e.fields.Prerequisite)}</p>` : ''}<div class="txt rt">${renderDesc(featText(e))}</div>
       <button type="button" class="primary" data-feat="${esc(e.id)}" ${qual.ok || showAll ? '' : 'disabled'}>Take ${esc(e.name)}</button></details>`;
   // Grouped by category, each A to Z: the suggested feat (Ability Score Improvement) first, then the categories this
@@ -4152,7 +4188,7 @@ async function chooseFeatDialog(p, about, later) {
     return html || '<p class="muted">No matches.</p>';
   };
   const v = await ask(p.title, `${about}<input id="ftQ" type="search" placeholder="Search feats" aria-label="Search feats">
-    <label class="row small"><input type="checkbox" id="ftAll"> Show every feat, including ones you don't qualify for (with your DM's say-so)</label>
+    <label class="row small"><input type="checkbox" id="ftAll"> Show every feat, including ones you don't qualify for and other books (with your DM's say-so)</label>
     <div id="ftList" class="choice">${list()}</div>`, later, {
     onOpen: (body) => {
       body.querySelector('#ftQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#ftList').innerHTML = list(); });
@@ -4162,6 +4198,7 @@ async function chooseFeatDialog(p, about, later) {
   });
   if (!v || !v.startsWith('feat:')) return v || 'later';
   const e = lib.byId(v.slice(5));
+  if (!(await offBookOk([e]))) return 'later';
   const rule = L.featAbilityRule(e);
   let inc = [];
   if (rule) { inc = await abilityIncreaseDialog(e, rule); if (!inc) return 'later'; }
@@ -4273,7 +4310,7 @@ function spellPickRow(e, { have = false, attr = '' } = {}) {
   const f = e.fields || {}, lvl = P.spellLevel(e);
   const tags = [P.isConcentration(e) ? '<span class="tag c" title="Concentration">C</span>' : '', P.isRitual(e) ? '<span class="tag r" title="Ritual">R</span>' : ''].join('');
   const fl = ['Casting Time', 'Range', 'Components', 'Duration'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
-  return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? 'disabled checked' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags}${srcTag(e.source)} <span class="muted small">${lvl ? ORD[lvl] : 'Cantrip'}${f.School ? ' · ' + esc(f.School) : ''}${have ? ' · you have it' : ''}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
+  return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? 'disabled checked' : ''}${!have && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags}${srcTag(e.source)} <span class="muted small">${lvl ? ORD[lvl] : 'Cantrip'}${f.School ? ' · ' + esc(f.School) : ''}${have ? ' · you have it' : ''}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
     <dl class="fields">${fl}</dl>${paras(e.text) || '<p class="muted">No description.</p>'}${f['At Higher Levels'] ? `<p><b>Using a higher-level slot.</b> ${esc(f['At Higher Levels'])}</p>` : ''}</details></div>`;
 }
 
@@ -4633,7 +4670,7 @@ async function addItemDialog(opts = {}) {
     if (want('tool')) for (const t of tables.tools.values()) out.push({ k: 'tool', name: t.name, sub: [t.group || '', lb(t.weight), gpText(t.cost)].filter(Boolean).join(' · '), rec: t });
     // Magic items first, rarest first then A-Z (as Actions), so the database's items show without searching.
     const magic = [];
-    if (want('magic')) for (const e of dedupe(lib.all('item').filter(allowed))) { const m = Q.magicInfo(e); magic.push({ k: 'magic', name: e.name, sub: `${m.type} · ${m.rarity}${m.attunement ? ' · attunement' : ''}`, entry: e, rank: A.rarityRank(CL(), lib, { name: e.name }) }); }
+    if (want('magic')) for (const e of dedupe(lib.all('item'))) { const m = Q.magicInfo(e); magic.push({ k: 'magic', name: e.name, sub: `${m.type} · ${m.rarity}${m.attunement ? ' · attunement' : ''}`, entry: e, rank: A.rarityRank(CL(), lib, { name: e.name }) }); }
     magic.sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name));
     const all = [...magic, ...out];
     const hit = all.filter((x) => !q || fold(x.name).includes(fold(q)));
@@ -4644,7 +4681,7 @@ async function addItemDialog(opts = {}) {
   const descOf = (x) => renderDesc(x.entry ? (x.entry.text || '') : (x.rec.text || [x.rec.properties?.join(', '), x.rec.mastery ? 'Mastery: ' + x.rec.mastery : '', x.rec.strength ? 'Strength ' + x.rec.strength : '', x.rec.stealthDisadvantage ? 'Stealth Disadvantage' : ''].filter(Boolean).join(' · ')));
   const html = () => `<p class="small muted ai-count">${current.length} item${current.length === 1 ? '' : 's'}${q ? ` for “${esc(q)}”` : ' (magic items first: rarest, then A-Z)'}</p>` + current.map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}${srcTag(x.entry?.source || x.rec?.source)}</span></span><span class="info" aria-hidden="true">i</span></summary>
       <div class="txt rt" data-desc="${i}"></div>
-      <div class="row"><label class="small">Qty <input type="number" min="1" value="${x.rec?.kind === 'ammunition' ? x.rec.amount || 1 : 1}" data-qty="${i}" style="width:70px"></label><button type="button" class="primary" data-addit="${i}">Add</button>${x.rec?.cost && !opts.party ? `<button type="button" data-buy="${i}">Buy (${esc(gpText(x.rec.cost * (x.rec.kind === 'ammunition' ? x.rec.amount || 1 : 1)))})</button>` : ''}</div></details>`).join('') || '<p class="muted">No matches.</p>';
+      <div class="row"><label class="small">Qty <input type="number" min="1" value="${x.rec?.kind === 'ammunition' ? x.rec.amount || 1 : 1}" data-qty="${i}" style="width:70px"></label><button type="button" class="primary" data-addit="${i}"${x.entry && !allowed(x.entry) ? ` data-offbook="${esc(x.entry.source || 'no book')}"` : ''}>Add</button>${x.rec?.cost && !opts.party ? `<button type="button" data-buy="${i}">Buy (${esc(gpText(x.rec.cost * (x.rec.kind === 'ammunition' ? x.rec.amount || 1 : 1)))})</button>` : ''}</div></details>`).join('') || '<p class="muted">No matches.</p>';
   const cats = [['all', 'All'], ['weapon', 'Weapons'], ['armor', 'Armour'], ['gear', 'Gear'], ['tool', 'Tools'], ['magic', 'Magic items']];
   let current = [];
   const v = await ask(opts.title || 'Add item', `${opts.equip ? '<p class="small muted">Weapons you add here are equipped, so they appear in your Actions with their attack and damage.</p>' : ''}<div class="seg" id="aiCats">${cats.map(([k, l]) => `<button type="button" data-cat="${k}" aria-pressed="${cat === k}">${l}</button>`).join('')}</div>
@@ -6067,7 +6104,7 @@ async function pickSpellsDialog(p, about, later) {
     const list = pool();
     if (p.chooseList && !chosenList() && !all) return '<p class="muted">Choose a spell list above first.</p>';
     const byL = new Map(); for (const e of list) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
-    const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? 'disabled' : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b>${srcTag(e.source)} <span class="ps-gist">${esc(spellGist(e))}</span> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}${have.has(fold(e.name)) ? ' · you have it' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || 'No description.')}</div></details></div>`;
+    const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? 'disabled' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b>${srcTag(e.source)} <span class="ps-gist">${esc(spellGist(e))}</span> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}${have.has(fold(e.name)) ? ' · you have it' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || 'No description.')}</div></details></div>`;
     return [...byL.entries()].map(([l, xs]) => (byL.size > 1 ? `<h4 class="ps-h">${l ? `Level ${l}` : 'Cantrips'}</h4>` : '') + xs.map(row).join('')).join('') || '<p class="muted">No matches.</p>';
   };
   const listBar = () => {

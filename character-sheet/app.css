@@ -1998,3 +1998,6 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .sp-pick > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); list-style: none; padding: 2px 0 6px; }
 .sp-pick > summary::-webkit-details-marker { display: none; }
 .sp-all .cgrp.on > button.ci, .sp-chip .ci-i { color: #78c8ff !important; border-color: #78c8ff !important; }
+.lu-hidden { margin-top: 10px; } .lu-hidden .choice button { opacity: .75; }
+.offbook-note { margin: 4px 0 6px; padding: 6px 8px; border: 1px solid var(--warn, #e0a040); border-radius: 6px; color: var(--warn, #e0a040); font-size: 13px; }
+button.offbook-armed { border-color: var(--warn, #e0a040) !important; color: var(--warn, #e0a040) !important; }

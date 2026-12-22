@@ -5591,21 +5591,33 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
   function skillChoices(text, classSkills = () => null) {
     const out = [];
     for (const s of String(text || "").split(/(?<=[.!?])\s+|\n/)) {
-      if (!/proficiency/i.test(s) || !/of your choice/i.test(s) || /DM[’']s choice/i.test(s)) continue;
+      if (!/proficien/i.test(s) || !/of your choice/i.test(s) || /DM[’']s choice/i.test(s) || /expertise/i.test(s)) continue;
       if (/^\s*(whenever|each time|when you|while)/i.test(s)) continue;
       if (/\binstead\b|if you already have/i.test(s)) continue;
-      const m = /\b(one|two|three)\s+(?:of the following\s+)?skills?\b/i.exec(s);
+      const m = /\b(one|two|three|another)\s+(?:other\s+)?(?:of the following\s+|of these\s+)?skills?\b/i.exec(s);
       if (!m) continue;
       const after = s.slice(m.index);
       const listed = /:\s*(.+)$/.exec(after);
       let from = listed ? Object.keys(SKILLS).filter((k) => new RegExp("\\b" + k + "\\b", "i").test(listed[1])) : [];
       if (!from.length) {
-        const cm = /skills available to (\w+?)s? at level 1|from the (\w+?)[’']s? skill list/i.exec(after);
-        from = cm && classSkills(cm[1] || cm[2]) || Object.keys(SKILLS);
+        const cm = /skills? available to (\w+?)s? at level 1|skill list available to (\w+?)s? at level 1|from the (\w+?)[’']s? skill list/i.exec(after);
+        from = cm && classSkills(cm[1] || cm[2] || cm[3]) || Object.keys(SKILLS);
       }
       const named = /proficiency in the ([A-Z][a-z]+(?: [A-Z][a-z]+)?) skill/.exec(s.slice(0, m.index));
       if (named && SKILLS[named[1]] && !from.includes(named[1])) from = [named[1], ...from];
       out.push({ count: num2(m[1]) || 1, from, sentence: s.trim() });
+    }
+    return out;
+  }
+  function unreadChoices(text) {
+    const out = [];
+    for (const s of String(text || "").split(/(?<=[.!?])\s+|\n/)) {
+      if (!/\bof your choice\b|^\s*(?:additionally,\s*|in addition,\s*)?choose (?:one|two|three|a|an)\b/i.test(s)) continue;
+      if (/\byou can\b|choose a number|look like|\bchoose to\b|\beach time\b|\bwhenever\b|when you use|until you|finish(?:es)? a (?:short|long) rest|\bwithin\b|e\.g\.|appearance|\bsquare\b/i.test(s)) continue;
+      if (/^\s*(?:when(?:ever)?|each time|as (?:a|an|part of)|while|if|once|until|after|before|on your turn|you can|as a bonus action|as a magic action|as an action|as a reaction)\b/i.test(s)) continue;
+      if (/\b(creature|creatures|target|targets|ally|allies|enemy|enemies|point within|space|object|willing|you can see|that you can)\b/i.test(s)) continue;
+      if (/\b(?:when|whenever|each time)\b[^,]*,/i.test(s) && /\b(?:when|whenever|each time)\b/i.test(s.split(",")[0])) continue;
+      out.push(s.trim());
     }
     return out;
   }
@@ -5626,7 +5638,7 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
         out.push({ ...base, kind: "feat", title: "Ability Score Improvement or a feat", feature: f.name, text: f.text, suggest: "Ability Score Improvement", categories: ["General Feat", "Origin Feat"] });
       } else if (n2 === "epic boon") {
         out.push({ ...base, kind: "feat", title: "Epic Boon or a feat", feature: f.name, text: f.text, categories: ["Epic Boon Feat", "General Feat", "Origin Feat"] });
-      } else if (n2 === "fighting style" || /fighting style feat/i.test(f.text) && /gain a fighting style feat/i.test(f.text)) {
+      } else if (n2 === "fighting style" || /fighting style feat/i.test(f.text) && /gain (?:a|another) fighting style feat/i.test(f.text)) {
         out.push({ ...base, kind: "feat", title: "Fighting Style", feature: f.name, text: f.text, categories: ["Fighting Style Feat"] });
       } else if (n2 === "expertise" || /^you gain expertise in/i.test(f.text)) {
         const m = /expertise in\s+(\w+)/i.exec(f.text);
@@ -5717,6 +5729,19 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
       for (const sc of skillChoices(f.text, classSkills)) {
         out.push({ ...base, kind: "skills", featureSkill: true, title: `${f.name}: ${sc.count} skill${sc.count > 1 ? "s" : ""}`, feature: f.name, text: f.text, count: sc.count, from: sc.from });
       }
+    }
+    for (const f of feats) {
+      if (out.some((p) => p.feature === f.name) || !/expertise/i.test(f.text || "")) continue;
+      const m = /choose (one|two) (?:of the following skills in which you have proficiency|of your skill proficiencies (?:with which|in which) you lack Expertise)(?::\s*([^.]+))?/i.exec(f.text || "");
+      if (!m) continue;
+      const from = m[2] ? Object.keys(SKILLS).filter((k) => new RegExp("\\b" + k + "\\b", "i").test(m[2])) : null;
+      out.push({ ...base, kind: "expertise", title: `${f.name}: Expertise`, feature: f.name, text: f.text, count: num2(m[1]) || 1, ...from?.length ? { from } : {} });
+    }
+    for (const f of feats) {
+      if (out.some((p) => p.feature === f.name)) continue;
+      if (/ subclass$/.test(bare(f.name)) || /^(ability score improvement|epic boon|fighting style|expertise|spellcasting|pact magic)$/.test(bare(f.name))) continue;
+      const unread = unreadChoices(f.text);
+      if (unread.length) out.push({ ...base, kind: "confirm", title: `${f.name}: check your choice`, feature: f.name, text: f.text, sentences: unread });
     }
     return out.map((p) => ({ id: newId4(), ...p }));
   }
@@ -13081,6 +13106,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       skills: chooseSkillsDialog,
       choice: chooseOptionsDialog,
       spells: chooseSpellsDialog,
+      confirm: confirmDialog,
       tools: chooseToolsDialog,
       spellpick: pickSpellsDialog,
       castability: castAbilityDialog,
@@ -13299,7 +13325,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   async function chooseSkillsDialog(p, about, later) {
     const expertise = p.kind === "expertise";
-    const all = (expertise ? Object.entries(D.skills).filter(([, s]) => s.prof >= 1).map(([n2]) => n2) : [...p.from || Object.keys(SKILLS)]).sort((a, b) => a.localeCompare(b));
+    const all = (expertise ? Object.entries(D.skills).filter(([, s]) => s.prof >= 1).map(([n2]) => n2).filter((n2) => !p.from || p.from.includes(n2)) : [...p.from || Object.keys(SKILLS)]).sort((a, b) => a.localeCompare(b));
     const taken = (n2) => expertise || p.expertIfHave ? D.skills[n2]?.prof === 2 : !!D.skills[n2]?.prof;
     const skills = all.filter((n2) => !taken(n2));
     const need = p.tools ? p.count : Math.min(p.count, skills.length);
@@ -15532,6 +15558,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply({ character: chooseLanguages(CL(), [...picked(), ...others()]).character, events: [] });
     return "done";
   }
+  async function confirmDialog(p, about, later) {
+    const where = /spell|cantrip|arcanum/i.test((p.sentences || []).join(" ")) ? "Add spells on the Spells page (+ Add spell)." : /language/i.test((p.sentences || []).join(" ")) ? "Add languages in Senses and proficiencies (\u270E Edit)." : /skill|proficien|expertise/i.test((p.sentences || []).join(" ")) ? "Set skills in Senses and proficiencies (\u270E Edit), or tap a skill\u2019s circle." : "If it changes your numbers, note it on the feature or add a mode.";
+    const html = `<p>This looks like a choice you make when you gain <b>${esc(p.feature)}</b>, but the sheet can\u2019t read it for certain, so it doesn\u2019t ask or apply anything for it:</p>
+    <ul class="changes small">${(p.sentences || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    <p class="small">If it is a choice, make it and record it yourself. ${esc(where)} If it isn\u2019t (it\u2019s chosen each time you use it, for example), just tap Checked.</p>${about}`;
+    const v = await ask(p.title, html, [...later, { label: "Checked", value: "ok", kind: "primary" }]);
+    if (v !== "ok") return v || "later";
+    await apply({ character: completePending(CL(), p.id).character });
+    return "done";
+  }
   async function chooseToolsDialog(p, about, later, g = [p]) {
     const have = new Set((CL().proficiencies?.tools || []).map((x) => fold(x)));
     const groups = toolGroups(p.what);
@@ -16122,7 +16158,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 50;
+  var BUILD = 51;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

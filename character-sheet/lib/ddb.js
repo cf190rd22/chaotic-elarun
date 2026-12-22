@@ -257,6 +257,21 @@ export function fromDdb(f, lib = null) {
   c.inventory = [...byName.values()];
   c.currency = Object.fromEntries(['pp', 'gp', 'ep', 'sp', 'cp'].map((k) => [k, num(f[k.toUpperCase()]) || 0]).filter(([, v]) => v));
 
+  // Weapon mastery picks (a class's Weapon Mastery, the Weapon Master feat): D&D Beyond lists them as "| Scimitar (Nick)".
+  if (tables) {
+    const seen = new Set();
+    for (const block of features.split(/\n(?=\* )/)) {
+      if (!/mastery propert/i.test(block)) continue;
+      const head = (/^\*?\s*([^•\n]+?)\s*•/.exec(block.trim()) || [])[1] || 'Weapon Mastery';
+      for (const m of block.matchAll(/^\s*\|\s*([^|(\n•]+?)\s*\(([A-Za-z]+)\)\s*•/gm)) {
+        const w = tables.weapons.get(fold(m[1])) || [...tables.weapons.values()].find((x) => fold(x.name) === fold(m[1]));
+        if (!w || seen.has(fold(w.name))) continue;
+        seen.add(fold(w.name));
+        c.custom.features.push({ name: w.name, text: `Mastery: ${w.mastery || m[2]}`, group: /mastery/i.test(head) ? head : `Weapon Mastery (${head})`, origin: c.feats.some((x) => fold(x.name) === fold(head)) ? 'feat' : 'class' });
+      }
+    }
+  }
+
   // Spells: class spells prepared for their class; spells from an item, the species or a feat always prepared, from that source.
   const items = new Set(c.inventory.map((x) => fold(x.name)));
   const classOf = (src) => c.levels.find((l) => fold(l.cls) === fold(src))?.cls || null;
@@ -356,8 +371,40 @@ export function fromDdb(f, lib = null) {
   ].filter(Boolean);
   c.custom.notes = [`Imported from D&D Beyond${f['EXPERIENCE POINTS'] ? ` (${tidy(f['EXPERIENCE POINTS']).replace(/[()]/g, '')})` : ''}.`, ...extra].join('\n');
 
+  // Things the sheet doesn't apply by itself: listed so they get sorted.
+  if (f.Defenses && tidy(f.Defenses)) notes.push(`Defences on D&D Beyond: ${tidy(f.Defenses)}. The sheet has no box for these (copied to Notes): check your features cover them.`);
+  if (f.SaveModifiers && tidy(f.SaveModifiers)) notes.push(`Saving throw modifiers on D&D Beyond: ${tidy(f.SaveModifiers).replace(/\s*\n\s*/g, ' ')} (the PDF may cut this short). Bonuses from items are worked out by the sheet; advantage from a trait is in its text only.`);
+  const guessed = (c.trackers || []).filter((t) => /from D&D Beyond/.test(t.note || '')).map((t) => t.label.replace(/: charges$/, ''));
+  if (guessed.length) notes.push(`Charges taken from D&D Beyond, recharge set to dawn as a guess: ${guessed.join(', ')}. Check each item's rules.`);
+  const masteries = c.custom.features.filter((x) => /weapon mastery/i.test(x.group || ''));
+  if (masteries.length) notes.push(`Weapon mastery picks brought across: ${masteries.map((x) => x.name).join(', ')}.`);
+  else if (/mastery propert/i.test(features)) notes.push('Weapon mastery: your feature or feat gives it, but no weapon pick was found in the PDF. Choose it on Features.');
+
+  // Every number D&D Beyond prints, checked against what this sheet works out from your database.
+  if (lib) {
+    const d = derive(c, lib), diff = [];
+    const v = (k) => { const key = Object.keys(f).find((x) => x.trim() === k); return key ? num(f[key]) : null; };
+    const cmp = (label, theirs, ours, signed = true) => { if (theirs == null || ours == null || theirs === ours) return; const fm = (n) => (signed && n >= 0 ? '+' : '') + n; diff.push(`${label} ${fm(ours)} here, ${fm(theirs)} on D&D Beyond`); };
+    cmp('Proficiency bonus', v('ProfBonus'), d.pb);
+    cmp('Initiative', v('Init'), d.initiative);
+    cmp('Speed', v('Speed'), d.speed, false);
+    const FULL = { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' };
+    for (const a of ABIL) cmp(`${FULL[a]} save`, v(`ST ${FULL[a]}`), d.saves?.[a]?.bonus);
+    const SKILL_BOX = { 'Animal Handling': 'Animal', 'Sleight of Hand': 'SleightofHand' };
+    for (const n of Object.keys(SKILLS)) { cmp(n, v(SKILL_BOX[n] || n.replace(/\s+/g, '')), d.skills?.[n]?.bonus); }
+    [['Perception', 'Passive1'], ['Insight', 'Passive2'], ['Investigation', 'Passive3']].forEach(([n, k]) => cmp(`Passive ${n}`, v(k), d.passives?.[n], false));
+    for (let i = 0; f[`spellCastingClass${i}`] !== undefined; i++) {
+      const cls = tidy(f[`spellCastingClass${i}`]), cs = (d.casting || []).find((x) => fold(x.cls) === fold(cls));
+      if (!cs) { if (cls) diff.push(`${cls} spellcasting isn't worked out by this sheet`); continue; }
+      cmp(`${cls} spell save DC`, num(f[`spellSaveDC${i}`]), cs.dc, false);
+      cmp(`${cls} spell attack`, num(f[`spellAtkBonus${i}`]), cs.attack);
+    }
+    if (diff.length) notes.push(`Different from D&D Beyond (the sheet's own numbers are used; check why): ${diff.join('; ')}.`);
+  }
+
   c.legacy = { from: 'ddb', fields: f };
   c.migrationNotes = notes;
+  c.importCheck = { from: 'D&D Beyond', at: new Date().toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })) };
   return { character: c, notes };
 }
 

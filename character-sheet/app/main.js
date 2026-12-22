@@ -371,7 +371,7 @@ function render() {
   const kept = [...document.querySelectorAll('#main > .col')].map((x) => [x.classList[1], x.scrollTop, [...x.querySelectorAll('.ar-scroll, .sp-group')].map((h) => h.scrollLeft)]);
   const sameTab = state.lastTab === tab; state.lastTab = tab;
   $('#main').innerHTML = `
-    <section class="col c-stats ${tab === 'stats' ? 'on' : ''}">${statsHtml()}<div class="split" data-split="stats" title="Drag to resize · double-click to reset"></div></section>
+    <section class="col c-stats ${tab === 'stats' ? 'on' : ''}">${!isWider() ? importBarHtml() : ''}${statsHtml()}<div class="split" data-split="stats" title="Drag to resize · double-click to reset"></div></section>
     <section class="col c-main ${tab !== 'stats' ? 'on' : ''}">${bannersHtml()}${centre ? centre() : ''}</section>
     <section class="col c-trackers">${isWider() ? `<div class="split" data-split="trk" title="Drag to resize · double-click to reset"></div>${sideOn() ? '<div id="sideSlot"></div>' : ''}${trackersHtml()}` : ''}</section>`;
   document.body.dataset.tab = tab;
@@ -1130,6 +1130,24 @@ function toggleColumn(k) {
 }
 
 /* ----- banners over the middle column ----- */
+/** After an import (D&D Beyond, the old sheet): what didn't come across cleanly, kept on the character until each is ticked off. */
+function importBarHtml() {
+  const ic = state.char?.importCheck; if (!ic?.items?.length) return '';
+  const open = ic.items.filter((x) => !x.done).length; if (!open) return '';
+  return `<button class="banner warn ic-bar" data-act="importCheck">⚠ <b>Import check</b>: ${open} of ${ic.items.length} thing${ic.items.length === 1 ? '' : 's'} from ${esc(ic.from)} to sort · <u>Open</u></button>`;
+}
+async function importCheckDialog() {
+  const ic = state.char?.importCheck; if (!ic?.items?.length) return;
+  const list = () => ic.items.map((x, i) => `<label class="ic-item${x.done ? ' done' : ''}"><input type="checkbox" data-ic="${i}" ${x.done ? 'checked' : ''}><span>${esc(x.text)}</span></label>`).join('');
+  await ask('Import check', `<p class="small muted">From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ''}. What didn't come across cleanly: sort each on the sheet, then tick it off. This list stays on the character (Notes tab).</p><div class="ic-list">${list()}</div>`,
+    [{ label: 'Done', value: true, kind: 'primary' }], {
+      onBody: (ev) => {
+        const b = ev.target.closest('[data-ic]'); if (!b) return;
+        const c = structuredClone(state.char); c.importCheck.items[+b.dataset.ic].done = b.checked;
+        state.char = c; persist(); b.closest('.ic-item').classList.toggle('done', b.checked);
+      } });
+  render();
+}
 function bannersHtml() {
   const missing = D.missing.length ? `<div class="banner">Not in your database yet, so not counted: ${D.missing.map((m) => `<b>${esc(m.name)}</b> (${esc(m.type)})`).join(', ')}.</div>` : '';
   const hpCheck = D.hpCheck ? `<div class="banner">Your classes are all in the database now. HP maximum: the old sheet said <b>${D.hpCheck.oldSheet}</b>, the 2024 average works out at <b>${D.hpCheck.calculated}</b>.
@@ -1138,7 +1156,7 @@ function bannersHtml() {
   // What's missing from the database matters on Features (where those features would show), not on every page.
   // Death saves: the Stats column has them on top; this is for the pages where that column isn't showing.
   const ds = !isWider() || hiddenCols().has('stats') ? deathSavesHtml() : '';
-  return ds + (state.tab === 'features' ? pendingCardHtml() + missing : pendingBarHtml()) + hpCheck;
+  return importBarHtml() + ds + (state.tab === 'features' ? pendingCardHtml() + missing : pendingBarHtml()) + hpCheck;
 }
 /** How many choices are waiting (grouped as the Choices card shows them). */
 function pendingCount() {
@@ -2406,7 +2424,8 @@ function featuresHtml() {
 /* ----- notes ----- */
 function notesHtml() {
   const c = state.char;
-  return `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes are in Quick stats → Adjustments.</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || '')}</textarea></div>`;
+  const ic = c.importCheck?.items?.length ? `<div class="card ic-card"><h3>Import check</h3><p class="small">From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ''}: ${c.importCheck.items.filter((x) => x.done).length} of ${c.importCheck.items.length} sorted. <button class="sm" data-act="importCheck">Open the list</button></p></div>` : '';
+  return ic + `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes are in Quick stats → Adjustments.</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || '')}</textarea></div>`;
 }
 
 /* ----- nothing loaded yet ----- */
@@ -2564,6 +2583,7 @@ async function onClick(ev) {
     case 'piWho': return partyWhoDialog(el.dataset.id);
     case 'piEdit': return partyEditDialog(el.dataset.id);
     case 'piTake': return partyTake(el.dataset.id);
+    case 'importCheck': return importCheckDialog();
     case 'piSettle': return saveParty(PI.settleClash(state.party, el.dataset.id, state.char?.name || ''));
     case 'itParty': return itemToParty(el.dataset.id);
     case 'piRemove': { const it = PI.liveItems(state.party).find((x) => x.id === el.dataset.id); if (it && await ask('Remove from the party inventory', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''} for everyone?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await saveParty(PI.removePartyItem(state.party, it.id, state.char?.name || '')); return; }
@@ -5912,6 +5932,7 @@ async function importCharacter() {
   let last = null;
   for (const raw of picks) {
     const c = parsed.kind === 'old' ? migrateOldCharacter(raw, parsed.db, state.lib) : raw;
+    if (parsed.kind === 'old' && c.migrationNotes?.length && !c.importCheck) c.importCheck = { from: 'the old sheet', at: new Date().toISOString().slice(0, 10), items: c.migrationNotes.map((text) => ({ text, done: false })) };
     const existing = state.chars.find((x) => x.id === c.id);
     if (existing && !(await ask('Replace?', parsed.kind === 'export'
       ? `<p>${esc(c.name)} is already on this device. Replace it with the version your DM sent? If you've played since, choose <b>Keep mine</b>: the DM's library is added either way. The current one is kept in History.</p>`
@@ -5919,7 +5940,7 @@ async function importCharacter() {
     if (existing) await Store.snapshot(existing, 'Before import');
     state.char = c; await persist({ keepTime: parsed.kind === 'export' }); await Store.snapshot(c, 'Imported from ' + f.name); markBackedUp(state.char); renderSaveState();
     last = c;
-    if (parsed.kind === 'old' && c.migrationNotes?.length) toast(`${c.name}: ${c.migrationNotes.join(' ')}`, 'warn', 9000);
+    if (parsed.kind === 'old' && c.migrationNotes?.length) toast(`${esc(c.name)}: ${c.migrationNotes.length} thing${c.migrationNotes.length === 1 ? '' : 's'} to check: see Import check.`, 'warn', 7000);
   }
   if (last) {
     state.tab = 'features'; $('#main').style.display = ''; render(); toast(`Imported ${picks.length} character${picks.length === 1 ? '' : 's'}`);
@@ -5946,6 +5967,7 @@ async function importDdbPdf(f) {
   state.tab = 'stats'; $('#main').style.display = ''; render();
   await ask(`${c.name} imported`, `<p>From D&D Beyond: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / '))}, ${esc(c.species || '')}. Check these:</p>
     <ul class="small">${notes.map((n) => `<li>${esc(n)}</li>`).join('') || '<li>Nothing: everything matched your database.</li>'}</ul>
+    <p class="small">This list stays on ${esc(c.name)}: the <b>Import check</b> bar (every page) and the Notes tab, to tick off as you sort each one.</p>
     <p class="small muted">Your feats, items and spells came across with where they're from. The numbers are worked out by this sheet from your database; anything that differs from D&D Beyond is listed above.</p>`, [{ label: 'OK', value: true, kind: 'primary' }]);
   if (syncOn()) runSync();
 }

@@ -88,4 +88,19 @@ test('D&D Beyond PDF: a character with its class, scores, skills, items and spel
   const wand = c.inventory.find((x) => x.name === 'Wand of Tests');                // its charges counted, from "(3/3)"
   assert.equal(c.trackers.find((t) => t.key === wand.chargesKey).max, 3);
   assert.ok(notes.some((n) => /Custom Background/.test(n)));
+  // Every challenge is kept on the character, to tick off.
+  assert.equal(c.importCheck.from, 'D&D Beyond');
+  assert.deepEqual(c.importCheck.items.map((x) => x.text), notes);
+  assert.ok(c.importCheck.items.every((x) => x.done === false));
+});
+
+test('D&D Beyond PDF: numbers that differ from the sheet are listed', () => {
+  const f = { CharacterName: 'Vell', 'CLASS  LEVEL': 'Singer 3', RACE: 'Stoutfolk', STR: '8', DEX: '14', CON: '12', INT: '10', WIS: '10', CHA: '17',
+    ProfBonus: '+3', Init: '+2', 'Stealth ': '+5', Passive1: '11', spellCastingClass0: 'Singer', spellSaveDC0: '14', spellAtkBonus0: '+5' };
+  const { notes } = fromDdb(f, lib);
+  const n = notes.find((x) => /^Different from D&D Beyond/.test(x)) || '';
+  assert.match(n, /Proficiency bonus \+2 here, \+3 on D&D Beyond/);
+  assert.match(n, /Stealth \+3 here, \+5 on D&D Beyond/);
+  assert.match(n, /Singer spell save DC 13 here, 14 on D&D Beyond/);
+  assert.doesNotMatch(n, /Initiative|Passive Perception|spell attack/);   // those agree
 });

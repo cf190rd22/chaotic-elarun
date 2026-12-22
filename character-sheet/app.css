@@ -1919,3 +1919,9 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .box.dcg-1, .box.dcg-2, .box.dcg-3 { color: var(--dcc) !important; border-color: color-mix(in srgb, var(--dcc) 55%, transparent) !important; background: color-mix(in srgb, var(--dcc) 12%, transparent) !important; }
 .dcl.dcg-1, .dcl.dcg-2, .dcl.dcg-3, .v.dcg-1, .v.dcg-2, .v.dcg-3, .cm-who.dcg-1 b, .cm-who.dcg-2 b, .cm-who.dcg-3 b { color: var(--dcc) !important; }
 .dc.dcg-1, .dc.dcg-2, .dc.dcg-3, .hit.dcg-1, .hit.dcg-2, .hit.dcg-3 { color: var(--dcc) !important; border-color: color-mix(in srgb, var(--dcc) 55%, transparent) !important; }
+/* Import check: what an import couldn't bring across cleanly, to tick off. */
+.banner.ic-bar { display: block; width: 100%; text-align: left; cursor: pointer; font: inherit; }
+.ic-list { display: grid; gap: 6px; }
+.ic-item { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; line-height: 1.4; }
+.ic-item input { margin-top: 3px; }
+.ic-item.done span { opacity: .55; text-decoration: line-through; }

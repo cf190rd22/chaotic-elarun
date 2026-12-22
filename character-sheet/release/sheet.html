@@ -1939,6 +1939,30 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .ic-item { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; line-height: 1.4; }
 .ic-item input { margin-top: 3px; }
 .ic-item.done span { opacity: .55; text-decoration: line-through; }
+.ic-sec { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--border); display: grid; gap: 6px; }
+.ic-sec h4 { margin: 0 0 2px; display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+.ic-sec > p.small { margin: 0 0 4px; }
+.ic-n { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #f0b45a; color: #1b1406; font-size: .8rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.ic-n.ok { background: #3fae6a; color: #fff; }
+.ic-ok { margin: 0; color: #5fcf8a; font-size: .9rem; }
+.ic-done { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: rgba(63,174,106,.15); color: #5fcf8a; font-weight: 600; }
+.ic-intro { margin-top: 0; }
+.ic-m { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+.ic-m.open { border-color: #f0b45a; }
+.ic-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ic-line .grow { flex: 1 1 60%; min-width: 0; }
+.ic-line .grow + .sm { margin-left: auto; }
+@media (max-width: 600px) { .ic-line .grow { flex-basis: 100%; } }
+.ic-sum { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }
+.ic-chip { padding: 4px 10px; border-radius: 14px; font: inherit; font-size: .9rem; border: 1px solid #f0b45a; background: rgba(240,180,90,.12); }
+.ic-chip.ok { border-color: #3fae6a; background: rgba(63,174,106,.12); color: #5fcf8a; }
+.ic-kind { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); opacity: .8; }
+.ic-find { margin-top: 8px; display: grid; gap: 6px; }
+.ic-q { width: 100%; }
+.ic-res { display: grid; gap: 4px; max-height: 280px; overflow: auto; }
+.ic-pick { text-align: left; display: block; width: 100%; padding: 6px 8px; font: inherit; }
+.ic-pick small { display: block; opacity: .7; }
+.ic-base { gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 8px; border-radius: 6px; background: rgba(240,180,90,.12); }
 /* Saving throw notes (Advantage to end Charmed, +1 on saves) and Defences, each with its reason. */
 .sv-notes { display: grid; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .sv-n { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; font-size: 13.5px; line-height: 1.35; }
@@ -2123,8 +2147,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
   }
   var LEAD_SMALL = new Set("a an and as at by for from in into of on or the to vs with between through against without within per over under upon via about after before across among than".split(" "));
   function isTitleCaseName(name) {
-    const words = name.replace(/\([^)]*\)/g, " ").split(/\s+/).filter(Boolean);
-    return words.length > 0 && words.every((w, i) => /^[A-Z0-9'’"]/.test(w) || i > 0 && LEAD_SMALL.has(w.toLowerCase()));
+    const words2 = name.replace(/\([^)]*\)/g, " ").split(/\s+/).filter(Boolean);
+    return words2.length > 0 && words2.every((w, i) => /^[A-Z0-9'’"]/.test(w) || i > 0 && LEAD_SMALL.has(w.toLowerCase()));
   }
   var reLead = /^([A-Z0-9][^.!?]{0,60}?(?:\([^)]{0,60}\))?)\.\s+(\S.*)$/;
   function leadIn(line) {
@@ -2462,8 +2486,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
     if (a) return a;
     const m = /^([A-Z][^.!?()]{0,40}?)\s*(\([^()]{0,80}\))\.\s+(\S.*)$/.exec(line);
     if (!m || m[1].split(/\s+/).length > 6 || !/^[A-Z]/.test(m[1])) return null;
-    const words = m[1].split(/\s+/);
-    return words.every((w, i) => /^[A-Z0-9'’]/.test(w) || i > 0 && /^(of|the|and|or|a|an|to|in|on|with)$/.test(w)) ? { name: `${m[1]} ${m[2]}`, text: m[3] } : null;
+    const words2 = m[1].split(/\s+/);
+    return words2.every((w, i) => /^[A-Z0-9'’]/.test(w) || i > 0 && /^(of|the|and|or|a|an|to|in|on|with)$/.test(w)) ? { name: `${m[1]} ${m[2]}`, text: m[3] } : null;
   }
   var num = (s) => {
     const m = /[+−–-]?\s*\d+/.exec(String(s ?? ""));
@@ -3404,10 +3428,10 @@ table.ct tr.ct-read td > b { display: inline-block; }
   function toggleCondition(c, name) {
     const next = clone2(c), p = play(next);
     const list = p.conditions || [];
-    const has = list.some((x) => (typeof x === "string" ? x : x.name) === name);
-    p.conditions = has ? list.filter((x) => (typeof x === "string" ? x : x.name) !== name) : [...list, name];
+    const has2 = list.some((x) => (typeof x === "string" ? x : x.name) === name);
+    p.conditions = has2 ? list.filter((x) => (typeof x === "string" ? x : x.name) !== name) : [...list, name];
     const events = [];
-    if (!has) {
+    if (!has2) {
       if (name === "Unconscious" && !p.conditions.some((x) => (typeof x === "string" ? x : x.name) === "Prone")) p.conditions.push("Prone");
       if (["Incapacitated", "Paralyzed", "Petrified", "Stunned", "Unconscious"].includes(name) && p.concentration) {
         events.push({ type: "concentrationEnded", spell: p.concentration.spell, reason: name });
@@ -4516,8 +4540,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
     const full = key(name);
     const n2 = key(String(name || "").replace(/\s*\([^)]*\)\s*$/, "").replace(/\s*,?\s*\+\d\s*$/, "").replace(/^\+\d\s+/, ""));
     if (!n2) return null;
-    const words = n2.split(" ");
-    const last = words[words.length - 1], rest = words.slice(0, -1).join(" ");
+    const words2 = n2.split(" ");
+    const last = words2[words2.length - 1], rest = words2.slice(0, -1).join(" ");
     const tries = [
       full,
       n2,
@@ -4528,9 +4552,9 @@ table.ct tr.ct-read td > b { display: inline-block; }
       n2.replace(/ armor$/, ""),
       rest ? `${last} ${rest}` : null,
       rest ? `${PLURAL(last)} ${rest}` : null,
-      rest ? `${rest.split(" ").slice(1).join(" ")} ${words[0]}`.trim() : null,
-      words.length > 1 ? `${words.slice(1).join(" ")} ${words[0]}` : null,
-      words.length > 1 ? `${PLURAL(words.slice(1).join(" "))} ${words[0]}` : null
+      rest ? `${rest.split(" ").slice(1).join(" ")} ${words2[0]}`.trim() : null,
+      words2.length > 1 ? `${words2.slice(1).join(" ")} ${words2[0]}` : null,
+      words2.length > 1 ? `${PLURAL(words2.slice(1).join(" "))} ${words2[0]}` : null
     ].filter(Boolean);
     for (const t of tries) for (const m of [tables.weapons, tables.armor, tables.gear, tables.tools]) if (m.has(t)) return m.get(t);
     return null;
@@ -4798,7 +4822,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
   }
   function weaponAttacks(c, lib, ctx) {
     const { mods, pb, d20: d202 = 0, resolved, featureTexts = [], featNames = [], proficiencies = {}, masteries = [], martialArtsDie = null, adj = {} } = ctx;
-    const has = (n2) => featNames.some((x) => fold(x) === fold(n2));
+    const has2 = (n2) => featNames.some((x) => fold(x) === fold(n2));
     const monk = featureTexts.some((t) => /^martial arts$/i.test(t.name));
     const out = [];
     const shieldOn = resolved.some((r) => r.kind === "shield" && r.item.equipped);
@@ -4809,15 +4833,15 @@ table.ct tr.ct-read td > b { display: inline-block; }
       let ab3 = w.ranged ? "DEX" : "STR";
       if (w.finesse || monkWeapon) ab3 = mods.DEX > mods.STR ? "DEX" : "STR";
       const prof = r.item.proficient === true || r.item.proficient === false ? r.item.proficient : weaponProficient(proficiencies.weapons, w);
-      const archery = w.ranged && has("Archery") ? 2 : 0;
+      const archery = w.ranged && has2("Archery") ? 2 : 0;
       const by = (g) => (+(adj[g] || {})[ab3] || 0) + (+(adj[g] || {})[w.ranged ? "ranged" : "melee"] || 0);
       const attack = mods[ab3] + (prof ? pb : 0) + r.bonus + archery + d202 + (+adj.attack || 0) + by("attackBy");
       let dice = w.damage;
       if (monkWeapon && martialArtsDie && dieSize(martialArtsDie) > dieSize(dice)) dice = "1" + martialArtsDie.replace(/^1?/, "").toLowerCase().replace(/^d/, "d");
-      const flat = mods[ab3] + r.bonus + (+adj.damage || 0) + by("damageBy") + (w.thrown && has("Thrown Weapon Fighting") ? 2 : 0);
+      const flat = mods[ab3] + r.bonus + (+adj.damage || 0) + by("damageBy") + (w.thrown && has2("Thrown Weapon Fighting") ? 2 : 0);
       const extras = [];
-      if (!w.ranged && !w.twoHanded && has("Dueling")) extras.push("+2 damage with Dueling when it\u2019s your only weapon");
-      if (has("Great Weapon Fighting") && !w.ranged && (w.twoHanded || w.versatile)) extras.push("Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)");
+      if (!w.ranged && !w.twoHanded && has2("Dueling")) extras.push("+2 damage with Dueling when it\u2019s your only weapon");
+      if (has2("Great Weapon Fighting") && !w.ranged && (w.twoHanded || w.versatile)) extras.push("Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)");
       const grip = w.versatile ? r.item.grip === "one" || r.item.grip === "two" ? r.item.grip : shieldOn ? "one" : "two" : w.twoHanded ? "two" : null;
       if (w.versatile && grip === "two" && dieSize(w.versatile) >= dieSize(dice)) dice = w.versatile;
       if (grip === "two" && shieldOn) extras.push("Held in two hands: you can\u2019t use your Shield with it");
@@ -5186,34 +5210,34 @@ table.ct tr.ct-read td > b { display: inline-block; }
       atk.push(["dis", why]);
       notes.push(`Untrained with ${armour.untrained}: Disadvantage on Strength and Dexterity tests and attacks, and you can\u2019t cast spells.`);
     }
-    const has = (n2) => conds.has(n2);
-    if (has("Blinded")) {
+    const has2 = (n2) => conds.has(n2);
+    if (has2("Blinded")) {
       atk.push(["dis", "Blinded"]);
       notes.push("Blinded: attacks against you have Advantage; you fail checks that need sight.");
     }
-    for (const n2 of ["Frightened", "Poisoned"]) if (has(n2)) {
+    for (const n2 of ["Frightened", "Poisoned"]) if (has2(n2)) {
       atk.push(["dis", n2]);
       for (const sk of ALL_SKILLS) mark("skill:" + sk, "dis", n2);
       for (const ab3 of ["STR", "DEX", "CON", "INT", "WIS", "CHA"]) mark("check:" + ab3, "dis", n2);
     }
-    if (has("Frightened")) notes.push("Frightened: Disadvantage only while the source is in sight; you can\u2019t move closer to it.");
-    if (has("Prone")) {
+    if (has2("Frightened")) notes.push("Frightened: Disadvantage only while the source is in sight; you can\u2019t move closer to it.");
+    if (has2("Prone")) {
       atk.push(["dis", "Prone"]);
       notes.push("Prone: attacks within 5 ft against you have Advantage, from farther away Disadvantage. Standing up costs half your Speed.");
     }
-    if (has("Restrained")) {
+    if (has2("Restrained")) {
       atk.push(["dis", "Restrained"]);
       mark("save:DEX", "dis", "Restrained");
       notes.push("Restrained: attacks against you have Advantage.");
     }
-    if (has("Grappled")) notes.push("Grappled: Disadvantage on attacks against anyone but the grappler.");
-    if (has("Invisible")) {
+    if (has2("Grappled")) notes.push("Grappled: Disadvantage on attacks against anyone but the grappler.");
+    if (has2("Invisible")) {
       atk.push(["adv", "Invisible"]);
       init.push(["adv", "Invisible"]);
       notes.push("Invisible: attacks against you have Disadvantage.");
     }
-    if (has("Charmed")) notes.push("Charmed: you can\u2019t attack the charmer, and it has Advantage on social checks with you.");
-    if (has("Deafened")) notes.push("Deafened: you fail checks that need hearing.");
+    if (has2("Charmed")) notes.push("Charmed: you can\u2019t attack the charmer, and it has Advantage on social checks with you.");
+    if (has2("Deafened")) notes.push("Deafened: you fail checks that need hearing.");
     for (const { target, x, why, only } of extra) {
       const [t, a] = String(target).split(":");
       if (t === "check" && a) notes.push(`${why}: ${x === "adv" ? "Advantage" : "Disadvantage"} on ${ABILITY_NAMES_LONG[a] || a} checks.`);
@@ -5241,17 +5265,17 @@ table.ct tr.ct-read td > b { display: inline-block; }
         if (a === "DEX") init.push([x, why]);
       }
     }
-    const incap = INCAP.filter(has);
+    const incap = INCAP.filter(has2);
     if (incap.length) {
       init.push(["dis", incap[0]]);
       notes.push(`${incap.join(", ")}: no actions, Bonus Actions or Reactions; Concentration ends; you can\u2019t speak.`);
     }
-    for (const n2 of ["Paralyzed", "Petrified", "Stunned", "Unconscious"]) if (has(n2)) {
+    for (const n2 of ["Paralyzed", "Petrified", "Stunned", "Unconscious"]) if (has2(n2)) {
       mark("save:STR", "fail", n2);
       mark("save:DEX", "fail", n2);
     }
-    if (["Paralyzed", "Petrified", "Stunned", "Unconscious"].some(has)) notes.push("Attacks against you have Advantage" + (["Paralyzed", "Unconscious"].some(has) ? "; a hit from within 5 ft is a Critical Hit." : "."));
-    const speedZero = ["Grappled", "Restrained", "Paralyzed", "Petrified", "Unconscious"].filter(has);
+    if (["Paralyzed", "Petrified", "Stunned", "Unconscious"].some(has2)) notes.push("Attacks against you have Advantage" + (["Paralyzed", "Unconscious"].some(has2) ? "; a hit from within 5 ft is a Critical Hit." : "."));
+    const speedZero = ["Grappled", "Restrained", "Paralyzed", "Petrified", "Unconscious"].filter(has2);
     if (speedZero.length) notes.push(`Speed 0 (${speedZero.join(", ")}).`);
     const net = netAd;
     return { marks, notes, attack: net(atk), attackLists: { all: atk, by: atkBy }, spellAttack: net([...atk, ...spAtk]), spellAttackBy: Object.fromEntries(Object.entries(spAtkBy).map(([k, l]) => [k, net([...atk, ...spAtk, ...l])])), conc: net(conc), init: net(init), speedZero: speedZero.length > 0, cantCast: !!armour.untrained, incapacitated: incap.length > 0 };
@@ -5356,7 +5380,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
   var COINS = ["pp", "gp", "ep", "sp", "cp"];
   function makeItem(fields) {
     const it = { id: newId3(), name: String(fields.name || "Item").trim(), qty: Math.max(1, +fields.qty || 1), equipped: !!fields.equipped, attuned: !!fields.attuned };
-    for (const k of ["entry", "base", "bonus", "weight", "notes", "desc", "proficient", "mastery", "grip", "attune", "custom", "from", "origin", "levelIndex", "pack", "chargesKey"]) if (fields[k] !== void 0 && fields[k] !== null && fields[k] !== "") it[k] = fields[k];
+    for (const k of ["entry", "base", "bonus", "weight", "notes", "desc", "proficient", "mastery", "grip", "attune", "custom", "from", "origin", "levelIndex", "pack", "chargesKey", "ownOk"]) if (fields[k] !== void 0 && fields[k] !== null && fields[k] !== "") it[k] = fields[k];
     return it;
   }
   function chargesTracker(it, magic) {
@@ -5575,27 +5599,31 @@ table.ct tr.ct-read td > b { display: inline-block; }
   function relinkToLibrary(c, lib) {
     if (!c || !lib) return { character: c, matched: [] };
     const tables = equipmentTables(lib);
-    const next = JSON.parse(JSON.stringify(c)), matched = [];
+    const next = JSON.parse(JSON.stringify(c)), matched = [], recs = [];
     for (const it of next.inventory || []) {
-      if (!it.custom) continue;
+      if (!it.custom || it.noAuto || it.ownOk) continue;
       const m = matchItem(lib, it.name, tables);
       if (!m) continue;
       delete it.custom;
       if (m.entry && m.entry !== it.name) it.entry = m.entry;
       if (m.base && fold(m.base) !== fold(it.name)) it.base = m.base;
       matched.push(`${it.name}${m.entry && m.entry !== it.name ? ` \u2192 ${m.entry}` : m.base && fold(m.base) !== fold(it.name) ? ` \u2192 ${m.base}` : ""}${m.entry && m.base ? ` (${m.base})` : ""}`);
+      const rec = { kind: "item", ref: it.id, from: it.name, to: m.entry || m.base || it.name, ...m.entry && m.base ? { base: m.base } : {}, how: m.how, ok: false };
       if (!it.chargesKey) {
         const tr = chargesTracker(it, resolveItem(lib, tables, it).magic);
         if (tr) {
           next.trackers = [...next.trackers || [], tr];
           it.chargesKey = tr.key;
+          rec.tracker = tr.key;
         }
       }
+      recs.push(rec);
     }
     for (const s of next.spells || []) {
       if (!s.data) continue;
       const e = lib.find("spell", s.name);
       if (!e) continue;
+      recs.push({ kind: "spell", from: s.name, to: e.name, data: s.data, how: "name", ok: false });
       delete s.data;
       if (e.name !== s.name) s.name = e.name;
       matched.push(`${s.name} (spell)`);
@@ -5605,9 +5633,19 @@ table.ct tr.ct-read td > b { display: inline-block; }
     if (bge) {
       next.background = bge.name;
       matched.push(`${bge.name} (background)`);
+      recs.push({ kind: "background", from: bg, to: bge.name, how: "name", ok: false });
+    }
+    for (const f of next.feats || []) {
+      if (f.ownOk || lib.find("feat", f.name)?.name === f.name) continue;
+      const e = lib.find("feat", f.name);
+      if (!e) continue;
+      recs.push({ kind: "feat", from: f.name, to: e.name, how: "name", ok: false });
+      matched.push(`${e.name} (feat)`);
+      f.name = e.name;
     }
     if (!matched.length) return { character: c, matched };
-    if (next.importCheck?.items) next.importCheck.items.push({ text: `Matched to your database when the library updated: ${matched.join(", ")}. Check each is the right one.`, done: false });
+    next.importCheck = next.importCheck || { from: "a library update", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), items: [] };
+    next.importCheck.matches = [...next.importCheck.matches || [], ...recs];
     return { character: next, matched };
   }
 
@@ -6044,7 +6082,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     const se = subName ? resolve(c, lib, "subclass", subName).entry : null;
     const out = [];
     const base = { levelIndex: i, cls, classLevel: lvl };
-    const has = (kind, extra = () => true) => out.some((p) => p.kind === kind && extra(p));
+    const has2 = (kind, extra = () => true) => out.some((p) => p.kind === kind && extra(p));
     const feats = levelFeatures(c, lib, i);
     for (const f of feats) {
       const n2 = bare(f.name);
@@ -6088,10 +6126,10 @@ table.ct tr.ct-read td > b { display: inline-block; }
     for (const { it, entry } of owned) {
       for (const x of laterChoices(it.text, lvl)) {
         if (x.kind === "expertise") {
-          if (!has("expertise")) out.push({ ...base, kind: "expertise", title: "Expertise", feature: it.name, text: it.text, count: x.count });
+          if (!has2("expertise")) out.push({ ...base, kind: "expertise", title: "Expertise", feature: it.name, text: it.text, count: x.count });
           continue;
         }
-        if (has("choice", (p) => fold(p.what) === fold(x.what))) continue;
+        if (has2("choice", (p) => fold(p.what) === fold(x.what))) continue;
         const opts = optionsFor(entry, x.what);
         out.push({ ...base, kind: "choice", title: `${it.name}: ${x.count} more ${x.what}`, feature: it.name, text: it.text, count: x.count, what: x.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
       }
@@ -7094,6 +7132,181 @@ table.ct tr.ct-read td > b { display: inline-block; }
     return next;
   }
 
+  // lib/matching.js
+  var clone7 = (x) => JSON.parse(JSON.stringify(x));
+  var has = (lib, type, name) => !!(lib && name && lib.find(type, name));
+  var LABEL = { item: "Item", spell: "Spell", feat: "Feat", background: "Background" };
+  function toMatch(c, lib) {
+    if (!c || !lib) return [];
+    const out = [];
+    (c.inventory || []).forEach((it) => {
+      if (it.custom && !it.ownOk) out.push({ kind: "item", ref: it.id, name: it.name });
+    });
+    (c.spells || []).forEach((s, i) => {
+      if (!s.ownOk && !has(lib, "spell", s.name) && (s.data || c.legacy)) out.push({ kind: "spell", ref: i, name: s.name });
+    });
+    (c.feats || []).forEach((f, i) => {
+      if (!f.ownOk && !has(lib, "feat", f.name)) out.push({ kind: "feat", ref: i, name: f.name });
+    });
+    const bg = !c.background && !c.legacy?.bgOk ? String(c.legacy?.fields?.BACKGROUND || "").trim() : "";
+    if (bg && !has(lib, "background", bg)) out.push({ kind: "background", ref: "bg", name: bg });
+    return out.map((x) => ({ ...x, label: LABEL[x.kind] }));
+  }
+  function toConfirm(c) {
+    return (c?.importCheck?.matches || []).map((m, index) => ({ ...m, index })).filter((m) => !m.ok);
+  }
+  function checkCounts(c, lib) {
+    const notes = (c?.importCheck?.items || []).filter((x) => !x.done).length;
+    return { match: toMatch(c, lib).length, confirm: toConfirm(c).length, notes };
+  }
+  var words = (s) => fold(s).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !["the", "and", "of", "with"].includes(w));
+  function candidates(lib, kind, query, { limit = 30 } = {}) {
+    if (!lib) return [];
+    const q = fold(String(query || "").trim()), qw = words(query);
+    const tables = kind === "item" ? equipmentTables(lib) : null;
+    const pool = /* @__PURE__ */ new Map();
+    const put = (name, sub, text, extra = {}) => {
+      const k = fold(name) + "|" + (extra.base || "");
+      if (!pool.has(k)) pool.set(k, { name, sub, text, ...extra });
+    };
+    if (kind === "item") {
+      for (const e of lib.all("item")) put(e.name, [e.fields?.Type, e.fields?.Rarity].filter(Boolean).join(" \xB7 "), e.text || "", { entry: true });
+      for (const [map, sub] of [[tables.weapons, "Weapon"], [tables.armor, "Armour"], [tables.gear, "Gear"], [tables.tools, "Tool"]]) for (const r of map.values()) put(r.name, sub, r.text || "", { gear: true });
+    } else for (const e of lib.all(kind)) put(e.name, [e.fields?.Level != null ? `Level ${e.fields.Level}` : "", e.fields?.Category, e.source].filter(Boolean).join(" \xB7 "), e.text || "");
+    const guess = kind === "item" ? matchItem(lib, query, tables) : null;
+    const scored = [];
+    for (const x of pool.values()) {
+      const n2 = fold(x.name);
+      let s = 0, why = "";
+      const esc2 = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const wordStart = q && new RegExp(`(^|[^a-z0-9])${esc2}`).test(n2), wholeInText = q.length >= 4 && new RegExp(`(^|[^a-z0-9])${esc2}($|[^a-z0-9])`).test(fold(x.text));
+      if (!q) s = 1;
+      else if (n2 === q) {
+        s = 100;
+        why = "same name";
+      } else if (n2.startsWith(q)) {
+        s = 85;
+        why = "name";
+      } else if (wordStart) {
+        s = 75;
+        why = "name";
+      } else if (q.includes(n2) && n2.length >= 4) {
+        s = 65;
+        why = "name";
+      } else {
+        const nw = words(x.name), both = qw.filter((w) => nw.some((v) => v === w || w.length > 4 && (v.startsWith(w) || w.startsWith(v)))).length;
+        if (both) {
+          s = 30 + both * 15;
+          why = "name";
+        }
+        if (wholeInText) {
+          s = Math.max(s, 50);
+          why = why || "named in its text";
+        } else if (!s && q.length >= 4 && n2.includes(q)) {
+          s = 20;
+          why = "name";
+        }
+      }
+      if (guess && fold(x.name) === fold(guess.entry || guess.base || "")) {
+        s = 120;
+        why = guess.base && guess.entry ? `on a ${guess.base}` : "best guess";
+      }
+      if (s) scored.push({ name: x.name, sub: x.sub, why, s, ...guess && fold(x.name) === fold(guess.entry || "") && guess.base ? { base: guess.base } : {} });
+    }
+    return scored.sort((a, b) => b.s - a.s || a.name.localeCompare(b.name)).slice(0, limit).map(({ s, ...x }) => x);
+  }
+  var findItem = (c, id) => (c.inventory || []).find((x) => x.id === id);
+  function applyMatch(c, lib, { kind, ref }, pick) {
+    const next = clone7(c);
+    if (kind === "item") {
+      const it = findItem(next, ref);
+      if (!it) return c;
+      const tables = equipmentTables(lib);
+      delete it.custom;
+      delete it.ownOk;
+      delete it.noAuto;
+      delete it.entry;
+      delete it.base;
+      if (lib.find("item", pick.name)) {
+        if (fold(pick.name) !== fold(it.name)) it.entry = lib.find("item", pick.name).name;
+        if (pick.base) it.base = pick.base;
+      } else {
+        const m = mundane(tables, pick.name);
+        if (m && fold(m.name) !== fold(it.name)) it.base = m.name;
+      }
+      if (!it.chargesKey) {
+        const tr = chargesTracker(it, resolveItem(lib, tables, it).magic);
+        if (tr) {
+          next.trackers = [...next.trackers || [], tr];
+          it.chargesKey = tr.key;
+        }
+      }
+    } else if (kind === "spell") {
+      const s = next.spells?.[ref];
+      if (!s) return c;
+      const e = lib.find("spell", pick.name);
+      s.name = e ? e.name : pick.name;
+      delete s.data;
+      delete s.ownOk;
+    } else if (kind === "feat") {
+      const f = next.feats?.[ref];
+      if (!f) return c;
+      f.name = lib.find("feat", pick.name)?.name || pick.name;
+      delete f.ownOk;
+    } else if (kind === "background") {
+      next.background = lib.find("background", pick.name)?.name || pick.name;
+    }
+    return next;
+  }
+  function keepOwn(c, { kind, ref }) {
+    const next = clone7(c);
+    if (kind === "item") {
+      const it = findItem(next, ref);
+      if (it) it.ownOk = true;
+    } else if (kind === "spell") {
+      if (next.spells?.[ref]) next.spells[ref].ownOk = true;
+    } else if (kind === "feat") {
+      if (next.feats?.[ref]) next.feats[ref].ownOk = true;
+    } else if (kind === "background") next.legacy = { ...next.legacy || {}, bgOk: true };
+    return next;
+  }
+  function confirmMatch(c, index) {
+    const next = clone7(c);
+    const m = next.importCheck?.matches?.[index];
+    if (m) m.ok = true;
+    return next;
+  }
+  function undoMatch(c, index) {
+    const next = clone7(c);
+    const m = next.importCheck?.matches?.[index];
+    if (!m) return c;
+    if (m.kind === "item") {
+      const it = findItem(next, m.ref);
+      if (it) {
+        delete it.entry;
+        delete it.base;
+        it.custom = true;
+        it.noAuto = true;
+        if (m.tracker && it.chargesKey === m.tracker) {
+          next.trackers = (next.trackers || []).filter((t) => t.key !== m.tracker);
+          delete it.chargesKey;
+        }
+      }
+    } else if (m.kind === "spell") {
+      const s = (next.spells || []).find((x) => x.name === m.to);
+      if (s) {
+        s.name = m.from;
+        if (m.data) s.data = m.data;
+      }
+    } else if (m.kind === "feat") {
+      const f = (next.feats || []).find((x) => x.name === m.to);
+      if (f) f.name = m.from;
+    } else if (m.kind === "background") next.background = null;
+    next.importCheck.matches.splice(index, 1);
+    return next;
+  }
+  var matchText = (m) => `${m.from}${m.to && fold(m.to) !== fold(m.from) ? ` \u2192 ${m.to}` : ""}${m.base && fold(m.base) !== fold(m.to || m.from) ? ` (${m.base})` : ""}`;
+
   // lib/export.js
   var EXPORT_FORMAT = "elarun-character-export";
   var PLAYER_TYPES2 = ["class", "subclass", "species", "background", "feat", "spell", "item"];
@@ -7475,9 +7688,9 @@ table.ct tr.ct-read td > b { display: inline-block; }
           return { action: "take", character: c, notes: [], st: { sha: cur.sha, savedAt: c.savedAt, hash: contentHash(c) } };
         }
       }
-      const words = r.action === "merge" ? "merged" : "saved";
+      const words2 = r.action === "merge" ? "merged" : "saved";
       try {
-        const sha = await gh.write(path, syncFile(r.character, device, summarise ? summarise(r.character) : null), cur ? cur.sha : null, `${r.character.name || "Character"}: ${words}${device ? ` on ${device}` : ""}`);
+        const sha = await gh.write(path, syncFile(r.character, device, summarise ? summarise(r.character) : null), cur ? cur.sha : null, `${r.character.name || "Character"}: ${words2}${device ? ` on ${device}` : ""}`);
         return { ...r, st: { sha, savedAt: r.character.savedAt, hash: contentHash(r.character) } };
       } catch (e) {
         if (e.message === "conflict" && attempt < 2) continue;
@@ -7635,18 +7848,18 @@ table.ct tr.ct-read td > b { display: inline-block; }
   }
 
   // lib/trackers.js
-  var clone7 = (o) => JSON.parse(JSON.stringify(o));
+  var clone8 = (o) => JSON.parse(JSON.stringify(o));
   var newKey = () => "tk-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   var ok2 = (character, events = []) => ({ character, events });
   function addTracker(c, t) {
-    const next = clone7(c);
+    const next = clone8(c);
     next.trackers = next.trackers || [];
     const tr = { key: newKey(), type: "boxes", max: 1, maxFormula: null, reset: "long", minLevel: null, maxLevel: null, levelFrom: null, category: null, custom: true, ...t };
     next.trackers.push(tr);
     return ok2(next, [{ type: "tracker-added", key: tr.key }]);
   }
   function editTracker(c, key2, patch) {
-    const next = clone7(c);
+    const next = clone8(c);
     const t = (next.trackers || []).find((x) => x.key === key2);
     if (!t) return ok2(c);
     Object.assign(t, patch);
@@ -7654,7 +7867,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     return ok2(next);
   }
   function deleteTracker(c, key2) {
-    const next = clone7(c);
+    const next = clone8(c);
     const t = (next.trackers || []).find((x) => x.key === key2);
     next.trackers = (next.trackers || []).filter((x) => x.key !== key2);
     if (t && !t.custom) next.trackerDismissed = [.../* @__PURE__ */ new Set([...next.trackerDismissed || [], key2])];
@@ -7662,7 +7875,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     return ok2(next);
   }
   function moveTracker(c, key2, dir) {
-    const next = clone7(c);
+    const next = clone8(c);
     const list = next.trackers || [];
     const i = list.findIndex((x) => x.key === key2);
     if (i < 0) return ok2(c);
@@ -7674,7 +7887,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     return ok2(next);
   }
   function placeTracker(c, key2, targetKey, after = false, category) {
-    const next = clone7(c);
+    const next = clone8(c);
     const list = next.trackers || [];
     const i = list.findIndex((x) => x.key === key2);
     if (i < 0 || key2 === targetKey) return ok2(c);
@@ -7691,7 +7904,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     return ok2(next);
   }
   function placeCategory(c, id, targetId, after = false) {
-    const next = clone7(c);
+    const next = clone8(c);
     const list = next.trackerCats || [];
     const i = list.findIndex((x) => String(x.id) === String(id));
     if (i < 0 || String(id) === String(targetId)) return ok2(c);
@@ -7709,19 +7922,19 @@ table.ct tr.ct-read td > b { display: inline-block; }
     return placeCategory(c, id, list[j].id, dir > 0);
   }
   function addCategory(c, name) {
-    const next = clone7(c);
+    const next = clone8(c);
     const id = "cat-" + Date.now().toString(36);
     next.trackerCats = [...next.trackerCats || [], { id, name: String(name).trim() }];
     return ok2(next);
   }
   function renameCategory(c, id, name) {
-    const next = clone7(c);
+    const next = clone8(c);
     const k = (next.trackerCats || []).find((x) => String(x.id) === String(id));
     if (k) k.name = String(name).trim();
     return ok2(next);
   }
   function deleteCategory(c, id) {
-    const next = clone7(c);
+    const next = clone8(c);
     next.trackerCats = (next.trackerCats || []).filter((x) => String(x.id) !== String(id));
     for (const t of next.trackers || []) if (String(t.category) === String(id)) t.category = null;
     return ok2(next);
@@ -7909,7 +8122,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
   var PARTY_FORMAT = "elarun-party-inventory";
   var newId8 = () => "pi-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var now2 = () => (/* @__PURE__ */ new Date()).toISOString();
-  var clone8 = (o) => JSON.parse(JSON.stringify(o));
+  var clone9 = (o) => JSON.parse(JSON.stringify(o));
   var hKey = (h) => h.id ? "c:" + h.id : "n:" + String(h.name || "").toLowerCase();
   function norm(it) {
     if (!it || it.deleted) return it;
@@ -7934,7 +8147,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
   var emptyParty = () => ({ format: PARTY_FORMAT, items: [] });
   var liveItems = (p) => (p?.items || []).filter((x) => !x.deleted).map(view).filter((x) => x.qty > 0);
   function addPartyItem(p, fields, by = "") {
-    const next = clone8(p || emptyParty());
+    const next = clone9(p || emptyParty());
     const at = now2(), q = Math.max(1, +fields.qty || 1);
     const it = { id: newId8(), name: String(fields.name || "Item").trim(), qty: q, qtyBase: q, qtyAt: at, takes: {}, notes: String(fields.notes || ""), holders: (fields.holders || []).map((h) => ({ ...h, at })), at, by };
     for (const k of ["entry", "rarity", "desc"]) if (fields[k]) it[k] = fields[k];
@@ -7942,7 +8155,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     return { party: next, item: it };
   }
   var edit = (p, id, f) => {
-    const next = clone8(p);
+    const next = clone9(p);
     const i = next.items.findIndex((x) => x.id === id && !x.deleted);
     if (i < 0) return next;
     next.items[i] = norm(next.items[i]);
@@ -7961,7 +8174,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     });
   }
   function removePartyItem(p, id, by = "") {
-    const next = clone8(p);
+    const next = clone9(p);
     const it = next.items.find((x) => x.id === id);
     if (it) {
       for (const k of Object.keys(it)) if (!["id"].includes(k)) delete it[k];
@@ -8233,8 +8446,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
     }
     const seen = /* @__PURE__ */ new Set();
     for (const s of old.spells || []) {
-      const has = s._assigned || s._freecast || s._singleUse || s.alwaysPrepared;
-      if (!has || !s.name) continue;
+      const has2 = s._assigned || s._freecast || s._singleUse || s.alwaysPrepared;
+      if (!has2 || !s.name) continue;
       const from = s._syncSourceName || (s._classListImport ? s.source || cls1 : s.source || "");
       const k = s.name.toLowerCase() + "|" + from;
       if (seen.has(k)) continue;
@@ -8921,7 +9134,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     return rows;
   }
   function fromDdb(f, lib = null) {
-    const notes = [];
+    const notes = [], autoMatched = [];
     const find = (type, name) => lib && name ? lib.find(type, name) : null;
     const c = newCharacter({ name: tidy(f.CharacterName) || "Imported character", player: tidy(f["PLAYER NAME"]) });
     c.importedFrom = "D&D Beyond";
@@ -8964,7 +9177,6 @@ table.ct tr.ct-read td > b { display: inline-block; }
     const bg = tidy(f.BACKGROUND);
     const bge = find("background", bg);
     c.background = bge ? bge.name : null;
-    if (bg && !bge) notes.push(`Background "${bg}" isn't in your database: add it on Features if you want its text on the sheet.`);
     c.abilities.method = "manual";
     for (const a of ABIL2) {
       const v = num4(f[a]);
@@ -8975,7 +9187,6 @@ table.ct tr.ct-read td > b { display: inline-block; }
       if (/^attunement$/i.test(m[1].trim())) continue;
       const e = find("feat", m[1].trim());
       c.feats.push({ name: e ? e.name : m[1].trim() });
-      if (!e && lib) notes.push(`Feat ${m[1].trim()} isn't in your database: kept by name, and used as soon as the DM adds it.`);
     }
     for (const p of picked) {
       const e = find("feat", p);
@@ -9020,7 +9231,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
       if (!mt) {
         it.custom = true;
         if (w) it.weight = w / qty;
-      } else if (mt.how === "variant" || mt.how === "text") notes.push(`${name}: matched to ${mt.entry}${mt.base ? ` on a ${mt.base}` : ""}. Check that's right.`);
+      } else if (mt.how === "variant" || mt.how === "text") autoMatched.push({ kind: "item", ref: it.id, from: name, to: mt.entry, ...mt.base ? { base: mt.base } : {}, how: mt.how, ok: false });
       byName.set(key2, it);
     }
     c.inventory = [...byName.values()];
@@ -9091,8 +9302,6 @@ table.ct tr.ct-read td > b { display: inline-block; }
       });
       it.chargesKey = key2;
     }
-    const missing = c.spells.filter((s) => s.data).map((s) => s.name);
-    if (missing.length) notes.push(`Spells not in your database (kept with D&D Beyond's details): ${missing.join(", ")}.`);
     const hpMax = num4(f.MaxHP);
     if (lib && hpMax) {
       const d = derive(c, lib);
@@ -9150,8 +9359,6 @@ table.ct tr.ct-read td > b { display: inline-block; }
         notes.push(`AC: D&D Beyond says ${ac}; worked out from your items it's ${d.ac}. Kept ${ac}: the sheet will ask which to use.`);
       }
     }
-    const unknown = c.inventory.filter((x) => x.custom).map((x) => x.name);
-    if (unknown.length) notes.push(`Not in your database, kept as your own items: ${unknown.join(", ")}.`);
     const extra = [
       f.Defenses && `Defences: ${tidy(f.Defenses)}`,
       f.SaveModifiers && `Saving throw modifiers: ${tidy(f.SaveModifiers).replace(/\s*\n\s*/g, " ")}`,
@@ -9212,7 +9419,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     }
     c.legacy = { from: "ddb", fields: f };
     c.migrationNotes = notes;
-    c.importCheck = { from: "D&D Beyond", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })) };
+    c.importCheck = { from: "D&D Beyond", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })), matches: autoMatched };
     return { character: c, notes };
   }
 
@@ -9321,7 +9528,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
   function conceptFor(word) {
     const w = norm2(word);
     if (w.length < 2) return null;
-    for (const [k, words] of CONCEPTS) if (words.some((x) => x === w || w.length >= 4 && x.startsWith(w))) return k;
+    for (const [k, words2] of CONCEPTS) if (words2.some((x) => x === w || w.length >= 4 && x.startsWith(w))) return k;
     return null;
   }
   var CONCEPT_KINDS = /* @__PURE__ */ new Set(["spell", "item", "feat", "action", "feature"]);
@@ -9373,13 +9580,13 @@ table.ct tr.ct-read td > b { display: inline-block; }
       for (const t of tokens(d.sub)) add(t, 0.5);
       if (CONCEPT_KINDS.has(d.kind === "rules" ? d.sub : d.kind)) {
         d.concepts = conceptsOf(d.name, d.text);
-        for (const [k, words2] of CONCEPTS) if (d.concepts[k]) for (const w of words2) add(w, 0.9);
+        for (const [k, words3] of CONCEPTS) if (d.concepts[k]) for (const w of words3) add(w, 0.9);
       }
     });
-    const words = [...vocab.keys()];
+    const words2 = [...vocab.keys()];
     const matchTerm0 = (t) => {
       const out = /* @__PURE__ */ new Map();
-      for (const w of words) if (w.startsWith(t)) {
+      for (const w of words2) if (w.startsWith(t)) {
         const q = w === t ? 1 : 0.8;
         for (const [i, wt] of vocab.get(w)) out.set(i, Math.max(out.get(i) || 0, wt * q));
       }
@@ -9392,7 +9599,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     const matchWild = (pat) => {
       const re = new RegExp("^" + pat.replace(/\*/g, "[a-z0-9]*").replace(/\?/g, "[a-z0-9]") + "$");
       const out = /* @__PURE__ */ new Map();
-      for (const w of words) if (re.test(w)) for (const [i, wt] of vocab.get(w)) out.set(i, Math.max(out.get(i) || 0, wt * 0.9));
+      for (const w of words2) if (re.test(w)) for (const [i, wt] of vocab.get(w)) out.set(i, Math.max(out.get(i) || 0, wt * 0.9));
       return out;
     };
     function search(q, { kinds = null, limit = 200 } = {}) {
@@ -9434,10 +9641,10 @@ table.ct tr.ct-read td > b { display: inline-block; }
       const { terms } = parseQuery(q);
       let changed = false;
       const fixed = terms.map((t) => {
-        if (STOP.has(t) || words.some((w) => w.startsWith(t))) return t;
+        if (STOP.has(t) || words2.some((w) => w.startsWith(t))) return t;
         const max = t.length <= 4 ? 1 : 2;
         let best = null;
-        for (const w of words) {
+        for (const w of words2) {
           const dd = editDistance(t, w, max);
           if (dd <= max && (!best || dd < best[0] || dd === best[0] && vocab.get(w).size > vocab.get(best[1]).size)) best = [dd, w];
         }
@@ -9567,7 +9774,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
       }
       got.push(`${ch.name}: ${r.matched.join(", ")}`);
     }
-    if (got.length && !quiet) toast(`Matched to the library: ${esc(got.join(" \xB7 "))}. See Import check.`, "", 8e3, true);
+    if (got.length && !quiet) toast(`Matched to the library: ${esc(got.join(" \xB7 "))}. <button class="sm" data-act="importCheck">Check them</button>`, "", 1e4, true);
     if (got.length) scheduleSync();
   }
   async function persist({ keepTime = false } = {}) {
@@ -10509,10 +10716,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     let n2 = 0;
     for (const cols of Object.values(D.columns || {})) for (const [h, v] of Object.entries(cols || {})) if (/mastery/i.test(h)) n2 += parseInt(v, 10) || 0;
     if (n2) return n2;
-    const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+    const words2 = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
     for (const f of (D.features || []).filter((x) => /^weapon mastery$/i.test(String(x.name || "").trim()))) {
       const m = /\b(one|two|three|four|five|six|\d+) kinds? of\b/i.exec(f.text || "");
-      n2 += m ? words[m[1].toLowerCase()] || +m[1] : 2;
+      n2 += m ? words2[m[1].toLowerCase()] || +m[1] : 2;
     }
     return n2;
   }
@@ -10929,32 +11136,171 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     renderTabs();
   }
   function importBarHtml() {
-    const ic = state.char?.importCheck;
-    if (!ic?.items?.length) return "";
-    const open = ic.items.filter((x) => !x.done).length;
-    if (!open) return "";
-    return `<button class="banner warn ic-bar" data-act="importCheck">\u26A0 <b>Import check</b>: ${open} of ${ic.items.length} thing${ic.items.length === 1 ? "" : "s"} from ${esc(ic.from)} to sort \xB7 <u>Open</u></button>`;
+    const c = state.char;
+    if (!c || !state.lib) return "";
+    const k = checkCounts(c, LB());
+    const match = c.importCheck ? k.match : 0;
+    const parts2 = [k.confirm && `<b>${k.confirm}</b> to check`, match && `<b>${match}</b> to match`, k.notes && `<b>${k.notes}</b> note${k.notes === 1 ? "" : "s"}`].filter(Boolean);
+    if (!parts2.length) return "";
+    return `<button class="banner warn ic-bar" data-act="importCheck">\u26A0 <b>Import check</b>: ${parts2.join(" \xB7 ")} <u>Open</u></button>`;
   }
-  async function importCheckDialog() {
-    const ic = state.char?.importCheck;
-    if (!ic?.items?.length) return;
-    const list = () => ic.items.map((x, i) => `<label class="ic-item${x.done ? " done" : ""}"><input type="checkbox" data-ic="${i}" ${x.done ? "checked" : ""}><span>${esc(x.text)}</span></label>`).join("");
-    await ask(
-      "Import check",
-      `<p class="small muted">From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ""}. What didn't come across cleanly: sort each on the sheet, then tick it off. This list stays on the character (Notes tab).</p><div class="ic-list">${list()}</div>`,
-      [{ label: "Done", value: true, kind: "primary" }],
-      {
-        onBody: (ev) => {
-          const b = ev.target.closest("[data-ic]");
-          if (!b) return;
-          const c = structuredClone(state.char);
-          c.importCheck.items[+b.dataset.ic].done = b.checked;
-          state.char = c;
-          persist();
-          b.closest(".ic-item").classList.toggle("done", b.checked);
+  async function importCheckDialog({ intro = "" } = {}) {
+    if (!state.char) return;
+    const lib = LB(), tables = equipmentTables(lib);
+    const found = {};
+    const open = /* @__PURE__ */ new Set();
+    const save = (next, msg) => {
+      state.char = next;
+      D = derive(next, lib);
+      persist();
+      if (msg) toast(msg);
+    };
+    const kindTag = (k) => `<span class="ic-kind">${esc({ item: "Item", spell: "Spell", feat: "Feat", background: "Background" }[k] || k)}</span>`;
+    const resHtml = (key2) => {
+      const list = found[key2] || [];
+      return list.length ? list.map((x, j) => `<button class="ic-pick" data-pick="${key2}|${j}"><b>${esc(x.name)}</b>${x.base ? ` <span>on a ${esc(x.base)}</span>` : ""} <small>${esc([x.sub, x.base ? "" : x.why].filter(Boolean).join(" \xB7 "))}</small></button>`).join("") : '<p class="small muted">Nothing in your database by that name. Try another word (a set or family name, like "Instrument" or "Ring").</p>';
+    };
+    const body = () => {
+      const c = state.char, ic = c.importCheck || { items: [] };
+      const tm = toMatch(c, lib), tc = toConfirm(c), notes = ic.items || [];
+      const left = notes.filter((x) => !x.done).length;
+      const s1 = tm.length ? tm.map((x) => {
+        const key2 = `${x.kind}:${x.ref}`;
+        return `<div class="ic-m${open.has(key2) ? " open" : ""}" data-row="${esc(key2)}">
+        <div class="ic-line">${kindTag(x.kind)}<b class="grow">${esc(x.name)}</b><button class="sm${open.has(key2) ? "" : " primary"}" data-icfind="${esc(key2)}">${open.has(key2) ? "Close" : "Find a match"}</button><button class="sm" data-icown="${esc(key2)}" title="Homebrew, or not in the books: it stays as it is and leaves this list">Keep as my own</button></div>
+        ${open.has(key2) ? `<div class="ic-find"><input type="search" class="ic-q" data-q="${esc(key2)}" value="${esc(x.name)}" aria-label="Search your database for ${esc(x.name)}"><div class="ic-res" data-res="${esc(key2)}">${resHtml(key2)}</div></div>` : ""}</div>`;
+      }).join("") : '<p class="ic-ok">\u2713 Everything is in your database or kept as your own.</p>';
+      const s2 = tc.length ? tc.map((m) => `<div class="ic-m"><div class="ic-line">${kindTag(m.kind)}<span class="grow">${esc(matchText(m))} <small class="muted">${esc({ variant: "a magic item on that weapon", text: "named in its text", name: "same name", gear: "gear", base: "that weapon" }[m.how] || "")}</small></span><button class="sm primary" data-icok="${m.index}">\u2713 Right</button><button class="sm" data-icno="${m.index}" title="Undo it, then find the right one">\u2717 Wrong</button></div></div>`).join("") : '<p class="ic-ok">\u2713 Nothing to check.</p>';
+      const s3 = notes.length ? notes.map((x, i) => `<label class="ic-item${x.done ? " done" : ""}"><input type="checkbox" data-ic="${i}" ${x.done ? "checked" : ""}><span>${esc(x.text)}</span></label>`).join("") : '<p class="ic-ok">\u2713 No notes.</p>';
+      const all = !tm.length && !tc.length && !left;
+      const chip = (n2, label, sec) => `<button class="ic-chip${n2 ? "" : " ok"}" data-icjump="${sec}">${n2 ? `<b>${n2}</b> ${label}` : `\u2713 ${label}`}</button>`;
+      return `${intro}${all ? '<p class="ic-done">\u2713 All sorted. Nothing left to check.</p>' : ""}
+      <div class="ic-sum">${chip(tc.length, "to check", "c")}${chip(tm.length, "to match", "m")}${chip(left, "notes", "n")}</div>
+      <p class="small muted">${ic.from ? `From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ""}. ` : ""}Saved as you go; each list empties as you sort it.</p>
+      <section class="ic-sec" id="icSecC"><h4><span class="ic-n${tc.length ? "" : " ok"}">${tc.length || "\u2713"}</span> Matched by the sheet: is it right?</h4>${s2}</section>
+      <section class="ic-sec" id="icSecM"><h4><span class="ic-n${tm.length ? "" : " ok"}">${tm.length || "\u2713"}</span> Not in your database</h4>${tm.length ? '<p class="small muted"><b>Find a match</b> searches names and descriptions (it may be one of a set). Homebrew? <b>Keep as my own</b>. The sheet also tries again whenever the DM updates the library.</p>' : ""}${s1}</section>
+      <section class="ic-sec" id="icSecN"><h4><span class="ic-n${left ? "" : " ok"}">${left || "\u2713"}</span> Notes: sort on the sheet, then tick</h4>${s3}</section>`;
+    };
+    let el = null;
+    const redraw = (focusKey) => {
+      if (!el) return;
+      const y = el.scrollTop;
+      el.innerHTML = body();
+      el.scrollTop = y;
+      if (focusKey) {
+        const q = el.querySelector(`[data-q="${CSS.escape(focusKey)}"]`);
+        if (q) {
+          q.focus();
+          q.select();
         }
       }
-    );
+    };
+    const refOf = (key2) => {
+      const [kind, ...r] = key2.split(":");
+      const ref = r.join(":");
+      return { kind, ref: kind === "spell" || kind === "feat" ? +ref : ref };
+    };
+    const search = (key2, q) => {
+      found[key2] = candidates(lib, refOf(key2).kind, q, { limit: 12 });
+      const box = el.querySelector(`[data-res="${CSS.escape(key2)}"]`);
+      if (box) box.innerHTML = resHtml(key2);
+    };
+    let t = null;
+    await ask("Import check", body(), [{ label: "Done", value: true, kind: "primary" }], {
+      onOpen: (b) => {
+        el = b;
+        b.addEventListener("input", (ev) => {
+          const q = ev.target.closest("[data-q]");
+          if (!q) return;
+          clearTimeout(t);
+          t = setTimeout(() => search(q.dataset.q, q.value), 150);
+        });
+      },
+      onBody: async (ev) => {
+        const tg = ev.target;
+        const jump = tg.closest("[data-icjump]");
+        if (jump) {
+          el.querySelector("#icSec" + jump.dataset.icjump.toUpperCase())?.scrollIntoView({ behavior: "smooth", block: "start" });
+          return;
+        }
+        const cb = tg.closest("[data-ic]");
+        if (cb) {
+          const c = structuredClone(state.char);
+          c.importCheck.items[+cb.dataset.ic].done = cb.checked;
+          save(c);
+          redraw();
+          return;
+        }
+        const f = tg.closest("[data-icfind]");
+        if (f) {
+          const key2 = f.dataset.icfind;
+          if (open.has(key2)) open.delete(key2);
+          else {
+            open.add(key2);
+            const row = toMatch(state.char, lib).find((x) => `${x.kind}:${x.ref}` === key2);
+            found[key2] = candidates(lib, refOf(key2).kind, row?.name || "", { limit: 12 });
+          }
+          redraw(open.has(key2) ? key2 : null);
+          return;
+        }
+        const o = tg.closest("[data-icown]");
+        if (o) {
+          save(keepOwn(state.char, refOf(o.dataset.icown)), "Kept as your own");
+          open.delete(o.dataset.icown);
+          redraw();
+          return;
+        }
+        const ok3 = tg.closest("[data-icok]");
+        if (ok3) {
+          save(confirmMatch(state.char, +ok3.dataset.icok));
+          redraw();
+          return;
+        }
+        const no = tg.closest("[data-icno]");
+        if (no) {
+          const m = state.char.importCheck.matches[+no.dataset.icno];
+          save(undoMatch(state.char, +no.dataset.icno), "Undone: find the right one below");
+          const row = toMatch(state.char, lib).find((x) => (m.kind === "item" ? x.ref === m.ref : x.name === m.from) && x.kind === m.kind);
+          if (row) {
+            const key2 = `${row.kind}:${row.ref}`;
+            open.add(key2);
+            found[key2] = candidates(lib, row.kind, row.name, { limit: 12 });
+            redraw(key2);
+          } else redraw();
+          return;
+        }
+        const p = tg.closest("[data-pick]");
+        if (p) {
+          const [key2, j] = p.dataset.pick.split("|"), pick = found[key2]?.[+j];
+          if (!pick) return;
+          const ref = refOf(key2);
+          let base = pick.base;
+          const e = ref.kind === "item" ? lib.find("item", pick.name) : null;
+          const opts = e && !base ? baseOptions(tables, magicInfo(e)) : [];
+          if (opts.length) {
+            const box = p.closest(".ic-find");
+            if (!box.querySelector(".ic-base")) {
+              const guess = opts.find((w) => fold(toMatch(state.char, lib).find((x) => `${x.kind}:${x.ref}` === key2)?.name || "").includes(fold(w.name)));
+              box.insertAdjacentHTML("afterbegin", `<div class="ic-base row"><label>${esc(pick.name)}: which one? <select>${opts.map((w) => `<option ${guess === w ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label><button class="sm primary" data-pickbase="${esc(p.dataset.pick)}">Use</button></div>`);
+            }
+            return;
+          }
+          save(applyMatch(state.char, lib, ref, { name: pick.name, base }), `Matched to ${pick.name}${base ? ` (${base})` : ""}`);
+          open.delete(key2);
+          redraw();
+          return;
+        }
+        const pb = tg.closest("[data-pickbase]");
+        if (pb) {
+          const [key2, j] = pb.dataset.pickbase.split("|"), pick = found[key2]?.[+j];
+          if (!pick) return;
+          const base = pb.closest(".ic-base").querySelector("select").value;
+          save(applyMatch(state.char, lib, refOf(key2), { name: pick.name, base }), `Matched to ${pick.name} (${base})`);
+          open.delete(key2);
+          redraw();
+        }
+      }
+    });
     render();
   }
   function bannersHtml() {
@@ -12008,7 +12354,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const DF = defences(c, LB(), D);
     const svIcon = (x) => x === "adv" ? '<span class="sv-ic a" title="Advantage">A</span>' : x === "dis" ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
     const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, ""))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">\xD7</button>` : ""}</span></div>`).join("")}</div>` : "";
-    const savesAll = saves.replace(/<\/div>$/, svNotes + "</div>") + defencesCardHtml(DF);
+    const savesAll = saves.replace(/<\/div>$/, svNotes + "</div>");
     const dot = (n2, s) => {
       const cls = s.prof === 2 ? "p2" : s.prof ? "p1" : s.half ? "half" : "";
       const what = s.prof === 2 ? "expertise" : s.prof ? "proficient" : "not proficient";
@@ -12027,7 +12373,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(", "))}</dd>` : ""}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(", "))}</dd>` : ""}
     </dl></div>`;
     const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[["Perception", pv.Perception], ["Investigation", pv.Investigation], ["Insight", pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join("")}</div></div>`;
-    return deathSavesHtml() + quickStatsHtml() + slotsQsHtml() + abil + savesAll + skills + passives + logCardHtml() + other;
+    return deathSavesHtml() + quickStatsHtml() + defencesCardHtml(DF) + slotsQsHtml() + abil + savesAll + skills + passives + logCardHtml() + other;
   }
   function castingShown() {
     const cls = D.casting.filter((x) => x.type !== "other");
@@ -12535,7 +12881,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   function notesHtml() {
     const c = state.char;
-    const ic = c.importCheck?.items?.length ? `<div class="card ic-card"><h3>Import check</h3><p class="small">From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ""}: ${c.importCheck.items.filter((x) => x.done).length} of ${c.importCheck.items.length} sorted. <button class="sm" data-act="importCheck">Open the list</button></p></div>` : "";
+    const k = state.lib ? checkCounts(c, LB()) : { match: 0, confirm: 0, notes: 0 }, left = k.match + k.confirm + k.notes;
+    const ic = c.importCheck || left ? `<div class="card ic-card"><h3>Import check</h3><p class="small">${c.importCheck?.from ? `From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ""}: ` : ""}${left ? `${[k.match && `${k.match} to match`, k.confirm && `${k.confirm} to check`, k.notes && `${k.notes} to tick off`].filter(Boolean).join(" \xB7 ")}.` : "\u2713 All sorted."} <button class="sm" data-act="importCheck">Open</button></p></div>` : "";
     return ic + `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes are in Quick stats \u2192 Adjustments.</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || "")}</textarea></div>`;
   }
   function renderEmpty() {
@@ -15280,7 +15627,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <p class="small muted">Attuning takes a Short Rest focused on the item. Three items at most.</p></div>`;
     const seg = `<div class="seg it-view">${[["mine", "My items"], ["party", `Party${liveItems(state.party).length ? ` <span class="num muted">${liveItems(state.party).length}</span>` : ""}`]].map(([k, l]) => `<button type="button" data-act="itView" data-v="${k}" aria-pressed="${(state.itView || "mine") === k}">${l}</button>`).join("")}</div>`;
     if (state.itView === "party") return seg + partyInvHtml();
-    return seg + noTables + acCheck + list + attCard;
+    const unlinked = !CL().importCheck ? toMatch(CL(), LB()).filter((x) => x.kind === "item").length : 0;
+    const linkLine = unlinked ? `<button class="banner ic-bar" data-act="importCheck">${unlinked} item${unlinked === 1 ? "" : "s"} not linked to your database: <u>find a match or keep as your own</u></button>` : "";
+    return seg + noTables + acCheck + linkLine + list + attCard;
   }
   var holderKey = (c) => fileId(c.id);
   var codeOf = (id) => charCode(fileId(id));
@@ -15609,7 +15958,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!v) return;
     const patch = { name: $("#ieName").value.trim() || it.name || "Item", qty: Math.max(1, +$("#ieQty").value || 1), weight: $("#ieW").value === "" ? "" : +$("#ieW").value, bonus: $("#ieBonus").value === "" ? "" : +$("#ieBonus").value, base: $("#ieBase").value, notes: $("#ieNotes").value.trim(), desc: $("#ieDesc").value.trim(), attune: $("#ieAtt").value === "yes" ? true : $("#ieAtt").value === "no" ? false : "", rarity: $("#ieRar").value };
     if (!id) {
-      await apply(addItem(CL(), LB(), { ...patch, custom: !mundane(tables, patch.name) && !LB().find("item", patch.name) ? true : void 0 }));
+      const own = !mundane(tables, patch.name) && !LB().find("item", patch.name);
+      await apply(addItem(CL(), LB(), { ...patch, custom: own ? true : void 0, ownOk: own ? true : void 0 }));
       return;
     }
     await apply(updateItem(CL(), LB(), id, patch));
@@ -17742,10 +18092,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     state.tab = "stats";
     $("#main").style.display = "";
     render();
-    await ask(`${c.name} imported`, `<p>From D&D Beyond: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ""}`).join(" / "))}, ${esc(c.species || "")}. Check these:</p>
-    <ul class="small">${notes.map((n2) => `<li>${esc(n2)}</li>`).join("") || "<li>Nothing: everything matched your database.</li>"}</ul>
-    <p class="small">This list stays on ${esc(c.name)}: the <b>Import check</b> bar (every page) and the Notes tab, to tick off as you sort each one.</p>
-    <p class="small muted">Your feats, items and spells came across with where they're from. The numbers are worked out by this sheet from your database; anything that differs from D&D Beyond is listed above.</p>`, [{ label: "OK", value: true, kind: "primary" }]);
+    await importCheckDialog({ intro: `<p class="ic-intro"><b>${esc(c.name)}</b> imported: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ""}`).join(" / "))}, ${esc(c.species || "")}. Sort these now or later (the <b>Import check</b> bar).</p>` });
     if (syncOn()) runSync();
   }
   async function libraryFirst(why) {
@@ -18091,7 +18438,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 70;
+  var BUILD = 71;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

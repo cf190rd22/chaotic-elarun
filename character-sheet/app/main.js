@@ -969,6 +969,7 @@ function renderHeader() {
   const pf = $('#pfSlot'); if (pf) pf.innerHTML = c.portrait
     ? `<button type="button" class="pf" data-act="portrait" title="Portrait: tap to change or remove" aria-label="Portrait"><img src="${esc(c.portrait)}" alt=""></button>`
     : `<label class="pf pf-add" title="Add a portrait (a square crop of any photo)" aria-label="Add a portrait"><span aria-hidden="true">＋</span><input type="file" accept="image/*" data-pf hidden></label>`;
+  updateSyncDot();
   const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); }
   const lk = $('#lockBtn'); if (lk) { lk.hidden = false; lk.setAttribute('aria-pressed', String(!!c.locked)); lk.textContent = c.locked ? '🔒' : '🔓'; lk.title = c.locked ? 'Stats locked: tap to unlock' : 'Lock stats (abilities, skills) between levels'; }
 }
@@ -976,7 +977,7 @@ function renderHeader() {
 const TOPBAR_ITEMS = [
   ['Numbers and buttons', [['ac', 'AC'], ['hp', 'HP (tap: damage, heal, temp)'], ['speed', 'Speed'], ['init', 'Initiative'], ['dc', 'Spell save DC'], ['insp', 'Heroic Inspiration'], ['sr', 'Short rest'], ['lr', 'Long rest']]],
   ['Character', [['portrait', 'Portrait'], ['line', 'Level · class · species line']]],
-  ['Sheet tools', [['party', '☰ Party panel'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['lock', '🔓 Lock stats (also in ⋯ menu)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)']]],
+  ['Sheet tools', [['party', '☰ Party panel'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)']]],
 ];
 function topBarHidden() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.topbar') || '[]')); } catch { return new Set(); } }
 function applyTopBar() {
@@ -994,7 +995,7 @@ async function topBarDialog() {
       const save = () => { const h = [...body.querySelectorAll('[data-tb]')].filter((x) => !x.checked).map((x) => x.dataset.tb); try { localStorage.setItem('elarun.sheet.topbar', JSON.stringify(h)); } catch { /* blocked */ } applyTopBar(); if (state.char) renderHeader(); };
       body.addEventListener('change', (e) => { if (e.target.matches('[data-tb]')) save(); });
       body.addEventListener('click', (e) => { const b = e.target.closest('[data-tb-preset]'); if (!b) return;
-        const hide = b.dataset.tbPreset === 'play' ? new Set(['lock', 'saved', 'syncBtn', 'backupBtn', 'search', 'party']) : new Set();
+        const hide = b.dataset.tbPreset === 'play' ? new Set(['saved', 'syncBtn', 'backupBtn', 'search', 'party']) : new Set();
         body.querySelectorAll('[data-tb]').forEach((x) => { x.checked = !hide.has(x.dataset.tb); }); save(); });
     },
   });
@@ -1056,6 +1057,19 @@ async function portraitDialog() {
   });
   if (v === 'rm') { const next = JSON.parse(JSON.stringify(CL())); delete next.portrait; await apply({ character: next, events: [] }); }
 }
+/** The dot by the name: green synced, amber waiting, red a problem, grey sync off. */
+function syncDotState() {
+  if (Store.mem) return ['bad', 'Not saving: this browser is blocking storage. Tap for sync settings.'];
+  if (!state.sync?.token) return ['off', unsaved() ? 'Sync is off: changes are only on this device. Tap to set up sync.' : 'Sync is off: this character lives on this device. Tap to set up sync.'];
+  const s = syncRun.status, u = unsaved();
+  if (s === 'error') return ['bad', `Sync problem${syncRun.msg ? `: ${syncRun.msg}` : ''}. Tap for details.`];
+  if (state.sync.auto === false) return [u ? 'wait' : 'off', u ? 'Sync paused: changes waiting. Tap to sync or resume.' : 'Sync paused. Tap to resume.'];
+  if (s === 'busy') return ['wait busy', 'Syncing…'];
+  if (s === 'offline' || !navigator.onLine) return [u ? 'wait' : 'ok', u ? 'Offline: changes will sync when you’re back online.' : 'Offline, but nothing waiting to sync.'];
+  if (u || s === 'pending') return ['wait', 'Changes waiting to sync (in a moment).'];
+  return ['ok', `Synced${syncRun.at ? ' ' + time(syncRun.at) : ''}: your DM sees the latest.`];
+}
+function updateSyncDot() { const dot = $('#syncDot'); if (!dot) return; const [k, t] = syncDotState(); dot.hidden = !state.char; dot.className = 'sync-dot ' + k; dot.title = t; dot.setAttribute('aria-label', t); }
 function renderSaveState() {
   const el = $('#saveState');
   if (!el) return;
@@ -1068,6 +1082,7 @@ function renderSaveState() {
   const sb = $('#saveBtn');
   if (sb) { const u = unsaved(); sb.classList.toggle('unsaved', u); sb.title = u ? (syncOn() ? 'Changes not on GitHub yet: sync now' : 'Changes only on this device: sync is off') : 'Synced'; sb.classList.toggle('unsaved', u && syncOn()); }
   const bb = $('#backupBtn'); if (bb) bb.classList.toggle('unsaved', !!state.char && !syncOn() && unsaved());
+  updateSyncDot();
 }
 
 function renderTabs() {
@@ -1907,7 +1922,7 @@ function statsHtml() {
   const abil = `<div class="card" id="abilCard"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">🔒</span>' : ''}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join('')}</div></div>`;
   const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
-  const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: tap 🔒 at the top to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
+  const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
   // One line per way of casting: each class, then each feat or species trait that gives spells (Magic Initiate, Elven
   // Lineage), named "<source> spells", even when its numbers match a class's.
@@ -2454,7 +2469,7 @@ async function onClick(ev) {
     case 'newChar': return newCharacterDialog();
     case 'resolveAll': return resolveAll();
     case 'libGet': return checkSharedLibrary({ ask: true });
-    case 'editAbilities': if (CL().locked) { toast('Stats are locked: unlock with 🔒 (top bar or ⋯ menu).'); return; } return abilitiesDialog(null);
+    case 'editAbilities': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.'); return; } return abilitiesDialog(null);
     case 'lock': return toggleLock();
     case 'damage': { const n = amount(); if (n > 0) await apply(P.damage(CL(), LB(), n)); return; }
     case 'heal': { const n = amount(); if (n > 0) await apply(P.heal(CL(), LB(), n)); return; }
@@ -2659,12 +2674,12 @@ async function onClick(ev) {
     case 'topMin': return setTopMin(!document.body.classList.contains('top-min'));
     case 'wpAuto': return apply(I.updateItem(CL(), LB(), el.dataset.id, { proficient: null, mastery: null }));
     case 'adMark': {
-      if (CL().locked) { toast('Stats are locked: unlock with 🔒 (top bar or ⋯ menu).'); return; }
+      if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.'); return; }
       const m = { ...(CL().adMarks || {}) };
       if (m[el.dataset.k] === el.dataset.x) delete m[el.dataset.k]; else m[el.dataset.k] = el.dataset.x;
       return apply({ character: { ...CL(), adMarks: m } });
     }
-    case 'skProf': if (CL().locked) { toast('Stats are locked: unlock with 🔒 (top bar or ⋯ menu).'); return; } {
+    case 'skProf': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.'); return; } {
       const n = el.dataset.skill, cur = +(CL().proficiencies?.skills || {})[n] || 0, nxt = (cur + 1) % 3;
       const next = JSON.parse(JSON.stringify(CL()));
       next.proficiencies = next.proficiencies || {}; next.proficiencies.skills = next.proficiencies.skills || {};
@@ -3139,6 +3154,7 @@ async function needSyncDialog(what) {
 
 async function openMenu() {
   const v = await ask('Menu', `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} · character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ''}${spacingHtml()}<div class="menu-list">
+    <button type="button" data-m="lockStats" ${state.char ? '' : 'disabled'}>${state.char?.locked ? '🔒 Stats locked: tap to unlock' : '🔓 Lock stats'} <span class="muted small">(abilities and skills, between levels)</span></button>
     <button type="button" data-m="characters">Characters</button>
     ${topBarHidden().has('party') ? '<button type="button" data-m="partyOpen">Party panel</button>' : ''}
     <div class="menu-pair"><button type="button" data-m="levelUp" ${state.char ? '' : 'disabled'}>Level up</button><button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? '' : 'disabled'}>Level down</button></div>
@@ -3151,7 +3167,6 @@ async function openMenu() {
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${(state.char.sourcesLock || state.char.sourcesLocked) ? ', locked' : ''}` : 'all'})</span></button>
     <button type="button" data-m="topbar">Top bar: choose what shows</button>
-    <button type="button" data-m="lockStats" ${state.char ? '' : 'disabled'}>${state.char?.locked ? '🔒 Stats locked: tap to unlock' : '🔓 Lock stats'} <span class="muted small">(abilities and skills, between levels)</span></button>
     <button type="button" data-m="abilities" ${state.char ? '' : 'disabled'}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ''}</button>
     ${state.dm ? `<div class="cat">DM</div>
     <button type="button" data-m="rulings">Rulings for every player <span class="muted small">(${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes)</span></button>
@@ -3193,7 +3208,7 @@ async function openMenu() {
   if (v === 'levelDown') return levelDownDialog();
   if (v === 'subChange') return changeSubclassDialog();
   if (v === 'clsChange') return changeClassDialog();
-  if (v === 'abilities') { if (CL().locked) { toast('Stats are locked: unlock with 🔒 (top bar or ⋯ menu).'); return; } return abilitiesDialog(null); }
+  if (v === 'abilities') { if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
   if (v === 'sources') return sourcesDialog();
@@ -5840,6 +5855,7 @@ async function boot() {
   state.savedAt = state.char?.savedAt || null;
   applyTopBar();
   document.addEventListener('click', onClick);
+  document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'syncDot') { e.preventDefault(); e.stopPropagation(); syncSettingsDialog(); } }, true);
   document.addEventListener('change', (e) => { if (e.target.matches?.('[data-pf]')) { const f = e.target.files[0]; e.target.value = ''; setPortraitFrom(f); } });
   setupToTop();
   document.addEventListener('pointerdown', onOutside, true);

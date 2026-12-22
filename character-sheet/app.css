@@ -1774,3 +1774,16 @@ body.tb-no-syncBtn #saveBtn, body.tb-no-backupBtn #backupBtn, body.tb-no-portrai
 body.tb-no-ac.tb-no-hp.tb-no-speed.tb-no-init.tb-no-dc.tb-no-insp.tb-no-sr.tb-no-lr .vitals { display: none; }
 .tb-pick { display: grid; gap: 2px; }
 @media (max-width: 700px) { body.tb-no-search .top-tab [data-act="search"] { display: inline-flex; } }
+/* Sync dot by the name: tap for sync, hover for what it means. */
+.char-top { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+.char-top .char-name { min-width: 0; max-width: none; flex: 0 1 auto; }
+.sync-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; position: relative; cursor: pointer; background: var(--muted); box-shadow: 0 0 0 2px var(--panel); }
+.sync-dot::after { content: ''; position: absolute; inset: -9px; }   /* a finger-sized target */
+.sync-dot[hidden] { display: none; }
+.sync-dot.ok { background: var(--ok); }
+.sync-dot.wait { background: #f0a030; }
+.sync-dot.bad { background: var(--danger); }
+.sync-dot.off { background: transparent; border: 1.5px solid var(--muted); }
+.sync-dot.busy { animation: syncPulse 1s ease-in-out infinite; }
+@keyframes syncPulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .sync-dot.busy { animation: none; } }

@@ -3627,15 +3627,18 @@ const Parsers = (() => {
     const heads = [];
     for (let i = 1; i < lines.length; i++) {
       if (!reHabitat.test(lines[i])) continue;
-      const twoUp = i >= 2 && isTitleLine(lines[i - 2]) && isTitleLine(lines[i - 1]) && !reHabitat.test(lines[i - 2]);
+      const isTag = (l) => isTitleLine(l) || (l.length <= 80 && /^[A-Z]/.test(l) && /\)$/.test(l) && !/[.:;!?]/.test(l));
+      const twoUp = i >= 2 && isTitleLine(lines[i - 2]) && isTag(lines[i - 1]) && !reHabitat.test(lines[i - 2]);
       heads.push({ start: twoUp ? i - 2 : i - 1, tag: twoUp ? lines[i - 1] : '', hab: i });
     }
     if (!heads.length) return null;
+    const isNameCredit = (l) => /^[A-Z][A-Z.'’-]+(?:\s+[A-Z][A-Z.'’-]+){1,3}$/.test((l || '').trim()) && !CREDIT_KEEP.test((l || '').trim());
+    const trim = (end) => { while (end > 0 && isNameCredit(lines[end - 1])) end--; return end; };
     const range = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, k) => a + k);
     const chunks = [];
-    if (heads[0].start > 0) { const pre = pick(lines, range(0, heads[0].start)); if (pre.join(' ').length >= 25) chunks.push(pre); }
+    if (heads[0].start > 0) { const pre = pick(lines, range(0, trim(heads[0].start))); if (pre.join(' ').length >= 25) chunks.push(pre); }
     heads.forEach((h, k) => {
-      const end = k + 1 < heads.length ? heads[k + 1].start : lines.length;
+      const end = trim(k + 1 < heads.length ? heads[k + 1].start : lines.length);
       const name = lines[h.start];
       const place = habitatFields(lines[h.hab]);
       const sbs = range(h.hab + 1, end).filter((i) => isSBStart(lines, i));
@@ -3799,10 +3802,14 @@ const Parsers = (() => {
   }
 
   /** Run one parser safely; any exception becomes a raw-text entry with a warning. */
+  /** "NAMELESS THING" -> "Nameless Thing" (stat block names copied in capitals). */
+  const unshout = (n) => (/[a-z]/.test(n) || !/[A-Z]{3}/.test(n) ? n
+    : n.toLowerCase().replace(/(^|[\s(\/-])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/(?!^)\b(Of|The|And|Or|A|An|In|To|With|From)\b/g, (w) => w.toLowerCase()));
   function runParser(parser, lines, score, forcedType) {
     const raw = lines.map((l, i) => l + (lines.gap && lines.gap[i] ? '\n' : '')).join('\n');
     try {
       const r = applyExtra(parser.parse(lines, forcedType), lines.extra);
+      if (r.type === 'monster' && r.name) r.name = unshout(r.name);
       const warnings = r.warnings || [];
       delete r.warnings;
       return { entry: makeEntry({ ...r, raw, edited: false }), parser: parser.label, confidence: score, warnings };
@@ -3878,7 +3885,7 @@ const Parsers = (() => {
     const forced = forceType ? (registry.find((p) => p.type === forceType) || null) : null;
     const links = variantLinks(text);
     return split(text, forceSingle, forced).map((lines) => {
-      if (forceType) return reparseAs(forceType, lines);
+      if (forceType && !(lines.hint && lines.hint.type === forceType)) return reparseAs(forceType, lines);
       const { parser, score } = lines.hint ? { parser: lines.hint, score: 0.8 } : detect(lines);
       return { ...runParser(parser, lines, score), rawLines: lines };
     }).flatMap((r) => {
@@ -6874,7 +6881,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-22.6'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-22.7'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 11;
 const Tidy = {

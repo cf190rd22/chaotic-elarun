@@ -1711,3 +1711,6 @@ label.me-ck input { width: auto; flex: none; margin: 0; }
 .sf-tray{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
 .sf-pick{min-height:26px;padding:1px 9px;border-radius:13px;font-size:12.5px;border:1px solid var(--accent,#5b8ef0);background:var(--accent-dim,rgba(80,110,220,.15));color:inherit}
 .ps-gist{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:1px}
+
+/* Toasts sit above the bottom tab bar, never over it. */
+body:not(.in-battle):has(#tabs:not(:empty)) #toasts{bottom:calc(var(--tabs-h,58px) + 10px + env(safe-area-inset-bottom))}

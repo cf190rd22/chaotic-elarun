@@ -50,6 +50,7 @@ function toast(msg, kind = '', ms = 3500, html = false) {
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
   if (html) el.innerHTML = msg; else el.textContent = msg;
+  const tb = $('#tabs'); if (tb?.offsetHeight) document.documentElement.style.setProperty('--tabs-h', tb.offsetHeight + 'px');
   const box = $('#toasts');
   box.appendChild(el);
   while (box.children.length > 3) box.firstElementChild.remove();   // never cover the screen

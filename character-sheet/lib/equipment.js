@@ -501,6 +501,8 @@ export function encumbrance(c, resolved, scores) {
 }
 
 /** Attuned items against the limit of three. */
+/** How many items this character can attune to: 3, unless the DM set another number on this sheet (c.attuneSlots). */
+export const attuneLimit = (c) => (Number.isInteger(c?.attuneSlots?.n) && c.attuneSlots.n >= 0 ? c.attuneSlots.n : 3);
 export function attunement(resolved, limit = 3) {
   const list = resolved.filter((r) => r.needsAttunement && r.item.attuned).map((r) => r.item.name);
   return { list, count: list.length, limit, over: list.length > limit };

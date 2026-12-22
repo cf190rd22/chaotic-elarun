@@ -8,7 +8,7 @@
  */
 import { equipmentTables, mundane, resolveItem } from './equipment.js';
 import { chargesTracker, matchItem } from './inventory.js';
-import { fold } from './text.js';
+import { fold, shortSource } from './text.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const has = (lib, type, name) => !!(lib && name && lib.find(type, name));
@@ -50,9 +50,9 @@ export function candidates(lib, kind, query, { limit = 30 } = {}) {
   const pool = new Map();
   const put = (name, sub, text, extra = {}) => { const k = fold(name) + '|' + (extra.base || ''); if (!pool.has(k)) pool.set(k, { name, sub, text, ...extra }); };
   if (kind === 'item') {
-    for (const e of lib.all('item')) put(e.name, [e.fields?.Type, e.fields?.Rarity].filter(Boolean).join(' · '), e.text || '', { entry: true });
-    for (const [map, sub] of [[tables.weapons, 'Weapon'], [tables.armor, 'Armour'], [tables.gear, 'Gear'], [tables.tools, 'Tool']]) for (const r of map.values()) put(r.name, sub, r.text || '', { gear: true });
-  } else for (const e of lib.all(kind)) put(e.name, [e.fields?.Level != null ? `Level ${e.fields.Level}` : '', e.fields?.Category, e.source].filter(Boolean).join(' · '), e.text || '');
+    for (const e of lib.all('item')) put(e.name, [e.fields?.Type, e.fields?.Rarity, shortSource(e.source)].filter(Boolean).join(' · '), e.text || '', { entry: true });
+    for (const [map, sub] of [[tables.weapons, 'Weapon'], [tables.armor, 'Armour'], [tables.gear, 'Gear'], [tables.tools, 'Tool']]) for (const r of map.values()) put(r.name, [sub, shortSource(r.source)].filter(Boolean).join(' · '), r.text || '', { gear: true });
+  } else for (const e of lib.all(kind)) put(e.name, [e.fields?.Level != null ? `Level ${e.fields.Level}` : '', e.fields?.Category, shortSource(e.source)].filter(Boolean).join(' · '), e.text || '');
   // The sheet's own guess ("Vorpal Scimitar": Vorpal Sword on a Scimitar) goes first.
   const guess = kind === 'item' ? matchItem(lib, query, tables) : null;
   const scored = [];

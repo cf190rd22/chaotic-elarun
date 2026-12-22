@@ -1,7 +1,7 @@
 /* Changing a character's inventory and coins. Like the other modules, every function returns a new
    character ({ character, events }) and never changes the one it was given. Items name what they
    are; their numbers come from the DM database (see equipment.js). */
-import { equipmentTables, resolveItem, magicInfo, mundane, startingOptions, equipmentText, listItems, wealthGp, COIN } from './equipment.js';
+import { attuneLimit, equipmentTables, resolveItem, magicInfo, mundane, startingOptions, equipmentText, listItems, wealthGp, COIN } from './equipment.js';
 import { fold } from './text.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -79,7 +79,8 @@ export function updateItem(c, lib, id, patch) {
   }
   if (patch.attuned === true) {
     const count = next.inventory.filter((o) => o !== it && o.attuned && resolveItem(lib, tables, o).needsAttunement).length;
-    if (count >= 3) events.push({ type: 'blocked', reason: 'that makes more than three attuned items (the usual limit)' });
+    const lim = attuneLimit(next);
+    if (count >= lim) events.push({ type: 'blocked', reason: `that makes more than ${lim} attuned item${lim === 1 ? '' : 's'} (${next.attuneSlots ? 'the limit your DM set' : 'the usual limit'})` });
   }
   for (const [k, v] of Object.entries(patch)) {
     if (k === 'qty') it.qty = Math.max(0, Math.floor(+v || 0));

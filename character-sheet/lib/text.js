@@ -155,3 +155,14 @@ export function stableStringify(v) {
   if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stableStringify(v[k])).join(',') + '}';
   return JSON.stringify(v ?? null);
 }
+
+/** "Player's Handbook" -> "PHB": the DM database's own short labels for a book (same rules, so they match). */
+export function shortSource(name) {
+  if (!name) return '';
+  const known = { "player's handbook": 'PHB', "dungeon master's guide": 'DMG', 'monster manual': 'MM', "xanathar's guide to everything": 'XGE', "tasha's cauldron of everything": 'TCE', 'system reference document': 'SRD' };
+  const k = String(name).toLowerCase().replace(/[’]/g, "'").replace(/\s*\(?20\d\d\)?\s*$/, '').trim();
+  if (known[k]) return known[k] + (/20\d\d/.test(name) ? ' ' + name.match(/20\d\d/)[0] : '');
+  if (name.length <= 16) return name;
+  const ini = name.split(/\s+/).filter((w) => /^[A-Z0-9]/.test(w)).map((w) => w[0]).join('');
+  return ini.length >= 2 ? ini : name.slice(0, 14) + '…';
+}

@@ -30,7 +30,7 @@ import * as DDB from '../lib/ddb.js';
 import { defences } from '../lib/defences.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod } from '../lib/rules-data.js';
-import { fold } from '../lib/text.js';
+import { fold, shortSource } from '../lib/text.js';
 import { evaluate } from '../lib/formula.js';
 import { renderDesc, inlineFmt, cleanNote } from '../lib/richtext.js';
 import { createIndex, conceptFor, tokens as sTokens } from '../lib/search.js';
@@ -49,6 +49,8 @@ const dateTime = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'nu
 const condName = (x) => (typeof x === 'string' ? x : x?.name || '');
 const paras = (t) => String(t || '').split(/\n+/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join('');
 
+/** A book's short label (PHB, DMG…) as the DM database shows it, with the full name on hover. */
+const srcTag = (src) => src ? `<span class="srctag" title="${esc(src)}">${esc(shortSource(src))}</span>` : '';
 function toast(msg, kind = '', ms = 3500, html = false) {
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
@@ -2238,7 +2240,7 @@ function spellsHtml() {
     const fromItem = !slots && s.level > 0;
     return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}" data-name="${esc(fold(s.name))}"><summary>
       <button class="lv${use ? ' one' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button>
-      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">⇄ swap</button>` : ''}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : esc(s.from || '')}</span></span>
+      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${srcTag(e.source)}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">⇄ swap</button>` : ''}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : esc(s.from || '')}</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
       <span class="rng">${esc(range || '—')}${areaHtml(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
@@ -2256,7 +2258,7 @@ function spellsHtml() {
     const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <button class="lv add${a.all.every((o) => o.full) ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join('|'))}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? 'prepared spells are' : 'cantrips are'} full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.all.every((o) => o.full) ? '⇄' : '+'}</button>
-      <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || '') ? '<span class="tag c" title="Concentration">C</span>' : ''}${/ritual/i.test(f['Casting Time'] || '') || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ''}<span class="src">${esc(a.all.map((o) => o.cls).join(' · '))} list</span></span>
+      <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || '') ? '<span class="tag c" title="Concentration">C</span>' : ''}${/ritual/i.test(f['Casting Time'] || '') || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ''}${srcTag(e.source)}<span class="src">${esc(a.all.map((o) => o.cls).join(' · '))} list</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
       <span class="rng">${esc(range || '—')}${areaHtml(area)}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
       <div class="body"><div class="txt rt">${renderDesc(e.text || '', descCtx())}</div></div></details>`;
@@ -2715,6 +2717,11 @@ async function onClick(ev) {
     case 'piEdit': return partyEditDialog(el.dataset.id);
     case 'piTake': return partyTake(el.dataset.id);
     case 'importCheck': return importCheckDialog();
+    case 'attSecret': {   // hidden: five quick taps on "Attunement" (the DM's control)
+      const t = Date.now(); state.attTaps = (state.attTaps || []).filter((x) => t - x < 2500).concat(t);
+      if (state.attTaps.length >= 5) { state.attTaps = []; return attuneSlotsDialog(); }
+      return;
+    }
     case 'defAdd': return defAddDialog();
     case 'defDel': { const next = JSON.parse(JSON.stringify(CL())); next.defences = (next.defences || []).filter((x) => x.id !== el.dataset.id); return apply({ character: next, events: [] }); }
     case 'piSettle': return saveParty(PI.settleClash(state.party, el.dataset.id, state.char?.name || ''));
@@ -3546,6 +3553,36 @@ async function sourcesDialog({ fresh = false } = {}) {
   toast(`${next.allowedSources ? `${picked.length} book${picked.length === 1 ? '' : 's'}` : 'Every book'}${next.sourcesLock ? ', locked with a password' : ''}${lost.length ? '. Things already chosen from other books are kept.' : ''}`, '', 4500);
 }
 
+/** The DM's own control: how many items this character can attune to. Behind the DM's password: the books password
+    on this sheet (or this device's, in DM mode), else a DM password made here for this sheet. */
+async function attuneSlotsDialog() {
+  const c = CL(), dev = state.dm ? await Store.getMeta('booksLock') : null;
+  const locks = [c.sourcesLock, c.dmLock, dev].filter((l) => l?.hash && l?.salt);
+  if (locks.length) {
+    const pw = await askPassword('DM only', '<p>Your DM’s password, please.</p>');
+    if (pw == null) return;
+    let ok = false; for (const l of locks) if ((await pwHash(pw, l.salt)) === l.hash) { ok = true; break; }
+    if (!ok) { toast('Wrong password', 'warn'); return; }
+  } else {
+    const pw = await askPassword('DM only: set a password', '<p>This sheet has no DM password yet. For the DM: make one now. It is asked for whenever this is changed.</p>', { confirm: true, min: 4 });
+    if (pw == null) return;
+    const salt = Math.random().toString(36).slice(2, 10);
+    const next = JSON.parse(JSON.stringify(CL())); next.dmLock = { salt, hash: await pwHash(pw, salt) };
+    await apply({ character: next, events: [] });
+  }
+  const cur = Q.attuneLimit(CL());
+  const v = await ask('Attunement slots', `<p>How many magic items ${esc(CL().name)} can attune to at once. The rules say 3; some features and DM rewards change it.</p>
+    <label>Slots <input id="attN" type="number" min="0" max="20" step="1" value="${cur}" class="num" style="width:90px"></label>
+    ${CL().attuneSlots ? `<p class="small muted">Set by the DM${CL().attuneSlots.at ? ` on ${esc(CL().attuneSlots.at)}` : ''}.</p>` : ''}`,
+  [...(CL().attuneSlots ? [{ label: 'Back to 3', value: 'reset' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }]);
+  if (!v) return;
+  const next = JSON.parse(JSON.stringify(CL()));
+  if (v === 'reset') delete next.attuneSlots;
+  else { const n = Math.max(0, Math.min(20, Math.round(+$('#attN').value))); if (!Number.isFinite(n)) return; if (n === 3) delete next.attuneSlots; else next.attuneSlots = { n, at: new Date().toISOString().slice(0, 10) }; }
+  await apply({ character: next, events: [] });
+  toast(`Attunement slots: ${Q.attuneLimit(next)}`);
+}
+
 /** DM: one books password for this device. Only a salted hash is kept (here and on each locked character). */
 async function booksPasswordDialog() {
   const cur = await Store.getMeta('booksLock');
@@ -4343,7 +4380,7 @@ function gearHtml() {
     const effect = r.kind === 'weapon' && r.rec ? `${r.rec.damage}${r.bonus ? plus(r.bonus) : ''} ${r.rec.damageType}` : r.kind === 'armor' && r.rec ? `AC ${r.rec.base + (r.bonus || 0)}${r.rec.dexCap ? ' + Dex' + (Number.isFinite(r.rec.dexCap) ? ` (max ${r.rec.dexCap})` : '') : ''}` : r.kind === 'shield' ? `+${(r.rec?.base || 2) + (r.bonus || 0)} AC` : potion ? `Heals ${potion}` : '—';
     const sub = [r.magic?.type && type !== r.magic.type ? r.magic.type : r.rec?.category ? `${r.rec.category}${r.kind === 'weapon' ? (r.rec.ranged ? ' ranged' : ' melee') : ''}` : '', charge ? `${charge.left}/${charge.max} charges` : ''].filter(Boolean).join(' · ');
     return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? 'on' : ''}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? ' sel' : ''}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? '✓' : ''}</button>` : true ? `<button class="it-sq${it.equipped ? ' on' : ''}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? 'Equipped: tap to unequip' : 'Tap to equip'}"></button>` : '<span class="it-sq none"></span>'}
-      <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar rar-${rar}">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
+      <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}${srcTag(r.magic?.source || r.rec?.source)}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar rar-${rar}">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
       <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
       <div class="row wrap">
@@ -4375,7 +4412,7 @@ function gearHtml() {
   const empty = Math.max(0, att.limit - on.length);
   const tile = (x) => `<button class="att-tile" data-act="attOpen" data-id="${esc(x.it.id)}"><b class="${rarCls(x)}">${esc(x.it.name)}</b><span>${esc(attType(x))}</span></button>`;
   const attRow = (x) => `<div class="att-row${x.it.attuned ? ' on' : ''}"><button class="linkish att-n ${rarCls(x)}" data-act="attOpen" data-id="${esc(x.it.id)}">${esc(x.it.name)}</button><span class="att-t">${esc(attType(x))}${x.r.magic?.attunement && x.r.magic.attunement !== 'Required' ? ` · ${esc(x.r.magic.attunement)}` : ''}</span><button class="sm att-b" data-act="itAttune" data-id="${esc(x.it.id)}" aria-pressed="${!!x.it.attuned}" ${!x.it.attuned && full ? 'disabled title="All three slots are full: end one first"' : ''}>${x.it.attuned ? 'Attuned' : 'Needs'}</button></div>`;
-  const attCard = !needs.length && !on.length ? '' : `<div class="att-box"><p class="att-h">Attunement - <span class="${att.over ? 'warn-text' : ''}">${on.length}/${att.limit} slots used</span></p>
+  const attCard = !needs.length && !on.length ? '' : `<div class="att-box"><p class="att-h"><span data-act="attSecret">Attunement</span> - <span class="${att.over ? 'warn-text' : ''}">${on.length}/${att.limit} slots used</span>${att.byDm ? ' <span class="small muted">(set by your DM)</span>' : ''}</p>
     <div class="att-tiles">${on.map(tile).join('')}${Array.from({ length: empty }, () => '<div class="att-tile empty">Empty slot</div>').join('')}</div>
     <p class="att-h sub">Requires attunement</p>${needs.map(attRow).join('')}
     <p class="small muted">Attuning takes a Short Rest focused on the item. Three items at most.</p></div>`;
@@ -4535,7 +4572,7 @@ async function addItemDialog(opts = {}) {
     return hit;
   };
   const descOf = (x) => renderDesc(x.entry ? (x.entry.text || '') : (x.rec.text || [x.rec.properties?.join(', '), x.rec.mastery ? 'Mastery: ' + x.rec.mastery : '', x.rec.strength ? 'Strength ' + x.rec.strength : '', x.rec.stealthDisadvantage ? 'Stealth Disadvantage' : ''].filter(Boolean).join(' · ')));
-  const html = () => `<p class="small muted ai-count">${current.length} item${current.length === 1 ? '' : 's'}${q ? ` for “${esc(q)}”` : ' (magic items first: rarest, then A-Z)'}</p>` + current.map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}</span></span><span class="info" aria-hidden="true">i</span></summary>
+  const html = () => `<p class="small muted ai-count">${current.length} item${current.length === 1 ? '' : 's'}${q ? ` for “${esc(q)}”` : ' (magic items first: rarest, then A-Z)'}</p>` + current.map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}${srcTag(x.entry?.source || x.rec?.source)}</span></span><span class="info" aria-hidden="true">i</span></summary>
       <div class="txt rt" data-desc="${i}"></div>
       <div class="row"><label class="small">Qty <input type="number" min="1" value="${x.rec?.kind === 'ammunition' ? x.rec.amount || 1 : 1}" data-qty="${i}" style="width:70px"></label><button type="button" class="primary" data-addit="${i}">Add</button>${x.rec?.cost && !opts.party ? `<button type="button" data-buy="${i}">Buy (${esc(gpText(x.rec.cost * (x.rec.kind === 'ammunition' ? x.rec.amount || 1 : 1)))})</button>` : ''}</div></details>`).join('') || '<p class="muted">No matches.</p>';
   const cats = [['all', 'All'], ['weapon', 'Weapons'], ['armor', 'Armour'], ['gear', 'Gear'], ['tool', 'Tools'], ['magic', 'Magic items']];

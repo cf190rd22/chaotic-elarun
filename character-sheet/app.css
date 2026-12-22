@@ -1968,3 +1968,4 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .df-when { margin-top: 6px; font-size: 13px; }
 .df-when summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .df-w { padding: 4px 0; line-height: 1.4; }
+.srctag { display: inline-block; margin-left: 6px; font-size: 10.5px; line-height: 1.4; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); font-weight: 600; letter-spacing: .02em; vertical-align: middle; white-space: nowrap; }

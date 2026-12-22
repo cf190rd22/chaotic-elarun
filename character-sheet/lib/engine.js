@@ -16,7 +16,7 @@ import {
   tableSlots, pactSlots, classColumns, speciesSpeed,
 } from './library.js';
 import { evaluate } from './formula.js';
-import { itemScoreEffects, armorClass, weaponAttacks, encumbrance, attunement } from './equipment.js';
+import { itemScoreEffects, armorClass, weaponAttacks, encumbrance, attunement, attuneLimit } from './equipment.js';
 
 export const ownedKey = (type, name) => type + '|' + fold(name).trim();
 
@@ -221,7 +221,7 @@ export function derive(c, lib) {
     ...feats.map((f) => ({ name: f.name, text: f.entry?.text || '', option: true })),
   ]);
   const carry = encumbrance(c, gear.resolved, scores);
-  const attune = attunement(gear.resolved);
+  const attune = { ...attunement(gear.resolved, attuneLimit(c)), byDm: !!c.attuneSlots };
   // Armour rules hold whichever Armor Class number the player keeps (an old sheet's or the worked-out one).
   const fx = rulesEffects(c, acCalc.flags, modeMarks(c));
   fx.notes.push(...modeNotes(c));

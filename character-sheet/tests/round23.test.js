@@ -231,3 +231,24 @@ test('Actions: rarest first; an item only uses its own charges tracker (a Horn i
   assert.equal(rows.find((r) => r.name === 'Horn of Silent Alarm').tracker?.max, 4);
   assert.equal(rows.find((r) => r.name === 'Horn')?.tracker || null, null);
 });
+
+test('attunement slots: 3, or what the DM set on the sheet; sources shortened as the database does', async () => {
+  const { attuneLimit } = await import('../lib/equipment.js');
+  const { shortSource } = await import('../lib/text.js');
+  assert.equal(attuneLimit(newCharacter({ name: 'a' })), 3);
+  assert.equal(attuneLimit({ attuneSlots: { n: 4 } }), 4);
+  assert.equal(attuneLimit({ attuneSlots: { n: 0 } }), 0);
+  const L = itemLib([0, 1, 2, 3].map((k) => ({ id: 'r' + k, type: 'item', name: 'Ring of Tests ' + k, source: 'T', fields: { Rarity: 'Rare', Attunement: 'Required' }, sections: [], text: '' })));
+  let c = newCharacter({ name: 'B' });
+  for (let k = 0; k < 4; k++) c = I.addItem(c, L, { name: 'Ring of Tests ' + k, qty: 1 }).character;
+  const ids = c.inventory.map((x) => x.id);
+  for (const id of ids.slice(0, 3)) c = I.updateItem(c, L, id, { attuned: true }).character;
+  assert.ok(I.updateItem(c, L, ids[3], { attuned: true }).events.some((e) => e.type === 'blocked'));
+  c.attuneSlots = { n: 4 };
+  assert.ok(!I.updateItem(c, L, ids[3], { attuned: true }).events.some((e) => e.type === 'blocked'));
+  assert.equal(derive(c, L).attune.limit, 4);
+  assert.equal(shortSource("Player's Handbook"), 'PHB');
+  assert.equal(shortSource('Dungeon Master’s Guide'), 'DMG');
+  assert.equal(shortSource('Grim Hollow: Player’s Guide'), 'GHPG');
+  assert.equal(shortSource('Arcana Unleashed'), 'Arcana Unleashed');
+});

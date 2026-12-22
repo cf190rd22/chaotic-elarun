@@ -2195,6 +2195,28 @@ table.ct tr.ct-read td > b { display: inline-block; }
   var keepForPlayers = (e) => !!e && (PLAYER_TYPES.has(e.type) || e.type === "rule" || e.type === "other" && EQUIPMENT_TABLES.includes(e.name) || e.type === "monster" && hasStatBlock(e));
   var isLegacy = (source) => /\bSRD\b|\b2014\b/i.test(String(source || ""));
   var looseName = (n2) => fold(String(n2 || "")).replace(/\(.*?\)/g, " ").replace(/^\s*(?:the\s+)?(?:college|path|oath|circle|school|domain|way|order|conclave|archetype|tradition|patron|bloodline|origin)\s+(?:of\s+)?(?:the\s+)?/, "").replace(/[^a-z0-9]+/g, " ").trim();
+  function seedFromHtml(text) {
+    const re = /<script\b[^>]*\bid=["']seedData["'][^>]*>([\s\S]*?)<\/script>/gi;
+    let m, templates = 0, best = null;
+    while (m = re.exec(text)) {
+      const body = m[1].trim();
+      if (!body.startsWith("{")) {
+        templates++;
+        re.lastIndex = m.index + 20;
+        continue;
+      }
+      try {
+        const j = JSON.parse(body);
+        if (Array.isArray(j.entries) && (!best || j.entries.length > best.entries.length)) best = j;
+      } catch {
+        templates++;
+        re.lastIndex = m.index + 20;
+      }
+    }
+    if (best) return best;
+    if (templates) throw new Error("This copy of the DM database has no data saved inside it (only the page itself). In the database, export or save it with its data, then load that file.");
+    throw new Error("No DM database data found in this file");
+  }
   function createLibrary(payload) {
     if (!payload || !Array.isArray(payload.entries)) throw new Error("Not a DM database export: expected { entries: [...] }");
     const byKey = /* @__PURE__ */ new Map();
@@ -17448,9 +17470,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     let payload;
     if (/^\s*\{/.test(text)) payload = JSON.parse(text);
     else {
-      const m = /<script id="seedData" type="application\/json">([\s\S]*?)<\/script>/.exec(text);
-      if (!m) throw new Error("No DM database data found in this file");
-      payload = JSON.parse(m[1]);
+      payload = seedFromHtml(text);
     }
     if (!Array.isArray(payload.entries)) throw new Error("This file is not a DM database export");
     return { entries: payload.entries.filter(keepForPlayers), exportedAt: payload.exportedAt || null };
@@ -17942,7 +17962,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 68;
+  var BUILD = 69;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

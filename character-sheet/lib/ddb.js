@@ -9,6 +9,7 @@ import { SKILLS, ABILITY_FROM_NAME } from './rules-data.js';
 import { equipmentTables, mundane, resolveItem } from './equipment.js';
 import { speciesChoices } from './build.js';
 import { defences, parseDdbDefences } from './defences.js';
+import { matchItem } from './inventory.js';
 
 /* ---------------- reading the PDF's form fields ---------------- */
 
@@ -211,8 +212,8 @@ export function fromDdb(f, lib = null) {
   for (const m of featSec.matchAll(/^\s*\*\s*([^•\n]+?)\s*(?:•|$)/gm)) {
     if (/^attunement$/i.test(m[1].trim())) continue;   // D&D Beyond lists attunement slots here: not a feat
     const e = find('feat', m[1].trim());
-    if (e || !lib) c.feats.push({ name: e ? e.name : m[1].trim() });
-    else notes.push(`Feat ${m[1].trim()} isn't in your database.`);
+    c.feats.push({ name: e ? e.name : m[1].trim() });   // kept by name when missing: the sheet finds it once the DM adds it
+    if (!e && lib) notes.push(`Feat ${m[1].trim()} isn't in your database: kept by name, and used as soon as the DM adds it.`);
   }
   for (const p of picked) {
     const e = find('feat', p);
@@ -245,14 +246,18 @@ export function fromDdb(f, lib = null) {
     const i = num(k), qty = Math.max(1, num(f[`Eq Qty${i}`]) || 1), w = num(f[`Eq Weight${i}`]);
     const key = fold(name);
     if (byName.has(key)) { byName.get(key).qty += qty; continue; }
-    const inDb = find('item', name);
-    const base = tables ? (mundane(tables, name.replace(/,?\s*\+\d+$/, '').replace(/^.*\((.+)\)$/, '$1')) || null) : null;
+    // Matched by name, as gear ("Rations (1 day)"), as "Item (Scimitar)", as a magic item on a weapon ("Vorpal
+    // Scimitar": Vorpal Sword), or as the one item whose text names it ("Mac-Fuirmidh Cittern": Instrument of the Bards).
+    const plusless = name.replace(/,?\s*\+\d+\s*$/, '');
+    const mt = lib ? matchItem(lib, name, tables) || (plusless !== name ? matchItem(lib, plusless, tables) : null) : null;
     const it = { id: 'ddb-' + i, name, qty, equipped: attuned.has(key) || weapons.has(key), attuned: attuned.has(key) };
-    if (inDb && inDb.name !== name) it.entry = inDb.name;
-    if (base && fold(base.name) !== key) it.base = base.name;
+    if (mt?.entry && mt.entry !== name) it.entry = mt.entry;
+    if (mt?.base && fold(mt.base) !== key) it.base = mt.base;
+    const baseRec = mt?.base && tables ? mundane(tables, mt.base) : null;
     const plus = /,?\s*\+(\d)\s*$/.exec(name);
-    if (plus && base && ['weapon', 'armor', 'shield'].includes(base.kind)) it.bonus = +plus[1];
-    if (!inDb && !base) { it.custom = true; if (w) it.weight = w / qty; }
+    if (plus && baseRec && ['weapon', 'armor', 'shield'].includes(baseRec.kind)) it.bonus = +plus[1];
+    if (!mt) { it.custom = true; if (w) it.weight = w / qty; }
+    else if (mt.how === 'variant' || mt.how === 'text') notes.push(`${name}: matched to ${mt.entry}${mt.base ? ` on a ${mt.base}` : ''}. Check that's right.`);
     byName.set(key, it);
   }
   c.inventory = [...byName.values()];

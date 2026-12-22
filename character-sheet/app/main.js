@@ -119,6 +119,23 @@ function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary'
 }
 
 /* ---------- saving ---------- */
+/** The library changed (loaded, or updated by the DM): items, spells and a background that weren't in it before and are
+    now are linked to it, on every character on this device. Each match is added to that character's Import check. */
+async function relinkAll({ quiet = false } = {}) {
+  if (!state.lib) return;
+  const got = [];
+  for (let k = 0; k < state.chars.length; k++) {
+    const ch = state.chars[k];
+    const r = I.relinkToLibrary(ch, state.lib);
+    if (!r.matched.length) continue;
+    r.character.savedAt = await Store.saveCharacter(r.character);
+    state.chars[k] = r.character;
+    if (state.char?.id === ch.id) { state.char = r.character; D = derive(state.char, state.lib); }
+    got.push(`${ch.name}: ${r.matched.join(', ')}`);
+  }
+  if (got.length && !quiet) toast(`Matched to the library: ${esc(got.join(' · '))}. See Import check.`, '', 8000, true);
+  if (got.length) scheduleSync();
+}
 async function persist({ keepTime = false } = {}) {
   state.savedAt = await Store.saveCharacter(state.char, { keepTime });
   state.char.savedAt = state.savedAt;   // sync compares this with what it last sent
@@ -1604,7 +1621,8 @@ const kindOf = (r) => r.kind === 'custom' ? 'feature' : r.kind;
 function sortActs(list) {
   const ko = { weapon: 0, item: 1, spell: 2, feature: 3 };
   const lvl = (r) => r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0;
-  return [...list].sort((x, y) => (y.starred - x.starred) || ((ko[kindOf(x)] ?? 4) - (ko[kindOf(y)] ?? 4)) || (kindOf(x) === 'spell' ? lvl(x) - lvl(y) : 0) || x.name.localeCompare(y.name));
+  // Weapons and items: rarest first (Legendary … Common, then mundane), then A-Z.
+  return [...list].sort((x, y) => (y.starred - x.starred) || ((ko[kindOf(x)] ?? 4) - (ko[kindOf(y)] ?? 4)) || (kindOf(x) === 'spell' ? lvl(x) - lvl(y) : 0) || ((y.rarity || 0) - (x.rarity || 0)) || x.name.localeCompare(y.name));
 }
 const tbBtn = (act, icon, label, on = false, extra = '') => `<button type="button" class="tb${on ? ' on' : ''}" data-act="${act}" ${extra}><span class="tb-i">${icon}</span><span class="tb-l">${label}</span></button>`;
 function actionsHtml() {
@@ -4416,11 +4434,19 @@ async function addItemDialog(opts = {}) {
     if (want('armor')) for (const a of tables.armor.values()) out.push({ k: 'armor', name: a.name, sub: `${a.category} · AC ${a.base}${a.dexCap ? ' + Dex' : ''} · ${gpText(a.cost)}`, rec: a });
     if (want('gear')) for (const g of tables.gear.values()) out.push({ k: 'gear', name: g.name, sub: [lb(g.weight), gpText(g.cost)].filter(Boolean).join(' · '), rec: g });
     if (want('tool')) for (const t of tables.tools.values()) out.push({ k: 'tool', name: t.name, sub: [t.group || '', lb(t.weight), gpText(t.cost)].filter(Boolean).join(' · '), rec: t });
-    if (want('magic')) for (const e of dedupe(lib.all('item').filter(allowed))) { const m = Q.magicInfo(e); out.push({ k: 'magic', name: e.name, sub: `${m.type} · ${m.rarity}${m.attunement ? ' · attunement' : ''}`, entry: e }); }
-    return out.filter((x) => !q || fold(x.name).includes(fold(q))).slice(0, 120);
+    // Magic items first, rarest first then A-Z (as Actions), so the database's items show without searching.
+    const magic = [];
+    if (want('magic')) for (const e of dedupe(lib.all('item').filter(allowed))) { const m = Q.magicInfo(e); magic.push({ k: 'magic', name: e.name, sub: `${m.type} · ${m.rarity}${m.attunement ? ' · attunement' : ''}`, entry: e, rank: A.rarityRank(CL(), lib, { name: e.name }) }); }
+    magic.sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name));
+    const all = [...magic, ...out];
+    const hit = all.filter((x) => !q || fold(x.name).includes(fold(q)));
+    // Not by name: an item whose text names it ("Mac-Fuirmidh Cittern" is one of the Instruments of the Bards).
+    if (q.trim().length >= 4) for (const x of magic) if (!hit.includes(x) && fold(x.entry.text || '').includes(fold(q.trim()))) hit.push({ ...x, sub: `${x.sub} · mentions “${q.trim()}”` });
+    return hit;
   };
-  const html = () => pool().map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}</span></span><span class="info" aria-hidden="true">i</span></summary>
-      <div class="txt rt">${renderDesc(x.entry ? (x.entry.text || '') : (x.rec.text || [x.rec.properties?.join(', '), x.rec.mastery ? 'Mastery: ' + x.rec.mastery : '', x.rec.strength ? 'Strength ' + x.rec.strength : '', x.rec.stealthDisadvantage ? 'Stealth Disadvantage' : ''].filter(Boolean).join(' · ')))}</div>
+  const descOf = (x) => renderDesc(x.entry ? (x.entry.text || '') : (x.rec.text || [x.rec.properties?.join(', '), x.rec.mastery ? 'Mastery: ' + x.rec.mastery : '', x.rec.strength ? 'Strength ' + x.rec.strength : '', x.rec.stealthDisadvantage ? 'Stealth Disadvantage' : ''].filter(Boolean).join(' · ')));
+  const html = () => `<p class="small muted ai-count">${current.length} item${current.length === 1 ? '' : 's'}${q ? ` for “${esc(q)}”` : ' (magic items first: rarest, then A-Z)'}</p>` + current.map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}</span></span><span class="info" aria-hidden="true">i</span></summary>
+      <div class="txt rt" data-desc="${i}"></div>
       <div class="row"><label class="small">Qty <input type="number" min="1" value="${x.rec?.kind === 'ammunition' ? x.rec.amount || 1 : 1}" data-qty="${i}" style="width:70px"></label><button type="button" class="primary" data-addit="${i}">Add</button>${x.rec?.cost && !opts.party ? `<button type="button" data-buy="${i}">Buy (${esc(gpText(x.rec.cost * (x.rec.kind === 'ammunition' ? x.rec.amount || 1 : 1)))})</button>` : ''}</div></details>`).join('') || '<p class="muted">No matches.</p>';
   const cats = [['all', 'All'], ['weapon', 'Weapons'], ['armor', 'Armour'], ['gear', 'Gear'], ['tool', 'Tools'], ['magic', 'Magic items']];
   let current = [];
@@ -4429,6 +4455,8 @@ async function addItemDialog(opts = {}) {
   [{ label: 'Your own item…', value: 'custom' }, { label: 'Done', value: null, kind: 'primary' }], {
     onOpen: (body) => {
       const redraw = () => { current = pool(); body.querySelector('#aiList').innerHTML = html(); };
+      // A description is drawn when its row is opened (hundreds of items).
+      body.addEventListener('toggle', (e) => { const d = e.target; if (!d.open) return; const t = d.querySelector('[data-desc]'); if (t && !t.innerHTML) t.innerHTML = descOf(current[+t.dataset.desc]); }, true);
       redraw();
       body.querySelector('#aiQ').addEventListener('input', (e) => { q = e.target.value; redraw(); });
       body.querySelector('#aiCats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; cat = b.dataset.cat; body.querySelectorAll('[data-cat]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); redraw(); });
@@ -5063,7 +5091,7 @@ async function pullLibraries(gh, folder, pw = state.sync?.libKey) {
       const info = { ...(cur?.info || {}), name: 'GitHub', exportedAt: inbox.libraryAt || cur?.info?.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, fromDm: true };
       const n = Math.max(0, entries.length - (cur?.entries?.length || 0));
       await Store.setMeta('library', { entries, info });
-      state.lib = createLibrary({ entries }); state.libInfo = info;
+      state.lib = createLibrary({ entries }); state.libInfo = info; await relinkAll();
       added += n;
       if (n) toast(`Library updated by your DM: ${n} new entries`, '', 5000);
     }
@@ -5474,7 +5502,7 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
       const entries = X.mergeLibrary(cur?.entries, got.entries);
       const info = { ...(cur?.info || {}), name: 'GitHub (shared library)', exportedAt: got.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, shared: true };
       await Store.setMeta('library', { entries, info });
-      state.lib = createLibrary({ entries }); state.libInfo = info;
+      state.lib = createLibrary({ entries }); state.libInfo = info; await relinkAll();
       if (got.rulings) { const g = RU.cleanRulings(got.rulings); state.rulings = state.dm ? { flags: { ...g.flags, ...state.rulings.flags }, modes: { ...g.modes, ...state.rulings.modes } } : g; await Store.setMeta('rulings', state.rulings); A.setSharedModes(state.rulings.modes); }
       await Store.setMeta('sharedLib', { sha, at: new Date().toISOString(), count: got.entries.length }); state.libUpdate = false;
       toast(`Library updated from GitHub: ${got.entries.length} entries${got.exportedAt ? ` (published ${dateTime(got.exportedAt)})` : ''}`, '', 5000);
@@ -5900,7 +5928,7 @@ async function loadLibrary() {
     const lib = parseLibraryFile(f.text);
     const info = { name: f.name, exportedAt: lib.exportedAt, loadedAt: new Date().toISOString(), count: lib.entries.length };
     await Store.setMeta('library', { entries: lib.entries, info });
-    state.lib = createLibrary(lib); state.libInfo = info;
+    state.lib = createLibrary(lib); state.libInfo = info; await relinkAll();
     toast(`Library loaded: ${lib.entries.length} entries`);
     render();
     if (state.dm && state.sync?.token && await ask('Publish to players?', '<p>Put this library in GitHub (encrypted) so players can download it from their Menu (their sheets tell them it’s there)?</p>', [{ label: 'Not now', value: false }, { label: 'Publish', value: true, kind: 'primary' }])) await publishSharedLibrary();
@@ -5929,7 +5957,7 @@ async function takeDmLibrary(file, name) {
   const added = entries.length - (cur?.entries?.length || 0);
   const info = { name, exportedAt: file.exportedAt, loadedAt: new Date().toISOString(), count: entries.length, fromDm: true, for: file.for };
   await Store.setMeta('library', { entries, info });
-  state.lib = createLibrary({ entries }); state.libInfo = info;
+  state.lib = createLibrary({ entries }); state.libInfo = info; await relinkAll();
   if (file.rulings && !state.dm) { state.rulings = RU.cleanRulings(file.rulings); await Store.setMeta('rulings', state.rulings); A.setSharedModes(state.rulings.modes); }
   if (file.sync?.token) await takeSyncFromFile(file.sync);
   return { entries, added };
@@ -6071,6 +6099,8 @@ async function boot() {
   const last = await Store.getMeta('lastChar');
   state.char = state.chars.find((c) => c.id === last) || state.chars[0] || null;
   state.savedAt = state.char?.savedAt || null;
+  if (state.lib && state.char) D = derive(state.char, state.lib);
+  await relinkAll();   // a library newer than these characters: what it now has is linked
   applyTopBar();
   document.addEventListener('click', onClick);
   document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'syncDot') { e.preventDefault(); e.stopPropagation(); syncSettingsDialog(); } }, true);

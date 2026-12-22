@@ -16,7 +16,7 @@ export function makeItem(fields) {
 }
 
 /** A charges tracker for a magic item that has charges ("This wand has 7 charges… regains 1d6 + 1 expended charges daily at dawn"). */
-function chargesTracker(it, magic) {
+export function chargesTracker(it, magic) {
   if (!magic?.charges?.max) return null;
   return { key: 'item:' + it.id, label: `${it.name}: charges`, type: magic.charges.max > 12 ? 'pool' : 'boxes', max: magic.charges.max, maxFormula: null,
     reset: magic.charges.reset || 'dawn', minLevel: null, maxLevel: null, levelFrom: null, category: null, auto: true, item: it.id,
@@ -187,3 +187,80 @@ export function potionHealing(lib, it) {
 }
 
 export { magicInfo, listItems };
+
+/* ----- Matching an item's name to the DM database (D&D Beyond imports, items added before the DM added them) ----- */
+const wordsRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * What an item called `name` is in the database: { entry?, base?, how } or null.
+ *  - "Bag of Holding": the item itself;  "Rations (1 day)": the gear "Rations";
+ *  - "Gentleman's Saber (Scimitar)": the item (if any) on a Scimitar;
+ *  - "Vorpal Scimitar": Vorpal Sword, whose type lets it be a Scimitar;
+ *  - "Mac-Fuirmidh Cittern": Instrument of the Bards, the one item whose text names it.
+ */
+export function matchItem(lib, name, tables = equipmentTables(lib)) {
+  const n = String(name || '').trim(); if (!n || !lib) return null;
+  const e = lib.find('item', n);
+  if (e) return { entry: e.name, how: 'name' };
+  const plain = n.replace(/\s*\([^)]*\)\s*$/, '').trim(), inner = (/\(([^)]+)\)\s*$/.exec(n) || [])[1];
+  const m0 = mundane(tables, n) || (plain !== n ? mundane(tables, plain) : null);
+  if (m0) return { base: m0.name, how: 'gear' };
+  if (inner) {
+    const w = tables.weapons.get(fold(inner)) || tables.armor.get(fold(inner)) || mundane(tables, inner);
+    const pe = lib.find('item', plain);
+    if (pe) return { entry: pe.name, ...(w ? { base: w.name } : {}), how: 'name' };
+    if (w) return { base: w.name, how: 'base' };
+  }
+  // "<magic item> <weapon or armour>": "Vorpal Scimitar" is a Vorpal Sword, which may be a Scimitar.
+  const kinds = [...tables.weapons.values(), ...tables.armor.values()].sort((a, b) => b.name.length - a.name.length);
+  const k = kinds.find((w) => new RegExp(`\\b${wordsRe(w.name)}$`, 'i').test(plain));
+  if (k) {
+    const pre = fold(plain.slice(0, plain.length - k.name.length).replace(/[,\s]+$/, ''));
+    if (pre.length >= 3) {
+      const hits = [...new Map(lib.all('item').filter((x) => fold(x.name).startsWith(pre + ' ') || fold(x.name) === pre)
+        .filter((x) => { const t = fold(x.fields?.Type || x.fields?.['Item Type'] || ''); return t.includes(fold(k.name)) || /\bany\b/.test(t); }).map((x) => [fold(x.name), x])).values()];   // one per name (two books)
+      if (hits.length === 1) return { entry: hits[0].name, base: k.name, how: 'variant' };
+    }
+  }
+  // Named inside exactly one item's text (a variant in its table).
+  if (plain.length >= 8) {
+    const re = new RegExp(`(^|[^\\w])${wordsRe(plain)}([^\\w]|$)`, 'i');
+    const hits = [...new Map(lib.all('item').filter((x) => re.test(x.text || '') || (x.sections || []).some((s) => re.test(JSON.stringify(s)))).map((x) => [x.name, x])).values()];
+    if (hits.length === 1) return { entry: hits[0].name, how: 'text' };
+  }
+  return null;
+}
+
+/**
+ * After the DM's library changes: items kept as "your own" and spells kept with imported details that the database
+ * now has are linked to it (an item's charges tracker added). A D&D Beyond background found now is set.
+ * Returns { character, matched: ['Vorpal Scimitar → Vorpal Sword (Scimitar)', …] } (the same character when none).
+ */
+export function relinkToLibrary(c, lib) {
+  if (!c || !lib) return { character: c, matched: [] };
+  const tables = equipmentTables(lib);
+  const next = JSON.parse(JSON.stringify(c)), matched = [];
+  for (const it of next.inventory || []) {
+    if (!it.custom) continue;
+    const m = matchItem(lib, it.name, tables); if (!m) continue;
+    delete it.custom;
+    if (m.entry && m.entry !== it.name) it.entry = m.entry;
+    if (m.base && fold(m.base) !== fold(it.name)) it.base = m.base;
+    matched.push(`${it.name}${m.entry && m.entry !== it.name ? ` → ${m.entry}` : m.base && fold(m.base) !== fold(it.name) ? ` → ${m.base}` : ''}${m.entry && m.base ? ` (${m.base})` : ''}`);
+    if (!it.chargesKey) {
+      const tr = chargesTracker(it, resolveItem(lib, tables, it).magic);
+      if (tr) { next.trackers = [...(next.trackers || []), tr]; it.chargesKey = tr.key; }
+    }
+  }
+  for (const s of next.spells || []) {
+    if (!s.data) continue;
+    const e = lib.find('spell', s.name); if (!e) continue;
+    delete s.data; if (e.name !== s.name) s.name = e.name;
+    matched.push(`${s.name} (spell)`);
+  }
+  const bg = c.legacy?.from === 'ddb' && !c.background ? String(c.legacy.fields?.BACKGROUND || '').trim() : '';
+  const bge = bg ? lib.find('background', bg) : null;
+  if (bge) { next.background = bge.name; matched.push(`${bge.name} (background)`); }
+  if (!matched.length) return { character: c, matched };
+  if (next.importCheck?.items) next.importCheck.items.push({ text: `Matched to your database when the library updated: ${matched.join(', ')}. Check each is the right one.`, done: false });
+  return { character: next, matched };
+}

@@ -149,3 +149,56 @@ test('DM database page: the data block is found even when the page\'s own save t
   assert.throws(() => seedFromHtml(`<html>${template}</html>`), /no data saved inside it/);
   assert.throws(() => seedFromHtml('<html><p>hello</p></html>'), /No DM database data/);
 });
+
+import * as I from '../lib/inventory.js';
+const { matchItem, relinkToLibrary } = I;
+import { rarityRank, actionRows } from '../lib/actions.js';
+
+const itemLib = (extra = []) => createLibrary({ entries: [...entries,
+  { id: 'eq', type: 'other', name: 'Weapons', source: 'T', fields: {}, sections: [], text: ['##Weapons', '###Simple Melee Weapons', ['Name', 'Damage', 'Properties', 'Mastery', 'Weight', 'Cost'].join('\t'),
+    ['Dagger', '1d4 Piercing', 'Finesse, Light, Thrown (Range 20/60)', 'Nick', '1 lb.', '2 GP'].join('\t'), '###Martial Melee Weapons', ['Name', 'Damage', 'Properties', 'Mastery', 'Weight', 'Cost'].join('\t'),
+    ['Scimitar', '1d6 Slashing', 'Finesse, Light', 'Nick', '3 lb.', '25 GP'].join('\t'), ['Shortsword', '1d6 Piercing', 'Finesse, Light', 'Vex', '2 lb.', '10 GP'].join('\t')].join('\n') },
+  { id: 'vs', type: 'item', name: 'Vorpal Sword', source: 'T', fields: { Type: 'Weapon (Glaive, Greatsword, Longsword, or Scimitar)', Rarity: 'Legendary' }, sections: [], text: 'A blade.' },
+  { id: 'vs2', type: 'item', name: 'Vorpal Sword', source: 'T2', fields: { Type: 'Weapon (Glaive, Greatsword, Longsword, or Scimitar)', Rarity: 'Legendary' }, sections: [], text: 'A blade.' },
+  { id: 'ib', type: 'item', name: 'Instrument of the Bards', source: 'T', fields: { Rarity: 'Rarity Varies' }, sections: [], text: 'INSTRUMENTS OF THE BARDS (DOSS LUTE, MAC-FUIRMIDH CITTERN)' },
+  { id: 'hs', type: 'item', name: 'Horn of Silent Alarm', source: 'T', fields: { Rarity: 'Common' }, sections: [], text: 'This horn has 4 charges. As a Magic action, you can blow it. It regains 1d4 expended charges daily at dawn.' },
+  ...extra] });
+
+test('items are matched to the database by name, as a variant on a weapon, or as the item whose text names them', () => {
+  const L = itemLib();
+  assert.deepEqual(matchItem(L, 'Vorpal Scimitar'), { entry: 'Vorpal Sword', base: 'Scimitar', how: 'variant' });   // two books: one item
+  assert.deepEqual(matchItem(L, 'Mac-Fuirmidh Cittern'), { entry: 'Instrument of the Bards', how: 'text' });
+  assert.equal(matchItem(L, 'Vorpal Dagger'), null);                    // a Vorpal Sword can't be a Dagger
+  assert.equal(matchItem(L, 'Life Tether Ankh'), null);
+});
+
+test('when the library gains an item or spell, it is linked and listed in the Import check', () => {
+  let c = newCharacter({ name: 'L' });
+  c.inventory = [{ id: 'a', name: 'Ankh of Tests', qty: 1, custom: true }];
+  c.spells = [{ name: 'Test Lance', from: 'Singer', data: { name: 'Test Lance', level: 1 } }];
+  c.importCheck = { from: 'D&D Beyond', items: [] };
+  assert.equal(relinkToLibrary(c, itemLib()).matched.length, 0);
+  const L2 = itemLib([{ id: 'ank', type: 'item', name: 'Ankh of Tests', source: 'T', fields: { Rarity: 'Rare' }, sections: [], text: 'It has 3 charges and regains 1d3 expended charges daily at dawn.' },
+    { id: 'tl', type: 'spell', name: 'Test Lance', source: 'T', fields: { Level: '1' }, sections: [], text: '' }]);
+  const r = relinkToLibrary(c, L2);
+  assert.deepEqual(r.matched, ['Ankh of Tests', 'Test Lance (spell)']);
+  assert.equal(r.character.inventory[0].custom, undefined);
+  assert.equal(r.character.trackers.find((t) => t.key === r.character.inventory[0].chargesKey).max, 3);
+  assert.equal(r.character.spells[0].data, undefined);
+  assert.match(r.character.importCheck.items[0].text, /Ankh of Tests, Test Lance/);
+});
+
+test('Actions: rarest first; an item only uses its own charges tracker (a Horn is not the Horn of Silent Alarm)', () => {
+  const L = itemLib();
+  const c0 = newCharacter({ name: 'A' });
+  assert.equal(rarityRank(c0, L, { name: 'Vorpal Sword' }), 5);
+  assert.equal(rarityRank(c0, L, { name: 'Shortsword, +1', base: 'Shortsword', bonus: 1 }), 2);
+  assert.equal(rarityRank(c0, L, { name: 'Dagger' }), 0);
+  let c = addLevel(c0, L, 'Singer').character;
+  c = I.addItem(c, L, { name: 'Horn of Silent Alarm', qty: 1 }).character;
+  c = I.addItem(c, L, { name: 'Horn', qty: 1, custom: true, notes: 'As a Magic action, you blow it.' }).character;
+  c.inventory.forEach((x) => { x.equipped = true; });
+  const rows = actionRows(c, L, derive(c, L)).filter((r) => r.kind === 'item');
+  assert.equal(rows.find((r) => r.name === 'Horn of Silent Alarm').tracker?.max, 4);
+  assert.equal(rows.find((r) => r.name === 'Horn')?.tracker || null, null);
+});

@@ -95,6 +95,23 @@ const keyOf = (kind, name) => `${kind}:${fold(name).replace(/[^a-z0-9]+/g, '-')}
 const cleanName = (n) => String(n || '').replace(/\s*\((?:!|\d+|[^)]*uses?[^)]*)\)\s*$/i, '').trim();
 
 /** Trackers tied to a name: same name, or the label begins with it ("Frostfell Cloak Charges"). */
+/** How rare an item is, as a number to sort by (Artifact 6 … Common 1, mundane 0). "Uncommon (+1), Rare (+2)…" by its bonus. */
+export function rarityRank(c, lib, it) {
+  if (!it) return 0;
+  const e = resolve(c, lib, 'item', it.entry || it.name).entry;
+  let r = String(e?.fields?.Rarity || it.rarity || '');
+  const byBonus = r.split(/\s*,\s*(?:or\s+)?|\s+or\s+/).find((x) => it.bonus && new RegExp(`\\(\\+${it.bonus}\\)`).test(x));
+  if (byBonus) r = byBonus;
+  // "Rarity Varies": the row of its table naming this one ("Mac-Fuirmidh Cittern … Uncommon").
+  if (/varies/i.test(r) && e?.text) { const row = String(e.text).split('\n').find((l) => fold(l).includes(fold(it.name))); if (row) r = row.replace(new RegExp(it.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ''); }
+  // A +1 / +2 / +3 weapon or armour with no rarity of its own: Uncommon, Rare, Very Rare.
+  if (!e && it.bonus && !it.rarity) return { 1: 2, 2: 3, 3: 4 }[+it.bonus] || 0;
+  const order = [['artifact', 6], ['legendary', 5], ['very rare', 4], ['rare', 3], ['uncommon', 2], ['common', 1]];
+  const f = fold(r);
+  for (const [k, v] of order) if (f.startsWith(k)) return v;
+  for (const [k, v] of order) if (new RegExp(`\\b${k}\\b`).test(f)) return v;
+  return 0;
+}
 function trackerFor(trackers, name) {
   const n = fold(cleanName(name));
   if (n.length < 3) return null;
@@ -255,7 +272,7 @@ export function actionRows(c, lib, d) {
   // Weapons.
   for (const a of d.attacks) add({ key: keyOf('w', a.name + (a.key === 'unarmed' ? '' : '-' + a.key)), kind: 'weapon', tag: 'Weapon', name: a.name, group: 'action', range: a.range,
     hit: { attack: a.attack }, effects: [{ dice: a.damage, type: a.damageType + (a.gripChoice ? (a.grip === 'two' ? ' (two hands)' : ' (one hand)') : ''), attackKey: a.key }, ...(a.key === 'unarmed' ? [] : extraWeaponDice(c, d))],
-    comp: '', text: [a.properties.join(', '), a.mastery ? `Mastery: ${a.mastery}` : '', ...a.notes].filter(Boolean).join('\n'), attackKey: a.key });
+    comp: '', text: [a.properties.join(', '), a.mastery ? `Mastery: ${a.mastery}` : '', ...a.notes].filter(Boolean).join('\n'), attackKey: a.key, rarity: rarityRank(c, lib, (c.inventory || []).find((it) => it.id === a.key)) });
 
   // Spells: cantrips and prepared ones (always-prepared and free casts too).
   const spellList = characterSpells(c, lib);
@@ -296,10 +313,12 @@ export function actionRows(c, lib, d) {
     if (weaponIds.has(it.id)) continue;
     const e = it.ref ? resolve(c, lib, 'item', it.ref.name || it.name).entry : resolve(c, lib, 'item', it.name).entry;
     const text = [e?.text, it.notes].filter(Boolean).join('\n');
-    const tr = trackerFor(d.trackers, it.name);
+    // Its own charges tracker; never another item's whose name starts the same ("Horn" and "Horn of Silent Alarm").
+    const tr = (it.chargesKey && d.trackers.find((t) => t.key === it.chargesKey && t.active))
+      || trackerFor(d.trackers.filter((t) => !t.item || t.item === it.id), it.name);
     const eco = economyOf(text);
     if (!tr && !(eco && (it.equipped || it.attuned))) continue;
-    add({ key: keyOf('i', it.name), kind: 'item', tag: 'Item', name: it.name, group: eco || 'action', range: '', hit: null, effects: [], comp: '', text, tracker: tr, itemId: it.id });
+    add({ key: keyOf('i', it.name), kind: 'item', tag: 'Item', name: it.name, group: eco || 'action', range: '', hit: null, effects: [], comp: '', text, tracker: tr, itemId: it.id, rarity: rarityRank(c, lib, it) });
   }
 
   // The player's own.

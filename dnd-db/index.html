@@ -2799,7 +2799,10 @@ const Parsers = (() => {
     type: 'class', label: 'Class', noSplit: true,
     detect(lines) { return findClassTable(lines) >= 0 ? 0.9 : 0; },
     parse(input) {
-      const { lines, source, tags } = cleanCommon(input);
+      const { lines: raw, source, tags } = cleanCommon(input);
+      // "Level | Proficiency Bonus | Class Features | ..." (a table typed with bars) reads like a copied one.
+      const lines = raw.filter((l) => !/^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/.test(l))
+        .map((l) => ((l.match(/\s\|\s/g) || []).length >= 2 ? l.replace(/^\|\s*|\s*\|$/g, '').split(/\s*\|\s*/).join('\t') : l));
       const name = lines[0].replace(/^the\s+/i, '').replace(/\s+class$/i, '');
       const f = {};
       const intro = [];
@@ -2842,8 +2845,10 @@ const Parsers = (() => {
           if (!has2024 && L.length < 60 && featNames.has(k)) {
             cur = { name: L, level: featNames.get(k), text: '' }; items.push(cur); featNames.delete(k); continue;
           }
-          if (cur) cur.text += (cur.text ? '\n' : '') + L;
-          else intro.push(L);
+          // "Expanded Spells", "Spellcasting Ability", "Multiclassing": a short title over a paragraph is a sub-heading.
+          const H = isHeadLine(L) && i + 1 < to && (lines[i + 1].length >= 60 || /[.!?]$/.test(lines[i + 1])) ? '### ' + L : L;
+          if (cur) cur.text += (cur.text ? '\n' : '') + H;
+          else intro.push(H);
         }
       };
       scan(1, tIdx >= 0 ? tIdx : lines.length);
@@ -3826,6 +3831,11 @@ const Parsers = (() => {
     const norm = normalise(text);
     if (forceSingle) { const l = toLines(norm); return l.length ? [l] : []; }
     const blocks = ('\n' + norm + '\n').split(/\n[ \t]*(?:-{3,}|={3,}|\*{3,}|_{3,})[ \t]*(?=\n)|\n(?:[ \t]*\n){3,}/);
+    // A class's own parts after a wide gap ("Multiclassing", "Sojourner Features", "Level 1: ...") continue it.
+    for (let k = blocks.length - 1; k > 0; k--) {
+      const first = (blocks[k].split('\n').find((l) => l.trim()) || '').trim();
+      if (/^(multiclassing|core .{1,30} traits|.{1,30} features|level \d{1,2}\s*:)/i.test(first) && first.length < 45) { blocks[k - 1] += '\n\n' + blocks[k]; blocks.splice(k, 1); }
+    }
     // A block that starts with a Markdown sub-heading ("### Legendary Actions") continues the entry above it.
     for (let k = blocks.length - 1; k > 0; k--) if (/^\s*#{2,4}\s/.test(blocks[k])) { blocks[k - 1] += '\n' + blocks[k]; blocks.splice(k, 1); }
     const chunks = [];
@@ -6881,7 +6891,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-22.7'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-22.8'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 11;
 const Tidy = {

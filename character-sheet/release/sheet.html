@@ -1873,9 +1873,10 @@ body.tb-center .vitals { justify-content: center; }
 .rm-key { color: var(--ok); font-weight: 700; }
 .rm-lv.now { background: var(--amber-dim); }
 /* Class table: features to tap and read in place. */
-.ct-link { background: none; border: 0; padding: 0; min-height: 0; color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+.ct-link { background: none; border: 0; padding: 0; min-height: 0; color: inherit; font: inherit; text-decoration: none; cursor: pointer; text-align: left; }
+.ct-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ct-link.sub, .ct-key { color: var(--accent); }
-.ct-link.on { color: var(--amber); text-decoration-style: solid; }
+.ct-link.on { color: var(--amber); }
 table.ct tr.ct-read td { text-align: left; white-space: normal; background: var(--panel-2); font-size: 13.5px; padding: 8px 10px; }
 table.ct tr.ct-read .txt { white-space: pre-line; margin-top: 4px; max-width: 70ch; }
 .dlg table.ct th { top: 0; }
@@ -17107,7 +17108,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 61;
+  var BUILD = 62;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

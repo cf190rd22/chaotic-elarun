@@ -6,6 +6,7 @@ import * as L from '../lib/levelup.js';
 import * as B from '../lib/build.js';
 import * as Q from '../lib/equipment.js';
 import * as I from '../lib/inventory.js';
+import * as MT from '../lib/matching.js';
 import * as C from '../lib/companions.js';
 import * as S from '../lib/statblock.js';
 import * as X from '../lib/export.js';
@@ -133,7 +134,7 @@ async function relinkAll({ quiet = false } = {}) {
     if (state.char?.id === ch.id) { state.char = r.character; D = derive(state.char, state.lib); }
     got.push(`${ch.name}: ${r.matched.join(', ')}`);
   }
-  if (got.length && !quiet) toast(`Matched to the library: ${esc(got.join(' · '))}. See Import check.`, '', 8000, true);
+  if (got.length && !quiet) toast(`Matched to the library: ${esc(got.join(' · '))}. <button class="sm" data-act="importCheck">Check them</button>`, '', 10000, true);
   if (got.length) scheduleSync();
 }
 async function persist({ keepTime = false } = {}) {
@@ -1148,22 +1149,107 @@ function toggleColumn(k) {
 }
 
 /* ----- banners over the middle column ----- */
-/** After an import (D&D Beyond, the old sheet): what didn't come across cleanly, kept on the character until each is ticked off. */
+/* ----- Import check: one place to match, check and tick off what came in (an import, or a library update) ----- */
+/** The bar on every page while anything is left: how many to match, to check and to tick off. */
 function importBarHtml() {
-  const ic = state.char?.importCheck; if (!ic?.items?.length) return '';
-  const open = ic.items.filter((x) => !x.done).length; if (!open) return '';
-  return `<button class="banner warn ic-bar" data-act="importCheck">⚠ <b>Import check</b>: ${open} of ${ic.items.length} thing${ic.items.length === 1 ? '' : 's'} from ${esc(ic.from)} to sort · <u>Open</u></button>`;
+  const c = state.char; if (!c || !state.lib) return '';
+  const k = MT.checkCounts(c, LB());
+  // A character never imported: its own items are matched from the Items tab, not nagged about everywhere.
+  const match = c.importCheck ? k.match : 0;
+  const parts = [k.confirm && `<b>${k.confirm}</b> to check`, match && `<b>${match}</b> to match`, k.notes && `<b>${k.notes}</b> note${k.notes === 1 ? '' : 's'}`].filter(Boolean);
+  if (!parts.length) return '';
+  return `<button class="banner warn ic-bar" data-act="importCheck">⚠ <b>Import check</b>: ${parts.join(' · ')} <u>Open</u></button>`;
 }
-async function importCheckDialog() {
-  const ic = state.char?.importCheck; if (!ic?.items?.length) return;
-  const list = () => ic.items.map((x, i) => `<label class="ic-item${x.done ? ' done' : ''}"><input type="checkbox" data-ic="${i}" ${x.done ? 'checked' : ''}><span>${esc(x.text)}</span></label>`).join('');
-  await ask('Import check', `<p class="small muted">From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ''}. What didn't come across cleanly: sort each on the sheet, then tick it off. This list stays on the character (Notes tab).</p><div class="ic-list">${list()}</div>`,
-    [{ label: 'Done', value: true, kind: 'primary' }], {
-      onBody: (ev) => {
-        const b = ev.target.closest('[data-ic]'); if (!b) return;
-        const c = structuredClone(state.char); c.importCheck.items[+b.dataset.ic].done = b.checked;
-        state.char = c; persist(); b.closest('.ic-item').classList.toggle('done', b.checked);
-      } });
+/** The Import check: 1 not in your database (search, match, or keep as your own), 2 matched by the sheet (right or
+    wrong), 3 notes to tick off. Every change is saved at once; what is sorted leaves its list. */
+async function importCheckDialog({ intro = '' } = {}) {
+  if (!state.char) return;
+  const lib = LB(), tables = Q.equipmentTables(lib);
+  const found = {};          // row key → candidates shown
+  const open = new Set();    // rows with their search open
+  const save = (next, msg) => { state.char = next; D = derive(next, lib); persist(); if (msg) toast(msg); };
+  const kindTag = (k) => `<span class="ic-kind">${esc({ item: 'Item', spell: 'Spell', feat: 'Feat', background: 'Background' }[k] || k)}</span>`;
+  const resHtml = (key) => {
+    const list = found[key] || [];
+    return list.length ? list.map((x, j) => `<button class="ic-pick" data-pick="${key}|${j}"><b>${esc(x.name)}</b>${x.base ? ` <span>on a ${esc(x.base)}</span>` : ''} <small>${esc([x.sub, x.base ? '' : x.why].filter(Boolean).join(' · '))}</small></button>`).join('')
+      : '<p class="small muted">Nothing in your database by that name. Try another word (a set or family name, like "Instrument" or "Ring").</p>';
+  };
+  const body = () => {
+    const c = state.char, ic = c.importCheck || { items: [] };
+    const tm = MT.toMatch(c, lib), tc = MT.toConfirm(c), notes = ic.items || [];
+    const left = notes.filter((x) => !x.done).length;
+    const s1 = tm.length ? tm.map((x) => { const key = `${x.kind}:${x.ref}`; return `<div class="ic-m${open.has(key) ? ' open' : ''}" data-row="${esc(key)}">
+        <div class="ic-line">${kindTag(x.kind)}<b class="grow">${esc(x.name)}</b><button class="sm${open.has(key) ? '' : ' primary'}" data-icfind="${esc(key)}">${open.has(key) ? 'Close' : 'Find a match'}</button><button class="sm" data-icown="${esc(key)}" title="Homebrew, or not in the books: it stays as it is and leaves this list">Keep as my own</button></div>
+        ${open.has(key) ? `<div class="ic-find"><input type="search" class="ic-q" data-q="${esc(key)}" value="${esc(x.name)}" aria-label="Search your database for ${esc(x.name)}"><div class="ic-res" data-res="${esc(key)}">${resHtml(key)}</div></div>` : ''}</div>`; }).join('')
+      : '<p class="ic-ok">✓ Everything is in your database or kept as your own.</p>';
+    const s2 = tc.length ? tc.map((m) => `<div class="ic-m"><div class="ic-line">${kindTag(m.kind)}<span class="grow">${esc(MT.matchText(m))} <small class="muted">${esc({ variant: 'a magic item on that weapon', text: 'named in its text', name: 'same name', gear: 'gear', base: 'that weapon' }[m.how] || '')}</small></span><button class="sm primary" data-icok="${m.index}">✓ Right</button><button class="sm" data-icno="${m.index}" title="Undo it, then find the right one">✗ Wrong</button></div></div>`).join('')
+      : '<p class="ic-ok">✓ Nothing to check.</p>';
+    const s3 = notes.length ? notes.map((x, i) => `<label class="ic-item${x.done ? ' done' : ''}"><input type="checkbox" data-ic="${i}" ${x.done ? 'checked' : ''}><span>${esc(x.text)}</span></label>`).join('') : '<p class="ic-ok">✓ No notes.</p>';
+    const all = !tm.length && !tc.length && !left;
+    const chip = (n, label, sec) => `<button class="ic-chip${n ? '' : ' ok'}" data-icjump="${sec}">${n ? `<b>${n}</b> ${label}` : `✓ ${label}`}</button>`;
+    return `${intro}${all ? '<p class="ic-done">✓ All sorted. Nothing left to check.</p>' : ''}
+      <div class="ic-sum">${chip(tc.length, 'to check', 'c')}${chip(tm.length, 'to match', 'm')}${chip(left, 'notes', 'n')}</div>
+      <p class="small muted">${ic.from ? `From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ''}. ` : ''}Saved as you go; each list empties as you sort it.</p>
+      <section class="ic-sec" id="icSecC"><h4><span class="ic-n${tc.length ? '' : ' ok'}">${tc.length || '✓'}</span> Matched by the sheet: is it right?</h4>${s2}</section>
+      <section class="ic-sec" id="icSecM"><h4><span class="ic-n${tm.length ? '' : ' ok'}">${tm.length || '✓'}</span> Not in your database</h4>${tm.length ? '<p class="small muted"><b>Find a match</b> searches names and descriptions (it may be one of a set). Homebrew? <b>Keep as my own</b>. The sheet also tries again whenever the DM updates the library.</p>' : ''}${s1}</section>
+      <section class="ic-sec" id="icSecN"><h4><span class="ic-n${left ? '' : ' ok'}">${left || '✓'}</span> Notes: sort on the sheet, then tick</h4>${s3}</section>`;
+  };
+  let el = null;
+  const redraw = (focusKey) => { if (!el) return; const y = el.scrollTop; el.innerHTML = body(); el.scrollTop = y; if (focusKey) { const q = el.querySelector(`[data-q="${CSS.escape(focusKey)}"]`); if (q) { q.focus(); q.select(); } } };
+  const refOf = (key) => { const [kind, ...r] = key.split(':'); const ref = r.join(':'); return { kind, ref: kind === 'spell' || kind === 'feat' ? +ref : ref }; };
+  const search = (key, q) => { found[key] = MT.candidates(lib, refOf(key).kind, q, { limit: 12 }); const box = el.querySelector(`[data-res="${CSS.escape(key)}"]`); if (box) box.innerHTML = resHtml(key); };
+  let t = null;
+  await ask('Import check', body(), [{ label: 'Done', value: true, kind: 'primary' }], {
+    onOpen: (b) => {
+      el = b;
+      b.addEventListener('input', (ev) => { const q = ev.target.closest('[data-q]'); if (!q) return; clearTimeout(t); t = setTimeout(() => search(q.dataset.q, q.value), 150); });
+    },
+    onBody: async (ev) => {
+      const tg = ev.target;
+      const jump = tg.closest('[data-icjump]');
+      if (jump) { el.querySelector('#icSec' + jump.dataset.icjump.toUpperCase())?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      const cb = tg.closest('[data-ic]');
+      if (cb) { const c = structuredClone(state.char); c.importCheck.items[+cb.dataset.ic].done = cb.checked; save(c); redraw(); return; }
+      const f = tg.closest('[data-icfind]');
+      if (f) { const key = f.dataset.icfind; if (open.has(key)) open.delete(key); else { open.add(key); const row = MT.toMatch(state.char, lib).find((x) => `${x.kind}:${x.ref}` === key); found[key] = MT.candidates(lib, refOf(key).kind, row?.name || '', { limit: 12 }); } redraw(open.has(key) ? key : null); return; }
+      const o = tg.closest('[data-icown]');
+      if (o) { save(MT.keepOwn(state.char, refOf(o.dataset.icown)), 'Kept as your own'); open.delete(o.dataset.icown); redraw(); return; }
+      const ok = tg.closest('[data-icok]');
+      if (ok) { save(MT.confirmMatch(state.char, +ok.dataset.icok)); redraw(); return; }
+      const no = tg.closest('[data-icno]');
+      if (no) {
+        const m = state.char.importCheck.matches[+no.dataset.icno];
+        save(MT.undoMatch(state.char, +no.dataset.icno), 'Undone: find the right one below');
+        // Straight to its search, under "Not in your database".
+        const row = MT.toMatch(state.char, lib).find((x) => (m.kind === 'item' ? x.ref === m.ref : x.name === m.from) && x.kind === m.kind);
+        if (row) { const key = `${row.kind}:${row.ref}`; open.add(key); found[key] = MT.candidates(lib, row.kind, row.name, { limit: 12 }); redraw(key); } else redraw();
+        return;
+      }
+      const p = tg.closest('[data-pick]');
+      if (p) {
+        const [key, j] = p.dataset.pick.split('|'), pick = found[key]?.[+j]; if (!pick) return;
+        const ref = refOf(key);
+        // A magic item that can be one of several weapons or armours ("Vorpal Sword"): which one, unless already known.
+        let base = pick.base;
+        const e = ref.kind === 'item' ? lib.find('item', pick.name) : null;
+        const opts = e && !base ? Q.baseOptions(tables, Q.magicInfo(e)) : [];
+        if (opts.length) {
+          const box = p.closest('.ic-find');
+          if (!box.querySelector('.ic-base')) {
+            const guess = opts.find((w) => fold(MT.toMatch(state.char, lib).find((x) => `${x.kind}:${x.ref}` === key)?.name || '').includes(fold(w.name)));
+            box.insertAdjacentHTML('afterbegin', `<div class="ic-base row"><label>${esc(pick.name)}: which one? <select>${opts.map((w) => `<option ${guess === w ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select></label><button class="sm primary" data-pickbase="${esc(p.dataset.pick)}">Use</button></div>`);
+          }
+          return;
+        }
+        save(MT.applyMatch(state.char, lib, ref, { name: pick.name, base }), `Matched to ${pick.name}${base ? ` (${base})` : ''}`); open.delete(key); redraw(); return;
+      }
+      const pb = tg.closest('[data-pickbase]');
+      if (pb) {
+        const [key, j] = pb.dataset.pickbase.split('|'), pick = found[key]?.[+j]; if (!pick) return;
+        const base = pb.closest('.ic-base').querySelector('select').value;
+        save(MT.applyMatch(state.char, lib, refOf(key), { name: pick.name, base }), `Matched to ${pick.name} (${base})`); open.delete(key); redraw();
+      }
+    } });
   render();
 }
 function bannersHtml() {
@@ -2011,7 +2097,7 @@ function statsHtml() {
   const DF = defences(c, LB(), D);
   const svIcon = (x) => x === 'adv' ? '<span class="sv-ic a" title="Advantage">A</span>' : x === 'dis' ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
   const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, ''))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : ''}</span></div>`).join('')}</div>` : '';
-  const savesAll = saves.replace(/<\/div>$/, svNotes + '</div>') + defencesCardHtml(DF);
+  const savesAll = saves.replace(/<\/div>$/, svNotes + '</div>');
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
   const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
@@ -2028,7 +2114,7 @@ function statsHtml() {
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
   const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[['Perception', pv.Perception], ['Investigation', pv.Investigation], ['Insight', pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join('')}</div></div>`;
-  return deathSavesHtml() + quickStatsHtml() + slotsQsHtml() + abil + savesAll + skills + passives + logCardHtml() + other;
+  return deathSavesHtml() + quickStatsHtml() + defencesCardHtml(DF) + slotsQsHtml() + abil + savesAll + skills + passives + logCardHtml() + other;
 }
 
 /* ----- casting header, as the old sheet: CASTING · SAVE DC · ATK · MOD (Spells and Actions tabs) ----- */
@@ -2468,7 +2554,8 @@ function featuresHtml() {
 /* ----- notes ----- */
 function notesHtml() {
   const c = state.char;
-  const ic = c.importCheck?.items?.length ? `<div class="card ic-card"><h3>Import check</h3><p class="small">From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ''}: ${c.importCheck.items.filter((x) => x.done).length} of ${c.importCheck.items.length} sorted. <button class="sm" data-act="importCheck">Open the list</button></p></div>` : '';
+  const k = state.lib ? MT.checkCounts(c, LB()) : { match: 0, confirm: 0, notes: 0 }, left = k.match + k.confirm + k.notes;
+  const ic = c.importCheck || left ? `<div class="card ic-card"><h3>Import check</h3><p class="small">${c.importCheck?.from ? `From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ''}: ` : ''}${left ? `${[k.match && `${k.match} to match`, k.confirm && `${k.confirm} to check`, k.notes && `${k.notes} to tick off`].filter(Boolean).join(' · ')}.` : '✓ All sorted.'} <button class="sm" data-act="importCheck">Open</button></p></div>` : '';
   return ic + `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes are in Quick stats → Adjustments.</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || '')}</textarea></div>`;
 }
 
@@ -4294,7 +4381,10 @@ function gearHtml() {
     <p class="small muted">Attuning takes a Short Rest focused on the item. Three items at most.</p></div>`;
   const seg = `<div class="seg it-view">${[['mine', 'My items'], ['party', `Party${PI.liveItems(state.party).length ? ` <span class="num muted">${PI.liveItems(state.party).length}</span>` : ''}`]].map(([k, l]) => `<button type="button" data-act="itView" data-v="${k}" aria-pressed="${(state.itView || 'mine') === k}">${l}</button>`).join('')}</div>`;
   if (state.itView === 'party') return seg + partyInvHtml();
-  return seg + noTables + acCheck + list + attCard;
+  // Items not linked to the database (on a character never imported, where the Import check bar doesn't count them).
+  const unlinked = !CL().importCheck ? MT.toMatch(CL(), LB()).filter((x) => x.kind === 'item').length : 0;
+  const linkLine = unlinked ? `<button class="banner ic-bar" data-act="importCheck">${unlinked} item${unlinked === 1 ? '' : 's'} not linked to your database: <u>find a match or keep as your own</u></button>` : '';
+  return seg + noTables + acCheck + linkLine + list + attCard;
 }
 
 /* ----- party inventory (the old sheet's Group items): one list for everyone, with who has what ----- */
@@ -4534,7 +4624,8 @@ async function editItemDialog(id) {
     <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || '')}</textarea></label>`, [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }]);
   if (!v) return;
   const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim(), desc: $('#ieDesc').value.trim(), attune: $('#ieAtt').value === 'yes' ? true : $('#ieAtt').value === 'no' ? false : '', rarity: $('#ieRar').value };
-  if (!id) { await apply(I.addItem(CL(), LB(), { ...patch, custom: !Q.mundane(tables, patch.name) && !LB().find('item', patch.name) ? true : undefined })); return; }
+  // Made here on purpose: your own, so the Import check doesn't ask to match it.
+  if (!id) { const own = !Q.mundane(tables, patch.name) && !LB().find('item', patch.name); await apply(I.addItem(CL(), LB(), { ...patch, custom: own ? true : undefined, ownOk: own ? true : undefined })); return; }
   await apply(I.updateItem(CL(), LB(), id, patch));
 }
 
@@ -6019,10 +6110,7 @@ async function importDdbPdf(f) {
   }
   state.char = c; await persist(); await Store.snapshot(c, 'Imported from ' + f.name); renderSaveState();
   state.tab = 'stats'; $('#main').style.display = ''; render();
-  await ask(`${c.name} imported`, `<p>From D&D Beyond: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / '))}, ${esc(c.species || '')}. Check these:</p>
-    <ul class="small">${notes.map((n) => `<li>${esc(n)}</li>`).join('') || '<li>Nothing: everything matched your database.</li>'}</ul>
-    <p class="small">This list stays on ${esc(c.name)}: the <b>Import check</b> bar (every page) and the Notes tab, to tick off as you sort each one.</p>
-    <p class="small muted">Your feats, items and spells came across with where they're from. The numbers are worked out by this sheet from your database; anything that differs from D&D Beyond is listed above.</p>`, [{ label: 'OK', value: true, kind: 'primary' }]);
+  await importCheckDialog({ intro: `<p class="ic-intro"><b>${esc(c.name)}</b> imported: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / '))}, ${esc(c.species || '')}. Sort these now or later (the <b>Import check</b> bar).</p>` });
   if (syncOn()) runSync();
 }
 

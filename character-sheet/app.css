@@ -1925,6 +1925,30 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .ic-item { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; line-height: 1.4; }
 .ic-item input { margin-top: 3px; }
 .ic-item.done span { opacity: .55; text-decoration: line-through; }
+.ic-sec { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--border); display: grid; gap: 6px; }
+.ic-sec h4 { margin: 0 0 2px; display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+.ic-sec > p.small { margin: 0 0 4px; }
+.ic-n { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #f0b45a; color: #1b1406; font-size: .8rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.ic-n.ok { background: #3fae6a; color: #fff; }
+.ic-ok { margin: 0; color: #5fcf8a; font-size: .9rem; }
+.ic-done { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: rgba(63,174,106,.15); color: #5fcf8a; font-weight: 600; }
+.ic-intro { margin-top: 0; }
+.ic-m { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+.ic-m.open { border-color: #f0b45a; }
+.ic-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ic-line .grow { flex: 1 1 60%; min-width: 0; }
+.ic-line .grow + .sm { margin-left: auto; }
+@media (max-width: 600px) { .ic-line .grow { flex-basis: 100%; } }
+.ic-sum { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }
+.ic-chip { padding: 4px 10px; border-radius: 14px; font: inherit; font-size: .9rem; border: 1px solid #f0b45a; background: rgba(240,180,90,.12); }
+.ic-chip.ok { border-color: #3fae6a; background: rgba(63,174,106,.12); color: #5fcf8a; }
+.ic-kind { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); opacity: .8; }
+.ic-find { margin-top: 8px; display: grid; gap: 6px; }
+.ic-q { width: 100%; }
+.ic-res { display: grid; gap: 4px; max-height: 280px; overflow: auto; }
+.ic-pick { text-align: left; display: block; width: 100%; padding: 6px 8px; font: inherit; }
+.ic-pick small { display: block; opacity: .7; }
+.ic-base { gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 8px; border-radius: 6px; background: rgba(240,180,90,.12); }
 /* Saving throw notes (Advantage to end Charmed, +1 on saves) and Defences, each with its reason. */
 .sv-notes { display: grid; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .sv-n { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; font-size: 13.5px; line-height: 1.35; }

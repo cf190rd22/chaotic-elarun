@@ -87,7 +87,8 @@ test('D&D Beyond PDF: a character with its class, scores, skills, items and spel
   assert.equal(derive(c, lib).hpMax, 24);
   const wand = c.inventory.find((x) => x.name === 'Wand of Tests');                // its charges counted, from "(3/3)"
   assert.equal(c.trackers.find((t) => t.key === wand.chargesKey).max, 3);
-  assert.ok(notes.some((n) => /Custom Background/.test(n)));
+  // Not in the database: listed by the Import check's "to match" list (not a note), with a search to match it.
+  assert.ok(M.toMatch(c, lib).some((x) => x.kind === 'background' && x.name === 'Custom Background'));
   // Every challenge is kept on the character, to tick off.
   assert.equal(c.importCheck.from, 'D&D Beyond');
   assert.deepEqual(c.importCheck.items.map((x) => x.text), notes);
@@ -152,6 +153,7 @@ test('DM database page: the data block is found even when the page\'s own save t
 
 import * as I from '../lib/inventory.js';
 const { matchItem, relinkToLibrary } = I;
+import * as M from '../lib/matching.js';
 import { rarityRank, actionRows } from '../lib/actions.js';
 
 const itemLib = (extra = []) => createLibrary({ entries: [...entries,
@@ -185,7 +187,34 @@ test('when the library gains an item or spell, it is linked and listed in the Im
   assert.equal(r.character.inventory[0].custom, undefined);
   assert.equal(r.character.trackers.find((t) => t.key === r.character.inventory[0].chargesKey).max, 3);
   assert.equal(r.character.spells[0].data, undefined);
-  assert.match(r.character.importCheck.items[0].text, /Ankh of Tests, Test Lance/);
+  assert.deepEqual(M.toConfirm(r.character).map(M.matchText), ['Ankh of Tests', 'Test Lance']);
+  // Wrong: back to "not in your database", its tracker gone; right: off the list.
+  const u = M.undoMatch(r.character, 0);
+  assert.equal(u.inventory[0].custom, true);
+  assert.equal(u.trackers.length, 0);
+  assert.deepEqual(M.toMatch(u, L2).map((x) => x.name), ['Ankh of Tests']);
+  assert.equal(relinkToLibrary(u, L2).matched.length, 0);               // and not matched again by itself
+  assert.equal(M.toConfirm(M.confirmMatch(r.character, 1)).length, 1);
+});
+
+test('Import check: search the database, match by hand, or keep as your own', () => {
+  const L = itemLib();
+  let c = newCharacter({ name: 'S' });
+  c.inventory = [{ id: 'a', name: 'Fiddle of Odd Tests', qty: 1, custom: true }, { id: 'b', name: 'Lucky Pebble', qty: 1, custom: true }];
+  c.feats = [{ name: 'Made Up Feat' }];
+  assert.deepEqual(M.toMatch(c, L).map((x) => `${x.label}: ${x.name}`), ['Item: Fiddle of Odd Tests', 'Item: Lucky Pebble', 'Feat: Made Up Feat']);
+  assert.equal(M.candidates(L, 'item', 'Vorpal Scimitar')[0].name, 'Vorpal Sword');
+  assert.equal(M.candidates(L, 'item', 'Vorpal Scimitar')[0].base, 'Scimitar');
+  assert.equal(M.candidates(L, 'item', 'cittern')[0].name, 'Instrument of the Bards');   // named in its text
+  assert.ok(M.candidates(L, 'item', 'scim').some((x) => x.name === 'Scimitar'));
+  c = M.applyMatch(c, L, { kind: 'item', ref: 'a' }, { name: 'Horn of Silent Alarm' });
+  assert.equal(c.inventory[0].entry, 'Horn of Silent Alarm');
+  assert.equal(c.inventory[0].name, 'Fiddle of Odd Tests');             // your name for it is kept
+  assert.equal(c.trackers.find((t) => t.key === c.inventory[0].chargesKey).max, 4);
+  c = M.keepOwn(c, { kind: 'item', ref: 'b' });
+  c = M.keepOwn(c, { kind: 'feat', ref: 0 });
+  assert.deepEqual(M.toMatch(c, L), []);
+  assert.deepEqual(M.checkCounts(c, L), { match: 0, confirm: 0, notes: 0 });
 });
 
 test('Actions: rarest first; an item only uses its own charges tracker (a Horn is not the Horn of Silent Alarm)', () => {

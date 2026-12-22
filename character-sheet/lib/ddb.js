@@ -156,7 +156,7 @@ export function spellRows(f) {
  * The character: { character, notes }. lib is the DM database (createLibrary); without it the names are taken as written.
  */
 export function fromDdb(f, lib = null) {
-  const notes = [];
+  const notes = [], autoMatched = [];   // autoMatched: the sheet's own guesses, to say right or wrong on the Import check
   const find = (type, name) => (lib && name ? lib.find(type, name) : null);
   const c = newCharacter({ name: tidy(f.CharacterName) || 'Imported character', player: tidy(f['PLAYER NAME']) });
   c.importedFrom = 'D&D Beyond';
@@ -201,7 +201,6 @@ export function fromDdb(f, lib = null) {
   const bg = tidy(f.BACKGROUND);
   const bge = find('background', bg);
   c.background = bge ? bge.name : null;
-  if (bg && !bge) notes.push(`Background "${bg}" isn't in your database: add it on Features if you want its text on the sheet.`);
 
   // Ability scores: D&D Beyond's totals (they already include species, background and feat increases).
   c.abilities.method = 'manual';
@@ -213,7 +212,6 @@ export function fromDdb(f, lib = null) {
     if (/^attunement$/i.test(m[1].trim())) continue;   // D&D Beyond lists attunement slots here: not a feat
     const e = find('feat', m[1].trim());
     c.feats.push({ name: e ? e.name : m[1].trim() });   // kept by name when missing: the sheet finds it once the DM adds it
-    if (!e && lib) notes.push(`Feat ${m[1].trim()} isn't in your database: kept by name, and used as soon as the DM adds it.`);
   }
   for (const p of picked) {
     const e = find('feat', p);
@@ -257,7 +255,7 @@ export function fromDdb(f, lib = null) {
     const plus = /,?\s*\+(\d)\s*$/.exec(name);
     if (plus && baseRec && ['weapon', 'armor', 'shield'].includes(baseRec.kind)) it.bonus = +plus[1];
     if (!mt) { it.custom = true; if (w) it.weight = w / qty; }
-    else if (mt.how === 'variant' || mt.how === 'text') notes.push(`${name}: matched to ${mt.entry}${mt.base ? ` on a ${mt.base}` : ''}. Check that's right.`);
+    else if (mt.how === 'variant' || mt.how === 'text') autoMatched.push({ kind: 'item', ref: it.id, from: name, to: mt.entry, ...(mt.base ? { base: mt.base } : {}), how: mt.how, ok: false });
     byName.set(key, it);
   }
   c.inventory = [...byName.values()];
@@ -318,8 +316,6 @@ export function fromDdb(f, lib = null) {
       note: regain ? `regains ${regain} at ${reset === 'long' ? 'a long rest' : 'dawn'}` : r?.magic?.charges?.max ? '' : 'from D&D Beyond: check when it recharges' });
     it.chargesKey = key;
   }
-  const missing = c.spells.filter((s) => s.data).map((s) => s.name);
-  if (missing.length) notes.push(`Spells not in your database (kept with D&D Beyond's details): ${missing.join(', ')}.`);
 
   // HP: D&D Beyond's maximum; any difference from the 2024 average kept as an HP adjustment, as the old-sheet import does.
   const hpMax = num(f.MaxHP);
@@ -365,8 +361,6 @@ export function fromDdb(f, lib = null) {
     if (d.ac !== ac) { c.acBase = ac; notes.push(`AC: D&D Beyond says ${ac}; worked out from your items it's ${d.ac}. Kept ${ac}: the sheet will ask which to use.`); }
   }
 
-  const unknown = c.inventory.filter((x) => x.custom).map((x) => x.name);
-  if (unknown.length) notes.push(`Not in your database, kept as your own items: ${unknown.join(', ')}.`);
 
   // What D&D Beyond says that the sheet has no box for: kept in Notes.
   const extra = [
@@ -423,7 +417,8 @@ export function fromDdb(f, lib = null) {
 
   c.legacy = { from: 'ddb', fields: f };
   c.migrationNotes = notes;
-  c.importCheck = { from: 'D&D Beyond', at: new Date().toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })) };
+  // Anything not in the database (items, spells, feats, background) is listed by the Import check itself, with a search to match it.
+  c.importCheck = { from: 'D&D Beyond', at: new Date().toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })), matches: autoMatched };
   return { character: c, notes };
 }
 

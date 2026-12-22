@@ -11,7 +11,7 @@ export const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'];
 /** A new inventory item. fields: { name, entry?, base?, bonus?, qty?, equipped?, attuned?, weight?, notes?, custom?, from?, origin?, levelIndex? } */
 export function makeItem(fields) {
   const it = { id: newId(), name: String(fields.name || 'Item').trim(), qty: Math.max(1, +fields.qty || 1), equipped: !!fields.equipped, attuned: !!fields.attuned };
-  for (const k of ['entry', 'base', 'bonus', 'weight', 'notes', 'desc', 'proficient', 'mastery', 'grip', 'attune', 'custom', 'from', 'origin', 'levelIndex', 'pack', 'chargesKey']) if (fields[k] !== undefined && fields[k] !== null && fields[k] !== '') it[k] = fields[k];
+  for (const k of ['entry', 'base', 'bonus', 'weight', 'notes', 'desc', 'proficient', 'mastery', 'grip', 'attune', 'custom', 'from', 'origin', 'levelIndex', 'pack', 'chargesKey', 'ownOk']) if (fields[k] !== undefined && fields[k] !== null && fields[k] !== '') it[k] = fields[k];
   return it;
 }
 
@@ -238,29 +238,40 @@ export function matchItem(lib, name, tables = equipmentTables(lib)) {
 export function relinkToLibrary(c, lib) {
   if (!c || !lib) return { character: c, matched: [] };
   const tables = equipmentTables(lib);
-  const next = JSON.parse(JSON.stringify(c)), matched = [];
+  const next = JSON.parse(JSON.stringify(c)), matched = [], recs = [];
   for (const it of next.inventory || []) {
-    if (!it.custom) continue;
+    if (!it.custom || it.noAuto || it.ownOk) continue;
     const m = matchItem(lib, it.name, tables); if (!m) continue;
     delete it.custom;
     if (m.entry && m.entry !== it.name) it.entry = m.entry;
     if (m.base && fold(m.base) !== fold(it.name)) it.base = m.base;
     matched.push(`${it.name}${m.entry && m.entry !== it.name ? ` → ${m.entry}` : m.base && fold(m.base) !== fold(it.name) ? ` → ${m.base}` : ''}${m.entry && m.base ? ` (${m.base})` : ''}`);
+    const rec = { kind: 'item', ref: it.id, from: it.name, to: m.entry || m.base || it.name, ...(m.entry && m.base ? { base: m.base } : {}), how: m.how, ok: false };
     if (!it.chargesKey) {
       const tr = chargesTracker(it, resolveItem(lib, tables, it).magic);
-      if (tr) { next.trackers = [...(next.trackers || []), tr]; it.chargesKey = tr.key; }
+      if (tr) { next.trackers = [...(next.trackers || []), tr]; it.chargesKey = tr.key; rec.tracker = tr.key; }
     }
+    recs.push(rec);
   }
   for (const s of next.spells || []) {
     if (!s.data) continue;
     const e = lib.find('spell', s.name); if (!e) continue;
+    recs.push({ kind: 'spell', from: s.name, to: e.name, data: s.data, how: 'name', ok: false });
     delete s.data; if (e.name !== s.name) s.name = e.name;
     matched.push(`${s.name} (spell)`);
   }
   const bg = c.legacy?.from === 'ddb' && !c.background ? String(c.legacy.fields?.BACKGROUND || '').trim() : '';
   const bge = bg ? lib.find('background', bg) : null;
-  if (bge) { next.background = bge.name; matched.push(`${bge.name} (background)`); }
+  if (bge) { next.background = bge.name; matched.push(`${bge.name} (background)`); recs.push({ kind: 'background', from: bg, to: bge.name, how: 'name', ok: false }); }
+  // Feats kept by name that the database has now (a different spelling): linked to its name.
+  for (const f of next.feats || []) {
+    if (f.ownOk || lib.find('feat', f.name)?.name === f.name) continue;
+    const e = lib.find('feat', f.name); if (!e) continue;
+    recs.push({ kind: 'feat', from: f.name, to: e.name, how: 'name', ok: false }); matched.push(`${e.name} (feat)`); f.name = e.name;
+  }
   if (!matched.length) return { character: c, matched };
-  if (next.importCheck?.items) next.importCheck.items.push({ text: `Matched to your database when the library updated: ${matched.join(', ')}. Check each is the right one.`, done: false });
+  // Each one to check, on the Import check (created if this character never had one).
+  next.importCheck = next.importCheck || { from: 'a library update', at: new Date().toISOString().slice(0, 10), items: [] };
+  next.importCheck.matches = [...(next.importCheck.matches || []), ...recs];
   return { character: next, matched };
 }

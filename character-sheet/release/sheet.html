@@ -1939,6 +1939,25 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .ic-item { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; line-height: 1.4; }
 .ic-item input { margin-top: 3px; }
 .ic-item.done span { opacity: .55; text-decoration: line-through; }
+/* Saving throw notes (Advantage to end Charmed, +1 on saves) and Defences, each with its reason. */
+.sv-notes { display: grid; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.sv-n { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; font-size: 13.5px; line-height: 1.35; }
+.sv-ic { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 10.5px; font-weight: 800; margin-top: 1px; }
+.sv-ic.a { background: color-mix(in srgb, #4fd18b 22%, transparent); color: #4fd18b; }
+.sv-ic.d { background: color-mix(in srgb, #ff6b6b 22%, transparent); color: #ff6b6b; }
+.sv-ic.b { background: color-mix(in srgb, #6ea8ff 22%, transparent); color: #6ea8ff; }
+.df-row { display: grid; grid-template-columns: 112px 1fr; gap: 8px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.df-row:last-of-type { border-bottom: 0; }
+.df-k { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-top: 4px; }
+.df-v { display: flex; flex-wrap: wrap; gap: 6px; }
+.df-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 13.5px; }
+.df-chip small { color: var(--muted); font-size: 11.5px; }
+.df-chip.own { border-style: dashed; }
+.x-sm { border: 0; background: none; color: var(--muted); padding: 0 2px; min-height: 0; font-size: 15px; line-height: 1; cursor: pointer; }
+.x-sm:hover { color: #ff6b6b; }
+.df-when { margin-top: 6px; font-size: 13px; }
+.df-when summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.df-w { padding: 4px 0; line-height: 1.4; }
 
 </style>
 <script>
@@ -7013,19 +7032,19 @@ table.ct tr.ct-read td > b { display: inline-block; }
     if (!(c.levels || []).some((l) => /^druid$/i.test(l.cls))) return null;
     const druid = lib.find("class", "Druid");
     const ws = (druid?.sections || []).flatMap((s) => s.items || []).find((it) => /^wild shape$/i.test(it.name));
-    let cap4 = 0;
+    let cap5 = 0;
     for (const line of String(ws?.text || "").split("\n")) {
       const m = /^(\d+)\t\d+\t([\d/]+)\t/.exec(line);
-      if (m) cap4 = Math.max(cap4, m[2].includes("/") ? +m[2].split("/")[0] / +m[2].split("/")[1] : +m[2]);
+      if (m) cap5 = Math.max(cap5, m[2].includes("/") ? +m[2].split("/")[0] / +m[2].split("/")[1] : +m[2]);
     }
     const chosen = c.subclasses?.Druid || Object.entries(c.subclasses || {}).find(([k]) => /^druid$/i.test(k))?.[1];
     const subs = chosen ? [lib.find("subclass", chosen)].filter(Boolean) : subclassEntries.filter((e) => /^druid$/i.test(e.fields?.Class || ""));
     for (const s of subs) {
       const t = (s.sections || []).flatMap((x) => x.items || []).map((x) => x.text).join("\n") + (s.text || "");
       const m = /maximum Challenge Rating for the form equals your Druid level divided by (\d)/i.exec(t);
-      if (m) cap4 = Math.max(cap4, Math.floor(20 / +m[1]));
+      if (m) cap5 = Math.max(cap5, Math.floor(20 / +m[1]));
     }
-    return cap4 || null;
+    return cap5 || null;
   }
   function namedMonsters(text, byName) {
     const out = /* @__PURE__ */ new Set();
@@ -7052,13 +7071,13 @@ table.ct tr.ct-read td > b { display: inline-block; }
     const monsters = lib.all("monster");
     const byName = new Map(monsters.map((m) => [fold(m.name), m]));
     const subclassEntries = [...picked.values()].map((x) => x.e).filter((e) => e.type === "subclass");
-    const cap4 = wildShapeCap(c, lib, subclassEntries);
+    const cap5 = wildShapeCap(c, lib, subclassEntries);
     let wildCount = 0;
-    if (cap4 != null) {
+    if (cap5 != null) {
       for (const m of monsters) {
         if (opts.formsFrom === "mm" && !/^monster manual$/i.test(m.source || "")) continue;
         const b = blockFromEntry(m);
-        if (!b || !isBeast(b) || (crValue(b) ?? 99) > cap4) continue;
+        if (!b || !isBeast(b) || (crValue(b) ?? 99) > cap5) continue;
         if (!picked.has(m.id)) {
           add(m, "wild shape");
           wildCount++;
@@ -7093,7 +7112,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
       library: { entries }
     };
     const bytes = JSON.stringify(file).length;
-    return { file, summary: { byType, wildShape: cap4 == null ? null : { cap: cap4, count: [...picked.values()].filter((x) => x.why === "wild shape").length }, autoMonsters: [...auto], extraMonsters: extra, bytes } };
+    return { file, summary: { byType, wildShape: cap5 == null ? null : { cap: cap5, count: [...picked.values()].filter((x) => x.why === "wild shape").length }, autoMonsters: [...auto], extraMonsters: extra, bytes } };
   }
   function playerCopy(c) {
     const copy = JSON.parse(JSON.stringify(c));
@@ -7431,8 +7450,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
       return null;
     };
     const t = String(text || "").replace(/[’‘]/g, "'").replace(/\u2014/g, " - ");
-    const sentences2 = t.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
-    for (const s of sentences2) {
+    const sentences3 = t.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+    for (const s of sentences3) {
       let m;
       if (m = new RegExp(`bonus to (?:your |its )?(?:AC|Armor Class) equal to your (${AB_RE}) modifier(?: \\(minimum of \\+?(\\d+)\\))?`, "i").exec(s)) eff("ac", ab2(m[1]) + (m[2] ? ` min ${m[2]}` : ""), s);
       else if (m = /\+(\d+) bonus to (?:your |its |the target's )?(?:AC|Armor Class)/i.exec(s)) eff("ac", +m[1], s);
@@ -8239,6 +8258,394 @@ table.ct tr.ct-read td > b { display: inline-block; }
   var htmlText = (h) => String(h || "").replace(/<\/(p|div|h\d)>|<br\s*\/?>/gi, "\n").replace(/<li[^>]*>/gi, "\n\u2022 ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "\u2019").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   var splitList2 = (s) => String(s || "").split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);
 
+  // lib/richtext.js
+  var CONDITIONS = [
+    "Blinded",
+    "Charmed",
+    "Deafened",
+    "Exhaustion",
+    "Frightened",
+    "Grappled",
+    "Incapacitated",
+    "Invisible",
+    "Paralyzed",
+    "Petrified",
+    "Poisoned",
+    "Prone",
+    "Restrained",
+    "Stunned",
+    "Unconscious"
+  ];
+  var STAT_NAMES = ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"];
+  var STAT_ABBR = { Strength: "STR", Dexterity: "DEX", Constitution: "CON", Intelligence: "INT", Wisdom: "WIS", Charisma: "CHA" };
+  var DMG_TYPES = "acid|cold|fire|lightning|thunder|necrotic|radiant|poison|psychic|bludgeoning|piercing|slashing|force";
+  var DMG_TYPE_SRC = `(?<!\\d\\s)\\b((?:${DMG_TYPES})\\s+damage)\\b`;
+  var MECHANICS = [
+    "Bardic Inspiration",
+    "Sneak Attack",
+    "Channel Divinity",
+    "Divine Smite",
+    "Second Wind",
+    "Action Surge",
+    "Arcane Recovery",
+    "Circle Spells",
+    "Wild Shape",
+    "Lay on Hands",
+    "Pact Magic",
+    "Martial Arts",
+    "Flurry of Blows",
+    "Stunning Strike",
+    "Eldritch Invocations",
+    "Opportunity Attack",
+    "Attack of Opportunity",
+    "Death Saving Throw",
+    "Death Saving Throws",
+    "Death Save",
+    "Passive Perception",
+    "Passive Wisdom",
+    "Temporary Hit Points",
+    "Temporary Hit Point",
+    "Proficiency Bonus",
+    "Armor Class",
+    "Bonus Action",
+    "Fly Speed",
+    "Swim Speed",
+    "Walking Speed",
+    "Climbing Speed",
+    "Burrow Speed",
+    "Temporary HP",
+    "Temp HP",
+    "Sorcery Points",
+    "Focus Points",
+    "Ki Points",
+    "Superiority Dice",
+    "Spell Slots",
+    "Spell Slot",
+    "Long Rest",
+    "Short Rest",
+    "Difficult Terrain",
+    "Concentration",
+    "Initiative",
+    "Hit Points",
+    "Hit Point",
+    "Hit Dice",
+    "Hit Die",
+    "Cantrips",
+    "Cantrip",
+    "Emanation",
+    "Cylinder",
+    "Sphere",
+    "Cone",
+    "Cube",
+    "Line",
+    "Reaction",
+    "Action",
+    "Disengage",
+    "Dash",
+    "Dodge",
+    "Hide",
+    "Help",
+    "Ready",
+    "Search"
+  ];
+  var MECH_RE_SRC = "\\b(" + MECHANICS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\b";
+  var MECH_I_SRC = "\\b(melee\\s+(?:weapon\\s+)?attack|ranged\\s+(?:weapon\\s+)?attack|spell\\s+attack|attack\\s+roll|ability\\s+check|spellcasting\\s+ability\\s+modifier|spellcasting\\s+ability|ability\\s+modifier)\\b";
+  var fmtMod = (n2) => (n2 >= 0 ? "+" : "") + n2;
+  function inlineFmt(s, ctx = null) {
+    if (!s) return "";
+    s = String(s).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+    s = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
+    for (const cond of CONDITIONS) s = s.replace(new RegExp(`\\b(${cond})\\b`, "g"), "<strong><em><u>$1</u></em></strong>");
+    s = s.replace(new RegExp(MECH_RE_SRC, "g"), "<strong><em>$1</em></strong>");
+    s = s.replace(new RegExp(MECH_I_SRC, "gi"), "<strong><em>$1</em></strong>");
+    s = s.replace(/\b((?:[A-Z][a-z]+\s+)?saving\s+throws?)\b/gi, (m) => `<strong><em>${m.replace(/\bsaving\b/i, "Saving").replace(/\bthrow\b/i, "Throw")}</em></strong>`);
+    s = s.replace(/\b(\d+d\d+(?:\s*[+\-]\s*\d+)?(?:\s+(?:of\s+)?(?:\w+\s+)?[Dd]amage)?)\b/g, "<strong><em>$1</em></strong>");
+    s = s.replace(new RegExp(DMG_TYPE_SRC, "gi"), "<strong><em>$1</em></strong>");
+    s = s.replace(/\b(\d+[\s\-]?(?:ft\.?|feet|foot)(?:[\s\-](?:cone|cube|line|sphere|cylinder|radius))?)\b/gi, "<strong><em>$1</em></strong>");
+    const mods = ctx?.mods;
+    if (mods) {
+      const statList = STAT_NAMES.join("|");
+      s = s.replace(new RegExp(`\\b((?:${statList}) or (?:${statList})) modifier\\b`, "g"), (match, pair) => {
+        const toks = pair.split(" or ").filter((st) => mods[st] != null).map((st) => `${STAT_ABBR[st]} ${fmtMod(mods[st])}`);
+        return `${match}${toks.length ? ` (<strong>${toks.join(" / ")}</strong>)` : ""}`;
+      });
+      for (const st of STAT_NAMES) if (mods[st] != null) s = s.replace(new RegExp(`\\b(${st} modifier)\\b(?! \\()`, "g"), `$1 (<strong>${fmtMod(mods[st])}</strong>)`);
+    }
+    return s;
+  }
+  function renderDesc(text, ctx = null) {
+    if (!text) return "";
+    if (ctx?.prof != null) text = String(text).replace(/your proficiency bonus(?!\s*\()/gi, (m) => `${m} (${fmtMod(ctx.prof)})`);
+    const f = (x) => inlineFmt(x, ctx);
+    const lines = String(text).replace(/\\n/g, "\n").split("\n");
+    const isPipe = (l) => /^\s*\|/.test(l) || /^[^|]+\|/.test(l);
+    const isSep = (l) => /^[\s|:\-]+$/.test(l);
+    const isBullet = (l) => /^[-•*]\s/.test(l);
+    const subRe = /^([A-Z][^.]{2,60})\.\s*(.*)/;
+    const SMALL = /* @__PURE__ */ new Set(["of", "the", "and", "a", "an", "to", "in", "on", "with", "for", "or", "at", "by", "from", "into", "vs"]);
+    const isHead = (h) => {
+      const w = h.trim().split(/\s+/);
+      if (w.length > 8 || /^(you|your|when|if|as|this|while|once|each|whenever|until|after|before|it|they|these|those)$/i.test(w[0])) return false;
+      return w.length <= 2 || w.every((x, k) => k === 0 || SMALL.has(x.toLowerCase()) || /^[A-Z0-9(“"'‘]/.test(x));
+    };
+    const collect = (j) => {
+      const rows = [];
+      while (j < lines.length) {
+        const t = lines[j].trim();
+        if (isPipe(t)) {
+          rows.push(t);
+          j++;
+        } else if (!t) {
+          let k = j + 1;
+          while (k < lines.length && !lines[k].trim()) k++;
+          if (k < lines.length && isPipe(lines[k].trim())) j++;
+          else break;
+        } else break;
+      }
+      return { rows, next: j };
+    };
+    const table = (rows) => {
+      const cells = (l) => {
+        const c = l.replace(/\t/g, " ").split("|").map((x) => x.trim());
+        if (c[0] === "") c.shift();
+        if (c[c.length - 1] === "") c.pop();
+        return c;
+      };
+      const sep = rows.findIndex(isSep), head = sep >= 1;
+      return '<table class="fd-table"><tbody>' + rows.map((l, ri) => isSep(l) ? "" : "<tr>" + cells(l).map((c) => {
+        const t = head && ri < sep ? "th" : "td";
+        return `<${t}>${f(c)}</${t}>`;
+      }).join("") + "</tr>").join("") + "</tbody></table>";
+    };
+    const bullets = (i2) => {
+      let h = '<ul class="fd-list">';
+      while (i2 < lines.length && isBullet(lines[i2].trim())) {
+        h += `<li>${f(lines[i2].trim().replace(/^[-•*]\s/, ""))}</li>`;
+        i2++;
+      }
+      return { h: h + "</ul>", i: i2 };
+    };
+    const bareHead = (k) => {
+      const t = (lines[k] || "").trim();
+      if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
+      let j = k + 1;
+      while (j < lines.length && !lines[j].trim()) j++;
+      const n2 = (lines[j] || "").trim();
+      return n2.length > 30 && !isPipe(n2) && /[.!?)”"]$/.test(n2);
+    };
+    const chosen = ctx?.chosen ? new Set([...ctx.chosen].map((x) => String(x).toLowerCase())) : null;
+    let html = "", i = 0, pastIntro = false;
+    while (i < lines.length) {
+      const t = lines[i].trim();
+      if (isPipe(t)) {
+        const r = collect(i);
+        i = r.next;
+        html += table(r.rows);
+        continue;
+      }
+      if (isBullet(t)) {
+        const r = bullets(i);
+        i = r.i;
+        html += r.h;
+        continue;
+      }
+      const sm = t.match(subRe);
+      const m = sm && isHead(sm[1]) ? sm : bareHead(i) ? [t, t, ""] : null;
+      if (m) {
+        let body = m[2] ? `<p class="fd-p">${f(m[2])}</p>` : "";
+        i++;
+        while (i < lines.length) {
+          const n2 = lines[i].trim();
+          if (!n2) {
+            i++;
+            continue;
+          }
+          const nm = n2.match(subRe);
+          if (nm && isHead(nm[1]) || bareHead(i)) break;
+          if (isBullet(n2)) {
+            const r = bullets(i);
+            i = r.i;
+            body += r.h;
+            continue;
+          }
+          if (isPipe(n2)) {
+            const r = collect(i);
+            i = r.next;
+            body += table(r.rows);
+            continue;
+          }
+          body += `<p class="fd-p">${f(n2)}</p>`;
+          i++;
+        }
+        pastIntro = true;
+        const pick = chosen && chosen.has(m[1].trim().toLowerCase());
+        html += `<details open${pick ? ' class="opt-chosen"' : ""}><summary>${f(m[1])}${pick ? ' <span class="opt-tag">\u2713 Your choice</span>' : ""}</summary><div class="det-body">${body || '<p class="fd-p muted">\u2014</p>'}</div></details>`;
+        continue;
+      }
+      if (!t) {
+        i++;
+        continue;
+      }
+      html += `<p class="${pastIntro ? "fd-p" : "fd-intro"}">${f(t)}</p>`;
+      i++;
+    }
+    return html;
+  }
+  function cleanNote(html) {
+    const s = String(html || "");
+    const escT = (t) => t.replace(/&(?![a-z]+;|#\d+;)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    if (!/<[a-z/]/i.test(s)) return escT(s).replace(/\n/g, "<br>");
+    const keep = [];
+    const marked = s.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/<(\/?)([a-z0-9]+)\b[^<>]*>/gi, (m, close, tag) => {
+      const k = { strong: "b", em: "i" }[tag.toLowerCase()] || tag.toLowerCase();
+      if (!["b", "i", "u", "ul", "ol", "li", "br", "div", "p"].includes(k)) return "";
+      keep.push(k === "br" ? "<br>" : `<${close}${k}>`);
+      return `${keep.length - 1}`;
+    });
+    return escT(marked).replace(/\u0001(\d+)\u0002/g, (m, n2) => keep[+n2]).replace(/<(div|p)><br><\/\1>/g, "<br>").trim();
+  }
+
+  // lib/defences.js
+  var ABN = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
+  var ACTIVATED = /\b(Cost: \d+|Bonus Action|Magic action|as an action|take the \w+ action|as a Reaction|you can expend|expend (?:a|one|\d+)|spend (?:a|one|\d+) \w+ Points?|While active|while (?:it|this|the \w+) is active|for 1 minute|for 10 minutes|until the (?:start|end) of)\b/i;
+  var CONDITIONAL = /^(While|When|If|Until|As long as|Whenever|Once|For the duration|During)\b/i;
+  var OTHERS = /\b(a creature|another creature|allies|an ally|each creature|the target|that creature|one creature|willing creature|creatures of your choice)\b/i;
+  var sentences2 = (t) => String(t || "").split("\n").filter((l) => !l.includes("	")).join(" ").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/).map((s) => s.trim()).filter(Boolean);
+  var typesIn = (s) => DAMAGE_TYPES.filter((d) => new RegExp(`\\b${d}\\b`, "i").test(s));
+  var cap3 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  var aboutYou = (s, at) => {
+    const pre = s.slice(0, at);
+    if (/\bignor\w*\s+(?:(?:a|the|any) )?(?:target|creature)?(?:s|’s|'s|s’|s')?\s*$/i.test(pre)) return false;
+    if (/^\s*(?:[A-Z][\w' ]+\.\s*)?$/.test(pre)) return true;
+    if (OTHERS.test(pre) && !/\byou and\b/i.test(pre)) return false;
+    return /\b(you|your)\b/i.test(pre);
+  };
+  var condOf = (s) => {
+    const m = /^((?:While|When|If|Until|As long as|Whenever|Once|For the duration|During)[^,]*),/i.exec(s);
+    if (m) return m[1].charAt(0).toLowerCase() + m[1].slice(1);
+    const t = /\b(while (?!(?:you (?:are )?)?(?:wear|wearing|hold|holding|carry|carrying|attuned))[^.,;]+)/i.exec(s);
+    return t ? t[1].trim() : "";
+  };
+  function readSentence(s, { itemName = "" } = {}) {
+    const out = [];
+    let m;
+    const push = (kind, what) => out.push({ kind, what });
+    const t = s.replace(/,?\s*while (?:you (?:are )?)?(?:wear|wearing|hold|holding|carry|carrying|attuned to) (?:this|the|it)\b[^,.]*/i, "");
+    for (const x of t.matchAll(/Resistance to ([^.]*?) damage((?:,?\s*(?:and|or)\s+[A-Z][a-z]+ damage)*)/gi)) {
+      if (!aboutYou(t, x.index)) continue;
+      const exc = /^\s*except ([^.]+)/i.exec(t.slice(x.index + x[0].length));
+      if (/^all\b/i.test(x[1]) && exc) push("resist", `All damage except ${typesIn(exc[1]).join(", ") || exc[1]}`);
+      else if (/\ball damage except\b/i.test(x[0])) push("resist", `All damage except ${typesIn(x[1]).join(", ")}`);
+      else if (m = /the damage type (?:determined by|of|chosen for) your ([A-Z][\w’' ]+?) trait/i.exec(x[1] + " damage" + t.slice(x.index + x[0].length))) push("resist", { ref: m[1] });
+      else if (/^an?$/i.test(x[1].trim()) && /^ type\b/i.test(t.slice(x.index + x[0].length))) push("resist", "A damage type (see the feature)");
+      else if (/\bone damage type\b|\bone type\b|the chosen type|of your choice/i.test(t.slice(x.index, x.index + x[0].length + 16))) {
+        const n2 = typesIn(itemName);
+        if (n2.length) n2.forEach((d) => push("resist", d));
+        else push("resist", "One damage type (choose)");
+      } else typesIn(x[1] + (x[2] || "")).forEach((d) => push("resist", d));
+    }
+    for (const x of t.matchAll(/Resistance to the damage (?:of|from|dealt by) spells/gi)) if (aboutYou(t, x.index)) push("resist", "Damage from spells");
+    for (const x of t.matchAll(/Vulnerability to ([^.]*?) damage((?:,?\s*(?:and|or)\s+[A-Z][a-z]+ damage)*)/gi)) if (aboutYou(t, x.index)) typesIn(x[1] + (x[2] || "")).forEach((d) => push("vuln", d));
+    for (const x of t.matchAll(/Immunity to ([^.]*?) damage((?:,?\s*(?:and|or)\s+[A-Z][a-z]+ damage)*)/gi)) if (aboutYou(t, x.index)) typesIn(x[1] + (x[2] || "")).forEach((d) => push("immune", d));
+    for (const x of t.matchAll(/(?:Immunity to|immune to) (?:the )?([A-Z][a-z]+)(?: and ([A-Z][a-z]+))?(?: conditions?)?/g)) {
+      if (!aboutYou(t, x.index)) continue;
+      for (const w of [x[1], x[2]]) if (w && CONDITIONS.includes(cap3(w.toLowerCase()))) push("immune", `${cap3(w.toLowerCase())} (condition)`);
+    }
+    for (const x of t.matchAll(/(?:you )?can(?:'|’)t be (charmed|frightened|poisoned|paralyzed|petrified|stunned|blinded|deafened)/gi)) if (aboutYou(t, x.index) || /^you/i.test(x[0])) push("immune", `${cap3(x[1].toLowerCase())} (condition)`);
+    if (/magic can(?:'|’)t put you to sleep/i.test(t)) push("immune", "Magical sleep");
+    if (/\bimmun\w* to disease\b/i.test(t)) push("immune", "Disease");
+    for (const x of t.matchAll(/\b(Advantage|Disadvantage) on ([^.]*?saving throws?[^.]*)/g)) {
+      if (!aboutYou(t, x.index)) continue;
+      const rest = x[2].split(/,\s*(?:and|but)\s+(?:you|your)\b|;/)[0].replace(/saving throws? you make to/i, "saves to").replace(/saving throws?/i, "saves").replace(/\s+$/, "");
+      const abs = Object.keys(ABN).filter((a) => new RegExp(`\\b${a}\\b`, "i").test(rest.split(/\bsaves\b/)[0]));
+      out.push({ kind: "saves", what: `${x[1] === "Advantage" ? "Advantage" : "Disadvantage"} on ${rest}`, x: x[1] === "Advantage" ? "adv" : "dis", abs: abs.map((a) => ABN[a]) });
+    }
+    if ((m = /bonus to (?:all )?(?:your )?saving throws equal to your (\w+) modifier/i.exec(t)) && aboutYou(t, m.index)) out.push({ kind: "saves", what: `Bonus to saves equal to your ${cap3(m[1])} modifier`, x: "bonus" });
+    return out;
+  }
+  function defences(c, lib, d = null) {
+    const res = { resist: [], immune: [], vuln: [], saves: [], when: [] };
+    const seen = /* @__PURE__ */ new Set();
+    const add = (kind, what, why, { note = "", when = "", own = false, id = null, x = null } = {}) => {
+      const k = `${kind}|${fold(what)}|${when ? fold(why) : ""}`;
+      if (!when && seen.has(k)) {
+        const e2 = res[kind].find((y) => fold(y.what) === fold(what));
+        if (e2 && why && !e2.why.split(", ").includes(why)) e2.why += `, ${why}`;
+        return;
+      }
+      seen.add(k);
+      const e = { kind, what, why, ...note ? { note } : {}, ...own ? { own } : {}, ...id ? { id } : {}, ...x ? { x } : {} };
+      if (when) res.when.push({ ...e, when });
+      else res[kind].push(e);
+    };
+    const fromText = (text, why, { item = "", activated = null } = {}) => {
+      const act = activated ?? ACTIVATED.test(String(text || ""));
+      for (const s of sentences2(text)) {
+        for (const g0 of readSentence(s, { itemName: item })) {
+          let g = g0;
+          if (g.what === "A damage type (see the feature)" && c.play?.landType) {
+            const row = String(text || "").split("\n").find((l) => l.includes("	") && fold(l).startsWith(fold(c.play.landType)));
+            const ts = row ? typesIn(row) : [];
+            if (ts.length) g = { ...g, what: `${ts[0]} (${c.play.landType} land)` };
+          }
+          if (g.what && typeof g.what === "object") {
+            const pick = (c.custom?.features || []).find((f) => fold(f.group || "") === fold(g.what.ref));
+            const ts = pick ? typesIn(`${pick.name} ${pick.text || ""}`) : [];
+            if (ts.length) {
+              for (const d2 of ts.slice(1)) add(g.kind, d2, why, { note: s });
+              g = { ...g, what: ts[0] };
+            } else g = { ...g, what: `${g.what.ref} damage type (choose your ${g.what.ref})` };
+          }
+          const cond = condOf(s);
+          const when = cond || (act || CONDITIONAL.test(s) ? "when used" : "");
+          add(g.kind, g.what, why, { note: s, when, x: g.x });
+        }
+      }
+    };
+    if (!lib) return res;
+    for (const { cls, level } of classLevels(c)) {
+      const ce = lib.find("class", cls), sub = (c.subclasses || {})[cls], se = sub ? lib.find("subclass", sub) : null;
+      for (const f of featuresUpTo(ce, level)) fromText(f.text, `${cls}: ${f.name}`);
+      for (const f of featuresUpTo(se, level)) fromText(f.text, `${sub}: ${f.name}`);
+    }
+    const sp = c.species ? lib.find("species", c.species) : null;
+    if (sp) for (const t of speciesTraits(sp)) fromText(t.text, `${sp.name}: ${t.name}`);
+    for (const f of c.feats || []) {
+      const fe = lib.find("feat", String(f.name).replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", f.name);
+      if (fe) fromText(fe.text, `Feat: ${fe.name}`);
+    }
+    for (const f of c.custom?.features || []) fromText(f.text, f.group ? `${f.group}: ${f.name}` : f.name);
+    const tables = equipmentTables(lib);
+    for (const it of c.inventory || []) {
+      if (!it.equipped) continue;
+      const r = resolveItem(lib, tables, it);
+      if (r.needsAttunement && !r.attuned) continue;
+      if (r.text) fromText(r.text, it.name, { item: it.name });
+      if (r.magic?.saveBonus) add("saves", `+${r.magic.saveBonus} on saves`, it.name, { x: "bonus" });
+    }
+    const p = actionPrefs(c);
+    for (const k of c.play?.activeModes || []) {
+      const m = p.modes[k];
+      if (!m) continue;
+      for (const t of m.resist || []) add("resist", t, `${m.label || k} (on)`);
+    }
+    for (const a of modeMarks(c)) if (/^save:|^allSaves$/.test(a.target)) add("saves", `${a.x === "adv" ? "Advantage" : "Disadvantage"} on ${a.target === "allSaves" ? "all" : a.target.slice(5)} saves`, `${a.why} (on)`, { x: a.x });
+    for (const o of c.defences || []) if (res[o.kind]) add(o.kind, o.what, o.why || "Added by you", { own: true, id: o.id, x: o.kind === "saves" ? /^dis/i.test(o.what) ? "dis" : /^adv/i.test(o.what) ? "adv" : "bonus" : null });
+    const always = new Set(["resist", "immune", "vuln", "saves"].flatMap((k) => res[k].map((e) => `${k}|${fold(e.what)}`)));
+    res.when = res.when.filter((e) => !always.has(`${e.kind}|${fold(e.what)}`));
+    return res;
+  }
+  function parseDdbDefences(text) {
+    const out = [];
+    for (const part of String(text || "").split(/\n+|;\s*/)) {
+      const m = /^\s*(Resistances?|Immunit(?:y|ies)|Vulnerabilit(?:y|ies))\s*[-–•:]\s*(.+)$/i.exec(part);
+      if (!m) continue;
+      const kind = /^res/i.test(m[1]) ? "resist" : /^imm/i.test(m[1]) ? "immune" : "vuln";
+      for (const w of m[2].split(/\s*[,•]\s*/)) if (w.trim()) out.push({ kind, what: w.trim() });
+    }
+    return out;
+  }
+
   // lib/ddb.js
   var latin1 = (bytes) => {
     let s = "";
@@ -8639,8 +9046,20 @@ table.ct tr.ct-read td > b { display: inline-block; }
       f.Speed && !/^30 ft\.?(\s*\(Walking\))?$/i.test(tidy(f.Speed)) && `Speed: ${tidy(f.Speed)}`
     ].filter(Boolean);
     c.custom.notes = [`Imported from D&D Beyond${f["EXPERIENCE POINTS"] ? ` (${tidy(f["EXPERIENCE POINTS"]).replace(/[()]/g, "")})` : ""}.`, ...extra].join("\n");
-    if (f.Defenses && tidy(f.Defenses)) notes.push(`Defences on D&D Beyond: ${tidy(f.Defenses)}. The sheet has no box for these (copied to Notes): check your features cover them.`);
-    if (f.SaveModifiers && tidy(f.SaveModifiers)) notes.push(`Saving throw modifiers on D&D Beyond: ${tidy(f.SaveModifiers).replace(/\s*\n\s*/g, " ")} (the PDF may cut this short). Bonuses from items are worked out by the sheet; advantage from a trait is in its text only.`);
+    if (lib && f.Defenses && tidy(f.Defenses)) {
+      const DF = defences(c, lib), key2 = (w) => fold(String(w).replace(/\s*\(condition\)$/i, ""));
+      const have = (k, w) => DF[k].some((e) => key2(e.what) === key2(w));
+      const theirs = parseDdbDefences(f.Defenses.replace(/\s*•\s*/g, ", ").replace(/^(\w+),\s*/gm, "$1 - "));
+      const found = theirs.filter((x) => have(x.kind, x.what)), extra2 = theirs.filter((x) => !have(x.kind, x.what));
+      c.defences = extra2.map((x, i) => ({ id: `ddb${i}`, kind: x.kind, what: x.what, why: "D&D Beyond" }));
+      if (found.length) notes.push(`Defences from D&D Beyond found by the sheet with their reasons: ${found.map((x) => x.what).join(", ")} (Stats \u2192 Defences).`);
+      if (extra2.length) notes.push(`Defences from D&D Beyond the sheet couldn't find a reason for, added as "D&D Beyond": ${extra2.map((x) => x.what).join(", ")}. Check where each comes from.`);
+      if (!theirs.length) notes.push(`D&D Beyond's defences weren't in a form the sheet reads: "${tidy(f.Defenses)}". Add them on Stats \u2192 Defences.`);
+    }
+    if (f.SaveModifiers && tidy(f.SaveModifiers)) {
+      const mine = lib ? defences(c, lib).saves.map((e) => `${e.what} (${e.why})`) : [];
+      notes.push(`Saving throw notes on D&D Beyond: "${tidy(f.SaveModifiers).replace(/\s*\n\s*/g, " ")}" (the PDF cuts this short). The sheet shows${mine.length ? `: ${mine.join("; ")}` : " none"}. Check they match.`);
+    }
     const guessed = (c.trackers || []).filter((t) => /from D&D Beyond/.test(t.note || "")).map((t) => t.label.replace(/: charges$/, ""));
     if (guessed.length) notes.push(`Charges taken from D&D Beyond, recharge set to dawn as a guess: ${guessed.join(", ")}. Check each item's rules.`);
     const masteries = c.custom.features.filter((x) => /weapon mastery/i.test(x.group || ""));
@@ -8721,253 +9140,6 @@ table.ct tr.ct-read td > b { display: inline-block; }
       }
     }
     return { total, parts: parts2 };
-  }
-
-  // lib/richtext.js
-  var CONDITIONS = [
-    "Blinded",
-    "Charmed",
-    "Deafened",
-    "Exhaustion",
-    "Frightened",
-    "Grappled",
-    "Incapacitated",
-    "Invisible",
-    "Paralyzed",
-    "Petrified",
-    "Poisoned",
-    "Prone",
-    "Restrained",
-    "Stunned",
-    "Unconscious"
-  ];
-  var STAT_NAMES = ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"];
-  var STAT_ABBR = { Strength: "STR", Dexterity: "DEX", Constitution: "CON", Intelligence: "INT", Wisdom: "WIS", Charisma: "CHA" };
-  var DMG_TYPES = "acid|cold|fire|lightning|thunder|necrotic|radiant|poison|psychic|bludgeoning|piercing|slashing|force";
-  var DMG_TYPE_SRC = `(?<!\\d\\s)\\b((?:${DMG_TYPES})\\s+damage)\\b`;
-  var MECHANICS = [
-    "Bardic Inspiration",
-    "Sneak Attack",
-    "Channel Divinity",
-    "Divine Smite",
-    "Second Wind",
-    "Action Surge",
-    "Arcane Recovery",
-    "Circle Spells",
-    "Wild Shape",
-    "Lay on Hands",
-    "Pact Magic",
-    "Martial Arts",
-    "Flurry of Blows",
-    "Stunning Strike",
-    "Eldritch Invocations",
-    "Opportunity Attack",
-    "Attack of Opportunity",
-    "Death Saving Throw",
-    "Death Saving Throws",
-    "Death Save",
-    "Passive Perception",
-    "Passive Wisdom",
-    "Temporary Hit Points",
-    "Temporary Hit Point",
-    "Proficiency Bonus",
-    "Armor Class",
-    "Bonus Action",
-    "Fly Speed",
-    "Swim Speed",
-    "Walking Speed",
-    "Climbing Speed",
-    "Burrow Speed",
-    "Temporary HP",
-    "Temp HP",
-    "Sorcery Points",
-    "Focus Points",
-    "Ki Points",
-    "Superiority Dice",
-    "Spell Slots",
-    "Spell Slot",
-    "Long Rest",
-    "Short Rest",
-    "Difficult Terrain",
-    "Concentration",
-    "Initiative",
-    "Hit Points",
-    "Hit Point",
-    "Hit Dice",
-    "Hit Die",
-    "Cantrips",
-    "Cantrip",
-    "Emanation",
-    "Cylinder",
-    "Sphere",
-    "Cone",
-    "Cube",
-    "Line",
-    "Reaction",
-    "Action",
-    "Disengage",
-    "Dash",
-    "Dodge",
-    "Hide",
-    "Help",
-    "Ready",
-    "Search"
-  ];
-  var MECH_RE_SRC = "\\b(" + MECHANICS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\b";
-  var MECH_I_SRC = "\\b(melee\\s+(?:weapon\\s+)?attack|ranged\\s+(?:weapon\\s+)?attack|spell\\s+attack|attack\\s+roll|ability\\s+check|spellcasting\\s+ability\\s+modifier|spellcasting\\s+ability|ability\\s+modifier)\\b";
-  var fmtMod = (n2) => (n2 >= 0 ? "+" : "") + n2;
-  function inlineFmt(s, ctx = null) {
-    if (!s) return "";
-    s = String(s).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
-    s = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
-    for (const cond of CONDITIONS) s = s.replace(new RegExp(`\\b(${cond})\\b`, "g"), "<strong><em><u>$1</u></em></strong>");
-    s = s.replace(new RegExp(MECH_RE_SRC, "g"), "<strong><em>$1</em></strong>");
-    s = s.replace(new RegExp(MECH_I_SRC, "gi"), "<strong><em>$1</em></strong>");
-    s = s.replace(/\b((?:[A-Z][a-z]+\s+)?saving\s+throws?)\b/gi, (m) => `<strong><em>${m.replace(/\bsaving\b/i, "Saving").replace(/\bthrow\b/i, "Throw")}</em></strong>`);
-    s = s.replace(/\b(\d+d\d+(?:\s*[+\-]\s*\d+)?(?:\s+(?:of\s+)?(?:\w+\s+)?[Dd]amage)?)\b/g, "<strong><em>$1</em></strong>");
-    s = s.replace(new RegExp(DMG_TYPE_SRC, "gi"), "<strong><em>$1</em></strong>");
-    s = s.replace(/\b(\d+[\s\-]?(?:ft\.?|feet|foot)(?:[\s\-](?:cone|cube|line|sphere|cylinder|radius))?)\b/gi, "<strong><em>$1</em></strong>");
-    const mods = ctx?.mods;
-    if (mods) {
-      const statList = STAT_NAMES.join("|");
-      s = s.replace(new RegExp(`\\b((?:${statList}) or (?:${statList})) modifier\\b`, "g"), (match, pair) => {
-        const toks = pair.split(" or ").filter((st) => mods[st] != null).map((st) => `${STAT_ABBR[st]} ${fmtMod(mods[st])}`);
-        return `${match}${toks.length ? ` (<strong>${toks.join(" / ")}</strong>)` : ""}`;
-      });
-      for (const st of STAT_NAMES) if (mods[st] != null) s = s.replace(new RegExp(`\\b(${st} modifier)\\b(?! \\()`, "g"), `$1 (<strong>${fmtMod(mods[st])}</strong>)`);
-    }
-    return s;
-  }
-  function renderDesc(text, ctx = null) {
-    if (!text) return "";
-    if (ctx?.prof != null) text = String(text).replace(/your proficiency bonus(?!\s*\()/gi, (m) => `${m} (${fmtMod(ctx.prof)})`);
-    const f = (x) => inlineFmt(x, ctx);
-    const lines = String(text).replace(/\\n/g, "\n").split("\n");
-    const isPipe = (l) => /^\s*\|/.test(l) || /^[^|]+\|/.test(l);
-    const isSep = (l) => /^[\s|:\-]+$/.test(l);
-    const isBullet = (l) => /^[-•*]\s/.test(l);
-    const subRe = /^([A-Z][^.]{2,60})\.\s*(.*)/;
-    const SMALL = /* @__PURE__ */ new Set(["of", "the", "and", "a", "an", "to", "in", "on", "with", "for", "or", "at", "by", "from", "into", "vs"]);
-    const isHead = (h) => {
-      const w = h.trim().split(/\s+/);
-      if (w.length > 8 || /^(you|your|when|if|as|this|while|once|each|whenever|until|after|before|it|they|these|those)$/i.test(w[0])) return false;
-      return w.length <= 2 || w.every((x, k) => k === 0 || SMALL.has(x.toLowerCase()) || /^[A-Z0-9(“"'‘]/.test(x));
-    };
-    const collect = (j) => {
-      const rows = [];
-      while (j < lines.length) {
-        const t = lines[j].trim();
-        if (isPipe(t)) {
-          rows.push(t);
-          j++;
-        } else if (!t) {
-          let k = j + 1;
-          while (k < lines.length && !lines[k].trim()) k++;
-          if (k < lines.length && isPipe(lines[k].trim())) j++;
-          else break;
-        } else break;
-      }
-      return { rows, next: j };
-    };
-    const table = (rows) => {
-      const cells = (l) => {
-        const c = l.replace(/\t/g, " ").split("|").map((x) => x.trim());
-        if (c[0] === "") c.shift();
-        if (c[c.length - 1] === "") c.pop();
-        return c;
-      };
-      const sep = rows.findIndex(isSep), head = sep >= 1;
-      return '<table class="fd-table"><tbody>' + rows.map((l, ri) => isSep(l) ? "" : "<tr>" + cells(l).map((c) => {
-        const t = head && ri < sep ? "th" : "td";
-        return `<${t}>${f(c)}</${t}>`;
-      }).join("") + "</tr>").join("") + "</tbody></table>";
-    };
-    const bullets = (i2) => {
-      let h = '<ul class="fd-list">';
-      while (i2 < lines.length && isBullet(lines[i2].trim())) {
-        h += `<li>${f(lines[i2].trim().replace(/^[-•*]\s/, ""))}</li>`;
-        i2++;
-      }
-      return { h: h + "</ul>", i: i2 };
-    };
-    const bareHead = (k) => {
-      const t = (lines[k] || "").trim();
-      if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
-      let j = k + 1;
-      while (j < lines.length && !lines[j].trim()) j++;
-      const n2 = (lines[j] || "").trim();
-      return n2.length > 30 && !isPipe(n2) && /[.!?)”"]$/.test(n2);
-    };
-    const chosen = ctx?.chosen ? new Set([...ctx.chosen].map((x) => String(x).toLowerCase())) : null;
-    let html = "", i = 0, pastIntro = false;
-    while (i < lines.length) {
-      const t = lines[i].trim();
-      if (isPipe(t)) {
-        const r = collect(i);
-        i = r.next;
-        html += table(r.rows);
-        continue;
-      }
-      if (isBullet(t)) {
-        const r = bullets(i);
-        i = r.i;
-        html += r.h;
-        continue;
-      }
-      const sm = t.match(subRe);
-      const m = sm && isHead(sm[1]) ? sm : bareHead(i) ? [t, t, ""] : null;
-      if (m) {
-        let body = m[2] ? `<p class="fd-p">${f(m[2])}</p>` : "";
-        i++;
-        while (i < lines.length) {
-          const n2 = lines[i].trim();
-          if (!n2) {
-            i++;
-            continue;
-          }
-          const nm = n2.match(subRe);
-          if (nm && isHead(nm[1]) || bareHead(i)) break;
-          if (isBullet(n2)) {
-            const r = bullets(i);
-            i = r.i;
-            body += r.h;
-            continue;
-          }
-          if (isPipe(n2)) {
-            const r = collect(i);
-            i = r.next;
-            body += table(r.rows);
-            continue;
-          }
-          body += `<p class="fd-p">${f(n2)}</p>`;
-          i++;
-        }
-        pastIntro = true;
-        const pick = chosen && chosen.has(m[1].trim().toLowerCase());
-        html += `<details open${pick ? ' class="opt-chosen"' : ""}><summary>${f(m[1])}${pick ? ' <span class="opt-tag">\u2713 Your choice</span>' : ""}</summary><div class="det-body">${body || '<p class="fd-p muted">\u2014</p>'}</div></details>`;
-        continue;
-      }
-      if (!t) {
-        i++;
-        continue;
-      }
-      html += `<p class="${pastIntro ? "fd-p" : "fd-intro"}">${f(t)}</p>`;
-      i++;
-    }
-    return html;
-  }
-  function cleanNote(html) {
-    const s = String(html || "");
-    const escT = (t) => t.replace(/&(?![a-z]+;|#\d+;)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    if (!/<[a-z/]/i.test(s)) return escT(s).replace(/\n/g, "<br>");
-    const keep = [];
-    const marked = s.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/<(\/?)([a-z0-9]+)\b[^<>]*>/gi, (m, close, tag) => {
-      const k = { strong: "b", em: "i" }[tag.toLowerCase()] || tag.toLowerCase();
-      if (!["b", "i", "u", "ul", "ol", "li", "br", "div", "p"].includes(k)) return "";
-      keep.push(k === "br" ? "<br>" : `<${close}${k}>`);
-      return `${keep.length - 1}`;
-    });
-    return escT(marked).replace(/\u0001(\d+)\u0002/g, (m, n2) => keep[+n2]).replace(/<(div|p)><br><\/\1>/g, "<br>").trim();
   }
 
   // lib/search.js
@@ -9349,7 +9521,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
   }
   async function handleEvents(events) {
     for (const e of events) {
-      if (e.type === "blocked") toast(e.reason === "dead" ? "Dead: use Revive\u2026 on the death saves card first" : cap3(e.reason), "warn");
+      if (e.type === "blocked") toast(e.reason === "dead" ? "Dead: use Revive\u2026 on the death saves card first" : cap4(e.reason), "warn");
       else if (e.type === "cast") toast(`Cast ${e.spell}${e.level ? ` at level ${e.level}` : ""}${e.ritual ? " as a ritual" : ""}`);
       else if (e.type === "concentrationEnded") toast(`Concentration on ${e.spell} ended (${e.reason})`, "warn", 5e3);
       else if (e.type === "down") {
@@ -9369,7 +9541,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
       else if (e.type === "rest") await restSummary(e);
     }
   }
-  var cap3 = (s) => String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1);
+  var cap4 = (s) => String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1);
   async function concentrationCheck(e) {
     const v = await ask(
       "Concentration save",
@@ -10276,13 +10448,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <div class="choice cols">${(masteryAllowance() ? opts : opts.filter((o) => mine.has(fold(o.name)))).map((o) => `<label class="row"><input type="checkbox" data-wm="${esc(o.name)}" ${mine.has(fold(o.name)) ? "checked" : ""}> ${esc(o.name)} <span class="small muted">${esc(o.mastery || o.cost || "")}</span></label>`).join("") || '<p class="muted">Your database has no weapons table with mastery properties.</p>'}</div>` : '<p class="small muted"><b>Weapon Mastery:</b> your class doesn\u2019t give it.</p>'}`,
       [{ label: "Cancel", value: null }, { label: "Save", value: "ok", kind: "primary" }],
       { onOpen: (body) => {
-        const cap4 = masteryAllowance();
+        const cap5 = masteryAllowance();
         const sync = () => {
           const on = body.querySelectorAll("[data-wm]:checked").length;
           const n2 = body.querySelector("#wmCount");
           if (n2) n2.textContent = on;
           body.querySelectorAll("[data-wm]").forEach((x) => {
-            x.disabled = !x.checked && (!cap4 || on >= cap4);
+            x.disabled = !x.checked && (!cap5 || on >= cap5);
           });
         };
         body.addEventListener("change", (e) => {
@@ -11663,6 +11835,31 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return apply(addCustom(CL(), { name: val("aaName"), group: val("aaGroup"), range: val("aaRange"), hit: val("aaHit"), effect: val("aaEff"), notes: val("aaNotes") }));
   }
   var resetLabel = (r) => ({ short: "short rest", short1: "one back on a short rest", long: "long rest", dawn: "dawn" })[String(r).toLowerCase()] || String(r);
+  function defencesCardHtml(DF) {
+    const chip = (e) => `<span class="df-chip${e.own ? " own" : ""}" title="${esc(e.why + (e.note ? ": " + e.note : ""))}">${esc(e.what)} <small>${esc(e.why)}</small>${e.own ? `<button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.what)}">\xD7</button>` : ""}</span>`;
+    const row = (label, list) => `<div class="df-row"><span class="df-k">${label}</span><span class="df-v">${list.length ? list.map(chip).join("") : '<span class="muted">None</span>'}</span></div>`;
+    const KIND = { resist: "Resistance", immune: "Immunity", vuln: "Vulnerability", saves: "Saves" };
+    const groups = /* @__PURE__ */ new Map();
+    for (const e of DF.when) {
+      const k = `${e.kind}|${e.why}|${e.when}`;
+      if (!groups.has(k)) groups.set(k, { ...e, whats: [] });
+      groups.get(k).whats.push(e.what);
+    }
+    const when = groups.size ? `<details class="df-when"><summary>Only sometimes (${groups.size})</summary>${[...groups.values()].map((g) => `<div class="df-w"><b>${KIND[g.kind]}</b>: ${esc(g.whats.join(", "))} <span class="muted small">\xB7 ${esc(g.why)} \xB7 ${esc(g.when)}</span></div>`).join("")}</details>` : "";
+    return `<div class="card" id="defCard"><h3><span class="grow">Defences</span><button class="sm" data-act="defAdd">+ Add</button></h3>
+    ${row("Resistances", DF.resist)}${row("Immunities", DF.immune)}${row("Vulnerabilities", DF.vuln)}${when}</div>`;
+  }
+  async function defAddDialog() {
+    const v = await ask("Add a defence", `<label>Kind<select id="dfKind"><option value="resist">Resistance</option><option value="immune">Immunity</option><option value="vuln">Vulnerability</option><option value="saves">Saving throw note</option></select></label>
+    <label>What<input id="dfWhat" placeholder="Fire \xB7 Charmed \xB7 Advantage on saves against spells"></label>
+    <label>Why<input id="dfWhy" placeholder="Ring of Fire Resistance \xB7 a blessing \xB7 DM ruling"></label>`, [{ label: "Cancel", value: null }, { label: "Add", value: true, kind: "primary" }]);
+    if (!v) return;
+    const what = document.getElementById("dfWhat")?.value.trim();
+    if (!what) return;
+    const next = JSON.parse(JSON.stringify(CL()));
+    next.defences = [...next.defences || [], { id: "df" + Date.now().toString(36), kind: document.getElementById("dfKind").value, what, why: document.getElementById("dfWhy")?.value.trim() || "" }];
+    await apply({ character: next, events: [] });
+  }
   function statsHtml() {
     const c = state.char;
     const locked = !!c.locked;
@@ -11677,6 +11874,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const bcls = (k) => marks[k] === "adv" ? " adv" : marks[k] === "dis" || marks[k] === "fail" ? " dis" : "";
     const abil = `<div class="card" id="abilCard"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">\u{1F512}</span>' : ""}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join("")}</div></div>`;
     const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? "p1" : ""}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad("save:" + k)}<span class="b num${bcls("save:" + k)}" ${why("save:" + k) ? `title="${esc(why("save:" + k))}"` : ""}>${marks["save:" + k] === "fail" ? "Fail" : sign(D.saves[k].bonus)}</span></div>`).join("")}</div></div>`;
+    const DF = defences(c, LB(), D);
+    const svIcon = (x) => x === "adv" ? '<span class="sv-ic a" title="Advantage">A</span>' : x === "dis" ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
+    const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, ""))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">\xD7</button>` : ""}</span></div>`).join("")}</div>` : "";
+    const savesAll = saves.replace(/<\/div>$/, svNotes + "</div>") + defencesCardHtml(DF);
     const dot = (n2, s) => {
       const cls = s.prof === 2 ? "p2" : s.prof ? "p1" : s.half ? "half" : "";
       const what = s.prof === 2 ? "expertise" : s.prof ? "proficient" : "not proficient";
@@ -11695,7 +11896,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(", "))}</dd>` : ""}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(", "))}</dd>` : ""}
     </dl></div>`;
     const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[["Perception", pv.Perception], ["Investigation", pv.Investigation], ["Insight", pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join("")}</div></div>`;
-    return deathSavesHtml() + quickStatsHtml() + slotsQsHtml() + abil + saves + skills + passives + logCardHtml() + other;
+    return deathSavesHtml() + quickStatsHtml() + slotsQsHtml() + abil + savesAll + skills + passives + logCardHtml() + other;
   }
   function castingShown() {
     const cls = D.casting.filter((x) => x.type !== "other");
@@ -12549,6 +12750,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return partyTake(el.dataset.id);
       case "importCheck":
         return importCheckDialog();
+      case "defAdd":
+        return defAddDialog();
+      case "defDel": {
+        const next = JSON.parse(JSON.stringify(CL()));
+        next.defences = (next.defences || []).filter((x) => x.id !== el.dataset.id);
+        return apply({ character: next, events: [] });
+      }
       case "piSettle":
         return saveParty(settleClash(state.party, el.dataset.id, state.char?.name || ""));
       case "itParty":
@@ -17734,7 +17942,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 67;
+  var BUILD = 68;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

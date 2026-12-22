@@ -292,6 +292,8 @@ details.feat .txt { white-space: pre-wrap; font-size: 14px; padding-bottom: 10px
 .dlg-btns button { flex: 1 1 auto; }
 .choice { display: grid; gap: 6px; }
 .choice button { text-align: left; display: flex; justify-content: space-between; gap: 10px; }
+.choice button > span:first-child { flex: 0 1 auto; min-width: min-content; max-width: 60%; }
+.choice button > span:first-child b { overflow-wrap: normal; word-break: normal; }
 .menu-list { display: grid; gap: 6px; }
 .menu-list button { text-align: left; }
 .menu-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -1983,6 +1985,11 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .df-when summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .df-w { padding: 4px 0; line-height: 1.4; }
 .srctag { display: inline-block; margin-left: 6px; font-size: 10.5px; line-height: 1.4; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); font-weight: 600; letter-spacing: .02em; vertical-align: middle; white-space: nowrap; }
+.bt-list { display: grid; gap: 4px; }
+.bt-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.bt-name { flex: 1 1 auto; min-width: 0; }
+.bt-name small { display: block; }
+.bt-in { width: 9em; flex: 0 0 auto; }
 
 </style>
 <script>
@@ -2162,7 +2169,16 @@ table.ct tr.ct-read td > b { display: inline-block; }
   function htmlToText(html) {
     return String(html ?? "").replace(/<\s*br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6]|tr|table|ul|ol)>/gi, "\n").replace(/<li[^>]*>/gi, "* ").replace(/<\/t[dh]>/gi, "	").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   }
+  var sourceKey = (name) => String(name || "").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
+  var SOURCE_TAGS = {};
+  function setSourceTags(map) {
+    SOURCE_TAGS = { ...map || {} };
+  }
   function shortSource(name) {
+    if (!name) return "";
+    return SOURCE_TAGS[sourceKey(name)] || defaultShortSource(name);
+  }
+  function defaultShortSource(name) {
     if (!name) return "";
     const known = { "player's handbook": "PHB", "dungeon master's guide": "DMG", "monster manual": "MM", "xanathar's guide to everything": "XGE", "tasha's cauldron of everything": "TCE", "system reference document": "SRD" };
     const k = String(name).toLowerCase().replace(/[’]/g, "'").replace(/\s*\(?20\d\d\)?\s*$/, "").trim();
@@ -8354,7 +8370,9 @@ table.ct tr.ct-read td > b { display: inline-block; }
     return { ...c, pending };
   }
   function cleanRulings(r) {
-    return { flags: { ...r?.flags || {} }, modes: { ...r?.modes || {} } };
+    const tags = {};
+    for (const [k, v] of Object.entries(r?.tags || {})) if (typeof v === "string" && v.trim()) tags[k] = v.trim().slice(0, 16);
+    return { flags: { ...r?.flags || {} }, modes: { ...r?.modes || {} }, tags };
   }
 
   // lib/migrate-old.js
@@ -12249,6 +12267,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         state.rulings = { ...state.rulings, modes };
         await Store.setMeta("rulings", state.rulings);
         setSharedModes(modes);
+        setSourceTags(state.rulings.tags);
         render();
         await offerPublishRulings(share ? `${r.name}: mode shared with every player.` : `${r.name}: no longer shared.`);
       }
@@ -14351,6 +14370,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <button type="button" data-m="history" ${state.char ? "" : "disabled"}>History (restore an earlier version)</button>
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="sources" ${state.char && state.lib ? "" : "disabled"}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${state.char.sourcesLock || state.char.sourcesLocked ? ", locked" : ""}` : "all"})</span></button>
+    <button type="button" data-m="bookTags" ${state.lib ? "" : "disabled"}>Books and their tags <span class="muted small">(PHB, DMG\u2026 what each tag means${state.dm ? "; set friendly tags" : ""})</span></button>
     <button type="button" data-m="topbar">Top bar: choose what shows</button>
     <button type="button" data-m="abilities" ${state.char ? "" : "disabled"}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ""}</button>
     ${state.dm ? `<div class="cat">DM</div>
@@ -14432,6 +14452,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "dmExport") return exportForPlayerDialog();
     if (v === "dm") return setDmMode(!state.dm);
     if (v === "rulings") return rulingsDialog();
+    if (v === "bookTags") return bookTagsDialog();
     if (v === "carry") {
       lsSet("carry", !lsGet("carry", false));
       render();
@@ -15467,7 +15488,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const f = e.fields || {}, lvl = spellLevel(e);
     const tags = [isConcentration(e) ? '<span class="tag c" title="Concentration">C</span>' : "", isRitual(e) ? '<span class="tag r" title="Ritual">R</span>' : ""].join("");
     const fl = ["Casting Time", "Range", "Components", "Duration"].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join("");
-    return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? "disabled checked" : ""} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags} <span class="muted small">${lvl ? ORD2[lvl] : "Cantrip"}${f.School ? " \xB7 " + esc(f.School) : ""}${have ? " \xB7 you have it" : ""}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
+    return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? "disabled checked" : ""} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags}${srcTag(e.source)} <span class="muted small">${lvl ? ORD2[lvl] : "Cantrip"}${f.School ? " \xB7 " + esc(f.School) : ""}${have ? " \xB7 you have it" : ""}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
     <dl class="fields">${fl}</dl>${paras(e.text) || '<p class="muted">No description.</p>'}${f["At Higher Levels"] ? `<p><b>Using a higher-level slot.</b> ${esc(f["At Higher Levels"])}</p>` : ""}</details></div>`;
   }
   async function classSpellPicker({ cls, title, need, intro = "", buttons = [{ label: "Cancel", value: null }] }) {
@@ -16554,7 +16575,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return;
     }
     const { file, summary: s } = buildExport(c, lib, opts());
-    if (Object.keys(state.rulings?.flags || {}).length || Object.keys(state.rulings?.modes || {}).length) file.rulings = cleanRulings(state.rulings);
+    if (Object.keys(state.rulings?.flags || {}).length || Object.keys(state.rulings?.modes || {}).length || Object.keys(state.rulings?.tags || {}).length) file.rulings = cleanRulings(state.rulings);
     if (withSync) {
       const pw = await partyPassword();
       if (!pw) return;
@@ -17389,9 +17410,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         await relinkAll();
         if (got.rulings) {
           const g = cleanRulings(got.rulings);
-          state.rulings = state.dm ? { flags: { ...g.flags, ...state.rulings.flags }, modes: { ...g.modes, ...state.rulings.modes } } : g;
+          state.rulings = state.dm ? { flags: { ...g.flags, ...state.rulings.flags }, modes: { ...g.modes, ...state.rulings.modes }, tags: { ...g.tags, ...state.rulings.tags } } : g;
           await Store.setMeta("rulings", state.rulings);
           setSharedModes(state.rulings.modes);
+          setSourceTags(state.rulings.tags);
         }
         await Store.setMeta("sharedLib", { sha, at: (/* @__PURE__ */ new Date()).toISOString(), count: got.entries.length });
         state.libUpdate = false;
@@ -17792,6 +17814,38 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply({ character: completePending(CL(), p.id).character });
     return "done";
   }
+  async function bookTagsDialog() {
+    const lib = LB();
+    if (!lib) return;
+    const books = /* @__PURE__ */ new Map();
+    for (const e of lib.all()) {
+      if (!e.source) continue;
+      const k = sourceKey(e.source);
+      const b = books.get(k) || { name: e.source, n: 0, kinds: /* @__PURE__ */ new Set() };
+      b.n++;
+      b.kinds.add(e.type);
+      books.set(k, b);
+    }
+    const list = [...books.entries()].sort((a, b) => b[1].n - a[1].n || a[1].name.localeCompare(b[1].name));
+    const tags = state.rulings.tags || {};
+    const v = await ask(
+      "Books and their tags",
+      `<p class="small muted">The short tag beside each spell, item and feat says which book it\u2019s from.${state.dm ? " Type a friendlier tag for any book (leave it empty for the usual one). Saved with your rulings: players get it with the library next time you publish it (Menu \u2192 Publish library to GitHub). Your database isn\u2019t changed." : " Your DM can set friendlier tags."}</p>
+    <div class="bt-list">${list.map(([k, b]) => `<div class="bt-row"><span class="bt-name">${esc(b.name)} <small class="muted">${b.n} entr${b.n === 1 ? "y" : "ies"}</small></span>${state.dm ? `<input class="bt-in" data-bt="${esc(k)}" value="${esc(tags[k] || "")}" placeholder="${esc(defaultShortSource(b.name))}" maxlength="16" aria-label="Tag for ${esc(b.name)}">` : `<span class="srctag">${esc(shortSource(b.name))}</span>`}</div>`).join("")}</div>`,
+      state.dm ? [{ label: "Cancel", value: null }, { label: "Save", value: "ok", kind: "primary" }] : [{ label: "Close", value: null }]
+    );
+    if (v !== "ok") return;
+    const next = {};
+    document.querySelectorAll("#dlgBody [data-bt]").forEach((i) => {
+      const t = i.value.trim();
+      if (t) next[i.dataset.bt] = t.slice(0, 16);
+    });
+    state.rulings = { ...state.rulings, tags: next };
+    await Store.setMeta("rulings", state.rulings);
+    setSourceTags(next);
+    render();
+    toast(`${Object.keys(next).length} friendly tag${Object.keys(next).length === 1 ? "" : "s"} saved. Publish the library to send them to players.`, "", 5e3);
+  }
   async function rulingsDialog() {
     for (; ; ) {
       const f = Object.entries(state.rulings.flags || {}), m = Object.entries(state.rulings.modes || {});
@@ -17810,12 +17864,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       );
       if (v === "pub") return publishSharedLibrary();
       if (!v?.rm) return;
-      const next = { flags: { ...state.rulings.flags }, modes: { ...state.rulings.modes } };
+      const next = { flags: { ...state.rulings.flags }, modes: { ...state.rulings.modes }, tags: { ...state.rulings.tags || {} } };
       if (v.rm === "flag") delete next.flags[v.k];
       else delete next.modes[v.k];
       state.rulings = next;
       await Store.setMeta("rulings", next);
       setSharedModes(next.modes);
+      setSourceTags(state.rulings.tags);
       render();
     }
   }
@@ -17897,7 +17952,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         if (!byL.has(l)) byL.set(l, []);
         byL.get(l).push(e);
       }
-      const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? "disabled" : ""} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="ps-gist">${esc(spellGist(e))}</span> <span class="muted small">${esc([e.fields?.School, e.fields?.["Casting Time"]].filter(Boolean).join(" \xB7 "))}${have.has(fold(e.name)) ? " \xB7 you have it" : ""}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || "No description.")}</div></details></div>`;
+      const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? "disabled" : ""} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b>${srcTag(e.source)} <span class="ps-gist">${esc(spellGist(e))}</span> <span class="muted small">${esc([e.fields?.School, e.fields?.["Casting Time"]].filter(Boolean).join(" \xB7 "))}${have.has(fold(e.name)) ? " \xB7 you have it" : ""}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || "No description.")}</div></details></div>`;
       return [...byL.entries()].map(([l, xs]) => (byL.size > 1 ? `<h4 class="ps-h">${l ? `Level ${l}` : "Cantrips"}</h4>` : "") + xs.map(row).join("")).join("") || '<p class="muted">No matches.</p>';
     };
     const listBar = () => {
@@ -18061,6 +18116,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       state.rulings = cleanRulings(file.rulings);
       await Store.setMeta("rulings", state.rulings);
       setSharedModes(state.rulings.modes);
+      setSourceTags(state.rulings.tags);
     }
     if (file.sync?.token) await takeSyncFromFile(file.sync);
     return { entries, added };
@@ -18254,6 +18310,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     state.party = await Store.getMeta("party") || emptyParty();
     state.rulings = cleanRulings(await Store.getMeta("rulings"));
     setSharedModes(state.rulings.modes);
+    setSourceTags(state.rulings.tags);
     state.partyCache = await Store.getMeta("partyCache") || {};
     try {
       if (localStorage.getItem("elarun.sheet.party") === "1" || localStorage.getItem("elarun.sheet.party") === null && matchMedia("(min-width: 1400px)").matches) document.body.classList.add("party-open");
@@ -18503,7 +18560,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 72;
+  var BUILD = 73;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -1992,6 +1992,11 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .bt-in { width: 9em; flex: 0 0 auto; }
 .ov-meta .ov-book { color: var(--accent, #6ea8ff); font-weight: 600; }
 .ov-meta .sep { opacity: .6; }
+.mst-b { display: inline-block; margin-left: 6px; padding: 0 6px; font: inherit; font-size: 11px; font-weight: 700; line-height: 1.5; border-radius: 10px; border: 1px solid #c792ff; color: #c792ff; background: rgba(199,146,255,.12); cursor: help; vertical-align: middle; min-height: 0; }
+.mst-b:hover { background: rgba(199,146,255,.25); }
+.dk-mst { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.dk-mst .dk-l { flex-basis: 100%; }
+.dk-mw { white-space: nowrap; font-size: .9rem; }
 
 </style>
 <script>
@@ -2239,6 +2244,16 @@ table.ct tr.ct-read td > b { display: inline-block; }
   ];
   var proficiencyBonus = (totalLevel) => 2 + Math.floor((Math.max(1, totalLevel) - 1) / 4);
   var abilityMod = (score) => Math.floor(((+score || 0) - 10) / 2);
+  var MASTERY = {
+    Cleave: "Once per turn, when you hit a creature with a melee attack with this weapon, you can make one more attack with it against a second creature within 5 ft of the first and within your reach. On a hit it takes the weapon\u2019s damage, without your ability modifier (unless that is negative).",
+    Graze: "If you miss a creature with this weapon, it still takes damage equal to the ability modifier you used for the attack roll (the weapon\u2019s damage type). It can be raised only by raising that modifier.",
+    Nick: "Once per turn, the extra attack from the Light property can be made as part of the Attack action instead of as a Bonus Action.",
+    Push: "When you hit a creature with this weapon, you can push it up to 10 ft straight away from you if it is Large or smaller.",
+    Sap: "When you hit a creature with this weapon, it has Disadvantage on its next attack roll before the start of your next turn.",
+    Slow: "When you hit and deal damage with this weapon, you can reduce the creature\u2019s Speed by 10 ft until the start of your next turn (not more than 10 ft, however many times).",
+    Topple: "When you hit a creature with this weapon, you can force it to make a Constitution saving throw (DC 8 + the ability modifier you used for the attack + your Proficiency Bonus). On a failure it has the Prone condition.",
+    Vex: "When you hit a creature with this weapon and deal damage, you have Advantage on your next attack roll against it before the end of your next turn."
+  };
 
   // lib/library.js
   var PLAYER_TYPES = /* @__PURE__ */ new Set(["class", "subclass", "species", "background", "feat", "spell", "item"]);
@@ -3809,7 +3824,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
   var GROUPS2 = [["action", "Action"], ["bonus", "Bonus action"], ["reaction", "Reaction"], ["other", "Other"], ["additional", "Additional features"]];
   var ABIL = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
   var ORD = ["Cantrip", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"];
-  function economyOf(text, castingTime = "") {
+  function economyOf(text, castingTime = "", { prefer = null } = {}) {
     const ct = String(castingTime || "").trim();
     if (ct) return /^bonus/i.test(ct) ? "bonus" : /^reaction/i.test(ct) ? "reaction" : /^action/i.test(ct) ? "action" : "other";
     const t = String(text || "");
@@ -3821,6 +3836,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
       const m = re.exec(t);
       return m ? [k, m.index] : null;
     }).filter(Boolean).sort((a, b) => a[1] - b[1]);
+    if (prefer && hits.some((h) => h[0] === prefer)) return prefer;
     return hits.length ? hits[0][0] : null;
   }
   function spellEffect(entry, level, mod, bonus = null, picks = null) {
@@ -4094,6 +4110,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
       comp: "",
       text: [a.properties.join(", "), a.mastery ? `Mastery: ${a.mastery}` : "", ...a.notes].filter(Boolean).join("\n"),
       attackKey: a.key,
+      mastery: a.mastery || "",
       rarity: rarityRank(c, lib, (c.inventory || []).find((it) => it.id === a.key))
     });
     const spellList = characterSpells(c, lib);
@@ -4154,7 +4171,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
       const e = it.ref ? resolve(c, lib, "item", it.ref.name || it.name).entry : resolve(c, lib, "item", it.name).entry;
       const text = [e?.text, it.notes].filter(Boolean).join("\n");
       const tr = it.chargesKey && d.trackers.find((t) => t.key === it.chargesKey && t.active) || trackerFor(d.trackers.filter((t) => !t.item || t.item === it.id), it.name);
-      const eco = economyOf(text);
+      const eco = economyOf(text, "", { prefer: "action" });
       if (!tr && !(eco && (it.equipped || it.attuned))) continue;
       add({ key: keyOf("i", it.name), kind: "item", tag: "Item", name: it.name, group: eco || "action", range: "", hit: null, effects: [], comp: "", text, tracker: tr, itemId: it.id, rarity: rarityRank(c, lib, it) });
     }
@@ -4640,6 +4657,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
       if (/^any\b/i.test(inner) || /,|\bor\b/.test(inner)) baseChoices = { kind: baseM[1].toLowerCase(), rule: inner };
       else base = inner;
     }
+    const wielded = !base && !baseChoices && !/^armor/i.test(type) ? /\bwielded as an? (?:magic )?([A-Z][a-z]+(?: [A-Z][a-z]+)?)\b/.exec(t) : null;
+    if (wielded) base = wielded[1];
     const att = clean(f.Attunement);
     const charges = /has (\d+|\w+) charges/i.exec(t);
     const regain = /regains? (\d+d\d+(?:\s*\+\s*\d+)?|all|\d+)[^.]*?(?:expended )?charges?[^.]*?(daily at dawn|at dawn|when you finish a long rest|long rest)/i.exec(t);
@@ -4662,7 +4681,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
       attunement: att ? /^required$/i.test(att) ? "Required" : att : null,
       base,
       baseChoices,
-      isWeapon: /^weapon/i.test(type),
+      isWeapon: /^weapon/i.test(type) || !!wielded,
       isArmor: /^armor/i.test(type) && !/shield/i.test(type),
       isShield: /shield/i.test(type),
       variableBonus: /\(\+1\)/.test(f.Rarity || ""),
@@ -10288,7 +10307,10 @@ table.ct tr.ct-read td > b { display: inline-block; }
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">\u27F3 Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
     if (min) return head;
+    const masts = D.attacks.filter((a) => a.mastery);
+    const mastRow = masts.length ? `<div class="dk-sec dk-mst"><div class="dk-l">Weapon mastery</div>${masts.map((a) => `<span class="dk-mw">${esc(a.name)} ${masteryBadge(a.mastery)}</span>`).join("")}</div>` : "";
     return `${head}<div class="dk-ticks">${ticks}</div>
+    ${mastRow}
     ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ""}
     <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || '<span class="small muted">Nothing</span>'}</div>
     <div class="dk-sec"><div class="dk-l">End of your turn</div>${list(end)}${condRows}${!end.length && !condRows ? '<span class="small muted">Nothing</span>' : ""}</div>
@@ -11917,8 +11939,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
   };
   var kindOf = (r) => r.kind === "custom" ? "feature" : r.kind;
-  function sortActs(list) {
-    const ko = { weapon: 0, item: 1, spell: 2, feature: 3 };
+  function sortActs(list, { flat = false } = {}) {
+    const ko = { weapon: 0, item: flat ? 0 : 1, spell: 2, feature: 3 };
     const lvl = (r) => r.tag === "Cantrip" ? 0 : parseInt(r.tag, 10) || 0;
     return [...list].sort((x, y) => y.starred - x.starred || (ko[kindOf(x)] ?? 4) - (ko[kindOf(y)] ?? 4) || (kindOf(x) === "spell" ? lvl(x) - lvl(y) : 0) || (y.rarity || 0) - (x.rarity || 0) || x.name.localeCompare(y.name));
   }
@@ -11949,7 +11971,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const head = `<div class="ar ar-head"><span class="c-pin"></span><span class="an">Name${cwHandle("act", "an")}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k, l]) => `<span class="c-${k}">${l}${cwHandle("act", k)}</span>`).join("")}<span class="c-btn"></span></div>`;
     const one = (r) => cards ? actionCardHtml(r) : actionRowHtml(r, hide);
     const body = (list) => {
-      const sorted = sortActs(list);
+      const subs0 = KIND_SUBS.filter(([k]) => list.some((r) => kindOf(r) === k));
+      const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
       const subs = KIND_SUBS.filter(([k]) => sorted.some((r) => kindOf(r) === k));
       if (flat || subs.length <= 1) return sorted.map(one).join("");
       return subs.map(([k, l]) => `<div class="act-sub"><span>${l}</span></div>` + sorted.filter((r) => kindOf(r) === k).map(one).join("")).join("") + sorted.filter((r) => !KIND_SUBS.some(([k]) => k === kindOf(r))).map(one).join("");
@@ -12086,7 +12109,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const icon = "";
     const ga = r.kind === "weapon" && r.attackKey ? D.attacks.find((x) => x.key === r.attackKey) : null, grip = ga?.gripChoice ? gripBtn(ga) : "";
     const rar = r.kind === "item" || r.kind === "weapon" ? itemRarClass(r.itemId || r.attackKey) : "";
-    const name = `${icon}<span class="nm${rar ? " " + rar : ""}">${esc(r.name)}</span> ${r.kind === "spell" ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === "Cantrip" ? 0 : parseInt(r.tag, 10) || 0] || "var(--accent)"}">${esc(r.tag)}</span>` : ""}${tags}${uses}${grip}`;
+    const name = `${icon}<span class="nm${rar ? " " + rar : ""}">${esc(r.name)}</span> ${masteryBadge(r.mastery)}${r.kind === "spell" ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === "Cantrip" ? 0 : parseInt(r.tag, 10) || 0] || "var(--accent)"}">${esc(r.tag)}</span>` : ""}${tags}${uses}${grip}`;
     const pins = `<button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" title="${r.starred ? "Unstar" : "Star: list first"}">\u2605</button><button class="qpin" data-act="aQuick" data-key="${k}" aria-pressed="${!!r.quick}" title="${r.quick ? "Remove from Quick ref" : "Add to Quick ref"}"><i></i></button>`;
     return { k, hit, eff, btns, name, pins };
   }
@@ -12106,6 +12129,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return `<div class="ar t-${kindOf(r)}${r.hidden ? " dim" : ""}${r.uses?.used || r.tracker && !r.tracker.left ? " spent" : ""}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
     <span class="c-pin">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join("")}<span class="c-btn">${x.btns}</span></div>`;
   }
+  var masteryText = (m) => MASTERY[m] || "";
+  var masteryBadge = (m) => m ? `<button type="button" class="mst-b" data-act="mastInfo" data-m="${esc(m)}" title="${esc(`Mastery: ${m}. ${masteryText(m)}`)}">${esc(m)}</button>` : "";
   function actionCardHtml(r) {
     const x = actionCells(r);
     const stat = (l, v) => `<div class="acs"><span class="acs-l">${l}</span><span class="acs-v">${v}</span></div>`;
@@ -13276,6 +13301,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return partyTake(el.dataset.id);
       case "importCheck":
         return importCheckDialog();
+      case "mastInfo": {
+        const m = el.dataset.m, ws = D.attacks.filter((a) => a.mastery === m).map((a) => a.name);
+        return ask(`Mastery: ${m}`, `<p>${esc(masteryText(m) || "See your Weapon Mastery feature.")}</p>${ws.length ? `<p class="small muted">Your weapons with it: ${esc(ws.join(", "))}.</p>` : ""}<p class="small muted">2024 rules, in short. You use it because your Weapon Mastery feature lets you use this weapon's mastery.</p>`);
+      }
       case "attSecret": {
         const t = Date.now();
         state.attTaps = (state.attTaps || []).filter((x) => t - x < 2500).concat(t);
@@ -18576,7 +18605,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 74;
+  var BUILD = 76;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

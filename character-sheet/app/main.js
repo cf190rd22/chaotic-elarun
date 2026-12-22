@@ -1023,7 +1023,9 @@ function vitalsHtml() {
     on('hp') && `<button type="button" class="vc hp${hp === 0 ? ' down' : ''}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><s style="width:${pct}%"></s></span></button>`,
     on('speed') && cell(`${D.speed}<small>ft</small>`, 'Spd'),
     on('init') && cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"'),
-    on('dc') && dc ? cell(dc.dc, 'DC', '', ' dc') : '',
+    on('dc') && dc ? (dcMulti()
+      ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(', ')}): save DC ${g.dc}, attack ${sign(g.attack)}`).join('\n'))}"><b class="num">${dcGroups().map((g) => `<span class="dcl">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</b><i>DC</i></div>`
+      : cell(dc.dc, 'DC', '', ' dc')) : '',
     on('insp') && cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
     on('sr') && cell('<span class="ri" aria-hidden="true">⌛</span>SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest sr'),
     on('lr') && cell('<span class="ri" aria-hidden="true">☾</span>LR', 'Rest', 'data-act="longRest" aria-label="Long rest"', ' rest lr'),
@@ -1168,12 +1170,13 @@ function quickStatsHtml() {
     ${hdTotal ? `<details class="qs-fold" data-fold="hd"${state.folds?.hd ? ' open' : ''}><summary><span class="grow">Hit dice</span><span class="num">${hdLeft}/${hdTotal} ${Object.keys(hd).map((d) => 'd' + d).join(' ')}</span></summary>${hdRows}</details>` : ''}
     ${adjustmentsHtml()}</div>
     <div class="qs4">
-      <div class="qc"><span class="l">Save DC</span><span class="v num acc">${dc ? dc.dc : '–'}</span></div>
+      ${dcMulti() ? `<div class="qc dc-multi" title="${esc(dcGroups().map((g) => `${g.abil}: ${g.cls.join(', ')}`).join('\n'))}"><span class="l">Save DC</span>${dcGroups().map((g) => `<span class="v num acc">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</div>`
+        : `<div class="qc"><span class="l">Save DC</span><span class="v num acc">${dc ? dc.dc : '–'}</span></div>`}
       <button class="qc${p.initAdv ? ' adv' : ''}" data-act="rollInit"><span class="l">${p.initAdv ? 'Initiative (Adv)' : 'Initiative'}</span><span class="v num teal">${sign(D.initiative)}</span></button>
       <button class="qc sr" data-act="shortRest"><span class="v">⌛</span><span class="l">SR</span></button>
       <button class="qc lr" data-act="longRest"><span class="v">☾</span><span class="l">LR</span></button>
     </div>
-    <div class="qs2${classDieHtml() ? ' qs3' : ''}"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign(D.pb)}</span></div><button class="qc" data-act="attacksSet" title="Attacks per Attack action (Extra Attack). Tap to change."><span class="l">Attacks</span><span class="v num">${D.attacksPerAction}</span></button>${classDieHtml()}</div>
+    <div class="qs2 qsn" style="--qn:${2 + (classDieHtml().match(/class="qc"/g) || []).length}"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign(D.pb)}</span></div><button class="qc" data-act="attacksSet" title="Attacks per Attack action (Extra Attack). Tap to change."><span class="l">Attacks</span><span class="v num">${D.attacksPerAction}</span></button>${classDieHtml()}</div>
     <div class="qs-btns">
       <button data-act="advCycle" class="${rm ? 'on-' + rm : ''}" title="Cycle: Advantage → Disadvantage → none. Stays on until changed or End battle."><span class="i">${rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕\uFE0E'}</span><span class="l">${rm === 'adv' ? 'Adv' : rm === 'dis' ? 'Disadv' : 'Adv'}</span></button>
       <button data-act="newTurn" title="New turn: switch off modes that last a turn"><span class="i">⟳</span><span class="l">Turn</span></button>
@@ -1380,12 +1383,15 @@ async function conditionInfo(name) {
 /** The class's own die or count next to Prof bonus, as the old sheet's "Bardic die D8". */
 function classDieHtml() {
   const skip = /^(cantrips|prepared spells|weapon mastery|eldritch invocations|plans known|magic items|unarmored movement|favored enemy)$/i;
+  // Each class's own die or points (multiclass: one box per class), e.g. Sorcery Points and Bardic Die.
+  const out = [];
   for (const k of D.classes) {
     const cols = D.columns[k.cls] || {};
     const die = Object.entries(cols).find(([, v]) => /^\d*d\d+$/i.test(String(v).trim()));
     const pick = die || Object.entries(cols).find(([h, v]) => !skip.test(h) && String(v).trim() && String(v).trim() !== '—');
-    if (pick) return `<div class="qc"><span class="l">${esc(pick[0])}</span><span class="v num">${esc(String(pick[1]).toUpperCase().replace(/^D/, 'D'))}</span></div>`;
+    if (pick) out.push(`<div class="qc" title="${esc(k.cls)}"><span class="l">${esc(pick[0])}</span><span class="v num">${esc(String(pick[1]).toUpperCase())}</span></div>`);
   }
+  if (out.length) return out.join('');
   const hd = Object.keys(P.hitDiceLeft(state.char, D));
   return `<div class="qc"><span class="l">Hit die</span><span class="v num">${hd.map((d) => 'D' + d).join(' ')}</span></div>`;
 }
@@ -1969,6 +1975,18 @@ function castingShown() {
   const cls = D.casting.filter((x) => x.type !== 'other');
   return [...cls, ...D.casting.filter((x) => x.type === 'other' && !cls.some((k) => k.dc === x.dc && k.attack === x.attack))];
 }
+/** The different save DC / spell attack pairs, by spellcasting ability: Sorcerer and Bard (both CHA) are one, an
+    Artificer (INT) another. [{ dc, attack, abil: 'CHA', cls: ['Bard', 'Sorcerer'], first }] */
+function dcGroups() {
+  const m = new Map();
+  for (const x of castingShown()) {
+    const k = `${x.dc}|${x.attack}`;
+    if (!m.has(k)) m.set(k, { dc: x.dc, attack: x.attack, ab: new Set(), cls: [], first: x });
+    const g = m.get(k); if (x.ability) g.ab.add(x.ability); g.cls.push(x.type === 'other' ? `${x.cls} spells` : x.cls);
+  }
+  return [...m.values()].map((g) => ({ ...g, abil: [...g.ab].join('/') || '?' }));
+}
+const dcMulti = () => dcGroups().length > 1;
 function castCardHtml() {
   if (!D.casting.length) return '';
   const pin = lsGet('castPin', true);
@@ -1977,6 +1995,11 @@ function castCardHtml() {
 function castingHeaderHtml(pin) {
   const all = castingShown();
   if (!all.length) return '';
+  const gs = dcGroups();
+  if (gs.length > 1) {
+    return `<div class="cast-multi"><span class="l">Casting</span><span class="l">Save DC</span><span class="l">Atk</span><span class="l">Mod</span><button class="icon cast-pin" data-act="castPin" aria-pressed="${!!pin}" title="${pin ? 'Unpin: let this scroll away' : 'Pin to the top while you scroll'}">📌</button>
+      ${gs.map((g) => `<span class="cm-who"><b>${esc(g.abil)}</b> <span class="muted">${esc(g.cls.join(', '))}</span></span><span class="box acc num">${g.dc}</span><button class="box teal num" data-act="spellAtk" data-v="${g.attack}" data-cls="${esc(g.first.cls)}" title="Roll a ${esc(g.abil)} spell attack">${sign(g.attack)}</button><span class="box num">${sign(D.mods[g.first.ability] ?? 0)}</span><span></span>`).join('')}</div>`;
+  }
   const x = all.find((k) => k.cls === state.castCls) || all[0];
   const sel = all.length > 1
     ? `<select data-act="castCls" aria-label="Spellcasting class">${all.map((k) => `<option value="${esc(k.cls)}" ${k === x ? 'selected' : ''}>${esc(k.ability || '?')} · ${esc(k.cls)}</option>`).join('')}</select>`
@@ -2044,7 +2067,7 @@ function spellsHtml() {
     const badge = s.level === 0 ? ORD[0] : use ? (s.single ? '1×' : 'Free') : ORD[s.level];
     const out = use && use.used;
     const hit = A.spellHit(e, cast);
-    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<button class="box teal num" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box">${esc(hit.save)}</span>` : '<span class="muted">—</span>';
+    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<button class="box teal num" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? ` <b class="num">${hit.dc}</b>` : ''}</span>` : '<span class="muted">—</span>';
     const eco = A.economyOf('', f['Casting Time']);
     const tags = [
       s.concentration ? '<span class="tag c" title="Concentration">C</span>' : '', s.ritual ? '<span class="tag r" title="Ritual">R</span>' : '',
@@ -2072,7 +2095,7 @@ function spellsHtml() {
   // A spell on the class list that isn't on the sheet: + to take it, or ⇄ to swap it in when the class is full.
   const availRow = (a) => {
     const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = A.spellHit(e, cast), eco = A.economyOf('', f['Casting Time']);
-    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}</span>` : '<span class="muted">—</span>';
+    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? ` <b class="num">${hit.dc}</b>` : ''}</span>` : '<span class="muted">—</span>';
     const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <button class="lv add${a.full ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? 'prepared spells are' : 'cantrips are'} full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.full ? '⇄' : '+'}</button>
@@ -3748,7 +3771,7 @@ async function changeClassDialog(from) {
   if (!from) return;
   const n = c.levels.filter((l) => l.cls === from).length;
   const pool = lib.all('class').filter(allowed).filter((e) => fold(e.name) !== fold(from));
-  const opts = [...new Map(pool.map((e) => [fold(e.name), e])).values()];
+  const opts = [...new Map(pool.map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
   const to = await ask(`Change ${esc(from)}`, `<p>Your ${n} ${esc(from)} level${n > 1 ? 's' : ''} become levels of:</p><div class="choice">${opts.map((e) => `<button type="button" data-to="${esc(e.name)}"><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="muted small">${esc(e.fields?.['Hit Point Die'] || '')}</span></button>`).join('') || '<p class="muted">No other classes in your database.</p>'}</div>`,
     [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-to]'); if (b) finish(b.dataset.to); } });
   if (!to) return;

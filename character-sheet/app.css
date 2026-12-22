@@ -1869,3 +1869,21 @@ table.ct tr.ct-read .txt { white-space: pre-line; margin-top: 4px; max-width: 70
 table.ct tr.ct-read td > * { position: sticky; left: 10px; max-width: min(70ch, calc(100vw - 90px)); }
 table.ct tr.ct-read td > b { display: inline-block; }
 .dlg.wide { width: min(calc(var(--zw, 100vw) - 24px), 1000px); }
+/* Prof bonus, Attacks and one box per class die/points: 3 or 4 across, wrapping past that. */
+.qs2.qsn { grid-template-columns: repeat(min(var(--qn, 3), 4), minmax(0, 1fr)); }
+/* Several save DCs (classes casting with different abilities): each with its ability beside it. */
+.vc.dc.multi b { display: flex; flex-direction: column; align-items: center; font-size: 14px; line-height: 1.1; white-space: nowrap; }
+.vc.dc.multi b > span.dcl { display: block; }
+.vc.dc.multi sub, .qc.dc-multi sub { font-size: .5em; font-weight: 700; vertical-align: baseline; margin-left: 1px; color: var(--muted); letter-spacing: .04em; }
+.vc.dc.multi i { display: none; }
+.qc.dc-multi { gap: 0; }
+.qc.dc-multi .v { line-height: 1.05; font-size: 1em; }
+.cast-multi { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto; gap: 6px 12px; align-items: center; }
+.cast-multi > .l { font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.cast-multi .cast-pin { grid-column: 5; grid-row: 1; position: static; justify-self: end; }
+.cast-multi > .l:nth-child(1) { grid-column: 1; } .cast-multi > .l:nth-child(2) { grid-column: 2; } .cast-multi > .l:nth-child(3) { grid-column: 3; } .cast-multi > .l:nth-child(4) { grid-column: 4; }
+.cast-multi .box { font-size: 16px; min-width: 42px; min-height: 30px; }
+.cm-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.vc.dc.multi { padding-left: 3px; padding-right: 3px; }
+.vc.dc.multi sub { font-size: 8.5px; letter-spacing: 0; margin-left: 1px; }
+@media (max-width: 440px) { .vc.dc.multi b { font-size: 12.5px; } .vc.dc.multi sub { font-size: 8px; } }

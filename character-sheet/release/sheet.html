@@ -1883,6 +1883,24 @@ table.ct tr.ct-read .txt { white-space: pre-line; margin-top: 4px; max-width: 70
 table.ct tr.ct-read td > * { position: sticky; left: 10px; max-width: min(70ch, calc(100vw - 90px)); }
 table.ct tr.ct-read td > b { display: inline-block; }
 .dlg.wide { width: min(calc(var(--zw, 100vw) - 24px), 1000px); }
+/* Prof bonus, Attacks and one box per class die/points: 3 or 4 across, wrapping past that. */
+.qs2.qsn { grid-template-columns: repeat(min(var(--qn, 3), 4), minmax(0, 1fr)); }
+/* Several save DCs (classes casting with different abilities): each with its ability beside it. */
+.vc.dc.multi b { display: flex; flex-direction: column; align-items: center; font-size: 14px; line-height: 1.1; white-space: nowrap; }
+.vc.dc.multi b > span.dcl { display: block; }
+.vc.dc.multi sub, .qc.dc-multi sub { font-size: .5em; font-weight: 700; vertical-align: baseline; margin-left: 1px; color: var(--muted); letter-spacing: .04em; }
+.vc.dc.multi i { display: none; }
+.qc.dc-multi { gap: 0; }
+.qc.dc-multi .v { line-height: 1.05; font-size: 1em; }
+.cast-multi { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto; gap: 6px 12px; align-items: center; }
+.cast-multi > .l { font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.cast-multi .cast-pin { grid-column: 5; grid-row: 1; position: static; justify-self: end; }
+.cast-multi > .l:nth-child(1) { grid-column: 1; } .cast-multi > .l:nth-child(2) { grid-column: 2; } .cast-multi > .l:nth-child(3) { grid-column: 3; } .cast-multi > .l:nth-child(4) { grid-column: 4; }
+.cast-multi .box { font-size: 16px; min-width: 42px; min-height: 30px; }
+.cm-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.vc.dc.multi { padding-left: 3px; padding-right: 3px; }
+.vc.dc.multi sub { font-size: 8.5px; letter-spacing: 0; margin-left: 1px; }
+@media (max-width: 440px) { .vc.dc.multi b { font-size: 12.5px; } .vc.dc.multi sub { font-size: 8px; } }
 
 </style>
 <script>
@@ -9959,7 +9977,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       on("hp") && `<button type="button" class="vc hp${hp === 0 ? " down" : ""}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ""}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ""}</b><i>HP</i><span class="vbar ${pct <= 25 ? "crit" : pct <= 50 ? "low" : ""}"><s style="width:${pct}%"></s></span></button>`,
       on("speed") && cell(`${D.speed}<small>ft</small>`, "Spd"),
       on("init") && cell(sign(D.initiative), p.initAdv ? "Init \u25B2" : "Init", 'data-act="rollInit" aria-label="Roll initiative"'),
-      on("dc") && dc ? cell(dc.dc, "DC", "", " dc") : "",
+      on("dc") && dc ? dcMulti() ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(", ")}): save DC ${g.dc}, attack ${sign(g.attack)}`).join("\n"))}"><b class="num">${dcGroups().map((g) => `<span class="dcl">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join("")}</b><i>DC</i></div>` : cell(dc.dc, "DC", "", " dc") : "",
       on("insp") && cell(p.inspiration ? "\u25C6" : "\u25C7", "Insp", `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? "on" : "off"}"`, " insp" + (p.inspiration ? " on" : "")),
       on("sr") && cell('<span class="ri" aria-hidden="true">\u231B</span>SR', "Rest", 'data-act="shortRest" aria-label="Short rest"', " rest sr"),
       on("lr") && cell('<span class="ri" aria-hidden="true">\u263E</span>LR', "Rest", 'data-act="longRest" aria-label="Long rest"', " rest lr"),
@@ -10160,12 +10178,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${hdTotal ? `<details class="qs-fold" data-fold="hd"${state.folds?.hd ? " open" : ""}><summary><span class="grow">Hit dice</span><span class="num">${hdLeft}/${hdTotal} ${Object.keys(hd).map((d) => "d" + d).join(" ")}</span></summary>${hdRows}</details>` : ""}
     ${adjustmentsHtml()}</div>
     <div class="qs4">
-      <div class="qc"><span class="l">Save DC</span><span class="v num acc">${dc ? dc.dc : "\u2013"}</span></div>
+      ${dcMulti() ? `<div class="qc dc-multi" title="${esc(dcGroups().map((g) => `${g.abil}: ${g.cls.join(", ")}`).join("\n"))}"><span class="l">Save DC</span>${dcGroups().map((g) => `<span class="v num acc">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join("")}</div>` : `<div class="qc"><span class="l">Save DC</span><span class="v num acc">${dc ? dc.dc : "\u2013"}</span></div>`}
       <button class="qc${p.initAdv ? " adv" : ""}" data-act="rollInit"><span class="l">${p.initAdv ? "Initiative (Adv)" : "Initiative"}</span><span class="v num teal">${sign(D.initiative)}</span></button>
       <button class="qc sr" data-act="shortRest"><span class="v">\u231B</span><span class="l">SR</span></button>
       <button class="qc lr" data-act="longRest"><span class="v">\u263E</span><span class="l">LR</span></button>
     </div>
-    <div class="qs2${classDieHtml() ? " qs3" : ""}"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign(D.pb)}</span></div><button class="qc" data-act="attacksSet" title="Attacks per Attack action (Extra Attack). Tap to change."><span class="l">Attacks</span><span class="v num">${D.attacksPerAction}</span></button>${classDieHtml()}</div>
+    <div class="qs2 qsn" style="--qn:${2 + (classDieHtml().match(/class="qc"/g) || []).length}"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign(D.pb)}</span></div><button class="qc" data-act="attacksSet" title="Attacks per Attack action (Extra Attack). Tap to change."><span class="l">Attacks</span><span class="v num">${D.attacksPerAction}</span></button>${classDieHtml()}</div>
     <div class="qs-btns">
       <button data-act="advCycle" class="${rm ? "on-" + rm : ""}" title="Cycle: Advantage \u2192 Disadvantage \u2192 none. Stays on until changed or End battle."><span class="i">${rm === "adv" ? "\u2191" : rm === "dis" ? "\u2193" : "\u2195\uFE0E"}</span><span class="l">${rm === "adv" ? "Adv" : rm === "dis" ? "Disadv" : "Adv"}</span></button>
       <button data-act="newTurn" title="New turn: switch off modes that last a turn"><span class="i">\u27F3</span><span class="l">Turn</span></button>
@@ -10468,12 +10486,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   function classDieHtml() {
     const skip = /^(cantrips|prepared spells|weapon mastery|eldritch invocations|plans known|magic items|unarmored movement|favored enemy)$/i;
+    const out = [];
     for (const k of D.classes) {
       const cols = D.columns[k.cls] || {};
       const die = Object.entries(cols).find(([, v]) => /^\d*d\d+$/i.test(String(v).trim()));
       const pick = die || Object.entries(cols).find(([h, v]) => !skip.test(h) && String(v).trim() && String(v).trim() !== "\u2014");
-      if (pick) return `<div class="qc"><span class="l">${esc(pick[0])}</span><span class="v num">${esc(String(pick[1]).toUpperCase().replace(/^D/, "D"))}</span></div>`;
+      if (pick) out.push(`<div class="qc" title="${esc(k.cls)}"><span class="l">${esc(pick[0])}</span><span class="v num">${esc(String(pick[1]).toUpperCase())}</span></div>`);
     }
+    if (out.length) return out.join("");
     const hd = Object.keys(hitDiceLeft(state.char, D));
     return `<div class="qc"><span class="l">Hit die</span><span class="v num">${hd.map((d) => "D" + d).join(" ")}</span></div>`;
   }
@@ -11163,6 +11183,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const cls = D.casting.filter((x) => x.type !== "other");
     return [...cls, ...D.casting.filter((x) => x.type === "other" && !cls.some((k) => k.dc === x.dc && k.attack === x.attack))];
   }
+  function dcGroups() {
+    const m = /* @__PURE__ */ new Map();
+    for (const x of castingShown()) {
+      const k = `${x.dc}|${x.attack}`;
+      if (!m.has(k)) m.set(k, { dc: x.dc, attack: x.attack, ab: /* @__PURE__ */ new Set(), cls: [], first: x });
+      const g = m.get(k);
+      if (x.ability) g.ab.add(x.ability);
+      g.cls.push(x.type === "other" ? `${x.cls} spells` : x.cls);
+    }
+    return [...m.values()].map((g) => ({ ...g, abil: [...g.ab].join("/") || "?" }));
+  }
+  var dcMulti = () => dcGroups().length > 1;
   function castCardHtml() {
     if (!D.casting.length) return "";
     const pin = lsGet("castPin", true);
@@ -11171,6 +11203,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function castingHeaderHtml(pin) {
     const all = castingShown();
     if (!all.length) return "";
+    const gs = dcGroups();
+    if (gs.length > 1) {
+      return `<div class="cast-multi"><span class="l">Casting</span><span class="l">Save DC</span><span class="l">Atk</span><span class="l">Mod</span><button class="icon cast-pin" data-act="castPin" aria-pressed="${!!pin}" title="${pin ? "Unpin: let this scroll away" : "Pin to the top while you scroll"}">\u{1F4CC}</button>
+      ${gs.map((g) => `<span class="cm-who"><b>${esc(g.abil)}</b> <span class="muted">${esc(g.cls.join(", "))}</span></span><span class="box acc num">${g.dc}</span><button class="box teal num" data-act="spellAtk" data-v="${g.attack}" data-cls="${esc(g.first.cls)}" title="Roll a ${esc(g.abil)} spell attack">${sign(g.attack)}</button><span class="box num">${sign(D.mods[g.first.ability] ?? 0)}</span><span></span>`).join("")}</div>`;
+    }
     const x = all.find((k) => k.cls === state.castCls) || all[0];
     const sel = all.length > 1 ? `<select data-act="castCls" aria-label="Spellcasting class">${all.map((k) => `<option value="${esc(k.cls)}" ${k === x ? "selected" : ""}>${esc(k.ability || "?")} \xB7 ${esc(k.cls)}</option>`).join("")}</select>` : `<span class="v small">${esc(x.ability || "?")}</span>`;
     return `<div class="cast-head"><div class="ch"><span class="l">Casting</span>${sel}</div>
@@ -11247,7 +11284,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const badge = s.level === 0 ? ORD2[0] : use ? s.single ? "1\xD7" : "Free" : ORD2[s.level];
       const out = use && use.used;
       const hit = spellHit(e, cast);
-      const hitHtml = !hit ? '<span class="muted">\u2014</span>' : hit.attack != null ? `<button class="box teal num" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box">${esc(hit.save)}</span>` : '<span class="muted">\u2014</span>';
+      const hitHtml = !hit ? '<span class="muted">\u2014</span>' : hit.attack != null ? `<button class="box teal num" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? ` <b class="num">${hit.dc}</b>` : ""}</span>` : '<span class="muted">\u2014</span>';
       const eco = economyOf("", f["Casting Time"]);
       const tags = [
         s.concentration ? '<span class="tag c" title="Concentration">C</span>' : "",
@@ -11274,7 +11311,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const head = `<div class="spr-head"><span>Lv</span><span>Name${cw("nm")}</span><span class="eco">E/${cw("eco")}</span><span class="rng">Range${cw("rng")}</span><span class="hdc">Hit / DC${cw("hdc")}</span><span class="eff">Effect${cw("eff")}</span></div>`;
     const availRow = (a) => {
       const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = spellHit(e, cast), eco = economyOf("", f["Casting Time"]);
-      const hitHtml = !hit ? '<span class="muted">\u2014</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}</span>` : '<span class="muted">\u2014</span>';
+      const hitHtml = !hit ? '<span class="muted">\u2014</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? ` <b class="num">${hit.dc}</b>` : ""}</span>` : '<span class="muted">\u2014</span>';
       const range = rangeShort(f.Range), area = spellArea(e.text, f);
       return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <button class="lv add${a.full ? " swap" : ""}" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? "prepared spells are" : "cantrips are"} full: swap this in for one of yours` : a.lv ? "Add and prepare this spell" : "Learn this cantrip"}">${a.full ? "\u21C4" : "+"}</button>
@@ -13860,7 +13897,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!from) return;
     const n2 = c.levels.filter((l) => l.cls === from).length;
     const pool = lib.all("class").filter(allowed).filter((e) => fold(e.name) !== fold(from));
-    const opts = [...new Map(pool.map((e) => [fold(e.name), e])).values()];
+    const opts = [...new Map(pool.map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
     const to = await ask(
       `Change ${esc(from)}`,
       `<p>Your ${n2} ${esc(from)} level${n2 > 1 ? "s" : ""} become levels of:</p><div class="choice">${opts.map((e) => `<button type="button" data-to="${esc(e.name)}"><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || "")}</span></span><span class="muted small">${esc(e.fields?.["Hit Point Die"] || "")}</span></button>`).join("") || '<p class="muted">No other classes in your database.</p>'}</div>`,
@@ -17108,7 +17145,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 62;
+  var BUILD = 63;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

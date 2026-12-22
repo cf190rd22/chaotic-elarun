@@ -1769,6 +1769,16 @@ body:not(.in-battle):has(#tabs:not(:empty)) #toasts{bottom:calc(var(--tabs-h,58p
 }
 .cl-short { display: none; }
 @media (max-width: 700px) { .cl-full { display: none; } .cl-short { display: inline; } }
+.vc.rest b { display: inline-flex; align-items: center; gap: 2px; }
+.vc.rest .ri { font-size: 12px; font-weight: 400; font-variant-emoji: text; }
+.vc.rest .ri + * { }
+@media (max-width: 380px) { .vc.rest b { font-size: 12px; gap: 1px; } .vc.rest .ri { font-size: 10.5px; } }
+@media (max-width: 380px) {
+  .top-row { gap: 4px; padding-left: 6px; padding-right: 6px; }
+  .top-row .icon, .top-row .save-btn { min-width: 32px !important; padding-left: 4px; padding-right: 4px; }
+  .pf { width: 34px; height: 34px; }
+  .char-btn { padding: 2px 2px; }
+}
 
 </style>
 <script>
@@ -9694,8 +9704,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       cell(sign(D.initiative), p.initAdv ? "Init \u25B2" : "Init", 'data-act="rollInit" aria-label="Roll initiative"'),
       dc ? cell(dc.dc, "DC", "", " dc") : "",
       cell(p.inspiration ? "\u25C6" : "\u25C7", "Insp", `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? "on" : "off"}"`, " insp" + (p.inspiration ? " on" : "")),
-      cell("SR", "Rest", 'data-act="shortRest" aria-label="Short rest"', " rest"),
-      cell("LR", "Rest", 'data-act="longRest" aria-label="Long rest"', " rest")
+      cell('<span class="ri" aria-hidden="true">\u231B</span>SR', "Rest", 'data-act="shortRest" aria-label="Short rest"', " rest"),
+      cell('<span class="ri" aria-hidden="true">\u263E</span>LR', "Rest", 'data-act="longRest" aria-label="Long rest"', " rest")
     ].join("");
   }
   async function hpPadDialog() {
@@ -16694,7 +16704,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 55;
+  var BUILD = 56;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

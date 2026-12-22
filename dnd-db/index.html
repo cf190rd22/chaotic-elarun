@@ -2386,6 +2386,11 @@ const Parsers = (() => {
      picture's caption under them ("Flowering blossom rod"). Both go. Stat-block headings in
      capitals (ACTIONS, TRAITS) are kept. */
   const CREDIT_KEEP = /^(?:(?:BONUS |LEGENDARY |LAIR |MYTHIC |VILLAIN )?ACTIONS|REACTIONS|TRAITS|SPELLCASTING|REGIONAL EFFECTS|LAIR|STR|DEX|CON|INT|WIS|CHA|MOD|SAVE|AC|HP|CR|XP|PB|DC)$/;
+  /* An art caption copied in capitals: "FIGURINES OF WONDROUS POWER (OBSIDIAN STEED, EBONY FLY, ...)".
+     Only long ones (a list in brackets, commas, or five words or more) so short capital headings stay. */
+  const isCapsCaption = (t) => !t.includes('\t') && !/[a-z\d]/.test(t) && (t.match(/[A-Z]/g) || []).length >= 8 && !/:$/.test(t) && !CREDIT_KEEP.test(t)
+    && !/^(?:(?:STR|DEX|CON|INT|WIS|CHA|MOD|SAVE|SCORE|ABILITY)\s*)+$/.test(t)
+    && (/\([^)]*,[^)]*\)/.test(t) || /,/.test(t) || t.split(/\s+/).length >= 5);
   const isCaption = (c) => c.length < 100 && !/[\t:\[\]]/.test(c) && /^[A-Z]/.test(c) && /\s[a-z]/.test(c) && !isTitleCaseName(c.replace(/[.!?]$/, ''))
     && (!/[.!?]$/.test(c) || c.length <= 70);
   // 2025 Monster Manual credits are names in ordinary case, left with a trailing space by the copy.
@@ -2400,6 +2405,7 @@ const Parsers = (() => {
     const nameCredits = padded > 0 && padded <= Math.max(2, nonBlank * 0.15);
     for (let i = 0; i < L.length; i++) {
       const t = L[i].trim();
+      if (isCapsCaption(t)) continue;
       if (nameCredits && / $/.test(L[i]) && reNameCredit.test(t) && !CREDIT_KEEP.test(t)) {
         let j = i + 1;
         while (j < L.length && !L[j].trim()) j++;
@@ -3471,6 +3477,7 @@ const Parsers = (() => {
     const out = [];
     for (let i = 0; i < lines.length; i++) {
       const t = lines[i].trim();
+      if ((i > 0 || !keepFirst) && isCapsCaption(t)) continue;
       if ((i > 0 || !keepFirst) && /^[A-Z][A-Z .'’-]{2,40}$/.test(t) && /[A-Z]{3}/.test(t) && !CREDIT_KEEP.test(t)) {
         // Without blank lines a caption is only safe to drop when it can't be a sentence of the text.
         const c = (lines[i + 1] || '').trim();
@@ -3519,7 +3526,7 @@ const Parsers = (() => {
     const edited = !includeEdited && isEdited(e);
     if (e.type === 'other' && !edited && isItemLine(String(e.text || '').split('\n')[0].trim())) {
       const n = item.parse([e.name, ...String(e.text).split('\n')]);
-      const base = { ...e, type: 'item', fields: { ...n.fields, ...e.fields }, text: n.text.split('\n').map((l) => l.replace(/^#{1,4}\s+(?=HP\b)/, '')).join('\n') };
+      const base = { ...e, type: 'item', fields: { ...n.fields, ...e.fields }, text: cleanText(n.text.split('\n').map((l) => l.replace(/^#{1,4}\s+(?=HP\b)/, '')).join('\n')) };
       const v = splitVariants(base);
       return v ? v.map((x, k) => ({ ...x, id: k ? undefined : e.id, fav: x.type === 'item' && e.fav, ...(e.cols && x.type === 'item' ? { cols: e.cols } : {}) })) : [base];
     }
@@ -3530,6 +3537,7 @@ const Parsers = (() => {
         const n = item.parse(toLines(normalise(e.raw)));
         base = { ...e, fields: { ...n.fields, ...e.fields }, text: n.text };
       }
+      base = { ...base, text: cleanText(base.text) };
       const v = splitVariants(base);
       if (v) return v.map((x, k) => ({ ...x, id: k ? undefined : e.id, fav: x.type === 'item' && e.fav, ...(e.cols && x.type === 'item' ? { cols: e.cols } : {}) }));
     }
@@ -6836,9 +6844,9 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-22.3'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-22.4'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
-const TIDY_VERSION = 8;
+const TIDY_VERSION = 9;
 const Tidy = {
   async run({ manual = false } = {}) {
     let includeEdited = false;

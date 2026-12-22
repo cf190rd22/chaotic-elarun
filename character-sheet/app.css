@@ -1887,3 +1887,12 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .vc.dc.multi { padding-left: 3px; padding-right: 3px; }
 .vc.dc.multi sub { font-size: 8.5px; letter-spacing: 0; margin-left: 1px; }
 @media (max-width: 440px) { .vc.dc.multi b { font-size: 12.5px; } .vc.dc.multi sub { font-size: 8px; } }
+/* Packed to the left, as tight as the single-class header, not stretched across wide screens. */
+.cast-multi { grid-template-columns: auto auto auto auto auto; justify-content: start; column-gap: 14px; }
+.cast-multi .cm-who { max-width: 38vw; }
+.cast-multi .cast-pin { justify-self: start; }
+/* A save spell's DC beside its save when classes' DCs differ: small, so it fits the Hit/DC column. */
+.hdc .box .hdc-dc { font-size: 10px; font-weight: 700; margin-left: 2px; color: var(--accent); }
+.hdc .box:has(.hdc-dc) { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+.hdc .box:has(.hdc-dc) { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; min-width: 40px; padding: 2px 4px; }
+.hdc .box .hdc-dc { margin-left: 0; }

@@ -2067,7 +2067,7 @@ function spellsHtml() {
     const badge = s.level === 0 ? ORD[0] : use ? (s.single ? '1×' : 'Free') : ORD[s.level];
     const out = use && use.used;
     const hit = A.spellHit(e, cast);
-    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<button class="box teal num" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? ` <b class="num">${hit.dc}</b>` : ''}</span>` : '<span class="muted">—</span>';
+    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<button class="box teal num" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ''}</span>` : '<span class="muted">—</span>';
     const eco = A.economyOf('', f['Casting Time']);
     const tags = [
       s.concentration ? '<span class="tag c" title="Concentration">C</span>' : '', s.ritual ? '<span class="tag r" title="Ritual">R</span>' : '',
@@ -2095,7 +2095,7 @@ function spellsHtml() {
   // A spell on the class list that isn't on the sheet: + to take it, or ⇄ to swap it in when the class is full.
   const availRow = (a) => {
     const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = A.spellHit(e, cast), eco = A.economyOf('', f['Casting Time']);
-    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? ` <b class="num">${hit.dc}</b>` : ''}</span>` : '<span class="muted">—</span>';
+    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ''}</span>` : '<span class="muted">—</span>';
     const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <button class="lv add${a.full ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.cls)}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? 'prepared spells are' : 'cantrips are'} full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.full ? '⇄' : '+'}</button>

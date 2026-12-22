@@ -2975,7 +2975,7 @@ const Parsers = (() => {
      "Flame Tongue"   / "Weapon (Any Sword), Rare (Requires Attunement)"
      Mundane gear pages: "Cost 15 GP", "Weight 3 lb.", "Damage", "Properties", "Mastery". */
   const reItemLine = /^((?:wondrous item|weapon|armou?r|shield|ring|rod|staff|wand|potion|scroll|ammunition|adventuring gear|tools?|instrument|vehicle|mount|trinket|poison|spellcasting focus)\b(?:\s*\([^)]*\))?[^,(]*),\s*(.+)$/i;
-  const reRarity = /\b(very rare|uncommon|common|rare|legendary|artifact|rarity varies|varies)\b/i;
+  const reRarity = /\b(very rare|uncommon|common|rare|legendary|artifact|rarity varies|rarity by [a-z]+|varies)\b/i;
   const ITEM_LABELS = labels([
     ['Type', 'Item Type'], ['Rarity'], ['Attunement'], ['Cost'], ['Weight'], ['Damage'], ['Properties'],
     ['Mastery'], ['Armor Class', 'AC'], ['Strength'], ['Stealth'], ['Category'],
@@ -3000,7 +3000,7 @@ const Parsers = (() => {
         f.Type = m[1].trim();
         // Keep the whole rarity text when it varies: "Uncommon (+1), Rare (+2), or Very Rare (+3)".
         const rar = m[2].replace(/\(\s*requires attunement[^)]*\)/i, '').trim().replace(/,$/, '');
-        f.Rarity = /,|\bor\b/.test(rar) ? rar : cap(reRarity.exec(m[2])[1].toLowerCase().replace(/^rarity /, ''));
+        f.Rarity = /,|\bor\b/.test(rar) ? rar : /^rarity by /i.test(reRarity.exec(m[2])[1]) ? 'Varies' : cap(reRarity.exec(m[2])[1].toLowerCase().replace(/^rarity /, ''));
         const att = /\(\s*(requires attunement[^)]*)\)/i.exec(m[2]);
         if (att) f.Attunement = att[1].replace(/^requires attunement\s*/i, '').trim() || 'Required';
         i = 2;
@@ -3080,6 +3080,46 @@ const Parsers = (() => {
     }
     return null;
   }
+
+  /** A family described under its own headings: "Ebony Fly (Rare)", "Golden Lions (Rare)"... (Figurine of
+      Wondrous Power, Ioun Stone). Each heading becomes an item with the shared opening text; a creature's
+      stat block inside it becomes a monster entry of its own. */
+  const reFormHead = /^(?:#{1,4}\s*)?([A-Z][^()]{1,48}?)\s*\((common|uncommon|rare|very rare|legendary|artifact)\)\s*$/i;
+  const reStatStart = /^(?:#{1,4}\s*)?(?:tiny|small|medium|large|huge|gargantuan)(?:\s+or\s+\w+)?\s+[a-z]+(?:\s*\([^)]*\))?\s*,\s*[a-z][a-z ]*$/i;
+  function splitByHeadings(e, links = new Map()) {
+    const lines = String(e.text || '').split('\n');
+    const heads = [];
+    lines.forEach((l, i) => { const m = reFormHead.exec(l.trim()); if (m) heads.push({ i, name: m[1].trim(), rarity: m[2] }); });
+    if (heads.length < 2) return null;
+    const intro = lines.slice(0, heads[0].i).filter((l) => !/^(?:#{1,4}\s*)?$/.test(l.trim()));
+    const monsters = [];
+    const mentioned = (re) => { const m = re.exec(String(e.text)); return m && m[1]; };
+    const forms = heads.map((h, k) => {
+      let body = lines.slice(h.i + 1, k + 1 < heads.length ? heads[k + 1].i : lines.length);
+      const st = body.findIndex((l, x) => reStatStart.test(l.trim()) && /^(?:#{1,4}\s*)?AC\s+\d/i.test((body[x + 1] || '').trim()));
+      if (st >= 0) {
+        let from = st, name = '';
+        const prev = (body[st - 1] || '').replace(/^#{1,4}\s*/, '').trim();
+        if (prev && prev.length <= 40 && !/[.:;,!?]$/.test(prev) && /^[A-Z]/.test(prev) && prev.split(/\s+/).length <= 5) { name = prev; from = st - 1; }
+        name = name || mentioned(/\b(?:become|becomes|turn into|transforms? into)\s+(?:a|an)\s+([A-Z][\w' -]{1,40}?)\s*\(see the accompanying stat block\)/) || mentioned(/\b([A-Z][\w' -]{1,40}?)\s*\(see the accompanying stat block\)/) || 'Creature';
+        const block = [name, ...body.slice(st).map((l) => l.replace(/^#{1,4}\s*/, ''))];
+        const mo = safe(() => reparseAs('monster', block).entry);
+        const have = typeof App !== 'undefined' && App.entries && [...App.entries.values()].some((x) => x.type === 'monster' && fold(x.name) === fold(name));
+        if (mo && mo.type === 'monster' && have) body = body.slice(0, from); // already in the library: the link finds it
+        else if (mo && mo.type === 'monster') { monsters.push({ ...mo, source: e.source, tags: [...(e.tags || [])] }); body = body.slice(0, from); }
+      }
+      return { ...h, body };
+    });
+    const names = forms.map((h) => links.get(gearKey(h.name)) || `${e.name} (${h.name})`);
+    const items = forms.map((h, k) => {
+      const f = { ...e.fields, Rarity: cap(h.rarity.toLowerCase()), 'Variant of': e.name };
+      const others = names.filter((_, x) => x !== k);
+      if (others.length) f['Other forms'] = others.join(', ');
+      const text = [...intro, ...h.body].join('\n').replace(/\n{3,}/g, '\n\n').trim();
+      return { ...e, type: 'item', name: names[k], fields: orderFields(f, ['Type', 'Rarity', 'Attunement', 'Cost', 'Weight']), text };
+    });
+    return [...items, ...monsters];
+  }
   /** One entry per form, or null when the item isn't one of these. */
   function splitVariants(e, links = new Map()) {
     if (!e || e.type !== 'item' || (e.fields || {})['Variant of']) return null;
@@ -3107,7 +3147,7 @@ const Parsers = (() => {
       else for (const r of body) if (!bases.some((b) => gearKey(b) === gearKey(r[0]))) bases.push(cap(r[0].toLowerCase()));
       break;
     }
-    if (bases.length < 2) return splitByTable(e, links);
+    if (bases.length < 2) return splitByTable(e, links) || splitByHeadings(e, links);
     const kind = tm ? cap(tm[1].toLowerCase()) : (rows.size && cols && cols.includes('Damage') ? 'Weapon' : 'Armor');
     const text = from >= 0 ? [...lines.slice(0, from), ...lines.slice(to)].join('\n').replace(/\n{3,}/g, '\n\n').trim() : e.text;
     const names = bases.map((b) => links.get(gearKey(b)) || variantName(e.name, b));
@@ -3477,6 +3517,12 @@ const Parsers = (() => {
       return [c];
     }
     const edited = !includeEdited && isEdited(e);
+    if (e.type === 'other' && !edited && isItemLine(String(e.text || '').split('\n')[0].trim())) {
+      const n = item.parse([e.name, ...String(e.text).split('\n')]);
+      const base = { ...e, type: 'item', fields: { ...n.fields, ...e.fields }, text: n.text.split('\n').map((l) => l.replace(/^#{1,4}\s+(?=HP\b)/, '')).join('\n') };
+      const v = splitVariants(base);
+      return v ? v.map((x, k) => ({ ...x, id: k ? undefined : e.id, fav: x.type === 'item' && e.fav, ...(e.cols && x.type === 'item' ? { cols: e.cols } : {}) })) : [base];
+    }
     if (e.type === 'item' && !edited && !(e.fields || {})['Variant of']) {
       // Rebuild from the original paste when the table was lost; otherwise split what is stored.
       let base = e;
@@ -3485,7 +3531,7 @@ const Parsers = (() => {
         base = { ...e, fields: { ...n.fields, ...e.fields }, text: n.text };
       }
       const v = splitVariants(base);
-      if (v) return v.map((x, k) => ({ ...x, id: k ? undefined : e.id, fav: e.fav, ...(e.cols ? { cols: e.cols } : {}) }));
+      if (v) return v.map((x, k) => ({ ...x, id: k ? undefined : e.id, fav: x.type === 'item' && e.fav, ...(e.cols && x.type === 'item' ? { cols: e.cols } : {}) }));
     }
     if (e.raw && ['background', 'species', 'rule', 'other'].includes(e.type) && !edited) {
       const lines = dropCreditLines(toLines(normalise(e.raw)));
@@ -6790,9 +6836,9 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-22.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-22.3'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
-const TIDY_VERSION = 7;
+const TIDY_VERSION = 8;
 const Tidy = {
   async run({ manual = false } = {}) {
     let includeEdited = false;

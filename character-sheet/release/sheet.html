@@ -7710,22 +7710,55 @@ body.tb-center .vitals { justify-content: center; }
   var newId8 = () => "pi-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var now2 = () => (/* @__PURE__ */ new Date()).toISOString();
   var clone8 = (o) => JSON.parse(JSON.stringify(o));
+  var hKey = (h) => h.id ? "c:" + h.id : "n:" + String(h.name || "").toLowerCase();
+  function norm(it) {
+    if (!it || it.deleted) return it;
+    const x = { ...it };
+    if (x.qtyBase === void 0) {
+      x.qtyBase = Math.max(1, +x.qty || 1);
+      x.qtyAt = x.at || "";
+    }
+    x.takes = { ...x.takes || {} };
+    x.holders = (x.holders || []).map((h) => ({ ...h, at: h.at || x.at || "" }));
+    return x;
+  }
+  var takenSince = (it) => Object.values(it.takes || {}).filter((t) => String(t.at || "") > String(it.qtyAt || "")).reduce((n2, t) => n2 + (+t.n || 0), 0);
+  var qtyLeft = (it) => {
+    const x = norm(it);
+    return x.qtyBase - takenSince(x);
+  };
+  function view(it) {
+    const x = norm(it);
+    return { ...x, qty: qtyLeft(x), holders: x.holders.filter((h) => +h.qty > 0) };
+  }
   var emptyParty = () => ({ format: PARTY_FORMAT, items: [] });
-  var liveItems = (p) => (p?.items || []).filter((x) => !x.deleted);
+  var liveItems = (p) => (p?.items || []).filter((x) => !x.deleted).map(view).filter((x) => x.qty > 0);
   function addPartyItem(p, fields, by = "") {
     const next = clone8(p || emptyParty());
-    const it = { id: newId8(), name: String(fields.name || "Item").trim(), qty: Math.max(1, +fields.qty || 1), notes: String(fields.notes || ""), holders: fields.holders || [], at: now2(), by };
+    const at = now2(), q = Math.max(1, +fields.qty || 1);
+    const it = { id: newId8(), name: String(fields.name || "Item").trim(), qty: q, qtyBase: q, qtyAt: at, takes: {}, notes: String(fields.notes || ""), holders: (fields.holders || []).map((h) => ({ ...h, at })), at, by };
     for (const k of ["entry", "rarity", "desc"]) if (fields[k]) it[k] = fields[k];
     next.items.push(it);
     return { party: next, item: it };
   }
-  function editPartyItem(p, id, patch, by = "") {
+  var edit = (p, id, f) => {
     const next = clone8(p);
-    const it = next.items.find((x) => x.id === id && !x.deleted);
-    if (!it) return next;
-    Object.assign(it, patch, { at: now2(), by });
-    if (patch.qty !== void 0) it.qty = Math.max(1, +patch.qty || 1);
+    const i = next.items.findIndex((x) => x.id === id && !x.deleted);
+    if (i < 0) return next;
+    next.items[i] = norm(next.items[i]);
+    f(next.items[i]);
+    next.items[i].qty = qtyLeft(next.items[i]);
     return next;
+  };
+  function editPartyItem(p, id, patch, by = "") {
+    return edit(p, id, (it) => {
+      const t = now2(), { qty, ...rest } = patch;
+      Object.assign(it, rest, { at: t, by });
+      if (qty !== void 0) {
+        it.qtyBase = Math.max(1, +qty || 1);
+        it.qtyAt = t;
+      }
+    });
   }
   function removePartyItem(p, id, by = "") {
     const next = clone8(p);
@@ -7737,37 +7770,76 @@ body.tb-center .vitals { justify-content: center; }
     return next;
   }
   function setHolder(p, itemId, holder, qty, by = "") {
-    const next = clone8(p);
-    const it = next.items.find((x) => x.id === itemId && !x.deleted);
-    if (!it) return next;
-    const same2 = (h) => holder.id ? h.id === holder.id : !h.id && h.name.toLowerCase() === String(holder.name).toLowerCase();
-    it.holders = (it.holders || []).filter((h) => !same2(h));
-    if (+qty > 0) it.holders.push({ id: holder.id || null, name: holder.name, qty: +qty });
-    it.at = now2();
-    it.by = by;
-    return next;
+    return edit(p, itemId, (it) => {
+      const k = hKey(holder), t = now2();
+      it.holders = it.holders.filter((h) => hKey(h) !== k);
+      it.holders.push({ id: holder.id || null, name: holder.name, qty: Math.max(0, +qty || 0), at: t, by });
+    });
   }
   function takeOut(p, itemId, qty, takerId = null, by = "") {
-    const it = (p.items || []).find((x) => x.id === itemId && !x.deleted);
-    if (!it) return p;
-    const n2 = Math.max(1, Math.min(it.qty, +qty || 1));
-    if (n2 >= it.qty) return removePartyItem(p, itemId, by);
-    const next = editPartyItem(p, itemId, { qty: it.qty - n2 }, by);
-    if (takerId) {
-      const x = next.items.find((y) => y.id === itemId);
-      x.holders = (x.holders || []).filter((h) => h.id !== takerId);
-    }
-    return next;
+    const cur = (p.items || []).find((x) => x.id === itemId && !x.deleted);
+    if (!cur) return p;
+    const n2 = Math.max(1, Math.min(qtyLeft(cur), +qty || 1));
+    return edit(p, itemId, (it) => {
+      const t = now2();
+      it.takes[newId8()] = { n: n2, by, at: t };
+      if (takerId) {
+        const h = it.holders.find((x) => x.id === takerId);
+        if (h) Object.assign(h, { qty: 0, at: t });
+      }
+    });
   }
+  function canTake(p, itemId, qty = 1) {
+    const raw = (p?.items || []).find((x) => x.id === itemId);
+    if (!raw || raw.deleted) return { ok: false, left: 0, msg: `It's gone from the party inventory${raw?.by ? ` (${raw.by} removed it)` : ""}.` };
+    const left = qtyLeft(raw), last = Object.values(norm(raw).takes).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+    if (left <= 0) return { ok: false, left, msg: `Already taken${last?.by ? ` by ${last.by}` : ""}.` };
+    if (left < qty) return { ok: false, left, msg: `Only ${left} left now${last?.by ? ` (${last.by} took some)` : ""}.` };
+    return { ok: true, left };
+  }
+  function clashes(p) {
+    return (p?.items || []).filter((x) => !x.deleted).map(norm).filter((x) => qtyLeft(x) < 0).map((x) => ({ item: x, over: -qtyLeft(x), takers: [...new Set(Object.values(x.takes).filter((t) => String(t.at) > String(x.qtyAt)).map((t) => t.by).filter(Boolean))] }));
+  }
+  var settleClash = (p, id, by = "") => edit(p, id, (it) => {
+    it.qtyBase = 0;
+    it.qtyAt = now2();
+    it.at = it.qtyAt;
+    it.by = by;
+  });
   function mergeParty(a, b) {
     const map = /* @__PURE__ */ new Map();
-    for (const it of [...a?.items || [], ...b?.items || []]) {
-      const cur = map.get(it.id);
-      if (!cur || String(it.at || "") > String(cur.at || "")) map.set(it.id, it);
+    for (const raw of [...a?.items || [], ...b?.items || []]) {
+      const it = norm(raw), cur = map.get(it.id);
+      if (!cur) {
+        map.set(it.id, it);
+        continue;
+      }
+      if (cur.deleted || it.deleted) {
+        const d = [cur, it].filter((x) => x.deleted).sort((x, y) => String(x.at).localeCompare(String(y.at)))[0];
+        map.set(it.id, d);
+        continue;
+      }
+      const newer = String(it.at || "") > String(cur.at || "") ? it : cur;
+      const q = String(it.qtyAt || "") > String(cur.qtyAt || "") ? it : cur;
+      const hs = /* @__PURE__ */ new Map();
+      for (const h of [...cur.holders, ...it.holders]) {
+        const k = hKey(h), o = hs.get(k);
+        if (!o || String(h.at || "") > String(o.at || "")) hs.set(k, h);
+      }
+      const m = { ...newer, qtyBase: q.qtyBase, qtyAt: q.qtyAt, takes: { ...cur.takes, ...it.takes }, holders: [...hs.values()] };
+      map.set(it.id, m);
     }
-    return { format: PARTY_FORMAT, items: [...map.values()] };
+    return canon({ format: PARTY_FORMAT, items: [...map.values()] });
   }
-  var sameParty = (a, b) => JSON.stringify([...a?.items || []].sort((x, y) => x.id.localeCompare(y.id))) === JSON.stringify([...b?.items || []].sort((x, y) => x.id.localeCompare(y.id)));
+  function canon(p) {
+    return { format: PARTY_FORMAT, items: [...p.items].sort((x, y) => x.id.localeCompare(y.id)).map((it) => {
+      if (it.deleted) return it;
+      const x = { ...it, holders: [...it.holders].sort((a, b) => hKey(a).localeCompare(hKey(b))), takes: Object.fromEntries(Object.entries(it.takes || {}).sort(([a], [b]) => a.localeCompare(b))) };
+      x.qty = qtyLeft(x);
+      return Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)));
+    }) };
+  }
+  var sameParty = (a, b) => JSON.stringify(canon(mergeParty(a, emptyParty())).items) === JSON.stringify(canon(mergeParty(b, emptyParty())).items);
   function byHolder(p, nameOf = (h) => h.name) {
     const groups = /* @__PURE__ */ new Map(), nobody = [];
     for (const it of liveItems(p)) {
@@ -8440,7 +8512,7 @@ body.tb-center .vitals { justify-content: center; }
     ["social", ["social", "talk", "persuade", "influence", "charm"], /\b(charmed|persuasion|deception|intimidation|friendly|understand any spoken language)/]
   ];
   function conceptsOf(name, text) {
-    const t = " " + norm(`${name} ${text || ""}`) + " ", out = {};
+    const t = " " + norm2(`${name} ${text || ""}`) + " ", out = {};
     for (const [k, , re] of CONCEPTS) {
       const m = re.exec(t);
       if (m) out[k] = m[1];
@@ -8448,18 +8520,18 @@ body.tb-center .vitals { justify-content: center; }
     return out;
   }
   function conceptFor(word) {
-    const w = norm(word);
+    const w = norm2(word);
     if (w.length < 2) return null;
     for (const [k, words] of CONCEPTS) if (words.some((x) => x === w || w.length >= 4 && x.startsWith(w))) return k;
     return null;
   }
   var CONCEPT_KINDS = /* @__PURE__ */ new Set(["spell", "item", "feat", "action", "feature"]);
-  var norm = (s) => fold(String(s || "")).replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-  var tokens = (s) => norm(s).split(" ").filter(Boolean);
+  var norm2 = (s) => fold(String(s || "")).replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  var tokens = (s) => norm2(s).split(" ").filter(Boolean);
   function parseQuery(q) {
     const phrases = [];
     const rest = String(q || "").replace(/"([^"]*)"?/g, (_, p) => {
-      const ph = norm(p);
+      const ph = norm2(p);
       if (ph) phrases.push(ph);
       return " " + p.replace(/[*?]/g, "") + " ";
     });
@@ -8490,7 +8562,7 @@ body.tb-center .vitals { justify-content: center; }
   }
   function createIndex(docs) {
     const vocab = /* @__PURE__ */ new Map();
-    const full = docs.map((d) => " " + norm(`${d.name} ${d.text || ""}`) + " ");
+    const full = docs.map((d) => " " + norm2(`${d.name} ${d.text || ""}`) + " ");
     docs.forEach((d, i) => {
       const add = (t, w) => {
         let m = vocab.get(t);
@@ -8536,13 +8608,13 @@ body.tb-center .vitals { justify-content: center; }
         for (const [i, v] of acc) if (m.has(i)) nxt.set(i, v + m.get(i));
         acc = nxt;
       }
-      const qName = phrases[0] || norm(String(q).replace(/["*?]/g, ""));
+      const qName = phrases[0] || norm2(String(q).replace(/["*?]/g, ""));
       const out = [];
       for (const [i, v] of acc) {
         const d = docs[i];
         if (kinds && !kinds.includes(d.kind)) continue;
         if (phrases.length && !phrases.every((p) => full[i].includes(" " + p + " ") || full[i].includes(" " + p))) continue;
-        const nm = norm(d.name);
+        const nm = norm2(d.name);
         let sc = v + (d.boost || 0);
         let named = true;
         if (nm === qName) sc += 1e3;
@@ -11897,6 +11969,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return partyEditDialog(el.dataset.id);
       case "piTake":
         return partyTake(el.dataset.id);
+      case "piSettle":
+        return saveParty(settleClash(state.party, el.dataset.id, state.char?.name || ""));
       case "itParty":
         return itemToParty(el.dataset.id);
       case "piRemove": {
@@ -14275,17 +14349,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <div class="row wrap"><button data-act="piWho" data-id="${esc(it.id)}">Who has it?</button>${state.char ? `<button data-act="piTake" data-id="${esc(it.id)}">\u2192 To ${esc(state.char.name)}'s items</button>` : ""}<button data-act="piEdit" data-id="${esc(it.id)}">Edit</button><button class="danger" data-act="piRemove" data-id="${esc(it.id)}">Remove</button></div>
       ${it.by ? `<p class="small muted">Last changed ${esc(dateTime(it.at))}${it.by ? " by " + esc(it.by) : ""}</p>` : ""}</div></details>`;
     };
-    const view = state.piView || "item";
-    const toggle = `<div class="seg pi-view">${[["item", "By item"], ["who", "Who has it"]].map(([k, l]) => `<button type="button" data-act="piView" data-v="${k}" aria-pressed="${view === k}">${l}</button>`).join("")}</div>`;
+    const view2 = state.piView || "item";
+    const toggle = `<div class="seg pi-view">${[["item", "By item"], ["who", "Who has it"]].map(([k, l]) => `<button type="button" data-act="piView" data-v="${k}" aria-pressed="${view2 === k}">${l}</button>`).join("")}</div>`;
     let body;
     if (!items.length) body = '<p class="muted">Nothing in the party inventory yet.</p>';
-    else if (view === "item") body = sorted.map(row).join("");
+    else if (view2 === "item") body = sorted.map(row).join("");
     else {
       const g = byHolder(state.party, holderName);
       body = g.groups.map((x) => `<div class="pi-grp"><div class="ft-sub">${esc(x.holder.name)} <span class="muted">${x.items.reduce((t, y) => t + y.qty, 0)}</span></div>${x.items.map((y) => `<div class="pi-line"><span class="rar-${rk(rarOf(y.item)) || "none"}">${esc(y.item.name)}</span><span class="num muted">${y.qty > 1 ? "\xD7" + y.qty : ""}</span><button class="sm" data-act="piWho" data-id="${esc(y.item.id)}">Change</button></div>`).join("")}</div>`).join("") + (g.nobody.length ? `<div class="pi-grp"><div class="ft-sub">Nobody yet</div>${g.nobody.map((it) => `<div class="pi-line"><span class="rar-${rk(rarOf(it)) || "none"}">${esc(it.name)}</span><span class="num muted">${it.qty > 1 ? "\xD7" + it.qty : ""}</span><button class="sm" data-act="piWho" data-id="${esc(it.id)}">Who has it?</button></div>`).join("")}</div>` : "");
     }
     return `<div class="card inv-card"><h3><span class="grow">Party inventory</span><button class="primary" data-act="piAdd">+ Add</button></h3>
-    <p class="small muted">Shared with the whole party${syncOn() ? " through GitHub; changes reach everyone when they sync" : " (on this device only: switch on Sync with GitHub to share it)"}.</p>${toggle}${body}</div>`;
+    <p class="small muted">Shared with the whole party${syncOn() ? " through GitHub; changes reach everyone when they sync" : " (on this device only: switch on Sync with GitHub to share it)"}.</p>${clashHtml()}${toggle}${body}</div>`;
+  }
+  function clashHtml() {
+    return clashes(state.party).map((x) => `<div class="banner warn pi-clash">\u26A0 <b>${esc(x.item.name)}</b>: taken ${x.over === 1 ? "once" : x.over + " times"} more than there were${x.takers.length ? ` (${x.takers.map(esc).join(", ")} each took one while apart)` : ""}. Someone gives it back with <i>\u2192 Party</i> on their item, then tap Sorted.
+    <div class="row" style="margin-top:6px"><button class="sm" data-act="piSettle" data-id="${esc(x.item.id)}">Sorted</button></div></div>`).join("");
   }
   async function partyWhoDialog(id) {
     const it = liveItems(state.party).find((x) => x.id === id);
@@ -14334,9 +14412,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (v !== "ok") return;
       n2 = Math.max(1, Math.min(it.qty, +$("#ptN").value || 1));
     }
+    const got = await partyCommit((p) => {
+      const ok3 = canTake(p, id, n2);
+      return ok3.ok ? { party: takeOut(p, id, n2, holderKey(state.char), state.char.name) } : { refuse: ok3.msg };
+    });
+    if (got.refuse) {
+      await ask(`Can't take ${it.name}`, `<p>${esc(got.refuse)}</p><p class="small muted">The party inventory has been brought up to date.</p>`);
+      return;
+    }
     await apply(addItem(CL(), LB(), { name: it.name, qty: n2, ...it.entry ? { entry: it.entry } : {}, ...it.desc ? { desc: it.desc, custom: true } : {}, ...it.notes ? { notes: it.notes } : {}, from: "party" }));
-    await saveParty(takeOut(state.party, id, n2, holderKey(state.char), state.char.name));
-    toast(`${n2 > 1 ? n2 + " \xD7 " : ""}${esc(it.name)} moved to ${esc(state.char.name)}'s items`);
+    toast(`${n2 > 1 ? n2 + " \xD7 " : ""}${esc(it.name)} moved to ${esc(state.char.name)}'s items${got.offline ? ". Offline: if someone else took it meanwhile, the party inventory will show a clash." : ""}`, got.offline ? "warn" : "", got.offline ? 7e3 : 3500);
   }
   async function itemToParty(itemId) {
     const it = CL().inventory.find((x) => x.id === itemId);
@@ -14345,6 +14430,45 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply(removeItem(CL(), it.id), { snapshot: `Before moving ${it.name} to the party` });
     await saveParty(party);
     toast(`${esc(it.name)} is in the party inventory now (held by ${esc(state.char.name)})`);
+  }
+  async function partyCommit(change) {
+    if (!syncOn() || !navigator.onLine) {
+      const r2 = change(state.party || emptyParty());
+      if (r2.refuse) return r2;
+      await saveParty(r2.party);
+      return { offline: syncOn() };
+    }
+    const gh = ghFor(), path = `${state.sync.folder || "sheet-data"}/party.json`;
+    for (let i = 0; i < 4; i++) {
+      let got;
+      try {
+        got = await gh.read(path);
+      } catch {
+        const r3 = change(state.party || emptyParty());
+        if (r3.refuse) return r3;
+        await saveParty(r3.party);
+        return { offline: true };
+      }
+      const merged = mergeParty(state.party || emptyParty(), got ? JSON.parse(got.text) : null);
+      const r2 = change(merged);
+      if (r2.refuse) {
+        await saveParty(merged);
+        return r2;
+      }
+      try {
+        await gh.write(path, JSON.stringify(r2.party), got?.sha || null, `Party inventory${state.sync?.device ? ` from ${state.sync.device}` : ""}`);
+      } catch (err) {
+        if (err.status === 409 || err.status === 422) continue;
+        await saveParty(r2.party);
+        return { offline: true };
+      }
+      await saveParty(r2.party);
+      return {};
+    }
+    const r = change(state.party);
+    if (r.refuse) return r;
+    await saveParty(r.party);
+    return { offline: true };
   }
   async function syncPartyInventory(gh, folder) {
     const path = `${folder}/party.json`;
@@ -16945,7 +17069,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 59;
+  var BUILD = 60;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

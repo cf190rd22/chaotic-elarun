@@ -24,6 +24,7 @@ import * as P from '../lib/play.js';
 import * as H from '../lib/hold.js';
 import * as RU from '../lib/rulings.js';
 import { spellDamageBonus } from '../lib/bonuses.js';
+import { SPIRIT_CLASS, spiritDefs, spiritCount, chosenSpirits, sojournerLevel, hasNexus, spiritListSpells } from '../lib/spirits.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
@@ -732,7 +733,7 @@ function guessFeatList(c, feat) {
   const key = feat + '|' + mine.join(',');
   if (guessFeatList.memo?.lib === LB() && guessFeatList.memo.has(key)) return guessFeatList.memo.get(key);
   if (guessFeatList.memo?.lib !== LB()) { guessFeatList.memo = new Map(); guessFeatList.memo.lib = LB(); }
-  const fits = ['Cleric', 'Druid', 'Wizard'].filter((L0) => { const on = new Set(classSpellList(LB(), L0, 9).map((e) => fold(e.name))); return mine.every((n) => on.has(n)); });
+  const fits = ['Cleric', 'Druid', 'Wizard'].filter((L0) => { const on = new Set(classList(LB(), L0, 9).map((e) => fold(e.name))); return mine.every((n) => on.has(n)); });
   const out = fits.length === 1 ? fits[0] : null;
   guessFeatList.memo.set(key, out);
   return out;
@@ -744,7 +745,7 @@ async function swapFeatSpellDialog(i) {
   // The feat's Spell Change: one of its spells when you gain a level (any class).
   if (P.swapWarning(c, s.from, 'oneLevel', D.totalLevel) && !(await ask('Swap a spell?', `<p>${esc(s.from)} lets you replace one of its spells when you gain a level, and you've already swapped one at level ${D.totalLevel}.</p><p class="small muted">Your DM may allow it.</p>`, [{ label: 'Cancel', value: false }, { label: 'Swap anyway', value: true, kind: 'danger' }]))) return;
   const have = new Set((c.spells || []).map((x) => fold(x.name)));
-  const opts = classSpellList(LB(), list, 9).filter((e) => P.spellLevel(e) === s.level && !have.has(fold(e.name))).sort((a, b) => a.name.localeCompare(b.name));
+  const opts = classList(LB(), list, 9).filter((e) => P.spellLevel(e) === s.level && !have.has(fold(e.name))).sort((a, b) => a.name.localeCompare(b.name));
   const v = await ask(`Swap ${s.name}`, `<p>${esc(s.from)}: replace <b>${esc(s.name)}</b> with another ${esc(list)} ${s.level ? `level ${s.level} spell` : 'cantrip'}.</p>
     <div class="choice">${opts.map((e) => `<details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(e.text || '')}</div><button type="button" class="primary" data-swap="${esc(e.name)}">Take ${esc(e.name)} instead</button></details>`).join('') || '<p class="muted">No other spells of that level on the list.</p>'}</div>`,
   [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-swap]'); if (b) finish(b.dataset.swap); } });
@@ -1470,6 +1471,56 @@ function slotsQsHtml() {
 
 /** Conditions and Exhaustion, as the old sheet's "+ Condition / Exhaustion" box: highlighted while you have
     any, each one with an info button (a tap, not a hover, so it works on a phone). */
+/** A Sojourner's Harmonic Spirits: pick as many as the class table gives; tap a name to pick it, i for what it gives. */
+function spiritsCardHtml() {
+  const c = CL(), lib = LB();
+  if (!lib || !sojournerLevel(c)) return '';
+  const n = spiritCount(c, lib), mine = chosenSpirits(c, lib), on = new Set(mine.map((x) => fold(x.name)));
+  const away = new Set((c.spiritsAway || []).map(fold));
+  const left = n - mine.length;
+  const open = state.folds?.spirits ?? (left > 0);
+  const tip = (x) => `${x.benefitName ? x.benefitName + ': ' : ''}${x.benefit}${x.cantrip ? ` Bonus cantrip: ${x.cantrip}.` : ''}`;
+  const chips = mine.map((x) => `<button class="cchip sp-chip" data-act="spiritInfo" data-name="${esc(x.name)}" title="${esc(tip(x))}">The ${esc(x.name)}${away.has(fold(x.name)) ? ' <span class="small">→ ally</span>' : ''} <span class="ci-i">i</span></button>`).join('');
+  return `<div class="qs-fold spirit-box${left > 0 ? ' sp-need' : ''}"><div class="sp-head"><span class="grow">✦ Harmonic Spirits</span><span class="small ${left > 0 ? 'sp-left' : 'muted'}">${left > 0 ? `${mine.length}/${n} · choose ${left}` : left < 0 ? `${mine.length}/${n} · ${-left} too many` : `${mine.length}/${n}`}</span></div>
+    ${mine.length ? `<div class="cchips">${chips}</div>` : ''}
+    <details class="sp-pick" data-fold="spirits"${open ? ' open' : ''}><summary>${mine.length ? 'Change spirits' : 'Choose your spirits'} <span class="muted">▾</span></summary>
+    <div class="conds sp-all">${spiritDefs(lib).map((x) => `<span class="cgrp${on.has(fold(x.name)) ? ' on' : ''}" title="${esc(tip(x))}"><button data-act="spirit" data-name="${esc(x.name)}" aria-pressed="${on.has(fold(x.name))}">${esc(x.name)}</button><button class="ci" data-act="spiritInfo" data-name="${esc(x.name)}" aria-label="What the ${esc(x.name)} gives">i</button></span>`).join('')}</div>
+    </details></div>`;
+}
+function toggleSpirit(name) {
+  const c = CL(), lib = LB(), n = spiritCount(c, lib);
+  const has = (c.spirits || []).some((x) => fold(x) === fold(name));
+  if (!has && (c.spirits || []).length >= n) { toast(`You have ${plural(n, 'spirit')} at Sojourner ${sojournerLevel(c)}: remove one first.`, 'warn'); return false; }
+  const next = JSON.parse(JSON.stringify(c));
+  next.spirits = has ? next.spirits.filter((x) => fold(x) !== fold(name)) : [...(next.spirits || []), name];
+  if (has) next.spiritsAway = (next.spiritsAway || []).filter((x) => fold(x) !== fold(name));
+  apply({ character: next });
+  return true;
+}
+function spiritDialog(name) {
+  const c = CL(), lib = LB(), s = spiritDefs(lib).find((x) => fold(x.name) === fold(name));
+  if (!s) return;
+  const lv = sojournerLevel(c), mine = (c.spirits || []).some((x) => fold(x) === fold(s.name));
+  const away = (c.spiritsAway || []).some((x) => fold(x) === fold(s.name));
+  const sp = (nm) => { const e = lib.find('spell', nm); return e ? `<b title="${esc(spellGist(e))}">${esc(e.name)}</b>` : `${esc(nm)} <span class="small muted">(not in your database)</span>`; };
+  const rows = s.spells.map((x) => `<tr class="${x.level <= lv ? '' : 'muted'}"><td>${x.level}</td><td>${sp(x.name)}${x.level > lv ? ' <span class="small">(at Sojourner ' + x.level + ')</span>' : ''}</td></tr>`).join('');
+  const html = `<p class="muted"><i>${esc(s.blurb)}</i></p>
+    ${s.cantrip ? `<p><b>Bonus cantrip.</b> ${sp(s.cantrip)}: yours while you have this spirit, not counted against your cantrips.</p>` : ''}
+    <p><b>${esc(s.benefitName || 'Benefit')}.</b> ${esc(s.benefit)}</p>
+    <p class="small muted">${hasNexus(c) ? 'Harmonic Nexus: you keep this benefit even while the spirit drifts with someone else.' : 'You have this benefit while the spirit drifts with you. Spiritual Drift: a Bonus Action sends it to a willing creature within 120 ft.'}</p>
+    ${rows ? `<p><b>Expanded spells</b> <span class="small muted">(added to your Sojourner spell list)</span></p><table class="sp-tbl"><tr><th>Sojourner level</th><th>Spell</th></tr>${rows}</table>` : ''}`;
+  const btns = [mine ? { label: 'Remove spirit', value: 'rm', kind: 'danger' } : { label: 'Choose this spirit', value: 'add', kind: 'primary' }];
+  if (mine && !hasNexus(c)) btns.push({ label: away ? 'Back with you' : 'Drifting with an ally', value: 'away' });
+  btns.push({ label: 'Close', value: null });
+  ask(`The ${s.name}`, html, btns).then((v) => {
+    if (v === 'add' || v === 'rm') toggleSpirit(s.name);
+    else if (v === 'away') {
+      const next = JSON.parse(JSON.stringify(c));
+      next.spiritsAway = away ? (next.spiritsAway || []).filter((x) => fold(x) !== fold(s.name)) : [...(next.spiritsAway || []), s.name];
+      apply({ character: next });
+    }
+  });
+}
 function conditionsHtml(conds) {
   const on = conds.size || D.exhaustion;
   const chips = [...conds].map((x) => `<button class="cchip" data-act="condInfo" data-name="${esc(x)}" title="What ${esc(x)} does">${esc(x)} <span class="ci-i">i</span></button>`).join('')
@@ -2125,7 +2176,7 @@ function statsHtml() {
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
   const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[['Perception', pv.Perception], ['Investigation', pv.Investigation], ['Insight', pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join('')}</div></div>`;
-  return deathSavesHtml() + quickStatsHtml() + defencesCardHtml(DF) + slotsQsHtml() + abil + savesAll + skills + passives + logCardHtml() + other;
+  return deathSavesHtml() + quickStatsHtml() + defencesCardHtml(DF) + spiritsCardHtml() + slotsQsHtml() + abil + savesAll + skills + passives + logCardHtml() + other;
 }
 
 /* ----- casting header, as the old sheet: CASTING · SAVE DC · ATK · MOD (Spells and Actions tabs) ----- */
@@ -2354,7 +2405,7 @@ function classPool(list, limits, q) {
   for (const x of D.casting) {
     const l = limits[x.cls]; if (!l) continue;
     const n = prepCounts(list, x.cls), maxL = classMaxSpell(x.cls);
-    for (const e of dedupe([x.cls, ...extraSpellLists(x.cls)].flatMap((k) => classSpellList(lib, k, maxL)))) {
+    for (const e of dedupe([x.cls, ...extraSpellLists(x.cls)].flatMap((k) => classList(lib, k, maxL)))) {
       const k = fold(e.name);
       if (have.has(k) || (q && !k.includes(q))) continue;
       const lv = P.spellLevel(e), full = lv === 0 ? l.cantrips !== null && n.cantrips >= l.cantrips : l.prepared !== null && n.prepared >= l.prepared;
@@ -2381,7 +2432,7 @@ const swapCount = (c, cls) => { const k = D.classes.find((x) => fold(x.cls) === 
 async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) {
   const lib = LB(), maxL = classMaxSpell(cls);
   const lists = [...new Set([cls, ...extraSpellLists(cls)])];
-  const all = dedupe(lists.flatMap((k) => classSpellList(lib, k, maxL)));
+  const all = dedupe(lists.flatMap((k) => classList(lib, k, maxL)));
   const levels = [...new Set(all.map((e) => P.spellLevel(e)))].sort((a, b) => a - b);
   const head = () => { const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
     return [l.cantrips != null ? `Cantrips <b>${n.cantrips}/${l.cantrips}</b>${n.cantrips >= l.cantrips ? ' (full: ⇄ swaps)' : ''}` : '', l.prepared != null ? `Prepared <b>${n.prepared}/${l.prepared}</b>${n.prepared >= l.prepared ? ' (full: ⇄ swaps)' : ''}` : ''].filter(Boolean).join(' · '); };
@@ -2726,6 +2777,8 @@ async function onClick(ev) {
     case 'piEdit': return partyEditDialog(el.dataset.id);
     case 'piTake': return partyTake(el.dataset.id);
     case 'importCheck': return importCheckDialog();
+    case 'spirit': return void toggleSpirit(el.dataset.name);
+    case 'spiritInfo': return void spiritDialog(el.dataset.name);
     case 'mastInfo': {   // a weapon mastery badge: what it does, and which of your weapons have it
       const m = el.dataset.m, ws = D.attacks.filter((a) => a.mastery === m).map((a) => a.name);
       return ask(`Mastery: ${m}`, `<p>${esc(masteryText(m) || 'See your Weapon Mastery feature.')}</p>${ws.length ? `<p class="small muted">Your weapons with it: ${esc(ws.join(', '))}.</p>` : ''}<p class="small muted">2024 rules, in short. You use it because your Weapon Mastery feature lets you use this weapon's mastery.</p>`);
@@ -3274,6 +3327,8 @@ async function longRestDialog() {
 }
 
 /** Other classes' spell lists a class's features open up (Magical Secrets and the like). */
+/** A class's spell list for this character: a Sojourner's spirits add their expanded spells. */
+const classList = (lib, cls, maxL = 9) => classSpellList(lib, cls, maxL, fold(cls) === fold(SPIRIT_CLASS) ? spiritListSpells(CL(), lib) : []);
 function extraSpellLists(cls) {
   const k = D.classes.find((x) => x.cls === cls);
   if (!k) return [];
@@ -3319,7 +3374,7 @@ async function addOtherSpellDialog(opts = {}) {
   let pool = 'all', q = '';
   const sel = { lv: null, f: new Set() };
   const list = () => {
-    let src = pool === 'all' ? LB().all('spell') : [...new Map(lists.flatMap((k) => classSpellList(LB(), k, maxLvl).map((e) => [e.id, e]))).values()];
+    let src = pool === 'all' ? LB().all('spell') : [...new Map(lists.flatMap((k) => classList(LB(), k, maxLvl).map((e) => [e.id, e]))).values()];
     if (q) src = src.filter((e) => fold(e.name).includes(fold(q)));
     if (sel.lv != null) src = src.filter((e) => P.spellLevel(e) === sel.lv);
     src = filterSpells(src, sel.f);
@@ -4231,7 +4286,7 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
   const lib = LB(), have = new Set((CL().spells || []).map((s) => fold(s.name)));
   const maxL = classMaxSpell(cls);
   const lists = [...new Set([cls, ...extraSpellLists(cls)])];
-  const all = dedupe(lists.flatMap((k) => classSpellList(lib, k, maxL)));
+  const all = dedupe(lists.flatMap((k) => classList(lib, k, maxL)));
   const picked = { cantrips: new Set(), prepared: new Set() };
   const bucket = (e) => (P.spellLevel(e) === 0 ? 'cantrips' : 'prepared');
   let q = '';
@@ -5999,7 +6054,7 @@ async function pickSpellsDialog(p, about, later) {
   const sel = { lv: null, f: new Set() };
   const pool = () => {
     if (p.chooseList && !chosenList() && !all) return [];
-    let src = lists.length && !all ? lists.flatMap((k) => classSpellList(lib, k, 9)) : lib.all('spell');
+    let src = lists.length && !all ? lists.flatMap((k) => classList(lib, k, 9)) : lib.all('spell');
     if (p.level !== null && p.level !== undefined) src = src.filter((e) => P.spellLevel(e) === p.level);
     if (p.ritual && !all) src = src.filter((e) => e.ritual || /ritual/i.test(`${e.fields?.['Casting Time'] || ''} ${(e.tags || []).join(' ')}`));
     if (p.school && !all) src = src.filter((e) => new RegExp(p.school, 'i').test(`${e.fields?.School || ''} ${e.fields?.Level || ''} ${(e.tags || []).join(' ')}`));
@@ -6330,7 +6385,7 @@ async function boot() {
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Offline copy not available:', err));
 }
 boot().catch((err) => { console.error(err); document.body.insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin:10px">The sheet could not start: ${esc(err.message)}</div>`); });
-window.__sheet = { state, derive: () => D };   // for checks in tests and the console
+window.__sheet = { state, derive: () => D, render: () => render() };   // for checks in tests and the console
 
 /* ----- phone: swipe the details page down (from its top) or to the right to close it. While it's open the page
    underneath stays where it is: the drag is the panel's own, never a scroll of the sheet. ----- */

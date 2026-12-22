@@ -17,6 +17,7 @@ import { actionPrefs, modeMarks } from './actions.js';
 import { DAMAGE_TYPES } from './modetext.js';
 import { CONDITIONS } from './richtext.js';
 import { fold } from './text.js';
+import { spiritsOnYou, benefitForYou } from './spirits.js';
 
 const ABN = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 // A feature used now and then, not always on: what it does belongs to "when it's used".
@@ -134,6 +135,8 @@ export function defences(c, lib, d = null) {
   }
   // Options chosen and your own features (a Tiefling's legacy, an invocation, a fighting style).
   for (const f of c.custom?.features || []) fromText(f.text, f.group ? `${f.group}: ${f.name}` : f.name);
+  // A Sojourner's spirits with them (or anywhere, with Harmonic Nexus).
+  for (const sp of spiritsOnYou(c, lib)) fromText(benefitForYou(sp), `Spirit: The ${sp.name}`);
   // Items worn (attuned when they need it).
   const tables = equipmentTables(lib);
   for (const it of c.inventory || []) {

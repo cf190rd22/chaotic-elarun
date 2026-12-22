@@ -81,12 +81,14 @@ const cellNum = (v) => { const n = parseInt(String(v ?? '').replace(/[^\d-]/g, '
 const isBlank = (v) => v === undefined || v === null || /^\s*[-—–]?\s*$/.test(String(v));
 
 /** The class table row for a level, as { header: value }. Rows may start "1" or "1st". */
+/** A slot-level column heading: "1st" / "2nd" (an older-style class table) read as "1" / "2". */
+const slotHead = (h) => { const m = /^\s*(\d)(?:st|nd|rd|th)\s*$/i.exec(String(h)); return m ? m[1] : h; };
 export function tableRow(entry, level) {
   const t = entry?.table;
   if (!t || !Array.isArray(t.rows)) return null;
   const row = t.rows.find((r) => parseInt(r[0], 10) === level);
   if (!row) return null;
-  return Object.fromEntries(t.headers.map((h, i) => [h, row[i] ?? '']));
+  return Object.fromEntries(t.headers.map((h, i) => [slotHead(h), row[i] ?? '']));
 }
 
 /** Class-specific columns (Bardic Die, Sorcery Points, Wild Shape...) at a level, blanks left out. */
@@ -125,7 +127,7 @@ export function featuresUpTo(entry, level) {
 
 /** "full" | "half" | "pact" | "none" from the class table's columns. */
 export function casterType(entry) {
-  const h = (entry?.table?.headers || []).map((x) => String(x).trim());
+  const h = (entry?.table?.headers || []).map((x) => String(slotHead(x)).trim());
   if (h.some((x) => /^slot level$/i.test(x))) return 'pact';
   const nums = h.filter((x) => /^\d$/.test(x)).map(Number);
   if (!nums.length) return 'none';

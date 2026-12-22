@@ -10,6 +10,7 @@ import { heldValue } from './hold.js';
 export const netAd = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
 import { readDamageBonuses } from './bonuses.js';
 import { fold } from './text.js';
+import { spiritNumbers } from './spirits.js';
 import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod, ABILITY_FROM_NAME } from './rules-data.js';
 import {
   hitDie, classSaves, featuresUpTo, casterType, subclassCasterType, spellcastingAbility,
@@ -198,7 +199,8 @@ export function derive(c, lib) {
   const pact = pact0 && held?.pact ? { ...pact0, count: heldValue(held, 'pact', null, pact0.count) } : pact0;
 
   /* ----- other numbers ----- */
-  const initiative = mods.DEX + (hasFeat(/^alert$/i) ? pb : 0) + (+adj.initiative || 0) + sum(gear.checkBonus.map((b) => b.value)) + d20;
+  const spiritFx = lib ? spiritNumbers(c, lib, pb) : { initiative: 0, speed: 0, why: [] };   // a Sojourner's spirits
+  const initiative = mods.DEX + (hasFeat(/^alert$/i) ? pb : 0) + (+adj.initiative || 0) + spiritFx.initiative + sum(gear.checkBonus.map((b) => b.value)) + d20;
   const columns = Object.fromEntries(classes.map((k) => [k.cls, classColumns(k.entry, k.level)]));
 
   /* ----- equipment: Armor Class, attacks, weight, attunement ----- */
@@ -234,7 +236,7 @@ export function derive(c, lib) {
   const attacksPerAction = +c.attacksPerAction > 0 ? +c.attacksPerAction : autoAttacks;
   // A species option can raise it ("Your Speed increases to 35 feet": Wood Elf).
   const optSpeed = Math.max(0, ...(c.custom?.features || []).filter((f) => f.origin === 'species').map((f) => +(/Speed increases to (\d+) feet/i.exec(f.text || '') || [])[1] || 0));
-  const speed = fx.speedZero ? 0 : Math.max(0, (Math.max(speciesSpeed(species) || +c.speedBase || 30, optSpeed)) + (+adj.speed || 0) - 5 * exhaustion - (acCalc.heavySpeedPenalty ? 10 : 0));
+  const speed = fx.speedZero ? 0 : Math.max(0, (Math.max(speciesSpeed(species) || +c.speedBase || 30, optSpeed)) + (+adj.speed || 0) + spiritFx.speed - 5 * exhaustion - (acCalc.heavySpeedPenalty ? 10 : 0));
 
   /* ----- trackers ----- */
   const levelOf = Object.fromEntries(classes.map((k) => [k.cls, k.level]));
@@ -255,7 +257,7 @@ export function derive(c, lib) {
   return {
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
-    hpMax, hpLevels, hpCheck, hitDice, exhaustion, d20Penalty: d20, casting, slots, pact, initiative, speed, ac, columns,
+    hpMax, hpLevels, hpCheck, hitDice, exhaustion, d20Penalty: d20, spiritFx, casting, slots, pact, initiative, speed, ac, columns,
     acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, attackAdLists: fx.attackLists, checkBonus: Object.fromEntries(ABILITIES.map((ab) => [ab, mods[ab] + d20 + (+((adj.checks || {})[ab]) || 0)])), spellAttackAd: fx.spellAttack, spellAttackAdBy: fx.spellAttackBy, concBonus: saves.CON.bonus + (+adj.conc || 0), concAd: (() => { const x = fx.marks['save:CON']?.x; const a = [fx.conc?.x, x].filter((v) => v === 'adv' || v === 'dis'); return a.includes('adv') && a.includes('dis') ? null : a[0] || null; })(), initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
     attacks, dmgBonus, carry, attune, itemSaves: gear.saveBonus, itemChecks: gear.checkBonus, itemSpell: gear.spell,
     features: features.map(({ text, ...f }) => f), trackers, missing,

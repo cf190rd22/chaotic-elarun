@@ -3,6 +3,7 @@
 import { resolve } from './engine.js';
 import { spellLevel, isConcentration, isRitual } from './play.js';
 import { fold } from './text.js';
+import { SPIRIT_CLASS, sojournerBaseList, spiritCantrips } from './spirits.js';
 
 /** The character's spells with their database entry (or their own copy), sorted by level then name. */
 export function characterSpells(c, lib) {
@@ -18,9 +19,15 @@ export function characterSpells(c, lib) {
 }
 
 /** Spells on a class's list in the database, up to a spell level. */
-export function classSpellList(lib, cls, maxLevel = 9) {
+export function classSpellList(lib, cls, maxLevel = 9, extra = []) {
   const want = fold(cls).trim();
-  return lib.all('spell').filter((e) => String(e.fields?.Classes || '').split(/\s*,\s*/).some((x) => fold(x).trim() === want) && spellLevel(e) <= maxLevel)
+  let list = lib.all('spell').filter((e) => String(e.fields?.Classes || '').split(/\s*,\s*/).some((x) => fold(x).trim() === want));
+  // A class no spell in the database names yet (the Sojourner): its list from the class text.
+  if (!list.length && want === fold(SPIRIT_CLASS)) list = sojournerBaseList().map((n) => lib.find('spell', n)).filter(Boolean);
+  // Spells added to the list for this character (a Sojourner's spirits).
+  const ids = new Set(list.map((e) => e.id));
+  for (const n of extra) { const e = lib.find('spell', n); if (e && !ids.has(e.id)) { ids.add(e.id); list.push(e); } }
+  return list.filter((e) => spellLevel(e) <= maxLevel)
     .sort((a, b) => spellLevel(a) - spellLevel(b) || a.name.localeCompare(b.name));
 }
 
@@ -34,7 +41,7 @@ export function prepLimits(d) {
   const out = {};
   for (const [cls, cols] of Object.entries(d.columns)) {
     const get = (re) => { const k = Object.keys(cols).find((h) => re.test(h)); return k ? parseInt(cols[k], 10) || 0 : null; };
-    const prepared = get(/^prepared spells$/i), cantrips = get(/^cantrips( known)?$/i);
+    const prepared = get(/^(?:prepared spells|spells known)$/i), cantrips = get(/^cantrips( known)?$/i);
     if (prepared !== null || cantrips !== null) out[cls] = { prepared, cantrips };
   }
   return out;
@@ -112,7 +119,7 @@ export function subclassSpells(c, lib) {
       out.push({ name: e ? e.name : n, from: subclass, cls });
     }
   }
-  return [...out, ...featureSpells(c, lib)];
+  return [...out, ...featureSpells(c, lib), ...spiritCantrips(c, lib)];
 }
 
 /**

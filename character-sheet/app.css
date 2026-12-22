@@ -1983,3 +1983,18 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .dk-mst { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .dk-mst .dk-l { flex-basis: 100%; }
 .dk-mw { white-space: nowrap; font-size: .9rem; }
+/* Sojourner: Harmonic Spirits */
+.spirit-box.sp-need { border-color: var(--accent); }
+.spirit-box .sp-left { color: var(--accent); font-weight: 600; }
+.sp-all .cgrp.on { background: rgba(120,200,255,.14); border-color: #78c8ff; }
+.sp-all .cgrp.on > button:first-child { color: #78c8ff; font-weight: 600; }
+.sp-chip { border-color: #78c8ff; color: #78c8ff; }
+.sp-tbl { width: 100%; border-collapse: collapse; font-size: .92em; }
+.sp-tbl th, .sp-tbl td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border); }
+.sp-tbl tr.muted td { opacity: .6; }
+.spirit-box { padding-bottom: 6px; }
+.spirit-box > .sp-head { display: flex; gap: 8px; align-items: center; min-height: 34px; font-size: 12.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.spirit-box .cchips { margin: 0 0 6px; }
+.sp-pick > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); list-style: none; padding: 2px 0 6px; }
+.sp-pick > summary::-webkit-details-marker { display: none; }
+.sp-all .cgrp.on > button.ci, .sp-chip .ci-i { color: #78c8ff !important; border-color: #78c8ff !important; }

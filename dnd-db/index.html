@@ -2386,11 +2386,12 @@ const Parsers = (() => {
      picture's caption under them ("Flowering blossom rod"). Both go. Stat-block headings in
      capitals (ACTIONS, TRAITS) are kept. */
   const CREDIT_KEEP = /^(?:(?:BONUS |LEGENDARY |LAIR |MYTHIC |VILLAIN )?ACTIONS|REACTIONS|TRAITS|SPELLCASTING|REGIONAL EFFECTS|LAIR|STR|DEX|CON|INT|WIS|CHA|MOD|SAVE|AC|HP|CR|XP|PB|DC)$/;
-  /* An art caption copied in capitals: "FIGURINES OF WONDROUS POWER (OBSIDIAN STEED, EBONY FLY, ...)".
-     Only long ones (a list in brackets, commas, or five words or more) so short capital headings stay. */
+  /* An art caption copied in capitals that lists what the picture shows, side by side:
+     "FIGURINES OF WONDROUS POWER (OBSIDIAN STEED, EBONY FLY, ...)" or "RED DRAGON, BLUE DRAGON, GOLD DRAGON".
+     A heading never reads like that, so a capital heading without such a list always stays. */
   const isCapsCaption = (t) => !t.includes('\t') && !/[a-z\d]/.test(t) && (t.match(/[A-Z]/g) || []).length >= 8 && !/:$/.test(t) && !CREDIT_KEEP.test(t)
     && !/^(?:(?:STR|DEX|CON|INT|WIS|CHA|MOD|SAVE|SCORE|ABILITY)\s*)+$/.test(t)
-    && (/\([^)]*,[^)]*\)/.test(t) || /,/.test(t) || t.split(/\s+/).length >= 5);
+    && (/\([^)]*,[^)]*\)\s*$/.test(t) || (t.match(/,/g) || []).length >= 2);
   const isCaption = (c) => c.length < 100 && !/[\t:\[\]]/.test(c) && /^[A-Z]/.test(c) && /\s[a-z]/.test(c) && !isTitleCaseName(c.replace(/[.!?]$/, ''))
     && (!/[.!?]$/.test(c) || c.length <= 70);
   // 2025 Monster Manual credits are names in ordinary case, left with a trailing space by the copy.
@@ -2419,12 +2420,14 @@ const Parsers = (() => {
       if (/^[A-Z][A-Z .'’-]{2,40}$/.test(t) && /[A-Z]{3}/.test(t) && blank(i - 1) && blank(i + 1) && !CREDIT_KEEP.test(t)) {
         let j = i + 1;
         while (j < L.length && !L[j].trim()) j++;
-        if (j < L.length && isCaption(L[j].trim())) {
+        const c = j < L.length ? L[j].trim() : '';
+        // Only with the picture's caption under it: on its own it may be a heading in capitals.
+        if (c && isCaption(c) && (!/[.!?]$/.test(c) || /^[a-z]/.test((L[j + 1] || '').trim()))) {
           j++;
           while (j < L.length && /^[a-z]/.test(L[j].trim())) j++; // caption wrapped onto a second line
           i = j - 1;
-        } else i++; // also drop the blank line after the credit
-        continue;
+          continue;
+        }
       }
       out.push(L[i]);
     }
@@ -3331,8 +3334,13 @@ const Parsers = (() => {
     const nextWords = fold(next.split(/[.!?]/)[0]).split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
     return words.some((w) => nextWords.some((n) => n.startsWith(w.slice(0, 4)) || w.startsWith(n)));
   }
-  // All-caps lines in a glossary are page furniture (e.g. a PDF purchaser watermark).
-  const isCapsFurniture = (l) => /^[A-Z][A-Z .'’-]{2,40}$/.test(l);
+  // All-caps lines repeated through a glossary are page furniture (e.g. a PDF purchaser watermark).
+  // One that appears once may be a heading in capitals, so it stays.
+  const capsFurniture = (lines) => {
+    const n = new Map();
+    for (const l of lines) if (/^[A-Z][A-Z .'’-]{2,40}$/.test(l)) n.set(l, (n.get(l) || 0) + 1);
+    return (l) => (n.get(l) || 0) >= 2;
+  };
 
   const rule = {
     type: 'rule', label: 'Rule (glossary entry)',
@@ -3351,14 +3359,15 @@ const Parsers = (() => {
     startsAt(lines, i) { return reGlossary.test(lines[i]); },
     /** Split a glossary at every heading. */
     splitBlock(input) {
-      const lines = input.filter((l) => !isCapsFurniture(l));
+      const junk = capsFurniture(input), lines = input.filter((l) => !junk(l));
       const starts = [];
       for (let i = 0; i < lines.length; i++) if (isGlossaryHeading(lines, i)) starts.push(i);
       if (!starts.length || starts[0] !== 0) starts.unshift(0);
       return starts.map((st, k) => lines.slice(st, k + 1 < starts.length ? starts[k + 1] : lines.length)).filter((c) => c.length);
     },
     parse(input) {
-      const { lines, source, tags } = cleanCommon(markHeadings(input).filter((l) => !isCapsFurniture(l)));
+      const junk = capsFurniture(input);
+      const { lines, source, tags } = cleanCommon(markHeadings(input).filter((l) => !junk(l)));
       const g = reGlossary.exec(lines[0]);
       const cat = g ? g[2].trim() : '';
       // "Blinded [Condition]" belongs with the conditions.
@@ -3484,8 +3493,9 @@ const Parsers = (() => {
         if (c && isCaption(c) && (!/[.!?]$/.test(c) || /^[a-z]/.test((lines[i + 2] || '').trim()))) {
           i++;
           while (i + 1 < lines.length && /^[a-z]/.test(lines[i + 1].trim())) i++;
+          continue;
         }
-        continue;
+        // otherwise it may be a heading in capitals: keep it
       }
       out.push(lines[i]);
     }
@@ -6844,9 +6854,9 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-22.4'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-22.5'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
-const TIDY_VERSION = 9;
+const TIDY_VERSION = 10;
 const Tidy = {
   async run({ manual = false } = {}) {
     let includeEdited = false;

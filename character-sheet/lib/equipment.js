@@ -235,6 +235,9 @@ export function magicInfo(entry) {
     if (/^any\b/i.test(inner) || /,|\bor\b/.test(inner)) baseChoices = { kind: baseM[1].toLowerCase(), rule: inner };
     else base = inner;
   }
+  // "This staff can be wielded as a magic Quarterstaff that grants a +2 bonus…": a weapon on that base.
+  const wielded = !base && !baseChoices && !/^armor/i.test(type) ? /\bwielded as an? (?:magic )?([A-Z][a-z]+(?: [A-Z][a-z]+)?)\b/.exec(t) : null;
+  if (wielded) base = wielded[1];
   const att = clean(f.Attunement);
   const charges = /has (\d+|\w+) charges/i.exec(t);
   const regain = /regains? (\d+d\d+(?:\s*\+\s*\d+)?|all|\d+)[^.]*?(?:expended )?charges?[^.]*?(daily at dawn|at dawn|when you finish a long rest|long rest)/i.exec(t);
@@ -255,7 +258,7 @@ export function magicInfo(entry) {
   return {
     name: entry.name, type, rarity: clean(f.Rarity), source: entry.source,
     attunement: att ? (/^required$/i.test(att) ? 'Required' : att) : null,
-    base, baseChoices, isWeapon: /^weapon/i.test(type), isArmor: /^armor/i.test(type) && !/shield/i.test(type), isShield: /shield/i.test(type),
+    base, baseChoices, isWeapon: /^weapon/i.test(type) || !!wielded, isArmor: /^armor/i.test(type) && !/shield/i.test(type), isShield: /shield/i.test(type),
     variableBonus: /\(\+1\)/.test(f.Rarity || ''),
     weaponBonus: fixedBonus ? +fixedBonus[1] : 0,
     acBonus: acBonus && !varies ? +acBonus[1] : 0,

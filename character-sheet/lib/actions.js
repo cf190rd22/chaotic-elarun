@@ -14,7 +14,9 @@ const ABIL = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intellige
 const ORD = ['Cantrip', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
 /** Which part of a turn a text describes: 'action' | 'bonus' | 'reaction' | null (the earliest mention wins). */
-export function economyOf(text, castingTime = '') {
+/** prefer 'action': an item whose powers are Magic actions keeps them there, even if a rider mentions a Bonus Action
+    or Reaction first (Staff of Thunder and Lightning). */
+export function economyOf(text, castingTime = '', { prefer = null } = {}) {
   const ct = String(castingTime || '').trim();
   if (ct) return /^bonus/i.test(ct) ? 'bonus' : /^reaction/i.test(ct) ? 'reaction' : /^action/i.test(ct) ? 'action' : 'other';
   const t = String(text || '');
@@ -23,6 +25,7 @@ export function economyOf(text, castingTime = '') {
     ['reaction', /\breaction\b/i],
     ['action', /\b(?:magic|utilize|attack|dash|disengage|dodge|help|hide|search|study|influence) action\b|\bas an action\b|\btake an action\b|\buse (?:an|your) action\b/i],
   ].map(([k, re]) => { const m = re.exec(t); return m ? [k, m.index] : null; }).filter(Boolean).sort((a, b) => a[1] - b[1]);
+  if (prefer && hits.some((h) => h[0] === prefer)) return prefer;
   return hits.length ? hits[0][0] : null;
 }
 
@@ -272,7 +275,7 @@ export function actionRows(c, lib, d) {
   // Weapons.
   for (const a of d.attacks) add({ key: keyOf('w', a.name + (a.key === 'unarmed' ? '' : '-' + a.key)), kind: 'weapon', tag: 'Weapon', name: a.name, group: 'action', range: a.range,
     hit: { attack: a.attack }, effects: [{ dice: a.damage, type: a.damageType + (a.gripChoice ? (a.grip === 'two' ? ' (two hands)' : ' (one hand)') : ''), attackKey: a.key }, ...(a.key === 'unarmed' ? [] : extraWeaponDice(c, d))],
-    comp: '', text: [a.properties.join(', '), a.mastery ? `Mastery: ${a.mastery}` : '', ...a.notes].filter(Boolean).join('\n'), attackKey: a.key, rarity: rarityRank(c, lib, (c.inventory || []).find((it) => it.id === a.key)) });
+    comp: '', text: [a.properties.join(', '), a.mastery ? `Mastery: ${a.mastery}` : '', ...a.notes].filter(Boolean).join('\n'), attackKey: a.key, mastery: a.mastery || '', rarity: rarityRank(c, lib, (c.inventory || []).find((it) => it.id === a.key)) });
 
   // Spells: cantrips and prepared ones (always-prepared and free casts too).
   const spellList = characterSpells(c, lib);
@@ -316,7 +319,7 @@ export function actionRows(c, lib, d) {
     // Its own charges tracker; never another item's whose name starts the same ("Horn" and "Horn of Silent Alarm").
     const tr = (it.chargesKey && d.trackers.find((t) => t.key === it.chargesKey && t.active))
       || trackerFor(d.trackers.filter((t) => !t.item || t.item === it.id), it.name);
-    const eco = economyOf(text);
+    const eco = economyOf(text, '', { prefer: 'action' });
     if (!tr && !(eco && (it.equipped || it.attuned))) continue;
     add({ key: keyOf('i', it.name), kind: 'item', tag: 'Item', name: it.name, group: eco || 'action', range: '', hit: null, effects: [], comp: '', text, tracker: tr, itemId: it.id, rarity: rarityRank(c, lib, it) });
   }

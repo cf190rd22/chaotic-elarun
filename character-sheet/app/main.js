@@ -29,7 +29,7 @@ import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
 import { defences } from '../lib/defences.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
-import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod } from '../lib/rules-data.js';
+import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod, MASTERY } from '../lib/rules-data.js';
 import { fold, shortSource, setSourceTags, defaultShortSource } from '../lib/text.js';
 import { evaluate } from '../lib/formula.js';
 import { renderDesc, inlineFmt, cleanNote } from '../lib/richtext.js';
@@ -517,7 +517,11 @@ function battleDockHtml() {
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
   if (min) return head;
+  // Weapon masteries: which weapon does what, tap a badge for the rule.
+  const masts = D.attacks.filter((a) => a.mastery);
+  const mastRow = masts.length ? `<div class="dk-sec dk-mst"><div class="dk-l">Weapon mastery</div>${masts.map((a) => `<span class="dk-mw">${esc(a.name)} ${masteryBadge(a.mastery)}</span>`).join('')}</div>` : '';
   return `${head}<div class="dk-ticks">${ticks}</div>
+    ${mastRow}
     ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ''}
     <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || '<span class="small muted">Nothing</span>'}</div>
     <div class="dk-sec"><div class="dk-l">End of your turn</div>${list(end)}${condRows}${!end.length && !condRows ? '<span class="small muted">Nothing</span>' : ''}</div>
@@ -1706,8 +1710,9 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem('elarun.sheet.' +
 const lsSet = (k, v) => { try { localStorage.setItem('elarun.sheet.' + k, JSON.stringify(v)); } catch { /* blocked */ } };
 const kindOf = (r) => r.kind === 'custom' ? 'feature' : r.kind;
 /** As the old sheet: starred first, then weapons, items, spells (by level), features; A to Z within each. */
-function sortActs(list) {
-  const ko = { weapon: 0, item: 1, spell: 2, feature: 3 };
+/** flat (no sub-headings): weapons and items are one list, so the order reads as it is: rarest first, then A-Z. */
+function sortActs(list, { flat = false } = {}) {
+  const ko = { weapon: 0, item: flat ? 0 : 1, spell: 2, feature: 3 };
   const lvl = (r) => r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0;
   // Weapons and items: rarest first (Legendary … Common, then mundane), then A-Z.
   return [...list].sort((x, y) => (y.starred - x.starred) || ((ko[kindOf(x)] ?? 4) - (ko[kindOf(y)] ?? 4)) || (kindOf(x) === 'spell' ? lvl(x) - lvl(y) : 0) || ((y.rarity || 0) - (x.rarity || 0)) || x.name.localeCompare(y.name));
@@ -1740,7 +1745,8 @@ function actionsHtml() {
   const head = `<div class="ar ar-head"><span class="c-pin"></span><span class="an">Name${cwHandle('act', 'an')}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k, l]) => `<span class="c-${k}">${l}${cwHandle('act', k)}</span>`).join('')}<span class="c-btn"></span></div>`;
   const one = (r) => cards ? actionCardHtml(r) : actionRowHtml(r, hide);
   const body = (list) => {
-    const sorted = sortActs(list);
+    const subs0 = KIND_SUBS.filter(([k]) => list.some((r) => kindOf(r) === k));
+    const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
     const subs = KIND_SUBS.filter(([k]) => sorted.some((r) => kindOf(r) === k));
     if (flat || subs.length <= 1) return sorted.map(one).join('');
     return subs.map(([k, l]) => `<div class="act-sub"><span>${l}</span></div>` + sorted.filter((r) => kindOf(r) === k).map(one).join('')).join('') + sorted.filter((r) => !KIND_SUBS.some(([k]) => k === kindOf(r))).map(one).join('');
@@ -1840,7 +1846,7 @@ function actionCells(r) {
   const icon = '';
   const ga = r.kind === 'weapon' && r.attackKey ? D.attacks.find((x) => x.key === r.attackKey) : null, grip = ga?.gripChoice ? gripBtn(ga) : '';
   const rar = r.kind === 'item' || r.kind === 'weapon' ? itemRarClass(r.itemId || r.attackKey) : '';
-  const name = `${icon}<span class="nm${rar ? ' ' + rar : ''}">${esc(r.name)}</span> ${r.kind === 'spell' ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : ''}${tags}${uses}${grip}`;
+  const name = `${icon}<span class="nm${rar ? ' ' + rar : ''}">${esc(r.name)}</span> ${masteryBadge(r.mastery)}${r.kind === 'spell' ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : ''}${tags}${uses}${grip}`;
   const pins = `<button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" title="${r.starred ? 'Unstar' : 'Star: list first'}">★</button><button class="qpin" data-act="aQuick" data-key="${k}" aria-pressed="${!!r.quick}" title="${r.quick ? 'Remove from Quick ref' : 'Add to Quick ref'}"><i></i></button>`;
   return { k, hit, eff, btns, name, pins };
 }
@@ -1860,6 +1866,9 @@ function actionRowHtml(r, hide = new Set()) {
   return `<div class="ar t-${kindOf(r)}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && !r.tracker.left) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
     <span class="c-pin">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join('')}<span class="c-btn">${x.btns}</span></div>`;
 }
+/** A weapon mastery the character can use with this weapon: a small badge; hover (or tap) for what it does. */
+const masteryText = (m) => MASTERY[m] || '';
+const masteryBadge = (m) => m ? `<button type="button" class="mst-b" data-act="mastInfo" data-m="${esc(m)}" title="${esc(`Mastery: ${m}. ${masteryText(m)}`)}">${esc(m)}</button>` : '';
 const KIND_ICON = { weapon: '⚔', item: '◈', feature: '⬡', other: '•' };
 function actionCardHtml(r) {
   const x = actionCells(r);
@@ -2717,6 +2726,10 @@ async function onClick(ev) {
     case 'piEdit': return partyEditDialog(el.dataset.id);
     case 'piTake': return partyTake(el.dataset.id);
     case 'importCheck': return importCheckDialog();
+    case 'mastInfo': {   // a weapon mastery badge: what it does, and which of your weapons have it
+      const m = el.dataset.m, ws = D.attacks.filter((a) => a.mastery === m).map((a) => a.name);
+      return ask(`Mastery: ${m}`, `<p>${esc(masteryText(m) || 'See your Weapon Mastery feature.')}</p>${ws.length ? `<p class="small muted">Your weapons with it: ${esc(ws.join(', '))}.</p>` : ''}<p class="small muted">2024 rules, in short. You use it because your Weapon Mastery feature lets you use this weapon's mastery.</p>`);
+    }
     case 'attSecret': {   // hidden: five quick taps on "Attunement" (the DM's control)
       const t = Date.now(); state.attTaps = (state.attTaps || []).filter((x) => t - x < 2500).concat(t);
       if (state.attTaps.length >= 5) { state.attTaps = []; return attuneSlotsDialog(); }

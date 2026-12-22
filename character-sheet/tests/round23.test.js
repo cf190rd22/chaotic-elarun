@@ -278,3 +278,26 @@ test('a variant kept as its own entry ("Mac-Fuirmidh Cittern (Instrument of the 
   assert.equal(relinkToLibrary(r.character, L).matched.length, 0);
   assert.equal(rarityRank(r.character, L, r.character.inventory[0]), 2);
 });
+
+test('a staff "wielded as a magic Quarterstaff" is a +2 weapon; an item\'s Magic actions win over a rider\'s Bonus Action', async () => {
+  const { economyOf } = await import('../lib/actions.js');
+  const Q = await import('../lib/equipment.js');
+  const t = 'This staff can be wielded as a magic Quarterstaff that grants a +2 bonus to attack rolls and damage rolls made with it. Thunder and Lightning. Immediately after you hit, you can take a Bonus Action to use both. Lightning Strike. You can take a Magic action to cause a bolt.';
+  const m = Q.magicInfo({ name: 'Staff of Tests', fields: { Type: 'Staff', Rarity: 'Very Rare' }, text: t });
+  assert.equal(m.base, 'Quarterstaff'); assert.equal(m.isWeapon, true); assert.equal(m.weaponBonus, 2);
+  assert.equal(economyOf(t), 'bonus');                                 // the first words found (features keep this)
+  assert.equal(economyOf(t, '', { prefer: 'action' }), 'action');     // items
+  assert.equal(economyOf('You can take a Bonus Action to click the heels.', '', { prefer: 'action' }), 'bonus');
+});
+
+test('weapon mastery: the badge is on the weapon only when the character can use it, and every 2024 property is explained', async () => {
+  const { MASTERY } = await import('../lib/rules-data.js');
+  assert.deepEqual(Object.keys(MASTERY).sort(), ['Cleave', 'Graze', 'Nick', 'Push', 'Sap', 'Slow', 'Topple', 'Vex']);
+  const L = itemLib();
+  let c = addLevel(newCharacter({ name: 'W' }), L, 'Singer').character;
+  c = I.addItem(c, L, { name: 'Scimitar', qty: 1 }).character; c.inventory[0].equipped = true;
+  const row = () => actionRows(c, L, derive(c, L)).find((r) => r.name === 'Scimitar');
+  assert.equal(row().mastery, '');
+  c.custom = { ...(c.custom || {}), features: [{ name: 'Scimitar', group: 'Weapon Mastery (Weapon Master)' }] };
+  assert.equal(row().mastery, 'Nick');
+});

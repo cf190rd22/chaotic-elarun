@@ -181,6 +181,7 @@ export function castSpell(c, lib, index, how = {}) {
   const next = clone(c), p = play(next), events = [];
   let castAt = lvl;
   if (lvl > 0) {
+    if (how.ritual && sp.single) return { character: c, events: [{ type: 'blocked', reason: 'a single-use spell: only its single use' }] };
     if (how.ritual) {
       if (!isRitual(entry)) return { character: c, events: [{ type: 'blocked', reason: 'not a ritual' }] };
       if (!canRitual(c, d, { ...sp, level: lvl, ritual: true })) return { character: c, events: [{ type: 'blocked', reason: 'only a prepared spell can be cast as a ritual' }] };
@@ -192,6 +193,10 @@ export function castSpell(c, lib, index, how = {}) {
       const s = next.spells[index];
       if (!s.single || s.single.used) return { character: c, events: [{ type: 'blocked', reason: 'already used' }] };
       s.single.used = true;
+    } else if (sp.single) {
+      return { character: c, events: [{ type: 'blocked', reason: 'a single-use spell: only its single use, never a spell slot' }] };
+    } else if (sp.free && !sp.free.used) {
+      return { character: c, events: [{ type: 'blocked', reason: 'use its free cast first' }] };
     } else if (!castsWithSlots(c, d, { ...sp, level: lvl })) {
       return { character: c, events: [{ type: 'blocked', reason: sp.single ? 'only its single use (from the item)' : 'cast from its item, not with spell slots' }] };
     } else if (how.pact) {

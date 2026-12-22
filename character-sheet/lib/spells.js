@@ -54,6 +54,7 @@ export function prepCounts(list, cls) {
  */
 export function castsWithSlots(c, d, s) {
   if (s.level === 0) return false;
+  if (s.single) return false;   // a single use is that, never a spell slot (even when the spell is on a class list)
   const from = fold(s.from || '').trim();
   if ((d.casting || []).some((x) => fold(x.cls).trim() === from)) return true;
   const fromItem = from === 'item' || s.origin === 'item' || (c.inventory || []).some((it) => fold(it.name).trim() === from);

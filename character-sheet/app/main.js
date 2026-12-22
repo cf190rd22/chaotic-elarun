@@ -25,6 +25,7 @@ import * as RU from '../lib/rulings.js';
 import { spellDamageBonus } from '../lib/bonuses.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
+import * as DDB from '../lib/ddb.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod } from '../lib/rules-data.js';
 import { fold } from '../lib/text.js';
@@ -1024,7 +1025,7 @@ function vitalsHtml() {
     on('speed') && cell(`${D.speed}<small>ft</small>`, 'Spd'),
     on('init') && cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"'),
     on('dc') && dc ? (dcMulti()
-      ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(', ')}): save DC ${g.dc}, attack ${sign(g.attack)}`).join('\n'))}"><b class="num">${dcGroups().map((g) => `<span class="dcl">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</b><i>DC</i></div>`
+      ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(', ')}): save DC ${g.dc}, attack ${sign(g.attack)}`).join('\n'))}"><b class="num">${dcGroups().map((g, gi) => `<span class="dcl${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</b><i>DC</i></div>`
       : cell(dc.dc, 'DC', '', ' dc')) : '',
     on('insp') && cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
     on('sr') && cell('<span class="ri" aria-hidden="true">⌛</span>SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest sr'),
@@ -1170,7 +1171,7 @@ function quickStatsHtml() {
     ${hdTotal ? `<details class="qs-fold" data-fold="hd"${state.folds?.hd ? ' open' : ''}><summary><span class="grow">Hit dice</span><span class="num">${hdLeft}/${hdTotal} ${Object.keys(hd).map((d) => 'd' + d).join(' ')}</span></summary>${hdRows}</details>` : ''}
     ${adjustmentsHtml()}</div>
     <div class="qs4">
-      ${dcMulti() ? `<div class="qc dc-multi" title="${esc(dcGroups().map((g) => `${g.abil}: ${g.cls.join(', ')}`).join('\n'))}"><span class="l">Save DC</span>${dcGroups().map((g) => `<span class="v num acc">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</div>`
+      ${dcMulti() ? `<div class="qc dc-multi" title="${esc(dcGroups().map((g) => `${g.abil}: ${g.cls.join(', ')}`).join('\n'))}"><span class="l">Save DC</span>${dcGroups().map((g, gi) => `<span class="v num acc${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</div>`
         : `<div class="qc"><span class="l">Save DC</span><span class="v num acc">${dc ? dc.dc : '–'}</span></div>`}
       <button class="qc${p.initAdv ? ' adv' : ''}" data-act="rollInit"><span class="l">${p.initAdv ? 'Initiative (Adv)' : 'Initiative'}</span><span class="v num teal">${sign(D.initiative)}</span></button>
       <button class="qc sr" data-act="shortRest"><span class="v">⌛</span><span class="l">SR</span></button>
@@ -1698,8 +1699,8 @@ function readModeRows(root) {
 function actionCells(r) {
   const k = esc(r.key);
   const hit = !r.hit ? '<span class="muted">—</span>'
-    : r.hit.attack !== undefined && r.hit.attack !== null ? `<button class="hit" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>`
-    : r.hit.save ? `<span class="dc">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted">—</span>';
+    : r.hit.attack !== undefined && r.hit.attack !== null ? `<button class="hit${r.kind === 'spell' ? dcCls(null, r.hit.attack) : ''}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>`
+    : r.hit.save ? `<span class="dc${r.kind === 'spell' ? dcCls(r.hit.dc) : ''}">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted">—</span>';
   const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted">—</span>';
   const tr = r.tracker;
   const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tr.label)}">${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name)) + ' '}${tr.used}/${tr.max} used</span>` : '';
@@ -1987,6 +1988,14 @@ function dcGroups() {
   return [...m.values()].map((g) => ({ ...g, abil: [...g.ab].join('/') || '?' }));
 }
 const dcMulti = () => dcGroups().length > 1;
+/** The second, third… spellcasting ability's DC and attack in their own colour, the same everywhere (top bar, Quick
+    stats, casting header, spell and action rows), so a glance says which a spell uses. '' for the first, or one. */
+function dcCls(dc, attack = null) {
+  if (dc == null && attack == null) return '';
+  const gs = dcGroups(); if (gs.length < 2) return '';
+  const i = gs.findIndex((g) => (dc == null || g.dc === dc) && (attack == null || g.attack === attack));
+  return i > 0 ? ` dcg-${Math.min(i, 3)}` : '';
+}
 function castCardHtml() {
   if (!D.casting.length) return '';
   const pin = lsGet('castPin', true);
@@ -1998,7 +2007,7 @@ function castingHeaderHtml(pin) {
   const gs = dcGroups();
   if (gs.length > 1) {
     return `<div class="cast-multi"><span class="l">Casting</span><span class="l">Save DC</span><span class="l">Atk</span><span class="l">Mod</span><button class="icon cast-pin" data-act="castPin" aria-pressed="${!!pin}" title="${pin ? 'Unpin: let this scroll away' : 'Pin to the top while you scroll'}">📌</button>
-      ${gs.map((g) => `<span class="cm-who"><b>${esc(g.abil)}</b> <span class="muted">${esc(g.cls.join(', '))}</span></span><span class="box acc num">${g.dc}</span><button class="box teal num" data-act="spellAtk" data-v="${g.attack}" data-cls="${esc(g.first.cls)}" title="Roll a ${esc(g.abil)} spell attack">${sign(g.attack)}</button><span class="box num">${sign(D.mods[g.first.ability] ?? 0)}</span><span></span>`).join('')}</div>`;
+      ${gs.map((g, gi) => `<span class="cm-who${gi ? ` dcg-${Math.min(gi, 3)}` : ''}"><b>${esc(g.abil)}</b> <span class="muted">${esc(g.cls.join(', '))}</span></span><span class="box acc num${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}</span><button class="box teal num${gi ? ` dcg-${Math.min(gi, 3)}` : ''}" data-act="spellAtk" data-v="${g.attack}" data-cls="${esc(g.first.cls)}" title="Roll a ${esc(g.abil)} spell attack">${sign(g.attack)}</button><span class="box num">${sign(D.mods[g.first.ability] ?? 0)}</span><span></span>`).join('')}</div>`;
   }
   const x = all.find((k) => k.cls === state.castCls) || all[0];
   const sel = all.length > 1
@@ -2067,7 +2076,7 @@ function spellsHtml() {
     const badge = s.level === 0 ? ORD[0] : use ? (s.single ? '1×' : 'Free') : ORD[s.level];
     const out = use && use.used;
     const hit = A.spellHit(e, cast);
-    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<button class="box teal num" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ''}</span>` : '<span class="muted">—</span>';
+    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ''}</span>` : '<span class="muted">—</span>';
     const eco = A.economyOf('', f['Casting Time']);
     const tags = [
       s.concentration ? '<span class="tag c" title="Concentration">C</span>' : '', s.ritual ? '<span class="tag r" title="Ritual">R</span>' : '',
@@ -2095,7 +2104,7 @@ function spellsHtml() {
   // A spell on the class list that isn't on the sheet: + to take it, or ⇄ to swap it in when the class is full.
   const availRow = (a) => {
     const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = A.spellHit(e, cast), eco = A.economyOf('', f['Casting Time']);
-    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<span class="box teal num">${sign(hit.attack)}</span>` : hit.save ? `<span class="box">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ''}</span>` : '<span class="muted">—</span>';
+    const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<span class="box teal num${dcCls(null, hit.attack)}">${sign(hit.attack)}</span>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ''}</span>` : '<span class="muted">—</span>';
     const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <button class="lv add${a.all.every((o) => o.full) ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join('|'))}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? 'prepared spells are' : 'cantrips are'} full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.all.every((o) => o.full) ? '⇄' : '+'}</button>
@@ -2945,7 +2954,7 @@ function slotChooser(s, rows, hint, warn) {
     m.innerHTML = `<div class="sc-box" role="dialog" aria-modal="true" aria-label="Cast ${esc(s.name)}">
       <div class="sc-head"><div><div class="sc-name">${esc(s.name)}</div><div class="sc-sub">${ordinal(s.level)}-level spell · choose a slot</div></div><button class="sc-x" data-sc="x" aria-label="Close">×</button></div>
       ${warn || ''}${hint ? `<div class="sc-hint">${esc(hint)}</div>` : ''}
-      ${rows.length ? rows.map((r, k) => `<button class="sc-row${r.free ? ' sc-free' : ''}" data-sc="${k}" ${r.disabled ? 'disabled' : ''} style="--lc:${r.free ? 'var(--free)' : r.colour || LEVEL_COLOURS[r.level] || '#8a8aaa'}"><span class="sc-l"><span class="sc-ord">${esc(r.tag)}</span>${r.note}</span><span class="sc-left">${esc(r.left || '')}</span></button>`).join('') : '<div class="sc-none">No spell slots available at this level or above.</div>'}
+      ${rows.length ? rows.map((r, k) => `<button class="sc-row${r.free ? ' sc-free' : ''}" data-sc="${k}" ${r.disabled ? 'disabled' : ''} style="--lc:${r.free ? 'var(--free)' : r.colour || LEVEL_COLOURS[r.level] || '#8a8aaa'}"><span class="sc-l"><span class="sc-ord">${esc(r.tag)}</span>${r.note}</span><span class="sc-left">${esc(r.left || '')}</span></button>`).join('') : (/not with a spell slot/.test(warn || '') ? '' : '<div class="sc-none">No spell slots available at this level or above.</div>')}
       <button class="sc-cancel" data-sc="x">Cancel</button></div>`;
     const done = (v) => { m.remove(); document.removeEventListener('keydown', esc_); resolveP(v); };
     const esc_ = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
@@ -2962,6 +2971,11 @@ async function castDialog(i) {
   if (s.level === 0) { await apply(P.castSpell(CL(), LB(), i, {})); remindAfterCast(s.name); return; }
   const left = P.slotsLeft(CL(), D);
   const rows = [];
+  // The same spell twice on the sheet (e.g. from your class and your species): its free cast is used first, whichever copy you tapped.
+  const all = characterSpells(CL(), LB());
+  const sib = !s.free ? all.find((x) => x.index !== i && x.level > 0 && fold(x.name) === fold(s.name) && x.free && !x.free.used) : null;
+  if (sib) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast (from ${esc(sib.from || 'its source')}) · no slot · once per ${sib.free.reset === 'short' ? 'short' : 'long'} rest</span>`, left: '1/1 left', value: { free: true, index: sib.index } });
+  const freeFirst = (s.free && !s.free.used) || !!sib;
   const slots = castsWithSlots(CL(), D, s);
   // A free cast comes first, picked out: it costs nothing.
   if (s.free) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast · no slot · once per ${s.free.reset === 'short' ? 'short' : 'long'} rest${s.free.used ? ' (used)' : ''}</span>`, left: s.free.used ? '0/1 left' : '1/1 left', value: { free: true }, disabled: s.free.used });
@@ -2969,18 +2983,24 @@ async function castDialog(i) {
   if (slots) D.slots.forEach((max, k) => {
     const lv = k + 1, n = left.regular[k];
     if (lv < s.level || !max) return;
-    rows.push({ level: lv, tag: ordinal(lv), note: lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? 's' : ''})</span></span>`, left: `${n}/${max} left`, value: { slot: lv }, disabled: !n });
+    rows.push({ disabled: freeFirst || undefined, level: lv, tag: ordinal(lv), note: freeFirst ? '<span class="sc-note">Use the free cast first</span>' : lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? 's' : ''})</span></span>`, left: `${n}/${max} left`, value: { slot: lv }, disabled: !n });
   });
-  if (slots && left.pact && left.pact.level >= s.level) rows.push({ level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ''}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: !left.pact.left });
-  if (canRitual(CL(), D, s)) rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: '<span class="sc-note">No slot · takes 10 minutes longer</span>', left: '', value: { ritual: true } });
+  if (slots && left.pact && left.pact.level >= s.level) rows.push({ disabled: freeFirst || undefined, level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ''}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: !left.pact.left });
+  if (canRitual(CL(), D, s) && !s.single) rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: '<span class="sc-note">No slot · takes 10 minutes longer</span>', left: '', value: { ritual: true } });
   if (!rows.length || rows.every((o) => o.disabled)) {
     if (s.single?.used || s.free?.used) { toast(`${esc(s.name)}: already used. It comes back on a ${s.single?.reset === 'short' || s.free?.reset === 'short' ? 'short' : 'long'} rest.`, 'warn', 4000, true); return; }
   }
   const conc = CL().play?.concentration;
-  const warn = s.concentration && conc && conc.spell !== s.name ? `<div class="sc-warn">Casting this ends concentration on <b>${esc(conc.spell)}</b>.</div>` : '';
+  let warn = s.concentration && conc && conc.spell !== s.name ? `<div class="sc-warn">Casting this ends concentration on <b>${esc(conc.spell)}</b>.</div>` : '';
+  // Cast from an item: its charges (Trackers), never a spell slot.
+  if (!slots && !rows.length && s.level > 0) {
+    const it = (CL().inventory || []).find((x) => fold(x.name) === fold(s.from || ''));
+    const tr = it?.chargesKey && (CL().trackers || []).find((t) => t.key === it.chargesKey);
+    warn += `<div class="sc-hint">Cast from ${esc(it?.name || s.from || 'its item')}, not with a spell slot${tr ? `: use its charges on Trackers (${esc(tr.label)})` : ''}.${s.notes ? ` <span class="muted">${esc(s.notes)}</span>` : ''}</div>`;
+  }
   const how = await slotChooser(s, rows, s.entry?.fields?.['At Higher Levels'] || '', warn);
   if (!how) return;
-  await apply(P.castSpell(CL(), LB(), i, how));
+  await apply(P.castSpell(CL(), LB(), how.index ?? i, how));
   remindAfterCast(s.name);
 }
 /** After a cast: its "when I cast it" reminders, and what the spell you now concentrate on asks of you each turn. */
@@ -3223,7 +3243,7 @@ async function openMenu() {
     <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || 'off')})</span></button>
     <button type="button" data-m="libGet">Update library from GitHub ${state.libUpdate ? '<span class="pill sm">new</span> ' : ''}<span class="muted small">(${state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'encrypted, from your DM'})</span></button>
     <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
-    <button type="button" data-m="import">Open a file <span class="muted small">(from your DM, a backup, or the old sheet)</span></button>
+    <button type="button" data-m="import">Open a file <span class="muted small">(from your DM, a backup, the old sheet, or a D&amp;D Beyond PDF)</span></button>
     <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${(state.char.sourcesLock || state.char.sourcesLocked) ? ', locked' : ''}` : 'all'})</span></button>
@@ -5808,7 +5828,8 @@ function pickFile(accept) {
   return new Promise((res) => {
     const inp = $('#fileIn');
     inp.value = ''; inp.accept = accept;
-    inp.onchange = () => { const f = inp.files[0]; if (!f) return res(null); f.text().then((t) => res({ name: f.name, text: t })); };
+    // A PDF (D&D Beyond's character sheet) is read as bytes; everything else as text.
+    inp.onchange = () => { const f = inp.files[0]; if (!f) return res(null); (/\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? f.arrayBuffer().then((b) => res({ name: f.name, bytes: new Uint8Array(b), text: '' })) : f.text().then((t) => res({ name: f.name, text: t }))); };
     inp.click();
   });
 }
@@ -5869,8 +5890,9 @@ async function takeDmLibrary(file, name) {
 }
 
 async function importCharacter() {
-  const f = await pickFile('.json,.html,.htm,application/json,text/html');
+  const f = await pickFile('.json,.html,.htm,.pdf,application/json,text/html,application/pdf');
   if (!f) return;
+  if (f.bytes) return importDdbPdf(f);
   let parsed;
   try { parsed = parseCharacterFile(f.text); } catch (err) { await ask('Could not open', `<p>${esc(err.message)}</p>`); return; }
   if (parsed.kind === 'export') {
@@ -5905,6 +5927,27 @@ async function importCharacter() {
     else if (!state.lib) await libraryFirst(`${esc(last.name)} is saved on this device. To show the sheet it needs your DM’s library.`);
     else if (state.sync?.libKey) checkSharedLibrary();   // anything the DM sent to this character
   }
+}
+
+/** A character sheet PDF from D&D Beyond: read its form, build the character with the library's help, show what was assumed. */
+async function importDdbPdf(f) {
+  let fields;
+  try { fields = await DDB.pdfFields(f.bytes); } catch (err) { await ask('Could not open', `<p>${esc(err.message)}</p>`); return; }
+  if (!DDB.isDdbSheet(fields)) { await ask('Could not open', '<p>This PDF isn’t a D&D Beyond character sheet (it has no filled-in character form). In D&D Beyond: your character → Manage → Export to PDF.</p>'); return; }
+  if (!state.lib && !(await libraryFirst('To bring in a D&D Beyond character, this sheet needs your DM’s library first.'))) return;
+  const { character: c, notes } = DDB.fromDdb(fields, state.lib);
+  const same = state.chars.find((x) => x.importedFrom === 'D&D Beyond' && fold(x.name) === fold(c.name));
+  if (same) {
+    const v = await ask('Replace?', `<p>${esc(c.name)} is already on this device from D&D Beyond. Replace it with this PDF? The current one is kept in History.</p>`, [{ label: 'Keep both', value: 'both' }, { label: 'Replace', value: 'replace', kind: 'danger' }]);
+    if (!v) return;
+    if (v === 'replace') { await Store.snapshot(same, 'Before import'); c.id = same.id; }
+  }
+  state.char = c; await persist(); await Store.snapshot(c, 'Imported from ' + f.name); renderSaveState();
+  state.tab = 'stats'; $('#main').style.display = ''; render();
+  await ask(`${c.name} imported`, `<p>From D&D Beyond: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / '))}, ${esc(c.species || '')}. Check these:</p>
+    <ul class="small">${notes.map((n) => `<li>${esc(n)}</li>`).join('') || '<li>Nothing: everything matched your database.</li>'}</ul>
+    <p class="small muted">Your feats, items and spells came across with where they're from. The numbers are worked out by this sheet from your database; anything that differs from D&D Beyond is listed above.</p>`, [{ label: 'OK', value: true, kind: 'primary' }]);
+  if (syncOn()) runSync();
 }
 
 /** No library on this device: get it from GitHub (party password; also this device's characters' own sends) or from a DM file. True once there is one. */

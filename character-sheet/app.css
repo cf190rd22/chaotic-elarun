@@ -1898,3 +1898,24 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .hdc .box .hdc-dc { margin-left: 0; }
 /* The DC under a save: as big as the save and the same colour. */
 .hdc .box .hdc-dc { font-size: inherit; color: inherit; font-weight: 700; }
+/* Spells table fits its column: the name and effect columns give way first (never cut off on the right); range
+   gets room for its area icon on the same line. */
+@media (min-width: 601px) {
+  .sp-card .spr-head, .sp-card .spr { min-width: 0; }
+  .sp-card .spr-head, .sp-card .spr > summary { grid-template-columns: var(--c-lv, 52px) minmax(min(110px, var(--c-nm, 230px)), var(--c-nm, 230px)) var(--c-eco, 30px) var(--c-rng, 138px) var(--c-hdc, 60px) minmax(0, var(--c-eff, 190px)) minmax(0, 1fr); }
+  .spr > summary > .rng { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+}
+.spr .rng .area, .c-range .area { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; line-height: 1; }
+.spr .rng .area .area-ic { vertical-align: 0; }
+@media (min-width: 601px) {
+  .sp-card { container-type: inline-size; }
+  @container (max-width: 520px) {
+    .sp-card .spr-head, .sp-card .spr > summary { grid-template-columns: var(--c-lv, 52px) minmax(110px, 1fr) var(--c-eco, 30px) var(--c-rng, 138px) var(--c-hdc, 60px); }
+    .sp-card .spr > summary > .eff, .sp-card .spr-head > :nth-child(6), .sp-card .spr-head > :nth-child(7) { display: none; }
+  }
+}
+/* Second / third spellcasting ability: its own colour wherever its DC or attack shows. */
+.dcg-1 { --dcc: #f0b45a; } .dcg-2 { --dcc: #c792ff; } .dcg-3 { --dcc: #ff8f8f; }
+.box.dcg-1, .box.dcg-2, .box.dcg-3 { color: var(--dcc) !important; border-color: color-mix(in srgb, var(--dcc) 55%, transparent) !important; background: color-mix(in srgb, var(--dcc) 12%, transparent) !important; }
+.dcl.dcg-1, .dcl.dcg-2, .dcl.dcg-3, .v.dcg-1, .v.dcg-2, .v.dcg-3, .cm-who.dcg-1 b, .cm-who.dcg-2 b, .cm-who.dcg-3 b { color: var(--dcc) !important; }
+.dc.dcg-1, .dc.dcg-2, .dc.dcg-3, .hit.dcg-1, .hit.dcg-2, .hit.dcg-3 { color: var(--dcc) !important; border-color: color-mix(in srgb, var(--dcc) 55%, transparent) !important; }

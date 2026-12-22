@@ -1,0 +1,364 @@
+/* Reads a character sheet PDF exported from D&D Beyond into the new character record.
+   The PDF is a fillable form: every value sits in a named field (CharacterName, AcrobaticsProf, spellName12...).
+   pdfFields() reads those without a PDF library; fromDdb() turns them into a character, with the DM database's
+   help where it has the class, species, items and spells. Nothing is written anywhere. */
+import { newCharacter } from './character.js';
+import { fold } from './text.js';
+import { derive } from './engine.js';
+import { SKILLS, ABILITY_FROM_NAME } from './rules-data.js';
+import { equipmentTables, mundane, resolveItem } from './equipment.js';
+import { speciesChoices } from './build.js';
+
+/* ---------------- reading the PDF's form fields ---------------- */
+
+const latin1 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return s; };
+
+/** A PDF string's text: UTF-16BE with a byte-order mark, else PDFDocEncoding (close enough to Latin-1). */
+function decodeText(bin) {
+  if (bin.charCodeAt(0) === 0xfe && bin.charCodeAt(1) === 0xff) {
+    let s = '';
+    for (let i = 2; i + 1 < bin.length; i += 2) s += String.fromCharCode((bin.charCodeAt(i) << 8) | bin.charCodeAt(i + 1));
+    return s;
+  }
+  return bin;
+}
+
+/** The string token starting at s[i] ('(' literal or '<' hex): { text, end }. */
+function readString(s, i) {
+  if (s[i] === '<') {
+    const j = s.indexOf('>', i);
+    const hex = s.slice(i + 1, j).replace(/\s+/g, '');
+    let bin = '';
+    for (let k = 0; k < hex.length; k += 2) bin += String.fromCharCode(parseInt(hex.substr(k, 2).padEnd(2, '0'), 16));
+    return { text: decodeText(bin), end: j + 1 };
+  }
+  let depth = 0, out = '', k = i;
+  for (; k < s.length; k++) {
+    const ch = s[k];
+    if (ch === '\\') {
+      const n = s[++k];
+      const map = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '(': '(', ')': ')', '\\': '\\' };
+      if (n in map) out += map[n];
+      else if (/[0-7]/.test(n)) { let o = n; while (o.length < 3 && /[0-7]/.test(s[k + 1])) o += s[++k]; out += String.fromCharCode(parseInt(o, 8)); }
+      else if (n === '\r') { if (s[k + 1] === '\n') k++; }
+      else if (n !== '\n') out += n;
+      continue;
+    }
+    if (ch === '(') { if (depth++ > 0) out += ch; continue; }
+    if (ch === ')') { if (--depth === 0) break; out += ch; continue; }
+    out += ch;
+  }
+  return { text: decodeText(out), end: k + 1 };
+}
+
+/** Every /T (name) and /V (value) pair in a run of PDF objects. Strings are skipped whole, so "(/V)" in text is not read as a key. */
+function fieldsIn(body, out) {
+  const objRe = /\d+\s+\d+\s+obj\b/g;
+  let m;
+  while ((m = objRe.exec(body))) {
+    const start = m.index + m[0].length, stop = body.indexOf('endobj', start);
+    if (stop < 0) break;
+    let t = null, v = null;
+    for (let i = start; i < stop; i++) {
+      const ch = body[i];
+      if ((ch === '<' && body[i + 1] === '<') || (ch === '>' && body[i + 1] === '>')) { i++; continue; }   // a dictionary's << >>, not a hex string
+      if (ch === '(' || ch === '<') { const r = readString(body, i); i = r.end - 1; continue; }
+      if (ch === 's' && body.startsWith('stream', i) && /[\r\n]/.test(body[i + 6] || '')) break;   // stream data: not a dictionary
+      if (ch !== '/' || !/[TV]/.test(body[i + 1]) || /[A-Za-z0-9]/.test(body[i + 2] || '')) continue;
+      let j = i + 2; while (/\s/.test(body[j])) j++;
+      if (body[j] !== '(' && !(body[j] === '<' && body[j + 1] !== '<')) continue;
+      const r = readString(body, j);
+      if (body[i + 1] === 'T') t = r.text; else v = r.text;
+      i = r.end - 1;
+    }
+    if (t != null && v != null && !(t in out)) out[t] = v;
+    objRe.lastIndex = stop;
+  }
+  return out;
+}
+
+/** The PDF's filled-in form fields: { fieldName: text }. Object streams (compressed) are opened where the browser can. */
+export async function pdfFields(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const body = latin1(u8);
+  if (!body.startsWith('%PDF')) throw new Error('Not a PDF file');
+  const out = fieldsIn(body, {});
+  if (Object.keys(out).length < 5 && /\/ObjStm/.test(body) && typeof DecompressionStream === 'function') {
+    // Fields packed in compressed object streams: inflate each, then read its objects.
+    const re = /\/Type\s*\/ObjStm[\s\S]*?\/First\s+(\d+)[\s\S]*?stream\r?\n/g;
+    let m;
+    while ((m = re.exec(body))) {
+      const from = m.index + m[0].length, to = body.indexOf('endstream', from);
+      try {
+        const ds = new Blob([u8.subarray(from, to)]).stream().pipeThrough(new DecompressionStream('deflate'));
+        const txt = latin1(new Uint8Array(await new Response(ds).arrayBuffer()));
+        const first = +m[1], head = txt.slice(0, first).trim().split(/\s+/).map(Number);
+        let objs = '';
+        for (let k = 0; k < head.length; k += 2) { const a = first + head[k + 1], b = k + 3 < head.length ? first + head[k + 3] : txt.length; objs += `${head[k]} 0 obj ${txt.slice(a, b)} endobj\n`; }
+        fieldsIn(objs, out);
+      } catch { /* a stream we can't open: skip it */ }
+    }
+  }
+  return out;
+}
+
+/** True when the fields look like a D&D Beyond character sheet. */
+export const isDdbSheet = (f) => !!(f && f.CharacterName && (f['CLASS  LEVEL'] || f['CLASS LEVEL']));
+
+/* ---------------- fields to a character ---------------- */
+
+const tidy = (s) => String(s ?? '').replace(/\u2019/g, '’').trim();
+const num = (s) => { const m = /-?[\d,]+(?:\.\d+)?/.exec(String(s ?? '')); return m ? +m[0].replace(/,/g, '') : null; };
+const SKILL_FIELD = { 'Animal Handling': 'AnimalHandling', 'Sleight of Hand': 'SleightOfHand' };
+const ABIL = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
+const SAVE_FIELD = { STR: 'Str', DEX: 'Dex', CON: 'Con', INT: 'Int', WIS: 'Wis', CHA: 'Cha' };
+
+/** "=== ARMOR === \nLight Armor, Medium Armor \n\n=== WEAPONS === ..." → { ARMOR: [...], ... } */
+function sections(text) {
+  const out = {};
+  for (const m of String(text || '').matchAll(/===\s*([^=]+?)\s*===\s*([\s\S]*?)(?====|$)/g)) out[m[1].trim().toUpperCase()] = m[2].split(/\s*,\s*|\n+/).map((x) => x.trim()).filter(Boolean);
+  return out;
+}
+
+/** "Bard 5 / Wizard 3" → [['Bard', 5], ['Wizard', 3]] */
+export function classLevels(s) {
+  return String(s || '').split(/\s*\/\s*/).map((x) => /^(.*?)\s+(\d+)$/.exec(x.trim())).filter(Boolean).map((m) => [m[1].trim(), +m[2]]);
+}
+
+/** The spell rows of the Spells page(s): [{ name, source, level, saveHit, time, range, comp, duration, notes, cls }] */
+export function spellRows(f) {
+  const rows = [];
+  let level = 0;
+  const headers = Object.keys(f).filter((k) => /^spellHeader\d+$/.test(k));
+  // Which header each spell falls under: headers and rows share one running order on the form; the header text says the level.
+  const order = [];
+  for (const k of Object.keys(f)) {
+    let m;
+    if ((m = /^spellHeader(\d+)$/.exec(k))) order.push({ kind: 'h', text: f[k] });
+    else if ((m = /^spellName(\d+)$/.exec(k))) order.push({ kind: 's', i: m[1] });
+  }
+  if (!headers.length) level = null;
+  for (const o of order) {
+    if (o.kind === 'h') { level = /cantrip/i.test(o.text) ? 0 : num(o.text); continue; }
+    const g = (n) => tidy(f[`spell${n}${o.i}`]);
+    const raw = g('Name'); if (!raw) continue;
+    rows.push({
+      name: raw.replace(/\s*\[R\]\s*$/i, '').trim(), ritual: /\[R\]/i.test(raw), source: g('Source'), level,
+      saveHit: g('SaveHit'), time: g('CastingTime'), range: g('Range'), comp: g('Components'), duration: g('Duration'), notes: g('Notes'),
+    });
+  }
+  return rows;
+}
+
+/**
+ * The character: { character, notes }. lib is the DM database (createLibrary); without it the names are taken as written.
+ */
+export function fromDdb(f, lib = null) {
+  const notes = [];
+  const find = (type, name) => (lib && name ? lib.find(type, name) : null);
+  const c = newCharacter({ name: tidy(f.CharacterName) || 'Imported character', player: tidy(f['PLAYER NAME']) });
+  c.importedFrom = 'D&D Beyond';
+
+  // Classes and levels (D&D Beyond doesn't say in which order a multiclass took them: first class first).
+  const cls = classLevels(f['CLASS  LEVEL'] || f['CLASS LEVEL']);
+  for (const [name, n] of cls) {
+    const e = find('class', name);
+    const nm = e ? e.name : name;
+    if (!e) notes.push(`${name} isn't in your database: its levels are recorded, its features will show once the DM adds it.`);
+    for (let i = 0; i < n; i++) c.levels.push({ cls: nm, hp: { method: c.levels.length === 0 ? 'max' : 'avg' }, choices: {}, at: null });
+  }
+  if (cls.length > 1) notes.push(`Level order unknown: recorded as ${cls.map(([a, b]) => `${b} ${a}`).join(' then ')}.`);
+
+  const features = [f.FeaturesTraits1, f.FeaturesTraits2, f.FeaturesTraits3, f.FeaturesTraits4, f.FeaturesTraits5, f.FeaturesTraits6].filter(Boolean).join('\n');
+  const picked = [...features.matchAll(/^\s*\|\s*(.+?)\s*(?:•.*)?$/gm)].map((m) => m[1].replace(/\s*\([A-Za-z]+\)\s*$/, '').trim());
+  const said = (name) => picked.some((p) => fold(p) === fold(name)) || new RegExp(`\\|\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(features);
+
+  // Subclasses: the one of each class's (from the database) that the features name.
+  for (const [name] of cls) {
+    const k = c.levels.find((l) => fold(l.cls) === fold(name))?.cls || name;
+    const sub = (lib?.subclassesOf?.(k) || []).find((s) => said(s.name));
+    if (sub) { c.subclasses[k] = sub.name; continue; }
+    const m = new RegExp(`\\*\\s*${name}\\s+Subclass[^\\n]*\\n+\\s*\\|\\s*([^\\n•(]+)`, 'i').exec(features);
+    if (m) { c.subclasses[k] = m[1].trim(); notes.push(`Subclass ${m[1].trim()} isn't in your database: its features will show once the DM adds it.`); }
+  }
+
+  // Species, and its lineage / ancestry where the features name one of the database's options.
+  const sp = find('species', tidy(f.RACE));
+  c.species = sp ? sp.name : (tidy(f.RACE) || null);
+  if (sp) {
+    for (const p of speciesChoices(sp)) {
+      if (p.kind !== 'choice') continue;   // the spellcasting ability is read separately below
+      const o = (p.options || []).find((x) => said(x.name) || said(x.name.replace(/\s+(Lineage|Legacy|Ancestry)$/i, '')));
+      if (!o) continue;
+      c.custom.features.push({ name: o.name, text: o.text || '', group: p.feature, origin: 'species' });
+    }
+  }
+  // The species' spellcasting ability ("High Elf - Charisma").
+  const castAb = /Lineage Spells[^\n]*\n+\s*\|[^\n]*?-\s*(Intelligence|Wisdom|Charisma)\b/i.exec(features);
+  if (castAb && c.species) c.castAbility = { ...(c.castAbility || {}), [c.species]: ABILITY_FROM_NAME[castAb[1].toLowerCase()] };
+  const bg = tidy(f.BACKGROUND);
+  const bge = find('background', bg);
+  c.background = bge ? bge.name : null;
+  if (bg && !bge) notes.push(`Background "${bg}" isn't in your database: add it on Features if you want its text on the sheet.`);
+
+  // Ability scores: D&D Beyond's totals (they already include species, background and feat increases).
+  c.abilities.method = 'manual';
+  for (const a of ABIL) { const v = num(f[a]); if (v) c.abilities.base[a] = v; }
+
+  // Feats: the FEATS section of the features, plus feats chosen through a feature (Fighting Style).
+  const featSec = /===\s*FEATS\s*===([\s\S]*?)(?====|$)/.exec(features)?.[1] || '';
+  for (const m of featSec.matchAll(/^\s*\*\s*([^•\n]+?)\s*(?:•|$)/gm)) {
+    if (/^attunement$/i.test(m[1].trim())) continue;   // D&D Beyond lists attunement slots here: not a feat
+    const e = find('feat', m[1].trim());
+    if (e || !lib) c.feats.push({ name: e ? e.name : m[1].trim() });
+    else notes.push(`Feat ${m[1].trim()} isn't in your database.`);
+  }
+  for (const p of picked) {
+    const e = find('feat', p);
+    if (e && !c.feats.some((x) => fold(x.name) === fold(e.name)) && /fighting style/i.test(e.fields?.Category || e.text || '')) c.feats.push({ name: e.name, from: 'Fighting Style' });
+  }
+
+  // Proficiencies: skills (P proficient, E expertise; H is Jack of All Trades, which the sheet works out), saves.
+  for (const sk of Object.keys(SKILLS)) {
+    const p = tidy(f[`${SKILL_FIELD[sk] || sk.replace(/\s+/g, '')}Prof`]).toUpperCase();
+    if (p === 'P') c.proficiencies.skills[sk] = 1; else if (p === 'E') c.proficiencies.skills[sk] = 2;
+  }
+  const sec = sections(f.ProficienciesLang);
+  c.proficiencies.armor = sec.ARMOR || [];
+  c.proficiencies.weapons = sec.WEAPONS || [];
+  c.proficiencies.tools = sec.TOOLS || [];
+  c.proficiencies.languages = sec.LANGUAGES || [];
+  if (lib) {
+    const d0 = derive(c, lib);
+    for (const a of ABIL) if (tidy(f[`${SAVE_FIELD[a]}Prof`]) && !d0.saves?.[a]?.prof) c.proficiencies.saves.push(a);
+  }
+
+  // Items: both equipment lists, the same item named twice counted together; attuned ones marked.
+  const attuned = new Set(Object.keys(f).filter((k) => /^Attuned ?Name\d+$/.test(k)).map((k) => fold(tidy(f[k]))));
+  const weapons = new Set(Object.keys(f).filter((k) => /^Wpn Name/.test(k)).map((k) => fold(tidy(f[k]))));
+  const tables = lib ? equipmentTables(lib) : null;
+  const byName = new Map();
+  const eqKeys = Object.keys(f).filter((k) => /^Eq Name\d+$/.test(k)).sort((a, b) => num(a) - num(b));
+  for (const k of eqKeys) {
+    const name = tidy(f[k]); if (!name) continue;
+    const i = num(k), qty = Math.max(1, num(f[`Eq Qty${i}`]) || 1), w = num(f[`Eq Weight${i}`]);
+    const key = fold(name);
+    if (byName.has(key)) { byName.get(key).qty += qty; continue; }
+    const inDb = find('item', name);
+    const base = tables ? (mundane(tables, name.replace(/,?\s*\+\d+$/, '').replace(/^.*\((.+)\)$/, '$1')) || null) : null;
+    const it = { id: 'ddb-' + i, name, qty, equipped: attuned.has(key) || weapons.has(key), attuned: attuned.has(key) };
+    if (inDb && inDb.name !== name) it.entry = inDb.name;
+    if (base && fold(base.name) !== key) it.base = base.name;
+    const plus = /,?\s*\+(\d)\s*$/.exec(name);
+    if (plus && base && ['weapon', 'armor', 'shield'].includes(base.kind)) it.bonus = +plus[1];
+    if (!inDb && !base) { it.custom = true; if (w) it.weight = w / qty; }
+    byName.set(key, it);
+  }
+  c.inventory = [...byName.values()];
+  c.currency = Object.fromEntries(['pp', 'gp', 'ep', 'sp', 'cp'].map((k) => [k, num(f[k.toUpperCase()]) || 0]).filter(([, v]) => v));
+
+  // Spells: class spells prepared for their class; spells from an item, the species or a feat always prepared, from that source.
+  const items = new Set(c.inventory.map((x) => fold(x.name)));
+  const classOf = (src) => c.levels.find((l) => fold(l.cls) === fold(src))?.cls || null;
+  const spells = new Map();
+  for (const r of spellRows(f)) {
+    const kcls = classOf(r.source);
+    const from = kcls || (items.has(fold(r.source)) ? (c.inventory.find((x) => fold(x.name) === fold(r.source))?.name) : /lineage|legacy|ancestry|species|racial/i.test(r.source) ? c.species || r.source : r.source);
+    const key = fold(r.name) + '|' + fold(from || '');
+    const once = /\b1\s*\/\s*(LR|SR|long rest|short rest)\b/i.exec(r.notes);
+    if (spells.has(key)) {   // the same spell twice: once with slots, once "1/LR" free
+      const s = spells.get(key);
+      if (once && !s.free) s.free = { used: false, reset: /S/i.test(once[1][0]) ? 'short' : 'long' };
+      continue;
+    }
+    const s = { name: (find('spell', r.name)?.name) || r.name, from: from || '', prepared: true, always: !kcls };
+    if (!kcls) s.origin = items.has(fold(r.source)) ? 'item' : /lineage|legacy|ancestry|species|racial/i.test(r.source) ? 'species' : 'feat';
+    if (once) s[s.origin === 'item' ? 'single' : 'free'] = { used: false, reset: /^s/i.test(once[1]) ? 'short' : 'long' };
+    const keepNote = r.notes.split(/\s*,\s*/).filter((x) => /charge|\d+\/(LR|SR)/i.test(x)).join(', ');
+    if (keepNote && !(s.free || s.single)) s.notes = keepNote;
+    // A fixed DC (an item's own) differs from the class's: kept on the spell.
+    if (s.origin === 'item' && /\b[A-Z]{3}\s+\d+/.test(r.saveHit)) s.notes = [s.notes, `Save ${r.saveHit}`].filter(Boolean).join(' · ');
+    if (lib && !find('spell', r.name)) s.data = { name: r.name, level: r.level ?? 0, fields: { Level: String(r.level ?? 0), 'Casting Time': r.time, Range: r.range, Components: r.comp, Duration: r.duration }, text: r.notes };
+    spells.set(key, s);
+  }
+  c.spells = [...spells.values()];
+
+  // Items with charges get a charges tracker: from the database item's text, or (an item not in the database)
+  // from D&D Beyond's "1 Charge (7/7)" on its spells. A Charges count comes back at dawn unless the item says otherwise.
+  c.trackers = c.trackers || [];
+  for (const it of c.inventory) {
+    let max = null, reset = 'dawn', regain = '';
+    const r = lib && tables ? resolveItem(lib, tables, it) : null;
+    if (r?.magic?.charges?.max) ({ max } = r.magic.charges), reset = r.magic.charges.reset || 'dawn', regain = r.magic.charges.regain || '';
+    else for (const row of spellRows(f)) { const m = fold(row.source) === fold(it.name) && /\(\s*\d+\s*\/\s*(\d+)\s*\)/.exec(row.notes); if (m && /charge/i.test(row.notes)) { max = Math.max(max || 0, +m[1]); } }
+    if (!max) continue;
+    const key = 'item:' + it.id;
+    c.trackers.push({ key, label: `${it.name}: charges`, type: max > 12 ? 'pool' : 'boxes', max, maxFormula: null, reset, minLevel: null, maxLevel: null, levelFrom: null, category: null, auto: true, item: it.id,
+      note: regain ? `regains ${regain} at ${reset === 'long' ? 'a long rest' : 'dawn'}` : r?.magic?.charges?.max ? '' : 'from D&D Beyond: check when it recharges' });
+    it.chargesKey = key;
+  }
+  const missing = c.spells.filter((s) => s.data).map((s) => s.name);
+  if (missing.length) notes.push(`Spells not in your database (kept with D&D Beyond's details): ${missing.join(', ')}.`);
+
+  // HP: D&D Beyond's maximum; any difference from the 2024 average kept as an HP adjustment, as the old-sheet import does.
+  const hpMax = num(f.MaxHP);
+  if (lib && hpMax) {
+    const d = derive(c, lib);
+    if (d.hpMax !== hpMax) { c.adjust.hpMax = hpMax - d.hpMax; notes.push(`HP max: average per level gives ${d.hpMax}; D&D Beyond says ${hpMax}; difference ${c.adjust.hpMax > 0 ? '+' : ''}${c.adjust.hpMax} kept as an HP adjustment.`); }
+  }
+  // Armour: D&D Beyond doesn't say what's worn, nor what a named suit is made of ("Silver Eagle Studded Cuirass").
+  // Its AC does: the armour (and Shield) that gives that AC is put on.
+  const ac = num(f.AC);
+  if (lib && ac && tables) {
+    const kinds = [...tables.armor.values()];
+    const madeOf = (name) => {
+      const n = fold(name);
+      return kinds.filter((a) => a.kind === 'armor' && n.includes(fold(a.name).replace(/\s*armou?r$/, '').split(' ')[0])).sort((a, b) => b.name.length - a.name.length)[0] || null;
+    };
+    const shieldOf = (name) => /\bshield\b/i.test(name) ? kinds.find((a) => a.kind === 'shield') : null;
+    const suits = c.inventory.map((x) => ({ x, a: x.base ? kinds.find((k) => k.name === x.base && k.kind === 'armor') : x.custom ? madeOf(x.name) : null })).filter((y) => y.a);
+    const shields = c.inventory.map((x) => ({ x, a: x.base ? kinds.find((k) => k.name === x.base && k.kind === 'shield') : x.custom ? shieldOf(x.name) : null })).filter((y) => y.a);
+    const acWith = (suit, shield) => {
+      const t = JSON.parse(JSON.stringify(c));
+      for (const it of t.inventory) {
+        if (suit && it.id === suit.x.id) { it.equipped = true; if (it.custom) { it.base = suit.a.name; delete it.custom; } }
+        if (shield && it.id === shield.x.id) { it.equipped = true; if (it.custom) { it.base = shield.a.name; delete it.custom; } }
+      }
+      return { t, ac: derive(t, lib).ac };
+    };
+    if (derive(c, lib).ac !== ac) {
+      // Body armour first (alone, then with a Shield), a Shield alone last.
+      const tries = [...suits.map((a) => [a, null]), ...suits.flatMap((a) => shields.map((b) => [a, b])), ...shields.map((b) => [null, b])];
+      found: for (const [suit, shield] of tries) {
+        const r = acWith(suit, shield);
+        if (r.ac === ac) {
+          c.inventory = r.t.inventory;
+          notes.push(`Wearing ${[suit && `${suit.x.name} (${suit.a.name})`, shield && shield.x.name].filter(Boolean).join(' and ')}: that gives D&D Beyond's AC ${ac}.`);
+          break found;
+        }
+      }
+    }
+  }
+  if (lib && ac) {
+    const d = derive(c, lib);
+    if (d.ac !== ac) { c.acBase = ac; notes.push(`AC: D&D Beyond says ${ac}; worked out from your items it's ${d.ac}. Kept ${ac}: the sheet will ask which to use.`); }
+  }
+
+  const unknown = c.inventory.filter((x) => x.custom).map((x) => x.name);
+  if (unknown.length) notes.push(`Not in your database, kept as your own items: ${unknown.join(', ')}.`);
+
+  // What D&D Beyond says that the sheet has no box for: kept in Notes.
+  const extra = [
+    f.Defenses && `Defences: ${tidy(f.Defenses)}`,
+    f.SaveModifiers && `Saving throw modifiers: ${tidy(f.SaveModifiers).replace(/\s*\n\s*/g, ' ')}`,
+    f.AdditionalSenses && `Senses: ${tidy(f.AdditionalSenses)}`,
+    f.Speed && !/^30 ft\.?(\s*\(Walking\))?$/i.test(tidy(f.Speed)) && `Speed: ${tidy(f.Speed)}`,
+  ].filter(Boolean);
+  c.custom.notes = [`Imported from D&D Beyond${f['EXPERIENCE POINTS'] ? ` (${tidy(f['EXPERIENCE POINTS']).replace(/[()]/g, '')})` : ''}.`, ...extra].join('\n');
+
+  c.legacy = { from: 'ddb', fields: f };
+  c.migrationNotes = notes;
+  return { character: c, notes };
+}
+
+export const DDB_ABILITY = ABILITY_FROM_NAME;

@@ -3050,6 +3050,24 @@ const Parsers = (() => {
     return `${name} (${base})`;
   }
 
+  /** A family member's name. A thing with a name of its own goes first: "Anstruth Harp (Instrument of the Bards)",
+      "Ebony Fly (Figurine of Wondrous Power)". A qualifier stays in brackets: "Belt of Giant Strength (Hill Giant)",
+      "Horn of Valhalla (Silver)", "Ioun Stone (Absorption)". */
+  function familyName(parent, part) {
+    const words = String(part).trim().split(/\s+/), last = fold(words[words.length - 1]).replace(/s$/, '');
+    const inParent = fold(parent).split(/[^a-z0-9']+/).some((w) => w.replace(/s$/, '') === last);
+    return words.length >= 2 && !inParent ? `${part} (${parent})` : `${parent} (${part})`;
+  }
+  /** Renames members split under the old "Family (Member)" pattern. */
+  function renameFamily(e) {
+    const P = (e.fields || {})['Variant of'];
+    if (!P || e.type !== 'item') return null;
+    const re = (n) => (n.startsWith(P + ' (') && n.endsWith(')') ? familyName(P, n.slice(P.length + 2, -1)) : n);
+    const name = re(e.name), of = e.fields['Other forms'];
+    const others = of ? of.split(/,\s*(?![^()]*\))/).map(re).join(', ') : of;
+    if (name === e.name && others === of) return null;
+    return [{ ...e, name, fields: { ...e.fields, ...(of ? { 'Other forms': others } : {}) } }];
+  }
   /** A family of items in one entry with a table that gives each its own rarity: "Instruments of the Bards"
       (Anstruth harp, Canaith mandolin...), Belt of Giant Strength, Horn of Valhalla. A roll table (d4, 1-2)
       or one without a Rarity column stays as it is. An "All" row is added to every item. */
@@ -3070,7 +3088,7 @@ const Parsers = (() => {
       const from = i > 0 && lines[i - 1].trim() && !lines[i - 1].includes('\t') && lines[i - 1].trim().length < 60 && !/[.:]$/.test(lines[i - 1].trim()) ? i - 1 : i;
       const text = [...lines.slice(0, from), ...lines.slice(j)].join('\n').replace(/\n{3,}/g, '\n\n').trim();
       const label = (r) => r.replace(/\s+/g, ' ').split(/(\s|-)/).map((w) => (/^[a-z]/.test(w) && !/^(of|the|and|or|a|an|in|to)$/.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join('');
-      const names = rows.map((r) => links.get(gearKey(r[0])) || `${e.name} (${label(r[0])})`);
+      const names = rows.map((r) => links.get(gearKey(r[0])) || familyName(e.name, label(r[0])));
       return rows.map((r, k) => {
         const f = { ...e.fields };
         head.forEach((h, ci) => {
@@ -3119,7 +3137,7 @@ const Parsers = (() => {
       }
       return { ...h, body };
     });
-    const names = forms.map((h) => links.get(gearKey(h.name)) || `${e.name} (${h.name})`);
+    const names = forms.map((h) => links.get(gearKey(h.name)) || familyName(e.name, h.name));
     const items = forms.map((h, k) => {
       const f = { ...e.fields, Rarity: cap(h.rarity.toLowerCase()), 'Variant of': e.name };
       const others = names.filter((_, x) => x !== k);
@@ -3534,6 +3552,8 @@ const Parsers = (() => {
       return [c];
     }
     const edited = !includeEdited && isEdited(e);
+    const renamed = renameFamily(e);
+    if (renamed) return renamed;
     if (e.type === 'other' && !edited && isItemLine(String(e.text || '').split('\n')[0].trim())) {
       const n = item.parse([e.name, ...String(e.text).split('\n')]);
       const base = { ...e, type: 'item', fields: { ...n.fields, ...e.fields }, text: cleanText(n.text.split('\n').map((l) => l.replace(/^#{1,4}\s+(?=HP\b)/, '')).join('\n')) };
@@ -4776,7 +4796,7 @@ function formsHtml(v, parent) {
   const byName = new Map();
   for (const e of App.entries.values()) if (e.type === 'item' && e.fields['Variant of'] === parent) byName.set(e.name, e.id);
   return String(v).split(/,\s*(?![^()]*\))/).map((n) => {
-    const m = parent && n.startsWith(parent + ' (') && /\)$/.test(n) ? n.slice(parent.length + 2, -1) : n;
+    const m = !parent ? n : n.startsWith(parent + ' (') && /\)$/.test(n) ? n.slice(parent.length + 2, -1) : n.endsWith(` (${parent})`) ? n.slice(0, -parent.length - 3) : n;
     const id = byName.get(n);
     return id ? `<a href="#" class="xref" data-open="${esc(id)}" title="${esc(n)}">${esc(m)}</a>` : esc(m);
   }).join(', ');
@@ -6854,9 +6874,9 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-22.5'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-22.6'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
-const TIDY_VERSION = 10;
+const TIDY_VERSION = 11;
 const Tidy = {
   async run({ manual = false } = {}) {
     let includeEdited = false;

@@ -1982,6 +1982,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .df-when { margin-top: 6px; font-size: 13px; }
 .df-when summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .df-w { padding: 4px 0; line-height: 1.4; }
+.srctag { display: inline-block; margin-left: 6px; font-size: 10.5px; line-height: 1.4; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); font-weight: 600; letter-spacing: .02em; vertical-align: middle; white-space: nowrap; }
 
 </style>
 <script>
@@ -2160,6 +2161,15 @@ table.ct tr.ct-read td > b { display: inline-block; }
   }
   function htmlToText(html) {
     return String(html ?? "").replace(/<\s*br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6]|tr|table|ul|ol)>/gi, "\n").replace(/<li[^>]*>/gi, "* ").replace(/<\/t[dh]>/gi, "	").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  function shortSource(name) {
+    if (!name) return "";
+    const known = { "player's handbook": "PHB", "dungeon master's guide": "DMG", "monster manual": "MM", "xanathar's guide to everything": "XGE", "tasha's cauldron of everything": "TCE", "system reference document": "SRD" };
+    const k = String(name).toLowerCase().replace(/[’]/g, "'").replace(/\s*\(?20\d\d\)?\s*$/, "").trim();
+    if (known[k]) return known[k] + (/20\d\d/.test(name) ? " " + name.match(/20\d\d/)[0] : "");
+    if (name.length <= 16) return name;
+    const ini = name.split(/\s+/).filter((w) => /^[A-Z0-9]/.test(w)).map((w) => w[0]).join("");
+    return ini.length >= 2 ? ini : name.slice(0, 14) + "\u2026";
   }
 
   // lib/rules-data.js
@@ -4899,6 +4909,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
     const capacity = scores.STR * 15 * (/large/i.test(c.size || "") ? 2 : 1);
     return { items: Math.round(items * 100) / 100, coins, total, capacity, over: total > capacity };
   }
+  var attuneLimit = (c) => Number.isInteger(c?.attuneSlots?.n) && c.attuneSlots.n >= 0 ? c.attuneSlots.n : 3;
   function attunement(resolved, limit = 3) {
     const list = resolved.filter((r) => r.needsAttunement && r.item.attuned).map((r) => r.item.name);
     return { list, count: list.length, limit, over: list.length > limit };
@@ -5097,7 +5108,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
       ...feats.map((f) => ({ name: f.name, text: f.entry?.text || "", option: true }))
     ]);
     const carry = encumbrance(c, gear.resolved, scores);
-    const attune = attunement(gear.resolved);
+    const attune = { ...attunement(gear.resolved, attuneLimit(c)), byDm: !!c.attuneSlots };
     const fx = rulesEffects(c, acCalc.flags, modeMarks(c));
     fx.notes.push(...modeNotes(c));
     for (const k of Object.keys(passives)) {
@@ -5455,7 +5466,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
     }
     if (patch.attuned === true) {
       const count = next.inventory.filter((o) => o !== it && o.attuned && resolveItem(lib, tables, o).needsAttunement).length;
-      if (count >= 3) events.push({ type: "blocked", reason: "that makes more than three attuned items (the usual limit)" });
+      const lim = attuneLimit(next);
+      if (count >= lim) events.push({ type: "blocked", reason: `that makes more than ${lim} attuned item${lim === 1 ? "" : "s"} (${next.attuneSlots ? "the limit your DM set" : "the usual limit"})` });
     }
     for (const [k, v] of Object.entries(patch)) {
       if (k === "qty") it.qty = Math.max(0, Math.floor(+v || 0));
@@ -7170,9 +7182,9 @@ table.ct tr.ct-read td > b { display: inline-block; }
       if (!pool.has(k)) pool.set(k, { name, sub, text, ...extra });
     };
     if (kind === "item") {
-      for (const e of lib.all("item")) put(e.name, [e.fields?.Type, e.fields?.Rarity].filter(Boolean).join(" \xB7 "), e.text || "", { entry: true });
-      for (const [map, sub] of [[tables.weapons, "Weapon"], [tables.armor, "Armour"], [tables.gear, "Gear"], [tables.tools, "Tool"]]) for (const r of map.values()) put(r.name, sub, r.text || "", { gear: true });
-    } else for (const e of lib.all(kind)) put(e.name, [e.fields?.Level != null ? `Level ${e.fields.Level}` : "", e.fields?.Category, e.source].filter(Boolean).join(" \xB7 "), e.text || "");
+      for (const e of lib.all("item")) put(e.name, [e.fields?.Type, e.fields?.Rarity, shortSource(e.source)].filter(Boolean).join(" \xB7 "), e.text || "", { entry: true });
+      for (const [map, sub] of [[tables.weapons, "Weapon"], [tables.armor, "Armour"], [tables.gear, "Gear"], [tables.tools, "Tool"]]) for (const r of map.values()) put(r.name, [sub, shortSource(r.source)].filter(Boolean).join(" \xB7 "), r.text || "", { gear: true });
+    } else for (const e of lib.all(kind)) put(e.name, [e.fields?.Level != null ? `Level ${e.fields.Level}` : "", e.fields?.Category, shortSource(e.source)].filter(Boolean).join(" \xB7 "), e.text || "");
     const guess = kind === "item" ? matchItem(lib, query, tables) : null;
     const scored = [];
     for (const x of pool.values()) {
@@ -9676,6 +9688,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
   var dateTime = (iso) => iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
   var condName = (x) => typeof x === "string" ? x : x?.name || "";
   var paras = (t) => String(t || "").split(/\n+/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join("");
+  var srcTag = (src) => src ? `<span class="srctag" title="${esc(src)}">${esc(shortSource(src))}</span>` : "";
   function toast(msg, kind = "", ms = 3500, html = false) {
     const el = document.createElement("div");
     el.className = "toast " + kind;
@@ -12502,7 +12515,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const fromItem = !slots && s.level > 0;
       return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? "" : "unprep"}${out ? " out" : ""}" data-name="${esc(fold(s.name))}"><summary>
       <button class="lv${use ? " one" : ""}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? "disabled" : ""}>${badge}</button>
-      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">\u21C4 swap</button>` : ""}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || "Item")}</span>` : esc(s.from || "")}</span></span>
+      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${srcTag(e.source)}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">\u21C4 swap</button>` : ""}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || "Item")}</span>` : esc(s.from || "")}</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ""}</span>
       <span class="rng">${esc(range || "\u2014")}${areaHtml(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
@@ -12518,7 +12531,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const range = rangeShort(f.Range), area = spellArea(e.text, f);
       return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <button class="lv add${a.all.every((o) => o.full) ? " swap" : ""}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join("|"))}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? "prepared spells are" : "cantrips are"} full: swap this in for one of yours` : a.lv ? "Add and prepare this spell" : "Learn this cantrip"}">${a.all.every((o) => o.full) ? "\u21C4" : "+"}</button>
-      <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || "") ? '<span class="tag c" title="Concentration">C</span>' : ""}${/ritual/i.test(f["Casting Time"] || "") || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ""}<span class="src">${esc(a.all.map((o) => o.cls).join(" \xB7 "))} list</span></span>
+      <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || "") ? '<span class="tag c" title="Concentration">C</span>' : ""}${/ritual/i.test(f["Casting Time"] || "") || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ""}${srcTag(e.source)}<span class="src">${esc(a.all.map((o) => o.cls).join(" \xB7 "))} list</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ""}</span>
       <span class="rng">${esc(range || "\u2014")}${areaHtml(area)}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
       <div class="body"><div class="txt rt">${renderDesc(e.text || "", descCtx())}</div></div></details>`;
@@ -13228,6 +13241,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return partyTake(el.dataset.id);
       case "importCheck":
         return importCheckDialog();
+      case "attSecret": {
+        const t = Date.now();
+        state.attTaps = (state.attTaps || []).filter((x) => t - x < 2500).concat(t);
+        if (state.attTaps.length >= 5) {
+          state.attTaps = [];
+          return attuneSlotsDialog();
+        }
+        return;
+      }
       case "defAdd":
         return defAddDialog();
       case "defDel": {
@@ -14562,6 +14584,49 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply({ character: next, events: [] });
     toast(`${next.allowedSources ? `${picked.length} book${picked.length === 1 ? "" : "s"}` : "Every book"}${next.sourcesLock ? ", locked with a password" : ""}${lost.length ? ". Things already chosen from other books are kept." : ""}`, "", 4500);
   }
+  async function attuneSlotsDialog() {
+    const c = CL(), dev = state.dm ? await Store.getMeta("booksLock") : null;
+    const locks = [c.sourcesLock, c.dmLock, dev].filter((l) => l?.hash && l?.salt);
+    if (locks.length) {
+      const pw = await askPassword("DM only", "<p>Your DM\u2019s password, please.</p>");
+      if (pw == null) return;
+      let ok3 = false;
+      for (const l of locks) if (await pwHash(pw, l.salt) === l.hash) {
+        ok3 = true;
+        break;
+      }
+      if (!ok3) {
+        toast("Wrong password", "warn");
+        return;
+      }
+    } else {
+      const pw = await askPassword("DM only: set a password", "<p>This sheet has no DM password yet. For the DM: make one now. It is asked for whenever this is changed.</p>", { confirm: true, min: 4 });
+      if (pw == null) return;
+      const salt = Math.random().toString(36).slice(2, 10);
+      const next2 = JSON.parse(JSON.stringify(CL()));
+      next2.dmLock = { salt, hash: await pwHash(pw, salt) };
+      await apply({ character: next2, events: [] });
+    }
+    const cur = attuneLimit(CL());
+    const v = await ask(
+      "Attunement slots",
+      `<p>How many magic items ${esc(CL().name)} can attune to at once. The rules say 3; some features and DM rewards change it.</p>
+    <label>Slots <input id="attN" type="number" min="0" max="20" step="1" value="${cur}" class="num" style="width:90px"></label>
+    ${CL().attuneSlots ? `<p class="small muted">Set by the DM${CL().attuneSlots.at ? ` on ${esc(CL().attuneSlots.at)}` : ""}.</p>` : ""}`,
+      [...CL().attuneSlots ? [{ label: "Back to 3", value: "reset" }] : [], { label: "Cancel", value: null }, { label: "Save", value: "ok", kind: "primary" }]
+    );
+    if (!v) return;
+    const next = JSON.parse(JSON.stringify(CL()));
+    if (v === "reset") delete next.attuneSlots;
+    else {
+      const n2 = Math.max(0, Math.min(20, Math.round(+$("#attN").value)));
+      if (!Number.isFinite(n2)) return;
+      if (n2 === 3) delete next.attuneSlots;
+      else next.attuneSlots = { n: n2, at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) };
+    }
+    await apply({ character: next, events: [] });
+    toast(`Attunement slots: ${attuneLimit(next)}`);
+  }
   async function booksPasswordDialog() {
     const cur = await Store.getMeta("booksLock");
     const others = state.chars.filter((c) => c.sourcesLock && (!cur || c.sourcesLock.hash !== cur.hash)).length;
@@ -15593,7 +15658,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const effect = r.kind === "weapon" && r.rec ? `${r.rec.damage}${r.bonus ? plus(r.bonus) : ""} ${r.rec.damageType}` : r.kind === "armor" && r.rec ? `AC ${r.rec.base + (r.bonus || 0)}${r.rec.dexCap ? " + Dex" + (Number.isFinite(r.rec.dexCap) ? ` (max ${r.rec.dexCap})` : "") : ""}` : r.kind === "shield" ? `+${(r.rec?.base || 2) + (r.bonus || 0)} AC` : potion ? `Heals ${potion}` : "\u2014";
       const sub = [r.magic?.type && type !== r.magic.type ? r.magic.type : r.rec?.category ? `${r.rec.category}${r.kind === "weapon" ? r.rec.ranged ? " ranged" : " melee" : ""}` : "", charge ? `${charge.left}/${charge.max} charges` : ""].filter(Boolean).join(" \xB7 ");
       return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? "on" : ""}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? " sel" : ""}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? "\u2713" : ""}</button>` : true ? `<button class="it-sq${it.equipped ? " on" : ""}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? "Equipped: tap to unequip" : "Tap to equip"}"></button>` : '<span class="it-sq none"></span>'}
-      <span class="nm"><b class="rar-${rar || "none"}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? " on" : ""}" title="${it.attuned ? "Attuned" : "Needs attunement"}">\u25B2</span>` : ""}</b>${it.qty > 1 ? ` <span class="num qty">\xD7 ${it.qty}</span>` : ""}<span class="sub">${esc(sub)}${it.rarity || r.magic?.rarity ? ` <span class="rar rar-${rar}">${esc(it.rarity || r.magic?.rarity)}</span>` : ""}</span></span>
+      <span class="nm"><b class="rar-${rar || "none"}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? " on" : ""}" title="${it.attuned ? "Attuned" : "Needs attunement"}">\u25B2</span>` : ""}</b>${it.qty > 1 ? ` <span class="num qty">\xD7 ${it.qty}</span>` : ""}${srcTag(r.magic?.source || r.rec?.source)}<span class="sub">${esc(sub)}${it.rarity || r.magic?.rarity ? ` <span class="rar rar-${rar}">${esc(it.rarity || r.magic?.rarity)}</span>` : ""}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
       <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join("")}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ""}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ""}
       <div class="row wrap">
@@ -15621,7 +15686,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const empty = Math.max(0, att.limit - on.length);
     const tile = (x) => `<button class="att-tile" data-act="attOpen" data-id="${esc(x.it.id)}"><b class="${rarCls(x)}">${esc(x.it.name)}</b><span>${esc(attType(x))}</span></button>`;
     const attRow = (x) => `<div class="att-row${x.it.attuned ? " on" : ""}"><button class="linkish att-n ${rarCls(x)}" data-act="attOpen" data-id="${esc(x.it.id)}">${esc(x.it.name)}</button><span class="att-t">${esc(attType(x))}${x.r.magic?.attunement && x.r.magic.attunement !== "Required" ? ` \xB7 ${esc(x.r.magic.attunement)}` : ""}</span><button class="sm att-b" data-act="itAttune" data-id="${esc(x.it.id)}" aria-pressed="${!!x.it.attuned}" ${!x.it.attuned && full ? 'disabled title="All three slots are full: end one first"' : ""}>${x.it.attuned ? "Attuned" : "Needs"}</button></div>`;
-    const attCard = !needs.length && !on.length ? "" : `<div class="att-box"><p class="att-h">Attunement - <span class="${att.over ? "warn-text" : ""}">${on.length}/${att.limit} slots used</span></p>
+    const attCard = !needs.length && !on.length ? "" : `<div class="att-box"><p class="att-h"><span data-act="attSecret">Attunement</span> - <span class="${att.over ? "warn-text" : ""}">${on.length}/${att.limit} slots used</span>${att.byDm ? ' <span class="small muted">(set by your DM)</span>' : ""}</p>
     <div class="att-tiles">${on.map(tile).join("")}${Array.from({ length: empty }, () => '<div class="att-tile empty">Empty slot</div>').join("")}</div>
     <p class="att-h sub">Requires attunement</p>${needs.map(attRow).join("")}
     <p class="small muted">Attuning takes a Short Rest focused on the item. Three items at most.</p></div>`;
@@ -15830,7 +15895,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return hit;
     };
     const descOf = (x) => renderDesc(x.entry ? x.entry.text || "" : x.rec.text || [x.rec.properties?.join(", "), x.rec.mastery ? "Mastery: " + x.rec.mastery : "", x.rec.strength ? "Strength " + x.rec.strength : "", x.rec.stealthDisadvantage ? "Stealth Disadvantage" : ""].filter(Boolean).join(" \xB7 "));
-    const html = () => `<p class="small muted ai-count">${current.length} item${current.length === 1 ? "" : "s"}${q ? ` for \u201C${esc(q)}\u201D` : " (magic items first: rarest, then A-Z)"}</p>` + current.map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}</span></span><span class="info" aria-hidden="true">i</span></summary>
+    const html = () => `<p class="small muted ai-count">${current.length} item${current.length === 1 ? "" : "s"}${q ? ` for \u201C${esc(q)}\u201D` : " (magic items first: rarest, then A-Z)"}</p>` + current.map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}${srcTag(x.entry?.source || x.rec?.source)}</span></span><span class="info" aria-hidden="true">i</span></summary>
       <div class="txt rt" data-desc="${i}"></div>
       <div class="row"><label class="small">Qty <input type="number" min="1" value="${x.rec?.kind === "ammunition" ? x.rec.amount || 1 : 1}" data-qty="${i}" style="width:70px"></label><button type="button" class="primary" data-addit="${i}">Add</button>${x.rec?.cost && !opts.party ? `<button type="button" data-buy="${i}">Buy (${esc(gpText(x.rec.cost * (x.rec.kind === "ammunition" ? x.rec.amount || 1 : 1)))})</button>` : ""}</div></details>`).join("") || '<p class="muted">No matches.</p>';
     const cats = [["all", "All"], ["weapon", "Weapons"], ["armor", "Armour"], ["gear", "Gear"], ["tool", "Tools"], ["magic", "Magic items"]];
@@ -18438,7 +18503,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 71;
+  var BUILD = 72;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

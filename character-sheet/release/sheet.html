@@ -3834,6 +3834,23 @@ table.ct tr.ct-read td > b { display: inline-block; }
   var comps = (s) => String(s || "").split(/\s*,\s*/).map((x) => x.trim().charAt(0).toUpperCase()).filter((x) => /[VSM]/.test(x)).join(" ");
   var keyOf = (kind, name) => `${kind}:${fold(name).replace(/[^a-z0-9]+/g, "-")}`;
   var cleanName = (n2) => String(n2 || "").replace(/\s*\((?:!|\d+|[^)]*uses?[^)]*)\)\s*$/i, "").trim();
+  function rarityRank(c, lib, it) {
+    if (!it) return 0;
+    const e = resolve(c, lib, "item", it.entry || it.name).entry;
+    let r = String(e?.fields?.Rarity || it.rarity || "");
+    const byBonus = r.split(/\s*,\s*(?:or\s+)?|\s+or\s+/).find((x) => it.bonus && new RegExp(`\\(\\+${it.bonus}\\)`).test(x));
+    if (byBonus) r = byBonus;
+    if (/varies/i.test(r) && e?.text) {
+      const row = String(e.text).split("\n").find((l) => fold(l).includes(fold(it.name)));
+      if (row) r = row.replace(new RegExp(it.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), "");
+    }
+    if (!e && it.bonus && !it.rarity) return { 1: 2, 2: 3, 3: 4 }[+it.bonus] || 0;
+    const order = [["artifact", 6], ["legendary", 5], ["very rare", 4], ["rare", 3], ["uncommon", 2], ["common", 1]];
+    const f = fold(r);
+    for (const [k, v] of order) if (f.startsWith(k)) return v;
+    for (const [k, v] of order) if (new RegExp(`\\b${k}\\b`).test(f)) return v;
+    return 0;
+  }
   function trackerFor(trackers, name) {
     const n2 = fold(cleanName(name));
     if (n2.length < 3) return null;
@@ -4024,7 +4041,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
       effects: [{ dice: a.damage, type: a.damageType + (a.gripChoice ? a.grip === "two" ? " (two hands)" : " (one hand)" : ""), attackKey: a.key }, ...a.key === "unarmed" ? [] : extraWeaponDice(c, d)],
       comp: "",
       text: [a.properties.join(", "), a.mastery ? `Mastery: ${a.mastery}` : "", ...a.notes].filter(Boolean).join("\n"),
-      attackKey: a.key
+      attackKey: a.key,
+      rarity: rarityRank(c, lib, (c.inventory || []).find((it) => it.id === a.key))
     });
     const spellList = characterSpells(c, lib);
     for (const s of spellList) {
@@ -4083,10 +4101,10 @@ table.ct tr.ct-read td > b { display: inline-block; }
       if (weaponIds.has(it.id)) continue;
       const e = it.ref ? resolve(c, lib, "item", it.ref.name || it.name).entry : resolve(c, lib, "item", it.name).entry;
       const text = [e?.text, it.notes].filter(Boolean).join("\n");
-      const tr = trackerFor(d.trackers, it.name);
+      const tr = it.chargesKey && d.trackers.find((t) => t.key === it.chargesKey && t.active) || trackerFor(d.trackers.filter((t) => !t.item || t.item === it.id), it.name);
       const eco = economyOf(text);
       if (!tr && !(eco && (it.equipped || it.attuned))) continue;
-      add({ key: keyOf("i", it.name), kind: "item", tag: "Item", name: it.name, group: eco || "action", range: "", hit: null, effects: [], comp: "", text, tracker: tr, itemId: it.id });
+      add({ key: keyOf("i", it.name), kind: "item", tag: "Item", name: it.name, group: eco || "action", range: "", hit: null, effects: [], comp: "", text, tracker: tr, itemId: it.id, rarity: rarityRank(c, lib, it) });
     }
     for (const a of prefs.custom || []) add({
       key: a.key,
@@ -5519,6 +5537,78 @@ table.ct tr.ct-read td > b { display: inline-block; }
     const r = resolveItem(lib, equipmentTables(lib), it);
     const m = /regains? (\d+d\d+(?:\s*\+\s*\d+)?) Hit Points/i.exec(r.text || "");
     return m ? m[1].replace(/\s+/g, "") : null;
+  }
+  var wordsRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  function matchItem(lib, name, tables = equipmentTables(lib)) {
+    const n2 = String(name || "").trim();
+    if (!n2 || !lib) return null;
+    const e = lib.find("item", n2);
+    if (e) return { entry: e.name, how: "name" };
+    const plain = n2.replace(/\s*\([^)]*\)\s*$/, "").trim(), inner = (/\(([^)]+)\)\s*$/.exec(n2) || [])[1];
+    const m0 = mundane(tables, n2) || (plain !== n2 ? mundane(tables, plain) : null);
+    if (m0) return { base: m0.name, how: "gear" };
+    if (inner) {
+      const w = tables.weapons.get(fold(inner)) || tables.armor.get(fold(inner)) || mundane(tables, inner);
+      const pe = lib.find("item", plain);
+      if (pe) return { entry: pe.name, ...w ? { base: w.name } : {}, how: "name" };
+      if (w) return { base: w.name, how: "base" };
+    }
+    const kinds = [...tables.weapons.values(), ...tables.armor.values()].sort((a, b) => b.name.length - a.name.length);
+    const k = kinds.find((w) => new RegExp(`\\b${wordsRe(w.name)}$`, "i").test(plain));
+    if (k) {
+      const pre = fold(plain.slice(0, plain.length - k.name.length).replace(/[,\s]+$/, ""));
+      if (pre.length >= 3) {
+        const hits = [...new Map(lib.all("item").filter((x) => fold(x.name).startsWith(pre + " ") || fold(x.name) === pre).filter((x) => {
+          const t = fold(x.fields?.Type || x.fields?.["Item Type"] || "");
+          return t.includes(fold(k.name)) || /\bany\b/.test(t);
+        }).map((x) => [fold(x.name), x])).values()];
+        if (hits.length === 1) return { entry: hits[0].name, base: k.name, how: "variant" };
+      }
+    }
+    if (plain.length >= 8) {
+      const re = new RegExp(`(^|[^\\w])${wordsRe(plain)}([^\\w]|$)`, "i");
+      const hits = [...new Map(lib.all("item").filter((x) => re.test(x.text || "") || (x.sections || []).some((s) => re.test(JSON.stringify(s)))).map((x) => [x.name, x])).values()];
+      if (hits.length === 1) return { entry: hits[0].name, how: "text" };
+    }
+    return null;
+  }
+  function relinkToLibrary(c, lib) {
+    if (!c || !lib) return { character: c, matched: [] };
+    const tables = equipmentTables(lib);
+    const next = JSON.parse(JSON.stringify(c)), matched = [];
+    for (const it of next.inventory || []) {
+      if (!it.custom) continue;
+      const m = matchItem(lib, it.name, tables);
+      if (!m) continue;
+      delete it.custom;
+      if (m.entry && m.entry !== it.name) it.entry = m.entry;
+      if (m.base && fold(m.base) !== fold(it.name)) it.base = m.base;
+      matched.push(`${it.name}${m.entry && m.entry !== it.name ? ` \u2192 ${m.entry}` : m.base && fold(m.base) !== fold(it.name) ? ` \u2192 ${m.base}` : ""}${m.entry && m.base ? ` (${m.base})` : ""}`);
+      if (!it.chargesKey) {
+        const tr = chargesTracker(it, resolveItem(lib, tables, it).magic);
+        if (tr) {
+          next.trackers = [...next.trackers || [], tr];
+          it.chargesKey = tr.key;
+        }
+      }
+    }
+    for (const s of next.spells || []) {
+      if (!s.data) continue;
+      const e = lib.find("spell", s.name);
+      if (!e) continue;
+      delete s.data;
+      if (e.name !== s.name) s.name = e.name;
+      matched.push(`${s.name} (spell)`);
+    }
+    const bg = c.legacy?.from === "ddb" && !c.background ? String(c.legacy.fields?.BACKGROUND || "").trim() : "";
+    const bge = bg ? lib.find("background", bg) : null;
+    if (bge) {
+      next.background = bge.name;
+      matched.push(`${bge.name} (background)`);
+    }
+    if (!matched.length) return { character: c, matched };
+    if (next.importCheck?.items) next.importCheck.items.push({ text: `Matched to your database when the library updated: ${matched.join(", ")}. Check each is the right one.`, done: false });
+    return { character: next, matched };
   }
 
   // lib/levelup.js
@@ -8884,8 +8974,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
     for (const m of featSec.matchAll(/^\s*\*\s*([^•\n]+?)\s*(?:•|$)/gm)) {
       if (/^attunement$/i.test(m[1].trim())) continue;
       const e = find("feat", m[1].trim());
-      if (e || !lib) c.feats.push({ name: e ? e.name : m[1].trim() });
-      else notes.push(`Feat ${m[1].trim()} isn't in your database.`);
+      c.feats.push({ name: e ? e.name : m[1].trim() });
+      if (!e && lib) notes.push(`Feat ${m[1].trim()} isn't in your database: kept by name, and used as soon as the DM adds it.`);
     }
     for (const p of picked) {
       const e = find("feat", p);
@@ -8919,17 +9009,18 @@ table.ct tr.ct-read td > b { display: inline-block; }
         byName.get(key2).qty += qty;
         continue;
       }
-      const inDb = find("item", name);
-      const base = tables ? mundane(tables, name.replace(/,?\s*\+\d+$/, "").replace(/^.*\((.+)\)$/, "$1")) || null : null;
+      const plusless = name.replace(/,?\s*\+\d+\s*$/, "");
+      const mt = lib ? matchItem(lib, name, tables) || (plusless !== name ? matchItem(lib, plusless, tables) : null) : null;
       const it = { id: "ddb-" + i, name, qty, equipped: attuned.has(key2) || weapons.has(key2), attuned: attuned.has(key2) };
-      if (inDb && inDb.name !== name) it.entry = inDb.name;
-      if (base && fold(base.name) !== key2) it.base = base.name;
+      if (mt?.entry && mt.entry !== name) it.entry = mt.entry;
+      if (mt?.base && fold(mt.base) !== key2) it.base = mt.base;
+      const baseRec = mt?.base && tables ? mundane(tables, mt.base) : null;
       const plus2 = /,?\s*\+(\d)\s*$/.exec(name);
-      if (plus2 && base && ["weapon", "armor", "shield"].includes(base.kind)) it.bonus = +plus2[1];
-      if (!inDb && !base) {
+      if (plus2 && baseRec && ["weapon", "armor", "shield"].includes(baseRec.kind)) it.bonus = +plus2[1];
+      if (!mt) {
         it.custom = true;
         if (w) it.weight = w / qty;
-      }
+      } else if (mt.how === "variant" || mt.how === "text") notes.push(`${name}: matched to ${mt.entry}${mt.base ? ` on a ${mt.base}` : ""}. Check that's right.`);
       byName.set(key2, it);
     }
     c.inventory = [...byName.values()];
@@ -9460,6 +9551,24 @@ table.ct tr.ct-read td > b { display: inline-block; }
       dlg.showModal();
       if (onOpen) onOpen(fresh);
     });
+  }
+  async function relinkAll({ quiet = false } = {}) {
+    if (!state.lib) return;
+    const got = [];
+    for (let k = 0; k < state.chars.length; k++) {
+      const ch = state.chars[k];
+      const r = relinkToLibrary(ch, state.lib);
+      if (!r.matched.length) continue;
+      r.character.savedAt = await Store.saveCharacter(r.character);
+      state.chars[k] = r.character;
+      if (state.char?.id === ch.id) {
+        state.char = r.character;
+        D = derive(state.char, state.lib);
+      }
+      got.push(`${ch.name}: ${r.matched.join(", ")}`);
+    }
+    if (got.length && !quiet) toast(`Matched to the library: ${esc(got.join(" \xB7 "))}. See Import check.`, "", 8e3, true);
+    if (got.length) scheduleSync();
   }
   async function persist({ keepTime = false } = {}) {
     state.savedAt = await Store.saveCharacter(state.char, { keepTime });
@@ -11418,7 +11527,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function sortActs(list) {
     const ko = { weapon: 0, item: 1, spell: 2, feature: 3 };
     const lvl = (r) => r.tag === "Cantrip" ? 0 : parseInt(r.tag, 10) || 0;
-    return [...list].sort((x, y) => y.starred - x.starred || (ko[kindOf(x)] ?? 4) - (ko[kindOf(y)] ?? 4) || (kindOf(x) === "spell" ? lvl(x) - lvl(y) : 0) || x.name.localeCompare(y.name));
+    return [...list].sort((x, y) => y.starred - x.starred || (ko[kindOf(x)] ?? 4) - (ko[kindOf(y)] ?? 4) || (kindOf(x) === "spell" ? lvl(x) - lvl(y) : 0) || (y.rarity || 0) - (x.rarity || 0) || x.name.localeCompare(y.name));
   }
   var tbBtn = (act, icon, label, on = false, extra = "") => `<button type="button" class="tb${on ? " on" : ""}" data-act="${act}" ${extra}><span class="tb-i">${icon}</span><span class="tb-l">${label}</span></button>`;
   function actionsHtml() {
@@ -15358,14 +15467,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (want("armor")) for (const a of tables.armor.values()) out.push({ k: "armor", name: a.name, sub: `${a.category} \xB7 AC ${a.base}${a.dexCap ? " + Dex" : ""} \xB7 ${gpText(a.cost)}`, rec: a });
       if (want("gear")) for (const g of tables.gear.values()) out.push({ k: "gear", name: g.name, sub: [lb(g.weight), gpText(g.cost)].filter(Boolean).join(" \xB7 "), rec: g });
       if (want("tool")) for (const t of tables.tools.values()) out.push({ k: "tool", name: t.name, sub: [t.group || "", lb(t.weight), gpText(t.cost)].filter(Boolean).join(" \xB7 "), rec: t });
+      const magic = [];
       if (want("magic")) for (const e of dedupe(lib.all("item").filter(allowed))) {
         const m = magicInfo(e);
-        out.push({ k: "magic", name: e.name, sub: `${m.type} \xB7 ${m.rarity}${m.attunement ? " \xB7 attunement" : ""}`, entry: e });
+        magic.push({ k: "magic", name: e.name, sub: `${m.type} \xB7 ${m.rarity}${m.attunement ? " \xB7 attunement" : ""}`, entry: e, rank: rarityRank(CL(), lib, { name: e.name }) });
       }
-      return out.filter((x) => !q || fold(x.name).includes(fold(q))).slice(0, 120);
+      magic.sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name));
+      const all = [...magic, ...out];
+      const hit = all.filter((x) => !q || fold(x.name).includes(fold(q)));
+      if (q.trim().length >= 4) {
+        for (const x of magic) if (!hit.includes(x) && fold(x.entry.text || "").includes(fold(q.trim()))) hit.push({ ...x, sub: `${x.sub} \xB7 mentions \u201C${q.trim()}\u201D` });
+      }
+      return hit;
     };
-    const html = () => pool().map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}</span></span><span class="info" aria-hidden="true">i</span></summary>
-      <div class="txt rt">${renderDesc(x.entry ? x.entry.text || "" : x.rec.text || [x.rec.properties?.join(", "), x.rec.mastery ? "Mastery: " + x.rec.mastery : "", x.rec.strength ? "Strength " + x.rec.strength : "", x.rec.stealthDisadvantage ? "Stealth Disadvantage" : ""].filter(Boolean).join(" \xB7 "))}</div>
+    const descOf = (x) => renderDesc(x.entry ? x.entry.text || "" : x.rec.text || [x.rec.properties?.join(", "), x.rec.mastery ? "Mastery: " + x.rec.mastery : "", x.rec.strength ? "Strength " + x.rec.strength : "", x.rec.stealthDisadvantage ? "Stealth Disadvantage" : ""].filter(Boolean).join(" \xB7 "));
+    const html = () => `<p class="small muted ai-count">${current.length} item${current.length === 1 ? "" : "s"}${q ? ` for \u201C${esc(q)}\u201D` : " (magic items first: rarest, then A-Z)"}</p>` + current.map((x, i) => `<details class="opt"><summary><span><b>${esc(x.name)}</b> <span class="muted small" style="display:block">${esc(x.sub)}</span></span><span class="info" aria-hidden="true">i</span></summary>
+      <div class="txt rt" data-desc="${i}"></div>
       <div class="row"><label class="small">Qty <input type="number" min="1" value="${x.rec?.kind === "ammunition" ? x.rec.amount || 1 : 1}" data-qty="${i}" style="width:70px"></label><button type="button" class="primary" data-addit="${i}">Add</button>${x.rec?.cost && !opts.party ? `<button type="button" data-buy="${i}">Buy (${esc(gpText(x.rec.cost * (x.rec.kind === "ammunition" ? x.rec.amount || 1 : 1)))})</button>` : ""}</div></details>`).join("") || '<p class="muted">No matches.</p>';
     const cats = [["all", "All"], ["weapon", "Weapons"], ["armor", "Armour"], ["gear", "Gear"], ["tool", "Tools"], ["magic", "Magic items"]];
     let current = [];
@@ -15380,6 +15497,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             current = pool();
             body.querySelector("#aiList").innerHTML = html();
           };
+          body.addEventListener("toggle", (e) => {
+            const d = e.target;
+            if (!d.open) return;
+            const t = d.querySelector("[data-desc]");
+            if (t && !t.innerHTML) t.innerHTML = descOf(current[+t.dataset.desc]);
+          }, true);
           redraw();
           body.querySelector("#aiQ").addEventListener("input", (e) => {
             q = e.target.value;
@@ -16208,6 +16331,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         await Store.setMeta("library", { entries, info });
         state.lib = createLibrary({ entries });
         state.libInfo = info;
+        await relinkAll();
         added += n2;
         if (n2) toast(`Library updated by your DM: ${n2} new entries`, "", 5e3);
       }
@@ -16847,6 +16971,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         await Store.setMeta("library", { entries, info });
         state.lib = createLibrary({ entries });
         state.libInfo = info;
+        await relinkAll();
         if (got.rulings) {
           const g = cleanRulings(got.rulings);
           state.rulings = state.dm ? { flags: { ...g.flags, ...state.rulings.flags }, modes: { ...g.modes, ...state.rulings.modes } } : g;
@@ -17484,6 +17609,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       await Store.setMeta("library", { entries: lib.entries, info });
       state.lib = createLibrary(lib);
       state.libInfo = info;
+      await relinkAll();
       toast(`Library loaded: ${lib.entries.length} entries`);
       render();
       if (state.dm && state.sync?.token && await ask("Publish to players?", "<p>Put this library in GitHub (encrypted) so players can download it from their Menu (their sheets tell them it\u2019s there)?</p>", [{ label: "Not now", value: false }, { label: "Publish", value: true, kind: "primary" }])) await publishSharedLibrary();
@@ -17515,6 +17641,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await Store.setMeta("library", { entries, info });
     state.lib = createLibrary({ entries });
     state.libInfo = info;
+    await relinkAll();
     if (file.rulings && !state.dm) {
       state.rulings = cleanRulings(file.rulings);
       await Store.setMeta("rulings", state.rulings);
@@ -17724,6 +17851,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const last = await Store.getMeta("lastChar");
     state.char = state.chars.find((c) => c.id === last) || state.chars[0] || null;
     state.savedAt = state.char?.savedAt || null;
+    if (state.lib && state.char) D = derive(state.char, state.lib);
+    await relinkAll();
     applyTopBar();
     document.addEventListener("click", onClick);
     document.addEventListener("keydown", (e) => {
@@ -17962,7 +18091,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 69;
+  var BUILD = 70;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

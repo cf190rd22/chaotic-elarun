@@ -52,3 +52,14 @@ test('remove any feat: a level feat goes with its increases and the choice opens
   assert.equal(o.reopened, null);
   assert.equal(o.character.feats.length, 0);
 });
+
+import { unreadChoices } from '../lib/levelup.js';
+test('a choice the sheet can’t read is flagged to check; uses and targets are not', () => {
+  assert.equal(unreadChoices('Choose two level 3 spells in your spellbook as your signature spells.').length, 1);
+  assert.equal(unreadChoices('You know Thieves’ Cant and one other language of your choice.').length, 1);
+  for (const t of ['Each Undead of your choice within 30 feet of you must make a Wisdom saving throw.',
+    'The transformation ends early if you choose to end it (no action required).',
+    'The extra damage is Necrotic or Radiant; you choose the type each time you deal the damage.',
+    'Whenever you finish a Long Rest, choose one of the following options.',
+    'Immediately after you cast a Sorcerer spell, you can create an effect of your choice from the table.']) assert.equal(unreadChoices(t).length, 0, t);
+});

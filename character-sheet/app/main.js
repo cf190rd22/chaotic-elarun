@@ -3504,7 +3504,7 @@ async function resolvePending(id) {
     ? [...(state.flowCanBack ? [{ label: '◀ Back', value: 'back' }] : []), { label: 'Stop for now', value: 'stop' }, { label: 'Skip', value: 'later' }]
     : [{ label: 'Stop for now', value: 'stop' }, { label: 'Later', value: 'later' }];
   const run = { subclass: chooseSubclassDialog, feat: chooseFeatDialog, expertise: chooseSkillsDialog, skills: chooseSkillsDialog, choice: chooseOptionsDialog, spells: chooseSpellsDialog,
-    tools: chooseToolsDialog, spellpick: pickSpellsDialog, castability: castAbilityDialog, equipment: startingEquipmentDialog,
+    confirm: confirmDialog, tools: chooseToolsDialog, spellpick: pickSpellsDialog, castability: castAbilityDialog, equipment: startingEquipmentDialog,
     class0: async () => { const before = CL().levels.length; const r = await levelUpDialog({ inFlow: true }); if (r === 'back') return 'back'; return CL().levels.length > before ? 'done' : 'later'; },
     background: chooseBackgroundDialog, species: chooseSpeciesDialog, abilities: (q) => abilitiesDialog(q), languages: languagesDialog }[p.kind];
   return run ? run(p, about, later, pendingGroup(p)) : 'later';
@@ -3655,7 +3655,7 @@ async function abilityIncreaseDialog(e, rule) {
 
 async function chooseSkillsDialog(p, about, later) {
   const expertise = p.kind === 'expertise';
-  const all = (expertise ? Object.entries(D.skills).filter(([, s]) => s.prof >= 1).map(([n]) => n) : [...(p.from || Object.keys(SKILLS))]).sort((a, b) => a.localeCompare(b));
+  const all = (expertise ? Object.entries(D.skills).filter(([, s]) => s.prof >= 1).map(([n]) => n).filter((n) => !p.from || p.from.includes(n)) : [...(p.from || Object.keys(SKILLS))]).sort((a, b) => a.localeCompare(b));
   // Observant, Keen Mind: a skill you already have can still be picked, for Expertise.
   const taken = (n) => (expertise || p.expertIfHave ? D.skills[n]?.prof === 2 : !!D.skills[n]?.prof);
   const skills = all.filter((n) => !taken(n));
@@ -5324,6 +5324,20 @@ async function languagesDialog(p, about, later) {
   return 'done';
 }
 
+/** A choice in a feature that the sheet couldn't read for certain: the player checks it and records it by hand. */
+async function confirmDialog(p, about, later) {
+  const where = /spell|cantrip|arcanum/i.test((p.sentences || []).join(' ')) ? 'Add spells on the Spells page (+ Add spell).'
+    : /language/i.test((p.sentences || []).join(' ')) ? 'Add languages in Senses and proficiencies (✎ Edit).'
+    : /skill|proficien|expertise/i.test((p.sentences || []).join(' ')) ? 'Set skills in Senses and proficiencies (✎ Edit), or tap a skill’s circle.'
+    : 'If it changes your numbers, note it on the feature or add a mode.';
+  const html = `<p>This looks like a choice you make when you gain <b>${esc(p.feature)}</b>, but the sheet can’t read it for certain, so it doesn’t ask or apply anything for it:</p>
+    <ul class="changes small">${(p.sentences || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    <p class="small">If it is a choice, make it and record it yourself. ${esc(where)} If it isn’t (it’s chosen each time you use it, for example), just tap Checked.</p>${about}`;
+  const v = await ask(p.title, html, [...later, { label: 'Checked', value: 'ok', kind: 'primary' }]);
+  if (v !== 'ok') return v || 'later';
+  await apply({ character: L.completePending(CL(), p.id).character });
+  return 'done';
+}
 async function chooseToolsDialog(p, about, later, g = [p]) {
   const have = new Set((CL().proficiencies?.tools || []).map((x) => fold(x)));
   const groups = toolGroups(p.what);

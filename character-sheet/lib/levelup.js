@@ -467,23 +467,41 @@ const NOT_TRACKER = /^(magic items|rage damage|sneak attack|martial arts|unarmor
 export function skillChoices(text, classSkills = () => null) {
   const out = [];
   for (const s of String(text || '').split(/(?<=[.!?])\s+|\n/)) {
-    if (!/proficiency/i.test(s) || !/of your choice/i.test(s) || /DM[’']s choice/i.test(s)) continue;
+    if (!/proficien/i.test(s) || !/of your choice/i.test(s) || /DM[’']s choice/i.test(s) || /expertise/i.test(s)) continue;
     if (/^\s*(whenever|each time|when you|while)/i.test(s)) continue;
     // Only if you already have a skill ("you instead gain…", "or if you already have it"): not a free choice.
     if (/\binstead\b|if you already have/i.test(s)) continue;
-    const m = /\b(one|two|three)\s+(?:of the following\s+)?skills?\b/i.exec(s);
+    const m = /\b(one|two|three|another)\s+(?:other\s+)?(?:of the following\s+|of these\s+)?skills?\b/i.exec(s);
     if (!m) continue;
     const after = s.slice(m.index);
     const listed = /:\s*(.+)$/.exec(after);
     let from = listed ? Object.keys(SKILLS).filter((k) => new RegExp('\\b' + k + '\\b', 'i').test(listed[1])) : [];
     if (!from.length) {
-      const cm = /skills available to (\w+?)s? at level 1|from the (\w+?)[’']s? skill list/i.exec(after);
-      from = (cm && classSkills(cm[1] || cm[2])) || Object.keys(SKILLS);
+      const cm = /skills? available to (\w+?)s? at level 1|skill list available to (\w+?)s? at level 1|from the (\w+?)[’']s? skill list/i.exec(after);
+      from = (cm && classSkills(cm[1] || cm[2] || cm[3])) || Object.keys(SKILLS);
     }
     // "the Arcana skill or one skill of your choice", "the Performance skill, or if you already have it, …"
     const named = /proficiency in the ([A-Z][a-z]+(?: [A-Z][a-z]+)?) skill/.exec(s.slice(0, m.index));
     if (named && SKILLS[named[1]] && !from.includes(named[1])) from = [named[1], ...from];
     out.push({ count: num(m[1]) || 1, from, sentence: s.trim() });
+  }
+  return out;
+}
+
+/**
+ * Sentences that look like a choice made once (when you gain the feature) that the sheet couldn't read into a
+ * question: flagged for the player to check against the text. Not choices made each time you use something, nor
+ * targets ("a creature of your choice").
+ */
+export function unreadChoices(text) {
+  const out = [];
+  for (const s of String(text || '').split(/(?<=[.!?])\s+|\n/)) {
+    if (!/\bof your choice\b|^\s*(?:additionally,\s*|in addition,\s*)?choose (?:one|two|three|a|an)\b/i.test(s)) continue;
+    if (/\byou can\b|choose a number|look like|\bchoose to\b|\beach time\b|\bwhenever\b|when you use|until you|finish(?:es)? a (?:short|long) rest|\bwithin\b|e\.g\.|appearance|\bsquare\b/i.test(s)) continue;
+    if (/^\s*(?:when(?:ever)?|each time|as (?:a|an|part of)|while|if|once|until|after|before|on your turn|you can|as a bonus action|as a magic action|as an action|as a reaction)\b/i.test(s)) continue;
+    if (/\b(creature|creatures|target|targets|ally|allies|enemy|enemies|point within|space|object|willing|you can see|that you can)\b/i.test(s)) continue;
+    if (/\b(?:when|whenever|each time)\b[^,]*,/i.test(s) && /\b(?:when|whenever|each time)\b/i.test(s.split(',')[0])) continue;
+    out.push(s.trim());
   }
   return out;
 }
@@ -506,7 +524,7 @@ export function choicesForLevel(c, lib, i, before, after) {
       out.push({ ...base, kind: 'feat', title: 'Ability Score Improvement or a feat', feature: f.name, text: f.text, suggest: 'Ability Score Improvement', categories: ['General Feat', 'Origin Feat'] });
     } else if (n === 'epic boon') {
       out.push({ ...base, kind: 'feat', title: 'Epic Boon or a feat', feature: f.name, text: f.text, categories: ['Epic Boon Feat', 'General Feat', 'Origin Feat'] });
-    } else if (n === 'fighting style' || /fighting style feat/i.test(f.text) && /gain a fighting style feat/i.test(f.text)) {
+    } else if (n === 'fighting style' || /fighting style feat/i.test(f.text) && /gain (?:a|another) fighting style feat/i.test(f.text)) {
       out.push({ ...base, kind: 'feat', title: 'Fighting Style', feature: f.name, text: f.text, categories: ['Fighting Style Feat'] });
     } else if (n === 'expertise' || /^you gain expertise in/i.test(f.text)) {
       const m = /expertise in\s+(\w+)/i.exec(f.text);
@@ -592,6 +610,21 @@ export function choicesForLevel(c, lib, i, before, after) {
     for (const sc of skillChoices(f.text, classSkills)) {
       out.push({ ...base, kind: 'skills', featureSkill: true, title: `${f.name}: ${sc.count} skill${sc.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, count: sc.count, from: sc.from });
     }
+  }
+  // Expertise in one skill from a list, or one you're proficient in (Scholar, Deft Explorer).
+  for (const f of feats) {
+    if (out.some((p) => p.feature === f.name) || !/expertise/i.test(f.text || '')) continue;
+    const m = /choose (one|two) (?:of the following skills in which you have proficiency|of your skill proficiencies (?:with which|in which) you lack Expertise)(?::\s*([^.]+))?/i.exec(f.text || '');
+    if (!m) continue;
+    const from = m[2] ? Object.keys(SKILLS).filter((k) => new RegExp('\\b' + k + '\\b', 'i').test(m[2])) : null;
+    out.push({ ...base, kind: 'expertise', title: `${f.name}: Expertise`, feature: f.name, text: f.text, count: num(m[1]) || 1, ...(from?.length ? { from } : {}) });
+  }
+  // A choice the sheet couldn't read: asked to check, rather than left out without a word.
+  for (const f of feats) {
+    if (out.some((p) => p.feature === f.name)) continue;
+    if (/ subclass$/.test(bare(f.name)) || /^(ability score improvement|epic boon|fighting style|expertise|spellcasting|pact magic)$/.test(bare(f.name))) continue;
+    const unread = unreadChoices(f.text);
+    if (unread.length) out.push({ ...base, kind: 'confirm', title: `${f.name}: check your choice`, feature: f.name, text: f.text, sentences: unread });
   }
   return out.map((p) => ({ id: newId(), ...p }));
 }

@@ -462,6 +462,7 @@ const detailMode = () => { try { return localStorage.getItem('elarun.sheet.detai
 const sideOn = () => detailMode() === 'side' && isWider() && !hiddenCols().has('trackers');
 const detailOn = () => detailMode() === 'page' || sideOn();
 function openSide(side) {
+  if (!state.fromSearch) state.searchBack = null;   // opened from the sheet, not from search: no Back
   if (!detailOn()) return false;
   state.side = side; renderSide();
   const slot = sideOn() && $('#sideSlot');
@@ -542,7 +543,7 @@ function oaHtml(t) {
   const vs = +t.oaVs || 0;
   return `<div class="dk-sec dk-oa"><div class="dk-l">Opportunity attacks</div>
     <div class="oa-seg"><button type="button" class="oa-b${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="You made an opportunity attack: it uses your Reaction">${t.oaMade ? '✓ ' : ''}By me</button><button type="button" class="oa-b${vs ? ' on' : ''}" data-act="oaVs" aria-pressed="${!!vs}" title="Someone made an opportunity attack against you this turn">${vs ? '✓ ' : ''}Against me</button></div>
-    ${rel.length ? `<div class="dk-oarel"><span class="small muted">Yours that matter:</span>${rel.map((r) => `<button type="button" class="cchip" data-act="aInfo" data-key="${esc(r.key)}" title="Mentions opportunity attacks: tap for the details">${esc(r.name)}</button>`).join('')}</div>` : ''}</div>`;
+</div>`;
 }
 function battleDockHtml() {
   const c = CL(), p = c.play || {}, t = p.turn || {}, min = lsGet('dockMin', false);
@@ -573,19 +574,41 @@ function battleDockHtml() {
   const pinnedTr = new Set((c.battlePins || []).map((k) => rowsNow.find((r) => bKey(r) === k || r.key === k)?.tracker?.key).filter(Boolean));
   const trs = D.trackers.filter((x) => x.active && x.max > 0 && !pinnedTr.has(x.key));
   const trRow = trs.length ? `<div class="dk-sec dk-trs"><div class="dk-l">Trackers</div>${trs.map((x) => `<span class="dk-tr${x.left ? '' : ' out'}"><button type="button" class="dk-trn" data-act="tInfo" data-key="${esc(x.key)}" title="What it is and when it comes back">${esc(trackerName(x.label))}</button><b class="num">${x.left}/${x.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(x.key)}" data-d="1" ${x.left ? '' : 'disabled'} aria-label="Use one ${esc(trackerName(x.label))}">Use</button></span>`).join('')}</div>` : '';
-  const pins = (c.battlePins || []).map((k) => rowsNow.find((r) => bKey(r) === k || r.key === k) || (k.startsWith('it:') && (() => { const it = (c.inventory || []).find((x) => `it:${x.id}` === k); return it ? { item: it, name: it.name } : null; })())).filter(Boolean);
-  const pinRow = `<div class="dk-sec dk-pins"><div class="dk-l">For battle</div>${pins.length ? pins.map((r) => r.item ? `<span class="dk-tr"><button type="button" class="dk-trn" data-act="attOpen" data-id="${esc(r.item.id)}" title="Details">${esc(r.name)}</button></span>` : `<span class="dk-tr"><button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Details">${esc(r.name)}</button>${r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? '' : 'disabled'}>Use</button>` : r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : r.mode ? `<button type="button" class="dk-tru${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'ON' : 'On'}</button>` : ''}</span>`).join('') : '<span class="small muted">Open an item, feature or spell and tap ⚔ Add to battle box.</span>'}</div>`;
-  return `${head}<div class="dk-ticks">${ticks}</div>
+  const pins = (c.battlePins || []).map((k) => rowsNow.find((r) => bKey(r) === k || r.key === k) || (k.startsWith('it:') && (() => { const it = (c.inventory || []).find((x) => `it:${x.id}` === k); return it ? { item: it, name: it.name } : null; })()) || (k.startsWith('ft:') && (() => { const f = (D.features || []).find((x) => `ft:${fold(x.name || '')}` === k); return f ? { feat: f, name: f.name } : null; })())).filter(Boolean);
+  const pinRow = `<div class="dk-sec dk-pins"><div class="dk-l dk-lrow"><span class="grow">For battle</span><button type="button" class="sm" data-act="battleConnect">+ Connect</button></div>${pins.length ? pins.map((r) => r.feat ? `<span class="dk-tr"><button type="button" class="dk-trn" data-act="searchFeat" data-name="${esc(r.name)}" title="Details">${esc(r.name)}</button></span>` : r.item ? `<span class="dk-tr"><button type="button" class="dk-trn" data-act="attOpen" data-id="${esc(r.item.id)}" title="Details">${esc(r.name)}</button></span>` : `<span class="dk-tr"><button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Details">${esc(r.name)}</button>${r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? '' : 'disabled'}>Use</button>` : r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : r.mode ? `<button type="button" class="dk-tru${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'ON' : 'On'}</button>` : ''}</span>`).join('') : '<span class="small muted">Tap + Connect to pick items, feats, features and spells to keep here.</span>'}</div>`;
+  const remBox = `<div class="dk-remadd"><input id="dkRem" type="text" placeholder="🔔 Add a reminder…" aria-label="New reminder" autocomplete="off"><select id="dkRemWhen" aria-label="When">${[['turn', 'Start of turn'], ['turnEnd', 'End of turn'], ['always', 'All battle']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><button type="button" class="sm" data-act="dkRemAdd">Add</button></div>`;
+  return `${head}${remBox}<div class="dk-ticks">${ticks}</div>
     ${oaHtml(t)}
     ${pinRow}
     ${modeRow}
-    ${trRow}
     ${mastRow}
     ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ''}
     <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || '<span class="small muted">Nothing</span>'}</div>
     <div class="dk-sec"><div class="dk-l">End of your turn</div>${list(end)}${condRows}${!end.length && !condRows ? '<span class="small muted">Nothing</span>' : ''}</div>
     ${all.length ? `<div class="dk-sec"><div class="dk-l">All battle</div>${list(all)}</div>` : ''}
-    <button type="button" class="rem add" data-act="remAdd" data-when="turn">+ 🔔 Reminder</button>`;
+`;
+}
+async function dockReminderAdd() {
+  const t = $('#dkRem')?.value.trim(); if (!t) { $('#dkRem')?.focus(); return toast('Type the reminder first', 'warn'); }
+  const data = { text: t, when: $('#dkRemWhen')?.value || 'turn', link: '', until: 'battle' };
+  await apply(RM.addReminder(CL(), data));
+  toast(`🔔 ${esc(RM.whenLabel(data.when))}: ${esc(t)}`, '', 3000, true);
+}
+/** + Connect: pick what to keep in the battle box (items, feats and features, spells, attacks). */
+async function battleConnect() {
+  const c = CL(), rows = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D)).filter((r) => !r.hidden);
+  const on = new Set(c.battlePins || []), seen = new Set(), groups = { Items: [], 'Feats and features': [], Spells: [], Attacks: [] };
+  for (const r of rows) { const k = bKey(r); if (seen.has(k)) continue; seen.add(k);
+    const g = r.itemId ? 'Items' : r.kind === 'spell' ? 'Spells' : r.kind === 'weapon' ? 'Attacks' : 'Feats and features'; groups[g].push([k, r.name]); }
+  for (const it of c.inventory || []) { const k = `it:${it.id}`; if (!seen.has(k) && (it.magic || it.attuned || it.equipped)) { seen.add(k); groups.Items.push([k, it.name]); } }
+  for (const f of D.features || []) { const k = `ft:${fold(f.name || '')}`; if (f.name && !seen.has(k) && !rows.some((r) => fold(r.name) === fold(f.name))) { seen.add(k); groups['Feats and features'].push([k, f.name]); } }
+  const html = Object.entries(groups).filter(([, l]) => l.length).map(([g, l]) => `<h4>${esc(g)}</h4><div class="bc-list">${l.sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => `<label class="bc-it"><input type="checkbox" data-bc="${esc(k)}" ${on.has(k) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>`).join('');
+  const v = await ask('Connect to the battle box', `<input type="search" class="bc-q" placeholder="Find…" aria-label="Find"><p class="small muted">Ticked ones show under For battle, with Use, Cast or On where they have it.</p>${html}`,
+    [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], { onOpen: (body) => { body.querySelector('.bc-q').addEventListener('input', (e) => { const q = fold(e.target.value); body.querySelectorAll('.bc-it').forEach((l) => { l.hidden = !!q && !fold(l.textContent).includes(q); }); }); } });
+  if (v !== 'save') return;
+  const picked = [...document.querySelectorAll('[data-bc]')].filter((x) => x.checked).map((x) => x.dataset.bc);
+  const next = JSON.parse(JSON.stringify(c)); next.battlePins = picked; await apply({ character: next, events: [] });
+  toast(`⚔ ${picked.length} in the battle box`);
 }
 function renderDock() {
   let el = $('#battleDock');
@@ -893,7 +916,7 @@ function detailContent(s) {
   if (s.kind === 'tracker') {
     const t = D.trackers.find((x) => x.key === s.key);
     if (!t) return null;
-    const pips = t.type === 'pool' || t.max > 12 ? '' : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}"></button>`).join('')}</span>`;
+    const pips = t.type === 'pool' || t.max > 12 ? '' : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}"></button>`).join('')}</span>`;
     const info = trackerInfo(t);
     return { label: 'Tracker', title: t.label, html: ovHtml({ label: 'Tracker', name: t.label, use: `<div class="ov-userow">${useBtn(t)}${pips}</div>`, tag: info.from ? 'Feature' : 'Tracker', src: info.from, notesKey: 'tk:' + t.key,
       extra: `<p class="small muted ov-tkline">${info.line}</p>`, desc: info.text ? renderDesc(info.text, descCtx()) : '<p class="muted">No description found for this tracker. Its name doesn’t match a feature, feat or item in your database: ✎ Edit and set its Details link.</p>', descFold: true,
@@ -1040,11 +1063,12 @@ function renderSide() {
   const x = detailContent(state.side);
   if (!x) state.side = null;
   const inSide = sideOn() && slot;
-  if (slot) slot.innerHTML = x && inSide ? `<div class="card side"><h3><span class="grow"></span><button class="icon" data-act="sideClose" aria-label="Close">✕</button></h3><div class="side-body ov-inner">${x.html}</div></div>` : '';
+  const back = state.searchBack ? `<button type="button" class="sm s-back" data-act="searchBack" title="Back to your search">${ico('fa:chevron-left')} Back to search</button>` : '';
+  if (slot) slot.innerHTML = x && inSide ? `<div class="card side"><h3>${back}<span class="grow"></span><button class="icon" data-act="sideClose" aria-label="Close">✕</button></h3><div class="side-body ov-inner">${x.html}</div></div>` : '';
   if (!page) return;
   if (!x || inSide) { page.hidden = true; page.innerHTML = ''; document.body.classList.remove('detail-open'); return; }
   const scroll = page.querySelector('.detail-body')?.scrollTop || 0;
-  page.innerHTML = `<div class="split" data-split="detail" title="Drag to resize · double-click to reset"></div><div class="ov-handle"><span class="ov-bar" aria-hidden="true"></span><button class="ov-x" data-act="sideClose" aria-label="Close">✕</button></div><div class="detail-body ov-inner">${x.html}</div>`;
+  page.innerHTML = `<div class="split" data-split="detail" title="Drag to resize · double-click to reset"></div><div class="ov-handle">${back}<span class="ov-bar" aria-hidden="true"></span><button class="ov-x" data-act="sideClose" aria-label="Close">✕</button></div><div class="detail-body ov-inner">${x.html}</div>`;
   page.hidden = false; document.body.classList.add('detail-open');
   page.querySelector('.detail-body').scrollTop = scroll;
 }
@@ -1652,8 +1676,8 @@ function searchHtml() {
 /** First in the results: how many rows match on the page you're on; tap to close the results and see them. */
 function pageRowHtml(q) {
   const sel = PAGE_Q_TABS[state.tab]; if (!sel || !String(q || '').trim()) return '';
-  const n = document.querySelectorAll(`#main ${sel}:not([hidden])`).length, name = TABS.find(([k]) => k === state.tab)?.[1] || 'this page';
-  return `<button type="button" class="sr-page${n ? '' : ' none'}" data-act="sPage">${ico(TAB_ICONS[state.tab] || 'fa:magnifying-glass')}<span><b>${n ? `${n} on ${esc(name)}` : `Nothing on ${esc(name)}`}</b><small>${n ? 'The page is filtered: tap to see it' : 'Results from the rest of the sheet and your database are below'}</small></span></button>`;
+  const n = pageMatches().length, name = TABS.find(([k]) => k === state.tab)?.[1] || 'this page';
+  return `<button type="button" class="sr-page${n ? '' : ' none'}" data-act="sPage">${ico(TAB_ICONS[state.tab] || 'fa:magnifying-glass')}<span><b>${n ? `${n} on ${esc(name)}` : `Nothing on ${esc(name)}`}</b><small>${n ? 'Tap to jump to it on the page' : 'Results from the rest of the sheet and your database are below'}</small></span>${n ? `<span class="sr-jump">Jump to ${ico('fa:arrow-right')}</span>` : ''}</button>`;
 }
 /** The search box in the top bar (always there); with the top bar folded away, the search pane's own box. */
 const topQ = () => { const q = $('#topQ'); return q && q.offsetParent ? q : null; };
@@ -1684,8 +1708,24 @@ function redrawSearch() {
   const inp = pane.querySelector('#sQ'); inp.focus(); if (pos != null) inp.setSelectionRange(pos, pos);
 }
 function closeSearch() { const pane = $('#searchPane'); if (pane) pane.hidden = true; }
+/** Back to search: close what was opened, return to the page and place you were, and show the same results. */
+function searchBack() {
+  const b = state.searchBack; if (!b) return;
+  state.searchBack = null; state.side = null; renderSide(); $('#sBackPill')?.remove();
+  if (state.tab !== b.tab) { state.tab = b.tab; render(); }
+  window.scrollTo(0, b.y);
+  state.sq = b.q; state.sk = b.kind;
+  const tq = topQ(); if (tq) { tq.value = b.q; tq.focus(); showTopResults(); } else { openSearch(); const i = $('#sQ'); if (i) { i.value = b.q; redrawSearch(); } }
+}
+function searchBackPill() {
+  $('#sBackPill')?.remove(); if (!state.searchBack || state.side) return;
+  document.body.insertAdjacentHTML('beforeend', `<button type="button" id="sBackPill" class="s-back-pill" data-act="searchBack">${ico('fa:chevron-left')} Back to search</button>`);
+  setTimeout(() => $('#sBackPill')?.remove(), 15000);
+}
 async function searchGo(i) {
   const d = (state.sres || [])[i]; if (!d) return;
+  state.searchBack = { q: state.sq || '', kind: state.sk, tab: state.tab, y: window.scrollY };
+  state.fromSearch = true; setTimeout(() => { state.fromSearch = false; searchBackPill(); }, 0);
   closeSearch();
   if (d.kind === 'rules' && String(d.id).startsWith('eq:')) { const name = d.id.slice(3), r = Q.mundane(Q.equipmentTables(LB()), name);
     const v = await ask(name, `<p class="muted">${esc([r?.category, r?.damage && `${r.damage} ${r.damageType}`, (r?.properties || []).join(', '), r?.cost != null ? gpText(r.cost) : '', r?.weight != null ? lb(r.weight) : ''].filter(Boolean).join(' · '))}</p>${r?.text ? `<div class="txt rt">${renderDesc(r.text, descCtx())}</div>` : ''}`, [{ label: 'Close', value: null }, { label: 'Add to party inventory', value: 'party' }, ...(CL() ? [{ label: 'Add to inventory', value: 'add', kind: 'primary' }] : [])]);
@@ -1905,9 +1945,9 @@ function trackersHtml() {
   const left = P.slotsLeft(c, D);
   const slotRows = D.slots.map((n, i) => {
     const used = n - left.regular[i];
-    return `<div class="track"><span><span class="name">Level ${i + 1}</span> <span class="sub">${left.regular[i]} of ${n} left</span></span><span class="pips">${Array.from({ length: n }, (_, k) => `<button class="pip" data-act="slot" data-level="${i + 1}" data-i="${k}" aria-pressed="${k < used}" aria-label="Level ${i + 1} slot ${k + 1}"></button>`).join('')}</span></div>`;
+    return `<div class="track"><span><span class="name">Level ${i + 1}</span> <span class="sub">${left.regular[i]} of ${n} left</span></span><span class="pips">${Array.from({ length: n }, (_, k) => `<button class="pip" data-act="slot" data-level="${i + 1}" data-i="${k}" aria-pressed="${k >= n - used}" aria-label="Level ${i + 1} slot ${k + 1}"></button>`).join('')}</span></div>`;
   }).join('');
-  const pactRow = left.pact ? `<div class="track"><span><span class="name">Pact Magic</span> <span class="sub">level ${left.pact.level} · ${left.pact.left} of ${left.pact.count} left · back on a short rest</span></span><span class="pips">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k < left.pact.count - left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
+  const pactRow = left.pact ? `<div class="track"><span><span class="name">Pact Magic</span> <span class="sub">level ${left.pact.level} · ${left.pact.left} of ${left.pact.count} left · back on a short rest</span></span><span class="pips">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k >= left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
   const slotsCard = slotRows || pactRow ? `<div class="card"><h3>Spell slots</h3>${slotRows}${pactRow}</div>` : '';
 
   // Categories in the player's order (empty ones too, so a new category shows), then Other.
@@ -1918,7 +1958,7 @@ function trackersHtml() {
   const trackerRow = (t) => {
     const ctl = t.type === 'pool' || t.max > 12
       ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>`
-      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}" aria-label="${esc(trackerName(t.label))} ${k + 1}${k < t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || '') ? 'charges used' : 'used'}</span>`;
+      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(trackerName(t.label))} ${k + 1}${k >= t.max - t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || '') ? 'charges used' : 'used'}</span>`;
     const out = t.left === 0 && t.max > 0;
     const ctlOpen = state.tkCtl === t.key;
     const catOpts = [['', 'Other'], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n]) => `<option value="${esc(id)}" ${String(t.category ?? '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
@@ -2112,7 +2152,15 @@ function actionsHtml() {
 /** One search box for everything: what's typed in the top box also filters the page you're on (Actions, Spells,
  *  Items, Features), as their own boxes did. Returns how many rows on the page match (null: not a page it filters). */
 const PAGE_Q_TABS = { actions: '.act-card .ar:not(.ar-head)', spells: '.sp-card .spr', items: '.it-row', features: '.ft-row' };
-function setPageQuery(v) { state.actQ = state.spQ = state.itQ = state.ftQ = v; return filterPage(); }
+// The search no longer filters the page: it counts what matches here and offers Jump to.
+function setPageQuery(v) { state.pageQ = v; return pageMatches().length; }
+const pageMatches = () => { const sel = PAGE_Q_TABS[state.tab], q = fold(String(state.pageQ || '').trim()); return sel && q ? [...document.querySelectorAll(`#main ${sel}`)].filter((r) => (r.dataset.name || fold(r.textContent)).includes(q)) : []; };
+function jumpToMatches() {
+  const hits = pageMatches(); if (!hits.length) return;
+  for (const r of hits) { r.closest('details')?.setAttribute('open', ''); r.classList.remove('q-hit'); void r.offsetWidth; r.classList.add('q-hit'); }
+  hits[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+  setTimeout(() => hits.forEach((r) => r.classList.remove('q-hit')), 4000);
+}
 function filterPage() {
   const q = fold((state.actQ || '').trim());
   applyActSearch();
@@ -2627,7 +2675,7 @@ function spellsHtml() {
     const n = D.slots[lvl - 1] || 0;
     if (!n) return '';
     const used = n - left.regular[lvl - 1];
-    return `<span class="pips sp-slots">${Array.from({ length: n }, (_, k) => `<button class="pip sq" data-act="slot" data-level="${lvl}" data-i="${k}" aria-pressed="${k < used}" aria-label="Level ${lvl} slot ${k + 1}"></button>`).join('')}</span>`;
+    return `<span class="pips sp-slots">${Array.from({ length: n }, (_, k) => `<button class="pip sq" data-act="slot" data-level="${lvl}" data-i="${k}" aria-pressed="${k >= n - used}" aria-label="Level ${lvl} slot ${k + 1}"></button>`).join('')}</span>`;
   };
   // One class: "Bard" under every Bard spell says nothing; other sources (species, feats, items) still show.
   const soleClass = D.classes.length === 1 ? D.classes[0].cls : null;
@@ -2678,7 +2726,7 @@ function spellsHtml() {
   // Every slot level shows its pips, even with no spell of that level (for upcasting).
   if (!q) D.slots.forEach((n, k) => { if (n && !byLevel.has(k + 1)) byLevel.set(k + 1, []); });
   const groups = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([lvl, spells]) => `<details class="sp-group" open><summary><span class="t">▾ ${lvl === 0 ? 'Cantrips' : 'Level ' + lvl}</span><span class="muted">${spells.length}</span>${lvl ? slotBoxes(lvl) : ''}</summary>${spells.length || availBy.has(lvl) ? head + [...spells].sort((a, b) => a.name.localeCompare(b.name)).map(row).join('') + (availBy.has(lvl) ? `<div class="sp-avail-h small">Not on your sheet: ${availBy.get(lvl).length} on your class list</div>` + availBy.get(lvl).map(availRow).join('') : '') : '<p class="small muted sp-none">No spells of this level: use these slots to upcast.</p>'}</details>`).join('');
-  const pact = left.pact ? `<div class="sp-pact small">Pact Magic: level ${left.pact.level} · ${left.pact.left}/${left.pact.count} <span class="pips sp-slots">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k < left.pact.count - left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
+  const pact = left.pact ? `<div class="sp-pact small">Pact Magic: level ${left.pact.level} · ${left.pact.left}/${left.pact.count} <span class="pips sp-slots">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k >= left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
   const tools = `<div class="act-tools"><input id="spQ" type="search" placeholder="Search spells…" aria-label="Search spells" value="${esc(state.spQ || '')}">
     ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Every spell you could pick: the ones you haven't prepared and the rest of your class list, to add or swap in">★ Show all${hidden && !showAll ? ` (${hidden} unprepared)` : ''}</button><button data-act="spAdd" title="Any spell from your database, on any list">+ Add spell</button>${spColsHtml()}</div>`;
   const spHide = lsGet('spCols', []);
@@ -3050,7 +3098,8 @@ async function onClick(ev) {
     case 'cardFold': return toggleCard(el.dataset.card);
     case 'ftCollapse': { const card = el.closest('.ft-card'); const ds = [...card.querySelectorAll('details.ft-row[open], details.ft-grp')]; const anyOpen = ds.some((d) => d.open); ds.forEach((d) => { d.open = !anyOpen && d.classList.contains('ft-grp'); }); el.textContent = anyOpen ? '⊞ Expand all' : '⊟ Collapse all'; return; }
     case 'colMin': return toggleColumn(el.dataset.col);
-    case 'sideClose': state.side = null; renderSide(); return;
+    case 'sideClose': state.side = null; state.searchBack = null; renderSide(); return;
+    case 'searchBack': return searchBack();
     case 'ovFoldAll': { const box = el.closest('.ov-inner'); const ds = [...(box?.querySelectorAll('.feat-desc details') || [])]; const open = !ds.every((d) => d.open); ds.forEach((d) => { d.open = open; }); el.textContent = open ? '⊟ All' : '⊞ All'; return; }
     case 'ovFoldDesc': { const d = el.closest('.ov-inner')?.querySelector('.ov-desc'); if (d) { d.open = !d.open; el.textContent = d.open ? '⊟' : '⊞'; } return; }
     case 'aModeSetup': { const r = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((x) => x.key === el.dataset.key); if (r) return actionEdit(r, { mode: true }); return; }
@@ -3196,6 +3245,15 @@ async function onClick(ev) {
     case 'undo': return undoLast();
     case 'oaMade': { const on = !CL().play?.turn?.oaMade; return setTurn(on ? { oaMade: true, reaction: true } : { oaMade: false }); }
     case 'battlePin': return toggleBattlePin(el.dataset.key);
+    case 'battleConnect': return battleConnect();
+    case 'searchFeat': {   // a feature kept in the battle box: open its details (from the Features page)
+      const find = () => [...document.querySelectorAll('[data-side^="ft:"]')].find((e) => fold(e.dataset.side.split(':').pop()) === fold(el.dataset.name));
+      let f = find(); if (!f) { state.tab = 'features'; render(); f = find(); }
+      if (!f) return;
+      if (!openSide({ kind: 'details', id: f.dataset.side })) { f.open = true; f.scrollIntoView({ block: 'center' }); }
+      return;
+    }
+    case 'dkRemAdd': return dockReminderAdd();
     case 'oaVs': return setTurn({ oaVs: CL().play?.turn?.oaVs ? 0 : 1 });
     case 'turnTick': { const k = el.dataset.k; return setTurn({ [k]: !CL().play?.turn?.[k] }); }
     case 'dockMin': lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
@@ -3214,8 +3272,8 @@ async function onClick(ev) {
     }
     case 'deathRoll': { const r = d20(0, 'normal'); toast(`Death save: <b>${r.kept}</b>`, r.kept < 10 ? 'bad' : '', 4000, true); return apply(P.deathSaveRoll(CL(), LB(), r.kept)); }
     case 'ds': { const ds = CL().play?.deathSaves || { pass: 0, fail: 0 }; const i = +el.dataset.i, cur = +ds[el.dataset.kind] || 0, v = i < cur ? i : i + 1; return apply(el.dataset.kind === 'pass' ? P.setDeathSaves(CL(), v, ds.fail) : P.setDeathSaves(CL(), ds.pass, v)); }
-    case 'slot': { const lvl = el.dataset.level, i = +el.dataset.i, left = P.slotsLeft(CL(), D); const used = lvl === 'pact' ? left.pact.count - left.pact.left : D.slots[lvl - 1] - left.regular[lvl - 1]; return apply(P.setSlotsUsed(CL(), LB(), lvl === 'pact' ? 'pact' : +lvl, i < used ? i : i + 1)); }
-    case 'tpip': { const t = D.trackers.find((x) => x.key === el.dataset.key); const i = +el.dataset.i; const v = i < t.used ? i : i + 1; return apply(P.useTracker(CL(), LB(), t.key, v - t.used)); }
+    case 'slot': { const lvl = el.dataset.level, i = +el.dataset.i, left = P.slotsLeft(CL(), D); const used = lvl === 'pact' ? left.pact.count - left.pact.left : D.slots[lvl - 1] - left.regular[lvl - 1]; const gone = el.getAttribute('aria-pressed') === 'true'; return apply(P.setSlotsUsed(CL(), LB(), lvl === 'pact' ? 'pact' : +lvl, Math.max(0, used + (gone ? -1 : 1)))); }
+    case 'tpip': { const t = D.trackers.find((x) => x.key === el.dataset.key); const gone = el.getAttribute('aria-pressed') === 'true'; return apply(P.useTracker(CL(), LB(), t.key, gone ? -1 : 1)); }
     case 'tUse': return apply(P.useTracker(CL(), LB(), el.dataset.key, +el.dataset.d));
     case 'tkCtl': state.tkCtl = state.tkCtl === el.dataset.key ? null : el.dataset.key; return render();
     case 'tkMove': return apply(T.moveTracker(CL(), el.dataset.key, +el.dataset.d));
@@ -3320,7 +3378,7 @@ async function onClick(ev) {
     case 'partyAddLib': { const e = LB().byId(el.dataset.id); if (e) await addToParty(e.name, e); return; }
     case 'sDym': state.sq = el.dataset.q; return redrawSearch();
     case 'layoutEdit': closeBarDrop(); return layoutDialog(el.dataset.where || 'bar');
-    case 'sPage': closeSearch(); document.activeElement?.blur?.(); document.querySelector(`#main ${PAGE_Q_TABS[state.tab]}:not([hidden])`)?.scrollIntoView({ block: 'center' }); return;
+    case 'sPage': closeSearch(); document.activeElement?.blur?.(); return void setTimeout(jumpToMatches, 60);
     case 'qrTip': lsSet('qrTipSeen', true); return render();
     case 'barDrop': state.barOpen = state.barOpen === el.dataset.k ? null : el.dataset.k; { const vt = $('#vitals'); if (vt) vt.innerHTML = vitalsHtml(); } return renderBarDrop();
     case 'topMin': return setTopMin(!document.body.classList.contains('top-min'));
@@ -6853,6 +6911,7 @@ async function boot() {
   document.addEventListener('pointerdown', onSplitDown);
   document.addEventListener('pointerdown', onColDown);
   document.addEventListener('dblclick', (ev) => { const h = ev.target.closest('[data-cw]'); if (!h) return; const key = 'colW.' + h.dataset.tbl, w = lsGet(key, {}); delete w[h.dataset.cw]; lsSet(key, w); render(); });
+  document.addEventListener('keydown', (ev) => { if (ev.target.id === 'dkRem' && ev.key === 'Enter') { ev.preventDefault(); dockReminderAdd(); } });
   document.addEventListener('input', (ev) => { if (ev.target.id === 'topQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); setPageQuery(ev.target.value); if (!ev.target.value.trim()) { closeSearch(); return; } state.sT = setTimeout(showTopResults, 120); return; }
     if (ev.target.id === 'sQ') { state.sq = ev.target.value; state.scur = 0; setPageQuery(ev.target.value); clearTimeout(state.sT); state.sT = setTimeout(redrawSearch, 120); } });
   // The search box: in the top bar on a wide screen; on a phone its own row that stays at the top as you scroll.

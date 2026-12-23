@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spellEffect, spellHit, ownNumbers, suggestOwnNumbers, featureNumbers } from '../lib/actions.js';
+import { spellEffect, spellHit, ownNumbers, suggestOwnNumbers, featureNumbers, featureDie, dieNames } from '../lib/actions.js';
 import { bonusOf, isBonusFormula } from '../lib/formula.js';
 
 const shatter = { name: 'Shatter', fields: { Level: '2', Range: '60 feet' }, text: 'Each creature in a 10-foot-radius Sphere makes a Constitution saving throw, taking 3d8 Thunder damage on a failed save.' };
@@ -72,4 +72,19 @@ test('a feature: two damage types, and damage equal to dice plus your modifier o
   assert.deepEqual(two.effects.map((e) => [e.dice, e.type]), [['4d10', 'Necrotic'], ['4d10', 'Radiant']]);
   const stomp = featureNumbers('Each creature must make a Dexterity saving throw (DC 8 plus your Strength modifier and Proficiency Bonus). On a failed save, a creature takes Bludgeoning damage equal to 3d6 plus your Strength modifier, and it has the Prone condition.', { vars: { STR: 4, PROF: 3 } });
   assert.deepEqual([stomp.hit.dc, stomp.effects[0].dice, stomp.effects[0].type], [15, '3d6+4', 'Bludgeoning']);
+});
+
+test('dice that grow: a class table column at your class level', () => {
+  const rogue = { headers: ['Level', 'Proficiency Bonus', 'Class Features', 'Sneak Attack'], rows: Array.from({ length: 20 }, (_, i) => [String(i + 1), '+2', '', `${Math.ceil((i + 1) / 2)}d6`]) };
+  assert.equal(featureDie({ name: 'Sneak Attack', text: 'deal an extra 1d6 damage' }, [rogue], 1), '1d6');
+  assert.equal(featureDie({ name: 'Sneak Attack', text: '' }, [rogue], 9), '5d6');
+  const bard = { headers: ['Level', 'Proficiency Bonus', 'Class Features', 'Bardic Die'], rows: Array.from({ length: 20 }, (_, i) => [String(i + 1), '+2', '', i + 1 >= 15 ? 'd12' : i + 1 >= 10 ? 'd10' : i + 1 >= 5 ? 'd8' : 'd6']) };
+  assert.equal(featureDie({ name: 'Bardic Inspiration', text: '' }, [bard], 9), '1d8');
+});
+test('dice that grow: read from the text', () => {
+  assert.equal(featureDie({ name: 'Arcane Shot', text: 'Your Arcane Shot Die is a d6. The die becomes a d8 at level 10, a d10 at level 15, and a d12 at level 18.' }, [], 15), '1d10');
+  assert.equal(featureDie({ name: 'Divine Spark', text: 'roll 1d8 and add your Wisdom modifier. You roll an additional d8 when you reach Cleric levels 7 (2d8), 13 (3d8), and 18 (4d8).' }, [], 13), '3d8');
+  assert.equal(featureDie({ name: 'Tailor', text: 'You have a d6. Your die increases at higher level. At 7th level it, becomes a d8; at 11th level it becomes a d10.' }, [], 1), '1d6');
+  assert.equal(featureDie({ name: 'Plain', text: 'You gain a bonus.' }, [], 5), null);
+  assert.deepEqual(dieNames('roll a Bardic Inspiration die and add it'), ['bardic inspiration']);
 });

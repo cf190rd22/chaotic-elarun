@@ -248,6 +248,51 @@ export function featureNumbers(text, ctx = {}) {
   return out;
 }
 
+/**
+ * A feature's own die, growing as you level:
+ *  - a class table column named like it (Rogue "Sneak Attack" 1d6…10d6, Monk "Martial Arts", Bard "Bardic Die");
+ *  - its text ("The die becomes a d8 at level 5, a d10 at level 10…", "At 7th level it becomes a d8",
+ *    "when you reach Wizard levels 5 (d8), 11 (d10)", "an additional d8 when you reach Cleric levels 7 (2d8)…").
+ * tables: [{ headers, rows }] of the feature's class and subclass; level: that class's level. '1d8' or null.
+ */
+export function featureDie(f, tables = [], level = 1) {
+  const name = fold(cleanName(f.name || '')).trim();
+  const norm = (x) => (/^d\d+$/i.test(x) ? '1' + x : x).toLowerCase();
+  for (const t of tables) {
+    const hs = t?.headers || [];
+    hs.forEach((h, i) => {
+      if (i === 0 || f._die) return;
+      const base = fold(String(h)).replace(/\b(?:die|dice)\b/g, '').trim();
+      if (!base || !(name === base || name.startsWith(base + ' ') || name.startsWith(base))) return;
+      let v = null;
+      for (const r of t.rows || []) if (+r[0] <= level && /^\d*d\d+$/i.test(String(r[i] || '').trim())) v = String(r[i]).trim();
+      if (v) f._die = norm(v);
+    });
+    if (f._die) { const d = f._die; delete f._die; return d; }
+  }
+  const t = String(f.text || '').replace(/\s+/g, ' ');
+  let die = null, grew = false;
+  const steps = [
+    // "The die becomes a d8 at level 10, a d10 at level 15, and a d12 at level 18": every step of that sentence.
+    ...(/becomes? an? d\d+ at (?:\w+ )?level \d+[^.]*/i.exec(t) || [''])[0].split(/,|\band\b/).map((x) => /an? (d\d+) at (?:\w+ )?level (\d+)/i.exec(x)).filter(Boolean).map((m) => [+m[2], m[1]]),
+    ...[...t.matchAll(/at (\d+)(?:st|nd|rd|th) level,? (?:it,? )?becomes an? (d\d+)/gi)].map((m) => [+m[1], m[2]]),
+  ];
+  const reach = /when you reach (?:character |[A-Z][a-z]+ )?levels? ((?:\d+ \((?:\d*d\d+|\d+ dice)\),? ?(?:and )?)+)/i.exec(t);
+  if (reach) for (const m of reach[1].matchAll(/(\d+) \((\d*d\d+)\)/g)) steps.push([+m[1], m[2]]);
+  if (steps.length) {
+    const first = /\b(?:an? |one |roll (?:an? )?)?(\d*d(?:4|6|8|10|12))\b/i.exec(t);
+    die = first ? first[1] : null;
+    for (const [lv, d] of steps.sort((a, b) => a[0] - b[0])) if (level >= lv) { die = d; grew = true; }
+  }
+  return die && (grew || steps.length) ? norm(die) : null;
+}
+
+/** Names a die goes by in a feature's text ("Bardic Inspiration die", "Superiority Dice"). */
+export function dieNames(text) {
+  return [...new Set([...String(text || '').matchAll(/\b([A-Z][a-z]+(?: [A-Z][a-z]+)?) (?:Die|Dice|die|dice)\b/g)].map((m) => fold(m[1]).trim()))]
+    .filter((n) => !/^(?:hit point|hit|the|your|a|one|this|that|death|each|roll|these)$/.test(n));
+}
+
 export function actionPrefs(c) {
   const p = ownPrefs(c);
   if (!Object.keys(sharedModes).length) return p;
@@ -430,14 +475,32 @@ export function actionRows(c, lib, d) {
     feats.push({ name: f.name, text: e ? [e.text, ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join('\n') : '', from: 'Feat' });
   }
   for (const f of c.custom?.features || []) feats.push({ name: f.name, text: f.text || f.description || '', from: f.group || 'Your own' });
+  // Dice that grow: from the class table or the text; a named die ("Superiority Die") is passed on to every feature
+  // that rolls it (Blade Flourish rolls your Bardic Inspiration die), and "Your Superiority Die becomes a d10" upgrades it.
+  const levelOf = (from) => (d.classes || []).find((k) => fold(k.cls) === fold(from || '') || fold(k.subclass || '') === fold(from || ''))?.level ?? null;
+  const tablesOf = (from) => { const k = (d.classes || []).find((x) => fold(x.cls) === fold(from || '') || fold(x.subclass || '') === fold(from || '')); if (!k) return [];
+    return [resolve(c, lib, 'class', k.cls).entry?.table, k.subclass ? resolve(c, lib, 'subclass', k.subclass).entry?.table : null].filter(Boolean); };
+  const ownDie = new Map(), named = new Map();
+  for (const f of feats) {
+    const lv = levelOf(f.from); if (lv == null && !c.species) continue;
+    const die = featureDie(f, tablesOf(f.from), lv ?? d.totalLevel);
+    if (die) { ownDie.set(f, die); for (const n of [fold(cleanName(f.name)).trim(), ...dieNames(f.text)]) if (!named.has(n)) named.set(n, die); }
+  }
+  for (const f of feats) for (const m of String(f.text || '').matchAll(/Your ([A-Z][a-z]+(?: [A-Z][a-z]+)?) (?:Die|Dice) (?:becomes?|turns? into|are now) an? (d\d+)/g)) {
+    const n = fold(m[1]).trim(), cur = named.get(n);
+    if (cur && +cur.split('d')[1] < +m[2].slice(1)) { named.set(n, '1' + m[2]); for (const [g, dd] of ownDie) if (dd === cur && dieNames(g.text).includes(n)) ownDie.set(g, '1' + m[2]); }
+  }
+  const dieFor = (f) => ownDie.get(f) || (() => { for (const n of dieNames(f.text)) if (named.has(n)) return named.get(n); return null; })();
   for (const f of feats) {
     const key = keyOf('f', cleanName(f.name));
     const tr = trackerFor(d.trackers, f.name);
     const eco = economyOf(f.text);
-    const wanted = eco || tr || prefs.group[key] || prefs.starred.includes(key) || prefs.quick.includes(key) || prefs.modes[key];
+    const wanted = eco || tr || ownDie.has(f) || prefs.group[key] || prefs.starred.includes(key) || prefs.quick.includes(key) || prefs.modes[key];
     if (!wanted || /^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
     const fn = featureNumbers(f.text, { level: d.totalLevel, classLevel: d.classes?.find((k) => fold(k.cls) === fold(f.from || ''))?.level ?? null, chosen: (c.custom?.features || []), vars: ownVars, cast: castFor(f.from) });
-    add({ key, kind: 'feature', tag: 'Feature', name: cleanName(f.name), group: eco || 'other', range: fn?.range || '', hit: fn?.hit || null, effects: fn?.effects || [], comp: '', text: f.text, from: f.from, tracker: tr, ...(fn ? { auto: true } : {}) });
+    const die = fn ? null : dieFor(f);
+    const dieFx = die ? [{ dice: die, type: /extra[^.]{0,40}damage|damage[^.]{0,20}extra/i.test(f.text) ? 'extra' : '' }] : [];   // added to a hit (Sneak Attack): "5d6 extra"
+    add({ key, kind: 'feature', tag: 'Feature', name: cleanName(f.name), group: eco || 'other', range: fn?.range || '', hit: fn?.hit || null, effects: fn?.effects || dieFx, comp: '', text: f.text, from: f.from, tracker: tr, ...(fn ? { auto: true } : {}) });
   }
 
   // Magic items that are used (charges, or an action in their description), unless they're a weapon already listed.

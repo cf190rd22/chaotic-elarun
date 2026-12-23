@@ -139,6 +139,42 @@ let sharedModes = {};
 export function setSharedModes(m) { sharedModes = m && typeof m === 'object' ? m : {}; }
 export const sharedModeFor = (key) => sharedModes[key] || null;
 /** The character's action settings, with the DM's shared modes filling in where it has none of its own. */
+/** A feature's or item's numbers the player adds (the sheet reads none from their text): saved on the row's key. */
+export function setOwnNumbers(c, key, o) {
+  const prefs = JSON.parse(JSON.stringify(ownPrefs(c))), own = { ...(prefs.own || {}) };
+  if (o && Object.keys(o).length) own[key] = o; else delete own[key];
+  return { character: { ...c, actionPrefs: { ...prefs, own } } };
+}
+/** Fill a row from the player's numbers: DC / attack and damage written from the character's own (8+CON+PROF, +CHA). */
+export function ownNumbers(o, vars) {
+  const out = {};
+  if (o.range) out.range = o.range;
+  if (o.hit === 'save') out.hit = { save: o.save || 'DEX', dc: o.dc ? bonusOf(o.dc, vars) : vars.SPELLDC ?? null };
+  else if (o.hit === 'attack') out.hit = { attack: o.atk ? bonusOf(o.atk, vars) : vars.SPELLATK ?? null };
+  const fx = [];
+  if (/^\d*d\d+$/i.test(o.dice || '')) {
+    const add = o.dmgAdd ? bonusOf(o.dmgAdd, vars) : 0;
+    fx.push({ dice: o.dice.toLowerCase() + (add ? (add > 0 ? `+${add}` : `${add}`) : ''), type: o.type || (o.heal ? 'heal' : 'damage') });
+  }
+  if (/^\d*d\d+$/i.test(o.xDice || '')) fx.push({ dice: o.xDice.toLowerCase(), type: o.xType || 'damage' });
+  if (fx.length) out.effects = fx;
+  return out;
+}
+/** What the text of a feature suggests: its save, a DC "8 plus your X modifier and Proficiency Bonus", its dice and range. */
+export function suggestOwnNumbers(text) {
+  const t = String(text || ''), o = {};
+  const sv = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i.exec(t);
+  if (sv) { o.hit = 'save'; o.save = ABIL[sv[1].toLowerCase()]; }
+  else if (/\b(?:melee|ranged)(?: weapon| spell)? attack\b/i.test(t)) o.hit = 'attack';
+  const dc = /DC (?:equals |is |of )?8 plus your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier and (?:your )?Proficiency Bonus/i.exec(t);
+  if (dc) o.dc = `8+${ABIL[dc[1].toLowerCase()]}+PROF`; else if (o.hit === 'save' && /spell save DC/i.test(t)) o.dc = 'SPELLDC';
+  const dm = /(\d+d\d+)(?:\s*\+\s*your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier)?\s+(?:([A-Z][a-z]+) damage|damage)/.exec(t);
+  if (dm) { o.dice = dm[1]; if (dm[2]) o.dmgAdd = '+' + ABIL[dm[2].toLowerCase()]; if (dm[3]) o.type = dm[3]; }
+  const rg = /(\d+)-foot(?:-long)? (Cone|Line|Sphere|Cube|Emanation|radius)/i.exec(t) || /within (\d+) feet/i.exec(t);
+  if (rg) o.range = `${rg[1]} ft${rg[2] ? ' ' + rg[2].toLowerCase() : ''}`;
+  return o;
+}
+
 export function actionPrefs(c) {
   const p = ownPrefs(c);
   if (!Object.keys(sharedModes).length) return p;
@@ -277,10 +313,14 @@ export function extraWeaponDice(c, d) {
 export function actionRows(c, lib, d) {
   const prefs = actionPrefs(c), rows = [], seen = new Set();
   const castFor = (from) => d.casting.find((x) => fold(x.cls) === fold(from || '')) || d.casting[0] || null;
+  const ownVars = { ...d.mods, PROF: d.pb, LVL: d.totalLevel, SPELLDC: d.casting[0]?.dc ?? 0, SPELLATK: d.casting[0]?.attack ?? 0 };
   const add = (r) => {
     if (seen.has(r.key)) return;
     seen.add(r.key);
     const group = prefs.group[r.key] || r.group || 'other';
+    // Numbers the player added to a feature or item use (Adjust numbers on its ✎).
+    const own = (r.kind === 'feature' || r.kind === 'item') && prefs.own?.[r.key];
+    if (own) Object.assign(r, ownNumbers(own, ownVars), { own: true });
     rows.push({ ...r, group, starred: prefs.starred.includes(r.key), quick: prefs.quick.includes(r.key), hidden: prefs.hidden.includes(r.key), mode: prefs.modes[r.key] || null, modeOn: (c.play?.activeModes || []).includes(r.key) });
   };
 

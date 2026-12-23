@@ -2038,7 +2038,7 @@ async function trackerEditDialog(key) {
 /* ----- helpers for the tracker editor ----- */
 const formulaVars = (levelFrom) => {
   const lvl = levelFrom ? (D.classes.find((k) => k.cls === levelFrom)?.level ?? D.totalLevel) : D.totalLevel;
-  return { LVL: lvl, PROF: D.pb, ...D.mods };
+  return { LVL: lvl, PROF: D.pb, ...D.mods, SPELLDC: D.casting?.[0]?.dc ?? 0, SPELLATK: D.casting?.[0]?.attack ?? 0 };
 };
 function formulaNowHtml(f, levelFrom) {
   try { return `= <b>${evaluate(f, formulaVars(levelFrom))}</b> for you now${levelFrom ? ` (${esc(levelFrom)} level ${formulaVars(levelFrom).LVL})` : ` (level ${D.totalLevel})`}`; } catch { return '<span class="warn-text">Can’t read that formula</span>'; }
@@ -2410,7 +2410,8 @@ async function actionEdit(r, { mode = false } = {}) {
   const resist = new Set(m.resist || []);
   const itemId = (r.itemId || r.attackKey) && (CL().inventory || []).some((x) => x.id === (r.itemId || r.attackKey)) ? (r.itemId || r.attackKey) : null;
   const spellI = r.kind === 'spell' && r.spellIndex != null ? r.spellIndex : null;
-  const v = await ask(`Edit: ${r.name}`, `${itemId ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: hit, damage, proficiency, range <span class="small muted">(the item itself)</span></button>` : ''}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: attack or save, damage, range <span class="small muted">(this spell, for you)</span></button>` : ''}<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  const featAdj = r.kind === 'feature' || r.kind === 'item';
+  const v = await ask(`Edit: ${r.name}`, `${featAdj ? `<button type="button" class="ie-go" data-ie-go="own">✎ Adjust numbers: save or attack, damage, range <span class="small muted">(for you)</span></button>` : ''}${itemId && !featAdj ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: hit, damage, proficiency, range <span class="small muted">(the item itself)</span></button>` : ''}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: attack or save, damage, range <span class="small muted">(this spell, for you)</span></button>` : ''}<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
     <div id="aeModeBox" class="me-box" ${isMode ? '' : 'hidden'}>
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>✨ Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ''}
@@ -2451,7 +2452,7 @@ async function actionEdit(r, { mode = false } = {}) {
       if (ev.target.closest('[data-me-suggest]')) modeSuggest(text);
     },
   });
-  if (v === 'item') return itemId ? editItemDialog(itemId) : spellOwnDialog(spellI);
+  if (v === 'item') return featAdj ? featOwnDialog(r) : itemId ? editItemDialog(itemId) : spellOwnDialog(spellI);
   if (v === 'del') return apply(A.removeCustom(CL(), r.key));
   if (v !== 'save') return;
   const val = (id) => document.getElementById(id)?.value ?? '';
@@ -5305,7 +5306,7 @@ async function addMagicItem(entry, qty) {
 
 /* "Add to hit / damage / DC" boxes take what the bonus is made of (+DEX, +PROF), never a plain number:
    checked as you type (the box turns red, its value shows beside it) and again on Save, which then stays open. */
-const ADJ_SEL = '#ieHitAdj, #ieDmgAdj, #soHitAdj, #soDcAdj';
+const ADJ_SEL = '#ieHitAdj, #ieDmgAdj, #soHitAdj, #soDcAdj, #foDc, #foAtk, #foAdd';
 function adjCheck(sels) {
   for (const sel of sels) { const el = $(sel); if (el && !isBonusFormula(el.value, formulaVars())) { el.focus(); return `“${el.value.trim()}”: write what it is made of, like +DEX or +PROF, not a plain number`; } }
   return '';
@@ -5314,9 +5315,43 @@ function adjLive(root) {
   for (const el of root.querySelectorAll(ADJ_SEL)) {
     const out = document.createElement('span'); out.className = 'small muted adj-now'; el.after(out);
     const show = () => { const ok = isBonusFormula(el.value, formulaVars()); el.classList.toggle('bad', !ok);
-      out.textContent = !el.value.trim() ? '' : ok ? ` = ${adjValue(el.value, formulaVars()) >= 0 ? '+' : ''}${adjValue(el.value, formulaVars())} now` : ' use +DEX, +PROF…'; };
+      out.textContent = !el.value.trim() ? '' : ok ? ` = ${adjValue(el.value, formulaVars()) >= 0 && el.id !== 'foDc' ? '+' : ''}${adjValue(el.value, formulaVars())} now` : ' use +DEX, +PROF…'; };
     el.addEventListener('input', show); show();
   }
+}
+/** A feature's or item use's numbers, added by the player (the sheet reads none from the text): save or attack,
+    DC / attack and damage written from the character's own numbers, dice, range. Saved per row, for you only. */
+async function featOwnDialog(r) {
+  const c = CL(), own = (A.actionPrefs(c).own || {})[r.key] || {};
+  const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`;
+  const v = await ask(`Adjust: ${r.name}`, `<p class="small muted">The sheet doesn't read numbers from a feature's text, so add them here. Write what they are made of, never a plain number: a DC like <b>8+CON+PROF</b> or <b>SPELLDC</b> (your spell save DC), an attack like <b>DEX+PROF</b>, damage like <b>+CHA</b>. They keep up as you level. For you only; the database stays as it is.</p>
+    ${r.text ? `<div class="me-suggest"><button type="button" class="primary sm" data-fo-suggest>✨ Fill in from its text</button><span class="small muted">Check each box; nothing is saved until Save.</span></div>` : ''}
+    <div class="row wrap"><label>Uses <select id="foHit">${opt('', 'Nothing to roll against', own.hit)}${opt('save', 'A saving throw', own.hit)}${opt('attack', 'An attack roll', own.hit)}</select></label>
+    <label>Save <select id="foSave">${ABILITIES.map((k) => opt(k, k, own.save || 'DEX')).join('')}</select></label></div>
+    <div class="row wrap"><label>Save DC <input id="foDc" value="${esc(own.dc || '')}" placeholder="e.g. 8+CON+PROF" style="width:130px" autocomplete="off"></label>
+    <label>Attack <input id="foAtk" value="${esc(own.atk || '')}" placeholder="e.g. DEX+PROF" style="width:130px" autocomplete="off"></label></div>
+    <div class="row wrap"><label>Damage dice <input id="foDice" value="${esc(own.dice || '')}" placeholder="e.g. 1d10" style="width:90px"></label>
+    <label>Add <input id="foAdd" value="${esc(own.dmgAdd || '')}" placeholder="e.g. +CHA" style="width:100px" autocomplete="off"></label>
+    <label>Type <select id="foType"><option value="">–</option>${opt('heal', 'Healing', own.type)}${DAMAGE_TYPES.map((t) => opt(t, t, own.type)).join('')}</select></label></div>
+    <label>Range or area <input id="foRange" value="${esc(own.range || '')}" placeholder="e.g. 15 ft cone" style="width:160px"></label>
+    <div class="row wrap"><label>Extra damage <input id="foX" value="${esc(own.xDice || '')}" placeholder="e.g. 1d6" style="width:90px"></label>
+    <label>Its type <select id="foXT"><option value="">–</option>${DAMAGE_TYPES.map((t) => opt(t, t, own.xType)).join('')}</select></label></div>`,
+    [...(Object.keys(own).length ? [{ label: 'Remove my numbers', value: 'reset', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }],
+    { onOpen: adjLive, check: (val) => val !== 'save' ? '' : adjCheck(['#foDc', '#foAtk', '#foAdd'])
+        || (['#foDice', '#foX'].map((s) => $(s).value.trim()).some((x) => x && !/^\d*d\d+$/i.test(x)) ? 'Dice like 1d10 (the sheet adds the rest)' : ''),
+      onBody: (ev) => {
+        if (!ev.target.closest('[data-fo-suggest]')) return;
+        const s = A.suggestOwnNumbers(r.text), set = (sel, x) => { if (x && !$(sel).value) { $(sel).value = x; $(sel).classList.add('me-new'); $(sel).dispatchEvent(new Event('input')); } };
+        if (s.hit && !$('#foHit').value) $('#foHit').value = s.hit; if (s.save) $('#foSave').value = s.save;
+        set('#foDc', s.dc); set('#foDice', s.dice); set('#foAdd', s.dmgAdd); set('#foRange', s.range); if (s.type && !$('#foType').value) $('#foType').value = s.type;
+        toast(Object.keys(s).length ? 'Filled in what the text says: check it' : 'Nothing found in its text to fill in');
+      } });
+  if (!v) return;
+  const o = v === 'reset' ? {} : { hit: $('#foHit').value, save: $('#foHit').value === 'save' ? $('#foSave').value : '', dc: $('#foDc').value.trim(), atk: $('#foAtk').value.trim(), dice: $('#foDice').value.trim(), dmgAdd: $('#foAdd').value.trim(), type: $('#foType').value, range: $('#foRange').value.trim(), xDice: $('#foX').value.trim(), xType: $('#foXT').value };
+  if (o.type === 'heal') { o.heal = true; delete o.type; }
+  for (const k of Object.keys(o)) if (o[k] === '' || o[k] == null) delete o[k];
+  await apply({ character: A.setOwnNumbers(CL(), r.key, o).character, events: [] });
+  toast(Object.keys(o).length ? `${esc(r.name)}: your numbers saved` : `${esc(r.name)}: numbers removed`);
 }
 /** A spell's own numbers for this character: damage dice and type, range, an extra die. Blank keeps the spell's. */
 async function spellOwnDialog(index) {

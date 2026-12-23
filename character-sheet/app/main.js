@@ -4,6 +4,7 @@ import { Store } from '../lib/store.js';
 import { createLibrary, seedFromHtml, featuresUpTo, hitDie, keepForPlayers, isLegacy, tableSlots, pactSlots } from '../lib/library.js';
 import * as L from '../lib/levelup.js';
 import * as LY from '../lib/layout.js';
+import { ico, FA_GALLERY } from '../lib/icons.js';
 import * as B from '../lib/build.js';
 import * as Q from '../lib/equipment.js';
 import * as I from '../lib/inventory.js';
@@ -93,6 +94,7 @@ function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary'
   $('#dlgTitle').textContent = title;
   const body = $('#dlgBody'), fresh = body.cloneNode(false);
   body.replaceWith(fresh);
+  fresh.className = 'dlg-body';
   fresh.innerHTML = html;
   addDialogSearch(fresh);
   const box = $('#dlgBtns');
@@ -1072,14 +1074,14 @@ function vitalsHtml() {
     pb: () => cell(sign(D.pb), 'Prof'),
   };
   state.barCells = cells;
-  const pin = (id, open) => { const k = id.slice(5); return cell(`<span class="pin-ic">${esc(LY.SIDE_ICONS[k] || '📌')}</span>`, LY.SIDE_SHORT[k] || k, `data-act="barDrop" data-k="${esc(id)}" aria-expanded="${open}" aria-label="${esc(LY.SIDE_ITEMS[k] || k)}: show"`, ' pin' + (open ? ' open' : '')); };
+  const pin = (id, open) => { const k = id.slice(5); return cell(`<span class="pin-ic">${ico(LY.SIDE_ICONS[k] || 'fa:thumbtack')}</span>`, LY.SIDE_SHORT[k] || k, `data-act="barDrop" data-k="${esc(id)}" aria-expanded="${open}" aria-label="${esc(LY.SIDE_ITEMS[k] || k)}: show"`, ' pin' + (open ? ' open' : '')); };
   const leaf = (id) => (id.startsWith('card:') ? pin(id, state.barOpen === id) : (cells[id] ? cells[id]() : ''));
   return [
     ...LY.layoutOf(c, 'bar').items.map((x) => {
       if (!LY.isGroup(x)) return leaf(x);
       if (!x.items.some((id) => id.startsWith('card:') || (cells[id] && cells[id]()))) return '';
       const open = state.barOpen === x.id;
-      return cell(`<span class="pin-ic">${esc(x.icon)}</span>`, esc(x.name), `data-act="barDrop" data-k="${esc(x.id)}" aria-expanded="${open}" aria-label="${esc(x.name)}: show"`, ' grp' + (open ? ' open' : ''));
+      return cell(`<span class="pin-ic">${ico(x.icon)}</span>`, esc(x.name), `data-act="barDrop" data-k="${esc(x.id)}" aria-expanded="${open}" aria-label="${esc(x.name)}: show"`, ' grp' + (open ? ' open' : ''));
     }),
     '<button type="button" class="vt-min" data-act="vitalsMin" aria-label="Hide this row" title="Hide this row (▾ by the menu brings it back)">▴</button>',
   ].filter(Boolean).join('');
@@ -1097,8 +1099,8 @@ function renderBarDrop() {
   const map = ids.some((id) => id.startsWith('card:')) ? sideCardMap() : {};
   const cards = ids.filter((id) => id.startsWith('card:')).map((id) => map[id.slice(5)] || `<p class="small muted">${esc(LY.labelOf(id))}: nothing to show right now.</p>`).join('');
   const scroll = el.querySelector('.bd-body')?.scrollTop || 0;
-  const title = g ? `${g.icon} ${g.name}` : `${LY.SIDE_ICONS[k.slice(5)] || ''} ${LY.labelOf(k)}`;
-  el.innerHTML = `<div class="bd-head"><b class="grow">${esc(title)}</b><button type="button" class="icon" data-act="layoutEdit" data-where="bar" title="Customise the bar" aria-label="Customise the bar">✎</button><button type="button" class="icon" data-act="barDrop" data-k="${esc(k)}" aria-label="Close">✕</button></div>
+  const title = g ? `${ico(g.icon)} ${esc(g.name)}` : `${ico(LY.SIDE_ICONS[k.slice(5)] || 'fa:thumbtack')} ${esc(LY.labelOf(k))}`;
+  el.innerHTML = `<div class="bd-head"><b class="grow">${title}</b><button type="button" class="icon" data-act="layoutEdit" data-where="bar" title="Customise the bar" aria-label="Customise the bar">${ico('fa:sliders')}</button><button type="button" class="icon" data-act="barDrop" data-k="${esc(k)}" aria-label="Close">${ico('fa:xmark')}</button></div>
     <div class="bd-body">${cells ? `<div class="vitals bd-cells">${cells}</div>` : ''}${cards || (cells ? '' : '<p class="small muted">This group is empty: ✎ to add to it.</p>')}</div>`;
   el.hidden = false;
   placeBarDrop();
@@ -1128,70 +1130,85 @@ function closeBarDrop() {
 async function layoutDialog(where = 'bar') {
   const work = { bar: LY.layoutOf(CL(), 'bar').items, side: LY.layoutOf(CL(), 'side').items };
   const reset = { bar: false, side: false };
-  let tab = where, gal = null;   // gal: the group (or pinned card) whose icon is being chosen
-  const iconOf = (id) => (id.startsWith('card:') ? LY.SIDE_ICONS[id.slice(5)] : '');
+  let tab = where, gal = null, galTab = 'fa', gpick = null;   // gal: group whose icon is being chosen; gpick: item whose group is being chosen
+  const iconOf = (id) => (id.startsWith('card:') ? LY.SIDE_ICONS[id.slice(5)] : LY.BAR_ICONS[id] || LY.SIDE_ICONS[id] || 'fa:circle-info');
   const groups = () => work[tab].filter(LY.isGroup);
-  const leafRow = (id, i, gid) => `<div class="lay-row" data-i="${i}"><span class="lay-h" title="Drag to move" aria-hidden="true">⠿</span>
-      <span class="lay-ic">${esc(iconOf(id))}</span><span class="grow lay-n">${esc(LY.labelOf(id))}${id.startsWith('card:') ? ' <span class="pill sm">pinned</span>' : ''}</span>
-      ${groups().length ? `<select data-move="${esc(id)}" aria-label="Group for ${esc(LY.labelOf(id))}"><option value="">${gid ? 'Out of group' : 'No group'}</option>${groups().map((g) => `<option value="${esc(g.id)}" ${g.id === gid ? 'selected' : ''}>${esc(g.icon)} ${esc(g.name)}</option>`).join('')}</select>` : ''}
-      <button type="button" class="sm" data-up="${gid || ''}|${i}" aria-label="Move up">↑</button><button type="button" class="sm" data-down="${gid || ''}|${i}" aria-label="Move down">↓</button>
-      <button type="button" class="sm" data-hide="${esc(id)}" title="${tab === 'bar' && id.startsWith('card:') ? 'Unpin' : 'Hide'}" aria-label="Hide ${esc(LY.labelOf(id))}">✕</button></div>`;
-  const groupRow = (g, i) => `<div class="lay-grp" data-i="${i}"><div class="lay-row g"><span class="lay-h" title="Drag to move" aria-hidden="true">⠿</span>
-      <button type="button" class="lay-icb" data-gal="${esc(g.id)}" title="Choose an icon" aria-label="Icon for ${esc(g.name)}">${esc(g.icon)}</button>
-      <input class="grow" data-gname="${esc(g.id)}" value="${esc(g.name)}" aria-label="Group name" maxlength="24">
-      <button type="button" class="sm" data-up="|${i}" aria-label="Move up">↑</button><button type="button" class="sm" data-down="|${i}" aria-label="Move down">↓</button>
-      <button type="button" class="sm" data-ungroup="${esc(g.id)}" title="Ungroup (keeps what's in it)" aria-label="Ungroup ${esc(g.name)}">✕</button></div>
+  const ib = (attrs, icon, label) => `<button type="button" class="ly-ib" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${ico(icon)}</button>`;
+  const leafRow = (id, i, gid) => `<div class="ly-row" data-i="${i}">
+      <span class="ly-h" title="Drag to move" aria-hidden="true">${ico('fa:grip-vertical')}</span>
+      <span class="ly-ic">${ico(iconOf(id))}</span>
+      <span class="ly-n">${esc(LY.labelOf(id))}${id.startsWith('card:') ? ` <span class="ly-tag" title="Pinned from the Stats column">${ico('fa:thumbtack')}</span>` : ''}</span>
+      ${groups().length ? ib(`data-gpick="${esc(id)}" aria-expanded="${gpick === id}"`, gid ? groups().find((g) => g.id === gid)?.icon || 'fa:folder' : 'fa:layer-group', gid ? 'Change group' : 'Put in a group') : ''}
+      ${ib(`data-up="${gid || ''}|${i}"`, 'fa:arrow-up', 'Move up')}${ib(`data-down="${gid || ''}|${i}"`, 'fa:arrow-down', 'Move down')}
+      ${ib(`data-hide="${esc(id)}"`, id.startsWith('card:') && tab === 'bar' ? 'fa:xmark' : 'fa:eye-slash', id.startsWith('card:') && tab === 'bar' ? 'Unpin' : 'Hide')}</div>
+    ${gpick === id ? `<div class="ly-gp">${[`<button type="button" class="ly-chip${gid ? '' : ' on'}" data-move="${esc(id)}" data-to="">${ico('fa:xmark')} No group</button>`, ...groups().map((g) => `<button type="button" class="ly-chip${g.id === gid ? ' on' : ''}" data-move="${esc(id)}" data-to="${esc(g.id)}">${ico(g.icon)} ${esc(g.name)}</button>`)].join('')}</div>` : ''}`;
+  const galleryHtml = (cur) => `<div class="ly-gal"><div class="ly-gal-tabs">${[['fa', 'Plain icons'], ['emoji', 'Emoji']].map(([k, l]) => `<button type="button" data-galtab="${k}" aria-pressed="${galTab === k}">${l}</button>`).join('')}</div>
+      ${(galTab === 'fa' ? FA_GALLERY.map(([cat, ns]) => [cat, ns.map((n) => 'fa:' + n)]) : LY.ICON_GALLERY).map(([cat, icons]) => `<div class="ly-gal-cat">${esc(cat)}</div><div class="ly-gal-g">${icons.map((ic) => `<button type="button" data-icon="${esc(ic)}" aria-pressed="${ic === cur}" title="${esc(ic.replace(/^fa:/, '').replace(/-/g, ' '))}">${ico(ic)}</button>`).join('')}</div>`).join('')}
+      ${galTab === 'emoji' ? '<label class="small">Or paste any emoji <input data-icon-own maxlength="4" style="width:70px"></label>' : ''}</div>`;
+  const groupBlock = (g, i) => `<div class="ly-grp" data-i="${i}"><div class="ly-row g">
+      <span class="ly-h" title="Drag to move" aria-hidden="true">${ico('fa:grip-vertical')}</span>
+      <button type="button" class="ly-icb" data-gal="${esc(g.id)}" aria-expanded="${gal === g.id}" title="Choose an icon" aria-label="Icon for ${esc(g.name)}">${ico(g.icon)}</button>
+      <input class="ly-gname" data-gname="${esc(g.id)}" value="${esc(g.name)}" aria-label="Group name" maxlength="24">
+      <span class="ly-count">${g.items.length}</span>
+      ${ib(`data-up="|${i}"`, 'fa:arrow-up', 'Move up')}${ib(`data-down="|${i}"`, 'fa:arrow-down', 'Move down')}${ib(`data-ungroup="${esc(g.id)}"`, 'fa:box-open', 'Ungroup (keeps what\u2019s in it)')}</div>
       ${gal === g.id ? galleryHtml(g.icon) : ''}
-      <div class="lay-list sub" data-list="${esc(g.id)}">${g.items.map((id, j) => leafRow(id, j, g.id)).join('') || '<p class="small muted lay-empty">Empty: use a row\u2019s group box to put things in here.</p>'}</div></div>`;
-  const galleryHtml = (cur) => `<div class="lay-gal">${LY.ICON_GALLERY.map(([cat, icons]) => `<div class="cat">${esc(cat)}</div><div class="lay-gal-g">${icons.map((ic) => `<button type="button" data-icon="${esc(ic)}" aria-pressed="${ic === cur}">${esc(ic)}</button>`).join('')}</div>`).join('')}
-      <label class="small">Or type or paste any emoji <input data-icon-own maxlength="4" style="width:70px"></label></div>`;
+      <div class="ly-list sub" data-list="${esc(g.id)}">${g.items.map((id, j) => leafRow(id, j, g.id)).join('') || `<p class="ly-empty">Empty. Use ${ico('fa:layer-group')} on any row to put it here.</p>`}</div></div>`;
+  const preview = () => {
+    const chip = (icon, label, grp) => `<span class="ly-pv-c${grp ? ' grp' : ''}">${ico(icon)}<i>${esc(label)}</i></span>`;
+    if (tab === 'bar') return `<div class="ly-pv" aria-label="Preview">${work.bar.map((x) => (LY.isGroup(x) ? chip(x.icon, x.name, true) : chip(iconOf(x), x.startsWith('card:') ? LY.SIDE_SHORT[x.slice(5)] : ({ ac: 'AC', hp: 'HP', speed: 'Spd', init: 'Init', dc: 'DC', insp: 'Insp', sr: 'SR', lr: 'LR', battle: 'Battle', pb: 'Prof' })[x] || x, x.startsWith('card:')))).join('')}</div>`;
+    return `<div class="ly-pv col" aria-label="Preview">${work.side.map((x) => (LY.isGroup(x) ? `<span class="ly-pv-g">${ico(x.icon)} ${esc(x.name)}<small>${x.items.map((y) => esc(LY.SIDE_SHORT[y] || y)).join(' · ') || 'empty'}</small></span>` : `<span class="ly-pv-r">${ico(iconOf(x))} ${esc(LY.labelOf(x))}</span>`)).join('')}</div>`;
+  };
   const ns = () => LY.notShown(work[tab], tab);
   const draw = (body) => {
     const items = work[tab];
-    body.innerHTML = `<div class="seg ap-seg">${[['bar', 'Numbers bar'], ['side', 'Stats column']].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>
-      <p class="small muted">${tab === 'bar' ? 'The row of numbers under your name. A group shows as one button that drops down; so does a pinned Stats column card.' : 'The cards in the Stats column (the left column on a wide screen). A group is one card you can fold.'} Drag ⠿ or use ↑ ↓. Saved with this character. You can also long-press the bar or a card\u2019s heading to come here.</p>
-      <div class="lay-list" data-list="">${items.map((x, i) => (LY.isGroup(x) ? groupRow(x, i) : leafRow(x, i, ''))).join('')}</div>
-      <div class="row wrap lay-acts"><button type="button" class="sm" data-newgroup>+ New group</button>
-        ${tab === 'bar' ? '<button type="button" class="sm" data-quick="rest">⛺ Group the rests</button>' : '<button type="button" class="sm" data-quick="ss">🎲 Group saves and skills</button>'}</div>
-      ${ns().length ? `<div class="cat">${tab === 'bar' ? 'Add or pin to the bar' : 'Hidden'}</div><div class="row wrap lay-add">${ns().map((id) => `<button type="button" class="sm" data-add="${esc(id)}">${id.startsWith('card:') ? '📌 ' : '+ '}${esc(LY.labelOf(id))}</button>`).join('')}</div>` : ''}
-      <div class="row" style="margin-top:12px"><button type="button" class="sm danger" data-reset>Reset ${tab === 'bar' ? 'the bar' : 'the Stats column'} to default</button></div>`;
+    body.innerHTML = `<div class="ly-tabs">${[['bar', 'fa:table-cells-large', 'Numbers bar'], ['side', 'fa:table-columns', 'Stats column']].map(([k, ic, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${ico(ic)} ${l}</button>`).join('')}</div>
+      ${preview()}
+      <p class="ly-hint">${tab === 'bar' ? 'Groups and pinned cards drop down when tapped.' : 'Each group is one card you can fold.'} Drag ${ico('fa:grip-vertical')} to reorder. Saved with this character.</p>
+      <div class="ly-list" data-list="">${items.map((x, i) => (LY.isGroup(x) ? groupBlock(x, i) : leafRow(x, i, ''))).join('')}</div>
+      <div class="ly-acts"><button type="button" data-newgroup>${ico('fa:plus')} New group</button>
+        ${tab === 'bar' ? `<button type="button" data-quick="rest">${ico('fa:campground')} Group the rests</button>` : `<button type="button" data-quick="ss">${ico('fa:dice-d20')} Group saves and skills</button>`}</div>
+      ${ns().length ? `<div class="ly-sec">${tab === 'bar' ? 'Add or pin to the bar' : 'Hidden'}</div><div class="ly-add">${ns().map((id) => `<button type="button" class="ly-chip" data-add="${esc(id)}">${ico(id.startsWith('card:') ? 'fa:thumbtack' : 'fa:plus')} ${ico(iconOf(id))} ${esc(LY.labelOf(id))}</button>`).join('')}</div>` : ''}
+      <button type="button" class="ly-reset" data-reset>${ico('fa:rotate')} Reset ${tab === 'bar' ? 'the bar' : 'the Stats column'} to default</button>`;
   };
   const listOf = (gid) => (gid ? work[tab].find((g) => LY.isGroup(g) && g.id === gid).items : work[tab]);
   const swap = (gid, i, d) => { const a = listOf(gid); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; };
   const v = await ask('Customise layout', '', [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
     onOpen: (body) => {
+      body.classList.add('ly-body');
       draw(body);
       body.addEventListener('click', (e) => {
         const t = e.target.closest('button'); if (!t) return;
         const d = t.dataset;
-        if (d.tab) { tab = d.tab; gal = null; }
+        if (d.tab) { tab = d.tab; gal = null; gpick = null; }
         else if (d.up || d.down) { const [gid, i] = (d.up || d.down).split('|'); swap(gid, +i, d.up ? -1 : 1); }
         else if (d.hide) work[tab] = work[tab].map((x) => (LY.isGroup(x) ? { ...x, items: x.items.filter((y) => y !== d.hide) } : x)).filter((x) => x !== d.hide);
         else if (d.add) work[tab] = [...work[tab], d.add];
         else if (d.ungroup) work[tab] = LY.ungroup(work[tab], d.ungroup);
-        else if (d.newgroup !== undefined) { work[tab] = [...work[tab], { id: 'g' + Date.now().toString(36), name: 'Group', icon: '📁', items: [] }]; gal = null; }
-        else if (d.quick === 'rest') work[tab] = LY.groupTogether(work[tab], ['sr', 'lr'], 'Rest', '⛺');
-        else if (d.quick === 'ss') work[tab] = LY.groupTogether(work[tab], ['saves', 'skills'], 'Saves & Skills', '🎲');
+        else if (d.newgroup !== undefined) { const id = 'g' + Date.now().toString(36); work[tab] = [...work[tab], { id, name: 'Group', icon: 'fa:folder', items: [] }]; gal = id; }
+        else if (d.quick === 'rest') work[tab] = LY.groupTogether(work[tab], ['sr', 'lr'], 'Rest', 'fa:campground');
+        else if (d.quick === 'ss') work[tab] = LY.groupTogether(work[tab], ['saves', 'skills'], 'Saves & Skills', 'fa:dice-d20');
         else if (d.gal) gal = gal === d.gal ? null : d.gal;
+        else if (d.galtab) galTab = d.galtab;
+        else if (d.gpick) gpick = gpick === d.gpick ? null : d.gpick;
+        else if (d.move) { work[tab] = LY.moveTo(work[tab], d.move, d.to || null); gpick = null; }
         else if (d.icon) { const g = work[tab].find((x) => LY.isGroup(x) && x.id === gal); if (g) g.icon = d.icon; gal = null; }
-        else if (d.reset !== undefined) { work[tab] = LY.layoutOf({}, tab).items; reset[tab] = true; gal = null; }
+        else if (d.reset !== undefined) { work[tab] = LY.layoutOf({}, tab).items; reset[tab] = true; gal = null; gpick = null; }
         else return;
-        if (d.reset === undefined) reset[tab] = false;
-        draw(body);
+        if (d.reset === undefined && !d.tab && !d.gal && !d.galtab && !d.gpick) reset[tab] = false;
+        const sc = body.scrollTop; draw(body); body.scrollTop = sc;
       });
       body.addEventListener('input', (e) => {
-        const n = e.target.dataset.gname; if (n) { const g = work[tab].find((x) => LY.isGroup(x) && x.id === n); if (g) g.name = e.target.value || 'Group'; reset[tab] = false; }
+        const n = e.target.dataset.gname; if (n) { const g = work[tab].find((x) => LY.isGroup(x) && x.id === n); if (g) g.name = e.target.value || 'Group'; reset[tab] = false; const pv = body.querySelector('.ly-pv'); if (pv) pv.outerHTML = preview(); }
         if (e.target.matches('[data-icon-own]') && e.target.value.trim()) { const g = work[tab].find((x) => LY.isGroup(x) && x.id === gal); if (g) g.icon = e.target.value.trim(); }
       });
       body.addEventListener('change', (e) => {
-        if (e.target.matches('[data-icon-own]')) { gal = null; return draw(body); }
-        const id = e.target.dataset.move; if (!id) return;
-        work[tab] = LY.moveTo(work[tab], id, e.target.value || null); reset[tab] = false; draw(body);
+        if (e.target.matches('[data-icon-own]')) { gal = null; draw(body); }
+        else if (e.target.matches('[data-gname]')) { const pv = body.querySelector('.ly-pv'); if (pv) pv.outerHTML = preview(); }
       });
-      // Drag ⠿ to reorder within a list (works with a finger: the handle doesn't scroll the page).
+      // Drag the grip to reorder within a list (works with a finger: the grip doesn't scroll the page).
       body.addEventListener('pointerdown', (e) => {
-        const h = e.target.closest('.lay-h'); if (!h) return;
-        const row = h.closest('.lay-grp, .lay-row'), item = row.classList.contains('g') ? row.parentElement : row, list = item.parentElement;
+        const h = e.target.closest('.ly-h'); if (!h) return;
+        const row = h.closest('.ly-row'), item = row.classList.contains('g') ? row.parentElement : row, list = item.parentElement;
         e.preventDefault(); item.classList.add('dragging');
         const move = (ev) => {
           const sibs = [...list.children].filter((x) => x !== item && x.dataset.i != null);
@@ -1202,7 +1219,7 @@ async function layoutDialog(where = 'bar') {
           document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
           item.classList.remove('dragging');
           const a = listOf(list.dataset.list), order = [...list.children].filter((x) => x.dataset.i != null).map((x) => a[+x.dataset.i]);
-          a.splice(0, a.length, ...order); reset[tab] = false; draw(body);
+          a.splice(0, a.length, ...order); reset[tab] = false; const sc = body.scrollTop; draw(body); body.scrollTop = sc;
         };
         document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
       });
@@ -1764,7 +1781,7 @@ function adjustmentsHtml() {
   const active = [t.ac ? `AC ${sign(t.ac)}` : '', t.speed ? `Speed ${sign(t.speed)}` : '', t.saveDc ? `Save DC ${sign(t.saveDc)}` : '', hpAdj ? `Max HP ${sign(hpAdj)}` : '', p.initAdv ? 'Init Adv' : ''].filter(Boolean);
   const rn = c.restNotes || {};
   return `<details class="qs-fold" data-fold="adj"${state.folds?.adj ? ' open' : ''}><summary><span class="grow">Adjustments</span>${active.length ? `<span class="small amber">${esc(active.join(' · '))}</span>` : ''}</summary>
-    <div class="adj-grid">${cell('AC ±', 'ac', t.ac, 'For this fight: cleared by End battle')}${cell('Max HP ±', 'hpMax', hpAdj, 'Stays until you change it')}${cell('Temp HP', 'temp', +p.temp || 0, 'Temporary hit points')}
+    <div class="adj-grid">${cell('AC ±', 'ac', t.ac, 'For this fight: cleared by End battle')}${cell('Max HP ±', 'hpMax', hpAdj, hpAdj ? `Ends: ${(P.HP_MAX_RESETS.find(([k]) => k === (c.adjust?.hpMaxReset || 'never')) || [])[1]}` : 'New changes last until a long rest (Set HP exactly to choose)')}${cell('Temp HP', 'temp', +p.temp || 0, 'Temporary hit points')}
       ${cell('Speed ±', 'speed', t.speed, 'For this fight: cleared by End battle')}${cell('Save DC ±', 'saveDc', t.saveDc, 'For this fight: cleared by End battle')}
       <div class="adj${p.initAdv ? ' set' : ''}"><span class="l">Init Adv</span><button type="button" data-act="initAdv" aria-pressed="${!!p.initAdv}">${p.initAdv ? '✓ Adv' : '— No'}</button></div></div>
     <details class="qs-fold sub" data-fold="rest"${state.folds?.rest ? ' open' : ''}><summary><span class="grow">Rest notes</span>${rn.short || rn.long ? '<span class="small muted">set</span>' : ''}</summary>
@@ -2329,7 +2346,7 @@ function statsHtml() {
   return LY.layoutOf(CL(), 'side').items.map((x) => {
     if (!LY.isGroup(x)) return map[x] || '';
     const inner = x.items.map((id) => map[id] || '').join('');
-    return inner ? `<div class="card sgrp" data-sg="${esc(x.id)}"><h3><span class="sg-ic" aria-hidden="true">${esc(x.icon)}</span><span class="grow">${esc(x.name)}</span></h3><div class="sg-body">${inner}</div></div>` : '';
+    return inner ? `<div class="card sgrp" data-sg="${esc(x.id)}"><h3><span class="sg-ic" aria-hidden="true">${ico(x.icon)}</span><span class="grow">${esc(x.name)}</span><span class="sg-n">${x.items.filter((id) => map[id]).length}</span></h3><div class="sg-body">${inner}</div></div>` : '';
   }).join('');
 }
 /** Every Stats column card, by id (see lib/layout.js SIDE_ITEMS). '' when it has nothing to show. */
@@ -3295,10 +3312,9 @@ async function onChange(ev) {
 async function setQuickAdjust(k, v) {
   if (k === 'temp') return apply(P.setTempHp(CL(), Math.max(0, v), { replace: true }));
   if (k === 'hpMax') {
-    const next = JSON.parse(JSON.stringify(CL()));
-    next.adjust = { ...(next.adjust || {}), hpMax: v };
-    if (!v) delete next.adjust.hpMax;
-    return apply({ character: next, events: [] });
+    // A new change lasts until a long rest unless chosen otherwise (Set HP exactly); an existing one keeps its setting.
+    const a = CL().adjust || {};
+    return apply(P.setMaxHpAdjust(CL(), v, a.hpMax ? (a.hpMaxReset || 'never') : 'long'));
   }
   return apply(P.setTempAdjust(CL(), k, v));
 }
@@ -3404,9 +3420,9 @@ async function castDialog(i) {
   if (slots) D.slots.forEach((max, k) => {
     const lv = k + 1, n = left.regular[k];
     if (lv < s.level || !max) return;
-    rows.push({ disabled: freeFirst || undefined, level: lv, tag: ordinal(lv), note: freeFirst ? '<span class="sc-note">Use the free cast first</span>' : lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? 's' : ''})</span></span>`, left: `${n}/${max} left`, value: { slot: lv }, disabled: !n });
+    rows.push({ level: lv, tag: ordinal(lv), note: freeFirst ? '<span class="sc-note">Use the free cast first</span>' : lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? 's' : ''})</span></span>`, left: `${n}/${max} left`, value: { slot: lv }, disabled: freeFirst || !n });
   });
-  if (slots && left.pact && left.pact.level >= s.level) rows.push({ disabled: freeFirst || undefined, level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ''}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: !left.pact.left });
+  if (slots && left.pact && left.pact.level >= s.level) rows.push({ level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ''}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: freeFirst || !left.pact.left });
   if (canRitual(CL(), D, s) && !s.single) rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: '<span class="sc-note">No slot · takes 10 minutes longer</span>', left: '', value: { ritual: true } });
   if (!rows.length || rows.every((o) => o.disabled)) {
     if (s.single?.used || s.free?.used) { toast(`${esc(s.name)}: already used. It comes back on a ${s.single?.reset === 'short' || s.free?.reset === 'short' ? 'short' : 'long'} rest.`, 'warn', 4000, true); return; }
@@ -3443,16 +3459,28 @@ async function remindAfterCast(name) {
 
 async function hpAdjustDialog() {
   const c = CL(), p = c.play || {}, t = p.tempAdjust || {};
-  const v = await ask('Adjust', `
-    <label>Current HP <input id="aHp" type="number" inputmode="numeric" value="${P.currentHp(c, D)}" min="0" max="${D.hpMax}"></label>
+  const v = await ask('Set HP exactly', `
+    <label>Current HP <input id="aHp" type="number" inputmode="numeric" value="${P.currentHp(c, D)}" min="0"></label>
     <label>Temporary HP <input id="aTemp" type="number" inputmode="numeric" value="${+p.temp || 0}" min="0"></label>
+    <div class="row wrap"><label>Max HP change ± <input id="aMax" type="number" inputmode="numeric" value="${+(c.adjust?.hpMax) || 0}" style="width:90px"></label>
+      <label>Ends <select id="aMaxR">${P.HP_MAX_RESETS.map(([k, l]) => `<option value="${k}" ${(c.adjust?.hpMax ? (c.adjust.hpMaxReset || 'never') : 'long') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <p class="small muted" id="aMaxNow"></p>
     <p class="small muted">For this fight (cleared by a long rest or End battle):</p>
     <div class="row"><label>AC <input id="aAc" type="number" value="${t.ac || 0}" style="width:80px"></label><label>Speed <input id="aSpd" type="number" value="${t.speed || 0}" style="width:80px"></label><label>Save DC <input id="aDc" type="number" value="${t.saveDc || 0}" style="width:80px"></label></div>
-    ${c.adjust?.hpMax ? `<p class="small muted">HP maximum includes a permanent adjustment of ${sign(c.adjust.hpMax)} (from the old sheet).</p>` : ''}`,
-  [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }]);
+    `,
+  [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }], {
+    onOpen: (body) => {
+      const base = D.hpMax - (+(c.adjust?.hpMax) || 0);
+      const show = () => { const m = Math.floor(+body.querySelector('#aMax').value || 0); body.querySelector('#aMaxNow').innerHTML = `HP maximum <b>${base}</b>${m ? ` → <b>${Math.max(1, base + m)}</b> until it ends` : ''}.`; };
+      body.querySelector('#aMax').addEventListener('input', show); show();
+    },
+  });
   if (!v) return;
   const hp = +$('#aHp').value, temp = +$('#aTemp').value, ac = +$('#aAc').value, spd = +$('#aSpd').value, dc = +$('#aDc').value;
-  let r = P.setHp(CL(), LB(), hp).character;
+  const mx = +$('#aMax').value || 0, mr = $('#aMaxR').value;
+  // The new maximum first, so current HP can be set up to it.
+  let r = (mx !== (+(CL().adjust?.hpMax) || 0) || (mx && mr !== (CL().adjust?.hpMaxReset || 'never'))) ? P.setMaxHpAdjust(CL(), mx, mr).character : CL();
+  r = P.setHp(r, LB(), hp).character;
   r = P.setTempHp(r, temp, { replace: true }).character;
   r = P.setTempAdjust(r, 'ac', ac).character;
   r = P.setTempAdjust(r, 'speed', spd).character;
@@ -3656,54 +3684,98 @@ async function needSyncDialog(what) {
   if (go) return syncSettingsDialog();
 }
 
-async function openMenu() {
-  const v = await ask('Menu', `${state.char ? `<p class="small muted menu-code">${esc(state.char.name)} · character code <b class="num">${codeOf(state.char.id)}</b> <span class="small">(for your DM)</span></p>` : ''}${spacingHtml()}<div class="menu-list">
-    <button type="button" data-m="lockStats" ${state.char ? '' : 'disabled'}>${state.char?.locked ? '🔒 Stats locked: tap to unlock' : '🔓 Lock stats'} <span class="muted small">(abilities and skills, between levels)</span></button>
-    <button type="button" data-m="characters">Characters</button>
-    ${topBarHidden().has('party') ? '<button type="button" data-m="partyOpen">Party panel</button>' : ''}
-    <div class="menu-pair"><button type="button" data-m="levelUp" ${state.char ? '' : 'disabled'}>Level up</button><button type="button" data-m="levelDown" ${state.char && state.char.levels.length ? '' : 'disabled'}>Level down</button></div>
-    <div class="menu-pair"><button type="button" data-m="clsChange" ${state.char?.levels?.length && state.lib ? '' : 'disabled'}>Change class</button><button type="button" data-m="subChange" ${Object.keys(state.char?.subclasses || {}).length ? '' : 'disabled'}>Change subclass</button></div>
-    <button type="button" data-m="sync">Sync with GitHub <span class="muted small">(${esc(syncStateText() || 'off')})</span></button>
-    <button type="button" data-m="libGet">Update library from GitHub ${state.libUpdate ? '<span class="pill sm">new</span> ' : ''}<span class="muted small">(${state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'encrypted, from your DM'})</span></button>
-    <button type="button" data-m="export" ${state.char ? '' : 'disabled'}>Save a backup of this character</button>
-    <button type="button" data-m="import">Open a file <span class="muted small">(from your DM, a backup, the old sheet, or a D&amp;D Beyond PDF)</span></button>
-    <button type="button" data-m="history" ${state.char ? '' : 'disabled'}>History (restore an earlier version)</button>
-    <button type="button" data-m="new">New character</button>
-    <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${(state.char.sourcesLock || state.char.sourcesLocked) ? ', locked' : ''}` : 'all'})</span></button>
-    <button type="button" data-m="bookTags" ${state.lib ? '' : 'disabled'}>Books and their tags <span class="muted small">(PHB, DMG… what each tag means${state.dm ? '; set friendly tags' : ''})</span></button>
-    <button type="button" data-m="layout" ${state.char ? '' : 'disabled'}>Customise layout <span class="muted small">(numbers bar and Stats column: order, groups, icons, pins)</span></button>
-    <button type="button" data-m="topbar">Top bar: choose what shows</button>
-    <button type="button" data-m="abilities" ${state.char ? '' : 'disabled'}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ''}</button>
-    ${state.dm ? `<div class="cat">DM</div>
-    <button type="button" data-m="rulings">Rulings for every player <span class="muted small">(${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes)</span></button>
-    <button type="button" data-m="dmExport" ${state.char && state.lib ? '' : 'disabled'}>Export for a player…${state.char?.dmExport?.lastExport ? ` <span class="muted small">(last ${dateTime(state.char.dmExport.lastExport)})</span>` : ''}</button>
-    ${state.sync?.token ? '<button type="button" data-m="pullAll">Pull all players from GitHub</button>' : ''}
-    <button type="button" data-m="book">Player address book <span class="muted small">(your names for players' codes)</span></button>
-    <button type="button" data-m="send">Send to a player… <span class="muted small">(${state.sync?.token ? 'items, gold, a note, library entries' : 'needs GitHub sync: tap to set it up'})</span></button>
-    <button type="button" data-m="libPublish" ${state.lib ? '' : 'disabled'}>Publish library to GitHub <span class="muted small">(${state.sync?.token ? 'encrypted, for every player' : 'needs GitHub sync: tap to set it up'})</span></button>
-    <button type="button" data-m="booksPw">Books password <span class="muted small">(${state.booksPwSet ? 'set: locks which books players can use' : 'not set'})</span></button>
-    <button type="button" data-m="loadLib">Load DM database${state.libInfo ? ` <span class="muted small">(${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)})</span>` : ''}</button>` : ''}
-    <button type="button" data-m="carry">Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'} <span class="muted small">(show weight carried on Items)</span></button>
-    <button type="button" data-m="dm">DM mode: ${state.dm ? 'on' : 'off'}</button>
-    ${window.__elarunBoot ? `<button type="button" data-m="sheetVersion">Sheet version <span class="muted small">(v${window.__elarunBoot.build}${window.__elarunBoot.fromUpdate ? ', updated from GitHub' : ''})</span></button>` : ''}
-    <button type="button" data-m="delete" class="danger-t" ${state.chars.length ? '' : 'disabled'}>Delete a character…</button>
-    </div>
-    <div class="cat">Font size</div>
+/** The ⋯ menu: search, four quick actions, then sections (Character, Save and sync, Books, Layout and look, DM, About). */
+async function openMenu(startAt = null) {
+  const C = state.char, dm = state.dm, tok = !!state.sync?.token;
+  const it = (m, icon, label, sub = '', o = {}) => ({ m, icon, label, sub, ...o });
+  const S = [
+    { k: 'char', icon: 'fa:user', name: 'Character', items: [
+      it('characters', 'fa:users', 'Characters', 'Switch between your characters'),
+      it('new', 'fa:user-plus', 'New character'),
+      it('levelUp', 'fa:arrow-trend-up', 'Level up', '', { dis: !C }),
+      it('levelDown', 'fa:arrow-trend-down', 'Level down', '', { dis: !(C && C.levels.length) }),
+      it('clsChange', 'fa:shuffle', 'Change class', '', { dis: !(C?.levels?.length && state.lib) }),
+      it('subChange', 'fa:shuffle', 'Change subclass', '', { dis: !Object.keys(C?.subclasses || {}).length }),
+      it('abilities', 'fa:dumbbell', 'Edit ability scores', C?.locked ? 'Locked' : '', { dis: !C }),
+      it('lockStats', C?.locked ? 'fa:lock' : 'fa:unlock', C?.locked ? 'Stats locked: tap to unlock' : 'Lock stats', 'Abilities and skills, between levels', { dis: !C }),
+      it('history', 'fa:clock-rotate-left', 'History', 'Restore an earlier version', { dis: !C }),
+      it('delete', 'fa:trash-can', 'Delete a character…', '', { dis: !state.chars.length, danger: true }),
+    ] },
+    { k: 'files', icon: 'fa:cloud-arrow-up', name: 'Save, sync and files', items: [
+      it('sync', 'fa:arrows-rotate', 'Sync with GitHub', syncStateText() || 'Off'),
+      it('export', 'fa:floppy-disk', 'Save a backup of this character', '', { dis: !C }),
+      it('import', 'fa:file-import', 'Open a file', 'From your DM, a backup, the old sheet, or a D&D Beyond PDF'),
+      it('libGet', 'fa:cloud-arrow-down', 'Update library from GitHub', state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'Encrypted, from your DM', { badge: state.libUpdate ? 'new' : '' }),
+    ] },
+    { k: 'books', icon: 'fa:book', name: 'Books and rules', items: [
+      it('sources', 'fa:book-bookmark', 'Books this character can use', C?.allowedSources ? `${C.allowedSources.length} chosen${(C.sourcesLock || C.sourcesLocked) ? ', locked' : ''}` : 'All books', { dis: !(C && state.lib) }),
+      it('bookTags', 'fa:tags', 'Books and their tags', `PHB, DMG… what each tag means${dm ? '; set friendly tags' : ''}`, { dis: !state.lib }),
+    ] },
+    { k: 'look', icon: 'fa:palette', name: 'Layout and look', items: [
+      it('layout', 'fa:sliders', 'Customise layout', 'Numbers bar and Stats column: order, groups, icons, pins', { dis: !C }),
+      it('topbar', 'fa:table-cells-large', 'Top bar: choose what shows', 'On this device'),
+      ...(topBarHidden().has('party') ? [it('partyOpen', 'fa:people-group', 'Party panel')] : []),
+      it('carry', 'fa:weight-hanging', `Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'}`, 'Show weight carried on Items'),
+    ], extra: true },
+    ...(dm ? [{ k: 'dm', icon: 'fa:user-shield', name: 'DM tools', items: [
+      it('rulings', 'fa:scale-balanced', 'Rulings for every player', `${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes`),
+      it('dmExport', 'fa:file-export', 'Export for a player…', C?.dmExport?.lastExport ? `Last ${dateTime(C.dmExport.lastExport)}` : '', { dis: !(C && state.lib) }),
+      ...(tok ? [it('pullAll', 'fa:cloud-arrow-down', 'Pull all players from GitHub')] : []),
+      it('book', 'fa:address-book', 'Player address book', 'Your names for players\u2019 codes'),
+      it('send', 'fa:paper-plane', 'Send to a player…', tok ? 'Items, gold, a note, library entries' : 'Needs GitHub sync: tap to set it up'),
+      it('libPublish', 'fa:cloud-arrow-up', 'Publish library to GitHub', tok ? 'Encrypted, for every player' : 'Needs GitHub sync: tap to set it up', { dis: !state.lib }),
+      it('booksPw', 'fa:lock', 'Books password', state.booksPwSet ? 'Set: locks which books players can use' : 'Not set'),
+      it('loadLib', 'fa:database', 'Load DM database', state.libInfo ? `${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)}` : ''),
+      it('dm', 'fa:user-shield', 'DM mode: on', 'Tap to switch off'),
+    ] }] : []),
+    { k: 'about', icon: 'fa:circle-info', name: 'More', items: [
+      ...(dm ? [] : [it('dm', 'fa:user-shield', 'DM mode: off', 'For the Dungeon Master')]),
+      ...(window.__elarunBoot ? [it('sheetVersion', 'fa:code-branch', 'Sheet version', `v${window.__elarunBoot.build}${window.__elarunBoot.fromUpdate ? ', updated from GitHub' : ''}`)] : []),
+    ] },
+  ];
+  const quick = [S[0].items[2], S[1].items[0], S[1].items[1], S[3].items[0]];
+  const row = (x) => `<button type="button" class="mn-it${x.danger ? ' danger-t' : ''}" data-m="${x.m}" ${x.dis ? 'disabled' : ''}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ''}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`;
+  const lookHtml = `${spacingHtml()}<div class="cat">Font size</div>
     <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
     <div class="cat">Appearance</div>
     <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>
 
     <div class="cat">Details open as</div>
-    <div class="seg ap-seg" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => `<button type="button" data-ap="detail:${k}" aria-pressed="${detailMode() === k}">${l}</button>`).join('')}</div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`,
-  [{ label: 'Close', value: null }], { onBody: (ev, finish) => {
-    const a = ev.target.closest('[data-ap]');
-    if (a) { setAppearance(a.dataset.ap); syncSpacingUi(); if (/^(detail):/.test(a.dataset.ap)) a.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === a))); $('#apFont').textContent = fontPct() + '%'; $('#apTheme').textContent = appearanceLabel('theme'); $('#apContrast').textContent = appearanceLabel('contrast'); return; }
-    const b = ev.target.closest('[data-m]'); if (!b) return;
-    // A phone only opens a file picker straight from a tap, so these start it here, before the menu closes.
-    if (b.dataset.m === 'import') { finish(null); importCharacter(); return; }
-    if (b.dataset.m === 'loadLib') { finish(null); loadLibrary(); return; }
-    finish(b.dataset.m);
-  } });
+    <div class="seg ap-seg" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => `<button type="button" data-ap="detail:${k}" aria-pressed="${detailMode() === k}">${l}</button>`).join('')}</div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`;
+  let at = startAt, q = '';
+  const draw = (body) => {
+    const code = C ? `<div class="mn-who">${C.portrait ? `<img src="${esc(C.portrait)}" alt="">` : `<span class="mn-av">${ico('fa:user')}</span>`}<span><b>${esc(C.name)}</b><small>Character code <b class="num">${codeOf(C.id)}</b> · for your DM</small></span></div>` : '';
+    if (q) {
+      const f = fold(q), hits = S.flatMap((sec) => sec.items.filter((x) => fold(`${x.label} ${x.sub} ${sec.name}`).includes(f)));
+      body.querySelector('.mn-view').innerHTML = hits.length ? `<div class="mn-list">${hits.map(row).join('')}</div>` : '<p class="small muted">Nothing in the menu matches.</p>';
+      return;
+    }
+    const sec = S.find((x) => x.k === at);
+    body.querySelector('.mn-view').innerHTML = sec
+      ? `<button type="button" class="mn-back" data-mnback>${ico('fa:chevron-left')} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.map(row).join('')}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ''}${sec.k === 'about' ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ''}`
+      : `${code}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? 'disabled' : ''}>${ico(x.icon)}<span>${esc(x.label.replace(/ with GitHub| of this character/, '').replace('Save a backup', 'Backup').replace('Customise layout', 'Layout'))}</span></button>`).join('')}</div>
+        <div class="mn-secs">${S.map((x) => `<button type="button" class="mn-sec" data-mnsec="${x.k}"><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.name)}</b><small>${esc(x.items.filter((y) => !y.dis).slice(0, 3).map((y) => y.label.replace(/:.*$/, '')).join(' · '))}${x.items.length > 3 ? ' …' : ''}</small></span>${ico('fa:chevron-right', 'mn-chev')}</button>`).join('')}</div>`;
+    if (sec?.extra) syncSpacingUi();
+  };
+  const v = await ask('Menu', `<input type="search" class="mn-q" placeholder="Search the menu…" aria-label="Search the menu"><div class="mn-view"></div>`,
+  [{ label: 'Close', value: null }], {
+    onOpen: (body) => {
+      body.classList.add('mn-body'); draw(body);
+      body.querySelector('.mn-q').addEventListener('input', (e) => { q = e.target.value.trim(); draw(body); });
+    },
+    onBody: (ev, finish) => {
+      const body = ev.currentTarget;
+      const sb = ev.target.closest('[data-mnsec]'); if (sb) { at = sb.dataset.mnsec; draw(body); body.scrollTop = 0; return; }
+      if (ev.target.closest('[data-mnback]')) { at = null; draw(body); return; }
+      const a = ev.target.closest('[data-ap]');
+      if (a) { setAppearance(a.dataset.ap); syncSpacingUi(); if (/^(detail):/.test(a.dataset.ap)) a.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === a))); const f = $('#apFont'); if (f) f.textContent = fontPct() + '%'; const th = $('#apTheme'); if (th) th.textContent = appearanceLabel('theme'); const ct = $('#apContrast'); if (ct) ct.textContent = appearanceLabel('contrast'); return; }
+      const b = ev.target.closest('[data-m]'); if (!b) return;
+      // A phone only opens a file picker straight from a tap, so these start it here, before the menu closes.
+      if (b.dataset.m === 'import') { finish(null); importCharacter(); return; }
+      if (b.dataset.m === 'loadLib') { finish(null); loadLibrary(); return; }
+      finish(b.dataset.m);
+    },
+  });
   if (v === 'characters') return openCharacters();
   if (v === 'topbar') return topBarDialog();
   if (v === 'layout') return layoutDialog();

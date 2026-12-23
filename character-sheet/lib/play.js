@@ -305,6 +305,7 @@ export function shortRest(c, lib, { endConcentration = false } = {}) {
     else if (resetsOn(t.reset, 'short')) { delete p.trackerUsed[t.key]; changes.push(`${t.label} back to ${t.max}`); }
   }
   if (+p.pactUsed) { p.pactUsed = 0; changes.push('Pact Magic slots back'); }
+  endHpMax(next, 'short', changes);
   resetSpellUses(next, 'short', changes);
   if (endConcentration && p.concentration) { changes.push(`Stopped concentrating on ${p.concentration.spell}`); p.concentration = null; }
   stamp(next, 'trackerUsed', 'pactUsed', 'spells', 'concentration', 'companions');
@@ -325,6 +326,7 @@ export function longRest(c, lib, { endConcentration = true } = {}) {
   p.exhaustion = Math.max(0, exhBefore - 1);
   if (exhBefore) changes.push(`Exhaustion ${exhBefore} → ${p.exhaustion}`);
   p.tempAdjust = {};
+  endHpMax(next, 'long', changes);   // before the new maximum is worked out, so HP fills to it
   p.spellSwaps = {};   // "Whenever you finish a Long Rest, you can replace one spell": a fresh count
   const d = derive(next, lib);
   if (currentHp(c, d) < d.hpMax) changes.push(`HP ${currentHp(c, d)} → ${d.hpMax}`);
@@ -348,10 +350,29 @@ export function longRest(c, lib, { endConcentration = true } = {}) {
   return { character: restCompanions(next, lib, 'long'), events: [{ type: 'rest', rest: 'long', changes, notes: (c.restNotes || {}).long || '' }] };
 }
 
+/** When a Max HP change ends: 'long' (the default), 'short', 'battle' or 'never'. An adjustment saved without one
+    (from the old sheet, before this setting) stays until changed. */
+export const HP_MAX_RESETS = [['long', 'Long rest'], ['short', 'Short or long rest'], ['battle', 'End of the fight'], ['never', 'Never (until I change it)']];
+export function setMaxHpAdjust(c, value, reset = 'long') {
+  const next = clone(c), v = Math.floor(+value || 0);
+  next.adjust = { ...(next.adjust || {}) };
+  if (v) { next.adjust.hpMax = v; next.adjust.hpMaxReset = reset; } else { delete next.adjust.hpMax; delete next.adjust.hpMaxReset; }
+  return { character: next, events: [] };
+}
+function endHpMax(next, on, changes) {
+  const a = next.adjust, r = a?.hpMaxReset;
+  if (!a?.hpMax || !r || r === 'never') return;
+  const ends = on === 'long' ? ['long', 'short', 'battle'] : on === 'short' ? ['short'] : ['battle'];
+  if (!ends.includes(r)) return;
+  changes.push(`Max HP ${a.hpMax > 0 ? '+' : ''}${a.hpMax} ended`);
+  delete a.hpMax; delete a.hpMaxReset;
+}
+
 /** End of a fight: temporary adjustments and active modes cleared. */
 export function endBattle(c) {
   const next = clone(c), p = play(next);
   p.tempAdjust = {}; p.activeModes = []; p.rollMode = null;
+  endHpMax(next, 'battle', []);
   stamp(next, 'tempAdjust', 'activeModes', 'rollMode');
   return { character: next, events: [] };
 }

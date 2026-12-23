@@ -296,3 +296,23 @@ test('ritual casting: not from a magic item', () => {
   assert.equal(canRitual({}, d, { ritual: true, level: 1, prepared: true, always: true, origin: 'item', from: 'Cittern' }), false);
   assert.equal(canRitual({ inventory: [{ name: 'Wand of Detection' }] }, d, { ritual: true, level: 1, prepared: true, from: 'Wand of Detection' }), false);
 });
+
+test('Max HP change: ends on a long rest by default, or a short rest, the end of a fight, or never; old ones stay', () => {
+  let c = newCharacter({ name: 'H' }); c = addLevel(c, lib, 'Fighter').character;
+  const base = derive(c, lib).hpMax;
+  let r = P.setMaxHpAdjust(c, 10).character;
+  assert.equal(r.adjust.hpMaxReset, 'long');
+  assert.equal(derive(P.setMaxHpAdjust(c, 20).character, lib).hpMax - derive(r, lib).hpMax, 10);
+  assert.equal(P.shortRest(r, lib).character.adjust.hpMax, 10);           // a short rest leaves a long-rest change
+  const lr = P.longRest(r, lib);
+  assert.equal(lr.character.adjust.hpMax, undefined);
+  assert.equal(lr.character.play.hp, derive(lr.character, lib).hpMax);    // HP fills to the maximum without it
+  assert.ok(base > 0);
+  assert.ok(lr.events[0].changes.some((x) => /Max HP \+10 ended/.test(x)));
+  assert.equal(P.shortRest(P.setMaxHpAdjust(c, 5, 'short').character, lib).character.adjust.hpMax, undefined);
+  assert.equal(P.endBattle(P.setMaxHpAdjust(c, -3, 'battle').character).character.adjust.hpMax, undefined);
+  assert.equal(P.longRest(P.setMaxHpAdjust(c, 4, 'never').character, lib).character.adjust.hpMax, 4);
+  const old = { ...c, adjust: { hpMax: 7 } };                              // from the old sheet: no end set
+  assert.equal(P.longRest(old, lib).character.adjust.hpMax, 7);
+  assert.equal(P.setMaxHpAdjust(r, 0).character.adjust.hpMax, undefined);
+});

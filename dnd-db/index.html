@@ -1149,7 +1149,9 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
 .dup-src:hover { color: var(--accent); border-color: var(--accent); }
 /* Encounter Forge */
 .ck { max-width: 860px; margin: 0 auto; padding-bottom: 40px; }
-.ck-top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0 10px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.ck-back { flex: none; }
+body.forge-on #detail { padding-top: 0 !important; }
+.ck-top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 14px 0 10px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
 .ck-row1 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ck-row1 h2 { margin: 0; font-size: 22px; flex: 1; }
 .ck-seg button { padding: 6px 14px; font-size: 14px; }
@@ -1188,7 +1190,7 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
 .ck-in:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
 .ck-f.filled .ck-in { border-color: var(--accent-border); }
 .ck-ideas { display: flex; flex-wrap: wrap; gap: 6px; }
-.ck-idea { font-size: 12.5px; line-height: 1.35; text-align: left; padding: 5px 10px; border-radius: 14px; border: 1px dashed var(--border); background: transparent; color: var(--muted); max-width: 100%; min-height: 0; }
+.ck-idea { white-space: normal; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.35; text-align: left; padding: 5px 10px; border-radius: 14px; border: 1px dashed var(--border); background: transparent; color: var(--muted); max-width: 100%; min-height: 0; }
 .ck-idea::before { content: '💡 '; }
 .ck-idea:hover { border-color: var(--accent); color: var(--text); border-style: solid; }
 .ck-idea.on { border: 1px solid var(--accent); color: var(--accent); }
@@ -1196,7 +1198,7 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
 .ck-chips { display: flex; flex-wrap: wrap; gap: 7px; }
 .ck-og { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-top: 4px; }
 .ck-cw { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; }
-.ck-chip { display: inline-flex; align-items: flex-start; gap: 8px; text-align: left; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.35; max-width: 100%; min-height: 0; transition: border-color .15s, background .15s; }
+.ck-chip { white-space: normal; overflow-wrap: anywhere; display: inline-flex; align-items: flex-start; gap: 8px; text-align: left; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.35; max-width: 100%; min-height: 0; transition: border-color .15s, background .15s; }
 .ck-chip:hover { border-color: var(--accent-border); }
 .ck-chip b { font-weight: 600; }
 .ck-chip span, .ck-ct > span { display: block; font-size: 12.5px; color: var(--muted); font-weight: 400; }
@@ -6467,7 +6469,7 @@ const App = {
     const e = this.entries.get(id);
     const el = $('#detail');
     if (!e && Forge.on) { Forge.render(); return; }
-    if (e) Forge.on = false;
+    if (e) { Forge.on = false; document.body.classList.remove('forge-on'); }
     if (!e) { el.innerHTML = (Cols.active ? `<div class="fip-bar tray-only">${Cols.trayHtml(null)}</div>` : '') + '<div class="empty">Select an entry, or press <span class="kbd">/</span> to search.</div>'; return; }
     const keepY = this.currentId === id ? el.scrollTop : null; // redrawing the same page: don't jump to the top
     this.currentId = id;
@@ -7229,7 +7231,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-24.1'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-24.2'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -10248,6 +10250,10 @@ const Forge = {
   index() {
     if (this._ix) return;
     const items = {}, opts = {}, walk = (list, fn) => list.forEach((i) => { fn(i); if (i.items) walk(i.items, fn); });
+    const tidy = (x) => String(x || '').replace(/[:\s]*"?You must _+ before _+ or _+"?/i, ' - you must … before … or …').replace(/_{2,}/g, '…');
+    const blanks = (x) => String(x || '').replace(/_{2,}/g, '…');
+    const walkAll = (list) => list.forEach((i) => { if (i.tip) i.tip = blanks(i.tip); (i.opts || []).forEach((o) => { if (o.tip) o.tip = blanks(o.tip); }); if (i.label) i.label = tidy(i.label); if (i.title) i.title = tidy(i.title); if (i.ph) i.ph = /_{2,}/.test(i.ph) ? '' : i.ph; (i.opts || []).forEach((o) => { o.label = tidy(o.label); }); if (i.items) walkAll(i.items); });
+    for (const tab of ['lean', 'girthy']) CL_SCHEMA[tab].secs.forEach((s) => { s.title = tidy(s.title); s.tip = blanks(s.tip); walkAll(s.items); });
     const nameFields = (list, title) => list.forEach((i) => { if (!i.label && title && i.t !== 'group' && i.t !== 'info') i.label = title; if (i.items) nameFields(i.items, i.title); });
     for (const tab of ['lean', 'girthy']) CL_SCHEMA[tab].secs.forEach((s) => nameFields(s.items, ''));
     for (const tab of ['lean', 'girthy']) CL_SCHEMA[tab].secs.forEach((s) => walk(s.items, (i) => {
@@ -10321,7 +10327,8 @@ const Forge = {
       out.push(...this.fromPh((items[id] || {}).ph), ...this.fromText((items[id] || {}).tip));
     }
     const seen = new Set();
-    return out.map((x) => x.trim()).filter((x) => x && x.length > 2 && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
+    const list = out.map((x) => x.trim()).filter((x) => x && x.length > 2 && !/_{2,}/.test(x) && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
+    return list.filter((x) => !list.some((y) => y !== x && y.length > x.length && y.toLowerCase().includes(x.toLowerCase())));
   },
 
   /* ----- progress ----- */
@@ -10436,7 +10443,7 @@ const Forge = {
     if (Tools.current) Tools.show(null);
     this.render(); document.body.classList.add('show-detail'); setUrlHash('#/forge'); $('#detail').scrollTop = 0;
   },
-  close() { this.on = false; document.body.classList.remove('show-detail'); setUrlHash(''); App.showDetail(null); },
+  close() { this.on = false; document.body.classList.remove('show-detail', 'forge-on'); setUrlHash(''); App.showDetail(null); },
   tipBtn(tip, key) { return tip ? `<button type="button" class="ck-q" data-ck="tip" data-key="${esc(key)}" aria-label="Guidance" title="Guidance">?</button>` : ''; },
   tipBox(tip, key) { return tip ? `<div class="ck-tip" data-tipfor="${esc(key)}" hidden>${esc(tip)}</div>` : ''; },
   itemHtml(i, sec) {
@@ -10446,11 +10453,10 @@ const Forge = {
     const head = (label, tip, key, dice) => `<div class="ck-fh"><span class="ck-label">${esc(label)}</span>${this.tipBtn(tip, key)}<span class="ck-sp"></span>${dice ? `<button type="button" class="ck-dice" data-ck="roll" data-key="${esc(key)}" title="Roll this" aria-label="Roll this">🎲</button>` : ''}</div>${this.tipBox(tip, key)}`;
     if (i.t === 'text' || i.t === 'area') {
       if (i.hiddenWrap && !this.shown(i)) return '';
-      const ideas = this.ideas(i.id), open = this._openIdeas && this._openIdeas.has(i.id);
-      const shown = open ? ideas : ideas.slice(0, 3);
+      const ideas = this.ideas(i.id), shown = ideas;
       return `<div class="ck-f${v !== undefined ? ' filled' : ''}" data-id="${i.id}">${head(i.label || 'Notes', i.tip, i.id, ideas.length)}
         <textarea class="ck-in" data-ck="text" data-id="${i.id}" rows="1" placeholder="${esc(i.ph || '')}">${esc(v ?? '')}</textarea>
-        ${ideas.length ? `<div class="ck-ideas">${shown.map((x) => `<button type="button" class="ck-idea${x === v ? ' on' : ''}" data-ck="idea" data-id="${i.id}" data-x="${esc(x)}">${esc(x)}</button>`).join('')}${ideas.length > 3 ? `<button type="button" class="ck-more" data-ck="more" data-id="${i.id}">${open ? 'Fewer' : `+${ideas.length - 3} more ideas`}</button>` : ''}</div>` : ''}</div>`;
+        ${ideas.length ? `<div class="ck-ideas">${shown.map((x) => `<button type="button" class="ck-idea${x === v ? ' on' : ''}" data-ck="idea" data-id="${i.id}" data-x="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}</div>`;
     }
     if (i.t === 'num') return `<div class="ck-f ck-numf${v !== undefined ? ' filled' : ''}">${head(i.label, i.tip, i.id, true)}<div class="ck-step"><button type="button" data-ck="step" data-id="${i.id}" data-d="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" data-ck="num" data-id="${i.id}" value="${esc(v ?? '')}" placeholder="${this.numRange(i.id).join('-')}"><button type="button" data-ck="step" data-id="${i.id}" data-d="1" aria-label="More">+</button></div></div>`;
     if (i.t === 'select') {
@@ -10510,10 +10516,10 @@ const Forge = {
     if (!this.on) return;
     this.load();
     const el = $('#detail'), y = el.scrollTop, L = this.st.mode === 'lean', pct = this.pct();
+    document.body.classList.add('forge-on');
     el.innerHTML = `<div class="ck">
-      <div class="d-top"><button class="back-btn" data-ck="close">← Back</button></div>
       <div class="ck-top">
-        <div class="ck-row1"><h2>⚔️ Encounter Forge</h2>
+        <div class="ck-row1"><button class="back-btn ck-back" data-ck="close" aria-label="Back">←</button><h2>⚔️ Encounter Forge</h2>
           <span class="rr-seg ck-seg"><button data-ck="mode" data-v="lean" class="${L ? 'on' : ''}">🎯 Lean</button><button data-ck="mode" data-v="girthy" class="${!L ? 'on' : ''}">🐉 Girthy</button></span></div>
         <div class="ck-row2"><div class="ck-bar" title="How much is filled in"><div style="width:${pct}%"></div></div><span class="ck-pct">${pct}%</span>
           <button class="primary" data-ck="fillall" title="Roll everything that's still empty. The checks are left for you.">🎲 Fill the empty ones</button><button data-ck="nextempty" title="Open the next section with something left to do">Next empty ↓</button></div>

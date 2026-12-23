@@ -51,6 +51,14 @@ export function spellEffect(entry, level, mod, bonus = null, picks = null) {
     const got = picks?.[entry?.name];
     out.push({ dice: scale(ch.dice), type: ch.types.includes(got) ? got : 'damage', pick: { source: entry?.name || '', types: ch.types, type: ch.types.includes(got) ? got : null } });
   }
+  // The player's own numbers (Edit on the spell): its main damage dice and type, then an extra die.
+  const own = entry?.own || {};
+  if (/^\d*d\d+(\+\d+)?$/i.test(String(own.dice || ''))) {
+    const i = out.findIndex((o) => o.type !== 'heal');
+    const x = { dice: String(own.dice).toLowerCase(), type: own.type || (i >= 0 ? out[i].type : 'damage') };
+    if (i >= 0) out[i] = x; else out.push(x);
+  } else if (own.type) { const o = out.find((y) => y.type !== 'heal' && y.dice); if (o) { o.type = own.type; delete o.pick; } }
+  if (/^\d*d\d+$/i.test(String(own.xDice || ''))) out.push({ dice: String(own.xDice).toLowerCase(), type: own.xType || 'damage', note: 'your own' });
   // A feature's bonus to this spell's damage (Potent Spellcasting: + Wisdom modifier to Druid cantrips).
   // Each bonus goes on the first damage it fits ("Radiant or Fire damage" only on those), all as one + number.
   // A maybe (a type or cantrip not chosen yet) is listed with the damage, not added: "+3 if Fire is your type".

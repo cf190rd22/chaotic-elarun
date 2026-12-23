@@ -9,7 +9,9 @@ import { SPIRIT_CLASS, sojournerBaseList, spiritCantrips } from './spirits.js';
 export function characterSpells(c, lib) {
   const lvl = (c.levels || []).length;
   return (c.spells || []).map((s, index) => {
-    const entry = resolve(c, lib, 'spell', s.name).entry || s.data || null;
+    const base = resolve(c, lib, 'spell', s.name).entry || s.data || null;
+    // The player's own numbers for this spell (damage dice, type, range, an extra die): on a copy, never the database.
+    const entry = base && s.own ? { ...base, own: s.own, fields: { ...(base.fields || {}), ...(s.own.range ? { Range: s.own.range } : {}) } } : base;
     return {
       ...s, index, entry, missing: !entry,
       level: spellLevel(entry || s), concentration: isConcentration(entry || s), ritual: isRitual(entry),

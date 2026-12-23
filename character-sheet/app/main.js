@@ -810,7 +810,7 @@ function spellDetail(i) {
   // Cast from here: the same as the row's Cast (slot chooser, concentration, reminders), without going back to the page.
   const once = s.single || (!slots && s.free) ? (s.single || s.free) : null, spent = once && once.used;
   const castBtn = `<button type="button" class="ov-cast primary" data-act="cast" data-i="${s.index}" ${spent ? 'disabled' : ''}>${spent ? 'Used: back on a rest' : `✦ Cast ${esc(s.name)}`}${!spent && s.level > 0 && slots ? ` <span class="small">(level ${s.level}+ slot)</span>` : ''}</button>`;
-  const buttons = `${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
+  const buttons = `<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Change its damage dice, type or range for you">✎ Damage and range</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
   return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: spellMeta(f.School || f.school, s.level), metaSrc: e.source, cards: spellCards(f, e.text), top, chips, use: castBtn, notesKey: 'sp:' + fold(s.name),
     desc: e.text ? renderDesc(e.text, descCtx()) : (s.notes ? renderDesc(s.notes, descCtx()) : '<p class="muted">Not in your database.</p>'), extra, buttons }) };
 }
@@ -2408,7 +2408,8 @@ async function actionEdit(r, { mode = false } = {}) {
   const text = r.text || '';
   const resist = new Set(m.resist || []);
   const itemId = (r.itemId || r.attackKey) && (CL().inventory || []).some((x) => x.id === (r.itemId || r.attackKey)) ? (r.itemId || r.attackKey) : null;
-  const v = await ask(`Edit: ${r.name}`, `${itemId ? `<button type="button" class="ie-go" data-ie-go>✎ Damage, range, bonus and description <span class="small muted">(the item itself)</span></button>` : ''}<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  const spellI = r.kind === 'spell' && r.spellIndex != null ? r.spellIndex : null;
+  const v = await ask(`Edit: ${r.name}`, `${itemId ? `<button type="button" class="ie-go" data-ie-go>✎ Damage, range, bonus and description <span class="small muted">(the item itself)</span></button>` : ''}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>✎ Damage and range <span class="small muted">(this spell, for you)</span></button>` : ''}<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
     <div id="aeModeBox" class="me-box" ${isMode ? '' : 'hidden'}>
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>✨ Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ''}
@@ -2449,7 +2450,7 @@ async function actionEdit(r, { mode = false } = {}) {
       if (ev.target.closest('[data-me-suggest]')) modeSuggest(text);
     },
   });
-  if (v === 'item') return editItemDialog(itemId);
+  if (v === 'item') return itemId ? editItemDialog(itemId) : spellOwnDialog(spellI);
   if (v === 'del') return apply(A.removeCustom(CL(), r.key));
   if (v !== 'save') return;
   const val = (id) => document.getElementById(id)?.value ?? '';
@@ -3154,7 +3155,8 @@ async function onClick(ev) {
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
     case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === 'none' ? null : D.attackAd?.x || null; const t = rollTest(`${r.name}`, r.hit.attack, ad); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
-    case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
+    case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(sp?.entry || e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
+    case 'spOwn': return spellOwnDialog(+el.dataset.i);
     case 'aDmg': { const r = actRow(el.dataset.key); return r && rollEffect(r, +el.dataset.i); }
     case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, spAdFor(el.dataset.cls)); return;
     case 'characters': return openCharacters();
@@ -5300,6 +5302,29 @@ async function addMagicItem(entry, qty) {
   toast(`Added ${esc(name)}${r.events.some((e) => e.type === 'tracker') ? ' (charges tracked on Play)' : ''}`);
 }
 
+/** A spell's own numbers for this character: damage dice and type, range, an extra die. Blank keeps the spell's. */
+async function spellOwnDialog(index) {
+  const c = CL(), raw = (c.spells || [])[index]; if (!raw) return;
+  const sp = characterSpells(c, LB()).find((x) => x.index === index), base = LB().find('spell', raw.name) || raw.data || {};
+  const fx = A.spellEffect(base, D.totalLevel, 0, null, null).effects.find((x) => x.type !== 'heal') || {};
+  const own = raw.own || {};
+  const v = await ask(`Damage and range: ${raw.name}`, `<p class="small muted">For you only; the database stays as it is. Leave a box blank to keep the spell's own. Cantrip dice are written in full (they no longer grow with your level once you set them).</p>
+    <div class="row wrap"><label>Damage dice <input id="soDice" value="${esc(own.dice || '')}" placeholder="${esc(fx.dice || 'e.g. 2d8')}" style="width:100px"></label>
+    <label>Damage type <select id="soType"><option value="">${esc(fx.type && fx.type !== 'damage' ? fx.type : 'As the spell')}</option>${DAMAGE_TYPES.map((t) => `<option ${own.type === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
+    <label>Range <input id="soRange" value="${esc(own.range || '')}" placeholder="${esc(base.fields?.Range || '')}" style="width:160px"></label>
+    <div class="row wrap"><label>Extra damage <input id="soX" value="${esc(own.xDice || '')}" placeholder="e.g. 1d6" style="width:100px"></label>
+    <label>Its type <select id="soXT"><option value="">–</option>${DAMAGE_TYPES.map((t) => `<option ${own.xType === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>`,
+    [...(raw.own ? [{ label: 'Reset to the spell', value: 'reset', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }]);
+  if (!v) return;
+  const o = v === 'reset' ? {} : { dice: $('#soDice').value.trim(), type: $('#soType').value, range: $('#soRange').value.trim(), xDice: $('#soX').value.trim(), xType: $('#soXT').value };
+  if (o.dice && !/^\d*d\d+(\+\d+)?$/i.test(o.dice)) return toast('Damage dice like 2d8 (or 2d8+3)', 'warn');
+  if (o.xDice && !/^\d*d\d+$/i.test(o.xDice)) return toast('Extra damage like 1d6', 'warn');
+  for (const k of Object.keys(o)) if (!o[k]) delete o[k];
+  const next = JSON.parse(JSON.stringify(c)); if (Object.keys(o).length) next.spells[index].own = o; else delete next.spells[index].own;
+  await apply({ character: next, events: [] });
+  toast(Object.keys(o).length ? `${esc(raw.name)}: your numbers saved` : `${esc(raw.name)}: back to the spell's own`);
+  void sp;
+}
 async function editItemDialog(id) {
   const it = id ? CL().inventory.find((x) => x.id === id) : { name: '', qty: 1, notes: '', weight: '' };
   if (!it) return;

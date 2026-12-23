@@ -2162,6 +2162,32 @@ button.tk-n:hover { color: var(--accent); }
 .char-l2 .char-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .char-l2 .ic-badge { margin-left: 2px; padding: 0 6px; font-size: 10.5px; flex: none; }
 .char-l2 .ic-badge .ico { width: 10px; height: 10px; }
+/* Weapon mastery: a colour of its own (pink), so it isn't mistaken for a rarity or a class DC */
+.mst-b { border-color: #f472b6; color: #f472b6; background: rgba(244,114,182,.12); }
+.mst-b:hover { background: rgba(244,114,182,.24); }
+/* Grip (1 hand / 2 hands): a small chip */
+.grip-b, .ar .grip-b { min-height: 20px; padding: 0 6px; font-size: 10.5px; line-height: 18px; }
+/* An item's name already shows its rarity colour: the rarity word under it stays plain */
+.it-row .rar { color: var(--muted); }
+/* Hit dice, Adjustments and Conditions: the same size and style as the Concentration line */
+.qs-fold > summary { font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.qs-fold.cond-box.has-cond > summary { color: var(--amber); font-weight: 600; }
+.mn-ic-row { display: flex; align-items: center; gap: 10px; }
+.mn-ic-row .mn-ic { border: 0; cursor: pointer; }
+.mn-ic-t { background: none; border: 0; padding: 0; min-height: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mn-ic-secs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.mn-ic-secs .ic-chip { min-height: 24px; padding: 0 8px; font-size: 12px; }
+@keyframes icFlash { from { box-shadow: 0 0 0 2px var(--amber); } to { box-shadow: 0 0 0 2px transparent; } }
+.ic-sec.ic-flash { animation: icFlash 1.4s ease-out; border-radius: 8px; }
+.dawn-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+.dawn-row:first-of-type { border-top: 0; }
+.dawn-row .ico { width: 11px; height: 11px; }
+.dk-oa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.dk-oa .dk-l { flex-basis: 100%; }
+.dk-oavs { display: inline-flex; align-items: center; gap: 6px; }
+.dk-oavs .sm { min-height: 26px; min-width: 28px; padding: 0 6px; }
+.dk-oarel { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; }
+.tt.oa-vs { cursor: default; opacity: .85; }
 
 </style>
 <script>
@@ -3277,6 +3303,549 @@ button.tk-n:hover { color: var(--accent); }
     return placeCompanion(c, id, list[j].id, dir > 0);
   }
 
+  // lib/equipment.js
+  var clean = (s) => String(s ?? "").trim();
+  var key = (s) => fold(String(s || "")).replace(/[’'`]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  function parseWeight(s) {
+    const t = clean(s).replace("\xBD", ".5").replace("\xBC", ".25");
+    const frac = /^(\d+)\/(\d+)\s*lb/.exec(t);
+    if (frac) return +frac[1] / +frac[2];
+    const m = /^(\d+(?:\.\d+)?)\s*lb/.exec(t.replace(/^(\d+)\s+\.5/, "$1.5"));
+    return m ? +m[1] : null;
+  }
+  var COIN = { cp: 0.01, sp: 0.1, ep: 0.5, gp: 1, pp: 10 };
+  function parseCost(s) {
+    const m = /([\d,]+(?:\.\d+)?)\s*(CP|SP|EP|GP|PP)\b/i.exec(clean(s));
+    return m ? +m[1].replace(/,/g, "") * COIN[m[2].toLowerCase()] : null;
+  }
+  function textTables(text) {
+    const out = [];
+    let heading = "", cur = null;
+    for (const raw of String(text || "").split("\n")) {
+      const line = raw.replace(/\s+$/, "");
+      const h = /^#+\s*(.+)$/.exec(line);
+      if (h) {
+        heading = h[1].trim();
+        cur = null;
+        continue;
+      }
+      if (line.includes("	")) {
+        const cells = line.split("	").map((x) => x.trim());
+        if (!cur) {
+          cur = { heading, headers: cells, rows: [] };
+          out.push(cur);
+        } else cur.rows.push(cells);
+      } else if (line.trim()) cur = null;
+    }
+    return out;
+  }
+  function textBlocks(text) {
+    const out = /* @__PURE__ */ new Map();
+    let name = null, buf = [];
+    const flush = () => {
+      if (name) out.set(key(name), buf.join("\n").trim());
+    };
+    for (const line of String(text || "").split("\n")) {
+      const h = /^###\s+(.+?)\s*(?:\(([^)]*)\))?\s*$/.exec(line);
+      if (h) {
+        flush();
+        name = h[1];
+        buf = [];
+        continue;
+      }
+      if (/^#/.test(line)) {
+        flush();
+        name = null;
+        buf = [];
+        continue;
+      }
+      if (name) buf.push(line);
+    }
+    flush();
+    return out;
+  }
+  var splitProps = (s) => clean(s) === "\u2014" || !clean(s) ? [] : clean(s).split(/,\s*(?![^()]*\))/).map((x) => x.trim()).filter(Boolean);
+  function equipmentTables(lib) {
+    if (lib?.memo?.has("equipment")) return lib.memo.get("equipment");
+    const get = (n2) => lib?.find("other", n2) || null;
+    const weapons = /* @__PURE__ */ new Map(), armor = /* @__PURE__ */ new Map(), gear = /* @__PURE__ */ new Map(), tools = /* @__PURE__ */ new Map(), packs = /* @__PURE__ */ new Map();
+    const wEntry = get("Weapons"), aEntry = get("Armor"), gEntry = get("Adventuring Gear"), tEntry = get("Tools");
+    for (const t of textTables(wEntry?.text)) {
+      const cat = /(Simple|Martial)\s+(Melee|Ranged)/i.exec(t.heading);
+      if (!cat || !/^name$/i.test(t.headers[0])) continue;
+      for (const r of t.rows) {
+        const [name, dmg, props, mastery, weight, cost] = r;
+        const dm = /^(\d+(?:d\d+)?)\s+(\w+)/.exec(dmg || "");
+        const properties = splitProps(props);
+        const range = /Range\s+(\d+)\/(\d+)/.exec(props || "");
+        const vers = /Versatile\s*\((\d+d\d+)\)/i.exec(props || "");
+        weapons.set(key(name), {
+          name,
+          kind: "weapon",
+          category: cap(cat[1]),
+          ranged: /ranged/i.test(cat[2]),
+          damage: dm ? dm[1] : "",
+          damageType: dm ? dm[2] : "",
+          properties,
+          mastery: clean(mastery) === "\u2014" ? "" : clean(mastery),
+          range: range ? `${range[1]}/${range[2]} ft` : "",
+          versatile: vers ? vers[1] : "",
+          finesse: properties.some((p) => /^finesse/i.test(p)),
+          light: properties.some((p) => /^light/i.test(p)),
+          heavy: properties.some((p) => /^heavy/i.test(p)),
+          twoHanded: properties.some((p) => /^two-handed(?!\s*\(unless)/i.test(p)),
+          thrown: properties.some((p) => /^thrown/i.test(p)),
+          reach: properties.some((p) => /^reach/i.test(p)),
+          weight: parseWeight(weight),
+          cost: parseCost(cost),
+          source: wEntry.source
+        });
+      }
+    }
+    for (const t of textTables(aEntry?.text)) {
+      const cat = /(Light|Medium|Heavy) Armor|Shield/i.exec(t.heading);
+      if (!cat || !/^armor$/i.test(t.headers[0])) continue;
+      const category = /shield/i.test(cat[0]) ? "Shield" : cap(cat[1]);
+      for (const r of t.rows) {
+        const [name, acText, str, stealth, weight, cost] = r;
+        if (armor.has(key(name))) continue;
+        const base = parseInt(acText, 10) || 0;
+        const dex = /dex/i.test(acText || "");
+        const cap22 = /max\s*(\d+)/i.exec(acText || "");
+        armor.set(key(name), {
+          name,
+          kind: category === "Shield" ? "shield" : "armor",
+          category,
+          base: category === "Shield" ? parseInt(String(acText).replace("+", ""), 10) || 2 : base,
+          dexCap: category === "Shield" ? 0 : !dex ? 0 : cap22 ? +cap22[1] : Infinity,
+          strength: parseInt(String(str).replace(/\D/g, ""), 10) || 0,
+          stealthDisadvantage: /disadvantage/i.test(stealth || ""),
+          weight: parseWeight(weight),
+          cost: parseCost(cost),
+          source: aEntry.source
+        });
+      }
+    }
+    const gBlocks = textBlocks(gEntry?.text);
+    for (const t of textTables(gEntry?.text)) {
+      const h0 = t.headers[0];
+      if (/^item$/i.test(h0)) {
+        for (const [name, weight, cost] of t.rows) gear.set(key(name), { name, kind: "gear", weight: parseWeight(weight), cost: parseCost(cost), text: gBlocks.get(key(name)) || "", source: gEntry.source });
+      } else if (/^type$/i.test(h0) && /amount/i.test(t.headers[1] || "")) {
+        for (const [name, amount, storage, weight, cost] of t.rows) {
+          const n2 = +amount || 1;
+          gear.set(key(name), { name, kind: "ammunition", amount: n2, storage, weight: (parseWeight(weight) ?? 0) / n2, cost: (parseCost(cost) ?? 0) / n2, text: gBlocks.get(key("Ammunition")) || "", source: gEntry.source });
+        }
+      } else if (/^(focus|symbol)$/i.test(h0)) {
+        const group = /holy/i.test(t.heading) ? "Holy Symbol" : /druid/i.test(t.heading) ? "Druidic Focus" : "Arcane Focus";
+        for (const [form, weight, cost] of t.rows) {
+          const short2 = form.replace(/\s*\(.*$/, "");
+          gear.set(key(`${group} (${short2})`), { name: `${group} (${short2})`, kind: "gear", weight: parseWeight(weight), cost: parseCost(cost), text: gBlocks.get(key(group)) || "", source: gEntry.source, focus: group });
+        }
+      }
+    }
+    for (const [k, text] of gBlocks) {
+      const m = /contains the following items:\s*(.+?)\.?\s*$/m.exec(text);
+      if (/pack$/.test(k) && m) packs.set(k, listItems(m[1]));
+    }
+    const tBlocks = textBlocks(tEntry?.text);
+    for (const [k, text] of tBlocks) {
+      const nameLine = (tEntry.text.match(new RegExp("^###\\s+(.+?)\\s*\\(([^)]*)\\)", "gm")) || []).find((l) => key(l.replace(/^###\s+/, "").replace(/\s*\(.*$/, "")) === k);
+      const name = nameLine ? nameLine.replace(/^###\s+/, "").replace(/\s*\(.*$/, "") : k;
+      const cost = nameLine ? parseCost(nameLine) : null;
+      const w = /Weight:\s*([^\n]+?lb\.)/.exec(text);
+      const ab3 = /Ability:\s*(\w+)/.exec(text);
+      tools.set(k, { name, kind: "tool", weight: w ? parseWeight(w[1]) : null, cost, ability: ab3 ? ABILITY_FROM_NAME[ab3[1].toLowerCase()] : null, text, source: tEntry.source });
+    }
+    for (const block of String(tEntry?.text || "").split(/\n(?=[A-Z][^\n]*\((?:Varies|\d[^)]*)\)\s*\n)/)) {
+      const head = /^([A-Z][^\n(]*?)\s*\((?:Varies|[^)]*)\)/.exec(block.trim());
+      const vars = /Variants:\s*(.+)/.exec(block);
+      if (!head || !vars) continue;
+      for (const v of vars[1].split(/,\s*(?![^()]*\))/)) {
+        const m = /^([^(]+?)\s*\(([^)]*)\)/.exec(v.trim());
+        if (!m) continue;
+        const name = cap(m[1].trim());
+        tools.set(key(name), { name, kind: "tool", group: head[1].trim(), weight: parseWeight((/[\d½/.]+\s*lb\./.exec(m[2]) || [""])[0]), cost: parseCost(m[2]), ability: null, text: block.trim(), source: tEntry.source });
+      }
+    }
+    const out = { weapons, armor, gear, tools, packs, loaded: !!(wEntry || aEntry || gEntry || tEntry) };
+    lib?.memo?.set("equipment", out);
+    return out;
+  }
+  var cap = (s) => String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1).toLowerCase();
+  var PLURAL = (w) => w.replace(/ies$/, "y").replace(/(ch|sh|x|ss)es$/, "$1").replace(/([^s])s$/, "$1");
+  function mundane(tables, name) {
+    const full = key(name);
+    const n2 = key(String(name || "").replace(/\s*\([^)]*\)\s*$/, "").replace(/\s*,?\s*\+\d\s*$/, "").replace(/^\+\d\s+/, ""));
+    if (!n2) return null;
+    const words2 = n2.split(" ");
+    const last = words2[words2.length - 1], rest = words2.slice(0, -1).join(" ");
+    const tries = [
+      full,
+      n2,
+      PLURAL(n2),
+      n2 + "s",
+      n2 + " armor",
+      n2.replace(/ set$/, ""),
+      n2.replace(/ armor$/, ""),
+      rest ? `${last} ${rest}` : null,
+      rest ? `${PLURAL(last)} ${rest}` : null,
+      rest ? `${rest.split(" ").slice(1).join(" ")} ${words2[0]}`.trim() : null,
+      words2.length > 1 ? `${words2.slice(1).join(" ")} ${words2[0]}` : null,
+      words2.length > 1 ? `${PLURAL(words2.slice(1).join(" "))} ${words2[0]}` : null
+    ].filter(Boolean);
+    for (const t of tries) for (const m of [tables.weapons, tables.armor, tables.gear, tables.tools]) if (m.has(t)) return m.get(t);
+    return null;
+  }
+  function listItems(text) {
+    return String(text || "").split(/,\s*(?![^()]*\))(?:and\s+)?|\s+and\s+(?=[A-Z\d])/).map((x) => x.trim().replace(/^and\s+/, "").replace(/\.$/, "")).filter(Boolean).map((t) => {
+      let qty = 1, name = t, detail = "";
+      const lead2 = /^(\d+)\s+(?:(?:flasks?|days?|sheets?|pieces?|feet)\s+of\s+)?(.+)$/i.exec(name);
+      if (lead2) {
+        qty = +lead2[1];
+        name = lead2[2];
+      }
+      const par = /^(.+?)\s*\(([^)]*)\)$/.exec(name);
+      if (par) {
+        name = par[1];
+        const n2 = /^(\d+)\s+(flasks?|sheets?|days?|pieces?)/i.exec(par[2]);
+        if (n2) qty = +n2[1];
+        else detail = par[2];
+      }
+      if (qty > 1 && !/s$/.test(name) === false) name = name.replace(/(?<=[a-z])s$/, "").replace(/che$/, "ch").replace(/Torche$/, "Torch").replace(/Pouche$/, "Pouch");
+      return { name: name.trim(), qty, detail };
+    });
+  }
+  function startingOptions(text) {
+    const t = String(text || "");
+    const parts2 = [...t.matchAll(/\(([A-C])\)\s*(.+?)(?=;\s*(?:or\s+)?\([A-C]\)|$)/g)];
+    if (!parts2.length) return [];
+    return parts2.map(([, label, body]) => {
+      const list = listItems(body.replace(/;?\s*$/, ""));
+      let gp = 0;
+      const items = [];
+      for (const it of list) {
+        const coin = /^(\d[\d,]*)\s*GP$/i.exec(it.qty > 1 ? `${it.qty} ${it.name}` : it.name);
+        if (coin) gp += +coin[1].replace(/,/g, "");
+        else items.push(it);
+      }
+      return { label, items, gp, text: body.trim() };
+    });
+  }
+  function equipmentText(lib, type, name) {
+    const field = type === "class" ? "Starting Equipment" : "Equipment";
+    const first = lib.find(type, name);
+    if (first?.fields?.[field]) return first.fields[field];
+    const other = lib.all(type).find((e) => fold(e.name) === fold(name) && e.fields?.[field]);
+    return other ? other.fields[field] : "";
+  }
+  function magicInfo(entry) {
+    if (!entry) return null;
+    const f = entry.fields || {}, t = String(entry.text || "");
+    const type = clean(f.Type);
+    const baseM = /^(Weapon|Armor)\s*\(([^)]*)\)/i.exec(type);
+    let baseChoices = null, base = null;
+    if (baseM) {
+      const inner = baseM[2];
+      if (/^any\b/i.test(inner) || /,|\bor\b/.test(inner)) baseChoices = { kind: baseM[1].toLowerCase(), rule: inner };
+      else base = inner;
+    }
+    const wielded = !base && !baseChoices && !/^armor/i.test(type) ? /\bwielded as an? (?:magic )?([A-Z][a-z]+(?: [A-Z][a-z]+)?)\b/.exec(t) : null;
+    if (wielded) base = wielded[1];
+    const att = clean(f.Attunement);
+    const charges = /has (\d+|\w+) charges/i.exec(t);
+    const regain = /regains? (\d+d\d+(?:\s*\+\s*\d+)?|all|\d+)[^.]*?(?:expended )?charges?[^.]*?(daily at dawn|at dawn|when you finish a long rest|long rest)/i.exec(t);
+    const fixedBonus = /\+(\d) bonus to attack (?:rolls )?and damage rolls/i.exec(t);
+    const acBonus = /(?:gain|have) a \+(\d) bonus to Armor Class(?![^.]*\bagainst\b)/i.exec(t);
+    const acAgainst = /\+(\d) bonus to Armor Class against ([^.]+?)(?:\s+while\b[^.]*)?\./i.exec(t);
+    const saveBonus = /\+(\d) bonus to (?:Armor Class and |ability checks and )?saving throws/i.exec(t);
+    const checkBonus = /\+(\d) bonus to ability checks and saving throws/i.exec(t);
+    const spellAtk = /bonus to spell attack rolls/i.test(t);
+    const spellFixed = /\+(\d) bonus to spell attack rolls/i.exec(t);
+    const spellDc = /bonus to spell attack rolls and to the saving throw DCs/i.test(t);
+    const spellOnly = /saving throw DCs of your (\w+) spells/i.exec(t);
+    const varies = /varies/i.test(clean(f.Rarity));
+    const setScore = /Your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?: score)? (?:is|becomes) (\d+)/i.exec(t);
+    return {
+      name: entry.name,
+      type,
+      rarity: clean(f.Rarity),
+      source: entry.source,
+      attunement: att ? /^required$/i.test(att) ? "Required" : att : null,
+      base,
+      baseChoices,
+      isWeapon: /^weapon/i.test(type) || !!wielded,
+      isArmor: /^armor/i.test(type) && !/shield/i.test(type),
+      isShield: /shield/i.test(type),
+      variableBonus: /\(\+1\)/.test(f.Rarity || ""),
+      weaponBonus: fixedBonus ? +fixedBonus[1] : 0,
+      acBonus: acBonus && !varies ? +acBonus[1] : 0,
+      checkBonus: checkBonus && !varies ? +checkBonus[1] : 0,
+      spell: spellAtk && !varies ? { fixed: spellFixed ? +spellFixed[1] : null, dc: spellDc, only: spellOnly && !/^your$/i.test(spellOnly[1]) ? spellOnly[1] : null } : null,
+      acOnlyUnarmored: /no armor and using no Shield/i.test(t),
+      // Armour made of something that takes away what the armour normally brings (Mithral: no Stealth Disadvantage and no
+      // Strength requirement; Elven Chain: anyone counts as trained with it).
+      ...armourExceptions(t),
+      acConditional: acAgainst ? `+${acAgainst[1]} AC against ${acAgainst[2]}` : null,
+      saveBonus: saveBonus && !varies ? +saveBonus[1] : 0,
+      setScore: setScore ? { ab: ABILITY_FROM_NAME[setScore[1].toLowerCase()], value: +setScore[2] } : null,
+      charges: charges ? { max: wordNum(charges[1]), reset: regain ? /dawn/i.test(regain[2]) ? "dawn" : "long" : null, regain: regain ? regain[1] : null } : null,
+      consumable: /^(potion|scroll)/i.test(type) || /\bammunition\b/i.test(type),
+      text: t
+    };
+  }
+  function armourExceptions(t) {
+    const s = String(t || "").replace(/[’‘]/g, "'");
+    const out = {};
+    for (const sent of s.split(/(?<=\.)\s+/)) {
+      const neg = /\b(?:doesn't|does not|no longer|don't|do not|isn't|is not|without)\b|\bnot (?:impose|have|subject)/i.test(sent) || /\bdoesn't\.?$/i.test(sent);
+      if (!neg) continue;
+      if (/Disadvantage on Dexterity \(Stealth\)|Stealth\)? checks/i.test(sent)) out.noStealthDis = true;
+      if (/Strength requirement|Strength score requirement/i.test(sent)) out.noStrength = true;
+    }
+    if (/Critical Hit against you becomes a normal hit/i.test(s)) out.critNormal = true;
+    if (/considered (?:trained|proficient) with (?:this|the) armor|(?:trained|proficient) with this armor even if/i.test(s)) out.anyTrained = true;
+    return out;
+  }
+  var WORDS2 = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, twenty: 20, fifty: 50 };
+  var wordNum = (w) => WORDS2[String(w).toLowerCase()] ?? (parseInt(w, 10) || 0);
+  function baseOptions(tables, info) {
+    if (!info?.baseChoices) return [];
+    const rule = info.baseChoices.rule;
+    if (info.baseChoices.kind === "weapon") {
+      const all2 = [...tables.weapons.values()];
+      if (/any ammunition/i.test(rule)) return [...tables.gear.values()].filter((g) => g.kind === "ammunition");
+      if (/^any\b/i.test(rule)) {
+        return all2.filter((w) => (/simple|martial/i.test(rule) ? new RegExp(w.category, "i").test(rule) : true) && (/melee/i.test(rule) ? !w.ranged : true) && (/slashing/i.test(rule) ? /slashing/i.test(w.damageType) : true));
+      }
+      const names2 = rule.split(/,\s*(?:or\s+)?|\s+or\s+/).map(key);
+      return all2.filter((w) => names2.includes(key(w.name)));
+    }
+    const all = [...tables.armor.values()].filter((a) => a.kind === "armor");
+    const except = /except ([^,]+)$/i.exec(rule);
+    const cats = ["Light", "Medium", "Heavy"].filter((c) => new RegExp("\\b" + c + "\\b", "i").test(rule));
+    if (/^any\b/i.test(rule)) return all.filter((a) => (!cats.length || cats.includes(a.category)) && !(except && key(except[1]) === key(a.name)));
+    const names = rule.split(/,\s*(?:or\s+)?|\s+or\s+/).map(key);
+    return all.filter((a) => names.includes(key(a.name)) || names.includes(key(a.name.replace(/ Armor$/, ""))));
+  }
+  function resolveItem(lib, tables, it) {
+    const magicEntry = it.entry ? lib.find("item", it.entry) || null : it.custom ? null : lib.find("item", it.name);
+    const magic = magicInfo(magicEntry);
+    const baseName = it.base || magic?.base || null;
+    const rec = mundane(tables, baseName || it.name) || (magic ? null : mundane(tables, it.name));
+    const bonusFromName = /(?:^|\s|,)\+(\d)\b/.exec(it.name || "");
+    const kind = rec?.kind === "weapon" || magic?.isWeapon ? "weapon" : rec?.kind === "shield" || magic?.isShield ? "shield" : rec?.kind === "armor" || magic?.isArmor ? "armor" : magic ? "magic" : rec?.kind || "gear";
+    const fighting = ["weapon", "armor", "shield"].includes(kind);
+    const bonus = !fighting ? 0 : it.bonus != null && it.bonus !== "" ? +it.bonus : bonusFromName ? +bonusFromName[1] : magic ? kind === "weapon" ? magic.weaponBonus : magic.acBonus : 0;
+    const unitWeight = it.weight != null && it.weight !== "" ? +it.weight : rec?.weight ?? null;
+    const needs = it.attune === true || it.attune === false ? it.attune : magic ? !!magic.attunement : /requires? attunement|without being attuned|attuned to (?:it|this)/i.test(it.desc || "");
+    return {
+      item: it,
+      magic,
+      rec,
+      kind,
+      bonus: bonus || 0,
+      needsAttunement: needs,
+      attuned: !!it.attuned,
+      active: !needs || !!it.attuned,
+      unitWeight,
+      weight: unitWeight == null ? 0 : unitWeight * (+it.qty || 1),
+      text: magic?.text || rec?.text || ""
+    };
+  }
+  function itemScoreEffects(c, lib) {
+    const tables = equipmentTables(lib);
+    const out = { set: {}, saveBonus: [], checkBonus: [], spell: [], resolved: [] };
+    for (const it of c.inventory || []) {
+      const r = resolveItem(lib, tables, it);
+      out.resolved.push(r);
+      if (!r.magic || !r.active || !it.equipped) continue;
+      if (r.magic.setScore) {
+        const { ab: ab3, value } = r.magic.setScore;
+        out.set[ab3] = Math.max(out.set[ab3] || 0, value);
+      }
+      if (r.magic.saveBonus) out.saveBonus.push({ source: it.name, value: r.magic.saveBonus });
+      if (r.magic.checkBonus) out.checkBonus.push({ source: it.name, value: r.magic.checkBonus });
+      if (r.magic.spell) {
+        const fromName = /\+\d,\s*\+\d/.test(it.name || "") ? null : /(?:^|\s|,)\+(\d)\b/.exec(it.name || "");
+        const rar = String(it.rarity || "").toLowerCase();
+        const value = r.magic.spell.fixed ?? (it.bonus != null && it.bonus !== "" ? +it.bonus : fromName ? +fromName[1] : rar === "very rare" ? 3 : rar === "rare" ? 2 : 1);
+        out.spell.push({ source: it.name, value, dc: r.magic.spell.dc, only: r.magic.spell.only });
+      }
+    }
+    return out;
+  }
+  function armorClass(c, lib, ctx) {
+    const { mods, scores, featureTexts = [], featNames = [], resolved, proficiencies = {} } = ctx;
+    const eq = resolved.filter((r) => r.item.equipped);
+    const body = eq.find((r) => r.kind === "armor");
+    const shield = eq.find((r) => r.kind === "shield");
+    const parts2 = [], notes = [];
+    const flags = { stealthDis: null, untrained: null, strShort: null };
+    let base;
+    if (body) {
+      const a = body.rec || { base: 10, dexCap: Infinity, category: "?" };
+      const dex = Math.min(mods.DEX, a.dexCap);
+      base = a.base + dex;
+      parts2.push({ source: body.item.name, value: a.base }, ...a.dexCap ? [{ source: `Dexterity${Number.isFinite(a.dexCap) ? ` (max ${a.dexCap})` : ""}`, value: dex }] : []);
+      if (body.bonus) {
+        base += body.bonus;
+        parts2.push({ source: `${body.item.name} bonus`, value: body.bonus });
+      }
+      const ex = { ...armourExceptions(body.item.desc || body.item.description || ""), ...body.magic || {} };
+      if (a.strength && scores.STR < a.strength && !ex.noStrength) {
+        flags.strShort = a.name;
+        notes.push(`${a.name} needs Strength ${a.strength}: your Speed is 10 feet lower.`);
+      }
+      if (ex.critNormal) notes.push(`${body.item.name}: a Critical Hit against you becomes a normal hit.`);
+      if (a.stealthDisadvantage && ex.noStealthDis) notes.push(`${body.item.name}: no Disadvantage on Stealth, though ${a.name} normally has it.`);
+      else if (a.stealthDisadvantage) {
+        flags.stealthDis = a.name;
+        notes.push(`${a.name}: Disadvantage on Dexterity (Stealth) checks.`);
+      }
+      if (a.category && !ex.anyTrained && !trained(proficiencies.armor, a.category)) flags.untrained = `${a.category} armor`;
+      if (a.category && !ex.anyTrained && !trained(proficiencies.armor, a.category)) notes.push(`You aren\u2019t trained with ${a.category} armor: Disadvantage on Strength and Dexterity d20 tests, and you can\u2019t cast spells.`);
+    } else {
+      const options = [{ source: "No armor: 10 + Dexterity", value: 10 + mods.DEX, ab: null }];
+      for (const t of featureTexts) {
+        const m = /Armor Class equals 10 plus your Dexterity(?: modifier)?(?:,)? and (?:your )?(Constitution|Wisdom|Charisma) modifiers?/i.exec(t.text) || /Armor Class equals 10 plus your Dexterity and (Constitution|Wisdom|Charisma) modifiers/i.exec(t.text);
+        if (!m) continue;
+        const ab3 = ABILITY_FROM_NAME[m[1].toLowerCase()];
+        if (/not wielding a Shield|and using no Shield|without (?:a )?Shield/i.test(t.text) && shield) continue;
+        options.push({ source: `${t.name}: 10 + Dexterity + ${m[1]}`, value: 10 + mods.DEX + mods[ab3], ab: ab3 });
+      }
+      const best = options.reduce((a, b) => b.value > a.value ? b : a);
+      base = best.value;
+      parts2.push({ source: best.source, value: best.value });
+    }
+    let ac = base;
+    if (shield) {
+      const v = (shield.rec?.base || 2) + (shield.bonus || 0);
+      ac += v;
+      parts2.push({ source: shield.item.name, value: v });
+      if (!trained(proficiencies.armor, "Shield")) flags.untrained = flags.untrained || "Shields";
+      if (!trained(proficiencies.armor, "Shield")) notes.push("You aren\u2019t trained with Shields: Disadvantage on Strength and Dexterity d20 tests, and you can\u2019t cast spells.");
+    }
+    for (const r of eq) {
+      if (r.magic?.acConditional && r.active && (r === body || r === shield || !["armor", "shield"].includes(r.kind))) notes.push(`${r.item.name}: ${r.magic.acConditional}.`);
+      if (r.kind === "armor" || r.kind === "shield" || !r.magic || !r.active || !r.magic.acBonus) continue;
+      if (r.magic.acOnlyUnarmored && (body || shield)) {
+        notes.push(`${r.item.name} does nothing while you wear armor or use a Shield.`);
+        continue;
+      }
+      ac += r.magic.acBonus;
+      parts2.push({ source: r.item.name, value: r.magic.acBonus });
+    }
+    if (body && featNames.some((n2) => /^defense$/i.test(n2))) {
+      ac += 1;
+      parts2.push({ source: "Defense", value: 1 });
+    }
+    const extraWorn = eq.filter((r) => r.kind === "armor" && r !== body || r.kind === "shield" && r !== shield);
+    if (extraWorn.length) notes.push(`Only one armour and one Shield count: ${extraWorn.map((r) => r.item.name).join(", ")} ignored.`);
+    for (const r of eq) if (r.needsAttunement && !r.attuned && (r.magic?.acBonus || r.magic?.saveBonus || r.magic?.setScore || r.magic?.checkBonus || r.magic?.spell)) notes.push(`${r.item.name} needs attunement before it works.`);
+    return { ac, parts: parts2, notes, flags, armor: body ? body.item.name : null, shield: shield ? shield.item.name : null, heavySpeedPenalty: !!(body?.rec?.strength && scores.STR < body.rec.strength) };
+  }
+  var trained = (list, category) => (list || []).some((x) => new RegExp("\\b" + (category === "Shield" ? "shields?" : category) + "\\b", "i").test(x) || /\ball armor\b/i.test(x));
+  function weaponProficient(profs, w) {
+    if (!w) return false;
+    for (const p of profs || []) {
+      const t = fold(p);
+      if (key(p) === key(w.name) || key(p) === key(w.name) + "s" || PLURAL(key(p)) === key(w.name)) return true;
+      const cat = new RegExp("\\b" + w.category.toLowerCase() + "\\b").test(t);
+      if (!cat) continue;
+      const cond = /that have the (\w+)(?: or (\w+))? propert/i.exec(p);
+      if (!cond) return true;
+      const want = [cond[1], cond[2]].filter(Boolean).map((x) => x.toLowerCase());
+      if (w.properties.some((x) => want.some((y) => x.toLowerCase().startsWith(y)))) return true;
+    }
+    return false;
+  }
+  function weaponAttacks(c, lib, ctx) {
+    const { mods, pb, d20: d202 = 0, resolved, featureTexts = [], featNames = [], proficiencies = {}, masteries = [], martialArtsDie = null, adj = {} } = ctx;
+    const has2 = (n2) => featNames.some((x) => fold(x) === fold(n2));
+    const monk = featureTexts.some((t) => /^martial arts$/i.test(t.name));
+    const out = [];
+    const shieldOn = resolved.some((r) => r.kind === "shield" && r.item.equipped);
+    for (const r of resolved) {
+      if (r.kind !== "weapon" || !r.item.equipped) continue;
+      const w = r.rec || { name: r.item.name, category: "Simple", ranged: false, damage: "", damageType: "", properties: [], mastery: "", finesse: false, thrown: false, twoHanded: false };
+      const monkWeapon = monk && !w.ranged && (w.category === "Simple" || w.category === "Martial" && w.light);
+      let ab3 = w.ranged ? "DEX" : "STR";
+      if (w.finesse || monkWeapon) ab3 = mods.DEX > mods.STR ? "DEX" : "STR";
+      const prof = r.item.proficient === true || r.item.proficient === false ? r.item.proficient : weaponProficient(proficiencies.weapons, w);
+      const archery = w.ranged && has2("Archery") ? 2 : 0;
+      const by = (g) => (+(adj[g] || {})[ab3] || 0) + (+(adj[g] || {})[w.ranged ? "ranged" : "melee"] || 0);
+      const attack = mods[ab3] + (prof ? pb : 0) + r.bonus + archery + d202 + (+adj.attack || 0) + by("attackBy");
+      let dice = w.damage;
+      if (monkWeapon && martialArtsDie && dieSize(martialArtsDie) > dieSize(dice)) dice = "1" + martialArtsDie.replace(/^1?/, "").toLowerCase().replace(/^d/, "d");
+      const flat = mods[ab3] + r.bonus + (+adj.damage || 0) + by("damageBy") + (w.thrown && has2("Thrown Weapon Fighting") ? 2 : 0);
+      const extras = [];
+      if (!w.ranged && !w.twoHanded && has2("Dueling")) extras.push("+2 damage with Dueling when it\u2019s your only weapon");
+      if (has2("Great Weapon Fighting") && !w.ranged && (w.twoHanded || w.versatile)) extras.push("Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)");
+      const grip = w.versatile ? r.item.grip === "one" || r.item.grip === "two" ? r.item.grip : shieldOn ? "one" : "two" : w.twoHanded ? "two" : null;
+      if (w.versatile && grip === "two" && dieSize(w.versatile) >= dieSize(dice)) dice = w.versatile;
+      if (grip === "two" && shieldOn) extras.push("Held in two hands: you can\u2019t use your Shield with it");
+      const mastery = w.mastery && (r.item.mastery === true || r.item.mastery !== false && masteries.some((m) => key(m) === key(w.name))) ? w.mastery : "";
+      out.push({
+        key: r.item.id,
+        name: r.item.name,
+        ability: ab3,
+        ranged: !!w.ranged,
+        proficient: prof,
+        attack,
+        damage: dice ? `${dice}${flat ? (flat > 0 ? "+" : "\u2212") + Math.abs(flat) : ""}` : "",
+        damageType: w.damageType,
+        versatile: "",
+        grip,
+        gripChoice: !!w.versatile,
+        oneHand: w.damage,
+        twoHand: w.versatile || "",
+        range: w.ranged || w.thrown ? w.range : w.reach ? "reach 10 ft" : "5 ft",
+        properties: w.properties,
+        mastery,
+        notes: [...extras, ...prof ? [] : ["not proficient: no Proficiency Bonus"]],
+        dice,
+        flat
+      });
+    }
+    const uab = monk && mods.DEX > mods.STR ? "DEX" : "STR";
+    const udice = monk && martialArtsDie ? "1" + martialArtsDie.toLowerCase().replace(/^1?d/, "d") : "";
+    const uby = (g) => (+(adj[g] || {})[uab] || 0) + (+(adj[g] || {}).melee || 0);
+    const uflat = (udice ? mods[uab] : 1 + mods[uab]) + (+adj.damage || 0) + uby("damageBy");
+    out.push({
+      key: "unarmed",
+      name: "Unarmed Strike",
+      ability: uab,
+      ranged: false,
+      proficient: true,
+      attack: mods[uab] + pb + d202 + (+adj.attack || 0) + uby("attackBy"),
+      damage: udice ? `${udice}${uflat ? (uflat > 0 ? "+" : "\u2212") + Math.abs(uflat) : ""}` : String(Math.max(1, uflat)),
+      damageType: "Bludgeoning",
+      versatile: "",
+      range: "5 ft",
+      properties: [],
+      mastery: "",
+      notes: [],
+      dice: udice,
+      flat: udice ? uflat : Math.max(1, uflat)
+    });
+    return out;
+  }
+  var dieSize = (d) => +(/d(\d+)/i.exec(d || "") || [0, 0])[1];
+  function encumbrance(c, resolved, scores) {
+    const items = resolved.reduce((t, r) => t + (r.weight || 0), 0);
+    const coins = Object.values(c.currency || {}).reduce((t, n2) => t + (+n2 || 0), 0);
+    const total = Math.round((items + coins / 50) * 100) / 100;
+    const capacity = scores.STR * 15 * (/large/i.test(c.size || "") ? 2 : 1);
+    return { items: Math.round(items * 100) / 100, coins, total, capacity, over: total > capacity };
+  }
+  var attuneLimit = (c) => Number.isInteger(c?.attuneSlots?.n) && c.attuneSlots.n >= 0 ? c.attuneSlots.n : 3;
+  function attunement(resolved, limit = 3) {
+    const list = resolved.filter((r) => r.needsAttunement && r.item.attuned).map((r) => r.item.name);
+    return { list, count: list.length, limit, over: list.length > limit };
+  }
+  var wealthGp = (cur) => Object.entries(cur || {}).reduce((t, [k, v]) => t + (+v || 0) * (COIN[k] || 0), 0);
+
   // lib/play.js
   var clone2 = (o) => JSON.parse(JSON.stringify(o));
   var play = (c) => {
@@ -3539,6 +4108,15 @@ button.tk-n:hover { color: var(--accent); }
     if (rest === "short") return /short/.test(r);
     return /short|long|dawn|day/.test(r);
   };
+  function regainOf(t, c, lib) {
+    const m = /regains?\s+(.+?)\s+at\s+/i.exec(t.note || "");
+    if (m) return m[1].replace(/\s+/g, "");
+    if (!t.item || !lib) return null;
+    const it = (c.inventory || []).find((x) => x.id === t.item);
+    const e = it && (lib.find("item", it.entry || it.name) || (it.base ? null : null));
+    const r = e ? magicInfo(e)?.charges?.regain : null;
+    return r ? String(r).replace(/\s+/g, "") : null;
+  }
   function resetSpellUses(next, rest, changes) {
     for (const s of next.spells || []) {
       for (const k of ["free", "single"]) {
@@ -3600,7 +4178,21 @@ button.tk-n:hover { color: var(--accent); }
     p.pactUsed = 0;
     if (Object.values(p.hitDiceUsed || {}).some(Boolean)) changes.push("All hit dice back");
     p.hitDiceUsed = {};
-    for (const t of d.trackers) if (resetsOn(t.reset, "long") && (p.trackerUsed || {})[t.key]) {
+    const rolls = [];
+    for (const t of d.trackers) {
+      const used = +(p.trackerUsed || {})[t.key] || 0;
+      if (!resetsOn(t.reset, "long") || !used) continue;
+      const rg = /dawn/i.test(t.reset || "") ? regainOf(t, c, lib) : null;
+      if (rg && /d\d/i.test(rg)) {
+        rolls.push({ key: t.key, label: t.label.replace(/:\s*charges$/i, ""), dice: rg, used, max: t.max });
+        changes.push(`${t.label.replace(/:\s*charges$/i, "")}: roll ${rg} for charges back`);
+        continue;
+      }
+      if (rg && /^\d+$/.test(rg) && +rg < used) {
+        p.trackerUsed[t.key] = used - +rg;
+        changes.push(`${t.label} +${rg} back (${t.max - used + +rg}/${t.max})`);
+        continue;
+      }
       delete p.trackerUsed[t.key];
       changes.push(`${t.label} back to ${t.max}`);
     }
@@ -3615,7 +4207,7 @@ button.tk-n:hover { color: var(--accent); }
     }
     if ((next.companions || []).some((x) => x.kind !== "form" && (x.hp !== null || +x.temp || Object.keys(x.used || {}).length))) changes.push("Companions rested: HP and abilities back");
     stamp(next, "hp", "temp", "deathSaves", "slotsUsed", "pactUsed", "hitDiceUsed", "trackerUsed", "spells", "conditions", "exhaustion", "concentration", "tempAdjust", "activeModes", "companions");
-    return { character: restCompanions(next, lib, "long"), events: [{ type: "rest", rest: "long", changes, notes: (c.restNotes || {}).long || "" }] };
+    return { character: restCompanions(next, lib, "long"), events: [{ type: "rest", rest: "long", changes, notes: (c.restNotes || {}).long || "" }, ...rolls.length ? [{ type: "regainRoll", rolls }] : []] };
   }
   var HP_MAX_RESETS = [["long", "Long rest"], ["short", "Short or long rest"], ["battle", "End of the fight"], ["never", "Never (until I change it)"]];
   function setMaxHpAdjust(c, value, reset = "long") {
@@ -4417,7 +5009,7 @@ ${it.text || ""}`)])];
       group: "action",
       range: a.range,
       hit: { attack: a.attack },
-      effects: [{ dice: a.damage, type: a.damageType + (a.gripChoice ? a.grip === "two" ? " (two hands)" : " (one hand)" : ""), attackKey: a.key }, ...a.key === "unarmed" ? [] : extraWeaponDice(c, d)],
+      effects: [{ dice: a.damage, type: a.damageType, attackKey: a.key }, ...a.key === "unarmed" ? [] : extraWeaponDice(c, d)],
       comp: "",
       text: [a.properties.join(", "), a.mastery ? `Mastery: ${a.mastery}` : "", ...a.notes].filter(Boolean).join("\n"),
       attackKey: a.key,
@@ -4720,549 +5312,6 @@ ${it.text || ""}`)])];
       return min;
     }
   }
-
-  // lib/equipment.js
-  var clean = (s) => String(s ?? "").trim();
-  var key = (s) => fold(String(s || "")).replace(/[’'`]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-  function parseWeight(s) {
-    const t = clean(s).replace("\xBD", ".5").replace("\xBC", ".25");
-    const frac = /^(\d+)\/(\d+)\s*lb/.exec(t);
-    if (frac) return +frac[1] / +frac[2];
-    const m = /^(\d+(?:\.\d+)?)\s*lb/.exec(t.replace(/^(\d+)\s+\.5/, "$1.5"));
-    return m ? +m[1] : null;
-  }
-  var COIN = { cp: 0.01, sp: 0.1, ep: 0.5, gp: 1, pp: 10 };
-  function parseCost(s) {
-    const m = /([\d,]+(?:\.\d+)?)\s*(CP|SP|EP|GP|PP)\b/i.exec(clean(s));
-    return m ? +m[1].replace(/,/g, "") * COIN[m[2].toLowerCase()] : null;
-  }
-  function textTables(text) {
-    const out = [];
-    let heading = "", cur = null;
-    for (const raw of String(text || "").split("\n")) {
-      const line = raw.replace(/\s+$/, "");
-      const h = /^#+\s*(.+)$/.exec(line);
-      if (h) {
-        heading = h[1].trim();
-        cur = null;
-        continue;
-      }
-      if (line.includes("	")) {
-        const cells = line.split("	").map((x) => x.trim());
-        if (!cur) {
-          cur = { heading, headers: cells, rows: [] };
-          out.push(cur);
-        } else cur.rows.push(cells);
-      } else if (line.trim()) cur = null;
-    }
-    return out;
-  }
-  function textBlocks(text) {
-    const out = /* @__PURE__ */ new Map();
-    let name = null, buf = [];
-    const flush = () => {
-      if (name) out.set(key(name), buf.join("\n").trim());
-    };
-    for (const line of String(text || "").split("\n")) {
-      const h = /^###\s+(.+?)\s*(?:\(([^)]*)\))?\s*$/.exec(line);
-      if (h) {
-        flush();
-        name = h[1];
-        buf = [];
-        continue;
-      }
-      if (/^#/.test(line)) {
-        flush();
-        name = null;
-        buf = [];
-        continue;
-      }
-      if (name) buf.push(line);
-    }
-    flush();
-    return out;
-  }
-  var splitProps = (s) => clean(s) === "\u2014" || !clean(s) ? [] : clean(s).split(/,\s*(?![^()]*\))/).map((x) => x.trim()).filter(Boolean);
-  function equipmentTables(lib) {
-    if (lib?.memo?.has("equipment")) return lib.memo.get("equipment");
-    const get = (n2) => lib?.find("other", n2) || null;
-    const weapons = /* @__PURE__ */ new Map(), armor = /* @__PURE__ */ new Map(), gear = /* @__PURE__ */ new Map(), tools = /* @__PURE__ */ new Map(), packs = /* @__PURE__ */ new Map();
-    const wEntry = get("Weapons"), aEntry = get("Armor"), gEntry = get("Adventuring Gear"), tEntry = get("Tools");
-    for (const t of textTables(wEntry?.text)) {
-      const cat = /(Simple|Martial)\s+(Melee|Ranged)/i.exec(t.heading);
-      if (!cat || !/^name$/i.test(t.headers[0])) continue;
-      for (const r of t.rows) {
-        const [name, dmg, props, mastery, weight, cost] = r;
-        const dm = /^(\d+(?:d\d+)?)\s+(\w+)/.exec(dmg || "");
-        const properties = splitProps(props);
-        const range = /Range\s+(\d+)\/(\d+)/.exec(props || "");
-        const vers = /Versatile\s*\((\d+d\d+)\)/i.exec(props || "");
-        weapons.set(key(name), {
-          name,
-          kind: "weapon",
-          category: cap(cat[1]),
-          ranged: /ranged/i.test(cat[2]),
-          damage: dm ? dm[1] : "",
-          damageType: dm ? dm[2] : "",
-          properties,
-          mastery: clean(mastery) === "\u2014" ? "" : clean(mastery),
-          range: range ? `${range[1]}/${range[2]} ft` : "",
-          versatile: vers ? vers[1] : "",
-          finesse: properties.some((p) => /^finesse/i.test(p)),
-          light: properties.some((p) => /^light/i.test(p)),
-          heavy: properties.some((p) => /^heavy/i.test(p)),
-          twoHanded: properties.some((p) => /^two-handed(?!\s*\(unless)/i.test(p)),
-          thrown: properties.some((p) => /^thrown/i.test(p)),
-          reach: properties.some((p) => /^reach/i.test(p)),
-          weight: parseWeight(weight),
-          cost: parseCost(cost),
-          source: wEntry.source
-        });
-      }
-    }
-    for (const t of textTables(aEntry?.text)) {
-      const cat = /(Light|Medium|Heavy) Armor|Shield/i.exec(t.heading);
-      if (!cat || !/^armor$/i.test(t.headers[0])) continue;
-      const category = /shield/i.test(cat[0]) ? "Shield" : cap(cat[1]);
-      for (const r of t.rows) {
-        const [name, acText, str, stealth, weight, cost] = r;
-        if (armor.has(key(name))) continue;
-        const base = parseInt(acText, 10) || 0;
-        const dex = /dex/i.test(acText || "");
-        const cap22 = /max\s*(\d+)/i.exec(acText || "");
-        armor.set(key(name), {
-          name,
-          kind: category === "Shield" ? "shield" : "armor",
-          category,
-          base: category === "Shield" ? parseInt(String(acText).replace("+", ""), 10) || 2 : base,
-          dexCap: category === "Shield" ? 0 : !dex ? 0 : cap22 ? +cap22[1] : Infinity,
-          strength: parseInt(String(str).replace(/\D/g, ""), 10) || 0,
-          stealthDisadvantage: /disadvantage/i.test(stealth || ""),
-          weight: parseWeight(weight),
-          cost: parseCost(cost),
-          source: aEntry.source
-        });
-      }
-    }
-    const gBlocks = textBlocks(gEntry?.text);
-    for (const t of textTables(gEntry?.text)) {
-      const h0 = t.headers[0];
-      if (/^item$/i.test(h0)) {
-        for (const [name, weight, cost] of t.rows) gear.set(key(name), { name, kind: "gear", weight: parseWeight(weight), cost: parseCost(cost), text: gBlocks.get(key(name)) || "", source: gEntry.source });
-      } else if (/^type$/i.test(h0) && /amount/i.test(t.headers[1] || "")) {
-        for (const [name, amount, storage, weight, cost] of t.rows) {
-          const n2 = +amount || 1;
-          gear.set(key(name), { name, kind: "ammunition", amount: n2, storage, weight: (parseWeight(weight) ?? 0) / n2, cost: (parseCost(cost) ?? 0) / n2, text: gBlocks.get(key("Ammunition")) || "", source: gEntry.source });
-        }
-      } else if (/^(focus|symbol)$/i.test(h0)) {
-        const group = /holy/i.test(t.heading) ? "Holy Symbol" : /druid/i.test(t.heading) ? "Druidic Focus" : "Arcane Focus";
-        for (const [form, weight, cost] of t.rows) {
-          const short2 = form.replace(/\s*\(.*$/, "");
-          gear.set(key(`${group} (${short2})`), { name: `${group} (${short2})`, kind: "gear", weight: parseWeight(weight), cost: parseCost(cost), text: gBlocks.get(key(group)) || "", source: gEntry.source, focus: group });
-        }
-      }
-    }
-    for (const [k, text] of gBlocks) {
-      const m = /contains the following items:\s*(.+?)\.?\s*$/m.exec(text);
-      if (/pack$/.test(k) && m) packs.set(k, listItems(m[1]));
-    }
-    const tBlocks = textBlocks(tEntry?.text);
-    for (const [k, text] of tBlocks) {
-      const nameLine = (tEntry.text.match(new RegExp("^###\\s+(.+?)\\s*\\(([^)]*)\\)", "gm")) || []).find((l) => key(l.replace(/^###\s+/, "").replace(/\s*\(.*$/, "")) === k);
-      const name = nameLine ? nameLine.replace(/^###\s+/, "").replace(/\s*\(.*$/, "") : k;
-      const cost = nameLine ? parseCost(nameLine) : null;
-      const w = /Weight:\s*([^\n]+?lb\.)/.exec(text);
-      const ab3 = /Ability:\s*(\w+)/.exec(text);
-      tools.set(k, { name, kind: "tool", weight: w ? parseWeight(w[1]) : null, cost, ability: ab3 ? ABILITY_FROM_NAME[ab3[1].toLowerCase()] : null, text, source: tEntry.source });
-    }
-    for (const block of String(tEntry?.text || "").split(/\n(?=[A-Z][^\n]*\((?:Varies|\d[^)]*)\)\s*\n)/)) {
-      const head = /^([A-Z][^\n(]*?)\s*\((?:Varies|[^)]*)\)/.exec(block.trim());
-      const vars = /Variants:\s*(.+)/.exec(block);
-      if (!head || !vars) continue;
-      for (const v of vars[1].split(/,\s*(?![^()]*\))/)) {
-        const m = /^([^(]+?)\s*\(([^)]*)\)/.exec(v.trim());
-        if (!m) continue;
-        const name = cap(m[1].trim());
-        tools.set(key(name), { name, kind: "tool", group: head[1].trim(), weight: parseWeight((/[\d½/.]+\s*lb\./.exec(m[2]) || [""])[0]), cost: parseCost(m[2]), ability: null, text: block.trim(), source: tEntry.source });
-      }
-    }
-    const out = { weapons, armor, gear, tools, packs, loaded: !!(wEntry || aEntry || gEntry || tEntry) };
-    lib?.memo?.set("equipment", out);
-    return out;
-  }
-  var cap = (s) => String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1).toLowerCase();
-  var PLURAL = (w) => w.replace(/ies$/, "y").replace(/(ch|sh|x|ss)es$/, "$1").replace(/([^s])s$/, "$1");
-  function mundane(tables, name) {
-    const full = key(name);
-    const n2 = key(String(name || "").replace(/\s*\([^)]*\)\s*$/, "").replace(/\s*,?\s*\+\d\s*$/, "").replace(/^\+\d\s+/, ""));
-    if (!n2) return null;
-    const words2 = n2.split(" ");
-    const last = words2[words2.length - 1], rest = words2.slice(0, -1).join(" ");
-    const tries = [
-      full,
-      n2,
-      PLURAL(n2),
-      n2 + "s",
-      n2 + " armor",
-      n2.replace(/ set$/, ""),
-      n2.replace(/ armor$/, ""),
-      rest ? `${last} ${rest}` : null,
-      rest ? `${PLURAL(last)} ${rest}` : null,
-      rest ? `${rest.split(" ").slice(1).join(" ")} ${words2[0]}`.trim() : null,
-      words2.length > 1 ? `${words2.slice(1).join(" ")} ${words2[0]}` : null,
-      words2.length > 1 ? `${PLURAL(words2.slice(1).join(" "))} ${words2[0]}` : null
-    ].filter(Boolean);
-    for (const t of tries) for (const m of [tables.weapons, tables.armor, tables.gear, tables.tools]) if (m.has(t)) return m.get(t);
-    return null;
-  }
-  function listItems(text) {
-    return String(text || "").split(/,\s*(?![^()]*\))(?:and\s+)?|\s+and\s+(?=[A-Z\d])/).map((x) => x.trim().replace(/^and\s+/, "").replace(/\.$/, "")).filter(Boolean).map((t) => {
-      let qty = 1, name = t, detail = "";
-      const lead2 = /^(\d+)\s+(?:(?:flasks?|days?|sheets?|pieces?|feet)\s+of\s+)?(.+)$/i.exec(name);
-      if (lead2) {
-        qty = +lead2[1];
-        name = lead2[2];
-      }
-      const par = /^(.+?)\s*\(([^)]*)\)$/.exec(name);
-      if (par) {
-        name = par[1];
-        const n2 = /^(\d+)\s+(flasks?|sheets?|days?|pieces?)/i.exec(par[2]);
-        if (n2) qty = +n2[1];
-        else detail = par[2];
-      }
-      if (qty > 1 && !/s$/.test(name) === false) name = name.replace(/(?<=[a-z])s$/, "").replace(/che$/, "ch").replace(/Torche$/, "Torch").replace(/Pouche$/, "Pouch");
-      return { name: name.trim(), qty, detail };
-    });
-  }
-  function startingOptions(text) {
-    const t = String(text || "");
-    const parts2 = [...t.matchAll(/\(([A-C])\)\s*(.+?)(?=;\s*(?:or\s+)?\([A-C]\)|$)/g)];
-    if (!parts2.length) return [];
-    return parts2.map(([, label, body]) => {
-      const list = listItems(body.replace(/;?\s*$/, ""));
-      let gp = 0;
-      const items = [];
-      for (const it of list) {
-        const coin = /^(\d[\d,]*)\s*GP$/i.exec(it.qty > 1 ? `${it.qty} ${it.name}` : it.name);
-        if (coin) gp += +coin[1].replace(/,/g, "");
-        else items.push(it);
-      }
-      return { label, items, gp, text: body.trim() };
-    });
-  }
-  function equipmentText(lib, type, name) {
-    const field = type === "class" ? "Starting Equipment" : "Equipment";
-    const first = lib.find(type, name);
-    if (first?.fields?.[field]) return first.fields[field];
-    const other = lib.all(type).find((e) => fold(e.name) === fold(name) && e.fields?.[field]);
-    return other ? other.fields[field] : "";
-  }
-  function magicInfo(entry) {
-    if (!entry) return null;
-    const f = entry.fields || {}, t = String(entry.text || "");
-    const type = clean(f.Type);
-    const baseM = /^(Weapon|Armor)\s*\(([^)]*)\)/i.exec(type);
-    let baseChoices = null, base = null;
-    if (baseM) {
-      const inner = baseM[2];
-      if (/^any\b/i.test(inner) || /,|\bor\b/.test(inner)) baseChoices = { kind: baseM[1].toLowerCase(), rule: inner };
-      else base = inner;
-    }
-    const wielded = !base && !baseChoices && !/^armor/i.test(type) ? /\bwielded as an? (?:magic )?([A-Z][a-z]+(?: [A-Z][a-z]+)?)\b/.exec(t) : null;
-    if (wielded) base = wielded[1];
-    const att = clean(f.Attunement);
-    const charges = /has (\d+|\w+) charges/i.exec(t);
-    const regain = /regains? (\d+d\d+(?:\s*\+\s*\d+)?|all|\d+)[^.]*?(?:expended )?charges?[^.]*?(daily at dawn|at dawn|when you finish a long rest|long rest)/i.exec(t);
-    const fixedBonus = /\+(\d) bonus to attack (?:rolls )?and damage rolls/i.exec(t);
-    const acBonus = /(?:gain|have) a \+(\d) bonus to Armor Class(?![^.]*\bagainst\b)/i.exec(t);
-    const acAgainst = /\+(\d) bonus to Armor Class against ([^.]+?)(?:\s+while\b[^.]*)?\./i.exec(t);
-    const saveBonus = /\+(\d) bonus to (?:Armor Class and |ability checks and )?saving throws/i.exec(t);
-    const checkBonus = /\+(\d) bonus to ability checks and saving throws/i.exec(t);
-    const spellAtk = /bonus to spell attack rolls/i.test(t);
-    const spellFixed = /\+(\d) bonus to spell attack rolls/i.exec(t);
-    const spellDc = /bonus to spell attack rolls and to the saving throw DCs/i.test(t);
-    const spellOnly = /saving throw DCs of your (\w+) spells/i.exec(t);
-    const varies = /varies/i.test(clean(f.Rarity));
-    const setScore = /Your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?: score)? (?:is|becomes) (\d+)/i.exec(t);
-    return {
-      name: entry.name,
-      type,
-      rarity: clean(f.Rarity),
-      source: entry.source,
-      attunement: att ? /^required$/i.test(att) ? "Required" : att : null,
-      base,
-      baseChoices,
-      isWeapon: /^weapon/i.test(type) || !!wielded,
-      isArmor: /^armor/i.test(type) && !/shield/i.test(type),
-      isShield: /shield/i.test(type),
-      variableBonus: /\(\+1\)/.test(f.Rarity || ""),
-      weaponBonus: fixedBonus ? +fixedBonus[1] : 0,
-      acBonus: acBonus && !varies ? +acBonus[1] : 0,
-      checkBonus: checkBonus && !varies ? +checkBonus[1] : 0,
-      spell: spellAtk && !varies ? { fixed: spellFixed ? +spellFixed[1] : null, dc: spellDc, only: spellOnly && !/^your$/i.test(spellOnly[1]) ? spellOnly[1] : null } : null,
-      acOnlyUnarmored: /no armor and using no Shield/i.test(t),
-      // Armour made of something that takes away what the armour normally brings (Mithral: no Stealth Disadvantage and no
-      // Strength requirement; Elven Chain: anyone counts as trained with it).
-      ...armourExceptions(t),
-      acConditional: acAgainst ? `+${acAgainst[1]} AC against ${acAgainst[2]}` : null,
-      saveBonus: saveBonus && !varies ? +saveBonus[1] : 0,
-      setScore: setScore ? { ab: ABILITY_FROM_NAME[setScore[1].toLowerCase()], value: +setScore[2] } : null,
-      charges: charges ? { max: wordNum(charges[1]), reset: regain ? /dawn/i.test(regain[2]) ? "dawn" : "long" : null, regain: regain ? regain[1] : null } : null,
-      consumable: /^(potion|scroll)/i.test(type) || /\bammunition\b/i.test(type),
-      text: t
-    };
-  }
-  function armourExceptions(t) {
-    const s = String(t || "").replace(/[’‘]/g, "'");
-    const out = {};
-    for (const sent of s.split(/(?<=\.)\s+/)) {
-      const neg = /\b(?:doesn't|does not|no longer|don't|do not|isn't|is not|without)\b|\bnot (?:impose|have|subject)/i.test(sent) || /\bdoesn't\.?$/i.test(sent);
-      if (!neg) continue;
-      if (/Disadvantage on Dexterity \(Stealth\)|Stealth\)? checks/i.test(sent)) out.noStealthDis = true;
-      if (/Strength requirement|Strength score requirement/i.test(sent)) out.noStrength = true;
-    }
-    if (/Critical Hit against you becomes a normal hit/i.test(s)) out.critNormal = true;
-    if (/considered (?:trained|proficient) with (?:this|the) armor|(?:trained|proficient) with this armor even if/i.test(s)) out.anyTrained = true;
-    return out;
-  }
-  var WORDS2 = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, twenty: 20, fifty: 50 };
-  var wordNum = (w) => WORDS2[String(w).toLowerCase()] ?? (parseInt(w, 10) || 0);
-  function baseOptions(tables, info) {
-    if (!info?.baseChoices) return [];
-    const rule = info.baseChoices.rule;
-    if (info.baseChoices.kind === "weapon") {
-      const all2 = [...tables.weapons.values()];
-      if (/any ammunition/i.test(rule)) return [...tables.gear.values()].filter((g) => g.kind === "ammunition");
-      if (/^any\b/i.test(rule)) {
-        return all2.filter((w) => (/simple|martial/i.test(rule) ? new RegExp(w.category, "i").test(rule) : true) && (/melee/i.test(rule) ? !w.ranged : true) && (/slashing/i.test(rule) ? /slashing/i.test(w.damageType) : true));
-      }
-      const names2 = rule.split(/,\s*(?:or\s+)?|\s+or\s+/).map(key);
-      return all2.filter((w) => names2.includes(key(w.name)));
-    }
-    const all = [...tables.armor.values()].filter((a) => a.kind === "armor");
-    const except = /except ([^,]+)$/i.exec(rule);
-    const cats = ["Light", "Medium", "Heavy"].filter((c) => new RegExp("\\b" + c + "\\b", "i").test(rule));
-    if (/^any\b/i.test(rule)) return all.filter((a) => (!cats.length || cats.includes(a.category)) && !(except && key(except[1]) === key(a.name)));
-    const names = rule.split(/,\s*(?:or\s+)?|\s+or\s+/).map(key);
-    return all.filter((a) => names.includes(key(a.name)) || names.includes(key(a.name.replace(/ Armor$/, ""))));
-  }
-  function resolveItem(lib, tables, it) {
-    const magicEntry = it.entry ? lib.find("item", it.entry) || null : it.custom ? null : lib.find("item", it.name);
-    const magic = magicInfo(magicEntry);
-    const baseName = it.base || magic?.base || null;
-    const rec = mundane(tables, baseName || it.name) || (magic ? null : mundane(tables, it.name));
-    const bonusFromName = /(?:^|\s|,)\+(\d)\b/.exec(it.name || "");
-    const kind = rec?.kind === "weapon" || magic?.isWeapon ? "weapon" : rec?.kind === "shield" || magic?.isShield ? "shield" : rec?.kind === "armor" || magic?.isArmor ? "armor" : magic ? "magic" : rec?.kind || "gear";
-    const fighting = ["weapon", "armor", "shield"].includes(kind);
-    const bonus = !fighting ? 0 : it.bonus != null && it.bonus !== "" ? +it.bonus : bonusFromName ? +bonusFromName[1] : magic ? kind === "weapon" ? magic.weaponBonus : magic.acBonus : 0;
-    const unitWeight = it.weight != null && it.weight !== "" ? +it.weight : rec?.weight ?? null;
-    const needs = it.attune === true || it.attune === false ? it.attune : magic ? !!magic.attunement : /requires? attunement|without being attuned|attuned to (?:it|this)/i.test(it.desc || "");
-    return {
-      item: it,
-      magic,
-      rec,
-      kind,
-      bonus: bonus || 0,
-      needsAttunement: needs,
-      attuned: !!it.attuned,
-      active: !needs || !!it.attuned,
-      unitWeight,
-      weight: unitWeight == null ? 0 : unitWeight * (+it.qty || 1),
-      text: magic?.text || rec?.text || ""
-    };
-  }
-  function itemScoreEffects(c, lib) {
-    const tables = equipmentTables(lib);
-    const out = { set: {}, saveBonus: [], checkBonus: [], spell: [], resolved: [] };
-    for (const it of c.inventory || []) {
-      const r = resolveItem(lib, tables, it);
-      out.resolved.push(r);
-      if (!r.magic || !r.active || !it.equipped) continue;
-      if (r.magic.setScore) {
-        const { ab: ab3, value } = r.magic.setScore;
-        out.set[ab3] = Math.max(out.set[ab3] || 0, value);
-      }
-      if (r.magic.saveBonus) out.saveBonus.push({ source: it.name, value: r.magic.saveBonus });
-      if (r.magic.checkBonus) out.checkBonus.push({ source: it.name, value: r.magic.checkBonus });
-      if (r.magic.spell) {
-        const fromName = /\+\d,\s*\+\d/.test(it.name || "") ? null : /(?:^|\s|,)\+(\d)\b/.exec(it.name || "");
-        const rar = String(it.rarity || "").toLowerCase();
-        const value = r.magic.spell.fixed ?? (it.bonus != null && it.bonus !== "" ? +it.bonus : fromName ? +fromName[1] : rar === "very rare" ? 3 : rar === "rare" ? 2 : 1);
-        out.spell.push({ source: it.name, value, dc: r.magic.spell.dc, only: r.magic.spell.only });
-      }
-    }
-    return out;
-  }
-  function armorClass(c, lib, ctx) {
-    const { mods, scores, featureTexts = [], featNames = [], resolved, proficiencies = {} } = ctx;
-    const eq = resolved.filter((r) => r.item.equipped);
-    const body = eq.find((r) => r.kind === "armor");
-    const shield = eq.find((r) => r.kind === "shield");
-    const parts2 = [], notes = [];
-    const flags = { stealthDis: null, untrained: null, strShort: null };
-    let base;
-    if (body) {
-      const a = body.rec || { base: 10, dexCap: Infinity, category: "?" };
-      const dex = Math.min(mods.DEX, a.dexCap);
-      base = a.base + dex;
-      parts2.push({ source: body.item.name, value: a.base }, ...a.dexCap ? [{ source: `Dexterity${Number.isFinite(a.dexCap) ? ` (max ${a.dexCap})` : ""}`, value: dex }] : []);
-      if (body.bonus) {
-        base += body.bonus;
-        parts2.push({ source: `${body.item.name} bonus`, value: body.bonus });
-      }
-      const ex = { ...armourExceptions(body.item.desc || body.item.description || ""), ...body.magic || {} };
-      if (a.strength && scores.STR < a.strength && !ex.noStrength) {
-        flags.strShort = a.name;
-        notes.push(`${a.name} needs Strength ${a.strength}: your Speed is 10 feet lower.`);
-      }
-      if (ex.critNormal) notes.push(`${body.item.name}: a Critical Hit against you becomes a normal hit.`);
-      if (a.stealthDisadvantage && ex.noStealthDis) notes.push(`${body.item.name}: no Disadvantage on Stealth, though ${a.name} normally has it.`);
-      else if (a.stealthDisadvantage) {
-        flags.stealthDis = a.name;
-        notes.push(`${a.name}: Disadvantage on Dexterity (Stealth) checks.`);
-      }
-      if (a.category && !ex.anyTrained && !trained(proficiencies.armor, a.category)) flags.untrained = `${a.category} armor`;
-      if (a.category && !ex.anyTrained && !trained(proficiencies.armor, a.category)) notes.push(`You aren\u2019t trained with ${a.category} armor: Disadvantage on Strength and Dexterity d20 tests, and you can\u2019t cast spells.`);
-    } else {
-      const options = [{ source: "No armor: 10 + Dexterity", value: 10 + mods.DEX, ab: null }];
-      for (const t of featureTexts) {
-        const m = /Armor Class equals 10 plus your Dexterity(?: modifier)?(?:,)? and (?:your )?(Constitution|Wisdom|Charisma) modifiers?/i.exec(t.text) || /Armor Class equals 10 plus your Dexterity and (Constitution|Wisdom|Charisma) modifiers/i.exec(t.text);
-        if (!m) continue;
-        const ab3 = ABILITY_FROM_NAME[m[1].toLowerCase()];
-        if (/not wielding a Shield|and using no Shield|without (?:a )?Shield/i.test(t.text) && shield) continue;
-        options.push({ source: `${t.name}: 10 + Dexterity + ${m[1]}`, value: 10 + mods.DEX + mods[ab3], ab: ab3 });
-      }
-      const best = options.reduce((a, b) => b.value > a.value ? b : a);
-      base = best.value;
-      parts2.push({ source: best.source, value: best.value });
-    }
-    let ac = base;
-    if (shield) {
-      const v = (shield.rec?.base || 2) + (shield.bonus || 0);
-      ac += v;
-      parts2.push({ source: shield.item.name, value: v });
-      if (!trained(proficiencies.armor, "Shield")) flags.untrained = flags.untrained || "Shields";
-      if (!trained(proficiencies.armor, "Shield")) notes.push("You aren\u2019t trained with Shields: Disadvantage on Strength and Dexterity d20 tests, and you can\u2019t cast spells.");
-    }
-    for (const r of eq) {
-      if (r.magic?.acConditional && r.active && (r === body || r === shield || !["armor", "shield"].includes(r.kind))) notes.push(`${r.item.name}: ${r.magic.acConditional}.`);
-      if (r.kind === "armor" || r.kind === "shield" || !r.magic || !r.active || !r.magic.acBonus) continue;
-      if (r.magic.acOnlyUnarmored && (body || shield)) {
-        notes.push(`${r.item.name} does nothing while you wear armor or use a Shield.`);
-        continue;
-      }
-      ac += r.magic.acBonus;
-      parts2.push({ source: r.item.name, value: r.magic.acBonus });
-    }
-    if (body && featNames.some((n2) => /^defense$/i.test(n2))) {
-      ac += 1;
-      parts2.push({ source: "Defense", value: 1 });
-    }
-    const extraWorn = eq.filter((r) => r.kind === "armor" && r !== body || r.kind === "shield" && r !== shield);
-    if (extraWorn.length) notes.push(`Only one armour and one Shield count: ${extraWorn.map((r) => r.item.name).join(", ")} ignored.`);
-    for (const r of eq) if (r.needsAttunement && !r.attuned && (r.magic?.acBonus || r.magic?.saveBonus || r.magic?.setScore || r.magic?.checkBonus || r.magic?.spell)) notes.push(`${r.item.name} needs attunement before it works.`);
-    return { ac, parts: parts2, notes, flags, armor: body ? body.item.name : null, shield: shield ? shield.item.name : null, heavySpeedPenalty: !!(body?.rec?.strength && scores.STR < body.rec.strength) };
-  }
-  var trained = (list, category) => (list || []).some((x) => new RegExp("\\b" + (category === "Shield" ? "shields?" : category) + "\\b", "i").test(x) || /\ball armor\b/i.test(x));
-  function weaponProficient(profs, w) {
-    if (!w) return false;
-    for (const p of profs || []) {
-      const t = fold(p);
-      if (key(p) === key(w.name) || key(p) === key(w.name) + "s" || PLURAL(key(p)) === key(w.name)) return true;
-      const cat = new RegExp("\\b" + w.category.toLowerCase() + "\\b").test(t);
-      if (!cat) continue;
-      const cond = /that have the (\w+)(?: or (\w+))? propert/i.exec(p);
-      if (!cond) return true;
-      const want = [cond[1], cond[2]].filter(Boolean).map((x) => x.toLowerCase());
-      if (w.properties.some((x) => want.some((y) => x.toLowerCase().startsWith(y)))) return true;
-    }
-    return false;
-  }
-  function weaponAttacks(c, lib, ctx) {
-    const { mods, pb, d20: d202 = 0, resolved, featureTexts = [], featNames = [], proficiencies = {}, masteries = [], martialArtsDie = null, adj = {} } = ctx;
-    const has2 = (n2) => featNames.some((x) => fold(x) === fold(n2));
-    const monk = featureTexts.some((t) => /^martial arts$/i.test(t.name));
-    const out = [];
-    const shieldOn = resolved.some((r) => r.kind === "shield" && r.item.equipped);
-    for (const r of resolved) {
-      if (r.kind !== "weapon" || !r.item.equipped) continue;
-      const w = r.rec || { name: r.item.name, category: "Simple", ranged: false, damage: "", damageType: "", properties: [], mastery: "", finesse: false, thrown: false, twoHanded: false };
-      const monkWeapon = monk && !w.ranged && (w.category === "Simple" || w.category === "Martial" && w.light);
-      let ab3 = w.ranged ? "DEX" : "STR";
-      if (w.finesse || monkWeapon) ab3 = mods.DEX > mods.STR ? "DEX" : "STR";
-      const prof = r.item.proficient === true || r.item.proficient === false ? r.item.proficient : weaponProficient(proficiencies.weapons, w);
-      const archery = w.ranged && has2("Archery") ? 2 : 0;
-      const by = (g) => (+(adj[g] || {})[ab3] || 0) + (+(adj[g] || {})[w.ranged ? "ranged" : "melee"] || 0);
-      const attack = mods[ab3] + (prof ? pb : 0) + r.bonus + archery + d202 + (+adj.attack || 0) + by("attackBy");
-      let dice = w.damage;
-      if (monkWeapon && martialArtsDie && dieSize(martialArtsDie) > dieSize(dice)) dice = "1" + martialArtsDie.replace(/^1?/, "").toLowerCase().replace(/^d/, "d");
-      const flat = mods[ab3] + r.bonus + (+adj.damage || 0) + by("damageBy") + (w.thrown && has2("Thrown Weapon Fighting") ? 2 : 0);
-      const extras = [];
-      if (!w.ranged && !w.twoHanded && has2("Dueling")) extras.push("+2 damage with Dueling when it\u2019s your only weapon");
-      if (has2("Great Weapon Fighting") && !w.ranged && (w.twoHanded || w.versatile)) extras.push("Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)");
-      const grip = w.versatile ? r.item.grip === "one" || r.item.grip === "two" ? r.item.grip : shieldOn ? "one" : "two" : w.twoHanded ? "two" : null;
-      if (w.versatile && grip === "two" && dieSize(w.versatile) >= dieSize(dice)) dice = w.versatile;
-      if (grip === "two" && shieldOn) extras.push("Held in two hands: you can\u2019t use your Shield with it");
-      const mastery = w.mastery && (r.item.mastery === true || r.item.mastery !== false && masteries.some((m) => key(m) === key(w.name))) ? w.mastery : "";
-      out.push({
-        key: r.item.id,
-        name: r.item.name,
-        ability: ab3,
-        ranged: !!w.ranged,
-        proficient: prof,
-        attack,
-        damage: dice ? `${dice}${flat ? (flat > 0 ? "+" : "\u2212") + Math.abs(flat) : ""}` : "",
-        damageType: w.damageType,
-        versatile: "",
-        grip,
-        gripChoice: !!w.versatile,
-        oneHand: w.damage,
-        twoHand: w.versatile || "",
-        range: w.ranged || w.thrown ? w.range : w.reach ? "reach 10 ft" : "5 ft",
-        properties: w.properties,
-        mastery,
-        notes: [...extras, ...prof ? [] : ["not proficient: no Proficiency Bonus"]],
-        dice,
-        flat
-      });
-    }
-    const uab = monk && mods.DEX > mods.STR ? "DEX" : "STR";
-    const udice = monk && martialArtsDie ? "1" + martialArtsDie.toLowerCase().replace(/^1?d/, "d") : "";
-    const uby = (g) => (+(adj[g] || {})[uab] || 0) + (+(adj[g] || {}).melee || 0);
-    const uflat = (udice ? mods[uab] : 1 + mods[uab]) + (+adj.damage || 0) + uby("damageBy");
-    out.push({
-      key: "unarmed",
-      name: "Unarmed Strike",
-      ability: uab,
-      ranged: false,
-      proficient: true,
-      attack: mods[uab] + pb + d202 + (+adj.attack || 0) + uby("attackBy"),
-      damage: udice ? `${udice}${uflat ? (uflat > 0 ? "+" : "\u2212") + Math.abs(uflat) : ""}` : String(Math.max(1, uflat)),
-      damageType: "Bludgeoning",
-      versatile: "",
-      range: "5 ft",
-      properties: [],
-      mastery: "",
-      notes: [],
-      dice: udice,
-      flat: udice ? uflat : Math.max(1, uflat)
-    });
-    return out;
-  }
-  var dieSize = (d) => +(/d(\d+)/i.exec(d || "") || [0, 0])[1];
-  function encumbrance(c, resolved, scores) {
-    const items = resolved.reduce((t, r) => t + (r.weight || 0), 0);
-    const coins = Object.values(c.currency || {}).reduce((t, n2) => t + (+n2 || 0), 0);
-    const total = Math.round((items + coins / 50) * 100) / 100;
-    const capacity = scores.STR * 15 * (/large/i.test(c.size || "") ? 2 : 1);
-    return { items: Math.round(items * 100) / 100, coins, total, capacity, over: total > capacity };
-  }
-  var attuneLimit = (c) => Number.isInteger(c?.attuneSlots?.n) && c.attuneSlots.n >= 0 ? c.attuneSlots.n : 3;
-  function attunement(resolved, limit = 3) {
-    const list = resolved.filter((r) => r.needsAttunement && r.item.attuned).map((r) => r.item.name);
-    return { list, count: list.length, limit, over: list.length > limit };
-  }
-  var wealthGp = (cur) => Object.entries(cur || {}).reduce((t, [k, v]) => t + (+v || 0) * (COIN[k] || 0), 0);
 
   // lib/engine.js
   var netAd = (list) => {
@@ -10626,7 +10675,7 @@ ${it.text || ""}`)])];
   var D = null;
   var TABS = [["stats", "Stats", "\u229E"], ["trackers", "Trackers", "\u229B"], ["features", "Features", "\u2B21"], ["actions", "Actions", "\u2694\uFE0E"], ["spells", "Spells", "\u2727"], ["items", "Items", "\u25C8"], ["sb", "SB", "\u22A1"], ["notes", "Notes", "\u2261"]];
   var TAB_SHORT = { trackers: "Track" };
-  var TAB_ICONS = { stats: "fa:chart-simple", trackers: "fa:list-check", features: "fa:book-open", actions: "fa:khanda", spells: "fa:wand-magic-sparkles", items: "fa:box-open", sb: "fa:paw", notes: "fa:feather" };
+  var TAB_ICONS = { stats: "fa:chart-simple", trackers: "fa:list-check", features: "fa:book-open", actions: "fa:khanda", spells: "fa:wand-magic-sparkles", items: "fa:sack-dollar", sb: "fa:paw", notes: "fa:feather" };
   var TAB_ALIAS = { play: "features", gear: "items", companions: "sb" };
   var isWide = () => matchMedia("(min-width: 760px)").matches;
   var isWider = () => matchMedia("(min-width: 1180px)").matches;
@@ -10838,6 +10887,22 @@ ${it.text || ""}`)])];
   }
   var inBattle = () => !!CL()?.play?.battle;
   var DOCK_TICKS = [["action", "A", "Action"], ["bonus", "BA", "Bonus Action"], ["reaction", "R", "Reaction"], ["move", "Move", "Movement"]];
+  function oaHtml(t) {
+    const rows = state.actRows && state.actRows.length ? state.actRows : (() => {
+      try {
+        return actionRows(CL(), LB(), D);
+      } catch {
+        return [];
+      }
+    })();
+    const seen = /* @__PURE__ */ new Set();
+    const rel = rows.filter((r) => /opportunity attack/i.test(`${r.text || ""} ${r.desc || ""}`) && !seen.has(fold(r.name)) && seen.add(fold(r.name)));
+    const vs = +t.oaVs || 0;
+    return `<div class="dk-sec dk-oa"><div class="dk-l">Opportunity attacks</div>
+    <button type="button" class="tt${t.oaMade ? " used" : ""}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="You made an opportunity attack: it uses your Reaction">${t.oaMade ? "\u2713 " : ""}I made one</button>
+    <span class="dk-oavs"><span class="small">Made against me</span><button type="button" class="sm" data-act="oaVs" data-d="-1" ${vs ? "" : "disabled"} aria-label="One fewer">\u2212</button><b class="num">${vs}</b><button type="button" class="sm" data-act="oaVs" data-d="1" aria-label="One more">+</button></span>
+    ${rel.length ? `<div class="dk-oarel">${rel.map((r) => `<button type="button" class="cchip" data-act="aInfo" data-key="${esc(r.key)}" title="Mentions opportunity attacks: tap for the details">${esc(r.name)}</button>`).join("")}</div>` : ""}</div>`;
+  }
   function battleDockHtml() {
     const c = CL(), p = c.play || {}, t = p.turn || {}, min = lsGet("dockMin", false);
     const ticks = DOCK_TICKS.map(([k, l, full]) => `<button type="button" class="tt${t[k] ? " used" : ""}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full}" title="${full}: tap when used this turn">${t[k] ? "\u2713 " : ""}${l}</button>`).join("");
@@ -10858,13 +10923,14 @@ ${it.text || ""}`)])];
       return `<button type="button" class="cchip dk-sb" data-act="dkComp" data-id="${esc(v.comp.id)}" title="Quick look at ${esc(v.name)}">\u{1F43E} ${esc(v.name)}${ac != null && ac !== "" ? ` <span class="dk-sbn">AC ${esc(ac)}</span>` : ""}${v.hpMax != null ? ` <span class="dk-sbn">HP ${v.hp ?? v.hpMax}/${v.hpMax}</span>` : ""}</button>`;
     }).join("");
     const nRem = start.length + end.length + conds.filter((n2) => cs[n2]).length;
-    const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">\u2694 ${min ? "R" : "Round "}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
+    const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">\u2694 ${min ? "R" : "Round "}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}<button type="button" class="tt${t.oaMade ? " used" : ""}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? "\u2713 " : ""}OA</button>${+t.oaVs ? `<span class="tt oa-vs" title="Opportunity attacks made against you this round">vs ${+t.oaVs}</span>` : ""}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">\u27F3 Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
     if (min) return head;
     const masts = D.attacks.filter((a) => a.mastery);
     const mastRow = masts.length ? `<div class="dk-sec dk-mst"><div class="dk-l">Weapon mastery</div>${masts.map((a) => `<span class="dk-mw">${esc(a.name)} ${masteryBadge(a.mastery)}</span>`).join("")}</div>` : "";
     return `${head}<div class="dk-ticks">${ticks}</div>
+    ${oaHtml(t)}
     ${mastRow}
     ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ""}
     <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || '<span class="small muted">Nothing</span>'}</div>
@@ -11993,8 +12059,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const c = state.char;
     if (!c || !state.lib) return { parts: [], total: 0 };
     const k = checkCounts(c, LB()), match = c.importCheck ? k.match : 0;
-    const parts2 = [k.confirm && `${k.confirm} to check`, match && `${match} to match`, k.notes && `${k.notes} note${k.notes === 1 ? "" : "s"}`].filter(Boolean);
-    return { parts: parts2, total: k.confirm + match + k.notes };
+    const secs = [[k.confirm, "to check", "c"], [match, "to match", "m"], [k.notes, k.notes === 1 ? "note" : "notes", "n"]].filter((x) => x[0]);
+    return { parts: secs.map(([n2, l]) => `${n2} ${l}`), secs, total: k.confirm + match + k.notes };
   }
   function updateImportBadge() {
     const b = $("#icBadge");
@@ -12006,7 +12072,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     b.title = `Import check: ${parts2.join(" \xB7 ")}. Tap to open.`;
     b.setAttribute("aria-label", b.title);
   }
-  async function importCheckDialog({ intro = "" } = {}) {
+  async function importCheckDialog({ intro = "", jump = "" } = {}) {
     if (!state.char) return;
     const lib = LB(), tables = equipmentTables(lib);
     const found = {};
@@ -12067,10 +12133,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const box = el.querySelector(`[data-res="${CSS.escape(key2)}"]`);
       if (box) box.innerHTML = resHtml(key2);
     };
+    const icJump = (sec) => {
+      const target = el?.querySelector("#icSec" + String(sec).toUpperCase());
+      if (!target) return;
+      let box = target.parentElement;
+      while (box && box !== document.body && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      if (box && box !== document.body) box.scrollTo({ top: box.scrollTop + target.getBoundingClientRect().top - box.getBoundingClientRect().top - 8, behavior: "smooth" });
+      else target.scrollIntoView({ block: "start" });
+      target.classList.remove("ic-flash");
+      void target.offsetWidth;
+      target.classList.add("ic-flash");
+    };
     let t = null;
     await ask("Import check", body(), [{ label: "Done", value: true, kind: "primary" }], {
       onOpen: (b) => {
         el = b;
+        if (jump) setTimeout(() => icJump(jump), 60);
         b.addEventListener("input", (ev) => {
           const q = ev.target.closest("[data-q]");
           if (!q) return;
@@ -12080,9 +12158,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       },
       onBody: async (ev) => {
         const tg = ev.target;
-        const jump = tg.closest("[data-icjump]");
-        if (jump) {
-          el.querySelector("#icSec" + jump.dataset.icjump.toUpperCase())?.scrollIntoView({ behavior: "smooth", block: "start" });
+        const jump2 = tg.closest("[data-icjump]");
+        if (jump2) {
+          icJump(jump2.dataset.icjump);
           return;
         }
         const cb = tg.closest("[data-ic]");
@@ -12661,7 +12739,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const active = D.trackers.filter((t) => t.active);
     const inCat = (id) => active.filter((t) => id === "" ? !known.has(String(t.category ?? "")) : String(t.category ?? "") === id);
     const trackerRow = (t) => {
-      const ctl = t.type === "pool" || t.max > 12 ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>` : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}" aria-label="${esc(trackerName(t.label))} ${k + 1}${k < t.used ? " used" : " left"}"></button>`).join("")}</span><span class="tk-c num">${t.left}/${t.max} left</span>`;
+      const ctl = t.type === "pool" || t.max > 12 ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>` : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}" aria-label="${esc(trackerName(t.label))} ${k + 1}${k < t.used ? " used" : " left"}"></button>`).join("")}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || "") ? "charges used" : "used"}</span>`;
       const out = t.left === 0 && t.max > 0;
       const ctlOpen = state.tkCtl === t.key;
       const catOpts = [["", "Other"], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n2]) => `<option value="${esc(id)}" ${String(t.category ?? "") === id ? "selected" : ""}>${esc(n2)}</option>`).join("");
@@ -13483,7 +13561,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const fromItem = !slots && s.level > 0;
       return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? "" : "unprep"}${out ? " out" : ""}" data-name="${esc(fold(s.name))}"><summary>
       <button class="lv${use ? " one" : ""}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? "disabled" : ""}>${badge}</button>
-      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${srcTag(e.source)}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">\u21C4 swap</button>` : ""}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || "Item")}</span>` : soleClass && s.from === soleClass ? "" : esc(s.from || "")}</span></span>
+      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">\u21C4 swap</button>` : ""}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || "Item")}</span>` : soleClass && s.from === soleClass ? "" : esc(s.from || "")}</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ""}</span>
       <span class="rng">${esc(range || "\u2014")}${areaHtml(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
@@ -14332,6 +14410,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "undo":
         return undoLast();
+      case "oaMade": {
+        const on = !CL().play?.turn?.oaMade;
+        return setTurn(on ? { oaMade: true, reaction: true } : { oaMade: false });
+      }
+      case "oaVs":
+        return setTurn({ oaVs: Math.max(0, (+CL().play?.turn?.oaVs || 0) + +el.dataset.d) });
       case "turnTick": {
         const k = el.dataset.k;
         return setTurn({ [k]: !CL().play?.turn?.[k] });
@@ -15160,9 +15244,36 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!v) return;
     const endConc = conc ? !!$("#lrConc")?.checked : true;
     const landPick = $("#lrLand")?.value;
-    await apply(longRest(CL(), LB(), { endConcentration: endConc }), { snapshot: "Before long rest" });
+    const res = longRest(CL(), LB(), { endConcentration: endConc });
+    await apply(res, { snapshot: "Before long rest" });
+    const rr = res.events.find((e) => e.type === "regainRoll");
+    if (rr) await dawnRollDialog(rr.rolls);
     setTimeout(() => backupReminder("rest"), 600);
     if (landPick && landPick !== CL().play?.landType) await setLand(landPick);
+  }
+  async function dawnRollDialog(rolls) {
+    const first = rolls.map((r) => rollExpr(r.dice)?.total ?? 0);
+    const row = (r, i) => `<div class="dawn-row"><span class="grow"><b>${esc(r.label)}</b><br><span class="small muted">${ico("fa:sun")} regains ${esc(r.dice)} \xB7 ${r.max - r.used}/${r.max} now</span></span>
+    <button type="button" class="sm" data-reroll="${i}" title="Roll again">${ico("fa:dice")} ${esc(r.dice)}</button><input type="number" inputmode="numeric" class="num" min="0" max="${r.used}" value="${Math.min(first[i], r.used)}" data-rg="${i}" aria-label="Charges back for ${esc(r.label)}" style="width:64px"></div>`;
+    const v = await ask(
+      "Dawn: charges back",
+      `<p class="small muted">These items get back a roll's worth of charges, not all of them. The sheet has rolled for you: change it if you rolled your own.</p>${rolls.map(row).join("")}`,
+      [{ label: "Skip", value: false }, { label: "Add charges", value: true, kind: "primary" }],
+      {
+        onBody: (ev) => {
+          const b = ev.target.closest("[data-reroll]");
+          if (!b) return;
+          const i = +b.dataset.reroll, inp = b.parentElement.querySelector("[data-rg]");
+          inp.value = Math.min(rollExpr(rolls[i].dice)?.total ?? 0, rolls[i].used);
+        }
+      }
+    );
+    if (!v) return;
+    const got = rolls.map((r, i) => Math.max(0, Math.min(r.used, +($(`[data-rg="${i}"]`)?.value ?? first[i]) || 0)));
+    let c = CL();
+    for (let i = 0; i < rolls.length; i++) if (got[i]) c = useTracker(c, LB(), rolls[i].key, -got[i]).character;
+    await apply({ character: c, events: [] });
+    toast(rolls.map((r, i) => `${r.label} +${got[i]}`).join(" \xB7 "));
   }
   var classList = (lib, cls, maxL = 9) => classSpellList(lib, cls, maxL, fold(cls) === fold(SPIRIT_CLASS) ? spiritListSpells(CL(), lib) : []);
   function extraSpellLists(cls) {
@@ -15417,7 +15528,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return;
       }
       const sec = S.find((x) => x.k === at);
-      body.querySelector(".mn-view").innerHTML = sec ? `<button type="button" class="mn-back" data-mnback>${ico("fa:chevron-left")} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.map(row).join("")}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ""}${sec.k === "about" ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ""}` : `${code}${importCheckLeft().total ? `<button type="button" class="mn-it mn-ic-row" data-m="importCheck"><span class="mn-ic">${ico("fa:list-check")}</span><span class="mn-tx"><b>Import check</b><small>${esc(importCheckLeft().parts.join(" \xB7 "))}</small></span></button>` : ""}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? "disabled" : ""}>${ico(x.icon)}<span>${esc(x.label.replace(/ with GitHub| of this character/, "").replace("Save a backup", "Backup").replace("Customise layout", "Layout"))}</span></button>`).join("")}</div>
+      body.querySelector(".mn-view").innerHTML = sec ? `<button type="button" class="mn-back" data-mnback>${ico("fa:chevron-left")} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.map(row).join("")}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ""}${sec.k === "about" ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ""}` : `${code}${importCheckLeft().total ? `<div class="mn-it mn-ic-row"><button type="button" class="mn-ic" data-m="importCheck" aria-label="Open the import check">${ico("fa:list-check")}</button><span class="mn-tx"><button type="button" class="mn-ic-t" data-m="importCheck"><b>Import check</b></button><span class="mn-ic-secs">${importCheckLeft().secs.map(([n2, l, sec2]) => `<button type="button" class="ic-chip" data-m="importCheck:${sec2}">${n2} ${esc(l)}</button>`).join("")}</span></span></div>` : ""}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? "disabled" : ""}>${ico(x.icon)}<span>${esc(x.label.replace(/ with GitHub| of this character/, "").replace("Save a backup", "Backup").replace("Customise layout", "Layout"))}</span></button>`).join("")}</div>
         <div class="mn-secs">${S.map((x) => `<button type="button" class="mn-sec" data-mnsec="${x.k}"><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.name)}</b><small>${esc(x.items.filter((y) => !y.dis).slice(0, 3).map((y) => y.label.replace(/:.*$/, "")).join(" \xB7 "))}${x.items.length > 3 ? " \u2026" : ""}</small></span>${ico("fa:chevron-right", "mn-chev")}</button>`).join("")}</div>`;
       if (sec?.extra) syncSpacingUi();
     };
@@ -15480,7 +15591,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "characters") return openCharacters();
     if (v === "topbar") return topBarDialog();
     if (v === "layout") return layoutDialog();
-    if (v === "importCheck") return importCheckDialog();
+    if (v === "importCheck" || String(v).startsWith("importCheck:")) return importCheckDialog({ jump: String(v).split(":")[1] });
     if (v === "partyOpen") return setPartyOpen(true);
     if (v === "lockStats") return toggleLock();
     if (v === "delete") return deletePickDialog();
@@ -16781,7 +16892,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const magicType = String(r.magic?.type || "").replace(/\s*\([^)]*,[^)]*\)/, "");
       const sub = [r.magic?.type && type !== r.magic.type && type !== magicType ? magicType : r.rec?.category ? `${r.rec.category}${r.kind === "weapon" ? r.rec.ranged ? " ranged" : " melee" : ""}` : "", charge ? `${charge.left}/${charge.max} charges` : ""].filter(Boolean).join(" \xB7 ");
       return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? "on" : ""}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? " sel" : ""}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? "\u2713" : ""}</button>` : true ? `<button class="it-sq${it.equipped ? " on" : ""}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? "Equipped: tap to unequip" : "Tap to equip"}"></button>` : '<span class="it-sq none"></span>'}
-      <span class="nm"><b class="rar-${rar || "none"}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? " on" : ""}" title="${it.attuned ? "Attuned" : "Needs attunement"}">\u25B2</span>` : ""}</b>${it.qty > 1 ? ` <span class="num qty">\xD7 ${it.qty}</span>` : ""}${srcTag(r.magic?.source || r.rec?.source)}<span class="sub">${esc(sub)}${it.rarity || r.magic?.rarity ? ` <span class="rar rar-${rar}">${esc(it.rarity || r.magic?.rarity)}</span>` : ""}</span></span>
+      <span class="nm"><b class="rar-${rar || "none"}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? " on" : ""}" title="${it.attuned ? "Attuned" : "Needs attunement"}">\u25B2</span>` : ""}</b>${it.qty > 1 ? ` <span class="num qty">\xD7 ${it.qty}</span>` : ""}<span class="sub">${esc(sub)}${it.rarity || r.magic?.rarity ? ` <span class="rar">${esc(it.rarity || r.magic?.rarity)}</span>` : ""}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
       <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join("")}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ""}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ""}
       <div class="row wrap">
@@ -19712,7 +19823,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 83;
+  var BUILD = 84;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -2003,3 +2003,36 @@ table.ct tr.ct-read td > b { display: inline-block; }
 button.offbook-armed { border-color: var(--warn, #e0a040) !important; color: var(--warn, #e0a040) !important; }
 .opt-row.offbook { opacity: .5; }
 .opt-row.offbook:hover, .opt-row.offbook:focus-within { opacity: .85; }
+/* Customise layout: the numbers bar's groups and pinned cards drop down; the Stats column's groups are one card. */
+.vc.grp, .vc.pin { border-style: dashed; }
+.vc.grp.open, .vc.pin.open { border-style: solid; border-color: var(--accent); }
+.vc .pin-ic { font-size: 14px; line-height: 1; }
+.bar-drop { position: fixed; z-index: 40; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); display: flex; flex-direction: column; overflow: hidden; }
+.bar-drop[hidden] { display: none; }
+.bar-drop .bd-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--border); }
+.bar-drop .bd-body { overflow: auto; padding: 8px; }
+.bar-drop .bd-cells { padding: 0 0 8px; flex-wrap: wrap; }
+.bar-drop .bd-cells .vc { flex: 1 1 70px; }
+.bar-drop .card { margin: 0 0 8px; }
+.sgrp > h3 .sg-ic { margin-right: 6px; }
+.sgrp .sg-body > .card { border: 0; background: none; box-shadow: none; margin: 0; padding-left: 0; padding-right: 0; }
+.sgrp .sg-body > .card + .card { border-top: 1px solid var(--border); border-radius: 0; }
+.lay-list { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.lay-list.sub { margin: 4px 0 4px 22px; padding-left: 8px; border-left: 2px solid var(--border); }
+.lay-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2, rgba(255,255,255,.03)); }
+.lay-row.g { border-color: var(--accent); }
+.lay-row select { max-width: 130px; font-size: 12px; padding: 2px 4px; }
+.lay-row input { min-width: 0; padding: 3px 6px; }
+.lay-h { cursor: grab; touch-action: none; user-select: none; padding: 4px 6px; color: var(--muted); font-size: 16px; }
+.dragging { opacity: .6; outline: 2px dashed var(--accent); }
+.lay-ic { width: 20px; text-align: center; }
+.lay-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lay-icb { font-size: 18px; min-width: 36px; padding: 2px 6px; }
+.lay-gal { margin: 6px 0 6px 22px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+.lay-gal-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; margin-bottom: 6px; }
+.lay-gal-g button { font-size: 18px; padding: 4px 0; }
+.lay-gal-g button[aria-pressed="true"] { outline: 2px solid var(--accent); }
+.lay-empty { margin: 4px 0; }
+.lay-add .sm { font-size: 12px; }
+.vc.grp i, .vc.pin i { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.sgrp .sg-body > .card + .card { margin-top: 8px; padding-top: 10px; }

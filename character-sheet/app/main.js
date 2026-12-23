@@ -3,6 +3,7 @@
 import { Store } from '../lib/store.js';
 import { createLibrary, seedFromHtml, featuresUpTo, hitDie, keepForPlayers, isLegacy, tableSlots, pactSlots } from '../lib/library.js';
 import * as L from '../lib/levelup.js';
+import * as LY from '../lib/layout.js';
 import * as B from '../lib/build.js';
 import * as Q from '../lib/equipment.js';
 import * as I from '../lib/inventory.js';
@@ -1012,6 +1013,7 @@ function renderHeader() {
     : `<label class="pf pf-add" title="Add a portrait (a square crop of any photo)" aria-label="Add a portrait"><span aria-hidden="true">＋</span><input type="file" accept="image/*" data-pf hidden></label>`;
   updateSyncDot();
   const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); }
+  renderBarDrop();
   const lk = $('#lockBtn'); if (lk) { lk.hidden = false; lk.setAttribute('aria-pressed', String(!!c.locked)); lk.textContent = c.locked ? '🔒' : '🔓'; lk.title = c.locked ? 'Stats locked: tap to unlock' : 'Lock stats (abilities, skills) between levels'; }
 }
 /* The top bar, chosen per device: which numbers and which tools show. The ⋯ menu and ▴ always stay. */
@@ -1053,23 +1055,169 @@ function vitalsHtml() {
   const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
   const cell = (v, l, attrs = '', cls = '') => `<${attrs ? 'button type="button"' : 'div'} class="vc${cls}" ${attrs}><b class="num">${v}</b><i>${l}</i></${attrs ? 'button' : 'div'}>`;
   const off = topBarHidden(), on = (k) => !off.has(k);
-  return [
-    on('ac') && cell(D.ac, 'AC', `data-act="acInfo" aria-label="Armor Class ${D.ac}"`),
-    on('hp') && `<button type="button" class="vc hp${hp === 0 ? ' down' : ''}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><s style="width:${pct}%"></s></span></button>`,
-    on('speed') && cell(`${D.speed}<small>ft</small>`, 'Spd'),
-    on('init') && cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"'),
-    on('dc') && dc ? (dcMulti()
+  const cells = {
+    ac: () => on('ac') && cell(D.ac, 'AC', `data-act="acInfo" aria-label="Armor Class ${D.ac}"`),
+    hp: () => on('hp') && `<button type="button" class="vc hp${hp === 0 ? ' down' : ''}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><s style="width:${pct}%"></s></span></button>`,
+    speed: () => on('speed') && cell(`${D.speed}<small>ft</small>`, 'Spd'),
+    init: () => on('init') && cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"'),
+    dc: () => on('dc') && dc ? (dcMulti()
       ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(', ')}): save DC ${g.dc}, attack ${sign(g.attack)}`).join('\n'))}"><b class="num">${dcGroups().map((g, gi) => `<span class="dcl${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</b><i>DC</i></div>`
       : cell(dc.dc, 'DC', '', ' dc')) : '',
-    on('insp') && cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
-    on('sr') && cell('<span class="ri" aria-hidden="true">⌛</span>SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest sr'),
-    on('lr') && cell('<span class="ri" aria-hidden="true">☾</span>LR', 'Rest', 'data-act="longRest" aria-label="Long rest"', ' rest lr'),
-    on('battle') && (inBattle()
+    insp: () => on('insp') && cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
+    sr: () => on('sr') && cell('<span class="ri" aria-hidden="true">⌛</span>SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest sr'),
+    lr: () => on('lr') && cell('<span class="ri" aria-hidden="true">☾</span>LR', 'Rest', 'data-act="longRest" aria-label="Long rest"', ' rest lr'),
+    battle: () => on('battle') && (inBattle()
       ? cell(`⚔<small>R${p.battle.round || 1}</small>`, 'Battle', `data-act="dockMin" aria-label="Battle, round ${p.battle.round || 1}: show or hide the battle bar"`, ' battle on')
       : cell('⚔', 'Battle', 'data-act="startBattle" aria-label="Start a battle"', ' battle')),
+    pb: () => cell(sign(D.pb), 'Prof'),
+  };
+  state.barCells = cells;
+  const pin = (id, open) => { const k = id.slice(5); return cell(`<span class="pin-ic">${esc(LY.SIDE_ICONS[k] || '📌')}</span>`, LY.SIDE_SHORT[k] || k, `data-act="barDrop" data-k="${esc(id)}" aria-expanded="${open}" aria-label="${esc(LY.SIDE_ITEMS[k] || k)}: show"`, ' pin' + (open ? ' open' : '')); };
+  const leaf = (id) => (id.startsWith('card:') ? pin(id, state.barOpen === id) : (cells[id] ? cells[id]() : ''));
+  return [
+    ...LY.layoutOf(c, 'bar').items.map((x) => {
+      if (!LY.isGroup(x)) return leaf(x);
+      if (!x.items.some((id) => id.startsWith('card:') || (cells[id] && cells[id]()))) return '';
+      const open = state.barOpen === x.id;
+      return cell(`<span class="pin-ic">${esc(x.icon)}</span>`, esc(x.name), `data-act="barDrop" data-k="${esc(x.id)}" aria-expanded="${open}" aria-label="${esc(x.name)}: show"`, ' grp' + (open ? ' open' : ''));
+    }),
     '<button type="button" class="vt-min" data-act="vitalsMin" aria-label="Hide this row" title="Hide this row (▾ by the menu brings it back)">▴</button>',
   ].filter(Boolean).join('');
 }
+/** A group or pinned card in the numbers bar, dropped down under its button. */
+function renderBarDrop() {
+  let el = $('#barDrop');
+  if (!el) { el = document.createElement('div'); el.id = 'barDrop'; el.className = 'bar-drop'; el.hidden = true; el.setAttribute('role', 'region'); document.body.appendChild(el); }
+  const k = state.barOpen, items = state.char ? LY.layoutOf(CL(), 'bar').items : [];
+  const g = items.find((x) => LY.isGroup(x) && x.id === k);
+  const btn = k && document.querySelector(`#vitals [data-k="${CSS.escape(k)}"]`);
+  if (!k || !btn || (!g && !LY.leaves(items).includes(k))) { el.hidden = true; el.innerHTML = ''; state.barOpen = null; return; }
+  const ids = g ? g.items : [k];
+  const cells = ids.filter((id) => !id.startsWith('card:')).map((id) => state.barCells?.[id]?.() || '').join('');
+  const map = ids.some((id) => id.startsWith('card:')) ? sideCardMap() : {};
+  const cards = ids.filter((id) => id.startsWith('card:')).map((id) => map[id.slice(5)] || `<p class="small muted">${esc(LY.labelOf(id))}: nothing to show right now.</p>`).join('');
+  const scroll = el.querySelector('.bd-body')?.scrollTop || 0;
+  const title = g ? `${g.icon} ${g.name}` : `${LY.SIDE_ICONS[k.slice(5)] || ''} ${LY.labelOf(k)}`;
+  el.innerHTML = `<div class="bd-head"><b class="grow">${esc(title)}</b><button type="button" class="icon" data-act="layoutEdit" data-where="bar" title="Customise the bar" aria-label="Customise the bar">✎</button><button type="button" class="icon" data-act="barDrop" data-k="${esc(k)}" aria-label="Close">✕</button></div>
+    <div class="bd-body">${cells ? `<div class="vitals bd-cells">${cells}</div>` : ''}${cards || (cells ? '' : '<p class="small muted">This group is empty: ✎ to add to it.</p>')}</div>`;
+  el.hidden = false;
+  placeBarDrop();
+  el.querySelector('.bd-body').scrollTop = scroll;
+}
+function placeBarDrop() {
+  const el = $('#barDrop'); if (!el || el.hidden || !state.barOpen) return;
+  const btn = document.querySelector(`#vitals [data-k="${CSS.escape(state.barOpen)}"]`); if (!btn) return;
+  const r = btn.getBoundingClientRect(), w = Math.min(460, innerWidth - 16);
+  el.style.width = w + 'px';
+  el.style.top = Math.round(Math.max(8, r.bottom + 4)) + 'px';
+  el.style.left = Math.round(Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8))) + 'px';
+  el.style.maxHeight = Math.round(innerHeight - Math.max(8, r.bottom + 4) - 12) + 'px';
+}
+function closeBarDrop() {
+  if (!state.barOpen) return;
+  state.barOpen = null;
+  const vt = $('#vitals'); if (vt && state.char) vt.innerHTML = vitalsHtml();
+  renderBarDrop();
+}
+
+/**
+ * Customise layout: the numbers bar and the Stats column, for this character. Drag ⠿ (or ↑ ↓) to reorder, put things
+ * in groups with a name and an icon from the gallery, pin Stats column cards to the bar, hide what you don't use.
+ * Each has Reset to default, which puts it back exactly as the sheet is out of the box.
+ */
+async function layoutDialog(where = 'bar') {
+  const work = { bar: LY.layoutOf(CL(), 'bar').items, side: LY.layoutOf(CL(), 'side').items };
+  const reset = { bar: false, side: false };
+  let tab = where, gal = null;   // gal: the group (or pinned card) whose icon is being chosen
+  const iconOf = (id) => (id.startsWith('card:') ? LY.SIDE_ICONS[id.slice(5)] : '');
+  const groups = () => work[tab].filter(LY.isGroup);
+  const leafRow = (id, i, gid) => `<div class="lay-row" data-i="${i}"><span class="lay-h" title="Drag to move" aria-hidden="true">⠿</span>
+      <span class="lay-ic">${esc(iconOf(id))}</span><span class="grow lay-n">${esc(LY.labelOf(id))}${id.startsWith('card:') ? ' <span class="pill sm">pinned</span>' : ''}</span>
+      ${groups().length ? `<select data-move="${esc(id)}" aria-label="Group for ${esc(LY.labelOf(id))}"><option value="">${gid ? 'Out of group' : 'No group'}</option>${groups().map((g) => `<option value="${esc(g.id)}" ${g.id === gid ? 'selected' : ''}>${esc(g.icon)} ${esc(g.name)}</option>`).join('')}</select>` : ''}
+      <button type="button" class="sm" data-up="${gid || ''}|${i}" aria-label="Move up">↑</button><button type="button" class="sm" data-down="${gid || ''}|${i}" aria-label="Move down">↓</button>
+      <button type="button" class="sm" data-hide="${esc(id)}" title="${tab === 'bar' && id.startsWith('card:') ? 'Unpin' : 'Hide'}" aria-label="Hide ${esc(LY.labelOf(id))}">✕</button></div>`;
+  const groupRow = (g, i) => `<div class="lay-grp" data-i="${i}"><div class="lay-row g"><span class="lay-h" title="Drag to move" aria-hidden="true">⠿</span>
+      <button type="button" class="lay-icb" data-gal="${esc(g.id)}" title="Choose an icon" aria-label="Icon for ${esc(g.name)}">${esc(g.icon)}</button>
+      <input class="grow" data-gname="${esc(g.id)}" value="${esc(g.name)}" aria-label="Group name" maxlength="24">
+      <button type="button" class="sm" data-up="|${i}" aria-label="Move up">↑</button><button type="button" class="sm" data-down="|${i}" aria-label="Move down">↓</button>
+      <button type="button" class="sm" data-ungroup="${esc(g.id)}" title="Ungroup (keeps what's in it)" aria-label="Ungroup ${esc(g.name)}">✕</button></div>
+      ${gal === g.id ? galleryHtml(g.icon) : ''}
+      <div class="lay-list sub" data-list="${esc(g.id)}">${g.items.map((id, j) => leafRow(id, j, g.id)).join('') || '<p class="small muted lay-empty">Empty: use a row\u2019s group box to put things in here.</p>'}</div></div>`;
+  const galleryHtml = (cur) => `<div class="lay-gal">${LY.ICON_GALLERY.map(([cat, icons]) => `<div class="cat">${esc(cat)}</div><div class="lay-gal-g">${icons.map((ic) => `<button type="button" data-icon="${esc(ic)}" aria-pressed="${ic === cur}">${esc(ic)}</button>`).join('')}</div>`).join('')}
+      <label class="small">Or type or paste any emoji <input data-icon-own maxlength="4" style="width:70px"></label></div>`;
+  const ns = () => LY.notShown(work[tab], tab);
+  const draw = (body) => {
+    const items = work[tab];
+    body.innerHTML = `<div class="seg ap-seg">${[['bar', 'Numbers bar'], ['side', 'Stats column']].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>
+      <p class="small muted">${tab === 'bar' ? 'The row of numbers under your name. A group shows as one button that drops down; so does a pinned Stats column card.' : 'The cards in the Stats column (the left column on a wide screen). A group is one card you can fold.'} Drag ⠿ or use ↑ ↓. Saved with this character. You can also long-press the bar or a card\u2019s heading to come here.</p>
+      <div class="lay-list" data-list="">${items.map((x, i) => (LY.isGroup(x) ? groupRow(x, i) : leafRow(x, i, ''))).join('')}</div>
+      <div class="row wrap lay-acts"><button type="button" class="sm" data-newgroup>+ New group</button>
+        ${tab === 'bar' ? '<button type="button" class="sm" data-quick="rest">⛺ Group the rests</button>' : '<button type="button" class="sm" data-quick="ss">🎲 Group saves and skills</button>'}</div>
+      ${ns().length ? `<div class="cat">${tab === 'bar' ? 'Add or pin to the bar' : 'Hidden'}</div><div class="row wrap lay-add">${ns().map((id) => `<button type="button" class="sm" data-add="${esc(id)}">${id.startsWith('card:') ? '📌 ' : '+ '}${esc(LY.labelOf(id))}</button>`).join('')}</div>` : ''}
+      <div class="row" style="margin-top:12px"><button type="button" class="sm danger" data-reset>Reset ${tab === 'bar' ? 'the bar' : 'the Stats column'} to default</button></div>`;
+  };
+  const listOf = (gid) => (gid ? work[tab].find((g) => LY.isGroup(g) && g.id === gid).items : work[tab]);
+  const swap = (gid, i, d) => { const a = listOf(gid); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; };
+  const v = await ask('Customise layout', '', [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
+    onOpen: (body) => {
+      draw(body);
+      body.addEventListener('click', (e) => {
+        const t = e.target.closest('button'); if (!t) return;
+        const d = t.dataset;
+        if (d.tab) { tab = d.tab; gal = null; }
+        else if (d.up || d.down) { const [gid, i] = (d.up || d.down).split('|'); swap(gid, +i, d.up ? -1 : 1); }
+        else if (d.hide) work[tab] = work[tab].map((x) => (LY.isGroup(x) ? { ...x, items: x.items.filter((y) => y !== d.hide) } : x)).filter((x) => x !== d.hide);
+        else if (d.add) work[tab] = [...work[tab], d.add];
+        else if (d.ungroup) work[tab] = LY.ungroup(work[tab], d.ungroup);
+        else if (d.newgroup !== undefined) { work[tab] = [...work[tab], { id: 'g' + Date.now().toString(36), name: 'Group', icon: '📁', items: [] }]; gal = null; }
+        else if (d.quick === 'rest') work[tab] = LY.groupTogether(work[tab], ['sr', 'lr'], 'Rest', '⛺');
+        else if (d.quick === 'ss') work[tab] = LY.groupTogether(work[tab], ['saves', 'skills'], 'Saves & Skills', '🎲');
+        else if (d.gal) gal = gal === d.gal ? null : d.gal;
+        else if (d.icon) { const g = work[tab].find((x) => LY.isGroup(x) && x.id === gal); if (g) g.icon = d.icon; gal = null; }
+        else if (d.reset !== undefined) { work[tab] = LY.layoutOf({}, tab).items; reset[tab] = true; gal = null; }
+        else return;
+        if (d.reset === undefined) reset[tab] = false;
+        draw(body);
+      });
+      body.addEventListener('input', (e) => {
+        const n = e.target.dataset.gname; if (n) { const g = work[tab].find((x) => LY.isGroup(x) && x.id === n); if (g) g.name = e.target.value || 'Group'; reset[tab] = false; }
+        if (e.target.matches('[data-icon-own]') && e.target.value.trim()) { const g = work[tab].find((x) => LY.isGroup(x) && x.id === gal); if (g) g.icon = e.target.value.trim(); }
+      });
+      body.addEventListener('change', (e) => {
+        if (e.target.matches('[data-icon-own]')) { gal = null; return draw(body); }
+        const id = e.target.dataset.move; if (!id) return;
+        work[tab] = LY.moveTo(work[tab], id, e.target.value || null); reset[tab] = false; draw(body);
+      });
+      // Drag ⠿ to reorder within a list (works with a finger: the handle doesn't scroll the page).
+      body.addEventListener('pointerdown', (e) => {
+        const h = e.target.closest('.lay-h'); if (!h) return;
+        const row = h.closest('.lay-grp, .lay-row'), item = row.classList.contains('g') ? row.parentElement : row, list = item.parentElement;
+        e.preventDefault(); item.classList.add('dragging');
+        const move = (ev) => {
+          const sibs = [...list.children].filter((x) => x !== item && x.dataset.i != null);
+          const after = sibs.find((x) => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+          if (after) list.insertBefore(item, after); else list.appendChild(item);
+        };
+        const up = () => {
+          document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+          item.classList.remove('dragging');
+          const a = listOf(list.dataset.list), order = [...list.children].filter((x) => x.dataset.i != null).map((x) => a[+x.dataset.i]);
+          a.splice(0, a.length, ...order); reset[tab] = false; draw(body);
+        };
+        document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+      });
+    },
+  });
+  if (v !== 'ok') return;
+  let next = CL();
+  for (const k of ['bar', 'side']) {
+    const same = JSON.stringify(work[k]) === JSON.stringify(LY.layoutOf(CL(), k).items);
+    if (reset[k]) next = LY.resetLayout(next, k);
+    else if (!same) next = LY.setLayout(next, k, work[k]);
+  }
+  if (next !== CL()) { state.barOpen = null; await apply({ character: next, events: [] }); toast('Layout saved for this character.', 'ok'); }
+}
+
 /** Take damage, heal, or set temp HP: one number, three buttons. */
 async function hpPadDialog() {
   const c = CL(), hp = P.currentHp(c, D), temp = +c.play?.temp || 0;
@@ -2175,7 +2323,17 @@ async function defAddDialog() {
   next.defences = [...(next.defences || []), { id: 'df' + Date.now().toString(36), kind: document.getElementById('dfKind').value, what, why: document.getElementById('dfWhy')?.value.trim() || '' }];
   await apply({ character: next, events: [] });
 }
+/** The Stats column as the player laid it out (Menu → Customise layout): cards in their order, groups as one card. */
 function statsHtml() {
+  const map = sideCardMap();
+  return LY.layoutOf(CL(), 'side').items.map((x) => {
+    if (!LY.isGroup(x)) return map[x] || '';
+    const inner = x.items.map((id) => map[id] || '').join('');
+    return inner ? `<div class="card sgrp" data-sg="${esc(x.id)}"><h3><span class="sg-ic" aria-hidden="true">${esc(x.icon)}</span><span class="grow">${esc(x.name)}</span></h3><div class="sg-body">${inner}</div></div>` : '';
+  }).join('');
+}
+/** Every Stats column card, by id (see lib/layout.js SIDE_ITEMS). '' when it has nothing to show. */
+function sideCardMap() {
   const c = state.char;
   const locked = !!c.locked;
   // As the old sheet: no rolling from these rows (the DICE box in Quick stats rolls). A and D mark a save or skill as
@@ -2209,7 +2367,7 @@ function statsHtml() {
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
   const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[['Perception', pv.Perception], ['Investigation', pv.Investigation], ['Insight', pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join('')}</div></div>`;
-  return deathSavesHtml() + quickStatsHtml() + defencesCardHtml(DF) + spiritsCardHtml() + slotsQsHtml() + abil + savesAll + skills + passives + logCardHtml() + other;
+  return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills, passives, log: logCardHtml(), other };
 }
 
 /* ----- casting header, as the old sheet: CASTING · SAVE DC · ATK · MOD (Spells and Actions tabs) ----- */
@@ -2993,6 +3151,8 @@ async function onClick(ev) {
     case 'sAdd': return addFromSearch(el.dataset.id);
     case 'partyAddLib': { const e = LB().byId(el.dataset.id); if (e) await addToParty(e.name, e); return; }
     case 'sDym': state.sq = el.dataset.q; return redrawSearch();
+    case 'layoutEdit': closeBarDrop(); return layoutDialog(el.dataset.where || 'bar');
+    case 'barDrop': state.barOpen = state.barOpen === el.dataset.k ? null : el.dataset.k; { const vt = $('#vitals'); if (vt) vt.innerHTML = vitalsHtml(); } return renderBarDrop();
     case 'topMin': return setTopMin(!document.body.classList.contains('top-min'));
     case 'wpAuto': return apply(I.updateItem(CL(), LB(), el.dataset.id, { proficient: null, mastery: null }));
     case 'adMark': {
@@ -3511,6 +3671,7 @@ async function openMenu() {
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="sources" ${state.char && state.lib ? '' : 'disabled'}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${(state.char.sourcesLock || state.char.sourcesLocked) ? ', locked' : ''}` : 'all'})</span></button>
     <button type="button" data-m="bookTags" ${state.lib ? '' : 'disabled'}>Books and their tags <span class="muted small">(PHB, DMG… what each tag means${state.dm ? '; set friendly tags' : ''})</span></button>
+    <button type="button" data-m="layout" ${state.char ? '' : 'disabled'}>Customise layout <span class="muted small">(numbers bar and Stats column: order, groups, icons, pins)</span></button>
     <button type="button" data-m="topbar">Top bar: choose what shows</button>
     <button type="button" data-m="abilities" ${state.char ? '' : 'disabled'}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ''}</button>
     ${state.dm ? `<div class="cat">DM</div>
@@ -3545,6 +3706,7 @@ async function openMenu() {
   } });
   if (v === 'characters') return openCharacters();
   if (v === 'topbar') return topBarDialog();
+  if (v === 'layout') return layoutDialog();
   if (v === 'partyOpen') return setPartyOpen(true);
   if (v === 'lockStats') return toggleLock();
   if (v === 'delete') return deletePickDialog();
@@ -6393,6 +6555,26 @@ async function boot() {
   await relinkAll();   // a library newer than these characters: what it now has is linked
   applyTopBar();
   document.addEventListener('click', onClick);
+  // A dropped-down group closes when you tap elsewhere, press Escape, or the window changes size.
+  document.addEventListener('click', (ev) => { if (state.barOpen && !ev.target.closest('#barDrop, [data-act="barDrop"], #dlg')) closeBarDrop(); }, true);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && state.barOpen && !$('#dlg')?.open) closeBarDrop(); });
+  addEventListener('resize', () => placeBarDrop());
+  addEventListener('scroll', () => placeBarDrop(), { passive: true });
+  // Long-press (or right-click) the numbers bar or a Stats column card's heading: Customise layout.
+  {
+    let timer = null, startXY = null, fired = 0;
+    const zone = (t) => (t.closest('#vitals') ? 'bar' : t.closest('#main .c-stats .card > h3, #main .c-stats .sgrp > h3') ? 'side' : null);
+    const cancel = () => { clearTimeout(timer); timer = null; };
+    document.addEventListener('pointerdown', (e) => {
+      const z = zone(e.target); if (!z || e.button > 0) return;
+      startXY = [e.clientX, e.clientY];
+      timer = setTimeout(() => { timer = null; fired = Date.now(); navigator.vibrate?.(15); layoutDialog(z); }, 600);
+    });
+    document.addEventListener('pointermove', (e) => { if (timer && startXY && Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) cancel(); });
+    document.addEventListener('pointerup', cancel); document.addEventListener('pointercancel', cancel);
+    document.addEventListener('click', (e) => { if (Date.now() - fired < 700 && zone(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
+    document.addEventListener('contextmenu', (e) => { const z = zone(e.target); if (!z) return; e.preventDefault(); if (Date.now() - fired > 700) { fired = Date.now(); cancel(); layoutDialog(z); } });
+  }
   document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'syncDot') { e.preventDefault(); e.stopPropagation(); syncSettingsDialog(); } }, true);
   document.addEventListener('change', (e) => { if (e.target.matches?.('[data-pf]')) { const f = e.target.files[0]; e.target.value = ''; setPortraitFrom(f); } });
   setupToTop();

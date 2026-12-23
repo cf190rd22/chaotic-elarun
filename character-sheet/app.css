@@ -822,8 +822,8 @@ button.ov-chip { cursor: pointer; }
 .sc-l { display: flex; align-items: center; gap: 8px; }
 .sc-ord { font: 600 12px/1.4 'DM Sans', ui-monospace, monospace; color: var(--lc); background: color-mix(in srgb, var(--lc) 13%, transparent); border: 1px solid color-mix(in srgb, var(--lc) 33%, transparent); border-radius: 3px; padding: 1px 7px; }
 .sc-note { font-size: 12px; color: var(--muted); }
-.sc-note.up { color: var(--teal); }
-.sc-note.up span { opacity: .7; }
+.sc-note.up { color: var(--text); }
+.sc-note.up span { color: var(--muted); }
 .sc-left { font: 10px/1 'DM Sans', ui-monospace, monospace; color: var(--muted); }
 .sc-none { font-size: 12.5px; color: var(--muted); text-align: center; padding: 12px 0; }
 .sc-cancel { width: 100%; padding: 6px; min-height: 0; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 12.5px; margin-top: 4px; }
@@ -2170,9 +2170,13 @@ button.tk-n:hover { color: var(--accent); }
 .dawn-row .ico { width: 11px; height: 11px; }
 .dk-oa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .dk-oa .dk-l { flex-basis: 100%; }
-.dk-oavs { display: inline-flex; align-items: center; gap: 6px; }
-.dk-oavs .sm { min-height: 26px; min-width: 28px; padding: 0 6px; }
-.dk-oarel { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; }
+.oa-seg { display: inline-flex; align-items: stretch; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.oa-b, .oa-x { min-height: 30px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 13px; }
+.oa-b + .oa-b, .oa-x { border-left: 1px solid var(--border); }
+.oa-b.on { color: var(--text); background: rgba(230,190,90,.12); }
+.oa-b b { color: #e6be5a; }
+.oa-x { padding: 0 10px; }
+.dk-oarel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .tt.oa-vs { cursor: default; opacity: .85; }
 .hpp-type, .hp-type { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
 .hpp-type select, .hp-type select { flex: 1; min-height: 32px; font-size: 13px; }
@@ -2185,7 +2189,7 @@ ul.rest-done.lr li { background: rgba(167,139,250,.08); }
 ul.rest-done li > .ico { margin-top: 3px; color: var(--teal); flex: none; }
 ul.rest-done.lr li > .ico { color: #a78bfa; }
 .sc-fx { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
-.sc-fx.up { color: var(--ok); }
+.sc-fx.up { color: var(--text); }
 /* One search box: the pages' own boxes are gone (the top box filters the page you're on) */
 #actQ, #spQ, #itQ, #ftQ { display: none !important; }
 .sr-page { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; margin: 0 0 6px; border-radius: 10px; border: 1px solid var(--accent-border); background: var(--accent-dim); color: inherit; font: inherit; cursor: pointer; }
@@ -2196,3 +2200,13 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
 .grip-b.both { font-weight: 500; color: var(--muted); }
 .grip-b.both b { color: var(--text); font-weight: 700; }
 .dt-i .dt-svg { height: 12px; width: auto; max-width: 14px; margin-right: 3px; vertical-align: -1px; opacity: .85; }
+.dk-modes, .dk-trs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dk-modes .dk-l, .dk-trs .dk-l { flex-basis: 100%; }
+.dk-mode { min-height: 30px; padding: 0 10px; font-size: 13px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--muted); }
+.dk-mode.on { color: var(--text); border-color: rgba(230,190,90,.6); background: rgba(230,190,90,.12); }
+.dk-mode.on b { color: #e6be5a; font-size: 11px; }
+.dk-tr { display: inline-flex; align-items: center; gap: 6px; padding: 2px 2px 2px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+.dk-tr.out { opacity: .55; }
+.dk-trn { min-height: 0; padding: 0; border: 0; background: none; color: var(--text); font-size: 13px; text-align: left; }
+.dk-tru { min-height: 26px; padding: 0 8px; font-size: 12px; border-radius: 6px; }
+.rem { min-height: 0; padding: 5px 10px; align-content: center; }

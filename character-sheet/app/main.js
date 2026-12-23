@@ -520,15 +520,28 @@ const DOCK_TICKS = [['action', 'A', 'Action'], ['bonus', 'BA', 'Bonus Action'], 
 /** Opportunity attacks this round: one you made (it uses your Reaction) and ones made against you (they don't
  *  cost you anything, but things like being pushed, Sentinel or a weapon can care). Both clear when your turn comes round.
  *  Anything of yours whose text mentions opportunity attacks is listed with them, tap for the details. */
+/** Where a weapon mastery comes from: a feat (Weapon Master), a class's Weapon Mastery feature, or ticked by hand. */
+function masteryWhy(m) {
+  const c = CL(), fs = (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || ''));
+  const why = new Set();
+  for (const a of D.attacks.filter((x) => x.mastery === m)) {
+    const f = fs.find((x) => fold(a.name).includes(fold(x.name)));
+    if (!f) { why.add('it is ticked on the weapon itself'); continue; }
+    const inner = (/\(([^)]+)\)/.exec(f.group) || [])[1];
+    if (f.origin === 'feat' || (inner && (c.feats || []).some((x) => fold(x.name) === fold(inner)))) why.add(`the ${inner || f.group} feat (you can swap the weapon after a Long Rest)`);
+    else if (inner) why.add(inner);
+    else { const cls = D.classes.map((x) => x.cls).filter((n) => /barbarian|fighter|paladin|ranger|rogue/i.test(n)); why.add(cls.length ? `your ${cls.join(' / ')} Weapon Mastery feature` : 'Weapon Mastery, ticked in Senses, proficiencies and Weapon Mastery'); }
+  }
+  return why.size ? `You can use it because of ${[...why].join('; ')}.` : 'None of your weapons uses it at the moment.';
+}
 function oaHtml(t) {
   const rows = state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(CL(), LB(), D); } catch { return []; } })();
   const seen = new Set();
   const rel = rows.filter((r) => /opportunity attack/i.test(`${r.text || ''} ${r.desc || ''}`) && !seen.has(fold(r.name)) && seen.add(fold(r.name)));
   const vs = +t.oaVs || 0;
   return `<div class="dk-sec dk-oa"><div class="dk-l">Opportunity attacks</div>
-    <button type="button" class="tt${t.oaMade ? ' used' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="You made an opportunity attack: it uses your Reaction">${t.oaMade ? '✓ ' : ''}I made one</button>
-    <span class="dk-oavs"><span class="small">Made against me</span><button type="button" class="sm" data-act="oaVs" data-d="-1" ${vs ? '' : 'disabled'} aria-label="One fewer">−</button><b class="num">${vs}</b><button type="button" class="sm" data-act="oaVs" data-d="1" aria-label="One more">+</button></span>
-    ${rel.length ? `<div class="dk-oarel">${rel.map((r) => `<button type="button" class="cchip" data-act="aInfo" data-key="${esc(r.key)}" title="Mentions opportunity attacks: tap for the details">${esc(r.name)}</button>`).join('')}</div>` : ''}</div>`;
+    <div class="oa-seg"><button type="button" class="oa-b${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="You made an opportunity attack: it uses your Reaction">${t.oaMade ? '✓ ' : ''}By me</button><button type="button" class="oa-b${vs ? ' on' : ''}" data-act="oaVs" data-d="1" title="Someone made an opportunity attack against you: tap for each one">Against me${vs ? ` <b>×${vs}</b>` : ''}</button>${vs ? `<button type="button" class="oa-x" data-act="oaVs" data-d="-1" aria-label="One fewer against me">−</button>` : ''}</div>
+    ${rel.length ? `<div class="dk-oarel"><span class="small muted">Yours that matter:</span>${rel.map((r) => `<button type="button" class="cchip" data-act="aInfo" data-key="${esc(r.key)}" title="Mentions opportunity attacks: tap for the details">${esc(r.name)}</button>`).join('')}</div>` : ''}</div>`;
 }
 function battleDockHtml() {
   const c = CL(), p = c.play || {}, t = p.turn || {}, min = lsGet('dockMin', false);
@@ -552,8 +565,16 @@ function battleDockHtml() {
   // Weapon masteries: which weapon does what, tap a badge for the rule.
   const masts = D.attacks.filter((a) => a.mastery);
   const mastRow = masts.length ? `<div class="dk-sec dk-mst"><div class="dk-l">Weapon mastery</div>${masts.map((a) => `<span class="dk-mw">${esc(a.name)} ${masteryBadge(a.mastery)}</span>`).join('')}</div>` : '';
+  // Modes (tap to switch on/off) and trackers (tap Use to spend one), as on their own tabs.
+  const rowsNow = state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(c, LB(), D); } catch { return []; } })();
+  const modes = rowsNow.filter((r) => r.mode && !r.hidden);
+  const modeRow = modes.length ? `<div class="dk-sec dk-modes"><div class="dk-l">Modes</div>${modes.map((r) => `<button type="button" class="dk-mode${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${esc(modeSummary(r.mode) || 'Tap to switch on or off')}">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b>ON</b>' : ''}</button>`).join('')}</div>` : '';
+  const trs = D.trackers.filter((x) => x.active && x.max > 0);
+  const trRow = trs.length ? `<div class="dk-sec dk-trs"><div class="dk-l">Trackers</div>${trs.map((x) => `<span class="dk-tr${x.left ? '' : ' out'}"><button type="button" class="dk-trn" data-act="tInfo" data-key="${esc(x.key)}" title="What it is and when it comes back">${esc(trackerName(x.label))}</button><b class="num">${x.left}/${x.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(x.key)}" data-d="1" ${x.left ? '' : 'disabled'} aria-label="Use one ${esc(trackerName(x.label))}">Use</button></span>`).join('')}</div>` : '';
   return `${head}<div class="dk-ticks">${ticks}</div>
     ${oaHtml(t)}
+    ${modeRow}
+    ${trRow}
     ${mastRow}
     ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ''}
     <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || '<span class="small muted">Nothing</span>'}</div>
@@ -2170,7 +2191,7 @@ function actionCells(r) {
     : r.hit.save ? `<span class="dc${r.kind === 'spell' ? dcCls(r.hit.dc) : ''}">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted">—</span>';
   const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted">—</span>';
   const tr = r.tracker;
-  const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tr.label)}">${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name)) + ' '}${tr.used}/${tr.max} used</span>` : '';
+  const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tr.label)}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>` : '';
   const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : '', r.ritual ? '<span class="tag r" title="Ritual">R</span>' : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">not in database</span>' : ''].join('');
   const btns = [
     r.kind === 'spell' ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
@@ -3101,7 +3122,7 @@ async function onClick(ev) {
     case 'spiritInfo': return void spiritDialog(el.dataset.name);
     case 'mastInfo': {   // a weapon mastery badge: what it does, and which of your weapons have it
       const m = el.dataset.m, ws = D.attacks.filter((a) => a.mastery === m).map((a) => a.name);
-      return ask(`Mastery: ${m}`, `<p>${esc(masteryText(m) || 'See your Weapon Mastery feature.')}</p>${ws.length ? `<p class="small muted">Your weapons with it: ${esc(ws.join(', '))}.</p>` : ''}<p class="small muted">2024 rules, in short. You use it because your Weapon Mastery feature lets you use this weapon's mastery.</p>`);
+      return ask(`Mastery: ${m}`, `<p>${esc(masteryText(m) || 'See your Weapon Mastery feature.')}</p>${ws.length ? `<p class="small muted">Your weapons with it: ${esc(ws.join(', '))}.</p>` : ''}<p class="small muted">${esc(masteryWhy(m))}</p>`);
     }
     case 'attSecret': {   // hidden: five quick taps on "Attunement" (the DM's control)
       const t = Date.now(); state.attTaps = (state.attTaps || []).filter((x) => t - x < 2500).concat(t);

@@ -5921,6 +5921,15 @@ ${it.text || ""}`)])];
     if (/^\s*(whenever|each time|when you (?:activate|use|cast|enter|hit|take))/i.test(t.slice(start, m.index))) return null;
     return { count: num2(m[1]) || 1, what: m[2].trim() };
   }
+  function sectionChoice(ch, name, text) {
+    if (!ch) return null;
+    const w = String(ch.what).toLowerCase().replace(/[’']/g, "'"), n2 = ch.count || 1, s = n2 > 1 ? "s" : "";
+    if (/^(?:standard |additional |rare |exotic )?languages?$/.test(w)) return { kind: "languages", title: `${name}: choose ${n2} language${s}`, count: n2 };
+    if (/^skills?(?: proficienc(?:y|ies))?$/.test(w)) return { kind: "skills", title: `${name}: ${n2} skill${s}`, count: n2, from: Object.keys(SKILLS) };
+    if (/^(?:tools?|tool proficienc(?:y|ies)|artisan's tools|musical instruments?|gaming sets?|kinds? of artisan's tools|types? of artisan's tools)$/.test(w))
+      return { kind: "tools", title: `${name}: ${n2} ${ch.what}`, count: n2, what: /^tools?|tool prof/.test(w) ? "" : ch.what };
+    return null;
+  }
   function laterChoices(text, lvl) {
     const out = [];
     for (const s of String(text || "").split(/(?<=[.!?])\s+|\n/)) {
@@ -6032,6 +6041,8 @@ ${it.text || ""}`)])];
       } else if (/proficiency with (one|two|three) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.test(line)) {
         const m = /proficiency with (\w+) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.exec(line);
         out.push({ kind: "tools", title: `${entry.name}: ${m[1]} ${m[2]}`, feature: entry.name, text: entry.text, count: num2(m[1]) || 1, what: m[2] });
+      } else if (sectionChoice(readChoice(line), entry.name)) {
+        out.push({ ...sectionChoice(readChoice(line), entry.name), feature: entry.name, text: entry.text });
       } else {
         unread.push(...unreadChoices(line).filter((x) => !/ability score|\bincrease\b|lack saving throw proficiency/i.test(x)));
       }
@@ -6314,8 +6325,8 @@ ${it.text || ""}`)])];
         }
         const sp = ch && spellPick(f.text, ch, cls);
         if (sp) out.push({ ...base, kind: "spellpick", title: `${f.name}: choose ${sp.count} ${sp.level === 0 ? "cantrip" : "spell"}${sp.count > 1 ? "s" : ""}`, feature: f.name, text: f.text, ...sp });
-        else if (ch && /^(?:standard |additional )?languages?$/i.test(ch.what)) {
-          out.push({ ...base, kind: "languages", title: `${f.name}: choose ${ch.count} language${ch.count > 1 ? "s" : ""}`, feature: f.name, text: f.text, count: ch.count });
+        else if (sectionChoice(ch, f.name)) {
+          out.push({ ...base, ...sectionChoice(ch, f.name), feature: f.name, text: f.text });
         } else if (ch && /^spirits?$/i.test(ch.what) && fold(cls) === fold(SPIRIT_CLASS)) {
           out.push({ ...base, kind: "spirits", title: `${f.name}: choose ${ch.count} spirit${ch.count > 1 ? "s" : ""}`, feature: f.name, text: f.text, count: ch.count });
         } else if (ch) {
@@ -6338,6 +6349,11 @@ ${it.text || ""}`)])];
           continue;
         }
         if (has2("choice", (p) => fold(p.what) === fold(x.what))) continue;
+        const sc = sectionChoice(x, it.name);
+        if (sc) {
+          if (!has2(sc.kind, (p) => p.feature === it.name)) out.push({ ...base, ...sc, title: `${it.name}: ${sc.title.split(": ")[1].replace(/^choose /, "")} more`, feature: it.name, text: it.text });
+          continue;
+        }
         const opts = optionsFor(entry, x.what);
         out.push({ ...base, kind: "choice", title: `${it.name}: ${x.count} more ${x.what}`, feature: it.name, text: it.text, count: x.count, what: x.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
       }
@@ -6415,6 +6431,38 @@ ${it.text || ""}`)])];
       if (unread.length) out.push({ ...base, kind: "confirm", title: `${f.name}: check your choice`, feature: f.name, text: f.text, sentences: unread });
     }
     return out.map((p) => ({ id: newId4(), ...p }));
+  }
+  function moveNotedChoices(c, lib) {
+    const fs = c.custom?.features || [];
+    const moved = [];
+    let next = null;
+    for (const f of fs) {
+      const m = /^(.+) \(level (\d+) (.+)\)$/.exec(f.name || "");
+      if (!m || f.group !== m[1]) continue;
+      const ce = resolve(c, lib, "class", m[3]).entry, se = c.subclasses?.[m[3]] ? resolve(c, lib, "subclass", c.subclasses[m[3]]).entry : null;
+      const it = [ce, se].flatMap((e) => (e?.sections || []).flatMap((x) => x.items || [])).find((x) => fold(x.name) === fold(m[1]));
+      if (!it) continue;
+      const sc = String(it.text || "").split("\n").map((l) => sectionChoice(readChoice(l), it.name)).find(Boolean);
+      if (!sc) continue;
+      const words2 = String(f.text || "").split(/\s*(?:,|;|\n|\band\b|&)\s*/).map((x) => x.replace(/[.]+$/, "").trim()).filter(Boolean);
+      if (!words2.length || words2.some((x) => x.split(/\s+/).length > 4)) continue;
+      next = next || JSON.parse(JSON.stringify(c));
+      next.proficiencies = next.proficiencies || {};
+      if (sc.kind === "languages") {
+        const have = new Set((next.proficiencies.languages || []).map(fold));
+        next.proficiencies.languages = [...next.proficiencies.languages || [], ...words2.map((x) => x.replace(/\b\w/g, (ch) => ch.toUpperCase())).filter((x) => !have.has(fold(x)))];
+      } else if (sc.kind === "skills") {
+        const sk = words2.map((x) => Object.keys(SKILLS).find((k) => fold(k) === fold(x)));
+        if (sk.some((x) => !x)) {
+          continue;
+        }
+        next.proficiencies.skills = { ...next.proficiencies.skills || {} };
+        for (const k of sk) next.proficiencies.skills[k] = Math.max(1, next.proficiencies.skills[k] || 0);
+      } else if (sc.kind === "tools") addProficiencies(next, { tools: words2 });
+      next.custom.features = next.custom.features.filter((x) => !(x.name === f.name && x.text === f.text));
+      moved.push({ feature: m[1], kind: sc.kind, items: words2 });
+    }
+    return { character: next || c, moved };
   }
   function columnTrackers(c, lib, d, levelIndex = null) {
     const out = [];
@@ -10284,6 +10332,16 @@ ${it.text || ""}`)])];
       } catch (err) {
         console.warn("Tracker check failed", err);
       }
+    }
+    try {
+      const r = moveNotedChoices(state.char, state.lib);
+      if (r.moved.length) {
+        state.char = r.character;
+        persist({ keepTime: true });
+        setTimeout(() => toast(r.moved.map((x) => `${esc(x.items.join(", "))} moved to your ${x.kind === "languages" ? "Languages" : x.kind === "skills" ? "Skills" : "Tools"} (from ${esc(x.feature)})`).join("<br>"), "", 7e3, true), 300);
+      }
+    } catch (err) {
+      console.warn("Noted choices check failed", err);
     }
     try {
       const r = syncSubclassSpells(state.char, state.lib);
@@ -18921,7 +18979,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 79;
+  var BUILD = 80;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

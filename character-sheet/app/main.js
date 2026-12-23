@@ -326,7 +326,7 @@ let D = null;   // the derived sheet for the current character
 const TABS = [['stats', 'Stats', '⊞'], ['trackers', 'Trackers', '⊛'], ['features', 'Features', '⬡'], ['actions', 'Actions', '⚔\uFE0E'], ['spells', 'Spells', '✧'], ['items', 'Items', '◈'], ['sb', 'SB', '⊡'], ['notes', 'Notes', '≡']];
 const TAB_SHORT = { trackers: 'Track' };   // "Feats" would mislead: feats are a different thing in D&D
 // Plain icons for the tab bar, so each page is recognisable at a glance.
-const TAB_ICONS = { stats: 'fa:chart-simple', trackers: 'fa:list-check', features: 'fa:book-open', actions: 'fa:khanda', spells: 'fa:wand-magic-sparkles', items: 'fa:box-open', sb: 'fa:paw', notes: 'fa:feather' };   // phone labels, so the bar doesn't run together
+const TAB_ICONS = { stats: 'fa:chart-simple', trackers: 'fa:list-check', features: 'fa:book-open', actions: 'fa:khanda', spells: 'fa:wand-magic-sparkles', items: 'fa:sack-dollar', sb: 'fa:paw', notes: 'fa:feather' };   // phone labels, so the bar doesn't run together
 const TAB_ALIAS = { play: 'features', gear: 'items', companions: 'sb' };
 const isWide = () => matchMedia('(min-width: 760px)').matches, isWider = () => matchMedia('(min-width: 1180px)').matches;
 function normTab() {
@@ -512,6 +512,19 @@ function ovHtml(x) {
    Reaction and Movement (tap when used), the start and end of turn reminders, and end-of-turn saves against conditions. */
 const inBattle = () => !!CL()?.play?.battle;
 const DOCK_TICKS = [['action', 'A', 'Action'], ['bonus', 'BA', 'Bonus Action'], ['reaction', 'R', 'Reaction'], ['move', 'Move', 'Movement']];
+/** Opportunity attacks this round: one you made (it uses your Reaction) and ones made against you (they don't
+ *  cost you anything, but things like being pushed, Sentinel or a weapon can care). Both clear when your turn comes round.
+ *  Anything of yours whose text mentions opportunity attacks is listed with them, tap for the details. */
+function oaHtml(t) {
+  const rows = state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(CL(), LB(), D); } catch { return []; } })();
+  const seen = new Set();
+  const rel = rows.filter((r) => /opportunity attack/i.test(`${r.text || ''} ${r.desc || ''}`) && !seen.has(fold(r.name)) && seen.add(fold(r.name)));
+  const vs = +t.oaVs || 0;
+  return `<div class="dk-sec dk-oa"><div class="dk-l">Opportunity attacks</div>
+    <button type="button" class="tt${t.oaMade ? ' used' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="You made an opportunity attack: it uses your Reaction">${t.oaMade ? '✓ ' : ''}I made one</button>
+    <span class="dk-oavs"><span class="small">Made against me</span><button type="button" class="sm" data-act="oaVs" data-d="-1" ${vs ? '' : 'disabled'} aria-label="One fewer">−</button><b class="num">${vs}</b><button type="button" class="sm" data-act="oaVs" data-d="1" aria-label="One more">+</button></span>
+    ${rel.length ? `<div class="dk-oarel">${rel.map((r) => `<button type="button" class="cchip" data-act="aInfo" data-key="${esc(r.key)}" title="Mentions opportunity attacks: tap for the details">${esc(r.name)}</button>`).join('')}</div>` : ''}</div>`;
+}
 function battleDockHtml() {
   const c = CL(), p = c.play || {}, t = p.turn || {}, min = lsGet('dockMin', false);
   const ticks = DOCK_TICKS.map(([k, l, full]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full}" title="${full}: tap when used this turn">${t[k] ? '✓ ' : ''}${l}</button>`).join('');
@@ -527,7 +540,7 @@ function battleDockHtml() {
   const compRows = comps.map((v) => { const b = v.block || {}, ac = b.acValue ?? b.ac;
     return `<button type="button" class="cchip dk-sb" data-act="dkComp" data-id="${esc(v.comp.id)}" title="Quick look at ${esc(v.name)}">🐾 ${esc(v.name)}${ac != null && ac !== '' ? ` <span class="dk-sbn">AC ${esc(ac)}</span>` : ''}${v.hpMax != null ? ` <span class="dk-sbn">HP ${v.hp ?? v.hpMax}/${v.hpMax}</span>` : ''}</button>`; }).join('');
   const nRem = start.length + end.length + conds.filter((n) => cs[n]).length;
-  const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
+  const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}<button type="button" class="tt${t.oaMade ? ' used' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? '✓ ' : ''}OA</button>${+t.oaVs ? `<span class="tt oa-vs" title="Opportunity attacks made against you this round">vs ${+t.oaVs}</span>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
   if (min) return head;
@@ -535,6 +548,7 @@ function battleDockHtml() {
   const masts = D.attacks.filter((a) => a.mastery);
   const mastRow = masts.length ? `<div class="dk-sec dk-mst"><div class="dk-l">Weapon mastery</div>${masts.map((a) => `<span class="dk-mw">${esc(a.name)} ${masteryBadge(a.mastery)}</span>`).join('')}</div>` : '';
   return `${head}<div class="dk-ticks">${ticks}</div>
+    ${oaHtml(t)}
     ${mastRow}
     ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ''}
     <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || '<span class="small muted">Nothing</span>'}</div>
@@ -1337,8 +1351,8 @@ function toggleColumn(k) {
 function importCheckLeft() {
   const c = state.char; if (!c || !state.lib) return { parts: [], total: 0 };
   const k = MT.checkCounts(c, LB()), match = c.importCheck ? k.match : 0;
-  const parts = [k.confirm && `${k.confirm} to check`, match && `${match} to match`, k.notes && `${k.notes} note${k.notes === 1 ? '' : 's'}`].filter(Boolean);
-  return { parts, total: k.confirm + match + k.notes };
+  const secs = [[k.confirm, 'to check', 'c'], [match, 'to match', 'm'], [k.notes, k.notes === 1 ? 'note' : 'notes', 'n']].filter((x) => x[0]);
+  return { parts: secs.map(([n, l]) => `${n} ${l}`), secs, total: k.confirm + match + k.notes };
 }
 /** The import check as a small badge by the name (not a banner on every page): tap it to open the check. */
 function updateImportBadge() {
@@ -1352,7 +1366,7 @@ function updateImportBadge() {
 }
 /** The Import check: 1 not in your database (search, match, or keep as your own), 2 matched by the sheet (right or
     wrong), 3 notes to tick off. Every change is saved at once; what is sorted leaves its list. */
-async function importCheckDialog({ intro = '' } = {}) {
+async function importCheckDialog({ intro = '', jump = '' } = {}) {
   if (!state.char) return;
   const lib = LB(), tables = Q.equipmentTables(lib);
   const found = {};          // row key → candidates shown
@@ -1388,16 +1402,26 @@ async function importCheckDialog({ intro = '' } = {}) {
   const redraw = (focusKey) => { if (!el) return; const y = el.scrollTop; el.innerHTML = body(); el.scrollTop = y; if (focusKey) { const q = el.querySelector(`[data-q="${CSS.escape(focusKey)}"]`); if (q) { q.focus(); q.select(); } } };
   const refOf = (key) => { const [kind, ...r] = key.split(':'); const ref = r.join(':'); return { kind, ref: kind === 'spell' || kind === 'feat' ? +ref : ref }; };
   const search = (key, q) => { found[key] = MT.candidates(lib, refOf(key).kind, q, { limit: 12 }); const box = el.querySelector(`[data-res="${CSS.escape(key)}"]`); if (box) box.innerHTML = resHtml(key); };
+  // Scroll the dialog itself (scrollIntoView can move the page behind it instead) to a section.
+  const icJump = (sec) => {
+    const target = el?.querySelector('#icSec' + String(sec).toUpperCase()); if (!target) return;
+    let box = target.parentElement; while (box && box !== document.body && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (box && box !== document.body) box.scrollTo({ top: box.scrollTop + target.getBoundingClientRect().top - box.getBoundingClientRect().top - 8, behavior: 'smooth' });
+    else target.scrollIntoView({ block: 'start' });
+    target.classList.remove('ic-flash'); void target.offsetWidth; target.classList.add('ic-flash');
+  };
   let t = null;
   await ask('Import check', body(), [{ label: 'Done', value: true, kind: 'primary' }], {
     onOpen: (b) => {
       el = b;
+      // Opened from "16 to match" (the menu): straight to that list.
+      if (jump) setTimeout(() => icJump(jump), 60);
       b.addEventListener('input', (ev) => { const q = ev.target.closest('[data-q]'); if (!q) return; clearTimeout(t); t = setTimeout(() => search(q.dataset.q, q.value), 150); });
     },
     onBody: async (ev) => {
       const tg = ev.target;
       const jump = tg.closest('[data-icjump]');
-      if (jump) { el.querySelector('#icSec' + jump.dataset.icjump.toUpperCase())?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      if (jump) { icJump(jump.dataset.icjump); return; }
       const cb = tg.closest('[data-ic]');
       if (cb) { const c = structuredClone(state.char); c.importCheck.items[+cb.dataset.ic].done = cb.checked; save(c); redraw(); return; }
       const f = tg.closest('[data-icfind]');
@@ -1832,7 +1856,7 @@ function trackersHtml() {
   const trackerRow = (t) => {
     const ctl = t.type === 'pool' || t.max > 12
       ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>`
-      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}" aria-label="${esc(trackerName(t.label))} ${k + 1}${k < t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num">${t.left}/${t.max} left</span>`;
+      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}" aria-label="${esc(trackerName(t.label))} ${k + 1}${k < t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || '') ? 'charges used' : 'used'}</span>`;
     const out = t.left === 0 && t.max > 0;
     const ctlOpen = state.tkCtl === t.key;
     const catOpts = [['', 'Other'], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n]) => `<option value="${esc(id)}" ${String(t.category ?? '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
@@ -2538,7 +2562,7 @@ function spellsHtml() {
     const fromItem = !slots && s.level > 0;
     return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}" data-name="${esc(fold(s.name))}"><summary>
       <button class="lv${use ? ' one' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button>
-      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${srcTag(e.source)}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">⇄ swap</button>` : ''}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : soleClass && s.from === soleClass ? '' : esc(s.from || '')}</span></span>
+      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">⇄ swap</button>` : ''}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : soleClass && s.from === soleClass ? '' : esc(s.from || '')}</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
       <span class="rng">${esc(range || '—')}${areaHtml(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
@@ -3076,6 +3100,8 @@ async function onClick(ev) {
     case 'longRest': return longRestDialog();
     case 'endBattle': { const r = P.endBattle(CL()); r.character.play = { ...(r.character.play || {}), turn: {}, battle: null, condSaves: {} }; r.character.stamps = { ...(r.character.stamps || {}), turn: new Date().toISOString(), battle: new Date().toISOString(), condSaves: new Date().toISOString() }; return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared')); }
     case 'undo': return undoLast();
+    case 'oaMade': { const on = !CL().play?.turn?.oaMade; return setTurn(on ? { oaMade: true, reaction: true } : { oaMade: false }); }
+    case 'oaVs': return setTurn({ oaVs: Math.max(0, (+CL().play?.turn?.oaVs || 0) + +el.dataset.d) });
     case 'turnTick': { const k = el.dataset.k; return setTurn({ [k]: !CL().play?.turn?.[k] }); }
     case 'dockMin': lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
     case 'dockTurn': return nextTurn();
@@ -3577,9 +3603,29 @@ async function longRestDialog() {
   if (!v) return;
   const endConc = conc ? !!$('#lrConc')?.checked : true;
   const landPick = $('#lrLand')?.value;
-  await apply(P.longRest(CL(), LB(), { endConcentration: endConc }), { snapshot: 'Before long rest' });
+  const res = P.longRest(CL(), LB(), { endConcentration: endConc });
+  await apply(res, { snapshot: 'Before long rest' });
+  const rr = res.events.find((e) => e.type === 'regainRoll');
+  if (rr) await dawnRollDialog(rr.rolls);
   setTimeout(() => backupReminder('rest'), 600);
   if (landPick && landPick !== CL().play?.landType) await setLand(landPick);
+}
+
+/** Items whose charges come back by a roll at dawn ("regains 1d4 expended charges"): roll here, or type your own roll. */
+async function dawnRollDialog(rolls) {
+  const first = rolls.map((r) => rollExpr(r.dice)?.total ?? 0);
+  const row = (r, i) => `<div class="dawn-row"><span class="grow"><b>${esc(r.label)}</b><br><span class="small muted">${ico('fa:sun')} regains ${esc(r.dice)} · ${r.max - r.used}/${r.max} now</span></span>
+    <button type="button" class="sm" data-reroll="${i}" title="Roll again">${ico('fa:dice')} ${esc(r.dice)}</button><input type="number" inputmode="numeric" class="num" min="0" max="${r.used}" value="${Math.min(first[i], r.used)}" data-rg="${i}" aria-label="Charges back for ${esc(r.label)}" style="width:64px"></div>`;
+  const v = await ask('Dawn: charges back', `<p class="small muted">These items get back a roll's worth of charges, not all of them. The sheet has rolled for you: change it if you rolled your own.</p>${rolls.map(row).join('')}`,
+    [{ label: 'Skip', value: false }, { label: 'Add charges', value: true, kind: 'primary' }], {
+      onBody: (ev) => { const b = ev.target.closest('[data-reroll]'); if (!b) return; const i = +b.dataset.reroll, inp = b.parentElement.querySelector('[data-rg]'); inp.value = Math.min(rollExpr(rolls[i].dice)?.total ?? 0, rolls[i].used); },
+    });
+  if (!v) return;
+  const got = rolls.map((r, i) => Math.max(0, Math.min(r.used, +($(`[data-rg="${i}"]`)?.value ?? first[i]) || 0)));
+  let c = CL();
+  for (let i = 0; i < rolls.length; i++) if (got[i]) c = P.useTracker(c, LB(), rolls[i].key, -got[i]).character;
+  await apply({ character: c, events: [] });
+  toast(rolls.map((r, i) => `${r.label} +${got[i]}`).join(' · '));
 }
 
 /** Other classes' spell lists a class's features open up (Magical Secrets and the like). */
@@ -3786,7 +3832,7 @@ async function openMenu(startAt = null) {
     const sec = S.find((x) => x.k === at);
     body.querySelector('.mn-view').innerHTML = sec
       ? `<button type="button" class="mn-back" data-mnback>${ico('fa:chevron-left')} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.map(row).join('')}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ''}${sec.k === 'about' ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ''}`
-      : `${code}${importCheckLeft().total ? `<button type="button" class="mn-it mn-ic-row" data-m="importCheck"><span class="mn-ic">${ico('fa:list-check')}</span><span class="mn-tx"><b>Import check</b><small>${esc(importCheckLeft().parts.join(' · '))}</small></span></button>` : ''}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? 'disabled' : ''}>${ico(x.icon)}<span>${esc(x.label.replace(/ with GitHub| of this character/, '').replace('Save a backup', 'Backup').replace('Customise layout', 'Layout'))}</span></button>`).join('')}</div>
+      : `${code}${importCheckLeft().total ? `<div class="mn-it mn-ic-row"><button type="button" class="mn-ic" data-m="importCheck" aria-label="Open the import check">${ico('fa:list-check')}</button><span class="mn-tx"><button type="button" class="mn-ic-t" data-m="importCheck"><b>Import check</b></button><span class="mn-ic-secs">${importCheckLeft().secs.map(([n, l, sec]) => `<button type="button" class="ic-chip" data-m="importCheck:${sec}">${n} ${esc(l)}</button>`).join('')}</span></span></div>` : ''}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? 'disabled' : ''}>${ico(x.icon)}<span>${esc(x.label.replace(/ with GitHub| of this character/, '').replace('Save a backup', 'Backup').replace('Customise layout', 'Layout'))}</span></button>`).join('')}</div>
         <div class="mn-secs">${S.map((x) => `<button type="button" class="mn-sec" data-mnsec="${x.k}"><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.name)}</b><small>${esc(x.items.filter((y) => !y.dis).slice(0, 3).map((y) => y.label.replace(/:.*$/, '')).join(' · '))}${x.items.length > 3 ? ' …' : ''}</small></span>${ico('fa:chevron-right', 'mn-chev')}</button>`).join('')}</div>`;
     if (sec?.extra) syncSpacingUi();
   };
@@ -3812,7 +3858,7 @@ async function openMenu(startAt = null) {
   if (v === 'characters') return openCharacters();
   if (v === 'topbar') return topBarDialog();
   if (v === 'layout') return layoutDialog();
-  if (v === 'importCheck') return importCheckDialog();
+  if (v === 'importCheck' || String(v).startsWith('importCheck:')) return importCheckDialog({ jump: String(v).split(':')[1] });
   if (v === 'partyOpen') return setPartyOpen(true);
   if (v === 'lockStats') return toggleLock();
   if (v === 'delete') return deletePickDialog();
@@ -4793,7 +4839,7 @@ function gearHtml() {
     const magicType = String(r.magic?.type || '').replace(/\s*\([^)]*,[^)]*\)/, '');
     const sub = [r.magic?.type && type !== r.magic.type && type !== magicType ? magicType : r.rec?.category ? `${r.rec.category}${r.kind === 'weapon' ? (r.rec.ranged ? ' ranged' : ' melee') : ''}` : '', charge ? `${charge.left}/${charge.max} charges` : ''].filter(Boolean).join(' · ');
     return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? 'on' : ''}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? ' sel' : ''}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? '✓' : ''}</button>` : true ? `<button class="it-sq${it.equipped ? ' on' : ''}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? 'Equipped: tap to unequip' : 'Tap to equip'}"></button>` : '<span class="it-sq none"></span>'}
-      <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}${srcTag(r.magic?.source || r.rec?.source)}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar rar-${rar}">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
+      <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
       <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
       <div class="row wrap">

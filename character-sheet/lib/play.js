@@ -17,6 +17,7 @@ import { derive, resolve } from './engine.js';
 import { restCompanions } from './companions.js';
 import { castsWithSlots } from './spells.js';
 import { featuresUpTo } from './library.js';
+import { magicInfo } from './equipment.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const play = (c) => { c.play = c.play || {}; return c.play; };
@@ -285,6 +286,18 @@ const resetsOn = (reset, rest) => {
   return /short|long|dawn|day/.test(r);
 };
 
+/** How much an item's charges come back at dawn ("regains 1d4 expended charges daily at dawn"): '1d4', '3', 'all'
+ *  or null when nothing says (then it all comes back, as before). From the tracker's note, else the item's text. */
+export function regainOf(t, c, lib) {
+  const m = /regains?\s+(.+?)\s+at\s+/i.exec(t.note || '');
+  if (m) return m[1].replace(/\s+/g, '');
+  if (!t.item || !lib) return null;
+  const it = (c.inventory || []).find((x) => x.id === t.item);
+  const e = it && (lib.find('item', it.entry || it.name) || (it.base ? null : null));
+  const r = e ? magicInfo(e)?.charges?.regain : null;
+  return r ? String(r).replace(/\s+/g, '') : null;
+}
+
 function resetSpellUses(next, rest, changes) {
   for (const s of next.spells || []) {
     for (const k of ['free', 'single']) {
@@ -338,7 +351,17 @@ export function longRest(c, lib, { endConcentration = true } = {}) {
   p.slotsUsed = {}; p.pactUsed = 0;
   if (Object.values(p.hitDiceUsed || {}).some(Boolean)) changes.push('All hit dice back');
   p.hitDiceUsed = {};
-  for (const t of d.trackers) if (resetsOn(t.reset, 'long') && (p.trackerUsed || {})[t.key]) { delete p.trackerUsed[t.key]; changes.push(`${t.label} back to ${t.max}`); }
+  // Dawn charges that come back by a roll ("regains 1d4"): not filled; the player rolls (events: regainRoll).
+  // A set number comes back by that much; "all" or nothing said: all of them.
+  const rolls = [];
+  for (const t of d.trackers) {
+    const used = +(p.trackerUsed || {})[t.key] || 0;
+    if (!resetsOn(t.reset, 'long') || !used) continue;
+    const rg = /dawn/i.test(t.reset || '') ? regainOf(t, c, lib) : null;
+    if (rg && /d\d/i.test(rg)) { rolls.push({ key: t.key, label: t.label.replace(/:\s*charges$/i, ''), dice: rg, used, max: t.max }); changes.push(`${t.label.replace(/:\s*charges$/i, '')}: roll ${rg} for charges back`); continue; }
+    if (rg && /^\d+$/.test(rg) && +rg < used) { p.trackerUsed[t.key] = used - +rg; changes.push(`${t.label} +${rg} back (${t.max - used + +rg}/${t.max})`); continue; }
+    delete p.trackerUsed[t.key]; changes.push(`${t.label} back to ${t.max}`);
+  }
   resetSpellUses(next, 'long', changes);
   const cleared = (p.conditions || []).filter((x) => !/exhaustion/i.test(typeof x === 'string' ? x : x.name || ''));
   if (cleared.length) changes.push('Conditions cleared: ' + cleared.map((x) => (typeof x === 'string' ? x : x.name)).join(', '));
@@ -347,7 +370,7 @@ export function longRest(c, lib, { endConcentration = true } = {}) {
   if (endConcentration && p.concentration) { changes.push(`Stopped concentrating on ${p.concentration.spell}`); p.concentration = null; }
   if ((next.companions || []).some((x) => x.kind !== 'form' && (x.hp !== null || +x.temp || Object.keys(x.used || {}).length))) changes.push('Companions rested: HP and abilities back');
   stamp(next, 'hp', 'temp', 'deathSaves', 'slotsUsed', 'pactUsed', 'hitDiceUsed', 'trackerUsed', 'spells', 'conditions', 'exhaustion', 'concentration', 'tempAdjust', 'activeModes', 'companions');
-  return { character: restCompanions(next, lib, 'long'), events: [{ type: 'rest', rest: 'long', changes, notes: (c.restNotes || {}).long || '' }] };
+  return { character: restCompanions(next, lib, 'long'), events: [{ type: 'rest', rest: 'long', changes, notes: (c.restNotes || {}).long || '' }, ...(rolls.length ? [{ type: 'regainRoll', rolls }] : [])] };
 }
 
 /** When a Max HP change ends: 'long' (the default), 'short', 'battle' or 'never'. An adjustment saved without one

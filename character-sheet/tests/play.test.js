@@ -316,3 +316,16 @@ test('Max HP change: ends on a long rest by default, or a short rest, the end of
   assert.equal(P.longRest(old, lib).character.adjust.hpMax, 7);
   assert.equal(P.setMaxHpAdjust(r, 0).character.adjust.hpMax, undefined);
 });
+
+test('dawn charges: a roll comes back by the roll (asked for), a number by that much, otherwise all', () => {
+  let c = newCharacter({ name: 'D' }); c = addLevel(c, lib, 'Fighter').character;
+  const tk = (key, note) => ({ key, label: `${key}: charges`, type: 'boxes', max: 4, reset: 'dawn', note });
+  c = { ...c, trackers: [tk('horn', 'regains 1d4 at dawn'), tk('ring', 'regains 2 at dawn'), tk('cape', '')], play: { ...(c.play || {}), trackerUsed: { horn: 3, ring: 3, cape: 3 } } };
+  const r = P.longRest(c, lib);
+  assert.equal(r.character.play.trackerUsed.horn, 3);              // not filled: the player rolls
+  assert.equal(r.character.play.trackerUsed.ring, 1);              // 2 back
+  assert.equal(r.character.play.trackerUsed.cape, undefined);      // nothing said: all back
+  const rr = r.events.find((e) => e.type === 'regainRoll');
+  assert.deepEqual(rr.rolls.map((x) => [x.key, x.dice, x.used]), [['horn', '1d4', 3]]);
+  assert.ok(r.events[0].changes.some((x) => /horn: roll 1d4/.test(x)));
+});

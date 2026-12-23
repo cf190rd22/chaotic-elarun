@@ -2148,3 +2148,29 @@ button.tk-n:hover { color: var(--accent); }
 .char-l2 .char-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .char-l2 .ic-badge { margin-left: 2px; padding: 0 6px; font-size: 10.5px; flex: none; }
 .char-l2 .ic-badge .ico { width: 10px; height: 10px; }
+/* Weapon mastery: a colour of its own (pink), so it isn't mistaken for a rarity or a class DC */
+.mst-b { border-color: #f472b6; color: #f472b6; background: rgba(244,114,182,.12); }
+.mst-b:hover { background: rgba(244,114,182,.24); }
+/* Grip (1 hand / 2 hands): a small chip */
+.grip-b, .ar .grip-b { min-height: 20px; padding: 0 6px; font-size: 10.5px; line-height: 18px; }
+/* An item's name already shows its rarity colour: the rarity word under it stays plain */
+.it-row .rar { color: var(--muted); }
+/* Hit dice, Adjustments and Conditions: the same size and style as the Concentration line */
+.qs-fold > summary { font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.qs-fold.cond-box.has-cond > summary { color: var(--amber); font-weight: 600; }
+.mn-ic-row { display: flex; align-items: center; gap: 10px; }
+.mn-ic-row .mn-ic { border: 0; cursor: pointer; }
+.mn-ic-t { background: none; border: 0; padding: 0; min-height: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mn-ic-secs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.mn-ic-secs .ic-chip { min-height: 24px; padding: 0 8px; font-size: 12px; }
+@keyframes icFlash { from { box-shadow: 0 0 0 2px var(--amber); } to { box-shadow: 0 0 0 2px transparent; } }
+.ic-sec.ic-flash { animation: icFlash 1.4s ease-out; border-radius: 8px; }
+.dawn-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+.dawn-row:first-of-type { border-top: 0; }
+.dawn-row .ico { width: 11px; height: 11px; }
+.dk-oa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.dk-oa .dk-l { flex-basis: 100%; }
+.dk-oavs { display: inline-flex; align-items: center; gap: 6px; }
+.dk-oavs .sm { min-height: 26px; min-width: 28px; padding: 0 6px; }
+.dk-oarel { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; }
+.tt.oa-vs { cursor: default; opacity: .85; }

@@ -1147,6 +1147,14 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
 .row:hover { background: var(--hover); }
 .dup-src { margin-left: 8px; height: 22px; min-height: 0; padding: 0 8px; font-size: 11.5px; font-weight: 600; border-radius: 11px; vertical-align: 1px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); }
 .dup-src:hover { color: var(--accent); border-color: var(--accent); }
+.dp-list { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.dp-group { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
+.dp-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.dp-same { color: var(--ok, #2e7d32); } .dp-diff { color: var(--warn, #b26a00); }
+.dp-row { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
+.dp-row input { margin-top: 3px; flex: none; }
+.dp-peek summary { font-size: 12px; color: var(--accent); cursor: pointer; }
+.dp-peek div { white-space: pre-wrap; font-size: 12.5px; color: var(--muted); max-height: 180px; overflow: auto; margin-top: 4px; }
 .row.sub-hit .chip { color: var(--accent); font-size: 15px; text-align: center; }
 .row.sub-hit .s b { font-weight: 600; color: var(--text); }
 .row.cur { box-shadow: inset 3px 0 0 var(--accent); background: var(--hover); }
@@ -1516,6 +1524,8 @@ mark.fip.cur { background: var(--amber); color: #111; outline-color: var(--amber
         <div class="ctl-row">
           <button id="tidyBtn" title="Re-read imported entries with the latest rules: strip copied links and art credits, split multi-entry pastes, and split item families (Vorpal Sword, Instruments of the Bards, Figurines) into one entry each">Tidy imported entries</button>
           <button id="tidyUndoBtn">Undo last tidy-up</button>
+          <button id="dupesBtn" title="Entries of the same type and name, such as the same potion from the PHB and the DMG: merge them into one">Find duplicates…</button>
+          <button id="dupesUndoBtn">Undo last merge</button>
         </div>
         <p class="hint" id="storageInfo"></p>
         <p class="hint">App version <b id="appVersion"></b></p>
@@ -3071,6 +3081,13 @@ const Parsers = (() => {
       "Ebony Fly (Figurine of Wondrous Power)". A qualifier stays in brackets: "Belt of Giant Strength (Hill Giant)",
       "Horn of Valhalla (Silver)", "Ioun Stone (Absorption)". */
   function familyName(parent, part) {
+    part = String(part).trim();
+    // The part already names the family: "Potion of Healing (superior)" under "Potions of Healing"
+    // is "Potion of Healing (Superior)", and the plain "Potion of Healing" stays as it is.
+    const sing = (w) => w.replace(/(?<=[a-z]{2})ies$/, 'y').replace(/(?<=[a-z]{2}[^s])s$/, '');
+    const words0 = (x) => fold(x).split(/[^a-z0-9']+/).filter(Boolean).map(sing);
+    const P = words0(parent), Q = words0(part);
+    if (P.length && P.every((w) => Q.includes(w))) return part.replace(/\(([a-z])/g, (m, c) => '(' + c.toUpperCase());
     const words = String(part).trim().split(/\s+/), last = fold(words[words.length - 1]).replace(/s$/, '');
     const inParent = fold(parent).split(/[^a-z0-9']+/).some((w) => w.replace(/s$/, '') === last);
     return words.length >= 2 && !inParent ? `${part} (${parent})` : `${parent} (${part})`;
@@ -3079,7 +3096,8 @@ const Parsers = (() => {
   function renameFamily(e) {
     const P = (e.fields || {})['Variant of'];
     if (!P || e.type !== 'item') return null;
-    const re = (n) => (n.startsWith(P + ' (') && n.endsWith(')') ? familyName(P, n.slice(P.length + 2, -1)) : n);
+    const re = (n) => (n.startsWith(P + ' (') && n.endsWith(')') ? familyName(P, n.slice(P.length + 2, -1))
+      : n.endsWith(' (' + P + ')') ? familyName(P, n.slice(0, -(P.length + 3))) : n);
     const name = re(e.name), of = e.fields['Other forms'];
     const others = of ? of.split(/,\s*(?![^()]*\))/).map(re).join(', ') : of;
     if (name === e.name && others === of) return null;
@@ -5970,7 +5988,7 @@ const App = {
   sigOf(e) {
     const c = this._sig || (this._sig = new WeakMap()), hit = c.get(e); // per stored object: a rewrite (tidy, edit) is a new object
     if (hit !== undefined) return hit;
-    const f = { ...(e.fields || {}) }; delete f.Source; delete f.Page;
+    const f = { ...(e.fields || {}) }; delete f.Source; delete f.Page; delete f['Also in']; delete f['Other forms'];
     const body = [Object.keys(f).sort().map((k) => k + ' ' + f[k]).join(' '), e.text || '',
       (e.sections || []).map((x) => [x.heading, x.intro, ...(x.items || []).map((i) => (i.name || '') + ' ' + (i.text || ''))].join(' ')).join(' '),
       e.table ? e.table.rows.map((r) => r.join(' ')).join(' ') : ''].join(' ');
@@ -7106,9 +7124,9 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-22.10'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-23.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
-const TIDY_VERSION = 11;
+const TIDY_VERSION = 12;
 const Tidy = {
   async run({ manual = false } = {}) {
     let includeEdited = false;
@@ -7151,6 +7169,110 @@ const Tidy = {
     await Store.setMeta('tidyBackup', null);
     toast(`Restored ${b.olds.length} entr${b.olds.length === 1 ? 'y' : 'ies'} as they were before the tidy-up`, 'ok');
     Settings.renderTidy?.();
+  },
+};
+
+
+/* ---------- Duplicates ----------
+   Entries of the same type with the same name (case and punctuation aside). Identical copies (the
+   same wording, as in the PHB and DMG) merge into one: the kept entry lists the other books in
+   "Also in", and takes their favourite star and collections. Copies with different wording are only
+   merged when you pick which to keep. Undo puts everything back. */
+/** An entry as plain words, for previews. */
+function entryPlain(e) {
+  const f = Object.entries(e.fields || {}).filter(([k]) => !/^(Source|Page|Other forms)$/.test(k)).map(([k, v]) => k + ': ' + v).join(' · ');
+  return [f, e.text || '', ...(e.sections || []).map((x) => [x.heading, x.intro, ...(x.items || []).map((i) => i.name + '. ' + i.text)].join(' '))].filter(Boolean).join('\n');
+}
+const BOOK_RANK = ["player's handbook", "dungeon master's guide", 'monster manual'];
+const Dupes = {
+  groups() {
+    const by = new Map();
+    for (const e of App.entries.values()) {
+      const k = e.type + '|' + SearchIndex.phraseNorm(e.name);
+      (by.get(k) || by.set(k, []).get(k)).push(e);
+    }
+    // Identical copies group together first; a name with different wordings then gets one more group
+    // holding the best copy of each wording.
+    const same = [], diff = [];
+    for (const list of by.values()) {
+      if (list.length < 2) continue;
+      const clusters = new Map();
+      list.forEach((x) => { const k = App.sigOf(x); (clusters.get(k) || clusters.set(k, []).get(k)).push(x); });
+      const reps = [];
+      for (const c of clusters.values()) {
+        c.sort((a, b) => this.score(b) - this.score(a));
+        if (c.length > 1) same.push({ list: c, same: true });
+        reps.push(c[0]);
+      }
+      if (reps.length > 1) diff.push({ list: reps.sort((a, b) => this.score(b) - this.score(a)), same: false });
+    }
+    const byName = (a, b) => a.list[0].name.localeCompare(b.list[0].name);
+    return [...same.sort(byName), ...diff.sort(byName)];
+  },
+  /** Which copy to keep by default: a favourite, one you edited, a core book, then the fullest. */
+  score(e) {
+    const src = SearchIndex.phraseNorm(String(e.source || '').replace(/\s*\(?20\d\d\)?\s*$/, ''));
+    const r = BOOK_RANK.map((b) => SearchIndex.phraseNorm(b)).indexOf(src);
+    return (e.fav ? 1e7 : 0) + (e.edited === true ? 1e6 : 0) + (r >= 0 ? (3 - r) * 1e5 : 0) + Math.min(JSON.stringify(e).length, 99999);
+  },
+  merged(keep, drop) {
+    const k = JSON.parse(JSON.stringify(keep));
+    const also = new Set(String(k.fields['Also in'] || '').split(/;\s*/).filter(Boolean));
+    for (const d of drop) {
+      if (d.source && d.source !== k.source) also.add(d.source + (d.fields.Page ? ', p. ' + d.fields.Page : ''));
+      String(d.fields['Also in'] || '').split(/;\s*/).filter(Boolean).forEach((x) => also.add(x));
+      if (d.fav) k.fav = true;
+      if (d.cols && d.cols.length) k.cols = [...new Set([...(k.cols || []), ...d.cols])];
+    }
+    if (also.size) k.fields['Also in'] = [...also].join('; ');
+    return k;
+  },
+  async open() {
+    const gs = this.groups();
+    if (!gs.length) { toast('No duplicates found', 'ok'); return; }
+    const row = (g, gi) => {
+      const pick = g.list.map((e, i) => {
+        const size = Math.round(JSON.stringify(e.text || '').length / 100) / 10;
+        return `<label class="dp-row"><input type="radio" name="dp${gi}" value="${i}"${g.same && i === 0 ? ' checked' : ''}>`
+          + `<span><b>${esc(e.name)}</b> <span class="hint">${esc(e.source || 'no source')}${e.fields.Page ? ', p. ' + esc(e.fields.Page) : ''} · ${size}k chars${e.fav ? ' · ★' : ''}${e.edited === true ? ' · edited' : ''}</span>`
+          + `<details class="dp-peek"><summary>preview</summary><div>${esc(entryPlain(e).slice(0, 1200))}</div></details></span></label>`;
+      }).join('');
+      return `<div class="dp-group" data-gi="${gi}"><div class="dp-head">${esc(Types.get(g.list[0].type).label)} · ${g.same ? '<span class="dp-same">identical wording</span>' : '<span class="dp-diff">different wording - pick one, or keep all</span>'}</div>${pick}`
+        + `<label class="dp-row"><input type="radio" name="dp${gi}" value="all"${g.same ? '' : ' checked'}><span>Keep all${g.same ? '' : ' (no change)'}</span></label></div>`;
+    };
+    const html = `<p>${gs.length} name${gs.length === 1 ? '' : 's'} with more than one entry. Identical copies are set to merge; for the others, pick the one to keep. `
+      + 'The kept entry lists the other books under <b>Also in</b> and keeps any star or collection. You can undo this in Settings → Data.</p>'
+      + `<div class="dp-list">${gs.map(row).join('')}</div>`;
+    const ok = await ask('Duplicates', html, [{ label: 'Cancel', value: null }, { label: 'Merge selected', value: true, kind: 'primary' }]);
+    if (!ok) return;
+    const box = $('#askBody'), olds = new Map(), out = new Map(), gone = new Set(), alias = new Map();
+    const final = (id) => { while (alias.has(id)) id = alias.get(id); return id; };
+    const cur = (id) => out.get(id) || App.entries.get(id);
+    gs.forEach((g, gi) => {
+      const v = box.querySelector(`input[name="dp${gi}"]:checked`)?.value;
+      if (!v || v === 'all') return;
+      const ids = [...new Set(g.list.map((x) => final(x.id)))];
+      const keepId = final(g.list[+v].id), drops = ids.filter((id) => id !== keepId);
+      if (!drops.length) return;
+      [keepId, ...drops].forEach((id) => { if (!olds.has(id)) olds.set(id, App.entries.get(id)); });
+      out.set(keepId, this.merged(cur(keepId), drops.map(cur)));
+      drops.forEach((id) => { gone.add(id); out.delete(id); alias.set(id, keepId); });
+    });
+    const news = [...out.values()];
+    if (!gone.size) { toast('Nothing merged'); return; }
+    await Store.setMeta('dupeBackup', { at: nowIso(), olds: [...olds.values()], newIds: news.map((n) => n.id) });
+    await App.remove([...gone]);
+    await App.upsert(news.map((n) => makeEntry(n)), { quiet: true });
+    if (App.currentId && !App.entries.has(App.currentId)) App.currentId = final(App.currentId);
+    if (App.currentId && App.entries.has(App.currentId)) App.showDetail(App.currentId);
+    toast(`Merged ${gone.size} duplicate${gone.size === 1 ? '' : 's'} into ${news.length} entr${news.length === 1 ? 'y' : 'ies'}. Undo in Settings → Data.`, 'ok', 9000);
+  },
+  async undo() {
+    const b = await Store.getMeta('dupeBackup');
+    if (!b) { toast('Nothing to undo'); return; }
+    await App.upsert(b.olds.map((o) => makeEntry(o)), { quiet: true });
+    await Store.setMeta('dupeBackup', null);
+    toast(`Restored ${b.olds.length} entries as they were before merging`, 'ok');
   },
 };
 
@@ -11071,6 +11193,8 @@ async function boot() {
   App.setTab('');
   $('#tidyBtn').addEventListener('click', () => Tidy.run({ manual: true }).catch((err) => logError('Tidy failed', err)));
   $('#tidyUndoBtn').addEventListener('click', () => Tidy.undo().catch((err) => logError('Undo failed', err)));
+  $('#dupesBtn').addEventListener('click', () => Dupes.open().catch((err) => logError('Duplicates failed', err)));
+  $('#dupesUndoBtn').addEventListener('click', () => Dupes.undo().catch((err) => logError('Undo failed', err)));
   if (tidyDue && !Store.mem) await Tidy.run().catch((err) => logError('Tidy failed', err));
 
   const m = /^#\/e\/(.+)$/.exec(location.hash);

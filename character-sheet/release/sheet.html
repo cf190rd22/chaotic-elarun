@@ -2017,6 +2017,39 @@ table.ct tr.ct-read td > b { display: inline-block; }
 button.offbook-armed { border-color: var(--warn, #e0a040) !important; color: var(--warn, #e0a040) !important; }
 .opt-row.offbook { opacity: .5; }
 .opt-row.offbook:hover, .opt-row.offbook:focus-within { opacity: .85; }
+/* Customise layout: the numbers bar's groups and pinned cards drop down; the Stats column's groups are one card. */
+.vc.grp, .vc.pin { border-style: dashed; }
+.vc.grp.open, .vc.pin.open { border-style: solid; border-color: var(--accent); }
+.vc .pin-ic { font-size: 14px; line-height: 1; }
+.bar-drop { position: fixed; z-index: 40; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); display: flex; flex-direction: column; overflow: hidden; }
+.bar-drop[hidden] { display: none; }
+.bar-drop .bd-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--border); }
+.bar-drop .bd-body { overflow: auto; padding: 8px; }
+.bar-drop .bd-cells { padding: 0 0 8px; flex-wrap: wrap; }
+.bar-drop .bd-cells .vc { flex: 1 1 70px; }
+.bar-drop .card { margin: 0 0 8px; }
+.sgrp > h3 .sg-ic { margin-right: 6px; }
+.sgrp .sg-body > .card { border: 0; background: none; box-shadow: none; margin: 0; padding-left: 0; padding-right: 0; }
+.sgrp .sg-body > .card + .card { border-top: 1px solid var(--border); border-radius: 0; }
+.lay-list { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.lay-list.sub { margin: 4px 0 4px 22px; padding-left: 8px; border-left: 2px solid var(--border); }
+.lay-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2, rgba(255,255,255,.03)); }
+.lay-row.g { border-color: var(--accent); }
+.lay-row select { max-width: 130px; font-size: 12px; padding: 2px 4px; }
+.lay-row input { min-width: 0; padding: 3px 6px; }
+.lay-h { cursor: grab; touch-action: none; user-select: none; padding: 4px 6px; color: var(--muted); font-size: 16px; }
+.dragging { opacity: .6; outline: 2px dashed var(--accent); }
+.lay-ic { width: 20px; text-align: center; }
+.lay-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lay-icb { font-size: 18px; min-width: 36px; padding: 2px 6px; }
+.lay-gal { margin: 6px 0 6px 22px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+.lay-gal-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; margin-bottom: 6px; }
+.lay-gal-g button { font-size: 18px; padding: 4px 0; }
+.lay-gal-g button[aria-pressed="true"] { outline: 2px solid var(--accent); }
+.lay-empty { margin: 4px 0; }
+.lay-add .sm { font-size: 12px; }
+.vc.grp i, .vc.pin i { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.sgrp .sg-body > .card + .card { margin-top: 8px; padding-top: 10px; }
 
 </style>
 <script>
@@ -7024,8 +7057,150 @@ ${it.text || ""}`)])];
     return { character: next, reopened };
   }
 
+  // lib/layout.js
+  var BAR_ITEMS = {
+    ac: "AC",
+    hp: "HP",
+    speed: "Speed",
+    init: "Initiative",
+    dc: "Spell save DC",
+    insp: "Heroic Inspiration",
+    sr: "Short rest",
+    lr: "Long rest",
+    battle: "Battle",
+    pb: "Proficiency bonus"
+  };
+  var SIDE_ITEMS = {
+    death: "Death saves",
+    quick: "Quick stats",
+    defences: "Defences",
+    spirits: "Harmonic Spirits",
+    slots: "Spell slots",
+    abil: "Abilities",
+    saves: "Saving throws",
+    skills: "Skills",
+    passives: "Passives",
+    log: "Log",
+    other: "Senses and proficiencies"
+  };
+  var SIDE_SHORT = { death: "Death", quick: "Quick", defences: "Defend", spirits: "Spirits", slots: "Slots", abil: "Abil.", saves: "Saves", skills: "Skills", passives: "Passive", log: "Log", other: "Senses" };
+  var SIDE_ICONS = { death: "\u{1F480}", quick: "\u{1F4CA}", defences: "\u{1F6E1}\uFE0F", spirits: "\u2726", slots: "\u{1F52E}", abil: "\u{1F4AA}", saves: "\u{1F3B2}", skills: "\u{1F3AF}", passives: "\u{1F441}\uFE0F", log: "\u{1F4DC}", other: "\u{1F5E3}\uFE0F" };
+  var DEFAULT_BAR = ["ac", "hp", "speed", "init", "dc", "insp", "sr", "lr", "battle"];
+  var DEFAULT_SIDE = Object.keys(SIDE_ITEMS);
+  var ICON_GALLERY = [
+    ["Combat", ["\u2694\uFE0F", "\u{1F5E1}\uFE0F", "\u{1F3F9}", "\u{1F6E1}\uFE0F", "\u{1FA93}", "\u{1F531}", "\u{1F4A5}", "\u{1F3AF}", "\u{1FA78}", "\u2620\uFE0F", "\u{1F480}", "\u{1F9B4}"]],
+    ["Magic", ["\u2728", "\u{1F52E}", "\u{1FA84}", "\u{1F4D6}", "\u{1F4DC}", "\u{1F300}", "\u2726", "\u2B50", "\u{1F31F}", "\u{1F525}", "\u2744\uFE0F", "\u26A1", "\u{1F30A}", "\u{1F32A}\uFE0F", "\u{1FAA8}", "\u{1F33F}", "\u2600\uFE0F", "\u{1F319}"]],
+    ["Rest and health", ["\u26FA", "\u{1F6CF}\uFE0F", "\u{1F4A4}", "\u23F3", "\u263E", "\u2764\uFE0F", "\u{1F49A}", "\u{1F9EA}", "\u{1F356}", "\u{1F56F}\uFE0F"]],
+    ["Stats", ["\u{1F4CA}", "\u{1F3B2}", "\u{1F4AA}", "\u{1F9E0}", "\u{1F441}\uFE0F", "\u{1F9B6}", "\u{1F3C3}", "\u2696\uFE0F", "\u{1F5E3}\uFE0F", "\u{1F3B5}", "\u{1F3AD}", "\u{1F9ED}"]],
+    ["Gear and other", ["\u{1F392}", "\u{1F4B0}", "\u{1F48E}", "\u{1F5DD}\uFE0F", "\u{1F5FA}\uFE0F", "\u2699\uFE0F", "\u{1F4CC}", "\u{1F514}", "\u{1F451}", "\u{1F409}", "\u{1F43E}", "\u{1F47B}", "\u{1F4C1}", "\u2605", "\u25C6", "\u25CF"]]
+  ];
+  var clone6 = (x) => JSON.parse(JSON.stringify(x));
+  var isGroup = (x) => x && typeof x === "object" && Array.isArray(x.items);
+  function knownId(where, id) {
+    if (typeof id !== "string") return false;
+    if (where === "side") return id in SIDE_ITEMS;
+    return id in BAR_ITEMS || id.startsWith("card:") && id.slice(5) in SIDE_ITEMS;
+  }
+  var allIds = (where) => where === "side" ? Object.keys(SIDE_ITEMS) : Object.keys(BAR_ITEMS);
+  var defaults = (where) => where === "side" ? DEFAULT_SIDE : DEFAULT_BAR;
+  function leaves(items) {
+    return (items || []).flatMap((x) => isGroup(x) ? x.items : [x]);
+  }
+  function layoutOf(c, where) {
+    const saved = c?.layout?.[where];
+    if (!saved || !Array.isArray(saved.items)) return { items: clone6(defaults(where)), custom: false };
+    const seen = /* @__PURE__ */ new Set();
+    const keep = (id) => {
+      if (!knownId(where, id) || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    };
+    const items = [];
+    for (const x of saved.items) {
+      if (isGroup(x)) items.push({ id: String(x.id || "g" + items.length), name: String(x.name || "Group"), icon: String(x.icon || "\u{1F4C1}"), items: x.items.filter(keep) });
+      else if (keep(x)) items.push(x);
+    }
+    const knew = new Set(saved.known || allIds(where));
+    for (const id of defaults(where)) if (!knew.has(id) && !seen.has(id)) {
+      items.push(id);
+      seen.add(id);
+    }
+    return { items, custom: true };
+  }
+  function setLayout(c, where, items) {
+    const next = clone6(c);
+    next.layout = { ...next.layout || {}, [where]: { items: clone6(items), known: allIds(where) } };
+    return next;
+  }
+  function resetLayout(c, where) {
+    const next = clone6(c);
+    if (next.layout) {
+      delete next.layout[where];
+      if (!Object.keys(next.layout).length) delete next.layout;
+    }
+    return next;
+  }
+  function notShown(items, where) {
+    const on = new Set(leaves(items));
+    const out = allIds(where).filter((id) => !on.has(id));
+    if (where === "bar") {
+      for (const id of Object.keys(SIDE_ITEMS)) if (!on.has("card:" + id)) out.push("card:" + id);
+    }
+    return out;
+  }
+  function labelOf(id) {
+    if (id.startsWith("card:")) return SIDE_ITEMS[id.slice(5)] || id;
+    return BAR_ITEMS[id] || SIDE_ITEMS[id] || id;
+  }
+  function groupTogether(items, ids, name, icon) {
+    const out = [];
+    let pos = -1;
+    for (const x of items) {
+      if (isGroup(x)) {
+        if (pos < 0 && x.items.some((y) => ids.includes(y))) pos = out.length + 1;
+        out.push({ ...x, items: x.items.filter((y) => !ids.includes(y)) });
+      } else if (ids.includes(x)) {
+        if (pos < 0) pos = out.length;
+      } else out.push(x);
+    }
+    const g = { id: "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, icon, items: [...ids] };
+    out.splice(pos < 0 ? out.length : pos, 0, g);
+    return out;
+  }
+  function moveTo(items, id, groupId) {
+    const out = clone6(items);
+    let from = -1;
+    for (let i = 0; i < out.length; i++) {
+      const x = out[i];
+      if (isGroup(x) && x.items.includes(id)) {
+        x.items = x.items.filter((y) => y !== id);
+        from = i;
+      } else if (x === id) {
+        out.splice(i, 1);
+        from = i;
+        i--;
+      }
+    }
+    if (!groupId) {
+      out.splice(from < 0 ? out.length : Math.min(from + (isGroup(items[from]) ? 1 : 0), out.length), 0, id);
+      return out;
+    }
+    const g = out.find((x) => isGroup(x) && x.id === groupId);
+    if (g) g.items.push(id);
+    else out.push(id);
+    return out;
+  }
+  function ungroup(items, groupId) {
+    const out = [];
+    for (const x of items) {
+      if (isGroup(x) && x.id === groupId) out.push(...x.items);
+      else out.push(x);
+    }
+    return out;
+  }
+
   // lib/build.js
-  var clone6 = (o) => JSON.parse(JSON.stringify(o));
+  var clone7 = (o) => JSON.parse(JSON.stringify(o));
   var newId5 = () => "b-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var WORDS4 = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
   var num3 = (w) => WORDS4[String(w).toLowerCase()] ?? (parseInt(w, 10) || null);
@@ -7154,7 +7329,7 @@ ${it.text || ""}`)])];
     return out;
   }
   function removeOrigin(c, origin) {
-    const next = clone6(c);
+    const next = clone7(c);
     const keep = (x) => !x || x.origin !== origin;
     next.feats = (next.feats || []).filter(keep);
     next.abilities.bonuses = (next.abilities.bonuses || []).filter(keep);
@@ -7265,7 +7440,7 @@ ${it.text || ""}`)])];
     return { character: next, pending, trackers };
   }
   function applySpeciesOption(c, lib, option) {
-    const next = clone6(c);
+    const next = clone7(c);
     for (const s of lineageSpells(option, lib)) {
       if ((next.spells || []).some((x) => fold(x.name) === fold(s.name))) continue;
       next.spells.push({ name: s.name, from: next.species, prepared: true, always: true, origin: "species", ...s.minLevel ? { minLevel: s.minLevel } : {}, ...s.free ? { free: { used: false, reset: "long" } } : {} });
@@ -7275,14 +7450,14 @@ ${it.text || ""}`)])];
     return next;
   }
   function setAbilities(c, method, base, rolledSets = null) {
-    const next = clone6(c);
+    const next = clone7(c);
     next.abilities = { ...next.abilities, method, base: Object.fromEntries(ABILITIES.map((a) => [a, Math.max(1, Math.min(30, Math.floor(+base[a] || 10)))])) };
     if (rolledSets) next.abilities.rolledSets = rolledSets;
     dropBuildStep(next, "abilities");
     return { character: next };
   }
   function chooseLanguages(c, names) {
-    const next = clone6(c);
+    const next = clone7(c);
     const have = new Set((next.proficiencies.languages || []).map(fold));
     const added = names.map((x) => x.trim()).filter((x) => x && !have.has(fold(x)) && have.add(fold(x)));
     next.proficiencies.languages = [...next.proficiencies.languages || [], ...added];
@@ -7290,7 +7465,7 @@ ${it.text || ""}`)])];
     return { character: next };
   }
   function syncTrackers(c, lib) {
-    const next = clone6(c);
+    const next = clone7(c);
     next.trackers = next.trackers || [];
     const gone = new Set(next.trackerDismissed || []);
     const d = derive(next, lib);
@@ -7340,7 +7515,7 @@ ${it.text || ""}`)])];
     };
   }
   function addFeatByHand(c) {
-    const next = clone6(c);
+    const next = clone7(c);
     const id = newId5(), origin = "manual:" + id;
     next.pending = [...next.pending || [], { id, kind: "feat", origin, title: "Add a feat", feature: "Added by hand", categories: [], levelIndex: null }];
     return { character: next, id };
@@ -7359,13 +7534,13 @@ ${it.text || ""}`)])];
   function dropHandPending(c, id) {
     const p = (c.pending || []).find((x) => x.id === id);
     if (!p || !String(p.origin || "").startsWith("manual:")) return c;
-    const next = clone6(c);
+    const next = clone7(c);
     next.pending = next.pending.filter((x) => x.id !== id);
     if (next.origins) delete next.origins[p.origin];
     return next;
   }
   function clearOption(c, lib, feature, optionNames = []) {
-    const next = clone6(c);
+    const next = clone7(c);
     const names = new Set(optionNames.map((n2) => fold(n2)));
     const isOld = (f) => f.group === feature || names.size && names.has(fold(String(f.name || "").replace(/^.*:\s*/, "")));
     const old = (next.custom?.features || []).filter(isOld);
@@ -7398,7 +7573,7 @@ ${it.text || ""}`)])];
   }
 
   // lib/matching.js
-  var clone7 = (x) => JSON.parse(JSON.stringify(x));
+  var clone8 = (x) => JSON.parse(JSON.stringify(x));
   var has = (lib, type, name) => !!(lib && name && lib.find(type, name));
   var LABEL = { item: "Item", spell: "Spell", feat: "Feat", background: "Background" };
   function toMatch(c, lib) {
@@ -7482,7 +7657,7 @@ ${it.text || ""}`)])];
   }
   var findItem = (c, id) => (c.inventory || []).find((x) => x.id === id);
   function applyMatch(c, lib, { kind, ref }, pick) {
-    const next = clone7(c);
+    const next = clone8(c);
     if (kind === "item") {
       const it = findItem(next, ref);
       if (!it) return c;
@@ -7524,7 +7699,7 @@ ${it.text || ""}`)])];
     return next;
   }
   function keepOwn(c, { kind, ref }) {
-    const next = clone7(c);
+    const next = clone8(c);
     if (kind === "item") {
       const it = findItem(next, ref);
       if (it) it.ownOk = true;
@@ -7536,13 +7711,13 @@ ${it.text || ""}`)])];
     return next;
   }
   function confirmMatch(c, index) {
-    const next = clone7(c);
+    const next = clone8(c);
     const m = next.importCheck?.matches?.[index];
     if (m) m.ok = true;
     return next;
   }
   function undoMatch(c, index) {
-    const next = clone7(c);
+    const next = clone8(c);
     const m = next.importCheck?.matches?.[index];
     if (!m) return c;
     if (m.kind === "item") {
@@ -8113,18 +8288,18 @@ ${it.text || ""}`)])];
   }
 
   // lib/trackers.js
-  var clone8 = (o) => JSON.parse(JSON.stringify(o));
+  var clone9 = (o) => JSON.parse(JSON.stringify(o));
   var newKey = () => "tk-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   var ok2 = (character, events = []) => ({ character, events });
   function addTracker(c, t) {
-    const next = clone8(c);
+    const next = clone9(c);
     next.trackers = next.trackers || [];
     const tr = { key: newKey(), type: "boxes", max: 1, maxFormula: null, reset: "long", minLevel: null, maxLevel: null, levelFrom: null, category: null, custom: true, ...t };
     next.trackers.push(tr);
     return ok2(next, [{ type: "tracker-added", key: tr.key }]);
   }
   function editTracker(c, key2, patch) {
-    const next = clone8(c);
+    const next = clone9(c);
     const t = (next.trackers || []).find((x) => x.key === key2);
     if (!t) return ok2(c);
     Object.assign(t, patch);
@@ -8132,7 +8307,7 @@ ${it.text || ""}`)])];
     return ok2(next);
   }
   function deleteTracker(c, key2) {
-    const next = clone8(c);
+    const next = clone9(c);
     const t = (next.trackers || []).find((x) => x.key === key2);
     next.trackers = (next.trackers || []).filter((x) => x.key !== key2);
     if (t && !t.custom) next.trackerDismissed = [.../* @__PURE__ */ new Set([...next.trackerDismissed || [], key2])];
@@ -8140,7 +8315,7 @@ ${it.text || ""}`)])];
     return ok2(next);
   }
   function moveTracker(c, key2, dir) {
-    const next = clone8(c);
+    const next = clone9(c);
     const list = next.trackers || [];
     const i = list.findIndex((x) => x.key === key2);
     if (i < 0) return ok2(c);
@@ -8152,7 +8327,7 @@ ${it.text || ""}`)])];
     return ok2(next);
   }
   function placeTracker(c, key2, targetKey, after = false, category) {
-    const next = clone8(c);
+    const next = clone9(c);
     const list = next.trackers || [];
     const i = list.findIndex((x) => x.key === key2);
     if (i < 0 || key2 === targetKey) return ok2(c);
@@ -8169,7 +8344,7 @@ ${it.text || ""}`)])];
     return ok2(next);
   }
   function placeCategory(c, id, targetId, after = false) {
-    const next = clone8(c);
+    const next = clone9(c);
     const list = next.trackerCats || [];
     const i = list.findIndex((x) => String(x.id) === String(id));
     if (i < 0 || String(id) === String(targetId)) return ok2(c);
@@ -8187,19 +8362,19 @@ ${it.text || ""}`)])];
     return placeCategory(c, id, list[j].id, dir > 0);
   }
   function addCategory(c, name) {
-    const next = clone8(c);
+    const next = clone9(c);
     const id = "cat-" + Date.now().toString(36);
     next.trackerCats = [...next.trackerCats || [], { id, name: String(name).trim() }];
     return ok2(next);
   }
   function renameCategory(c, id, name) {
-    const next = clone8(c);
+    const next = clone9(c);
     const k = (next.trackerCats || []).find((x) => String(x.id) === String(id));
     if (k) k.name = String(name).trim();
     return ok2(next);
   }
   function deleteCategory(c, id) {
-    const next = clone8(c);
+    const next = clone9(c);
     next.trackerCats = (next.trackerCats || []).filter((x) => String(x.id) !== String(id));
     for (const t of next.trackers || []) if (String(t.category) === String(id)) t.category = null;
     return ok2(next);
@@ -8387,7 +8562,7 @@ ${it.text || ""}`)])];
   var PARTY_FORMAT = "elarun-party-inventory";
   var newId8 = () => "pi-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var now2 = () => (/* @__PURE__ */ new Date()).toISOString();
-  var clone9 = (o) => JSON.parse(JSON.stringify(o));
+  var clone10 = (o) => JSON.parse(JSON.stringify(o));
   var hKey = (h) => h.id ? "c:" + h.id : "n:" + String(h.name || "").toLowerCase();
   function norm(it) {
     if (!it || it.deleted) return it;
@@ -8412,7 +8587,7 @@ ${it.text || ""}`)])];
   var emptyParty = () => ({ format: PARTY_FORMAT, items: [] });
   var liveItems = (p) => (p?.items || []).filter((x) => !x.deleted).map(view).filter((x) => x.qty > 0);
   function addPartyItem(p, fields, by = "") {
-    const next = clone9(p || emptyParty());
+    const next = clone10(p || emptyParty());
     const at = now2(), q = Math.max(1, +fields.qty || 1);
     const it = { id: newId8(), name: String(fields.name || "Item").trim(), qty: q, qtyBase: q, qtyAt: at, takes: {}, notes: String(fields.notes || ""), holders: (fields.holders || []).map((h) => ({ ...h, at })), at, by };
     for (const k of ["entry", "rarity", "desc"]) if (fields[k]) it[k] = fields[k];
@@ -8420,7 +8595,7 @@ ${it.text || ""}`)])];
     return { party: next, item: it };
   }
   var edit = (p, id, f) => {
-    const next = clone9(p);
+    const next = clone10(p);
     const i = next.items.findIndex((x) => x.id === id && !x.deleted);
     if (i < 0) return next;
     next.items[i] = norm(next.items[i]);
@@ -8439,7 +8614,7 @@ ${it.text || ""}`)])];
     });
   }
   function removePartyItem(p, id, by = "") {
-    const next = clone9(p);
+    const next = clone10(p);
     const it = next.items.find((x) => x.id === id);
     if (it) {
       for (const k of Object.keys(it)) if (!["id"].includes(k)) delete it[k];
@@ -11186,6 +11361,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       vt.hidden = false;
       vt.innerHTML = vitalsHtml();
     }
+    renderBarDrop();
     const lk = $("#lockBtn");
     if (lk) {
       lk.hidden = false;
@@ -11266,18 +11442,221 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
     const cell = (v, l, attrs = "", cls = "") => `<${attrs ? 'button type="button"' : "div"} class="vc${cls}" ${attrs}><b class="num">${v}</b><i>${l}</i></${attrs ? "button" : "div"}>`;
     const off = topBarHidden(), on = (k) => !off.has(k);
+    const cells = {
+      ac: () => on("ac") && cell(D.ac, "AC", `data-act="acInfo" aria-label="Armor Class ${D.ac}"`),
+      hp: () => on("hp") && `<button type="button" class="vc hp${hp === 0 ? " down" : ""}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ""}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ""}</b><i>HP</i><span class="vbar ${pct <= 25 ? "crit" : pct <= 50 ? "low" : ""}"><s style="width:${pct}%"></s></span></button>`,
+      speed: () => on("speed") && cell(`${D.speed}<small>ft</small>`, "Spd"),
+      init: () => on("init") && cell(sign(D.initiative), p.initAdv ? "Init \u25B2" : "Init", 'data-act="rollInit" aria-label="Roll initiative"'),
+      dc: () => on("dc") && dc ? dcMulti() ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(", ")}): save DC ${g.dc}, attack ${sign(g.attack)}`).join("\n"))}"><b class="num">${dcGroups().map((g, gi) => `<span class="dcl${gi ? ` dcg-${Math.min(gi, 3)}` : ""}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join("")}</b><i>DC</i></div>` : cell(dc.dc, "DC", "", " dc") : "",
+      insp: () => on("insp") && cell(p.inspiration ? "\u25C6" : "\u25C7", "Insp", `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? "on" : "off"}"`, " insp" + (p.inspiration ? " on" : "")),
+      sr: () => on("sr") && cell('<span class="ri" aria-hidden="true">\u231B</span>SR', "Rest", 'data-act="shortRest" aria-label="Short rest"', " rest sr"),
+      lr: () => on("lr") && cell('<span class="ri" aria-hidden="true">\u263E</span>LR', "Rest", 'data-act="longRest" aria-label="Long rest"', " rest lr"),
+      battle: () => on("battle") && (inBattle() ? cell(`\u2694<small>R${p.battle.round || 1}</small>`, "Battle", `data-act="dockMin" aria-label="Battle, round ${p.battle.round || 1}: show or hide the battle bar"`, " battle on") : cell("\u2694", "Battle", 'data-act="startBattle" aria-label="Start a battle"', " battle")),
+      pb: () => cell(sign(D.pb), "Prof")
+    };
+    state.barCells = cells;
+    const pin = (id, open) => {
+      const k = id.slice(5);
+      return cell(`<span class="pin-ic">${esc(SIDE_ICONS[k] || "\u{1F4CC}")}</span>`, SIDE_SHORT[k] || k, `data-act="barDrop" data-k="${esc(id)}" aria-expanded="${open}" aria-label="${esc(SIDE_ITEMS[k] || k)}: show"`, " pin" + (open ? " open" : ""));
+    };
+    const leaf = (id) => id.startsWith("card:") ? pin(id, state.barOpen === id) : cells[id] ? cells[id]() : "";
     return [
-      on("ac") && cell(D.ac, "AC", `data-act="acInfo" aria-label="Armor Class ${D.ac}"`),
-      on("hp") && `<button type="button" class="vc hp${hp === 0 ? " down" : ""}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ""}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ""}</b><i>HP</i><span class="vbar ${pct <= 25 ? "crit" : pct <= 50 ? "low" : ""}"><s style="width:${pct}%"></s></span></button>`,
-      on("speed") && cell(`${D.speed}<small>ft</small>`, "Spd"),
-      on("init") && cell(sign(D.initiative), p.initAdv ? "Init \u25B2" : "Init", 'data-act="rollInit" aria-label="Roll initiative"'),
-      on("dc") && dc ? dcMulti() ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(", ")}): save DC ${g.dc}, attack ${sign(g.attack)}`).join("\n"))}"><b class="num">${dcGroups().map((g, gi) => `<span class="dcl${gi ? ` dcg-${Math.min(gi, 3)}` : ""}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join("")}</b><i>DC</i></div>` : cell(dc.dc, "DC", "", " dc") : "",
-      on("insp") && cell(p.inspiration ? "\u25C6" : "\u25C7", "Insp", `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? "on" : "off"}"`, " insp" + (p.inspiration ? " on" : "")),
-      on("sr") && cell('<span class="ri" aria-hidden="true">\u231B</span>SR', "Rest", 'data-act="shortRest" aria-label="Short rest"', " rest sr"),
-      on("lr") && cell('<span class="ri" aria-hidden="true">\u263E</span>LR', "Rest", 'data-act="longRest" aria-label="Long rest"', " rest lr"),
-      on("battle") && (inBattle() ? cell(`\u2694<small>R${p.battle.round || 1}</small>`, "Battle", `data-act="dockMin" aria-label="Battle, round ${p.battle.round || 1}: show or hide the battle bar"`, " battle on") : cell("\u2694", "Battle", 'data-act="startBattle" aria-label="Start a battle"', " battle")),
+      ...layoutOf(c, "bar").items.map((x) => {
+        if (!isGroup(x)) return leaf(x);
+        if (!x.items.some((id) => id.startsWith("card:") || cells[id] && cells[id]())) return "";
+        const open = state.barOpen === x.id;
+        return cell(`<span class="pin-ic">${esc(x.icon)}</span>`, esc(x.name), `data-act="barDrop" data-k="${esc(x.id)}" aria-expanded="${open}" aria-label="${esc(x.name)}: show"`, " grp" + (open ? " open" : ""));
+      }),
       '<button type="button" class="vt-min" data-act="vitalsMin" aria-label="Hide this row" title="Hide this row (\u25BE by the menu brings it back)">\u25B4</button>'
     ].filter(Boolean).join("");
+  }
+  function renderBarDrop() {
+    let el = $("#barDrop");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "barDrop";
+      el.className = "bar-drop";
+      el.hidden = true;
+      el.setAttribute("role", "region");
+      document.body.appendChild(el);
+    }
+    const k = state.barOpen, items = state.char ? layoutOf(CL(), "bar").items : [];
+    const g = items.find((x) => isGroup(x) && x.id === k);
+    const btn = k && document.querySelector(`#vitals [data-k="${CSS.escape(k)}"]`);
+    if (!k || !btn || !g && !leaves(items).includes(k)) {
+      el.hidden = true;
+      el.innerHTML = "";
+      state.barOpen = null;
+      return;
+    }
+    const ids = g ? g.items : [k];
+    const cells = ids.filter((id) => !id.startsWith("card:")).map((id) => state.barCells?.[id]?.() || "").join("");
+    const map = ids.some((id) => id.startsWith("card:")) ? sideCardMap() : {};
+    const cards = ids.filter((id) => id.startsWith("card:")).map((id) => map[id.slice(5)] || `<p class="small muted">${esc(labelOf(id))}: nothing to show right now.</p>`).join("");
+    const scroll = el.querySelector(".bd-body")?.scrollTop || 0;
+    const title = g ? `${g.icon} ${g.name}` : `${SIDE_ICONS[k.slice(5)] || ""} ${labelOf(k)}`;
+    el.innerHTML = `<div class="bd-head"><b class="grow">${esc(title)}</b><button type="button" class="icon" data-act="layoutEdit" data-where="bar" title="Customise the bar" aria-label="Customise the bar">\u270E</button><button type="button" class="icon" data-act="barDrop" data-k="${esc(k)}" aria-label="Close">\u2715</button></div>
+    <div class="bd-body">${cells ? `<div class="vitals bd-cells">${cells}</div>` : ""}${cards || (cells ? "" : '<p class="small muted">This group is empty: \u270E to add to it.</p>')}</div>`;
+    el.hidden = false;
+    placeBarDrop();
+    el.querySelector(".bd-body").scrollTop = scroll;
+  }
+  function placeBarDrop() {
+    const el = $("#barDrop");
+    if (!el || el.hidden || !state.barOpen) return;
+    const btn = document.querySelector(`#vitals [data-k="${CSS.escape(state.barOpen)}"]`);
+    if (!btn) return;
+    const r = btn.getBoundingClientRect(), w = Math.min(460, innerWidth - 16);
+    el.style.width = w + "px";
+    el.style.top = Math.round(Math.max(8, r.bottom + 4)) + "px";
+    el.style.left = Math.round(Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8))) + "px";
+    el.style.maxHeight = Math.round(innerHeight - Math.max(8, r.bottom + 4) - 12) + "px";
+  }
+  function closeBarDrop() {
+    if (!state.barOpen) return;
+    state.barOpen = null;
+    const vt = $("#vitals");
+    if (vt && state.char) vt.innerHTML = vitalsHtml();
+    renderBarDrop();
+  }
+  async function layoutDialog(where = "bar") {
+    const work = { bar: layoutOf(CL(), "bar").items, side: layoutOf(CL(), "side").items };
+    const reset = { bar: false, side: false };
+    let tab = where, gal = null;
+    const iconOf = (id) => id.startsWith("card:") ? SIDE_ICONS[id.slice(5)] : "";
+    const groups = () => work[tab].filter(isGroup);
+    const leafRow = (id, i, gid) => `<div class="lay-row" data-i="${i}"><span class="lay-h" title="Drag to move" aria-hidden="true">\u283F</span>
+      <span class="lay-ic">${esc(iconOf(id))}</span><span class="grow lay-n">${esc(labelOf(id))}${id.startsWith("card:") ? ' <span class="pill sm">pinned</span>' : ""}</span>
+      ${groups().length ? `<select data-move="${esc(id)}" aria-label="Group for ${esc(labelOf(id))}"><option value="">${gid ? "Out of group" : "No group"}</option>${groups().map((g) => `<option value="${esc(g.id)}" ${g.id === gid ? "selected" : ""}>${esc(g.icon)} ${esc(g.name)}</option>`).join("")}</select>` : ""}
+      <button type="button" class="sm" data-up="${gid || ""}|${i}" aria-label="Move up">\u2191</button><button type="button" class="sm" data-down="${gid || ""}|${i}" aria-label="Move down">\u2193</button>
+      <button type="button" class="sm" data-hide="${esc(id)}" title="${tab === "bar" && id.startsWith("card:") ? "Unpin" : "Hide"}" aria-label="Hide ${esc(labelOf(id))}">\u2715</button></div>`;
+    const groupRow = (g, i) => `<div class="lay-grp" data-i="${i}"><div class="lay-row g"><span class="lay-h" title="Drag to move" aria-hidden="true">\u283F</span>
+      <button type="button" class="lay-icb" data-gal="${esc(g.id)}" title="Choose an icon" aria-label="Icon for ${esc(g.name)}">${esc(g.icon)}</button>
+      <input class="grow" data-gname="${esc(g.id)}" value="${esc(g.name)}" aria-label="Group name" maxlength="24">
+      <button type="button" class="sm" data-up="|${i}" aria-label="Move up">\u2191</button><button type="button" class="sm" data-down="|${i}" aria-label="Move down">\u2193</button>
+      <button type="button" class="sm" data-ungroup="${esc(g.id)}" title="Ungroup (keeps what's in it)" aria-label="Ungroup ${esc(g.name)}">\u2715</button></div>
+      ${gal === g.id ? galleryHtml(g.icon) : ""}
+      <div class="lay-list sub" data-list="${esc(g.id)}">${g.items.map((id, j) => leafRow(id, j, g.id)).join("") || '<p class="small muted lay-empty">Empty: use a row\u2019s group box to put things in here.</p>'}</div></div>`;
+    const galleryHtml = (cur) => `<div class="lay-gal">${ICON_GALLERY.map(([cat, icons]) => `<div class="cat">${esc(cat)}</div><div class="lay-gal-g">${icons.map((ic) => `<button type="button" data-icon="${esc(ic)}" aria-pressed="${ic === cur}">${esc(ic)}</button>`).join("")}</div>`).join("")}
+      <label class="small">Or type or paste any emoji <input data-icon-own maxlength="4" style="width:70px"></label></div>`;
+    const ns = () => notShown(work[tab], tab);
+    const draw = (body) => {
+      const items = work[tab];
+      body.innerHTML = `<div class="seg ap-seg">${[["bar", "Numbers bar"], ["side", "Stats column"]].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>
+      <p class="small muted">${tab === "bar" ? "The row of numbers under your name. A group shows as one button that drops down; so does a pinned Stats column card." : "The cards in the Stats column (the left column on a wide screen). A group is one card you can fold."} Drag \u283F or use \u2191 \u2193. Saved with this character. You can also long-press the bar or a card\u2019s heading to come here.</p>
+      <div class="lay-list" data-list="">${items.map((x, i) => isGroup(x) ? groupRow(x, i) : leafRow(x, i, "")).join("")}</div>
+      <div class="row wrap lay-acts"><button type="button" class="sm" data-newgroup>+ New group</button>
+        ${tab === "bar" ? '<button type="button" class="sm" data-quick="rest">\u26FA Group the rests</button>' : '<button type="button" class="sm" data-quick="ss">\u{1F3B2} Group saves and skills</button>'}</div>
+      ${ns().length ? `<div class="cat">${tab === "bar" ? "Add or pin to the bar" : "Hidden"}</div><div class="row wrap lay-add">${ns().map((id) => `<button type="button" class="sm" data-add="${esc(id)}">${id.startsWith("card:") ? "\u{1F4CC} " : "+ "}${esc(labelOf(id))}</button>`).join("")}</div>` : ""}
+      <div class="row" style="margin-top:12px"><button type="button" class="sm danger" data-reset>Reset ${tab === "bar" ? "the bar" : "the Stats column"} to default</button></div>`;
+    };
+    const listOf = (gid) => gid ? work[tab].find((g) => isGroup(g) && g.id === gid).items : work[tab];
+    const swap = (gid, i, d) => {
+      const a = listOf(gid);
+      const j = i + d;
+      if (j < 0 || j >= a.length) return;
+      [a[i], a[j]] = [a[j], a[i]];
+    };
+    const v = await ask("Customise layout", "", [{ label: "Cancel", value: null }, { label: "Save", value: "ok", kind: "primary" }], {
+      onOpen: (body) => {
+        draw(body);
+        body.addEventListener("click", (e) => {
+          const t = e.target.closest("button");
+          if (!t) return;
+          const d = t.dataset;
+          if (d.tab) {
+            tab = d.tab;
+            gal = null;
+          } else if (d.up || d.down) {
+            const [gid, i] = (d.up || d.down).split("|");
+            swap(gid, +i, d.up ? -1 : 1);
+          } else if (d.hide) work[tab] = work[tab].map((x) => isGroup(x) ? { ...x, items: x.items.filter((y) => y !== d.hide) } : x).filter((x) => x !== d.hide);
+          else if (d.add) work[tab] = [...work[tab], d.add];
+          else if (d.ungroup) work[tab] = ungroup(work[tab], d.ungroup);
+          else if (d.newgroup !== void 0) {
+            work[tab] = [...work[tab], { id: "g" + Date.now().toString(36), name: "Group", icon: "\u{1F4C1}", items: [] }];
+            gal = null;
+          } else if (d.quick === "rest") work[tab] = groupTogether(work[tab], ["sr", "lr"], "Rest", "\u26FA");
+          else if (d.quick === "ss") work[tab] = groupTogether(work[tab], ["saves", "skills"], "Saves & Skills", "\u{1F3B2}");
+          else if (d.gal) gal = gal === d.gal ? null : d.gal;
+          else if (d.icon) {
+            const g = work[tab].find((x) => isGroup(x) && x.id === gal);
+            if (g) g.icon = d.icon;
+            gal = null;
+          } else if (d.reset !== void 0) {
+            work[tab] = layoutOf({}, tab).items;
+            reset[tab] = true;
+            gal = null;
+          } else return;
+          if (d.reset === void 0) reset[tab] = false;
+          draw(body);
+        });
+        body.addEventListener("input", (e) => {
+          const n2 = e.target.dataset.gname;
+          if (n2) {
+            const g = work[tab].find((x) => isGroup(x) && x.id === n2);
+            if (g) g.name = e.target.value || "Group";
+            reset[tab] = false;
+          }
+          if (e.target.matches("[data-icon-own]") && e.target.value.trim()) {
+            const g = work[tab].find((x) => isGroup(x) && x.id === gal);
+            if (g) g.icon = e.target.value.trim();
+          }
+        });
+        body.addEventListener("change", (e) => {
+          if (e.target.matches("[data-icon-own]")) {
+            gal = null;
+            return draw(body);
+          }
+          const id = e.target.dataset.move;
+          if (!id) return;
+          work[tab] = moveTo(work[tab], id, e.target.value || null);
+          reset[tab] = false;
+          draw(body);
+        });
+        body.addEventListener("pointerdown", (e) => {
+          const h = e.target.closest(".lay-h");
+          if (!h) return;
+          const row = h.closest(".lay-grp, .lay-row"), item = row.classList.contains("g") ? row.parentElement : row, list = item.parentElement;
+          e.preventDefault();
+          item.classList.add("dragging");
+          const move = (ev) => {
+            const sibs = [...list.children].filter((x) => x !== item && x.dataset.i != null);
+            const after = sibs.find((x) => {
+              const r = x.getBoundingClientRect();
+              return ev.clientY < r.top + r.height / 2;
+            });
+            if (after) list.insertBefore(item, after);
+            else list.appendChild(item);
+          };
+          const up = () => {
+            document.removeEventListener("pointermove", move);
+            document.removeEventListener("pointerup", up);
+            document.removeEventListener("pointercancel", up);
+            item.classList.remove("dragging");
+            const a = listOf(list.dataset.list), order = [...list.children].filter((x) => x.dataset.i != null).map((x) => a[+x.dataset.i]);
+            a.splice(0, a.length, ...order);
+            reset[tab] = false;
+            draw(body);
+          };
+          document.addEventListener("pointermove", move);
+          document.addEventListener("pointerup", up);
+          document.addEventListener("pointercancel", up);
+        });
+      }
+    });
+    if (v !== "ok") return;
+    let next = CL();
+    for (const k of ["bar", "side"]) {
+      const same2 = JSON.stringify(work[k]) === JSON.stringify(layoutOf(CL(), k).items);
+      if (reset[k]) next = resetLayout(next, k);
+      else if (!same2) next = setLayout(next, k, work[k]);
+    }
+    if (next !== CL()) {
+      state.barOpen = null;
+      await apply({ character: next, events: [] });
+      toast("Layout saved for this character.", "ok");
+    }
   }
   async function hpPadDialog() {
     const c = CL(), hp = currentHp(c, D), temp = +c.play?.temp || 0;
@@ -12733,6 +13112,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply({ character: next, events: [] });
   }
   function statsHtml() {
+    const map = sideCardMap();
+    return layoutOf(CL(), "side").items.map((x) => {
+      if (!isGroup(x)) return map[x] || "";
+      const inner = x.items.map((id) => map[id] || "").join("");
+      return inner ? `<div class="card sgrp" data-sg="${esc(x.id)}"><h3><span class="sg-ic" aria-hidden="true">${esc(x.icon)}</span><span class="grow">${esc(x.name)}</span></h3><div class="sg-body">${inner}</div></div>` : "";
+    }).join("");
+  }
+  function sideCardMap() {
     const c = state.char;
     const locked = !!c.locked;
     const own = c.adMarks || {}, auto = D.autoAd || {};
@@ -12768,7 +13155,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(", "))}</dd>` : ""}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(", "))}</dd>` : ""}
     </dl></div>`;
     const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[["Perception", pv.Perception], ["Investigation", pv.Investigation], ["Insight", pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join("")}</div></div>`;
-    return deathSavesHtml() + quickStatsHtml() + defencesCardHtml(DF) + spiritsCardHtml() + slotsQsHtml() + abil + savesAll + skills + passives + logCardHtml() + other;
+    return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills, passives, log: logCardHtml(), other };
   }
   function castingShown() {
     const cls = D.casting.filter((x) => x.type !== "other");
@@ -14018,6 +14405,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "sDym":
         state.sq = el.dataset.q;
         return redrawSearch();
+      case "layoutEdit":
+        closeBarDrop();
+        return layoutDialog(el.dataset.where || "bar");
+      case "barDrop":
+        state.barOpen = state.barOpen === el.dataset.k ? null : el.dataset.k;
+        {
+          const vt = $("#vitals");
+          if (vt) vt.innerHTML = vitalsHtml();
+        }
+        return renderBarDrop();
       case "topMin":
         return setTopMin(!document.body.classList.contains("top-min"));
       case "wpAuto":
@@ -14745,6 +15142,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <button type="button" data-m="new">New character</button>
     <button type="button" data-m="sources" ${state.char && state.lib ? "" : "disabled"}>Books this character can use <span class="muted small">(${state.char?.allowedSources ? `${state.char.allowedSources.length} chosen${state.char.sourcesLock || state.char.sourcesLocked ? ", locked" : ""}` : "all"})</span></button>
     <button type="button" data-m="bookTags" ${state.lib ? "" : "disabled"}>Books and their tags <span class="muted small">(PHB, DMG\u2026 what each tag means${state.dm ? "; set friendly tags" : ""})</span></button>
+    <button type="button" data-m="layout" ${state.char ? "" : "disabled"}>Customise layout <span class="muted small">(numbers bar and Stats column: order, groups, icons, pins)</span></button>
     <button type="button" data-m="topbar">Top bar: choose what shows</button>
     <button type="button" data-m="abilities" ${state.char ? "" : "disabled"}>Edit ability scores${state.char?.locked ? ' <span class="muted small">(locked)</span>' : ""}</button>
     ${state.dm ? `<div class="cat">DM</div>
@@ -14797,6 +15195,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     );
     if (v === "characters") return openCharacters();
     if (v === "topbar") return topBarDialog();
+    if (v === "layout") return layoutDialog();
     if (v === "partyOpen") return setPartyOpen(true);
     if (v === "lockStats") return toggleLock();
     if (v === "delete") return deletePickDialog();
@@ -18743,6 +19142,54 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await relinkAll();
     applyTopBar();
     document.addEventListener("click", onClick);
+    document.addEventListener("click", (ev) => {
+      if (state.barOpen && !ev.target.closest('#barDrop, [data-act="barDrop"], #dlg')) closeBarDrop();
+    }, true);
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && state.barOpen && !$("#dlg")?.open) closeBarDrop();
+    });
+    addEventListener("resize", () => placeBarDrop());
+    addEventListener("scroll", () => placeBarDrop(), { passive: true });
+    {
+      let timer = null, startXY = null, fired = 0;
+      const zone = (t) => t.closest("#vitals") ? "bar" : t.closest("#main .c-stats .card > h3, #main .c-stats .sgrp > h3") ? "side" : null;
+      const cancel = () => {
+        clearTimeout(timer);
+        timer = null;
+      };
+      document.addEventListener("pointerdown", (e) => {
+        const z = zone(e.target);
+        if (!z || e.button > 0) return;
+        startXY = [e.clientX, e.clientY];
+        timer = setTimeout(() => {
+          timer = null;
+          fired = Date.now();
+          navigator.vibrate?.(15);
+          layoutDialog(z);
+        }, 600);
+      });
+      document.addEventListener("pointermove", (e) => {
+        if (timer && startXY && Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) cancel();
+      });
+      document.addEventListener("pointerup", cancel);
+      document.addEventListener("pointercancel", cancel);
+      document.addEventListener("click", (e) => {
+        if (Date.now() - fired < 700 && zone(e.target)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+      document.addEventListener("contextmenu", (e) => {
+        const z = zone(e.target);
+        if (!z) return;
+        e.preventDefault();
+        if (Date.now() - fired > 700) {
+          fired = Date.now();
+          cancel();
+          layoutDialog(z);
+        }
+      });
+    }
     document.addEventListener("keydown", (e) => {
       if ((e.key === "Enter" || e.key === " ") && e.target.id === "syncDot") {
         e.preventDefault();
@@ -18979,7 +19426,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 80;
+  var BUILD = 81;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

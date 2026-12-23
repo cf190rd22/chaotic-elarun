@@ -324,7 +324,9 @@ let D = null;   // the derived sheet for the current character
 /* Layout as the old sheet: Stats on the left, Features / Actions / Spells / Items / SB / Notes in the
    middle, Trackers on the right. Phones get the same bar at the bottom with Stats and Trackers as tabs. */
 const TABS = [['stats', 'Stats', '⊞'], ['trackers', 'Trackers', '⊛'], ['features', 'Features', '⬡'], ['actions', 'Actions', '⚔\uFE0E'], ['spells', 'Spells', '✧'], ['items', 'Items', '◈'], ['sb', 'SB', '⊡'], ['notes', 'Notes', '≡']];
-const TAB_SHORT = { trackers: 'Track', features: 'Feats' };   // phone labels, so the bar doesn't run together
+const TAB_SHORT = { trackers: 'Track' };   // "Feats" would mislead: feats are a different thing in D&D
+// Plain icons for the tab bar, so each page is recognisable at a glance.
+const TAB_ICONS = { stats: 'fa:chart-simple', trackers: 'fa:list-check', features: 'fa:book-open', actions: 'fa:khanda', spells: 'fa:wand-magic-sparkles', items: 'fa:box-open', sb: 'fa:paw', notes: 'fa:feather' };   // phone labels, so the bar doesn't run together
 const TAB_ALIAS = { play: 'features', gear: 'items', companions: 'sb' };
 const isWide = () => matchMedia('(min-width: 760px)').matches, isWider = () => matchMedia('(min-width: 1180px)').matches;
 function normTab() {
@@ -404,7 +406,7 @@ function render() {
   const kept = [...document.querySelectorAll('#main > .col')].map((x) => [x.classList[1], x.scrollTop, [...x.querySelectorAll('.ar-scroll, .sp-group')].map((h) => h.scrollLeft)]);
   const sameTab = state.lastTab === tab; state.lastTab = tab;
   $('#main').innerHTML = `
-    <section class="col c-stats ${tab === 'stats' ? 'on' : ''}">${!isWider() ? importBarHtml() : ''}${statsHtml()}<div class="split" data-split="stats" title="Drag to resize · double-click to reset"></div></section>
+    <section class="col c-stats ${tab === 'stats' ? 'on' : ''}">${statsHtml()}<div class="split" data-split="stats" title="Drag to resize · double-click to reset"></div></section>
     <section class="col c-main ${tab !== 'stats' ? 'on' : ''}">${bannersHtml()}${centre ? centre() : ''}</section>
     <section class="col c-trackers">${isWider() ? `<div class="split" data-split="trk" title="Drag to resize · double-click to reset"></div>${sideOn() ? '<div id="sideSlot"></div>' : ''}${trackersHtml()}` : ''}</section>`;
   document.body.dataset.tab = tab;
@@ -1013,7 +1015,7 @@ function renderHeader() {
   const pf = $('#pfSlot'); if (pf) pf.innerHTML = c.portrait
     ? `<button type="button" class="pf" data-act="portrait" title="Portrait: tap to change or remove" aria-label="Portrait"><img src="${esc(c.portrait)}" alt=""></button>`
     : `<label class="pf pf-add" title="Add a portrait (a square crop of any photo)" aria-label="Add a portrait"><span aria-hidden="true">＋</span><input type="file" accept="image/*" data-pf hidden></label>`;
-  updateSyncDot();
+  updateSyncDot(); updateImportBadge();
   const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); }
   renderBarDrop();
   const lk = $('#lockBtn'); if (lk) { lk.hidden = false; lk.setAttribute('aria-pressed', String(!!c.locked)); lk.textContent = c.locked ? '🔒' : '🔓'; lk.title = c.locked ? 'Stats locked: tap to unlock' : 'Lock stats (abilities, skills) between levels'; }
@@ -1066,8 +1068,8 @@ function vitalsHtml() {
       ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(', ')}): save DC ${g.dc}, attack ${sign(g.attack)}`).join('\n'))}"><b class="num">${dcGroups().map((g, gi) => `<span class="dcl${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</b><i>DC</i></div>`
       : cell(dc.dc, 'DC', '', ' dc')) : '',
     insp: () => on('insp') && cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
-    sr: () => on('sr') && cell('<span class="ri" aria-hidden="true">⌛</span>SR', 'Rest', 'data-act="shortRest" aria-label="Short rest"', ' rest sr'),
-    lr: () => on('lr') && cell('<span class="ri" aria-hidden="true">☾</span>LR', 'Rest', 'data-act="longRest" aria-label="Long rest"', ' rest lr'),
+    sr: () => on('sr') && cell(`<span class="ri" aria-hidden="true">${ico('fa:hourglass-half')}</span>SR`, 'Rest', 'data-act="shortRest" aria-label="Short rest" title="Short rest (1 hour): spend hit dice to heal; short-rest uses come back"', ' rest sr'),
+    lr: () => on('lr') && cell(`<span class="ri" aria-hidden="true">${ico('fa:moon')}</span>LR`, 'Rest', 'data-act="longRest" aria-label="Long rest" title="Long rest (8 hours): HP, all spell slots, all hit dice and every use come back"', ' rest lr'),
     battle: () => on('battle') && (inBattle()
       ? cell(`⚔<small>R${p.battle.round || 1}</small>`, 'Battle', `data-act="dockMin" aria-label="Battle, round ${p.battle.round || 1}: show or hide the battle bar"`, ' battle on')
       : cell('⚔', 'Battle', 'data-act="startBattle" aria-label="Start a battle"', ' battle')),
@@ -1312,7 +1314,7 @@ function renderTabs() {
   const colBtn = (k) => (k === 'stats' && isWide()) || (k === 'trackers' && isWider());
   $('#tabs').innerHTML = TABS.filter(([k]) => !(k === 'spells' && noSpells)).map(([k, l, i]) => colBtn(k)
     ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${i}</span>${l}</button>`
-    : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === 'features' && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ''}</button>`).join('');
+    : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${TAB_ICONS[k] ? ico(TAB_ICONS[k]) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === 'features' && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ''}</button>`).join('');
 }
 /** Columns hidden on a wide screen (kept on this device). */
 function hiddenCols() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.hideCols') || '[]')); } catch { return new Set(); } }
@@ -1331,14 +1333,22 @@ function toggleColumn(k) {
 /* ----- banners over the middle column ----- */
 /* ----- Import check: one place to match, check and tick off what came in (an import, or a library update) ----- */
 /** The bar on every page while anything is left: how many to match, to check and to tick off. */
-function importBarHtml() {
-  const c = state.char; if (!c || !state.lib) return '';
-  const k = MT.checkCounts(c, LB());
-  // A character never imported: its own items are matched from the Items tab, not nagged about everywhere.
-  const match = c.importCheck ? k.match : 0;
-  const parts = [k.confirm && `<b>${k.confirm}</b> to check`, match && `<b>${match}</b> to match`, k.notes && `<b>${k.notes}</b> note${k.notes === 1 ? '' : 's'}`].filter(Boolean);
-  if (!parts.length) return '';
-  return `<button class="banner warn ic-bar" data-act="importCheck">⚠ <b>Import check</b>: ${parts.join(' · ')} <u>Open</u></button>`;
+/** What's left of an import check: { parts: ['2 to check', …], total } (none: total 0). */
+function importCheckLeft() {
+  const c = state.char; if (!c || !state.lib) return { parts: [], total: 0 };
+  const k = MT.checkCounts(c, LB()), match = c.importCheck ? k.match : 0;
+  const parts = [k.confirm && `${k.confirm} to check`, match && `${match} to match`, k.notes && `${k.notes} note${k.notes === 1 ? '' : 's'}`].filter(Boolean);
+  return { parts, total: k.confirm + match + k.notes };
+}
+/** The import check as a small badge by the name (not a banner on every page): tap it to open the check. */
+function updateImportBadge() {
+  const b = $('#icBadge'); if (!b) return;
+  const { parts, total } = importCheckLeft();
+  b.hidden = !total;
+  if (!total) return;
+  b.innerHTML = `${ico('fa:list-check')}<span class="num">${total}</span>`;
+  b.title = `Import check: ${parts.join(' · ')}. Tap to open.`;
+  b.setAttribute('aria-label', b.title);
 }
 /** The Import check: 1 not in your database (search, match, or keep as your own), 2 matched by the sheet (right or
     wrong), 3 notes to tick off. Every change is saved at once; what is sorted leaves its list. */
@@ -1440,7 +1450,7 @@ function bannersHtml() {
   // What's missing from the database matters on Features (where those features would show), not on every page.
   // Death saves: the Stats column has them on top; this is for the pages where that column isn't showing.
   const ds = !isWider() || hiddenCols().has('stats') ? deathSavesHtml() : '';
-  return importBarHtml() + ds + (state.tab === 'features' ? pendingCardHtml() + missing : pendingBarHtml()) + hpCheck;
+  return ds + (state.tab === 'features' ? pendingCardHtml() + missing : pendingBarHtml()) + hpCheck;
 }
 /** How many choices are waiting (grouped as the Choices card shows them). */
 function pendingCount() {
@@ -1476,8 +1486,8 @@ function quickStatsHtml() {
       ${dcMulti() ? `<div class="qc dc-multi" title="${esc(dcGroups().map((g) => `${g.abil}: ${g.cls.join(', ')}`).join('\n'))}"><span class="l">Save DC</span>${dcGroups().map((g, gi) => `<span class="v num acc${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</div>`
         : `<div class="qc"><span class="l">Save DC</span><span class="v num acc">${dc ? dc.dc : '–'}</span></div>`}
       <button class="qc${p.initAdv ? ' adv' : ''}" data-act="rollInit"><span class="l">${p.initAdv ? 'Initiative (Adv)' : 'Initiative'}</span><span class="v num teal">${sign(D.initiative)}</span></button>
-      <button class="qc sr" data-act="shortRest"><span class="v">⌛</span><span class="l">SR</span></button>
-      <button class="qc lr" data-act="longRest"><span class="v">☾</span><span class="l">LR</span></button>
+      <button class="qc sr" data-act="shortRest" title="Short rest (1 hour): spend hit dice to heal; short-rest uses come back"><span class="v">${ico('fa:hourglass-half')}</span><span class="l">Short rest</span></button>
+      <button class="qc lr" data-act="longRest" title="Long rest (8 hours): HP, all spell slots, all hit dice and every use come back"><span class="v">${ico('fa:moon')}</span><span class="l">Long rest</span></button>
     </div>
     <div class="qs2 qsn" style="--qn:${2 + (classDieHtml().match(/class="qc"/g) || []).length}"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign(D.pb)}</span></div><button class="qc" data-act="attacksSet" title="Attacks per Attack action (Extra Attack). Tap to change."><span class="l">Attacks</span><span class="v num">${D.attacksPerAction}</span></button>${classDieHtml()}</div>
     <div class="qs-btns">
@@ -1819,15 +1829,14 @@ function trackersHtml() {
   const known = new Set(catList.map((x) => String(x.id)));
   const active = D.trackers.filter((t) => t.active);
   const inCat = (id) => active.filter((t) => (id === '' ? !known.has(String(t.category ?? '')) : String(t.category ?? '') === id));
-  const badge = (r) => { const k = String(r || '').toLowerCase(); return k.startsWith('short') ? '<span class="rb sr">SR</span>' : k === 'long' ? '<span class="rb lr">LR</span>' : k === 'dawn' ? '<span class="rb lr">Dawn</span>' : r ? `<span class="rb">${esc(resetLabel(r))}</span>` : '<span class="rb">Manual</span>'; };
   const trackerRow = (t) => {
     const ctl = t.type === 'pool' || t.max > 12
       ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>`
-      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}" aria-label="${esc(t.label)} ${k + 1}${k < t.used ? ' used' : ''}"></button>`).join('')}</span><span class="tk-c num">${t.used}/${t.max}</span>`;
+      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k < t.used}" aria-label="${esc(trackerName(t.label))} ${k + 1}${k < t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num">${t.left}/${t.max} left</span>`;
     const out = t.left === 0 && t.max > 0;
     const ctlOpen = state.tkCtl === t.key;
     const catOpts = [['', 'Other'], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n]) => `<option value="${esc(id)}" ${String(t.category ?? '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
-    return `<div class="tk${out ? ' out' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><span class="tk-n">${esc(t.label)}</span><span class="tk-tags">${t.levelFrom || t.maxFormula ? '<span class="tk-lvl" title="Goes up with level">Lvl</span>' : ''}${badge(t.reset)}<button class="rb det" data-act="tInfo" data-key="${esc(t.key)}" aria-label="Details of ${esc(t.label)}">◆ Details</button></span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
+    return `<div class="tk${out ? ' out' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(trackerName(t.label))}">${esc(trackerName(t.label))}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ''}${resetChip(t.reset)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
       <div class="tk-b">${ctl}${out ? '<span class="tk-out small">✓ All used</span>' : ''}</div>
       ${ctlOpen ? `<div class="tk-ctl"><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="-1">▲ Up</button><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="1">▼ Down</button><select class="sm" data-act="tkCat" data-key="${esc(t.key)}" aria-label="Category">${catOpts}</select><button class="sm" data-act="tEdit" data-key="${esc(t.key)}">✎ Edit</button><button class="sm danger" data-act="tkDel" data-key="${esc(t.key)}">✕ Delete</button></div>` : ''}</div>`;
   };
@@ -1975,7 +1984,9 @@ function actionsHtml() {
   const casting = castCardHtml();
   const quickList = sortActs(rows.filter((r) => r.quick && !r.hidden));
   const qOpen = state.folds?.qref ?? true;
-  const quick = `<details class="card act-qr" data-fold="qref"${qOpen ? ' open' : ''}><summary><span class="grow">▸ Quick ref · ${plural(quickList.length, 'item')}</span><span class="muted">${qOpen ? '▾' : '▸'}</span></summary>${quickList.length ? `<div class="qr-grid">${quickList.map((r) => `<button class="qr t-${kindOf(r)}" data-act="aInfo" data-key="${esc(r.key)}"><span class="qk">${esc(r.kind === 'spell' ? 'Spell' : r.tag)}</span><span class="qn">${esc(r.name)}</span>${r.tracker ? `<span class="qu num">${r.tracker.left}/${r.tracker.max}</span>` : ''}<i class="qdot${r.tracker && !r.tracker.left ? ' out' : ''}"></i></button>`).join('')}</div>` : '<p class="small muted qr-empty">Tap the <i class="qdot-i"></i> dot on any row below to pin it here.</p>'}</details>`;
+  // Nothing pinned: no empty box, just a one-line tip until it's dismissed.
+  const quick = !quickList.length ? (lsGet('qrTipSeen', false) ? '' : `<div class="qr-tip small muted"><span>${ico('fa:thumbtack')} Tap the <i class="qdot-i"></i> dot on any row to pin it to a <b>Quick ref</b> box here.</span><button type="button" class="icon" data-act="qrTip" aria-label="Got it">${ico('fa:xmark')}</button></div>`)
+    : `<details class="card act-qr" data-fold="qref"${qOpen ? ' open' : ''}><summary><span class="grow">▸ Quick ref · ${plural(quickList.length, 'item')}</span><span class="muted">${qOpen ? '▾' : '▸'}</span></summary>${quickList.length ? `<div class="qr-grid">${quickList.map((r) => `<button class="qr t-${kindOf(r)}" data-act="aInfo" data-key="${esc(r.key)}"><span class="qk">${esc(r.kind === 'spell' ? 'Spell' : r.tag)}</span><span class="qn">${esc(r.name)}</span>${r.tracker ? `<span class="qu num">${r.tracker.left}/${r.tracker.max}</span>` : ''}<i class="qdot${r.tracker && !r.tracker.left ? ' out' : ''}"></i></button>`).join('')}</div>` : '<p class="small muted qr-empty">Tap the <i class="qdot-i"></i> dot on any row below to pin it here.</p>'}</details>`;
   const modes = rows.filter((r) => r.mode && !r.hidden);
   const mOpen = state.folds?.modes ?? true;
   const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ''}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ''}</button>`).join('')}</div></details>` : '';
@@ -2316,6 +2327,22 @@ async function actionAdd() {
   if (!val('aaName')) return;
   return apply(A.addCustom(CL(), { name: val('aaName'), group: val('aaGroup'), range: val('aaRange'), hit: val('aaHit'), effect: val('aaEff'), notes: val('aaNotes') }));
 }
+/** When something comes back, as one label used everywhere: words, a flat icon and its own colour, with a plain
+ *  explanation on hover. Short rest teal (hourglass), Long rest purple (moon), Dawn amber (sun). */
+const RESETS = {
+  short: ['sr', 'fa:hourglass-half', 'Short rest', 'Comes back when you finish a Short or Long Rest.'],
+  short1: ['sr', 'fa:hourglass-half', 'Short rest: 1', 'One comes back when you finish a Short Rest; all come back on a Long Rest.'],
+  long: ['lr', 'fa:moon', 'Long rest', 'Comes back only when you finish a Long Rest.'],
+  dawn: ['dawn', 'fa:sun', 'Dawn', 'Comes back each day at dawn (for a magic item, often a die roll or a set number).'],
+  turn: ['turn', 'fa:rotate', 'Per turn', 'Comes back at the start of each of your turns.'],
+};
+function resetChip(r) {
+  const k = String(r || '').toLowerCase(), x = RESETS[k] || (k.startsWith('short') ? RESETS.short : null);
+  if (x) return `<span class="rb ${x[0]}" title="${esc(x[3])}">${ico(x[1])}<span>${esc(x[2])}</span></span>`;
+  return r ? `<span class="rb" title="Comes back: ${esc(String(r))}">${esc(String(r))}</span>` : '<span class="rb" title="Doesn\'t come back by itself: set it yourself.">Manual</span>';
+}
+const levelChip = () => `<span class="rb lvl" title="The number goes up as you gain levels.">${ico('fa:arrow-trend-up')}<span>By level</span></span>`;
+const trackerName = (label) => String(label || '').replace(/\s*:\s*charges$/i, '');
 const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short rest', long: 'long rest', dawn: 'dawn' }[String(r).toLowerCase()] || String(r));
 
 /* ----- stats column ----- */
@@ -2424,18 +2451,19 @@ function castingHeaderHtml(pin) {
   if (!all.length) return '';
   const gs = dcGroups();
   if (gs.length > 1) {
-    return `<div class="cast-multi"><span class="l">Casting</span><span class="l">Save DC</span><span class="l">Atk</span><span class="l">Mod</span><button class="icon cast-pin" data-act="castPin" aria-pressed="${!!pin}" title="${pin ? 'Unpin: let this scroll away' : 'Pin to the top while you scroll'}">📌</button>
+    return `<div class="cast-multi"><span class="l">Casting</span><span class="l">Save DC</span><span class="l">Atk</span><span class="l">Mod</span><button class="icon cast-pin" data-act="castPin" aria-pressed="${!!pin}" title="${pin ? 'Unpin: let this scroll away' : 'Pin to the top while you scroll'}" aria-label="${pin ? 'Unpin' : 'Pin'}">${ico('fa:thumbtack')}</button>
       ${gs.map((g, gi) => `<span class="cm-who${gi ? ` dcg-${Math.min(gi, 3)}` : ''}"><b>${esc(g.abil)}</b> <span class="muted">${esc(g.cls.join(', '))}</span></span><span class="box acc num${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}</span><button class="box teal num${gi ? ` dcg-${Math.min(gi, 3)}` : ''}" data-act="spellAtk" data-v="${g.attack}" data-cls="${esc(g.first.cls)}" title="Roll a ${esc(g.abil)} spell attack">${sign(g.attack)}</button><span class="box num">${sign(D.mods[g.first.ability] ?? 0)}</span><span></span>`).join('')}</div>`;
   }
   const x = all.find((k) => k.cls === state.castCls) || all[0];
   const sel = all.length > 1
     ? `<select data-act="castCls" aria-label="Spellcasting class">${all.map((k) => `<option value="${esc(k.cls)}" ${k === x ? 'selected' : ''}>${esc(k.ability || '?')} · ${esc(k.cls)}</option>`).join('')}</select>`
     : `<span class="v small">${esc(x.ability || '?')}</span>`;
-  return `<div class="cast-head"><div class="ch"><span class="l">Casting</span>${sel}</div>
-    <div class="ch"><span class="l">Save DC</span><span class="box acc num">${x.dc}</span><span class="lo">8+mod+prof</span></div>
-    <button class="ch" data-act="spellAtk" data-v="${x.attack}" data-cls="${esc(x.cls)}" title="Roll a spell attack"><span class="l">Atk</span><span class="box teal num">${sign(x.attack)}</span><span class="lo">mod+prof</span></button>
-    <div class="ch"><span class="l">Mod</span><span class="box num">${sign(D.mods[x.ability] ?? 0)}</span></div>
-    <button class="icon cast-pin" data-act="castPin" aria-pressed="${!!pin}" title="${pin ? 'Unpin: let this scroll away' : 'Pin to the top while you scroll'}">📌</button></div>`;
+  // One slim line: ability · Save DC · Attack (tap to roll) · Mod. How each is worked out is on hover / long-press.
+  return `<div class="cast-head slim"><span class="ch-ab">${sel}</span>
+    <span class="ch" title="Spell save DC: 8 + ${esc(x.ability || 'ability')} modifier + Proficiency Bonus"><span class="l">Save DC</span><span class="box acc num">${x.dc}</span></span>
+    <button class="ch" data-act="spellAtk" data-v="${x.attack}" data-cls="${esc(x.cls)}" title="Roll a spell attack: ${esc(x.ability || 'ability')} modifier + Proficiency Bonus"><span class="l">Attack</span><span class="box teal num">${sign(x.attack)}</span></button>
+    <span class="ch" title="${esc(x.ability || 'Spellcasting ability')} modifier"><span class="l">Mod</span><span class="box num">${sign(D.mods[x.ability] ?? 0)}</span></span>
+    <button class="icon cast-pin" data-act="castPin" aria-pressed="${!!pin}" title="${pin ? 'Unpin: let this scroll away' : 'Pin to the top while you scroll'}" aria-label="${pin ? 'Unpin' : 'Pin'}">${ico('fa:thumbtack')}</button></div>`;
 }
 
 /* ----- spells, as the old sheet's table: LV · NAME · A/BA/R · RANGE/AREA · HIT/DC, grouped by level with the
@@ -2487,6 +2515,8 @@ function spellsHtml() {
     const used = n - left.regular[lvl - 1];
     return `<span class="pips sp-slots">${Array.from({ length: n }, (_, k) => `<button class="pip sq" data-act="slot" data-level="${lvl}" data-i="${k}" aria-pressed="${k < used}" aria-label="Level ${lvl} slot ${k + 1}"></button>`).join('')}</span>`;
   };
+  // One class: "Bard" under every Bard spell says nothing; other sources (species, feats, items) still show.
+  const soleClass = D.classes.length === 1 ? D.classes[0].cls : null;
   const row = (s) => {
     const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
     const slots = castsWithSlots(c, D, s);
@@ -2508,7 +2538,7 @@ function spellsHtml() {
     const fromItem = !slots && s.level > 0;
     return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}" data-name="${esc(fold(s.name))}"><summary>
       <button class="lv${use ? ' one' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button>
-      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${srcTag(e.source)}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">⇄ swap</button>` : ''}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : esc(s.from || '')}</span></span>
+      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${srcTag(e.source)}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">⇄ swap</button>` : ''}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : soleClass && s.from === soleClass ? '' : esc(s.from || '')}</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
       <span class="rng">${esc(range || '—')}${areaHtml(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
@@ -3169,6 +3199,7 @@ async function onClick(ev) {
     case 'partyAddLib': { const e = LB().byId(el.dataset.id); if (e) await addToParty(e.name, e); return; }
     case 'sDym': state.sq = el.dataset.q; return redrawSearch();
     case 'layoutEdit': closeBarDrop(); return layoutDialog(el.dataset.where || 'bar');
+    case 'qrTip': lsSet('qrTipSeen', true); return render();
     case 'barDrop': state.barOpen = state.barOpen === el.dataset.k ? null : el.dataset.k; { const vt = $('#vitals'); if (vt) vt.innerHTML = vitalsHtml(); } return renderBarDrop();
     case 'topMin': return setTopMin(!document.body.classList.contains('top-min'));
     case 'wpAuto': return apply(I.updateItem(CL(), LB(), el.dataset.id, { proficient: null, mastery: null }));
@@ -3490,6 +3521,8 @@ async function hpAdjustDialog() {
 
 /** What a short rest would bring back, worked out on a copy before you take it. */
 const srPreview = () => { try { const ch = (P.shortRest(CL(), LB(), { endConcentration: false }).events.find((e) => e.type === 'rest') || {}).changes || []; return `<p class="small"><b>Comes back:</b> ${ch.length ? ch.map(esc).join(' · ') : '<span class="muted">nothing (no short-rest uses spent)</span>'}</p>`; } catch { return ''; } };
+/** What a Long rest would bring back, worked out by the rest itself on a copy (nothing is changed). */
+const lrPreview = () => { try { const ev = P.longRest(CL(), LB(), { endConcentration: false }).events[0] || {}; if (ev.type === 'blocked') return `<p class="small warn-t"><b>No benefit:</b> ${esc(ev.reason)}.</p>`; const ch = (ev.changes || []); return `<div class="rest-pv lr">${ico('fa:moon')}<div><b>Comes back:</b> ${ch.length ? ch.map((x) => esc(x.replace(/:\s*charges back to/i, ' back to'))).join(' · ') : '<span class="muted">nothing: you are already rested</span>'}</div></div>`; } catch { return ''; } };
 const restRemHtml = (kind) => { const rs = RM.remindersAt(CL(), LB(), kind); return rs.length ? `<div class="rem-rest"><b>🔔 Reminders</b><ul>${rs.map((r) => `<li>${r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</li>`).join('')}</ul></div>` : ''; };
 const restNotesField = (kind) => `<details class="qs-fold"${(CL().restNotes || {})[kind] ? ' open' : ''}><summary><span class="grow">${kind === 'short' ? 'Short' : 'Long'} rest notes</span></summary><textarea data-act="notes" data-field="${kind}" rows="3" aria-label="${kind === 'short' ? 'Short' : 'Long'} rest notes" placeholder="Reminders shown when you finish this rest">${esc((CL().restNotes || {})[kind] || '')}</textarea></details>`;
 async function shortRestDialog() {
@@ -3539,7 +3572,7 @@ function heldRestHtml() {
 async function longRestDialog() {
   const conc = CL().play?.concentration;
   const land = needsLand(CL(), LB()) ? `<label>Circle of the Land: land for today's Circle Spells <select id="lrLand">${LAND_TYPES.map((t) => `<option value="${t}" ${CL().play?.landType === t ? 'selected' : ''}>${cap1(t)}</option>`).join('')}</select></label>` : '';
-  const v = await ask('Long rest', `<p>Restore HP, spell slots, hit dice and long-rest trackers; remove one level of Exhaustion.</p>${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ''}${land}${heldRestHtml()}${restRemHtml('long')}${restNotesField('long')}`,
+  const v = await ask('Long rest', `<p class="small muted">${ico('fa:moon')} A Long Rest restores everything: HP, every spell slot, every hit die, and anything that comes back on a Short <i>or</i> Long rest; it also removes one level of Exhaustion.</p>${lrPreview()}${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ''}${land}${heldRestHtml()}${restRemHtml('long')}${restNotesField('long')}`,
     [{ label: 'Cancel', value: false }, { label: 'Take long rest', value: true, kind: 'primary' }]);
   if (!v) return;
   const endConc = conc ? !!$('#lrConc')?.checked : true;
@@ -3753,7 +3786,7 @@ async function openMenu(startAt = null) {
     const sec = S.find((x) => x.k === at);
     body.querySelector('.mn-view').innerHTML = sec
       ? `<button type="button" class="mn-back" data-mnback>${ico('fa:chevron-left')} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.map(row).join('')}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ''}${sec.k === 'about' ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ''}`
-      : `${code}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? 'disabled' : ''}>${ico(x.icon)}<span>${esc(x.label.replace(/ with GitHub| of this character/, '').replace('Save a backup', 'Backup').replace('Customise layout', 'Layout'))}</span></button>`).join('')}</div>
+      : `${code}${importCheckLeft().total ? `<button type="button" class="mn-it mn-ic-row" data-m="importCheck"><span class="mn-ic">${ico('fa:list-check')}</span><span class="mn-tx"><b>Import check</b><small>${esc(importCheckLeft().parts.join(' · '))}</small></span></button>` : ''}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? 'disabled' : ''}>${ico(x.icon)}<span>${esc(x.label.replace(/ with GitHub| of this character/, '').replace('Save a backup', 'Backup').replace('Customise layout', 'Layout'))}</span></button>`).join('')}</div>
         <div class="mn-secs">${S.map((x) => `<button type="button" class="mn-sec" data-mnsec="${x.k}"><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.name)}</b><small>${esc(x.items.filter((y) => !y.dis).slice(0, 3).map((y) => y.label.replace(/:.*$/, '')).join(' · '))}${x.items.length > 3 ? ' …' : ''}</small></span>${ico('fa:chevron-right', 'mn-chev')}</button>`).join('')}</div>`;
     if (sec?.extra) syncSpacingUi();
   };
@@ -3779,6 +3812,7 @@ async function openMenu(startAt = null) {
   if (v === 'characters') return openCharacters();
   if (v === 'topbar') return topBarDialog();
   if (v === 'layout') return layoutDialog();
+  if (v === 'importCheck') return importCheckDialog();
   if (v === 'partyOpen') return setPartyOpen(true);
   if (v === 'lockStats') return toggleLock();
   if (v === 'delete') return deletePickDialog();
@@ -4755,7 +4789,9 @@ function gearHtml() {
     const rar = String(it.rarity || r.magic?.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '');
     const type = it.base || r.rec?.name || r.magic?.type || it.type || { weapon: 'Weapon', armor: 'Armour', shield: 'Shield', gear: 'Gear', magic: 'Magic item' }[r.kind] || 'Gear';
     const effect = r.kind === 'weapon' && r.rec ? `${r.rec.damage}${r.bonus ? plus(r.bonus) : ''} ${r.rec.damageType}` : r.kind === 'armor' && r.rec ? `AC ${r.rec.base + (r.bonus || 0)}${r.rec.dexCap ? ' + Dex' + (Number.isFinite(r.rec.dexCap) ? ` (max ${r.rec.dexCap})` : '') : ''}` : r.kind === 'shield' ? `+${(r.rec?.base || 2) + (r.bonus || 0)} AC` : potion ? `Heals ${potion}` : '—';
-    const sub = [r.magic?.type && type !== r.magic.type ? r.magic.type : r.rec?.category ? `${r.rec.category}${r.kind === 'weapon' ? (r.rec.ranged ? ' ranged' : ' melee') : ''}` : '', charge ? `${charge.left}/${charge.max} charges` : ''].filter(Boolean).join(' · ');
+    // Under the name, "Weapon (Glaive, Greatsword, Longsword, or Scimitar)" is just "Weapon": the list is in the details.
+    const magicType = String(r.magic?.type || '').replace(/\s*\([^)]*,[^)]*\)/, '');
+    const sub = [r.magic?.type && type !== r.magic.type && type !== magicType ? magicType : r.rec?.category ? `${r.rec.category}${r.kind === 'weapon' ? (r.rec.ranged ? ' ranged' : ' melee') : ''}` : '', charge ? `${charge.left}/${charge.max} charges` : ''].filter(Boolean).join(' · ');
     return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? 'on' : ''}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? ' sel' : ''}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? '✓' : ''}</button>` : true ? `<button class="it-sq${it.equipped ? ' on' : ''}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? 'Equipped: tap to unequip' : 'Tap to equip'}"></button>` : '<span class="it-sq none"></span>'}
       <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}${srcTag(r.magic?.source || r.rec?.source)}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar rar-${rar}">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>

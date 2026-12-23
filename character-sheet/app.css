@@ -2103,3 +2103,48 @@ button.offbook-armed { border-color: var(--warn, #e0a040) !important; color: var
 .mn-h .ico { color: var(--accent); }
 .mn-look { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--border); }
 .mn-credit { margin-top: 12px; }
+/* Import check: a small badge by the name instead of a banner on every page */
+.ic-badge { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 55%, transparent); background: color-mix(in srgb, var(--amber) 12%, transparent); cursor: pointer; vertical-align: middle; }
+.ic-badge[hidden] { display: none; }
+.mn-ic-row { margin-bottom: 10px; border-color: color-mix(in srgb, var(--amber) 50%, var(--border)); }
+.mn-ic-row .mn-ic { background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); }
+/* Casting header: one slim line (ability · Save DC · Attack · Mod) */
+.cast-head.slim { flex-wrap: nowrap; align-items: center; gap: 12px; }
+.cast-head.slim .ch { flex-direction: row; align-items: center; gap: 6px; }
+.cast-head.slim .l { font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 600; }
+.cast-head.slim .box { font-size: 15px; min-width: 38px; min-height: 28px; padding: 0 6px; }
+.cast-head.slim .ch-ab { font-weight: 700; }
+.cast-head.slim .cast-pin { margin-left: auto; }
+.cast-pin { color: var(--muted); }
+.cast-pin[aria-pressed="true"] { color: var(--accent); }
+@media (max-width: 420px) { .cast-head.slim { gap: 8px; } .cast-head.slim .l { font-size: 11px; } }
+.qr-tip { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; margin: 0 0 8px; border: 1px dashed var(--border); border-radius: 10px; }
+.qr-tip > span { flex: 1; }
+.spr .src:empty { display: none; }
+/* Reset labels: words, a flat icon and a colour of their own, the same everywhere */
+.rb { gap: 4px; letter-spacing: 0; }
+.rb .ico { width: 11px; height: 11px; }
+.rb.dawn { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 50%, transparent); }
+.rb.turn { color: var(--accent); border-color: var(--accent-border); }
+.rb.lvl { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+/* Trackers: filled = still there (like spell slots), dim = used */
+.tk-pip { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--panel-2); }
+.tk-pip[aria-pressed="true"] { background: transparent; border-color: var(--border); box-shadow: none; opacity: .7; }
+button.tk-n { background: none; border: 0; padding: 0; min-height: 0; text-align: left; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+button.tk-n:hover { color: var(--accent); }
+.rest-pv { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; margin: 8px 0; border-radius: 8px; font-size: 13px; border: 1px solid var(--border); }
+.rest-pv.lr { border-color: rgba(167,139,250,.45); background: rgba(167,139,250,.08); }
+.rest-pv.lr > .ico { color: #a78bfa; margin-top: 2px; }
+.warn-t { color: var(--amber); }
+.tabs .ti .ico { width: 1em; height: 1em; }
+/* Section headings in sentence case, a little larger (small labels, rarity tags, table heads and statblocks keep capitals) */
+.card > h3, .act-group > summary, .sp-group > summary, .tk-cat > summary, .ft-grp > summary, .ft-sub, .cls-info > summary,
+.act-qr > summary, .act-modes > summary, .party-head, .party-sub, .ps-lvl > summary, .ps-h, .qs-fold > summary, .cat, .sp-level,
+.dlg-body h4, .detail-head .d-label, .me-sec h4, .att-h, .lg-day, .sr-h, .tbm-h, .comp-grp, .ct-h {
+  text-transform: none; letter-spacing: .01em; }
+.card > h3, .act-group > summary, .sp-group > summary, .tk-cat > summary, .ft-grp > summary, .party-head, .ps-lvl > summary, .qs-fold > summary { font-size: 14px; }
+.ft-sub, .cls-info > summary, .att-h, .party-sub, .ps-h, .sp-level, .cat, .ct-h, .lg-day, .sr-h, .tbm-h { font-size: 12.5px; }
+.char-l2 { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.char-l2 .char-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.char-l2 .ic-badge { margin-left: 2px; padding: 0 6px; font-size: 10.5px; flex: none; }
+.char-l2 .ic-badge .ico { width: 10px; height: 10px; }

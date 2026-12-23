@@ -1536,16 +1536,20 @@ details.opt-chosen { border-color: var(--accent) !important; }
 .toast.rem{max-width:420px}
 /* Phones: the Actions and Spells rows in two lines, so to-hit and effect are on screen without sideways scrolling */
 @container act (max-width: 520px) {
-  .ar-tbl { min-width: 0; }
-  .ar { flex-wrap: wrap; row-gap: 2px; }
-  .ar-head { display: none; }
-  .ar { gap: 2px 6px; }
-  .ar > .c-pin { flex: 0 0 52px; }
-  .ar > .an { flex: 1 1 calc(100% - 64px); min-width: 0; }
-  .ar > .c-range { flex: 0 0 auto; margin-left: 58px; font-size: 12px; color: var(--muted); }
-  .ar > .c-hit { flex: 0 0 auto; }
-  .ar > .c-eff { flex: 1 1 120px; }
-  .ar > .c-btn { flex: 0 0 auto; margin-left: auto; }
+  body:not(.act-scroll) .ar-tbl { min-width: 0; }
+  body:not(.act-scroll) .ar { flex-wrap: wrap; row-gap: 2px; }
+  body:not(.act-scroll) .ar-head { display: none; }
+  body:not(.act-scroll) .ar { gap: 2px 6px; }
+  body:not(.act-scroll) .ar > .c-pin { flex: 0 0 52px; }
+  body:not(.act-scroll) .ar > .an { flex: 1 1 calc(100% - 64px); min-width: 0; }
+  body:not(.act-scroll) .ar > .c-range { flex: 0 0 auto; margin-left: 58px; font-size: 12px; color: var(--muted); }
+  body:not(.act-scroll) .ar > .c-hit { flex: 0 0 auto; }
+  body:not(.act-scroll) .ar > .c-eff { flex: 1 1 120px; }
+  body:not(.act-scroll) .ar > .c-btn { flex: 0 0 auto; margin-left: auto; }
+  /* nothing to show: no dashes; the next thing along takes the indent */
+  body:not(.act-scroll) .ar > .empty { display: none; }
+  body:not(.act-scroll) .ar > .c-range.empty + .c-hit:not(.empty),
+  body:not(.act-scroll) .ar > .c-range.empty + .c-hit.empty + .c-eff:not(.empty) { margin-left: 58px; }
 }
 @media (max-width: 600px) {
   .sp-group { overflow-x: visible; }
@@ -2230,7 +2234,7 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
 .dk-tru.on { color: #e6be5a; border-color: rgba(230,190,90,.6); }
 /* Phones: trackers and battle rows two to a line, names cut short */
 @media (max-width: 600px) {
-  .dk-trs, .dk-pins { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .dk-trs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .dk-trs .dk-l, .dk-pins .dk-l, .dk-pins > .small { grid-column: 1 / -1; }
   .dk-tr { min-width: 0; }
   .dk-trn { flex: 1; min-width: 0; white-space: normal; line-height: 1.2; font-size: 12.5px; overflow-wrap: anywhere; }
@@ -2260,6 +2264,21 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
 .dk-lrow .sm { min-height: 24px; padding: 0 8px; font-size: 11.5px; text-transform: none; letter-spacing: 0; }
 .bc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 10px; margin-bottom: 8px; }
 .bc-it { display: flex; align-items: center; gap: 8px; padding: 5px 2px; font-size: 14px; }
+/* Battle box: each section starts with a clear heading and a line above it */
+#battleDock .dk-sec { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+#battleDock .dk-l { font-size: 13px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text); margin-bottom: 4px; }
+#battleDock .dk-lrow .sm { font-weight: 600; }
+.dk-pins { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.dk-pin { border: 1px solid var(--border); border-radius: 8px; padding: 4px 4px 4px 10px; }
+.dk-pin-h { display: flex; align-items: center; gap: 6px; }
+.dk-pin-h .dk-trn { flex: 1; min-width: 0; text-align: left; font-size: 13.5px; }
+.dk-note-b { min-height: 26px; min-width: 28px; padding: 0 6px; border: 0; background: transparent; color: var(--muted); }
+.dk-note-b .ico { width: 11px; height: 11px; }
+.dk-note { font-size: 12px; color: var(--muted); padding: 0 0 2px; white-space: pre-wrap; }
+.bc-oa { margin: 4px 0 8px; font-size: 13px; }
+.ie-go { display: block; width: 100%; text-align: left; margin-bottom: 10px; }
+.ie-atk { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px 8px; margin: 8px 0; }
+.ie-atk legend { padding: 0 4px; font-weight: 600; font-size: 13px; }
 
 </style>
 <script>
@@ -3848,14 +3867,17 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
       const archery = w.ranged && has2("Archery") ? 2 : 0;
       const by = (g) => (+(adj[g] || {})[ab3] || 0) + (+(adj[g] || {})[w.ranged ? "ranged" : "melee"] || 0);
       const attack = mods[ab3] + (prof ? pb : 0) + r.bonus + archery + d202 + (+adj.attack || 0) + by("attackBy");
-      let dice = w.damage;
+      const own = r.item, ownDice = /^\d*d\d+$/i.test(String(own.dmgDice || "").trim()) ? String(own.dmgDice).trim().toLowerCase() : "";
+      let dice = ownDice || w.damage;
       if (monkWeapon && martialArtsDie && dieSize(martialArtsDie) > dieSize(dice)) dice = "1" + martialArtsDie.replace(/^1?/, "").toLowerCase().replace(/^d/, "d");
       const flat = mods[ab3] + r.bonus + (+adj.damage || 0) + by("damageBy") + (w.thrown && has2("Thrown Weapon Fighting") ? 2 : 0);
       const extras = [];
       if (!w.ranged && !w.twoHanded && has2("Dueling")) extras.push("+2 damage with Dueling when it\u2019s your only weapon");
       if (has2("Great Weapon Fighting") && !w.ranged && (w.twoHanded || w.versatile)) extras.push("Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)");
       const grip = w.versatile ? r.item.grip === "one" || r.item.grip === "two" ? r.item.grip : shieldOn ? "one" : "two" : w.twoHanded ? "two" : null;
-      if (w.versatile && grip === "two" && dieSize(w.versatile) >= dieSize(dice)) dice = w.versatile;
+      if (!ownDice && w.versatile && grip === "two" && dieSize(w.versatile) >= dieSize(dice)) dice = w.versatile;
+      const xDice = /^\d*d\d+$/i.test(String(own.xDice || "").trim()) ? String(own.xDice).trim().toLowerCase() : "";
+      if (xDice) extras.unshift(`+${xDice}${own.xType ? " " + own.xType : ""} (your own)`);
       if (grip === "two" && shieldOn) extras.push("Held in two hands: you can\u2019t use your Shield with it");
       const mastery = w.mastery && (r.item.mastery === true || r.item.mastery !== false && masteries.some((m) => key(m) === key(w.name))) ? w.mastery : "";
       out.push({
@@ -3865,14 +3887,14 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
         ranged: !!w.ranged,
         proficient: prof,
         attack,
-        damage: dice ? `${dice}${flat ? (flat > 0 ? "+" : "\u2212") + Math.abs(flat) : ""}` : "",
-        damageType: w.damageType,
+        damage: dice ? `${dice}${flat ? (flat > 0 ? "+" : "\u2212") + Math.abs(flat) : ""}${xDice ? "+" + xDice : ""}` : "",
+        damageType: own.dmgType || w.damageType,
         versatile: "",
         grip,
-        gripChoice: !!w.versatile,
+        gripChoice: !!w.versatile && !ownDice,
         oneHand: w.damage,
         twoHand: w.versatile || "",
-        range: w.ranged || w.thrown ? w.range : w.reach ? "reach 10 ft" : "5 ft",
+        range: own.atkRange || (w.ranged || w.thrown ? w.range : w.reach ? "reach 10 ft" : "5 ft"),
         properties: w.properties,
         mastery,
         notes: [...extras, ...prof ? [] : ["not proficient: no Proficiency Bonus"]],
@@ -10828,6 +10850,7 @@ ${it.text || ""}`)])];
       return;
     }
     $("#main").style.display = "";
+    document.body.classList.toggle("act-scroll", !!lsGet("actScroll", false));
     state.tkChecked = state.tkChecked || /* @__PURE__ */ new Set();
     if (!state.tkChecked.has(state.char.id) && state.char.levels?.length) {
       state.tkChecked.add(state.char.id);
@@ -11080,12 +11103,6 @@ ${it.text || ""}`)])];
       return `<button type="button" class="cchip dk-sb" data-act="dkComp" data-id="${esc(v.comp.id)}" title="Quick look at ${esc(v.name)}">\u{1F43E} ${esc(v.name)}${ac != null && ac !== "" ? ` <span class="dk-sbn">AC ${esc(ac)}</span>` : ""}${v.hpMax != null ? ` <span class="dk-sbn">HP ${v.hp ?? v.hpMax}/${v.hpMax}</span>` : ""}</button>`;
     }).join("");
     const nRem = start.length + end.length + conds.filter((n2) => cs[n2]).length;
-    const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">\u2694 ${min ? "R" : "Round "}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}<button type="button" class="tt oa-t${t.oaMade ? " on" : ""}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? "\u2713 " : ""}OA</button>${+t.oaVs ? `<span class="tt oa-vs on" title="An opportunity attack was made against you">vs</span>` : ""}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
-    ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">\u27F3 Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
-    <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
-    if (min) return head;
-    const masts = D.attacks.filter((a) => a.mastery);
-    const mastRow = masts.length ? `<div class="dk-sec dk-mst"><div class="dk-l">Weapon mastery</div>${masts.map((a) => `<span class="dk-mw">${esc(a.name)} ${masteryBadge(a.mastery)}</span>`).join("")}</div>` : "";
     const rowsNow = state.actRows && state.actRows.length ? state.actRows : (() => {
       try {
         return actionRows(c, LB(), D);
@@ -11093,23 +11110,36 @@ ${it.text || ""}`)])];
         return [];
       }
     })();
+    const pins = (c.battlePins || []).map((k) => {
+      const r = rowsNow.find((r2) => bKey(r2) === k || r2.key === k) || k.startsWith("it:") && (() => {
+        const it = (c.inventory || []).find((x) => `it:${x.id}` === k);
+        return it ? { item: it, name: it.name } : null;
+      })() || k.startsWith("ft:") && (() => {
+        const f = (D.features || []).find((x) => `ft:${fold(x.name || "")}` === k);
+        return f ? { feat: f, name: f.name } : null;
+      })();
+      return r ? { ...r, pinKey: k } : null;
+    }).filter(Boolean);
+    const oaOn = c.battleOA || pins.some((r) => /opportunity attack/i.test(`${r.text || ""} ${r.desc || ""} ${r.item?.desc || ""} ${r.feat?.text || ""} ${(c.battleNotes || {})[r.pinKey] || ""}`));
+    const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">\u2694 ${min ? "R" : "Round "}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? " on" : ""}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? "\u2713 " : ""}OA</button>${+t.oaVs ? `<span class="tt oa-vs on" title="An opportunity attack was made against you">vs</span>` : ""}` : ""}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
+    ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">\u27F3 Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
+    <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
+    if (min) return head;
+    const masts = D.attacks.filter((a) => a.mastery);
+    const mastRow = masts.length ? `<div class="dk-sec dk-mst"><div class="dk-l">Weapon mastery</div>${masts.map((a) => `<span class="dk-mw">${esc(a.name)} ${masteryBadge(a.mastery)}</span>`).join("")}</div>` : "";
     const modes = rowsNow.filter((r) => r.mode && !r.hidden);
     const modeRow = modes.length ? `<div class="dk-sec dk-modes"><div class="dk-l">Modes</div>${modes.map((r) => `<button type="button" class="dk-mode${r.modeOn ? " on" : ""}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${esc(modeSummary(r.mode) || "Tap to switch on or off")}">\u26A1 ${esc(r.mode.label || r.name)}${r.modeOn ? " <b>ON</b>" : ""}</button>`).join("")}</div>` : "";
-    const pinnedTr = new Set((c.battlePins || []).map((k) => rowsNow.find((r) => bKey(r) === k || r.key === k)?.tracker?.key).filter(Boolean));
-    const trs = D.trackers.filter((x) => x.active && x.max > 0 && !pinnedTr.has(x.key));
-    const trRow = trs.length ? `<div class="dk-sec dk-trs"><div class="dk-l">Trackers</div>${trs.map((x) => `<span class="dk-tr${x.left ? "" : " out"}"><button type="button" class="dk-trn" data-act="tInfo" data-key="${esc(x.key)}" title="What it is and when it comes back">${esc(trackerName(x.label))}</button><b class="num">${x.left}/${x.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(x.key)}" data-d="1" ${x.left ? "" : "disabled"} aria-label="Use one ${esc(trackerName(x.label))}">Use</button></span>`).join("")}</div>` : "";
-    const pins = (c.battlePins || []).map((k) => rowsNow.find((r) => bKey(r) === k || r.key === k) || k.startsWith("it:") && (() => {
-      const it = (c.inventory || []).find((x) => `it:${x.id}` === k);
-      return it ? { item: it, name: it.name } : null;
-    })() || k.startsWith("ft:") && (() => {
-      const f = (D.features || []).find((x) => `ft:${fold(x.name || "")}` === k);
-      return f ? { feat: f, name: f.name } : null;
-    })()).filter(Boolean);
-    const pinRow = `<div class="dk-sec dk-pins"><div class="dk-l dk-lrow"><span class="grow">For battle</span><button type="button" class="sm" data-act="battleConnect">+ Connect</button></div>${pins.length ? pins.map((r) => r.feat ? `<span class="dk-tr"><button type="button" class="dk-trn" data-act="searchFeat" data-name="${esc(r.name)}" title="Details">${esc(r.name)}</button></span>` : r.item ? `<span class="dk-tr"><button type="button" class="dk-trn" data-act="attOpen" data-id="${esc(r.item.id)}" title="Details">${esc(r.name)}</button></span>` : `<span class="dk-tr"><button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Details">${esc(r.name)}</button>${r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? "" : "disabled"}>Use</button>` : r.kind === "spell" ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : r.mode ? `<button type="button" class="dk-tru${r.modeOn ? " on" : ""}" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? "ON" : "On"}</button>` : ""}</span>`).join("") : '<span class="small muted">Tap + Connect to pick items, feats, features and spells to keep here.</span>'}</div>`;
+    const notes = c.battleNotes || {};
+    const pinName = (r, k) => r.feat ? `<button type="button" class="dk-trn" data-act="searchFeat" data-name="${esc(r.name)}" title="Open its description">${esc(r.name)}</button>` : r.item ? `<button type="button" class="dk-trn" data-act="battleItem" data-id="${esc(r.item.id)}" title="Open its description">${esc(r.name)}</button>` : `<button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Open its description">${esc(r.name)}</button>`;
+    const pinCtl = (r) => r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? "" : "disabled"}>Use</button>` : r.kind === "spell" ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : r.mode ? `<button type="button" class="dk-tru${r.modeOn ? " on" : ""}" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? "ON" : "On"}</button>` : "";
+    const pinRow = `<div class="dk-sec dk-pins"><div class="dk-l dk-lrow"><span class="grow">For battle</span><button type="button" class="sm" data-act="battleConnect">+ Connect</button></div>${pins.length ? pins.map((r) => {
+      const k = r.pinKey;
+      return `<div class="dk-pin"><div class="dk-pin-h">${pinName(r, k)}${pinCtl(r)}<button type="button" class="dk-note-b" data-act="battleNote" data-key="${esc(k)}" title="${notes[k] ? "Change the note" : "Add a note"}" aria-label="Note for ${esc(r.name)}">${ico("fa:pen")}</button></div>${notes[k] ? `<div class="dk-note">${esc(notes[k])}</div>` : ""}</div>`;
+    }).join("") : '<span class="small muted">Tap + Connect to pick items, feats, features and spells to keep here.</span>'}</div>`;
     const remBox = `<div class="dk-remadd"><input id="dkRem" type="text" placeholder="\u{1F514} Add a reminder\u2026" aria-label="New reminder" autocomplete="off"><select id="dkRemWhen" aria-label="When">${[["turn", "Start of turn"], ["turnEnd", "End of turn"], ["always", "All battle"]].map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select><button type="button" class="sm" data-act="dkRemAdd">Add</button></div>`;
     return `${head}${remBox}<div class="dk-ticks">${ticks}</div>
-    ${oaHtml(t)}
     ${pinRow}
+    ${oaOn ? oaHtml(t) : ""}
     ${modeRow}
     ${mastRow}
     ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ""}
@@ -11127,6 +11157,21 @@ ${it.text || ""}`)])];
     const data = { text: t, when: $("#dkRemWhen")?.value || "turn", link: "", until: "battle" };
     await apply(addReminder(CL(), data));
     toast(`\u{1F514} ${esc(whenLabel(data.when))}: ${esc(t)}`, "", 3e3, true);
+  }
+  async function battleNote(key2) {
+    const cur = (CL().battleNotes || {})[key2] || "";
+    const v = await ask(
+      "Note for the battle box",
+      `<p class="small muted">Shown under it in the battle box. Mention opportunity attacks and the By me / Against me buttons appear.</p><textarea id="bnTxt" style="min-height:70px" placeholder="e.g. Opportunity attacks against me have Disadvantage">${esc(cur)}</textarea>`,
+      [...cur ? [{ label: "Delete", value: "del", kind: "danger" }] : [], { label: "Cancel", value: null }, { label: "Save", value: "save", kind: "primary" }]
+    );
+    if (!v) return;
+    const next = JSON.parse(JSON.stringify(CL()));
+    next.battleNotes = next.battleNotes || {};
+    const t = v === "del" ? "" : ($("#bnTxt")?.value || "").trim();
+    if (t) next.battleNotes[key2] = t;
+    else delete next.battleNotes[key2];
+    await apply({ character: next, events: [] });
   }
   async function battleConnect() {
     const c = CL(), rows = (state.actRows && state.actRows.length ? state.actRows : actionRows(c, LB(), D)).filter((r) => !r.hidden);
@@ -11155,7 +11200,7 @@ ${it.text || ""}`)])];
     const html = Object.entries(groups).filter(([, l]) => l.length).map(([g, l]) => `<h4>${esc(g)}</h4><div class="bc-list">${l.sort((a, b) => a[1].localeCompare(b[1])).map(([k, n2]) => `<label class="bc-it"><input type="checkbox" data-bc="${esc(k)}" ${on.has(k) ? "checked" : ""}> ${esc(n2)}</label>`).join("")}</div>`).join("");
     const v = await ask(
       "Connect to the battle box",
-      `<input type="search" class="bc-q" placeholder="Find\u2026" aria-label="Find"><p class="small muted">Ticked ones show under For battle, with Use, Cast or On where they have it.</p>${html}`,
+      `<input type="search" class="bc-q" placeholder="Find\u2026" aria-label="Find"><p class="small muted">Ticked ones show under For battle, with Use, Cast or On where they have it. Tap one there for its description; \u270E adds a note.</p><label class="bc-it bc-oa"><input type="checkbox" id="bcOA" ${c.battleOA ? "checked" : ""}> Always show the opportunity attack buttons <span class="small muted">(otherwise only when something here mentions them)</span></label>${html}`,
       [{ label: "Cancel", value: null }, { label: "Save", value: "save", kind: "primary" }],
       { onOpen: (body) => {
         body.querySelector(".bc-q").addEventListener("input", (e) => {
@@ -11170,6 +11215,7 @@ ${it.text || ""}`)])];
     const picked = [...document.querySelectorAll("[data-bc]")].filter((x) => x.checked).map((x) => x.dataset.bc);
     const next = JSON.parse(JSON.stringify(c));
     next.battlePins = picked;
+    next.battleOA = !!$("#bcOA")?.checked || void 0;
     await apply({ character: next, events: [] });
     toast(`\u2694 ${picked.length} in the battle box`);
   }
@@ -13246,6 +13292,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const anyOpen = GROUPS2.some(([g]) => state.folds?.["ag:" + g] !== false);
     const colsPanel = `<details class="tb-drop" id="actCols"><summary class="tb"><span class="tb-i">\u229E</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? "" : "checked"}> ${l}</label>`).join("")}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button></div></details>`;
     const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">\u2699</span><span class="tb-l">Tools \u25BE</span></summary><div class="tb-menu">
+    <button type="button" data-act="aScroll" aria-pressed="${lsGet("actScroll", false)}" title="On a phone: one line per row, as a table you scroll sideways">${lsGet("actScroll", false) ? "\u25CF" : "\u25CB"} Wide rows (scroll sideways)</button>
     <button type="button" data-act="aFlat" aria-pressed="${flat}">${flat ? "\u25CF" : "\u25CB"} Flat (no groups)</button>
     <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? "\u25CF" : "\u25CB"} Show hidden rows</button>
     <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${spacingHtml()}</div></details>`;
@@ -13455,7 +13502,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   function actionRowHtml(r, hide = /* @__PURE__ */ new Set()) {
     const x = actionCells(r);
-    const cell = { range: `<span class="c-range">${esc(r.kind === "spell" ? rangeShort(r.range) || "\u2014" : r.range || "\u2014")}${areaHtml(r.area)}</span>`, hit: `<span class="c-hit">${x.hit}</span>`, eff: `<span class="c-eff">${x.eff}</span>`, comp: `<span class="c-comp">${esc(r.comp || "")}</span>` };
+    const eR = !(r.kind === "spell" ? rangeShort(r.range) : r.range) && !r.area ? " empty" : "", eH = x.hit.includes('class="muted">\u2014') ? " empty" : "", eE = r.effects.length ? "" : " empty";
+    const cell = { range: `<span class="c-range${eR}">${esc(r.kind === "spell" ? rangeShort(r.range) || "\u2014" : r.range || "\u2014")}${areaHtml(r.area)}</span>`, hit: `<span class="c-hit${eH}">${x.hit}</span>`, eff: `<span class="c-eff${eE}">${x.eff}</span>`, comp: `<span class="c-comp">${esc(r.comp || "")}</span>` };
     return `<div class="ar t-${kindOf(r)}${r.hidden ? " dim" : ""}${r.uses?.used || r.tracker && !r.tracker.left ? " spent" : ""}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
     <span class="c-pin">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join("")}<span class="c-btn">${x.btns}</span></div>`;
   }
@@ -13582,9 +13630,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     let group = r.hidden ? "hidden" : r.group, isMode = !!r.mode || mode;
     const text = r.text || "";
     const resist = new Set(m.resist || []);
+    const itemId = (r.itemId || r.attackKey) && (CL().inventory || []).some((x) => x.id === (r.itemId || r.attackKey)) ? r.itemId || r.attackKey : null;
     const v = await ask(
       `Edit: ${r.name}`,
-      `<label>Group <select id="aeGroup">${[...GROUPS2, ["hidden", "Hidden"]].map(([g2, l]) => `<option value="${g2}" ${group === g2 ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      `${itemId ? `<button type="button" class="ie-go" data-ie-go>\u270E Damage, range, bonus and description <span class="small muted">(the item itself)</span></button>` : ""}<label>Group <select id="aeGroup">${[...GROUPS2, ["hidden", "Hidden"]].map(([g2, l]) => `<option value="${g2}" ${group === g2 ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? "checked" : ""}> A mode you switch on and off (shown under \u26A1 Modes)</label>
     <div id="aeModeBox" class="me-box" ${isMode ? "" : "hidden"}>
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>\u2728 Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ""}
@@ -13622,7 +13671,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             sub.hidden = !h;
           }
         }),
-        onBody: (ev) => {
+        onBody: (ev, finish) => {
+          if (ev.target.closest("[data-ie-go]")) {
+            finish("item");
+            return;
+          }
           const add = ev.target.closest("[data-me-add]"), del = ev.target.closest("[data-me-del]");
           if (add) document.getElementById(add.dataset.meAdd === "num" ? "aeNums" : "aeAds").insertAdjacentHTML("beforeend", modeRowHtml(add.dataset.meAdd, add.dataset.meAdd === "num" ? "ac" : "save:STR", add.dataset.meAdd === "num" ? "" : "adv"));
           if (del) del.closest(".me-row").remove();
@@ -13630,6 +13683,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         }
       }
     );
+    if (v === "item") return editItemDialog(itemId);
     if (v === "del") return apply(removeCustom(CL(), r.key));
     if (v !== "save") return;
     const val = (id) => document.getElementById(id)?.value ?? "";
@@ -14523,6 +14577,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "aFlat":
         lsSet("actFlat", !lsGet("actFlat", false));
         return render();
+      case "aScroll":
+        lsSet("actScroll", !lsGet("actScroll", false));
+        return render();
       case "aShowHidden":
         state.actShowHidden = !state.actShowHidden;
         return render();
@@ -14812,6 +14869,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return toggleBattlePin(el.dataset.key);
       case "battleConnect":
         return battleConnect();
+      case "battleNote":
+        return battleNote(el.dataset.key);
+      case "battleItem": {
+        const id = `it:${el.dataset.id}`;
+        let d = document.querySelector(`#main [data-side="${CSS.escape(id)}"]`);
+        if (!d) {
+          state.tab = "items";
+          render();
+          d = document.querySelector(`#main [data-side="${CSS.escape(id)}"]`);
+        }
+        if (d && !openSide({ kind: "details", id })) {
+          d.open = true;
+          d.scrollIntoView({ block: "center" });
+        }
+        return;
+      }
       case "searchFeat": {
         const find = () => [...document.querySelectorAll('[data-side^="ft:"]')].find((e) => fold(e.dataset.side.split(":").pop()) === fold(el.dataset.name));
         let f = find();
@@ -17695,10 +17768,35 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const m = resolveItem(LB(), tables, { ...it, rarity: void 0 }).magic;
       return m?.rarity ? `From the database (${esc(m.rarity)})` : "None";
     })()}</option>${["common", "uncommon", "rare", "very rare", "legendary", "artifact"].map((x) => `<option value="${x}" ${String(it.rarity || "").toLowerCase() === x ? "selected" : ""}>${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select></label>
+    ${(() => {
+      const rr = id ? resolveItem(LB(), tables, it) : null;
+      if (!(rr?.kind === "weapon" || it.base && [...tables.weapons.values()].some((w2) => w2.name === it.base))) return "";
+      const w = rr?.rec || {};
+      return `<fieldset class="ie-atk"><legend>Attack <span class="small muted">(leave blank to use the weapon's own)</span></legend>
+      <div class="row wrap"><label>Damage dice <input id="ieDice" value="${esc(it.dmgDice || "")}" placeholder="${esc(w.damage || "e.g. 1d8")}" style="width:90px"></label>
+      <label>Damage type <select id="ieDtype"><option value="">${esc(w.damageType || "As the weapon")}</option>${DAMAGE_TYPES.map((t) => `<option ${it.dmgType === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+      <label>Range <input id="ieRange" value="${esc(it.atkRange || "")}" placeholder="${esc(w.range || "5 ft")}" style="width:100px"></label></div>
+      <div class="row wrap"><label>Extra damage <input id="ieXDice" value="${esc(it.xDice || "")}" placeholder="e.g. 1d6" style="width:90px"></label>
+      <label>Its type <select id="ieXType"><option value="">\u2013</option>${DAMAGE_TYPES.map((t) => `<option ${it.xType === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>
+      <p class="small muted">Ability and Proficiency Bonus are still added for you; the magic bonus above too.</p></fieldset>`;
+    })()}
     <label>Description <span class="small muted">(what the item does; shown in its panel)</span><textarea id="ieDesc" style="min-height:90px">${esc(it.desc || "")}</textarea></label>
     <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || "")}</textarea></label>`, [{ label: "Cancel", value: null }, { label: "Save", value: true, kind: "primary" }]);
     if (!v) return;
-    const patch = { name: $("#ieName").value.trim() || it.name || "Item", qty: Math.max(1, +$("#ieQty").value || 1), weight: $("#ieW").value === "" ? "" : +$("#ieW").value, bonus: $("#ieBonus").value === "" ? "" : +$("#ieBonus").value, base: $("#ieBase").value, notes: $("#ieNotes").value.trim(), desc: $("#ieDesc").value.trim(), attune: $("#ieAtt").value === "yes" ? true : $("#ieAtt").value === "no" ? false : "", rarity: $("#ieRar").value };
+    const patch = {
+      name: $("#ieName").value.trim() || it.name || "Item",
+      qty: Math.max(1, +$("#ieQty").value || 1),
+      weight: $("#ieW").value === "" ? "" : +$("#ieW").value,
+      bonus: $("#ieBonus").value === "" ? "" : +$("#ieBonus").value,
+      base: $("#ieBase").value,
+      notes: $("#ieNotes").value.trim(),
+      desc: $("#ieDesc").value.trim(),
+      attune: $("#ieAtt").value === "yes" ? true : $("#ieAtt").value === "no" ? false : "",
+      rarity: $("#ieRar").value,
+      ...$("#ieDice") ? { dmgDice: $("#ieDice").value.trim(), dmgType: $("#ieDtype").value, atkRange: $("#ieRange").value.trim(), xDice: $("#ieXDice").value.trim(), xType: $("#ieXType").value } : {}
+    };
+    if (patch.dmgDice && !/^\d*d\d+$/i.test(patch.dmgDice)) return toast("Damage dice like 1d8 or 2d6", "warn");
+    if (patch.xDice && !/^\d*d\d+$/i.test(patch.xDice)) return toast("Extra damage like 1d6", "warn");
     if (!id) {
       const own = !mundane(tables, patch.name) && !LB().find("item", patch.name);
       await apply(addItem(CL(), LB(), { ...patch, custom: own ? true : void 0, ownOk: own ? true : void 0 }));
@@ -20287,7 +20385,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 90;
+  var BUILD = 91;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

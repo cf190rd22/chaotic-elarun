@@ -1148,7 +1148,7 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
 .dup-src { margin-left: 8px; height: 22px; min-height: 0; padding: 0 8px; font-size: 11.5px; font-weight: 600; border-radius: 11px; vertical-align: 1px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); }
 .dup-src:hover { color: var(--accent); border-color: var(--accent); }
 /* Encounter Forge */
-body.forge-on #detail { padding-top: 0 !important; }
+body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 .ck-wrap { container-type: inline-size; }
 .ck { --ck-r: 18px; --ck-ease: cubic-bezier(.2,.8,.2,1); --ck-sh: 0 1px 2px rgba(0,0,0,.04), 0 6px 20px rgba(0,0,0,.05); max-width: 820px; margin: 0 auto; padding-bottom: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .ck-aside { display: none; }
@@ -1219,7 +1219,8 @@ body.forge-on #detail { padding-top: 0 !important; }
 .ck-subh { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 /* fields */
 .ck-f { display: flex; flex-direction: column; gap: 7px; border-radius: 12px; }
-.ck-fh { display: flex; align-items: center; gap: 6px; min-height: 28px; flex-wrap: wrap; }
+.ck-fh { display: flex; align-items: center; gap: 6px; min-height: 28px; flex-wrap: nowrap; }
+.ck-fh .ck-label:first-child { min-width: 0; }
 .ck-label { font-weight: 650; font-size: 14.5px; }
 .ck-label.hint { font-weight: 500; font-size: 12.5px; color: var(--muted); }
 .ck-auto { font-size: 11.5px; font-weight: 600; color: var(--accent); background: var(--accent-dim); padding: 2px 8px; border-radius: 10px; }
@@ -1364,6 +1365,48 @@ body.forge-on #detail { padding-top: 0 !important; }
   .ck-row2 .ck-fillall { flex: none !important; width: 38px; padding: 0; }
   .ck-row2 .ck-fillall span, .ck-row2 [data-ck="nextempty"] { display: none; }
   .ck-label { font-size: 14px; }
+}
+.ck-top { background: var(--bg) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; transition: none; }
+.ck-top.slim { display: flex; align-items: center; gap: 10px; padding: 8px 0; box-shadow: 0 6px 12px -10px rgba(0,0,0,.25); }
+.ck-top.slim .ck-row1 { flex: 1; min-width: 0; }
+.ck-top.slim .ck-row2 { margin-top: 0; flex-wrap: nowrap; }
+.ck-top.slim .ck-tt h2 { font-size: 17px; }
+.ck-top.slim .ck-tt p, .ck-top.slim [data-ck="nextempty"], .ck-top.slim .ck-fillall span, .ck-top.slim .ck-row2 .ck-sp { display: none; }
+.ck-top.slim .ck-fillall { width: 34px; padding: 0; }
+.ck-top.slim .ck-back { width: 30px; height: 30px; font-size: 22px; line-height: 26px; }
+.ck-top.slim .ck-encl > span { display: none; }
+.ck-top.slim .ck-encbtn .ck-ring { width: 30px !important; height: 30px !important; }
+.ck-top.slim .ck-encbtn .ck-ring b { font-size: 9px; }
+.ck-encwrap { flex: none; }
+.ck-encbtn { display: inline-flex; align-items: center; gap: 9px; min-height: 0; padding: 4px 14px 4px 4px; border-radius: 26px; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); background: var(--panel); color: var(--text); text-align: left; }
+.ck-encbtn:hover { border-color: var(--accent-border); }
+.ck-encl { display: flex; flex-direction: column; line-height: 1.2; }
+.ck-encl b { font-size: 13.5px; }
+.ck-encl > span { font-size: 12px; color: var(--muted); }
+.ck-encl em { font-style: normal; color: var(--warn, #c77700); font-weight: 650; }
+.ck-qgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ck-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; white-space: normal; min-height: 0; padding: 12px 13px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); background: var(--panel); color: var(--text); transition: border-color .2s, box-shadow .2s, transform .12s; }
+.ck-tile:hover { border-color: var(--accent-border); }
+.ck-tile:active { transform: scale(.98); }
+.ck-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent), var(--ck-sh); }
+.ck-tile.done { border-color: color-mix(in srgb, var(--ok, #2e7d32) 45%, transparent); }
+.ck-tile.done.on { border-color: var(--accent); }
+.ck-tileh { display: flex; align-items: center; gap: 6px; width: 100%; }
+.ck-tilei { font-size: 20px; }
+.ck-tilen { font-size: 11px; font-weight: 700; color: var(--muted); }
+.ck-tiles { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--muted); }
+.ck-tile.done .ck-tiles { color: var(--ok, #2e7d32); font-size: 14px; }
+.ck-tile b { font-size: 15px; }
+.ck-tilep { font-size: 12.5px; color: var(--muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ck-qcard .ck-eyebrow { display: block; margin-bottom: 1px; }
+.ck-qfoot { display: flex; justify-content: space-between; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.ck-qfoot button { border-radius: 17px; }
+@media (max-width: 700px) {
+  .ck-qgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ck-tile { padding: 10px 11px; }
+  .ck-encl { display: none; } .ck-encbtn { padding: 3px; }
+  .ck-top.slim .ck-row2 .ck-seg2 { display: none; }
+  .ck-qfoot button { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .ck *, .ck-sheet, #ckSheet { animation: none !important; transition: none !important; } }
 .tr-assbtn.on { background: color-mix(in srgb, #d0342c 14%, var(--panel)); border-color: color-mix(in srgb, #d0342c 45%, var(--border)); }
@@ -7376,7 +7419,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-24.5'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-24.6'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -10882,18 +10925,29 @@ const Forge = {
     }).filter(Boolean);
   },
   quickUnits() { let d = 0, n = 0; this.QUICK[this.st.mode].forEach((c) => { const [a, b] = this.units({ items: this.quickItems(c) }); if (b) { n++; if (a === b || (a && c.keys.length > 2 && a >= b - 1)) d++; } }); return [d, n]; },
+  qOpen() { const n = this.QUICK[this.st.mode].length, q = this.st.qopen && this.st.qopen[this.st.mode]; return Number.isInteger(q) && q >= 0 && q < n ? q : 0; },
+  qgridHtml() {
+    const open = this.qOpen();
+    return this.QUICK[this.st.mode].map((c, qi) => {
+      const items = this.quickItems(c), [d, n] = this.units({ items }), full = n && d === n, peek = this.peek({ items });
+      return `<button type="button" class="ck-tile${qi === open ? ' on' : ''}${full ? ' done' : d ? ' part' : ''}" data-ck="qopen" data-q="${qi}" aria-pressed="${qi === open}">
+        <span class="ck-tileh"><span class="ck-tilei">${c.icon}</span><span class="ck-tilen">${qi + 1}</span><span class="ck-tiles">${full ? '✓' : d ? `${d}/${n}` : ''}</span></span>
+        <b>${esc(c.title)}${c.optional ? ' <i class="ck-opt">optional</i>' : ''}</b>
+        <span class="ck-tilep">${peek.length ? esc(peek.slice(0, 2).join(' · ')) : 'Tap to choose'}</span></button>`;
+    }).join('');
+  },
   quickHtml() {
-    const cards = this.QUICK[this.st.mode];
-    return `<div class="ck-quick">${cards.map((c, qi) => {
-      const items = this.quickItems(c), [d, n] = this.units({ items }), full = n && d === n;
-      return `<section class="ck-qcard${full ? ' done' : ''}" data-si="q${qi}">
-        <header class="ck-qh"><span class="ck-qi">${c.icon}</span><div class="ck-qt"><h3>${esc(c.title)}${c.optional ? ' <i class="ck-opt">optional</i>' : ''}</h3><p>${esc(c.sub)}</p></div>
-          <span class="ck-qn">${full ? '✓' : `${d}/${n}`}</span><button type="button" class="ck-dice" data-ck="secfill" title="Fill the empty ones in this card" aria-label="Fill this card">🎲</button></header>
+    const cards = this.QUICK[this.st.mode], qi = this.qOpen(), c = cards[qi];
+    const items = this.quickItems(c), [d, n] = this.units({ items }), full = n && d === n;
+    return `<div class="ck-quick"><div class="ck-qgrid">${this.qgridHtml()}</div>
+      <section class="ck-qcard${full ? ' done' : ''}" data-si="q${qi}">
+        <header class="ck-qh"><span class="ck-qi">${c.icon}</span><div class="ck-qt"><span class="ck-eyebrow">Step ${qi + 1} of ${cards.length}</span><h3>${esc(c.title)}${c.optional ? ' <i class="ck-opt">optional</i>' : ''}</h3><p>${esc(c.sub)}</p></div>
+          <button type="button" class="ck-dice" data-ck="secfill" title="Fill the empty ones in this step" aria-label="Fill this step">🎲</button></header>
         <div class="ck-body">${items.map((i) => this.itemHtml(i)).join('')}</div>
         ${c.title === 'Assholery' ? this.playbookHtml() : ''}
-      </section>`;
-    }).join('')}
-    <button type="button" class="ck-deeper" data-ck="view" data-v="full"><span>📋</span><span><b>Go deeper</b><span>The full ${this.st.mode === 'lean' ? 'Lean' : 'Girthy'} checklist - premise, location, ${this.st.mode === 'lean' ? 'interactables' : 'clocks, interactables, temptation'} and the design checks.</span></span><span class="ck-chev">›</span></button></div>`;
+        <footer class="ck-qfoot">${qi > 0 ? `<button type="button" data-ck="qopen" data-q="${qi - 1}">← ${esc(cards[qi - 1].title)}</button>` : '<span></span>'}${qi < cards.length - 1 ? `<button type="button" class="primary" data-ck="qopen" data-q="${qi + 1}">Next: ${esc(cards[qi + 1].title)} →</button>` : `<button type="button" class="primary" data-ck="sheet">See your encounter →</button>`}</footer>
+      </section>
+      <button type="button" class="ck-deeper" data-ck="view" data-v="full"><span>📋</span><span><b>Go deeper</b><span>The full ${this.st.mode === 'lean' ? 'Lean' : 'Girthy'} checklist - premise, location, ${this.st.mode === 'lean' ? 'interactables' : 'clocks, interactables, temptation'} and the design checks.</span></span><span class="ck-chev">›</span></button></div>`;
   },
   playbookHtml() {
     return `<details class="ck-info ck-play"><summary>😈 Why assholery works</summary><div class="ck-infob"><p>${esc(ASSHOLE_TEST)}</p><p>Boring combat is a fight where nobody had to make a decision: they never moved and used their best attack until it was over. Terrain, hazards and objectives help because they add decisions - but how you use your monsters matters more.</p><h4>⚡ Run it fast</h4><ul>${ASSHOLE_FAST.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></details>`;
@@ -10946,15 +11000,18 @@ const Forge = {
       <div class="ck-cardacts"><button class="primary" data-ck="save">${this.st.savedId && App.entries.has(this.st.savedId) ? 'Update saved' : 'Save to library'}</button><button data-ck="copy">Copy</button><button data-ck="print">Print</button></div>
     </div>`;
   },
+  encBtnHtml() {
+    const h = this.health(), rows = this.cardRows().length;
+    return `<button type="button" class="ck-encbtn" data-ck="sheet" title="See your encounter as it stands">${this.ring(this.viewPct(), 40)}<span class="ck-encl"><b>Your encounter</b><span>${rows} part${rows === 1 ? '' : 's'}${h.todo.length ? ` · <em>${h.todo.length} to fix</em>` : h.ok ? ' · ✓ checks' : ''}</span></span></button>`;
+  },
   fabHtml() {
     const h = this.health(), rows = this.cardRows().length;
     return `<button type="button" class="ck-fab" data-ck="sheet">${this.ring(this.pct(), 26)}<span>Your encounter</span>${rows ? `<span class="ck-fabn">${rows} part${rows === 1 ? '' : 's'}</span>` : ''}${h.todo.length ? `<span class="ck-fabt">${h.todo.length} to fix</span>` : ''}</button>`;
   },
   refreshCard() {
     const a = $('#detail .ck-aside'); if (a) a.innerHTML = this.cardHtml();
-    const f = $('#detail .ck-fabwrap'); if (f) f.innerHTML = this.fabHtml();
+    const f = $('#detail .ck-encwrap'); if (f) f.innerHTML = this.encBtnHtml();
     const s = $('#ckSheet .ck-sheetb'); if (s) s.innerHTML = this.cardHtml();
-    $$('#detail .ck-top .ck-ring').forEach((r) => { r.outerHTML = this.ring(this.viewPct(), 44); });
     $$('#detail .ck-vp').forEach((p) => { const r = this.verify(p.dataset.c); if (r) p.outerHTML = this.vpill(p.dataset.c, r); });
   },
   openSheet() {
@@ -10983,6 +11040,7 @@ const Forge = {
     this.load(); this.on = true; App.currentId = null;
     if (Tools.current) Tools.show(null);
     this.render(); document.body.classList.add('show-detail'); setUrlHash('#/forge'); $('#detail').scrollTop = 0;
+    requestAnimationFrame(() => this.fitAll());
   },
   close() { this.on = false; this.closeSheet(); document.body.classList.remove('show-detail', 'forge-on'); setUrlHash(''); App.showDetail(null); },
   tipBtn(tip, key) { return tip ? `<button type="button" class="ck-q" data-ck="tip" data-key="${esc(key)}" aria-label="Guidance" title="Guidance">?</button>` : ''; },
@@ -11071,7 +11129,7 @@ const Forge = {
     el.innerHTML = `<div class="ck-wrap"><div class="ck">
       <div class="ck-main">
       <div class="ck-top">
-        <div class="ck-row1"><button class="ck-back" data-ck="close" aria-label="Back">‹</button><div class="ck-tt"><h2>Encounter Forge</h2><p>${Q ? 'Six things make a fight. Fill them in your way.' : `The full ${L ? 'Lean' : 'Girthy'} checklist`}</p></div>${this.ring(this.viewPct(), 44)}</div>
+        <div class="ck-row1"><button class="ck-back" data-ck="close" aria-label="Back">‹</button><div class="ck-tt"><h2>Encounter Forge</h2><p>${Q ? 'Quick: six steps that make a fight' : `Full checklist: every ${L ? 'Lean' : 'Girthy'} section`}</p></div><span class="ck-encwrap">${this.encBtnHtml()}</span></div>
         <div class="ck-row2">
           <span class="ck-seg2" role="tablist"><button data-ck="mode" data-v="lean" class="${L ? 'on' : ''}">🎯 Lean</button><button data-ck="mode" data-v="girthy" class="${!L ? 'on' : ''}">🐉 Girthy</button></span>
           <span class="ck-seg2"><button data-ck="view" data-v="quick" class="${Q ? 'on' : ''}">Quick</button><button data-ck="view" data-v="full" class="${!Q ? 'on' : ''}">Full checklist</button></span>
@@ -11083,12 +11141,11 @@ const Forge = {
       ${Q ? this.quickHtml() : `<details class="ck-info ck-intro"><summary>📖 About ${L ? 'Lean' : 'Girthy'} encounters</summary><div class="ck-infob">${CL_SCHEMA[this.st.mode].intro}</div></details>
       <div class="ck-secs">${this.secs.map((s, si) => this.secHtml(s, si)).join('')}</div>`}
       <div class="ck-end"><button class="ck-pill primary" data-ck="save">${this.st.savedId && App.entries.has(this.st.savedId) ? 'Update saved encounter' : 'Save to library'}</button><button class="ck-pill" data-ck="copy">Copy</button><button class="ck-pill" data-ck="print">Print</button><button data-ck="new" class="ck-pill">New encounter</button></div>
-      <div class="ck-fabwrap">${this.fabHtml()}</div>
       </div>
       <aside class="ck-aside">${this.cardHtml()}</aside>
     </div></div>`;
     this._anim = null;
-    this.fitAll(); el.scrollTop = y;
+    this.fitAll(); el.scrollTop = y; this.slim();
   },
   /** Redraw one section or quick card without touching the rest. */
   redraw(si) {
@@ -11101,7 +11158,7 @@ const Forge = {
     if (fid) { const f = $(`[data-si="${si}"] [data-ck="text"][data-id="${fid}"]`, el); if (f) f.focus({ preventScroll: true }); }
   },
   /** After a change, redraw where it happened - and the other sections it affects. */
-  after(si) { this.save(); if (String(si).startsWith('q')) { this.QUICK[this.st.mode].forEach((_, k) => this.redraw('q' + k)); } else this.redraw(si); },
+  after(si) { this.save(); this.redraw(si); if (String(si).startsWith('q')) { const g = $('#detail .ck-qgrid'); if (g) g.innerHTML = this.qgridHtml(); } },
   fitAll() { $$('#detail .ck-in').forEach((ta) => this.fit(ta)); },
   fit(ta) {
     ta.style.height = 'auto';
@@ -11126,8 +11183,17 @@ const Forge = {
     const el = $('#detail'), top = sec.getBoundingClientRect().top - el.getBoundingClientRect().top, bar = ($('#detail .ck-top') || {}).offsetHeight || 0;
     if (top < bar || top > el.clientHeight * 0.6) el.scrollTop += top - bar - 8;
   },
+  slim() {
+    const t = $('#detail .ck-top'); if (!t) return;
+    const y = $('#detail').scrollTop, on = t.classList.contains('slim');
+    const want = on ? y >= 8 : y > 120; if (want === on) return;
+    // keep the header's full footprint in the page, so nothing below it moves
+    if (want) { const h0 = t.offsetHeight, mb = parseFloat(getComputedStyle(t).marginBottom) || 0; t.classList.add('slim'); t.style.marginBottom = `${mb + h0 - t.offsetHeight}px`; }
+    else { t.classList.remove('slim'); t.style.marginBottom = ''; }
+  },
   wire() {
     const el = $('#detail');
+    el.addEventListener('scroll', () => { if (this.on) this.slim(); }, { passive: true });
     window.addEventListener('resize', () => { clearTimeout(this._rt); this._rt = setTimeout(() => { if (this.on) this.fitAll(); }, 150); });
     el.addEventListener('click', async (ev) => {
       if (!this.on) return;
@@ -11137,6 +11203,12 @@ const Forge = {
       if (a === 'mode') { if (this.st.mode !== b.dataset.v) { this.st.mode = b.dataset.v; this.save(); this.render(); el.scrollTop = 0; } return; }
       if (a === 'view') { if (this.st.view !== b.dataset.v) { this.st.view = b.dataset.v; this.save(); this.render(); el.scrollTop = 0; } return; }
       if (a === 'sheet') return this.openSheet();
+      if (a === 'qopen') {
+        this.st.qopen = this.st.qopen || {}; this.st.qopen[this.st.mode] = +b.dataset.q; this.save(); this.render();
+        const card = $('#detail .ck-qcard'), top = card && card.getBoundingClientRect().top - el.getBoundingClientRect().top, bar = ($('#detail .ck-top') || {}).offsetHeight || 0;
+        if (card && (top < bar || top > el.clientHeight * 0.5)) el.scrollTop += top - bar - 8;
+        return;
+      }
       if (a === 'goto') return this.goTo(b.dataset.t);
       if (a === 'toggle') { const s = +b.dataset.si; this.openSec(this.st.open[this.st.mode] === s ? -1 : s); return; }
       if (a === 'next') { this.openSec(+b.dataset.si + 1); return; }
@@ -11177,7 +11249,7 @@ const Forge = {
       if (a === 'template') {
         const g = this.findByKey(b.dataset.key), o = this._ix.opts[id], on = !this.val(id);
         g.opts.forEach((x) => this.set(x.id, false));
-        if (on) { this.set(id, true); const tgt = this.templateTarget(g); if (tgt) { this.set(tgt, o.desc ? `${o.label} - ${o.desc}` : o.label); toast('Added as your starting point - edit it to fit', 'ok'); } }
+        if (on) { this.set(id, true); const tgt = this.templateTarget(g); if (tgt) { this.set(tgt, o.desc ? `${o.label} - ${o.desc}` : o.label); } }
         this.after(si); return;
       }
     });

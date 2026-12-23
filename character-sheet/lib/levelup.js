@@ -12,6 +12,7 @@ import { derive, resolve } from './engine.js';
 import { addLevel, removeLastLevel } from './character.js';
 import { tableRow } from './library.js';
 import { fold, isTitleCaseName, leadIn } from './text.js';
+import { SPIRIT_CLASS } from './spirits.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
 import { equipmentText, equipmentTables } from './equipment.js';
 import { equipmentChoices, takeStartingEquipment } from './inventory.js';
@@ -554,7 +555,13 @@ export function choicesForLevel(c, lib, i, before, after) {
       if (lc) { out.push({ ...base, kind: 'choice', title: `${f.name}: choose a ${lc.what}`, feature: f.name, text: f.text, count: 1, what: lc.what, options: lc.options, optionsFeature: f.name }); continue; }
       const sp = ch && spellPick(f.text, ch, cls);
       if (sp) out.push({ ...base, kind: 'spellpick', title: `${f.name}: choose ${sp.count} ${sp.level === 0 ? 'cantrip' : 'spell'}${sp.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, ...sp });
-      else if (ch) {
+      else if (ch && /^(?:standard |additional )?languages?$/i.test(ch.what)) {
+        // "You learn two languages of your choice": the language picker, and they go on your languages.
+        out.push({ ...base, kind: 'languages', title: `${f.name}: choose ${ch.count} language${ch.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, count: ch.count });
+      } else if (ch && /^spirits?$/i.test(ch.what) && fold(cls) === fold(SPIRIT_CLASS)) {
+        // A Sojourner's Harmonic Spirits: picked from the spirits (they go on the Harmonic Spirits card).
+        out.push({ ...base, kind: 'spirits', title: `${f.name}: choose ${ch.count} spirit${ch.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, count: ch.count });
+      } else if (ch) {
         const inline = /following/i.test(ch.what) ? inlineOptions(f.text) : null;
         const opts = inline ? { options: inline, feature: f.name } : optionsFor(f.kind === 'subclass' ? se : ce, ch.what) || optionsFor(f.kind === 'subclass' ? ce : se, ch.what);
         out.push({ ...base, kind: 'choice', title: role ? `${f.name}: choose one of the ${role[1]}` : `${f.name}: choose ${ch.count} ${ch.what}`, feature: f.name, text: f.text, count: ch.count, what: ch.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
@@ -566,6 +573,9 @@ export function choicesForLevel(c, lib, i, before, after) {
   const owned = [...(ce?.sections || []).flatMap((s) => s.items || []).filter((it) => +it.level && +it.level < lvl).map((it) => ({ it, entry: ce })),
     ...(se?.sections || []).flatMap((s) => s.items || []).filter((it) => +it.level && +it.level < lvl).map((it) => ({ it, entry: se }))];
   for (const { it, entry } of owned) {
+    // "Each time your proficiency bonus increases, you learn an additional language of your choice." (Song of the Spirits)
+    if (after.pb > before.pb && /each time your proficiency bonus increases, you (?:learn|gain) (?:an additional|one|another) language/i.test(it.text || '') && !has('languages'))
+      out.push({ ...base, kind: 'languages', title: `${it.name}: choose 1 language`, feature: it.name, text: it.text, count: 1 });
     for (const x of laterChoices(it.text, lvl)) {
       if (x.kind === 'expertise') { if (!has('expertise')) out.push({ ...base, kind: 'expertise', title: 'Expertise', feature: it.name, text: it.text, count: x.count }); continue; }
       if (has('choice', (p) => fold(p.what) === fold(x.what))) continue;
@@ -582,6 +592,12 @@ export function choicesForLevel(c, lib, i, before, after) {
     const d = diff(h);
     if (d <= 0) continue;
     if (SPELL_COLUMN.test(h)) { spells[/cantrip/i.test(h) ? 'cantrips' : 'prepared'] = d; continue; }
+    if (/^spirits$/i.test(h) && fold(cls) === fold(SPIRIT_CLASS)) {   // a Sojourner's Spirits column grows
+      const ex = out.find((p) => p.kind === 'spirits');
+      if (ex) ex.count = Math.max(ex.count, d);
+      else { const it = (ce?.sections || []).flatMap((s) => s.items || []).find((x) => /harmonic spirits/i.test(x.name)); out.push({ ...base, kind: 'spirits', title: `Harmonic Spirits: ${d} more spirit${d > 1 ? 's' : ''}`, feature: it ? it.name : 'Harmonic Spirits', text: it ? it.text : '', count: d }); }
+      continue;
+    }
     if (!CHOICE_COLUMN.test(h)) continue;
     const word = fold(h).split(/\s+/)[0];
     const existing = out.find((p) => p.kind === 'choice' && (fold(p.feature).includes(word) || fold(p.what || '').includes(word)));

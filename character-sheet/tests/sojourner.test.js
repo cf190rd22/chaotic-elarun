@@ -73,3 +73,24 @@ test('Sojourner: the database wins when its class text has the spirits', () => {
   assert.deepEqual(SP.spiritDefs(L2).map((s) => s.name), ['Owl', 'Fox']);
   assert.equal(SP.spiritDefs(L2)[1].cantrip, 'Minor Illusion');
 });
+
+test('Sojourner level up: spirits are picked from the spirits (count from the Spirits column), languages with the language picker', async () => {
+  const LU = await import('../lib/levelup.js');
+  const { renderDesc } = await import('../lib/richtext.js');
+  const own = { ...soj, id: 'cls-soj3', sections: [{ heading: 'Class Features', intro: '', items: [
+    ...soj.sections[0].items,
+    { name: 'Harmonic Spirits', level: 1, text: 'You gain one spirit of your choice. When you gain certain Sojourner levels, you gain additional spirits of your choice, as shown in the Spirits column.\n### Spiritual Drift\nYour spirits drift with you.' },
+    { name: 'Song of the Spirits', level: 2, text: 'You learn two languages of your choice.\nEach time your proficiency bonus increases, you learn an additional language of your choice.' },
+  ] }] };
+  const L3 = createLibrary({ entries: [...entries, own] });
+  let c = newCharacter({ name: 'S' });
+  const kinds = [];
+  for (let i = 0; i < 6; i++) { const r = LU.levelUp(c, L3, 'Sojourner'); c = { ...r.character, pending: [] }; kinds.push(r.pending.filter((p) => ['spirits', 'languages', 'choice'].includes(p.kind)).map((p) => `${p.kind}:${p.count}`)); }
+  assert.deepEqual(kinds[0], ['spirits:1']);              // level 1: one spirit (the feature and the column, once)
+  assert.deepEqual(kinds[1], ['languages:2', 'spirits:1']); // level 2: two languages, a second spirit
+  assert.deepEqual(kinds[2], []);
+  assert.deepEqual(kinds[4], ['languages:1']);             // level 5: Proficiency Bonus +3, one more language
+  assert.deepEqual(kinds[5], ['spirits:1']);               // level 6: a third spirit
+  // "### Expanded Spells" is a heading, not text.
+  assert.ok(!renderDesc('Intro.\n### Spiritual Drift\nYour spirits drift with you.').includes('###'));
+});

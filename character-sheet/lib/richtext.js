@@ -69,7 +69,13 @@ export function renderDesc(text, ctx = null) {
   if (!text) return '';
   if (ctx?.prof != null) text = String(text).replace(/your proficiency bonus(?!\s*\()/gi, (m) => `${m} (${fmtMod(ctx.prof)})`);
   const f = (x) => inlineFmt(x, ctx);
-  const lines = String(text).replace(/\\n/g, '\n').split('\n');
+  // Markdown-style headings ("### Expanded Spells") are headings; tab-separated rows are a table.
+  const forced = new Set();
+  const lines = String(text).replace(/\\n/g, '\n').split('\n').map((l, k) => {
+    const h = /^\s*#{1,6}\s*(\S.*?)\s*#*\s*$/.exec(l);
+    if (h) { forced.add(k); return h[1]; }
+    return l.includes('\t') ? '| ' + l.split('\t').map((x) => x.trim()).join(' | ') + ' |' : l;
+  });
   const isPipe = (l) => /^\s*\|/.test(l) || /^[^|]+\|/.test(l);
   const isSep = (l) => /^[\s|:\-]+$/.test(l);
   const isBullet = (l) => /^[-•*]\s/.test(l);
@@ -97,6 +103,7 @@ export function renderDesc(text, ctx = null) {
   const bullets = (i) => { let h = '<ul class="fd-list">'; while (i < lines.length && isBullet(lines[i].trim())) { h += `<li>${f(lines[i].trim().replace(/^[-•*]\s/, ''))}</li>`; i++; } return { h: h + '</ul>', i }; };
   // A name on a line of its own, then its text ("Magician\nYou know one extra cantrip…"): a heading too.
   const bareHead = (k) => {
+    if (forced.has(k)) return true;
     const t = (lines[k] || '').trim();
     if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
     let j = k + 1; while (j < lines.length && !lines[j].trim()) j++;

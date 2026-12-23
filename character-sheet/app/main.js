@@ -1487,6 +1487,31 @@ function spiritsCardHtml() {
     <div class="conds sp-all">${spiritDefs(lib).map((x) => `<span class="cgrp${on.has(fold(x.name)) ? ' on' : ''}" title="${esc(tip(x))}"><button data-act="spirit" data-name="${esc(x.name)}" aria-pressed="${on.has(fold(x.name))}">${esc(x.name)}</button><button class="ci" data-act="spiritInfo" data-name="${esc(x.name)}" aria-label="What the ${esc(x.name)} gives">i</button></span>`).join('')}</div>
     </details></div>`;
 }
+/** Level up: pick Harmonic Spirits from the list (each with what it gives); they go on the Harmonic Spirits card. */
+async function chooseSpiritsDialog(p, about, later, g = [p]) {
+  const c = CL(), lib = LB(), have = new Set((c.spirits || []).map(fold));
+  const room = Math.max(0, spiritCount(c, lib) - have.size);
+  const n = Math.min(g.reduce((a, x) => a + (x.count || 1), 0), room);   // every level's spirits in one go
+  const finish = (ch) => { for (const x of g) ch = L.completePending(ch, x.id).character; return ch; };
+  if (!n) { await apply({ character: finish(CL()), events: [] }); return 'done'; }
+  const row = (x) => { const mine = have.has(fold(x.name));
+    return `<div class="opt-row"><input type="checkbox" data-spirit="${esc(x.name)}" ${mine ? 'checked disabled' : ''} aria-label="The ${esc(x.name)}"><details class="opt"><summary><span><b>The ${esc(x.name)}</b>${mine ? ' <span class="pill sm">yours</span>' : ''} <span class="muted small" style="display:block">${esc(x.benefitName)}${x.cantrip ? ' · ' + esc(x.cantrip) : ''}</span></span></summary>
+      <p class="muted"><i>${esc(x.blurb)}</i></p>${x.cantrip ? `<p><b>Bonus cantrip.</b> ${esc(x.cantrip)}</p>` : ''}<p><b>${esc(x.benefitName || 'Benefit')}.</b> ${esc(x.benefit)}</p>
+      ${x.spells.length ? `<p><b>Expanded spells:</b> ${x.spells.map((y) => `${esc(y.name)} <span class="muted small">(${y.level})</span>`).join(', ')}</p>` : ''}</details></div>`; };
+  const picked = () => [...document.querySelectorAll('#dlgBody [data-spirit]:checked:not([disabled])')].map((x) => x.dataset.spirit);
+  const v = await ask(`${p.feature || 'Harmonic Spirits'}: choose ${plural(n, 'spirit')}`, `<p class="small muted">Tap a name for what it gives. Your spirits show on the Harmonic Spirits card above your spell slots.</p><div class="choice">${spiritDefs(lib).map(row).join('')}</div>${about}`,
+    [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
+      onOpen: (body) => body.addEventListener('change', () => { const k = picked().length; body.querySelectorAll('[data-spirit]:not(:checked)').forEach((x) => { if (!have.has(fold(x.dataset.spirit))) x.disabled = k >= n; }); }),
+    });
+  if (v !== 'ok') return v || 'later';
+  const add = picked().slice(0, n);
+  if (add.length < n && !(await ask('Fewer spirits', `<p>You chose ${add.length} of ${n}. Pick the rest later on the Harmonic Spirits card?</p>`, [{ label: 'Back', value: null }, { label: 'Yes', value: 'ok', kind: 'primary' }]))) return chooseSpiritsDialog(p, about, later, g);
+  let next = JSON.parse(JSON.stringify(CL()));
+  next.spirits = [...(next.spirits || []), ...add];
+  next = finish(next);
+  await apply({ character: next, events: [] });
+  return 'done';
+}
 function toggleSpirit(name) {
   const c = CL(), lib = LB(), n = spiritCount(c, lib);
   const has = (c.spirits || []).some((x) => fold(x) === fold(name));
@@ -2443,11 +2468,12 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
     const shown = filterSpells(all.filter((e) => (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || P.spellLevel(e) === sel.lv)), sel.f);
     const byL = new Map();
     for (const e of shown) { const lv = P.spellLevel(e); if (!byL.has(lv)) byL.set(lv, []); byL.get(lv).push(e); }
+    for (const xs of byL.values()) xs.sort(bookSort);
     return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([lv, xs]) => `<details class="ps-lvl" open><summary><span class="t">${lv ? `Level ${lv}` : 'Cantrips'}</span><span class="muted">${xs.length}</span><span class="line"></span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => {
       const h = have.has(fold(e.name));
       const ob = !h && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : '';
       const btn = h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">⇄ Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
-      return `<div class="opt-row">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
+      return `<div class="opt-row${ob ? ' offbook' : ''}">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
     }).join('')}</details>`).join('') || '<p class="muted">No matches.</p>';
   };
   const v = await ask(`${cls} spells`, `<p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel)}</div><div id="cbList" class="choice">${html()}</div>`,
@@ -3381,8 +3407,8 @@ async function addOtherSpellDialog(opts = {}) {
     src = filterSpells(src, sel.f);
     // The character keeps a spell by name, so the same name from two books is listed once.
     src = [...new Map(src.map((e) => [fold(e.name), e])).values()];
-    src = src.sort((a, b) => P.spellLevel(a) - P.spellLevel(b) || a.name.localeCompare(b.name)).slice(0, 120);
-    return src.map((e) => `<div class="opt-row"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? 'disabled' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''}>${have.has(fold(e.name)) ? 'Have' : 'Add'}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`).join('') || '<p class="muted">No matches.</p>';
+    src = src.sort((a, b) => P.spellLevel(a) - P.spellLevel(b) || bookSort(a, b)).slice(0, 120);
+    return src.map((e) => `<div class="opt-row${!have.has(fold(e.name)) && !allowed(e) ? ' offbook' : ''}"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? 'disabled' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''}>${have.has(fold(e.name)) ? 'Have' : 'Add'}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`).join('') || '<p class="muted">No matches.</p>';
   };
   const fromSel = `<label>Where it comes from <input id="asFrom" placeholder="e.g. Fey Touched, Wand of Web, DM gift"></label><label class="row small"><input type="checkbox" id="asOnce"> Once per long rest only (an item's or feat's single use, not with spell slots)</label>`;
   await ask(opts.title || 'Add spell', `${opts.intro || ''}${fromSel}<input id="asQ" type="search" placeholder="Search spells" aria-label="Search spells">
@@ -3775,7 +3801,7 @@ const doneLabel = () => (state.inFlow && state.flowHasMore ? 'Next ▶' : 'Done'
 const FIRST = { class0: 0, subclass: 1, background: 2, species: 3, abilities: 4, languages: 5 };
 const pendingSort = (a, b) => (FIRST[a.kind] ?? 9) - (FIRST[b.kind] ?? 9) || (a.levelIndex ?? -1) - (b.levelIndex ?? -1) || (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9);
 /** Choices of the same sort shown and made together: all of a class's new spells, all musical instruments... */
-const groupKey = (p) => p.kind === 'spells' ? 'spells:' + p.cls : p.kind === 'tools' && p.what ? 'tools:' + fold(p.what).replace(/s$/, '') : null;
+const groupKey = (p) => p.kind === 'spells' ? 'spells:' + p.cls : p.kind === 'spirits' ? 'spirits:' + p.cls : p.kind === 'tools' && p.what ? 'tools:' + fold(p.what).replace(/s$/, '') : null;
 function pendingGroup(p, list = CL().pending || []) {
   const k = groupKey(p);
   return k ? list.filter((x) => groupKey(x) === k).sort(pendingSort) : [p];
@@ -3894,6 +3920,8 @@ document.addEventListener('click', (ev) => {
   row.insertAdjacentHTML('afterend', `<div class="offbook-note">⚠ From <b>${esc(b.dataset.offbook)}</b>, which isn’t on this character’s books. Check with your DM, then tap again to add it.</div>`);
   if (b.tagName === 'BUTTON') b.classList.add('offbook-armed');
 }, true);
+/** A to Z, with anything from a book off this character's list after the rest (shown faded). */
+const bookSort = (x, y) => (!allowed(x) - !allowed(y)) || x.name.localeCompare(y.name);
 const featText = (e) => [e?.text, ...(e?.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join('\n');
 
 async function levelUpDialog(opts = {}) {
@@ -4079,7 +4107,7 @@ async function resolvePending(id) {
   const run = { subclass: chooseSubclassDialog, feat: chooseFeatDialog, expertise: chooseSkillsDialog, skills: chooseSkillsDialog, choice: chooseOptionsDialog, spells: chooseSpellsDialog,
     confirm: confirmDialog, tools: chooseToolsDialog, spellpick: pickSpellsDialog, castability: castAbilityDialog, equipment: startingEquipmentDialog,
     class0: async () => { const before = CL().levels.length; const r = await levelUpDialog({ inFlow: true }); if (r === 'back') return 'back'; return CL().levels.length > before ? 'done' : 'later'; },
-    background: chooseBackgroundDialog, species: chooseSpeciesDialog, abilities: (q) => abilitiesDialog(q), languages: languagesDialog }[p.kind];
+    background: chooseBackgroundDialog, species: chooseSpeciesDialog, abilities: (q) => abilitiesDialog(q), languages: languagesDialog, spirits: chooseSpiritsDialog }[p.kind];
   return run ? run(p, about, later, pendingGroup(p)) : 'later';
 }
 
@@ -4310,7 +4338,7 @@ function spellPickRow(e, { have = false, attr = '' } = {}) {
   const f = e.fields || {}, lvl = P.spellLevel(e);
   const tags = [P.isConcentration(e) ? '<span class="tag c" title="Concentration">C</span>' : '', P.isRitual(e) ? '<span class="tag r" title="Ritual">R</span>' : ''].join('');
   const fl = ['Casting Time', 'Range', 'Components', 'Duration'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
-  return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? 'disabled checked' : ''}${!have && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags}${srcTag(e.source)} <span class="muted small">${lvl ? ORD[lvl] : 'Cantrip'}${f.School ? ' · ' + esc(f.School) : ''}${have ? ' · you have it' : ''}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
+  return `<div class="opt-row${!have && !allowed(e) ? ' offbook' : ''}"><input type="checkbox" ${attr} ${have ? 'disabled checked' : ''}${!have && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags}${srcTag(e.source)} <span class="muted small">${lvl ? ORD[lvl] : 'Cantrip'}${f.School ? ' · ' + esc(f.School) : ''}${have ? ' · you have it' : ''}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
     <dl class="fields">${fl}</dl>${paras(e.text) || '<p class="muted">No description.</p>'}${f['At Higher Levels'] ? `<p><b>Using a higher-level slot.</b> ${esc(f['At Higher Levels'])}</p>` : ''}</details></div>`;
 }
 
@@ -4334,7 +4362,7 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
     const shown = filterSpells(all.filter((e) => (need[bucket(e)] > 0) && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || P.spellLevel(e) === sel.lv)), sel.f);
     const byL = new Map();
     for (const e of shown) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
-    for (const xs of byL.values()) xs.sort((x, y) => x.name.localeCompare(y.name));
+    for (const xs of byL.values()) xs.sort(bookSort);
     return [...byL.entries()].sort((a, b) => (b[0] || -1) - (a[0] || -1)).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) && sel.lv == null ? '' : 'open'}><summary><span class="t">${l ? `Level ${l}` : 'Cantrips'}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join('')}</details>`).join('') || (sel.f.size || sel.lv != null || q ? '<p class="muted">No spells match. Tap a filter again to switch it off.</p>' : '<p class="muted">No spells to choose.</p>');
   };
   const sync = (body) => {
@@ -5956,13 +5984,15 @@ async function languagesDialog(p, about, later) {
   const box = (n) => `<label class="row"><input type="checkbox" data-lang="${esc(n)}" ${have.has(fold(n)) ? 'checked disabled' : ''}> ${esc(n)}</label>`;
   const picked = () => [...document.querySelectorAll('#dlgBody [data-lang]:checked:not([disabled])')].map((x) => x.dataset.lang);
   const others = () => String($('#lgOther')?.value || '').split(/,|\n/).map((x) => x.trim()).filter(Boolean);
-  const v = await ask(p.title, `<p>You know Common and ${p.count} more. Standard languages:</p><div class="choice cols">${[...B.STANDARD_LANGUAGES].sort().map(box).join('')}</div>
+  const v = await ask(p.title, `${p.feature ? about : ''}<p>${p.feature ? `Choose ${p.count}.` : `You know Common and ${p.count} more.`} Standard languages:</p><div class="choice cols">${[...B.STANDARD_LANGUAGES].sort().map(box).join('')}</div>
     <details><summary>Rare languages (with your DM’s say-so)</summary><div class="choice cols">${[...B.RARE_LANGUAGES].sort().map(box).join('')}</div></details>
     <label class="small">Other<input id="lgOther" placeholder="For example a language from your setting"></label>`, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => { const upd = () => { const n = picked().length + others().length; body.querySelectorAll('[data-lang]:not([data-had])').forEach((x) => { if (!have.has(fold(x.dataset.lang))) x.disabled = !x.checked && n >= p.count; }); }; body.addEventListener('change', upd); body.addEventListener('input', upd); },
   });
   if (v !== 'ok') return v || 'later';
-  await apply({ character: B.chooseLanguages(CL(), [...picked(), ...others()]).character, events: [] });
+  let next = B.chooseLanguages(CL(), [...picked(), ...others()]).character;
+  if (p.id && (next.pending || []).some((x) => x.id === p.id)) next = L.completePending(next, p.id).character;
+  await apply({ character: next, events: [] });
   return 'done';
 }
 

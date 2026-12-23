@@ -420,7 +420,7 @@ function render() {
   applyHiddenCols();
   addCardFolds();
   renderSide();
-  if (tab === 'actions' && state.actQ) applyActSearch();
+  if (state.actQ) filterPage();
   if (document.body.classList.contains('party-open')) renderParty();
   renderSaveState();
 }
@@ -472,14 +472,17 @@ const castForSpell = (from) => D.casting.find((x) => fold(x.cls) === fold(from |
 const noteFor = (key) => ((CL().custom || {}).notesFor || {})[key] || '';
 /** "My notes", as the old sheet: a small rich-text box with Bold, Italic and a list. Kept per thing, on the character. */
 const notesBox = (key) => `<div class="my-notes"><div class="mn-h"><span class="grow">My notes</span><span class="mn-tb"><button type="button" data-fmt="bold" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="insertUnorderedList" aria-label="List">≡</button></span></div><div class="mn-ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="My notes" data-act="noteFor" data-key="${esc(key)}" data-ph="Add notes…">${cleanNote(noteFor(key))}</div></div>`;
+/** A plain icon for each damage type (free icons, the same style as the rest of the sheet). */
+const DMG_ICONS = { acid: 'fa:flask-vial', bludgeoning: 'fa:hammer', cold: 'fa:snowflake', fire: 'fa:fire', force: 'fa:burst', lightning: 'fa:bolt', necrotic: 'fa:skull', piercing: 'fa:crosshairs', poison: 'fa:skull-crossbones', psychic: 'fa:brain', radiant: 'fa:sun', slashing: 'fa:khanda', thunder: 'fa:explosion', heal: 'fa:heart' };
+const dtIco = (type) => { const k = DMG_ICONS[String(type || '').toLowerCase().split(/[\s(]/)[0]]; return k ? `<span class="dt-i" title="${esc(cap1(String(type)))}">${ico(k)}</span>` : ''; };
 function effectsHtml(r) {
   const k = esc(r.key);
-  return r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '—';
+  return r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '—';
 }
 /** The old sheet's Effect chip: "2d6 Psychic, WIS Save", each dice part a button that rolls. */
 function effectChip(r, hit) {
   const k = esc(r.key);
-  const parts = r.effects.map((e, i) => e.dice ? `<button class="ov-roll" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll">${esc(e.dice)} ${esc(e.type === 'heal' ? 'Healing' : cap1(e.type || ''))}${e.note ? ' ' + esc(e.note) : ''}</button>` : esc(e.text));
+  const parts = r.effects.map((e, i) => e.dice ? `<button class="ov-roll" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll">${esc(e.dice)} ${dtIco(e.type)}${esc(e.type === 'heal' ? 'Healing' : cap1(e.type || ''))}${e.note ? ' ' + esc(e.note) : ''}</button>` : esc(e.text));
   if (hit?.save) parts.push(`${esc(hit.save)} Save`);
   return parts.join(', ');
 }
@@ -1614,9 +1617,15 @@ function searchHtml() {
       || `<p class="muted sr-none">Nothing matches.${dym ? ` Did you mean <button class="link" data-act="sDym" data-q="${esc(dym)}">${esc(dym)}</button>?` : ''}</p>`;
   } else body = `<p class="small muted sr-tip">Search everything on this sheet and in your database. Every word must match; <b>"bonus action"</b> finds the exact phrase; <b>fire*</b> or <b>f?re</b> for wildcards. Or search by what it does: <b>control</b>, <b>heal</b>, <b>defence</b>, <b>movement</b>, <b>stealth</b>, <b>area</b>, <b>buff</b>, <b>summon</b>. ↑ ↓ to move, Enter to open, Esc to close. Shortcut: <b>/</b> or <b>Ctrl K</b>.</p>`;
   // From the search box in the top bar the results come up under it, without a box of their own.
-  if (state.sTop) return `<div class="sr-kinds sr-kinds-top">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join('')}<span class="grow"></span><button class="icon" data-act="sClose" aria-label="Close search">✕</button></div><div class="sr-list">${body}</div>`;
-  return `<div class="sr-bar"><input id="sQ" type="search" placeholder="Search sheet and database…" aria-label="Search" value="${esc(q)}" autocomplete="off"><button class="icon" data-act="sClose" aria-label="Close search">✕</button></div>
-    <div class="sr-kinds">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join('')}</div><div class="sr-list">${body}</div>`;
+  if (state.sTop) return `<div class="sr-kinds sr-kinds-top">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join('')}<span class="grow"></span><button class="icon" data-act="sClose" aria-label="Close search">✕</button></div><div class="sr-list">${pageRowHtml(q)}${body}</div>`;
+  return `<div class="sr-bar"><input id="sQ" type="search" placeholder="Search this page, sheet and database…" aria-label="Search" value="${esc(q)}" autocomplete="off"><button class="icon" data-act="sClose" aria-label="Close search">✕</button></div>
+    <div class="sr-kinds">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join('')}</div><div class="sr-list">${pageRowHtml(q)}${body}</div>`;
+}
+/** First in the results: how many rows match on the page you're on; tap to close the results and see them. */
+function pageRowHtml(q) {
+  const sel = PAGE_Q_TABS[state.tab]; if (!sel || !String(q || '').trim()) return '';
+  const n = document.querySelectorAll(`#main ${sel}:not([hidden])`).length, name = TABS.find(([k]) => k === state.tab)?.[1] || 'this page';
+  return `<button type="button" class="sr-page${n ? '' : ' none'}" data-act="sPage">${ico(TAB_ICONS[state.tab] || 'fa:magnifying-glass')}<span><b>${n ? `${n} on ${esc(name)}` : `Nothing on ${esc(name)}`}</b><small>${n ? 'The page is filtered: tap to see it' : 'Results from the rest of the sheet and your database are below'}</small></span></button>`;
 }
 /** The search box in the top bar (always there); with the top bar folded away, the search pane's own box. */
 const topQ = () => { const q = $('#topQ'); return q && q.offsetParent ? q : null; };
@@ -2072,6 +2081,22 @@ function actionsHtml() {
   const hiddenHtml = hidden.length && !state.actShowHidden ? `<p class="small muted act-hid">${plural(hidden.length, 'row')} hidden. <button class="linkish" data-act="aShowHidden">Show</button></p>` : '';
   return casting + quick + modesCard + `<div class="card act-card${cards ? ' cards' : ''}" data-cwbox="act" style="${cwStyle('act')}">${toolbar}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml();
 }
+/** One search box for everything: what's typed in the top box also filters the page you're on (Actions, Spells,
+ *  Items, Features), as their own boxes did. Returns how many rows on the page match (null: not a page it filters). */
+const PAGE_Q_TABS = { actions: '.act-card .ar:not(.ar-head)', spells: '.sp-card .spr', items: '.it-row', features: '.ft-row' };
+function setPageQuery(v) { state.actQ = state.spQ = state.itQ = state.ftQ = v; return filterPage(); }
+function filterPage() {
+  const q = fold((state.actQ || '').trim());
+  applyActSearch();
+  document.querySelectorAll('.it-row').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); });
+  document.querySelectorAll('.ft-row').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); });
+  document.querySelectorAll('.ft-card').forEach((g) => { g.hidden = !!q && !g.querySelector('.ft-row:not([hidden])'); });
+  if (q) document.querySelectorAll('.ft-grp').forEach((g) => { g.open = true; });
+  document.querySelectorAll('.sp-card .spr').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); });
+  document.querySelectorAll('.sp-card .sp-group').forEach((g) => { g.hidden = !!q && !g.querySelector('.spr:not([hidden])'); });
+  const sel = PAGE_Q_TABS[state.tab];
+  return sel ? document.querySelectorAll(`#main ${sel}:not([hidden])`).length : null;
+}
 function applyActSearch() {
   const q = fold((state.actQ || '').trim());
   document.querySelectorAll('.act-card .ar:not(.ar-head)').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); });
@@ -2141,7 +2166,7 @@ function actionCells(r) {
   const hit = !r.hit ? '<span class="muted">—</span>'
     : r.hit.attack !== undefined && r.hit.attack !== null ? `<button class="hit${r.kind === 'spell' ? dcCls(null, r.hit.attack) : ''}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>`
     : r.hit.save ? `<span class="dc${r.kind === 'spell' ? dcCls(r.hit.dc) : ''}">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted">—</span>';
-  const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted">—</span>';
+  const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted">—</span>';
   const tr = r.tracker;
   const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tr.label)}">${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name)) + ' '}${tr.used}/${tr.max} used</span>` : '';
   const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : '', r.ritual ? '<span class="tag r" title="Ritual">R</span>' : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">not in database</span>' : ''].join('');
@@ -2682,7 +2707,7 @@ const spellsNow = () => (_spMemo && _spMemo.c === CL() && _spMemo.l === LB() ? _
 function spellEffHtml(e, cast, index, s = null) {
   const { effects, upcast } = A.spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null, null);
   if (!effects.length) return '<span class="muted">—</span>';
-  return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ''}" data-si="${s ? s.index : ''}">${esc(x.dice)} <span class="dt">${esc(x.type === 'heal' ? 'heal' : x.type)}</span>${upcast ? ' <span class="up">▲</span>' : ''}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? ' ▲' : ''}</span>`).join('');
+  return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ''}" data-si="${s ? s.index : ''}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}${esc(x.type === 'heal' ? 'heal' : x.type)}</span>${upcast ? ' <span class="up">▲</span>' : ''}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? ' ▲' : ''}</span>`).join('');
 }
 
 /** Every spell on the character's class lists (and lists a feature adds) that they don't have yet, up to the
@@ -3254,6 +3279,7 @@ async function onClick(ev) {
     case 'partyAddLib': { const e = LB().byId(el.dataset.id); if (e) await addToParty(e.name, e); return; }
     case 'sDym': state.sq = el.dataset.q; return redrawSearch();
     case 'layoutEdit': closeBarDrop(); return layoutDialog(el.dataset.where || 'bar');
+    case 'sPage': closeSearch(); document.activeElement?.blur?.(); document.querySelector(`#main ${PAGE_Q_TABS[state.tab]}:not([hidden])`)?.scrollIntoView({ block: 'center' }); return;
     case 'qrTip': lsSet('qrTipSeen', true); return render();
     case 'barDrop': state.barOpen = state.barOpen === el.dataset.k ? null : el.dataset.k; { const vt = $('#vitals'); if (vt) vt.innerHTML = vitalsHtml(); } return renderBarDrop();
     case 'topMin': return setTopMin(!document.body.classList.contains('top-min'));
@@ -3645,15 +3671,16 @@ async function longRestDialog() {
 
 /** Items whose charges come back by a roll at dawn ("regains 1d4 expended charges"): roll here, or type your own roll. */
 async function dawnRollDialog(rolls) {
-  const first = rolls.map((r) => rollExpr(r.dice)?.total ?? 0);
+
   const row = (r, i) => `<div class="dawn-row"><span class="grow"><b>${esc(r.label)}</b><br><span class="small muted">${ico('fa:sun')} regains ${esc(r.dice)} · ${r.max - r.used}/${r.max} now</span></span>
-    <button type="button" class="sm" data-reroll="${i}" title="Roll again">${ico('fa:dice')} ${esc(r.dice)}</button><input type="number" inputmode="numeric" class="num" min="0" max="${r.used}" value="${Math.min(first[i], r.used)}" data-rg="${i}" aria-label="Charges back for ${esc(r.label)}" style="width:64px"></div>`;
-  const v = await ask('Dawn: charges back', `<p class="small muted">These items get back a roll's worth of charges, not all of them. The sheet has rolled for you: change it if you rolled your own.</p>${rolls.map(row).join('')}`,
+    <input type="number" inputmode="numeric" class="num" min="0" placeholder="Your roll" data-rg="${i}" aria-label="Your roll for ${esc(r.label)}" style="width:92px"><button type="button" class="sm" data-reroll="${i}" title="Let the sheet roll ${esc(r.dice)}">${ico('fa:dice')} Roll for me</button></div>`;
+  const v = await ask('Dawn: charges back', `<p class="small muted">These items get back a roll's worth of charges, not all of them. Type what you rolled at the table, or tap <b>Roll for me</b>. Up to what's been used comes back.</p>${rolls.map(row).join('')}`,
     [{ label: 'Skip', value: false }, { label: 'Add charges', value: true, kind: 'primary' }], {
-      onBody: (ev) => { const b = ev.target.closest('[data-reroll]'); if (!b) return; const i = +b.dataset.reroll, inp = b.parentElement.querySelector('[data-rg]'); inp.value = Math.min(rollExpr(rolls[i].dice)?.total ?? 0, rolls[i].used); },
+      onBody: (ev) => { const b = ev.target.closest('[data-reroll]'); if (!b) return; const i = +b.dataset.reroll, inp = b.parentElement.querySelector('[data-rg]'); const r = rollExpr(rolls[i].dice); inp.value = r?.total ?? ''; b.innerHTML = `${ico('fa:dice')} Rolled ${r?.total ?? '?'} (${esc(rolls[i].dice)})`; },
     });
   if (!v) return;
-  const got = rolls.map((r, i) => Math.max(0, Math.min(r.used, +($(`[data-rg="${i}"]`)?.value ?? first[i]) || 0)));
+  const got = rolls.map((r, i) => Math.max(0, Math.min(r.used, Math.floor(+($(`[data-rg="${i}"]`)?.value || 0)))));
+  if (!got.some(Boolean)) return toast('No charges added: nothing typed or rolled');
   let c = CL();
   for (let i = 0; i < rolls.length; i++) if (got[i]) c = P.useTracker(c, LB(), rolls[i].key, -got[i]).character;
   await apply({ character: c, events: [] });
@@ -4804,12 +4831,14 @@ const lb = (n) => (n == null ? '' : `${Math.round(n * 100) / 100} lb`);
 const gpText = (n) => (n == null ? '' : n >= 1 ? `${Math.round(n * 100) / 100} GP` : n >= 0.1 ? `${Math.round(n * 10)} SP` : `${Math.round(n * 100)} CP`);
 
 /** One hand or two, for a Versatile weapon: tap to switch. */
-const gripBtn = (a) => `<button class="grip-b" data-act="wpGrip" data-id="${esc(a.key)}" title="Versatile: ${esc(a.oneHand)} in one hand, ${esc(a.twoHand)} in two. Tap to switch.">${a.grip === 'two' ? '2 hands' : '1 hand'}</button>`;
+// Versatile: both damages ("1d6+1 (1H) / 1d8+1 (2H)"), the grip you hold picked out; tap to switch.
+const gripBtn = (a) => { const f = a.flat ? (a.flat > 0 ? `+${a.flat}` : `−${Math.abs(a.flat)}`) : ''; const one = `${a.oneHand}${f}`, two = `${a.twoHand}${f}`;
+  return `<button class="grip-b both" data-act="wpGrip" data-id="${esc(a.key)}" title="Versatile: ${esc(one)} in one hand, ${esc(two)} in two. You hold it in ${a.grip === 'two' ? 'two hands' : 'one hand'}: tap to switch.">${a.grip !== 'two' ? '<b>' : ''}${esc(one)} (1H)${a.grip !== 'two' ? '</b>' : ''} / ${a.grip === 'two' ? '<b>' : ''}${esc(two)} (2H)${a.grip === 'two' ? '</b>' : ''}</button>`; };
 function attacksCardHtml() {
   const rows = D.attacks.map((a) => `<div class="atk">
     <span class="nm"><b>${esc(a.name)}</b><span class="sub">${esc([a.range, a.mastery ? `Mastery: ${a.mastery}` : '', a.properties.filter((p) => !/^(ammunition|thrown)/i.test(p)).join(', ')].filter(Boolean).join(' · '))}</span>${a.notes.length ? `<span class="sub warn-text">${esc(a.notes.join('; '))}</span>` : ''}</span>
     <button class="hit" data-act="atkRoll" data-key="${esc(a.key)}" aria-label="Attack roll for ${esc(a.name)}">${sign(a.attack)}</button>
-    <button class="dmg" data-act="dmgRoll" data-key="${esc(a.key)}" aria-label="Damage for ${esc(a.name)}">${esc(a.damage)} <span class="muted small">${esc(a.damageType)}</span></button>
+    <button class="dmg" data-act="dmgRoll" data-key="${esc(a.key)}" aria-label="Damage for ${esc(a.name)}">${esc(a.damage)} <span class="muted small">${dtIco(a.damageType)}${esc(a.damageType)}</span></button>
     ${a.gripChoice ? gripBtn(a) : ''}</div>`).join('');
   return `<div class="card"><h3><span class="grow">Attacks</span>${state.tab === 'items' ? '' : '<button data-act="tab" data-tab="items">Items</button>'}</h3>${rows}<p class="small muted">Tap the bonus to roll to hit (Adv / Dis at the top apply), the damage to roll it; a critical hit doubles the dice.</p></div>`;
 }
@@ -6768,8 +6797,8 @@ async function boot() {
   document.addEventListener('pointerdown', onSplitDown);
   document.addEventListener('pointerdown', onColDown);
   document.addEventListener('dblclick', (ev) => { const h = ev.target.closest('[data-cw]'); if (!h) return; const key = 'colW.' + h.dataset.tbl, w = lsGet(key, {}); delete w[h.dataset.cw]; lsSet(key, w); render(); });
-  document.addEventListener('input', (ev) => { if (ev.target.id === 'topQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); if (!ev.target.value.trim()) { closeSearch(); return; } state.sT = setTimeout(showTopResults, 120); return; }
-    if (ev.target.id === 'sQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); state.sT = setTimeout(redrawSearch, 120); } });
+  document.addEventListener('input', (ev) => { if (ev.target.id === 'topQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); setPageQuery(ev.target.value); if (!ev.target.value.trim()) { closeSearch(); return; } state.sT = setTimeout(showTopResults, 120); return; }
+    if (ev.target.id === 'sQ') { state.sq = ev.target.value; state.scur = 0; setPageQuery(ev.target.value); clearTimeout(state.sT); state.sT = setTimeout(redrawSearch, 120); } });
   // The search box: in the top bar on a wide screen; on a phone its own row that stays at the top as you scroll.
   const placeSearch = () => { const box = $('.top-search'); if (!box) return; const narrow = matchMedia('(max-width: 700px)').matches;
     if (narrow && box.parentElement.id !== 'searchRow') $('#searchRow').appendChild(box);

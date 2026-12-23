@@ -2186,3 +2186,12 @@ ul.rest-done li > .ico { margin-top: 3px; color: var(--teal); flex: none; }
 ul.rest-done.lr li > .ico { color: #a78bfa; }
 .sc-fx { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .sc-fx.up { color: var(--ok); }
+/* One search box: the pages' own boxes are gone (the top box filters the page you're on) */
+#actQ, #spQ, #itQ, #ftQ { display: none !important; }
+.sr-page { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; margin: 0 0 6px; border-radius: 10px; border: 1px solid var(--accent-border); background: var(--accent-dim); color: inherit; font: inherit; cursor: pointer; }
+.sr-page.none { border-color: var(--border); background: none; color: var(--muted); }
+.sr-page > .ico { color: var(--accent); flex: none; }
+.sr-page small { display: block; color: var(--muted); font-size: 12px; }
+.dt-i .ico { width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; opacity: .85; }
+.grip-b.both { font-weight: 500; color: var(--muted); }
+.grip-b.both b { color: var(--text); font-weight: 700; }

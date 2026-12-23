@@ -2195,3 +2195,4 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
 .dt-i .ico { width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; opacity: .85; }
 .grip-b.both { font-weight: 500; color: var(--muted); }
 .grip-b.both b { color: var(--text); font-weight: 700; }
+.dt-i .dt-svg { height: 12px; width: auto; max-width: 14px; margin-right: 3px; vertical-align: -1px; opacity: .85; }

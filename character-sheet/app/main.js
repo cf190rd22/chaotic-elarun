@@ -31,6 +31,7 @@ import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel,
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
 import { defences, damageAfterDefences, conditionalAgainst } from '../lib/defences.js';
+import { DMG_SVG } from '../lib/dmgicons.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod, MASTERY } from '../lib/rules-data.js';
 import { fold, shortSource, setSourceTags, defaultShortSource } from '../lib/text.js';
@@ -474,7 +475,8 @@ const noteFor = (key) => ((CL().custom || {}).notesFor || {})[key] || '';
 const notesBox = (key) => `<div class="my-notes"><div class="mn-h"><span class="grow">My notes</span><span class="mn-tb"><button type="button" data-fmt="bold" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="insertUnorderedList" aria-label="List">≡</button></span></div><div class="mn-ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="My notes" data-act="noteFor" data-key="${esc(key)}" data-ph="Add notes…">${cleanNote(noteFor(key))}</div></div>`;
 /** A plain icon for each damage type (free icons, the same style as the rest of the sheet). */
 const DMG_ICONS = { acid: 'fa:flask-vial', bludgeoning: 'fa:hammer', cold: 'fa:snowflake', fire: 'fa:fire', force: 'fa:burst', lightning: 'fa:bolt', necrotic: 'fa:skull', piercing: 'fa:crosshairs', poison: 'fa:skull-crossbones', psychic: 'fa:brain', radiant: 'fa:sun', slashing: 'fa:khanda', thunder: 'fa:explosion', heal: 'fa:heart' };
-const dtIco = (type) => { const k = DMG_ICONS[String(type || '').toLowerCase().split(/[\s(]/)[0]]; return k ? `<span class="dt-i" title="${esc(cap1(String(type)))}">${ico(k)}</span>` : ''; };
+// Your own damage type icons (from the original sheet); a heart for healing.
+const dtIco = (type) => { const t = String(type || '').toLowerCase().split(/[\s(]/)[0], svg = DMG_SVG[t]; const k = !svg && t === 'heal' ? DMG_ICONS.heal : null; return svg || k ? `<span class="dt-i" title="${esc(cap1(String(type)))}">${svg || ico(k)}</span>` : ''; };
 function effectsHtml(r) {
   const k = esc(r.key);
   return r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '—';

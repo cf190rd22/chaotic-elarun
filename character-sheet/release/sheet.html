@@ -2200,6 +2200,15 @@ ul.rest-done li > .ico { margin-top: 3px; color: var(--teal); flex: none; }
 ul.rest-done.lr li > .ico { color: #a78bfa; }
 .sc-fx { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .sc-fx.up { color: var(--ok); }
+/* One search box: the pages' own boxes are gone (the top box filters the page you're on) */
+#actQ, #spQ, #itQ, #ftQ { display: none !important; }
+.sr-page { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; margin: 0 0 6px; border-radius: 10px; border: 1px solid var(--accent-border); background: var(--accent-dim); color: inherit; font: inherit; cursor: pointer; }
+.sr-page.none { border-color: var(--border); background: none; color: var(--muted); }
+.sr-page > .ico { color: var(--accent); flex: none; }
+.sr-page small { display: block; color: var(--muted); font-size: 12px; }
+.dt-i .ico { width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; opacity: .85; }
+.grip-b.both { font-weight: 500; color: var(--muted); }
+.grip-b.both b { color: var(--text); font-weight: 700; }
 
 </style>
 <script>
@@ -2227,7 +2236,7 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
       <span class="char-top"><span id="charName" class="char-name">Character Sheet</span><span id="syncDot" class="sync-dot" data-act="syncInfo" role="button" tabindex="0" hidden></span></span>
       <span class="char-l2"><span id="charLine" class="char-line"></span><span id="icBadge" class="ic-badge" data-act="importCheck" role="button" tabindex="0" hidden></span></span>
     </button>
-    <label class="top-search" title="Search the sheet and your database (/ or Ctrl K)"><span aria-hidden="true">🔍</span><input id="topQ" type="search" placeholder="Search sheet and database…" aria-label="Search the sheet and your database" autocomplete="off" enterkeyhint="search"></label>
+    <label class="top-search" title="Search the sheet and your database (/ or Ctrl K)"><span aria-hidden="true">🔍</span><input id="topQ" type="search" placeholder="Search this page, sheet and database…" aria-label="Search the sheet and your database" autocomplete="off" enterkeyhint="search"></label>
     <span id="saveState" class="save-state" role="status" aria-live="polite"></span>
     <button id="saveBtn" class="save-btn" data-act="saveNow" title="Sync to GitHub, where your DM sees it">⇅ <span>Sync</span></button>
     <button id="backupBtn" class="save-btn" data-act="backupNow" title="Save a backup file of this character">⤓ <span>Backup</span></button>
@@ -10847,7 +10856,7 @@ ${it.text || ""}`)])];
     applyHiddenCols();
     addCardFolds();
     renderSide();
-    if (tab === "actions" && state.actQ) applyActSearch();
+    if (state.actQ) filterPage();
     if (document.body.classList.contains("party-open")) renderParty();
     renderSaveState();
   }
@@ -10914,9 +10923,14 @@ ${it.text || ""}`)])];
   var castForSpell = (from) => D.casting.find((x) => fold(x.cls) === fold(from || "")) || D.casting[0] || null;
   var noteFor = (key2) => ((CL().custom || {}).notesFor || {})[key2] || "";
   var notesBox = (key2) => `<div class="my-notes"><div class="mn-h"><span class="grow">My notes</span><span class="mn-tb"><button type="button" data-fmt="bold" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="insertUnorderedList" aria-label="List">\u2261</button></span></div><div class="mn-ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="My notes" data-act="noteFor" data-key="${esc(key2)}" data-ph="Add notes\u2026">${cleanNote(noteFor(key2))}</div></div>`;
+  var DMG_ICONS = { acid: "fa:flask-vial", bludgeoning: "fa:hammer", cold: "fa:snowflake", fire: "fa:fire", force: "fa:burst", lightning: "fa:bolt", necrotic: "fa:skull", piercing: "fa:crosshairs", poison: "fa:skull-crossbones", psychic: "fa:brain", radiant: "fa:sun", slashing: "fa:khanda", thunder: "fa:explosion", heal: "fa:heart" };
+  var dtIco = (type) => {
+    const k = DMG_ICONS[String(type || "").toLowerCase().split(/[\s(]/)[0]];
+    return k ? `<span class="dt-i" title="${esc(cap12(String(type)))}">${ico(k)}</span>` : "";
+  };
   function effectChip(r, hit) {
     const k = esc(r.key);
-    const parts2 = r.effects.map((e, i) => e.dice ? `<button class="ov-roll" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll">${esc(e.dice)} ${esc(e.type === "heal" ? "Healing" : cap12(e.type || ""))}${e.note ? " " + esc(e.note) : ""}</button>` : esc(e.text));
+    const parts2 = r.effects.map((e, i) => e.dice ? `<button class="ov-roll" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll">${esc(e.dice)} ${dtIco(e.type)}${esc(e.type === "heal" ? "Healing" : cap12(e.type || ""))}${e.note ? " " + esc(e.note) : ""}</button>` : esc(e.text));
     if (hit?.save) parts2.push(`${esc(hit.save)} Save`);
     return parts2.join(", ");
   }
@@ -12486,9 +12500,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const dym = !state.sres.length ? mine.suggest(q) || rules?.suggest(q) : null;
       body = (a.length ? `<div class="sr-h">On your sheet \xB7 ${a.length}</div>${a.map((d, i) => row(d, i)).join("")}` : "") + (b.length ? `<div class="sr-h">In your database \xB7 ${b.length}${b.length >= 30 && kind === "all" ? " (first 30: choose Database for more)" : ""}</div>${b.map((d, i) => row(d, a.length + i)).join("")}` : "") || `<p class="muted sr-none">Nothing matches.${dym ? ` Did you mean <button class="link" data-act="sDym" data-q="${esc(dym)}">${esc(dym)}</button>?` : ""}</p>`;
     } else body = `<p class="small muted sr-tip">Search everything on this sheet and in your database. Every word must match; <b>"bonus action"</b> finds the exact phrase; <b>fire*</b> or <b>f?re</b> for wildcards. Or search by what it does: <b>control</b>, <b>heal</b>, <b>defence</b>, <b>movement</b>, <b>stealth</b>, <b>area</b>, <b>buff</b>, <b>summon</b>. \u2191 \u2193 to move, Enter to open, Esc to close. Shortcut: <b>/</b> or <b>Ctrl K</b>.</p>`;
-    if (state.sTop) return `<div class="sr-kinds sr-kinds-top">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join("")}<span class="grow"></span><button class="icon" data-act="sClose" aria-label="Close search">\u2715</button></div><div class="sr-list">${body}</div>`;
-    return `<div class="sr-bar"><input id="sQ" type="search" placeholder="Search sheet and database\u2026" aria-label="Search" value="${esc(q)}" autocomplete="off"><button class="icon" data-act="sClose" aria-label="Close search">\u2715</button></div>
-    <div class="sr-kinds">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join("")}</div><div class="sr-list">${body}</div>`;
+    if (state.sTop) return `<div class="sr-kinds sr-kinds-top">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join("")}<span class="grow"></span><button class="icon" data-act="sClose" aria-label="Close search">\u2715</button></div><div class="sr-list">${pageRowHtml(q)}${body}</div>`;
+    return `<div class="sr-bar"><input id="sQ" type="search" placeholder="Search this page, sheet and database\u2026" aria-label="Search" value="${esc(q)}" autocomplete="off"><button class="icon" data-act="sClose" aria-label="Close search">\u2715</button></div>
+    <div class="sr-kinds">${SEARCH_KINDS.map(([k, l]) => `<button data-act="sKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join("")}</div><div class="sr-list">${pageRowHtml(q)}${body}</div>`;
+  }
+  function pageRowHtml(q) {
+    const sel = PAGE_Q_TABS[state.tab];
+    if (!sel || !String(q || "").trim()) return "";
+    const n2 = document.querySelectorAll(`#main ${sel}:not([hidden])`).length, name = TABS.find(([k]) => k === state.tab)?.[1] || "this page";
+    return `<button type="button" class="sr-page${n2 ? "" : " none"}" data-act="sPage">${ico(TAB_ICONS[state.tab] || "fa:magnifying-glass")}<span><b>${n2 ? `${n2} on ${esc(name)}` : `Nothing on ${esc(name)}`}</b><small>${n2 ? "The page is filtered: tap to see it" : "Results from the rest of the sheet and your database are below"}</small></span></button>`;
   }
   var topQ = () => {
     const q = $("#topQ");
@@ -13045,6 +13065,35 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const hiddenHtml = hidden.length && !state.actShowHidden ? `<p class="small muted act-hid">${plural(hidden.length, "row")} hidden. <button class="linkish" data-act="aShowHidden">Show</button></p>` : "";
     return casting + quick + modesCard + `<div class="card act-card${cards ? " cards" : ""}" data-cwbox="act" style="${cwStyle("act")}">${toolbar}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml();
   }
+  var PAGE_Q_TABS = { actions: ".act-card .ar:not(.ar-head)", spells: ".sp-card .spr", items: ".it-row", features: ".ft-row" };
+  function setPageQuery(v) {
+    state.actQ = state.spQ = state.itQ = state.ftQ = v;
+    return filterPage();
+  }
+  function filterPage() {
+    const q = fold((state.actQ || "").trim());
+    applyActSearch();
+    document.querySelectorAll(".it-row").forEach((r) => {
+      r.hidden = !!q && !r.dataset.name.includes(q);
+    });
+    document.querySelectorAll(".ft-row").forEach((r) => {
+      r.hidden = !!q && !r.dataset.name.includes(q);
+    });
+    document.querySelectorAll(".ft-card").forEach((g) => {
+      g.hidden = !!q && !g.querySelector(".ft-row:not([hidden])");
+    });
+    if (q) document.querySelectorAll(".ft-grp").forEach((g) => {
+      g.open = true;
+    });
+    document.querySelectorAll(".sp-card .spr").forEach((r) => {
+      r.hidden = !!q && !r.dataset.name.includes(q);
+    });
+    document.querySelectorAll(".sp-card .sp-group").forEach((g) => {
+      g.hidden = !!q && !g.querySelector(".spr:not([hidden])");
+    });
+    const sel = PAGE_Q_TABS[state.tab];
+    return sel ? document.querySelectorAll(`#main ${sel}:not([hidden])`).length : null;
+  }
   function applyActSearch() {
     const q = fold((state.actQ || "").trim());
     document.querySelectorAll(".act-card .ar:not(.ar-head)").forEach((r) => {
@@ -13153,7 +13202,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function actionCells(r) {
     const k = esc(r.key);
     const hit = !r.hit ? '<span class="muted">\u2014</span>' : r.hit.attack !== void 0 && r.hit.attack !== null ? `<button class="hit${r.kind === "spell" ? dcCls(null, r.hit.attack) : ""}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit.save ? `<span class="dc${r.kind === "spell" ? dcCls(r.hit.dc) : ""}">${r.hit.dc ? `DC ${r.hit.dc} ` : ""}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted">\u2014</span>';
-    const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? " \u25B2" : ""}</span>`).join("") : '<span class="muted">\u2014</span>';
+    const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? " \u25B2" : ""}</span>`).join("") : '<span class="muted">\u2014</span>';
     const tr = r.tracker;
     const uses = tr ? `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tr.label)}">${usesWord(tr.label, r.name) === "Uses" ? "" : esc(usesWord(tr.label, r.name)) + " "}${tr.used}/${tr.max} used</span>` : "";
     const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : "", r.ritual ? '<span class="tag r" title="Ritual">R</span>' : "", r.uses ? `<span class="tag free${r.uses.used ? " used" : ""}">${r.uses.label === "free" ? "Free" : "1\xD7"}${r.uses.used ? " used" : ""}</span>` : "", r.missing ? '<span class="tag miss">not in database</span>' : ""].join("");
@@ -13769,7 +13818,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function spellEffHtml(e, cast, index, s = null) {
     const { effects, upcast } = spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null, null);
     if (!effects.length) return '<span class="muted">\u2014</span>';
-    return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === "heal" ? " heal" : ""}" data-act="spDmg" data-id="${esc(e.id || "")}" data-cls="${esc(cast?.cls || "")}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ""}" data-si="${s ? s.index : ""}">${esc(x.dice)} <span class="dt">${esc(x.type === "heal" ? "heal" : x.type)}</span>${upcast ? ' <span class="up">\u25B2</span>' : ""}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? " \u25B2" : ""}</span>`).join("");
+    return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === "heal" ? " heal" : ""}" data-act="spDmg" data-id="${esc(e.id || "")}" data-cls="${esc(cast?.cls || "")}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ""}" data-si="${s ? s.index : ""}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}${esc(x.type === "heal" ? "heal" : x.type)}</span>${upcast ? ' <span class="up">\u25B2</span>' : ""}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? " \u25B2" : ""}</span>`).join("");
   }
   function classPool(list, limits, q) {
     const lib = LB(), have = new Set(list.map((s) => fold(s.name))), seen = /* @__PURE__ */ new Map(), out = [];
@@ -14796,6 +14845,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "layoutEdit":
         closeBarDrop();
         return layoutDialog(el.dataset.where || "bar");
+      case "sPage":
+        closeSearch();
+        document.activeElement?.blur?.();
+        document.querySelector(`#main ${PAGE_Q_TABS[state.tab]}:not([hidden])`)?.scrollIntoView({ block: "center" });
+        return;
       case "qrTip":
         lsSet("qrTipSeen", true);
         return render();
@@ -15368,24 +15422,26 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (landPick && landPick !== CL().play?.landType) await setLand(landPick);
   }
   async function dawnRollDialog(rolls) {
-    const first = rolls.map((r) => rollExpr(r.dice)?.total ?? 0);
     const row = (r, i) => `<div class="dawn-row"><span class="grow"><b>${esc(r.label)}</b><br><span class="small muted">${ico("fa:sun")} regains ${esc(r.dice)} \xB7 ${r.max - r.used}/${r.max} now</span></span>
-    <button type="button" class="sm" data-reroll="${i}" title="Roll again">${ico("fa:dice")} ${esc(r.dice)}</button><input type="number" inputmode="numeric" class="num" min="0" max="${r.used}" value="${Math.min(first[i], r.used)}" data-rg="${i}" aria-label="Charges back for ${esc(r.label)}" style="width:64px"></div>`;
+    <input type="number" inputmode="numeric" class="num" min="0" placeholder="Your roll" data-rg="${i}" aria-label="Your roll for ${esc(r.label)}" style="width:92px"><button type="button" class="sm" data-reroll="${i}" title="Let the sheet roll ${esc(r.dice)}">${ico("fa:dice")} Roll for me</button></div>`;
     const v = await ask(
       "Dawn: charges back",
-      `<p class="small muted">These items get back a roll's worth of charges, not all of them. The sheet has rolled for you: change it if you rolled your own.</p>${rolls.map(row).join("")}`,
+      `<p class="small muted">These items get back a roll's worth of charges, not all of them. Type what you rolled at the table, or tap <b>Roll for me</b>. Up to what's been used comes back.</p>${rolls.map(row).join("")}`,
       [{ label: "Skip", value: false }, { label: "Add charges", value: true, kind: "primary" }],
       {
         onBody: (ev) => {
           const b = ev.target.closest("[data-reroll]");
           if (!b) return;
           const i = +b.dataset.reroll, inp = b.parentElement.querySelector("[data-rg]");
-          inp.value = Math.min(rollExpr(rolls[i].dice)?.total ?? 0, rolls[i].used);
+          const r = rollExpr(rolls[i].dice);
+          inp.value = r?.total ?? "";
+          b.innerHTML = `${ico("fa:dice")} Rolled ${r?.total ?? "?"} (${esc(rolls[i].dice)})`;
         }
       }
     );
     if (!v) return;
-    const got = rolls.map((r, i) => Math.max(0, Math.min(r.used, +($(`[data-rg="${i}"]`)?.value ?? first[i]) || 0)));
+    const got = rolls.map((r, i) => Math.max(0, Math.min(r.used, Math.floor(+($(`[data-rg="${i}"]`)?.value || 0)))));
+    if (!got.some(Boolean)) return toast("No charges added: nothing typed or rolled");
     let c = CL();
     for (let i = 0; i < rolls.length; i++) if (got[i]) c = useTracker(c, LB(), rolls[i].key, -got[i]).character;
     await apply({ character: c, events: [] });
@@ -16949,7 +17005,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var plus = (n2) => n2 > 0 ? `+${n2}` : n2 < 0 ? `\u2212${-n2}` : "";
   var lb = (n2) => n2 == null ? "" : `${Math.round(n2 * 100) / 100} lb`;
   var gpText = (n2) => n2 == null ? "" : n2 >= 1 ? `${Math.round(n2 * 100) / 100} GP` : n2 >= 0.1 ? `${Math.round(n2 * 10)} SP` : `${Math.round(n2 * 100)} CP`;
-  var gripBtn = (a) => `<button class="grip-b" data-act="wpGrip" data-id="${esc(a.key)}" title="Versatile: ${esc(a.oneHand)} in one hand, ${esc(a.twoHand)} in two. Tap to switch.">${a.grip === "two" ? "2 hands" : "1 hand"}</button>`;
+  var gripBtn = (a) => {
+    const f = a.flat ? a.flat > 0 ? `+${a.flat}` : `\u2212${Math.abs(a.flat)}` : "";
+    const one = `${a.oneHand}${f}`, two = `${a.twoHand}${f}`;
+    return `<button class="grip-b both" data-act="wpGrip" data-id="${esc(a.key)}" title="Versatile: ${esc(one)} in one hand, ${esc(two)} in two. You hold it in ${a.grip === "two" ? "two hands" : "one hand"}: tap to switch.">${a.grip !== "two" ? "<b>" : ""}${esc(one)} (1H)${a.grip !== "two" ? "</b>" : ""} / ${a.grip === "two" ? "<b>" : ""}${esc(two)} (2H)${a.grip === "two" ? "</b>" : ""}</button>`;
+  };
   function rollDamage(a, two, crit) {
     const dice = a.dice;
     if (!dice) {
@@ -19734,6 +19794,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         state.sq = ev.target.value;
         state.scur = 0;
         clearTimeout(state.sT);
+        setPageQuery(ev.target.value);
         if (!ev.target.value.trim()) {
           closeSearch();
           return;
@@ -19744,6 +19805,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (ev.target.id === "sQ") {
         state.sq = ev.target.value;
         state.scur = 0;
+        setPageQuery(ev.target.value);
         clearTimeout(state.sT);
         state.sT = setTimeout(redrawSearch, 120);
       }
@@ -19939,7 +20001,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 85;
+  var BUILD = 86;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

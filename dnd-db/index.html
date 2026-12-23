@@ -1148,99 +1148,236 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
 .dup-src { margin-left: 8px; height: 22px; min-height: 0; padding: 0 8px; font-size: 11.5px; font-weight: 600; border-radius: 11px; vertical-align: 1px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); }
 .dup-src:hover { color: var(--accent); border-color: var(--accent); }
 /* Encounter Forge */
-.ck { max-width: 860px; margin: 0 auto; padding-bottom: 40px; }
-.ck-back { flex: none; }
 body.forge-on #detail { padding-top: 0 !important; }
-.ck-top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 14px 0 10px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
-.ck-row1 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.ck-row1 h2 { margin: 0; font-size: 22px; flex: 1; }
-.ck-seg button { padding: 6px 14px; font-size: 14px; }
-.ck-row2 { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-.ck-bar { flex: 1; min-width: 120px; height: 8px; border-radius: 6px; background: var(--hover); overflow: hidden; }
-.ck-bar > div { height: 100%; background: var(--accent); border-radius: 6px; transition: width .3s; }
-.ck-pct { font-weight: 700; font-size: 13px; color: var(--accent); min-width: 38px; }
+.ck-wrap { container-type: inline-size; }
+.ck { --ck-r: 18px; --ck-ease: cubic-bezier(.2,.8,.2,1); --ck-sh: 0 1px 2px rgba(0,0,0,.04), 0 6px 20px rgba(0,0,0,.05); max-width: 820px; margin: 0 auto; padding-bottom: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.ck-aside { display: none; }
+@container (min-width: 1080px) {
+  .ck { max-width: 1260px; grid-template-columns: minmax(0, 1fr) 360px; }
+  .ck-aside { display: block; position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 140px); overflow: auto; margin-top: 16px; border-radius: var(--ck-r); }
+  .ck-fabwrap { display: none; }
+}
+.ck-top { position: sticky; top: 0; z-index: 6; padding: 16px 0 12px; margin-bottom: 14px; background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.ck-row1 { display: flex; align-items: center; gap: 12px; }
+.ck-back { flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; border: 0; background: var(--hover); color: var(--accent); font-size: 26px; line-height: 32px; }
+.ck-tt { flex: 1; min-width: 0; }
+.ck-tt h2 { margin: 0; font-size: 26px; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; }
+.ck-tt p { margin: 2px 0 0; font-size: 13.5px; color: var(--muted); }
+.ck-row2 { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.ck-seg2 { display: inline-flex; padding: 2px; border-radius: 10px; background: var(--hover); gap: 2px; }
+.ck-seg2 button { border: 0; min-height: 0; height: 30px; padding: 0 13px; border-radius: 8px; background: transparent; color: var(--text); font-size: 13.5px; font-weight: 550; transition: background .2s var(--ck-ease), box-shadow .2s var(--ck-ease); }
+.ck-seg2 button.on { background: var(--panel); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04); }
+.ck-pill { height: 34px; min-height: 0; padding: 0 15px; border-radius: 17px; font-size: 13.5px; font-weight: 600; }
+.ck-ring { position: relative; flex: none; display: inline-grid; place-items: center; }
+.ck-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ck-ring circle { fill: none; stroke-width: 3.2; }
+.ck-ring .trk { stroke: var(--hover); }
+.ck-ring .val { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .5s var(--ck-ease); }
+.ck-ring b { position: relative; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ck-ring b::after { content: '%'; font-size: 8px; opacity: .6; }
+/* quick cards */
+.ck-quick { display: flex; flex-direction: column; gap: 14px; }
+.ck-qcard { border-radius: var(--ck-r); background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); box-shadow: var(--ck-sh); overflow: hidden; transition: border-color .3s; }
+.ck-qcard.done { border-color: color-mix(in srgb, var(--ok, #2e7d32) 45%, transparent); }
+.ck-qh { display: flex; align-items: flex-start; gap: 12px; padding: 16px 16px 4px; }
+.ck-qi { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 21px; background: var(--hover); }
+.ck-qt { flex: 1; min-width: 0; }
+.ck-qt h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.ck-qt p { margin: 2px 0 0; font-size: 13.5px; color: var(--muted); line-height: 1.4; }
+.ck-opt { font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted); background: var(--hover); padding: 2px 7px; border-radius: 6px; vertical-align: 2px; margin-left: 4px; }
+.ck-qn { font-size: 12.5px; font-weight: 600; color: var(--muted); padding-top: 9px; font-variant-numeric: tabular-nums; }
+.ck-qcard.done .ck-qn { color: var(--ok, #2e7d32); font-size: 15px; padding-top: 7px; }
+.ck-qcard > .ck-body { padding: 10px 16px 16px; }
+.ck-qcard .ck-play { margin: 0 16px 16px; }
+.ck-deeper { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 16px; border-radius: var(--ck-r); border: 1px dashed var(--border); background: transparent; color: var(--text); min-height: 0; }
+.ck-deeper:hover { border-color: var(--accent); background: var(--accent-dim); }
+.ck-deeper > span:first-child { font-size: 24px; }
+.ck-deeper > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.ck-deeper > span:nth-child(2) > span { font-size: 13px; color: var(--muted); }
+/* full checklist sections */
 .ck-secs { display: flex; flex-direction: column; gap: 10px; }
-.ck-sec { border: 1px solid var(--border); border-radius: 14px; background: var(--panel); overflow: hidden; transition: box-shadow .2s, border-color .2s; }
-.ck-sec.open { border-color: var(--accent-border); box-shadow: 0 6px 24px rgba(0,0,0,.08); }
-.ck-sech { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--text); border-radius: 0; }
+.ck-sec { border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: var(--ck-r); background: var(--panel); overflow: hidden; transition: box-shadow .3s var(--ck-ease), border-color .3s; }
+.ck-sec.open { box-shadow: var(--ck-sh); border-color: var(--accent-border); }
+.ck-sech { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 16px; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--text); border-radius: 0; min-height: 0; }
 .ck-sech:hover { background: var(--hover); }
-.ck-num { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--hover); color: var(--muted); }
+.ck-num { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--hover); color: var(--muted); transition: background .25s, color .25s; }
 .ck-sec.open .ck-num { background: var(--accent); color: var(--accent-text); }
 .ck-sec.done .ck-num { background: var(--ok, #2e7d32); color: #fff; }
 .ck-st { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ck-st b { font-size: 15.5px; }
+.ck-st b { font-size: 15.5px; font-weight: 650; }
 .ck-peek { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ck-cnt { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ck-chev { color: var(--muted); width: 14px; }
-.ck-body { padding: 2px 16px 16px; display: flex; flex-direction: column; gap: 16px; }
+.ck-chev { color: var(--muted); font-size: 20px; line-height: 1; transition: transform .25s var(--ck-ease); }
+.ck-sec.open .ck-chev { transform: rotate(90deg); }
+.ck-body { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 18px; }
+.ck-sec.anim .ck-body, .ck-sheet { animation: ckIn .32s var(--ck-ease); }
+@keyframes ckIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.ck-flash { animation: ckFlash .9s var(--ck-ease); }
+@keyframes ckFlash { 0% { box-shadow: 0 0 0 0 var(--accent-dim); background-color: var(--accent-dim); } 100% { box-shadow: 0 0 0 10px transparent; } }
 .ck-sectip { white-space: pre-wrap; font-size: 13.5px; color: var(--muted); line-height: 1.5; border-left: 3px solid var(--accent-border); padding-left: 10px; }
-.ck-sub { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
-.ck-subh { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
-.ck-f { display: flex; flex-direction: column; gap: 6px; }
-.ck-fh { display: flex; align-items: center; gap: 6px; min-height: 26px; }
-.ck-label { font-weight: 600; font-size: 14px; }
-.ck-label.hint { font-weight: 500; font-size: 12.5px; }
+.ck-sub { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.ck-subh { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+/* fields */
+.ck-f { display: flex; flex-direction: column; gap: 7px; border-radius: 12px; }
+.ck-fh { display: flex; align-items: center; gap: 6px; min-height: 28px; flex-wrap: wrap; }
+.ck-label { font-weight: 650; font-size: 14.5px; }
+.ck-label.hint { font-weight: 500; font-size: 12.5px; color: var(--muted); }
+.ck-auto { font-size: 11.5px; font-weight: 600; color: var(--accent); background: var(--accent-dim); padding: 2px 8px; border-radius: 10px; }
 .ck-sp { flex: 1; }
-.ck-q { flex: none; width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--accent); font-weight: 700; font-size: 12px; line-height: 20px; }
-.ck-q:hover { border-color: var(--accent); }
-.ck-dice { flex: none; height: 30px; min-height: 0; padding: 0 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); font-size: 15px; }
-.ck-dice:hover { border-color: var(--accent); background: var(--accent-dim); }
-.ck-tip { white-space: pre-wrap; font-size: 13.5px; line-height: 1.55; background: var(--accent-dim); border: 1px solid var(--accent-border); border-radius: 10px; padding: 10px 12px; }
-.ck-in { width: 100%; font-family: inherit; font-size: 15px; line-height: 1.45; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); resize: none; overflow: hidden; min-height: 42px; }
-.ck-in:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
-.ck-f.filled .ck-in { border-color: var(--accent-border); }
-.ck-ideas { display: flex; flex-wrap: wrap; gap: 6px; }
-.ck-idea { white-space: normal; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.35; text-align: left; padding: 5px 10px; border-radius: 14px; border: 1px dashed var(--border); background: transparent; color: var(--muted); max-width: 100%; min-height: 0; }
-.ck-idea::before { content: '💡 '; }
-.ck-idea:hover { border-color: var(--accent); color: var(--text); border-style: solid; }
-.ck-idea.on { border: 1px solid var(--accent); color: var(--accent); }
-.ck-more { font-size: 12.5px; padding: 5px 10px; border-radius: 14px; border: 0; background: transparent; color: var(--accent); min-height: 0; }
-.ck-chips { display: flex; flex-wrap: wrap; gap: 7px; }
-.ck-og { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-top: 4px; }
-.ck-cw { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; }
-.ck-chip { white-space: normal; overflow-wrap: anywhere; display: inline-flex; align-items: flex-start; gap: 8px; text-align: left; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.35; max-width: 100%; min-height: 0; transition: border-color .15s, background .15s; }
+.ck-q { flex: none; width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; border: 0; background: var(--hover); color: var(--muted); font-weight: 700; font-size: 12px; line-height: 22px; }
+.ck-q:hover { color: var(--accent); background: var(--accent-dim); }
+.ck-dice { flex: none; width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; border: 0; background: var(--hover); font-size: 16px; transition: transform .35s var(--ck-ease), background .2s; }
+.ck-dice:hover { background: var(--accent-dim); transform: rotate(-20deg) scale(1.06); }
+.ck-dice:active { transform: rotate(160deg) scale(.92); }
+.ck-tip { white-space: pre-wrap; font-size: 13.5px; line-height: 1.55; background: var(--accent-dim); border-radius: 12px; padding: 11px 13px; }
+.ck-in { width: 100%; font-family: inherit; font-size: 15.5px; line-height: 1.45; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); resize: none; overflow: hidden; min-height: 46px; transition: border-color .2s, box-shadow .2s; }
+.ck-in:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-dim); }
+.ck-ideas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ck-ihead { flex-basis: 100%; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-top: 2px; }
+.ck-idea { white-space: normal; overflow-wrap: anywhere; font-size: 13px; line-height: 1.35; text-align: left; padding: 6px 11px; border-radius: 15px; border: 0; background: var(--hover); color: var(--text); max-width: 100%; min-height: 0; transition: background .15s, transform .12s; }
+.ck-idea:hover { background: var(--accent-dim); }
+.ck-idea:active { transform: scale(.97); }
+.ck-idea.hot { background: var(--accent-dim); box-shadow: inset 0 0 0 1px var(--accent-border); }
+.ck-idea.hot::before { content: '✦ '; color: var(--accent); }
+.ck-idea.on { background: var(--accent); color: var(--accent-text); box-shadow: none; }
+.ck-idea.on::before { color: inherit; }
+.ck-more { font-size: 12.5px; padding: 2px 6px; border: 0; background: transparent; color: var(--accent); min-height: 0; }
+.ck-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ck-og { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-top: 4px; }
+.ck-cw { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.ck-chip { white-space: normal; overflow-wrap: anywhere; display: inline-flex; align-items: flex-start; gap: 9px; text-align: left; padding: 9px 13px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.35; max-width: 100%; min-height: 0; transition: border-color .15s, background .15s, transform .12s var(--ck-ease), box-shadow .15s; }
 .ck-chip:hover { border-color: var(--accent-border); }
+.ck-chip:active { transform: scale(.97); }
 .ck-chip b { font-weight: 600; }
 .ck-chip span, .ck-ct > span { display: block; font-size: 12.5px; color: var(--muted); font-weight: 400; }
 .ck-chip.one { flex-direction: column; gap: 1px; }
 .ck-chip.on { border-color: var(--accent); background: var(--accent-dim); box-shadow: inset 0 0 0 1px var(--accent); }
 .ck-chip.on b { color: var(--accent); }
+.ck-chip.suit:not(.on) { border-style: dashed; border-color: var(--accent-border); }
+.ck-suits { display: block; font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--accent); margin-top: 2px; }
 .ck-ct { display: flex; flex-direction: column; min-width: 0; }
-.ck-box { flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--muted); display: grid; place-items: center; font-size: 12px; margin-top: 1px; }
+.ck-box { flex: none; width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid color-mix(in srgb, var(--muted) 70%, transparent); display: grid; place-items: center; font-size: 12px; margin-top: 0; transition: background .15s, border-color .15s; }
 .ck-chip.on .ck-box { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .ck-chip.tpl .ck-box { border-radius: 50%; }
 .ck-badge { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 8px; background: var(--hover); color: var(--muted); margin-left: 4px; }
-.ck-checks { display: flex; flex-direction: column; gap: 6px; }
+.ck-checks { display: flex; flex-direction: column; gap: 8px; }
 .ck-check { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; }
-.ck-tick { flex: 1; display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.4; min-height: 0; }
-.ck-check .ck-q { margin-top: 9px; }
+.ck-tick { flex: 1; display: flex; align-items: flex-start; gap: 11px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.4; min-height: 0; transition: background .2s, border-color .2s; }
+.ck-check .ck-q { margin-top: 10px; }
 .ck-check .ck-tip { flex-basis: 100%; }
-.ck-circ { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--muted); display: grid; place-items: center; font-size: 12px; }
-.ck-check.on .ck-tick { border-color: var(--ok, #2e7d32); background: color-mix(in srgb, var(--ok, #2e7d32) 8%, var(--bg)); }
+.ck-vrow { flex-basis: 100%; padding-left: 42px; }
+.ck-vp { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; line-height: 1.35; padding: 4px 10px; border-radius: 12px; background: var(--hover); color: var(--muted); border: 0; min-height: 0; text-align: left; }
+.ck-vp b { color: var(--accent); font-weight: 650; margin-left: 2px; white-space: nowrap; }
+.ck-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.ck-vp.ok { background: color-mix(in srgb, var(--ok, #2e7d32) 10%, transparent); color: var(--text); } .ck-vp.ok .ck-dot { background: var(--ok, #2e7d32); }
+.ck-vp.todo { background: color-mix(in srgb, var(--warn, #c77700) 12%, transparent); color: var(--text); cursor: pointer; } .ck-vp.todo .ck-dot { background: var(--warn, #c77700); }
+.ck-circ { flex: none; width: 21px; height: 21px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--muted) 70%, transparent); display: grid; place-items: center; font-size: 12px; transition: background .2s, border-color .2s; }
+.ck-check.on .ck-tick { border-color: color-mix(in srgb, var(--ok, #2e7d32) 50%, transparent); background: color-mix(in srgb, var(--ok, #2e7d32) 7%, var(--bg)); }
 .ck-check.on .ck-circ { background: var(--ok, #2e7d32); border-color: var(--ok, #2e7d32); color: #fff; }
-.ck-step { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; width: max-content; }
-.ck-step button { border: 0; border-radius: 0; width: 40px; height: 40px; font-size: 18px; background: var(--hover); min-height: 0; }
-.ck-step input { width: 70px; height: 40px; border: 0; text-align: center; font-size: 16px; background: var(--bg); color: var(--text); -moz-appearance: textfield; }
+.ck-step { display: inline-flex; align-items: center; border-radius: 12px; overflow: hidden; width: max-content; background: var(--hover); }
+.ck-step button { border: 0; border-radius: 0; width: 44px; height: 42px; font-size: 20px; background: transparent; min-height: 0; color: var(--accent); }
+.ck-step input { width: 64px; height: 42px; border: 0; text-align: center; font-size: 17px; font-weight: 600; background: var(--bg); color: var(--text); -moz-appearance: textfield; }
 .ck-step input::-webkit-inner-spin-button { -webkit-appearance: none; }
-.ck-hint { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; line-height: 1.5; padding: 10px 12px; border-radius: 10px; background: var(--hover); }
-.ck-use { align-self: flex-start; font-size: 13px; }
-.ck-info { border-radius: 10px; background: var(--hover); padding: 8px 12px; font-size: 13.5px; }
+.ck-hint { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; line-height: 1.5; padding: 12px 14px; border-radius: 14px; background: var(--hover); }
+.ck-use { align-self: flex-start; font-size: 13px; border-radius: 14px; }
+.ck-info { border-radius: 14px; background: var(--hover); padding: 10px 14px; font-size: 13.5px; }
 .ck-info.warning { background: color-mix(in srgb, var(--warn, #b26a00) 10%, var(--panel)); }
 .ck-info > summary { cursor: pointer; font-weight: 600; list-style: none; }
 .ck-info > summary::-webkit-details-marker { display: none; }
-.ck-info > summary::after { content: ' ▸'; color: var(--muted); }
-.ck-info[open] > summary::after { content: ' ▾'; }
+.ck-info > summary::after { content: ' ›'; color: var(--muted); display: inline-block; transition: transform .2s; }
+.ck-info[open] > summary::after { transform: rotate(90deg); }
 .ck-infob { margin-top: 8px; line-height: 1.55; }
-.ck-infob p { margin: 6px 0; } .ck-infob ul { margin: 6px 0 6px 20px; } .ck-infob h4 { margin: 10px 0 4px; font-size: 14px; }
+.ck-infob p { margin: 6px 0; } .ck-infob ul { margin: 6px 0 6px 20px; padding: 0; } .ck-infob li { margin: 3px 0; } .ck-infob h4 { margin: 12px 0 4px; font-size: 14px; }
+.ck-play { background: color-mix(in srgb, #d0342c 8%, var(--panel)); }
 .ck-intro { margin-bottom: 12px; }
-.ck-secfoot { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--border); }
-.ck-end { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+.ck-secfoot { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.ck-secfoot button { border-radius: 17px; }
+.ck-end { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+/* encounter card */
+.ck-card { background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: var(--ck-r); box-shadow: var(--ck-sh); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.ck-ch { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
+.ck-eyebrow { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.ck-ch h3 { margin: 3px 0 0; font-size: 19px; font-weight: 750; letter-spacing: -.01em; line-height: 1.25; }
+.ck-rows { display: flex; flex-direction: column; margin: 0 -8px; }
+.ck-crow { display: flex; gap: 11px; align-items: flex-start; text-align: left; padding: 9px 8px; border: 0; border-radius: 12px; background: transparent; color: var(--text); min-height: 0; }
+.ck-crow:hover { background: var(--hover); }
+.ck-crow + .ck-crow { border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent); border-radius: 0; }
+.ck-crow + .ck-crow:hover { border-radius: 12px; }
+.ck-ci { flex: none; font-size: 17px; width: 22px; text-align: center; }
+.ck-cb { display: flex; flex-direction: column; min-width: 0; }
+.ck-cl { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.ck-ct2 { font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ck-empty { text-align: center; padding: 18px 8px; color: var(--muted); }
+.ck-empty > div { font-size: 34px; }
+.ck-empty p { margin: 6px 0 0; }
+.ck-health { border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.ck-hh { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ck-hh b { margin-right: auto; font-size: 14px; }
+.ck-hp { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: var(--hover); color: var(--muted); }
+.ck-hp.ok { color: var(--ok, #2e7d32); } .ck-hp.todo { color: var(--warn, #c77700); }
+.ck-fix { display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 10px; border-radius: 12px; border: 0; background: color-mix(in srgb, var(--warn, #c77700) 9%, transparent); color: var(--text); min-height: 0; }
+.ck-fix .ck-dot { background: var(--warn, #c77700); }
+.ck-fix > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; font-size: 13px; }
+.ck-fix > span:nth-child(2) > span { color: var(--muted); font-size: 12.5px; }
+.ck-allgood { margin: 0; font-size: 13px; color: var(--muted); }
+.ck-cardacts { display: flex; gap: 8px; flex-wrap: wrap; }
+.ck-cardacts button { border-radius: 17px; }
+.ck-cardacts .primary { flex: 1; }
+.ck-fabwrap { position: sticky; bottom: 16px; z-index: 6; display: flex; justify-content: center; margin-top: 16px; pointer-events: none; }
+.ck-fab { pointer-events: auto; display: inline-flex; align-items: center; gap: 9px; height: 48px; min-height: 0; padding: 0 18px 0 11px; border-radius: 24px; border: 1px solid color-mix(in srgb, var(--border) 60%, transparent); background: color-mix(in srgb, var(--panel) 85%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); box-shadow: 0 8px 30px rgba(0,0,0,.16); color: var(--text); font-weight: 650; font-size: 14.5px; transition: transform .2s var(--ck-ease); }
+.ck-fab:hover { transform: translateY(-1px); }
+.ck-fab:active { transform: scale(.97); }
+.ck-fab .ck-ring b { font-size: 0; } .ck-fab .ck-ring b::after { content: none; }
+.ck-fabn { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.ck-fabt { font-size: 12px; font-weight: 650; color: var(--warn, #c77700); background: color-mix(in srgb, var(--warn, #c77700) 12%, transparent); padding: 2px 8px; border-radius: 10px; }
+#ckSheet { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,0); pointer-events: none; transition: background .3s; }
+#ckSheet.open { background: rgba(0,0,0,.32); pointer-events: auto; }
+.ck-sheet { position: absolute; top: 12px; right: 12px; bottom: 12px; width: min(420px, calc(100vw - 24px)); overflow: auto; border-radius: 22px; background: var(--bg); box-shadow: 0 20px 60px rgba(0,0,0,.3); padding: 12px; transform: translateX(110%); transition: transform .38s var(--ck-ease); animation: none; }
+#ckSheet.open .ck-sheet { transform: none; }
+.ck-sheet .ck-card { box-shadow: none; border: 0; padding: 8px; }
+.ck-grab { display: none; }
+.ck-sheetx { position: absolute; top: 14px; right: 14px; z-index: 1; width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; border: 0; background: var(--hover); color: var(--muted); font-size: 13px; }
 @media (max-width: 700px) {
-  .ck-row2 > button { flex: 1; }
-  .ck-body { padding: 2px 12px 14px; }
-  .ck-chip { font-size: 14.5px; padding: 9px 12px; }
+  .ck-tt h2 { font-size: 23px; }
+  .ck-row2 .ck-seg2 { flex: 1; } .ck-row2 .ck-seg2 button { flex: 1; padding: 0 8px; }
+  .ck-row2 .ck-sp { display: none; }
+  .ck-row2 .ck-pill { flex: 1; }
+  .ck-body { padding: 4px 13px 15px; } .ck-qcard > .ck-body { padding: 8px 13px 15px; } .ck-qh { padding: 14px 13px 2px; }
+  .ck-chip { font-size: 14.5px; }
+  .ck-vrow { padding-left: 0; }
   .ck-secfoot button { flex: 1; }
+  .ck-sheet { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 88vh; border-radius: 22px 22px 0 0; transform: translateY(105%); padding-top: 22px; }
+  .ck-grab { display: block; position: absolute; top: 8px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--border); }
 }
+.ck-fix, .ck-crow, .ck-vp, .ck-deeper, .ck-tick, .ck-fab { white-space: normal; }
+.ck-fix > span:nth-child(2), .ck-cb { min-width: 0; overflow-wrap: anywhere; }
+.ck-sheet .ck-ch { padding-right: 40px; }
+@media (max-width: 700px) {
+  .ck-top { padding: 10px 0 10px; margin-bottom: 10px; }
+  .ck-row1 { gap: 10px; }
+  .ck-back { width: 32px; height: 32px; font-size: 24px; line-height: 28px; }
+  .ck-tt h2 { font-size: 21px; } .ck-tt p { display: none; }
+  .ck-top .ck-ring { width: 36px !important; height: 36px !important; }
+  .ck-top .ck-ring b { font-size: 9.5px; } .ck-top .ck-ring b::after { font-size: 7px; }
+  .ck-row2 { flex-wrap: nowrap; gap: 6px; margin-top: 10px; }
+  .ck-row2 .ck-seg2 button { font-size: 13px; padding: 0 6px; height: 32px; }
+  .ck-row2 .ck-fillall { flex: none !important; width: 38px; padding: 0; }
+  .ck-row2 .ck-fillall span, .ck-row2 [data-ck="nextempty"] { display: none; }
+  .ck-label { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .ck *, .ck-sheet, #ckSheet { animation: none !important; transition: none !important; } }
+.tr-assbtn.on { background: color-mix(in srgb, #d0342c 14%, var(--panel)); border-color: color-mix(in srgb, #d0342c 45%, var(--border)); }
+.tr-ass { margin: 8px 0; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, #d0342c 7%, var(--panel)); border: 1px solid color-mix(in srgb, #d0342c 22%, var(--border)); display: flex; flex-direction: column; gap: 8px; }
+.tr-assh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tr-assq { flex: 1; font-size: 12.5px; color: var(--muted); min-width: 160px; }
+.tr-assh button { min-height: 0; height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12.5px; }
+.tr-assh .tr-assx { width: 28px; padding: 0; }
+.tr-asspick { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.4; font-weight: 550; padding: 10px 12px; border-radius: 12px; background: var(--panel); }
+.tr-assi { font-size: 20px; line-height: 1.1; }
+.tr-assc { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.tr-assall summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.tr-assall h4 { margin: 10px 0 3px; font-size: 13.5px; }
+.tr-assall ul { margin: 0 0 0 18px; padding: 0; font-size: 13.5px; line-height: 1.45; }
 .dp-list { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .dp-group { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
 .dp-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
@@ -7231,7 +7368,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-24.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-24.3'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -8714,6 +8851,23 @@ const Remind = {
   },
 };
 
+/* The assholery playbook in Combat: a move to make someone abandon their plan, fresh on each monster's turn. */
+const AssholeBar = {
+  pick: null, lastCid: null,
+  all() { return ASSHOLERY.flatMap((c) => c.items.map((x) => ({ x, c }))); },
+  reroll() { const a = this.all().filter((o) => !this.pick || o.x !== this.pick.x); this.pick = a[Math.floor(Math.random() * a.length)]; },
+  html(cur) {
+    if (!Tracker.st.ass) return '';
+    if (cur && cur.cid !== this.lastCid) { this.lastCid = cur.cid; if (cur.kind === 'mon') this.pick = null; }
+    if (!this.pick) this.reroll();
+    const mon = cur && cur.kind === 'mon';
+    return `<div class="tr-ass"><div class="tr-assh"><b>😈 ${mon ? `${esc(Tracker.nameOf(cur))}: be an asshole` : 'Be an asshole'}</b><span class="tr-assq">Who can you make NOT do what they planned?</span>`
+      + `<button data-tr="assroll" title="Another move">🎲 Another</button><button class="tr-assx" data-tr="ass" title="Hide the playbook" aria-label="Hide the playbook">×</button></div>`
+      + `<div class="tr-asspick"><span class="tr-assi">${this.pick.c.icon}</span><span><span class="tr-assc">${esc(this.pick.c.cat)}</span>${esc(this.pick.x)}</span></div>`
+      + `<details class="tr-assall" data-keep="trAss"${Keep.open('trAss', false) ? ' open' : ''}><summary>The whole playbook</summary>${ASSHOLERY.map((c) => `<h4>${c.icon} ${esc(c.cat)}</h4><ul>${c.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}<p class="hint">${esc(ASSHOLE_TEST)}</p></details></div>`;
+  },
+};
+
 /* Group saves: every creature in a horde, a group or the whole kind rolls the save; then damage goes on each one. */
 const GroupSave = {
   html(c, attr) {
@@ -9427,11 +9581,13 @@ const Tracker = {
       + (inFight ? `<span class="rr-seg"><button data-tr="prev" title="Previous turn (P or ,)">◀ Prev</button><button data-tr="next" class="on" title="Next turn (N or .)">Next ▶</button></span><button class="tr-end" data-tr="endfight" title="Stop the timer and see the round times">■ End combat</button>`
         : this.st.endedAt ? '<span class="tr-over">Combat over</span><button class="tr-start" data-tr="startfight" title="Start a new round 1 with the same monsters (the timer restarts)">▶ Start again</button>'
         : `<button class="tr-start primary" data-tr="startfight" title="Start the first turn and the timer"${this.st.list.some((c) => this.live(c)) ? '' : ' disabled'}>▶ Start combat</button>`)
+      + `<button class="tr-assbtn${this.st.ass ? ' on' : ''}" data-tr="ass" title="The assholery playbook: moves that make players change their plans" aria-pressed="${!!this.st.ass}">😈 Assholery</button>`
       + `<button class="tr-setup${setup ? ' on' : ''}" data-tr="setup" aria-expanded="${setup}">${setup ? 'Hide setup' : 'Setup'}</button>`
       + '<button class="tr-new" data-tr="reset" title="Clear the monsters and start a new fight (your party stays)">↺ New fight</button>'
       + `<button class="tr-tuck" data-tr="tuck" title="Tuck Combat into a slim strip and look several things up side by side">⇤ Tuck away</button>`
       + Tools.pinHtml('data-tr="pin"') + `<button class="rr-x tr-close" data-tr="close" title="Close Combat (Shift+I)" aria-label="Close Combat">×</button></div>`
       + (battle ? Remind.html(this.st.list.find((c) => c.cid === this.st.turn)) : `<div class="tr-diffwrap">${Roller.diffStrip(!!this.diffOpen)}</div>`)
+      + AssholeBar.html(battle ? this.st.list.find((c) => c.cid === this.st.turn) : null)
       + '<div class="rr-scroll">'
       + (this.diffOpen && !battle ? Roller.difficultyHtml() : '')
       + (setup ? `<details class="rr-sec tr-partysec"${(this.partyOpen ?? !Roller.st.party.length) ? ' open' : ''}><summary>Party (saved)</summary><div class="tr-party">${this.partyHtml()}</div></details>`
@@ -9534,6 +9690,8 @@ const Tracker = {
     }
     if (a === 'endfight') { if (await ask('End combat?', '<p>Stops the timer and shows the round times. Monsters and damage stay until you start a new fight.</p>', [{ label: 'Cancel', value: null }, { label: 'End combat', value: true, kind: 'primary' }])) await this.endBattle(); return; }
     if (a === 'tuck') return Desk.toggle();
+    if (a === 'ass') { this.st.ass = !this.st.ass; this.save(); this.render(); return; }
+    if (a === 'assroll') { AssholeBar.reroll(); this.render(); return; }
     if (a === 'next') return this.step(1);
     if (a === 'prev') return this.step(-1);
     if (a === 'setup') { st.setup = st.setup === false; this.save(); this.render(); const sc = $('#toolPane .rr-scroll'); if (sc) sc.scrollTop = 0; return; }
@@ -10198,19 +10356,52 @@ const CL_OVERLAY = {
             rage: { who:'All combatants equally - or selectively', example:'Aura of bloody rage: all creatures have advantage on attack rolls and disadvantage on saving throws.', sly:'Aura of bloody rage (Sly Flourish) - genuinely makes everyone more dangerous. Speeds up combat dramatically.' },
         };
 
+/* Better combat DMing: make players make decisions by being an asshole with your monsters. Used by the
+   Forge (ideas and the playbook) and by Combat (a prompt on the monsters' turns). */
+const ASSHOLE_TEST = 'Every enemy turn, ask: who can I make NOT do the thing they planned? You\'re meant to lose the fight - make it interesting on the way.';
+const ASSHOLERY = [
+  { cat: 'Move them', icon: '🏃', items: [
+    'Dash past the Ranger and the Barbarian and put three enemies around the Sorcerer and the Bard',
+    'Take attacks of opportunity on purpose to get next to the player you want to threaten',
+    'Move every turn - never let the fight settle into everyone trading their best attack',
+    'Give the boss Move as a legendary action and use it at the end of a turn to land next to the caster',
+    'Split up so the tanks have to decide who to run and save',
+  ] },
+  { cat: 'Grab and drag', icon: '🪝', items: [
+    'Grapple the Cleric and drag them out of the party\'s line of sight',
+    'Grapple someone and drag them towards the hazard or off the high ground',
+    'Move next to the Wizard, then use the next legendary action to grapple them',
+  ] },
+  { cat: 'Annoy, don\'t just damage', icon: '🕸️', items: [
+    'Cast Web over the frontline',
+    'Entangle the melee so they can\'t reach the backline',
+    'Hold Person on the hardest hitter - does the Cleric spend Lesser Restoration or keep healing?',
+    'Fear on the tank so the backline is suddenly exposed',
+    'Make their caster decide: Dispel Magic now, or keep the big spell for later?',
+  ] },
+  { cat: 'Pick on the comfortable', icon: '🎯', items: [
+    'Go for whoever hasn\'t had to move for two rounds',
+    'Threaten the caster who is concentrating',
+    'Put pressure on the healer so someone has to come and protect them',
+  ] },
+  { cat: 'Run it fast', icon: '⚡', fast: true, items: [
+    'One initiative per enemy type - take their turns together',
+    'Don\'t cut the enemy numbers unless the few are very strong - 15 bandits run as fast as 5',
+    'Roll a group\'s attacks together and don\'t overthink it',
+  ] },
+];
+
 /* ---------- Encounter Forge ----------
-   The Lean / Girthy encounter checklist (CL_SCHEMA: every section, option, check and tip from the
-   original), as a guided form. Option lists are tappable chips, every text box offers ideas taken
-   from the checklist's own examples and tips, and 🎲 fills what's empty. The checks are never
-   ticked by the dice. Values are kept by the original field ids. */
+   The Lean / Girthy checklist as a Quick view (the six things that make a fight) and the full list,
+   with choices that steer later fields, live checks and a card of the fight as it takes shape. */
 const Forge = {
   on: false,
   st: null,
   KEY: 'dndref.checklist',
-  defaults() { return { v: 1, mode: 'lean', vals: {}, open: { lean: 0, girthy: 0 }, savedId: null }; },
+  defaults() { return { v: 1, mode: 'lean', view: 'quick', vals: {}, auto: {}, open: { lean: 0, girthy: 0 }, savedId: null }; },
   load() {
     if (this.st) return;
-    try { const s = JSON.parse(safeLocal.get(this.KEY) || 'null'); this.st = s && s.v === 1 ? { ...this.defaults(), ...s } : this.defaults(); } catch { this.st = this.defaults(); }
+    try { const s = JSON.parse(safeLocal.get(this.KEY) || 'null'); this.st = s && s.v === 1 ? { ...this.defaults(), ...s } : this.defaults(); this.st.auto = this.st.auto || {}; } catch { this.st = this.defaults(); }
     this.index();
   },
   save() { safeLocal.set(this.KEY, JSON.stringify(this.st)); },
@@ -10256,6 +10447,12 @@ const Forge = {
     for (const tab of ['lean', 'girthy']) CL_SCHEMA[tab].secs.forEach((s) => { s.title = tidy(s.title); s.tip = blanks(s.tip); walkAll(s.items); });
     const nameFields = (list, title) => list.forEach((i) => { if (!i.label && title && i.t !== 'group' && i.t !== 'info') i.label = title; if (i.items) nameFields(i.items, i.title); });
     for (const tab of ['lean', 'girthy']) CL_SCHEMA[tab].secs.forEach((s) => nameFields(s.items, ''));
+    for (const tab of ['lean', 'girthy']) {
+      const subs = []; CL_SCHEMA[tab].secs.forEach((s) => walk(s.items, (i) => { if (i.t === 'sub') subs.push(i); }));
+      const tac = subs.find((x) => /Intelligent enemy tactics/i.test(x.title)), eng = subs.find((x) => /Engagement Layer/i.test(x.title));
+      if (tac && !tac.items.some((x) => x.id === tab + '-asshole')) tac.items.push({ t: 'area', id: tab + '-asshole', label: 'Your signature asshole move', ph: 'Who gets targeted, and what will it make them do instead of their plan?', tip: 'Your job is to make people make decisions. Pick the one move that makes someone NOT do the thing they planned - a Dash past the frontline, a grapple out of line of sight, a Web on the frontline.' });
+      if (eng && !eng.items.some((x) => x.id === tab + '-eng-detail')) eng.items.push({ t: 'area', id: tab + '-eng-detail', label: 'How your engagement shows up in this fight', ph: '' });
+    }
     for (const tab of ['lean', 'girthy']) CL_SCHEMA[tab].secs.forEach((s) => walk(s.items, (i) => {
       if (i.id) items[i.id] = i;
       if (i.t === 'group') i.opts.forEach((o) => { opts[o.id] = o; });
@@ -10290,7 +10487,7 @@ const Forge = {
     'secondary-consequence|secondary-ignore': { ph: ['lean-secondary-consequence', 'girthy-secondary-ignore'] },
     'enemy1-name|enemy2-name|minion1|minion2': { ph: ['lean-enemy1-name', 'lean-enemy2-name', 'girthy-minion1', 'girthy-minion2'] },
     'synergy|combo': { ph: ['lean-synergy', 'girthy-combo'], tips: ['lean-synergy'], labels: /girthy-syn\d$/ },
-    premise: { ph: ['lean-premise', 'girthy-premise'], bullets: ['lean-eng-foreshadow'] },
+    premise: { ph: ['lean-premise', 'girthy-premise'], bullets: ['lean-eng-foreshadow', 'lean-eng-provocation', 'lean-eng-treasure'] },
     location: { ph: ['lean-location', 'girthy-location'], tips: ['lean-location', 'girthy-location'] },
     'opportunity-desc': { ph: ['lean-opportunity-desc'], bullets: ['lean-eng-opportunity'], sentences: ['lean-loc-interesting'] },
     'threat-ranged': { ph: ['lean-threat-ranged', 'girthy-threat-ranged'], labels: /-tactic\d$/ },
@@ -10309,33 +10506,48 @@ const Forge = {
     'hidden1-trigger|hidden2-trigger': { ph: ['girthy-hidden1-trigger'] },
     'hidden1-hint|hidden2-hint': { ph: ['girthy-hidden1-hint'] },
   },
-  ideas(id) {
+  ideas(id) { return this.ideaObjs(id).map((o) => o.x); },
+  ideaObjs(id) {
     this.index();
     const suffix = id.replace(/^(lean|girthy)-/, ''), { items, opts } = this._ix;
     const rule = Object.entries(this.IDEAS).find(([k]) => k.split('|').includes(suffix));
-    const out = [];
+    const out = [], m = this.st.mode;
     const tipOf = (k) => (items[k] && items[k].tip) || (opts[k] && opts[k].tip) || '';
-    if (rule) {
+    const picked = (k) => this.val(m + k.replace(/^(lean|girthy)/, '')) === true;
+    const push = (xs, hot) => xs.forEach((x) => out.push({ x, hot: !!hot }));
+    if (suffix === 'asshole') {
+      const tacs = Object.values(opts).filter((o) => o.id && o.id.startsWith(m + '-tactic'));
+      push(tacs.filter((o) => this.val(o.id)).map((o) => o.label), true);
+      ASSHOLERY.forEach((c) => push(c.items.filter((x) => !c.fast)));
+    } else if (suffix === 'eng-detail') {
+      ['opportunity', 'unexpected', 'mystery', 'provocation', 'doom', 'foreshadow', 'treasure'].forEach((e) => {
+        if (m === 'lean' && e === 'opportunity') return;
+        push(this.fromText(tipOf('lean-eng-' + e)), this.val(`${m}-eng-${e}`));
+      });
+    } else if (rule) {
       const r = rule[1];
-      if (r.overlay) { const sel = this.val(id.replace(/effect$/, 'type')); const h = sel && CL_OVERLAY[sel]; if (h) out.push(h.example); }
-      (r.ph || []).forEach((k) => out.push(...this.fromPh((items[k] || {}).ph)));
-      (r.tips || []).forEach((k) => out.push(...this.fromText(tipOf(k))));
-      (r.bullets || []).forEach((k) => out.push(...this.fromText(tipOf(k))));
-      (r.sentences || []).forEach((k) => out.push(...this.fromText(tipOf(k), { sentences: true })));
-      if (r.labels) Object.values(opts).forEach((o) => { if (o.id && r.labels.test(o.id)) out.push(o.desc ? `${o.label} - ${o.desc}` : o.label); });
+      if (r.overlay) { const sel = this.val(id.replace(/effect$/, 'type')); const h = sel && CL_OVERLAY[sel]; if (h) push([h.example], true); }
+      (r.ph || []).forEach((k) => push(this.fromPh((items[k] || {}).ph)));
+      (r.tips || []).forEach((k) => push(this.fromText(tipOf(k)), /-eng-|-pos\d/.test(k) && picked(k)));
+      (r.bullets || []).forEach((k) => push(this.fromText(tipOf(k)), picked(k)));
+      (r.sentences || []).forEach((k) => push(this.fromText(tipOf(k), { sentences: true })));
+      if (r.labels) Object.values(opts).forEach((o) => { if (o.id && r.labels.test(o.id)) push([o.desc ? `${o.label} - ${o.desc}` : o.label], o.id.startsWith(m + '-') && this.val(o.id) === true); });
     } else {
-      out.push(...this.fromPh((items[id] || {}).ph), ...this.fromText((items[id] || {}).tip));
+      push([...this.fromPh((items[id] || {}).ph), ...this.fromText((items[id] || {}).tip)]);
     }
-    const seen = new Set();
-    const list = out.map((x) => x.trim()).filter((x) => x && x.length > 2 && !/_{2,}/.test(x) && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
-    return list.filter((x) => !list.some((y) => y !== x && y.length > x.length && y.toLowerCase().includes(x.toLowerCase())));
+    const by = new Map();
+    out.forEach((o) => { o.x = o.x.trim(); if (!o.x || o.x.length < 3 || /_{2,}/.test(o.x)) return; const k = o.x.toLowerCase(), had = by.get(k); if (!had) by.set(k, o); else if (o.hot) had.hot = true; });
+    const list = [...by.values()], low = list.map((o) => o.x.toLowerCase());
+    const kept = list.filter((o, n) => !low.some((y, j) => j !== n && y.length > low[n].length && y.includes(low[n])));
+    return kept.filter((o) => o.hot).concat(kept.filter((o) => !o.hot));
   },
 
   /* ----- progress ----- */
   units(sec) { // [filled, total]
     let n = 0, done = 0;
     this.walk(sec.items, (i) => {
-      if (i.t === 'text' || i.t === 'area' || i.t === 'num' || i.t === 'select') { if (i.hiddenWrap && !this.shown(i)) return; n++; if (this.val(i.id) !== undefined) done++; }
+      if (this.isHidden(i)) return;
+      if (i.t === 'text' || i.t === 'area' || i.t === 'num' || i.t === 'select') { n++; if (this.val(i.id) !== undefined) done++; }
       else if (i.t === 'radio') { n++; if (i.opts.some((o) => this.val(o.id))) done++; }
       else if (i.t === 'group') { const k = this.kindOf(i); if (k === 'pick') { n++; if (i.opts.some((o) => this.val(o.id))) done++; } else if (k === 'check') { n += i.opts.length; done += i.opts.filter((o) => this.val(o.id)).length; } }
       else if (i.t === 'check') { n++; if (this.val(i.id)) done++; }
@@ -10343,7 +10555,48 @@ const Forge = {
     return [done, n];
   },
   pct() { let d = 0, n = 0; this.secs.forEach((s) => { const [a, b] = this.units(s); d += a; n += b; }); return n ? Math.round((d / n) * 100) : 0; },
-  shown(i) { return i.id !== 'lean-overlay-removal' || !!this.val('lean-overlay-removable'); },
+  viewPct() { if (this.st.view !== 'quick') return this.pct(); let d = 0, n = 0; this.QUICK[this.st.mode].forEach((c) => { const [a, b] = this.units({ items: this.quickItems(c) }); d += a; n += b; }); return n ? Math.round((d / n) * 100) : 0; },
+  shown(i) { return !this.isHidden(i); },
+  /** Fields that don't apply because of an earlier choice (one enemy type, no overlay…). */
+  isHidden(i) {
+    const v = (k) => this.val(k);
+    if (i.t === 'sub') { const real = i.items.filter((x) => x.t !== 'info'); return real.length > 0 && real.every((x) => this.isHidden(x)); }
+    const id = i.t === 'group' || i.t === 'radio' ? (i.opts[0] || {}).id : i.id;
+    if (!id) return false;
+    if (/^lean-(enemy2-name|synergy)$/.test(id)) return !!v('lean-enemy-1');
+    if (/^lean-overlay-(type|effect|affects|removable|removal)$/.test(id) && v('lean-overlay-none')) return true;
+    if (id === 'lean-overlay-removal') return !v('lean-overlay-removable');
+    if (/^lean-interactable-(name|effect|recharge)$/.test(id)) return v('lean-interactable-count') === '0';
+    if (id === 'lean-opportunity-desc') return !v('lean-eng-opportunity');
+    if (/-eng-detail$/.test(id)) { const m = id.split('-')[0]; return !['opportunity', 'unexpected', 'mystery', 'provocation', 'doom', 'foreshadow', 'treasure'].some((e) => !(m === 'lean' && e === 'opportunity') && v(`${m}-eng-${e}`)); }
+    if (id === 'girthy-minion2') return !!v('girthy-minion-1');
+    if (/^girthy-overlay2-(type|effect)$/.test(id)) return !!v('girthy-overlay-1');
+    return false;
+  },
+  AFFECTS: { visibility: 'ranged', illumination: 'ranged', los: 'ranged', weather: 'ranged', noise: 'casters', magic: 'casters', energy: 'casters', traction: 'melee', gravity: 'melee', stability: 'melee', healing: 'support', distortion: 'all', air: 'all', breath: 'all', elemental: 'all', resource: 'all', rage: 'all' },
+  ROLE_TACTICS: {
+    lean: { bruiser: [1, 3], artillery: [5, 6], controller: [3, 4], defender: [3], skirmisher: [1, 2, 5, 7], leader: [6, 7] },
+    girthy: { bruiser: [2, 3, 8], artillery: [6, 7], controller: [3, 4], defender: [3, 7], skirmisher: [2, 5, 6], leader: [1, 5, 8] },
+  },
+  /** Roles you've picked that a tactic suits. */
+  suits(tid) {
+    const m = this.st.mode, n = +(tid.match(/tactic(\d+)$/) || [])[1]; if (!n) return [];
+    return Object.entries(this.ROLE_TACTICS[m]).filter(([r, ns]) => ns.includes(n) && this.val(`${m}-role-${r}`)).map(([r]) => r.charAt(0).toUpperCase() + r.slice(1));
+  },
+  /** Knock-on effects of a change, so later fields follow earlier choices. */
+  steer(id) {
+    const v = (k) => this.val(k), set = (k, x) => { this.set(k, x); this.st.auto[k] = true; };
+    if (id === 'lean-overlay-type' && v(id)) {
+      if (!v('lean-overlay-one') && !v('lean-overlay-none')) { set('lean-overlay-one', true); }
+      if (!v('lean-overlay-affects') || this.st.auto['lean-overlay-affects']) set('lean-overlay-affects', this.AFFECTS[v(id)]);
+    }
+    if (id === 'lean-overlay-affects') delete this.st.auto[id];
+    if (id === 'girthy-overlay1-type' && v(id) && !v('girthy-overlay-1') && !v('girthy-overlay-2')) set('girthy-overlay-1', true);
+    if (id === 'girthy-overlay2-type' && v(id)) { this.set('girthy-overlay-1', false); set('girthy-overlay-2', true); }
+    if (id === 'lean-enemy2-name' && v(id) && !v('lean-enemy-1')) set('lean-enemy-2', true);
+    if (id === 'girthy-minion2' && v(id) && !v('girthy-minion-1')) set('girthy-minion-2', true);
+    if (id === 'lean-interactable-name' && v(id) && !v('lean-interactable-count')) set('lean-interactable-count', '1');
+  },
 
   /* ----- dice ----- */
   numRange(id) {
@@ -10359,17 +10612,21 @@ const Forge = {
     const r = (a) => a[Math.floor(Math.random() * a.length)];
     if (i.t === 'text' || i.t === 'area') {
       const used = new Set(Object.values(this.st.vals).filter((x) => typeof x === 'string'));
-      const all = this.ideas(i.id), fresh = all.filter((x) => !used.has(x)), pool = fresh.length ? fresh : all.filter((x) => x !== this.val(i.id));
+      const objs = this.ideaObjs(i.id), hot = objs.filter((o) => o.hot).map((o) => o.x), all = objs.map((o) => o.x);
+      const fresh = (hot.length ? hot : all).filter((x) => !used.has(x)), pool = fresh.length ? fresh : all.filter((x) => x !== this.val(i.id));
       if (pool.length) this.set(i.id, r(pool));
     }
     else if (i.t === 'num') { const [a, b] = this.numRange(i.id); let x = a + Math.floor(Math.random() * (b - a + 1)); if (i.id === 'girthy-distance') x = Math.round(x / 10) * 10; this.set(i.id, x); }
     else if (i.t === 'select') { const o = r(i.opts.filter((x) => x.v !== this.val(i.id))); if (o) { this.set(i.id, o.v); } }
-    else if (i.t === 'radio') { const o = r(i.opts); i.opts.forEach((x) => this.set(x.id, x === o)); }
+    else if (i.t === 'radio') { const o = r(i.opts.filter((x) => !this.val(x.id))); if (o) i.opts.forEach((x) => { this.set(x.id, x === o); delete this.st.auto[x.id]; }); }
     else if (i.t === 'group' && this.kindOf(i) === 'pick') {
-      const [a, b] = this.pickCount(i), n = a + Math.floor(Math.random() * (b - a + 1)), pool = i.opts.slice();
+      const [a, b] = this.pickCount(i), n = a + Math.floor(Math.random() * (b - a + 1));
+      const shuffle = (xs) => xs.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+      const suited = shuffle(i.opts.filter((o) => this.suits(o.id).length)), rest = shuffle(i.opts.filter((o) => !this.suits(o.id).length));
       i.opts.forEach((o) => this.set(o.id, false));
-      for (let k = 0; k < n && pool.length; k++) this.set(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id, true);
+      suited.concat(rest).slice(0, n).forEach((o) => this.set(o.id, true));
     }
+    this.steer(i.id);
   },
   isEmpty(i) {
     if (i.t === 'radio') return !i.opts.some((o) => this.val(o.id));
@@ -10381,7 +10638,7 @@ const Forge = {
     this.walk(list, (i) => {
       if (i.t === 'group' && this.kindOf(i) !== 'pick') return;
       if (!['text', 'area', 'num', 'select', 'radio', 'group'].includes(i.t)) return;
-      if (i.hiddenWrap && !this.shown(i)) return;
+      if (this.isHidden(i)) return;
       if (this.isEmpty(i)) { this.roll(i); n++; }
     });
     return n;
@@ -10392,6 +10649,7 @@ const Forge = {
     return this.secs.map((s) => {
       const lines = [];
       this.walk(s.items, (i) => {
+        if (this.isHidden(i)) return;
         const v = this.val(i.id);
         if ((i.t === 'text' || i.t === 'area' || i.t === 'num') && v !== undefined) lines.push([i.label || 'Note', String(v)]);
         else if (i.t === 'select' && v !== undefined) lines.push([i.label, (i.opts.find((o) => o.v === v) || {}).label || v]);
@@ -10437,51 +10695,239 @@ const Forge = {
     setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { toast('Printing is blocked here - use Copy instead', 'warn'); } setTimeout(() => fr.remove(), 2000); }, 200);
   },
 
+  /* ----- live verification: does what you've filled in cover each check? ----- */
+  verify(cid) {
+    const m = this.st.mode, L = m === 'lean', v = (k) => this.val(`${m}-${k}`), n = cid.replace(/^\w+-/, '');
+    const cnt = (re) => Object.keys(this.st.vals).filter((k) => k.startsWith(m + '-') && re.test(k.slice(m.length + 1)) && this.st.vals[k] === true).length;
+    const short = (x) => { x = String(x); return x.length > 60 ? x.slice(0, 58) + '…' : x; };
+    const ok = (msg) => ({ s: 'ok', msg }), todo = (msg, to) => ({ s: 'todo', msg, to: `${m}-${to}` }), you = (msg) => ({ s: 'you', msg: msg || 'Your call' });
+    const problem = v(L ? 'problem' : 'problem-primary');
+    switch (n) {
+      case 'check1': { const c = v(L ? 'choice' : 'choice-primary'); return c ? ok(`Your choice: "${short(c)}"`) : todo('No painful choice yet', L ? 'choice' : 'choice-primary'); }
+      case 'check2': return (problem && /\bor\b/i.test(problem)) || v(L ? 'secondary-consequence' : 'secondary-ignore') ? ok('You\'ve said what failure costs') : todo('Say what happens if they fail - the "or …" part', L ? 'problem' : 'problem-primary');
+      case 'check3': return you('Your call - picture them failing and ask if the fight still works');
+      case 'check4': return v('premise') || cnt(/^eng-(treasure|foreshadow|provocation)$/) ? ok('Winning means something beyond XP') : todo('Add a premise or a Visible Reward so winning matters', 'premise');
+      case 'check5': return you('Your call - read the problem aloud: is it one worry?');
+      case 'check6': {
+        const mech = cnt(/^mech-/), ov = L ? (v('overlay-one') ? 1 : 0) : (v('overlay-2') ? 2 : v('overlay-1') ? 1 : 0), cap = L ? 2 : 5;
+        return mech > cap ? todo(`${mech} mechanics picked - ${L ? 'Lean works best with 1-2' : 'that\'s a lot to track'}`, 'mech-interactable') : ok(`Light enough: ${mech} mechanic${mech === 1 ? '' : 's'}, ${ov} overlay${ov === 1 ? '' : 's'}`);
+      }
+      case 'final1': {
+        const p = cnt(/^pos\d$/), need = L ? 2 : 3, zone = v('pos6') || (!L && (v('flip-map') || v('esc-terrain')));
+        return p >= need || (p && zone) ? ok(`${p} position pressure${p === 1 ? '' : 's'}${zone ? ', incl. danger zones' : ''}`) : todo(p ? `Only ${p} position pressure - pick ${need}` : 'Nothing forces movement yet', 'pos1');
+      }
+      case 'final2': {
+        const esc = cnt(/^esc/) + (v(L ? 'escalation' : 'telegraph') ? 1 : 0), timer = v(L ? 'timer' : 'clock-type');
+        if (esc && timer) return ok('A timer and escalation keep them moving');
+        return todo(!esc ? 'Nothing gets worse yet - add escalation' : 'No timer yet', !esc ? (L ? 'esc1' : 'esc-terrain') : (L ? 'timer' : 'clock-type'));
+      }
+      case 'final3': { const t = cnt(/^tactic\d$/), a = v('asshole'); return t >= 2 || a ? ok(a ? `Your move: "${short(a)}"` : `${t} asshole tactics picked`) : todo(t ? 'Pick one more tactic, or write your asshole move' : 'No asshole tactics yet', 'tactic1'); }
+      case 'final4': {
+        if (L) return v('asshole') || v('interactable-name') || v('opportunity-desc') || cnt(/^eng-(unexpected|mystery)$/) ? ok('Something to make them improvise') : todo('Give them a reason to improvise - an asshole move or an interactable', 'asshole');
+        const ints = [1, 2, 3, 4].filter((k) => v(`inter${k}-name`)).length;
+        return ints >= 2 || (ints && v('asshole')) ? ok(`${ints} interactable${ints === 1 ? '' : 's'}${v('asshole') ? ' + an asshole move' : ''}`) : todo('Add interactables or an asshole move so everyone adapts', ints ? 'asshole' : 'inter1-name');
+      }
+      case 'final5': return you();
+      case 'final6': { const miss = [!v('flip-timing') && 'when it flips', !v('flip-telegraph') && 'the warning', !v('flip-changes') && 'what changes'].filter(Boolean); return miss.length ? todo(`Missing ${miss.join(', ')}`, !v('flip-timing') ? 'flip-timing' : !v('flip-telegraph') ? 'flip-telegraph' : 'flip-changes') : ok('Timing, warning and change are set'); }
+      case 'final7': return v('problem-secondary') && (v('clock-type') || v('meter-name')) ? ok('A secondary tension and a clock run together') : todo(!v('problem-secondary') ? 'No secondary tension yet' : 'Add a clock or meter to run alongside', !v('problem-secondary') ? 'problem-secondary' : 'clock-type');
+    }
+    return null;
+  },
+  health() {
+    const out = { ok: 0, todo: [], you: 0 };
+    this.secs.forEach((s) => this.walk(s.items, (i) => { if (i.t === 'group' && this.kindOf(i) === 'check') i.opts.forEach((o) => { const r = this.verify(o.id); if (!r) return; if (r.s === 'ok') out.ok++; else if (r.s === 'you') out.you++; else out.todo.push({ ...r, label: o.label }); }); }));
+    return out;
+  },
+  secOf(key) {
+    let found = -1;
+    this.secs.forEach((s, si) => this.walk(s.items, (i) => { if (found >= 0) return; if (i.id === key || (i.opts || []).some((o) => o.id === key || 'grp:' + o.id === key)) found = si; }));
+    return found;
+  },
+  goTo(key) {
+    const si = this.secOf(key); if (si < 0) return;
+    this.st.view = 'full'; this.openSec(si);
+    const el = $(`#detail [data-id="${CSS.escape(key)}"], #detail [data-key="${CSS.escape(key)}"], #detail [data-key="grp:${CSS.escape(key)}"]`);
+    const box = el && el.closest('.ck-f, .ck-check, .ck-grp');
+    if (box) { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); this.flash(box); const f = box.querySelector('textarea'); if (f) setTimeout(() => f.focus({ preventScroll: true }), 350); }
+  },
+  flash(box) { box.classList.remove('ck-flash'); void box.offsetWidth; box.classList.add('ck-flash'); },
+
+  /* ----- quick mode: the six things that make a fight ----- */
+  QUICK: {
+    lean: [
+      { icon: '🎯', title: 'Stakes', sub: 'What they must do - and the thing pulling them the other way.', keys: ['lean-problem', 'lean-secondary-objective'] },
+      { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['lean-enemy1-name', 'grp:lean-role-bruiser', 'grp:lean-tactic1', 'lean-asshole'] },
+      { icon: '🧭', title: 'Pressure', sub: 'Standing still and repeating the best attack should lose.', keys: ['grp:lean-pos1', 'lean-timer'] },
+      { icon: '⚖️', title: 'Painful choice', sub: 'Two good things, only time for one.', keys: ['lean-choice'] },
+      { icon: '🔄', title: 'Change-up', sub: 'From round 2-3, something gets worse.', keys: ['grp:lean-esc1', 'lean-escalation'] },
+      { icon: '🌫️', title: 'Overlay', sub: 'Optional. One rule that changes how everyone fights.', keys: ['radio:lean-overlay-use', 'lean-overlay-type'], optional: true },
+    ],
+    girthy: [
+      { icon: '🎯', title: 'Stakes', sub: 'What they must do - and the thing pulling them the other way.', keys: ['girthy-problem-primary', 'girthy-problem-secondary'] },
+      { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['girthy-boss', 'grp:girthy-role-bruiser', 'grp:girthy-tactic1', 'girthy-asshole'] },
+      { icon: '🧭', title: 'Pressure', sub: 'Everyone should have to move every round or two.', keys: ['grp:girthy-pos1', 'girthy-clock-type'] },
+      { icon: '⚖️', title: 'Painful choice', sub: 'A dilemma that comes back every round.', keys: ['girthy-choice-primary'] },
+      { icon: '🔄', title: 'Change-up', sub: 'The Act II flip - telegraphed, then everything changes.', keys: ['girthy-flip-timing', 'grp:girthy-flip-map', 'girthy-flip-changes'] },
+      { icon: '🌫️', title: 'Overlay', sub: 'Optional. A rule that changes how everyone fights.', keys: ['girthy-overlay1-type'], optional: true },
+    ],
+  },
+  quickItems(card) {
+    return card.keys.map((k) => {
+      const i = this.findByKey(k); if (!i) return null;
+      if (i.t === 'group') { let t = ''; this.secs.forEach((s) => { t = t || this.groupTitle(s, i); }); return { ...i, label: t }; }
+      return i;
+    }).filter(Boolean);
+  },
+  quickUnits() { let d = 0, n = 0; this.QUICK[this.st.mode].forEach((c) => { const [a, b] = this.units({ items: this.quickItems(c) }); if (b) { n++; if (a === b || (a && c.keys.length > 2 && a >= b - 1)) d++; } }); return [d, n]; },
+  quickHtml() {
+    const cards = this.QUICK[this.st.mode];
+    return `<div class="ck-quick">${cards.map((c, qi) => {
+      const items = this.quickItems(c), [d, n] = this.units({ items }), full = n && d === n;
+      return `<section class="ck-qcard${full ? ' done' : ''}" data-si="q${qi}">
+        <header class="ck-qh"><span class="ck-qi">${c.icon}</span><div class="ck-qt"><h3>${esc(c.title)}${c.optional ? ' <i class="ck-opt">optional</i>' : ''}</h3><p>${esc(c.sub)}</p></div>
+          <span class="ck-qn">${full ? '✓' : `${d}/${n}`}</span><button type="button" class="ck-dice" data-ck="secfill" title="Fill the empty ones in this card" aria-label="Fill this card">🎲</button></header>
+        <div class="ck-body">${items.map((i) => this.itemHtml(i)).join('')}</div>
+        ${c.title === 'Assholery' ? this.playbookHtml() : ''}
+      </section>`;
+    }).join('')}
+    <button type="button" class="ck-deeper" data-ck="view" data-v="full"><span>📋</span><span><b>Go deeper</b><span>The full ${this.st.mode === 'lean' ? 'Lean' : 'Girthy'} checklist - premise, location, ${this.st.mode === 'lean' ? 'interactables' : 'clocks, interactables, temptation'} and the design checks.</span></span><span class="ck-chev">›</span></button></div>`;
+  },
+  playbookHtml() {
+    return `<details class="ck-info ck-play"><summary>😈 The assholery playbook</summary><div class="ck-infob">${ASSHOLERY.map((c) => `<h4>${esc(c.cat)}</h4><ul>${c.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}<p class="hint">${esc(ASSHOLE_TEST)}</p></div></details>`;
+  },
+
+  /* ----- the encounter card: the fight as it takes shape ----- */
+  cardRows() {
+    const m = this.st.mode, L = m === 'lean', v = (k) => this.val(`${m}-${k}`);
+    const lab = (k) => { const i = this._ix.items[`${m}-${k}`], x = v(k); if (!i || x === undefined) return ''; return ((i.opts || []).find((o) => o.v === x) || {}).label?.split(' - ')[0] || String(x); };
+    const picks = (re) => Object.values(this._ix.opts).filter((o) => o.id && o.id.startsWith(m + '-') && re.test(o.id.slice(m.length + 1)) && this.val(o.id) === true).map((o) => o.label);
+    const j = (...xs) => xs.filter(Boolean).join(' · ');
+    const roles = picks(/^role-/);
+    const rows = [
+      ['🎯', 'Goal', j(v(L ? 'problem' : 'problem-primary'), v('rounds') && `${v('rounds')} rounds`), L ? 'problem' : 'problem-primary'],
+      ['➕', 'Pulling the other way', v(L ? 'secondary-objective' : 'problem-secondary'), L ? 'secondary-objective' : 'problem-secondary'],
+      ['👹', L ? 'Enemies' : 'Boss & minions', j(L ? [v('enemy1-name'), !this.isHidden({ id: 'lean-enemy2-name' }) && v('enemy2-name')].filter(Boolean).join(' + ') : [v('boss'), v('minion1'), !this.isHidden({ id: 'girthy-minion2' }) && v('minion2')].filter(Boolean).join(' + '), roles.length && roles.join(', ')), L ? 'enemy1-name' : 'boss'],
+      ['😈', 'Assholery', j(v('asshole'), picks(/^tactic\d$/).join('; ')), 'asshole'],
+      ['📍', 'Where', v('location'), 'location'],
+      ['🔗', 'Why it matters', v('premise'), 'premise'],
+      ['✨', 'Hook', j(picks(/^eng-/).join(', '), v('opportunity-desc'), v('eng-detail')), L ? 'eng-opportunity' : 'eng-opportunity'],
+      ['🧭', 'Pressure', j(picks(/^pos\d$/).join('; '), lab('lanes')), 'pos1'],
+      ['⏳', L ? 'Timer & escalation' : 'Clock', L ? j(lab('timer'), picks(/^esc\d$/).join('; '), v('escalation'), v('enrage') && `Enrage: ${v('enrage')}`) : j(lab('clock-type'), v('clock-length') && `${v('clock-length')} ticks`, v('clock-advance'), v('clock-consequence')), L ? 'timer' : 'clock-type'],
+      ...(L ? [] : [['🔄', 'Act II flip', j(lab('flip-timing'), v('flip-value'), v('flip-changes'), picks(/^flip-/).join(', ')), 'flip-timing']]),
+      ['🌫️', 'Overlay', L ? (v('overlay-none') ? 'None' : j(lab('overlay-type'), v('overlay-effect'))) : j(lab('overlay1-type'), v('overlay1-effect'), !this.isHidden({ id: 'girthy-overlay2-type' }) && j(lab('overlay2-type'), v('overlay2-effect'))), L ? 'overlay-type' : 'overlay1-type'],
+      ['🕹️', 'Interactables', L ? (this.isHidden({ id: 'lean-interactable-name' }) ? '' : j(v('interactable-name'), v('interactable-effect'))) : [1, 2, 3, 4].map((k) => v(`inter${k}-name`)).filter(Boolean).join(' · '), L ? 'interactable-name' : 'inter1-name'],
+      ['⚖️', 'Painful choice', L ? v('choice') : j(v('choice-primary'), v('choice-secondary')), L ? 'choice' : 'choice-primary'],
+      ...(L ? [] : [
+        ['💎', 'Temptation', j(v('temptation'), v('temptation-cost') && `Cost: ${v('temptation-cost')}`), 'temptation'],
+        ['🕳️', 'Hidden', [v('hidden1'), v('hidden2')].filter(Boolean).join(' · '), 'hidden1'],
+        ['📊', 'Meter', j(v('meter-name'), v('meter-max') && `max ${v('meter-max')}`, v('meter-fill')), 'meter-name'],
+      ]),
+    ];
+    return rows.filter((r) => r[2]).map(([icon, label, text, to]) => ({ icon, label, text, to: `${m}-${to}` }));
+  },
+  ring(pct, size = 44) {
+    const c = 97.39;
+    return `<span class="ck-ring" style="width:${size}px;height:${size}px" title="${pct}% filled in"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" class="trk"/><circle cx="18" cy="18" r="15.5" class="val"${pct ? '' : ' stroke-opacity="0"'} stroke-dasharray="${(pct * c / 100).toFixed(1)} ${c}"/></svg><b>${pct}</b></span>`;
+  },
+  cardHtml() {
+    const rows = this.cardRows(), h = this.health(), L = this.st.mode === 'lean';
+    return `<div class="ck-card">
+      <div class="ck-ch"><div><div class="ck-eyebrow">${L ? '🎯 Lean' : '🐉 Girthy'} encounter</div><h3>${esc(this.title())}</h3></div>${this.ring(this.pct(), 46)}</div>
+      ${rows.length ? `<div class="ck-rows">${rows.map((r) => `<button type="button" class="ck-crow" data-ck="goto" data-t="${esc(r.to)}"><span class="ck-ci">${r.icon}</span><span class="ck-cb"><span class="ck-cl">${esc(r.label)}</span><span class="ck-ct2">${esc(r.text)}</span></span></button>`).join('')}</div>`
+        : '<div class="ck-empty"><div>🗺️</div><p>Your fight appears here as you fill it in.</p><p class="hint">Tap 🎲 on any card to get going.</p></div>'}
+      <div class="ck-health">
+        <div class="ck-hh"><b>Checks</b><span class="ck-hp ok">✓ ${h.ok}</span><span class="ck-hp todo">${h.todo.length} to fix</span><span class="ck-hp you">${h.you} your call</span></div>
+        ${h.todo.map((t) => `<button type="button" class="ck-fix" data-ck="goto" data-t="${esc(t.to)}"><span class="ck-dot"></span><span><b>${esc(t.label)}</b><span>${esc(t.msg)}</span></span><span class="ck-chev">›</span></button>`).join('')}
+        ${!h.todo.length && h.ok ? '<p class="ck-allgood">Nothing to fix. Tick the checks you agree with in the full checklist.</p>' : ''}
+      </div>
+      <div class="ck-cardacts"><button class="primary" data-ck="save">${this.st.savedId && App.entries.has(this.st.savedId) ? 'Update saved' : 'Save to library'}</button><button data-ck="copy">Copy</button><button data-ck="print">Print</button></div>
+    </div>`;
+  },
+  fabHtml() {
+    const h = this.health(), rows = this.cardRows().length;
+    return `<button type="button" class="ck-fab" data-ck="sheet">${this.ring(this.pct(), 26)}<span>Your encounter</span>${rows ? `<span class="ck-fabn">${rows} part${rows === 1 ? '' : 's'}</span>` : ''}${h.todo.length ? `<span class="ck-fabt">${h.todo.length} to fix</span>` : ''}</button>`;
+  },
+  refreshCard() {
+    const a = $('#detail .ck-aside'); if (a) a.innerHTML = this.cardHtml();
+    const f = $('#detail .ck-fabwrap'); if (f) f.innerHTML = this.fabHtml();
+    const s = $('#ckSheet .ck-sheetb'); if (s) s.innerHTML = this.cardHtml();
+    $$('#detail .ck-top .ck-ring').forEach((r) => { r.outerHTML = this.ring(this.viewPct(), 44); });
+    $$('#detail .ck-vp').forEach((p) => { const r = this.verify(p.dataset.c); if (r) p.outerHTML = this.vpill(p.dataset.c, r); });
+  },
+  openSheet() {
+    let s = $('#ckSheet');
+    if (!s) {
+      s = document.createElement('div'); s.id = 'ckSheet'; document.body.appendChild(s);
+      s.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-ck]');
+        if (ev.target === s || (b && b.dataset.ck === 'sheetx')) return this.closeSheet();
+        if (!b) return;
+        if (b.dataset.ck === 'goto') { this.closeSheet(); this.goTo(b.dataset.t); }
+        else if (b.dataset.ck === 'save') this.saveEntry();
+        else if (b.dataset.ck === 'copy') this.copy();
+        else if (b.dataset.ck === 'print') this.print();
+      });
+      document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && $('#ckSheet.open')) this.closeSheet(); });
+    }
+    s.innerHTML = `<div class="ck-sheet" role="dialog" aria-label="Your encounter"><div class="ck-grab"></div><button class="ck-sheetx" data-ck="sheetx" aria-label="Close">✕</button><div class="ck-sheetb">${this.cardHtml()}</div></div>`;
+    requestAnimationFrame(() => s.classList.add('open'));
+  },
+  closeSheet() { const s = $('#ckSheet'); if (s) s.classList.remove('open'); },
+  async copy() { try { await navigator.clipboard.writeText(this.plain()); toast('Copied', 'ok'); } catch { toast('Clipboard unavailable', 'warn'); } },
+
   /* ----- page ----- */
   open() {
     this.load(); this.on = true; App.currentId = null;
     if (Tools.current) Tools.show(null);
     this.render(); document.body.classList.add('show-detail'); setUrlHash('#/forge'); $('#detail').scrollTop = 0;
   },
-  close() { this.on = false; document.body.classList.remove('show-detail', 'forge-on'); setUrlHash(''); App.showDetail(null); },
+  close() { this.on = false; this.closeSheet(); document.body.classList.remove('show-detail', 'forge-on'); setUrlHash(''); App.showDetail(null); },
   tipBtn(tip, key) { return tip ? `<button type="button" class="ck-q" data-ck="tip" data-key="${esc(key)}" aria-label="Guidance" title="Guidance">?</button>` : ''; },
   tipBox(tip, key) { return tip ? `<div class="ck-tip" data-tipfor="${esc(key)}" hidden>${esc(tip)}</div>` : ''; },
-  itemHtml(i, sec) {
+  itemHtml(i) {
+    if (this.isHidden(i)) return '';
     const v = this.val(i.id);
-    if (i.t === 'sub') return `<div class="ck-sub"><div class="ck-subh">${esc(i.title)}${this.tipBtn(i.tip, 'sub:' + i.title)}</div>${this.tipBox(i.tip, 'sub:' + i.title)}${i.items.map((x) => this.itemHtml(x, sec)).join('')}</div>`;
+    if (i.t === 'sub') return `<div class="ck-sub"><div class="ck-subh">${esc(i.title)}${this.tipBtn(i.tip, 'sub:' + i.title)}</div>${this.tipBox(i.tip, 'sub:' + i.title)}${i.items.map((x) => this.itemHtml(x)).join('')}${/Intelligent enemy tactics/i.test(i.title) ? this.playbookHtml() : ''}</div>`;
     if (i.t === 'info') return `<details class="ck-info ${i.kind}"><summary>${i.kind === 'warning' ? '⚠️' : '📖'} ${esc((i.html.match(/<h4>(.*?)<\/h4>/) || [])[1] ? (i.html.match(/<h4>(.*?)<\/h4>/)[1]).replace(/<[^>]+>/g, '') : (i.kind === 'warning' ? 'Watch out' : 'Guide'))}</summary><div class="ck-infob">${i.html.replace(/<h4>.*?<\/h4>/, '')}</div></details>`;
-    const head = (label, tip, key, dice) => `<div class="ck-fh"><span class="ck-label">${esc(label)}</span>${this.tipBtn(tip, key)}<span class="ck-sp"></span>${dice ? `<button type="button" class="ck-dice" data-ck="roll" data-key="${esc(key)}" title="Roll this" aria-label="Roll this">🎲</button>` : ''}</div>${this.tipBox(tip, key)}`;
+    const head = (label, tip, key, dice, extra = '') => `<div class="ck-fh"><span class="ck-label">${esc(label)}</span>${extra}${this.tipBtn(tip, key)}<span class="ck-sp"></span>${dice ? `<button type="button" class="ck-dice" data-ck="roll" data-key="${esc(key)}" title="Roll this" aria-label="Roll this">🎲</button>` : ''}</div>${this.tipBox(tip, key)}`;
+    const auto = this.st.auto[i.id] ? '<span class="ck-auto">set from your choices</span>' : '';
     if (i.t === 'text' || i.t === 'area') {
-      if (i.hiddenWrap && !this.shown(i)) return '';
-      const ideas = this.ideas(i.id), shown = ideas;
+      const ideas = this.ideaObjs(i.id), nHot = ideas.filter((o) => o.hot).length;
       return `<div class="ck-f${v !== undefined ? ' filled' : ''}" data-id="${i.id}">${head(i.label || 'Notes', i.tip, i.id, ideas.length)}
-        <textarea class="ck-in" data-ck="text" data-id="${i.id}" rows="1" placeholder="${esc(i.ph || '')}">${esc(v ?? '')}</textarea>
-        ${ideas.length ? `<div class="ck-ideas">${shown.map((x) => `<button type="button" class="ck-idea${x === v ? ' on' : ''}" data-ck="idea" data-id="${i.id}" data-x="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}</div>`;
+        <textarea class="ck-in" data-ck="text" data-id="${i.id}" rows="1" placeholder="${esc(i.ph || (ideas[0] ? 'Type, or tap an idea below' : ''))}">${esc(v ?? '')}</textarea>
+        ${ideas.length ? `<div class="ck-ideas">${nHot ? '<span class="ck-ihead">From your picks</span>' : ''}${ideas.map((o, k) => `${nHot && k === nHot ? '<span class="ck-ihead">More ideas</span>' : ''}<button type="button" class="ck-idea${o.x === v ? ' on' : ''}${o.hot ? ' hot' : ''}" data-ck="idea" data-id="${i.id}" data-x="${esc(o.x)}">${esc(o.x)}</button>`).join('')}</div>` : ''}</div>`;
     }
     if (i.t === 'num') return `<div class="ck-f ck-numf${v !== undefined ? ' filled' : ''}">${head(i.label, i.tip, i.id, true)}<div class="ck-step"><button type="button" data-ck="step" data-id="${i.id}" data-d="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" data-ck="num" data-id="${i.id}" value="${esc(v ?? '')}" placeholder="${this.numRange(i.id).join('-')}"><button type="button" data-ck="step" data-id="${i.id}" data-d="1" aria-label="More">+</button></div></div>`;
     if (i.t === 'select') {
       const groups = []; i.opts.forEach((o) => { let g = groups.find((x) => x.name === o.group); if (!g) groups.push(g = { name: o.group, opts: [] }); g.opts.push(o); });
-      const hint = /overlay\d?-type$/.test(i.id) && v && CL_OVERLAY[v] ? `<div class="ck-hint"><div><b>Who this hits most:</b> ${esc(CL_OVERLAY[v].who)}</div><div><b>Example mechanic:</b> ${esc(CL_OVERLAY[v].example)}</div><div class="hint">${esc(CL_OVERLAY[v].sly)}</div><button type="button" class="ck-use" data-ck="useov" data-id="${i.id}">Use this example</button></div>` : '';
-      return `<div class="ck-f${v !== undefined ? ' filled' : ''}">${head(i.label, i.tip, i.id, true)}${groups.map((g) => `${g.name ? `<div class="ck-og">${esc(g.name)}</div>` : ''}<div class="ck-chips">${g.opts.map((o) => { const cut = o.label.indexOf(' - '); return `<button type="button" class="ck-chip one${v === o.v ? ' on' : ''}" data-ck="sel" data-id="${i.id}" data-v="${esc(o.v)}">${cut > 0 ? `<b>${esc(o.label.slice(0, cut))}</b><span>${esc(o.label.slice(cut + 3))}</span>` : `<b>${esc(o.label)}</b>`}</button>`; }).join('')}</div>`).join('')}${hint}</div>`;
+      const h = /overlay\d?-type$/.test(i.id) && v && CL_OVERLAY[v];
+      const hint = h ? `<div class="ck-hint"><div><b>Who this hits most:</b> ${esc(h.who)}</div><div><b>Example rule:</b> ${esc(h.example)}</div><div class="hint">${esc(h.sly)}</div>${this.val(i.id.replace(/type$/, 'effect')) === h.example ? '<span class="ck-auto">Using this example</span>' : `<button type="button" class="ck-use" data-ck="useov" data-id="${i.id}">Use this rule</button>`}</div>` : '';
+      return `<div class="ck-f${v !== undefined ? ' filled' : ''}" data-id="${i.id}">${head(i.label, i.tip, i.id, true, auto)}${groups.map((g) => `${g.name ? `<div class="ck-og">${esc(g.name)}</div>` : ''}<div class="ck-chips">${g.opts.map((o) => { const cut = o.label.indexOf(' - '); return `<button type="button" class="ck-chip one${v === o.v ? ' on' : ''}" data-ck="sel" data-id="${i.id}" data-v="${esc(o.v)}">${cut > 0 ? `<b>${esc(o.label.slice(0, cut))}</b><span>${esc(o.label.slice(cut + 3))}</span>` : `<b>${esc(o.label)}</b>`}</button>`; }).join('')}</div>`).join('')}${hint}</div>`;
     }
     if (i.t === 'radio') {
-      const key = 'radio:' + i.opts[0].name;
-      return `<div class="ck-f${i.opts.some((o) => v || this.val(o.id)) ? ' filled' : ''}">${head(i.label, i.tip, key, true)}<div class="ck-chips">${i.opts.map((o) => `<button type="button" class="ck-chip one${this.val(o.id) ? ' on' : ''}" data-ck="radio" data-id="${o.id}" data-name="${esc(o.name)}"><b>${esc(o.label)}</b></button>`).join('')}</div></div>`;
+      const key = 'radio:' + i.opts[0].name, a2 = i.opts.some((o) => this.st.auto[o.id] && this.val(o.id)) ? '<span class="ck-auto">set from your choices</span>' : '';
+      return `<div class="ck-f${i.opts.some((o) => this.val(o.id)) ? ' filled' : ''}" data-key="${esc(key)}">${head(i.label, i.tip, key, true, a2)}<div class="ck-chips">${i.opts.map((o) => `<button type="button" class="ck-chip one${this.val(o.id) ? ' on' : ''}" data-ck="radio" data-id="${o.id}" data-name="${esc(o.name)}"><b>${esc(o.label)}</b></button>`).join('')}</div></div>`;
     }
     if (i.t === 'group') {
       const kind = this.kindOf(i), key = 'grp:' + i.opts[0].id;
       if (kind === 'check') return `<div class="ck-checks">${i.opts.map((o) => this.checkHtml(o)).join('')}</div>`;
-      const pc = kind === 'pick' ? this.pickCount(i) : null;
-      return `<div class="ck-f ck-grp${i.opts.some((o) => this.val(o.id)) ? ' filled' : ''}">${kind === 'pick' ? `<div class="ck-fh"><span class="ck-label hint">${pc[0] === pc[1] ? `Pick ${pc[0]}` : `Pick ${pc[0]}-${pc[1]}`}</span><span class="ck-sp"></span><button type="button" class="ck-dice" data-ck="roll" data-key="${key}" title="Roll these" aria-label="Roll these">🎲</button></div>` : `<div class="ck-fh"><span class="ck-label hint">Tap one to use it as your starting point</span></div>`}
-        <div class="ck-chips">${i.opts.map((o) => `<span class="ck-cw"><button type="button" class="ck-chip${this.val(o.id) ? ' on' : ''}${kind === 'template' ? ' tpl' : ''}" data-ck="${kind}" data-id="${o.id}" data-key="${key}"><span class="ck-box">${this.val(o.id) ? '✓' : ''}</span><span class="ck-ct"><b>${esc(o.label)}${o.badge ? ` <i class="ck-badge">${esc(o.badge)}</i>` : ''}</b>${o.desc ? `<span>${esc(o.desc)}</span>` : ''}</span></button>${o.tip ? `<button type="button" class="ck-q" data-ck="tip" data-key="${esc(o.id)}" aria-label="Guidance" title="Guidance">?</button>` : ''}</span>`).join('')}</div>
+      const pc = kind === 'pick' ? this.pickCount(i) : null, pickTxt = pc && (pc[0] === pc[1] ? `Pick ${pc[0]}` : `Pick ${pc[0]}-${pc[1]}`);
+      return `<div class="ck-f ck-grp${i.opts.some((o) => this.val(o.id)) ? ' filled' : ''}" data-key="${esc(key)}">${kind === 'pick'
+        ? `<div class="ck-fh">${i.label ? `<span class="ck-label">${esc(i.label)}</span><span class="ck-label hint">${pickTxt}</span>` : `<span class="ck-label hint">${pickTxt}</span>`}<span class="ck-sp"></span><button type="button" class="ck-dice" data-ck="roll" data-key="${key}" title="Roll these" aria-label="Roll these">🎲</button></div>`
+        : `<div class="ck-fh"><span class="ck-label hint">Tap one to use it as your starting point</span></div>`}
+        <div class="ck-chips">${i.opts.map((o) => { const s = /-tactic\d+$/.test(o.id) ? this.suits(o.id) : []; return `<span class="ck-cw"><button type="button" class="ck-chip${this.val(o.id) ? ' on' : ''}${kind === 'template' ? ' tpl' : ''}${s.length ? ' suit' : ''}" data-ck="${kind}" data-id="${o.id}" data-key="${key}"><span class="ck-box">${this.val(o.id) ? '✓' : ''}</span><span class="ck-ct"><b>${esc(o.label)}${o.badge ? ` <i class="ck-badge">${esc(o.badge)}</i>` : ''}</b>${o.desc ? `<span>${esc(o.desc)}</span>` : ''}${s.length ? `<em class="ck-suits">Suits your ${esc(s.join(' & '))}</em>` : ''}</span></button>${o.tip ? `<button type="button" class="ck-q" data-ck="tip" data-key="${esc(o.id)}" aria-label="Guidance" title="Guidance">?</button>` : ''}</span>`; }).join('')}</div>
         ${i.opts.map((o) => this.tipBox(o.tip ? `${o.label}\n\n${o.tip}` : '', o.id)).join('')}</div>`;
     }
     if (i.t === 'check') return `<div class="ck-checks">${this.checkHtml(i)}</div>`;
     return '';
   },
+  vpill(cid, r) {
+    if (r.s === 'todo') return `<button type="button" class="ck-vp todo" data-c="${esc(cid)}" data-ck="goto" data-t="${esc(r.to)}"><span class="ck-dot"></span>${esc(r.msg)} <b>Fix ›</b></button>`;
+    return `<span class="ck-vp ${r.s}" data-c="${esc(cid)}"><span class="ck-dot"></span>${esc(r.msg)}</span>`;
+  },
   checkHtml(o) {
-    const on = !!this.val(o.id);
-    return `<div class="ck-check${on ? ' on' : ''}"><button type="button" class="ck-tick" data-ck="check" data-id="${o.id}" aria-pressed="${on}"><span class="ck-circ">${on ? '✓' : ''}</span><span class="ck-ct"><b>${esc(o.label)}</b>${o.desc ? `<span>${esc(o.desc)}</span>` : ''}</span></button>${o.tip ? `<button type="button" class="ck-q" data-ck="tip" data-key="${esc(o.id)}" aria-label="Guidance" title="Guidance">?</button>` : ''}${this.tipBox(o.tip, o.id)}</div>`;
+    const on = !!this.val(o.id), r = this.verify(o.id);
+    return `<div class="ck-check${on ? ' on' : ''}" data-id="${o.id}"><button type="button" class="ck-tick" data-ck="check" data-id="${o.id}" aria-pressed="${on}"><span class="ck-circ">${on ? '✓' : ''}</span><span class="ck-ct"><b>${esc(o.label)}</b>${o.desc ? `<span>${esc(o.desc)}</span>` : ''}</span></button>${o.tip ? `<button type="button" class="ck-q" data-ck="tip" data-key="${esc(o.id)}" aria-label="Guidance" title="Guidance">?</button>` : ''}${r ? `<div class="ck-vrow">${this.vpill(o.id, r)}</div>` : ''}${this.tipBox(o.tip, o.id)}</div>`;
   },
   secTip(t, si) {
     const first = (t.match(/^[\s\S]{20,220}?[.!?](?=\s|$)/) || [t.slice(0, 200)])[0].trim(), more = t.length > first.length + 5;
@@ -10491,7 +10937,7 @@ const Forge = {
   peek(sec) {
     const bits = [];
     this.walk(sec.items, (i) => {
-      if (bits.length >= 3) return;
+      if (bits.length >= 3 || this.isHidden(i)) return;
       const v = this.val(i.id);
       if ((i.t === 'text' || i.t === 'area') && v) bits.push(String(v).slice(0, 70));
       else if (i.t === 'select' && v) bits.push(((i.opts.find((o) => o.v === v) || {}).label || '').split(' - ')[0]);
@@ -10501,50 +10947,64 @@ const Forge = {
   },
   secHtml(s, si) {
     const open = this.st.open[this.st.mode] === si, [d, n] = this.units(s), full = n && d === n, num = (s.title.match(/^(\d+)\./) || [])[1] || si + 1;
-    const title = s.title.replace(/^\d+\.\s*/, ''), peek = open ? [] : this.peek(s);
-    return `<section class="ck-sec${open ? ' open' : ''}${full ? ' done' : ''}" data-si="${si}">
+    const title = s.title.replace(/^\d+\.\s*/, ''), peek = open ? [] : this.peek(s), anim = this._anim === si;
+    return `<section class="ck-sec${open ? ' open' : ''}${full ? ' done' : ''}${anim ? ' anim' : ''}" data-si="${si}">
       <button type="button" class="ck-sech" data-ck="toggle" data-si="${si}" aria-expanded="${open}">
         <span class="ck-num">${full ? '✓' : esc(num)}</span>
         <span class="ck-st"><b>${esc(title)}</b>${peek.length ? `<span class="ck-peek">${peek.map(esc).join(' · ')}</span>` : ''}</span>
-        <span class="ck-cnt">${n ? `${d}/${n}` : ''}</span><span class="ck-chev">${open ? '▾' : '▸'}</span>
+        <span class="ck-cnt">${n ? `${d}/${n}` : ''}</span><span class="ck-chev">›</span>
       </button>
-      ${open ? `<div class="ck-body">${s.tip ? this.secTip(s.tip, si) : ''}${s.items.map((i) => this.itemHtml(i, s)).join('')}
-        <div class="ck-secfoot"><button type="button" data-ck="secfill" data-si="${si}">🎲 Fill the empty ones here</button>${si < this.secs.length - 1 ? `<button type="button" class="primary" data-ck="next" data-si="${si}">Next: ${esc(this.secs[si + 1].title.replace(/^\d+\.\s*/, ''))} →</button>` : ''}</div></div>` : ''}
+      ${open ? `<div class="ck-body">${s.tip ? this.secTip(s.tip, si) : ''}${s.items.map((i) => this.itemHtml(i)).join('')}
+        <div class="ck-secfoot"><button type="button" data-ck="secfill">🎲 Fill the empty ones here</button>${si < this.secs.length - 1 ? `<button type="button" class="primary" data-ck="next" data-si="${si}">Next: ${esc(this.secs[si + 1].title.replace(/^\d+\.\s*/, ''))} →</button>` : ''}</div></div>` : ''}
     </section>`;
   },
   render() {
     if (!this.on) return;
     this.load();
-    const el = $('#detail'), y = el.scrollTop, L = this.st.mode === 'lean', pct = this.pct();
+    const el = $('#detail'), y = el.scrollTop, L = this.st.mode === 'lean', Q = this.st.view === 'quick';
     document.body.classList.add('forge-on');
-    el.innerHTML = `<div class="ck">
+    el.innerHTML = `<div class="ck-wrap"><div class="ck">
+      <div class="ck-main">
       <div class="ck-top">
-        <div class="ck-row1"><button class="back-btn ck-back" data-ck="close" aria-label="Back">←</button><h2>⚔️ Encounter Forge</h2>
-          <span class="rr-seg ck-seg"><button data-ck="mode" data-v="lean" class="${L ? 'on' : ''}">🎯 Lean</button><button data-ck="mode" data-v="girthy" class="${!L ? 'on' : ''}">🐉 Girthy</button></span></div>
-        <div class="ck-row2"><div class="ck-bar" title="How much is filled in"><div style="width:${pct}%"></div></div><span class="ck-pct">${pct}%</span>
-          <button class="primary" data-ck="fillall" title="Roll everything that's still empty. The checks are left for you.">🎲 Fill the empty ones</button><button data-ck="nextempty" title="Open the next section with something left to do">Next empty ↓</button></div>
+        <div class="ck-row1"><button class="ck-back" data-ck="close" aria-label="Back">‹</button><div class="ck-tt"><h2>Encounter Forge</h2><p>${Q ? 'Six things make a fight. Fill them in your way.' : `The full ${L ? 'Lean' : 'Girthy'} checklist`}</p></div>${this.ring(this.viewPct(), 44)}</div>
+        <div class="ck-row2">
+          <span class="ck-seg2" role="tablist"><button data-ck="mode" data-v="lean" class="${L ? 'on' : ''}">🎯 Lean</button><button data-ck="mode" data-v="girthy" class="${!L ? 'on' : ''}">🐉 Girthy</button></span>
+          <span class="ck-seg2"><button data-ck="view" data-v="quick" class="${Q ? 'on' : ''}">Quick</button><button data-ck="view" data-v="full" class="${!Q ? 'on' : ''}">Full checklist</button></span>
+          <span class="ck-sp"></span>
+          <button class="ck-pill primary ck-fillall" data-ck="fillall" title="Roll everything that's still empty here. The checks are left for you." aria-label="Fill the empty ones">🎲<span> Fill the empty ones</span></button>
+          ${Q ? '' : '<button class="ck-pill" data-ck="nextempty" title="Open the next section with something left to do">Next empty</button>'}
+        </div>
       </div>
-      <details class="ck-info ck-intro"><summary>📖 About ${L ? 'Lean' : 'Girthy'} encounters</summary><div class="ck-infob">${CL_SCHEMA[this.st.mode].intro}</div></details>
-      <div class="ck-secs">${this.secs.map((s, si) => this.secHtml(s, si)).join('')}</div>
-      <div class="ck-end">
-        <button class="primary" data-ck="save">${this.st.savedId && App.entries.has(this.st.savedId) ? 'Update saved encounter' : 'Save to library'}</button>
-        <button data-ck="copy">Copy</button><button data-ck="print">Print</button><button data-ck="new">New encounter</button>
+      ${Q ? this.quickHtml() : `<details class="ck-info ck-intro"><summary>📖 About ${L ? 'Lean' : 'Girthy'} encounters</summary><div class="ck-infob">${CL_SCHEMA[this.st.mode].intro}</div></details>
+      <div class="ck-secs">${this.secs.map((s, si) => this.secHtml(s, si)).join('')}</div>`}
+      <div class="ck-end"><button class="ck-pill primary" data-ck="save">${this.st.savedId && App.entries.has(this.st.savedId) ? 'Update saved encounter' : 'Save to library'}</button><button class="ck-pill" data-ck="copy">Copy</button><button class="ck-pill" data-ck="print">Print</button><button data-ck="new" class="ck-pill">New encounter</button></div>
+      <div class="ck-fabwrap">${this.fabHtml()}</div>
       </div>
-    </div>`;
+      <aside class="ck-aside">${this.cardHtml()}</aside>
+    </div></div>`;
+    this._anim = null;
     this.fitAll(); el.scrollTop = y;
   },
-  /** Redraw one section (and the progress bar) without touching the rest. */
+  /** Redraw one section or quick card without touching the rest. */
   redraw(si) {
-    const el = $('#detail'), old = $(`.ck-sec[data-si="${si}"]`, el); if (!old) return this.render();
+    const el = $('#detail'), old = $(`[data-si="${si}"]`, el); if (!old || old.tagName !== 'SECTION') return this.render();
     const fid = document.activeElement && old.contains(document.activeElement) ? document.activeElement.dataset.id : null;
-    const t = document.createElement('div'); t.innerHTML = this.secHtml(this.secs[si], si); old.replaceWith(t.firstElementChild);
-    this.bar(); this.fitAll();
-    if (fid) { const f = $(`.ck-sec[data-si="${si}"] [data-ck="text"][data-id="${fid}"]`, el); if (f) f.focus({ preventScroll: true }); }
+    const t = document.createElement('div');
+    if (String(si).startsWith('q')) { t.innerHTML = this.quickHtml(); t.firstElementChild.querySelector(`[data-si="${si}"]`) && old.replaceWith(t.firstElementChild.querySelector(`[data-si="${si}"]`)); }
+    else { t.innerHTML = this.secHtml(this.secs[si], si); old.replaceWith(t.firstElementChild); }
+    this.fitAll(); this.refreshCard();
+    if (fid) { const f = $(`[data-si="${si}"] [data-ck="text"][data-id="${fid}"]`, el); if (f) f.focus({ preventScroll: true }); }
   },
-  bar() { const pct = this.pct(), b = $('#detail .ck-bar > div'), p = $('#detail .ck-pct'); if (b) b.style.width = pct + '%'; if (p) p.textContent = pct + '%'; },
+  /** After a change, redraw where it happened - and the other sections it affects. */
+  after(si) { this.save(); if (String(si).startsWith('q')) { this.QUICK[this.st.mode].forEach((_, k) => this.redraw('q' + k)); } else this.redraw(si); },
   fitAll() { $$('#detail .ck-in').forEach((ta) => this.fit(ta)); },
-  fit(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; },
-  siOf(node) { const s = node.closest('.ck-sec'); return s ? +s.dataset.si : null; },
+  fit(ta) {
+    ta.style.height = 'auto';
+    if (!ta.value && ta.placeholder) { ta.value = ta.placeholder; ta.style.height = ta.scrollHeight + 2 + 'px'; ta.value = ''; return; }
+    ta.style.height = ta.scrollHeight + 2 + 'px';
+  },
+  siOf(node) { const s = node.closest('[data-si]'); if (!s) return null; const x = s.dataset.si; return /^\d+$/.test(x) ? +x : x; },
+  itemsOf(si) { return String(si).startsWith('q') ? this.quickItems(this.QUICK[this.st.mode][+String(si).slice(1)]) : this.secs[si].items; },
   findByKey(key) {
     let found = null;
     this.secs.forEach((s) => this.walk(s.items, (i) => {
@@ -10556,10 +11016,10 @@ const Forge = {
     return found;
   },
   openSec(si) {
-    this.st.open[this.st.mode] = si; this.save(); this.render();
+    this._anim = si; this.st.open[this.st.mode] = si; this.save(); this.render();
     const sec = $(`#detail .ck-sec[data-si="${si}"]`); if (!sec) return;
-    const el = $('#detail'), top = sec.getBoundingClientRect().top - el.getBoundingClientRect().top;
-    if (top < 0 || top > el.clientHeight * 0.6) el.scrollTop += top - 8;
+    const el = $('#detail'), top = sec.getBoundingClientRect().top - el.getBoundingClientRect().top, bar = ($('#detail .ck-top') || {}).offsetHeight || 0;
+    if (top < bar || top > el.clientHeight * 0.6) el.scrollTop += top - bar - 8;
   },
   wire() {
     const el = $('#detail');
@@ -10570,51 +11030,68 @@ const Forge = {
       const a = b.dataset.ck, id = b.dataset.id, si = this.siOf(b);
       if (a === 'close') return this.close();
       if (a === 'mode') { if (this.st.mode !== b.dataset.v) { this.st.mode = b.dataset.v; this.save(); this.render(); el.scrollTop = 0; } return; }
+      if (a === 'view') { if (this.st.view !== b.dataset.v) { this.st.view = b.dataset.v; this.save(); this.render(); el.scrollTop = 0; } return; }
+      if (a === 'sheet') return this.openSheet();
+      if (a === 'goto') return this.goTo(b.dataset.t);
       if (a === 'toggle') { const s = +b.dataset.si; this.openSec(this.st.open[this.st.mode] === s ? -1 : s); return; }
       if (a === 'next') { this.openSec(+b.dataset.si + 1); return; }
       if (a === 'tip') { const box = $(`.ck-tip[data-tipfor="${CSS.escape(b.dataset.key)}"]`, b.closest('.ck-f, .ck-sub, .ck-check, .ck-body') || el); if (box) box.hidden = !box.hidden; return; }
-      if (a === 'fillall') { let n = 0; this.secs.forEach((s) => { n += this.fillEmpty(s.items); }); this.save(); this.render(); toast(n ? `Filled ${n} empty ${n === 1 ? 'item' : 'items'} - the checks are yours to tick` : 'Nothing empty to fill', 'ok'); return; }
+      if (a === 'fillall') {
+        let n = 0;
+        if (this.st.view === 'quick') this.QUICK[this.st.mode].forEach((c) => { n += this.fillEmpty(this.quickItems(c)); });
+        else this.secs.forEach((s) => { n += this.fillEmpty(s.items); });
+        this.save(); this.render(); toast(n ? `Filled ${n} empty ${n === 1 ? 'item' : 'items'} - change anything you don't like` : 'Nothing empty to fill', 'ok'); return;
+      }
       if (a === 'nextempty') { const cur = this.st.open[this.st.mode]; const order = this.secs.map((_, k) => k).filter((k) => k > cur).concat(this.secs.map((_, k) => k).filter((k) => k <= cur)); const k = order.find((x) => { const [d, n] = this.units(this.secs[x]); return d < n; }); if (k === undefined) toast('Everything is filled in', 'ok'); else this.openSec(k); return; }
-      if (a === 'secfill') { const n = this.fillEmpty(this.secs[si].items); this.save(); this.redraw(si); if (!n) toast('Nothing empty to fill here', 'ok'); return; }
       if (a === 'save') return this.saveEntry();
-      if (a === 'copy') { try { await navigator.clipboard.writeText(this.plain()); toast('Copied', 'ok'); } catch { toast('Clipboard unavailable', 'warn'); } return; }
+      if (a === 'copy') return this.copy();
       if (a === 'print') return this.print();
       if (a === 'new') {
         if (Object.keys(this.st.vals).some((k) => k.startsWith(this.st.mode + '-')) && !(await ask('Start a new encounter?', `<p>This clears the ${this.st.mode === 'lean' ? 'Lean' : 'Girthy'} form. Anything you saved to your library stays there.</p>`, [{ label: 'Cancel', value: null }, { label: 'Start new', value: true, kind: 'primary' }]))) return;
-        for (const k of Object.keys(this.st.vals)) if (k.startsWith(this.st.mode + '-')) delete this.st.vals[k];
+        for (const k of Object.keys(this.st.vals)) if (k.startsWith(this.st.mode + '-')) { delete this.st.vals[k]; delete this.st.auto[k]; }
         this.st.savedId = null; this.st.open[this.st.mode] = 0; this.save(); this.render(); el.scrollTop = 0; return;
       }
       if (si === null) return;
-      if (a === 'roll') { const i = this.findByKey(b.dataset.key); if (i) { this.roll(i); this.save(); this.redraw(si); } return; }
+      if (a === 'secfill') {
+        const box = b.closest('[data-si]'), n = this.fillEmpty(this.itemsOf(si)); this.after(si);
+        if (!n) toast('Nothing empty to fill here', 'ok'); else { const nb = $(`[data-si="${si}"]`, el); if (nb) this.flash(nb); }
+        return;
+      }
+      if (a === 'roll') { const i = this.findByKey(b.dataset.key); if (i) { this.roll(i); this.after(si); const nb = $(`[data-si="${si}"] [data-key="${CSS.escape(b.dataset.key)}"]`, el); const f = nb && nb.closest('.ck-f'); if (f) this.flash(f); } return; }
       if (a === 'idea') {
         const cur = this.val(id), x = b.dataset.x, item = this._ix.items[id];
         this.set(id, !cur || item.t === 'text' || this.ideas(id).includes(cur) ? x : `${cur}\n${x}`);
-        this.save(); this.redraw(si); return;
+        this.steer(id); this.after(si); return;
       }
       if (a === 'sectip') { this._openTip = this._openTip || new Set(); const k = this.st.mode + si; if (this._openTip.has(k)) this._openTip.delete(k); else this._openTip.add(k); this.redraw(si); return; }
-      if (a === 'more') { this._openIdeas = this._openIdeas || new Set(); if (this._openIdeas.has(id)) this._openIdeas.delete(id); else this._openIdeas.add(id); this.redraw(si); return; }
-      if (a === 'step') { const [lo, hi] = this.numRange(id); const cur = +(this.val(id) ?? (lo + hi) / 2 | 0); this.set(id, Math.max(0, cur + +b.dataset.d * (id === 'girthy-distance' ? 10 : 1))); this.save(); this.redraw(si); return; }
-      if (a === 'sel') { this.set(id, this.val(id) === b.dataset.v ? '' : b.dataset.v); this.save(); this.redraw(si); return; }
-      if (a === 'useov') { const v = this.val(id), h = CL_OVERLAY[v]; if (h) { this.set(id.replace(/type$/, 'effect'), h.example); this.save(); this.redraw(si); } return; }
-      if (a === 'radio') { const i = this.findByKey('radio:' + b.dataset.name); i.opts.forEach((o) => this.set(o.id, o.id === id)); this.save(); this.redraw(si); return; }
-      if (a === 'pick' || a === 'check') { this.set(id, !this.val(id)); this.save(); this.redraw(si); return; }
+      if (a === 'step') { const [lo, hi] = this.numRange(id); const cur = +(this.val(id) ?? (lo + hi) / 2 | 0); this.set(id, Math.max(0, cur + +b.dataset.d * (id === 'girthy-distance' ? 10 : 1))); this.after(si); return; }
+      if (a === 'sel') { this.set(id, this.val(id) === b.dataset.v ? '' : b.dataset.v); delete this.st.auto[id]; this.steer(id); this.after(si); return; }
+      if (a === 'useov') { const v = this.val(id), h = CL_OVERLAY[v]; if (h) { this.set(id.replace(/type$/, 'effect'), h.example); this.after(si); } return; }
+      if (a === 'radio') { const i = this.findByKey('radio:' + b.dataset.name); i.opts.forEach((o) => { this.set(o.id, o.id === id); delete this.st.auto[o.id]; }); this.after(si); return; }
+      if (a === 'pick' || a === 'check') { this.set(id, !this.val(id)); this.after(si); return; }
       if (a === 'template') {
         const g = this.findByKey(b.dataset.key), o = this._ix.opts[id], on = !this.val(id);
         g.opts.forEach((x) => this.set(x.id, false));
         if (on) { this.set(id, true); const tgt = this.templateTarget(g); if (tgt) { this.set(tgt, o.desc ? `${o.label} - ${o.desc}` : o.label); toast('Added as your starting point - edit it to fit', 'ok'); } }
-        this.save(); this.redraw(si); return;
+        this.after(si); return;
       }
     });
     el.addEventListener('input', (ev) => {
       if (!this.on) return;
       const x = ev.target.closest('[data-ck]'); if (!x) return;
-      if (x.dataset.ck === 'text') { this.set(x.dataset.id, x.value.trim() ? x.value : ''); this.fit(x); x.closest('.ck-f').classList.toggle('filled', !!x.value.trim()); this.save(); this.bar(); }
-      else if (x.dataset.ck === 'num') { this.set(x.dataset.id, x.value === '' ? '' : +x.value); this.save(); this.bar(); }
+      if (x.dataset.ck === 'text') { this.set(x.dataset.id, x.value.trim() ? x.value : ''); this.fit(x); x.closest('.ck-f').classList.toggle('filled', !!x.value.trim()); }
+      else if (x.dataset.ck === 'num') this.set(x.dataset.id, x.value === '' ? '' : +x.value);
+      else return;
+      this.save(); clearTimeout(this._ct); this._ct = setTimeout(() => this.refreshCard(), 250);
     });
     el.addEventListener('change', (ev) => {
       if (!this.on) return;
       const x = ev.target.closest('[data-ck="text"], [data-ck="num"]'); if (!x) return;
-      const si = this.siOf(x); if (si !== null) { const s = $(`.ck-sec[data-si="${si}"] .ck-cnt`, el); const [d, n] = this.units(this.secs[si]); if (s) s.textContent = n ? `${d}/${n}` : ''; }
+      const id = x.dataset.id, before = JSON.stringify(this.st.vals); this.steer(id);
+      const si = this.siOf(x);
+      if (before !== JSON.stringify(this.st.vals) && si !== null) { this.after(si); return; }
+      if (si !== null && typeof si === 'number') { const s = $(`.ck-sec[data-si="${si}"] .ck-cnt`, el); const [d, n] = this.units(this.secs[si]); if (s) s.textContent = n ? `${d}/${n}` : ''; }
+      this.refreshCard();
     });
   },
 };

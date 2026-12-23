@@ -30,7 +30,7 @@ import { SPIRIT_CLASS, spiritDefs, spiritCount, chosenSpirits, sojournerLevel, h
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
-import { defences } from '../lib/defences.js';
+import { defences, damageAfterDefences, conditionalAgainst } from '../lib/defences.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod, MASTERY } from '../lib/rules-data.js';
 import { fold, shortSource, setSourceTags, defaultShortSource } from '../lib/text.js';
@@ -219,7 +219,7 @@ async function handleEvents(events) {
 const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 
 async function concentrationCheck(e) {
-  const v = await ask('Concentration save', `<p>Keep concentrating on <b>${esc(e.spell)}</b>?</p><p>Constitution save <b>DC ${e.dc}</b> (your bonus ${sign(e.bonus)}${e.x ? `, with ${e.x === 'adv' ? 'Advantage' : 'Disadvantage'}` : ''}).</p>`,
+  const v = await ask('Concentration save', `<p>Keep concentrating on <b>${esc(e.spell)}</b>?</p><p>Constitution save <b>DC ${e.dc}</b> (your bonus ${sign(e.bonus)}${e.x ? `, with ${e.x === 'adv' ? 'Advantage' : 'Disadvantage'}` : ''}).</p>${e.damage ? `<p class="small muted">DC: 10 or half the damage taken (${e.damage} → ${Math.floor(e.damage / 2)}), whichever is higher, up to 30.</p>` : ''}`,
     [{ label: 'Lost it', value: 'lost', kind: 'danger' }, { label: 'Kept it', value: 'kept' }, { label: 'Roll', value: 'roll', kind: 'primary' }]);
   if (v === 'roll') {
     const r = rollTest(`Concentration (DC ${e.dc})`, e.bonus, e.x || null);
@@ -229,7 +229,7 @@ async function concentrationCheck(e) {
 }
 
 async function restSummary(e) {
-  const list = e.changes.length ? `<ul class="changes">${e.changes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted">Nothing needed resetting.</p>';
+  const list = e.changes.length ? `<ul class="changes rest-done ${e.rest === 'long' ? 'lr' : 'sr'}">${e.changes.map((x) => `<li>${ico(/roll .* for charges/.test(x) ? 'fa:dice' : /HP|Hit dice|hit dice/.test(x) ? 'fa:heart' : /slot/i.test(x) ? 'fa:wand-magic-sparkles' : /Exhaustion/.test(x) ? 'fa:bed' : /concentrat/i.test(x) ? 'fa:xmark' : 'fa:rotate')}<span>${esc(x.replace(/:\s*charges back to/i, ' back to'))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing needed resetting.</p>';
   await ask(e.rest === 'long' ? 'Long rest done' : 'Short rest done', list + (e.notes ? `<div class="banner"><b>Your rest notes:</b> ${esc(e.notes)}</div>` : ''));
 }
 
@@ -686,8 +686,10 @@ async function reminderDialog({ id = '', link = '', text = '', when = '' } = {})
   toast(`🔔 ${esc(RM.whenLabel(data.when))}: ${esc(t)}`, '', 3500, true);
 }
 /** Damage, then what you asked to be reminded of when hit (while still standing: dropping to 0 has its own). */
-async function takeDamage(n) {
+async function takeDamage(n, { type = '', raw = n, steps = [] } = {}) {
   const was = P.currentHp(CL(), D);
+  if (type && steps.length) toast(`${raw} ${type} → ${n}: ${steps.join(' · ')}`, n < raw ? 'ok' : 'warn', 6000);
+  if (!n) return;   // Immune: nothing taken (and nothing to save against)
   await apply(P.damage(CL(), LB(), n));
   if (was > 0 && P.currentHp(CL(), derive(CL(), LB())) > 0) remindNow(`Took ${n} damage`, RM.remindersAt(CL(), LB(), 'hurt'));
 }
@@ -1251,24 +1253,47 @@ async function layoutDialog(where = 'bar') {
   if (next !== CL()) { state.barOpen = null; await apply({ character: next, events: [] }); toast('Layout saved for this character.', 'ok'); }
 }
 
+/** Damage types the character has a defence against (always or sometimes), for the type picker's labels. */
+function dmgDefs() { try { return defences(CL(), LB(), D); } catch { return null; } }
+function dmgTypeOptions(defs, sel = '') {
+  const tag = (t) => { const r = damageAfterDefences(10, t, defs); const k = r.kinds.has('immune') ? 'Immune' : r.kinds.has('resist') && r.kinds.has('vuln') ? 'Resist + Vulnerable' : r.kinds.has('resist') ? 'Resistant' : r.kinds.has('vuln') ? 'Vulnerable' : conditionalAgainst(t, defs).length ? 'sometimes' : ''; return k ? ` (${k})` : ''; };
+  return `<option value="">No type / other</option>${DAMAGE_TYPES.map((t) => `<option value="${t}" ${t === sel ? 'selected' : ''}>${t}${esc(tag(t))}</option>`).join('')}`;
+}
+const hasDmgDefences = (defs) => !!defs && DAMAGE_TYPES.some((t) => damageAfterDefences(10, t, defs).kinds.size || conditionalAgainst(t, defs).length);
+/** Damage after your defences, from a number, a type and the "this applies now" boxes for conditional ones. */
+function dmgCalc(n, type, defs, root) {
+  const conds = conditionalAgainst(type, defs), on = conds.filter((_, i) => root?.querySelector(`[data-dcond="${i}"]`)?.checked);
+  return { ...damageAfterDefences(n, type, defs, on), conds };
+}
 /** Take damage, heal, or set temp HP: one number, three buttons. */
 async function hpPadDialog() {
   const c = CL(), hp = P.currentHp(c, D), temp = +c.play?.temp || 0;
   const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
+  const defs = dmgDefs();
+  // Live: what the damage comes to after Resistance, Immunity or Vulnerability (and why).
+  const calc = (body) => {
+    const n = Math.floor(+(body.querySelector('#hpPadN').value || 0)), type = body.querySelector('#hpPadT').value, cb = body.querySelector('#hpPadCond');
+    const conds = conditionalAgainst(type, defs);
+    if (cb.dataset.type !== type) { cb.dataset.type = type; cb.innerHTML = conds.map((e, i) => `<label class="row small"><input type="checkbox" data-dcond="${i}"> ${esc(e.kind === 'resist' ? 'Resistance' : e.kind === 'immune' ? 'Immunity' : 'Vulnerability')} ${esc(e.when ? `(${e.when})` : '')}: ${esc(e.why || '')} applies now</label>`).join(''); }
+    const r = dmgCalc(n, type, defs, body), out = body.querySelector('#hpPadCalc');
+    out.innerHTML = type && n && r.steps.length ? `${n} ${esc(type)} → <b>${r.amount}</b> · ${r.steps.map(esc).join(' · ')}` : '';
+  };
   const v = await ask('Hit points', `<div class="hpp">
       <div class="hpp-now"><b class="num">${hp}</b><span class="num">/ ${D.hpMax}</span>${temp ? `<span class="hpp-temp num">+${temp} temp</span>` : ''}</div>
       <div class="hpp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></div>
       <input id="hpPadN" class="hpp-n" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount">
+      <label class="hpp-type">Damage type <select id="hpPadT" aria-label="Damage type">${dmgTypeOptions(defs)}</select></label>
+      <div id="hpPadCond" class="hpp-cond"></div><div id="hpPadCalc" class="hpp-calc small" aria-live="polite"></div>
       <div class="hpp-btns"><button type="button" class="hpp-b dmg" data-hp="dmg">↓ Damage</button><button type="button" class="hpp-b heal" data-hp="heal">↑ Heal</button><button type="button" class="hpp-b tmp" data-hp="temp" title="Temp HP replaces what you have">◇ Temp</button></div>
       <button type="button" class="linkish hpp-more" data-more>Set HP exactly…</button></div>`,
   [], {
-    onOpen: (body) => { const i = body.querySelector('#hpPadN'); i.focus(); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); body.querySelector('[data-hp="dmg"]').click(); } }); },
+    onOpen: (body) => { const i = body.querySelector('#hpPadN'); i.focus(); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); body.querySelector('[data-hp="dmg"]').click(); } }); body.addEventListener('input', () => calc(body)); body.addEventListener('change', () => calc(body)); },
     onBody: (ev, finish) => { if (ev.target.closest('[data-more]')) return finish('more'); const b = ev.target.closest('[data-hp]'); if (b) finish(b.dataset.hp); },
   });
   if (v === 'more') return hpAdjustDialog();
   const raw = $('#hpPadN')?.value ?? '', n = Math.floor(+(raw || 0));
   if (!v || !(n > 0 || (v === 'temp' && raw !== ''))) return;
-  if (v === 'dmg') await takeDamage(n);
+  if (v === 'dmg') { const type = $('#hpPadT')?.value || ''; const r = dmgCalc(n, type, defs, $('#dlg')); await takeDamage(r.amount, { type, raw: n, steps: r.steps }); }
   else if (v === 'heal') await apply(P.heal(CL(), LB(), n));
   else await apply(P.setTempHp(CL(), n, { replace: true }));
 }
@@ -1502,7 +1527,7 @@ function quickStatsHtml() {
       <div class="qc"><span class="l">Spd</span><span class="v num">${D.speed}ft</span></div>
       <button class="qc insp" data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration"><span class="l">Insp.</span><span class="v">${p.inspiration ? '◆' : '◇'}</span></button>
     </div>
-    <div class="hp-ctl old"><button class="ok" data-act="heal">↑ Heal</button><input id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount"><button class="danger" data-act="damage">↓ Dmg</button><button data-act="temp">Tmp</button></div>
+    <div class="hp-ctl old"><button class="ok" data-act="heal">↑ Heal</button><input id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount"><button class="danger" data-act="damage">↓ Dmg</button><button data-act="temp">Tmp</button></div>${hasDmgDefences(dmgDefs()) ? `<label class="hp-type small">Damage type <select id="hpAmtT">${dmgTypeOptions(dmgDefs())}</select></label>` : ''}
     ${oldHpNote}
     ${hdTotal ? `<details class="qs-fold" data-fold="hd"${state.folds?.hd ? ' open' : ''}><summary><span class="grow">Hit dice</span><span class="num">${hdLeft}/${hdTotal} ${Object.keys(hd).map((d) => 'd' + d).join(' ')}</span></summary>${hdRows}</details>` : ''}
     ${adjustmentsHtml()}</div>
@@ -3004,7 +3029,11 @@ async function onClick(ev) {
     case 'libGet': return checkSharedLibrary({ ask: true });
     case 'editAbilities': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.'); return; } return abilitiesDialog(null);
     case 'lock': return toggleLock();
-    case 'damage': { const n = amount(); if (n > 0) await takeDamage(n); return; }
+    case 'damage': { const n = amount(); if (!(n > 0)) return; const type = $('#hpAmtT')?.value || ''; if (!type) return takeDamage(n);
+      // A conditional defence (while raging…): ask whether it applies, then take what's left.
+      const defs = dmgDefs(), conds = conditionalAgainst(type, defs); let on = [];
+      if (conds.length) { const a = await ask(`${type} damage`, conds.map((e, i) => `<label class="row"><input type="checkbox" data-dcond="${i}"> ${esc(e.kind === 'resist' ? 'Resistance' : e.kind === 'immune' ? 'Immunity' : 'Vulnerability')} ${esc(e.when ? `(${e.when})` : '')}: ${esc(e.why || '')} applies now</label>`).join(''), [{ label: 'Cancel', value: false }, { label: 'Take damage', value: true, kind: 'primary' }]); if (!a) return; on = conds.filter((_, i) => $(`#dlg [data-dcond="${i}"]`)?.checked); }
+      const r = damageAfterDefences(n, type, defs, on); $('#hpAmtT').value = ''; return takeDamage(r.amount, { type, raw: n, steps: r.steps }); }
     case 'heal': { const n = amount(); if (n > 0) await apply(P.heal(CL(), LB(), n)); return; }
     case 'temp': { const n = amount(); if (n >= 0) await apply(P.setTempHp(CL(), n, { replace: true })); return; }
     case 'hpAdjust': return hpAdjustDialog();
@@ -3448,7 +3477,7 @@ function slotChooser(s, rows, hint, warn) {
     m.innerHTML = `<div class="sc-box" role="dialog" aria-modal="true" aria-label="Cast ${esc(s.name)}">
       <div class="sc-head"><div><div class="sc-name">${esc(s.name)}</div><div class="sc-sub">${ordinal(s.level)}-level spell · choose a slot</div></div><button class="sc-x" data-sc="x" aria-label="Close">×</button></div>
       ${warn || ''}${hint ? `<div class="sc-hint">${esc(hint)}</div>` : ''}
-      ${rows.length ? rows.map((r, k) => `<button class="sc-row${r.free ? ' sc-free' : ''}" data-sc="${k}" ${r.disabled ? 'disabled' : ''} style="--lc:${r.free ? 'var(--free)' : r.colour || LEVEL_COLOURS[r.level] || '#8a8aaa'}"><span class="sc-l"><span class="sc-ord">${esc(r.tag)}</span>${r.note}</span><span class="sc-left">${esc(r.left || '')}</span></button>`).join('') : (/not with a spell slot/.test(warn || '') ? '' : '<div class="sc-none">No spell slots available at this level or above.</div>')}
+      ${rows.length ? rows.map((r, k) => `<button class="sc-row${r.free ? ' sc-free' : ''}" data-sc="${k}" ${r.disabled ? 'disabled' : ''} style="--lc:${r.free ? 'var(--free)' : r.colour || LEVEL_COLOURS[r.level] || '#8a8aaa'}"><span class="sc-l"><span class="sc-ord">${esc(r.tag)}</span>${r.note}${r.fx || ''}</span><span class="sc-left">${esc(r.left || '')}</span></button>`).join('') : (/not with a spell slot/.test(warn || '') ? '' : '<div class="sc-none">No spell slots available at this level or above.</div>')}
       <button class="sc-cancel" data-sc="x">Cancel</button></div>`;
     const done = (v) => { m.remove(); document.removeEventListener('keydown', esc_); resolveP(v); };
     const esc_ = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
@@ -3471,13 +3500,16 @@ async function castDialog(i) {
   if (sib) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast (from ${esc(sib.from || 'its source')}) · no slot · once per ${sib.free.reset === 'short' ? 'short' : 'long'} rest</span>`, left: '1/1 left', value: { free: true, index: sib.index } });
   const freeFirst = (s.free && !s.free.used) || !!sib;
   const slots = castsWithSlots(CL(), D, s);
+  // What it does at each slot level (upcast dice added), from the same effects the Actions and Spells lists show.
+  const baseFx = (() => { try { return ((state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((r) => r.spellIndex === i) || {}).effects || []; } catch { return []; } })();
+  const fxAt = (lv) => { const fx = A.upcastEffects(s.entry, baseFx, s.level, lv).filter((x) => x.dice); return fx.length ? `<span class="sc-fx${fx.some((x) => x.upcast) ? ' up' : ''}">${fx.map((x) => `${esc(x.dice)} ${x.type === 'heal' ? 'heal' : esc(x.type === 'damage' ? '' : x.type)}`).join(' + ')}</span>` : ''; };
   // A free cast comes first, picked out: it costs nothing.
   if (s.free) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast · no slot · once per ${s.free.reset === 'short' ? 'short' : 'long'} rest${s.free.used ? ' (used)' : ''}</span>`, left: s.free.used ? '0/1 left' : '1/1 left', value: { free: true }, disabled: s.free.used });
   if (s.single) rows.push({ level: s.level, free: true, tag: '1×', note: `<span class="sc-note">Free cast · no slot · once per ${s.single.reset === 'short' ? 'short' : 'long'} rest</span>`, left: s.single.used ? 'used' : '1/1 left', value: { single: true }, disabled: s.single.used });
   if (slots) D.slots.forEach((max, k) => {
     const lv = k + 1, n = left.regular[k];
     if (lv < s.level || !max) return;
-    rows.push({ level: lv, tag: ordinal(lv), note: freeFirst ? '<span class="sc-note">Use the free cast first</span>' : lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? 's' : ''})</span></span>`, left: `${n}/${max} left`, value: { slot: lv }, disabled: freeFirst || !n });
+    rows.push({ level: lv, tag: ordinal(lv), note: freeFirst ? '<span class="sc-note">Use the free cast first</span>' : lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? 's' : ''})</span></span>`, fx: fxAt(lv), left: `${n}/${max} left`, value: { slot: lv }, disabled: freeFirst || !n });
   });
   if (slots && left.pact && left.pact.level >= s.level) rows.push({ level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ''}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: freeFirst || !left.pact.left });
   if (canRitual(CL(), D, s) && !s.single) rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: '<span class="sc-note">No slot · takes 10 minutes longer</span>', left: '', value: { ritual: true } });

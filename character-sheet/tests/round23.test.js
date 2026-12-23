@@ -301,3 +301,28 @@ test('weapon mastery: the badge is on the weapon only when the character can use
   c.custom = { ...(c.custom || {}), features: [{ name: 'Scimitar', group: 'Weapon Mastery (Weapon Master)' }] };
   assert.equal(row().mastery, 'Nick');
 });
+
+import { damageAfterDefences, conditionalAgainst } from '../lib/defences.js';
+test('damage types: immunity 0, resistance halves (down), vulnerability doubles, resistance first; conditional ones on request', () => {
+  const defs = { resist: [{ what: 'Fire', why: 'Tiefling' }, { what: 'Fire', why: 'Ring' }], immune: [{ what: 'Poison', why: 'DM' }, { what: 'Charmed', why: 'Elf' }], vuln: [{ what: 'Fire', why: 'Curse' }, { what: 'Cold', why: 'Curse' }], when: [{ kind: 'resist', what: 'Slashing', why: 'Rage', when: 'raging' }] };
+  assert.equal(damageAfterDefences(13, 'Fire', defs).amount, 12);          // 13 → 6 → 12
+  assert.equal(damageAfterDefences(13, 'Poison', defs).amount, 0);
+  assert.equal(damageAfterDefences(7, 'Cold', defs).amount, 14);
+  assert.equal(damageAfterDefences(7, 'Acid', defs).amount, 7);
+  assert.equal(damageAfterDefences(7, '', defs).amount, 7);
+  assert.equal(damageAfterDefences(9, 'Slashing', defs).amount, 9);         // Rage not said to apply
+  assert.equal(conditionalAgainst('Slashing', defs).length, 1);
+  assert.equal(damageAfterDefences(9, 'Slashing', defs, conditionalAgainst('Slashing', defs)).amount, 4);
+  assert.match(damageAfterDefences(13, 'Fire', defs).steps[0], /Resistance \(Tiefling, Ring\)/);
+});
+
+import { upcastEffects } from '../lib/actions.js';
+test('upcast: extra dice for each slot level above the spell\'s, same die counted together', () => {
+  const fb = { text: 'Each creature takes 8d6 Fire damage.', fields: { 'At Higher Levels': 'The damage increases by 1d6 for each spell slot level above 3.' } };
+  assert.equal(upcastEffects(fb, [{ dice: '8d6', type: 'Fire' }], 3, 5)[0].dice, '10d6');
+  assert.equal(upcastEffects(fb, [{ dice: '8d6', type: 'Fire' }], 3, 3)[0].dice, '8d6');
+  const cw = { text: 'regains Hit Points equal to 2d8 plus your spellcasting ability modifier.', fields: { 'At Higher Levels': 'The healing increases by 2d8 for each spell slot level above 1.' } };
+  assert.equal(upcastEffects(cw, [{ dice: '2d8+6', type: 'heal' }], 1, 3)[0].dice, '6d8+6');
+  const odd = { text: '', fields: { 'At Higher Levels': 'The damage increases by 1d10 for each spell slot level above 2.' } };
+  assert.equal(upcastEffects(odd, [{ dice: '3d6', type: 'Cold' }], 2, 4)[0].dice, '3d6+2d10');
+});

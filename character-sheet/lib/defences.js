@@ -172,3 +172,28 @@ export function parseDdbDefences(text) {
   }
   return out;
 }
+
+/** Damage of a type after the character's defences, by the 2024 rules: Immunity takes it to 0; Resistance halves it
+ *  (rounded down) and Vulnerability doubles it, Resistance first; several of one kind count once. `defs` is what
+ *  defences() returns; `extra` adds the conditional ones the player says apply now (e.g. [{ kind: 'resist' }] while
+ *  raging). Returns { amount, steps: ['Resistance (Elf: …)'], kinds: Set }. No type: the damage as it is. */
+export function damageAfterDefences(n, type, defs, extra = []) {
+  const amount0 = Math.max(0, Math.floor(+n || 0));
+  if (!type || !defs) return { amount: amount0, steps: [], kinds: new Set() };
+  const hit = (list) => (list || []).filter((e) => fold(e.what) === fold(type) || typesIn(e.what).some((t) => fold(t) === fold(type)));
+  const im = [...hit(defs.immune), ...extra.filter((e) => e.kind === 'immune')];
+  const rs = [...hit(defs.resist), ...extra.filter((e) => e.kind === 'resist')];
+  const vu = [...hit(defs.vuln), ...extra.filter((e) => e.kind === 'vuln')];
+  const why = (l) => [...new Set(l.map((e) => e.why).filter(Boolean))].join(', ');
+  if (im.length) return { amount: 0, steps: [`Immunity${why(im) ? ` (${why(im)})` : ''}`], kinds: new Set(['immune']) };
+  let a = amount0; const steps = [], kinds = new Set();
+  if (rs.length) { a = Math.floor(a / 2); steps.push(`Resistance${why(rs) ? ` (${why(rs)})` : ''}: halved`); kinds.add('resist'); }
+  if (vu.length) { a *= 2; steps.push(`Vulnerability${why(vu) ? ` (${why(vu)})` : ''}: doubled`); kinds.add('vuln'); }
+  return { amount: a, steps, kinds };
+}
+
+/** The conditional defences against a damage type ("while raging"): the player says whether they apply now. */
+export function conditionalAgainst(type, defs) {
+  if (!type || !defs) return [];
+  return (defs.when || []).filter((e) => ['resist', 'immune', 'vuln'].includes(e.kind) && (fold(e.what) === fold(type) || typesIn(e.what).some((t) => fold(t) === fold(type))));
+}

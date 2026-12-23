@@ -366,3 +366,22 @@ export const removeCustom = (c, key) => withPrefs(c, (p) => { p.custom = (p.cust
 
 /** Keys of modes set to last one turn (switched off by the Turn button). */
 export const turnModeKeys = (c) => Object.entries(actionPrefs(c).modes).filter(([, m]) => m && m.duration === 'turn').map(([k]) => k);
+
+/** A spell's effects cast with a higher slot ("The damage increases by 1d8 for each spell slot level above 1"):
+ *  the dice added to the damage (or the healing). Same die: counted together (8d6 → 10d6); else added (+2d8).
+ *  Wording it can't read: the effects as they are. */
+export function upcastEffects(entry, effects, baseLevel, slotLevel) {
+  const up = Math.max(0, (+slotLevel || 0) - (+baseLevel || 0));
+  const list = (effects || []).map((x) => ({ ...x }));
+  if (!up) return list;
+  const t = `${entry?.fields?.['At Higher Levels'] || ''} ${entry?.text || ''}`;
+  for (const m of t.matchAll(/\b(damage|healing)\b[^.]*?increases by (\d+)d(\d+) for each (?:spell )?slot level above (\d+)/gi)) {
+    const x = list.find((o) => o.dice && (/heal/i.test(m[1]) ? o.type === 'heal' : o.type !== 'heal'));
+    if (!x || x.upcast) continue;
+    const n = +m[2] * up, die = +m[3];
+    const mm = /^(\d+)d(\d+)(.*)$/.exec(x.dice);
+    x.dice = mm && +mm[2] === die ? `${+mm[1] + n}d${die}${mm[3]}` : `${x.dice}+${n}d${die}`;
+    x.upcast = true;
+  }
+  return list;
+}

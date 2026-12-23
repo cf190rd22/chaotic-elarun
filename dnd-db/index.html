@@ -1153,6 +1153,16 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
 .dp-same { color: var(--ok, #2e7d32); } .dp-diff { color: var(--warn, #b26a00); }
 .dp-row { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
 .dp-row input { margin-top: 3px; flex: none; }
+.dp-sec { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 2px 0; cursor: default; }
+details.dp-samebox > summary { cursor: pointer; }
+.dp-tight { padding: 2px 0; }
+.dp-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dp-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 9px; margin-right: 6px; }
+.dp-tag.keep { color: #fff; background: var(--ok, #2e7d32); }
+.dp-tag.delete { color: #fff; background: var(--danger, #c62828); }
+.dp-delta { font-size: 12.5px; color: var(--text); }
+.dp-lose { color: var(--danger, #c62828); font-weight: 600; } .dp-safe { color: var(--ok, #2e7d32); }
+.dp-del .hint { text-decoration: line-through; }
 .dp-peek summary { font-size: 12px; color: var(--accent); cursor: pointer; }
 .dp-peek div { white-space: pre-wrap; font-size: 12.5px; color: var(--muted); max-height: 180px; overflow: auto; margin-top: 4px; }
 .row.sub-hit .chip { color: var(--accent); font-size: 15px; text-align: center; }
@@ -7124,7 +7134,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-23.1'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-23.2'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -7230,20 +7240,46 @@ const Dupes = {
   async open() {
     const gs = this.groups();
     if (!gs.length) { toast('No duplicates found', 'ok'); return; }
-    const row = (g, gi) => {
-      const pick = g.list.map((e, i) => {
-        const size = Math.round(JSON.stringify(e.text || '').length / 100) / 10;
-        return `<label class="dp-row"><input type="radio" name="dp${gi}" value="${i}"${g.same && i === 0 ? ' checked' : ''}>`
-          + `<span><b>${esc(e.name)}</b> <span class="hint">${esc(e.source || 'no source')}${e.fields.Page ? ', p. ' + esc(e.fields.Page) : ''} · ${size}k chars${e.fav ? ' · ★' : ''}${e.edited === true ? ' · edited' : ''}</span>`
-          + `<details class="dp-peek"><summary>preview</summary><div>${esc(entryPlain(e).slice(0, 1200))}</div></details></span></label>`;
-      }).join('');
-      return `<div class="dp-group" data-gi="${gi}"><div class="dp-head">${esc(Types.get(g.list[0].type).label)} · ${g.same ? '<span class="dp-same">identical wording</span>' : '<span class="dp-diff">different wording - pick one, or keep all</span>'}</div>${pick}`
-        + `<label class="dp-row"><input type="radio" name="dp${gi}" value="all"${g.same ? '' : ' checked'}><span>Keep all${g.same ? '' : ' (no change)'}</span></label></div>`;
+    const meta = (e) => `${esc(e.source || 'no source')}${e.fields.Page ? ', p. ' + esc(e.fields.Page) : ''} · ${Math.round(entryPlain(e).length / 100) / 10}k chars${e.fav ? ' · ★' : ''}${e.edited === true ? ' · edited' : ''}`;
+    const diffRow = (g, gi) => `<div class="dp-group" data-gi="${gi}"><div class="dp-head">${esc(Types.get(g.list[0].type).label)} · <b>${esc(g.list[0].name)}</b></div>`
+      + g.list.map((e, i) => `<label class="dp-row" data-i="${i}"><input type="radio" name="dp${gi}" value="${i}"${i === 0 ? ' checked' : ''}>`
+        + `<span class="dp-main"><span><span class="dp-tag"></span><span class="hint">${meta(e)}</span></span><span class="dp-delta"></span>`
+        + `<details class="dp-peek"><summary>full text</summary><div>${esc(entryPlain(e).slice(0, 3000))}</div></details></span></label>`).join('')
+      + `<label class="dp-row"><input type="radio" name="dp${gi}" value="all"><span>Keep all (no change)</span></label></div>`;
+    const sameRow = (g, gi) => `<label class="dp-row dp-tight"><input type="checkbox" name="dp${gi}" value="0" checked>`
+      + `<span><b>${esc(g.list[0].name)}</b> <span class="hint">keep ${esc(shortSource(g.list[0].source || '-'))}, merge ${g.list.slice(1).map((x) => esc(shortSource(x.source || '-'))).join(', ')}</span></span></label>`;
+    const diffs = gs.map((g, gi) => [g, gi]).filter(([g]) => !g.same), sames = gs.map((g, gi) => [g, gi]).filter(([g]) => g.same);
+    const html = `<p>${diffs.length ? `<b>${diffs.length}</b> name${diffs.length === 1 ? ' has' : 's have'} copies with different wording: the best copy is kept and the rest are <b>set to delete</b>. Each one shows the words it has that the kept copy doesn't, so you can see what would go. Pick another copy to keep, or "Keep all". ` : ''}`
+      + `${sames.length ? `<b>${sames.length}</b> name${sames.length === 1 ? ' has' : 's have'} identical copies, set to merge. ` : ''}`
+      + 'The kept entry lists the other books under <b>Also in</b> and keeps any star or collection. Undo in Settings → Data.</p>'
+      + '<div class="dp-list">'
+      + (diffs.length ? `<div class="dp-sec">Different wording - review (${diffs.length})</div>` + diffs.map(([g, gi]) => diffRow(g, gi)).join('') : '')
+      + (sames.length ? `<details class="dp-group dp-samebox"${diffs.length ? '' : ' open'}><summary class="dp-sec">Identical copies (${sames.length}) - tap to review</summary>${sames.map(([g, gi]) => sameRow(g, gi)).join('')}</details>` : '')
+      + '</div>';
+    // What each copy has that the kept one doesn't, updated when you pick another copy to keep.
+    const words = (e) => SearchIndex.phraseNorm(entryPlain(e)).split(' ').filter(Boolean);
+    const refresh = (gi) => {
+      const g = gs[gi], el = $(`#askBody .dp-group[data-gi="${gi}"]`);
+      if (!el) return;
+      const v = el.querySelector(`input[name="dp${gi}"]:checked`)?.value;
+      const keep = v === 'all' ? null : g.list[+v], kw = keep ? new Set(words(keep)) : null;
+      el.querySelectorAll('.dp-row[data-i]').forEach((r) => {
+        const e = g.list[+r.dataset.i], tag = r.querySelector('.dp-tag'), delta = r.querySelector('.dp-delta');
+        const st = !keep ? 'keep' : e === keep ? 'keep' : 'delete';
+        tag.className = 'dp-tag ' + st; tag.textContent = st === 'keep' ? 'Keep' : 'Delete';
+        r.classList.toggle('dp-del', st === 'delete');
+        if (st !== 'delete') { delta.textContent = ''; return; }
+        const extra = words(e).filter((w) => !kw.has(w));
+        const uniq = [...new Set(extra)];
+        delta.innerHTML = uniq.length ? `<span class="dp-lose">Only in this copy (${uniq.length} word${uniq.length === 1 ? '' : 's'}):</span> ${esc(uniq.slice(0, 30).join(' '))}${uniq.length > 30 ? ' …' : ''}`
+          : '<span class="dp-safe">Nothing in this copy that the kept one lacks</span>';
+      });
     };
-    const html = `<p>${gs.length} name${gs.length === 1 ? '' : 's'} with more than one entry. Identical copies are set to merge; for the others, pick the one to keep. `
-      + 'The kept entry lists the other books under <b>Also in</b> and keeps any star or collection. You can undo this in Settings → Data.</p>'
-      + `<div class="dp-list">${gs.map(row).join('')}</div>`;
-    const ok = await ask('Duplicates', html, [{ label: 'Cancel', value: null }, { label: 'Merge selected', value: true, kind: 'primary' }]);
+    const wire = () => {
+      diffs.forEach(([, gi]) => refresh(gi));
+      $('#askBody').addEventListener('change', (ev) => { const gEl = ev.target.closest('.dp-group[data-gi]'); if (gEl) refresh(+gEl.dataset.gi); });
+    };
+    const ok = await ask('Duplicates', html, [{ label: 'Cancel', value: null }, { label: 'Merge and delete selected', value: true, kind: 'primary' }], wire);
     if (!ok) return;
     const box = $('#askBody'), olds = new Map(), out = new Map(), gone = new Set(), alias = new Map();
     const final = (id) => { while (alias.has(id)) id = alias.get(id); return id; };

@@ -2280,6 +2280,10 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
 .ie-atk { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px 8px; margin: 8px 0; }
 .ie-atk legend { padding: 0 4px; font-weight: 600; font-size: 13px; }
 
+/* Add to hit / damage boxes: red when it isn't +DEX / +PROF style; its value now beside it */
+input.bad { border-color: var(--bad, #e5534b) !important; }
+.adj-now { margin-left: 4px; white-space: nowrap; }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -3394,6 +3398,184 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
     return placeCompanion(c, id, list[j].id, dir > 0);
   }
 
+  // lib/formula.js
+  var FUNCS = {
+    MIN: (...a) => Math.min(...a),
+    MAX: (...a) => Math.max(...a),
+    FLOOR: (x) => Math.floor(x),
+    CEIL: (x) => Math.ceil(x),
+    ROUND: (x) => Math.round(x)
+  };
+  function tokenise(src) {
+    const out = [];
+    const re = /\s*(?:(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(>=|<=|==|!=|&&|\|\||[-+*/()?:,<>!]))/y;
+    let i = 0;
+    while (i < src.length) {
+      if (/^\s*$/.test(src.slice(i))) break;
+      re.lastIndex = i;
+      const m = re.exec(src);
+      if (!m) throw new Error('Unexpected "' + src.slice(i, i + 8) + '"');
+      if (m[1] !== void 0) out.push({ t: "num", v: +m[1] });
+      else if (m[2] !== void 0) out.push({ t: "id", v: m[2].toUpperCase() });
+      else out.push({ t: "op", v: m[3] });
+      i = re.lastIndex;
+    }
+    return out;
+  }
+  function parse(tokens2, vars) {
+    let p = 0;
+    const peek = () => tokens2[p];
+    const isOp = (v2) => peek() && peek().t === "op" && peek().v === v2;
+    const take = (v2) => {
+      if (!isOp(v2)) throw new Error("Expected " + v2);
+      p++;
+    };
+    function ternary() {
+      const c = or();
+      if (isOp("?")) {
+        p++;
+        const a = ternary();
+        take(":");
+        const b = ternary();
+        return c ? a : b;
+      }
+      return c;
+    }
+    function or() {
+      let v2 = and();
+      while (isOp("||")) {
+        p++;
+        const r = and();
+        v2 = v2 || r;
+      }
+      return v2;
+    }
+    function and() {
+      let v2 = cmp();
+      while (isOp("&&")) {
+        p++;
+        const r = cmp();
+        v2 = v2 && r;
+      }
+      return v2;
+    }
+    function cmp() {
+      let v2 = add();
+      while (peek() && peek().t === "op" && [">", "<", ">=", "<=", "==", "!="].includes(peek().v)) {
+        const op = tokens2[p++].v, r = add();
+        v2 = op === ">" ? v2 > r : op === "<" ? v2 < r : op === ">=" ? v2 >= r : op === "<=" ? v2 <= r : op === "==" ? v2 === r : v2 !== r;
+      }
+      return v2;
+    }
+    function add() {
+      let v2 = mul();
+      while (isOp("+") || isOp("-")) {
+        const op = tokens2[p++].v, r = mul();
+        v2 = op === "+" ? v2 + r : v2 - r;
+      }
+      return v2;
+    }
+    function mul() {
+      let v2 = unary();
+      while (isOp("*") || isOp("/")) {
+        const op = tokens2[p++].v, r = unary();
+        v2 = op === "*" ? v2 * r : v2 / r;
+      }
+      return v2;
+    }
+    function unary() {
+      if (isOp("-")) {
+        p++;
+        return -unary();
+      }
+      if (isOp("+")) {
+        p++;
+        return unary();
+      }
+      if (isOp("!")) {
+        p++;
+        return !unary();
+      }
+      return primary();
+    }
+    function primary() {
+      const tk = tokens2[p++];
+      if (!tk) throw new Error("Formula ends too early");
+      if (tk.t === "num") return tk.v;
+      if (tk.t === "op" && tk.v === "(") {
+        const v2 = ternary();
+        take(")");
+        return v2;
+      }
+      if (tk.t === "id") {
+        if (tk.v === "TIER" && isOp("(")) {
+          p++;
+          const val = ternary();
+          let chosen, last;
+          while (isOp(",")) {
+            p++;
+            const th = add();
+            take(":");
+            const res = add();
+            last = res;
+            if (chosen === void 0 && val <= th) chosen = res;
+          }
+          take(")");
+          return chosen !== void 0 ? chosen : last !== void 0 ? last : 1;
+        }
+        if (FUNCS[tk.v] && isOp("(")) {
+          p++;
+          const args = [];
+          if (!isOp(")")) {
+            args.push(ternary());
+            while (isOp(",")) {
+              p++;
+              args.push(ternary());
+            }
+          }
+          take(")");
+          return FUNCS[tk.v](...args);
+        }
+        if (Object.prototype.hasOwnProperty.call(vars, tk.v)) return +vars[tk.v] || 0;
+        throw new Error("Unknown name " + tk.v);
+      }
+      throw new Error('Unexpected "' + tk.v + '"');
+    }
+    const v = ternary();
+    if (p < tokens2.length) throw new Error('Unexpected "' + tokens2[p].v + '"');
+    return v;
+  }
+  var upperKeys = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k.toUpperCase(), v]));
+  function evaluate(formula, vars = {}, { min = 1 } = {}) {
+    const src = String(formula ?? "").trim();
+    if (!src) return min;
+    if (/^\d+$/.test(src)) return Math.max(min, parseInt(src, 10));
+    try {
+      const n2 = Math.round(Number(parse(tokenise(src), upperKeys(vars))));
+      if (!Number.isFinite(n2) || n2 > 999) return min;
+      return Math.max(min, n2);
+    } catch {
+      return min;
+    }
+  }
+  function check(formula, vars = {}) {
+    try {
+      return { ok: true, value: Math.round(Number(parse(tokenise(String(formula)), upperKeys(vars)))) };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  }
+  function bonusOf(formula, vars = {}) {
+    const s = String(formula ?? "").replace(/[\u2212\u2013]/g, "-").trim().replace(/^\+\s*/, "");
+    if (!s) return 0;
+    const r = check(s, vars);
+    return r.ok && Number.isFinite(r.value) ? r.value : 0;
+  }
+  var isBonusFormula = (formula, vars = {}) => {
+    const s = String(formula ?? "").replace(/[\u2212\u2013]/g, "-").trim().replace(/^\+\s*/, "");
+    return !s || /[A-Za-z]/.test(s) && check(s, vars).ok;
+  };
+
   // lib/equipment.js
   var clean = (s) => String(s ?? "").trim();
   var key = (s) => fold(String(s || "")).replace(/[’'`]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -3863,14 +4045,16 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
       const monkWeapon = monk && !w.ranged && (w.category === "Simple" || w.category === "Martial" && w.light);
       let ab3 = w.ranged ? "DEX" : "STR";
       if (w.finesse || monkWeapon) ab3 = mods.DEX > mods.STR ? "DEX" : "STR";
+      if (mods[r.item.ability] !== void 0) ab3 = r.item.ability;
       const prof = r.item.proficient === true || r.item.proficient === false ? r.item.proficient : weaponProficient(proficiencies.weapons, w);
       const archery = w.ranged && has2("Archery") ? 2 : 0;
       const by = (g) => (+(adj[g] || {})[ab3] || 0) + (+(adj[g] || {})[w.ranged ? "ranged" : "melee"] || 0);
-      const attack = mods[ab3] + (prof ? pb : 0) + r.bonus + archery + d202 + (+adj.attack || 0) + by("attackBy");
+      const fv = { ...mods, PROF: pb, LVL: (c.levels || []).length };
+      const attack = mods[ab3] + (prof ? pb : 0) + r.bonus + archery + d202 + (+adj.attack || 0) + by("attackBy") + bonusOf(r.item.hitAdj, fv);
       const own = r.item, ownDice = /^\d*d\d+$/i.test(String(own.dmgDice || "").trim()) ? String(own.dmgDice).trim().toLowerCase() : "";
       let dice = ownDice || w.damage;
       if (monkWeapon && martialArtsDie && dieSize(martialArtsDie) > dieSize(dice)) dice = "1" + martialArtsDie.replace(/^1?/, "").toLowerCase().replace(/^d/, "d");
-      const flat = mods[ab3] + r.bonus + (+adj.damage || 0) + by("damageBy") + (w.thrown && has2("Thrown Weapon Fighting") ? 2 : 0);
+      const flat = mods[ab3] + r.bonus + (+adj.damage || 0) + by("damageBy") + (w.thrown && has2("Thrown Weapon Fighting") ? 2 : 0) + bonusOf(r.item.dmgAdj, fv);
       const extras = [];
       if (!w.ranged && !w.twoHanded && has2("Dueling")) extras.push("+2 damage with Dueling when it\u2019s your only weapon");
       if (has2("Great Weapon Fighting") && !w.ranged && (w.twoHanded || w.versatile)) extras.push("Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)");
@@ -4889,11 +5073,13 @@ ${it.text || ""}`)])];
     if (!out.length && conds.length) out.push({ text: conds.join("/") });
     return { effects: out, upcast: !!higher && !cantrip };
   }
-  function spellHit(entry, cast) {
-    const text = String(entry?.text || "");
-    if (/\b(?:ranged|melee) spell attack\b/i.test(text)) return cast ? { attack: cast.attack } : { attack: null };
+  function spellHit(entry, cast, vars = {}) {
+    const text = String(entry?.text || ""), own = entry?.own || {};
+    const hitAdj = bonusOf(own.hitAdj, vars), dcAdj = bonusOf(own.dcAdj, vars);
     const sv = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i.exec(text);
-    if (sv) return { save: ABIL[sv[1].toLowerCase()], dc: cast ? cast.dc : null };
+    const kind = own.hit || (/\b(?:ranged|melee) spell attack\b/i.test(text) ? "attack" : sv ? "save" : "");
+    if (kind === "attack") return cast ? { attack: cast.attack + hitAdj } : { attack: null };
+    if (kind === "save") return { save: own.save || (sv ? ABIL[sv[1].toLowerCase()] : "DEX"), dc: cast ? cast.dc + dcAdj : null };
     return null;
   }
   function spellArea(text, fields = {}) {
@@ -5138,7 +5324,7 @@ ${it.text || ""}`)])];
         group: economyOf("", f["Casting Time"]) || "action",
         range: f.Range || "",
         area: spellArea(e.text, f),
-        hit: spellHit(e, cast),
+        hit: spellHit(e, cast, { ...d.mods, PROF: d.pb, LVL: d.totalLevel }),
         effects,
         comp: comps(f.Components),
         text: e.text || s.notes || "",
@@ -5274,167 +5460,6 @@ ${it.text || ""}`)])];
       x.upcast = true;
     }
     return list;
-  }
-
-  // lib/formula.js
-  var FUNCS = {
-    MIN: (...a) => Math.min(...a),
-    MAX: (...a) => Math.max(...a),
-    FLOOR: (x) => Math.floor(x),
-    CEIL: (x) => Math.ceil(x),
-    ROUND: (x) => Math.round(x)
-  };
-  function tokenise(src) {
-    const out = [];
-    const re = /\s*(?:(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(>=|<=|==|!=|&&|\|\||[-+*/()?:,<>!]))/y;
-    let i = 0;
-    while (i < src.length) {
-      if (/^\s*$/.test(src.slice(i))) break;
-      re.lastIndex = i;
-      const m = re.exec(src);
-      if (!m) throw new Error('Unexpected "' + src.slice(i, i + 8) + '"');
-      if (m[1] !== void 0) out.push({ t: "num", v: +m[1] });
-      else if (m[2] !== void 0) out.push({ t: "id", v: m[2].toUpperCase() });
-      else out.push({ t: "op", v: m[3] });
-      i = re.lastIndex;
-    }
-    return out;
-  }
-  function parse(tokens2, vars) {
-    let p = 0;
-    const peek = () => tokens2[p];
-    const isOp = (v2) => peek() && peek().t === "op" && peek().v === v2;
-    const take = (v2) => {
-      if (!isOp(v2)) throw new Error("Expected " + v2);
-      p++;
-    };
-    function ternary() {
-      const c = or();
-      if (isOp("?")) {
-        p++;
-        const a = ternary();
-        take(":");
-        const b = ternary();
-        return c ? a : b;
-      }
-      return c;
-    }
-    function or() {
-      let v2 = and();
-      while (isOp("||")) {
-        p++;
-        const r = and();
-        v2 = v2 || r;
-      }
-      return v2;
-    }
-    function and() {
-      let v2 = cmp();
-      while (isOp("&&")) {
-        p++;
-        const r = cmp();
-        v2 = v2 && r;
-      }
-      return v2;
-    }
-    function cmp() {
-      let v2 = add();
-      while (peek() && peek().t === "op" && [">", "<", ">=", "<=", "==", "!="].includes(peek().v)) {
-        const op = tokens2[p++].v, r = add();
-        v2 = op === ">" ? v2 > r : op === "<" ? v2 < r : op === ">=" ? v2 >= r : op === "<=" ? v2 <= r : op === "==" ? v2 === r : v2 !== r;
-      }
-      return v2;
-    }
-    function add() {
-      let v2 = mul();
-      while (isOp("+") || isOp("-")) {
-        const op = tokens2[p++].v, r = mul();
-        v2 = op === "+" ? v2 + r : v2 - r;
-      }
-      return v2;
-    }
-    function mul() {
-      let v2 = unary();
-      while (isOp("*") || isOp("/")) {
-        const op = tokens2[p++].v, r = unary();
-        v2 = op === "*" ? v2 * r : v2 / r;
-      }
-      return v2;
-    }
-    function unary() {
-      if (isOp("-")) {
-        p++;
-        return -unary();
-      }
-      if (isOp("+")) {
-        p++;
-        return unary();
-      }
-      if (isOp("!")) {
-        p++;
-        return !unary();
-      }
-      return primary();
-    }
-    function primary() {
-      const tk = tokens2[p++];
-      if (!tk) throw new Error("Formula ends too early");
-      if (tk.t === "num") return tk.v;
-      if (tk.t === "op" && tk.v === "(") {
-        const v2 = ternary();
-        take(")");
-        return v2;
-      }
-      if (tk.t === "id") {
-        if (tk.v === "TIER" && isOp("(")) {
-          p++;
-          const val = ternary();
-          let chosen, last;
-          while (isOp(",")) {
-            p++;
-            const th = add();
-            take(":");
-            const res = add();
-            last = res;
-            if (chosen === void 0 && val <= th) chosen = res;
-          }
-          take(")");
-          return chosen !== void 0 ? chosen : last !== void 0 ? last : 1;
-        }
-        if (FUNCS[tk.v] && isOp("(")) {
-          p++;
-          const args = [];
-          if (!isOp(")")) {
-            args.push(ternary());
-            while (isOp(",")) {
-              p++;
-              args.push(ternary());
-            }
-          }
-          take(")");
-          return FUNCS[tk.v](...args);
-        }
-        if (Object.prototype.hasOwnProperty.call(vars, tk.v)) return +vars[tk.v] || 0;
-        throw new Error("Unknown name " + tk.v);
-      }
-      throw new Error('Unexpected "' + tk.v + '"');
-    }
-    const v = ternary();
-    if (p < tokens2.length) throw new Error('Unexpected "' + tokens2[p].v + '"');
-    return v;
-  }
-  var upperKeys = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k.toUpperCase(), v]));
-  function evaluate(formula, vars = {}, { min = 1 } = {}) {
-    const src = String(formula ?? "").trim();
-    if (!src) return min;
-    if (/^\d+$/.test(src)) return Math.max(min, parseInt(src, 10));
-    try {
-      const n2 = Math.round(Number(parse(tokenise(src), upperKeys(vars))));
-      if (!Number.isFinite(n2) || n2 > 999) return min;
-      return Math.max(min, n2);
-    } catch {
-      return min;
-    }
   }
 
   // lib/engine.js
@@ -10535,7 +10560,7 @@ ${it.text || ""}`)])];
       }
     });
   }
-  function ask(title, html, buttons = [{ label: "OK", value: true, kind: "primary" }], { onBody, onOpen } = {}) {
+  function ask(title, html, buttons = [{ label: "OK", value: true, kind: "primary" }], { onBody, onOpen, check: check2 } = {}) {
     const dlg = $("#dlg");
     $("#dlgTitle").textContent = title;
     const body = $("#dlgBody"), fresh = body.cloneNode(false);
@@ -10559,7 +10584,11 @@ ${it.text || ""}`)])];
         el.textContent = b.label;
         if (b.kind) el.className = b.kind;
         if (b.disabled) el.disabled = true;
-        el.onclick = () => finish(b.value);
+        el.onclick = () => {
+          const why = check2 && b.value ? check2(b.value) : "";
+          if (why) return toast(why, "warn", 5e3);
+          finish(b.value);
+        };
         box.appendChild(el);
       });
       if (onBody) fresh.addEventListener("click", (ev) => onBody(ev, finish));
@@ -11460,7 +11489,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function spellDetail(i) {
     const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
     if (!s) return null;
-    const e = s.entry || {}, f = e.fields || {}, cast = castForSpell(s.cls || s.from), hit = spellHit(e, cast);
+    const e = s.entry || {}, f = e.fields || {}, cast = castForSpell(s.cls || s.from), hit = spellHit(e, cast, formulaVars());
     const r = (state.actRows && state.actRows.length ? state.actRows : actionRows(c, LB(), D)).find((x) => x.kind === "spell" && x.spellIndex === i);
     const slots = castsWithSlots(c, D, s);
     const top = [
@@ -11475,7 +11504,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const swapList = featSpellList(s);
     const once = s.single || !slots && s.free ? s.single || s.free : null, spent = once && once.used;
     const castBtn = `<button type="button" class="ov-cast primary" data-act="cast" data-i="${s.index}" ${spent ? "disabled" : ""}>${spent ? "Used: back on a rest" : `\u2726 Cast ${esc(s.name)}`}${!spent && s.level > 0 && slots ? ` <span class="small">(level ${s.level}+ slot)</span>` : ""}</button>`;
-    const buttons = `<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Change its damage dice, type or range for you">\u270E Damage and range</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : "cantrip"}">\u21C4 Swap for another ${esc(swapList)} ${s.level ? "spell" : "cantrip"}</button>` : ""}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">\u270E Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : ""}`;
+    const buttons = `<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Put right what the sheet read wrong: attack or save, damage, range">\u270E Adjust numbers</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : "cantrip"}">\u21C4 Swap for another ${esc(swapList)} ${s.level ? "spell" : "cantrip"}</button>` : ""}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">\u270E Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : ""}`;
     return { label: "Spell", title: s.name, html: ovHtml({
       label: "Spell",
       name: s.name,
@@ -13649,7 +13678,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const spellI = r.kind === "spell" && r.spellIndex != null ? r.spellIndex : null;
     const v = await ask(
       `Edit: ${r.name}`,
-      `${itemId ? `<button type="button" class="ie-go" data-ie-go>\u270E Damage, range, bonus and description <span class="small muted">(the item itself)</span></button>` : ""}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>\u270E Damage and range <span class="small muted">(this spell, for you)</span></button>` : ""}<label>Group <select id="aeGroup">${[...GROUPS2, ["hidden", "Hidden"]].map(([g2, l]) => `<option value="${g2}" ${group === g2 ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      `${itemId ? `<button type="button" class="ie-go" data-ie-go>\u270E Adjust numbers: hit, damage, proficiency, range <span class="small muted">(the item itself)</span></button>` : ""}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>\u270E Adjust numbers: attack or save, damage, range <span class="small muted">(this spell, for you)</span></button>` : ""}<label>Group <select id="aeGroup">${[...GROUPS2, ["hidden", "Hidden"]].map(([g2, l]) => `<option value="${g2}" ${group === g2 ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? "checked" : ""}> A mode you switch on and off (shown under \u26A1 Modes)</label>
     <div id="aeModeBox" class="me-box" ${isMode ? "" : "hidden"}>
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>\u2728 Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ""}
@@ -13995,7 +14024,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const use = s.single || !slots && s.free ? s.single || s.free : null;
       const badge = s.level === 0 ? ORD3[0] : use ? s.single ? "1\xD7" : "Free" : ORD3[s.level];
       const out = use && use.used;
-      const hit = spellHit(e, cast);
+      const hit = spellHit(e, cast, formulaVars());
       const hitHtml = !hit ? '<span class="muted">\u2014</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ""}</span>` : '<span class="muted">\u2014</span>';
       const eco = economyOf("", f["Casting Time"]);
       const tags = [
@@ -14022,7 +14051,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const cw = (k) => cwHandle("sp", k);
     const head = `<div class="spr-head"><span>Lv</span><span>Name${cw("nm")}</span><span class="eco">E/${cw("eco")}</span><span class="rng">Range${cw("rng")}</span><span class="hdc">Hit / DC${cw("hdc")}</span><span class="eff">Effect${cw("eff")}</span></div>`;
     const availRow = (a) => {
-      const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = spellHit(e, cast), eco = economyOf("", f["Casting Time"]);
+      const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = spellHit(e, cast, formulaVars()), eco = economyOf("", f["Casting Time"]);
       const hitHtml = !hit ? '<span class="muted">\u2014</span>' : hit.attack != null ? `<span class="box teal num${dcCls(null, hit.attack)}">${sign(hit.attack)}</span>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ""}</span>` : '<span class="muted">\u2014</span>';
       const range = rangeShort(f.Range), area = spellArea(e.text, f);
       return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
@@ -17774,27 +17803,57 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply(r);
     toast(`Added ${esc(name)}${r.events.some((e) => e.type === "tracker") ? " (charges tracked on Play)" : ""}`);
   }
+  var ADJ_SEL = "#ieHitAdj, #ieDmgAdj, #soHitAdj, #soDcAdj";
+  function adjCheck(sels) {
+    for (const sel of sels) {
+      const el = $(sel);
+      if (el && !isBonusFormula(el.value, formulaVars())) {
+        el.focus();
+        return `\u201C${el.value.trim()}\u201D: write what it is made of, like +DEX or +PROF, not a plain number`;
+      }
+    }
+    return "";
+  }
+  function adjLive(root) {
+    for (const el of root.querySelectorAll(ADJ_SEL)) {
+      const out = document.createElement("span");
+      out.className = "small muted adj-now";
+      el.after(out);
+      const show = () => {
+        const ok3 = isBonusFormula(el.value, formulaVars());
+        el.classList.toggle("bad", !ok3);
+        out.textContent = !el.value.trim() ? "" : ok3 ? ` = ${bonusOf(el.value, formulaVars()) >= 0 ? "+" : ""}${bonusOf(el.value, formulaVars())} now` : " use +DEX, +PROF\u2026";
+      };
+      el.addEventListener("input", show);
+      show();
+    }
+  }
   async function spellOwnDialog(index) {
     const c = CL(), raw = (c.spells || [])[index];
     if (!raw) return;
     const sp = characterSpells(c, LB()).find((x) => x.index === index), base = LB().find("spell", raw.name) || raw.data || {};
     const fx = spellEffect(base, D.totalLevel, 0, null, null).effects.find((x) => x.type !== "heal") || {};
     const own = raw.own || {};
+    const hit0 = spellHit(base, null), abOpt = (k) => `<option value="${k}" ${own.save === k ? "selected" : ""}>${k}</option>`;
     const v = await ask(
-      `Damage and range: ${raw.name}`,
-      `<p class="small muted">For you only; the database stays as it is. Leave a box blank to keep the spell's own. Cantrip dice are written in full (they no longer grow with your level once you set them).</p>
+      `Adjust: ${raw.name}`,
+      `<p class="small muted">Put right what the sheet read wrong, for you only; the database stays as it is. Blank or Automatic keeps the spell's own. The sheet still works out your spell attack and save DC; to add what it misses, write what it is made of (+STR \u2026 +CHA, +PROF, +LVL, or \u2212 to take it off), never a plain number, so it keeps up as you level. Cantrip dice you set are used as written (they stop growing with your level).</p>
+    <div class="row wrap"><label>Uses <select id="soHit"><option value="">Automatic (${hit0 ? hit0.save ? `${hit0.save} save` : "spell attack" : "neither"})</option><option value="attack" ${own.hit === "attack" ? "selected" : ""}>A spell attack</option><option value="save" ${own.hit === "save" ? "selected" : ""}>A saving throw</option><option value="none" ${own.hit === "none" ? "selected" : ""}>Neither</option></select></label>
+    <label>Save <select id="soSave"><option value="">Automatic</option>${ABILITIES.map(abOpt).join("")}</select></label></div>
+    <div class="row wrap"><label>Add to attack <input id="soHitAdj" value="${esc(own.hitAdj ?? "")}" placeholder="e.g. +PROF" style="width:110px" autocomplete="off"></label><label>Add to save DC <input id="soDcAdj" value="${esc(own.dcAdj ?? "")}" placeholder="e.g. +WIS" style="width:110px" autocomplete="off"></label></div>
     <div class="row wrap"><label>Damage dice <input id="soDice" value="${esc(own.dice || "")}" placeholder="${esc(fx.dice || "e.g. 2d8")}" style="width:100px"></label>
     <label>Damage type <select id="soType"><option value="">${esc(fx.type && fx.type !== "damage" ? fx.type : "As the spell")}</option>${DAMAGE_TYPES.map((t) => `<option ${own.type === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>
     <label>Range <input id="soRange" value="${esc(own.range || "")}" placeholder="${esc(base.fields?.Range || "")}" style="width:160px"></label>
     <div class="row wrap"><label>Extra damage <input id="soX" value="${esc(own.xDice || "")}" placeholder="e.g. 1d6" style="width:100px"></label>
     <label>Its type <select id="soXT"><option value="">\u2013</option>${DAMAGE_TYPES.map((t) => `<option ${own.xType === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>`,
-      [...raw.own ? [{ label: "Reset to the spell", value: "reset", kind: "danger" }] : [], { label: "Cancel", value: null }, { label: "Save", value: "save", kind: "primary" }]
+      [...raw.own ? [{ label: "Reset to the spell", value: "reset", kind: "danger" }] : [], { label: "Cancel", value: null }, { label: "Save", value: "save", kind: "primary" }],
+      { onOpen: adjLive, check: (val) => val === "save" ? adjCheck(["#soHitAdj", "#soDcAdj"]) : "" }
     );
     if (!v) return;
-    const o = v === "reset" ? {} : { dice: $("#soDice").value.trim(), type: $("#soType").value, range: $("#soRange").value.trim(), xDice: $("#soX").value.trim(), xType: $("#soXT").value };
-    if (o.dice && !/^\d*d\d+(\+\d+)?$/i.test(o.dice)) return toast("Damage dice like 2d8 (or 2d8+3)", "warn");
+    const o = v === "reset" ? {} : { hit: $("#soHit").value, save: $("#soSave").value, hitAdj: $("#soHitAdj").value.trim(), dcAdj: $("#soDcAdj").value.trim(), dice: $("#soDice").value.trim(), type: $("#soType").value, range: $("#soRange").value.trim(), xDice: $("#soX").value.trim(), xType: $("#soXT").value };
+    if (o.dice && !/^\d*d\d+$/i.test(o.dice)) return toast("Damage dice like 2d8 (the sheet adds the rest)", "warn");
     if (o.xDice && !/^\d*d\d+$/i.test(o.xDice)) return toast("Extra damage like 1d6", "warn");
-    for (const k of Object.keys(o)) if (!o[k]) delete o[k];
+    for (const k of Object.keys(o)) if (o[k] === "" || o[k] == null) delete o[k];
     const next = JSON.parse(JSON.stringify(c));
     if (Object.keys(o).length) next.spells[index].own = o;
     else delete next.spells[index].own;
@@ -17805,28 +17864,38 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const it = id ? CL().inventory.find((x) => x.id === id) : { name: "", qty: 1, notes: "", weight: "" };
     if (!it) return;
     const tables = equipmentTables(LB());
-    const v = await ask(id ? `Edit ${it.name}` : "Your own item", `<label>Name <input id="ieName" value="${esc(it.name)}"></label>
+    const v = await ask(
+      id ? `Edit ${it.name}` : "Your own item",
+      `<label>Name <input id="ieName" value="${esc(it.name)}"></label>
     <div class="row"><label>Quantity <input id="ieQty" type="number" min="1" value="${it.qty || 1}" style="width:80px"></label><label>Weight each (lb) <input id="ieW" type="number" min="0" step="0.01" value="${it.weight ?? ""}" style="width:90px" placeholder="from table"></label><label>Magic bonus <select id="ieBonus"><option value="">none</option>${[1, 2, 3].map((n2) => `<option value="${n2}" ${+it.bonus === n2 ? "selected" : ""}>+${n2}</option>`).join("")}</select></label></div>
     <label>Works as (weapon or armour from the tables) <select id="ieBase"><option value="">\u2013</option>${[...tables.weapons.values(), ...tables.armor.values()].map((w) => `<option ${it.base === w.name ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>
     <label>Needs attunement <select id="ieAtt"><option value="">Automatic${id ? ` (${resolveItem(LB(), tables, { ...it, attune: void 0 }).needsAttunement ? "yes" : "no"})` : ""}</option><option value="yes" ${it.attune === true ? "selected" : ""}>Yes</option><option value="no" ${it.attune === false ? "selected" : ""}>No</option></select></label>
     <label>Rarity <select id="ieRar"><option value="">${(() => {
-      const m = resolveItem(LB(), tables, { ...it, rarity: void 0 }).magic;
-      return m?.rarity ? `From the database (${esc(m.rarity)})` : "None";
-    })()}</option>${["common", "uncommon", "rare", "very rare", "legendary", "artifact"].map((x) => `<option value="${x}" ${String(it.rarity || "").toLowerCase() === x ? "selected" : ""}>${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select></label>
+        const m = resolveItem(LB(), tables, { ...it, rarity: void 0 }).magic;
+        return m?.rarity ? `From the database (${esc(m.rarity)})` : "None";
+      })()}</option>${["common", "uncommon", "rare", "very rare", "legendary", "artifact"].map((x) => `<option value="${x}" ${String(it.rarity || "").toLowerCase() === x ? "selected" : ""}>${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select></label>
     ${(() => {
-      const rr = id ? resolveItem(LB(), tables, it) : null;
-      if (!(rr?.kind === "weapon" || it.base && [...tables.weapons.values()].some((w2) => w2.name === it.base))) return "";
-      const w = rr?.rec || {};
-      return `<fieldset class="ie-atk"><legend>Attack <span class="small muted">(leave blank to use the weapon's own)</span></legend>
+        const rr = id ? resolveItem(LB(), tables, it) : null;
+        if (!(rr?.kind === "weapon" || it.base && [...tables.weapons.values()].some((w2) => w2.name === it.base))) return "";
+        const w = rr?.rec || {};
+        const abOpt = (k) => `<option value="${k}" ${it.ability === k ? "selected" : ""}>${k}</option>`;
+        return `<fieldset class="ie-atk"><legend>Attack: put right what the sheet read wrong <span class="small muted">(blank or Automatic keeps its own)</span></legend>
+      <div class="row wrap"><label>Ability <select id="ieAb"><option value="">Automatic</option>${ABILITIES.map(abOpt).join("")}</select></label>
+      <label>Proficient <select id="ieProf"><option value="">Automatic</option><option value="yes" ${it.proficient === true ? "selected" : ""}>Yes</option><option value="no" ${it.proficient === false ? "selected" : ""}>No</option></select></label></div>
+      <div class="row wrap"><label>Add to hit <input id="ieHitAdj" value="${esc(it.hitAdj ?? "")}" placeholder="e.g. +PROF" style="width:110px" autocomplete="off"></label>
+      <label>Add to damage <input id="ieDmgAdj" value="${esc(it.dmgAdj ?? "")}" placeholder="e.g. +DEX" style="width:110px" autocomplete="off"></label></div>
       <div class="row wrap"><label>Damage dice <input id="ieDice" value="${esc(it.dmgDice || "")}" placeholder="${esc(w.damage || "e.g. 1d8")}" style="width:90px"></label>
       <label>Damage type <select id="ieDtype"><option value="">${esc(w.damageType || "As the weapon")}</option>${DAMAGE_TYPES.map((t) => `<option ${it.dmgType === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
       <label>Range <input id="ieRange" value="${esc(it.atkRange || "")}" placeholder="${esc(w.range || "5 ft")}" style="width:100px"></label></div>
       <div class="row wrap"><label>Extra damage <input id="ieXDice" value="${esc(it.xDice || "")}" placeholder="e.g. 1d6" style="width:90px"></label>
       <label>Its type <select id="ieXType"><option value="">\u2013</option>${DAMAGE_TYPES.map((t) => `<option ${it.xType === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>
-      <p class="small muted">Ability and Proficiency Bonus are still added for you; the magic bonus above too.</p></fieldset>`;
-    })()}
+      <p class="small muted">The sheet still adds your ability, Proficiency Bonus and the magic bonus. To add what it misses, write what it is made of: +STR, +DEX, +CON, +INT, +WIS, +CHA, +PROF or +LVL (or \u2212 to take it off), so it keeps up as you level.</p></fieldset>`;
+      })()}
     <label>Description <span class="small muted">(what the item does; shown in its panel)</span><textarea id="ieDesc" style="min-height:90px">${esc(it.desc || "")}</textarea></label>
-    <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || "")}</textarea></label>`, [{ label: "Cancel", value: null }, { label: "Save", value: true, kind: "primary" }]);
+    <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || "")}</textarea></label>`,
+      [{ label: "Cancel", value: null }, { label: "Save", value: true, kind: "primary" }],
+      { onOpen: adjLive, check: () => adjCheck(["#ieHitAdj", "#ieDmgAdj"]) }
+    );
     if (!v) return;
     const patch = {
       name: $("#ieName").value.trim() || it.name || "Item",
@@ -17838,7 +17907,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       desc: $("#ieDesc").value.trim(),
       attune: $("#ieAtt").value === "yes" ? true : $("#ieAtt").value === "no" ? false : "",
       rarity: $("#ieRar").value,
-      ...$("#ieDice") ? { dmgDice: $("#ieDice").value.trim(), dmgType: $("#ieDtype").value, atkRange: $("#ieRange").value.trim(), xDice: $("#ieXDice").value.trim(), xType: $("#ieXType").value } : {}
+      ...$("#ieDice") ? {
+        dmgDice: $("#ieDice").value.trim(),
+        dmgType: $("#ieDtype").value,
+        atkRange: $("#ieRange").value.trim(),
+        xDice: $("#ieXDice").value.trim(),
+        xType: $("#ieXType").value,
+        ability: $("#ieAb").value,
+        proficient: $("#ieProf").value === "yes" ? true : $("#ieProf").value === "no" ? false : "",
+        hitAdj: $("#ieHitAdj").value.trim(),
+        dmgAdj: $("#ieDmgAdj").value.trim()
+      } : {}
     };
     if (patch.dmgDice && !/^\d*d\d+$/i.test(patch.dmgDice)) return toast("Damage dice like 1d8 or 2d6", "warn");
     if (patch.xDice && !/^\d*d\d+$/i.test(patch.xDice)) return toast("Extra damage like 1d6", "warn");
@@ -19271,7 +19350,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return [["Artisan\u2019s tools", [...TOOL_SUGGEST["artisan's tools"]].sort()], ["Gaming sets", [...TOOL_SUGGEST["gaming set"]].sort()], ["Musical instruments", [...TOOL_SUGGEST["musical instrument"]].sort()], ["Other tools", ["Disguise Kit", "Forgery Kit", "Herbalism Kit", "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"]]];
   };
   var dedupe = (list) => [...new Map(list.map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
-  var bonusOf = (c, ab3) => (c.abilities?.bonuses || []).filter((b) => b.ab === ab3).reduce((t, b) => t + (+b.value || 0), 0);
+  var bonusOf2 = (c, ab3) => (c.abilities?.bonuses || []).filter((b) => b.ab === ab3).reduce((t, b) => t + (+b.value || 0), 0);
   async function newCharacterDialog() {
     if (!state.lib) {
       await ask(
@@ -19468,12 +19547,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       } else {
         rows = ABILITIES.map((a) => `<label class="row"><span style="width:110px">${ABILITY_NAMES[a]}</span><input type="number" data-man="${a}" value="${manual[a]}" min="1" max="30" style="width:70px">${fin(a, b2)}</label>`).join("");
       }
-      return `${head}${note}${rows}<p class="small muted">Final scores include your background${bonusOf(c, "STR") || ABILITIES.some((a) => bonusOf(c, a)) ? "" : " (not chosen yet)"} and feat increases.</p>`;
+      return `${head}${note}${rows}<p class="small muted">Final scores include your background${bonusOf2(c, "STR") || ABILITIES.some((a) => bonusOf2(c, a)) ? "" : " (not chosen yet)"} and feat increases.</p>`;
     };
     const fin = (a, b2) => {
       const v2 = b2[a];
       if (v2 === null || v2 === void 0) return "";
-      const t = v2 + bonusOf(c, a);
+      const t = v2 + bonusOf2(c, a);
       return `<span class="muted small" style="margin-left:auto">\u2192 <b class="num">${t}</b> (${sign(abilityMod(t))})</span>`;
     };
     const redraw = () => {
@@ -20430,7 +20509,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 92;
+  var BUILD = 93;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

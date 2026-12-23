@@ -1147,6 +1147,39 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
 .row:hover { background: var(--hover); }
 .dup-src { margin-left: 8px; height: 22px; min-height: 0; padding: 0 8px; font-size: 11.5px; font-weight: 600; border-radius: 11px; vertical-align: 1px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); }
 .dup-src:hover { color: var(--accent); border-color: var(--accent); }
+/* Encounter Forge */
+.fg { padding: 0 2px 30px; }
+.fg-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 6px 0 10px; }
+.fg-head h2 { margin: 0; }
+.fg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); position: sticky; top: 0; z-index: 3; }
+.fg-seg button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.fg-lab { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); }
+.fg-lab input[type=number] { width: 54px; }
+.fg-big { margin-left: auto; font-size: 15px; padding: 8px 16px; }
+.fg-name { display: flex; gap: 6px; align-items: center; margin: 12px 0 4px; }
+.fg-name input { flex: 1; font-size: 17px; font-weight: 600; padding: 6px 10px; }
+.fg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; margin-top: 8px; }
+.fg-card { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px 10px; background: var(--panel); display: flex; flex-direction: column; gap: 6px; }
+.fg-card.locked { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.fg-ch { display: flex; align-items: center; gap: 4px; }
+.fg-ch h3 { margin: 0; font-size: 12.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.fg-sp { flex: 1; }
+.fg-ico { min-width: 34px; height: 32px; padding: 0 6px; border-radius: 8px; font-size: 15px; line-height: 1; background: transparent; border: 1px solid transparent; color: var(--text); }
+.fg-ico:hover { border-color: var(--border); background: var(--panel-2); }
+.fg-ico.on { background: var(--panel-2); border-color: var(--border); }
+.fg-ch .fg-ico[data-fg="tip"] { font-weight: 700; color: var(--accent); min-width: 26px; }
+.fg-tip { font-size: 13px; color: var(--muted); background: var(--panel-2); border-radius: 8px; padding: 6px 9px; line-height: 1.45; }
+.fg-ta { width: 100%; resize: vertical; font: inherit; font-size: 14.5px; line-height: 1.5; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg, var(--panel)); color: var(--text); overflow: hidden; }
+.fg-mons { display: flex; flex-direction: column; gap: 4px; border-top: 1px dashed var(--border); padding-top: 6px; }
+.fg-mon { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fg-mon input[type=number] { width: 52px; }
+.fg-mon input[type=text] { flex: 1; min-width: 160px; }
+.fg-checks { margin-top: 12px; }
+.fg-checks summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; }
+.fg-checks summary h3 { margin: 0; font-size: 12.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.fg-chk { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; font-size: 14px; }
+.fg-tools { margin-top: 14px; flex-wrap: wrap; }
+@media (max-width: 700px) { .fg-grid { grid-template-columns: 1fr; } .fg-big { margin-left: 0; width: 100%; } .fg-bar { position: static; } }
 .dp-list { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .dp-group { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
 .dp-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
@@ -6374,6 +6407,8 @@ const App = {
   showDetail(id, { fromSearch = false } = {}) {
     const e = this.entries.get(id);
     const el = $('#detail');
+    if (!e && Forge.on) { Forge.render(); return; }
+    if (e) Forge.on = false;
     if (!e) { el.innerHTML = (Cols.active ? `<div class="fip-bar tray-only">${Cols.trayHtml(null)}</div>` : '') + '<div class="empty">Select an entry, or press <span class="kbd">/</span> to search.</div>'; return; }
     const keepY = this.currentId === id ? el.scrollTop : null; // redrawing the same page: don't jump to the top
     this.currentId = id;
@@ -6404,6 +6439,7 @@ const App = {
         <button data-act="export">Export JSON</button>
         <button data-act="copy">Copy text</button>
         ${e.raw ? '<button data-act="raw">Original paste</button>' : ''}
+        ${(e.tags || []).includes('encounter') && (e.sections || []).some((s) => /run sheet/i.test(s.heading)) ? '<button data-act="forge" title="Reroll or edit this encounter in the Encounter Forge">🎲 Open in Encounter Forge</button>' : ''}
         <button data-act="delete" class="danger">Delete</button>
       </div>
       ${e.raw ? `<div class="raw-box" hidden>${esc(e.raw)}</div>` : ''}
@@ -7134,7 +7170,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-23.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-23.3'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -10051,6 +10087,7 @@ const Tools = {
   open(anchor) {
     const links = this.links();
     Cols.openMenu(anchor, `<div class="cm-h">Tools</div><button class="cm-i" data-pick="tracker"><span class="cm-box">⚔</span>Combat${Tracker.monsters().length ? `<span class="count">${Tracker.monsters().length}</span>` : ''}</button>`
+      + `<button class="cm-i" data-pick="forge"><span class="cm-box">🎲</span>Encounter Forge</button>`
       + links.map(([n, u], i) => `<button class="cm-i" data-pick="link:${i}"><span class="cm-box">↗</span>${esc(n)}</button>`).join('')
       + `<button class="cm-i" data-pick="save"><span class="cm-box">💾</span>Save a local copy…</button>`
       + `<button class="cm-i" data-pick="edit"><span class="cm-box">✎</span>${links.length ? 'Edit links…' : 'Add your own links…'}</button>`,
@@ -10058,6 +10095,7 @@ const Tools = {
       Cols.closeMenu();
       if (v === 'roller') Tools.show('roller');
       else if (v === 'tracker') Tools.show('tracker');
+      else if (v === 'forge') Forge.open();
       else if (v === 'save') saveBackupFile();
       else if (v === 'edit') { $('#settingsBtn').click(); setTimeout(() => $('#toolLinks')?.focus(), 150); }
       else if (v.startsWith('link:')) {
@@ -10066,6 +10104,643 @@ const Tools = {
         // some viewers block new windows: offer a plain link to tap instead
         if (!w) ask(n, `<p><a href="${esc(u)}" target="_blank" rel="noopener">Open ${esc(n)} ↗</a></p><p class="hint">${esc(u)}</p>`, [{ label: 'Close', value: null }]);
       }
+    });
+  },
+};
+
+const fPick = (a) => a[Math.floor(Math.random() * a.length)];
+const fLc = (s) => String(s).charAt(0).toLowerCase() + String(s).slice(1);
+const fPickN = (a, n) => { const c = a.slice(), out = []; while (c.length && out.length < n) out.push(c.splice(Math.floor(Math.random() * c.length), 1)[0]); return out; };
+const fRint = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+
+
+/* ---------- Encounter Forge: tables ----------
+   Built on the Lean / Girthy encounter checklist: fiction first, one urgent problem, a trade-off,
+   enemies with contrasting roles, a map that punishes standing still, and a clock. Each location
+   theme carries its own features, interactables, hazards, temptations and hidden dangers, so a
+   rolled encounter hangs together instead of being a pile of unrelated ideas. */
+const FORGE = {
+  themes: [
+    { id: 'crypt', name: 'Collapsing crypt', foes: 'undead, cultists',
+      sentence: ['A low vaulted crypt where cracked sarcophagi lean against pillars, green candle-flame guttering in a draught from somewhere below.',
+        'Rows of burial niches climb the walls of a long hall; half the floor has fallen into a black pit that breathes cold air.',
+        'A circular ossuary lit by a cold blue brazier, its walls built from stacked skulls that click and shift when anyone speaks.'],
+      spots: ['the central sarcophagus', 'the stair down', 'the bone gallery', 'the pit edge'],
+      features: ['A heavy stone lid balanced half-off a sarcophagus', 'A rickety upper gallery of burial niches, reachable by a crumbling stair', 'A pit in the floor with an unknown drop', 'Chains hanging from the ceiling over the pit', 'A brazier of cold blue fire that never gives heat'],
+      inter: [['Topple the sarcophagus lid', 'Action, STR (Athletics) DC 13: a 10 ft line takes 2d10 bludgeoning and is knocked prone (DEX save halves and avoids prone). One use.'],
+        ['Swing on the chains', 'Move up to 30 ft across the pit as part of movement; land prone on a failed DC 12 Acrobatics.'],
+        ['Kick over the cold brazier', 'Bonus action: a 10 ft radius becomes difficult terrain of blue embers; undead in it lose resistance until the end of the round.'],
+        ['Collapse a burial niche', 'Action: the niche crumbles, sealing a 5 ft doorway or burying a creature below (restrained, DC 13 STR to escape).']],
+      hazards: ['Another section of floor falls into the pit (a 10 ft square at the edge drops).', 'Bones knit together: one new skeleton rises at the start of each round from the walls.', 'Cold flame spreads along spilled lamp oil, cutting the room in half.'],
+      overlays: ['visibility', 'healing', 'instability'],
+      temptation: [['A sarcophagus inscribed with a word of power: speak it to command the dead for one round.', 'The speaker gains a level of exhaustion and the dead remember them.']],
+      hidden: [['A second pit hidden under rotted planks', 'someone steps on the planks', 'Planks sag and creak underfoot; a draught rises between them.'],
+        ['The "statue" in the corner is a dormant guardian', 'the brazier goes out or round 3 begins', 'Its eyes reflect torchlight; dust has never settled on it.']] },
+    { id: 'bridge', name: 'Rope bridge over a chasm', foes: 'goblins, harpies, giant bats',
+      sentence: ['A swaying rope bridge strung across a chasm so deep the river below is only a sound, its planks rotten and its far anchor posts splitting.',
+        'Two cliff-face ledges joined by a sagging bridge and a single iron chain, wind howling through the gap and tearing at cloaks.'],
+      spots: ['the far anchor posts', 'the middle of the bridge', 'the near ledge', 'the cliff ladder'],
+      features: ['Rotten planks with gaps you can see the drop through', 'Anchor posts at each end, one already split', 'A parallel iron chain a few feet below the bridge', 'Nests in the cliff face above', 'A narrow ledge path cut into the cliff'],
+      inter: [['Cut a support rope', 'Action (AC 12, 5 HP): that side of the bridge tilts; everyone on it makes a DC 13 DEX save or falls prone and slides 10 ft toward the drop.'],
+        ['Drop down to the chain', 'Move along the chain below the bridge: half cover from everything above, but every move needs DC 10 Athletics.'],
+        ['Shake the bridge', 'Action: every creature on the bridge makes a DC 12 DEX save or falls prone.'],
+        ['Knock a nest loose', 'Action: the nest falls and a swarm boils out, attacking the nearest creature each round.']],
+      hazards: ['A plank snaps: one random 5 ft section becomes a gap.', 'The wind gusts: everyone on the bridge is pushed 5 ft toward the edge unless they hold on (uses their reaction).', 'The split anchor post groans; it will fail at the end of round 4.'],
+      overlays: ['weather', 'traction', 'gravity'],
+      temptation: [['Cut the bridge completely to stop the pursuers.', 'Anyone still on it falls, and the way back is gone.']],
+      hidden: [['More enemies cling under the bridge', 'round 2, or someone looks over the side', 'The bridge sags lower than its load should make it.'],
+        ['The far ledge is undercut and crumbling', 'more than two creatures stand on it', 'Pebbles trickle off the edge whenever someone moves.']] },
+    { id: 'sewer', name: 'Flooding sewer junction', foes: 'wererats, otyughs, cultists',
+      sentence: ['A brick sewer junction where four tunnels meet, waist-deep water rising fast and foul, rusted sluice gates groaning against the pressure.',
+        'A vaulted cistern with narrow walkways above a churning channel, lit by grates in the street far above.'],
+      spots: ['the sluice wheel', 'the walkway', 'the outflow grate', 'the ladder up'],
+      features: ['Sluice gates with a rusted control wheel', 'Narrow brick walkways a few feet above the water', 'Street grates high above letting in light and rain', 'A heap of refuse that might be hiding something', 'A strong current toward an outflow grate'],
+      inter: [['Turn the sluice wheel', 'Action, STR DC 14: the water drops (or surges) one level; surging pushes everything in the channel 15 ft toward the outflow.'],
+        ['Kick open the outflow grate', 'Action: the current strengthens; anyone in the water makes a DC 12 STR save or is swept 10 ft.'],
+        ['Collapse the rotten walkway', 'Action: a 10 ft section drops into the water with whoever is on it.'],
+        ['Light the gas pocket', 'Any fire: a 15 ft sphere explodes for 3d6 fire (DEX save halves). One use.']],
+      hazards: ['The water rises one level: walkways become difficult terrain, the channel needs swimming.', 'Something large moves under the water and grabs the nearest creature.', 'Swamp gas thickens: a creature that starts its turn in the water makes a DC 12 CON save or is poisoned until the end of its turn.'],
+      overlays: ['breath', 'air', 'traction'],
+      temptation: [['A gilded lockbox bobbing in the current toward the outflow.', 'Grabbing it means going into the strongest current.']],
+      hidden: [['The refuse heap is a creature', 'someone comes within 10 ft of it', 'Flies avoid the heap; it moves very slightly as if breathing.'],
+        ['A side tunnel full of reinforcements', 'round 3 or when the alarm sounds', 'Splashing and voices echo from a dark tunnel mouth.']] },
+    { id: 'tower', name: 'Wizard\'s tower stair', foes: 'constructs, elementals, apprentices',
+      sentence: ['A hollow tower climbed by a spiral stair with no rail, open ledge-floors every twenty feet and glowing teleport alcoves set into the walls.',
+        'A cluttered laboratory with a domed ceiling, floating bookshelves drifting in slow circles and an unstable arcane engine humming at its heart.'],
+      spots: ['the arcane engine', 'the top landing', 'the teleport alcoves', 'the stair'],
+      features: ['A spiral stair with no handrail', 'Teleport alcoves that link the floors', 'Floating bookshelves that drift each round', 'An arcane engine crackling with energy', 'Shelves of unlabelled potions'],
+      inter: [['Step into a teleport alcove', 'Bonus action: teleport to another alcove; roll a d6, on a 1 you arrive at a random one.'],
+        ['Overload the arcane engine', 'Action, Arcana DC 14: a 20 ft burst of force (3d8, CON save halves) and every spell effect in the room ends.'],
+        ['Ride a floating shelf', 'Climb on (DC 12 Athletics) and move with it 20 ft at the end of each round.'],
+        ['Throw a random potion', 'Action: roll a d4 - 1 grease, 2 fog cloud, 3 fire burst 2d6, 4 enlarge the target.']],
+      hazards: ['The engine pulses: every alcove fires at once, teleporting anyone standing in one.', 'A floor-ledge tilts as its supporting spell fails.', 'Bookshelves speed up: anyone on or next to one makes a DC 12 DEX save or is knocked prone.'],
+      overlays: ['magic', 'gravity', 'spatial'],
+      temptation: [['The wizard\'s staff lies on a lectern, crackling with power.', 'It works, but every use rolls on a wild magic surge.']],
+      hidden: [['A mimic among the bookshelves', 'someone touches the shelves', 'One shelf has no dust and its books have no titles.'],
+        ['The apprentice is actually the master in disguise', 'the apprentice drops to half hit points', 'They cast far too easily for a student.']] },
+    { id: 'temple', name: 'Ritual chamber', foes: 'cultists, fiends, a priest',
+      sentence: ['A pillared temple sunk into the earth, a ritual circle blazing on a raised dais while chanting cultists stand in a ring of chains.',
+        'A cathedral nave with cracked stained glass, its altar wreathed in smoke and a hole in the air above it widening with every chant.'],
+      spots: ['the ritual circle', 'the altar', 'the chained captive', 'the balcony'],
+      features: ['A blazing ritual circle on a raised dais', 'Chained captives at the edge of the circle', 'Balconies held up by cracked pillars', 'Censer chains swinging from the ceiling', 'Stained glass windows high above'],
+      inter: [['Scuff the ritual circle', 'Action within 5 ft: the ritual loses one step of progress. Anyone doing it takes 2d6 necrotic.'],
+        ['Topple a cracked pillar', 'Action, STR DC 15: the balcony above collapses on a 15 ft square (4d6 bludgeoning, DEX halves).'],
+        ['Swing a censer', 'Action: a 10 ft cone of choking smoke (heavily obscured until the end of the next round).'],
+        ['Free a captive', 'Action (Sleight of Hand or STR DC 12): the captive helps - or panics and runs.']],
+      hazards: ['The chant reaches a crescendo: the rift widens and a minor fiend crawls through.', 'Unholy fire spreads one ring outward from the circle.', 'The ground shakes: everyone on the dais makes a DC 12 DEX save or falls prone.'],
+      overlays: ['healing', 'aura', 'illumination'],
+      temptation: [['Join the circle and take the ritual\'s power for yourself.', 'Massive power for one round, then a curse the cult can track.']],
+      hidden: [['One "captive" is a cultist in disguise', 'a PC frees them', 'They are the only captive not trying to escape.'],
+        ['The high priest is not on the dais - they are on the balcony', 'round 2', 'The chant seems to come from above.']] },
+    { id: 'docks', name: 'Burning docks at night', foes: 'smugglers, pirates, sahuagin',
+      sentence: ['A rain-slick harbour at night, warehouses burning along the wharf, a half-loaded cargo ship straining at its moorings.',
+        'A maze of jetties and moored boats lit by burning tar barrels, cranes swinging cargo nets over black water.'],
+      spots: ['the ship\'s gangplank', 'the crane', 'the warehouse door', 'the end of the jetty'],
+      features: ['A cargo crane with a net of crates', 'Burning tar barrels', 'Narrow jetties over deep water', 'A ship pulling at its moorings', 'Stacked crates forming walls and gaps'],
+      inter: [['Release the cargo net', 'Action: crates crash down on a 10 ft square (3d8 bludgeoning, DEX halves); the area becomes difficult terrain.'],
+        ['Kick a burning barrel', 'Action: it rolls 20 ft in a line; creatures in the line make a DC 13 DEX save or take 2d6 fire and catch fire.'],
+        ['Cut the mooring line', 'Action: the ship drifts 10 ft from the jetty each round; jumping the gap gets harder.'],
+        ['Swing the crane arm', 'Action, STR DC 13: the arm sweeps a 20 ft arc; creatures in it are knocked into the water unless they pass a DC 13 STR save.']],
+      hazards: ['The fire spreads to the next warehouse; a 10 ft section becomes burning terrain.', 'The ship\'s gangplank slips: crossing now needs a jump.', 'The tide turns: the jetties start to flood at the far end.'],
+      overlays: ['visibility', 'weather', 'traction'],
+      temptation: [['Crates of contraband: alchemist\'s fire, already lit.', 'Thrown, they are devastating; dropped, they set you alight.']],
+      hidden: [['Sahuagin climb out of the water', 'round 3, or when someone falls in', 'Fins circle under the jetties.'],
+        ['The warehouse is full of black powder', 'the fire reaches it at the end of round 5', 'Kegs marked with a skull are stacked by the door.']] },
+    { id: 'forest', name: 'Fey-touched grove', foes: 'fey, blights, druids, beasts',
+      sentence: ['A ring of ancient oaks around a moonlit pool, the trees leaning inward as if listening, mist curling knee-deep across the grass.',
+        'A tangled thicket of thorny briars and fallen trunks, a waterfall roaring at the top of a mossy slope.'],
+      spots: ['the moonlit pool', 'the standing stone', 'the hollow oak', 'the ring of mushrooms'],
+      features: ['A ring of mushrooms that hums faintly', 'A still pool reflecting a different sky', 'A huge fallen trunk forming a bridge', 'Briar walls with narrow gaps', 'A standing stone carved with spirals'],
+      inter: [['Step through the mushroom ring', 'Bonus action: teleport to any other mushroom ring in sight; WIS DC 12 or you are charmed by the fey until your next turn.'],
+        ['Drink from the pool', 'Action: regain 2d8 hit points, but you dream of the Feywild and owe a favour.'],
+        ['Roll the fallen trunk', 'Action, STR DC 15: it rolls 30 ft downhill; creatures in its path take 3d10 bludgeoning (DEX halves).'],
+        ['Touch the standing stone', 'Action: the briars part or close along one line for a round.']],
+      hazards: ['The trees close in: one gap in the briars seals.', 'Mist thickens: a new 15 ft area becomes heavily obscured.', 'Blights rise from the roots near the edge of the clearing.'],
+      overlays: ['visibility', 'aura', 'spatial'],
+      temptation: [['A fey voice offers to end the fight - for a name.', 'Whoever gives their name is bound to a fey bargain.']],
+      hidden: [['One of the oaks is a treant or an awakened tree', 'fire is used, or round 3', 'Birds will not land on it.'],
+        ['The pool is a portal', 'anyone falls or is pushed in', 'Its reflection shows a sky full of stars at midday.']] },
+    { id: 'mine', name: 'Abandoned mine shaft', foes: 'duergar, kobolds, umber hulks',
+      sentence: ['A mine gallery propped up by groaning timbers, ore carts on rails disappearing into darkness and a lift cage hanging over a deep shaft.',
+        'A crystal cavern where veins of glowing ore light jagged walls, an underground stream cutting the floor in two.'],
+      spots: ['the lift cage', 'the ore carts', 'the timber props', 'the shaft'],
+      features: ['Ore carts on a sloping rail', 'Timber props creaking under the weight above', 'A lift cage on a winch over a deep shaft', 'Barrels marked with warning runes', 'Glowing crystal veins in the walls'],
+      inter: [['Release an ore cart', 'Action: the cart rolls 40 ft down the rails; anything in its path takes 2d10 bludgeoning and is knocked prone (DEX halves, not prone).'],
+        ['Kick out a timber prop', 'Action, STR DC 14: the ceiling collapses on a 10 ft square (4d6, DEX halves) and the passage is blocked.'],
+        ['Drop the lift cage', 'Action at the winch: the cage falls to the next level with whoever is in it.'],
+        ['Shatter a glowing crystal', 'Action: a 10 ft burst of blinding light; DC 13 CON or blinded until the end of the next turn.']],
+      hazards: ['A tremor: dust falls and a timber cracks - one more prop will fail next round.', 'Gas seeps from a cracked seam; any open flame there explodes.', 'The stream rises and floods the lower gallery.'],
+      overlays: ['visibility', 'air', 'instability'],
+      temptation: [['A vein of raw gold exposed by the fighting.', 'Mining it takes actions while the roof is coming down.']],
+      hidden: [['The barrels are blasting powder', 'fire or lightning reaches them', 'Warning runes and the smell of sulphur.'],
+        ['A burrowing monster is drawn by the noise', 'round 3', 'The floor trembles in a rhythm.']] },
+    { id: 'forge', name: 'Volcanic forge', foes: 'fire giants, salamanders, azers, dwarves',
+      sentence: ['A forge-hall built over a lava channel, chains and hooks hauling crucibles of molten metal along the ceiling, heat shimmering off every surface.',
+        'A basalt cavern where lava falls into a glowing pool, iron walkways bolted to the walls above it.'],
+      spots: ['the crucible', 'the lava channel', 'the bellows', 'the walkway'],
+      features: ['Crucibles of molten metal on ceiling chains', 'A channel of slow lava across the floor', 'Giant bellows', 'Racks of half-finished weapons', 'Iron walkways above the lava'],
+      inter: [['Tip a crucible', 'Action at the chain lever: molten metal pours on a 10 ft square (4d10 fire, DEX halves). One use per crucible.'],
+        ['Work the bellows', 'Action: the forge flares; a 15 ft cone of fire (3d6, DEX halves) and the heat rises a step.'],
+        ['Grab a weapon from the rack', 'Bonus action: a red-hot weapon that deals an extra 1d6 fire, and 1d4 fire to its wielder each round.'],
+        ['Drop a walkway section', 'Action: knock out the bolts and a 10 ft section falls into the lava.']],
+      hazards: ['The lava surges: the channel widens by 5 ft on each side.', 'A crucible swings loose on its chain across the room.', 'The heat rises: CON save DC 12 at the start of each turn or gain a level of exhaustion (removed after the fight).'],
+      overlays: ['elemental', 'air', 'resource'],
+      temptation: [['A legendary blade glows unfinished in the forge.', 'Taking it unfinished curses it; finishing it takes three actions in the heat.']],
+      hidden: [['Salamanders swim up through the lava', 'round 2', 'The lava bubbles in a line toward the party.'],
+        ['The bellows are a construct', 'someone works them', 'They breathe on their own.']] },
+    { id: 'swamp', name: 'Sinking swamp ruin', foes: 'lizardfolk, hags, crocodiles, bullywugs',
+      sentence: ['A half-sunk stone ruin in a fog-bound swamp, hummocks of solid ground between sucking mud and dark water full of reeds.',
+        'A stilt village of rotten huts joined by plank walkways over a bog, lanterns swinging and something big moving under the water.'],
+      spots: ['the hag\'s hut', 'the stone idol', 'the plank walkway', 'the sunken stair'],
+      features: ['Sucking mud between solid hummocks', 'Rotten plank walkways on stilts', 'A sunken stone idol', 'Hanging lanterns', 'Thick reeds that hide movement'],
+      inter: [['Knock out a stilt', 'Action: a hut or walkway section collapses into the bog.'],
+        ['Topple the idol', 'Action, STR DC 15: it falls in a 20 ft line (3d10, DEX halves) and the ground around it sinks.'],
+        ['Throw a lantern into the reeds', 'Action: the reeds burn in a 15 ft area, revealing anything hiding there.'],
+        ['Cut a vine rope', 'Action: a cage or net drops on a 10 ft square (restrained, DC 13 STR to escape).']],
+      hazards: ['The mud spreads: a hummock sinks and becomes difficult terrain.', 'Fog rolls in: everything beyond 30 ft is heavily obscured.', 'Crocodiles are drawn by the blood.'],
+      overlays: ['traction', 'visibility', 'air'],
+      temptation: [['The hag offers a potion that heals fully.', 'It also lets her see through your eyes.']],
+      hidden: [['Quicksand under an innocent patch of moss', 'anyone walks on it', 'The moss is too smooth and unbroken.'],
+        ['The idol is the hag\'s anchor', 'damage to the idol hurts the hag', 'She flinches whenever someone touches it.']] },
+    { id: 'rooftops', name: 'Rooftops in a storm', foes: 'thieves, assassins, gargoyles',
+      sentence: ['Steep slate rooftops slick with rain, chimneys and washing lines between them, lightning flashing over a city that keeps sleeping below.',
+        'A cathedral roof of flying buttresses and gargoyles, the bell tower swaying in the gale.'],
+      spots: ['the bell tower', 'the chimney stack', 'the skylight', 'the gap between roofs'],
+      features: ['Steep wet slates', 'Washing lines between buildings', 'A skylight above a crowded room', 'Chimney stacks', 'A gap between buildings 10 ft wide'],
+      inter: [['Slide down the washing line', 'Move 40 ft along it as part of movement; DC 12 Acrobatics or you fall at the end.'],
+        ['Ring the bell', 'Action: deafening; everyone within 30 ft is deafened until the end of the next round, and the watch is coming.'],
+        ['Kick loose slates', 'Action: slates shower down the roof; a 15 ft line downslope makes a DC 12 DEX save or slides 10 ft.'],
+        ['Crash through the skylight', 'Drop 15 ft into the room below - and land in the middle of a party.']],
+      hazards: ['A gust: everyone on a slope makes a DC 12 DEX save or slides 10 ft toward the edge.', 'Lightning strikes the tallest point (5d6 lightning, DEX halves).', 'A chimney stack collapses into the street.'],
+      overlays: ['weather', 'traction', 'noise'],
+      temptation: [['The fleeing thief drops the stolen jewel; it slides toward the edge.', 'Grabbing it means stopping the chase - and leaning over the drop.']],
+      hidden: [['The gargoyles are real', 'round 2 or when lightning strikes', 'Rain runs around them instead of over them.'],
+        ['The roof is rotten', 'more than one creature stands in the middle of it', 'It bows in the middle.']] },
+    { id: 'ice', name: 'Frozen cavern', foes: 'yetis, frost giants, ice mephits, remorhazes',
+      sentence: ['An ice cavern of blue light and hanging icicles, a frozen lake across the floor with dark shapes beneath the surface.',
+        'A glacier crevasse with ice bridges, the wind screaming overhead and snow pouring in through a crack in the roof.'],
+      spots: ['the frozen lake', 'the ice bridge', 'the icicle field', 'the cave mouth'],
+      features: ['Huge icicles hanging from the ceiling', 'A frozen lake with thin patches', 'An ice bridge over a crevasse', 'Creatures frozen in the walls', 'A crack in the roof letting in snow'],
+      inter: [['Break an icicle loose', 'Action (ranged attack against AC 12): it falls on a 5 ft square (3d8 piercing, DEX halves).'],
+        ['Crack the lake', 'Action, deal 10 damage to the ice: a 15 ft area breaks; creatures fall into freezing water.'],
+        ['Shatter the ice bridge', 'Action: the bridge falls; anything on it drops into the crevasse.'],
+        ['Thaw a frozen creature', 'Fire on the wall: something frozen for centuries wakes up - grateful or hungry.']],
+      hazards: ['The ice groans: a new patch of the lake becomes thin.', 'Snow pours in: a 10 ft area becomes heavily obscured and difficult terrain.', 'The cold bites: CON DC 10 or gain a level of exhaustion (removed after a short rest).'],
+      overlays: ['traction', 'weather', 'visibility'],
+      temptation: [['A frozen adventurer still holds a magic sword.', 'Breaking them out cracks the lake beneath you.']],
+      hidden: [['Something swims under the ice', 'anyone breaks through', 'Shadows move beneath the surface.'],
+        ['The roof crack is about to collapse', 'loud noise or thunder damage', 'Snow trickles down whenever someone shouts.']] },
+    { id: 'ballroom', name: 'Masquerade ballroom', foes: 'doppelgangers, vampires, nobles\' guards, assassins',
+      sentence: ['A glittering ballroom in full swing, a crystal chandelier blazing over masked dancers, musicians on a balcony and long velvet curtains hiding alcoves.',
+        'A noble\'s conservatory of glass walls and exotic plants, a fountain at its centre and a dinner party frozen mid-toast.'],
+      spots: ['the chandelier', 'the musicians\' balcony', 'the host\'s table', 'the curtained alcove'],
+      features: ['A huge crystal chandelier', 'Long velvet curtains', 'A crowd of panicking guests', 'A musicians\' balcony', 'A banquet table laden with food and candles'],
+      inter: [['Drop the chandelier', 'Action at the rope: it crashes onto a 15 ft square (4d8, DEX halves); the room drops to dim light.'],
+        ['Pull down a curtain', 'Action: a 10 ft square is covered; creatures there are blinded and restrained until they use an action to get free.'],
+        ['Slide down the banquet table', 'Move 30 ft along the table as part of movement, kicking things at anyone beside it.'],
+        ['Rally the guests', 'Action, Persuasion DC 13: the crowd moves where you tell it, blocking a route.']],
+      hazards: ['The crowd stampedes: a random 20 ft line becomes difficult terrain and anyone in it is pushed.', 'Candles set the curtains alight.', 'The doors are locked from outside.'],
+      overlays: ['noise', 'illumination', 'los'],
+      temptation: [['Unmask the host in front of everyone.', 'It wins the room but makes a powerful enemy.']],
+      hidden: [['A guest is the real target - or the real assassin', 'round 2', 'They are the only one not wearing a mask, or not drinking.'],
+        ['Guards on the balcony are bought', 'the host gives a signal', 'They watch the party, not the crowd.']] },
+    { id: 'desert', name: 'Sand-buried ruin', foes: 'mummies, gnolls, giant scorpions, elementals',
+      sentence: ['The top floor of a buried temple, sand pouring in through broken skylights, toppled statues and a pyramid apex open to a blazing sky.',
+        'A sun-scorched canyon of carved tomb doors, a sandstorm building on the horizon and loose dunes shifting underfoot.'],
+      spots: ['the apex', 'the sealed door', 'the sand fall', 'the toppled statue'],
+      features: ['Sand pouring through broken skylights', 'Toppled giant statues', 'A contested high point with room for four', 'Pressure plates in a patterned floor', 'Sun-bleached bones in an alcove'],
+      inter: [['Step on a pressure plate', 'Darts fire across a 20 ft line (2d6 piercing plus DC 12 CON or poisoned).'],
+        ['Hold the apex', 'Whoever stands on the high point has advantage on ranged attacks and sees everything.'],
+        ['Collapse the sand fall', 'Action: a 15 ft area is buried (restrained, DC 13 STR to escape).'],
+        ['Roll the statue head', 'Action, STR DC 15: it rolls 30 ft (3d10, DEX halves).']],
+      hazards: ['The sand rises: the lowest area becomes difficult terrain, then impassable.', 'The sandstorm arrives: ranged attacks beyond 30 ft have disadvantage.', 'Heat: CON DC 12 or one level of exhaustion if wearing medium or heavy armour.'],
+      overlays: ['visibility', 'weather', 'resource'],
+      temptation: [['A golden death mask on the altar.', 'Lifting it wakes the tomb\'s guardian.']],
+      hidden: [['Scorpions burrowed under the sand', 'someone stands still for a round', 'The sand ripples.'],
+        ['The floor is a giant trapdoor', 'the sealed door opens', 'A seam runs across the whole room.']] },
+  ],
+  fill: {
+    rituals: ['the summoning ritual', 'the binding rite', 'the sacrifice', 'the soul-transfer', 'the gate-opening chant', 'the plague brewing'],
+    dooms: ['a demon steps through', 'the captive\'s soul is lost', 'the dead rise across the district', 'the villain escapes with the relic', 'the town is poisoned', 'the seal breaks for good'],
+    escapees: ['villagers', 'the wounded', 'the refugees', 'the children', 'the prisoners'],
+    goals: ['the stolen relic', 'the prisoner', 'the ledger of names', 'the dragon egg', 'the cure', 'the map fragment'],
+    reinforcements: ['the warband', 'the city watch', 'the cult\'s elite', 'a second wave', 'the beast handlers'],
+    targets: ['the duke', 'the witness', 'the high priest', 'the PCs\' patron', 'the child heir'],
+    npcs: ['the wounded scout', 'the prisoner', 'the oracle', 'the merchant', 'the injured guide'],
+    devices: ['the siege engine', 'the clockwork bomb', 'the scrying mirror', 'the lightning rod', 'the plague bellows'],
+    captives: ['the prisoners', 'the villagers', 'the missing apprentices', 'the hostages'],
+  },
+  problems: [
+    ['Stop {rituals} before the end of round {r} or {dooms}.', 3, 5],
+    ['Hold {spot} for {r} rounds while {escapees} get away, or they are cut down.', 3, 4],
+    ['Grab {goals} and get out before {reinforcements} arrive at the start of round {r}.', 3, 5],
+    ['Stop the assassin before {targets} dies or the killer escapes.', 3, 4],
+    ['Destroy the anchor at {spot} before round {r} or {dooms}.', 3, 5],
+    ['Get {npcs} across the map to the exit before the way closes on round {r}.', 3, 5],
+    ['Shut down {devices} at {spot} before it fires on round {r}.', 3, 4],
+    ['Rescue {captives} before they are dragged away at the end of round {r}.', 3, 5],
+    ['Reach {spot} and seize it before the enemy leader does.', 3, 4],
+  ],
+  secondary: [
+    ['Protect {npcs} - enemies go for them.', 'Someone has to stay close instead of chasing the main goal.', 'They are captured or killed; the party loses their help or information.'],
+    ['One enemy runs to warn the others.', 'Chasing the runner splits the party.', 'The next encounter knows the party is coming and is ready for them.'],
+    ['A valuable item at {spot} is about to be destroyed.', 'It is across the map from the main fight.', 'The item is lost for good.'],
+    ['An alarm (horn, bell or signal fire) at {spot}.', 'One action stops it, but it is in the open.', 'Reinforcements arrive two rounds early.'],
+    ['A document or clue can be grabbed mid-fight.', 'It costs an action and a move away from cover.', 'The party misses an important lead.'],
+    ['A captive enemy offers information if freed now.', 'Freeing them costs an action and they might betray you.', 'They are killed by their own side to keep them quiet.'],
+    ['Fire is spreading toward {spot}.', 'Putting it out costs actions and resources.', 'Something the party cares about burns.'],
+  ],
+  roles: {
+    Bruiser: 'high damage, low AC: hits hard, dies fast',
+    Artillery: 'accurate and ranged, low HP: forces the party to move',
+    Controller: 'imposes conditions and breaks formations',
+    Defender: 'high AC and HP, sticky: protects someone more dangerous',
+    Skirmisher: 'fast hit-and-run: hard to pin down, threatens the back line',
+    Leader: 'buffs or moves allies: a priority target',
+  },
+  pairs: [
+    ['Bruiser', 'Artillery', 'Bruisers rush the front line while artillery shoots anyone who breaks off to chase.'],
+    ['Defender', 'Controller', 'The defender holds the line so the controller can lock down whoever pushes through.'],
+    ['Skirmisher', 'Defender', 'Defenders pin the fighters in place while skirmishers dart past to the casters.'],
+    ['Bruiser', 'Controller', 'The controller restrains or knocks targets prone, then bruisers pile in on them.'],
+    ['Leader', 'Bruiser', 'The leader shouts orders and moves bruisers into flanking positions each round.'],
+    ['Skirmisher', 'Artillery', 'Skirmishers drag the fighters away from the archers on the high ground.'],
+    ['Controller', 'Artillery', 'The controller creates zones the party cannot cross while artillery picks them off.'],
+  ],
+  tactics: [
+    'Move aggressively and take opportunity attacks on purpose to break the party\'s formation.',
+    'Dash past the front line to threaten the casters and archers at the back.',
+    'Grapple and drag targets out of sight or toward hazards.',
+    'Casters annoy rather than damage: web, entangle, hold person, fear.',
+    'Pile on anyone concentrating on a spell to force CON saves.',
+    'Duck behind cover after attacking so the party has to move to get a clear shot.',
+    'Split up and attack two things at once to force "who do we save?" decisions.',
+    'Retreat to the hazard and fight from beside it, daring the party to follow.',
+  ],
+  engagement: [
+    ['Advantage', 'a boon the party can seize if they act cleverly', (t) => `If someone reaches ${fPick(t.spots)}, they can use ${fLc(fPick(t.features))} against the enemy.`],
+    ['The unexpected', 'something that breaks their assumptions mid-fight', (t) => `round 2 reveals that ${fLc(fPick(t.hidden)[0]).replace(/^the /, 'the ')}.`],
+    ['Mysterious', 'something they want to understand', (t) => `${fPick(t.features)} glows or whispers whenever someone is hurt nearby. Why?`],
+    ['Provocation', 'an enemy who dares them to act', () => fPick(['The enemy leader calls out one PC by name and challenges them.', 'The leader holds up something a PC lost earlier and taunts them.', 'An enemy mocks the party\'s last defeat or retreat.'])],
+    ['Impending doom', 'a visible problem getting worse every round', (t) => `Everyone can see it coming: ${fLc(fPick(t.hazards))}`],
+    ['Foreshadowing', 'pays off something they heard about earlier', () => fPick(['This is the place the dying messenger warned them about.', 'The symbol from the earlier clue is carved over the door.', 'The enemy has the scar described in the rumour.'])],
+    ['Visible reward', 'they can see what they are fighting for', (t) => `The prize is in plain sight at ${fPick(t.spots)}.`],
+    ['Story', 'why this matters beyond this room', () => fPick(['These are the people who burned the caravan earlier in the campaign.', 'One enemy wears a ring belonging to a PC\'s missing relative.', 'The enemies carry orders from the main villain.'])],
+  ],
+  pressures: ['Choke points force difficult positioning choices', 'Height matters: the high ground is worth fighting for', 'Cover exists, but only if you reposition', 'Line-of-sight blockers make casters move', 'Ledges and drops make every shove dangerous', 'Safe and danger zones force movement each round'],
+  lanes: ['One direct approach - but it runs past the hazard', 'A split path: left is safe but slow, right is fast but exposed', 'A central objective approachable from every side', 'Two levels joined by one stair or ladder'],
+  threatRanged: ['Skirmishers go straight for them', 'Cover blocks the obvious firing positions', 'Obscurement cuts sight lines beyond 30 ft', 'Enemy artillery has better high ground'],
+  threatMelee: ['Enemies keep retreating behind hazards', 'Flying or high-up enemies', 'The objective needs someone away from the front', 'Difficult terrain between them and the enemy'],
+  threatCasters: ['Enemies focus anyone concentrating', 'A controller targets the casters first', 'Silence or noise interferes with verbal components', 'Enemies grapple and drag them away'],
+  timers: ['Implicit: the scene degrades - it is obvious things are getting worse', 'Visible countdown: tell the players how many rounds are left'],
+  escalation: ['Terrain worsens each round', 'The threat increases each round', 'Hazards telegraph where they will strike next round'],
+  overlays: {
+    visibility: ['Visibility', 'Smoke, fog or darkness: everything beyond 30 ft is heavily obscured.', 'Ranged attackers and archers', 'Clear it with wind, open a vent, or put out the source.'],
+    illumination: ['Illumination', 'Light shifts each round between bright and dim zones; roll a d4 for which quarter goes dark.', 'Stealthy characters - and those relying on darkvision', 'Destroy or claim the light source.'],
+    noise: ['Noise', 'Deafening noise: verbal spell components need a DC 10 CON save, and shouted plans fail.', 'Spellcasters and anyone coordinating', 'Silence the source (bell, waterfall, machine).'],
+    los: ['Line of sight', 'Illusory walls and mirrors: an attack at a target more than 15 ft away has a 1 in 4 chance of hitting a reflection.', 'Ranged attackers and spellcasters', 'Shatter the mirrors or dispel the illusion (DC 13).'],
+    traction: ['Traction', 'Ice, grease or mud: dashing or moving more than half speed needs a DC 10 DEX save or you fall prone.', 'Melee fighters who need to close the distance', 'Sand, salt or fire makes a safe path.'],
+    gravity: ['Gravity', 'Heavy gravity: speed is halved and jumping is impossible - or light gravity: jumps are tripled and shoves send people flying 10 ft further.', 'Melee fighters and anyone heavily armoured', 'Destroy the focus crystal or leave the zone.'],
+    instability: ['Instability', 'The ground shifts: at the start of each round, a random 10 ft area collapses or tilts.', 'Melee fighters who must hold position', 'Brace supports or reach solid ground.'],
+    spatial: ['Spatial distortion', 'Space is warped: anyone who moves more than 20 ft in a turn rolls a d6, on a 1 they arrive somewhere random within 30 ft.', 'Everyone, but especially those guarding someone', 'Destroy the anchor or close the rift.'],
+    air: ['Air quality', 'Choking air: start your turn in it and make a DC 12 CON save or be poisoned until the end of your turn.', 'Everyone - but those who stay put suffer most', 'Open a vent, use wind, or hold your breath.'],
+    breath: ['Breath tracking', 'Underwater or airless: each creature can hold its breath for 1 + CON modifier rounds (minimum 2) while fighting; track it openly, then it starts suffocating.', 'Everyone, especially spellcasters with verbal components', 'Reach the air pocket or drain the room.'],
+    weather: ['Weather', 'Storm and wind: ranged attacks beyond 30 ft have disadvantage and flying creatures are pushed 10 ft each round.', 'Ranged attackers and fliers', 'Get into shelter or out of the wind.'],
+    magic: ['Magic interference', 'Wild magic: each spell of 1st level or higher rolls on a wild magic surge on a d20 roll of 1-3.', 'Spellcasters', 'Disrupt the source of the wild magic.'],
+    energy: ['Energy disruption', 'Spell absorption: the first spell cast each round is absorbed and powers the enemy instead.', 'Spellcasters', 'Overload or destroy the absorbing device.'],
+    elemental: ['Elemental saturation', 'Fire damage is doubled and fire resistance does not work here.', 'Whoever relies on fire - and those standing near it', 'Douse the flames or shut the vents.'],
+    healing: ['Healing modification', 'Healing is halved, and anyone dropped to 0 rises next round as an enemy unless stabilised.', 'Support and healers', 'Consecrate the area or destroy the source.'],
+    resource: ['Resource strain', 'Each round in the area adds a step to a corruption track; at 3 steps you gain a level of exhaustion.', 'Everyone over a long fight', 'Leave the area or cleanse it.'],
+    aura: ['Aura', 'Rage or fear: at the start of each turn, DC 12 WIS or you must move toward (or away from) the nearest enemy.', 'All combatants equally', 'Destroy the source or break line of sight to it.'],
+  },
+  core: ['Interactables and toggles: levers, barrels, bridges', 'Telegraphed danger zones: mark where the next hit lands', 'Break windows: a time-boxed "stop this now" moment', 'Weak points: extra damage from a specific position', 'Aggro control: the party can steer enemy targeting', 'Escort under pressure: get something from A to B alive', 'Moving platforms: the battlefield itself moves'],
+  spicy: ['Shield phases: the boss is protected until something is broken', 'Waves: reinforcements arrive in planned waves', 'HP-threshold phase shifts: the boss changes at half HP', 'A visible doom meter', 'Soft enrage: harm rises each round', 'Traversal challenge: climbing, hanging on, crossing under fire', 'A gauntlet: a hazard loop on a clock', 'A co-op puzzle under fire: two people act at once'],
+  choices: [
+    ['Save someone, or chase the objective?', 'Leaving them costs a life or an ally; staying costs the main goal.'],
+    ['Safety or speed?', 'The safe route takes two more rounds; the fast route runs past the hazard.'],
+    ['Stay in cover, or step into the open?', 'Cover is in the danger zone; the open is in the enemy\'s sights.'],
+    ['Focus the main threat, or deal with the side threat?', 'Ignore the side threat and it snowballs; ignore the main one and the clock runs out.'],
+    ['Spend resources now, or save them?', 'Big spells win this fight, but this is not the last fight today.'],
+    ['Spread out, or stay together?', 'Spread out to avoid area effects, or stay close to heal and protect each other.'],
+    ['Power now, or trouble later?', 'The tempting shortcut works - but it will cost something after the fight.'],
+  ],
+  flipWhen: [['At the start of round {n} (predictable)', 'Round'], ['When the boss drops to half hit points (reactive)', 'HP'], ['When the clock fills (progressive)', 'Clock'], ['When the party does something specific (interactive)', 'Action']],
+  flipWhat: ['The map changes: {hazard}', 'The boss changes mode: new attacks and movement, and it stops holding back', 'The objective changes: a new goal appears and the stakes rise', 'The overlay intensifies', 'A new hazard appears: {hazard}', 'Spawns begin: one or two minor enemies arrive each round'],
+  legendary: ['Move up to half speed without provoking (1 action)', 'Shove or pull a creature 10 ft toward a hazard (1 action)', 'Make one attack against a creature that just hurt an ally (1 action)', 'Teleport to a spot it can see within 30 ft (2 actions)', 'Command an ally to move and attack (2 actions)', 'Trigger an interactable itself (2 actions)'],
+  clockAdvance: ['Ticks at initiative 20 each round', 'Ticks when anyone reaches the objective', 'Ticks each time the ritual or device is used', 'Ticks when a creature drops to 0 hit points'],
+  clockFull: ['{dooms}', 'the exits seal and reinforcements arrive', 'the boss completes their goal and escapes', 'the whole area collapses'],
+  meters: [['Corruption', 'whenever someone uses the tempting power or stands in the tainted zone', 'that person is possessed for a round'], ['Collapse', 'each round and each time something heavy is broken', 'the room comes down: everyone must flee'], ['Alarm', 'each loud action, and every enemy who escapes', 'the whole fortress is roused'], ['Doom', 'each round the enemy\'s plan goes unchallenged', 'the enemy gets what they came for']],
+  checks: ['Players will argue about a choice, not a rule', 'Failure still moves the story forward', 'After failure, I am still playing the same game', 'Success is exciting, not just "we won"', 'There is only one thing they are worried about right now', 'I could run this without notes', 'Players will need to move several times', 'Standing still and repeating the best attack will not work', 'Enemies act like nuisances, not like optimal machines'],
+};
+
+/* ---------- Encounter Forge ----------
+   Roll a whole encounter in one go, then reroll, lock or rewrite any part. Lean: one urgent problem
+   in 3-5 rounds. Girthy: a primary and secondary pressure over 5-8 rounds with an Act II flip.
+   Each card's ? shows the reason behind it (from the encounter checklist). The result can be saved
+   to the library as an "Encounter" entry, printed as a run sheet, or its monsters sent to Combat. */
+const Forge = {
+  on: false,
+  st: null,
+  defaults() { return { mode: 'lean', level: 5, size: 4, themeId: '', themePick: '', name: '', slots: {}, locks: {}, mons: [], checks: {}, savedId: null }; },
+  load() {
+    if (this.st) return;
+    try { this.st = { ...this.defaults(), ...JSON.parse(safeLocal.get('dndref.forge') || '{}') }; } catch { this.st = this.defaults(); }
+  },
+  save() { safeLocal.set('dndref.forge', JSON.stringify(this.st)); },
+  theme() { return FORGE.themes.find((t) => t.id === this.st.themeId) || FORGE.themes[0]; },
+  fillIn(s, t, extra = {}) {
+    return s.replace(/\{(\w+)\}/g, (m, k) => (extra[k] !== undefined ? extra[k] : k === 'spot' ? fPick(t.spots) : k === 'hazard' ? fLc(fPick(t.hazards)).replace(/\.$/, '') : FORGE.fill[k] ? fPick(FORGE.fill[k]) : m));
+  },
+  /** The cards, in the order you need them at the table. */
+  slots() {
+    const girthy = this.st.mode === 'girthy';
+    const S = [
+      { key: 'location', label: 'Location', tip: 'Fiction first, mechanics second. Know what is physically in the room and you can rule on anything the players try: a crumbling statue needs no written rule. Every important area should be reachable in two moves (60 ft).',
+        gen: (t) => `${fPick(t.sentence)}\nWhat they notice: ${fPickN(t.features, 3).map(fLc).join('; ')}.\nLikely foes here: ${t.foes}.` },
+      { key: 'problem', label: girthy ? 'Primary problem' : 'Urgent problem', tip: 'Frame it as "You must ___ before ___ or ___". One clear job. Lean resolves in 3-5 rounds; Girthy runs 5-8. If the party can stand still and use their best attack until it is over, the encounter has failed.',
+        gen: (t) => { const p = fPick(FORGE.problems), r = girthy ? fRint(5, 7) : fRint(p[1], p[2]); return `${this.fillIn(p[0], t, { r })}\nExpected length: ${girthy ? '5-8' : '3-5'} rounds.`; } },
+      { key: 'secondary', label: 'Secondary objective', tip: girthy ? 'Mandatory for Girthy: the second pressure that runs alongside the primary after the flip. Solving one must not solve the other.' : 'Optional but recommended: one trade-off, achievable by one player taking one action. It should pull someone away from the best combat play.',
+        gen: (t) => { const s = fPick(FORGE.secondary); return `${this.fillIn(s[0], t)}\nTension: ${s[1]}\nIf ignored: ${s[2]}${girthy ? `\nIt ${fPick(['gets worse every round it is ignored', 'only becomes critical after the Act II flip', 'can be delayed, but not stopped'])}.` : ''}`; } },
+      { key: 'opposition', label: 'Opposition', tip: 'Pick two roles from opposite ends of the spectrum: bruisers up front with artillery behind, or a sticky defender protecting a controller. The contrast creates decisions without complexity. Girthy adds a boss with its own role.',
+        gen: () => { const p = fPick(FORGE.pairs); return `${girthy ? 'Boss: ' + fPick(['Leader', 'Controller', 'Bruiser', 'Skirmisher'].filter((r) => !p.includes(r))) + ' - ' + fPick(['protected by the defenders', 'fights from the high ground', 'keeps moving between zones', 'has its own goal to finish']) + '\n' : ''}${p[0]} - ${FORGE.roles[p[0]]}\n${p[1]} - ${FORGE.roles[p[1]]}\nCombo: ${p[2]}`; } },
+      { key: 'tactics', label: 'Enemy tactics', tip: 'Stop playing monsters "correctly". Make them move, disrupt and annoy so players react instead of executing a plan.',
+        gen: () => fPickN(FORGE.tactics, girthy ? 3 : 2).map((x) => '• ' + x).join('\n') },
+      { key: 'engagement', label: 'Engagement', tip: 'What makes players lean forward. Pick 1-2 for Lean, 2-3 for Girthy; more than that is noise.',
+        gen: (t) => fPickN(FORGE.engagement, girthy ? 3 : 2).map(([n, , f]) => `${n}: ${f(t)}`).join('\n') },
+      { key: 'map', label: 'Map pressure', tip: 'Standing still and fighting in a line must have a cost. Make sure each kind of character is threatened: archers, melee fighters and spellcasters.',
+        gen: () => `${fPickN(FORGE.pressures, 2).join('.\n')}.\nLane: ${fPick(FORGE.lanes)}.\nVs ranged: ${fLc(fPick(FORGE.threatRanged))}. Vs melee: ${fLc(fPick(FORGE.threatMelee))}. Vs casters: ${fLc(fPick(FORGE.threatCasters))}.` },
+      { key: 'timer', label: girthy ? 'Clock & escalation' : 'Timer & escalation', tip: girthy ? 'A visible clock of 3-6 ticks, tracked openly. Escalation starts around round 2-3 and speeds up after the flip.' : 'Escalation starts in round 2-3. Telegraph it: the players should see what is coming next round.',
+        gen: (t) => girthy
+          ? `Clock: ${fRint(4, 6)} ticks, kept where the players can see it. ${fPick(FORGE.clockAdvance)}.\nWhen it fills: ${this.fillIn(fPick(FORGE.clockFull), t)}.\nEach round from round 2: ${fLc(fPick(t.hazards))}`
+          : `${fPick(FORGE.timers)}.\nFrom round 2: ${fLc(fPick(t.hazards))}` },
+      { key: 'overlay', label: girthy ? 'Overlays' : 'Overlay', tip: 'A scene-wide condition that changes the rules of the whole room. Optional for Lean (0-1), 1-2 for Girthy. The best ones feel inevitable for the location, and players can remove or reduce them.',
+        gen: (t) => {
+          if (!girthy && Math.random() < 0.35) return 'None - keep it simple.';
+          return fPickN(t.overlays, girthy ? 2 : 1).map((k) => { const o = FORGE.overlays[k]; return `${o[0]}: ${o[1]}\nHurts most: ${o[2]}. Fix: ${fLc(o[3])}`; }).join('\n');
+        } },
+      { key: 'interactables', label: girthy ? 'Interactables' : 'Interactable', tip: girthy ? '2-4 interactables that give non-damage dealers a great turn, ideally comboing with each other.' : '0-1 for Lean: one one-shot thing that changes the fight.',
+        gen: (t) => fPickN(t.inter, girthy ? 3 : 1).map(([n, e]) => `${n}: ${e}`).join('\n') },
+      { key: 'choice', label: girthy ? 'Recurring dilemmas' : 'Painful choice', tip: 'Players should argue about a choice, not a rule. Both options must matter.',
+        gen: () => fPickN(FORGE.choices, girthy ? 2 : 1).map(([q, w]) => `${q} ${w}`).join('\n') },
+    ];
+    if (girthy) S.push(
+      { key: 'flip', label: 'Act II flip', tip: 'Halfway through, something changes everything. Telegraph it a round ahead so it feels earned, not random.',
+        gen: (t) => { const w = fPick(FORGE.flipWhen); return `When: ${w[0].replace('{n}', fRint(3, 4))}, telegraphed a round ahead.\nWhat changes: ${fPickN(FORGE.flipWhat, 2).map((x) => fLc(this.fillIn(x, t))).join('; ')}.`; } },
+      { key: 'boss', label: 'Boss tools', tip: 'Use legendary actions to move and disrupt, not just to deal damage. Lair actions on initiative 20 come from the room itself.',
+        gen: (t) => `Legendary actions: ${fPickN(FORGE.legendary, 3).map(fLc).join('; ')}.\nLair action (initiative 20): ${fLc(fPick(t.hazards))}` },
+      { key: 'mechanics', label: 'Spicy mechanic', tip: 'One layered mechanic for Girthy fights only. Too complex for Lean.',
+        gen: () => fPick(FORGE.spicy) + '.' },
+      { key: 'temptation', label: 'Temptation & hidden dangers', tip: 'A tempting option in plain sight with a cost, and hidden dangers that are hinted at before they are revealed.',
+        gen: (t) => { const tm = fPick(t.temptation); return `Temptation: ${tm[0]} Cost: ${fLc(tm[1])}\n${t.hidden.map(([d, w, h]) => `Hidden: ${d} - reveals when ${w}. Hint: ${fLc(h)}`).join('\n')}`; } },
+      { key: 'meter', label: 'Meter', tip: 'A visible meter the players can watch fill. Optionally a secret one only you track.',
+        gen: () => { const m = fPick(FORGE.meters); return `${m[0]} (${fRint(4, 6)} segments, visible): fills ${m[1]}. When full: ${m[2]}.`; } },
+    );
+    return S;
+  },
+  rollTheme() {
+    if (this.st.themePick) this.st.themeId = this.st.themePick;
+    else if (!this.st.locks.location) this.st.themeId = fPick(FORGE.themes).id;
+  },
+  rollAll() {
+    this.rollTheme();
+    const t = this.theme();
+    for (const s of this.slots()) if (!this.st.locks[s.key]) this.st.slots[s.key] = s.gen(t);
+    if (!this.st.locks.opposition) this.suggestMons();
+    this.st.checks = {};
+    if (!this.st.locks.name) this.st.name = this.autoName();
+    this.save(); this.render();
+  },
+  roll(key) {
+    if (key === 'location' && !this.st.themePick) this.st.themeId = fPick(FORGE.themes).id;
+    const s = this.slots().find((x) => x.key === key);
+    if (s) this.st.slots[key] = s.gen(this.theme());
+    if (key === 'opposition') this.suggestMons();
+    if (!this.st.locks.name) this.st.name = this.autoName();
+    this.save(); this.render();
+  },
+  autoName() {
+    const p = String(this.st.slots.problem || '').split('\n')[0].replace(/\s+(before|while|or)\b.*$/i, '').replace(/[.]$/, '');
+    return `${this.theme().name}: ${p || 'encounter'}`;
+  },
+
+  /* ----- monsters from your library ----- */
+  roleOf(e) {
+    const txt = entryPlain(e).toLowerCase(), ac = parseInt(e.fields.AC, 10) || 12, spd = String(e.fields.Speed || '');
+    const sc = { Bruiser: 1, Artillery: 0, Controller: 0, Defender: 0, Skirmisher: 0, Leader: 0 };
+    if (/ranged (weapon )?attack|range \d+\/\d+|longbow|shortbow|crossbow|ray\b/.test(txt)) sc.Artillery += 2;
+    if (/restrained|grappled|frightened|charmed|paralyzed|stunned|incapacitated|knocked prone|spellcasting/.test(txt)) sc.Controller += 2;
+    if (ac >= 17 || /\bparry\b|protect|shield/.test(txt)) sc.Defender += 2;
+    if (/fly \d|(\d{2}) ft/.test(spd) && (parseInt((spd.match(/\d+/) || [30])[0], 10) >= 40 || /fly/.test(spd))) sc.Skirmisher += 1;
+    if (/nimble escape|cunning action|disengage|flyby|hit and run/.test(txt)) sc.Skirmisher += 2;
+    if (/leadership|allies within|ally within|command|rally/.test(txt)) sc.Leader += 2;
+    if (/multiattack/.test(txt) && ac <= 14) sc.Bruiser += 1;
+    return Object.entries(sc).sort((a, b) => b[1] - a[1])[0][0];
+  },
+  monsterPool() {
+    return [...App.entries.values()].filter((e) => e.type === 'monster' && !isMonGroup(e) && e.fields.CR);
+  },
+  rolesWanted() {
+    const txt = String(this.st.slots.opposition || '');
+    const roles = Object.keys(FORGE.roles).map((r) => [r, txt.indexOf(r)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]).map(([r]) => r);
+    const boss = /^Boss:\s*(\w+)/m.exec(txt);
+    return { roles: roles.filter((r) => !boss || txt.indexOf(r) !== txt.indexOf(boss[1]) || roles.length <= 2), boss: boss ? boss[1] : null };
+  },
+  suggestMons() {
+    const pool = this.monsterPool(), L = +this.st.level || 5, N = +this.st.size || 4;
+    const { roles, boss } = this.rolesWanted();
+    const out = [];
+    const band = (lo, hi) => pool.filter((e) => { const c = crNum(e.fields.CR); return c >= lo && c <= hi; });
+    const choose = (list, role, avoid) => { const fit = list.filter((e) => this.roleOf(e) === role && !avoid.has(e.id)); return fit.length ? fPick(fit) : list.filter((e) => !avoid.has(e.id)).length ? fPick(list.filter((e) => !avoid.has(e.id))) : null; };
+    const used = new Set();
+    if (this.st.mode === 'girthy') {
+      const b = choose(band(L, L + 3), boss || 'Leader', used);
+      if (b) { out.push({ id: b.id, n: 1, role: 'Boss' }); used.add(b.id); }
+    }
+    const minion = band(Math.max(0.125, L / 8), Math.max(0.5, L / 2));
+    const two = roles.slice(-2);
+    two.forEach((r, i) => {
+      const m = choose(minion, r, used);
+      if (m) { used.add(m.id); out.push({ id: m.id, n: i === 0 ? Math.max(1, Math.round(N * (this.st.mode === 'girthy' ? 0.5 : 0.75))) : Math.max(1, Math.round(N / 2)), role: r }); }
+    });
+    this.st.mons = out;
+  },
+  swapMon(i) {
+    const cur = this.st.mons[i]; if (!cur) return;
+    const pool = this.monsterPool(), e0 = App.entries.get(cur.id), c0 = e0 ? crNum(e0.fields.CR) : 1;
+    const near = pool.filter((e) => e.id !== cur.id && Math.abs(crNum(e.fields.CR) - c0) <= Math.max(1, c0 / 2));
+    const fit = near.filter((e) => cur.role === 'Boss' || this.roleOf(e) === cur.role);
+    const n = fPick(fit.length ? fit : near.length ? near : pool);
+    if (n) cur.id = n.id;
+    this.save(); this.render();
+  },
+  addMon(name) {
+    const e = this.monsterPool().find((x) => fold(x.name) === fold(name)) || this.monsterPool().find((x) => fold(x.name).includes(fold(name)));
+    if (!e) { toast('No monster called that in your library', 'warn'); return; }
+    this.st.mons.push({ id: e.id, n: 1, role: this.roleOf(e) });
+    this.save(); this.render();
+  },
+  toCombat() {
+    const list = this.st.mons.filter((m) => App.entries.has(m.id));
+    if (!list.length) { toast('No monsters to send - add some from your library first', 'warn'); return; }
+    for (const m of list) for (let k = 0; k < m.n; k++) Tracker.add(m.id, { quiet: true, noRender: true });
+    toast(`Sent ${list.reduce((a, m) => a + m.n, 0)} monsters to Combat`, 'ok');
+    Tools.show('tracker');
+  },
+
+  /* ----- output ----- */
+  monLine() { return this.st.mons.filter((m) => App.entries.has(m.id)).map((m) => `${m.n} × ${App.entries.get(m.id).name}${m.role ? ` (${m.role})` : ''}`).join('; '); },
+  asEntry() {
+    const items = this.slots().filter((s) => (this.st.slots[s.key] || '').trim()).map((s) => ({ name: s.label, text: this.st.slots[s.key].trim() }));
+    const old = this.st.savedId && App.entries.get(this.st.savedId);
+    return makeEntry({
+      ...(old || {}), id: old ? old.id : undefined, type: 'other', name: this.st.name || this.autoName(), source: old ? old.source : 'Encounter Forge',
+      tags: [...new Set([...(old ? old.tags : []), 'encounter', this.st.mode])],
+      fields: { Category: 'Encounter', Mode: this.st.mode === 'girthy' ? 'Girthy' : 'Lean', Party: `${this.st.size} × level ${this.st.level}`, Location: this.theme().name, ...(this.monLine() ? { Monsters: this.monLine() } : {}) },
+      text: '', sections: [{ heading: 'Run sheet', intro: '', items }], raw: '',
+      created: old ? old.created : undefined, updated: nowIso(),
+    });
+  },
+  async saveEntry() {
+    const e = this.asEntry();
+    await App.upsert([e], { quiet: true });
+    this.st.savedId = e.id; this.save();
+    toast(`Saved "${e.name}" to your library (Other → Encounter)`, 'ok');
+    this.render();
+  },
+  /** Re-open a saved encounter entry in the Forge. */
+  fromEntry(e) {
+    this.load();
+    const st = this.defaults();
+    st.mode = /girthy/i.test(e.fields.Mode || '') ? 'girthy' : 'lean';
+    const pm = /(\d+)\s*×\s*level\s*(\d+)/.exec(e.fields.Party || ''); if (pm) { st.size = +pm[1]; st.level = +pm[2]; }
+    const th = FORGE.themes.find((t) => t.name === e.fields.Location); if (th) st.themeId = th.id;
+    st.name = e.name; st.savedId = e.id; st.locks.name = true;
+    const items = ((e.sections || []).find((s) => /run sheet/i.test(s.heading)) || { items: [] }).items;
+    this.st = st;
+    for (const s of this.slots()) { const it = items.find((i) => i.name === s.label); if (it) { st.slots[s.key] = it.text; st.locks[s.key] = true; } }
+    st.mons = String(e.fields.Monsters || '').split(/;\s*/).map((x) => /^(\d+)\s*×\s*(.+?)(?:\s*\((\w+)\))?$/.exec(x.trim())).filter(Boolean)
+      .map((m) => { const me = this.monsterPool().find((p) => p.name === m[2]); return me ? { id: me.id, n: +m[1], role: m[3] || '' } : null; }).filter(Boolean);
+    this.save();
+    this.open();
+  },
+  plain() {
+    return [this.st.name, `${this.st.mode === 'girthy' ? 'Girthy' : 'Lean'} · ${this.st.size} × level ${this.st.level} · ${this.theme().name}`, this.monLine() ? 'Monsters: ' + this.monLine() : '',
+      ...this.slots().filter((s) => (this.st.slots[s.key] || '').trim()).map((s) => `\n${s.label.toUpperCase()}\n${this.st.slots[s.key].trim()}`)].filter(Boolean).join('\n');
+  },
+  print() {
+    const body = this.slots().filter((s) => (this.st.slots[s.key] || '').trim()).map((s) => `<section><h3>${esc(s.label)}</h3><p>${esc(this.st.slots[s.key].trim()).replace(/\n/g, '<br>')}</p></section>`).join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(this.st.name)}</title><style>body{font:13px/1.45 system-ui,sans-serif;margin:18mm;color:#111}h1{font-size:20px;margin:0 0 2px}.sub{color:#555;margin-bottom:10px}section{break-inside:avoid;border-top:1px solid #ccc;padding:6px 0}h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin:0 0 3px;color:#444}p{margin:0}ul{margin:4px 0 0 18px;padding:0}</style></head><body><h1>${esc(this.st.name)}</h1><div class="sub">${esc(this.st.mode === 'girthy' ? 'Girthy' : 'Lean')} · ${esc(this.st.size + ' × level ' + this.st.level)} · ${esc(this.theme().name)}${this.monLine() ? ' · ' + esc(this.monLine()) : ''}</div>${body}<section><h3>Before you run it</h3><ul>${FORGE.checks.map((c) => `<li>☐ ${esc(c)}</li>`).join('')}</ul></section></body></html>`;
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+    document.body.appendChild(f);
+    f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+    setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch { toast('Printing is blocked here - use Copy instead', 'warn'); } setTimeout(() => f.remove(), 2000); }, 200);
+  },
+
+  /* ----- page ----- */
+  open() {
+    this.load();
+    this.on = true;
+    App.currentId = null;
+    if (Tools.current) Tools.show(null);
+    if (!Object.keys(this.st.slots).length) this.rollAll();
+    else this.render();
+    document.body.classList.add('show-detail');
+    setUrlHash('#/forge');
+    $('#detail').scrollTop = 0;
+  },
+  close() { this.on = false; document.body.classList.remove('show-detail'); setUrlHash(''); App.showDetail(null); },
+  render() {
+    if (!this.on) return;
+    const st = this.st, t = this.theme(), el = $('#detail'), y = el.scrollTop;
+    const lock = (k) => `<button class="fg-ico${st.locks[k] ? ' on' : ''}" data-fg="lock" data-k="${k}" title="${st.locks[k] ? 'Locked: Roll encounter will keep this. Tap to unlock' : 'Lock this so Roll encounter keeps it'}" aria-pressed="${!!st.locks[k]}">${st.locks[k] ? '🔒' : '🔓'}</button>`;
+    const card = (s) => `<div class="fg-card${st.locks[s.key] ? ' locked' : ''}" data-k="${s.key}">
+        <div class="fg-ch"><h3>${esc(s.label)}</h3><button class="fg-ico" data-fg="tip" data-k="${s.key}" title="Why this matters" aria-label="Why this matters">?</button><span class="fg-sp"></span>${lock(s.key)}<button class="fg-ico" data-fg="roll" data-k="${s.key}" title="Roll this again">🎲</button></div>
+        <div class="fg-tip" hidden>${esc(s.tip)}</div>
+        <textarea class="fg-ta" data-k="${s.key}" rows="2" spellcheck="true">${esc(st.slots[s.key] || '')}</textarea>
+        ${s.key === 'opposition' ? this.monsHtml() : ''}
+      </div>`;
+    el.innerHTML = `<div class="fg">
+      <div class="d-top"><button class="back-btn" data-fg="close">← Back</button></div>
+      <div class="fg-head"><h2>Encounter Forge</h2><span class="hint">Roll a whole encounter, then reroll 🎲, lock 🔒 or rewrite any part. Editing a card locks it.</span></div>
+      <div class="fg-bar">
+        <span class="rr-seg fg-seg"><button data-fg="mode" data-v="lean" class="${st.mode === 'lean' ? 'on' : ''}" title="One urgent problem, 3-5 rounds">🎯 Lean</button><button data-fg="mode" data-v="girthy" class="${st.mode === 'girthy' ? 'on' : ''}" title="Two pressures, an Act II flip, 5-8 rounds">🐉 Girthy</button></span>
+        <label class="fg-lab">Party <input type="number" min="1" max="10" data-fg="size" value="${esc(st.size)}"> × level <input type="number" min="1" max="20" data-fg="level" value="${esc(st.level)}"></label>
+        <label class="fg-lab">Location <select data-fg="theme"><option value="">Random</option>${FORGE.themes.map((x) => `<option value="${x.id}"${st.themePick === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+        <button class="primary fg-big" data-fg="all">🎲 Roll encounter</button>
+      </div>
+      <div class="fg-name"><input type="text" data-fg="name" value="${esc(st.name)}" aria-label="Encounter name" placeholder="Encounter name">${lock('name')}</div>
+      <div class="fg-grid">${this.slots().map(card).join('')}</div>
+      <details class="fg-card fg-checks"${Object.values(st.checks).some(Boolean) ? ' open' : ''}><summary><h3>Before you run it</h3><span class="hint">${Object.values(st.checks).filter(Boolean).length}/${FORGE.checks.length} - if any is "no", simplify</span></summary>
+        ${FORGE.checks.map((c, i) => `<label class="fg-chk"><input type="checkbox" data-fg="check" data-i="${i}"${st.checks[i] ? ' checked' : ''}> ${esc(c)}</label>`).join('')}</details>
+      <div class="d-tools fg-tools">
+        <button class="primary" data-fg="save">${st.savedId && App.entries.has(st.savedId) ? 'Update saved encounter' : 'Save to library'}</button>
+        <button data-fg="combat">⚔ Send monsters to Combat</button>
+        <button data-fg="copy">Copy text</button>
+        <button data-fg="print">Print run sheet</button>
+        ${st.savedId && App.entries.has(st.savedId) ? '<button data-fg="new">Start a new one</button>' : ''}
+        <button data-fg="unlock">Unlock all</button>
+      </div>
+    </div>`;
+    $$('.fg-ta', el).forEach((ta) => this.fit(ta));
+    el.scrollTop = y;
+    requestAnimationFrame(() => { $$('.fg-ta', el).forEach((ta) => this.fit(ta)); el.scrollTop = y; }); // once the page is visible (phones show it after this)
+  },
+  monsHtml() {
+    const pool = this.monsterPool();
+    if (!pool.length) return '<p class="hint fg-mons">Import some monsters and the Forge will suggest ones from your library that fit these roles.</p>';
+    const rows = this.st.mons.map((m, i) => {
+      const e = App.entries.get(m.id); if (!e) return '';
+      return `<div class="fg-mon"><input type="number" min="1" max="30" value="${m.n}" data-fg="mn" data-i="${i}" aria-label="How many"> × <a href="#" class="sub-link" data-open="${esc(e.id)}">${esc(e.name)}</a> <span class="hint">CR ${esc(String(e.fields.CR).split(/[\s(]/)[0])}${m.role ? ' · ' + esc(m.role) : ''}</span><span class="fg-sp"></span><button class="fg-ico" data-fg="mswap" data-i="${i}" title="Another monster like this">↻</button><button class="fg-ico" data-fg="mdel" data-i="${i}" title="Remove">×</button></div>`;
+    }).join('');
+    return `<div class="fg-mons"><div class="hint">From your library (a starting point - adjust numbers to taste):</div>${rows || '<div class="hint">No good matches - add your own below.</div>'}
+      <div class="fg-mon"><input type="text" list="fgMonList" data-fg="madd" placeholder="+ Add a monster…" aria-label="Add a monster"><datalist id="fgMonList">${pool.slice(0, 1500).map((e) => `<option value="${esc(e.name)}">`).join('')}</datalist><button class="fg-ico" data-fg="msug" title="Suggest monsters for these roles again">🎲</button></div></div>`;
+  },
+  refit() { if (this.on) $$('#detail .fg-ta').forEach((ta) => this.fit(ta)); },
+  fit(ta) { ta.style.height = 'auto'; ta.style.height = Math.max(44, ta.scrollHeight + 2) + 'px'; },
+  wire() {
+    const el = $('#detail');
+    window.addEventListener('resize', () => { clearTimeout(this._rt); this._rt = setTimeout(() => this.refit(), 150); });
+    el.addEventListener('click', async (ev) => {
+      if (!this.on) return;
+      const b = ev.target.closest('[data-fg]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
+      const a = b.dataset.fg, k = b.dataset.k, i = +b.dataset.i;
+      if (a === 'close') this.close();
+      else if (a === 'all') this.rollAll();
+      else if (a === 'roll') { this.st.locks[k] = false; this.roll(k); }
+      else if (a === 'lock') { this.st.locks[k] = !this.st.locks[k]; this.save(); this.render(); }
+      else if (a === 'tip') { const tip = b.closest('.fg-card').querySelector('.fg-tip'); tip.hidden = !tip.hidden; }
+      else if (a === 'mode') { if (this.st.mode !== b.dataset.v) { this.st.mode = b.dataset.v; this.rollAll(); } }
+      else if (a === 'save') await this.saveEntry();
+      else if (a === 'combat') this.toCombat();
+      else if (a === 'copy') { try { await navigator.clipboard.writeText(this.plain()); toast('Copied', 'ok'); } catch { toast('Clipboard unavailable', 'warn'); } }
+      else if (a === 'print') this.print();
+      else if (a === 'new') { const keep = { mode: this.st.mode, level: this.st.level, size: this.st.size, themePick: this.st.themePick }; this.st = { ...this.defaults(), ...keep }; this.rollAll(); }
+      else if (a === 'unlock') { this.st.locks = {}; this.save(); this.render(); }
+      else if (a === 'mswap') this.swapMon(i);
+      else if (a === 'mdel') { this.st.mons.splice(i, 1); this.save(); this.render(); }
+      else if (a === 'msug') { this.suggestMons(); this.save(); this.render(); }
+    });
+    el.addEventListener('input', (ev) => {
+      if (!this.on) return;
+      const ta = ev.target.closest('.fg-ta');
+      if (ta) {
+        this.st.slots[ta.dataset.k] = ta.value; this.fit(ta);
+        if (!this.st.locks[ta.dataset.k]) { this.st.locks[ta.dataset.k] = true; const c = ta.closest('.fg-card'); c.classList.add('locked'); const l = c.querySelector('[data-fg="lock"]'); l.classList.add('on'); l.textContent = '🔒'; }
+        this.save(); return;
+      }
+      const x = ev.target.closest('[data-fg]'); if (!x) return;
+      if (x.dataset.fg === 'name') { this.st.name = x.value; this.st.locks.name = true; this.save(); }
+    });
+    el.addEventListener('change', (ev) => {
+      if (!this.on) return;
+      const x = ev.target.closest('[data-fg]'); if (!x) return;
+      const a = x.dataset.fg;
+      if (a === 'size' || a === 'level') { this.st[a] = Math.max(1, Math.min(a === 'size' ? 10 : 20, +x.value || 1)); this.suggestMons(); this.save(); this.render(); }
+      else if (a === 'theme') { this.st.themePick = x.value; if (x.value) { this.st.themeId = x.value; this.st.locks.location = false; } this.rollAll(); }
+      else if (a === 'check') { this.st.checks[x.dataset.i] = x.checked; this.save(); const s = x.closest('details').querySelector('summary .hint'); if (s) s.textContent = `${Object.values(this.st.checks).filter(Boolean).length}/${FORGE.checks.length} - if any is "no", simplify`; }
+      else if (a === 'mn') { const m = this.st.mons[+x.dataset.i]; if (m) m.n = Math.max(1, +x.value || 1); this.save(); }
+      else if (a === 'madd' && x.value.trim()) { this.addMon(x.value.trim()); }
     });
   },
 };
@@ -10560,6 +11235,7 @@ function wireEvents() {
       tmp.innerHTML = `<h2>${esc(e.name)}</h2>` + renderEntryBody(e);
       try { await navigator.clipboard.writeText(tmp.innerText); toast('Copied', 'ok'); } catch { toast('Clipboard unavailable', 'warn'); }
     } else if (act === 'raw') { const box = $('.raw-box', $('#detail')); if (box) box.hidden = !box.hidden; }
+    else if (act === 'forge') Forge.fromEntry(e);
     else if (act === 'delete') {
       const ok = await ask('Delete entry?', `<p>Delete <b>${esc(e.name)}</b>? This cannot be undone (except from a backup).</p>`,
         [{ label: 'Cancel', value: null }, { label: 'Delete', value: true, kind: 'primary' }]);
@@ -10737,6 +11413,7 @@ function wireEvents() {
 
   // Hash routing (deep links to entries)
   window.addEventListener('hashchange', () => {
+    if (location.hash === '#/forge') { if (!Forge.on) Forge.open(); return; }
     const m = /^#\/e\/(.+)$/.exec(location.hash);
     if (m && App.entries.has(decodeURIComponent(m[1]))) App.showDetail(decodeURIComponent(m[1]));
   });
@@ -11124,6 +11801,7 @@ async function boot() {
   await Cols.load();
   await Roller.load();
   await Tracker.load();
+  Forge.wire();
   $('#toolsBtn').addEventListener('click', (ev) => Tools.open(ev.currentTarget));
   $('#toolPane').addEventListener('click', (ev) => {
     const o = ev.target.closest('[data-open]');

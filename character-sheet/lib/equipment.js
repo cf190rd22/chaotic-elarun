@@ -3,6 +3,7 @@
    entries, and what a character's inventory does to the sheet: Armor Class, attacks, item
    bonuses, attunement, weight and coins. Nothing here changes the database. 2024 rules. */
 import { fold } from './text.js';
+import { bonusOf } from './formula.js';
 import { ABILITY_FROM_NAME, ABILITIES, abilityMod } from './rules-data.js';
 
 const clean = (s) => String(s ?? '').trim();
@@ -457,17 +458,19 @@ export function weaponAttacks(c, lib, ctx) {
     const monkWeapon = monk && !w.ranged && (w.category === 'Simple' || (w.category === 'Martial' && w.light));
     let ab = w.ranged ? 'DEX' : 'STR';
     if (w.finesse || monkWeapon) ab = mods.DEX > mods.STR ? 'DEX' : 'STR';
+    if (mods[r.item.ability] !== undefined) ab = r.item.ability;   // the player's fix (Edit on Items)
     // The player can say outright (a DM ruling, a feat the sheet doesn't read): item.proficient true or false.
     const prof = r.item.proficient === true || r.item.proficient === false ? r.item.proficient : weaponProficient(proficiencies.weapons, w);
     const archery = w.ranged && has('Archery') ? 2 : 0;
     // A mode's bonus for some attacks only (Rage: Strength attacks): by the ability this attack uses, or melee / ranged.
     const by = (g) => (+((adj[g] || {})[ab]) || 0) + (+((adj[g] || {})[w.ranged ? 'ranged' : 'melee']) || 0);
-    const attack = mods[ab] + (prof ? pb : 0) + r.bonus + archery + d20 + (+adj.attack || 0) + by('attackBy');
+    const fv = { ...mods, PROF: pb, LVL: (c.levels || []).length };   // the player's +DEX / +PROF fixes
+    const attack = mods[ab] + (prof ? pb : 0) + r.bonus + archery + d20 + (+adj.attack || 0) + by('attackBy') + bonusOf(r.item.hitAdj, fv);
     // The player's own numbers for this weapon (Edit on Items): damage dice, type, an extra die, range.
     const own = r.item, ownDice = /^\d*d\d+$/i.test(String(own.dmgDice || '').trim()) ? String(own.dmgDice).trim().toLowerCase() : '';
     let dice = ownDice || w.damage;
     if (monkWeapon && martialArtsDie && dieSize(martialArtsDie) > dieSize(dice)) dice = '1' + martialArtsDie.replace(/^1?/, '').toLowerCase().replace(/^d/, 'd');
-    const flat = mods[ab] + r.bonus + (+adj.damage || 0) + by('damageBy') + (w.thrown && has('Thrown Weapon Fighting') ? 2 : 0);
+    const flat = mods[ab] + r.bonus + (+adj.damage || 0) + by('damageBy') + (w.thrown && has('Thrown Weapon Fighting') ? 2 : 0) + bonusOf(r.item.dmgAdj, fv);
     const extras = [];
     if (!w.ranged && !w.twoHanded && has('Dueling')) extras.push('+2 damage with Dueling when it’s your only weapon');
     if (has('Great Weapon Fighting') && !w.ranged && (w.twoHanded || w.versatile)) extras.push('Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)');

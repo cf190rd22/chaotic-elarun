@@ -6,6 +6,7 @@ import { resolve } from './engine.js';
 import { featuresUpTo } from './library.js';
 import { characterSpells } from './spells.js';
 import { fold } from './text.js';
+import { bonusOf } from './formula.js';
 import { spellDamageBonus, chosenDamage } from './bonuses.js';
 import { SKILLS } from './rules-data.js';
 
@@ -78,11 +79,14 @@ export function spellEffect(entry, level, mod, bonus = null, picks = null) {
   return { effects: out, upcast: !!higher && !cantrip };
 }
 
-export function spellHit(entry, cast) {
-  const text = String(entry?.text || '');
-  if (/\b(?:ranged|melee) spell attack\b/i.test(text)) return cast ? { attack: cast.attack } : { attack: null };
+export function spellHit(entry, cast, vars = {}) {
+  const text = String(entry?.text || ''), own = entry?.own || {};
+  const hitAdj = bonusOf(own.hitAdj, vars), dcAdj = bonusOf(own.dcAdj, vars);   // "+PROF", "-CHA"…
   const sv = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i.exec(text);
-  if (sv) return { save: ABIL[sv[1].toLowerCase()], dc: cast ? cast.dc : null };
+  // The player's fix when the text reads wrong: attack roll, saving throw (which one) or neither, and + / − to them.
+  const kind = own.hit || (/\b(?:ranged|melee) spell attack\b/i.test(text) ? 'attack' : sv ? 'save' : '');
+  if (kind === 'attack') return cast ? { attack: cast.attack + hitAdj } : { attack: null };
+  if (kind === 'save') return { save: own.save || (sv ? ABIL[sv[1].toLowerCase()] : 'DEX'), dc: cast ? cast.dc + dcAdj : null };
   return null;
 }
 
@@ -292,7 +296,7 @@ export function actionRows(c, lib, d) {
     const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
     const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), null);
     add({ key: keyOf('s', s.name), kind: 'spell', tag: ORD[s.level] || `L${s.level}`, name: s.name, group: economyOf('', f['Casting Time']) || 'action',
-      range: f.Range || '', area: spellArea(e.text, f), hit: spellHit(e, cast), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
+      range: f.Range || '', area: spellArea(e.text, f), hit: spellHit(e, cast, { ...d.mods, PROF: d.pb, LVL: d.totalLevel }), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
       conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'free', used: !!s.free.used } : s.single ? { label: '1×', used: !!s.single.used } : null, missing: s.missing });
   }
 

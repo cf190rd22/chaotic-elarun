@@ -122,3 +122,16 @@ export function check(formula, vars = {}) {
   try { return { ok: true, value: Math.round(Number(parse(tokenise(String(formula)), upperKeys(vars)))) }; }
   catch (err) { return { ok: false, error: err.message }; }
 }
+
+/** A player's adjustment made of the character's own numbers: "+DEX", "+PROF", "-STR", "CHA+PROF". 0 when blank or
+    unreadable. Plain numbers are refused (isBonusFormula), so the result keeps up as the character changes. */
+export function bonusOf(formula, vars = {}) {
+  const s = String(formula ?? '').replace(/[\u2212\u2013]/g, '-').trim().replace(/^\+\s*/, '');
+  if (!s) return 0;
+  const r = check(s, vars);
+  return r.ok && Number.isFinite(r.value) ? r.value : 0;
+}
+export const isBonusFormula = (formula, vars = {}) => {
+  const s = String(formula ?? '').replace(/[\u2212\u2013]/g, '-').trim().replace(/^\+\s*/, '');
+  return !s || (/[A-Za-z]/.test(s) && check(s, vars).ok);
+};

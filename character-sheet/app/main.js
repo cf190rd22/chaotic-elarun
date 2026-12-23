@@ -35,7 +35,7 @@ import { DMG_SVG } from '../lib/dmgicons.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod, MASTERY } from '../lib/rules-data.js';
 import { fold, shortSource, setSourceTags, defaultShortSource } from '../lib/text.js';
-import { evaluate } from '../lib/formula.js';
+import { evaluate, isBonusFormula, bonusOf as adjValue } from '../lib/formula.js';
 import { renderDesc, inlineFmt, cleanNote } from '../lib/richtext.js';
 import { createIndex, conceptFor, tokens as sTokens } from '../lib/search.js';
 
@@ -90,7 +90,7 @@ function addDialogSearch(body) {
     }
   });
 }
-function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary' }], { onBody, onOpen } = {}) {
+function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary' }], { onBody, onOpen, check } = {}) {
   const dlg = $('#dlg');
   $('#dlgTitle').textContent = title;
   const body = $('#dlgBody'), fresh = body.cloneNode(false);
@@ -109,7 +109,8 @@ function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary'
       el.textContent = b.label;
       if (b.kind) el.className = b.kind;
       if (b.disabled) el.disabled = true;
-      el.onclick = () => finish(b.value);
+      // check(value): a message keeps the dialog open (nothing typed is lost); nothing means close.
+      el.onclick = () => { const why = check && b.value ? check(b.value) : ''; if (why) return toast(why, 'warn', 5000); finish(b.value); };
       box.appendChild(el);
     });
     if (onBody) fresh.addEventListener('click', (ev) => onBody(ev, finish));
@@ -793,7 +794,7 @@ const rangeShort = (r) => String(r || '').replace(/\s*\(([^)]+)\)/, ', $1').repl
 function spellDetail(i) {
   const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
   if (!s) return null;
-  const e = s.entry || {}, f = e.fields || {}, cast = castForSpell(s.cls || s.from), hit = A.spellHit(e, cast);
+  const e = s.entry || {}, f = e.fields || {}, cast = castForSpell(s.cls || s.from), hit = A.spellHit(e, cast, formulaVars());
   const r = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D)).find((x) => x.kind === 'spell' && x.spellIndex === i);
   const slots = castsWithSlots(c, D, s);
   const top = [hit?.save ? ovChip('Save DC', `${hit.dc ?? ''} ${esc(hit.save)}`, 'char blue') : '',
@@ -810,7 +811,7 @@ function spellDetail(i) {
   // Cast from here: the same as the row's Cast (slot chooser, concentration, reminders), without going back to the page.
   const once = s.single || (!slots && s.free) ? (s.single || s.free) : null, spent = once && once.used;
   const castBtn = `<button type="button" class="ov-cast primary" data-act="cast" data-i="${s.index}" ${spent ? 'disabled' : ''}>${spent ? 'Used: back on a rest' : `✦ Cast ${esc(s.name)}`}${!spent && s.level > 0 && slots ? ` <span class="small">(level ${s.level}+ slot)</span>` : ''}</button>`;
-  const buttons = `<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Change its damage dice, type or range for you">✎ Damage and range</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
+  const buttons = `<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Put right what the sheet read wrong: attack or save, damage, range">✎ Adjust numbers</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
   return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: spellMeta(f.School || f.school, s.level), metaSrc: e.source, cards: spellCards(f, e.text), top, chips, use: castBtn, notesKey: 'sp:' + fold(s.name),
     desc: e.text ? renderDesc(e.text, descCtx()) : (s.notes ? renderDesc(s.notes, descCtx()) : '<p class="muted">Not in your database.</p>'), extra, buttons }) };
 }
@@ -2409,7 +2410,7 @@ async function actionEdit(r, { mode = false } = {}) {
   const resist = new Set(m.resist || []);
   const itemId = (r.itemId || r.attackKey) && (CL().inventory || []).some((x) => x.id === (r.itemId || r.attackKey)) ? (r.itemId || r.attackKey) : null;
   const spellI = r.kind === 'spell' && r.spellIndex != null ? r.spellIndex : null;
-  const v = await ask(`Edit: ${r.name}`, `${itemId ? `<button type="button" class="ie-go" data-ie-go>✎ Damage, range, bonus and description <span class="small muted">(the item itself)</span></button>` : ''}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>✎ Damage and range <span class="small muted">(this spell, for you)</span></button>` : ''}<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  const v = await ask(`Edit: ${r.name}`, `${itemId ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: hit, damage, proficiency, range <span class="small muted">(the item itself)</span></button>` : ''}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: attack or save, damage, range <span class="small muted">(this spell, for you)</span></button>` : ''}<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
     <div id="aeModeBox" class="me-box" ${isMode ? '' : 'hidden'}>
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>✨ Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ''}
@@ -2708,7 +2709,7 @@ function spellsHtml() {
     const use = s.single || (!slots && s.free) ? (s.single || s.free) : null;
     const badge = s.level === 0 ? ORD[0] : use ? (s.single ? '1×' : 'Free') : ORD[s.level];
     const out = use && use.used;
-    const hit = A.spellHit(e, cast);
+    const hit = A.spellHit(e, cast, formulaVars());
     const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ''}</span>` : '<span class="muted">—</span>';
     const eco = A.economyOf('', f['Casting Time']);
     const tags = [
@@ -2736,7 +2737,7 @@ function spellsHtml() {
   const head = `<div class="spr-head"><span>Lv</span><span>Name${cw('nm')}</span><span class="eco">E/${cw('eco')}</span><span class="rng">Range${cw('rng')}</span><span class="hdc">Hit / DC${cw('hdc')}</span><span class="eff">Effect${cw('eff')}</span></div>`;
   // A spell on the class list that isn't on the sheet: + to take it, or ⇄ to swap it in when the class is full.
   const availRow = (a) => {
-    const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = A.spellHit(e, cast), eco = A.economyOf('', f['Casting Time']);
+    const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = A.spellHit(e, cast, formulaVars()), eco = A.economyOf('', f['Casting Time']);
     const hitHtml = !hit ? '<span class="muted">—</span>' : hit.attack != null ? `<span class="box teal num${dcCls(null, hit.attack)}">${sign(hit.attack)}</span>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ''}</span>` : '<span class="muted">—</span>';
     const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
@@ -5302,24 +5303,44 @@ async function addMagicItem(entry, qty) {
   toast(`Added ${esc(name)}${r.events.some((e) => e.type === 'tracker') ? ' (charges tracked on Play)' : ''}`);
 }
 
+/* "Add to hit / damage / DC" boxes take what the bonus is made of (+DEX, +PROF), never a plain number:
+   checked as you type (the box turns red, its value shows beside it) and again on Save, which then stays open. */
+const ADJ_SEL = '#ieHitAdj, #ieDmgAdj, #soHitAdj, #soDcAdj';
+function adjCheck(sels) {
+  for (const sel of sels) { const el = $(sel); if (el && !isBonusFormula(el.value, formulaVars())) { el.focus(); return `“${el.value.trim()}”: write what it is made of, like +DEX or +PROF, not a plain number`; } }
+  return '';
+}
+function adjLive(root) {
+  for (const el of root.querySelectorAll(ADJ_SEL)) {
+    const out = document.createElement('span'); out.className = 'small muted adj-now'; el.after(out);
+    const show = () => { const ok = isBonusFormula(el.value, formulaVars()); el.classList.toggle('bad', !ok);
+      out.textContent = !el.value.trim() ? '' : ok ? ` = ${adjValue(el.value, formulaVars()) >= 0 ? '+' : ''}${adjValue(el.value, formulaVars())} now` : ' use +DEX, +PROF…'; };
+    el.addEventListener('input', show); show();
+  }
+}
 /** A spell's own numbers for this character: damage dice and type, range, an extra die. Blank keeps the spell's. */
 async function spellOwnDialog(index) {
   const c = CL(), raw = (c.spells || [])[index]; if (!raw) return;
   const sp = characterSpells(c, LB()).find((x) => x.index === index), base = LB().find('spell', raw.name) || raw.data || {};
   const fx = A.spellEffect(base, D.totalLevel, 0, null, null).effects.find((x) => x.type !== 'heal') || {};
   const own = raw.own || {};
-  const v = await ask(`Damage and range: ${raw.name}`, `<p class="small muted">For you only; the database stays as it is. Leave a box blank to keep the spell's own. Cantrip dice are written in full (they no longer grow with your level once you set them).</p>
+  const hit0 = A.spellHit(base, null), abOpt = (k) => `<option value="${k}" ${own.save === k ? 'selected' : ''}>${k}</option>`;
+  const v = await ask(`Adjust: ${raw.name}`, `<p class="small muted">Put right what the sheet read wrong, for you only; the database stays as it is. Blank or Automatic keeps the spell's own. The sheet still works out your spell attack and save DC; to add what it misses, write what it is made of (+STR … +CHA, +PROF, +LVL, or − to take it off), never a plain number, so it keeps up as you level. Cantrip dice you set are used as written (they stop growing with your level).</p>
+    <div class="row wrap"><label>Uses <select id="soHit"><option value="">Automatic (${hit0 ? (hit0.save ? `${hit0.save} save` : 'spell attack') : 'neither'})</option><option value="attack" ${own.hit === 'attack' ? 'selected' : ''}>A spell attack</option><option value="save" ${own.hit === 'save' ? 'selected' : ''}>A saving throw</option><option value="none" ${own.hit === 'none' ? 'selected' : ''}>Neither</option></select></label>
+    <label>Save <select id="soSave"><option value="">Automatic</option>${ABILITIES.map(abOpt).join('')}</select></label></div>
+    <div class="row wrap"><label>Add to attack <input id="soHitAdj" value="${esc(own.hitAdj ?? '')}" placeholder="e.g. +PROF" style="width:110px" autocomplete="off"></label><label>Add to save DC <input id="soDcAdj" value="${esc(own.dcAdj ?? '')}" placeholder="e.g. +WIS" style="width:110px" autocomplete="off"></label></div>
     <div class="row wrap"><label>Damage dice <input id="soDice" value="${esc(own.dice || '')}" placeholder="${esc(fx.dice || 'e.g. 2d8')}" style="width:100px"></label>
     <label>Damage type <select id="soType"><option value="">${esc(fx.type && fx.type !== 'damage' ? fx.type : 'As the spell')}</option>${DAMAGE_TYPES.map((t) => `<option ${own.type === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
     <label>Range <input id="soRange" value="${esc(own.range || '')}" placeholder="${esc(base.fields?.Range || '')}" style="width:160px"></label>
     <div class="row wrap"><label>Extra damage <input id="soX" value="${esc(own.xDice || '')}" placeholder="e.g. 1d6" style="width:100px"></label>
     <label>Its type <select id="soXT"><option value="">–</option>${DAMAGE_TYPES.map((t) => `<option ${own.xType === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>`,
-    [...(raw.own ? [{ label: 'Reset to the spell', value: 'reset', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }]);
+    [...(raw.own ? [{ label: 'Reset to the spell', value: 'reset', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }],
+    { onOpen: adjLive, check: (val) => val === 'save' ? adjCheck(['#soHitAdj', '#soDcAdj']) : '' });
   if (!v) return;
-  const o = v === 'reset' ? {} : { dice: $('#soDice').value.trim(), type: $('#soType').value, range: $('#soRange').value.trim(), xDice: $('#soX').value.trim(), xType: $('#soXT').value };
-  if (o.dice && !/^\d*d\d+(\+\d+)?$/i.test(o.dice)) return toast('Damage dice like 2d8 (or 2d8+3)', 'warn');
+  const o = v === 'reset' ? {} : { hit: $('#soHit').value, save: $('#soSave').value, hitAdj: $('#soHitAdj').value.trim(), dcAdj: $('#soDcAdj').value.trim(), dice: $('#soDice').value.trim(), type: $('#soType').value, range: $('#soRange').value.trim(), xDice: $('#soX').value.trim(), xType: $('#soXT').value };
+  if (o.dice && !/^\d*d\d+$/i.test(o.dice)) return toast('Damage dice like 2d8 (the sheet adds the rest)', 'warn');
   if (o.xDice && !/^\d*d\d+$/i.test(o.xDice)) return toast('Extra damage like 1d6', 'warn');
-  for (const k of Object.keys(o)) if (!o[k]) delete o[k];
+  for (const k of Object.keys(o)) if (o[k] === '' || o[k] == null) delete o[k];
   const next = JSON.parse(JSON.stringify(c)); if (Object.keys(o).length) next.spells[index].own = o; else delete next.spells[index].own;
   await apply({ character: next, events: [] });
   toast(Object.keys(o).length ? `${esc(raw.name)}: your numbers saved` : `${esc(raw.name)}: back to the spell's own`);
@@ -5336,18 +5357,25 @@ async function editItemDialog(id) {
     <label>Rarity <select id="ieRar"><option value="">${(() => { const m = Q.resolveItem(LB(), tables, { ...it, rarity: undefined }).magic; return m?.rarity ? `From the database (${esc(m.rarity)})` : 'None'; })()}</option>${['common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact'].map((x) => `<option value="${x}" ${String(it.rarity || '').toLowerCase() === x ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select></label>
     ${(() => { const rr = id ? Q.resolveItem(LB(), tables, it) : null; if (!(rr?.kind === 'weapon' || (it.base && [...tables.weapons.values()].some((w) => w.name === it.base)))) return '';
       const w = rr?.rec || {};
-      return `<fieldset class="ie-atk"><legend>Attack <span class="small muted">(leave blank to use the weapon's own)</span></legend>
+      const abOpt = (k) => `<option value="${k}" ${it.ability === k ? 'selected' : ''}>${k}</option>`;
+      return `<fieldset class="ie-atk"><legend>Attack: put right what the sheet read wrong <span class="small muted">(blank or Automatic keeps its own)</span></legend>
+      <div class="row wrap"><label>Ability <select id="ieAb"><option value="">Automatic</option>${ABILITIES.map(abOpt).join('')}</select></label>
+      <label>Proficient <select id="ieProf"><option value="">Automatic</option><option value="yes" ${it.proficient === true ? 'selected' : ''}>Yes</option><option value="no" ${it.proficient === false ? 'selected' : ''}>No</option></select></label></div>
+      <div class="row wrap"><label>Add to hit <input id="ieHitAdj" value="${esc(it.hitAdj ?? '')}" placeholder="e.g. +PROF" style="width:110px" autocomplete="off"></label>
+      <label>Add to damage <input id="ieDmgAdj" value="${esc(it.dmgAdj ?? '')}" placeholder="e.g. +DEX" style="width:110px" autocomplete="off"></label></div>
       <div class="row wrap"><label>Damage dice <input id="ieDice" value="${esc(it.dmgDice || '')}" placeholder="${esc(w.damage || 'e.g. 1d8')}" style="width:90px"></label>
       <label>Damage type <select id="ieDtype"><option value="">${esc(w.damageType || 'As the weapon')}</option>${DAMAGE_TYPES.map((t) => `<option ${it.dmgType === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
       <label>Range <input id="ieRange" value="${esc(it.atkRange || '')}" placeholder="${esc(w.range || '5 ft')}" style="width:100px"></label></div>
       <div class="row wrap"><label>Extra damage <input id="ieXDice" value="${esc(it.xDice || '')}" placeholder="e.g. 1d6" style="width:90px"></label>
       <label>Its type <select id="ieXType"><option value="">–</option>${DAMAGE_TYPES.map((t) => `<option ${it.xType === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
-      <p class="small muted">Ability and Proficiency Bonus are still added for you; the magic bonus above too.</p></fieldset>`; })()}
+      <p class="small muted">The sheet still adds your ability, Proficiency Bonus and the magic bonus. To add what it misses, write what it is made of: +STR, +DEX, +CON, +INT, +WIS, +CHA, +PROF or +LVL (or − to take it off), so it keeps up as you level.</p></fieldset>`; })()}
     <label>Description <span class="small muted">(what the item does; shown in its panel)</span><textarea id="ieDesc" style="min-height:90px">${esc(it.desc || '')}</textarea></label>
-    <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || '')}</textarea></label>`, [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }]);
+    <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || '')}</textarea></label>`, [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }],
+    { onOpen: adjLive, check: () => adjCheck(['#ieHitAdj', '#ieDmgAdj']) });
   if (!v) return;
   const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim(), desc: $('#ieDesc').value.trim(), attune: $('#ieAtt').value === 'yes' ? true : $('#ieAtt').value === 'no' ? false : '', rarity: $('#ieRar').value,
-    ...($('#ieDice') ? { dmgDice: $('#ieDice').value.trim(), dmgType: $('#ieDtype').value, atkRange: $('#ieRange').value.trim(), xDice: $('#ieXDice').value.trim(), xType: $('#ieXType').value } : {}) };
+    ...($('#ieDice') ? { dmgDice: $('#ieDice').value.trim(), dmgType: $('#ieDtype').value, atkRange: $('#ieRange').value.trim(), xDice: $('#ieXDice').value.trim(), xType: $('#ieXType').value,
+      ability: $('#ieAb').value, proficient: $('#ieProf').value === 'yes' ? true : $('#ieProf').value === 'no' ? false : '', hitAdj: $('#ieHitAdj').value.trim(), dmgAdj: $('#ieDmgAdj').value.trim() } : {}) };
   if (patch.dmgDice && !/^\d*d\d+$/i.test(patch.dmgDice)) return toast('Damage dice like 1d8 or 2d6', 'warn');
   if (patch.xDice && !/^\d*d\d+$/i.test(patch.xDice)) return toast('Extra damage like 1d6', 'warn');
   // Made here on purpose: your own, so the Import check doesn't ask to match it.

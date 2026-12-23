@@ -2265,3 +2265,7 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
 .ie-go { display: block; width: 100%; text-align: left; margin-bottom: 10px; }
 .ie-atk { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px 8px; margin: 8px 0; }
 .ie-atk legend { padding: 0 4px; font-weight: 600; font-size: 13px; }
+
+/* Add to hit / damage boxes: red when it isn't +DEX / +PROF style; its value now beside it */
+input.bad { border-color: var(--bad, #e5534b) !important; }
+.adj-now { margin-left: 4px; white-space: nowrap; }

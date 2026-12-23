@@ -1148,6 +1148,41 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
 .dup-src { margin-left: 8px; height: 22px; min-height: 0; padding: 0 8px; font-size: 11.5px; font-weight: 600; border-radius: 11px; vertical-align: 1px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); }
 .dup-src:hover { color: var(--accent); border-color: var(--accent); }
 /* Encounter Forge */
+.fg-acts { display: flex; gap: 6px; margin: 8px 0; }
+.fg-acts button { font-size: 12.5px; padding: 3px 10px; }
+.fg-btns { display: inline-flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.fg-prog { font-weight: 700; font-size: 13px; color: var(--accent); background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 2px 9px; }
+.fg-sec { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); margin: 10px 0; }
+.fg-sec > summary { display: flex; align-items: center; gap: 6px; padding: 8px 10px; cursor: pointer; list-style: none; }
+.fg-sec > summary::-webkit-details-marker { display: none; }
+.fg-sec > summary::before { content: '▸'; color: var(--muted); width: 12px; }
+.fg-sec[open] > summary::before { content: '▾'; }
+.fg-st { font-weight: 700; font-size: 15px; flex: 1; }
+.fg-cnt { font-size: 12px; color: var(--muted); }
+.fg-sec .fg-tip { margin: 0 12px 6px; }
+.fg-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px 14px; padding: 4px 12px 12px; }
+.fg-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fg-f.fg-multi, .fg-f.fg-ticks, .fg-f.fg-area { grid-column: 1 / -1; }
+.fg-f.off { opacity: .45; }
+.fg-fh { display: flex; align-items: center; gap: 6px; min-height: 30px; }
+.fg-fh label { font-size: 13px; font-weight: 600; color: var(--text); }
+.fg-f select, .fg-f input[type=text], .fg-f input[type=number] { width: 100%; font-size: 14.5px; padding: 6px 8px; }
+.fg-f input[type=number] { max-width: 110px; }
+.fg-f.mine select, .fg-f.mine input[type=text], .fg-f.mine input[type=number], .fg-f.mine textarea { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
+.fg-mine { font-size: 11px; font-weight: 700; color: var(--accent); background: transparent; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--border)); border-radius: 10px; padding: 0 7px; height: 20px; min-height: 0; }
+.fg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fg-chip { display: inline-flex; align-items: flex-start; gap: 7px; text-align: left; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-2); color: var(--text); font-size: 13.5px; line-height: 1.35; max-width: 100%; }
+.fg-chip .hint { font-weight: 400; }
+.fg-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.fg-box { flex: none; width: 16px; height: 16px; border: 1.5px solid var(--muted); border-radius: 4px; font-size: 12px; line-height: 13px; text-align: center; margin-top: 1px; }
+.fg-chip.on .fg-box { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fg-ticks { display: flex; flex-direction: column; gap: 2px; }
+.fg-tick { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; padding: 3px 0; cursor: pointer; }
+.fg-tick input { margin-top: 3px; flex: none; }
+.fg-lib { font-size: 12px; }
+.fg-mons { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 12px 12px; }
+@media (max-width: 700px) { .fg-fields { grid-template-columns: 1fr; } .fg-btns { margin-left: 0; width: 100%; } .fg-btns button { flex: 1; } }
+
 .fg { padding: 0 2px 30px; }
 .fg-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 6px 0 10px; }
 .fg-head h2 { margin: 0; }
@@ -1169,6 +1204,7 @@ details.refs > summary { font-weight: 600; margin: 6px 0; }
 .fg-ico.on { background: var(--panel-2); border-color: var(--border); }
 .fg-ch .fg-ico[data-fg="tip"] { font-weight: 700; color: var(--accent); min-width: 26px; }
 .fg-tip { font-size: 13px; color: var(--muted); background: var(--panel-2); border-radius: 8px; padding: 6px 9px; line-height: 1.45; }
+.fg-ta.fg-one { resize: none; padding: 6px 8px; }
 .fg-ta { width: 100%; resize: vertical; font: inherit; font-size: 14.5px; line-height: 1.5; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg, var(--panel)); color: var(--text); overflow: hidden; }
 .fg-mons { display: flex; flex-direction: column; gap: 4px; border-top: 1px dashed var(--border); padding-top: 6px; }
 .fg-mon { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -7170,7 +7206,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-23.3'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-23.4'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -10434,169 +10470,369 @@ const FORGE = {
 };
 
 /* ---------- Encounter Forge ----------
-   Roll a whole encounter in one go, then reroll, lock or rewrite any part. Lean: one urgent problem
-   in 3-5 rounds. Girthy: a primary and secondary pressure over 5-8 rounds with an Act II flip.
-   Each card's ? shows the reason behind it (from the encounter checklist). The result can be saved
-   to the library as an "Encounter" entry, printed as a run sheet, or its monsters sent to Combat. */
+   The Lean / Girthy encounter checklist as a form: the same numbered sections, dropdowns and option
+   lists. Pick what you like; 🎲 fills in the rest. Your own picks are marked and never overwritten by
+   the dice (except a field's own 🎲). Text boxes are written from your choices: pick a problem
+   template, an overlay or a location and the matching text is drafted for you to edit. */
+const FT = {
+  problems: [
+    ['Stop ritual/ceremony by round X or consequence', 'Stop {rituals} before the end of round {r} or {dooms}.'],
+    ['Hold position for X rounds while objective completes', 'Hold {spot} for {r} rounds while {escapees} get away, or they are cut down.'],
+    ['Grab objective and escape before reinforcements', 'Grab {goals} and get out before {reinforcements} arrive at the start of round {r}.'],
+    ['Stop assassin before target dies or escapes', 'Stop the assassin before {targets} dies or the killer escapes at the end of round {r}.'],
+    ['Destroy the anchor before the doom', 'Destroy the anchor at {spot} before round {r} or {dooms}.'],
+    ['Escort someone across the map', 'Get {npcs} across the map to the exit before the way closes on round {r}.'],
+    ['Shut down a device before it fires', 'Shut down {devices} at {spot} before it fires on round {r}.'],
+    ['Rescue captives before they are taken', 'Rescue {captives} before they are dragged away at the end of round {r}.'],
+  ],
+  secLean: [
+    ['Protect an NPC or object from destruction', 'Protect {npcs} - the enemy goes for them.', 'Someone has to stay close instead of chasing the main goal.', 'They are captured or killed; the party loses their help.'],
+    ['Prevent an enemy from escaping with information', 'One enemy breaks off to run and warn the others.', 'Chasing the runner splits the party.', 'The next encounter knows the party is coming and is ready.'],
+    ['Retrieve or destroy a specific item', 'A valuable item at {spot} is about to be destroyed.', 'It is across the map from the main fight.', 'The item is lost for good.'],
+    ['Prevent reinforcements from being called', 'An alarm (horn, bell or signal fire) at {spot}.', 'One action stops it, but it is out in the open.', 'Reinforcements arrive two rounds early.'],
+    ['Gather information from the scene during combat', 'A document or clue at {spot} can be grabbed mid-fight.', 'It costs an action and a move away from cover.', 'The party misses an important lead.'],
+  ],
+  secGirthy: [
+    ['Protect an NPC being actively targeted', 'Protect {npcs}, whom the enemy is actively hunting.', 'Guarding them pulls a strong fighter away from the boss.', 'They are killed or taken, and the boss gains leverage.'],
+    ['Stop a ritual, summoning, or process completing', 'Stop {rituals} at {spot}.', 'It is on the far side of the room from the boss.', 'At the end of round {r}, {dooms}.'],
+    ['Control spawning adds or reinforcement waves', 'Close the breach at {spot} where reinforcements keep arriving.', 'Every turn spent closing it is a turn not hurting the boss.', 'Two more enemies arrive every round.'],
+    ['Prevent environmental catastrophe spreading', 'Stop the spreading disaster: {hazard}.', 'Containing it costs actions and puts people in danger.', 'By round 6 half the battlefield is unusable.'],
+    ['Destroy or retrieve a specific object during combat', 'Secure {goals} before the boss can use or destroy it.', 'It is guarded and away from the main fight.', 'The boss uses it after the flip, and it is lost.'],
+    ['Prevent boss completing their own secondary objective', 'The boss is also trying to reach {spot}.', 'Blocking the boss means fighting on the boss\'s terms.', 'The boss escapes with what they came for.'],
+  ],
+  choicesLean: [['Save someone vs pursue objective', 0], ['Safety vs speed', 1], ['Stay in cover (take environmental damage) vs expose to enemies', 2], ['Focus primary threat vs handle secondary threat', 3], ['Spend resources now vs conserve for later', 4]],
+  choicesGirthy: [['Save NPC/ally vs pursue primary objective', 0], ['Safety vs speed (slow and safe or fast and risky)', 1], ['Power now vs trouble later (corrupted item, dangerous shortcut)', 6], ['Focus boss vs handle adds/hazards', 3], ['Spread out (avoid AoE) vs stack up (share buffs/healing)', 5], ['Use powerful resource now vs conserve for later', 4]],
+  roles: ['Bruiser - high damage, low AC, hits hard and dies fast', 'Artillery - high accuracy, ranged, low HP, forces repositioning', 'Controller - imposes conditions, limits actions, disrupts formations', 'Defender - high AC/HP, sticky, protects vulnerable allies', 'Skirmisher - high mobility, hit-and-run, hard to pin down', 'Leader - buffs or repositions allies, priority target'],
+  tacticsLean: ['Enemies move aggressively, taking OAs on purpose to disrupt positioning', 'Enemies use Dash to bypass frontline and threaten backline', 'Enemies grapple and drag targets out of LoS or into hazards', 'Spellcasters prioritise disruption (Web, Entangle, Hold Person, Fear)', 'Enemies focus fire on concentrating casters', 'Enemies use cover and LoS blockers intelligently', 'Enemies split up to force "who do we save?" decisions'],
+  tacticsGirthy: ['Boss uses legendary actions to MOVE and disrupt positioning', 'Enemies Dash past frontline (take OAs purposefully)', 'Enemies grapple and drag targets out of LoS or toward hazards', 'Spellcasters prioritise disruption over damage', 'Enemies split to attack separate party members', 'Enemies focus fire on concentrating casters', 'Enemies use cover and LoS blockers intelligently', 'Enemies make suboptimal moves that create maximum disruption'],
+  premiseLean: ['Encounter connects to the campaign arc or a previous scene', 'At least one element connects to a PC\'s backstory or goal', 'Enemies or their behaviour reveal something about the main villain'],
+  premiseGirthy: ['Encounter is clearly connected to the campaign\'s main arc', 'At least one element connects to a PC\'s personal stake', 'This encounter reveals something new about the main villain or threat'],
+  engageLean: ['Advantage / Opportunity - a clear boon players can seize if they act cleverly', 'The Unexpected - something that breaks player assumptions mid-encounter', 'Mysterious / Intriguing - an element whose meaning players want to discover', 'Provocation / Challenge - an enemy that dares the party to act', 'Impending Doom - a visible problem getting worse with every round', 'Foreshadowing Payoff - this encounter delivers on something players heard about earlier', 'Visible Reward - players can see what they\'re fighting for'],
+  engageGirthy: ['Clear environmental advantage or opportunity available', 'One major unexpected reveal planned (environment or enemy)', 'One mysterious element players can investigate mid-fight', 'Boss or lieutenant has a specific provocation or challenge', 'Impending doom is visually telegraphed from the start', 'This encounter pays off earlier foreshadowing', 'Visible reward or benefit at stake in the encounter'],
+  pressLean: ['Choke points force difficult positioning choices', 'Height advantage/disadvantage matters', 'Cover available but requires repositioning', 'LoS blockers create tactical decisions', 'Ledges/drops add risk to positioning', 'Safe/danger zones create movement requirements'],
+  pressGirthy: ['Multiple choke points create routing decisions', 'Height advantage/disadvantage with climbing required', 'Cover creates "stay safe vs advance" choices', 'LoS blockers force repositioning for spellcasters', 'Ledges/drops with push/pull effects', 'Safe zones that shrink or move', 'Danger zones that expand or intensify'],
+  overlayTypes: [['visibility', 'Visibility - darkness, fog, smoke, blizzard'], ['illumination', 'Illumination - magical light, shifting bright/dim zones'], ['noise', 'Noise - deafening sound, magical silence'], ['los', 'Line of Sight - illusionary barriers, mirror walls'], ['traction', 'Traction - ice, grease, mud, oiled floors'], ['gravity', 'Gravity - heavy, light, shifting, reverse gravity'], ['inertia', 'Inertia - momentum, drag'], ['instability', 'Instability - crumbling floors, shifting ground'], ['spatial', 'Spatial distortion - teleport zones, warped space'], ['air', 'Air quality - poison gas, thin air, choking smoke'], ['breath', 'Breath tracking - underwater, vacuum, sealed space'], ['weather', 'Weather - wind, storm, driving rain, extreme heat/cold'], ['magic', 'Magic interference - wild magic, dead magic zones'], ['energy', 'Energy disruption - anti-magic field, spell absorption'], ['elemental', 'Elemental saturation - fire immunity removed, lightning doubled'], ['healing', 'Healing modification - halved healing, necrotic conversion'], ['resource', 'Resource strain - exhaustion buildup, corruption meter'], ['aura', 'Aura effect - rage, fear, compulsion affecting all combatants']],
+  affects: ['Ranged attackers & archers (visibility, LoS)', 'Spellcasters (silence, anti-magic, wild magic)', 'Melee fighters (difficult terrain, gravity, instability)', 'Support & healers (healing modification, resource strain)', 'All equally (rage aura, periodic strikes, elemental saturation)'],
+  affectOf: { visibility: 0, illumination: 0, los: 0, weather: 0, noise: 1, magic: 1, energy: 1, traction: 2, gravity: 2, inertia: 2, instability: 2, healing: 3, resource: 3, air: 4, breath: 4, spatial: 4, elemental: 4, aura: 4 },
+  core: ['Interactables/toggles - Levers, barrels, bridges', 'Safe/danger zone telegraphs - Visible next-round markers', 'Break/interrupt windows - Time-boxed \'stop this now\' moments', 'Weak points/positional crits - Vulnerabilities from specific positions', 'Aggro/taunt control - Players can steer enemy targeting', 'Extraction/escort under pressure - Get X from A to B alive', 'Moving platforms/vehicles - The battlefield itself moves'],
+  spicy: ['Shield/armour phases - Layered defences', 'Waves/spawn control - Structured reinforcements', 'HP-threshold phase shifts - Boss changes at HP %', 'Corruption/overload meter - Visible doom track', 'Soft enrage - Rising baseline harm', 'Traversal challenges - Climbing, hanging on, wind', 'Gauntlets/deadly corridors - Hazard loops on clock', 'Co-op multi-step puzzle under threat - Simultaneous roles'],
+  escLean: ['Terrain worsens each round', 'Threat increases each round', 'Environmental hazards telegraph next round'],
+  escGirthy: ['Terrain degrades (flooding, collapsing, shrinking safe zones)', 'Threat increases (spawns, escalating damage)', 'Objective changes (secondary goals appear, conditions narrow)', 'Information reveals (hidden elements become visible)', 'Mode flip (combat to chase, grounded to aerial, puzzle-under-fire)'],
+  flipChanges: ['Map changes (terrain shift, new area opens, floor collapses)', 'Boss mode changes (new attacks, movement, immunities)', 'Objective changes (new goal appears, stakes raise)', 'Overlay intensifies (darkness deepens, corruption spreads)', 'New hazard appears (lair action changes, environmental threat)', 'Spawns begin (minor adds each round)'],
+  flipTiming: ['Round number (e.g., round 4 - predictable)', 'HP threshold (e.g., 50% boss HP - reactive)', 'Clock fills (progressive tension)', 'Player action triggers (interactive)'],
+  bossTools: ['Legendary actions', 'Lair actions (on initiative 20)', 'Boss has secondary objective they\'re completing'],
+  combos: ['Enemy type A sets up advantage for type B', 'Controller + striker combo', 'Blocker + ranged combo', 'Boss amplifies minions or vice versa'],
+  secEsc: ['Static - present throughout, consequence at a fixed point', 'Escalating - gets worse each round if unaddressed', 'Triggered - becomes critical after Act II flip', 'Player-controlled - players can delay it but not stop it'],
+  lanesLean: ['One simple lane (direct approach)', 'Split path (left/right choice at start)'],
+  lanesGirthy: ['Multiple distinct lanes (flank opportunities)', 'Evolving space (terrain shifts during fight)', 'Vertical layers (platforms, levels)', 'Radial (central objective, approach from any direction)'],
+  clockType: ['Round tick (on initiative 20)', 'Position tick (when someone reaches X)', 'Meter tick (actions fill meter)'],
+  checksLean: ['Players will argue about a CHOICE, not a rule', 'Failure still moves the story forward', 'After failure, I\'m still playing the same game', 'Success is exciting (not just \'we won\')', 'There\'s only ONE thing they\'re worried about right now', 'I could run this without notes'],
+  finalLean: ['Players will need to MOVE multiple times', 'Players CANNOT succeed by standing still and repeating best attack', 'Enemies act like assholes, not optimally', 'At least one player will do something unplanned', 'Contributes to resource economy across ~4 encounters per day'],
+  checksGirthy: ['Players will argue about a CHOICE, not a rule', 'Failure still moves the story forward', 'After failure, I\'m still playing the same game', 'Success is exciting (not just \'we won\')', 'There\'s only ONE primary thing they\'re worried about right now', 'I could run this without extensive notes'],
+  finalGirthy: ['Players will need to MOVE CONSTANTLY (every 1-2 rounds minimum)', 'Players CANNOT succeed by standing still and repeating best attack', 'Enemies act like assholes, not optimally', 'EVERY player will do something unplanned at least once', 'Contributes to resource economy across ~4 encounters per day', 'Act II flip is clear, telegraphed, and exciting', 'Two parallel cues/tensions run after flip'],
+};
+FORGE.overlays.inertia = ['Inertia', 'Momentum: anyone who moves 20 ft or more in a straight line slides another 10 ft that way at the start of their next turn.', 'Melee fighters and anyone charging', 'Anchor yourself to something solid as a bonus action.'];
+
 const Forge = {
   on: false,
   st: null,
-  defaults() { return { mode: 'lean', level: 5, size: 4, themeId: '', themePick: '', name: '', slots: {}, locks: {}, mons: [], checks: {}, savedId: null }; },
+  defaults() { return { mode: 'lean', level: 5, size: 4, setting: '', settingRolled: '', name: '', v: {}, mine: {}, open: {}, savedId: null }; },
   load() {
     if (this.st) return;
-    try { this.st = { ...this.defaults(), ...JSON.parse(safeLocal.get('dndref.forge') || '{}') }; } catch { this.st = this.defaults(); }
+    try { this.st = { ...this.defaults(), ...JSON.parse(safeLocal.get('dndref.forge2') || '{}') }; } catch { this.st = this.defaults(); }
   },
-  save() { safeLocal.set('dndref.forge', JSON.stringify(this.st)); },
-  theme() { return FORGE.themes.find((t) => t.id === this.st.themeId) || FORGE.themes[0]; },
-  fillIn(s, t, extra = {}) {
-    return s.replace(/\{(\w+)\}/g, (m, k) => (extra[k] !== undefined ? extra[k] : k === 'spot' ? fPick(t.spots) : k === 'hazard' ? fLc(fPick(t.hazards)).replace(/\.$/, '') : FORGE.fill[k] ? fPick(FORGE.fill[k]) : m));
+  save() { safeLocal.set('dndref.forge2', JSON.stringify(this.st)); },
+  theme() { return FORGE.themes.find((t) => t.id === (this.st.setting || this.st.settingRolled)) || null; },
+  themeR() { // a setting for the dice to work with
+    if (!this.theme()) { this.st.settingRolled = fPick(FORGE.themes).id; }
+    return this.theme();
   },
-  /** The cards, in the order you need them at the table. */
-  slots() {
-    const girthy = this.st.mode === 'girthy';
-    const S = [
-      { key: 'location', label: 'Location', tip: 'Fiction first, mechanics second. Know what is physically in the room and you can rule on anything the players try: a crumbling statue needs no written rule. Every important area should be reachable in two moves (60 ft).',
-        gen: (t) => `${fPick(t.sentence)}\nWhat they notice: ${fPickN(t.features, 3).map(fLc).join('; ')}.\nLikely foes here: ${t.foes}.` },
-      { key: 'problem', label: girthy ? 'Primary problem' : 'Urgent problem', tip: 'Frame it as "You must ___ before ___ or ___". One clear job. Lean resolves in 3-5 rounds; Girthy runs 5-8. If the party can stand still and use their best attack until it is over, the encounter has failed.',
-        gen: (t) => { const p = fPick(FORGE.problems), r = girthy ? fRint(5, 7) : fRint(p[1], p[2]); return `${this.fillIn(p[0], t, { r })}\nExpected length: ${girthy ? '5-8' : '3-5'} rounds.`; } },
-      { key: 'secondary', label: 'Secondary objective', tip: girthy ? 'Mandatory for Girthy: the second pressure that runs alongside the primary after the flip. Solving one must not solve the other.' : 'Optional but recommended: one trade-off, achievable by one player taking one action. It should pull someone away from the best combat play.',
-        gen: (t) => { const s = fPick(FORGE.secondary); return `${this.fillIn(s[0], t)}\nTension: ${s[1]}\nIf ignored: ${s[2]}${girthy ? `\nIt ${fPick(['gets worse every round it is ignored', 'only becomes critical after the Act II flip', 'can be delayed, but not stopped'])}.` : ''}`; } },
-      { key: 'opposition', label: 'Opposition', tip: 'Pick two roles from opposite ends of the spectrum: bruisers up front with artillery behind, or a sticky defender protecting a controller. The contrast creates decisions without complexity. Girthy adds a boss with its own role.',
-        gen: () => { const p = fPick(FORGE.pairs); return `${girthy ? 'Boss: ' + fPick(['Leader', 'Controller', 'Bruiser', 'Skirmisher'].filter((r) => !p.includes(r))) + ' - ' + fPick(['protected by the defenders', 'fights from the high ground', 'keeps moving between zones', 'has its own goal to finish']) + '\n' : ''}${p[0]} - ${FORGE.roles[p[0]]}\n${p[1]} - ${FORGE.roles[p[1]]}\nCombo: ${p[2]}`; } },
-      { key: 'tactics', label: 'Enemy tactics', tip: 'Stop playing monsters "correctly". Make them move, disrupt and annoy so players react instead of executing a plan.',
-        gen: () => fPickN(FORGE.tactics, girthy ? 3 : 2).map((x) => '• ' + x).join('\n') },
-      { key: 'engagement', label: 'Engagement', tip: 'What makes players lean forward. Pick 1-2 for Lean, 2-3 for Girthy; more than that is noise.',
-        gen: (t) => fPickN(FORGE.engagement, girthy ? 3 : 2).map(([n, , f]) => `${n}: ${f(t)}`).join('\n') },
-      { key: 'map', label: 'Map pressure', tip: 'Standing still and fighting in a line must have a cost. Make sure each kind of character is threatened: archers, melee fighters and spellcasters.',
-        gen: () => `${fPickN(FORGE.pressures, 2).join('.\n')}.\nLane: ${fPick(FORGE.lanes)}.\nVs ranged: ${fLc(fPick(FORGE.threatRanged))}. Vs melee: ${fLc(fPick(FORGE.threatMelee))}. Vs casters: ${fLc(fPick(FORGE.threatCasters))}.` },
-      { key: 'timer', label: girthy ? 'Clock & escalation' : 'Timer & escalation', tip: girthy ? 'A visible clock of 3-6 ticks, tracked openly. Escalation starts around round 2-3 and speeds up after the flip.' : 'Escalation starts in round 2-3. Telegraph it: the players should see what is coming next round.',
-        gen: (t) => girthy
-          ? `Clock: ${fRint(4, 6)} ticks, kept where the players can see it. ${fPick(FORGE.clockAdvance)}.\nWhen it fills: ${this.fillIn(fPick(FORGE.clockFull), t)}.\nEach round from round 2: ${fLc(fPick(t.hazards))}`
-          : `${fPick(FORGE.timers)}.\nFrom round 2: ${fLc(fPick(t.hazards))}` },
-      { key: 'overlay', label: girthy ? 'Overlays' : 'Overlay', tip: 'A scene-wide condition that changes the rules of the whole room. Optional for Lean (0-1), 1-2 for Girthy. The best ones feel inevitable for the location, and players can remove or reduce them.',
-        gen: (t) => {
-          if (!girthy && Math.random() < 0.35) return 'None - keep it simple.';
-          return fPickN(t.overlays, girthy ? 2 : 1).map((k) => { const o = FORGE.overlays[k]; return `${o[0]}: ${o[1]}\nHurts most: ${o[2]}. Fix: ${fLc(o[3])}`; }).join('\n');
-        } },
-      { key: 'interactables', label: girthy ? 'Interactables' : 'Interactable', tip: girthy ? '2-4 interactables that give non-damage dealers a great turn, ideally comboing with each other.' : '0-1 for Lean: one one-shot thing that changes the fight.',
-        gen: (t) => fPickN(t.inter, girthy ? 3 : 1).map(([n, e]) => `${n}: ${e}`).join('\n') },
-      { key: 'choice', label: girthy ? 'Recurring dilemmas' : 'Painful choice', tip: 'Players should argue about a choice, not a rule. Both options must matter.',
-        gen: () => fPickN(FORGE.choices, girthy ? 2 : 1).map(([q, w]) => `${q} ${w}`).join('\n') },
+  val(id) { return this.st.v[this.st.mode + ':' + id]; },
+  setVal(id, x) { this.st.v[this.st.mode + ':' + id] = x; },
+  isMine(id) { return !!this.st.mine[this.st.mode + ':' + id]; },
+  setMine(id, on) { if (on) this.st.mine[this.st.mode + ':' + id] = true; else delete this.st.mine[this.st.mode + ':' + id]; },
+  empty(f) { const x = this.val(f.id); return x === undefined || x === '' || x === null || (Array.isArray(x) && !x.length); },
+  fill(s, extra = {}) {
+    const t = this.themeR();
+    return String(s).replace(/\{(\w+)\}/g, (m, k) => (extra[k] !== undefined ? extra[k] : k === 'spot' ? fPick(t.spots) : k === 'hazard' ? fLc(fPick(t.hazards)).replace(/\.$/, '') : FORGE.fill[k] ? fPick(FORGE.fill[k]) : m));
+  },
+  /** Which option list item was chosen (by label), as an index. */
+  idx(id, list) { const x = this.val(id); return list.findIndex((o) => (Array.isArray(o) ? o[0] : o) === x); },
+  optionsOf(list) { return list.map((o) => (Array.isArray(o) ? o[0] : o)); },
+
+  /* ----- the form: the checklist's sections, in order ----- */
+  schema() {
+    const L = this.st.mode === 'lean', T = () => this.themeR();
+    const prob = (id) => ({ id, type: 'text', label: L ? 'Frame the problem: "You must _____ before _____ or _____"' : 'PRIMARY urgent problem', ph: L ? 'Stop the ritual before round 4 or the demon manifests' : 'Stop the ritual before clock fills or demon manifests', from: ['ptpl', 'rounds'],
+      gen: () => { const i = this.idx('ptpl', FT.problems); const tpl = (FT.problems[i] || fPick(FT.problems))[1]; return this.fill(tpl, { r: this.val('rounds') || (L ? 4 : 6) }); } });
+    const enemy = (id, nId, label, ph, roleIdx, boss = false) => [
+      { id, type: 'text', label, ph, from: ['roles', 'count'], gen: () => this.monsterName(roleIdx(), boss) },
+      { id: nId, type: 'num', label: 'How many', min: 1, max: 12, from: [id], gen: () => (boss ? 1 : Math.max(1, Math.round((+this.st.size || 4) * (roleIdx() === 0 ? 0.75 : 0.5)))) }];
+    const roleAt = (k) => () => { const r = this.val('roles') || []; const i = FT.roles.indexOf(r[k]); return i; };
+    const threat = (id, label, ph, list) => ({ id, type: 'area', label, ph, from: ['tactics'], gen: () => fPick(list) + '.' });
+    const overlayFx = (id, typeId) => ({ id, type: 'area', label: 'Specific mechanical effect', ph: 'Write the exact mechanical rule.', from: [typeId], gen: () => { const k = this.val(typeId) && FT.overlayTypes.find((o) => o[1] === this.val(typeId)); return k ? FORGE.overlays[k[0]][1] : ''; } });
+    const inter = (n) => [{ id: 'iname' + n, type: 'text', label: `Interactable ${n}${n === 4 ? ' (optional)' : ''}`, ph: 'Name/description (e.g., Ritual candles, Control lever)', gen: () => { if (!L && n > 2 && Math.random() < (n === 3 ? 0.4 : 0.75)) return ''; const used = [1, 2, 3, 4].filter((k) => k !== n).map((k) => this.val('iname' + k)); const left = T().inter.filter((x) => !used.includes(x[0])); return (left.length ? fPick(left) : fPick(T().inter))[0]; } },
+      { id: 'ifx' + n, type: 'area', label: 'Effect when used', ph: 'What does it do?', from: ['iname' + n], gen: () => { const it = T().inter.find((x) => x[0] === this.val('iname' + n)); return it ? it[1] : ''; } }];
+    const choice = (n, list) => [
+      { id: 'ctpl' + n, type: 'sel', label: n === 1 ? 'Common choice templates' : 'Second choice template', options: this.optionsOf(list), gen: () => fPick(this.optionsOf(list).filter((o) => o !== this.val('ctpl' + (3 - n)))) },
+      { id: 'choice' + n, type: 'text', label: n === 1 ? (L ? 'Primary choice players will face' : 'Primary recurring choice') : 'Secondary recurring choice', ph: 'e.g., Focus boss vs protect NPC', from: ['ctpl' + n], gen: () => { const i = this.idx('ctpl' + n, list); return FORGE.choices[(list[i] || fPick(list))[1]][0]; } },
+      { id: 'cwhy' + n, type: 'area', label: 'Why both options matter', ph: 'Explain the costs and benefits of each option', from: ['ctpl' + n], gen: () => { const i = this.idx('ctpl' + n, list); return FORGE.choices[(list[i] || fPick(list))[1]][1]; } }];
+    const secList = L ? FT.secLean : FT.secGirthy;
+    const sec = [
+      { id: 'stpl', type: 'sel', label: L ? 'Common secondary objective templates' : 'Common secondary objective templates for Girthy', options: this.optionsOf(secList), gen: () => (L && Math.random() < 0.15 ? '' : fPick(this.optionsOf(secList))) },
+      { id: 'sec', type: 'text', label: L ? 'Secondary objective (optional but recommended)' : 'Secondary objective', ph: 'e.g., Prevent the ledger from being destroyed before round 4', from: ['stpl'], gen: () => { const s = secList[this.idx('stpl', secList)]; return s ? this.fill(s[1], { r: (this.val('rounds') || 5) - 1 }) : ''; } },
+      { id: 'stension', type: 'area', label: L ? 'The tension it creates' : 'Why it competes with the primary', ph: 'e.g., One player must leave combat to secure the ledger', from: ['stpl'], gen: () => { const s = secList[this.idx('stpl', secList)]; return s ? s[2] : ''; } },
+      { id: 'signore', type: 'area', label: 'Consequence of ignoring it', ph: 'e.g., The ledger burns, and the evidence is lost', from: ['stpl'], gen: () => { const s = secList[this.idx('stpl', secList)]; return s ? this.fill(s[3], { r: this.val('rounds') || 5 }) : ''; } },
+      ...(L ? [] : [{ id: 'sesc', type: 'sel', label: 'Does it escalate through the encounter?', options: FT.secEsc, gen: () => fPick(FT.secEsc) }]),
     ];
-    if (girthy) S.push(
-      { key: 'flip', label: 'Act II flip', tip: 'Halfway through, something changes everything. Telegraph it a round ahead so it feels earned, not random.',
-        gen: (t) => { const w = fPick(FORGE.flipWhen); return `When: ${w[0].replace('{n}', fRint(3, 4))}, telegraphed a round ahead.\nWhat changes: ${fPickN(FORGE.flipWhat, 2).map((x) => fLc(this.fillIn(x, t))).join('; ')}.`; } },
-      { key: 'boss', label: 'Boss tools', tip: 'Use legendary actions to move and disrupt, not just to deal damage. Lair actions on initiative 20 come from the room itself.',
-        gen: (t) => `Legendary actions: ${fPickN(FORGE.legendary, 3).map(fLc).join('; ')}.\nLair action (initiative 20): ${fLc(fPick(t.hazards))}` },
-      { key: 'mechanics', label: 'Spicy mechanic', tip: 'One layered mechanic for Girthy fights only. Too complex for Lean.',
-        gen: () => fPick(FORGE.spicy) + '.' },
-      { key: 'temptation', label: 'Temptation & hidden dangers', tip: 'A tempting option in plain sight with a cost, and hidden dangers that are hinted at before they are revealed.',
-        gen: (t) => { const tm = fPick(t.temptation); return `Temptation: ${tm[0]} Cost: ${fLc(tm[1])}\n${t.hidden.map(([d, w, h]) => `Hidden: ${d} - reveals when ${w}. Hint: ${fLc(h)}`).join('\n')}`; } },
-      { key: 'meter', label: 'Meter', tip: 'A visible meter the players can watch fill. Optionally a secret one only you track.',
-        gen: () => { const m = fPick(FORGE.meters); return `${m[0]} (${fRint(4, 6)} segments, visible): fills ${m[1]}. When full: ${m[2]}.`; } },
-    );
+    const location = [
+      { id: 'premise', type: 'area', label: 'Why does this encounter matter beyond this room?', ph: 'e.g., These are the same cultists who kidnapped Mira\'s sister', gen: () => fPick(['These are the people who burned the caravan earlier in the campaign.', 'One enemy wears a ring belonging to a PC\'s missing relative.', 'The enemies carry orders signed by the main villain.', 'The place is where a PC\'s mentor was last seen.', 'Winning here gives the party the key to the villain\'s stronghold.']) },
+      { id: 'premisebox', type: 'multi', label: 'Encounter Premise', options: L ? FT.premiseLean : FT.premiseGirthy, pick: [1, 2] },
+      { id: 'loc', type: 'area', label: 'Describe the location in one vivid sentence', ph: 'e.g., A collapsed aqueduct with three levels of crumbling stonework and pools of stagnant water below', from: ['@setting'], gen: () => `${fPick(T().sentence)} ${fPick(T().features)}.` },
+      { id: 'locchk', type: 'ticks', label: 'The location', options: L ? ['Every important area reachable in 2 moves (60 ft) or less', 'Location reflects the ecology or nature of the foes', 'Location has at least one feature players will immediately notice and want to use'] : ['Core area reachable in 2 moves - outer areas worth fighting to reach', 'Location reflects the ecology or nature of the boss and their forces', 'Location has distinct zones that will be relevant at different points', 'One immediately visible feature invites creative use'] },
+      { id: 'engage', type: 'multi', label: L ? 'Engagement (pick 1-2)' : 'Engagement Layer (pick 2-3)', options: L ? FT.engageLean : FT.engageGirthy, pick: L ? [1, 2] : [2, 3] },
+      { id: 'engdetail', type: 'area', label: 'How the engagement shows up', ph: 'e.g., Barrel of lamp oil 10 ft from the troll - visible, labelled, with a torch nearby', from: ['engage', '@setting'],
+        gen: () => { const opts = L ? FT.engageLean : FT.engageGirthy; return (this.val('engage') || []).map((o) => { const i = opts.indexOf(o); const g = FORGE.engagement[i]; return g ? `${g[0]}: ${g[2](T())}` : ''; }).filter(Boolean).join('\n'); } },
+      { id: 'formation', type: 'ticks', label: 'Enemy starting position', options: L ? ['Enemies positioned with depth - not all at the entrance', 'Enemy formation creates an immediate tactical decision', 'At least one enemy will reveal themselves after combat begins'] : ['Enemies distributed across the space - boss is not at the entrance', 'Enemy starting positions reflect their roles', 'At least one enemy or threat reveals after the first round', 'Secondary objective is positioned separately from the boss'] },
+    ];
+    const map = (press, lanes) => [
+      { id: 'static', type: 'ticks', label: '⚠️ Mandatory check', options: [L ? 'Standing still and fighting in a line HAS A COST' : 'Standing still and fighting in a line has SEVERE COST'] },
+      { id: 'lanes', type: 'sel', label: L ? 'Movement lanes' : 'Map lanes/structure', options: lanes, gen: () => fPick(lanes) },
+      ...(L ? [] : [{ id: 'dist', type: 'num', label: 'Distance between key areas (in feet)', min: 30, max: 120, gen: () => fPick([40, 50, 60, 70, 80]) }]),
+      { id: 'press', type: 'multi', label: 'Position pressures', options: press, pick: L ? [2, 2] : [3, 3] },
+      threat('tranged', 'How will you threaten DISTANCE FIGHTERS (archers, ranged casters)?', 'e.g., 2 enemies Dash past the tank to attack the archer', FORGE.threatRanged),
+      threat('tmelee', 'What forces MELEE FIGHTERS to move or choose targets?', 'e.g., Enemies split - 2 attack the wizard, 2 the fighter', FORGE.threatMelee),
+      threat('tcaster', 'How will you disrupt SPELLCASTERS?', 'e.g., Enemy caster uses Hold Person on the PC caster', FORGE.threatCasters),
+    ];
+    const S = [];
+    if (L) {
+      S.push({ title: '1. Urgent Problem', tip: 'One clear job to finish in 3-5 rounds. If players can stand still and use their best attack repeatedly, you\'ve failed.', fields: [
+        { id: 'ptpl', type: 'sel', label: 'Quick examples to check against', options: this.optionsOf(FT.problems), gen: () => fPick(this.optionsOf(FT.problems)) },
+        { id: 'rounds', type: 'num', label: 'Expected round count', min: 3, max: 5, gen: () => fRint(3, 5) }, prob('problem')] });
+      S.push({ title: '2. Secondary Objective', tip: 'A genuine choice, not extra work: achievable by ONE player taking ONE action, otherwise it\'s a Girthy encounter.', fields: sec });
+      S.push({ title: '3. Opposition (1-2 enemy types)', tip: 'Rule of two: pick two roles from opposite ends of the spectrum. The contrast creates decisions without complexity.', fields: [
+        { id: 'count', type: 'sel', label: 'How many enemy types?', options: ['1 type (simplest)', '2 types (allows synergy)'], gen: () => (Math.random() < 0.75 ? '2 types (allows synergy)' : '1 type (simplest)') },
+        { id: 'roles', type: 'multi', label: 'Enemy roles', options: FT.roles, from: ['count'], gen: () => this.rolePick(/^2/.test(this.val('count') || '2') ? 2 : 1) },
+        ...enemy('e1', 'e1n', 'Enemy type 1', 'e.g., Cultist Guards, Goblin Archers', roleAt(0)),
+        ...enemy('e2', 'e2n', 'Enemy type 2 (if using)', 'e.g., Cult Leader, Bugbear Bruiser', roleAt(1)).map((f) => ({ ...f, skip: () => /^1/.test(this.val('count') || '') })),
+        { id: 'combo', type: 'area', label: 'Complementary abilities (if using 2 types)', ph: 'Describe how these enemies complement each other', from: ['roles'], gen: () => this.comboText() },
+        { id: 'tactics', type: 'multi', label: 'Intelligent enemy tactics', options: FT.tacticsLean, pick: [2, 3] }] });
+      S.push({ title: '4. Location & Engagement', tip: 'Fiction first, mechanics second: write the vivid description, then the details grow out of it. Pick 1-2 engagement types; more becomes noise.', fields: location });
+      S.push({ title: '5. Map Pressure & Positioning', tip: 'If players can stand in one spot and attack until enemies die, you\'ve failed. The map must punish static play.', fields: map(FT.pressLean, FT.lanesLean) });
+      S.push({ title: '6. Timing & Escalation', tip: 'Escalation starts in round 2-3. Telegraph what is coming next round.', fields: [
+        { id: 'timer', type: 'sel', label: 'Timer type', options: ['Implicit (environmental degradation, mounting threat)', 'Visible countdown (X rounds until consequence)'], gen: () => fPick(['Implicit (environmental degradation, mounting threat)', 'Visible countdown (X rounds until consequence)']) },
+        { id: 'esc', type: 'multi', label: 'Escalation (starts round 2-3)', options: FT.escLean, pick: [1, 2] },
+        { id: 'escdesc', type: 'area', label: 'Describe your escalation', ph: 'e.g., Starting round 3, water rises 5 ft per round', from: ['esc', '@setting'], gen: () => `From round ${fRint(2, 3)}: ${fLc(fPick(T().hazards))}` },
+        { id: 'enrage', type: 'text', label: 'Soft enrage mechanic (if any)', ph: 'e.g., +1d4 fire damage to all creatures per round starting round 3', gen: () => (Math.random() < 0.5 ? '' : fPick(['From round 3, every creature takes 1d4 damage of the scene\'s type at the start of its turn.', 'Enemies gain +1 to hit each round from round 3.', 'From round 4, the hazard covers twice the area.'])) }] });
+      S.push({ title: '7. Overlays & Conditions (0-1)', tip: 'A scene-wide condition that changes the rules of the whole room. The best overlays feel inevitable for the location. None is completely valid.', fields: [
+        { id: 'ouse', type: 'sel', label: 'Using a persistent overlay?', options: ['No overlay (simplest - completely valid)', '1 overlay'], gen: () => (Math.random() < 0.6 ? '1 overlay' : 'No overlay (simplest - completely valid)') },
+        { id: 'otype', type: 'sel', label: 'Overlay category', options: FT.overlayTypes.map((o) => o[1]), from: ['ouse', '@setting'], skip: () => /^No/.test(this.val('ouse') || ''), gen: () => this.overlayPick() },
+        { ...overlayFx('ofx', 'otype'), skip: () => /^No/.test(this.val('ouse') || '') },
+        { id: 'oaff', type: 'sel', label: 'Who does this hurt most?', options: FT.affects, from: ['otype'], skip: () => /^No/.test(this.val('ouse') || ''), gen: () => { const k = FT.overlayTypes.find((o) => o[1] === this.val('otype')); return k ? FT.affects[FT.affectOf[k[0]]] : fPick(FT.affects); } },
+        { id: 'ofix', type: 'text', label: 'How can it be removed or mitigated?', ph: 'e.g., Destroying the cursed idol (AC 12, 20 HP) removes the healing penalty', from: ['otype'], skip: () => /^No/.test(this.val('ouse') || ''), gen: () => { const k = FT.overlayTypes.find((o) => o[1] === this.val('otype')); return k ? FORGE.overlays[k[0]][3] : ''; } }] });
+      S.push({ title: '8. Video Game Mechanics (CORE only)', tip: 'CORE mechanics are simple and intuitive. Spicy ones (phases, waves, meters) are for Girthy.', fields: [
+        { id: 'core', type: 'multi', label: 'CORE mechanics for Lean', options: FT.core, pick: [1, 2] },
+        { id: 'icount', type: 'sel', label: 'Interactables (0-1 for Lean)', options: ['None', '1 one-shot interactable'], gen: () => (Math.random() < 0.8 ? '1 one-shot interactable' : 'None') },
+        ...inter(1).map((f) => ({ ...f, label: f.id === 'iname1' ? 'Interactable description (if using)' : f.label, skip: () => /^None/.test(this.val('icount') || '') })),
+        { id: 'irech', type: 'bool', label: 'Recharges or can be used more than once', p: 0.25, skip: () => /^None/.test(this.val('icount') || '') }] });
+      S.push({ title: '9. Painful Choices', tip: 'Players should argue about a choice, not a rule. Both options must matter.', fields: choice(1, FT.choicesLean) });
+      S.push({ title: '10. Design Check (MANDATORY)', tip: 'If any answer is "no", simplify and redesign.', fields: [{ id: 'dcheck', type: 'ticks', label: 'All must be YES to proceed', options: FT.checksLean }] });
+      S.push({ title: '11. Final Verification', tip: '', fields: [{ id: 'final', type: 'ticks', label: '', options: FT.finalLean }] });
+    } else {
+      S.push({ title: '1. Core Concept & Objectives', tip: 'PRIMARY objective plus SECONDARY tension over 5-8 rounds, with an Act II flip at the midpoint that changes everything.', fields: [
+        { id: 'ptpl', type: 'sel', label: 'Problem template', options: this.optionsOf(FT.problems), gen: () => fPick(this.optionsOf(FT.problems)) },
+        { id: 'rounds', type: 'num', label: 'Expected round count', min: 5, max: 8, gen: () => fRint(5, 8) }, prob('problem'),
+        { id: 'fliptime', type: 'sel', label: 'Act II flip timing', options: FT.flipTiming, gen: () => fPick(FT.flipTiming) },
+        { id: 'flipval', type: 'text', label: 'Flip trigger value', ph: 'e.g., Round 4, or 50% HP, or clock reaches 4/5, or ritual candle destroyed', from: ['fliptime', 'rounds'], gen: () => { const i = FT.flipTiming.indexOf(this.val('fliptime')); const r = Math.max(3, Math.round((+this.val('rounds') || 6) / 2)); return [`Round ${r}`, 'Boss at 50% hit points', 'Clock reaches 4 ticks', `The party ${fPick(['destroys the first anchor', 'frees the captive', 'reaches ' + fPick(T().spots)])}`][i < 0 ? 0 : i]; } },
+        { id: 'fliptel', type: 'num', label: 'Telegraphed how many rounds ahead?', min: 1, max: 2, gen: () => 1 }] });
+      S.push({ title: '2. Secondary Objective', tip: 'Mandatory for Girthy: the second cue running after the flip. Solving one should not automatically resolve the other.', fields: sec });
+      S.push({ title: '3. Opposition (Boss + 2-3 types)', tip: 'Each enemy type should have a clear role. The boss should have a role too, ideally protected by a role it is vulnerable to losing.', fields: [
+        { id: 'roles', type: 'multi', label: 'Enemy roles', options: FT.roles, gen: () => this.rolePick(3) },
+        { id: 'boss', type: 'text', label: 'Boss creature', ph: 'Main threat name/type', gen: () => this.monsterName(FT.roles.indexOf((this.val('roles') || [])[0]), true) },
+        { id: 'btools', type: 'multi', label: 'Boss tools', options: FT.bossTools, pick: [2, 3] },
+        { id: 'bdesc', type: 'area', label: 'Describe boss legendary/lair actions', ph: 'e.g., Legendary: move without provoking OAs. Lair (init 20): a pillar crumbles', from: ['btools', '@setting'], gen: () => { const b = this.val('btools') || []; const out = []; if (b.some((x) => /Legendary/.test(x))) out.push('Legendary: ' + fPickN(FORGE.legendary, 3).map(fLc).join('; ') + '.'); if (b.some((x) => /Lair/.test(x))) out.push('Lair (initiative 20): ' + fLc(fPick(T().hazards))); if (b.some((x) => /secondary/.test(x))) out.push('The boss is also trying to reach ' + fPick(T().spots) + '.'); return out.join('\n'); } },
+        { id: 'count', type: 'sel', label: 'Number of minion types', options: ['1 type', '2 types'], gen: () => (Math.random() < 0.7 ? '2 types' : '1 type') },
+        ...enemy('e1', 'e1n', 'Minion type 1', 'Name/role (e.g., Cult Enforcers - blockers)', roleAt(1)),
+        ...enemy('e2', 'e2n', 'Minion type 2 (if using)', 'Name/role (e.g., Cult Casters - controllers)', roleAt(2)).map((f) => ({ ...f, skip: () => /^1/.test(this.val('count') || '') })),
+        { id: 'combos', type: 'multi', label: 'Complementary abilities', options: FT.combos, pick: [1, 2] },
+        { id: 'combo', type: 'area', label: 'Describe the most disruptive combo', ph: 'e.g., Cultist casts Web on the front line, then the mage holds the trapped wizard', from: ['roles'], gen: () => this.comboText() },
+        { id: 'tactics', type: 'multi', label: 'Intelligent enemy tactics', options: FT.tacticsGirthy, pick: [3, 4] }] });
+      S.push({ title: '4. Location & Engagement', tip: 'A Girthy location needs to sustain 5-8 rounds of evolving play: distinct zones, a feature that invites creative use. Pick 2-3 engagement types.', fields: location });
+      S.push({ title: '5. Map Pressure & Positioning', tip: 'Standing still has a SEVERE cost. Everything should not be reachable in one Dash.', fields: map(FT.pressGirthy, FT.lanesGirthy) });
+      S.push({ title: '6. Timers & Clocks', tip: 'A visible clock, tracked openly. It can speed up after the flip.', fields: [
+        { id: 'ctype', type: 'sel', label: 'Visible clock type', options: FT.clockType, gen: () => fPick(FT.clockType) },
+        { id: 'clen', type: 'sel', label: 'Clock length', options: ['3 ticks', '4 ticks', '5 ticks', '6 ticks'], gen: () => fPick(['4 ticks', '5 ticks', '6 ticks']) },
+        { id: 'cadv', type: 'text', label: 'What advances the clock?', ph: 'e.g., Each round on initiative 20, the ritual progresses one step', from: ['ctype'], gen: () => [fPick(['Each round on initiative 20', 'At the top of every round']), `When anyone reaches ${fPick(T().spots)}`, fPick(['Each time the ritual or device is used', 'Each time a creature drops to 0 hit points', 'Each failed save against the overlay'])][Math.max(0, FT.clockType.indexOf(this.val('ctype')))] + '.' },
+        { id: 'cfull', type: 'text', label: 'What happens when clock fills?', ph: 'e.g., Demon manifests, bridge collapses, boss reaches full power', gen: () => this.fill(fPick(FORGE.clockFull)).replace(/^./, (c) => c.toUpperCase()) + '.' },
+        { id: 'cvis', type: 'bool', label: 'Clock is VISIBLE to players (track openly)', p: 0.85 },
+        { id: 'chidden', type: 'text', label: 'Hidden/conditional clock (optional)', ph: 'e.g., Reinforcements arrive in 5 rounds if the alarm was triggered', gen: () => (Math.random() < 0.5 ? '' : fPick(['Reinforcements arrive in 4 rounds if the alarm was raised.', 'The floor gives way after 5 rounds of heavy fighting.', 'The boss flees when the clock is one tick from full.'])) },
+        { id: 'cfast', type: 'bool', label: 'Clock speeds up after Act II flip', p: 0.5 }] });
+      S.push({ title: '7. Escalation & Act II Flip', tip: 'The flip is the moment everything changes. Telegraph it so it feels earned, not random.', fields: [
+        { id: 'escstart', type: 'num', label: 'Escalation starts at round', min: 2, max: 3, gen: () => fRint(2, 3) },
+        { id: 'esc', type: 'multi', label: 'What worsens each round', options: FT.escGirthy, pick: [1, 2] },
+        { id: 'enrage', type: 'text', label: 'Soft enrage mechanic (if any)', ph: 'e.g., +1d6 fire damage to all creatures per round starting round 3', gen: () => (Math.random() < 0.4 ? '' : fPick(['From round 4, every creature takes 1d6 damage of the scene\'s type at the start of its turn.', 'The boss gains +2 to hit and damage each round after the flip.', 'Each round after the flip, the safe area shrinks by 10 ft.'])) },
+        { id: 'esctel', type: 'area', label: 'How is escalation telegraphed?', ph: 'e.g., Cracks appear in the floor before it collapses', gen: () => fPick(['Cracks spread across the floor a round before it gives way.', 'A low rumble and falling dust the round before.', 'The light flickers and dims a round early.', 'The enemies glance toward it and back away.', 'The boss roars and the ground answers.', 'A sound builds every round - everyone can hear it getting closer.']) },
+        { id: 'flipchg', type: 'multi', label: 'What changes at flip (check all that apply)', options: FT.flipChanges, pick: [2, 2] },
+        { id: 'flipwhat', type: 'area', label: 'What changes at flip?', ph: 'Describe what dramatically changes - or a MODE FLIP', from: ['flipchg', '@setting'], gen: () => { const c = this.val('flipchg') || []; const parts = c.map((x) => { if (/^Map/.test(x)) return fLc(fPick(T().hazards)); if (/^Boss/.test(x)) return 'the boss drops all restraint: new attacks, faster movement'; if (/^Objective/.test(x)) return 'a new goal appears and the stakes rise'; if (/^Overlay/.test(x)) return 'the overlay doubles in strength'; if (/^New hazard/.test(x)) return fLc(fPick(T().hazards)); return 'one or two minor enemies arrive each round'; }); return parts.length ? parts.map((p) => '• ' + p.replace(/^./, (ch) => ch.toUpperCase())).join('\n') : ''; } }] });
+      S.push({ title: '8. Overlays & Conditions (1-2)', tip: 'Overlays affect the ENTIRE battlefield. Players should be able to remove or reduce them, and they can intensify at the flip.', fields: [
+        { id: 'ocount', type: 'sel', label: 'Number of persistent overlays', options: ['1 overlay', '2 overlays'], gen: () => (Math.random() < 0.6 ? '1 overlay' : '2 overlays') },
+        { id: 'otype', type: 'sel', label: 'Overlay 1 type', options: FT.overlayTypes.map((o) => o[1]), from: ['@setting'], gen: () => this.overlayPick() }, overlayFx('ofx', 'otype'),
+        { id: 'otype2', type: 'sel', label: 'Overlay 2 type (if using)', options: FT.overlayTypes.map((o) => o[1]), from: ['ocount', '@setting'], skip: () => /^1/.test(this.val('ocount') || ''), gen: () => this.overlayPick(this.val('otype')) },
+        { ...overlayFx('ofx2', 'otype2'), label: 'Overlay 2 mechanical effect', skip: () => /^1/.test(this.val('ocount') || '') },
+        { id: 'ochk', type: 'multi', label: 'Overlay rules', options: ['Overlays affect ENTIRE battlefield, not just one zone', 'Players can remove or mitigate overlays through actions', 'Overlays intensify at Act II flip'], pick: [2, 3] }] });
+      S.push({ title: '9. Video Game Mechanics (CORE + SPICY)', tip: 'Pick a couple of CORE mechanics and one SPICY one. More than that and it stops being runnable.', fields: [
+        { id: 'core', type: 'multi', label: 'CORE mechanics', options: FT.core, pick: [1, 2] },
+        { id: 'spicy', type: 'multi', label: 'SPICY mechanics (Girthy only)', options: FT.spicy, pick: [1, 1] }] });
+      S.push({ title: '10. Interactables (2-4 for Girthy)', tip: 'Interactables give non-damage dealers valuable turns, and are best when they combo.', fields: [
+        ...inter(1), { id: 'irech', type: 'bool', label: 'Recharges or can be used multiple times', p: 0.3 }, ...inter(2), ...inter(3), ...inter(4),
+        { id: 'ichk', type: 'multi', label: 'Interactable design', options: ['Interactables can combo together for greater effect', 'Interactables give non-damage dealers valuable turns'], pick: [1, 2] },
+        { id: 'icombo', type: 'area', label: 'Describe any combos or phase-bound restrictions', ph: 'e.g., Lever A + Lever B together opens the escape route', from: ['iname1', 'iname2'], gen: () => (this.val('iname1') && this.val('iname2') ? `${this.val('iname1')} and ${fLc(this.val('iname2'))} together: ${fPick(['the effects stack on the same area', 'the second only works after the first has been used', 'together they open a new route across the map', 'used in the same round, they stun the boss until its next turn'])}.` : '') }] });
+      S.push({ title: '11. Painful Choices (Recurring Dilemmas)', tip: 'Recurring dilemmas players face most rounds. They work best when they line up with the characters\' values.', fields: [...choice(1, FT.choicesGirthy), ...choice(2, FT.choicesGirthy)] });
+      S.push({ title: '12. Temptation & Hidden Dangers', tip: 'A tempting option in plain sight with a cost, and hidden dangers that are hinted at before they are revealed.', fields: [
+        { id: 'tpow', type: 'text', label: 'Temptation: powerful option available', ph: 'e.g., Corrupted weapon dealing an extra 2d6', from: ['@setting'], gen: () => fPick(T().temptation)[0] },
+        { id: 'tcost', type: 'text', label: 'Cost or consequence', ph: 'e.g., 1d6 psychic damage per use', from: ['tpow'], gen: () => { const t = T().temptation.find((x) => x[0] === this.val('tpow')); return t ? t[1] : ''; } },
+        { id: 'tfront', type: 'bool', label: 'Temptation present from start (not hidden)', p: 0.8 },
+        ...[1, 2].flatMap((n) => [
+          { id: 'hd' + n, type: 'text', label: `Hidden danger ${n}`, ph: 'What\'s hidden?', from: ['@setting'], gen: () => (T().hidden[n - 1] || fPick(T().hidden))[0] },
+          { id: 'hdw' + n, type: 'text', label: 'Reveals when...', ph: 'Trigger condition', from: ['hd' + n], gen: () => { const h = T().hidden.find((x) => x[0] === this.val('hd' + n)); return h ? h[1] : ''; } },
+          { id: 'hdh' + n, type: 'text', label: 'Hint/telegraph before reveal', ph: 'Subtle clue', from: ['hd' + n], gen: () => { const h = T().hidden.find((x) => x[0] === this.val('hd' + n)); return h ? h[2] : ''; } }]),
+        { id: 'hdshift', type: 'bool', label: 'At least one reveal shifts strategy or costs', p: 0.9 }] });
+      S.push({ title: '13. Meters & Tracking', tip: 'A visible meter the players can watch fill, and optionally a secret one only you track.', fields: [
+        { id: 'mname', type: 'text', label: 'Visible meter name', ph: 'e.g., Corruption, Ritual Progress, Structural Integrity', gen: () => fPick(FORGE.meters)[0] },
+        { id: 'mmax', type: 'num', label: 'Meter maximum (how many segments)', min: 3, max: 8, gen: () => fRint(4, 6) },
+        { id: 'mfill', type: 'text', label: 'What fills the meter?', ph: 'e.g., Each round, each failed save', from: ['mname'], gen: () => { const m = FORGE.meters.find((x) => x[0] === this.val('mname')); return m ? m[1].replace(/^./, (c) => c.toUpperCase()) + '.' : ''; } },
+        { id: 'mfull', type: 'text', label: 'What happens when meter fills?', ph: 'e.g., Boss enters phase 3, room floods', from: ['mname'], gen: () => { const m = FORGE.meters.find((x) => x[0] === this.val('mname')); return m ? m[2].replace(/^./, (c) => c.toUpperCase()) + '.' : ''; } },
+        { id: 'mvis', type: 'bool', label: 'Meter is VISIBLE to players (track openly)', p: 0.85 },
+        { id: 'msecret', type: 'text', label: 'Secret track (if any)', ph: 'e.g., Boss rage counter (hidden)', gen: () => (Math.random() < 0.5 ? '' : fPick(['Boss rage', 'Reinforcement timer', 'Structural damage'])) },
+        { id: 'msecfill', type: 'text', label: 'What triggers/fills secret track?', ph: 'e.g., Each critical hit on the boss', from: ['msecret'], gen: () => (this.val('msecret') ? fPick(['Each critical hit on the boss.', 'Each round that passes.', 'Each heavy object broken.']) : '') }] });
+      S.push({ title: '14. Design Check (MANDATORY)', tip: 'Girthy should be complex but not overwhelming. Two cues in parallel, not five.', fields: [{ id: 'dcheck', type: 'ticks', label: 'All must be YES to proceed', options: FT.checksGirthy }] });
+      S.push({ title: '15. Final Verification', tip: '', fields: [{ id: 'final', type: 'ticks', label: '', options: FT.finalGirthy }] });
+    }
     return S;
   },
-  rollTheme() {
-    if (this.st.themePick) this.st.themeId = this.st.themePick;
-    else if (!this.st.locks.location) this.st.themeId = fPick(FORGE.themes).id;
+  fields() { return this.schema().flatMap((s) => s.fields); },
+  field(id) { return this.fields().find((f) => f.id === id); },
+
+  /* ----- dice ----- */
+  rolePick(n) {
+    if (n === 1) return [fPick(FT.roles)];
+    const p = fPick(FORGE.pairs), roles = p.slice(0, 2).map((r) => FT.roles.find((x) => x.startsWith(r)));
+    if (n > 2) roles.unshift(FT.roles.find((x) => x.startsWith(fPick(['Leader', 'Controller', 'Bruiser', 'Skirmisher'].filter((r) => !p.includes(r))))));
+    return roles;
   },
-  rollAll() {
-    this.rollTheme();
-    const t = this.theme();
-    for (const s of this.slots()) if (!this.st.locks[s.key]) this.st.slots[s.key] = s.gen(t);
-    if (!this.st.locks.opposition) this.suggestMons();
-    this.st.checks = {};
-    if (!this.st.locks.name) this.st.name = this.autoName();
+  comboText() {
+    const r = (this.val('roles') || []).map((x) => x.split(' ')[0]);
+    const pair = FORGE.pairs.find((p) => r.includes(p[0]) && r.includes(p[1]));
+    return pair ? pair[2] : r.length > 1 ? `The ${r[0].toLowerCase()} sets up targets for the ${r[1].toLowerCase()}.` : '';
+  },
+  overlayPick(not) {
+    const t = this.themeR(), keys = t.overlays.filter((k) => FT.overlayTypes.find((o) => o[0] === k)[1] !== not);
+    const k = fPick(keys.length ? keys : ['visibility']);
+    return FT.overlayTypes.find((o) => o[0] === k)[1];
+  },
+  monsterName(roleIdx, boss) {
+    const pool = this.monsterPool(), L = +this.st.level || 5, role = FT.roles[roleIdx] ? FT.roles[roleIdx].split(' ')[0] : null;
+    const used = ['boss', 'e1', 'e2'].map((k) => this.val(k));
+    const band = boss ? [L, L + 3] : [Math.max(0.125, L / 8), Math.max(0.5, L / 2)];
+    const inBand = pool.filter((e) => { const c = crNum(e.fields.CR); return c >= band[0] && c <= band[1] && !used.includes(e.name); });
+    const fit = role ? inBand.filter((e) => this.roleOf(e) === role) : inBand;
+    const m = fit.length ? fPick(fit) : inBand.length ? fPick(inBand) : null;
+    if (m) return m.name;
+    const foes = this.themeR().foes.split(/,\s*/);
+    return `${fPick(foes).replace(/^an? /, '').replace(/^./, (c) => c.toUpperCase())}${role ? ' (' + role.toLowerCase() + ')' : ''}`;
+  },
+  rollField(f) {
+    if (f.type === 'ticks') return;
+    let x;
+    if (f.gen) x = f.gen();
+    else if (f.type === 'multi') x = fPickN(f.options, fRint(f.pick[0], f.pick[1]));
+    else if (f.type === 'sel') x = fPick(f.options);
+    else if (f.type === 'num') x = fRint(f.min, f.max);
+    else if (f.type === 'bool') x = Math.random() < (f.p ?? 0.5);
+    this.setVal(f.id, x);
+    this.setMine(f.id, false);
+  },
+  /** Fill what's empty (or reroll everything that isn't yours), in form order so later text follows earlier picks. */
+  rollMany(scope, { all = false } = {}) {
+    this.themeR();
+    for (const f of this.fields()) {
+      if (scope && !scope.includes(f.id)) continue;
+      if (f.type === 'ticks' || this.isMine(f.id)) continue;
+      if (f.skip && f.skip()) { if (!this.isMine(f.id)) this.setVal(f.id, f.type === 'multi' ? [] : ''); continue; }
+      if (all || this.empty(f)) { this.rollField(f); this.cascade(f.id); }
+    }
+    if (!this.st.name || !this.isMine('name')) this.st.name = this.autoName();
     this.save(); this.render();
   },
-  roll(key) {
-    if (key === 'location' && !this.st.themePick) this.st.themeId = fPick(FORGE.themes).id;
-    const s = this.slots().find((x) => x.key === key);
-    if (s) this.st.slots[key] = s.gen(this.theme());
-    if (key === 'opposition') this.suggestMons();
-    if (!this.st.locks.name) this.st.name = this.autoName();
-    this.save(); this.render();
+  /** After a pick changes, redraft the text that depends on it (unless you wrote that text yourself). */
+  cascade(id) {
+    const out = new Set([id]), todo = [id];
+    while (todo.length) {
+      const k = todo.shift();
+      for (const f of this.fields()) if (f.from && f.from.includes(k) && !out.has(f.id)) { out.add(f.id); todo.push(f.id); }
+    }
+    out.delete(id);
+    for (const f of this.fields()) {
+      if (!out.has(f.id) || this.isMine(f.id) || f.type === 'ticks') continue;
+      if (f.skip && f.skip()) { this.setVal(f.id, f.type === 'multi' ? [] : ''); continue; }
+      this.rollField(f);
+    }
   },
   autoName() {
-    const p = String(this.st.slots.problem || '').split('\n')[0].replace(/\s+(before|while|or)\b.*$/i, '').replace(/[.]$/, '');
-    return `${this.theme().name}: ${p || 'encounter'}`;
+    const p = String(this.val('problem') || '').replace(/\s+(before|while|or)\b.*$/i, '').replace(/[.]$/, '');
+    const t = this.theme();
+    return [t ? t.name : '', p].filter(Boolean).join(': ') || 'New encounter';
   },
 
-  /* ----- monsters from your library ----- */
+  /* ----- monsters (shared with the suggestions) ----- */
   roleOf(e) {
     const txt = entryPlain(e).toLowerCase(), ac = parseInt(e.fields.AC, 10) || 12, spd = String(e.fields.Speed || '');
     const sc = { Bruiser: 1, Artillery: 0, Controller: 0, Defender: 0, Skirmisher: 0, Leader: 0 };
-    if (/ranged (weapon )?attack|range \d+\/\d+|longbow|shortbow|crossbow|ray\b/.test(txt)) sc.Artillery += 2;
+    if (/ranged (weapon )?attack|range \d+\/\d+|longbow|shortbow|crossbow|\bray\b/.test(txt)) sc.Artillery += 2;
     if (/restrained|grappled|frightened|charmed|paralyzed|stunned|incapacitated|knocked prone|spellcasting/.test(txt)) sc.Controller += 2;
     if (ac >= 17 || /\bparry\b|protect|shield/.test(txt)) sc.Defender += 2;
-    if (/fly \d|(\d{2}) ft/.test(spd) && (parseInt((spd.match(/\d+/) || [30])[0], 10) >= 40 || /fly/.test(spd))) sc.Skirmisher += 1;
-    if (/nimble escape|cunning action|disengage|flyby|hit and run/.test(txt)) sc.Skirmisher += 2;
+    if (/fly/.test(spd) || parseInt((spd.match(/\d+/) || [30])[0], 10) >= 40) sc.Skirmisher += 1;
+    if (/nimble escape|cunning action|disengage|flyby/.test(txt)) sc.Skirmisher += 2;
     if (/leadership|allies within|ally within|command|rally/.test(txt)) sc.Leader += 2;
     if (/multiattack/.test(txt) && ac <= 14) sc.Bruiser += 1;
     return Object.entries(sc).sort((a, b) => b[1] - a[1])[0][0];
   },
-  monsterPool() {
-    return [...App.entries.values()].filter((e) => e.type === 'monster' && !isMonGroup(e) && e.fields.CR);
-  },
-  rolesWanted() {
-    const txt = String(this.st.slots.opposition || '');
-    const roles = Object.keys(FORGE.roles).map((r) => [r, txt.indexOf(r)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]).map(([r]) => r);
-    const boss = /^Boss:\s*(\w+)/m.exec(txt);
-    return { roles: roles.filter((r) => !boss || txt.indexOf(r) !== txt.indexOf(boss[1]) || roles.length <= 2), boss: boss ? boss[1] : null };
-  },
-  suggestMons() {
-    const pool = this.monsterPool(), L = +this.st.level || 5, N = +this.st.size || 4;
-    const { roles, boss } = this.rolesWanted();
-    const out = [];
-    const band = (lo, hi) => pool.filter((e) => { const c = crNum(e.fields.CR); return c >= lo && c <= hi; });
-    const choose = (list, role, avoid) => { const fit = list.filter((e) => this.roleOf(e) === role && !avoid.has(e.id)); return fit.length ? fPick(fit) : list.filter((e) => !avoid.has(e.id)).length ? fPick(list.filter((e) => !avoid.has(e.id))) : null; };
-    const used = new Set();
-    if (this.st.mode === 'girthy') {
-      const b = choose(band(L, L + 3), boss || 'Leader', used);
-      if (b) { out.push({ id: b.id, n: 1, role: 'Boss' }); used.add(b.id); }
-    }
-    const minion = band(Math.max(0.125, L / 8), Math.max(0.5, L / 2));
-    const two = roles.slice(-2);
-    two.forEach((r, i) => {
-      const m = choose(minion, r, used);
-      if (m) { used.add(m.id); out.push({ id: m.id, n: i === 0 ? Math.max(1, Math.round(N * (this.st.mode === 'girthy' ? 0.5 : 0.75))) : Math.max(1, Math.round(N / 2)), role: r }); }
-    });
-    this.st.mons = out;
-  },
-  swapMon(i) {
-    const cur = this.st.mons[i]; if (!cur) return;
-    const pool = this.monsterPool(), e0 = App.entries.get(cur.id), c0 = e0 ? crNum(e0.fields.CR) : 1;
-    const near = pool.filter((e) => e.id !== cur.id && Math.abs(crNum(e.fields.CR) - c0) <= Math.max(1, c0 / 2));
-    const fit = near.filter((e) => cur.role === 'Boss' || this.roleOf(e) === cur.role);
-    const n = fPick(fit.length ? fit : near.length ? near : pool);
-    if (n) cur.id = n.id;
-    this.save(); this.render();
-  },
-  addMon(name) {
-    const e = this.monsterPool().find((x) => fold(x.name) === fold(name)) || this.monsterPool().find((x) => fold(x.name).includes(fold(name)));
-    if (!e) { toast('No monster called that in your library', 'warn'); return; }
-    this.st.mons.push({ id: e.id, n: 1, role: this.roleOf(e) });
-    this.save(); this.render();
+  monsterPool() { return [...App.entries.values()].filter((e) => e.type === 'monster' && !isMonGroup(e) && e.fields.CR); },
+  monsterByName(n) { const k = fold(String(n || '').replace(/\s*\([^)]*\)\s*$/, '')); return k ? this.monsterPool().find((e) => fold(e.name) === k) : null; },
+  monList() {
+    return [['boss', null], ['e1', 'e1n'], ['e2', 'e2n']].map(([k, n]) => { const f = this.field(k); if (!f || (f.skip && f.skip())) return null; const e = this.monsterByName(this.val(k)); return e ? { e, n: n ? Math.max(1, +this.val(n) || 1) : 1 } : null; }).filter(Boolean);
   },
   toCombat() {
-    const list = this.st.mons.filter((m) => App.entries.has(m.id));
-    if (!list.length) { toast('No monsters to send - add some from your library first', 'warn'); return; }
-    for (const m of list) for (let k = 0; k < m.n; k++) Tracker.add(m.id, { quiet: true, noRender: true });
-    toast(`Sent ${list.reduce((a, m) => a + m.n, 0)} monsters to Combat`, 'ok');
+    const list = this.monList();
+    if (!list.length) { toast('None of the enemies match a monster in your library', 'warn'); return; }
+    for (const m of list) for (let k = 0; k < m.n; k++) Tracker.add(m.e.id, { quiet: true, noRender: true });
+    { const n = list.reduce((a, m) => a + m.n, 0); toast(`Sent ${n} monster${n === 1 ? '' : 's'} to Combat`, 'ok'); }
     Tools.show('tracker');
   },
 
   /* ----- output ----- */
-  monLine() { return this.st.mons.filter((m) => App.entries.has(m.id)).map((m) => `${m.n} × ${App.entries.get(m.id).name}${m.role ? ` (${m.role})` : ''}`).join('; '); },
+  show(f) {
+    const x = this.val(f.id);
+    if (f.type === 'bool') return x ? 'Yes' : '';
+    if (f.type === 'ticks') return '';
+    if (Array.isArray(x)) return x.map((o) => o.split(' - ')[0]).join('; ');
+    return x === undefined || x === null ? '' : String(x).trim();
+  },
+  sheet() {
+    return this.schema().map((s) => ({ title: s.title, lines: s.fields.filter((f) => !(f.skip && f.skip())).map((f) => [f.label, this.show(f)]).filter(([, v]) => v) })).filter((s) => s.lines.length);
+  },
+  plain() {
+    return [this.st.name, `${this.st.mode === 'girthy' ? 'Girthy' : 'Lean'} · ${this.st.size} × level ${this.st.level}${this.theme() ? ' · ' + this.theme().name : ''}`,
+      ...this.sheet().map((s) => `\n${s.title.toUpperCase()}\n${s.lines.map(([l, v]) => (v.includes('\n') ? `${l}:\n${v}` : `${l}: ${v}`)).join('\n')}`)].join('\n');
+  },
   asEntry() {
-    const items = this.slots().filter((s) => (this.st.slots[s.key] || '').trim()).map((s) => ({ name: s.label, text: this.st.slots[s.key].trim() }));
     const old = this.st.savedId && App.entries.get(this.st.savedId);
+    const ml = this.monList().map((m) => `${m.n} × ${m.e.name}`).join('; ');
     return makeEntry({
       ...(old || {}), id: old ? old.id : undefined, type: 'other', name: this.st.name || this.autoName(), source: old ? old.source : 'Encounter Forge',
       tags: [...new Set([...(old ? old.tags : []), 'encounter', this.st.mode])],
-      fields: { Category: 'Encounter', Mode: this.st.mode === 'girthy' ? 'Girthy' : 'Lean', Party: `${this.st.size} × level ${this.st.level}`, Location: this.theme().name, ...(this.monLine() ? { Monsters: this.monLine() } : {}) },
-      text: '', sections: [{ heading: 'Run sheet', intro: '', items }], raw: '',
+      fields: { Category: 'Encounter', Mode: this.st.mode === 'girthy' ? 'Girthy' : 'Lean', Party: `${this.st.size} × level ${this.st.level}`, ...(this.theme() ? { Location: this.theme().name } : {}), ...(ml ? { Monsters: ml } : {}) },
+      text: '', raw: '', sections: [{ heading: 'Run sheet', intro: '', items: this.sheet().map((s) => ({ name: s.title.replace(/^\d+\.\s*/, ''), text: s.lines.map(([l, v]) => `${l}: ${v}`).join('\n') })) }],
       created: old ? old.created : undefined, updated: nowIso(),
     });
   },
@@ -10604,37 +10840,34 @@ const Forge = {
     const e = this.asEntry();
     await App.upsert([e], { quiet: true });
     this.st.savedId = e.id; this.save();
-    toast(`Saved "${e.name}" to your library (Other → Encounter)`, 'ok');
+    const all = (await Store.getMeta('forgeStates')) || {};
+    all[e.id] = JSON.parse(JSON.stringify(this.st));
+    await Store.setMeta('forgeStates', all);
+    toast(`Saved "${e.name}" to your library`, 'ok');
     this.render();
   },
-  /** Re-open a saved encounter entry in the Forge. */
-  fromEntry(e) {
-    this.load();
-    const st = this.defaults();
-    st.mode = /girthy/i.test(e.fields.Mode || '') ? 'girthy' : 'lean';
-    const pm = /(\d+)\s*×\s*level\s*(\d+)/.exec(e.fields.Party || ''); if (pm) { st.size = +pm[1]; st.level = +pm[2]; }
-    const th = FORGE.themes.find((t) => t.name === e.fields.Location); if (th) st.themeId = th.id;
-    st.name = e.name; st.savedId = e.id; st.locks.name = true;
-    const items = ((e.sections || []).find((s) => /run sheet/i.test(s.heading)) || { items: [] }).items;
-    this.st = st;
-    for (const s of this.slots()) { const it = items.find((i) => i.name === s.label); if (it) { st.slots[s.key] = it.text; st.locks[s.key] = true; } }
-    st.mons = String(e.fields.Monsters || '').split(/;\s*/).map((x) => /^(\d+)\s*×\s*(.+?)(?:\s*\((\w+)\))?$/.exec(x.trim())).filter(Boolean)
-      .map((m) => { const me = this.monsterPool().find((p) => p.name === m[2]); return me ? { id: me.id, n: +m[1], role: m[3] || '' } : null; }).filter(Boolean);
-    this.save();
-    this.open();
-  },
-  plain() {
-    return [this.st.name, `${this.st.mode === 'girthy' ? 'Girthy' : 'Lean'} · ${this.st.size} × level ${this.st.level} · ${this.theme().name}`, this.monLine() ? 'Monsters: ' + this.monLine() : '',
-      ...this.slots().filter((s) => (this.st.slots[s.key] || '').trim()).map((s) => `\n${s.label.toUpperCase()}\n${this.st.slots[s.key].trim()}`)].filter(Boolean).join('\n');
+  async fromEntry(e) {
+    const all = (await Store.getMeta('forgeStates')) || {};
+    if (!all[e.id]) { toast('This encounter was saved before the form existed, so it can\'t be reopened as a form', 'warn'); return; }
+    this.st = { ...this.defaults(), ...all[e.id], savedId: e.id };
+    this.save(); this.open();
   },
   print() {
-    const body = this.slots().filter((s) => (this.st.slots[s.key] || '').trim()).map((s) => `<section><h3>${esc(s.label)}</h3><p>${esc(this.st.slots[s.key].trim()).replace(/\n/g, '<br>')}</p></section>`).join('');
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(this.st.name)}</title><style>body{font:13px/1.45 system-ui,sans-serif;margin:18mm;color:#111}h1{font-size:20px;margin:0 0 2px}.sub{color:#555;margin-bottom:10px}section{break-inside:avoid;border-top:1px solid #ccc;padding:6px 0}h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin:0 0 3px;color:#444}p{margin:0}ul{margin:4px 0 0 18px;padding:0}</style></head><body><h1>${esc(this.st.name)}</h1><div class="sub">${esc(this.st.mode === 'girthy' ? 'Girthy' : 'Lean')} · ${esc(this.st.size + ' × level ' + this.st.level)} · ${esc(this.theme().name)}${this.monLine() ? ' · ' + esc(this.monLine()) : ''}</div>${body}<section><h3>Before you run it</h3><ul>${FORGE.checks.map((c) => `<li>☐ ${esc(c)}</li>`).join('')}</ul></section></body></html>`;
+    const body = this.sheet().map((s) => `<section><h3>${esc(s.title)}</h3>${s.lines.map(([l, v]) => `<p><b>${esc(l)}:</b> ${esc(v).replace(/\n/g, '<br>')}</p>`).join('')}</section>`).join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(this.st.name)}</title><style>body{font:12.5px/1.45 system-ui,sans-serif;margin:16mm;color:#111}h1{font-size:20px;margin:0 0 2px}.sub{color:#555;margin-bottom:10px}section{break-inside:avoid;border-top:1px solid #ccc;padding:6px 0}h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin:0 0 4px;color:#444}p{margin:2px 0}</style></head><body><h1>${esc(this.st.name)}</h1><div class="sub">${esc((this.st.mode === 'girthy' ? 'Girthy' : 'Lean') + ' · ' + this.st.size + ' × level ' + this.st.level + (this.theme() ? ' · ' + this.theme().name : ''))}</div>${body}</body></html>`;
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
     document.body.appendChild(f);
     f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
     setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch { toast('Printing is blocked here - use Copy instead', 'warn'); } setTimeout(() => f.remove(), 2000); }, 200);
+  },
+  progress() {
+    const fs = this.fields().filter((f) => !(f.skip && f.skip()));
+    let n = 0, done = 0;
+    for (const f of fs) {
+      if (f.type === 'ticks') { n += f.options.length; done += f.options.filter((_, i) => (this.val(f.id) || [])[i]).length; } else { n++; if (!this.empty(f) || f.type === 'bool') done++; }
+    }
+    return n ? Math.round((done / n) * 100) : 0;
   },
 
   /* ----- page ----- */
@@ -10643,104 +10876,135 @@ const Forge = {
     this.on = true;
     App.currentId = null;
     if (Tools.current) Tools.show(null);
-    if (!Object.keys(this.st.slots).length) this.rollAll();
-    else this.render();
+    this.render();
     document.body.classList.add('show-detail');
     setUrlHash('#/forge');
     $('#detail').scrollTop = 0;
   },
   close() { this.on = false; document.body.classList.remove('show-detail'); setUrlHash(''); App.showDetail(null); },
+  fieldHtml(f) {
+    const id = f.id, x = this.val(id), mine = this.isMine(id), off = f.skip && f.skip();
+    const dice = f.type === 'ticks' ? '' : `<button class="fg-ico" data-fg="roll" data-id="${id}" title="Roll this">🎲</button>`;
+    const tag = mine ? `<button class="fg-mine" data-fg="unmine" data-id="${id}" title="You chose this, so 🎲 Fill the blanks leaves it alone. Tap to let the dice change it">✎ yours</button>` : '';
+    const head = f.label ? `<div class="fg-fh"><label for="fg-${id}">${esc(f.label)}</label>${tag}<span class="fg-sp"></span>${dice}</div>` : '';
+    let body = '';
+    if (f.type === 'sel') body = `<select id="fg-${id}" data-fg="sel" data-id="${id}"><option value="">Pick, or leave it to the dice</option>${f.options.map((o) => `<option${o === x ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+    else if (f.type === 'multi') body = `<div class="fg-chips">${f.options.map((o) => { const on = (x || []).includes(o); const cut = o.indexOf(' - '), a = cut > 0 ? o.slice(0, cut) : o, b = cut > 0 ? o.slice(cut + 3) : ''; return `<button type="button" class="fg-chip${on ? ' on' : ''}" data-fg="chip" data-id="${id}" data-o="${esc(o)}" aria-pressed="${on}"><span class="fg-box">${on ? '✓' : ''}</span><span><b>${esc(a)}</b>${b ? ` <span class="hint">${esc(b)}</span>` : ''}</span></button>`; }).join('')}</div>`;
+    else if (f.type === 'ticks') body = `<div class="fg-ticks">${f.options.map((o, i) => `<label class="fg-tick"><input type="checkbox" data-fg="tick" data-id="${id}" data-i="${i}"${(x || [])[i] ? ' checked' : ''}> ${esc(o)}</label>`).join('')}</div>`;
+    else if (f.type === 'bool') body = `<label class="fg-tick"><input type="checkbox" data-fg="bool" data-id="${id}"${x ? ' checked' : ''}> Yes</label>`;
+    else if (f.type === 'num') body = `<input id="fg-${id}" type="number" min="${f.min}" max="${f.max}" data-fg="num" data-id="${id}" value="${x ?? ''}" placeholder="${f.min}-${f.max}">`;
+    else if (f.type === 'text') body = `<textarea id="fg-${id}" class="fg-ta fg-one" data-fg="text" data-id="${id}" rows="1" placeholder="${esc(f.ph || '')}">${esc(x || '')}</textarea>`;
+    else body = `<textarea id="fg-${id}" class="fg-ta" data-fg="text" data-id="${id}" rows="2" placeholder="${esc(f.ph || '')}">${esc(x || '')}</textarea>`;
+    const lib = (id === 'e1' || id === 'e2' || id === 'boss') && x ? (this.monsterByName(x) ? `<a href="#" class="sub-link fg-lib" data-open="${esc(this.monsterByName(x).id)}">open stat block</a>` : '<span class="hint fg-lib">not in your library</span>') : '';
+    return `<div class="fg-f fg-${f.type}${mine ? ' mine' : ''}${off ? ' off' : ''}" data-id="${id}">${head}${body}${lib}</div>`;
+  },
   render() {
     if (!this.on) return;
-    const st = this.st, t = this.theme(), el = $('#detail'), y = el.scrollTop;
-    const lock = (k) => `<button class="fg-ico${st.locks[k] ? ' on' : ''}" data-fg="lock" data-k="${k}" title="${st.locks[k] ? 'Locked: Roll encounter will keep this. Tap to unlock' : 'Lock this so Roll encounter keeps it'}" aria-pressed="${!!st.locks[k]}">${st.locks[k] ? '🔒' : '🔓'}</button>`;
-    const card = (s) => `<div class="fg-card${st.locks[s.key] ? ' locked' : ''}" data-k="${s.key}">
-        <div class="fg-ch"><h3>${esc(s.label)}</h3><button class="fg-ico" data-fg="tip" data-k="${s.key}" title="Why this matters" aria-label="Why this matters">?</button><span class="fg-sp"></span>${lock(s.key)}<button class="fg-ico" data-fg="roll" data-k="${s.key}" title="Roll this again">🎲</button></div>
-        <div class="fg-tip" hidden>${esc(s.tip)}</div>
-        <textarea class="fg-ta" data-k="${s.key}" rows="2" spellcheck="true">${esc(st.slots[s.key] || '')}</textarea>
-        ${s.key === 'opposition' ? this.monsHtml() : ''}
-      </div>`;
+    const st = this.st, el = $('#detail'), y = el.scrollTop, S = this.schema();
+    const fid = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
+    const mons = this.monList();
     el.innerHTML = `<div class="fg">
       <div class="d-top"><button class="back-btn" data-fg="close">← Back</button></div>
-      <div class="fg-head"><h2>Encounter Forge</h2><span class="hint">Roll a whole encounter, then reroll 🎲, lock 🔒 or rewrite any part. Editing a card locks it.</span></div>
+      <div class="fg-head"><h2>⚔️ Encounter Forge</h2><span class="hint">"All you need to do is make players make decisions." Pick what you want - 🎲 fills in the rest.</span></div>
       <div class="fg-bar">
-        <span class="rr-seg fg-seg"><button data-fg="mode" data-v="lean" class="${st.mode === 'lean' ? 'on' : ''}" title="One urgent problem, 3-5 rounds">🎯 Lean</button><button data-fg="mode" data-v="girthy" class="${st.mode === 'girthy' ? 'on' : ''}" title="Two pressures, an Act II flip, 5-8 rounds">🐉 Girthy</button></span>
+        <span class="rr-seg fg-seg"><button data-fg="mode" data-v="lean" class="${st.mode === 'lean' ? 'on' : ''}">🎯 Lean</button><button data-fg="mode" data-v="girthy" class="${st.mode === 'girthy' ? 'on' : ''}">🐉 Girthy</button></span>
         <label class="fg-lab">Party <input type="number" min="1" max="10" data-fg="size" value="${esc(st.size)}"> × level <input type="number" min="1" max="20" data-fg="level" value="${esc(st.level)}"></label>
-        <label class="fg-lab">Location <select data-fg="theme"><option value="">Random</option>${FORGE.themes.map((x) => `<option value="${x.id}"${st.themePick === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-        <button class="primary fg-big" data-fg="all">🎲 Roll encounter</button>
+        <label class="fg-lab">Setting <select data-fg="setting"><option value="">${st.settingRolled && !st.setting ? 'Rolled: ' + esc(this.theme()?.name || '') : 'Random'}</option>${FORGE.themes.map((x) => `<option value="${x.id}"${st.setting === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+        <span class="fg-prog" title="How much of the checklist is filled in">${this.progress()}%</span>
+        <span class="fg-btns"><button class="primary fg-big" data-fg="fill" title="Randomise only what's still empty">🎲 Fill the blanks</button><button data-fg="reroll" title="Reroll everything except what you chose yourself">🎲 Reroll all</button></span>
       </div>
-      <div class="fg-name"><input type="text" data-fg="name" value="${esc(st.name)}" aria-label="Encounter name" placeholder="Encounter name">${lock('name')}</div>
-      <div class="fg-grid">${this.slots().map(card).join('')}</div>
-      <details class="fg-card fg-checks"${Object.values(st.checks).some(Boolean) ? ' open' : ''}><summary><h3>Before you run it</h3><span class="hint">${Object.values(st.checks).filter(Boolean).length}/${FORGE.checks.length} - if any is "no", simplify</span></summary>
-        ${FORGE.checks.map((c, i) => `<label class="fg-chk"><input type="checkbox" data-fg="check" data-i="${i}"${st.checks[i] ? ' checked' : ''}> ${esc(c)}</label>`).join('')}</details>
+      <div class="fg-name"><input type="text" data-fg="name" value="${esc(st.name)}" aria-label="Encounter name" placeholder="Encounter name"></div>
+      <div class="fg-acts"><button data-fg="expand">Expand all</button><button data-fg="collapse">Collapse all</button></div>
+      ${S.map((s, si) => { const open = st.open[st.mode + si] !== false; const filled = s.fields.filter((f) => f.type !== 'ticks' && !(f.skip && f.skip())).filter((f) => !this.empty(f)).length, tot = s.fields.filter((f) => f.type !== 'ticks' && !(f.skip && f.skip())).length;
+        return `<details class="fg-sec" data-si="${si}"${open ? ' open' : ''}><summary><span class="fg-st">${esc(s.title)}</span><span class="fg-cnt">${tot ? `${filled}/${tot}` : ''}</span>${s.tip ? `<button class="fg-ico" data-fg="tip" title="Why this matters">?</button>` : ''}${tot ? `<button class="fg-ico" data-fg="secroll" data-si="${si}" title="Fill the blanks in this section">🎲</button>` : ''}</summary>
+          ${s.tip ? `<div class="fg-tip" hidden>${esc(s.tip)}</div>` : ''}<div class="fg-fields">${s.fields.map((f) => this.fieldHtml(f)).join('')}</div>
+          ${/Opposition/.test(s.title) ? `<div class="fg-mons">${mons.length ? `<span class="hint">${mons.map((m) => `${m.n} × ${esc(m.e.name)}`).join(', ')}</span> <button data-fg="combat">⚔ Send to Combat</button>` : `<span class="hint">${this.monsterPool().length ? 'Enemy names that match a monster in your library can be sent straight to Combat.' : 'Import some monsters and the dice will pick ones from your library that fit the roles and party level.'}</span>`}</div>` : ''}</details>`; }).join('')}
       <div class="d-tools fg-tools">
         <button class="primary" data-fg="save">${st.savedId && App.entries.has(st.savedId) ? 'Update saved encounter' : 'Save to library'}</button>
-        <button data-fg="combat">⚔ Send monsters to Combat</button>
-        <button data-fg="copy">Copy text</button>
+        <button data-fg="copy">Copy run sheet</button>
         <button data-fg="print">Print run sheet</button>
-        ${st.savedId && App.entries.has(st.savedId) ? '<button data-fg="new">Start a new one</button>' : ''}
-        <button data-fg="unlock">Unlock all</button>
+        <button data-fg="new">New encounter</button>
+        <button data-fg="clear" class="danger">Clear this tab</button>
       </div>
     </div>`;
     $$('.fg-ta', el).forEach((ta) => this.fit(ta));
     el.scrollTop = y;
-    requestAnimationFrame(() => { $$('.fg-ta', el).forEach((ta) => this.fit(ta)); el.scrollTop = y; }); // once the page is visible (phones show it after this)
-  },
-  monsHtml() {
-    const pool = this.monsterPool();
-    if (!pool.length) return '<p class="hint fg-mons">Import some monsters and the Forge will suggest ones from your library that fit these roles.</p>';
-    const rows = this.st.mons.map((m, i) => {
-      const e = App.entries.get(m.id); if (!e) return '';
-      return `<div class="fg-mon"><input type="number" min="1" max="30" value="${m.n}" data-fg="mn" data-i="${i}" aria-label="How many"> × <a href="#" class="sub-link" data-open="${esc(e.id)}">${esc(e.name)}</a> <span class="hint">CR ${esc(String(e.fields.CR).split(/[\s(]/)[0])}${m.role ? ' · ' + esc(m.role) : ''}</span><span class="fg-sp"></span><button class="fg-ico" data-fg="mswap" data-i="${i}" title="Another monster like this">↻</button><button class="fg-ico" data-fg="mdel" data-i="${i}" title="Remove">×</button></div>`;
-    }).join('');
-    return `<div class="fg-mons"><div class="hint">From your library (a starting point - adjust numbers to taste):</div>${rows || '<div class="hint">No good matches - add your own below.</div>'}
-      <div class="fg-mon"><input type="text" list="fgMonList" data-fg="madd" placeholder="+ Add a monster…" aria-label="Add a monster"><datalist id="fgMonList">${pool.slice(0, 1500).map((e) => `<option value="${esc(e.name)}">`).join('')}</datalist><button class="fg-ico" data-fg="msug" title="Suggest monsters for these roles again">🎲</button></div></div>`;
+    if (fid) { const f = document.getElementById(fid); if (f) f.focus({ preventScroll: true }); }
+    requestAnimationFrame(() => { $$('.fg-ta', el).forEach((ta) => this.fit(ta)); el.scrollTop = y; });
   },
   refit() { if (this.on) $$('#detail .fg-ta').forEach((ta) => this.fit(ta)); },
-  fit(ta) { ta.style.height = 'auto'; ta.style.height = Math.max(44, ta.scrollHeight + 2) + 'px'; },
+  fit(ta) { ta.style.height = 'auto'; ta.style.height = Math.max(ta.classList.contains('fg-one') ? 36 : 44, ta.scrollHeight + 2) + 'px'; },
+  touched(id) { this.setMine(id, true); this.cascade(id); if (!this.isMine('name')) this.st.name = this.autoName(); this.save(); },
   wire() {
     const el = $('#detail');
     window.addEventListener('resize', () => { clearTimeout(this._rt); this._rt = setTimeout(() => this.refit(), 150); });
     el.addEventListener('click', async (ev) => {
       if (!this.on) return;
-      const b = ev.target.closest('[data-fg]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
-      const a = b.dataset.fg, k = b.dataset.k, i = +b.dataset.i;
+      const b = ev.target.closest('[data-fg]'); if (!b || /^(INPUT|SELECT|TEXTAREA)$/.test(b.tagName)) return;
+      const a = b.dataset.fg, id = b.dataset.id;
+      if (b.closest('summary')) ev.preventDefault();
       if (a === 'close') this.close();
-      else if (a === 'all') this.rollAll();
-      else if (a === 'roll') { this.st.locks[k] = false; this.roll(k); }
-      else if (a === 'lock') { this.st.locks[k] = !this.st.locks[k]; this.save(); this.render(); }
-      else if (a === 'tip') { const tip = b.closest('.fg-card').querySelector('.fg-tip'); tip.hidden = !tip.hidden; }
-      else if (a === 'mode') { if (this.st.mode !== b.dataset.v) { this.st.mode = b.dataset.v; this.rollAll(); } }
+      else if (a === 'fill') this.rollMany(null);
+      else if (a === 'reroll') this.rollMany(null, { all: true });
+      else if (a === 'secroll') this.rollMany(this.schema()[+b.dataset.si].fields.map((f) => f.id));
+      else if (a === 'roll') { const f = this.field(id); this.themeR(); this.rollField(f); this.cascade(id); if (!this.isMine('name')) this.st.name = this.autoName(); this.save(); this.render(); }
+      else if (a === 'unmine') { this.setMine(id, false); this.save(); this.render(); }
+      else if (a === 'tip') { const t = b.closest('details').querySelector('.fg-tip'); if (t) t.hidden = !t.hidden; }
+      else if (a === 'chip') {
+        const cur = new Set(this.val(id) || []), o = b.dataset.o;
+        if (cur.has(o)) cur.delete(o); else cur.add(o);
+        this.setVal(id, this.field(id).options.filter((x) => cur.has(x)));
+        this.touched(id); this.render();
+      }
+      else if (a === 'mode') { if (this.st.mode !== b.dataset.v) { this.st.mode = b.dataset.v; this.save(); this.render(); } }
+      else if (a === 'expand' || a === 'collapse') { this.schema().forEach((_, si) => { this.st.open[this.st.mode + si] = a === 'expand'; }); this.save(); this.render(); }
       else if (a === 'save') await this.saveEntry();
       else if (a === 'combat') this.toCombat();
       else if (a === 'copy') { try { await navigator.clipboard.writeText(this.plain()); toast('Copied', 'ok'); } catch { toast('Clipboard unavailable', 'warn'); } }
       else if (a === 'print') this.print();
-      else if (a === 'new') { const keep = { mode: this.st.mode, level: this.st.level, size: this.st.size, themePick: this.st.themePick }; this.st = { ...this.defaults(), ...keep }; this.rollAll(); }
-      else if (a === 'unlock') { this.st.locks = {}; this.save(); this.render(); }
-      else if (a === 'mswap') this.swapMon(i);
-      else if (a === 'mdel') { this.st.mons.splice(i, 1); this.save(); this.render(); }
-      else if (a === 'msug') { this.suggestMons(); this.save(); this.render(); }
+      else if (a === 'new') { const keep = { mode: this.st.mode, level: this.st.level, size: this.st.size, setting: this.st.setting }; this.st = { ...this.defaults(), ...keep }; this.save(); this.render(); $('#detail').scrollTop = 0; }
+      else if (a === 'clear') {
+        if (!(await ask('Clear this tab?', `<p>Empties every ${this.st.mode === 'girthy' ? 'Girthy' : 'Lean'} field, including your own picks.</p>`, [{ label: 'Cancel', value: null }, { label: 'Clear', value: true, kind: 'primary' }]))) return;
+        const pre = this.st.mode + ':';
+        for (const k of Object.keys(this.st.v)) if (k.startsWith(pre)) delete this.st.v[k];
+        for (const k of Object.keys(this.st.mine)) if (k.startsWith(pre)) delete this.st.mine[k];
+        this.st.settingRolled = ''; this.st.name = ''; this.save(); this.render();
+      }
     });
+    el.addEventListener('toggle', (ev) => {
+      if (!this.on) return;
+      const d = ev.target; if (!d.matches || !d.matches('details.fg-sec')) return;
+      this.st.open[this.st.mode + d.dataset.si] = d.open; this.save();
+    }, true);
     el.addEventListener('input', (ev) => {
       if (!this.on) return;
-      const ta = ev.target.closest('.fg-ta');
-      if (ta) {
-        this.st.slots[ta.dataset.k] = ta.value; this.fit(ta);
-        if (!this.st.locks[ta.dataset.k]) { this.st.locks[ta.dataset.k] = true; const c = ta.closest('.fg-card'); c.classList.add('locked'); const l = c.querySelector('[data-fg="lock"]'); l.classList.add('on'); l.textContent = '🔒'; }
-        this.save(); return;
-      }
       const x = ev.target.closest('[data-fg]'); if (!x) return;
-      if (x.dataset.fg === 'name') { this.st.name = x.value; this.st.locks.name = true; this.save(); }
+      if (x.dataset.fg === 'text') {
+        this.setVal(x.dataset.id, x.value); if (x.classList.contains('fg-ta')) this.fit(x);
+        if (!this.isMine(x.dataset.id)) { this.setMine(x.dataset.id, true); const w = x.closest('.fg-f'); w.classList.add('mine'); }
+        this.save();
+      } else if (x.dataset.fg === 'name') { this.st.name = x.value; this.setMine('name', true); this.save(); }
     });
     el.addEventListener('change', (ev) => {
       if (!this.on) return;
       const x = ev.target.closest('[data-fg]'); if (!x) return;
-      const a = x.dataset.fg;
-      if (a === 'size' || a === 'level') { this.st[a] = Math.max(1, Math.min(a === 'size' ? 10 : 20, +x.value || 1)); this.suggestMons(); this.save(); this.render(); }
-      else if (a === 'theme') { this.st.themePick = x.value; if (x.value) { this.st.themeId = x.value; this.st.locks.location = false; } this.rollAll(); }
-      else if (a === 'check') { this.st.checks[x.dataset.i] = x.checked; this.save(); const s = x.closest('details').querySelector('summary .hint'); if (s) s.textContent = `${Object.values(this.st.checks).filter(Boolean).length}/${FORGE.checks.length} - if any is "no", simplify`; }
-      else if (a === 'mn') { const m = this.st.mons[+x.dataset.i]; if (m) m.n = Math.max(1, +x.value || 1); this.save(); }
-      else if (a === 'madd' && x.value.trim()) { this.addMon(x.value.trim()); }
+      const a = x.dataset.fg, id = x.dataset.id;
+      if (a === 'sel') { this.setVal(id, x.value); if (x.value) this.touched(id); else { this.setMine(id, false); this.save(); } this.render(); }
+      else if (a === 'num') { this.setVal(id, x.value === '' ? '' : +x.value); this.touched(id); this.render(); }
+      else if (a === 'bool') { this.setVal(id, x.checked); this.setMine(id, true); this.save(); }
+      else if (a === 'tick') { const arr = (this.val(id) || []).slice(); arr[+x.dataset.i] = x.checked; this.setVal(id, arr); this.save(); const p = $('.fg-prog', el); if (p) p.textContent = this.progress() + '%'; }
+      else if (a === 'text') {
+        if (!this.fields().some((f) => f.from && f.from.includes(id))) return;
+        this.cascade(id); if (!this.isMine('name')) this.st.name = this.autoName(); this.save(); setTimeout(() => this.render(), 0);
+      }
+      else if (a === 'size' || a === 'level') { this.st[a] = Math.max(1, Math.min(a === 'size' ? 10 : 20, +x.value || 1)); this.save(); }
+      else if (a === 'setting') {
+        this.st.setting = x.value; if (x.value) this.st.settingRolled = '';
+        // redraft everything drawn from the setting that you haven't written yourself
+        for (const f of this.fields()) if (f.from && f.from.includes('@setting') && !this.isMine(f.id) && !this.empty(f)) { this.rollField(f); this.cascade(f.id); }
+        if (!this.isMine('name')) this.st.name = this.autoName();
+        this.save(); this.render();
+      }
     });
   },
 };

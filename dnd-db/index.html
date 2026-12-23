@@ -7376,7 +7376,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-24.4'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-24.5'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -10397,6 +10397,65 @@ const ASSHOLERY = [
 const ASSHOLE_FAST = ['One initiative per enemy type - take their turns together', 'Don\'t cut enemy numbers unless the few are very strong - 15 run as fast as 5', 'Roll a group\'s attacks together and don\'t overthink it'];
 const ASSHOLE_MOVES = ASSHOLERY.flatMap((c) => c.moves.map((mv) => ({ ...mv, cat: c.cat, icon: c.icon })));
 
+/* Hints for the checklist's own option lists, shown the way the overlays are: grouped, with a short
+   line under each and, once picked, who it hits, an example and the decision it forces. Keyed by
+   option id (full id first, then without the lean-/girthy- prefix). */
+const CAT_HINTS = {
+  // Stakes
+  'lean-ex1': { cat: 'Stop it', desc: 'a clock runs until something terrible happens', who: 'Everyone - the clock is on', ex: 'Stop the ritual before round 4 or the demon manifests.', ask: 'Fight the guards, or go straight for the circle?' },
+  'lean-ex4': { cat: 'Stop it', desc: 'someone gets away or someone dies', who: 'Protectors and fast movers', ex: 'Stop the assassin before the duke dies.', ask: 'Chase the assassin, or shield the target?' },
+  'lean-ex2': { cat: 'Hold it', desc: 'survive and keep a place for a set time', who: 'Tanks and anyone who likes to charge', ex: 'Hold the bridge for 3 rounds while villagers escape.', ask: 'Hold the line, or go out and break the attack?' },
+  'lean-ex3': { cat: 'Get it', desc: 'take something and get out', who: 'Fast characters and whoever covers them', ex: 'Grab the artifact and escape before reinforcements arrive.', ask: 'Who grabs it, and who covers the escape?' },
+  'lean-sec-obj1': { cat: 'Protect', desc: 'something fragile is in the fight', who: 'Protectors', ex: 'A wounded guide hides behind crates the enemies keep smashing.', ask: 'Who stays to guard it?' },
+  'girthy-sec-obj1': { cat: 'Protect', desc: 'the enemies are going for someone', who: 'Protectors - and the strikers who lose a friend', ex: 'The cultists keep trying to drag the priest to the altar.', ask: 'Who peels off to protect them?' },
+  'lean-sec-obj2': { cat: 'Prevent', desc: 'someone must not get away', who: 'Fast characters and ranged', ex: 'A scout runs for the door with the party\'s plans.', ask: 'Chase now, or deal with the fight?' },
+  'lean-sec-obj4': { cat: 'Prevent', desc: 'stop them calling for help', who: 'Anyone who can reach the alarm', ex: 'A goblin heads for the war horn.', ask: 'Who goes for the horn?' },
+  'girthy-sec-obj2': { cat: 'Prevent', desc: 'a process is running in the background', who: 'Casters and anyone who can disrupt it', ex: 'Acolytes keep chanting at the back of the room.', ask: 'Boss or ritual?' },
+  'girthy-sec-obj3': { cat: 'Prevent', desc: 'the enemy keeps getting bigger', who: 'Parties that focus the boss', ex: 'A portal spits out two imps a round.', ask: 'Close the portal, or race the boss?' },
+  'girthy-sec-obj4': { cat: 'Prevent', desc: 'the place itself is falling apart', who: 'Everyone standing in it', ex: 'Fire spreads towards the powder store.', ask: 'Put it out, or fight on?' },
+  'girthy-sec-obj6': { cat: 'Prevent', desc: 'the boss has its own goal', who: 'Players who only watch the boss\'s health', ex: 'The boss is trying to reach the lever that floods the room.', ask: 'Stop the boss, or stop the plan?' },
+  'lean-sec-obj3': { cat: 'Get or learn', desc: 'there\'s something to take or break mid-fight', who: 'Rogues and fast movers', ex: 'The ledger sits on a desk in the middle of the fight.', ask: 'Who goes for it?' },
+  'girthy-sec-obj5': { cat: 'Get or learn', desc: 'there\'s something to take or break mid-fight', who: 'Rogues and fast movers', ex: 'The phylactery is on a plinth across the hall.', ask: 'Who goes for it?' },
+  'lean-sec-obj5': { cat: 'Get or learn', desc: 'clues to find while under attack', who: 'Investigators who usually wait until after', ex: 'Runes on the walls explain how to stop the ritual.', ask: 'Read the walls, or fight?' },
+  // Pressure
+  'pos1': { cat: 'Terrain shape', desc: 'narrow gaps decide who goes first', who: 'Melee frontline and large creatures', ex: 'A 5 ft bridge or doorway between the party and the objective.', ask: 'Who goes through first - and who\'s stuck behind?' },
+  'pos2': { cat: 'Terrain shape', desc: 'climbing up is worth the risk', who: 'Ranged on both sides', ex: 'Archers on a balcony; the stairs are at the far end.', ask: 'Climb under fire, or shoot back at disadvantage?' },
+  'pos5': { cat: 'Terrain shape', desc: 'every shove could be a fall', who: 'Anyone near an edge', ex: 'A broken floor over a 30 ft drop.', ask: 'Hold the edge, or give ground?' },
+  'pos3': { cat: 'Cover & sight', desc: 'safety means giving up your angle', who: 'Ranged and casters', ex: 'Pillars that only cover you from one side.', ask: 'Stay safe, or advance into the open?' },
+  'pos4': { cat: 'Cover & sight', desc: 'casters have to move to see targets', who: 'Spellcasters and healers', ex: 'Smoke or stacked crates splitting the room.', ask: 'Move to see, or hold position blind?' },
+  'lean-pos6': { cat: 'Zones', desc: 'standing still has a cost', who: 'Everyone who planned to stand still', ex: 'Fire spreads one square a round from the brazier.', ask: 'Move now, or one more attack first?' },
+  'girthy-pos6': { cat: 'Zones', desc: 'the refuge won\'t last', who: 'Support and the wounded', ex: 'A warded circle that shrinks each round.', ask: 'Stay protected, or leave while you can?' },
+  'girthy-pos7': { cat: 'Zones', desc: 'the danger keeps growing', who: 'Anyone holding a position', ex: 'Acid creeps across the floor each round.', ask: 'Fall back now, or push through?' },
+  // Change-up: escalation
+  'lean-esc1': { cat: 'The place', desc: 'the battlefield shrinks or turns hostile', who: 'Anyone holding a position', ex: 'Water rises a foot each round.', ask: 'Fight here, or move before it gets worse?' },
+  'girthy-esc-terrain': { cat: 'The place', who: 'Anyone holding a position', ex: 'Water rises a foot each round.', ask: 'Fight here, or move before it gets worse?' },
+  'lean-esc3': { cat: 'The place', desc: 'next round\'s danger is shown in advance', who: 'Everyone - it rewards paying attention', ex: 'Cracks glow where the floor will give way next round.', ask: 'Get clear, or risk one more attack?' },
+  'lean-esc2': { cat: 'The enemy', desc: 'more of them, or they get stronger', who: 'Slow, careful parties', ex: 'Two more arrive at the gate every other round.', ask: 'Kill fast, or block where they come from?' },
+  'girthy-esc-threat': { cat: 'The enemy', who: 'Slow, careful parties', ex: 'Two more arrive at the gate every other round.', ask: 'Kill fast, or block where they come from?' },
+  'girthy-esc-objective': { cat: 'The goal', who: 'The party\'s plan', ex: 'The prisoner is dragged one room further each round.', ask: 'Chase it now, or finish the fight first?' },
+  'girthy-esc-info': { cat: 'The goal', who: 'Players who think they know the fight', ex: 'The statue at the back was a golem all along.', ask: 'Who peels off to deal with it?' },
+  'girthy-esc-mode': { cat: 'The fight itself', who: 'Everyone - plans built for one kind of fight stop working', ex: 'The boss flees and it becomes a chase.', ask: 'Who keeps up, and who stays behind?' },
+  // Change-up: Act II flip
+  'flip-map': { cat: 'The place', who: 'Anyone who built a position', ex: 'The bridge collapses and the fight carries on below.', ask: 'Who\'s on which side now?' },
+  'flip-overlay': { cat: 'The place', who: 'Whoever the overlay already hurts', ex: 'The darkness deepens into magical darkness.', ask: 'Push on, or find a way to counter it?' },
+  'flip-hazard': { cat: 'The place', who: 'Anyone standing still', ex: 'Stones fall from the roof on initiative 20 each round.', ask: 'Move every round, or tank it?' },
+  'flip-boss': { cat: 'The enemy', who: 'Players who solved the first phase', ex: 'At half HP it drops its shield and takes to the air.', ask: 'Change the plan, or stick with it?' },
+  'flip-spawn': { cat: 'The enemy', who: 'Parties focusing the boss', ex: 'Two minor adds crawl out each round.', ask: 'Boss or adds?' },
+  'flip-objective': { cat: 'The goal', who: 'Everyone', ex: 'The ritual fails and a portal opens - now close it.', ask: 'Who switches to the new goal?' },
+  // Painful choices
+  'lean-choice1': { cat: 'Who or what', desc: 'two goals, time for one', who: 'Protectors against strikers', ex: 'Rescue the prisoner, or stop the ritual.', ask: 'Which matters more?' },
+  'girthy-template1': { cat: 'Who or what', desc: 'two goals, time for one', who: 'Protectors against strikers', ex: 'Rescue the prisoner, or stop the ritual.', ask: 'Which matters more?' },
+  'lean-choice4': { cat: 'Who or what', desc: 'the big threat or the one that\'s growing', who: 'Strikers', ex: 'Kill the leader, or stop the adds reaching the villagers.', ask: 'Where does the damage go?' },
+  'girthy-template4': { cat: 'Who or what', desc: 'the boss or everything around it', who: 'Strikers', ex: 'Hit the boss, or clear the adds swarming the cleric.', ask: 'Where does the damage go?' },
+  'lean-choice2': { cat: 'How', desc: 'slow and safe, or fast and risky', who: 'Cautious against bold players', ex: 'Cross the beams carefully, or sprint and risk the fall.', ask: 'How much risk will they take?' },
+  'girthy-template2': { cat: 'How', who: 'Cautious against bold players', ex: 'Cross the beams carefully, or sprint and risk the fall.', ask: 'How much risk will they take?' },
+  'lean-choice3': { cat: 'How', desc: 'which damage would you rather take?', who: 'Ranged and casters', ex: 'The only cover is inside the poison cloud.', ask: 'Take the cloud, or take the arrows?' },
+  'girthy-template5': { cat: 'How', desc: 'which damage would you rather take?', who: 'Support and anyone in the blast', ex: 'The dragon breathes in a line; the cleric\'s aura needs you close.', ask: 'Spread out, or stay together?' },
+  'lean-choice5': { cat: 'Cost', desc: 'burn it now or hold it back', who: 'Casters and anyone with limited uses', ex: 'Use the last scroll now, or keep it for the boss.', ask: 'Now, or later?' },
+  'girthy-template6': { cat: 'Cost', desc: 'burn it now or hold it back', who: 'Casters and anyone with limited uses', ex: 'Use the last scroll now, or keep it for the boss.', ask: 'Now, or later?' },
+  'girthy-template3': { cat: 'Cost', who: 'Whoever is most tempted', ex: 'Grab the cursed blade: it helps now and hurts later.', ask: 'Is it worth it?' },
+};
+
 /* ---------- Encounter Forge ----------
    The Lean / Girthy checklist as a Quick view (the six things that make a fight) and the full list,
    with choices that steer later fields, live checks and a card of the fight as it takes shape. */
@@ -10532,6 +10591,8 @@ const Forge = {
       });
     } else if (rule) {
       const r = rule[1];
+      const hotFrom = { 'escalation': /-(esc\d|esc-\w+|flip-\w+)$/, 'telegraph': /-(esc-\w+|flip-\w+)$/, 'flip-changes': /-flip-\w+$/, 'choice': /-choice\d$/, 'choice-primary': /-template\d$/, 'choice-secondary': /-template\d$/, 'problem': /-ex\d$/, 'secondary-objective': /-sec-obj\d$/, 'problem-secondary': /-sec-obj\d$/ }[suffix];
+      if (hotFrom) Object.values(opts).forEach((o) => { if (o.id && o.id.startsWith(m + '-') && hotFrom.test(o.id) && this.val(o.id) === true && this.hintOf(o)) push([this.hintOf(o).ex.replace(/\.$/, '')], true); });
       if (r.overlay) { const sel = this.val(id.replace(/effect$/, 'type')); const h = sel && CL_OVERLAY[sel]; if (h) push([h.example], true); }
       (r.ph || []).forEach((k) => push(this.fromPh((items[k] || {}).ph)));
       (r.tips || []).forEach((k) => push(this.fromText(tipOf(k)), /-eng-|-pos\d/.test(k) && picked(k)));
@@ -10590,6 +10651,23 @@ const Forge = {
     const m = this.st.mode, n = +(tid.match(/tactic(\d+)$/) || [])[1]; if (!n) return [];
     return Object.entries(this.ROLE_TACTICS[m]).filter(([r, ns]) => ns.includes(n) && this.val(`${m}-role-${r}`)).map(([r]) => r.charAt(0).toUpperCase() + r.slice(1));
   },
+  hintOf(o) { return CAT_HINTS[o.id] || CAT_HINTS[o.id.replace(/^(lean|girthy)-/, '')] || null; },
+  /** Split "Map changes (terrain shift, new area opens)" into a name and a short line. */
+  nameDesc(o) {
+    const h = this.hintOf(o) || {}, m = o.label.match(/^(.*?)\s*\((.+)\)\s*$/);
+    if (m && !h.desc) return [m[1], m[2]];
+    return [o.label, h.desc || o.desc || ''];
+  },
+  hintCard(name, h, icon = '') { return `<div class="ck-hint"><div class="ck-hintt">${icon}${esc(name)}</div><div><b>Who this hits most:</b> ${esc(h.who)}</div><div><b>Example:</b> ${esc(h.ex)}</div><div><b>The decision it forces:</b> ${esc(h.ask)}</div></div>`; },
+  catGroupHtml(i, kind) {
+    const key = 'grp:' + i.opts[0].id, pc = kind === 'pick' ? this.pickCount(i) : null, picked = i.opts.filter((o) => this.val(o.id));
+    const cats = []; i.opts.forEach((o) => { const c = this.hintOf(o).cat; let g = cats.find((x) => x.name === c); if (!g) cats.push(g = { name: c, opts: [] }); g.opts.push(o); });
+    const head = `<div class="ck-fh">${i.label ? `<span class="ck-label">${esc(i.label)}</span>` : ''}<span class="ck-label hint">${kind === 'pick' ? (pc[0] === pc[1] ? `Pick ${pc[0]}` : `Pick ${pc[0]}-${pc[1]}`) : 'Tap one to use it as your starting point'}</span><span class="ck-sp"></span>${kind === 'pick' ? `<button type="button" class="ck-dice" data-ck="roll" data-key="${key}" title="Roll these" aria-label="Roll these">🎲</button>` : ''}</div>`;
+    return `<div class="ck-f ck-grp${picked.length ? ' filled' : ''}" data-key="${esc(key)}">${head}
+      ${cats.map((g) => `<div class="ck-og">${esc(g.name)}</div><div class="ck-chips">${g.opts.map((o) => { const [nm, ds] = this.nameDesc(o); return `<span class="ck-cw"><button type="button" class="ck-chip one${this.val(o.id) ? ' on' : ''}" data-ck="${kind}" data-id="${o.id}" data-key="${key}"><b>${esc(nm)}</b>${ds ? `<span>${esc(ds)}</span>` : ''}</button>${o.tip ? `<button type="button" class="ck-q" data-ck="tip" data-key="${esc(o.id)}" aria-label="Guidance" title="Guidance">?</button>` : ''}</span>`; }).join('')}</div>`).join('')}
+      ${picked.map((o) => this.hintCard(this.nameDesc(o)[0], this.hintOf(o))).join('')}
+      ${i.opts.map((o) => this.tipBox(o.tip ? `${o.label}\n\n${o.tip}` : '', o.id)).join('')}</div>`;
+  },
   pickedMoves(m = this.st.mode) { return ASSHOLE_MOVES.filter((mv) => this.val(`${m}-am-${mv.k}`)); },
   MOVE_ROLES: { skirmisher: ['dive', 'bait', 'split', 'isolate', 'never-still'], controller: ['lockdown', 'disable', 'scatter', 'tax'], bruiser: ['drag', 'shove', 'bait'], artillery: ['concentration', 'comfortable', 'never-still'], defender: ['block', 'drag'], leader: ['relocate', 'tax', 'healer', 'split'] },
   moveSuits(k) { const m = this.st.mode; return Object.entries(this.MOVE_ROLES).filter(([r, ks]) => ks.includes(k) && this.val(`${m}-role-${r}`)).map(([r]) => r.charAt(0).toUpperCase() + r.slice(1)); },
@@ -10597,7 +10675,7 @@ const Forge = {
     const m = this.st.mode, picked = this.pickedMoves(), key = i.id;
     return `<div class="ck-f ck-grp${picked.length ? ' filled' : ''}" data-key="${esc(key)}"><div class="ck-fh"><span class="ck-label">${esc(i.label)}</span><span class="ck-label hint">Pick 1-2</span>${this.tipBtn(i.tip, key)}<span class="ck-sp"></span><button type="button" class="ck-dice" data-ck="roll" data-key="${esc(key)}" title="Roll these" aria-label="Roll these">🎲</button></div>${this.tipBox(i.tip, key)}
       ${ASSHOLERY.map((c) => `<div class="ck-og">${c.icon} ${esc(c.cat)}</div><div class="ck-chips">${c.moves.map((mv) => { const on = !!this.val(`${m}-am-${mv.k}`), su = this.moveSuits(mv.k); return `<button type="button" class="ck-chip one${on ? ' on' : ''}${su.length ? ' suit' : ''}" data-ck="move" data-id="${m}-am-${mv.k}"><b>${esc(mv.name)}</b><span>${esc(mv.desc)}</span>${su.length ? `<em class="ck-suits">Suits your ${esc(su.join(' & '))}</em>` : ''}</button>`; }).join('')}</div>`).join('')}
-      ${picked.map((mv) => `<div class="ck-hint"><div class="ck-hintt">${mv.icon} ${esc(mv.name)}</div><div><b>Who this hits most:</b> ${esc(mv.who)}</div><div><b>Example:</b> ${esc(mv.ex)}</div><div><b>The decision it forces:</b> ${esc(mv.ask)}</div></div>`).join('')}</div>`;
+      ${picked.map((mv) => this.hintCard(mv.name, mv, mv.icon + ' ')).join('')}</div>`;
   },
   /** Knock-on effects of a change, so later fields follow earlier choices. */
   steer(id) {
@@ -10783,7 +10861,7 @@ const Forge = {
       { icon: '🎯', title: 'Stakes', sub: 'What they must do - and the thing pulling them the other way.', keys: ['lean-problem', 'lean-secondary-objective'] },
       { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['lean-enemy1-name', 'grp:lean-role-bruiser', 'lean-asshole-moves', 'lean-asshole'] },
       { icon: '🧭', title: 'Pressure', sub: 'Standing still and repeating the best attack should lose.', keys: ['grp:lean-pos1', 'lean-timer'] },
-      { icon: '⚖️', title: 'Painful choice', sub: 'Two good things, only time for one.', keys: ['lean-choice'] },
+      { icon: '⚖️', title: 'Painful choice', sub: 'Two good things, only time for one.', keys: ['grp:lean-choice1', 'lean-choice'] },
       { icon: '🔄', title: 'Change-up', sub: 'From round 2-3, something gets worse.', keys: ['grp:lean-esc1', 'lean-escalation'] },
       { icon: '🌫️', title: 'Overlay', sub: 'Optional. One rule that changes how everyone fights.', keys: ['radio:lean-overlay-use', 'lean-overlay-type'], optional: true },
     ],
@@ -10791,7 +10869,7 @@ const Forge = {
       { icon: '🎯', title: 'Stakes', sub: 'What they must do - and the thing pulling them the other way.', keys: ['girthy-problem-primary', 'girthy-problem-secondary'] },
       { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['girthy-boss', 'grp:girthy-role-bruiser', 'girthy-asshole-moves', 'girthy-asshole'] },
       { icon: '🧭', title: 'Pressure', sub: 'Everyone should have to move every round or two.', keys: ['grp:girthy-pos1', 'girthy-clock-type'] },
-      { icon: '⚖️', title: 'Painful choice', sub: 'A dilemma that comes back every round.', keys: ['girthy-choice-primary'] },
+      { icon: '⚖️', title: 'Painful choice', sub: 'A dilemma that comes back every round.', keys: ['grp:girthy-template1', 'girthy-choice-primary'] },
       { icon: '🔄', title: 'Change-up', sub: 'The Act II flip - telegraphed, then everything changes.', keys: ['girthy-flip-timing', 'grp:girthy-flip-map', 'girthy-flip-changes'] },
       { icon: '🌫️', title: 'Overlay', sub: 'Optional. A rule that changes how everyone fights.', keys: ['girthy-overlay1-type'], optional: true },
     ],
@@ -10937,6 +11015,7 @@ const Forge = {
     if (i.t === 'group') {
       const kind = this.kindOf(i), key = 'grp:' + i.opts[0].id;
       if (kind === 'check') return `<div class="ck-checks">${i.opts.map((o) => this.checkHtml(o)).join('')}</div>`;
+      if (i.opts.every((o) => this.hintOf(o))) return this.catGroupHtml(i, kind);
       const pc = kind === 'pick' ? this.pickCount(i) : null, pickTxt = pc && (pc[0] === pc[1] ? `Pick ${pc[0]}` : `Pick ${pc[0]}-${pc[1]}`);
       return `<div class="ck-f ck-grp${i.opts.some((o) => this.val(o.id)) ? ' filled' : ''}" data-key="${esc(key)}">${kind === 'pick'
         ? `<div class="ck-fh">${i.label ? `<span class="ck-label">${esc(i.label)}</span><span class="ck-label hint">${pickTxt}</span>` : `<span class="ck-label hint">${pickTxt}</span>`}<span class="ck-sp"></span><button type="button" class="ck-dice" data-ck="roll" data-key="${key}" title="Roll these" aria-label="Roll these">🎲</button></div>`

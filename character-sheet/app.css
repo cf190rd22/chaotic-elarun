@@ -2210,3 +2210,15 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
 .dk-trn { min-height: 0; padding: 0; border: 0; background: none; color: var(--text); font-size: 13px; text-align: left; }
 .dk-tru { min-height: 26px; padding: 0 8px; font-size: 12px; border-radius: 6px; }
 .rem { min-height: 0; padding: 5px 10px; align-content: center; }
+.tt.oa-t.on, .tt.oa-vs.on { color: #e6be5a; border-color: rgba(230,190,90,.6); background: rgba(230,190,90,.12); opacity: 1; text-decoration: none; }
+.dk-pins { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dk-pins .dk-l { flex-basis: 100%; }
+.dk-tru.on { color: #e6be5a; border-color: rgba(230,190,90,.6); }
+/* Phones: trackers and battle rows two to a line, names cut short */
+@media (max-width: 600px) {
+  .dk-trs, .dk-pins { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .dk-trs .dk-l, .dk-pins .dk-l, .dk-pins > .small { grid-column: 1 / -1; }
+  .dk-tr { min-width: 0; }
+  .dk-trn { flex: 1; min-width: 0; white-space: normal; line-height: 1.2; font-size: 12.5px; overflow-wrap: anywhere; }
+  .dk-tr { align-items: center; padding: 4px 3px 4px 8px; }
+}

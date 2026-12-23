@@ -526,21 +526,22 @@ function masteryWhy(m) {
   const why = new Set();
   for (const a of D.attacks.filter((x) => x.mastery === m)) {
     const f = fs.find((x) => fold(a.name).includes(fold(x.name)));
-    if (!f) { why.add('it is ticked on the weapon itself'); continue; }
+    if (!f) { why.add('the weapon itself (ticked on it)'); continue; }
     const inner = (/\(([^)]+)\)/.exec(f.group) || [])[1];
-    if (f.origin === 'feat' || (inner && (c.feats || []).some((x) => fold(x.name) === fold(inner)))) why.add(`the ${inner || f.group} feat (you can swap the weapon after a Long Rest)`);
+    if (f.origin === 'feat' || (inner && (c.feats || []).some((x) => fold(x.name) === fold(inner)))) why.add(`${inner || f.group} (Feat)`);
     else if (inner) why.add(inner);
-    else { const cls = D.classes.map((x) => x.cls).filter((n) => /barbarian|fighter|paladin|ranger|rogue/i.test(n)); why.add(cls.length ? `your ${cls.join(' / ')} Weapon Mastery feature` : 'Weapon Mastery, ticked in Senses, proficiencies and Weapon Mastery'); }
+    else { const cls = D.classes.map((x) => x.cls).filter((n) => /barbarian|fighter|paladin|ranger|rogue/i.test(n)); why.add(cls.length ? `Weapon Mastery (${cls.join(' / ')})` : 'Weapon Mastery (chosen by you)'); }
   }
-  return why.size ? `You can use it because of ${[...why].join('; ')}.` : 'None of your weapons uses it at the moment.';
+  return why.size ? `Use from: ${[...why].join(', ')}` : 'None of your weapons uses it at the moment.';
 }
 function oaHtml(t) {
   const rows = state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(CL(), LB(), D); } catch { return []; } })();
   const seen = new Set();
-  const rel = rows.filter((r) => /opportunity attack/i.test(`${r.text || ''} ${r.desc || ''}`) && !seen.has(fold(r.name)) && seen.add(fold(r.name)));
+  const pinned = new Set(CL().battlePins || []);   // already in For battle: not twice
+  const rel = rows.filter((r) => /opportunity attack/i.test(`${r.text || ''} ${r.desc || ''}`) && !pinned.has(bKey(r)) && !pinned.has(r.key) && !seen.has(fold(r.name)) && seen.add(fold(r.name)));
   const vs = +t.oaVs || 0;
   return `<div class="dk-sec dk-oa"><div class="dk-l">Opportunity attacks</div>
-    <div class="oa-seg"><button type="button" class="oa-b${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="You made an opportunity attack: it uses your Reaction">${t.oaMade ? '✓ ' : ''}By me</button><button type="button" class="oa-b${vs ? ' on' : ''}" data-act="oaVs" data-d="1" title="Someone made an opportunity attack against you: tap for each one">Against me${vs ? ` <b>×${vs}</b>` : ''}</button>${vs ? `<button type="button" class="oa-x" data-act="oaVs" data-d="-1" aria-label="One fewer against me">−</button>` : ''}</div>
+    <div class="oa-seg"><button type="button" class="oa-b${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="You made an opportunity attack: it uses your Reaction">${t.oaMade ? '✓ ' : ''}By me</button><button type="button" class="oa-b${vs ? ' on' : ''}" data-act="oaVs" aria-pressed="${!!vs}" title="Someone made an opportunity attack against you this turn">${vs ? '✓ ' : ''}Against me</button></div>
     ${rel.length ? `<div class="dk-oarel"><span class="small muted">Yours that matter:</span>${rel.map((r) => `<button type="button" class="cchip" data-act="aInfo" data-key="${esc(r.key)}" title="Mentions opportunity attacks: tap for the details">${esc(r.name)}</button>`).join('')}</div>` : ''}</div>`;
 }
 function battleDockHtml() {
@@ -558,7 +559,7 @@ function battleDockHtml() {
   const compRows = comps.map((v) => { const b = v.block || {}, ac = b.acValue ?? b.ac;
     return `<button type="button" class="cchip dk-sb" data-act="dkComp" data-id="${esc(v.comp.id)}" title="Quick look at ${esc(v.name)}">🐾 ${esc(v.name)}${ac != null && ac !== '' ? ` <span class="dk-sbn">AC ${esc(ac)}</span>` : ''}${v.hpMax != null ? ` <span class="dk-sbn">HP ${v.hp ?? v.hpMax}/${v.hpMax}</span>` : ''}</button>`; }).join('');
   const nRem = start.length + end.length + conds.filter((n) => cs[n]).length;
-  const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}<button type="button" class="tt${t.oaMade ? ' used' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? '✓ ' : ''}OA</button>${+t.oaVs ? `<span class="tt oa-vs" title="Opportunity attacks made against you this round">vs ${+t.oaVs}</span>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
+  const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? '✓ ' : ''}OA</button>${+t.oaVs ? `<span class="tt oa-vs on" title="An opportunity attack was made against you">vs</span>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
   if (min) return head;
@@ -569,10 +570,14 @@ function battleDockHtml() {
   const rowsNow = state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(c, LB(), D); } catch { return []; } })();
   const modes = rowsNow.filter((r) => r.mode && !r.hidden);
   const modeRow = modes.length ? `<div class="dk-sec dk-modes"><div class="dk-l">Modes</div>${modes.map((r) => `<button type="button" class="dk-mode${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${esc(modeSummary(r.mode) || 'Tap to switch on or off')}">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b>ON</b>' : ''}</button>`).join('')}</div>` : '';
-  const trs = D.trackers.filter((x) => x.active && x.max > 0);
+  const pinnedTr = new Set((c.battlePins || []).map((k) => rowsNow.find((r) => bKey(r) === k || r.key === k)?.tracker?.key).filter(Boolean));
+  const trs = D.trackers.filter((x) => x.active && x.max > 0 && !pinnedTr.has(x.key));
   const trRow = trs.length ? `<div class="dk-sec dk-trs"><div class="dk-l">Trackers</div>${trs.map((x) => `<span class="dk-tr${x.left ? '' : ' out'}"><button type="button" class="dk-trn" data-act="tInfo" data-key="${esc(x.key)}" title="What it is and when it comes back">${esc(trackerName(x.label))}</button><b class="num">${x.left}/${x.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(x.key)}" data-d="1" ${x.left ? '' : 'disabled'} aria-label="Use one ${esc(trackerName(x.label))}">Use</button></span>`).join('')}</div>` : '';
+  const pins = (c.battlePins || []).map((k) => rowsNow.find((r) => bKey(r) === k || r.key === k) || (k.startsWith('it:') && (() => { const it = (c.inventory || []).find((x) => `it:${x.id}` === k); return it ? { item: it, name: it.name } : null; })())).filter(Boolean);
+  const pinRow = `<div class="dk-sec dk-pins"><div class="dk-l">For battle</div>${pins.length ? pins.map((r) => r.item ? `<span class="dk-tr"><button type="button" class="dk-trn" data-act="attOpen" data-id="${esc(r.item.id)}" title="Details">${esc(r.name)}</button></span>` : `<span class="dk-tr"><button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Details">${esc(r.name)}</button>${r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? '' : 'disabled'}>Use</button>` : r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : r.mode ? `<button type="button" class="dk-tru${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'ON' : 'On'}</button>` : ''}</span>`).join('') : '<span class="small muted">Open an item, feature or spell and tap ⚔ Add to battle box.</span>'}</div>`;
   return `${head}<div class="dk-ticks">${ticks}</div>
     ${oaHtml(t)}
+    ${pinRow}
     ${modeRow}
     ${trRow}
     ${mastRow}
@@ -846,7 +851,7 @@ function detailContent(s) {
       const t = r?.tracker || trackerFor(title);
       const grp = r ? A.GROUPS.find(([g]) => g === r.group)?.[1] : null;
       return { label: 'Feature', title, html: ovHtml({ label: grp && r.group !== 'other' && r.group !== 'additional' ? grp : 'Feature', name: title, use: useBtn(t), tag: 'Feature', src: src.replace(/\s+\d+$/, ''), notesKey: s.id, desc: renderDesc(text, { ...descCtx(), chosen: (d.dataset.chosen || '').split('|').filter(Boolean) }) || '<p class="muted">No description.</p>', descFold: true,
-        buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : '')
+        buttons: (r ? `${pinBtn(bKey(r))}<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : '')
           + (op ? `<button class="ov-btn${op.classList.contains('primary') ? ' primary' : ''}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : '')
           + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">✕ Remove feat</button>` : '') }) };
     }
@@ -907,7 +912,7 @@ function detailContent(s) {
     const desc = [ii?.text ? renderDesc(ii.text, descCtx()) : '', ii?.notes ? `<div class="ov-own"><div class="ov-lab">Your notes</div>${renderDesc(ii.notes, descCtx())}</div>` : '', r.text && r.kind === 'weapon' ? `<div class="ov-props"><div class="ov-lab">Weapon</div>${renderDesc(r.text, descCtx())}</div>` : !ii?.text && r.text ? renderDesc(r.text, descCtx()) : ''].join('');
     return { label: grp, title: r.name, html: ovHtml({ label: grp, name: r.name, meta: ii?.meta || '', metaSrc: ii?.src, use: useBtn(r.tracker), chips, tag: { weapon: 'Weapon', item: 'Item', feature: 'Feature', custom: 'Custom' }[r.kind] || cap1(r.kind || ''), src: r.from || '', notesKey: 'act:' + r.key,
       desc: desc || '<p class="muted">No description in your database for this. Add your own in the notes above, or with ✎ Edit on the Items page.</p>', descFold: true, extra: (inv && r.kind === 'weapon' ? weaponTogglesHtml(inv) : '') + (r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ''),
-      buttons: `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'Switch mode off' : 'Switch mode on'}</button>` : ''}` }) };
+      buttons: `${pinBtn(bKey(r))}<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'Switch mode off' : 'Switch mode on'}</button>` : ''}` }) };
   }
   return null;
 }
@@ -2263,13 +2268,25 @@ function actionButtons(r) {
     ...(r.kind === 'spell' ? [{ label: 'Cast', kind: 'primary', attrs: `data-act="cast" data-i="${r.spellIndex}"` }] : []),
     ...(r.tracker ? [{ label: `Use (${r.tracker.left} left)`, kind: 'primary', disabled: !r.tracker.left, attrs: `data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1"` }] : []),
     ...(r.mode ? [{ label: r.modeOn ? 'Switch mode off' : 'Switch mode on', attrs: `data-act="aMode" data-key="${esc(r.key)}"` }] : []),
+    { label: battlePinned(bKey(r)) ? '⚔ In battle box ✓' : '⚔ Battle box', attrs: `data-act="battlePin" data-key="${esc(bKey(r))}"` },
     { label: 'Edit', attrs: `data-act="aEdit" data-key="${esc(r.key)}"` },
   ];
+}
+/** Rows the player flags to show in the battle box (Boots of Speed, a feature, a spell). */
+const bKey = (r) => (r.itemId ? `it:${r.itemId}` : r.key);   // an item has one flag, from Actions or Items
+const battlePinned = (key) => (CL()?.battlePins || []).includes(key);
+const pinBtn = (key, cls = 'ov-btn') => `<button class="${cls}" data-act="battlePin" data-key="${esc(key)}" aria-pressed="${battlePinned(key)}" title="Show it in the battle box">⚔ ${battlePinned(key) ? 'In battle box ✓' : 'Battle box'}</button>`;
+async function toggleBattlePin(key) {
+  const next = JSON.parse(JSON.stringify(CL())), on = new Set(next.battlePins || []);
+  const add = !on.has(key); if (add) on.add(key); else on.delete(key);
+  next.battlePins = [...on]; await apply({ character: next, events: [] });
+  toast(add ? '⚔ Shows in the battle box' : 'Taken out of the battle box');
 }
 async function actionInfo(r) {
   if (openSide({ kind: 'action', key: r.key })) return;
   const v = await ask(r.name, actionInfoHtml(r),
-    [...(r.kind === 'spell' ? [{ label: 'Cast', value: 'cast', kind: 'primary' }] : []), ...(r.tracker ? [{ label: `Use (${r.tracker.left} left)`, value: 'use', kind: 'primary', disabled: !r.tracker.left }] : []), ...(r.mode ? [{ label: r.modeOn ? 'Switch mode off' : 'Switch mode on', value: 'mode' }] : []), { label: 'Edit', value: 'edit' }, { label: 'Close', value: null }]);
+    [...(r.kind === 'spell' ? [{ label: 'Cast', value: 'cast', kind: 'primary' }] : []), ...(r.tracker ? [{ label: `Use (${r.tracker.left} left)`, value: 'use', kind: 'primary', disabled: !r.tracker.left }] : []), ...(r.mode ? [{ label: r.modeOn ? 'Switch mode off' : 'Switch mode on', value: 'mode' }] : []), { label: battlePinned(bKey(r)) ? '⚔ In battle box ✓' : '⚔ Battle box', value: 'pin' }, { label: 'Edit', value: 'edit' }, { label: 'Close', value: null }]);
+  if (v === 'pin') return toggleBattlePin(bKey(r));
   if (v === 'cast') return castDialog(r.spellIndex);
   if (v === 'use') return apply(P.useTracker(CL(), LB(), r.tracker.key, 1));
   if (v === 'mode') return apply(A.toggleMode(CL(), r.key));
@@ -3178,7 +3195,8 @@ async function onClick(ev) {
     case 'endBattle': { const r = P.endBattle(CL()); r.character.play = { ...(r.character.play || {}), turn: {}, battle: null, condSaves: {} }; r.character.stamps = { ...(r.character.stamps || {}), turn: new Date().toISOString(), battle: new Date().toISOString(), condSaves: new Date().toISOString() }; return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared')); }
     case 'undo': return undoLast();
     case 'oaMade': { const on = !CL().play?.turn?.oaMade; return setTurn(on ? { oaMade: true, reaction: true } : { oaMade: false }); }
-    case 'oaVs': return setTurn({ oaVs: Math.max(0, (+CL().play?.turn?.oaVs || 0) + +el.dataset.d) });
+    case 'battlePin': return toggleBattlePin(el.dataset.key);
+    case 'oaVs': return setTurn({ oaVs: CL().play?.turn?.oaVs ? 0 : 1 });
     case 'turnTick': { const k = el.dataset.k; return setTurn({ [k]: !CL().play?.turn?.[k] }); }
     case 'dockMin': lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
     case 'dockTurn': return nextTurn();
@@ -3865,7 +3883,9 @@ async function openMenu(startAt = null) {
     { k: 'files', icon: 'fa:cloud-arrow-up', name: 'Save, sync and files', items: [
       it('sync', 'fa:arrows-rotate', 'Sync with GitHub', syncStateText() || 'Off'),
       it('export', 'fa:floppy-disk', 'Save a backup of this character', '', { dis: !C }),
-      it('import', 'fa:file-import', 'Open a file', 'From your DM, a backup, the old sheet, or a D&D Beyond PDF'),
+      it('import', 'fa:file-import', 'Open a character file', 'From your DM, a backup or the old sheet'),
+      it('ddbPdf', 'fa:file-pdf', 'Import from D&D Beyond', 'Its character sheet PDF'),
+      it('loadLib', 'fa:database', 'Load D&D database file', state.libInfo ? `${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)}` : 'The DM\u2019s reference file (.html)'),
       it('libGet', 'fa:cloud-arrow-down', 'Update library from GitHub', state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'Encrypted, from your DM', { badge: state.libUpdate ? 'new' : '' }),
     ] },
     { k: 'books', icon: 'fa:book', name: 'Books and rules', items: [
@@ -3886,7 +3906,6 @@ async function openMenu(startAt = null) {
       it('send', 'fa:paper-plane', 'Send to a player…', tok ? 'Items, gold, a note, library entries' : 'Needs GitHub sync: tap to set it up'),
       it('libPublish', 'fa:cloud-arrow-up', 'Publish library to GitHub', tok ? 'Encrypted, for every player' : 'Needs GitHub sync: tap to set it up', { dis: !state.lib }),
       it('booksPw', 'fa:lock', 'Books password', state.booksPwSet ? 'Set: locks which books players can use' : 'Not set'),
-      it('loadLib', 'fa:database', 'Load DM database', state.libInfo ? `${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)}` : ''),
       it('dm', 'fa:user-shield', 'DM mode: on', 'Tap to switch off'),
     ] }] : []),
     { k: 'about', icon: 'fa:circle-info', name: 'More', items: [
@@ -3894,7 +3913,8 @@ async function openMenu(startAt = null) {
       ...(window.__elarunBoot ? [it('sheetVersion', 'fa:code-branch', 'Sheet version', `v${window.__elarunBoot.build}${window.__elarunBoot.fromUpdate ? ', updated from GitHub' : ''}`)] : []),
     ] },
   ];
-  const quick = [S[0].items[2], S[1].items[0], S[1].items[1], S[3].items[0]];
+  const byM = (m) => S.flatMap((x) => x.items).find((x) => x.m === m);
+  const quick = ['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean);
   const row = (x) => `<button type="button" class="mn-it${x.danger ? ' danger-t' : ''}" data-m="${x.m}" ${x.dis ? 'disabled' : ''}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ''}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`;
   const lookHtml = `${spacingHtml()}<div class="cat">Font size</div>
     <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
@@ -3933,6 +3953,7 @@ async function openMenu(startAt = null) {
       const b = ev.target.closest('[data-m]'); if (!b) return;
       // A phone only opens a file picker straight from a tap, so these start it here, before the menu closes.
       if (b.dataset.m === 'import') { finish(null); importCharacter(); return; }
+      if (b.dataset.m === 'ddbPdf') { finish(null); importDdbFile(); return; }
       if (b.dataset.m === 'loadLib') { finish(null); loadLibrary(); return; }
       finish(b.dataset.m);
     },
@@ -4931,7 +4952,7 @@ function gearHtml() {
         ${r.needsAttunement ? `<button data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}">${it.attuned ? 'End attunement' : 'Attune'}</button>` : ''}
         ${potion ? `<button class="ok" data-act="itDrink" data-id="${esc(it.id)}">Drink (${esc(potion)})</button>` : r.magic?.consumable ? `<button data-act="itQty" data-id="${esc(it.id)}" data-d="-1">Use one</button>` : ''}
         <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">−</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
-        <button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itParty" data-id="${esc(it.id)}">→ Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
+        ${pinBtn(`it:${it.id}`, '')}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itParty" data-id="${esc(it.id)}">→ Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
   };
   // As the old sheet: rarest first (artifact, legendary ... common, then plain gear), then A-Z.
   const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
@@ -6616,7 +6637,9 @@ function parseLibraryFile(text) {
 
 async function loadLibrary() {
   const f = await pickFile('.html,.htm,.json,application/json,text/html');
-  if (!f) return;
+  if (f) return loadLibraryFrom(f);
+}
+async function loadLibraryFrom(f) {
   try {
     const lib = parseLibraryFile(f.text);
     const info = { name: f.name, exportedAt: lib.exportedAt, loadedAt: new Date().toISOString(), count: lib.entries.length };
@@ -6661,7 +6684,10 @@ async function importCharacter() {
   if (!f) return;
   if (f.bytes) return importDdbPdf(f);
   let parsed;
-  try { parsed = parseCharacterFile(f.text); } catch (err) { await ask('Could not open', `<p>${esc(err.message)}</p>`); return; }
+  try { parsed = parseCharacterFile(f.text); } catch (err) {
+    try { parseLibraryFile(f.text); return loadLibraryFrom(f); } catch { /* not a database either */ }
+    await ask('Could not open', `<p>${esc(err.message)}</p>`); return;
+  }
   if (parsed.kind === 'export') {
     const { entries, added } = await takeDmLibrary(parsed.file, f.name);
     if (!parsed.list.length) { toast(`Library updated from your DM: ${entries.length} entries${added > 0 ? ` (${added} new)` : ''}`, '', 5000); render(); return; }
@@ -6698,6 +6724,13 @@ async function importCharacter() {
 }
 
 /** A character sheet PDF from D&D Beyond: read its form, build the character with the library's help, show what was assumed. */
+/** Menu: Import from D&D Beyond: pick its character sheet PDF. */
+async function importDdbFile() {
+  const f = await pickFile('.pdf,application/pdf');
+  if (!f) return;
+  if (!f.bytes) return ask('Not a PDF', '<p>Choose the character sheet PDF that D&D Beyond exports (Export to PDF on the character page).</p>');
+  return importDdbPdf(f);
+}
 async function importDdbPdf(f) {
   let fields;
   try { fields = await DDB.pdfFields(f.bytes); } catch (err) { await ask('Could not open', `<p>${esc(err.message)}</p>`); return; }

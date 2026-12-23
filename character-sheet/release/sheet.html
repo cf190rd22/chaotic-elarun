@@ -4927,6 +4927,472 @@ ${it.text || ""}`)])];
     return [...filters].every((k) => t[k]);
   });
 
+  // lib/character.js
+  var SCHEMA = 1;
+  var newId2 = () => globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : "c-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  var clone3 = (o) => JSON.parse(JSON.stringify(o));
+  function newCharacter(p = {}) {
+    return {
+      schema: SCHEMA,
+      id: p.id || newId2(),
+      name: p.name || "New character",
+      player: p.player || "",
+      allowedSources: p.allowedSources || null,
+      // null = every book in the library
+      abilities: { method: "manual", base: Object.fromEntries(ABILITIES.map((a) => [a, 10])), bonuses: [], rolledSets: [], ...p.abilities || {} },
+      species: p.species || null,
+      background: p.background || null,
+      levels: [],
+      // [{ cls, hp: { method, value }, choices, at }]
+      subclasses: {},
+      // { className: subclassName }
+      feats: [],
+      // [{ name, level?, from? }]
+      proficiencies: { saves: [], skills: {}, armor: [], weapons: [], tools: [], languages: [] },
+      owned: {},
+      // the character's own copies of entries
+      acBase: null,
+      acBonuses: [],
+      adjust: {},
+      // DM-approved manual adjustments
+      trackers: [],
+      trackerCats: [],
+      // trackerCats: [{ id, name }]
+      inventory: [],
+      currency: {},
+      companions: [],
+      spells: [],
+      // spells: [{ name, from, prepared, always, free?, single?, notes?, data? }]
+      custom: { features: [], actions: [], notes: "" },
+      play: { hp: null, temp: 0, deathSaves: { pass: 0, fail: 0 }, conditions: [], exhaustion: 0, concentration: null, slotsUsed: {}, pactUsed: 0, hitDiceUsed: {}, trackerUsed: {}, inspiration: false, activeModes: [] },
+      pending: [],
+      stamps: {},
+      ...p.extra
+    };
+  }
+  function changeSummary(before, after) {
+    const names = (d) => new Set(d.features.map((f) => f.from + "|" + f.name));
+    const b = names(before), a = names(after);
+    const slotDiff = [];
+    for (let i = 0; i < Math.max(before.slots.length, after.slots.length); i++) {
+      const x = before.slots[i] || 0, y = after.slots[i] || 0;
+      if (x !== y) slotDiff.push({ level: i + 1, from: x, to: y });
+    }
+    const columns = [];
+    for (const cls of /* @__PURE__ */ new Set([...Object.keys(before.columns), ...Object.keys(after.columns)])) {
+      const x = before.columns[cls] || {}, y = after.columns[cls] || {};
+      for (const h of /* @__PURE__ */ new Set([...Object.keys(x), ...Object.keys(y)])) if (x[h] !== y[h]) columns.push({ cls, name: h, from: x[h] ?? null, to: y[h] ?? null });
+    }
+    const pact = JSON.stringify(before.pact) !== JSON.stringify(after.pact) ? { from: before.pact, to: after.pact } : null;
+    const trackers = [];
+    for (const t of after.trackers) {
+      const o = before.trackers.find((x) => x.key === t.key);
+      if (!o || o.max !== t.max || o.active !== t.active) trackers.push({ key: t.key, label: t.label, from: o ? o.active ? o.max : 0 : 0, to: t.active ? t.max : 0 });
+    }
+    return {
+      totalLevel: { from: before.totalLevel, to: after.totalLevel },
+      pb: before.pb !== after.pb ? { from: before.pb, to: after.pb } : null,
+      hpMax: { from: before.hpMax, to: after.hpMax },
+      slots: slotDiff,
+      pact,
+      columns,
+      trackers,
+      gained: after.features.filter((f) => !b.has(f.from + "|" + f.name)),
+      lost: before.features.filter((f) => !a.has(f.from + "|" + f.name)),
+      casting: after.casting.filter((x) => !before.casting.some((y) => y.cls === x.cls))
+    };
+  }
+  function addLevel(c, lib, cls, hp = { method: "avg" }, at = (/* @__PURE__ */ new Date()).toISOString()) {
+    const before = derive(c, lib);
+    const next = clone3(c);
+    next.levels.push({ cls, hp: next.levels.length === 0 ? { method: "max" } : hp, choices: {}, at });
+    const after = derive(next, lib);
+    return { character: next, summary: changeSummary(before, after) };
+  }
+  function removeLastLevel(c, lib) {
+    if (!c.levels.length) return { character: c, summary: null, removed: null };
+    const before = derive(c, lib);
+    const next = clone3(c);
+    const removed = next.levels.pop();
+    if (!next.levels.some((l) => l.cls === removed.cls)) delete next.subclasses[removed.cls];
+    next.pending = (next.pending || []).filter((p) => p.levelIndex !== c.levels.length - 1);
+    const after = derive(next, lib);
+    return { character: next, summary: changeSummary(before, after), removed };
+  }
+
+  // lib/build.js
+  var clone4 = (o) => JSON.parse(JSON.stringify(o));
+  var newId3 = () => "b-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  var WORDS3 = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
+  var num2 = (w) => WORDS3[String(w).toLowerCase()] ?? (parseInt(w, 10) || null);
+  var STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
+  var POINT_COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
+  var POINT_BUDGET = 27;
+  var STANDARD_LANGUAGES = ["Common Sign Language", "Draconic", "Dwarvish", "Elvish", "Giant", "Gnomish", "Goblin", "Halfling", "Orc"];
+  var RARE_LANGUAGES = ["Abyssal", "Celestial", "Deep Speech", "Druidic", "Infernal", "Primordial", "Sylvan", "Thieves' Cant", "Undercommon"];
+  function pointsSpent(base) {
+    let t = 0;
+    for (const ab3 of ABILITIES) {
+      const v = POINT_COST[base[ab3]];
+      if (v === void 0) return null;
+      t += v;
+    }
+    return t;
+  }
+  function roll4d6(rollDie2) {
+    const dice = [rollDie2(6), rollDie2(6), rollDie2(6), rollDie2(6)];
+    const low = dice.indexOf(Math.min(...dice));
+    return { dice, dropped: low, total: dice.reduce((a, b) => a + b, 0) - dice[low] };
+  }
+  function startCharacter({ name, player = "", allowedSources = null } = {}) {
+    const c = newCharacter({ name: name || "New character", player, allowedSources });
+    const step = (kind, title, extra = {}) => ({ id: newId3(), kind, title, levelIndex: null, origin: "build", build: true, ...extra });
+    c.pending = [
+      step("class0", "Choose your class"),
+      step("background", "Choose your background"),
+      step("species", "Choose your species"),
+      step("abilities", "Set your ability scores"),
+      step("languages", "Choose two languages (you also know Common)", { count: 2 })
+    ];
+    c.proficiencies.languages = ["Common"];
+    return c;
+  }
+  function backgroundAbilities(entry) {
+    const t = String(entry?.fields?.["Ability Scores"] || "");
+    return Object.entries(ABILITY_FROM_NAME).filter(([n2]) => new RegExp("\\b" + n2 + "\\b", "i").test(t)).map(([, k]) => k);
+  }
+  function speciesTraits(entry) {
+    const lines = String(entry?.text || "").split("\n").map((l) => l.trim());
+    const start = lines.findIndex((l) => /you have (?:these|the following) special traits/i.test(l));
+    const out = [];
+    let opener = null;
+    for (const l of start >= 0 ? lines.slice(start + 1) : []) {
+      if (!l || /^\uFFFC$/.test(l)) continue;
+      const li = leadIn(l);
+      const last = out[out.length - 1];
+      if (li && opener && (/\(/.test(li.name) || opener.options.length && li.name.split(" ").pop() === opener.options[0].name.split(" ").pop() || new RegExp("\\b" + (entry.name || "#") + "\\b", "i").test(li.name))) {
+        opener.options.push(li);
+        continue;
+      }
+      if (li) {
+        const t = { name: li.name, text: li.text, options: [] };
+        out.push(t);
+        opener = /:\s*$/.test(li.text) ? t : null;
+      } else if (last) {
+        (opener ? opener : last).text += "\n" + l;
+        opener = null;
+      }
+    }
+    return out;
+  }
+  function textTable(text, name) {
+    const L = String(text || "").split("\n");
+    const i = L.findIndex((l) => fold(l.trim()) === fold(name));
+    if (i < 0 || !L[i + 1] || !L[i + 1].includes("	")) return null;
+    const headers = L[i + 1].split("	").map((x) => x.trim());
+    const rows = [];
+    for (let k = i + 2; k < L.length && L[k].includes("	"); k++) rows.push(L[k].split("	").map((x) => x.trim()));
+    return { headers, rows };
+  }
+  function speciesChoices(entry) {
+    const out = [];
+    const base = { levelIndex: null, origin: "species" };
+    if (/chosen when you select/i.test(entry?.fields?.Size || "")) {
+      const sizes = (entry.fields.Size.match(/\b(Tiny|Small|Medium|Large)\b/g) || []).filter((v, i, a) => a.indexOf(v) === i);
+      out.push({ ...base, kind: "choice", title: `${entry.name}: size`, feature: "Size", text: entry.fields.Size, count: 1, what: "size", options: sizes.map((s) => ({ name: s, text: (new RegExp(s + "\\s*\\(([^)]*)\\)").exec(entry.fields.Size) || [])[1] || "" })) });
+    }
+    const traits = speciesTraits(entry);
+    const cast = traits.map((t) => castingChoice(t.text, entry.name)).find(Boolean);
+    if (cast) out.push({ ...base, ...cast });
+    for (const t of traits) {
+      const tbl = /choose (?:a|an|the|one) ([\w’' ]+?) from the ([A-Z][\w’' ]+?) table/i.exec(t.text);
+      let m;
+      if (tbl) {
+        const table = textTable(entry.text, tbl[2]);
+        if (table) out.push({
+          ...base,
+          kind: "choice",
+          title: `${t.name}: choose a ${tbl[1]}`,
+          feature: t.name,
+          text: t.text,
+          count: 1,
+          what: tbl[1],
+          options: table.rows.map((r) => ({ name: r[0], text: table.headers.slice(1).map((h, k) => `${h}: ${r[k + 1] || "\u2014"}`).join("\n"), row: r, headers: table.headers }))
+        });
+      } else if (t.options.length >= 2) {
+        out.push({ ...base, kind: "choice", title: `${t.name}: choose one`, feature: t.name, text: t.text, count: 1, what: t.name, options: t.options });
+      } else if (m = /proficiency in the ([A-Z][A-Za-z ]+(?:, [A-Z][A-Za-z ]+)*,? or [A-Z][A-Za-z ]+) skill/.exec(t.text)) {
+        out.push({ ...base, kind: "skills", title: `${t.name}: choose a skill`, feature: t.name, text: t.text, count: 1, from: Object.keys(SKILLS).filter((s) => new RegExp("\\b" + s + "\\b").test(m[1])) });
+      } else if (m = /proficiency in (one|two) skills? of your choice/i.exec(t.text)) {
+        out.push({ ...base, kind: "skills", title: `${t.name}: choose ${m[1]} skill${num2(m[1]) > 1 ? "s" : ""}`, feature: t.name, text: t.text, count: num2(m[1]) || 1, from: Object.keys(SKILLS) });
+      } else if (/gain an? origin feat of your choice/i.test(t.text)) {
+        out.push({ ...base, kind: "feat", title: `${t.name}: an Origin feat`, feature: t.name, text: t.text, categories: ["Origin Feat"], suggest: (/(\w+) is recommended/.exec(t.text) || [])[1] || null });
+      } else {
+        const ch = readChoice(t.text);
+        if (ch && !/cantrip|spell|abilit/i.test(ch.what)) out.push({ ...base, kind: "choice", title: `${t.name}: choose ${ch.count} ${ch.what}`, feature: t.name, text: t.text, count: ch.count, what: ch.what, options: inlineOptions(t.text) });
+        else {
+          const u = unreadChoices(t.text).filter((x) => !/spellcasting ability|ability scores?/i.test(x));
+          if (u.length) out.push({ ...base, kind: "confirm", title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u });
+        }
+      }
+    }
+    return out.map((p) => ({ id: newId3(), ...p }));
+  }
+  function lineageSpells(option, lib) {
+    const out = [];
+    const text = option.row ? option.row.slice(1).join("\n") : option.text;
+    for (const m of String(text).matchAll(/know the ([A-Z][A-Za-z’' ]+?) cantrips?/g)) for (const n2 of m[1].split(/\s+and\s+/)) out.push({ name: n2.trim(), level: 0 });
+    if (option.row) option.headers.forEach((h, k) => {
+      const lv = /^level (\d+)$/i.exec(h);
+      if (lv && +lv[1] > 1 && option.row[k] && lib.find("spell", option.row[k])) out.push({ name: option.row[k], minLevel: +lv[1], level: null, free: true });
+    });
+    for (const m of String(option.text).matchAll(/always have the ([A-Z][A-Za-z’' ]+?) spell prepared/g)) out.push({ name: m[1], level: null, free: /without a spell slot/i.test(option.text) });
+    return out;
+  }
+  function removeOrigin(c, origin) {
+    const next = clone4(c);
+    const keep = (x) => !x || x.origin !== origin;
+    next.feats = (next.feats || []).filter(keep);
+    next.abilities.bonuses = (next.abilities.bonuses || []).filter(keep);
+    next.spells = (next.spells || []).filter(keep);
+    next.trackers = (next.trackers || []).filter(keep);
+    if (next.custom) next.custom.features = (next.custom.features || []).filter(keep);
+    if (next.inventory) {
+      const gone = next.inventory.filter((x) => !keep(x)).map((x) => x.chargesKey).filter(Boolean);
+      next.inventory = next.inventory.filter(keep);
+      next.trackers = next.trackers.filter((t) => !gone.includes(t.key));
+    }
+    next.pending = (next.pending || []).filter((p) => p.origin !== origin || p.build);
+    const o = (next.origins || {})[origin] || {};
+    if (o.gp) next.currency = { ...next.currency || {}, gp: Math.max(0, (+(next.currency || {}).gp || 0) - o.gp) };
+    for (const s of o.expertise || []) if (next.proficiencies.skills[s] === 2) next.proficiencies.skills[s] = 1;
+    for (const s of o.skills || []) if (next.proficiencies.skills[s] === 1) delete next.proficiencies.skills[s];
+    if ((o.saves || []).length) next.proficiencies.saves = (next.proficiencies.saves || []).filter((x) => !o.saves.includes(x));
+    for (const k of ["armor", "weapons"]) {
+      const drop = new Set((o.grants || []).map(fold));
+      if (drop.size) next.proficiencies[k] = (next.proficiencies[k] || []).filter((x) => !drop.has(fold(x)));
+    }
+    for (const k of ["tools", "languages"]) {
+      const drop = new Set((o[k] || []).map(fold));
+      next.proficiencies[k] = (next.proficiencies[k] || []).filter((x) => !drop.has(fold(x)));
+    }
+    next.origins = { ...next.origins || {}, [origin]: {} };
+    return next;
+  }
+  var lvOf = (e) => {
+    const v = String(e?.fields?.Level ?? e?.level ?? "");
+    return /cantrip|^0$/i.test(v) ? 0 : parseInt(v, 10) || 0;
+  };
+  var remember = (c, origin, key2, values) => {
+    if (!values.length) return;
+    c.origins = c.origins || {};
+    const o = c.origins[origin] = c.origins[origin] || {};
+    o[key2] = [...o[key2] || [], ...values];
+  };
+  var dropBuildStep = (c, kind) => {
+    c.pending = (c.pending || []).filter((p) => !(p.build && p.kind === kind));
+  };
+  function chooseBackground(c, lib, name, increases = [], custom = null) {
+    const e = custom || resolve(c, lib, "background", name).entry;
+    if (!e) throw new Error(`${name} is not in your database`);
+    const next = removeOrigin(c, "background");
+    if (custom) next.owned = { ...next.owned || {}, [ownedKey("background", custom.name)]: custom };
+    dropBuildStep(next, "background");
+    next.background = e.name;
+    const allowedAb = backgroundAbilities(e);
+    for (const x of increases) if (allowedAb.includes(x.ab) && +x.value) next.abilities.bonuses.push({ ab: x.ab, value: +x.value, source: e.name, origin: "background" });
+    const f = e.fields || {}, pending = [], base = { levelIndex: null, origin: "background" };
+    const listed = Object.keys(SKILLS).filter((s) => new RegExp("\\b" + s + "\\b", "i").test(f["Skill Proficiencies"] || ""));
+    next.proficiencies.skills = { ...next.proficiencies.skills || {} };
+    const got = listed.filter((s) => !next.proficiencies.skills[s]);
+    for (const s of got) next.proficiencies.skills[s] = 1;
+    remember(next, "background", "skills", got);
+    if (got.length < listed.length) pending.push({ ...base, kind: "skills", title: `${e.name}: you already had ${listed.filter((s) => !got.includes(s)).join(", ")}; choose another`, feature: "Skill Proficiencies", text: f["Skill Proficiencies"], count: listed.length - got.length, from: Object.keys(SKILLS) });
+    const tp = String(f["Tool Proficiencies"] || "").trim();
+    const tch = /choose (one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+)/i.exec(tp) || /\b(one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+?) of your choice/i.exec(tp);
+    if (tch) pending.push({ ...base, kind: "tools", title: `${e.name}: ${tch[1]} ${tch[2]}`, feature: "Tool Proficiencies", text: tp, count: num2(tch[1]) || 1, what: tch[2] });
+    else if (/\bchoose\b|of your choice/i.test(tp)) pending.push({ ...base, kind: "confirm", title: `${e.name}: check your tool choice`, feature: "Tool Proficiencies", text: tp, sentences: [tp] });
+    else if (tp && !/^none$/i.test(tp)) remember(next, "background", "tools", addProficiencies(next, { tools: [tp] }).tools);
+    const featEntryName = String(f.Feat || "").trim();
+    const featName = featEntryName && featInstanceName(next, featEntryName);
+    if (featName) {
+      next.feats.push({ name: featName, origin: "background", from: e.name });
+      const fe = lib.find("feat", featEntryName.replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", featEntryName);
+      if (fe) {
+        pending.push(...featChoicesAs(fe, featName).map((x) => ({ ...base, ...x })));
+        const t = freeCastOnSpell(next, fe.name, fe) ? null : usesTracker(next, fe.name, fe.text, { origin: "background" });
+        if (t) next.trackers.push(t);
+      }
+    }
+    for (const t of [{ name: e.name, text: e.text || "" }, ...(e.sections || []).flatMap((x) => x.items || [])]) {
+      const u = unreadChoices(t.text).filter((x) => !/ability scores?|\bincrease\b|starting equipment|\bgp\b/i.test(x));
+      if (u.length) pending.push({ ...base, kind: "confirm", title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u });
+    }
+    if (custom) {
+      next.currency = { ...next.currency || {}, gp: (+(next.currency || {}).gp || 0) + 50 };
+      next.origins = next.origins || {};
+      next.origins.background = { ...next.origins.background || {}, gp: ((next.origins.background || {}).gp || 0) + 50 };
+    } else if (f.Equipment) pending.push({ ...base, kind: "equipment", source: "background", title: `Background (${e.name}): starting equipment`, feature: "Equipment", text: f.Equipment });
+    const withIds = pending.map((p) => ({ id: newId3(), ...p }));
+    next.pending = [...next.pending, ...withIds];
+    return { character: next, pending: withIds, feat: featName || null };
+  }
+  function chooseSpecies(c, lib, name) {
+    const e = lib.find("species", name);
+    if (!e) throw new Error(`${name} is not in your database`);
+    const next = removeOrigin(c, "species");
+    if (next.castAbility) delete next.castAbility[c.species];
+    dropBuildStep(next, "species");
+    next.species = e.name;
+    const pending = speciesChoices(e);
+    const trackers = [];
+    for (const t of speciesTraits(e)) for (const m of t.text.matchAll(/^You know the ([A-Z][A-Za-z’' ]+?) cantrips?/g)) {
+      for (const n2 of m[1].split(/\s+and\s+/)) next.spells.push({ name: n2.trim(), from: e.name, prepared: true, always: true, origin: "species" });
+      const one = /^(?:[^.]*\.\s*)*?(Intelligence|Wisdom|Charisma) is your spellcasting ability for (?:it|them)/.exec(t.text);
+      if (one) next.castAbility = { ...next.castAbility || {}, [e.name]: ABILITY_FROM_NAME[one[1].toLowerCase()] };
+    }
+    for (const t of speciesTraits(e)) {
+      if (/lineage|legacy/i.test(t.name)) continue;
+      const tr = usesTracker({ trackers: [...next.trackers, ...trackers] }, t.name, t.text, { origin: "species" });
+      if (tr) trackers.push(tr);
+    }
+    next.trackers = [...next.trackers, ...trackers];
+    next.pending = [...next.pending, ...pending];
+    return { character: next, pending, trackers };
+  }
+  function applySpeciesOption(c, lib, option) {
+    const next = clone4(c);
+    for (const s of lineageSpells(option, lib)) {
+      if ((next.spells || []).some((x) => fold(x.name) === fold(s.name))) continue;
+      next.spells.push({ name: s.name, from: next.species, prepared: true, always: true, origin: "species", ...s.minLevel ? { minLevel: s.minLevel } : {}, ...s.free ? { free: { used: false, reset: "long" } } : {} });
+    }
+    const tr = usesTracker(next, option.name, option.text, { origin: "species" });
+    if (tr) next.trackers.push(tr);
+    return next;
+  }
+  function setAbilities(c, method, base, rolledSets = null) {
+    const next = clone4(c);
+    next.abilities = { ...next.abilities, method, base: Object.fromEntries(ABILITIES.map((a) => [a, Math.max(1, Math.min(30, Math.floor(+base[a] || 10)))])) };
+    if (rolledSets) next.abilities.rolledSets = rolledSets;
+    dropBuildStep(next, "abilities");
+    return { character: next };
+  }
+  function chooseLanguages(c, names) {
+    const next = clone4(c);
+    const have = new Set((next.proficiencies.languages || []).map(fold));
+    const added = names.map((x) => x.trim()).filter((x) => x && !have.has(fold(x)) && have.add(fold(x)));
+    next.proficiencies.languages = [...next.proficiencies.languages || [], ...added];
+    dropBuildStep(next, "languages");
+    return { character: next };
+  }
+  function syncTrackers(c, lib) {
+    const next = clone4(c);
+    next.trackers = next.trackers || [];
+    const gone = new Set(next.trackerDismissed || []);
+    const d = derive(next, lib);
+    const added = [];
+    const push = (list) => {
+      for (const t of list) if (t && !gone.has(t.key) && !next.trackers.some((x) => x.key === t.key)) {
+        addTrackers(next, [t]);
+        added.push(t);
+      }
+    };
+    push(columnTrackers(next, lib, d));
+    push(textTrackers(next, lib, d));
+    push(featureTrackers(next, lib, d));
+    const sp = next.species ? lib.find("species", next.species) : null;
+    if (sp) {
+      for (const t of speciesTraits(sp)) if (!/lineage|legacy/i.test(t.name)) push([usesTracker(next, t.name, t.text, { origin: "species" })]);
+    }
+    for (const f of next.feats || []) {
+      const fe = lib.find("feat", String(f.name).replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", f.name);
+      if (fe && !freeCastOnSpell(next, fe.name, fe)) push([usesTracker(next, fe.name, fe.text, f.levelIndex !== void 0 && f.levelIndex !== null ? { levelIndex: f.levelIndex } : { origin: f.origin || "feat" })]);
+    }
+    for (const f of next.feats || []) {
+      const fe = lib.find("feat", String(f.name).replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", f.name);
+      if (!fe || !freeCastOnSpell(next, fe.name, fe)) continue;
+      const mine = (t) => t.auto && [fe.name, f.name].some((n2) => fold(t.link || "") === fold(n2));
+      next.trackers = next.trackers.filter((t) => !mine(t));
+      for (const sp2 of next.spells || []) if (fold(sp2.from || "") === fold(f.name) && lvOf(lib.find("spell", sp2.name)) > 0 && !sp2.free && /without (?:expending )?a spell slot/i.test(fe.text || "")) sp2.free = { used: false, reset: "long" };
+    }
+    next.trackers = next.trackers.filter((t) => !(t.auto && t.origin === "species" && /lineage|legacy/i.test(t.link || t.label || "")));
+    const rc = resetChanges(next, lib, d, next.trackers);
+    for (const t of next.trackers) {
+      if (rc[t.key]) t.resetAt = rc[t.key];
+    }
+    return { character: next, added };
+  }
+  function customBackground({ name, abilities, feat, skills, tool, text = "" }) {
+    const full = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
+    return {
+      id: "custom-bg-" + fold(name).replace(/[^a-z0-9]+/g, "-"),
+      type: "background",
+      name,
+      source: "Custom (DM approved)",
+      tags: ["custom"],
+      fields: { "Ability Scores": abilities.map((a) => full[a] || a).join(", "), Feat: feat, "Skill Proficiencies": skills.join(" and "), "Tool Proficiencies": tool || "None", Equipment: "50 GP" },
+      sections: [],
+      text: text || `A custom background: ${abilities.join(", ")}; ${feat}; ${skills.join(" and ")}; ${tool || "no tool"}; 50 GP.`
+    };
+  }
+  function addFeatByHand(c) {
+    const next = clone4(c);
+    const id = newId3(), origin = "manual:" + id;
+    next.pending = [...next.pending || [], { id, kind: "feat", origin, title: "Add a feat", feature: "Added by hand", categories: [], levelIndex: null }];
+    return { character: next, id };
+  }
+  function removeHandFeat(c, name) {
+    const f = (c.feats || []).find((x) => x.name === name && String(x.origin || "").startsWith("manual:"));
+    if (!f) return c;
+    const next = removeOrigin(c, f.origin);
+    delete next.origins[f.origin];
+    if (next.featLists) delete next.featLists[f.name];
+    if (next.castAbility) delete next.castAbility[f.name];
+    next.trackers = (next.trackers || []).filter((t) => !(t.auto && t.link === f.name));
+    next.spells = (next.spells || []).filter((s) => s.from !== f.name);
+    return next;
+  }
+  function dropHandPending(c, id) {
+    const p = (c.pending || []).find((x) => x.id === id);
+    if (!p || !String(p.origin || "").startsWith("manual:")) return c;
+    const next = clone4(c);
+    next.pending = next.pending.filter((x) => x.id !== id);
+    if (next.origins) delete next.origins[p.origin];
+    return next;
+  }
+  function clearOption(c, lib, feature, optionNames = []) {
+    const next = clone4(c);
+    const names = new Set(optionNames.map((n2) => fold(n2)));
+    const isOld = (f) => f.group === feature || names.size && names.has(fold(String(f.name || "").replace(/^.*:\s*/, "")));
+    const old = (next.custom?.features || []).filter(isOld);
+    if (!old.length) return next;
+    next.custom.features = next.custom.features.filter((f) => !isOld(f));
+    const classFields = [...new Set((next.levels || []).map((l) => l.cls))].map((n2) => lib.find("class", n2)?.fields || {});
+    const fromClass = (kind, name) => {
+      const w = fold(name).split(" ")[0];
+      return classFields.some((f) => Object.entries(f).some(([k, v]) => new RegExp(kind, "i").test(k) && fold(String(v)).includes(w)));
+    };
+    for (const o of old) {
+      const t = String(o.text || "");
+      const pr = next.proficiencies || {};
+      for (const m of t.matchAll(/proficiency with ([A-Z][a-z]+) weapons/g)) if (!fromClass("weapon", m[1])) pr.weapons = (pr.weapons || []).filter((x) => fold(x) !== fold(`${m[1]} weapons`));
+      for (const m of t.matchAll(/training with (Light|Medium|Heavy) armor/gi)) if (!fromClass("armor", m[1])) pr.armor = (pr.armor || []).filter((x) => fold(x) !== fold(`${m[1]} armor`));
+      next.spells = (next.spells || []).filter((s) => fold(s.from || "") !== fold(o.name));
+      next.pending = (next.pending || []).filter((p) => p.feature !== o.name);
+      if (o.origin === "species") {
+        const gone = new Set(lineageSpells(o, lib).map((s) => fold(s.name)));
+        next.spells = next.spells.filter((s) => !(gone.has(fold(s.name)) && (s.origin === "species" || [feature, next.species].some((n2) => n2 && fold(s.from || "") === fold(n2)))));
+        const u = usesFromText(o.name, o.text);
+        if (u) {
+          const key2 = "use:" + fold(u.label).replace(/[^a-z0-9]+/g, "-");
+          next.trackers = (next.trackers || []).filter((x) => x.key !== key2);
+        }
+      }
+    }
+    for (const l of next.levels || []) if (l.choices && feature in l.choices) delete l.choices[feature];
+    return next;
+  }
+
   // lib/bonuses.js
   var ab = (n2) => ABILITY_FROM_NAME[String(n2 || "").toLowerCase()] || null;
   var isChoiceFeature = (t) => /\bone of the following [a-z][a-z ]{1,30}? of your choice/i.test(String(t || ""));
@@ -5166,6 +5632,66 @@ ${it.text || ""}`)])];
     if (rg) o.range = `${rg[1]} ft${rg[2] ? " " + rg[2].toLowerCase() : ""}`;
     return o;
   }
+  function featureNumbers(text, ctx = {}) {
+    const t = String(text || "").replace(/\s+/g, " ");
+    const AB3 = "Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma";
+    const fail = /(?:On a failed save|on a failure|Failure:|saving throw or take)/i.exec(t);
+    if (!fail) return null;
+    const before = t.slice(Math.max(0, fail.index - 450), fail.index + 40);
+    const svs = [...before.matchAll(new RegExp(`\\b(${AB3}) saving throw`, "gi"))];
+    if (!svs.length) return null;
+    const sv = svs[svs.length - 1];
+    const end = t.indexOf(".", fail.index + 12);
+    const sentence = t.slice(fail.index, end < 0 ? void 0 : end + 1);
+    if (/\byou take\b|\byour Hit Points?\b|\bper\b|\bfor each\b/i.test(sentence)) return null;
+    const v = ctx.vars || {}, pb = v.PROF || 0;
+    const level = ctx.level || 1, clsLevel = ctx.classLevel ?? level;
+    const dmg = [];
+    const re = new RegExp(`(?:([A-Z][a-z]+) damage equal to )?(\\d+d\\d+)(?: plus your (${AB3}) modifier| plus your ([A-Z][a-z]+) level| \\+ (\\d+))?(?: ([A-Z][a-z]+))? damage|([A-Z][a-z]+) damage equal to (\\d+d\\d+)(?: plus your (${AB3}) modifier| plus your ([A-Z][a-z]+) level)?`, "g");
+    for (const m of sentence.matchAll(re)) {
+      const tail = sentence.slice(m.index + m[0].length, m.index + m[0].length + 30);
+      if (/^\s*(?:per|for each)\b/i.test(tail) || /\bper\b/.test(m[0])) return null;
+      const dice = m[2] || m[8], type = m[1] || m[6] || m[7] || null, ab3 = m[3] || m[9], lv = m[4] || m[10];
+      let add = m[5] ? +m[5] : 0;
+      if (ab3) add += v[ABIL[ab3.toLowerCase()]] || 0;
+      if (lv) add += /^character$/i.test(lv) ? level : clsLevel;
+      dmg.push({ dice, type, add });
+    }
+    if (!dmg.length) {
+      const m = /(\d+d\d+)/.exec(sentence);
+      if (!m || /^\s*(?:per|for each)\b/i.test(sentence.slice(m.index + m[0].length, m.index + m[0].length + 20))) return null;
+      dmg.push({ dice: m[1], type: null, add: 0 });
+    }
+    const grow = /increases? (?:by \d+d\d+ )?when you reach ((?:character|[A-Z][a-z]+) )?levels? ([^.]*)/i.exec(t);
+    if (grow) {
+      const lvl = /character/i.test(grow[1] || "") || ctx.classLevel == null ? level : clsLevel;
+      for (const m of grow[2].matchAll(/(\d+) \((\d+d\d+)\)/g)) if (lvl >= +m[1]) dmg[0].dice = m[2];
+    }
+    const out = { hit: { save: ABIL[sv[1].toLowerCase()], dc: null }, effects: [], range: "", from: "text" };
+    const dc = new RegExp(`DC (?:equals |is |of )?8 (?:plus|\\+) (?:your )?(${AB3}|spellcasting ability) modifier[^.)]{0,40}? (?:and|\\+|plus) (?:your )?Proficiency Bonus`, "i").exec(t);
+    if (dc && /spellcasting/i.test(dc[1])) out.hit.dc = ctx.cast ? ctx.cast.dc : null;
+    else if (dc) out.hit.dc = 8 + (v[ABIL[dc[1].toLowerCase()]] || 0) + pb;
+    else if (/spell save DC/i.test(t) && ctx.cast) out.hit.dc = ctx.cast.dc;
+    const by = /type (?:is )?determined by your ([A-Z][\w’' ]+?)(?: trait| option| choice)?[.,)]/.exec(t);
+    let chosenType = null;
+    if (by) {
+      const want = fold(by[1]).trim(), pick = (ctx.chosen || []).find((x) => fold(x.group || "").trim() === want || fold(x.group || "").includes(want));
+      chosenType = pick ? (/Damage Type:\s*([A-Z][a-z]+)/i.exec(pick.text || "") || [])[1] || (/\b(Acid|Cold|Fire|Lightning|Poison|Necrotic|Radiant|Thunder|Force|Psychic)\b/.exec(pick.text || "") || [])[1] || null : null;
+    }
+    const TYPES = ["Acid", "Bludgeoning", "Cold", "Fire", "Force", "Lightning", "Necrotic", "Piercing", "Poison", "Psychic", "Radiant", "Slashing", "Thunder"];
+    for (const x of dmg) {
+      if (x.type && !TYPES.includes(x.type)) x.type = null;
+      if (!x.type) {
+        const m = new RegExp(`${x.dice}\\s+(${TYPES.join("|")}) damage`, "i").exec(sentence);
+        if (m) x.type = TYPES.find((y) => y.toLowerCase() === m[1].toLowerCase());
+      }
+    }
+    for (const x of dmg.slice(0, 2)) out.effects.push({ dice: x.dice + (x.add ? x.add > 0 ? `+${x.add}` : `${x.add}` : ""), type: x.type || chosenType || "damage" });
+    const areas = [...t.matchAll(/(\d+)-foot(?:-long|-radius)? (Cone|Line|Sphere|Cube|Emanation|Cylinder|radius)/g)].map((m) => `${m[1]} ft ${m[2].toLowerCase()}`);
+    const near = /within (\d+) feet of (?:you|yourself)/i.exec(t);
+    out.range = [...new Set(areas)].slice(0, 2).join(" / ") || (near ? `${near[1]} ft` : "");
+    return out;
+  }
   function actionPrefs(c) {
     const p = ownPrefs(c);
     if (!Object.keys(sharedModes).length) return p;
@@ -5390,8 +5916,8 @@ ${it.text || ""}`)])];
       }
     }
     if (c.species) {
-      const e = resolve(c, lib, "species", c.species).entry;
-      for (const s of e?.sections || []) for (const i of s.items || []) feats.push({ name: i.name, text: i.text || "", from: c.species });
+      const e = resolve(c, lib, "species", c.species).entry, items = (e?.sections || []).flatMap((s) => s.items || []);
+      for (const i of items.length ? items : speciesTraits(e)) feats.push({ name: i.name, text: i.text || "", from: c.species });
     }
     for (const f of c.feats || []) {
       const e = resolve(c, lib, "feat", f.name).entry || resolve(c, lib, "feat", f.name.replace(/\s*\([^)]*\)\s*$/, "")).entry;
@@ -5404,7 +5930,8 @@ ${it.text || ""}`)])];
       const eco = economyOf(f.text);
       const wanted = eco || tr || prefs.group[key2] || prefs.starred.includes(key2) || prefs.quick.includes(key2) || prefs.modes[key2];
       if (!wanted || /^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
-      add({ key: key2, kind: "feature", tag: "Feature", name: cleanName(f.name), group: eco || "other", range: "", hit: null, effects: [], comp: "", text: f.text, from: f.from, tracker: tr });
+      const fn = featureNumbers(f.text, { level: d.totalLevel, classLevel: d.classes?.find((k) => fold(k.cls) === fold(f.from || ""))?.level ?? null, chosen: c.custom?.features || [], vars: ownVars, cast: castFor(f.from) });
+      add({ key: key2, kind: "feature", tag: "Feature", name: cleanName(f.name), group: eco || "other", range: fn?.range || "", hit: fn?.hit || null, effects: fn?.effects || [], comp: "", text: f.text, from: f.from, tracker: tr, ...fn ? { auto: true } : {} });
     }
     const weaponIds = new Set(d.attacks.map((a) => a.key));
     for (const it of c.inventory || []) {
@@ -5883,105 +6410,12 @@ ${it.text || ""}`)])];
     return { marks, notes, attack: net(atk), attackLists: { all: atk, by: atkBy }, spellAttack: net([...atk, ...spAtk]), spellAttackBy: Object.fromEntries(Object.entries(spAtkBy).map(([k, l]) => [k, net([...atk, ...spAtk, ...l])])), conc: net(conc), init: net(init), speedZero: speedZero.length > 0, cantCast: !!armour.untrained, incapacitated: incap.length > 0 };
   }
 
-  // lib/character.js
-  var SCHEMA = 1;
-  var newId2 = () => globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : "c-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  var clone3 = (o) => JSON.parse(JSON.stringify(o));
-  function newCharacter(p = {}) {
-    return {
-      schema: SCHEMA,
-      id: p.id || newId2(),
-      name: p.name || "New character",
-      player: p.player || "",
-      allowedSources: p.allowedSources || null,
-      // null = every book in the library
-      abilities: { method: "manual", base: Object.fromEntries(ABILITIES.map((a) => [a, 10])), bonuses: [], rolledSets: [], ...p.abilities || {} },
-      species: p.species || null,
-      background: p.background || null,
-      levels: [],
-      // [{ cls, hp: { method, value }, choices, at }]
-      subclasses: {},
-      // { className: subclassName }
-      feats: [],
-      // [{ name, level?, from? }]
-      proficiencies: { saves: [], skills: {}, armor: [], weapons: [], tools: [], languages: [] },
-      owned: {},
-      // the character's own copies of entries
-      acBase: null,
-      acBonuses: [],
-      adjust: {},
-      // DM-approved manual adjustments
-      trackers: [],
-      trackerCats: [],
-      // trackerCats: [{ id, name }]
-      inventory: [],
-      currency: {},
-      companions: [],
-      spells: [],
-      // spells: [{ name, from, prepared, always, free?, single?, notes?, data? }]
-      custom: { features: [], actions: [], notes: "" },
-      play: { hp: null, temp: 0, deathSaves: { pass: 0, fail: 0 }, conditions: [], exhaustion: 0, concentration: null, slotsUsed: {}, pactUsed: 0, hitDiceUsed: {}, trackerUsed: {}, inspiration: false, activeModes: [] },
-      pending: [],
-      stamps: {},
-      ...p.extra
-    };
-  }
-  function changeSummary(before, after) {
-    const names = (d) => new Set(d.features.map((f) => f.from + "|" + f.name));
-    const b = names(before), a = names(after);
-    const slotDiff = [];
-    for (let i = 0; i < Math.max(before.slots.length, after.slots.length); i++) {
-      const x = before.slots[i] || 0, y = after.slots[i] || 0;
-      if (x !== y) slotDiff.push({ level: i + 1, from: x, to: y });
-    }
-    const columns = [];
-    for (const cls of /* @__PURE__ */ new Set([...Object.keys(before.columns), ...Object.keys(after.columns)])) {
-      const x = before.columns[cls] || {}, y = after.columns[cls] || {};
-      for (const h of /* @__PURE__ */ new Set([...Object.keys(x), ...Object.keys(y)])) if (x[h] !== y[h]) columns.push({ cls, name: h, from: x[h] ?? null, to: y[h] ?? null });
-    }
-    const pact = JSON.stringify(before.pact) !== JSON.stringify(after.pact) ? { from: before.pact, to: after.pact } : null;
-    const trackers = [];
-    for (const t of after.trackers) {
-      const o = before.trackers.find((x) => x.key === t.key);
-      if (!o || o.max !== t.max || o.active !== t.active) trackers.push({ key: t.key, label: t.label, from: o ? o.active ? o.max : 0 : 0, to: t.active ? t.max : 0 });
-    }
-    return {
-      totalLevel: { from: before.totalLevel, to: after.totalLevel },
-      pb: before.pb !== after.pb ? { from: before.pb, to: after.pb } : null,
-      hpMax: { from: before.hpMax, to: after.hpMax },
-      slots: slotDiff,
-      pact,
-      columns,
-      trackers,
-      gained: after.features.filter((f) => !b.has(f.from + "|" + f.name)),
-      lost: before.features.filter((f) => !a.has(f.from + "|" + f.name)),
-      casting: after.casting.filter((x) => !before.casting.some((y) => y.cls === x.cls))
-    };
-  }
-  function addLevel(c, lib, cls, hp = { method: "avg" }, at = (/* @__PURE__ */ new Date()).toISOString()) {
-    const before = derive(c, lib);
-    const next = clone3(c);
-    next.levels.push({ cls, hp: next.levels.length === 0 ? { method: "max" } : hp, choices: {}, at });
-    const after = derive(next, lib);
-    return { character: next, summary: changeSummary(before, after) };
-  }
-  function removeLastLevel(c, lib) {
-    if (!c.levels.length) return { character: c, summary: null, removed: null };
-    const before = derive(c, lib);
-    const next = clone3(c);
-    const removed = next.levels.pop();
-    if (!next.levels.some((l) => l.cls === removed.cls)) delete next.subclasses[removed.cls];
-    next.pending = (next.pending || []).filter((p) => p.levelIndex !== c.levels.length - 1);
-    const after = derive(next, lib);
-    return { character: next, summary: changeSummary(before, after), removed };
-  }
-
   // lib/inventory.js
-  var clone4 = (o) => JSON.parse(JSON.stringify(o));
-  var newId3 = () => "i-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  var clone5 = (o) => JSON.parse(JSON.stringify(o));
+  var newId4 = () => "i-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var COINS = ["pp", "gp", "ep", "sp", "cp"];
   function makeItem(fields) {
-    const it = { id: newId3(), name: String(fields.name || "Item").trim(), qty: Math.max(1, +fields.qty || 1), equipped: !!fields.equipped, attuned: !!fields.attuned };
+    const it = { id: newId4(), name: String(fields.name || "Item").trim(), qty: Math.max(1, +fields.qty || 1), equipped: !!fields.equipped, attuned: !!fields.attuned };
     for (const k of ["entry", "base", "bonus", "weight", "notes", "desc", "proficient", "mastery", "grip", "attune", "custom", "from", "origin", "levelIndex", "pack", "chargesKey", "ownOk"]) if (fields[k] !== void 0 && fields[k] !== null && fields[k] !== "") it[k] = fields[k];
     return it;
   }
@@ -6004,7 +6438,7 @@ ${it.text || ""}`)])];
     };
   }
   function addItem(c, lib, fields) {
-    const next = clone4(c);
+    const next = clone5(c);
     next.inventory = next.inventory || [];
     const tables = equipmentTables(lib);
     const same2 = !fields.entry && !fields.custom && !fields.base && !fields.bonus && !fields.pack && next.inventory.find((x) => fold(x.name) === fold(fields.name) && !x.entry && !x.custom && !x.pack && x.origin === fields.origin && x.levelIndex === fields.levelIndex);
@@ -6026,7 +6460,7 @@ ${it.text || ""}`)])];
     return { character: next, item: it, events };
   }
   function removeItem(c, id) {
-    const next = clone4(c);
+    const next = clone5(c);
     const it = (next.inventory || []).find((x) => x.id === id);
     if (!it) return { character: c, events: [] };
     next.inventory = next.inventory.filter((x) => x.id !== id);
@@ -6037,7 +6471,7 @@ ${it.text || ""}`)])];
     return { character: next, events: [] };
   }
   function updateItem(c, lib, id, patch) {
-    const next = clone4(c);
+    const next = clone5(c);
     const it = (next.inventory || []).find((x) => x.id === id);
     if (!it) return { character: c, events: [] };
     const events = [];
@@ -6069,13 +6503,13 @@ ${it.text || ""}`)])];
     return { character: next, events };
   }
   function setCurrency(c, coins) {
-    const next = clone4(c);
+    const next = clone5(c);
     next.currency = { ...next.currency || {} };
     for (const k of COINS) if (coins[k] !== void 0) next.currency[k] = Math.max(0, Math.floor(+coins[k] || 0));
     return { character: next, events: [] };
   }
   function addGold(c, gp) {
-    const next = clone4(c);
+    const next = clone5(c);
     const cur = { ...next.currency || {} };
     if (gp >= 0) cur.gp = (+cur.gp || 0) + gp;
     else {
@@ -6107,7 +6541,7 @@ ${it.text || ""}`)])];
     return startingOptions(equipmentText(lib, type, name));
   }
   function takeStartingEquipment(c, lib, option, tag = {}, picks = {}) {
-    let next = clone4(c);
+    let next = clone5(c);
     const tables = equipmentTables(lib);
     const added = [];
     const tools = next.proficiencies?.tools || [];
@@ -6263,10 +6697,10 @@ ${it.text || ""}`)])];
   }
 
   // lib/levelup.js
-  var clone5 = (o) => JSON.parse(JSON.stringify(o));
-  var newId4 = () => "p-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  var WORDS3 = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
-  var num2 = (w) => WORDS3[String(w).toLowerCase()] ?? (parseInt(w, 10) || null);
+  var clone6 = (o) => JSON.parse(JSON.stringify(o));
+  var newId5 = () => "p-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  var WORDS4 = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  var num3 = (w) => WORDS4[String(w).toLowerCase()] ?? (parseInt(w, 10) || null);
   var bare = (s) => fold(String(s || "").replace(/\([^)]*\)/g, "")).replace(/[’']/g, "'").trim();
   function classLevelAt(c, i) {
     const cls = c.levels[i]?.cls;
@@ -6330,7 +6764,7 @@ ${it.text || ""}`)])];
     if (!m || /creature|target|ally|allies|enem|damage type|point/i.test(m[2])) return null;
     const t = String(text), start = Math.max(t.lastIndexOf(".", m.index), t.lastIndexOf("\n", m.index)) + 1;
     if (/^\s*(whenever|each time|when you (?:activate|use|cast|enter|hit|take))/i.test(t.slice(start, m.index))) return null;
-    return { count: num2(m[1]) || 1, what: m[2].trim() };
+    return { count: num3(m[1]) || 1, what: m[2].trim() };
   }
   function sectionChoice(ch, name, text) {
     if (!ch) return null;
@@ -6350,11 +6784,11 @@ ${it.text || ""}`)])];
       if (!levels.includes(lvl)) continue;
       if (/expertise/i.test(s) && /of your choice/i.test(s)) {
         const m2 = /expertise in\s+(\w+)/i.exec(s);
-        out.push({ kind: "expertise", count: num2(m2?.[1]) || 1 });
+        out.push({ kind: "expertise", count: num3(m2?.[1]) || 1 });
         continue;
       }
       const m = /(a|an|one|two|three|four|five|six|\d+)\s+(?:additional|more|new)\s+([A-Za-z’' -]{2,40}?)\s+(?:of your choice|that you choose)/i.exec(s);
-      if (m && !/creature|target|ally|die|dice/i.test(m[2])) out.push({ kind: "choice", count: num2(m[1]) || 1, what: m[2].trim() });
+      if (m && !/creature|target|ally|die|dice/i.test(m[2])) out.push({ kind: "choice", count: num3(m[1]) || 1, what: m[2].trim() });
     }
     return out;
   }
@@ -6431,27 +6865,27 @@ ${it.text || ""}`)])];
         lastLists = sp.lists;
         out.push({ kind: "spellpick", title: `${entry.name}: choose ${sp.count} ${sp.level === 0 ? "cantrip" : "spell"}${sp.count > 1 ? "s" : ""}`, feature: entry.name, text: entry.text, ...sp, always: true, ...sp.lists.length > 1 ? { chooseList: true } : {}, ...listInName ? { listFixed: listInName[1] } : {} });
       } else if (lvl) {
-        out.push({ kind: "spellpick", title: `${entry.name}: choose ${num2(lvl[1])} level ${lvl[2]} spell`, feature: entry.name, text: entry.text, count: num2(lvl[1]) || 1, level: +lvl[2], lists: lastLists || (listInName ? [listInName[1]] : []), always: true, freeCast: /once without a spell slot/i.test(entry.text), ...(lastLists || []).length > 1 ? { chooseList: true } : {}, ...listInName ? { listFixed: listInName[1] } : {} });
+        out.push({ kind: "spellpick", title: `${entry.name}: choose ${num3(lvl[1])} level ${lvl[2]} spell`, feature: entry.name, text: entry.text, count: num3(lvl[1]) || 1, level: +lvl[2], lists: lastLists || (listInName ? [listInName[1]] : []), always: true, freeCast: /once without a spell slot/i.test(entry.text), ...(lastLists || []).length > 1 ? { chooseList: true } : {}, ...listInName ? { listFixed: listInName[1] } : {} });
       } else if (/Choose (one|two) of the following skills: ([^.]+)\./i.test(line)) {
         const m = /Choose (one|two) of the following skills: ([^.]+)\./i.exec(line);
         const from = Object.keys(SKILLS).filter((k) => new RegExp("\\b" + k + "\\b", "i").test(m[2]));
-        out.push({ kind: "skills", title: `${entry.name}: ${num2(m[1]) || 1} skill`, feature: entry.name, text: entry.text, count: num2(m[1]) || 1, from, expertIfHave: /already have (?:proficiency|it)[^.]*Expertise/i.test(entry.text || "") });
+        out.push({ kind: "skills", title: `${entry.name}: ${num3(m[1]) || 1} skill`, feature: entry.name, text: entry.text, count: num3(m[1]) || 1, from, expertIfHave: /already have (?:proficiency|it)[^.]*Expertise/i.test(entry.text || "") });
       } else if (/Choose (one|two) skills? in which you lack Expertise|Choose (one|two) skills? in which you have proficiency but lack Expertise/i.test(line)) {
-        out.push({ kind: "expertise", title: `${entry.name}: Expertise`, feature: entry.name, text: entry.text, count: num2(/Choose (\w+)/i.exec(line)[1]) || 1 });
+        out.push({ kind: "expertise", title: `${entry.name}: Expertise`, feature: entry.name, text: entry.text, count: num3(/Choose (\w+)/i.exec(line)[1]) || 1 });
       } else if (/level 1 spells equal to your Proficiency Bonus that have the Ritual tag/i.test(line)) {
         out.push({ kind: "spellpick", title: `${entry.name}: Ritual spells`, feature: entry.name, text: entry.text, count: "pb", level: 1, lists: [], ritual: true, always: true });
       } else if (/proficiency in any combination of (\w+) skills or tools/i.test(line)) {
-        const k = num2(/combination of (\w+)/i.exec(line)[1]) || 3;
+        const k = num3(/combination of (\w+)/i.exec(line)[1]) || 3;
         out.push({ kind: "skills", title: `${entry.name}: ${k} skills or tools`, feature: entry.name, text: entry.text, count: k, from: Object.keys(SKILLS), tools: true });
       } else if (/proficiency in (one|two|three) of the following skills of your choice/i.test(line) && skillChoices(line).length) {
         const sc = skillChoices(line)[0];
         out.push({ kind: "skills", title: `${entry.name}: ${sc.count} skill${sc.count > 1 ? "s" : ""}`, feature: entry.name, text: entry.text, count: sc.count, from: sc.from });
       } else if (/proficiency in (one|two|three) skills? of your choice/i.test(line)) {
-        const k = num2(/proficiency in (\w+) skill/i.exec(line)[1]) || 1;
+        const k = num3(/proficiency in (\w+) skill/i.exec(line)[1]) || 1;
         out.push({ kind: "skills", title: `${entry.name}: ${k} skill${k > 1 ? "s" : ""}`, feature: entry.name, text: entry.text, count: k, from: Object.keys(SKILLS) });
       } else if (/proficiency with (one|two|three) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.test(line)) {
         const m = /proficiency with (\w+) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.exec(line);
-        out.push({ kind: "tools", title: `${entry.name}: ${m[1]} ${m[2]}`, feature: entry.name, text: entry.text, count: num2(m[1]) || 1, what: m[2] });
+        out.push({ kind: "tools", title: `${entry.name}: ${m[1]} ${m[2]}`, feature: entry.name, text: entry.text, count: num3(m[1]) || 1, what: m[2] });
       } else if (sectionChoice(readChoice(line), entry.name)) {
         out.push({ ...sectionChoice(readChoice(line), entry.name), feature: entry.name, text: entry.text });
       } else {
@@ -6496,7 +6930,7 @@ ${it.text || ""}`)])];
     if (/(?:number of times|uses?) equal to your Proficiency Bonus/i.test(all)) return out({ maxFormula: "PROF" });
     if ((m = /number of times equal to your (\w+) modifier/i.exec(all)) && ABIL_SHORT[m[1].toLowerCase()]) return out({ maxFormula: `MAX(1, ${ABIL_SHORT[m[1].toLowerCase()]})` });
     if ((m = /pool of [^.]*?(?:replenishes|regain)[^.]*\.[^.]*?equal to (\w+) times your (?:\w+ )?level/i.exec(all)) || (m = /pool of [^.]*?equal to (\w+) times your (?:\w+ )?level/i.exec(all))) {
-      const k = num2(m[1]);
+      const k = num3(m[1]);
       if (k) return out({ maxFormula: `LVL*${k}`, type: "pool" });
     }
     let base = null;
@@ -6639,7 +7073,7 @@ ${it.text || ""}`)])];
     };
     const toolPart = (part) => {
       const ch = /(?:choose\s+)?(one|two|three|\d+)\s+(?:type of |kind of |kinds of |different )?([A-Z][A-Za-z’' ]+?)(?:\s+of your choice)?$/i.exec(part.trim());
-      if (/choose|of your choice|^one type/i.test(part) && ch) out.pending.push({ kind: "tools", title: `${cls}: ${ch[1]} ${ch[2]}`, feature: multiclass ? "Multiclassing" : "Tool Proficiencies", text: part, count: num2(ch[1]) || 1, what: ch[2] });
+      if (/choose|of your choice|^one type/i.test(part) && ch) out.pending.push({ kind: "tools", title: `${cls}: ${ch[1]} ${ch[2]}`, feature: multiclass ? "Multiclassing" : "Tool Proficiencies", text: part, count: num3(ch[1]) || 1, what: ch[2] });
       else if (!/^none$/i.test(part.trim())) out.tools.push(part.trim().replace(/^proficiency with\s+/i, ""));
     };
     if (!multiclass) {
@@ -6657,7 +7091,7 @@ ${it.text || ""}`)])];
       let x;
       if (!part || /hit point die/i.test(part)) continue;
       if (x = /^training with (.+)$/i.exec(part)) out.armor.push(...armorList(x[1]));
-      else if (x = /^proficiency in (\w+) skills? of your choice(?: from the .+ skill list)?/i.exec(part)) out.pending.push({ kind: "skills", title: `${cls} (multiclass): ${num2(x[1]) || 1} skill`, feature: "Multiclassing", text: line, count: num2(x[1]) || 1, from: /skill list/i.test(part) ? skillList() : Object.keys(SKILLS) });
+      else if (x = /^proficiency in (\w+) skills? of your choice(?: from the .+ skill list)?/i.exec(part)) out.pending.push({ kind: "skills", title: `${cls} (multiclass): ${num3(x[1]) || 1} skill`, feature: "Multiclassing", text: line, count: num3(x[1]) || 1, from: /skill list/i.test(part) ? skillList() : Object.keys(SKILLS) });
       else if (x = /^proficiency with (.+ weapons?)$/i.exec(part)) out.weapons.push(...weaponList(x[1]));
       else if (x = /^proficiency with (.+)$/i.exec(part)) toolPart(x[1]);
     }
@@ -6683,7 +7117,7 @@ ${it.text || ""}`)])];
       }
       const named = /proficiency in the ([A-Z][a-z]+(?: [A-Z][a-z]+)?) skill/.exec(s.slice(0, m.index));
       if (named && SKILLS[named[1]] && !from.includes(named[1])) from = [named[1], ...from];
-      out.push({ count: num2(m[1]) || 1, from, sentence: s.trim() });
+      out.push({ count: num3(m[1]) || 1, from, sentence: s.trim() });
     }
     return out;
   }
@@ -6720,9 +7154,9 @@ ${it.text || ""}`)])];
         out.push({ ...base, kind: "feat", title: "Fighting Style", feature: f.name, text: f.text, categories: ["Fighting Style Feat"] });
       } else if (n2 === "expertise" || /^you gain expertise in/i.test(f.text)) {
         const m = /expertise in\s+(\w+)/i.exec(f.text);
-        out.push({ ...base, kind: "expertise", title: "Expertise", feature: f.name, text: f.text, count: num2(m?.[1]) || 2 });
+        out.push({ ...base, kind: "expertise", title: "Expertise", feature: f.name, text: f.text, count: num3(m?.[1]) || 2 });
       } else if (/mastery properties of (\w+) kinds? of/i.test(f.text)) {
-        const k = num2(/mastery properties of (\w+) kinds? of/i.exec(f.text)[1]) || 1;
+        const k = num3(/mastery properties of (\w+) kinds? of/i.exec(f.text)[1]) || 1;
         out.push({ ...base, kind: "choice", title: `${f.name}: choose ${k} kinds of weapon`, feature: f.name, text: f.text, count: k, what: "weapon mastery", options: masteryOptions(lib), optionsFeature: null });
       } else {
         let ch = readChoice(f.text);
@@ -6811,7 +7245,7 @@ ${it.text || ""}`)])];
       if (m) {
         const named = Object.keys(SKILLS).filter((s) => new RegExp("\\b" + s + "\\b", "i").test(m[3]));
         const anyOf = m[1] || !named.length ? Object.keys(SKILLS) : named;
-        const n2 = num2(m[2]) || 2;
+        const n2 = num3(m[2]) || 2;
         out.push({ ...base, kind: "skills", title: `${cls} skill proficiencies: choose ${n2}`, feature: "Skill Proficiencies", text: txt, count: n2, from: anyOf });
       }
     }
@@ -6833,7 +7267,7 @@ ${it.text || ""}`)])];
       const m = /choose (one|two) (?:of the following skills in which you have proficiency|of your skill proficiencies (?:with which|in which) you lack Expertise)(?::\s*([^.]+))?/i.exec(f.text || "");
       if (!m) continue;
       const from = m[2] ? Object.keys(SKILLS).filter((k) => new RegExp("\\b" + k + "\\b", "i").test(m[2])) : null;
-      out.push({ ...base, kind: "expertise", title: `${f.name}: Expertise`, feature: f.name, text: f.text, count: num2(m[1]) || 1, ...from?.length ? { from } : {} });
+      out.push({ ...base, kind: "expertise", title: `${f.name}: Expertise`, feature: f.name, text: f.text, count: num3(m[1]) || 1, ...from?.length ? { from } : {} });
     }
     for (const f of feats) {
       if (out.some((p) => p.feature === f.name)) continue;
@@ -6841,7 +7275,7 @@ ${it.text || ""}`)])];
       const unread = unreadChoices(f.text);
       if (unread.length) out.push({ ...base, kind: "confirm", title: `${f.name}: check your choice`, feature: f.name, text: f.text, sentences: unread });
     }
-    return out.map((p) => ({ id: newId4(), ...p }));
+    return out.map((p) => ({ id: newId5(), ...p }));
   }
   function moveNotedChoices(c, lib) {
     const fs = c.custom?.features || [];
@@ -6914,10 +7348,10 @@ ${it.text || ""}`)])];
         if (!+it.level || +it.level > k.level) continue;
         const m = /\b[Yy]ou have (one|two|three|four|five|six|\d+) ([A-Z][A-Za-z’' ]*?(?:Dice|Points))\b/.exec(it.text || "");
         if (!m) continue;
-        const label = m[2].trim(), base = num2(m[1]);
+        const label = m[2].trim(), base = num3(m[1]);
         if ((c.trackers || []).some((t) => bare(t.label).startsWith(bare(label).replace(/(dice|points)$/, "").trim()))) continue;
         if (out.some((t) => t.label === label)) continue;
-        const steps = [...String(it.text).matchAll(/(\d+)\s*\((one|two|three|four|five|six|seven|eight|\d+)\s+[a-z ]*total\)/gi)].map((x) => [+x[1], num2(x[2])]).sort((a, b) => b[0] - a[0]);
+        const steps = [...String(it.text).matchAll(/(\d+)\s*\((one|two|three|four|five|six|seven|eight|\d+)\s+[a-z ]*total\)/gi)].map((x) => [+x[1], num3(x[2])]).sort((a, b) => b[0] - a[0]);
         const formula = steps.length ? steps.map(([lv, n2]) => `LVL>=${lv}?${n2}:`).join("") + base : null;
         const reset = /short or long rest|finish a short rest/i.test(it.text) ? "short" : "long";
         out.push({ key: "txt:" + fold(k.cls) + ":" + fold(label), label, type: "boxes", max: base, maxFormula: formula, reset, minLevel: null, maxLevel: null, levelFrom: k.cls, category: null, levelIndex, auto: true });
@@ -6937,9 +7371,9 @@ ${it.text || ""}`)])];
       const tr = classTraits(resolve(next, lib, "class", cls).entry, i > 0);
       const grants = addProficiencies(next, tr);
       next.levels[i].choices = { ...next.levels[i].choices || {}, grants };
-      for (const p of tr.pending) if (!pending.some((q) => q.kind === p.kind && q.kind === "skills")) pending.push({ id: newId4(), levelIndex: i, cls, classLevel: 1, ...p });
+      for (const p of tr.pending) if (!pending.some((q) => q.kind === p.kind && q.kind === "skills")) pending.push({ id: newId5(), levelIndex: i, cls, classLevel: 1, ...p });
       res.summary.grants = grants;
-      if (i === 0 && equipmentText(lib, "class", cls)) pending.push({ id: newId4(), levelIndex: 0, cls, classLevel: 1, kind: "equipment", source: "class", title: `Class (${cls}): starting equipment`, feature: "Starting Equipment", text: equipmentText(lib, "class", cls) });
+      if (i === 0 && equipmentText(lib, "class", cls)) pending.push({ id: newId5(), levelIndex: 0, cls, classLevel: 1, kind: "equipment", source: "class", title: `Class (${cls}): starting equipment`, feature: "Starting Equipment", text: equipmentText(lib, "class", cls) });
     }
     next.pending = [...(next.pending || []).filter((q) => !(q.build && q.kind === "class0")), ...pending];
     const colT = columnTrackers(next, lib, after, i);
@@ -6957,8 +7391,8 @@ ${it.text || ""}`)])];
     if (!from || !to || fold(from) === fold(to)) return { character: c, pending: [], removed: [] };
     const idx = (c.levels || []).map((l, i) => l.cls === from ? i : -1).filter((i) => i >= 0);
     if (!idx.length) return { character: c, pending: [], removed: [] };
-    const next = clone5(c);
-    const inventory = clone5(next.inventory || []), currency = clone5(next.currency || {});
+    const next = clone6(c);
+    const inventory = clone6(next.inventory || []), currency = clone6(next.currency || {});
     const removed = [];
     const oldSub = (next.subclasses || {})[from];
     const entries = [resolve(c, lib, "class", from).entry, oldSub ? resolve(c, lib, "subclass", oldSub).entry : null].filter(Boolean);
@@ -7008,7 +7442,7 @@ ${it.text || ""}`)])];
       if (classLevelAt(next, i) === 1) {
         const tr = classTraits(resolve(next, lib, "class", to).entry, i > 0);
         next.levels[i].choices.grants = addProficiencies(next, tr);
-        for (const p of tr.pending) if (!found.some((q) => q.kind === p.kind && q.kind === "skills")) found.push({ id: newId4(), levelIndex: i, cls: to, classLevel: 1, ...p });
+        for (const p of tr.pending) if (!found.some((q) => q.kind === p.kind && q.kind === "skills")) found.push({ id: newId5(), levelIndex: i, cls: to, classLevel: 1, ...p });
       }
       pending.push(...found);
     }
@@ -7068,7 +7502,7 @@ ${it.text || ""}`)])];
       ...((last.choices || {}).tools || []).map((x) => "Tool: " + x),
       ...(last.choices || {}).subclass ? ["Subclass: " + last.choices.subclass.name] : []
     ];
-    const pre = clone5(c);
+    const pre = clone6(c);
     undoLevelExtras(pre, i, last.choices || {});
     const res = removeLastLevel(pre, lib);
     const before = derive(c, lib), after = derive(res.character, lib);
@@ -7078,7 +7512,7 @@ ${it.text || ""}`)])];
     return { character: next, summary, removed: res.removed, undone };
   }
   function takePending(c, id) {
-    const next = clone5(c);
+    const next = clone6(c);
     const p = (next.pending || []).find((x) => x.id === id);
     if (!p) throw new Error("That choice is no longer waiting");
     next.pending = next.pending.filter((x) => x.id !== id);
@@ -7114,15 +7548,15 @@ ${it.text || ""}`)])];
       break;
     }
     if (idx < 0) return { character: c, pending: null, needLevel: subLv };
-    const next = clone5(c);
-    const p = { id: newId4(), levelIndex: idx, cls, classLevel: classLevelAt(c, idx), kind: "subclass", title: `Choose your ${cls} subclass`, feature: `${cls} Subclass`, text: "" };
+    const next = clone6(c);
+    const p = { id: newId5(), levelIndex: idx, cls, classLevel: classLevelAt(c, idx), kind: "subclass", title: `Choose your ${cls} subclass`, feature: `${cls} Subclass`, text: "" };
     next.pending = [...next.pending || [], p];
     return { character: next, pending: p };
   }
   function changeSubclass(c, lib, cls) {
     const old = (c.subclasses || {})[cls];
     if (!old) return requestSubclass(c, lib, cls);
-    const next = clone5(c);
+    const next = clone6(c);
     const se = resolve(c, lib, "subclass", old).entry;
     const feats = /* @__PURE__ */ new Set([
       ...(se?.sections || []).flatMap((s) => (s.items || []).map((it) => fold(String(it.name).replace(/\s*\(.*\)\s*$/, "")).trim())),
@@ -7163,7 +7597,7 @@ ${it.text || ""}`)])];
       const lvl = classLevelAt(next, i);
       const sub = resolve(next, lib, "subclass", name).entry;
       if (!(sub?.sections || []).some((s) => (s.items || []).some((it) => +it.level === lvl))) continue;
-      const nosub = clone5(next);
+      const nosub = clone6(next);
       delete nosub.subclasses[p.cls];
       const found = choicesForLevel(next, lib, i, derive(nosub, lib), after).filter((x) => !(x.kind === "spells" || x.kind === "skills" && !x.featureSkill) && !(next.pending || []).some((q) => q.levelIndex === i && q.kind === x.kind && q.feature === x.feature)).filter((x) => (sub.sections || []).some((s) => (s.items || []).some((it) => it.name === x.feature)));
       extra.push(...found);
@@ -7263,7 +7697,7 @@ ${it.text || ""}`)])];
     const e = resolve(next, lib, "feat", featBase(entryName)).entry || resolve(next, lib, "feat", entryName).entry;
     if (e) applyFeatGrants(next, p, lv, e, increases);
     const pb = Math.ceil(Math.max(1, next.levels.length) / 4) + 1;
-    const extra = e ? featChoicesAs(e, featName).map((x) => ({ id: newId4(), levelIndex: p.levelIndex ?? null, origin: p.origin || null, cls: p.cls, classLevel: p.classLevel, ...x, ...x.count === "pb" ? { count: pb } : {} })) : [];
+    const extra = e ? featChoicesAs(e, featName).map((x) => ({ id: newId5(), levelIndex: p.levelIndex ?? null, origin: p.origin || null, cls: p.cls, classLevel: p.classLevel, ...x, ...x.count === "pb" ? { count: pb } : {} })) : [];
     next.pending = [...next.pending, ...extra];
     const t = e && !freeCastOnSpell(next, e.name, e) ? usesTracker(next, e.name, e.text, p.origin ? { origin: p.origin } : { levelIndex: p.levelIndex }) : null;
     if (t) addTrackers(next, [t]);
@@ -7324,7 +7758,7 @@ ${it.text || ""}`)])];
         }
       }
       const cm = /know (one|two) extra cantrips? from the ([A-Z][a-z]+) spell list/i.exec(t);
-      if (cm) next.pending.push({ id: newId4(), ...p.levelIndex !== void 0 ? { levelIndex: p.levelIndex } : {}, ...p.origin ? { origin: p.origin } : {}, cls: p.cls, classLevel: p.classLevel, kind: "spellpick", title: `${o.name}: ${num2(cm[1]) || 1} extra ${cm[2]} cantrip${num2(cm[1]) > 1 ? "s" : ""}`, feature: o.name, text: t, count: num2(cm[1]) || 1, level: 0, lists: [cm[2]], always: false, extra: true });
+      if (cm) next.pending.push({ id: newId5(), ...p.levelIndex !== void 0 ? { levelIndex: p.levelIndex } : {}, ...p.origin ? { origin: p.origin } : {}, cls: p.cls, classLevel: p.classLevel, kind: "spellpick", title: `${o.name}: ${num3(cm[1]) || 1} extra ${cm[2]} cantrip${num3(cm[1]) > 1 ? "s" : ""}`, feature: o.name, text: t, count: num3(cm[1]) || 1, level: 0, lists: [cm[2]], always: false, extra: true });
     }
     if (note.trim()) next.custom.features.push({ name: `${p.feature} (level ${p.classLevel} ${p.cls})`, text: note.trim(), group: p.feature, ...tag });
     if (lv) lv.choices[p.feature] = [...picks.map((o) => o.name), ...note.trim() ? [note.trim()] : []];
@@ -7404,7 +7838,7 @@ ${it.text || ""}`)])];
   function removeFeat(c, lib, name) {
     const f = (c.feats || []).find((x) => x.name === name);
     if (!f) return { character: c, reopened: null };
-    const next = clone5(c);
+    const next = clone6(c);
     const same2 = (x) => x && (x.source === name || x.from === name || x.link === name || x.feature === name);
     const tagOk = (x) => f.levelIndex != null ? x.levelIndex === f.levelIndex : f.origin ? x.origin === f.origin : true;
     next.feats = next.feats.filter((x) => x !== next.feats.find((y) => y.name === name));
@@ -7426,10 +7860,10 @@ ${it.text || ""}`)])];
         epic = levelFeatures(next, lib, f.levelIndex).some((x) => /^epic boon$/i.test(bare(x.name)));
       } catch {
       }
-      reopened = newId4();
+      reopened = newId5();
       next.pending = [...next.pending, { id: reopened, kind: "feat", levelIndex: f.levelIndex, cls, classLevel, title: epic ? "Epic Boon or a feat" : "Ability Score Improvement or a feat", feature: epic ? "Epic Boon" : "Ability Score Improvement", text: "", suggest: epic ? void 0 : "Ability Score Improvement", categories: epic ? ["Epic Boon Feat", "General Feat", "Origin Feat"] : ["General Feat", "Origin Feat"] }];
     } else if (f.origin === "background") {
-      reopened = newId4();
+      reopened = newId5();
       next.pending = [...next.pending, { id: reopened, kind: "feat", levelIndex: null, origin: "background", title: `${f.from || "Background"}: choose a feat`, feature: f.from || "Background", categories: ["Origin Feat"] }];
     }
     return { character: next, reopened };
@@ -7473,7 +7907,7 @@ ${it.text || ""}`)])];
     ["Stats", ["\u{1F4CA}", "\u{1F3B2}", "\u{1F4AA}", "\u{1F9E0}", "\u{1F441}\uFE0F", "\u{1F9B6}", "\u{1F3C3}", "\u2696\uFE0F", "\u{1F5E3}\uFE0F", "\u{1F3B5}", "\u{1F3AD}", "\u{1F9ED}"]],
     ["Gear and other", ["\u{1F392}", "\u{1F4B0}", "\u{1F48E}", "\u{1F5DD}\uFE0F", "\u{1F5FA}\uFE0F", "\u2699\uFE0F", "\u{1F4CC}", "\u{1F514}", "\u{1F451}", "\u{1F409}", "\u{1F43E}", "\u{1F47B}", "\u{1F4C1}", "\u2605", "\u25C6", "\u25CF"]]
   ];
-  var clone6 = (x) => JSON.parse(JSON.stringify(x));
+  var clone7 = (x) => JSON.parse(JSON.stringify(x));
   var isGroup = (x) => x && typeof x === "object" && Array.isArray(x.items);
   function knownId(where, id) {
     if (typeof id !== "string") return false;
@@ -7487,7 +7921,7 @@ ${it.text || ""}`)])];
   }
   function layoutOf(c, where) {
     const saved = c?.layout?.[where];
-    if (!saved || !Array.isArray(saved.items)) return { items: clone6(defaults(where)), custom: false };
+    if (!saved || !Array.isArray(saved.items)) return { items: clone7(defaults(where)), custom: false };
     const seen = /* @__PURE__ */ new Set();
     const keep = (id) => {
       if (!knownId(where, id) || seen.has(id)) return false;
@@ -7507,12 +7941,12 @@ ${it.text || ""}`)])];
     return { items, custom: true };
   }
   function setLayout(c, where, items) {
-    const next = clone6(c);
-    next.layout = { ...next.layout || {}, [where]: { items: clone6(items), known: allIds(where) } };
+    const next = clone7(c);
+    next.layout = { ...next.layout || {}, [where]: { items: clone7(items), known: allIds(where) } };
     return next;
   }
   function resetLayout(c, where) {
-    const next = clone6(c);
+    const next = clone7(c);
     if (next.layout) {
       delete next.layout[where];
       if (!Object.keys(next.layout).length) delete next.layout;
@@ -7547,7 +7981,7 @@ ${it.text || ""}`)])];
     return out;
   }
   function moveTo(items, id, groupId) {
-    const out = clone6(items);
+    const out = clone7(items);
     let from = -1;
     for (let i = 0; i < out.length; i++) {
       const x = out[i];
@@ -7590,379 +8024,6 @@ ${it.text || ""}`)])];
       return `<svg class="ico${cls ? " " + cls : ""}" viewBox="0 0 ${w} ${h}" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`;
     }
     return s ? `<span class="ico-e${cls ? " " + cls : ""}" aria-hidden="true">${escA(s)}</span>` : "";
-  }
-
-  // lib/build.js
-  var clone7 = (o) => JSON.parse(JSON.stringify(o));
-  var newId5 = () => "b-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  var WORDS4 = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
-  var num3 = (w) => WORDS4[String(w).toLowerCase()] ?? (parseInt(w, 10) || null);
-  var STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
-  var POINT_COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
-  var POINT_BUDGET = 27;
-  var STANDARD_LANGUAGES = ["Common Sign Language", "Draconic", "Dwarvish", "Elvish", "Giant", "Gnomish", "Goblin", "Halfling", "Orc"];
-  var RARE_LANGUAGES = ["Abyssal", "Celestial", "Deep Speech", "Druidic", "Infernal", "Primordial", "Sylvan", "Thieves' Cant", "Undercommon"];
-  function pointsSpent(base) {
-    let t = 0;
-    for (const ab3 of ABILITIES) {
-      const v = POINT_COST[base[ab3]];
-      if (v === void 0) return null;
-      t += v;
-    }
-    return t;
-  }
-  function roll4d6(rollDie2) {
-    const dice = [rollDie2(6), rollDie2(6), rollDie2(6), rollDie2(6)];
-    const low = dice.indexOf(Math.min(...dice));
-    return { dice, dropped: low, total: dice.reduce((a, b) => a + b, 0) - dice[low] };
-  }
-  function startCharacter({ name, player = "", allowedSources = null } = {}) {
-    const c = newCharacter({ name: name || "New character", player, allowedSources });
-    const step = (kind, title, extra = {}) => ({ id: newId5(), kind, title, levelIndex: null, origin: "build", build: true, ...extra });
-    c.pending = [
-      step("class0", "Choose your class"),
-      step("background", "Choose your background"),
-      step("species", "Choose your species"),
-      step("abilities", "Set your ability scores"),
-      step("languages", "Choose two languages (you also know Common)", { count: 2 })
-    ];
-    c.proficiencies.languages = ["Common"];
-    return c;
-  }
-  function backgroundAbilities(entry) {
-    const t = String(entry?.fields?.["Ability Scores"] || "");
-    return Object.entries(ABILITY_FROM_NAME).filter(([n2]) => new RegExp("\\b" + n2 + "\\b", "i").test(t)).map(([, k]) => k);
-  }
-  function speciesTraits(entry) {
-    const lines = String(entry?.text || "").split("\n").map((l) => l.trim());
-    const start = lines.findIndex((l) => /you have (?:these|the following) special traits/i.test(l));
-    const out = [];
-    let opener = null;
-    for (const l of start >= 0 ? lines.slice(start + 1) : []) {
-      if (!l || /^\uFFFC$/.test(l)) continue;
-      const li = leadIn(l);
-      const last = out[out.length - 1];
-      if (li && opener && (/\(/.test(li.name) || opener.options.length && li.name.split(" ").pop() === opener.options[0].name.split(" ").pop() || new RegExp("\\b" + (entry.name || "#") + "\\b", "i").test(li.name))) {
-        opener.options.push(li);
-        continue;
-      }
-      if (li) {
-        const t = { name: li.name, text: li.text, options: [] };
-        out.push(t);
-        opener = /:\s*$/.test(li.text) ? t : null;
-      } else if (last) {
-        (opener ? opener : last).text += "\n" + l;
-        opener = null;
-      }
-    }
-    return out;
-  }
-  function textTable(text, name) {
-    const L = String(text || "").split("\n");
-    const i = L.findIndex((l) => fold(l.trim()) === fold(name));
-    if (i < 0 || !L[i + 1] || !L[i + 1].includes("	")) return null;
-    const headers = L[i + 1].split("	").map((x) => x.trim());
-    const rows = [];
-    for (let k = i + 2; k < L.length && L[k].includes("	"); k++) rows.push(L[k].split("	").map((x) => x.trim()));
-    return { headers, rows };
-  }
-  function speciesChoices(entry) {
-    const out = [];
-    const base = { levelIndex: null, origin: "species" };
-    if (/chosen when you select/i.test(entry?.fields?.Size || "")) {
-      const sizes = (entry.fields.Size.match(/\b(Tiny|Small|Medium|Large)\b/g) || []).filter((v, i, a) => a.indexOf(v) === i);
-      out.push({ ...base, kind: "choice", title: `${entry.name}: size`, feature: "Size", text: entry.fields.Size, count: 1, what: "size", options: sizes.map((s) => ({ name: s, text: (new RegExp(s + "\\s*\\(([^)]*)\\)").exec(entry.fields.Size) || [])[1] || "" })) });
-    }
-    const traits = speciesTraits(entry);
-    const cast = traits.map((t) => castingChoice(t.text, entry.name)).find(Boolean);
-    if (cast) out.push({ ...base, ...cast });
-    for (const t of traits) {
-      const tbl = /choose (?:a|an|the|one) ([\w’' ]+?) from the ([A-Z][\w’' ]+?) table/i.exec(t.text);
-      let m;
-      if (tbl) {
-        const table = textTable(entry.text, tbl[2]);
-        if (table) out.push({
-          ...base,
-          kind: "choice",
-          title: `${t.name}: choose a ${tbl[1]}`,
-          feature: t.name,
-          text: t.text,
-          count: 1,
-          what: tbl[1],
-          options: table.rows.map((r) => ({ name: r[0], text: table.headers.slice(1).map((h, k) => `${h}: ${r[k + 1] || "\u2014"}`).join("\n"), row: r, headers: table.headers }))
-        });
-      } else if (t.options.length >= 2) {
-        out.push({ ...base, kind: "choice", title: `${t.name}: choose one`, feature: t.name, text: t.text, count: 1, what: t.name, options: t.options });
-      } else if (m = /proficiency in the ([A-Z][A-Za-z ]+(?:, [A-Z][A-Za-z ]+)*,? or [A-Z][A-Za-z ]+) skill/.exec(t.text)) {
-        out.push({ ...base, kind: "skills", title: `${t.name}: choose a skill`, feature: t.name, text: t.text, count: 1, from: Object.keys(SKILLS).filter((s) => new RegExp("\\b" + s + "\\b").test(m[1])) });
-      } else if (m = /proficiency in (one|two) skills? of your choice/i.exec(t.text)) {
-        out.push({ ...base, kind: "skills", title: `${t.name}: choose ${m[1]} skill${num3(m[1]) > 1 ? "s" : ""}`, feature: t.name, text: t.text, count: num3(m[1]) || 1, from: Object.keys(SKILLS) });
-      } else if (/gain an? origin feat of your choice/i.test(t.text)) {
-        out.push({ ...base, kind: "feat", title: `${t.name}: an Origin feat`, feature: t.name, text: t.text, categories: ["Origin Feat"], suggest: (/(\w+) is recommended/.exec(t.text) || [])[1] || null });
-      } else {
-        const ch = readChoice(t.text);
-        if (ch && !/cantrip|spell|abilit/i.test(ch.what)) out.push({ ...base, kind: "choice", title: `${t.name}: choose ${ch.count} ${ch.what}`, feature: t.name, text: t.text, count: ch.count, what: ch.what, options: inlineOptions(t.text) });
-        else {
-          const u = unreadChoices(t.text).filter((x) => !/spellcasting ability|ability scores?/i.test(x));
-          if (u.length) out.push({ ...base, kind: "confirm", title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u });
-        }
-      }
-    }
-    return out.map((p) => ({ id: newId5(), ...p }));
-  }
-  function lineageSpells(option, lib) {
-    const out = [];
-    const text = option.row ? option.row.slice(1).join("\n") : option.text;
-    for (const m of String(text).matchAll(/know the ([A-Z][A-Za-z’' ]+?) cantrips?/g)) for (const n2 of m[1].split(/\s+and\s+/)) out.push({ name: n2.trim(), level: 0 });
-    if (option.row) option.headers.forEach((h, k) => {
-      const lv = /^level (\d+)$/i.exec(h);
-      if (lv && +lv[1] > 1 && option.row[k] && lib.find("spell", option.row[k])) out.push({ name: option.row[k], minLevel: +lv[1], level: null, free: true });
-    });
-    for (const m of String(option.text).matchAll(/always have the ([A-Z][A-Za-z’' ]+?) spell prepared/g)) out.push({ name: m[1], level: null, free: /without a spell slot/i.test(option.text) });
-    return out;
-  }
-  function removeOrigin(c, origin) {
-    const next = clone7(c);
-    const keep = (x) => !x || x.origin !== origin;
-    next.feats = (next.feats || []).filter(keep);
-    next.abilities.bonuses = (next.abilities.bonuses || []).filter(keep);
-    next.spells = (next.spells || []).filter(keep);
-    next.trackers = (next.trackers || []).filter(keep);
-    if (next.custom) next.custom.features = (next.custom.features || []).filter(keep);
-    if (next.inventory) {
-      const gone = next.inventory.filter((x) => !keep(x)).map((x) => x.chargesKey).filter(Boolean);
-      next.inventory = next.inventory.filter(keep);
-      next.trackers = next.trackers.filter((t) => !gone.includes(t.key));
-    }
-    next.pending = (next.pending || []).filter((p) => p.origin !== origin || p.build);
-    const o = (next.origins || {})[origin] || {};
-    if (o.gp) next.currency = { ...next.currency || {}, gp: Math.max(0, (+(next.currency || {}).gp || 0) - o.gp) };
-    for (const s of o.expertise || []) if (next.proficiencies.skills[s] === 2) next.proficiencies.skills[s] = 1;
-    for (const s of o.skills || []) if (next.proficiencies.skills[s] === 1) delete next.proficiencies.skills[s];
-    if ((o.saves || []).length) next.proficiencies.saves = (next.proficiencies.saves || []).filter((x) => !o.saves.includes(x));
-    for (const k of ["armor", "weapons"]) {
-      const drop = new Set((o.grants || []).map(fold));
-      if (drop.size) next.proficiencies[k] = (next.proficiencies[k] || []).filter((x) => !drop.has(fold(x)));
-    }
-    for (const k of ["tools", "languages"]) {
-      const drop = new Set((o[k] || []).map(fold));
-      next.proficiencies[k] = (next.proficiencies[k] || []).filter((x) => !drop.has(fold(x)));
-    }
-    next.origins = { ...next.origins || {}, [origin]: {} };
-    return next;
-  }
-  var lvOf = (e) => {
-    const v = String(e?.fields?.Level ?? e?.level ?? "");
-    return /cantrip|^0$/i.test(v) ? 0 : parseInt(v, 10) || 0;
-  };
-  var remember = (c, origin, key2, values) => {
-    if (!values.length) return;
-    c.origins = c.origins || {};
-    const o = c.origins[origin] = c.origins[origin] || {};
-    o[key2] = [...o[key2] || [], ...values];
-  };
-  var dropBuildStep = (c, kind) => {
-    c.pending = (c.pending || []).filter((p) => !(p.build && p.kind === kind));
-  };
-  function chooseBackground(c, lib, name, increases = [], custom = null) {
-    const e = custom || resolve(c, lib, "background", name).entry;
-    if (!e) throw new Error(`${name} is not in your database`);
-    const next = removeOrigin(c, "background");
-    if (custom) next.owned = { ...next.owned || {}, [ownedKey("background", custom.name)]: custom };
-    dropBuildStep(next, "background");
-    next.background = e.name;
-    const allowedAb = backgroundAbilities(e);
-    for (const x of increases) if (allowedAb.includes(x.ab) && +x.value) next.abilities.bonuses.push({ ab: x.ab, value: +x.value, source: e.name, origin: "background" });
-    const f = e.fields || {}, pending = [], base = { levelIndex: null, origin: "background" };
-    const listed = Object.keys(SKILLS).filter((s) => new RegExp("\\b" + s + "\\b", "i").test(f["Skill Proficiencies"] || ""));
-    next.proficiencies.skills = { ...next.proficiencies.skills || {} };
-    const got = listed.filter((s) => !next.proficiencies.skills[s]);
-    for (const s of got) next.proficiencies.skills[s] = 1;
-    remember(next, "background", "skills", got);
-    if (got.length < listed.length) pending.push({ ...base, kind: "skills", title: `${e.name}: you already had ${listed.filter((s) => !got.includes(s)).join(", ")}; choose another`, feature: "Skill Proficiencies", text: f["Skill Proficiencies"], count: listed.length - got.length, from: Object.keys(SKILLS) });
-    const tp = String(f["Tool Proficiencies"] || "").trim();
-    const tch = /choose (one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+)/i.exec(tp) || /\b(one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+?) of your choice/i.exec(tp);
-    if (tch) pending.push({ ...base, kind: "tools", title: `${e.name}: ${tch[1]} ${tch[2]}`, feature: "Tool Proficiencies", text: tp, count: num3(tch[1]) || 1, what: tch[2] });
-    else if (/\bchoose\b|of your choice/i.test(tp)) pending.push({ ...base, kind: "confirm", title: `${e.name}: check your tool choice`, feature: "Tool Proficiencies", text: tp, sentences: [tp] });
-    else if (tp && !/^none$/i.test(tp)) remember(next, "background", "tools", addProficiencies(next, { tools: [tp] }).tools);
-    const featEntryName = String(f.Feat || "").trim();
-    const featName = featEntryName && featInstanceName(next, featEntryName);
-    if (featName) {
-      next.feats.push({ name: featName, origin: "background", from: e.name });
-      const fe = lib.find("feat", featEntryName.replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", featEntryName);
-      if (fe) {
-        pending.push(...featChoicesAs(fe, featName).map((x) => ({ ...base, ...x })));
-        const t = freeCastOnSpell(next, fe.name, fe) ? null : usesTracker(next, fe.name, fe.text, { origin: "background" });
-        if (t) next.trackers.push(t);
-      }
-    }
-    for (const t of [{ name: e.name, text: e.text || "" }, ...(e.sections || []).flatMap((x) => x.items || [])]) {
-      const u = unreadChoices(t.text).filter((x) => !/ability scores?|\bincrease\b|starting equipment|\bgp\b/i.test(x));
-      if (u.length) pending.push({ ...base, kind: "confirm", title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u });
-    }
-    if (custom) {
-      next.currency = { ...next.currency || {}, gp: (+(next.currency || {}).gp || 0) + 50 };
-      next.origins = next.origins || {};
-      next.origins.background = { ...next.origins.background || {}, gp: ((next.origins.background || {}).gp || 0) + 50 };
-    } else if (f.Equipment) pending.push({ ...base, kind: "equipment", source: "background", title: `Background (${e.name}): starting equipment`, feature: "Equipment", text: f.Equipment });
-    const withIds = pending.map((p) => ({ id: newId5(), ...p }));
-    next.pending = [...next.pending, ...withIds];
-    return { character: next, pending: withIds, feat: featName || null };
-  }
-  function chooseSpecies(c, lib, name) {
-    const e = lib.find("species", name);
-    if (!e) throw new Error(`${name} is not in your database`);
-    const next = removeOrigin(c, "species");
-    if (next.castAbility) delete next.castAbility[c.species];
-    dropBuildStep(next, "species");
-    next.species = e.name;
-    const pending = speciesChoices(e);
-    const trackers = [];
-    for (const t of speciesTraits(e)) for (const m of t.text.matchAll(/^You know the ([A-Z][A-Za-z’' ]+?) cantrips?/g)) {
-      for (const n2 of m[1].split(/\s+and\s+/)) next.spells.push({ name: n2.trim(), from: e.name, prepared: true, always: true, origin: "species" });
-      const one = /^(?:[^.]*\.\s*)*?(Intelligence|Wisdom|Charisma) is your spellcasting ability for (?:it|them)/.exec(t.text);
-      if (one) next.castAbility = { ...next.castAbility || {}, [e.name]: ABILITY_FROM_NAME[one[1].toLowerCase()] };
-    }
-    for (const t of speciesTraits(e)) {
-      if (/lineage|legacy/i.test(t.name)) continue;
-      const tr = usesTracker({ trackers: [...next.trackers, ...trackers] }, t.name, t.text, { origin: "species" });
-      if (tr) trackers.push(tr);
-    }
-    next.trackers = [...next.trackers, ...trackers];
-    next.pending = [...next.pending, ...pending];
-    return { character: next, pending, trackers };
-  }
-  function applySpeciesOption(c, lib, option) {
-    const next = clone7(c);
-    for (const s of lineageSpells(option, lib)) {
-      if ((next.spells || []).some((x) => fold(x.name) === fold(s.name))) continue;
-      next.spells.push({ name: s.name, from: next.species, prepared: true, always: true, origin: "species", ...s.minLevel ? { minLevel: s.minLevel } : {}, ...s.free ? { free: { used: false, reset: "long" } } : {} });
-    }
-    const tr = usesTracker(next, option.name, option.text, { origin: "species" });
-    if (tr) next.trackers.push(tr);
-    return next;
-  }
-  function setAbilities(c, method, base, rolledSets = null) {
-    const next = clone7(c);
-    next.abilities = { ...next.abilities, method, base: Object.fromEntries(ABILITIES.map((a) => [a, Math.max(1, Math.min(30, Math.floor(+base[a] || 10)))])) };
-    if (rolledSets) next.abilities.rolledSets = rolledSets;
-    dropBuildStep(next, "abilities");
-    return { character: next };
-  }
-  function chooseLanguages(c, names) {
-    const next = clone7(c);
-    const have = new Set((next.proficiencies.languages || []).map(fold));
-    const added = names.map((x) => x.trim()).filter((x) => x && !have.has(fold(x)) && have.add(fold(x)));
-    next.proficiencies.languages = [...next.proficiencies.languages || [], ...added];
-    dropBuildStep(next, "languages");
-    return { character: next };
-  }
-  function syncTrackers(c, lib) {
-    const next = clone7(c);
-    next.trackers = next.trackers || [];
-    const gone = new Set(next.trackerDismissed || []);
-    const d = derive(next, lib);
-    const added = [];
-    const push = (list) => {
-      for (const t of list) if (t && !gone.has(t.key) && !next.trackers.some((x) => x.key === t.key)) {
-        addTrackers(next, [t]);
-        added.push(t);
-      }
-    };
-    push(columnTrackers(next, lib, d));
-    push(textTrackers(next, lib, d));
-    push(featureTrackers(next, lib, d));
-    const sp = next.species ? lib.find("species", next.species) : null;
-    if (sp) {
-      for (const t of speciesTraits(sp)) if (!/lineage|legacy/i.test(t.name)) push([usesTracker(next, t.name, t.text, { origin: "species" })]);
-    }
-    for (const f of next.feats || []) {
-      const fe = lib.find("feat", String(f.name).replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", f.name);
-      if (fe && !freeCastOnSpell(next, fe.name, fe)) push([usesTracker(next, fe.name, fe.text, f.levelIndex !== void 0 && f.levelIndex !== null ? { levelIndex: f.levelIndex } : { origin: f.origin || "feat" })]);
-    }
-    for (const f of next.feats || []) {
-      const fe = lib.find("feat", String(f.name).replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", f.name);
-      if (!fe || !freeCastOnSpell(next, fe.name, fe)) continue;
-      const mine = (t) => t.auto && [fe.name, f.name].some((n2) => fold(t.link || "") === fold(n2));
-      next.trackers = next.trackers.filter((t) => !mine(t));
-      for (const sp2 of next.spells || []) if (fold(sp2.from || "") === fold(f.name) && lvOf(lib.find("spell", sp2.name)) > 0 && !sp2.free && /without (?:expending )?a spell slot/i.test(fe.text || "")) sp2.free = { used: false, reset: "long" };
-    }
-    next.trackers = next.trackers.filter((t) => !(t.auto && t.origin === "species" && /lineage|legacy/i.test(t.link || t.label || "")));
-    const rc = resetChanges(next, lib, d, next.trackers);
-    for (const t of next.trackers) {
-      if (rc[t.key]) t.resetAt = rc[t.key];
-    }
-    return { character: next, added };
-  }
-  function customBackground({ name, abilities, feat, skills, tool, text = "" }) {
-    const full = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
-    return {
-      id: "custom-bg-" + fold(name).replace(/[^a-z0-9]+/g, "-"),
-      type: "background",
-      name,
-      source: "Custom (DM approved)",
-      tags: ["custom"],
-      fields: { "Ability Scores": abilities.map((a) => full[a] || a).join(", "), Feat: feat, "Skill Proficiencies": skills.join(" and "), "Tool Proficiencies": tool || "None", Equipment: "50 GP" },
-      sections: [],
-      text: text || `A custom background: ${abilities.join(", ")}; ${feat}; ${skills.join(" and ")}; ${tool || "no tool"}; 50 GP.`
-    };
-  }
-  function addFeatByHand(c) {
-    const next = clone7(c);
-    const id = newId5(), origin = "manual:" + id;
-    next.pending = [...next.pending || [], { id, kind: "feat", origin, title: "Add a feat", feature: "Added by hand", categories: [], levelIndex: null }];
-    return { character: next, id };
-  }
-  function removeHandFeat(c, name) {
-    const f = (c.feats || []).find((x) => x.name === name && String(x.origin || "").startsWith("manual:"));
-    if (!f) return c;
-    const next = removeOrigin(c, f.origin);
-    delete next.origins[f.origin];
-    if (next.featLists) delete next.featLists[f.name];
-    if (next.castAbility) delete next.castAbility[f.name];
-    next.trackers = (next.trackers || []).filter((t) => !(t.auto && t.link === f.name));
-    next.spells = (next.spells || []).filter((s) => s.from !== f.name);
-    return next;
-  }
-  function dropHandPending(c, id) {
-    const p = (c.pending || []).find((x) => x.id === id);
-    if (!p || !String(p.origin || "").startsWith("manual:")) return c;
-    const next = clone7(c);
-    next.pending = next.pending.filter((x) => x.id !== id);
-    if (next.origins) delete next.origins[p.origin];
-    return next;
-  }
-  function clearOption(c, lib, feature, optionNames = []) {
-    const next = clone7(c);
-    const names = new Set(optionNames.map((n2) => fold(n2)));
-    const isOld = (f) => f.group === feature || names.size && names.has(fold(String(f.name || "").replace(/^.*:\s*/, "")));
-    const old = (next.custom?.features || []).filter(isOld);
-    if (!old.length) return next;
-    next.custom.features = next.custom.features.filter((f) => !isOld(f));
-    const classFields = [...new Set((next.levels || []).map((l) => l.cls))].map((n2) => lib.find("class", n2)?.fields || {});
-    const fromClass = (kind, name) => {
-      const w = fold(name).split(" ")[0];
-      return classFields.some((f) => Object.entries(f).some(([k, v]) => new RegExp(kind, "i").test(k) && fold(String(v)).includes(w)));
-    };
-    for (const o of old) {
-      const t = String(o.text || "");
-      const pr = next.proficiencies || {};
-      for (const m of t.matchAll(/proficiency with ([A-Z][a-z]+) weapons/g)) if (!fromClass("weapon", m[1])) pr.weapons = (pr.weapons || []).filter((x) => fold(x) !== fold(`${m[1]} weapons`));
-      for (const m of t.matchAll(/training with (Light|Medium|Heavy) armor/gi)) if (!fromClass("armor", m[1])) pr.armor = (pr.armor || []).filter((x) => fold(x) !== fold(`${m[1]} armor`));
-      next.spells = (next.spells || []).filter((s) => fold(s.from || "") !== fold(o.name));
-      next.pending = (next.pending || []).filter((p) => p.feature !== o.name);
-      if (o.origin === "species") {
-        const gone = new Set(lineageSpells(o, lib).map((s) => fold(s.name)));
-        next.spells = next.spells.filter((s) => !(gone.has(fold(s.name)) && (s.origin === "species" || [feature, next.species].some((n2) => n2 && fold(s.from || "") === fold(n2)))));
-        const u = usesFromText(o.name, o.text);
-        if (u) {
-          const key2 = "use:" + fold(u.label).replace(/[^a-z0-9]+/g, "-");
-          next.trackers = (next.trackers || []).filter((x) => x.key !== key2);
-        }
-      }
-    }
-    for (const l of next.levels || []) if (l.choices && feature in l.choices) delete l.choices[feature];
-    return next;
   }
 
   // lib/matching.js
@@ -17877,7 +17938,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const opt = (v2, l, cur) => `<option value="${v2}" ${cur === v2 ? "selected" : ""}>${l}</option>`;
     const v = await ask(
       `Adjust: ${r.name}`,
-      `<p class="small muted">The sheet doesn't read numbers from a feature's text, so add them here. Write what they are made of, never a plain number: a DC like <b>8+CON+PROF</b> or <b>SPELLDC</b> (your spell save DC), an attack like <b>DEX+PROF</b>, damage like <b>+CHA</b>. They keep up as you level. For you only; the database stays as it is.</p>
+      `<p class="small muted">The sheet reads a feature's numbers from its text only when it is clear (a save with damage on a failure, like Breath Weapon); add or correct them here. Write what they are made of, never a plain number: a DC like <b>8+CON+PROF</b> or <b>SPELLDC</b> (your spell save DC), an attack like <b>DEX+PROF</b>, damage like <b>+CHA</b>. They keep up as you level. For you only; the database stays as it is.</p>
+    ${r.auto ? `<p class="small">The sheet read this feature's save, DC, dice and area from its text (shown on its row). Anything you set here replaces what it read.</p>` : ""}
     ${r.text ? `<div class="me-suggest"><button type="button" class="primary sm" data-fo-suggest>\u2728 Fill in from its text</button><span class="small muted">Check each box; nothing is saved until Save.</span></div>` : ""}
     <div class="row wrap"><label>Uses <select id="foHit">${opt("", "Nothing to roll against", own.hit)}${opt("save", "A saving throw", own.hit)}${opt("attack", "An attack roll", own.hit)}</select></label>
     <label>Save <select id="foSave">${ABILITIES.map((k) => opt(k, k, own.save || "DEX")).join("")}</select></label></div>
@@ -20604,7 +20666,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 94;
+  var BUILD = 95;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

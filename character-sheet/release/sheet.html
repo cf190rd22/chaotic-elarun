@@ -2188,6 +2188,18 @@ button.tk-n:hover { color: var(--accent); }
 .dk-oavs .sm { min-height: 26px; min-width: 28px; padding: 0 6px; }
 .dk-oarel { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; }
 .tt.oa-vs { cursor: default; opacity: .85; }
+.hpp-type, .hp-type { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.hpp-type select, .hp-type select { flex: 1; min-height: 32px; font-size: 13px; }
+.hpp-cond { display: grid; gap: 2px; margin-top: 4px; }
+.hpp-calc { min-height: 18px; margin-top: 6px; color: var(--teal); }
+.hpp-calc b { font-size: 15px; }
+ul.rest-done { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+ul.rest-done li { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--teal) 8%, transparent); }
+ul.rest-done.lr li { background: rgba(167,139,250,.08); }
+ul.rest-done li > .ico { margin-top: 3px; color: var(--teal); flex: none; }
+ul.rest-done.lr li > .ico { color: #a78bfa; }
+.sc-fx { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.sc-fx.up { color: var(--ok); }
 
 </style>
 <script>
@@ -3896,7 +3908,7 @@ button.tk-n:hover { color: var(--accent); }
         }
       } else p.hp = after;
     }
-    if (p.concentration && !p.dead) events.push({ type: "concentrationSave", spell: p.concentration.spell, dc: Math.min(30, Math.max(10, Math.floor(n2 / 2))), bonus: d.concBonus ?? d.saves.CON.bonus, x: d.concAd || null });
+    if (p.concentration && !p.dead) events.push({ type: "concentrationSave", spell: p.concentration.spell, damage: n2, dc: Math.min(30, Math.max(10, Math.floor(n2 / 2))), bonus: d.concBonus ?? d.saves.CON.bonus, x: d.concAd || null });
     stamp(next, "hp", "temp", "deathSaves", "concentration", "dead");
     return { character: next, events };
   }
@@ -5151,6 +5163,21 @@ ${it.text || ""}`)])];
     p.quick = p.quick.filter((k) => k !== key2);
   });
   var turnModeKeys = (c) => Object.entries(actionPrefs(c).modes).filter(([, m]) => m && m.duration === "turn").map(([k]) => k);
+  function upcastEffects(entry, effects, baseLevel, slotLevel) {
+    const up = Math.max(0, (+slotLevel || 0) - (+baseLevel || 0));
+    const list = (effects || []).map((x) => ({ ...x }));
+    if (!up) return list;
+    const t = `${entry?.fields?.["At Higher Levels"] || ""} ${entry?.text || ""}`;
+    for (const m of t.matchAll(/\b(damage|healing)\b[^.]*?increases by (\d+)d(\d+) for each (?:spell )?slot level above (\d+)/gi)) {
+      const x = list.find((o) => o.dice && (/heal/i.test(m[1]) ? o.type === "heal" : o.type !== "heal"));
+      if (!x || x.upcast) continue;
+      const n2 = +m[2] * up, die = +m[3];
+      const mm = /^(\d+)d(\d+)(.*)$/.exec(x.dice);
+      x.dice = mm && +mm[2] === die ? `${+mm[1] + n2}d${die}${mm[3]}` : `${x.dice}+${n2}d${die}`;
+      x.upcast = true;
+    }
+    return list;
+  }
 
   // lib/formula.js
   var FUNCS = {
@@ -9623,6 +9650,33 @@ ${it.text || ""}`)])];
     }
     return out;
   }
+  function damageAfterDefences(n2, type, defs, extra = []) {
+    const amount0 = Math.max(0, Math.floor(+n2 || 0));
+    if (!type || !defs) return { amount: amount0, steps: [], kinds: /* @__PURE__ */ new Set() };
+    const hit = (list) => (list || []).filter((e) => fold(e.what) === fold(type) || typesIn(e.what).some((t) => fold(t) === fold(type)));
+    const im = [...hit(defs.immune), ...extra.filter((e) => e.kind === "immune")];
+    const rs = [...hit(defs.resist), ...extra.filter((e) => e.kind === "resist")];
+    const vu = [...hit(defs.vuln), ...extra.filter((e) => e.kind === "vuln")];
+    const why = (l) => [...new Set(l.map((e) => e.why).filter(Boolean))].join(", ");
+    if (im.length) return { amount: 0, steps: [`Immunity${why(im) ? ` (${why(im)})` : ""}`], kinds: /* @__PURE__ */ new Set(["immune"]) };
+    let a = amount0;
+    const steps = [], kinds = /* @__PURE__ */ new Set();
+    if (rs.length) {
+      a = Math.floor(a / 2);
+      steps.push(`Resistance${why(rs) ? ` (${why(rs)})` : ""}: halved`);
+      kinds.add("resist");
+    }
+    if (vu.length) {
+      a *= 2;
+      steps.push(`Vulnerability${why(vu) ? ` (${why(vu)})` : ""}: doubled`);
+      kinds.add("vuln");
+    }
+    return { amount: a, steps, kinds };
+  }
+  function conditionalAgainst(type, defs) {
+    if (!type || !defs) return [];
+    return (defs.when || []).filter((e) => ["resist", "immune", "vuln"].includes(e.kind) && (fold(e.what) === fold(type) || typesIn(e.what).some((t) => fold(t) === fold(type))));
+  }
 
   // lib/ddb.js
   var latin1 = (bytes) => {
@@ -10538,7 +10592,7 @@ ${it.text || ""}`)])];
   async function concentrationCheck(e) {
     const v = await ask(
       "Concentration save",
-      `<p>Keep concentrating on <b>${esc(e.spell)}</b>?</p><p>Constitution save <b>DC ${e.dc}</b> (your bonus ${sign(e.bonus)}${e.x ? `, with ${e.x === "adv" ? "Advantage" : "Disadvantage"}` : ""}).</p>`,
+      `<p>Keep concentrating on <b>${esc(e.spell)}</b>?</p><p>Constitution save <b>DC ${e.dc}</b> (your bonus ${sign(e.bonus)}${e.x ? `, with ${e.x === "adv" ? "Advantage" : "Disadvantage"}` : ""}).</p>${e.damage ? `<p class="small muted">DC: 10 or half the damage taken (${e.damage} \u2192 ${Math.floor(e.damage / 2)}), whichever is higher, up to 30.</p>` : ""}`,
       [{ label: "Lost it", value: "lost", kind: "danger" }, { label: "Kept it", value: "kept" }, { label: "Roll", value: "roll", kind: "primary" }]
     );
     if (v === "roll") {
@@ -10550,7 +10604,7 @@ ${it.text || ""}`)])];
     } else if (v === "lost") await apply(setConcentration(state.char, null));
   }
   async function restSummary(e) {
-    const list = e.changes.length ? `<ul class="changes">${e.changes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : '<p class="muted">Nothing needed resetting.</p>';
+    const list = e.changes.length ? `<ul class="changes rest-done ${e.rest === "long" ? "lr" : "sr"}">${e.changes.map((x) => `<li>${ico(/roll .* for charges/.test(x) ? "fa:dice" : /HP|Hit dice|hit dice/.test(x) ? "fa:heart" : /slot/i.test(x) ? "fa:wand-magic-sparkles" : /Exhaustion/.test(x) ? "fa:bed" : /concentrat/i.test(x) ? "fa:xmark" : "fa:rotate")}<span>${esc(x.replace(/:\s*charges back to/i, " back to"))}</span></li>`).join("")}</ul>` : '<p class="muted">Nothing needed resetting.</p>';
     await ask(e.rest === "long" ? "Long rest done" : "Short rest done", list + (e.notes ? `<div class="banner"><b>Your rest notes:</b> ${esc(e.notes)}</div>` : ""));
   }
   var rollMode = (extra = null) => {
@@ -11131,8 +11185,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply(own ? updateReminder(CL(), id, data) : addReminder(CL(), data));
     toast(`\u{1F514} ${esc(whenLabel(data.when))}: ${esc(t)}`, "", 3500, true);
   }
-  async function takeDamage(n2) {
+  async function takeDamage(n2, { type = "", raw = n2, steps = [] } = {}) {
     const was = currentHp(CL(), D);
+    if (type && steps.length) toast(`${raw} ${type} \u2192 ${n2}: ${steps.join(" \xB7 ")}`, n2 < raw ? "ok" : "warn", 6e3);
+    if (!n2) return;
     await apply(damage(CL(), LB(), n2));
     if (was > 0 && currentHp(CL(), derive(CL(), LB())) > 0) remindNow(`Took ${n2} damage`, remindersAt(CL(), LB(), "hurt"));
   }
@@ -11904,15 +11960,48 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       toast("Layout saved for this character.", "ok");
     }
   }
+  function dmgDefs() {
+    try {
+      return defences(CL(), LB(), D);
+    } catch {
+      return null;
+    }
+  }
+  function dmgTypeOptions(defs, sel = "") {
+    const tag = (t) => {
+      const r = damageAfterDefences(10, t, defs);
+      const k = r.kinds.has("immune") ? "Immune" : r.kinds.has("resist") && r.kinds.has("vuln") ? "Resist + Vulnerable" : r.kinds.has("resist") ? "Resistant" : r.kinds.has("vuln") ? "Vulnerable" : conditionalAgainst(t, defs).length ? "sometimes" : "";
+      return k ? ` (${k})` : "";
+    };
+    return `<option value="">No type / other</option>${DAMAGE_TYPES.map((t) => `<option value="${t}" ${t === sel ? "selected" : ""}>${t}${esc(tag(t))}</option>`).join("")}`;
+  }
+  var hasDmgDefences = (defs) => !!defs && DAMAGE_TYPES.some((t) => damageAfterDefences(10, t, defs).kinds.size || conditionalAgainst(t, defs).length);
+  function dmgCalc(n2, type, defs, root) {
+    const conds = conditionalAgainst(type, defs), on = conds.filter((_, i) => root?.querySelector(`[data-dcond="${i}"]`)?.checked);
+    return { ...damageAfterDefences(n2, type, defs, on), conds };
+  }
   async function hpPadDialog() {
     const c = CL(), hp = currentHp(c, D), temp = +c.play?.temp || 0;
     const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
+    const defs = dmgDefs();
+    const calc = (body) => {
+      const n3 = Math.floor(+(body.querySelector("#hpPadN").value || 0)), type = body.querySelector("#hpPadT").value, cb = body.querySelector("#hpPadCond");
+      const conds = conditionalAgainst(type, defs);
+      if (cb.dataset.type !== type) {
+        cb.dataset.type = type;
+        cb.innerHTML = conds.map((e, i) => `<label class="row small"><input type="checkbox" data-dcond="${i}"> ${esc(e.kind === "resist" ? "Resistance" : e.kind === "immune" ? "Immunity" : "Vulnerability")} ${esc(e.when ? `(${e.when})` : "")}: ${esc(e.why || "")} applies now</label>`).join("");
+      }
+      const r = dmgCalc(n3, type, defs, body), out = body.querySelector("#hpPadCalc");
+      out.innerHTML = type && n3 && r.steps.length ? `${n3} ${esc(type)} \u2192 <b>${r.amount}</b> \xB7 ${r.steps.map(esc).join(" \xB7 ")}` : "";
+    };
     const v = await ask(
       "Hit points",
       `<div class="hpp">
       <div class="hpp-now"><b class="num">${hp}</b><span class="num">/ ${D.hpMax}</span>${temp ? `<span class="hpp-temp num">+${temp} temp</span>` : ""}</div>
       <div class="hpp-bar ${pct <= 25 ? "crit" : pct <= 50 ? "low" : ""}"><i style="width:${pct}%"></i></div>
       <input id="hpPadN" class="hpp-n" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount">
+      <label class="hpp-type">Damage type <select id="hpPadT" aria-label="Damage type">${dmgTypeOptions(defs)}</select></label>
+      <div id="hpPadCond" class="hpp-cond"></div><div id="hpPadCalc" class="hpp-calc small" aria-live="polite"></div>
       <div class="hpp-btns"><button type="button" class="hpp-b dmg" data-hp="dmg">\u2193 Damage</button><button type="button" class="hpp-b heal" data-hp="heal">\u2191 Heal</button><button type="button" class="hpp-b tmp" data-hp="temp" title="Temp HP replaces what you have">\u25C7 Temp</button></div>
       <button type="button" class="linkish hpp-more" data-more>Set HP exactly\u2026</button></div>`,
       [],
@@ -11926,6 +12015,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
               body.querySelector('[data-hp="dmg"]').click();
             }
           });
+          body.addEventListener("input", () => calc(body));
+          body.addEventListener("change", () => calc(body));
         },
         onBody: (ev, finish) => {
           if (ev.target.closest("[data-more]")) return finish("more");
@@ -11937,8 +12028,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "more") return hpAdjustDialog();
     const raw = $("#hpPadN")?.value ?? "", n2 = Math.floor(+(raw || 0));
     if (!v || !(n2 > 0 || v === "temp" && raw !== "")) return;
-    if (v === "dmg") await takeDamage(n2);
-    else if (v === "heal") await apply(heal(CL(), LB(), n2));
+    if (v === "dmg") {
+      const type = $("#hpPadT")?.value || "";
+      const r = dmgCalc(n2, type, defs, $("#dlg"));
+      await takeDamage(r.amount, { type, raw: n2, steps: r.steps });
+    } else if (v === "heal") await apply(heal(CL(), LB(), n2));
     else await apply(setTempHp(CL(), n2, { replace: true }));
   }
   async function setPortraitFrom(file) {
@@ -12280,7 +12374,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <div class="qc"><span class="l">Spd</span><span class="v num">${D.speed}ft</span></div>
       <button class="qc insp" data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration"><span class="l">Insp.</span><span class="v">${p.inspiration ? "\u25C6" : "\u25C7"}</span></button>
     </div>
-    <div class="hp-ctl old"><button class="ok" data-act="heal">\u2191 Heal</button><input id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount"><button class="danger" data-act="damage">\u2193 Dmg</button><button data-act="temp">Tmp</button></div>
+    <div class="hp-ctl old"><button class="ok" data-act="heal">\u2191 Heal</button><input id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount"><button class="danger" data-act="damage">\u2193 Dmg</button><button data-act="temp">Tmp</button></div>${hasDmgDefences(dmgDefs()) ? `<label class="hp-type small">Damage type <select id="hpAmtT">${dmgTypeOptions(dmgDefs())}</select></label>` : ""}
     ${oldHpNote}
     ${hdTotal ? `<details class="qs-fold" data-fold="hd"${state.folds?.hd ? " open" : ""}><summary><span class="grow">Hit dice</span><span class="num">${hdLeft}/${hdTotal} ${Object.keys(hd).map((d) => "d" + d).join(" ")}</span></summary>${hdRows}</details>` : ""}
     ${adjustmentsHtml()}</div>
@@ -14215,8 +14309,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return toggleLock();
       case "damage": {
         const n2 = amount();
-        if (n2 > 0) await takeDamage(n2);
-        return;
+        if (!(n2 > 0)) return;
+        const type = $("#hpAmtT")?.value || "";
+        if (!type) return takeDamage(n2);
+        const defs = dmgDefs(), conds = conditionalAgainst(type, defs);
+        let on = [];
+        if (conds.length) {
+          const a = await ask(`${type} damage`, conds.map((e, i) => `<label class="row"><input type="checkbox" data-dcond="${i}"> ${esc(e.kind === "resist" ? "Resistance" : e.kind === "immune" ? "Immunity" : "Vulnerability")} ${esc(e.when ? `(${e.when})` : "")}: ${esc(e.why || "")} applies now</label>`).join(""), [{ label: "Cancel", value: false }, { label: "Take damage", value: true, kind: "primary" }]);
+          if (!a) return;
+          on = conds.filter((_, i) => $(`#dlg [data-dcond="${i}"]`)?.checked);
+        }
+        const r = damageAfterDefences(n2, type, defs, on);
+        $("#hpAmtT").value = "";
+        return takeDamage(r.amount, { type, raw: n2, steps: r.steps });
       }
       case "heal": {
         const n2 = amount();
@@ -15045,7 +15150,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       m.innerHTML = `<div class="sc-box" role="dialog" aria-modal="true" aria-label="Cast ${esc(s.name)}">
       <div class="sc-head"><div><div class="sc-name">${esc(s.name)}</div><div class="sc-sub">${ordinal(s.level)}-level spell \xB7 choose a slot</div></div><button class="sc-x" data-sc="x" aria-label="Close">\xD7</button></div>
       ${warn || ""}${hint ? `<div class="sc-hint">${esc(hint)}</div>` : ""}
-      ${rows.length ? rows.map((r, k) => `<button class="sc-row${r.free ? " sc-free" : ""}" data-sc="${k}" ${r.disabled ? "disabled" : ""} style="--lc:${r.free ? "var(--free)" : r.colour || LEVEL_COLOURS[r.level] || "#8a8aaa"}"><span class="sc-l"><span class="sc-ord">${esc(r.tag)}</span>${r.note}</span><span class="sc-left">${esc(r.left || "")}</span></button>`).join("") : /not with a spell slot/.test(warn || "") ? "" : '<div class="sc-none">No spell slots available at this level or above.</div>'}
+      ${rows.length ? rows.map((r, k) => `<button class="sc-row${r.free ? " sc-free" : ""}" data-sc="${k}" ${r.disabled ? "disabled" : ""} style="--lc:${r.free ? "var(--free)" : r.colour || LEVEL_COLOURS[r.level] || "#8a8aaa"}"><span class="sc-l"><span class="sc-ord">${esc(r.tag)}</span>${r.note}${r.fx || ""}</span><span class="sc-left">${esc(r.left || "")}</span></button>`).join("") : /not with a spell slot/.test(warn || "") ? "" : '<div class="sc-none">No spell slots available at this level or above.</div>'}
       <button class="sc-cancel" data-sc="x">Cancel</button></div>`;
       const done = (v) => {
         m.remove();
@@ -15085,12 +15190,23 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (sib) rows.push({ level: s.level, free: true, tag: "Free", note: `<span class="sc-note">Free cast (from ${esc(sib.from || "its source")}) \xB7 no slot \xB7 once per ${sib.free.reset === "short" ? "short" : "long"} rest</span>`, left: "1/1 left", value: { free: true, index: sib.index } });
     const freeFirst = s.free && !s.free.used || !!sib;
     const slots = castsWithSlots(CL(), D, s);
+    const baseFx = (() => {
+      try {
+        return ((state.actRows && state.actRows.length ? state.actRows : actionRows(CL(), LB(), D)).find((r) => r.spellIndex === i) || {}).effects || [];
+      } catch {
+        return [];
+      }
+    })();
+    const fxAt = (lv) => {
+      const fx = upcastEffects(s.entry, baseFx, s.level, lv).filter((x) => x.dice);
+      return fx.length ? `<span class="sc-fx${fx.some((x) => x.upcast) ? " up" : ""}">${fx.map((x) => `${esc(x.dice)} ${x.type === "heal" ? "heal" : esc(x.type === "damage" ? "" : x.type)}`).join(" + ")}</span>` : "";
+    };
     if (s.free) rows.push({ level: s.level, free: true, tag: "Free", note: `<span class="sc-note">Free cast \xB7 no slot \xB7 once per ${s.free.reset === "short" ? "short" : "long"} rest${s.free.used ? " (used)" : ""}</span>`, left: s.free.used ? "0/1 left" : "1/1 left", value: { free: true }, disabled: s.free.used });
     if (s.single) rows.push({ level: s.level, free: true, tag: "1\xD7", note: `<span class="sc-note">Free cast \xB7 no slot \xB7 once per ${s.single.reset === "short" ? "short" : "long"} rest</span>`, left: s.single.used ? "used" : "1/1 left", value: { single: true }, disabled: s.single.used });
     if (slots) D.slots.forEach((max, k) => {
       const lv = k + 1, n2 = left.regular[k];
       if (lv < s.level || !max) return;
-      rows.push({ level: lv, tag: ordinal(lv), note: freeFirst ? '<span class="sc-note">Use the free cast first</span>' : lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? "s" : ""})</span></span>`, left: `${n2}/${max} left`, value: { slot: lv }, disabled: freeFirst || !n2 });
+      rows.push({ level: lv, tag: ordinal(lv), note: freeFirst ? '<span class="sc-note">Use the free cast first</span>' : lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? "s" : ""})</span></span>`, fx: fxAt(lv), left: `${n2}/${max} left`, value: { slot: lv }, disabled: freeFirst || !n2 });
     });
     if (slots && left.pact && left.pact.level >= s.level) rows.push({ level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ""}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: freeFirst || !left.pact.left });
     if (canRitual(CL(), D, s) && !s.single) rows.push({ level: 0, colour: "#8a8aaa", tag: "Ritual", note: '<span class="sc-note">No slot \xB7 takes 10 minutes longer</span>', left: "", value: { ritual: true } });
@@ -19823,7 +19939,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 84;
+  var BUILD = 85;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

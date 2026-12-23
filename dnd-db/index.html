@@ -1378,6 +1378,14 @@ body.forge-on #detail { padding-top: 0 !important; }
 .tr-assall summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 .tr-assall h4 { margin: 10px 0 3px; font-size: 13.5px; }
 .tr-assall ul { margin: 0 0 0 18px; padding: 0; font-size: 13.5px; line-height: 1.45; }
+.ck-hintt { font-weight: 700; }
+.tr-assb { display: flex; flex-direction: column; gap: 3px; }
+.tr-assd { font-weight: 400; color: var(--muted); font-size: 13.5px; }
+.tr-assm { font-size: 13px; font-weight: 400; }
+.tr-asschips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tr-asschip { display: inline-flex; flex-direction: column; align-items: flex-start; text-align: left; white-space: normal; min-height: 0; padding: 6px 10px; border-radius: 12px; font-size: 13px; line-height: 1.3; max-width: 100%; }
+.tr-asschip span { font-size: 12px; color: var(--muted); }
+.tr-asschip.on { border-color: #d0342c; box-shadow: inset 0 0 0 1px #d0342c; }
 .dp-list { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .dp-group { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
 .dp-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
@@ -7368,7 +7376,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-24.3'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-24.4'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -8854,17 +8862,17 @@ const Remind = {
 /* The assholery playbook in Combat: a move to make someone abandon their plan, fresh on each monster's turn. */
 const AssholeBar = {
   pick: null, lastCid: null,
-  all() { return ASSHOLERY.flatMap((c) => c.items.map((x) => ({ x, c }))); },
-  reroll() { const a = this.all().filter((o) => !this.pick || o.x !== this.pick.x); this.pick = a[Math.floor(Math.random() * a.length)]; },
+  reroll() { const a = ASSHOLE_MOVES.filter((o) => !this.pick || o.k !== this.pick.k); this.pick = a[Math.floor(Math.random() * a.length)]; },
   html(cur) {
     if (!Tracker.st.ass) return '';
     if (cur && cur.cid !== this.lastCid) { this.lastCid = cur.cid; if (cur.kind === 'mon') this.pick = null; }
     if (!this.pick) this.reroll();
-    const mon = cur && cur.kind === 'mon';
+    const mon = cur && cur.kind === 'mon', mv = this.pick;
     return `<div class="tr-ass"><div class="tr-assh"><b>😈 ${mon ? `${esc(Tracker.nameOf(cur))}: be an asshole` : 'Be an asshole'}</b><span class="tr-assq">Who can you make NOT do what they planned?</span>`
       + `<button data-tr="assroll" title="Another move">🎲 Another</button><button class="tr-assx" data-tr="ass" title="Hide the playbook" aria-label="Hide the playbook">×</button></div>`
-      + `<div class="tr-asspick"><span class="tr-assi">${this.pick.c.icon}</span><span><span class="tr-assc">${esc(this.pick.c.cat)}</span>${esc(this.pick.x)}</span></div>`
-      + `<details class="tr-assall" data-keep="trAss"${Keep.open('trAss', false) ? ' open' : ''}><summary>The whole playbook</summary>${ASSHOLERY.map((c) => `<h4>${c.icon} ${esc(c.cat)}</h4><ul>${c.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}<p class="hint">${esc(ASSHOLE_TEST)}</p></details></div>`;
+      + `<div class="tr-asspick"><span class="tr-assi">${mv.icon}</span><span class="tr-assb"><span class="tr-assc">${esc(mv.cat)}</span><b>${esc(mv.name)}</b> <span class="tr-assd">${esc(mv.desc)}</span>`
+      + `<span class="tr-assm"><b>Hits:</b> ${esc(mv.who)}</span><span class="tr-assm"><b>Forces:</b> ${esc(mv.ask)}</span><span class="tr-assm hint">e.g. ${esc(mv.ex)}</span></span></div>`
+      + `<details class="tr-assall" data-keep="trAss"${Keep.open('trAss', false) ? ' open' : ''}><summary>All the moves</summary>${ASSHOLERY.map((c) => `<h4>${c.icon} ${esc(c.cat)}</h4><div class="tr-asschips">${c.moves.map((m) => `<button class="tr-asschip${m.k === mv.k ? ' on' : ''}" data-tr="asspick" data-k="${m.k}"><b>${esc(m.name)}</b><span>${esc(m.desc)}</span></button>`).join('')}</div>`).join('')}<h4>⚡ Run it fast</h4><ul>${ASSHOLE_FAST.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details></div>`;
   },
 };
 
@@ -9692,6 +9700,7 @@ const Tracker = {
     if (a === 'tuck') return Desk.toggle();
     if (a === 'ass') { this.st.ass = !this.st.ass; this.save(); this.render(); return; }
     if (a === 'assroll') { AssholeBar.reroll(); this.render(); return; }
+    if (a === 'asspick') { AssholeBar.pick = ASSHOLE_MOVES.find((m) => m.k === t.dataset.k) || AssholeBar.pick; this.render(); return; }
     if (a === 'next') return this.step(1);
     if (a === 'prev') return this.step(-1);
     if (a === 'setup') { st.setup = st.setup === false; this.save(); this.render(); const sc = $('#toolPane .rr-scroll'); if (sc) sc.scrollTop = 0; return; }
@@ -10360,36 +10369,33 @@ const CL_OVERLAY = {
    Forge (ideas and the playbook) and by Combat (a prompt on the monsters' turns). */
 const ASSHOLE_TEST = 'Every enemy turn, ask: who can I make NOT do the thing they planned? You\'re meant to lose the fight - make it interesting on the way.';
 const ASSHOLERY = [
-  { cat: 'Move them', icon: '🏃', items: [
-    'Dash past the Ranger and the Barbarian and put three enemies around the Sorcerer and the Bard',
-    'Take attacks of opportunity on purpose to get next to the player you want to threaten',
-    'Move every turn - never let the fight settle into everyone trading their best attack',
-    'Give the boss Move as a legendary action and use it at the end of a turn to land next to the caster',
-    'Split up so the tanks have to decide who to run and save',
+  { cat: 'Movement & positioning', icon: '🏃', moves: [
+    { k: 'dive', name: 'Dive the backline', desc: 'get past the frontline to the casters and support', who: 'Casters, healers, anyone who planned to stay safe at the back', ex: 'Dash past the tanks and surround the squishiest character.', ask: 'Teleport away, burn a defensive spell, or stand and take it?' },
+    { k: 'bait', name: 'Take the hit on purpose', desc: 'accept opportunity attacks to get where you want', who: 'Whoever is behind the frontline - the tanks feel useless', ex: 'Walk straight through the fighter\'s reach to reach the cleric.', ask: 'Do the tanks chase, or stay put and trust the backline?' },
+    { k: 'never-still', name: 'Never stand still', desc: 'move every turn so no one settles into a rotation', who: 'Everyone relying on one best attack every round', ex: 'Hit and fall back, so the melee has to follow.', ask: 'Chase it, or deal with something else?' },
+    { k: 'relocate', name: 'Relocate the boss', desc: 'legendary or bonus movement to land somewhere awkward', who: 'Casters and whoever just got comfortable', ex: 'Use a legendary action at the end of a turn to land next to the wizard.', ask: 'Spend the turn escaping instead of casting the big spell?' },
+    { k: 'split', name: 'Split up', desc: 'spread out so the party can\'t protect everyone', who: 'Tanks and protectors', ex: 'Send half the enemies at each end of the party.', ask: 'Who do we run to save?' },
   ] },
-  { cat: 'Grab and drag', icon: '🪝', items: [
-    'Grapple the Cleric and drag them out of the party\'s line of sight',
-    'Grapple someone and drag them towards the hazard or off the high ground',
-    'Move next to the Wizard, then use the next legendary action to grapple them',
+  { cat: 'Grab & shove', icon: '🪝', moves: [
+    { k: 'drag', name: 'Grab and drag', desc: 'pull someone out of formation or line of sight', who: 'Healers and casters who need to see their allies', ex: 'Grapple the cleric and drag them round the corner.', ask: 'Who goes in after them?' },
+    { k: 'shove', name: 'Shove into danger', desc: 'push into hazards, off ledges, or prone', who: 'Anyone standing near an edge, a fire, or the high ground', ex: 'Shove the archer off the platform.', ask: 'Climb back up, or fight from down there?' },
+    { k: 'block', name: 'Body-block', desc: 'stand in the way and wall someone off', who: 'Melee who need to reach a target, healers who need to reach the fallen', ex: 'A defender plants itself in the doorway between the party and the objective.', ask: 'Go through it, round it, or give up the objective?' },
   ] },
-  { cat: 'Annoy, don\'t just damage', icon: '🕸️', items: [
-    'Cast Web over the frontline',
-    'Entangle the melee so they can\'t reach the backline',
-    'Hold Person on the hardest hitter - does the Cleric spend Lesser Restoration or keep healing?',
-    'Fear on the tank so the backline is suddenly exposed',
-    'Make their caster decide: Dispel Magic now, or keep the big spell for later?',
+  { cat: 'Annoy, don\'t just damage', icon: '🕸️', moves: [
+    { k: 'lockdown', name: 'Lock them down', desc: 'restrain the frontline or a whole area', who: 'Melee and anyone who needs to move', ex: 'Web or Entangle across the frontline.', ask: 'Burn actions breaking free, or fight restrained?' },
+    { k: 'disable', name: 'Disable a key player', desc: 'take the hardest hitter out of their plan', who: 'Whoever is carrying the damage', ex: 'Hold Person on the striker.', ask: 'Does the healer spend their turn fixing it?' },
+    { k: 'scatter', name: 'Scatter them', desc: 'fear, charm or forced movement to break formation', who: 'Groups that rely on staying together', ex: 'Fear on the tank so the backline is suddenly exposed.', ask: 'Regroup, or fight where they landed?' },
+    { k: 'tax', name: 'Tax their resources', desc: 'effects that demand a reaction, a spell slot or a cure', who: 'Casters and support', ex: 'An effect only Dispel Magic or Lesser Restoration fixes.', ask: 'Spend the slot now, or save it for the big moment?' },
+    { k: 'concentration', name: 'Break concentration', desc: 'pile onto whoever is holding a spell', who: 'Concentrating casters', ex: 'Every ranged enemy targets the caster holding the battlefield spell.', ask: 'Keep the spell up, or protect yourself?' },
   ] },
-  { cat: 'Pick on the comfortable', icon: '🎯', items: [
-    'Go for whoever hasn\'t had to move for two rounds',
-    'Threaten the caster who is concentrating',
-    'Put pressure on the healer so someone has to come and protect them',
-  ] },
-  { cat: 'Run it fast', icon: '⚡', fast: true, items: [
-    'One initiative per enemy type - take their turns together',
-    'Don\'t cut the enemy numbers unless the few are very strong - 15 bandits run as fast as 5',
-    'Roll a group\'s attacks together and don\'t overthink it',
+  { cat: 'Targeting', icon: '🎯', moves: [
+    { k: 'comfortable', name: 'Punish the comfortable', desc: 'go for whoever hasn\'t had to move', who: 'The character who has stood in one spot for two rounds', ex: 'Turn the archers on the one who hasn\'t moved.', ask: 'Move, or keep the good position and take it?' },
+    { k: 'healer', name: 'Pressure the healer', desc: 'make someone come and protect them', who: 'Healers - and whoever has to babysit them', ex: 'Two enemies peel off to harass the cleric.', ask: 'Who leaves their fight to help?' },
+    { k: 'isolate', name: 'Isolate the loner', desc: 'gang up on whoever drifted away', who: 'Scouts, rogues, anyone who wandered off', ex: 'Surround the rogue who went ahead.', ask: 'Rescue them, or let them fend for themselves?' },
   ] },
 ];
+const ASSHOLE_FAST = ['One initiative per enemy type - take their turns together', 'Don\'t cut enemy numbers unless the few are very strong - 15 run as fast as 5', 'Roll a group\'s attacks together and don\'t overthink it'];
+const ASSHOLE_MOVES = ASSHOLERY.flatMap((c) => c.moves.map((mv) => ({ ...mv, cat: c.cat, icon: c.icon })));
 
 /* ---------- Encounter Forge ----------
    The Lean / Girthy checklist as a Quick view (the six things that make a fight) and the full list,
@@ -10450,7 +10456,9 @@ const Forge = {
     for (const tab of ['lean', 'girthy']) {
       const subs = []; CL_SCHEMA[tab].secs.forEach((s) => walk(s.items, (i) => { if (i.t === 'sub') subs.push(i); }));
       const tac = subs.find((x) => /Intelligent enemy tactics/i.test(x.title)), eng = subs.find((x) => /Engagement Layer/i.test(x.title));
-      if (tac && !tac.items.some((x) => x.id === tab + '-asshole')) tac.items.push({ t: 'area', id: tab + '-asshole', label: 'Your signature asshole move', ph: 'Who gets targeted, and what will it make them do instead of their plan?', tip: 'Your job is to make people make decisions. Pick the one move that makes someone NOT do the thing they planned - a Dash past the frontline, a grapple out of line of sight, a Web on the frontline.' });
+      if (tac && !tac.items.some((x) => x.id === tab + '-asshole')) tac.items.push(
+        { t: 'moves', id: tab + '-asshole-moves', label: 'Asshole moves', tip: 'Your job is to make people make decisions. Stop playing monsters optimally - pick the moves that make someone NOT do the thing they planned.' },
+        { t: 'area', id: tab + '-asshole', label: 'Make it yours', ph: 'Who gets targeted in this fight, and what will it make them do instead?' });
       if (eng && !eng.items.some((x) => x.id === tab + '-eng-detail')) eng.items.push({ t: 'area', id: tab + '-eng-detail', label: 'How your engagement shows up in this fight', ph: '' });
     }
     for (const tab of ['lean', 'girthy']) CL_SCHEMA[tab].secs.forEach((s) => walk(s.items, (i) => {
@@ -10516,9 +10524,7 @@ const Forge = {
     const picked = (k) => this.val(m + k.replace(/^(lean|girthy)/, '')) === true;
     const push = (xs, hot) => xs.forEach((x) => out.push({ x, hot: !!hot }));
     if (suffix === 'asshole') {
-      const tacs = Object.values(opts).filter((o) => o.id && o.id.startsWith(m + '-tactic'));
-      push(tacs.filter((o) => this.val(o.id)).map((o) => o.label), true);
-      ASSHOLERY.forEach((c) => push(c.items.filter((x) => !c.fast)));
+      push(this.pickedMoves().map((mv) => mv.ex.replace(/\.$/, '')), true);
     } else if (suffix === 'eng-detail') {
       ['opportunity', 'unexpected', 'mystery', 'provocation', 'doom', 'foreshadow', 'treasure'].forEach((e) => {
         if (m === 'lean' && e === 'opportunity') return;
@@ -10551,6 +10557,7 @@ const Forge = {
       else if (i.t === 'radio') { n++; if (i.opts.some((o) => this.val(o.id))) done++; }
       else if (i.t === 'group') { const k = this.kindOf(i); if (k === 'pick') { n++; if (i.opts.some((o) => this.val(o.id))) done++; } else if (k === 'check') { n += i.opts.length; done += i.opts.filter((o) => this.val(o.id)).length; } }
       else if (i.t === 'check') { n++; if (this.val(i.id)) done++; }
+      else if (i.t === 'moves') { n++; if (this.pickedMoves().length) done++; }
     });
     return [done, n];
   },
@@ -10583,6 +10590,15 @@ const Forge = {
     const m = this.st.mode, n = +(tid.match(/tactic(\d+)$/) || [])[1]; if (!n) return [];
     return Object.entries(this.ROLE_TACTICS[m]).filter(([r, ns]) => ns.includes(n) && this.val(`${m}-role-${r}`)).map(([r]) => r.charAt(0).toUpperCase() + r.slice(1));
   },
+  pickedMoves(m = this.st.mode) { return ASSHOLE_MOVES.filter((mv) => this.val(`${m}-am-${mv.k}`)); },
+  MOVE_ROLES: { skirmisher: ['dive', 'bait', 'split', 'isolate', 'never-still'], controller: ['lockdown', 'disable', 'scatter', 'tax'], bruiser: ['drag', 'shove', 'bait'], artillery: ['concentration', 'comfortable', 'never-still'], defender: ['block', 'drag'], leader: ['relocate', 'tax', 'healer', 'split'] },
+  moveSuits(k) { const m = this.st.mode; return Object.entries(this.MOVE_ROLES).filter(([r, ks]) => ks.includes(k) && this.val(`${m}-role-${r}`)).map(([r]) => r.charAt(0).toUpperCase() + r.slice(1)); },
+  movesHtml(i) {
+    const m = this.st.mode, picked = this.pickedMoves(), key = i.id;
+    return `<div class="ck-f ck-grp${picked.length ? ' filled' : ''}" data-key="${esc(key)}"><div class="ck-fh"><span class="ck-label">${esc(i.label)}</span><span class="ck-label hint">Pick 1-2</span>${this.tipBtn(i.tip, key)}<span class="ck-sp"></span><button type="button" class="ck-dice" data-ck="roll" data-key="${esc(key)}" title="Roll these" aria-label="Roll these">🎲</button></div>${this.tipBox(i.tip, key)}
+      ${ASSHOLERY.map((c) => `<div class="ck-og">${c.icon} ${esc(c.cat)}</div><div class="ck-chips">${c.moves.map((mv) => { const on = !!this.val(`${m}-am-${mv.k}`), su = this.moveSuits(mv.k); return `<button type="button" class="ck-chip one${on ? ' on' : ''}${su.length ? ' suit' : ''}" data-ck="move" data-id="${m}-am-${mv.k}"><b>${esc(mv.name)}</b><span>${esc(mv.desc)}</span>${su.length ? `<em class="ck-suits">Suits your ${esc(su.join(' & '))}</em>` : ''}</button>`; }).join('')}</div>`).join('')}
+      ${picked.map((mv) => `<div class="ck-hint"><div class="ck-hintt">${mv.icon} ${esc(mv.name)}</div><div><b>Who this hits most:</b> ${esc(mv.who)}</div><div><b>Example:</b> ${esc(mv.ex)}</div><div><b>The decision it forces:</b> ${esc(mv.ask)}</div></div>`).join('')}</div>`;
+  },
   /** Knock-on effects of a change, so later fields follow earlier choices. */
   steer(id) {
     const v = (k) => this.val(k), set = (k, x) => { this.set(k, x); this.st.auto[k] = true; };
@@ -10610,7 +10626,14 @@ const Forge = {
   },
   roll(i) {
     const r = (a) => a[Math.floor(Math.random() * a.length)];
-    if (i.t === 'text' || i.t === 'area') {
+    if (i.t === 'moves') {
+      const m = this.st.mode, shuffle = (xs) => xs.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+      const prev = new Set(this.pickedMoves().map((mv) => mv.k)), n = 1 + (Math.random() < 0.5 ? 1 : 0);
+      ASSHOLE_MOVES.forEach((mv) => this.set(`${m}-am-${mv.k}`, false));
+      const pool = shuffle(ASSHOLE_MOVES.filter((mv) => this.moveSuits(mv.k).length && !prev.has(mv.k))).concat(shuffle(ASSHOLE_MOVES.filter((mv) => !this.moveSuits(mv.k).length && !prev.has(mv.k))));
+      pool.slice(0, n).forEach((mv) => this.set(`${m}-am-${mv.k}`, true));
+    }
+    else if (i.t === 'text' || i.t === 'area') {
       const used = new Set(Object.values(this.st.vals).filter((x) => typeof x === 'string'));
       const objs = this.ideaObjs(i.id), hot = objs.filter((o) => o.hot).map((o) => o.x), all = objs.map((o) => o.x);
       const fresh = (hot.length ? hot : all).filter((x) => !used.has(x)), pool = fresh.length ? fresh : all.filter((x) => x !== this.val(i.id));
@@ -10631,13 +10654,14 @@ const Forge = {
   isEmpty(i) {
     if (i.t === 'radio') return !i.opts.some((o) => this.val(o.id));
     if (i.t === 'group') return !i.opts.some((o) => this.val(o.id));
+    if (i.t === 'moves') return !this.pickedMoves().length;
     return this.val(i.id) === undefined;
   },
   fillEmpty(list) {
     let n = 0;
     this.walk(list, (i) => {
       if (i.t === 'group' && this.kindOf(i) !== 'pick') return;
-      if (!['text', 'area', 'num', 'select', 'radio', 'group'].includes(i.t)) return;
+      if (!['text', 'area', 'num', 'select', 'radio', 'group', 'moves'].includes(i.t)) return;
       if (this.isHidden(i)) return;
       if (this.isEmpty(i)) { this.roll(i); n++; }
     });
@@ -10654,6 +10678,7 @@ const Forge = {
         if ((i.t === 'text' || i.t === 'area' || i.t === 'num') && v !== undefined) lines.push([i.label || 'Note', String(v)]);
         else if (i.t === 'select' && v !== undefined) lines.push([i.label, (i.opts.find((o) => o.v === v) || {}).label || v]);
         else if (i.t === 'radio') { const o = i.opts.find((x) => this.val(x.id)); if (o) lines.push([i.label, o.label]); }
+        else if (i.t === 'moves') { const mv = this.pickedMoves(); if (mv.length) lines.push([i.label, mv.map((x) => `${x.name} (${x.desc})`).join('; ')]); }
         else if (i.t === 'group' && this.kindOf(i) === 'pick') { const on = i.opts.filter((o) => this.val(o.id)).map((o) => o.label); if (on.length) lines.push([this.groupTitle(s, i) || 'Picked', on.join('; ')]); }
       });
       const checks = []; this.walk(s.items, (i) => { const os = i.t === 'check' ? [i] : i.t === 'group' && this.kindOf(i) === 'check' ? i.opts : []; os.forEach((o) => checks.push([o.label, !!this.val(o.id)])); });
@@ -10721,11 +10746,11 @@ const Forge = {
         if (esc && timer) return ok('A timer and escalation keep them moving');
         return todo(!esc ? 'Nothing gets worse yet - add escalation' : 'No timer yet', !esc ? (L ? 'esc1' : 'esc-terrain') : (L ? 'timer' : 'clock-type'));
       }
-      case 'final3': { const t = cnt(/^tactic\d$/), a = v('asshole'); return t >= 2 || a ? ok(a ? `Your move: "${short(a)}"` : `${t} asshole tactics picked`) : todo(t ? 'Pick one more tactic, or write your asshole move' : 'No asshole tactics yet', 'tactic1'); }
+      case 'final3': { const t = cnt(/^tactic\d$/), mv = this.pickedMoves(); return mv.length || t >= 2 ? ok(mv.length ? `Moves: ${mv.map((x) => x.name).join(', ')}` : `${t} asshole tactics picked`) : todo('No asshole moves yet', 'asshole-moves'); }
       case 'final4': {
-        if (L) return v('asshole') || v('interactable-name') || v('opportunity-desc') || cnt(/^eng-(unexpected|mystery)$/) ? ok('Something to make them improvise') : todo('Give them a reason to improvise - an asshole move or an interactable', 'asshole');
+        if (L) return this.pickedMoves().length || v('asshole') || v('interactable-name') || v('opportunity-desc') || cnt(/^eng-(unexpected|mystery)$/) ? ok('Something to make them improvise') : todo('Give them a reason to improvise - an asshole move or an interactable', 'asshole-moves');
         const ints = [1, 2, 3, 4].filter((k) => v(`inter${k}-name`)).length;
-        return ints >= 2 || (ints && v('asshole')) ? ok(`${ints} interactable${ints === 1 ? '' : 's'}${v('asshole') ? ' + an asshole move' : ''}`) : todo('Add interactables or an asshole move so everyone adapts', ints ? 'asshole' : 'inter1-name');
+        return ints >= 2 || (ints && this.pickedMoves().length) ? ok(`${ints} interactable${ints === 1 ? '' : 's'}${this.pickedMoves().length ? ' + asshole moves' : ''}`) : todo('Add interactables or an asshole move so everyone adapts', ints ? 'asshole-moves' : 'inter1-name');
       }
       case 'final5': return you();
       case 'final6': { const miss = [!v('flip-timing') && 'when it flips', !v('flip-telegraph') && 'the warning', !v('flip-changes') && 'what changes'].filter(Boolean); return miss.length ? todo(`Missing ${miss.join(', ')}`, !v('flip-timing') ? 'flip-timing' : !v('flip-telegraph') ? 'flip-telegraph' : 'flip-changes') : ok('Timing, warning and change are set'); }
@@ -10756,7 +10781,7 @@ const Forge = {
   QUICK: {
     lean: [
       { icon: '🎯', title: 'Stakes', sub: 'What they must do - and the thing pulling them the other way.', keys: ['lean-problem', 'lean-secondary-objective'] },
-      { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['lean-enemy1-name', 'grp:lean-role-bruiser', 'grp:lean-tactic1', 'lean-asshole'] },
+      { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['lean-enemy1-name', 'grp:lean-role-bruiser', 'lean-asshole-moves', 'lean-asshole'] },
       { icon: '🧭', title: 'Pressure', sub: 'Standing still and repeating the best attack should lose.', keys: ['grp:lean-pos1', 'lean-timer'] },
       { icon: '⚖️', title: 'Painful choice', sub: 'Two good things, only time for one.', keys: ['lean-choice'] },
       { icon: '🔄', title: 'Change-up', sub: 'From round 2-3, something gets worse.', keys: ['grp:lean-esc1', 'lean-escalation'] },
@@ -10764,7 +10789,7 @@ const Forge = {
     ],
     girthy: [
       { icon: '🎯', title: 'Stakes', sub: 'What they must do - and the thing pulling them the other way.', keys: ['girthy-problem-primary', 'girthy-problem-secondary'] },
-      { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['girthy-boss', 'grp:girthy-role-bruiser', 'grp:girthy-tactic1', 'girthy-asshole'] },
+      { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['girthy-boss', 'grp:girthy-role-bruiser', 'girthy-asshole-moves', 'girthy-asshole'] },
       { icon: '🧭', title: 'Pressure', sub: 'Everyone should have to move every round or two.', keys: ['grp:girthy-pos1', 'girthy-clock-type'] },
       { icon: '⚖️', title: 'Painful choice', sub: 'A dilemma that comes back every round.', keys: ['girthy-choice-primary'] },
       { icon: '🔄', title: 'Change-up', sub: 'The Act II flip - telegraphed, then everything changes.', keys: ['girthy-flip-timing', 'grp:girthy-flip-map', 'girthy-flip-changes'] },
@@ -10793,7 +10818,7 @@ const Forge = {
     <button type="button" class="ck-deeper" data-ck="view" data-v="full"><span>📋</span><span><b>Go deeper</b><span>The full ${this.st.mode === 'lean' ? 'Lean' : 'Girthy'} checklist - premise, location, ${this.st.mode === 'lean' ? 'interactables' : 'clocks, interactables, temptation'} and the design checks.</span></span><span class="ck-chev">›</span></button></div>`;
   },
   playbookHtml() {
-    return `<details class="ck-info ck-play"><summary>😈 The assholery playbook</summary><div class="ck-infob">${ASSHOLERY.map((c) => `<h4>${esc(c.cat)}</h4><ul>${c.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}<p class="hint">${esc(ASSHOLE_TEST)}</p></div></details>`;
+    return `<details class="ck-info ck-play"><summary>😈 Why assholery works</summary><div class="ck-infob"><p>${esc(ASSHOLE_TEST)}</p><p>Boring combat is a fight where nobody had to make a decision: they never moved and used their best attack until it was over. Terrain, hazards and objectives help because they add decisions - but how you use your monsters matters more.</p><h4>⚡ Run it fast</h4><ul>${ASSHOLE_FAST.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></details>`;
   },
 
   /* ----- the encounter card: the fight as it takes shape ----- */
@@ -10807,7 +10832,7 @@ const Forge = {
       ['🎯', 'Goal', j(v(L ? 'problem' : 'problem-primary'), v('rounds') && `${v('rounds')} rounds`), L ? 'problem' : 'problem-primary'],
       ['➕', 'Pulling the other way', v(L ? 'secondary-objective' : 'problem-secondary'), L ? 'secondary-objective' : 'problem-secondary'],
       ['👹', L ? 'Enemies' : 'Boss & minions', j(L ? [v('enemy1-name'), !this.isHidden({ id: 'lean-enemy2-name' }) && v('enemy2-name')].filter(Boolean).join(' + ') : [v('boss'), v('minion1'), !this.isHidden({ id: 'girthy-minion2' }) && v('minion2')].filter(Boolean).join(' + '), roles.length && roles.join(', ')), L ? 'enemy1-name' : 'boss'],
-      ['😈', 'Assholery', j(v('asshole'), picks(/^tactic\d$/).join('; ')), 'asshole'],
+      ['😈', 'Assholery', j(this.pickedMoves().map((x) => x.name).join(', '), v('asshole'), picks(/^tactic\d$/).join('; ')), 'asshole-moves'],
       ['📍', 'Where', v('location'), 'location'],
       ['🔗', 'Why it matters', v('premise'), 'premise'],
       ['✨', 'Hook', j(picks(/^eng-/).join(', '), v('opportunity-desc'), v('eng-detail')), L ? 'eng-opportunity' : 'eng-opportunity'],
@@ -10897,6 +10922,7 @@ const Forge = {
         <textarea class="ck-in" data-ck="text" data-id="${i.id}" rows="1" placeholder="${esc(i.ph || (ideas[0] ? 'Type, or tap an idea below' : ''))}">${esc(v ?? '')}</textarea>
         ${ideas.length ? `<div class="ck-ideas">${nHot ? '<span class="ck-ihead">From your picks</span>' : ''}${ideas.map((o, k) => `${nHot && k === nHot ? '<span class="ck-ihead">More ideas</span>' : ''}<button type="button" class="ck-idea${o.x === v ? ' on' : ''}${o.hot ? ' hot' : ''}" data-ck="idea" data-id="${i.id}" data-x="${esc(o.x)}">${esc(o.x)}</button>`).join('')}</div>` : ''}</div>`;
     }
+    if (i.t === 'moves') return this.movesHtml(i);
     if (i.t === 'num') return `<div class="ck-f ck-numf${v !== undefined ? ' filled' : ''}">${head(i.label, i.tip, i.id, true)}<div class="ck-step"><button type="button" data-ck="step" data-id="${i.id}" data-d="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" data-ck="num" data-id="${i.id}" value="${esc(v ?? '')}" placeholder="${this.numRange(i.id).join('-')}"><button type="button" data-ck="step" data-id="${i.id}" data-d="1" aria-label="More">+</button></div></div>`;
     if (i.t === 'select') {
       const groups = []; i.opts.forEach((o) => { let g = groups.find((x) => x.name === o.group); if (!g) groups.push(g = { name: o.group, opts: [] }); g.opts.push(o); });
@@ -11068,7 +11094,7 @@ const Forge = {
       if (a === 'sel') { this.set(id, this.val(id) === b.dataset.v ? '' : b.dataset.v); delete this.st.auto[id]; this.steer(id); this.after(si); return; }
       if (a === 'useov') { const v = this.val(id), h = CL_OVERLAY[v]; if (h) { this.set(id.replace(/type$/, 'effect'), h.example); this.after(si); } return; }
       if (a === 'radio') { const i = this.findByKey('radio:' + b.dataset.name); i.opts.forEach((o) => { this.set(o.id, o.id === id); delete this.st.auto[o.id]; }); this.after(si); return; }
-      if (a === 'pick' || a === 'check') { this.set(id, !this.val(id)); this.after(si); return; }
+      if (a === 'pick' || a === 'check' || a === 'move') { this.set(id, !this.val(id)); this.after(si); return; }
       if (a === 'template') {
         const g = this.findByKey(b.dataset.key), o = this._ix.opts[id], on = !this.val(id);
         g.opts.forEach((x) => this.set(x.id, false));

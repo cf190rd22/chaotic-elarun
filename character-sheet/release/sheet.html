@@ -2015,6 +2015,8 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .lu-hidden { margin-top: 10px; } .lu-hidden .choice button { opacity: .75; }
 .offbook-note { margin: 4px 0 6px; padding: 6px 8px; border: 1px solid var(--warn, #e0a040); border-radius: 6px; color: var(--warn, #e0a040); font-size: 13px; }
 button.offbook-armed { border-color: var(--warn, #e0a040) !important; color: var(--warn, #e0a040) !important; }
+.opt-row.offbook { opacity: .5; }
+.opt-row.offbook:hover, .opt-row.offbook:focus-within { opacity: .85; }
 
 </style>
 <script>
@@ -6312,7 +6314,11 @@ ${it.text || ""}`)])];
         }
         const sp = ch && spellPick(f.text, ch, cls);
         if (sp) out.push({ ...base, kind: "spellpick", title: `${f.name}: choose ${sp.count} ${sp.level === 0 ? "cantrip" : "spell"}${sp.count > 1 ? "s" : ""}`, feature: f.name, text: f.text, ...sp });
-        else if (ch) {
+        else if (ch && /^(?:standard |additional )?languages?$/i.test(ch.what)) {
+          out.push({ ...base, kind: "languages", title: `${f.name}: choose ${ch.count} language${ch.count > 1 ? "s" : ""}`, feature: f.name, text: f.text, count: ch.count });
+        } else if (ch && /^spirits?$/i.test(ch.what) && fold(cls) === fold(SPIRIT_CLASS)) {
+          out.push({ ...base, kind: "spirits", title: `${f.name}: choose ${ch.count} spirit${ch.count > 1 ? "s" : ""}`, feature: f.name, text: f.text, count: ch.count });
+        } else if (ch) {
           const inline = /following/i.test(ch.what) ? inlineOptions(f.text) : null;
           const opts = inline ? { options: inline, feature: f.name } : optionsFor(f.kind === "subclass" ? se : ce, ch.what) || optionsFor(f.kind === "subclass" ? ce : se, ch.what);
           out.push({ ...base, kind: "choice", title: role ? `${f.name}: choose one of the ${role[1]}` : `${f.name}: choose ${ch.count} ${ch.what}`, feature: f.name, text: f.text, count: ch.count, what: ch.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
@@ -6324,6 +6330,8 @@ ${it.text || ""}`)])];
       ...(se?.sections || []).flatMap((s) => s.items || []).filter((it) => +it.level && +it.level < lvl).map((it) => ({ it, entry: se }))
     ];
     for (const { it, entry } of owned) {
+      if (after.pb > before.pb && /each time your proficiency bonus increases, you (?:learn|gain) (?:an additional|one|another) language/i.test(it.text || "") && !has2("languages"))
+        out.push({ ...base, kind: "languages", title: `${it.name}: choose 1 language`, feature: it.name, text: it.text, count: 1 });
       for (const x of laterChoices(it.text, lvl)) {
         if (x.kind === "expertise") {
           if (!has2("expertise")) out.push({ ...base, kind: "expertise", title: "Expertise", feature: it.name, text: it.text, count: x.count });
@@ -6342,6 +6350,15 @@ ${it.text || ""}`)])];
       if (d <= 0) continue;
       if (SPELL_COLUMN.test(h)) {
         spells[/cantrip/i.test(h) ? "cantrips" : "prepared"] = d;
+        continue;
+      }
+      if (/^spirits$/i.test(h) && fold(cls) === fold(SPIRIT_CLASS)) {
+        const ex = out.find((p) => p.kind === "spirits");
+        if (ex) ex.count = Math.max(ex.count, d);
+        else {
+          const it2 = (ce?.sections || []).flatMap((s) => s.items || []).find((x) => /harmonic spirits/i.test(x.name));
+          out.push({ ...base, kind: "spirits", title: `Harmonic Spirits: ${d} more spirit${d > 1 ? "s" : ""}`, feature: it2 ? it2.name : "Harmonic Spirits", text: it2 ? it2.text : "", count: d });
+        }
         continue;
       }
       if (!CHOICE_COLUMN.test(h)) continue;
@@ -8904,7 +8921,15 @@ ${it.text || ""}`)])];
     if (!text) return "";
     if (ctx?.prof != null) text = String(text).replace(/your proficiency bonus(?!\s*\()/gi, (m) => `${m} (${fmtMod(ctx.prof)})`);
     const f = (x) => inlineFmt(x, ctx);
-    const lines = String(text).replace(/\\n/g, "\n").split("\n");
+    const forced = /* @__PURE__ */ new Set();
+    const lines = String(text).replace(/\\n/g, "\n").split("\n").map((l, k) => {
+      const h = /^\s*#{1,6}\s*(\S.*?)\s*#*\s*$/.exec(l);
+      if (h) {
+        forced.add(k);
+        return h[1];
+      }
+      return l.includes("	") ? "| " + l.split("	").map((x) => x.trim()).join(" | ") + " |" : l;
+    });
     const isPipe = (l) => /^\s*\|/.test(l) || /^[^|]+\|/.test(l);
     const isSep = (l) => /^[\s|:\-]+$/.test(l);
     const isBullet = (l) => /^[-•*]\s/.test(l);
@@ -8953,6 +8978,7 @@ ${it.text || ""}`)])];
       return { h: h + "</ul>", i: i2 };
     };
     const bareHead = (k) => {
+      if (forced.has(k)) return true;
       const t = (lines[k] || "").trim();
       if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
       let j = k + 1;
@@ -11842,6 +11868,47 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <div class="conds sp-all">${spiritDefs(lib).map((x) => `<span class="cgrp${on.has(fold(x.name)) ? " on" : ""}" title="${esc(tip(x))}"><button data-act="spirit" data-name="${esc(x.name)}" aria-pressed="${on.has(fold(x.name))}">${esc(x.name)}</button><button class="ci" data-act="spiritInfo" data-name="${esc(x.name)}" aria-label="What the ${esc(x.name)} gives">i</button></span>`).join("")}</div>
     </details></div>`;
   }
+  async function chooseSpiritsDialog(p, about, later, g = [p]) {
+    const c = CL(), lib = LB(), have = new Set((c.spirits || []).map(fold));
+    const room = Math.max(0, spiritCount(c, lib) - have.size);
+    const n2 = Math.min(g.reduce((a, x) => a + (x.count || 1), 0), room);
+    const finish = (ch) => {
+      for (const x of g) ch = completePending(ch, x.id).character;
+      return ch;
+    };
+    if (!n2) {
+      await apply({ character: finish(CL()), events: [] });
+      return "done";
+    }
+    const row = (x) => {
+      const mine = have.has(fold(x.name));
+      return `<div class="opt-row"><input type="checkbox" data-spirit="${esc(x.name)}" ${mine ? "checked disabled" : ""} aria-label="The ${esc(x.name)}"><details class="opt"><summary><span><b>The ${esc(x.name)}</b>${mine ? ' <span class="pill sm">yours</span>' : ""} <span class="muted small" style="display:block">${esc(x.benefitName)}${x.cantrip ? " \xB7 " + esc(x.cantrip) : ""}</span></span></summary>
+      <p class="muted"><i>${esc(x.blurb)}</i></p>${x.cantrip ? `<p><b>Bonus cantrip.</b> ${esc(x.cantrip)}</p>` : ""}<p><b>${esc(x.benefitName || "Benefit")}.</b> ${esc(x.benefit)}</p>
+      ${x.spells.length ? `<p><b>Expanded spells:</b> ${x.spells.map((y) => `${esc(y.name)} <span class="muted small">(${y.level})</span>`).join(", ")}</p>` : ""}</details></div>`;
+    };
+    const picked = () => [...document.querySelectorAll("#dlgBody [data-spirit]:checked:not([disabled])")].map((x) => x.dataset.spirit);
+    const v = await ask(
+      `${p.feature || "Harmonic Spirits"}: choose ${plural(n2, "spirit")}`,
+      `<p class="small muted">Tap a name for what it gives. Your spirits show on the Harmonic Spirits card above your spell slots.</p><div class="choice">${spiritDefs(lib).map(row).join("")}</div>${about}`,
+      [...later, { label: doneLabel(), value: "ok", kind: "primary" }],
+      {
+        onOpen: (body) => body.addEventListener("change", () => {
+          const k = picked().length;
+          body.querySelectorAll("[data-spirit]:not(:checked)").forEach((x) => {
+            if (!have.has(fold(x.dataset.spirit))) x.disabled = k >= n2;
+          });
+        })
+      }
+    );
+    if (v !== "ok") return v || "later";
+    const add = picked().slice(0, n2);
+    if (add.length < n2 && !await ask("Fewer spirits", `<p>You chose ${add.length} of ${n2}. Pick the rest later on the Harmonic Spirits card?</p>`, [{ label: "Back", value: null }, { label: "Yes", value: "ok", kind: "primary" }])) return chooseSpiritsDialog(p, about, later, g);
+    let next = JSON.parse(JSON.stringify(CL()));
+    next.spirits = [...next.spirits || [], ...add];
+    next = finish(next);
+    await apply({ character: next, events: [] });
+    return "done";
+  }
   function toggleSpirit(name) {
     const c = CL(), lib = LB(), n2 = spiritCount(c, lib);
     const has2 = (c.spirits || []).some((x) => fold(x) === fold(name));
@@ -12940,11 +13007,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         if (!byL.has(lv)) byL.set(lv, []);
         byL.get(lv).push(e);
       }
+      for (const xs of byL.values()) xs.sort(bookSort);
       return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([lv, xs]) => `<details class="ps-lvl" open><summary><span class="t">${lv ? `Level ${lv}` : "Cantrips"}</span><span class="muted">${xs.length}</span><span class="line"></span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => {
         const h = have.has(fold(e.name));
         const ob = !h && !allowed(e) ? ` data-offbook="${esc(e.source || "no book")}"` : "";
         const btn = h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">\u21C4 Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
-        return `<div class="opt-row">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`;
+        return `<div class="opt-row${ob ? " offbook" : ""}">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`;
       }).join("")}</details>`).join("") || '<p class="muted">No matches.</p>';
     };
     const v = await ask(
@@ -14470,8 +14538,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (sel.lv != null) src = src.filter((e) => spellLevel(e) === sel.lv);
       src = filterSpells(src, sel.f);
       src = [...new Map(src.map((e) => [fold(e.name), e])).values()];
-      src = src.sort((a, b) => spellLevel(a) - spellLevel(b) || a.name.localeCompare(b.name)).slice(0, 120);
-      return src.map((e) => `<div class="opt-row"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? "disabled" : ""}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || "no book")}"` : ""}>${have.has(fold(e.name)) ? "Have" : "Add"}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`).join("") || '<p class="muted">No matches.</p>';
+      src = src.sort((a, b) => spellLevel(a) - spellLevel(b) || bookSort(a, b)).slice(0, 120);
+      return src.map((e) => `<div class="opt-row${!have.has(fold(e.name)) && !allowed(e) ? " offbook" : ""}"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? "disabled" : ""}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || "no book")}"` : ""}>${have.has(fold(e.name)) ? "Have" : "Add"}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`).join("") || '<p class="muted">No matches.</p>';
     };
     const fromSel = `<label>Where it comes from <input id="asFrom" placeholder="e.g. Fey Touched, Wand of Web, DM gift"></label><label class="row small"><input type="checkbox" id="asOnce"> Once per long rest only (an item's or feat's single use, not with spell slots)</label>`;
     await ask(opts.title || "Add spell", `${opts.intro || ""}${fromSel}<input id="asQ" type="search" placeholder="Search spells" aria-label="Search spells">
@@ -15099,7 +15167,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var doneLabel = () => state.inFlow && state.flowHasMore ? "Next \u25B6" : "Done";
   var FIRST = { class0: 0, subclass: 1, background: 2, species: 3, abilities: 4, languages: 5 };
   var pendingSort = (a, b) => (FIRST[a.kind] ?? 9) - (FIRST[b.kind] ?? 9) || (a.levelIndex ?? -1) - (b.levelIndex ?? -1) || (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9);
-  var groupKey = (p) => p.kind === "spells" ? "spells:" + p.cls : p.kind === "tools" && p.what ? "tools:" + fold(p.what).replace(/s$/, "") : null;
+  var groupKey = (p) => p.kind === "spells" ? "spells:" + p.cls : p.kind === "spirits" ? "spirits:" + p.cls : p.kind === "tools" && p.what ? "tools:" + fold(p.what).replace(/s$/, "") : null;
   function pendingGroup(p, list = CL().pending || []) {
     const k = groupKey(p);
     return k ? list.filter((x) => groupKey(x) === k).sort(pendingSort) : [p];
@@ -15240,6 +15308,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     row.insertAdjacentHTML("afterend", `<div class="offbook-note">\u26A0 From <b>${esc(b.dataset.offbook)}</b>, which isn\u2019t on this character\u2019s books. Check with your DM, then tap again to add it.</div>`);
     if (b.tagName === "BUTTON") b.classList.add("offbook-armed");
   }, true);
+  var bookSort = (x, y) => !allowed(x) - !allowed(y) || x.name.localeCompare(y.name);
   var featText = (e) => [e?.text, ...(e?.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join("\n");
   async function levelUpDialog(opts = {}) {
     const c = CL(), lib = LB();
@@ -15483,7 +15552,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       background: chooseBackgroundDialog,
       species: chooseSpeciesDialog,
       abilities: (q) => abilitiesDialog(q),
-      languages: languagesDialog
+      languages: languagesDialog,
+      spirits: chooseSpiritsDialog
     }[p.kind];
     return run ? run(p, about, later, pendingGroup(p)) : "later";
   }
@@ -15777,7 +15847,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const f = e.fields || {}, lvl = spellLevel(e);
     const tags = [isConcentration(e) ? '<span class="tag c" title="Concentration">C</span>' : "", isRitual(e) ? '<span class="tag r" title="Ritual">R</span>' : ""].join("");
     const fl = ["Casting Time", "Range", "Components", "Duration"].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join("");
-    return `<div class="opt-row"><input type="checkbox" ${attr} ${have ? "disabled checked" : ""}${!have && !allowed(e) ? ` data-offbook="${esc(e.source || "no book")}"` : ""} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags}${srcTag(e.source)} <span class="muted small">${lvl ? ORD3[lvl] : "Cantrip"}${f.School ? " \xB7 " + esc(f.School) : ""}${have ? " \xB7 you have it" : ""}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
+    return `<div class="opt-row${!have && !allowed(e) ? " offbook" : ""}"><input type="checkbox" ${attr} ${have ? "disabled checked" : ""}${!have && !allowed(e) ? ` data-offbook="${esc(e.source || "no book")}"` : ""} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags}${srcTag(e.source)} <span class="muted small">${lvl ? ORD3[lvl] : "Cantrip"}${f.School ? " \xB7 " + esc(f.School) : ""}${have ? " \xB7 you have it" : ""}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
     <dl class="fields">${fl}</dl>${paras(e.text) || '<p class="muted">No description.</p>'}${f["At Higher Levels"] ? `<p><b>Using a higher-level slot.</b> ${esc(f["At Higher Levels"])}</p>` : ""}</details></div>`;
   }
   async function classSpellPicker({ cls, title, need, intro = "", buttons = [{ label: "Cancel", value: null }] }) {
@@ -15799,7 +15869,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         if (!byL.has(l)) byL.set(l, []);
         byL.get(l).push(e);
       }
-      for (const xs of byL.values()) xs.sort((x, y) => x.name.localeCompare(y.name));
+      for (const xs of byL.values()) xs.sort(bookSort);
       return [...byL.entries()].sort((a, b) => (b[0] || -1) - (a[0] || -1)).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) && sel.lv == null ? "" : "open"}><summary><span class="t">${l ? `Level ${l}` : "Cantrips"}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join("")}</details>`).join("") || (sel.f.size || sel.lv != null || q ? '<p class="muted">No spells match. Tap a filter again to switch it off.</p>' : '<p class="muted">No spells to choose.</p>');
     };
     const sync = (body) => {
@@ -18018,7 +18088,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const box = (n2) => `<label class="row"><input type="checkbox" data-lang="${esc(n2)}" ${have.has(fold(n2)) ? "checked disabled" : ""}> ${esc(n2)}</label>`;
     const picked = () => [...document.querySelectorAll("#dlgBody [data-lang]:checked:not([disabled])")].map((x) => x.dataset.lang);
     const others = () => String($("#lgOther")?.value || "").split(/,|\n/).map((x) => x.trim()).filter(Boolean);
-    const v = await ask(p.title, `<p>You know Common and ${p.count} more. Standard languages:</p><div class="choice cols">${[...STANDARD_LANGUAGES].sort().map(box).join("")}</div>
+    const v = await ask(p.title, `${p.feature ? about : ""}<p>${p.feature ? `Choose ${p.count}.` : `You know Common and ${p.count} more.`} Standard languages:</p><div class="choice cols">${[...STANDARD_LANGUAGES].sort().map(box).join("")}</div>
     <details><summary>Rare languages (with your DM\u2019s say-so)</summary><div class="choice cols">${[...RARE_LANGUAGES].sort().map(box).join("")}</div></details>
     <label class="small">Other<input id="lgOther" placeholder="For example a language from your setting"></label>`, [...later, { label: doneLabel(), value: "ok", kind: "primary" }], {
       onOpen: (body) => {
@@ -18033,7 +18103,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
     });
     if (v !== "ok") return v || "later";
-    await apply({ character: chooseLanguages(CL(), [...picked(), ...others()]).character, events: [] });
+    let next = chooseLanguages(CL(), [...picked(), ...others()]).character;
+    if (p.id && (next.pending || []).some((x) => x.id === p.id)) next = completePending(next, p.id).character;
+    await apply({ character: next, events: [] });
     return "done";
   }
   async function confirmDialog(p, about, later) {
@@ -18849,7 +18921,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 78;
+  var BUILD = 79;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -342,6 +342,7 @@ function normTab() {
 function render() {
   if (!state.char || !state.lib) { renderEmpty(); return; }
   $('#main').style.display = '';
+  document.body.classList.toggle('act-scroll', !!lsGet('actScroll', false));
   // Once per character per visit: add trackers its features should have (new class features, older characters).
   state.tkChecked = state.tkChecked || new Set();
   if (!state.tkChecked.has(state.char.id) && state.char.levels?.length) {
@@ -560,7 +561,11 @@ function battleDockHtml() {
   const compRows = comps.map((v) => { const b = v.block || {}, ac = b.acValue ?? b.ac;
     return `<button type="button" class="cchip dk-sb" data-act="dkComp" data-id="${esc(v.comp.id)}" title="Quick look at ${esc(v.name)}">🐾 ${esc(v.name)}${ac != null && ac !== '' ? ` <span class="dk-sbn">AC ${esc(ac)}</span>` : ''}${v.hpMax != null ? ` <span class="dk-sbn">HP ${v.hp ?? v.hpMax}/${v.hpMax}</span>` : ''}</button>`; }).join('');
   const nRem = start.length + end.length + conds.filter((n) => cs[n]).length;
-  const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? '✓ ' : ''}OA</button>${+t.oaVs ? `<span class="tt oa-vs on" title="An opportunity attack was made against you">vs</span>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
+  const rowsNow = state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(c, LB(), D); } catch { return []; } })();
+  const pins = (c.battlePins || []).map((k) => { const r = rowsNow.find((r) => bKey(r) === k || r.key === k) || (k.startsWith('it:') && (() => { const it = (c.inventory || []).find((x) => `it:${x.id}` === k); return it ? { item: it, name: it.name } : null; })()) || (k.startsWith('ft:') && (() => { const f = (D.features || []).find((x) => `ft:${fold(x.name || '')}` === k); return f ? { feat: f, name: f.name } : null; })()); return r ? { ...r, pinKey: k } : null; }).filter(Boolean);
+  // Opportunity attacks only when something you connected is about them (its text or your note), or you asked for them.
+  const oaOn = c.battleOA || pins.some((r) => /opportunity attack/i.test(`${r.text || ''} ${r.desc || ''} ${r.item?.desc || ''} ${r.feat?.text || ''} ${(c.battleNotes || {})[r.pinKey] || ''}`));
+  const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? '✓ ' : ''}OA</button>${+t.oaVs ? `<span class="tt oa-vs on" title="An opportunity attack was made against you">vs</span>` : ''}` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
   if (min) return head;
@@ -568,18 +573,18 @@ function battleDockHtml() {
   const masts = D.attacks.filter((a) => a.mastery);
   const mastRow = masts.length ? `<div class="dk-sec dk-mst"><div class="dk-l">Weapon mastery</div>${masts.map((a) => `<span class="dk-mw">${esc(a.name)} ${masteryBadge(a.mastery)}</span>`).join('')}</div>` : '';
   // Modes (tap to switch on/off) and trackers (tap Use to spend one), as on their own tabs.
-  const rowsNow = state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(c, LB(), D); } catch { return []; } })();
   const modes = rowsNow.filter((r) => r.mode && !r.hidden);
   const modeRow = modes.length ? `<div class="dk-sec dk-modes"><div class="dk-l">Modes</div>${modes.map((r) => `<button type="button" class="dk-mode${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${esc(modeSummary(r.mode) || 'Tap to switch on or off')}">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b>ON</b>' : ''}</button>`).join('')}</div>` : '';
-  const pinnedTr = new Set((c.battlePins || []).map((k) => rowsNow.find((r) => bKey(r) === k || r.key === k)?.tracker?.key).filter(Boolean));
-  const trs = D.trackers.filter((x) => x.active && x.max > 0 && !pinnedTr.has(x.key));
-  const trRow = trs.length ? `<div class="dk-sec dk-trs"><div class="dk-l">Trackers</div>${trs.map((x) => `<span class="dk-tr${x.left ? '' : ' out'}"><button type="button" class="dk-trn" data-act="tInfo" data-key="${esc(x.key)}" title="What it is and when it comes back">${esc(trackerName(x.label))}</button><b class="num">${x.left}/${x.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(x.key)}" data-d="1" ${x.left ? '' : 'disabled'} aria-label="Use one ${esc(trackerName(x.label))}">Use</button></span>`).join('')}</div>` : '';
-  const pins = (c.battlePins || []).map((k) => rowsNow.find((r) => bKey(r) === k || r.key === k) || (k.startsWith('it:') && (() => { const it = (c.inventory || []).find((x) => `it:${x.id}` === k); return it ? { item: it, name: it.name } : null; })()) || (k.startsWith('ft:') && (() => { const f = (D.features || []).find((x) => `ft:${fold(x.name || '')}` === k); return f ? { feat: f, name: f.name } : null; })())).filter(Boolean);
-  const pinRow = `<div class="dk-sec dk-pins"><div class="dk-l dk-lrow"><span class="grow">For battle</span><button type="button" class="sm" data-act="battleConnect">+ Connect</button></div>${pins.length ? pins.map((r) => r.feat ? `<span class="dk-tr"><button type="button" class="dk-trn" data-act="searchFeat" data-name="${esc(r.name)}" title="Details">${esc(r.name)}</button></span>` : r.item ? `<span class="dk-tr"><button type="button" class="dk-trn" data-act="attOpen" data-id="${esc(r.item.id)}" title="Details">${esc(r.name)}</button></span>` : `<span class="dk-tr"><button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Details">${esc(r.name)}</button>${r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? '' : 'disabled'}>Use</button>` : r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : r.mode ? `<button type="button" class="dk-tru${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'ON' : 'On'}</button>` : ''}</span>`).join('') : '<span class="small muted">Tap + Connect to pick items, feats, features and spells to keep here.</span>'}</div>`;
+  const notes = c.battleNotes || {};
+  const pinName = (r, k) => r.feat ? `<button type="button" class="dk-trn" data-act="searchFeat" data-name="${esc(r.name)}" title="Open its description">${esc(r.name)}</button>`
+    : r.item ? `<button type="button" class="dk-trn" data-act="battleItem" data-id="${esc(r.item.id)}" title="Open its description">${esc(r.name)}</button>`
+    : `<button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Open its description">${esc(r.name)}</button>`;
+  const pinCtl = (r) => r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? '' : 'disabled'}>Use</button>` : r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : r.mode ? `<button type="button" class="dk-tru${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'ON' : 'On'}</button>` : '';
+  const pinRow = `<div class="dk-sec dk-pins"><div class="dk-l dk-lrow"><span class="grow">For battle</span><button type="button" class="sm" data-act="battleConnect">+ Connect</button></div>${pins.length ? pins.map((r) => { const k = r.pinKey; return `<div class="dk-pin"><div class="dk-pin-h">${pinName(r, k)}${pinCtl(r)}<button type="button" class="dk-note-b" data-act="battleNote" data-key="${esc(k)}" title="${notes[k] ? 'Change the note' : 'Add a note'}" aria-label="Note for ${esc(r.name)}">${ico('fa:pen')}</button></div>${notes[k] ? `<div class="dk-note">${esc(notes[k])}</div>` : ''}</div>`; }).join('') : '<span class="small muted">Tap + Connect to pick items, feats, features and spells to keep here.</span>'}</div>`;
   const remBox = `<div class="dk-remadd"><input id="dkRem" type="text" placeholder="🔔 Add a reminder…" aria-label="New reminder" autocomplete="off"><select id="dkRemWhen" aria-label="When">${[['turn', 'Start of turn'], ['turnEnd', 'End of turn'], ['always', 'All battle']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><button type="button" class="sm" data-act="dkRemAdd">Add</button></div>`;
   return `${head}${remBox}<div class="dk-ticks">${ticks}</div>
-    ${oaHtml(t)}
     ${pinRow}
+    ${oaOn ? oaHtml(t) : ''}
     ${modeRow}
     ${mastRow}
     ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ''}
@@ -594,6 +599,17 @@ async function dockReminderAdd() {
   await apply(RM.addReminder(CL(), data));
   toast(`🔔 ${esc(RM.whenLabel(data.when))}: ${esc(t)}`, '', 3000, true);
 }
+/** A note of your own on something in the battle box ("OAs against me at disadvantage"). */
+async function battleNote(key) {
+  const cur = (CL().battleNotes || {})[key] || '';
+  const v = await ask('Note for the battle box', `<p class="small muted">Shown under it in the battle box. Mention opportunity attacks and the By me / Against me buttons appear.</p><textarea id="bnTxt" style="min-height:70px" placeholder="e.g. Opportunity attacks against me have Disadvantage">${esc(cur)}</textarea>`,
+    [...(cur ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }]);
+  if (!v) return;
+  const next = JSON.parse(JSON.stringify(CL())); next.battleNotes = next.battleNotes || {};
+  const t = v === 'del' ? '' : ($('#bnTxt')?.value || '').trim();
+  if (t) next.battleNotes[key] = t; else delete next.battleNotes[key];
+  await apply({ character: next, events: [] });
+}
 /** + Connect: pick what to keep in the battle box (items, feats and features, spells, attacks). */
 async function battleConnect() {
   const c = CL(), rows = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D)).filter((r) => !r.hidden);
@@ -603,11 +619,11 @@ async function battleConnect() {
   for (const it of c.inventory || []) { const k = `it:${it.id}`; if (!seen.has(k) && (it.magic || it.attuned || it.equipped)) { seen.add(k); groups.Items.push([k, it.name]); } }
   for (const f of D.features || []) { const k = `ft:${fold(f.name || '')}`; if (f.name && !seen.has(k) && !rows.some((r) => fold(r.name) === fold(f.name))) { seen.add(k); groups['Feats and features'].push([k, f.name]); } }
   const html = Object.entries(groups).filter(([, l]) => l.length).map(([g, l]) => `<h4>${esc(g)}</h4><div class="bc-list">${l.sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => `<label class="bc-it"><input type="checkbox" data-bc="${esc(k)}" ${on.has(k) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>`).join('');
-  const v = await ask('Connect to the battle box', `<input type="search" class="bc-q" placeholder="Find…" aria-label="Find"><p class="small muted">Ticked ones show under For battle, with Use, Cast or On where they have it.</p>${html}`,
+  const v = await ask('Connect to the battle box', `<input type="search" class="bc-q" placeholder="Find…" aria-label="Find"><p class="small muted">Ticked ones show under For battle, with Use, Cast or On where they have it. Tap one there for its description; ✎ adds a note.</p><label class="bc-it bc-oa"><input type="checkbox" id="bcOA" ${c.battleOA ? 'checked' : ''}> Always show the opportunity attack buttons <span class="small muted">(otherwise only when something here mentions them)</span></label>${html}`,
     [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], { onOpen: (body) => { body.querySelector('.bc-q').addEventListener('input', (e) => { const q = fold(e.target.value); body.querySelectorAll('.bc-it').forEach((l) => { l.hidden = !!q && !fold(l.textContent).includes(q); }); }); } });
   if (v !== 'save') return;
   const picked = [...document.querySelectorAll('[data-bc]')].filter((x) => x.checked).map((x) => x.dataset.bc);
-  const next = JSON.parse(JSON.stringify(c)); next.battlePins = picked; await apply({ character: next, events: [] });
+  const next = JSON.parse(JSON.stringify(c)); next.battlePins = picked; next.battleOA = !!$('#bcOA')?.checked || undefined; await apply({ character: next, events: [] });
   toast(`⚔ ${picked.length} in the battle box`);
 }
 function renderDock() {
@@ -2121,6 +2137,7 @@ function actionsHtml() {
   const anyOpen = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false);
   const colsPanel = `<details class="tb-drop" id="actCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button></div></details>`;
   const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">⚙</span><span class="tb-l">Tools ▾</span></summary><div class="tb-menu">
+    <button type="button" data-act="aScroll" aria-pressed="${lsGet('actScroll', false)}" title="On a phone: one line per row, as a table you scroll sideways">${lsGet('actScroll', false) ? '●' : '○'} Wide rows (scroll sideways)</button>
     <button type="button" data-act="aFlat" aria-pressed="${flat}">${flat ? '●' : '○'} Flat (no groups)</button>
     <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? '●' : '○'} Show hidden rows</button>
     <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${spacingHtml()}</div></details>`;
@@ -2272,7 +2289,9 @@ function itemRarClass(itemId) {
 }
 function actionRowHtml(r, hide = new Set()) {
   const x = actionCells(r);
-  const cell = { range: `<span class="c-range">${esc(r.kind === 'spell' ? rangeShort(r.range) || '—' : r.range || '—')}${areaHtml(r.area)}</span>`, hit: `<span class="c-hit">${x.hit}</span>`, eff: `<span class="c-eff">${x.eff}</span>`, comp: `<span class="c-comp">${esc(r.comp || '')}</span>` };
+  // Empty cells are marked: on a phone's stacked rows they are left out (no row of dashes).
+  const eR = !(r.kind === 'spell' ? rangeShort(r.range) : r.range) && !r.area ? ' empty' : '', eH = x.hit.includes('class="muted">—') ? ' empty' : '', eE = r.effects.length ? '' : ' empty';
+  const cell = { range: `<span class="c-range${eR}">${esc(r.kind === 'spell' ? rangeShort(r.range) || '—' : r.range || '—')}${areaHtml(r.area)}</span>`, hit: `<span class="c-hit${eH}">${x.hit}</span>`, eff: `<span class="c-eff${eE}">${x.eff}</span>`, comp: `<span class="c-comp">${esc(r.comp || '')}</span>` };
   return `<div class="ar t-${kindOf(r)}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && !r.tracker.left) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
     <span class="c-pin">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join('')}<span class="c-btn">${x.btns}</span></div>`;
 }
@@ -2388,7 +2407,8 @@ async function actionEdit(r, { mode = false } = {}) {
   let group = r.hidden ? 'hidden' : r.group, isMode = !!r.mode || mode;
   const text = r.text || '';
   const resist = new Set(m.resist || []);
-  const v = await ask(`Edit: ${r.name}`, `<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  const itemId = (r.itemId || r.attackKey) && (CL().inventory || []).some((x) => x.id === (r.itemId || r.attackKey)) ? (r.itemId || r.attackKey) : null;
+  const v = await ask(`Edit: ${r.name}`, `${itemId ? `<button type="button" class="ie-go" data-ie-go>✎ Damage, range, bonus and description <span class="small muted">(the item itself)</span></button>` : ''}<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
     <div id="aeModeBox" class="me-box" ${isMode ? '' : 'hidden'}>
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>✨ Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ''}
@@ -2421,13 +2441,15 @@ async function actionEdit(r, { mode = false } = {}) {
       if (e.target.id === 'aeMode') el.querySelector('#aeModeBox').hidden = !e.target.checked;
       if (e.target.classList.contains('me-stat')) { const sub = e.target.parentElement.querySelector('.me-sub'), h = modeSubOptions(e.target.value, ''); sub.innerHTML = h; sub.hidden = !h; }
     }),
-    onBody: (ev) => {
+    onBody: (ev, finish) => {
+      if (ev.target.closest('[data-ie-go]')) { finish('item'); return; }
       const add = ev.target.closest('[data-me-add]'), del = ev.target.closest('[data-me-del]');
       if (add) document.getElementById(add.dataset.meAdd === 'num' ? 'aeNums' : 'aeAds').insertAdjacentHTML('beforeend', modeRowHtml(add.dataset.meAdd, add.dataset.meAdd === 'num' ? 'ac' : 'save:STR', add.dataset.meAdd === 'num' ? '' : 'adv'));
       if (del) del.closest('.me-row').remove();
       if (ev.target.closest('[data-me-suggest]')) modeSuggest(text);
     },
   });
+  if (v === 'item') return editItemDialog(itemId);
   if (v === 'del') return apply(A.removeCustom(CL(), r.key));
   if (v !== 'save') return;
   const val = (id) => document.getElementById(id)?.value ?? '';
@@ -3122,6 +3144,7 @@ async function onClick(ev) {
     case 'aType': state.actType = el.dataset.f; return render();
     case 'aCards': lsSet('actView', lsGet('actView', 'list') === 'cards' ? 'list' : 'cards'); return render();
     case 'aFlat': lsSet('actFlat', !lsGet('actFlat', false)); return render();
+    case 'aScroll': lsSet('actScroll', !lsGet('actScroll', false)); return render();
     case 'aShowHidden': state.actShowHidden = !state.actShowHidden; return render();
     case 'aCollapse': { const open = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false); state.folds = state.folds || {}; for (const [g] of A.GROUPS) state.folds['ag:' + g] = !open; return render(); }
     case 'aMode': return modeToggle(el.dataset.key);
@@ -3246,6 +3269,13 @@ async function onClick(ev) {
     case 'oaMade': { const on = !CL().play?.turn?.oaMade; return setTurn(on ? { oaMade: true, reaction: true } : { oaMade: false }); }
     case 'battlePin': return toggleBattlePin(el.dataset.key);
     case 'battleConnect': return battleConnect();
+    case 'battleNote': return battleNote(el.dataset.key);
+    case 'battleItem': {   // an item kept in the battle box: its description in the side panel (from the Items page)
+      const id = `it:${el.dataset.id}`; let d = document.querySelector(`#main [data-side="${CSS.escape(id)}"]`);
+      if (!d) { state.tab = 'items'; render(); d = document.querySelector(`#main [data-side="${CSS.escape(id)}"]`); }
+      if (d && !openSide({ kind: 'details', id })) { d.open = true; d.scrollIntoView({ block: 'center' }); }
+      return;
+    }
     case 'searchFeat': {   // a feature kept in the battle box: open its details (from the Features page)
       const find = () => [...document.querySelectorAll('[data-side^="ft:"]')].find((e) => fold(e.dataset.side.split(':').pop()) === fold(el.dataset.name));
       let f = find(); if (!f) { state.tab = 'features'; render(); f = find(); }
@@ -5279,10 +5309,22 @@ async function editItemDialog(id) {
     <label>Works as (weapon or armour from the tables) <select id="ieBase"><option value="">–</option>${[...tables.weapons.values(), ...tables.armor.values()].map((w) => `<option ${it.base === w.name ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select></label>
     <label>Needs attunement <select id="ieAtt"><option value="">Automatic${id ? ` (${Q.resolveItem(LB(), tables, { ...it, attune: undefined }).needsAttunement ? 'yes' : 'no'})` : ''}</option><option value="yes" ${it.attune === true ? 'selected' : ''}>Yes</option><option value="no" ${it.attune === false ? 'selected' : ''}>No</option></select></label>
     <label>Rarity <select id="ieRar"><option value="">${(() => { const m = Q.resolveItem(LB(), tables, { ...it, rarity: undefined }).magic; return m?.rarity ? `From the database (${esc(m.rarity)})` : 'None'; })()}</option>${['common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact'].map((x) => `<option value="${x}" ${String(it.rarity || '').toLowerCase() === x ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select></label>
+    ${(() => { const rr = id ? Q.resolveItem(LB(), tables, it) : null; if (!(rr?.kind === 'weapon' || (it.base && [...tables.weapons.values()].some((w) => w.name === it.base)))) return '';
+      const w = rr?.rec || {};
+      return `<fieldset class="ie-atk"><legend>Attack <span class="small muted">(leave blank to use the weapon's own)</span></legend>
+      <div class="row wrap"><label>Damage dice <input id="ieDice" value="${esc(it.dmgDice || '')}" placeholder="${esc(w.damage || 'e.g. 1d8')}" style="width:90px"></label>
+      <label>Damage type <select id="ieDtype"><option value="">${esc(w.damageType || 'As the weapon')}</option>${DAMAGE_TYPES.map((t) => `<option ${it.dmgType === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <label>Range <input id="ieRange" value="${esc(it.atkRange || '')}" placeholder="${esc(w.range || '5 ft')}" style="width:100px"></label></div>
+      <div class="row wrap"><label>Extra damage <input id="ieXDice" value="${esc(it.xDice || '')}" placeholder="e.g. 1d6" style="width:90px"></label>
+      <label>Its type <select id="ieXType"><option value="">–</option>${DAMAGE_TYPES.map((t) => `<option ${it.xType === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
+      <p class="small muted">Ability and Proficiency Bonus are still added for you; the magic bonus above too.</p></fieldset>`; })()}
     <label>Description <span class="small muted">(what the item does; shown in its panel)</span><textarea id="ieDesc" style="min-height:90px">${esc(it.desc || '')}</textarea></label>
     <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || '')}</textarea></label>`, [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }]);
   if (!v) return;
-  const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim(), desc: $('#ieDesc').value.trim(), attune: $('#ieAtt').value === 'yes' ? true : $('#ieAtt').value === 'no' ? false : '', rarity: $('#ieRar').value };
+  const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim(), desc: $('#ieDesc').value.trim(), attune: $('#ieAtt').value === 'yes' ? true : $('#ieAtt').value === 'no' ? false : '', rarity: $('#ieRar').value,
+    ...($('#ieDice') ? { dmgDice: $('#ieDice').value.trim(), dmgType: $('#ieDtype').value, atkRange: $('#ieRange').value.trim(), xDice: $('#ieXDice').value.trim(), xType: $('#ieXType').value } : {}) };
+  if (patch.dmgDice && !/^\d*d\d+$/i.test(patch.dmgDice)) return toast('Damage dice like 1d8 or 2d6', 'warn');
+  if (patch.xDice && !/^\d*d\d+$/i.test(patch.xDice)) return toast('Extra damage like 1d6', 'warn');
   // Made here on purpose: your own, so the Import check doesn't ask to match it.
   if (!id) { const own = !Q.mundane(tables, patch.name) && !LB().find('item', patch.name); await apply(I.addItem(CL(), LB(), { ...patch, custom: own ? true : undefined, ownOk: own ? true : undefined })); return; }
   await apply(I.updateItem(CL(), LB(), id, patch));

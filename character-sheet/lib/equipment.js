@@ -463,7 +463,9 @@ export function weaponAttacks(c, lib, ctx) {
     // A mode's bonus for some attacks only (Rage: Strength attacks): by the ability this attack uses, or melee / ranged.
     const by = (g) => (+((adj[g] || {})[ab]) || 0) + (+((adj[g] || {})[w.ranged ? 'ranged' : 'melee']) || 0);
     const attack = mods[ab] + (prof ? pb : 0) + r.bonus + archery + d20 + (+adj.attack || 0) + by('attackBy');
-    let dice = w.damage;
+    // The player's own numbers for this weapon (Edit on Items): damage dice, type, an extra die, range.
+    const own = r.item, ownDice = /^\d*d\d+$/i.test(String(own.dmgDice || '').trim()) ? String(own.dmgDice).trim().toLowerCase() : '';
+    let dice = ownDice || w.damage;
     if (monkWeapon && martialArtsDie && dieSize(martialArtsDie) > dieSize(dice)) dice = '1' + martialArtsDie.replace(/^1?/, '').toLowerCase().replace(/^d/, 'd');
     const flat = mods[ab] + r.bonus + (+adj.damage || 0) + by('damageBy') + (w.thrown && has('Thrown Weapon Fighting') ? 2 : 0);
     const extras = [];
@@ -471,14 +473,16 @@ export function weaponAttacks(c, lib, ctx) {
     if (has('Great Weapon Fighting') && !w.ranged && (w.twoHanded || w.versatile)) extras.push('Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)');
     // A Versatile weapon is held in one hand or two (the player says which; with a Shield, one): only that damage shows.
     const grip = w.versatile ? (r.item.grip === 'one' || r.item.grip === 'two' ? r.item.grip : shieldOn ? 'one' : 'two') : (w.twoHanded ? 'two' : null);
-    if (w.versatile && grip === 'two' && dieSize(w.versatile) >= dieSize(dice)) dice = w.versatile;
+    if (!ownDice && w.versatile && grip === 'two' && dieSize(w.versatile) >= dieSize(dice)) dice = w.versatile;
+    const xDice = /^\d*d\d+$/i.test(String(own.xDice || '').trim()) ? String(own.xDice).trim().toLowerCase() : '';
+    if (xDice) extras.unshift(`+${xDice}${own.xType ? ' ' + own.xType : ''} (your own)`);
     if (grip === 'two' && shieldOn) extras.push('Held in two hands: you can’t use your Shield with it');
     const mastery = w.mastery && (r.item.mastery === true || (r.item.mastery !== false && masteries.some((m) => key(m) === key(w.name)))) ? w.mastery : '';
     out.push({
       key: r.item.id, name: r.item.name, ability: ab, ranged: !!w.ranged, proficient: prof, attack,
-      damage: dice ? `${dice}${flat ? (flat > 0 ? '+' : '−') + Math.abs(flat) : ''}` : '', damageType: w.damageType,
-      versatile: '', grip, gripChoice: !!w.versatile, oneHand: w.damage, twoHand: w.versatile || '',
-      range: w.ranged || w.thrown ? w.range : (w.reach ? 'reach 10 ft' : '5 ft'),
+      damage: dice ? `${dice}${flat ? (flat > 0 ? '+' : '−') + Math.abs(flat) : ''}${xDice ? '+' + xDice : ''}` : '', damageType: own.dmgType || w.damageType,
+      versatile: '', grip, gripChoice: !!w.versatile && !ownDice, oneHand: w.damage, twoHand: w.versatile || '',
+      range: own.atkRange || (w.ranged || w.thrown ? w.range : (w.reach ? 'reach 10 ft' : '5 ft')),
       properties: w.properties, mastery, notes: [...extras, ...(prof ? [] : ['not proficient: no Proficiency Bonus'])],
       dice, flat,
     });

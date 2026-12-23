@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spellEffect, spellHit, ownNumbers, suggestOwnNumbers } from '../lib/actions.js';
+import { spellEffect, spellHit, ownNumbers, suggestOwnNumbers, featureNumbers } from '../lib/actions.js';
 import { bonusOf, isBonusFormula } from '../lib/formula.js';
 
 const shatter = { name: 'Shatter', fields: { Level: '2', Range: '60 feet' }, text: 'Each creature in a 10-foot-radius Sphere makes a Constitution saving throw, taking 3d8 Thunder damage on a failed save.' };
@@ -51,4 +51,25 @@ test("a feature's numbers are worked out from the character's own", () => {
   assert.deepEqual(ownNumbers({ hit: 'attack', atk: 'DEX+PROF', dice: '1d6', dmgAdd: '+CHA', type: 'Psychic' }, v),
     { hit: { attack: 7 }, effects: [{ dice: '1d6+4', type: 'Psychic' }] });
   assert.deepEqual(ownNumbers({ hit: 'save', save: 'WIS' }, v), { hit: { save: 'WIS', dc: 16 } });
+});
+
+const breathFull = breath + ' This damage increases by 1d10 when you reach character levels 5 (2d10), 11 (3d10), and 17 (4d10).';
+const red = [{ group: 'Draconic Ancestry', name: 'Red', text: 'Damage Type: Fire' }];
+test('Breath Weapon fills itself in: DC from CON and PB, dice by character level, type from the ancestry you chose', () => {
+  const at = (level, pb) => featureNumbers(breathFull, { level, chosen: red, vars: { CON: 2, PROF: pb } });
+  assert.deepEqual(at(1, 2).hit, { save: 'DEX', dc: 12 });
+  assert.equal(at(1, 2).effects[0].dice, '1d10'); assert.equal(at(5, 3).effects[0].dice, '2d10'); assert.equal(at(11, 4).effects[0].dice, '3d10'); assert.equal(at(17, 6).effects[0].dice, '4d10');
+  assert.equal(at(9, 4).effects[0].type, 'Fire'); assert.equal(at(9, 4).range, '15 ft cone / 30 ft line');
+  assert.equal(featureNumbers(breathFull, { level: 9, chosen: [], vars: {} }).effects[0].type, 'damage');
+});
+test('features left alone: damage added to a hit, damage you take, a number per something', () => {
+  assert.equal(featureNumbers('Once per turn when you hit, you deal an extra 1d8 Radiant damage.', {}), null);
+  assert.equal(featureNumbers('Each creature must make a Strength saving throw. On a failed save, the creature takes 1d8 Force damage per Pressure Point.', {}), null);
+  assert.equal(featureNumbers('You take 2d12 Necrotic damage.', {}), null);
+});
+test('a feature: two damage types, and damage equal to dice plus your modifier or class level', () => {
+  const two = featureNumbers('Each creature in the Sphere must make a Charisma saving throw. On a failed save, a creature takes 4d10 Necrotic damage, 4d10 Radiant damage, and has the Blinded condition.', {});
+  assert.deepEqual(two.effects.map((e) => [e.dice, e.type]), [['4d10', 'Necrotic'], ['4d10', 'Radiant']]);
+  const stomp = featureNumbers('Each creature must make a Dexterity saving throw (DC 8 plus your Strength modifier and Proficiency Bonus). On a failed save, a creature takes Bludgeoning damage equal to 3d6 plus your Strength modifier, and it has the Prone condition.', { vars: { STR: 4, PROF: 3 } });
+  assert.deepEqual([stomp.hit.dc, stomp.effects[0].dice, stomp.effects[0].type], [15, '3d6+4', 'Bludgeoning']);
 });

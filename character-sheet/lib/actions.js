@@ -6,6 +6,7 @@ import { resolve } from './engine.js';
 import { featuresUpTo } from './library.js';
 import { characterSpells } from './spells.js';
 import { fold } from './text.js';
+import { speciesTraits } from './build.js';
 import { bonusOf } from './formula.js';
 import { spellDamageBonus, chosenDamage } from './bonuses.js';
 import { SKILLS } from './rules-data.js';
@@ -173,6 +174,78 @@ export function suggestOwnNumbers(text) {
   const rg = /(\d+)-foot(?:-long)? (Cone|Line|Sphere|Cube|Emanation|radius)/i.exec(t) || /within (\d+) feet/i.exec(t);
   if (rg) o.range = `${rg[1]} ft${rg[2] ? ' ' + rg[2].toLowerCase() : ''}`;
   return o;
+}
+
+/**
+ * A feature's numbers read from its text, only when it is clearly a use of its own: a saving throw, with the damage
+ * falling on the creatures that fail it ("On a failed save, a creature takes 1d10…", "Failure: 2d6…"). Damage added
+ * to a hit, damage you take, and dice from a class table (Sneak Attack) are left alone.
+ * Reads: the save; its DC ("8 plus your X modifier and Proficiency Bonus", or your spell save DC); the dice and how
+ * they grow ("increases by 1d10 when you reach character levels 5 (2d10), 11 (3d10), and 17 (4d10)"); the type, also
+ * one "determined by your Draconic Ancestry trait" from the option you chose; the area or range.
+ * ctx: { level (character), classLevel, chosen: [{ group, name, text }], vars (mods, PROF), cast }
+ */
+export function featureNumbers(text, ctx = {}) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  const AB = 'Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma';
+  const fail = /(?:On a failed save|on a failure|Failure:|saving throw or take)/i.exec(t);
+  if (!fail) return null;
+  // The save it belongs to: the last one named before the damage, and close to it (one feature, not the next).
+  const before = t.slice(Math.max(0, fail.index - 450), fail.index + 40);
+  const svs = [...before.matchAll(new RegExp(`\\b(${AB}) saving throw`, 'gi'))];
+  if (!svs.length) return null;
+  const sv = svs[svs.length - 1];
+  const end = t.indexOf('.', fail.index + 12);
+  const sentence = t.slice(fail.index, end < 0 ? undefined : end + 1);
+  if (/\byou take\b|\byour Hit Points?\b|\bper\b|\bfor each\b/i.test(sentence)) return null;
+  const v = ctx.vars || {}, pb = v.PROF || 0;
+  const level = ctx.level || 1, clsLevel = ctx.classLevel ?? level;
+  // Damage in the sentence: "1d10 Fire damage", "Bludgeoning damage equal to 3d6 plus your Strength modifier",
+  // "1d8 plus your Cleric level". A number that is not fixed ("1d8 per Pressure Point", "per level of the slot"): leave it.
+  const dmg = [];
+  const re = new RegExp(`(?:([A-Z][a-z]+) damage equal to )?(\\d+d\\d+)(?: plus your (${AB}) modifier| plus your ([A-Z][a-z]+) level| \\+ (\\d+))?(?: ([A-Z][a-z]+))? damage|([A-Z][a-z]+) damage equal to (\\d+d\\d+)(?: plus your (${AB}) modifier| plus your ([A-Z][a-z]+) level)?`, 'g');
+  for (const m of sentence.matchAll(re)) {
+    const tail = sentence.slice(m.index + m[0].length, m.index + m[0].length + 30);
+    if (/^\s*(?:per|for each)\b/i.test(tail) || /\bper\b/.test(m[0])) return null;
+    const dice = m[2] || m[8], type = m[1] || m[6] || m[7] || null, ab = m[3] || m[9], lv = m[4] || m[10];
+    let add = m[5] ? +m[5] : 0;
+    if (ab) add += v[ABIL[ab.toLowerCase()]] || 0;
+    if (lv) add += /^character$/i.test(lv) ? level : clsLevel;
+    dmg.push({ dice, type, add });
+  }
+  if (!dmg.length) {
+    const m = /(\d+d\d+)/.exec(sentence);
+    if (!m || /^\s*(?:per|for each)\b/i.test(sentence.slice(m.index + m[0].length, m.index + m[0].length + 20))) return null;
+    dmg.push({ dice: m[1], type: null, add: 0 });
+  }
+  // How the dice grow: "when you reach character levels 5 (2d10), 11 (3d10)…" or "<Class> level 6 (2d8)".
+  const grow = /increases? (?:by \d+d\d+ )?when you reach ((?:character|[A-Z][a-z]+) )?levels? ([^.]*)/i.exec(t);
+  if (grow) {
+    const lvl = /character/i.test(grow[1] || '') || ctx.classLevel == null ? level : clsLevel;
+    for (const m of grow[2].matchAll(/(\d+) \((\d+d\d+)\)/g)) if (lvl >= +m[1]) dmg[0].dice = m[2];
+  }
+  const out = { hit: { save: ABIL[sv[1].toLowerCase()], dc: null }, effects: [], range: '', from: 'text' };
+  const dc = new RegExp(`DC (?:equals |is |of )?8 (?:plus|\\+) (?:your )?(${AB}|spellcasting ability) modifier[^.)]{0,40}? (?:and|\\+|plus) (?:your )?Proficiency Bonus`, 'i').exec(t);
+  if (dc && /spellcasting/i.test(dc[1])) out.hit.dc = ctx.cast ? ctx.cast.dc : null;
+  else if (dc) out.hit.dc = 8 + (v[ABIL[dc[1].toLowerCase()]] || 0) + pb;
+  else if (/spell save DC/i.test(t) && ctx.cast) out.hit.dc = ctx.cast.dc;
+  // A type set by an option you chose ("of the type determined by your Draconic Ancestry trait").
+  const by = /type (?:is )?determined by your ([A-Z][\w’' ]+?)(?: trait| option| choice)?[.,)]/.exec(t);
+  let chosenType = null;
+  if (by) {
+    const want = fold(by[1]).trim(), pick = (ctx.chosen || []).find((x) => fold(x.group || '').trim() === want || fold(x.group || '').includes(want));
+    chosenType = pick ? ((/Damage Type:\s*([A-Z][a-z]+)/i.exec(pick.text || '') || [])[1] || (/\b(Acid|Cold|Fire|Lightning|Poison|Necrotic|Radiant|Thunder|Force|Psychic)\b/.exec(pick.text || '') || [])[1] || null) : null;
+  }
+  const TYPES = ['Acid', 'Bludgeoning', 'Cold', 'Fire', 'Force', 'Lightning', 'Necrotic', 'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder'];
+  for (const x of dmg) {   // only real damage types; lower-case ones too ("10d4 acid damage")
+    if (x.type && !TYPES.includes(x.type)) x.type = null;
+    if (!x.type) { const m = new RegExp(`${x.dice}\\s+(${TYPES.join('|')}) damage`, 'i').exec(sentence); if (m) x.type = TYPES.find((y) => y.toLowerCase() === m[1].toLowerCase()); }
+  }
+  for (const x of dmg.slice(0, 2)) out.effects.push({ dice: x.dice + (x.add ? (x.add > 0 ? `+${x.add}` : `${x.add}`) : ''), type: x.type || chosenType || 'damage' });
+  const areas = [...t.matchAll(/(\d+)-foot(?:-long|-radius)? (Cone|Line|Sphere|Cube|Emanation|Cylinder|radius)/g)].map((m) => `${m[1]} ft ${m[2].toLowerCase()}`);
+  const near = /within (\d+) feet of (?:you|yourself)/i.exec(t);
+  out.range = [...new Set(areas)].slice(0, 2).join(' / ') || (near ? `${near[1]} ft` : '');
+  return out;
 }
 
 export function actionPrefs(c) {
@@ -347,7 +420,11 @@ export function actionRows(c, lib, d) {
     for (const f of featuresUpTo(ce, k.level)) feats.push({ ...f, from: k.cls });
     if (k.subclass) { const se = resolve(c, lib, 'subclass', k.subclass).entry; for (const f of featuresUpTo(se, k.level)) feats.push({ ...f, from: k.subclass }); }
   }
-  if (c.species) { const e = resolve(c, lib, 'species', c.species).entry; for (const s of e?.sections || []) for (const i of s.items || []) feats.push({ name: i.name, text: i.text || '', from: c.species }); }
+  if (c.species) {
+    const e = resolve(c, lib, 'species', c.species).entry, items = (e?.sections || []).flatMap((s) => s.items || []);
+    // Species written as text (the 2024 entries: "You have these special traits."), read the same way as for its trackers.
+    for (const i of items.length ? items : speciesTraits(e)) feats.push({ name: i.name, text: i.text || '', from: c.species });
+  }
   for (const f of c.feats || []) {
     const e = resolve(c, lib, 'feat', f.name).entry || resolve(c, lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry;
     feats.push({ name: f.name, text: e ? [e.text, ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join('\n') : '', from: 'Feat' });
@@ -359,7 +436,8 @@ export function actionRows(c, lib, d) {
     const eco = economyOf(f.text);
     const wanted = eco || tr || prefs.group[key] || prefs.starred.includes(key) || prefs.quick.includes(key) || prefs.modes[key];
     if (!wanted || /^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
-    add({ key, kind: 'feature', tag: 'Feature', name: cleanName(f.name), group: eco || 'other', range: '', hit: null, effects: [], comp: '', text: f.text, from: f.from, tracker: tr });
+    const fn = featureNumbers(f.text, { level: d.totalLevel, classLevel: d.classes?.find((k) => fold(k.cls) === fold(f.from || ''))?.level ?? null, chosen: (c.custom?.features || []), vars: ownVars, cast: castFor(f.from) });
+    add({ key, kind: 'feature', tag: 'Feature', name: cleanName(f.name), group: eco || 'other', range: fn?.range || '', hit: fn?.hit || null, effects: fn?.effects || [], comp: '', text: f.text, from: f.from, tracker: tr, ...(fn ? { auto: true } : {}) });
   }
 
   // Magic items that are used (charges, or an action in their description), unless they're a weapon already listed.

@@ -5324,7 +5324,8 @@ function adjLive(root) {
 async function featOwnDialog(r) {
   const c = CL(), own = (A.actionPrefs(c).own || {})[r.key] || {};
   const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`;
-  const v = await ask(`Adjust: ${r.name}`, `<p class="small muted">The sheet doesn't read numbers from a feature's text, so add them here. Write what they are made of, never a plain number: a DC like <b>8+CON+PROF</b> or <b>SPELLDC</b> (your spell save DC), an attack like <b>DEX+PROF</b>, damage like <b>+CHA</b>. They keep up as you level. For you only; the database stays as it is.</p>
+  const v = await ask(`Adjust: ${r.name}`, `<p class="small muted">The sheet reads a feature's numbers from its text only when it is clear (a save with damage on a failure, like Breath Weapon); add or correct them here. Write what they are made of, never a plain number: a DC like <b>8+CON+PROF</b> or <b>SPELLDC</b> (your spell save DC), an attack like <b>DEX+PROF</b>, damage like <b>+CHA</b>. They keep up as you level. For you only; the database stays as it is.</p>
+    ${r.auto ? `<p class="small">The sheet read this feature's save, DC, dice and area from its text (shown on its row). Anything you set here replaces what it read.</p>` : ''}
     ${r.text ? `<div class="me-suggest"><button type="button" class="primary sm" data-fo-suggest>✨ Fill in from its text</button><span class="small muted">Check each box; nothing is saved until Save.</span></div>` : ''}
     <div class="row wrap"><label>Uses <select id="foHit">${opt('', 'Nothing to roll against', own.hit)}${opt('save', 'A saving throw', own.hit)}${opt('attack', 'An attack roll', own.hit)}</select></label>
     <label>Save <select id="foSave">${ABILITIES.map((k) => opt(k, k, own.save || 'DEX')).join('')}</select></label></div>

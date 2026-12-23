@@ -348,6 +348,14 @@ function render() {
       }
     } catch (err) { console.warn('Tracker check failed', err); }
   }
+  // Languages, skills or tools typed into a choice's notes go into their own sections.
+  try {
+    const r = L.moveNotedChoices(state.char, state.lib);
+    if (r.moved.length) {
+      state.char = r.character; persist({ keepTime: true });
+      setTimeout(() => toast(r.moved.map((x) => `${esc(x.items.join(', '))} moved to your ${x.kind === 'languages' ? 'Languages' : x.kind === 'skills' ? 'Skills' : 'Tools'} (from ${esc(x.feature)})`).join('<br>'), '', 7000, true), 300);
+    }
+  } catch (err) { console.warn('Noted choices check failed', err); }
   // Subclass spells (Domain, Circle, Oath, Patron…) follow the level and, for Circle of the Land, the land.
   try {
     const r = syncSubclassSpells(state.char, state.lib);

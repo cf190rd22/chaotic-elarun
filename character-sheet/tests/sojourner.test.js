@@ -94,3 +94,25 @@ test('Sojourner level up: spirits are picked from the spirits (count from the Sp
   // "### Expanded Spells" is a heading, not text.
   assert.ok(!renderDesc('Intro.\n### Spiritual Drift\nYour spirits drift with you.').includes('###'));
 });
+
+test('Choices of languages, skills or tools land in their own sections; old notes move there', async () => {
+  const LU = await import('../lib/levelup.js');
+  assert.equal(LU.sectionChoice(LU.readChoice('You learn three languages of your choice.'), 'Linguist').kind, 'languages');
+  assert.equal(LU.sectionChoice(LU.readChoice('You gain two skills of your choice.'), 'X').kind, 'skills');
+  const t = LU.sectionChoice(LU.readChoice('You learn one Musical Instrument of your choice.'), 'X');
+  assert.equal(t.kind, 'tools'); assert.equal(t.what, 'Musical Instrument');
+  assert.equal(LU.sectionChoice(LU.readChoice('You gain one spirit of your choice.'), 'X'), null);
+  assert.ok(LU.featChoices({ name: 'Linguist', text: 'You learn three languages of your choice.' }).some((p) => p.kind === 'languages' && p.count === 3));
+  // Notes typed before the language picker existed move into Languages.
+  const own = { ...soj, id: 'cls-soj4', sections: [{ heading: 'Class Features', intro: '', items: [...soj.sections[0].items,
+    { name: 'Song of the Spirits', level: 2, text: 'You learn two languages of your choice.' }] }] };
+  const L4 = createLibrary({ entries: [...entries, own] });
+  let c = newCharacter({ name: 'S' });
+  c.levels = [{ cls: 'Sojourner', choices: {} }, { cls: 'Sojourner', choices: {} }];
+  c.proficiencies.languages = ['Common'];
+  c.custom = { features: [{ name: 'Song of the Spirits (level 2 Sojourner)', text: 'Dwarvish, giant', group: 'Song of the Spirits', levelIndex: 1 }, { name: 'Other', text: 'keep me', group: 'Other' }], actions: [], notes: '' };
+  const r = LU.moveNotedChoices(c, L4);
+  assert.deepEqual(r.character.proficiencies.languages, ['Common', 'Dwarvish', 'Giant']);
+  assert.deepEqual(r.character.custom.features.map((f) => f.name), ['Other']);
+  assert.equal(LU.moveNotedChoices(r.character, L4).moved.length, 0);
+});

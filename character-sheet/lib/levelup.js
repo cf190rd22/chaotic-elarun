@@ -100,6 +100,17 @@ export function readChoice(text) {
   return { count: num(m[1]) || 1, what: m[2].trim() };
 }
 
+/** A choice of languages, skills or tools: asked with that section's picker, and it lands in that section (not in notes). */
+export function sectionChoice(ch, name, text) {
+  if (!ch) return null;
+  const w = String(ch.what).toLowerCase().replace(/[’']/g, "'"), n = ch.count || 1, s = n > 1 ? 's' : '';
+  if (/^(?:standard |additional |rare |exotic )?languages?$/.test(w)) return { kind: 'languages', title: `${name}: choose ${n} language${s}`, count: n };
+  if (/^skills?(?: proficienc(?:y|ies))?$/.test(w)) return { kind: 'skills', title: `${name}: ${n} skill${s}`, count: n, from: Object.keys(SKILLS) };
+  if (/^(?:tools?|tool proficienc(?:y|ies)|artisan's tools|musical instruments?|gaming sets?|kinds? of artisan's tools|types? of artisan's tools)$/.test(w))
+    return { kind: 'tools', title: `${name}: ${n} ${ch.what}`, count: n, what: /^tools?|tool prof/.test(w) ? '' : ch.what };
+  return null;
+}
+
 /** Sentences that give more of something at later levels: "two additional maneuvers of your choice when you reach Fighter levels 7, 10, and 15". */
 function laterChoices(text, lvl) {
   const out = [];
@@ -226,6 +237,8 @@ export function featChoices(entry, takenAs = '') {
     } else if (/proficiency with (one|two|three) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.test(line)) {
       const m = /proficiency with (\w+) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.exec(line);
       out.push({ kind: 'tools', title: `${entry.name}: ${m[1]} ${m[2]}`, feature: entry.name, text: entry.text, count: num(m[1]) || 1, what: m[2] });
+    } else if (sectionChoice(readChoice(line), entry.name)) {
+      out.push({ ...sectionChoice(readChoice(line), entry.name), feature: entry.name, text: entry.text });
     } else {
       unread.push(...unreadChoices(line).filter((x) => !/ability score|\bincrease\b|lack saving throw proficiency/i.test(x)));
     }
@@ -555,9 +568,9 @@ export function choicesForLevel(c, lib, i, before, after) {
       if (lc) { out.push({ ...base, kind: 'choice', title: `${f.name}: choose a ${lc.what}`, feature: f.name, text: f.text, count: 1, what: lc.what, options: lc.options, optionsFeature: f.name }); continue; }
       const sp = ch && spellPick(f.text, ch, cls);
       if (sp) out.push({ ...base, kind: 'spellpick', title: `${f.name}: choose ${sp.count} ${sp.level === 0 ? 'cantrip' : 'spell'}${sp.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, ...sp });
-      else if (ch && /^(?:standard |additional )?languages?$/i.test(ch.what)) {
-        // "You learn two languages of your choice": the language picker, and they go on your languages.
-        out.push({ ...base, kind: 'languages', title: `${f.name}: choose ${ch.count} language${ch.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, count: ch.count });
+      else if (sectionChoice(ch, f.name)) {
+        // "You learn two languages of your choice": that section's picker, and they go into that section.
+        out.push({ ...base, ...sectionChoice(ch, f.name), feature: f.name, text: f.text });
       } else if (ch && /^spirits?$/i.test(ch.what) && fold(cls) === fold(SPIRIT_CLASS)) {
         // A Sojourner's Harmonic Spirits: picked from the spirits (they go on the Harmonic Spirits card).
         out.push({ ...base, kind: 'spirits', title: `${f.name}: choose ${ch.count} spirit${ch.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, count: ch.count });
@@ -579,6 +592,8 @@ export function choicesForLevel(c, lib, i, before, after) {
     for (const x of laterChoices(it.text, lvl)) {
       if (x.kind === 'expertise') { if (!has('expertise')) out.push({ ...base, kind: 'expertise', title: 'Expertise', feature: it.name, text: it.text, count: x.count }); continue; }
       if (has('choice', (p) => fold(p.what) === fold(x.what))) continue;
+      const sc = sectionChoice(x, it.name);
+      if (sc) { if (!has(sc.kind, (p) => p.feature === it.name)) out.push({ ...base, ...sc, title: `${it.name}: ${sc.title.split(': ')[1].replace(/^choose /, '')} more`, feature: it.name, text: it.text }); continue; }
       const opts = optionsFor(entry, x.what);
       out.push({ ...base, kind: 'choice', title: `${it.name}: ${x.count} more ${x.what}`, feature: it.name, text: it.text, count: x.count, what: x.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
     }
@@ -655,6 +670,41 @@ export function choicesForLevel(c, lib, i, before, after) {
     if (unread.length) out.push({ ...base, kind: 'confirm', title: `${f.name}: check your choice`, feature: f.name, text: f.text, sentences: unread });
   }
   return out.map((p) => ({ id: newId(), ...p }));
+}
+
+/**
+ * Languages, skills or tools that were typed into a choice's notes (before the sheet asked with the right picker)
+ * move into their sections. Only notes for a feature whose text is a languages/skills/tools choice are touched.
+ */
+export function moveNotedChoices(c, lib) {
+  const fs = c.custom?.features || [];
+  const moved = [];
+  let next = null;
+  for (const f of fs) {
+    const m = /^(.+) \(level (\d+) (.+)\)$/.exec(f.name || '');
+    if (!m || f.group !== m[1]) continue;
+    const ce = resolve(c, lib, 'class', m[3]).entry, se = c.subclasses?.[m[3]] ? resolve(c, lib, 'subclass', c.subclasses[m[3]]).entry : null;
+    const it = [ce, se].flatMap((e) => (e?.sections || []).flatMap((x) => x.items || [])).find((x) => fold(x.name) === fold(m[1]));
+    if (!it) continue;
+    const sc = String(it.text || '').split('\n').map((l) => sectionChoice(readChoice(l), it.name)).find(Boolean);
+    if (!sc) continue;
+    const words = String(f.text || '').split(/\s*(?:,|;|\n|\band\b|&)\s*/).map((x) => x.replace(/[.]+$/, '').trim()).filter(Boolean);
+    if (!words.length || words.some((x) => x.split(/\s+/).length > 4)) continue;   // looks like prose, not a list: leave it
+    next = next || JSON.parse(JSON.stringify(c));
+    next.proficiencies = next.proficiencies || {};
+    if (sc.kind === 'languages') {
+      const have = new Set((next.proficiencies.languages || []).map(fold));
+      next.proficiencies.languages = [...(next.proficiencies.languages || []), ...words.map((x) => x.replace(/\b\w/g, (ch) => ch.toUpperCase())).filter((x) => !have.has(fold(x)))];
+    } else if (sc.kind === 'skills') {
+      const sk = words.map((x) => Object.keys(SKILLS).find((k) => fold(k) === fold(x)));
+      if (sk.some((x) => !x)) { continue; }
+      next.proficiencies.skills = { ...(next.proficiencies.skills || {}) };
+      for (const k of sk) next.proficiencies.skills[k] = Math.max(1, next.proficiencies.skills[k] || 0);
+    } else if (sc.kind === 'tools') addProficiencies(next, { tools: words });
+    next.custom.features = next.custom.features.filter((x) => !(x.name === f.name && x.text === f.text));
+    moved.push({ feature: m[1], kind: sc.kind, items: words });
+  }
+  return { character: next || c, moved };
 }
 
 /** Trackers for counted class columns the character doesn't track yet (Rages, Second Wind, Wild Shape...). */

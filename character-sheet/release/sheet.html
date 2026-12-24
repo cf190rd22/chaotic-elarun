@@ -1596,7 +1596,7 @@ details.opt-chosen { border-color: var(--accent) !important; }
 .dk-row{display:flex;gap:4px;align-items:center;width:100%}
 .dk-save{flex:1;text-align:left;font-size:13px;padding:4px 8px;border-radius:8px;border:1px solid var(--accent-border,#4a6ad0);background:var(--accent-dim,rgba(80,110,220,.12));color:inherit}
 .dk-add{flex:1;text-align:left;font-size:12px;padding:3px 8px;border-radius:8px;border:1px dashed var(--border);background:none;color:var(--muted)}
-body.in-battle .undo-btn{bottom:auto;top:calc(64px + env(safe-area-inset-top))}
+
 body.in-battle #toasts{bottom:auto;top:calc(110px + env(safe-area-inset-top))}
 body.in-battle #main{padding-bottom:120px}
 /* A spell's area: symbol and size after its range; Cast in the spell's side panel. */
@@ -2323,7 +2323,6 @@ body.ov-plain .ov-chips + .ov-chips { border-top: 0; padding-top: 0; }
 body.ov-plain .ov-card .ov-roll { padding: 0; min-height: 0; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 /* v99: Undo never over the numbers row: bottom right just above the tab bar, or just above the battle box in a battle;
    the toasts stack above it. */
-body.in-battle .undo-btn { top: auto; bottom: calc(62px + var(--dock-h, 60px) + 8px + env(safe-area-inset-bottom)); }
 body:not(.in-battle):has(#tabs:not(:empty)) #toasts { bottom: calc(var(--tabs-h, 58px) + 56px + env(safe-area-inset-bottom)); }
 body.in-battle #toasts { bottom: calc(62px + var(--dock-h, 60px) + 56px + env(safe-area-inset-bottom)); }
 
@@ -2504,8 +2503,31 @@ body[data-dock-zone="bottom"]::before { bottom: calc(var(--tabs-h, 50px) + 8px);
 .battle-dock .dk-oa .oa-g:first-of-type { border-top: 0; padding-top: 0; }
 .battle-dock .dk-modes, .battle-dock .dk-mst, .battle-dock .dk-sbs { display: block; }
 .battle-dock .dk-modes .dk-mode, .battle-dock .dk-sbs .cchip, .battle-dock .dk-mst .dk-mw { margin: 0 4px 4px 0; }
-.battle-dock.nudged { transition: left .18s ease; }
 .oa-h .oa-b { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--text); font-weight: 600; }
+
+/* v106: Undo stays where it always is (above the battle box, not moved up the page). */
+body.in-battle .undo-btn { z-index: 61; }
+/* A / BA / R / Move under the top row, no heading. */
+.battle-dock .dk-ticks-top { margin: 6px 0 2px; }
+/* Sections fold on their title (▾ / ▸); ⊟ / ⊞ in the top row folds or unfolds them all. */
+.battle-dock .dk-card > .dk-title { cursor: pointer; user-select: none; }
+.battle-dock .dk-card > .dk-title::after { content: '▾'; margin-left: auto; font-size: 12px; color: var(--muted); }
+.battle-dock .dk-card > .dk-title.dk-lrow::after { margin-left: 6px; }
+.battle-dock .dk-card.folded > .dk-title::after { content: '▸'; }
+.battle-dock .dk-card.folded > :not(.dk-title) { display: none !important; }
+.battle-dock .dk-card.folded { padding-bottom: 7px; }
+.battle-dock .dk-card.folded > .dk-title { margin-bottom: 0; }
+.dk-fall { min-width: 32px; }
+/* Options inside a section sit indented under its title. */
+.battle-dock .dk-card > :not(.dk-title) { margin-left: 10px; }
+.battle-dock .dk-card .pg-h { margin-left: 0; }
+.battle-dock .dk-card .dk-pin { margin-left: 8px; }
+.battle-dock .oa-g .dk-pin, .battle-dock .oa-g .dk-note, .battle-dock .oa-g .oa-hint { margin-left: 12px; }
+/* The OA pop-up from the small bar: the same layout, not a floating box. */
+.battle-dock.oa-pop { position: static; transform: none; width: auto; max-height: none; box-shadow: none; border: 0; padding: 0; background: none; }
+.battle-dock.oa-pop .dk-card { border: 0; background: none; padding: 0; margin: 0; }
+.battle-dock.oa-pop .dk-card > :not(.dk-title) { margin-left: 0; }
+.battle-dock .dk-card.folded { padding-top: 5px; padding-bottom: 5px; margin-top: 5px; }
 
 </style>
 <script>
@@ -11644,9 +11666,9 @@ ${it.text || ""}`)])];
     ${grp("vs", "When one is made at me", "what I can do", "", false, "", "")}
 </div>`;
   }
-  function battleDockHtml() {
-    const c = CL(), p = c.play || {}, t = p.turn || {}, min = lsGet("dockMin", false);
-    const ticks = DOCK_TICKS.map(([k, l, full]) => `<button type="button" class="tt${t[k] ? " used" : ""}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full}" title="${full}: tap when used this turn">${t[k] ? "\u2713 " : ""}${l}</button>`).join("");
+  function battleDockHtml({ full = false } = {}) {
+    const c = CL(), p = c.play || {}, t = p.turn || {}, min = !full && lsGet("dockMin", false);
+    const ticks = DOCK_TICKS.map(([k, l, full2]) => `<button type="button" class="tt${t[k] ? " used" : ""}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full2}" title="${full2}: tap when used this turn">${t[k] ? "\u2713 " : ""}${l}</button>`).join("");
     const start = remindersAt(c, LB(), "turn"), end = remindersAt(c, LB(), "turnEnd"), all = remindersAt(c, LB(), "always");
     const conds = (p.conditions || []).map((x) => typeof x === "string" ? x : x.name).filter((n2) => !["Prone", "Grappled"].includes(n2));
     const cs = p.condSaves || {};
@@ -11686,8 +11708,9 @@ ${it.text || ""}`)])];
     };
     const pins = (c.battlePins || []).map(pinOf).filter(Boolean);
     const oaOn = c.battleOA !== false;
-    const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move \xB7 double-tap to put it back">\u283F</button><span class="dk-t" title="Round ${p.battle.round || 1}">\u2694 ${min ? "R" : "Round "}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? " on" : ""}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? "\u2713 " : ""}OA</button>` : ""}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
+    const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move \xB7 double-tap to put it back">\u283F</button><span class="dk-t" title="Round ${p.battle.round || 1}">\u2694 ${min ? "R" : "Round "}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? " on" : ""}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity attacks: using one, or one made at you">${t.oaMade ? "\u2713 " : ""}OA</button>` : ""}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">\u27F3 Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
+    ${min ? "" : `<button type="button" class="sm dk-fall" data-act="dkFoldAll" title="Fold or unfold every section" aria-label="Fold or unfold every section">${Object.values(lsGet("dockFold", {})).some(Boolean) ? "\u229E" : "\u229F"}</button>`}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
     if (min) return head;
     const masts = D.attacks.filter((a) => a.mastery);
@@ -11714,7 +11737,7 @@ ${it.text || ""}`)])];
     const rems = `${all.length ? `<div class="dk-sec dk-rems"><div class="dk-l">All through the battle</div>${list(all)}</div>` : ""}
     ${start.length ? `<div class="dk-sec dk-rems"><div class="dk-l">At the start of each of my turns</div>${list(start)}</div>` : ""}
     ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ""}`;
-    return `${head}<div class="dk-card dk-turn"><div class="dk-l dk-title">${ico("fa:hourglass-half")}<span>This turn</span></div><div class="dk-ticks">${ticks}</div></div>
+    return `${head}<div class="dk-ticks dk-ticks-top">${ticks}</div>
     <div class="dk-card dk-remblk"><div class="dk-l dk-title">${ico("fa:bell")}<span>Reminders</span></div>${remBox}${rems}</div>
     ${pinRow}
     ${oaOn ? oaHtml(t, (k) => {
@@ -11814,7 +11837,9 @@ ${it.text || ""}`)])];
   function placeDock(el = $("#battleDock")) {
     if (!el) return;
     const pos = lsGet("dockPos", null);
-    const det = $("#detail"), dw = lsGet("dockNudge", true) && document.body.classList.contains("detail-open") && det && !det.hidden ? det.offsetWidth : 0;
+    const det = $("#detail"), open = !!state.side && !(sideOn() && $("#sideSlot"));
+    if (det && !det.hidden && det.offsetWidth) placeDock.lastW = det.offsetWidth;
+    const dw = lsGet("dockNudge", true) && open && det ? (det.hidden ? 0 : det.offsetWidth) || placeDock.lastW || Math.min(420, innerWidth) : 0;
     const nudge = dw && dw < innerWidth * 0.75 ? innerWidth - dw : 0;
     el.style.maxWidth = nudge ? `${nudge - 12}px` : "";
     el.classList.toggle("nudged", !!nudge);
@@ -11896,6 +11921,30 @@ ${it.text || ""}`)])];
     const det = $("#detail");
     if (det && window.ResizeObserver) new ResizeObserver(() => placeDock()).observe(det);
   }
+  var DOCK_SECS = [["dk-remblk", "rem"], ["dk-pins", "pins"], ["dk-oa", "oa"], ["dk-modes", "modes"], ["dk-mst", "mst"], ["dk-sbs", "sbs"]];
+  async function oaPopup() {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = battleDockHtml({ full: true });
+    const oa = tmp.querySelector(".dk-oa");
+    if (!oa) return;
+    oa.querySelector(".dk-title")?.remove();
+    let pick = null;
+    await ask("Opportunity attacks", `<div class="battle-dock oa-pop">${oa.outerHTML}</div>`, [{ label: "Close", value: null }], {
+      onBody: (ev, finish) => {
+        const b = ev.target.closest("[data-act]");
+        if (!b) return;
+        pick = { ...b.dataset };
+        finish(null);
+      }
+    });
+    if (!pick) return;
+    const btn = document.createElement("button");
+    btn.hidden = true;
+    for (const [a, v] of Object.entries(pick)) btn.dataset[a] = v;
+    document.body.appendChild(btn);
+    btn.click();
+    btn.remove();
+  }
   function renderDock() {
     let el = $("#battleDock");
     const on = !!(state.char && state.lib && inBattle());
@@ -11913,6 +11962,25 @@ ${it.text || ""}`)])];
     }
     el.classList.toggle("min", !!lsGet("dockMin", false));
     el.innerHTML = battleDockHtml();
+    const fo = lsGet("dockFold", {});
+    el.querySelectorAll(".dk-card").forEach((card) => {
+      const k = DOCK_SECS.find(([cls]) => card.classList.contains(cls))?.[1];
+      if (!k) return;
+      const t = card.querySelector(".dk-title");
+      if (!t) return;
+      t.dataset.act = "dkFold";
+      t.dataset.k = k;
+      t.setAttribute("role", "button");
+      t.tabIndex = 0;
+      t.setAttribute("aria-expanded", String(!fo[k]));
+      card.classList.toggle("folded", !!fo[k]);
+    });
+    const fa = el.querySelector(".dk-fall");
+    if (fa) {
+      const open = !!el.querySelector(".dk-card:not(.folded)");
+      fa.textContent = open ? "\u229F" : "\u229E";
+      fa.title = open ? "Fold every section" : "Unfold every section";
+    }
     placeDock(el);
   }
   function setupToTop() {
@@ -15735,6 +15803,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return dockReminderAdd();
       case "oaVs":
         return setTurn({ oaVs: CL().play?.turn?.oaVs ? 0 : 1 });
+      case "oaPop":
+        return oaPopup();
+      case "dkFold": {
+        const fo = lsGet("dockFold", {});
+        fo[el.dataset.k] = !fo[el.dataset.k];
+        lsSet("dockFold", fo);
+        return renderDock();
+      }
+      case "dkFoldAll": {
+        const open = !!document.querySelector("#battleDock .dk-card:not(.folded)");
+        lsSet("dockFold", open ? Object.fromEntries(DOCK_SECS.map(([, k]) => [k, true])) : {});
+        return renderDock();
+      }
       case "turnTick": {
         const k = el.dataset.k;
         return setTurn({ [k]: !CL().play?.turn?.[k] });
@@ -21460,7 +21541,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 105;
+  var BUILD = 106;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

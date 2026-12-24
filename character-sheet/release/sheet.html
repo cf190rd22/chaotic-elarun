@@ -2387,6 +2387,47 @@ body.no-tap-roll .roll-ic { display: none; }
 #tabs .tab-party { color: var(--muted); }
 .side-btn { font-size: 18px; }
 
+/* v101: one status line in the top bar. */
+.save-state .ss-one { white-space: nowrap; }
+.save-state.due .ss-one { color: var(--amber); font-weight: 600; }
+.save-state.off .ss-one { color: var(--danger); }
+
+/* v101: a lighter top bar on a phone: Sync only when there's something to send (the dot by the name shows the rest),
+   Backup only when there's no sync (it's in the ⋯ menu either way). */
+@media (max-width: 560px) {
+  body:not(.sync-on) #saveBtn, body.sync-on #saveBtn:not(.unsaved), body.sync-on #backupBtn { display: none !important; }
+}
+
+/* v101: the first screen: I'm a player / I'm the DM. */
+.who-q { font-size: 16px; font-weight: 600; margin: 6px 0 12px; }
+.who-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.who-card { border: 1px solid var(--border); border-radius: 14px; padding: 16px; background: var(--panel); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.who-card h3 { margin: 0; font-size: 18px; }
+.who-card p { margin: 0; }
+.who-card button { display: inline-flex; align-items: center; gap: 8px; }
+.who-card button .ico { width: 16px; height: 16px; }
+.who-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+.who-ic .ico { width: 24px; height: 24px; }
+
+/* v101: a row's long-press menu. */
+.rm-list { display: flex; flex-direction: column; gap: 4px; }
+.rm-it { display: flex; align-items: center; gap: 12px; justify-content: flex-start; text-align: left; padding: 10px 12px; border-radius: 10px; background: none; border: 1px solid transparent; font-size: 15px; min-height: 44px; }
+.rm-it:hover, .rm-it:focus-visible { background: var(--bg); border-color: var(--border); }
+.rm-it .ico { width: 18px; height: 18px; color: var(--accent); flex: none; }
+#main .ar[data-key], #main details.spr { -webkit-touch-callout: none; }
+
+/* v101: Your turn, in the battle box. */
+.dk-yt > summary { cursor: pointer; list-style: none; }
+.dk-yt > summary::before { content: '▸ '; } .dk-yt[open] > summary::before { content: '▾ '; }
+.yt-g { margin: 8px 0 10px; }
+.yt-g.used > .yt-r { opacity: .5; }
+.yt-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.yt-h .tt { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+.yt-r { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 5px 0; border-top: 1px solid var(--border); }
+.yt-r .dk-trn { flex: 1 1 140px; text-align: left; }
+.yt-eff { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.yt-h .tt.used { text-decoration: none; opacity: .7; }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -11460,6 +11501,10 @@ ${it.text || ""}`)])];
     const k = !svg && t === "heal" ? DMG_ICONS.heal : null;
     return svg || k ? `<span class="dt-i" title="${esc(cap12(String(type)))}">${svg || ico(k)}</span>` : "";
   };
+  function effectsHtml(r) {
+    const k = esc(r.key);
+    return r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${dtIco(e.type)}${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? " \u25B2" : ""}</span>`).join("") : "\u2014";
+  }
   function effectChip(r, hit) {
     const k = esc(r.key);
     const parts2 = r.effects.map((e, i) => e.dice ? `<button class="ov-roll" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll">${esc(e.dice)} ${dtIco(e.type)}${esc(e.type === "heal" ? "Healing" : cap12(e.type || ""))}${e.note ? " " + esc(e.note) : ""}</button>` : esc(e.text));
@@ -11578,7 +11623,19 @@ ${it.text || ""}`)])];
     const rems = `${all.length ? `<div class="dk-sec dk-rems"><div class="dk-l">All through the battle</div>${list(all)}</div>` : ""}
     ${start.length ? `<div class="dk-sec dk-rems"><div class="dk-l">At the start of each of my turns</div>${list(start)}</div>` : ""}
     ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ""}`;
+    const ytOpen = lsGet("dockYT", false);
+    const ytRow = (r) => `<div class="yt-r"><button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}">${r.starred ? "\u2605 " : ""}${esc(r.name)}</button>
+    ${r.kind === "spell" ? `<button type="button" class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : ""}
+    ${r.hit?.attack != null ? `<button type="button" class="sm yt-hit" data-act="aHit" data-key="${esc(r.key)}">${sign(r.hit.attack)}</button>` : r.hit?.save ? `<span class="small muted">DC ${r.hit.dc ?? "?"} ${esc(r.hit.save)}</span>` : ""}
+    ${r.effects.length ? `<span class="yt-eff">${effectsHtml(r)}</span>` : ""}${r.tracker ? `<span class="small muted">${r.tracker.left}/${r.tracker.max}</span>` : ""}</div>`;
+    const ytGroups = [["action", "Action", "action"], ["bonus", "Bonus Action", "bonus"], ["reaction", "Reaction", "reaction"]].map(([g, l, tk]) => {
+      const rank = (r) => (r.starred || r.quick ? 0 : 4) + ({ weapon: 0, feature: 1, item: 1, custom: 1, spell: 2 }[r.kind] ?? 3);
+      const rs = rowsNow.filter((r) => r.group === g && !r.hidden).sort((a, b) => rank(a) - rank(b)), MAX = 6;
+      return rs.length ? `<div class="yt-g${t[tk] ? " used" : ""}"><div class="yt-h"><b>${l}</b><button type="button" class="tt${t[tk] ? " used" : ""}" data-act="turnTick" data-k="${tk}" aria-pressed="${!!t[tk]}">${t[tk] ? "\u2713 Used" : "Mark used"}</button></div>${rs.slice(0, MAX).map(ytRow).join("")}${rs.length > MAX ? `<button type="button" class="linkish yt-more" data-act="tab" data-tab="actions">+ ${rs.length - MAX} more on Actions</button>` : ""}</div>` : "";
+    }).join("");
+    const yt = ytGroups ? `<details class="dk-sec dk-yt" ${ytOpen ? "open" : ""}><summary class="dk-l" data-act="dockYT">Your turn: what you can do</summary>${ytGroups}</details>` : "";
     return `${head}${remBox}${rems}<div class="dk-ticks">${ticks}</div>
+    ${yt}
     ${pinRow}
     ${oaOn ? oaHtml(t) : ""}
     ${modeRow}
@@ -12803,10 +12860,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!el) return;
     const off = !navigator.onLine;
     el.className = "save-state" + (off ? " off" : "") + (Store.mem ? " off" : "");
-    const local = Store.mem ? "Not saving: storage blocked" : state.savedAt ? `Saved ${time(state.savedAt)}${off && !state.sync?.token ? " \xB7 offline" : ""}` : off ? "Offline" : "";
-    const sync = syncStateText();
-    if (syncRun.status === "error" || syncRun.status === "offline") el.className += " off";
-    el.innerHTML = `<span class="ss-local${sync ? " has-sync" : ""}">${esc(local)}</span>` + (sync ? `<span class="ss-sep"> \xB7 </span><button type="button" class="linkish" data-act="syncInfo">${esc(sync)}</button>` : "");
+    const [txt, act, kind] = statusLine(off);
+    if (kind) el.className += " " + kind;
+    el.innerHTML = txt ? act ? `<button type="button" class="linkish ss-one" data-act="${act}">${esc(txt)}</button>` : `<span class="ss-one">${esc(txt)}</span>` : "";
+    document.body.classList.toggle("sync-on", syncOn());
     const sb = $("#saveBtn");
     if (sb) {
       const u = unsaved();
@@ -14045,6 +14102,40 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var bKey = (r) => r.itemId ? `it:${r.itemId}` : r.key;
   var battlePinned = (key2) => (CL()?.battlePins || []).includes(key2);
   var pinBtn = (key2, cls = "ov-btn") => `<button class="${cls}" data-act="battlePin" data-key="${esc(key2)}" aria-pressed="${battlePinned(key2)}" title="Show it in the battle box">\u2694 ${battlePinned(key2) ? "In battle box \u2713" : "Battle box"}</button>`;
+  async function rowMenu(r) {
+    const it = (act, icon, label, data = {}) => `<button type="button" class="rm-it" data-rm="${act}" ${Object.entries(data).map(([k2, v]) => `data-${k2}="${esc(v)}"`).join(" ")}>${ico(icon)}<span>${esc(label)}</span></button>`;
+    const k = r.key, pk = r.key ? bKey(r) : "";
+    const items = [
+      r.kind === "spell" ? it("spInfo", "fa:circle-info", "Details", { i: r.spellIndex }) : it("aInfo", "fa:circle-info", "Details", { key: k }),
+      r.kind === "spell" ? it("cast", "fa:wand-magic-sparkles", "Cast", { i: r.spellIndex }) : "",
+      r.tracker ? it("tUse", "fa:hourglass-half", `Use ${r.tracker.label} (${r.tracker.left} left)`, { key: r.tracker.key, d: 1 }) : "",
+      k ? it("aStar", "fa:star", r.starred ? "Unstar" : "Star (list first)", { key: k }) : "",
+      k ? it("aQuick", "fa:thumbtack", r.quick ? "Take out of Quick ref" : "Pin to Quick ref", { key: k }) : "",
+      pk ? it("battlePin", "fa:khanda", battlePinned(pk) ? "Take out of the battle box" : "Put in the battle box", { key: pk }) : "",
+      it("remAdd", "fa:bell", "Remind me", { link: r.name }),
+      r.mode ? it("aMode", "fa:bolt", r.modeOn ? `Switch ${r.mode.label || "mode"} off` : `Switch ${r.mode.label || "mode"} on`, { key: k }) : k ? it("aModeSetup", "fa:bolt", "Set up as a Mode", { key: k }) : "",
+      r.kind === "spell" ? it("spOwn", "fa:sliders", "Adjust numbers", { i: r.spellIndex }) : k ? it("aEdit", "fa:pen", "Edit", { key: k }) : ""
+    ].filter(Boolean).join("");
+    let pick = null;
+    await ask(r.name, `<div class="rm-list">${items}</div>`, [{ label: "Close", value: null }], { onBody: (ev, finish) => {
+      const b = ev.target.closest("[data-rm]");
+      if (!b) return;
+      pick = { ...b.dataset };
+      finish(null);
+    } });
+    if (!pick) return;
+    const btn = document.createElement("button");
+    btn.hidden = true;
+    btn.dataset.act = pick.rm;
+    for (const [a, v] of Object.entries(pick)) if (a !== "rm") btn.dataset[a] = v;
+    if (pick.rm === "spInfo") {
+      openSide({ kind: "details", id: "sp:" + pick.i });
+      return;
+    }
+    document.body.appendChild(btn);
+    btn.click();
+    btn.remove();
+  }
   async function toggleBattlePin(key2) {
     const next = JSON.parse(JSON.stringify(CL())), on = new Set(next.battlePins || []);
     const add = !on.has(key2);
@@ -14874,12 +14965,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     $("#charName").textContent = "Character Sheet";
     $("#charLine").textContent = "";
     $("#tabs").innerHTML = "";
-    const step1 = state.lib ? `<p>\u2713 Library loaded: ${state.lib.all().length} entries${state.libInfo?.exportedAt ? ` (${state.libInfo.fromDm ? "from your DM, " : ""}exported ${dateTime(state.libInfo.exportedAt)})` : ""}.</p>` : `<p><b>Players:</b> open the file your DM sent you, or your own backup (it then asks for the library).</p><button class="primary" data-act="import">Open a file</button>
-       <p class="small" style="margin-top:12px">Or get the library your DM keeps in GitHub (you need the password from your DM):</p><button data-act="libGet">Get the library from GitHub</button>
-       <p class="small muted" style="margin-top:14px"><b>DM:</b> load your DM database (a saved copy of the D&amp;D Reference app, or its JSON export). It is only read, never changed.</p><button data-act="dmLoad">Load DM database</button>`;
+    const step1 = state.lib ? `<p>\u2713 Library loaded: ${state.lib.all().length} entries${state.libInfo?.exportedAt ? ` (${state.libInfo.fromDm ? "from your DM, " : ""}exported ${dateTime(state.libInfo.exportedAt)})` : ""}.</p>` : `<div class="who-pick">
+        <div class="who-card"><div class="who-ic">${ico("fa:dice-d20")}</div><h3>I'm a player</h3>
+          <p class="small">Open the file your DM sent you, or your own backup. It then asks for the library if it needs it.</p>
+          <button class="primary" data-act="import">${ico("fa:file-import")} Open a file</button>
+          <p class="small muted">Or get the library your DM keeps in GitHub (you need the password from your DM):</p>
+          <button data-act="libGet">${ico("fa:cloud-arrow-down")} Get the library from GitHub</button></div>
+        <div class="who-card"><div class="who-ic">${ico("fa:user-shield")}</div><h3>I'm the DM</h3>
+          <p class="small">Load your DM database: a saved copy of the D&amp;D Reference app, or its JSON export. It is only read, never changed.</p>
+          <button class="primary" data-act="dmLoad">${ico("fa:database")} Load DM database</button></div>
+      </div>`;
     const step2 = state.lib ? state.chars.length ? `<p><b>2.</b> Choose a character.</p><button class="primary" data-act="characters">Characters</button>` : '<p><b>2.</b> Build a new character, or import one: a file from the old sheet (for example <code>lemmy.json</code>) or one saved from this sheet.</p><div class="row"><button class="primary" data-act="newChar">New character</button><button data-act="import">Import character</button></div>' : "";
     const waiting = !state.lib && state.chars.length ? `<div class="banner">${state.chars.map((c) => esc(c.name)).join(", ")} ${state.chars.length === 1 ? "is" : "are"} saved on this device. The sheet shows once the library is here: get it from GitHub with the party password from your DM.</div>` : "";
-    $("#main").innerHTML = `<div class="empty"><h2>Character Sheet</h2>${waiting}<div class="card">${step1}${step2}</div></div>`;
+    $("#main").innerHTML = `<div class="empty"><h2>Character Sheet</h2>${waiting}${state.lib ? `<div class="card">${step1}${step2}</div>` : `<p class="who-q">Who's using this sheet?</p>${step1}${step2 ? `<div class="card">${step2}</div>` : ""}`}</div>`;
     $("#main").style.display = "block";
     renderSaveState();
   }
@@ -15417,6 +15515,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return dockReminderAdd();
       case "oaVs":
         return setTurn({ oaVs: CL().play?.turn?.oaVs ? 0 : 1 });
+      case "dockYT":
+        ev.preventDefault();
+        lsSet("dockYT", !lsGet("dockYT", false));
+        return renderDock();
       case "turnTick": {
         const k = el.dataset.k;
         return setTurn({ [k]: !CL().play?.turn?.[k] });
@@ -19223,6 +19325,25 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     render();
     await ask("From your DM", html + '<p class="small muted">Items are in your inventory, gold in your purse.</p>');
   }
+  function statusLine(off = !navigator.onLine) {
+    if (Store.mem) return ["Not saving: storage blocked", "", "off"];
+    if (state.sync?.token) {
+      const s = syncRun.status;
+      if (state.sync.auto === false) return ["Sync paused", "syncInfo", "due"];
+      if (s === "error") return ["Sync problem", "syncInfo", "off"];
+      if (s === "busy") return ["Syncing\u2026", "syncInfo", ""];
+      if (s === "offline" || off) return ["Offline: syncs later", "syncInfo", "off"];
+      if (s === "pending") return ["Sync soon", "syncInfo", ""];
+      if (s === "ok") return [`Synced ${time(syncRun.at)}`, "syncInfo", ""];
+      return ["Sync on", "syncInfo", ""];
+    }
+    const c = state.char;
+    if (c && unsaved(c)) {
+      const last = backedUp()[c.id];
+      if (!last || Date.now() - Date.parse(last) > 7 * 864e5) return ["Backup due", "backupNow", "due"];
+    }
+    return [state.savedAt ? `Saved ${time(state.savedAt)}` : off ? "Offline" : "", "", off ? "off" : ""];
+  }
   function syncStateText() {
     if (!state.sync?.token) return "";
     if (state.sync.auto === false) return "sync paused";
@@ -20774,6 +20895,54 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     addEventListener("scroll", () => placeBarDrop(), { passive: true });
     {
       let timer = null, startXY = null, fired = 0;
+      const rowAt = (t) => {
+        if (t.closest("input, select, textarea, [contenteditable], #dlg")) return null;
+        const a = t.closest("#main .ar[data-key]:not(.ar-head)");
+        if (a) return actRow(a.dataset.key);
+        const sp = t.closest('#main details.spr[data-side^="sp:"]');
+        if (sp) {
+          const i = +sp.dataset.side.slice(3);
+          return (state.actRows || []).find((x) => x.kind === "spell" && x.spellIndex === i) || { kind: "spell", spellIndex: i, name: sp.querySelector("summary")?.textContent?.trim() || "Spell", key: "" };
+        }
+        return null;
+      };
+      const cancel = () => {
+        clearTimeout(timer);
+        timer = null;
+      };
+      const open = (r) => {
+        fired = Date.now();
+        cancel();
+        navigator.vibrate?.(15);
+        rowMenu(r);
+      };
+      document.addEventListener("pointerdown", (e) => {
+        if (e.button > 0) return;
+        const r = rowAt(e.target);
+        if (!r) return;
+        startXY = [e.clientX, e.clientY];
+        timer = setTimeout(() => open(r), 550);
+      });
+      document.addEventListener("pointermove", (e) => {
+        if (timer && startXY && Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) cancel();
+      });
+      document.addEventListener("pointerup", cancel);
+      document.addEventListener("pointercancel", cancel);
+      document.addEventListener("click", (e) => {
+        if (Date.now() - fired < 700 && rowAt(e.target)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+      document.addEventListener("contextmenu", (e) => {
+        const r = rowAt(e.target);
+        if (!r) return;
+        e.preventDefault();
+        if (Date.now() - fired > 700) open(r);
+      });
+    }
+    {
+      let timer = null, startXY = null, fired = 0;
       const zone = (t) => t.closest("#vitals") ? "bar" : t.closest("#main .c-stats .card > h3, #main .c-stats .sgrp > h3") ? "side" : null;
       const cancel = () => {
         clearTimeout(timer);
@@ -21056,7 +21225,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 100;
+  var BUILD = 101;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

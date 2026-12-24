@@ -205,6 +205,7 @@ let undoTimer = null;
 function showUndo() {
   let b = $('#undoBtn');
   if (!b) { b = document.createElement('button'); b.id = 'undoBtn'; b.className = 'undo-btn'; b.dataset.act = 'undo'; b.title = 'Undo the last change (Ctrl+Z)'; document.body.appendChild(b); }
+  requestAnimationFrame(placeUndo);
   b.textContent = `↶ Undo${(state.undo || []).length > 1 ? ` (${state.undo.length})` : ''}`;
   b.hidden = false;
   clearTimeout(undoTimer); undoTimer = setTimeout(() => { b.hidden = true; }, 8000);
@@ -394,6 +395,34 @@ function tabPlaceRows(dev) {
   return [...TABS.map(([k, l]) => [k, l]), ['party', 'Party']].map(([k, l]) => `<div class="tp-row"><span class="ti">${ico(tabIcon(k))}</span><span class="tp-n">${l}</span><span class="seg tp-seg">${[['bar', 'Bar'], ['more', 'More'], ['hide', 'Hide']].map(([v, vl]) => `<button type="button" data-tabplace="${dev}:${k}:${v}" aria-pressed="${tabPlace(k, dev) === v}">${vl}</button>`).join('')}</span></div>`).join('')
     + `<p class="small muted" style="margin:6px 0 0">More gathers its buttons into one, at the end of the bar. Hidden ones don't show on this device at all until you put them back here. At least two stay on the bar.</p>`;
 }
+/** Little pictures for Layout and look choices: [kind][value] -> html. */
+const PV_ROWS = (n, hi = -1) => Array.from({ length: n }, (_, i) => `<i class="pv-r${i === hi ? ' hi' : ''}"></i>`).join('');
+const PV = {
+  detail: {
+    page: `<span class="pv-scr">${PV_ROWS(5)}<span class="pv-pan full"><b></b>${PV_ROWS(3)}</span></span>`,
+    side: `<span class="pv-scr pv-split"><span class="pv-col">${PV_ROWS(5, 1)}</span><span class="pv-pan side"><b></b>${PV_ROWS(3)}</span></span>`,
+    inline: `<span class="pv-scr">${PV_ROWS(2, 1)}<span class="pv-pan inl">${PV_ROWS(2)}</span>${PV_ROWS(2)}</span>`,
+  },
+  vt: {
+    under: `<span class="pv-bar">${['18|AC', '75|HP', '30|SPD'].map((x) => { const [n, l] = x.split('|'); return `<span class="pv-c"><b>${n}</b><i>${l}</i></span>`; }).join('')}</span>`,
+    inline: `<span class="pv-bar">${[['fa:shield-halved', '18'], ['fa:heart', '75'], ['fa:shoe-prints', '30']].map(([ic, n]) => `<span class="pv-c row">${ico(ic)}<b>${n}</b></span>`).join('')}</span>`,
+  },
+  flow: {
+    fit: `<span class="pv-bar tight">${'<span class="pv-c sq"></span>'.repeat(9)}</span>`,
+    scroll: `<span class="pv-bar fade">${'<span class="pv-c sq wide"></span>'.repeat(6)}<em>→</em></span>`,
+    wrap: `<span class="pv-bar wrap">${'<span class="pv-c sq"></span>'.repeat(9)}</span>`,
+  },
+  tabs: {
+    normal: `<span class="pv-tabs">${['fa:chart-simple', 'fa:list', 'fa:khanda', 'fa:wand-magic-sparkles'].map((ic) => `<span class="pv-t">${ico(ic)}<i></i></span>`).join('')}</span>`,
+    small: `<span class="pv-tabs sm">${['fa:chart-simple', 'fa:list', 'fa:khanda', 'fa:wand-magic-sparkles'].map((ic) => `<span class="pv-t">${ico(ic)}<i></i></span>`).join('')}</span>`,
+    icons: `<span class="pv-tabs ic">${['fa:chart-simple', 'fa:list', 'fa:khanda', 'fa:wand-magic-sparkles'].map((ic) => `<span class="pv-t">${ico(ic)}</span>`).join('')}</span>`,
+  },
+  nudge: {
+    1: `<span class="pv-scr pv-split"><span class="pv-col"><span class="pv-box">${ico('fa:khanda')}</span>${PV_ROWS(2)}</span><span class="pv-pan side"><b></b>${PV_ROWS(3)}</span></span>`,
+    0: `<span class="pv-scr pv-split"><span class="pv-col">${PV_ROWS(4)}</span><span class="pv-pan side"><b></b>${PV_ROWS(3)}</span><span class="pv-box over">${ico('fa:khanda')}</span></span>`,
+  },
+};
+const pvOpt = (attrs, on, pic, label) => `<button type="button" class="ovs-opt pv-opt" ${attrs} aria-pressed="${on}"><span class="pv-mock" aria-hidden="true">${pic}</span><span class="ovs-l">${label}</span></button>`;
 const AREA_SIZES = [['side', 'Side panels', '#detail .detail-body, #sideSlot .card.side'], ['main', 'Main page', '#main .c-main'], ['stats', 'Stats and Trackers columns', '#main .c-stats, #main .c-trackers'], ['dock', 'Battle box', '.battle-dock > *'], ['top', 'Numbers bar', '#vitals'], ['dlg', 'Pop-ups and this menu', '#dlg']];
 const SIZE_STEPS = [85, 92, 100, 108, 116];
 function applyAreaSizes() {
@@ -430,7 +459,7 @@ function render() {
   $('#main').style.display = '';
   document.body.classList.toggle('act-scroll', !!lsGet('actScroll', false));
   document.body.classList.toggle('ov-plain', ovPlain());
-  applyDockColours(); applyAreaSizes(); document.body.classList.toggle('vt-inline', !!lsGet('vtInline', false));
+  applyDockColours(); applyAreaSizes(); document.body.classList.toggle('vt-inline', !!lsGet('vtInline', false)); applyVtFlow();
   const tsz = lsGet('tabSize', 'normal'); document.body.classList.toggle('tabs-small', tsz === 'small'); document.body.classList.toggle('tabs-icons', tsz === 'icons');
   document.body.classList.toggle('no-tap-roll', !tapRoll());
   // Once per character per visit: add trackers its features should have (new class features, older characters).
@@ -818,6 +847,14 @@ async function oaPopup() {
   for (const [a, v] of Object.entries(pick)) btn.dataset[a] = v;
   document.body.appendChild(btn); btn.click(); btn.remove();
 }
+/** Undo sits above the minimised battle box when they'd overlap (left where it is otherwise). */
+function placeUndo() {
+  const u = $('#undoBtn'), d = $('#battleDock'); if (!u) return;
+  u.style.bottom = '';
+  if (u.hidden || !d || !d.classList.contains('min')) return;
+  const a = u.getBoundingClientRect(), b = d.getBoundingClientRect();
+  if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) u.style.bottom = `${Math.round(innerHeight - b.top + 8)}px`;
+}
 function renderDock() {
   let el = $('#battleDock');
   const on = !!(state.char && state.lib && inBattle());
@@ -828,6 +865,7 @@ function renderDock() {
     if (window.ResizeObserver) new ResizeObserver(() => placeDock(el)).observe(el); }
   el.classList.toggle('min', !!lsGet('dockMin', false));
   el.innerHTML = battleDockHtml();
+  requestAnimationFrame(placeUndo);
   const fo = lsGet('dockFold', {});
   el.querySelectorAll('.dk-card').forEach((card) => {
     const k = DOCK_SECS.find(([cls]) => card.classList.contains(cls))?.[1]; if (!k) return;
@@ -1329,7 +1367,7 @@ function renderHeader() {
     ? `<button type="button" class="pf" data-act="portrait" title="Portrait: tap to change or remove" aria-label="Portrait"><img src="${esc(c.portrait)}" alt=""></button>`
     : `<label class="pf pf-add" title="Add a portrait (a square crop of any photo)" aria-label="Add a portrait"><span aria-hidden="true">＋</span><input type="file" accept="image/*" data-pf hidden></label>`;
   updateSyncDot(); updateImportBadge();
-  const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); }
+  const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); vt.style.setProperty('--vhalf', Math.max(1, Math.ceil(vt.children.length / 2))); }
   renderBarDrop();
   const lk = $('#lockBtn'); if (lk) { lk.hidden = false; lk.setAttribute('aria-pressed', String(!!c.locked)); lk.textContent = c.locked ? '🔒' : '🔓'; lk.title = c.locked ? 'Stats locked: tap to unlock' : 'Lock stats (abilities, skills) between levels'; }
 }
@@ -1389,8 +1427,8 @@ function modCell(stat, base, what) {
 function vitalsHtml() {
   const c = state.char, p = c.play || {}, hp = P.currentHp(c, D), temp = +p.temp || 0, dc = D.casting[0];
   const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
-  const VIC = { AC: 'fa:shield-halved', Spd: 'fa:shoe-prints', Init: 'fa:bolt', 'Init ▲': 'fa:bolt', DC: 'fa:bullseye', Prof: 'fa:star' };
-  const cell = (v, l, attrs = '', cls = '', tip = '') => `<${attrs ? 'button type="button"' : 'div'} class="vc${cls}${VIC[l] ? ' has-vi' : ''}" ${attrs}${tip ? ` title="${esc(tip)}"` : ''}>${VIC[l] ? `<span class="vi" aria-hidden="true">${ico(VIC[l])}</span>` : ''}<b class="num">${v}${cls.includes('bmod') ? '<sup class="bm">⚡</sup>' : ''}</b><i>${l}</i></${attrs ? 'button' : 'div'}>`;
+  const VIC = { AC: 'fa:shield-halved', Spd: 'fa:shoe-prints', Init: 'fa:bolt', 'Init ▲': 'fa:bolt', DC: 'fa:bullseye', Prof: 'fa:star', Atk: 'fa:hand-fist' };
+  const cell = (v, l, attrs = '', cls = '', tip = '', vi = VIC[l]) => `<${attrs ? 'button type="button"' : 'div'} class="vc${cls}${vi ? ' has-vi' : ''}" ${attrs}${tip ? ` title="${esc(tip)}"` : ''}>${vi ? `<span class="vi" aria-hidden="true">${ico(vi)}</span>` : ''}<b class="num">${v}${cls.includes('bmod') ? '<sup class="bm">⚡</sup>' : ''}</b><i>${l}</i></${attrs ? 'button' : 'div'}>`;
   const [acC, acT] = modCell('ac', D.ac, 'AC'), [spC, spT] = modCell('speed', D.speed, 'Speed'), [inC, inT] = modCell('initiative', D.initiative, 'Initiative'), [dcC, dcT] = modCell('saveDc', dc?.dc, 'Spell save DC');
   const off = topBarHidden(), on = (k) => !off.has(k);
   const cells = {
@@ -1408,7 +1446,11 @@ function vitalsHtml() {
       ? cell(`⚔<small>R${p.battle.round || 1}</small>`, 'Battle', `data-act="dockMin" aria-label="Battle, round ${p.battle.round || 1}: show or hide the battle bar"`, ' battle on')
       : cell('⚔', 'Battle', 'data-act="startBattle" aria-label="Start a battle"', ' battle')),
     pb: () => cell(sign(D.pb), 'Prof'),
+    attacks: () => cell(String(D.attacksPerAction || 1), 'Atk', `data-act="attacksSet" aria-label="Attacks per Attack action: ${D.attacksPerAction || 1}"`, ' atk', 'Attacks per Attack action'),
+    die: () => { const d = classDieFirst(); return d ? cell(esc(d.v), esc(d.l), '', ' die', `${d.l} (${d.cls})`, 'fa:dice-d6') : ''; },
   };
+  // Any tracker: uses left of the most (tap: use one or get one back).
+  for (const tr of D.trackers || []) cells['tk:' + tr.key] = () => cell(`${tr.left}<small>/${tr.max}</small>`, esc(tr.label), `data-act="barTk" data-key="${esc(tr.key)}" aria-label="${esc(tr.label)}: ${tr.left} of ${tr.max} left"`, ` tk${tr.left ? '' : ' out'}`, `${tr.label}: ${tr.left} of ${tr.max} left`, 'fa:list-check');
   state.barCells = cells;
   const pin = (id, open) => { const k = id.slice(5); return cell(`<span class="pin-ic">${ico(LY.SIDE_ICONS[k] || 'fa:thumbtack')}</span>`, LY.SIDE_SHORT[k] || k, `data-act="barDrop" data-k="${esc(id)}" aria-expanded="${open}" aria-label="${esc(LY.SIDE_ITEMS[k] || k)}: show"`, ' pin' + (open ? ' open' : '')); };
   const leaf = (id) => (id.startsWith('card:') ? pin(id, state.barOpen === id) : (cells[id] ? cells[id]() : ''));
@@ -1422,6 +1464,9 @@ function vitalsHtml() {
     '<button type="button" class="vt-min" data-act="vitalsMin" aria-label="Hide this row" title="Hide this row (▾ by the menu brings it back)">▴</button>',
   ].filter(Boolean).join('');
 }
+function applyVtFlow() { const f = lsGet('vtFlow', 'fit'); document.body.classList.toggle('vt-scroll', f === 'scroll'); document.body.classList.toggle('vt-wrap', f === 'wrap'); }
+/** A bar or column item's name: a tracker by its own name. */
+const barLabel = (id) => (String(id).startsWith('tk:') ? (D.trackers || []).find((t) => t.key === id.slice(3))?.label || 'Tracker' : LY.labelOf(id));
 /** A group or pinned card in the numbers bar, dropped down under its button. */
 function renderBarDrop() {
   let el = $('#barDrop');
@@ -1433,9 +1478,9 @@ function renderBarDrop() {
   const ids = g ? g.items : [k];
   const cells = ids.filter((id) => !id.startsWith('card:')).map((id) => state.barCells?.[id]?.() || '').join('');
   const map = ids.some((id) => id.startsWith('card:')) ? sideCardMap() : {};
-  const cards = ids.filter((id) => id.startsWith('card:')).map((id) => map[id.slice(5)] || `<p class="small muted">${esc(LY.labelOf(id))}: nothing to show right now.</p>`).join('');
+  const cards = ids.filter((id) => id.startsWith('card:')).map((id) => map[id.slice(5)] || `<p class="small muted">${esc(barLabel(id))}: nothing to show right now.</p>`).join('');
   const scroll = el.querySelector('.bd-body')?.scrollTop || 0;
-  const title = g ? `${ico(g.icon)} ${esc(g.name)}` : `${ico(LY.SIDE_ICONS[k.slice(5)] || 'fa:thumbtack')} ${esc(LY.labelOf(k))}`;
+  const title = g ? `${ico(g.icon)} ${esc(g.name)}` : `${ico(LY.SIDE_ICONS[k.slice(5)] || 'fa:thumbtack')} ${esc(barLabel(k))}`;
   el.innerHTML = `<div class="bd-head"><b class="grow">${title}</b><button type="button" class="icon" data-act="layoutEdit" data-where="bar" title="Customise the bar" aria-label="Customise the bar">${ico('fa:sliders')}</button><button type="button" class="icon" data-act="barDrop" data-k="${esc(k)}" aria-label="Close">${ico('fa:xmark')}</button></div>
     <div class="bd-body">${cells ? `<div class="vitals bd-cells">${cells}</div>` : ''}${cards || (cells ? '' : '<p class="small muted">This group is empty: ✎ to add to it.</p>')}</div>`;
   el.hidden = false;
@@ -1467,13 +1512,13 @@ async function layoutDialog(where = 'bar') {
   const work = { bar: LY.layoutOf(CL(), 'bar').items, side: LY.layoutOf(CL(), 'side').items };
   const reset = { bar: false, side: false };
   let tab = where, gal = null, galTab = 'fa', gpick = null, justAdded = null;   // gal: group whose icon is being chosen; gpick: item whose group is being chosen
-  const iconOf = (id) => (id.startsWith('card:') ? LY.SIDE_ICONS[id.slice(5)] : LY.BAR_ICONS[id] || LY.SIDE_ICONS[id] || 'fa:circle-info');
+  const iconOf = (id) => (id.startsWith('card:') ? LY.SIDE_ICONS[id.slice(5)] : id.startsWith('tk:') ? 'fa:list-check' : LY.BAR_ICONS[id] || LY.SIDE_ICONS[id] || 'fa:circle-info');
   const groups = () => work[tab].filter(LY.isGroup);
   const ib = (attrs, icon, label) => `<button type="button" class="ly-ib" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${ico(icon)}</button>`;
   const leafRow = (id, i, gid) => `<div class="ly-row${id === justAdded ? ' ly-new' : ''}" data-i="${i}">
       <span class="ly-h" title="Drag to move" aria-hidden="true">${ico('fa:grip-vertical')}</span>
       <span class="ly-ic">${ico(iconOf(id))}</span>
-      <span class="ly-n">${esc(LY.labelOf(id))}${id.startsWith('card:') && tab === 'bar' ? ` <span class="ly-pinned" title="A Stats card pinned to the bar: it drops down when tapped">${ico('fa:thumbtack')} Pinned</span>` : ''}</span>
+      <span class="ly-n">${esc(barLabel(id))}${id.startsWith('card:') && tab === 'bar' ? ` <span class="ly-pinned" title="A Stats card pinned to the bar: it drops down when tapped">${ico('fa:thumbtack')} Pinned</span>` : ''}</span>
       ${groups().length ? ib(`data-gpick="${esc(id)}" aria-expanded="${gpick === id}"`, gid ? groups().find((g) => g.id === gid)?.icon || 'fa:folder' : 'fa:layer-group', gid ? 'Change group' : 'Put in a group') : ''}
       ${ib(`data-up="${gid || ''}|${i}"`, 'fa:arrow-up', 'Move up')}${ib(`data-down="${gid || ''}|${i}"`, 'fa:arrow-down', 'Move down')}
       ${ib(`data-hide="${esc(id)}"`, id.startsWith('card:') && tab === 'bar' ? 'fa:xmark' : 'fa:eye-slash', id.startsWith('card:') && tab === 'bar' ? 'Unpin' : 'Hide')}</div>
@@ -1491,10 +1536,10 @@ async function layoutDialog(where = 'bar') {
       <div class="ly-list sub" data-list="${esc(g.id)}">${g.items.map((id, j) => leafRow(id, j, g.id)).join('') || `<p class="ly-empty">Empty. Use ${ico('fa:layer-group')} on any row to put it here.</p>`}</div></div>`;
   const preview = () => {
     const chip = (icon, label, grp) => `<span class="ly-pv-c${grp ? ' grp' : ''}">${ico(icon)}<i>${esc(label)}</i></span>`;
-    if (tab === 'bar') return `<div class="ly-pv" aria-label="Preview">${work.bar.map((x) => (LY.isGroup(x) ? chip(x.icon, x.name, true) : chip(iconOf(x), x.startsWith('card:') ? LY.SIDE_SHORT[x.slice(5)] : ({ ac: 'AC', hp: 'HP', speed: 'Spd', init: 'Init', dc: 'DC', insp: 'Insp', sr: 'SR', lr: 'LR', battle: 'Battle', pb: 'Prof' })[x] || x, x.startsWith('card:')))).join('')}</div>`;
-    return `<div class="ly-pv col" aria-label="Preview">${work.side.map((x) => (LY.isGroup(x) ? `<span class="ly-pv-g">${ico(x.icon)} ${esc(x.name)}<small>${x.items.map((y) => esc(LY.SIDE_SHORT[y] || y)).join(' · ') || 'empty'}</small></span>` : `<span class="ly-pv-r">${ico(iconOf(x))} ${esc(LY.labelOf(x))}</span>`)).join('')}</div>`;
+    if (tab === 'bar') return `<div class="ly-pv" aria-label="Preview">${work.bar.map((x) => (LY.isGroup(x) ? chip(x.icon, x.name, true) : chip(iconOf(x), x.startsWith('card:') ? LY.SIDE_SHORT[x.slice(5)] : ({ ac: 'AC', hp: 'HP', speed: 'Spd', init: 'Init', dc: 'DC', insp: 'Insp', sr: 'SR', lr: 'LR', battle: 'Battle', pb: 'Prof', attacks: 'Atk', die: 'Die' })[x] || barLabel(x), x.startsWith('card:')))).join('')}</div>`;
+    return `<div class="ly-pv col" aria-label="Preview">${work.side.map((x) => (LY.isGroup(x) ? `<span class="ly-pv-g">${ico(x.icon)} ${esc(x.name)}<small>${x.items.map((y) => esc(LY.SIDE_SHORT[y] || y)).join(' · ') || 'empty'}</small></span>` : `<span class="ly-pv-r">${ico(iconOf(x))} ${esc(barLabel(x))}</span>`)).join('')}</div>`;
   };
-  const ns = () => LY.notShown(work[tab], tab);
+  const ns = () => LY.notShown(work[tab], tab, tab === 'bar' ? (D.trackers || []).map((t) => 'tk:' + t.key) : []);
   const draw = (body) => {
     const items = work[tab];
     body.innerHTML = `<div class="ly-tabs">${[['bar', 'fa:table-cells-large', 'Numbers bar'], ['side', 'fa:table-columns', 'Stats column']].map(([k, ic, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${ico(ic)} ${l}</button>`).join('')}</div>
@@ -1505,10 +1550,10 @@ async function layoutDialog(where = 'bar') {
       <div class="ly-list" data-list="">${items.map((x, i) => (LY.isGroup(x) ? groupBlock(x, i) : leafRow(x, i, ''))).join('')}</div>
       <div class="ly-acts"><button type="button" data-newgroup>${ico('fa:plus')} New group</button>
         ${tab === 'bar' ? `<button type="button" data-quick="rest">${ico('fa:campground')} Group the rests</button>` : `<button type="button" data-quick="ss">${ico('fa:dice-d20')} Group saves and skills</button>`}</div>
-      ${(() => { const chip = (id) => `<button type="button" class="ly-chip" data-add="${esc(id)}">${ico(id.startsWith('card:') ? 'fa:thumbtack' : 'fa:plus')} ${ico(iconOf(id))} ${esc(LY.labelOf(id))}</button>`;
-        const nums = ns().filter((id) => !id.startsWith('card:')), cards = ns().filter((id) => id.startsWith('card:'));
+      ${(() => { const chip = (id) => `<button type="button" class="ly-chip" data-add="${esc(id)}">${ico(id.startsWith('card:') ? 'fa:thumbtack' : 'fa:plus')} ${ico(iconOf(id))} ${esc(barLabel(id))}</button>`;
+        const nums = ns().filter((id) => !id.startsWith('card:') && !id.startsWith('tk:')), cards = ns().filter((id) => id.startsWith('card:')), tks = ns().filter((id) => id.startsWith('tk:'));
         return tab === 'bar'
-          ? `${nums.length ? `<div class="ly-sec">Add a number or button</div><div class="ly-add">${nums.map(chip).join('')}</div>` : ''}${cards.length ? `<div class="ly-sec">Pin a Stats card to the bar <small class="muted">(it drops down when tapped)</small></div><div class="ly-add">${cards.map(chip).join('')}</div>` : ''}`
+          ? `${nums.length ? `<div class="ly-sec">Add a number or button</div><div class="ly-add">${nums.map(chip).join('')}</div>` : ''}${cards.length ? `<div class="ly-sec">Pin a Stats card to the bar <small class="muted">(it drops down when tapped)</small></div><div class="ly-add">${cards.map(chip).join('')}</div>` : ''}${tks.length ? `<div class="ly-sec">Add a tracker <small class="muted">(shows uses left; tap it to use one or get one back)</small></div><div class="ly-add">${tks.map(chip).join('')}</div>` : ''}`
           : ns().length ? `<div class="ly-sec">Hidden: tap to put back</div><div class="ly-add">${ns().map(chip).join('')}</div>` : ''; })()}
       <button type="button" class="ly-reset" data-reset>${ico('fa:rotate')} Reset ${tab === 'bar' ? 'the bar' : 'the Stats column'} to default</button>`;
   };
@@ -1980,7 +2025,8 @@ function pageRowHtml(q) {
 const topQ = () => { const q = $('#topQ'); return q && q.offsetParent ? q : null; };
 function openSearch() {
   const tq = topQ();
-  if (tq) { tq.focus(); tq.select(); if (tq.value.trim()) showTopResults(); return; }
+  // Scrolled down on a phone (the search row is out of sight): the search panel opens over the page instead of jumping back up.
+  if (tq && !document.body.classList.contains('scrolled')) { tq.focus(); tq.select(); if (tq.value.trim()) showTopResults(); return; }
   let pane = $('#searchPane');
   if (!pane) { pane = document.createElement('div'); pane.id = 'searchPane'; pane.className = 'search-pane'; document.body.appendChild(pane); }
   state.sTop = false; pane.classList.remove('from-top'); pane.style.top = '';
@@ -2191,6 +2237,16 @@ async function conditionInfo(name) {
   if (v === 'toggle') return apply(P.toggleCondition(CL(), name));
 }
 
+/** The first class's own die or count, for the numbers bar: { l: 'Bardic Die', v: 'D8', cls }. */
+function classDieFirst() {
+  const skip = /^(cantrips|prepared spells|weapon mastery|eldritch invocations|plans known|magic items|unarmored movement|favored enemy)$/i;
+  for (const k of D.classes) {
+    const cols = D.columns[k.cls] || {};
+    const pick = Object.entries(cols).find(([, v]) => /^\d*d\d+$/i.test(String(v).trim())) || Object.entries(cols).find(([h, v]) => !skip.test(h) && String(v).trim() && String(v).trim() !== '—');
+    if (pick) return { l: pick[0], v: String(pick[1]).toUpperCase(), cls: k.cls };
+  }
+  return null;
+}
 /** The class's own die or count next to Prof bonus, as the old sheet's "Bardic die D8". */
 function classDieHtml() {
   const skip = /^(cantrips|prepared spells|weapon mastery|eldritch invocations|plans known|magic items|unarmored movement|favored enemy)$/i;
@@ -3054,7 +3110,7 @@ function spellsHtml() {
     const fromItem = !slots && s.level > 0;
     return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}" data-name="${esc(fold(s.name))}"><summary>
       <button class="lv${use ? ' one' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button>
-      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell">⇄ swap</button>` : ''}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : soleClass && s.from === soleClass ? '' : esc(s.from || '')}</span></span>
+      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || '') ? ' (2024 rules: when you gain a level)' : ''}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">⇄</button>` : ''}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || 'Item')}</span>` : soleClass && s.from === soleClass ? '' : esc(s.from || '')}</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
       <span class="rng">${esc(range || '—')}${areaHtml(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
@@ -3473,7 +3529,7 @@ async function onClick(ev) {
     case 'tInfo': { const t = D.trackers.find((x) => x.key === el.dataset.key); if (!t) return; if (openSide({ kind: 'tracker', key: t.key })) return; return ask(t.label, trackerInfoHtml(t)); }
     case 'syncInfo': return syncSettingsDialog();
     case 'reloadSheet': if (unsaved() && syncOn()) await runSync(); location.reload(); return;
-    case 'sideBar': if (isWide()) return toggleColumn('stats'); lsSet('vitalsMin', !lsGet('vitalsMin', false)); return applyTopBar();
+    case 'sideBar': { if (isWide()) return toggleColumn('stats'); const go = document.createElement('button'); go.hidden = true; go.dataset.act = 'tab'; go.dataset.tab = 'stats'; document.body.appendChild(go); go.click(); go.remove(); window.scrollTo(0, 0); return; }
     case 'notesFold': { const m = !notesMin(); lsSet('notesMin', m); document.querySelectorAll('.my-notes').forEach((x) => { x.classList.toggle('min', m); x.querySelector('.mn-fold')?.setAttribute('aria-expanded', String(!m)); }); return; }
     case 'party': return setPartyOpen(!document.body.classList.contains('party-open'));
     case 'partyClose': return setPartyOpen(false);
@@ -3639,6 +3695,13 @@ async function onClick(ev) {
     case 'dockMin': document.body.classList.remove('dock-full'); lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
     case 'dockFull': { const on = !document.body.classList.contains('dock-full'); document.body.classList.toggle('dock-full', on); if (on && lsGet('dockMin', false)) lsSet('dockMin', false); return renderDock(); }
     case 'tabMore': return tabMoreDialog();
+    case 'barTk': {
+      const tr = D.trackers.find((x) => x.key === el.dataset.key); if (!tr) return;
+      const v = await ask(tr.label, `<p class="tk-big num">${tr.left} <small class="muted">of ${tr.max} left</small></p>${tr.reset ? `<p class="small muted">Comes back on a ${tr.reset === 'short' ? 'short or long' : tr.reset === 'long' ? 'long' : esc(String(tr.reset))} rest.</p>` : ''}`,
+        [{ label: 'Close', value: null }, { label: 'Get one back', value: -1 }, { label: 'Use one', value: 1, kind: 'primary' }]);
+      if (v) return apply(P.useTracker(CL(), LB(), tr.key, v));
+      return;
+    }
     case 'dockTurn': return nextTurn();
     case 'dkComp': return compQuickLook(el.dataset.id);
     case 'condSaveSet': return condSaveSet(el.dataset.name);
@@ -4276,7 +4339,7 @@ function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) =>
 async function lookReset() {
   const ok = await ask('Reset look?', '<p>Text sizes, spacing, battle box colours and position, bottom buttons (size, icons, where they go), numbers bar style, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: 'Cancel', value: null }, { label: 'Reset look', value: 'go', kind: 'primary' }]);
   if (ok !== 'go') return;
-  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabPlace', 'vtInline', 'dockColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
+  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabPlace', 'vtInline', 'vtFlow', 'dockColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
   location.reload();
 }
 async function deletePickDialog() {
@@ -4361,43 +4424,44 @@ async function openMenu(startAt = null) {
     ] },
   ];
   const byM = (m) => S.flatMap((x) => x.items).find((x) => x.m === m);
-  const quick = ['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean);
+  const quick = [...['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean), ...(C ? [{ m: 'partyOpen', icon: 'fa:people-group', label: 'Party' }] : [])];
   const row = (x) => `<button type="button" class="mn-it${x.danger ? ' danger-t' : ''}" data-m="${x.m}" ${x.dis ? 'disabled' : ''}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ''}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`;
   // Layout and look, in groups you open one at a time (the last ones open are remembered), and Reset look at the end.
   const lkOpen = lsGet('lookOpen', { text: true });
   const lk = (k, icon, title, sub, body) => `<details class="lk-g" data-lk="${k}" ${lkOpen[k] ? 'open' : ''}><summary><span class="lk-ic">${ico(icon)}</span><span class="lk-t"><b>${title}</b><small>${sub}</small></span></summary><div class="lk-b">${body}</div></details>`;
-  const sub = (t) => `<div class="lk-sub">${t}</div>`;
+  const sub = (t, d = '') => `<div class="lk-sub"><b>${t}</b>${d ? `<span>${d}</span>` : ''}</div>`;
   const lookHtml = `<div class="lk-groups">
-    ${lk('text', 'fa:text-height', 'Text and spacing', 'Overall size, size by area, room between rows', `${sub('Overall text size')}
+    ${lk('text', 'fa:text-height', 'Text and spacing', 'Overall size, size by area, room between rows', `${sub('Overall text size', 'Everything on the sheet, bigger or smaller.')}
     <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
-    ${sub('Text size by area')}
-    <p class="small muted" style="margin:0 0 6px">On top of the overall size above. Tap the size you like for each.</p>
-    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span></button>`).join('')}</span></div>`; }).join('')}</div>
-    ${sub('Spacing')}${spacingHtml()}`)}
-    ${lk('colour', 'fa:palette', 'Theme and colours', 'Dark or light, contrast, battle box colours', `${sub('Theme')}
+    ${sub('Text size by area', 'One part bigger or smaller than the rest. 100% is normal.')}
+    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small></button>`).join('')}</span></div>`; }).join('')}</div>
+    ${sub('Spacing', 'Room between rows (up and down) and between columns (side to side).')}${spacingHtml()}`)}
+    ${lk('colour', 'fa:palette', 'Theme and colours', 'Dark or light, contrast, battle box colours', `${sub('Theme', 'Dark or light, and stronger contrast if text is hard to read.')}
     <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>
-    ${sub('Battle box colours')}
+    ${sub('Battle box colours', 'The coloured edge of each section in the battle box.')}
     <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => { const v = lsGet('dockColours', {})[k] || d; return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v === d ? 'hidden' : ''} title="Back to its own colour">Reset</button></label>`; }).join('')}</div>`)}
-    ${lk('panels', 'fa:table-columns', 'Panels and boxes', 'How details open, the boxes at the top', `${sub('Details open as')}
-    <div class="seg ap-seg" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => `<button type="button" data-ap="detail:${k}" aria-pressed="${detailMode() === k}">${l}</button>`).join('')}</div>
-    ${sub('Numbers bar')}
-    <div class="seg ap-seg" id="apVtStyle">${[['under', 'Labels under the numbers'], ['inline', 'Icons beside (shorter)']].map(([k, l]) => `<button type="button" data-vtstyle="${k}" aria-pressed="${lsGet('vtInline', false) === (k === 'inline')}">${l}</button>`).join('')}</div>
-    ${sub('Boxes at the top of side panels')}
+    ${lk('panels', 'fa:table-columns', 'Panels and boxes', 'How details open, the boxes at the top', `${sub('Details open as', 'Where an item, spell or feature opens when you tap its name.')}
+    <div class="ovs-pick pv3" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => pvOpt(`data-ap="detail:${k}"`, detailMode() === k, PV.detail[k], l)).join('')}</div>
+    ${sub('Numbers bar', 'How AC, HP, Speed and the rest along the top are labelled.')}
+    <div class="ovs-pick" id="apVtStyle">${[['under', 'Labels under'], ['inline', 'Icons beside (shorter)']].map(([k, l]) => pvOpt(`data-vtstyle="${k}"`, lsGet('vtInline', false) === (k === 'inline'), PV.vt[k], l)).join('')}</div>
+    ${sub('When the numbers bar is full', 'If you have added more than fits on one line.')}
+    <div class="ovs-pick pv3" id="apVtFlow">${[['fit', 'Squeeze to fit'], ['scroll', 'Scroll sideways'], ['wrap', 'Two rows']].map(([k, l]) => pvOpt(`data-vtflow="${k}"`, lsGet('vtFlow', 'fit') === k, PV.flow[k], l)).join('')}</div>
+    ${sub('Boxes at the top of side panels', 'The style of the Casting, Range, Duration boxes in a spell or feature.')}
     <div class="ovs-pick" id="apBoxes">${[['cards', 'Boxed'], ['plain', 'Plain grid']].map(([k, l]) => `<button type="button" class="ovs-opt" data-ovstyle="${k}" aria-pressed="${lsGet('ovStyle', 'cards') === k}"><span class="ovs-mock ${k}" aria-hidden="true">${[['Casting', 'Action'], ['Range', '120 ft'], ['Duration', 'Instant'], ['Save', 'DC 18']].map(([a, b]) => `<span class="ovs-c"><i>${a}</i><b>${b}</b></span>`).join('')}</span><span class="ovs-l">${l}</span></button>`).join('')}</div>`)}
-    ${lk('battle', 'fa:khanda', 'Battle box', 'When a side panel opens', `${sub('When a side panel opens')}
-    <div class="seg ap-seg" id="apNudge">${[['1', 'Move it aside'], ['0', 'Leave it where it is']].map(([k, l]) => `<button type="button" data-docknudge="${k}" aria-pressed="${lsGet('dockNudge', true) === (k === '1')}">${l}</button>`).join('')}</div>`)}
-    ${lk('bottom', 'fa:table-cells-large', 'Bottom buttons', 'Size and icons', `${sub('Size')}
-    <div class="seg ap-seg" id="apTabs">${[['normal', 'Normal'], ['small', 'Smaller'], ['icons', 'Icons only']].map(([k, l]) => `<button type="button" data-tabsize="${k}" aria-pressed="${lsGet('tabSize', 'normal') === k}">${l}</button>`).join('')}</div>
-    ${sub('On the bar, in More, or hidden')}
+    ${lk('battle', 'fa:khanda', 'Battle box', 'When a side panel opens', `${sub('When a side panel opens', 'While a battle is on, and you open a spell or item beside it.')}
+    <div class="ovs-pick" id="apNudge">${[['1', 'Move it aside'], ['0', 'Leave it where it is']].map(([k, l]) => pvOpt(`data-docknudge="${k}"`, lsGet('dockNudge', true) === (k === '1'), PV.nudge[k], l)).join('')}</div>`)}
+    ${lk('bottom', 'fa:table-cells-large', 'Bottom buttons', 'Size and icons', `${sub('Size', 'How big the buttons along the bottom are.')}
+    <div class="ovs-pick pv3" id="apTabs">${[['normal', 'Normal'], ['small', 'Smaller'], ['icons', 'Icons only']].map(([k, l]) => pvOpt(`data-tabsize="${k}"`, lsGet('tabSize', 'normal') === k, PV.tabs[k], l)).join('')}</div>
+    ${sub('On the bar, in More, or hidden', 'Choose for each device. More gathers buttons into one.')}
     <div class="seg ap-seg" id="apTabDev">${TAB_DEVICES.map(([k, l]) => `<button type="button" data-tabdev="${k}" aria-pressed="${k === tabDevice()}">${l}${k === tabDevice() ? ' (now)' : ''}</button>`).join('')}</div>
     <div id="apTabPlace">${tabPlaceRows(tabDevice())}</div>
-    ${sub('Icons')}
-    <p class="small muted" style="margin:0 0 4px">Tap a button to choose its icon:</p>
+    ${sub('Icons', 'Tap a button below, then pick its icon.')}
+
     <div class="ti-pv" id="apTabIcons">${[...TABS.map(([k, l]) => [k, l]), ['party', 'Party']].map(([k, l]) => `<button type="button" class="ti-b" data-tabicon="${k}"><span class="ti-i">${ico(tabIcon(k) || 'fa:list')}</span><i>${esc(l)}</i></button>`).join('')}</div>
     <div id="apTabGal"></div>`)}
-    ${lk('roll', 'fa:dice-d20', 'Rolling and messages', 'Tap to roll, which pop-ups show', `${sub('Rolling')}
+    ${lk('roll', 'fa:dice-d20', 'Rolling and messages', 'Tap to roll, which pop-ups show', `${sub('Rolling', 'What happens when you tap a number.')}
     <label class="tk-opt" id="apTapRoll"><input type="checkbox" data-taproll ${tapRoll() ? 'checked' : ''}><span><b>Tap a number to roll it</b><small class="muted">To hit, damage, saves, skills and checks. Off: they're just numbers, with no highlight, for rolling real dice.</small></span></label>
-    ${sub('Pop-up messages')}
+    ${sub('Pop-up messages', 'Which short messages appear at the bottom. Item added is always shown.')}
     <div id="apToasts">${TOAST_KINDS.map(([k, l, h]) => `<label class="tk-opt"><input type="checkbox" data-toastk="${k}" ${toastWant()[k] ? 'checked' : ''}><span><b>${l}</b><small class="muted">${h}</small></span></label>`).join('')}</div>`)}
     <div class="lk-reset"><button type="button" class="sm" data-lookreset>${ico('fa:rotate')} Reset look</button><small class="muted">Sizes, spacing, colours, icons and layout back to how they came. Keeps your theme, rolling and pop-up choices.</small></div>
     </div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`;
@@ -4442,6 +4506,8 @@ async function openMenu(startAt = null) {
         if (v !== 'bar' && left < 2) return toast('Keep at least two buttons on the bar', 'warn');
         setTabPlace(dev, k, v); body.querySelector('#apTabPlace').innerHTML = tabPlaceRows(dev); if (state.char) renderTabs(); return;
       }
+      const vf = ev.target.closest('[data-vtflow]');
+      if (vf) { lsSet('vtFlow', vf.dataset.vtflow); body.querySelectorAll('[data-vtflow]').forEach((b) => b.setAttribute('aria-pressed', String(b === vf))); applyVtFlow(); return; }
       const vs = ev.target.closest('[data-vtstyle]');
       if (vs) { lsSet('vtInline', vs.dataset.vtstyle === 'inline'); body.querySelectorAll('[data-vtstyle]').forEach((b) => b.setAttribute('aria-pressed', String(b === vs))); document.body.classList.toggle('vt-inline', lsGet('vtInline', false)); return; }
       const lr = ev.target.closest('[data-lookreset]');
@@ -7512,6 +7578,8 @@ async function boot() {
   document.addEventListener('change', (e) => { if (e.target.matches?.('[data-pf]')) { const f = e.target.files[0]; e.target.value = ''; setPortraitFrom(f); } });
   setupToTop();
   setupDockDrag();
+  { const onScroll = () => { const sr = $('#searchRow'), hd = $('header.top'); if (!sr || !hd) return; document.body.classList.toggle('scrolled', sr.offsetHeight > 0 && sr.getBoundingClientRect().bottom <= hd.getBoundingClientRect().bottom + 1); };
+    addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onScroll); }
   { let dev = tabDevice(); addEventListener('resize', () => { const d = tabDevice(); if (d !== dev) { dev = d; if (state.char) renderTabs(); } }); }
   document.addEventListener('pointerdown', onOutside, true);
   document.addEventListener('pointerdown', onSplitDown);

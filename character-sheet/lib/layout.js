@@ -6,7 +6,7 @@
 
 export const BAR_ITEMS = {
   ac: 'AC', hp: 'HP', speed: 'Speed', init: 'Initiative', dc: 'Spell save DC', insp: 'Heroic Inspiration',
-  sr: 'Short rest', lr: 'Long rest', battle: 'Battle', pb: 'Proficiency bonus',
+  sr: 'Short rest', lr: 'Long rest', battle: 'Battle', pb: 'Proficiency bonus', attacks: 'Attacks per action', die: 'Class die or points',
 };
 export const SIDE_ITEMS = {
   death: 'Death saves', quick: 'Quick stats', defences: 'Defences', spirits: 'Harmonic Spirits', slots: 'Spell slots',
@@ -16,7 +16,7 @@ export const SIDE_ITEMS = {
 export const SIDE_SHORT = { death: 'Death', quick: 'Quick', defences: 'Defend', spirits: 'Spirits', slots: 'Slots', abil: 'Abil.', saves: 'Saves', skills: 'Skills', passives: 'Passive', log: 'Log', other: 'Senses' };
 export const SIDE_ICONS = { death: 'fa:skull', quick: 'fa:gauge', defences: 'fa:shield-halved', spirits: 'fa:wind', slots: 'fa:wand-magic-sparkles', abil: 'fa:dumbbell', saves: 'fa:dice-d20', skills: 'fa:bullseye', passives: 'fa:eye', log: 'fa:scroll', other: 'fa:language' };
 /** Icons for the numbers bar's own items, shown in Customise layout. */
-export const BAR_ICONS = { ac: 'fa:shield', hp: 'fa:heart', speed: 'fa:person-running', init: 'fa:bolt', dc: 'fa:hat-wizard', insp: 'fa:star', sr: 'fa:hourglass-half', lr: 'fa:moon', battle: 'fa:khanda', pb: 'fa:arrow-trend-up' };
+export const BAR_ICONS = { ac: 'fa:shield', hp: 'fa:heart', speed: 'fa:person-running', init: 'fa:bolt', dc: 'fa:hat-wizard', insp: 'fa:star', sr: 'fa:hourglass-half', lr: 'fa:moon', battle: 'fa:khanda', pb: 'fa:arrow-trend-up', attacks: 'fa:hand-fist', die: 'fa:dice-d6' };
 
 export const DEFAULT_BAR = ['ac', 'hp', 'speed', 'init', 'dc', 'insp', 'sr', 'lr', 'battle'];
 export const DEFAULT_SIDE = Object.keys(SIDE_ITEMS);
@@ -37,7 +37,7 @@ const isGroup = (x) => x && typeof x === 'object' && Array.isArray(x.items);
 export function knownId(where, id) {
   if (typeof id !== 'string') return false;
   if (where === 'side') return id in SIDE_ITEMS;
-  return id in BAR_ITEMS || (id.startsWith('card:') && id.slice(5) in SIDE_ITEMS);
+  return id in BAR_ITEMS || (id.startsWith('card:') && id.slice(5) in SIDE_ITEMS) || /^tk:\S+$/.test(id);
 }
 const allIds = (where) => (where === 'side' ? Object.keys(SIDE_ITEMS) : Object.keys(BAR_ITEMS));
 const defaults = (where) => (where === 'side' ? DEFAULT_SIDE : DEFAULT_BAR);
@@ -76,9 +76,10 @@ export function resetLayout(c, where) {
 }
 
 /** What could be added here that isn't shown now. In the bar, that includes pinning any Stats column card. */
-export function notShown(items, where) {
+export function notShown(items, where, extra = []) {
   const on = new Set(leaves(items));
   const out = allIds(where).filter((id) => !on.has(id));
+  if (where === 'bar') for (const id of extra) if (!on.has(id)) out.push(id);   // the character's trackers ('tk:<key>')
   if (where === 'bar') for (const id of Object.keys(SIDE_ITEMS)) if (!on.has('card:' + id)) out.push('card:' + id);
   return out;
 }

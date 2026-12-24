@@ -2627,3 +2627,79 @@ body.dock-full #battleDock > * { flex: none; }
 /* Icons beside, on a narrow phone with every number shown: the row scrolls sideways rather than squashing numbers (hide some in Top bar: choose what shows). */
 body.vt-inline #vitals { overflow-x: auto; scrollbar-width: none; }
 body.vt-inline #vitals::-webkit-scrollbar { display: none; }
+
+/* v112 */
+/* Phone: the name row and numbers stay pinned while you scroll; the search row scrolls away, and a 🔍 button appears. */
+@media (max-width: 700px) {
+  header.top { position: sticky; top: 0; z-index: 12; }
+  .search-row { position: static; }
+  body.scrolled .tb-search-btn { display: inline-flex; }
+}
+/* Menu on a phone: the whole screen, whatever the overall text size. */
+@media (max-width: 700px) {
+  .dlg.dlg-menu { width: var(--zw, 100vw) !important; max-width: var(--zw, 100vw) !important; height: var(--zh, 100dvh) !important; max-height: var(--zh, 100dvh) !important; left: 0; top: 0; right: auto; bottom: auto; position: fixed; }
+  .dlg.dlg-menu .dlg-inner { height: var(--zh, 100dvh); max-height: var(--zh, 100dvh); }
+}
+/* Search: the text you type stays at 16px (iPhone zooms in below that), the hint text matches the page. */
+.top-search input::placeholder, .mn-q::placeholder, #aiQ::placeholder { font-size: 14px; }
+@media (max-width: 700px) { .top-search { min-height: 38px; } }
+/* Numbers bar: trackers, attacks, class die */
+.vc.tk > i, .vc.die > i { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.vc.tk.out b { color: var(--muted); }
+.tk-big { font-size: 34px; font-weight: 700; margin: 0; } .tk-big small { font-size: 14px; font-weight: 500; }
+/* When the bar is full: scroll sideways, or two rows */
+body.vt-scroll #vitals { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+body.vt-scroll #vitals::-webkit-scrollbar { display: none; }
+body.vt-scroll #vitals > .vc { flex: 0 0 auto; min-width: 52px; max-width: none; }
+body.vt-wrap #vitals { flex-wrap: wrap; row-gap: 4px; }
+body.vt-wrap #vitals > * { flex: 1 0 calc(100% / var(--vhalf, 5) - 4px); max-width: none; }
+/* Spells on a phone, like Actions: name on top; then speed, range, to hit or save, and damage side by side. */
+@media (max-width: 600px) {
+  .spr > summary { grid-template-columns: 48px auto auto auto minmax(0, 1fr); grid-template-areas: "lv nm nm nm nm" "lv eco rng hdc eff"; }
+  .spr > summary > .hdc { justify-self: start; }
+  .spr > summary > .eff { justify-self: start; justify-content: flex-start; }
+  .spr > summary > .eco:empty { display: block; width: 0; }
+  .sp-sw { padding: 0 6px; min-width: 26px; }
+}
+/* Layout and look: each setting with a clear title and what it changes. */
+.lk-sub { margin: 16px 0 8px; text-transform: none; letter-spacing: 0; display: grid; gap: 2px; }
+.lk-sub b { font-size: 14.5px; font-weight: 700; color: var(--text); }
+.lk-sub span { font-size: 12.5px; font-weight: 400; color: var(--muted); line-height: 1.35; }
+.lk-b > .lk-sub:first-child { margin-top: 6px; }
+.lk-b .lk-sub + * { margin-top: 0; }
+.lk-b > .lk-sub:not(:first-child) { padding-top: 12px; border-top: 1px solid var(--border); }
+.as-b { flex-direction: column; gap: 1px; line-height: 1.1; }
+.as-b small { font-size: 9.5px; color: var(--muted); font-weight: 500; }
+.as-b[aria-pressed="true"] small { color: var(--accent); }
+/* Layout and look: little pictures of each choice */
+.ovs-pick.pv3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pv-opt { padding: 8px; gap: 6px; }
+.pv-opt .ovs-l { font-size: 12.5px; line-height: 1.25; }
+.pv-mock { display: block; }
+.pv-scr { position: relative; display: flex; flex-direction: column; gap: 4px; height: 58px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); overflow: hidden; }
+.pv-r { display: block; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 35%, transparent); flex: none; }
+.pv-r.hi { background: var(--accent); }
+.pv-pan { display: flex; flex-direction: column; gap: 4px; padding: 5px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); }
+.pv-pan b { display: block; height: 6px; width: 60%; border-radius: 3px; background: var(--accent); }
+.pv-pan.full { position: absolute; inset: 8px 6px 6px; }
+.pv-pan.inl { margin: 0 0 0 8px; }
+.pv-split { flex-direction: row; }
+.pv-col { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pv-pan.side { flex: 0 0 42%; }
+.pv-box { display: grid; place-items: center; height: 22px; border-radius: 5px; background: var(--danger-dim, rgba(240,112,112,.18)); border: 1px solid var(--danger); color: var(--danger); }
+.pv-box .ico { width: 10px; height: 10px; }
+.pv-box.over { position: absolute; left: 30%; right: 10%; top: 18px; }
+.pv-bar { display: flex; gap: 3px; padding: 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); min-height: 36px; align-items: stretch; overflow: hidden; position: relative; }
+.pv-c { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel-2); min-width: 0; }
+.pv-c b { font-size: 11px; } .pv-c i { font-style: normal; font-size: 7px; color: var(--muted); letter-spacing: .05em; }
+.pv-c.row { flex-direction: row; gap: 3px; } .pv-c.row .ico { width: 8px; height: 8px; color: var(--muted); }
+.pv-c.sq { min-height: 22px; }
+.pv-bar.tight { gap: 2px; } .pv-bar.tight .pv-c { flex: 1 1 0; }
+.pv-bar.fade .pv-c.wide { flex: 0 0 26%; }
+.pv-bar.fade em { position: absolute; right: 0; top: 0; bottom: 0; width: 26px; display: grid; place-items: center; font-style: normal; color: var(--accent); background: linear-gradient(90deg, transparent, var(--panel) 60%); }
+.pv-bar.wrap { flex-wrap: wrap; } .pv-bar.wrap .pv-c { flex: 1 0 calc(20% - 3px); min-height: 13px; }
+.pv-tabs { display: flex; justify-content: space-around; padding: 6px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); min-height: 36px; align-items: center; }
+.pv-t { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--muted); }
+.pv-t .ico { width: 12px; height: 12px; } .pv-t i { display: block; width: 14px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.pv-tabs.sm .pv-t .ico { width: 9px; height: 9px; } .pv-tabs.sm .pv-t i { width: 10px; height: 2px; }
+.pv-tabs.ic .pv-t .ico { width: 13px; height: 13px; }

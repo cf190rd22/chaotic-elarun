@@ -2470,3 +2470,25 @@ body[data-dock-zone="bottom"]::before { bottom: calc(var(--tabs-h, 50px) + 8px);
 .battle-dock.at-top { overflow: auto; }
 .battle-dock .dk-oa { display: block; }
 .battle-dock .oa-g, .battle-dock .oa-g .dk-pin { width: 100%; box-sizing: border-box; }
+
+/* v105: each part of the battle box is its own card, with a colour, an icon and a title, so they're easy to tell apart. */
+.battle-dock .dk-card { --sc: var(--muted); display: block; border: 1px solid color-mix(in srgb, var(--sc) 30%, var(--border)); border-left: 3px solid var(--sc); background: color-mix(in srgb, var(--sc) 6%, transparent); border-radius: 10px; padding: 7px 10px 8px; margin-top: 8px; }
+.battle-dock .dk-card .dk-sec { display: block; margin: 0; padding: 0; border: 0; }
+.battle-dock .dk-title { display: flex; align-items: center; gap: 7px; margin: 0 0 6px; font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--sc); }
+.battle-dock .dk-title .ico { width: 14px; height: 14px; flex: none; }
+.battle-dock .dk-title.dk-lrow .sm { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.battle-dock .dk-turn { --sc: #94a3b8; }
+.battle-dock .dk-remblk { --sc: #f59e0b; }
+.battle-dock .dk-pins { --sc: #60a5fa; }
+.battle-dock .dk-oa { --sc: #f472b6; }
+.battle-dock .dk-modes { --sc: #2dd4bf; }
+.battle-dock .dk-mst { --sc: #a3a3a3; }
+.battle-dock .dk-sbs { --sc: #4ade80; }
+.battle-dock .dk-remblk .dk-rems .dk-l { font-size: 10.5px; color: var(--muted); margin-top: 6px; }
+.battle-dock .dk-remblk .dk-remadd { margin: 0; }
+.battle-dock .dk-turn .dk-ticks { margin: 0; }
+.battle-dock .dk-oa .oa-g:first-of-type { border-top: 0; padding-top: 0; }
+.battle-dock .dk-modes, .battle-dock .dk-mst, .battle-dock .dk-sbs { display: block; }
+.battle-dock .dk-modes .dk-mode, .battle-dock .dk-sbs .cchip, .battle-dock .dk-mst .dk-mw { margin: 0 4px 4px 0; }
+.battle-dock.nudged { transition: left .18s ease; }
+.oa-h .oa-b { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--text); font-weight: 600; }

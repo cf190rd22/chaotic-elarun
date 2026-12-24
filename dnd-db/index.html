@@ -1507,7 +1507,7 @@ body.asg-on #detail { padding-top: 0 !important; }
 .fh-badge { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; font-size: 12.5px; font-weight: 650; }
 .fh-badge .fh-ring b { font-size: 9.5px; }
 .fh-box, .ck-fight { margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); }
-.fh-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; } .fh-h > span:last-child { display: flex; flex-direction: column; } .fh-h b { font-size: 15px; } .fh-h .fh-ring b { font-size: 13px; }
+.fh-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; } .fh-h > span:not(.fh-ring) { display: flex; flex-direction: column; } .fh-h b { font-size: 15px; } .fh-h .fh-ring b { font-size: 13px; }
 .fh-list { display: flex; flex-direction: column; gap: 6px; }
 .fh-row { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 10%, var(--panel)); }
 .fh-row.ok { background: var(--hover); }
@@ -1515,6 +1515,16 @@ body.asg-on #detail { padding-top: 0 !important; }
 .fh-l { display: flex; justify-content: space-between; gap: 8px; } .fh-pts { font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
 .fh-v { color: var(--text); } .fh-fix { color: var(--muted); font-size: 12.5px; }
 .ck-fight.empty { display: flex; align-items: center; gap: 10px; } .ck-fight.empty > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; font-size: 13.5px; } .ck-fight.empty > span:first-child { font-size: 20px; }
+.ck-fhwrap { margin: 0 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.ck-fhbar { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; text-align: left; min-height: 0; background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); color: var(--text); }
+.ck-fhbar.bad { background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
+.ck-fhb { flex: 1; display: flex; flex-direction: column; font-size: 13.5px; } .ck-fhb b { font-size: 15px; }
+.ck-fhi { font-size: 22px; } .ck-fhchev { color: var(--muted); }
+.ck-fhbar .fh-ring b { font-size: 13px; }
+.tr-fhbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: 30px; padding: 0 10px 0 5px; border-radius: 15px; font-size: 13px; font-weight: 600; }
+.tr-fhbtn .fh-ring b { font-size: 8.5px; }
+.tr-fhbtn.bad { background: color-mix(in srgb, var(--warn) 12%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
+.tr-fhbox { margin: 8px 12px 0; }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
 @media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
 .dp-list { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
@@ -7508,7 +7518,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-24.11'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-24.12'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -8220,7 +8230,7 @@ const Roller = {
     const { r, levels } = this.rated();
     const cls = r ? { Low: 'low', Moderate: 'mod', High: 'high', 'Above High': 'over' }[r.r24] : '';
     const fh = FightHealth.compute();
-    return `<button class="tr-diffstrip" data-tr="diff" aria-expanded="${open}" title="Encounter difficulty (Mike Shea’s calculator) and fight health"><span class="tr-ds-h">${fh ? `<span class="fh-badge ${fh.lv}" title="Fight health: ${fh.score}/100">${FightHealth.ring(fh.score, fh.lv, 26)}<span>${fh.word}</span></span>` : ''}<b>Difficulty</b>${r ? ` <span class="rr-badge ${cls}">${r.r24}</span><span class="hint">${r.n} monster${r.n === 1 ? '' : 's'} · ${r.xp.toLocaleString('en-GB')} XP · party of ${levels.length}, level ${r.avg}</span>` : ' <span class="hint">add monsters to rate the fight</span>'}<span class="tr-ds-chev">${open ? '▾' : '▸'}</span></span>${r ? this.barHtml(r) : ''}</button>`;
+    return `<button class="tr-diffstrip" data-tr="diff" aria-expanded="${open}" title="Encounter difficulty (Mike Shea’s calculator) and fight health"><span class="tr-ds-h">${fh ? `<span class="fh-badge ${fh.lv}" title="Fight health: ${fh.score}/100 - tap for the breakdown">${FightHealth.ring(fh.score, fh.lv, 26)}<span>Health ${fh.word}</span></span>` : ''}<b>Difficulty</b>${r ? ` <span class="rr-badge ${cls}">${r.r24}</span><span class="hint">${r.n} monster${r.n === 1 ? '' : 's'} · ${r.xp.toLocaleString('en-GB')} XP · party of ${levels.length}, level ${r.avg}</span>` : ' <span class="hint">add monsters to rate the fight and score its health</span>'}<span class="tr-ds-chev">${open ? '▾' : '▸'}</span></span>${r ? this.barHtml(r) : ''}</button>`;
   },
   barHtml(r) {
     const cls = { Low: 'low', Moderate: 'mod', High: 'high', 'Above High': 'over' }[r.r24];
@@ -8238,7 +8248,7 @@ const Roller = {
       + '<button class="linkish" data-rr="genadd" title="Monsters you have no stat block for">+ monsters by CR (no stat block)</button></div>';
     const fh = FightHealth.compute();
     const fhHtml = fh ? `<div class="fh-box"><div class="fh-h">${FightHealth.ring(fh.score, fh.lv, 44)}<span><b>Fight health: ${fh.word}</b><span class="hint">${fh.score}/100 - turns, difficulty, roles and your Forge plan</span></span></div>${FightHealth.listHtml(fh, 'data-tr')}</div>` : '';
-    return `<div class="rr-diff">${fhHtml}${this.balHtml()}${genHtml}<div class="rr-diff-out">${this.assessHtml()}</div></div>`;
+    return `<div class="rr-diff">${Tracker.fhOpen ? '' : fhHtml}${this.balHtml()}${genHtml}<div class="rr-diff-out">${this.assessHtml()}</div></div>`;
   },
   assessHtml() {
     const { levels, r } = this.rated();
@@ -9814,12 +9824,14 @@ const Tracker = {
       + (inFight ? `<span class="rr-seg"><button data-tr="prev" title="Previous turn (P or ,)">◀ Prev</button><button data-tr="next" class="on" title="Next turn (N or .)">Next ▶</button></span><button class="tr-end" data-tr="endfight" title="Stop the timer and see the round times">■ End combat</button>`
         : this.st.endedAt ? '<span class="tr-over">Combat over</span><button class="tr-start" data-tr="startfight" title="Start a new round 1 with the same monsters (the timer restarts)">▶ Start again</button>'
         : `<button class="tr-start primary" data-tr="startfight" title="Start the first turn and the timer"${this.st.list.some((c) => this.live(c)) ? '' : ' disabled'}>▶ Start combat</button>`)
+      + (() => { const fh = FightHealth.compute(); return fh ? `<button class="tr-fhbtn ${fh.lv}${this.fhOpen ? ' on' : ''}" data-tr="fh" aria-expanded="${!!this.fhOpen}" title="Fight health: ${fh.score}/100 - tap for the breakdown">${FightHealth.ring(fh.score, fh.lv, 22)}Health: ${fh.word}</button>` : ''; })()
       + `<button class="tr-assbtn${this.st.ass ? ' on' : ''}" data-tr="ass" title="The assholery playbook: moves that make players change their plans" aria-pressed="${!!this.st.ass}">😈 Assholery</button>`
       + `<button class="tr-setup${setup ? ' on' : ''}" data-tr="setup" aria-expanded="${setup}">${setup ? 'Hide setup' : 'Setup'}</button>`
       + '<button class="tr-new" data-tr="reset" title="Clear the monsters and start a new fight (your party stays)">↺ New fight</button>'
       + `<button class="tr-tuck" data-tr="tuck" title="Tuck Combat into a slim strip and look several things up side by side">⇤ Tuck away</button>`
       + Tools.pinHtml('data-tr="pin"') + `<button class="rr-x tr-close" data-tr="close" title="Close Combat (Shift+I)" aria-label="Close Combat">×</button></div>`
       + (battle ? Remind.html(this.st.list.find((c) => c.cid === this.st.turn)) : `<div class="tr-diffwrap">${Roller.diffStrip(!!this.diffOpen)}</div>`)
+      + (() => { const fh = this.fhOpen && FightHealth.compute(); return fh ? `<div class="fh-box tr-fhbox"><div class="fh-h">${FightHealth.ring(fh.score, fh.lv, 44)}<span><b>Fight health: ${fh.word}</b><span class="hint">${fh.score}/100 - turns, difficulty, roles and your Forge plan</span></span><button class="tr-assx" data-tr="fh" aria-label="Close" style="margin-left:auto">×</button></div>${FightHealth.listHtml(fh, 'data-tr')}</div>` : ''; })()
       + Outnumbered.combatHtml()
       + AssholeBar.html(battle ? this.st.list.find((c) => c.cid === this.st.turn) : null)
       + '<div class="rr-scroll">'
@@ -9928,6 +9940,7 @@ const Tracker = {
     if (a === 'assroll') { AssholeBar.reroll(); this.render(); return; }
     if (a === 'assguide') { AsGuide.open(); return; }
     if (a === 'asspick') { AssholeBar.pick = AssholeBar.pool().find((m) => m.t === t.dataset.k) || AssholeBar.pick; this.render(); return; }
+    if (a === 'fh') { this.fhOpen = !this.fhOpen; this.render(); return; }
     if (a === 'fhforge') { Forge.open(); return; }
     if (a === 'numsok') { this.st.numsOk = t.dataset.sig; this.save(); this.render(); return; }
     if (a === 'numsguide') { AsGuide.st.sit = 'outnum'; AsGuide.save(); AsGuide.open(); return; }
@@ -11209,6 +11222,13 @@ const Forge = {
   combatNums() { try { const n = Outnumbered.combat(); return n.foes ? n : null; } catch { return null; } },
   partySize() { const m = this.st.mode, c = this.combatNums(); return this.val(`${m}-party-size`) ?? (c && c.pcs) ?? (Roller.st.party.length || undefined); },
   foeTurns() { const m = this.st.mode, c = this.combatNums(); return this.val(`${m}-foe-turns`) ?? (c ? c.turns : undefined); },
+  /** Always-visible Fight health bar at the top of the Forge. Tap to see the breakdown. */
+  fhBarHtml() {
+    const fh = FightHealth.compute();
+    if (!fh) return `<div class="ck-fhbar empty"><span class="ck-fhi">⚔️</span><span class="ck-fhb"><b>Fight health</b><span class="hint">Add your monsters (and party) in Combat and this scores the fight.</span></span><button type="button" class="ck-pill" data-ck="combat">Open Combat</button></div>`;
+    const weak = fh.parts.filter((x) => !x.ok).sort((a, b) => (b.max - b.pts) - (a.max - a.pts))[0];
+    return `<button type="button" class="ck-fhbar ${fh.lv}" data-ck="fhopen" aria-expanded="${!!this.fhOpen}">${FightHealth.ring(fh.score, fh.lv, 40)}<span class="ck-fhb"><b>Fight health: ${fh.word}</b><span class="hint">${fh.score}/100 from Combat${weak ? ` · weakest: ${esc(weak.label.charAt(0).toLowerCase() + weak.label.slice(1))}` : ''}</span></span><span class="ck-fhchev">${this.fhOpen ? '▾' : '▸'}</span></button>${this.fhOpen ? FightHealth.listHtml(fh, 'data-ck') : ''}`;
+  },
   fightHtml() {
     const fh = FightHealth.compute();
     if (!fh) return `<div class="ck-fight empty"><span>⚔️</span><span><b>Fight health</b><span class="hint">Add the monsters in Combat and I'll score the fight: turns vs PCs, difficulty, roles and this plan.</span></span><button type="button" class="ck-pill" data-ck="combat">Open Combat</button></div>`;
@@ -11627,6 +11647,7 @@ const Forge = {
           ${Q ? '' : '<button class="ck-pill" data-ck="nextempty" title="Open the next section with something left to do">Next empty</button>'}
         </div>
       </div>
+      <div class="ck-fhwrap">${this.fhBarHtml()}</div>
       ${Q ? this.quickHtml() : `<details class="ck-info ck-intro"><summary>📖 About ${L ? 'Lean' : 'Girthy'} encounters</summary><div class="ck-infob">${CL_SCHEMA[this.st.mode].intro}</div></details>
       <div class="ck-secs">${this.secs.map((s, si) => this.secHtml(s, si)).join('')}</div>`}
       <div class="ck-end"><button class="ck-pill primary" data-ck="save">${this.st.savedId && App.entries.has(this.st.savedId) ? 'Update saved encounter' : 'Save to library'}</button><button class="ck-pill" data-ck="copy">Copy</button><button class="ck-pill" data-ck="print">Print</button><button data-ck="new" class="ck-pill">New encounter</button></div>
@@ -11694,6 +11715,7 @@ const Forge = {
       if (a === 'sheet') return this.openSheet();
       if (a === 'guide') return AsGuide.open();
       if (a === 'numsguide') { AsGuide.st.sit = 'outnum'; AsGuide.save(); return AsGuide.open(); }
+      if (a === 'fhopen') { this.fhOpen = !this.fhOpen; const w = $('#detail .ck-fhwrap'); if (w) w.innerHTML = this.fhBarHtml(); return; }
       if (a === 'combat') { this.closeSheet?.(); return Tools.show('tracker'); }
       if (a === 'qopen') {
         this.st.qopen = this.st.qopen || {}; this.st.qopen[this.st.mode] = +b.dataset.q; this.save(); this.render();

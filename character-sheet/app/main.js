@@ -665,7 +665,7 @@ function battleDockHtml() {
     const rs = rowsNow.filter((r) => r.group === g && !r.hidden).sort((a, b) => rank(a) - rank(b)), MAX = 6;
     return rs.length ? `<div class="yt-g${t[tk] ? ' used' : ''}"><div class="yt-h"><b>${l}</b><button type="button" class="tt${t[tk] ? ' used' : ''}" data-act="turnTick" data-k="${tk}" aria-pressed="${!!t[tk]}">${t[tk] ? '✓ Used' : 'Mark used'}</button></div>${rs.slice(0, MAX).map(ytRow).join('')}${rs.length > MAX ? `<button type="button" class="linkish yt-more" data-act="tab" data-tab="actions">+ ${rs.length - MAX} more on Actions</button>` : ''}</div>` : '';
   }).join('');
-  const yt = ytGroups ? `<details class="dk-sec dk-yt" ${ytOpen ? 'open' : ''}><summary class="dk-l" data-act="dockYT">Your turn: what you can do</summary>${ytGroups}</details>` : '';
+  const yt = ytGroups ? `<details class="dk-sec dk-yt" ${ytOpen ? 'open' : ''}><summary class="dk-l" data-act="dockYT">Your turn: what you can do</summary><div class="yt-body">${ytGroups}</div></details>` : '';
   return `${head}${remBox}${rems}<div class="dk-ticks">${ticks}</div>
     ${yt}
     ${pinRow}
@@ -725,11 +725,18 @@ function setupToTop() {
   const btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'to-top'; btn.hidden = true; btn.textContent = '↑'; btn.setAttribute('aria-label', 'Back to the top');
   document.body.appendChild(btn);
-  let target = null;
-  const place = () => {
+  let target = null, lastSt = 0, idle = null, hover = false;
+  btn.addEventListener('pointerenter', () => { hover = true; clearTimeout(idle); });
+  btn.addEventListener('pointerleave', () => { hover = false; idle = setTimeout(() => { btn.hidden = true; }, 2500); });
+  // Only while scrolling back up (that's when you want the top), and gone again after a moment, so it doesn't sit
+  // over the rows while you read or scroll down.
+  const place = (ev) => {
     if (!target) { btn.hidden = true; return; }
     const win = target === window, st = win ? window.scrollY : target.scrollTop;
-    if (st < 400) { btn.hidden = true; return; }
+    const up = st < lastSt - 2, down = st > lastSt + 2; lastSt = st;
+    if (st < 400 || (ev?.type === 'scroll' && down)) { btn.hidden = true; return; }
+    if (ev?.type === 'scroll' && !up) return;
+    clearTimeout(idle); idle = setTimeout(() => { if (!hover) btn.hidden = true; }, 2500);
     const r = win ? { left: 0, bottom: innerHeight } : target.getBoundingClientRect();
     const dock = $('#battleDock'), dt = dock ? dock.getBoundingClientRect().top : innerHeight;
     const floor = Math.min(r.bottom, innerHeight - (window.innerWidth < 900 || win ? 62 : 0), dt);
@@ -740,9 +747,10 @@ function setupToTop() {
   document.addEventListener('scroll', (e) => {
     const t = e.target === document || e.target === document.documentElement ? window : e.target;
     if (t !== window && !(t.matches && t.matches('.main > .col'))) return;
-    target = t; place();
+    if (t !== target) lastSt = t === window ? window.scrollY : t.scrollTop;
+    target = t; place(e);
   }, { capture: true, passive: true });
-  window.addEventListener('resize', place);
+  window.addEventListener('resize', () => { if (!btn.hidden) place(); });
   btn.addEventListener('click', () => { const t = target; btn.hidden = true; if (t) (t === window ? window : t).scrollTo({ top: 0, behavior: 'smooth' }); });
 }
 /** The battle bar's quick look at a companion, familiar or summon: when it acts (2024 rules, by kind), then its stat block. */

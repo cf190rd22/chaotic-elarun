@@ -2413,3 +2413,7 @@ body.no-tap-roll .roll-ic { display: none; }
 .yt-r .dk-trn { flex: 1 1 140px; text-align: left; }
 .yt-eff { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .yt-h .tt.used { text-decoration: none; opacity: .7; }
+
+/* v102: Your turn scrolls inside the battle box, so the box never covers most of the sheet on a phone. */
+.yt-body { max-height: min(34vh, 320px); overflow: auto; overscroll-behavior: contain; padding-right: 2px; }
+@media (max-width: 560px) { .battle-dock { max-height: 48vh; } .yt-body { max-height: 26vh; } }

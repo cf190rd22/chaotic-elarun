@@ -2314,7 +2314,7 @@ body.in-battle #toasts { top: auto; bottom: calc(62px + var(--dock-h, 60px) + 8p
 .ov-foot .ov-rem, .ov-foot .ov-btns { display: contents; }
 .ov-foot .ov-btn { margin: 0; }
 /* v99: the plain grid look for the boxes at the top of side panels (Settings: Layout and look). */
-body.ov-plain .ov-cards { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px 14px; padding: 12px 2px; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); margin: 6px 0 12px; }
+body.ov-plain .ov-cards { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 16px 14px; padding: 18px 2px; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); margin: 6px 0 12px; }
 body.ov-plain .ov-card, body.ov-plain .ov-chip { border: 0; background: none; padding: 0; border-radius: 0; }
 body.ov-plain .ov-card .k, body.ov-plain .ov-chip .k { font-weight: 700; color: var(--text); letter-spacing: .02em; }
 body.ov-plain .ov-card .v, body.ov-plain .ov-chip .v { font-weight: 400; }
@@ -2326,6 +2326,66 @@ body.ov-plain .ov-card .ov-roll { padding: 0; min-height: 0; background: none; b
 body.in-battle .undo-btn { top: auto; bottom: calc(62px + var(--dock-h, 60px) + 8px + env(safe-area-inset-bottom)); }
 body:not(.in-battle):has(#tabs:not(:empty)) #toasts { bottom: calc(var(--tabs-h, 58px) + 56px + env(safe-area-inset-bottom)); }
 body.in-battle #toasts { bottom: calc(62px + var(--dock-h, 60px) + 56px + env(safe-area-inset-bottom)); }
+
+/* v100: which pop-up messages to show. */
+#apToasts .tk-opt, #apTapRoll.tk-opt { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+#apToasts .tk-opt input, #apTapRoll input { flex: 0 0 auto; margin-top: 3px; width: 18px; height: 18px; }
+#apToasts .tk-opt span, #apTapRoll span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+#apToasts .tk-opt b, #apTapRoll b { font-weight: 600; }
+
+/* v100: a mode's rolled number: label, then the box and Roll for me on one line. A dialog's own warning by its buttons. */
+.mv-row { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; }
+.mv-row .mv-in { display: flex; gap: 8px; align-items: center; }
+.mv-row .mv-in input { width: 96px; }
+.dlg-warn { color: var(--danger); font-weight: 600; margin: 8px 0 0; }
+.dlg-warn.pulse { animation: dlgw .5s ease; }
+@keyframes dlgw { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .dlg-warn.pulse { animation: none; } }
+
+/* v100: back to the menu from a dialog opened in it. */
+.dlg-back { display: flex; align-items: center; gap: 4px; min-height: 0; padding: 4px 10px 4px 6px; margin: 0 0 8px; font-size: 13px; font-weight: 600; border-radius: 8px; background: none; color: var(--accent); border: 1px solid var(--border); }
+.dlg-back .ico { width: 12px; height: 12px; }
+#dlgTitle:has(.dlg-back) { display: flex; flex-direction: column; align-items: flex-start; }
+
+/* v100: Customise layout: say what each tab is; the bar's preview never squashed to a strip. */
+.ly-what { font-size: 13px; color: var(--muted); margin: 10px 2px 6px; line-height: 1.4; }
+.ly-what b { color: var(--text); }
+.ly-pv { flex-shrink: 0; min-height: 62px; align-items: stretch; }
+.ly-pv-c { justify-content: center; }
+
+/* v100: the box styles, as small pictures to choose from. */
+.ovs-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ovs-opt { display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding: 10px; border-radius: 12px; border: 2px solid var(--border); background: var(--bg); min-height: 0; text-align: left; }
+.ovs-opt[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+.ovs-l { font-weight: 600; font-size: 14px; }
+.ovs-opt[aria-pressed="true"] .ovs-l::before { content: '✓ '; color: var(--accent); }
+.ovs-mock { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.ovs-c { display: flex; flex-direction: column; gap: 1px; padding: 4px 6px; font-size: 10px; line-height: 1.2; min-width: 0; }
+.ovs-c i { font-style: normal; text-transform: uppercase; letter-spacing: .05em; font-size: 8px; color: var(--muted); }
+.ovs-c b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ovs-mock.cards .ovs-c { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.ovs-mock.plain { border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); padding: 6px 0; }
+.ovs-mock.plain .ovs-c { padding: 2px 0; }
+.ovs-mock.plain .ovs-c i { font-weight: 700; color: var(--text); }
+
+/* v100: tap to roll off: no highlight, no underline, no pointer; the numbers just show. */
+body.no-tap-roll :is([data-act="aHit"], [data-act="aDmg"], [data-act="spDmg"], [data-act="spellAtk"], [data-act="atkRoll"], [data-act="dmgRoll"], [data-act="check"], [data-act="save"], [data-act="skill"], [data-act="rollInit"], [data-act="cRoll"]) {
+  pointer-events: none; cursor: default; text-decoration: none !important; }
+body.no-tap-roll .ov-roll { color: inherit; }
+body.no-tap-roll button.ov-card.atk .v { color: var(--text); }
+
+/* v100: My notes folds to its header (remembered). */
+.my-notes .mn-fold { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 2px 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.my-notes .mn-car { display: inline-block; transition: transform .15s ease; }
+.my-notes.min .mn-car { transform: rotate(-90deg); }
+.my-notes.min .mn-ed, .my-notes.min .mn-tb { display: none; }
+.my-notes.min .mn-h { border-bottom: 0; }
+.my-notes .mn-has { text-transform: none; letter-spacing: 0; color: var(--accent); }
+body.no-tap-roll .roll-ic { display: none; }
+
+/* v100: Party on the tab bar beside Notes; ☰ in the header shows or hides the stats. */
+#tabs .tab-party { color: var(--muted); }
+.side-btn { font-size: 18px; }
 
 </style>
 <script>
@@ -2347,7 +2407,7 @@ body.in-battle #toasts { bottom: calc(62px + var(--dock-h, 60px) + 56px + env(sa
 <div class="party-scrim" data-act="partyClose"></div>
 <header class="top">
   <div class="top-row">
-    <button class="icon party-btn" data-act="party" aria-label="Party" title="Party">☰</button>
+    <button class="icon side-btn" data-act="sideBar" aria-label="Show or hide the stats" title="Show or hide the stats (the Stats column on a wide screen, the numbers row on a phone)">☰</button>
     <span id="pfSlot" class="pf-slot"></span>
     <button id="charBtn" class="char-btn" data-act="characters" aria-label="Switch character" title="Switch character">
       <span class="char-top"><span id="charName" class="char-name">Character Sheet</span><span id="syncDot" class="sync-dot" data-act="syncInfo" role="button" tabindex="0" hidden></span></span>
@@ -10747,7 +10807,11 @@ ${it.text || ""}`)])];
   var condName = (x) => typeof x === "string" ? x : x?.name || "";
   var paras = (t) => String(t || "").split(/\n+/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join("");
   var srcTag = (src) => src ? `<span class="srctag" title="${esc(src)}">${esc(shortSource(src))}</span>` : "";
+  var TOAST_KINDS = [["alert", "Alerts", "Reminders, saves to make, warnings and anything you need to act on"], ["roll", "Roll results", "The total of a roll you tapped"], ["info", "Confirmations", "Saved, added, switched on, in the battle box\u2026"]];
+  var toastWant = () => ({ alert: true, roll: true, info: false, ...lsGet("toastKinds", null) || {} });
+  var toastKind = (kind, msg, html) => /\b(warn|bad|rem|alert)\b/.test(kind) || html && /<button/.test(msg) ? "alert" : /\broll\b/.test(kind) ? "roll" : "info";
   function toast(msg, kind = "", ms = 3500, html = false) {
+    if (!toastWant()[toastKind(kind, msg, html)]) return;
     const el = document.createElement("div");
     el.className = "toast " + kind;
     if (html) el.innerHTML = msg;
@@ -10759,6 +10823,24 @@ ${it.text || ""}`)])];
     while (box.children.length > 3) box.firstElementChild.remove();
     el.onclick = () => el.remove();
     setTimeout(() => el.remove(), ms);
+  }
+  function dlgWarn(msg) {
+    const body = $("#dlgBody");
+    if (!body) return toast(msg, "warn", 5e3);
+    let w = $("#dlgWarn");
+    if (!w) {
+      w = document.createElement("p");
+      w.id = "dlgWarn";
+      w.className = "dlg-warn";
+      w.setAttribute("role", "alert");
+      body.appendChild(w);
+    }
+    w.textContent = msg;
+    w.classList.remove("pulse");
+    void w.offsetWidth;
+    w.classList.add("pulse");
+    const empty = body.querySelector('input[type="number"]:placeholder-shown, input[data-mv]');
+    if (empty && empty.value === "") empty.focus();
   }
   function addDialogSearch(body) {
     if (body.querySelector('input[type="search"]')) return;
@@ -10787,6 +10869,8 @@ ${it.text || ""}`)])];
   function ask(title, html, buttons = [{ label: "OK", value: true, kind: "primary" }], { onBody, onOpen, check: check2 } = {}) {
     const dlg = $("#dlg");
     $("#dlgTitle").textContent = title;
+    const back = title !== "Menu" ? state.menuBack : null;
+    state.menuBack = null;
     const body = $("#dlgBody"), fresh = body.cloneNode(false);
     body.replaceWith(fresh);
     fresh.className = "dlg-body";
@@ -10810,11 +10894,27 @@ ${it.text || ""}`)])];
         if (b.disabled) el.disabled = true;
         el.onclick = () => {
           const why = check2 && b.value ? check2(b.value) : "";
-          if (why) return toast(why, "warn", 5e3);
+          if (why) {
+            dlgWarn(why);
+            return;
+          }
           finish(b.value);
         };
         box.appendChild(el);
       });
+      if (back != null) {
+        const bb = document.createElement("button");
+        bb.type = "button";
+        bb.className = "dlg-back";
+        bb.innerHTML = `${ico("fa:chevron-left")} Menu`;
+        bb.title = "Back to the menu";
+        bb.onclick = (e) => {
+          e.preventDefault();
+          finish(null);
+          setTimeout(() => openMenu(back || null), 60);
+        };
+        $("#dlgTitle").prepend(bb);
+      }
       if (onBody) fresh.addEventListener("click", (ev) => onBody(ev, finish));
       dlg.onclose = () => {
         if (!dlg.open) finish(null);
@@ -10914,7 +11014,7 @@ ${it.text || ""}`)])];
   async function undoLast() {
     const prev = (state.undo || []).pop();
     if (!prev || !state.char || prev.id !== state.char.id) {
-      toast("Nothing to undo");
+      toast("Nothing to undo", "warn");
       const b = $("#undoBtn");
       if (b) b.hidden = true;
       return;
@@ -10943,14 +11043,14 @@ ${it.text || ""}`)])];
         if (rs.length) remindNow("Down to 0 HP", rs, 15e3);
         toast("Down to 0 HP: death saves at the start of your turns", "bad", 6e3);
       } else if (e.type === "deathSave") toast(e.result === "pass" ? "Death save: success" : `Death save: ${e.count} failure${e.count > 1 ? "s" : ""}`, e.result === "pass" ? "" : "bad");
-      else if (e.type === "stable") toast("Three successes: stable at 0 HP", "", 5e3);
-      else if (e.type === "revived") toast(e.reason === "natural 20" ? "Natural 20: back up with 1 HP!" : "Back on your feet", "", 4e3);
-      else if (e.type === "revivedSpell") toast(`Back on your feet with ${e.hp} HP`, "", 4e3);
+      else if (e.type === "stable") toast("Three successes: stable at 0 HP", "alert", 5e3);
+      else if (e.type === "revived") toast(e.reason === "natural 20" ? "Natural 20: back up with 1 HP!" : "Back on your feet", "alert", 4e3);
+      else if (e.type === "revivedSpell") toast(`Back on your feet with ${e.hp} HP`, "alert", 4e3);
       else if (e.type === "dead") await ask("Dead", `<p>${esc(state.char.name)} has died (${esc(e.reason)}).</p><p class="muted">Revive\u2026 on the death saves card brings them back (Revivify and the like); untick a failure, or use History, if it was a mistake.</p>`);
       else if (e.type === "unequipped") toast(`Took off ${esc(e.name)}`);
       else if (e.type === "acCalc") toast("Armour changed: Armor Class now worked out from what you wear");
-      else if (e.type === "usedUp") toast(`${esc(e.name)}: none left`);
-      else if (e.type === "hitDie") toast(`Hit die d${e.die}: rolled ${e.roll}, healed ${e.healed}`);
+      else if (e.type === "usedUp") toast(`${esc(e.name)}: none left`, "warn");
+      else if (e.type === "hitDie") toast(`Hit die d${e.die}: rolled ${e.roll}, healed ${e.healed}`, "roll");
       else if (e.type === "concentrationSave") await concentrationCheck(e);
       else if (e.type === "rest") await restSummary(e);
     }
@@ -10967,7 +11067,7 @@ ${it.text || ""}`)])];
       if (r.total < e.dc) {
         toast(`Failed (${r.total}): concentration on ${e.spell} ends`, "bad", 5e3);
         await apply(setConcentration(state.char, null));
-      } else toast(`Saved (${r.total}): still concentrating`, "", 4e3);
+      } else toast(`Saved (${r.total}): still concentrating`, "roll", 4e3);
     } else if (v === "lost") await apply(setConcentration(state.char, null));
   }
   async function restSummary(e) {
@@ -11187,6 +11287,7 @@ ${it.text || ""}`)])];
     $("#main").style.display = "";
     document.body.classList.toggle("act-scroll", !!lsGet("actScroll", false));
     document.body.classList.toggle("ov-plain", ovPlain());
+    document.body.classList.toggle("no-tap-roll", !tapRoll());
     state.tkChecked = state.tkChecked || /* @__PURE__ */ new Set();
     if (!state.tkChecked.has(state.char.id) && state.char.levels?.length) {
       state.tkChecked.add(state.char.id);
@@ -11351,7 +11452,8 @@ ${it.text || ""}`)])];
   }
   var castForSpell = (from) => D.casting.find((x) => fold(x.cls) === fold(from || "")) || D.casting[0] || null;
   var noteFor = (key2) => ((CL().custom || {}).notesFor || {})[key2] || "";
-  var notesBox = (key2) => `<div class="my-notes"><div class="mn-h"><span class="grow">My notes</span><span class="mn-tb"><button type="button" data-fmt="bold" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="insertUnorderedList" aria-label="List">\u2261</button></span></div><div class="mn-ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="My notes" data-act="noteFor" data-key="${esc(key2)}" data-ph="Add notes\u2026">${cleanNote(noteFor(key2))}</div></div>`;
+  var notesMin = () => !!lsGet("notesMin", false);
+  var notesBox = (key2) => `<div class="my-notes${notesMin() ? " min" : ""}"><div class="mn-h"><button type="button" class="mn-fold" data-act="notesFold" aria-expanded="${!notesMin()}" title="Fold or unfold My notes"><span class="mn-car" aria-hidden="true">\u25BE</span> My notes${notesMin() && cleanNote(noteFor(key2)).trim() ? ' <span class="mn-has">\xB7 has notes</span>' : ""}</button><span class="grow"></span><span class="mn-tb"><button type="button" data-fmt="bold" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="insertUnorderedList" aria-label="List">\u2261</button></span></div><div class="mn-ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="My notes" data-act="noteFor" data-key="${esc(key2)}" data-ph="Add notes\u2026">${cleanNote(noteFor(key2))}</div></div>`;
   var DMG_ICONS = { acid: "fa:flask-vial", bludgeoning: "fa:hammer", cold: "fa:snowflake", fire: "fa:fire", force: "fa:burst", lightning: "fa:bolt", necrotic: "fa:skull", piercing: "fa:crosshairs", poison: "fa:skull-crossbones", psychic: "fa:brain", radiant: "fa:sun", slashing: "fa:khanda", thunder: "fa:explosion", heal: "fa:heart" };
   var dtIco = (type) => {
     const t = String(type || "").toLowerCase().split(/[\s(]/)[0], svg = DMG_SVG[t];
@@ -11774,6 +11876,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var areaHtml = (a, full = false) => a ? `<span class="area${full ? " full" : ""}" title="${esc(a.label)}">${areaIcon(a.shape)}${esc(full ? a.label : a.short)}</span>` : "";
   var spellMeta = (school, lv) => lv === 0 ? `${school || ""} Cantrip`.trim() : `${ordinal(lv)}-Level${school ? " " + school : ""}`;
   var ovPlain = () => lsGet("ovStyle", "cards") === "plain";
+  var tapRoll = () => lsGet("tapRoll", true) !== false;
+  var TAP_ROLL = /* @__PURE__ */ new Set(["aHit", "aDmg", "spDmg", "spellAtk", "atkRoll", "dmgRoll", "check", "save", "skill", "rollInit", "cRoll"]);
   var spellPlain = (f, text, x = {}) => {
     const card = (k, v) => v ? `<div class="ov-card"><div class="k">${k}</div><div class="v">${v}</div></div>` : "";
     const a = spellArea(text, f);
@@ -11794,7 +11898,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const slots = castsWithSlots(c, D, s);
     const more = [
       hit?.save ? `<div class="ov-card dc"><div class="k">Save DC</div><div class="v">${hit.dc ?? ""} ${esc(hit.save)}</div></div>` : "",
-      hit?.attack != null ? `<button type="button" class="ov-card atk" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}" title="Roll a spell attack"><div class="k">Spell Atk</div><div class="v">${sign(hit.attack)} \u{1F3B2}</div></button>` : ""
+      hit?.attack != null ? `<button type="button" class="ov-card atk" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}" title="Roll a spell attack"><div class="k">Spell Atk</div><div class="v">${sign(hit.attack)} <span class="roll-ic">\u{1F3B2}</span></div></button>` : ""
     ].join("");
     const top = "";
     const hitTxt = !hit ? "" : hit.attack != null ? `${sign(hit.attack)} to hit` : `DC ${hit.dc ?? "?"} ${esc(hit.save)}`;
@@ -12193,8 +12297,6 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   function renderHeader() {
     const c = state.char;
-    const pb = $(".party-btn");
-    if (pb && !pb.querySelector("svg")) pb.innerHTML = ico("fa:users");
     const ct = $("#charBtn .char-top");
     if (ct && !ct.querySelector(".char-dd")) ct.insertAdjacentHTML("beforeend", '<span class="char-dd" aria-hidden="true">\u25BE</span>');
     $("#charName").textContent = c.name;
@@ -12229,7 +12331,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var TOPBAR_ITEMS = [
     ["Numbers and buttons", [["ac", "AC"], ["hp", "HP (tap: damage, heal, temp)"], ["speed", "Speed"], ["init", "Initiative"], ["dc", "Spell save DC"], ["insp", "Heroic Inspiration"], ["sr", "Short rest"], ["lr", "Long rest"], ["battle", "\u2694 Battle (start one; in a battle: the round, tap to show or hide the battle bar)"]]],
     ["Character", [["portrait", "Portrait"], ["line", "Level \xB7 class \xB7 species line"]]],
-    ["Sheet tools", [["party", "\u2630 Party panel"], ["search", "Search box (a \u{1F50D} button stays when hidden)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"]]]
+    ["Sheet tools", [["party", "Party button (on the tab bar)"], ["search", "Search box (a \u{1F50D} button stays when hidden)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"]]]
   ];
   function topBarHidden() {
     try {
@@ -12252,17 +12354,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   async function topBarDialog() {
     const off = topBarHidden();
-    await ask(
+    const NUMS = TOPBAR_ITEMS[0][1], oldOff = NUMS.filter(([k]) => off.has(k));
+    const v = await ask(
       "Top bar: choose what shows",
       `<p class="small muted">Just for this device. The \u22EF menu and \u25B4 (hide the bar) always stay.</p>
-    ${TOPBAR_ITEMS.map(([cat, items]) => `<div class="cat">${cat}</div><div class="tb-pick">${items.map(([k, l]) => `<label class="row"><input type="checkbox" data-tb="${k}" ${off.has(k) ? "" : "checked"}> ${l}</label>`).join("")}</div>`).join("")}
+    <div class="cat">Numbers and buttons</div>
+    <p class="small">Which numbers show, and their order, are set in one place: <button type="button" class="sm" data-tb-layout>${ico("fa:sliders")} Customise layout</button></p>
+    ${oldOff.length ? `<p class="small muted" data-tb-old>Hidden on this device from before: ${oldOff.map(([, l]) => esc(l.replace(/\s*\(.*$/, "").replace(/^⚔\s*/, ""))).join(", ")}. <button type="button" class="sm" data-tb-showold>Show them</button></p>` : ""}
+    ${TOPBAR_ITEMS.slice(1).map(([cat, items]) => `<div class="cat">${cat}</div><div class="tb-pick">${items.map(([k, l]) => `<label class="row"><input type="checkbox" data-tb="${k}" ${off.has(k) ? "" : "checked"}> ${l}</label>`).join("")}</div>`).join("")}
     <div class="cat">The numbers row sits</div><div class="seg ap-seg">${[["left", "On the left"], ["center", "In the middle"]].map(([k, l]) => `<button type="button" data-tb-align="${k}" aria-pressed="${lsGet("tbAlign", "left") === k}">${l}</button>`).join("")}</div>
     <div class="row" style="margin-top:8px"><button type="button" data-tb-preset="play">Just the numbers</button><button type="button" data-tb-preset="all">Show everything</button></div>`,
       [{ label: "Done", value: true, kind: "primary" }],
       {
         onOpen: (body) => {
+          let keepOld = oldOff.map(([k]) => k);
           const save = () => {
-            const h = [...body.querySelectorAll("[data-tb]")].filter((x) => !x.checked).map((x) => x.dataset.tb);
+            const h = [...keepOld, ...[...body.querySelectorAll("[data-tb]")].filter((x) => !x.checked).map((x) => x.dataset.tb)];
             try {
               localStorage.setItem("elarun.sheet.topbar", JSON.stringify(h));
             } catch {
@@ -12274,6 +12381,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             if (e.target.matches("[data-tb]")) save();
           });
           body.addEventListener("click", (e) => {
+            if (e.target.closest("[data-tb-showold]")) {
+              keepOld = [];
+              save();
+              body.querySelector("[data-tb-old]")?.remove();
+              return;
+            }
+            if (e.target.closest("[data-tb-layout]")) {
+              body.closest("dialog")?.close();
+              setTimeout(() => layoutDialog(), 60);
+              return;
+            }
             const al = e.target.closest("[data-tb-align]");
             if (al) {
               lsSet("tbAlign", al.dataset.tbAlign);
@@ -12410,6 +12528,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const draw = (body) => {
       const items = work[tab];
       body.innerHTML = `<div class="ly-tabs">${[["bar", "fa:table-cells-large", "Numbers bar"], ["side", "fa:table-columns", "Stats column"]].map(([k, ic, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${ico(ic)} ${l}</button>`).join("")}</div>
+      <p class="ly-what">${tab === "bar" ? `<b>Numbers bar</b>: the row of numbers and buttons along the top of the sheet (AC, HP, rests, Battle\u2026). This is how it will look:` : `<b>Stats column</b>: the cards down the side on a wide screen, and on the Stats page on a phone (abilities, saves, skills\u2026). This is the order:`}</p>
       ${preview()}
       <p class="ly-hint">${tab === "bar" ? "Groups and pinned cards drop down when tapped." : "Each group is one card you can fold."} Drag ${ico("fa:grip-vertical")} to reorder. Saved with this character.</p>
       <div class="ly-list" data-list="">${items.map((x, i) => isGroup(x) ? groupBlock(x, i) : leafRow(x, i, "")).join("")}</div>
@@ -12702,7 +12821,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function renderTabs() {
     const noSpells = !D.casting.length && !(state.char.spells || []).length;
     const colBtn = (k) => k === "stats" && isWide() || k === "trackers" && isWider();
-    $("#tabs").innerHTML = TABS.filter(([k]) => !(k === "spells" && noSpells)).map(([k, l, i]) => colBtn(k) ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${i}</span>${l}</button>` : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${TAB_ICONS[k] ? ico(TAB_ICONS[k]) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === "features" && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ""}</button>`).join("");
+    $("#tabs").innerHTML = TABS.filter(([k]) => !(k === "spells" && noSpells)).map(([k, l, i]) => colBtn(k) ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${i}</span>${l}</button>` : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${TAB_ICONS[k] ? ico(TAB_ICONS[k]) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === "features" && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ""}</button>`).join("") + (topBarHidden().has("party") ? "" : `<button type="button" class="tab-party" data-act="party" aria-label="Party" title="Party: everyone's sheets, the party inventory"><span class="ti" aria-hidden="true">${ico("fa:users")}</span><span class="tl">Party</span><span class="tl-s" aria-hidden="true">Party</span></button>`);
   }
   function hiddenCols() {
     try {
@@ -13767,16 +13886,20 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       await apply(setMode(CL(), key2, mode));
     }
     const dice = modeEffects(mode).filter((e) => isModeDie(e.value));
-    const ownDie = (row?.effects || []).find((x) => x.dice && /^(?:|extra)$/.test(x.type || ""))?.dice || (row?.effects || []).find((x) => x.dice)?.dice || "1d6";
+    const rowsAll = state.actRows && state.actRows.length ? state.actRows : actionRows(CL(), LB(), D);
+    const namedDie = dieNames(row?.text || "").map((n2) => rowsAll.find((x) => x !== row && fold(cleanName2(x.name)).trim() === n2)?.effects?.find((x) => x.dice)?.dice).find(Boolean);
+    const ownDie = namedDie || (row?.effects || []).find((x) => x.dice && /^(?:|extra)$/.test(x.type || ""))?.dice || (row?.effects || []).find((x) => x.dice)?.dice || "";
+    const dieName = dieNames(row?.text || "")[0];
     const exprOf = (e) => /^\s*die\s*$/i.test(e.value) ? ownDie : e.value;
+    const whose = (e) => /^\s*die\s*$/i.test(e.value) ? dieName ? `your ${dieName.replace(/\b\w/g, (x) => x.toUpperCase())} die` : "its die" : "";
     let values = null, until = null;
     if (dice.length) {
       const u0 = mode.duration || "";
       const v = await ask(
         `\u26A1 ${label}`,
-        `<p class="small">Type what you rolled, or tap Roll for me.</p>${dice.map((e) => `<div class="row"><label class="grow">${esc(modeStatLabel(e.stat))} + <span class="muted">(${esc(exprOf(e))}${/^\s*die\s*$/i.test(e.value) ? ", its die" : ""})</span> <input type="number" class="num" data-mv="${e.id}" inputmode="numeric" min="0" style="width:80px"></label><button type="button" class="sm" data-mroll="${e.id}" data-expr="${esc(exprOf(e))}">\u{1F3B2} Roll for me</button></div>`).join("")}
+        `<p class="small">${dice.every((e) => exprOf(e)) ? "Type what you rolled, or tap Roll for me." : "Type what you rolled."}</p>${dice.map((e) => `<div class="mv-row"><div class="mv-k">${esc(modeStatLabel(e.stat))} + <span class="muted">${[exprOf(e), whose(e)].filter(Boolean).map(esc).join(", ")}</span></div><div class="mv-in"><input type="number" class="num" data-mv="${e.id}" inputmode="numeric" min="0" placeholder="Rolled" aria-label="What you rolled">${exprOf(e) ? `<button type="button" class="sm" data-mroll="${e.id}" data-expr="${esc(exprOf(e))}">\u{1F3B2} Roll for me</button>` : ""}</div></div>`).join("")}
       <label>It lasts <select id="mvUntil">${[["turn", "Until the start of my next turn"], ["battle", "Until the battle ends"], ["", "Until I switch it off"]].map(([k, l]) => `<option value="${k}" ${k === u0 ? "selected" : ""}>${l}</option>`).join("")}</select></label>`,
-        [{ label: "Cancel", value: null }, { label: "Switch on", value: "on", kind: "primary" }],
+        [{ label: "Cancel", value: null }, { label: "Apply", value: "on", kind: "primary" }],
         {
           onBody: (ev) => {
             const b = ev.target.closest("[data-mroll]");
@@ -13805,8 +13928,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const temp = modeEffects(m).filter((e) => e.stat === "tempHp").reduce((n2, e) => Math.max(n2, effNow(e, values || {}, ctx)), 0);
     if (temp > 0) next = setTempHp(next, temp).character;
     await apply({ character: next, events: [] });
-    const what = modeNowText(m, values || {}, ctx);
-    toast(`\u26A1 ${esc(label)} on${what ? `: ${esc(what)}` : ""}${m.duration === "turn" ? " until your next turn" : ""}${!what && m.notes ? ` \xB7 ${esc(m.notes)}` : ""}`);
+    const what = modeNowText(mode, values || {}, ctx), u = until ?? mode.duration ?? "";
+    toast(`\u26A1 ${esc(label)} on${what ? `: ${esc(what)}` : ""}${u === "turn" ? " until your next turn" : u === "battle" ? " until the battle ends" : ""}${!what && mode.notes ? ` \xB7 ${esc(mode.notes)}` : ""}`, values ? "alert" : "");
   }
   function modeRowHtml(kind, st = "", val = "", why = "", only = "") {
     const [k, arg] = String(st).split(":");
@@ -14808,6 +14931,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const el = ev.target.closest("[data-act]");
     if (!el || el.closest("#dlgBody")) return;
     const act = el.dataset.act;
+    if (!tapRoll() && TAP_ROLL.has(act)) return;
     if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return;
     if (act === "cast" || el.closest("summary") && el.tagName !== "SUMMARY") ev.preventDefault();
     const amount = () => Math.floor(+($("#hpAmt")?.value || 0));
@@ -14918,6 +15042,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         if (unsaved() && syncOn()) await runSync();
         location.reload();
         return;
+      case "sideBar":
+        if (isWide()) return toggleColumn("stats");
+        lsSet("vitalsMin", !lsGet("vitalsMin", false));
+        return applyTopBar();
+      case "notesFold": {
+        const m = !notesMin();
+        lsSet("notesMin", m);
+        document.querySelectorAll(".my-notes").forEach((x) => {
+          x.classList.toggle("min", m);
+          x.querySelector(".mn-fold")?.setAttribute("aria-expanded", String(!m));
+        });
+        return;
+      }
       case "party":
         return setPartyOpen(!document.body.classList.contains("party-open"));
       case "partyClose":
@@ -14985,7 +15122,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         if (r && r.hit) {
           const ad = r.kind === "spell" ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === "none" ? null : D.attackAd?.x || null;
           const t = rollTest(`${r.name}`, r.hit.attack, ad);
-          if (t.nat20) toast("Natural 20: tap the damage for critical damage (dice doubled)", "roll", 4e3);
+          if (t.nat20) toast("Natural 20: tap the damage for critical damage (dice doubled)", "alert", 4e3);
         }
         return;
       }
@@ -15023,7 +15160,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return checkSharedLibrary({ ask: true });
       case "editAbilities":
         if (CL().locked) {
-          toast("Stats are locked: unlock at the top of the \u22EF menu.");
+          toast("Stats are locked: unlock at the top of the \u22EF menu.", "warn");
           return;
         }
         return abilitiesDialog(null);
@@ -15087,7 +15224,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const a = D.attacks.find((x) => x.key === el.dataset.key);
         if (a) {
           const r = rollTest(`${a.name} attack`, a.attack, atkAdFor(a));
-          if (r.nat20) toast("Natural 20: tap the damage for critical damage (dice doubled)", "roll", 4e3);
+          if (r.nat20) toast("Natural 20: tap the damage for critical damage (dice doubled)", "alert", 4e3);
         }
         return;
       }
@@ -15424,7 +15561,6 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "startBattle":
         lsSet("dockMin", false);
         await setPlay({ battle: { round: 1 }, turn: {} }, ["battle", "turn"]);
-        toast("Battle started: the battle bar is at the bottom");
         return;
       case "rollInit": {
         const a = [CL().play?.initAdv ? "adv" : null, D.initAd && D.initAd.x !== "none" ? D.initAd.x : null].filter(Boolean);
@@ -15575,7 +15711,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return apply(updateItem(CL(), LB(), el.dataset.id, { proficient: null, mastery: null }));
       case "adMark": {
         if (CL().locked) {
-          toast("Stats are locked: unlock at the top of the \u22EF menu.");
+          toast("Stats are locked: unlock at the top of the \u22EF menu.", "warn");
           return;
         }
         const m = { ...CL().adMarks || {} };
@@ -15585,7 +15721,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "skProf":
         if (CL().locked) {
-          toast("Stats are locked: unlock at the top of the \u22EF menu.");
+          toast("Stats are locked: unlock at the top of the \u22EF menu.", "warn");
           return;
         }
         {
@@ -15658,7 +15794,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "subReq": {
         const r = requestSubclass(CL(), LB(), el.dataset.cls);
         if (!r.pending) {
-          toast(`${esc(el.dataset.cls)} gets its subclass at level ${r.needLevel || 3}`);
+          toast(`${esc(el.dataset.cls)} gets its subclass at level ${r.needLevel || 3}`, "warn");
           return;
         }
         if (r.character !== CL()) await apply({ character: r.character, events: [] });
@@ -15850,7 +15986,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         } else if (k === "roll") {
           const parts2 = dice.filter((d) => st.n[d]).map((d) => `${st.n[d]}d${d}`);
           if (!parts2.length) {
-            toast("Pick some dice first");
+            toast("Pick some dice first", "warn");
             return;
           }
           const m = CL()?.play?.rollMode;
@@ -16150,7 +16286,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     );
     if (!v) return;
     const got = rolls.map((r, i) => Math.max(0, Math.min(r.used, Math.floor(+($(`[data-rg="${i}"]`)?.value || 0)))));
-    if (!got.some(Boolean)) return toast("No charges added: nothing typed or rolled");
+    if (!got.some(Boolean)) return toast("No charges added: nothing typed or rolled", "warn");
     let c = CL();
     for (let i = 0; i < rolls.length; i++) if (got[i]) c = useTracker(c, LB(), rolls[i].key, -got[i]).character;
     await apply({ character: c, events: [] });
@@ -16400,8 +16536,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <div class="cat">Appearance</div>
     <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel("theme")}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel("contrast")}</button></div>
 
+    <div class="cat">Rolling</div>
+    <label class="tk-opt" id="apTapRoll"><input type="checkbox" data-taproll ${tapRoll() ? "checked" : ""}><span><b>Tap a number to roll it</b><small class="muted">To hit, damage, saves, skills and checks. Off: they're just numbers, with no highlight, for rolling real dice.</small></span></label>
+    <div class="cat">Pop-up messages</div>
+    <div id="apToasts">${TOAST_KINDS.map(([k, l, h]) => `<label class="tk-opt"><input type="checkbox" data-toastk="${k}" ${toastWant()[k] ? "checked" : ""}><span><b>${l}</b><small class="muted">${h}</small></span></label>`).join("")}</div>
     <div class="cat">Boxes at the top of side panels</div>
-    <div class="seg ap-seg" id="apBoxes">${[["cards", "Boxed"], ["plain", "Plain grid"]].map(([k, l]) => `<button type="button" data-ovstyle="${k}" aria-pressed="${lsGet("ovStyle", "cards") === k}">${l}</button>`).join("")}</div>
+    <div class="ovs-pick" id="apBoxes">${[["cards", "Boxed"], ["plain", "Plain grid"]].map(([k, l]) => `<button type="button" class="ovs-opt" data-ovstyle="${k}" aria-pressed="${lsGet("ovStyle", "cards") === k}"><span class="ovs-mock ${k}" aria-hidden="true">${[["Casting", "Action"], ["Range", "120 ft"], ["Duration", "Instant"], ["Save", "DC 18"]].map(([a, b]) => `<span class="ovs-c"><i>${a}</i><b>${b}</b></span>`).join("")}</span><span class="ovs-l">${l}</span></button>`).join("")}</div>
     <div class="cat">Details open as</div>
     <div class="seg ap-seg" id="apDetail">${[["page", "A page over the sheet"], ["side", "Right-hand column"], ["inline", "In place"]].map(([k, l]) => `<button type="button" data-ap="detail:${k}" aria-pressed="${detailMode() === k}">${l}</button>`).join("")}</div><p class="small muted">${Store.mem ? "This browser is blocking storage: changes are kept only until the page closes." : `Saved on this device${Store.persisted ? " (protected from clean-up)" : ""}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`;
     let at = startAt, q = "";
@@ -16442,6 +16582,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           if (ev.target.closest("[data-mnback]")) {
             at = null;
             draw(body);
+            return;
+          }
+          const tr = ev.target.closest("[data-taproll]");
+          if (tr && tr.tagName === "INPUT") {
+            lsSet("tapRoll", tr.checked);
+            render();
+            return;
+          }
+          const tk = ev.target.closest("[data-toastk]");
+          if (tk && tk.tagName === "INPUT") {
+            lsSet("toastKinds", { ...toastWant(), [tk.dataset.toastk]: tk.checked });
             return;
           }
           const ob = ev.target.closest("[data-ovstyle]");
@@ -16485,6 +16636,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         }
       }
     );
+    if (v) {
+      state.menuBack = at ?? "";
+      setTimeout(() => {
+        state.menuBack = null;
+      }, 600);
+    }
     if (v === "characters") return openCharacters();
     if (v === "topbar") return topBarDialog();
     if (v === "layout") return layoutDialog();
@@ -16499,7 +16656,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "clsChange") return changeClassDialog();
     if (v === "abilities") {
       if (CL().locked) {
-        toast("Stats are locked: unlock at the top of the \u22EF menu.");
+        toast("Stats are locked: unlock at the top of the \u22EF menu.", "warn");
         return;
       }
       return abilitiesDialog(null);
@@ -17064,7 +17221,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const c = CL(), lib = LB();
     const room = 20 - D.totalLevel;
     if (room <= 0) {
-      toast("Already level 20");
+      toast("Already level 20", "warn");
       return;
     }
     const current = D.classes.map((k) => k.cls);
@@ -17376,7 +17533,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const before = CL(), old = before.subclasses?.[cls];
     const r = changeSubclass(before, LB(), cls);
     if (!r.pending) {
-      toast(`${esc(cls)} gets its subclass at level ${r.needLevel || 3}`);
+      toast(`${esc(cls)} gets its subclass at level ${r.needLevel || 3}`, "warn");
       return;
     }
     const ok3 = await ask(
@@ -18516,7 +18673,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const r = rollTest(label, n2);
         if (k === "hit") {
           lastCompCrit = r.nat20 ? `${id}|${el.dataset.item}` : null;
-          if (r.nat20) toast("Natural 20: tap the damage for critical damage (dice doubled)", "roll", 4e3);
+          if (r.nat20) toast("Natural 20: tap the damage for critical damage (dice doubled)", "alert", 4e3);
         }
         return;
       }
@@ -20899,7 +21056,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 99;
+  var BUILD = 100;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

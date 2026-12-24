@@ -1234,7 +1234,7 @@ function detailContent(s) {
     if (!t) return null;
     const pips = t.type === 'pool' || t.max > 12 ? '' : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}"></button>`).join('')}</span>`;
     const info = trackerInfo(t);
-    return { label: 'Tracker', title: tkFull(t), html: ovHtml({ label: 'Tracker', name: tkFull(t), use: `<div class="ov-userow">${useBtn(t)}${pips}</div>`, tag: info.from ? 'Feature' : 'Tracker', src: info.from, notesKey: 'tk:' + t.key,
+    return { label: 'Tracker', title: tkFull(t), html: ovHtml({ label: 'Tracker', name: tkFull(t), use: `<div class="ov-userow">${useBtn(t)}${pips}</div>${tkActsHtml(t, tkUsedBy(t))}`, tag: info.from ? 'Feature' : 'Tracker', src: info.from, notesKey: 'tk:' + t.key,
       extra: `<p class="small muted ov-tkline">${info.line}</p>`, desc: info.text ? renderDesc(info.text, descCtx()) : '<p class="muted">No description found for this tracker. Its name doesn’t match a feature, feat or item in your database: ✎ Edit and set its Details link.</p>', descFold: true,
       buttons: `<button class="ov-btn" data-act="tEdit" data-key="${esc(t.key)}">✎ Edit Tracker</button>` }) };
   }
@@ -2360,7 +2360,7 @@ function trackersHtml() {
   const usedBy = (t) => rowsNow.filter((r) => r.tracker && r.tracker.key === t.key && r.key);
   const trackerRow = (t) => {
     const ub = usedBy(t);
-    const acts = ub.length ? `<div class="tk-acts"><span class="small muted">In Actions</span>${ub.map((r) => `<button type="button" class="tk-act" data-act="aInfo" data-key="${esc(r.key)}" title="Open ${esc(r.name)}">${esc(r.name)}${r.spendN > 1 ? ` <span class="muted">${r.spendN}</span>` : ''}</button>`).join('')}</div>` : '';
+    const acts = tkActsHtml(t, ub);
     const ctl = t.type === 'pool' || t.max > 12
       ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>`
       : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || '') ? 'charges used' : 'used'}</span>`;
@@ -2382,6 +2382,14 @@ function trackersHtml() {
   const trackersCard = `<div class="card tk-card"><h3>Trackers</h3>${tools}${active.length || catList.length ? body : '<p class="muted small">No trackers.</p>'}</div>`;
   return trackersCard;   // spell slots live on the Spells page, by each level, as the old sheet
 }
+
+/** The actions a tracker is used by, as pills you tap to open; folded to one line if you choose (remembered on this device). */
+function tkActsHtml(t, ub) {
+  if (!ub.length) return '';
+  const min = lsGet('tkActsMin', false);
+  return `<div class="tk-acts${min ? ' min' : ''}"><button type="button" class="tk-acts-t" data-act="tkActsFold" aria-expanded="${!min}" title="${min ? 'Show' : 'Hide'} the actions on every tracker">${min ? '▸' : '▾'} In Actions <span class="muted">${ub.length}</span></button>${min ? '' : ub.map((r) => `<button type="button" class="tk-act" data-act="aInfo" data-key="${esc(r.key)}" title="Open ${esc(r.name)}">${esc(r.name)}${r.spendN > 1 ? ` <b>${r.spendN}</b>` : ''}</button>`).join('')}</div>`;
+}
+const tkUsedBy = (t) => (state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(CL(), LB(), D); } catch { return []; } })()).filter((r) => r.tracker && r.tracker.key === t.key && r.key);
 
 /** Add or edit a tracker by hand, as the old sheet's tracker editor. */
 async function trackerEditDialog(key) {
@@ -3648,6 +3656,7 @@ async function onClick(ev) {
     case 'hpPad': return hpPadDialog();
     case 'vitalsMin': lsSet('vitalsMin', !lsGet('vitalsMin', false)); return applyTopBar();
     case 'topBarEdit': return topBarDialog();
+    case 'tkActsFold': lsSet('tkActsMin', !lsGet('tkActsMin', false)); return render();
     case 'roadmap': return roadmapDialog(el.dataset.cls);
     case 'ctRead': return ctRead(el);
     case 'portrait': return portraitDialog();
@@ -3734,8 +3743,8 @@ async function onClick(ev) {
       toast(`${esc(it.name)}: healed <b>${r.total}</b> <span class="muted">(${esc(expr)})</span>`, 'roll', 4500, true); return;
     }
     case 'gold': return goldDialog(+el.dataset.d);
-    case 'shortRest': return shortRestDialog();
-    case 'longRest': return longRestDialog();
+    case 'shortRest': closeBarDrop(); return shortRestDialog();
+    case 'longRest': closeBarDrop(); return longRestDialog();
     case 'endBattle': { const r = P.endBattle(CL()); r.character.play = { ...(r.character.play || {}), turn: {}, battle: null, condSaves: {} }; r.character.stamps = { ...(r.character.stamps || {}), turn: new Date().toISOString(), battle: new Date().toISOString(), condSaves: new Date().toISOString() }; return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared')); }
     case 'undo': return undoLast();
     case 'oaMade': { const on = !CL().play?.turn?.oaMade; return setTurn(on ? { oaMade: true, reaction: true } : { oaMade: false }); }

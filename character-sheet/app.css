@@ -2743,3 +2743,31 @@ body.vt-inline.vt-wrap #vitals > .vc.has-vi { padding-left: 2px; padding-right: 
   body:not(.act-scroll) .ar.bare { flex-wrap: nowrap; }
   body:not(.act-scroll) .ar.bare > .an { flex: 1 1 0; }
 }
+
+/* v115: the actions a tracker is used by */
+.tk-acts{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-top:4px}
+.tk-act{font-size:.78rem;padding:1px 8px;border-radius:999px;border:1px solid var(--line);background:var(--bg2,transparent);color:inherit;cursor:pointer;min-height:24px}
+.tk-act:hover{border-color:var(--accent)}
+
+/* v115 */
+.cond-sep{display:flex;align-items:center;gap:8px;margin:10px 0 6px;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em}
+.cond-sep::before,.cond-sep::after{content:"";flex:1;height:1px;background:var(--border)}
+/* Name row: the numbers bar toggle, always there (unless hidden by choice while the bar shows), and the edit button. */
+.vt-show{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;padding:0;border:1px solid var(--border);border-radius:8px;font-size:15px;line-height:1}
+body.tb-no-vtTog .vt-show{display:none}
+body.vt-hidden .vt-show{display:inline-flex!important;border-color:var(--accent);color:var(--accent)}
+body:not(.tb-no-vtTog) #vitals > .vt-min{display:none!important}
+.tb-edit{display:inline-flex;align-items:center;justify-content:center}
+body.tb-no-tbEdit .tb-edit{display:none}
+/* Battle box folded to a button, bottom right. */
+.battle-dock.tiny{left:auto!important;right:12px!important;top:auto!important;transform:none!important;width:auto!important;max-width:none!important;padding:0!important;border:0;background:none;box-shadow:none;overflow:visible}
+.dk-pop{display:inline-flex;align-items:center;gap:6px;padding:10px 14px;border-radius:999px;border:1px solid rgba(230,120,90,.6);background:var(--panel,#1b1c24);color:inherit;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer;min-height:44px}
+.dk-tiny{font-size:14px}
+/* What shows: pictures */
+.lk-links{grid-template-columns:1fr 1fr}
+.lk-links .ovs-l small{display:block;font-weight:400}
+.pv-name{align-items:center;gap:4px;padding:5px 6px}
+.pv-name .pv-nm{flex:1;display:flex;flex-direction:column;line-height:1.1;min-width:0;text-align:left}
+.pv-name .pv-nm b{font-size:11px}.pv-name .pv-nm i{font-size:9px;font-style:normal;color:var(--muted)}
+.pv-name em{font-style:normal;font-size:10px;border:1px solid var(--border);border-radius:4px;padding:1px 3px;background:var(--panel-2)}
+@media (max-width:520px){.lk-links{grid-template-columns:1fr}}

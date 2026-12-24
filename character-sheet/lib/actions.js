@@ -22,6 +22,8 @@ export function economyOf(text, castingTime = '', { prefer = null } = {}) {
   const ct = String(castingTime || '').trim();
   if (ct) return /^bonus/i.test(ct) ? 'bonus' : /^reaction/i.test(ct) ? 'reaction' : /^action/i.test(ct) ? 'action' : 'other';
   const t = String(text || '');
+  // "take the Disengage action as a Bonus Action" is a Bonus Action, not an action.
+  if (/\b(?:the )?[A-Z]?[a-z]+ action as a Bonus Action\b/i.test(t) && !/\b(?:magic|utilize|attack) action\b(?! as a Bonus)/i.test(t.split(/as a Bonus Action/i)[0].replace(/\b\w+ action$/i, ''))) return 'bonus';
   const hits = [
     ['bonus', /\bbonus action\b/i],
     ['reaction', /\breaction\b/i],
@@ -134,6 +136,53 @@ function trackerFor(trackers, name) {
   return trackers.find((t) => t.active && (fold(cleanName(t.label)) === n || fold(t.label).startsWith(n + ' ') || fold(t.label).startsWith(n + ':'))) || null;
 }
 
+const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+/** The words a tracker goes by in rules text: "Focus Points" also as "Focus Point", "Superiority Dice" as "Superiority Die". */
+function trackerWords(label) {
+  const w = cleanName(String(label || '').replace(/\s*:\s*charges$/i, '')).split(/\s+/).filter(Boolean);
+  if (!w.length) return null;
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[’']/g, "[’']");
+  const last = w[w.length - 1];
+  const tail = /^points?$/i.test(last) ? 'points?' : /^(?:dice|die)$/i.test(last) ? '(?:dice|die)' : /^uses?$/i.test(last) ? 'uses?' : esc(last.replace(/s$/i, '')) + 's?';
+  return [...w.slice(0, -1).map(esc), tail].join('\\s+');
+}
+/**
+ * What a feature spends from one of your trackers: "expend 1 Focus Point", "spend 2 Sorcery Points",
+ * "expend one use of your Channel Divinity", "expend a Superiority Die". { tracker, n } or null.
+ */
+export function spendFor(trackers, text) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  let best = null;
+  for (const tr of trackers || []) {
+    if (!tr.active) continue;
+    const words = trackerWords(tr.label); if (!words) continue;
+    const re = new RegExp(`\\b(?:expend|expends|expending|spend|spends|spending)(?:\\s+and\\s+roll)?\\s+(?:(\\d+|a|an|one|two|three|four|five|six)\\s+)?(?:or more\\s+)?(?:single\\s+)?(?:(?:use|uses|charge|charges|die|dice|point|points)\\s+(?:of|from)\\s+)?(?:your\\s+|the\\s+|those\\s+|this class[’']s\\s+|your\\s+[A-Z][a-z]+[’']s\\s+)?${words}\\b`, 'i');
+    const m = re.exec(t);
+    if (m && (!best || m.index < best.at)) best = { tracker: tr, n: m[1] ? (+m[1] || NUMW[m[1].toLowerCase()] || 1) : 1, at: m.index };
+    // A cost you choose: "spend the number of Sorcery Points that it costs", "expend 1 to 5 Sorcery Points", "spend at least 1 Sorcery Point".
+    const v = new RegExp(`\\b(?:expend|spend)s?\\s+(?:the number of|any number of|a number of|at least \\d+|\\d+ to \\d+|one or more|(?:\\d+|one) or more)\\s+(?:of\\s+)?(?:your\\s+)?${words}\\b`, 'i').exec(t);
+    if (v && (!best || v.index < best.at)) best = { tracker: tr, n: 1, at: v.index, vary: true };
+    // "expend 5 Hit Points from the healing pool of Lay On Hands"
+    const hp = new RegExp(`\\bexpend\\s+(\\d+)\\s+Hit Points from (?:the )?(?:healing )?pool of (?:your )?${words}\\b`, 'i').exec(t);
+    if (hp && (!best || hp.index < best.at)) best = { tracker: tr, n: +hp[1], at: hp.index };
+  }
+  return best ? { tracker: best.tracker, n: best.n, ...(best.vary ? { vary: true } : {}) } : null;
+}
+/**
+ * The named uses inside a feature's text, each on its own line: "Flurry of Blows. You can expend 1 Focus Point to make
+ * two Unarmed Strikes as a Bonus Action." Only ones you take (an action, Bonus Action or Reaction) or that spend
+ * from a tracker. [{ name, text }], and the text left over for the feature itself.
+ */
+export function featureParts(text, trackers = []) {
+  const parts = [], rest = [];
+  for (const line of String(text || '').split('\n')) {
+    const m = /^\s*([A-Z][\w’'-]*(?:\s+(?:of|the|and|to|a|[A-Z][\w’'-]*)){0,5})\.\s+(\S.*)$/.exec(line);
+    if (m && m[1].length <= 40 && !/^(?:Prerequisite|Note|Example|Level|Cantrips|Spells?|Spellcasting Focus|Spell Slots|Repeatable)$/i.test(m[1]) && (economyOf(m[2]) || spendFor(trackers, m[2]))) parts.push({ name: m[1].trim(), text: m[2].trim() });
+    else rest.push(line);
+  }
+  return { parts, rest: rest.join('\n') };
+}
+
 /** The player's choices, starting from the old sheet's when there are none yet. */
 /* Modes the DM set up for everyone (from the shared library's rulings): used where a character has none of its own. */
 let sharedModes = {};
@@ -215,7 +264,12 @@ export function featureNumbers(text, ctx = {}) {
   }
   if (!dmg.length) {
     const m = /(\d+d\d+)/.exec(sentence);
-    if (!m || /^\s*(?:per|for each)\b/i.test(sentence.slice(m.index + m[0].length, m.index + m[0].length + 20))) return null;
+    if (!m || /^\s*(?:per|for each)\b/i.test(sentence.slice(m.index + m[0].length, m.index + m[0].length + 20))) {
+      // No damage: a save against a condition ("On a failed save, the target has the Stunned condition").
+      const cond = /has the ([A-Z][a-z]+) condition|is (Blinded|Charmed|Deafened|Frightened|Grappled|Incapacitated|Paralyzed|Petrified|Poisoned|Prone|Restrained|Stunned|Unconscious)\b/.exec(sentence);
+      if (!cond || m) return null;
+      return { hit: { save: ABIL[sv[1].toLowerCase()], dc: saveDc(t, ctx) }, effects: [{ text: cond[1] || cond[2] }], range: rangeOf(t), from: 'text' };
+    }
     dmg.push({ dice: m[1], type: null, add: 0 });
   }
   // How the dice grow: "when you reach character levels 5 (2d10), 11 (3d10)…" or "<Class> level 6 (2d8)".
@@ -224,11 +278,7 @@ export function featureNumbers(text, ctx = {}) {
     const lvl = /character/i.test(grow[1] || '') || ctx.classLevel == null ? level : clsLevel;
     for (const m of grow[2].matchAll(/(\d+) \((\d+d\d+)\)/g)) if (lvl >= +m[1]) dmg[0].dice = m[2];
   }
-  const out = { hit: { save: ABIL[sv[1].toLowerCase()], dc: null }, effects: [], range: '', from: 'text' };
-  const dc = new RegExp(`DC (?:equals |is |of )?8 (?:plus|\\+) (?:your )?(${AB}|spellcasting ability) modifier[^.)]{0,40}? (?:and|\\+|plus) (?:your )?Proficiency Bonus`, 'i').exec(t);
-  if (dc && /spellcasting/i.test(dc[1])) out.hit.dc = ctx.cast ? ctx.cast.dc : null;
-  else if (dc) out.hit.dc = 8 + (v[ABIL[dc[1].toLowerCase()]] || 0) + pb;
-  else if (/spell save DC/i.test(t) && ctx.cast) out.hit.dc = ctx.cast.dc;
+  const out = { hit: { save: ABIL[sv[1].toLowerCase()], dc: saveDc(t, ctx) }, effects: [], range: '', from: 'text' };
   // A type set by an option you chose ("of the type determined by your Draconic Ancestry trait").
   const by = /type (?:is )?determined by your ([A-Z][\w’' ]+?)(?: trait| option| choice)?[.,)]/.exec(t);
   let chosenType = null;
@@ -242,10 +292,28 @@ export function featureNumbers(text, ctx = {}) {
     if (!x.type) { const m = new RegExp(`${x.dice}\\s+(${TYPES.join('|')}) damage`, 'i').exec(sentence); if (m) x.type = TYPES.find((y) => y.toLowerCase() === m[1].toLowerCase()); }
   }
   for (const x of dmg.slice(0, 2)) out.effects.push({ dice: x.dice + (x.add ? (x.add > 0 ? `+${x.add}` : `${x.add}`) : ''), type: x.type || chosenType || 'damage' });
+  out.range = rangeOf(t);
+  return out;
+}
+const ABN = 'Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma';
+/** "DC equals 8 plus your Wisdom modifier and Proficiency Bonus", else your spell save DC, else the class's own DC (ctx.classDc). */
+export function dcFormula(t, vars = {}) {
+  const dc = new RegExp(`DC (?:equals |is |of )?8 (?:plus|\\+) (?:your )?(${ABN}|spellcasting ability) modifier[^.)]{0,40}? (?:and|\\+|plus) (?:your )?Proficiency Bonus`, 'i').exec(String(t || '').replace(/\s+/g, ' '));
+  if (!dc) return null;
+  if (/spellcasting/i.test(dc[1])) return 'cast';
+  return 8 + (vars[ABIL[dc[1].toLowerCase()]] || 0) + (vars.PROF || 0);
+}
+function saveDc(t, ctx = {}) {
+  const f = dcFormula(t, ctx.vars || {});
+  if (f === 'cast') return ctx.cast ? ctx.cast.dc : null;
+  if (f != null) return f;
+  if (/spell save DC/i.test(t) && ctx.cast) return ctx.cast.dc;
+  return ctx.classDc ?? (ctx.cast ? ctx.cast.dc : null);
+}
+function rangeOf(t) {
   const areas = [...t.matchAll(/(\d+)-foot(?:-long|-radius)? (Cone|Line|Sphere|Cube|Emanation|Cylinder|radius)/g)].map((m) => `${m[1]} ft ${m[2].toLowerCase()}`);
   const near = /within (\d+) feet of (?:you|yourself)/i.exec(t);
-  out.range = [...new Set(areas)].slice(0, 2).join(' / ') || (near ? `${near[1]} ft` : '');
-  return out;
+  return [...new Set(areas)].slice(0, 2).join(' / ') || (near ? `${near[1]} ft` : '');
 }
 
 /**
@@ -491,16 +559,57 @@ export function actionRows(c, lib, d) {
     if (cur && +cur.split('d')[1] < +m[2].slice(1)) { named.set(n, '1' + m[2]); for (const [g, dd] of ownDie) if (dd === cur && dieNames(g.text).includes(n)) ownDie.set(g, '1' + m[2]); }
   }
   const dieFor = (f) => ownDie.get(f) || (() => { for (const n of dieNames(f.text)) if (named.has(n)) return named.get(n); return null; })();
+  // What your features change on your weapons: a damage type you can choose instead (Empowered Strikes: "your choice of
+  // Force damage or its normal damage type"), or a longer reach ("your reach increases by 5 feet"). Shown on the row.
   for (const f of feats) {
+    const t = String(f.text || '').replace(/\s+/g, ' '), nm = cleanName(f.name);
+    for (const m of t.matchAll(/[^.]*?your choice of ([A-Z][a-z]+(?:,? (?:or )?[A-Z][a-z]+)*) damage or (?:its|the weapon's|their) normal damage type/g)) {
+      const s = m[0];
+      if (!/\byou (?:deal|hit|make)\b|\byour (?:Unarmed Strike|weapon|pact weapon)/i.test(s) || /\bwhenever it\b|\bit hits\b|\bspell\b/i.test(s)) continue;   // the beast's attacks, a spell's damage
+      const onUnarmed = /unarmed/i.test(s), onWeapon = /\bweapons?\b/i.test(s), types = m[1].split(/,\s*|\s+or\s+/).filter(Boolean).join(' or ');
+      for (const r of rows) if (r.kind === 'weapon' && (r.attackKey === 'unarmed' ? onUnarmed : onWeapon) && r.effects[0]) {
+        r.effects[0] = { ...r.effects[0], note: [r.effects[0].note, `or ${types}`].filter(Boolean).join(' · ') };
+        r.text = [r.text, `${nm}: can deal ${types} damage instead${/while your Rage/i.test(s) ? ' while raging' : ''}.`].filter(Boolean).join('\n');
+      }
+    }
+    const reach = /\byour reach (?:increases|is increased|extends) by (\d+) feet|\breach (?:for|of) [^.]*? increases by (\d+) feet/i.exec(t);
+    if (reach) {
+      const when = (/\b(while|when) ([^,.]{4,60})/i.exec(t.slice(Math.max(0, reach.index - 120), reach.index + 80)) || [])[0] || '';
+      for (const r of rows) if (r.kind === 'weapon' && !/ft\.? \//.test(r.range || '') && !/range|thrown|ammunition/i.test(r.text || '') )
+        r.text = [r.text, `${nm}: reach +${reach[1] || reach[2]} ft${when ? ' ' + when.trim() : ''}.`].filter(Boolean).join('\n');
+    }
+  }
+  // A class's own save DC, said once in one feature (Monk's Focus: 8 + Wisdom + Proficiency Bonus), for its other features.
+  const classDc = {};
+  for (const f of feats) { const v = dcFormula(f.text, ownVars); if (typeof v === 'number' && classDc[fold(f.from || '')] == null) classDc[fold(f.from || '')] = v; }
+  const dcOf = (from) => { const k = (d.classes || []).find((x) => fold(x.subclass || '') === fold(from || '')); return classDc[fold(from || '')] ?? (k ? classDc[fold(k.cls)] : null) ?? null; };
+  const numbersOf = (text, from) => featureNumbers(text, { level: d.totalLevel, classLevel: d.classes?.find((k) => fold(k.cls) === fold(from || ''))?.level ?? null, chosen: (c.custom?.features || []), vars: ownVars, cast: castFor(from), classDc: dcOf(from) });
+  for (const f of feats) {
+    if (/^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
+    // The named uses inside it (Monk's Focus: Flurry of Blows, Patient Defense, Step of the Wind): each its own row.
+    const { parts, rest } = featureParts(f.text, d.trackers);
+    for (const p of parts) {
+      const key = keyOf('f', p.name);
+      // A later feature that improves it (Heightened Focus: Flurry of Blows makes three strikes): added to its text.
+      const had = rows.find((r) => r.key === key && r.part);
+      if (had) { had.text += `\n\n${cleanName(f.name)}: ${p.text}`; continue; }
+      const sp = spendFor(d.trackers, p.text), tr = trackerFor(d.trackers, p.name) || sp?.tracker || null;
+      const fn = numbersOf(p.text, f.from);
+      const die = fn?.effects?.length ? null : dieFor({ ...f, text: p.text }) || (/\bMartial Arts die\b|\byour [A-Z][a-z]+ (?:Die|die)\b/.test(p.text) ? dieFor(f) : null);
+      add({ key, kind: 'feature', tag: 'Feature', name: p.name, group: economyOf(p.text) || 'other', range: fn?.range || '', hit: fn?.hit || null,
+        effects: fn?.effects?.length ? fn.effects : (die ? [{ dice: die, type: /temporary hit points/i.test(p.text) ? 'temp HP' : '' }] : []), comp: '', text: `${p.name}. ${p.text}`, from: f.from, part: cleanName(f.name), tracker: tr, spendN: !trackerFor(d.trackers, p.name) && sp ? sp.n : null, ...(sp?.vary && !trackerFor(d.trackers, p.name) ? { vary: true } : {}), ...(fn ? { auto: true } : {}) });
+    }
     const key = keyOf('f', cleanName(f.name));
-    const tr = trackerFor(d.trackers, f.name);
-    const eco = economyOf(f.text);
+    const own = parts.length ? rest : f.text;
+    const sp = spendFor(d.trackers, own);
+    const tr = trackerFor(d.trackers, f.name) || sp?.tracker || null;
+    const eco = economyOf(own);
     const wanted = eco || tr || ownDie.has(f) || prefs.group[key] || prefs.starred.includes(key) || prefs.quick.includes(key) || prefs.modes[key];
-    if (!wanted || /^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
-    const fn = featureNumbers(f.text, { level: d.totalLevel, classLevel: d.classes?.find((k) => fold(k.cls) === fold(f.from || ''))?.level ?? null, chosen: (c.custom?.features || []), vars: ownVars, cast: castFor(f.from) });
-    const die = fn ? null : dieFor(f);
+    if (!wanted) continue;
+    const fn = numbersOf(own, f.from);
+    const die = fn?.effects?.length ? null : dieFor(f);
     const dieFx = die ? [{ dice: die, type: /extra[^.]{0,40}damage|damage[^.]{0,20}extra/i.test(f.text) ? 'extra' : '' }] : [];   // added to a hit (Sneak Attack): "5d6 extra"
-    add({ key, kind: 'feature', tag: 'Feature', name: cleanName(f.name), group: eco || 'other', range: fn?.range || '', hit: fn?.hit || null, effects: fn?.effects || dieFx, comp: '', text: f.text, from: f.from, tracker: tr, ...(fn ? { auto: true } : {}) });
+    add({ key, kind: 'feature', tag: 'Feature', name: cleanName(f.name), group: eco || economyOf(f.text) || 'other', range: fn?.range || '', hit: fn?.hit || null, effects: fn?.effects?.length ? fn.effects : dieFx, comp: '', text: f.text, from: f.from, tracker: tr, spendN: !trackerFor(d.trackers, f.name) && sp ? sp.n : null, ...(sp?.vary && !trackerFor(d.trackers, f.name) ? { vary: true } : {}), ...(fn ? { auto: true } : {}) });
   }
 
   // Magic items that are used (charges, or an action in their description), unless they're a weapon already listed.

@@ -270,7 +270,7 @@ export function featChoicesAs(entry, label) {
 /** Limited uses read from a trait or feat: "a number of times equal to your Proficiency Bonus", "Luck Points equal to your
     Proficiency Bonus", "Once you use this trait, you can't use it again until you finish a Long Rest". */
 const ABIL_SHORT = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
-const TIMES = { once: 1, twice: 2, 'two times': 2, 'three times': 3, 'four times': 4, 'five times': 5 };
+const TIMES = { once: 1, twice: 2, 'two times': 2, 'three times': 3, 'four times': 4, 'five times': 5, 'six times': 6 };
 /** Sentences about something else that happens on a rest (slots, swapping choices, things vanishing). */
 const NOT_USES = /(expended (?:Pact Magic )?(?:spell )?slots|spell slot you create|replace (?:one|any)|change (?:the|your|one|those)|vanishes|lasts until|disappears|weapon drills|DC resets|Exhaustion level|create one or two|store a spell|study your spellbook|2d4 Long Rests)/i;
 
@@ -285,7 +285,8 @@ const NOT_USES = /(expended (?:Pact Magic )?(?:spell )?slots|spell slot you crea
  *   "You regain one expended use when you finish a Short Rest"              -> one back on a short rest
  */
 export function usesFromText(name, text) {
-  const t = String(text || '').replace(/’/g, "'");
+  if (poolFromText(name, text)) return null;
+  const t = String(text || '').replace(/’/g, "'").replace(/\bcannot\b/g, "can't").replace(/\buntil after you've finished\b/g, 'until you finish');
   const sents = t.split(/(?<=[.!?])\s+|\n+/).filter((x) => x && !NOT_USES.test(x));
   const restText = sents.filter((x) => /(short|long) rest|replenishes/i.test(x)).join(' ');
   if (!restText) return null;
@@ -299,22 +300,25 @@ export function usesFromText(name, text) {
   let m;
   if ((m = /[Yy]ou have a number of ([A-Z][A-Za-z' ]+?(?:Points|Dice)) equal to your Proficiency Bonus/.exec(all))) return out({ label: m[1], maxFormula: 'PROF' });
   if (/(?:number of times|uses?) equal to your Proficiency Bonus/i.test(all)) return out({ maxFormula: 'PROF' });
-  if ((m = /number of times equal to your (\w+) modifier/i.exec(all)) && ABIL_SHORT[m[1].toLowerCase()]) return out({ maxFormula: `MAX(1, ${ABIL_SHORT[m[1].toLowerCase()]})` });
+  if ((m = /number of times equal to (?:1|one) (?:\+|plus) your (\w+) modifier/i.exec(all)) && ABIL_SHORT[m[1].toLowerCase()]) return out({ maxFormula: `MAX(1, 1+${ABIL_SHORT[m[1].toLowerCase()]})` });
+  if ((m = /(?:number of times|number of uses of this (?:feature|trait)) equal to your (\w+) modifier/i.exec(all)) && ABIL_SHORT[m[1].toLowerCase()]) return out({ maxFormula: `MAX(1, ${ABIL_SHORT[m[1].toLowerCase()]})` });
+  // One store you spend and get back: "You regain your expended Blood Well when you finish a Long Rest".
+  if ((m = /\b[Yy]ou regain your expended ([A-Z][A-Za-z' ]+?) when you finish/.exec(all))) return out({ max: 1, label: name });
   if ((m = /pool of [^.]*?(?:replenishes|regain)[^.]*\.[^.]*?equal to (\w+) times your (?:\w+ )?level/i.exec(all)) || (m = /pool of [^.]*?equal to (\w+) times your (?:\w+ )?level/i.exec(all))) {
     const k = num(m[1]); if (k) return out({ maxFormula: `LVL*${k}`, type: 'pool' });
   }
   // A fixed number of uses, perhaps growing at later levels.
   let base = null;
   const flat = sents.filter((x) => !/\blevels? \d+|\d+(?:st|nd|rd|th) level/i.test(x)).join(' ');
-  if ((m = /(?:use|cast) (?:this (?:feature|trait|benefit|ability)|it|the spell|this spell)[^.]*?\b(twice|three times|four times)\b/i.exec(flat))
-    || (m = /\b(?:use|cast) (?:[A-Z][A-Za-z' ]{2,30}?) (twice|three times|four times)\b/.exec(flat))) base = TIMES[m[1].toLowerCase()];
+  if ((m = /(?:use|cast) (?:this (?:feature|trait|benefit|ability)|it|the spell|this spell)[^.]*?\b(twice|three times|four times|five times|six times)\b/i.exec(flat))
+    || (m = /\b(?:use|cast) (?:[A-Z][A-Za-z' ]{2,30}?) (twice|three times|four times|five times|six times)\b/.exec(flat))) base = TIMES[m[1].toLowerCase()];
   else if (/once you (?:use|cast)[^.]*?(?:can't|must)[^.]*?(?:until|before)[^.]*?finish/i.test(all)
     || /can't (?:use|do) (?:this (?:feature|trait|benefit|ability)|it|so) (?:again )?(?:in this way )?(?:again )?until you finish/i.test(all)
     || /(?:cast|use) (?:it|the spell|this spell|this feature)[^.]*?\bonce\b[^.]*?without/i.test(all)
     || /must finish a (?:short or )?long rest before you can (?:use|cast)/i.test(all)) base = 1;
   if (!base) return null;
   const steps = [];
-  for (const x of all.matchAll(/\b(twice|three times|four times)\b[^.;]*?(?:starting at|from|at) (?:level )?(\d+)/gi)) steps.push([+x[2], TIMES[x[1].toLowerCase()]]);
+  for (const x of all.matchAll(/\b(twice|three times|four times|five times|six times)\b[^.;]*?(?:starting at|from|at) (?:level )?(\d+)/gi)) steps.push([+x[2], TIMES[x[1].toLowerCase()]]);
   for (const x of all.matchAll(/(?:starting at|at|from) (?:level )?(\d+)(?:th level)?,? you can use (?:it|this feature) (twice|three times)/gi)) steps.push([+x[1], TIMES[x[2].toLowerCase()]]);
   if (!steps.length) return out({ max: base });
   steps.sort((p, q) => q[0] - p[0]);
@@ -542,6 +546,16 @@ export function choicesForLevel(c, lib, i, before, after) {
   const has = (kind, extra = () => true) => out.some((p) => p.kind === kind && extra(p));
   const feats = levelFeatures(c, lib, i);
 
+  // A class whose subclass feature isn't called "… Subclass" (Sojourner's Impulse): ask at the level its subclasses start.
+  if (!subName && ce && !(ce.sections || []).some((s) => (s.items || []).some((it) => / subclass$/i.test(bare(it.name))))) {
+    const subs = (lib.subclassesOf ? lib.subclassesOf(cls) : []) || [];
+    const lows = subs.map((s) => Math.min(...(s.sections || []).flatMap((x) => x.items || []).map((it) => +it.level).filter((x) => x > 0))).filter(Number.isFinite);
+    const at = lows.length ? Math.min(...lows) : null;
+    if (at && lvl === at) {
+      const f = feats.find((x) => x.kind === 'class' && /grants? you (?:features|a feature) at/i.test(x.text || '')) || null;
+      out.push({ ...base, kind: 'subclass', title: `Choose your ${cls} ${f ? (/(\w+)$/.exec(f.name.replace(/[’']s\b/g, '')) || [])[1] || 'subclass' : 'subclass'}`.replace(/ (\w+)$/, (m0, w) => ' ' + w.toLowerCase()), feature: f ? f.name : `${cls} Subclass`, text: f ? f.text : '' });
+    }
+  }
   for (const f of feats) {
     const n = bare(f.name);
     if (/ subclass$/.test(n) && f.kind === 'class') {
@@ -728,6 +742,80 @@ export function columnTrackers(c, lib, d, levelIndex = null) {
   return out;
 }
 
+const ABW = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
+/**
+ * A table of dice inside a feature's text (Psi Warrior "Energy Dice", Couatl Herald "Mercy Dice"):
+ *   Fighter Level	Die Size	Number
+ *   3	D6	4 …
+ * { label, rows: [[level, 'd6', 4]…] } or null. The label is the dice the text calls "your … Dice".
+ */
+export function diceTable(text) {
+  const t = String(text || '');
+  const lines = t.split('\n');
+  const h = lines.findIndex((x) => /^\s*[A-Z][a-z]+ Level\s*\t\s*Die(?: Size)?\s*\t\s*(?:Number|Dice)/i.test(x) || /^\s*[A-Z][a-z]+ Level\s*\t\s*(?:Number|Dice)\s*\t\s*Die(?: Size)?/i.test(x));
+  if (h < 0) return null;
+  const dieFirst = /Die(?: Size)?\s*\t\s*(?:Number|Dice)/i.test(lines[h]);
+  const rows = [];
+  for (const x of lines.slice(h + 1)) {
+    const c = x.split('\t').map((s) => s.trim());
+    if (c.length < 3 || !/^\d+$/.test(c[0])) break;
+    const die = (dieFirst ? c[1] : c[2]).toLowerCase(), n = +(dieFirst ? c[2] : c[1]);
+    if (!/^d\d+$/.test(die) || !n) break;
+    rows.push([+c[0], die, n]);
+  }
+  if (!rows.length) return null;
+  const own = /\b(?:your|called|special dice called) ([A-Z][A-Za-z’' ]*? Dice)\b/.exec(t);
+  const title = (lines[h - 1] || '').trim();
+  const label = own ? own[1].trim() : /Dice$/.test(title) ? title : null;
+  return label ? { label, rows } : null;
+}
+/** The die a feature's own dice table gives at a level: 'd8' or null. */
+export function diceTableDie(text, level) {
+  const dt = diceTable(text); if (!dt) return null;
+  let die = null; for (const [lv, d] of dt.rows) if (level >= lv) die = d;
+  return die;
+}
+const titleCase = (s) => String(s).replace(/\b[a-z]/g, (x) => x.toUpperCase());
+/**
+ * A pool a feature gives you, other than "You have four … Dice": { label, maxFormula, type, reset } or null.
+ *  - a dice table (above);
+ *  - "You have a pool of Divine Points equal to 1 + your Wisdom modifier (minimum of 1 point)";
+ *  - "You have a pool of d6s … The number of dice in the pool equals 1 plus your Warlock level";
+ *  - "you gain a number of soul fragments equal to your Wisdom modifier (minimum of one fragment)", rising
+ *    "when you reach Ranger levels 13 (Wisdom modifier plus one soul fragment) and 17 (… plus two …)".
+ */
+export function poolFromText(name, text) {
+  const t = String(text || '').replace(/’/g, "'");
+  const flat = t.replace(/\s+/g, ' ');
+  const reset = /regain one of (?:your|its|their) expended [^.]*? when you finish a Short Rest/i.test(flat) ? 'short1'
+    : /(?:regains?|replenish\w*)[^.]*?(?:Short or Long Rest|finish a Short Rest)/i.test(flat) ? 'short' : 'long';
+  const dt = diceTable(text);
+  if (dt) {
+    const steps = [...dt.rows].sort((a, b) => b[0] - a[0]);
+    const formula = steps.map(([lv, , n]) => `LVL>=${lv}?${n}:`).join('') + '0';
+    return { label: dt.label, maxFormula: formula, type: Math.max(...dt.rows.map((r) => r[2])) > 12 ? 'pool' : 'boxes', reset, minLevel: dt.rows[0][0] };
+  }
+  const amount = (s) => {
+    let m;
+    if ((m = /^(?:1|one) (?:\+|plus) your (\w+) modifier/i.exec(s)) && ABW[m[1].toLowerCase()]) return `MAX(1, 1+${ABW[m[1].toLowerCase()]})`;
+    if ((m = /^your (\w+) modifier(?: plus half your \w+ level)?/i.exec(s)) && ABW[m[1].toLowerCase()]) return /plus half/i.test(m[0]) ? `MAX(1, ${ABW[m[1].toLowerCase()]}+FLOOR(LVL/2))` : `MAX(1, ${ABW[m[1].toLowerCase()]})`;
+    if ((m = /^(?:1|one) (?:\+|plus) your (?:\w+ )?level/i.exec(s))) return '1+LVL';
+    if ((m = /^your (?:\w+ )?level\b/i.exec(s))) return 'LVL';
+    if ((m = /^your Proficiency Bonus/i.exec(s))) return 'PROF';
+    return null;
+  };
+  let m, label = null, f = null;
+  if ((m = /You have a pool of ([A-Z][A-Za-z' ]+?(?:Points|Dice)) equal to ([^.(]+)/.exec(flat))) { label = m[1].trim(); f = amount(m[2].trim()); }
+  else if ((m = /You have a pool of (d\d+)s[^.]*\.[^.]*?number of dice in the pool equals ([^.(]+)/.exec(flat))) { label = name; f = amount(m[2].trim()); }
+  else if ((m = /you gain a number of ((?:[a-z]+ )?(?:fragments|tokens|charges))\s+equal to ([^.(]+)/i.exec(flat))) {
+    label = titleCase(m[1]); f = amount(m[2].trim());
+    const up = [...flat.matchAll(/(\d+) \([^)]*?plus (one|two|three)\b[^)]*\)/g)].map((x) => [+x[1], { one: 1, two: 2, three: 3 }[x[2]]]).sort((a, b) => b[0] - a[0]);
+    if (f && up.length) f = `${f}+(${up.map(([lv, n]) => `LVL>=${lv}?${n}:`).join('')}0)`;
+  }
+  if (!label || !f) return null;
+  return { label, maxFormula: f, type: /LVL(?!>)/.test(f.replace(/LVL>=\d+/g, '')) ? 'pool' : 'boxes', reset, minLevel: null };
+}
+
 /**
  * Trackers read from feature text: "You have four Superiority Dice … regain all … when you finish a Short or Long Rest",
  * growing with "an additional Superiority Die when you reach Fighter levels 7 (five dice total) and 15 (six dice total)".
@@ -739,7 +827,15 @@ export function textTrackers(c, lib, d, levelIndex = null) {
     for (const e of entries) for (const s of e.sections || []) for (const it of s.items || []) {
       if (!(+it.level) || +it.level > k.level) continue;
       const m = /\b[Yy]ou have (one|two|three|four|five|six|\d+) ([A-Z][A-Za-z’' ]*?(?:Dice|Points))\b/.exec(it.text || '');
-      if (!m) continue;
+      if (!m) {
+        const p = poolFromText(it.name.replace(/\s*\(.*?\)\s*$/, '').trim(), it.text);
+        if (!p) continue;
+        const pw = bare(p.label).replace(/(dice|points|fragments)$/, '').trim();
+        if ((c.trackers || []).some((t) => bare(t.label).startsWith(pw) || (t.link && bare(t.link) === bare(it.name)))) continue;
+        if (out.some((t) => t.label === p.label)) continue;
+        out.push({ key: 'txt:' + fold(k.cls) + ':' + fold(p.label), label: p.label, type: p.type, max: 0, maxFormula: p.maxFormula, reset: p.reset, minLevel: null, maxLevel: null, levelFrom: k.cls, category: null, levelIndex, auto: true, link: it.name.replace(/\s*\(.*?\)\s*$/, '').trim() });
+        continue;
+      }
       const label = m[2].trim(), base = num(m[1]);
       if ((c.trackers || []).some((t) => bare(t.label).startsWith(bare(label).replace(/(dice|points)$/, '').trim()))) continue;
       if (out.some((t) => t.label === label)) continue;
@@ -968,7 +1064,11 @@ export function requestSubclass(c, lib, cls) {
   const open = (c.pending || []).find((q) => q.kind === 'subclass' && q.cls === cls);
   if (open) return { character: c, pending: open };
   const ce = resolve(c, lib, 'class', cls).entry;
-  const subLv = Math.min(...(ce?.sections || []).flatMap((s) => s.items || []).filter((it) => /subclass$/i.test(it.name) && +it.level).map((it) => +it.level), 3);
+  let subLv = Math.min(...(ce?.sections || []).flatMap((s) => s.items || []).filter((it) => /subclass$/i.test(it.name) && +it.level).map((it) => +it.level), 3);
+  if (!(ce?.sections || []).some((s) => (s.items || []).some((it) => /subclass$/i.test(it.name)))) {
+    const lows = ((lib.subclassesOf ? lib.subclassesOf(cls) : []) || []).map((s) => Math.min(...(s.sections || []).flatMap((x) => x.items || []).map((it) => +it.level).filter((x) => x > 0))).filter(Number.isFinite);
+    if (lows.length) subLv = Math.min(...lows);
+  }
   let idx = -1;
   for (let i = 0; i < (c.levels || []).length; i++) if (c.levels[i].cls === cls && classLevelAt(c, i) >= subLv) { idx = i; break; }
   if (idx < 0) return { character: c, pending: null, needLevel: subLv };

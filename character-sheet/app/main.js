@@ -704,7 +704,8 @@ function oaHtml(t, pinOf, pinHtml) {
 }
 function battleDockHtml({ full = false } = {}) {
   const c = CL(), p = c.play || {}, t = p.turn || {}, min = !full && lsGet('dockMin', false);
-  const ticks = DOCK_TICKS.map(([k, l, full]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full}" title="${full}: tap when used this turn">${t[k] ? '✓ ' : ''}${l}</button>`).join('');
+  if (!full && lsGet('dockTiny', false)) return `<button type="button" class="dk-pop" data-act="dockTiny" aria-label="Show the battle box, round ${p.battle?.round || 1}" title="Show the battle box">⚔ <b>R${p.battle?.round || 1}</b> <span aria-hidden="true">▴</span></button>`;
+  const ticks = DOCK_TICKS.map(([k, l, full]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full}" title="${full}: tap when used this turn">${t[k] ? '✓ ' : ''}${min && k === 'move' ? 'M' : l}</button>`).join('');
   const start = RM.remindersAt(c, LB(), 'turn'), end = RM.remindersAt(c, LB(), 'turnEnd'), all = RM.remindersAt(c, LB(), 'always');
   const conds = (p.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)).filter((n) => !['Prone', 'Grappled'].includes(n));
   const cs = p.condSaves || {};
@@ -726,7 +727,7 @@ function battleDockHtml({ full = false } = {}) {
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     ${min ? '' : `<button type="button" class="sm dk-fall" data-act="dkFoldAll" title="Fold or unfold every section" aria-label="Fold or unfold every section">${Object.values(lsGet('dockFold', {})).some(Boolean) ? '⊞' : '⊟'}</button>`}
     ${min ? '' : `<button type="button" class="sm dk-full" data-act="dockFull" aria-pressed="${document.body.classList.contains('dock-full')}" aria-label="${document.body.classList.contains('dock-full') ? 'Back to its size' : 'Fill the screen'}" title="${document.body.classList.contains('dock-full') ? 'Back to its size' : 'Fill the screen'}">${document.body.classList.contains('dock-full') ? '⤡' : '⤢'}</button>`}
-    <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
+    <button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">⇲</button><button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
   if (min) return head;
   // Weapon masteries: which weapon does what, tap a badge for the rule.
   const masts = D.attacks.filter((a) => a.mastery);
@@ -740,7 +741,7 @@ function battleDockHtml({ full = false } = {}) {
     : `<button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Open its description">${esc(r.name)}</button>`;
   // A mode reads "Switch on" while it's off and a lit "✓ On" while it's on, so you can tell which it is.
   const modeBtn = (r) => `<button type="button" class="dk-tru dk-sw${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${r.modeOn ? 'In use: tap to stop' : 'Tap to use it (it stays on until it ends)'}">${r.modeOn ? '✓ In use' : 'Use'}</button>`;
-  const pinCtl = (r) => [r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? '' : 'disabled'}>Use</button>` : '', r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '', r.mode ? modeBtn(r) : ''].join('');
+  const pinCtl = (r) => [r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="${spendOf(r)}" ${r.tracker.left >= spendOf(r) ? '' : 'disabled'}>Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '', r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '', r.mode ? modeBtn(r) : ''].join('');
   // Its roll and its damage or effect, as on Actions, so it's ready to use from here.
   const pinRolls = (r) => !r.key || r.item || r.feat ? '' : `${r.hit?.attack != null ? `<button type="button" class="sm yt-hit" data-act="aHit" data-key="${esc(r.key)}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit?.save ? `<span class="small muted">DC ${r.hit.dc ?? '?'} ${esc(r.hit.save)}</span>` : ''}${(r.effects || []).some((e) => e.dice) ? `<span class="yt-eff">${effectsHtml(r)}</span>` : ''}`;
   const pinHtml = (r) => { const k = r.pinKey, rolls = pinRolls(r); return `<div class="dk-pin"><div class="dk-pin-h">${pinName(r, k)}${pinCtl(r)}<button type="button" class="dk-note-b" data-act="battleNote" data-key="${esc(k)}" title="${notes[k] ? 'Change the note' : 'Add a note'}" aria-label="Note for ${esc(r.name)}">${ico('fa:pen')}</button></div>${rolls ? `<div class="dk-pin-r">${rolls}</div>` : ''}${notes[k] ? `<div class="dk-note">${esc(notes[k])}</div>` : ''}</div>`; };
@@ -806,6 +807,7 @@ const dockTopY = () => Math.round(($('header.top') || $('header'))?.getBoundingC
 function placeDock(el = $('#battleDock')) {
   if (!el) return;
   if (document.body.classList.contains('dock-full')) return;   // filling the screen: CSS places it
+  if (el.classList.contains('tiny')) { el.style.left = el.style.top = el.style.bottom = el.style.transform = el.style.maxHeight = el.style.maxWidth = ''; document.documentElement.style.setProperty('--dock-h', `${el.offsetHeight}px`); return; }
   const pos = lsGet('dockPos', null);
   // A side panel open on the right: nudged into the space left of it, so both can be read; back when it closes.
   // From what's about to show, not only what shows now: the battle box is drawn before the panel, so going by the
@@ -883,9 +885,12 @@ async function oaPopup() {
 function placeUndo() {
   const u = $('#undoBtn'), d = $('#battleDock'); if (!u) return;
   u.style.bottom = '';
-  if (u.hidden || !d || !d.classList.contains('min')) return;
+  if (u.hidden || !d || !d.offsetWidth) return;
   const a = u.getBoundingClientRect(), b = d.getBoundingClientRect();
-  if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) u.style.bottom = `${Math.round(innerHeight - b.top + 8)}px`;
+  if (!(a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)) return;
+  // Above it if there is room, else below it (a battle box moved to the top).
+  const above = innerHeight - b.top + 8;
+  u.style.bottom = `${Math.round(b.top - a.height - 8 > 60 ? above : Math.max(8, innerHeight - b.bottom - a.height - 8 - a.height))}px`;
 }
 function renderDock() {
   let el = $('#battleDock');
@@ -894,8 +899,9 @@ function renderDock() {
   if (!on) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'battleDock'; el.className = 'battle-dock'; document.body.appendChild(el);
     // Its height, so toasts sit just above it (bottom right) and never over it.
-    if (window.ResizeObserver) new ResizeObserver(() => placeDock(el)).observe(el); }
+    if (window.ResizeObserver) new ResizeObserver(() => { placeDock(el); placeUndo(); }).observe(el); }
   el.classList.toggle('min', !!lsGet('dockMin', false));
+  el.classList.toggle('tiny', !!lsGet('dockTiny', false));
   el.innerHTML = battleDockHtml();
   requestAnimationFrame(placeUndo);
   const fo = lsGet('dockFold', {});
@@ -1407,21 +1413,23 @@ function renderHeader() {
 const TOPBAR_ITEMS = [
   ['Numbers and buttons', [['ac', 'AC'], ['hp', 'HP (tap: damage, heal, temp)'], ['speed', 'Speed'], ['init', 'Initiative'], ['dc', 'Spell save DC'], ['insp', 'Heroic Inspiration'], ['sr', 'Short rest'], ['lr', 'Long rest'], ['battle', '⚔ Battle (start one; in a battle: the round, tap to show or hide the battle bar)']]],
   ['Character', [['portrait', 'Portrait'], ['line', 'Level · class · species line']]],
-  ['Sheet tools', [['party', 'Party button (on the tab bar)'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)']]],
+  ['Sheet tools', [['party', 'Party button (on the tab bar)'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)'], ['tbEdit', '✎ Edit these buttons (opens this list)'], ['vtTog', '▴ Hide / ▾ show the numbers bar (when hidden, ▾ always stays)']]],
 ];
 function topBarHidden() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.topbar') || '[]')); } catch { return new Set(); } }
 function applyTopBar() {
   const off = topBarHidden();
   document.body.classList.toggle('tb-center', lsGet('tbAlign', 'left') === 'center');
-  document.body.classList.toggle('vt-hidden', !!lsGet('vitalsMin', false));
+  const vh = !!lsGet('vitalsMin', false);
+  document.body.classList.toggle('vt-hidden', vh);
   for (const [, items] of TOPBAR_ITEMS) for (const [k] of items) document.body.classList.toggle('tb-no-' + k, off.has(k));
+  const vb = $('#vtShowBtn'); if (vb) { vb.textContent = vh ? '▾' : '▴'; vb.setAttribute('aria-label', vh ? 'Show the numbers bar' : 'Hide the numbers bar'); vb.title = vh ? 'Show the numbers bar' : 'Hide the numbers bar'; vb.setAttribute('aria-pressed', String(!vh)); }
 }
 async function toggleLock() { const next = JSON.parse(JSON.stringify(CL())); next.locked = !next.locked; await apply({ character: next, events: [] }); toast(next.locked ? '🔒 Stats locked: abilities and skills can’t be changed by accident. Levelling up still works.' : '🔓 Stats unlocked'); }
 async function topBarDialog() {
   const off = topBarHidden();
   // The numbers and buttons are chosen in one place, Customise layout (per character). Ones hidden here before still show as hidden, with a way to bring them back.
   const NUMS = TOPBAR_ITEMS[0][1], oldOff = NUMS.filter(([k]) => off.has(k));
-  const v = await ask('Top bar: choose what shows', `<p class="small muted">Just for this device. The ⋯ menu and ▴ (hide the bar) always stay.</p>
+  const v = await ask('Top bar: choose what shows', `<p class="small muted">Just for this device. The ⋯ menu always stays, and so does ▾ while the numbers bar is hidden.</p>
     <div class="cat">Numbers and buttons</div>
     <p class="small">Which numbers show, and their order, are set in one place: <button type="button" class="sm" data-tb-layout>${ico('fa:sliders')} Customise layout</button></p>
     ${oldOff.length ? `<p class="small muted" data-tb-old>Hidden on this device from before: ${oldOff.map(([, l]) => esc(l.replace(/\s*\(.*$/, '').replace(/^⚔\s*/, ''))).join(', ')}. <button type="button" class="sm" data-tb-showold>Show them</button></p>` : ''}
@@ -2244,7 +2252,7 @@ function conditionsHtml(conds) {
     + (D.exhaustion ? `<button class="cchip" data-act="condInfo" data-name="Exhaustion">Exhaustion ${D.exhaustion} <span class="ci-i">i</span></button>` : '');
   const open = state.folds?.cond ?? false;
   return `<details class="qs-fold cond-box${on ? ' has-cond' : ''}" data-fold="cond"${open ? ' open' : ''}><summary><span class="grow">${on ? '⚠ Conditions' : '+ Condition / Exhaustion'}</span>${on ? '' : '<span class="small muted">none</span>'}</summary>
-      ${on ? `<div class="cchips">${chips}</div>` : ''}
+      ${on ? `<div class="cchips">${chips}</div><div class="cond-sep"><span>All conditions</span></div>` : ''}
       <div class="conds">${CONDITIONS.map((x) => `<span class="cgrp${conds.has(x) ? ' on' : ''}"><button data-act="cond" data-name="${x}" aria-pressed="${conds.has(x)}">${x}</button><button class="ci" data-act="condInfo" data-name="${x}" aria-label="What ${x} does">i</button></span>`).join('')}</div>
       <div class="track${D.exhaustion ? ' exh-on' : ''}" style="margin-top:8px"><span><span class="name">Exhaustion</span> <button class="ci" data-act="condInfo" data-name="Exhaustion" aria-label="What Exhaustion does">i</button> <span class="sub">${D.exhaustion ? `${D.d20Penalty} to d20 tests, −${5 * D.exhaustion} ft speed` : 'none'}</span></span><span class="pips">${[1, 2, 3, 4, 5, 6].map((n) => `<button class="pip fail" data-act="exh" data-n="${n}" aria-pressed="${n <= D.exhaustion}" aria-label="Exhaustion ${n}"></button>`).join('')}</span></div></details>
 `;
@@ -2348,7 +2356,11 @@ function trackersHtml() {
   const known = new Set(catList.map((x) => String(x.id)));
   const active = D.trackers.filter((t) => t.active);
   const inCat = (id) => active.filter((t) => (id === '' ? !known.has(String(t.category ?? '')) : String(t.category ?? '') === id));
+  const rowsNow = state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(c, LB(), D); } catch { return []; } })();
+  const usedBy = (t) => rowsNow.filter((r) => r.tracker && r.tracker.key === t.key && r.key);
   const trackerRow = (t) => {
+    const ub = usedBy(t);
+    const acts = ub.length ? `<div class="tk-acts"><span class="small muted">In Actions</span>${ub.map((r) => `<button type="button" class="tk-act" data-act="aInfo" data-key="${esc(r.key)}" title="Open ${esc(r.name)}">${esc(r.name)}${r.spendN > 1 ? ` <span class="muted">${r.spendN}</span>` : ''}</button>`).join('')}</div>` : '';
     const ctl = t.type === 'pool' || t.max > 12
       ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>`
       : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || '') ? 'charges used' : 'used'}</span>`;
@@ -2356,7 +2368,7 @@ function trackersHtml() {
     const ctlOpen = state.tkCtl === t.key;
     const catOpts = [['', 'Other'], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n]) => `<option value="${esc(id)}" ${String(t.category ?? '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
     return `<div class="tk${out ? ' out' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(tkFull(t))}">${esc(tkName(t))}${t.nick ? `<small class="tk-orig">${esc(trackerName(t.label))}</small>` : ''}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ''}${resetChip(t.reset)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
-      <div class="tk-b">${ctl}${out ? '<span class="tk-out small">✓ All used</span>' : ''}</div>
+      <div class="tk-b">${ctl}${out ? '<span class="tk-out small">✓ All used</span>' : ''}</div>${acts}
       ${ctlOpen ? `<div class="tk-ctl"><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="-1">▲ Up</button><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="1">▼ Down</button><select class="sm" data-act="tkCat" data-key="${esc(t.key)}" aria-label="Category">${catOpts}</select><button class="sm" data-act="tEdit" data-key="${esc(t.key)}">✎ Edit</button><button class="sm danger" data-act="tkDel" data-key="${esc(t.key)}">✕ Delete</button></div>` : ''}</div>`;
   };
   const catHtml = (id, name, i) => {
@@ -2659,6 +2671,10 @@ function readModeRows(root) {
   return { effects, adv };
 }
 
+/** How many a row takes from its tracker: Flurry of Blows 1 Focus Point, Superior Defense 3. */
+const spendOf = (r) => Math.max(1, +r.spendN || 1);
+/** A row on a tracker it shares with others (Focus Points): what is left, not "3/20 used". */
+const sharedTk = (r) => r.tracker && r.spendN != null;
 function actionCells(r) {
   const k = esc(r.key);
   const hit = !r.hit ? '<span class="muted nil">—</span>'
@@ -2666,11 +2682,13 @@ function actionCells(r) {
     : r.hit.save ? `<span class="dc${r.kind === 'spell' ? dcCls(r.hit.dc) : ''}">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted nil">—</span>';
   const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted nil">—</span>';
   const tr = r.tracker;
-  const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>` : '';
+  const uses = !tr ? '' : sharedTk(r)
+    ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}${r.vary ? ' · you choose how many' : ''}">${r.vary ? '' : spendOf(r) + ' of '}${tr.left} ${esc(tkName(tr))} left</span>`
+    : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>`;
   const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : '', r.ritual ? '<span class="tag r" title="Ritual">R</span>' : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">not in database</span>' : ''].join('');
   const btns = [
     r.kind === 'spell' ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
-    tr ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="1" ${tr.left ? '' : 'disabled'}>Use</button>` : '',
+    tr ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
     r.mode ? `<button class="sm mode-btn" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="Mode">⚡</button>` : '',
     `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}" title="Edit">✎</button>`,
   ].join('');
@@ -2733,12 +2751,12 @@ function rollEffect(r, i) {
 
 function actionInfoHtml(r) {
   const fields = r.kind === 'spell' ? (() => { const e = (characterSpells(CL(), LB()).find((s) => s.index === r.spellIndex) || {}).entry || {}; const f = e.fields || {}; return ['Casting Time', 'Range', 'Components', 'Duration'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('') + (f['At Higher Levels'] ? `<dt>Higher levels</dt><dd>${esc(f['At Higher Levels'])}</dd>` : ''); })() : '';
-  return `<p class="small muted">${esc([r.tag, A.GROUPS.find(([g]) => g === r.group)?.[1], r.from].filter(Boolean).join(' · '))}</p>${fields ? `<dl class="fields">${fields}</dl>` : ''}${paras(r.text) || '<p class="muted">No description.</p>'}${r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ''}`;
+  return `<p class="small muted">${esc([r.tag, A.GROUPS.find(([g]) => g === r.group)?.[1], r.part ? `part of ${r.part}` : '', r.from].filter(Boolean).join(' · '))}</p>${r.tracker ? `<p class="small">Uses <b>${esc(tkFull(r.tracker))}</b>${r.spendN ? ` · ${r.vary ? 'you choose how many' : spendOf(r) + ' each time'}` : ''} · ${r.tracker.left} of ${r.tracker.max} left</p>` : ''}${fields ? `<dl class="fields">${fields}</dl>` : ''}${paras(r.text) || '<p class="muted">No description.</p>'}${r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ''}`;
 }
 function actionButtons(r) {
   return [
     ...(r.kind === 'spell' ? [{ label: 'Cast', kind: 'primary', attrs: `data-act="cast" data-i="${r.spellIndex}"` }] : []),
-    ...(r.tracker ? [{ label: `Use (${r.tracker.left} left)`, kind: 'primary', disabled: !r.tracker.left, attrs: `data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1"` }] : []),
+    ...(r.tracker ? [{ label: sharedTk(r) ? `Use ${spendOf(r)} ${tkName(r.tracker)} (${r.tracker.left} left)` : `Use (${r.tracker.left} left)`, kind: 'primary', disabled: r.tracker.left < spendOf(r), attrs: `data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="${spendOf(r)}"` }] : []),
     ...(r.mode ? [{ label: r.modeOn ? 'Switch mode off' : 'Switch mode on', attrs: `data-act="aMode" data-key="${esc(r.key)}"` }] : []),
     { label: battlePinned(bKey(r)) ? '⚔ In battle box ✓' : '⚔ Battle box', attrs: `data-act="battlePin" data-key="${esc(bKey(r))}"` },
     { label: 'Edit', attrs: `data-act="aEdit" data-key="${esc(r.key)}"` },
@@ -2755,7 +2773,7 @@ async function rowMenu(r) {
   const items = [
     r.kind === 'spell' ? it('spInfo', 'fa:circle-info', 'Details', { i: r.spellIndex }) : it('aInfo', 'fa:circle-info', 'Details', { key: k }),
     r.kind === 'spell' ? it('cast', 'fa:wand-magic-sparkles', 'Cast', { i: r.spellIndex }) : '',
-    r.tracker ? it('tUse', 'fa:hourglass-half', `Use ${r.tracker.label} (${r.tracker.left} left)`, { key: r.tracker.key, d: 1 }) : '',
+    r.tracker ? it('tUse', 'fa:hourglass-half', `Use ${sharedTk(r) ? spendOf(r) + ' ' : ''}${tkName(r.tracker)} (${r.tracker.left} left)`, { key: r.tracker.key, d: spendOf(r) }) : '',
     k ? it('aStar', 'fa:star', r.starred ? 'Unstar' : 'Star (list first)', { key: k }) : '',
     k ? it('aQuick', 'fa:thumbtack', r.quick ? 'Take out of Quick ref' : 'Pin to Quick ref', { key: k }) : '',
     pk ? it('battlePin', 'fa:khanda', battlePinned(pk) ? 'Take out of the battle box' : 'Put in the battle box', { key: pk }) : '',
@@ -3629,6 +3647,7 @@ async function onClick(ev) {
     case 'hpAdjust': return hpAdjustDialog();
     case 'hpPad': return hpPadDialog();
     case 'vitalsMin': lsSet('vitalsMin', !lsGet('vitalsMin', false)); return applyTopBar();
+    case 'topBarEdit': return topBarDialog();
     case 'roadmap': return roadmapDialog(el.dataset.cls);
     case 'ctRead': return ctRead(el);
     case 'portrait': return portraitDialog();
@@ -3742,7 +3761,8 @@ async function onClick(ev) {
     case 'dkFold': { const fo = lsGet('dockFold', {}); fo[el.dataset.k] = !fo[el.dataset.k]; lsSet('dockFold', fo); return renderDock(); }
     case 'dkFoldAll': { const open = !!document.querySelector('#battleDock .dk-card:not(.folded)'); lsSet('dockFold', open ? Object.fromEntries(DOCK_SECS.map(([, k]) => [k, true])) : {}); return renderDock(); }
     case 'turnTick': { const k = el.dataset.k; return setTurn({ [k]: !CL().play?.turn?.[k] }); }
-    case 'dockMin': document.body.classList.remove('dock-full'); lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
+    case 'dockMin': document.body.classList.remove('dock-full'); if (lsGet('dockTiny', false)) { lsSet('dockTiny', false); return renderDock(); } lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
+    case 'dockTiny': document.body.classList.remove('dock-full'); lsSet('dockTiny', !lsGet('dockTiny', false)); return renderDock();
     case 'dockFull': { const on = !document.body.classList.contains('dock-full'); document.body.classList.toggle('dock-full', on); if (on && lsGet('dockMin', false)) lsSet('dockMin', false); return renderDock(); }
     case 'tabMore': return tabMoreDialog();
     case 'barTk': {
@@ -3793,7 +3813,7 @@ async function onClick(ev) {
       if (v === 'save') return apply({ character: { ...CL(), attacksPerAction: Math.max(1, Math.min(8, +n || 1)) === D.autoAttacks ? null : Math.max(1, Math.min(8, +n || 1)) }, events: [] });
       return;
     }
-    case 'startBattle': lsSet('dockMin', false); await setPlay({ battle: { round: 1 }, turn: {} }, ['battle', 'turn']); return;
+    case 'startBattle': lsSet('dockMin', false); lsSet('dockTiny', false); await setPlay({ battle: { round: 1 }, turn: {} }, ['battle', 'turn']); return;
     case 'rollInit': { const a = [CL().play?.initAdv ? 'adv' : null, D.initAd && D.initAd.x !== 'none' ? D.initAd.x : null].filter(Boolean); rollTest('Initiative', D.initiative, a.length === 2 && a[0] !== a[1] ? null : a[0] || null);
       // Rolling Initiative starts a battle: the battle bar comes up (once; a re-roll keeps the round).
       if (!inBattle()) { lsSet('dockMin', false); await setPlay({ battle: { round: 1 }, turn: {} }, ['battle', 'turn']); }
@@ -4484,7 +4504,10 @@ async function openMenu(startAt = null) {
   const lookHtml = `<div class="lk-groups">
     <p class="small muted lk-intro">In the order you see them, top of the screen to bottom, then text, theme and rolling.</p>
     ${lk('top', 'fa:table-cells-large', 'Top of the sheet', 'The name row, the numbers bar and what is on it', `${sub('What shows', 'Choose the buttons in the name row, and what is on the numbers bar (AC, HP, trackers...).')}
-    <div class="ap-row lk-links"><button type="button" data-m="topbar">${ico('fa:table-cells-large')} Name row buttons</button><button type="button" data-m="layout" ${C ? '' : 'disabled'}>${ico('fa:sliders')} Numbers bar and Stats column</button></div>
+    <div class="ovs-pick lk-links">
+      <button type="button" class="ovs-opt pv-opt" data-m="topbar"><span class="pv-mock" aria-hidden="true"><span class="pv-bar pv-name"><span class="pv-nm"><b>Elarun</b><i>Lv 5 Monk</i></span><em>🔍</em><em>⇅</em><em>✎</em><em>▴</em><em>⋯</em></span></span><span class="ovs-l">${ico('fa:table-cells-large')} Name row buttons <small class="muted">search, sync, backup, ▴ hide…</small></span></button>
+      <button type="button" class="ovs-opt pv-opt" data-m="layout" ${C ? '' : 'disabled'}><span class="pv-mock" aria-hidden="true"><span class="pv-bar">${['18|AC', '75|HP', '30|SPD', '6|Rage'].map((x) => { const [n, l] = x.split('|'); return `<span class="pv-c"><b>${n}</b><i>${l}</i></span>`; }).join('')}</span></span><span class="ovs-l">${ico('fa:sliders')} Numbers bar <small class="muted">AC, HP, trackers… and the Stats column</small></span></button>
+    </div>
     ${sub('Numbers bar', 'How AC, HP, Speed and the rest along the top are labelled.')}
     <div class="ovs-pick" id="apVtStyle">${[['under', 'Labels under'], ['inline', 'Icons beside (shorter)']].map(([k, l]) => pvOpt(`data-vtstyle="${k}"`, lsGet('vtInline', false) === (k === 'inline'), PV.vt[k], l)).join('')}</div>
     ${sub('When the numbers bar is full', 'If you have added more than fits on one line.')}

@@ -1,0 +1,43 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { economyOf, spendFor, featureParts, dcFormula, featureNumbers } from '../lib/actions.js';
+import { diceTable, poolFromText, usesFromText } from '../lib/levelup.js';
+
+const FOCUS = { key: 'f', label: 'Focus Points', active: true };
+const CD = { key: 'cd', label: 'Channel Divinity', active: true };
+
+test('what a feature spends from a tracker', () => {
+  assert.deepEqual(spendFor([FOCUS], 'Once per turn when you hit, you can expend 1 Focus Point to attempt a stunning strike.'), { tracker: FOCUS, n: 1 });
+  assert.equal(spendFor([FOCUS], 'you can expend 3 Focus Points to gain Resistance').n, 3);
+  assert.equal(spendFor([CD], 'you can expend one use of this class’s Channel Divinity to overwhelm foes').tracker, CD);
+  assert.equal(spendFor([{ key: 'p', label: 'Psionic Energy Dice', active: true }], 'you can expend and roll a Psionic Energy Die').n, 1);
+  assert.equal(spendFor([{ key: 's', label: 'Sorcery Points', active: true }], 'you must spend the number of Sorcery Points that it costs').vary, true);
+  assert.equal(spendFor([{ key: 'l', label: 'Lay On Hands', active: true }], 'You must expend 5 Hit Points from the healing pool of Lay On Hands for each').n, 5);
+  assert.equal(spendFor([FOCUS], 'You regain all expended Focus Points when you finish a Short Rest.'), null);
+});
+
+test('named uses inside a feature become their own actions', () => {
+  const text = 'Your focus is represented by Focus Points.\nFlurry of Blows. You can expend 1 Focus Point to make two Unarmed Strikes as a Bonus Action.\nPatient Defense. You can take the Disengage action as a Bonus Action. Alternatively, you can expend 1 Focus Point to take both the Disengage and the Dodge actions as a Bonus Action.\nNote. Nothing to do.';
+  const { parts, rest } = featureParts(text, [FOCUS]);
+  assert.deepEqual(parts.map((p) => p.name), ['Flurry of Blows', 'Patient Defense']);
+  assert.match(rest, /Note\. Nothing/);
+  assert.equal(economyOf(parts[1].text), 'bonus');   // "take the Disengage action as a Bonus Action"
+});
+
+test('a save with a condition and a DC from the class', () => {
+  assert.equal(dcFormula('the DC equals 8 plus your Wisdom modifier and Proficiency Bonus', { WIS: 3, PROF: 4 }), 15);
+  const n = featureNumbers('The target must succeed on a Constitution saving throw. On a failed save, the target has the Stunned condition until the start of your next turn.', { classDc: 15 });
+  assert.deepEqual([n.hit.save, n.hit.dc, n.effects[0].text], ['CON', 15, 'Stunned']);
+});
+
+test('pools and dice tables in a feature become trackers', () => {
+  const psi = 'It is represented by your Psionic Energy Dice.\nPsi Warrior Energy Dice\nFighter Level\tDie Size\tNumber\n3\tD6\t4\n5\tD8\t6\n9\tD8\t8\nYou regain one of your expended Psionic Energy Dice when you finish a Short Rest, and you regain all of them when you finish a Long Rest.';
+  assert.equal(diceTable(psi).label, 'Psionic Energy Dice');
+  const p = poolFromText('Psionic Power', psi);
+  assert.deepEqual([p.label, p.maxFormula, p.reset], ['Psionic Energy Dice', 'LVL>=9?8:LVL>=5?6:LVL>=3?4:0', 'short1']);
+  assert.equal(usesFromText('Psionic Power', psi + ' Once you use this, you can’t do so again until you finish a Long Rest.'), null);
+  assert.deepEqual(poolFromText('Divine Blessings', 'You have a pool of Divine Points equal to 1 + your Wisdom modifier (minimum of 1 point). You regain all expended points when you finish a Short or Long Rest.'), { label: 'Divine Points', maxFormula: 'MAX(1, 1+WIS)', type: 'boxes', reset: 'short', minLevel: null });
+  assert.equal(poolFromText('Healing Light', 'You have a pool of d6s to fuel this healing. The number of dice in the pool equals 1 plus your Warlock level. Your pool regains all expended dice when you finish a Long Rest.').maxFormula, '1+LVL');
+  assert.equal(usesFromText('Blood Strike', 'You can use this feature a number of times equal to 1 + your Constitution modifier (minimum of once), and you regain all expended uses when you finish a Short or Long Rest.').maxFormula, 'MAX(1, 1+CON)');
+  assert.equal(usesFromText('Unstoppable Assault', 'As an action, you spin. Once you have used this feature, you cannot use it again until after you’ve finished a Long Rest.').max, 1);
+});

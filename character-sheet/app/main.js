@@ -183,7 +183,7 @@ async function apply(result, { snapshot } = {}) {
   if (character && character !== state.char) {
     if (snapshot) await Store.snapshot(state.char, snapshot);
     // Quick undo: the last changes to this character, in memory (History keeps the long-term copies).
-    if (state.char && character.id === state.char.id && !state.undoing) { state.undo = [...(state.undo || []).filter((u) => u.id === character.id).slice(-29), state.char]; showUndo(); }
+    if (state.char && character.id === state.char.id && !state.undoing) { state.undo = [...(state.undo || []).filter((u) => u.id === character.id).slice(-29), state.char]; if (Date.now() - lastUserAt < 5000) showUndo(); }
     state.char = character;
     await persist();
   }
@@ -200,6 +200,9 @@ async function apply(result, { snapshot } = {}) {
   await handleEvents(events);
 }
 
+/* When you last tapped or typed: Undo shows for your own changes, not a background sync's. */
+let lastUserAt = 0;
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { lastUserAt = Date.now(); }, true);
 /** A small ↶ Undo button for a few seconds after each change; tap again to go further back. Ctrl/Cmd+Z works too. */
 let undoTimer = null;
 function showUndo() {
@@ -208,7 +211,7 @@ function showUndo() {
   requestAnimationFrame(placeUndo);
   b.textContent = `↶ Undo${(state.undo || []).length > 1 ? ` (${state.undo.length})` : ''}`;
   b.hidden = false;
-  clearTimeout(undoTimer); undoTimer = setTimeout(() => { b.hidden = true; }, 8000);
+  clearTimeout(undoTimer); undoTimer = setTimeout(() => { b.hidden = true; }, 5000);
 }
 async function undoLast() {
   const prev = (state.undo || []).pop();
@@ -1132,7 +1135,7 @@ const usesWord = (label, name) => {
   t = t.replace(/^\s*[-–:·]?\s*/, '').replace(/^\([^)]*\)\s*/, '').trim();
   return t || 'Uses';
 };
-const useBtn = (t) => t ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? '' : 'disabled'}>◈ Use ${esc(t.label)} (${t.used}/${t.max} used)</button>` : '';
+const useBtn = (t) => t ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? '' : 'disabled'}>◈ Use ${esc(tkName(t))} (${t.used}/${t.max} used)</button>` : '';
 function detailContent(s) {
   if (!s) return null;
   if (s.kind === 'details' && /^sp:/.test(s.id)) return spellDetail(+s.id.slice(3));
@@ -1196,7 +1199,7 @@ function detailContent(s) {
     if (!t) return null;
     const pips = t.type === 'pool' || t.max > 12 ? '' : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}"></button>`).join('')}</span>`;
     const info = trackerInfo(t);
-    return { label: 'Tracker', title: t.label, html: ovHtml({ label: 'Tracker', name: t.label, use: `<div class="ov-userow">${useBtn(t)}${pips}</div>`, tag: info.from ? 'Feature' : 'Tracker', src: info.from, notesKey: 'tk:' + t.key,
+    return { label: 'Tracker', title: tkName(t), html: ovHtml({ label: 'Tracker', name: tkName(t), use: `<div class="ov-userow">${useBtn(t)}${pips}</div>`, tag: info.from ? 'Feature' : 'Tracker', src: info.from, notesKey: 'tk:' + t.key,
       extra: `<p class="small muted ov-tkline">${info.line}</p>`, desc: info.text ? renderDesc(info.text, descCtx()) : '<p class="muted">No description found for this tracker. Its name doesn’t match a feature, feat or item in your database: ✎ Edit and set its Details link.</p>', descFold: true,
       buttons: `<button class="ov-btn" data-act="tEdit" data-key="${esc(t.key)}">✎ Edit Tracker</button>` }) };
   }
@@ -1367,7 +1370,7 @@ function renderHeader() {
     ? `<button type="button" class="pf" data-act="portrait" title="Portrait: tap to change or remove" aria-label="Portrait"><img src="${esc(c.portrait)}" alt=""></button>`
     : `<label class="pf pf-add" title="Add a portrait (a square crop of any photo)" aria-label="Add a portrait"><span aria-hidden="true">＋</span><input type="file" accept="image/*" data-pf hidden></label>`;
   updateSyncDot(); updateImportBadge();
-  const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); vt.style.setProperty('--vhalf', Math.max(1, Math.ceil(vt.children.length / 2))); }
+  const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); vt.style.setProperty('--vhalf', Math.max(1, Math.ceil(vt.querySelectorAll(':scope > :not(.vt-min)').length / 2))); }
   renderBarDrop();
   const lk = $('#lockBtn'); if (lk) { lk.hidden = false; lk.setAttribute('aria-pressed', String(!!c.locked)); lk.textContent = c.locked ? '🔒' : '🔓'; lk.title = c.locked ? 'Stats locked: tap to unlock' : 'Lock stats (abilities, skills) between levels'; }
 }
@@ -1448,9 +1451,16 @@ function vitalsHtml() {
     pb: () => cell(sign(D.pb), 'Prof'),
     attacks: () => cell(String(D.attacksPerAction || 1), 'Atk', `data-act="attacksSet" aria-label="Attacks per Attack action: ${D.attacksPerAction || 1}"`, ' atk', 'Attacks per Attack action'),
     die: () => { const d = classDieFirst(); return d ? cell(esc(d.v), esc(d.l), '', ' die', `${d.l} (${d.cls})`, 'fa:dice-d6') : ''; },
+    cond: () => { const n = (p.conditions || []).length + (D.exhaustion ? 1 : 0); return cell(n ? String(n) : '–', 'Cond', `data-act="barDrop" data-k="cond" aria-expanded="${state.barOpen === 'cond'}" aria-label="Conditions: ${n || 'none'}"`, ' cond' + (n ? ' on' : ''), 'Conditions and Exhaustion', 'fa:triangle-exclamation'); },
+    conc: () => p.concentration
+      ? cell('◈', 'Conc', `data-act="endConc" aria-label="Concentrating on ${esc(p.concentration.spell)}: tap to end"`, ' conc on', `Concentrating: ${p.concentration.spell}. Tap to end it.`, 'fa:brain')
+      : cell('–', 'Conc', '', ' conc', 'Concentration: none', 'fa:brain'),
+    dice: () => cell('⬡', 'Dice', 'data-act="dice" aria-label="Dice roller"', ' dice', 'Dice roller', 'fa:dice-d20'),
+    adv: () => { const rm = p.rollMode; return cell(rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕\uFE0E', rm === 'dis' ? 'Disadv' : 'Adv', 'data-act="advCycle" aria-label="Advantage or Disadvantage: tap to change"', ' adv' + (rm ? ' on-' + rm : ''), 'Cycle: Advantage, Disadvantage, none', 'fa:arrows-up-down'); },
+    turn: () => cell('⟳', 'Turn', 'data-act="newTurn" aria-label="New turn"', ' turn', 'New turn: switch off modes that last a turn', 'fa:rotate'),
   };
   // Any tracker: uses left of the most (tap: use one or get one back).
-  for (const tr of D.trackers || []) cells['tk:' + tr.key] = () => cell(`${tr.left}<small>/${tr.max}</small>`, esc(tr.label), `data-act="barTk" data-key="${esc(tr.key)}" aria-label="${esc(tr.label)}: ${tr.left} of ${tr.max} left"`, ` tk${tr.left ? '' : ' out'}`, `${tr.label}: ${tr.left} of ${tr.max} left`, 'fa:list-check');
+  for (const tr of D.trackers || []) cells['tk:' + tr.key] = () => cell(`${tr.left}<small>/${tr.max}</small>`, esc(tkName(tr)), `data-act="barTk" data-key="${esc(tr.key)}" aria-label="${esc(tkName(tr))}: ${tr.left} of ${tr.max} left"`, ` tk${tr.left ? '' : ' out'}`, `${tr.label}: ${tr.left} of ${tr.max} left`, 'fa:list-check');
   state.barCells = cells;
   const pin = (id, open) => { const k = id.slice(5); return cell(`<span class="pin-ic">${ico(LY.SIDE_ICONS[k] || 'fa:thumbtack')}</span>`, LY.SIDE_SHORT[k] || k, `data-act="barDrop" data-k="${esc(id)}" aria-expanded="${open}" aria-label="${esc(LY.SIDE_ITEMS[k] || k)}: show"`, ' pin' + (open ? ' open' : '')); };
   const leaf = (id) => (id.startsWith('card:') ? pin(id, state.barOpen === id) : (cells[id] ? cells[id]() : ''));
@@ -1466,7 +1476,7 @@ function vitalsHtml() {
 }
 function applyVtFlow() { const f = lsGet('vtFlow', 'fit'); document.body.classList.toggle('vt-scroll', f === 'scroll'); document.body.classList.toggle('vt-wrap', f === 'wrap'); }
 /** A bar or column item's name: a tracker by its own name. */
-const barLabel = (id) => (String(id).startsWith('tk:') ? (D.trackers || []).find((t) => t.key === id.slice(3))?.label || 'Tracker' : LY.labelOf(id));
+const barLabel = (id) => { if (!String(id).startsWith('tk:')) return LY.labelOf(id); const t = (D.trackers || []).find((x) => x.key === id.slice(3)); return t ? tkName(t) : 'Tracker'; };
 /** A group or pinned card in the numbers bar, dropped down under its button. */
 function renderBarDrop() {
   let el = $('#barDrop');
@@ -1476,11 +1486,12 @@ function renderBarDrop() {
   const btn = k && document.querySelector(`#vitals [data-k="${CSS.escape(k)}"]`);
   if (!k || !btn || (!g && !LY.leaves(items).includes(k))) { el.hidden = true; el.innerHTML = ''; state.barOpen = null; return; }
   const ids = g ? g.items : [k];
-  const cells = ids.filter((id) => !id.startsWith('card:')).map((id) => state.barCells?.[id]?.() || '').join('');
+  const isCond = k === 'cond';   // the conditions box, dropped down under its button
+  const cells = isCond ? '' : ids.filter((id) => !id.startsWith('card:')).map((id) => state.barCells?.[id]?.() || '').join('');
   const map = ids.some((id) => id.startsWith('card:')) ? sideCardMap() : {};
-  const cards = ids.filter((id) => id.startsWith('card:')).map((id) => map[id.slice(5)] || `<p class="small muted">${esc(barLabel(id))}: nothing to show right now.</p>`).join('');
+  const cards = isCond ? conditionsHtml(new Set((CL().play?.conditions || []).map(condName))) : ids.filter((id) => id.startsWith('card:')).map((id) => map[id.slice(5)] || `<p class="small muted">${esc(barLabel(id))}: nothing to show right now.</p>`).join('');
   const scroll = el.querySelector('.bd-body')?.scrollTop || 0;
-  const title = g ? `${ico(g.icon)} ${esc(g.name)}` : `${ico(LY.SIDE_ICONS[k.slice(5)] || 'fa:thumbtack')} ${esc(barLabel(k))}`;
+  const title = isCond ? `${ico('fa:triangle-exclamation')} Conditions` : g ? `${ico(g.icon)} ${esc(g.name)}` : `${ico(LY.SIDE_ICONS[k.slice(5)] || 'fa:thumbtack')} ${esc(barLabel(k))}`;
   el.innerHTML = `<div class="bd-head"><b class="grow">${title}</b><button type="button" class="icon" data-act="layoutEdit" data-where="bar" title="Customise the bar" aria-label="Customise the bar">${ico('fa:sliders')}</button><button type="button" class="icon" data-act="barDrop" data-k="${esc(k)}" aria-label="Close">${ico('fa:xmark')}</button></div>
     <div class="bd-body">${cells ? `<div class="vitals bd-cells">${cells}</div>` : ''}${cards || (cells ? '' : '<p class="small muted">This group is empty: ✎ to add to it.</p>')}</div>`;
   el.hidden = false;
@@ -1987,7 +1998,7 @@ function sheetDocs() {
   const grab = (html, tab, kind, re) => { const box = document.createElement('div'); box.innerHTML = html; box.querySelectorAll('details[data-side]').forEach((d) => { if (!re.test(d.dataset.side)) return; const sum = d.querySelector('summary'); const nm = (sum.querySelector('.nm .n, .nm b') || sum.childNodes[0] || sum).textContent.trim(); docs.push({ kind, name: nm, text: d.textContent.replace(nm, ''), sub: kind === 'feature' ? (d.closest('.card')?.querySelector('h3')?.textContent || '').trim() : '', go: { tab, side: { kind: 'details', id: d.dataset.side } }, boost: 4 }); }); };
   try { grab(featuresHtml(), 'features', 'feature', /^ft:/); } catch { /* a page that can't draw */ }
   try { grab(gearHtml(), 'items', 'item', /^it:/); } catch { /* */ }
-  for (const t of D.trackers) docs.push({ kind: 'tracker', name: t.label, text: trackerInfo(t).text || '', sub: `${t.max - t.used}/${t.max} left`, go: { tab: 'trackers', side: { kind: 'tracker', key: t.key } }, boost: 3 });
+  for (const t of D.trackers) docs.push({ kind: 'tracker', name: tkName(t), text: trackerInfo(t).text || '', sub: `${t.max - t.used}/${t.max} left`, go: { tab: 'trackers', side: { kind: 'tracker', key: t.key } }, boost: 3 });
   return docs;
 }
 function searchHtml() {
@@ -2311,11 +2322,11 @@ function trackersHtml() {
   const trackerRow = (t) => {
     const ctl = t.type === 'pool' || t.max > 12
       ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>`
-      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(trackerName(t.label))} ${k + 1}${k >= t.max - t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || '') ? 'charges used' : 'used'}</span>`;
+      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || '') ? 'charges used' : 'used'}</span>`;
     const out = t.left === 0 && t.max > 0;
     const ctlOpen = state.tkCtl === t.key;
     const catOpts = [['', 'Other'], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n]) => `<option value="${esc(id)}" ${String(t.category ?? '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
-    return `<div class="tk${out ? ' out' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(trackerName(t.label))}">${esc(trackerName(t.label))}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ''}${resetChip(t.reset)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
+    return `<div class="tk${out ? ' out' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(tkName(t))}">${esc(tkName(t))}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ''}${resetChip(t.reset)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
       <div class="tk-b">${ctl}${out ? '<span class="tk-out small">✓ All used</span>' : ''}</div>
       ${ctlOpen ? `<div class="tk-ctl"><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="-1">▲ Up</button><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="1">▼ Down</button><select class="sm" data-act="tkCat" data-key="${esc(t.key)}" aria-label="Category">${catOpts}</select><button class="sm" data-act="tEdit" data-key="${esc(t.key)}">✎ Edit</button><button class="sm danger" data-act="tkDel" data-key="${esc(t.key)}">✕ Delete</button></div>` : ''}</div>`;
   };
@@ -2336,8 +2347,11 @@ async function trackerEditDialog(key) {
   const c = CL(), t = key ? (c.trackers || []).find((x) => x.key === key) : null;
   const d = key ? D.trackers.find((x) => x.key === key) : null;
   const usesFormula = !!(t && (t.maxFormula || t.column));
-  const v = await ask(t ? `Edit: ${t.label}` : 'Add a tracker', `
-    <label>Name <input id="teLabel" value="${esc(t?.label || '')}" placeholder="e.g. Bardic Inspiration"></label>
+  const v = await ask(t ? `Edit: ${tkName(t)}` : 'Add a tracker', `
+    ${t && !t.custom ? `<label>Friendly name <input id="teNick" value="${esc(t.nick || '')}" placeholder="${esc(trackerName(t.label))}"></label>
+    <p class="small muted">What the sheet shows for it. Leave empty to use its own name. The sheet still knows it as <b>${esc(t.label)}</b>, so it keeps working with its feature.</p>
+    <input id="teLabel" type="hidden" value="${esc(t.label)}">`
+    : `<label>Name <input id="teLabel" value="${esc(t?.label || '')}" placeholder="e.g. Bardic Inspiration"></label>`}
     <div class="row wrap"><label class="grow">Uses <input id="teMax" type="number" min="0" value="${t ? (t.column ? d?.max ?? 0 : +t.max || d?.max || 0) : 1}" ${usesFormula ? 'disabled' : ''}></label>
       <label class="grow">or a formula <input id="teFormula" value="${esc(t?.maxFormula || '')}" placeholder="PROF, CHA, MAX(1, WIS), LVL*5"></label></div>
     ${t?.column ? `<p class="small muted">Follows the ${esc(t.column.name)} column of the ${esc(t.column.cls)} table. Typing a number or formula replaces that.</p>` : ''}
@@ -2367,7 +2381,7 @@ async function trackerEditDialog(key) {
   const val = (id) => (document.getElementById(id)?.value || '').trim();
   const label = val('teLabel'); if (!label) return toast('A tracker needs a name', 'warn');
   const formula = val('teFormula');
-  const patch = { label, reset: val('teReset') || null, type: val('teType') || 'boxes', levelFrom: val('teLvl') || null, minLevel: +val('teMin') || null, link: val('teLink') || null };
+  const patch = { label, ...(document.getElementById('teNick') ? { nick: val('teNick') || null } : {}), reset: val('teReset') || null, type: val('teType') || 'boxes', levelFrom: val('teLvl') || null, minLevel: +val('teMin') || null, link: val('teLink') || null };
   if (formula || !t?.column || +val('teMax') !== (d?.max ?? 0)) Object.assign(patch, formula ? { maxFormula: formula, max: 0 } : { maxFormula: null, max: Math.max(0, +val('teMax') || 0) });
   return apply(t ? T.editTracker(c, key, patch) : T.addTracker(c, patch));
 }
@@ -2420,7 +2434,7 @@ function linkPickerHtml(current, label) {
 async function trackerDelete(key) {
   const t = (CL().trackers || []).find((x) => x.key === key);
   if (!t) return;
-  const sure = await ask('Delete tracker?', `<p>Delete <b>${esc(t.label)}</b>?${t.custom ? '' : ' The sheet made this one from your features; it won’t add it again. You can add it back by hand.'}</p>`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, kind: 'danger' }]);
+  const sure = await ask('Delete tracker?', `<p>Delete <b>${esc(tkName(t))}</b>?${t.custom ? '' : ' The sheet made this one from your features; it won’t add it again. You can add it back by hand.'}</p>`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, kind: 'danger' }]);
   if (!sure) return;
   state.tkCtl = null;
   return apply(T.deleteTracker(CL(), key));
@@ -2813,7 +2827,7 @@ async function actionEdit(r, { mode = false } = {}) {
         <p class="small muted"><b>Only for</b> (numbers and Advantage): leave it empty for every roll of that kind. The sheet applies these exactly: an ability (<b>Strength attacks</b>: each weapon by the ability it uses), <b>melee attacks</b> or <b>ranged attacks</b>, and a class's spells (<b>Sorcerer spells</b>). Anything else is shown as a reminder but counts for every roll.</p></section>
       <section class="me-sec"><h4>When it comes on</h4>
         <label class="row small me-ck"><input type="checkbox" id="aeInsp" ${m.onInsp ? 'checked' : ''}> Gives me Heroic Inspiration</label>
-        <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? 'selected' : ''}>${esc(t.label)} (${t.left}/${t.max})</option>`).join('')}</select></label>
+        <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? 'selected' : ''}>${esc(tkName(t))} (${t.left}/${t.max})</option>`).join('')}</select></label>
         <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div></section>
@@ -2915,6 +2929,8 @@ function resetChip(r) {
 }
 const levelChip = () => `<span class="rb lvl" title="The number goes up as you gain levels.">${ico('fa:arrow-trend-up')}<span>By level</span></span>`;
 const trackerName = (label) => String(label || '').replace(/\s*:\s*charges$/i, '');
+/** A tracker's name as shown: the friendly name you gave it, else its own. */
+const tkName = (t) => (t?.nick || trackerName(t?.label || ''));
 const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short rest', long: 'long rest', dawn: 'dawn' }[String(r).toLowerCase()] || String(r));
 
 /* ----- stats column ----- */
@@ -3444,12 +3460,14 @@ function renderEmpty() {
           <p class="small">Open the file your DM sent you, or your own backup. It then asks for the library if it needs it.</p>
           <button class="primary" data-act="import">${ico('fa:file-import')} Open a file</button>
           <p class="small muted">Or get the library your DM keeps in GitHub (you need the password from your DM):</p>
-          <button data-act="libGet">${ico('fa:cloud-arrow-down')} Get the library from GitHub</button></div>
+          <button data-act="libGet">${ico('fa:cloud-arrow-down')} Get the library from GitHub</button>
+          <p class="small muted">Starting from nothing?</p>
+          <button data-act="newChar">${ico('fa:user-plus')} New character</button></div>
         <div class="who-card"><div class="who-ic">${ico('fa:user-shield')}</div><h3>I'm the DM</h3>
           <p class="small">Load your DM database: a saved copy of the D&amp;D Reference app, or its JSON export. It is only read, never changed.</p>
           <button class="primary" data-act="dmLoad">${ico('fa:database')} Load DM database</button></div>
       </div>`;
-  const step2 = state.lib ? (state.chars.length ? `<p><b>2.</b> Choose a character.</p><button class="primary" data-act="characters">Characters</button>` : '<p><b>2.</b> Build a new character, or import one: a file from the old sheet (for example <code>lemmy.json</code>) or one saved from this sheet.</p><div class="row"><button class="primary" data-act="newChar">New character</button><button data-act="import">Import character</button></div>') : '';
+  const step2 = state.lib ? (state.chars.length ? `<p><b>2.</b> Choose a character, or build a new one.</p><div class="row"><button class="primary" data-act="characters">Characters</button><button data-act="newChar">${ico('fa:user-plus')} New character</button></div>` : '<p><b>2.</b> Build a new character, or import one: a file from the old sheet (for example <code>lemmy.json</code>) or one saved from this sheet.</p><div class="row"><button class="primary" data-act="newChar">New character</button><button data-act="import">Import character</button></div>') : '';
   const waiting = !state.lib && state.chars.length ? `<div class="banner">${state.chars.map((c) => esc(c.name)).join(', ')} ${state.chars.length === 1 ? 'is' : 'are'} saved on this device. The sheet shows once the library is here: get it from GitHub with the party password from your DM.</div>` : '';
   $('#main').innerHTML = `<div class="empty"><h2>Character Sheet</h2>${waiting}${state.lib ? `<div class="card">${step1}${step2}</div>` : `<p class="who-q">Who's using this sheet?</p>${step1}${step2 ? `<div class="card">${step2}</div>` : ''}`}</div>`;
   $('#main').style.display = 'block';
@@ -3526,7 +3544,7 @@ async function onClick(ev) {
     case 'ovFoldDesc': { const d = el.closest('.ov-inner')?.querySelector('.ov-desc'); if (d) { d.open = !d.open; el.textContent = d.open ? '⊟' : '⊞'; } return; }
     case 'aModeSetup': { const r = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((x) => x.key === el.dataset.key); if (r) return actionEdit(r, { mode: true }); return; }
     case 'spEdit': return spellEditDialog(+el.dataset.i);
-    case 'tInfo': { const t = D.trackers.find((x) => x.key === el.dataset.key); if (!t) return; if (openSide({ kind: 'tracker', key: t.key })) return; return ask(t.label, trackerInfoHtml(t)); }
+    case 'tInfo': { const t = D.trackers.find((x) => x.key === el.dataset.key); if (!t) return; if (openSide({ kind: 'tracker', key: t.key })) return; return ask(tkName(t), trackerInfoHtml(t)); }
     case 'syncInfo': return syncSettingsDialog();
     case 'reloadSheet': if (unsaved() && syncOn()) await runSync(); location.reload(); return;
     case 'sideBar': { if (isWide()) return toggleColumn('stats'); const go = document.createElement('button'); go.hidden = true; go.dataset.act = 'tab'; go.dataset.tab = 'stats'; document.body.appendChild(go); go.click(); go.remove(); window.scrollTo(0, 0); return; }
@@ -4321,6 +4339,7 @@ function setAppearance(what) {
   if (what === 'contrast') { if (r.dataset.contrast === 'high') delete r.dataset.contrast; else r.dataset.contrast = 'high'; put('elarun.sheet.contrast', r.dataset.contrast || 'normal'); }
   if (what === 'font+' || what === 'font-') {
     const f = Math.max(75, Math.min(150, fontPct() + (what === 'font+' ? 5 : -5)));
+    setTimeout(() => { const b = document.getElementById('apBase'); if (b) b.textContent = fontPct() + '%'; document.querySelectorAll('#apAreaSize [data-areasize]').forEach((x) => { const e = x.querySelector('.as-eff'); if (e) { e.textContent = Math.round(+x.dataset.areasize.split(':')[1] * fontPct() / 100) + '%'; e.hidden = fontPct() === 100; } }); }, 0);
     r.style.zoom = f === 100 ? '' : String(f / 100); put('elarun.sheet.font', String(f)); zoomVars();
   }
   // Spacing: 'sp' rows (up and down), 'sh' columns (side to side), each kept on its own.
@@ -4387,6 +4406,7 @@ async function openMenu(startAt = null) {
       it('subChange', 'fa:shuffle', 'Change subclass', '', { dis: !Object.keys(C?.subclasses || {}).length }),
       it('abilities', 'fa:dumbbell', 'Edit ability scores', C?.locked ? 'Locked' : '', { dis: !C }),
       it('lockStats', C?.locked ? 'fa:lock' : 'fa:unlock', C?.locked ? 'Stats locked: tap to unlock' : 'Lock stats', 'Abilities and skills, between levels', { dis: !C }),
+      it('carry', 'fa:weight-hanging', `Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'}`, 'Show weight carried on Items'),
       it('history', 'fa:clock-rotate-left', 'History', 'Restore an earlier version', { dis: !C }),
       it('delete', 'fa:trash-can', 'Delete a character…', '', { dis: !state.chars.length, danger: true }),
     ] },
@@ -4406,7 +4426,6 @@ async function openMenu(startAt = null) {
       it('layout', 'fa:sliders', 'Customise layout', 'Numbers bar and Stats column: order, groups, icons, pins', { dis: !C }),
       it('topbar', 'fa:table-cells-large', 'Top bar: choose what shows', 'On this device'),
       ...(topBarHidden().has('party') ? [it('partyOpen', 'fa:people-group', 'Party panel')] : []),
-      it('carry', 'fa:weight-hanging', `Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'}`, 'Show weight carried on Items'),
     ], extra: true },
     ...(dm ? [{ k: 'dm', icon: 'fa:user-shield', name: 'DM tools', items: [
       it('rulings', 'fa:scale-balanced', 'Rulings for every player', `${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes`),
@@ -4433,8 +4452,8 @@ async function openMenu(startAt = null) {
   const lookHtml = `<div class="lk-groups">
     ${lk('text', 'fa:text-height', 'Text and spacing', 'Overall size, size by area, room between rows', `${sub('Overall text size', 'Everything on the sheet, bigger or smaller.')}
     <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
-    ${sub('Text size by area', 'One part bigger or smaller than the rest. 100% is normal.')}
-    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small></button>`).join('')}</span></div>`; }).join('')}</div>
+    ${sub('Text size by area', `One part bigger or smaller than the rest. Each starts from the overall size above (<b id="apBase">${fontPct()}%</b>), so changing that moves them all.`)}
+    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small><i class="as-eff"${fontPct() === 100 ? ' hidden' : ''}>${Math.round(v * fontPct() / 100)}%</i></button>`).join('')}</span></div>`; }).join('')}</div>
     ${sub('Spacing', 'Room between rows (up and down) and between columns (side to side).')}${spacingHtml()}`)}
     ${lk('colour', 'fa:palette', 'Theme and colours', 'Dark or light, contrast, battle box colours', `${sub('Theme', 'Dark or light, and stronger contrast if text is hard to read.')}
     <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>
@@ -4949,7 +4968,9 @@ async function levelUpDialog(opts = {}) {
   // 1. Which class, and how many levels.
   const current = D.classes.map((k) => k.cls);
   const known = (cls) => !!resolve(c, lib, 'class', cls).entry;
-  const others = [...new Map(lib.all('class').filter(allowed).filter((e) => !current.some((x) => fold(x) === fold(e.name))).map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  // One per name: the entry the sheet will really use for it (as lib.find picks).
+  const others = [...new Map(lib.all('class').filter(allowed).filter((e) => !current.some((x) => fold(x) === fold(e.name))).map((e) => [fold(e.name), lib.find('class', e.name) || e])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  const libNote = `<p class="small muted lu-lib">${ico('fa:database')} From your library${state.libInfo?.exportedAt ? ` of ${esc(dateTime(state.libInfo.exportedAt))}` : state.libInfo?.loadedAt ? `, loaded ${esc(dateTime(state.libInfo.loadedAt))}` : ''}. A class missing or out of date? ${state.dm ? 'Load your newest DM database (Menu → Save, sync and files).' : 'Ask your DM to publish the library again, then Menu → Update library from GitHub.'}</p>`;
   // Classes in books this character's book list doesn't have (a book added to the database after the list was made):
   // shown, so they aren't silently missing, with a tap to allow the book.
   const hiddenCls = [...new Map(lib.all('class').filter((e) => !allowed(e) && !current.some((x) => fold(x) === fold(e.name))).map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -4967,7 +4988,7 @@ async function levelUpDialog(opts = {}) {
   let n = startN;
   const cls = await ask(c.levels.length ? `Level up from ${D.totalLevel}` : 'Choose a class',
     howMany + (!c.levels.length ? `<div class="choice">${others.map((e) => `<button type="button" data-cls="${esc(e.name)}"><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="muted small">d${hitDie(e) || '?'} · ${esc(e.fields?.['Primary Ability'] || '')}</span></button>`).join('')}</div>`
-    : `${rows ? `<div class="choice">${rows}</div>` : ''}${others.length ? `<details><summary>A level in a new class (multiclass)</summary><p class="small muted">2024 rules: you need 13 or more in the primary ability of every class you have and of the new one. Your DM can allow it anyway.</p><div class="choice">${multi}</div></details>` : ''}`) + hiddenHtml,
+    : `${rows ? `<div class="choice">${rows}</div>` : ''}${others.length ? `<details><summary>A level in a new class (multiclass)</summary><p class="small muted">2024 rules: you need 13 or more in the primary ability of every class you have and of the new one. Your DM can allow it anyway.</p><div class="choice">${multi}</div></details>` : ''}`) + hiddenHtml + libNote,
     [...(opts.inFlow && state.flowCanBack ? [{ label: '◀ Back', value: '__back' }] : []), { label: 'Cancel', value: null }], {
       onOpen: (body) => body.querySelector('#luN').addEventListener('input', (e) => { n = Math.max(1, Math.min(room, Math.floor(+e.target.value || 1))); body.querySelectorAll('.lu-to').forEach((x) => { x.textContent = +x.dataset.from + n; }); }),
       onBody: (ev, finish) => { const a = ev.target.closest('[data-allowbook]'); if (a) return finish('__book:' + a.dataset.allowbook); const b = ev.target.closest('[data-cls]'); if (b && !b.disabled) finish(b.dataset.cls); },
@@ -6954,8 +6975,8 @@ const bonusOf = (c, ab) => (c.abilities?.bonuses || []).filter((b) => b.ab === a
 async function newCharacterDialog() {
   if (!state.lib) {
     await ask('Library first', `<p>Classes, backgrounds, species, feats and spells all come from a library. Open one first:</p>
-      <div class="menu-list"><button type="button" data-lf="import">Open a file from your DM</button><button type="button" data-lf="dm">Load DM database</button></div>`,
-    [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-lf]'); if (!b) return; finish(null); if (b.dataset.lf === 'dm') loadLibrary().then(() => { if (state.lib) newCharacterDialog(); }); else importCharacter(); } });
+      <div class="menu-list"><button type="button" data-lf="gh">Get the library from GitHub (password from your DM)</button><button type="button" data-lf="import">Open a file from your DM</button><button type="button" data-lf="dm">Load DM database</button></div>`,
+    [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-lf]'); if (!b) return; finish(null); if (b.dataset.lf === 'dm') loadLibrary().then(() => { if (state.lib) newCharacterDialog(); }); else if (b.dataset.lf === 'gh') { const g = document.createElement('button'); g.dataset.act = 'libGet'; g.hidden = true; document.body.appendChild(g); g.click(); g.remove(); } else importCharacter(); } });
     return;
   }
   const v = await ask('New character', `<label>Character name <input id="ncName" autocomplete="off"></label><label>Player <input id="ncPlayer" autocomplete="off"></label>

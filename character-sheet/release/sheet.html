@@ -2758,6 +2758,34 @@ body.vt-inline.vt-wrap #vitals > .vc.has-vi { padding-left: 2px; padding-right: 
   body:not(.act-scroll) .ar.bare > .an { flex: 1 1 0; }
 }
 
+/* v115: the actions a tracker is used by */
+.tk-acts{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-top:4px}
+.tk-act{font-size:.78rem;padding:1px 8px;border-radius:999px;border:1px solid var(--line);background:var(--bg2,transparent);color:inherit;cursor:pointer;min-height:24px}
+.tk-act:hover{border-color:var(--accent)}
+
+/* v115 */
+.cond-sep{display:flex;align-items:center;gap:8px;margin:10px 0 6px;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em}
+.cond-sep::before,.cond-sep::after{content:"";flex:1;height:1px;background:var(--border)}
+/* Name row: the numbers bar toggle, always there (unless hidden by choice while the bar shows), and the edit button. */
+.vt-show{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;padding:0;border:1px solid var(--border);border-radius:8px;font-size:15px;line-height:1}
+body.tb-no-vtTog .vt-show{display:none}
+body.vt-hidden .vt-show{display:inline-flex!important;border-color:var(--accent);color:var(--accent)}
+body:not(.tb-no-vtTog) #vitals > .vt-min{display:none!important}
+.tb-edit{display:inline-flex;align-items:center;justify-content:center}
+body.tb-no-tbEdit .tb-edit{display:none}
+/* Battle box folded to a button, bottom right. */
+.battle-dock.tiny{left:auto!important;right:12px!important;top:auto!important;transform:none!important;width:auto!important;max-width:none!important;padding:0!important;border:0;background:none;box-shadow:none;overflow:visible}
+.dk-pop{display:inline-flex;align-items:center;gap:6px;padding:10px 14px;border-radius:999px;border:1px solid rgba(230,120,90,.6);background:var(--panel,#1b1c24);color:inherit;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer;min-height:44px}
+.dk-tiny{font-size:14px}
+/* What shows: pictures */
+.lk-links{grid-template-columns:1fr 1fr}
+.lk-links .ovs-l small{display:block;font-weight:400}
+.pv-name{align-items:center;gap:4px;padding:5px 6px}
+.pv-name .pv-nm{flex:1;display:flex;flex-direction:column;line-height:1.1;min-width:0;text-align:left}
+.pv-name .pv-nm b{font-size:11px}.pv-name .pv-nm i{font-size:9px;font-style:normal;color:var(--muted)}
+.pv-name em{font-style:normal;font-size:10px;border:1px solid var(--border);border-radius:4px;padding:1px 3px;background:var(--panel-2)}
+@media (max-width:520px){.lk-links{grid-template-columns:1fr}}
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -2788,7 +2816,8 @@ body.vt-inline.vt-wrap #vitals > .vc.has-vi { padding-left: 2px; padding-right: 
     <span id="saveState" class="save-state" role="status" aria-live="polite"></span>
     <button id="saveBtn" class="save-btn" data-act="saveNow" title="Sync to GitHub, where your DM sees it">⇅ <span>Sync</span></button>
     <button id="backupBtn" class="save-btn" data-act="backupNow" title="Save a backup file of this character">⤓ <span>Backup</span></button>
-    <button id="vtShowBtn" class="icon vt-show" data-act="vitalsMin" aria-label="Show the numbers row" title="Show the numbers row">▾</button>
+    <button id="tbEditBtn" class="icon tb-edit" data-act="topBarEdit" aria-label="Edit these buttons" title="Choose which buttons show here">✎</button>
+    <button id="vtShowBtn" class="icon vt-show" data-act="vitalsMin" aria-label="Hide the numbers bar" title="Hide the numbers bar">▴</button>
     <button id="tbSearchBtn" class="icon tb-search-btn" data-act="search" aria-label="Search" title="Search the sheet and your database">🔍</button>
     <button class="icon" data-act="menu" aria-label="Menu" aria-haspopup="true">⋯</button>
   </div>
@@ -5951,6 +5980,7 @@ ${it.text || ""}`)])];
     const ct = String(castingTime || "").trim();
     if (ct) return /^bonus/i.test(ct) ? "bonus" : /^reaction/i.test(ct) ? "reaction" : /^action/i.test(ct) ? "action" : "other";
     const t = String(text || "");
+    if (/\b(?:the )?[A-Z]?[a-z]+ action as a Bonus Action\b/i.test(t) && !/\b(?:magic|utilize|attack) action\b(?! as a Bonus)/i.test(t.split(/as a Bonus Action/i)[0].replace(/\b\w+ action$/i, ""))) return "bonus";
     const hits = [
       ["bonus", /\bbonus action\b/i],
       ["reaction", /\breaction\b/i],
@@ -6063,6 +6093,41 @@ ${it.text || ""}`)])];
     if (n2.length < 3) return null;
     return trackers.find((t) => t.active && (fold(cleanName(t.label)) === n2 || fold(t.label).startsWith(n2 + " ") || fold(t.label).startsWith(n2 + ":"))) || null;
   }
+  var NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  function trackerWords(label) {
+    const w = cleanName(String(label || "").replace(/\s*:\s*charges$/i, "")).split(/\s+/).filter(Boolean);
+    if (!w.length) return null;
+    const esc2 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[’']/g, "[\u2019']");
+    const last = w[w.length - 1];
+    const tail = /^points?$/i.test(last) ? "points?" : /^(?:dice|die)$/i.test(last) ? "(?:dice|die)" : /^uses?$/i.test(last) ? "uses?" : esc2(last.replace(/s$/i, "")) + "s?";
+    return [...w.slice(0, -1).map(esc2), tail].join("\\s+");
+  }
+  function spendFor(trackers, text) {
+    const t = String(text || "").replace(/\s+/g, " ");
+    let best = null;
+    for (const tr of trackers || []) {
+      if (!tr.active) continue;
+      const words2 = trackerWords(tr.label);
+      if (!words2) continue;
+      const re = new RegExp(`\\b(?:expend|expends|expending|spend|spends|spending)(?:\\s+and\\s+roll)?\\s+(?:(\\d+|a|an|one|two|three|four|five|six)\\s+)?(?:or more\\s+)?(?:single\\s+)?(?:(?:use|uses|charge|charges|die|dice|point|points)\\s+(?:of|from)\\s+)?(?:your\\s+|the\\s+|those\\s+|this class[\u2019']s\\s+|your\\s+[A-Z][a-z]+[\u2019']s\\s+)?${words2}\\b`, "i");
+      const m = re.exec(t);
+      if (m && (!best || m.index < best.at)) best = { tracker: tr, n: m[1] ? +m[1] || NUMW[m[1].toLowerCase()] || 1 : 1, at: m.index };
+      const v = new RegExp(`\\b(?:expend|spend)s?\\s+(?:the number of|any number of|a number of|at least \\d+|\\d+ to \\d+|one or more|(?:\\d+|one) or more)\\s+(?:of\\s+)?(?:your\\s+)?${words2}\\b`, "i").exec(t);
+      if (v && (!best || v.index < best.at)) best = { tracker: tr, n: 1, at: v.index, vary: true };
+      const hp = new RegExp(`\\bexpend\\s+(\\d+)\\s+Hit Points from (?:the )?(?:healing )?pool of (?:your )?${words2}\\b`, "i").exec(t);
+      if (hp && (!best || hp.index < best.at)) best = { tracker: tr, n: +hp[1], at: hp.index };
+    }
+    return best ? { tracker: best.tracker, n: best.n, ...best.vary ? { vary: true } : {} } : null;
+  }
+  function featureParts(text, trackers = []) {
+    const parts2 = [], rest = [];
+    for (const line of String(text || "").split("\n")) {
+      const m = /^\s*([A-Z][\w’'-]*(?:\s+(?:of|the|and|to|a|[A-Z][\w’'-]*)){0,5})\.\s+(\S.*)$/.exec(line);
+      if (m && m[1].length <= 40 && !/^(?:Prerequisite|Note|Example|Level|Cantrips|Spells?|Spellcasting Focus|Spell Slots|Repeatable)$/i.test(m[1]) && (economyOf(m[2]) || spendFor(trackers, m[2]))) parts2.push({ name: m[1].trim(), text: m[2].trim() });
+      else rest.push(line);
+    }
+    return { parts: parts2, rest: rest.join("\n") };
+  }
   var sharedModes = {};
   function setSharedModes(m) {
     sharedModes = m && typeof m === "object" ? m : {};
@@ -6134,7 +6199,11 @@ ${it.text || ""}`)])];
     }
     if (!dmg.length) {
       const m = /(\d+d\d+)/.exec(sentence);
-      if (!m || /^\s*(?:per|for each)\b/i.test(sentence.slice(m.index + m[0].length, m.index + m[0].length + 20))) return null;
+      if (!m || /^\s*(?:per|for each)\b/i.test(sentence.slice(m.index + m[0].length, m.index + m[0].length + 20))) {
+        const cond = /has the ([A-Z][a-z]+) condition|is (Blinded|Charmed|Deafened|Frightened|Grappled|Incapacitated|Paralyzed|Petrified|Poisoned|Prone|Restrained|Stunned|Unconscious)\b/.exec(sentence);
+        if (!cond || m) return null;
+        return { hit: { save: ABIL[sv[1].toLowerCase()], dc: saveDc(t, ctx) }, effects: [{ text: cond[1] || cond[2] }], range: rangeOf(t), from: "text" };
+      }
       dmg.push({ dice: m[1], type: null, add: 0 });
     }
     const grow = /increases? (?:by \d+d\d+ )?when you reach ((?:character|[A-Z][a-z]+) )?levels? ([^.]*)/i.exec(t);
@@ -6142,11 +6211,7 @@ ${it.text || ""}`)])];
       const lvl = /character/i.test(grow[1] || "") || ctx.classLevel == null ? level : clsLevel;
       for (const m of grow[2].matchAll(/(\d+) \((\d+d\d+)\)/g)) if (lvl >= +m[1]) dmg[0].dice = m[2];
     }
-    const out = { hit: { save: ABIL[sv[1].toLowerCase()], dc: null }, effects: [], range: "", from: "text" };
-    const dc = new RegExp(`DC (?:equals |is |of )?8 (?:plus|\\+) (?:your )?(${AB3}|spellcasting ability) modifier[^.)]{0,40}? (?:and|\\+|plus) (?:your )?Proficiency Bonus`, "i").exec(t);
-    if (dc && /spellcasting/i.test(dc[1])) out.hit.dc = ctx.cast ? ctx.cast.dc : null;
-    else if (dc) out.hit.dc = 8 + (v[ABIL[dc[1].toLowerCase()]] || 0) + pb;
-    else if (/spell save DC/i.test(t) && ctx.cast) out.hit.dc = ctx.cast.dc;
+    const out = { hit: { save: ABIL[sv[1].toLowerCase()], dc: saveDc(t, ctx) }, effects: [], range: "", from: "text" };
     const by = /type (?:is )?determined by your ([A-Z][\w’' ]+?)(?: trait| option| choice)?[.,)]/.exec(t);
     let chosenType = null;
     if (by) {
@@ -6162,10 +6227,27 @@ ${it.text || ""}`)])];
       }
     }
     for (const x of dmg.slice(0, 2)) out.effects.push({ dice: x.dice + (x.add ? x.add > 0 ? `+${x.add}` : `${x.add}` : ""), type: x.type || chosenType || "damage" });
+    out.range = rangeOf(t);
+    return out;
+  }
+  var ABN = "Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma";
+  function dcFormula(t, vars = {}) {
+    const dc = new RegExp(`DC (?:equals |is |of )?8 (?:plus|\\+) (?:your )?(${ABN}|spellcasting ability) modifier[^.)]{0,40}? (?:and|\\+|plus) (?:your )?Proficiency Bonus`, "i").exec(String(t || "").replace(/\s+/g, " "));
+    if (!dc) return null;
+    if (/spellcasting/i.test(dc[1])) return "cast";
+    return 8 + (vars[ABIL[dc[1].toLowerCase()]] || 0) + (vars.PROF || 0);
+  }
+  function saveDc(t, ctx = {}) {
+    const f = dcFormula(t, ctx.vars || {});
+    if (f === "cast") return ctx.cast ? ctx.cast.dc : null;
+    if (f != null) return f;
+    if (/spell save DC/i.test(t) && ctx.cast) return ctx.cast.dc;
+    return ctx.classDc ?? (ctx.cast ? ctx.cast.dc : null);
+  }
+  function rangeOf(t) {
     const areas = [...t.matchAll(/(\d+)-foot(?:-long|-radius)? (Cone|Line|Sphere|Cube|Emanation|Cylinder|radius)/g)].map((m) => `${m[1]} ft ${m[2].toLowerCase()}`);
     const near = /within (\d+) feet of (?:you|yourself)/i.exec(t);
-    out.range = [...new Set(areas)].slice(0, 2).join(" / ") || (near ? `${near[1]} ft` : "");
-    return out;
+    return [...new Set(areas)].slice(0, 2).join(" / ") || (near ? `${near[1]} ft` : "");
   }
   function featureDie(f, tables = [], level = 1) {
     const name = fold(cleanName(f.name || "")).trim();
@@ -6468,15 +6550,78 @@ ${it.text || ""}`)])];
       return null;
     })();
     for (const f of feats) {
+      const t = String(f.text || "").replace(/\s+/g, " "), nm = cleanName(f.name);
+      for (const m of t.matchAll(/[^.]*?your choice of ([A-Z][a-z]+(?:,? (?:or )?[A-Z][a-z]+)*) damage or (?:its|the weapon's|their) normal damage type/g)) {
+        const s = m[0];
+        if (!/\byou (?:deal|hit|make)\b|\byour (?:Unarmed Strike|weapon|pact weapon)/i.test(s) || /\bwhenever it\b|\bit hits\b|\bspell\b/i.test(s)) continue;
+        const onUnarmed = /unarmed/i.test(s), onWeapon = /\bweapons?\b/i.test(s), types = m[1].split(/,\s*|\s+or\s+/).filter(Boolean).join(" or ");
+        for (const r of rows) if (r.kind === "weapon" && (r.attackKey === "unarmed" ? onUnarmed : onWeapon) && r.effects[0]) {
+          r.effects[0] = { ...r.effects[0], note: [r.effects[0].note, `or ${types}`].filter(Boolean).join(" \xB7 ") };
+          r.text = [r.text, `${nm}: can deal ${types} damage instead${/while your Rage/i.test(s) ? " while raging" : ""}.`].filter(Boolean).join("\n");
+        }
+      }
+      const reach = /\byour reach (?:increases|is increased|extends) by (\d+) feet|\breach (?:for|of) [^.]*? increases by (\d+) feet/i.exec(t);
+      if (reach) {
+        const when = (/\b(while|when) ([^,.]{4,60})/i.exec(t.slice(Math.max(0, reach.index - 120), reach.index + 80)) || [])[0] || "";
+        for (const r of rows) if (r.kind === "weapon" && !/ft\.? \//.test(r.range || "") && !/range|thrown|ammunition/i.test(r.text || ""))
+          r.text = [r.text, `${nm}: reach +${reach[1] || reach[2]} ft${when ? " " + when.trim() : ""}.`].filter(Boolean).join("\n");
+      }
+    }
+    const classDc = {};
+    for (const f of feats) {
+      const v = dcFormula(f.text, ownVars);
+      if (typeof v === "number" && classDc[fold(f.from || "")] == null) classDc[fold(f.from || "")] = v;
+    }
+    const dcOf = (from) => {
+      const k = (d.classes || []).find((x) => fold(x.subclass || "") === fold(from || ""));
+      return classDc[fold(from || "")] ?? (k ? classDc[fold(k.cls)] : null) ?? null;
+    };
+    const numbersOf = (text, from) => featureNumbers(text, { level: d.totalLevel, classLevel: d.classes?.find((k) => fold(k.cls) === fold(from || ""))?.level ?? null, chosen: c.custom?.features || [], vars: ownVars, cast: castFor(from), classDc: dcOf(from) });
+    for (const f of feats) {
+      if (/^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
+      const { parts: parts2, rest } = featureParts(f.text, d.trackers);
+      for (const p of parts2) {
+        const key3 = keyOf("f", p.name);
+        const had = rows.find((r) => r.key === key3 && r.part);
+        if (had) {
+          had.text += `
+
+${cleanName(f.name)}: ${p.text}`;
+          continue;
+        }
+        const sp2 = spendFor(d.trackers, p.text), tr2 = trackerFor(d.trackers, p.name) || sp2?.tracker || null;
+        const fn2 = numbersOf(p.text, f.from);
+        const die2 = fn2?.effects?.length ? null : dieFor({ ...f, text: p.text }) || (/\bMartial Arts die\b|\byour [A-Z][a-z]+ (?:Die|die)\b/.test(p.text) ? dieFor(f) : null);
+        add({
+          key: key3,
+          kind: "feature",
+          tag: "Feature",
+          name: p.name,
+          group: economyOf(p.text) || "other",
+          range: fn2?.range || "",
+          hit: fn2?.hit || null,
+          effects: fn2?.effects?.length ? fn2.effects : die2 ? [{ dice: die2, type: /temporary hit points/i.test(p.text) ? "temp HP" : "" }] : [],
+          comp: "",
+          text: `${p.name}. ${p.text}`,
+          from: f.from,
+          part: cleanName(f.name),
+          tracker: tr2,
+          spendN: !trackerFor(d.trackers, p.name) && sp2 ? sp2.n : null,
+          ...sp2?.vary && !trackerFor(d.trackers, p.name) ? { vary: true } : {},
+          ...fn2 ? { auto: true } : {}
+        });
+      }
       const key2 = keyOf("f", cleanName(f.name));
-      const tr = trackerFor(d.trackers, f.name);
-      const eco = economyOf(f.text);
+      const own = parts2.length ? rest : f.text;
+      const sp = spendFor(d.trackers, own);
+      const tr = trackerFor(d.trackers, f.name) || sp?.tracker || null;
+      const eco = economyOf(own);
       const wanted = eco || tr || ownDie.has(f) || prefs.group[key2] || prefs.starred.includes(key2) || prefs.quick.includes(key2) || prefs.modes[key2];
-      if (!wanted || /^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
-      const fn = featureNumbers(f.text, { level: d.totalLevel, classLevel: d.classes?.find((k) => fold(k.cls) === fold(f.from || ""))?.level ?? null, chosen: c.custom?.features || [], vars: ownVars, cast: castFor(f.from) });
-      const die = fn ? null : dieFor(f);
+      if (!wanted) continue;
+      const fn = numbersOf(own, f.from);
+      const die = fn?.effects?.length ? null : dieFor(f);
       const dieFx = die ? [{ dice: die, type: /extra[^.]{0,40}damage|damage[^.]{0,20}extra/i.test(f.text) ? "extra" : "" }] : [];
-      add({ key: key2, kind: "feature", tag: "Feature", name: cleanName(f.name), group: eco || "other", range: fn?.range || "", hit: fn?.hit || null, effects: fn?.effects || dieFx, comp: "", text: f.text, from: f.from, tracker: tr, ...fn ? { auto: true } : {} });
+      add({ key: key2, kind: "feature", tag: "Feature", name: cleanName(f.name), group: eco || economyOf(f.text) || "other", range: fn?.range || "", hit: fn?.hit || null, effects: fn?.effects?.length ? fn.effects : dieFx, comp: "", text: f.text, from: f.from, tracker: tr, spendN: !trackerFor(d.trackers, f.name) && sp ? sp.n : null, ...sp?.vary && !trackerFor(d.trackers, f.name) ? { vary: true } : {}, ...fn ? { auto: true } : {} });
     }
     const weaponIds = new Set(d.attacks.map((a) => a.key));
     for (const it of c.inventory || []) {
@@ -7461,10 +7606,11 @@ ${it.text || ""}`)])];
     return featChoices(entry, label).map((x) => x.feature === entry.name && label !== entry.name ? { ...x, feature: label, title: x.title.replace(entry.name, label) } : x);
   }
   var ABIL_SHORT = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
-  var TIMES = { once: 1, twice: 2, "two times": 2, "three times": 3, "four times": 4, "five times": 5 };
+  var TIMES = { once: 1, twice: 2, "two times": 2, "three times": 3, "four times": 4, "five times": 5, "six times": 6 };
   var NOT_USES = /(expended (?:Pact Magic )?(?:spell )?slots|spell slot you create|replace (?:one|any)|change (?:the|your|one|those)|vanishes|lasts until|disappears|weapon drills|DC resets|Exhaustion level|create one or two|store a spell|study your spellbook|2d4 Long Rests)/i;
   function usesFromText(name, text) {
-    const t = String(text || "").replace(/’/g, "'");
+    if (poolFromText(name, text)) return null;
+    const t = String(text || "").replace(/’/g, "'").replace(/\bcannot\b/g, "can't").replace(/\buntil after you've finished\b/g, "until you finish");
     const sents = t.split(/(?<=[.!?])\s+|\n+/).filter((x) => x && !NOT_USES.test(x));
     const restText = sents.filter((x) => /(short|long) rest|replenishes/i.test(x)).join(" ");
     if (!restText) return null;
@@ -7477,18 +7623,20 @@ ${it.text || ""}`)])];
     let m;
     if (m = /[Yy]ou have a number of ([A-Z][A-Za-z' ]+?(?:Points|Dice)) equal to your Proficiency Bonus/.exec(all)) return out({ label: m[1], maxFormula: "PROF" });
     if (/(?:number of times|uses?) equal to your Proficiency Bonus/i.test(all)) return out({ maxFormula: "PROF" });
-    if ((m = /number of times equal to your (\w+) modifier/i.exec(all)) && ABIL_SHORT[m[1].toLowerCase()]) return out({ maxFormula: `MAX(1, ${ABIL_SHORT[m[1].toLowerCase()]})` });
+    if ((m = /number of times equal to (?:1|one) (?:\+|plus) your (\w+) modifier/i.exec(all)) && ABIL_SHORT[m[1].toLowerCase()]) return out({ maxFormula: `MAX(1, 1+${ABIL_SHORT[m[1].toLowerCase()]})` });
+    if ((m = /(?:number of times|number of uses of this (?:feature|trait)) equal to your (\w+) modifier/i.exec(all)) && ABIL_SHORT[m[1].toLowerCase()]) return out({ maxFormula: `MAX(1, ${ABIL_SHORT[m[1].toLowerCase()]})` });
+    if (m = /\b[Yy]ou regain your expended ([A-Z][A-Za-z' ]+?) when you finish/.exec(all)) return out({ max: 1, label: name });
     if ((m = /pool of [^.]*?(?:replenishes|regain)[^.]*\.[^.]*?equal to (\w+) times your (?:\w+ )?level/i.exec(all)) || (m = /pool of [^.]*?equal to (\w+) times your (?:\w+ )?level/i.exec(all))) {
       const k = num3(m[1]);
       if (k) return out({ maxFormula: `LVL*${k}`, type: "pool" });
     }
     let base = null;
     const flat = sents.filter((x) => !/\blevels? \d+|\d+(?:st|nd|rd|th) level/i.test(x)).join(" ");
-    if ((m = /(?:use|cast) (?:this (?:feature|trait|benefit|ability)|it|the spell|this spell)[^.]*?\b(twice|three times|four times)\b/i.exec(flat)) || (m = /\b(?:use|cast) (?:[A-Z][A-Za-z' ]{2,30}?) (twice|three times|four times)\b/.exec(flat))) base = TIMES[m[1].toLowerCase()];
+    if ((m = /(?:use|cast) (?:this (?:feature|trait|benefit|ability)|it|the spell|this spell)[^.]*?\b(twice|three times|four times|five times|six times)\b/i.exec(flat)) || (m = /\b(?:use|cast) (?:[A-Z][A-Za-z' ]{2,30}?) (twice|three times|four times|five times|six times)\b/.exec(flat))) base = TIMES[m[1].toLowerCase()];
     else if (/once you (?:use|cast)[^.]*?(?:can't|must)[^.]*?(?:until|before)[^.]*?finish/i.test(all) || /can't (?:use|do) (?:this (?:feature|trait|benefit|ability)|it|so) (?:again )?(?:in this way )?(?:again )?until you finish/i.test(all) || /(?:cast|use) (?:it|the spell|this spell|this feature)[^.]*?\bonce\b[^.]*?without/i.test(all) || /must finish a (?:short or )?long rest before you can (?:use|cast)/i.test(all)) base = 1;
     if (!base) return null;
     const steps = [];
-    for (const x of all.matchAll(/\b(twice|three times|four times)\b[^.;]*?(?:starting at|from|at) (?:level )?(\d+)/gi)) steps.push([+x[2], TIMES[x[1].toLowerCase()]]);
+    for (const x of all.matchAll(/\b(twice|three times|four times|five times|six times)\b[^.;]*?(?:starting at|from|at) (?:level )?(\d+)/gi)) steps.push([+x[2], TIMES[x[1].toLowerCase()]]);
     for (const x of all.matchAll(/(?:starting at|at|from) (?:level )?(\d+)(?:th level)?,? you can use (?:it|this feature) (twice|three times)/gi)) steps.push([+x[1], TIMES[x[2].toLowerCase()]]);
     if (!steps.length) return out({ max: base });
     steps.sort((p, q) => q[0] - p[0]);
@@ -7691,6 +7839,15 @@ ${it.text || ""}`)])];
     const base = { levelIndex: i, cls, classLevel: lvl };
     const has2 = (kind, extra = () => true) => out.some((p) => p.kind === kind && extra(p));
     const feats = levelFeatures(c, lib, i);
+    if (!subName && ce && !(ce.sections || []).some((s) => (s.items || []).some((it) => / subclass$/i.test(bare(it.name))))) {
+      const subs = (lib.subclassesOf ? lib.subclassesOf(cls) : []) || [];
+      const lows = subs.map((s) => Math.min(...(s.sections || []).flatMap((x) => x.items || []).map((it) => +it.level).filter((x) => x > 0))).filter(Number.isFinite);
+      const at = lows.length ? Math.min(...lows) : null;
+      if (at && lvl === at) {
+        const f = feats.find((x) => x.kind === "class" && /grants? you (?:features|a feature) at/i.test(x.text || "")) || null;
+        out.push({ ...base, kind: "subclass", title: `Choose your ${cls} ${f ? (/(\w+)$/.exec(f.name.replace(/[’']s\b/g, "")) || [])[1] || "subclass" : "subclass"}`.replace(/ (\w+)$/, (m0, w) => " " + w.toLowerCase()), feature: f ? f.name : `${cls} Subclass`, text: f ? f.text : "" });
+      }
+    }
     for (const f of feats) {
       const n2 = bare(f.name);
       if (/ subclass$/.test(n2) && f.kind === "class") {
@@ -7889,6 +8046,63 @@ ${it.text || ""}`)])];
     }
     return out;
   }
+  var ABW = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
+  function diceTable(text) {
+    const t = String(text || "");
+    const lines = t.split("\n");
+    const h = lines.findIndex((x) => /^\s*[A-Z][a-z]+ Level\s*\t\s*Die(?: Size)?\s*\t\s*(?:Number|Dice)/i.test(x) || /^\s*[A-Z][a-z]+ Level\s*\t\s*(?:Number|Dice)\s*\t\s*Die(?: Size)?/i.test(x));
+    if (h < 0) return null;
+    const dieFirst = /Die(?: Size)?\s*\t\s*(?:Number|Dice)/i.test(lines[h]);
+    const rows = [];
+    for (const x of lines.slice(h + 1)) {
+      const c = x.split("	").map((s) => s.trim());
+      if (c.length < 3 || !/^\d+$/.test(c[0])) break;
+      const die = (dieFirst ? c[1] : c[2]).toLowerCase(), n2 = +(dieFirst ? c[2] : c[1]);
+      if (!/^d\d+$/.test(die) || !n2) break;
+      rows.push([+c[0], die, n2]);
+    }
+    if (!rows.length) return null;
+    const own = /\b(?:your|called|special dice called) ([A-Z][A-Za-z’' ]*? Dice)\b/.exec(t);
+    const title = (lines[h - 1] || "").trim();
+    const label = own ? own[1].trim() : /Dice$/.test(title) ? title : null;
+    return label ? { label, rows } : null;
+  }
+  var titleCase = (s) => String(s).replace(/\b[a-z]/g, (x) => x.toUpperCase());
+  function poolFromText(name, text) {
+    const t = String(text || "").replace(/’/g, "'");
+    const flat = t.replace(/\s+/g, " ");
+    const reset = /regain one of (?:your|its|their) expended [^.]*? when you finish a Short Rest/i.test(flat) ? "short1" : /(?:regains?|replenish\w*)[^.]*?(?:Short or Long Rest|finish a Short Rest)/i.test(flat) ? "short" : "long";
+    const dt = diceTable(text);
+    if (dt) {
+      const steps = [...dt.rows].sort((a, b) => b[0] - a[0]);
+      const formula = steps.map(([lv, , n2]) => `LVL>=${lv}?${n2}:`).join("") + "0";
+      return { label: dt.label, maxFormula: formula, type: Math.max(...dt.rows.map((r) => r[2])) > 12 ? "pool" : "boxes", reset, minLevel: dt.rows[0][0] };
+    }
+    const amount = (s) => {
+      let m2;
+      if ((m2 = /^(?:1|one) (?:\+|plus) your (\w+) modifier/i.exec(s)) && ABW[m2[1].toLowerCase()]) return `MAX(1, 1+${ABW[m2[1].toLowerCase()]})`;
+      if ((m2 = /^your (\w+) modifier(?: plus half your \w+ level)?/i.exec(s)) && ABW[m2[1].toLowerCase()]) return /plus half/i.test(m2[0]) ? `MAX(1, ${ABW[m2[1].toLowerCase()]}+FLOOR(LVL/2))` : `MAX(1, ${ABW[m2[1].toLowerCase()]})`;
+      if (m2 = /^(?:1|one) (?:\+|plus) your (?:\w+ )?level/i.exec(s)) return "1+LVL";
+      if (m2 = /^your (?:\w+ )?level\b/i.exec(s)) return "LVL";
+      if (m2 = /^your Proficiency Bonus/i.exec(s)) return "PROF";
+      return null;
+    };
+    let m, label = null, f = null;
+    if (m = /You have a pool of ([A-Z][A-Za-z' ]+?(?:Points|Dice)) equal to ([^.(]+)/.exec(flat)) {
+      label = m[1].trim();
+      f = amount(m[2].trim());
+    } else if (m = /You have a pool of (d\d+)s[^.]*\.[^.]*?number of dice in the pool equals ([^.(]+)/.exec(flat)) {
+      label = name;
+      f = amount(m[2].trim());
+    } else if (m = /you gain a number of ((?:[a-z]+ )?(?:fragments|tokens|charges))\s+equal to ([^.(]+)/i.exec(flat)) {
+      label = titleCase(m[1]);
+      f = amount(m[2].trim());
+      const up = [...flat.matchAll(/(\d+) \([^)]*?plus (one|two|three)\b[^)]*\)/g)].map((x) => [+x[1], { one: 1, two: 2, three: 3 }[x[2]]]).sort((a, b) => b[0] - a[0]);
+      if (f && up.length) f = `${f}+(${up.map(([lv, n2]) => `LVL>=${lv}?${n2}:`).join("")}0)`;
+    }
+    if (!label || !f) return null;
+    return { label, maxFormula: f, type: /LVL(?!>)/.test(f.replace(/LVL>=\d+/g, "")) ? "pool" : "boxes", reset, minLevel: null };
+  }
   function textTrackers(c, lib, d, levelIndex = null) {
     const out = [];
     for (const k of d.classes) {
@@ -7896,7 +8110,15 @@ ${it.text || ""}`)])];
       for (const e of entries) for (const s of e.sections || []) for (const it of s.items || []) {
         if (!+it.level || +it.level > k.level) continue;
         const m = /\b[Yy]ou have (one|two|three|four|five|six|\d+) ([A-Z][A-Za-z’' ]*?(?:Dice|Points))\b/.exec(it.text || "");
-        if (!m) continue;
+        if (!m) {
+          const p = poolFromText(it.name.replace(/\s*\(.*?\)\s*$/, "").trim(), it.text);
+          if (!p) continue;
+          const pw = bare(p.label).replace(/(dice|points|fragments)$/, "").trim();
+          if ((c.trackers || []).some((t) => bare(t.label).startsWith(pw) || t.link && bare(t.link) === bare(it.name))) continue;
+          if (out.some((t) => t.label === p.label)) continue;
+          out.push({ key: "txt:" + fold(k.cls) + ":" + fold(p.label), label: p.label, type: p.type, max: 0, maxFormula: p.maxFormula, reset: p.reset, minLevel: null, maxLevel: null, levelFrom: k.cls, category: null, levelIndex, auto: true, link: it.name.replace(/\s*\(.*?\)\s*$/, "").trim() });
+          continue;
+        }
         const label = m[2].trim(), base = num3(m[1]);
         if ((c.trackers || []).some((t) => bare(t.label).startsWith(bare(label).replace(/(dice|points)$/, "").trim()))) continue;
         if (out.some((t) => t.label === label)) continue;
@@ -8090,7 +8312,11 @@ ${it.text || ""}`)])];
     const open = (c.pending || []).find((q) => q.kind === "subclass" && q.cls === cls);
     if (open) return { character: c, pending: open };
     const ce = resolve(c, lib, "class", cls).entry;
-    const subLv = Math.min(...(ce?.sections || []).flatMap((s) => s.items || []).filter((it) => /subclass$/i.test(it.name) && +it.level).map((it) => +it.level), 3);
+    let subLv = Math.min(...(ce?.sections || []).flatMap((s) => s.items || []).filter((it) => /subclass$/i.test(it.name) && +it.level).map((it) => +it.level), 3);
+    if (!(ce?.sections || []).some((s) => (s.items || []).some((it) => /subclass$/i.test(it.name)))) {
+      const lows = ((lib.subclassesOf ? lib.subclassesOf(cls) : []) || []).map((s) => Math.min(...(s.sections || []).flatMap((x) => x.items || []).map((it) => +it.level).filter((x) => x > 0))).filter(Number.isFinite);
+      if (lows.length) subLv = Math.min(...lows);
+    }
     let idx = -1;
     for (let i = 0; i < (c.levels || []).length; i++) if (c.levels[i].cls === cls && classLevelAt(c, i) >= subLv) {
       idx = i;
@@ -10296,7 +10522,7 @@ ${it.text || ""}`)])];
   }
 
   // lib/defences.js
-  var ABN = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
+  var ABN2 = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
   var ACTIVATED = /\b(Cost: \d+|Bonus Action|Magic action|as an action|take the \w+ action|as a Reaction|you can expend|expend (?:a|one|\d+)|spend (?:a|one|\d+) \w+ Points?|While active|while (?:it|this|the \w+) is active|for 1 minute|for 10 minutes|until the (?:start|end) of)\b/i;
   var CONDITIONAL = /^(While|When|If|Until|As long as|Whenever|Once|For the duration|During)\b/i;
   var OTHERS = /\b(a creature|another creature|allies|an ally|each creature|the target|that creature|one creature|willing creature|creatures of your choice)\b/i;
@@ -10347,8 +10573,8 @@ ${it.text || ""}`)])];
     for (const x of t.matchAll(/\b(Advantage|Disadvantage) on ([^.]*?saving throws?[^.]*)/g)) {
       if (!aboutYou(t, x.index)) continue;
       const rest = x[2].split(/,\s*(?:and|but)\s+(?:you|your)\b|;/)[0].replace(/saving throws? you make to/i, "saves to").replace(/saving throws?/i, "saves").replace(/\s+$/, "");
-      const abs = Object.keys(ABN).filter((a) => new RegExp(`\\b${a}\\b`, "i").test(rest.split(/\bsaves\b/)[0]));
-      out.push({ kind: "saves", what: `${x[1] === "Advantage" ? "Advantage" : "Disadvantage"} on ${rest}`, x: x[1] === "Advantage" ? "adv" : "dis", abs: abs.map((a) => ABN[a]) });
+      const abs = Object.keys(ABN2).filter((a) => new RegExp(`\\b${a}\\b`, "i").test(rest.split(/\bsaves\b/)[0]));
+      out.push({ kind: "saves", what: `${x[1] === "Advantage" ? "Advantage" : "Disadvantage"} on ${rest}`, x: x[1] === "Advantage" ? "adv" : "dis", abs: abs.map((a) => ABN2[a]) });
     }
     if ((m = /bonus to (?:all )?(?:your )?saving throws equal to your (\w+) modifier/i.exec(t)) && aboutYou(t, m.index)) out.push({ kind: "saves", what: `Bonus to saves equal to your ${cap3(m[1])} modifier`, x: "bonus" });
     return out;
@@ -12027,7 +12253,8 @@ ${it.text || ""}`)])];
   }
   function battleDockHtml({ full = false } = {}) {
     const c = CL(), p = c.play || {}, t = p.turn || {}, min = !full && lsGet("dockMin", false);
-    const ticks = DOCK_TICKS.map(([k, l, full2]) => `<button type="button" class="tt${t[k] ? " used" : ""}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full2}" title="${full2}: tap when used this turn">${t[k] ? "\u2713 " : ""}${l}</button>`).join("");
+    if (!full && lsGet("dockTiny", false)) return `<button type="button" class="dk-pop" data-act="dockTiny" aria-label="Show the battle box, round ${p.battle?.round || 1}" title="Show the battle box">\u2694 <b>R${p.battle?.round || 1}</b> <span aria-hidden="true">\u25B4</span></button>`;
+    const ticks = DOCK_TICKS.map(([k, l, full2]) => `<button type="button" class="tt${t[k] ? " used" : ""}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full2}" title="${full2}: tap when used this turn">${t[k] ? "\u2713 " : ""}${min && k === "move" ? "M" : l}</button>`).join("");
     const start = remindersAt(c, LB(), "turn"), end = remindersAt(c, LB(), "turnEnd"), all = remindersAt(c, LB(), "always");
     const conds = (p.conditions || []).map((x) => typeof x === "string" ? x : x.name).filter((n2) => !["Prone", "Grappled"].includes(n2));
     const cs = p.condSaves || {};
@@ -12071,7 +12298,7 @@ ${it.text || ""}`)])];
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">\u27F3 Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     ${min ? "" : `<button type="button" class="sm dk-fall" data-act="dkFoldAll" title="Fold or unfold every section" aria-label="Fold or unfold every section">${Object.values(lsGet("dockFold", {})).some(Boolean) ? "\u229E" : "\u229F"}</button>`}
     ${min ? "" : `<button type="button" class="sm dk-full" data-act="dockFull" aria-pressed="${document.body.classList.contains("dock-full")}" aria-label="${document.body.classList.contains("dock-full") ? "Back to its size" : "Fill the screen"}" title="${document.body.classList.contains("dock-full") ? "Back to its size" : "Fill the screen"}">${document.body.classList.contains("dock-full") ? "\u2921" : "\u2922"}</button>`}
-    <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
+    <button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">\u21F2</button><button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
     if (min) return head;
     const masts = D.attacks.filter((a) => a.mastery);
     const mastRow = masts.length ? `<div class="dk-sec dk-mst dk-card"><div class="dk-l dk-title">${ico("fa:crosshairs")}<span>Weapon mastery</span></div>${masts.map((a) => `<span class="dk-mw">${esc(a.name)} ${masteryBadge(a.mastery)}</span>`).join("")}</div>` : "";
@@ -12080,7 +12307,7 @@ ${it.text || ""}`)])];
     const notes = c.battleNotes || {};
     const pinName = (r, k) => r.trk ? `<span class="dk-trn">${esc(r.name)}</span>` : r.feat ? `<button type="button" class="dk-trn" data-act="searchFeat" data-name="${esc(r.name)}" title="Open its description">${esc(r.name)}</button>` : r.item ? `<button type="button" class="dk-trn" data-act="battleItem" data-id="${esc(r.item.id)}" title="Open its description">${esc(r.name)}</button>` : `<button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Open its description">${esc(r.name)}</button>`;
     const modeBtn = (r) => `<button type="button" class="dk-tru dk-sw${r.modeOn ? " on" : ""}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${r.modeOn ? "In use: tap to stop" : "Tap to use it (it stays on until it ends)"}">${r.modeOn ? "\u2713 In use" : "Use"}</button>`;
-    const pinCtl = (r) => [r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? "" : "disabled"}>Use</button>` : "", r.kind === "spell" ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : "", r.mode ? modeBtn(r) : ""].join("");
+    const pinCtl = (r) => [r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="${spendOf(r)}" ${r.tracker.left >= spendOf(r) ? "" : "disabled"}>Use${spendOf(r) > 1 ? " " + spendOf(r) : ""}</button>` : "", r.kind === "spell" ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : "", r.mode ? modeBtn(r) : ""].join("");
     const pinRolls = (r) => !r.key || r.item || r.feat ? "" : `${r.hit?.attack != null ? `<button type="button" class="sm yt-hit" data-act="aHit" data-key="${esc(r.key)}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit?.save ? `<span class="small muted">DC ${r.hit.dc ?? "?"} ${esc(r.hit.save)}</span>` : ""}${(r.effects || []).some((e) => e.dice) ? `<span class="yt-eff">${effectsHtml(r)}</span>` : ""}`;
     const pinHtml = (r) => {
       const k = r.pinKey, rolls = pinRolls(r);
@@ -12197,6 +12424,11 @@ ${it.text || ""}`)])];
   function placeDock(el = $("#battleDock")) {
     if (!el) return;
     if (document.body.classList.contains("dock-full")) return;
+    if (el.classList.contains("tiny")) {
+      el.style.left = el.style.top = el.style.bottom = el.style.transform = el.style.maxHeight = el.style.maxWidth = "";
+      document.documentElement.style.setProperty("--dock-h", `${el.offsetHeight}px`);
+      return;
+    }
     const pos = lsGet("dockPos", null);
     const det = $("#detail"), open = !!state.side && !(sideOn() && $("#sideSlot"));
     if (det && !det.hidden && det.offsetWidth) placeDock.lastW = det.offsetWidth;
@@ -12315,9 +12547,11 @@ ${it.text || ""}`)])];
     const u = $("#undoBtn"), d = $("#battleDock");
     if (!u) return;
     u.style.bottom = "";
-    if (u.hidden || !d || !d.classList.contains("min")) return;
+    if (u.hidden || !d || !d.offsetWidth) return;
     const a = u.getBoundingClientRect(), b = d.getBoundingClientRect();
-    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) u.style.bottom = `${Math.round(innerHeight - b.top + 8)}px`;
+    if (!(a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)) return;
+    const above = innerHeight - b.top + 8;
+    u.style.bottom = `${Math.round(b.top - a.height - 8 > 60 ? above : Math.max(8, innerHeight - b.bottom - a.height - 8 - a.height))}px`;
   }
   function renderDock() {
     let el = $("#battleDock");
@@ -12332,9 +12566,13 @@ ${it.text || ""}`)])];
       el.id = "battleDock";
       el.className = "battle-dock";
       document.body.appendChild(el);
-      if (window.ResizeObserver) new ResizeObserver(() => placeDock(el)).observe(el);
+      if (window.ResizeObserver) new ResizeObserver(() => {
+        placeDock(el);
+        placeUndo();
+      }).observe(el);
     }
     el.classList.toggle("min", !!lsGet("dockMin", false));
+    el.classList.toggle("tiny", !!lsGet("dockTiny", false));
     el.innerHTML = battleDockHtml();
     requestAnimationFrame(placeUndo);
     const fo = lsGet("dockFold", {});
@@ -13035,7 +13273,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var TOPBAR_ITEMS = [
     ["Numbers and buttons", [["ac", "AC"], ["hp", "HP (tap: damage, heal, temp)"], ["speed", "Speed"], ["init", "Initiative"], ["dc", "Spell save DC"], ["insp", "Heroic Inspiration"], ["sr", "Short rest"], ["lr", "Long rest"], ["battle", "\u2694 Battle (start one; in a battle: the round, tap to show or hide the battle bar)"]]],
     ["Character", [["portrait", "Portrait"], ["line", "Level \xB7 class \xB7 species line"]]],
-    ["Sheet tools", [["party", "Party button (on the tab bar)"], ["search", "Search box (a \u{1F50D} button stays when hidden)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"]]]
+    ["Sheet tools", [["party", "Party button (on the tab bar)"], ["search", "Search box (a \u{1F50D} button stays when hidden)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"], ["tbEdit", "\u270E Edit these buttons (opens this list)"], ["vtTog", "\u25B4 Hide / \u25BE show the numbers bar (when hidden, \u25BE always stays)"]]]
   ];
   function topBarHidden() {
     try {
@@ -13047,8 +13285,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function applyTopBar() {
     const off = topBarHidden();
     document.body.classList.toggle("tb-center", lsGet("tbAlign", "left") === "center");
-    document.body.classList.toggle("vt-hidden", !!lsGet("vitalsMin", false));
+    const vh = !!lsGet("vitalsMin", false);
+    document.body.classList.toggle("vt-hidden", vh);
     for (const [, items] of TOPBAR_ITEMS) for (const [k] of items) document.body.classList.toggle("tb-no-" + k, off.has(k));
+    const vb = $("#vtShowBtn");
+    if (vb) {
+      vb.textContent = vh ? "\u25BE" : "\u25B4";
+      vb.setAttribute("aria-label", vh ? "Show the numbers bar" : "Hide the numbers bar");
+      vb.title = vh ? "Show the numbers bar" : "Hide the numbers bar";
+      vb.setAttribute("aria-pressed", String(!vh));
+    }
   }
   async function toggleLock() {
     const next = JSON.parse(JSON.stringify(CL()));
@@ -13061,7 +13307,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const NUMS = TOPBAR_ITEMS[0][1], oldOff = NUMS.filter(([k]) => off.has(k));
     const v = await ask(
       "Top bar: choose what shows",
-      `<p class="small muted">Just for this device. The \u22EF menu and \u25B4 (hide the bar) always stay.</p>
+      `<p class="small muted">Just for this device. The \u22EF menu always stays, and so does \u25BE while the numbers bar is hidden.</p>
     <div class="cat">Numbers and buttons</div>
     <p class="small">Which numbers show, and their order, are set in one place: <button type="button" class="sm" data-tb-layout>${ico("fa:sliders")} Customise layout</button></p>
     ${oldOff.length ? `<p class="small muted" data-tb-old>Hidden on this device from before: ${oldOff.map(([, l]) => esc(l.replace(/\s*\(.*$/, "").replace(/^⚔\s*/, ""))).join(", ")}. <button type="button" class="sm" data-tb-showold>Show them</button></p>` : ""}
@@ -14293,7 +14539,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const chips = [...conds].map((x) => `<button class="cchip" data-act="condInfo" data-name="${esc(x)}" title="What ${esc(x)} does">${esc(x)} <span class="ci-i">i</span></button>`).join("") + (D.exhaustion ? `<button class="cchip" data-act="condInfo" data-name="Exhaustion">Exhaustion ${D.exhaustion} <span class="ci-i">i</span></button>` : "");
     const open = state.folds?.cond ?? false;
     return `<details class="qs-fold cond-box${on ? " has-cond" : ""}" data-fold="cond"${open ? " open" : ""}><summary><span class="grow">${on ? "\u26A0 Conditions" : "+ Condition / Exhaustion"}</span>${on ? "" : '<span class="small muted">none</span>'}</summary>
-      ${on ? `<div class="cchips">${chips}</div>` : ""}
+      ${on ? `<div class="cchips">${chips}</div><div class="cond-sep"><span>All conditions</span></div>` : ""}
       <div class="conds">${CONDITIONS2.map((x) => `<span class="cgrp${conds.has(x) ? " on" : ""}"><button data-act="cond" data-name="${x}" aria-pressed="${conds.has(x)}">${x}</button><button class="ci" data-act="condInfo" data-name="${x}" aria-label="What ${x} does">i</button></span>`).join("")}</div>
       <div class="track${D.exhaustion ? " exh-on" : ""}" style="margin-top:8px"><span><span class="name">Exhaustion</span> <button class="ci" data-act="condInfo" data-name="Exhaustion" aria-label="What Exhaustion does">i</button> <span class="sub">${D.exhaustion ? `${D.d20Penalty} to d20 tests, \u2212${5 * D.exhaustion} ft speed` : "none"}</span></span><span class="pips">${[1, 2, 3, 4, 5, 6].map((n2) => `<button class="pip fail" data-act="exh" data-n="${n2}" aria-pressed="${n2 <= D.exhaustion}" aria-label="Exhaustion ${n2}"></button>`).join("")}</span></div></details>
 `;
@@ -14383,13 +14629,23 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const known = new Set(catList.map((x) => String(x.id)));
     const active = D.trackers.filter((t) => t.active);
     const inCat = (id) => active.filter((t) => id === "" ? !known.has(String(t.category ?? "")) : String(t.category ?? "") === id);
+    const rowsNow = state.actRows && state.actRows.length ? state.actRows : (() => {
+      try {
+        return actionRows(c, LB(), D);
+      } catch {
+        return [];
+      }
+    })();
+    const usedBy = (t) => rowsNow.filter((r) => r.tracker && r.tracker.key === t.key && r.key);
     const trackerRow = (t) => {
+      const ub = usedBy(t);
+      const acts = ub.length ? `<div class="tk-acts"><span class="small muted">In Actions</span>${ub.map((r) => `<button type="button" class="tk-act" data-act="aInfo" data-key="${esc(r.key)}" title="Open ${esc(r.name)}">${esc(r.name)}${r.spendN > 1 ? ` <span class="muted">${r.spendN}</span>` : ""}</button>`).join("")}</div>` : "";
       const ctl = t.type === "pool" || t.max > 12 ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>` : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? " used" : " left"}"></button>`).join("")}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || "") ? "charges used" : "used"}</span>`;
       const out = t.left === 0 && t.max > 0;
       const ctlOpen = state.tkCtl === t.key;
       const catOpts = [["", "Other"], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n2]) => `<option value="${esc(id)}" ${String(t.category ?? "") === id ? "selected" : ""}>${esc(n2)}</option>`).join("");
       return `<div class="tk${out ? " out" : ""}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">\u283F</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(tkFull(t))}">${esc(tkName(t))}${t.nick ? `<small class="tk-orig">${esc(trackerName(t.label))}</small>` : ""}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ""}${resetChip(t.reset)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">\u22EF</button></div>
-      <div class="tk-b">${ctl}${out ? '<span class="tk-out small">\u2713 All used</span>' : ""}</div>
+      <div class="tk-b">${ctl}${out ? '<span class="tk-out small">\u2713 All used</span>' : ""}</div>${acts}
       ${ctlOpen ? `<div class="tk-ctl"><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="-1">\u25B2 Up</button><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="1">\u25BC Down</button><select class="sm" data-act="tkCat" data-key="${esc(t.key)}" aria-label="Category">${catOpts}</select><button class="sm" data-act="tEdit" data-key="${esc(t.key)}">\u270E Edit</button><button class="sm danger" data-act="tkDel" data-key="${esc(t.key)}">\u2715 Delete</button></div>` : ""}</div>`;
     };
     const catHtml = (id, name, i) => {
@@ -14770,16 +15026,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     });
     return { effects, adv };
   }
+  var spendOf = (r) => Math.max(1, +r.spendN || 1);
+  var sharedTk = (r) => r.tracker && r.spendN != null;
   function actionCells(r) {
     const k = esc(r.key);
     const hit = !r.hit ? '<span class="muted nil">\u2014</span>' : r.hit.attack !== void 0 && r.hit.attack !== null ? `<button class="hit${r.kind === "spell" ? dcCls(null, r.hit.attack) : ""}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit.save ? `<span class="dc${r.kind === "spell" ? dcCls(r.hit.dc) : ""}">${r.hit.dc ? `DC ${r.hit.dc} ` : ""}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted nil">\u2014</span>';
     const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? " \u25B2" : ""}</span>`).join("") : '<span class="muted nil">\u2014</span>';
     const tr = r.tracker;
-    const uses = tr ? `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === "Uses" ? "" : esc(usesWord(tr.label, r.name).toLowerCase()) + " "}used</span>` : "";
+    const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}${r.vary ? " \xB7 you choose how many" : ""}">${r.vary ? "" : spendOf(r) + " of "}${tr.left} ${esc(tkName(tr))} left</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === "Uses" ? "" : esc(usesWord(tr.label, r.name).toLowerCase()) + " "}used</span>`;
     const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : "", r.ritual ? '<span class="tag r" title="Ritual">R</span>' : "", r.uses ? `<span class="tag free${r.uses.used ? " used" : ""}">${r.uses.label === "free" ? "Free" : "1\xD7"}${r.uses.used ? " used" : ""}</span>` : "", r.missing ? '<span class="tag miss">not in database</span>' : ""].join("");
     const btns = [
       r.kind === "spell" ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : "",
-      tr ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="1" ${tr.left ? "" : "disabled"}>Use</button>` : "",
+      tr ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? "" : "disabled"} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? " " + spendOf(r) : ""}</button>` : "",
       r.mode ? `<button class="sm mode-btn" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="Mode">\u26A1</button>` : "",
       `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}" title="Edit">\u270E</button>`
     ].join("");
@@ -14852,7 +15110,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const f = e.fields || {};
       return ["Casting Time", "Range", "Components", "Duration"].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join("") + (f["At Higher Levels"] ? `<dt>Higher levels</dt><dd>${esc(f["At Higher Levels"])}</dd>` : "");
     })() : "";
-    return `<p class="small muted">${esc([r.tag, GROUPS2.find(([g]) => g === r.group)?.[1], r.from].filter(Boolean).join(" \xB7 "))}</p>${fields ? `<dl class="fields">${fields}</dl>` : ""}${paras(r.text) || '<p class="muted">No description.</p>'}${r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ""}`;
+    return `<p class="small muted">${esc([r.tag, GROUPS2.find(([g]) => g === r.group)?.[1], r.part ? `part of ${r.part}` : "", r.from].filter(Boolean).join(" \xB7 "))}</p>${r.tracker ? `<p class="small">Uses <b>${esc(tkFull(r.tracker))}</b>${r.spendN ? ` \xB7 ${r.vary ? "you choose how many" : spendOf(r) + " each time"}` : ""} \xB7 ${r.tracker.left} of ${r.tracker.max} left</p>` : ""}${fields ? `<dl class="fields">${fields}</dl>` : ""}${paras(r.text) || '<p class="muted">No description.</p>'}${r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ""}`;
   }
   var bKey = (r) => r.itemId ? `it:${r.itemId}` : r.key;
   var battlePinned = (key2) => (CL()?.battlePins || []).includes(key2);
@@ -14863,7 +15121,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const items = [
       r.kind === "spell" ? it("spInfo", "fa:circle-info", "Details", { i: r.spellIndex }) : it("aInfo", "fa:circle-info", "Details", { key: k }),
       r.kind === "spell" ? it("cast", "fa:wand-magic-sparkles", "Cast", { i: r.spellIndex }) : "",
-      r.tracker ? it("tUse", "fa:hourglass-half", `Use ${r.tracker.label} (${r.tracker.left} left)`, { key: r.tracker.key, d: 1 }) : "",
+      r.tracker ? it("tUse", "fa:hourglass-half", `Use ${sharedTk(r) ? spendOf(r) + " " : ""}${tkName(r.tracker)} (${r.tracker.left} left)`, { key: r.tracker.key, d: spendOf(r) }) : "",
       k ? it("aStar", "fa:star", r.starred ? "Unstar" : "Star (list first)", { key: k }) : "",
       k ? it("aQuick", "fa:thumbtack", r.quick ? "Take out of Quick ref" : "Pin to Quick ref", { key: k }) : "",
       pk ? it("battlePin", "fa:khanda", battlePinned(pk) ? "Take out of the battle box" : "Put in the battle box", { key: pk }) : "",
@@ -16076,6 +16334,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "vitalsMin":
         lsSet("vitalsMin", !lsGet("vitalsMin", false));
         return applyTopBar();
+      case "topBarEdit":
+        return topBarDialog();
       case "roadmap":
         return roadmapDialog(el.dataset.cls);
       case "ctRead":
@@ -16313,7 +16573,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "dockMin":
         document.body.classList.remove("dock-full");
+        if (lsGet("dockTiny", false)) {
+          lsSet("dockTiny", false);
+          return renderDock();
+        }
         lsSet("dockMin", !lsGet("dockMin", false));
+        return renderDock();
+      case "dockTiny":
+        document.body.classList.remove("dock-full");
+        lsSet("dockTiny", !lsGet("dockTiny", false));
         return renderDock();
       case "dockFull": {
         const on = !document.body.classList.contains("dock-full");
@@ -16470,6 +16738,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "startBattle":
         lsSet("dockMin", false);
+        lsSet("dockTiny", false);
         await setPlay({ battle: { round: 1 }, turn: {} }, ["battle", "turn"]);
         return;
       case "rollInit": {
@@ -17469,7 +17738,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const lookHtml = `<div class="lk-groups">
     <p class="small muted lk-intro">In the order you see them, top of the screen to bottom, then text, theme and rolling.</p>
     ${lk("top", "fa:table-cells-large", "Top of the sheet", "The name row, the numbers bar and what is on it", `${sub("What shows", "Choose the buttons in the name row, and what is on the numbers bar (AC, HP, trackers...).")}
-    <div class="ap-row lk-links"><button type="button" data-m="topbar">${ico("fa:table-cells-large")} Name row buttons</button><button type="button" data-m="layout" ${C ? "" : "disabled"}>${ico("fa:sliders")} Numbers bar and Stats column</button></div>
+    <div class="ovs-pick lk-links">
+      <button type="button" class="ovs-opt pv-opt" data-m="topbar"><span class="pv-mock" aria-hidden="true"><span class="pv-bar pv-name"><span class="pv-nm"><b>Elarun</b><i>Lv 5 Monk</i></span><em>\u{1F50D}</em><em>\u21C5</em><em>\u270E</em><em>\u25B4</em><em>\u22EF</em></span></span><span class="ovs-l">${ico("fa:table-cells-large")} Name row buttons <small class="muted">search, sync, backup, \u25B4 hide\u2026</small></span></button>
+      <button type="button" class="ovs-opt pv-opt" data-m="layout" ${C ? "" : "disabled"}><span class="pv-mock" aria-hidden="true"><span class="pv-bar">${["18|AC", "75|HP", "30|SPD", "6|Rage"].map((x) => {
+      const [n2, l] = x.split("|");
+      return `<span class="pv-c"><b>${n2}</b><i>${l}</i></span>`;
+    }).join("")}</span></span><span class="ovs-l">${ico("fa:sliders")} Numbers bar <small class="muted">AC, HP, trackers\u2026 and the Stats column</small></span></button>
+    </div>
     ${sub("Numbers bar", "How AC, HP, Speed and the rest along the top are labelled.")}
     <div class="ovs-pick" id="apVtStyle">${[["under", "Labels under"], ["inline", "Icons beside (shorter)"]].map(([k, l]) => pvOpt(`data-vtstyle="${k}"`, lsGet("vtInline", false) === (k === "inline"), PV.vt[k], l)).join("")}</div>
     ${sub("When the numbers bar is full", "If you have added more than fits on one line.")}
@@ -22270,7 +22545,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 114;
+  var BUILD = 115;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

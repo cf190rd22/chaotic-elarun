@@ -2884,6 +2884,11 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
 .ov-ic.ov-ici { border: 0; padding: 0 2px; display: inline-flex; align-items: center; }
 .ov-ic.ov-ici .ico-own { height: 15px; }
 .pill.conc .ico-own, .qs-conc .ico-own { color: var(--teal); }
+/* Concentration and Ritual marks: white (the text colour) by default; Layout and look → Icon colours changes any icon. */
+.tag.tag-ic, .ico-own, .pill.conc .ico-own, .qs-conc .ico-own, .ov-ic.ov-ici { color: var(--text); }
+.ic-sw { display: inline-flex; width: 20px; justify-content: center; }
+.ic-add select { max-width: 100%; }
+.it-fx { margin: 4px 0; }
 
 </style>
 <script>
@@ -6022,6 +6027,17 @@ ${it.text || ""}`)])];
     for (const t of next.trackers) {
       if (rc[t.key]) t.resetAt = rc[t.key];
     }
+    const bareN = (s) => fold(String(s || "").replace(/\([^)]*\)/g, "")).trim();
+    const auto = new Set(next.trackers.filter((t) => t.auto).flatMap((t) => [bareN(t.label), bareN(t.link)]).filter(Boolean));
+    const own = new Set(next.trackers.filter((t) => !t.auto).map((t) => fold(t.label || "").trim()));
+    for (const n2 of next.importCheck?.items || []) {
+      if (n2.done) continue;
+      const m = /^([^:]{3,60}):\s.*\b(uses|rest)\b/i.exec(n2.text || "");
+      if (m && !own.has(fold(m[1]).trim()) && auto.has(bareN(m[1]))) {
+        n2.done = true;
+        n2.auto = "replaced by the database tracker";
+      }
+    }
     return { character: next, added };
   }
   function customBackground({ name, abilities, feat, skills, tool, text = "" }) {
@@ -6574,47 +6590,55 @@ ${it.text || ""}`)])];
   var effNow = (e, got = {}, ctx = {}) => (got[e.id] != null ? +got[e.id] : isModeDie(e.value) ? 0 : isModeRef(e.value) ? modeRefValue(e.value, ctx) : +e.value) || 0;
   function modeAdjust(c, ctx = {}) {
     const p = actionPrefs(c), on = c.play?.activeModes || [], out = {};
-    const add = (k, n2) => {
-      out[k] = (out[k] || 0) + n2;
-    };
-    const addIn = (g, k, n2) => {
-      out[g] = out[g] || {};
-      out[g][k] = (out[g][k] || 0) + n2;
-    };
     for (const k of on) {
       const m = p.modes[k];
       if (!m) continue;
       const got = c.play?.modeValues?.[k] || {};
-      for (const e of modeEffects(m)) {
-        const n2 = effNow(e, got, ctx);
-        if (!n2) continue;
-        const [st, arg] = String(e.stat).split(":");
-        const ok3 = onlyKey(e.only);
-        if (st === "saveDc" && (arg || ok3?.startsWith("cls:"))) addIn("saveDcBy", arg || ok3.slice(4), n2);
-        else if ((st === "attack" || st === "spellAttack") && ok3?.startsWith("cls:")) addIn("spellAttackBy", ok3.slice(4), n2);
-        else if ((st === "attack" || st === "damage") && ok3 && !ok3.startsWith("cls:")) addIn(st + "By", ok3, n2);
-        else if (st === "attack") {
-          add("attack", n2);
-          add("spellAttack", n2);
-        } else if (["ac", "spellAttack", "damage", "saveDc", "initiative", "speed", "hpMax", "allSaves", "conc"].includes(st)) add(st, n2);
-        else if (st === "d20") {
-          add("attack", n2);
-          add("spellAttack", n2);
-          add("allSaves", n2);
-          add("initiative", n2);
-          for (const ab3 of ["STR", "DEX", "CON", "INT", "WIS", "CHA"]) addIn("checks", ab3, n2);
-          for (const sk of Object.keys(SKILLS)) addIn("skills", sk, n2);
-        } else if (st === "save" && arg) addIn("saves", arg, n2);
-        else if (st === "skill" && arg) addIn("skills", arg, n2);
-        else if (st === "passive" && arg) addIn("passives", arg, n2);
-        else if (st === "check" && arg) {
-          addIn("checks", arg, n2);
-          for (const [sk, ab3] of Object.entries(SKILLS)) if (ab3 === arg) addIn("skills", sk, n2);
-          if (arg === "DEX") add("initiative", n2);
-        }
-      }
+      for (const e of modeEffects(m)) addEffect(out, e, effNow(e, got, ctx));
     }
     return out;
+  }
+  function itemAdjust(c, active, ctx = {}) {
+    const out = {};
+    for (const it of c.inventory || []) {
+      if (!(it.effects || []).length || !active(it)) continue;
+      for (const e of modeEffects({ effects: it.effects })) if (e.stat !== "tempHp" && !isModeDie(e.value)) addEffect(out, e, effNow(e, {}, ctx));
+    }
+    return out;
+  }
+  function addEffect(out, e, n2) {
+    if (!n2) return;
+    const add = (k, v) => {
+      out[k] = (out[k] || 0) + v;
+    };
+    const addIn = (g, k, v) => {
+      out[g] = out[g] || {};
+      out[g][k] = (out[g][k] || 0) + v;
+    };
+    const [st, arg] = String(e.stat).split(":");
+    const ok3 = onlyKey(e.only);
+    if (st === "saveDc" && (arg || ok3?.startsWith("cls:"))) addIn("saveDcBy", arg || ok3.slice(4), n2);
+    else if ((st === "attack" || st === "spellAttack") && ok3?.startsWith("cls:")) addIn("spellAttackBy", ok3.slice(4), n2);
+    else if ((st === "attack" || st === "damage") && ok3 && !ok3.startsWith("cls:")) addIn(st + "By", ok3, n2);
+    else if (st === "attack") {
+      add("attack", n2);
+      add("spellAttack", n2);
+    } else if (["ac", "spellAttack", "damage", "saveDc", "initiative", "speed", "hpMax", "allSaves", "conc"].includes(st)) add(st, n2);
+    else if (st === "d20") {
+      add("attack", n2);
+      add("spellAttack", n2);
+      add("allSaves", n2);
+      add("initiative", n2);
+      for (const ab3 of ["STR", "DEX", "CON", "INT", "WIS", "CHA"]) addIn("checks", ab3, n2);
+      for (const sk of Object.keys(SKILLS)) addIn("skills", sk, n2);
+    } else if (st === "save" && arg) addIn("saves", arg, n2);
+    else if (st === "skill" && arg) addIn("skills", arg, n2);
+    else if (st === "passive" && arg) addIn("passives", arg, n2);
+    else if (st === "check" && arg) {
+      addIn("checks", arg, n2);
+      for (const [sk, ab3] of Object.entries(SKILLS)) if (ab3 === arg) addIn("skills", sk, n2);
+      if (arg === "DEX") add("initiative", n2);
+    }
   }
   function modeNotes(c) {
     const p = actionPrefs(c), out = [];
@@ -6998,7 +7022,7 @@ ${cleanName(f.name)}: ${p.text}`;
       mods[ab3] = abilityMod(scores[ab3]);
       scoreParts[ab3] = { base, bonuses, setBy: gear.set[ab3] && gear.set[ab3] === scores[ab3] ? gear.set[ab3] : null };
     }
-    const adj = mergeAdjust(mergeAdjust(c.adjust || {}, c.play && c.play.tempAdjust || {}), modeAdjust(c, { mods, pb }));
+    const adj = mergeAdjust(mergeAdjust(mergeAdjust(c.adjust || {}, c.play && c.play.tempAdjust || {}), modeAdjust(c, { mods, pb })), itemAdjust(c, (it) => !!it.equipped && (gear.resolved.find((r) => r.item === it)?.active ?? true), { mods, pb }));
     const features = [];
     for (const k of classes) {
       for (const f of featuresUpTo(k.entry, k.level)) features.push({ ...f, from: k.cls });
@@ -7322,7 +7346,7 @@ ${cleanName(f.name)}: ${p.text}`;
   var COINS = ["pp", "gp", "ep", "sp", "cp"];
   function makeItem(fields) {
     const it = { id: newId4(), name: String(fields.name || "Item").trim(), qty: Math.max(1, +fields.qty || 1), equipped: !!fields.equipped, attuned: !!fields.attuned };
-    for (const k of ["entry", "base", "bonus", "weight", "notes", "desc", "proficient", "mastery", "grip", "attune", "custom", "from", "origin", "levelIndex", "pack", "chargesKey", "ownOk"]) if (fields[k] !== void 0 && fields[k] !== null && fields[k] !== "") it[k] = fields[k];
+    for (const k of ["entry", "base", "bonus", "weight", "notes", "desc", "proficient", "mastery", "grip", "attune", "custom", "from", "origin", "levelIndex", "pack", "chargesKey", "ownOk", "effects"]) if (fields[k] !== void 0 && fields[k] !== null && fields[k] !== "") it[k] = fields[k];
     return it;
   }
   function chargesTracker(it, magic) {
@@ -7506,6 +7530,14 @@ ${cleanName(f.name)}: ${p.text}`;
     return m ? m[1].replace(/\s+/g, "") : null;
   }
   var wordsRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  function singulars(n2) {
+    const w = n2.split(/\s+/), out = [];
+    w.forEach((x, i) => {
+      const s = /[^aeiou]ies$/i.test(x) ? x.slice(0, -3) + "y" : /(ss|us|is)$/i.test(x) ? "" : /s$/i.test(x) && x.length > 3 ? x.slice(0, -1) : "";
+      if (s) out.push([...w.slice(0, i), s, ...w.slice(i + 1)].join(" "));
+    });
+    return out;
+  }
   function matchItem(lib, name, tables = equipmentTables(lib)) {
     const n2 = String(name || "").trim();
     if (!n2 || !lib) return null;
@@ -7533,6 +7565,10 @@ ${cleanName(f.name)}: ${p.text}`;
         }).map((x) => [fold(x.name), x])).values()];
         if (hits.length === 1) return { entry: hits[0].name, base: k.name, how: "variant" };
       }
+    }
+    for (const s of singulars(plain)) {
+      const se = lib.find("item", s);
+      if (se) return { entry: se.name, how: "name" };
     }
     if (plain.length >= 8) {
       const re = new RegExp(`(^|[^\\w])${wordsRe(plain)}([^\\w]|$)`, "i");
@@ -7563,6 +7599,35 @@ ${cleanName(f.name)}: ${p.text}`;
         }
       }
       recs.push(rec);
+    }
+    for (const m of next.importCheck?.matches || []) {
+      if (m.ok || m.kind !== "item" || m.how !== "text") continue;
+      const it = (next.inventory || []).find((x) => x.id === m.ref);
+      if (!it || fold(it.entry || "") !== fold(m.to || "")) continue;
+      const b = matchItem(lib, it.name, tables);
+      if (!b || b.how === "text" || fold(b.entry || "") === fold(m.to || "")) continue;
+      if (m.tracker && it.chargesKey === m.tracker) {
+        next.trackers = (next.trackers || []).filter((t) => t.key !== m.tracker);
+        delete it.chargesKey;
+        delete m.tracker;
+      }
+      delete it.entry;
+      delete it.base;
+      if (b.entry && b.entry !== it.name) it.entry = b.entry;
+      if (b.base && fold(b.base) !== fold(it.name)) it.base = b.base;
+      m.to = b.entry || b.base || it.name;
+      m.how = b.how;
+      if (b.entry && b.base) m.base = b.base;
+      else delete m.base;
+      if (!it.chargesKey) {
+        const tr = chargesTracker(it, resolveItem(lib, tables, it).magic);
+        if (tr) {
+          next.trackers = [...next.trackers || [], tr];
+          it.chargesKey = tr.key;
+          m.tracker = tr.key;
+        }
+      }
+      matched.push(`${it.name} \u2192 ${m.to}`);
     }
     for (const it of next.inventory || []) {
       if (it.custom || !it.entry || fold(it.entry) === fold(it.name)) continue;
@@ -9023,12 +9088,12 @@ ${cleanName(f.name)}: ${p.text}`;
     const s = String(v || "");
     if (s.startsWith("x:") && OWN[s.slice(2)]) {
       const [vb, inner] = OWN[s.slice(2)];
-      return `<svg class="ico ico-own${cls ? " " + cls : ""}" viewBox="${vb}" aria-hidden="true" focusable="false">${inner}</svg>`;
+      return `<svg class="ico ico-own${cls ? " " + cls : ""}" data-i="${s}" viewBox="${vb}" aria-hidden="true" focusable="false">${inner}</svg>`;
     }
     const n2 = s.startsWith("fa:") ? s.slice(3) : FA[s] ? s : null;
     if (n2 && FA[n2]) {
       const [w, h, d] = FA[n2];
-      return `<svg class="ico${cls ? " " + cls : ""}" viewBox="0 0 ${w} ${h}" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`;
+      return `<svg class="ico${cls ? " " + cls : ""}" data-i="fa:${n2}" viewBox="0 0 ${w} ${h}" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`;
     }
     return s ? `<span class="ico-e${cls ? " " + cls : ""}" aria-hidden="true">${escA(s)}</span>` : "";
   }
@@ -12298,6 +12363,15 @@ ${cleanName(f.name)}: ${p.text}`;
       0: `<span class="pv-scr pv-split"><span class="pv-col">${PV_ROWS(4)}</span><span class="pv-pan side"><b></b>${PV_ROWS(3)}</span><span class="pv-box over">${ico("fa:khanda")}</span></span>`
     }
   };
+  var ICON_COL_FIXED = [["x:conc", "Concentration"], ["x:ritual", "Ritual"], ["all", "Every icon"]];
+  var iconColourRows = () => {
+    const m = lsGet("iconColours", {});
+    const rows = [...ICON_COL_FIXED, ...Object.keys(m).filter((k) => !ICON_COL_FIXED.some(([x]) => x === k)).map((k) => [k, k.replace(/^fa:/, "").replace(/-/g, " ")])];
+    return rows.map(([k, l]) => {
+      const v = m[k];
+      return `<label class="dc-it"><span class="ic-sw">${k === "all" ? ico("fa:star") : ico(k)}</span><input type="color" data-iconcol="${esc(k)}" value="${v || "#ffffff"}" aria-label="${esc(l)} colour"><span>${esc(l[0].toUpperCase() + l.slice(1))}${v ? "" : ' <small class="muted">(white)</small>'}</span>${v ? `<button type="button" class="sm ghost" data-iconcolreset="${esc(k)}">Reset</button>` : ""}</label>`;
+    }).join("");
+  };
   var pvOpt = (attrs, on, pic, label) => `<button type="button" class="ovs-opt pv-opt" ${attrs} aria-pressed="${on}"><span class="pv-mock" aria-hidden="true">${pic}</span><span class="ovs-l">${label}</span></button>`;
   var AREA_SIZES = [["side", "Side panels", "#detail .detail-body, #sideSlot .card.side"], ["main", "Main page", "#main .c-main"], ["stats", "Stats", "#main .c-stats"], ["trackers", "Trackers", "#main .c-trackers, #main .c-main .tk-card"], ["dock", "Battle box", ".battle-dock > *"], ["top", "Numbers bar", "#vitals"], ["dlg", "Pop-ups and this menu", "#dlg"]];
   var SIZE_STEPS = [85, 92, 100, 108, 116];
@@ -12355,6 +12429,7 @@ ${cleanName(f.name)}: ${p.text}`;
     document.body.classList.toggle("act-scroll", !!lsGet("actScroll", false));
     document.body.classList.toggle("ov-plain", ovPlain());
     applyDockColours();
+    applyIconColours();
     applyAreaSizes();
     document.body.classList.toggle("vt-inline", !!lsGet("vtInline", false));
     applyVtFlow();
@@ -12511,7 +12586,7 @@ ${cleanName(f.name)}: ${p.text}`;
     }
   };
   var sideOn = () => detailMode() === "side" && isWider() && !hiddenCols().has("trackers");
-  var detailOn = () => detailMode() === "page" || sideOn();
+  var detailOn = () => detailMode() !== "inline";
   function openSide(side) {
     if (!state.fromSearch) state.searchBack = null;
     if (!detailOn()) return false;
@@ -12866,6 +12941,17 @@ ${cleanName(f.name)}: ${p.text}`;
     if (det && window.ResizeObserver) new ResizeObserver(() => placeDock()).observe(det);
   }
   var DOCK_COLS = [["rem", "Reminders", "#f59e0b"], ["pins", "For battle", "#60a5fa"], ["oa", "Opportunity attacks", "#f472b6"], ["modes", "Modes", "#2dd4bf"], ["mst", "Weapon mastery", "#a3a3a3"], ["sbs", "With you", "#4ade80"]];
+  function applyIconColours() {
+    const m = lsGet("iconColours", {}), cssEsc = (s) => String(s).replace(/["\\]/g, "");
+    const css = Object.entries(m).filter(([, v]) => /^#[0-9a-f]{6}$/i.test(v)).map(([k, v]) => k === "all" ? `svg.ico { color: ${v} !important; }` : `svg.ico[data-i="${cssEsc(k)}"] { color: ${v} !important; }`).join("\n");
+    let st = document.getElementById("iconColourCss");
+    if (!st) {
+      st = document.createElement("style");
+      st.id = "iconColourCss";
+      document.head.appendChild(st);
+    }
+    st.textContent = css;
+  }
   function applyDockColours() {
     const mine = lsGet("dockColours", {});
     for (const [k, , d] of DOCK_COLS) document.documentElement.style.setProperty(`--dc-${k}`, mine[k] || d);
@@ -16832,7 +16918,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return;
       }
       case "itEdit":
-        return editItemDialog(el.dataset.id);
+        return editItemDialog(el.dataset.id, !!el.dataset.fx);
       case "itSelMode":
         state.itSel = state.itSel ? null : /* @__PURE__ */ new Set();
         return render();
@@ -18046,7 +18132,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function lookReset() {
     const ok3 = await ask("Reset look?", '<p>Text sizes, spacing, battle box colours and position, bottom buttons (size, icons, where they go), numbers bar style, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: "Cancel", value: null }, { label: "Reset look", value: "go", kind: "primary" }]);
     if (ok3 !== "go") return;
-    for (const k of ["font", "density", "hspacing", "detail", "areaSize", "tabIcons", "tabSize", "tabPlace", "vtInline", "vtFlow", "dockColours", "dockNudge", "dockPos", "dockFold", "ovStyle", "lookOpen"]) {
+    for (const k of ["font", "density", "hspacing", "detail", "areaSize", "tabIcons", "tabSize", "tabPlace", "vtInline", "vtFlow", "dockColours", "iconColours", "dockNudge", "dockPos", "dockFold", "ovStyle", "lookOpen"]) {
       try {
         localStorage.removeItem("elarun.sheet." + k);
       } catch {
@@ -18178,6 +18264,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v2}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v2 === d ? "hidden" : ""} title="Back to its own colour">Reset</button></label>`;
     }).join("")}</div>
 `)}
+    ${lk("icons", "fa:palette", "Icon colours", "Concentration, Ritual, every icon or any one", `${sub("Icon colours", "White (your text colour) unless you choose. Pick one icon, or every icon at once; one you set yourself wins over every icon.")}
+    <div class="dc-pick" id="apIconCols">${iconColourRows()}</div>
+    <div class="row wrap ic-add"><select id="apIconPick" aria-label="Icon to colour"><option value="">Choose another icon\u2026</option>${[["x:conc", "Concentration"], ["x:ritual", "Ritual"], ...FA_GALLERY.flatMap(([, ns]) => ns.map((n2) => ["fa:" + n2, n2.replace(/-/g, " ")]))].filter(([k]) => !(k in lsGet("iconColours", {})) && k !== "x:conc" && k !== "x:ritual").map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></div>
+`)}
     ${lk("bottom", "fa:table-cells-large", "Bottom buttons", "Size and icons", `${sub("Size", "How big the buttons along the bottom are.")}
     <div class="ovs-pick pv3" id="apTabs">${[["normal", "Normal"], ["small", "Smaller"], ["icons", "Icons only"]].map(([k, l]) => pvOpt(`data-tabsize="${k}"`, lsGet("tabSize", "normal") === k, PV.tabs[k], l)).join("")}</div>
     ${sub("On the bar, in More, or hidden", "Choose for each device. More gathers buttons into one.")}
@@ -18232,6 +18322,28 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             const g = e.target.closest?.(".lk-g");
             if (g) lsSet("lookOpen", { ...lsGet("lookOpen", { top: true }), [g.dataset.lk]: g.open });
           }, true);
+          body.addEventListener("input", (e) => {
+            const ik = e.target.dataset?.iconcol;
+            if (ik) {
+              lsSet("iconColours", { ...lsGet("iconColours", {}), [ik]: e.target.value });
+              applyIconColours();
+              return;
+            }
+          });
+          body.addEventListener("change", (e) => {
+            if (e.target.dataset?.iconcol) {
+              const box = body.querySelector("#apIconCols");
+              if (box) box.innerHTML = iconColourRows();
+            }
+            if (e.target.id === "apIconPick" && e.target.value) {
+              lsSet("iconColours", { ...lsGet("iconColours", {}), [e.target.value]: "#ffffff" });
+              e.target.querySelector(`option[value="${CSS.escape(e.target.value)}"]`)?.remove();
+              e.target.value = "";
+              const box = body.querySelector("#apIconCols");
+              if (box) box.innerHTML = iconColourRows();
+              applyIconColours();
+            }
+          });
           body.addEventListener("input", (e) => {
             const k = e.target.dataset?.dockcol;
             if (!k) return;
@@ -18346,6 +18458,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
               g.innerHTML = "";
             }
             document.querySelectorAll("#apTabIcons .ti-b").forEach((x) => x.classList.remove("on"));
+            return;
+          }
+          const icr = ev.target.closest("[data-iconcolreset]");
+          if (icr) {
+            ev.preventDefault();
+            const m = lsGet("iconColours", {});
+            delete m[icr.dataset.iconcolreset];
+            lsSet("iconColours", m);
+            applyIconColours();
+            const box = body.querySelector("#apIconCols");
+            if (box) box.innerHTML = iconColourRows();
             return;
           }
           const dr = ev.target.closest("[data-dockcolreset]");
@@ -19733,13 +19856,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? "on" : ""}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? " sel" : ""}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? "\u2713" : ""}</button>` : true ? `<button class="it-sq${it.equipped ? " on" : ""}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? "Equipped: tap to unequip" : "Tap to equip"}"></button>` : '<span class="it-sq none"></span>'}
       <span class="nm"><b class="rar-${rar || "none"}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? " on" : ""}" title="${it.attuned ? "Attuned" : "Needs attunement"}">\u25B2</span>` : ""}</b>${it.qty > 1 ? ` <span class="num qty">\xD7 ${it.qty}</span>` : ""}<span class="sub">${esc(sub)}${it.rarity || r.magic?.rarity ? ` <span class="rar">${esc(it.rarity || r.magic?.rarity)}</span>` : ""}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
-      <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join("")}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ""}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ""}
+      <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join("")}${(it.effects || []).length ? `<p class="small it-fx"><b>Gives:</b> ${esc(it.effects.map((e) => `${modeStatLabel(e.stat)} ${/^[+-]/.test(String(e.value)) ? e.value : +e.value > 0 ? "+" + e.value : e.value}`).join(" \xB7 "))}${it.equipped && (!r.needsAttunement || it.attuned) ? "" : ` <span class="muted">(counts when ${it.equipped ? "" : "equipped"}${!it.equipped && r.needsAttunement && !it.attuned ? " and " : ""}${r.needsAttunement && !it.attuned ? "attuned" : ""})</span>`}</p>` : ""}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ""}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ""}
       <div class="row wrap">
         ${wear(r) ? `<button data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}">${it.equipped ? "Unequip" : "Equip"}</button>` : ""}
         ${r.needsAttunement ? `<button data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}">${it.attuned ? "End attunement" : "Attune"}</button>` : ""}
         ${potion ? `<button class="ok" data-act="itDrink" data-id="${esc(it.id)}">Drink (${esc(potion)})</button>` : r.magic?.consumable ? `<button data-act="itQty" data-id="${esc(it.id)}" data-d="-1">Use one</button>` : ""}
         <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">\u2212</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
-        ${pinBtn(`it:${it.id}`, "")}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itParty" data-id="${esc(it.id)}">\u2192 Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
+        ${pinBtn(`it:${it.id}`, "")}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itEdit" data-fx="1" data-id="${esc(it.id)}" title="Add changes it gives: Speed, AC, saves, skills...">\xB1 Adjust</button><button data-act="itParty" data-id="${esc(it.id)}">\u2192 Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
     };
     const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
     const rank = ({ it, r }) => RANK[String(it.rarity || r.magic?.rarity || "").toLowerCase().replace(/[^a-z]/g, "").replace(/varies.*/, "")] || 0;
@@ -20195,7 +20318,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply({ character: next, events: [] });
     toast(Object.keys(o).length ? `${esc(raw.name)}: your numbers saved` : `${esc(raw.name)}: back to the spell's own`);
   }
-  async function editItemDialog(id) {
+  async function editItemDialog(id, toFx = false) {
     const it = id ? CL().inventory.find((x) => x.id === id) : { name: "", qty: 1, notes: "", weight: "" };
     if (!it) return;
     const tables = equipmentTables(LB());
@@ -20226,12 +20349,40 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <label>Its type <select id="ieXType"><option value="">\u2013</option>${DAMAGE_TYPES.map((t) => `<option ${it.xType === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>
       <p class="small muted">The sheet still adds your ability, Proficiency Bonus and the magic bonus. To add what it misses, write what it is made of: +STR, +DEX, +CON, +INT, +WIS, +CHA, +PROF or +LVL (or \u2212 to take it off), so it keeps up as you level.</p></fieldset>`;
       })()}
+    <fieldset class="ie-fx"><legend>Changes it gives <span class="small muted">(while equipped${id && resolveItem(LB(), tables, it).needsAttunement ? " and attuned" : ""})</span></legend>
+      <div id="ieFx">${(it.effects || []).map((e) => modeRowHtml("num", e.stat, e.value, "", e.only)).join("")}</div>
+      <button type="button" class="sm" data-ie-fx>+ Add a change</button>
+      <p class="small muted">For example <b>Speed</b> <b>+10</b>, <b>AC</b> <b>+1</b>, <b>One skill</b> Stealth <b>+2</b>, <b>All saving throws</b> <b>+1</b>. A number, or an ability modifier or Proficiency Bonus (<b>CHA</b>, <b>PB</b>) worked out from your sheet. It shows in the numbers and their breakdowns.</p>
+      <datalist id="meVals">${["+1", "+2", "+5", "+10", "STR", "DEX", "CON", "INT", "WIS", "CHA", "PB"].map((x) => `<option value="${x}">`).join("")}</datalist></fieldset>
     <label>Description <span class="small muted">(what the item does; shown in its panel)</span><textarea id="ieDesc" style="min-height:90px">${esc(it.desc || "")}</textarea></label>
     <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || "")}</textarea></label>`,
       [{ label: "Cancel", value: null }, { label: "Save", value: true, kind: "primary" }],
-      { onOpen: adjLive, check: () => adjCheck(["#ieHitAdj", "#ieDmgAdj"]) }
+      {
+        onOpen: (el) => {
+          adjLive(el);
+          if (toFx) {
+            const f = el.querySelector("#ieFx");
+            if (f && !f.children.length) f.insertAdjacentHTML("beforeend", modeRowHtml("num", "speed", ""));
+            setTimeout(() => el.querySelector(".ie-fx")?.scrollIntoView({ block: "start" }), 50);
+          }
+          el.addEventListener("change", (e) => {
+            if (e.target.classList.contains("me-stat")) {
+              const sub = e.target.parentElement.querySelector(".me-sub"), h = modeSubOptions(e.target.value, "");
+              sub.innerHTML = h;
+              sub.hidden = !h;
+            }
+          });
+        },
+        onBody: (ev) => {
+          if (ev.target.closest("[data-ie-fx]")) document.getElementById("ieFx").insertAdjacentHTML("beforeend", modeRowHtml("num", "speed", ""));
+          const del = ev.target.closest("[data-me-del]");
+          if (del) del.closest(".me-row").remove();
+        },
+        check: () => adjCheck(["#ieHitAdj", "#ieDmgAdj"])
+      }
     );
     if (!v) return;
+    const fx = readModeRows(document.getElementById("ieFx") || document.createElement("div")).effects.filter((e) => e.stat !== "tempHp" && !isModeDie(e.value));
     const patch = {
       name: $("#ieName").value.trim() || it.name || "Item",
       qty: Math.max(1, +$("#ieQty").value || 1),
@@ -20239,6 +20390,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       bonus: $("#ieBonus").value === "" ? "" : +$("#ieBonus").value,
       base: $("#ieBase").value,
       notes: $("#ieNotes").value.trim(),
+      effects: fx.length ? fx : "",
       desc: $("#ieDesc").value.trim(),
       attune: $("#ieAtt").value === "yes" ? true : $("#ieAtt").value === "no" ? false : "",
       rarity: $("#ieRar").value,
@@ -23010,7 +23162,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 122;
+  var BUILD = 123;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

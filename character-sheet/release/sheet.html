@@ -740,7 +740,6 @@ details.feat > summary, details.item > summary { padding-top: calc(4px * var(--s
 .comp-quick .temp { color: var(--teal); font-size: 12px; }
 
 /* Conditions: highlighted while you have any; info buttons */
-.cond-box.has-cond { border-color: var(--danger); background: var(--danger-dim); }
 .cond-box.has-cond > summary { color: var(--danger); }
 .cchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
 .cchip { min-height: 30px; padding: 2px 6px 2px 10px; border-radius: 15px; font-size: 13px; font-weight: 600; color: var(--danger); border-color: var(--danger); background: var(--panel); display: inline-flex; align-items: center; gap: 6px; }
@@ -2774,6 +2773,7 @@ body.vt-inline.vt-wrap #vitals > .vc.has-vi { padding-left: 2px; padding-right: 
 body.tb-no-vtTog .vt-show{display:none}
 body.vt-hidden .vt-show{display:inline-flex!important;border-color:var(--accent);color:var(--accent)}
 body:not(.tb-no-vtTog) #vitals > .vt-min{display:none!important}
+body.vt-wrap #vitals > .vt-edit{position:absolute;right:0;top:0;bottom:0;width:18px;min-height:0}
 .tb-edit{display:inline-flex;align-items:center;justify-content:center}
 body.tb-no-tbEdit .tb-edit{display:none}
 /* Battle box folded to a button, bottom right. */
@@ -2791,6 +2791,36 @@ body.tb-no-tbEdit .tb-edit{display:none}
 
 /* v116: hidden numbers bar wins over Two rows */
 body.vt-hidden #vitals{display:none!important}
+
+/* v117 */
+.vt-edit{flex:0 0 auto;width:24px;min-height:38px;padding:0;border:0;background:none;color:var(--muted);font-size:13px}
+body.tb-no-tbEdit .vt-edit{display:none}
+body.vt-wrap #vitals{padding-right:20px}
+.lk-links .ovs-l{display:block;text-align:center;line-height:1.3}
+.lk-links .ovs-l svg{display:inline-block;vertical-align:-2px;margin-right:4px;width:1em;height:1em}
+/* Battle box head: one height for every button, text on one line; minimised on a phone, the ticks get their own row. */
+.battle-dock .dk-head{flex-wrap:wrap;row-gap:6px}
+.battle-dock .dk-head > button.sm,.battle-dock .dk-head .dk-q{height:36px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;padding:0 10px;font-size:13px;line-height:1}
+.battle-dock .dk-head .dk-tiny,.battle-dock .dk-head .dk-min,.battle-dock .dk-head .dk-full,.battle-dock .dk-head .dk-fall{width:36px;min-width:36px;padding:0}
+.battle-dock .dk-head .dk-grip{height:36px}
+@media (max-width:640px){
+  .battle-dock.min .dk-head .grow{display:block}
+  .battle-dock.min .dk-ticks{order:9;flex:1 1 100%}
+  .battle-dock.min .dk-ticks .tt{min-height:36px;font-size:13.5px;padding:0 4px}
+  .battle-dock.min .dk-n{order:8}
+}
+
+@media (max-width:640px){
+  .battle-dock .dk-wide{display:none}
+  .battle-dock .dk-head{gap:4px}
+  .battle-dock .dk-head > button.sm{padding:0 8px}
+}
+.lk-links .pv-mock{width:100%;display:flex;justify-content:center}
+.lk-links .pv-bar{width:100%;max-width:260px}
+.lk-links .pv-c i{white-space:nowrap;font-size:9px}
+
+.battle-dock .dk-narrow{display:none}
+@media (max-width:640px){.battle-dock .dk-narrow{display:inline}}
 
 </style>
 <script>
@@ -2822,10 +2852,9 @@ body.vt-hidden #vitals{display:none!important}
     <span id="saveState" class="save-state" role="status" aria-live="polite"></span>
     <button id="saveBtn" class="save-btn" data-act="saveNow" title="Sync to GitHub, where your DM sees it">⇅ <span>Sync</span></button>
     <button id="backupBtn" class="save-btn" data-act="backupNow" title="Save a backup file of this character">⤓ <span>Backup</span></button>
-    <button id="tbEditBtn" class="icon tb-edit" data-act="topBarEdit" aria-label="Edit these buttons" title="Choose which buttons show here">✎</button>
-    <button id="vtShowBtn" class="icon vt-show" data-act="vitalsMin" aria-label="Hide the numbers bar" title="Hide the numbers bar">▴</button>
     <button id="tbSearchBtn" class="icon tb-search-btn" data-act="search" aria-label="Search" title="Search the sheet and your database">🔍</button>
     <button class="icon" data-act="menu" aria-label="Menu" aria-haspopup="true">⋯</button>
+    <button id="vtShowBtn" class="icon vt-show" data-act="vitalsMin" aria-label="Hide the numbers bar" title="Hide the numbers bar">▴</button>
   </div>
   <div id="vitals" class="vitals" hidden></div>
 </header>
@@ -3906,6 +3935,365 @@ body.vt-hidden #vitals{display:none!important}
     return placeCompanion(c, id, list[j].id, dir > 0);
   }
 
+  // lib/spirits.js
+  var SPIRIT_CLASS = "Sojourner";
+  var SPIRIT_COUNTS = [1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6];
+  var SPIRITS_TEXT = "The Companion\nAn essence of friendship, which encourages you to appreciate company.\nBonus Cantrip. You learn the message cantrip.\nRoaming Spirit. The creature the Companion is drifting with gains an aura of popularity. It gains advantage on all charisma checks and saving throws. \nCompanion Expanded Spells\nThe Companion lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Purify Food and Drink\n5th	Enthrall\n9th	Create Food and Water\n13th	Hallucinatory Terrain\n17th	Mass Cure Wounds\n\nThe Empyrean\nAn agent of light, which guides you to aid others.\nBonus Cantrip. You learn the sacred flame cantrip.\nLuminous Spirit. The creature the empyrean is drifting with can begin shedding bright light on its turn in a 30-foot radius sphere and dim light for an additional 30 feet, or stop shedding the same light (no action required).\nEmpyrean Expanded Spells\nThe Empyrean lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Healing word\n5th	Prayer of healing\n9th	Mass healing word\n13th	Aura of Life\n17th	Summon Celestial\n\nThe Fallen\nA being of death, which reminds you of mortality.\nBonus Cantrip. You learn the chill touch cantrip.\nDying Spirit. The creature the fallen is drifting with has advantage on death saving throws.\nFallen Expanded Spells\nThe Fallen lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Inflict Wounds\n5th	Ray of Enfeeblement\n9th	Summon Undead\n13th	Death Ward\n17th	Contagion\n\nThe Hellion\nAn omen of suffering, who enjoys inflicting misery.\nBonus Cantrip. You learn the poison spray cantrip.\nMerciless Spirit. Once per turn, when the creature the Hellion is drifting with deals damage, it can choose one creature that suffered that damage and deal additional damage to that creature equal to your proficiency bonus.\nHellion Expanded Spells\nThe Hellion lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Hellish Rebuke\n5th	Crown of Madness\n9th	Stinking Cloud\n13th	Summon Greater Demon XGE\n17th	Cloudkill\n\nThe Tectonic\nA force of earth, who encourages you to remain steadfast.\nBonus Cantrip. You learn the blade ward cantrip.\nEnduring Spirit. The creature the Tectonic is drifting with gains temporary hit points equal to your proficiency bonus when the tectonic first drifts with it and at the start of each of its turns. These temporary hit points only last while the tectonic is drifting with it.\nTectonic Expanded Spells\nThe Tectonic lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Earth Tremor XGE\n5th	Earthbind XGE\n9th	Erupting Earth XGE\n13th	Stoneskin\n17th	Wall of Stone\n\nThe Torrent\nAn essence of water, who teaches you to flow.\nBonus Cantrip. You learn the soak VOY cantrip.\nFlowing Spirit. The creature the torrent is drifting with has a climbing and swimming speed equal to their walking speed, and can breathe air and water.\nTorrent Expanded Spells\nThe Torrent lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Create or Destroy Water\n5th	Moonbeam\n9th	Tidal WaveXGE\n13th	Watery SphereXGE\n17th	MaelstromXGE\n\nThe Verdant\nAn agent of nature, who reminds you to appreciate life.\nBonus Cantrip. You learn the thorn whip cantrip.\nLush Spirit. The creature the Verdant is drifting with ignores non-magical difficult terrain.\nVerdant Expanded Spells\nThe Verdant lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Entangle\n5th	Spike Growth\n9th	Summon FeyTCE\n13th	Dominate Beast\n17th	Circle of Power\n\nThe Wildfire\nAn entity of ember, who encourages you to unleash the flames.\nBonus Cantrip. You learn the fire bolt cantrip.\nBlazing Spirit. The creature the wildfire is drifting with gains a bonus to its initiative rolls. This bonus is equal to your proficiency bonus.\nWildfire Expanded Spells\nThe Wildfire lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you.\nSojourner Level	Spells\n1st	Burning Hands\n5th	Pyrotechnics XGE\n9th	Fireball\n13th	Wall of Fire\n17th	Immolation XGE\n\nThe Wyrm\nAn omen of power, who roars with strength.\nBonus Cantrip. You learn the resistance cantrip.\nPrideful Spirit. The creature the wyrm is drifting with has advantage on saving throws against being charmed or frightened.\nWyrm Expanded Spells\nThe Wyrm lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Chromatic Orb\n5th	Dragons Breath XGE\n9th	Protection from Energy\n13th	Fire Shield\n17th	Summon Dragon Spirit FTD\n\nThe Zephyr\nAn essence of wind, who encourages you to run free.\nBonus Cantrip. You learn the gust cantrip.\nRoaming Spirit. The creature the zephyr is drifting with becomes swift and sure-footed. Its speed increases by 5 feet, and opportunity attacks against it have disadvantage.\nZephyr Expanded Spells\nThe Zephyr lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Longstrider\n5th	Gust of Wind\n9th	Wind Wall\n13th	Freedom of Movement\n17th	Control Winds";
+  var SOJOURNER_LIST = ["Control FlamesXGE", "Dancing Lights", "FocusVOY", "Friends", "Guidance", "HaltVOY", "Light", "Mage Hand", "Mending", "Message", "Mind SliverTCE", "Minor Illusion", "Mold EarthXGE", "Prestidigitation", "Shape WaterXGE", "Spare the Dying", "Thaumaturgy", "Vicious Mockery", "Absorb ElementsXGE", "Bane", "Bless", "Cause FearXGE", "Charm Person", "Command", "Cure Wounds", "Detect Magic", "Disguise Self", "Dissonant Whispers", "Expeditious Retreat", "Faerie Fire", "Featherfall", "Fog Cloud", "Identify", "Illusory Script", "Mage Armour", "Silent Image", "Sleep", "Shield", "Tasha's Hideous Laughter", "Aid", "Alter Self", "Augury", "Blindness/Deafness", "Blur", "Calm Emotions", "Detect Thoughts", "Enthrall", "Hold Person", "Invisibility", "Locate Object", "Knock", "Mind SpikeXGE", "Misty Step", "Phantasmal Force", "Ray of Enfeeblement", "Rope Trick", "See Invisibility", "Silence", "Suggestion", "Summon BeastTCE", "Tasha's Mind WhipTCE", "Blink", "Clairvoyance", "Counterspell", "Create Food and Water", "Dispel Magic", "Enemies AboundXGE", "Fear", "Fly", "Haste", "Hypnotic Pattern", "Intellect FortressTCE", "Major Image", "Slow", "Tiny ServantXGE", "Water Breathing", "Water Walk", "Arcane Eye", "Banishment", "Charm MonsterXGE", "Compulsion", "Confusion", "Dimension Door", "Fabricate", "Greater Invisibility", "Hallucinatory Terrain", "Locate Creature", "Otiluke's Resilient Sphere", "Phantasmal Killer", "Polymorph", "Summon ElementalTCE", "Contact Other Plane", "Creation", "Dominate Person", "Dream", "Geas", "Hold Monster", "Legend Lore", "Mass Cure Wounds", "Mislead", "Modify Memory", "Rary's Telepathic Bond", "Scrying", "Seeming", "Skill EmpowermentXGE", "Synaptic StaticXGE"];
+  var ALIAS = { featherfall: "Feather Fall", "mage armour": "Mage Armor" };
+  var cleanSpellName = (n2) => {
+    const x = String(n2).replace(/\s*(?:XGE|TCE|VOY|FTD)$/, "").trim();
+    return ALIAS[fold(x)] || x;
+  };
+  var ORD = (s) => parseInt(s, 10) || 0;
+  function parseSpirits(text) {
+    const lines = String(text || "").split("\n").map((l) => l.replace(/^#+\s*/, "").trim());
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^The ([A-Z][a-z]+)$/.exec(lines[i]);
+      if (!m) continue;
+      const j = lines.slice(i + 1, i + 5).findIndex((l) => /^Bonus Cantrip\./i.test(l));
+      if (j < 0) continue;
+      const s = { name: m[1], blurb: lines.slice(i + 1, i + 1 + j).join(" ").trim(), cantrip: "", benefitName: "", benefit: "", spells: [] };
+      const cm = /learn the (.+?) cantrip/i.exec(lines[i + 1 + j]);
+      if (cm) s.cantrip = cleanSpellName(cm[1].replace(/\b\w/g, (x) => x.toUpperCase()).replace(/\b(Of|The|And)\b/g, (x) => x.toLowerCase()));
+      for (let k = i + 2 + j; k < lines.length && !/^The [A-Z][a-z]+$/.test(lines[k]); k++) {
+        const l = lines[k];
+        const b = /^([A-Z][\w’' ]+? Spirit)\.\s*(.+)$/.exec(l);
+        if (b && !s.benefit) {
+          s.benefitName = b[1];
+          s.benefit = b[2].trim();
+          continue;
+        }
+        const r = /^(\d+)(?:st|nd|rd|th)\t(.+)$/.exec(l);
+        if (r) for (const n2 of r[2].split(/\s*,\s*/)) s.spells.push({ level: ORD(r[1]), name: cleanSpellName(n2) });
+      }
+      out.push(s);
+    }
+    return out;
+  }
+  var classEntry = (lib) => lib?.find?.("class", SPIRIT_CLASS) || null;
+  var cache = { key: null, list: null };
+  function spiritDefs(lib) {
+    const e = classEntry(lib);
+    const key2 = e ? `${e.id}|${e.updated || ""}` : "builtin";
+    if (cache.key === key2) return cache.list;
+    let list = [];
+    if (e) {
+      const texts = [e.text, ...(e.sections || []).flatMap((s) => [s.intro, ...(s.items || []).map((it) => `${it.name}
+${it.text || ""}`)])];
+      list = parseSpirits(texts.filter(Boolean).join("\n"));
+    }
+    if (list.length < 2) list = parseSpirits(SPIRITS_TEXT);
+    cache = { key: key2, list };
+    return list;
+  }
+  var sojournerLevel = (c) => (c.levels || []).filter((l) => fold(l.cls || "") === fold(SPIRIT_CLASS)).length;
+  function spiritCount(c, lib) {
+    const lv = sojournerLevel(c);
+    if (!lv) return 0;
+    const t = classEntry(lib)?.table;
+    const col = (t?.headers || []).findIndex((h) => /^spirits$/i.test(String(h).trim()));
+    if (col >= 0) {
+      const row = (t.rows || []).find((r) => parseInt(r[0], 10) === lv);
+      const n2 = row ? parseInt(row[col], 10) : NaN;
+      if (Number.isFinite(n2)) return n2;
+    }
+    return SPIRIT_COUNTS[Math.min(20, lv) - 1];
+  }
+  function chosenSpirits(c, lib) {
+    const defs = spiritDefs(lib);
+    return (c.spirits || []).map((n2) => defs.find((d) => fold(d.name) === fold(n2))).filter(Boolean);
+  }
+  var hasNexus = (c) => sojournerLevel(c) >= 3;
+  function spiritsOnYou(c, lib) {
+    const away = new Set((c.spiritsAway || []).map(fold));
+    return chosenSpirits(c, lib).filter((s) => hasNexus(c) || !away.has(fold(s.name)));
+  }
+  function benefitForYou(s) {
+    return String(s.benefit || "").replace(/\b[Tt]he creature (?:that )?the \w+ is drifting with (has|gains|becomes|ignores|can|deals)\b/g, (_, v) => "you " + { has: "have", gains: "gain", becomes: "become", ignores: "ignore", can: "can", deals: "deal" }[v]).replace(/\b(drifts|drifting) with it\b/g, "$1 with you").replace(/^you/, "You").replace(/\bIt gains\b/g, "You gain").replace(/\bIts speed\b/g, "Your Speed").replace(/\bit can\b/g, "you can").replace(/\bagainst it\b/g, "against you").replace(/\bits (turn|initiative|turns)\b/g, "your $1").replace(/\btheir walking speed\b/g, "your walking speed").replace(/\badvantage\b/g, "Advantage").replace(/\bdisadvantage\b/g, "Disadvantage").replace(/\bcharisma\b/g, "Charisma");
+  }
+  function spiritNumbers(c, lib, pb) {
+    const out = { initiative: 0, speed: 0, why: [] };
+    for (const s of spiritsOnYou(c, lib)) {
+      const t = s.benefit || "";
+      if (/bonus to its initiative rolls[^.]*\.\s*This bonus is equal to your proficiency bonus/i.test(t)) {
+        out.initiative += pb;
+        out.why.push(`The ${s.name}: +${pb} Initiative`);
+      }
+      const sp = /speed increases by (\d+) feet/i.exec(t);
+      if (sp) {
+        out.speed += +sp[1];
+        out.why.push(`The ${s.name}: +${sp[1]} ft Speed`);
+      }
+    }
+    return out;
+  }
+  function spiritCantrips(c, lib) {
+    if (!sojournerLevel(c)) return [];
+    return chosenSpirits(c, lib).filter((s) => s.cantrip).map((s) => {
+      const e = lib.find("spell", s.cantrip);
+      return { name: e ? e.name : s.cantrip, from: SPIRIT_CLASS, cls: SPIRIT_CLASS, spirit: s.name };
+    });
+  }
+  function spiritListSpells(c, lib) {
+    const lv = sojournerLevel(c);
+    return chosenSpirits(c, lib).flatMap((s) => s.spells.filter((x) => x.level <= lv).map((x) => x.name));
+  }
+  var sojournerBaseList = () => SOJOURNER_LIST.map(cleanSpellName);
+
+  // lib/spells.js
+  function characterSpells(c, lib) {
+    const lvl = (c.levels || []).length;
+    return (c.spells || []).map((s, index) => {
+      const base = resolve(c, lib, "spell", s.name).entry || s.data || null;
+      const entry = base && s.own ? { ...base, own: s.own, fields: { ...base.fields || {}, ...s.own.range ? { Range: s.own.range } : {} } } : base;
+      return {
+        ...s,
+        index,
+        entry,
+        missing: !entry,
+        level: spellLevel(entry || s),
+        concentration: isConcentration(entry || s),
+        ritual: isRitual(entry)
+      };
+    }).filter((s) => !(s.minLevel && lvl < s.minLevel)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+  }
+  function classSpellList(lib, cls, maxLevel = 9, extra = []) {
+    const want = fold(cls).trim();
+    let list = lib.all("spell").filter((e) => String(e.fields?.Classes || "").split(/\s*,\s*/).some((x) => fold(x).trim() === want));
+    if (!list.length && want === fold(SPIRIT_CLASS)) list = sojournerBaseList().map((n2) => lib.find("spell", n2)).filter(Boolean);
+    const ids = new Set(list.map((e) => e.id));
+    for (const n2 of extra) {
+      const e = lib.find("spell", n2);
+      if (e && !ids.has(e.id)) {
+        ids.add(e.id);
+        list.push(e);
+      }
+    }
+    return list.filter((e) => spellLevel(e) <= maxLevel).sort((a, b) => spellLevel(a) - spellLevel(b) || a.name.localeCompare(b.name));
+  }
+  function maxSpellLevel(d) {
+    return Math.max(d.slots.length, d.pact ? d.pact.level : 0);
+  }
+  function prepLimits(d) {
+    const out = {};
+    for (const [cls, cols] of Object.entries(d.columns)) {
+      const get = (re) => {
+        const k = Object.keys(cols).find((h) => re.test(h));
+        return k ? parseInt(cols[k], 10) || 0 : null;
+      };
+      const prepared = get(/^(?:prepared spells|spells known)$/i), cantrips = get(/^cantrips( known)?$/i);
+      if (prepared !== null || cantrips !== null) out[cls] = { prepared, cantrips };
+    }
+    return out;
+  }
+  function prepCounts(list, cls) {
+    const mine = list.filter((s) => fold(s.from || "").trim() === fold(cls).trim() && s.prepared && !s.always);
+    return { cantrips: mine.filter((s) => s.level === 0).length, prepared: mine.filter((s) => s.level > 0).length };
+  }
+  function castsWithSlots(c, d, s) {
+    if (s.level === 0) return false;
+    if (s.single) return false;
+    const from = fold(s.from || "").trim();
+    if ((d.casting || []).some((x) => fold(x.cls).trim() === from)) return true;
+    const fromItem = from === "item" || s.origin === "item" || (c.inventory || []).some((it) => fold(it.name).trim() === from);
+    if (fromItem || s.single) return false;
+    return true;
+  }
+  var LAND_TYPES = ["arid", "polar", "temperate", "tropical"];
+  function subclassSpellRows(text, land = null) {
+    const out = [];
+    let cur = null, lands = false;
+    for (const raw of String(text || "").split("\n")) {
+      const l = raw.trim();
+      const lm = /^(Arid|Polar|Temperate|Tropical) Land$/i.exec(l);
+      if (lm) {
+        cur = lm[1].toLowerCase();
+        lands = true;
+        continue;
+      }
+      const m = /^(\d{1,2})\t(.+)$/.exec(raw.replace(/\s{2,}/g, "	"));
+      if (!m) continue;
+      if (lands && cur !== land) continue;
+      out.push({ level: +m[1], names: m[2].split(/\s*,\s*/).map((x) => x.replace(/[.*]+$/, "").trim()).filter(Boolean) });
+    }
+    return out;
+  }
+  var isSubclassSpellFeature = (it) => /spells$/i.test(it?.name || "") && /always have (?:the|certain|these|those)?\s*(?:listed )?spells|have the spells listed|you thereafter always have/i.test(it?.text || "") && /^\d{1,2}\t/m.test(it?.text || "");
+  function needsLand(c, lib) {
+    return subclassSpellFeatures(c, lib).some(({ it }) => /^(Arid|Polar|Temperate|Tropical) Land$/im.test(it.text));
+  }
+  function subclassSpellFeatures(c, lib) {
+    const count = /* @__PURE__ */ new Map(), sub = /* @__PURE__ */ new Map();
+    for (const l of c.levels || []) {
+      count.set(l.cls, (count.get(l.cls) || 0) + 1);
+      if (l.subclass) sub.set(l.cls, l.subclass);
+    }
+    const out = [];
+    for (const [cls, level] of count) {
+      const name = sub.get(cls) || (c.subclasses || {})[cls];
+      if (!name) continue;
+      const e = resolve(c, lib, "subclass", name).entry;
+      for (const s of e?.sections || []) for (const it of s.items || []) if ((!it.level || it.level <= level) && isSubclassSpellFeature(it)) out.push({ cls, level, subclass: e.name, it });
+    }
+    return out;
+  }
+  function subclassSpells(c, lib) {
+    const land = c.play?.landType || null, out = [];
+    for (const { cls, level, subclass, it } of subclassSpellFeatures(c, lib)) {
+      for (const r of subclassSpellRows(it.text, land)) if (r.level <= level) for (const n2 of r.names) {
+        const e = lib.find("spell", n2);
+        out.push({ name: e ? e.name : n2, from: subclass, cls });
+      }
+    }
+    return [...out, ...featureSpells(c, lib), ...spiritCantrips(c, lib)];
+  }
+  function alwaysPreparedNames(text, lib) {
+    const ms = [...String(text || "").matchAll(/always have the ([A-Z][^.]*?) spells? prepared/g)];
+    if (ms.length >= 3) return [];
+    const out = [];
+    for (const m of ms) {
+      for (let part of m[1].split(/\s*,\s*/)) {
+        part = part.replace(/^and\s+/i, "").trim();
+        if (!part) continue;
+        const whole = lib.find("spell", part);
+        if (whole) {
+          out.push(whole.name);
+          continue;
+        }
+        for (const p of part.split(/\s+and\s+/)) {
+          const e = lib.find("spell", p.trim());
+          out.push(e ? e.name : p.trim());
+        }
+      }
+    }
+    return out;
+  }
+  function pointSpells(text, lib) {
+    const t = String(text || "").replace(/\s+/g, " "), out = [];
+    const N = { one: 1, two: 2, three: 3, four: 4, five: 5, a: 1, an: 1 };
+    const names = (list) => {
+      const got = [];
+      for (let part of list.replace(/\b(?:the|spells?|cantrips?)\b/gi, " ").split(/\s*,\s*|\s+or\s+/)) {
+        part = part.replace(/^\s*(?:and|or)\s+/i, "").replace(/\s+/g, " ").trim();
+        if (!part) continue;
+        const e = lib.find("spell", part);
+        if (e) {
+          got.push(e.name);
+          continue;
+        }
+        for (const p of part.split(/\s+and\s+/)) {
+          const x = lib.find("spell", p.trim());
+          if (x) got.push(x.name);
+        }
+      }
+      return got;
+    };
+    for (const m of t.matchAll(/\bexpend (\d+|one|two|three|four|five|a|an) ([A-Z][A-Za-z’' ]*?(?:Points?|Dice|Die)) to cast ([^.;]+?)(?:\.|;| as | at | without | using |, and you|$)/g)) {
+      const n2 = +m[1] || N[m[1].toLowerCase()] || 1;
+      let label = m[2].trim().replace(/\bPoint$/, "Points").replace(/\bDie$/, "Dice");
+      for (const name of names(m[3])) out.push({ name, cost: { label, n: n2 } });
+    }
+    const ab3 = (/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) is your spellcasting ability\b/.exec(t) || [])[1];
+    if (ab3) for (const x of out) x.ability = ab3.slice(0, 3).toUpperCase();
+    for (const m of t.matchAll(/\bYou know the ([A-Z][A-Za-z’' ]+?) (?:spell|cantrip)s?\b/g)) for (const name of names(m[1])) if (!out.some((x) => x.name === name)) out.push({ name, cost: null, ...ab3 ? { ability: ab3.slice(0, 3).toUpperCase() } : {} });
+    return out;
+  }
+  function featureSpells(c, lib) {
+    const count = /* @__PURE__ */ new Map(), sub = /* @__PURE__ */ new Map(), out = [];
+    for (const l of c.levels || []) {
+      count.set(l.cls, (count.get(l.cls) || 0) + 1);
+      if (l.subclass) sub.set(l.cls, l.subclass);
+    }
+    const scan = (items, level, from, cls) => {
+      for (const it of items) {
+        if (it.level && it.level > level) continue;
+        if (/options?$/i.test(it.name || "") || isSubclassSpellFeature(it)) continue;
+        for (const n2 of alwaysPreparedNames(it.text, lib)) out.push({ name: n2, from, cls });
+        for (const x of pointSpells(it.text, lib)) if (!out.some((o) => o.name === x.name && o.from === from)) out.push({ name: x.name, from, cls, ...x.cost ? { cost: x.cost } : {}, ...x.ability ? { ability: x.ability } : {} });
+      }
+    };
+    for (const [cls, level] of count) {
+      const ce = resolve(c, lib, "class", cls).entry;
+      if (ce) scan((ce.sections || []).flatMap((s) => s.items || []), level, cls, cls);
+      const sn = sub.get(cls) || (c.subclasses || {})[cls];
+      const se = sn && resolve(c, lib, "subclass", sn).entry;
+      if (se) scan((se.sections || []).flatMap((s) => s.items || []), level, se.name, cls);
+    }
+    for (const f of c.feats || []) {
+      const base = String(f.name || "").replace(/\s*\([^)]*\)\s*$/, "");
+      const fe = resolve(c, lib, "feat", f.name).entry || resolve(c, lib, "feat", base).entry;
+      if (fe) for (const n2 of alwaysPreparedNames(fe.text, lib)) out.push({ name: n2, from: f.name });
+    }
+    return out;
+  }
+  function syncSubclassSpells(c, lib) {
+    const want = subclassSpells(c, lib), have = c.spells || [];
+    const key2 = (s) => fold(s.name).trim() + "|" + fold(s.from || "").trim();
+    const wantKeys = new Set(want.map(key2));
+    const removed = have.filter((s) => s.auto === "subclass" && !wantKeys.has(key2(s)));
+    const seen = /* @__PURE__ */ new Set();
+    for (let i = want.length - 1; i >= 0; i--) {
+      const k = fold(want[i].name).trim();
+      if (seen.has(k)) want.splice(i, 1);
+      else seen.add(k);
+    }
+    const names = new Set(have.filter((s) => !removed.includes(s)).map((s) => fold(s.name).trim()));
+    const added = want.filter((w) => !names.has(fold(w.name).trim()) && !have.some((s) => key2(s) === key2(w)));
+    const wantNames = new Set(want.map((w) => fold(w.name).trim()));
+    const cover = have.filter((s) => !s.auto && !s.always && s.prepared && !s.origin && wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
+    const uncover = have.filter((s) => s.granted && !wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
+    const costFix = have.map((s, i) => [s, i]).filter(([s]) => s.auto === "subclass" && !removed.includes(s)).map(([s, i]) => [i, want.find((w) => fold(w.name).trim() === fold(s.name).trim() && w.cost)?.cost || null]).filter(([i, cst]) => JSON.stringify(have[i].cost || null) !== JSON.stringify(cst));
+    if (!removed.length && !added.length && !cover.length && !uncover.length && !costFix.length) return { character: c, added, removed };
+    const next = JSON.parse(JSON.stringify(c));
+    for (const [i, cst] of costFix) {
+      if (cst) next.spells[i].cost = cst;
+      else delete next.spells[i].cost;
+      const w = want.find((x) => fold(x.name).trim() === fold(next.spells[i].name).trim() && x.ability);
+      if (w) next.spells[i].ability = w.ability;
+    }
+    for (const i of cover) {
+      next.spells[i].always = true;
+      next.spells[i].granted = true;
+    }
+    for (const i of uncover) {
+      delete next.spells[i].always;
+      delete next.spells[i].granted;
+    }
+    next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...w.cls ? { cls: w.cls } : {}, ...w.cost ? { cost: w.cost } : {}, ...w.ability ? { ability: w.ability } : {}, prepared: true, always: true, auto: "subclass" }))];
+    return { character: next, added, removed };
+  }
+  var ABBR = { Strength: "STR", Dexterity: "DEX", Constitution: "CON", Intelligence: "INT", Wisdom: "WIS", Charisma: "CHA" };
+  function spellGist(e) {
+    const f = e?.fields || {}, t = String(e?.text || "");
+    const ct = String(f["Casting Time"] || "").replace(/^1 /, "").replace(/,.*$/, "").replace(/^action$/i, "Action").replace(/^bonus action$/i, "Bonus Action").replace(/^reaction$/i, "Reaction");
+    const range = String(f.Range || "").replace(/\s*feet\b/i, " ft").replace(/\s*\(.*\)$/, "");
+    const dmg = /(\d+d\d+(?:\s*\+\s*\d+)?)\s+([A-Z][a-z]+) damage/.exec(t);
+    const heal2 = /regains? (?:a number of )?Hit Points equal to (\d+d\d+|\w+)/i.exec(t) || (/regains? .{0,40}Hit Points/i.test(t) ? ["", ""] : null);
+    const save = /(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/.exec(t);
+    const atk = /\b(melee|ranged) spell attack/i.exec(t);
+    return [ct, range, dmg ? `${dmg[1].replace(/\s+/g, "")} ${dmg[2]}` : heal2 ? `heals${heal2[1] ? " " + heal2[1] : ""}` : "", save ? `${ABBR[save[1]]} save` : atk ? "spell attack" : ""].filter(Boolean).join(" \xB7 ");
+  }
+  var SPELL_FILTERS = [["action", "A", "Cast with an Action"], ["bonus", "BA", "Cast with a Bonus Action"], ["reaction", "R", "Cast with a Reaction"], ["damage", "\u2694 Damage"], ["heal", "\u271A Healing"], ["ritual", "Ritual"], ["noconc", "No Concentration"]];
+  function spellTags(e) {
+    const f = e?.fields || {}, t = String(e?.text || ""), ct = String(f["Casting Time"] || "");
+    const conc = /yes|true/i.test(String(f.Concentration ?? "")) || /concentration/i.test(String(f.Duration ?? ""));
+    return {
+      damage: /\d+d\d+(?:\s*\+\s*\d+)?\s+[A-Z][a-z]+ damage/.test(t),
+      heal: /regains? .{0,60}Hit Points/i.test(t),
+      action: /\baction\b/i.test(ct.replace(/bonus action/ig, "")),
+      bonus: /bonus action/i.test(ct),
+      reaction: /reaction/i.test(ct),
+      ritual: /yes|true/i.test(String(f.Ritual ?? "")) || /ritual/i.test(ct),
+      noconc: !conc
+    };
+  }
+  var filterSpells = (list, filters) => !filters?.size ? list : list.filter((e) => {
+    const t = spellTags(e);
+    return [...filters].every((k) => t[k]);
+  });
+
   // lib/formula.js
   var FUNCS = {
     MIN: (...a) => Math.min(...a),
@@ -4792,6 +5180,11 @@ body.vt-hidden #vitals{display:none!important}
       pact: d.pact ? { left: Math.max(0, d.pact.count - (+(c.play || {}).pactUsed || 0)), level: d.pact.level, count: d.pact.count } : null
     };
   }
+  function costTracker(d, cost) {
+    if (!cost) return null;
+    const w = String(cost.label || "").toLowerCase().replace(/[’']/g, "'").replace(/\b(points?|dice|die)$/, "").trim();
+    return (d.trackers || []).find((t) => t.active && String(t.label || "").toLowerCase().replace(/[’']/g, "'").replace(/\s*:.*$/, "").replace(/\b(points?|dice|die)$/, "").trim() === w) || null;
+  }
   function castSpell(c, lib, index, how = {}) {
     const sp = (c.spells || [])[index];
     if (!sp) return { character: c, events: [{ type: "blocked", reason: "no such spell" }] };
@@ -4805,6 +5198,11 @@ body.vt-hidden #vitals{display:none!important}
       if (how.ritual) {
         if (!isRitual(entry)) return { character: c, events: [{ type: "blocked", reason: "not a ritual" }] };
         if (!canRitual(c, d, { ...sp, level: lvl, ritual: true })) return { character: c, events: [{ type: "blocked", reason: "only a prepared spell can be cast as a ritual" }] };
+      } else if (how.cost || sp.cost && !castsWithSlots(c, d, { ...sp, level: lvl })) {
+        const tr = costTracker(d, sp.cost);
+        if (!tr || tr.left < (sp.cost?.n || 1)) return { character: c, events: [{ type: "blocked", reason: `not enough ${sp.cost?.label || "points"}` }] };
+        p.trackerUsed = { ...p.trackerUsed || {}, [tr.key]: (+(p.trackerUsed || {})[tr.key] || 0) + (sp.cost.n || 1) };
+        stamp(next, "trackerUsed");
       } else if (how.free) {
         const s = next.spells[index];
         if (!s.free || s.free.used) return { character: c, events: [{ type: "blocked", reason: "no free casting left" }] };
@@ -5115,327 +5513,6 @@ body.vt-hidden #vitals{display:none!important}
     stamp(next, "spellSwaps");
     return next;
   }
-
-  // lib/spirits.js
-  var SPIRIT_CLASS = "Sojourner";
-  var SPIRIT_COUNTS = [1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6];
-  var SPIRITS_TEXT = "The Companion\nAn essence of friendship, which encourages you to appreciate company.\nBonus Cantrip. You learn the message cantrip.\nRoaming Spirit. The creature the Companion is drifting with gains an aura of popularity. It gains advantage on all charisma checks and saving throws. \nCompanion Expanded Spells\nThe Companion lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Purify Food and Drink\n5th	Enthrall\n9th	Create Food and Water\n13th	Hallucinatory Terrain\n17th	Mass Cure Wounds\n\nThe Empyrean\nAn agent of light, which guides you to aid others.\nBonus Cantrip. You learn the sacred flame cantrip.\nLuminous Spirit. The creature the empyrean is drifting with can begin shedding bright light on its turn in a 30-foot radius sphere and dim light for an additional 30 feet, or stop shedding the same light (no action required).\nEmpyrean Expanded Spells\nThe Empyrean lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Healing word\n5th	Prayer of healing\n9th	Mass healing word\n13th	Aura of Life\n17th	Summon Celestial\n\nThe Fallen\nA being of death, which reminds you of mortality.\nBonus Cantrip. You learn the chill touch cantrip.\nDying Spirit. The creature the fallen is drifting with has advantage on death saving throws.\nFallen Expanded Spells\nThe Fallen lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Inflict Wounds\n5th	Ray of Enfeeblement\n9th	Summon Undead\n13th	Death Ward\n17th	Contagion\n\nThe Hellion\nAn omen of suffering, who enjoys inflicting misery.\nBonus Cantrip. You learn the poison spray cantrip.\nMerciless Spirit. Once per turn, when the creature the Hellion is drifting with deals damage, it can choose one creature that suffered that damage and deal additional damage to that creature equal to your proficiency bonus.\nHellion Expanded Spells\nThe Hellion lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Hellish Rebuke\n5th	Crown of Madness\n9th	Stinking Cloud\n13th	Summon Greater Demon XGE\n17th	Cloudkill\n\nThe Tectonic\nA force of earth, who encourages you to remain steadfast.\nBonus Cantrip. You learn the blade ward cantrip.\nEnduring Spirit. The creature the Tectonic is drifting with gains temporary hit points equal to your proficiency bonus when the tectonic first drifts with it and at the start of each of its turns. These temporary hit points only last while the tectonic is drifting with it.\nTectonic Expanded Spells\nThe Tectonic lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Earth Tremor XGE\n5th	Earthbind XGE\n9th	Erupting Earth XGE\n13th	Stoneskin\n17th	Wall of Stone\n\nThe Torrent\nAn essence of water, who teaches you to flow.\nBonus Cantrip. You learn the soak VOY cantrip.\nFlowing Spirit. The creature the torrent is drifting with has a climbing and swimming speed equal to their walking speed, and can breathe air and water.\nTorrent Expanded Spells\nThe Torrent lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Create or Destroy Water\n5th	Moonbeam\n9th	Tidal WaveXGE\n13th	Watery SphereXGE\n17th	MaelstromXGE\n\nThe Verdant\nAn agent of nature, who reminds you to appreciate life.\nBonus Cantrip. You learn the thorn whip cantrip.\nLush Spirit. The creature the Verdant is drifting with ignores non-magical difficult terrain.\nVerdant Expanded Spells\nThe Verdant lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Entangle\n5th	Spike Growth\n9th	Summon FeyTCE\n13th	Dominate Beast\n17th	Circle of Power\n\nThe Wildfire\nAn entity of ember, who encourages you to unleash the flames.\nBonus Cantrip. You learn the fire bolt cantrip.\nBlazing Spirit. The creature the wildfire is drifting with gains a bonus to its initiative rolls. This bonus is equal to your proficiency bonus.\nWildfire Expanded Spells\nThe Wildfire lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you.\nSojourner Level	Spells\n1st	Burning Hands\n5th	Pyrotechnics XGE\n9th	Fireball\n13th	Wall of Fire\n17th	Immolation XGE\n\nThe Wyrm\nAn omen of power, who roars with strength.\nBonus Cantrip. You learn the resistance cantrip.\nPrideful Spirit. The creature the wyrm is drifting with has advantage on saving throws against being charmed or frightened.\nWyrm Expanded Spells\nThe Wyrm lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Chromatic Orb\n5th	Dragons Breath XGE\n9th	Protection from Energy\n13th	Fire Shield\n17th	Summon Dragon Spirit FTD\n\nThe Zephyr\nAn essence of wind, who encourages you to run free.\nBonus Cantrip. You learn the gust cantrip.\nRoaming Spirit. The creature the zephyr is drifting with becomes swift and sure-footed. Its speed increases by 5 feet, and opportunity attacks against it have disadvantage.\nZephyr Expanded Spells\nThe Zephyr lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Longstrider\n5th	Gust of Wind\n9th	Wind Wall\n13th	Freedom of Movement\n17th	Control Winds";
-  var SOJOURNER_LIST = ["Control FlamesXGE", "Dancing Lights", "FocusVOY", "Friends", "Guidance", "HaltVOY", "Light", "Mage Hand", "Mending", "Message", "Mind SliverTCE", "Minor Illusion", "Mold EarthXGE", "Prestidigitation", "Shape WaterXGE", "Spare the Dying", "Thaumaturgy", "Vicious Mockery", "Absorb ElementsXGE", "Bane", "Bless", "Cause FearXGE", "Charm Person", "Command", "Cure Wounds", "Detect Magic", "Disguise Self", "Dissonant Whispers", "Expeditious Retreat", "Faerie Fire", "Featherfall", "Fog Cloud", "Identify", "Illusory Script", "Mage Armour", "Silent Image", "Sleep", "Shield", "Tasha's Hideous Laughter", "Aid", "Alter Self", "Augury", "Blindness/Deafness", "Blur", "Calm Emotions", "Detect Thoughts", "Enthrall", "Hold Person", "Invisibility", "Locate Object", "Knock", "Mind SpikeXGE", "Misty Step", "Phantasmal Force", "Ray of Enfeeblement", "Rope Trick", "See Invisibility", "Silence", "Suggestion", "Summon BeastTCE", "Tasha's Mind WhipTCE", "Blink", "Clairvoyance", "Counterspell", "Create Food and Water", "Dispel Magic", "Enemies AboundXGE", "Fear", "Fly", "Haste", "Hypnotic Pattern", "Intellect FortressTCE", "Major Image", "Slow", "Tiny ServantXGE", "Water Breathing", "Water Walk", "Arcane Eye", "Banishment", "Charm MonsterXGE", "Compulsion", "Confusion", "Dimension Door", "Fabricate", "Greater Invisibility", "Hallucinatory Terrain", "Locate Creature", "Otiluke's Resilient Sphere", "Phantasmal Killer", "Polymorph", "Summon ElementalTCE", "Contact Other Plane", "Creation", "Dominate Person", "Dream", "Geas", "Hold Monster", "Legend Lore", "Mass Cure Wounds", "Mislead", "Modify Memory", "Rary's Telepathic Bond", "Scrying", "Seeming", "Skill EmpowermentXGE", "Synaptic StaticXGE"];
-  var ALIAS = { featherfall: "Feather Fall", "mage armour": "Mage Armor" };
-  var cleanSpellName = (n2) => {
-    const x = String(n2).replace(/\s*(?:XGE|TCE|VOY|FTD)$/, "").trim();
-    return ALIAS[fold(x)] || x;
-  };
-  var ORD = (s) => parseInt(s, 10) || 0;
-  function parseSpirits(text) {
-    const lines = String(text || "").split("\n").map((l) => l.replace(/^#+\s*/, "").trim());
-    const out = [];
-    for (let i = 0; i < lines.length; i++) {
-      const m = /^The ([A-Z][a-z]+)$/.exec(lines[i]);
-      if (!m) continue;
-      const j = lines.slice(i + 1, i + 5).findIndex((l) => /^Bonus Cantrip\./i.test(l));
-      if (j < 0) continue;
-      const s = { name: m[1], blurb: lines.slice(i + 1, i + 1 + j).join(" ").trim(), cantrip: "", benefitName: "", benefit: "", spells: [] };
-      const cm = /learn the (.+?) cantrip/i.exec(lines[i + 1 + j]);
-      if (cm) s.cantrip = cleanSpellName(cm[1].replace(/\b\w/g, (x) => x.toUpperCase()).replace(/\b(Of|The|And)\b/g, (x) => x.toLowerCase()));
-      for (let k = i + 2 + j; k < lines.length && !/^The [A-Z][a-z]+$/.test(lines[k]); k++) {
-        const l = lines[k];
-        const b = /^([A-Z][\w’' ]+? Spirit)\.\s*(.+)$/.exec(l);
-        if (b && !s.benefit) {
-          s.benefitName = b[1];
-          s.benefit = b[2].trim();
-          continue;
-        }
-        const r = /^(\d+)(?:st|nd|rd|th)\t(.+)$/.exec(l);
-        if (r) for (const n2 of r[2].split(/\s*,\s*/)) s.spells.push({ level: ORD(r[1]), name: cleanSpellName(n2) });
-      }
-      out.push(s);
-    }
-    return out;
-  }
-  var classEntry = (lib) => lib?.find?.("class", SPIRIT_CLASS) || null;
-  var cache = { key: null, list: null };
-  function spiritDefs(lib) {
-    const e = classEntry(lib);
-    const key2 = e ? `${e.id}|${e.updated || ""}` : "builtin";
-    if (cache.key === key2) return cache.list;
-    let list = [];
-    if (e) {
-      const texts = [e.text, ...(e.sections || []).flatMap((s) => [s.intro, ...(s.items || []).map((it) => `${it.name}
-${it.text || ""}`)])];
-      list = parseSpirits(texts.filter(Boolean).join("\n"));
-    }
-    if (list.length < 2) list = parseSpirits(SPIRITS_TEXT);
-    cache = { key: key2, list };
-    return list;
-  }
-  var sojournerLevel = (c) => (c.levels || []).filter((l) => fold(l.cls || "") === fold(SPIRIT_CLASS)).length;
-  function spiritCount(c, lib) {
-    const lv = sojournerLevel(c);
-    if (!lv) return 0;
-    const t = classEntry(lib)?.table;
-    const col = (t?.headers || []).findIndex((h) => /^spirits$/i.test(String(h).trim()));
-    if (col >= 0) {
-      const row = (t.rows || []).find((r) => parseInt(r[0], 10) === lv);
-      const n2 = row ? parseInt(row[col], 10) : NaN;
-      if (Number.isFinite(n2)) return n2;
-    }
-    return SPIRIT_COUNTS[Math.min(20, lv) - 1];
-  }
-  function chosenSpirits(c, lib) {
-    const defs = spiritDefs(lib);
-    return (c.spirits || []).map((n2) => defs.find((d) => fold(d.name) === fold(n2))).filter(Boolean);
-  }
-  var hasNexus = (c) => sojournerLevel(c) >= 3;
-  function spiritsOnYou(c, lib) {
-    const away = new Set((c.spiritsAway || []).map(fold));
-    return chosenSpirits(c, lib).filter((s) => hasNexus(c) || !away.has(fold(s.name)));
-  }
-  function benefitForYou(s) {
-    return String(s.benefit || "").replace(/\b[Tt]he creature (?:that )?the \w+ is drifting with (has|gains|becomes|ignores|can|deals)\b/g, (_, v) => "you " + { has: "have", gains: "gain", becomes: "become", ignores: "ignore", can: "can", deals: "deal" }[v]).replace(/\b(drifts|drifting) with it\b/g, "$1 with you").replace(/^you/, "You").replace(/\bIt gains\b/g, "You gain").replace(/\bIts speed\b/g, "Your Speed").replace(/\bit can\b/g, "you can").replace(/\bagainst it\b/g, "against you").replace(/\bits (turn|initiative|turns)\b/g, "your $1").replace(/\btheir walking speed\b/g, "your walking speed").replace(/\badvantage\b/g, "Advantage").replace(/\bdisadvantage\b/g, "Disadvantage").replace(/\bcharisma\b/g, "Charisma");
-  }
-  function spiritNumbers(c, lib, pb) {
-    const out = { initiative: 0, speed: 0, why: [] };
-    for (const s of spiritsOnYou(c, lib)) {
-      const t = s.benefit || "";
-      if (/bonus to its initiative rolls[^.]*\.\s*This bonus is equal to your proficiency bonus/i.test(t)) {
-        out.initiative += pb;
-        out.why.push(`The ${s.name}: +${pb} Initiative`);
-      }
-      const sp = /speed increases by (\d+) feet/i.exec(t);
-      if (sp) {
-        out.speed += +sp[1];
-        out.why.push(`The ${s.name}: +${sp[1]} ft Speed`);
-      }
-    }
-    return out;
-  }
-  function spiritCantrips(c, lib) {
-    if (!sojournerLevel(c)) return [];
-    return chosenSpirits(c, lib).filter((s) => s.cantrip).map((s) => {
-      const e = lib.find("spell", s.cantrip);
-      return { name: e ? e.name : s.cantrip, from: SPIRIT_CLASS, cls: SPIRIT_CLASS, spirit: s.name };
-    });
-  }
-  function spiritListSpells(c, lib) {
-    const lv = sojournerLevel(c);
-    return chosenSpirits(c, lib).flatMap((s) => s.spells.filter((x) => x.level <= lv).map((x) => x.name));
-  }
-  var sojournerBaseList = () => SOJOURNER_LIST.map(cleanSpellName);
-
-  // lib/spells.js
-  function characterSpells(c, lib) {
-    const lvl = (c.levels || []).length;
-    return (c.spells || []).map((s, index) => {
-      const base = resolve(c, lib, "spell", s.name).entry || s.data || null;
-      const entry = base && s.own ? { ...base, own: s.own, fields: { ...base.fields || {}, ...s.own.range ? { Range: s.own.range } : {} } } : base;
-      return {
-        ...s,
-        index,
-        entry,
-        missing: !entry,
-        level: spellLevel(entry || s),
-        concentration: isConcentration(entry || s),
-        ritual: isRitual(entry)
-      };
-    }).filter((s) => !(s.minLevel && lvl < s.minLevel)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
-  }
-  function classSpellList(lib, cls, maxLevel = 9, extra = []) {
-    const want = fold(cls).trim();
-    let list = lib.all("spell").filter((e) => String(e.fields?.Classes || "").split(/\s*,\s*/).some((x) => fold(x).trim() === want));
-    if (!list.length && want === fold(SPIRIT_CLASS)) list = sojournerBaseList().map((n2) => lib.find("spell", n2)).filter(Boolean);
-    const ids = new Set(list.map((e) => e.id));
-    for (const n2 of extra) {
-      const e = lib.find("spell", n2);
-      if (e && !ids.has(e.id)) {
-        ids.add(e.id);
-        list.push(e);
-      }
-    }
-    return list.filter((e) => spellLevel(e) <= maxLevel).sort((a, b) => spellLevel(a) - spellLevel(b) || a.name.localeCompare(b.name));
-  }
-  function maxSpellLevel(d) {
-    return Math.max(d.slots.length, d.pact ? d.pact.level : 0);
-  }
-  function prepLimits(d) {
-    const out = {};
-    for (const [cls, cols] of Object.entries(d.columns)) {
-      const get = (re) => {
-        const k = Object.keys(cols).find((h) => re.test(h));
-        return k ? parseInt(cols[k], 10) || 0 : null;
-      };
-      const prepared = get(/^(?:prepared spells|spells known)$/i), cantrips = get(/^cantrips( known)?$/i);
-      if (prepared !== null || cantrips !== null) out[cls] = { prepared, cantrips };
-    }
-    return out;
-  }
-  function prepCounts(list, cls) {
-    const mine = list.filter((s) => fold(s.from || "").trim() === fold(cls).trim() && s.prepared && !s.always);
-    return { cantrips: mine.filter((s) => s.level === 0).length, prepared: mine.filter((s) => s.level > 0).length };
-  }
-  function castsWithSlots(c, d, s) {
-    if (s.level === 0) return false;
-    if (s.single) return false;
-    const from = fold(s.from || "").trim();
-    if ((d.casting || []).some((x) => fold(x.cls).trim() === from)) return true;
-    const fromItem = from === "item" || s.origin === "item" || (c.inventory || []).some((it) => fold(it.name).trim() === from);
-    if (fromItem || s.single) return false;
-    return true;
-  }
-  var LAND_TYPES = ["arid", "polar", "temperate", "tropical"];
-  function subclassSpellRows(text, land = null) {
-    const out = [];
-    let cur = null, lands = false;
-    for (const raw of String(text || "").split("\n")) {
-      const l = raw.trim();
-      const lm = /^(Arid|Polar|Temperate|Tropical) Land$/i.exec(l);
-      if (lm) {
-        cur = lm[1].toLowerCase();
-        lands = true;
-        continue;
-      }
-      const m = /^(\d{1,2})\t(.+)$/.exec(raw.replace(/\s{2,}/g, "	"));
-      if (!m) continue;
-      if (lands && cur !== land) continue;
-      out.push({ level: +m[1], names: m[2].split(/\s*,\s*/).map((x) => x.replace(/[.*]+$/, "").trim()).filter(Boolean) });
-    }
-    return out;
-  }
-  var isSubclassSpellFeature = (it) => /spells$/i.test(it?.name || "") && /always have (?:the|certain|these|those)?\s*(?:listed )?spells|have the spells listed|you thereafter always have/i.test(it?.text || "") && /^\d{1,2}\t/m.test(it?.text || "");
-  function needsLand(c, lib) {
-    return subclassSpellFeatures(c, lib).some(({ it }) => /^(Arid|Polar|Temperate|Tropical) Land$/im.test(it.text));
-  }
-  function subclassSpellFeatures(c, lib) {
-    const count = /* @__PURE__ */ new Map(), sub = /* @__PURE__ */ new Map();
-    for (const l of c.levels || []) {
-      count.set(l.cls, (count.get(l.cls) || 0) + 1);
-      if (l.subclass) sub.set(l.cls, l.subclass);
-    }
-    const out = [];
-    for (const [cls, level] of count) {
-      const name = sub.get(cls) || (c.subclasses || {})[cls];
-      if (!name) continue;
-      const e = resolve(c, lib, "subclass", name).entry;
-      for (const s of e?.sections || []) for (const it of s.items || []) if ((!it.level || it.level <= level) && isSubclassSpellFeature(it)) out.push({ cls, level, subclass: e.name, it });
-    }
-    return out;
-  }
-  function subclassSpells(c, lib) {
-    const land = c.play?.landType || null, out = [];
-    for (const { cls, level, subclass, it } of subclassSpellFeatures(c, lib)) {
-      for (const r of subclassSpellRows(it.text, land)) if (r.level <= level) for (const n2 of r.names) {
-        const e = lib.find("spell", n2);
-        out.push({ name: e ? e.name : n2, from: subclass, cls });
-      }
-    }
-    return [...out, ...featureSpells(c, lib), ...spiritCantrips(c, lib)];
-  }
-  function alwaysPreparedNames(text, lib) {
-    const ms = [...String(text || "").matchAll(/always have the ([A-Z][^.]*?) spells? prepared/g)];
-    if (ms.length >= 3) return [];
-    const out = [];
-    for (const m of ms) {
-      for (let part of m[1].split(/\s*,\s*/)) {
-        part = part.replace(/^and\s+/i, "").trim();
-        if (!part) continue;
-        const whole = lib.find("spell", part);
-        if (whole) {
-          out.push(whole.name);
-          continue;
-        }
-        for (const p of part.split(/\s+and\s+/)) {
-          const e = lib.find("spell", p.trim());
-          out.push(e ? e.name : p.trim());
-        }
-      }
-    }
-    return out;
-  }
-  function featureSpells(c, lib) {
-    const count = /* @__PURE__ */ new Map(), sub = /* @__PURE__ */ new Map(), out = [];
-    for (const l of c.levels || []) {
-      count.set(l.cls, (count.get(l.cls) || 0) + 1);
-      if (l.subclass) sub.set(l.cls, l.subclass);
-    }
-    const scan = (items, level, from, cls) => {
-      for (const it of items) {
-        if (it.level && it.level > level) continue;
-        if (/options?$/i.test(it.name || "") || isSubclassSpellFeature(it)) continue;
-        for (const n2 of alwaysPreparedNames(it.text, lib)) out.push({ name: n2, from, cls });
-      }
-    };
-    for (const [cls, level] of count) {
-      const ce = resolve(c, lib, "class", cls).entry;
-      if (ce) scan((ce.sections || []).flatMap((s) => s.items || []), level, cls, cls);
-      const sn = sub.get(cls) || (c.subclasses || {})[cls];
-      const se = sn && resolve(c, lib, "subclass", sn).entry;
-      if (se) scan((se.sections || []).flatMap((s) => s.items || []), level, se.name, cls);
-    }
-    for (const f of c.feats || []) {
-      const base = String(f.name || "").replace(/\s*\([^)]*\)\s*$/, "");
-      const fe = resolve(c, lib, "feat", f.name).entry || resolve(c, lib, "feat", base).entry;
-      if (fe) for (const n2 of alwaysPreparedNames(fe.text, lib)) out.push({ name: n2, from: f.name });
-    }
-    return out;
-  }
-  function syncSubclassSpells(c, lib) {
-    const want = subclassSpells(c, lib), have = c.spells || [];
-    const key2 = (s) => fold(s.name).trim() + "|" + fold(s.from || "").trim();
-    const wantKeys = new Set(want.map(key2));
-    const removed = have.filter((s) => s.auto === "subclass" && !wantKeys.has(key2(s)));
-    const seen = /* @__PURE__ */ new Set();
-    for (let i = want.length - 1; i >= 0; i--) {
-      const k = fold(want[i].name).trim();
-      if (seen.has(k)) want.splice(i, 1);
-      else seen.add(k);
-    }
-    const names = new Set(have.filter((s) => !removed.includes(s)).map((s) => fold(s.name).trim()));
-    const added = want.filter((w) => !names.has(fold(w.name).trim()) && !have.some((s) => key2(s) === key2(w)));
-    const wantNames = new Set(want.map((w) => fold(w.name).trim()));
-    const cover = have.filter((s) => !s.auto && !s.always && s.prepared && !s.origin && wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
-    const uncover = have.filter((s) => s.granted && !wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
-    if (!removed.length && !added.length && !cover.length && !uncover.length) return { character: c, added, removed };
-    const next = JSON.parse(JSON.stringify(c));
-    for (const i of cover) {
-      next.spells[i].always = true;
-      next.spells[i].granted = true;
-    }
-    for (const i of uncover) {
-      delete next.spells[i].always;
-      delete next.spells[i].granted;
-    }
-    next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...w.cls ? { cls: w.cls } : {}, prepared: true, always: true, auto: "subclass" }))];
-    return { character: next, added, removed };
-  }
-  var ABBR = { Strength: "STR", Dexterity: "DEX", Constitution: "CON", Intelligence: "INT", Wisdom: "WIS", Charisma: "CHA" };
-  function spellGist(e) {
-    const f = e?.fields || {}, t = String(e?.text || "");
-    const ct = String(f["Casting Time"] || "").replace(/^1 /, "").replace(/,.*$/, "").replace(/^action$/i, "Action").replace(/^bonus action$/i, "Bonus Action").replace(/^reaction$/i, "Reaction");
-    const range = String(f.Range || "").replace(/\s*feet\b/i, " ft").replace(/\s*\(.*\)$/, "");
-    const dmg = /(\d+d\d+(?:\s*\+\s*\d+)?)\s+([A-Z][a-z]+) damage/.exec(t);
-    const heal2 = /regains? (?:a number of )?Hit Points equal to (\d+d\d+|\w+)/i.exec(t) || (/regains? .{0,40}Hit Points/i.test(t) ? ["", ""] : null);
-    const save = /(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/.exec(t);
-    const atk = /\b(melee|ranged) spell attack/i.exec(t);
-    return [ct, range, dmg ? `${dmg[1].replace(/\s+/g, "")} ${dmg[2]}` : heal2 ? `heals${heal2[1] ? " " + heal2[1] : ""}` : "", save ? `${ABBR[save[1]]} save` : atk ? "spell attack" : ""].filter(Boolean).join(" \xB7 ");
-  }
-  var SPELL_FILTERS = [["action", "A", "Cast with an Action"], ["bonus", "BA", "Cast with a Bonus Action"], ["reaction", "R", "Cast with a Reaction"], ["damage", "\u2694 Damage"], ["heal", "\u271A Healing"], ["ritual", "Ritual"], ["noconc", "No Concentration"]];
-  function spellTags(e) {
-    const f = e?.fields || {}, t = String(e?.text || ""), ct = String(f["Casting Time"] || "");
-    const conc = /yes|true/i.test(String(f.Concentration ?? "")) || /concentration/i.test(String(f.Duration ?? ""));
-    return {
-      damage: /\d+d\d+(?:\s*\+\s*\d+)?\s+[A-Z][a-z]+ damage/.test(t),
-      heal: /regains? .{0,60}Hit Points/i.test(t),
-      action: /\baction\b/i.test(ct.replace(/bonus action/ig, "")),
-      bonus: /bonus action/i.test(ct),
-      reaction: /reaction/i.test(ct),
-      ritual: /yes|true/i.test(String(f.Ritual ?? "")) || /ritual/i.test(ct),
-      noconc: !conc
-    };
-  }
-  var filterSpells = (list, filters) => !filters?.size ? list : list.filter((e) => {
-    const t = spellTags(e);
-    return [...filters].every((k) => t[k]);
-  });
 
   // lib/character.js
   var SCHEMA = 1;
@@ -6487,7 +6564,9 @@ ${it.text || ""}`)])];
     const spellList = characterSpells(c, lib);
     for (const s of spellList) {
       if (!(s.level === 0 || s.prepared || s.always || s.free || s.single)) continue;
-      const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
+      const e = s.entry || {}, f = e.fields || {};
+      const own = s.ability ? { ability: s.ability, dc: 8 + (d.mods[s.ability] || 0) + d.pb, attack: (d.mods[s.ability] || 0) + d.pb } : null;
+      const cast = own && !d.casting.some((x) => fold(x.cls) === fold(s.cls || s.from || "")) ? own : castFor(s.cls || s.from);
       const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), null);
       add({
         key: keyOf("s", s.name),
@@ -6507,7 +6586,11 @@ ${it.text || ""}`)])];
         ritual: s.ritual,
         upcast,
         uses: s.free ? { label: "free", used: !!s.free.used } : s.single ? { label: "1\xD7", used: !!s.single.used } : null,
-        missing: s.missing
+        missing: s.missing,
+        ...s.cost ? (() => {
+          const tr = costTracker(d, s.cost);
+          return tr ? { tracker: tr, spendN: s.cost.n, castCost: true } : {};
+        })() : {}
       });
     }
     const feats = [];
@@ -6596,7 +6679,9 @@ ${cleanName(f.name)}: ${p.text}`;
           continue;
         }
         const sp2 = spendFor(d.trackers, p.text), tr2 = trackerFor(d.trackers, p.name) || sp2?.tracker || null;
-        const fn2 = numbersOf(p.text, f.from);
+        let fn2 = numbersOf(p.text, f.from);
+        const ua = !fn2?.effects?.length && /\bUnarmed Strikes?\b/.test(p.text) && !/Temporary Hit Points|Disengage|Dodge/i.test(p.text) ? rows.find((r) => r.attackKey === "unarmed") : null;
+        if (ua) fn2 = { hit: ua.hit, effects: ua.effects.map((e) => ({ ...e })), range: ua.range };
         const die2 = fn2?.effects?.length ? null : dieFor({ ...f, text: p.text }) || (/\bMartial Arts die\b|\byour [A-Z][a-z]+ (?:Die|die)\b/.test(p.text) ? dieFor(f) : null);
         add({
           key: key3,
@@ -12300,8 +12385,8 @@ ${cleanName(f.name)}: ${p.text}`;
     };
     const pins = (c.battlePins || []).map(pinOf).filter(Boolean);
     const oaOn = c.battleOA !== false;
-    const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move \xB7 double-tap to put it back">\u283F</button><span class="dk-t" title="Round ${p.battle.round || 1}">\u2694 ${min ? "R" : "Round "}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? " on" : ""}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity attacks: using one, or one made at you">${t.oaMade ? "\u2713 " : ""}OA</button>` : ""}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
-    ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">\u27F3 Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
+    const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move \xB7 double-tap to put it back">\u283F</button><span class="dk-t" title="Round ${p.battle.round || 1}">\u2694 ${min ? "R" : 'R<span class="dk-wide">ound </span>'}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? " on" : ""}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity attacks: using one, or one made at you">${t.oaMade ? "\u2713 " : ""}OA</button>` : ""}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
+    ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3 <span class="dk-wide">Next turn</span><span class="dk-narrow">Turn</span></button><button type="button" class="sm" data-act="endBattle" title="End battle" aria-label="End battle">End<span class="dk-wide"> battle</span></button>'}
     ${min ? "" : `<button type="button" class="sm dk-fall" data-act="dkFoldAll" title="Fold or unfold every section" aria-label="Fold or unfold every section">${Object.values(lsGet("dockFold", {})).some(Boolean) ? "\u229E" : "\u229F"}</button>`}
     ${min ? "" : `<button type="button" class="sm dk-full" data-act="dockFull" aria-pressed="${document.body.classList.contains("dock-full")}" aria-label="${document.body.classList.contains("dock-full") ? "Back to its size" : "Fill the screen"}" title="${document.body.classList.contains("dock-full") ? "Back to its size" : "Fill the screen"}">${document.body.classList.contains("dock-full") ? "\u2921" : "\u2922"}</button>`}
     <button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">\u21F2</button><button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
@@ -13265,7 +13350,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (vt) {
       vt.hidden = false;
       vt.innerHTML = vitalsHtml();
-      vt.style.setProperty("--vhalf", Math.max(1, Math.ceil([...vt.children].filter((x) => !x.classList.contains("vt-min")).length / 2)));
+      vt.style.setProperty("--vhalf", Math.max(1, Math.ceil([...vt.children].filter((x) => !x.classList.contains("vt-min") && !x.classList.contains("vt-edit")).length / 2)));
     }
     renderBarDrop();
     const lk = $("#lockBtn");
@@ -13279,7 +13364,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var TOPBAR_ITEMS = [
     ["Numbers and buttons", [["ac", "AC"], ["hp", "HP (tap: damage, heal, temp)"], ["speed", "Speed"], ["init", "Initiative"], ["dc", "Spell save DC"], ["insp", "Heroic Inspiration"], ["sr", "Short rest"], ["lr", "Long rest"], ["battle", "\u2694 Battle (start one; in a battle: the round, tap to show or hide the battle bar)"]]],
     ["Character", [["portrait", "Portrait"], ["line", "Level \xB7 class \xB7 species line"]]],
-    ["Sheet tools", [["party", "Party button (on the tab bar)"], ["search", "Search box (a \u{1F50D} button stays when hidden)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"], ["tbEdit", "\u270E Edit these buttons (opens this list)"], ["vtTog", "\u25B4 Hide / \u25BE show the numbers bar (when hidden, \u25BE always stays)"]]]
+    ["Sheet tools", [["party", "Party button (on the tab bar)"], ["search", "Search box (a \u{1F50D} button stays when hidden)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"], ["tbEdit", "\u270E Edit button at the end of the numbers bar"], ["vtTog", "\u25B4 Hide / \u25BE show the numbers bar (when hidden, \u25BE always stays)"]]]
   ];
   function topBarHidden() {
     try {
@@ -13429,7 +13514,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const open = state.barOpen === x.id;
         return cell(`<span class="pin-ic">${ico(x.icon)}</span>`, esc(x.name), `data-act="barDrop" data-k="${esc(x.id)}" aria-expanded="${open}" aria-label="${esc(x.name)}: show"`, " grp" + (open ? " open" : ""));
       }),
-      '<button type="button" class="vt-min" data-act="vitalsMin" aria-label="Hide this row" title="Hide this row (\u25BE by the menu brings it back)">\u25B4</button>'
+      '<button type="button" class="vt-min" data-act="vitalsMin" aria-label="Hide this row" title="Hide this row (\u25BE by the menu brings it back)">\u25B4</button>',
+      '<button type="button" class="vt-edit" data-act="layoutEdit" data-where="bar" aria-label="Edit the numbers bar" title="Edit the numbers bar: what shows, its order, groups">\u270E</button>'
     ].filter(Boolean).join("");
   }
   function applyVtFlow() {
@@ -14667,8 +14753,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   function tkActsHtml(t, ub) {
     if (!ub.length) return "";
-    const min = lsGet("tkActsMin", false);
-    return `<div class="tk-acts${min ? " min" : ""}"><button type="button" class="tk-acts-t" data-act="tkActsFold" aria-expanded="${!min}" title="${min ? "Show" : "Hide"} the actions on every tracker">${min ? "\u25B8" : "\u25BE"} In Actions <span class="muted">${ub.length}</span></button>${min ? "" : ub.map((r) => `<button type="button" class="tk-act" data-act="aInfo" data-key="${esc(r.key)}" title="Open ${esc(r.name)}">${esc(r.name)}${r.spendN > 1 ? ` <b>${r.spendN}</b>` : ""}</button>`).join("")}</div>`;
+    const m0 = lsGet("tkActsMin", {}), min = !!(m0 && typeof m0 === "object" && m0[t.key]);
+    return `<div class="tk-acts${min ? " min" : ""}"><button type="button" class="tk-acts-t" data-act="tkActsFold" data-key="${esc(t.key)}" aria-expanded="${!min}" title="${min ? "Show" : "Hide"} the actions on this tracker">${min ? "\u25B8" : "\u25BE"} In Actions <span class="muted">${ub.length}</span></button>${min ? "" : ub.map((r) => `<button type="button" class="tk-act" data-act="aInfo" data-key="${esc(r.key)}" title="Open ${esc(r.name)}">${esc(r.name)}${r.spendN > 1 ? ` <b>${r.spendN}</b>` : ""}</button>`).join("")}</div>`;
   }
   var tkUsedBy = (t) => (state.actRows && state.actRows.length ? state.actRows : (() => {
     try {
@@ -14840,7 +14926,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const modes = rows.filter((r) => r.mode && !r.hidden);
     const mOpen = state.folds?.modes ?? true;
     const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? " open" : ""}><summary><span class="grow">\u26A1 Modes</span><span>${mOpen ? "\u25BE" : "\u25B8"}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">\u26A1 ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ""}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ""}</button>`).join("")}</div></details>` : "";
-    const filtersOpen = !!state.actFiltersOpen, cards = lsGet("actView", "list") === "cards", flat = lsGet("actFlat", false);
+    const filtersOpen = !!state.actFiltersOpen, cards = false, flat = lsGet("actFlat", false);
     const hide = new Set(lsGet("actCols", []));
     const anyOpen = GROUPS2.some(([g]) => state.folds?.["ag:" + g] !== false);
     const colsPanel = `<details class="tb-drop" id="actCols"><summary class="tb"><span class="tb-i">\u229E</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? "" : "checked"}> ${l}</label>`).join("")}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button></div></details>`;
@@ -14851,7 +14937,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${spacingHtml()}</div></details>`;
     const pills = (list, cur, act) => list.map(([k, l]) => `<button type="button" data-act="${act}" data-f="${k}" aria-pressed="${cur === k}">${l}</button>`).join("");
     const toolbar = `<input id="actQ" class="act-q" type="search" placeholder="Search actions\u2026" aria-label="Search actions" value="${esc(state.actQ || "")}">
-    <div class="act-tb">${tbBtn("aFilters", "\u229F", "Filters", filtersOpen || f !== "all" || t !== "all")}${tbBtn("aCards", cards ? "\u2630" : "\u229E", cards ? "List" : "Cards", cards)}${tbBtn("aCollapse", anyOpen ? "\u229F" : "\u229E", anyOpen ? "Collapse" : "Expand")}<span class="grow"></span>${cards ? "" : colsPanel}${toolsPanel}</div>
+    <div class="act-tb">${tbBtn("aFilters", "\u229F", "Filters", filtersOpen || f !== "all" || t !== "all")}${tbBtn("aCollapse", anyOpen ? "\u229F" : "\u229E", anyOpen ? "Collapse" : "Expand")}<span class="grow"></span>${cards ? "" : colsPanel}${toolsPanel}</div>
     ${filtersOpen ? `<div class="act-pills k">${pills(ACT_FILTERS, f, "aFilter")}</div><div class="act-pills a">${pills(ACT_TYPES, t, "aType")}</div>` : ""}`;
     const head = `<div class="ar ar-head"><span class="c-pin"></span><span class="an">Name${cwHandle("act", "an")}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k, l]) => `<span class="c-${k}">${l}${cwHandle("act", k)}</span>`).join("")}<span class="c-btn"></span></div>`;
     const one = (r) => cards ? actionCardHtml(r) : actionRowHtml(r, hide);
@@ -15051,11 +15137,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const hit = !r.hit ? '<span class="muted nil">\u2014</span>' : r.hit.attack !== void 0 && r.hit.attack !== null ? `<button class="hit${r.kind === "spell" ? dcCls(null, r.hit.attack) : ""}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit.save ? `<span class="dc${r.kind === "spell" ? dcCls(r.hit.dc) : ""}">${r.hit.dc ? `DC ${r.hit.dc} ` : ""}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted nil">\u2014</span>';
     const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? " \u25B2" : ""}</span>`).join("") : '<span class="muted nil">\u2014</span>';
     const tr = r.tracker;
-    const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}${r.vary ? " \xB7 you choose how many" : ""}">${r.vary ? "" : spendOf(r) + " of "}${tr.left} ${esc(tkName(tr))} left</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === "Uses" ? "" : esc(usesWord(tr.label, r.name).toLowerCase()) + " "}used</span>`;
+    const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}${r.vary ? " \xB7 you choose how many" : ""}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 uses ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === "Uses" ? "" : esc(usesWord(tr.label, r.name).toLowerCase()) + " "}used</span>`;
     const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : "", r.ritual ? '<span class="tag r" title="Ritual">R</span>' : "", r.uses ? `<span class="tag free${r.uses.used ? " used" : ""}">${r.uses.label === "free" ? "Free" : "1\xD7"}${r.uses.used ? " used" : ""}</span>` : "", r.missing ? '<span class="tag miss">not in database</span>' : ""].join("");
     const btns = [
       r.kind === "spell" ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : "",
-      tr ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? "" : "disabled"} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? " " + spendOf(r) : ""}</button>` : "",
+      tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? "" : "disabled"} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? " " + spendOf(r) : ""}</button>` : "",
       r.mode ? `<button class="sm mode-btn" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="Mode">\u26A1</button>` : "",
       `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}" title="Edit">\u270E</button>`
     ].join("");
@@ -15139,7 +15225,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const items = [
       r.kind === "spell" ? it("spInfo", "fa:circle-info", "Details", { i: r.spellIndex }) : it("aInfo", "fa:circle-info", "Details", { key: k }),
       r.kind === "spell" ? it("cast", "fa:wand-magic-sparkles", "Cast", { i: r.spellIndex }) : "",
-      r.tracker ? it("tUse", "fa:hourglass-half", `Use ${sharedTk(r) ? spendOf(r) + " " : ""}${tkName(r.tracker)} (${r.tracker.left} left)`, { key: r.tracker.key, d: spendOf(r) }) : "",
+      r.tracker && !r.castCost ? it("tUse", "fa:hourglass-half", `Use ${sharedTk(r) ? spendOf(r) + " " : ""}${tkName(r.tracker)} (${r.tracker.left} left)`, { key: r.tracker.key, d: spendOf(r) }) : "",
       k ? it("aStar", "fa:star", r.starred ? "Unstar" : "Star (list first)", { key: k }) : "",
       k ? it("aQuick", "fa:thumbtack", r.quick ? "Take out of Quick ref" : "Pin to Quick ref", { key: k }) : "",
       pk ? it("battlePin", "fa:khanda", battlePinned(pk) ? "Take out of the battle box" : "Put in the battle box", { key: pk }) : "",
@@ -16224,9 +16310,6 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "aType":
         state.actType = el.dataset.f;
         return render();
-      case "aCards":
-        lsSet("actView", lsGet("actView", "list") === "cards" ? "list" : "cards");
-        return render();
       case "aFlat":
         lsSet("actFlat", !lsGet("actFlat", false));
         return render();
@@ -16354,9 +16437,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return applyTopBar();
       case "topBarEdit":
         return topBarDialog();
-      case "tkActsFold":
-        lsSet("tkActsMin", !lsGet("tkActsMin", false));
+      case "tkActsFold": {
+        const m0 = lsGet("tkActsMin", {}), m = m0 && typeof m0 === "object" ? { ...m0 } : {};
+        if (m[el.dataset.key]) delete m[el.dataset.key];
+        else m[el.dataset.key] = 1;
+        lsSet("tkActsMin", m);
         return render();
+      }
       case "roadmap":
         return roadmapDialog(el.dataset.cls);
       case "ctRead":
@@ -17302,6 +17389,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const fx = upcastEffects(s.entry, baseFx, s.level, lv).filter((x) => x.dice);
       return fx.length ? `<span class="sc-fx${fx.some((x) => x.upcast) ? " up" : ""}">${fx.map((x) => `${esc(x.dice)} ${x.type === "heal" ? "heal" : esc(x.type === "damage" ? "" : x.type)}`).join(" + ")}</span>` : "";
     };
+    if (s.cost && s.level > 0) {
+      const tr = costTracker(D, s.cost);
+      rows.unshift({ level: s.level, free: true, tag: `${s.cost.n} ${tr ? tkName(tr).replace(/\s*points?$/i, "") : ""}`.trim() || "Pts", note: `<span class="sc-note">Spend ${s.cost.n} ${esc(s.cost.label)} \xB7 no slot</span>`, left: tr ? `${tr.left}/${tr.max} left` : "no tracker", value: { cost: true }, disabled: !tr || tr.left < s.cost.n });
+    }
     if (s.free) rows.push({ level: s.level, free: true, tag: "Free", note: `<span class="sc-note">Free cast \xB7 no slot \xB7 once per ${s.free.reset === "short" ? "short" : "long"} rest${s.free.used ? " (used)" : ""}</span>`, left: s.free.used ? "0/1 left" : "1/1 left", value: { free: true }, disabled: s.free.used });
     if (s.single) rows.push({ level: s.level, free: true, tag: "1\xD7", note: `<span class="sc-note">Free cast \xB7 no slot \xB7 once per ${s.single.reset === "short" ? "short" : "long"} rest</span>`, left: s.single.used ? "used" : "1/1 left", value: { single: true }, disabled: s.single.used });
     if (slots) D.slots.forEach((max, k) => {
@@ -17319,7 +17410,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     const conc = CL().play?.concentration;
     let warn = s.concentration && conc && conc.spell !== s.name ? `<div class="sc-warn">Casting this ends concentration on <b>${esc(conc.spell)}</b>.</div>` : "";
-    if (!slots && !rows.length && s.level > 0) {
+    if (!slots && !rows.length && s.level > 0 && !s.cost) {
       const it = (CL().inventory || []).find((x) => fold(x.name) === fold(s.from || ""));
       const tr = it?.chargesKey && (CL().trackers || []).find((t) => t.key === it.chargesKey);
       warn += `<div class="sc-hint">Cast from ${esc(it?.name || s.from || "its item")}, not with a spell slot${tr ? `: use its charges on Trackers (${esc(tr.label)})` : ""}.${s.notes ? ` <span class="muted">${esc(s.notes)}</span>` : ""}</div>`;
@@ -17762,7 +17853,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <p class="small muted lk-intro">In the order you see them, top of the screen to bottom, then text, theme and rolling.</p>
     ${lk("top", "fa:table-cells-large", "Top of the sheet", "The name row, the numbers bar and what is on it", `${sub("What shows", "Choose the buttons in the name row, and what is on the numbers bar (AC, HP, trackers...).")}
     <div class="ovs-pick lk-links">
-      <button type="button" class="ovs-opt pv-opt" data-m="topbar"><span class="pv-mock" aria-hidden="true"><span class="pv-bar pv-name"><span class="pv-nm"><b>Elarun</b><i>Lv 5 Monk</i></span><em>\u{1F50D}</em><em>\u21C5</em><em>\u270E</em><em>\u25B4</em><em>\u22EF</em></span></span><span class="ovs-l">${ico("fa:table-cells-large")} Name row buttons <small class="muted">search, sync, backup, \u25B4 hide\u2026</small></span></button>
+      <button type="button" class="ovs-opt pv-opt" data-m="topbar"><span class="pv-mock" aria-hidden="true"><span class="pv-bar pv-name"><span class="pv-nm"><b>Elarun</b><i>Lv 5 Monk</i></span><em>\u{1F50D}</em><em>\u21C5</em><em>\u22EF</em><em>\u25B4</em></span></span><span class="ovs-l">${ico("fa:table-cells-large")} Name row buttons <small class="muted">search, sync, backup, \u25B4 hide\u2026</small></span></button>
       <button type="button" class="ovs-opt pv-opt" data-m="layout" ${C ? "" : "disabled"}><span class="pv-mock" aria-hidden="true"><span class="pv-bar">${["18|AC", "75|HP", "30|SPD", "6|Rage"].map((x) => {
       const [n2, l] = x.split("|");
       return `<span class="pv-c"><b>${n2}</b><i>${l}</i></span>`;
@@ -22568,7 +22659,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 116;
+  var BUILD = 117;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

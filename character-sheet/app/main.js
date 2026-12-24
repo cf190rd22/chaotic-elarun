@@ -407,6 +407,7 @@ function render() {
   $('#main').style.display = '';
   document.body.classList.toggle('act-scroll', !!lsGet('actScroll', false));
   document.body.classList.toggle('ov-plain', ovPlain());
+  const tsz = lsGet('tabSize', 'normal'); document.body.classList.toggle('tabs-small', tsz === 'small'); document.body.classList.toggle('tabs-icons', tsz === 'icons');
   document.body.classList.toggle('no-tap-roll', !tapRoll());
   // Once per character per visit: add trackers its features should have (new class features, older characters).
   state.tkChecked = state.tkChecked || new Set();
@@ -603,14 +604,14 @@ function masteryWhy(m) {
   }
   return why.size ? `Use from: ${[...why].join(', ')}` : 'None of your weapons uses it at the moment.';
 }
-function oaHtml(t) {
-  const rows = state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(CL(), LB(), D); } catch { return []; } })();
-  const seen = new Set();
-  const pinned = new Set(CL().battlePins || []);   // already in For battle: not twice
-  const rel = rows.filter((r) => /opportunity attack/i.test(`${r.text || ''} ${r.desc || ''}`) && !pinned.has(bKey(r)) && !pinned.has(r.key) && !seen.has(fold(r.name)) && seen.add(fold(r.name)));
-  const vs = +t.oaVs || 0;
+function oaHtml(t, pinOf, pinName) {
+  const c = CL(), vs = +t.oaVs || 0, oaP = c.battleOAPins || {}, notes = c.battleNotes || {};
+  // Two slots, each with what you connected to it and a note: making one (it uses your Reaction), and one made at you.
+  const slot = (k, btn) => { const got = (oaP[k] || []).map(pinOf).filter(Boolean);
+    return `<div class="oa-slot"><div class="dk-pin-h">${btn}<span class="grow"></span><button type="button" class="sm" data-act="battleConnect" data-to="oa:${k}" aria-label="Connect something to this">+ Connect</button><button type="button" class="dk-note-b" data-act="battleNote" data-key="oa:${k}" title="${notes['oa:' + k] ? 'Change the note' : 'Add a note'}" aria-label="Note">${ico('fa:pen')}</button></div>${got.length ? `<div class="oa-got">${got.map((r) => pinName(r)).join('')}</div>` : ''}${notes['oa:' + k] ? `<div class="dk-note">${esc(notes['oa:' + k])}</div>` : ''}</div>`; };
   return `<div class="dk-sec dk-oa"><div class="dk-l">Opportunity attacks</div>
-    <div class="oa-seg"><button type="button" class="oa-b${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="You made an opportunity attack: it uses your Reaction">${t.oaMade ? '✓ ' : ''}By me</button><button type="button" class="oa-b${vs ? ' on' : ''}" data-act="oaVs" aria-pressed="${!!vs}" title="Someone made an opportunity attack against you this turn">${vs ? '✓ ' : ''}Against me</button></div>
+    ${slot('made', `<button type="button" class="oa-b${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="You made an opportunity attack: it uses your Reaction">${t.oaMade ? '✓ ' : ''}Reaction: opportunity attack</button>`)}
+    ${slot('vs', `<button type="button" class="oa-b${vs ? ' on' : ''}" data-act="oaVs" aria-pressed="${!!vs}" title="Someone made an opportunity attack against you this turn">${vs ? '✓ ' : ''}Taking an opportunity attack</button>`)}
 </div>`;
 }
 function battleDockHtml() {
@@ -629,10 +630,11 @@ function battleDockHtml() {
     return `<button type="button" class="cchip dk-sb" data-act="dkComp" data-id="${esc(v.comp.id)}" title="Quick look at ${esc(v.name)}">🐾 ${esc(v.name)}${ac != null && ac !== '' ? ` <span class="dk-sbn">AC ${esc(ac)}</span>` : ''}${v.hpMax != null ? ` <span class="dk-sbn">HP ${v.hp ?? v.hpMax}/${v.hpMax}</span>` : ''}</button>`; }).join('');
   const nRem = start.length + end.length + conds.filter((n) => cs[n]).length;
   const rowsNow = state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(c, LB(), D); } catch { return []; } })();
-  const pins = (c.battlePins || []).map((k) => { const r = rowsNow.find((r) => bKey(r) === k || r.key === k) || (k.startsWith('it:') && (() => { const it = (c.inventory || []).find((x) => `it:${x.id}` === k); return it ? { item: it, name: it.name } : null; })()) || (k.startsWith('ft:') && (() => { const f = (D.features || []).find((x) => `ft:${fold(x.name || '')}` === k); return f ? { feat: f, name: f.name } : null; })()); return r ? { ...r, pinKey: k } : null; }).filter(Boolean);
-  // Opportunity attacks only when something you connected is about them (its text or your note), or you asked for them.
-  const oaOn = c.battleOA || pins.some((r) => /opportunity attack/i.test(`${r.text || ''} ${r.desc || ''} ${r.item?.desc || ''} ${r.feat?.text || ''} ${(c.battleNotes || {})[r.pinKey] || ''}`));
-  const head = `<div class="dk-head"><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? '✓ ' : ''}OA</button>${+t.oaVs ? `<span class="tt oa-vs on" title="An opportunity attack was made against you">vs</span>` : ''}` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
+  const pinOf = (k) => { const r = rowsNow.find((r) => bKey(r) === k || r.key === k) || (k.startsWith('it:') && (() => { const it = (c.inventory || []).find((x) => `it:${x.id}` === k); return it ? { item: it, name: it.name } : null; })()) || (k.startsWith('ft:') && (() => { const f = (D.features || []).find((x) => `ft:${fold(x.name || '')}` === k); return f ? { feat: f, name: f.name } : null; })()); return r ? { ...r, pinKey: k } : null; };
+  const pins = (c.battlePins || []).map(pinOf).filter(Boolean);
+  // Opportunity attacks: shown unless you turned them off (+ Connect).
+  const oaOn = c.battleOA !== false;
+  const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move · double-tap to put it back">⠿</button><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? '✓ ' : ''}OA</button>${+t.oaVs ? `<span class="tt oa-vs on" title="An opportunity attack was made against you">vs</span>` : ''}` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
   if (min) return head;
@@ -646,30 +648,25 @@ function battleDockHtml() {
   const pinName = (r, k) => r.feat ? `<button type="button" class="dk-trn" data-act="searchFeat" data-name="${esc(r.name)}" title="Open its description">${esc(r.name)}</button>`
     : r.item ? `<button type="button" class="dk-trn" data-act="battleItem" data-id="${esc(r.item.id)}" title="Open its description">${esc(r.name)}</button>`
     : `<button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Open its description">${esc(r.name)}</button>`;
-  const pinCtl = (r) => r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? '' : 'disabled'}>Use</button>` : r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : r.mode ? `<button type="button" class="dk-tru${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'ON' : 'On'}</button>` : '';
-  const pinRow = `<div class="dk-sec dk-pins"><div class="dk-l dk-lrow"><span class="grow">For battle</span><button type="button" class="sm" data-act="battleConnect">+ Connect</button></div>${pins.length ? pins.map((r) => { const k = r.pinKey; return `<div class="dk-pin"><div class="dk-pin-h">${pinName(r, k)}${pinCtl(r)}<button type="button" class="dk-note-b" data-act="battleNote" data-key="${esc(k)}" title="${notes[k] ? 'Change the note' : 'Add a note'}" aria-label="Note for ${esc(r.name)}">${ico('fa:pen')}</button></div>${notes[k] ? `<div class="dk-note">${esc(notes[k])}</div>` : ''}</div>`; }).join('') : '<span class="small muted">Tap + Connect to pick items, feats, features and spells to keep here.</span>'}</div>`;
-  const remBox = `<div class="dk-remadd"><input id="dkRem" type="text" placeholder="🔔 Add a reminder…" aria-label="New reminder" autocomplete="off"><select id="dkRemWhen" aria-label="When">${[['turn', 'Start of my turns'], ['turnEnd', 'End of my turns'], ['always', 'All battle']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><button type="button" class="sm" data-act="dkRemAdd">Add</button></div>`;
+  // A mode reads "Switch on" while it's off and a lit "✓ On" while it's on, so you can tell which it is.
+  const modeBtn = (r) => `<button type="button" class="dk-tru dk-sw${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${r.modeOn ? 'On: tap to switch it off' : 'Off: tap to switch it on'}">${r.modeOn ? '✓ On' : 'Switch on'}</button>`;
+  const pinCtl = (r) => [r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? '' : 'disabled'}>Use</button>` : '', r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '', r.mode ? modeBtn(r) : ''].join('');
+  // Its roll and its damage or effect, as on Actions, so it's ready to use from here.
+  const pinRolls = (r) => !r.key || r.item || r.feat ? '' : `${r.hit?.attack != null ? `<button type="button" class="sm yt-hit" data-act="aHit" data-key="${esc(r.key)}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit?.save ? `<span class="small muted">DC ${r.hit.dc ?? '?'} ${esc(r.hit.save)}</span>` : ''}${(r.effects || []).some((e) => e.dice) ? `<span class="yt-eff">${effectsHtml(r)}</span>` : ''}`;
+  const pinHtml = (r) => { const k = r.pinKey, rolls = pinRolls(r); return `<div class="dk-pin"><div class="dk-pin-h">${pinName(r, k)}${pinCtl(r)}<button type="button" class="dk-note-b" data-act="battleNote" data-key="${esc(k)}" title="${notes[k] ? 'Change the note' : 'Add a note'}" aria-label="Note for ${esc(r.name)}">${ico('fa:pen')}</button></div>${rolls ? `<div class="dk-pin-r">${rolls}</div>` : ''}${notes[k] ? `<div class="dk-note">${esc(notes[k])}</div>` : ''}</div>`; };
+  // Under the turn they use (Action, Bonus Action, Reaction), the rest after; a group's heading dims once that's used.
+  const PG = [['action', 'Action', 'action'], ['bonus', 'Bonus Action', 'bonus'], ['reaction', 'Reaction', 'reaction'], ['', 'Other', '']];
+  const grpOf = (r) => (['action', 'bonus', 'reaction'].includes(r.group) ? r.group : '');
+  const pinGroups = PG.map(([g, l, tk]) => { const rs = pins.filter((r) => grpOf(r) === g); return rs.length ? `<div class="pg${tk && t[tk] ? ' used' : ''}">${pins.some((r) => grpOf(r) !== g) || g ? `<div class="pg-h">${l}${tk && t[tk] ? ' <span class="small muted">· used</span>' : ''}</div>` : ''}${rs.map(pinHtml).join('')}</div>` : ''; }).join('');
+  const pinRow = `<div class="dk-sec dk-pins"><div class="dk-l dk-lrow"><span class="grow">For battle</span><button type="button" class="sm" data-act="battleConnect">+ Connect</button></div>${pins.length ? pinGroups : '<span class="small muted">Tap + Connect, or long-press a row on Actions or Spells, to keep items, features, attacks and spells here, ready to use.</span>'}</div>`;
+  const remBox = `<div class="dk-remadd"><input id="dkRem" type="text" placeholder="🔔 Add a reminder…" aria-label="New reminder" autocomplete="off"><label class="dk-when"><span>When</span><select id="dkRemWhen" aria-label="When to remind you">${[['turn', 'Turn start'], ['turnEnd', 'Turn end'], ['always', 'All battle']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label><button type="button" class="sm" data-act="dkRemAdd">Add</button></div>`;
   // Reminders straight under the box they're added in, and only the ones there are (no "Nothing" lines).
   const rems = `${all.length ? `<div class="dk-sec dk-rems"><div class="dk-l">All through the battle</div>${list(all)}</div>` : ''}
     ${start.length ? `<div class="dk-sec dk-rems"><div class="dk-l">At the start of each of my turns</div>${list(start)}</div>` : ''}
     ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ''}`;
-  // Your turn: what you can do with your Action, Bonus Action and Reaction (starred first), each ready to roll.
-  const ytOpen = lsGet('dockYT', false);
-  const ytRow = (r) => `<div class="yt-r"><button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}">${r.starred ? '★ ' : ''}${esc(r.name)}</button>
-    ${r.kind === 'spell' ? `<button type="button" class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : ''}
-    ${r.hit?.attack != null ? `<button type="button" class="sm yt-hit" data-act="aHit" data-key="${esc(r.key)}">${sign(r.hit.attack)}</button>` : r.hit?.save ? `<span class="small muted">DC ${r.hit.dc ?? '?'} ${esc(r.hit.save)}</span>` : ''}
-    ${r.effects.length ? `<span class="yt-eff">${effectsHtml(r)}</span>` : ''}${r.tracker ? `<span class="small muted">${r.tracker.left}/${r.tracker.max}</span>` : ''}</div>`;
-  const ytGroups = [['action', 'Action', 'action'], ['bonus', 'Bonus Action', 'bonus'], ['reaction', 'Reaction', 'reaction']].map(([g, l, tk]) => {
-    // Starred and Quick ref first, then weapons, features, spells; the first few, the rest on Actions.
-    const rank = (r) => (r.starred || r.quick ? 0 : 4) + ({ weapon: 0, feature: 1, item: 1, custom: 1, spell: 2 }[r.kind] ?? 3);
-    const rs = rowsNow.filter((r) => r.group === g && !r.hidden).sort((a, b) => rank(a) - rank(b)), MAX = 6;
-    return rs.length ? `<div class="yt-g${t[tk] ? ' used' : ''}"><div class="yt-h"><b>${l}</b><button type="button" class="tt${t[tk] ? ' used' : ''}" data-act="turnTick" data-k="${tk}" aria-pressed="${!!t[tk]}">${t[tk] ? '✓ Used' : 'Mark used'}</button></div>${rs.slice(0, MAX).map(ytRow).join('')}${rs.length > MAX ? `<button type="button" class="linkish yt-more" data-act="tab" data-tab="actions">+ ${rs.length - MAX} more on Actions</button>` : ''}</div>` : '';
-  }).join('');
-  const yt = ytGroups ? `<details class="dk-sec dk-yt" ${ytOpen ? 'open' : ''}><summary class="dk-l" data-act="dockYT">Your turn: what you can do</summary><div class="yt-body">${ytGroups}</div></details>` : '';
   return `${head}${remBox}${rems}<div class="dk-ticks">${ticks}</div>
-    ${yt}
     ${pinRow}
-    ${oaOn ? oaHtml(t) : ''}
+    ${oaOn ? oaHtml(t, pinOf, (r) => pinName(r, r.pinKey)) : ''}
     ${modeRow}
     ${mastRow}
     ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ''}
@@ -693,20 +690,54 @@ async function battleNote(key) {
   await apply({ character: next, events: [] });
 }
 /** + Connect: pick what to keep in the battle box (items, feats and features, spells, attacks). */
-async function battleConnect() {
+async function battleConnect(to = '') {
   const c = CL(), rows = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D)).filter((r) => !r.hidden);
-  const on = new Set(c.battlePins || []), seen = new Set(), groups = { Items: [], 'Feats and features': [], Spells: [], Attacks: [] };
+  const slot = to.startsWith('oa:') ? to.slice(3) : '';
+  const on = new Set(slot ? (c.battleOAPins || {})[slot] || [] : c.battlePins || []), seen = new Set(), groups = { Items: [], 'Feats and features': [], Spells: [], Attacks: [] };
   for (const r of rows) { const k = bKey(r); if (seen.has(k)) continue; seen.add(k);
     const g = r.itemId ? 'Items' : r.kind === 'spell' ? 'Spells' : r.kind === 'weapon' ? 'Attacks' : 'Feats and features'; groups[g].push([k, r.name]); }
   for (const it of c.inventory || []) { const k = `it:${it.id}`; if (!seen.has(k) && (it.magic || it.attuned || it.equipped)) { seen.add(k); groups.Items.push([k, it.name]); } }
   for (const f of D.features || []) { const k = `ft:${fold(f.name || '')}`; if (f.name && !seen.has(k) && !rows.some((r) => fold(r.name) === fold(f.name))) { seen.add(k); groups['Feats and features'].push([k, f.name]); } }
   const html = Object.entries(groups).filter(([, l]) => l.length).map(([g, l]) => `<h4>${esc(g)}</h4><div class="bc-list">${l.sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => `<label class="bc-it"><input type="checkbox" data-bc="${esc(k)}" ${on.has(k) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>`).join('');
-  const v = await ask('Connect to the battle box', `<input type="search" class="bc-q" placeholder="Find…" aria-label="Find"><p class="small muted">Ticked ones show under For battle, with Use, Cast or On where they have it. Tap one there for its description; ✎ adds a note.</p><label class="bc-it bc-oa"><input type="checkbox" id="bcOA" ${c.battleOA ? 'checked' : ''}> Always show the opportunity attack buttons <span class="small muted">(otherwise only when something here mentions them)</span></label>${html}`,
+  const v = await ask(slot ? `Connect to: ${slot === 'made' ? 'Reaction: opportunity attack' : 'Taking an opportunity attack'}` : 'Connect to the battle box', `<input type="search" class="bc-q" placeholder="Find…" aria-label="Find">${slot ? `<p class="small muted">Ticked ones show with this button in the battle box. Tap one there for its description.</p>` : `<p class="small muted">Ticked ones show under For battle, under Action, Bonus Action or Reaction, with Use, Cast or Switch on where they have it. Tap one there for its description; ✎ adds a note.</p><label class="bc-it bc-oa"><input type="checkbox" id="bcOA" ${c.battleOA !== false ? 'checked' : ''}> Show the opportunity attack buttons</label>`}${html}`,
     [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], { onOpen: (body) => { body.querySelector('.bc-q').addEventListener('input', (e) => { const q = fold(e.target.value); body.querySelectorAll('.bc-it').forEach((l) => { l.hidden = !!q && !fold(l.textContent).includes(q); }); }); } });
   if (v !== 'save') return;
   const picked = [...document.querySelectorAll('[data-bc]')].filter((x) => x.checked).map((x) => x.dataset.bc);
-  const next = JSON.parse(JSON.stringify(c)); next.battlePins = picked; next.battleOA = !!$('#bcOA')?.checked || undefined; await apply({ character: next, events: [] });
+  const next = JSON.parse(JSON.stringify(c));
+  if (slot) { next.battleOAPins = { ...(next.battleOAPins || {}), [slot]: picked }; await apply({ character: next, events: [] }); return; }
+  next.battlePins = picked; next.battleOA = $('#bcOA')?.checked ? undefined : false; await apply({ character: next, events: [] });
   toast(`⚔ ${picked.length} in the battle box`);
+}
+/** Where you moved the battle box to (its grip ⠿), kept inside the window; none: its usual place, bottom middle. */
+function placeDock(el = $('#battleDock')) {
+  if (!el) return;
+  const pos = lsGet('dockPos', null);
+  el.classList.toggle('moved', !!pos);
+  document.documentElement.style.setProperty('--dock-h', `${pos ? 0 : el.offsetHeight}px`);
+  if (!pos) { el.style.left = el.style.top = el.style.bottom = el.style.transform = ''; return; }
+  const w = el.offsetWidth || 300, h = el.offsetHeight || 100;
+  el.style.transform = 'none'; el.style.bottom = 'auto';
+  el.style.left = Math.max(4, Math.min(innerWidth - w - 4, pos.x)) + 'px';
+  el.style.top = Math.max(4, Math.min(innerHeight - Math.min(h, 120) - 4, pos.y)) + 'px';
+}
+function setupDockDrag() {
+  let drag = null, lastTap = 0;
+  document.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest('[data-dockgrip]'); if (!g) return;
+    e.preventDefault();
+    if (Date.now() - lastTap < 350) { lsSet('dockPos', null); placeDock(); lastTap = 0; return; }   // double-tap: back to its place
+    lastTap = Date.now();
+    const el = $('#battleDock'), r = el.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId };
+    g.setPointerCapture?.(e.pointerId);
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    lsSet('dockPos', { x: Math.round(e.clientX - drag.dx), y: Math.round(e.clientY - drag.dy) }); placeDock();
+  });
+  const end = () => { drag = null; };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  window.addEventListener('resize', () => placeDock());
 }
 function renderDock() {
   let el = $('#battleDock');
@@ -715,9 +746,10 @@ function renderDock() {
   if (!on) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'battleDock'; el.className = 'battle-dock'; document.body.appendChild(el);
     // Its height, so toasts sit just above it (bottom right) and never over it.
-    if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', `${el.offsetHeight}px`)).observe(el); }
+    if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', `${el.classList.contains('moved') ? 0 : el.offsetHeight}px`)).observe(el); }
   el.classList.toggle('min', !!lsGet('dockMin', false));
   el.innerHTML = battleDockHtml();
+  placeDock(el);
 }
 /* ----- Back to top: a ↑ at the bottom-left of whichever block you scrolled (the page on a phone, a column on a
    tablet or computer), once you're a screen or so down. */
@@ -1255,20 +1287,32 @@ async function topBarDialog() {
     },
   });
 }
+/** What the modes switched on add to one of the top bar's numbers: [[label, n]]. stat: an engine adjust key. */
+function modeParts(stat) {
+  const c = state.char, on = c?.play?.activeModes || [], ctx = { mods: D.mods, pb: D.pb }, prefs = A.actionPrefs(c);
+  return on.map((k) => { const n = +(A.modeAdjust({ ...c, play: { ...c.play, activeModes: [k] } }, ctx)[stat] || 0); return n ? [prefs.modes[k]?.label || k, n] : null; }).filter(Boolean);
+}
+/** The class and hover text of a number a mode has changed for now (a different colour and ⚡, so you can see it). */
+function modCell(stat, base, what) {
+  const parts = modeParts(stat); if (!parts.length) return ['', ''];
+  const tot = parts.reduce((a, [, n]) => a + n, 0);
+  return [' bmod', `${what} ${base - tot} ${parts.map(([l, n]) => `${n < 0 ? '−' : '+'} ${Math.abs(n)} (${l})`).join(' ')} = ${base}`];
+}
 /* The slim row under the name: the numbers you look at most, and the buttons you tap most. */
 function vitalsHtml() {
   const c = state.char, p = c.play || {}, hp = P.currentHp(c, D), temp = +p.temp || 0, dc = D.casting[0];
   const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
-  const cell = (v, l, attrs = '', cls = '') => `<${attrs ? 'button type="button"' : 'div'} class="vc${cls}" ${attrs}><b class="num">${v}</b><i>${l}</i></${attrs ? 'button' : 'div'}>`;
+  const cell = (v, l, attrs = '', cls = '', tip = '') => `<${attrs ? 'button type="button"' : 'div'} class="vc${cls}" ${attrs}${tip ? ` title="${esc(tip)}"` : ''}><b class="num">${v}${cls.includes('bmod') ? '<sup class="bm">⚡</sup>' : ''}</b><i>${l}</i></${attrs ? 'button' : 'div'}>`;
+  const [acC, acT] = modCell('ac', D.ac, 'AC'), [spC, spT] = modCell('speed', D.speed, 'Speed'), [inC, inT] = modCell('initiative', D.initiative, 'Initiative'), [dcC, dcT] = modCell('saveDc', dc?.dc, 'Spell save DC');
   const off = topBarHidden(), on = (k) => !off.has(k);
   const cells = {
-    ac: () => on('ac') && cell(D.ac, 'AC', `data-act="acInfo" aria-label="Armor Class ${D.ac}"`),
+    ac: () => on('ac') && cell(D.ac, 'AC', `data-act="acInfo" aria-label="Armor Class ${D.ac}${acT ? ', changed by a mode' : ''}"`, acC, acT),
     hp: () => on('hp') && `<button type="button" class="vc hp${hp === 0 ? ' down' : ''}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><s style="width:${pct}%"></s></span></button>`,
-    speed: () => on('speed') && cell(`${D.speed}<small>ft</small>`, 'Spd'),
-    init: () => on('init') && cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"'),
+    speed: () => on('speed') && cell(`${D.speed}<small>ft</small>`, 'Spd', '', spC, spT),
+    init: () => on('init') && cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"', inC, inT),
     dc: () => on('dc') && dc ? (dcMulti()
       ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(', ')}): save DC ${g.dc}, attack ${sign(g.attack)}`).join('\n'))}"><b class="num">${dcGroups().map((g, gi) => `<span class="dcl${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</b><i>DC</i></div>`
-      : cell(dc.dc, 'DC', '', ' dc')) : '',
+      : cell(dc.dc, 'DC', '', ' dc' + dcC, dcT)) : '',
     insp: () => on('insp') && cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
     sr: () => on('sr') && cell(`<span class="ri" aria-hidden="true">${ico('fa:hourglass-half')}</span>SR`, 'Rest', 'data-act="shortRest" aria-label="Short rest" title="Short rest (1 hour): spend hit dice to heal; short-rest uses come back"', ' rest sr'),
     lr: () => on('lr') && cell(`<span class="ri" aria-hidden="true">${ico('fa:moon')}</span>LR`, 'Rest', 'data-act="longRest" aria-label="Long rest" title="Long rest (8 hours): HP, all spell slots, all hit dice and every use come back"', ' rest lr'),
@@ -2340,6 +2384,12 @@ async function modeToggle(key) {
   const exprOf = (e) => (/^\s*die\s*$/i.test(e.value) ? ownDie : e.value);
   const whose = (e) => (/^\s*die\s*$/i.test(e.value) ? (dieName ? `your ${dieName.replace(/\b\w/g, (x) => x.toUpperCase())} die` : 'its die') : '');
   let values = null, until = null;
+  // A use it takes as it comes on (a Bardic Inspiration): checked first, not after you've typed your roll.
+  const spendT = m.spend ? D.trackers.find((x) => x.key === m.spend) : null;
+  if (spendT && spendT.left < 1) {
+    const go = await ask(`⚡ ${label}`, `<p><b>No ${esc(spendT.label)} left</b> (${spendT.used}/${spendT.max} used).</p><p class="small muted">Switching it on uses one. Switch it on anyway, for example if your DM allows it?</p>`, [{ label: 'Cancel', value: null }, { label: 'On anyway', value: 'go', kind: 'primary' }]);
+    if (go !== 'go') return;
+  }
   if (dice.length) {
     const u0 = mode.duration || '';
     const v = await ask(`⚡ ${label}`, `<p class="small">${dice.every((e) => exprOf(e)) ? 'Type what you rolled, or tap Roll for me.' : 'Type what you rolled.'}</p>${dice.map((e) => `<div class="mv-row"><div class="mv-k">${esc(modeStatLabel(e.stat))} + <span class="muted">${[exprOf(e), whose(e)].filter(Boolean).map(esc).join(', ')}</span></div><div class="mv-in"><input type="number" class="num" data-mv="${e.id}" inputmode="numeric" min="0" placeholder="Rolled" aria-label="What you rolled">${exprOf(e) ? `<button type="button" class="sm" data-mroll="${e.id}" data-expr="${esc(exprOf(e))}">🎲 Roll for me</button>` : ''}</div></div>`).join('')}
@@ -2351,10 +2401,8 @@ async function modeToggle(key) {
     values = Object.fromEntries(dice.map((e) => [e.id, Math.max(0, +document.querySelector(`#dlgBody [data-mv="${e.id}"]`)?.value || 0)]));
     until = document.querySelector('#dlgBody #mvUntil')?.value ?? null;
   }
-  // A use it takes as it comes on (giving a Bardic Inspiration): none left, it doesn't come on.
-  if (m.spend) { const t = D.trackers.find((x) => x.key === m.spend); if (t && t.left < 1) { toast(`${esc(t.label)}: none left`, 'warn'); return; } }
   let next = A.toggleMode(CL(), key, values, until).character;
-  if (m.spend && D.trackers.some((x) => x.key === m.spend)) next = P.useTracker(next, LB(), m.spend, 1).character;
+  if (spendT && spendT.left > 0) next = P.useTracker(next, LB(), m.spend, 1).character;
   if (m.onInsp) next = P.setInspiration(next, true).character;
   // Temporary HP as it comes on (False Life): kept only if more than you have, as temporary HP don't stack.
   const ctx = { mods: D.mods, pb: D.pb };
@@ -2362,6 +2410,11 @@ async function modeToggle(key) {
   if (temp > 0) next = P.setTempHp(next, temp).character;
   await apply({ character: next, events: [] });
   const what = A.modeNowText(mode, values || {}, ctx), u = until ?? mode.duration ?? '';
+  // On, but nothing changes: say so plainly, rather than look as if it did nothing.
+  const cur = A.actionPrefs(CL()).modes[key] || mode;
+  if (!what && !A.modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend) {
+    toast(`⚡ ${esc(label)} is on, but it doesn't change any numbers yet. <button type="button" class="linkish" data-act="aModeSetup" data-key="${esc(key)}">Set what it changes</button>`, 'alert', 8000, true); return;
+  }
   toast(`⚡ ${esc(label)} on${what ? `: ${esc(what)}` : ''}${u === 'turn' ? ' until your next turn' : u === 'battle' ? ' until the battle ends' : ''}${!what && mode.notes ? ` · ${esc(mode.notes)}` : ''}`, values ? 'alert' : '');
 }
 /** One row of a mode's changes (kind 'num': a stat and a number; kind 'ad': Advantage / Disadvantage on something). */
@@ -3443,7 +3496,7 @@ async function onClick(ev) {
     case 'undo': return undoLast();
     case 'oaMade': { const on = !CL().play?.turn?.oaMade; return setTurn(on ? { oaMade: true, reaction: true } : { oaMade: false }); }
     case 'battlePin': return toggleBattlePin(el.dataset.key);
-    case 'battleConnect': return battleConnect();
+    case 'battleConnect': return battleConnect(el.dataset.to || '');
     case 'battleNote': return battleNote(el.dataset.key);
     case 'battleItem': {   // an item kept in the battle box: its description in the side panel (from the Items page)
       const id = `it:${el.dataset.id}`; let d = document.querySelector(`#main [data-side="${CSS.escape(id)}"]`);
@@ -3460,7 +3513,6 @@ async function onClick(ev) {
     }
     case 'dkRemAdd': return dockReminderAdd();
     case 'oaVs': return setTurn({ oaVs: CL().play?.turn?.oaVs ? 0 : 1 });
-    case 'dockYT': ev.preventDefault(); lsSet('dockYT', !lsGet('dockYT', false)); return renderDock();
     case 'turnTick': { const k = el.dataset.k; return setTurn({ [k]: !CL().play?.turn?.[k] }); }
     case 'dockMin': lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
     case 'dockTurn': return nextTurn();
@@ -4189,6 +4241,8 @@ async function openMenu(startAt = null) {
     <label class="tk-opt" id="apTapRoll"><input type="checkbox" data-taproll ${tapRoll() ? 'checked' : ''}><span><b>Tap a number to roll it</b><small class="muted">To hit, damage, saves, skills and checks. Off: they're just numbers, with no highlight, for rolling real dice.</small></span></label>
     <div class="cat">Pop-up messages</div>
     <div id="apToasts">${TOAST_KINDS.map(([k, l, h]) => `<label class="tk-opt"><input type="checkbox" data-toastk="${k}" ${toastWant()[k] ? 'checked' : ''}><span><b>${l}</b><small class="muted">${h}</small></span></label>`).join('')}</div>
+    <div class="cat">Buttons at the bottom</div>
+    <div class="seg ap-seg" id="apTabs">${[['normal', 'Normal'], ['small', 'Smaller'], ['icons', 'Icons only']].map(([k, l]) => `<button type="button" data-tabsize="${k}" aria-pressed="${lsGet('tabSize', 'normal') === k}">${l}</button>`).join('')}</div>
     <div class="cat">Boxes at the top of side panels</div>
     <div class="ovs-pick" id="apBoxes">${[['cards', 'Boxed'], ['plain', 'Plain grid']].map(([k, l]) => `<button type="button" class="ovs-opt" data-ovstyle="${k}" aria-pressed="${lsGet('ovStyle', 'cards') === k}"><span class="ovs-mock ${k}" aria-hidden="true">${[['Casting', 'Action'], ['Range', '120 ft'], ['Duration', 'Instant'], ['Save', 'DC 18']].map(([a, b]) => `<span class="ovs-c"><i>${a}</i><b>${b}</b></span>`).join('')}</span><span class="ovs-l">${l}</span></button>`).join('')}</div>
     <div class="cat">Details open as</div>
@@ -4222,6 +4276,8 @@ async function openMenu(startAt = null) {
       if (tr && tr.tagName === 'INPUT') { lsSet('tapRoll', tr.checked); render(); return; }
       const tk = ev.target.closest('[data-toastk]');
       if (tk && tk.tagName === 'INPUT') { lsSet('toastKinds', { ...toastWant(), [tk.dataset.toastk]: tk.checked }); return; }
+      const tz = ev.target.closest('[data-tabsize]');
+      if (tz) { lsSet('tabSize', tz.dataset.tabsize); tz.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === tz))); render(); return; }
       const ob = ev.target.closest('[data-ovstyle]');
       if (ob) { lsSet('ovStyle', ob.dataset.ovstyle); ob.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === ob))); render(); return; }
       const a = ev.target.closest('[data-ap]');
@@ -7259,6 +7315,7 @@ async function boot() {
   document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'syncDot') { e.preventDefault(); e.stopPropagation(); syncSettingsDialog(); } }, true);
   document.addEventListener('change', (e) => { if (e.target.matches?.('[data-pf]')) { const f = e.target.files[0]; e.target.value = ''; setPortraitFrom(f); } });
   setupToTop();
+  setupDockDrag();
   document.addEventListener('pointerdown', onOutside, true);
   document.addEventListener('pointerdown', onSplitDown);
   document.addEventListener('pointerdown', onColDown);

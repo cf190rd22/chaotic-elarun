@@ -2417,3 +2417,40 @@ body.no-tap-roll .roll-ic { display: none; }
 /* v102: Your turn scrolls inside the battle box, so the box never covers most of the sheet on a phone. */
 .yt-body { max-height: min(34vh, 320px); overflow: auto; overscroll-behavior: contain; padding-right: 2px; }
 @media (max-width: 560px) { .battle-dock { max-height: 48vh; } .yt-body { max-height: 26vh; } }
+
+/* v103: a number a mode has changed for now (AC with Defensive Flourish): its own colour and a ⚡. Not a rarity colour. */
+.vc.bmod .num { color: #2dd4bf; }
+.vc.bmod { border-color: color-mix(in srgb, #2dd4bf 55%, transparent) !important; background: color-mix(in srgb, #2dd4bf 10%, var(--panel-2)); }
+.vc .bm { font-size: .55em; margin-left: 1px; vertical-align: super; }
+/* A mode's switch in the battle box: off reads "Switch on", on is lit. */
+.dk-sw { white-space: nowrap; }
+.dk-sw.on { background: color-mix(in srgb, #2dd4bf 18%, transparent); border-color: #2dd4bf; color: #2dd4bf; font-weight: 700; }
+/* For battle, by turn. */
+.pg { margin-top: 6px; }
+.pg-h { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 6px 0 3px; }
+.pg.used .dk-pin { opacity: .55; }
+.dk-pin-r { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+/* Opportunity attacks: two slots, each can hold connected things and a note. */
+.oa-slot { border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px; margin-top: 6px; }
+.oa-slot .oa-b { flex: 0 1 auto; }
+.oa-got { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; }
+/* The reminder's When: plainly a drop-down. */
+.dk-remadd { align-items: center; }
+.dk-when { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 11.5px; color: var(--muted); }
+.dk-remadd .dk-when select { max-width: none; min-width: 104px; font-weight: 500; padding-left: 8px; padding-right: 24px; background-position: right 8px center; border-style: solid; }
+/* Drag the battle box by its grip. */
+.dk-grip { cursor: grab; touch-action: none; background: none; border: 0; padding: 0 6px 0 0; min-height: 28px; min-width: 22px; font-size: 18px; line-height: 1; color: var(--muted); }
+.dk-grip:active { cursor: grabbing; }
+.battle-dock.moved { box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+/* Buttons at the bottom: smaller, or icons only. */
+body.tabs-small .tabs button { min-height: 38px; padding-top: 3px; padding-bottom: 2px; font-size: 9px; }
+body.tabs-small .tabs .ti { font-size: 14px; }
+body.tabs-icons .tabs button { min-height: 36px; font-size: 0; gap: 0; }
+body.tabs-icons .tabs .ti { font-size: 17px; }
+body.tabs-small .battle-dock { bottom: calc(44px + env(safe-area-inset-bottom)); }
+body.tabs-icons .battle-dock { bottom: calc(42px + env(safe-area-inset-bottom)); }
+/* The battle box top row (grip, round, Next turn, End battle) stays in view while the box scrolls. */
+.battle-dock > .dk-head { position: sticky; top: -8px; z-index: 2; background: inherit; margin: -8px -10px 4px; padding: 8px 10px 6px; border-radius: inherit; }
+.battle-dock.min > .dk-head { margin: -5px -8px 0; padding: 5px 8px; top: -5px; }
+.oa-slot .oa-b { border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; min-height: 32px; background: var(--panel-2); color: var(--text); font-weight: 600; font-size: 13px; }
+.oa-slot .oa-b.on { border-color: var(--accent); color: var(--accent); }

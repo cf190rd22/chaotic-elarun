@@ -255,7 +255,47 @@ function rollTest(label, bonus, extra = null) {
   return r;
 }
 /* ----- the log: rolls, and what was used (spells, slots, features, items), damage taken, healing, rests ----- */
-function logRoll(x) { state.rolls.unshift(x); addLog('roll', x); return state.rolls.length; }
+function logRoll(x) { state.rolls.unshift(x); addLog('roll', x); flashRoll(x); return state.rolls.length; }
+/* Small animations (none when the device asks for less motion): HP counts up or down and its bar slides; the pip
+   you tapped gives a short pulse. The page is drawn afresh each time, so this runs after the draw. */
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pipSel = (el) => ['act', 'key', 'i', 'k', 'lv', 'id', 'n'].map((k) => el.dataset[k] != null ? `[data-${k}="${CSS.escape(el.dataset[k])}"]` : '').join('');
+function animateAfterRender(from) {
+  const hp = state.char ? P.currentHp(state.char, D) : null;
+  const same = from.char === state.char?.id;
+  state.animHp = hp; state.animChar = state.char?.id;
+  const sel = state.popSel; state.popSel = null;
+  if (calm()) return;
+  if (sel) document.querySelectorAll(sel).forEach((p) => { p.classList.remove('pop'); void p.offsetWidth; p.classList.add('pop'); });
+  if (!same || from.hp == null || hp == null || from.hp === hp) return;
+  const max = D.hpMax || 1, start = performance.now(), dur = 450;
+  for (const v of document.querySelectorAll('.hpc .v')) {
+    const num = v.firstChild; if (!num || num.nodeType !== 3) continue;
+    const step = (now) => { const k = Math.min(1, (now - start) / dur), x = Math.round(from.hp + (hp - from.hp) * (1 - Math.pow(1 - k, 3))); num.nodeValue = String(x); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+  for (const bar of document.querySelectorAll('.hp-bar > i')) {
+    const to = bar.style.width; bar.style.transition = 'none'; bar.style.width = `${Math.max(0, Math.min(100, Math.round(from.hp / max * 100)))}%`;
+    void bar.offsetWidth; bar.style.transition = 'width .45s ease-out'; bar.style.width = to;
+  }
+}
+/* Roll results on the row: the chip you tapped shows "17 to hit" or "11 Piercing" for a few seconds, as well as the log. */
+let rollSrc = null, rollSrcAt = 0;
+const ROLL_ACTS = new Set(['aHit', 'aDmg', 'spDmg', 'atkRoll', 'dmgRoll']);
+function flashRoll(line) {
+  const el = rollSrc; rollSrc = null;
+  if (!el || !el.isConnected || Date.now() - rollSrcAt > 1500) return;
+  const ms = [...String(line).matchAll(/: (-?\d+)\s*([^(:]*?)\s*\(/g)], m = ms[ms.length - 1];
+  if (!m) return;
+  const hit = /^(aHit|atkRoll)$/.test(el.dataset.act), nat = /natural 20/.test(line) ? ' · nat 20' : /natural 1\b/.test(line) ? ' · nat 1' : '';
+  const what = hit ? 'to hit' : (m[2] || '').trim();
+  el.parentElement?.querySelectorAll('.roll-res').forEach((x) => x.remove());
+  const pill = document.createElement('span');
+  pill.className = 'roll-res' + (nat === ' · nat 20' ? ' crit' : nat ? ' bad' : '');
+  pill.textContent = `${m[1]}${what ? ' ' + what : ''}${nat}`;
+  el.after(pill);
+  setTimeout(() => pill.remove(), 8000);
+}
 function loadLog() { state.ulog = state.char ? lsGet('log.' + state.char.id, []) : []; state.ulogId = state.char?.id || null; }
 function addLog(k, x) {
   if (!state.char) return;
@@ -337,11 +377,17 @@ function normTab() {
   if (isWide() && t === 'stats') t = 'features';
   if (isWider() && t === 'trackers') t = 'features';
   state.tab = t;
-  try { localStorage.setItem('elarun.sheet.tab', t); } catch { /* blocked */ }
+  try { localStorage.setItem('elarun.sheet.tab', t); if (state.char?.id) localStorage.setItem('elarun.sheet.tab.' + state.char.id, t); } catch { /* blocked */ }
   return t;
 }
 function render() {
   if (!state.char || !state.lib) { renderEmpty(); return; }
+  // Each character opens on the tab you last used for it.
+  if (state.char.id !== state.tabFor) {
+    if (state.tabFor) { try { const t = localStorage.getItem('elarun.sheet.tab.' + state.char.id); if (t) state.tab = t; } catch { /* blocked */ } }
+    state.tabFor = state.char.id;
+  }
+  const animFrom = { hp: state.animHp, char: state.animChar };
   $('#main').style.display = '';
   document.body.classList.toggle('act-scroll', !!lsGet('actScroll', false));
   // Once per character per visit: add trackers its features should have (new class features, older characters).
@@ -426,6 +472,7 @@ function render() {
   if (state.actQ) filterPage();
   if (document.body.classList.contains('party-open')) renderParty();
   renderSaveState();
+  animateAfterRender(animFrom);
 }
 
 /* ----- every box in the Stats and Trackers columns folds up on its own, as the old sheet (kept on this device) ----- */
@@ -3098,6 +3145,8 @@ async function onClick(ev) {
   if (act === 'cast' || (el.closest('summary') && el.tagName !== 'SUMMARY')) ev.preventDefault();   // a button in a row's summary doesn't open the row
   const amount = () => Math.floor(+($('#hpAmt')?.value || 0));
   if (/^c[A-Z]/.test(act)) { await companionClick(act, el); return; }
+  if (ROLL_ACTS.has(act)) { rollSrc = el; rollSrcAt = Date.now(); }
+  if (el.classList?.contains('pip') || el.classList?.contains('tpip')) { state.popSel = pipSel(el); }
   switch (act) {
     case 'tab': {
       const t = el.dataset.tab;

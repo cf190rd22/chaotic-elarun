@@ -2269,3 +2269,14 @@ ul.rest-done.lr li > .ico { color: #a78bfa; }
 /* Add to hit / damage boxes: red when it isn't +DEX / +PROF style; its value now beside it */
 input.bad { border-color: var(--bad, #e5534b) !important; }
 .adj-now { margin-left: 4px; white-space: nowrap; }
+
+/* Roll results on the row: a small pill beside the chip you tapped, gone after a few seconds */
+.roll-res { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;
+  background: var(--accent-dim); border: 1px solid var(--accent-border); color: var(--text); animation: rollres 8s ease-out forwards; vertical-align: middle; }
+.roll-res.crit { background: var(--ok-dim, var(--accent-dim)); border-color: var(--ok, var(--accent-border)); }
+.roll-res.bad { border-color: var(--danger); }
+@keyframes rollres { 0% { opacity: 0; transform: scale(.85); } 6% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
+/* A tapped pip pulses once */
+.pip.pop, .tpip.pop { animation: pippop .3s ease-out; }
+@keyframes pippop { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .roll-res { animation: none; } .pip.pop, .tpip.pop { animation: none; } }

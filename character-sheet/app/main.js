@@ -407,6 +407,7 @@ function render() {
   $('#main').style.display = '';
   document.body.classList.toggle('act-scroll', !!lsGet('actScroll', false));
   document.body.classList.toggle('ov-plain', ovPlain());
+  applyDockColours();
   const tsz = lsGet('tabSize', 'normal'); document.body.classList.toggle('tabs-small', tsz === 'small'); document.body.classList.toggle('tabs-icons', tsz === 'icons');
   document.body.classList.toggle('no-tap-roll', !tapRoll());
   // Once per character per visit: add trackers its features should have (new class features, older characters).
@@ -532,6 +533,8 @@ const detailOn = () => detailMode() === 'page' || sideOn();
 function openSide(side) {
   if (!state.fromSearch) state.searchBack = null;   // opened from the sheet, not from search: no Back
   if (!detailOn()) return false;
+  const tap = state.tapOpen;
+  if (state.side && tap && tap.out && Date.now() - tap.at < 600 && JSON.stringify(state.side) === JSON.stringify(side)) { state.tapOpen = null; state.side = null; renderSide(); return true; }
   state.side = side; renderSide();
   const slot = sideOn() && $('#sideSlot');
   if (slot) { const r = slot.getBoundingClientRect(); if (r.top < 60 || r.top > innerHeight - 120) slot.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
@@ -772,6 +775,9 @@ function setupDockDrag() {
   new MutationObserver(() => placeDock()).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   const det = $('#detail'); if (det && window.ResizeObserver) new ResizeObserver(() => placeDock()).observe(det);
 }
+/** The battle box's sections and their colours (yours from the menu, else these). */
+const DOCK_COLS = [['rem', 'Reminders', '#f59e0b'], ['pins', 'For battle', '#60a5fa'], ['oa', 'Opportunity attacks', '#f472b6'], ['modes', 'Modes', '#2dd4bf'], ['mst', 'Weapon mastery', '#a3a3a3'], ['sbs', 'With you', '#4ade80']];
+function applyDockColours() { const mine = lsGet('dockColours', {}); for (const [k, , d] of DOCK_COLS) document.documentElement.style.setProperty(`--dc-${k}`, mine[k] || d); }
 const DOCK_SECS = [['dk-remblk', 'rem'], ['dk-pins', 'pins'], ['dk-oa', 'oa'], ['dk-modes', 'modes'], ['dk-mst', 'mst'], ['dk-sbs', 'sbs']];
 /** The small bar's OA: the opportunity attack part in a pop-up (using one, and what you can do when one is made at you). */
 async function oaPopup() {
@@ -3352,6 +3358,7 @@ function onOutside(ev) {
   state.side = null; renderSide();
 }
 async function onClick(ev) {
+  state.tapOpen = { at: Date.now(), out: !ev.target.closest('#detail, #sideSlot, #dlg') };
   if (ev.target.closest('[data-drag]')) { ev.preventDefault(); return; }
   const sum = ev.target.closest('.c-main details[data-side] > summary');
   if (sum && !ev.target.closest('[data-act]') && detailOn()) {
@@ -4300,6 +4307,8 @@ async function openMenu(startAt = null) {
     <label class="tk-opt" id="apTapRoll"><input type="checkbox" data-taproll ${tapRoll() ? 'checked' : ''}><span><b>Tap a number to roll it</b><small class="muted">To hit, damage, saves, skills and checks. Off: they're just numbers, with no highlight, for rolling real dice.</small></span></label>
     <div class="cat">Pop-up messages</div>
     <div id="apToasts">${TOAST_KINDS.map(([k, l, h]) => `<label class="tk-opt"><input type="checkbox" data-toastk="${k}" ${toastWant()[k] ? 'checked' : ''}><span><b>${l}</b><small class="muted">${h}</small></span></label>`).join('')}</div>
+    <div class="cat">Battle box colours</div>
+    <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => { const v = lsGet('dockColours', {})[k] || d; return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v === d ? 'hidden' : ''} title="Back to its own colour">Reset</button></label>`; }).join('')}</div>
     <div class="cat">Battle box when a side panel opens</div>
     <div class="seg ap-seg" id="apNudge">${[['1', 'Move it aside'], ['0', 'Leave it where it is']].map(([k, l]) => `<button type="button" data-docknudge="${k}" aria-pressed="${lsGet('dockNudge', true) === (k === '1')}">${l}</button>`).join('')}</div>
     <div class="cat">Buttons at the bottom</div>
@@ -4328,6 +4337,8 @@ async function openMenu(startAt = null) {
     onOpen: (body) => {
       body.classList.add('mn-body'); draw(body);
       body.querySelector('.mn-q').addEventListener('input', (e) => { q = e.target.value.trim(); draw(body); });
+      // A battle box colour, as you pick it.
+      body.addEventListener('input', (e) => { const k = e.target.dataset?.dockcol; if (!k) return; lsSet('dockColours', { ...lsGet('dockColours', {}), [k]: e.target.value }); applyDockColours(); const r = e.target.parentElement.querySelector('[data-dockcolreset]'); if (r) r.hidden = false; });
     },
     onBody: (ev, finish) => {
       const body = ev.currentTarget;
@@ -4337,6 +4348,8 @@ async function openMenu(startAt = null) {
       if (tr && tr.tagName === 'INPUT') { lsSet('tapRoll', tr.checked); render(); return; }
       const tk = ev.target.closest('[data-toastk]');
       if (tk && tk.tagName === 'INPUT') { lsSet('toastKinds', { ...toastWant(), [tk.dataset.toastk]: tk.checked }); return; }
+      const dr = ev.target.closest('[data-dockcolreset]');
+      if (dr) { const m = lsGet('dockColours', {}); delete m[dr.dataset.dockcolreset]; lsSet('dockColours', m); applyDockColours(); const d = DOCK_COLS.find((x) => x[0] === dr.dataset.dockcolreset)[2]; const inp = dr.parentElement.querySelector('input'); if (inp) inp.value = d; dr.hidden = true; return; }
       const dn = ev.target.closest('[data-docknudge]');
       if (dn) { lsSet('dockNudge', dn.dataset.docknudge === '1'); dn.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === dn))); placeDock(); return; }
       const tz = ev.target.closest('[data-tabsize]');

@@ -2514,3 +2514,14 @@ body.in-battle .undo-btn { z-index: 61; }
 .battle-dock.oa-pop .dk-card { border: 0; background: none; padding: 0; margin: 0; }
 .battle-dock.oa-pop .dk-card > :not(.dk-title) { margin-left: 0; }
 .battle-dock .dk-card.folded { padding-top: 5px; padding-bottom: 5px; margin-top: 5px; }
+.battle-dock .dk-remblk { --sc: var(--dc-rem); }
+.battle-dock .dk-pins { --sc: var(--dc-pins); }
+.battle-dock .dk-oa { --sc: var(--dc-oa); }
+.battle-dock .dk-modes { --sc: var(--dc-modes); }
+.battle-dock .dk-mst { --sc: var(--dc-mst); }
+.battle-dock .dk-sbs { --sc: var(--dc-sbs); }
+/* The battle box colour picker in the menu. */
+.dc-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 12px; }
+.dc-it { display: flex; align-items: center; gap: 8px; margin: 0; }
+.dc-it input[type=color] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; flex: none; }
+.dc-it span { flex: 1; font-size: 13.5px; }

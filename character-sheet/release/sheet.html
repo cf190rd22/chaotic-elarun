@@ -2759,9 +2759,12 @@ body.vt-inline.vt-wrap #vitals > .vc.has-vi { padding-left: 2px; padding-right: 
 }
 
 /* v115: the actions a tracker is used by */
-.tk-acts{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-top:4px}
-.tk-act{font-size:.78rem;padding:1px 8px;border-radius:999px;border:1px solid var(--line);background:var(--bg2,transparent);color:inherit;cursor:pointer;min-height:24px}
+.tk-acts{display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center;margin-top:6px}
+.tk-acts-t{border:0;background:none;color:var(--muted);font-size:.74rem;padding:2px 2px;cursor:pointer;text-transform:uppercase;letter-spacing:.04em}
+.tk-act{display:inline-flex;align-items:center;gap:5px;font-size:.8rem;padding:3px 11px;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--border));background:color-mix(in srgb,var(--accent) 12%,var(--panel-2));color:inherit;cursor:pointer;min-height:28px;line-height:1.2}
+.tk-act b{font-size:.7rem;padding:0 5px;border-radius:999px;background:color-mix(in srgb,var(--accent) 30%,transparent)}
 .tk-act:hover{border-color:var(--accent)}
+.ov-body .tk-acts,.detail-body .tk-acts{margin:4px 0 10px}
 
 /* v115 */
 .cond-sep{display:flex;align-items:center;gap:8px;margin:10px 0 6px;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em}
@@ -2785,6 +2788,9 @@ body.tb-no-tbEdit .tb-edit{display:none}
 .pv-name .pv-nm b{font-size:11px}.pv-name .pv-nm i{font-size:9px;font-style:normal;color:var(--muted)}
 .pv-name em{font-style:normal;font-size:10px;border:1px solid var(--border);border-radius:4px;padding:1px 3px;background:var(--panel-2)}
 @media (max-width:520px){.lk-links{grid-template-columns:1fr}}
+
+/* v116: hidden numbers bar wins over Two rows */
+body.vt-hidden #vitals{display:none!important}
 
 </style>
 <script>
@@ -13039,7 +13045,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return { label: "Tracker", title: tkFull(t), html: ovHtml({
         label: "Tracker",
         name: tkFull(t),
-        use: `<div class="ov-userow">${useBtn(t)}${pips}</div>`,
+        use: `<div class="ov-userow">${useBtn(t)}${pips}</div>${tkActsHtml(t, tkUsedBy(t))}`,
         tag: info.from ? "Feature" : "Tracker",
         src: info.from,
         notesKey: "tk:" + t.key,
@@ -14639,7 +14645,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const usedBy = (t) => rowsNow.filter((r) => r.tracker && r.tracker.key === t.key && r.key);
     const trackerRow = (t) => {
       const ub = usedBy(t);
-      const acts = ub.length ? `<div class="tk-acts"><span class="small muted">In Actions</span>${ub.map((r) => `<button type="button" class="tk-act" data-act="aInfo" data-key="${esc(r.key)}" title="Open ${esc(r.name)}">${esc(r.name)}${r.spendN > 1 ? ` <span class="muted">${r.spendN}</span>` : ""}</button>`).join("")}</div>` : "";
+      const acts = tkActsHtml(t, ub);
       const ctl = t.type === "pool" || t.max > 12 ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>` : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? " used" : " left"}"></button>`).join("")}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || "") ? "charges used" : "used"}</span>`;
       const out = t.left === 0 && t.max > 0;
       const ctlOpen = state.tkCtl === t.key;
@@ -14659,6 +14665,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const trackersCard = `<div class="card tk-card"><h3>Trackers</h3>${tools}${active.length || catList.length ? body : '<p class="muted small">No trackers.</p>'}</div>`;
     return trackersCard;
   }
+  function tkActsHtml(t, ub) {
+    if (!ub.length) return "";
+    const min = lsGet("tkActsMin", false);
+    return `<div class="tk-acts${min ? " min" : ""}"><button type="button" class="tk-acts-t" data-act="tkActsFold" aria-expanded="${!min}" title="${min ? "Show" : "Hide"} the actions on every tracker">${min ? "\u25B8" : "\u25BE"} In Actions <span class="muted">${ub.length}</span></button>${min ? "" : ub.map((r) => `<button type="button" class="tk-act" data-act="aInfo" data-key="${esc(r.key)}" title="Open ${esc(r.name)}">${esc(r.name)}${r.spendN > 1 ? ` <b>${r.spendN}</b>` : ""}</button>`).join("")}</div>`;
+  }
+  var tkUsedBy = (t) => (state.actRows && state.actRows.length ? state.actRows : (() => {
+    try {
+      return actionRows(CL(), LB(), D);
+    } catch {
+      return [];
+    }
+  })()).filter((r) => r.tracker && r.tracker.key === t.key && r.key);
   async function trackerEditDialog(key2) {
     const c = CL(), t = key2 ? (c.trackers || []).find((x) => x.key === key2) : null;
     const d = key2 ? D.trackers.find((x) => x.key === key2) : null;
@@ -16336,6 +16354,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return applyTopBar();
       case "topBarEdit":
         return topBarDialog();
+      case "tkActsFold":
+        lsSet("tkActsMin", !lsGet("tkActsMin", false));
+        return render();
       case "roadmap":
         return roadmapDialog(el.dataset.cls);
       case "ctRead":
@@ -16500,8 +16521,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "gold":
         return goldDialog(+el.dataset.d);
       case "shortRest":
+        closeBarDrop();
         return shortRestDialog();
       case "longRest":
+        closeBarDrop();
         return longRestDialog();
       case "endBattle": {
         const r = endBattle(CL());
@@ -22545,7 +22568,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 115;
+  var BUILD = 116;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

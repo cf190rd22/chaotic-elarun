@@ -2572,3 +2572,58 @@ body.in-battle .undo-btn { z-index: 61; }
 .lk-reset small { flex: 1 1 200px; }
 /* Long-press on a phone: no text selection or callout on rows and the numbers bar (the side panel's text stays selectable). */
 #main .ar[data-key], #main details.spr > summary, #vitals, .battle-dock .dk-head { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* v111 mobile round */
+/* iOS zooms into any box under 16px when you tap it: keep boxes at 16px on touch screens. */
+@media (pointer: coarse) { input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size: max(16px, 1em) !important; } }
+/* Top buttons: at least 44px to tap on touch screens (Apple and Google guidance). */
+@media (pointer: coarse) { .top-row .icon, .top-row .save-btn, .top-row .side-btn { min-width: 44px !important; min-height: 44px; } }
+/* The numbers-row arrow sits in the middle of its button. */
+body.vt-hidden .vt-show { align-items: center; justify-content: center; line-height: 1; padding: 0; }
+/* The top bar can't be hidden. */
+body.top-min header.top { display: block !important; } .top-tab { display: none !important; }
+/* Menu: a full page on a phone. */
+@media (max-width: 700px) {
+  .dlg.dlg-menu { width: 100vw !important; max-width: 100vw !important; height: 100dvh; max-height: 100dvh !important; margin: 0; border-radius: 0; border: 0; inset: 0; }
+  .dlg.dlg-menu .dlg-inner { max-height: 100dvh; height: 100dvh; padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  /* rows: no dashes for "nothing here" */
+  #main .nil { display: none; }
+}
+
+/* Bottom buttons: More */
+.tm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.tm-b { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px; min-height: 64px; }
+.tm-b .ti .ico { width: 20px; height: 20px; }
+.tm-b.on { border-color: var(--accent); color: var(--accent); }
+.tp-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.tp-row .ti { width: 22px; display: grid; place-items: center; color: var(--muted); }
+.tp-row .tp-n { flex: 1; min-width: 0; }
+.tp-seg { display: inline-flex; }
+.tp-seg button { min-height: 34px; padding: 2px 10px; font-size: 13px; }
+/* Numbers bar: icons beside the numbers (shorter) */
+.vc .vi { display: none; }
+body.vt-inline .vc.has-vi { flex-direction: row; align-items: center; justify-content: center; gap: 4px; }
+body.vt-inline .vc.has-vi .vi { display: inline-grid; place-items: center; color: var(--muted); }
+body.vt-inline .vc.has-vi .vi .ico { width: 13px; height: 13px; }
+body.vt-inline .vc.has-vi > i { display: none; }
+body.vt-inline .vc.hp.low .vi { color: var(--hp-mid); } body.vt-inline .vc.hp.crit .vi { color: var(--danger); }
+/* Customise layout: pins you can see */
+.ly-pinned { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); vertical-align: middle; }
+.ly-pinned .ico { width: 10px; height: 10px; }
+.ly-row.ly-new { animation: lyNew 1.8s ease-out; }
+@keyframes lyNew { 0%, 40% { background: color-mix(in srgb, var(--accent) 28%, transparent); } 100% { background: transparent; } }
+/* Battle box: fill the screen (phone and tablet), and back */
+.dk-full { display: none; }
+@media (max-width: 1180px) { .dk-full { display: inline-flex; } }
+body.dock-full #battleDock { top: calc(env(safe-area-inset-top) + 6px) !important; left: 6px !important; right: 6px !important; bottom: calc(var(--tabs-h, 60px) + 6px) !important; width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; transform: none !important; z-index: 70; }
+body.vt-inline .vc.has-vi { flex: 0 0 auto; max-width: none; padding-left: 4px; padding-right: 4px; gap: 3px; }
+body.vt-inline .vc.has-vi .vi .ico { width: 11px; height: 11px; }
+body.vt-inline .vc:not(.has-vi) { flex: 1 1 0; min-width: 32px; }
+body.dock-full #battleDock > * { flex: none; }
+/* Messages while a pop-up is open: shown inside it, at its foot. */
+.dlg-toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(76px, calc(env(safe-area-inset-bottom) + 76px)); top: auto; right: auto; width: min(92vw, 460px); display: grid; gap: 6px; z-index: 5; pointer-events: none; }
+.dlg-toasts .toast { pointer-events: auto; }
+.ok-flash { background: var(--ok) !important; border-color: var(--ok) !important; color: #06210f !important; }
+/* Icons beside, on a narrow phone with every number shown: the row scrolls sideways rather than squashing numbers (hide some in Top bar: choose what shows). */
+body.vt-inline #vitals { overflow-x: auto; scrollbar-width: none; }
+body.vt-inline #vitals::-webkit-scrollbar { display: none; }

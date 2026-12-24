@@ -2528,6 +2528,17 @@ body.in-battle .undo-btn { z-index: 61; }
 .battle-dock.oa-pop .dk-card { border: 0; background: none; padding: 0; margin: 0; }
 .battle-dock.oa-pop .dk-card > :not(.dk-title) { margin-left: 0; }
 .battle-dock .dk-card.folded { padding-top: 5px; padding-bottom: 5px; margin-top: 5px; }
+.battle-dock .dk-remblk { --sc: var(--dc-rem); }
+.battle-dock .dk-pins { --sc: var(--dc-pins); }
+.battle-dock .dk-oa { --sc: var(--dc-oa); }
+.battle-dock .dk-modes { --sc: var(--dc-modes); }
+.battle-dock .dk-mst { --sc: var(--dc-mst); }
+.battle-dock .dk-sbs { --sc: var(--dc-sbs); }
+/* The battle box colour picker in the menu. */
+.dc-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 12px; }
+.dc-it { display: flex; align-items: center; gap: 8px; margin: 0; }
+.dc-it input[type=color] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; flex: none; }
+.dc-it span { flex: 1; font-size: 13.5px; }
 
 </style>
 <script>
@@ -11429,6 +11440,7 @@ ${it.text || ""}`)])];
     $("#main").style.display = "";
     document.body.classList.toggle("act-scroll", !!lsGet("actScroll", false));
     document.body.classList.toggle("ov-plain", ovPlain());
+    applyDockColours();
     const tsz = lsGet("tabSize", "normal");
     document.body.classList.toggle("tabs-small", tsz === "small");
     document.body.classList.toggle("tabs-icons", tsz === "icons");
@@ -11586,6 +11598,13 @@ ${it.text || ""}`)])];
   function openSide(side) {
     if (!state.fromSearch) state.searchBack = null;
     if (!detailOn()) return false;
+    const tap = state.tapOpen;
+    if (state.side && tap && tap.out && Date.now() - tap.at < 600 && JSON.stringify(state.side) === JSON.stringify(side)) {
+      state.tapOpen = null;
+      state.side = null;
+      renderSide();
+      return true;
+    }
     state.side = side;
     renderSide();
     const slot = sideOn() && $("#sideSlot");
@@ -11920,6 +11939,11 @@ ${it.text || ""}`)])];
     new MutationObserver(() => placeDock()).observe(document.body, { attributes: true, attributeFilter: ["class"] });
     const det = $("#detail");
     if (det && window.ResizeObserver) new ResizeObserver(() => placeDock()).observe(det);
+  }
+  var DOCK_COLS = [["rem", "Reminders", "#f59e0b"], ["pins", "For battle", "#60a5fa"], ["oa", "Opportunity attacks", "#f472b6"], ["modes", "Modes", "#2dd4bf"], ["mst", "Weapon mastery", "#a3a3a3"], ["sbs", "With you", "#4ade80"]];
+  function applyDockColours() {
+    const mine = lsGet("dockColours", {});
+    for (const [k, , d] of DOCK_COLS) document.documentElement.style.setProperty(`--dc-${k}`, mine[k] || d);
   }
   var DOCK_SECS = [["dk-remblk", "rem"], ["dk-pins", "pins"], ["dk-oa", "oa"], ["dk-modes", "modes"], ["dk-mst", "mst"], ["dk-sbs", "sbs"]];
   async function oaPopup() {
@@ -15285,6 +15309,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     renderSide();
   }
   async function onClick(ev) {
+    state.tapOpen = { at: Date.now(), out: !ev.target.closest("#detail, #sideSlot, #dlg") };
     if (ev.target.closest("[data-drag]")) {
       ev.preventDefault();
       return;
@@ -16939,6 +16964,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <label class="tk-opt" id="apTapRoll"><input type="checkbox" data-taproll ${tapRoll() ? "checked" : ""}><span><b>Tap a number to roll it</b><small class="muted">To hit, damage, saves, skills and checks. Off: they're just numbers, with no highlight, for rolling real dice.</small></span></label>
     <div class="cat">Pop-up messages</div>
     <div id="apToasts">${TOAST_KINDS.map(([k, l, h]) => `<label class="tk-opt"><input type="checkbox" data-toastk="${k}" ${toastWant()[k] ? "checked" : ""}><span><b>${l}</b><small class="muted">${h}</small></span></label>`).join("")}</div>
+    <div class="cat">Battle box colours</div>
+    <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => {
+      const v2 = lsGet("dockColours", {})[k] || d;
+      return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v2}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v2 === d ? "hidden" : ""} title="Back to its own colour">Reset</button></label>`;
+    }).join("")}</div>
     <div class="cat">Battle box when a side panel opens</div>
     <div class="seg ap-seg" id="apNudge">${[["1", "Move it aside"], ["0", "Leave it where it is"]].map(([k, l]) => `<button type="button" data-docknudge="${k}" aria-pressed="${lsGet("dockNudge", true) === (k === "1")}">${l}</button>`).join("")}</div>
     <div class="cat">Buttons at the bottom</div>
@@ -16972,6 +17002,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             q = e.target.value.trim();
             draw(body);
           });
+          body.addEventListener("input", (e) => {
+            const k = e.target.dataset?.dockcol;
+            if (!k) return;
+            lsSet("dockColours", { ...lsGet("dockColours", {}), [k]: e.target.value });
+            applyDockColours();
+            const r = e.target.parentElement.querySelector("[data-dockcolreset]");
+            if (r) r.hidden = false;
+          });
         },
         onBody: (ev, finish) => {
           const body = ev.currentTarget;
@@ -16996,6 +17034,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           const tk = ev.target.closest("[data-toastk]");
           if (tk && tk.tagName === "INPUT") {
             lsSet("toastKinds", { ...toastWant(), [tk.dataset.toastk]: tk.checked });
+            return;
+          }
+          const dr = ev.target.closest("[data-dockcolreset]");
+          if (dr) {
+            const m = lsGet("dockColours", {});
+            delete m[dr.dataset.dockcolreset];
+            lsSet("dockColours", m);
+            applyDockColours();
+            const d = DOCK_COLS.find((x) => x[0] === dr.dataset.dockcolreset)[2];
+            const inp = dr.parentElement.querySelector("input");
+            if (inp) inp.value = d;
+            dr.hidden = true;
             return;
           }
           const dn = ev.target.closest("[data-docknudge]");
@@ -21541,7 +21591,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 106;
+  var BUILD = 107;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

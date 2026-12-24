@@ -2309,6 +2309,24 @@ body.in-battle #toasts { top: auto; bottom: calc(62px + var(--dock-h, 60px) + 8p
 .party-btn .ico { width: 20px; height: 20px; }
 .char-dd { font-size: 12px; color: var(--muted); margin-left: 4px; align-self: center; }
 
+/* v99: a panel's reminders and buttons side by side, wrapping (not one per line). */
+.ov-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.ov-foot .ov-rem, .ov-foot .ov-btns { display: contents; }
+.ov-foot .ov-btn { margin: 0; }
+/* v99: the plain grid look for the boxes at the top of side panels (Settings: Layout and look). */
+body.ov-plain .ov-cards { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px 14px; padding: 12px 2px; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); margin: 6px 0 12px; }
+body.ov-plain .ov-card, body.ov-plain .ov-chip { border: 0; background: none; padding: 0; border-radius: 0; }
+body.ov-plain .ov-card .k, body.ov-plain .ov-chip .k { font-weight: 700; color: var(--text); letter-spacing: .02em; }
+body.ov-plain .ov-card .v, body.ov-plain .ov-chip .v { font-weight: 400; }
+body.ov-plain .ov-chips { gap: 12px 14px; padding: 10px 2px; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); }
+body.ov-plain .ov-chips + .ov-chips { border-top: 0; padding-top: 0; }
+body.ov-plain .ov-card .ov-roll { padding: 0; min-height: 0; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+/* v99: Undo never over the numbers row: bottom right just above the tab bar, or just above the battle box in a battle;
+   the toasts stack above it. */
+body.in-battle .undo-btn { top: auto; bottom: calc(62px + var(--dock-h, 60px) + 8px + env(safe-area-inset-bottom)); }
+body:not(.in-battle):has(#tabs:not(:empty)) #toasts { bottom: calc(var(--tabs-h, 58px) + 56px + env(safe-area-inset-bottom)); }
+body.in-battle #toasts { bottom: calc(62px + var(--dock-h, 60px) + 56px + env(safe-area-inset-bottom)); }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -11168,6 +11186,7 @@ ${it.text || ""}`)])];
     const animFrom = { hp: state.animHp, char: state.animChar };
     $("#main").style.display = "";
     document.body.classList.toggle("act-scroll", !!lsGet("actScroll", false));
+    document.body.classList.toggle("ov-plain", ovPlain());
     state.tkChecked = state.tkChecked || /* @__PURE__ */ new Set();
     if (!state.tkChecked.has(state.char.id) && state.char.levels?.length) {
       state.tkChecked.add(state.char.id);
@@ -11361,8 +11380,7 @@ ${it.text || ""}`)])];
     ${x.tag ? `<div class="ov-tagline"><span class="ov-tag">${esc(x.tag)}</span>${x.src ? `<span class="ov-src">${esc(x.src)}</span>` : ""}<span class="grow"></span>${x.desc && x.descFold ? '<button type="button" class="ov-fold" data-act="ovFoldDesc" aria-label="Fold the description">\u229F</button>' : ""}</div>` : ""}
     ${x.notesKey ? notesBox(x.notesKey) : ""}
     ${desc}${x.extra || ""}
-    ${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ""}
-    ${x.buttons ? `<div class="ov-btns">${x.buttons}</div>` : ""}`;
+    ${x.notesKey && !/^lib:/.test(x.notesKey) || x.buttons ? `<div class="ov-foot">${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ""}${x.buttons ? `<div class="ov-btns">${x.buttons}</div>` : ""}</div>` : ""}`;
   }
   var inBattle = () => !!CL()?.play?.battle;
   var DOCK_TICKS = [["action", "A", "Action"], ["bonus", "BA", "Bonus Action"], ["reaction", "R", "Reaction"], ["move", "Move", "Movement"]];
@@ -11755,6 +11773,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var areaIcon = (shape) => `<svg class="area-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${AREA_SVG[shape] || ""}</svg>`;
   var areaHtml = (a, full = false) => a ? `<span class="area${full ? " full" : ""}" title="${esc(a.label)}">${areaIcon(a.shape)}${esc(full ? a.label : a.short)}</span>` : "";
   var spellMeta = (school, lv) => lv === 0 ? `${school || ""} Cantrip`.trim() : `${ordinal(lv)}-Level${school ? " " + school : ""}`;
+  var ovPlain = () => lsGet("ovStyle", "cards") === "plain";
+  var spellPlain = (f, text, x = {}) => {
+    const card = (k, v) => v ? `<div class="ov-card"><div class="k">${k}</div><div class="v">${v}</div></div>` : "";
+    const a = spellArea(text, f);
+    const lv = x.level ?? (parseInt(f.Level, 10) || 0);
+    return `<div class="ov-cards">${card("Level", lv ? ordinal(lv) : "Cantrip")}${card("Casting Time", esc(f["Casting Time"] || "\u2013"))}${card("Range / Area", esc(f.Range || "\u2013") + (a ? `<div>${areaHtml(a, true)}</div>` : ""))}${card("Components", esc(f.Components || "\u2013"))}${card("Duration", esc(f.Duration || "\u2013"))}${card("School", esc(f.School || f.school || "\u2013"))}${x.hit ? card("Attack / Save", x.hit) : ""}${x.effect ? card("Damage / Effect", x.effect) : ""}</div>`;
+  };
   var spellCards = (f, text, more = "") => {
     const card = (k, v) => v ? `<div class="ov-card"><div class="k">${k}</div><div class="v">${v}</div></div>` : "";
     const a = spellArea(text, f);
@@ -11773,7 +11798,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ].join("");
     const top = "";
     const hitTxt = !hit ? "" : hit.attack != null ? `${sign(hit.attack)} to hit` : `DC ${hit.dc ?? "?"} ${esc(hit.save)}`;
-    const chips = [!more && hitTxt ? ovChip("Hit / DC", hitTxt, "half") : "", r && r.effects.length ? ovChip("Effect", effectChip(r, hit), "half") : ""].join("");
+    const plain = ovPlain();
+    const plainHit = !hit ? "" : hit.attack != null ? `<button type="button" class="ov-roll" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}" title="Roll a spell attack">${sign(hit.attack)} to hit</button>` : hit.save ? `DC ${hit.dc ?? "?"} ${esc(hit.save)} Save` : "";
+    const chips = plain ? "" : [!more && hitTxt ? ovChip("Hit / DC", hitTxt, "half") : "", r && r.effects.length ? ovChip("Effect", effectChip(r, hit), "half") : ""].join("");
     const icons = (s.concentration ? '<span class="ov-ic" title="Concentration">C</span>' : "") + (s.ritual ? '<span class="ov-ic" title="Ritual">R</span>' : "");
     const tags = [s.always ? "Always prepared" : s.level > 0 && !s.prepared && slots ? "Not prepared" : "", s.single ? `Once per ${s.single.reset === "short" ? "short" : "long"} rest${s.single.used ? " \xB7 used" : ""}` : "", s.free ? `Free cast${s.free.used ? " used" : ""}` : "", s.from ? s.from : ""].filter(Boolean);
     const extra = higherLevelsHtml(s, f["At Higher Levels"]) + (tags.length ? `<div class="ov-tags">${tags.map((t) => `<span class="ov-ptag${/^(Free cast|Once per)/.test(t) ? " free" : ""}">${esc(t)}</span>`).join("")}</div>` : "") + (!slots && s.level > 0 ? `<p class="small muted">Cast from ${esc(s.from || "its item")}${s.single ? `, once per ${s.single.reset === "short" ? "short" : "long"} rest` : ""}: not with spell slots.</p>` : "");
@@ -11787,7 +11814,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       icons,
       meta: spellMeta(f.School || f.school, s.level),
       metaSrc: e.source,
-      cards: spellCards(f, e.text, more),
+      cards: plain ? spellPlain(f, e.text, { level: s.level, hit: plainHit, effect: r && r.effects.length ? effectChip(r, null) : "" }) : spellCards(f, e.text, more),
       top,
       chips,
       use: castBtn,
@@ -11940,7 +11967,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           icons,
           meta: spellMeta(f.School, lv),
           metaSrc: e.source,
-          cards: spellCards(f, e.text),
+          cards: ovPlain() ? spellPlain(f, e.text, { level: lv }) : spellCards(f, e.text),
           chips,
           use: use2,
           notesKey: "lib:" + e.id,
@@ -16373,6 +16400,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <div class="cat">Appearance</div>
     <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel("theme")}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel("contrast")}</button></div>
 
+    <div class="cat">Boxes at the top of side panels</div>
+    <div class="seg ap-seg" id="apBoxes">${[["cards", "Boxed"], ["plain", "Plain grid"]].map(([k, l]) => `<button type="button" data-ovstyle="${k}" aria-pressed="${lsGet("ovStyle", "cards") === k}">${l}</button>`).join("")}</div>
     <div class="cat">Details open as</div>
     <div class="seg ap-seg" id="apDetail">${[["page", "A page over the sheet"], ["side", "Right-hand column"], ["inline", "In place"]].map(([k, l]) => `<button type="button" data-ap="detail:${k}" aria-pressed="${detailMode() === k}">${l}</button>`).join("")}</div><p class="small muted">${Store.mem ? "This browser is blocking storage: changes are kept only until the page closes." : `Saved on this device${Store.persisted ? " (protected from clean-up)" : ""}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`;
     let at = startAt, q = "";
@@ -16413,6 +16442,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           if (ev.target.closest("[data-mnback]")) {
             at = null;
             draw(body);
+            return;
+          }
+          const ob = ev.target.closest("[data-ovstyle]");
+          if (ob) {
+            lsSet("ovStyle", ob.dataset.ovstyle);
+            ob.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === ob)));
+            render();
             return;
           }
           const a = ev.target.closest("[data-ap]");
@@ -20863,7 +20899,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 98;
+  var BUILD = 99;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -2584,6 +2584,8 @@ body.in-battle .undo-btn { z-index: 61; }
 .lk-b > .lk-sub:first-child { margin-top: 4px; }
 .lk-reset { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 2px; }
 .lk-reset small { flex: 1 1 200px; }
+/* Long-press on a phone: no text selection or callout on rows and the numbers bar (the side panel's text stays selectable). */
+#main .ar[data-key], #main details.spr > summary, #vitals, .battle-dock .dk-head { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
 </style>
 <script>
@@ -21402,7 +21404,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     addEventListener("resize", () => placeBarDrop());
     addEventListener("scroll", () => placeBarDrop(), { passive: true });
     {
-      let timer = null, startXY = null, fired = 0;
+      let timer = null, startXY = null, fired = 0, held = false;
       const rowAt = (t) => {
         if (t.closest("input, select, textarea, [contenteditable], #dlg")) return null;
         const a = t.closest("#main .ar[data-key]:not(.ar-head)");
@@ -21420,6 +21422,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       };
       const open = (r) => {
         fired = Date.now();
+        held = true;
         cancel();
         navigator.vibrate?.(15);
         rowMenu(r);
@@ -21434,8 +21437,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       document.addEventListener("pointermove", (e) => {
         if (timer && startXY && Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) cancel();
       });
-      document.addEventListener("pointerup", cancel);
-      document.addEventListener("pointercancel", cancel);
+      const lift = () => {
+        cancel();
+        if (held) {
+          held = false;
+          fired = Date.now();
+        }
+      };
+      document.addEventListener("pointerup", lift);
+      document.addEventListener("pointercancel", lift);
       document.addEventListener("click", (e) => {
         if (Date.now() - fired < 700 && rowAt(e.target)) {
           e.preventDefault();
@@ -21450,7 +21460,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       });
     }
     {
-      let timer = null, startXY = null, fired = 0;
+      let timer = null, startXY = null, fired = 0, held = false;
       const zone = (t) => t.closest("#vitals") ? "bar" : t.closest("#main .c-stats .card > h3, #main .c-stats .sgrp > h3") ? "side" : null;
       const cancel = () => {
         clearTimeout(timer);
@@ -21463,6 +21473,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         timer = setTimeout(() => {
           timer = null;
           fired = Date.now();
+          held = true;
           navigator.vibrate?.(15);
           layoutDialog(z);
         }, 600);
@@ -21470,8 +21481,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       document.addEventListener("pointermove", (e) => {
         if (timer && startXY && Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) cancel();
       });
-      document.addEventListener("pointerup", cancel);
-      document.addEventListener("pointercancel", cancel);
+      const lift = () => {
+        cancel();
+        if (held) {
+          held = false;
+          fired = Date.now();
+        }
+      };
+      document.addEventListener("pointerup", lift);
+      document.addEventListener("pointercancel", lift);
       document.addEventListener("click", (e) => {
         if (Date.now() - fired < 700 && zone(e.target)) {
           e.preventDefault();
@@ -21734,7 +21752,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 109;
+  var BUILD = 110;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

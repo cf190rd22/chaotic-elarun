@@ -1490,6 +1490,17 @@ body.asg-on #detail { padding-top: 0 !important; }
 .tr-assdiv { flex: none; width: 1px; background: var(--border); margin: 4px 2px; }
 .tr-assh2 { display: flex; align-items: center; gap: 8px; } .tr-assh2 b { font-size: 15px; }
 .tr-asspick .asg-pills { margin-top: 4px; } .tr-asspick .asg-ex { display: block; margin-top: 4px; }
+.tr-nums { display: flex; align-items: flex-start; gap: 8px; margin: 8px 12px 0; padding: 9px 12px; border-radius: 14px; font-size: 13px; line-height: 1.45; background: color-mix(in srgb, var(--warn) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--border)); }
+.tr-nums.bad { background: color-mix(in srgb, var(--warn) 18%, var(--panel)); }
+.tr-numsi { font-size: 16px; } .tr-numsb { flex: 1; } .tr-numsf { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.tr-nums button { min-height: 0; height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12.5px; flex: none; }
+.ck-nums { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 10px; padding: 12px 14px; border-radius: 14px; font-size: 14px; line-height: 1.45; background: var(--hover); }
+.ck-nums > span:first-child { font-size: 18px; line-height: 1.2; }
+.ck-nums.bad, .ck-nums.warn { background: color-mix(in srgb, var(--warn) 14%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 40%, transparent); }
+.ck-nums.ok { background: color-mix(in srgb, var(--ok) 12%, var(--panel)); }
+.asg-remind .asg-intro { color: var(--text); font-size: 14.5px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 14%, var(--panel)); }
+.asg-remindbar { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; margin-bottom: 18px; padding: 12px 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--border)); background: color-mix(in srgb, var(--warn) 12%, var(--panel)); color: var(--text); font-size: 14px; min-height: 0; }
+.asg-remindbar span:nth-child(2) { flex: 1; } .asg-remindbar span:last-child { font-size: 20px; color: var(--muted); }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
 @media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
 .dp-list { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
@@ -7483,7 +7494,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-24.9'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-24.10'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -8967,6 +8978,37 @@ const Remind = {
 };
 
 /* The assholery playbook in Combat: a move to make someone abandon their plan, fresh on each monster's turn. */
+/* Your habit check: two big enemies against six PCs gets thrashed. Counts turns, not monsters. */
+const Outnumbered = {
+  /** Verdict for a party size and enemy turns per round. */
+  verdict(pcs, turns) {
+    if (!pcs || pcs < 2 || turns === null || turns === undefined) return null;
+    if (turns * 2 <= pcs) return { lv: 'bad', msg: `${turns} enemy turn${turns === 1 ? '' : 's'} a round against ${pcs} PCs. They act ${pcs} times to your ${turns} - this is the fight you keep losing.` };
+    if (turns < pcs) return { lv: 'warn', msg: `${turns} enemy turns against ${pcs} PCs. Close, but they still get more actions than you.` };
+    return { lv: 'ok', msg: `${turns} enemy turns against ${pcs} PCs. The numbers hold up.` };
+  },
+  fixes: ['Add minions: 1 big enemy plus 6-10 weak ones', 'Give the big one legendary actions (Move, attack, grapple)', 'Add a lair action on initiative 20', 'Bring reinforcements each round', 'Give big enemies a bonus action or a reaction'],
+  /** From the Combat tracker: PCs, living enemies, legendary monsters, lair actions. */
+  combat() {
+    const L = Tracker.st.list, pcs = L.filter((c) => c.kind === 'pc').length || Roller.st.party.length;
+    const mons = Tracker.monsters().filter((c) => !c.hidden && Tracker.alive(c) > 0);
+    const foes = mons.reduce((n, c) => n + Tracker.alive(c), 0);
+    const leg = mons.filter((c) => { const e = c.eid && App.entries.get(c.eid); return e && /legendary actions/i.test(JSON.stringify(e.sections || e.fields || '')); }).length;
+    const lair = L.some((c) => c.kind === 'lair') ? 1 : 0;
+    return { pcs, foes, leg, lair, turns: foes + leg + lair };
+  },
+  combatHtml() {
+    const n = this.combat(); if (!n.foes) return '';
+    const v = this.verdict(n.pcs, n.turns); if (!v || v.lv === 'ok') return '';
+    const sig = `${n.pcs}/${n.turns}`; if (Tracker.st.numsOk === sig) return '';
+    const extra = [n.leg ? `${n.leg} legendary` : '', n.lair ? 'lair action' : ''].filter(Boolean).join(', ');
+    const why = v.lv === 'bad' ? `they act ${n.pcs} times a round to your ${n.turns}. This is the fight you keep losing.` : `they still get more actions than you (${n.pcs} to ${n.turns}).`;
+    return `<div class="tr-nums ${v.lv}"><span class="tr-numsi">⚖️</span><span class="tr-numsb"><b>${n.foes} enem${n.foes === 1 ? 'y' : 'ies'} vs ${n.pcs} PCs</b>${extra ? ` <span class="hint">(+${esc(extra)})</span>` : ''} - ${why}`
+      + `<span class="tr-numsf">Fix: ${this.fixes.slice(0, 3).map(esc).join(' · ')}</span></span>`
+      + `<button data-tr="numsguide">Fixes</button><button class="tr-assx" data-tr="numsok" data-sig="${sig}" title="I know - hide for this fight" aria-label="Hide">×</button></div>`;
+  },
+};
+
 const AssholeBar = {
   pick: null, lastCid: null,
   pool() { return AsGuide.matching(AsGuide.st.src, AsGuide.st.sit); },
@@ -9707,6 +9749,7 @@ const Tracker = {
       + `<button class="tr-tuck" data-tr="tuck" title="Tuck Combat into a slim strip and look several things up side by side">⇤ Tuck away</button>`
       + Tools.pinHtml('data-tr="pin"') + `<button class="rr-x tr-close" data-tr="close" title="Close Combat (Shift+I)" aria-label="Close Combat">×</button></div>`
       + (battle ? Remind.html(this.st.list.find((c) => c.cid === this.st.turn)) : `<div class="tr-diffwrap">${Roller.diffStrip(!!this.diffOpen)}</div>`)
+      + Outnumbered.combatHtml()
       + AssholeBar.html(battle ? this.st.list.find((c) => c.cid === this.st.turn) : null)
       + '<div class="rr-scroll">'
       + (this.diffOpen && !battle ? Roller.difficultyHtml() : '')
@@ -9814,6 +9857,8 @@ const Tracker = {
     if (a === 'assroll') { AssholeBar.reroll(); this.render(); return; }
     if (a === 'assguide') { AsGuide.open(); return; }
     if (a === 'asspick') { AssholeBar.pick = AssholeBar.pool().find((m) => m.t === t.dataset.k) || AssholeBar.pick; this.render(); return; }
+    if (a === 'numsok') { this.st.numsOk = t.dataset.sig; this.save(); this.render(); return; }
+    if (a === 'numsguide') { AsGuide.st.sit = 'outnum'; AsGuide.save(); AsGuide.open(); return; }
     if (a === 'asssit') { AsGuide.st.sit = AsGuide.st.sit === t.dataset.k ? '' : t.dataset.k; AsGuide.save(); AssholeBar.reroll(); this.render(); if (AsGuide.on) AsGuide.render(); return; }
     if (a === 'asssrc') { AsGuide.st.src = AsGuide.st.src === 'notes' ? 'all' : 'notes'; AsGuide.save(); AssholeBar.reroll(); this.render(); if (AsGuide.on) AsGuide.render(); return; }
     if (a === 'next') return this.step(1);
@@ -10589,7 +10634,7 @@ const AS_GUIDE = {
         { t: 'Dash past the frontline', d: 'Dash past the Ranger and the Barbarian and put 3 enemies around the Sorcerer and Bard.', who: 'Sorcerer, Bard - anyone who planned to stay at the back', ask: 'Misty Step now, or take it and roll the dice with Shield?', src: 'notes', when: ['squishy', 'line'] },
         { t: 'Take opportunity attacks on purpose', d: 'Walk through the reach of the frontline to threaten a specific player. The hits are the price of the decision.', who: 'Whoever you\'re walking towards', ask: 'Does the frontline chase, or stay put?', src: 'notes', when: ['line', 'squishy'] },
         { t: 'Split 8 enemies two ways', d: 'Send half one way and half the other. Make the Ranger and Barbarian decide who to try to get to and save.', who: 'The protectors', ask: 'Who do we save?', src: 'notes', when: ['clumped', 'easy'] },
-        { t: 'Give a melee boss Move as a legendary action', d: 'Move at the end of a player\'s turn so the boss is somewhere new every round. See the example below.', who: 'Casters who thought they were safe', ask: 'Run, or stand and blast?', src: 'notes', when: ['boss', 'squishy'] },
+        { t: 'Give a melee boss Move as a legendary action', d: 'Move at the end of a player\'s turn so the boss is somewhere new every round. See the example below.', who: 'Casters who thought they were safe', ask: 'Run, or stand and blast?', src: 'notes', when: ['boss', 'squishy', 'outnum'] },
         { move: 'never-still' }, { move: 'comfortable' }, { move: 'healer' }, { move: 'isolate' }, { more: 'Movement & tempo' }] },
     { id: 'casters', nav: 'Casters annoy', title: 'Use your spellcasters to annoy, not just to dump damage',
       quote: ['Cast Web, Entangle, Hold Person, Fear, etc.', 'Let your casters actually make the decision: "Do I Dispel Magic here?  Do I Lesser Restoration?"'],
@@ -10614,6 +10659,21 @@ const AS_GUIDE = {
         { t: 'Don\'t reduce the numbers', d: 'Only use fewer enemies if the fewer enemies are very strong.', src: 'notes' },
         { t: 'Don\'t think that hard about it', d: 'Ask the one question, pick the most disruptive answer, move on.', src: 'notes' },
       ] },
+    { id: 'numbers', nav: '2 v 6', title: 'Your habit: 2 big enemies v 6 PCs', reminder: true,
+      quote: ['Don\'t reduce the number of enemies, unless the fewer enemies are very strong.'],
+      intro: 'Six PCs act six times a round. Two enemies act twice. However big they are, they get swarmed, stunned and focused down. Count turns, not monsters.',
+      tips: [
+        { t: 'Count turns, not monsters', d: 'Add up enemy turns a round: each creature, +1 for a legendary monster, +1 for lair actions. Aim for about as many as the party has PCs.', ask: 'Do they act at least as often as we do?', src: 'added', when: ['outnum'] },
+        { t: 'Fewer enemies only if they\'re very strong', d: 'Your rule. Two enemies against six PCs is rarely strong enough, whatever their CR.', src: 'notes', when: ['outnum'] },
+        { t: 'More enemies isn\'t slower', d: 'One initiative per type, take their turns in unison, roll a bunch of dice together. 5 bandits take as long as 15.', src: 'notes', when: ['outnum'] },
+        { t: 'One big one, lots of small ones', d: 'Swap the second big enemy for 6-10 minions. They soak attacks, grapple, drag and body-block while the big one does the damage.', who: 'Casters who wanted a clean shot at the boss', ask: 'Kill the minions, or ignore them and go for the boss?', src: 'added', when: ['outnum', 'boss'] },
+        { t: 'Legendary actions at the end of PC turns', d: 'Three extra turns a round, spread around the table. Move, attack, grapple - like the Move boss in the example.', ask: 'Nobody gets a safe turn.', src: 'added', when: ['outnum', 'boss'] },
+        { t: 'Lair actions on initiative 20', d: 'The room itself takes a turn: a collapse, a gust, a wave of darkness.', src: 'added', when: ['outnum', 'boss'] },
+        { t: 'Reinforcements each round', d: 'Two more arrive at the end of round 2, and again in round 3. Tell them it\'s coming.', ask: 'Rush the boss, or hold the door?', src: 'added', when: ['outnum', 'easy'] },
+        { t: 'Bonus actions and reactions', d: 'Give big enemies a bonus-action attack or move, and a reaction (parry, punish the healer, retaliate).', src: 'added', when: ['outnum', 'boss'] },
+        { t: 'Shake off conditions', d: 'Six PCs will stun-lock a lone enemy. Give it Legendary Resistance, or let it end one condition at the end of each of its turns.', src: 'added', when: ['outnum', 'boss', 'stuck'] },
+        { t: 'More HP is not the fix', d: 'Extra hit points make the fight longer, not harder. Add turns instead.', src: 'added', when: ['outnum'] },
+      ] },
     { id: 'example', nav: 'Example', title: 'Example: the boss with Move as a legendary action', story: [
       ['End of the Wizard\'s turn: the boss uses a legendary action to Move to within 5 ft of the Wizard. The Cleric and Fighter both get opportunity attacks.', 'Ahhhhh I fuckin knew it...'],
       ['End of the Cleric\'s turn: another legendary action, a Grapple check on the Wizard. Grappled.', 'God damnit.'],
@@ -10632,6 +10692,7 @@ const AS_GUIDE = {
 };
 /* What's happening at the table: filters the guide and the Combat prompt. */
 const AS_SITS = [
+  ['outnum', '⚖️', 'Just a couple of big enemies'],
   ['flank', '⚔️', 'Our big hitters have someone'],
   ['conc', '🧠', 'Someone\'s concentrating on a big spell'],
   ['squishy', '🎯', 'A caster or support is exposed'],
@@ -10646,14 +10707,14 @@ const AS_SITS = [
   ['brutal', '🥵', 'It\'s getting too brutal'],
 ];
 const AS_WHEN = {
-  dive: ['squishy', 'line', 'easy'], bait: ['line', 'squishy'], 'never-still': ['easy', 'line', 'range'], relocate: ['boss', 'easy'], split: ['clumped', 'easy'],
+  dive: ['squishy', 'line', 'easy'], bait: ['line', 'squishy'], 'never-still': ['easy', 'line', 'range'], relocate: ['boss', 'easy', 'outnum'], split: ['clumped', 'easy'],
   drag: ['healer', 'squishy', 'flank', 'stuck'], shove: ['flank', 'stuck', 'clumped'], block: ['healer', 'squishy', 'boss'],
   lockdown: ['line', 'clumped', 'range'], disable: ['conc', 'line', 'flank'], scatter: ['clumped', 'line'], tax: ['healer', 'conc'], concentration: ['conc'],
   comfortable: ['easy', 'range'], healer: ['healer'], isolate: ['squishy', 'flank'],
   'Ready an action': ['range', 'line'], 'Disengage and dance': ['line', 'flank'], 'Get out of reach': ['line', 'boss'], 'Fall back to something better': ['losing', 'boss'], 'Shut the door': ['clumped', 'easy'], 'Hit and run': ['range', 'easy'],
-  'Help each other': ['flank'], 'Prone, then pile in': ['flank', 'stuck'], 'Gang up': ['flank', 'squishy'], 'Protect the important one': ['boss'], 'Combo spells and muscle': ['stuck', 'flank'],
+  'Help each other': ['flank'], 'Prone, then pile in': ['flank', 'stuck'], 'Gang up': ['flank', 'squishy'], 'Protect the important one': ['boss', 'outnum'], 'Combo spells and muscle': ['stuck', 'flank'],
   'Lots of small hits': ['conc', 'flank'], 'Grapple the concentrator': ['conc', 'stuck'], 'Walk out of their spell': ['conc', 'line'], 'Leave the one who\'s nearly down': ['flank', 'healer'],
-  'Darkness on the archers': ['range'], 'Silence the caster': ['conc', 'squishy'], 'Fog it': ['clumped', 'range'], 'Counter the counter': ['conc'], 'Command a coward': ['line'], 'Dispel their buff': ['conc'], 'Summon blockers': ['healer', 'boss'],
+  'Darkness on the archers': ['range'], 'Silence the caster': ['conc', 'squishy'], 'Fog it': ['clumped', 'range'], 'Counter the counter': ['conc'], 'Command a coward': ['line'], 'Dispel their buff': ['conc'], 'Summon blockers': ['healer', 'boss', 'outnum'],
   'Flee when bloodied': ['losing'], 'Surrender with something to offer': ['losing', 'brutal'], 'Taunt one character': ['easy'], 'Leader falls, chaos follows': ['losing', 'brutal'], 'Grab the loot and run': ['losing', 'easy'], 'Take a hostage': ['losing', 'boss'],
   'Kill the lights': ['range', 'easy'], 'Break the way out': ['losing'], 'Topple things': ['clumped', 'line'], 'Fight over the edge': ['clumped', 'flank'],
 };
@@ -10717,7 +10778,7 @@ const AsGuide = {
     flush();
     if (f && !body) return '';
     const showQuote = sec.quote && !this.st.sit && this.st.src !== 'added';
-    return `<section class="asg-sec" id="asg-${sec.id}"><div class="asg-sh"><span class="asg-n">${n}</span><h3>${esc(sec.title)}</h3>${sec.added ? '<span class="asg-src">Added</span>' : ''}</div>`
+    return `<section class="asg-sec${sec.reminder ? ' asg-remind' : ''}" id="asg-${sec.id}"><div class="asg-sh"><span class="asg-n">${n}</span><h3>${esc(sec.title)}</h3>${sec.added ? '<span class="asg-src">Added</span>' : ''}</div>`
       + (showQuote ? `<blockquote class="asg-q">${sec.quote.map((l) => `<p>${esc(l)}</p>`).join('')}<cite>From your notes</cite></blockquote>` : '')
       + (sec.intro && body ? `<p class="asg-intro">${esc(sec.intro)}</p>` : '') + body + '</section>';
   },
@@ -10725,8 +10786,11 @@ const AsGuide = {
     const { src, sit } = this.st, s = sit && this.sitOf(sit);
     const n = this.allTips().filter((x) => this.hit(x)).length;
     const bar = this.filtering() ? `<div class="asg-fbar"><span><b>${n}</b> tip${n === 1 ? '' : 's'}${s ? ` for <b>${s[1]} ${esc(s[2])}</b>` : ''}${src === 'notes' ? ' from your notes' : src === 'added' ? ' that I added' : ''}${this.q.trim() ? ` matching “${esc(this.q.trim())}”` : ''}</span><button class="ck-pill" data-asg="clear">Show everything</button></div>` : '';
-    const html = AS_GUIDE.sections.map((x, i) => this.secHtml(x, i + 1)).join('');
-    return bar + (html || '<p class="asg-none">Nothing matches. Try another situation, or Show everything.</p>');
+    const secs = AS_GUIDE.sections.map((x, i) => [x, i + 1]);
+    if (sit === 'outnum') secs.sort((a, b) => (b[0].reminder ? 1 : 0) - (a[0].reminder ? 1 : 0));
+    const html = secs.map(([x, n]) => this.secHtml(x, n)).join('');
+    const remind = this.filtering() ? '' : '<button class="asg-remindbar" data-asg="jump" data-k="numbers"><span>⚖️</span><span><b>Your reminder:</b> 2 big enemies v 6 PCs gets thrashed. Count turns, not monsters.</span><span aria-hidden="true">›</span></button>';
+    return bar + remind + (html || '<p class="asg-none">Nothing matches. Try another situation, or Show everything.</p>');
   },
   render() {
     if (!this.on) return;
@@ -10888,6 +10952,10 @@ const Forge = {
     for (const tab of ['lean', 'girthy']) {
       const subs = []; CL_SCHEMA[tab].secs.forEach((s) => walk(s.items, (i) => { if (i.t === 'sub') subs.push(i); }));
       const tac = subs.find((x) => /Intelligent enemy tactics/i.test(x.title)), eng = subs.find((x) => /Engagement Layer/i.test(x.title));
+      if (tac && !tac.items.some((x) => x.id === tab + '-foe-turns')) tac.items.unshift(
+        { t: 'num', id: tab + '-party-size', label: 'Party size', tip: 'How many PCs. Uses your saved party from Combat if you leave it empty.' },
+        { t: 'num', id: tab + '-foe-turns', label: 'Enemy turns per round', tip: 'Each enemy creature, +1 for each legendary monster, +1 for lair actions. Aim for about as many as the party has PCs.' },
+        { t: 'numcheck', id: tab + '-numcheck' });
       if (tac && !tac.items.some((x) => x.id === tab + '-asshole')) tac.items.push(
         { t: 'moves', id: tab + '-asshole-moves', label: 'Asshole moves', tip: 'Your job is to make people make decisions. Stop playing monsters optimally - pick the moves that make someone NOT do the thing they planned.' },
         { t: 'area', id: tab + '-asshole', label: 'Make it yours', ph: 'Who gets targeted in this fight, and what will it make them do instead?' });
@@ -11066,7 +11134,16 @@ const Forge = {
   },
 
   /* ----- dice ----- */
+  partySize() { const m = this.st.mode; return this.val(`${m}-party-size`) ?? (Roller.st.party.length || undefined); },
+  numcheckHtml() {
+    const m = this.st.mode, pcs = this.partySize(), turns = this.val(`${m}-foe-turns`);
+    const v = Outnumbered.verdict(pcs, turns);
+    if (!v) return `<div class="ck-nums"><span>⚖️</span><span><b>Your habit check</b> - two big enemies against six PCs gets thrashed. Fill in party size and enemy turns and I'll check the numbers.</span></div>`;
+    return `<div class="ck-nums ${v.lv}"><span>${v.lv === 'ok' ? '✓' : '⚖️'}</span><span><b>${v.lv === 'ok' ? 'Numbers hold up' : v.lv === 'bad' ? 'Outnumbered' : 'A bit thin'}</b> - ${esc(v.msg)}${v.lv !== 'ok' ? `<br><span class="hint">Fix: ${Outnumbered.fixes.map(esc).join(' · ')}</span> <button type="button" class="linkish" data-ck="numsguide">More fixes</button>` : ''}</span></div>`;
+  },
   numRange(id) {
+    if (/-party-size$/.test(id)) return [3, 7];
+    if (/-foe-turns$/.test(id)) { const p = this.partySize() || 5; return [p, p + 3]; }
     const L = this.st.mode === 'lean';
     if (/rounds/.test(id)) return L ? [3, 5] : [5, 8];
     if (/flip-telegraph/.test(id)) return [1, 2];
@@ -11113,6 +11190,7 @@ const Forge = {
     this.walk(list, (i) => {
       if (i.t === 'group' && this.kindOf(i) !== 'pick') return;
       if (!['text', 'area', 'num', 'select', 'radio', 'group', 'moves'].includes(i.t)) return;
+      if (/-party-size$/.test(i.id || '')) return;
       if (this.isHidden(i)) return;
       if (this.isEmpty(i)) { this.roll(i); n++; }
     });
@@ -11232,7 +11310,7 @@ const Forge = {
   QUICK: {
     lean: [
       { icon: '🎯', title: 'Stakes', sub: 'What they must do - and the thing pulling them the other way.', keys: ['lean-problem', 'lean-secondary-objective'] },
-      { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['lean-enemy1-name', 'grp:lean-role-bruiser', 'lean-asshole-moves', 'lean-asshole'] },
+      { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['lean-enemy1-name', 'grp:lean-role-bruiser', 'lean-party-size', 'lean-foe-turns', 'lean-numcheck', 'lean-asshole-moves', 'lean-asshole'] },
       { icon: '🧭', title: 'Pressure', sub: 'Standing still and repeating the best attack should lose.', keys: ['grp:lean-pos1', 'lean-timer'] },
       { icon: '⚖️', title: 'Painful choice', sub: 'Two good things, only time for one.', keys: ['grp:lean-choice1', 'lean-choice'] },
       { icon: '🔄', title: 'Change-up', sub: 'From round 2-3, something gets worse.', keys: ['grp:lean-esc1', 'lean-escalation'] },
@@ -11240,7 +11318,7 @@ const Forge = {
     ],
     girthy: [
       { icon: '🎯', title: 'Stakes', sub: 'What they must do - and the thing pulling them the other way.', keys: ['girthy-problem-primary', 'girthy-problem-secondary'] },
-      { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['girthy-boss', 'grp:girthy-role-bruiser', 'girthy-asshole-moves', 'girthy-asshole'] },
+      { icon: '😈', title: 'Assholery', sub: 'Stop playing monsters optimally. Make someone abandon their plan.', keys: ['girthy-boss', 'grp:girthy-role-bruiser', 'girthy-party-size', 'girthy-foe-turns', 'girthy-numcheck', 'girthy-asshole-moves', 'girthy-asshole'] },
       { icon: '🧭', title: 'Pressure', sub: 'Everyone should have to move every round or two.', keys: ['grp:girthy-pos1', 'girthy-clock-type'] },
       { icon: '⚖️', title: 'Painful choice', sub: 'A dilemma that comes back every round.', keys: ['grp:girthy-template1', 'girthy-choice-primary'] },
       { icon: '🔄', title: 'Change-up', sub: 'The Act II flip - telegraphed, then everything changes.', keys: ['girthy-flip-timing', 'grp:girthy-flip-map', 'girthy-flip-changes'] },
@@ -11389,7 +11467,8 @@ const Forge = {
         ${ideas.length ? `<div class="ck-ideas">${nHot ? '<span class="ck-ihead">From your picks</span>' : ''}${ideas.map((o, k) => `${nHot && k === nHot ? '<span class="ck-ihead">More ideas</span>' : ''}<button type="button" class="ck-idea${o.x === v ? ' on' : ''}${o.hot ? ' hot' : ''}" data-ck="idea" data-id="${i.id}" data-x="${esc(o.x)}">${esc(o.x)}</button>`).join('')}</div>` : ''}</div>`;
     }
     if (i.t === 'moves') return this.movesHtml(i);
-    if (i.t === 'num') return `<div class="ck-f ck-numf${v !== undefined ? ' filled' : ''}">${head(i.label, i.tip, i.id, true)}<div class="ck-step"><button type="button" data-ck="step" data-id="${i.id}" data-d="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" data-ck="num" data-id="${i.id}" value="${esc(v ?? '')}" placeholder="${this.numRange(i.id).join('-')}"><button type="button" data-ck="step" data-id="${i.id}" data-d="1" aria-label="More">+</button></div></div>`;
+    if (i.t === 'numcheck') return this.numcheckHtml();
+    if (i.t === 'num') return `<div class="ck-f ck-numf${v !== undefined ? ' filled' : ''}">${head(i.label, i.tip, i.id, !/-party-size$/.test(i.id))}<div class="ck-step"><button type="button" data-ck="step" data-id="${i.id}" data-d="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" data-ck="num" data-id="${i.id}" value="${esc(v ?? '')}" placeholder="${/-party-size$/.test(i.id) && Roller.st.party.length ? Roller.st.party.length : this.numRange(i.id).join('-')}"><button type="button" data-ck="step" data-id="${i.id}" data-d="1" aria-label="More">+</button></div></div>`;
     if (i.t === 'select') {
       const groups = []; i.opts.forEach((o) => { let g = groups.find((x) => x.name === o.group); if (!g) groups.push(g = { name: o.group, opts: [] }); g.opts.push(o); });
       const h = /overlay\d?-type$/.test(i.id) && v && CL_OVERLAY[v];
@@ -11534,6 +11613,7 @@ const Forge = {
       if (a === 'view') { if (this.st.view !== b.dataset.v) { this.st.view = b.dataset.v; this.save(); this.render(); el.scrollTop = 0; } return; }
       if (a === 'sheet') return this.openSheet();
       if (a === 'guide') return AsGuide.open();
+      if (a === 'numsguide') { AsGuide.st.sit = 'outnum'; AsGuide.save(); return AsGuide.open(); }
       if (a === 'qopen') {
         this.st.qopen = this.st.qopen || {}; this.st.qopen[this.st.mode] = +b.dataset.q; this.save(); this.render();
         const card = $('#detail .ck-qcard'), top = card && card.getBoundingClientRect().top - el.getBoundingClientRect().top, bar = ($('#detail .ck-top') || {}).offsetHeight || 0;

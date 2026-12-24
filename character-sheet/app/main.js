@@ -4228,6 +4228,13 @@ const spacingLabel = (v) => v <= 0.5 ? 'Tight' : v < 1 ? 'Compact' : v === 1 ? '
 const spacingRow = (ax) => { const v = spacing(ax), rows = ax === 'sp'; return `<div class="sp-ctl"><span class="sp-t" title="${rows ? 'Up and down: row height and the gaps between rows' : 'Side to side: the gaps between columns and the padding at the sides'}">${rows ? '⇕ Rows' : '⇔ Columns'}</span><button type="button" data-ap="${ax}-" aria-label="${rows ? 'Rows' : 'Columns'} tighter">−</button><input type="range" class="sp-range" data-ax="${ax}" min="0.25" max="2.5" step="0.25" value="${v}" aria-label="${rows ? 'Spacing between rows' : 'Spacing between columns'}"><button type="button" data-ap="${ax}+" aria-label="${rows ? 'Rows' : 'Columns'} roomier">+</button><span class="sp-v" data-ax="${ax}">${spacingLabel(v)}</span></div>`; };
 const spacingHtml = () => `<div class="sp-two">${spacingRow('sp')}${spacingRow('sh')}</div>`;
 function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) => { x.value = spacing(x.dataset.ax); }); document.querySelectorAll('.sp-v').forEach((x) => { x.textContent = spacingLabel(spacing(x.dataset.ax)); }); }
+/** Reset look: sizes, spacing, colours, icons and layout as they came (theme, rolling and pop-up choices kept). */
+async function lookReset() {
+  const ok = await ask('Reset look?', '<p>Text sizes, spacing, battle box colours and position, bottom button size and icons, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: 'Cancel', value: null }, { label: 'Reset look', value: 'go', kind: 'primary' }]);
+  if (ok !== 'go') return;
+  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'dockColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
+  location.reload();
+}
 async function deletePickDialog() {
   const v = await ask('Delete a character', `<p>Pick the character to delete. You'll be asked again before anything goes.</p><div class="choice">${state.chars.map((c) => `<button type="button" data-del="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>`, [{ label: 'Cancel', value: null }],
     { onBody: (ev, finish) => { const d = ev.target.closest('[data-del]'); if (d) finish(d.dataset.del); } });
@@ -4312,31 +4319,38 @@ async function openMenu(startAt = null) {
   const byM = (m) => S.flatMap((x) => x.items).find((x) => x.m === m);
   const quick = ['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean);
   const row = (x) => `<button type="button" class="mn-it${x.danger ? ' danger-t' : ''}" data-m="${x.m}" ${x.dis ? 'disabled' : ''}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ''}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`;
-  const lookHtml = `${spacingHtml()}<div class="cat">Font size</div>
+  // Layout and look, in groups you open one at a time (the last ones open are remembered), and Reset look at the end.
+  const lkOpen = lsGet('lookOpen', { text: true });
+  const lk = (k, icon, title, sub, body) => `<details class="lk-g" data-lk="${k}" ${lkOpen[k] ? 'open' : ''}><summary><span class="lk-ic">${ico(icon)}</span><span class="lk-t"><b>${title}</b><small>${sub}</small></span></summary><div class="lk-b">${body}</div></details>`;
+  const sub = (t) => `<div class="lk-sub">${t}</div>`;
+  const lookHtml = `<div class="lk-groups">
+    ${lk('text', 'fa:text-height', 'Text and spacing', 'Overall size, size by area, room between rows', `${sub('Overall text size')}
     <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
-    <div class="cat">Appearance</div>
-    <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>
-
-    <div class="cat">Rolling</div>
-    <label class="tk-opt" id="apTapRoll"><input type="checkbox" data-taproll ${tapRoll() ? 'checked' : ''}><span><b>Tap a number to roll it</b><small class="muted">To hit, damage, saves, skills and checks. Off: they're just numbers, with no highlight, for rolling real dice.</small></span></label>
-    <div class="cat">Pop-up messages</div>
-    <div id="apToasts">${TOAST_KINDS.map(([k, l, h]) => `<label class="tk-opt"><input type="checkbox" data-toastk="${k}" ${toastWant()[k] ? 'checked' : ''}><span><b>${l}</b><small class="muted">${h}</small></span></label>`).join('')}</div>
-    <div class="cat">Battle box colours</div>
-    <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => { const v = lsGet('dockColours', {})[k] || d; return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v === d ? 'hidden' : ''} title="Back to its own colour">Reset</button></label>`; }).join('')}</div>
-    <div class="cat">Battle box when a side panel opens</div>
-    <div class="seg ap-seg" id="apNudge">${[['1', 'Move it aside'], ['0', 'Leave it where it is']].map(([k, l]) => `<button type="button" data-docknudge="${k}" aria-pressed="${lsGet('dockNudge', true) === (k === '1')}">${l}</button>`).join('')}</div>
-    <div class="cat">Text size by area</div>
+    ${sub('Text size by area')}
     <p class="small muted" style="margin:0 0 6px">On top of the overall size above. Tap the size you like for each.</p>
     <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span></button>`).join('')}</span></div>`; }).join('')}</div>
-    <div class="cat">Buttons at the bottom</div>
+    ${sub('Spacing')}${spacingHtml()}`)}
+    ${lk('colour', 'fa:palette', 'Theme and colours', 'Dark or light, contrast, battle box colours', `${sub('Theme')}
+    <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>
+    ${sub('Battle box colours')}
+    <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => { const v = lsGet('dockColours', {})[k] || d; return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v === d ? 'hidden' : ''} title="Back to its own colour">Reset</button></label>`; }).join('')}</div>`)}
+    ${lk('panels', 'fa:table-columns', 'Panels and boxes', 'How details open, the boxes at the top', `${sub('Details open as')}
+    <div class="seg ap-seg" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => `<button type="button" data-ap="detail:${k}" aria-pressed="${detailMode() === k}">${l}</button>`).join('')}</div>
+    ${sub('Boxes at the top of side panels')}
+    <div class="ovs-pick" id="apBoxes">${[['cards', 'Boxed'], ['plain', 'Plain grid']].map(([k, l]) => `<button type="button" class="ovs-opt" data-ovstyle="${k}" aria-pressed="${lsGet('ovStyle', 'cards') === k}"><span class="ovs-mock ${k}" aria-hidden="true">${[['Casting', 'Action'], ['Range', '120 ft'], ['Duration', 'Instant'], ['Save', 'DC 18']].map(([a, b]) => `<span class="ovs-c"><i>${a}</i><b>${b}</b></span>`).join('')}</span><span class="ovs-l">${l}</span></button>`).join('')}</div>`)}
+    ${lk('battle', 'fa:khanda', 'Battle box', 'When a side panel opens', `${sub('When a side panel opens')}
+    <div class="seg ap-seg" id="apNudge">${[['1', 'Move it aside'], ['0', 'Leave it where it is']].map(([k, l]) => `<button type="button" data-docknudge="${k}" aria-pressed="${lsGet('dockNudge', true) === (k === '1')}">${l}</button>`).join('')}</div>`)}
+    ${lk('bottom', 'fa:table-cells-large', 'Bottom buttons', 'Size and icons', `${sub('Size')}
     <div class="seg ap-seg" id="apTabs">${[['normal', 'Normal'], ['small', 'Smaller'], ['icons', 'Icons only']].map(([k, l]) => `<button type="button" data-tabsize="${k}" aria-pressed="${lsGet('tabSize', 'normal') === k}">${l}</button>`).join('')}</div>
     <p class="small muted" style="margin:8px 0 4px">Tap a button to choose its icon:</p>
     <div class="ti-pv" id="apTabIcons">${[...TABS.map(([k, l]) => [k, l]), ['party', 'Party']].map(([k, l]) => `<button type="button" class="ti-b" data-tabicon="${k}"><span class="ti-i">${ico(tabIcon(k) || 'fa:circle')}</span><i>${esc(l)}</i></button>`).join('')}</div>
-    <div id="apTabGal"></div>
-    <div class="cat">Boxes at the top of side panels</div>
-    <div class="ovs-pick" id="apBoxes">${[['cards', 'Boxed'], ['plain', 'Plain grid']].map(([k, l]) => `<button type="button" class="ovs-opt" data-ovstyle="${k}" aria-pressed="${lsGet('ovStyle', 'cards') === k}"><span class="ovs-mock ${k}" aria-hidden="true">${[['Casting', 'Action'], ['Range', '120 ft'], ['Duration', 'Instant'], ['Save', 'DC 18']].map(([a, b]) => `<span class="ovs-c"><i>${a}</i><b>${b}</b></span>`).join('')}</span><span class="ovs-l">${l}</span></button>`).join('')}</div>
-    <div class="cat">Details open as</div>
-    <div class="seg ap-seg" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => `<button type="button" data-ap="detail:${k}" aria-pressed="${detailMode() === k}">${l}</button>`).join('')}</div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`;
+    <div id="apTabGal"></div>`)}
+    ${lk('roll', 'fa:dice-d20', 'Rolling and messages', 'Tap to roll, which pop-ups show', `${sub('Rolling')}
+    <label class="tk-opt" id="apTapRoll"><input type="checkbox" data-taproll ${tapRoll() ? 'checked' : ''}><span><b>Tap a number to roll it</b><small class="muted">To hit, damage, saves, skills and checks. Off: they're just numbers, with no highlight, for rolling real dice.</small></span></label>
+    ${sub('Pop-up messages')}
+    <div id="apToasts">${TOAST_KINDS.map(([k, l, h]) => `<label class="tk-opt"><input type="checkbox" data-toastk="${k}" ${toastWant()[k] ? 'checked' : ''}><span><b>${l}</b><small class="muted">${h}</small></span></label>`).join('')}</div>`)}
+    <div class="lk-reset"><button type="button" class="sm" data-lookreset>${ico('fa:rotate-left')} Reset look</button><small class="muted">Sizes, spacing, colours, icons and layout back to how they came. Keeps your theme, rolling and pop-up choices.</small></div>
+    </div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`;
   let at = startAt, q = '';
   const draw = (body) => {
     const code = C ? `<div class="mn-who">${C.portrait ? `<img src="${esc(C.portrait)}" alt="">` : `<span class="mn-av">${ico('fa:user')}</span>`}<span><b>${esc(C.name)}</b><small>Character code <b class="num">${codeOf(C.id)}</b> · for your DM</small></span></div>` : '';
@@ -4357,6 +4371,7 @@ async function openMenu(startAt = null) {
     onOpen: (body) => {
       body.classList.add('mn-body'); draw(body);
       body.querySelector('.mn-q').addEventListener('input', (e) => { q = e.target.value.trim(); draw(body); });
+      body.addEventListener('toggle', (e) => { const g = e.target.closest?.('.lk-g'); if (g) lsSet('lookOpen', { ...lsGet('lookOpen', { text: true }), [g.dataset.lk]: g.open }); }, true);
       // A battle box colour, as you pick it.
       body.addEventListener('input', (e) => { const k = e.target.dataset?.dockcol; if (!k) return; lsSet('dockColours', { ...lsGet('dockColours', {}), [k]: e.target.value }); applyDockColours(); const r = e.target.parentElement.querySelector('[data-dockcolreset]'); if (r) r.hidden = false; });
     },
@@ -4368,6 +4383,8 @@ async function openMenu(startAt = null) {
       if (tr && tr.tagName === 'INPUT') { lsSet('tapRoll', tr.checked); render(); return; }
       const tk = ev.target.closest('[data-toastk]');
       if (tk && tk.tagName === 'INPUT') { lsSet('toastKinds', { ...toastWant(), [tk.dataset.toastk]: tk.checked }); return; }
+      const lr = ev.target.closest('[data-lookreset]');
+      if (lr) { finish(null); lookReset(); return; }
       const az = ev.target.closest('[data-areasize]');
       if (az) { const [k, v] = az.dataset.areasize.split(':'); const m = lsGet('areaSize', {}); if (+v === 100) delete m[k]; else m[k] = +v; lsSet('areaSize', m); az.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === az))); applyAreaSizes(); return; }
       const tib = ev.target.closest('[data-tabicon]');

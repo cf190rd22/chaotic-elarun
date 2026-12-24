@@ -615,8 +615,8 @@ function oaHtml(t, pinOf, pinHtml) {
     ${grp('vs', 'When one is made at me', 'what I can do', '', false, '', '')}
 </div>`;
 }
-function battleDockHtml() {
-  const c = CL(), p = c.play || {}, t = p.turn || {}, min = lsGet('dockMin', false);
+function battleDockHtml({ full = false } = {}) {
+  const c = CL(), p = c.play || {}, t = p.turn || {}, min = !full && lsGet('dockMin', false);
   const ticks = DOCK_TICKS.map(([k, l, full]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full}" title="${full}: tap when used this turn">${t[k] ? '✓ ' : ''}${l}</button>`).join('');
   const start = RM.remindersAt(c, LB(), 'turn'), end = RM.remindersAt(c, LB(), 'turnEnd'), all = RM.remindersAt(c, LB(), 'always');
   const conds = (p.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)).filter((n) => !['Prone', 'Grappled'].includes(n));
@@ -635,8 +635,9 @@ function battleDockHtml() {
   const pins = (c.battlePins || []).map(pinOf).filter(Boolean);
   // Opportunity attacks: shown unless you turned them off (+ Connect).
   const oaOn = c.battleOA !== false;
-  const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move · double-tap to put it back">⠿</button><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="Opportunity attack made (uses your Reaction)">${t.oaMade ? '✓ ' : ''}OA</button>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
+  const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move · double-tap to put it back">⠿</button><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity attacks: using one, or one made at you">${t.oaMade ? '✓ ' : ''}OA</button>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
+    ${min ? '' : `<button type="button" class="sm dk-fall" data-act="dkFoldAll" title="Fold or unfold every section" aria-label="Fold or unfold every section">${Object.values(lsGet('dockFold', {})).some(Boolean) ? '⊞' : '⊟'}</button>`}
     <button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
   if (min) return head;
   // Weapon masteries: which weapon does what, tap a badge for the rule.
@@ -665,7 +666,7 @@ function battleDockHtml() {
   const rems = `${all.length ? `<div class="dk-sec dk-rems"><div class="dk-l">All through the battle</div>${list(all)}</div>` : ''}
     ${start.length ? `<div class="dk-sec dk-rems"><div class="dk-l">At the start of each of my turns</div>${list(start)}</div>` : ''}
     ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ''}`;
-  return `${head}<div class="dk-card dk-turn"><div class="dk-l dk-title">${ico('fa:hourglass-half')}<span>This turn</span></div><div class="dk-ticks">${ticks}</div></div>
+  return `${head}<div class="dk-ticks dk-ticks-top">${ticks}</div>
     <div class="dk-card dk-remblk"><div class="dk-l dk-title">${ico('fa:bell')}<span>Reminders</span></div>${remBox}${rems}</div>
     ${pinRow}
     ${oaOn ? oaHtml(t, (k) => { const r = pinOf(k); return r && { ...r, pinKey: `oa:${k}` }; }, pinHtml) : ''}
@@ -718,7 +719,11 @@ function placeDock(el = $('#battleDock')) {
   if (!el) return;
   const pos = lsGet('dockPos', null);
   // A side panel open on the right: nudged into the space left of it, so both can be read; back when it closes.
-  const det = $('#detail'), dw = lsGet('dockNudge', true) && document.body.classList.contains('detail-open') && det && !det.hidden ? det.offsetWidth : 0;
+  // From what's about to show, not only what shows now: the battle box is drawn before the panel, so going by the
+  // panel alone made it jump to the middle and back.
+  const det = $('#detail'), open = !!state.side && !(sideOn() && $('#sideSlot'));
+  if (det && !det.hidden && det.offsetWidth) placeDock.lastW = det.offsetWidth;
+  const dw = lsGet('dockNudge', true) && open && det ? (det.hidden ? 0 : det.offsetWidth) || placeDock.lastW || Math.min(420, innerWidth) : 0;
   const nudge = dw && dw < innerWidth * 0.75 ? innerWidth - dw : 0;
   el.style.maxWidth = nudge ? `${nudge - 12}px` : '';
   el.classList.toggle('nudged', !!nudge);
@@ -767,6 +772,21 @@ function setupDockDrag() {
   new MutationObserver(() => placeDock()).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   const det = $('#detail'); if (det && window.ResizeObserver) new ResizeObserver(() => placeDock()).observe(det);
 }
+const DOCK_SECS = [['dk-remblk', 'rem'], ['dk-pins', 'pins'], ['dk-oa', 'oa'], ['dk-modes', 'modes'], ['dk-mst', 'mst'], ['dk-sbs', 'sbs']];
+/** The small bar's OA: the opportunity attack part in a pop-up (using one, and what you can do when one is made at you). */
+async function oaPopup() {
+  const tmp = document.createElement('div'); tmp.innerHTML = battleDockHtml({ full: true });
+  const oa = tmp.querySelector('.dk-oa'); if (!oa) return;
+  oa.querySelector('.dk-title')?.remove();
+  let pick = null;
+  await ask('Opportunity attacks', `<div class="battle-dock oa-pop">${oa.outerHTML}</div>`, [{ label: 'Close', value: null }], {
+    onBody: (ev, finish) => { const b = ev.target.closest('[data-act]'); if (!b) return; pick = { ...b.dataset }; finish(null); },
+  });
+  if (!pick) return;
+  const btn = document.createElement('button'); btn.hidden = true;
+  for (const [a, v] of Object.entries(pick)) btn.dataset[a] = v;
+  document.body.appendChild(btn); btn.click(); btn.remove();
+}
 function renderDock() {
   let el = $('#battleDock');
   const on = !!(state.char && state.lib && inBattle());
@@ -777,6 +797,14 @@ function renderDock() {
     if (window.ResizeObserver) new ResizeObserver(() => placeDock(el)).observe(el); }
   el.classList.toggle('min', !!lsGet('dockMin', false));
   el.innerHTML = battleDockHtml();
+  const fo = lsGet('dockFold', {});
+  el.querySelectorAll('.dk-card').forEach((card) => {
+    const k = DOCK_SECS.find(([cls]) => card.classList.contains(cls))?.[1]; if (!k) return;
+    const t = card.querySelector('.dk-title'); if (!t) return;
+    t.dataset.act = 'dkFold'; t.dataset.k = k; t.setAttribute('role', 'button'); t.tabIndex = 0; t.setAttribute('aria-expanded', String(!fo[k]));
+    card.classList.toggle('folded', !!fo[k]);
+  });
+  const fa = el.querySelector('.dk-fall'); if (fa) { const open = !!el.querySelector('.dk-card:not(.folded)'); fa.textContent = open ? '⊟' : '⊞'; fa.title = open ? 'Fold every section' : 'Unfold every section'; }
   placeDock(el);
 }
 /* ----- Back to top: a ↑ at the bottom-left of whichever block you scrolled (the page on a phone, a column on a
@@ -3541,6 +3569,9 @@ async function onClick(ev) {
     }
     case 'dkRemAdd': return dockReminderAdd();
     case 'oaVs': return setTurn({ oaVs: CL().play?.turn?.oaVs ? 0 : 1 });
+    case 'oaPop': return oaPopup();
+    case 'dkFold': { const fo = lsGet('dockFold', {}); fo[el.dataset.k] = !fo[el.dataset.k]; lsSet('dockFold', fo); return renderDock(); }
+    case 'dkFoldAll': { const open = !!document.querySelector('#battleDock .dk-card:not(.folded)'); lsSet('dockFold', open ? Object.fromEntries(DOCK_SECS.map(([, k]) => [k, true])) : {}); return renderDock(); }
     case 'turnTick': { const k = el.dataset.k; return setTurn({ [k]: !CL().play?.turn?.[k] }); }
     case 'dockMin': lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
     case 'dockTurn': return nextTurn();

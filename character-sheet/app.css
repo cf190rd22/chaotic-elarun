@@ -1582,7 +1582,7 @@ details.opt-chosen { border-color: var(--accent) !important; }
 .dk-row{display:flex;gap:4px;align-items:center;width:100%}
 .dk-save{flex:1;text-align:left;font-size:13px;padding:4px 8px;border-radius:8px;border:1px solid var(--accent-border,#4a6ad0);background:var(--accent-dim,rgba(80,110,220,.12));color:inherit}
 .dk-add{flex:1;text-align:left;font-size:12px;padding:3px 8px;border-radius:8px;border:1px dashed var(--border);background:none;color:var(--muted)}
-body.in-battle .undo-btn{bottom:auto;top:calc(64px + env(safe-area-inset-top))}
+
 body.in-battle #toasts{bottom:auto;top:calc(110px + env(safe-area-inset-top))}
 body.in-battle #main{padding-bottom:120px}
 /* A spell's area: symbol and size after its range; Cast in the spell's side panel. */
@@ -2309,7 +2309,6 @@ body.ov-plain .ov-chips + .ov-chips { border-top: 0; padding-top: 0; }
 body.ov-plain .ov-card .ov-roll { padding: 0; min-height: 0; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 /* v99: Undo never over the numbers row: bottom right just above the tab bar, or just above the battle box in a battle;
    the toasts stack above it. */
-body.in-battle .undo-btn { top: auto; bottom: calc(62px + var(--dock-h, 60px) + 8px + env(safe-area-inset-bottom)); }
 body:not(.in-battle):has(#tabs:not(:empty)) #toasts { bottom: calc(var(--tabs-h, 58px) + 56px + env(safe-area-inset-bottom)); }
 body.in-battle #toasts { bottom: calc(62px + var(--dock-h, 60px) + 56px + env(safe-area-inset-bottom)); }
 
@@ -2490,5 +2489,28 @@ body[data-dock-zone="bottom"]::before { bottom: calc(var(--tabs-h, 50px) + 8px);
 .battle-dock .dk-oa .oa-g:first-of-type { border-top: 0; padding-top: 0; }
 .battle-dock .dk-modes, .battle-dock .dk-mst, .battle-dock .dk-sbs { display: block; }
 .battle-dock .dk-modes .dk-mode, .battle-dock .dk-sbs .cchip, .battle-dock .dk-mst .dk-mw { margin: 0 4px 4px 0; }
-.battle-dock.nudged { transition: left .18s ease; }
 .oa-h .oa-b { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--text); font-weight: 600; }
+
+/* v106: Undo stays where it always is (above the battle box, not moved up the page). */
+body.in-battle .undo-btn { z-index: 61; }
+/* A / BA / R / Move under the top row, no heading. */
+.battle-dock .dk-ticks-top { margin: 6px 0 2px; }
+/* Sections fold on their title (▾ / ▸); ⊟ / ⊞ in the top row folds or unfolds them all. */
+.battle-dock .dk-card > .dk-title { cursor: pointer; user-select: none; }
+.battle-dock .dk-card > .dk-title::after { content: '▾'; margin-left: auto; font-size: 12px; color: var(--muted); }
+.battle-dock .dk-card > .dk-title.dk-lrow::after { margin-left: 6px; }
+.battle-dock .dk-card.folded > .dk-title::after { content: '▸'; }
+.battle-dock .dk-card.folded > :not(.dk-title) { display: none !important; }
+.battle-dock .dk-card.folded { padding-bottom: 7px; }
+.battle-dock .dk-card.folded > .dk-title { margin-bottom: 0; }
+.dk-fall { min-width: 32px; }
+/* Options inside a section sit indented under its title. */
+.battle-dock .dk-card > :not(.dk-title) { margin-left: 10px; }
+.battle-dock .dk-card .pg-h { margin-left: 0; }
+.battle-dock .dk-card .dk-pin { margin-left: 8px; }
+.battle-dock .oa-g .dk-pin, .battle-dock .oa-g .dk-note, .battle-dock .oa-g .oa-hint { margin-left: 12px; }
+/* The OA pop-up from the small bar: the same layout, not a floating box. */
+.battle-dock.oa-pop { position: static; transform: none; width: auto; max-height: none; box-shadow: none; border: 0; padding: 0; background: none; }
+.battle-dock.oa-pop .dk-card { border: 0; background: none; padding: 0; margin: 0; }
+.battle-dock.oa-pop .dk-card > :not(.dk-title) { margin-left: 0; }
+.battle-dock .dk-card.folded { padding-top: 5px; padding-bottom: 5px; margin-top: 5px; }

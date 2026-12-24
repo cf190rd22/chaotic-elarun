@@ -55,7 +55,13 @@ const paras = (t) => String(t || '').split(/\n+/).filter((x) => x.trim()).map((x
 
 /** A book's short label (PHB, DMG…) as the DM database shows it, with the full name on hover. */
 const srcTag = (src) => src ? `<span class="srctag" title="${esc(src)}">${esc(shortSource(src))}</span>` : '';
+/** Which pop-up messages to show (Menu → Layout and look): alerts (reminders, saves to make, warnings, anything you
+ *  need to act on), roll results, and confirmations ("Saved", "Shows in the battle box"). Confirmations are off at first. */
+const TOAST_KINDS = [['alert', 'Alerts', 'Reminders, saves to make, warnings and anything you need to act on'], ['roll', 'Roll results', 'The total of a roll you tapped'], ['info', 'Confirmations', 'Saved, added, switched on, in the battle box…']];
+const toastWant = () => ({ alert: true, roll: true, info: false, ...(lsGet('toastKinds', null) || {}) });
+const toastKind = (kind, msg, html) => (/\b(warn|bad|rem|alert)\b/.test(kind) || (html && /<button/.test(msg)) ? 'alert' : /\broll\b/.test(kind) ? 'roll' : 'info');
 function toast(msg, kind = '', ms = 3500, html = false) {
+  if (!toastWant()[toastKind(kind, msg, html)]) return;
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
   if (html) el.innerHTML = msg; else el.textContent = msg;
@@ -67,6 +73,13 @@ function toast(msg, kind = '', ms = 3500, html = false) {
   setTimeout(() => el.remove(), ms);
 }
 
+/** A message inside the open dialog, by its buttons (a toast would sit behind the dialog, unseen). */
+function dlgWarn(msg) {
+  const body = $('#dlgBody'); if (!body) return toast(msg, 'warn', 5000);
+  let w = $('#dlgWarn'); if (!w) { w = document.createElement('p'); w.id = 'dlgWarn'; w.className = 'dlg-warn'; w.setAttribute('role', 'alert'); body.appendChild(w); }
+  w.textContent = msg; w.classList.remove('pulse'); void w.offsetWidth; w.classList.add('pulse');
+  const empty = body.querySelector('input[type="number"]:placeholder-shown, input[data-mv]'); if (empty && empty.value === '') empty.focus();
+}
 /** A dialog. buttons: [{ label, value, kind }]. onBody(event, close) handles taps inside the body. Resolves with the chosen value (null if dismissed). */
 /* Any chooser with a long list (subclasses, classes, options, languages, tools…) gets a search box at the
    top, unless it has its own. It filters by the visible name of each choice. */
@@ -93,6 +106,8 @@ function addDialogSearch(body) {
 function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary' }], { onBody, onOpen, check } = {}) {
   const dlg = $('#dlg');
   $('#dlgTitle').textContent = title;
+  // Opened from the menu: a way back to where you were in it.
+  const back = title !== 'Menu' ? state.menuBack : null; state.menuBack = null;
   const body = $('#dlgBody'), fresh = body.cloneNode(false);
   body.replaceWith(fresh);
   fresh.className = 'dlg-body';
@@ -110,9 +125,10 @@ function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary'
       if (b.kind) el.className = b.kind;
       if (b.disabled) el.disabled = true;
       // check(value): a message keeps the dialog open (nothing typed is lost); nothing means close.
-      el.onclick = () => { const why = check && b.value ? check(b.value) : ''; if (why) return toast(why, 'warn', 5000); finish(b.value); };
+      el.onclick = () => { const why = check && b.value ? check(b.value) : ''; if (why) { dlgWarn(why); return; } finish(b.value); };
       box.appendChild(el);
     });
+    if (back != null) { const bb = document.createElement('button'); bb.type = 'button'; bb.className = 'dlg-back'; bb.innerHTML = `${ico('fa:chevron-left')} Menu`; bb.title = 'Back to the menu'; bb.onclick = (e) => { e.preventDefault(); finish(null); setTimeout(() => openMenu(back || null), 60); }; $('#dlgTitle').prepend(bb); }
     if (onBody) fresh.addEventListener('click', (ev) => onBody(ev, finish));
     // The close event of a previous dialog arrives after this one has opened: ignore it while open.
     dlg.onclose = () => { if (!dlg.open) finish(null); };
@@ -191,7 +207,7 @@ function showUndo() {
 }
 async function undoLast() {
   const prev = (state.undo || []).pop();
-  if (!prev || !state.char || prev.id !== state.char.id) { toast('Nothing to undo'); const b = $('#undoBtn'); if (b) b.hidden = true; return; }
+  if (!prev || !state.char || prev.id !== state.char.id) { toast('Nothing to undo', 'warn'); const b = $('#undoBtn'); if (b) b.hidden = true; return; }
   state.undoing = true;
   try { await apply({ character: { ...prev, savedAt: state.char.savedAt }, events: [] }); } finally { state.undoing = false; }
   addLog('use', 'Undid the last change');
@@ -206,14 +222,14 @@ async function handleEvents(events) {
     else if (e.type === 'concentrationEnded') toast(`Concentration on ${e.spell} ended (${e.reason})`, 'warn', 5000);
     else if (e.type === 'down') { const rs = RM.remindersAt(state.char, LB(), 'down'); if (rs.length) remindNow('Down to 0 HP', rs, 15000); toast('Down to 0 HP: death saves at the start of your turns', 'bad', 6000); }
     else if (e.type === 'deathSave') toast(e.result === 'pass' ? 'Death save: success' : `Death save: ${e.count} failure${e.count > 1 ? 's' : ''}`, e.result === 'pass' ? '' : 'bad');
-    else if (e.type === 'stable') toast('Three successes: stable at 0 HP', '', 5000);
-    else if (e.type === 'revived') toast(e.reason === 'natural 20' ? 'Natural 20: back up with 1 HP!' : 'Back on your feet', '', 4000);
-    else if (e.type === 'revivedSpell') toast(`Back on your feet with ${e.hp} HP`, '', 4000);
+    else if (e.type === 'stable') toast('Three successes: stable at 0 HP', 'alert', 5000);
+    else if (e.type === 'revived') toast(e.reason === 'natural 20' ? 'Natural 20: back up with 1 HP!' : 'Back on your feet', 'alert', 4000);
+    else if (e.type === 'revivedSpell') toast(`Back on your feet with ${e.hp} HP`, 'alert', 4000);
     else if (e.type === 'dead') await ask('Dead', `<p>${esc(state.char.name)} has died (${esc(e.reason)}).</p><p class="muted">Revive… on the death saves card brings them back (Revivify and the like); untick a failure, or use History, if it was a mistake.</p>`);
     else if (e.type === 'unequipped') toast(`Took off ${esc(e.name)}`);
     else if (e.type === 'acCalc') toast('Armour changed: Armor Class now worked out from what you wear');
-    else if (e.type === 'usedUp') toast(`${esc(e.name)}: none left`);
-    else if (e.type === 'hitDie') toast(`Hit die d${e.die}: rolled ${e.roll}, healed ${e.healed}`);
+    else if (e.type === 'usedUp') toast(`${esc(e.name)}: none left`, 'warn');
+    else if (e.type === 'hitDie') toast(`Hit die d${e.die}: rolled ${e.roll}, healed ${e.healed}`, 'roll');
     else if (e.type === 'concentrationSave') await concentrationCheck(e);
     else if (e.type === 'rest') await restSummary(e);
   }
@@ -226,7 +242,7 @@ async function concentrationCheck(e) {
   if (v === 'roll') {
     const r = rollTest(`Concentration (DC ${e.dc})`, e.bonus, e.x || null);
     if (r.total < e.dc) { toast(`Failed (${r.total}): concentration on ${e.spell} ends`, 'bad', 5000); await apply(P.setConcentration(state.char, null)); }
-    else toast(`Saved (${r.total}): still concentrating`, '', 4000);
+    else toast(`Saved (${r.total}): still concentrating`, 'roll', 4000);
   } else if (v === 'lost') await apply(P.setConcentration(state.char, null));
 }
 
@@ -391,6 +407,7 @@ function render() {
   $('#main').style.display = '';
   document.body.classList.toggle('act-scroll', !!lsGet('actScroll', false));
   document.body.classList.toggle('ov-plain', ovPlain());
+  document.body.classList.toggle('no-tap-roll', !tapRoll());
   // Once per character per visit: add trackers its features should have (new class features, older characters).
   state.tkChecked = state.tkChecked || new Set();
   if (!state.tkChecked.has(state.char.id) && state.char.levels?.length) {
@@ -523,7 +540,9 @@ function openSide(side) {
 const castForSpell = (from) => D.casting.find((x) => fold(x.cls) === fold(from || '')) || D.casting[0] || null;
 const noteFor = (key) => ((CL().custom || {}).notesFor || {})[key] || '';
 /** "My notes", as the old sheet: a small rich-text box with Bold, Italic and a list. Kept per thing, on the character. */
-const notesBox = (key) => `<div class="my-notes"><div class="mn-h"><span class="grow">My notes</span><span class="mn-tb"><button type="button" data-fmt="bold" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="insertUnorderedList" aria-label="List">≡</button></span></div><div class="mn-ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="My notes" data-act="noteFor" data-key="${esc(key)}" data-ph="Add notes…">${cleanNote(noteFor(key))}</div></div>`;
+/** My notes in a side panel: folds to its header line (the last state is kept for every panel). */
+const notesMin = () => !!lsGet('notesMin', false);
+const notesBox = (key) => `<div class="my-notes${notesMin() ? ' min' : ''}"><div class="mn-h"><button type="button" class="mn-fold" data-act="notesFold" aria-expanded="${!notesMin()}" title="Fold or unfold My notes"><span class="mn-car" aria-hidden="true">▾</span> My notes${notesMin() && cleanNote(noteFor(key)).trim() ? ' <span class="mn-has">· has notes</span>' : ''}</button><span class="grow"></span><span class="mn-tb"><button type="button" data-fmt="bold" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="insertUnorderedList" aria-label="List">≡</button></span></div><div class="mn-ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="My notes" data-act="noteFor" data-key="${esc(key)}" data-ph="Add notes…">${cleanNote(noteFor(key))}</div></div>`;
 /** A plain icon for each damage type (free icons, the same style as the rest of the sheet). */
 const DMG_ICONS = { acid: 'fa:flask-vial', bludgeoning: 'fa:hammer', cold: 'fa:snowflake', fire: 'fa:fire', force: 'fa:burst', lightning: 'fa:bolt', necrotic: 'fa:skull', piercing: 'fa:crosshairs', poison: 'fa:skull-crossbones', psychic: 'fa:brain', radiant: 'fa:sun', slashing: 'fa:khanda', thunder: 'fa:explosion', heal: 'fa:heart' };
 // Your own damage type icons (from the original sheet); a heart for healing.
@@ -839,6 +858,9 @@ const spellMeta = (school, lv) => (lv === 0 ? `${school || ''} Cantrip`.trim() :
 /** Its four boxes: Casting Time, Range / Area, Components, Duration. */
 /** The look of the boxes at the top of side panels: 'cards' (boxed) or 'plain' (a grid of labels between two lines). */
 const ovPlain = () => lsGet('ovStyle', 'cards') === 'plain';
+/** Tapping a number rolls it (to hit, damage, a save, a skill…): on unless the player turns it off. */
+const tapRoll = () => lsGet('tapRoll', true) !== false;
+const TAP_ROLL = new Set(['aHit', 'aDmg', 'spDmg', 'spellAtk', 'atkRoll', 'dmgRoll', 'check', 'save', 'skill', 'rollInit', 'cRoll']);
 /** Plain: Level, Casting Time, Range / Area, Components, Duration, School, Attack / Save, Damage / Effect, with our own numbers. */
 const spellPlain = (f, text, x = {}) => { const card = (k, v) => v ? `<div class="ov-card"><div class="k">${k}</div><div class="v">${v}</div></div>` : ''; const a = A.spellArea(text, f);
   const lv = x.level ?? (parseInt(f.Level, 10) || 0);
@@ -855,7 +877,7 @@ function spellDetail(i) {
   const slots = castsWithSlots(c, D, s);
   // Save DC and Spell Atk sit with the other boxes (side by side, not a row each).
   const more = [hit?.save ? `<div class="ov-card dc"><div class="k">Save DC</div><div class="v">${hit.dc ?? ''} ${esc(hit.save)}</div></div>` : '',
-    hit?.attack != null ? `<button type="button" class="ov-card atk" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}" title="Roll a spell attack"><div class="k">Spell Atk</div><div class="v">${sign(hit.attack)} 🎲</div></button>` : ''].join('');
+    hit?.attack != null ? `<button type="button" class="ov-card atk" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}" title="Roll a spell attack"><div class="k">Spell Atk</div><div class="v">${sign(hit.attack)} <span class="roll-ic">🎲</span></div></button>` : ''].join('');
   const top = '';
   const hitTxt = !hit ? '' : hit.attack != null ? `${sign(hit.attack)} to hit` : `DC ${hit.dc ?? '?'} ${esc(hit.save)}`;
   // Save DC / Spell Atk are in the boxes above, so no Hit / DC box repeating them.
@@ -1152,8 +1174,7 @@ function renderSide() {
 
 function renderHeader() {
   const c = state.char;
-  // Party: a people icon (the ☰ lines read as "show the numbers row"); the character name: a ▾ to say it opens your characters.
-  const pb = $('.party-btn'); if (pb && !pb.querySelector('svg')) pb.innerHTML = ico('fa:users');
+  // The character name: a ▾ to say it opens your characters.
   const ct = $('#charBtn .char-top'); if (ct && !ct.querySelector('.char-dd')) ct.insertAdjacentHTML('beforeend', '<span class="char-dd" aria-hidden="true">▾</span>');
   $('#charName').textContent = c.name; const tt = $('#topTabName'); if (tt) tt.textContent = c.name;
   const cls = D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / ');
@@ -1175,7 +1196,7 @@ function renderHeader() {
 const TOPBAR_ITEMS = [
   ['Numbers and buttons', [['ac', 'AC'], ['hp', 'HP (tap: damage, heal, temp)'], ['speed', 'Speed'], ['init', 'Initiative'], ['dc', 'Spell save DC'], ['insp', 'Heroic Inspiration'], ['sr', 'Short rest'], ['lr', 'Long rest'], ['battle', '⚔ Battle (start one; in a battle: the round, tap to show or hide the battle bar)']]],
   ['Character', [['portrait', 'Portrait'], ['line', 'Level · class · species line']]],
-  ['Sheet tools', [['party', '☰ Party panel'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)']]],
+  ['Sheet tools', [['party', 'Party button (on the tab bar)'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)']]],
 ];
 function topBarHidden() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.topbar') || '[]')); } catch { return new Set(); } }
 function applyTopBar() {
@@ -1187,15 +1208,23 @@ function applyTopBar() {
 async function toggleLock() { const next = JSON.parse(JSON.stringify(CL())); next.locked = !next.locked; await apply({ character: next, events: [] }); toast(next.locked ? '🔒 Stats locked: abilities and skills can’t be changed by accident. Levelling up still works.' : '🔓 Stats unlocked'); }
 async function topBarDialog() {
   const off = topBarHidden();
-  await ask('Top bar: choose what shows', `<p class="small muted">Just for this device. The ⋯ menu and ▴ (hide the bar) always stay.</p>
-    ${TOPBAR_ITEMS.map(([cat, items]) => `<div class="cat">${cat}</div><div class="tb-pick">${items.map(([k, l]) => `<label class="row"><input type="checkbox" data-tb="${k}" ${off.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}</div>`).join('')}
+  // The numbers and buttons are chosen in one place, Customise layout (per character). Ones hidden here before still show as hidden, with a way to bring them back.
+  const NUMS = TOPBAR_ITEMS[0][1], oldOff = NUMS.filter(([k]) => off.has(k));
+  const v = await ask('Top bar: choose what shows', `<p class="small muted">Just for this device. The ⋯ menu and ▴ (hide the bar) always stay.</p>
+    <div class="cat">Numbers and buttons</div>
+    <p class="small">Which numbers show, and their order, are set in one place: <button type="button" class="sm" data-tb-layout>${ico('fa:sliders')} Customise layout</button></p>
+    ${oldOff.length ? `<p class="small muted" data-tb-old>Hidden on this device from before: ${oldOff.map(([, l]) => esc(l.replace(/\s*\(.*$/, '').replace(/^⚔\s*/, ''))).join(', ')}. <button type="button" class="sm" data-tb-showold>Show them</button></p>` : ''}
+    ${TOPBAR_ITEMS.slice(1).map(([cat, items]) => `<div class="cat">${cat}</div><div class="tb-pick">${items.map(([k, l]) => `<label class="row"><input type="checkbox" data-tb="${k}" ${off.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}</div>`).join('')}
     <div class="cat">The numbers row sits</div><div class="seg ap-seg">${[['left', 'On the left'], ['center', 'In the middle']].map(([k, l]) => `<button type="button" data-tb-align="${k}" aria-pressed="${lsGet('tbAlign', 'left') === k}">${l}</button>`).join('')}</div>
     <div class="row" style="margin-top:8px"><button type="button" data-tb-preset="play">Just the numbers</button><button type="button" data-tb-preset="all">Show everything</button></div>`,
   [{ label: 'Done', value: true, kind: 'primary' }], {
     onOpen: (body) => {
-      const save = () => { const h = [...body.querySelectorAll('[data-tb]')].filter((x) => !x.checked).map((x) => x.dataset.tb); try { localStorage.setItem('elarun.sheet.topbar', JSON.stringify(h)); } catch { /* blocked */ } applyTopBar(); if (state.char) renderHeader(); };
+      let keepOld = oldOff.map(([k]) => k);
+      const save = () => { const h = [...keepOld, ...[...body.querySelectorAll('[data-tb]')].filter((x) => !x.checked).map((x) => x.dataset.tb)]; try { localStorage.setItem('elarun.sheet.topbar', JSON.stringify(h)); } catch { /* blocked */ } applyTopBar(); if (state.char) renderHeader(); };
       body.addEventListener('change', (e) => { if (e.target.matches('[data-tb]')) save(); });
       body.addEventListener('click', (e) => {
+        if (e.target.closest('[data-tb-showold]')) { keepOld = []; save(); body.querySelector('[data-tb-old]')?.remove(); return; }
+        if (e.target.closest('[data-tb-layout]')) { body.closest('dialog')?.close(); setTimeout(() => layoutDialog(), 60); return; }
         const al = e.target.closest('[data-tb-align]');
         if (al) { lsSet('tbAlign', al.dataset.tbAlign); body.querySelectorAll('[data-tb-align]').forEach((x) => x.setAttribute('aria-pressed', String(x === al))); applyTopBar(); return; }
         const b = e.target.closest('[data-tb-preset]'); if (!b) return;
@@ -1315,6 +1344,7 @@ async function layoutDialog(where = 'bar') {
   const draw = (body) => {
     const items = work[tab];
     body.innerHTML = `<div class="ly-tabs">${[['bar', 'fa:table-cells-large', 'Numbers bar'], ['side', 'fa:table-columns', 'Stats column']].map(([k, ic, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${ico(ic)} ${l}</button>`).join('')}</div>
+      <p class="ly-what">${tab === 'bar' ? `<b>Numbers bar</b>: the row of numbers and buttons along the top of the sheet (AC, HP, rests, Battle…). This is how it will look:` : `<b>Stats column</b>: the cards down the side on a wide screen, and on the Stats page on a phone (abilities, saves, skills…). This is the order:`}</p>
       ${preview()}
       <p class="ly-hint">${tab === 'bar' ? 'Groups and pinned cards drop down when tapped.' : 'Each group is one card you can fold.'} Drag ${ico('fa:grip-vertical')} to reorder. Saved with this character.</p>
       <div class="ly-list" data-list="">${items.map((x, i) => (LY.isGroup(x) ? groupBlock(x, i) : leafRow(x, i, ''))).join('')}</div>
@@ -1488,7 +1518,8 @@ function renderTabs() {
   const colBtn = (k) => (k === 'stats' && isWide()) || (k === 'trackers' && isWider());
   $('#tabs').innerHTML = TABS.filter(([k]) => !(k === 'spells' && noSpells)).map(([k, l, i]) => colBtn(k)
     ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${i}</span>${l}</button>`
-    : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${TAB_ICONS[k] ? ico(TAB_ICONS[k]) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === 'features' && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ''}</button>`).join('');
+    : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${TAB_ICONS[k] ? ico(TAB_ICONS[k]) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === 'features' && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ''}</button>`).join('')
+    + (topBarHidden().has('party') ? '' : `<button type="button" class="tab-party" data-act="party" aria-label="Party" title="Party: everyone's sheets, the party inventory"><span class="ti" aria-hidden="true">${ico('fa:users')}</span><span class="tl">Party</span><span class="tl-s" aria-hidden="true">Party</span></button>`);
 }
 /** Columns hidden on a wide screen (kept on this device). */
 function hiddenCols() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.hideCols') || '[]')); } catch { return new Set(); } }
@@ -2278,14 +2309,18 @@ async function modeToggle(key) {
   if (fromText.length) { mode = { ...m, effects: [...(m.effects || []), ...fromText.map(({ why, ...x }) => x)] }; await apply(A.setMode(CL(), key, mode)); }
   const dice = A.modeEffects(mode).filter((e) => A.isModeDie(e.value));
   // "die" is the feature's own die as it is now (the Bardic Inspiration die grows with your Bard level).
-  const ownDie = (row?.effects || []).find((x) => x.dice && /^(?:|extra)$/.test(x.type || ''))?.dice || (row?.effects || []).find((x) => x.dice)?.dice || '1d6';
+  const rowsAll = state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D);
+  const namedDie = A.dieNames(row?.text || '').map((n) => rowsAll.find((x) => x !== row && fold(cleanName(x.name)).trim() === n)?.effects?.find((x) => x.dice)?.dice).find(Boolean);
+  const ownDie = namedDie || (row?.effects || []).find((x) => x.dice && /^(?:|extra)$/.test(x.type || ''))?.dice || (row?.effects || []).find((x) => x.dice)?.dice || '';
+  const dieName = A.dieNames(row?.text || '')[0];
   const exprOf = (e) => (/^\s*die\s*$/i.test(e.value) ? ownDie : e.value);
+  const whose = (e) => (/^\s*die\s*$/i.test(e.value) ? (dieName ? `your ${dieName.replace(/\b\w/g, (x) => x.toUpperCase())} die` : 'its die') : '');
   let values = null, until = null;
   if (dice.length) {
     const u0 = mode.duration || '';
-    const v = await ask(`⚡ ${label}`, `<p class="small">Type what you rolled, or tap Roll for me.</p>${dice.map((e) => `<div class="row"><label class="grow">${esc(modeStatLabel(e.stat))} + <span class="muted">(${esc(exprOf(e))}${/^\s*die\s*$/i.test(e.value) ? ', its die' : ''})</span> <input type="number" class="num" data-mv="${e.id}" inputmode="numeric" min="0" style="width:80px"></label><button type="button" class="sm" data-mroll="${e.id}" data-expr="${esc(exprOf(e))}">🎲 Roll for me</button></div>`).join('')}
+    const v = await ask(`⚡ ${label}`, `<p class="small">${dice.every((e) => exprOf(e)) ? 'Type what you rolled, or tap Roll for me.' : 'Type what you rolled.'}</p>${dice.map((e) => `<div class="mv-row"><div class="mv-k">${esc(modeStatLabel(e.stat))} + <span class="muted">${[exprOf(e), whose(e)].filter(Boolean).map(esc).join(', ')}</span></div><div class="mv-in"><input type="number" class="num" data-mv="${e.id}" inputmode="numeric" min="0" placeholder="Rolled" aria-label="What you rolled">${exprOf(e) ? `<button type="button" class="sm" data-mroll="${e.id}" data-expr="${esc(exprOf(e))}">🎲 Roll for me</button>` : ''}</div></div>`).join('')}
       <label>It lasts <select id="mvUntil">${[['turn', 'Until the start of my next turn'], ['battle', 'Until the battle ends'], ['', 'Until I switch it off']].map(([k, l]) => `<option value="${k}" ${k === u0 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`,
-      [{ label: 'Cancel', value: null }, { label: 'Switch on', value: 'on', kind: 'primary' }],
+      [{ label: 'Cancel', value: null }, { label: 'Apply', value: 'on', kind: 'primary' }],
       { onBody: (ev) => { const b = ev.target.closest('[data-mroll]'); if (!b) return; const r = rollExpr(b.dataset.expr); if (r) document.querySelector(`#dlgBody [data-mv="${b.dataset.mroll}"]`).value = r.total; },
         check: () => (dice.some((e) => document.querySelector(`#dlgBody [data-mv="${e.id}"]`)?.value === '') ? 'Type what you rolled, or tap Roll for me' : '') });
     if (v !== 'on') return;
@@ -2302,8 +2337,8 @@ async function modeToggle(key) {
   const temp = A.modeEffects(m).filter((e) => e.stat === 'tempHp').reduce((n, e) => Math.max(n, A.effNow(e, values || {}, ctx)), 0);
   if (temp > 0) next = P.setTempHp(next, temp).character;
   await apply({ character: next, events: [] });
-  const what = A.modeNowText(m, values || {}, ctx);
-  toast(`⚡ ${esc(label)} on${what ? `: ${esc(what)}` : ''}${m.duration === 'turn' ? ' until your next turn' : ''}${!what && m.notes ? ` · ${esc(m.notes)}` : ''}`);
+  const what = A.modeNowText(mode, values || {}, ctx), u = until ?? mode.duration ?? '';
+  toast(`⚡ ${esc(label)} on${what ? `: ${esc(what)}` : ''}${u === 'turn' ? ' until your next turn' : u === 'battle' ? ' until the battle ends' : ''}${!what && mode.notes ? ` · ${esc(mode.notes)}` : ''}`, values ? 'alert' : '');
 }
 /** One row of a mode's changes (kind 'num': a stat and a number; kind 'ad': Advantage / Disadvantage on something). */
 function modeRowHtml(kind, st = '', val = '', why = '', only = '') {
@@ -3169,6 +3204,8 @@ async function onClick(ev) {
   const el = ev.target.closest('[data-act]');
   if (!el || el.closest('#dlgBody')) return;
   const act = el.dataset.act;
+  // Tap to roll switched off (Menu → Layout and look): the numbers are just numbers.
+  if (!tapRoll() && TAP_ROLL.has(act)) return;
   if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return;
   if (act === 'cast' || (el.closest('summary') && el.tagName !== 'SUMMARY')) ev.preventDefault();   // a button in a row's summary doesn't open the row
   const amount = () => Math.floor(+($('#hpAmt')?.value || 0));
@@ -3209,6 +3246,8 @@ async function onClick(ev) {
     case 'tInfo': { const t = D.trackers.find((x) => x.key === el.dataset.key); if (!t) return; if (openSide({ kind: 'tracker', key: t.key })) return; return ask(t.label, trackerInfoHtml(t)); }
     case 'syncInfo': return syncSettingsDialog();
     case 'reloadSheet': if (unsaved() && syncOn()) await runSync(); location.reload(); return;
+    case 'sideBar': if (isWide()) return toggleColumn('stats'); lsSet('vitalsMin', !lsGet('vitalsMin', false)); return applyTopBar();
+    case 'notesFold': { const m = !notesMin(); lsSet('notesMin', m); document.querySelectorAll('.my-notes').forEach((x) => { x.classList.toggle('min', m); x.querySelector('.mn-fold')?.setAttribute('aria-expanded', String(!m)); }); return; }
     case 'party': return setPartyOpen(!document.body.classList.contains('party-open'));
     case 'partyClose': return setPartyOpen(false);
     case 'partyView': return partyView(el.dataset.rid);
@@ -3233,7 +3272,7 @@ async function onClick(ev) {
     case 'aWeapon': return addItemDialog({ cat: 'weapon', equip: true, title: 'Add a weapon' });
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
-    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === 'none' ? null : D.attackAd?.x || null; const t = rollTest(`${r.name}`, r.hit.attack, ad); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
+    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === 'none' ? null : D.attackAd?.x || null; const t = rollTest(`${r.name}`, r.hit.attack, ad); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'alert', 4000); } return; }
     case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(sp?.entry || e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'spOwn': return spellOwnDialog(+el.dataset.i);
     case 'aDmg': { const r = actRow(el.dataset.key); return r && rollEffect(r, +el.dataset.i); }
@@ -3245,7 +3284,7 @@ async function onClick(ev) {
     case 'newChar': return newCharacterDialog();
     case 'resolveAll': return resolveAll();
     case 'libGet': return checkSharedLibrary({ ask: true });
-    case 'editAbilities': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.'); return; } return abilitiesDialog(null);
+    case 'editAbilities': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null);
     case 'lock': return toggleLock();
     case 'damage': { const n = amount(); if (!(n > 0)) return; const type = $('#hpAmtT')?.value || ''; if (!type) return takeDamage(n);
       // A conditional defence (while raging…): ask whether it applies, then take what's left.
@@ -3274,7 +3313,7 @@ async function onClick(ev) {
       if (el.dataset.keep === 'calc') next.acBonuses = (next.acBonuses || []).filter((b) => b.manual);
       return apply({ character: next, events: [] }, { snapshot: 'Before Armor Class check' });
     }
-    case 'atkRoll': { const a = D.attacks.find((x) => x.key === el.dataset.key); if (a) { const r = rollTest(`${a.name} attack`, a.attack, atkAdFor(a)); if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); } return; }
+    case 'atkRoll': { const a = D.attacks.find((x) => x.key === el.dataset.key); if (a) { const r = rollTest(`${a.name} attack`, a.attack, atkAdFor(a)); if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'alert', 4000); } return; }
     case 'dmgRoll': {
       const a = D.attacks.find((x) => x.key === el.dataset.key); if (!a) return;
       const crit = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name) ? true : false;
@@ -3409,7 +3448,7 @@ async function onClick(ev) {
       if (v === 'save') return apply({ character: { ...CL(), attacksPerAction: Math.max(1, Math.min(8, +n || 1)) === D.autoAttacks ? null : Math.max(1, Math.min(8, +n || 1)) }, events: [] });
       return;
     }
-    case 'startBattle': lsSet('dockMin', false); await setPlay({ battle: { round: 1 }, turn: {} }, ['battle', 'turn']); toast('Battle started: the battle bar is at the bottom'); return;
+    case 'startBattle': lsSet('dockMin', false); await setPlay({ battle: { round: 1 }, turn: {} }, ['battle', 'turn']); return;
     case 'rollInit': { const a = [CL().play?.initAdv ? 'adv' : null, D.initAd && D.initAd.x !== 'none' ? D.initAd.x : null].filter(Boolean); rollTest('Initiative', D.initiative, a.length === 2 && a[0] !== a[1] ? null : a[0] || null);
       // Rolling Initiative starts a battle: the battle bar comes up (once; a re-roll keeps the round).
       if (!inBattle()) { lsSet('dockMin', false); await setPlay({ battle: { round: 1 }, turn: {} }, ['battle', 'turn']); }
@@ -3495,12 +3534,12 @@ async function onClick(ev) {
     case 'topMin': return setTopMin(!document.body.classList.contains('top-min'));
     case 'wpAuto': return apply(I.updateItem(CL(), LB(), el.dataset.id, { proficient: null, mastery: null }));
     case 'adMark': {
-      if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.'); return; }
+      if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn'); return; }
       const m = { ...(CL().adMarks || {}) };
       if (m[el.dataset.k] === el.dataset.x) delete m[el.dataset.k]; else m[el.dataset.k] = el.dataset.x;
       return apply({ character: { ...CL(), adMarks: m } });
     }
-    case 'skProf': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.'); return; } {
+    case 'skProf': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn'); return; } {
       const n = el.dataset.skill, cur = +(CL().proficiencies?.skills || {})[n] || 0, nxt = (cur + 1) % 3;
       const next = JSON.parse(JSON.stringify(CL()));
       next.proficiencies = next.proficiencies || {}; next.proficiencies.skills = next.proficiencies.skills || {};
@@ -3545,7 +3584,7 @@ async function onClick(ev) {
     case 'clsChange': return changeClassDialog(el.dataset.cls);
     case 'subReq': {
       const r = L.requestSubclass(CL(), LB(), el.dataset.cls);
-      if (!r.pending) { toast(`${esc(el.dataset.cls)} gets its subclass at level ${r.needLevel || 3}`); return; }
+      if (!r.pending) { toast(`${esc(el.dataset.cls)} gets its subclass at level ${r.needLevel || 3}`, 'warn'); return; }
       if (r.character !== CL()) await apply({ character: r.character, events: [] });
       return resolvePending(r.pending.id);
     }
@@ -3661,7 +3700,7 @@ async function diceDialog() {
       if (k === 'clear') { st.n = {}; st.mod = 0; state.diceLast = ''; }
       else if (k === 'roll') {
         const parts = dice.filter((d) => st.n[d]).map((d) => `${st.n[d]}d${d}`);
-        if (!parts.length) { toast('Pick some dice first'); return; }
+        if (!parts.length) { toast('Pick some dice first', 'warn'); return; }
         const m = CL()?.play?.rollMode;
         let total = 0, detail = [];
         if (parts.length === 1 && st.n[20] === 1 && m) {
@@ -3890,7 +3929,7 @@ async function dawnRollDialog(rolls) {
     });
   if (!v) return;
   const got = rolls.map((r, i) => Math.max(0, Math.min(r.used, Math.floor(+($(`[data-rg="${i}"]`)?.value || 0)))));
-  if (!got.some(Boolean)) return toast('No charges added: nothing typed or rolled');
+  if (!got.some(Boolean)) return toast('No charges added: nothing typed or rolled', 'warn');
   let c = CL();
   for (let i = 0; i < rolls.length; i++) if (got[i]) c = P.useTracker(c, LB(), rolls[i].key, -got[i]).character;
   await apply({ character: c, events: [] });
@@ -4090,8 +4129,12 @@ async function openMenu(startAt = null) {
     <div class="cat">Appearance</div>
     <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>
 
+    <div class="cat">Rolling</div>
+    <label class="tk-opt" id="apTapRoll"><input type="checkbox" data-taproll ${tapRoll() ? 'checked' : ''}><span><b>Tap a number to roll it</b><small class="muted">To hit, damage, saves, skills and checks. Off: they're just numbers, with no highlight, for rolling real dice.</small></span></label>
+    <div class="cat">Pop-up messages</div>
+    <div id="apToasts">${TOAST_KINDS.map(([k, l, h]) => `<label class="tk-opt"><input type="checkbox" data-toastk="${k}" ${toastWant()[k] ? 'checked' : ''}><span><b>${l}</b><small class="muted">${h}</small></span></label>`).join('')}</div>
     <div class="cat">Boxes at the top of side panels</div>
-    <div class="seg ap-seg" id="apBoxes">${[['cards', 'Boxed'], ['plain', 'Plain grid']].map(([k, l]) => `<button type="button" data-ovstyle="${k}" aria-pressed="${lsGet('ovStyle', 'cards') === k}">${l}</button>`).join('')}</div>
+    <div class="ovs-pick" id="apBoxes">${[['cards', 'Boxed'], ['plain', 'Plain grid']].map(([k, l]) => `<button type="button" class="ovs-opt" data-ovstyle="${k}" aria-pressed="${lsGet('ovStyle', 'cards') === k}"><span class="ovs-mock ${k}" aria-hidden="true">${[['Casting', 'Action'], ['Range', '120 ft'], ['Duration', 'Instant'], ['Save', 'DC 18']].map(([a, b]) => `<span class="ovs-c"><i>${a}</i><b>${b}</b></span>`).join('')}</span><span class="ovs-l">${l}</span></button>`).join('')}</div>
     <div class="cat">Details open as</div>
     <div class="seg ap-seg" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => `<button type="button" data-ap="detail:${k}" aria-pressed="${detailMode() === k}">${l}</button>`).join('')}</div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`;
   let at = startAt, q = '';
@@ -4119,6 +4162,10 @@ async function openMenu(startAt = null) {
       const body = ev.currentTarget;
       const sb = ev.target.closest('[data-mnsec]'); if (sb) { at = sb.dataset.mnsec; draw(body); body.scrollTop = 0; return; }
       if (ev.target.closest('[data-mnback]')) { at = null; draw(body); return; }
+      const tr = ev.target.closest('[data-taproll]');
+      if (tr && tr.tagName === 'INPUT') { lsSet('tapRoll', tr.checked); render(); return; }
+      const tk = ev.target.closest('[data-toastk]');
+      if (tk && tk.tagName === 'INPUT') { lsSet('toastKinds', { ...toastWant(), [tk.dataset.toastk]: tk.checked }); return; }
       const ob = ev.target.closest('[data-ovstyle]');
       if (ob) { lsSet('ovStyle', ob.dataset.ovstyle); ob.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === ob))); render(); return; }
       const a = ev.target.closest('[data-ap]');
@@ -4131,6 +4178,8 @@ async function openMenu(startAt = null) {
       finish(b.dataset.m);
     },
   });
+  // Whatever opens next from here gets a "‹ Menu" back to this section of the menu.
+  if (v) { state.menuBack = at ?? ''; setTimeout(() => { state.menuBack = null; }, 600); }
   if (v === 'characters') return openCharacters();
   if (v === 'topbar') return topBarDialog();
   if (v === 'layout') return layoutDialog();
@@ -4143,7 +4192,7 @@ async function openMenu(startAt = null) {
   if (v === 'levelDown') return levelDownDialog();
   if (v === 'subChange') return changeSubclassDialog();
   if (v === 'clsChange') return changeClassDialog();
-  if (v === 'abilities') { if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.'); return; } return abilitiesDialog(null); }
+  if (v === 'abilities') { if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
   if (v === 'sources') return sourcesDialog();
@@ -4525,7 +4574,7 @@ const featText = (e) => [e?.text, ...(e?.sections || []).flatMap((s) => (s.items
 async function levelUpDialog(opts = {}) {
   const c = CL(), lib = LB();
   const room = 20 - D.totalLevel;
-  if (room <= 0) { toast('Already level 20'); return; }
+  if (room <= 0) { toast('Already level 20', 'warn'); return; }
   // 1. Which class, and how many levels.
   const current = D.classes.map((k) => k.cls);
   const known = (cls) => !!resolve(c, lib, 'class', cls).entry;
@@ -4757,7 +4806,7 @@ async function changeSubclassDialog(cls) {
   if (!cls) return;
   const before = CL(), old = before.subclasses?.[cls];
   const r = L.changeSubclass(before, LB(), cls);
-  if (!r.pending) { toast(`${esc(cls)} gets its subclass at level ${r.needLevel || 3}`); return; }
+  if (!r.pending) { toast(`${esc(cls)} gets its subclass at level ${r.needLevel || 3}`, 'warn'); return; }
   const ok = await ask(`Change ${esc(old)}`, `<p>Choose a new ${esc(cls)} subclass. Everything ${esc(old)} gave goes${r.removed?.length ? `: <span class="small">${esc(r.removed.join(', '))}</span>` : ''}. Your other choices stay.</p><p class="small muted">A copy is kept in History, and cancelling the next step keeps ${esc(old)}.</p>`,
     [{ label: 'Cancel', value: false }, { label: 'Choose new subclass', value: true, kind: 'primary' }]);
   if (!ok) return;
@@ -5688,7 +5737,7 @@ async function companionClick(act, el) {
       if (k === 'dmg') return rollCompDamage(v, el.dataset.v, el.dataset.type || '', el.dataset.item || '');
       const label = k === 'hit' ? `${v.name}: ${el.dataset.item} attack` : k === 'init' ? `${v.name}: initiative` : `${v.name}: ${ABILITY_NAMES[el.dataset.ab]} ${k === 'save' ? 'save' : 'check'}`;
       const r = rollTest(label, n);
-      if (k === 'hit') { lastCompCrit = r.nat20 ? `${id}|${el.dataset.item}` : null; if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'roll', 4000); }
+      if (k === 'hit') { lastCompCrit = r.nat20 ? `${id}|${el.dataset.item}` : null; if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'alert', 4000); }
       return;
     }
     case 'cDmg': if (compById(id)?.kind === 'form') { const a = amt(); if (a > 0) await apply(P.damage(CL(), LB(), a)); return; } { const a = amt(); if (a > 0) { await apply(C.companionDamage(CL(), id, a, v.hpMax)); const after = compView(id); if (after?.hp === 0) toast(`${esc(v.name)} is down`, 'bad', 4500); } return; }

@@ -2300,7 +2300,7 @@ body.in-battle #toasts { top: auto; bottom: calc(62px + var(--dock-h, 60px) + 8p
 .ov-foot .ov-rem, .ov-foot .ov-btns { display: contents; }
 .ov-foot .ov-btn { margin: 0; }
 /* v99: the plain grid look for the boxes at the top of side panels (Settings: Layout and look). */
-body.ov-plain .ov-cards { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px 14px; padding: 12px 2px; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); margin: 6px 0 12px; }
+body.ov-plain .ov-cards { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 16px 14px; padding: 18px 2px; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); margin: 6px 0 12px; }
 body.ov-plain .ov-card, body.ov-plain .ov-chip { border: 0; background: none; padding: 0; border-radius: 0; }
 body.ov-plain .ov-card .k, body.ov-plain .ov-chip .k { font-weight: 700; color: var(--text); letter-spacing: .02em; }
 body.ov-plain .ov-card .v, body.ov-plain .ov-chip .v { font-weight: 400; }
@@ -2312,3 +2312,63 @@ body.ov-plain .ov-card .ov-roll { padding: 0; min-height: 0; background: none; b
 body.in-battle .undo-btn { top: auto; bottom: calc(62px + var(--dock-h, 60px) + 8px + env(safe-area-inset-bottom)); }
 body:not(.in-battle):has(#tabs:not(:empty)) #toasts { bottom: calc(var(--tabs-h, 58px) + 56px + env(safe-area-inset-bottom)); }
 body.in-battle #toasts { bottom: calc(62px + var(--dock-h, 60px) + 56px + env(safe-area-inset-bottom)); }
+
+/* v100: which pop-up messages to show. */
+#apToasts .tk-opt, #apTapRoll.tk-opt { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+#apToasts .tk-opt input, #apTapRoll input { flex: 0 0 auto; margin-top: 3px; width: 18px; height: 18px; }
+#apToasts .tk-opt span, #apTapRoll span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+#apToasts .tk-opt b, #apTapRoll b { font-weight: 600; }
+
+/* v100: a mode's rolled number: label, then the box and Roll for me on one line. A dialog's own warning by its buttons. */
+.mv-row { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; }
+.mv-row .mv-in { display: flex; gap: 8px; align-items: center; }
+.mv-row .mv-in input { width: 96px; }
+.dlg-warn { color: var(--danger); font-weight: 600; margin: 8px 0 0; }
+.dlg-warn.pulse { animation: dlgw .5s ease; }
+@keyframes dlgw { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .dlg-warn.pulse { animation: none; } }
+
+/* v100: back to the menu from a dialog opened in it. */
+.dlg-back { display: flex; align-items: center; gap: 4px; min-height: 0; padding: 4px 10px 4px 6px; margin: 0 0 8px; font-size: 13px; font-weight: 600; border-radius: 8px; background: none; color: var(--accent); border: 1px solid var(--border); }
+.dlg-back .ico { width: 12px; height: 12px; }
+#dlgTitle:has(.dlg-back) { display: flex; flex-direction: column; align-items: flex-start; }
+
+/* v100: Customise layout: say what each tab is; the bar's preview never squashed to a strip. */
+.ly-what { font-size: 13px; color: var(--muted); margin: 10px 2px 6px; line-height: 1.4; }
+.ly-what b { color: var(--text); }
+.ly-pv { flex-shrink: 0; min-height: 62px; align-items: stretch; }
+.ly-pv-c { justify-content: center; }
+
+/* v100: the box styles, as small pictures to choose from. */
+.ovs-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ovs-opt { display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding: 10px; border-radius: 12px; border: 2px solid var(--border); background: var(--bg); min-height: 0; text-align: left; }
+.ovs-opt[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+.ovs-l { font-weight: 600; font-size: 14px; }
+.ovs-opt[aria-pressed="true"] .ovs-l::before { content: '✓ '; color: var(--accent); }
+.ovs-mock { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.ovs-c { display: flex; flex-direction: column; gap: 1px; padding: 4px 6px; font-size: 10px; line-height: 1.2; min-width: 0; }
+.ovs-c i { font-style: normal; text-transform: uppercase; letter-spacing: .05em; font-size: 8px; color: var(--muted); }
+.ovs-c b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ovs-mock.cards .ovs-c { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.ovs-mock.plain { border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); padding: 6px 0; }
+.ovs-mock.plain .ovs-c { padding: 2px 0; }
+.ovs-mock.plain .ovs-c i { font-weight: 700; color: var(--text); }
+
+/* v100: tap to roll off: no highlight, no underline, no pointer; the numbers just show. */
+body.no-tap-roll :is([data-act="aHit"], [data-act="aDmg"], [data-act="spDmg"], [data-act="spellAtk"], [data-act="atkRoll"], [data-act="dmgRoll"], [data-act="check"], [data-act="save"], [data-act="skill"], [data-act="rollInit"], [data-act="cRoll"]) {
+  pointer-events: none; cursor: default; text-decoration: none !important; }
+body.no-tap-roll .ov-roll { color: inherit; }
+body.no-tap-roll button.ov-card.atk .v { color: var(--text); }
+
+/* v100: My notes folds to its header (remembered). */
+.my-notes .mn-fold { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 2px 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.my-notes .mn-car { display: inline-block; transition: transform .15s ease; }
+.my-notes.min .mn-car { transform: rotate(-90deg); }
+.my-notes.min .mn-ed, .my-notes.min .mn-tb { display: none; }
+.my-notes.min .mn-h { border-bottom: 0; }
+.my-notes .mn-has { text-transform: none; letter-spacing: 0; color: var(--accent); }
+body.no-tap-roll .roll-ic { display: none; }
+
+/* v100: Party on the tab bar beside Notes; ☰ in the header shows or hides the stats. */
+#tabs .tab-party { color: var(--muted); }
+.side-btn { font-size: 18px; }

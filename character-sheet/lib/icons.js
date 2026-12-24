@@ -15,8 +15,8 @@ export const concTag = (extra = '') => `<span class="tag c tag-ic" title="Concen
 export const ritTag = (extra = '') => `<span class="tag r tag-ic" title="Ritual">${ico('x:ritual')}${extra}</span>`;
 export function ico(v, cls = '') {
   const s = String(v || '');
-  if (s.startsWith('x:') && OWN[s.slice(2)]) { const [vb, inner] = OWN[s.slice(2)]; return `<svg class="ico ico-own${cls ? ' ' + cls : ''}" viewBox="${vb}" aria-hidden="true" focusable="false">${inner}</svg>`; }
+  if (s.startsWith('x:') && OWN[s.slice(2)]) { const [vb, inner] = OWN[s.slice(2)]; return `<svg class="ico ico-own${cls ? ' ' + cls : ''}" data-i="${s}" viewBox="${vb}" aria-hidden="true" focusable="false">${inner}</svg>`; }
   const n = s.startsWith('fa:') ? s.slice(3) : (FA[s] ? s : null);
-  if (n && FA[n]) { const [w, h, d] = FA[n]; return `<svg class="ico${cls ? ' ' + cls : ''}" viewBox="0 0 ${w} ${h}" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`; }
+  if (n && FA[n]) { const [w, h, d] = FA[n]; return `<svg class="ico${cls ? ' ' + cls : ''}" data-i="fa:${n}" viewBox="0 0 ${w} ${h}" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`; }
   return s ? `<span class="ico-e${cls ? ' ' + cls : ''}" aria-hidden="true">${escA(s)}</span>` : '';
 }

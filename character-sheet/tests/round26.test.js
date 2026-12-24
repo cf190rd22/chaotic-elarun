@@ -74,3 +74,16 @@ import { knownId } from '../lib/layout.js';
 test('a tracker whose key has a space can go on the numbers bar (Focus Points)', () => {
   assert.equal(knownId('bar', 'tk:col:monk:focus points'), true);
 });
+
+test('plural item names match the singular entry, not an item that mentions them', async () => {
+  const { matchItem, relinkToLibrary } = await import('../lib/inventory.js');
+  const { createLibrary } = await import('../lib/library.js');
+  const L = createLibrary({ entries: [
+    { id: 'p1', type: 'item', name: 'Potion of Healing', text: 'You regain 2d4 + 2 Hit Points.' },
+    { id: 'r1', type: 'item', name: 'Robe of Useful Items', text: 'Patches include: 2 Potions of Healing (varies).' }] });
+  assert.deepEqual(matchItem(L, 'Potions of Healing (varies)'), { entry: 'Potion of Healing', how: 'name' });
+  const c = { inventory: [{ id: 'a', name: 'Potions of Healing (varies)', entry: 'Robe of Useful Items' }], importCheck: { items: [], matches: [{ kind: 'item', ref: 'a', from: 'Potions of Healing (varies)', to: 'Robe of Useful Items', how: 'text', ok: false }] } };
+  const r = relinkToLibrary(c, L).character;
+  assert.equal(r.inventory[0].entry, 'Potion of Healing');
+  assert.equal(r.importCheck.matches[0].to, 'Potion of Healing');
+});

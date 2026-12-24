@@ -327,6 +327,16 @@ export function syncTrackers(c, lib) {
   next.trackers = next.trackers.filter((t) => !(t.auto && t.origin === 'species' && /lineage|legacy/i.test(t.link || t.label || '')));
   const rc = resetChanges(next, lib, d, next.trackers);
   for (const t of next.trackers) { if (rc[t.key]) t.resetAt = rc[t.key]; }
+  // An imported tracker the database's own one has replaced (an old sheet's "Bardic Inspiration (!)"): the import note
+  // about fixing that old tracker no longer applies, so it is ticked off.
+  const bareN = (s) => fold(String(s || '').replace(/\([^)]*\)/g, '')).trim();
+  const auto = new Set(next.trackers.filter((t) => t.auto).flatMap((t) => [bareN(t.label), bareN(t.link)]).filter(Boolean));
+  const own = new Set(next.trackers.filter((t) => !t.auto).map((t) => fold(t.label || '').trim()));
+  for (const n of next.importCheck?.items || []) {
+    if (n.done) continue;
+    const m = /^([^:]{3,60}):\s.*\b(uses|rest)\b/i.exec(n.text || '');
+    if (m && !own.has(fold(m[1]).trim()) && auto.has(bareN(m[1]))) { n.done = true; n.auto = 'replaced by the database tracker'; }
+  }
   return { character: next, added };
 }
 

@@ -11,7 +11,7 @@ export const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'];
 /** A new inventory item. fields: { name, entry?, base?, bonus?, qty?, equipped?, attuned?, weight?, notes?, custom?, from?, origin?, levelIndex? } */
 export function makeItem(fields) {
   const it = { id: newId(), name: String(fields.name || 'Item').trim(), qty: Math.max(1, +fields.qty || 1), equipped: !!fields.equipped, attuned: !!fields.attuned };
-  for (const k of ['entry', 'base', 'bonus', 'weight', 'notes', 'desc', 'proficient', 'mastery', 'grip', 'attune', 'custom', 'from', 'origin', 'levelIndex', 'pack', 'chargesKey', 'ownOk']) if (fields[k] !== undefined && fields[k] !== null && fields[k] !== '') it[k] = fields[k];
+  for (const k of ['entry', 'base', 'bonus', 'weight', 'notes', 'desc', 'proficient', 'mastery', 'grip', 'attune', 'custom', 'from', 'origin', 'levelIndex', 'pack', 'chargesKey', 'ownOk', 'effects']) if (fields[k] !== undefined && fields[k] !== null && fields[k] !== '') it[k] = fields[k];
   return it;
 }
 
@@ -198,6 +198,15 @@ const wordsRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  *  - "Vorpal Scimitar": Vorpal Sword, whose type lets it be a Scimitar;
  *  - "Mac-Fuirmidh Cittern": Instrument of the Bards, the one item whose text names it.
  */
+/** "Potions of Healing" → ["Potion of Healing"]; "Javelins" → ["Javelin"]: each word made singular, one at a time. */
+function singulars(n) {
+  const w = n.split(/\s+/), out = [];
+  w.forEach((x, i) => {
+    const s = /[^aeiou]ies$/i.test(x) ? x.slice(0, -3) + 'y' : /(ss|us|is)$/i.test(x) ? '' : /s$/i.test(x) && x.length > 3 ? x.slice(0, -1) : '';
+    if (s) out.push([...w.slice(0, i), s, ...w.slice(i + 1)].join(' '));
+  });
+  return out;
+}
 export function matchItem(lib, name, tables = equipmentTables(lib)) {
   const n = String(name || '').trim(); if (!n || !lib) return null;
   const e = lib.find('item', n);
@@ -225,6 +234,8 @@ export function matchItem(lib, name, tables = equipmentTables(lib)) {
       if (hits.length === 1) return { entry: hits[0].name, base: k.name, how: 'variant' };
     }
   }
+  // A plural ("Potions of Healing (varies)", "Scrolls of Fireball"): the database's entry under the singular name.
+  for (const s of singulars(plain)) { const se = lib.find('item', s); if (se) return { entry: se.name, how: 'name' }; }
   // Named inside exactly one item's text (a variant in its table).
   if (plain.length >= 8) {
     const re = new RegExp(`(^|[^\\w])${wordsRe(plain)}([^\\w]|$)`, 'i');
@@ -256,6 +267,20 @@ export function relinkToLibrary(c, lib) {
       if (tr) { next.trackers = [...(next.trackers || []), tr]; it.chargesKey = tr.key; rec.tracker = tr.key; }
     }
     recs.push(rec);
+  }
+  // A guess from an item's description, not yet said right or wrong, that a better rule now places elsewhere
+  // ("Potions of Healing" once went to Robe of Useful Items, which mentions them): moved to the better match.
+  for (const m of next.importCheck?.matches || []) {
+    if (m.ok || m.kind !== 'item' || m.how !== 'text') continue;
+    const it = (next.inventory || []).find((x) => x.id === m.ref); if (!it || fold(it.entry || '') !== fold(m.to || '')) continue;
+    const b = matchItem(lib, it.name, tables); if (!b || b.how === 'text' || fold(b.entry || '') === fold(m.to || '')) continue;
+    if (m.tracker && it.chargesKey === m.tracker) { next.trackers = (next.trackers || []).filter((t) => t.key !== m.tracker); delete it.chargesKey; delete m.tracker; }
+    delete it.entry; delete it.base;
+    if (b.entry && b.entry !== it.name) it.entry = b.entry;
+    if (b.base && fold(b.base) !== fold(it.name)) it.base = b.base;
+    m.to = b.entry || b.base || it.name; m.how = b.how; if (b.entry && b.base) m.base = b.base; else delete m.base;
+    if (!it.chargesKey) { const tr = chargesTracker(it, resolveItem(lib, tables, it).magic); if (tr) { next.trackers = [...(next.trackers || []), tr]; it.chargesKey = tr.key; m.tracker = tr.key; } }
+    matched.push(`${it.name} → ${m.to}`);
   }
   // Linked to a family entry ("Instrument of the Bards") that now has this one as its own entry: use that.
   for (const it of next.inventory || []) {

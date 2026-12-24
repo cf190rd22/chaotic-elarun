@@ -431,34 +431,45 @@ export const effNow = (e, got = {}, ctx = {}) => (got[e.id] != null ? +got[e.id]
 /** Adjustments from the modes switched on (added to the character's numbers by the engine). ctx: { mods, pb }. */
 export function modeAdjust(c, ctx = {}) {
   const p = actionPrefs(c), on = c.play?.activeModes || [], out = {};
-  const add = (k, n) => { out[k] = (out[k] || 0) + n; };
-  const addIn = (g, k, n) => { out[g] = out[g] || {}; out[g][k] = (out[g][k] || 0) + n; };
   for (const k of on) {
     const m = p.modes[k];
     if (!m) continue;
     const got = c.play?.modeValues?.[k] || {};
-    for (const e of modeEffects(m)) {
-      const n = effNow(e, got, ctx);
-      if (!n) continue;
-      const [st, arg] = String(e.stat).split(':');
-      const ok = onlyKey(e.only);
-      if (st === 'saveDc' && (arg || ok?.startsWith('cls:'))) addIn('saveDcBy', arg || ok.slice(4), n);   // one class's spells only (Innate Sorcery: Sorcerer spells)
-      else if ((st === 'attack' || st === 'spellAttack') && ok?.startsWith('cls:')) addIn('spellAttackBy', ok.slice(4), n);
-      else if ((st === 'attack' || st === 'damage') && ok && !ok.startsWith('cls:')) addIn(st + 'By', ok, n);   // Rage: Strength attacks only
-      else if (st === 'attack') { add('attack', n); add('spellAttack', n); }   // an attack bonus counts for spell attacks too
-      else if (['ac', 'spellAttack', 'damage', 'saveDc', 'initiative', 'speed', 'hpMax', 'allSaves', 'conc'].includes(st)) add(st, n);
-      else if (st === 'd20') {   // a die or bonus on every d20 Test (Bless counts attacks and saves only: use those)
-        add('attack', n); add('spellAttack', n); add('allSaves', n); add('initiative', n);
-        for (const ab of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) addIn('checks', ab, n);
-        for (const sk of Object.keys(SKILLS)) addIn('skills', sk, n);
-      }
-      else if (st === 'save' && arg) addIn('saves', arg, n);
-      else if (st === 'skill' && arg) addIn('skills', arg, n);
-      else if (st === 'passive' && arg) addIn('passives', arg, n);
-      else if (st === 'check' && arg) { addIn('checks', arg, n); for (const [sk, ab] of Object.entries(SKILLS)) if (ab === arg) addIn('skills', sk, n); if (arg === 'DEX') add('initiative', n); }
-    }
+    for (const e of modeEffects(m)) addEffect(out, e, effNow(e, got, ctx));
   }
   return out;
+}
+/** Adjustments from items' own changes (Speed +10, AC +1, Stealth +2...), set in the item's Edit: while it is equipped,
+    and attuned when it needs attunement. `active(it)` says whether an item counts. ctx: { mods, pb }. */
+export function itemAdjust(c, active, ctx = {}) {
+  const out = {};
+  for (const it of c.inventory || []) {
+    if (!(it.effects || []).length || !active(it)) continue;
+    for (const e of modeEffects({ effects: it.effects })) if (e.stat !== 'tempHp' && !isModeDie(e.value)) addEffect(out, e, effNow(e, {}, ctx));
+  }
+  return out;
+}
+/** One change added into an adjustments object (the shape the engine reads). */
+function addEffect(out, e, n) {
+  if (!n) return;
+  const add = (k, v) => { out[k] = (out[k] || 0) + v; };
+  const addIn = (g, k, v) => { out[g] = out[g] || {}; out[g][k] = (out[g][k] || 0) + v; };
+  const [st, arg] = String(e.stat).split(':');
+  const ok = onlyKey(e.only);
+  if (st === 'saveDc' && (arg || ok?.startsWith('cls:'))) addIn('saveDcBy', arg || ok.slice(4), n);   // one class's spells only (Innate Sorcery: Sorcerer spells)
+  else if ((st === 'attack' || st === 'spellAttack') && ok?.startsWith('cls:')) addIn('spellAttackBy', ok.slice(4), n);
+  else if ((st === 'attack' || st === 'damage') && ok && !ok.startsWith('cls:')) addIn(st + 'By', ok, n);   // Rage: Strength attacks only
+  else if (st === 'attack') { add('attack', n); add('spellAttack', n); }   // an attack bonus counts for spell attacks too
+  else if (['ac', 'spellAttack', 'damage', 'saveDc', 'initiative', 'speed', 'hpMax', 'allSaves', 'conc'].includes(st)) add(st, n);
+  else if (st === 'd20') {   // a die or bonus on every d20 Test (Bless counts attacks and saves only: use those)
+    add('attack', n); add('spellAttack', n); add('allSaves', n); add('initiative', n);
+    for (const ab of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) addIn('checks', ab, n);
+    for (const sk of Object.keys(SKILLS)) addIn('skills', sk, n);
+  }
+  else if (st === 'save' && arg) addIn('saves', arg, n);
+  else if (st === 'skill' && arg) addIn('skills', arg, n);
+  else if (st === 'passive' && arg) addIn('passives', arg, n);
+  else if (st === 'check' && arg) { addIn('checks', arg, n); for (const [sk, ab] of Object.entries(SKILLS)) if (ab === arg) addIn('skills', sk, n); if (arg === 'DEX') add('initiative', n); }
 }
 /** Lines for the effects list while modes are on: resistances, and the notes kept on the mode. */
 export function modeNotes(c) {

@@ -4,7 +4,7 @@
 
    Entries are read from the character's own copies first (character.owned), then the
    database. Anything found in neither is reported in `missing`, never guessed. */
-import { modeAdjust, modeMarks, modeNotes, onlyKey } from './actions.js';
+import { modeAdjust, itemAdjust, modeMarks, modeNotes, onlyKey } from './actions.js';
 import { heldValue } from './hold.js';
 /** Advantage and Disadvantage from a list of [x, why]: both cancel out ('none'). */
 export const netAd = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
@@ -87,7 +87,7 @@ export function derive(c, lib) {
 
   // Permanent adjustments plus temporary ones from play (cleared by a long rest or "end battle"), and the modes switched
   // on in Actions (worked out here, after the ability modifiers, as a mode can add one: Bladesong's AC +INT).
-  const adj = mergeAdjust(mergeAdjust(c.adjust || {}, (c.play && c.play.tempAdjust) || {}), modeAdjust(c, { mods, pb }));
+  const adj = mergeAdjust(mergeAdjust(mergeAdjust(c.adjust || {}, (c.play && c.play.tempAdjust) || {}), modeAdjust(c, { mods, pb })), itemAdjust(c, (it) => !!it.equipped && (gear.resolved.find((r) => r.item === it)?.active ?? true), { mods, pb }));
 
   /* ----- features (names used for rules such as Jack of All Trades) ----- */
   const features = [];

@@ -2870,3 +2870,8 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
 .ov-ic.ov-ici { border: 0; padding: 0 2px; display: inline-flex; align-items: center; }
 .ov-ic.ov-ici .ico-own { height: 15px; }
 .pill.conc .ico-own, .qs-conc .ico-own { color: var(--teal); }
+/* Concentration and Ritual marks: white (the text colour) by default; Layout and look → Icon colours changes any icon. */
+.tag.tag-ic, .ico-own, .pill.conc .ico-own, .qs-conc .ico-own, .ov-ic.ov-ici { color: var(--text); }
+.ic-sw { display: inline-flex; width: 20px; justify-content: center; }
+.ic-add select { max-width: 100%; }
+.it-fx { margin: 4px 0; }

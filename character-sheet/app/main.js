@@ -496,6 +496,9 @@ const PV = {
     0: `<span class="pv-scr pv-split"><span class="pv-col">${PV_ROWS(4)}</span><span class="pv-pan side"><b></b>${PV_ROWS(3)}</span><span class="pv-box over">${ico('fa:khanda')}</span></span>`,
   },
 };
+const ICON_COL_FIXED = [['x:conc', 'Concentration'], ['x:ritual', 'Ritual'], ['all', 'Every icon']];
+const iconColourRows = () => { const m = lsGet('iconColours', {}); const rows = [...ICON_COL_FIXED, ...Object.keys(m).filter((k) => !ICON_COL_FIXED.some(([x]) => x === k)).map((k) => [k, k.replace(/^fa:/, '').replace(/-/g, ' ')])];
+  return rows.map(([k, l]) => { const v = m[k]; return `<label class="dc-it"><span class="ic-sw">${k === 'all' ? ico('fa:star') : ico(k)}</span><input type="color" data-iconcol="${esc(k)}" value="${v || '#ffffff'}" aria-label="${esc(l)} colour"><span>${esc(l[0].toUpperCase() + l.slice(1))}${v ? '' : ' <small class="muted">(white)</small>'}</span>${v ? `<button type="button" class="sm ghost" data-iconcolreset="${esc(k)}">Reset</button>` : ''}</label>`; }).join(''); };
 const pvOpt = (attrs, on, pic, label) => `<button type="button" class="ovs-opt pv-opt" ${attrs} aria-pressed="${on}"><span class="pv-mock" aria-hidden="true">${pic}</span><span class="ovs-l">${label}</span></button>`;
 const AREA_SIZES = [['side', 'Side panels', '#detail .detail-body, #sideSlot .card.side'], ['main', 'Main page', '#main .c-main'], ['stats', 'Stats', '#main .c-stats'], ['trackers', 'Trackers', '#main .c-trackers, #main .c-main .tk-card'], ['dock', 'Battle box', '.battle-dock > *'], ['top', 'Numbers bar', '#vitals'], ['dlg', 'Pop-ups and this menu', '#dlg']];
 const SIZE_STEPS = [85, 92, 100, 108, 116];
@@ -535,7 +538,7 @@ function render() {
   $('#main').style.display = '';
   document.body.classList.toggle('act-scroll', !!lsGet('actScroll', false));
   document.body.classList.toggle('ov-plain', ovPlain());
-  applyDockColours(); applyAreaSizes(); document.body.classList.toggle('vt-inline', !!lsGet('vtInline', false)); applyVtFlow();
+  applyDockColours(); applyIconColours(); applyAreaSizes(); document.body.classList.toggle('vt-inline', !!lsGet('vtInline', false)); applyVtFlow();
   const tsz = lsGet('tabSize', 'normal'); document.body.classList.toggle('tabs-small', tsz === 'small'); document.body.classList.toggle('tabs-icons', tsz === 'icons');
   document.body.classList.toggle('no-tap-roll', !tapRoll());
   // Once per character per visit: add trackers its features should have (new class features, older characters).
@@ -660,7 +663,7 @@ function toggleCard(name) {
    or open things in place. ----- */
 const detailMode = () => { try { return localStorage.getItem('elarun.sheet.detail') || 'page'; } catch { return 'page'; } };
 const sideOn = () => detailMode() === 'side' && isWider() && !hiddenCols().has('trackers');
-const detailOn = () => detailMode() === 'page' || sideOn();
+const detailOn = () => detailMode() !== 'inline';   // the right-hand column when it shows, else the page over the sheet (never a row opened in place by surprise)
 function openSide(side) {
   if (!state.fromSearch) state.searchBack = null;   // opened from the sheet, not from search: no Back
   if (!detailOn()) return false;
@@ -912,6 +915,13 @@ function setupDockDrag() {
 }
 /** The battle box's sections and their colours (yours from the menu, else these). */
 const DOCK_COLS = [['rem', 'Reminders', '#f59e0b'], ['pins', 'For battle', '#60a5fa'], ['oa', 'Opportunity attacks', '#f472b6'], ['modes', 'Modes', '#2dd4bf'], ['mst', 'Weapon mastery', '#a3a3a3'], ['sbs', 'With you', '#4ade80']];
+/** Icon colours the player chose (Layout and look): every plain icon, or one icon ('fa:heart', 'x:conc'). */
+function applyIconColours() {
+  const m = lsGet('iconColours', {}), cssEsc = (s) => String(s).replace(/["\\]/g, '');
+  const css = Object.entries(m).filter(([, v]) => /^#[0-9a-f]{6}$/i.test(v)).map(([k, v]) => k === 'all' ? `svg.ico { color: ${v} !important; }` : `svg.ico[data-i="${cssEsc(k)}"] { color: ${v} !important; }`).join('\n');
+  let st = document.getElementById('iconColourCss'); if (!st) { st = document.createElement('style'); st.id = 'iconColourCss'; document.head.appendChild(st); }
+  st.textContent = css;   // one icon's own colour (svg.ico[data-i]) wins over every icon (svg.ico)
+}
 function applyDockColours() { const mine = lsGet('dockColours', {}); for (const [k, , d] of DOCK_COLS) document.documentElement.style.setProperty(`--dc-${k}`, mine[k] || d); }
 const DOCK_SECS = [['dk-remblk', 'rem'], ['dk-pins', 'pins'], ['dk-oa', 'oa'], ['dk-modes', 'modes'], ['dk-mst', 'mst'], ['dk-sbs', 'sbs']];
 /** The small bar's OA: the opportunity attack part in a pop-up (using one, and what you can do when one is made at you). */
@@ -3774,7 +3784,7 @@ async function onClick(ev) {
     case 'piSettle': return saveParty(PI.settleClash(state.party, el.dataset.id, state.char?.name || ''));
     case 'itParty': return itemToParty(el.dataset.id);
     case 'piRemove': { const it = PI.liveItems(state.party).find((x) => x.id === el.dataset.id); if (it && await ask('Remove from the party inventory', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''} for everyone?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await saveParty(PI.removePartyItem(state.party, it.id, state.char?.name || '')); return; }
-    case 'itEdit': return editItemDialog(el.dataset.id);
+    case 'itEdit': return editItemDialog(el.dataset.id, !!el.dataset.fx);
     case 'itSelMode': state.itSel = state.itSel ? null : new Set(); return render();
     case 'itPick': { ev.preventDefault(); ev.stopPropagation(); const id = el.dataset.id; if (state.itSel.has(id)) state.itSel.delete(id); else state.itSel.add(id); return render(); }
     case 'itSelAll': { const q = fold(state.itQ || ''); state.itSel = new Set((CL().inventory || []).filter((x) => !q || fold(x.name).includes(q)).map((x) => x.id)); return render(); }
@@ -4494,7 +4504,7 @@ function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) =>
 async function lookReset() {
   const ok = await ask('Reset look?', '<p>Text sizes, spacing, battle box colours and position, bottom buttons (size, icons, where they go), numbers bar style, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: 'Cancel', value: null }, { label: 'Reset look', value: 'go', kind: 'primary' }]);
   if (ok !== 'go') return;
-  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabPlace', 'vtInline', 'vtFlow', 'dockColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
+  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabPlace', 'vtInline', 'vtFlow', 'dockColours', 'iconColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
   location.reload();
 }
 async function deletePickDialog() {
@@ -4606,6 +4616,10 @@ async function openMenu(startAt = null) {
     ${sub('Battle box colours', 'The coloured edge of each section in the battle box.')}
     <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => { const v = lsGet('dockColours', {})[k] || d; return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v === d ? 'hidden' : ''} title="Back to its own colour">Reset</button></label>`; }).join('')}</div>
 `)}
+    ${lk('icons', 'fa:palette', 'Icon colours', 'Concentration, Ritual, every icon or any one', `${sub('Icon colours', 'White (your text colour) unless you choose. Pick one icon, or every icon at once; one you set yourself wins over every icon.')}
+    <div class="dc-pick" id="apIconCols">${iconColourRows()}</div>
+    <div class="row wrap ic-add"><select id="apIconPick" aria-label="Icon to colour"><option value="">Choose another icon…</option>${[['x:conc', 'Concentration'], ['x:ritual', 'Ritual'], ...FA_GALLERY.flatMap(([, ns]) => ns.map((n) => ['fa:' + n, n.replace(/-/g, ' ')]))].filter(([k]) => !(k in lsGet('iconColours', {})) && k !== 'x:conc' && k !== 'x:ritual').map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
+`)}
     ${lk('bottom', 'fa:table-cells-large', 'Bottom buttons', 'Size and icons', `${sub('Size', 'How big the buttons along the bottom are.')}
     <div class="ovs-pick pv3" id="apTabs">${[['normal', 'Normal'], ['small', 'Smaller'], ['icons', 'Icons only']].map(([k, l]) => pvOpt(`data-tabsize="${k}"`, lsGet('tabSize', 'normal') === k, PV.tabs[k], l)).join('')}</div>
     ${sub('On the bar, in More, or hidden', 'Choose for each device. More gathers buttons into one.')}
@@ -4650,6 +4664,11 @@ async function openMenu(startAt = null) {
       body.querySelector('.mn-q').addEventListener('input', (e) => { q = e.target.value.trim(); draw(body); });
       body.addEventListener('toggle', (e) => { const g = e.target.closest?.('.lk-g'); if (g) lsSet('lookOpen', { ...lsGet('lookOpen', { top: true }), [g.dataset.lk]: g.open }); }, true);
       // A battle box colour, as you pick it.
+      body.addEventListener('input', (e) => { const ik = e.target.dataset?.iconcol; if (ik) { lsSet('iconColours', { ...lsGet('iconColours', {}), [ik]: e.target.value }); applyIconColours(); return; } });
+      body.addEventListener('change', (e) => {
+        if (e.target.dataset?.iconcol) { const box = body.querySelector('#apIconCols'); if (box) box.innerHTML = iconColourRows(); }
+        if (e.target.id === 'apIconPick' && e.target.value) { lsSet('iconColours', { ...lsGet('iconColours', {}), [e.target.value]: '#ffffff' }); e.target.querySelector(`option[value="${CSS.escape(e.target.value)}"]`)?.remove(); e.target.value = ''; const box = body.querySelector('#apIconCols'); if (box) box.innerHTML = iconColourRows(); applyIconColours(); }
+      });
       body.addEventListener('input', (e) => { const k = e.target.dataset?.dockcol; if (!k) return; lsSet('dockColours', { ...lsGet('dockColours', {}), [k]: e.target.value }); applyDockColours(); const r = e.target.parentElement.querySelector('[data-dockcolreset]'); if (r) r.hidden = false; });
     },
     onBody: (ev, finish) => {
@@ -4694,6 +4713,8 @@ async function openMenu(startAt = null) {
         const g = $('#apTabGal'); if (g) { g.dataset.k = ''; g.innerHTML = ''; } document.querySelectorAll('#apTabIcons .ti-b').forEach((x) => x.classList.remove('on'));
         return;
       }
+      const icr = ev.target.closest('[data-iconcolreset]');
+      if (icr) { ev.preventDefault(); const m = lsGet('iconColours', {}); delete m[icr.dataset.iconcolreset]; lsSet('iconColours', m); applyIconColours(); const box = body.querySelector('#apIconCols'); if (box) box.innerHTML = iconColourRows(); return; }
       const dr = ev.target.closest('[data-dockcolreset]');
       if (dr) { const m = lsGet('dockColours', {}); delete m[dr.dataset.dockcolreset]; lsSet('dockColours', m); applyDockColours(); const d = DOCK_COLS.find((x) => x[0] === dr.dataset.dockcolreset)[2]; const inp = dr.parentElement.querySelector('input'); if (inp) inp.value = d; dr.hidden = true; return; }
       const dn = ev.target.closest('[data-docknudge]');
@@ -5704,13 +5725,13 @@ function gearHtml() {
     return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? 'on' : ''}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? ' sel' : ''}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? '✓' : ''}</button>` : true ? `<button class="it-sq${it.equipped ? ' on' : ''}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? 'Equipped: tap to unequip' : 'Tap to equip'}"></button>` : '<span class="it-sq none"></span>'}
       <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
-      <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
+      <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${(it.effects || []).length ? `<p class="small it-fx"><b>Gives:</b> ${esc(it.effects.map((e) => `${modeStatLabel(e.stat)} ${/^[+-]/.test(String(e.value)) ? e.value : (+e.value > 0 ? '+' + e.value : e.value)}`).join(' · '))}${it.equipped && (!r.needsAttunement || it.attuned) ? '' : ` <span class="muted">(counts when ${it.equipped ? '' : 'equipped'}${!it.equipped && r.needsAttunement && !it.attuned ? ' and ' : ''}${r.needsAttunement && !it.attuned ? 'attuned' : ''})</span>`}</p>` : ''}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
       <div class="row wrap">
         ${wear(r) ? `<button data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}">${it.equipped ? 'Unequip' : 'Equip'}</button>` : ''}
         ${r.needsAttunement ? `<button data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}">${it.attuned ? 'End attunement' : 'Attune'}</button>` : ''}
         ${potion ? `<button class="ok" data-act="itDrink" data-id="${esc(it.id)}">Drink (${esc(potion)})</button>` : r.magic?.consumable ? `<button data-act="itQty" data-id="${esc(it.id)}" data-d="-1">Use one</button>` : ''}
         <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">−</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
-        ${pinBtn(`it:${it.id}`, '')}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itParty" data-id="${esc(it.id)}">→ Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
+        ${pinBtn(`it:${it.id}`, '')}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itEdit" data-fx="1" data-id="${esc(it.id)}" title="Add changes it gives: Speed, AC, saves, skills...">± Adjust</button><button data-act="itParty" data-id="${esc(it.id)}">→ Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
   };
   // As the old sheet: rarest first (artifact, legendary ... common, then plain gear), then A-Z.
   const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
@@ -6049,7 +6070,7 @@ async function spellOwnDialog(index) {
   toast(Object.keys(o).length ? `${esc(raw.name)}: your numbers saved` : `${esc(raw.name)}: back to the spell's own`);
   void sp;
 }
-async function editItemDialog(id) {
+async function editItemDialog(id, toFx = false) {
   const it = id ? CL().inventory.find((x) => x.id === id) : { name: '', qty: 1, notes: '', weight: '' };
   if (!it) return;
   const tables = Q.equipmentTables(LB());
@@ -6072,11 +6093,19 @@ async function editItemDialog(id) {
       <div class="row wrap"><label>Extra damage <input id="ieXDice" value="${esc(it.xDice || '')}" placeholder="e.g. 1d6" style="width:90px"></label>
       <label>Its type <select id="ieXType"><option value="">–</option>${DAMAGE_TYPES.map((t) => `<option ${it.xType === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
       <p class="small muted">The sheet still adds your ability, Proficiency Bonus and the magic bonus. To add what it misses, write what it is made of: +STR, +DEX, +CON, +INT, +WIS, +CHA, +PROF or +LVL (or − to take it off), so it keeps up as you level.</p></fieldset>`; })()}
+    <fieldset class="ie-fx"><legend>Changes it gives <span class="small muted">(while equipped${id && Q.resolveItem(LB(), tables, it).needsAttunement ? ' and attuned' : ''})</span></legend>
+      <div id="ieFx">${(it.effects || []).map((e) => modeRowHtml('num', e.stat, e.value, '', e.only)).join('')}</div>
+      <button type="button" class="sm" data-ie-fx>+ Add a change</button>
+      <p class="small muted">For example <b>Speed</b> <b>+10</b>, <b>AC</b> <b>+1</b>, <b>One skill</b> Stealth <b>+2</b>, <b>All saving throws</b> <b>+1</b>. A number, or an ability modifier or Proficiency Bonus (<b>CHA</b>, <b>PB</b>) worked out from your sheet. It shows in the numbers and their breakdowns.</p>
+      <datalist id="meVals">${['+1', '+2', '+5', '+10', 'STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'PB'].map((x) => `<option value="${x}">`).join('')}</datalist></fieldset>
     <label>Description <span class="small muted">(what the item does; shown in its panel)</span><textarea id="ieDesc" style="min-height:90px">${esc(it.desc || '')}</textarea></label>
     <label>Notes <textarea id="ieNotes" style="min-height:70px">${esc(it.notes || '')}</textarea></label>`, [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }],
-    { onOpen: adjLive, check: () => adjCheck(['#ieHitAdj', '#ieDmgAdj']) });
+    { onOpen: (el) => { adjLive(el); if (toFx) { const f = el.querySelector('#ieFx'); if (f && !f.children.length) f.insertAdjacentHTML('beforeend', modeRowHtml('num', 'speed', '')); setTimeout(() => el.querySelector('.ie-fx')?.scrollIntoView({ block: 'start' }), 50); } el.addEventListener('change', (e) => { if (e.target.classList.contains('me-stat')) { const sub = e.target.parentElement.querySelector('.me-sub'), h = modeSubOptions(e.target.value, ''); sub.innerHTML = h; sub.hidden = !h; } }); },
+      onBody: (ev) => { if (ev.target.closest('[data-ie-fx]')) document.getElementById('ieFx').insertAdjacentHTML('beforeend', modeRowHtml('num', 'speed', '')); const del = ev.target.closest('[data-me-del]'); if (del) del.closest('.me-row').remove(); },
+      check: () => adjCheck(['#ieHitAdj', '#ieDmgAdj']) });
   if (!v) return;
-  const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim(), desc: $('#ieDesc').value.trim(), attune: $('#ieAtt').value === 'yes' ? true : $('#ieAtt').value === 'no' ? false : '', rarity: $('#ieRar').value,
+  const fx = readModeRows(document.getElementById('ieFx') || document.createElement('div')).effects.filter((e) => e.stat !== 'tempHp' && !A.isModeDie(e.value));
+  const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim(), effects: fx.length ? fx : '', desc: $('#ieDesc').value.trim(), attune: $('#ieAtt').value === 'yes' ? true : $('#ieAtt').value === 'no' ? false : '', rarity: $('#ieRar').value,
     ...($('#ieDice') ? { dmgDice: $('#ieDice').value.trim(), dmgType: $('#ieDtype').value, atkRange: $('#ieRange').value.trim(), xDice: $('#ieXDice').value.trim(), xType: $('#ieXType').value,
       ability: $('#ieAb').value, proficient: $('#ieProf').value === 'yes' ? true : $('#ieProf').value === 'no' ? false : '', hitAdj: $('#ieHitAdj').value.trim(), dmgAdj: $('#ieDmgAdj').value.trim() } : {}) };
   if (patch.dmgDice && !/^\d*d\d+$/i.test(patch.dmgDice)) return toast('Damage dice like 1d8 or 2d6', 'warn');

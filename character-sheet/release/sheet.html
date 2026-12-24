@@ -2833,6 +2833,23 @@ body.vt-wrap #vitals{padding-right:20px}
 .cc-l li{margin:3px 0}
 .cc-l li.cc-bad{color:var(--text)}
 
+/* Numbers bar, icons beside: every cell the same height and, as far as their text allows, the same width; a cell
+   with no icon (Insp, a group, Battle) laid out the same way (its mark beside its name); a tracker keeps its name. */
+body.vt-inline #vitals { align-items: stretch; }
+body.vt-inline #vitals > .vc { align-self: stretch; min-height: 40px; margin-top: 0; margin-bottom: 0; }
+#vitals > .vc { margin-top: 0; margin-bottom: 0; }
+body.vt-inline:not(.vt-wrap):not(.vt-scroll) #vitals > .vc, body.vt-inline:not(.vt-wrap):not(.vt-scroll) #vitals > .vc.has-vi, body.vt-inline:not(.vt-wrap):not(.vt-scroll) #vitals > .vc:not(.has-vi) { flex: 1 1 0; min-width: max-content; max-width: 140px; padding-left: 8px; padding-right: 8px; }
+body.vt-inline #vitals > .vc:not(.has-vi) { flex-direction: row; align-items: center; justify-content: center; gap: 5px; }
+body.vt-inline #vitals > .vc:not(.has-vi) > i { font-size: 11px; }
+body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-size: 11px; color: var(--muted); max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Tracker "In Actions" pills: smaller text. */
+.tk-act{font-size:.7rem;padding:2px 8px;gap:4px}
+.tk-act b{font-size:.62rem;padding:0 4px}
+/* Side panel: the damage type beside the dice, smaller and quieter than the dice. */
+.ov-chip .v .dt, .ov-chip.half .v .dt { font-size: 12px; font-weight: 500; color: var(--muted); text-decoration: none; }
+.ov-chip .v .ov-dt { font-size: 12px; font-weight: 500; color: var(--muted); }
+.ov-chip .v .ov-dt .dt-svg { width: 11px; height: 11px; }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -8854,7 +8871,7 @@ ${cleanName(f.name)}: ${p.text}`;
   function knownId(where, id) {
     if (typeof id !== "string") return false;
     if (where === "side") return id in SIDE_ITEMS;
-    return id in BAR_ITEMS || id.startsWith("card:") && id.slice(5) in SIDE_ITEMS || /^tk:\S+$/.test(id);
+    return id in BAR_ITEMS || id.startsWith("card:") && id.slice(5) in SIDE_ITEMS || /^tk:.+$/.test(id);
   }
   var allIds = (where) => where === "side" ? Object.keys(SIDE_ITEMS) : Object.keys(BAR_ITEMS);
   var defaults = (where) => where === "side" ? DEFAULT_SIDE : DEFAULT_BAR;
@@ -12237,10 +12254,14 @@ ${cleanName(f.name)}: ${p.text}`;
     }
   };
   var pvOpt = (attrs, on, pic, label) => `<button type="button" class="ovs-opt pv-opt" ${attrs} aria-pressed="${on}"><span class="pv-mock" aria-hidden="true">${pic}</span><span class="ovs-l">${label}</span></button>`;
-  var AREA_SIZES = [["side", "Side panels", "#detail .detail-body, #sideSlot .card.side"], ["main", "Main page", "#main .c-main"], ["stats", "Stats and Trackers columns", "#main .c-stats, #main .c-trackers"], ["dock", "Battle box", ".battle-dock > *"], ["top", "Numbers bar", "#vitals"], ["dlg", "Pop-ups and this menu", "#dlg"]];
+  var AREA_SIZES = [["side", "Side panels", "#detail .detail-body, #sideSlot .card.side"], ["main", "Main page", "#main .c-main"], ["stats", "Stats", "#main .c-stats"], ["trackers", "Trackers", "#main .c-trackers, #main .c-main .tk-card"], ["dock", "Battle box", ".battle-dock > *"], ["top", "Numbers bar", "#vitals"], ["dlg", "Pop-ups and this menu", "#dlg"]];
   var SIZE_STEPS = [85, 92, 100, 108, 116];
   function applyAreaSizes() {
     const m = lsGet("areaSize", {});
+    if (m.stats && m.trackers == null) {
+      m.trackers = m.stats;
+      lsSet("areaSize", m);
+    }
     const css = AREA_SIZES.filter(([k]) => m[k] && m[k] !== 100).map(([k, , sel]) => `${sel} { zoom: ${m[k] / 100}; }`).join("\n");
     let st = document.getElementById("areaZoom");
     if (!st) {
@@ -12413,9 +12434,7 @@ ${cleanName(f.name)}: ${p.text}`;
       card.dataset.card = name;
       const col = colCardOf(card);
       if (col) {
-        card.classList.remove("folded");
         h.insertAdjacentHTML("beforeend", `<button class="fold-btn col-btn" data-act="colMin" data-col="${col}" aria-label="Hide the ${col} column" title="Hide this column (the arrow at the edge brings it back)">${col === "stats" ? "\u25C0" : "\u25B6"}</button>`);
-        return;
       }
       const on = f.has(name);
       card.classList.toggle("folded", on);
@@ -12481,7 +12500,7 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   function effectChip(r, hit) {
     const k = esc(r.key);
-    const parts2 = r.effects.map((e, i) => e.dice ? `<button class="ov-roll" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll">${esc(e.dice)} ${dtIco(e.type)}${esc(e.type === "heal" ? "Healing" : cap12(e.type || ""))}${e.note ? " " + esc(e.note) : ""}</button>` : esc(e.text));
+    const parts2 = r.effects.map((e, i) => e.dice ? `<button class="ov-roll" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll">${esc(e.dice)} <span class="ov-dt">${dtIco(e.type)}${esc(e.type === "heal" ? "Healing" : cap12(e.type || ""))}${e.note ? " " + esc(e.note) : ""}</span></button>` : esc(e.text));
     if (hit?.save) parts2.push(`${esc(hit.save)} Save`);
     return parts2.join(", ");
   }
@@ -13561,7 +13580,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var TOPBAR_ITEMS = [
     ["Numbers and buttons", [["ac", "AC"], ["hp", "HP (tap: damage, heal, temp)"], ["speed", "Speed"], ["init", "Initiative"], ["dc", "Spell save DC"], ["insp", "Heroic Inspiration"], ["sr", "Short Rest"], ["lr", "Long Rest"], ["battle", "\u2694 Battle (start one; in a battle: the round, tap to show or hide the battle bar)"]]],
     ["Character", [["portrait", "Portrait"], ["line", "Level \xB7 class \xB7 species line"]]],
-    ["Sheet tools", [["party", "Party button (on the tab bar)"], ["search", "Search box (a \u{1F50D} button stays when hidden)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"], ["tbEdit", "\u270E Edit button at the end of the numbers bar"], ["vtTog", "\u25B4 Hide / \u25BE show the numbers bar (when hidden, \u25BE always stays)"]]]
+    ["Sheet tools", [["search", "Search box (a \u{1F50D} button stays when hidden)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"], ["tbEdit", "\u270E Edit button at the end of the numbers bar"], ["vtTog", "\u25B4 Hide / \u25BE show the numbers bar (when hidden, \u25BE always stays)"]]]
   ];
   function topBarHidden() {
     try {
@@ -13639,7 +13658,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             }
             const b = e.target.closest("[data-tb-preset]");
             if (!b) return;
-            const hide = b.dataset.tbPreset === "play" ? /* @__PURE__ */ new Set(["saved", "syncBtn", "backupBtn", "search", "party"]) : /* @__PURE__ */ new Set();
+            const hide = b.dataset.tbPreset === "play" ? /* @__PURE__ */ new Set(["saved", "syncBtn", "backupBtn", "search"]) : /* @__PURE__ */ new Set();
             body.querySelectorAll("[data-tb]").forEach((x) => {
               x.checked = !hide.has(x.dataset.tb);
             });
@@ -14151,10 +14170,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const noSpells = !D.casting.length && !(state.char.spells || []).length;
     const colBtn = (k) => k === "stats" && isWide() || k === "trackers" && isWider();
     const onBar = (k) => tabPlace(k) === "bar";
-    const inMore = [...TABS.map(([k]) => k), "party"].filter((k) => tabPlace(k) === "more" && !(k === "spells" && noSpells) && !(k === "party" && topBarHidden().has("party")));
+    const inMore = [...TABS.map(([k]) => k), "party"].filter((k) => tabPlace(k) === "more" && !(k === "spells" && noSpells) && true);
     const moreCur = inMore.includes(state.tab) ? TABS.find(([k]) => k === state.tab) : null;
     const moreBtn = inMore.length ? `<button type="button" class="tab-more" data-act="tabMore" aria-selected="${!!moreCur}" aria-label="More: ${inMore.length} more"><span class="ti" aria-hidden="true">${moreCur ? ico(tabIcon(moreCur[0])) : ico("fa:ellipsis")}</span><span class="tl">${moreCur ? moreCur[1] : "More"}</span><span class="tl-s" aria-hidden="true">${moreCur ? moreCur[1] : "More"}</span></button>` : "";
-    $("#tabs").innerHTML = TABS.filter(([k]) => !(k === "spells" && noSpells) && onBar(k)).map(([k, l, i]) => colBtn(k) ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span>${l}</button>` : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === "features" && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ""}</button>`).join("") + (topBarHidden().has("party") || !onBar("party") ? "" : `<button type="button" class="tab-party" data-act="party" aria-label="Party" title="Party: everyone's sheets, the party inventory"><span class="ti" aria-hidden="true">${ico(tabIcon("party"))}</span><span class="tl">Party</span><span class="tl-s" aria-hidden="true">Party</span></button>`) + moreBtn;
+    $("#tabs").innerHTML = TABS.filter(([k]) => !(k === "spells" && noSpells) && onBar(k)).map(([k, l, i]) => colBtn(k) ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span>${l}</button>` : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === "features" && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ""}</button>`).join("") + (!onBar("party") ? "" : `<button type="button" class="tab-party" data-act="party" aria-label="Party" title="Party: everyone's sheets, the party inventory"><span class="ti" aria-hidden="true">${ico(tabIcon("party"))}</span><span class="tl">Party</span><span class="tl-s" aria-hidden="true">Party</span></button>`) + moreBtn;
   }
   function hiddenCols() {
     try {
@@ -18033,8 +18052,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       ] },
       { k: "look", icon: "fa:palette", name: "Layout and look", items: [
         it("layout", "fa:sliders", "Customise layout", "Numbers bar and Stats column: order, groups, icons, pins", { dis: !C, inLook: true }),
-        it("topbar", "fa:table-cells-large", "Top bar: choose what shows", "On this device", { inLook: true }),
-        ...topBarHidden().has("party") ? [it("partyOpen", "fa:people-group", "Party panel")] : []
+        it("topbar", "fa:table-cells-large", "Top bar: choose what shows", "On this device", { inLook: true })
       ], extra: true },
       ...dm ? [{ k: "dm", icon: "fa:user-shield", name: "DM tools", items: [
         it("rulings", "fa:scale-balanced", "Rulings for every player", `${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes`),
@@ -22916,7 +22934,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 118;
+  var BUILD = 119;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

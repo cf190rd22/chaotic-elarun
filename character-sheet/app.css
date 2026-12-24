@@ -2835,3 +2835,30 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
 .ov-chip .v .dt, .ov-chip.half .v .dt { font-size: 12px; font-weight: 500; color: var(--muted); text-decoration: none; }
 .ov-chip .v .ov-dt { font-size: 12px; font-weight: 500; color: var(--muted); }
 .ov-chip .v .ov-dt .dt-svg { width: 11px; height: 11px; }
+
+/* ----- Touch screens: everything big enough to tap (about 36px or more). Small marks (pips, ticks, the i buttons)
+   keep their look and get an invisible larger tap area around them; buttons in rows get taller. ----- */
+@media (pointer: coarse), (max-width: 640px) {
+  .tk-pip, .pip, .ci, .it-sq, .sync-dot, .ic-badge, #vitals .vt-edit, .mst-b, .qsAdjReset, [data-act="qsAdjReset"] { position: relative; }
+  .tk-pip::before, .pip::before, .ci::before, .it-sq::before, .sync-dot::before, .ic-badge::before, .mst-b::before, [data-act="qsAdjReset"]::before { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 36px); height: max(100%, 36px); transform: translate(-50%, -50%); }
+  .tk-act { min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
+  .fold-btn { min-width: 36px; min-height: 36px !important; }
+  #vitals .vt-edit { min-width: 34px; }
+  .conds .cgrp > button[data-act="cond"] { min-height: 36px; }
+  .icon[data-act="tkCtl"], .tk-h .icon { min-width: 36px; min-height: 36px; }
+  .tk-n[data-act="tInfo"] { min-height: 34px; }
+  .ar .star, .ar .qpin, .ar [data-act="aEdit"], .ar .hit, .ar .dmg, .ar [data-act="tUse"], .spr .lv, .spr .dmg, .ch[data-act="spellAtk"], .icon[data-act="castPin"] { min-height: 34px; }
+  .ar .star, .ar .qpin, .ar [data-act="aEdit"] { min-width: 34px; }
+  .grip-b { min-height: 30px; }
+  .ct-link { display: inline-block; padding-top: 8px; padding-bottom: 8px; }
+  [data-act="levelDown"], [data-act="levelUp"], [data-act="itAdd"], [data-act="itSelMode"], [data-act="aWeapon"], [data-act="defAdd"], [data-act="ftCollapse"], [data-act="initAdv"] { min-height: 36px; }
+  .qs-fold > summary, details.cc-e > summary { min-height: 36px; }
+  input[type="checkbox"][data-act] { width: 22px; height: 22px; }
+  .tab-bar button, .tabs button { min-height: 48px; }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .conds .cgrp > button[data-act="cond"], [data-act="levelDown"], [data-act="levelUp"], [data-act="itAdd"], [data-act="itSelMode"], [data-act="aWeapon"], [data-act="defAdd"], [data-act="ftCollapse"], [data-act="initAdv"], [data-act="clsChange"], [data-act="subChange"], [data-act="castPin"], .spr .dmg, [data-act="gold"], .num[data-act="coin"], [data-act="itQty"], input[data-act="qsAdj"] { min-height: 36px !important; }
+  .grip-b { min-height: 32px !important; }
+  details > summary { min-height: 34px; }
+  input[type="checkbox"][data-act] { width: 22px !important; height: 22px !important; }
+}

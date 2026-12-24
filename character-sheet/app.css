@@ -2570,3 +2570,5 @@ body.in-battle .undo-btn { z-index: 61; }
 .lk-b > .lk-sub:first-child { margin-top: 4px; }
 .lk-reset { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 2px; }
 .lk-reset small { flex: 1 1 200px; }
+/* Long-press on a phone: no text selection or callout on rows and the numbers bar (the side panel's text stays selectable). */
+#main .ar[data-key], #main details.spr > summary, #vitals, .battle-dock .dk-head { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

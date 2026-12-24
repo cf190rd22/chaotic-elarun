@@ -7414,7 +7414,7 @@ async function boot() {
   addEventListener('scroll', () => placeBarDrop(), { passive: true });
   // Long-press (or right-click) a row on Actions or Spells: a short menu of what you can do with it.
   {
-    let timer = null, startXY = null, fired = 0;
+    let timer = null, startXY = null, fired = 0, held = false;
     const rowAt = (t) => {
       if (t.closest('input, select, textarea, [contenteditable], #dlg')) return null;
       const a = t.closest('#main .ar[data-key]:not(.ar-head)'); if (a) return actRow(a.dataset.key);
@@ -7422,25 +7422,27 @@ async function boot() {
       return null;
     };
     const cancel = () => { clearTimeout(timer); timer = null; };
-    const open = (r) => { fired = Date.now(); cancel(); navigator.vibrate?.(15); rowMenu(r); };
+    const open = (r) => { fired = Date.now(); held = true; cancel(); navigator.vibrate?.(15); rowMenu(r); };
     document.addEventListener('pointerdown', (e) => { if (e.button > 0) return; const r = rowAt(e.target); if (!r) return; startXY = [e.clientX, e.clientY]; timer = setTimeout(() => open(r), 550); });
     document.addEventListener('pointermove', (e) => { if (timer && startXY && Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) cancel(); });
-    document.addEventListener('pointerup', cancel); document.addEventListener('pointercancel', cancel);
+    const lift = () => { cancel(); if (held) { held = false; fired = Date.now(); } };
+    document.addEventListener('pointerup', lift); document.addEventListener('pointercancel', lift);
     document.addEventListener('click', (e) => { if (Date.now() - fired < 700 && rowAt(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
     document.addEventListener('contextmenu', (e) => { const r = rowAt(e.target); if (!r) return; e.preventDefault(); if (Date.now() - fired > 700) open(r); });
   }
   // Long-press (or right-click) the numbers bar or a Stats column card's heading: Customise layout.
   {
-    let timer = null, startXY = null, fired = 0;
+    let timer = null, startXY = null, fired = 0, held = false;
     const zone = (t) => (t.closest('#vitals') ? 'bar' : t.closest('#main .c-stats .card > h3, #main .c-stats .sgrp > h3') ? 'side' : null);
     const cancel = () => { clearTimeout(timer); timer = null; };
     document.addEventListener('pointerdown', (e) => {
       const z = zone(e.target); if (!z || e.button > 0) return;
       startXY = [e.clientX, e.clientY];
-      timer = setTimeout(() => { timer = null; fired = Date.now(); navigator.vibrate?.(15); layoutDialog(z); }, 600);
+      timer = setTimeout(() => { timer = null; fired = Date.now(); held = true; navigator.vibrate?.(15); layoutDialog(z); }, 600);
     });
     document.addEventListener('pointermove', (e) => { if (timer && startXY && Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) cancel(); });
-    document.addEventListener('pointerup', cancel); document.addEventListener('pointercancel', cancel);
+    const lift = () => { cancel(); if (held) { held = false; fired = Date.now(); } };
+    document.addEventListener('pointerup', lift); document.addEventListener('pointercancel', lift);
     document.addEventListener('click', (e) => { if (Date.now() - fired < 700 && zone(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
     document.addEventListener('contextmenu', (e) => { const z = zone(e.target); if (!z) return; e.preventDefault(); if (Date.now() - fired > 700) { fired = Date.now(); cancel(); layoutDialog(z); } });
   }

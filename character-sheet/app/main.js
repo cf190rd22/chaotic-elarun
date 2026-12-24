@@ -384,6 +384,20 @@ let D = null;   // the derived sheet for the current character
 const TABS = [['stats', 'Stats', '⊞'], ['trackers', 'Trackers', '⊛'], ['features', 'Features', '⬡'], ['actions', 'Actions', '⚔\uFE0E'], ['spells', 'Spells', '✧'], ['items', 'Items', '◈'], ['sb', 'SB', '⊡'], ['notes', 'Notes', '≡']];
 const TAB_SHORT = { trackers: 'Track' };   // "Feats" would mislead: feats are a different thing in D&D
 // Plain icons for the tab bar, so each page is recognisable at a glance.
+/** Text size by area (on top of the overall size): a scale for each, kept on this device. */
+const AREA_SIZES = [['side', 'Side panels', '#detail .detail-body, #sideSlot .card.side'], ['main', 'Main page', '#main .c-main'], ['stats', 'Stats and Trackers columns', '#main .c-stats, #main .c-trackers'], ['dock', 'Battle box', '.battle-dock > *'], ['top', 'Numbers bar', '#vitals'], ['dlg', 'Pop-ups and this menu', '#dlg']];
+const SIZE_STEPS = [85, 92, 100, 108, 116];
+function applyAreaSizes() {
+  const m = lsGet('areaSize', {});
+  const css = AREA_SIZES.filter(([k]) => m[k] && m[k] !== 100).map(([k, , sel]) => `${sel} { zoom: ${m[k] / 100}; }`).join('\n');
+  let st = document.getElementById('areaZoom');
+  if (!st) { st = document.createElement('style'); st.id = 'areaZoom'; document.head.appendChild(st); }
+  if (st.textContent !== css) st.textContent = css;
+}
+/** A bottom button's icon: yours if you chose one in the menu, else its own. */
+const tabIcon = (k) => lsGet('tabIcons', {})[k] || (k === 'party' ? 'fa:users' : TAB_ICONS[k]);
+/** HP colour: green from half up, orange below half, red at 10% or less. */
+const hpBand = (pct) => (pct <= 10 ? 'crit' : pct < 50 ? 'low' : '');
 const TAB_ICONS = { stats: 'fa:chart-simple', trackers: 'fa:list-check', features: 'fa:book-open', actions: 'fa:khanda', spells: 'fa:wand-magic-sparkles', items: 'fa:sack-dollar', sb: 'fa:paw', notes: 'fa:feather' };   // phone labels, so the bar doesn't run together
 const TAB_ALIAS = { play: 'features', gear: 'items', companions: 'sb' };
 const isWide = () => matchMedia('(min-width: 760px)').matches, isWider = () => matchMedia('(min-width: 1180px)').matches;
@@ -407,7 +421,7 @@ function render() {
   $('#main').style.display = '';
   document.body.classList.toggle('act-scroll', !!lsGet('actScroll', false));
   document.body.classList.toggle('ov-plain', ovPlain());
-  applyDockColours();
+  applyDockColours(); applyAreaSizes();
   const tsz = lsGet('tabSize', 'normal'); document.body.classList.toggle('tabs-small', tsz === 'small'); document.body.classList.toggle('tabs-icons', tsz === 'icons');
   document.body.classList.toggle('no-tap-roll', !tapRoll());
   // Once per character per visit: add trackers its features should have (new class features, older characters).
@@ -1369,7 +1383,7 @@ function vitalsHtml() {
   const off = topBarHidden(), on = (k) => !off.has(k);
   const cells = {
     ac: () => on('ac') && cell(D.ac, 'AC', `data-act="acInfo" aria-label="Armor Class ${D.ac}${acT ? ', changed by a mode' : ''}"`, acC, acT),
-    hp: () => on('hp') && `<button type="button" class="vc hp${hp === 0 ? ' down' : ''}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><s style="width:${pct}%"></s></span></button>`,
+    hp: () => on('hp') && `<button type="button" class="vc hp${hp === 0 ? ' down' : ''} ${hpBand(pct)}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${hpBand(pct)}"><s style="width:${pct}%"></s></span></button>`,
     speed: () => on('speed') && cell(`${D.speed}<small>ft</small>`, 'Spd', '', spC, spT),
     init: () => on('init') && cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"', inC, inT),
     dc: () => on('dc') && dc ? (dcMulti()
@@ -1573,7 +1587,7 @@ async function hpPadDialog() {
   };
   const v = await ask('Hit points', `<div class="hpp">
       <div class="hpp-now"><b class="num">${hp}</b><span class="num">/ ${D.hpMax}</span>${temp ? `<span class="hpp-temp num">+${temp} temp</span>` : ''}</div>
-      <div class="hpp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></div>
+      <div class="hpp-bar ${hpBand(pct)}"><i style="width:${pct}%"></i></div>
       <input id="hpPadN" class="hpp-n" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount">
       <label class="hpp-type">Damage type <select id="hpPadT" aria-label="Damage type">${dmgTypeOptions(defs)}</select></label>
       <div id="hpPadCond" class="hpp-cond"></div><div id="hpPadCalc" class="hpp-calc small" aria-live="polite"></div>
@@ -1647,9 +1661,9 @@ function renderTabs() {
   const noSpells = !D.casting.length && !(state.char.spells || []).length;
   const colBtn = (k) => (k === 'stats' && isWide()) || (k === 'trackers' && isWider());
   $('#tabs').innerHTML = TABS.filter(([k]) => !(k === 'spells' && noSpells)).map(([k, l, i]) => colBtn(k)
-    ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${i}</span>${l}</button>`
-    : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${TAB_ICONS[k] ? ico(TAB_ICONS[k]) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === 'features' && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ''}</button>`).join('')
-    + (topBarHidden().has('party') ? '' : `<button type="button" class="tab-party" data-act="party" aria-label="Party" title="Party: everyone's sheets, the party inventory"><span class="ti" aria-hidden="true">${ico('fa:users')}</span><span class="tl">Party</span><span class="tl-s" aria-hidden="true">Party</span></button>`);
+    ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span>${l}</button>`
+    : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === 'features' && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ''}</button>`).join('')
+    + (topBarHidden().has('party') ? '' : `<button type="button" class="tab-party" data-act="party" aria-label="Party" title="Party: everyone's sheets, the party inventory"><span class="ti" aria-hidden="true">${ico(tabIcon('party'))}</span><span class="tl">Party</span><span class="tl-s" aria-hidden="true">Party</span></button>`);
 }
 /** Columns hidden on a wide screen (kept on this device). */
 function hiddenCols() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.hideCols') || '[]')); } catch { return new Set(); } }
@@ -1819,7 +1833,7 @@ function quickStatsHtml() {
   return `<div class="card qs"><h3>Quick stats</h3><div class="qs-top">
     <div class="qs4">
       <button class="qc" data-act="acInfo" aria-label="Armor Class ${D.ac}: how it's worked out"><span class="l">AC</span><span class="v num">${D.ac}</span></button>
-      <button class="qc hpc ${hp === 0 ? 'down' : ''}" data-act="hpAdjust" aria-label="Hit points ${hp} of ${D.hpMax}"><span class="l">HP</span><span class="v num">${hp}<span class="muted">/${D.hpMax}</span></span>${+p.temp ? `<span class="temp num">+${p.temp} temp</span>` : ''}<span class="hp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span></button>
+      <button class="qc hpc ${hp === 0 ? 'down' : ''} ${hpBand(D.hpMax ? Math.round(hp / D.hpMax * 100) : 100)}" data-act="hpAdjust" aria-label="Hit points ${hp} of ${D.hpMax}"><span class="l">HP</span><span class="v num">${hp}<span class="muted">/${D.hpMax}</span></span>${+p.temp ? `<span class="temp num">+${p.temp} temp</span>` : ''}<span class="hp-bar ${hpBand(pct)}"><i style="width:${pct}%"></i></span></button>
       <div class="qc"><span class="l">Spd</span><span class="v num">${D.speed}ft</span></div>
       <button class="qc insp" data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration"><span class="l">Insp.</span><span class="v">${p.inspiration ? '◆' : '◇'}</span></button>
     </div>
@@ -4311,8 +4325,14 @@ async function openMenu(startAt = null) {
     <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => { const v = lsGet('dockColours', {})[k] || d; return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v === d ? 'hidden' : ''} title="Back to its own colour">Reset</button></label>`; }).join('')}</div>
     <div class="cat">Battle box when a side panel opens</div>
     <div class="seg ap-seg" id="apNudge">${[['1', 'Move it aside'], ['0', 'Leave it where it is']].map(([k, l]) => `<button type="button" data-docknudge="${k}" aria-pressed="${lsGet('dockNudge', true) === (k === '1')}">${l}</button>`).join('')}</div>
+    <div class="cat">Text size by area</div>
+    <p class="small muted" style="margin:0 0 6px">On top of the overall size above. Tap the size you like for each.</p>
+    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span></button>`).join('')}</span></div>`; }).join('')}</div>
     <div class="cat">Buttons at the bottom</div>
     <div class="seg ap-seg" id="apTabs">${[['normal', 'Normal'], ['small', 'Smaller'], ['icons', 'Icons only']].map(([k, l]) => `<button type="button" data-tabsize="${k}" aria-pressed="${lsGet('tabSize', 'normal') === k}">${l}</button>`).join('')}</div>
+    <p class="small muted" style="margin:8px 0 4px">Tap a button to choose its icon:</p>
+    <div class="ti-pv" id="apTabIcons">${[...TABS.map(([k, l]) => [k, l]), ['party', 'Party']].map(([k, l]) => `<button type="button" class="ti-b" data-tabicon="${k}"><span class="ti-i">${ico(tabIcon(k) || 'fa:circle')}</span><i>${esc(l)}</i></button>`).join('')}</div>
+    <div id="apTabGal"></div>
     <div class="cat">Boxes at the top of side panels</div>
     <div class="ovs-pick" id="apBoxes">${[['cards', 'Boxed'], ['plain', 'Plain grid']].map(([k, l]) => `<button type="button" class="ovs-opt" data-ovstyle="${k}" aria-pressed="${lsGet('ovStyle', 'cards') === k}"><span class="ovs-mock ${k}" aria-hidden="true">${[['Casting', 'Action'], ['Range', '120 ft'], ['Duration', 'Instant'], ['Save', 'DC 18']].map(([a, b]) => `<span class="ovs-c"><i>${a}</i><b>${b}</b></span>`).join('')}</span><span class="ovs-l">${l}</span></button>`).join('')}</div>
     <div class="cat">Details open as</div>
@@ -4348,6 +4368,25 @@ async function openMenu(startAt = null) {
       if (tr && tr.tagName === 'INPUT') { lsSet('tapRoll', tr.checked); render(); return; }
       const tk = ev.target.closest('[data-toastk]');
       if (tk && tk.tagName === 'INPUT') { lsSet('toastKinds', { ...toastWant(), [tk.dataset.toastk]: tk.checked }); return; }
+      const az = ev.target.closest('[data-areasize]');
+      if (az) { const [k, v] = az.dataset.areasize.split(':'); const m = lsGet('areaSize', {}); if (+v === 100) delete m[k]; else m[k] = +v; lsSet('areaSize', m); az.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === az))); applyAreaSizes(); return; }
+      const tib = ev.target.closest('[data-tabicon]');
+      if (tib) {
+        const k = tib.dataset.tabicon, g = $('#apTabGal'); if (!g) return;
+        if (g.dataset.k === k) { g.dataset.k = ''; g.innerHTML = ''; tib.parentElement.querySelectorAll('.ti-b').forEach((x) => x.classList.remove('on')); return; }
+        g.dataset.k = k; tib.parentElement.querySelectorAll('.ti-b').forEach((x) => x.classList.toggle('on', x === tib));
+        const cur = tabIcon(k);
+        g.innerHTML = `<div class="ti-gal"><div class="ti-gal-h"><b>Icon for ${esc(tib.querySelector('i').textContent)}</b><span class="grow"></span>${lsGet('tabIcons', {})[k] ? `<button type="button" class="sm" data-tabiconset="${k}:">Its own icon</button>` : ''}</div>${FA_GALLERY.map(([cat, ns]) => `<div class="ly-gal-cat">${esc(cat)}</div><div class="ly-gal-g">${ns.map((n) => `<button type="button" class="ti-gi${'fa:' + n === cur ? ' on' : ''}" data-tabiconset="${k}:fa:${n}" aria-label="${esc(n)}" title="${esc(n)}">${ico('fa:' + n)}</button>`).join('')}</div>`).join('')}</div>`;
+        return;
+      }
+      const tis = ev.target.closest('[data-tabiconset]');
+      if (tis) {
+        const [k, ...rest] = tis.dataset.tabiconset.split(':'); const v = rest.join(':'); const m = lsGet('tabIcons', {});
+        if (v) m[k] = v; else delete m[k]; lsSet('tabIcons', m); renderTabs();
+        const b = document.querySelector(`#apTabIcons [data-tabicon="${k}"] .ti-i`); if (b) b.innerHTML = ico(tabIcon(k));
+        const g = $('#apTabGal'); if (g) { g.dataset.k = ''; g.innerHTML = ''; } document.querySelectorAll('#apTabIcons .ti-b').forEach((x) => x.classList.remove('on'));
+        return;
+      }
       const dr = ev.target.closest('[data-dockcolreset]');
       if (dr) { const m = lsGet('dockColours', {}); delete m[dr.dataset.dockcolreset]; lsSet('dockColours', m); applyDockColours(); const d = DOCK_COLS.find((x) => x[0] === dr.dataset.dockcolreset)[2]; const inp = dr.parentElement.querySelector('input'); if (inp) inp.value = d; dr.hidden = true; return; }
       const dn = ev.target.closest('[data-docknudge]');
@@ -5815,7 +5854,7 @@ function compHpHtml(v) {
   if (v.hpMax == null) return '';
   const id = esc(v.comp.id), pct = v.hpMax ? Math.round(v.hp / v.hpMax * 100) : 0;
   return `<div class="comp-hp">
-    <span class="hp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span>
+    <span class="hp-bar ${hpBand(pct)}"><i style="width:${pct}%"></i></span>
     <div class="hp-ctl"><input type="number" inputmode="numeric" min="0" placeholder="Amount" data-camt="${id}" aria-label="Amount for ${esc(v.name)}">
     <button class="danger" data-act="cDmg" data-id="${id}">Damage</button><button class="ok" data-act="cHeal" data-id="${id}">Heal</button><button data-act="cTemp" data-id="${id}">Temp</button></div></div>`;
 }
@@ -6447,7 +6486,7 @@ function partyCardHtml(name, sm, { id = null, current = false, remote = null } =
   return `<button class="pc${current ? ' on' : ''}${sm.hp === 0 ? ' down' : ''}" ${id ? `data-act="partyOpen" data-id="${esc(id)}"` : `data-act="partyView" data-rid="${esc(remote)}"`}>
     <span class="pc-top"><b>${esc(name)}</b>${sm.inspiration ? '<span class="pc-insp" title="Heroic Inspiration">◆</span>' : ''}<span class="pc-ac num" title="Armor Class">AC ${sm.ac}</span></span>
     <span class="pc-line">${esc([sm.species, sm.line].filter(Boolean).join(' '))}</span>
-    <span class="pc-hp num"><span>${sm.hp}/${sm.hpMax}${sm.temp ? ` <span class="teal">+${sm.temp}</span>` : ''}</span><span class="hp-bar ${pct <= 25 ? 'crit' : pct <= 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span></span>
+    <span class="pc-hp num"><span>${sm.hp}/${sm.hpMax}${sm.temp ? ` <span class="teal">+${sm.temp}</span>` : ''}</span><span class="hp-bar ${hpBand(pct)}"><i style="width:${pct}%"></i></span></span>
     ${flags.length ? `<span class="pc-flags">${flags.map((f) => `<span class="tag ${/^(dead|down)$/i.test(f) ? 'miss' : /^◈/.test(f) ? 'c' : 'r'}">${esc(f)}</span>`).join('')}</span>` : ''}
     ${remote ? `<span class="pc-when">${esc(ago(state.partyCache?.[remote]?.savedAt))}${state.partyCache?.[remote]?.device ? ` · ${esc(state.partyCache[remote].device)}` : ''}</span>` : ''}</button>`;
 }

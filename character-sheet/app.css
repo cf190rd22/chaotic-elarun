@@ -2525,3 +2525,29 @@ body.in-battle .undo-btn { z-index: 61; }
 .dc-it { display: flex; align-items: center; gap: 8px; margin: 0; }
 .dc-it input[type=color] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; flex: none; }
 .dc-it span { flex: 1; font-size: 13.5px; }
+
+/* v108: text size by area: "Aa" in each size. */
+.as-pick { display: grid; gap: 6px; }
+.as-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.as-n { flex: 1 1 150px; font-size: 13.5px; }
+.as-steps { display: inline-flex; gap: 4px; }
+.as-b { width: 42px; min-height: 34px; padding: 0; display: grid; place-items: center; border-radius: 8px; line-height: 1; font-weight: 600; }
+.as-b[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+/* The bottom buttons, as they look: tap one to choose its icon. */
+.ti-pv { display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--panel); }
+.ti-b { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; border: 0; border-radius: 0; background: none; font-size: 9.5px; }
+.ti-b i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; color: var(--muted); }
+.ti-b .ti-i .ico { width: 17px; height: 17px; }
+.ti-b.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ti-b.on i { color: var(--accent); }
+.ti-gal { margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 8px; max-height: 260px; overflow: auto; }
+.ti-gal-h { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.ti-gi { width: 36px; height: 34px; padding: 0; display: grid; place-items: center; }
+.ti-gi .ico { width: 16px; height: 16px; }
+.ti-gi.on { border-color: var(--accent); color: var(--accent); }
+/* HP: orange below half, red at 10% or less (the bars already follow; the numbers too). */
+.vc.hp.low b.num, .qc.hpc.low .v { color: var(--amber); }
+.vc.hp.crit b.num, .qc.hpc.crit .v { color: var(--danger); }
+:root { --hp-mid: #f97316; }
+.vc.hp.low b.num, .qc.hpc.low .v { color: var(--hp-mid); }
+.hp-bar.low i, .vc .vbar.low s, .hpp-bar.low i { background: var(--hp-mid); }

@@ -50,6 +50,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 const sign = (n) => (n >= 0 ? '+' : '−') + Math.abs(n);
 const time = (iso) => iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
 const dateTime = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+/** Sort key for a subclass: the part after "... of (the)", so Warrior of the Elements sits under E. */
+const subKey = (n) => fold(String(n || '')).replace(/^[a-z' ]*?\bof\s+(?:the\s+)?/, '');
+const bySub = (a, b) => subKey(a.name).localeCompare(subKey(b.name)) || a.name.localeCompare(b.name);
 const condName = (x) => (typeof x === 'string' ? x : x?.name || '');
 const paras = (t) => String(t || '').split(/\n+/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join('');
 
@@ -200,6 +203,32 @@ async function apply(result, { snapshot } = {}) {
   await handleEvents(events);
 }
 
+/* Hold a numbers bar button (or a button dropped down from it) to see what it is: its name, without using it. */
+(() => {
+  let timer = null, shown = false, tipEl = null;
+  const hide = () => { if (tipEl) tipEl.hidden = true; };
+  document.addEventListener('pointerdown', (e) => {
+    hide(); shown = false;
+    const c = e.pointerType !== 'mouse' && e.target.closest?.('#vitals .vc, #barDrop .vc'); if (!c) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const l = c.querySelector('.l')?.textContent?.trim();
+      const text = c.getAttribute('title') || c.getAttribute('aria-label') || l || c.textContent.trim();
+      if (!text) return;
+      if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'vc-tip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
+      tipEl.textContent = text; tipEl.hidden = false;
+      const r = c.getBoundingClientRect(), w = Math.min(260, innerWidth - 16);
+      tipEl.style.maxWidth = w + 'px';
+      tipEl.style.left = Math.max(8, Math.min(innerWidth - tipEl.offsetWidth - 8, r.left + r.width / 2 - tipEl.offsetWidth / 2)) + 'px';
+      tipEl.style.top = (r.bottom + 6) + 'px';
+      shown = true; navigator.vibrate?.(8);
+      setTimeout(hide, 2500);
+    }, 450);
+  }, true);
+  for (const ev of ['pointerup', 'pointercancel', 'pointermove']) document.addEventListener(ev, (e) => { if (ev === 'pointermove' && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) < 6) return; clearTimeout(timer); }, true);
+  document.addEventListener('click', (e) => { if (shown && e.target.closest?.('#vitals .vc, #barDrop .vc')) { e.preventDefault(); e.stopPropagation(); shown = false; } }, true);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('#vitals .vc')) e.preventDefault(); }, true);
+})();
 /* When you last tapped or typed: Undo shows for your own changes, not a background sync's. */
 let lastUserAt = 0;
 for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { lastUserAt = Date.now(); }, true);
@@ -1135,7 +1164,7 @@ const usesWord = (label, name) => {
   t = t.replace(/^\s*[-–:·]?\s*/, '').replace(/^\([^)]*\)\s*/, '').trim();
   return t || 'Uses';
 };
-const useBtn = (t) => t ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? '' : 'disabled'}>◈ Use ${esc(tkName(t))} (${t.used}/${t.max} used)</button>` : '';
+const useBtn = (t) => t ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? '' : 'disabled'}>◈ Use ${esc(tkFull(t))} (${t.used}/${t.max} used)</button>` : '';
 function detailContent(s) {
   if (!s) return null;
   if (s.kind === 'details' && /^sp:/.test(s.id)) return spellDetail(+s.id.slice(3));
@@ -1199,7 +1228,7 @@ function detailContent(s) {
     if (!t) return null;
     const pips = t.type === 'pool' || t.max > 12 ? '' : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}"></button>`).join('')}</span>`;
     const info = trackerInfo(t);
-    return { label: 'Tracker', title: tkName(t), html: ovHtml({ label: 'Tracker', name: tkName(t), use: `<div class="ov-userow">${useBtn(t)}${pips}</div>`, tag: info.from ? 'Feature' : 'Tracker', src: info.from, notesKey: 'tk:' + t.key,
+    return { label: 'Tracker', title: tkFull(t), html: ovHtml({ label: 'Tracker', name: tkFull(t), use: `<div class="ov-userow">${useBtn(t)}${pips}</div>`, tag: info.from ? 'Feature' : 'Tracker', src: info.from, notesKey: 'tk:' + t.key,
       extra: `<p class="small muted ov-tkline">${info.line}</p>`, desc: info.text ? renderDesc(info.text, descCtx()) : '<p class="muted">No description found for this tracker. Its name doesn’t match a feature, feat or item in your database: ✎ Edit and set its Details link.</p>', descFold: true,
       buttons: `<button class="ov-btn" data-act="tEdit" data-key="${esc(t.key)}">✎ Edit Tracker</button>` }) };
   }
@@ -1370,7 +1399,7 @@ function renderHeader() {
     ? `<button type="button" class="pf" data-act="portrait" title="Portrait: tap to change or remove" aria-label="Portrait"><img src="${esc(c.portrait)}" alt=""></button>`
     : `<label class="pf pf-add" title="Add a portrait (a square crop of any photo)" aria-label="Add a portrait"><span aria-hidden="true">＋</span><input type="file" accept="image/*" data-pf hidden></label>`;
   updateSyncDot(); updateImportBadge();
-  const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); vt.style.setProperty('--vhalf', Math.max(1, Math.ceil(vt.querySelectorAll(':scope > :not(.vt-min)').length / 2))); }
+  const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); vt.style.setProperty('--vhalf', Math.max(1, Math.ceil([...vt.children].filter((x) => !x.classList.contains('vt-min')).length / 2))); }
   renderBarDrop();
   const lk = $('#lockBtn'); if (lk) { lk.hidden = false; lk.setAttribute('aria-pressed', String(!!c.locked)); lk.textContent = c.locked ? '🔒' : '🔓'; lk.title = c.locked ? 'Stats locked: tap to unlock' : 'Lock stats (abilities, skills) between levels'; }
 }
@@ -1455,9 +1484,9 @@ function vitalsHtml() {
     conc: () => p.concentration
       ? cell('◈', 'Conc', `data-act="endConc" aria-label="Concentrating on ${esc(p.concentration.spell)}: tap to end"`, ' conc on', `Concentrating: ${p.concentration.spell}. Tap to end it.`, 'fa:brain')
       : cell('–', 'Conc', '', ' conc', 'Concentration: none', 'fa:brain'),
-    dice: () => cell('⬡', 'Dice', 'data-act="dice" aria-label="Dice roller"', ' dice', 'Dice roller', 'fa:dice-d20'),
-    adv: () => { const rm = p.rollMode; return cell(rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕\uFE0E', rm === 'dis' ? 'Disadv' : 'Adv', 'data-act="advCycle" aria-label="Advantage or Disadvantage: tap to change"', ' adv' + (rm ? ' on-' + rm : ''), 'Cycle: Advantage, Disadvantage, none', 'fa:arrows-up-down'); },
-    turn: () => cell('⟳', 'Turn', 'data-act="newTurn" aria-label="New turn"', ' turn', 'New turn: switch off modes that last a turn', 'fa:rotate'),
+    dice: () => cell('⬡', 'Dice', 'data-act="dice" aria-label="Dice roller"', ' dice', 'Dice roller', null),
+    adv: () => { const rm = p.rollMode; return cell(rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕\uFE0E', rm === 'dis' ? 'Disadv' : 'Adv', 'data-act="advCycle" aria-label="Advantage or Disadvantage: tap to change"', ' adv' + (rm ? ' on-' + rm : ''), 'Cycle: Advantage, Disadvantage, none', null); },
+    turn: () => cell('⟳', 'Turn', 'data-act="newTurn" aria-label="New turn"', ' turn', 'New turn: switch off modes that last a turn', null),
   };
   // Any tracker: uses left of the most (tap: use one or get one back).
   for (const tr of D.trackers || []) cells['tk:' + tr.key] = () => cell(`${tr.left}<small>/${tr.max}</small>`, esc(tkName(tr)), `data-act="barTk" data-key="${esc(tr.key)}" aria-label="${esc(tkName(tr))}: ${tr.left} of ${tr.max} left"`, ` tk${tr.left ? '' : ' out'}`, `${tr.label}: ${tr.left} of ${tr.max} left`, 'fa:list-check');
@@ -1998,7 +2027,7 @@ function sheetDocs() {
   const grab = (html, tab, kind, re) => { const box = document.createElement('div'); box.innerHTML = html; box.querySelectorAll('details[data-side]').forEach((d) => { if (!re.test(d.dataset.side)) return; const sum = d.querySelector('summary'); const nm = (sum.querySelector('.nm .n, .nm b') || sum.childNodes[0] || sum).textContent.trim(); docs.push({ kind, name: nm, text: d.textContent.replace(nm, ''), sub: kind === 'feature' ? (d.closest('.card')?.querySelector('h3')?.textContent || '').trim() : '', go: { tab, side: { kind: 'details', id: d.dataset.side } }, boost: 4 }); }); };
   try { grab(featuresHtml(), 'features', 'feature', /^ft:/); } catch { /* a page that can't draw */ }
   try { grab(gearHtml(), 'items', 'item', /^it:/); } catch { /* */ }
-  for (const t of D.trackers) docs.push({ kind: 'tracker', name: tkName(t), text: trackerInfo(t).text || '', sub: `${t.max - t.used}/${t.max} left`, go: { tab: 'trackers', side: { kind: 'tracker', key: t.key } }, boost: 3 });
+  for (const t of D.trackers) docs.push({ kind: 'tracker', name: tkFull(t), text: trackerInfo(t).text || '', sub: `${t.max - t.used}/${t.max} left`, go: { tab: 'trackers', side: { kind: 'tracker', key: t.key } }, boost: 3 });
   return docs;
 }
 function searchHtml() {
@@ -2326,7 +2355,7 @@ function trackersHtml() {
     const out = t.left === 0 && t.max > 0;
     const ctlOpen = state.tkCtl === t.key;
     const catOpts = [['', 'Other'], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n]) => `<option value="${esc(id)}" ${String(t.category ?? '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
-    return `<div class="tk${out ? ' out' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(tkName(t))}">${esc(tkName(t))}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ''}${resetChip(t.reset)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
+    return `<div class="tk${out ? ' out' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(tkFull(t))}">${esc(tkName(t))}${t.nick ? `<small class="tk-orig">${esc(trackerName(t.label))}</small>` : ''}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ''}${resetChip(t.reset)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
       <div class="tk-b">${ctl}${out ? '<span class="tk-out small">✓ All used</span>' : ''}</div>
       ${ctlOpen ? `<div class="tk-ctl"><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="-1">▲ Up</button><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="1">▼ Down</button><select class="sm" data-act="tkCat" data-key="${esc(t.key)}" aria-label="Category">${catOpts}</select><button class="sm" data-act="tEdit" data-key="${esc(t.key)}">✎ Edit</button><button class="sm danger" data-act="tkDel" data-key="${esc(t.key)}">✕ Delete</button></div>` : ''}</div>`;
   };
@@ -2434,7 +2463,7 @@ function linkPickerHtml(current, label) {
 async function trackerDelete(key) {
   const t = (CL().trackers || []).find((x) => x.key === key);
   if (!t) return;
-  const sure = await ask('Delete tracker?', `<p>Delete <b>${esc(tkName(t))}</b>?${t.custom ? '' : ' The sheet made this one from your features; it won’t add it again. You can add it back by hand.'}</p>`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, kind: 'danger' }]);
+  const sure = await ask('Delete tracker?', `<p>Delete <b>${esc(tkFull(t))}</b>?${t.custom ? '' : ' The sheet made this one from your features; it won’t add it again. You can add it back by hand.'}</p>`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, kind: 'danger' }]);
   if (!sure) return;
   state.tkCtl = null;
   return apply(T.deleteTracker(CL(), key));
@@ -2503,7 +2532,7 @@ function actionsHtml() {
     const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
     const subs = KIND_SUBS.filter(([k]) => sorted.some((r) => kindOf(r) === k));
     if (flat || subs.length <= 1) return sorted.map(one).join('');
-    return subs.map(([k, l]) => `<div class="act-sub"><span>${l}</span></div>` + sorted.filter((r) => kindOf(r) === k).map(one).join('')).join('') + sorted.filter((r) => !KIND_SUBS.some(([k]) => k === kindOf(r))).map(one).join('');
+    return subs.map(([k]) => sorted.filter((r) => kindOf(r) === k).map(one).join('')).join('') + sorted.filter((r) => !KIND_SUBS.some(([k]) => k === kindOf(r))).map(one).join('');
   };
   // As the old sheet: one line per row; on a narrow screen the table scrolls sideways rather than wrapping.
   const wrap = (inner) => cards ? `<div class="ac-grid">${inner}</div>` : `<div class="ar-scroll"><div class="ar-tbl">${head + inner}</div></div>`;
@@ -2637,7 +2666,7 @@ function actionCells(r) {
     : r.hit.save ? `<span class="dc${r.kind === 'spell' ? dcCls(r.hit.dc) : ''}">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted nil">—</span>';
   const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted nil">—</span>';
   const tr = r.tracker;
-  const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tr.label)}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>` : '';
+  const uses = tr ? `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>` : '';
   const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : '', r.ritual ? '<span class="tag r" title="Ritual">R</span>' : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">not in database</span>' : ''].join('');
   const btns = [
     r.kind === 'spell' ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
@@ -2666,9 +2695,9 @@ function itemRarClass(itemId) {
 function actionRowHtml(r, hide = new Set()) {
   const x = actionCells(r);
   // Empty cells are marked: on a phone's stacked rows they are left out (no row of dashes).
-  const eR = !(r.kind === 'spell' ? rangeShort(r.range) : r.range) && !r.area ? ' empty' : '', eH = x.hit.includes('class="muted">—') ? ' empty' : '', eE = r.effects.length ? '' : ' empty';
+  const eR = !(r.kind === 'spell' ? rangeShort(r.range) : r.range) && !r.area ? ' empty' : '', eH = /class="muted(?: nil)?">—/.test(x.hit) ? ' empty' : '', eE = r.effects.length ? '' : ' empty';
   const cell = { range: `<span class="c-range${eR}">${esc(r.kind === 'spell' ? rangeShort(r.range) || '—' : r.range || '—')}${areaHtml(r.area)}</span>`, hit: `<span class="c-hit${eH}">${x.hit}</span>`, eff: `<span class="c-eff${eE}">${x.eff}</span>`, comp: `<span class="c-comp">${esc(r.comp || '')}</span>` };
-  return `<div class="ar t-${kindOf(r)}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && !r.tracker.left) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
+  return `<div class="ar t-${kindOf(r)}${eR && eH && eE ? ' bare' : ''}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && !r.tracker.left) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
     <span class="c-pin">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join('')}<span class="c-btn">${x.btns}</span></div>`;
 }
 /** A weapon mastery the character can use with this weapon: a small badge; hover (or tap) for what it does. */
@@ -2827,7 +2856,7 @@ async function actionEdit(r, { mode = false } = {}) {
         <p class="small muted"><b>Only for</b> (numbers and Advantage): leave it empty for every roll of that kind. The sheet applies these exactly: an ability (<b>Strength attacks</b>: each weapon by the ability it uses), <b>melee attacks</b> or <b>ranged attacks</b>, and a class's spells (<b>Sorcerer spells</b>). Anything else is shown as a reminder but counts for every roll.</p></section>
       <section class="me-sec"><h4>When it comes on</h4>
         <label class="row small me-ck"><input type="checkbox" id="aeInsp" ${m.onInsp ? 'checked' : ''}> Gives me Heroic Inspiration</label>
-        <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? 'selected' : ''}>${esc(tkName(t))} (${t.left}/${t.max})</option>`).join('')}</select></label>
+        <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? 'selected' : ''}>${esc(tkFull(t))} (${t.left}/${t.max})</option>`).join('')}</select></label>
         <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div></section>
@@ -2931,6 +2960,8 @@ const levelChip = () => `<span class="rb lvl" title="The number goes up as you g
 const trackerName = (label) => String(label || '').replace(/\s*:\s*charges$/i, '');
 /** A tracker's name as shown: the friendly name you gave it, else its own. */
 const tkName = (t) => (t?.nick || trackerName(t?.label || ''));
+/** The friendly name with its own name after it: Horn (Horn of Silent Alarm). */
+const tkFull = (t) => (t?.nick ? `${t.nick} (${trackerName(t.label)})` : trackerName(t?.label || ''));
 const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short rest', long: 'long rest', dawn: 'dawn' }[String(r).toLowerCase()] || String(r));
 
 /* ----- stats column ----- */
@@ -3544,7 +3575,7 @@ async function onClick(ev) {
     case 'ovFoldDesc': { const d = el.closest('.ov-inner')?.querySelector('.ov-desc'); if (d) { d.open = !d.open; el.textContent = d.open ? '⊟' : '⊞'; } return; }
     case 'aModeSetup': { const r = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((x) => x.key === el.dataset.key); if (r) return actionEdit(r, { mode: true }); return; }
     case 'spEdit': return spellEditDialog(+el.dataset.i);
-    case 'tInfo': { const t = D.trackers.find((x) => x.key === el.dataset.key); if (!t) return; if (openSide({ kind: 'tracker', key: t.key })) return; return ask(tkName(t), trackerInfoHtml(t)); }
+    case 'tInfo': { const t = D.trackers.find((x) => x.key === el.dataset.key); if (!t) return; if (openSide({ kind: 'tracker', key: t.key })) return; return ask(tkFull(t), trackerInfoHtml(t)); }
     case 'syncInfo': return syncSettingsDialog();
     case 'reloadSheet': if (unsaved() && syncOn()) await runSync(); location.reload(); return;
     case 'sideBar': { if (isWide()) return toggleColumn('stats'); const go = document.createElement('button'); go.hidden = true; go.dataset.act = 'tab'; go.dataset.tab = 'stats'; document.body.appendChild(go); go.click(); go.remove(); window.scrollTo(0, 0); return; }
@@ -3584,6 +3615,7 @@ async function onClick(ev) {
     case 'import': return importCharacter();
     case 'newChar': return newCharacterDialog();
     case 'resolveAll': return resolveAll();
+    case 'topQClear': { ev?.preventDefault?.(); const q = $('#topQ'); if (q) { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); q.focus(); } el.hidden = true; return; }
     case 'libGet': return checkSharedLibrary({ ask: true });
     case 'editAbilities': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null);
     case 'lock': return toggleLock();
@@ -4423,8 +4455,8 @@ async function openMenu(startAt = null) {
       it('bookTags', 'fa:tags', 'Books and their tags', `PHB, DMG… what each tag means${dm ? '; set friendly tags' : ''}`, { dis: !state.lib }),
     ] },
     { k: 'look', icon: 'fa:palette', name: 'Layout and look', items: [
-      it('layout', 'fa:sliders', 'Customise layout', 'Numbers bar and Stats column: order, groups, icons, pins', { dis: !C }),
-      it('topbar', 'fa:table-cells-large', 'Top bar: choose what shows', 'On this device'),
+      it('layout', 'fa:sliders', 'Customise layout', 'Numbers bar and Stats column: order, groups, icons, pins', { dis: !C, inLook: true }),
+      it('topbar', 'fa:table-cells-large', 'Top bar: choose what shows', 'On this device', { inLook: true }),
       ...(topBarHidden().has('party') ? [it('partyOpen', 'fa:people-group', 'Party panel')] : []),
     ], extra: true },
     ...(dm ? [{ k: 'dm', icon: 'fa:user-shield', name: 'DM tools', items: [
@@ -4446,29 +4478,27 @@ async function openMenu(startAt = null) {
   const quick = [...['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean), ...(C ? [{ m: 'partyOpen', icon: 'fa:people-group', label: 'Party' }] : [])];
   const row = (x) => `<button type="button" class="mn-it${x.danger ? ' danger-t' : ''}" data-m="${x.m}" ${x.dis ? 'disabled' : ''}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ''}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`;
   // Layout and look, in groups you open one at a time (the last ones open are remembered), and Reset look at the end.
-  const lkOpen = lsGet('lookOpen', { text: true });
+  const lkOpen = lsGet('lookOpen', { top: true });
   const lk = (k, icon, title, sub, body) => `<details class="lk-g" data-lk="${k}" ${lkOpen[k] ? 'open' : ''}><summary><span class="lk-ic">${ico(icon)}</span><span class="lk-t"><b>${title}</b><small>${sub}</small></span></summary><div class="lk-b">${body}</div></details>`;
   const sub = (t, d = '') => `<div class="lk-sub"><b>${t}</b>${d ? `<span>${d}</span>` : ''}</div>`;
   const lookHtml = `<div class="lk-groups">
-    ${lk('text', 'fa:text-height', 'Text and spacing', 'Overall size, size by area, room between rows', `${sub('Overall text size', 'Everything on the sheet, bigger or smaller.')}
-    <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
-    ${sub('Text size by area', `One part bigger or smaller than the rest. Each starts from the overall size above (<b id="apBase">${fontPct()}%</b>), so changing that moves them all.`)}
-    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small><i class="as-eff"${fontPct() === 100 ? ' hidden' : ''}>${Math.round(v * fontPct() / 100)}%</i></button>`).join('')}</span></div>`; }).join('')}</div>
-    ${sub('Spacing', 'Room between rows (up and down) and between columns (side to side).')}${spacingHtml()}`)}
-    ${lk('colour', 'fa:palette', 'Theme and colours', 'Dark or light, contrast, battle box colours', `${sub('Theme', 'Dark or light, and stronger contrast if text is hard to read.')}
-    <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>
-    ${sub('Battle box colours', 'The coloured edge of each section in the battle box.')}
-    <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => { const v = lsGet('dockColours', {})[k] || d; return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v === d ? 'hidden' : ''} title="Back to its own colour">Reset</button></label>`; }).join('')}</div>`)}
-    ${lk('panels', 'fa:table-columns', 'Panels and boxes', 'How details open, the boxes at the top', `${sub('Details open as', 'Where an item, spell or feature opens when you tap its name.')}
-    <div class="ovs-pick pv3" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => pvOpt(`data-ap="detail:${k}"`, detailMode() === k, PV.detail[k], l)).join('')}</div>
+    <p class="small muted lk-intro">In the order you see them, top of the screen to bottom, then text, theme and rolling.</p>
+    ${lk('top', 'fa:table-cells-large', 'Top of the sheet', 'The name row, the numbers bar and what is on it', `${sub('What shows', 'Choose the buttons in the name row, and what is on the numbers bar (AC, HP, trackers...).')}
+    <div class="ap-row lk-links"><button type="button" data-m="topbar">${ico('fa:table-cells-large')} Name row buttons</button><button type="button" data-m="layout" ${C ? '' : 'disabled'}>${ico('fa:sliders')} Numbers bar and Stats column</button></div>
     ${sub('Numbers bar', 'How AC, HP, Speed and the rest along the top are labelled.')}
     <div class="ovs-pick" id="apVtStyle">${[['under', 'Labels under'], ['inline', 'Icons beside (shorter)']].map(([k, l]) => pvOpt(`data-vtstyle="${k}"`, lsGet('vtInline', false) === (k === 'inline'), PV.vt[k], l)).join('')}</div>
     ${sub('When the numbers bar is full', 'If you have added more than fits on one line.')}
     <div class="ovs-pick pv3" id="apVtFlow">${[['fit', 'Squeeze to fit'], ['scroll', 'Scroll sideways'], ['wrap', 'Two rows']].map(([k, l]) => pvOpt(`data-vtflow="${k}"`, lsGet('vtFlow', 'fit') === k, PV.flow[k], l)).join('')}</div>
+`)}
+    ${lk('panels', 'fa:table-columns', 'Pages and side panels', 'Where details open, the boxes at their top', `${sub('Details open as', 'Where an item, spell or feature opens when you tap its name.')}
+    <div class="ovs-pick pv3" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => pvOpt(`data-ap="detail:${k}"`, detailMode() === k, PV.detail[k], l)).join('')}</div>
     ${sub('Boxes at the top of side panels', 'The style of the Casting, Range, Duration boxes in a spell or feature.')}
     <div class="ovs-pick" id="apBoxes">${[['cards', 'Boxed'], ['plain', 'Plain grid']].map(([k, l]) => `<button type="button" class="ovs-opt" data-ovstyle="${k}" aria-pressed="${lsGet('ovStyle', 'cards') === k}"><span class="ovs-mock ${k}" aria-hidden="true">${[['Casting', 'Action'], ['Range', '120 ft'], ['Duration', 'Instant'], ['Save', 'DC 18']].map(([a, b]) => `<span class="ovs-c"><i>${a}</i><b>${b}</b></span>`).join('')}</span><span class="ovs-l">${l}</span></button>`).join('')}</div>`)}
-    ${lk('battle', 'fa:khanda', 'Battle box', 'When a side panel opens', `${sub('When a side panel opens', 'While a battle is on, and you open a spell or item beside it.')}
-    <div class="ovs-pick" id="apNudge">${[['1', 'Move it aside'], ['0', 'Leave it where it is']].map(([k, l]) => pvOpt(`data-docknudge="${k}"`, lsGet('dockNudge', true) === (k === '1'), PV.nudge[k], l)).join('')}</div>`)}
+    ${lk('battle', 'fa:khanda', 'Battle box', 'When a side panel opens, its colours', `${sub('When a side panel opens', 'While a battle is on, and you open a spell or item beside it.')}
+    <div class="ovs-pick" id="apNudge">${[['1', 'Move it aside'], ['0', 'Leave it where it is']].map(([k, l]) => pvOpt(`data-docknudge="${k}"`, lsGet('dockNudge', true) === (k === '1'), PV.nudge[k], l)).join('')}</div>
+    ${sub('Battle box colours', 'The coloured edge of each section in the battle box.')}
+    <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => { const v = lsGet('dockColours', {})[k] || d; return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v === d ? 'hidden' : ''} title="Back to its own colour">Reset</button></label>`; }).join('')}</div>
+`)}
     ${lk('bottom', 'fa:table-cells-large', 'Bottom buttons', 'Size and icons', `${sub('Size', 'How big the buttons along the bottom are.')}
     <div class="ovs-pick pv3" id="apTabs">${[['normal', 'Normal'], ['small', 'Smaller'], ['icons', 'Icons only']].map(([k, l]) => pvOpt(`data-tabsize="${k}"`, lsGet('tabSize', 'normal') === k, PV.tabs[k], l)).join('')}</div>
     ${sub('On the bar, in More, or hidden', 'Choose for each device. More gathers buttons into one.')}
@@ -4478,6 +4508,13 @@ async function openMenu(startAt = null) {
 
     <div class="ti-pv" id="apTabIcons">${[...TABS.map(([k, l]) => [k, l]), ['party', 'Party']].map(([k, l]) => `<button type="button" class="ti-b" data-tabicon="${k}"><span class="ti-i">${ico(tabIcon(k) || 'fa:list')}</span><i>${esc(l)}</i></button>`).join('')}</div>
     <div id="apTabGal"></div>`)}
+    ${lk('text', 'fa:text-height', 'Text and spacing', 'Overall size, size by area, room between rows', `${sub('Overall text size', 'Everything on the sheet, bigger or smaller.')}
+    <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
+    ${sub('Text size by area', `One part bigger or smaller than the rest. Each starts from the overall size above (<b id="apBase">${fontPct()}%</b>), so changing that moves them all.`)}
+    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small><i class="as-eff"${fontPct() === 100 ? ' hidden' : ''}>${Math.round(v * fontPct() / 100)}%</i></button>`).join('')}</span></div>`; }).join('')}</div>
+    ${sub('Spacing', 'Room between rows (up and down) and between columns (side to side).')}${spacingHtml()}`)}
+    ${lk('colour', 'fa:palette', 'Theme', 'Dark or light, contrast', `${sub('Theme', 'Dark or light, and stronger contrast if text is hard to read.')}
+    <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>`)}
     ${lk('roll', 'fa:dice-d20', 'Rolling and messages', 'Tap to roll, which pop-ups show', `${sub('Rolling', 'What happens when you tap a number.')}
     <label class="tk-opt" id="apTapRoll"><input type="checkbox" data-taproll ${tapRoll() ? 'checked' : ''}><span><b>Tap a number to roll it</b><small class="muted">To hit, damage, saves, skills and checks. Off: they're just numbers, with no highlight, for rolling real dice.</small></span></label>
     ${sub('Pop-up messages', 'Which short messages appear at the bottom. Item added is always shown.')}
@@ -4494,7 +4531,7 @@ async function openMenu(startAt = null) {
     }
     const sec = S.find((x) => x.k === at);
     body.querySelector('.mn-view').innerHTML = sec
-      ? `<button type="button" class="mn-back" data-mnback>${ico('fa:chevron-left')} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.map(row).join('')}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ''}${sec.k === 'about' ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ''}`
+      ? `<button type="button" class="mn-back" data-mnback>${ico('fa:chevron-left')} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.filter((x) => !x.inLook).map(row).join('')}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ''}${sec.k === 'about' ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ''}`
       : `${code}${importCheckLeft().total ? `<div class="mn-it mn-ic-row"><button type="button" class="mn-ic" data-m="importCheck" aria-label="Open the import check">${ico('fa:list-check')}</button><span class="mn-tx"><button type="button" class="mn-ic-t" data-m="importCheck"><b>Import check</b></button><span class="mn-ic-secs">${importCheckLeft().secs.map(([n, l, sec]) => `<button type="button" class="ic-chip" data-m="importCheck:${sec}">${n} ${esc(l)}</button>`).join('')}</span></span></div>` : ''}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? 'disabled' : ''}>${ico(x.icon)}<span>${esc(x.label.replace(/ with GitHub| of this character/, '').replace('Save a backup', 'Backup').replace('Customise layout', 'Layout'))}</span></button>`).join('')}</div>
         <div class="mn-secs">${S.map((x) => `<button type="button" class="mn-sec" data-mnsec="${x.k}"><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.name)}</b><small>${esc(x.items.filter((y) => !y.dis).slice(0, 3).map((y) => y.label.replace(/:.*$/, '')).join(' · '))}${x.items.length > 3 ? ' …' : ''}</small></span>${ico('fa:chevron-right', 'mn-chev')}</button>`).join('')}</div>`;
     if (sec?.extra) syncSpacingUi();
@@ -4504,7 +4541,7 @@ async function openMenu(startAt = null) {
     onOpen: (body) => {
       body.classList.add('mn-body'); draw(body);
       body.querySelector('.mn-q').addEventListener('input', (e) => { q = e.target.value.trim(); draw(body); });
-      body.addEventListener('toggle', (e) => { const g = e.target.closest?.('.lk-g'); if (g) lsSet('lookOpen', { ...lsGet('lookOpen', { text: true }), [g.dataset.lk]: g.open }); }, true);
+      body.addEventListener('toggle', (e) => { const g = e.target.closest?.('.lk-g'); if (g) lsSet('lookOpen', { ...lsGet('lookOpen', { top: true }), [g.dataset.lk]: g.open }); }, true);
       // A battle box colour, as you pick it.
       body.addEventListener('input', (e) => { const k = e.target.dataset?.dockcol; if (!k) return; lsSet('dockColours', { ...lsGet('dockColours', {}), [k]: e.target.value }); applyDockColours(); const r = e.target.parentElement.querySelector('[data-dockcolreset]'); if (r) r.hidden = false; });
     },
@@ -4888,7 +4925,7 @@ function levelCardHtml() {
 async function roadmapDialog(cls) {
   const c = CL(), lib = LB(), k = D.classes.find((x) => x.cls === cls) || { cls, level: 0 };
   const sub = (c.subclasses || {})[cls] || k.subclass || null;
-  const subs = sub ? [] : (lib.subclassesOf?.(cls) || []).filter(allowed).sort((a, b) => a.name.localeCompare(b.name));
+  const subs = sub ? [] : (lib.subclassesOf?.(cls) || []).filter(allowed).sort(bySub);
   const subRows = (e) => (e.sections || []).flatMap((s0) => s0.items || []).filter((i) => +i.level).sort((a, b) => a.level - b.level)
     .map((i) => `<details class="rm-f"><summary><span class="num muted">${i.level}</span> <b>${esc(i.name)}</b></summary><div class="txt">${esc(i.text || '')}</div></details>`).join('');
   const table = classTablesHtml(cls, { fade: false });
@@ -5210,7 +5247,7 @@ async function changeSubclassDialog(cls) {
 
 async function chooseSubclassDialog(p, about, later, opts = {}) {
   const lib = LB();
-  const subs = lib.subclassesOf(p.cls).filter(allowed).sort((a, b) => a.name.localeCompare(b.name));
+  const subs = lib.subclassesOf(p.cls).filter(allowed).sort(bySub);
   if (!subs.length) { await ask(p.title, `<p>Your database has no ${esc(p.cls)} subclasses yet.</p>`, later); return 'later'; }
   const v = await ask(p.title, `${about}<div class="choice">${subs.map((e) => `<details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span></summary>
       ${e.fields?.Tagline ? `<p class="muted">${esc(e.fields.Tagline)}</p>` : ''}<ul class="small">${(e.sections || []).flatMap((s) => s.items || []).filter((i) => +i.level).map((i) => `<li>${esc(i.name)} <span class="muted">level ${i.level}</span></li>`).join('')}</ul>
@@ -5254,12 +5291,12 @@ async function chooseFeatDialog(p, about, later) {
     const html = (sug.length ? `<h4 class="small muted">Suggested</h4>${sug.map(featRow).join('')}` : '') + order.map((g) => `<h4 class="small muted">${esc(g)} feats <span class="muted">${groups.get(g).length}</span></h4>${groups.get(g).map(featRow).join('')}`).join('');
     return html || '<p class="muted">No matches.</p>';
   };
-  const v = await ask(p.title, `${about}<input id="ftQ" type="search" placeholder="Search feats" aria-label="Search feats">
-    <label class="row small"><input type="checkbox" id="ftAll"> Show every feat, including ones you don't qualify for and other books (with your DM's say-so)</label>
-    <div id="ftList" class="choice">${list()}</div>`, later, {
+  const v = await ask(p.title, `${about}<input id="ftPickQ" type="search" placeholder="Search feats" aria-label="Search feats">
+    <div id="ftList" class="choice">${list()}</div>
+    <button type="button" class="link-btn ft-all" id="ftAll">Show other books, and let me take feats I don't qualify for (with your DM's say-so)</button>`, later, {
     onOpen: (body) => {
-      body.querySelector('#ftQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#ftList').innerHTML = list(); });
-      body.querySelector('#ftAll').addEventListener('change', (e) => { showAll = e.target.checked; body.querySelector('#ftList').innerHTML = list(); });
+      body.querySelector('#ftPickQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#ftList').innerHTML = list(); });
+      body.querySelector('#ftAll').addEventListener('click', (e) => { showAll = !showAll; e.currentTarget.textContent = showAll ? 'Back to the feats you can take from your books' : 'Show other books, and let me take feats I don\'t qualify for (with your DM\'s say-so)'; body.querySelector('#ftList').innerHTML = list(); });
     },
     onBody: (ev, finish) => { const b = ev.target.closest('[data-feat]'); if (b && !b.disabled) finish('feat:' + b.dataset.feat); },
   });
@@ -7002,7 +7039,7 @@ async function newCharacterDialog() {
 
 /** A list of database entries, each opening to its details, with a button to pick it. */
 function entryListHtml(list, detail, pickLabel) {
-  return list.map((e) => `<details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="info" aria-hidden="true">i</span></summary>
+  return [...list].sort((a, b) => String(a.name).localeCompare(String(b.name))).map((e) => `<details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span><span class="info" aria-hidden="true">i</span></summary>
     ${detail(e)}<button type="button" class="primary" data-pick="${esc(e.id)}">${esc(pickLabel)} ${esc(e.name)}</button></details>`).join('') || '<p class="muted">Nothing in your database.</p>';
 }
 const fieldsHtml = (e, keys) => `<dl class="kv small">${keys.filter((k) => e.fields?.[k]).map((k) => `<dt>${esc(k)}</dt><dd>${esc(e.fields[k])}</dd>`).join('')}</dl>`;
@@ -7538,6 +7575,8 @@ function initDragSort() {
 }
 
 async function boot() {
+  // iPhone and iPad zoom in on a text box with small text and stay zoomed: maximum-scale stops that (pinch to zoom still works in Safari).
+  if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) { const vp = document.querySelector('meta[name=viewport]'); if (vp) vp.content = 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover'; }
   await Store.open();
   const lib = await Store.getMeta('library');
   if (lib && lib.entries) { state.lib = createLibrary(lib); state.libInfo = lib.info || null; }
@@ -7586,6 +7625,7 @@ async function boot() {
     const cancel = () => { clearTimeout(timer); timer = null; };
     document.addEventListener('pointerdown', (e) => {
       const z = zone(e.target); if (!z || e.button > 0) return;
+      if (e.pointerType !== 'mouse' && e.target.closest('#vitals .vc')) return;   // holding a button shows its name instead
       startXY = [e.clientX, e.clientY];
       timer = setTimeout(() => { timer = null; fired = Date.now(); held = true; navigator.vibrate?.(15); layoutDialog(z); }, 600);
     });
@@ -7593,7 +7633,7 @@ async function boot() {
     const lift = () => { cancel(); if (held) { held = false; fired = Date.now(); } };
     document.addEventListener('pointerup', lift); document.addEventListener('pointercancel', lift);
     document.addEventListener('click', (e) => { if (Date.now() - fired < 700 && zone(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
-    document.addEventListener('contextmenu', (e) => { const z = zone(e.target); if (!z) return; e.preventDefault(); if (Date.now() - fired > 700) { fired = Date.now(); cancel(); layoutDialog(z); } });
+    document.addEventListener('contextmenu', (e) => { const z = zone(e.target); if (!z || (e.target.closest('#vitals .vc') && matchMedia('(pointer: coarse)').matches)) return; e.preventDefault(); if (Date.now() - fired > 700) { fired = Date.now(); cancel(); layoutDialog(z); } });
   }
   document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'syncDot') { e.preventDefault(); e.stopPropagation(); syncSettingsDialog(); } }, true);
   document.addEventListener('change', (e) => { if (e.target.matches?.('[data-pf]')) { const f = e.target.files[0]; e.target.value = ''; setPortraitFrom(f); } });
@@ -7607,7 +7647,7 @@ async function boot() {
   document.addEventListener('pointerdown', onColDown);
   document.addEventListener('dblclick', (ev) => { const h = ev.target.closest('[data-cw]'); if (!h) return; const key = 'colW.' + h.dataset.tbl, w = lsGet(key, {}); delete w[h.dataset.cw]; lsSet(key, w); render(); });
   document.addEventListener('keydown', (ev) => { if (ev.target.id === 'dkRem' && ev.key === 'Enter') { ev.preventDefault(); dockReminderAdd(); } });
-  document.addEventListener('input', (ev) => { if (ev.target.id === 'topQ') { state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); setPageQuery(ev.target.value); if (!ev.target.value.trim()) { closeSearch(); return; } state.sT = setTimeout(showTopResults, 120); return; }
+  document.addEventListener('input', (ev) => { if (ev.target.id === 'topQ') { const x = document.querySelector('.tq-x'); if (x) x.hidden = !ev.target.value; state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); setPageQuery(ev.target.value); if (!ev.target.value.trim()) { closeSearch(); return; } state.sT = setTimeout(showTopResults, 120); return; }
     if (ev.target.id === 'sQ') { state.sq = ev.target.value; state.scur = 0; setPageQuery(ev.target.value); clearTimeout(state.sT); state.sT = setTimeout(redrawSearch, 120); } });
   // The search box: in the top bar on a wide screen; on a phone its own row that stays at the top as you scroll.
   const placeSearch = () => { const box = $('.top-search'); if (!box) return; const narrow = matchMedia('(max-width: 700px)').matches;

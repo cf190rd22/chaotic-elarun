@@ -2575,7 +2575,6 @@ body.in-battle .undo-btn { z-index: 61; }
 
 /* v111 mobile round */
 /* iOS zooms into any box under 16px when you tap it: keep boxes at 16px on touch screens. */
-@media (pointer: coarse) { input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size: max(16px, 1em) !important; } }
 /* Top buttons: at least 44px to tap on touch screens (Apple and Google guidance). */
 @media (pointer: coarse) { .top-row .icon, .top-row .save-btn, .top-row .side-btn { min-width: 44px !important; min-height: 44px; } }
 /* The numbers-row arrow sits in the middle of its button. */
@@ -2715,3 +2714,32 @@ body.vt-wrap #vitals > .vt-min { position: absolute; right: 0; top: 0; bottom: 0
 .vc.cond.on { color: var(--warn, #f59e0b); }
 .vc.conc.on { color: var(--accent); }
 .vc.adv.on-adv { color: #22c55e; } .vc.adv.on-dis { color: #ef4444; }
+
+/* v114 */
+.ly-pv.col { min-height: max-content; flex-shrink: 0; }
+.ly-pv.col > * { flex: none; }
+
+/* the numbers bar in two rows: a grid, exactly two rows whatever the labels */
+body.vt-wrap #vitals { display: grid; grid-template-columns: repeat(var(--vhalf, 5), minmax(0, 1fr)); gap: 4px; }
+body.vt-wrap #vitals > .vc, body.vt-wrap #vitals > .hp, body.vt-inline.vt-wrap #vitals > .vc.has-vi, body.vt-inline.vt-wrap #vitals > .vc:not(.has-vi) { min-width: 0; max-width: none; width: auto; flex: none; overflow: hidden; }
+body.vt-inline.vt-wrap #vitals > .vc.has-vi { padding-left: 2px; padding-right: 2px; }
+/* top search: an ✕ to clear */
+.top-search .tq-x { flex: none; width: 30px; height: 30px; min-height: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 14px; border-radius: 50%; }
+.top-search input::-webkit-search-cancel-button { display: none; }
+/* hold a numbers bar button: what it is */
+.vc-tip { position: fixed; z-index: 1000; padding: 6px 10px; border-radius: 8px; background: var(--panel, #1e2433); color: var(--text); border: 1px solid var(--border); box-shadow: 0 6px 20px rgba(0,0,0,.4); font-size: 13px; line-height: 1.35; pointer-events: none; }
+#vitals .vc { -webkit-touch-callout: none; user-select: none; }
+/* friendly tracker name: its own name under it */
+.tk-n .tk-orig { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+/* Layout and look */
+.lk-intro { margin: 0 2px 8px; }
+.lk-links { flex-wrap: wrap; }
+.lk-links button { display: inline-flex; align-items: center; gap: 6px; }
+/* feats: show other books */
+.ft-all { margin-top: 8px; text-align: left; }
+.link-btn { background: none; border: 0; padding: 6px 2px; color: var(--accent); font-size: 13px; text-decoration: underline; min-height: 0; }
+/* Actions on a phone: a row with nothing more to show keeps its buttons on the name line */
+@container act (max-width: 520px) {
+  body:not(.act-scroll) .ar.bare { flex-wrap: nowrap; }
+  body:not(.act-scroll) .ar.bare > .an { flex: 1 1 0; }
+}

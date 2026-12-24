@@ -653,7 +653,21 @@ function battleDockHtml() {
   const rems = `${all.length ? `<div class="dk-sec dk-rems"><div class="dk-l">All through the battle</div>${list(all)}</div>` : ''}
     ${start.length ? `<div class="dk-sec dk-rems"><div class="dk-l">At the start of each of my turns</div>${list(start)}</div>` : ''}
     ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ''}`;
+  // Your turn: what you can do with your Action, Bonus Action and Reaction (starred first), each ready to roll.
+  const ytOpen = lsGet('dockYT', false);
+  const ytRow = (r) => `<div class="yt-r"><button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}">${r.starred ? '★ ' : ''}${esc(r.name)}</button>
+    ${r.kind === 'spell' ? `<button type="button" class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : ''}
+    ${r.hit?.attack != null ? `<button type="button" class="sm yt-hit" data-act="aHit" data-key="${esc(r.key)}">${sign(r.hit.attack)}</button>` : r.hit?.save ? `<span class="small muted">DC ${r.hit.dc ?? '?'} ${esc(r.hit.save)}</span>` : ''}
+    ${r.effects.length ? `<span class="yt-eff">${effectsHtml(r)}</span>` : ''}${r.tracker ? `<span class="small muted">${r.tracker.left}/${r.tracker.max}</span>` : ''}</div>`;
+  const ytGroups = [['action', 'Action', 'action'], ['bonus', 'Bonus Action', 'bonus'], ['reaction', 'Reaction', 'reaction']].map(([g, l, tk]) => {
+    // Starred and Quick ref first, then weapons, features, spells; the first few, the rest on Actions.
+    const rank = (r) => (r.starred || r.quick ? 0 : 4) + ({ weapon: 0, feature: 1, item: 1, custom: 1, spell: 2 }[r.kind] ?? 3);
+    const rs = rowsNow.filter((r) => r.group === g && !r.hidden).sort((a, b) => rank(a) - rank(b)), MAX = 6;
+    return rs.length ? `<div class="yt-g${t[tk] ? ' used' : ''}"><div class="yt-h"><b>${l}</b><button type="button" class="tt${t[tk] ? ' used' : ''}" data-act="turnTick" data-k="${tk}" aria-pressed="${!!t[tk]}">${t[tk] ? '✓ Used' : 'Mark used'}</button></div>${rs.slice(0, MAX).map(ytRow).join('')}${rs.length > MAX ? `<button type="button" class="linkish yt-more" data-act="tab" data-tab="actions">+ ${rs.length - MAX} more on Actions</button>` : ''}</div>` : '';
+  }).join('');
+  const yt = ytGroups ? `<details class="dk-sec dk-yt" ${ytOpen ? 'open' : ''}><summary class="dk-l" data-act="dockYT">Your turn: what you can do</summary>${ytGroups}</details>` : '';
   return `${head}${remBox}${rems}<div class="dk-ticks">${ticks}</div>
+    ${yt}
     ${pinRow}
     ${oaOn ? oaHtml(t) : ''}
     ${modeRow}
@@ -1503,10 +1517,12 @@ function renderSaveState() {
   if (!el) return;
   const off = !navigator.onLine;
   el.className = 'save-state' + (off ? ' off' : '') + (Store.mem ? ' off' : '');
-  const local = Store.mem ? 'Not saving: storage blocked' : state.savedAt ? `Saved ${time(state.savedAt)}${off && !state.sync?.token ? ' · offline' : ''}` : (off ? 'Offline' : '');
-  const sync = syncStateText();
-  if (syncRun.status === 'error' || syncRun.status === 'offline') el.className += ' off';
-  el.innerHTML = `<span class="ss-local${sync ? ' has-sync' : ''}">${esc(local)}</span>` + (sync ? `<span class="ss-sep"> · </span><button type="button" class="linkish" data-act="syncInfo">${esc(sync)}</button>` : '');
+  // One status, the one that matters most now: a problem, then syncing, then when it was last synced, or (with no
+  // sync) a backup that's due, then when it was last saved. Tap it for the matching place.
+  const [txt, act, kind] = statusLine(off);
+  if (kind) el.className += ' ' + kind;
+  el.innerHTML = txt ? (act ? `<button type="button" class="linkish ss-one" data-act="${act}">${esc(txt)}</button>` : `<span class="ss-one">${esc(txt)}</span>`) : '';
+  document.body.classList.toggle('sync-on', syncOn());
   const sb = $('#saveBtn');
   if (sb) { const u = unsaved(); sb.classList.toggle('unsaved', u); sb.title = u ? (syncOn() ? 'Changes not on GitHub yet: sync now' : 'Changes only on this device: sync is off') : 'Synced'; sb.classList.toggle('unsaved', u && syncOn()); }
   const bb = $('#backupBtn'); if (bb) bb.classList.toggle('unsaved', !!state.char && !syncOn() && unsaved());
@@ -2454,6 +2470,30 @@ function actionButtons(r) {
 const bKey = (r) => (r.itemId ? `it:${r.itemId}` : r.key);   // an item has one flag, from Actions or Items
 const battlePinned = (key) => (CL()?.battlePins || []).includes(key);
 const pinBtn = (key, cls = 'ov-btn') => `<button class="${cls}" data-act="battlePin" data-key="${esc(key)}" aria-pressed="${battlePinned(key)}" title="Show it in the battle box">⚔ ${battlePinned(key) ? 'In battle box ✓' : 'Battle box'}</button>`;
+/** The long-press menu of a row: the same things as its buttons and panel, in one place. */
+async function rowMenu(r) {
+  const it = (act, icon, label, data = {}) => `<button type="button" class="rm-it" data-rm="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${ico(icon)}<span>${esc(label)}</span></button>`;
+  const k = r.key, pk = r.key ? bKey(r) : '';
+  const items = [
+    r.kind === 'spell' ? it('spInfo', 'fa:circle-info', 'Details', { i: r.spellIndex }) : it('aInfo', 'fa:circle-info', 'Details', { key: k }),
+    r.kind === 'spell' ? it('cast', 'fa:wand-magic-sparkles', 'Cast', { i: r.spellIndex }) : '',
+    r.tracker ? it('tUse', 'fa:hourglass-half', `Use ${r.tracker.label} (${r.tracker.left} left)`, { key: r.tracker.key, d: 1 }) : '',
+    k ? it('aStar', 'fa:star', r.starred ? 'Unstar' : 'Star (list first)', { key: k }) : '',
+    k ? it('aQuick', 'fa:thumbtack', r.quick ? 'Take out of Quick ref' : 'Pin to Quick ref', { key: k }) : '',
+    pk ? it('battlePin', 'fa:khanda', battlePinned(pk) ? 'Take out of the battle box' : 'Put in the battle box', { key: pk }) : '',
+    it('remAdd', 'fa:bell', 'Remind me', { link: r.name }),
+    r.mode ? it('aMode', 'fa:bolt', r.modeOn ? `Switch ${r.mode.label || 'mode'} off` : `Switch ${r.mode.label || 'mode'} on`, { key: k }) : k ? it('aModeSetup', 'fa:bolt', 'Set up as a Mode', { key: k }) : '',
+    r.kind === 'spell' ? it('spOwn', 'fa:sliders', 'Adjust numbers', { i: r.spellIndex }) : k ? it('aEdit', 'fa:pen', 'Edit', { key: k }) : '',
+  ].filter(Boolean).join('');
+  let pick = null;
+  await ask(r.name, `<div class="rm-list">${items}</div>`, [{ label: 'Close', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-rm]'); if (!b) return; pick = { ...b.dataset }; finish(null); } });
+  if (!pick) return;
+  // Run it as a tap on that button would.
+  const btn = document.createElement('button'); btn.hidden = true; btn.dataset.act = pick.rm;
+  for (const [a, v] of Object.entries(pick)) if (a !== 'rm') btn.dataset[a] = v;
+  if (pick.rm === 'spInfo') { openSide({ kind: 'details', id: 'sp:' + pick.i }); return; }
+  document.body.appendChild(btn); btn.click(); btn.remove();
+}
 async function toggleBattlePin(key) {
   const next = JSON.parse(JSON.stringify(CL())), on = new Set(next.battlePins || []);
   const add = !on.has(key); if (add) on.add(key); else on.delete(key);
@@ -3164,12 +3204,19 @@ function renderEmpty() {
   $('#charLine').textContent = '';
   $('#tabs').innerHTML = '';
   const step1 = state.lib ? `<p>✓ Library loaded: ${state.lib.all().length} entries${state.libInfo?.exportedAt ? ` (${state.libInfo.fromDm ? 'from your DM, ' : ''}exported ${dateTime(state.libInfo.exportedAt)})` : ''}.</p>`
-    : `<p><b>Players:</b> open the file your DM sent you, or your own backup (it then asks for the library).</p><button class="primary" data-act="import">Open a file</button>
-       <p class="small" style="margin-top:12px">Or get the library your DM keeps in GitHub (you need the password from your DM):</p><button data-act="libGet">Get the library from GitHub</button>
-       <p class="small muted" style="margin-top:14px"><b>DM:</b> load your DM database (a saved copy of the D&amp;D Reference app, or its JSON export). It is only read, never changed.</p><button data-act="dmLoad">Load DM database</button>`;
+    : `<div class="who-pick">
+        <div class="who-card"><div class="who-ic">${ico('fa:dice-d20')}</div><h3>I'm a player</h3>
+          <p class="small">Open the file your DM sent you, or your own backup. It then asks for the library if it needs it.</p>
+          <button class="primary" data-act="import">${ico('fa:file-import')} Open a file</button>
+          <p class="small muted">Or get the library your DM keeps in GitHub (you need the password from your DM):</p>
+          <button data-act="libGet">${ico('fa:cloud-arrow-down')} Get the library from GitHub</button></div>
+        <div class="who-card"><div class="who-ic">${ico('fa:user-shield')}</div><h3>I'm the DM</h3>
+          <p class="small">Load your DM database: a saved copy of the D&amp;D Reference app, or its JSON export. It is only read, never changed.</p>
+          <button class="primary" data-act="dmLoad">${ico('fa:database')} Load DM database</button></div>
+      </div>`;
   const step2 = state.lib ? (state.chars.length ? `<p><b>2.</b> Choose a character.</p><button class="primary" data-act="characters">Characters</button>` : '<p><b>2.</b> Build a new character, or import one: a file from the old sheet (for example <code>lemmy.json</code>) or one saved from this sheet.</p><div class="row"><button class="primary" data-act="newChar">New character</button><button data-act="import">Import character</button></div>') : '';
   const waiting = !state.lib && state.chars.length ? `<div class="banner">${state.chars.map((c) => esc(c.name)).join(', ')} ${state.chars.length === 1 ? 'is' : 'are'} saved on this device. The sheet shows once the library is here: get it from GitHub with the party password from your DM.</div>` : '';
-  $('#main').innerHTML = `<div class="empty"><h2>Character Sheet</h2>${waiting}<div class="card">${step1}${step2}</div></div>`;
+  $('#main').innerHTML = `<div class="empty"><h2>Character Sheet</h2>${waiting}${state.lib ? `<div class="card">${step1}${step2}</div>` : `<p class="who-q">Who's using this sheet?</p>${step1}${step2 ? `<div class="card">${step2}</div>` : ''}`}</div>`;
   $('#main').style.display = 'block';
   renderSaveState();
 }
@@ -3405,6 +3452,7 @@ async function onClick(ev) {
     }
     case 'dkRemAdd': return dockReminderAdd();
     case 'oaVs': return setTurn({ oaVs: CL().play?.turn?.oaVs ? 0 : 1 });
+    case 'dockYT': ev.preventDefault(); lsSet('dockYT', !lsGet('dockYT', false)); return renderDock();
     case 'turnTick': { const k = el.dataset.k; return setTurn({ [k]: !CL().play?.turn?.[k] }); }
     case 'dockMin': lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
     case 'dockTurn': return nextTurn();
@@ -6132,6 +6180,24 @@ async function showGifts() {
   await ask('From your DM', html + '<p class="small muted">Items are in your inventory, gold in your purse.</p>');
 }
 
+/** The top bar's one status: [text, act to open, 'off' | 'due' | '']. */
+function statusLine(off = !navigator.onLine) {
+  if (Store.mem) return ['Not saving: storage blocked', '', 'off'];
+  if (state.sync?.token) {
+    const s = syncRun.status;
+    if (state.sync.auto === false) return ['Sync paused', 'syncInfo', 'due'];
+    if (s === 'error') return ['Sync problem', 'syncInfo', 'off'];
+    if (s === 'busy') return ['Syncing…', 'syncInfo', ''];
+    if (s === 'offline' || off) return ['Offline: syncs later', 'syncInfo', 'off'];
+    if (s === 'pending') return ['Sync soon', 'syncInfo', ''];
+    if (s === 'ok') return [`Synced ${time(syncRun.at)}`, 'syncInfo', ''];
+    return ['Sync on', 'syncInfo', ''];
+  }
+  // No sync: nothing is kept off this device, so a backup is due once there are changes and a week has gone by (or never).
+  const c = state.char;
+  if (c && unsaved(c)) { const last = backedUp()[c.id]; if (!last || Date.now() - Date.parse(last) > 7 * 864e5) return ['Backup due', 'backupNow', 'due']; }
+  return [state.savedAt ? `Saved ${time(state.savedAt)}` : off ? 'Offline' : '', '', off ? 'off' : ''];
+}
 function syncStateText() {
   if (!state.sync?.token) return '';
   if (state.sync.auto === false) return 'sync paused';
@@ -7150,6 +7216,23 @@ async function boot() {
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && state.barOpen && !$('#dlg')?.open) closeBarDrop(); });
   addEventListener('resize', () => placeBarDrop());
   addEventListener('scroll', () => placeBarDrop(), { passive: true });
+  // Long-press (or right-click) a row on Actions or Spells: a short menu of what you can do with it.
+  {
+    let timer = null, startXY = null, fired = 0;
+    const rowAt = (t) => {
+      if (t.closest('input, select, textarea, [contenteditable], #dlg')) return null;
+      const a = t.closest('#main .ar[data-key]:not(.ar-head)'); if (a) return actRow(a.dataset.key);
+      const sp = t.closest('#main details.spr[data-side^="sp:"]'); if (sp) { const i = +sp.dataset.side.slice(3); return (state.actRows || []).find((x) => x.kind === 'spell' && x.spellIndex === i) || { kind: 'spell', spellIndex: i, name: sp.querySelector('summary')?.textContent?.trim() || 'Spell', key: '' }; }
+      return null;
+    };
+    const cancel = () => { clearTimeout(timer); timer = null; };
+    const open = (r) => { fired = Date.now(); cancel(); navigator.vibrate?.(15); rowMenu(r); };
+    document.addEventListener('pointerdown', (e) => { if (e.button > 0) return; const r = rowAt(e.target); if (!r) return; startXY = [e.clientX, e.clientY]; timer = setTimeout(() => open(r), 550); });
+    document.addEventListener('pointermove', (e) => { if (timer && startXY && Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) cancel(); });
+    document.addEventListener('pointerup', cancel); document.addEventListener('pointercancel', cancel);
+    document.addEventListener('click', (e) => { if (Date.now() - fired < 700 && rowAt(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
+    document.addEventListener('contextmenu', (e) => { const r = rowAt(e.target); if (!r) return; e.preventDefault(); if (Date.now() - fired > 700) open(r); });
+  }
   // Long-press (or right-click) the numbers bar or a Stats column card's heading: Customise layout.
   {
     let timer = null, startXY = null, fired = 0;

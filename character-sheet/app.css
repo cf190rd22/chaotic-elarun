@@ -2372,3 +2372,44 @@ body.no-tap-roll .roll-ic { display: none; }
 /* v100: Party on the tab bar beside Notes; ☰ in the header shows or hides the stats. */
 #tabs .tab-party { color: var(--muted); }
 .side-btn { font-size: 18px; }
+
+/* v101: one status line in the top bar. */
+.save-state .ss-one { white-space: nowrap; }
+.save-state.due .ss-one { color: var(--amber); font-weight: 600; }
+.save-state.off .ss-one { color: var(--danger); }
+
+/* v101: a lighter top bar on a phone: Sync only when there's something to send (the dot by the name shows the rest),
+   Backup only when there's no sync (it's in the ⋯ menu either way). */
+@media (max-width: 560px) {
+  body:not(.sync-on) #saveBtn, body.sync-on #saveBtn:not(.unsaved), body.sync-on #backupBtn { display: none !important; }
+}
+
+/* v101: the first screen: I'm a player / I'm the DM. */
+.who-q { font-size: 16px; font-weight: 600; margin: 6px 0 12px; }
+.who-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.who-card { border: 1px solid var(--border); border-radius: 14px; padding: 16px; background: var(--panel); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.who-card h3 { margin: 0; font-size: 18px; }
+.who-card p { margin: 0; }
+.who-card button { display: inline-flex; align-items: center; gap: 8px; }
+.who-card button .ico { width: 16px; height: 16px; }
+.who-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+.who-ic .ico { width: 24px; height: 24px; }
+
+/* v101: a row's long-press menu. */
+.rm-list { display: flex; flex-direction: column; gap: 4px; }
+.rm-it { display: flex; align-items: center; gap: 12px; justify-content: flex-start; text-align: left; padding: 10px 12px; border-radius: 10px; background: none; border: 1px solid transparent; font-size: 15px; min-height: 44px; }
+.rm-it:hover, .rm-it:focus-visible { background: var(--bg); border-color: var(--border); }
+.rm-it .ico { width: 18px; height: 18px; color: var(--accent); flex: none; }
+#main .ar[data-key], #main details.spr { -webkit-touch-callout: none; }
+
+/* v101: Your turn, in the battle box. */
+.dk-yt > summary { cursor: pointer; list-style: none; }
+.dk-yt > summary::before { content: '▸ '; } .dk-yt[open] > summary::before { content: '▾ '; }
+.yt-g { margin: 8px 0 10px; }
+.yt-g.used > .yt-r { opacity: .5; }
+.yt-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.yt-h .tt { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+.yt-r { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 5px 0; border-top: 1px solid var(--border); }
+.yt-r .dk-trn { flex: 1 1 140px; text-align: left; }
+.yt-eff { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.yt-h .tt.used { text-decoration: none; opacity: .7; }

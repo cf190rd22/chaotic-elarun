@@ -3,6 +3,7 @@
    knows (weapons, prepared spells, features, magic items, trackers), plus the player's own choices in
    c.actionPrefs: starred for Quick ref, moved to another group, hidden, made into a mode, or added. */
 import { resolve } from './engine.js';
+import { costTracker } from './play.js';
 import { featuresUpTo } from './library.js';
 import { characterSpells } from './spells.js';
 import { fold } from './text.js';
@@ -519,11 +520,13 @@ export function actionRows(c, lib, d) {
   const spellList = characterSpells(c, lib);
   for (const s of spellList) {
     if (!(s.level === 0 || s.prepared || s.always || s.free || s.single)) continue;
-    const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
+    const e = s.entry || {}, f = e.fields || {};
+    const own = s.ability ? { ability: s.ability, dc: 8 + (d.mods[s.ability] || 0) + d.pb, attack: (d.mods[s.ability] || 0) + d.pb } : null;
+    const cast = own && !d.casting.some((x) => fold(x.cls) === fold(s.cls || s.from || '')) ? own : castFor(s.cls || s.from);
     const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), null);
     add({ key: keyOf('s', s.name), kind: 'spell', tag: ORD[s.level] || `L${s.level}`, name: s.name, group: economyOf('', f['Casting Time']) || 'action',
       range: f.Range || '', area: spellArea(e.text, f), hit: spellHit(e, cast, { ...d.mods, PROF: d.pb, LVL: d.totalLevel }), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
-      conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'free', used: !!s.free.used } : s.single ? { label: '1×', used: !!s.single.used } : null, missing: s.missing });
+      conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'free', used: !!s.free.used } : s.single ? { label: '1×', used: !!s.single.used } : null, missing: s.missing , ...(s.cost ? (() => { const tr = costTracker(d, s.cost); return tr ? { tracker: tr, spendN: s.cost.n, castCost: true } : {}; })() : {}) });
   }
 
   // Features from classes, subclasses, species, feats and the player's own choices (Invocations, Metamagic…).
@@ -594,7 +597,10 @@ export function actionRows(c, lib, d) {
       const had = rows.find((r) => r.key === key && r.part);
       if (had) { had.text += `\n\n${cleanName(f.name)}: ${p.text}`; continue; }
       const sp = spendFor(d.trackers, p.text), tr = trackerFor(d.trackers, p.name) || sp?.tracker || null;
-      const fn = numbersOf(p.text, f.from);
+      let fn = numbersOf(p.text, f.from);
+      // "make one Unarmed Strike as a Bonus Action", "make two Unarmed Strikes": your Unarmed Strike's hit and damage.
+      const ua = !fn?.effects?.length && /\bUnarmed Strikes?\b/.test(p.text) && !/Temporary Hit Points|Disengage|Dodge/i.test(p.text) ? rows.find((r) => r.attackKey === 'unarmed') : null;
+      if (ua) fn = { hit: ua.hit, effects: ua.effects.map((e) => ({ ...e })), range: ua.range };
       const die = fn?.effects?.length ? null : dieFor({ ...f, text: p.text }) || (/\bMartial Arts die\b|\byour [A-Z][a-z]+ (?:Die|die)\b/.test(p.text) ? dieFor(f) : null);
       add({ key, kind: 'feature', tag: 'Feature', name: p.name, group: economyOf(p.text) || 'other', range: fn?.range || '', hit: fn?.hit || null,
         effects: fn?.effects?.length ? fn.effects : (die ? [{ dice: die, type: /temporary hit points/i.test(p.text) ? 'temp HP' : '' }] : []), comp: '', text: `${p.name}. ${p.text}`, from: f.from, part: cleanName(f.name), tracker: tr, spendN: !trackerFor(d.trackers, p.name) && sp ? sp.n : null, ...(sp?.vary && !trackerFor(d.trackers, p.name) ? { vary: true } : {}), ...(fn ? { auto: true } : {}) });

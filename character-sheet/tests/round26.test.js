@@ -41,3 +41,10 @@ test('pools and dice tables in a feature become trackers', () => {
   assert.equal(usesFromText('Blood Strike', 'You can use this feature a number of times equal to 1 + your Constitution modifier (minimum of once), and you regain all expended uses when you finish a Short or Long Rest.').maxFormula, 'MAX(1, 1+CON)');
   assert.equal(usesFromText('Unstoppable Assault', 'As an action, you spin. Once you have used this feature, you cannot use it again until after you’ve finished a Long Rest.').max, 1);
 });
+
+import { pointSpells } from '../lib/spells.js';
+test('spells a feature casts with its points', () => {
+  const lib = { find: (t, n) => ['Hold Person', 'Levitate', 'Shatter', 'Detect Evil and Good', 'Mage Hand'].includes(n.trim()) ? { name: n.trim() } : null };
+  const x = pointSpells('You know the Mage Hand spell. You can take a Magic action and expend 1 Focus Point to cast Detect Evil and Good. You can also take a Magic action and expend 2 Focus Points to cast Hold Person, Levitate, or Shatter. Wisdom is your spellcasting ability for these spells.', lib);
+  assert.deepEqual(x.map((s) => [s.name, s.cost?.n ?? 0, s.ability]), [['Detect Evil and Good', 1, 'WIS'], ['Hold Person', 2, 'WIS'], ['Levitate', 2, 'WIS'], ['Shatter', 2, 'WIS'], ['Mage Hand', 0, 'WIS']]);
+});

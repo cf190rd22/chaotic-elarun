@@ -145,6 +145,35 @@ export function alwaysPreparedNames(text, lib) {
   }
   return out;
 }
+/**
+ * Spells a feature lets you cast with its own points, not slots: "You can take a Magic action and expend 1 Focus Point to
+ * cast Detect Evil and Good or Protection from Evil and Good", and spells it says you know ("You know the Mage Hand spell").
+ * [{ name, cost: { label: 'Focus Points', n } | null }]
+ */
+export function pointSpells(text, lib) {
+  const t = String(text || '').replace(/\s+/g, ' '), out = [];
+  const N = { one: 1, two: 2, three: 3, four: 4, five: 5, a: 1, an: 1 };
+  const names = (list) => {
+    const got = [];
+    for (let part of list.replace(/\b(?:the|spells?|cantrips?)\b/gi, ' ').split(/\s*,\s*|\s+or\s+/)) {
+      part = part.replace(/^\s*(?:and|or)\s+/i, '').replace(/\s+/g, ' ').trim();
+      if (!part) continue;
+      const e = lib.find('spell', part);
+      if (e) { got.push(e.name); continue; }
+      for (const p of part.split(/\s+and\s+/)) { const x = lib.find('spell', p.trim()); if (x) got.push(x.name); }
+    }
+    return got;
+  };
+  for (const m of t.matchAll(/\bexpend (\d+|one|two|three|four|five|a|an) ([A-Z][A-Za-z’' ]*?(?:Points?|Dice|Die)) to cast ([^.;]+?)(?:\.|;| as | at | without | using |, and you|$)/g)) {
+    const n = +m[1] || N[m[1].toLowerCase()] || 1;
+    let label = m[2].trim().replace(/\bPoint$/, 'Points').replace(/\bDie$/, 'Dice');
+    for (const name of names(m[3])) out.push({ name, cost: { label, n } });
+  }
+  const ab = (/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) is your spellcasting ability\b/.exec(t) || [])[1];
+  if (ab) for (const x of out) x.ability = ab.slice(0, 3).toUpperCase();
+  for (const m of t.matchAll(/\bYou know the ([A-Z][A-Za-z’' ]+?) (?:spell|cantrip)s?\b/g)) for (const name of names(m[1])) if (!out.some((x) => x.name === name)) out.push({ name, cost: null, ...(ab ? { ability: ab.slice(0, 3).toUpperCase() } : {}) });
+  return out;
+}
 export function featureSpells(c, lib) {
   const count = new Map(), sub = new Map(), out = [];
   for (const l of c.levels || []) { count.set(l.cls, (count.get(l.cls) || 0) + 1); if (l.subclass) sub.set(l.cls, l.subclass); }
@@ -153,6 +182,7 @@ export function featureSpells(c, lib) {
       if (it.level && it.level > level) continue;
       if (/options?$/i.test(it.name || '') || isSubclassSpellFeature(it)) continue;
       for (const n of alwaysPreparedNames(it.text, lib)) out.push({ name: n, from, cls });
+      for (const x of pointSpells(it.text, lib)) if (!out.some((o) => o.name === x.name && o.from === from)) out.push({ name: x.name, from, cls, ...(x.cost ? { cost: x.cost } : {}), ...(x.ability ? { ability: x.ability } : {}) });
     }
   };
   for (const [cls, level] of count) {
@@ -189,11 +219,14 @@ export function syncSubclassSpells(c, lib) {
   const wantNames = new Set(want.map((w) => fold(w.name).trim()));
   const cover = have.filter((s) => !s.auto && !s.always && s.prepared && !s.origin && wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
   const uncover = have.filter((s) => s.granted && !wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
-  if (!removed.length && !added.length && !cover.length && !uncover.length) return { character: c, added, removed };
+  // A feature's own cost for a spell it gives (Psionic Prowess: 2 Focus Points), kept on the sheet's copy.
+  const costFix = have.map((s, i) => [s, i]).filter(([s]) => s.auto === 'subclass' && !removed.includes(s)).map(([s, i]) => [i, want.find((w) => fold(w.name).trim() === fold(s.name).trim() && w.cost)?.cost || null]).filter(([i, cst]) => JSON.stringify(have[i].cost || null) !== JSON.stringify(cst));
+  if (!removed.length && !added.length && !cover.length && !uncover.length && !costFix.length) return { character: c, added, removed };
   const next = JSON.parse(JSON.stringify(c));
+  for (const [i, cst] of costFix) { if (cst) next.spells[i].cost = cst; else delete next.spells[i].cost; const w = want.find((x) => fold(x.name).trim() === fold(next.spells[i].name).trim() && x.ability); if (w) next.spells[i].ability = w.ability; }
   for (const i of cover) { next.spells[i].always = true; next.spells[i].granted = true; }
   for (const i of uncover) { delete next.spells[i].always; delete next.spells[i].granted; }
-  next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...(w.cls ? { cls: w.cls } : {}), prepared: true, always: true, auto: 'subclass' }))];
+  next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...(w.cls ? { cls: w.cls } : {}), ...(w.cost ? { cost: w.cost } : {}), ...(w.ability ? { ability: w.ability } : {}), prepared: true, always: true, auto: 'subclass' }))];
   return { character: next, added, removed };
 }
 

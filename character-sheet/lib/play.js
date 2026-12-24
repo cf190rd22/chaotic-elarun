@@ -173,6 +173,12 @@ export function slotsLeft(c, d) {
  * Cast a spell from the character's list (index into c.spells).
  * how: { slot: n } | { pact: true } | { free: true } | { single: true } | { ritual: true } | {} for cantrips.
  */
+/** The tracker a spell's point cost comes from ("Focus Points"): matched by its words, singular or plural. */
+export function costTracker(d, cost) {
+  if (!cost) return null;
+  const w = String(cost.label || '').toLowerCase().replace(/[’']/g, "'").replace(/\b(points?|dice|die)$/, '').trim();
+  return (d.trackers || []).find((t) => t.active && String(t.label || '').toLowerCase().replace(/[’']/g, "'").replace(/\s*:.*$/, '').replace(/\b(points?|dice|die)$/, '').trim() === w) || null;
+}
 export function castSpell(c, lib, index, how = {}) {
   const sp = (c.spells || [])[index];
   if (!sp) return { character: c, events: [{ type: 'blocked', reason: 'no such spell' }] };
@@ -186,6 +192,11 @@ export function castSpell(c, lib, index, how = {}) {
     if (how.ritual) {
       if (!isRitual(entry)) return { character: c, events: [{ type: 'blocked', reason: 'not a ritual' }] };
       if (!canRitual(c, d, { ...sp, level: lvl, ritual: true })) return { character: c, events: [{ type: 'blocked', reason: 'only a prepared spell can be cast as a ritual' }] };
+    } else if (how.cost || (sp.cost && !castsWithSlots(c, d, { ...sp, level: lvl }))) {
+      const tr = costTracker(d, sp.cost);
+      if (!tr || tr.left < (sp.cost?.n || 1)) return { character: c, events: [{ type: 'blocked', reason: `not enough ${sp.cost?.label || 'points'}` }] };
+      p.trackerUsed = { ...(p.trackerUsed || {}), [tr.key]: (+(p.trackerUsed || {})[tr.key] || 0) + (sp.cost.n || 1) };
+      stamp(next, 'trackerUsed');
     } else if (how.free) {
       const s = next.spells[index];
       if (!s.free || s.free.used) return { character: c, events: [{ type: 'blocked', reason: 'no free casting left' }] };

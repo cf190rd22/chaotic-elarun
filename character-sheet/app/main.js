@@ -723,8 +723,8 @@ function battleDockHtml({ full = false } = {}) {
   const pins = (c.battlePins || []).map(pinOf).filter(Boolean);
   // Opportunity attacks: shown unless you turned them off (+ Connect).
   const oaOn = c.battleOA !== false;
-  const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move · double-tap to put it back">⠿</button><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'Round '}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity attacks: using one, or one made at you">${t.oaMade ? '✓ ' : ''}OA</button>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
-    ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off">⟳ Next turn</button><button type="button" class="sm" data-act="endBattle" title="End battle">End battle</button>'}
+  const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move · double-tap to put it back">⠿</button><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'R<span class="dk-wide">ound </span>'}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity attacks: using one, or one made at you">${t.oaMade ? '✓ ' : ''}OA</button>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
+    ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳ <span class="dk-wide">Next turn</span><span class="dk-narrow">Turn</span></button><button type="button" class="sm" data-act="endBattle" title="End battle" aria-label="End battle">End<span class="dk-wide"> battle</span></button>'}
     ${min ? '' : `<button type="button" class="sm dk-fall" data-act="dkFoldAll" title="Fold or unfold every section" aria-label="Fold or unfold every section">${Object.values(lsGet('dockFold', {})).some(Boolean) ? '⊞' : '⊟'}</button>`}
     ${min ? '' : `<button type="button" class="sm dk-full" data-act="dockFull" aria-pressed="${document.body.classList.contains('dock-full')}" aria-label="${document.body.classList.contains('dock-full') ? 'Back to its size' : 'Fill the screen'}" title="${document.body.classList.contains('dock-full') ? 'Back to its size' : 'Fill the screen'}">${document.body.classList.contains('dock-full') ? '⤡' : '⤢'}</button>`}
     <button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">⇲</button><button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
@@ -1405,7 +1405,7 @@ function renderHeader() {
     ? `<button type="button" class="pf" data-act="portrait" title="Portrait: tap to change or remove" aria-label="Portrait"><img src="${esc(c.portrait)}" alt=""></button>`
     : `<label class="pf pf-add" title="Add a portrait (a square crop of any photo)" aria-label="Add a portrait"><span aria-hidden="true">＋</span><input type="file" accept="image/*" data-pf hidden></label>`;
   updateSyncDot(); updateImportBadge();
-  const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); vt.style.setProperty('--vhalf', Math.max(1, Math.ceil([...vt.children].filter((x) => !x.classList.contains('vt-min')).length / 2))); }
+  const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); vt.style.setProperty('--vhalf', Math.max(1, Math.ceil([...vt.children].filter((x) => !x.classList.contains('vt-min') && !x.classList.contains('vt-edit')).length / 2))); }
   renderBarDrop();
   const lk = $('#lockBtn'); if (lk) { lk.hidden = false; lk.setAttribute('aria-pressed', String(!!c.locked)); lk.textContent = c.locked ? '🔒' : '🔓'; lk.title = c.locked ? 'Stats locked: tap to unlock' : 'Lock stats (abilities, skills) between levels'; }
 }
@@ -1413,7 +1413,7 @@ function renderHeader() {
 const TOPBAR_ITEMS = [
   ['Numbers and buttons', [['ac', 'AC'], ['hp', 'HP (tap: damage, heal, temp)'], ['speed', 'Speed'], ['init', 'Initiative'], ['dc', 'Spell save DC'], ['insp', 'Heroic Inspiration'], ['sr', 'Short rest'], ['lr', 'Long rest'], ['battle', '⚔ Battle (start one; in a battle: the round, tap to show or hide the battle bar)']]],
   ['Character', [['portrait', 'Portrait'], ['line', 'Level · class · species line']]],
-  ['Sheet tools', [['party', 'Party button (on the tab bar)'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)'], ['tbEdit', '✎ Edit these buttons (opens this list)'], ['vtTog', '▴ Hide / ▾ show the numbers bar (when hidden, ▾ always stays)']]],
+  ['Sheet tools', [['party', 'Party button (on the tab bar)'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)'], ['tbEdit', '✎ Edit button at the end of the numbers bar'], ['vtTog', '▴ Hide / ▾ show the numbers bar (when hidden, ▾ always stays)']]],
 ];
 function topBarHidden() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.topbar') || '[]')); } catch { return new Set(); } }
 function applyTopBar() {
@@ -1509,6 +1509,7 @@ function vitalsHtml() {
       return cell(`<span class="pin-ic">${ico(x.icon)}</span>`, esc(x.name), `data-act="barDrop" data-k="${esc(x.id)}" aria-expanded="${open}" aria-label="${esc(x.name)}: show"`, ' grp' + (open ? ' open' : ''));
     }),
     '<button type="button" class="vt-min" data-act="vitalsMin" aria-label="Hide this row" title="Hide this row (▾ by the menu brings it back)">▴</button>',
+    '<button type="button" class="vt-edit" data-act="layoutEdit" data-where="bar" aria-label="Edit the numbers bar" title="Edit the numbers bar: what shows, its order, groups">✎</button>',
   ].filter(Boolean).join('');
 }
 function applyVtFlow() { const f = lsGet('vtFlow', 'fit'); document.body.classList.toggle('vt-scroll', f === 'scroll'); document.body.classList.toggle('vt-wrap', f === 'wrap'); }
@@ -2386,8 +2387,8 @@ function trackersHtml() {
 /** The actions a tracker is used by, as pills you tap to open; folded to one line if you choose (remembered on this device). */
 function tkActsHtml(t, ub) {
   if (!ub.length) return '';
-  const min = lsGet('tkActsMin', false);
-  return `<div class="tk-acts${min ? ' min' : ''}"><button type="button" class="tk-acts-t" data-act="tkActsFold" aria-expanded="${!min}" title="${min ? 'Show' : 'Hide'} the actions on every tracker">${min ? '▸' : '▾'} In Actions <span class="muted">${ub.length}</span></button>${min ? '' : ub.map((r) => `<button type="button" class="tk-act" data-act="aInfo" data-key="${esc(r.key)}" title="Open ${esc(r.name)}">${esc(r.name)}${r.spendN > 1 ? ` <b>${r.spendN}</b>` : ''}</button>`).join('')}</div>`;
+  const m0 = lsGet('tkActsMin', {}), min = !!(m0 && typeof m0 === 'object' && m0[t.key]);
+  return `<div class="tk-acts${min ? ' min' : ''}"><button type="button" class="tk-acts-t" data-act="tkActsFold" data-key="${esc(t.key)}" aria-expanded="${!min}" title="${min ? 'Show' : 'Hide'} the actions on this tracker">${min ? '▸' : '▾'} In Actions <span class="muted">${ub.length}</span></button>${min ? '' : ub.map((r) => `<button type="button" class="tk-act" data-act="aInfo" data-key="${esc(r.key)}" title="Open ${esc(r.name)}">${esc(r.name)}${r.spendN > 1 ? ` <b>${r.spendN}</b>` : ''}</button>`).join('')}</div>`;
 }
 const tkUsedBy = (t) => (state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(CL(), LB(), D); } catch { return []; } })()).filter((r) => r.tracker && r.tracker.key === t.key && r.key);
 
@@ -2532,7 +2533,7 @@ function actionsHtml() {
   const modes = rows.filter((r) => r.mode && !r.hidden);
   const mOpen = state.folds?.modes ?? true;
   const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ''}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ''}</button>`).join('')}</div></details>` : '';
-  const filtersOpen = !!state.actFiltersOpen, cards = lsGet('actView', 'list') === 'cards', flat = lsGet('actFlat', false);
+  const filtersOpen = !!state.actFiltersOpen, cards = false, flat = lsGet('actFlat', false);
   const hide = new Set(lsGet('actCols', []));
   const anyOpen = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false);
   const colsPanel = `<details class="tb-drop" id="actCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button></div></details>`;
@@ -2543,7 +2544,7 @@ function actionsHtml() {
     <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${spacingHtml()}</div></details>`;
   const pills = (list, cur, act) => list.map(([k, l]) => `<button type="button" data-act="${act}" data-f="${k}" aria-pressed="${cur === k}">${l}</button>`).join('');
   const toolbar = `<input id="actQ" class="act-q" type="search" placeholder="Search actions…" aria-label="Search actions" value="${esc(state.actQ || '')}">
-    <div class="act-tb">${tbBtn('aFilters', '⊟', 'Filters', filtersOpen || f !== 'all' || t !== 'all')}${tbBtn('aCards', cards ? '☰' : '⊞', cards ? 'List' : 'Cards', cards)}${tbBtn('aCollapse', anyOpen ? '⊟' : '⊞', anyOpen ? 'Collapse' : 'Expand')}<span class="grow"></span>${cards ? '' : colsPanel}${toolsPanel}</div>
+    <div class="act-tb">${tbBtn('aFilters', '⊟', 'Filters', filtersOpen || f !== 'all' || t !== 'all')}${tbBtn('aCollapse', anyOpen ? '⊟' : '⊞', anyOpen ? 'Collapse' : 'Expand')}<span class="grow"></span>${cards ? '' : colsPanel}${toolsPanel}</div>
     ${filtersOpen ? `<div class="act-pills k">${pills(ACT_FILTERS, f, 'aFilter')}</div><div class="act-pills a">${pills(ACT_TYPES, t, 'aType')}</div>` : ''}`;
   const head = `<div class="ar ar-head"><span class="c-pin"></span><span class="an">Name${cwHandle('act', 'an')}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k, l]) => `<span class="c-${k}">${l}${cwHandle('act', k)}</span>`).join('')}<span class="c-btn"></span></div>`;
   const one = (r) => cards ? actionCardHtml(r) : actionRowHtml(r, hide);
@@ -2691,12 +2692,12 @@ function actionCells(r) {
   const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted nil">—</span>';
   const tr = r.tracker;
   const uses = !tr ? '' : sharedTk(r)
-    ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}${r.vary ? ' · you choose how many' : ''}">${r.vary ? '' : spendOf(r) + ' of '}${tr.left} ${esc(tkName(tr))} left</span>`
+    ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}${r.vary ? ' · you choose how many' : ''}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · uses ${spendOf(r)}`}</span>`
     : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>`;
   const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : '', r.ritual ? '<span class="tag r" title="Ritual">R</span>' : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">not in database</span>' : ''].join('');
   const btns = [
     r.kind === 'spell' ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
-    tr ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
+    tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
     r.mode ? `<button class="sm mode-btn" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="Mode">⚡</button>` : '',
     `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}" title="Edit">✎</button>`,
   ].join('');
@@ -2764,7 +2765,7 @@ function actionInfoHtml(r) {
 function actionButtons(r) {
   return [
     ...(r.kind === 'spell' ? [{ label: 'Cast', kind: 'primary', attrs: `data-act="cast" data-i="${r.spellIndex}"` }] : []),
-    ...(r.tracker ? [{ label: sharedTk(r) ? `Use ${spendOf(r)} ${tkName(r.tracker)} (${r.tracker.left} left)` : `Use (${r.tracker.left} left)`, kind: 'primary', disabled: r.tracker.left < spendOf(r), attrs: `data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="${spendOf(r)}"` }] : []),
+    ...(r.tracker && !r.castCost ? [{ label: sharedTk(r) ? `Use ${spendOf(r)} ${tkName(r.tracker)} (${r.tracker.left} left)` : `Use (${r.tracker.left} left)`, kind: 'primary', disabled: r.tracker.left < spendOf(r), attrs: `data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="${spendOf(r)}"` }] : []),
     ...(r.mode ? [{ label: r.modeOn ? 'Switch mode off' : 'Switch mode on', attrs: `data-act="aMode" data-key="${esc(r.key)}"` }] : []),
     { label: battlePinned(bKey(r)) ? '⚔ In battle box ✓' : '⚔ Battle box', attrs: `data-act="battlePin" data-key="${esc(bKey(r))}"` },
     { label: 'Edit', attrs: `data-act="aEdit" data-key="${esc(r.key)}"` },
@@ -2781,7 +2782,7 @@ async function rowMenu(r) {
   const items = [
     r.kind === 'spell' ? it('spInfo', 'fa:circle-info', 'Details', { i: r.spellIndex }) : it('aInfo', 'fa:circle-info', 'Details', { key: k }),
     r.kind === 'spell' ? it('cast', 'fa:wand-magic-sparkles', 'Cast', { i: r.spellIndex }) : '',
-    r.tracker ? it('tUse', 'fa:hourglass-half', `Use ${sharedTk(r) ? spendOf(r) + ' ' : ''}${tkName(r.tracker)} (${r.tracker.left} left)`, { key: r.tracker.key, d: spendOf(r) }) : '',
+    r.tracker && !r.castCost ? it('tUse', 'fa:hourglass-half', `Use ${sharedTk(r) ? spendOf(r) + ' ' : ''}${tkName(r.tracker)} (${r.tracker.left} left)`, { key: r.tracker.key, d: spendOf(r) }) : '',
     k ? it('aStar', 'fa:star', r.starred ? 'Unstar' : 'Star (list first)', { key: k }) : '',
     k ? it('aQuick', 'fa:thumbtack', r.quick ? 'Take out of Quick ref' : 'Pin to Quick ref', { key: k }) : '',
     pk ? it('battlePin', 'fa:khanda', battlePinned(pk) ? 'Take out of the battle box' : 'Put in the battle box', { key: pk }) : '',
@@ -3619,7 +3620,6 @@ async function onClick(ev) {
     case 'aQuick': return apply(A.toggleQuick(CL(), el.dataset.key));
     case 'aFilters': state.actFiltersOpen = !state.actFiltersOpen; return render();
     case 'aType': state.actType = el.dataset.f; return render();
-    case 'aCards': lsSet('actView', lsGet('actView', 'list') === 'cards' ? 'list' : 'cards'); return render();
     case 'aFlat': lsSet('actFlat', !lsGet('actFlat', false)); return render();
     case 'aScroll': lsSet('actScroll', !lsGet('actScroll', false)); return render();
     case 'aShowHidden': state.actShowHidden = !state.actShowHidden; return render();
@@ -3656,7 +3656,7 @@ async function onClick(ev) {
     case 'hpPad': return hpPadDialog();
     case 'vitalsMin': lsSet('vitalsMin', !lsGet('vitalsMin', false)); return applyTopBar();
     case 'topBarEdit': return topBarDialog();
-    case 'tkActsFold': lsSet('tkActsMin', !lsGet('tkActsMin', false)); return render();
+    case 'tkActsFold': { const m0 = lsGet('tkActsMin', {}), m = m0 && typeof m0 === 'object' ? { ...m0 } : {}; if (m[el.dataset.key]) delete m[el.dataset.key]; else m[el.dataset.key] = 1; lsSet('tkActsMin', m); return render(); }
     case 'roadmap': return roadmapDialog(el.dataset.cls);
     case 'ctRead': return ctRead(el);
     case 'portrait': return portraitDialog();
@@ -4152,6 +4152,8 @@ async function castDialog(i) {
   // What it does at each slot level (upcast dice added), from the same effects the Actions and Spells lists show.
   const baseFx = (() => { try { return ((state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((r) => r.spellIndex === i) || {}).effects || []; } catch { return []; } })();
   const fxAt = (lv) => { const fx = A.upcastEffects(s.entry, baseFx, s.level, lv).filter((x) => x.dice); return fx.length ? `<span class="sc-fx${fx.some((x) => x.upcast) ? ' up' : ''}">${fx.map((x) => `${esc(x.dice)} ${x.type === 'heal' ? 'heal' : esc(x.type === 'damage' ? '' : x.type)}`).join(' + ')}</span>` : ''; };
+  // A spell your feature casts with its points (Psionic Prowess: 2 Focus Points): that row first.
+  if (s.cost && s.level > 0) { const tr = P.costTracker(D, s.cost); rows.unshift({ level: s.level, free: true, tag: `${s.cost.n} ${tr ? tkName(tr).replace(/\s*points?$/i, '') : ''}`.trim() || 'Pts', note: `<span class="sc-note">Spend ${s.cost.n} ${esc(s.cost.label)} · no slot</span>`, left: tr ? `${tr.left}/${tr.max} left` : 'no tracker', value: { cost: true }, disabled: !tr || tr.left < s.cost.n }); }
   // A free cast comes first, picked out: it costs nothing.
   if (s.free) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast · no slot · once per ${s.free.reset === 'short' ? 'short' : 'long'} rest${s.free.used ? ' (used)' : ''}</span>`, left: s.free.used ? '0/1 left' : '1/1 left', value: { free: true }, disabled: s.free.used });
   if (s.single) rows.push({ level: s.level, free: true, tag: '1×', note: `<span class="sc-note">Free cast · no slot · once per ${s.single.reset === 'short' ? 'short' : 'long'} rest</span>`, left: s.single.used ? 'used' : '1/1 left', value: { single: true }, disabled: s.single.used });
@@ -4168,7 +4170,7 @@ async function castDialog(i) {
   const conc = CL().play?.concentration;
   let warn = s.concentration && conc && conc.spell !== s.name ? `<div class="sc-warn">Casting this ends concentration on <b>${esc(conc.spell)}</b>.</div>` : '';
   // Cast from an item: its charges (Trackers), never a spell slot.
-  if (!slots && !rows.length && s.level > 0) {
+  if (!slots && !rows.length && s.level > 0 && !s.cost) {
     const it = (CL().inventory || []).find((x) => fold(x.name) === fold(s.from || ''));
     const tr = it?.chargesKey && (CL().trackers || []).find((t) => t.key === it.chargesKey);
     warn += `<div class="sc-hint">Cast from ${esc(it?.name || s.from || 'its item')}, not with a spell slot${tr ? `: use its charges on Trackers (${esc(tr.label)})` : ''}.${s.notes ? ` <span class="muted">${esc(s.notes)}</span>` : ''}</div>`;
@@ -4514,7 +4516,7 @@ async function openMenu(startAt = null) {
     <p class="small muted lk-intro">In the order you see them, top of the screen to bottom, then text, theme and rolling.</p>
     ${lk('top', 'fa:table-cells-large', 'Top of the sheet', 'The name row, the numbers bar and what is on it', `${sub('What shows', 'Choose the buttons in the name row, and what is on the numbers bar (AC, HP, trackers...).')}
     <div class="ovs-pick lk-links">
-      <button type="button" class="ovs-opt pv-opt" data-m="topbar"><span class="pv-mock" aria-hidden="true"><span class="pv-bar pv-name"><span class="pv-nm"><b>Elarun</b><i>Lv 5 Monk</i></span><em>🔍</em><em>⇅</em><em>✎</em><em>▴</em><em>⋯</em></span></span><span class="ovs-l">${ico('fa:table-cells-large')} Name row buttons <small class="muted">search, sync, backup, ▴ hide…</small></span></button>
+      <button type="button" class="ovs-opt pv-opt" data-m="topbar"><span class="pv-mock" aria-hidden="true"><span class="pv-bar pv-name"><span class="pv-nm"><b>Elarun</b><i>Lv 5 Monk</i></span><em>🔍</em><em>⇅</em><em>⋯</em><em>▴</em></span></span><span class="ovs-l">${ico('fa:table-cells-large')} Name row buttons <small class="muted">search, sync, backup, ▴ hide…</small></span></button>
       <button type="button" class="ovs-opt pv-opt" data-m="layout" ${C ? '' : 'disabled'}><span class="pv-mock" aria-hidden="true"><span class="pv-bar">${['18|AC', '75|HP', '30|SPD', '6|Rage'].map((x) => { const [n, l] = x.split('|'); return `<span class="pv-c"><b>${n}</b><i>${l}</i></span>`; }).join('')}</span></span><span class="ovs-l">${ico('fa:sliders')} Numbers bar <small class="muted">AC, HP, trackers… and the Stats column</small></span></button>
     </div>
     ${sub('Numbers bar', 'How AC, HP, Speed and the rest along the top are labelled.')}

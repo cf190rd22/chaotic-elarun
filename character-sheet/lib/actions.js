@@ -540,9 +540,9 @@ export const toggleQuick = (c, key) => withPrefs(c, (p) => { p.quick = p.quick.i
 export const setGroup = (c, key, group) => withPrefs(c, (p) => { if (group === 'hidden') { if (!p.hidden.includes(key)) p.hidden.push(key); } else { p.hidden = p.hidden.filter((k) => k !== key); if (group) p.group[key] = group; else delete p.group[key]; } });
 export const setMode = (c, key, mode) => withPrefs(c, (p, next) => { if (mode) p.modes[key] = mode; else { delete p.modes[key]; if (next.play) next.play.activeModes = (next.play.activeModes || []).filter((k) => k !== key); } });
 /** A mode's number that is a die to roll each time it's switched on ("1d8", "d6+1"). */
-export const isModeDie = (v) => /^\s*\d*d\d+(\s*[+-]\s*\d+)?\s*$/i.test(String(v ?? ''));
+export const isModeDie = (v) => /^\s*(?:\d*d\d+(\s*[+-]\s*\d+)?|die)\s*$/i.test(String(v ?? ''));   // "die": the feature's own die, as it is now
 /** Switch a mode on or off. values: the numbers rolled for its dice ({ ac: 5 }), kept while it's on. */
-export function toggleMode(c, key, values = null) {
+export function toggleMode(c, key, values = null, until = null) {
   const next = JSON.parse(JSON.stringify(c));
   next.play = next.play || {};
   const on = next.play.activeModes || [];
@@ -551,6 +551,10 @@ export function toggleMode(c, key, values = null) {
   const mv = { ...(next.play.modeValues || {}) };
   if (turningOn && values) mv[key] = values; else delete mv[key];
   next.play.modeValues = mv;
+  // How long this time (chosen as it came on): 'turn' (start of my next turn), 'battle', '' (until I switch it off).
+  const mu = { ...(next.play.modeUntil || {}) };
+  if (turningOn && until != null) mu[key] = until; else delete mu[key];
+  next.play.modeUntil = mu;
   next.stamps = { ...(next.stamps || {}), activeModes: new Date().toISOString(), modeValues: new Date().toISOString() };
   return { character: next, events: [] };
 }
@@ -558,7 +562,7 @@ export const addCustom = (c, a) => withPrefs(c, (p) => { p.custom = [...(p.custo
 export const removeCustom = (c, key) => withPrefs(c, (p) => { p.custom = (p.custom || []).filter((a) => a.key !== key); p.starred = p.starred.filter((k) => k !== key); p.quick = p.quick.filter((k) => k !== key); });
 
 /** Keys of modes set to last one turn (switched off by the Turn button). */
-export const turnModeKeys = (c) => Object.entries(actionPrefs(c).modes).filter(([, m]) => m && m.duration === 'turn').map(([k]) => k);
+export const turnModeKeys = (c) => Object.entries(actionPrefs(c).modes).filter(([k, m]) => m && (c.play?.modeUntil?.[k] ?? m.duration) === 'turn').map(([k]) => k);
 
 /** A spell's effects cast with a higher slot ("The damage increases by 1d8 for each spell slot level above 1"):
  *  the dice added to the damage (or the healing). Same die: counted together (8d6 → 10d6); else added (+2d8).

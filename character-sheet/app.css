@@ -1594,7 +1594,7 @@ body.in-battle #main{padding-bottom:120px}
 .ov-chip .area { display: inline; white-space: normal; }
 .ov-chip .area .area-ic { margin-right: 4px; }
 /* A spell's panel, as your database's: four boxes (Casting Time, Range / Area, Components, Duration). */
-.ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 4px 0 10px; }
+.ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin: 4px 0 10px; }
 .ov-card { border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; background: var(--bg); }
 .ov-card .k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
 .ov-card .v { font-size: 14px; line-height: 1.35; color: var(--text); }
@@ -2280,3 +2280,17 @@ input.bad { border-color: var(--bad, #e5534b) !important; }
 .pip.pop, .tpip.pop { animation: pippop .3s ease-out; }
 @keyframes pippop { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .roll-res { animation: none; } .pip.pop, .tpip.pop { animation: none; } }
+
+/* v98: Save DC / Spell Atk as boxes beside Duration. */
+.ov-card.dc .v { color: var(--accent); font-weight: 700; }
+button.ov-card.atk { text-align: left; font: inherit; cursor: pointer; }
+button.ov-card.atk .v { color: var(--amber, #d08a1a); font-weight: 700; }
+
+/* v98: toasts bottom right, out of the way: above the tab bar, and above the battle box in a battle. */
+.toasts { left: auto; right: 10px; transform: none; width: min(78vw, 340px); justify-items: end; }
+.toasts .toast { max-width: 100%; }
+body.in-battle #toasts { top: auto; bottom: calc(62px + var(--dock-h, 60px) + 8px + env(safe-area-inset-bottom)); }
+
+/* v98: party button as a people icon; a ▾ by the character name (it opens your characters). */
+.party-btn .ico { width: 20px; height: 20px; }
+.char-dd { font-size: 12px; color: var(--muted); margin-left: 4px; align-self: center; }

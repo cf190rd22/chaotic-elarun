@@ -29,6 +29,8 @@ export function suggestMode(text, { columns = {} } = {}) {
     // Armour Class.
     if ((m = new RegExp(`bonus to (?:your |its )?(?:AC|Armor Class) equal to your (${AB_RE}) modifier(?: \\(minimum of \\+?(\\d+)\\))?`, 'i').exec(s))) eff('ac', ab(m[1]) + (m[2] ? ` min ${m[2]}` : ''), s);
     else if ((m = /\+(\d+) bonus to (?:your |its |the target's )?(?:AC|Armor Class)/i.exec(s))) eff('ac', +m[1], s);
+    // A rolled die added to AC (Defensive Flourish: "add the number rolled to your AC"): the feature's own die, typed or rolled as it comes on.
+    else if (/(?:add|adds) the number (?:you )?roll(?:ed)?(?: on [^.]*?die)? to your (?:AC|Armor Class)|bonus to (?:your )?(?:AC|Armor Class) equal to the number (?:you )?roll/i.test(s)) eff('ac', 'die', s);
     // Speed.
     if ((m = /Speed increases by (\d+) feet/i.exec(s))) eff('speed', +m[1], s);
     if (/Speed is doubled/i.test(s)) note('Speed doubled');

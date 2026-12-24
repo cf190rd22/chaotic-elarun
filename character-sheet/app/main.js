@@ -629,16 +629,17 @@ function battleDockHtml() {
     : `<button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Open its description">${esc(r.name)}</button>`;
   const pinCtl = (r) => r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? '' : 'disabled'}>Use</button>` : r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : r.mode ? `<button type="button" class="dk-tru${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'ON' : 'On'}</button>` : '';
   const pinRow = `<div class="dk-sec dk-pins"><div class="dk-l dk-lrow"><span class="grow">For battle</span><button type="button" class="sm" data-act="battleConnect">+ Connect</button></div>${pins.length ? pins.map((r) => { const k = r.pinKey; return `<div class="dk-pin"><div class="dk-pin-h">${pinName(r, k)}${pinCtl(r)}<button type="button" class="dk-note-b" data-act="battleNote" data-key="${esc(k)}" title="${notes[k] ? 'Change the note' : 'Add a note'}" aria-label="Note for ${esc(r.name)}">${ico('fa:pen')}</button></div>${notes[k] ? `<div class="dk-note">${esc(notes[k])}</div>` : ''}</div>`; }).join('') : '<span class="small muted">Tap + Connect to pick items, feats, features and spells to keep here.</span>'}</div>`;
-  const remBox = `<div class="dk-remadd"><input id="dkRem" type="text" placeholder="🔔 Add a reminder…" aria-label="New reminder" autocomplete="off"><select id="dkRemWhen" aria-label="When">${[['turn', 'Start of turn'], ['turnEnd', 'End of turn'], ['always', 'All battle']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><button type="button" class="sm" data-act="dkRemAdd">Add</button></div>`;
-  return `${head}${remBox}<div class="dk-ticks">${ticks}</div>
+  const remBox = `<div class="dk-remadd"><input id="dkRem" type="text" placeholder="🔔 Add a reminder…" aria-label="New reminder" autocomplete="off"><select id="dkRemWhen" aria-label="When">${[['turn', 'Start of my turns'], ['turnEnd', 'End of my turns'], ['always', 'All battle']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><button type="button" class="sm" data-act="dkRemAdd">Add</button></div>`;
+  // Reminders straight under the box they're added in, and only the ones there are (no "Nothing" lines).
+  const rems = `${all.length ? `<div class="dk-sec dk-rems"><div class="dk-l">All through the battle</div>${list(all)}</div>` : ''}
+    ${start.length ? `<div class="dk-sec dk-rems"><div class="dk-l">At the start of each of my turns</div>${list(start)}</div>` : ''}
+    ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ''}`;
+  return `${head}${remBox}${rems}<div class="dk-ticks">${ticks}</div>
     ${pinRow}
     ${oaOn ? oaHtml(t) : ''}
     ${modeRow}
     ${mastRow}
     ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ''}
-    <div class="dk-sec"><div class="dk-l">Start of your turn</div>${list(start) || '<span class="small muted">Nothing</span>'}</div>
-    <div class="dk-sec"><div class="dk-l">End of your turn</div>${list(end)}${condRows}${!end.length && !condRows ? '<span class="small muted">Nothing</span>' : ''}</div>
-    ${all.length ? `<div class="dk-sec"><div class="dk-l">All battle</div>${list(all)}</div>` : ''}
 `;
 }
 async function dockReminderAdd() {
@@ -679,7 +680,9 @@ function renderDock() {
   const on = !!(state.char && state.lib && inBattle());
   document.body.classList.toggle('in-battle', on);
   if (!on) { if (el) el.remove(); return; }
-  if (!el) { el = document.createElement('div'); el.id = 'battleDock'; el.className = 'battle-dock'; document.body.appendChild(el); }
+  if (!el) { el = document.createElement('div'); el.id = 'battleDock'; el.className = 'battle-dock'; document.body.appendChild(el);
+    // Its height, so toasts sit just above it (bottom right) and never over it.
+    if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', `${el.offsetHeight}px`)).observe(el); }
   el.classList.toggle('min', !!lsGet('dockMin', false));
   el.innerHTML = battleDockHtml();
 }
@@ -834,8 +837,8 @@ const areaHtml = (a, full = false) => a ? `<span class="area${full ? ' full' : '
 /** As your database's spell page: "3rd-Level Evocation" / "Evocation Cantrip", then the book. */
 const spellMeta = (school, lv) => (lv === 0 ? `${school || ''} Cantrip`.trim() : `${ordinal(lv)}-Level${school ? ' ' + school : ''}`);
 /** Its four boxes: Casting Time, Range / Area, Components, Duration. */
-const spellCards = (f, text) => { const card = (k, v) => v ? `<div class="ov-card"><div class="k">${k}</div><div class="v">${v}</div></div>` : ''; const a = A.spellArea(text, f);
-  return `<div class="ov-cards">${card('Casting Time', esc(f['Casting Time'] || '–'))}${card('Range / Area', esc(f.Range || '–') + (a ? `<div>${areaHtml(a, true)}</div>` : ''))}${card('Components', esc(f.Components || '–'))}${card('Duration', esc(f.Duration || '–'))}</div>`; };
+const spellCards = (f, text, more = '') => { const card = (k, v) => v ? `<div class="ov-card"><div class="k">${k}</div><div class="v">${v}</div></div>` : ''; const a = A.spellArea(text, f);
+  return `<div class="ov-cards">${card('Casting Time', esc(f['Casting Time'] || '–'))}${card('Range / Area', esc(f.Range || '–') + (a ? `<div>${areaHtml(a, true)}</div>` : ''))}${card('Components', esc(f.Components || '–'))}${card('Duration', esc(f.Duration || '–'))}${more}</div>`; };
 const rangeShort = (r) => String(r || '').replace(/\s*\(([^)]+)\)/, ', $1').replace(/(\d) feet\b/g, '$1 ft');
 /** A spell, as the old sheet's spell panel. */
 function spellDetail(i) {
@@ -844,11 +847,13 @@ function spellDetail(i) {
   const e = s.entry || {}, f = e.fields || {}, cast = castForSpell(s.cls || s.from), hit = A.spellHit(e, cast, formulaVars());
   const r = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D)).find((x) => x.kind === 'spell' && x.spellIndex === i);
   const slots = castsWithSlots(c, D, s);
-  const top = [hit?.save ? ovChip('Save DC', `${hit.dc ?? ''} ${esc(hit.save)}`, 'char blue') : '',
-    hit?.attack != null ? `<button class="ov-chip char amber" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}" title="Roll a spell attack"><span class="k">Spell Atk</span><span class="v">${sign(hit.attack)}</span></button>` : ''].join('');
+  // Save DC and Spell Atk sit with the other boxes (side by side, not a row each).
+  const more = [hit?.save ? `<div class="ov-card dc"><div class="k">Save DC</div><div class="v">${hit.dc ?? ''} ${esc(hit.save)}</div></div>` : '',
+    hit?.attack != null ? `<button type="button" class="ov-card atk" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}" title="Roll a spell attack"><div class="k">Spell Atk</div><div class="v">${sign(hit.attack)} 🎲</div></button>` : ''].join('');
+  const top = '';
   const hitTxt = !hit ? '' : hit.attack != null ? `${sign(hit.attack)} to hit` : `DC ${hit.dc ?? '?'} ${esc(hit.save)}`;
   // Save DC / Spell Atk are in the boxes above, so no Hit / DC box repeating them.
-  const chips = [!top && hitTxt ? ovChip('Hit / DC', hitTxt, 'half') : '', r && r.effects.length ? ovChip('Effect', effectChip(r, hit), 'half') : ''].join('');
+  const chips = [!more && hitTxt ? ovChip('Hit / DC', hitTxt, 'half') : '', r && r.effects.length ? ovChip('Effect', effectChip(r, hit), 'half') : ''].join('');
   const icons = (s.concentration ? '<span class="ov-ic" title="Concentration">C</span>' : '') + (s.ritual ? '<span class="ov-ic" title="Ritual">R</span>' : '');
   const tags = [s.always ? 'Always prepared' : s.level > 0 && !s.prepared && slots ? 'Not prepared' : '', s.single ? `Once per ${s.single.reset === 'short' ? 'short' : 'long'} rest${s.single.used ? ' · used' : ''}` : '', s.free ? `Free cast${s.free.used ? ' used' : ''}` : '', s.from ? s.from : ''].filter(Boolean);
   const extra = higherLevelsHtml(s, f['At Higher Levels'])
@@ -858,8 +863,8 @@ function spellDetail(i) {
   // Cast from here: the same as the row's Cast (slot chooser, concentration, reminders), without going back to the page.
   const once = s.single || (!slots && s.free) ? (s.single || s.free) : null, spent = once && once.used;
   const castBtn = `<button type="button" class="ov-cast primary" data-act="cast" data-i="${s.index}" ${spent ? 'disabled' : ''}>${spent ? 'Used: back on a rest' : `✦ Cast ${esc(s.name)}`}${!spent && s.level > 0 && slots ? ` <span class="small">(level ${s.level}+ slot)</span>` : ''}</button>`;
-  const buttons = `<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Put right what the sheet read wrong: attack or save, damage, range">✎ Adjust numbers</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
-  return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: spellMeta(f.School || f.school, s.level), metaSrc: e.source, cards: spellCards(f, e.text), top, chips, use: castBtn, notesKey: 'sp:' + fold(s.name),
+  const buttons = `${r ? pinBtn(bKey(r)) : ''}<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Put right what the sheet read wrong: attack or save, damage, range">✎ Adjust numbers</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
+  return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: spellMeta(f.School || f.school, s.level), metaSrc: e.source, cards: spellCards(f, e.text, more), top, chips, use: castBtn, notesKey: 'sp:' + fold(s.name),
     desc: e.text ? renderDesc(e.text, descCtx()) : (s.notes ? renderDesc(s.notes, descCtx()) : '<p class="muted">Not in your database.</p>'), extra, buttons }) };
 }
 /** The list a feat's spell may be swapped within ("Spell Change", Magic Initiate): null if it isn't a feat's spell. */
@@ -1139,6 +1144,9 @@ function renderSide() {
 
 function renderHeader() {
   const c = state.char;
+  // Party: a people icon (the ☰ lines read as "show the numbers row"); the character name: a ▾ to say it opens your characters.
+  const pb = $('.party-btn'); if (pb && !pb.querySelector('svg')) pb.innerHTML = ico('fa:users');
+  const ct = $('#charBtn .char-top'); if (ct && !ct.querySelector('.char-dd')) ct.insertAdjacentHTML('beforeend', '<span class="char-dd" aria-hidden="true">▾</span>');
   $('#charName').textContent = c.name; const tt = $('#topTabName'); if (tt) tt.textContent = c.name;
   const cls = D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / ');
   const full = [`Level ${D.totalLevel}`, cls, c.species].filter(Boolean).join(' · ');
@@ -2255,18 +2263,30 @@ const modeSummary = (m) => [...A.modeEffects(m).map((e) => `${modeStatLabel(e.st
 async function modeToggle(key) {
   const c = CL(), m = A.actionPrefs(c).modes[key] || {}, on = (c.play?.activeModes || []).includes(key), label = m.label || key;
   if (on) { await apply(A.toggleMode(c, key)); toast(`⚡ ${esc(label)} off`); return; }
-  const dice = A.modeEffects(m).filter((e) => A.isModeDie(e.value));
-  let values = null;
+  // A number its text says you roll (Defensive Flourish: "add the number rolled to your AC") that the mode doesn't have
+  // yet: asked for all the same, and kept in the mode from now on.
+  const row = actRow(key), fromText = row?.text ? suggestMode(row.text, { columns: D.columns }).effects.filter((e) => e.value === 'die' && !A.modeEffects(m).some((x) => x.stat === e.stat)) : [];
+  let mode = m;
+  if (fromText.length) { mode = { ...m, effects: [...(m.effects || []), ...fromText.map(({ why, ...x }) => x)] }; await apply(A.setMode(CL(), key, mode)); }
+  const dice = A.modeEffects(mode).filter((e) => A.isModeDie(e.value));
+  // "die" is the feature's own die as it is now (the Bardic Inspiration die grows with your Bard level).
+  const ownDie = (row?.effects || []).find((x) => x.dice && /^(?:|extra)$/.test(x.type || ''))?.dice || (row?.effects || []).find((x) => x.dice)?.dice || '1d6';
+  const exprOf = (e) => (/^\s*die\s*$/i.test(e.value) ? ownDie : e.value);
+  let values = null, until = null;
   if (dice.length) {
-    const v = await ask(`⚡ ${label}`, `<p class="small muted">Roll, or type what you rolled.</p>${dice.map((e) => `<div class="row"><label class="grow">${esc(modeStatLabel(e.stat))} + <span class="muted">(${esc(e.value)})</span> <input type="number" class="num" data-mv="${e.id}" inputmode="numeric" style="width:80px"></label><button type="button" class="sm" data-mroll="${e.id}" data-expr="${esc(e.value)}">🎲 Roll</button></div>`).join('')}`,
+    const u0 = mode.duration || '';
+    const v = await ask(`⚡ ${label}`, `<p class="small">Type what you rolled, or tap Roll for me.</p>${dice.map((e) => `<div class="row"><label class="grow">${esc(modeStatLabel(e.stat))} + <span class="muted">(${esc(exprOf(e))}${/^\s*die\s*$/i.test(e.value) ? ', its die' : ''})</span> <input type="number" class="num" data-mv="${e.id}" inputmode="numeric" min="0" style="width:80px"></label><button type="button" class="sm" data-mroll="${e.id}" data-expr="${esc(exprOf(e))}">🎲 Roll for me</button></div>`).join('')}
+      <label>It lasts <select id="mvUntil">${[['turn', 'Until the start of my next turn'], ['battle', 'Until the battle ends'], ['', 'Until I switch it off']].map(([k, l]) => `<option value="${k}" ${k === u0 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`,
       [{ label: 'Cancel', value: null }, { label: 'Switch on', value: 'on', kind: 'primary' }],
-      { onBody: (ev) => { const b = ev.target.closest('[data-mroll]'); if (!b) return; const r = rollExpr(b.dataset.expr); if (r) document.querySelector(`#dlgBody [data-mv="${b.dataset.mroll}"]`).value = r.total; } });
+      { onBody: (ev) => { const b = ev.target.closest('[data-mroll]'); if (!b) return; const r = rollExpr(b.dataset.expr); if (r) document.querySelector(`#dlgBody [data-mv="${b.dataset.mroll}"]`).value = r.total; },
+        check: () => (dice.some((e) => document.querySelector(`#dlgBody [data-mv="${e.id}"]`)?.value === '') ? 'Type what you rolled, or tap Roll for me' : '') });
     if (v !== 'on') return;
     values = Object.fromEntries(dice.map((e) => [e.id, Math.max(0, +document.querySelector(`#dlgBody [data-mv="${e.id}"]`)?.value || 0)]));
+    until = document.querySelector('#dlgBody #mvUntil')?.value ?? null;
   }
   // A use it takes as it comes on (giving a Bardic Inspiration): none left, it doesn't come on.
   if (m.spend) { const t = D.trackers.find((x) => x.key === m.spend); if (t && t.left < 1) { toast(`${esc(t.label)}: none left`, 'warn'); return; } }
-  let next = A.toggleMode(c, key, values).character;
+  let next = A.toggleMode(CL(), key, values, until).character;
   if (m.spend && D.trackers.some((x) => x.key === m.spend)) next = P.useTracker(next, LB(), m.spend, 1).character;
   if (m.onInsp) next = P.setInspiration(next, true).character;
   // Temporary HP as it comes on (False Life): kept only if more than you have, as temporary HP don't stack.

@@ -394,9 +394,9 @@ function endHpMax(next, on, changes) {
 /** End of a fight: temporary adjustments and active modes cleared. */
 export function endBattle(c) {
   const next = clone(c), p = play(next);
-  p.tempAdjust = {}; p.activeModes = []; p.rollMode = null;
+  p.tempAdjust = {}; p.activeModes = []; p.modeValues = {}; p.modeUntil = {}; p.rollMode = null;
   endHpMax(next, 'battle', []);
-  stamp(next, 'tempAdjust', 'activeModes', 'rollMode');
+  stamp(next, 'tempAdjust', 'activeModes', 'modeValues', 'rollMode');
   return { character: next, events: [] };
 }
 

@@ -98,3 +98,12 @@ test('a markdown stat block with a Source line: header lines stay header lines, 
   assert.ok(b.lines.some(([l, v]) => l === 'Languages' && v === 'Draconic'));
   assert.match(b.sections[0].items[1].text, /dancing lights\n1\/day ea:/);
 });
+
+test('Boots of Speed text: Speed doubled as a number, Disadvantage on Opportunity Attacks against you', async () => {
+  const { suggestMode } = await import('../lib/modetext.js');
+  const s = suggestMode('While you wear these boots, you can take a Bonus Action to click the boots’ heels together. If you do, the boots double your Speed, and any creature that makes an Opportunity Attack against you has Disadvantage on the attack roll.');
+  assert.deepEqual(s.effects.map((e) => [e.stat, e.value]), [['speedMul', 2]]);
+  assert.deepEqual(s.adv.map((a) => [a.target, a.x]), [['againstOA', 'dis']]);
+  const h = suggestMode('While you are infused, your Speed is doubled, and Opportunity Attacks against you are made with Disadvantage.');
+  assert.ok(h.effects.some((e) => e.stat === 'speedMul') && h.adv.some((a) => a.target === 'againstOA'));
+});

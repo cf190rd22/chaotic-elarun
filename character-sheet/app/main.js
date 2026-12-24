@@ -1432,7 +1432,22 @@ function itemInfo(it) {
   const text = r.magic?.text || it.desc || (w?.text && !/^\s*$/.test(w.text) ? w.text : '');
   return { text, notes: it.notes || '', meta, chips, src: it.custom ? '' : r.magic?.source || w?.source || '', tag: r.magic ? 'Magic item' : w?.kind === 'weapon' ? 'Weapon' : w?.kind === 'armor' ? 'Armour' : 'Item' };
 }
+/* A description opened from the battle box: the box folds to its small round button so the description can be read,
+   then goes back to the size it was (open, minimised or full) when the description closes. */
+let dockPeek = null;
+function dockPeekOpen() {
+  if (dockPeek || lsGet('dockTiny', false)) return;
+  dockPeek = { min: !!lsGet('dockMin', false), full: document.body.classList.contains('dock-full') };
+  document.body.classList.remove('dock-full'); lsSet('dockTiny', true); renderDock();
+}
+function dockPeekClose() {
+  if (!dockPeek) return;
+  const was = dockPeek; dockPeek = null;
+  if (!inBattle()) return;
+  lsSet('dockTiny', false); lsSet('dockMin', was.min); document.body.classList.toggle('dock-full', was.full); renderDock();
+}
 function renderSide() {
+  if (!state.side) dockPeekClose();
   document.querySelectorAll('#main details.side-sel').forEach((d) => d.classList.remove('side-sel'));
   const slot = $('#sideSlot'), page = $('#detail');
   // Don't redraw a notes box while someone is typing in it.
@@ -1520,6 +1535,13 @@ function modeParts(stat) {
 }
 /** The class and hover text of a number a mode has changed for now (a different colour and ⚡, so you can see it). */
 function modCell(stat, base, what) {
+  if (stat === 'speed') {
+    const c = state.char, on = c?.play?.activeModes || [], ctx = { mods: D.mods, pb: D.pb }, prefs = A.actionPrefs(c);
+    const mul = on.map((k) => { const n = +(A.modeAdjust({ ...c, play: { ...c.play, activeModes: [k] } }, ctx).speedMul || 0); return n > 1 ? `× ${n} (${prefs.modes[k]?.label || k})` : null; }).filter(Boolean);
+    const add = modeParts('speed');
+    if (!mul.length && !add.length) return ['', ''];
+    return [' bmod', `Speed changed by a mode: ${[...add.map(([l, n]) => `${n < 0 ? '−' : '+'} ${Math.abs(n)} (${l})`), ...mul].join(', ')} = ${base} ft`];
+  }
   const parts = modeParts(stat); if (!parts.length) return ['', ''];
   const tot = parts.reduce((a, [, n]) => a + n, 0);
   return [' bmod', `${what} ${base - tot} ${parts.map(([l, n]) => `${n < 0 ? '−' : '+'} ${Math.abs(n)} (${l})`).join(' ')} = ${base}`];
@@ -2058,7 +2080,7 @@ function quickStatsHtml() {
     <div class="qs4">
       <button class="qc" data-act="acInfo" aria-label="Armor Class ${D.ac}: how it's worked out"><span class="l">AC</span><span class="v num">${D.ac}</span></button>
       <button class="qc hpc ${hp === 0 ? 'down' : ''} ${hpBand(D.hpMax ? Math.round(hp / D.hpMax * 100) : 100)}" data-act="hpAdjust" aria-label="Hit points ${hp} of ${D.hpMax}"><span class="l">HP</span><span class="v num">${hp}<span class="muted">/${D.hpMax}</span></span>${+p.temp ? `<span class="temp num">+${p.temp} temp</span>` : ''}<span class="hp-bar ${hpBand(pct)}"><i style="width:${pct}%"></i></span></button>
-      <div class="qc"><span class="l">Spd</span><span class="v num">${D.speed}ft</span></div>
+      ${(() => { const [mc, mt] = modCell('speed', D.speed, 'Speed'); return `<div class="qc${mc}"${mt ? ` title="${esc(mt)}"` : ''}><span class="l">Spd</span><span class="v num">${D.speed}ft${mc ? '<sup class="bm">⚡</sup>' : ''}</span></div>`; })()}
       <button class="qc insp" data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration"><span class="l">Insp.</span><span class="v">${p.inspiration ? '◆' : '◇'}</span></button>
     </div>
     <div class="hp-ctl old"><button class="ok" data-act="heal">↑ Heal</button><input id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount"><button class="danger" data-act="damage">↓ Dmg</button><button data-act="temp">Tmp</button></div>${hasDmgDefences(dmgDefs()) ? `<label class="hp-type small">Damage type <select id="hpAmtT">${dmgTypeOptions(dmgDefs())}</select></label>` : ''}
@@ -2984,11 +3006,11 @@ async function actionEdit(r, { mode = false } = {}) {
         <p class="small muted">Shown with your effects while the mode is on.</p></section>
     </div>`,
   [...(r.custom ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], {
-    onOpen: (el) => el.addEventListener('change', (e) => {
-      if (e.target.id === 'aeMode') el.querySelector('#aeModeBox').hidden = !e.target.checked;
+    onOpen: (el) => { if (isMode && !r.mode && text) setTimeout(() => modeSuggest(text)); el.addEventListener('change', (e) => {
+      if (e.target.id === 'aeMode') { el.querySelector('#aeModeBox').hidden = !e.target.checked; if (e.target.checked && text && !el.querySelector('#aeNums .me-row, #aeAds .me-row')) modeSuggest(text); }
       if (e.target.id === 'aeSpend') el.querySelector('#aeNewTk').hidden = e.target.value !== '__new';
       if (e.target.classList.contains('me-stat')) { const sub = e.target.parentElement.querySelector('.me-sub'), h = modeSubOptions(e.target.value, ''); sub.innerHTML = h; sub.hidden = !h; }
-    }),
+    }); },
     onBody: (ev, finish) => {
       if (ev.target.closest('[data-ie-go]')) { finish('item'); return; }
       const add = ev.target.closest('[data-me-add]'), del = ev.target.closest('[data-me-del]');
@@ -3043,7 +3065,10 @@ function modeSuggest(text) {
   if (sp && !sp.value && em) { const t = (D.trackers || []).find((x) => fold(x.label).startsWith(fold(em[1]))); if (t) { sp.value = t.key; sp.classList.add('me-new'); added++; } }
   // Things the sheet can't count (Bless's 1d4, "can't cast spells", how long it lasts) go in Notes.
   const notes = [...s.notes.filter((n) => !/^Resistance to (?!every)/.test(n)), ...(s.lasts ? [`Lasts ${s.lasts}`] : [])];
-  const ta = box.querySelector('#aeNotes'), cur = ta.value.trim();
+  const ta = box.querySelector('#aeNotes');
+  // An older fill-in put "Speed doubled" in Notes: it's a number now.
+  if (readModeRows(box).effects.some((x) => x.stat === 'speedMul')) ta.value = ta.value.replace(/\s*Speed doubled\.?/i, '').trim();
+  const cur = ta.value.trim();
   const newNotes = notes.filter((n) => !cur.toLowerCase().includes(n.toLowerCase()));
   if (newNotes.length) { ta.value = [cur.replace(/[.\s]+$/, ''), newNotes.join('. ')].filter(Boolean).join('. ') + '.'; ta.classList.add('me-new'); added++; }
   const note = box.querySelector('#aeSugNote');
@@ -3661,6 +3686,11 @@ async function onClick(ev) {
   const el = ev.target.closest('[data-act]');
   if (!el || el.closest('#dlgBody')) return;
   const act = el.dataset.act;
+  if (['dockTiny', 'dockMin', 'dockFull', 'endBattle'].includes(act)) dockPeek = null;   // the player has chosen a size themselves
+  if (['aInfo', 'battleItem', 'searchFeat'].includes(act) && el.closest('#battleDock')) {
+    dockPeekOpen();
+    setTimeout(() => { if (state.side) return; const dl = $('#dlg'); if (dl?.open) dl.addEventListener('close', dockPeekClose, { once: true }); else dockPeekClose(); }, 60);
+  }
   // Tap to roll switched off (Menu → Layout and look): the numbers are just numbers.
   if (!tapRoll() && TAP_ROLL.has(act)) return;
   if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return;

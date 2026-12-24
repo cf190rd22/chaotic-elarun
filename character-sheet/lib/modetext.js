@@ -33,7 +33,7 @@ export function suggestMode(text, { columns = {} } = {}) {
     else if (/(?:add|adds) the number (?:you )?roll(?:ed)?(?: on [^.]*?die)? to your (?:AC|Armor Class)|bonus to (?:your )?(?:AC|Armor Class) equal to the number (?:you )?roll/i.test(s)) eff('ac', 'die', s);
     // Speed.
     if ((m = /Speed increases by (\d+) feet/i.exec(s))) eff('speed', +m[1], s);
-    if (/Speed is doubled/i.test(s)) note('Speed doubled');
+    if (/Speed (?:is doubled|doubles)|\bdoubles? (?:your|its|their|the target's) (?:walking )?Speed/i.test(s)) eff('speedMul', 2, s);
     // Spell save DC and attacks.
     if ((m = /spell save DC of your (\w+) spells increases by (\d+)/i.exec(s))) eff('saveDc:' + m[1], +m[2], s);
     else if ((m = /spell save DC[^.]*?increases by (\d+)/i.exec(s)) || (m = /\+(\d+) bonus to (?:your )?spell save DC/i.exec(s))) eff('saveDc', +m[1], s);
@@ -64,6 +64,10 @@ export function suggestMode(text, { columns = {} } = {}) {
     if (/\b(Advantage|Disadvantage)\b/.test(s) && !/\b(your allies|allies have|an ally|enemies have|each creature|other creatures)\b/i.test(s)) {
       let rest = s;
       // Attacks against you.
+      // Opportunity Attacks against you (Boots of Speed: "any creature that makes an Opportunity Attack against you has Disadvantage on the attack roll").
+      for (const re of [/Opportunity Attacks? against you (?:has|have|are made with|is made with) (Advantage|Disadvantage)/i, /(?:makes|make) an Opportunity Attack against you (?:has|have) (Advantage|Disadvantage)/i, /Opportunity Attacks have (Advantage|Disadvantage) against you/i]) {
+        if ((m = re.exec(rest))) { adv('againstOA', /dis/i.test(m[1]) ? 'dis' : 'adv', s); rest = rest.replace(m[0], ''); }
+      }
       for (const re of [/attack rolls against you have (Advantage|Disadvantage)/i, /(?:has|have) (Advantage|Disadvantage) on attack rolls against you/i, /(Opportunity Attacks) have (Advantage|Disadvantage) against you/i, /attacks? against you (?:have|has|with) (Advantage|Disadvantage)/i]) {
         if ((m = re.exec(rest))) { const x = /dis/i.test(m[m.length - 1]) ? 'dis' : 'adv'; adv('against', x, s, m[1] === 'Opportunity Attacks' ? 'Opportunity Attacks' : ''); rest = rest.replace(m[0], ''); }
       }

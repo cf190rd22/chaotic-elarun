@@ -310,6 +310,7 @@ export function rulesEffects(c, armour = {}, extra = []) {
     if (t === 'check' && a) notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on ${ABILITY_NAMES_LONG[a] || a} checks.`);
     if (t === 'conc') conc.push([x, why]);
     if (t === 'conc') notes.push(`${why}: ${x === 'adv' ? 'Advantage' : 'Disadvantage'} on Constitution saves to keep Concentration.`);
+    if (t === 'againstOA') notes.push(`${why}: Opportunity Attacks against you have ${x === 'adv' ? 'Advantage' : 'Disadvantage'}.`);
     if (t === 'against') notes.push(`${why}: attack rolls against you have ${x === 'adv' ? 'Advantage' : 'Disadvantage'}.`);
     // "Sorcerer spells" only: rolled that way for that class's spells alone.
     const ok = onlyKey(only), onlyCls = (t === 'spellAttack' || t === 'attack') && ok?.startsWith('cls:') ? ok.slice(4) : null;

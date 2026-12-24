@@ -2294,3 +2294,21 @@ body.in-battle #toasts { top: auto; bottom: calc(62px + var(--dock-h, 60px) + 8p
 /* v98: party button as a people icon; a ▾ by the character name (it opens your characters). */
 .party-btn .ico { width: 20px; height: 20px; }
 .char-dd { font-size: 12px; color: var(--muted); margin-left: 4px; align-self: center; }
+
+/* v99: a panel's reminders and buttons side by side, wrapping (not one per line). */
+.ov-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.ov-foot .ov-rem, .ov-foot .ov-btns { display: contents; }
+.ov-foot .ov-btn { margin: 0; }
+/* v99: the plain grid look for the boxes at the top of side panels (Settings: Layout and look). */
+body.ov-plain .ov-cards { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px 14px; padding: 12px 2px; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); margin: 6px 0 12px; }
+body.ov-plain .ov-card, body.ov-plain .ov-chip { border: 0; background: none; padding: 0; border-radius: 0; }
+body.ov-plain .ov-card .k, body.ov-plain .ov-chip .k { font-weight: 700; color: var(--text); letter-spacing: .02em; }
+body.ov-plain .ov-card .v, body.ov-plain .ov-chip .v { font-weight: 400; }
+body.ov-plain .ov-chips { gap: 12px 14px; padding: 10px 2px; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); }
+body.ov-plain .ov-chips + .ov-chips { border-top: 0; padding-top: 0; }
+body.ov-plain .ov-card .ov-roll { padding: 0; min-height: 0; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+/* v99: Undo never over the numbers row: bottom right just above the tab bar, or just above the battle box in a battle;
+   the toasts stack above it. */
+body.in-battle .undo-btn { top: auto; bottom: calc(62px + var(--dock-h, 60px) + 8px + env(safe-area-inset-bottom)); }
+body:not(.in-battle):has(#tabs:not(:empty)) #toasts { bottom: calc(var(--tabs-h, 58px) + 56px + env(safe-area-inset-bottom)); }
+body.in-battle #toasts { bottom: calc(62px + var(--dock-h, 60px) + 56px + env(safe-area-inset-bottom)); }

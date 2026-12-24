@@ -390,6 +390,7 @@ function render() {
   const animFrom = { hp: state.animHp, char: state.animChar };
   $('#main').style.display = '';
   document.body.classList.toggle('act-scroll', !!lsGet('actScroll', false));
+  document.body.classList.toggle('ov-plain', ovPlain());
   // Once per character per visit: add trackers its features should have (new class features, older characters).
   state.tkChecked = state.tkChecked || new Set();
   if (!state.tkChecked.has(state.char.id) && state.char.levels?.length) {
@@ -560,8 +561,7 @@ function ovHtml(x) {
     ${x.tag ? `<div class="ov-tagline"><span class="ov-tag">${esc(x.tag)}</span>${x.src ? `<span class="ov-src">${esc(x.src)}</span>` : ''}<span class="grow"></span>${x.desc && x.descFold ? '<button type="button" class="ov-fold" data-act="ovFoldDesc" aria-label="Fold the description">⊟</button>' : ''}</div>` : ''}
     ${x.notesKey ? notesBox(x.notesKey) : ''}
     ${desc}${x.extra || ''}
-    ${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ''}
-    ${x.buttons ? `<div class="ov-btns">${x.buttons}</div>` : ''}`;
+    ${(x.notesKey && !/^lib:/.test(x.notesKey)) || x.buttons ? `<div class="ov-foot">${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ''}${x.buttons ? `<div class="ov-btns">${x.buttons}</div>` : ''}</div>` : ''}`;
 }
 /* ----- the battle dock: opens when you roll Initiative, closes at End battle. This turn's Action, Bonus Action,
    Reaction and Movement (tap when used), the start and end of turn reminders, and end-of-turn saves against conditions. */
@@ -837,6 +837,12 @@ const areaHtml = (a, full = false) => a ? `<span class="area${full ? ' full' : '
 /** As your database's spell page: "3rd-Level Evocation" / "Evocation Cantrip", then the book. */
 const spellMeta = (school, lv) => (lv === 0 ? `${school || ''} Cantrip`.trim() : `${ordinal(lv)}-Level${school ? ' ' + school : ''}`);
 /** Its four boxes: Casting Time, Range / Area, Components, Duration. */
+/** The look of the boxes at the top of side panels: 'cards' (boxed) or 'plain' (a grid of labels between two lines). */
+const ovPlain = () => lsGet('ovStyle', 'cards') === 'plain';
+/** Plain: Level, Casting Time, Range / Area, Components, Duration, School, Attack / Save, Damage / Effect, with our own numbers. */
+const spellPlain = (f, text, x = {}) => { const card = (k, v) => v ? `<div class="ov-card"><div class="k">${k}</div><div class="v">${v}</div></div>` : ''; const a = A.spellArea(text, f);
+  const lv = x.level ?? (parseInt(f.Level, 10) || 0);
+  return `<div class="ov-cards">${card('Level', lv ? ordinal(lv) : 'Cantrip')}${card('Casting Time', esc(f['Casting Time'] || '–'))}${card('Range / Area', esc(f.Range || '–') + (a ? `<div>${areaHtml(a, true)}</div>` : ''))}${card('Components', esc(f.Components || '–'))}${card('Duration', esc(f.Duration || '–'))}${card('School', esc(f.School || f.school || '–'))}${x.hit ? card('Attack / Save', x.hit) : ''}${x.effect ? card('Damage / Effect', x.effect) : ''}</div>`; };
 const spellCards = (f, text, more = '') => { const card = (k, v) => v ? `<div class="ov-card"><div class="k">${k}</div><div class="v">${v}</div></div>` : ''; const a = A.spellArea(text, f);
   return `<div class="ov-cards">${card('Casting Time', esc(f['Casting Time'] || '–'))}${card('Range / Area', esc(f.Range || '–') + (a ? `<div>${areaHtml(a, true)}</div>` : ''))}${card('Components', esc(f.Components || '–'))}${card('Duration', esc(f.Duration || '–'))}${more}</div>`; };
 const rangeShort = (r) => String(r || '').replace(/\s*\(([^)]+)\)/, ', $1').replace(/(\d) feet\b/g, '$1 ft');
@@ -853,7 +859,9 @@ function spellDetail(i) {
   const top = '';
   const hitTxt = !hit ? '' : hit.attack != null ? `${sign(hit.attack)} to hit` : `DC ${hit.dc ?? '?'} ${esc(hit.save)}`;
   // Save DC / Spell Atk are in the boxes above, so no Hit / DC box repeating them.
-  const chips = [!more && hitTxt ? ovChip('Hit / DC', hitTxt, 'half') : '', r && r.effects.length ? ovChip('Effect', effectChip(r, hit), 'half') : ''].join('');
+  const plain = ovPlain();
+  const plainHit = !hit ? '' : hit.attack != null ? `<button type="button" class="ov-roll" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}" title="Roll a spell attack">${sign(hit.attack)} to hit</button>` : hit.save ? `DC ${hit.dc ?? '?'} ${esc(hit.save)} Save` : '';
+  const chips = plain ? '' : [!more && hitTxt ? ovChip('Hit / DC', hitTxt, 'half') : '', r && r.effects.length ? ovChip('Effect', effectChip(r, hit), 'half') : ''].join('');
   const icons = (s.concentration ? '<span class="ov-ic" title="Concentration">C</span>' : '') + (s.ritual ? '<span class="ov-ic" title="Ritual">R</span>' : '');
   const tags = [s.always ? 'Always prepared' : s.level > 0 && !s.prepared && slots ? 'Not prepared' : '', s.single ? `Once per ${s.single.reset === 'short' ? 'short' : 'long'} rest${s.single.used ? ' · used' : ''}` : '', s.free ? `Free cast${s.free.used ? ' used' : ''}` : '', s.from ? s.from : ''].filter(Boolean);
   const extra = higherLevelsHtml(s, f['At Higher Levels'])
@@ -864,7 +872,7 @@ function spellDetail(i) {
   const once = s.single || (!slots && s.free) ? (s.single || s.free) : null, spent = once && once.used;
   const castBtn = `<button type="button" class="ov-cast primary" data-act="cast" data-i="${s.index}" ${spent ? 'disabled' : ''}>${spent ? 'Used: back on a rest' : `✦ Cast ${esc(s.name)}`}${!spent && s.level > 0 && slots ? ` <span class="small">(level ${s.level}+ slot)</span>` : ''}</button>`;
   const buttons = `${r ? pinBtn(bKey(r)) : ''}<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Put right what the sheet read wrong: attack or save, damage, range">✎ Adjust numbers</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
-  return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: spellMeta(f.School || f.school, s.level), metaSrc: e.source, cards: spellCards(f, e.text, more), top, chips, use: castBtn, notesKey: 'sp:' + fold(s.name),
+  return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: spellMeta(f.School || f.school, s.level), metaSrc: e.source, cards: plain ? spellPlain(f, e.text, { level: s.level, hit: plainHit, effect: r && r.effects.length ? effectChip(r, null) : '' }) : spellCards(f, e.text, more), top, chips, use: castBtn, notesKey: 'sp:' + fold(s.name),
     desc: e.text ? renderDesc(e.text, descCtx()) : (s.notes ? renderDesc(s.notes, descCtx()) : '<p class="muted">Not in your database.</p>'), extra, buttons }) };
 }
 /** The list a feat's spell may be swapped within ("Spell Change", Magic Initiate): null if it isn't a feat's spell. */
@@ -974,7 +982,7 @@ function detailContent(s) {
         const a = classPool(characterSpells(CL(), LB()), prepLimits(D), fold(e.name)).find((x) => fold(x.e.name) === fold(e.name));
         if (a) use = `<button type="button" class="ov-cast primary" data-act="spLearn" data-cls="${esc((a.all || [a]).map((o) => o.cls).join('|'))}" data-id="${esc(a.e.id)}">${a.full ? `⇄ Swap in for one of your ${esc(a.cls)} ${a.lv ? 'spells' : 'cantrips'}` : `+ Add to your ${esc(a.cls)} ${a.lv ? 'spells (prepared)' : 'cantrips'}`}</button>`;
       }
-      return { label: 'Spell', title: e.name, html: ovHtml({ label: 'Spell', name: e.name, icons, meta: spellMeta(f.School, lv), metaSrc: e.source, cards: spellCards(f, e.text), chips, use, notesKey: 'lib:' + e.id,
+      return { label: 'Spell', title: e.name, html: ovHtml({ label: 'Spell', name: e.name, icons, meta: spellMeta(f.School, lv), metaSrc: e.source, cards: ovPlain() ? spellPlain(f, e.text, { level: lv }) : spellCards(f, e.text), chips, use, notesKey: 'lib:' + e.id,
         desc: e.text ? renderDesc(e.text, descCtx()) : '<p class="muted">No text.</p>', extra }) };
     }
     // An item: straight into your inventory or the party's, from here.
@@ -4082,6 +4090,8 @@ async function openMenu(startAt = null) {
     <div class="cat">Appearance</div>
     <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>
 
+    <div class="cat">Boxes at the top of side panels</div>
+    <div class="seg ap-seg" id="apBoxes">${[['cards', 'Boxed'], ['plain', 'Plain grid']].map(([k, l]) => `<button type="button" data-ovstyle="${k}" aria-pressed="${lsGet('ovStyle', 'cards') === k}">${l}</button>`).join('')}</div>
     <div class="cat">Details open as</div>
     <div class="seg ap-seg" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => `<button type="button" data-ap="detail:${k}" aria-pressed="${detailMode() === k}">${l}</button>`).join('')}</div><p class="small muted">${Store.mem ? 'This browser is blocking storage: changes are kept only until the page closes.' : `Saved on this device${Store.persisted ? ' (protected from clean-up)' : ''}. On iPhone or iPad, add this page to your Home Screen so Safari keeps your data.`}</p>`;
   let at = startAt, q = '';
@@ -4109,6 +4119,8 @@ async function openMenu(startAt = null) {
       const body = ev.currentTarget;
       const sb = ev.target.closest('[data-mnsec]'); if (sb) { at = sb.dataset.mnsec; draw(body); body.scrollTop = 0; return; }
       if (ev.target.closest('[data-mnback]')) { at = null; draw(body); return; }
+      const ob = ev.target.closest('[data-ovstyle]');
+      if (ob) { lsSet('ovStyle', ob.dataset.ovstyle); ob.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === ob))); render(); return; }
       const a = ev.target.closest('[data-ap]');
       if (a) { setAppearance(a.dataset.ap); syncSpacingUi(); if (/^(detail):/.test(a.dataset.ap)) a.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === a))); const f = $('#apFont'); if (f) f.textContent = fontPct() + '%'; const th = $('#apTheme'); if (th) th.textContent = appearanceLabel('theme'); const ct = $('#apContrast'); if (ct) ct.textContent = appearanceLabel('contrast'); return; }
       const b = ev.target.closest('[data-m]'); if (!b) return;

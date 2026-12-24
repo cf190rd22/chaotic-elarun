@@ -1216,7 +1216,7 @@ body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 @keyframes ckFlash { 0% { box-shadow: 0 0 0 0 var(--accent-dim); background-color: var(--accent-dim); } 100% { box-shadow: 0 0 0 10px transparent; } }
 .ck-sectip { white-space: pre-wrap; font-size: 13.5px; color: var(--muted); line-height: 1.5; border-left: 3px solid var(--accent-border); padding-left: 10px; }
 .ck-sub { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
-.ck-subh { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ck-subh { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; color: var(--muted); }
 /* fields */
 .ck-f { display: flex; flex-direction: column; gap: 7px; border-radius: 12px; }
 .ck-fh { display: flex; align-items: center; gap: 6px; min-height: 28px; flex-wrap: nowrap; }
@@ -1234,7 +1234,7 @@ body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 .ck-in { width: 100%; font-family: inherit; font-size: 15.5px; line-height: 1.45; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); resize: none; overflow: hidden; min-height: 46px; transition: border-color .2s, box-shadow .2s; }
 .ck-in:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-dim); }
 .ck-ideas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.ck-ihead { flex-basis: 100%; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-top: 2px; }
+.ck-ihead { flex-basis: 100%; font-size: 11px; font-weight: 700; color: var(--muted); margin-top: 2px; }
 .ck-idea { white-space: normal; overflow-wrap: anywhere; font-size: 13px; line-height: 1.35; text-align: left; padding: 6px 11px; border-radius: 15px; border: 0; background: var(--hover); color: var(--text); max-width: 100%; min-height: 0; transition: background .15s, transform .12s; }
 .ck-idea:hover { background: var(--accent-dim); }
 .ck-idea:active { transform: scale(.97); }
@@ -1244,7 +1244,7 @@ body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 .ck-idea.on::before { color: inherit; }
 .ck-more { font-size: 12.5px; padding: 2px 6px; border: 0; background: transparent; color: var(--accent); min-height: 0; }
 .ck-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.ck-og { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-top: 4px; }
+.ck-og { font-size: 12.5px; font-weight: 700; color: var(--muted); margin-top: 4px; }
 .ck-cw { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .ck-chip { white-space: normal; overflow-wrap: anywhere; display: inline-flex; align-items: flex-start; gap: 9px; text-align: left; padding: 9px 13px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.35; max-width: 100%; min-height: 0; transition: border-color .15s, background .15s, transform .12s var(--ck-ease), box-shadow .15s; }
 .ck-chip:hover { border-color: var(--accent-border); }
@@ -1297,7 +1297,7 @@ body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 /* encounter card */
 .ck-card { background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: var(--ck-r); box-shadow: var(--ck-sh); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
 .ck-ch { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
-.ck-eyebrow { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.ck-eyebrow { font-size: 11.5px; font-weight: 700; color: var(--muted); }
 .ck-ch h3 { margin: 3px 0 0; font-size: 19px; font-weight: 750; letter-spacing: -.01em; line-height: 1.25; }
 .ck-rows { display: flex; flex-direction: column; margin: 0 -8px; }
 .ck-crow { display: flex; gap: 11px; align-items: flex-start; text-align: left; padding: 9px 8px; border: 0; border-radius: 12px; background: transparent; color: var(--text); min-height: 0; }
@@ -1306,7 +1306,7 @@ body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 .ck-crow + .ck-crow:hover { border-radius: 12px; }
 .ck-ci { flex: none; font-size: 17px; width: 22px; text-align: center; }
 .ck-cb { display: flex; flex-direction: column; min-width: 0; }
-.ck-cl { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.ck-cl { font-size: 11.5px; font-weight: 700; color: var(--muted); }
 .ck-ct2 { font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ck-empty { text-align: center; padding: 18px 8px; color: var(--muted); }
 .ck-empty > div { font-size: 34px; }
@@ -1417,7 +1417,7 @@ body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 .tr-assh .tr-assx { width: 28px; padding: 0; }
 .tr-asspick { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.4; font-weight: 550; padding: 10px 12px; border-radius: 12px; background: var(--panel); }
 .tr-assi { font-size: 20px; line-height: 1.1; }
-.tr-assc { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.tr-assc { display: block; font-size: 11px; font-weight: 700; color: var(--muted); }
 .tr-assall summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 .tr-assall h4 { margin: 10px 0 3px; font-size: 13.5px; }
 .tr-assall ul { margin: 0 0 0 18px; padding: 0; font-size: 13.5px; line-height: 1.45; }
@@ -1431,38 +1431,47 @@ body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 .tr-asschip.on { border-color: #d0342c; box-shadow: inset 0 0 0 1px #d0342c; }
 /* Assholery guide */
 body.asg-on #detail { padding-top: 0 !important; }
-.asg { max-width: 900px; margin: 0 auto; padding-bottom: 40px; }
-.asg-top { position: sticky; top: 0; z-index: 6; background: var(--bg); padding: 14px 0 10px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); margin-bottom: 14px; }
+.asg { max-width: 920px; margin: 0 auto; padding-bottom: 40px; }
+.asg-top { position: sticky; top: 0; z-index: 6; background: var(--bg); padding: 14px 0 10px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); margin-bottom: 16px; }
 .asg-r1 { display: flex; align-items: center; gap: 12px; }
 .asg-tt0 h2 { margin: 0; font-size: 24px; font-weight: 750; letter-spacing: -.02em; }
 .asg-tt0 p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
-.asg-r2 { display: flex; gap: 8px; margin-top: 10px; }
-.asg-search { flex: 1; } .asg-search input { width: 100%; height: 36px; border-radius: 18px; padding: 0 14px; }
+.asg-r2 { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+.asg-search { flex: 1; min-width: 180px; } .asg-search input { width: 100%; height: 34px; border-radius: 17px; padding: 0 14px; }
 .asg-nav { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
 .asg-nav button { flex: none; min-height: 0; height: 28px; padding: 0 11px; border-radius: 14px; border: 0; background: var(--hover); font-size: 12.5px; font-weight: 600; color: var(--text); }
 .asg-nav button:hover { background: var(--accent-dim); color: var(--accent); }
-.asg-pick { border-radius: 18px; padding: 14px; margin-bottom: 16px; background: color-mix(in srgb, #d0342c 8%, var(--panel)); border: 1px solid color-mix(in srgb, #d0342c 30%, var(--border)); display: flex; flex-direction: column; gap: 10px; }
-.asg-pickh { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.asg-pick { border-radius: 18px; padding: 14px; margin-bottom: 18px; background: var(--accent-dim); border: 1px solid var(--accent-border); display: flex; flex-direction: column; gap: 10px; }
+.asg-pickh { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: var(--muted); }
 .asg-pick .asg-tip { background: var(--panel); }
-.asg-pick .asg-tt { font-size: 18px; }
+.asg-pick .asg-tt { font-size: 17px; }
 .asg-pick > .ck-pill { align-self: flex-start; }
-.asg-sec { margin-bottom: 26px; scroll-margin-top: 140px; }
-.asg-sec h3 { margin: 0 0 4px; font-size: 19px; font-weight: 750; letter-spacing: -.01em; }
-.asg-sub { margin: 0 0 10px; color: var(--muted); font-size: 13.5px; }
-.asg-sec h4 { margin: 14px 0 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.asg-pr { display: flex; flex-direction: column; gap: 8px; }
-.asg-p { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 14px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-left: 4px solid #d0342c; }
-.asg-p b { font-size: 15.5px; } .asg-p span { font-size: 14px; line-height: 1.5; color: var(--text); }
-.asg-story { margin: 0; padding: 12px 14px 12px 34px; border-radius: 14px; background: var(--hover); font-size: 14px; line-height: 1.55; }
-.asg-story li { margin: 3px 0; } .asg-story li:last-child { font-weight: 600; }
-.asg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
-.asg-tip { padding: 12px 14px; border-radius: 14px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); display: flex; flex-direction: column; gap: 4px; }
-.asg-tt { font-weight: 700; font-size: 15px; }
+.asg-sec { margin-bottom: 30px; }
+.asg-sh { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.asg-n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: 13px; }
+.asg-sh h3 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.01em; flex: 1; }
+.asg-q { margin: 0 0 12px; padding: 12px 16px; border-radius: 14px; background: var(--hover); border: 0; }
+.asg-q p { margin: 0 0 6px; font-size: 14.5px; line-height: 1.5; font-style: italic; }
+.asg-q p::before { content: '“'; } .asg-q p::after { content: '”'; }
+.asg-q cite { display: inline-block; font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-dim); padding: 2px 9px; border-radius: 10px; }
+.asg-intro { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+.asg-sec h4 { margin: 16px 0 8px; font-size: 14px; font-weight: 650; color: var(--text); }
+.asg-story { margin: 0; padding: 12px 16px 12px 36px; border-radius: 14px; background: var(--hover); font-size: 14.5px; line-height: 1.55; }
+.asg-story li { margin: 4px 0; } .asg-story li:last-child { font-weight: 600; }
+.asg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.asg-tip { padding: 12px 14px; border-radius: 14px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); display: flex; flex-direction: column; gap: 6px; }
+.asg-th { display: flex; align-items: flex-start; gap: 8px; }
+.asg-tt { flex: 1; font-weight: 650; font-size: 15px; line-height: 1.3; }
 .asg-td { font-size: 13.5px; line-height: 1.45; }
-.asg-tm { font-size: 13px; line-height: 1.4; }
-.asg-ask { color: #b3261e; } [data-theme="dark"] .asg-ask { color: #ff8a80; }
+.asg-src { flex: none; font-size: 11px; font-weight: 650; padding: 2px 8px; border-radius: 10px; background: var(--hover); color: var(--muted); white-space: nowrap; }
+.asg-src.mine { background: var(--accent-dim); color: var(--accent); }
+.asg-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.asg-pill { display: inline-flex; gap: 6px; align-items: baseline; font-size: 12.5px; line-height: 1.35; padding: 4px 10px; border-radius: 12px; background: var(--hover); color: var(--text); }
+.asg-pill i { font-style: normal; font-weight: 650; color: var(--muted); }
+.asg-pill.ask { background: var(--accent-dim); }
+.asg-ex { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
-@media (max-width: 700px) { .asg-tt0 h2 { font-size: 21px; } .asg-grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .asg-tt0 h2 { font-size: 21px; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
 .dp-list { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .dp-group { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
 .dp-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
@@ -7454,7 +7463,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-24.7'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-24.8'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -10481,23 +10490,6 @@ const ASSHOLE_MOVES = ASSHOLERY.flatMap((c) => c.moves.map((mv) => ({ ...mv, cat
    more tricks, running big groups fast and fair-play guardrails. Opens in the entry pane, so Combat stays
    open beside it. */
 const AS_GUIDE = {
-  principles: [
-    { t: 'Your job is to make people make decisions', d: 'That\'s it. Combat is fun when players have to choose. If nobody moved and everyone used their best attack until the enemies died, nobody made a decision.' },
-    { t: 'You\'re meant to lose', d: 'If you win, the campaign is over (or something silly happens to save them). Combat is about making the loss interesting on the way, not dealing as much damage as possible.' },
-    { t: 'Be an asshole, not optimal', d: 'Stop trying to play monsters "correctly". Play them to disrupt: move more, threaten the wrong people, annoy instead of just hurting.' },
-    { t: 'The one question', d: 'Every enemy turn: who can I make NOT do the thing they planned? If someone changes their plan, combat is interesting.' },
-    { t: 'It\'s the monsters, not the map', d: 'Terrain, hazards, verticality and alternate win conditions help - because they add decisions. But they treat the symptom. A pack of 8 wolves on a flat plain can be a great fight if you play them to force choices.' },
-  ],
-  story: {
-    t: 'Example: the boss that moves',
-    lines: [
-      'A melee boss has Move as a legendary action.',
-      'End of the wizard\'s turn: it moves next to the wizard - the fighter and cleric get attacks of opportunity, and that\'s fine.',
-      'End of the cleric\'s turn: another legendary action - grapple the wizard.',
-      'Wizard\'s turn: they Misty Step away and cast a cantrip instead of the big spell.',
-      'Wildly unoptimal - and it worked. The wizard lost their big turn, the cleric had to chase, the bard is now in range and has to decide where to go.',
-    ],
-  },
   more: [
     { cat: 'Movement & tempo', icon: '🏃', tips: [
       { t: 'Ready an action', d: 'Hold an attack or spell for whoever comes round the corner or through the door.', ask: 'Who goes first into the trap?' },
@@ -10538,65 +10530,119 @@ const AS_GUIDE = {
       { t: 'Fight over the edge', d: 'Lure the party onto the bridge, the ledge, the ice.', ask: 'Fight there, or pull back?' },
     ] },
   ],
-  fast: [
-    { t: 'One initiative per enemy type', d: 'Roll once per kind and take their turns together.' },
-    { t: 'Don\'t cut the numbers', d: 'Only use fewer enemies if they\'re very strong. 15 bandits run about as fast as 5.' },
-    { t: 'Roll groups together', d: 'Roll a group\'s attacks in one go and don\'t overthink it.' },
-    { t: 'Decide fast, not perfectly', d: 'Ask the one question, pick the most disruptive answer, move on.' },
-  ],
-  fair: [
-    { t: 'Be an asshole to the characters, not the players', d: 'It should feel like a nasty enemy, not a hostile DM.' },
-    { t: 'Telegraph the big stuff', d: 'Show the wind-up a round ahead ("the ogre eyes the wizard") so the choice is real.' },
-    { t: 'Spread the attention', d: 'Give every player a problem over the fight - not the same one every round.' },
-    { t: 'Never lock someone out', d: 'Don\'t keep one player stunned or grappled for the whole fight. Disrupt, then let go.' },
-    { t: 'Leave a way out', d: 'Every nasty move should have an answer: an escape, a cure, a counter.' },
-    { t: 'End it when it\'s decided', d: 'Once the result is clear, let the enemies flee or surrender.' },
+  /* Your headers from the paste, in order. quote = your words; tips: { move: key } pulls a core move, { more: 'Cat' } a group of extra tricks. */
+  sections: [
+    { id: 'decisions', nav: 'Decisions', title: 'Your job is just to make people make decisions',
+      quote: ['If you run your enemies up to your players, and then no one moves, and everyone just uses their best attack until the enemies die, then its on you.', 'All you need to do is make someone decide not to do the thing they thought they were going to do and combat is interesting.'],
+      tips: [
+        { t: 'Ask one question every enemy turn', d: 'Who can I make not do the thing they planned?', src: 'notes' },
+        { t: 'Spot a boring fight', d: 'Nobody moved, and someone cast the same spell on every enemy until it was over. That\'s zero decisions.', src: 'notes' },
+      ] },
+    { id: 'winning', nav: 'Not about winning', title: 'Combat isn\'t about winning',
+      quote: ['Your job is to, basically, lose every combat, right?', 'Challenging combat isn\'t always about killing people and dealing a ton of damage.'],
+      tips: [
+        { t: 'Aim for an enjoyable loss', d: 'Pressure and choices on the way, not a high body count.', src: 'notes' },
+        { t: 'End it when it\'s decided', d: 'Once the result is clear, let the enemies flee or surrender.', src: 'added' },
+      ] },
+    { id: 'assholes', nav: 'Be assholes', title: 'Stop playing monsters optimally - be assholes',
+      quote: ['Stop trying to play your monsters "correctly" or "optimally" and just be assholes with them.', 'Why not use some enemies to try and grapple the Cleric and drag them out of line of sight of the rest of the party?', 'Deviate from thinking about having a strategy to attack your party.'],
+      tips: [{ move: 'drag' }, { move: 'shove' }, { move: 'block' }, { more: 'Teamwork' }, { more: 'Personality & morale' }] },
+    { id: 'move', nav: 'Move them more', title: 'Move your enemies more',
+      quote: ['Take attacks of opportunity on purpose to threaten certain players to force decision making.', 'Why not use the Dash action to get past the Ranger and the Barbarian to put 3 enemies around your Sorcerer and Bard? Do they need to Misty Step now? Can they take it and roll the dice with Shield?', 'If you have 8 enemies, split them up, make the Ranger and Barbarian decide who to try to get to to save.'],
+      tips: [{ move: 'dive' }, { move: 'bait' }, { move: 'never-still' }, { move: 'relocate' }, { move: 'split' }, { move: 'comfortable' }, { move: 'healer' }, { move: 'isolate' }, { more: 'Movement & tempo' }] },
+    { id: 'casters', nav: 'Casters annoy', title: 'Use your spellcasters to annoy, not just to dump damage',
+      quote: ['Cast Web, Entangle, Hold Person, Fear, etc.', 'Let your casters actually make the decision: "Do I Dispel Magic here? Do I Lesser Restoration?"'],
+      tips: [{ move: 'lockdown' }, { move: 'disable' }, { move: 'scatter' }, { move: 'tax' }, { move: 'concentration' }, { more: 'Casters' }] },
+    { id: 'monsters', nav: 'Monsters, not props', title: 'It\'s how you use your monsters, not the interactables',
+      quote: ['That\'s all cool, and they might help, but to me those things treat the symptom of why combat isn\'t fun but don\'t address why the combat wasn\'t fun to begin with.', 'I can make players have an engaging, fun combat with a pack of 8 wolves on a flat, featureless plane, because it\'s more about how you use your monsters than filling your fight with a bunch of interactables, you know what I mean?'],
+      intro: 'If you do use the room, use it to force a choice:',
+      tips: [{ more: 'Using the room' }] },
+    { id: 'efficient', nav: 'Run it fast', title: 'Run combat efficiently',
+      quote: ['Roll one initiative for each type of enemy, take their turn in unison, and don\'t think that hard about it.', 'Don\'t reduce the number of enemies, unless the fewer enemies are very strong.'],
+      tips: [
+        { t: 'One initiative per enemy type', d: 'Roll once per kind and take their turns together.', src: 'notes' },
+        { t: 'Don\'t cut the numbers', d: 'Only use fewer enemies if they\'re very strong. 15 bandits take about as long as 5.', src: 'notes' },
+        { t: 'Roll groups together', d: 'Roll a group\'s attacks in one go.', src: 'notes' },
+        { t: 'Decide fast, not perfectly', d: 'Ask the one question, pick the most disruptive answer, move on.', src: 'added' },
+      ] },
+    { id: 'example', nav: 'Example', title: 'Example: the boss with Move as a legendary action', story: [
+      'End of the wizard\'s turn: the boss moves next to the wizard. The fighter and cleric get attacks of opportunity - fine.',
+      'End of the cleric\'s turn: another legendary action to grapple the wizard.',
+      'Wizard\'s turn: they Misty Step away and cast a cantrip instead of the big spell.',
+      'Wildly unoptimal, and it worked: the wizard lost their big turn, the cleric had to chase, and the bard now has to decide where to go.',
+    ] },
+    { id: 'fun', nav: 'Keep it fun', title: 'Keep it fun', added: true,
+      tips: [
+        { t: 'Target the characters, not the players', d: 'It should feel like a nasty enemy, not a hostile DM.', src: 'added' },
+        { t: 'Telegraph the big stuff', d: 'Show the wind-up a round ahead ("the ogre eyes the wizard") so the choice is real.', src: 'added' },
+        { t: 'Spread the attention', d: 'Give every player a problem over the fight, not the same one every round.', src: 'added' },
+        { t: 'Never lock someone out', d: 'Don\'t keep one player stunned or grappled all fight. Disrupt, then let go.', src: 'added' },
+        { t: 'Leave a way out', d: 'Every nasty move should have an answer: an escape, a cure, a counter.', src: 'added' },
+      ] },
   ],
 };
+/* Which core moves come from your notes, and which were added. */
+const MOVE_SRC = { dive: 'notes', bait: 'notes', 'never-still': 'notes', relocate: 'notes', split: 'notes', drag: 'notes', lockdown: 'notes', disable: 'notes', scatter: 'notes', tax: 'notes' };
 
 const AsGuide = {
-  on: false, q: '',
-  allTips() {
-    return [
-      ...ASSHOLE_MOVES.map((m) => ({ t: m.name, d: m.desc, ask: m.ask, ex: m.ex, cat: m.cat, icon: m.icon })),
-      ...AS_GUIDE.more.flatMap((c) => c.tips.map((x) => ({ ...x, cat: c.cat, icon: c.icon }))),
-    ];
+  on: false, q: '', mine: false,
+  /** Expand a section's tips: core moves and groups of extra tricks become cards. */
+  tipsOf(sec) {
+    const out = [];
+    for (const x of sec.tips || []) {
+      if (x.move) { const m = ASSHOLE_MOVES.find((y) => y.k === x.move); if (m) out.push({ t: m.name, d: m.desc, who: m.who, ask: m.ask, ex: m.ex, src: MOVE_SRC[m.k] || 'added' }); }
+      else if (x.more) { const g = AS_GUIDE.more.find((c) => c.cat === x.more); if (g) out.push({ group: `${g.icon} ${g.cat}` }, ...g.tips.map((t) => ({ ...t, src: 'added' }))); }
+      else out.push(x);
+    }
+    return out;
   },
+  allTips() { return AS_GUIDE.sections.flatMap((s) => this.tipsOf(s).filter((x) => !x.group).map((x) => ({ ...x, sec: s.title }))); },
   open() {
     this.on = true; Forge.on = false; document.body.classList.remove('forge-on'); App.currentId = null;
     this.render(); document.body.classList.add('show-detail', 'asg-on'); setUrlHash('#/assholery'); $('#detail').scrollTop = 0;
   },
   close() { this.on = false; document.body.classList.remove('show-detail', 'asg-on'); setUrlHash(''); App.showDetail(null); },
-  hit(x) { const q = this.q.trim().toLowerCase(); return !q || [x.t, x.d, x.ask, x.ex, x.cat].filter(Boolean).join(' ').toLowerCase().includes(q); },
+  hit(x) { if (this.mine && x.src !== 'notes') return false; const q = this.q.trim().toLowerCase(); return !q || [x.t, x.d, x.ask, x.who, x.ex].filter(Boolean).join(' ').toLowerCase().includes(q); },
+  src(x) { return x.src === 'notes' ? '<span class="asg-src mine">Your notes</span>' : '<span class="asg-src">Added</span>'; },
   tipHtml(x) {
-    return `<div class="asg-tip"><div class="asg-tt">${esc(x.t)}</div><div class="asg-td">${esc(x.d)}</div>${x.who ? `<div class="asg-tm"><b>Hits:</b> ${esc(x.who)}</div>` : ''}${x.ask ? `<div class="asg-tm asg-ask"><b>Forces:</b> ${esc(x.ask)}</div>` : ''}${x.ex ? `<div class="asg-tm hint">e.g. ${esc(x.ex)}</div>` : ''}</div>`;
+    return `<div class="asg-tip"><div class="asg-th"><span class="asg-tt">${esc(x.t)}</span>${this.src(x)}</div><div class="asg-td">${esc(x.d)}</div>`
+      + (x.who || x.ask ? `<div class="asg-pills">${x.who ? `<span class="asg-pill"><i>Hits</i>${esc(x.who)}</span>` : ''}${x.ask ? `<span class="asg-pill ask"><i>Forces</i>${esc(x.ask)}</span>` : ''}</div>` : '')
+      + (x.ex ? `<div class="asg-ex">e.g. ${esc(x.ex)}</div>` : '') + '</div>';
   },
-  section(id, icon, title, sub, body) { return body ? `<section class="asg-sec" id="asg-${id}"><h3>${icon} ${esc(title)}</h3>${sub ? `<p class="asg-sub">${esc(sub)}</p>` : ''}${body}</section>` : ''; },
+  secHtml(sec, n) {
+    const q = this.q.trim();
+    if (sec.story) {
+      if (this.mine === false && q && !sec.story.join(' ').toLowerCase().includes(q.toLowerCase())) return '';
+      if (q && !sec.story.join(' ').toLowerCase().includes(q.toLowerCase())) return '';
+      return `<section class="asg-sec" id="asg-${sec.id}"><div class="asg-sh"><span class="asg-n">${n}</span><h3>${esc(sec.title)}</h3><span class="asg-src mine">Your notes, summarised</span></div><ol class="asg-story">${sec.story.map((l) => `<li>${esc(l)}</li>`).join('')}</ol></section>`;
+    }
+    const items = this.tipsOf(sec); let body = '', pend = null, grid = [];
+    const flush = () => { if (grid.length) { body += `${pend ? `<h4>${esc(pend)}</h4>` : ''}<div class="asg-grid">${grid.join('')}</div>`; } grid = []; };
+    for (const x of items) { if (x.group) { flush(); pend = x.group; continue; } if (this.hit(x)) grid.push(this.tipHtml(x)); }
+    flush();
+    const quoteHit = !q || (sec.quote || []).join(' ').toLowerCase().includes(q.toLowerCase());
+    if (!body && !quoteHit) return '';
+    if (sec.added && this.mine) return '';
+    return `<section class="asg-sec" id="asg-${sec.id}"><div class="asg-sh"><span class="asg-n">${n}</span><h3>${esc(sec.title)}</h3>${sec.added ? '<span class="asg-src">Added</span>' : ''}</div>`
+      + (sec.quote ? `<blockquote class="asg-q">${sec.quote.map((l) => `<p>${esc(l)}</p>`).join('')}<cite>From your notes</cite></blockquote>` : '')
+      + (sec.intro && body ? `<p class="asg-intro">${esc(sec.intro)}</p>` : '') + body + '</section>';
+  },
   bodyHtml() {
-    const q = this.q.trim(), G = AS_GUIDE;
-    const pr = G.principles.filter((x) => this.hit(x));
-    const moves = ASSHOLERY.map((c) => { const ms = c.moves.filter((m) => this.hit({ t: m.name, d: m.desc, ask: m.ask, ex: m.ex, cat: c.cat })); return ms.length ? `<h4>${c.icon} ${esc(c.cat)}</h4><div class="asg-grid">${ms.map((m) => this.tipHtml({ t: m.name, d: m.desc, who: m.who, ask: m.ask, ex: m.ex })).join('')}</div>` : ''; }).join('');
-    const more = G.more.map((c) => { const ts = c.tips.filter((x) => this.hit({ ...x, cat: c.cat })); return ts.length ? `<h4>${c.icon} ${esc(c.cat)}</h4><div class="asg-grid">${ts.map((x) => this.tipHtml(x)).join('')}</div>` : ''; }).join('');
-    const fast = G.fast.filter((x) => this.hit(x)), fair = G.fair.filter((x) => this.hit(x));
-    const story = !q || this.hit({ t: G.story.t, d: G.story.lines.join(' ') });
-    const html = this.section('principles', '🧭', 'The principles', '', pr.length ? `<div class="asg-pr">${pr.map((x) => `<div class="asg-p"><b>${esc(x.t)}</b><span>${esc(x.d)}</span></div>`).join('')}</div>` : '')
-      + this.section('story', '📜', G.story.t, '', story ? `<ol class="asg-story">${G.story.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>` : '')
-      + this.section('moves', '😈', 'The core moves', 'The ones in the Encounter Forge and the Combat prompt.', moves)
-      + this.section('more', '🃏', 'More tricks', 'Same idea, more ways to do it.', more)
-      + this.section('fast', '⚡', 'Run it fast', 'Big groups don\'t have to be slow.', fast.length ? `<div class="asg-grid">${fast.map((x) => this.tipHtml(x)).join('')}</div>` : '')
-      + this.section('fair', '🤝', 'Keep it fun', 'Asshole, not unfair. The guardrails.', fair.length ? `<div class="asg-grid">${fair.map((x) => this.tipHtml(x)).join('')}</div>` : '');
-    return html || `<p class="asg-none">Nothing matches "${esc(q)}".</p>`;
+    const html = AS_GUIDE.sections.map((s, i) => this.secHtml(s, i + 1)).join('');
+    return html || `<p class="asg-none">Nothing matches "${esc(this.q)}".</p>`;
   },
   render() {
     if (!this.on) return;
     const el = $('#detail'), y = el.scrollTop, pick = this.pick;
     el.innerHTML = `<div class="asg">
       <div class="asg-top">
-        <div class="asg-r1"><button class="ck-back" data-asg="close" aria-label="Back">‹</button><div class="asg-tt0"><h2>😈 Assholery</h2><p>Play monsters to force decisions</p></div></div>
-        <div class="asg-r2"><span class="clearable asg-search"><input type="search" data-asg="q" placeholder="Search the tips…" value="${esc(this.q)}" aria-label="Search the tips"></span><button class="ck-pill primary" data-asg="roll">🎲 Give me one</button></div>
-        <nav class="asg-nav">${[['principles', 'Principles'], ['story', 'Example'], ['moves', 'Core moves'], ['more', 'More tricks'], ['fast', 'Run it fast'], ['fair', 'Keep it fun']].map(([k, l]) => `<button data-asg="jump" data-k="${k}">${l}</button>`).join('')}</nav>
+        <div class="asg-r1"><button class="ck-back" data-asg="close" aria-label="Back">‹</button><div class="asg-tt0"><h2>😈 Better combat DMing</h2><p>Play monsters to force decisions</p></div></div>
+        <div class="asg-r2"><span class="clearable asg-search"><input type="search" data-asg="q" placeholder="Search the tips…" value="${esc(this.q)}" aria-label="Search the tips"></span>
+          <span class="ck-seg2"><button data-asg="mine" data-v="0" class="${this.mine ? '' : 'on'}">Everything</button><button data-asg="mine" data-v="1" class="${this.mine ? 'on' : ''}">Your notes only</button></span>
+          <button class="ck-pill primary" data-asg="roll">🎲 Give me one</button></div>
+        <nav class="asg-nav">${AS_GUIDE.sections.map((s, i) => `<button data-asg="jump" data-k="${s.id}">${i + 1}. ${esc(s.nav)}</button>`).join('')}</nav>
       </div>
-      ${pick ? `<div class="asg-pick"><div class="asg-pickh"><span>${pick.icon} ${esc(pick.cat)}</span><button class="ck-q" data-asg="unpick" aria-label="Close">✕</button></div>${this.tipHtml(pick)}<button class="ck-pill" data-asg="roll">🎲 Another</button></div>` : ''}
+      ${pick ? `<div class="asg-pick"><div class="asg-pickh"><span>From: ${esc(pick.sec)}</span><button class="ck-q" data-asg="unpick" aria-label="Close">✕</button></div>${this.tipHtml(pick)}<button class="ck-pill" data-asg="roll">🎲 Another</button></div>` : ''}
       <div class="asg-body">${this.bodyHtml()}</div>
     </div>`;
     el.scrollTop = y;
@@ -10608,7 +10654,8 @@ const AsGuide = {
       const b = ev.target.closest('[data-asg]'); if (!b || b.tagName === 'INPUT') return;
       const a = b.dataset.asg;
       if (a === 'close') return this.close();
-      if (a === 'roll') { const all = this.allTips().filter((x) => !this.pick || x.t !== this.pick.t); this.pick = all[Math.floor(Math.random() * all.length)]; this.render(); el.scrollTop = 0; return; }
+      if (a === 'mine') { this.mine = b.dataset.v === '1'; this.render(); return; }
+      if (a === 'roll') { const all = this.allTips().filter((x) => (!this.mine || x.src === 'notes') && (!this.pick || x.t !== this.pick.t)); this.pick = all[Math.floor(Math.random() * all.length)]; this.render(); el.scrollTop = 0; return; }
       if (a === 'unpick') { this.pick = null; this.render(); return; }
       if (a === 'jump') { const s = $(`#asg-${b.dataset.k}`); if (s) el.scrollTop += s.getBoundingClientRect().top - el.getBoundingClientRect().top - ($('#detail .asg-top').offsetHeight + 8); }
     });

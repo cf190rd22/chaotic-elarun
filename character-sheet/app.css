@@ -2875,3 +2875,11 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
 .ic-sw { display: inline-flex; width: 20px; justify-content: center; }
 .ic-add select { max-width: 100%; }
 .it-fx { margin: 4px 0; }
+/* Concentrating: its own colour (rose by default, set in Icon colours), not the Short Rest teal. */
+:root { --conc-col: #c2417a; }
+:root[data-theme="dark"] { --conc-col: #e879a6; }
+.vc.conc.on { border-color: color-mix(in srgb, var(--conc-col) 60%, transparent); background: color-mix(in srgb, var(--conc-col) 16%, transparent); color: var(--text); }
+.vc.conc.on i { color: var(--conc-col); }
+.pill.conc { border-color: color-mix(in srgb, var(--conc-col) 55%, transparent); background: color-mix(in srgb, var(--conc-col) 14%, transparent); color: var(--text); }
+.tag.c.tag-ic { color: var(--text); }
+.conc-sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; background: var(--conc-col); }

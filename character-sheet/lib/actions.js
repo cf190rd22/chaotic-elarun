@@ -389,7 +389,7 @@ function ownPrefs(c) {
 
 /** What a mode can change: stat key -> label. save:/check:/skill:/passive: keys take an ability or skill after the colon. */
 export const MODE_STATS = [['ac', 'AC'], ['attack', 'Attack rolls (weapons and spells)'], ['spellAttack', 'Spell attack only'], ['damage', 'Weapon damage'], ['saveDc', 'Spell save DC'],
-  ['initiative', 'Initiative'], ['speed', 'Speed'], ['hpMax', 'Hit Point maximum'], ['tempHp', 'Temporary HP when it comes on'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'],
+  ['initiative', 'Initiative'], ['speed', 'Speed'], ['speedMul', 'Speed multiplied (2 = doubled)'], ['hpMax', 'Hit Point maximum'], ['tempHp', 'Temporary HP when it comes on'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'],
   ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill'], ['passive', 'One passive score'],
   ['d20', 'Every d20 Test (attacks, checks, saves)']];
 /** What a mode can give Advantage / Disadvantage on. */
@@ -460,6 +460,7 @@ function addEffect(out, e, n) {
   else if ((st === 'attack' || st === 'spellAttack') && ok?.startsWith('cls:')) addIn('spellAttackBy', ok.slice(4), n);
   else if ((st === 'attack' || st === 'damage') && ok && !ok.startsWith('cls:')) addIn(st + 'By', ok, n);   // Rage: Strength attacks only
   else if (st === 'attack') { add('attack', n); add('spellAttack', n); }   // an attack bonus counts for spell attacks too
+  else if (st === 'speedMul') out.speedMul = Math.max(out.speedMul || 1, n);
   else if (['ac', 'spellAttack', 'damage', 'saveDc', 'initiative', 'speed', 'hpMax', 'allSaves', 'conc'].includes(st)) add(st, n);
   else if (st === 'd20') {   // a die or bonus on every d20 Test (Bless counts attacks and saves only: use those)
     add('attack', n); add('spellAttack', n); add('allSaves', n); add('initiative', n);
@@ -491,7 +492,7 @@ export function modeMarks(c) {
 /** Short text of what a switched-on mode is doing now ("AC +2, STR saves Adv"). */
 export function modeNowText(m, got = {}, ctx = {}) {
   const lab = (st) => { const [s, a] = String(st).split(':'); return a ? `${a}${s === 'save' ? ' saves' : s === 'check' ? ' checks' : s === 'passive' ? ' passive' : s === 'saveDc' ? ' save DC' : ''}` : ({ ac: 'AC', attack: 'Attack', spellAttack: 'Spell attack', damage: 'Damage', saveDc: 'Save DC', initiative: 'Init', speed: 'Speed', hpMax: 'Max HP', allSaves: 'Saves', conc: 'Concentration', tempHp: 'Temp HP' }[s] || s); };
-  const nums = modeEffects(m).map((e) => { const n = effNow(e, got, ctx); return n ? `${lab(e.stat)} ${n > 0 ? '+' : ''}${n}${e.only ? ` (${e.only} only)` : ''}` : ''; }).filter(Boolean);
+  const nums = modeEffects(m).map((e) => { const n = effNow(e, got, ctx); if (e.stat === 'speedMul') return n > 1 ? `Speed ×${n}` : ''; return n ? `${lab(e.stat)} ${n > 0 ? '+' : ''}${n}${e.only ? ` (${e.only} only)` : ''}` : ''; }).filter(Boolean);
   const ads = (m.adv || []).filter((a) => a && a.target).map((a) => (a.target === 'against' ? `attacks against you ${a.x === 'dis' ? 'Dis' : 'Adv'}` : `${lab(a.target)} ${a.x === 'dis' ? 'Dis' : 'Adv'}`) + (a.only ? ` (${a.only} only)` : ''));
   return [...nums, ...ads, ...(m.resist?.length ? [`Resistance: ${m.resist.join(', ')}`] : [])].join(', ');
 }
@@ -644,8 +645,9 @@ export function actionRows(c, lib, d) {
     const tr = (it.chargesKey && d.trackers.find((t) => t.key === it.chargesKey && t.active))
       || trackerFor(d.trackers.filter((t) => !t.item || t.item === it.id), it.name);
     const eco = economyOf(text, '', { prefer: 'action' });
-    if (!tr && !(eco && (it.equipped || it.attuned))) continue;
-    add({ key: keyOf('i', it.name), kind: 'item', tag: 'Item', name: it.name, group: eco || 'action', range: '', hit: null, effects: [], comp: '', text, tracker: tr, itemId: it.id, rarity: rarityRank(c, lib, it) });
+    const ik = keyOf('i', it.name);
+    if (!tr && !(eco && (it.equipped || it.attuned)) && !prefs.modes[ik] && !prefs.starred.includes(ik) && !prefs.quick.includes(ik)) continue;   // or made a mode (Boots of Speed)
+    add({ key: ik, kind: 'item', tag: 'Item', name: it.name, group: eco || 'action', range: '', hit: null, effects: [], comp: '', text, tracker: tr, itemId: it.id, rarity: rarityRank(c, lib, it) });
   }
 
   // The player's own.

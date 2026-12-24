@@ -87,3 +87,14 @@ test('plural item names match the singular entry, not an item that mentions them
   assert.equal(r.inventory[0].entry, 'Potion of Healing');
   assert.equal(r.importCheck.matches[0].to, 'Potion of Healing');
 });
+
+test('a markdown stat block with a Source line: header lines stay header lines, no made-up Traits', async () => {
+  const { parseBlocks } = await import('../lib/statblock.js');
+  const raw = "# Dragon, Prismatic Wyrmling\n\n*Medium* *Dragon* *neutral*\n\n- **Armor Class:** 16 (natural armor)\n- **Hit Points:** 39 (6d8+12)\n- **Speed:** walk 30 ft. climb 15 ft.\n- **Challenge Rating:** 2 (450 XP)\n- **Source:** Tome of Beasts 3, page 140\n\n| STR | DEX | CON | INT | WIS | CHA |\n| --- | --- | --- | --- | --- | --- |\n| 15 (+2) | 10 (+0) | 15 (+2) | 14 (+2) | 12 (+1) | 13 (+1) |\n\n- **Saving Throws**: Dex +2, Con +4, Wis +3, Cha +3\n- **Skills:** perception +1\n- **Damage Immunities:** radiant\n- **Condition Immunities:** blinded\n- **Senses:** blindsight 10', darkvision 60', passive Perception 15\n- **Languages:** Draconic\n\n### Actions\n\n- **Bite:** Melee Weapon Attack: +4 to hit, 5 ft., one target, 7 (1d10+2) piercing damage.\n- **Spellcasting:** Int (DC 12) no material components: At will: dancing lights1/day ea: charm person color spray";
+  const [b] = parseBlocks(raw, 'Dragon, Prismatic Wyrmling');
+  assert.deepEqual(b.sections.map((s) => s.heading), ['Actions']);
+  assert.equal(b.scores.CON, 15);
+  assert.equal(b.saves.CON, '+4');
+  assert.ok(b.lines.some(([l, v]) => l === 'Languages' && v === 'Draconic'));
+  assert.match(b.sections[0].items[1].text, /dancing lights\n1\/day ea:/);
+});

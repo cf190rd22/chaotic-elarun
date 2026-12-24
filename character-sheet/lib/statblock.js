@@ -69,7 +69,7 @@ function readLines(lines, fallbackName = '') {
   b.name = b.name || fallbackName;
   let section = null, item = null;
   const addItem = (name, text) => {
-    if (!section) { section = { heading: 'Traits', items: [] }; b.sections.push(section); }
+    if (!section) { section = { heading: 'Traits', items: [], implicit: true }; b.sections.push(section); }
     item = { name, text }; section.items.push(item);
   };
   for (; i < lines.length; i++) {
@@ -77,8 +77,11 @@ function readLines(lines, fallbackName = '') {
     if (!line) continue;
     const head = HEADINGS[line.toLowerCase().replace(/[:.]$/, '')];
     if (head) { section = { heading: head, items: [] }; b.sections.push(section); item = null; continue; }
-    if (!section) {
+    // Header lines (AC, the ability table, Saving Throws, Senses...) are read as such until a heading such as Actions,
+    // also after a stray "Name: text" line started a Traits list by itself (a markdown block's "**Source:** Tome of Beasts").
+    if (!section || section.implicit) {
       if (!b.meta && SIZE.test(line)) { b.meta = line; continue; }
+      if (/^(Source|Page|Environment|Habitat|Treasure|Tags)\s*:/i.test(line)) continue;   // where it's from: not a trait
       let m;
       if ((m = /^(?:AC|Armor Class)\s*:?\s+(.*?)(?:\s+Initiative\s+(.*))?$/i.exec(line))) { b.ac = m[1].trim(); if (m[2]) b.init = m[2].trim(); continue; }
       if ((m = /^Initiative\s*:?\s+(.*)$/i.exec(line))) { b.init = m[1].trim(); continue; }
@@ -112,11 +115,17 @@ function readLines(lines, fallbackName = '') {
     else if (section) section.intro = (section.intro ? section.intro + '\n' : '') + line;
     else b.lore += (b.lore ? '\n' : '') + line;
   }
+  for (const s of b.sections) { delete s.implicit; for (const it of s.items) it.text = tidySpells(it.text); }
+  b.sections = b.sections.filter((s) => s.items.length || s.intro);
   // Saves the block didn't list: from "Saving Throws Str +8, Con +9", else the modifier.
   const st = b.lines.find(([l]) => l === 'Saving Throws');
   if (st) for (const m of st[1].matchAll(/\b(Str|Dex|Con|Int|Wis|Cha)\w*\s*([+−–-]\s*\d+)/gi)) b.saves[m[1].toUpperCase().slice(0, 3)] = signed(num(m[2]));
   return b;
 }
+
+/** A spell list run together in the source ("At will: dancing lights1/day ea: charm person"): each "N/day" and
+    "At will" on its own line. Only the spacing changes, never the words. */
+const tidySpells = (s) => String(s || '').replace(/([a-z,])\s*(\d+\/day(?: each| ea)?\s*:)/gi, '$1\n$2').replace(/:\s*(At will\s*:)/gi, ':\n$1');
 
 /** Every stat block in a text (several in a feature such as Primal Companion). A text that is one
     block without a size line (pasted homebrew) is read as a single block. */

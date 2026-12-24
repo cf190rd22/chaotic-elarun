@@ -496,9 +496,9 @@ const PV = {
     0: `<span class="pv-scr pv-split"><span class="pv-col">${PV_ROWS(4)}</span><span class="pv-pan side"><b></b>${PV_ROWS(3)}</span><span class="pv-box over">${ico('fa:khanda')}</span></span>`,
   },
 };
-const ICON_COL_FIXED = [['x:conc', 'Concentration'], ['x:ritual', 'Ritual'], ['all', 'Every icon']];
+const ICON_COL_FIXED = [['hl:conc', 'Concentrating highlight', '#e879a6'], ['x:conc', 'Concentration'], ['x:ritual', 'Ritual'], ['all', 'Every icon']];
 const iconColourRows = () => { const m = lsGet('iconColours', {}); const rows = [...ICON_COL_FIXED, ...Object.keys(m).filter((k) => !ICON_COL_FIXED.some(([x]) => x === k)).map((k) => [k, k.replace(/^fa:/, '').replace(/-/g, ' ')])];
-  return rows.map(([k, l]) => { const v = m[k]; return `<label class="dc-it"><span class="ic-sw">${k === 'all' ? ico('fa:star') : ico(k)}</span><input type="color" data-iconcol="${esc(k)}" value="${v || '#ffffff'}" aria-label="${esc(l)} colour"><span>${esc(l[0].toUpperCase() + l.slice(1))}${v ? '' : ' <small class="muted">(white)</small>'}</span>${v ? `<button type="button" class="sm ghost" data-iconcolreset="${esc(k)}">Reset</button>` : ''}</label>`; }).join(''); };
+  return rows.map(([k, l, d]) => { const v = m[k]; return `<label class="dc-it"><span class="ic-sw">${k === 'all' ? ico('fa:star') : k === 'hl:conc' ? '<span class="conc-sw"></span>' : ico(k)}</span><input type="color" data-iconcol="${esc(k)}" value="${v || d || '#ffffff'}" aria-label="${esc(l)} colour"><span>${esc(l[0].toUpperCase() + l.slice(1))}${v ? '' : ` <small class="muted">(${d ? 'rose' : 'white'})</small>`}</span>${v ? `<button type="button" class="sm ghost" data-iconcolreset="${esc(k)}">Reset</button>` : ''}</label>`; }).join(''); };
 const pvOpt = (attrs, on, pic, label) => `<button type="button" class="ovs-opt pv-opt" ${attrs} aria-pressed="${on}"><span class="pv-mock" aria-hidden="true">${pic}</span><span class="ovs-l">${label}</span></button>`;
 const AREA_SIZES = [['side', 'Side panels', '#detail .detail-body, #sideSlot .card.side'], ['main', 'Main page', '#main .c-main'], ['stats', 'Stats', '#main .c-stats'], ['trackers', 'Trackers', '#main .c-trackers, #main .c-main .tk-card'], ['dock', 'Battle box', '.battle-dock > *'], ['top', 'Numbers bar', '#vitals'], ['dlg', 'Pop-ups and this menu', '#dlg']];
 const SIZE_STEPS = [85, 92, 100, 108, 116];
@@ -918,7 +918,8 @@ const DOCK_COLS = [['rem', 'Reminders', '#f59e0b'], ['pins', 'For battle', '#60a
 /** Icon colours the player chose (Layout and look): every plain icon, or one icon ('fa:heart', 'x:conc'). */
 function applyIconColours() {
   const m = lsGet('iconColours', {}), cssEsc = (s) => String(s).replace(/["\\]/g, '');
-  const css = Object.entries(m).filter(([, v]) => /^#[0-9a-f]{6}$/i.test(v)).map(([k, v]) => k === 'all' ? `svg.ico { color: ${v} !important; }` : `svg.ico[data-i="${cssEsc(k)}"] { color: ${v} !important; }`).join('\n');
+  document.documentElement.style.setProperty('--conc-col', /^#[0-9a-f]{6}$/i.test(m['hl:conc'] || '') ? m['hl:conc'] : '');
+  const css = Object.entries(m).filter(([k, v]) => !k.startsWith('hl:') && /^#[0-9a-f]{6}$/i.test(v)).map(([k, v]) => k === 'all' ? `svg.ico { color: ${v} !important; }` : `svg.ico[data-i="${cssEsc(k)}"] { color: ${v} !important; }`).join('\n');
   let st = document.getElementById('iconColourCss'); if (!st) { st = document.createElement('style'); st.id = 'iconColourCss'; document.head.appendChild(st); }
   st.textContent = css;   // one icon's own colour (svg.ico[data-i]) wins over every icon (svg.ico)
 }
@@ -1550,7 +1551,7 @@ function vitalsHtml() {
     die: () => { const d = classDieFirst(); return d ? cell(esc(d.v), esc(d.l), '', ' die', `${d.l} (${d.cls})`, 'fa:dice-d6') : ''; },
     cond: () => { const n = (p.conditions || []).length + (D.exhaustion ? 1 : 0); return cell(n ? String(n) : '–', 'Cond', `data-act="barDrop" data-k="cond" aria-expanded="${state.barOpen === 'cond'}" aria-label="Conditions: ${n || 'none'}"`, ' cond' + (n ? ' on' : ''), 'Conditions and Exhaustion', 'fa:triangle-exclamation'); },
     conc: () => p.concentration
-      ? cell(ico('x:conc'), 'Conc', `data-act="endConc" aria-label="Concentrating on ${esc(p.concentration.spell)}: tap to end"`, ' conc on', `Concentrating: ${p.concentration.spell}. Tap to end it.`, VIC.Conc || 'x:conc')
+      ? cell(ico('x:conc'), 'Conc', `data-act="endConc" aria-label="Concentrating on ${esc(p.concentration.spell)}: tap to end"`, ' conc on', `Concentrating: ${p.concentration.spell}. Tap to end it.`, null)   // one icon, and the box lit in the Concentrating colour
       : cell('–', 'Conc', '', ' conc', 'Concentration: none', VIC.Conc || 'x:conc'),
     dice: () => cell('⬡', 'Dice', 'data-act="dice" aria-label="Dice roller"', ' dice', 'Dice roller', null),
     adv: () => { const rm = p.rollMode; return cell(rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕\uFE0E', rm === 'dis' ? 'Disadv' : 'Adv', 'data-act="advCycle" aria-label="Advantage or Disadvantage: tap to change"', ' adv' + (rm ? ' on-' + rm : ''), 'Cycle: Advantage, Disadvantage, none', null); },
@@ -1933,7 +1934,8 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
         <div class="ic-line">${kindTag(x.kind)}<b class="grow">${esc(x.name)}</b><button class="sm${open.has(key) ? '' : ' primary'}" data-icfind="${esc(key)}">${open.has(key) ? 'Close' : 'Find a match'}</button><button class="sm" data-icown="${esc(key)}" title="Homebrew, or not in the books: it stays as it is and leaves this list">Keep as my own</button></div>
         ${open.has(key) ? `<div class="ic-find"><input type="search" class="ic-q" data-q="${esc(key)}" value="${esc(x.name)}" aria-label="Search your database for ${esc(x.name)}"><div class="ic-res" data-res="${esc(key)}">${resHtml(key)}</div></div>` : ''}</div>`; }).join('')
       : '<p class="ic-ok">✓ Everything is in your database or kept as your own.</p>';
-    const s2 = tc.length ? tc.map((m) => `<div class="ic-m"><div class="ic-line">${kindTag(m.kind)}<span class="grow">${esc(MT.matchText(m))} <small class="muted">${esc({ variant: 'a magic item on that weapon', text: 'named in its text', name: 'same name', gear: 'gear', base: 'that weapon' }[m.how] || '')}</small></span><button class="sm primary" data-icok="${m.index}">✓ Right</button><button class="sm" data-icno="${m.index}" title="Undo it, then find the right one">✗ Wrong</button></div></div>`).join('')
+    const s2 = tc.length ? tc.map((m) => `<div class="ic-m"><div class="ic-line">${kindTag(m.kind)}<span class="grow">${esc(MT.matchText(m))} <small class="muted">${esc({ variant: 'a magic item on that weapon', text: 'named in its text', name: 'same name', gear: 'gear', base: 'that weapon' }[m.how] || '')}</small></span><button class="sm primary" data-icok="${m.index}">✓ Right</button><button class="sm" data-icchg="${m.index}" aria-expanded="${open.has('chg:' + m.index)}" title="Search your database for the right one">${open.has('chg:' + m.index) ? 'Close' : '🔍 Change'}</button><button class="sm" data-icno="${m.index}" title="Undo it, then find the right one">✗ Wrong</button></div>
+      ${open.has('chg:' + m.index) ? `<div class="ic-find"><input type="search" class="ic-q" data-q="chg:${m.index}" value="${esc(String(m.from || '').replace(/\s*\([^)]*\)\s*$/, ''))}" aria-label="Search your database"><div class="ic-res" data-res="chg:${m.index}">${resHtml('chg:' + m.index)}</div></div>` : ''}</div>`).join('')
       : '<p class="ic-ok">✓ Nothing to check.</p>';
     const s3 = notes.length ? notes.map((x, i) => `<label class="ic-item${x.done ? ' done' : ''}"><input type="checkbox" data-ic="${i}" ${x.done ? 'checked' : ''}><span>${esc(x.text)}</span></label>`).join('') : '<p class="ic-ok">✓ No notes.</p>';
     const all = !tm.length && !tc.length && !left;
@@ -1948,7 +1950,8 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
   let el = null;
   const redraw = (focusKey) => { if (!el) return; const y = el.scrollTop; el.innerHTML = body(); el.scrollTop = y; if (focusKey) { const q = el.querySelector(`[data-q="${CSS.escape(focusKey)}"]`); if (q) { q.focus(); q.select(); } } };
   const refOf = (key) => { const [kind, ...r] = key.split(':'); const ref = r.join(':'); return { kind, ref: kind === 'spell' || kind === 'feat' ? +ref : ref }; };
-  const search = (key, q) => { found[key] = MT.candidates(lib, refOf(key).kind, q, { limit: 12 }); const box = el.querySelector(`[data-res="${CSS.escape(key)}"]`); if (box) box.innerHTML = resHtml(key); };
+  const kindOfKey = (key) => (key.startsWith('chg:') ? state.char.importCheck?.matches?.[+key.slice(4)]?.kind || 'item' : refOf(key).kind);
+  const search = (key, q) => { found[key] = MT.candidates(lib, kindOfKey(key), q, { limit: 12 }); const box = el.querySelector(`[data-res="${CSS.escape(key)}"]`); if (box) box.innerHTML = resHtml(key); };
   // Scroll the dialog itself (scrollIntoView can move the page behind it instead) to a section.
   const icJump = (sec) => {
     const target = el?.querySelector('#icSec' + String(sec).toUpperCase()); if (!target) return;
@@ -1975,6 +1978,8 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
       if (f) { const key = f.dataset.icfind; if (open.has(key)) open.delete(key); else { open.add(key); const row = MT.toMatch(state.char, lib).find((x) => `${x.kind}:${x.ref}` === key); found[key] = MT.candidates(lib, refOf(key).kind, row?.name || '', { limit: 12 }); } redraw(open.has(key) ? key : null); return; }
       const o = tg.closest('[data-icown]');
       if (o) { save(MT.keepOwn(state.char, refOf(o.dataset.icown)), 'Kept as your own'); open.delete(o.dataset.icown); redraw(); return; }
+      const chg = tg.closest('[data-icchg]');
+      if (chg) { const key = 'chg:' + chg.dataset.icchg; if (open.has(key)) open.delete(key); else { open.add(key); const m = state.char.importCheck.matches[+chg.dataset.icchg]; found[key] = MT.candidates(lib, m.kind, String(m.from || '').replace(/\s*\([^)]*\)\s*$/, ''), { limit: 12 }); } redraw(open.has(key) ? key : null); return; }
       const ok = tg.closest('[data-icok]');
       if (ok) { save(MT.confirmMatch(state.char, +ok.dataset.icok)); redraw(); return; }
       const no = tg.closest('[data-icno]');
@@ -1988,7 +1993,14 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
       }
       const p = tg.closest('[data-pick]');
       if (p) {
-        const [key, j] = p.dataset.pick.split('|'), pick = found[key]?.[+j]; if (!pick) return;
+        let [key, j] = p.dataset.pick.split('|'); const pick = found[key]?.[+j]; if (!pick) return;
+        if (key.startsWith('chg:')) {   // a match the sheet made: undo it, then link the one picked
+          const idx = +key.slice(4), m = state.char.importCheck.matches[idx]; open.delete(key);
+          const undone = MT.undoMatch(state.char, idx);
+          const row = MT.toMatch(undone, lib).find((x) => (m.kind === 'item' ? x.ref === m.ref : x.name === m.from) && x.kind === m.kind);
+          if (!row) { save(undone); redraw(); return; }
+          save(undone); key = `${row.kind}:${row.ref}`; found[key] = found['chg:' + idx]; delete found['chg:' + idx]; p.dataset.pick = `${key}|${j}`; open.add(key);
+        }
         const ref = refOf(key);
         // A magic item that can be one of several weapons or armours ("Vorpal Sword"): which one, unless already known.
         let base = pick.base;
@@ -2959,7 +2971,8 @@ async function actionEdit(r, { mode = false } = {}) {
         <p class="small muted"><b>Only for</b> (numbers and Advantage): leave it empty for every roll of that kind. The sheet applies these exactly: an ability (<b>Strength attacks</b>: each weapon by the ability it uses), <b>melee attacks</b> or <b>ranged attacks</b>, and a class's spells (<b>Sorcerer spells</b>). Anything else is shown as a reminder but counts for every roll.</p></section>
       <section class="me-sec"><h4>When it comes on</h4>
         <label class="row small me-ck"><input type="checkbox" id="aeInsp" ${m.onInsp ? 'checked' : ''}> Gives me Heroic Inspiration</label>
-        <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? 'selected' : ''}>${esc(tkFull(t))} (${t.left}/${t.max})</option>`).join('')}</select></label>
+        <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? 'selected' : ''}>${esc(tkFull(t))} (${t.left}/${t.max})</option>`).join('')}<option value="__new">+ A new tracker for ${esc(r.name)}</option></select></label>
+        <div id="aeNewTk" class="row wrap small" hidden><label>Uses <input id="aeNewMax" type="number" min="1" value="1" style="width:64px"></label><label>Comes back on <select id="aeNewReset"><option value="long">Long Rest</option><option value="short">Short Rest</option><option value="dawn">Dawn</option></select></label></div>
         <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div></section>
@@ -2973,6 +2986,7 @@ async function actionEdit(r, { mode = false } = {}) {
   [...(r.custom ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], {
     onOpen: (el) => el.addEventListener('change', (e) => {
       if (e.target.id === 'aeMode') el.querySelector('#aeModeBox').hidden = !e.target.checked;
+      if (e.target.id === 'aeSpend') el.querySelector('#aeNewTk').hidden = e.target.value !== '__new';
       if (e.target.classList.contains('me-stat')) { const sub = e.target.parentElement.querySelector('.me-sub'), h = modeSubOptions(e.target.value, ''); sub.innerHTML = h; sub.hidden = !h; }
     }),
     onBody: (ev, finish) => {
@@ -2993,7 +3007,12 @@ async function actionEdit(r, { mode = false } = {}) {
   if (document.getElementById('aeMode').checked) {
     const box = document.getElementById('aeModeBox'), { effects, adv } = readModeRows(box);
     const res = [...box.querySelectorAll('[data-res]:checked')].map((x) => x.dataset.res);
-    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, ...(res.length ? { resist: res } : {}), ...(document.getElementById('aeInsp')?.checked ? { onInsp: true } : {}), ...(val('aeSpend') ? { spend: val('aeSpend') } : {}), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character;
+    let spendKey = val('aeSpend');
+    if (spendKey === '__new') {   // a tracker made here for it (Boots of Speed: once per Long Rest), linked to its row
+      const rr = T.addTracker(c, { label: r.name, max: Math.max(1, +val('aeNewMax') || 1), reset: val('aeNewReset') || 'long', actionLink: r.name, ...(r.itemId ? { item: r.itemId } : {}) });
+      c = rr.character; spendKey = rr.events[0].key;
+    }
+    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, ...(res.length ? { resist: res } : {}), ...(document.getElementById('aeInsp')?.checked ? { onInsp: true } : {}), ...(spendKey ? { spend: spendKey } : {}), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character;
   } else if (r.mode) c = A.setMode(c, r.key, null).character;
   await apply({ character: c, events: [] });
   // DM: the mode for everyone (kept with the rulings, sent with the library).
@@ -3784,6 +3803,12 @@ async function onClick(ev) {
     case 'piSettle': return saveParty(PI.settleClash(state.party, el.dataset.id, state.char?.name || ''));
     case 'itParty': return itemToParty(el.dataset.id);
     case 'piRemove': { const it = PI.liveItems(state.party).find((x) => x.id === el.dataset.id); if (it && await ask('Remove from the party inventory', `<p>Remove <b>${esc(it.name)}</b>${it.qty > 1 ? ` (all ${it.qty})` : ''} for everyone?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) await saveParty(PI.removePartyItem(state.party, it.id, state.char?.name || '')); return; }
+    case 'itMode': {   // an item as a ⚡ mode: its row in Actions (made if it had none), with the mode set-up open
+      const it = CL().inventory.find((x) => x.id === el.dataset.id); if (!it) return;
+      const rows = A.actionRows(CL(), LB(), D), key = 'i:' + fold(it.name).replace(/[^a-z0-9]+/g, '-');
+      const r = rows.find((x) => x.itemId === it.id || x.key === key) || { key, kind: 'item', tag: 'Item', name: it.name, group: 'bonus', range: '', hit: null, effects: [], comp: '', text: [Q.resolveItem(LB(), Q.equipmentTables(LB()), it).magic?.text || it.desc || '', it.notes || ''].filter(Boolean).join('\n'), itemId: it.id };
+      return actionEdit(r, { mode: true });
+    }
     case 'itEdit': return editItemDialog(el.dataset.id, !!el.dataset.fx);
     case 'itSelMode': state.itSel = state.itSel ? null : new Set(); return render();
     case 'itPick': { ev.preventDefault(); ev.stopPropagation(); const id = el.dataset.id; if (state.itSel.has(id)) state.itSel.delete(id); else state.itSel.add(id); return render(); }
@@ -5725,13 +5750,13 @@ function gearHtml() {
     return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? 'on' : ''}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? ' sel' : ''}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? '✓' : ''}</button>` : true ? `<button class="it-sq${it.equipped ? ' on' : ''}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? 'Equipped: tap to unequip' : 'Tap to equip'}"></button>` : '<span class="it-sq none"></span>'}
       <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
-      <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${(it.effects || []).length ? `<p class="small it-fx"><b>Gives:</b> ${esc(it.effects.map((e) => `${modeStatLabel(e.stat)} ${/^[+-]/.test(String(e.value)) ? e.value : (+e.value > 0 ? '+' + e.value : e.value)}`).join(' · '))}${it.equipped && (!r.needsAttunement || it.attuned) ? '' : ` <span class="muted">(counts when ${it.equipped ? '' : 'equipped'}${!it.equipped && r.needsAttunement && !it.attuned ? ' and ' : ''}${r.needsAttunement && !it.attuned ? 'attuned' : ''})</span>`}</p>` : ''}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
+      <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${(it.effects || []).length ? `<p class="small it-fx"><b>Gives:</b> ${esc(it.effects.map((e) => e.stat === 'speedMul' ? `Speed ×${e.value}` : `${modeStatLabel(e.stat)} ${/^[+-]/.test(String(e.value)) ? e.value : (+e.value > 0 ? '+' + e.value : e.value)}`).join(' · '))}${it.equipped && (!r.needsAttunement || it.attuned) ? '' : ` <span class="muted">(counts when ${it.equipped ? '' : 'equipped'}${!it.equipped && r.needsAttunement && !it.attuned ? ' and ' : ''}${r.needsAttunement && !it.attuned ? 'attuned' : ''})</span>`}</p>` : ''}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
       <div class="row wrap">
         ${wear(r) ? `<button data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}">${it.equipped ? 'Unequip' : 'Equip'}</button>` : ''}
         ${r.needsAttunement ? `<button data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}">${it.attuned ? 'End attunement' : 'Attune'}</button>` : ''}
         ${potion ? `<button class="ok" data-act="itDrink" data-id="${esc(it.id)}">Drink (${esc(potion)})</button>` : r.magic?.consumable ? `<button data-act="itQty" data-id="${esc(it.id)}" data-d="-1">Use one</button>` : ''}
         <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">−</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
-        ${pinBtn(`it:${it.id}`, '')}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itEdit" data-fx="1" data-id="${esc(it.id)}" title="Add changes it gives: Speed, AC, saves, skills...">± Adjust</button><button data-act="itParty" data-id="${esc(it.id)}">→ Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
+        ${pinBtn(`it:${it.id}`, '')}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itEdit" data-fx="1" data-id="${esc(it.id)}" title="Add changes it gives: Speed, AC, saves, skills...">± Adjust</button><button data-act="itMode" data-id="${esc(it.id)}" title="A mode you switch on when you use it (Boots of Speed: Speed doubled), with a tracker if it has uses">⚡ Mode</button><button data-act="itParty" data-id="${esc(it.id)}">→ Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
   };
   // As the old sheet: rarest first (artifact, legendary ... common, then plain gear), then A-Z.
   const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };

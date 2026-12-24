@@ -48,6 +48,7 @@ function mergeAdjust(a, b) {
   const out = { ...a };
   for (const [k, v] of Object.entries(b)) {
     if (v && typeof v === 'object') out[k] = mergeAdjust(out[k] || {}, v);
+    else if (k === 'speedMul') out[k] = Math.max(+out[k] || 1, +v || 1);   // doubling twice still doubles
     else out[k] = (+out[k] || 0) + (+v || 0);
   }
   return out;
@@ -236,7 +237,8 @@ export function derive(c, lib) {
   const attacksPerAction = +c.attacksPerAction > 0 ? +c.attacksPerAction : autoAttacks;
   // A species option can raise it ("Your Speed increases to 35 feet": Wood Elf).
   const optSpeed = Math.max(0, ...(c.custom?.features || []).filter((f) => f.origin === 'species').map((f) => +(/Speed increases to (\d+) feet/i.exec(f.text || '') || [])[1] || 0));
-  const speed = fx.speedZero ? 0 : Math.max(0, (Math.max(speciesSpeed(species) || +c.speedBase || 30, optSpeed)) + (+adj.speed || 0) + spiritFx.speed - 5 * exhaustion - (acCalc.heavySpeedPenalty ? 10 : 0));
+  // A mode or item that multiplies Speed (Boots of Speed: doubled) works on the Speed worked out with everything else.
+  const speed = fx.speedZero ? 0 : Math.max(0, (Math.max(speciesSpeed(species) || +c.speedBase || 30, optSpeed)) + (+adj.speed || 0) + spiritFx.speed - 5 * exhaustion - (acCalc.heavySpeedPenalty ? 10 : 0)) * Math.max(1, +adj.speedMul || 1);
 
   /* ----- trackers ----- */
   const levelOf = Object.fromEntries(classes.map((k) => [k.cls, k.level]));

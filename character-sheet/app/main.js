@@ -638,6 +638,8 @@ function addCardFolds() {
     const on = f.has(name);
     card.classList.toggle('folded', on);
     h.insertAdjacentHTML('beforeend', `<button class="fold-btn" data-act="cardFold" data-card="${esc(name)}" aria-expanded="${!on}" aria-label="${on ? 'Show' : 'Hide'} ${esc(name)}">${on ? '▸' : '▾'}</button>`);
+    // Fold this box (▾) first, then hide the whole column (◀ / ▶) on the outside: the bigger step at the edge.
+    const cb = h.querySelector(':scope > .col-btn'); if (cb) h.appendChild(cb);
   });
 }
 /** 'stats' or 'trackers' when this card's header hides its whole column (Quick stats, Trackers; wide screens only). */

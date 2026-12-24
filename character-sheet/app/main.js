@@ -4,7 +4,7 @@ import { Store } from '../lib/store.js';
 import { createLibrary, seedFromHtml, featuresUpTo, hitDie, keepForPlayers, isLegacy, tableSlots, pactSlots } from '../lib/library.js';
 import * as L from '../lib/levelup.js';
 import * as LY from '../lib/layout.js';
-import { ico, FA_GALLERY } from '../lib/icons.js';
+import { ico, FA_GALLERY, concTag, ritTag } from '../lib/icons.js';
 import * as B from '../lib/build.js';
 import * as Q from '../lib/equipment.js';
 import * as I from '../lib/inventory.js';
@@ -1151,7 +1151,7 @@ function spellDetail(i) {
   const plain = ovPlain();
   const plainHit = !hit ? '' : hit.attack != null ? `<button type="button" class="ov-roll" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}" title="Roll a spell attack">${sign(hit.attack)} to hit</button>` : hit.save ? `DC ${hit.dc ?? '?'} ${esc(hit.save)} Save` : '';
   const chips = plain ? '' : [!more && hitTxt ? ovChip('Hit / DC', hitTxt, 'half') : '', r && r.effects.length ? ovChip('Effect', effectChip(r, hit), 'half') : ''].join('');
-  const icons = (s.concentration ? '<span class="ov-ic" title="Concentration">C</span>' : '') + (s.ritual ? '<span class="ov-ic" title="Ritual">R</span>' : '');
+  const icons = (s.concentration ? `<span class="ov-ic ov-ici" title="Concentration">${ico('x:conc')}</span>` : '') + (s.ritual ? `<span class="ov-ic ov-ici" title="Ritual">${ico('x:ritual')}</span>` : '');
   const tags = [s.always ? 'Always prepared' : s.level > 0 && !s.prepared && slots ? 'Not prepared' : '', s.single ? `Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest${s.single.used ? ' · used' : ''}` : '', s.free ? `Free cast${s.free.used ? ' · Used' : ''}` : '', s.from ? s.from : ''].filter(Boolean);
   const extra = higherLevelsHtml(s, f['At Higher Levels'])
     + (tags.length ? `<div class="ov-tags">${tags.map((t) => `<span class="ov-ptag${/^(Free cast|Once per)/.test(t) ? ' free' : ''}">${esc(t)}</span>`).join('')}</div>` : '')
@@ -1263,7 +1263,7 @@ function detailContent(s) {
       // A spell from the database (Show all, search): the same boxes as a spell on the sheet.
       const f = e.fields || {}, lv = parseInt(f.Level, 10) || 0;
       const chips = '';
-      const icons = (/concentration/i.test(f.Duration || '') ? '<span class="ov-ic" title="Concentration">C</span>' : '') + (/ritual|^yes$/i.test(`${f['Casting Time'] || ''} ${f.Ritual || ''}`) ? '<span class="ov-ic" title="Ritual">R</span>' : '');
+      const icons = (/concentration/i.test(f.Duration || '') ? `<span class="ov-ic ov-ici" title="Concentration">${ico('x:conc')}</span>` : '') + (/ritual|^yes$/i.test(`${f['Casting Time'] || ''} ${f.Ritual || ''}`) ? `<span class="ov-ic ov-ici" title="Ritual">${ico('x:ritual')}</span>` : '');
       const extra = higherLevelsHtml({ level: lv }, f['At Higher Levels']);
       // On one of your class lists and not on your sheet: take it, or swap it in (the same as + / ⇄ in Show all).
       let use = '';
@@ -1540,8 +1540,8 @@ function vitalsHtml() {
     die: () => { const d = classDieFirst(); return d ? cell(esc(d.v), esc(d.l), '', ' die', `${d.l} (${d.cls})`, 'fa:dice-d6') : ''; },
     cond: () => { const n = (p.conditions || []).length + (D.exhaustion ? 1 : 0); return cell(n ? String(n) : '–', 'Cond', `data-act="barDrop" data-k="cond" aria-expanded="${state.barOpen === 'cond'}" aria-label="Conditions: ${n || 'none'}"`, ' cond' + (n ? ' on' : ''), 'Conditions and Exhaustion', 'fa:triangle-exclamation'); },
     conc: () => p.concentration
-      ? cell('◈', 'Conc', `data-act="endConc" aria-label="Concentrating on ${esc(p.concentration.spell)}: tap to end"`, ' conc on', `Concentrating: ${p.concentration.spell}. Tap to end it.`, 'fa:brain')
-      : cell('–', 'Conc', '', ' conc', 'Concentration: none', 'fa:brain'),
+      ? cell(ico('x:conc'), 'Conc', `data-act="endConc" aria-label="Concentrating on ${esc(p.concentration.spell)}: tap to end"`, ' conc on', `Concentrating: ${p.concentration.spell}. Tap to end it.`, VIC.Conc || 'x:conc')
+      : cell('–', 'Conc', '', ' conc', 'Concentration: none', VIC.Conc || 'x:conc'),
     dice: () => cell('⬡', 'Dice', 'data-act="dice" aria-label="Dice roller"', ' dice', 'Dice roller', null),
     adv: () => { const rm = p.rollMode; return cell(rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕\uFE0E', rm === 'dis' ? 'Disadv' : 'Adv', 'data-act="advCycle" aria-label="Advantage or Disadvantage: tap to change"', ' adv' + (rm ? ' on-' + rm : ''), 'Cycle: Advantage, Disadvantage, none', null); },
     turn: () => cell('⟳', 'Turn', 'data-act="newTurn" aria-label="New turn"', ' turn', 'New turn: switch off modes that last a turn', null),
@@ -1623,7 +1623,7 @@ async function layoutDialog(where = 'bar') {
       ${ib(`data-hide="${esc(id)}"`, id.startsWith('card:') && tab === 'bar' ? 'fa:xmark' : 'fa:eye-slash', id.startsWith('card:') && tab === 'bar' ? 'Unpin' : 'Hide')}</div>
     ${gpick === id ? `<div class="ly-gp">${[`<button type="button" class="ly-chip${gid ? '' : ' on'}" data-move="${esc(id)}" data-to="">${ico('fa:xmark')} No group</button>`, ...groups().map((g) => `<button type="button" class="ly-chip${g.id === gid ? ' on' : ''}" data-move="${esc(id)}" data-to="${esc(g.id)}">${ico(g.icon)} ${esc(g.name)}</button>`)].join('')}</div>` : ''}`;
   const galleryHtml = (cur) => `<div class="ly-gal"><div class="ly-gal-tabs">${[['fa', 'Plain icons'], ['emoji', 'Emoji']].map(([k, l]) => `<button type="button" data-galtab="${k}" aria-pressed="${galTab === k}">${l}</button>`).join('')}</div>
-      ${(galTab === 'fa' ? FA_GALLERY.map(([cat, ns]) => [cat, ns.map((n) => 'fa:' + n)]) : LY.ICON_GALLERY).map(([cat, icons]) => `<div class="ly-gal-cat">${esc(cat)}</div><div class="ly-gal-g">${icons.map((ic) => `<button type="button" data-icon="${esc(ic)}" aria-pressed="${ic === cur}" title="${esc(ic.replace(/^fa:/, '').replace(/-/g, ' '))}">${ico(ic)}</button>`).join('')}</div>`).join('')}
+      ${(galTab === 'fa' ? [['Spell marks', ['x:conc', 'x:ritual']], ...FA_GALLERY.map(([cat, ns]) => [cat, ns.map((n) => 'fa:' + n)])] : LY.ICON_GALLERY).map(([cat, icons]) => `<div class="ly-gal-cat">${esc(cat)}</div><div class="ly-gal-g">${icons.map((ic) => `<button type="button" data-icon="${esc(ic)}" aria-pressed="${ic === cur}" title="${esc(ic.replace(/^fa:/, '').replace(/-/g, ' '))}">${ico(ic)}</button>`).join('')}</div>`).join('')}
       ${galTab === 'emoji' ? '<label class="small">Or paste any emoji <input data-icon-own maxlength="4" style="width:70px"></label>' : ''}</div>`;
   const groupBlock = (g, i) => `<div class="ly-grp" data-i="${i}"><div class="ly-row g">
       <span class="ly-h" title="Drag to move" aria-hidden="true">${ico('fa:grip-vertical')}</span>
@@ -1642,8 +1642,8 @@ async function layoutDialog(where = 'bar') {
   const draw = (body) => {
     const items = work[tab];
     body.innerHTML = `<div class="ly-tabs">${[['bar', 'fa:table-cells-large', 'Numbers bar'], ['side', 'fa:table-columns', 'Stats column']].map(([k, ic, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${ico(ic)} ${l}</button>`).join('')}</div>
-      <p class="ly-what">${tab === 'bar' ? `<b>Numbers bar</b>: the row of numbers and buttons along the top of the sheet (AC, HP, rests, Battle…). This is how it will look:` : `<b>Stats column</b>: the cards down the side on a wide screen, and on the Stats page on a phone (abilities, saves, skills…). This is the order:`}</p>
-      ${preview()}
+      <p class="ly-what">${tab === 'bar' ? `<b>Numbers bar</b>: the row of numbers and buttons along the top of the sheet (AC, HP, rests, Battle…). This is how it will look:` : `<b>Stats column</b>: the cards down the side on a wide screen, and on the Stats page on a phone (abilities, saves, skills…).`}</p>
+      ${tab === 'bar' ? preview() : ''}
       <p class="ly-hint">${tab === 'bar' ? 'Groups and pinned cards drop down when tapped.' : 'Each group is one card you can fold.'} Drag ${ico('fa:grip-vertical')} to reorder. Saved with this character.</p>
       <div class="ly-sec">${tab === 'bar' ? `On the bar now (${items.length})` : `In the Stats column now (${items.length})`}</div>
       <div class="ly-list" data-list="">${items.map((x, i) => (LY.isGroup(x) ? groupBlock(x, i) : leafRow(x, i, ''))).join('')}</div>
@@ -1654,8 +1654,17 @@ async function layoutDialog(where = 'bar') {
         return tab === 'bar'
           ? `${nums.length ? `<div class="ly-sec">Add a number or button</div><div class="ly-add">${nums.map(chip).join('')}</div>` : ''}${cards.length ? `<div class="ly-sec">Pin a Stats card to the bar <small class="muted">(it drops down when tapped)</small></div><div class="ly-add">${cards.map(chip).join('')}</div>` : ''}${tks.length ? `<div class="ly-sec">Add a tracker <small class="muted">(shows uses left; tap it to use one or get one back)</small></div><div class="ly-add">${tks.map(chip).join('')}</div>` : ''}`
           : ns().length ? `<div class="ly-sec">Hidden: tap to put back</div><div class="ly-add">${ns().map(chip).join('')}</div>` : ''; })()}
+      ${lookHere()}
       <button type="button" class="ly-reset" data-reset>${ico('fa:rotate')} Reset ${tab === 'bar' ? 'the bar' : 'the Stats column'} to default</button>`;
   };
+  // How the bar or column looks (this device, applies straight away), under what is in it.
+  const lookHere = () => tab === 'bar'
+    ? `<div class="ly-sec">How the bar looks <small class="muted">(this device, changes straight away)</small></div>
+      <div class="ovs-pick">${[['under', 'Labels under'], ['inline', 'Icons beside (shorter)']].map(([k, l]) => pvOpt(`data-vtstyle="${k}"`, lsGet('vtInline', false) === (k === 'inline'), PV.vt[k], l)).join('')}</div>
+      <div class="ly-sub small muted">When it is full</div>
+      <div class="ovs-pick pv3">${[['fit', 'Squeeze to fit'], ['scroll', 'Scroll sideways'], ['wrap', 'Two rows']].map(([k, l]) => pvOpt(`data-vtflow="${k}"`, lsGet('vtFlow', 'fit') === k, PV.flow[k], l)).join('')}</div>`
+    : `<div class="ly-sec">Text size <small class="muted">(this device, changes straight away)</small></div>
+      <div class="as-pick">${AREA_SIZES.filter(([k]) => k === 'stats' || k === 'trackers').map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small></button>`).join('')}</span></div>`; }).join('')}</div>`;
   const listOf = (gid) => (gid ? work[tab].find((g) => LY.isGroup(g) && g.id === gid).items : work[tab]);
   const swap = (gid, i, d) => { const a = listOf(gid); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; };
   const v = await ask('Customise layout', '', [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
@@ -1665,6 +1674,13 @@ async function layoutDialog(where = 'bar') {
       body.addEventListener('click', (e) => {
         const t = e.target.closest('button'); if (!t) return;
         const d = t.dataset;
+        if (d.vtstyle || d.vtflow || d.areasize) {
+          if (d.vtstyle) { lsSet('vtInline', d.vtstyle === 'inline'); document.body.classList.toggle('vt-inline', d.vtstyle === 'inline'); }
+          if (d.vtflow) { lsSet('vtFlow', d.vtflow); applyVtFlow(); }
+          if (d.areasize) { const [k, n] = d.areasize.split(':'); const m = lsGet('areaSize', {}); if (+n === 100) delete m[k]; else m[k] = +n; lsSet('areaSize', m); applyAreaSizes(); }
+          t.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === t)));
+          return;
+        }
         if (d.tab) { tab = d.tab; gal = null; gpick = null; }
         else if (d.up || d.down) { const [gid, i] = (d.up || d.down).split('|'); swap(gid, +i, d.up ? -1 : 1); }
         else if (d.hide) work[tab] = work[tab].map((x) => (LY.isGroup(x) ? { ...x, items: x.items.filter((y) => y !== d.hide) } : x)).filter((x) => x !== d.hide);
@@ -2045,7 +2061,7 @@ function quickStatsHtml() {
     ${D.effects?.length ? `<ul class="fx-notes">${D.effects.map((x) => `<li>${esc(x)}</li>`).join('')}${D.attackAd && D.attackAd.x !== 'none' ? `<li><b>Your attack rolls: ${D.attackAd.x === 'adv' ? 'Advantage' : 'Disadvantage'}</b> (${esc(D.attackAd.why.join(', '))}), rolled that way</li>` : ''}</ul>` : ''}
     ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
     ${(p.activeModes || []).length ? `<div class="qs-modes">${p.activeModes.map((k) => { const m = A.actionPrefs(CL()).modes[k] || {}; const got = p.modeValues?.[k] || {}; const bits = A.modeNowText(m, got, { mods: D.mods, pb: D.pb }); return `<button class="pill qs-mode" data-act="aMode" data-key="${esc(k)}" title="Tap to switch off">⚡ ${esc(m.label || k)}${bits ? ` <span class="num">${esc(bits)}</span>` : ''} <span aria-hidden="true">✕</span></button>`; }).join('')}</div>` : ''}
-    ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End Concentration">◈ Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : '<div class="small muted qs-conc">◈ Concentration: none</div>'}
+    ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End Concentration">${ico('x:conc')} Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : `<div class="small muted qs-conc">${ico('x:conc')} Concentration: None</div>`}
   </div>`;
 }
 
@@ -2744,7 +2760,7 @@ function actionCells(r) {
   const uses = !tr ? '' : sharedTk(r)
     ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}${r.vary ? ' · you choose how many' : ''}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · uses ${spendOf(r)}`}</span>`
     : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>`;
-  const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : '', r.ritual ? '<span class="tag r" title="Ritual">R</span>' : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
+  const tags = [r.conc ? concTag() : '', r.ritual ? ritTag() : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
   const btns = [
     r.kind === 'spell' ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
     tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
@@ -3223,14 +3239,14 @@ function spellsHtml() {
     const hitHtml = !hit ? '<span class="muted nil">—</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ''}</span>` : '<span class="muted nil">—</span>';
     const eco = A.economyOf('', f['Casting Time']);
     const tags = [
-      s.concentration ? '<span class="tag c" title="Concentration">C</span>' : '', s.ritual ? '<span class="tag r" title="Ritual">R</span>' : '',
+      s.concentration ? concTag() : '', s.ritual ? ritTag() : '',
       s.free ? `<span class="tag free${s.free.used ? ' used' : ''}" title="Free cast, once per ${s.free.reset === 'short' ? 'Short' : 'Long'} Rest">Free${s.free.used ? ' · Used' : ''}</span>` : '',
       s.single ? `<span class="tag free${s.single.used ? ' used' : ''}" title="Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest, no slot">1×${s.single.used ? ' · Used' : ''}</span>` : '',
       s.cost ? (() => { const tr = P.costTracker(D, s.cost); return `<span class="tag pts${tr && tr.left < s.cost.n ? ' used' : ''}" title="Casting it spends ${s.cost.n} ${esc(s.cost.label)}${tr ? ` (${tr.left}/${tr.max} left)` : ': no tracker for it yet'}, not a spell slot">${s.cost.n} ${esc(tr ? tkName(tr) : s.cost.label)}</span>`; })() : '',
       s.grant === 'atWill' && s.level > 0 ? `<span class="tag free" title="${esc(s.from || 'A feature')} casts it without a spell slot">No slot</span>` : '',
       s.grant === 'ritual' ? `<span class="tag r" title="${esc(s.from || 'A feature')}: only as a Ritual">Ritual only</span>` : '',
       s.missing ? '<span class="tag miss">Not in database</span>' : '',
-      conc && conc.spell === s.name ? '<span class="tag c">Concentrating</span>' : '',
+      conc && conc.spell === s.name ? concTag(' Concentrating') : '',
     ].join('');
     const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     const fieldList = ['Casting Time', 'Range', 'Components', 'Duration', 'School'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
@@ -3255,7 +3271,7 @@ function spellsHtml() {
     const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <button class="lv add${a.all.every((o) => o.full) ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join('|'))}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? 'prepared spells are' : 'cantrips are'} full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.all.every((o) => o.full) ? '⇄' : '+'}</button>
-      <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || '') ? '<span class="tag c" title="Concentration">C</span>' : ''}${/ritual/i.test(f['Casting Time'] || '') || e.ritual ? '<span class="tag r" title="Ritual">R</span>' : ''}${srcTag(e.source)}<span class="src">${esc(a.all.map((o) => o.cls).join(' · '))} list</span></span>
+      <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || '') ? concTag() : ''}${/ritual/i.test(f['Casting Time'] || '') || e.ritual ? ritTag() : ''}${srcTag(e.source)}<span class="src">${esc(a.all.map((o) => o.cls).join(' · '))} list</span></span>
       <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ''}</span>
       <span class="rng">${esc(range || '—')}${areaHtml(area)}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
       <div class="body"><div class="txt rt">${renderDesc(e.text || '', descCtx())}</div></div></details>`;
@@ -5503,7 +5519,7 @@ function finderClick(ev, sel) {
 const trayHtml = (names) => names.length ? `<div class="sf-tray">${names.map(([id, n]) => `<button type="button" class="sf-pick" data-unpick="${esc(id)}" title="Tap to take it back">${esc(n)} ✕</button>`).join('')}</div>` : '';
 function spellPickRow(e, { have = false, attr = '' } = {}) {
   const f = e.fields || {}, lvl = P.spellLevel(e);
-  const tags = [P.isConcentration(e) ? '<span class="tag c" title="Concentration">C</span>' : '', P.isRitual(e) ? '<span class="tag r" title="Ritual">R</span>' : ''].join('');
+  const tags = [P.isConcentration(e) ? concTag() : '', P.isRitual(e) ? ritTag() : ''].join('');
   const fl = ['Casting Time', 'Range', 'Components', 'Duration'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
   return `<div class="opt-row${!have && !allowed(e) ? ' offbook' : ''}"><input type="checkbox" ${attr} ${have ? 'disabled checked' : ''}${!have && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b> ${tags}${srcTag(e.source)} <span class="muted small">${lvl ? ORD[lvl] : 'Cantrip'}${f.School ? ' · ' + esc(f.School) : ''}${have ? ' · you have it' : ''}</span><span class="ps-gist">${esc(spellGist(e))}</span></span><span class="info" aria-hidden="true">i</span></summary>
     <dl class="fields">${fl}</dl>${paras(e.text) || '<p class="muted">No description.</p>'}${f['At Higher Levels'] ? `<p><b>Using a higher-level slot.</b> ${esc(f['At Higher Levels'])}</p>` : ''}</details></div>`;

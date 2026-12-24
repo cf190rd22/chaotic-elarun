@@ -17,7 +17,7 @@ export const SIDE_ITEMS = {
 export const SIDE_SHORT = { death: 'Death', quick: 'Quick', defences: 'Defend', spirits: 'Spirits', slots: 'Slots', abil: 'Abil.', saves: 'Saves', skills: 'Skills', passives: 'Passive', log: 'Log', other: 'Senses' };
 export const SIDE_ICONS = { death: 'fa:skull', quick: 'fa:gauge', defences: 'fa:shield-halved', spirits: 'fa:wind', slots: 'fa:wand-magic-sparkles', abil: 'fa:dumbbell', saves: 'fa:dice-d20', skills: 'fa:bullseye', passives: 'fa:eye', log: 'fa:scroll', other: 'fa:language' };
 /** Icons for the numbers bar's own items, shown in Customise layout. */
-export const BAR_ICONS = { ac: 'fa:shield', hp: 'fa:heart', speed: 'fa:person-running', init: 'fa:bolt', dc: 'fa:hat-wizard', insp: 'fa:star', sr: 'fa:hourglass-half', lr: 'fa:moon', battle: 'fa:khanda', pb: 'fa:arrow-trend-up', attacks: 'fa:hand-fist', die: 'fa:dice-d6' , cond: 'fa:triangle-exclamation', conc: 'fa:brain', dice: 'fa:dice-d20', adv: 'fa:arrows-up-down', turn: 'fa:rotate' };
+export const BAR_ICONS = { ac: 'fa:shield', hp: 'fa:heart', speed: 'fa:person-running', init: 'fa:bolt', dc: 'fa:hat-wizard', insp: 'fa:star', sr: 'fa:hourglass-half', lr: 'fa:moon', battle: 'fa:khanda', pb: 'fa:arrow-trend-up', attacks: 'fa:hand-fist', die: 'fa:dice-d6' , cond: 'fa:triangle-exclamation', conc: 'x:conc', dice: 'fa:dice-d20', adv: 'fa:arrows-up-down', turn: 'fa:rotate' };
 
 export const DEFAULT_BAR = ['ac', 'hp', 'speed', 'init', 'dc', 'insp', 'sr', 'lr', 'battle'];
 export const DEFAULT_SIDE = Object.keys(SIDE_ITEMS);

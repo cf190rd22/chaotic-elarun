@@ -497,10 +497,12 @@ const PV = {
   },
 };
 const pvOpt = (attrs, on, pic, label) => `<button type="button" class="ovs-opt pv-opt" ${attrs} aria-pressed="${on}"><span class="pv-mock" aria-hidden="true">${pic}</span><span class="ovs-l">${label}</span></button>`;
-const AREA_SIZES = [['side', 'Side panels', '#detail .detail-body, #sideSlot .card.side'], ['main', 'Main page', '#main .c-main'], ['stats', 'Stats and Trackers columns', '#main .c-stats, #main .c-trackers'], ['dock', 'Battle box', '.battle-dock > *'], ['top', 'Numbers bar', '#vitals'], ['dlg', 'Pop-ups and this menu', '#dlg']];
+const AREA_SIZES = [['side', 'Side panels', '#detail .detail-body, #sideSlot .card.side'], ['main', 'Main page', '#main .c-main'], ['stats', 'Stats', '#main .c-stats'], ['trackers', 'Trackers', '#main .c-trackers, #main .c-main .tk-card'], ['dock', 'Battle box', '.battle-dock > *'], ['top', 'Numbers bar', '#vitals'], ['dlg', 'Pop-ups and this menu', '#dlg']];
 const SIZE_STEPS = [85, 92, 100, 108, 116];
 function applyAreaSizes() {
   const m = lsGet('areaSize', {});
+  // Stats and Trackers used to share one size: Trackers starts from what they had.
+  if (m.stats && m.trackers == null) { m.trackers = m.stats; lsSet('areaSize', m); }
   const css = AREA_SIZES.filter(([k]) => m[k] && m[k] !== 100).map(([k, , sel]) => `${sel} { zoom: ${m[k] / 100}; }`).join('\n');
   let st = document.getElementById('areaZoom');
   if (!st) { st = document.createElement('style'); st.id = 'areaZoom'; document.head.appendChild(st); }
@@ -631,7 +633,8 @@ function addCardFolds() {
     card.dataset.card = name;
     // On a wide screen Quick stats' and Trackers' headers tuck the whole column away to the side instead.
     const col = colCardOf(card);
-    if (col) { card.classList.remove('folded'); h.insertAdjacentHTML('beforeend', `<button class="fold-btn col-btn" data-act="colMin" data-col="${col}" aria-label="Hide the ${col} column" title="Hide this column (the arrow at the edge brings it back)">${col === 'stats' ? '◀' : '▶'}</button>`); return; }
+    // …and fold just this box with ▾, as every other box.
+    if (col) { h.insertAdjacentHTML('beforeend', `<button class="fold-btn col-btn" data-act="colMin" data-col="${col}" aria-label="Hide the ${col} column" title="Hide this column (the arrow at the edge brings it back)">${col === 'stats' ? '◀' : '▶'}</button>`); }
     const on = f.has(name);
     card.classList.toggle('folded', on);
     h.insertAdjacentHTML('beforeend', `<button class="fold-btn" data-act="cardFold" data-card="${esc(name)}" aria-expanded="${!on}" aria-label="${on ? 'Show' : 'Hide'} ${esc(name)}">${on ? '▸' : '▾'}</button>`);
@@ -684,7 +687,7 @@ function effectsHtml(r) {
 /** The old sheet's Effect chip: "2d6 Psychic, WIS Save", each dice part a button that rolls. */
 function effectChip(r, hit) {
   const k = esc(r.key);
-  const parts = r.effects.map((e, i) => e.dice ? `<button class="ov-roll" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll">${esc(e.dice)} ${dtIco(e.type)}${esc(e.type === 'heal' ? 'Healing' : cap1(e.type || ''))}${e.note ? ' ' + esc(e.note) : ''}</button>` : esc(e.text));
+  const parts = r.effects.map((e, i) => e.dice ? `<button class="ov-roll" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll">${esc(e.dice)} <span class="ov-dt">${dtIco(e.type)}${esc(e.type === 'heal' ? 'Healing' : cap1(e.type || ''))}${e.note ? ' ' + esc(e.note) : ''}</span></button>` : esc(e.text));
   if (hit?.save) parts.push(`${esc(hit.save)} Save`);
   return parts.join(', ');
 }
@@ -1458,7 +1461,7 @@ function renderHeader() {
 const TOPBAR_ITEMS = [
   ['Numbers and buttons', [['ac', 'AC'], ['hp', 'HP (tap: damage, heal, temp)'], ['speed', 'Speed'], ['init', 'Initiative'], ['dc', 'Spell save DC'], ['insp', 'Heroic Inspiration'], ['sr', 'Short Rest'], ['lr', 'Long Rest'], ['battle', '⚔ Battle (start one; in a battle: the round, tap to show or hide the battle bar)']]],
   ['Character', [['portrait', 'Portrait'], ['line', 'Level · class · species line']]],
-  ['Sheet tools', [['party', 'Party button (on the tab bar)'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)'], ['tbEdit', '✎ Edit button at the end of the numbers bar'], ['vtTog', '▴ Hide / ▾ show the numbers bar (when hidden, ▾ always stays)']]],
+  ['Sheet tools', [['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)'], ['tbEdit', '✎ Edit button at the end of the numbers bar'], ['vtTog', '▴ Hide / ▾ show the numbers bar (when hidden, ▾ always stays)']]],
 ];
 function topBarHidden() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.topbar') || '[]')); } catch { return new Set(); } }
 function applyTopBar() {
@@ -1492,7 +1495,7 @@ async function topBarDialog() {
         const al = e.target.closest('[data-tb-align]');
         if (al) { lsSet('tbAlign', al.dataset.tbAlign); body.querySelectorAll('[data-tb-align]').forEach((x) => x.setAttribute('aria-pressed', String(x === al))); applyTopBar(); return; }
         const b = e.target.closest('[data-tb-preset]'); if (!b) return;
-        const hide = b.dataset.tbPreset === 'play' ? new Set(['saved', 'syncBtn', 'backupBtn', 'search', 'party']) : new Set();
+        const hide = b.dataset.tbPreset === 'play' ? new Set(['saved', 'syncBtn', 'backupBtn', 'search']) : new Set();
         body.querySelectorAll('[data-tb]').forEach((x) => { x.checked = !hide.has(x.dataset.tb); }); save(); });
     },
   });
@@ -1838,13 +1841,13 @@ function renderTabs() {
   const noSpells = !D.casting.length && !(state.char.spells || []).length;
   const colBtn = (k) => (k === 'stats' && isWide()) || (k === 'trackers' && isWider());
   const onBar = (k) => tabPlace(k) === 'bar';
-  const inMore = [...TABS.map(([k]) => k), 'party'].filter((k) => tabPlace(k) === 'more' && !(k === 'spells' && noSpells) && !(k === 'party' && topBarHidden().has('party')));
+  const inMore = [...TABS.map(([k]) => k), 'party'].filter((k) => tabPlace(k) === 'more' && !(k === 'spells' && noSpells) && true);
   const moreCur = inMore.includes(state.tab) ? TABS.find(([k]) => k === state.tab) : null;
   const moreBtn = inMore.length ? `<button type="button" class="tab-more" data-act="tabMore" aria-selected="${!!moreCur}" aria-label="More: ${inMore.length} more"><span class="ti" aria-hidden="true">${moreCur ? ico(tabIcon(moreCur[0])) : ico('fa:ellipsis')}</span><span class="tl">${moreCur ? moreCur[1] : 'More'}</span><span class="tl-s" aria-hidden="true">${moreCur ? moreCur[1] : 'More'}</span></button>` : '';
   $('#tabs').innerHTML = TABS.filter(([k]) => !(k === 'spells' && noSpells) && onBar(k)).map(([k, l, i]) => colBtn(k)
     ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span>${l}</button>`
     : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === 'features' && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ''}</button>`).join('')
-    + (topBarHidden().has('party') || !onBar('party') ? '' : `<button type="button" class="tab-party" data-act="party" aria-label="Party" title="Party: everyone's sheets, the party inventory"><span class="ti" aria-hidden="true">${ico(tabIcon('party'))}</span><span class="tl">Party</span><span class="tl-s" aria-hidden="true">Party</span></button>`) + moreBtn;
+    + (!onBar('party') ? '' : `<button type="button" class="tab-party" data-act="party" aria-label="Party" title="Party: everyone's sheets, the party inventory"><span class="ti" aria-hidden="true">${ico(tabIcon('party'))}</span><span class="tl">Party</span><span class="tl-s" aria-hidden="true">Party</span></button>`) + moreBtn;
 }
 /** Columns hidden on a wide screen (kept on this device). */
 function hiddenCols() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.hideCols') || '[]')); } catch { return new Set(); } }
@@ -4541,7 +4544,6 @@ async function openMenu(startAt = null) {
     { k: 'look', icon: 'fa:palette', name: 'Layout and look', items: [
       it('layout', 'fa:sliders', 'Customise layout', 'Numbers bar and Stats column: order, groups, icons, pins', { dis: !C, inLook: true }),
       it('topbar', 'fa:table-cells-large', 'Top bar: choose what shows', 'On this device', { inLook: true }),
-      ...(topBarHidden().has('party') ? [it('partyOpen', 'fa:people-group', 'Party panel')] : []),
     ], extra: true },
     ...(dm ? [{ k: 'dm', icon: 'fa:user-shield', name: 'DM tools', items: [
       it('rulings', 'fa:scale-balanced', 'Rulings for every player', `${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes`),

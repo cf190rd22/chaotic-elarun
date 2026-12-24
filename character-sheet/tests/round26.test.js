@@ -69,3 +69,8 @@ test('a save then damage in the same sentence, or a save against a condition wit
   const hp = featureNumbers('It must succeed on a Wisdom saving throw against your spell save DC or have the Charmed condition for 1 minute.', {});
   assert.deepEqual([hp.hit.save, hp.effects[0].text], ['WIS', 'Charmed']);
 });
+
+import { knownId } from '../lib/layout.js';
+test('a tracker whose key has a space can go on the numbers bar (Focus Points)', () => {
+  assert.equal(knownId('bar', 'tk:col:monk:focus points'), true);
+});

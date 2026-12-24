@@ -38,7 +38,7 @@ const isGroup = (x) => x && typeof x === 'object' && Array.isArray(x.items);
 export function knownId(where, id) {
   if (typeof id !== 'string') return false;
   if (where === 'side') return id in SIDE_ITEMS;
-  return id in BAR_ITEMS || (id.startsWith('card:') && id.slice(5) in SIDE_ITEMS) || /^tk:\S+$/.test(id);
+  return id in BAR_ITEMS || (id.startsWith('card:') && id.slice(5) in SIDE_ITEMS) || /^tk:.+$/.test(id);
 }
 const allIds = (where) => (where === 'side' ? Object.keys(SIDE_ITEMS) : Object.keys(BAR_ITEMS));
 const defaults = (where) => (where === 'side' ? DEFAULT_SIDE : DEFAULT_BAR);

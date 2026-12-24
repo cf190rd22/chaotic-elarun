@@ -2818,3 +2818,20 @@ body.vt-wrap #vitals{padding-right:20px}
 .cc-l{margin:6px 0 0;padding-left:16px}
 .cc-l li{margin:3px 0}
 .cc-l li.cc-bad{color:var(--text)}
+
+/* Numbers bar, icons beside: every cell the same height and, as far as their text allows, the same width; a cell
+   with no icon (Insp, a group, Battle) laid out the same way (its mark beside its name); a tracker keeps its name. */
+body.vt-inline #vitals { align-items: stretch; }
+body.vt-inline #vitals > .vc { align-self: stretch; min-height: 40px; margin-top: 0; margin-bottom: 0; }
+#vitals > .vc { margin-top: 0; margin-bottom: 0; }
+body.vt-inline:not(.vt-wrap):not(.vt-scroll) #vitals > .vc, body.vt-inline:not(.vt-wrap):not(.vt-scroll) #vitals > .vc.has-vi, body.vt-inline:not(.vt-wrap):not(.vt-scroll) #vitals > .vc:not(.has-vi) { flex: 1 1 0; min-width: max-content; max-width: 140px; padding-left: 8px; padding-right: 8px; }
+body.vt-inline #vitals > .vc:not(.has-vi) { flex-direction: row; align-items: center; justify-content: center; gap: 5px; }
+body.vt-inline #vitals > .vc:not(.has-vi) > i { font-size: 11px; }
+body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-size: 11px; color: var(--muted); max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Tracker "In Actions" pills: smaller text. */
+.tk-act{font-size:.7rem;padding:2px 8px;gap:4px}
+.tk-act b{font-size:.62rem;padding:0 4px}
+/* Side panel: the damage type beside the dice, smaller and quieter than the dice. */
+.ov-chip .v .dt, .ov-chip.half .v .dt { font-size: 12px; font-weight: 500; color: var(--muted); text-decoration: none; }
+.ov-chip .v .ov-dt { font-size: 12px; font-weight: 500; color: var(--muted); }
+.ov-chip .v .ov-dt .dt-svg { width: 11px; height: 11px; }

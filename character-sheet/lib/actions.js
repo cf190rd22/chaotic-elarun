@@ -238,15 +238,20 @@ export function suggestOwnNumbers(text) {
 export function featureNumbers(text, ctx = {}) {
   const t = String(text || '').replace(/\s+/g, ' ');
   const AB = 'Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma';
-  const fail = /(?:On a failed save|on a failure|Failure:|saving throw or take)/i.exec(t);
-  if (!fail) return null;
+  const fail = /(?:On a failed save|on a failure|If the save fails|Failure:|saving throw[^.,]{0,50}? or (?:take|have|be|become|fall|drop)\b|saving throw[^.]{0,60}?, or (?:the target|it|they)\b)/i.exec(t);
+  if (!fail) return null;   // extra damage on a hit is added to the attack, not a row of its own
   // The save it belongs to: the last one named before the damage, and close to it (one feature, not the next).
   const before = t.slice(Math.max(0, fail.index - 450), fail.index + 40);
   const svs = [...before.matchAll(new RegExp(`\\b(${AB}) saving throw`, 'gi'))];
   if (!svs.length) return null;
   const sv = svs[svs.length - 1];
   const end = t.indexOf('.', fail.index + 12);
-  const sentence = t.slice(fail.index, end < 0 ? undefined : end + 1);
+  // The sentence from the save it names: "make a Constitution saving throw, taking 10d12 Force damage on a failed save".
+  const svAt = Math.max(0, fail.index - 450) + sv.index, dot = t.lastIndexOf('. ', fail.index);
+  const from = svAt > dot && /taking|takes?/i.test(t.slice(svAt, fail.index)) ? svAt : fail.index;
+  let sentence = t.slice(from, end < 0 ? undefined : end + 1);
+  // "…, or the target disappears… The target takes 8d10 Psychic damage": the damage is in the next sentence.
+  if (!/\d+d\d+|condition\b/.test(sentence) && end > 0) { const e2 = t.indexOf('.', end + 2); sentence += t.slice(end + 1, e2 < 0 ? undefined : e2 + 1); }
   if (/\byou take\b|\byour Hit Points?\b|\bper\b|\bfor each\b/i.test(sentence)) return null;
   const v = ctx.vars || {}, pb = v.PROF || 0;
   const level = ctx.level || 1, clsLevel = ctx.classLevel ?? level;
@@ -267,7 +272,7 @@ export function featureNumbers(text, ctx = {}) {
     const m = /(\d+d\d+)/.exec(sentence);
     if (!m || /^\s*(?:per|for each)\b/i.test(sentence.slice(m.index + m[0].length, m.index + m[0].length + 20))) {
       // No damage: a save against a condition ("On a failed save, the target has the Stunned condition").
-      const cond = /has the ([A-Z][a-z]+) condition|is (Blinded|Charmed|Deafened|Frightened|Grappled|Incapacitated|Paralyzed|Petrified|Poisoned|Prone|Restrained|Stunned|Unconscious)\b/.exec(sentence);
+      const cond = /(?:has|have) the ([A-Z][a-z]+(?: or [A-Z][a-z]+)?) condition|(?:is|be) (Blinded|Charmed|Deafened|Frightened|Grappled|Incapacitated|Paralyzed|Petrified|Poisoned|Prone|Restrained|Stunned|Unconscious)\b/.exec(sentence);
       if (!cond || m) return null;
       return { hit: { save: ABIL[sv[1].toLowerCase()], dc: saveDc(t, ctx) }, effects: [{ text: cond[1] || cond[2] }], range: rangeOf(t), from: 'text' };
     }
@@ -519,14 +524,14 @@ export function actionRows(c, lib, d) {
   // Spells: cantrips and prepared ones (always-prepared and free casts too).
   const spellList = characterSpells(c, lib);
   for (const s of spellList) {
-    if (!(s.level === 0 || s.prepared || s.always || s.free || s.single)) continue;
+    if (!(s.level === 0 || s.prepared || s.always || s.free || s.single || s.grant)) continue;
     const e = s.entry || {}, f = e.fields || {};
     const own = s.ability ? { ability: s.ability, dc: 8 + (d.mods[s.ability] || 0) + d.pb, attack: (d.mods[s.ability] || 0) + d.pb } : null;
     const cast = own && !d.casting.some((x) => fold(x.cls) === fold(s.cls || s.from || '')) ? own : castFor(s.cls || s.from);
     const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), null);
     add({ key: keyOf('s', s.name), kind: 'spell', tag: ORD[s.level] || `L${s.level}`, name: s.name, group: economyOf('', f['Casting Time']) || 'action',
       range: f.Range || '', area: spellArea(e.text, f), hit: spellHit(e, cast, { ...d.mods, PROF: d.pb, LVL: d.totalLevel }), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
-      conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'free', used: !!s.free.used } : s.single ? { label: '1×', used: !!s.single.used } : null, missing: s.missing , ...(s.cost ? (() => { const tr = costTracker(d, s.cost); return tr ? { tracker: tr, spendN: s.cost.n, castCost: true } : {}; })() : {}) });
+      conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'Free', used: !!s.free.used } : s.grant === 'atWill' && s.level > 0 ? { label: 'No slot', used: false } : s.grant === 'ritual' ? { label: 'Ritual', used: false } : s.single ? { label: '1×', used: !!s.single.used } : null, missing: s.missing , ...(s.cost ? (() => { const tr = costTracker(d, s.cost); return tr ? { tracker: tr, spendN: s.cost.n, castCost: true } : {}; })() : {}) });
   }
 
   // Features from classes, subclasses, species, feats and the player's own choices (Invocations, Metamagic…).

@@ -176,8 +176,9 @@ export function slotsLeft(c, d) {
 /** The tracker a spell's point cost comes from ("Focus Points"): matched by its words, singular or plural. */
 export function costTracker(d, cost) {
   if (!cost) return null;
-  const w = String(cost.label || '').toLowerCase().replace(/[’']/g, "'").replace(/\b(points?|dice|die)$/, '').trim();
-  return (d.trackers || []).find((t) => t.active && String(t.label || '').toLowerCase().replace(/[’']/g, "'").replace(/\s*:.*$/, '').replace(/\b(points?|dice|die)$/, '').trim() === w) || null;
+  const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replace(/\s*:.*$/, '').replace(/\b(points?|dice|die|uses?)$/, '').trim().replace(/s$/, '');
+  const w = norm(cost.label);
+  return (d.trackers || []).find((t) => t.active && norm(t.label) === w) || (d.trackers || []).find((t) => t.active && (t.nick && norm(t.nick) === w)) || null;
 }
 export function castSpell(c, lib, index, how = {}) {
   const sp = (c.spells || [])[index];
@@ -189,7 +190,13 @@ export function castSpell(c, lib, index, how = {}) {
   let castAt = lvl;
   if (lvl > 0) {
     if (how.ritual && sp.single) return { character: c, events: [{ type: 'blocked', reason: 'a single-use spell: only its single use' }] };
-    if (how.ritual) {
+    if (how.ritual && sp.grant === 'ritual') {
+      // A feature lets you cast it as a ritual: no need to have it prepared from a class.
+    } else if (sp.grant === 'ritual') {
+      return { character: c, events: [{ type: 'blocked', reason: 'only as a ritual' }] };
+    } else if (how.atWill || (sp.grant === 'atWill' && !how.slot && !how.pact)) {
+      // A feature casts it without a spell slot.
+    } else if (how.ritual) {
       if (!isRitual(entry)) return { character: c, events: [{ type: 'blocked', reason: 'not a ritual' }] };
       if (!canRitual(c, d, { ...sp, level: lvl, ritual: true })) return { character: c, events: [{ type: 'blocked', reason: 'only a prepared spell can be cast as a ritual' }] };
     } else if (how.cost || (sp.cost && !castsWithSlots(c, d, { ...sp, level: lvl }))) {

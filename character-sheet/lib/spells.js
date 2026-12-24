@@ -63,6 +63,7 @@ export function prepCounts(list, cls) {
  */
 export function castsWithSlots(c, d, s) {
   if (s.level === 0) return false;
+  if (s.grant === 'ritual') return false;   // "only as a Ritual"
   if (s.single) return false;   // a single use is that, never a spell slot (even when the spell is on a class list)
   const from = fold(s.from || '').trim();
   if ((d.casting || []).some((x) => fold(x.cls).trim() === from)) return true;
@@ -150,12 +151,13 @@ export function alwaysPreparedNames(text, lib) {
  * cast Detect Evil and Good or Protection from Evil and Good", and spells it says you know ("You know the Mage Hand spell").
  * [{ name, cost: { label: 'Focus Points', n } | null }]
  */
+const LIMIT = /\bOnce you (?:use|have used) this (?:feature|benefit)|can(?:'|’|no)t (?:use|do) (?:it|this|so|this feature) again until you finish|a number of times equal to|You can cast it in that way/i;
 export function pointSpells(text, lib) {
   const t = String(text || '').replace(/\s+/g, ' '), out = [];
   const N = { one: 1, two: 2, three: 3, four: 4, five: 5, a: 1, an: 1 };
   const names = (list) => {
     const got = [];
-    for (let part of list.replace(/\b(?:the|spells?|cantrips?)\b/gi, ' ').split(/\s*,\s*|\s+or\s+/)) {
+    for (let part of list.replace(/^\s*the\s+/i, '').replace(/\b(?:spells?|cantrips?)\b/gi, ' ').replace(/,?\s+and the\s+/gi, ' and ').split(/\s*,\s*|\s+or\s+/)) {
       part = part.replace(/^\s*(?:and|or)\s+/i, '').replace(/\s+/g, ' ').trim();
       if (!part) continue;
       const e = lib.find('spell', part);
@@ -164,14 +166,47 @@ export function pointSpells(text, lib) {
     }
     return got;
   };
-  for (const m of t.matchAll(/\bexpend (\d+|one|two|three|four|five|a|an) ([A-Z][A-Za-z’' ]*?(?:Points?|Dice|Die)) to cast ([^.;]+?)(?:\.|;| as | at | without | using |, and you|$)/g)) {
+  if ((t.match(/\bPrerequisite:/g) || []).length >= 2) return [];   // a list of options to pick from (invocations), not spells you get
+  for (const m of t.matchAll(/\bexpend (\d+|one|two|three|four|five|a|an) (?:uses? of (?:your |this class's )?)?([A-Za-z][A-Za-z’' ]*?) to cast ([^.;]+?)(?:\.|;| as | at | without | using |, and you|$)/g)) {
     const n = +m[1] || N[m[1].toLowerCase()] || 1;
-    let label = m[2].trim().replace(/\bPoint$/, 'Points').replace(/\bDie$/, 'Dice');
+    let label = m[2].trim().replace(/^.*\bspell slot or (?:a |one )?(?:uses? of (?:your )?)?/i, '').replace(/\bPoint$/, 'Points').replace(/\bDie$/, 'Dice').replace(/\b(\w)/, (x) => x.toUpperCase());
     for (const name of names(m[3])) out.push({ name, cost: { label, n } });
   }
   const ab = (/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) is your spellcasting ability\b/.exec(t) || [])[1];
   if (ab) for (const x of out) x.ability = ab.slice(0, 3).toUpperCase();
-  for (const m of t.matchAll(/\bYou know the ([A-Z][A-Za-z’' ]+?) (?:spell|cantrip)s?\b/g)) for (const name of names(m[1])) if (!out.some((x) => x.name === name)) out.push({ name, cost: null, ...(ab ? { ability: ab.slice(0, 3).toUpperCase() } : {}) });
+  for (const m of t.matchAll(/\b[Yy]ou (?:also )?(?:know|learn) the ([A-Z][A-Za-z’' ]+?) (?:spell|cantrip)s?\b/g)) for (const name of names(m[1])) if (!out.some((x) => x.name === name)) out.push({ name, cost: null, ...(ab ? { ability: ab.slice(0, 3).toUpperCase() } : {}) });
+  // "spend 3 Jinx Points to cast Bestow Curse" (spend, not expend).
+  for (const m of t.matchAll(/\bspend (\d+|one|two|three|four|five|a|an) ([A-Z][A-Za-z’' ]*?(?:Points?|Dice|Die)) to cast ([^.;]+?)(?:\.|;| as | at | without | using |, and you|$)/g)) {
+    const n = +m[1] || N[m[1].toLowerCase()] || 1, label = m[2].trim().replace(/\bPoint$/, 'Points').replace(/\bDie$/, 'Dice');
+    for (const name of names(m[3])) if (!out.some((x) => x.name === name)) out.push({ name, cost: { label, n }, ...(ab ? { ability: ab.slice(0, 3).toUpperCase() } : {}) });
+  }
+  // Casting it another way: "You can cast Zone of Truth without expending a spell slot", "cast the Beast Sense and Speak with
+  // Animals spells but only as Rituals", "cast the Barkskin spell on yourself once a day without expending a spell slot",
+  // "you have the Guidance and Guiding Bolt spells prepared". Not "When you cast …" (that changes a spell you have).
+  let last = [];
+  for (const sen of t.split(/(?<=[.!?])\s+/)) {
+    // Skip when the first "cast" is "When you cast …" (that changes a spell you have, it doesn't give one).
+    if (!/\bcast|spells? prepared|cantrips? prepared/i.test(sen) || /^[^]*?\bcast/i.exec(sen)?.[0].match(/\b(?:when(?:ever)?|if|after|before|until) you cast$/i)) continue;
+    const ab2 = (/\busing (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) as (?:the|your) spellcasting (?:ability|modifier)/i.exec(sen) || [])[1] || ab;
+    const extra = ab2 ? { ability: ab2.slice(0, 3).toUpperCase() } : {};
+    let m = /\b(?:always )?have the ([A-Z][^.]*?) (?:spells?|cantrips?) prepared/.exec(sen);
+    if (m && (!/^always/.test(m[0]) || /cantrip/.test(m[0]))) for (const name of names(m[1])) if (!out.some((x) => x.name === name)) out.push({ name, cost: null, ...extra });
+    const after = m ? sen.slice(m.index + m[0].length) : sen;
+    m = /\bcast (?:the )?([A-Z][A-Za-z’' ,]*?(?: (?:and|or) [A-Z][A-Za-z’' ]*?)*)(?: spells?| cantrips?)?(?= on | once| but only| without| using| as a| at will|,(?! (?:and |or )?[A-Z])|\.| requiring| targeting)/.exec(after);
+    // "You can also cast it once without a spell slot": the spell the sentence before named.
+    const k = [...sen.matchAll(/\b(?:learn|know) (?:the )?([A-Z][A-Za-z’' ]+?)(?: spell| cantrip|,|\.| without| as)/g)].flatMap((x) => names(x[1]));
+    if (k.length) last = k;
+    const list = m ? names(m[1]) : /\bcast (?:it|them)\b/.test(after) ? last : [];
+    if (m && list.length) last = list;
+    if (!list.length) continue;
+    const ritual = /\bonly as (?:a )?Rituals?\b/i.test(sen);
+    const noSlot = /without (?:expending |using )?(?:a )?spell slots?|no spell slot|at will/i.test(sen);
+    const viaFeature = /\buse this (?:feature|benefit) to cast\b|\b(?:used|use) for this feature\b/i.test(sen) || (!/\bonce\b/i.test(sen.replace(/minimum of once/gi, '')) && LIMIT.test(t));
+    const once = /\bonce\b/i.test(sen.replace(/minimum of once/gi, '')) || /\bonce (?:per|a) day\b/i.test(t);
+    if (!(ritual || noSlot || viaFeature || /\b(?:immediately|you) cast\b/.test(sen))) continue;
+    const how = ritual ? { grant: 'ritual' } : viaFeature ? { grant: 'feature' } : once ? { grant: 'free', reset: /Short or Long Rest|Short Rest/i.test(t) ? 'short' : 'long' } : { grant: 'atWill' };
+    for (const name of list) { const had = out.find((x) => x.name === name); if (!had) out.push({ name, cost: null, ...extra, ...how }); else if (!had.cost) Object.assign(had, extra, how); }
+  }
   return out;
 }
 export function featureSpells(c, lib) {
@@ -182,7 +217,10 @@ export function featureSpells(c, lib) {
       if (it.level && it.level > level) continue;
       if (/options?$/i.test(it.name || '') || isSubclassSpellFeature(it)) continue;
       for (const n of alwaysPreparedNames(it.text, lib)) out.push({ name: n, from, cls });
-      for (const x of pointSpells(it.text, lib)) if (!out.some((o) => o.name === x.name && o.from === from)) out.push({ name: x.name, from, cls, ...(x.cost ? { cost: x.cost } : {}), ...(x.ability ? { ability: x.ability } : {}) });
+      for (const x of pointSpells(it.text, lib)) if (!out.some((o) => o.name === x.name && o.from === from)) {
+        const cost = x.cost || (x.grant === 'feature' ? { label: String(it.name || '').replace(/\s*\(.*?\)\s*$/, '').trim(), n: 1 } : null);
+        out.push({ name: x.name, from, cls, ...(cost ? { cost } : {}), ...(x.ability ? { ability: x.ability } : {}), ...(x.grant && x.grant !== 'feature' ? { grant: x.grant } : {}), ...(x.reset ? { reset: x.reset } : {}) });
+      }
     }
   };
   for (const [cls, level] of count) {
@@ -204,6 +242,12 @@ export function featureSpells(c, lib) {
  * no longer should (a level down, a new land after a Long Rest). A spell the player already has from elsewhere
  * isn't added twice. Returns { character, added, removed } (the same character if nothing changed).
  */
+/** How a feature lets you cast it, as spell fields: a free cast per rest, ritual only, or no slot at all. */
+function grantOf(w, had = null) {
+  if (w.grant === 'free') return { free: { reset: w.reset || 'long', used: !!(had && had.used) } };
+  if (w.grant === 'ritual' || w.grant === 'atWill') return { grant: w.grant };
+  return {};
+}
 export function syncSubclassSpells(c, lib) {
   const want = subclassSpells(c, lib), have = c.spells || [];
   const key = (s) => fold(s.name).trim() + '|' + fold(s.from || '').trim();
@@ -220,13 +264,14 @@ export function syncSubclassSpells(c, lib) {
   const cover = have.filter((s) => !s.auto && !s.always && s.prepared && !s.origin && wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
   const uncover = have.filter((s) => s.granted && !wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
   // A feature's own cost for a spell it gives (Psionic Prowess: 2 Focus Points), kept on the sheet's copy.
-  const costFix = have.map((s, i) => [s, i]).filter(([s]) => s.auto === 'subclass' && !removed.includes(s)).map(([s, i]) => [i, want.find((w) => fold(w.name).trim() === fold(s.name).trim() && w.cost)?.cost || null]).filter(([i, cst]) => JSON.stringify(have[i].cost || null) !== JSON.stringify(cst));
+  const sig = (s) => JSON.stringify([s.cost || null, s.grant === 'free' ? null : s.grant || null, s.free ? s.free.reset : s.grant === 'free' ? s.reset : null]);
+  const costFix = have.map((s, i) => [s, i]).filter(([s]) => s.auto === 'subclass' && !removed.includes(s)).map(([s, i]) => [i, want.find((w) => fold(w.name).trim() === fold(s.name).trim()) || {}]).filter(([i, w]) => sig(have[i]) !== sig(w));
   if (!removed.length && !added.length && !cover.length && !uncover.length && !costFix.length) return { character: c, added, removed };
   const next = JSON.parse(JSON.stringify(c));
-  for (const [i, cst] of costFix) { if (cst) next.spells[i].cost = cst; else delete next.spells[i].cost; const w = want.find((x) => fold(x.name).trim() === fold(next.spells[i].name).trim() && x.ability); if (w) next.spells[i].ability = w.ability; }
+  for (const [i, w] of costFix) { const s = next.spells[i]; if (w.cost) s.cost = w.cost; else delete s.cost; if (w.ability) s.ability = w.ability; Object.assign(s, grantOf(w, s.free)); if (!w.grant || w.grant === 'free') delete s.grant; if (w.grant !== 'free') delete s.free; }
   for (const i of cover) { next.spells[i].always = true; next.spells[i].granted = true; }
   for (const i of uncover) { delete next.spells[i].always; delete next.spells[i].granted; }
-  next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...(w.cls ? { cls: w.cls } : {}), ...(w.cost ? { cost: w.cost } : {}), ...(w.ability ? { ability: w.ability } : {}), prepared: true, always: true, auto: 'subclass' }))];
+  next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...(w.cls ? { cls: w.cls } : {}), ...(w.cost ? { cost: w.cost } : {}), ...(w.ability ? { ability: w.ability } : {}), ...grantOf(w), prepared: true, always: true, auto: 'subclass' }))];
   return { character: next, added, removed };
 }
 

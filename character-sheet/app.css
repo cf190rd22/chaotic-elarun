@@ -2807,3 +2807,14 @@ body.vt-wrap #vitals{padding-right:20px}
 
 .battle-dock .dk-narrow{display:none}
 @media (max-width:640px){.battle-dock .dk-narrow{display:inline}}
+
+.tag.pts{background:rgba(167,139,250,.16);color:#c4b5fd;border:1px solid rgba(167,139,250,.4);text-transform:none}
+.tag.pts.used{opacity:.55}
+.bar-drop .cond-flat > summary{display:none}
+.bar-drop .cond-flat{border:0;background:none;padding:0}
+
+.cc-e{border-top:1px solid var(--border);padding:6px 0}
+.cc-e > summary{cursor:pointer;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.cc-l{margin:6px 0 0;padding-left:16px}
+.cc-l li{margin:3px 0}
+.cc-l li.cc-bad{color:var(--text)}

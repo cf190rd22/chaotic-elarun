@@ -48,3 +48,24 @@ test('spells a feature casts with its points', () => {
   const x = pointSpells('You know the Mage Hand spell. You can take a Magic action and expend 1 Focus Point to cast Detect Evil and Good. You can also take a Magic action and expend 2 Focus Points to cast Hold Person, Levitate, or Shatter. Wisdom is your spellcasting ability for these spells.', lib);
   assert.deepEqual(x.map((s) => [s.name, s.cost?.n ?? 0, s.ability]), [['Detect Evil and Good', 1, 'WIS'], ['Hold Person', 2, 'WIS'], ['Levitate', 2, 'WIS'], ['Shatter', 2, 'WIS'], ['Mage Hand', 0, 'WIS']]);
 });
+
+test('spells a feature lets you cast another way: no slot, once a day, only as a ritual, with its uses', () => {
+  const names = ['Zone of Truth', 'Barkskin', 'Comprehend Languages', 'Find Familiar', 'Summon Dragon', 'Bestow Curse', 'Meld into Stone', 'Passwall', 'Stone Shape', 'Lesser Restoration', 'Greater Restoration', 'Find the Path'];
+  const lib = { find: (t, n) => names.includes(n.trim()) ? { name: n.trim() } : null };
+  const g = (txt) => pointSpells(txt, lib).map((s) => [s.name, s.grant || (s.cost ? `${s.cost.n} ${s.cost.label}` : '')]);
+  assert.deepEqual(g('You can cast Zone of Truth without expending a spell slot.'), [['Zone of Truth', 'atWill']]);
+  assert.deepEqual(g('You can cast the Barkskin spell on yourself once a day without expending a spell slot.'), [['Barkskin', 'free']]);
+  assert.deepEqual(g('You can cast the Comprehend Languages spell but only as a Ritual. Charisma is your spellcasting ability for it.'), [['Comprehend Languages', 'ritual']]);
+  assert.deepEqual(g('You learn the Find Familiar spell and can cast it as a Magic action without expending a spell slot.'), [['Find Familiar', 'atWill']]);
+  assert.deepEqual(g('You can cast Summon Dragon without a Material component. You can also cast it once without a spell slot, and you regain the ability to cast it in this way when you finish a Long Rest.'), [['Summon Dragon', 'free']]);
+  assert.deepEqual(g('You can take a Magic action and spend 3 Jinx Points to cast Bestow Curse.'), [['Bestow Curse', '3 Jinx Points']]);
+  assert.deepEqual(g('You can expend a use of your Wild Shape to cast Meld into Stone, Passwall, or Stone Shape without a spell slot.'), [['Meld into Stone', '1 Wild Shape'], ['Passwall', '1 Wild Shape'], ['Stone Shape', '1 Wild Shape']]);
+  assert.deepEqual(g('You can cast Lesser Restoration and Greater Restoration on a willing creature without expending spell slots.'), [['Lesser Restoration', 'atWill'], ['Greater Restoration', 'atWill']]);
+  assert.deepEqual(g('When you cast Find the Path, you can choose two destinations.'), []);
+});
+test('a save then damage in the same sentence, or a save against a condition with the DC between', () => {
+  const qp = featureNumbers('When you end them, the target must make a Constitution saving throw, taking 10d12 Force damage on a failed save or half as much damage on a successful one.', {});
+  assert.deepEqual([qp.hit.save, qp.effects[0].dice, qp.effects[0].type], ['CON', '10d12', 'Force']);
+  const hp = featureNumbers('It must succeed on a Wisdom saving throw against your spell save DC or have the Charmed condition for 1 minute.', {});
+  assert.deepEqual([hp.hit.save, hp.effects[0].text], ['WIS', 'Charmed']);
+});

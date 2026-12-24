@@ -30,6 +30,7 @@ import { SPIRIT_CLASS, spiritDefs, spiritCount, chosenSpirits, sojournerLevel, h
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
+import { auditLibrary, auditEntry } from '../lib/audit.js';
 import { defences, damageAfterDefences, conditionalAgainst } from '../lib/defences.js';
 import { DMG_SVG } from '../lib/dmgicons.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
@@ -167,6 +168,47 @@ async function relinkAll({ quiet = false } = {}) {
   }
   if (got.length && !quiet) toast(`Matched to the library: ${esc(got.join(' · '))}. <button class="sm" data-act="importCheck">Check them</button>`, '', 10000, true);
   if (got.length) scheduleSync();
+  setTimeout(checkNewClasses, 1500);
+}
+
+/* ----- Class check: what the sheet reads from each class and subclass (Actions rows, trackers, spells, saves), and
+   what a feature seems to say that it didn't pick up. A class or subclass new to the library is checked on its own. ----- */
+const classNames = () => state.lib ? state.lib.all('class').flatMap((ce) => [ce.name, ...state.lib.subclassesOf(ce.name).map((s) => `${ce.name} / ${s.name}`)]) : [];
+async function checkNewClasses() {
+  if (!state.lib || checkNewClasses.busy) return;
+  const names = classNames(), seen = lsGet('classChecked', null);
+  if (!seen) { lsSet('classChecked', names); return; }   // the first time: what's there now is the starting point
+  const fresh = names.filter((n) => !seen.includes(n));
+  if (!fresh.length) return;
+  checkNewClasses.busy = true;
+  try {
+    const res = [];
+    for (const n of fresh) { const [cls, sub] = n.split(' / '); try { res.push({ cls, sub: sub || null, ...auditEntry(state.lib, cls, sub || null) }); } catch (e) { res.push({ cls, sub, error: String(e.message || e), findings: [], trackers: [] }); } await new Promise((r) => setTimeout(r, 0)); }
+    lsSet('classChecked', names);
+    state.classCheck = { at: Date.now(), res, only: true };
+    const n = res.reduce((s, r) => s + r.findings.filter((f) => f.issues.length).length + (r.error ? 1 : 0), 0);
+    toast(`${fresh.length === 1 ? `New in the library: ${esc(fresh[0])}` : `${fresh.length} new classes or subclasses`}: ${n ? `${n} thing${n > 1 ? 's' : ''} the sheet didn’t fully read.` : 'the sheet read every feature.'} <button class="sm" data-act="classCheck" data-last="1">See the check</button>`, n ? 'warn' : '', 12000, true);
+  } finally { checkNewClasses.busy = false; }
+}
+async function classCheckReport(last = false) {
+  if (!state.lib) return;
+  if (!last || !state.classCheck) {
+    toast('Checking every class and subclass…', '', 3000);
+    await new Promise((r) => setTimeout(r, 30));
+    const res = await auditLibrary(state.lib, (i) => (i % 8 ? null : new Promise((r) => setTimeout(r, 0))));
+    state.classCheck = { at: Date.now(), res, only: false };
+  }
+  const { res, only } = state.classCheck;
+  const bad = res.filter((r) => r.error || r.findings.some((f) => f.issues.length));
+  const total = bad.reduce((s, r) => s + r.findings.filter((f) => f.issues.length).length + (r.error ? 1 : 0), 0);
+  const one = (r) => `<details class="cc-e"><summary><b>${esc(r.cls)}${r.sub ? ` / ${esc(r.sub)}` : ''}</b> <span class="small muted">${r.error ? 'Couldn’t be built' : `${r.findings.filter((f) => f.issues.length).length} to look at`}</span></summary>
+      ${r.error ? `<p class="warn-text small">${esc(r.error)}</p>` : ''}<p class="small muted">Trackers: ${esc(r.trackers.join(', ') || 'None')}</p>
+      <ul class="cc-l">${r.findings.map((f) => `<li class="${f.issues.length ? 'cc-bad' : ''}"><b>L${f.level} ${esc(f.name)}</b>${f.got ? ` <span class="small muted">${esc(f.got)}</span>` : ''}${f.issues.map((x) => `<div class="small warn-text">⚠ ${esc(x)}</div>`).join('')}</li>`).join('')}</ul></details>`;
+  const html = `<p class="small muted">${only ? 'Only what’s new in the library.' : `All ${res.length} classes and subclasses.`} Each is built to level 20; every feature is checked for an Actions row, a tracker for limited uses, what it spends, its save and damage, and spells it gives. ${total ? `<b>${total}</b> thing${total > 1 ? 's' : ''} to look at in ${bad.length}.` : 'Nothing to look at.'} Some are fine as they are (a number that changes, a choice you make at the table): tell me the ones that matter.</p>
+    ${bad.map(one).join('')}
+    <details class="cc-e"><summary><b>Read without a problem</b> <span class="small muted">${res.length - bad.length}</span></summary>${res.filter((r) => !bad.includes(r)).map(one).join('')}</details>`;
+  const v = await ask('Class check', html, [{ label: 'Close', value: null }, ...(only ? [{ label: 'Check everything', value: 'all' }] : [])]);
+  if (v === 'all') return classCheckReport(false);
 }
 async function persist({ keepTime = false } = {}) {
   state.savedAt = await Store.saveCharacter(state.char, { keepTime });
@@ -193,7 +235,7 @@ async function apply(result, { snapshot } = {}) {
   render();
   // A rest puts everything back at once: one line for it, not one per slot and feature.
   const rest = events.find((e) => e.type === 'rest');
-  if (rest) addLog('rest', rest.rest === 'long' ? 'Long rest: HP, spell slots and features back' : 'Short rest');
+  if (rest) addLog('rest', rest.rest === 'long' ? 'Long Rest: HP, spell slots and features back' : 'Short Rest');
   else if (before) { try { logChanges(before, usesSnapshot(state.char, D)); } catch { /* the log never stops play */ } }
   for (const e of events) {
     if (e.type === 'cast') addLog('use', `Cast ${e.spell}${e.level ? ` at level ${e.level}` : ''}${e.ritual ? ' as a ritual' : ''}`);
@@ -278,14 +320,14 @@ async function concentrationCheck(e) {
     [{ label: 'Lost it', value: 'lost', kind: 'danger' }, { label: 'Kept it', value: 'kept' }, { label: 'Roll', value: 'roll', kind: 'primary' }]);
   if (v === 'roll') {
     const r = rollTest(`Concentration (DC ${e.dc})`, e.bonus, e.x || null);
-    if (r.total < e.dc) { toast(`Failed (${r.total}): concentration on ${e.spell} ends`, 'bad', 5000); await apply(P.setConcentration(state.char, null)); }
+    if (r.total < e.dc) { toast(`Failed (${r.total}): Concentration on ${e.spell} ends`, 'bad', 5000); await apply(P.setConcentration(state.char, null)); }
     else toast(`Saved (${r.total}): still concentrating`, 'roll', 4000);
   } else if (v === 'lost') await apply(P.setConcentration(state.char, null));
 }
 
 async function restSummary(e) {
   const list = e.changes.length ? `<ul class="changes rest-done ${e.rest === 'long' ? 'lr' : 'sr'}">${e.changes.map((x) => `<li>${ico(/roll .* for charges/.test(x) ? 'fa:dice' : /HP|Hit dice|hit dice/.test(x) ? 'fa:heart' : /slot/i.test(x) ? 'fa:wand-magic-sparkles' : /Exhaustion/.test(x) ? 'fa:bed' : /concentrat/i.test(x) ? 'fa:xmark' : 'fa:rotate')}<span>${esc(x.replace(/:\s*charges back to/i, ' back to'))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing needed resetting.</p>';
-  await ask(e.rest === 'long' ? 'Long rest done' : 'Short rest done', list + (e.notes ? `<div class="banner"><b>Your rest notes:</b> ${esc(e.notes)}</div>` : ''));
+  await ask(e.rest === 'long' ? 'Long Rest done' : 'Short Rest done', list + (e.notes ? `<div class="banner"><b>Your rest notes:</b> ${esc(e.notes)}</div>` : ''));
 }
 
 /* ---------- rolling ---------- */
@@ -527,12 +569,12 @@ function render() {
     persist({ keepTime: true });
     setTimeout(() => toast(`${esc(oldCopies[0].group)} is in your database now: its features come from there.`, '', 6000, true), 300);
   }
-  // An update to the sheet or the library never changes maximums mid-adventure: they wait for the next long rest.
+  // An update to the sheet or the library never changes maximums mid-adventure: they wait for the next Long Rest.
   try {
     const h = H.reconcileHold(state.char, (x) => derive(x, state.lib));
     if (h.character !== state.char) {
       state.char = h.character; persist({ keepTime: true });
-      if (h.held.length) setTimeout(() => toast(`An update changes ${h.held.map((x) => `${esc(x.what)} ${x.from} → ${x.to}`).join(', ')}. You keep your current numbers until your next long rest.`, '', 9000, true), 300);
+      if (h.held.length) setTimeout(() => toast(`An update changes ${h.held.map((x) => `${esc(x.what)} ${x.from} → ${x.to}`).join(', ')}. You keep your current numbers until your next Long Rest.`, '', 9000, true), 300);
     }
   } catch { /* the hold never stops the sheet */ }
   D = derive(state.char, state.lib);
@@ -884,13 +926,16 @@ async function oaPopup() {
 /** Undo sits above the minimised battle box when they'd overlap (left where it is otherwise). */
 function placeUndo() {
   const u = $('#undoBtn'), d = $('#battleDock'); if (!u) return;
-  u.style.bottom = '';
+  u.style.bottom = ''; u.style.top = '';
   if (u.hidden || !d || !d.offsetWidth) return;
   const a = u.getBoundingClientRect(), b = d.getBoundingClientRect();
-  if (!(a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)) return;
-  // Above it if there is room, else below it (a battle box moved to the top).
-  const above = innerHeight - b.top + 8;
-  u.style.bottom = `${Math.round(b.top - a.height - 8 > 60 ? above : Math.max(8, innerHeight - b.bottom - a.height - 8 - a.height))}px`;
+  if (!(a.left < b.right + 8 && a.right > b.left - 8 && a.top < b.bottom + 8 && a.bottom > b.top - 8)) return;
+  // Above the battle box if there is room, else below it (a box moved to the top), else at the top of the screen,
+  // under the name row: never over the box.
+  const head = Math.max(56, ($('header')?.getBoundingClientRect().bottom || 56)) + 8;
+  if (b.top - a.height - 8 >= head) u.style.bottom = `${Math.round(innerHeight - b.top + 8)}px`;
+  else if (b.bottom + a.height + 8 <= innerHeight - 60) u.style.top = `${Math.round(b.bottom + 8)}px`, u.style.bottom = 'auto';
+  else u.style.top = `${Math.round(head)}px`, u.style.bottom = 'auto';
 }
 function renderDock() {
   let el = $('#battleDock');
@@ -1102,10 +1147,10 @@ function spellDetail(i) {
   const plainHit = !hit ? '' : hit.attack != null ? `<button type="button" class="ov-roll" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}" title="Roll a spell attack">${sign(hit.attack)} to hit</button>` : hit.save ? `DC ${hit.dc ?? '?'} ${esc(hit.save)} Save` : '';
   const chips = plain ? '' : [!more && hitTxt ? ovChip('Hit / DC', hitTxt, 'half') : '', r && r.effects.length ? ovChip('Effect', effectChip(r, hit), 'half') : ''].join('');
   const icons = (s.concentration ? '<span class="ov-ic" title="Concentration">C</span>' : '') + (s.ritual ? '<span class="ov-ic" title="Ritual">R</span>' : '');
-  const tags = [s.always ? 'Always prepared' : s.level > 0 && !s.prepared && slots ? 'Not prepared' : '', s.single ? `Once per ${s.single.reset === 'short' ? 'short' : 'long'} rest${s.single.used ? ' · used' : ''}` : '', s.free ? `Free cast${s.free.used ? ' used' : ''}` : '', s.from ? s.from : ''].filter(Boolean);
+  const tags = [s.always ? 'Always prepared' : s.level > 0 && !s.prepared && slots ? 'Not prepared' : '', s.single ? `Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest${s.single.used ? ' · used' : ''}` : '', s.free ? `Free cast${s.free.used ? ' · Used' : ''}` : '', s.from ? s.from : ''].filter(Boolean);
   const extra = higherLevelsHtml(s, f['At Higher Levels'])
     + (tags.length ? `<div class="ov-tags">${tags.map((t) => `<span class="ov-ptag${/^(Free cast|Once per)/.test(t) ? ' free' : ''}">${esc(t)}</span>`).join('')}</div>` : '')
-    + (!slots && s.level > 0 ? `<p class="small muted">Cast from ${esc(s.from || 'its item')}${s.single ? `, once per ${s.single.reset === 'short' ? 'short' : 'long'} rest` : ''}: not with spell slots.</p>` : '');
+    + (!slots && s.level > 0 ? `<p class="small muted">Cast from ${esc(s.from || 'its item')}${s.single ? `, once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest` : ''}: not with spell slots.</p>` : '');
   const swapList = featSpellList(s);
   // Cast from here: the same as the row's Cast (slot chooser, concentration, reminders), without going back to the page.
   const once = s.single || (!slots && s.free) ? (s.single || s.free) : null, spent = once && once.used;
@@ -1411,7 +1456,7 @@ function renderHeader() {
 }
 /* The top bar, chosen per device: which numbers and which tools show. The ⋯ menu and ▴ always stay. */
 const TOPBAR_ITEMS = [
-  ['Numbers and buttons', [['ac', 'AC'], ['hp', 'HP (tap: damage, heal, temp)'], ['speed', 'Speed'], ['init', 'Initiative'], ['dc', 'Spell save DC'], ['insp', 'Heroic Inspiration'], ['sr', 'Short rest'], ['lr', 'Long rest'], ['battle', '⚔ Battle (start one; in a battle: the round, tap to show or hide the battle bar)']]],
+  ['Numbers and buttons', [['ac', 'AC'], ['hp', 'HP (tap: damage, heal, temp)'], ['speed', 'Speed'], ['init', 'Initiative'], ['dc', 'Spell save DC'], ['insp', 'Heroic Inspiration'], ['sr', 'Short Rest'], ['lr', 'Long Rest'], ['battle', '⚔ Battle (start one; in a battle: the round, tap to show or hide the battle bar)']]],
   ['Character', [['portrait', 'Portrait'], ['line', 'Level · class · species line']]],
   ['Sheet tools', [['party', 'Party button (on the tab bar)'], ['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)'], ['tbEdit', '✎ Edit button at the end of the numbers bar'], ['vtTog', '▴ Hide / ▾ show the numbers bar (when hidden, ▾ always stays)']]],
 ];
@@ -1480,8 +1525,8 @@ function vitalsHtml() {
       ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(', ')}): save DC ${g.dc}, attack ${sign(g.attack)}`).join('\n'))}"><b class="num">${dcGroups().map((g, gi) => `<span class="dcl${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</b><i>DC</i></div>`
       : cell(dc.dc, 'DC', '', ' dc' + dcC, dcT)) : '',
     insp: () => on('insp') && cell(p.inspiration ? '◆' : '◇', 'Insp', `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? 'on' : 'off'}"`, ' insp' + (p.inspiration ? ' on' : '')),
-    sr: () => on('sr') && cell(`<span class="ri" aria-hidden="true">${ico('fa:hourglass-half')}</span>SR`, 'Rest', 'data-act="shortRest" aria-label="Short rest" title="Short rest (1 hour): spend hit dice to heal; short-rest uses come back"', ' rest sr'),
-    lr: () => on('lr') && cell(`<span class="ri" aria-hidden="true">${ico('fa:moon')}</span>LR`, 'Rest', 'data-act="longRest" aria-label="Long rest" title="Long rest (8 hours): HP, all spell slots, all hit dice and every use come back"', ' rest lr'),
+    sr: () => on('sr') && cell(`<span class="ri" aria-hidden="true">${ico('fa:hourglass-half')}</span>SR`, 'Rest', 'data-act="shortRest" aria-label="Short Rest" title="Short Rest (1 hour): spend Hit Dice to heal; short-rest uses come back"', ' rest sr'),
+    lr: () => on('lr') && cell(`<span class="ri" aria-hidden="true">${ico('fa:moon')}</span>LR`, 'Rest', 'data-act="longRest" aria-label="Long Rest" title="Long Rest (8 hours): HP, all spell slots, all Hit Dice and every use come back"', ' rest lr'),
     battle: () => on('battle') && (inBattle()
       ? cell(`⚔<small>R${p.battle.round || 1}</small>`, 'Battle', `data-act="dockMin" aria-label="Battle, round ${p.battle.round || 1}: show or hide the battle bar"`, ' battle on')
       : cell('⚔', 'Battle', 'data-act="startBattle" aria-label="Start a battle"', ' battle')),
@@ -1527,10 +1572,10 @@ function renderBarDrop() {
   const isCond = k === 'cond';   // the conditions box, dropped down under its button
   const cells = isCond ? '' : ids.filter((id) => !id.startsWith('card:')).map((id) => state.barCells?.[id]?.() || '').join('');
   const map = ids.some((id) => id.startsWith('card:')) ? sideCardMap() : {};
-  const cards = isCond ? conditionsHtml(new Set((CL().play?.conditions || []).map(condName))) : ids.filter((id) => id.startsWith('card:')).map((id) => map[id.slice(5)] || `<p class="small muted">${esc(barLabel(id))}: nothing to show right now.</p>`).join('');
+  const cards = isCond ? conditionsHtml(new Set((CL().play?.conditions || []).map(condName)), true) : ids.filter((id) => id.startsWith('card:')).map((id) => map[id.slice(5)] || `<p class="small muted">${esc(barLabel(id))}: nothing to show right now.</p>`).join('');
   const scroll = el.querySelector('.bd-body')?.scrollTop || 0;
   const title = isCond ? `${ico('fa:triangle-exclamation')} Conditions` : g ? `${ico(g.icon)} ${esc(g.name)}` : `${ico(LY.SIDE_ICONS[k.slice(5)] || 'fa:thumbtack')} ${esc(barLabel(k))}`;
-  el.innerHTML = `<div class="bd-head"><b class="grow">${title}</b><button type="button" class="icon" data-act="layoutEdit" data-where="bar" title="Customise the bar" aria-label="Customise the bar">${ico('fa:sliders')}</button><button type="button" class="icon" data-act="barDrop" data-k="${esc(k)}" aria-label="Close">${ico('fa:xmark')}</button></div>
+  el.innerHTML = `<div class="bd-head"><b class="grow">${title}</b>${isCond ? '' : `<button type="button" class="icon" data-act="layoutEdit" data-where="bar" title="Customise the bar" aria-label="Customise the bar">${ico('fa:sliders')}</button>`}<button type="button" class="icon" data-act="barDrop" data-k="${esc(k)}" aria-label="Close">${ico('fa:xmark')}</button></div>
     <div class="bd-body">${cells ? `<div class="vitals bd-cells">${cells}</div>` : ''}${cards || (cells ? '' : '<p class="small muted">This group is empty: ✎ to add to it.</p>')}</div>`;
   el.hidden = false;
   placeBarDrop();
@@ -1981,8 +2026,8 @@ function quickStatsHtml() {
       ${dcMulti() ? `<div class="qc dc-multi" title="${esc(dcGroups().map((g) => `${g.abil}: ${g.cls.join(', ')}`).join('\n'))}"><span class="l">Save DC</span>${dcGroups().map((g, gi) => `<span class="v num acc${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</div>`
         : `<div class="qc"><span class="l">Save DC</span><span class="v num acc">${dc ? dc.dc : '–'}</span></div>`}
       <button class="qc${p.initAdv ? ' adv' : ''}" data-act="rollInit"><span class="l">${p.initAdv ? 'Initiative (Adv)' : 'Initiative'}</span><span class="v num teal">${sign(D.initiative)}</span></button>
-      <button class="qc sr" data-act="shortRest" title="Short rest (1 hour): spend hit dice to heal; short-rest uses come back"><span class="v">${ico('fa:hourglass-half')}</span><span class="l">Short rest</span></button>
-      <button class="qc lr" data-act="longRest" title="Long rest (8 hours): HP, all spell slots, all hit dice and every use come back"><span class="v">${ico('fa:moon')}</span><span class="l">Long rest</span></button>
+      <button class="qc sr" data-act="shortRest" title="Short Rest (1 hour): spend Hit Dice to heal; short-rest uses come back"><span class="v">${ico('fa:hourglass-half')}</span><span class="l">Short Rest</span></button>
+      <button class="qc lr" data-act="longRest" title="Long Rest (8 hours): HP, all spell slots, all Hit Dice and every use come back"><span class="v">${ico('fa:moon')}</span><span class="l">Long Rest</span></button>
     </div>
     <div class="qs2 qsn" style="--qn:${2 + (classDieHtml().match(/class="qc"/g) || []).length}"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign(D.pb)}</span></div><button class="qc" data-act="attacksSet" title="Attacks per Attack action (Extra Attack). Tap to change."><span class="l">Attacks</span><span class="v num">${D.attacksPerAction}</span></button>${classDieHtml()}</div>
     <div class="qs-btns">
@@ -1995,7 +2040,7 @@ function quickStatsHtml() {
     ${D.effects?.length ? `<ul class="fx-notes">${D.effects.map((x) => `<li>${esc(x)}</li>`).join('')}${D.attackAd && D.attackAd.x !== 'none' ? `<li><b>Your attack rolls: ${D.attackAd.x === 'adv' ? 'Advantage' : 'Disadvantage'}</b> (${esc(D.attackAd.why.join(', '))}), rolled that way</li>` : ''}</ul>` : ''}
     ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
     ${(p.activeModes || []).length ? `<div class="qs-modes">${p.activeModes.map((k) => { const m = A.actionPrefs(CL()).modes[k] || {}; const got = p.modeValues?.[k] || {}; const bits = A.modeNowText(m, got, { mods: D.mods, pb: D.pb }); return `<button class="pill qs-mode" data-act="aMode" data-key="${esc(k)}" title="Tap to switch off">⚡ ${esc(m.label || k)}${bits ? ` <span class="num">${esc(bits)}</span>` : ''} <span aria-hidden="true">✕</span></button>`; }).join('')}</div>` : ''}
-    ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End concentration">◈ Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : '<div class="small muted qs-conc">◈ Concentration: none</div>'}
+    ${p.concentration ? `<button class="pill conc" data-act="endConc" title="End Concentration">◈ Concentrating: ${esc(p.concentration.spell)}${p.concentration.level ? ` (${p.concentration.level})` : ''} <span class="x" aria-label="End">×</span></button>` : '<div class="small muted qs-conc">◈ Concentration: none</div>'}
   </div>`;
 }
 
@@ -2196,7 +2241,7 @@ async function chooseSpiritsDialog(p, about, later, g = [p]) {
   const finish = (ch) => { for (const x of g) ch = L.completePending(ch, x.id).character; return ch; };
   if (!n) { await apply({ character: finish(CL()), events: [] }); return 'done'; }
   const row = (x) => { const mine = have.has(fold(x.name));
-    return `<div class="opt-row"><input type="checkbox" data-spirit="${esc(x.name)}" ${mine ? 'checked disabled' : ''} aria-label="The ${esc(x.name)}"><details class="opt"><summary><span><b>The ${esc(x.name)}</b>${mine ? ' <span class="pill sm">yours</span>' : ''} <span class="muted small" style="display:block">${esc(x.benefitName)}${x.cantrip ? ' · ' + esc(x.cantrip) : ''}</span></span></summary>
+    return `<div class="opt-row"><input type="checkbox" data-spirit="${esc(x.name)}" ${mine ? 'checked disabled' : ''} aria-label="The ${esc(x.name)}"><details class="opt"><summary><span><b>The ${esc(x.name)}</b>${mine ? ' <span class="pill sm">Yours</span>' : ''} <span class="muted small" style="display:block">${esc(x.benefitName)}${x.cantrip ? ' · ' + esc(x.cantrip) : ''}</span></span></summary>
       <p class="muted"><i>${esc(x.blurb)}</i></p>${x.cantrip ? `<p><b>Bonus cantrip.</b> ${esc(x.cantrip)}</p>` : ''}<p><b>${esc(x.benefitName || 'Benefit')}.</b> ${esc(x.benefit)}</p>
       ${x.spells.length ? `<p><b>Expanded spells:</b> ${x.spells.map((y) => `${esc(y.name)} <span class="muted small">(${y.level})</span>`).join(', ')}</p>` : ''}</details></div>`; };
   const picked = () => [...document.querySelectorAll('#dlgBody [data-spirit]:checked:not([disabled])')].map((x) => x.dataset.spirit);
@@ -2247,15 +2292,15 @@ function spiritDialog(name) {
     }
   });
 }
-function conditionsHtml(conds) {
+function conditionsHtml(conds, flat = false) {
   const on = conds.size || D.exhaustion;
   const chips = [...conds].map((x) => `<button class="cchip" data-act="condInfo" data-name="${esc(x)}" title="What ${esc(x)} does">${esc(x)} <span class="ci-i">i</span></button>`).join('')
     + (D.exhaustion ? `<button class="cchip" data-act="condInfo" data-name="Exhaustion">Exhaustion ${D.exhaustion} <span class="ci-i">i</span></button>` : '');
-  const open = state.folds?.cond ?? false;
-  return `<details class="qs-fold cond-box${on ? ' has-cond' : ''}" data-fold="cond"${open ? ' open' : ''}><summary><span class="grow">${on ? '⚠ Conditions' : '+ Condition / Exhaustion'}</span>${on ? '' : '<span class="small muted">none</span>'}</summary>
+  const open = flat || (state.folds?.cond ?? false);
+  return `<details class="qs-fold cond-box${on ? ' has-cond' : ''}${flat ? ' cond-flat' : ''}" data-fold="cond"${open ? ' open' : ''}><summary><span class="grow">${on ? '⚠ Conditions' : '+ Condition / Exhaustion'}</span>${on ? '' : '<span class="small muted">None</span>'}</summary>
       ${on ? `<div class="cchips">${chips}</div><div class="cond-sep"><span>All conditions</span></div>` : ''}
       <div class="conds">${CONDITIONS.map((x) => `<span class="cgrp${conds.has(x) ? ' on' : ''}"><button data-act="cond" data-name="${x}" aria-pressed="${conds.has(x)}">${x}</button><button class="ci" data-act="condInfo" data-name="${x}" aria-label="What ${x} does">i</button></span>`).join('')}</div>
-      <div class="track${D.exhaustion ? ' exh-on' : ''}" style="margin-top:8px"><span><span class="name">Exhaustion</span> <button class="ci" data-act="condInfo" data-name="Exhaustion" aria-label="What Exhaustion does">i</button> <span class="sub">${D.exhaustion ? `${D.d20Penalty} to d20 tests, −${5 * D.exhaustion} ft speed` : 'none'}</span></span><span class="pips">${[1, 2, 3, 4, 5, 6].map((n) => `<button class="pip fail" data-act="exh" data-n="${n}" aria-pressed="${n <= D.exhaustion}" aria-label="Exhaustion ${n}"></button>`).join('')}</span></div></details>
+      <div class="track${D.exhaustion ? ' exh-on' : ''}" style="margin-top:8px"><span><span class="name">Exhaustion</span> <button class="ci" data-act="condInfo" data-name="Exhaustion" aria-label="What Exhaustion does">i</button> <span class="sub">${D.exhaustion ? `${D.d20Penalty} to d20 Tests, −${5 * D.exhaustion} ft Speed` : 'None'}</span></span><span class="pips">${[1, 2, 3, 4, 5, 6].map((n) => `<button class="pip fail" data-act="exh" data-n="${n}" aria-pressed="${n <= D.exhaustion}" aria-label="Exhaustion ${n}"></button>`).join('')}</span></div></details>
 `;
 }
 /* Short reminders, used only when the library doesn't have the condition's rule yet (an older library). */
@@ -2312,20 +2357,20 @@ function classDieHtml() {
   return `<div class="qc"><span class="l">Hit die</span><span class="v num">${hd.map((d) => 'D' + d).join(' ')}</span></div>`;
 }
 
-/** Adjustments, as the old sheet: AC, Max HP, Temp HP, Speed, Save DC and Initiative advantage, then rest notes. */
+/** Adjustments, as the old sheet: AC, Max HP, Temp HP, Speed, Save DC and Initiative Advantage, then rest notes. */
 function adjustmentsHtml() {
   const c = state.char, p = c.play || {}, t = p.tempAdjust || {}, hpAdj = +(c.adjust?.hpMax) || 0;
   const cell = (label, k, v, title) => `<label class="adj${v ? ' set' : ''}" title="${title}"><span class="l">${label}</span><span class="adj-in"><input type="number" inputmode="numeric" data-act="qsAdj" data-k="${k}" value="${v || ''}" placeholder="—"><button type="button" data-act="qsAdjReset" data-k="${k}" aria-label="Reset ${label}">↻</button></span></label>`;
   const active = [t.ac ? `AC ${sign(t.ac)}` : '', t.speed ? `Speed ${sign(t.speed)}` : '', t.saveDc ? `Save DC ${sign(t.saveDc)}` : '', hpAdj ? `Max HP ${sign(hpAdj)}` : '', p.initAdv ? 'Init Adv' : ''].filter(Boolean);
   const rn = c.restNotes || {};
   return `<details class="qs-fold" data-fold="adj"${state.folds?.adj ? ' open' : ''}><summary><span class="grow">Adjustments</span>${active.length ? `<span class="small amber">${esc(active.join(' · '))}</span>` : ''}</summary>
-    <div class="adj-grid">${cell('AC ±', 'ac', t.ac, 'For this fight: cleared by End battle')}${cell('Max HP ±', 'hpMax', hpAdj, hpAdj ? `Ends: ${(P.HP_MAX_RESETS.find(([k]) => k === (c.adjust?.hpMaxReset || 'never')) || [])[1]}` : 'New changes last until a long rest (Set HP exactly to choose)')}${cell('Temp HP', 'temp', +p.temp || 0, 'Temporary hit points')}
+    <div class="adj-grid">${cell('AC ±', 'ac', t.ac, 'For this fight: cleared by End battle')}${cell('Max HP ±', 'hpMax', hpAdj, hpAdj ? `Ends: ${(P.HP_MAX_RESETS.find(([k]) => k === (c.adjust?.hpMaxReset || 'never')) || [])[1]}` : 'New changes last until a Long Rest (Set HP exactly to choose)')}${cell('Temp HP', 'temp', +p.temp || 0, 'Temporary hit points')}
       ${cell('Speed ±', 'speed', t.speed, 'For this fight: cleared by End battle')}${cell('Save DC ±', 'saveDc', t.saveDc, 'For this fight: cleared by End battle')}
       <div class="adj${p.initAdv ? ' set' : ''}"><span class="l">Init Adv</span><button type="button" data-act="initAdv" aria-pressed="${!!p.initAdv}">${p.initAdv ? '✓ Adv' : '— No'}</button></div></div>
-    <details class="qs-fold sub" data-fold="rest"${state.folds?.rest ? ' open' : ''}><summary><span class="grow">Rest notes</span>${rn.short || rn.long ? '<span class="small muted">set</span>' : ''}</summary>
+    <details class="qs-fold sub" data-fold="rest"${state.folds?.rest ? ' open' : ''}><summary><span class="grow">Rest notes</span>${rn.short || rn.long ? '<span class="small muted">Set</span>' : ''}</summary>
       <p class="small muted">Shown when you finish that rest. For things the sheet can't track for you.</p>
-      <label class="small">Short rest<textarea data-act="notes" data-field="short" rows="2" placeholder="e.g. Recharge the Cittern, re-cast Mage Armour">${esc(rn.short || '')}</textarea></label>
-      <label class="small">Long rest<textarea data-act="notes" data-field="long" rows="2">${esc(rn.long || '')}</textarea></label></details>
+      <label class="small">Short Rest<textarea data-act="notes" data-field="short" rows="2" placeholder="e.g. Recharge the Cittern, re-cast Mage Armour">${esc(rn.short || '')}</textarea></label>
+      <label class="small">Long Rest<textarea data-act="notes" data-field="long" rows="2">${esc(rn.long || '')}</textarea></label></details>
   </details>`;
 }
 
@@ -2349,7 +2394,7 @@ function trackersHtml() {
     const used = n - left.regular[i];
     return `<div class="track"><span><span class="name">Level ${i + 1}</span> <span class="sub">${left.regular[i]} of ${n} left</span></span><span class="pips">${Array.from({ length: n }, (_, k) => `<button class="pip" data-act="slot" data-level="${i + 1}" data-i="${k}" aria-pressed="${k >= n - used}" aria-label="Level ${i + 1} slot ${k + 1}"></button>`).join('')}</span></div>`;
   }).join('');
-  const pactRow = left.pact ? `<div class="track"><span><span class="name">Pact Magic</span> <span class="sub">level ${left.pact.level} · ${left.pact.left} of ${left.pact.count} left · back on a short rest</span></span><span class="pips">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k >= left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
+  const pactRow = left.pact ? `<div class="track"><span><span class="name">Pact Magic</span> <span class="sub">level ${left.pact.level} · ${left.pact.left} of ${left.pact.count} left · back on a Short Rest</span></span><span class="pips">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k >= left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
   const slotsCard = slotRows || pactRow ? `<div class="card"><h3>Spell slots</h3>${slotRows}${pactRow}</div>` : '';
 
   // Categories in the player's order (empty ones too, so a new category shows), then Other.
@@ -2405,7 +2450,7 @@ async function trackerEditDialog(key) {
     <div class="row wrap"><label class="grow">Uses <input id="teMax" type="number" min="0" value="${t ? (t.column ? d?.max ?? 0 : +t.max || d?.max || 0) : 1}" ${usesFormula ? 'disabled' : ''}></label>
       <label class="grow">or a formula <input id="teFormula" value="${esc(t?.maxFormula || '')}" placeholder="PROF, CHA, MAX(1, WIS), LVL*5"></label></div>
     ${t?.column ? `<p class="small muted">Follows the ${esc(t.column.name)} column of the ${esc(t.column.cls)} table. Typing a number or formula replaces that.</p>` : ''}
-    <div class="row wrap"><label class="grow">Comes back <select id="teReset">${[['long', 'Long rest'], ['short', 'Short or long rest'], ['short1', 'One on a short rest, all on a long rest'], ['dawn', 'Dawn'], ['', 'Never (by hand)']].map(([k, l]) => `<option value="${k}" ${(t?.reset ?? 'long') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="row wrap"><label class="grow">Comes back <select id="teReset">${[['long', 'Long Rest'], ['short', 'Short or Long Rest'], ['short1', 'One on a Short Rest, all on a Long Rest'], ['dawn', 'Dawn'], ['', 'Never (by hand)']].map(([k, l]) => `<option value="${k}" ${(t?.reset ?? 'long') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="grow">Shown as <select id="teType"><option value="boxes">Boxes</option><option value="pool" ${t?.type === 'pool' ? 'selected' : ''}>A number (pool)</option></select></label></div>
     <div class="row wrap"><label class="grow">Level for formulas <select id="teLvl"><option value="">Character level</option>${D.classes.map((k) => `<option ${t?.levelFrom === k.cls ? 'selected' : ''}>${esc(k.cls)}</option>`).join('')}</select></label>
       <label class="grow">From level <input id="teMin" type="number" min="1" max="20" value="${t?.minLevel || ''}" placeholder="any"></label></div>
@@ -2694,7 +2739,7 @@ function actionCells(r) {
   const uses = !tr ? '' : sharedTk(r)
     ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}${r.vary ? ' · you choose how many' : ''}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · uses ${spendOf(r)}`}</span>`
     : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>`;
-  const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : '', r.ritual ? '<span class="tag r" title="Ritual">R</span>' : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">not in database</span>' : ''].join('');
+  const tags = [r.conc ? '<span class="tag c" title="Concentration">C</span>' : '', r.ritual ? '<span class="tag r" title="Ritual">R</span>' : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
   const btns = [
     r.kind === 'spell' ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
     tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
@@ -2970,11 +3015,11 @@ async function actionAdd() {
   return apply(A.addCustom(CL(), { name: val('aaName'), group: val('aaGroup'), range: val('aaRange'), hit: val('aaHit'), effect: val('aaEff'), notes: val('aaNotes') }));
 }
 /** When something comes back, as one label used everywhere: words, a flat icon and its own colour, with a plain
- *  explanation on hover. Short rest teal (hourglass), Long rest purple (moon), Dawn amber (sun). */
+ *  explanation on hover. Short Rest teal (hourglass), Long Rest purple (moon), Dawn amber (sun). */
 const RESETS = {
-  short: ['sr', 'fa:hourglass-half', 'Short rest', 'Comes back when you finish a Short or Long Rest.'],
-  short1: ['sr', 'fa:hourglass-half', 'Short rest: 1', 'One comes back when you finish a Short Rest; all come back on a Long Rest.'],
-  long: ['lr', 'fa:moon', 'Long rest', 'Comes back only when you finish a Long Rest.'],
+  short: ['sr', 'fa:hourglass-half', 'Short Rest', 'Comes back when you finish a Short or Long Rest.'],
+  short1: ['sr', 'fa:hourglass-half', 'Short Rest: 1', 'One comes back when you finish a Short Rest; all come back on a Long Rest.'],
+  long: ['lr', 'fa:moon', 'Long Rest', 'Comes back only when you finish a Long Rest.'],
   dawn: ['dawn', 'fa:sun', 'Dawn', 'Comes back each day at dawn (for a magic item, often a die roll or a set number).'],
   turn: ['turn', 'fa:rotate', 'Per turn', 'Comes back at the start of each of your turns.'],
 };
@@ -2989,7 +3034,7 @@ const trackerName = (label) => String(label || '').replace(/\s*:\s*charges$/i, '
 const tkName = (t) => (t?.nick || trackerName(t?.label || ''));
 /** The friendly name with its own name after it: Horn (Horn of Silent Alarm). */
 const tkFull = (t) => (t?.nick ? `${t.nick} (${trackerName(t.label)})` : trackerName(t?.label || ''));
-const resetLabel = (r) => ({ short: 'short rest', short1: 'one back on a short rest', long: 'long rest', dawn: 'dawn' }[String(r).toLowerCase()] || String(r));
+const resetLabel = (r) => ({ short: 'Short Rest', short1: 'one back on a Short Rest', long: 'Long Rest', dawn: 'dawn' }[String(r).toLowerCase()] || String(r));
 
 /* ----- stats column ----- */
 /** Resistances, Immunities, Vulnerabilities (each with why), and what they are only when a feature is used. */
@@ -3174,10 +3219,13 @@ function spellsHtml() {
     const eco = A.economyOf('', f['Casting Time']);
     const tags = [
       s.concentration ? '<span class="tag c" title="Concentration">C</span>' : '', s.ritual ? '<span class="tag r" title="Ritual">R</span>' : '',
-      s.free ? `<span class="tag free${s.free.used ? ' used' : ''}" title="Free cast, once per ${s.free.reset === 'short' ? 'short' : 'long'} rest">Free${s.free.used ? ' used' : ''}</span>` : '',
-      s.single ? `<span class="tag free${s.single.used ? ' used' : ''}" title="Once per ${s.single.reset === 'short' ? 'short' : 'long'} rest, no slot">1×${s.single.used ? ' used' : ''}</span>` : '',
-      s.missing ? '<span class="tag miss">not in database</span>' : '',
-      conc && conc.spell === s.name ? '<span class="tag c">concentrating</span>' : '',
+      s.free ? `<span class="tag free${s.free.used ? ' used' : ''}" title="Free cast, once per ${s.free.reset === 'short' ? 'Short' : 'Long'} Rest">Free${s.free.used ? ' · Used' : ''}</span>` : '',
+      s.single ? `<span class="tag free${s.single.used ? ' used' : ''}" title="Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest, no slot">1×${s.single.used ? ' · Used' : ''}</span>` : '',
+      s.cost ? (() => { const tr = P.costTracker(D, s.cost); return `<span class="tag pts${tr && tr.left < s.cost.n ? ' used' : ''}" title="Casting it spends ${s.cost.n} ${esc(s.cost.label)}${tr ? ` (${tr.left}/${tr.max} left)` : ': no tracker for it yet'}, not a spell slot">${s.cost.n} ${esc(tr ? tkName(tr) : s.cost.label)}</span>`; })() : '',
+      s.grant === 'atWill' && s.level > 0 ? `<span class="tag free" title="${esc(s.from || 'A feature')} casts it without a spell slot">No slot</span>` : '',
+      s.grant === 'ritual' ? `<span class="tag r" title="${esc(s.from || 'A feature')}: only as a Ritual">Ritual only</span>` : '',
+      s.missing ? '<span class="tag miss">Not in database</span>' : '',
+      conc && conc.spell === s.name ? '<span class="tag c">Concentrating</span>' : '',
     ].join('');
     const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     const fieldList = ['Casting Time', 'Range', 'Components', 'Duration', 'School'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
@@ -3189,7 +3237,7 @@ function spellsHtml() {
       <span class="rng">${esc(range || '—')}${areaHtml(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
       <div class="body"><dl class="fields">${fieldList}</dl>${paras(e.text)}${f['At Higher Levels'] ? `<p><b>Using a higher-level slot.</b> ${esc(f['At Higher Levels'])}</p>` : ''}${s.notes ? `<p class="muted">${esc(s.notes)}</p>` : ''}
-      ${fromItem ? `<p class="small muted">Cast from ${esc(s.from || 'its item')}${s.single ? `, once per ${s.single.reset === 'short' ? 'short' : 'long'} rest` : ''}: not with spell slots.</p>` : ''}
+      ${fromItem ? `<p class="small muted">Cast from ${esc(s.from || 'its item')}${s.single ? `, once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest` : ''}: not with spell slots.</p>` : ''}
       <div class="row"><button class="primary" data-act="cast" data-i="${s.index}" ${out ? 'disabled' : ''}>Cast</button>${s.always ? '<span class="muted small">Always prepared</span>' : s.level > 0 ? `<button data-act="prep" data-i="${s.index}">${s.prepared ? 'Unprepare' : 'Prepare'}</button>` : ''}<button class="danger" data-act="spRemove" data-i="${s.index}">Remove</button></div></div></details>`;
   };
   // Drag a heading's right edge to size its column (double-click: back to normal); ⊞ Cols shows or hides them.
@@ -3643,6 +3691,7 @@ async function onClick(ev) {
     case 'resolveAll': return resolveAll();
     case 'topQClear': { ev?.preventDefault?.(); const q = $('#topQ'); if (q) { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); q.focus(); } el.hidden = true; return; }
     case 'libGet': return checkSharedLibrary({ ask: true });
+    case 'classCheck': return classCheckReport(!!el.dataset.last);
     case 'editAbilities': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null);
     case 'lock': return toggleLock();
     case 'damage': { const n = amount(); if (!(n > 0)) return; const type = $('#hpAmtT')?.value || ''; if (!type) return takeDamage(n);
@@ -4047,7 +4096,7 @@ async function onChange(ev) {
 async function setQuickAdjust(k, v) {
   if (k === 'temp') return apply(P.setTempHp(CL(), Math.max(0, v), { replace: true }));
   if (k === 'hpMax') {
-    // A new change lasts until a long rest unless chosen otherwise (Set HP exactly); an existing one keeps its setting.
+    // A new change lasts until a Long Rest unless chosen otherwise (Set HP exactly); an existing one keeps its setting.
     const a = CL().adjust || {};
     return apply(P.setMaxHpAdjust(CL(), v, a.hpMax ? (a.hpMaxReset || 'never') : 'long'));
   }
@@ -4102,7 +4151,7 @@ async function spellEditDialog(i) {
   const v = await ask(`Edit: ${s.name}`, `
     ${s.always ? '<p class="small muted">Always prepared (from a feature): it doesn’t count against your prepared spells.</p>' : s.level > 0 ? `<label class="row"><input type="checkbox" id="seP" ${raw.prepared ? 'checked' : ''}> Prepared</label>` : ''}
     <label>Counts as a spell of <select id="seFrom"><option value="">${esc(raw.from || '(nothing)')}</option>${classes.filter((k) => k !== raw.from).map((k) => `<option>${esc(k)}</option>`).join('')}</select></label>
-    <label>How it’s cast <select id="seUse"><option value="">With spell slots${s.level === 0 ? ' (cantrip: at will)' : ''}</option><option value="long" ${raw.single?.reset === 'long' ? 'selected' : ''}>Once per long rest, no slot</option><option value="short" ${raw.single?.reset === 'short' ? 'selected' : ''}>Once per short or long rest, no slot</option></select></label>
+    <label>How it’s cast <select id="seUse"><option value="">With spell slots${s.level === 0 ? ' (cantrip: at will)' : ''}</option><option value="long" ${raw.single?.reset === 'long' ? 'selected' : ''}>Once per Long Rest, no slot</option><option value="short" ${raw.single?.reset === 'short' ? 'selected' : ''}>Once per short or Long Rest, no slot</option></select></label>
     <p class="small muted">Notes go in the My notes box on the spell’s page.</p>`,
   [{ label: 'Remove spell', value: 'del', kind: 'danger' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }]);
   if (v === 'del') { if (await ask('Remove spell', `<p>Remove <b>${esc(s.name)}</b> from ${esc(c.name)}'s spells?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) { state.side = null; await apply(editSpells((list) => list.splice(i, 1)), { snapshot: `Before removing ${s.name}` }); } return; }
@@ -4146,29 +4195,32 @@ async function castDialog(i) {
   // The same spell twice on the sheet (e.g. from your class and your species): its free cast is used first, whichever copy you tapped.
   const all = characterSpells(CL(), LB());
   const sib = !s.free ? all.find((x) => x.index !== i && x.level > 0 && fold(x.name) === fold(s.name) && x.free && !x.free.used) : null;
-  if (sib) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast (from ${esc(sib.from || 'its source')}) · no slot · once per ${sib.free.reset === 'short' ? 'short' : 'long'} rest</span>`, left: '1/1 left', value: { free: true, index: sib.index } });
+  if (sib) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast (from ${esc(sib.from || 'its source')}) · No slot · Once per ${sib.free.reset === 'short' ? 'Short' : 'Long'} Rest</span>`, left: '1/1 left', value: { free: true, index: sib.index } });
   const freeFirst = (s.free && !s.free.used) || !!sib;
   const slots = castsWithSlots(CL(), D, s);
   // What it does at each slot level (upcast dice added), from the same effects the Actions and Spells lists show.
   const baseFx = (() => { try { return ((state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((r) => r.spellIndex === i) || {}).effects || []; } catch { return []; } })();
   const fxAt = (lv) => { const fx = A.upcastEffects(s.entry, baseFx, s.level, lv).filter((x) => x.dice); return fx.length ? `<span class="sc-fx${fx.some((x) => x.upcast) ? ' up' : ''}">${fx.map((x) => `${esc(x.dice)} ${x.type === 'heal' ? 'heal' : esc(x.type === 'damage' ? '' : x.type)}`).join(' + ')}</span>` : ''; };
   // A spell your feature casts with its points (Psionic Prowess: 2 Focus Points): that row first.
-  if (s.cost && s.level > 0) { const tr = P.costTracker(D, s.cost); rows.unshift({ level: s.level, free: true, tag: `${s.cost.n} ${tr ? tkName(tr).replace(/\s*points?$/i, '') : ''}`.trim() || 'Pts', note: `<span class="sc-note">Spend ${s.cost.n} ${esc(s.cost.label)} · no slot</span>`, left: tr ? `${tr.left}/${tr.max} left` : 'no tracker', value: { cost: true }, disabled: !tr || tr.left < s.cost.n }); }
+  if (s.cost && s.level > 0) { const tr = P.costTracker(D, s.cost); rows.unshift({ level: s.level, free: true, tag: `${s.cost.n} ${tr ? tkName(tr).replace(/\s*points?$/i, '') : ''}`.trim() || 'Pts', note: `<span class="sc-note">Spend ${s.cost.n} ${esc(s.cost.label)} · No slot</span>`, left: tr ? `${tr.left}/${tr.max} left` : 'no tracker', value: { cost: true }, disabled: !tr || tr.left < s.cost.n }); }
+  // A feature casts it with no slot (Zone of Truth for Oath of Zeal), or only as a ritual (Banneret's Comprehend Languages).
+  if (s.grant === 'atWill' && s.level > 0) rows.unshift({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">No slot · from ${esc(s.from || 'a feature')}</span>`, left: '', value: { atWill: true } });
+  if (s.grant === 'ritual') rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: `<span class="sc-note">Only as a ritual (${esc(s.from || 'a feature')}) · No slot · Takes 10 minutes longer</span>`, left: '', value: { ritual: true } });
   // A free cast comes first, picked out: it costs nothing.
-  if (s.free) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast · no slot · once per ${s.free.reset === 'short' ? 'short' : 'long'} rest${s.free.used ? ' (used)' : ''}</span>`, left: s.free.used ? '0/1 left' : '1/1 left', value: { free: true }, disabled: s.free.used });
-  if (s.single) rows.push({ level: s.level, free: true, tag: '1×', note: `<span class="sc-note">Free cast · no slot · once per ${s.single.reset === 'short' ? 'short' : 'long'} rest</span>`, left: s.single.used ? 'used' : '1/1 left', value: { single: true }, disabled: s.single.used });
+  if (s.free) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast · No slot · Once per ${s.free.reset === 'short' ? 'Short' : 'Long'} Rest${s.free.used ? ' (used)' : ''}</span>`, left: s.free.used ? '0/1 left' : '1/1 left', value: { free: true }, disabled: s.free.used });
+  if (s.single) rows.push({ level: s.level, free: true, tag: '1×', note: `<span class="sc-note">Free cast · No slot · Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest</span>`, left: s.single.used ? 'used' : '1/1 left', value: { single: true }, disabled: s.single.used });
   if (slots) D.slots.forEach((max, k) => {
     const lv = k + 1, n = left.regular[k];
     if (lv < s.level || !max) return;
     rows.push({ level: lv, tag: ordinal(lv), note: freeFirst ? '<span class="sc-note">Use the free cast first</span>' : lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? 's' : ''})</span></span>`, fx: fxAt(lv), left: `${n}/${max} left`, value: { slot: lv }, disabled: freeFirst || !n });
   });
   if (slots && left.pact && left.pact.level >= s.level) rows.push({ level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ''}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: freeFirst || !left.pact.left });
-  if (canRitual(CL(), D, s) && !s.single) rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: '<span class="sc-note">No slot · takes 10 minutes longer</span>', left: '', value: { ritual: true } });
+  if (canRitual(CL(), D, s) && !s.single && s.grant !== 'ritual') rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: '<span class="sc-note">No slot · Takes 10 minutes longer</span>', left: '', value: { ritual: true } });
   if (!rows.length || rows.every((o) => o.disabled)) {
-    if (s.single?.used || s.free?.used) { toast(`${esc(s.name)}: already used. It comes back on a ${s.single?.reset === 'short' || s.free?.reset === 'short' ? 'short' : 'long'} rest.`, 'warn', 4000, true); return; }
+    if (s.single?.used || s.free?.used) { toast(`${esc(s.name)}: already used. It comes back on a ${s.single?.reset === 'short' || s.free?.reset === 'short' ? 'Short' : 'Long'} Rest.`, 'warn', 4000, true); return; }
   }
   const conc = CL().play?.concentration;
-  let warn = s.concentration && conc && conc.spell !== s.name ? `<div class="sc-warn">Casting this ends concentration on <b>${esc(conc.spell)}</b>.</div>` : '';
+  let warn = s.concentration && conc && conc.spell !== s.name ? `<div class="sc-warn">Casting this ends Concentration on <b>${esc(conc.spell)}</b>.</div>` : '';
   // Cast from an item: its charges (Trackers), never a spell slot.
   if (!slots && !rows.length && s.level > 0 && !s.cost) {
     const it = (CL().inventory || []).find((x) => fold(x.name) === fold(s.from || ''));
@@ -4205,7 +4257,7 @@ async function hpAdjustDialog() {
     <div class="row wrap"><label>Max HP change ± <input id="aMax" type="number" inputmode="numeric" value="${+(c.adjust?.hpMax) || 0}" style="width:90px"></label>
       <label>Ends <select id="aMaxR">${P.HP_MAX_RESETS.map(([k, l]) => `<option value="${k}" ${(c.adjust?.hpMax ? (c.adjust.hpMaxReset || 'never') : 'long') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
     <p class="small muted" id="aMaxNow"></p>
-    <p class="small muted">For this fight (cleared by a long rest or End battle):</p>
+    <p class="small muted">For this fight (cleared by a Long Rest or End battle):</p>
     <div class="row"><label>AC <input id="aAc" type="number" value="${t.ac || 0}" style="width:80px"></label><label>Speed <input id="aSpd" type="number" value="${t.speed || 0}" style="width:80px"></label><label>Save DC <input id="aDc" type="number" value="${t.saveDc || 0}" style="width:80px"></label></div>
     `,
   [{ label: 'Cancel', value: null }, { label: 'Save', value: true, kind: 'primary' }], {
@@ -4228,21 +4280,21 @@ async function hpAdjustDialog() {
   await apply({ character: r, events: [] });
 }
 
-/** What a short rest would bring back, worked out on a copy before you take it. */
+/** What a Short Rest would bring back, worked out on a copy before you take it. */
 const srPreview = () => { try { const ch = (P.shortRest(CL(), LB(), { endConcentration: false }).events.find((e) => e.type === 'rest') || {}).changes || []; return `<p class="small"><b>Comes back:</b> ${ch.length ? ch.map(esc).join(' · ') : '<span class="muted">nothing (no short-rest uses spent)</span>'}</p>`; } catch { return ''; } };
-/** What a Long rest would bring back, worked out by the rest itself on a copy (nothing is changed). */
+/** What a Long Rest would bring back, worked out by the rest itself on a copy (nothing is changed). */
 const lrPreview = () => { try { const ev = P.longRest(CL(), LB(), { endConcentration: false }).events[0] || {}; if (ev.type === 'blocked') return `<p class="small warn-t"><b>No benefit:</b> ${esc(ev.reason)}.</p>`; const ch = (ev.changes || []); return `<div class="rest-pv lr">${ico('fa:moon')}<div><b>Comes back:</b> ${ch.length ? ch.map((x) => esc(x.replace(/:\s*charges back to/i, ' back to'))).join(' · ') : '<span class="muted">nothing: you are already rested</span>'}</div></div>`; } catch { return ''; } };
 const restRemHtml = (kind) => { const rs = RM.remindersAt(CL(), LB(), kind); return rs.length ? `<div class="rem-rest"><b>🔔 Reminders</b><ul>${rs.map((r) => `<li>${r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</li>`).join('')}</ul></div>` : ''; };
 const restNotesField = (kind) => `<details class="qs-fold"${(CL().restNotes || {})[kind] ? ' open' : ''}><summary><span class="grow">${kind === 'short' ? 'Short' : 'Long'} rest notes</span></summary><textarea data-act="notes" data-field="${kind}" rows="3" aria-label="${kind === 'short' ? 'Short' : 'Long'} rest notes" placeholder="Reminders shown when you finish this rest">${esc((CL().restNotes || {})[kind] || '')}</textarea></details>`;
 async function shortRestDialog() {
-  await Store.snapshot(CL(), 'Before short rest');
+  await Store.snapshot(CL(), 'Before Short Rest');
   const body = () => {
     const hd = P.hitDiceLeft(CL(), derive(CL(), LB())), dd = derive(CL(), LB());
-    return `<p>HP <b>${P.currentHp(CL(), dd)}</b> / ${dd.hpMax}. Spend hit dice to heal (roll + CON ${sign(dd.mods.CON)} each).</p>
+    return `<p>HP <b>${P.currentHp(CL(), dd)}</b> / ${dd.hpMax}. Spend Hit Dice to heal (roll + CON ${sign(dd.mods.CON)} each).</p>
       <div class="choice">${Object.entries(hd).map(([die, h]) => `<button type="button" data-hd="${die}" ${h.left ? '' : 'disabled'}><span>Roll a d${die}</span><span class="muted">${h.left} of ${h.total} left</span></button>`).join('')}</div>
       ${CL().play?.concentration ? `<label class="row"><input type="checkbox" id="srConc"> Stop concentrating on ${esc(CL().play.concentration.spell)}</label>` : ''}${srPreview()}${restRemHtml('short')}${restNotesField('short')}`;
   };
-  const v = await ask('Short rest', body(), [{ label: 'Cancel', value: false }, { label: 'Finish short rest', value: true, kind: 'primary' }], {
+  const v = await ask('Short Rest', body(), [{ label: 'Cancel', value: false }, { label: 'Finish Short Rest', value: true, kind: 'primary' }], {
     onBody: async (ev) => {
       const b = ev.target.closest('[data-hd]');
       if (!b) return;
@@ -4266,7 +4318,7 @@ async function setLand(t) {
   await apply({ character: next, events: [] });
   toast(`Circle Spells: ${cap1(t)} land`);
 }
-/** Maximums an update changed, waiting for this long rest. */
+/** Maximums an update changed, waiting for this Long Rest. */
 function heldRestHtml() {
   const h = CL().play?.held; if (!h) return '';
   const out = [];
@@ -4281,13 +4333,13 @@ function heldRestHtml() {
 async function longRestDialog() {
   const conc = CL().play?.concentration;
   const land = needsLand(CL(), LB()) ? `<label>Circle of the Land: land for today's Circle Spells <select id="lrLand">${LAND_TYPES.map((t) => `<option value="${t}" ${CL().play?.landType === t ? 'selected' : ''}>${cap1(t)}</option>`).join('')}</select></label>` : '';
-  const v = await ask('Long rest', `<p class="small muted">${ico('fa:moon')} A Long Rest restores everything: HP, every spell slot, every hit die, and anything that comes back on a Short <i>or</i> Long rest; it also removes one level of Exhaustion.</p>${lrPreview()}${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ''}${land}${heldRestHtml()}${restRemHtml('long')}${restNotesField('long')}`,
-    [{ label: 'Cancel', value: false }, { label: 'Take long rest', value: true, kind: 'primary' }]);
+  const v = await ask('Long Rest', `<p class="small muted">${ico('fa:moon')} A Long Rest restores everything: HP, every spell slot, every hit die, and anything that comes back on a Short <i>or</i> Long Rest; it also removes one level of Exhaustion.</p>${lrPreview()}${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ''}${land}${heldRestHtml()}${restRemHtml('long')}${restNotesField('long')}`,
+    [{ label: 'Cancel', value: false }, { label: 'Take Long Rest', value: true, kind: 'primary' }]);
   if (!v) return;
   const endConc = conc ? !!$('#lrConc')?.checked : true;
   const landPick = $('#lrLand')?.value;
   const res = P.longRest(CL(), LB(), { endConcentration: endConc });
-  await apply(res, { snapshot: 'Before long rest' });
+  await apply(res, { snapshot: 'Before Long Rest' });
   const rr = res.events.find((e) => e.type === 'regainRoll');
   if (rr) await dawnRollDialog(rr.rolls);
   setTimeout(() => backupReminder('rest'), 600);
@@ -4369,7 +4421,7 @@ async function addOtherSpellDialog(opts = {}) {
     src = src.sort((a, b) => P.spellLevel(a) - P.spellLevel(b) || bookSort(a, b)).slice(0, 120);
     return src.map((e) => `<div class="opt-row${!have.has(fold(e.name)) && !allowed(e) ? ' offbook' : ''}"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? 'disabled' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''}>${have.has(fold(e.name)) ? 'Have' : 'Add'}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`).join('') || '<p class="muted">No matches.</p>';
   };
-  const fromSel = `<label>Where it comes from <input id="asFrom" placeholder="e.g. Fey Touched, Wand of Web, DM gift"></label><label class="row small"><input type="checkbox" id="asOnce"> Once per long rest only (an item's or feat's single use, not with spell slots)</label>`;
+  const fromSel = `<label>Where it comes from <input id="asFrom" placeholder="e.g. Fey Touched, Wand of Web, DM gift"></label><label class="row small"><input type="checkbox" id="asOnce"> Once per Long Rest only (an item's or feat's single use, not with spell slots)</label>`;
   await ask(opts.title || 'Add spell', `${opts.intro || ''}${fromSel}<input id="asQ" type="search" placeholder="Search spells" aria-label="Search spells">
     <label class="row small"><input type="checkbox" id="asAll" checked> Show every spell, not just ${esc(lists.join(' / ') || 'class')} spells up to level ${maxLvl}</label>
     <div id="asBar" class="sf-bar">${finderBarHtml([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], sel)}</div>
@@ -4483,6 +4535,7 @@ async function openMenu(startAt = null) {
     ] },
     { k: 'books', icon: 'fa:book', name: 'Books and rules', items: [
       it('sources', 'fa:book-bookmark', 'Books this character can use', C?.allowedSources ? `${C.allowedSources.length} chosen${(C.sourcesLock || C.sourcesLocked) ? ', locked' : ''}` : 'All books', { dis: !(C && state.lib) }),
+      it('classCheck', 'fa:list-check', 'Check classes and subclasses', 'What the sheet reads from each one, and anything it missed', { dis: !state.lib }),
       it('bookTags', 'fa:tags', 'Books and their tags', `PHB, DMG… what each tag means${dm ? '; set friendly tags' : ''}`, { dis: !state.lib }),
     ] },
     { k: 'look', icon: 'fa:palette', name: 'Layout and look', items: [
@@ -4734,7 +4787,7 @@ async function sourcesDialog({ fresh = false } = {}) {
   const kindName = { class: 'classes', subclass: 'subclasses', species: 'species', background: 'backgrounds', feat: 'feats', spell: 'spells', item: 'items' };
   const v = await ask('Books this character can use', `${locked ? '<div class="banner">Locked by your DM. Ask them if you want another book.</div>' : `<p class="small muted">Only these books are offered when you level up, pick feats, spells and items, or build. ${state.dm ? 'Lock the list so the player can’t change it.' : ''}</p>`}
     ${locked ? '' : '<div class="row"><button type="button" data-src="all">Select all</button><button type="button" data-src="none">Deselect all</button><button type="button" data-src="phb">Player’s Handbook only</button></div>'}
-    <div class="choice" id="srcList">${books.map(([k, x]) => `<label class="row"><input type="checkbox" data-book="${esc(k)}" ${on.has(fold(k)) ? 'checked' : ''} ${locked ? 'disabled' : ''}> <span class="grow">${esc(k)}${used.has(fold(k)) ? ' <span class="tag">in use</span>' : ''}<span class="small muted" style="display:block">${x.n} · ${[...x.kinds].map((t) => kindName[t]).join(', ')}</span></span></label>`).join('')}</div>
+    <div class="choice" id="srcList">${books.map(([k, x]) => `<label class="row"><input type="checkbox" data-book="${esc(k)}" ${on.has(fold(k)) ? 'checked' : ''} ${locked ? 'disabled' : ''}> <span class="grow">${esc(k)}${used.has(fold(k)) ? ' <span class="tag">In use</span>' : ''}<span class="small muted" style="display:block">${x.n} · ${[...x.kinds].map((t) => kindName[t]).join(', ')}</span></span></label>`).join('')}</div>
     ${locked ? '' : dmLock ? `<div class="src-lock"><label class="row"><input type="checkbox" id="srcDmLock" ${!c.sourcesLock || c.sourcesLock.hash === dmLock.hash ? (c.sourcesLock || state.dm ? 'checked' : '') : ''}> 🔒 Lock with your books password <span class="small muted">(the player then can’t change this list)</span></label></div>` : `<div class="src-lock"><label>🔒 Lock with a password <span class="small muted">(${c.sourcesLock ? 'locked now: type a new one to change it' : 'for the DM: the player then can’t change this list'})</span><input id="srcPw2" type="password" autocomplete="new-password" placeholder="${c.sourcesLock ? 'Leave empty to keep the same password' : 'No lock'}"></label>${c.sourcesLock ? '<label class="row small"><input type="checkbox" id="srcUnlock"> Remove the lock</label>' : ''}</div>`}`,
   locked ? [{ label: 'Close', value: null }] : [{ label: fresh ? 'Skip' : 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
     onBody: (ev) => {
@@ -5088,10 +5141,10 @@ async function levelUpDialog(opts = {}) {
       <div class="choice"><label class="row"><input type="radio" name="hpm" value="avg" ${rolled === null ? 'checked' : ''}> Average: ${avg} ${sign(con)} = <b>${Math.max(1, avg + con)}</b></label>
       <label class="row"><input type="radio" name="hpm" value="roll" ${rolled !== null ? 'checked' : ''}> Roll: ${rolled === null ? `<button type="button" data-roll>Roll d${die}</button>` : `rolled <b>${rolled}</b> ${sign(con)} = <b>${Math.max(1, rolled + con)}</b>`}</label></div>
       <p class="small muted">Feats and traits that add HP per level (Tough, Dwarven Toughness) are added for you.</p>`
-      : `<p>${c.levels.length ? `${n} levels of ${esc(cls)}` : `Levels 2 to ${n} of ${esc(cls)} (level 1 is the full d${die})`}: hit points for each.</p>
+      : `<p>${c.levels.length ? `${n} levels of ${esc(cls)}` : `Levels 2 to ${n} of ${esc(cls)} (level 1 is the full d${die})`}: Hit Points for each.</p>
       <div class="choice"><label class="row"><input type="radio" name="hpm" value="avg" checked> Average each level: ${avg} ${sign(con)} = <b>${Math.max(1, avg + con)}</b></label>
       <label class="row"><input type="radio" name="hpm" value="roll"> Roll a d${die} for each level (rolled for you, shown afterwards)</label></div>`;
-    const v = await ask(`${cls}: hit points`, body(), [{ label: 'Cancel', value: null }, { label: n > 1 ? `Take ${n} levels` : 'Take the level', value: 'go', kind: 'primary' }], {
+    const v = await ask(`${cls}: Hit Points`, body(), [{ label: 'Cancel', value: null }, { label: n > 1 ? `Take ${n} levels` : 'Take the level', value: 'go', kind: 'primary' }], {
       onBody: (ev) => { if (ev.target.closest('[data-roll]')) { rolled = rollDie(die); $('#dlgBody').innerHTML = body(); } },
     });
     if (v !== 'go') return;
@@ -5311,7 +5364,7 @@ async function chooseFeatDialog(p, about, later) {
   const haveHtml = (e) => { const m = mineOf(e); if (!m.length) return ''; const sp = characterSpells(c, lib);
     return `<div class="banner">You have ${m.map((f) => { const ls = featSpellList({ from: f.name }); const names = sp.filter((s) => L.featKey(s.from) === L.featKey(f.name) && (!ls || !featSpellList(s) || featSpellList(s) === ls)).map((s) => s.name);
       return `<b>${esc(f.name)}</b>${ls ? ` (${esc(ls)} list)` : ''}${names.length ? `: ${esc(names.join(', '))}` : ''}`; }).join('; ')}.${L.featRepeatable(e) ? ' You can take it again: choose a different list.' : ''}</div>`; };
-  const featRow = ({ e, qual }) => `<details class="opt ${qual.ok ? '' : 'no'}"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span>${allowed(e) ? '' : ' <span class="pill sm warn-text">not on your books</span>'}${mineOf(e).length ? ' <span class="pill sm">taken</span>' : ''}</span><span class="small ${qual.ok ? 'muted' : 'warn-text'}">${qual.ok ? (qual.unchecked.length ? 'check: ' + esc(qual.unchecked.join(', ')) : '') : 'needs ' + esc(qual.reasons.join(', '))}</span></summary>
+  const featRow = ({ e, qual }) => `<details class="opt ${qual.ok ? '' : 'no'}"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span>${allowed(e) ? '' : ' <span class="pill sm warn-text">Not on your books</span>'}${mineOf(e).length ? ' <span class="pill sm">Taken</span>' : ''}</span><span class="small ${qual.ok ? 'muted' : 'warn-text'}">${qual.ok ? (qual.unchecked.length ? 'check: ' + esc(qual.unchecked.join(', ')) : '') : 'needs ' + esc(qual.reasons.join(', '))}</span></summary>
       ${haveHtml(e)}${e.fields?.Prerequisite ? `<p class="small muted">Prerequisite: ${esc(e.fields.Prerequisite)}</p>` : ''}<div class="txt rt">${renderDesc(featText(e))}</div>
       <button type="button" class="primary" data-feat="${esc(e.id)}" ${qual.ok || showAll ? '' : 'disabled'}>Take ${esc(e.name)}</button></details>`;
   // Grouped by category, each A to Z: the suggested feat (Ability Score Improvement) first, then the categories this
@@ -6082,7 +6135,7 @@ function compTextHtml(id, item, text) {
 
 function compHpHtml(v) {
   if (v.comp.kind === 'form') {
-    // In a Wild Shape form you're still on your own hit points: damage, healing and temp HP go to you.
+    // In a Wild Shape form you're still on your own Hit Points: damage, healing and temp HP go to you.
     if (state.char.play?.form !== v.comp.id) return '';
     const id = esc(v.comp.id);
     return `<div class="comp-hp"><div class="hp-ctl"><input type="number" inputmode="numeric" min="0" placeholder="Amount" data-camt="${id}" aria-label="Amount">
@@ -6144,14 +6197,14 @@ function companionCardHtml(v, { play = false } = {}) {
   const num = (k, val, lab, w = 46) => `<input type="number" inputmode="numeric" class="cq-in num" data-cset="${k}" data-id="${id}" value="${val ?? ''}" aria-label="${lab} of ${esc(v.name)}" style="width:${w}px">`;
   const hpCell = comp.kind === 'form'
     ? `<span class="cq"><span class="l">HP (yours)</span><span class="v num">${P.currentHp(state.char, D)}<span class="muted">/${D.hpMax}</span>${+state.char.play?.temp ? ` <span class="temp">+${+state.char.play.temp}</span>` : ''}</span></span>`
-    : v.hpMax != null ? `<span class="cq"><span class="l">HP</span><span class="v num">${num('hp', v.hp, 'Hit points')}<span class="muted">/</span>${num('hpMax', v.hpMax, 'Hit point maximum')}${v.hpMaxSet ? `<button class="cq-reset" data-act="cReset" data-k="hpMax" data-id="${id}" title="Back to the stat block's HP${v.hpMaxBlock != null ? ` (${v.hpMaxBlock})` : ''}" aria-label="Reset HP maximum">↺</button>` : ''}</span></span><span class="cq"><span class="l">Temp</span><span class="v">${num('temp', v.temp || 0, 'Temporary hit points', 40)}</span></span>`
+    : v.hpMax != null ? `<span class="cq"><span class="l">HP</span><span class="v num">${num('hp', v.hp, 'Hit points')}<span class="muted">/</span>${num('hpMax', v.hpMax, 'Hit point maximum')}${v.hpMaxSet ? `<button class="cq-reset" data-act="cReset" data-k="hpMax" data-id="${id}" title="Back to the stat block's HP${v.hpMaxBlock != null ? ` (${v.hpMaxBlock})` : ''}" aria-label="Reset HP maximum">↺</button>` : ''}</span></span><span class="cq"><span class="l">Temp</span><span class="v">${num('temp', v.temp || 0, 'Temporary Hit Points', 40)}</span></span>`
     : `<span class="cq"><span class="l">HP</span><span class="v num">${esc(b.hp || '–')}</span></span>`;
   const quick = `<div class="comp-quick"><span class="cq"><span class="l">AC</span><span class="v">${num('ac', b.acValue ?? b.ac ?? '', 'Armor Class', 44)}${v.acSet ? `<button class="cq-reset" data-act="cReset" data-k="ac" data-id="${id}" title="Back to the stat block's AC${v.acBlock != null ? ` (${v.acBlock})` : ''}" aria-label="Reset AC">↺</button>` : ''}</span></span>${hpCell}<span class="cq wide"><span class="l">Speed</span><span class="v">${esc(b.speed || '–')}</span></span></div>`;
   const order = play ? '' : `<span class="comp-ord"><span class="drag" data-drag title="Drag to reorder" aria-hidden="true">⠿</span><button class="icon sm" data-act="cMove" data-id="${id}" data-d="-1" aria-label="Move ${esc(v.name)} up">▲</button><button class="icon sm" data-act="cMove" data-id="${id}" data-d="1" aria-label="Move ${esc(v.name)} down">▼</button></span>`;
   const head = `<h3>${order}<span class="grow"><span>${esc(v.name)}</span><span class="sub">${esc(sub)}</span></span>${top}</h3>${quick}`;
   const fk = `comp:${comp.id}${play ? ':play' : ''}`, open = state.folds?.[fk] ?? (play ? inForm : false);
   const body = compBlockHtml(v);
-  const tools = `<div class="row wrap" style="margin-top:8px"><button data-act="cEdit" data-id="${id}">Edit</button><button data-act="cText" data-id="${id}" title="Change the stat block's wording, on this device only">Edit text${v.edited ? ' <span class="pill sm">changed</span>' : ''}</button><button data-act="cLink" data-id="${id}">Change stat block…</button><button class="danger" data-act="cRemove" data-id="${id}">Remove</button></div>`;
+  const tools = `<div class="row wrap" style="margin-top:8px"><button data-act="cEdit" data-id="${id}">Edit</button><button data-act="cText" data-id="${id}" title="Change the stat block's wording, on this device only">Edit text${v.edited ? ' <span class="pill sm">Changed</span>' : ''}</button><button data-act="cLink" data-id="${id}">Change stat block…</button><button class="danger" data-act="cRemove" data-id="${id}">Remove</button></div>`;
   const notes = comp.notes ? `<p class="small">${esc(comp.notes)}</p>` : '';
   const more = `<details class="comp-more" data-fold="${esc(fk)}"${open ? ' open' : ''}><summary>Stat block</summary>${body}</details>`;
   if (play) return `<div class="card comp ${inForm ? 'form-on' : ''}">${head}${compChoicesHtml(v)}${compHpHtml(v)}${more}</div>`;
@@ -7234,7 +7287,7 @@ async function confirmDialog(p, about, later) {
     : 'If it changes your numbers, note it on the feature or add a mode.';
   const key = RU.flagKey(p), had = state.rulings?.flags?.[key] || null;
   // DM mode: decide once for every player. It goes out with the library when it's published.
-  const dm = state.dm ? `<details class="dm-rule"${had ? ' open' : ''}><summary><b>DM: decide this for every player</b>${had ? ' <span class="pill sm">decided</span>' : ''}</summary>
+  const dm = state.dm ? `<details class="dm-rule"${had ? ' open' : ''}><summary><b>DM: decide this for every player</b>${had ? ' <span class="pill sm">Decided</span>' : ''}</summary>
     <label>It is <select id="ruAs">${RU.RULING_KINDS.map(([k, l]) => `<option value="${k}" ${(had?.as || 'note') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     <div class="row wrap" id="ruQ"><label>How many <input id="ruN" type="number" min="1" max="6" value="${esc(had?.count || 1)}" style="width:64px"></label>
       <label class="grow" data-ru="skills expertise">From (empty: any) <input id="ruFrom" value="${esc((had?.from || []).join(', '))}" placeholder="e.g. Arcana, History"></label>
@@ -7771,6 +7824,37 @@ window.__sheet = { state, derive: () => D, render: () => render() };   // for ch
     if (go) { p.style.transform = w === 'down' ? 'translateY(100%)' : 'translateX(100%)'; setTimeout(() => { p.style.transform = ''; p.style.transition = ''; p.querySelector('[data-act="sideClose"]')?.click(); }, 170); }
     else { p.style.transform = ''; setTimeout(() => { p.style.transition = ''; }, 200); }
   });
+})();
+
+/* ----- the battle box, open: swipe it down (from its top) or tap away from it to minimise it, as the side panel closes. ----- */
+(() => {
+  const openDock = () => { const d = $('#battleDock'); return d && !d.classList.contains('min') && !d.classList.contains('tiny') && !document.body.classList.contains('dock-full') ? d : null; };
+  let y0 = null, dy = 0, dk = null, way = null;
+  document.addEventListener('touchstart', (e) => {
+    dk = e.touches.length === 1 && e.target.closest?.('#battleDock') ? openDock() : null;
+    if (!dk || e.target.closest('[data-dockgrip], input, textarea, select, [contenteditable="true"]') || dk.scrollTop > 0) { dk = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; way = null;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!dk || y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (!way && Math.abs(dy) > 8) way = dy > 0 ? 'down' : 'no';
+    if (way !== 'down') return;
+    e.preventDefault();
+    dk.style.transition = 'none'; dk.style.translate = `0 ${Math.max(0, dy)}px`;
+  }, { passive: false });
+  document.addEventListener('touchend', () => {
+    if (!dk || y0 == null) return;
+    const d = dk, go = way === 'down' && dy > 70; dk = null; y0 = null; way = null;
+    d.style.transition = 'translate .16s ease'; d.style.translate = '';
+    setTimeout(() => { d.style.transition = ''; if (go) { lsSet('dockMin', true); renderDock(); } }, go ? 0 : 180);
+  });
+  // A tap anywhere else: minimised (and the tap still does what it does). Not dialogs, toasts, Undo or menus over it.
+  document.addEventListener('pointerdown', (e) => {
+    const d = openDock(); if (!d || !e.isPrimary) return;
+    if (e.target.closest('#battleDock, dialog, .toast, #toasts, #undoBtn, #barDrop, .ctx-menu, .dk-pop, header, #vitals')) return;   // the name row and numbers bar (HP, rests) are used mid-battle
+    lsSet('dockMin', true); renderDock();
+  }, true);
 })();
 
 /* The screen's size in the page's own (zoomed) pixels, for dialogs and pop-ups: Safari's zoom doesn't scale vw/vh,

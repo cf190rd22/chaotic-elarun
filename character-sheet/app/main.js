@@ -604,14 +604,15 @@ function masteryWhy(m) {
   }
   return why.size ? `Use from: ${[...why].join(', ')}` : 'None of your weapons uses it at the moment.';
 }
-function oaHtml(t, pinOf, pinName) {
+function oaHtml(t, pinOf, pinHtml) {
   const c = CL(), vs = +t.oaVs || 0, oaP = c.battleOAPins || {}, notes = c.battleNotes || {};
-  // Two slots, each with what you connected to it and a note: making one (it uses your Reaction), and one made at you.
-  const slot = (k, btn) => { const got = (oaP[k] || []).map(pinOf).filter(Boolean);
-    return `<div class="oa-slot"><div class="dk-pin-h">${btn}<span class="grow"></span><button type="button" class="sm" data-act="battleConnect" data-to="oa:${k}" aria-label="Connect something to this">+ Connect</button><button type="button" class="dk-note-b" data-act="battleNote" data-key="oa:${k}" title="${notes['oa:' + k] ? 'Change the note' : 'Add a note'}" aria-label="Note">${ico('fa:pen')}</button></div>${got.length ? `<div class="oa-got">${got.map((r) => pinName(r)).join('')}</div>` : ''}${notes['oa:' + k] ? `<div class="dk-note">${esc(notes['oa:' + k])}</div>` : ''}</div>`; };
+  // Laid out as For battle: a heading for each, with its mark, + Connect and a note, then what's connected, ready to use.
+  const grp = (k, title, sub, act, on, onTxt, offTxt) => { const got = (oaP[k] || []).map(pinOf).filter(Boolean);
+    return `<div class="pg oa-g${on ? ' used' : ''}"><div class="oa-h"><span class="grow"><b>${title}</b>${sub ? ` <span class="small muted">${sub}</span>` : ''}</span><button type="button" class="tt oa-b${on ? ' on' : ''}" data-act="${act}" aria-pressed="${!!on}">${on ? onTxt : offTxt}</button><button type="button" class="sm" data-act="battleConnect" data-to="oa:${k}" aria-label="Connect something to ${title}">+</button><button type="button" class="dk-note-b" data-act="battleNote" data-key="oa:${k}" title="${notes['oa:' + k] ? 'Change the note' : 'Add a note'}" aria-label="Note">${ico('fa:pen')}</button></div>
+      ${notes['oa:' + k] ? `<div class="dk-note">${esc(notes['oa:' + k])}</div>` : ''}${got.map(pinHtml).join('')}${!got.length && !notes['oa:' + k] ? '<div class="small muted oa-hint">+ connects feats, items, trackers or spells for this.</div>' : ''}</div>`; };
   return `<div class="dk-sec dk-oa"><div class="dk-l">Opportunity attacks</div>
-    ${slot('made', `<button type="button" class="oa-b${t.oaMade ? ' on' : ''}" data-act="oaMade" aria-pressed="${!!t.oaMade}" title="You made an opportunity attack: it uses your Reaction">${t.oaMade ? '✓ ' : ''}Reaction: opportunity attack</button>`)}
-    ${slot('vs', `<button type="button" class="oa-b${vs ? ' on' : ''}" data-act="oaVs" aria-pressed="${!!vs}" title="Someone made an opportunity attack against you this turn">${vs ? '✓ ' : ''}Taking an opportunity attack</button>`)}
+    ${grp('made', 'Using one', 'your Reaction', 'oaMade', t.oaMade, '✓ Used', 'Use')}
+    ${grp('vs', 'Taking one', 'made at you', 'oaVs', vs, '✓ Taken', 'Mark taken')}
 </div>`;
 }
 function battleDockHtml() {
@@ -630,7 +631,7 @@ function battleDockHtml() {
     return `<button type="button" class="cchip dk-sb" data-act="dkComp" data-id="${esc(v.comp.id)}" title="Quick look at ${esc(v.name)}">🐾 ${esc(v.name)}${ac != null && ac !== '' ? ` <span class="dk-sbn">AC ${esc(ac)}</span>` : ''}${v.hpMax != null ? ` <span class="dk-sbn">HP ${v.hp ?? v.hpMax}/${v.hpMax}</span>` : ''}</button>`; }).join('');
   const nRem = start.length + end.length + conds.filter((n) => cs[n]).length;
   const rowsNow = state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(c, LB(), D); } catch { return []; } })();
-  const pinOf = (k) => { const r = rowsNow.find((r) => bKey(r) === k || r.key === k) || (k.startsWith('it:') && (() => { const it = (c.inventory || []).find((x) => `it:${x.id}` === k); return it ? { item: it, name: it.name } : null; })()) || (k.startsWith('ft:') && (() => { const f = (D.features || []).find((x) => `ft:${fold(x.name || '')}` === k); return f ? { feat: f, name: f.name } : null; })()); return r ? { ...r, pinKey: k } : null; };
+  const pinOf = (k) => { const r = (k.startsWith('tk:') && (() => { const tr = D.trackers.find((x) => x.key === k.slice(3)); return tr ? { tracker: tr, name: tr.label, trk: true } : null; })()) || rowsNow.find((r) => bKey(r) === k || r.key === k) || (k.startsWith('it:') && (() => { const it = (c.inventory || []).find((x) => `it:${x.id}` === k); return it ? { item: it, name: it.name } : null; })()) || (k.startsWith('ft:') && (() => { const f = (D.features || []).find((x) => `ft:${fold(x.name || '')}` === k); return f ? { feat: f, name: f.name } : null; })()); return r ? { ...r, pinKey: k } : null; };
   const pins = (c.battlePins || []).map(pinOf).filter(Boolean);
   // Opportunity attacks: shown unless you turned them off (+ Connect).
   const oaOn = c.battleOA !== false;
@@ -645,11 +646,11 @@ function battleDockHtml() {
   const modes = rowsNow.filter((r) => r.mode && !r.hidden);
   const modeRow = modes.length ? `<div class="dk-sec dk-modes"><div class="dk-l">Modes</div>${modes.map((r) => `<button type="button" class="dk-mode${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${esc(modeSummary(r.mode) || 'Tap to switch on or off')}">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b>ON</b>' : ''}</button>`).join('')}</div>` : '';
   const notes = c.battleNotes || {};
-  const pinName = (r, k) => r.feat ? `<button type="button" class="dk-trn" data-act="searchFeat" data-name="${esc(r.name)}" title="Open its description">${esc(r.name)}</button>`
+  const pinName = (r, k) => r.trk ? `<span class="dk-trn">${esc(r.name)}</span>` : r.feat ? `<button type="button" class="dk-trn" data-act="searchFeat" data-name="${esc(r.name)}" title="Open its description">${esc(r.name)}</button>`
     : r.item ? `<button type="button" class="dk-trn" data-act="battleItem" data-id="${esc(r.item.id)}" title="Open its description">${esc(r.name)}</button>`
     : `<button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Open its description">${esc(r.name)}</button>`;
   // A mode reads "Switch on" while it's off and a lit "✓ On" while it's on, so you can tell which it is.
-  const modeBtn = (r) => `<button type="button" class="dk-tru dk-sw${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${r.modeOn ? 'On: tap to switch it off' : 'Off: tap to switch it on'}">${r.modeOn ? '✓ On' : 'Switch on'}</button>`;
+  const modeBtn = (r) => `<button type="button" class="dk-tru dk-sw${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${r.modeOn ? 'In use: tap to stop' : 'Tap to use it (it stays on until it ends)'}">${r.modeOn ? '✓ In use' : 'Use'}</button>`;
   const pinCtl = (r) => [r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="1" ${r.tracker.left ? '' : 'disabled'}>Use</button>` : '', r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '', r.mode ? modeBtn(r) : ''].join('');
   // Its roll and its damage or effect, as on Actions, so it's ready to use from here.
   const pinRolls = (r) => !r.key || r.item || r.feat ? '' : `${r.hit?.attack != null ? `<button type="button" class="sm yt-hit" data-act="aHit" data-key="${esc(r.key)}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit?.save ? `<span class="small muted">DC ${r.hit.dc ?? '?'} ${esc(r.hit.save)}</span>` : ''}${(r.effects || []).some((e) => e.dice) ? `<span class="yt-eff">${effectsHtml(r)}</span>` : ''}`;
@@ -666,7 +667,7 @@ function battleDockHtml() {
     ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ''}`;
   return `${head}${remBox}${rems}<div class="dk-ticks">${ticks}</div>
     ${pinRow}
-    ${oaOn ? oaHtml(t, pinOf, (r) => pinName(r, r.pinKey)) : ''}
+    ${oaOn ? oaHtml(t, (k) => { const r = pinOf(k); return r && { ...r, pinKey: `oa:${k}` }; }, pinHtml) : ''}
     ${modeRow}
     ${mastRow}
     ${compRows ? `<div class="dk-sec dk-sbs"><div class="dk-l">With you</div>${compRows}</div>` : ''}
@@ -693,13 +694,14 @@ async function battleNote(key) {
 async function battleConnect(to = '') {
   const c = CL(), rows = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D)).filter((r) => !r.hidden);
   const slot = to.startsWith('oa:') ? to.slice(3) : '';
-  const on = new Set(slot ? (c.battleOAPins || {})[slot] || [] : c.battlePins || []), seen = new Set(), groups = { Items: [], 'Feats and features': [], Spells: [], Attacks: [] };
+  const on = new Set(slot ? (c.battleOAPins || {})[slot] || [] : c.battlePins || []), seen = new Set(), groups = { Items: [], 'Feats and features': [], Trackers: [], Spells: [], Attacks: [] };
+  for (const tr of D.trackers || []) { const k = `tk:${tr.key}`; if (!seen.has(k)) { seen.add(k); groups.Trackers.push([k, `${tr.label} (${tr.left}/${tr.max})`]); } }
   for (const r of rows) { const k = bKey(r); if (seen.has(k)) continue; seen.add(k);
     const g = r.itemId ? 'Items' : r.kind === 'spell' ? 'Spells' : r.kind === 'weapon' ? 'Attacks' : 'Feats and features'; groups[g].push([k, r.name]); }
   for (const it of c.inventory || []) { const k = `it:${it.id}`; if (!seen.has(k) && (it.magic || it.attuned || it.equipped)) { seen.add(k); groups.Items.push([k, it.name]); } }
   for (const f of D.features || []) { const k = `ft:${fold(f.name || '')}`; if (f.name && !seen.has(k) && !rows.some((r) => fold(r.name) === fold(f.name))) { seen.add(k); groups['Feats and features'].push([k, f.name]); } }
   const html = Object.entries(groups).filter(([, l]) => l.length).map(([g, l]) => `<h4>${esc(g)}</h4><div class="bc-list">${l.sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => `<label class="bc-it"><input type="checkbox" data-bc="${esc(k)}" ${on.has(k) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>`).join('');
-  const v = await ask(slot ? `Connect to: ${slot === 'made' ? 'Reaction: opportunity attack' : 'Taking an opportunity attack'}` : 'Connect to the battle box', `<input type="search" class="bc-q" placeholder="Find…" aria-label="Find">${slot ? `<p class="small muted">Ticked ones show with this button in the battle box. Tap one there for its description.</p>` : `<p class="small muted">Ticked ones show under For battle, under Action, Bonus Action or Reaction, with Use, Cast or Switch on where they have it. Tap one there for its description; ✎ adds a note.</p><label class="bc-it bc-oa"><input type="checkbox" id="bcOA" ${c.battleOA !== false ? 'checked' : ''}> Show the opportunity attack buttons</label>`}${html}`,
+  const v = await ask(slot ? `Connect to: ${slot === 'made' ? 'Reaction: opportunity attack' : 'Taking an opportunity attack'}` : 'Connect to the battle box', `<input type="search" class="bc-q" placeholder="Find…" aria-label="Find">${slot ? `<p class="small muted">Ticked ones show with this button in the battle box. Tap one there for its description.</p>` : `<p class="small muted">Ticked ones show under For battle, under Action, Bonus Action or Reaction, with Use or Cast where they have it. Tap one there for its description; ✎ adds a note.</p><label class="bc-it bc-oa"><input type="checkbox" id="bcOA" ${c.battleOA !== false ? 'checked' : ''}> Show the opportunity attack buttons</label>`}${html}`,
     [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], { onOpen: (body) => { body.querySelector('.bc-q').addEventListener('input', (e) => { const q = fold(e.target.value); body.querySelectorAll('.bc-it').forEach((l) => { l.hidden = !!q && !fold(l.textContent).includes(q); }); }); } });
   if (v !== 'save') return;
   const picked = [...document.querySelectorAll('[data-bc]')].filter((x) => x.checked).map((x) => x.dataset.bc);
@@ -708,34 +710,46 @@ async function battleConnect(to = '') {
   next.battlePins = picked; next.battleOA = $('#bcOA')?.checked ? undefined : false; await apply({ character: next, events: [] });
   toast(`⚔ ${picked.length} in the battle box`);
 }
-/** Where you moved the battle box to (its grip ⠿), kept inside the window; none: its usual place, bottom middle. */
+/** Where the battle box sits: its usual place (bottom, above the tab bar), stuck to the top (under the top bar), or
+ *  where you dropped it. Dragged near the top or bottom, it sticks there. Always fully in the window, also as it expands. */
+const dockTopY = () => Math.round(($('header.top') || $('header'))?.getBoundingClientRect().bottom || 0) + 6;
 function placeDock(el = $('#battleDock')) {
   if (!el) return;
   const pos = lsGet('dockPos', null);
-  el.classList.toggle('moved', !!pos);
+  el.classList.toggle('moved', !!pos); el.classList.toggle('at-top', pos?.snap === 'top');
   document.documentElement.style.setProperty('--dock-h', `${pos ? 0 : el.offsetHeight}px`);
-  if (!pos) { el.style.left = el.style.top = el.style.bottom = el.style.transform = ''; return; }
-  const w = el.offsetWidth || 300, h = el.offsetHeight || 100;
-  el.style.transform = 'none'; el.style.bottom = 'auto';
+  if (!pos) { el.style.left = el.style.top = el.style.bottom = el.style.transform = el.style.maxHeight = ''; return; }
+  el.style.bottom = 'auto';
+  if (pos.snap === 'top') { const top = dockTopY(); el.style.left = ''; el.style.transform = ''; el.style.top = top + 'px'; el.style.maxHeight = `calc(100vh - ${top + 70}px)`; return; }
+  el.style.maxHeight = ''; el.style.transform = 'none';
+  const w = el.offsetWidth || 300, h = el.offsetHeight || 100, tabs = $('#tabs')?.offsetHeight || 0;
   el.style.left = Math.max(4, Math.min(innerWidth - w - 4, pos.x)) + 'px';
-  el.style.top = Math.max(4, Math.min(innerHeight - Math.min(h, 120) - 4, pos.y)) + 'px';
+  el.style.top = Math.max(4, Math.min(innerHeight - tabs - h - 4, pos.y)) + 'px';
 }
 function setupDockDrag() {
   let drag = null, lastTap = 0;
+  const zone = (y) => (y < dockTopY() + 50 ? 'top' : y > innerHeight - ($('#tabs')?.offsetHeight || 0) - 70 ? 'bottom' : '');
   document.addEventListener('pointerdown', (e) => {
     const g = e.target.closest('[data-dockgrip]'); if (!g) return;
     e.preventDefault();
     if (Date.now() - lastTap < 350) { lsSet('dockPos', null); placeDock(); lastTap = 0; return; }   // double-tap: back to its place
     lastTap = Date.now();
     const el = $('#battleDock'), r = el.getBoundingClientRect();
-    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId };
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId, moved: false };
     g.setPointerCapture?.(e.pointerId);
   });
   document.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
+    drag.moved = true;
     lsSet('dockPos', { x: Math.round(e.clientX - drag.dx), y: Math.round(e.clientY - drag.dy) }); placeDock();
+    document.body.dataset.dockZone = zone(e.clientY);
   });
-  const end = () => { drag = null; };
+  const end = (e) => {
+    if (!drag) return;
+    const z = drag.moved ? zone(e.clientY) : ''; drag = null; delete document.body.dataset.dockZone;
+    if (z === 'top') lsSet('dockPos', { snap: 'top' }); else if (z === 'bottom') lsSet('dockPos', null);
+    placeDock();
+  };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   window.addEventListener('resize', () => placeDock());
 }
@@ -746,7 +760,7 @@ function renderDock() {
   if (!on) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'battleDock'; el.className = 'battle-dock'; document.body.appendChild(el);
     // Its height, so toasts sit just above it (bottom right) and never over it.
-    if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', `${el.classList.contains('moved') ? 0 : el.offsetHeight}px`)).observe(el); }
+    if (window.ResizeObserver) new ResizeObserver(() => placeDock(el)).observe(el); }
   el.classList.toggle('min', !!lsGet('dockMin', false));
   el.innerHTML = battleDockHtml();
   placeDock(el);
@@ -3292,7 +3306,7 @@ function onOutside(ev) {
   const sp = $('#searchPane'); if (sp && !sp.hidden && !sp.contains(t) && !t.closest('[data-act="search"], .top-search')) sp.hidden = true;
   document.querySelectorAll('details.tb-drop[open], details.sp-tot[open]').forEach((d) => { if (!d.contains(t)) d.open = false; });
   if (!state.side) return;
-  if (t.closest('#detail, #sideSlot, [data-side] > summary, [data-act="aInfo"], [data-act="tInfo"], [data-act="condInfo"], .qr, .tk-n, [data-act="tDetails"]')) return;
+  if (t.closest('#battleDock, #detail, #sideSlot, [data-side] > summary, [data-act="aInfo"], [data-act="tInfo"], [data-act="condInfo"], .qr, .tk-n, [data-act="tDetails"]')) return;
   state.side = null; renderSide();
 }
 async function onClick(ev) {

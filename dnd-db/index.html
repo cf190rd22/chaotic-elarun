@@ -1501,6 +1501,20 @@ body.asg-on #detail { padding-top: 0 !important; }
 .asg-remind .asg-intro { color: var(--text); font-size: 14.5px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 14%, var(--panel)); }
 .asg-remindbar { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; margin-bottom: 18px; padding: 12px 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--border)); background: color-mix(in srgb, var(--warn) 12%, var(--panel)); color: var(--text); font-size: 14px; min-height: 0; }
 .asg-remindbar span:nth-child(2) { flex: 1; } .asg-remindbar span:last-child { font-size: 20px; color: var(--muted); }
+.fh-ring { position: relative; display: inline-grid; place-items: center; flex: none; }
+.fh-ring svg { position: absolute; inset: 0; } .fh-ring .fh-bg { stroke: var(--hover); } .fh-ring b { position: relative; font-size: 11px; font-weight: 700; }
+.fh-ring.ok .fh-fg { stroke: var(--ok); } .fh-ring.mid .fh-fg { stroke: var(--accent); } .fh-ring.bad .fh-fg { stroke: var(--warn); }
+.fh-badge { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; font-size: 12.5px; font-weight: 650; }
+.fh-badge .fh-ring b { font-size: 9.5px; }
+.fh-box, .ck-fight { margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); }
+.fh-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; } .fh-h > span:last-child { display: flex; flex-direction: column; } .fh-h b { font-size: 15px; } .fh-h .fh-ring b { font-size: 13px; }
+.fh-list { display: flex; flex-direction: column; gap: 6px; }
+.fh-row { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 10%, var(--panel)); }
+.fh-row.ok { background: var(--hover); }
+.fh-i { font-size: 15px; line-height: 1.3; } .fh-b { flex: 1; display: flex; flex-direction: column; gap: 1px; font-size: 13px; line-height: 1.4; }
+.fh-l { display: flex; justify-content: space-between; gap: 8px; } .fh-pts { font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fh-v { color: var(--text); } .fh-fix { color: var(--muted); font-size: 12.5px; }
+.ck-fight.empty { display: flex; align-items: center; gap: 10px; } .ck-fight.empty > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; font-size: 13.5px; } .ck-fight.empty > span:first-child { font-size: 20px; }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
 @media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
 .dp-list { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
@@ -7494,7 +7508,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-24.10'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-24.11'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -8205,7 +8219,8 @@ const Roller = {
   diffStrip(open) {
     const { r, levels } = this.rated();
     const cls = r ? { Low: 'low', Moderate: 'mod', High: 'high', 'Above High': 'over' }[r.r24] : '';
-    return `<button class="tr-diffstrip" data-tr="diff" aria-expanded="${open}" title="Encounter difficulty (Mike Shea’s calculator)"><span class="tr-ds-h"><b>Difficulty</b>${r ? ` <span class="rr-badge ${cls}">${r.r24}</span><span class="hint">${r.n} monster${r.n === 1 ? '' : 's'} · ${r.xp.toLocaleString('en-GB')} XP · party of ${levels.length}, level ${r.avg}</span>` : ' <span class="hint">add monsters to rate the fight</span>'}<span class="tr-ds-chev">${open ? '▾' : '▸'}</span></span>${r ? this.barHtml(r) : ''}</button>`;
+    const fh = FightHealth.compute();
+    return `<button class="tr-diffstrip" data-tr="diff" aria-expanded="${open}" title="Encounter difficulty (Mike Shea’s calculator) and fight health"><span class="tr-ds-h">${fh ? `<span class="fh-badge ${fh.lv}" title="Fight health: ${fh.score}/100">${FightHealth.ring(fh.score, fh.lv, 26)}<span>${fh.word}</span></span>` : ''}<b>Difficulty</b>${r ? ` <span class="rr-badge ${cls}">${r.r24}</span><span class="hint">${r.n} monster${r.n === 1 ? '' : 's'} · ${r.xp.toLocaleString('en-GB')} XP · party of ${levels.length}, level ${r.avg}</span>` : ' <span class="hint">add monsters to rate the fight</span>'}<span class="tr-ds-chev">${open ? '▾' : '▸'}</span></span>${r ? this.barHtml(r) : ''}</button>`;
   },
   barHtml(r) {
     const cls = { Low: 'low', Moderate: 'mod', High: 'high', 'Above High': 'over' }[r.r24];
@@ -8221,7 +8236,9 @@ const Roller = {
     const CRS = ['0', '1/8', '1/4', '1/2', ...Array.from({ length: 30 }, (_, i) => String(i + 1))];
     const genHtml = '<div class="rr-bal">' + (this.st.gen || []).map((g, i) => `<span class="rr-balrow"><input data-gen="n" data-i="${i}" type="number" min="0" max="60" inputmode="numeric" value="${g.n}" aria-label="How many"> monsters of CR <select data-gen="cr" data-i="${i}" aria-label="Challenge rating">${CRS.map((c) => `<option${c === String(g.cr) ? ' selected' : ''}>${c}</option>`).join('')}</select><button class="rr-x" data-rr="gendel" data-i="${i}" aria-label="Remove">×</button></span>`).join('')
       + '<button class="linkish" data-rr="genadd" title="Monsters you have no stat block for">+ monsters by CR (no stat block)</button></div>';
-    return `<div class="rr-diff">${this.balHtml()}${genHtml}<div class="rr-diff-out">${this.assessHtml()}</div></div>`;
+    const fh = FightHealth.compute();
+    const fhHtml = fh ? `<div class="fh-box"><div class="fh-h">${FightHealth.ring(fh.score, fh.lv, 44)}<span><b>Fight health: ${fh.word}</b><span class="hint">${fh.score}/100 - turns, difficulty, roles and your Forge plan</span></span></div>${FightHealth.listHtml(fh, 'data-tr')}</div>` : '';
+    return `<div class="rr-diff">${fhHtml}${this.balHtml()}${genHtml}<div class="rr-diff-out">${this.assessHtml()}</div></div>`;
   },
   assessHtml() {
     const { levels, r } = this.rated();
@@ -9006,6 +9023,60 @@ const Outnumbered = {
     return `<div class="tr-nums ${v.lv}"><span class="tr-numsi">⚖️</span><span class="tr-numsb"><b>${n.foes} enem${n.foes === 1 ? 'y' : 'ies'} vs ${n.pcs} PCs</b>${extra ? ` <span class="hint">(+${esc(extra)})</span>` : ''} - ${why}`
       + `<span class="tr-numsf">Fix: ${this.fixes.slice(0, 3).map(esc).join(' · ')}</span></span>`
       + `<button data-tr="numsguide">Fixes</button><button class="tr-assx" data-tr="numsok" data-sig="${sig}" title="I know - hide for this fight" aria-label="Hide">×</button></div>`;
+  },
+};
+
+/* Fight health: one score for the fight in Combat - turns vs PCs, difficulty, variety of roles, and the Forge plan.
+   Parts it can't judge yet are left out and the rest scaled to 100. */
+const FightHealth = {
+  ROLES: ['Bruiser', 'Artillery', 'Controller', 'Skirmisher', 'Defender', 'Ambusher', 'Solo'],
+  compute() {
+    if (typeof Tracker === 'undefined' || !Tracker.st) return null;
+    const n = Outnumbered.combat(); if (!n.foes) return null;
+    const parts = [];
+    // 1. Turns vs PCs (35)
+    if (n.pcs) {
+      const ratio = n.turns / n.pcs, pts = ratio >= 1 ? 35 : ratio >= 0.75 ? 25 : ratio > 0.5 ? 12 : 0;
+      parts.push({ k: 'turns', icon: '⚖️', label: 'Turns vs PCs', max: 35, pts, ok: pts >= 25, val: `${n.turns} enemy turn${n.turns === 1 ? '' : 's'} v ${n.pcs} PCs`,
+        fix: pts >= 35 ? '' : 'Add minions, legendary actions or a lair action' });
+    }
+    // 2. Difficulty (25), from the calculator
+    const r = Roller.rated().r;
+    if (r) {
+      const pts = { Low: 10, Moderate: 25, High: 25, 'Above High': 12 }[r.r24];
+      parts.push({ k: 'diff', icon: '📊', label: 'Difficulty', max: 25, pts, ok: pts >= 25, val: `${r.r24} (${r.xp.toLocaleString('en-GB')} XP)`,
+        fix: r.r24 === 'Low' ? 'Add more enemies (not more HP)' : r.r24 === 'Above High' ? 'Deadly - make sure there\'s a way out' : '' });
+    }
+    // 3. Variety of roles (20), from the stat blocks
+    const eids = [...new Set(Tracker.monsters().filter((c) => !c.hidden && Tracker.alive(c) > 0 && c.eid).map((c) => c.eid))];
+    if (eids.length) {
+      const got = new Set();
+      for (const id of eids) { try { for (const [role] of Abilities.profile(id).roles) { const k = role.replace(/ role$/, ''); if (this.ROLES.includes(k)) got.add(k); } } catch { /* no profile */ } }
+      const c = got.size, pts = c >= 3 ? 20 : c === 2 ? 14 : c === 1 ? 6 : 0;
+      parts.push({ k: 'roles', icon: '🎭', label: 'Variety of roles', max: 20, pts, ok: pts >= 14, val: c ? [...got].join(', ') : 'none spotted',
+        fix: c >= 3 ? '' : 'Mix it up: something at range, something that controls, something that moves' });
+    }
+    // 4. The plan from the Forge (20): stakes, assholery, pressure, painful choice
+    try {
+      Forge.load();
+      const cards = Forge.QUICK[Forge.st.mode].filter((q) => /Stakes|Assholery|Pressure|Painful/.test(q.title));
+      const started = cards.filter((q) => Forge.units({ items: Forge.quickItems(q) })[0] > 0);
+      const pts = started.length * 5;
+      parts.push({ k: 'plan', icon: '🗺️', label: 'Plan in the Forge', max: 20, pts, ok: pts >= 15, val: started.length ? started.map((q) => q.title).join(', ') : 'not started',
+        fix: pts >= 20 ? '' : `Add ${cards.filter((q) => !started.includes(q)).map((q) => q.title.toLowerCase()).join(', ')} in the Forge`, forge: true });
+    } catch { /* Forge not ready */ }
+    const max = parts.reduce((a, x) => a + x.max, 0), got = parts.reduce((a, x) => a + x.pts, 0);
+    const score = max ? Math.round((got / max) * 100) : 0;
+    const word = score >= 80 ? 'Strong' : score >= 60 ? 'Decent' : score >= 40 ? 'Shaky' : 'Weak';
+    return { score, word, parts, lv: score >= 80 ? 'ok' : score >= 60 ? 'mid' : 'bad' };
+  },
+  ring(score, lv, size = 34) {
+    const r = size / 2 - 3, c = 2 * Math.PI * r;
+    return `<span class="fh-ring ${lv}" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="3.5" class="fh-bg"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="3.5" stroke-linecap="round" class="fh-fg" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - score / 100)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg><b>${score}</b></span>`;
+  },
+  /** The breakdown, used in Combat and the Forge. act = attribute name for click actions. */
+  listHtml(h, act) {
+    return `<div class="fh-list">${h.parts.map((x) => `<div class="fh-row${x.ok ? ' ok' : ''}"><span class="fh-i">${x.icon}</span><span class="fh-b"><span class="fh-l"><b>${esc(x.label)}</b><span class="fh-pts">${x.pts}/${x.max}</span></span><span class="fh-v">${esc(x.val)}</span>${x.fix ? `<span class="fh-fix">${esc(x.fix)}${x.forge && act === 'data-tr' ? ' <button class="linkish" data-tr="fhforge">Open the Forge</button>' : ''}${x.k === 'turns' ? ` <button class="linkish" ${act}="numsguide">Fixes</button>` : ''}</span>` : ''}</span></div>`).join('')}</div>`;
   },
 };
 
@@ -9857,6 +9928,7 @@ const Tracker = {
     if (a === 'assroll') { AssholeBar.reroll(); this.render(); return; }
     if (a === 'assguide') { AsGuide.open(); return; }
     if (a === 'asspick') { AssholeBar.pick = AssholeBar.pool().find((m) => m.t === t.dataset.k) || AssholeBar.pick; this.render(); return; }
+    if (a === 'fhforge') { Forge.open(); return; }
     if (a === 'numsok') { this.st.numsOk = t.dataset.sig; this.save(); this.render(); return; }
     if (a === 'numsguide') { AsGuide.st.sit = 'outnum'; AsGuide.save(); AsGuide.open(); return; }
     if (a === 'asssit') { AsGuide.st.sit = AsGuide.st.sit === t.dataset.k ? '' : t.dataset.k; AsGuide.save(); AssholeBar.reroll(); this.render(); if (AsGuide.on) AsGuide.render(); return; }
@@ -11134,12 +11206,19 @@ const Forge = {
   },
 
   /* ----- dice ----- */
-  partySize() { const m = this.st.mode; return this.val(`${m}-party-size`) ?? (Roller.st.party.length || undefined); },
+  combatNums() { try { const n = Outnumbered.combat(); return n.foes ? n : null; } catch { return null; } },
+  partySize() { const m = this.st.mode, c = this.combatNums(); return this.val(`${m}-party-size`) ?? (c && c.pcs) ?? (Roller.st.party.length || undefined); },
+  foeTurns() { const m = this.st.mode, c = this.combatNums(); return this.val(`${m}-foe-turns`) ?? (c ? c.turns : undefined); },
+  fightHtml() {
+    const fh = FightHealth.compute();
+    if (!fh) return `<div class="ck-fight empty"><span>⚔️</span><span><b>Fight health</b><span class="hint">Add the monsters in Combat and I'll score the fight: turns vs PCs, difficulty, roles and this plan.</span></span><button type="button" class="ck-pill" data-ck="combat">Open Combat</button></div>`;
+    return `<div class="ck-fight"><div class="fh-h">${FightHealth.ring(fh.score, fh.lv, 40)}<span><b>Fight health: ${fh.word}</b><span class="hint">${fh.score}/100, from the monsters in Combat</span></span></div>${FightHealth.listHtml(fh, 'data-ck')}</div>`;
+  },
   numcheckHtml() {
-    const m = this.st.mode, pcs = this.partySize(), turns = this.val(`${m}-foe-turns`);
+    const m = this.st.mode, pcs = this.partySize(), turns = this.foeTurns(), fromC = this.val(`${m}-foe-turns`) === undefined && turns !== undefined;
     const v = Outnumbered.verdict(pcs, turns);
     if (!v) return `<div class="ck-nums"><span>⚖️</span><span><b>Your habit check</b> - two big enemies against six PCs gets thrashed. Fill in party size and enemy turns and I'll check the numbers.</span></div>`;
-    return `<div class="ck-nums ${v.lv}"><span>${v.lv === 'ok' ? '✓' : '⚖️'}</span><span><b>${v.lv === 'ok' ? 'Numbers hold up' : v.lv === 'bad' ? 'Outnumbered' : 'A bit thin'}</b> - ${esc(v.msg)}${v.lv !== 'ok' ? `<br><span class="hint">Fix: ${Outnumbered.fixes.map(esc).join(' · ')}</span> <button type="button" class="linkish" data-ck="numsguide">More fixes</button>` : ''}</span></div>`;
+    return `<div class="ck-nums ${v.lv}"><span>${v.lv === 'ok' ? '✓' : '⚖️'}</span><span><b>${v.lv === 'ok' ? 'Numbers hold up' : v.lv === 'bad' ? 'Outnumbered' : 'A bit thin'}</b> - ${esc(v.msg)}${fromC ? ' <span class="hint">(from the monsters in Combat)</span>' : ''}${v.lv !== 'ok' ? `<br><span class="hint">Fix: ${Outnumbered.fixes.map(esc).join(' · ')}</span> <button type="button" class="linkish" data-ck="numsguide">More fixes</button>` : ''}</span></div>`;
   },
   numRange(id) {
     if (/-party-size$/.test(id)) return [3, 7];
@@ -11400,6 +11479,7 @@ const Forge = {
       <div class="ck-ch"><div><div class="ck-eyebrow">${L ? '🎯 Lean' : '🐉 Girthy'} encounter</div><h3>${esc(this.title())}</h3></div>${this.ring(this.pct(), 46)}</div>
       ${rows.length ? `<div class="ck-rows">${rows.map((r) => `<button type="button" class="ck-crow" data-ck="goto" data-t="${esc(r.to)}"><span class="ck-ci">${r.icon}</span><span class="ck-cb"><span class="ck-cl">${esc(r.label)}</span><span class="ck-ct2">${esc(r.text)}</span></span></button>`).join('')}</div>`
         : '<div class="ck-empty"><div>🗺️</div><p>Your fight appears here as you fill it in.</p><p class="hint">Tap 🎲 on any card to get going.</p></div>'}
+      ${this.fightHtml()}
       <div class="ck-health">
         <div class="ck-hh"><b>Checks</b><span class="ck-hp ok">✓ ${h.ok}</span><span class="ck-hp todo">${h.todo.length} to fix</span><span class="ck-hp you">${h.you} your call</span></div>
         ${h.todo.map((t) => `<button type="button" class="ck-fix" data-ck="goto" data-t="${esc(t.to)}"><span class="ck-dot"></span><span><b>${esc(t.label)}</b><span>${esc(t.msg)}</span></span><span class="ck-chev">›</span></button>`).join('')}
@@ -11468,7 +11548,7 @@ const Forge = {
     }
     if (i.t === 'moves') return this.movesHtml(i);
     if (i.t === 'numcheck') return this.numcheckHtml();
-    if (i.t === 'num') return `<div class="ck-f ck-numf${v !== undefined ? ' filled' : ''}">${head(i.label, i.tip, i.id, !/-party-size$/.test(i.id))}<div class="ck-step"><button type="button" data-ck="step" data-id="${i.id}" data-d="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" data-ck="num" data-id="${i.id}" value="${esc(v ?? '')}" placeholder="${/-party-size$/.test(i.id) && Roller.st.party.length ? Roller.st.party.length : this.numRange(i.id).join('-')}"><button type="button" data-ck="step" data-id="${i.id}" data-d="1" aria-label="More">+</button></div></div>`;
+    if (i.t === 'num') return `<div class="ck-f ck-numf${v !== undefined ? ' filled' : ''}">${head(i.label, i.tip, i.id, !/-party-size$/.test(i.id))}<div class="ck-step"><button type="button" data-ck="step" data-id="${i.id}" data-d="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" data-ck="num" data-id="${i.id}" value="${esc(v ?? '')}" placeholder="${/-party-size$/.test(i.id) && this.partySize() ? this.partySize() : /-foe-turns$/.test(i.id) && this.foeTurns() !== undefined ? this.foeTurns() : this.numRange(i.id).join('-')}"><button type="button" data-ck="step" data-id="${i.id}" data-d="1" aria-label="More">+</button></div></div>`;
     if (i.t === 'select') {
       const groups = []; i.opts.forEach((o) => { let g = groups.find((x) => x.name === o.group); if (!g) groups.push(g = { name: o.group, opts: [] }); g.opts.push(o); });
       const h = /overlay\d?-type$/.test(i.id) && v && CL_OVERLAY[v];
@@ -11614,6 +11694,7 @@ const Forge = {
       if (a === 'sheet') return this.openSheet();
       if (a === 'guide') return AsGuide.open();
       if (a === 'numsguide') { AsGuide.st.sit = 'outnum'; AsGuide.save(); return AsGuide.open(); }
+      if (a === 'combat') { this.closeSheet?.(); return Tools.show('tracker'); }
       if (a === 'qopen') {
         this.st.qopen = this.st.qopen || {}; this.st.qopen[this.st.mode] = +b.dataset.q; this.save(); this.render();
         const card = $('#detail .ck-qcard'), top = card && card.getBoundingClientRect().top - el.getBoundingClientRect().top, bar = ($('#detail .ck-top') || {}).offsetHeight || 0;

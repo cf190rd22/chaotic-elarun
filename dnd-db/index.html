@@ -1410,7 +1410,7 @@ body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 }
 @media (prefers-reduced-motion: reduce) { .ck *, .ck-sheet, #ckSheet { animation: none !important; transition: none !important; } }
 .tr-assbtn.on { background: color-mix(in srgb, #d0342c 14%, var(--panel)); border-color: color-mix(in srgb, #d0342c 45%, var(--border)); }
-.tr-ass { margin: 8px 0; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, #d0342c 7%, var(--panel)); border: 1px solid color-mix(in srgb, #d0342c 22%, var(--border)); display: flex; flex-direction: column; gap: 8px; }
+.tr-ass { margin: 8px 0; padding: 10px 12px; border-radius: 14px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); display: flex; flex-direction: column; gap: 8px; }
 .tr-assh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tr-assq { flex: 1; font-size: 12.5px; color: var(--muted); min-width: 160px; }
 .tr-assh button { min-height: 0; height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12.5px; }
@@ -1432,7 +1432,7 @@ body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 /* Assholery guide */
 body.asg-on #detail { padding-top: 0 !important; }
 .asg { max-width: 920px; margin: 0 auto; padding-bottom: 40px; }
-.asg-top { position: sticky; top: 0; z-index: 6; background: var(--bg); padding: 14px 0 10px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); margin-bottom: 16px; }
+.asg-top { background: var(--bg); padding: 14px 0 10px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); margin-bottom: 16px; }
 .asg-r1 { display: flex; align-items: center; gap: 12px; }
 .asg-tt0 h2 { margin: 0; font-size: 24px; font-weight: 750; letter-spacing: -.02em; }
 .asg-tt0 p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
@@ -1458,6 +1458,7 @@ body.asg-on #detail { padding-top: 0 !important; }
 .asg-sec h4 { margin: 16px 0 8px; font-size: 14px; font-weight: 650; color: var(--text); }
 .asg-story { margin: 0; padding: 12px 16px 12px 36px; border-radius: 14px; background: var(--hover); font-size: 14.5px; line-height: 1.55; }
 .asg-story li { margin: 4px 0; } .asg-story li:last-child { font-weight: 600; }
+.asg-story li { margin: 6px 0; }
 .asg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .asg-tip { padding: 12px 14px; border-radius: 14px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); display: flex; flex-direction: column; gap: 6px; }
 .asg-th { display: flex; align-items: flex-start; gap: 8px; }
@@ -1470,8 +1471,27 @@ body.asg-on #detail { padding-top: 0 !important; }
 .asg-pill i { font-style: normal; font-weight: 650; color: var(--muted); }
 .asg-pill.ask { background: var(--accent-dim); }
 .asg-ex { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.asg-r1 .asg-roll { margin-left: auto; }
+.asg-srcseg button { white-space: nowrap; }
+.asg-sitl { margin: 12px 0 6px; font-size: 13px; font-weight: 650; color: var(--muted); }
+.asg-sits { display: flex; flex-wrap: wrap; gap: 6px; }
+.asg-sit { min-height: 0; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); background: var(--panel); font-size: 13px; font-weight: 550; color: var(--text); white-space: nowrap; }
+.asg-sit:hover { border-color: var(--accent-border); }
+.asg-sit.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.asg-fbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 16px; border-radius: 14px; background: var(--accent-dim); font-size: 14px; }
+.asg-when { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.asg-wchip { min-height: 0; height: 22px; padding: 0 8px; border-radius: 11px; border: 0; background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 80%, transparent); font-size: 11.5px; color: var(--muted); }
+.asg-wchip:hover, .asg-wchip.on { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-border); background: var(--accent-dim); }
+.asg-said { display: block; margin-top: 2px; font-style: italic; color: var(--muted); }
+.asg-after { margin: 8px 0 0; padding: 10px 16px 10px 34px; border-radius: 14px; background: var(--accent-dim); font-size: 14px; line-height: 1.5; }
+@media (max-width: 700px) { .asg-sits { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; } .asg-r1 .asg-roll { padding: 0 12px; } .asg-srcseg { width: 100%; } .asg-srcseg button { flex: 1; padding: 0 6px; } }
+.tr-assf { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 8px; }
+.tr-assf .asg-sit { flex: none; height: 28px; font-size: 12.5px; }
+.tr-assdiv { flex: none; width: 1px; background: var(--border); margin: 4px 2px; }
+.tr-assh2 { display: flex; align-items: center; gap: 8px; } .tr-assh2 b { font-size: 15px; }
+.tr-asspick .asg-pills { margin-top: 4px; } .tr-asspick .asg-ex { display: block; margin-top: 4px; }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
-@media (max-width: 700px) { .asg-tt0 h2 { font-size: 21px; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
+@media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
 .dp-list { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .dp-group { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
 .dp-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
@@ -7463,7 +7483,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-24.8'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-24.9'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -8949,17 +8969,22 @@ const Remind = {
 /* The assholery playbook in Combat: a move to make someone abandon their plan, fresh on each monster's turn. */
 const AssholeBar = {
   pick: null, lastCid: null,
-  reroll() { const a = ASSHOLE_MOVES.filter((o) => !this.pick || o.k !== this.pick.k); this.pick = a[Math.floor(Math.random() * a.length)]; },
+  pool() { return AsGuide.matching(AsGuide.st.src, AsGuide.st.sit); },
+  reroll() { const all = this.pool(), a = all.filter((o) => !this.pick || o.t !== this.pick.t); const from = a.length ? a : all; this.pick = from[Math.floor(Math.random() * from.length)] || null; },
   html(cur) {
     if (!Tracker.st.ass) return '';
     if (cur && cur.cid !== this.lastCid) { this.lastCid = cur.cid; if (cur.kind === 'mon') this.pick = null; }
-    if (!this.pick) this.reroll();
-    const mon = cur && cur.kind === 'mon', mv = this.pick;
-    return `<div class="tr-ass"><div class="tr-assh"><b>😈 ${mon ? `${esc(Tracker.nameOf(cur))}: be an asshole` : 'Be an asshole'}</b><span class="tr-assq">Who can you make NOT do what they planned?</span>`
-      + `<button data-tr="assroll" title="Another move">🎲 Another</button><button data-tr="assguide" title="Open the full guide beside Combat">📖 Guide</button><button class="tr-assx" data-tr="ass" title="Hide the playbook" aria-label="Hide the playbook">×</button></div>`
-      + `<div class="tr-asspick"><span class="tr-assi">${mv.icon}</span><span class="tr-assb"><span class="tr-assc">${esc(mv.cat)}</span><b>${esc(mv.name)}</b> <span class="tr-assd">${esc(mv.desc)}</span>`
-      + `<span class="tr-assm"><b>Hits:</b> ${esc(mv.who)}</span><span class="tr-assm"><b>Forces:</b> ${esc(mv.ask)}</span><span class="tr-assm hint">e.g. ${esc(mv.ex)}</span></span></div>`
-      + `<details class="tr-assall" data-keep="trAss"${Keep.open('trAss', false) ? ' open' : ''}><summary>All the moves</summary>${ASSHOLERY.map((c) => `<h4>${c.icon} ${esc(c.cat)}</h4><div class="tr-asschips">${c.moves.map((m) => `<button class="tr-asschip${m.k === mv.k ? ' on' : ''}" data-tr="asspick" data-k="${m.k}"><b>${esc(m.name)}</b><span>${esc(m.desc)}</span></button>`).join('')}</div>`).join('')}<h4>⚡ Run it fast</h4><ul>${ASSHOLE_FAST.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details></div>`;
+    const pool = this.pool();
+    if (!this.pick || !pool.some((x) => x.t === this.pick.t)) this.reroll();
+    const mon = cur && cur.kind === 'mon', mv = this.pick, { src, sit } = AsGuide.st;
+    const pillsrc = (x) => x.src === 'notes' ? '<span class="asg-src mine">Your notes</span>' : '<span class="asg-src">Added</span>';
+    return `<div class="tr-ass"><div class="tr-assh"><b>😈 ${mon ? `${esc(Tracker.nameOf(cur))}: be an asshole` : 'Be an asshole'}</b><span class="tr-assq">Who can you make not do what they planned?</span>`
+      + `<button data-tr="assroll" title="Another tip">🎲 Another</button><button data-tr="assguide" title="Open the full guide beside Combat">📖 Guide</button><button class="tr-assx" data-tr="ass" title="Hide the playbook" aria-label="Hide the playbook">×</button></div>`
+      + `<div class="tr-assf"><button class="asg-sit${src === 'notes' ? ' on' : ''}" data-tr="asssrc" aria-pressed="${src === 'notes'}">📝 Only your notes</button><span class="tr-assdiv"></span>${AS_SITS.map(([k, i, l]) => `<button class="asg-sit${sit === k ? ' on' : ''}" data-tr="asssit" data-k="${k}" aria-pressed="${sit === k}">${i} ${esc(l)}</button>`).join('')}</div>`
+      + (mv ? `<div class="tr-asspick"><span class="tr-assb"><span class="tr-assh2"><b>${esc(mv.t)}</b>${pillsrc(mv)}</span><span class="tr-assd">${esc(mv.d)}</span>`
+        + `${mv.who || mv.ask ? `<span class="asg-pills">${mv.who ? `<span class="asg-pill"><i>Hits</i>${esc(mv.who)}</span>` : ''}${mv.ask ? `<span class="asg-pill ask"><i>Forces</i>${esc(mv.ask)}</span>` : ''}</span>` : ''}${mv.ex ? `<span class="asg-ex">e.g. ${esc(mv.ex)}</span>` : ''}</span></div>`
+        : `<div class="tr-asspick"><span class="tr-assd">Nothing matches those filters.</span></div>`)
+      + `<details class="tr-assall" data-keep="trAss"${Keep.open('trAss', false) ? ' open' : ''}><summary>All ${pool.length} matching tips</summary><div class="tr-asschips">${pool.map((m) => `<button class="tr-asschip${mv && m.t === mv.t ? ' on' : ''}" data-tr="asspick" data-k="${esc(m.t)}"><b>${esc(m.t)}</b><span>${esc(m.d)}</span></button>`).join('')}</div></details></div>`;
   },
 };
 
@@ -9788,7 +9813,9 @@ const Tracker = {
     if (a === 'ass') { this.st.ass = !this.st.ass; this.save(); this.render(); return; }
     if (a === 'assroll') { AssholeBar.reroll(); this.render(); return; }
     if (a === 'assguide') { AsGuide.open(); return; }
-    if (a === 'asspick') { AssholeBar.pick = ASSHOLE_MOVES.find((m) => m.k === t.dataset.k) || AssholeBar.pick; this.render(); return; }
+    if (a === 'asspick') { AssholeBar.pick = AssholeBar.pool().find((m) => m.t === t.dataset.k) || AssholeBar.pick; this.render(); return; }
+    if (a === 'asssit') { AsGuide.st.sit = AsGuide.st.sit === t.dataset.k ? '' : t.dataset.k; AsGuide.save(); AssholeBar.reroll(); this.render(); if (AsGuide.on) AsGuide.render(); return; }
+    if (a === 'asssrc') { AsGuide.st.src = AsGuide.st.src === 'notes' ? 'all' : 'notes'; AsGuide.save(); AssholeBar.reroll(); this.render(); if (AsGuide.on) AsGuide.render(); return; }
     if (a === 'next') return this.step(1);
     if (a === 'prev') return this.step(-1);
     if (a === 'setup') { st.setup = st.setup === false; this.save(); this.render(); const sc = $('#toolPane .rr-scroll'); if (sc) sc.scrollTop = 0; return; }
@@ -10497,6 +10524,7 @@ const AS_GUIDE = {
       { t: 'Get out of reach', d: 'Climb, fly, jump a gap or stand on a ledge melee can\'t easily reach.', ask: 'Who climbs, and who uses ranged?' },
       { t: 'Fall back to something better', d: 'Retreat mid-fight to a doorway, high ground or reinforcements.', ask: 'Push into a worse position, or let them regroup?' },
       { t: 'Shut the door', d: 'Close, bar or lock a door behind part of the party.', ask: 'Break it down, or find another way round?' },
+      { t: 'Leave the one who\'s nearly down', d: 'Your brutes have someone pinned and bleeding. Peel off and hit whoever runs in to help.', ask: 'Rescue them, or protect yourself?' },
       { t: 'Hit and run', d: 'Skirmishers strike from cover and vanish again.', ask: 'Hunt them, or hold position?' },
     ] },
     { cat: 'Teamwork', icon: '🤝', tips: [
@@ -10513,6 +10541,9 @@ const AS_GUIDE = {
       { t: 'Counter the counter', d: 'Bait out Counterspell with a small spell, then cast the real one.', ask: 'Spend the reaction now, or wait?' },
       { t: 'Command a coward', d: 'Command "flee" or "drop" on the fighter at the wrong moment.', ask: 'Pick the weapon up, or fight on?' },
       { t: 'Dispel their buff', d: 'Remove Haste, Bless or the big concentration spell.', ask: 'Recast it, or adapt?' },
+      { t: 'Lots of small hits', d: 'Every hit forces a separate concentration save. Three weak attacks are worse for the caster than one big one.', ask: 'Keep concentrating, or drop it and act?' },
+      { t: 'Grapple the concentrator', d: 'Grab the caster holding the big spell: they can\'t walk away from the hits, and every turn they stay is another save.', ask: 'Break free, or keep the spell going?' },
+      { t: 'Walk out of their spell', d: 'Leave the Spirit Guardians, the Web or the Wall instead of fighting inside it. Their best spell is now doing nothing.', ask: 'Drop it and recast, or chase?' },
       { t: 'Summon blockers', d: 'Conjured creatures to wall off the healer or the objective.', ask: 'Kill the summons, or go round?' },
     ] },
     { cat: 'Personality & morale', icon: '🎭', tips: [
@@ -10530,117 +10561,184 @@ const AS_GUIDE = {
       { t: 'Fight over the edge', d: 'Lure the party onto the bridge, the ledge, the ice.', ask: 'Fight there, or pull back?' },
     ] },
   ],
-  /* Your headers from the paste, in order. quote = your words; tips: { move: key } pulls a core move, { more: 'Cat' } a group of extra tricks. */
+  /* Your notes, in order. quote = your exact words; tips: { move: key } pulls a core move, { more: 'Cat' } a group of extra tricks. */
   sections: [
     { id: 'decisions', nav: 'Decisions', title: 'Your job is just to make people make decisions',
       quote: ['If you run your enemies up to your players, and then no one moves, and everyone just uses their best attack until the enemies die, then its on you.', 'All you need to do is make someone decide not to do the thing they thought they were going to do and combat is interesting.'],
       tips: [
-        { t: 'Ask one question every enemy turn', d: 'Who can I make not do the thing they planned?', src: 'notes' },
-        { t: 'Spot a boring fight', d: 'Nobody moved, and someone cast the same spell on every enemy until it was over. That\'s zero decisions.', src: 'notes' },
+        { t: 'The one question', d: 'Every enemy turn: who can I make not do the thing they thought they were going to do?', src: 'notes', when: ['easy'] },
+        { t: 'The boring-combat test', d: 'When players say combat was boring, they mean: "I made zero decisions, I sat there, I never moved, I cast Scorching Ray on every enemy until we won."', ask: 'Did anyone have to move, or change their plan?', src: 'notes', when: ['easy'] },
+        { t: 'Move them so they move', d: 'Move your enemies more to make your players move and do different things.', ex: 'If the party has settled into a rotation, put an enemy where it breaks the rotation.', src: 'notes', when: ['easy', 'line'] },
       ] },
     { id: 'winning', nav: 'Not about winning', title: 'Combat isn\'t about winning',
       quote: ['Your job is to, basically, lose every combat, right?', 'Challenging combat isn\'t always about killing people and dealing a ton of damage.'],
       tips: [
-        { t: 'Aim for an enjoyable loss', d: 'Pressure and choices on the way, not a high body count.', src: 'notes' },
-        { t: 'End it when it\'s decided', d: 'Once the result is clear, let the enemies flee or surrender.', src: 'added' },
+        { t: 'You\'re meant to lose', d: 'If you win, the campaign is basically over, or some deus ex machina happens and it carries on.', src: 'notes', when: ['brutal'] },
+        { t: 'Aim for an enjoyable experience', d: 'Challenge comes from decisions, not from killing people or dealing a ton of damage.', src: 'notes', when: ['brutal'] },
+        { t: 'End it when it\'s decided', d: 'Once the result is clear, let the enemies flee or surrender.', src: 'added', when: ['brutal', 'losing'] },
       ] },
     { id: 'assholes', nav: 'Be assholes', title: 'Stop playing monsters optimally - be assholes',
       quote: ['Stop trying to play your monsters "correctly" or "optimally" and just be assholes with them.', 'Why not use some enemies to try and grapple the Cleric and drag them out of line of sight of the rest of the party?', 'Deviate from thinking about having a strategy to attack your party.'],
-      tips: [{ move: 'drag' }, { move: 'shove' }, { move: 'block' }, { more: 'Teamwork' }, { more: 'Personality & morale' }] },
+      tips: [
+        { t: 'Grapple the Cleric and drag them out of sight', d: 'Use some enemies to grapple the Cleric and drag them out of line of sight of the rest of the party.', who: 'The healer, and everyone who needed healing', ask: 'Who goes after the Cleric - and who\'s left holding the line?', src: 'notes', when: ['healer', 'flank', 'stuck'] },
+        { t: 'Drop the battle plan', d: 'Stop planning the optimal attack on the party. Ask what would be most annoying right now.', src: 'notes', when: ['easy'] },
+        { move: 'shove' }, { move: 'block' }, { more: 'Teamwork' }, { more: 'Personality & morale' }] },
     { id: 'move', nav: 'Move them more', title: 'Move your enemies more',
       quote: ['Take attacks of opportunity on purpose to threaten certain players to force decision making.', 'Why not use the Dash action to get past the Ranger and the Barbarian to put 3 enemies around your Sorcerer and Bard? Do they need to Misty Step now? Can they take it and roll the dice with Shield?', 'If you have 8 enemies, split them up, make the Ranger and Barbarian decide who to try to get to to save.'],
-      tips: [{ move: 'dive' }, { move: 'bait' }, { move: 'never-still' }, { move: 'relocate' }, { move: 'split' }, { move: 'comfortable' }, { move: 'healer' }, { move: 'isolate' }, { more: 'Movement & tempo' }] },
+      tips: [
+        { t: 'Dash past the frontline', d: 'Dash past the Ranger and the Barbarian and put 3 enemies around the Sorcerer and Bard.', who: 'Sorcerer, Bard - anyone who planned to stay at the back', ask: 'Misty Step now, or take it and roll the dice with Shield?', src: 'notes', when: ['squishy', 'line'] },
+        { t: 'Take opportunity attacks on purpose', d: 'Walk through the reach of the frontline to threaten a specific player. The hits are the price of the decision.', who: 'Whoever you\'re walking towards', ask: 'Does the frontline chase, or stay put?', src: 'notes', when: ['line', 'squishy'] },
+        { t: 'Split 8 enemies two ways', d: 'Send half one way and half the other. Make the Ranger and Barbarian decide who to try to get to and save.', who: 'The protectors', ask: 'Who do we save?', src: 'notes', when: ['clumped', 'easy'] },
+        { t: 'Give a melee boss Move as a legendary action', d: 'Move at the end of a player\'s turn so the boss is somewhere new every round. See the example below.', who: 'Casters who thought they were safe', ask: 'Run, or stand and blast?', src: 'notes', when: ['boss', 'squishy'] },
+        { move: 'never-still' }, { move: 'comfortable' }, { move: 'healer' }, { move: 'isolate' }, { more: 'Movement & tempo' }] },
     { id: 'casters', nav: 'Casters annoy', title: 'Use your spellcasters to annoy, not just to dump damage',
-      quote: ['Cast Web, Entangle, Hold Person, Fear, etc.', 'Let your casters actually make the decision: "Do I Dispel Magic here? Do I Lesser Restoration?"'],
-      tips: [{ move: 'lockdown' }, { move: 'disable' }, { move: 'scatter' }, { move: 'tax' }, { move: 'concentration' }, { more: 'Casters' }] },
+      quote: ['Cast Web, Entangle, Hold Person, Fear, etc.', 'Let your casters actually make the decision: "Do I Dispel Magic here?  Do I Lesser Restoration?"'],
+      tips: [
+        { t: 'Web', d: 'Restrains an area. People burn actions on Strength checks or have to burn it out.', who: 'The frontline, or whoever is bunched up', ask: 'Waste the turn escaping, or fight restrained?', src: 'notes', when: ['line', 'clumped', 'range'] },
+        { t: 'Entangle', d: 'Restrains a patch of ground and makes it difficult terrain.', who: 'Melee who need to close the gap', ask: 'Go round it, or try to break free?', src: 'notes', when: ['line', 'clumped'] },
+        { t: 'Hold Person', d: 'Paralyses one humanoid. Attacks from within 5 ft are critical hits.', who: 'The hardest hitter, or whoever your brutes are next to', ask: 'Break the concentration, or protect the held friend?', src: 'notes', when: ['flank', 'line', 'stuck'] },
+        { t: 'Fear', d: 'Frightened creatures drop what they\'re holding and run.', who: 'A frontline standing close together', ask: 'Pick the weapon back up, or fight on without it?', src: 'notes', when: ['clumped', 'line'] },
+        { t: 'Make them spend Dispel Magic or Lesser Restoration', d: 'Use effects the party can cure. Now their caster has to decide: "Do I Dispel Magic here? Do I Lesser Restoration?"', who: 'The party\'s cleric, druid or wizard', ask: 'Spend the slot and the action, or leave a friend out of the fight?', src: 'notes', when: ['healer', 'conc'] },
+        { move: 'concentration' }, { more: 'Casters' }] },
     { id: 'monsters', nav: 'Monsters, not props', title: 'It\'s how you use your monsters, not the interactables',
       quote: ['That\'s all cool, and they might help, but to me those things treat the symptom of why combat isn\'t fun but don\'t address why the combat wasn\'t fun to begin with.', 'I can make players have an engaging, fun combat with a pack of 8 wolves on a flat, featureless plane, because it\'s more about how you use your monsters than filling your fight with a bunch of interactables, you know what I mean?'],
-      intro: 'If you do use the room, use it to force a choice:',
-      tips: [{ more: 'Using the room' }] },
+      tips: [
+        { t: 'The usual advice treats the symptom', d: 'Varying terrain, pits of lava or things to interact with, a goal besides winning, an alternate win condition, verticality. They help only because they add decisions.', ask: 'Does this add a decision, or just decoration?', src: 'notes' },
+        { t: '8 wolves on a flat, featureless plane', d: 'No terrain needed. Play the pack to make choices: circle, split, drag one down, go for the one at the back.', src: 'notes', when: ['easy', 'clumped'] },
+        { more: 'Using the room' }] },
     { id: 'efficient', nav: 'Run it fast', title: 'Run combat efficiently',
       quote: ['Roll one initiative for each type of enemy, take their turn in unison, and don\'t think that hard about it.', 'Don\'t reduce the number of enemies, unless the fewer enemies are very strong.'],
       tips: [
-        { t: 'One initiative per enemy type', d: 'Roll once per kind and take their turns together.', src: 'notes' },
-        { t: 'Don\'t cut the numbers', d: 'Only use fewer enemies if they\'re very strong. 15 bandits take about as long as 5.', src: 'notes' },
-        { t: 'Roll groups together', d: 'Roll a group\'s attacks in one go.', src: 'notes' },
-        { t: 'Decide fast, not perfectly', d: 'Ask the one question, pick the most disruptive answer, move on.', src: 'added' },
+        { t: 'Just follow RAW', d: 'One initiative for each type of enemy. Take their turns in unison.', src: 'notes' },
+        { t: '5 bandits take as long as 15', d: 'Control large groups at a time and roll a bunch of dice together.', src: 'notes' },
+        { t: 'Don\'t reduce the numbers', d: 'Only use fewer enemies if the fewer enemies are very strong.', src: 'notes' },
+        { t: 'Don\'t think that hard about it', d: 'Ask the one question, pick the most disruptive answer, move on.', src: 'notes' },
       ] },
     { id: 'example', nav: 'Example', title: 'Example: the boss with Move as a legendary action', story: [
-      'End of the wizard\'s turn: the boss moves next to the wizard. The fighter and cleric get attacks of opportunity - fine.',
-      'End of the cleric\'s turn: another legendary action to grapple the wizard.',
-      'Wizard\'s turn: they Misty Step away and cast a cantrip instead of the big spell.',
-      'Wildly unoptimal, and it worked: the wizard lost their big turn, the cleric had to chase, and the bard now has to decide where to go.',
-    ] },
+      ['End of the Wizard\'s turn: the boss uses a legendary action to Move to within 5 ft of the Wizard. The Cleric and Fighter both get opportunity attacks.', 'Ahhhhh I fuckin knew it...'],
+      ['End of the Cleric\'s turn: another legendary action, a Grapple check on the Wizard. Grappled.', 'God damnit.'],
+      ['The Wizard\'s turn.', 'I\'m misty stepping the hell out of there.'],
+      ['The DM knew full well they\'d Misty Step. It was wildly unoptimal - and it worked:'],
+    ], after: ['The boss isn\'t where he used to be.', 'The Wizard spent their turn on Misty Step and a cantrip instead of blasting a huge spell.', 'The Cleric had to chase the boss down.', 'The Bard was now in range of his Move, so had to decide where to go to get away.'] },
     { id: 'fun', nav: 'Keep it fun', title: 'Keep it fun', added: true,
       tips: [
-        { t: 'Target the characters, not the players', d: 'It should feel like a nasty enemy, not a hostile DM.', src: 'added' },
-        { t: 'Telegraph the big stuff', d: 'Show the wind-up a round ahead ("the ogre eyes the wizard") so the choice is real.', src: 'added' },
-        { t: 'Spread the attention', d: 'Give every player a problem over the fight, not the same one every round.', src: 'added' },
-        { t: 'Never lock someone out', d: 'Don\'t keep one player stunned or grappled all fight. Disrupt, then let go.', src: 'added' },
-        { t: 'Leave a way out', d: 'Every nasty move should have an answer: an escape, a cure, a counter.', src: 'added' },
+        { t: 'Target the characters, not the players', d: 'It should feel like a nasty enemy, not a hostile DM.', src: 'added', when: ['brutal'] },
+        { t: 'Telegraph the big stuff', d: 'Show the wind-up a round ahead ("the ogre eyes the wizard") so the choice is real.', src: 'added', when: ['brutal', 'flank'] },
+        { t: 'Spread the attention', d: 'Give every player a problem over the fight, not the same one every round.', src: 'added', when: ['easy', 'flank'] },
+        { t: 'Never lock someone out', d: 'Don\'t keep one player stunned or grappled all fight. Disrupt, then let go.', src: 'added', when: ['brutal', 'stuck', 'flank'] },
+        { t: 'Leave a way out', d: 'Every nasty move should have an answer: an escape, a cure, a counter.', src: 'added', when: ['brutal'] },
       ] },
   ],
+};
+/* What's happening at the table: filters the guide and the Combat prompt. */
+const AS_SITS = [
+  ['flank', '⚔️', 'Our big hitters have someone'],
+  ['conc', '🧠', 'Someone\'s concentrating on a big spell'],
+  ['squishy', '🎯', 'A caster or support is exposed'],
+  ['healer', '💚', 'Their healer keeps everyone up'],
+  ['line', '🛡️', 'Their frontline is holding us off'],
+  ['range', '🏹', 'They\'re picking us off at range'],
+  ['clumped', '👥', 'The party is bunched up'],
+  ['stuck', '🪤', 'A PC is grappled, prone or held'],
+  ['boss', '👑', 'Our boss is getting swarmed'],
+  ['easy', '😴', 'Too easy - nobody\'s moving'],
+  ['losing', '💀', 'Our side is losing'],
+  ['brutal', '🥵', 'It\'s getting too brutal'],
+];
+const AS_WHEN = {
+  dive: ['squishy', 'line', 'easy'], bait: ['line', 'squishy'], 'never-still': ['easy', 'line', 'range'], relocate: ['boss', 'easy'], split: ['clumped', 'easy'],
+  drag: ['healer', 'squishy', 'flank', 'stuck'], shove: ['flank', 'stuck', 'clumped'], block: ['healer', 'squishy', 'boss'],
+  lockdown: ['line', 'clumped', 'range'], disable: ['conc', 'line', 'flank'], scatter: ['clumped', 'line'], tax: ['healer', 'conc'], concentration: ['conc'],
+  comfortable: ['easy', 'range'], healer: ['healer'], isolate: ['squishy', 'flank'],
+  'Ready an action': ['range', 'line'], 'Disengage and dance': ['line', 'flank'], 'Get out of reach': ['line', 'boss'], 'Fall back to something better': ['losing', 'boss'], 'Shut the door': ['clumped', 'easy'], 'Hit and run': ['range', 'easy'],
+  'Help each other': ['flank'], 'Prone, then pile in': ['flank', 'stuck'], 'Gang up': ['flank', 'squishy'], 'Protect the important one': ['boss'], 'Combo spells and muscle': ['stuck', 'flank'],
+  'Lots of small hits': ['conc', 'flank'], 'Grapple the concentrator': ['conc', 'stuck'], 'Walk out of their spell': ['conc', 'line'], 'Leave the one who\'s nearly down': ['flank', 'healer'],
+  'Darkness on the archers': ['range'], 'Silence the caster': ['conc', 'squishy'], 'Fog it': ['clumped', 'range'], 'Counter the counter': ['conc'], 'Command a coward': ['line'], 'Dispel their buff': ['conc'], 'Summon blockers': ['healer', 'boss'],
+  'Flee when bloodied': ['losing'], 'Surrender with something to offer': ['losing', 'brutal'], 'Taunt one character': ['easy'], 'Leader falls, chaos follows': ['losing', 'brutal'], 'Grab the loot and run': ['losing', 'easy'], 'Take a hostage': ['losing', 'boss'],
+  'Kill the lights': ['range', 'easy'], 'Break the way out': ['losing'], 'Topple things': ['clumped', 'line'], 'Fight over the edge': ['clumped', 'flank'],
 };
 /* Which core moves come from your notes, and which were added. */
 const MOVE_SRC = { dive: 'notes', bait: 'notes', 'never-still': 'notes', relocate: 'notes', split: 'notes', drag: 'notes', lockdown: 'notes', disable: 'notes', scatter: 'notes', tax: 'notes' };
 
 const AsGuide = {
-  on: false, q: '', mine: false,
-  /** Expand a section's tips: core moves and groups of extra tricks become cards. */
+  on: false, q: '', pick: null,
+  st: (() => { try { return { src: 'all', sit: '', ...JSON.parse(safeLocal.get('dndref.asguide') || '{}') }; } catch { return { src: 'all', sit: '' }; } })(),
+  save() { safeLocal.set('dndref.asguide', JSON.stringify(this.st)); },
+  /** Expand a section's tips: core moves and groups of extra tricks become cards, each with its situations. */
   tipsOf(sec) {
     const out = [];
     for (const x of sec.tips || []) {
-      if (x.move) { const m = ASSHOLE_MOVES.find((y) => y.k === x.move); if (m) out.push({ t: m.name, d: m.desc, who: m.who, ask: m.ask, ex: m.ex, src: MOVE_SRC[m.k] || 'added' }); }
-      else if (x.more) { const g = AS_GUIDE.more.find((c) => c.cat === x.more); if (g) out.push({ group: `${g.icon} ${g.cat}` }, ...g.tips.map((t) => ({ ...t, src: 'added' }))); }
+      if (x.move) { const m = ASSHOLE_MOVES.find((y) => y.k === x.move); if (m) out.push({ t: m.name, d: m.desc, who: m.who, ask: m.ask, ex: m.ex, src: MOVE_SRC[m.k] || 'added', when: AS_WHEN[m.k] || [] }); }
+      else if (x.more) { const g = AS_GUIDE.more.find((c) => c.cat === x.more); if (g) out.push({ group: `${g.icon} ${g.cat}` }, ...g.tips.map((t) => ({ ...t, src: 'added', when: AS_WHEN[t.t] || [] }))); }
       else out.push(x);
     }
     return out;
   },
   allTips() { return AS_GUIDE.sections.flatMap((s) => this.tipsOf(s).filter((x) => !x.group).map((x) => ({ ...x, sec: s.title }))); },
+  /** Tips passing a source and situation filter (used by the Combat prompt too). */
+  matching(src, sit) { return this.allTips().filter((x) => (src === 'all' || x.src === src) && (!sit || (x.when || []).includes(sit))); },
+  sitOf(id) { return AS_SITS.find((x) => x[0] === id); },
   open() {
     this.on = true; Forge.on = false; document.body.classList.remove('forge-on'); App.currentId = null;
     this.render(); document.body.classList.add('show-detail', 'asg-on'); setUrlHash('#/assholery'); $('#detail').scrollTop = 0;
   },
   close() { this.on = false; document.body.classList.remove('show-detail', 'asg-on'); setUrlHash(''); App.showDetail(null); },
-  hit(x) { if (this.mine && x.src !== 'notes') return false; const q = this.q.trim().toLowerCase(); return !q || [x.t, x.d, x.ask, x.who, x.ex].filter(Boolean).join(' ').toLowerCase().includes(q); },
+  hit(x) {
+    const { src, sit } = this.st;
+    if (src !== 'all' && x.src !== src) return false;
+    if (sit && !(x.when || []).includes(sit)) return false;
+    const q = this.q.trim().toLowerCase(); return !q || [x.t, x.d, x.ask, x.who, x.ex].filter(Boolean).join(' ').toLowerCase().includes(q);
+  },
   src(x) { return x.src === 'notes' ? '<span class="asg-src mine">Your notes</span>' : '<span class="asg-src">Added</span>'; },
   tipHtml(x) {
+    const sits = (x.when || []).map((w) => this.sitOf(w)).filter(Boolean);
     return `<div class="asg-tip"><div class="asg-th"><span class="asg-tt">${esc(x.t)}</span>${this.src(x)}</div><div class="asg-td">${esc(x.d)}</div>`
       + (x.who || x.ask ? `<div class="asg-pills">${x.who ? `<span class="asg-pill"><i>Hits</i>${esc(x.who)}</span>` : ''}${x.ask ? `<span class="asg-pill ask"><i>Forces</i>${esc(x.ask)}</span>` : ''}</div>` : '')
-      + (x.ex ? `<div class="asg-ex">e.g. ${esc(x.ex)}</div>` : '') + '</div>';
+      + (x.ex ? `<div class="asg-ex">e.g. ${esc(x.ex)}</div>` : '')
+      + (sits.length ? `<div class="asg-when">${sits.map(([k, i, l]) => `<button class="asg-wchip${this.st.sit === k ? ' on' : ''}" data-asg="sit" data-k="${k}" title="Show everything for: ${esc(l)}">${i} ${esc(l)}</button>`).join('')}</div>` : '') + '</div>';
   },
+  /** Save the filters and redraw the guide and the Combat prompt (they share them). */
+  sync() { this.save(); this.render(); if (typeof Tracker !== 'undefined' && Tracker.st && Tracker.st.ass && Tools.current === 'tracker') Tracker.render(); },
+  filtering() { return !!(this.q.trim() || this.st.sit || this.st.src !== 'all'); },
   secHtml(sec, n) {
-    const q = this.q.trim();
+    const q = this.q.trim().toLowerCase(), f = this.filtering();
     if (sec.story) {
-      if (this.mine === false && q && !sec.story.join(' ').toLowerCase().includes(q.toLowerCase())) return '';
-      if (q && !sec.story.join(' ').toLowerCase().includes(q.toLowerCase())) return '';
-      return `<section class="asg-sec" id="asg-${sec.id}"><div class="asg-sh"><span class="asg-n">${n}</span><h3>${esc(sec.title)}</h3><span class="asg-src mine">Your notes, summarised</span></div><ol class="asg-story">${sec.story.map((l) => `<li>${esc(l)}</li>`).join('')}</ol></section>`;
+      if (this.st.sit || this.st.src === 'added') return '';
+      const txt = [...sec.story.flat(), ...sec.after].join(' ').toLowerCase();
+      if (q && !txt.includes(q)) return '';
+      return `<section class="asg-sec" id="asg-${sec.id}"><div class="asg-sh"><span class="asg-n">${n}</span><h3>${esc(sec.title)}</h3><span class="asg-src mine">Your notes</span></div>`
+        + `<ol class="asg-story">${sec.story.map(([l, said]) => `<li>${esc(l)}${said ? `<span class="asg-said">Wizard: “${esc(said)}”</span>` : ''}</li>`).join('')}</ol>`
+        + `<ul class="asg-after">${sec.after.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>`;
     }
+    if (sec.added && this.st.src === 'notes') return '';
     const items = this.tipsOf(sec); let body = '', pend = null, grid = [];
-    const flush = () => { if (grid.length) { body += `${pend ? `<h4>${esc(pend)}</h4>` : ''}<div class="asg-grid">${grid.join('')}</div>`; } grid = []; };
+    const flush = () => { if (grid.length) body += `${pend ? `<h4>${esc(pend)}</h4>` : ''}<div class="asg-grid">${grid.join('')}</div>`; grid = []; };
     for (const x of items) { if (x.group) { flush(); pend = x.group; continue; } if (this.hit(x)) grid.push(this.tipHtml(x)); }
     flush();
-    const quoteHit = !q || (sec.quote || []).join(' ').toLowerCase().includes(q.toLowerCase());
-    if (!body && !quoteHit) return '';
-    if (sec.added && this.mine) return '';
+    if (f && !body) return '';
+    const showQuote = sec.quote && !this.st.sit && this.st.src !== 'added';
     return `<section class="asg-sec" id="asg-${sec.id}"><div class="asg-sh"><span class="asg-n">${n}</span><h3>${esc(sec.title)}</h3>${sec.added ? '<span class="asg-src">Added</span>' : ''}</div>`
-      + (sec.quote ? `<blockquote class="asg-q">${sec.quote.map((l) => `<p>${esc(l)}</p>`).join('')}<cite>From your notes</cite></blockquote>` : '')
+      + (showQuote ? `<blockquote class="asg-q">${sec.quote.map((l) => `<p>${esc(l)}</p>`).join('')}<cite>From your notes</cite></blockquote>` : '')
       + (sec.intro && body ? `<p class="asg-intro">${esc(sec.intro)}</p>` : '') + body + '</section>';
   },
   bodyHtml() {
-    const html = AS_GUIDE.sections.map((s, i) => this.secHtml(s, i + 1)).join('');
-    return html || `<p class="asg-none">Nothing matches "${esc(this.q)}".</p>`;
+    const { src, sit } = this.st, s = sit && this.sitOf(sit);
+    const n = this.allTips().filter((x) => this.hit(x)).length;
+    const bar = this.filtering() ? `<div class="asg-fbar"><span><b>${n}</b> tip${n === 1 ? '' : 's'}${s ? ` for <b>${s[1]} ${esc(s[2])}</b>` : ''}${src === 'notes' ? ' from your notes' : src === 'added' ? ' that I added' : ''}${this.q.trim() ? ` matching “${esc(this.q.trim())}”` : ''}</span><button class="ck-pill" data-asg="clear">Show everything</button></div>` : '';
+    const html = AS_GUIDE.sections.map((x, i) => this.secHtml(x, i + 1)).join('');
+    return bar + (html || '<p class="asg-none">Nothing matches. Try another situation, or Show everything.</p>');
   },
   render() {
     if (!this.on) return;
-    const el = $('#detail'), y = el.scrollTop, pick = this.pick;
+    const el = $('#detail'), y = el.scrollTop, pick = this.pick, { src, sit } = this.st;
     el.innerHTML = `<div class="asg">
       <div class="asg-top">
-        <div class="asg-r1"><button class="ck-back" data-asg="close" aria-label="Back">‹</button><div class="asg-tt0"><h2>😈 Better combat DMing</h2><p>Play monsters to force decisions</p></div></div>
+        <div class="asg-r1"><button class="ck-back" data-asg="close" aria-label="Back">‹</button><div class="asg-tt0"><h2>😈 Better combat DMing</h2><p>Play monsters to force decisions</p></div><button class="ck-pill primary asg-roll" data-asg="roll">🎲 Give me one</button></div>
         <div class="asg-r2"><span class="clearable asg-search"><input type="search" data-asg="q" placeholder="Search the tips…" value="${esc(this.q)}" aria-label="Search the tips"></span>
-          <span class="ck-seg2"><button data-asg="mine" data-v="0" class="${this.mine ? '' : 'on'}">Everything</button><button data-asg="mine" data-v="1" class="${this.mine ? 'on' : ''}">Your notes only</button></span>
-          <button class="ck-pill primary" data-asg="roll">🎲 Give me one</button></div>
-        <nav class="asg-nav">${AS_GUIDE.sections.map((s, i) => `<button data-asg="jump" data-k="${s.id}">${i + 1}. ${esc(s.nav)}</button>`).join('')}</nav>
+          <span class="ck-seg2 asg-srcseg" role="group" aria-label="Source">${[['all', 'Everything'], ['notes', 'Only your notes'], ['added', 'Only added']].map(([k, l]) => `<button data-asg="src" data-v="${k}" class="${src === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>
+        <div class="asg-sitl">What's happening?</div>
+        <div class="asg-sits">${AS_SITS.map(([k, i, l]) => `<button class="asg-sit${sit === k ? ' on' : ''}" data-asg="sit" data-k="${k}" aria-pressed="${sit === k}">${i} ${esc(l)}</button>`).join('')}</div>
+        <nav class="asg-nav">${AS_GUIDE.sections.map((x, i) => `<button data-asg="jump" data-k="${x.id}">${i + 1}. ${esc(x.nav)}</button>`).join('')}</nav>
       </div>
       ${pick ? `<div class="asg-pick"><div class="asg-pickh"><span>From: ${esc(pick.sec)}</span><button class="ck-q" data-asg="unpick" aria-label="Close">✕</button></div>${this.tipHtml(pick)}<button class="ck-pill" data-asg="roll">🎲 Another</button></div>` : ''}
       <div class="asg-body">${this.bodyHtml()}</div>
@@ -10654,10 +10752,16 @@ const AsGuide = {
       const b = ev.target.closest('[data-asg]'); if (!b || b.tagName === 'INPUT') return;
       const a = b.dataset.asg;
       if (a === 'close') return this.close();
-      if (a === 'mine') { this.mine = b.dataset.v === '1'; this.render(); return; }
-      if (a === 'roll') { const all = this.allTips().filter((x) => (!this.mine || x.src === 'notes') && (!this.pick || x.t !== this.pick.t)); this.pick = all[Math.floor(Math.random() * all.length)]; this.render(); el.scrollTop = 0; return; }
+      if (a === 'src') { this.st.src = b.dataset.v; this.sync(); return; }
+      if (a === 'sit') { this.st.sit = this.st.sit === b.dataset.k ? '' : b.dataset.k; this.sync(); el.scrollTop = 0; return; }
+      if (a === 'clear') { this.st = { src: 'all', sit: '' }; this.q = ''; this.sync(); return; }
+      if (a === 'roll') {
+        const all = this.matching(this.st.src, this.st.sit).filter((x) => !this.pick || x.t !== this.pick.t);
+        if (!all.length) return toast('No tips match those filters');
+        this.pick = all[Math.floor(Math.random() * all.length)]; this.render(); el.scrollTop = 0; return;
+      }
       if (a === 'unpick') { this.pick = null; this.render(); return; }
-      if (a === 'jump') { const s = $(`#asg-${b.dataset.k}`); if (s) el.scrollTop += s.getBoundingClientRect().top - el.getBoundingClientRect().top - ($('#detail .asg-top').offsetHeight + 8); }
+      if (a === 'jump') { const s = $(`#asg-${b.dataset.k}`); if (s) el.scrollTop += s.getBoundingClientRect().top - el.getBoundingClientRect().top - 12; else toast('That section is hidden by your filters'); }
     });
     el.addEventListener('input', (ev) => {
       if (!this.on || !ev.target.matches('[data-asg="q"]')) return;

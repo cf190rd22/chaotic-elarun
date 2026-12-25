@@ -3144,6 +3144,15 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 #main .nr .c-btn [data-act="tUse"] { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); font-weight: 700; }
 #main .nr .c-btn [data-act="tUse"]:disabled { color: var(--muted); border-color: var(--border); }
 
+/* v133: Use and Mode sit where the cast button does. A row with nothing else on its second line (no numbers) shows
+   only the button there; Mode keeps its amber outline; Use shares the cast buttons' blue outline. */
+#main .nrt > .ar.nr.nn > .c-range, #main .nrt > .ar.nr.nn > .c-hit, #main .nrt > .ar.nr.nn > .c-eff { display: none !important; }
+#main .nr-cast .lv.mode-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--amber); border-color: var(--amber); background: transparent; }
+#main .nr-cast .lv.mode-btn[aria-pressed="true"] { background: var(--amber-dim); }
+#main .nr-cast .lv.nr-useb:disabled { color: var(--muted); border-color: var(--border); }
+#main .nr-usecol { gap: 5px; }
+@container act (max-width: 520px) { body.act-dtt-auto #main .nr.k-s:not(.t-spell) .dmg .dt-n { display: inline; } }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -15760,7 +15769,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (!nr) return list.map(one).join("");
       const seen = /* @__PURE__ */ new Set();
       return list.map((r) => {
-        const kk = r.kind === "weapon" ? "weapon" : r.kind === "spell" && r.spellIndex != null ? "spell" : r.hit || r.range || r.area ? "other" : null;
+        const useCol = !(r.kind === "spell" && r.spellIndex != null) && (r.tracker && !r.castCost || r.mode);
+        const kk = r.kind === "weapon" ? "weapon" : r.kind === "spell" && r.spellIndex != null ? "spell" : (r.hit || r.range || r.area || r.effects.length) && useCol ? "spell" : r.hit || r.range || r.area ? "other" : null;
         const h = kk && !seen.has(kk) ? nrHead(kk, hide) : "";
         if (kk) seen.add(kk);
         return h + one(r);
@@ -16092,8 +16102,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       r.mode ? `<button class="sm mode-btn nr-mode" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="${r.modeOn ? "Mode on: tap to switch off" : "Switch this mode on"}">${ico("fa:bolt")}<span>Mode</span></button>` : ""
     ].join("");
     const cell = { range: `<span class="c-range${rng || r.area ? "" : " empty"}">${rng}${areaNice(r.area)}</span>`, hit: `<span class="c-hit${hit ? "" : " empty"}">${hit || '<span class="nil">\u2014</span>'}</span>`, eff: `<span class="c-eff${eff ? "" : " empty"}">${eff || '<span class="nil">\u2014</span>'}</span>` };
-    const cls = `ar nr t-${kind} k-${r.kind === "spell" && cast ? "s" : r.kind === "weapon" ? "w" : nums || rng ? "o" : "u"}${r.hidden ? " dim" : ""}${r.uses?.used || tr && !tr.left ? " spent" : ""}${r.modeOn ? " mode-on" : ""}${eff && !hit && !rng && !r.area && !cast ? " eo" : ""}`;
-    return `<div class="${cls}" data-act="aInfo" data-key="${k}" data-name="${esc(fold(r.name))}">${icon}${cast}<span class="an">${nameLine}</span>${["range", "hit", "eff"].filter((x) => !hide.has(x)).map((x) => cell[x]).join("")}${btns ? `<span class="c-btn">${btns}</span>` : ""}</div>`;
+    const useCol = !cast && btns ? `<span class="nr-cast nr-usecol">${btns.replace(/class="sm( mode-btn)?/g, (m, md) => `class="lv${md ? " mode-btn" : " nr-useb"}`)}</span>` : "";
+    const lead2 = cast || useCol, right = cast ? btns : "";
+    const cls = `ar nr t-${kind} k-${lead2 ? "s" : r.kind === "weapon" ? "w" : nums || rng ? "o" : "u"}${useCol && !(nums || rng || r.area) ? " nn" : ""}${r.hidden ? " dim" : ""}${r.uses?.used || tr && !tr.left ? " spent" : ""}${r.modeOn ? " mode-on" : ""}${eff && !hit && !rng && !r.area && !lead2 ? " eo" : ""}`;
+    return `<div class="${cls}" data-act="aInfo" data-key="${k}" data-name="${esc(fold(r.name))}">${icon}${lead2}<span class="an">${nameLine}</span>${["range", "hit", "eff"].filter((x) => !hide.has(x)).map((x) => cell[x]).join("")}${right ? `<span class="c-btn">${right}</span>` : ""}</div>`;
   }
   var masteryText = (m) => MASTERY[m] || "";
   var masteryBadge = (m) => m ? `<button type="button" class="mst-b" data-act="mastInfo" data-m="${esc(m)}" title="${esc(`Mastery: ${m}. ${masteryText(m)}`)}">${esc(m)}</button>` : "";
@@ -23768,7 +23780,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 132;
+  var BUILD = 133;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

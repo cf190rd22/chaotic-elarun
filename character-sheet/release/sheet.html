@@ -3134,6 +3134,16 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 /* v131: the uses pill starts the details line, in normal case (the line itself is uppercase). */
 #main .nr-m .nr-use { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 500; }
 
+/* v132: Use and cast buttons stand out by their outline and text in colour, not a filled box: blue (the accent) for
+   a slot cast, At Will and Use; green for Free and 1×. Spent or unusable ones stay faded. */
+#main .nr-cast .lv, #main .nr-cast .lv.one, #main .nr-cast .lv.cantrip { background: transparent; border-width: 1.5px; }
+#main .nr-cast .lv { border-color: var(--accent); }
+#main .nr-cast .lv.one { border-color: var(--free); }
+#main .nr-cast .lv.cantrip { min-height: 32px; border-color: var(--accent); }
+#main .nr-cast .lv.add { border-color: var(--muted); }
+#main .nr .c-btn [data-act="tUse"] { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); font-weight: 700; }
+#main .nr .c-btn [data-act="tUse"]:disabled { color: var(--muted); border-color: var(--border); }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -13728,6 +13738,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const w = cleanName2(name);
     return D.trackers.find((t) => t.active && (cleanName2(t.link) === w || cleanName2(t.label) === w)) || null;
   }
+  var usedShort = (word, used, max) => {
+    const w = String(word || "Uses").trim();
+    const L = /^uses?$/i.test(w) ? "U" : /^charges?$/i.test(w) ? "C" : (w[0] || "U").toUpperCase();
+    return `${L}: ${used}/${max}`;
+  };
   var usesWord = (label, name) => {
     let t = String(label || "");
     const n2 = String(name || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
@@ -13735,7 +13750,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     t = t.replace(/^\s*[-–:·]?\s*/, "").replace(/^\([^)]*\)\s*/, "").trim();
     return t || "Uses";
   };
-  var useBtn = (t) => t ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? "" : "disabled"}>\u25C8 Use ${esc(tkFull(t))} (${t.used}/${t.max} used)</button>` : "";
+  var useBtn = (t) => t ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? "" : "disabled"}>\u25C8 Use ${esc(tkFull(t))} (${esc(usedShort(/charges$/i.test(t.label || "") ? "Charges" : "Uses", t.used, t.max))})</button>` : "";
   function detailContent(s) {
     if (!s) return null;
     if (s.kind === "details" && /^sp:/.test(s.id)) return spellDetail(+s.id.slice(3));
@@ -15532,7 +15547,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const trackerRow = (t) => {
       const ub = usedBy(t);
       const acts = tkActsHtml(t, ub);
-      const ctl = t.type === "pool" || t.max > 12 ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>` : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? " used" : " left"}"></button>`).join("")}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || "") ? "charges used" : "used"}</span>`;
+      const ctl = t.type === "pool" || t.max > 12 ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>` : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? " used" : " left"}"></button>`).join("")}</span><span class="tk-c num" title="${t.used} of ${t.max} used">${esc(usedShort(/:\s*charges$/i.test(t.label || "") ? "Charges" : "Uses", t.used, t.max))}</span>`;
       const out = t.left === 0 && t.max > 0;
       const ctlOpen = state.tkCtl === t.key;
       const catOpts = [["", "Other"], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n2]) => `<option value="${esc(id)}" ${String(t.category ?? "") === id ? "selected" : ""}>${esc(n2)}</option>`).join("");
@@ -15947,7 +15962,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const hit = !r.hit ? '<span class="muted nil">\u2014</span>' : r.hit.attack !== void 0 && r.hit.attack !== null ? `<button class="hit${r.kind === "spell" ? dcCls(null, r.hit.attack) : ""}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit.save ? `<span class="dc${r.kind === "spell" ? dcCls(r.hit.dc) : ""}">${r.hit.dc ? `DC ${r.hit.dc} ` : ""}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted nil">\u2014</span>';
     const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? " \u25B2" : ""}</span>`).join("") : '<span class="muted nil">\u2014</span>';
     const tr = r.tracker;
-    const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}${r.vary ? " \xB7 you choose how many" : ""}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 uses ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === "Uses" ? "" : esc(usesWord(tr.label, r.name).toLowerCase()) + " "}used</span>`;
+    const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}${r.vary ? " \xB7 you choose how many" : ""}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 U: ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
     const tags = [r.conc ? concTag() : "", r.ritual ? ritTag() : "", r.uses ? `<span class="tag free${r.uses.used ? " used" : ""}">${r.uses.label === "free" || r.uses.label === "Free" ? "Free" : r.uses.label === "No slot" ? "Uses no spell slot" : r.uses.label === "Ritual" ? "Ritual only" : "1\xD7"}${r.uses.used ? " used" : ""}</span>` : "", r.missing ? '<span class="tag miss">Not in database</span>' : ""].join("");
     const btns = [
       r.kind === "spell" && !leftCast ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : "",
@@ -16057,7 +16072,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       cast = `<span class="nr-cast"><button class="lv a-cast${r.uses ? " one" : ""}${r.tag === "Cantrip" ? " cantrip" : ""}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? " disabled" : ""}>${lab}</button>${ct ? `<span class="nr-time" title="${esc(ct)}">${esc(timeBox(ct))}</span>` : ""}</span>`;
     }
     const tr = r.tracker;
-    const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 uses ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === "Uses" ? "" : esc(usesWord(tr.label, r.name).toLowerCase()) + " "}used</span>`;
+    const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 U: ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
     const marks = [
       r.starred ? `<span class="nr-mk s" title="Starred">\u2605</span>` : "",
       r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico("fa:thumbtack")}</span>` : "",
@@ -23753,7 +23768,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 131;
+  var BUILD = 132;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

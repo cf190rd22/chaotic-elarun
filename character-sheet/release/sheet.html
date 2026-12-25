@@ -2900,6 +2900,28 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
 .conc-sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; background: var(--conc-col); }
 .qc.bmod { border-color: color-mix(in srgb, var(--amber) 55%, transparent) !important; background: color-mix(in srgb, var(--amber) 10%, var(--panel-2)); }
 .qc.bmod .v { color: var(--amber); }
+/* The battle box scrolls up and down only: a diagonal swipe never drifts it sideways (iOS pans any axis of overflow:auto). */
+.battle-dock:not(.tiny) { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.battle-dock.at-top:not(.tiny) { overflow-x: hidden; overflow-y: auto; }
+.battle-dock > * { min-width: 0; max-width: 100%; }
+/* Actions: a spell's cast badge on the left, as on the Spells page, under the star and Quick ref dot. */
+.ar > .c-pin.has-cast { flex-wrap: wrap; align-content: flex-start; row-gap: 2px; }
+.c-pin.has-cast .pin-pair { display: flex; flex: 0 0 100%; }
+.ar .a-cast { flex: 0 0 auto; width: 100%; max-width: 72px; min-height: 30px; padding: 1px 4px; font-size: 12px; font-weight: 700; border-radius: 5px; color: var(--accent); border: 1px solid var(--accent-border); background: var(--accent-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.ar .a-cast.one { color: var(--free); border-color: var(--free-border); background: var(--free-dim); }
+.ar .a-cast:disabled { opacity: .45; cursor: default; }
+@container act (max-width: 520px) {
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) { display: grid; grid-template-columns: var(--pin-w, 72px) auto auto minmax(0, 1fr) auto; column-gap: 6px; row-gap: 2px; align-items: center; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-pin { grid-column: 1; grid-row: 1 / span 2; width: auto; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .an { grid-column: 2 / 5; grid-row: 1; align-self: center; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-range { grid-column: 2; grid-row: 2; margin-left: 0 !important; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-hit { grid-column: 3; grid-row: 2; margin-left: 0 !important; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-eff { grid-column: 4; grid-row: 2; margin-left: 0 !important; min-width: 0; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-comp { display: none; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-btn { grid-column: 5; grid-row: 1 / span 2; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-range.empty + .c-hit { grid-column: 2; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-range.empty + .c-hit.empty + .c-eff { grid-column: 2 / 5; }
+}
 
 </style>
 <script>
@@ -15606,7 +15628,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   var spendOf = (r) => Math.max(1, +r.spendN || 1);
   var sharedTk = (r) => r.tracker && r.spendN != null;
-  function actionCells(r) {
+  function actionCells(r, { leftCast = false } = {}) {
     const k = esc(r.key);
     const hit = !r.hit ? '<span class="muted nil">\u2014</span>' : r.hit.attack !== void 0 && r.hit.attack !== null ? `<button class="hit${r.kind === "spell" ? dcCls(null, r.hit.attack) : ""}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit.save ? `<span class="dc${r.kind === "spell" ? dcCls(r.hit.dc) : ""}">${r.hit.dc ? `DC ${r.hit.dc} ` : ""}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted nil">\u2014</span>';
     const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? " \u25B2" : ""}</span>`).join("") : '<span class="muted nil">\u2014</span>';
@@ -15614,7 +15636,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}${r.vary ? " \xB7 you choose how many" : ""}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 uses ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === "Uses" ? "" : esc(usesWord(tr.label, r.name).toLowerCase()) + " "}used</span>`;
     const tags = [r.conc ? concTag() : "", r.ritual ? ritTag() : "", r.uses ? `<span class="tag free${r.uses.used ? " used" : ""}">${r.uses.label === "free" ? "Free" : "1\xD7"}${r.uses.used ? " used" : ""}</span>` : "", r.missing ? '<span class="tag miss">Not in database</span>' : ""].join("");
     const btns = [
-      r.kind === "spell" ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : "",
+      r.kind === "spell" && !leftCast ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : "",
       tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? "" : "disabled"} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? " " + spendOf(r) : ""}</button>` : "",
       r.mode ? `<button class="sm mode-btn" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="Mode">\u26A1</button>` : "",
       `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}" title="Edit">\u270E</button>`
@@ -15622,7 +15644,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const icon = "";
     const ga = r.kind === "weapon" && r.attackKey ? D.attacks.find((x) => x.key === r.attackKey) : null, grip = ga?.gripChoice ? gripBtn(ga) : "";
     const rar = r.kind === "item" || r.kind === "weapon" ? itemRarClass(r.itemId || r.attackKey) : "";
-    const name = `${icon}<span class="nm${rar ? " " + rar : ""}">${esc(r.name)}</span> ${masteryBadge(r.mastery)}${r.kind === "spell" ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === "Cantrip" ? 0 : parseInt(r.tag, 10) || 0] || "var(--accent)"}">${esc(r.tag)}</span>` : ""}${tags}${uses}${grip}`;
+    const name = `${icon}<span class="nm${rar ? " " + rar : ""}">${esc(r.name)}</span> ${masteryBadge(r.mastery)}${r.kind === "spell" && !leftCast ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === "Cantrip" ? 0 : parseInt(r.tag, 10) || 0] || "var(--accent)"}">${esc(r.tag)}</span>` : ""}${tags}${uses}${grip}`;
     const pins = `<button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" title="${r.starred ? "Unstar" : "Star: list first"}">\u2605</button><button class="qpin" data-act="aQuick" data-key="${k}" aria-pressed="${!!r.quick}" title="${r.quick ? "Remove from Quick ref" : "Add to Quick ref"}"><i></i></button>`;
     return { k, hit, eff, btns, name, pins };
   }
@@ -15637,11 +15659,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return k ? "rar-" + k : "";
   }
   function actionRowHtml(r, hide = /* @__PURE__ */ new Set()) {
-    const x = actionCells(r);
+    const leftCast = r.kind === "spell" && r.spellIndex != null;
+    const x = actionCells(r, { leftCast });
+    if (leftCast) {
+      const out = r.uses?.used && !r.slotsLeft || false;
+      const lab = r.tag === "Cantrip" ? "At Will" : r.uses ? r.uses.label === "free" ? "Free" : "1\xD7" : esc(r.tag);
+      x.pins = `<span class="pin-pair">${x.pins}</span><button class="lv a-cast${r.uses ? " one" : ""}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? " disabled" : ""}>${lab}</button>`;
+    }
     const eR = !(r.kind === "spell" ? rangeShort(r.range) : r.range) && !r.area ? " empty" : "", eH = /class="muted(?: nil)?">—/.test(x.hit) ? " empty" : "", eE = r.effects.length ? "" : " empty";
     const cell = { range: `<span class="c-range${eR}">${esc(r.kind === "spell" ? rangeShort(r.range) || "\u2014" : r.range || "\u2014")}${areaHtml(r.area)}</span>`, hit: `<span class="c-hit${eH}">${x.hit}</span>`, eff: `<span class="c-eff${eE}">${x.eff}</span>`, comp: `<span class="c-comp">${esc(r.comp || "")}</span>` };
     return `<div class="ar t-${kindOf(r)}${eR && eH && eE ? " bare" : ""}${r.hidden ? " dim" : ""}${r.uses?.used || r.tracker && !r.tracker.left ? " spent" : ""}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
-    <span class="c-pin">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join("")}<span class="c-btn">${x.btns}</span></div>`;
+    <span class="c-pin${leftCast ? " has-cast" : ""}">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join("")}<span class="c-btn">${x.btns}</span></div>`;
   }
   var masteryText = (m) => MASTERY[m] || "";
   var masteryBadge = (m) => m ? `<button type="button" class="mst-b" data-act="mastInfo" data-m="${esc(m)}" title="${esc(`Mastery: ${m}. ${masteryText(m)}`)}">${esc(m)}</button>` : "";
@@ -23291,7 +23319,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 125;
+  var BUILD = 126;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

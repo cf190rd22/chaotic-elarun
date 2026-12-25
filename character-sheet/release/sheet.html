@@ -3025,8 +3025,8 @@ body.dmg-name .dmg .dt-i { display: none; }
   #main .nrt > .ar.nr.k-w, #main .nrt > .ar.nr.k-o, #main .nrt > .nr-head.k-w, #main .nrt > .nr-head.k-o { grid-template-columns: 30px minmax(0, .8fr) minmax(0, .6fr) minmax(0, 1.3fr); }
   #main .nrt > .ar.nr.k-s, #main .nrt > .nr-head.k-s { grid-template-columns: 30px 74px minmax(0, .9fr) minmax(0, .7fr) minmax(0, 1.3fr); }
 }
-/* Wide: one line a row, in columns: what it is | name and details | Range | Hit/DC | Effect | buttons. */
-@container act (min-width: 700px) {
+/* Wide (900px of row and up; less squeezed the names): one line a row, in columns: what it is | name and details | Range | Hit/DC | Effect | buttons. */
+@container act (min-width: 900px) {
   #main .nrt > .ar.nr, #main .nrt > .nr-head { grid-template-columns: 78px minmax(0, 1fr) 118px 100px minmax(150px, 210px) 110px !important; column-gap: 14px; }
   #main .nrt > .ar.nr > * { grid-row: 1 !important; }
   #main .nrt > .ar.nr > .nr-ic { grid-column: 1; }
@@ -3064,7 +3064,7 @@ body.dmg-name .dmg .dt-i { display: none; }
 @container sp (min-width: 521px) {
   #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 74px minmax(0, .9fr) minmax(0, .7fr) minmax(0, 1.3fr); column-gap: 14px; }
 }
-@container sp (min-width: 700px) {
+@container sp (min-width: 900px) {
   #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 78px minmax(0, 1fr) 118px 100px minmax(150px, 230px); column-gap: 14px; }
   #main .nrs .spr > summary > * { grid-row: 1 !important; }
   #main .nrs .spr > summary > .nm { grid-column: 2; }
@@ -3078,14 +3078,40 @@ body.dmg-name .dmg .dt-i { display: none; }
 .row-look .seg button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
 .ov-btn.on { border-color: var(--accent); color: var(--accent); }
 
-/* v128: a row with only an effect (Blade Flourish, Extra Attack): below 700px the effect sits on the name line, so the
+/* v128: a row with only an effect (Blade Flourish, Extra Attack): below 900px the effect sits on the name line, so the
    row is not two lines with nothing in the first half of the second. Wide screens keep it in the Effect column. */
-@container act (max-width: 699px) {
+@container act (max-width: 899px) {
   #main .nrt > .ar.nr.eo { grid-template-columns: 26px minmax(0, 1fr) auto auto; }
   #main .nrt > .ar.nr.eo > .an { grid-column: 2; grid-row: 1; }
   #main .nrt > .ar.nr.eo > .c-eff { grid-column: 3; grid-row: 1; align-self: start; justify-self: end; }
   #main .nrt > .ar.nr.eo > .c-btn { grid-column: 4; grid-row: 1; }
   #main .nrt > .ar.nr.eo > .c-range, #main .nrt > .ar.nr.eo > .c-hit { display: none; }
+}
+
+/* v129: wide enough (900px of row and up), A / BA / R moves out from under the cast button into its own Time
+   column right of the name. Narrower , it stays under the cast button (the phone layout). */
+#main .nr-head > .h-t { display: none; }
+@container act (min-width: 900px) {
+  #main .nrt > .ar.nr, #main .nrt > .nr-head { grid-template-columns: 78px minmax(0, 1fr) 56px 118px 100px minmax(150px, 210px) 110px !important; }
+  #main .nrt > .ar.nr.k-s > .nr-cast { display: contents; }
+  #main .nrt > .ar.nr.k-s > .nr-cast > .lv { grid-column: 1; align-self: center; }
+  #main .nrt > .ar.nr.k-s > .nr-cast > .nr-time, #main .nrt > .ar.nr.k-s > .nr-cast > .eco { grid-column: 3; grid-row: 1; align-self: center; }
+  #main .nrt > .ar.nr > .c-range { grid-column: 4 !important; }
+  #main .nrt > .ar.nr > .c-hit { grid-column: 5 !important; }
+  #main .nrt > .ar.nr > .c-eff { grid-column: 6 !important; }
+  #main .nrt > .ar.nr > .c-btn { grid-column: 7 !important; }
+  #main .nrt > .nr-head > .h-t { display: block; grid-column: 3; text-align: center; }
+  #main .nrt > .nr-head > .h-r { grid-column: 4 !important; } #main .nrt > .nr-head > .h-h { grid-column: 5 !important; } #main .nrt > .nr-head > .h-e { grid-column: 6 !important; }
+}
+@container sp (min-width: 900px) {
+  #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 78px minmax(0, 1fr) 56px 118px 100px minmax(150px, 230px); }
+  #main .nrs .spr > summary > .nr-cast { display: contents; }
+  #main .nrs .spr > summary > .nr-cast > .lv { grid-column: 1; grid-row: 1; align-self: center; }
+  #main .nrs .spr > summary > .nr-cast > .eco, #main .nrs .spr > summary > .nr-cast > .nr-time { grid-column: 3; grid-row: 1; align-self: center; }
+  #main .nrs .spr > summary > .rng { grid-column: 4; } #main .nrs .spr > summary > .hdc { grid-column: 5; } #main .nrs .spr > summary > .eff { grid-column: 6; }
+  #main .nrs .spr-head.nr-head > .h-t { display: block; grid-column: 3; text-align: center; }
+  #main .nrs .spr-head.nr-head > .h-r { grid-column: 4; } #main .nrs .spr-head.nr-head > .h-h { grid-column: 5; } #main .nrs .spr-head.nr-head > .h-e { grid-column: 6; }
+  #main .nrs.hide-eco .spr-head .h-t { visibility: hidden; }
 }
 
 </style>
@@ -15953,7 +15979,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var NR_ICON = { weapon: "fa:khanda", ranged: "fa:crosshairs", spell: "fa:wand-magic-sparkles", item: "fa:gem", feature: "fa:bookmark", other: "fa:bookmark" };
   var nrHead = (kind, hide = /* @__PURE__ */ new Set()) => {
     const w = kind === "weapon";
-    return `<div class="nr-head k-${w ? "w" : kind === "spell" ? "s" : "o"}" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span>${hide.has("range") ? "" : '<span class="h-r">Range</span>'}${hide.has("hit") ? "" : `<span class="h-h">${w ? "Hit" : "Hit/DC"}</span>`}${hide.has("eff") ? "" : `<span class="h-e">${w ? "Damage" : "Effect"}</span>`}<span class="h-b"></span></div>`;
+    return `<div class="nr-head k-${w ? "w" : kind === "spell" ? "s" : "o"}" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span>${kind === "spell" ? '<span class="h-t">Time</span>' : ""}${hide.has("range") ? "" : '<span class="h-r">Range</span>'}${hide.has("hit") ? "" : `<span class="h-h">${w ? "Hit" : "Hit/DC"}</span>`}${hide.has("eff") ? "" : `<span class="h-e">${w ? "Damage" : "Effect"}</span>`}<span class="h-b"></span></div>`;
   };
   function actionRowNew(r, hide = /* @__PURE__ */ new Set()) {
     const k = esc(r.key), kind = kindOf(r);
@@ -15963,7 +15989,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const icon = `<span class="nr-ic">${r.mastery ? `<i class="nr-mast" title="Weapon Mastery: ${esc(r.mastery)}">${ico("fa:star")}</i>` : ""}${ico(a?.ranged ? NR_ICON.ranged : NR_ICON[kind] || NR_ICON.other)}</span>`;
     let cast = "";
     if (r.kind === "spell" && r.spellIndex != null) {
-      const out = r.uses?.used && !r.slotsLeft || false;
+      const out = r.uses?.used && !(s && castsWithSlots(state.char, D, s)) || false;
       const lab = r.tag === "Cantrip" ? "At Will" : r.uses ? r.uses.label === "free" || r.uses.label === "Free" ? "Free" : r.uses.label === "No slot" ? "At Will" : r.uses.label === "Ritual" ? "Ritual" : "1\xD7" : esc(r.tag);
       const ct = s?.entry?.fields?.["Casting Time"] || "";
       cast = `<span class="nr-cast"><button class="lv a-cast${r.uses ? " one" : ""}${r.tag === "Cantrip" ? " cantrip" : ""}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? " disabled" : ""}>${lab}</button>${ct ? `<span class="nr-time" title="${esc(ct)}">${esc(timeBox(ct))}</span>` : ""}</span>`;
@@ -16516,9 +16542,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const row = (s) => {
       const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
       const slots = castsWithSlots(c, D, s);
-      const use = s.single || !slots && s.free ? s.single || s.free : null;
-      const badge = s.level === 0 ? ORD3[0] : use ? s.single ? "1\xD7" : "Free" : ORD3[s.level];
-      const out = use && use.used;
+      const atWill = s.grant === "atWill" && s.level > 0, ritOnly = s.grant === "ritual";
+      const use = s.free || !s.free && !atWill && !ritOnly && s.single || null;
+      const badge = s.level === 0 ? ORD3[0] : s.free ? "Free" : atWill ? "At Will" : ritOnly ? "Ritual" : s.single ? "1\xD7" : ORD3[s.level];
+      const out = !!(use && use.used && !slots);
       const hit = spellHit(e, cast, formulaVars());
       const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box sv${dcCls(hit.dc)}" title="${esc(hit.save)} save${hit.dc != null ? `, DC ${hit.dc}` : ""}"><small>${esc(hit.save)}</small>${hit.dc != null ? ` <span class="num hdc-dc">${hit.dc}</span>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
       const eco = economyOf("", f["Casting Time"]);
@@ -16540,7 +16567,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const fieldList = ["Casting Time", "Range", "Components", "Duration", "School"].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join("");
       const fromItem = !slots && s.level > 0;
       return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? "" : "unprep"}${out ? " out" : ""}" data-name="${esc(fold(s.name))}"><summary>
-      <span class="nr-cast"><button class="lv${use ? " one" : ""}${s.level === 0 ? " cantrip" : ""}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? "disabled" : ""}>${badge}</button><span class="eco">${f["Casting Time"] ? `<span class="box sm nr-time" title="${esc(f["Casting Time"])}">${esc(timeBox(f["Casting Time"]))}</span>` : ""}</span></span>
+      <span class="nr-cast"><button class="lv${use || atWill || ritOnly ? " one" : ""}${s.level === 0 ? " cantrip" : ""}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? "disabled" : ""}>${badge}</button><span class="eco">${f["Casting Time"] ? `<span class="box sm nr-time" title="${esc(f["Casting Time"])}">${esc(timeBox(f["Casting Time"]))}</span>` : ""}</span></span>
       <span class="nm"><span class="nr-t"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || "") ? " (2024 rules: when you gain a level)" : ""}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">\u21C4</button>` : ""}</span><span class="src nr-m">${[esc(f.School || ""), fromItem ? spellSrcHtml(s) || `<b class="itm-pill">${esc(s.from || "Item")}</b>` : spellSrcHtml(s)].filter(Boolean).join('<i class="nr-dot">\xB7</i>')}</span></span>
       <span class="rng">${range ? rangeNice(f.Range) : "\u2014"}${areaNice(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
@@ -16548,7 +16575,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       ${fromItem ? `<p class="small muted">Cast from ${esc(s.from || "its item")}${s.single ? `, once per ${s.single.reset === "short" ? "Short" : "Long"} Rest` : ""}: not with spell slots.</p>` : ""}
       <div class="row"><button class="primary" data-act="cast" data-i="${s.index}" ${out ? "disabled" : ""}>Cast</button>${s.always ? '<span class="muted small">Always prepared</span>' : s.level > 0 ? `<button data-act="prep" data-i="${s.index}">${s.prepared ? "Unprepare" : "Prepare"}</button>` : ""}<button class="danger" data-act="spRemove" data-i="${s.index}">Remove</button></div></div></details>`;
     };
-    const head = `<div class="spr-head nr-head k-s" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span><span class="h-r rng">Range</span><span class="h-h hdc">Hit/DC</span><span class="h-e eff">Effect</span></div>`;
+    const head = `<div class="spr-head nr-head k-s" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span><span class="h-t eco">Time</span><span class="h-r rng">Range</span><span class="h-h hdc">Hit/DC</span><span class="h-e eff">Effect</span></div>`;
     const availRow = (a) => {
       const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = spellHit(e, cast, formulaVars()), eco = economyOf("", f["Casting Time"]);
       const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<span class="box teal num${dcCls(null, hit.attack)}">${sign(hit.attack)}</span>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
@@ -23649,7 +23676,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 128;
+  var BUILD = 129;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

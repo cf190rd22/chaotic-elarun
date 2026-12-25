@@ -2714,7 +2714,7 @@ function actionsHtml() {
   const nr = !cards && !lsGet('actScroll', false);
   const one = (r) => cards ? actionCardHtml(r) : nr ? actionRowNew(r, hide) : actionRowHtml(r, hide);
   // A heading the first time each kind shows in a group (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect), not over every change.
-  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
+  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
   const body = (list) => {
     const subs0 = KIND_SUBS.filter(([k]) => list.some((r) => kindOf(r) === k));
     const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
@@ -2987,8 +2987,12 @@ function actionRowNew(r, hide = new Set()) {
     r.mode ? `<button class="sm mode-btn nr-mode" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="${r.modeOn ? 'Mode on: tap to switch off' : 'Switch this mode on'}">${ico('fa:bolt')}<span>Mode</span></button>` : '',
   ].join('');
   const cell = { range: `<span class="c-range${rng || r.area ? '' : ' empty'}">${rng}${areaNice(r.area)}</span>`, hit: `<span class="c-hit${hit ? '' : ' empty'}">${hit || '<span class="nil">—</span>'}</span>`, eff: `<span class="c-eff${eff ? '' : ' empty'}">${eff || '<span class="nil">—</span>'}</span>` };
-  const cls = `ar nr t-${kind} k-${r.kind === 'spell' && cast ? 's' : r.kind === 'weapon' ? 'w' : nums || rng ? 'o' : 'u'}${r.hidden ? ' dim' : ''}${r.uses?.used || (tr && !tr.left) ? ' spent' : ''}${r.modeOn ? ' mode-on' : ''}${eff && !hit && !rng && !r.area && !cast ? ' eo' : ''}`;
-  return `<div class="${cls}" data-act="aInfo" data-key="${k}" data-name="${esc(fold(r.name))}">${icon}${cast}<span class="an">${nameLine}</span>${['range', 'hit', 'eff'].filter((x) => !hide.has(x)).map((x) => cell[x]).join('')}${btns ? `<span class="c-btn">${btns}</span>` : ''}</div>`;
+  // Use and Mode sit where a spell's cast button does (the left box under the name; on wide screens the left column),
+  // so whatever you press is always in the same place. A spell keeps its cast button there, and its Mode on the right.
+  const useCol = !cast && btns ? `<span class="nr-cast nr-usecol">${btns.replace(/class="sm( mode-btn)?/g, (m, md) => `class="lv${md ? ' mode-btn' : ' nr-useb'}`)}</span>` : '';
+  const lead = cast || useCol, right = cast ? btns : '';
+  const cls = `ar nr t-${kind} k-${lead ? 's' : r.kind === 'weapon' ? 'w' : nums || rng ? 'o' : 'u'}${useCol && !(nums || rng || r.area) ? ' nn' : ''}${r.hidden ? ' dim' : ''}${r.uses?.used || (tr && !tr.left) ? ' spent' : ''}${r.modeOn ? ' mode-on' : ''}${eff && !hit && !rng && !r.area && !lead ? ' eo' : ''}`;
+  return `<div class="${cls}" data-act="aInfo" data-key="${k}" data-name="${esc(fold(r.name))}">${icon}${lead}<span class="an">${nameLine}</span>${['range', 'hit', 'eff'].filter((x) => !hide.has(x)).map((x) => cell[x]).join('')}${right ? `<span class="c-btn">${right}</span>` : ''}</div>`;
 }
 /** A weapon mastery the character can use with this weapon: a small badge; hover (or tap) for what it does. */
 const masteryText = (m) => MASTERY[m] || '';

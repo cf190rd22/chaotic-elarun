@@ -2931,8 +2931,6 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
    line under it, then Range · Hit/DC · Effect across the width. Tablet: the same with more room. Wide: one line a row. */
 body { --meta-fs: 11.5px; }
 body.meta-s { --meta-fs: 10.5px; } body.meta-l { --meta-fs: 13px; }
-body.dmg-icon .dmg .dt-n { display: none; }
-body.dmg-name .dmg .dt-i { display: none; }
 #main .nrt { min-width: 0; }
 #main .nrt > .ar.nr { display: grid; align-items: center; column-gap: 10px; row-gap: 7px; padding: calc(8px + 4px * var(--sp, 1)) 4px; border-bottom: 1px solid var(--border); flex-wrap: nowrap; }
 #main .nrt > .ar.nr > * { margin: 0; min-width: 0; width: auto; flex: none; align-self: center; }
@@ -3004,7 +3002,6 @@ body.dmg-name .dmg .dt-i { display: none; }
 #main .nr .nr-mode[aria-pressed="true"] { color: var(--bg); background: var(--amber); border-color: var(--amber); }
 #main .nr .c-btn .sm { min-height: 38px; padding: 0 14px; }
 /* Damage on a phone, Auto: a spell's damage shows its type's icon only (the word gets cut off); weapons keep the word. */
-@container act (max-width: 520px) { body.dmg-auto #main .nr.k-s .dmg .dt-n { display: none; } }
 /* Tablet: the same rows with more room. */
 @container act (min-width: 521px) {
   #main .nrt > .ar.nr { column-gap: 14px; padding-left: 8px; padding-right: 8px; }
@@ -3046,7 +3043,6 @@ body.dmg-name .dmg .dt-i { display: none; }
 #main .nrs .spr-head.nr-head > .h-l { grid-column: 1; } #main .nrs .spr-head.nr-head > .h-r { grid-column: 2; } #main .nrs .spr-head.nr-head > .h-h { grid-column: 3; text-align: center; } #main .nrs .spr-head.nr-head > .h-e { grid-column: 4; text-align: right; }
 #main .nrs .spr-head.nr-head > * { grid-row: 1; }
 #main .nrs.hide-rng .spr .rng, #main .nrs.hide-hdc .spr .hdc, #main .nrs.hide-eff .spr .eff, #main .nrs.hide-eco .spr .eco { visibility: hidden; }
-@container sp (max-width: 520px) { body.dmg-auto #main .nrs .spr .eff .dmg .dt-n { display: none; } }
 @container sp (min-width: 521px) {
   #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 74px minmax(0, .9fr) minmax(0, .7fr) minmax(0, 1.3fr); column-gap: 14px; }
 }
@@ -3069,7 +3065,7 @@ body.dmg-name .dmg .dt-i { display: none; }
 @container act (max-width: 899px) {
   #main .nrt > .ar.nr.eo { grid-template-columns: 26px minmax(0, 1fr) auto auto; }
   #main .nrt > .ar.nr.eo > .an { grid-column: 2; grid-row: 1; }
-  #main .nrt > .ar.nr.eo > .c-eff { grid-column: 3; grid-row: 1; align-self: start; justify-self: end; }
+  #main .nrt > .ar.nr.eo > .c-eff { grid-column: 3; grid-row: 1; align-self: center; justify-self: end; }
   #main .nrt > .ar.nr.eo > .c-btn { grid-column: 4; grid-row: 1; }
   #main .nrt > .ar.nr.eo > .c-range, #main .nrt > .ar.nr.eo > .c-hit { display: none; }
 }
@@ -3106,3 +3102,20 @@ body.dmg-name .dmg .dt-i { display: none; }
 #main .nr .dmg, #main .nrs .spr .eff .dmg { min-width: 0; white-space: normal; flex-wrap: wrap; row-gap: 1px; padding-top: 4px; padding-bottom: 4px; text-align: left; }
 #main .nr .dmg .dt, #main .nrs .spr .eff .dmg .dt { min-width: 0; white-space: normal; }
 #main .nr .eff-t, #main .nrs .spr .eff .eff-t { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+/* v131: damage types, set per page (Actions, Spells): icon on or off; words in full, short ("B"), none, or Auto
+   (full; on a phone, spells show the icon only). The short form is always in the page, hidden unless chosen. */
+.dmg .dt-a { display: none; }
+body.act-dti-off #main .nrt .dmg .dt-i, body.sp-dti-off #main .nrs .dmg .dt-i { display: none; }
+body.act-dtt-short #main .nrt .dmg .dt-f, body.sp-dtt-short #main .nrs .dmg .dt-f { display: none; }
+body.act-dtt-short #main .nrt .dmg .dt-a, body.sp-dtt-short #main .nrs .dmg .dt-a { display: inline; }
+body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n { display: none; }
+@container act (max-width: 520px) { body.act-dtt-auto #main .nr.k-s .dmg .dt-n { display: none; } }
+@container sp (max-width: 520px) { body.sp-dtt-auto #main .nrs .spr .eff .dmg .dt-n { display: none; } }
+.dta { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.dta-r { display: flex; align-items: center; gap: 8px; }
+.dta-r span { flex: 1; }
+.dta-r input { width: 70px; min-height: 40px; }
+.row-look .seg + .seg { margin-top: 4px; }
+/* v131: the uses pill starts the details line, in normal case (the line itself is uppercase). */
+#main .nr-m .nr-use { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 500; }

@@ -249,6 +249,15 @@ async function apply(result, { snapshot } = {}) {
   if (newGrip) await askGrip(newGrip.id);
 }
 /** A Versatile weapon just added: one hand or two? (Its side panel switches it later.) */
+/** Short forms for damage types, as the player wants them ("B" for Bludgeoning, or anything else). Saved as they type. */
+async function dtAbbrEdit() {
+  const own = lsGet('dtAbbr', {});
+  const rows = [...DAMAGE_TYPES, 'Heal'].map((t) => { const k = t.toLowerCase(); return `<label class="dta-r"><span>${esc(t)}</span><input type="text" maxlength="12" data-dta="${k}" value="${esc(own[k] ?? '')}" placeholder="${esc(DT_SHORT[k] || '')}" aria-label="Short form for ${esc(t)}"></label>`; }).join('');
+  await ask('Damage type short forms', `<p class="small muted">Shown where a page is set to short damage types. Leave one empty for the usual short form (shown faintly).</p><div class="dta">${rows}</div>`,
+    [{ label: 'Reset all', value: 'reset' }, { label: 'Done', value: true, kind: 'primary' }],
+    { onOpen: (body) => body.addEventListener('input', (e) => { const k = e.target.dataset?.dta; if (!k) return; const m = lsGet('dtAbbr', {}); const v = e.target.value.trim(); if (v) m[k] = v; else delete m[k]; lsSet('dtAbbr', m); render(); }) })
+    .then((v) => { if (v === 'reset') { lsSet('dtAbbr', {}); render(); } });
+}
 async function askGrip(id) {
   const it = (CL()?.inventory || []).find((x) => x.id === id); if (!it) return;
   const a = D.attacks.find((x) => x.key === id), w = Q.resolveItem(LB(), Q.equipmentTables(LB()), it).rec;
@@ -572,7 +581,8 @@ function renderNow() {
   $('#main').style.display = '';
   document.body.classList.toggle('act-scroll', !!lsGet('actScroll', false));
   // Row look (Tools ▾ on Actions and Spells): damage as icon, name or both; the details line's size.
-  { const dm = lsGet('dmgShow', 'auto'), ms = lsGet('metaSize', 'm'); for (const x of ['auto', 'both', 'icon', 'name']) document.body.classList.toggle('dmg-' + x, dm === x); for (const x of ['s', 'm', 'l']) document.body.classList.toggle('meta-' + x, ms === x); }
+  { const ms = lsGet('metaSize', 'm'); for (const x of ['s', 'm', 'l']) document.body.classList.toggle('meta-' + x, ms === x);
+    for (const pg of ['act', 'sp']) { const d = dtLook(pg); document.body.classList.toggle(pg + '-dti-off', !d.icon); for (const x of ['auto', 'full', 'short', 'none']) document.body.classList.toggle(`${pg}-dtt-${x}`, d.text === x); } }
   document.body.classList.toggle('ov-plain', ovPlain());
   applyDockColours(); applyIconColours(); applyAreaSizes(); document.body.classList.toggle('vt-inline', !!lsGet('vtInline', false)); applyVtFlow();
   const tsz = lsGet('tabSize', 'normal'); document.body.classList.toggle('tabs-small', tsz === 'small'); document.body.classList.toggle('tabs-icons', tsz === 'icons');
@@ -720,6 +730,12 @@ const notesBox = (key) => `<div class="my-notes${notesMin() ? ' min' : ''}"><div
 /** A plain icon for each damage type (free icons, the same style as the rest of the sheet). */
 const DMG_ICONS = { acid: 'fa:flask-vial', bludgeoning: 'fa:hammer', cold: 'fa:snowflake', fire: 'fa:fire', force: 'fa:burst', lightning: 'fa:bolt', necrotic: 'fa:skull', piercing: 'fa:crosshairs', poison: 'fa:skull-crossbones', psychic: 'fa:brain', radiant: 'fa:sun', slashing: 'fa:khanda', thunder: 'fa:explosion', heal: 'fa:heart' };
 // Your own damage type icons (from the original sheet); a heart for healing.
+/** A damage type's short form: the player's own if they set one (Menu, or Tools on Actions / Cols on Spells), else these. */
+const DT_SHORT = { acid: 'Ac', bludgeoning: 'B', cold: 'C', fire: 'F', force: 'Fo', lightning: 'L', necrotic: 'N', piercing: 'P', poison: 'Po', psychic: 'Ps', radiant: 'R', slashing: 'S', thunder: 'T', heal: 'Heal' };
+const dtShort = (type) => { const k = String(type || '').toLowerCase().trim(); const own = lsGet('dtAbbr', {})[k]; return own != null && own !== '' ? own : DT_SHORT[k] || cap1(String(type || '')); };
+const DT_WORDS = new RegExp(`\\b(${Object.keys(DT_SHORT).join('|')})\\b`, 'gi');
+/** The damage type's words in a damage box: the full name and the short form, both there; CSS shows the one the page is set to. */
+const dtName = (type, note = '') => { const full = (type === 'heal' ? 'heal' : String(type || '')) + (note ? ' · ' + note : ''); const short = dtShort(type) + (note ? ' · ' + String(note).replace(DT_WORDS, (w) => dtShort(w)) : ''); return `<span class="dt-n"><span class="dt-f">${esc(full)}</span><span class="dt-a">${esc(short)}</span></span>`; };
 const dtIco = (type) => { const t = String(type || '').toLowerCase().split(/[\s(]/)[0], svg = DMG_SVG[t]; const k = !svg && t === 'heal' ? DMG_ICONS.heal : null; return svg || k ? `<span class="dt-i" title="${esc(cap1(String(type)))}">${svg || ico(k)}</span>` : ''; };
 function effectsHtml(r) {
   const k = esc(r.key);
@@ -2686,7 +2702,7 @@ function actionsHtml() {
   const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">⚙</span><span class="tb-l">Tools ▾</span></summary><div class="tb-menu">
     <button type="button" data-act="aScroll" aria-pressed="${lsGet('actScroll', false)}" title="On a phone: one line per row, as a table you scroll sideways">${lsGet('actScroll', false) ? '●' : '○'} Wide rows (scroll sideways)</button>
     <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? '●' : '○'} Show hidden rows</button>
-    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${rowLookHtml()}${spacingHtml()}</div></details>`;
+    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${rowLookHtml(['act'])}${spacingHtml()}</div></details>`;
   const pills = (list, cur, act) => list.map(([k, l]) => `<button type="button" data-act="${act}" data-f="${k}" aria-pressed="${cur === k}">${l}</button>`).join('');
   const toolbar = `<input id="actQ" class="act-q" type="search" placeholder="Search actions…" aria-label="Search actions" value="${esc(state.actQ || '')}">
     <div class="act-tb">${tbBtn('aFilters', '⊟', 'Filters', filtersOpen || f !== 'all' || t !== 'all')}${tbBtn('aCollapse', anyOpen ? '⊟' : '⊞', anyOpen ? 'Collapse' : 'Expand')}<span class="grow"></span>${cards ? '' : colsPanel}${toolsPanel}</div>
@@ -2927,7 +2943,7 @@ function hitNice(r, k) {
 /** Effects for the new rows: damage boxes (dice, the type's icon and name, ▲ for more with a higher slot), conditions in boxes. */
 function effNice(r, k) {
   return r.effects.map((e, i) => e.dice
-    ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}${e.type ? ' ' + esc(e.type) : ''}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}<span class="dt-n">${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span></span>${r.upcast ? '<span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}`
+    ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}${e.type ? ' ' + esc(e.type) : ''}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${dtName(e.type, e.note)}</span>${r.upcast ? '<span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}`
     : `<span class="eff-t">${esc(e.text)}${r.upcast ? '<span class="up" title="More with a higher slot">▲</span>' : ''}</span>`).join('');
 }
 const NR_ICON = { weapon: 'fa:khanda', ranged: 'fa:crosshairs', spell: 'fa:wand-magic-sparkles', item: 'fa:gem', feature: 'fa:bookmark', other: 'fa:bookmark' };
@@ -2959,7 +2975,8 @@ function actionRowNew(r, hide = new Set()) {
     : r.kind === 'spell' ? [spellSrcHtml(s) || esc(r.from || '')]
     : r.kind === 'item' ? [esc(itemKindText(r.itemId))]
     : [esc(r.from || r.part || '')];
-  const nameLine = `<span class="nr-t"><span class="nm${rar ? ' ' + rar : ''}">${esc(r.name)}</span>${marks}${uses}</span>${metaLine(meta)}`;
+  // A uses or charges pill starts the details line (as an item spell's charges do), so every row reads name, then details.
+  const nameLine = `<span class="nr-t"><span class="nm${rar ? ' ' + rar : ''}">${esc(r.name)}</span>${marks}</span>${metaLine(uses ? [uses.replace('class="tag ', 'class="tag nr-use '), ...meta] : meta)}`;
   const hit = hitNice(r, k), eff = effNice(r, k);
   const rng = r.kind === 'spell' ? rangeNice(r.range) : r.range ? rangeNice(r.range, !a?.ranged && r.kind === 'weapon') : '';
   const nums = !!(hit || eff);
@@ -3476,7 +3493,7 @@ function spellsHtml() {
 }
 
 const SP_COLS = [['eco', 'A / BA / R (casting time)'], ['rng', 'Range'], ['hdc', 'Hit / DC'], ['eff', 'Effect']];
-const spColsHtml = () => { const h = new Set(lsGet('spCols', [])); return `<details class="tb-drop" id="spCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${SP_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="spCol" data-col="${k}" ${h.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}${rowLookHtml()}<button type="button" data-act="colReset" data-tbl="sp">Reset column widths</button></div></details>`; };
+const spColsHtml = () => { const h = new Set(lsGet('spCols', [])); return `<details class="tb-drop" id="spCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${SP_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="spCol" data-col="${k}" ${h.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}${rowLookHtml(['sp'])}<button type="button" data-act="colReset" data-tbl="sp">Reset column widths</button></div></details>`; };
 /* Table columns (Spells, Actions, Items): drag a heading's right edge to size that column, double-click to reset.
    Widths are kept per table on this device, as CSS variables on the table's card (--c-<column>). */
 const cwHandle = (tbl, k) => `<i class="cw" data-tbl="${tbl}" data-cw="${k}" title="Drag to resize · double-click to reset"></i>`;
@@ -3537,7 +3554,7 @@ const spellsNow = () => (_spMemo && _spMemo.c === CL() && _spMemo.l === LB() ? _
 function spellEffHtml(e, cast, index, s = null) {
   const { effects, upcast } = A.spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null, null);
   if (!effects.length) return '<span class="muted nil">—</span>';
-  return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ''}" data-si="${s ? s.index : ''}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}<span class="dt-n">${esc(x.type === 'heal' ? 'heal' : x.type)}</span></span>${upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? '<span class="up" title="More with a higher slot">▲</span>' : ''}</span>`).join('');
+  return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ''}" data-si="${s ? s.index : ''}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}${dtName(x.type)}</span>${upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? '<span class="up" title="More with a higher slot">▲</span>' : ''}</span>`).join('');
 }
 
 /** Every spell on the character's class lists (and lists a feature adds) that they don't have yet, up to the
@@ -3885,7 +3902,8 @@ async function onClick(ev) {
     case 'aType': state.actType = el.dataset.f; return render();
     case 'aFlat': lsSet('actFlat', !lsGet('actFlat', false)); return render();
     case 'aScroll': lsSet('actScroll', !lsGet('actScroll', false)); return render();
-    case 'rowLook': lsSet(el.dataset.k, el.dataset.v); return render();
+    case 'rowLook': lsSet(el.dataset.k, el.dataset.v); el.parentElement?.querySelectorAll('[data-act="rowLook"]').forEach((b) => b.setAttribute('aria-pressed', String(b === el))); return render();
+    case 'dtAbbrEdit': return dtAbbrEdit();
     case 'aShowHidden': state.actShowHidden = !state.actShowHidden; return render();
     case 'aCollapse': { const open = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false); state.folds = state.folds || {}; for (const [g] of A.GROUPS) state.folds['ag:' + g] = !open; return render(); }
     case 'aMode': return modeToggle(el.dataset.key);
@@ -4691,8 +4709,16 @@ const spacingLabel = (v) => v <= 0.5 ? 'Tight' : v < 1 ? 'Compact' : v === 1 ? '
 const spacingRow = (ax) => { const v = spacing(ax), rows = ax === 'sp'; return `<div class="sp-ctl"><span class="sp-t" title="${rows ? 'Up and down: row height and the gaps between rows' : 'Side to side: the gaps between columns and the padding at the sides'}">${rows ? '⇕ Rows' : '⇔ Columns'}</span><button type="button" data-ap="${ax}-" aria-label="${rows ? 'Rows' : 'Columns'} tighter">−</button><input type="range" class="sp-range" data-ax="${ax}" min="0.25" max="2.5" step="0.25" value="${v}" aria-label="${rows ? 'Spacing between rows' : 'Spacing between columns'}"><button type="button" data-ap="${ax}+" aria-label="${rows ? 'Rows' : 'Columns'} roomier">+</button><span class="sp-v" data-ax="${ax}">${spacingLabel(v)}</span></div>`; };
 const spacingHtml = () => `<div class="sp-two">${spacingRow('sp')}${spacingRow('sh')}</div>`;
 /** Row look, on Actions and Spells: how damage shows, and how big the details line under a name is. */
-const rowLookHtml = () => { const dm = lsGet('dmgShow', 'auto'), ms = lsGet('metaSize', 'm');
-  return `<div class="row-look"><p class="tbm-h">Damage shows</p><div class="seg">${[['auto', 'Auto'], ['both', 'Icon and name'], ['icon', 'Icon'], ['name', 'Name']].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="dmgShow" data-v="${k}" aria-pressed="${dm === k}" title="${k === 'auto' ? 'Icon and name; on a phone, spells show the icon only' : ''}">${l}</button>`).join('')}</div>
+/** How damage types show on a page ('act' Actions, 'sp' Spells): the icon on or off, and the words in full, short, none or
+ * Auto (full; on a phone, spells show none). Before v131 one setting (dmgShow) did both pages: it's the starting point. */
+const dtLook = (pg) => { const old = { auto: ['on', 'auto'], both: ['on', 'full'], icon: ['on', 'none'], name: ['off', 'full'] }[lsGet('dmgShow', 'auto')] || ['on', 'auto'];
+  const icon = lsGet(`dtIcon.${pg}`, old[0]) !== 'off'; let text = lsGet(`dtText.${pg}`, old[1]); if (!icon && text === 'none') text = 'short';   // never nothing at all
+  return { icon, text }; };
+const dtLookHtml = (pg, label) => { const d = dtLook(pg), ic = lsGet(`dtIcon.${pg}`, d.icon ? 'on' : 'off'), tx = lsGet(`dtText.${pg}`, d.text);
+  return `<p class="tbm-h">${label}</p><div class="seg">${[['on', 'Icon'], ['off', 'No icon']].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="dtIcon.${pg}" data-v="${k}" aria-pressed="${ic === k}">${l}</button>`).join('')}</div>
+    <div class="seg">${[['auto', 'Auto'], ['full', 'Bludgeoning'], ['short', esc(dtShort('bludgeoning'))], ['none', 'No words']].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="dtText.${pg}" data-v="${k}" aria-pressed="${tx === k}" title="${k === 'auto' ? 'The full name; on a phone, spells show the icon only' : k === 'short' ? 'Short forms: change them below' : ''}">${l}</button>`).join('')}</div>`; };
+const rowLookHtml = (pages = ['act', 'sp']) => { const ms = lsGet('metaSize', 'm');
+  return `<div class="row-look">${pages.map((pg) => dtLookHtml(pg, pages.length > 1 ? `Damage types on ${pg === 'act' ? 'Actions' : 'Spells'}` : 'Damage types')).join('')}<button type="button" class="sm" data-act="dtAbbrEdit">Short forms…</button>
     <p class="tbm-h">Details text</p><div class="seg">${[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="metaSize" data-v="${k}" aria-pressed="${ms === k}">${l}</button>`).join('')}</div></div>`; };
 function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) => { x.value = spacing(x.dataset.ax); }); document.querySelectorAll('.sp-v').forEach((x) => { x.textContent = spacingLabel(spacing(x.dataset.ax)); }); }
 /** Reset look: sizes, spacing, colours, icons and layout as they came (theme, rolling and pop-up choices kept). */

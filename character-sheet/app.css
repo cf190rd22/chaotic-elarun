@@ -2925,3 +2925,151 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
 /* An empty cell in an Actions row ("—") is not the sheet's big "nothing here yet" box, which shares the class name. */
 .ar > .c-range.empty, .ar > .c-hit.empty, .ar > .c-comp.empty { display: block; padding: 0; gap: 0; text-align: inherit; }
 .ar > .c-eff.empty { display: flex; padding: 0; text-align: inherit; }
+
+/* ---------- v128 rows: Actions and Spells ----------
+   Phone: a left column (what it is; a spell's cast button with A / BA / R under it), the name with its marks, the details
+   line under it, then Range · Hit/DC · Effect across the width. Tablet: the same with more room. Wide: one line a row. */
+body { --meta-fs: 11.5px; }
+body.meta-s { --meta-fs: 10.5px; } body.meta-l { --meta-fs: 13px; }
+body.dmg-icon .dmg .dt-n { display: none; }
+body.dmg-name .dmg .dt-i { display: none; }
+#main .nrt { min-width: 0; }
+#main .nrt > .ar.nr { display: grid; align-items: center; column-gap: 10px; row-gap: 7px; padding: calc(8px + 4px * var(--sp, 1)) 4px; border-bottom: 1px solid var(--border); flex-wrap: nowrap; }
+#main .nrt > .ar.nr > * { margin: 0; min-width: 0; width: auto; flex: none; align-self: center; }
+#main .nrt > .ar.nr > .nr-ic { grid-column: 1; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); }
+#main .nrt > .ar.nr > .nr-ic svg { width: 20px; height: 20px; }
+#main .nrt > .ar.nr .nr-mast { display: flex; color: #e05252; } #main .nrt > .ar.nr .nr-mast svg { width: 12px; height: 12px; }
+#main .nrt > .ar.nr > .an { grid-column: 2 / -1; grid-row: 1; display: block; padding: 0; }
+#main .nrt > .ar.nr:has(> .c-btn) > .an { grid-column: 2 / -2; }
+#main .nrt > .ar.nr > .c-btn { grid-column: -2 / -1; grid-row: 1; justify-self: end; display: flex; gap: 6px; min-width: 0; margin: 0; }
+#main .nrt > .ar.nr > .c-range { grid-row: 2; justify-self: start; text-align: left; }
+#main .nrt > .ar.nr > .c-hit { grid-row: 2; justify-self: center; }
+#main .nrt > .ar.nr > .c-eff { grid-row: 2; justify-self: end; }
+/* weapons, items and features with numbers: Range | Hit | Damage */
+#main .nrt > .ar.nr.k-w, #main .nrt > .ar.nr.k-o, #main .nrt > .nr-head.k-w, #main .nrt > .nr-head.k-o { grid-template-columns: 26px minmax(0, .8fr) minmax(0, .7fr) minmax(0, 1.5fr); }
+#main .nrt > .ar.nr.k-w > .c-range, #main .nrt > .ar.nr.k-o > .c-range { grid-column: 2; }
+#main .nrt > .ar.nr.k-w > .c-hit, #main .nrt > .ar.nr.k-o > .c-hit { grid-column: 3; }
+#main .nrt > .ar.nr.k-w > .c-eff, #main .nrt > .ar.nr.k-o > .c-eff { grid-column: 4; }
+/* spells: cast button with A / BA / R | Range | Hit/DC | Effect */
+#main .nrt > .ar.nr.k-s, #main .nrt > .nr-head.k-s { grid-template-columns: 26px 66px minmax(0, .9fr) minmax(0, .8fr) minmax(0, 1.3fr); }
+#main .nrt > .ar.nr.k-s > .nr-cast { grid-column: 2; grid-row: 2; }
+#main .nrt > .ar.nr.k-s > .c-range { grid-column: 3; padding-left: 4px; }
+#main .nrt > .ar.nr.k-s > .c-hit { grid-column: 4; }
+#main .nrt > .ar.nr.k-s > .c-eff { grid-column: 5; }
+/* things with uses and nothing to roll: one line, the button on the right */
+#main .nrt > .ar.nr.k-u { grid-template-columns: 26px minmax(0, 1fr) auto; }
+#main .nrt > .ar.nr.k-u > .nr-ic { grid-row: 1; }
+#main .nrt > .ar.nr.k-u > .an { grid-column: 2; }
+#main .nrt > .ar.nr.k-u > .c-btn { grid-column: 3; }
+#main .nrt > .ar.nr.k-u > .c-range, #main .nrt > .ar.nr.k-u > .c-hit, #main .nrt > .ar.nr.k-u > .c-eff { display: none; }
+/* headings over each run of one kind */
+#main .nrt > .nr-head { display: grid; column-gap: 10px; padding: 12px 4px 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); }
+#main .nrt > .nr-head > .h-n, #main .nrt > .nr-head > .h-b { display: none; }
+#main .nrt > .nr-head > .h-l { grid-column: 1; }
+#main .nrt > .nr-head.k-w > .h-r, #main .nrt > .nr-head.k-o > .h-r { grid-column: 2; } #main .nrt > .nr-head.k-w > .h-h, #main .nrt > .nr-head.k-o > .h-h { grid-column: 3; text-align: center; } #main .nrt > .nr-head.k-w > .h-e, #main .nrt > .nr-head.k-o > .h-e { grid-column: 4; text-align: right; }
+#main .nrt > .nr-head.k-s > .h-r { grid-column: 3; padding-left: 4px; } #main .nrt > .nr-head.k-s > .h-h { grid-column: 4; text-align: center; } #main .nrt > .nr-head.k-s > .h-e { grid-column: 5; text-align: right; }
+#main .nrt > .nr-head > * { grid-row: 1; }
+/* the name line and the details line */
+#main .nr .nr-t, #main .nrs .spr .nr-t { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; min-width: 0; }
+#main .nr .nm, #main .nrs .spr .nm .n { font-size: 17px; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
+#main .nr .tag, #main .nrs .spr .nr-t .tag { font-size: 12px; }
+#main .nr .nr-mk.s { color: var(--amber); font-size: 13px; }
+#main .nr .nr-mk.q { display: inline-flex; color: var(--accent); } #main .nr .nr-mk.q svg { width: 12px; height: 12px; }
+#main .nr-m { display: block; margin-top: 4px; font-size: var(--meta-fs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-style: normal; line-height: 1.5; }
+#main .nr-m .nr-dot { margin: 0 6px; font-style: normal; font-weight: 700; }
+#main .nr-m .itm-pill { display: inline-block; text-transform: none; letter-spacing: 0; font-weight: 600; font-size: calc(var(--meta-fs) + .5px); color: var(--amber); background: var(--amber-dim); border: 1px solid var(--amber-border); border-radius: 999px; padding: 0 8px; line-height: 1.6; }
+/* the cast button and its casting time */
+#main .nr-cast { display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
+#main .nr-cast .lv { width: 100%; min-height: 38px; margin: 0; padding: 0 4px; font-size: 13.5px; font-weight: 700; border-radius: 7px; white-space: nowrap; color: var(--accent); border: 1px solid var(--accent-border); background: var(--accent-dim); }
+#main .nr-cast .lv.one { color: var(--free); border-color: var(--free-border); background: var(--free-dim); }
+#main .nr-cast .lv.cantrip { min-height: 26px; border-color: transparent; background: none; }
+#main .nr-cast .lv.add { color: var(--muted); border-style: dashed; background: none; }
+#main .nr-cast .eco { display: block; }
+#main .nr-cast .nr-time, #main .nr-cast .eco .box { display: block; width: 100%; min-width: 0; margin: 0; padding: 3px 0; text-align: center; font-size: 12.5px; font-weight: 700; color: var(--text); background: none; border: 1px solid var(--border); border-radius: 6px; }
+/* the values */
+#main .nr .c-range, #main .nrs .spr .rng { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 14.5px; color: var(--text); }
+#main .nr .c-range small, #main .nrs .spr .rng small { font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+#main .nr .c-range .area, #main .nrs .spr .rng .area { margin: 0; font-size: 12px; white-space: nowrap; }
+#main .nr .hit, #main .nr .c-hit .dc, #main .nrs .spr .hdc .box { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 76px; min-height: 38px; padding: 0 10px; font-size: 15px; font-weight: 700; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); }
+#main .nr.k-s .hit, #main .nr.k-s .c-hit .dc, #main .nrs .spr .hdc .box { min-width: 64px; }
+#main .nr .c-hit .dc small, #main .nrs .spr .hdc .box small { font-size: 11px; font-weight: 700; color: var(--muted); }
+#main .nr .c-eff, #main .nrs .spr .eff { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
+#main .nr .dmg, #main .nrs .spr .eff .dmg { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; max-width: none; padding: 0 10px; font-size: 14px; font-weight: 700; border-radius: 8px; white-space: nowrap; overflow: visible; }
+#main .nr .dmg .dt, #main .nrs .spr .eff .dmg .dt { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 500; }
+#main .nr .eff-t, #main .nrs .spr .eff .eff-t { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; font-size: 13.5px; font-weight: 600; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); white-space: nowrap; }
+#main .nr .up, #main .nrs .spr .eff .up { color: var(--accent); font-size: 12px; }
+#main .nr .nil, #main .nrs .spr .nil { color: var(--muted); opacity: .45; }
+#main .nr .nr-mode { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; font-weight: 700; color: var(--amber); border: 1px solid var(--amber-border); background: var(--amber-dim); border-radius: 8px; }
+#main .nr .nr-mode svg { width: 14px; height: 14px; }
+#main .nr .nr-mode[aria-pressed="true"] { color: var(--bg); background: var(--amber); border-color: var(--amber); }
+#main .nr .c-btn .sm { min-height: 38px; padding: 0 14px; }
+/* Damage on a phone, Auto: a spell's damage shows its type's icon only (the word gets cut off); weapons keep the word. */
+@container act (max-width: 520px) { body.dmg-auto #main .nr.k-s .dmg .dt-n { display: none; } }
+/* Tablet: the same rows with more room. */
+@container act (min-width: 521px) {
+  #main .nrt > .ar.nr { column-gap: 14px; padding-left: 8px; padding-right: 8px; }
+  #main .nrt > .ar.nr.k-w, #main .nrt > .ar.nr.k-o, #main .nrt > .nr-head.k-w, #main .nrt > .nr-head.k-o { grid-template-columns: 30px minmax(0, .8fr) minmax(0, .6fr) minmax(0, 1.3fr); }
+  #main .nrt > .ar.nr.k-s, #main .nrt > .nr-head.k-s { grid-template-columns: 30px 74px minmax(0, .9fr) minmax(0, .7fr) minmax(0, 1.3fr); }
+}
+/* Wide: one line a row, in columns: what it is | name and details | Range | Hit/DC | Effect | buttons. */
+@container act (min-width: 700px) {
+  #main .nrt > .ar.nr, #main .nrt > .nr-head { grid-template-columns: 78px minmax(0, 1fr) 118px 100px minmax(150px, 210px) 110px !important; column-gap: 14px; }
+  #main .nrt > .ar.nr > * { grid-row: 1 !important; }
+  #main .nrt > .ar.nr > .nr-ic { grid-column: 1; }
+  #main .nrt > .ar.nr.k-s > .nr-ic { display: none; }
+  #main .nrt > .ar.nr.k-s > .nr-cast { grid-column: 1; }
+  #main .nrt > .ar.nr > .an, #main .nrt > .ar.nr:has(> .c-btn) > .an, #main .nrt > .ar.nr.k-u > .an { grid-column: 2; }
+  #main .nrt > .ar.nr > .c-range { grid-column: 3 !important; padding-left: 0; }
+  #main .nrt > .ar.nr > .c-hit { grid-column: 4 !important; }
+  #main .nrt > .ar.nr > .c-eff { grid-column: 5 !important; }
+  #main .nrt > .ar.nr > .c-btn { grid-column: 6 !important; }
+  #main .nrt > .ar.nr.k-u > .c-range, #main .nrt > .ar.nr.k-u > .c-hit, #main .nrt > .ar.nr.k-u > .c-eff { display: flex; }
+  #main .nrt > .nr-head > .h-n { display: block; grid-column: 2; }
+  #main .nrt > .nr-head > .h-r { grid-column: 3 !important; padding-left: 0 !important; } #main .nrt > .nr-head > .h-h { grid-column: 4 !important; } #main .nrt > .nr-head > .h-e { grid-column: 5 !important; }
+}
+
+/* Spells page: the same rows. The cast button and its A / BA / R are the left column (there is no kind icon: they're all spells). */
+#main .sp-card.nrs { container: sp / inline-size; }
+#main .nrs .sp-group { overflow-x: visible; }
+#main .nrs .spr .hdc .box { flex-direction: row; white-space: nowrap; }
+#main .nrs .spr > summary, #main .nrs .spr-head.nr-head { display: grid; grid-template-areas: none; grid-template-columns: 66px minmax(0, .9fr) minmax(0, .85fr) minmax(0, 1.3fr); column-gap: 10px; row-gap: 7px; align-items: center; min-width: 0; }
+#main .nrs .spr > summary { padding: calc(8px + 4px * var(--sp, 1)) 2px; min-height: 0; }
+#main .nrs .spr > summary > * { grid-area: auto; min-width: 0; }
+#main .nrs .spr > summary > .nr-cast { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+#main .nrs .spr > summary > .nm { grid-column: 2 / -1; grid-row: 1; display: block; }
+#main .nrs .spr > summary > .rng { grid-column: 2; grid-row: 2; justify-self: start; white-space: normal; overflow: visible; }
+#main .nrs .spr > summary > .hdc { grid-column: 3; grid-row: 2; justify-self: center; }
+#main .nrs .spr > summary > .eff { grid-column: 4; grid-row: 2; justify-self: end; }
+#main .nrs .spr .nm .src { flex-basis: auto; font-style: normal; }
+#main .nrs .spr-head.nr-head { display: grid; padding: 10px 2px 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); }
+#main .nrs .spr-head.nr-head > .h-n { display: none; }
+#main .nrs .spr-head.nr-head > .h-l { grid-column: 1; } #main .nrs .spr-head.nr-head > .h-r { grid-column: 2; } #main .nrs .spr-head.nr-head > .h-h { grid-column: 3; text-align: center; } #main .nrs .spr-head.nr-head > .h-e { grid-column: 4; text-align: right; }
+#main .nrs .spr-head.nr-head > * { grid-row: 1; }
+#main .nrs.hide-rng .spr .rng, #main .nrs.hide-hdc .spr .hdc, #main .nrs.hide-eff .spr .eff, #main .nrs.hide-eco .spr .eco { visibility: hidden; }
+@container sp (max-width: 520px) { body.dmg-auto #main .nrs .spr .eff .dmg .dt-n { display: none; } }
+@container sp (min-width: 521px) {
+  #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 74px minmax(0, .9fr) minmax(0, .7fr) minmax(0, 1.3fr); column-gap: 14px; }
+}
+@container sp (min-width: 700px) {
+  #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 78px minmax(0, 1fr) 118px 100px minmax(150px, 230px); column-gap: 14px; }
+  #main .nrs .spr > summary > * { grid-row: 1 !important; }
+  #main .nrs .spr > summary > .nm { grid-column: 2; }
+  #main .nrs .spr > summary > .rng { grid-column: 3; } #main .nrs .spr > summary > .hdc { grid-column: 4; } #main .nrs .spr > summary > .eff { grid-column: 5; }
+  #main .nrs .spr-head.nr-head > .h-n { display: block; grid-column: 2; }
+  #main .nrs .spr-head.nr-head > .h-r { grid-column: 3; } #main .nrs .spr-head.nr-head > .h-h { grid-column: 4; } #main .nrs .spr-head.nr-head > .h-e { grid-column: 5; }
+}
+.row-look { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.row-look .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.row-look .seg button { min-height: 36px; padding: 0 10px; font-size: 13px; }
+.row-look .seg button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
+.ov-btn.on { border-color: var(--accent); color: var(--accent); }
+
+/* v128: a row with only an effect (Blade Flourish, Extra Attack): below 700px the effect sits on the name line, so the
+   row is not two lines with nothing in the first half of the second. Wide screens keep it in the Effect column. */
+@container act (max-width: 699px) {
+  #main .nrt > .ar.nr.eo { grid-template-columns: 26px minmax(0, 1fr) auto auto; }
+  #main .nrt > .ar.nr.eo > .an { grid-column: 2; grid-row: 1; }
+  #main .nrt > .ar.nr.eo > .c-eff { grid-column: 3; grid-row: 1; align-self: start; justify-self: end; }
+  #main .nrt > .ar.nr.eo > .c-btn { grid-column: 4; grid-row: 1; }
+  #main .nrt > .ar.nr.eo > .c-range, #main .nrt > .ar.nr.eo > .c-hit { display: none; }
+}

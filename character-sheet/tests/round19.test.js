@@ -5,6 +5,9 @@ import { spellArea } from '../lib/actions.js';
 test('spell areas: read as the database reads them', () => {
   assert.deepEqual(spellArea('Each creature in a 20-foot-radius Sphere centered on that point'), { shape: 'Sphere', size: '20-ft radius', label: '20-ft radius Sphere', short: '20 ft radius' });
   assert.equal(spellArea('Each creature in a 15-foot Cone makes').label, '15-ft Cone');
+  // Range Self with a reach in its text: Detect Magic.
+  assert.equal(spellArea('For the duration, you sense the presence of magical effects within 30 feet of yourself.', { Range: 'Self' }).short, '30 ft');
+  assert.equal(spellArea('You touch a creature within 30 feet of you.', { Range: 'Touch' }), null);
   assert.equal(spellArea('The webs fill a 20-foot Cube there').label, '20-ft Cube');
   assert.equal(spellArea('spirits flit around you in a 15-foot Emanation').label, '15-ft Emanation');
   assert.equal(spellArea('a 5-foot-radius, 40-foot-high Cylinder').label, '40-ft high Cylinder');   // as the database shows it

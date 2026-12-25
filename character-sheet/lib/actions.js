@@ -105,6 +105,11 @@ export function spellArea(text, fields = {}) {
   let m = /(\d+)(?:-foot|-ft\.?|\s*ft\.?|\s*feet)((?:[- ](?:radius|long|wide|tall|high|diameter|square|thick))*)\s+(sphere|cone|cube|cylinder|line|emanation|wall)\b/i.exec(hay);
   if (m) { size = `${m[1]}-ft${m[2] ? m[2].replace(/^[- ]/, ' ').replace(/-/g, ' ') : ''}`; shape = m[3]; }
   else { m = /\b(Sphere|Cone|Cube|Cylinder|Line|Emanation|Wall)\b/.exec(hay); if (m) shape = m[1]; }
+  // Range Self and no shape, but its text gives a reach around you (Detect Magic: "within 30 feet of yourself").
+  if (!shape && /^\s*Self\b/i.test(fields.Range || '')) {
+    const w = /\bwithin (\d+) (?:feet|foot|ft\.?) of (?:yourself|you)\b/i.exec(String(text || ''));
+    if (w) return { shape: 'Emanation', size: `${w[1]}-ft`, label: `Within ${w[1]} ft of you`, short: `${w[1]} ft` };
+  }
   if (!shape) return null;
   shape = shape.charAt(0).toUpperCase() + shape.slice(1).toLowerCase();
   return { shape, size, label: `${size ? size + ' ' : ''}${shape}`, short: size.replace(/-ft\b/, ' ft') };

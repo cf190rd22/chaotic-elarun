@@ -2908,3 +2908,20 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
   body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-range.empty + .c-hit { grid-column: 2; }
   body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-range.empty + .c-hit.empty + .c-eff { grid-column: 2 / 5; }
 }
+/* Tablet and desktop: wide enough, the star, Quick ref dot and cast badge share one line (every row's name column
+   moves over the same amount, so names still line up); narrower, the name sits level with the star, at the top. */
+@container act (min-width: 521px) and (max-width: 699px) {
+  .ar:has(> .c-pin.has-cast) { align-items: flex-start; }
+  .ar:has(> .c-pin.has-cast) > :not(.c-pin) { margin-top: 5px; }
+}
+@container act (min-width: 700px) {
+  .ar-tbl:has(.c-pin.has-cast) .ar > .c-pin { flex: 0 0 118px; width: 118px; }
+  .ar > .c-pin.has-cast { flex-wrap: nowrap; align-items: center; gap: 4px; }
+  .c-pin.has-cast .pin-pair { flex: 0 0 auto; }
+  .ar .c-pin.has-cast .a-cast { width: 56px; flex: 0 0 56px; }
+  .ar:has(> .c-pin.has-cast) { align-items: center; }
+  .ar:has(> .c-pin.has-cast) > :not(.c-pin) { margin-top: 0; }
+}
+/* An empty cell in an Actions row ("—") is not the sheet's big "nothing here yet" box, which shares the class name. */
+.ar > .c-range.empty, .ar > .c-hit.empty, .ar > .c-comp.empty { display: block; padding: 0; gap: 0; text-align: inherit; }
+.ar > .c-eff.empty { display: flex; padding: 0; text-align: inherit; }

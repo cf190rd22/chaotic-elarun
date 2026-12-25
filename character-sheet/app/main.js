@@ -527,7 +527,26 @@ function normTab() {
   try { localStorage.setItem('elarun.sheet.tab', t); if (state.char?.id) localStorage.setItem('elarun.sheet.tab.' + state.char.id, t); } catch { /* blocked */ }
   return t;
 }
-function render() {
+/* A tap that changes the list (star: listed first; red dot: into the Quick ref box at the top) keeps what is under
+   your finger where it was. Chrome does this by itself (scroll anchoring); Safari on iPhone and iPad doesn't. */
+let scrollAnchor = null;
+function setScrollAnchor(el, act) {
+  const row = el.closest('#main .ar[data-key]'); if (!row || row.closest('.act-qr')) return;
+  // Starring moves the row itself to the top of its group: hold the row after it still instead.
+  const hold = act === 'aStar' ? (row.nextElementSibling?.matches('.ar[data-key]') ? row.nextElementSibling : row.previousElementSibling?.matches('.ar[data-key]') ? row.previousElementSibling : null) : row;
+  if (!hold) return;
+  scrollAnchor = { key: hold.dataset.key, top: hold.getBoundingClientRect().top, at: Date.now() };
+}
+function keepScrollAnchor() {
+  const a = scrollAnchor; scrollAnchor = null;
+  if (!a || Date.now() - a.at > 2000) return;
+  const row = [...document.querySelectorAll(`#main .ar[data-key="${CSS.escape(a.key)}"]`)].find((r) => !r.closest('.act-qr') && r.offsetParent);
+  if (!row) return;
+  const d = row.getBoundingClientRect().top - a.top;
+  if (Math.abs(d) > 1) { const sc = row.closest('.c-main'); const own = sc && sc.scrollHeight > sc.clientHeight + 2 && getComputedStyle(sc).overflowY !== 'visible'; if (own) sc.scrollTop += d; else window.scrollBy(0, d); }
+}
+function render() { renderNow(); keepScrollAnchor(); }
+function renderNow() {
   if (!state.char || !state.lib) { renderEmpty(); return; }
   // Each character opens on the tab you last used for it.
   if (state.char.id !== state.tabFor) {
@@ -3751,8 +3770,8 @@ async function onClick(ev) {
       if (!matchMedia('(min-width: 1400px)').matches) setPartyOpen(false);
       render(); window.scrollTo({ top: 0 }); return;
     }
-    case 'aStar': return apply(A.toggleStar(CL(), el.dataset.key));
-    case 'aQuick': return apply(A.toggleQuick(CL(), el.dataset.key));
+    case 'aStar': setScrollAnchor(el, act); return apply(A.toggleStar(CL(), el.dataset.key));
+    case 'aQuick': setScrollAnchor(el, act); return apply(A.toggleQuick(CL(), el.dataset.key));
     case 'aFilters': state.actFiltersOpen = !state.actFiltersOpen; return render();
     case 'aType': state.actType = el.dataset.f; return render();
     case 'aFlat': lsSet('actFlat', !lsGet('actFlat', false)); return render();

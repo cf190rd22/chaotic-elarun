@@ -3153,6 +3153,29 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 #main .nr-usecol { gap: 5px; }
 @container act (max-width: 520px) { body.act-dtt-auto #main .nr.k-s:not(.t-spell) .dmg .dt-n { display: inline; } }
 
+/* v134: a condition's save, not yet set up, is a suggestion, not a live reminder: dimmed, dotted, labelled. */
+.dk-sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 2px; padding: 6px 8px; border: 1px dotted var(--border); border-radius: 8px; background: transparent; opacity: .78; }
+.dk-sg-l { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.dk-sg-t { flex: 1 1 180px; font-size: 12px; font-style: italic; color: var(--muted); }
+.dk-sg-t b { font-style: normal; color: var(--text); font-weight: 600; }
+.dk-sg-b { min-height: 34px; }
+
+/* v134: Star, Quick ref and Battle box straight under the name in the side panel, so they're seen without scrolling.
+   Quick ref is red, as its section on Actions is; so is its pin on a row. */
+.ov-btns.ov-pins { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; padding-top: 0; border-top: 0; }
+.ov-btn.ov-qr { color: var(--danger); border-color: rgba(240,112,112,.55); }
+.ov-btn.ov-qr.on { background: rgba(240,112,112,.14); border-color: var(--danger); }
+#main .nr .nr-mk.q { color: var(--danger); }
+/* Quick ref and Modes: close together, and a folded one is a slim bar with its title centred, not an empty box. */
+.act-qr > summary, .act-modes > summary { align-items: center; min-height: 34px; }
+.card.act-qr + .card.act-modes, .card.act-modes + .card.act-qr { margin-top: -8px; }
+.card.act-qr:not([open]), .card.act-modes:not([open]) { padding-top: 4px !important; padding-bottom: 4px !important; }
+/* Boxes of different heights on a row's second line (Unarmed Strike's damage over two lines) line up at the top;
+   the range text sits level with the first line of the boxes beside it. */
+#main .nrt > .ar.nr:not(.eo) > .c-range, #main .nrt > .ar.nr:not(.eo) > .c-hit, #main .nrt > .ar.nr:not(.eo) > .c-eff,
+#main .nrs .spr > summary > .rng, #main .nrs .spr > summary > .hdc, #main .nrs .spr > summary > .eff { align-self: start; }
+#main .nr .c-range, #main .nrs .spr .rng { min-height: 38px; justify-content: center; }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -13011,6 +13034,7 @@ ${cleanName(f.name)}: ${p.text}`;
     return `<div class="ov-lab">${esc(x.label)}</div>
     <div class="ov-name"><span>${esc(x.name)}</span>${x.icons || ""}</div>
     ${x.meta || x.metaSrc ? `<div class="ov-meta">${esc(x.meta || "")}${x.meta && x.metaSrc ? '<span class="sep"> \xB7 </span>' : ""}${x.metaSrc ? `<span class="ov-book" title="Tag: ${esc(shortSource(x.metaSrc))}">${esc(x.metaSrc)}</span>` : ""}</div>` : ""}
+    ${x.pins ? `<div class="ov-btns ov-pins">${x.pins}</div>` : ""}
     ${x.cards || ""}
     ${x.top ? `<div class="ov-chips">${x.top}</div>` : ""}
     ${x.chips ? `<div class="ov-chips">${x.chips}</div>` : ""}
@@ -13060,7 +13084,8 @@ ${cleanName(f.name)}: ${p.text}`;
     const start = remindersAt(c, LB(), "turn"), end = remindersAt(c, LB(), "turnEnd"), all = remindersAt(c, LB(), "always");
     const conds = (p.conditions || []).map((x) => typeof x === "string" ? x : x.name).filter((n2) => !["Prone", "Grappled"].includes(n2));
     const cs = p.condSaves || {};
-    const condRows = conds.map((n2) => cs[n2] ? `<div class="dk-row"><button type="button" class="dk-save" data-act="condSave" data-name="${esc(n2)}">\u{1F3B2} ${esc(cs[n2].ab)} save DC ${cs[n2].dc} to end <b>${esc(n2)}</b></button><button type="button" class="sm ghost" data-act="condSaveSet" data-name="${esc(n2)}" aria-label="Change">\u270E</button></div>` : `<div class="dk-row"><button type="button" class="dk-add" data-act="condSaveSet" data-name="${esc(n2)}"><b>${esc(n2)}</b>: does a save end it at the end of your turn? Set it</button></div>`).join("");
+    const condRows = conds.filter((n2) => cs[n2]).map((n2) => `<div class="dk-row"><button type="button" class="dk-save" data-act="condSave" data-name="${esc(n2)}">\u{1F3B2} ${esc(cs[n2].ab)} save DC ${cs[n2].dc} to end <b>${esc(n2)}</b></button><button type="button" class="sm ghost" data-act="condSaveSet" data-name="${esc(n2)}" aria-label="Change">\u270E</button></div>`).join("");
+    const condSugg = conds.filter((n2) => !cs[n2]).map((n2) => `<div class="dk-sugg"><span class="dk-sg-l">\u{1F4A1} Suggestion</span><span class="dk-sg-t">If a save can end <b>${esc(n2)}</b>, set it up and the sheet reminds you at the end of each turn.</span><button type="button" class="sm dk-sg-b" data-act="condSaveSet" data-name="${esc(n2)}">Set up</button></div>`).join("");
     const list = (rs) => rs.map((r) => remChip(r)).join("");
     const comps2 = (c.companions || []).filter((x) => x.active && x.kind !== "form").map((x) => {
       try {
@@ -13125,7 +13150,8 @@ ${cleanName(f.name)}: ${p.text}`;
     const remBox = `<div class="dk-remadd"><input id="dkRem" type="text" placeholder="\u{1F514} Add a reminder\u2026" aria-label="New reminder" autocomplete="off"><label class="dk-when"><span>When</span><select id="dkRemWhen" aria-label="When to remind you">${[["turn", "Turn start"], ["turnEnd", "Turn end"], ["always", "All battle"]].map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label><button type="button" class="sm" data-act="dkRemAdd">Add</button></div>`;
     const rems = `${all.length ? `<div class="dk-sec dk-rems"><div class="dk-l">All through the battle</div>${list(all)}</div>` : ""}
     ${start.length ? `<div class="dk-sec dk-rems"><div class="dk-l">At the start of each of my turns</div>${list(start)}</div>` : ""}
-    ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ""}`;
+    ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ""}
+    ${condSugg}`;
     return `${head}<div class="dk-ticks dk-ticks-top">${ticks}</div>
     <div class="dk-card dk-remblk"><div class="dk-l dk-title">${ico("fa:bell")}<span>Reminders</span></div>${remBox}${rems}</div>
     ${pinRow}
@@ -13669,7 +13695,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const swapList = featSpellList(s);
     const once = s.single || !slots && s.free ? s.single || s.free : null, spent = once && once.used;
     const castBtn = `<button type="button" class="ov-cast primary" data-act="cast" data-i="${s.index}" ${spent ? "disabled" : ""}>${spent ? "Used: back on a rest" : `\u2726 Cast ${esc(s.name)}`}${!spent && s.level > 0 && slots ? ` <span class="small">(level ${s.level}+ slot)</span>` : ""}</button>`;
-    const buttons = `${starQuickBtns(r)}${r ? pinBtn(bKey(r)) : ""}<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Put right what the sheet read wrong: attack or save, damage, range">\u270E Adjust numbers</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : "cantrip"}">\u21C4 Swap for another ${esc(swapList)} ${s.level ? "spell" : "cantrip"}</button>` : ""}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">\u270E Edit Spell</button>${r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}" title="Its row on Actions: group, hide, numbers">\u270E Edit row</button>` : ""}${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : ""}`;
+    const pins = r ? starQuickBtns(r) + pinBtn(bKey(r)) : "";
+    const buttons = `<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Put right what the sheet read wrong: attack or save, damage, range">\u270E Adjust numbers</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : "cantrip"}">\u21C4 Swap for another ${esc(swapList)} ${s.level ? "spell" : "cantrip"}</button>` : ""}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">\u270E Edit Spell</button>${r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}" title="Its row on Actions: group, hide, numbers">\u270E Edit row</button>` : ""}${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : ""}`;
     return { label: "Spell", title: s.name, html: ovHtml({
       label: "Spell",
       name: s.name,
@@ -13683,6 +13710,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       notesKey: "sp:" + fold(s.name),
       desc: e.text ? renderDesc(e.text, descCtx()) : s.notes ? renderDesc(s.notes, descCtx()) : '<p class="muted">Not in your database.</p>',
       extra,
+      pins,
       buttons
     }) };
   }
@@ -13787,7 +13815,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           notesKey: s.id,
           desc: renderDesc(text, { ...descCtx(), chosen: (d.dataset.chosen || "").split("|").filter(Boolean) }) || '<p class="muted">No description.</p>',
           descFold: true,
-          buttons: (r ? `${starQuickBtns(r)}${pinBtn(bKey(r))}<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : "") + (op ? `<button class="ov-btn${op.classList.contains("primary") ? " primary" : ""}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : "") + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">\u2715 Remove feat</button>` : "")
+          pins: r ? starQuickBtns(r) + pinBtn(bKey(r)) : "",
+          buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : "") + (op ? `<button class="ov-btn${op.classList.contains("primary") ? " primary" : ""}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : "") + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">\u2715 Remove feat</button>` : "")
         }) };
       }
       const sub = sum2.querySelector(".src, .sub, .lv");
@@ -13894,7 +13923,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         desc: desc || '<p class="muted">No description in your database for this. Add your own in the notes above, or with \u270E Edit on the Items page.</p>',
         descFold: true,
         extra: (inv && r.kind === "weapon" ? weaponTogglesHtml(inv) : "") + (r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ""),
-        buttons: `${starQuickBtns(r)}${pinBtn(bKey(r))}<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? "Switch mode off" : "Switch mode on"}</button>` : ""}`
+        pins: starQuickBtns(r) + pinBtn(bKey(r)),
+        buttons: `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? "Switch mode off" : "Switch mode on"}</button>` : ""}`
       }) };
     }
     return null;
@@ -16156,7 +16186,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   var bKey = (r) => r.itemId ? `it:${r.itemId}` : r.key;
   var battlePinned = (key2) => (CL()?.battlePins || []).includes(key2);
-  var starQuickBtns = (r) => r ? `<button class="ov-btn${r.starred ? " on" : ""}" data-act="aStar" data-key="${esc(r.key)}" aria-pressed="${!!r.starred}">\u2605 ${r.starred ? "Starred" : "Star (list first)"}</button><button class="ov-btn${r.quick ? " on" : ""}" data-act="aQuick" data-key="${esc(r.key)}" aria-pressed="${!!r.quick}">${ico("fa:thumbtack")} ${r.quick ? "In Quick ref" : "Add to Quick ref"}</button>` : "";
+  var starQuickBtns = (r) => r ? `<button class="ov-btn${r.starred ? " on" : ""}" data-act="aStar" data-key="${esc(r.key)}" aria-pressed="${!!r.starred}">\u2605 ${r.starred ? "Starred" : "Star (list first)"}</button><button class="ov-btn ov-qr${r.quick ? " on" : ""}" data-act="aQuick" data-key="${esc(r.key)}" aria-pressed="${!!r.quick}" title="${r.quick ? "Pinned at the top of Actions: tap to unpin" : "Pin it at the top of Actions, in Quick ref"}">${ico("fa:thumbtack")} ${r.quick ? "Pinned to Quick ref \u2713" : "Pin to Quick ref"}</button>` : "";
   var pinBtn = (key2, cls = "ov-btn") => `<button class="${cls}" data-act="battlePin" data-key="${esc(key2)}" aria-pressed="${battlePinned(key2)}" title="Show it in the battle box">\u2694 ${battlePinned(key2) ? "In battle box \u2713" : "Battle box"}</button>`;
   async function rowMenu(r) {
     const it = (act, icon, label, data = {}) => `<button type="button" class="rm-it" data-rm="${act}" ${Object.entries(data).map(([k2, v]) => `data-${k2}="${esc(v)}"`).join(" ")}>${ico(icon)}<span>${esc(label)}</span></button>`;
@@ -19135,6 +19165,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             if (ct) ct.textContent = appearanceLabel("contrast");
             return;
           }
+          const rl = ev.target.closest('[data-act="rowLook"]');
+          if (rl) {
+            lsSet(rl.dataset.k, rl.dataset.v);
+            rl.parentElement.querySelectorAll('[data-act="rowLook"]').forEach((x) => x.setAttribute("aria-pressed", String(x === rl)));
+            render();
+            return;
+          }
+          if (ev.target.closest('[data-act="dtAbbrEdit"]')) {
+            finish("dtAbbr");
+            return;
+          }
           const b = ev.target.closest("[data-m]");
           if (!b) return;
           if (b.dataset.m === "import") {
@@ -19163,6 +19204,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }, 600);
     }
     if (v === "characters") return openCharacters();
+    if (v === "dtAbbr") return dtAbbrEdit();
     if (v === "topbar") return topBarDialog();
     if (v === "layout") return layoutDialog();
     if (v === "importCheck" || String(v).startsWith("importCheck:")) return importCheckDialog({ jump: String(v).split(":")[1] });
@@ -23718,8 +23760,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     };
     let y0 = null, dy = 0, dk = null, way = null;
     document.addEventListener("touchstart", (e) => {
-      dk = e.touches.length === 1 && e.target.closest?.("#battleDock") ? openDock() : null;
-      if (!dk || e.target.closest('[data-dockgrip], input, textarea, select, [contenteditable="true"]') || dk.scrollTop > 0) {
+      dk = e.touches.length === 1 && e.target.closest?.("#battleDock .dk-head") ? openDock() : null;
+      if (!dk || e.target.closest('[data-dockgrip], input, textarea, select, [contenteditable="true"]')) {
         dk = null;
         return;
       }
@@ -23752,10 +23794,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         }
       }, go ? 0 : 180);
     });
+    let tap = null;
     document.addEventListener("pointerdown", (e) => {
+      tap = null;
       const d = openDock();
       if (!d || !e.isPrimary) return;
       if (e.target.closest("#battleDock, dialog, .toast, #toasts, #undoBtn, #barDrop, .ctx-menu, .dk-pop, header, #vitals")) return;
+      tap = { x: e.clientX, y: e.clientY, sy: scrollY, at: Date.now() };
+    }, true);
+    document.addEventListener("pointercancel", () => {
+      tap = null;
+    }, true);
+    document.addEventListener("pointerup", (e) => {
+      const t = tap;
+      tap = null;
+      if (!t || !e.isPrimary || !openDock()) return;
+      if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10 || Math.abs(scrollY - t.sy) > 2 || Date.now() - t.at > 600) return;
       lsSet("dockMin", true);
       renderDock();
     }, true);
@@ -23780,7 +23834,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 133;
+  var BUILD = 134;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

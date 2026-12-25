@@ -2940,6 +2940,154 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
 .ar > .c-range.empty, .ar > .c-hit.empty, .ar > .c-comp.empty { display: block; padding: 0; gap: 0; text-align: inherit; }
 .ar > .c-eff.empty { display: flex; padding: 0; text-align: inherit; }
 
+/* ---------- v128 rows: Actions and Spells ----------
+   Phone: a left column (what it is; a spell's cast button with A / BA / R under it), the name with its marks, the details
+   line under it, then Range · Hit/DC · Effect across the width. Tablet: the same with more room. Wide: one line a row. */
+body { --meta-fs: 11.5px; }
+body.meta-s { --meta-fs: 10.5px; } body.meta-l { --meta-fs: 13px; }
+body.dmg-icon .dmg .dt-n { display: none; }
+body.dmg-name .dmg .dt-i { display: none; }
+#main .nrt { min-width: 0; }
+#main .nrt > .ar.nr { display: grid; align-items: center; column-gap: 10px; row-gap: 7px; padding: calc(8px + 4px * var(--sp, 1)) 4px; border-bottom: 1px solid var(--border); flex-wrap: nowrap; }
+#main .nrt > .ar.nr > * { margin: 0; min-width: 0; width: auto; flex: none; align-self: center; }
+#main .nrt > .ar.nr > .nr-ic { grid-column: 1; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); }
+#main .nrt > .ar.nr > .nr-ic svg { width: 20px; height: 20px; }
+#main .nrt > .ar.nr .nr-mast { display: flex; color: #e05252; } #main .nrt > .ar.nr .nr-mast svg { width: 12px; height: 12px; }
+#main .nrt > .ar.nr > .an { grid-column: 2 / -1; grid-row: 1; display: block; padding: 0; }
+#main .nrt > .ar.nr:has(> .c-btn) > .an { grid-column: 2 / -2; }
+#main .nrt > .ar.nr > .c-btn { grid-column: -2 / -1; grid-row: 1; justify-self: end; display: flex; gap: 6px; min-width: 0; margin: 0; }
+#main .nrt > .ar.nr > .c-range { grid-row: 2; justify-self: start; text-align: left; }
+#main .nrt > .ar.nr > .c-hit { grid-row: 2; justify-self: center; }
+#main .nrt > .ar.nr > .c-eff { grid-row: 2; justify-self: end; }
+/* weapons, items and features with numbers: Range | Hit | Damage */
+#main .nrt > .ar.nr.k-w, #main .nrt > .ar.nr.k-o, #main .nrt > .nr-head.k-w, #main .nrt > .nr-head.k-o { grid-template-columns: 26px minmax(0, .8fr) minmax(0, .7fr) minmax(0, 1.5fr); }
+#main .nrt > .ar.nr.k-w > .c-range, #main .nrt > .ar.nr.k-o > .c-range { grid-column: 2; }
+#main .nrt > .ar.nr.k-w > .c-hit, #main .nrt > .ar.nr.k-o > .c-hit { grid-column: 3; }
+#main .nrt > .ar.nr.k-w > .c-eff, #main .nrt > .ar.nr.k-o > .c-eff { grid-column: 4; }
+/* spells: cast button with A / BA / R | Range | Hit/DC | Effect */
+#main .nrt > .ar.nr.k-s, #main .nrt > .nr-head.k-s { grid-template-columns: 26px 66px minmax(0, .9fr) minmax(0, .8fr) minmax(0, 1.3fr); }
+#main .nrt > .ar.nr.k-s > .nr-cast { grid-column: 2; grid-row: 2; }
+#main .nrt > .ar.nr.k-s > .c-range { grid-column: 3; padding-left: 4px; }
+#main .nrt > .ar.nr.k-s > .c-hit { grid-column: 4; }
+#main .nrt > .ar.nr.k-s > .c-eff { grid-column: 5; }
+/* things with uses and nothing to roll: one line, the button on the right */
+#main .nrt > .ar.nr.k-u { grid-template-columns: 26px minmax(0, 1fr) auto; }
+#main .nrt > .ar.nr.k-u > .nr-ic { grid-row: 1; }
+#main .nrt > .ar.nr.k-u > .an { grid-column: 2; }
+#main .nrt > .ar.nr.k-u > .c-btn { grid-column: 3; }
+#main .nrt > .ar.nr.k-u > .c-range, #main .nrt > .ar.nr.k-u > .c-hit, #main .nrt > .ar.nr.k-u > .c-eff { display: none; }
+/* headings over each run of one kind */
+#main .nrt > .nr-head { display: grid; column-gap: 10px; padding: 12px 4px 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); }
+#main .nrt > .nr-head > .h-n, #main .nrt > .nr-head > .h-b { display: none; }
+#main .nrt > .nr-head > .h-l { grid-column: 1; }
+#main .nrt > .nr-head.k-w > .h-r, #main .nrt > .nr-head.k-o > .h-r { grid-column: 2; } #main .nrt > .nr-head.k-w > .h-h, #main .nrt > .nr-head.k-o > .h-h { grid-column: 3; text-align: center; } #main .nrt > .nr-head.k-w > .h-e, #main .nrt > .nr-head.k-o > .h-e { grid-column: 4; text-align: right; }
+#main .nrt > .nr-head.k-s > .h-r { grid-column: 3; padding-left: 4px; } #main .nrt > .nr-head.k-s > .h-h { grid-column: 4; text-align: center; } #main .nrt > .nr-head.k-s > .h-e { grid-column: 5; text-align: right; }
+#main .nrt > .nr-head > * { grid-row: 1; }
+/* the name line and the details line */
+#main .nr .nr-t, #main .nrs .spr .nr-t { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; min-width: 0; }
+#main .nr .nm, #main .nrs .spr .nm .n { font-size: 17px; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
+#main .nr .tag, #main .nrs .spr .nr-t .tag { font-size: 12px; }
+#main .nr .nr-mk.s { color: var(--amber); font-size: 13px; }
+#main .nr .nr-mk.q { display: inline-flex; color: var(--accent); } #main .nr .nr-mk.q svg { width: 12px; height: 12px; }
+#main .nr-m { display: block; margin-top: 4px; font-size: var(--meta-fs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-style: normal; line-height: 1.5; }
+#main .nr-m .nr-dot { margin: 0 6px; font-style: normal; font-weight: 700; }
+#main .nr-m .itm-pill { display: inline-block; text-transform: none; letter-spacing: 0; font-weight: 600; font-size: calc(var(--meta-fs) + .5px); color: var(--amber); background: var(--amber-dim); border: 1px solid var(--amber-border); border-radius: 999px; padding: 0 8px; line-height: 1.6; }
+/* the cast button and its casting time */
+#main .nr-cast { display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
+#main .nr-cast .lv { width: 100%; min-height: 38px; margin: 0; padding: 0 4px; font-size: 13.5px; font-weight: 700; border-radius: 7px; white-space: nowrap; color: var(--accent); border: 1px solid var(--accent-border); background: var(--accent-dim); }
+#main .nr-cast .lv.one { color: var(--free); border-color: var(--free-border); background: var(--free-dim); }
+#main .nr-cast .lv.cantrip { min-height: 26px; border-color: transparent; background: none; }
+#main .nr-cast .lv.add { color: var(--muted); border-style: dashed; background: none; }
+#main .nr-cast .eco { display: block; }
+#main .nr-cast .nr-time, #main .nr-cast .eco .box { display: block; width: 100%; min-width: 0; margin: 0; padding: 3px 0; text-align: center; font-size: 12.5px; font-weight: 700; color: var(--text); background: none; border: 1px solid var(--border); border-radius: 6px; }
+/* the values */
+#main .nr .c-range, #main .nrs .spr .rng { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 14.5px; color: var(--text); }
+#main .nr .c-range small, #main .nrs .spr .rng small { font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+#main .nr .c-range .area, #main .nrs .spr .rng .area { margin: 0; font-size: 12px; white-space: nowrap; }
+#main .nr .hit, #main .nr .c-hit .dc, #main .nrs .spr .hdc .box { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 76px; min-height: 38px; padding: 0 10px; font-size: 15px; font-weight: 700; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); }
+#main .nr.k-s .hit, #main .nr.k-s .c-hit .dc, #main .nrs .spr .hdc .box { min-width: 64px; }
+#main .nr .c-hit .dc small, #main .nrs .spr .hdc .box small { font-size: 11px; font-weight: 700; color: var(--muted); }
+#main .nr .c-eff, #main .nrs .spr .eff { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
+#main .nr .dmg, #main .nrs .spr .eff .dmg { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; max-width: none; padding: 0 10px; font-size: 14px; font-weight: 700; border-radius: 8px; white-space: nowrap; overflow: visible; }
+#main .nr .dmg .dt, #main .nrs .spr .eff .dmg .dt { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 500; }
+#main .nr .eff-t, #main .nrs .spr .eff .eff-t { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; font-size: 13.5px; font-weight: 600; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); white-space: nowrap; }
+#main .nr .up, #main .nrs .spr .eff .up { color: var(--accent); font-size: 12px; }
+#main .nr .nil, #main .nrs .spr .nil { color: var(--muted); opacity: .45; }
+#main .nr .nr-mode { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; font-weight: 700; color: var(--amber); border: 1px solid var(--amber-border); background: var(--amber-dim); border-radius: 8px; }
+#main .nr .nr-mode svg { width: 14px; height: 14px; }
+#main .nr .nr-mode[aria-pressed="true"] { color: var(--bg); background: var(--amber); border-color: var(--amber); }
+#main .nr .c-btn .sm { min-height: 38px; padding: 0 14px; }
+/* Damage on a phone, Auto: a spell's damage shows its type's icon only (the word gets cut off); weapons keep the word. */
+@container act (max-width: 520px) { body.dmg-auto #main .nr.k-s .dmg .dt-n { display: none; } }
+/* Tablet: the same rows with more room. */
+@container act (min-width: 521px) {
+  #main .nrt > .ar.nr { column-gap: 14px; padding-left: 8px; padding-right: 8px; }
+  #main .nrt > .ar.nr.k-w, #main .nrt > .ar.nr.k-o, #main .nrt > .nr-head.k-w, #main .nrt > .nr-head.k-o { grid-template-columns: 30px minmax(0, .8fr) minmax(0, .6fr) minmax(0, 1.3fr); }
+  #main .nrt > .ar.nr.k-s, #main .nrt > .nr-head.k-s { grid-template-columns: 30px 74px minmax(0, .9fr) minmax(0, .7fr) minmax(0, 1.3fr); }
+}
+/* Wide: one line a row, in columns: what it is | name and details | Range | Hit/DC | Effect | buttons. */
+@container act (min-width: 700px) {
+  #main .nrt > .ar.nr, #main .nrt > .nr-head { grid-template-columns: 78px minmax(0, 1fr) 118px 100px minmax(150px, 210px) 110px !important; column-gap: 14px; }
+  #main .nrt > .ar.nr > * { grid-row: 1 !important; }
+  #main .nrt > .ar.nr > .nr-ic { grid-column: 1; }
+  #main .nrt > .ar.nr.k-s > .nr-ic { display: none; }
+  #main .nrt > .ar.nr.k-s > .nr-cast { grid-column: 1; }
+  #main .nrt > .ar.nr > .an, #main .nrt > .ar.nr:has(> .c-btn) > .an, #main .nrt > .ar.nr.k-u > .an { grid-column: 2; }
+  #main .nrt > .ar.nr > .c-range { grid-column: 3 !important; padding-left: 0; }
+  #main .nrt > .ar.nr > .c-hit { grid-column: 4 !important; }
+  #main .nrt > .ar.nr > .c-eff { grid-column: 5 !important; }
+  #main .nrt > .ar.nr > .c-btn { grid-column: 6 !important; }
+  #main .nrt > .ar.nr.k-u > .c-range, #main .nrt > .ar.nr.k-u > .c-hit, #main .nrt > .ar.nr.k-u > .c-eff { display: flex; }
+  #main .nrt > .nr-head > .h-n { display: block; grid-column: 2; }
+  #main .nrt > .nr-head > .h-r { grid-column: 3 !important; padding-left: 0 !important; } #main .nrt > .nr-head > .h-h { grid-column: 4 !important; } #main .nrt > .nr-head > .h-e { grid-column: 5 !important; }
+}
+
+/* Spells page: the same rows. The cast button and its A / BA / R are the left column (there is no kind icon: they're all spells). */
+#main .sp-card.nrs { container: sp / inline-size; }
+#main .nrs .sp-group { overflow-x: visible; }
+#main .nrs .spr .hdc .box { flex-direction: row; white-space: nowrap; }
+#main .nrs .spr > summary, #main .nrs .spr-head.nr-head { display: grid; grid-template-areas: none; grid-template-columns: 66px minmax(0, .9fr) minmax(0, .85fr) minmax(0, 1.3fr); column-gap: 10px; row-gap: 7px; align-items: center; min-width: 0; }
+#main .nrs .spr > summary { padding: calc(8px + 4px * var(--sp, 1)) 2px; min-height: 0; }
+#main .nrs .spr > summary > * { grid-area: auto; min-width: 0; }
+#main .nrs .spr > summary > .nr-cast { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+#main .nrs .spr > summary > .nm { grid-column: 2 / -1; grid-row: 1; display: block; }
+#main .nrs .spr > summary > .rng { grid-column: 2; grid-row: 2; justify-self: start; white-space: normal; overflow: visible; }
+#main .nrs .spr > summary > .hdc { grid-column: 3; grid-row: 2; justify-self: center; }
+#main .nrs .spr > summary > .eff { grid-column: 4; grid-row: 2; justify-self: end; }
+#main .nrs .spr .nm .src { flex-basis: auto; font-style: normal; }
+#main .nrs .spr-head.nr-head { display: grid; padding: 10px 2px 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); }
+#main .nrs .spr-head.nr-head > .h-n { display: none; }
+#main .nrs .spr-head.nr-head > .h-l { grid-column: 1; } #main .nrs .spr-head.nr-head > .h-r { grid-column: 2; } #main .nrs .spr-head.nr-head > .h-h { grid-column: 3; text-align: center; } #main .nrs .spr-head.nr-head > .h-e { grid-column: 4; text-align: right; }
+#main .nrs .spr-head.nr-head > * { grid-row: 1; }
+#main .nrs.hide-rng .spr .rng, #main .nrs.hide-hdc .spr .hdc, #main .nrs.hide-eff .spr .eff, #main .nrs.hide-eco .spr .eco { visibility: hidden; }
+@container sp (max-width: 520px) { body.dmg-auto #main .nrs .spr .eff .dmg .dt-n { display: none; } }
+@container sp (min-width: 521px) {
+  #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 74px minmax(0, .9fr) minmax(0, .7fr) minmax(0, 1.3fr); column-gap: 14px; }
+}
+@container sp (min-width: 700px) {
+  #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 78px minmax(0, 1fr) 118px 100px minmax(150px, 230px); column-gap: 14px; }
+  #main .nrs .spr > summary > * { grid-row: 1 !important; }
+  #main .nrs .spr > summary > .nm { grid-column: 2; }
+  #main .nrs .spr > summary > .rng { grid-column: 3; } #main .nrs .spr > summary > .hdc { grid-column: 4; } #main .nrs .spr > summary > .eff { grid-column: 5; }
+  #main .nrs .spr-head.nr-head > .h-n { display: block; grid-column: 2; }
+  #main .nrs .spr-head.nr-head > .h-r { grid-column: 3; } #main .nrs .spr-head.nr-head > .h-h { grid-column: 4; } #main .nrs .spr-head.nr-head > .h-e { grid-column: 5; }
+}
+.row-look { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.row-look .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.row-look .seg button { min-height: 36px; padding: 0 10px; font-size: 13px; }
+.row-look .seg button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
+.ov-btn.on { border-color: var(--accent); color: var(--accent); }
+
+/* v128: a row with only an effect (Blade Flourish, Extra Attack): below 700px the effect sits on the name line, so the
+   row is not two lines with nothing in the first half of the second. Wide screens keep it in the Effect column. */
+@container act (max-width: 699px) {
+  #main .nrt > .ar.nr.eo { grid-template-columns: 26px minmax(0, 1fr) auto auto; }
+  #main .nrt > .ar.nr.eo > .an { grid-column: 2; grid-row: 1; }
+  #main .nrt > .ar.nr.eo > .c-eff { grid-column: 3; grid-row: 1; align-self: start; justify-self: end; }
+  #main .nrt > .ar.nr.eo > .c-btn { grid-column: 4; grid-row: 1; }
+  #main .nrt > .ar.nr.eo > .c-range, #main .nrt > .ar.nr.eo > .c-hit { display: none; }
+}
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -6334,6 +6482,10 @@ ${it.text || ""}`)])];
     } else {
       m = /\b(Sphere|Cone|Cube|Cylinder|Line|Emanation|Wall)\b/.exec(hay);
       if (m) shape = m[1];
+    }
+    if (!shape && /^\s*Self\b/i.test(fields.Range || "")) {
+      const w = /\bwithin (\d+) (?:feet|foot|ft\.?) of (?:yourself|you)\b/i.exec(String(text || ""));
+      if (w) return { shape: "Emanation", size: `${w[1]}-ft`, label: `Within ${w[1]} ft of you`, short: `${w[1]} ft` };
     }
     if (!shape) return null;
     shape = shape.charAt(0).toUpperCase() + shape.slice(1).toLowerCase();
@@ -12065,6 +12217,7 @@ ${cleanName(f.name)}: ${p.text}`;
     if (!result) return;
     const { character, events = [] } = result;
     const before = character && character !== state.char ? usesSnapshot(state.char, D) : null;
+    const newGrip = character && state.char && character.id === state.char.id && (character.inventory || []).length === (state.char.inventory || []).length + 1 ? (character.inventory || []).find((it) => !(state.char.inventory || []).some((x) => x.id === it.id) && it.grip !== "one" && it.grip !== "two") : null;
     if (character && character !== state.char) {
       if (snapshot) await Store.snapshot(state.char, snapshot);
       if (state.char && character.id === state.char.id && !state.undoing) {
@@ -12090,6 +12243,20 @@ ${cleanName(f.name)}: ${p.text}`;
     const lg = $("#rollLog");
     if (lg && (before || events.length)) lg.innerHTML = rollLogHtml();
     await handleEvents(events);
+    if (newGrip) await askGrip(newGrip.id);
+  }
+  async function askGrip(id) {
+    const it = (CL()?.inventory || []).find((x) => x.id === id);
+    if (!it) return;
+    const a = D.attacks.find((x) => x.key === id), w = resolveItem(LB(), equipmentTables(LB()), it).rec;
+    const one = a?.gripChoice ? a.oneHand : w?.versatile ? w.damage : "", two = a?.gripChoice ? a.twoHand : w?.versatile || "";
+    if (!one || !two) return;
+    const v = await ask(
+      `${esc(it.name)}: one hand or two?`,
+      `<p>It's <b>Versatile</b>: <b>${esc(one)}</b> in one hand, <b>${esc(two)}</b> in two.</p><p class="small muted">The Actions row shows the damage for the grip you pick. Change it any time in its side panel.</p>`,
+      [{ label: "One hand", value: "one" }, { label: "Two hands", value: "two", kind: "primary" }]
+    );
+    if (v === "one" || v === "two") await apply(updateItem(CL(), LB(), id, { grip: v }));
   }
   (() => {
     let timer = null, shown = false, tipEl = null;
@@ -12481,7 +12648,7 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   var scrollAnchor = null;
   function setScrollAnchor(el, act) {
-    const row = el.closest("#main .ar[data-key]");
+    const row = el.closest("#main .ar[data-key]") || [...document.querySelectorAll(`#main .ar[data-key="${CSS.escape(el.dataset.key || "")}"]`)].find((x) => !x.closest(".act-qr") && x.offsetParent);
     if (!row || row.closest(".act-qr")) return;
     const hold = act === "aStar" ? row.nextElementSibling?.matches(".ar[data-key]") ? row.nextElementSibling : row.previousElementSibling?.matches(".ar[data-key]") ? row.previousElementSibling : null : row;
     if (!hold) return;
@@ -12523,6 +12690,11 @@ ${cleanName(f.name)}: ${p.text}`;
     const animFrom = { hp: state.animHp, char: state.animChar };
     $("#main").style.display = "";
     document.body.classList.toggle("act-scroll", !!lsGet("actScroll", false));
+    {
+      const dm = lsGet("dmgShow", "auto"), ms = lsGet("metaSize", "m");
+      for (const x of ["auto", "both", "icon", "name"]) document.body.classList.toggle("dmg-" + x, dm === x);
+      for (const x of ["s", "m", "l"]) document.body.classList.toggle("meta-" + x, ms === x);
+    }
     document.body.classList.toggle("ov-plain", ovPlain());
     applyDockColours();
     applyIconColours();
@@ -13389,7 +13561,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const swapList = featSpellList(s);
     const once = s.single || !slots && s.free ? s.single || s.free : null, spent = once && once.used;
     const castBtn = `<button type="button" class="ov-cast primary" data-act="cast" data-i="${s.index}" ${spent ? "disabled" : ""}>${spent ? "Used: back on a rest" : `\u2726 Cast ${esc(s.name)}`}${!spent && s.level > 0 && slots ? ` <span class="small">(level ${s.level}+ slot)</span>` : ""}</button>`;
-    const buttons = `${r ? pinBtn(bKey(r)) : ""}<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Put right what the sheet read wrong: attack or save, damage, range">\u270E Adjust numbers</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : "cantrip"}">\u21C4 Swap for another ${esc(swapList)} ${s.level ? "spell" : "cantrip"}</button>` : ""}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">\u270E Edit Spell</button>${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : ""}`;
+    const buttons = `${starQuickBtns(r)}${r ? pinBtn(bKey(r)) : ""}<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Put right what the sheet read wrong: attack or save, damage, range">\u270E Adjust numbers</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : "cantrip"}">\u21C4 Swap for another ${esc(swapList)} ${s.level ? "spell" : "cantrip"}</button>` : ""}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">\u270E Edit Spell</button>${r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}" title="Its row on Actions: group, hide, numbers">\u270E Edit row</button>` : ""}${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : ""}`;
     return { label: "Spell", title: s.name, html: ovHtml({
       label: "Spell",
       name: s.name,
@@ -13502,7 +13674,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           notesKey: s.id,
           desc: renderDesc(text, { ...descCtx(), chosen: (d.dataset.chosen || "").split("|").filter(Boolean) }) || '<p class="muted">No description.</p>',
           descFold: true,
-          buttons: (r ? `${pinBtn(bKey(r))}<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : "") + (op ? `<button class="ov-btn${op.classList.contains("primary") ? " primary" : ""}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : "") + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">\u2715 Remove feat</button>` : "")
+          buttons: (r ? `${starQuickBtns(r)}${pinBtn(bKey(r))}<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : "") + (op ? `<button class="ov-btn${op.classList.contains("primary") ? " primary" : ""}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : "") + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">\u2715 Remove feat</button>` : "")
         }) };
       }
       const sub = sum2.querySelector(".src, .sub, .lv");
@@ -13609,7 +13781,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         desc: desc || '<p class="muted">No description in your database for this. Add your own in the notes above, or with \u270E Edit on the Items page.</p>',
         descFold: true,
         extra: (inv && r.kind === "weapon" ? weaponTogglesHtml(inv) : "") + (r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ""),
-        buttons: `${pinBtn(bKey(r))}<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? "Switch mode off" : "Switch mode on"}</button>` : ""}`
+        buttons: `${starQuickBtns(r)}${pinBtn(bKey(r))}<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? "Switch mode off" : "Switch mode on"}</button>` : ""}`
       }) };
     }
     return null;
@@ -15473,21 +15645,32 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <button type="button" data-act="aScroll" aria-pressed="${lsGet("actScroll", false)}" title="On a phone: one line per row, as a table you scroll sideways">${lsGet("actScroll", false) ? "\u25CF" : "\u25CB"} Wide rows (scroll sideways)</button>
     <button type="button" data-act="aFlat" aria-pressed="${flat}">${flat ? "\u25CF" : "\u25CB"} Flat (no groups)</button>
     <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? "\u25CF" : "\u25CB"} Show hidden rows</button>
-    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${spacingHtml()}</div></details>`;
+    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${rowLookHtml()}${spacingHtml()}</div></details>`;
     const pills = (list, cur, act) => list.map(([k, l]) => `<button type="button" data-act="${act}" data-f="${k}" aria-pressed="${cur === k}">${l}</button>`).join("");
     const toolbar = `<input id="actQ" class="act-q" type="search" placeholder="Search actions\u2026" aria-label="Search actions" value="${esc(state.actQ || "")}">
     <div class="act-tb">${tbBtn("aFilters", "\u229F", "Filters", filtersOpen || f !== "all" || t !== "all")}${tbBtn("aCollapse", anyOpen ? "\u229F" : "\u229E", anyOpen ? "Collapse" : "Expand")}<span class="grow"></span>${cards ? "" : colsPanel}${toolsPanel}</div>
     ${filtersOpen ? `<div class="act-pills k">${pills(ACT_FILTERS, f, "aFilter")}</div><div class="act-pills a">${pills(ACT_TYPES, t, "aType")}</div>` : ""}`;
     const head = `<div class="ar ar-head"><span class="c-pin"></span><span class="an">Name${cwHandle("act", "an")}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k, l]) => `<span class="c-${k}">${l}${cwHandle("act", k)}</span>`).join("")}<span class="c-btn"></span></div>`;
-    const one = (r) => cards ? actionCardHtml(r) : actionRowHtml(r, hide);
+    const nr = !cards && !lsGet("actScroll", false);
+    const one = (r) => cards ? actionCardHtml(r) : nr ? actionRowNew(r, hide) : actionRowHtml(r, hide);
+    const withHeads = (list) => {
+      if (!nr) return list.map(one).join("");
+      let last = null;
+      return list.map((r) => {
+        const kk = r.kind === "weapon" ? "weapon" : r.kind === "spell" && r.spellIndex != null ? "spell" : r.hit || r.range || r.area ? "other" : null;
+        const h = kk && kk !== last ? nrHead(kk, hide) : "";
+        last = kk;
+        return h + one(r);
+      }).join("");
+    };
     const body = (list) => {
       const subs0 = KIND_SUBS.filter(([k]) => list.some((r) => kindOf(r) === k));
       const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
       const subs = KIND_SUBS.filter(([k]) => sorted.some((r) => kindOf(r) === k));
-      if (flat || subs.length <= 1) return sorted.map(one).join("");
-      return subs.map(([k]) => sorted.filter((r) => kindOf(r) === k).map(one).join("")).join("") + sorted.filter((r) => !KIND_SUBS.some(([k]) => k === kindOf(r))).map(one).join("");
+      if (flat || subs.length <= 1) return withHeads(sorted);
+      return withHeads([...subs.flatMap(([k]) => sorted.filter((r) => kindOf(r) === k)), ...sorted.filter((r) => !KIND_SUBS.some(([k]) => k === kindOf(r)))]);
     };
-    const wrap = (inner) => cards ? `<div class="ac-grid">${inner}</div>` : `<div class="ar-scroll"><div class="ar-tbl">${head + inner}</div></div>`;
+    const wrap = (inner) => cards ? `<div class="ac-grid">${inner}</div>` : nr ? `<div class="ar-tbl nrt">${inner}</div>` : `<div class="ar-scroll"><div class="ar-tbl">${head + inner}</div></div>`;
     const groups = GROUPS2.map(([g, label]) => {
       const list = shown.filter((r) => r.group === g && (!r.hidden || state.actShowHidden));
       if (!list.length) return "";
@@ -15714,6 +15897,101 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return `<div class="ar t-${kindOf(r)}${eR && eH && eE ? " bare" : ""}${r.hidden ? " dim" : ""}${r.uses?.used || r.tracker && !r.tracker.left ? " spent" : ""}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
     <span class="c-pin${leftCast ? " has-cast" : ""}">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join("")}<span class="c-btn">${x.btns}</span></div>`;
   }
+  var RAR_WORD = { common: "Common", uncommon: "Uncommon", rare: "Rare", veryrare: "Very rare", legendary: "Legendary", artifact: "Artifact" };
+  function itemKindText(itemId) {
+    const it = itemId && (CL()?.inventory || []).find((x) => x.id === itemId);
+    if (!it) return "";
+    const lib = LB();
+    if (rarMemo.lib !== lib) rarMemo = { lib, t: equipmentTables(lib) };
+    const r = resolveItem(lib, rarMemo.t, it), w = r.rec;
+    const rk = String(it.rarity || r.magic?.rarity || "").toLowerCase().replace(/varies.*/, "").replace(/[^a-z]/g, "");
+    const type = String(r.magic?.type || "").replace(/\s*\(.*\)$/, "").trim();
+    if (r.magic) return [RAR_WORD[rk], RAR_WORD[rk] ? type.toLowerCase() : type].filter(Boolean).join(" ") || (RAR_WORD[rk] ? `${RAR_WORD[rk]} magic item` : "Magic item");
+    return w ? `${w.category || ""} ${w.kind === "weapon" ? w.ranged ? "ranged weapon" : "melee weapon" : w.kind === "armor" ? "armour" : ""}`.trim().replace(/^./, (c) => c.toUpperCase()) : "";
+  }
+  var timeBox = (ct) => {
+    const e = economyOf("", ct);
+    if (e && ECO[e]) return ECO[e];
+    const s = String(ct || "").replace(/\s+or Ritual.*$/i, "").replace(/,.*$/, "").trim();
+    return s.replace(/(\d+)\s*minutes?/i, "$1 min").replace(/(\d+)\s*hours?/i, "$1 hr").replace(/(\d+)\s*rounds?/i, "$1 rd");
+  };
+  var rangeNice = (s, reach = false) => {
+    const v = rangeShort(s);
+    const m = /^(\d+(?:\/\d+)?)\s*(?:ft|feet)\.?$/i.exec(v.trim());
+    return m ? `<span class="nr-rv">${m[1]}<small> ft.${reach && !m[1].includes("/") ? " reach" : ""}</small></span>` : `<span class="nr-rv">${esc(v)}</span>`;
+  };
+  var areaNice = (a) => a ? `<span class="area" title="${esc(a.label)}">${areaIcon(a.shape)}${esc(String(a.short || a.label).replace(/ radius\b/, " rad"))}</span>` : "";
+  var spMemo = { c: null, lib: null, list: [] };
+  var spellOf = (i) => {
+    const c = CL(), lib = LB();
+    if (spMemo.c !== c || spMemo.lib !== lib) spMemo = { c, lib, list: characterSpells(c, lib) };
+    return spMemo.list.find((s) => s.index === i) || null;
+  };
+  function spellSrcHtml(s) {
+    if (!s) return "";
+    const fromItem = !castsWithSlots(CL(), D, s) && s.level > 0 && !s.free && !s.grant;
+    const src = s.from || "";
+    if (fromItem || src && (CL()?.inventory || []).some((it) => fold(it.name) === fold(src))) {
+      const tk = src && D.trackers.find((x) => fold(x.label).startsWith(fold(src)));
+      return `<b class="itm-pill">${esc(src || "Item")}${tk ? ` \xB7 ${tk.left}/${tk.max} ${esc(/charge/i.test(tk.label) || !tk.unit ? "charges" : tk.unit)}` : ""}</b>`;
+    }
+    return esc(src);
+  }
+  var metaLine = (bits) => {
+    const b = bits.filter(Boolean);
+    return b.length ? `<span class="nr-m">${b.join('<i class="nr-dot">\xB7</i>')}</span>` : "";
+  };
+  function hitNice(r, k) {
+    if (!r.hit) return "";
+    if (r.hit.attack !== void 0 && r.hit.attack !== null) return `<button class="hit${r.kind === "spell" ? dcCls(null, r.hit.attack) : ""}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>`;
+    if (r.hit.save) return `<span class="dc${r.kind === "spell" ? dcCls(r.hit.dc) : ""}" title="${esc(`${r.hit.save} save${r.hit.dc ? `, DC ${r.hit.dc}` : ""}`)}"><small>${esc(r.hit.save)}</small>${r.hit.dc ? ` ${r.hit.dc}` : ""}</span>`;
+    return r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : "";
+  }
+  function effNice(r, k) {
+    return r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}${e.type ? " " + esc(e.type) : ""}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}<span class="dt-n">${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span></span>${r.upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</span>`).join("");
+  }
+  var NR_ICON = { weapon: "fa:khanda", ranged: "fa:crosshairs", spell: "fa:wand-magic-sparkles", item: "fa:gem", feature: "fa:bookmark", other: "fa:bookmark" };
+  var nrHead = (kind, hide = /* @__PURE__ */ new Set()) => {
+    const w = kind === "weapon";
+    return `<div class="nr-head k-${w ? "w" : kind === "spell" ? "s" : "o"}" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span>${hide.has("range") ? "" : '<span class="h-r">Range</span>'}${hide.has("hit") ? "" : `<span class="h-h">${w ? "Hit" : "Hit/DC"}</span>`}${hide.has("eff") ? "" : `<span class="h-e">${w ? "Damage" : "Effect"}</span>`}<span class="h-b"></span></div>`;
+  };
+  function actionRowNew(r, hide = /* @__PURE__ */ new Set()) {
+    const k = esc(r.key), kind = kindOf(r);
+    const a = r.kind === "weapon" && r.attackKey ? D.attacks.find((x) => x.key === r.attackKey) : null;
+    const s = r.kind === "spell" && r.spellIndex != null ? spellOf(r.spellIndex) : null;
+    const rar = r.kind === "item" || r.kind === "weapon" ? itemRarClass(r.itemId || r.attackKey) : "";
+    const icon = `<span class="nr-ic">${r.mastery ? `<i class="nr-mast" title="Weapon Mastery: ${esc(r.mastery)}">${ico("fa:star")}</i>` : ""}${ico(a?.ranged ? NR_ICON.ranged : NR_ICON[kind] || NR_ICON.other)}</span>`;
+    let cast = "";
+    if (r.kind === "spell" && r.spellIndex != null) {
+      const out = r.uses?.used && !r.slotsLeft || false;
+      const lab = r.tag === "Cantrip" ? "At Will" : r.uses ? r.uses.label === "free" || r.uses.label === "Free" ? "Free" : r.uses.label === "No slot" ? "At Will" : r.uses.label === "Ritual" ? "Ritual" : "1\xD7" : esc(r.tag);
+      const ct = s?.entry?.fields?.["Casting Time"] || "";
+      cast = `<span class="nr-cast"><button class="lv a-cast${r.uses ? " one" : ""}${r.tag === "Cantrip" ? " cantrip" : ""}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? " disabled" : ""}>${lab}</button>${ct ? `<span class="nr-time" title="${esc(ct)}">${esc(timeBox(ct))}</span>` : ""}</span>`;
+    }
+    const tr = r.tracker;
+    const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 uses ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === "Uses" ? "" : esc(usesWord(tr.label, r.name).toLowerCase()) + " "}used</span>`;
+    const marks = [
+      r.starred ? `<span class="nr-mk s" title="Starred">\u2605</span>` : "",
+      r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico("fa:thumbtack")}</span>` : "",
+      r.conc ? concTag() : "",
+      r.ritual ? ritTag() : "",
+      masteryBadge(r.mastery),
+      r.uses && r.uses.label !== "No slot" ? `<span class="tag free${r.uses.used ? " used" : ""}">${r.uses.label === "free" || r.uses.label === "Free" ? "Free" : r.uses.label === "Ritual" ? "Ritual only" : "1\xD7"}${r.uses.used ? " used" : ""}</span>` : "",
+      r.missing ? '<span class="tag miss">Not in database</span>' : ""
+    ].join("");
+    const meta = r.kind === "weapon" ? a ? [a.ranged ? "Ranged weapon" : "Melee weapon", ...(a.properties || []).filter((p) => !/^(Ammunition|Thrown)/i.test(p)).slice(0, 3).map(esc)] : ["Melee attack"] : r.kind === "spell" ? [spellSrcHtml(s) || esc(r.from || "")] : r.kind === "item" ? [esc(itemKindText(r.itemId))] : [esc(r.from || r.part || "")];
+    const nameLine = `<span class="nr-t"><span class="nm${rar ? " " + rar : ""}">${esc(r.name)}</span>${marks}${uses}</span>${metaLine(meta)}`;
+    const hit = hitNice(r, k), eff = effNice(r, k);
+    const rng = r.kind === "spell" ? rangeNice(r.range) : r.range ? rangeNice(r.range, !a?.ranged && r.kind === "weapon") : "";
+    const nums = !!(hit || eff);
+    const btns = [
+      tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? "" : "disabled"} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? " " + spendOf(r) : ""}</button>` : "",
+      r.mode ? `<button class="sm mode-btn nr-mode" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="${r.modeOn ? "Mode on: tap to switch off" : "Switch this mode on"}">${ico("fa:bolt")}<span>Mode</span></button>` : ""
+    ].join("");
+    const cell = { range: `<span class="c-range${rng || r.area ? "" : " empty"}">${rng}${areaNice(r.area)}</span>`, hit: `<span class="c-hit${hit ? "" : " empty"}">${hit || '<span class="nil">\u2014</span>'}</span>`, eff: `<span class="c-eff${eff ? "" : " empty"}">${eff || '<span class="nil">\u2014</span>'}</span>` };
+    const cls = `ar nr t-${kind} k-${r.kind === "spell" && cast ? "s" : r.kind === "weapon" ? "w" : nums || rng ? "o" : "u"}${r.hidden ? " dim" : ""}${r.uses?.used || tr && !tr.left ? " spent" : ""}${r.modeOn ? " mode-on" : ""}${eff && !hit && !rng && !r.area && !cast ? " eo" : ""}`;
+    return `<div class="${cls}" data-act="aInfo" data-key="${k}" data-name="${esc(fold(r.name))}">${icon}${cast}<span class="an">${nameLine}</span>${["range", "hit", "eff"].filter((x) => !hide.has(x)).map((x) => cell[x]).join("")}${btns ? `<span class="c-btn">${btns}</span>` : ""}</div>`;
+  }
   var masteryText = (m) => MASTERY[m] || "";
   var masteryBadge = (m) => m ? `<button type="button" class="mst-b" data-act="mastInfo" data-m="${esc(m)}" title="${esc(`Mastery: ${m}. ${masteryText(m)}`)}">${esc(m)}</button>` : "";
   function actionCardHtml(r) {
@@ -15763,6 +16041,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   var bKey = (r) => r.itemId ? `it:${r.itemId}` : r.key;
   var battlePinned = (key2) => (CL()?.battlePins || []).includes(key2);
+  var starQuickBtns = (r) => r ? `<button class="ov-btn${r.starred ? " on" : ""}" data-act="aStar" data-key="${esc(r.key)}" aria-pressed="${!!r.starred}">\u2605 ${r.starred ? "Starred" : "Star (list first)"}</button><button class="ov-btn${r.quick ? " on" : ""}" data-act="aQuick" data-key="${esc(r.key)}" aria-pressed="${!!r.quick}">${ico("fa:thumbtack")} ${r.quick ? "In Quick ref" : "Add to Quick ref"}</button>` : "";
   var pinBtn = (key2, cls = "ov-btn") => `<button class="${cls}" data-act="battlePin" data-key="${esc(key2)}" aria-pressed="${battlePinned(key2)}" title="Show it in the battle box">\u2694 ${battlePinned(key2) ? "In battle box \u2713" : "Battle box"}</button>`;
   async function rowMenu(r) {
     const it = (act, icon, label, data = {}) => `<button type="button" class="rm-it" data-rm="${act}" ${Object.entries(data).map(([k2, v]) => `data-${k2}="${esc(v)}"`).join(" ")}>${ico(icon)}<span>${esc(label)}</span></button>`;
@@ -16241,7 +16520,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const badge = s.level === 0 ? ORD3[0] : use ? s.single ? "1\xD7" : "Free" : ORD3[s.level];
       const out = use && use.used;
       const hit = spellHit(e, cast, formulaVars());
-      const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
+      const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box sv${dcCls(hit.dc)}" title="${esc(hit.save)} save${hit.dc != null ? `, DC ${hit.dc}` : ""}"><small>${esc(hit.save)}</small>${hit.dc != null ? ` <span class="num hdc-dc">${hit.dc}</span>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
       const eco = economyOf("", f["Casting Time"]);
       const tags = [
         s.concentration ? concTag() : "",
@@ -16261,26 +16540,23 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const fieldList = ["Casting Time", "Range", "Components", "Duration", "School"].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join("");
       const fromItem = !slots && s.level > 0;
       return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? "" : "unprep"}${out ? " out" : ""}" data-name="${esc(fold(s.name))}"><summary>
-      <button class="lv${use ? " one" : ""}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? "disabled" : ""}>${badge}</button>
-      <span class="nm"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || "") ? " (2024 rules: when you gain a level)" : ""}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">\u21C4</button>` : ""}<span class="src">${fromItem ? `<span class="itm">${esc(s.from || "Item")}</span>` : soleClass && s.from === soleClass ? "" : esc(s.from || "")}</span></span>
-      <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ""}</span>
-      <span class="rng">${esc(range || "\u2014")}${areaHtml(area)}</span>
+      <span class="nr-cast"><button class="lv${use ? " one" : ""}${s.level === 0 ? " cantrip" : ""}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? "disabled" : ""}>${badge}</button><span class="eco">${f["Casting Time"] ? `<span class="box sm nr-time" title="${esc(f["Casting Time"])}">${esc(timeBox(f["Casting Time"]))}</span>` : ""}</span></span>
+      <span class="nm"><span class="nr-t"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || "") ? " (2024 rules: when you gain a level)" : ""}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">\u21C4</button>` : ""}</span><span class="src nr-m">${[esc(f.School || ""), fromItem ? spellSrcHtml(s) || `<b class="itm-pill">${esc(s.from || "Item")}</b>` : spellSrcHtml(s)].filter(Boolean).join('<i class="nr-dot">\xB7</i>')}</span></span>
+      <span class="rng">${range ? rangeNice(f.Range) : "\u2014"}${areaNice(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
       <div class="body"><dl class="fields">${fieldList}</dl>${paras(e.text)}${f["At Higher Levels"] ? `<p><b>Using a higher-level slot.</b> ${esc(f["At Higher Levels"])}</p>` : ""}${s.notes ? `<p class="muted">${esc(s.notes)}</p>` : ""}
       ${fromItem ? `<p class="small muted">Cast from ${esc(s.from || "its item")}${s.single ? `, once per ${s.single.reset === "short" ? "Short" : "Long"} Rest` : ""}: not with spell slots.</p>` : ""}
       <div class="row"><button class="primary" data-act="cast" data-i="${s.index}" ${out ? "disabled" : ""}>Cast</button>${s.always ? '<span class="muted small">Always prepared</span>' : s.level > 0 ? `<button data-act="prep" data-i="${s.index}">${s.prepared ? "Unprepare" : "Prepare"}</button>` : ""}<button class="danger" data-act="spRemove" data-i="${s.index}">Remove</button></div></div></details>`;
     };
-    const cw = (k) => cwHandle("sp", k);
-    const head = `<div class="spr-head"><span>Lv</span><span>Name${cw("nm")}</span><span class="eco">E/${cw("eco")}</span><span class="rng">Range${cw("rng")}</span><span class="hdc">Hit / DC${cw("hdc")}</span><span class="eff">Effect${cw("eff")}</span></div>`;
+    const head = `<div class="spr-head nr-head k-s" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span><span class="h-r rng">Range</span><span class="h-h hdc">Hit/DC</span><span class="h-e eff">Effect</span></div>`;
     const availRow = (a) => {
       const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = spellHit(e, cast, formulaVars()), eco = economyOf("", f["Casting Time"]);
       const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<span class="box teal num${dcCls(null, hit.attack)}">${sign(hit.attack)}</span>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
       const range = rangeShort(f.Range), area = spellArea(e.text, f);
       return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
-      <button class="lv add${a.all.every((o) => o.full) ? " swap" : ""}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join("|"))}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? "prepared spells are" : "cantrips are"} full: swap this in for one of yours` : a.lv ? "Add and prepare this spell" : "Learn this cantrip"}">${a.all.every((o) => o.full) ? "\u21C4" : "+"}</button>
-      <span class="nm"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || "") ? concTag() : ""}${/ritual/i.test(f["Casting Time"] || "") || e.ritual ? ritTag() : ""}${srcTag(e.source)}<span class="src">${esc(a.all.map((o) => o.cls).join(" \xB7 "))} list</span></span>
-      <span class="eco">${eco && ECO[eco] ? `<span class="box sm">${ECO[eco]}</span>` : ""}</span>
-      <span class="rng">${esc(range || "\u2014")}${areaHtml(area)}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
+      <span class="nr-cast"><button class="lv add${a.all.every((o) => o.full) ? " swap" : ""}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join("|"))}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? "prepared spells are" : "cantrips are"} full: swap this in for one of yours` : a.lv ? "Add and prepare this spell" : "Learn this cantrip"}">${a.all.every((o) => o.full) ? "\u21C4" : "+"}</button><span class="eco">${f["Casting Time"] ? `<span class="box sm nr-time" title="${esc(f["Casting Time"])}">${esc(timeBox(f["Casting Time"]))}</span>` : ""}</span></span>
+      <span class="nm"><span class="nr-t"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || "") ? concTag() : ""}${/ritual/i.test(f["Casting Time"] || "") || e.ritual ? ritTag() : ""}${srcTag(e.source)}</span><span class="src nr-m">${[esc(f.School || ""), esc(a.all.map((o) => o.cls).join(" \xB7 ") + " list")].filter(Boolean).join('<i class="nr-dot">\xB7</i>')}</span></span>
+      <span class="rng">${range ? rangeNice(f.Range) : "\u2014"}${areaNice(area)}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
       <div class="body"><div class="txt rt">${renderDesc(e.text || "", descCtx())}</div></div></details>`;
     };
     if (!q) D.slots.forEach((n2, k) => {
@@ -16291,12 +16567,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const tools = `<div class="act-tools"><input id="spQ" type="search" placeholder="Search spells\u2026" aria-label="Search spells" value="${esc(state.spQ || "")}">
     ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Every spell you could pick: the ones you haven't prepared and the rest of your class list, to add or swap in">\u2605 Show all${hidden && !showAll ? ` (${hidden} unprepared)` : ""}</button><button data-act="spAdd" title="Any spell from your database, on any list">+ Add spell</button>${spColsHtml()}</div>`;
     const spHide = lsGet("spCols", []);
-    return `${castCardHtml()}<div class="card sp-card${spHide.map((k) => " hide-" + k).join("")}" data-cwbox="sp" style="${cwStyle("sp", spHide)}">${tools}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
+    return `${castCardHtml()}<div class="card sp-card nrs${spHide.map((k) => " hide-" + k).join("")}" data-cwbox="sp" style="${cwStyle("sp", spHide)}">${tools}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
   }
-  var SP_COLS = [["eco", "E/ (action type)"], ["rng", "Range"], ["hdc", "Hit / DC"], ["eff", "Effect"]];
+  var SP_COLS = [["eco", "A / BA / R (casting time)"], ["rng", "Range"], ["hdc", "Hit / DC"], ["eff", "Effect"]];
   var spColsHtml = () => {
     const h = new Set(lsGet("spCols", []));
-    return `<details class="tb-drop" id="spCols"><summary class="tb"><span class="tb-i">\u229E</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${SP_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="spCol" data-col="${k}" ${h.has(k) ? "" : "checked"}> ${l}</label>`).join("")}<button type="button" data-act="colReset" data-tbl="sp">Reset column widths</button></div></details>`;
+    return `<details class="tb-drop" id="spCols"><summary class="tb"><span class="tb-i">\u229E</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${SP_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="spCol" data-col="${k}" ${h.has(k) ? "" : "checked"}> ${l}</label>`).join("")}${rowLookHtml()}<button type="button" data-act="colReset" data-tbl="sp">Reset column widths</button></div></details>`;
   };
   var cwHandle = (tbl, k) => `<i class="cw" data-tbl="${tbl}" data-cw="${k}" title="Drag to resize \xB7 double-click to reset"></i>`;
   var cwStyle = (tbl, hidden = []) => Object.entries(lsGet("colW." + tbl, {})).map(([k, w]) => `--c-${k}:${+w}px`).concat(hidden.map((k) => `--c-${k}:0px`)).join(";");
@@ -16376,7 +16652,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function spellEffHtml(e, cast, index, s = null) {
     const { effects, upcast } = spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null, null);
     if (!effects.length) return '<span class="muted nil">\u2014</span>';
-    return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === "heal" ? " heal" : ""}" data-act="spDmg" data-id="${esc(e.id || "")}" data-cls="${esc(cast?.cls || "")}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ""}" data-si="${s ? s.index : ""}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}${esc(x.type === "heal" ? "heal" : x.type)}</span>${upcast ? ' <span class="up">\u25B2</span>' : ""}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? " \u25B2" : ""}</span>`).join("");
+    return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === "heal" ? " heal" : ""}" data-act="spDmg" data-id="${esc(e.id || "")}" data-cls="${esc(cast?.cls || "")}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ""}" data-si="${s ? s.index : ""}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}<span class="dt-n">${esc(x.type === "heal" ? "heal" : x.type)}</span></span>${upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</span>`).join("");
   }
   function classPool(list, limits, q) {
     const lib = LB(), have = new Set(list.map((s) => fold(s.name))), seen = /* @__PURE__ */ new Map(), out = [];
@@ -16894,6 +17170,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return render();
       case "aScroll":
         lsSet("actScroll", !lsGet("actScroll", false));
+        return render();
+      case "rowLook":
+        lsSet(el.dataset.k, el.dataset.v);
         return render();
       case "aShowHidden":
         state.actShowHidden = !state.actShowHidden;
@@ -18323,6 +18602,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return `<div class="sp-ctl"><span class="sp-t" title="${rows ? "Up and down: row height and the gaps between rows" : "Side to side: the gaps between columns and the padding at the sides"}">${rows ? "\u21D5 Rows" : "\u21D4 Columns"}</span><button type="button" data-ap="${ax}-" aria-label="${rows ? "Rows" : "Columns"} tighter">\u2212</button><input type="range" class="sp-range" data-ax="${ax}" min="0.25" max="2.5" step="0.25" value="${v}" aria-label="${rows ? "Spacing between rows" : "Spacing between columns"}"><button type="button" data-ap="${ax}+" aria-label="${rows ? "Rows" : "Columns"} roomier">+</button><span class="sp-v" data-ax="${ax}">${spacingLabel(v)}</span></div>`;
   };
   var spacingHtml = () => `<div class="sp-two">${spacingRow("sp")}${spacingRow("sh")}</div>`;
+  var rowLookHtml = () => {
+    const dm = lsGet("dmgShow", "auto"), ms = lsGet("metaSize", "m");
+    return `<div class="row-look"><p class="tbm-h">Damage shows</p><div class="seg">${[["auto", "Auto"], ["both", "Icon and name"], ["icon", "Icon"], ["name", "Name"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="dmgShow" data-v="${k}" aria-pressed="${dm === k}" title="${k === "auto" ? "Icon and name; on a phone, spells show the icon only" : ""}">${l}</button>`).join("")}</div>
+    <p class="tbm-h">Details text</p><div class="seg">${[["s", "Small"], ["m", "Medium"], ["l", "Large"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="metaSize" data-v="${k}" aria-pressed="${ms === k}">${l}</button>`).join("")}</div></div>`;
+  };
   function syncSpacingUi() {
     document.querySelectorAll(".sp-range").forEach((x) => {
       x.value = spacing(x.dataset.ax);
@@ -18486,7 +18770,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const cur = lsGet("areaSize", {})[k] || 100;
       return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v2) => `<button type="button" class="as-b" data-areasize="${k}:${v2}" aria-pressed="${cur === v2}" aria-label="${esc(l)} ${v2}%" title="${v2}%"><span style="font-size:${Math.round(14 * v2 / 100)}px">Aa</span><small>${v2 === 100 ? "Normal" : v2 + "%"}</small><i class="as-eff"${fontPct() === 100 ? " hidden" : ""}>${Math.round(v2 * fontPct() / 100)}%</i></button>`).join("")}</span></div>`;
     }).join("")}</div>
-    ${sub("Spacing", "Room between rows (up and down) and between columns (side to side).")}${spacingHtml()}`)}
+    ${sub("Spacing", "Room between rows (up and down) and between columns (side to side).")}${spacingHtml()}
+    ${sub("Actions and Spells rows", "How damage shows, and the size of the details line under each name.")}${rowLookHtml()}`)}
     ${lk("colour", "fa:palette", "Theme", "Dark or light, contrast", `${sub("Theme", "Dark or light, and stronger contrast if text is hard to read.")}
     <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel("theme")}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel("contrast")}</button></div>`)}
     ${lk("roll", "fa:dice-d20", "Rolling and messages", "Tap to roll, which pop-ups show", `${sub("Rolling", "What happens when you tap a number.")}
@@ -23364,7 +23649,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 127;
+  var BUILD = 128;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

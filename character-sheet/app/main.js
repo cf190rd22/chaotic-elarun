@@ -2679,13 +2679,12 @@ function actionsHtml() {
   const modes = rows.filter((r) => r.mode && !r.hidden);
   const mOpen = state.folds?.modes ?? true;
   const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ''}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ''}</button>`).join('')}</div></details>` : '';
-  const filtersOpen = !!state.actFiltersOpen, cards = false, flat = lsGet('actFlat', false);
+  const filtersOpen = !!state.actFiltersOpen, cards = false, flat = true;   // grouping by kind (weapons, items, spells) is off for now: one sorted list per group
   const hide = new Set(lsGet('actCols', []));
   const anyOpen = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false);
   const colsPanel = `<details class="tb-drop" id="actCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button></div></details>`;
   const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">⚙</span><span class="tb-l">Tools ▾</span></summary><div class="tb-menu">
     <button type="button" data-act="aScroll" aria-pressed="${lsGet('actScroll', false)}" title="On a phone: one line per row, as a table you scroll sideways">${lsGet('actScroll', false) ? '●' : '○'} Wide rows (scroll sideways)</button>
-    <button type="button" data-act="aFlat" aria-pressed="${flat}">${flat ? '●' : '○'} Flat (no groups)</button>
     <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? '●' : '○'} Show hidden rows</button>
     <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${rowLookHtml()}${spacingHtml()}</div></details>`;
   const pills = (list, cur, act) => list.map(([k, l]) => `<button type="button" data-act="${act}" data-f="${k}" aria-pressed="${cur === k}">${l}</button>`).join('');
@@ -2696,8 +2695,8 @@ function actionsHtml() {
   // New rows (v128), unless Wide rows (scroll sideways) is on: then the old one-line table.
   const nr = !cards && !lsGet('actScroll', false);
   const one = (r) => cards ? actionCardHtml(r) : nr ? actionRowNew(r, hide) : actionRowHtml(r, hide);
-  // A heading over each run of one kind (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect).
-  const withHeads = (list) => { if (!nr) return list.map(one).join(''); let last = null; return list.map((r) => { const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && kk !== last ? nrHead(kk, hide) : ''; last = kk; return h + one(r); }).join(''); };
+  // A heading the first time each kind shows in a group (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect), not over every change.
+  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
   const body = (list) => {
     const subs0 = KIND_SUBS.filter(([k]) => list.some((r) => kindOf(r) === k));
     const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
@@ -2844,7 +2843,7 @@ function actionCells(r, { leftCast = false } = {}) {
   const uses = !tr ? '' : sharedTk(r)
     ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}${r.vary ? ' · you choose how many' : ''}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · uses ${spendOf(r)}`}</span>`
     : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>`;
-  const tags = [r.conc ? concTag() : '', r.ritual ? ritTag() : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
+  const tags = [r.conc ? concTag() : '', r.ritual ? ritTag() : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'No slot' ? 'Uses no spell slot' : r.uses.label === 'Ritual' ? 'Ritual only' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
   const btns = [
     r.kind === 'spell' && !leftCast ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
     tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
@@ -2940,7 +2939,7 @@ function actionRowNew(r, hide = new Set()) {
   const s = r.kind === 'spell' && r.spellIndex != null ? spellOf(r.spellIndex) : null;
   const rar = r.kind === 'item' || r.kind === 'weapon' ? itemRarClass(r.itemId || r.attackKey) : '';
   // Left: what it is (a red star above a weapon you have Mastery with); a spell's cast button, A / BA / R under it.
-  const icon = `<span class="nr-ic">${r.mastery ? `<i class="nr-mast" title="Weapon Mastery: ${esc(r.mastery)}">${ico('fa:star')}</i>` : ''}${ico(a?.ranged ? NR_ICON.ranged : NR_ICON[kind] || NR_ICON.other)}</span>`;
+  const icon = `<span class="nr-ic">${r.mastery ? `<i class="nr-mast" title="Weapon Mastery: ${esc(r.mastery)}">${ico('fa:star')}</i>` : ''}${ico(a?.ranged ? NR_ICON.ranged : kind === 'spell' ? tabIcon('spells') : kind === 'item' ? tabIcon('items') : kind === 'feature' || !NR_ICON[kind] ? tabIcon('features') : NR_ICON[kind])}</span>`;
   let cast = '';
   if (r.kind === 'spell' && r.spellIndex != null) {
     const out = (r.uses?.used && !(s && castsWithSlots(state.char, D, s))) || false;
@@ -3434,9 +3433,9 @@ function spellsHtml() {
     const tags = [
       s.concentration ? concTag() : '', s.ritual ? ritTag() : '',
       s.free ? `<span class="tag free${s.free.used ? ' used' : ''}" title="Free cast, once per ${s.free.reset === 'short' ? 'Short' : 'Long'} Rest">Free${s.free.used ? ' · Used' : ''}</span>` : '',
-      s.single ? `<span class="tag free${s.single.used ? ' used' : ''}" title="Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest, no slot">1×${s.single.used ? ' · Used' : ''}</span>` : '',
+      s.single ? `<span class="tag free${s.single.used ? ' used' : ''}" title="Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest, uses no spell slot">1×${s.single.used ? ' · Used' : ''}</span>` : '',
       s.cost ? (() => { const tr = P.costTracker(D, s.cost); return `<span class="tag pts${tr && tr.left < s.cost.n ? ' used' : ''}" title="Casting it spends ${s.cost.n} ${esc(s.cost.label)}${tr ? ` (${tr.left}/${tr.max} left)` : ': no tracker for it yet'}, not a spell slot">${s.cost.n} ${esc(tr ? tkName(tr) : s.cost.label)}</span>`; })() : '',
-      s.grant === 'atWill' && s.level > 0 ? `<span class="tag free" title="${esc(s.from || 'A feature')} casts it without a spell slot">No slot</span>` : '',
+      s.grant === 'atWill' && s.level > 0 ? `<span class="tag free" title="${esc(s.from || 'A feature')} casts it without a spell slot">Uses no spell slot</span>` : '',
       s.grant === 'ritual' ? `<span class="tag r" title="${esc(s.from || 'A feature')}: only as a Ritual">Ritual only</span>` : '',
       s.missing ? '<span class="tag miss">Not in database</span>' : '',
       conc && conc.spell === s.name ? concTag(' Concentrating') : '',
@@ -4374,7 +4373,7 @@ async function spellEditDialog(i) {
   const v = await ask(`Edit: ${s.name}`, `
     ${s.always ? '<p class="small muted">Always prepared (from a feature): it doesn’t count against your prepared spells.</p>' : s.level > 0 ? `<label class="row"><input type="checkbox" id="seP" ${raw.prepared ? 'checked' : ''}> Prepared</label>` : ''}
     <label>Counts as a spell of <select id="seFrom"><option value="">${esc(raw.from || '(nothing)')}</option>${classes.filter((k) => k !== raw.from).map((k) => `<option>${esc(k)}</option>`).join('')}</select></label>
-    <label>How it’s cast <select id="seUse"><option value="">With spell slots${s.level === 0 ? ' (cantrip: at will)' : ''}</option><option value="long" ${raw.single?.reset === 'long' ? 'selected' : ''}>Once per Long Rest, no slot</option><option value="short" ${raw.single?.reset === 'short' ? 'selected' : ''}>Once per short or Long Rest, no slot</option></select></label>
+    <label>How it’s cast <select id="seUse"><option value="">With spell slots${s.level === 0 ? ' (cantrip: at will)' : ''}</option><option value="long" ${raw.single?.reset === 'long' ? 'selected' : ''}>Once per Long Rest, uses no spell slot</option><option value="short" ${raw.single?.reset === 'short' ? 'selected' : ''}>Once per Short or Long Rest, uses no spell slot</option></select></label>
     <p class="small muted">Notes go in the My notes box on the spell’s page.</p>`,
   [{ label: 'Remove spell', value: 'del', kind: 'danger' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }]);
   if (v === 'del') { if (await ask('Remove spell', `<p>Remove <b>${esc(s.name)}</b> from ${esc(c.name)}'s spells?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) { state.side = null; await apply(editSpells((list) => list.splice(i, 1)), { snapshot: `Before removing ${s.name}` }); } return; }
@@ -4418,27 +4417,27 @@ async function castDialog(i) {
   // The same spell twice on the sheet (e.g. from your class and your species): its free cast is used first, whichever copy you tapped.
   const all = characterSpells(CL(), LB());
   const sib = !s.free ? all.find((x) => x.index !== i && x.level > 0 && fold(x.name) === fold(s.name) && x.free && !x.free.used) : null;
-  if (sib) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast (from ${esc(sib.from || 'its source')}) · No slot · Once per ${sib.free.reset === 'short' ? 'Short' : 'Long'} Rest</span>`, left: '1/1 left', value: { free: true, index: sib.index } });
+  if (sib) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast (from ${esc(sib.from || 'its source')}) · Uses no spell slot · Once per ${sib.free.reset === 'short' ? 'Short' : 'Long'} Rest</span>`, left: '1/1 left', value: { free: true, index: sib.index } });
   const freeFirst = (s.free && !s.free.used) || !!sib;
   const slots = castsWithSlots(CL(), D, s);
   // What it does at each slot level (upcast dice added), from the same effects the Actions and Spells lists show.
   const baseFx = (() => { try { return ((state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((r) => r.spellIndex === i) || {}).effects || []; } catch { return []; } })();
   const fxAt = (lv) => { const fx = A.upcastEffects(s.entry, baseFx, s.level, lv).filter((x) => x.dice); return fx.length ? `<span class="sc-fx${fx.some((x) => x.upcast) ? ' up' : ''}">${fx.map((x) => `${esc(x.dice)} ${x.type === 'heal' ? 'heal' : esc(x.type === 'damage' ? '' : x.type)}`).join(' + ')}</span>` : ''; };
   // A spell your feature casts with its points (Psionic Prowess: 2 Focus Points): that row first.
-  if (s.cost && s.level > 0) { const tr = P.costTracker(D, s.cost); rows.unshift({ level: s.level, free: true, tag: `${s.cost.n} ${tr ? tkName(tr).replace(/\s*points?$/i, '') : ''}`.trim() || 'Pts', note: `<span class="sc-note">Spend ${s.cost.n} ${esc(s.cost.label)} · No slot</span>`, left: tr ? `${tr.left}/${tr.max} left` : 'no tracker', value: { cost: true }, disabled: !tr || tr.left < s.cost.n }); }
+  if (s.cost && s.level > 0) { const tr = P.costTracker(D, s.cost); rows.unshift({ level: s.level, free: true, tag: `${s.cost.n} ${tr ? tkName(tr).replace(/\s*points?$/i, '') : ''}`.trim() || 'Pts', note: `<span class="sc-note">Spend ${s.cost.n} ${esc(s.cost.label)} · Uses no spell slot</span>`, left: tr ? `${tr.left}/${tr.max} left` : 'no tracker', value: { cost: true }, disabled: !tr || tr.left < s.cost.n }); }
   // A feature casts it with no slot (Zone of Truth for Oath of Zeal), or only as a ritual (Banneret's Comprehend Languages).
-  if (s.grant === 'atWill' && s.level > 0) rows.unshift({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">No slot · from ${esc(s.from || 'a feature')}</span>`, left: '', value: { atWill: true } });
-  if (s.grant === 'ritual') rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: `<span class="sc-note">Only as a ritual (${esc(s.from || 'a feature')}) · No slot · Takes 10 minutes longer</span>`, left: '', value: { ritual: true } });
+  if (s.grant === 'atWill' && s.level > 0) rows.unshift({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Uses no spell slot · from ${esc(s.from || 'a feature')}</span>`, left: '', value: { atWill: true } });
+  if (s.grant === 'ritual') rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: `<span class="sc-note">Only as a ritual (${esc(s.from || 'a feature')}) · Uses no spell slot · Takes 10 minutes longer</span>`, left: '', value: { ritual: true } });
   // A free cast comes first, picked out: it costs nothing.
-  if (s.free) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast · No slot · Once per ${s.free.reset === 'short' ? 'Short' : 'Long'} Rest${s.free.used ? ' (used)' : ''}</span>`, left: s.free.used ? '0/1 left' : '1/1 left', value: { free: true }, disabled: s.free.used });
-  if (s.single) rows.push({ level: s.level, free: true, tag: '1×', note: `<span class="sc-note">Free cast · No slot · Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest</span>`, left: s.single.used ? 'used' : '1/1 left', value: { single: true }, disabled: s.single.used });
+  if (s.free) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast · Uses no spell slot · Once per ${s.free.reset === 'short' ? 'Short' : 'Long'} Rest${s.free.used ? ' (used)' : ''}</span>`, left: s.free.used ? '0/1 left' : '1/1 left', value: { free: true }, disabled: s.free.used });
+  if (s.single) rows.push({ level: s.level, free: true, tag: '1×', note: `<span class="sc-note">Free cast · Uses no spell slot · Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest</span>`, left: s.single.used ? 'used' : '1/1 left', value: { single: true }, disabled: s.single.used });
   if (slots) D.slots.forEach((max, k) => {
     const lv = k + 1, n = left.regular[k];
     if (lv < s.level || !max) return;
     rows.push({ level: lv, tag: ordinal(lv), note: freeFirst ? '<span class="sc-note">Use the free cast first</span>' : lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? 's' : ''})</span></span>`, fx: fxAt(lv), left: `${n}/${max} left`, value: { slot: lv }, disabled: freeFirst || !n });
   });
   if (slots && left.pact && left.pact.level >= s.level) rows.push({ level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ''}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: freeFirst || !left.pact.left });
-  if (canRitual(CL(), D, s) && !s.single && s.grant !== 'ritual') rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: '<span class="sc-note">No slot · Takes 10 minutes longer</span>', left: '', value: { ritual: true } });
+  if (canRitual(CL(), D, s) && !s.single && s.grant !== 'ritual') rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: '<span class="sc-note">Uses no spell slot · Takes 10 minutes longer</span>', left: '', value: { ritual: true } });
   if (!rows.length || rows.every((o) => o.disabled)) {
     if (s.single?.used || s.free?.used) { toast(`${esc(s.name)}: already used. It comes back on a ${s.single?.reset === 'short' || s.free?.reset === 'short' ? 'Short' : 'Long'} Rest.`, 'warn', 4000, true); return; }
   }

@@ -3099,3 +3099,10 @@ body.dmg-name .dmg .dt-i { display: none; }
   #main .nrs .spr-head.nr-head > .h-r { grid-column: 4; } #main .nrs .spr-head.nr-head > .h-h { grid-column: 5; } #main .nrs .spr-head.nr-head > .h-e { grid-column: 6; }
   #main .nrs.hide-eco .spr-head .h-t { visibility: hidden; }
 }
+
+/* v130: a long damage line ("1d8+4 Bludgeoning · or Force · or Psychic") wraps inside its box instead of
+   spilling left over the Hit box. No percentage widths here: with the grid they widened the whole phone page. */
+#main .nrt > .ar.nr > .c-eff, #main .nrs .spr > summary > .eff { min-width: 0; }
+#main .nr .dmg, #main .nrs .spr .eff .dmg { min-width: 0; white-space: normal; flex-wrap: wrap; row-gap: 1px; padding-top: 4px; padding-bottom: 4px; text-align: left; }
+#main .nr .dmg .dt, #main .nrs .spr .eff .dmg .dt { min-width: 0; white-space: normal; }
+#main .nr .eff-t, #main .nrs .spr .eff .eff-t { min-width: 0; white-space: normal; overflow-wrap: anywhere; }

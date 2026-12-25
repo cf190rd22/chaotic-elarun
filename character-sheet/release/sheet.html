@@ -2945,8 +2945,6 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
    line under it, then Range · Hit/DC · Effect across the width. Tablet: the same with more room. Wide: one line a row. */
 body { --meta-fs: 11.5px; }
 body.meta-s { --meta-fs: 10.5px; } body.meta-l { --meta-fs: 13px; }
-body.dmg-icon .dmg .dt-n { display: none; }
-body.dmg-name .dmg .dt-i { display: none; }
 #main .nrt { min-width: 0; }
 #main .nrt > .ar.nr { display: grid; align-items: center; column-gap: 10px; row-gap: 7px; padding: calc(8px + 4px * var(--sp, 1)) 4px; border-bottom: 1px solid var(--border); flex-wrap: nowrap; }
 #main .nrt > .ar.nr > * { margin: 0; min-width: 0; width: auto; flex: none; align-self: center; }
@@ -3018,7 +3016,6 @@ body.dmg-name .dmg .dt-i { display: none; }
 #main .nr .nr-mode[aria-pressed="true"] { color: var(--bg); background: var(--amber); border-color: var(--amber); }
 #main .nr .c-btn .sm { min-height: 38px; padding: 0 14px; }
 /* Damage on a phone, Auto: a spell's damage shows its type's icon only (the word gets cut off); weapons keep the word. */
-@container act (max-width: 520px) { body.dmg-auto #main .nr.k-s .dmg .dt-n { display: none; } }
 /* Tablet: the same rows with more room. */
 @container act (min-width: 521px) {
   #main .nrt > .ar.nr { column-gap: 14px; padding-left: 8px; padding-right: 8px; }
@@ -3060,7 +3057,6 @@ body.dmg-name .dmg .dt-i { display: none; }
 #main .nrs .spr-head.nr-head > .h-l { grid-column: 1; } #main .nrs .spr-head.nr-head > .h-r { grid-column: 2; } #main .nrs .spr-head.nr-head > .h-h { grid-column: 3; text-align: center; } #main .nrs .spr-head.nr-head > .h-e { grid-column: 4; text-align: right; }
 #main .nrs .spr-head.nr-head > * { grid-row: 1; }
 #main .nrs.hide-rng .spr .rng, #main .nrs.hide-hdc .spr .hdc, #main .nrs.hide-eff .spr .eff, #main .nrs.hide-eco .spr .eco { visibility: hidden; }
-@container sp (max-width: 520px) { body.dmg-auto #main .nrs .spr .eff .dmg .dt-n { display: none; } }
 @container sp (min-width: 521px) {
   #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 74px minmax(0, .9fr) minmax(0, .7fr) minmax(0, 1.3fr); column-gap: 14px; }
 }
@@ -3083,7 +3079,7 @@ body.dmg-name .dmg .dt-i { display: none; }
 @container act (max-width: 899px) {
   #main .nrt > .ar.nr.eo { grid-template-columns: 26px minmax(0, 1fr) auto auto; }
   #main .nrt > .ar.nr.eo > .an { grid-column: 2; grid-row: 1; }
-  #main .nrt > .ar.nr.eo > .c-eff { grid-column: 3; grid-row: 1; align-self: start; justify-self: end; }
+  #main .nrt > .ar.nr.eo > .c-eff { grid-column: 3; grid-row: 1; align-self: center; justify-self: end; }
   #main .nrt > .ar.nr.eo > .c-btn { grid-column: 4; grid-row: 1; }
   #main .nrt > .ar.nr.eo > .c-range, #main .nrt > .ar.nr.eo > .c-hit { display: none; }
 }
@@ -3120,6 +3116,23 @@ body.dmg-name .dmg .dt-i { display: none; }
 #main .nr .dmg, #main .nrs .spr .eff .dmg { min-width: 0; white-space: normal; flex-wrap: wrap; row-gap: 1px; padding-top: 4px; padding-bottom: 4px; text-align: left; }
 #main .nr .dmg .dt, #main .nrs .spr .eff .dmg .dt { min-width: 0; white-space: normal; }
 #main .nr .eff-t, #main .nrs .spr .eff .eff-t { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+/* v131: damage types, set per page (Actions, Spells): icon on or off; words in full, short ("B"), none, or Auto
+   (full; on a phone, spells show the icon only). The short form is always in the page, hidden unless chosen. */
+.dmg .dt-a { display: none; }
+body.act-dti-off #main .nrt .dmg .dt-i, body.sp-dti-off #main .nrs .dmg .dt-i { display: none; }
+body.act-dtt-short #main .nrt .dmg .dt-f, body.sp-dtt-short #main .nrs .dmg .dt-f { display: none; }
+body.act-dtt-short #main .nrt .dmg .dt-a, body.sp-dtt-short #main .nrs .dmg .dt-a { display: inline; }
+body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n { display: none; }
+@container act (max-width: 520px) { body.act-dtt-auto #main .nr.k-s .dmg .dt-n { display: none; } }
+@container sp (max-width: 520px) { body.sp-dtt-auto #main .nrs .spr .eff .dmg .dt-n { display: none; } }
+.dta { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.dta-r { display: flex; align-items: center; gap: 8px; }
+.dta-r span { flex: 1; }
+.dta-r input { width: 70px; min-height: 40px; }
+.row-look .seg + .seg { margin-top: 4px; }
+/* v131: the uses pill starts the details line, in normal case (the line itself is uppercase). */
+#main .nr-m .nr-use { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 500; }
 
 </style>
 <script>
@@ -12278,6 +12291,33 @@ ${cleanName(f.name)}: ${p.text}`;
     await handleEvents(events);
     if (newGrip) await askGrip(newGrip.id);
   }
+  async function dtAbbrEdit() {
+    const own = lsGet("dtAbbr", {});
+    const rows = [...DAMAGE_TYPES, "Heal"].map((t) => {
+      const k = t.toLowerCase();
+      return `<label class="dta-r"><span>${esc(t)}</span><input type="text" maxlength="12" data-dta="${k}" value="${esc(own[k] ?? "")}" placeholder="${esc(DT_SHORT[k] || "")}" aria-label="Short form for ${esc(t)}"></label>`;
+    }).join("");
+    await ask(
+      "Damage type short forms",
+      `<p class="small muted">Shown where a page is set to short damage types. Leave one empty for the usual short form (shown faintly).</p><div class="dta">${rows}</div>`,
+      [{ label: "Reset all", value: "reset" }, { label: "Done", value: true, kind: "primary" }],
+      { onOpen: (body) => body.addEventListener("input", (e) => {
+        const k = e.target.dataset?.dta;
+        if (!k) return;
+        const m = lsGet("dtAbbr", {});
+        const v = e.target.value.trim();
+        if (v) m[k] = v;
+        else delete m[k];
+        lsSet("dtAbbr", m);
+        render();
+      }) }
+    ).then((v) => {
+      if (v === "reset") {
+        lsSet("dtAbbr", {});
+        render();
+      }
+    });
+  }
   async function askGrip(id) {
     const it = (CL()?.inventory || []).find((x) => x.id === id);
     if (!it) return;
@@ -12724,9 +12764,13 @@ ${cleanName(f.name)}: ${p.text}`;
     $("#main").style.display = "";
     document.body.classList.toggle("act-scroll", !!lsGet("actScroll", false));
     {
-      const dm = lsGet("dmgShow", "auto"), ms = lsGet("metaSize", "m");
-      for (const x of ["auto", "both", "icon", "name"]) document.body.classList.toggle("dmg-" + x, dm === x);
+      const ms = lsGet("metaSize", "m");
       for (const x of ["s", "m", "l"]) document.body.classList.toggle("meta-" + x, ms === x);
+      for (const pg of ["act", "sp"]) {
+        const d = dtLook(pg);
+        document.body.classList.toggle(pg + "-dti-off", !d.icon);
+        for (const x of ["auto", "full", "short", "none"]) document.body.classList.toggle(`${pg}-dtt-${x}`, d.text === x);
+      }
     }
     document.body.classList.toggle("ov-plain", ovPlain());
     applyDockColours();
@@ -12912,6 +12956,18 @@ ${cleanName(f.name)}: ${p.text}`;
   var notesMin = () => !!lsGet("notesMin", false);
   var notesBox = (key2) => `<div class="my-notes${notesMin() ? " min" : ""}"><div class="mn-h"><button type="button" class="mn-fold" data-act="notesFold" aria-expanded="${!notesMin()}" title="Fold or unfold My notes"><span class="mn-car" aria-hidden="true">\u25BE</span> My notes${notesMin() && cleanNote(noteFor(key2)).trim() ? ' <span class="mn-has">\xB7 has notes</span>' : ""}</button><span class="grow"></span><span class="mn-tb"><button type="button" data-fmt="bold" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="insertUnorderedList" aria-label="List">\u2261</button></span></div><div class="mn-ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="My notes" data-act="noteFor" data-key="${esc(key2)}" data-ph="Add notes\u2026">${cleanNote(noteFor(key2))}</div></div>`;
   var DMG_ICONS = { acid: "fa:flask-vial", bludgeoning: "fa:hammer", cold: "fa:snowflake", fire: "fa:fire", force: "fa:burst", lightning: "fa:bolt", necrotic: "fa:skull", piercing: "fa:crosshairs", poison: "fa:skull-crossbones", psychic: "fa:brain", radiant: "fa:sun", slashing: "fa:khanda", thunder: "fa:explosion", heal: "fa:heart" };
+  var DT_SHORT = { acid: "Ac", bludgeoning: "B", cold: "C", fire: "F", force: "Fo", lightning: "L", necrotic: "N", piercing: "P", poison: "Po", psychic: "Ps", radiant: "R", slashing: "S", thunder: "T", heal: "Heal" };
+  var dtShort = (type) => {
+    const k = String(type || "").toLowerCase().trim();
+    const own = lsGet("dtAbbr", {})[k];
+    return own != null && own !== "" ? own : DT_SHORT[k] || cap12(String(type || ""));
+  };
+  var DT_WORDS = new RegExp(`\\b(${Object.keys(DT_SHORT).join("|")})\\b`, "gi");
+  var dtName = (type, note = "") => {
+    const full = (type === "heal" ? "heal" : String(type || "")) + (note ? " \xB7 " + note : "");
+    const short2 = dtShort(type) + (note ? " \xB7 " + String(note).replace(DT_WORDS, (w) => dtShort(w)) : "");
+    return `<span class="dt-n"><span class="dt-f">${esc(full)}</span><span class="dt-a">${esc(short2)}</span></span>`;
+  };
   var dtIco = (type) => {
     const t = String(type || "").toLowerCase().split(/[\s(]/)[0], svg = DMG_SVG[t];
     const k = !svg && t === "heal" ? DMG_ICONS.heal : null;
@@ -15677,7 +15733,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">\u2699</span><span class="tb-l">Tools \u25BE</span></summary><div class="tb-menu">
     <button type="button" data-act="aScroll" aria-pressed="${lsGet("actScroll", false)}" title="On a phone: one line per row, as a table you scroll sideways">${lsGet("actScroll", false) ? "\u25CF" : "\u25CB"} Wide rows (scroll sideways)</button>
     <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? "\u25CF" : "\u25CB"} Show hidden rows</button>
-    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${rowLookHtml()}${spacingHtml()}</div></details>`;
+    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${rowLookHtml(["act"])}${spacingHtml()}</div></details>`;
     const pills = (list, cur, act) => list.map(([k, l]) => `<button type="button" data-act="${act}" data-f="${k}" aria-pressed="${cur === k}">${l}</button>`).join("");
     const toolbar = `<input id="actQ" class="act-q" type="search" placeholder="Search actions\u2026" aria-label="Search actions" value="${esc(state.actQ || "")}">
     <div class="act-tb">${tbBtn("aFilters", "\u229F", "Filters", filtersOpen || f !== "all" || t !== "all")}${tbBtn("aCollapse", anyOpen ? "\u229F" : "\u229E", anyOpen ? "Collapse" : "Expand")}<span class="grow"></span>${cards ? "" : colsPanel}${toolsPanel}</div>
@@ -15980,7 +16036,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : "";
   }
   function effNice(r, k) {
-    return r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}${e.type ? " " + esc(e.type) : ""}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}<span class="dt-n">${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span></span>${r.upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</span>`).join("");
+    return r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}${e.type ? " " + esc(e.type) : ""}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${dtName(e.type, e.note)}</span>${r.upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</span>`).join("");
   }
   var NR_ICON = { weapon: "fa:khanda", ranged: "fa:crosshairs", spell: "fa:wand-magic-sparkles", item: "fa:gem", feature: "fa:bookmark", other: "fa:bookmark" };
   var nrHead = (kind, hide = /* @__PURE__ */ new Set()) => {
@@ -16012,7 +16068,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       r.missing ? '<span class="tag miss">Not in database</span>' : ""
     ].join("");
     const meta = r.kind === "weapon" ? a ? [a.ranged ? "Ranged weapon" : "Melee weapon", ...(a.properties || []).filter((p) => !/^(Ammunition|Thrown)/i.test(p)).slice(0, 3).map(esc)] : ["Melee attack"] : r.kind === "spell" ? [spellSrcHtml(s) || esc(r.from || "")] : r.kind === "item" ? [esc(itemKindText(r.itemId))] : [esc(r.from || r.part || "")];
-    const nameLine = `<span class="nr-t"><span class="nm${rar ? " " + rar : ""}">${esc(r.name)}</span>${marks}${uses}</span>${metaLine(meta)}`;
+    const nameLine = `<span class="nr-t"><span class="nm${rar ? " " + rar : ""}">${esc(r.name)}</span>${marks}</span>${metaLine(uses ? [uses.replace('class="tag ', 'class="tag nr-use '), ...meta] : meta)}`;
     const hit = hitNice(r, k), eff = effNice(r, k);
     const rng = r.kind === "spell" ? rangeNice(r.range) : r.range ? rangeNice(r.range, !a?.ranged && r.kind === "weapon") : "";
     const nums = !!(hit || eff);
@@ -16605,7 +16661,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var SP_COLS = [["eco", "A / BA / R (casting time)"], ["rng", "Range"], ["hdc", "Hit / DC"], ["eff", "Effect"]];
   var spColsHtml = () => {
     const h = new Set(lsGet("spCols", []));
-    return `<details class="tb-drop" id="spCols"><summary class="tb"><span class="tb-i">\u229E</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${SP_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="spCol" data-col="${k}" ${h.has(k) ? "" : "checked"}> ${l}</label>`).join("")}${rowLookHtml()}<button type="button" data-act="colReset" data-tbl="sp">Reset column widths</button></div></details>`;
+    return `<details class="tb-drop" id="spCols"><summary class="tb"><span class="tb-i">\u229E</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${SP_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="spCol" data-col="${k}" ${h.has(k) ? "" : "checked"}> ${l}</label>`).join("")}${rowLookHtml(["sp"])}<button type="button" data-act="colReset" data-tbl="sp">Reset column widths</button></div></details>`;
   };
   var cwHandle = (tbl, k) => `<i class="cw" data-tbl="${tbl}" data-cw="${k}" title="Drag to resize \xB7 double-click to reset"></i>`;
   var cwStyle = (tbl, hidden = []) => Object.entries(lsGet("colW." + tbl, {})).map(([k, w]) => `--c-${k}:${+w}px`).concat(hidden.map((k) => `--c-${k}:0px`)).join(";");
@@ -16685,7 +16741,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function spellEffHtml(e, cast, index, s = null) {
     const { effects, upcast } = spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null, null);
     if (!effects.length) return '<span class="muted nil">\u2014</span>';
-    return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === "heal" ? " heal" : ""}" data-act="spDmg" data-id="${esc(e.id || "")}" data-cls="${esc(cast?.cls || "")}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ""}" data-si="${s ? s.index : ""}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}<span class="dt-n">${esc(x.type === "heal" ? "heal" : x.type)}</span></span>${upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</span>`).join("");
+    return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === "heal" ? " heal" : ""}" data-act="spDmg" data-id="${esc(e.id || "")}" data-cls="${esc(cast?.cls || "")}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ""}" data-si="${s ? s.index : ""}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}${dtName(x.type)}</span>${upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</span>`).join("");
   }
   function classPool(list, limits, q) {
     const lib = LB(), have = new Set(list.map((s) => fold(s.name))), seen = /* @__PURE__ */ new Map(), out = [];
@@ -17206,7 +17262,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return render();
       case "rowLook":
         lsSet(el.dataset.k, el.dataset.v);
+        el.parentElement?.querySelectorAll('[data-act="rowLook"]').forEach((b) => b.setAttribute("aria-pressed", String(b === el)));
         return render();
+      case "dtAbbrEdit":
+        return dtAbbrEdit();
       case "aShowHidden":
         state.actShowHidden = !state.actShowHidden;
         return render();
@@ -18635,9 +18694,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return `<div class="sp-ctl"><span class="sp-t" title="${rows ? "Up and down: row height and the gaps between rows" : "Side to side: the gaps between columns and the padding at the sides"}">${rows ? "\u21D5 Rows" : "\u21D4 Columns"}</span><button type="button" data-ap="${ax}-" aria-label="${rows ? "Rows" : "Columns"} tighter">\u2212</button><input type="range" class="sp-range" data-ax="${ax}" min="0.25" max="2.5" step="0.25" value="${v}" aria-label="${rows ? "Spacing between rows" : "Spacing between columns"}"><button type="button" data-ap="${ax}+" aria-label="${rows ? "Rows" : "Columns"} roomier">+</button><span class="sp-v" data-ax="${ax}">${spacingLabel(v)}</span></div>`;
   };
   var spacingHtml = () => `<div class="sp-two">${spacingRow("sp")}${spacingRow("sh")}</div>`;
-  var rowLookHtml = () => {
-    const dm = lsGet("dmgShow", "auto"), ms = lsGet("metaSize", "m");
-    return `<div class="row-look"><p class="tbm-h">Damage shows</p><div class="seg">${[["auto", "Auto"], ["both", "Icon and name"], ["icon", "Icon"], ["name", "Name"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="dmgShow" data-v="${k}" aria-pressed="${dm === k}" title="${k === "auto" ? "Icon and name; on a phone, spells show the icon only" : ""}">${l}</button>`).join("")}</div>
+  var dtLook = (pg) => {
+    const old = { auto: ["on", "auto"], both: ["on", "full"], icon: ["on", "none"], name: ["off", "full"] }[lsGet("dmgShow", "auto")] || ["on", "auto"];
+    const icon = lsGet(`dtIcon.${pg}`, old[0]) !== "off";
+    let text = lsGet(`dtText.${pg}`, old[1]);
+    if (!icon && text === "none") text = "short";
+    return { icon, text };
+  };
+  var dtLookHtml = (pg, label) => {
+    const d = dtLook(pg), ic = lsGet(`dtIcon.${pg}`, d.icon ? "on" : "off"), tx = lsGet(`dtText.${pg}`, d.text);
+    return `<p class="tbm-h">${label}</p><div class="seg">${[["on", "Icon"], ["off", "No icon"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="dtIcon.${pg}" data-v="${k}" aria-pressed="${ic === k}">${l}</button>`).join("")}</div>
+    <div class="seg">${[["auto", "Auto"], ["full", "Bludgeoning"], ["short", esc(dtShort("bludgeoning"))], ["none", "No words"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="dtText.${pg}" data-v="${k}" aria-pressed="${tx === k}" title="${k === "auto" ? "The full name; on a phone, spells show the icon only" : k === "short" ? "Short forms: change them below" : ""}">${l}</button>`).join("")}</div>`;
+  };
+  var rowLookHtml = (pages = ["act", "sp"]) => {
+    const ms = lsGet("metaSize", "m");
+    return `<div class="row-look">${pages.map((pg) => dtLookHtml(pg, pages.length > 1 ? `Damage types on ${pg === "act" ? "Actions" : "Spells"}` : "Damage types")).join("")}<button type="button" class="sm" data-act="dtAbbrEdit">Short forms\u2026</button>
     <p class="tbm-h">Details text</p><div class="seg">${[["s", "Small"], ["m", "Medium"], ["l", "Large"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="metaSize" data-v="${k}" aria-pressed="${ms === k}">${l}</button>`).join("")}</div></div>`;
   };
   function syncSpacingUi() {
@@ -23682,7 +23753,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 130;
+  var BUILD = 131;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

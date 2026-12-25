@@ -2886,3 +2886,25 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
 .conc-sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; background: var(--conc-col); }
 .qc.bmod { border-color: color-mix(in srgb, var(--amber) 55%, transparent) !important; background: color-mix(in srgb, var(--amber) 10%, var(--panel-2)); }
 .qc.bmod .v { color: var(--amber); }
+/* The battle box scrolls up and down only: a diagonal swipe never drifts it sideways (iOS pans any axis of overflow:auto). */
+.battle-dock:not(.tiny) { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.battle-dock.at-top:not(.tiny) { overflow-x: hidden; overflow-y: auto; }
+.battle-dock > * { min-width: 0; max-width: 100%; }
+/* Actions: a spell's cast badge on the left, as on the Spells page, under the star and Quick ref dot. */
+.ar > .c-pin.has-cast { flex-wrap: wrap; align-content: flex-start; row-gap: 2px; }
+.c-pin.has-cast .pin-pair { display: flex; flex: 0 0 100%; }
+.ar .a-cast { flex: 0 0 auto; width: 100%; max-width: 72px; min-height: 30px; padding: 1px 4px; font-size: 12px; font-weight: 700; border-radius: 5px; color: var(--accent); border: 1px solid var(--accent-border); background: var(--accent-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.ar .a-cast.one { color: var(--free); border-color: var(--free-border); background: var(--free-dim); }
+.ar .a-cast:disabled { opacity: .45; cursor: default; }
+@container act (max-width: 520px) {
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) { display: grid; grid-template-columns: var(--pin-w, 72px) auto auto minmax(0, 1fr) auto; column-gap: 6px; row-gap: 2px; align-items: center; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-pin { grid-column: 1; grid-row: 1 / span 2; width: auto; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .an { grid-column: 2 / 5; grid-row: 1; align-self: center; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-range { grid-column: 2; grid-row: 2; margin-left: 0 !important; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-hit { grid-column: 3; grid-row: 2; margin-left: 0 !important; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-eff { grid-column: 4; grid-row: 2; margin-left: 0 !important; min-width: 0; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-comp { display: none; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-btn { grid-column: 5; grid-row: 1 / span 2; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-range.empty + .c-hit { grid-column: 2; }
+  body:not(.act-scroll) .ar:has(> .c-pin.has-cast) > .c-range.empty + .c-hit.empty + .c-eff { grid-column: 2 / 5; }
+}

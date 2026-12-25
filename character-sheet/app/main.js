@@ -2794,7 +2794,7 @@ function readModeRows(root) {
 const spendOf = (r) => Math.max(1, +r.spendN || 1);
 /** A row on a tracker it shares with others (Focus Points): what is left, not "3/20 used". */
 const sharedTk = (r) => r.tracker && r.spendN != null;
-function actionCells(r) {
+function actionCells(r, { leftCast = false } = {}) {
   const k = esc(r.key);
   const hit = !r.hit ? '<span class="muted nil">—</span>'
     : r.hit.attack !== undefined && r.hit.attack !== null ? `<button class="hit${r.kind === 'spell' ? dcCls(null, r.hit.attack) : ''}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>`
@@ -2806,7 +2806,7 @@ function actionCells(r) {
     : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>`;
   const tags = [r.conc ? concTag() : '', r.ritual ? ritTag() : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' ? 'Free' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
   const btns = [
-    r.kind === 'spell' ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
+    r.kind === 'spell' && !leftCast ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
     tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
     r.mode ? `<button class="sm mode-btn" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="Mode">⚡</button>` : '',
     `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}" title="Edit">✎</button>`,
@@ -2815,7 +2815,7 @@ function actionCells(r) {
   const icon = '';
   const ga = r.kind === 'weapon' && r.attackKey ? D.attacks.find((x) => x.key === r.attackKey) : null, grip = ga?.gripChoice ? gripBtn(ga) : '';
   const rar = r.kind === 'item' || r.kind === 'weapon' ? itemRarClass(r.itemId || r.attackKey) : '';
-  const name = `${icon}<span class="nm${rar ? ' ' + rar : ''}">${esc(r.name)}</span> ${masteryBadge(r.mastery)}${r.kind === 'spell' ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : ''}${tags}${uses}${grip}`;
+  const name = `${icon}<span class="nm${rar ? ' ' + rar : ''}">${esc(r.name)}</span> ${masteryBadge(r.mastery)}${r.kind === 'spell' && !leftCast ? `<span class="tag lv" style="--lc:${LEVEL_COLOURS[r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0] || 'var(--accent)'}">${esc(r.tag)}</span>` : ''}${tags}${uses}${grip}`;
   const pins = `<button class="star" data-act="aStar" data-key="${k}" aria-pressed="${r.starred}" title="${r.starred ? 'Unstar' : 'Star: list first'}">★</button><button class="qpin" data-act="aQuick" data-key="${k}" aria-pressed="${!!r.quick}" title="${r.quick ? 'Remove from Quick ref' : 'Add to Quick ref'}"><i></i></button>`;
   return { k, hit, eff, btns, name, pins };
 }
@@ -2830,12 +2830,19 @@ function itemRarClass(itemId) {
   return k ? 'rar-' + k : '';
 }
 function actionRowHtml(r, hide = new Set()) {
-  const x = actionCells(r);
+  // A spell casts from the left, as on the Spells page: its level badge (At Will, 1st…, Free, 1×) under the star and Quick ref dot.
+  const leftCast = r.kind === 'spell' && r.spellIndex != null;
+  const x = actionCells(r, { leftCast });
+  if (leftCast) {
+    const out = (r.uses?.used && !r.slotsLeft) || false;
+    const lab = r.tag === 'Cantrip' ? 'At Will' : r.uses ? (r.uses.label === 'free' ? 'Free' : '1×') : esc(r.tag);
+    x.pins = `<span class="pin-pair">${x.pins}</span><button class="lv a-cast${r.uses ? ' one' : ''}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? ' disabled' : ''}>${lab}</button>`;
+  }
   // Empty cells are marked: on a phone's stacked rows they are left out (no row of dashes).
   const eR = !(r.kind === 'spell' ? rangeShort(r.range) : r.range) && !r.area ? ' empty' : '', eH = /class="muted(?: nil)?">—/.test(x.hit) ? ' empty' : '', eE = r.effects.length ? '' : ' empty';
   const cell = { range: `<span class="c-range${eR}">${esc(r.kind === 'spell' ? rangeShort(r.range) || '—' : r.range || '—')}${areaHtml(r.area)}</span>`, hit: `<span class="c-hit${eH}">${x.hit}</span>`, eff: `<span class="c-eff${eE}">${x.eff}</span>`, comp: `<span class="c-comp">${esc(r.comp || '')}</span>` };
   return `<div class="ar t-${kindOf(r)}${eR && eH && eE ? ' bare' : ''}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && !r.tracker.left) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
-    <span class="c-pin">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join('')}<span class="c-btn">${x.btns}</span></div>`;
+    <span class="c-pin${leftCast ? ' has-cast' : ''}">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join('')}<span class="c-btn">${x.btns}</span></div>`;
 }
 /** A weapon mastery the character can use with this weapon: a small badge; hover (or tap) for what it does. */
 const masteryText = (m) => MASTERY[m] || '';

@@ -763,6 +763,7 @@ function ovHtml(x) {
   return `<div class="ov-lab">${esc(x.label)}</div>
     <div class="ov-name"><span>${esc(x.name)}</span>${x.icons || ''}</div>
     ${x.meta || x.metaSrc ? `<div class="ov-meta">${esc(x.meta || '')}${x.meta && x.metaSrc ? '<span class="sep"> · </span>' : ''}${x.metaSrc ? `<span class="ov-book" title="Tag: ${esc(shortSource(x.metaSrc))}">${esc(x.metaSrc)}</span>` : ''}</div>` : ''}
+    ${x.pins ? `<div class="ov-btns ov-pins">${x.pins}</div>` : ''}
     ${x.cards || ''}
     ${x.top ? `<div class="ov-chips">${x.top}</div>` : ''}
     ${x.chips ? `<div class="ov-chips">${x.chips}</div>` : ''}
@@ -811,8 +812,9 @@ function battleDockHtml({ full = false } = {}) {
   const start = RM.remindersAt(c, LB(), 'turn'), end = RM.remindersAt(c, LB(), 'turnEnd'), all = RM.remindersAt(c, LB(), 'always');
   const conds = (p.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)).filter((n) => !['Prone', 'Grappled'].includes(n));
   const cs = p.condSaves || {};
-  const condRows = conds.map((n) => cs[n] ? `<div class="dk-row"><button type="button" class="dk-save" data-act="condSave" data-name="${esc(n)}">🎲 ${esc(cs[n].ab)} save DC ${cs[n].dc} to end <b>${esc(n)}</b></button><button type="button" class="sm ghost" data-act="condSaveSet" data-name="${esc(n)}" aria-label="Change">✎</button></div>`
-    : `<div class="dk-row"><button type="button" class="dk-add" data-act="condSaveSet" data-name="${esc(n)}"><b>${esc(n)}</b>: does a save end it at the end of your turn? Set it</button></div>`).join('');
+  const condRows = conds.filter((n) => cs[n]).map((n) => `<div class="dk-row"><button type="button" class="dk-save" data-act="condSave" data-name="${esc(n)}">🎲 ${esc(cs[n].ab)} save DC ${cs[n].dc} to end <b>${esc(n)}</b></button><button type="button" class="sm ghost" data-act="condSaveSet" data-name="${esc(n)}" aria-label="Change">✎</button></div>`).join('');
+  // A condition with no save set yet: only a suggestion, kept apart from the live reminders so it doesn't read as one.
+  const condSugg = conds.filter((n) => !cs[n]).map((n) => `<div class="dk-sugg"><span class="dk-sg-l">💡 Suggestion</span><span class="dk-sg-t">If a save can end <b>${esc(n)}</b>, set it up and the sheet reminds you at the end of each turn.</span><button type="button" class="sm dk-sg-b" data-act="condSaveSet" data-name="${esc(n)}">Set up</button></div>`).join('');
   const list = (rs) => rs.map((r) => remChip(r)).join('');
   // Companions, familiars and summons out with you: when they act and what they can do (2024 rules), tap to open.
   const comps = (c.companions || []).filter((x) => x.active && x.kind !== 'form').map((x) => { try { return C.companionView(c, LB(), D, x); } catch { return null; } }).filter(Boolean);
@@ -856,7 +858,8 @@ function battleDockHtml({ full = false } = {}) {
   // Reminders straight under the box they're added in, and only the ones there are (no "Nothing" lines).
   const rems = `${all.length ? `<div class="dk-sec dk-rems"><div class="dk-l">All through the battle</div>${list(all)}</div>` : ''}
     ${start.length ? `<div class="dk-sec dk-rems"><div class="dk-l">At the start of each of my turns</div>${list(start)}</div>` : ''}
-    ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ''}`;
+    ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ''}
+    ${condSugg}`;
   return `${head}<div class="dk-ticks dk-ticks-top">${ticks}</div>
     <div class="dk-card dk-remblk"><div class="dk-l dk-title">${ico('fa:bell')}<span>Reminders</span></div>${remBox}${rems}</div>
     ${pinRow}
@@ -1223,9 +1226,10 @@ function spellDetail(i) {
   // Cast from here: the same as the row's Cast (slot chooser, concentration, reminders), without going back to the page.
   const once = s.single || (!slots && s.free) ? (s.single || s.free) : null, spent = once && once.used;
   const castBtn = `<button type="button" class="ov-cast primary" data-act="cast" data-i="${s.index}" ${spent ? 'disabled' : ''}>${spent ? 'Used: back on a rest' : `✦ Cast ${esc(s.name)}`}${!spent && s.level > 0 && slots ? ` <span class="small">(level ${s.level}+ slot)</span>` : ''}</button>`;
-  const buttons = `${starQuickBtns(r)}${r ? pinBtn(bKey(r)) : ''}<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Put right what the sheet read wrong: attack or save, damage, range">✎ Adjust numbers</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}" title="Its row on Actions: group, hide, numbers">✎ Edit row</button>` : ''}${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
+  const pins = r ? starQuickBtns(r) + pinBtn(bKey(r)) : '';
+  const buttons = `<button class="ov-btn" data-act="spOwn" data-i="${s.index}" title="Put right what the sheet read wrong: attack or save, damage, range">✎ Adjust numbers</button>${swapList ? `<button class="ov-btn swap" data-act="spSwap" data-i="${s.index}" title="Replace with another ${esc(swapList)} ${s.level ? `level ${s.level} spell` : 'cantrip'}">⇄ Swap for another ${esc(swapList)} ${s.level ? 'spell' : 'cantrip'}</button>` : ''}<button class="ov-btn" data-act="spEdit" data-i="${s.index}">✎ Edit Spell</button>${r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}" title="Its row on Actions: group, hide, numbers">✎ Edit row</button>` : ''}${r ? `<button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : ''}`;
   return { label: 'Spell', title: s.name, html: ovHtml({ label: 'Spell', name: s.name, icons, meta: spellMeta(f.School || f.school, s.level), metaSrc: e.source, cards: plain ? spellPlain(f, e.text, { level: s.level, hit: plainHit, effect: r && r.effects.length ? effectChip(r, null) : '' }) : spellCards(f, e.text, more), top, chips, use: castBtn, notesKey: 'sp:' + fold(s.name),
-    desc: e.text ? renderDesc(e.text, descCtx()) : (s.notes ? renderDesc(s.notes, descCtx()) : '<p class="muted">Not in your database.</p>'), extra, buttons }) };
+    desc: e.text ? renderDesc(e.text, descCtx()) : (s.notes ? renderDesc(s.notes, descCtx()) : '<p class="muted">Not in your database.</p>'), extra, pins, buttons }) };
 }
 /** The list a feat's spell may be swapped within ("Spell Change", Magic Initiate): null if it isn't a feat's spell. */
 function featSpellList(s) {
@@ -1305,7 +1309,7 @@ function detailContent(s) {
       const t = r?.tracker || trackerFor(title);
       const grp = r ? A.GROUPS.find(([g]) => g === r.group)?.[1] : null;
       return { label: 'Feature', title, html: ovHtml({ label: grp && r.group !== 'other' && r.group !== 'additional' ? grp : 'Feature', name: title, use: useBtn(t), tag: 'Feature', src: src.replace(/\s+\d+$/, ''), notesKey: s.id, desc: renderDesc(text, { ...descCtx(), chosen: (d.dataset.chosen || '').split('|').filter(Boolean) }) || '<p class="muted">No description.</p>', descFold: true,
-        buttons: (r ? `${starQuickBtns(r)}${pinBtn(bKey(r))}<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : '')
+        pins: r ? starQuickBtns(r) + pinBtn(bKey(r)) : '', buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : '')
           + (op ? `<button class="ov-btn${op.classList.contains('primary') ? ' primary' : ''}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : '')
           + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">✕ Remove feat</button>` : '') }) };
     }
@@ -1366,7 +1370,7 @@ function detailContent(s) {
     const desc = [ii?.text ? renderDesc(ii.text, descCtx()) : '', ii?.notes ? `<div class="ov-own"><div class="ov-lab">Your notes</div>${renderDesc(ii.notes, descCtx())}</div>` : '', r.text && r.kind === 'weapon' ? `<div class="ov-props"><div class="ov-lab">Weapon</div>${renderDesc(r.text, descCtx())}</div>` : !ii?.text && r.text ? renderDesc(r.text, descCtx()) : ''].join('');
     return { label: grp, title: r.name, html: ovHtml({ label: grp, name: r.name, meta: ii?.meta || '', metaSrc: ii?.src, use: useBtn(r.tracker), chips, tag: { weapon: 'Weapon', item: 'Item', feature: 'Feature', custom: 'Custom' }[r.kind] || cap1(r.kind || ''), src: r.from || '', notesKey: 'act:' + r.key,
       desc: desc || '<p class="muted">No description in your database for this. Add your own in the notes above, or with ✎ Edit on the Items page.</p>', descFold: true, extra: (inv && r.kind === 'weapon' ? weaponTogglesHtml(inv) : '') + (r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ''),
-      buttons: `${starQuickBtns(r)}${pinBtn(bKey(r))}<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'Switch mode off' : 'Switch mode on'}</button>` : ''}` }) };
+      pins: starQuickBtns(r) + pinBtn(bKey(r)), buttons: `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'Switch mode off' : 'Switch mode on'}</button>` : ''}` }) };
   }
   return null;
 }
@@ -3042,7 +3046,7 @@ function actionButtons(r) {
 const bKey = (r) => (r.itemId ? `it:${r.itemId}` : r.key);   // an item has one flag, from Actions or Items
 const battlePinned = (key) => (CL()?.battlePins || []).includes(key);
 /** Star (list first) and Quick ref, in a row's side panel: on the new rows they are marks after the name, set here. */
-const starQuickBtns = (r) => r ? `<button class="ov-btn${r.starred ? ' on' : ''}" data-act="aStar" data-key="${esc(r.key)}" aria-pressed="${!!r.starred}">★ ${r.starred ? 'Starred' : 'Star (list first)'}</button><button class="ov-btn${r.quick ? ' on' : ''}" data-act="aQuick" data-key="${esc(r.key)}" aria-pressed="${!!r.quick}">${ico('fa:thumbtack')} ${r.quick ? 'In Quick ref' : 'Add to Quick ref'}</button>` : '';
+const starQuickBtns = (r) => r ? `<button class="ov-btn${r.starred ? ' on' : ''}" data-act="aStar" data-key="${esc(r.key)}" aria-pressed="${!!r.starred}">★ ${r.starred ? 'Starred' : 'Star (list first)'}</button><button class="ov-btn ov-qr${r.quick ? ' on' : ''}" data-act="aQuick" data-key="${esc(r.key)}" aria-pressed="${!!r.quick}" title="${r.quick ? 'Pinned at the top of Actions: tap to unpin' : 'Pin it at the top of Actions, in Quick ref'}">${ico('fa:thumbtack')} ${r.quick ? 'Pinned to Quick ref ✓' : 'Pin to Quick ref'}</button>` : '';
 const pinBtn = (key, cls = 'ov-btn') => `<button class="${cls}" data-act="battlePin" data-key="${esc(key)}" aria-pressed="${battlePinned(key)}" title="Show it in the battle box">⚔ ${battlePinned(key) ? 'In battle box ✓' : 'Battle box'}</button>`;
 /** The long-press menu of a row: the same things as its buttons and panel, in one place. */
 async function rowMenu(r) {
@@ -4953,6 +4957,10 @@ async function openMenu(startAt = null) {
       if (ob) { lsSet('ovStyle', ob.dataset.ovstyle); ob.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === ob))); render(); return; }
       const a = ev.target.closest('[data-ap]');
       if (a) { setAppearance(a.dataset.ap); syncSpacingUi(); if (/^(detail):/.test(a.dataset.ap)) a.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === a))); const f = $('#apFont'); if (f) f.textContent = fontPct() + '%'; const th = $('#apTheme'); if (th) th.textContent = appearanceLabel('theme'); const ct = $('#apContrast'); if (ct) ct.textContent = appearanceLabel('contrast'); return; }
+      // Actions and Spells rows: the page's own click handler skips dialogs, so the menu handles these itself.
+      const rl = ev.target.closest('[data-act="rowLook"]');
+      if (rl) { lsSet(rl.dataset.k, rl.dataset.v); rl.parentElement.querySelectorAll('[data-act="rowLook"]').forEach((x) => x.setAttribute('aria-pressed', String(x === rl))); render(); return; }
+      if (ev.target.closest('[data-act="dtAbbrEdit"]')) { finish('dtAbbr'); return; }
       const b = ev.target.closest('[data-m]'); if (!b) return;
       // A phone only opens a file picker straight from a tap, so these start it here, before the menu closes.
       if (b.dataset.m === 'import') { finish(null); importCharacter(); return; }
@@ -4964,6 +4972,7 @@ async function openMenu(startAt = null) {
   // Whatever opens next from here gets a "‹ Menu" back to this section of the menu.
   if (v) { state.menuBack = at ?? ''; setTimeout(() => { state.menuBack = null; }, 600); }
   if (v === 'characters') return openCharacters();
+  if (v === 'dtAbbr') return dtAbbrEdit();
   if (v === 'topbar') return topBarDialog();
   if (v === 'layout') return layoutDialog();
   if (v === 'importCheck' || String(v).startsWith('importCheck:')) return importCheckDialog({ jump: String(v).split(':')[1] });
@@ -8108,8 +8117,9 @@ window.__sheet = { state, derive: () => D, render: () => render() };   // for ch
   const openDock = () => { const d = $('#battleDock'); return d && !d.classList.contains('min') && !d.classList.contains('tiny') && !document.body.classList.contains('dock-full') ? d : null; };
   let y0 = null, dy = 0, dk = null, way = null;
   document.addEventListener('touchstart', (e) => {
-    dk = e.touches.length === 1 && e.target.closest?.('#battleDock') ? openDock() : null;
-    if (!dk || e.target.closest('[data-dockgrip], input, textarea, select, [contenteditable="true"]') || dk.scrollTop > 0) { dk = null; return; }
+    // Only from its header row: a drag anywhere else in the box is a scroll, and must never fold it.
+    dk = e.touches.length === 1 && e.target.closest?.('#battleDock .dk-head') ? openDock() : null;
+    if (!dk || e.target.closest('[data-dockgrip], input, textarea, select, [contenteditable="true"]')) { dk = null; return; }
     y0 = e.touches[0].clientY; dy = 0; way = null;
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
@@ -8127,9 +8137,17 @@ window.__sheet = { state, derive: () => D, render: () => render() };   // for ch
     setTimeout(() => { d.style.transition = ''; if (go) { lsSet('dockMin', true); renderDock(); } }, go ? 0 : 180);
   });
   // A tap anywhere else: minimised (and the tap still does what it does). Not dialogs, toasts, Undo or menus over it.
+  // A tap, not a scroll: the finger must lift where it went down, without the browser taking it as a scroll.
+  let tap = null;
   document.addEventListener('pointerdown', (e) => {
-    const d = openDock(); if (!d || !e.isPrimary) return;
+    tap = null; const d = openDock(); if (!d || !e.isPrimary) return;
     if (e.target.closest('#battleDock, dialog, .toast, #toasts, #undoBtn, #barDrop, .ctx-menu, .dk-pop, header, #vitals')) return;   // the name row and numbers bar (HP, rests) are used mid-battle
+    tap = { x: e.clientX, y: e.clientY, sy: scrollY, at: Date.now() };
+  }, true);
+  document.addEventListener('pointercancel', () => { tap = null; }, true);
+  document.addEventListener('pointerup', (e) => {
+    const t = tap; tap = null; if (!t || !e.isPrimary || !openDock()) return;
+    if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10 || Math.abs(scrollY - t.sy) > 2 || Date.now() - t.at > 600) return;
     lsSet('dockMin', true); renderDock();
   }, true);
 })();

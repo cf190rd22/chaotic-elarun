@@ -3138,3 +3138,26 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 #main .nr-cast .lv.nr-useb:disabled { color: var(--muted); border-color: var(--border); }
 #main .nr-usecol { gap: 5px; }
 @container act (max-width: 520px) { body.act-dtt-auto #main .nr.k-s:not(.t-spell) .dmg .dt-n { display: inline; } }
+
+/* v134: a condition's save, not yet set up, is a suggestion, not a live reminder: dimmed, dotted, labelled. */
+.dk-sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 2px; padding: 6px 8px; border: 1px dotted var(--border); border-radius: 8px; background: transparent; opacity: .78; }
+.dk-sg-l { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.dk-sg-t { flex: 1 1 180px; font-size: 12px; font-style: italic; color: var(--muted); }
+.dk-sg-t b { font-style: normal; color: var(--text); font-weight: 600; }
+.dk-sg-b { min-height: 34px; }
+
+/* v134: Star, Quick ref and Battle box straight under the name in the side panel, so they're seen without scrolling.
+   Quick ref is red, as its section on Actions is; so is its pin on a row. */
+.ov-btns.ov-pins { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; padding-top: 0; border-top: 0; }
+.ov-btn.ov-qr { color: var(--danger); border-color: rgba(240,112,112,.55); }
+.ov-btn.ov-qr.on { background: rgba(240,112,112,.14); border-color: var(--danger); }
+#main .nr .nr-mk.q { color: var(--danger); }
+/* Quick ref and Modes: close together, and a folded one is a slim bar with its title centred, not an empty box. */
+.act-qr > summary, .act-modes > summary { align-items: center; min-height: 34px; }
+.card.act-qr + .card.act-modes, .card.act-modes + .card.act-qr { margin-top: -8px; }
+.card.act-qr:not([open]), .card.act-modes:not([open]) { padding-top: 4px !important; padding-bottom: 4px !important; }
+/* Boxes of different heights on a row's second line (Unarmed Strike's damage over two lines) line up at the top;
+   the range text sits level with the first line of the boxes beside it. */
+#main .nrt > .ar.nr:not(.eo) > .c-range, #main .nrt > .ar.nr:not(.eo) > .c-hit, #main .nrt > .ar.nr:not(.eo) > .c-eff,
+#main .nrs .spr > summary > .rng, #main .nrs .spr > summary > .hdc, #main .nrs .spr > summary > .eff { align-self: start; }
+#main .nr .c-range, #main .nrs .spr .rng { min-height: 38px; justify-content: center; }

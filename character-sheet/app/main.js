@@ -1275,6 +1275,8 @@ function trackerFor(name) {
   const w = cleanName(name);
   return D.trackers.find((t) => t.active && (cleanName(t.link) === w || cleanName(t.label) === w)) || null;
 }
+/** A use count, short: "U: 1/1" for uses, "C: 0/4" for charges, else the unit's first letter ("P: 2/6"). */
+const usedShort = (word, used, max) => { const w = String(word || 'Uses').trim(); const L = /^uses?$/i.test(w) ? 'U' : /^charges?$/i.test(w) ? 'C' : (w[0] || 'U').toUpperCase(); return `${L}: ${used}/${max}`; };
 /** A tracker's label without the thing's own name, which the row already shows: "Mac-Fuirmidh Cittern Charges" → "Charges". */
 const usesWord = (label, name) => {
   let t = String(label || '');
@@ -1283,7 +1285,7 @@ const usesWord = (label, name) => {
   t = t.replace(/^\s*[-–:·]?\s*/, '').replace(/^\([^)]*\)\s*/, '').trim();
   return t || 'Uses';
 };
-const useBtn = (t) => t ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? '' : 'disabled'}>◈ Use ${esc(tkFull(t))} (${t.used}/${t.max} used)</button>` : '';
+const useBtn = (t) => t ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? '' : 'disabled'}>◈ Use ${esc(tkFull(t))} (${esc(usedShort(/charges$/i.test(t.label || '') ? 'Charges' : 'Uses', t.used, t.max))})</button>` : '';
 function detailContent(s) {
   if (!s) return null;
   if (s.kind === 'details' && /^sp:/.test(s.id)) return spellDetail(+s.id.slice(3));
@@ -2526,7 +2528,7 @@ function trackersHtml() {
     const acts = tkActsHtml(t, ub);
     const ctl = t.type === 'pool' || t.max > 12
       ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>`
-      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num">${t.used}/${t.max} ${/:\s*charges$/i.test(t.label || '') ? 'charges used' : 'used'}</span>`;
+      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num" title="${t.used} of ${t.max} used">${esc(usedShort(/:\s*charges$/i.test(t.label || '') ? 'Charges' : 'Uses', t.used, t.max))}</span>`;
     const out = t.left === 0 && t.max > 0;
     const ctlOpen = state.tkCtl === t.key;
     const catOpts = [['', 'Other'], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n]) => `<option value="${esc(id)}" ${String(t.category ?? '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
@@ -2857,8 +2859,8 @@ function actionCells(r, { leftCast = false } = {}) {
   const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted nil">—</span>';
   const tr = r.tracker;
   const uses = !tr ? '' : sharedTk(r)
-    ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}${r.vary ? ' · you choose how many' : ''}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · uses ${spendOf(r)}`}</span>`
-    : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>`;
+    ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}${r.vary ? ' · you choose how many' : ''}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · U: ${spendOf(r)}`}</span>`
+    : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
   const tags = [r.conc ? concTag() : '', r.ritual ? ritTag() : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'No slot' ? 'Uses no spell slot' : r.uses.label === 'Ritual' ? 'Ritual only' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
   const btns = [
     r.kind === 'spell' && !leftCast ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
@@ -2966,8 +2968,8 @@ function actionRowNew(r, hide = new Set()) {
   // Marks beside the name: starred, in Quick ref, Concentration, Ritual, its mastery, a free cast, uses left.
   const tr = r.tracker;
   const uses = !tr ? '' : sharedTk(r)
-    ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · uses ${spendOf(r)}`}</span>`
-    : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.used}/${tr.max} ${usesWord(tr.label, r.name) === 'Uses' ? '' : esc(usesWord(tr.label, r.name).toLowerCase()) + ' '}used</span>`;
+    ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · U: ${spendOf(r)}`}</span>`
+    : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
   const marks = [r.starred ? `<span class="nr-mk s" title="Starred">★</span>` : '', r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico('fa:thumbtack')}</span>` : '', r.conc ? concTag() : '', r.ritual ? ritTag() : '', masteryBadge(r.mastery),
     r.uses && r.uses.label !== 'No slot' ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'Ritual' ? 'Ritual only' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
   // The details line: what it is, and where it comes from.

@@ -3011,8 +3011,8 @@ body.dmg-name .dmg .dt-i { display: none; }
   #main .nrt > .ar.nr.k-w, #main .nrt > .ar.nr.k-o, #main .nrt > .nr-head.k-w, #main .nrt > .nr-head.k-o { grid-template-columns: 30px minmax(0, .8fr) minmax(0, .6fr) minmax(0, 1.3fr); }
   #main .nrt > .ar.nr.k-s, #main .nrt > .nr-head.k-s { grid-template-columns: 30px 74px minmax(0, .9fr) minmax(0, .7fr) minmax(0, 1.3fr); }
 }
-/* Wide: one line a row, in columns: what it is | name and details | Range | Hit/DC | Effect | buttons. */
-@container act (min-width: 700px) {
+/* Wide (900px of row and up; less squeezed the names): one line a row, in columns: what it is | name and details | Range | Hit/DC | Effect | buttons. */
+@container act (min-width: 900px) {
   #main .nrt > .ar.nr, #main .nrt > .nr-head { grid-template-columns: 78px minmax(0, 1fr) 118px 100px minmax(150px, 210px) 110px !important; column-gap: 14px; }
   #main .nrt > .ar.nr > * { grid-row: 1 !important; }
   #main .nrt > .ar.nr > .nr-ic { grid-column: 1; }
@@ -3050,7 +3050,7 @@ body.dmg-name .dmg .dt-i { display: none; }
 @container sp (min-width: 521px) {
   #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 74px minmax(0, .9fr) minmax(0, .7fr) minmax(0, 1.3fr); column-gap: 14px; }
 }
-@container sp (min-width: 700px) {
+@container sp (min-width: 900px) {
   #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 78px minmax(0, 1fr) 118px 100px minmax(150px, 230px); column-gap: 14px; }
   #main .nrs .spr > summary > * { grid-row: 1 !important; }
   #main .nrs .spr > summary > .nm { grid-column: 2; }
@@ -3064,12 +3064,38 @@ body.dmg-name .dmg .dt-i { display: none; }
 .row-look .seg button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
 .ov-btn.on { border-color: var(--accent); color: var(--accent); }
 
-/* v128: a row with only an effect (Blade Flourish, Extra Attack): below 700px the effect sits on the name line, so the
+/* v128: a row with only an effect (Blade Flourish, Extra Attack): below 900px the effect sits on the name line, so the
    row is not two lines with nothing in the first half of the second. Wide screens keep it in the Effect column. */
-@container act (max-width: 699px) {
+@container act (max-width: 899px) {
   #main .nrt > .ar.nr.eo { grid-template-columns: 26px minmax(0, 1fr) auto auto; }
   #main .nrt > .ar.nr.eo > .an { grid-column: 2; grid-row: 1; }
   #main .nrt > .ar.nr.eo > .c-eff { grid-column: 3; grid-row: 1; align-self: start; justify-self: end; }
   #main .nrt > .ar.nr.eo > .c-btn { grid-column: 4; grid-row: 1; }
   #main .nrt > .ar.nr.eo > .c-range, #main .nrt > .ar.nr.eo > .c-hit { display: none; }
+}
+
+/* v129: wide enough (900px of row and up), A / BA / R moves out from under the cast button into its own Time
+   column right of the name. Narrower , it stays under the cast button (the phone layout). */
+#main .nr-head > .h-t { display: none; }
+@container act (min-width: 900px) {
+  #main .nrt > .ar.nr, #main .nrt > .nr-head { grid-template-columns: 78px minmax(0, 1fr) 56px 118px 100px minmax(150px, 210px) 110px !important; }
+  #main .nrt > .ar.nr.k-s > .nr-cast { display: contents; }
+  #main .nrt > .ar.nr.k-s > .nr-cast > .lv { grid-column: 1; align-self: center; }
+  #main .nrt > .ar.nr.k-s > .nr-cast > .nr-time, #main .nrt > .ar.nr.k-s > .nr-cast > .eco { grid-column: 3; grid-row: 1; align-self: center; }
+  #main .nrt > .ar.nr > .c-range { grid-column: 4 !important; }
+  #main .nrt > .ar.nr > .c-hit { grid-column: 5 !important; }
+  #main .nrt > .ar.nr > .c-eff { grid-column: 6 !important; }
+  #main .nrt > .ar.nr > .c-btn { grid-column: 7 !important; }
+  #main .nrt > .nr-head > .h-t { display: block; grid-column: 3; text-align: center; }
+  #main .nrt > .nr-head > .h-r { grid-column: 4 !important; } #main .nrt > .nr-head > .h-h { grid-column: 5 !important; } #main .nrt > .nr-head > .h-e { grid-column: 6 !important; }
+}
+@container sp (min-width: 900px) {
+  #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 78px minmax(0, 1fr) 56px 118px 100px minmax(150px, 230px); }
+  #main .nrs .spr > summary > .nr-cast { display: contents; }
+  #main .nrs .spr > summary > .nr-cast > .lv { grid-column: 1; grid-row: 1; align-self: center; }
+  #main .nrs .spr > summary > .nr-cast > .eco, #main .nrs .spr > summary > .nr-cast > .nr-time { grid-column: 3; grid-row: 1; align-self: center; }
+  #main .nrs .spr > summary > .rng { grid-column: 4; } #main .nrs .spr > summary > .hdc { grid-column: 5; } #main .nrs .spr > summary > .eff { grid-column: 6; }
+  #main .nrs .spr-head.nr-head > .h-t { display: block; grid-column: 3; text-align: center; }
+  #main .nrs .spr-head.nr-head > .h-r { grid-column: 4; } #main .nrs .spr-head.nr-head > .h-h { grid-column: 5; } #main .nrs .spr-head.nr-head > .h-e { grid-column: 6; }
+  #main .nrs.hide-eco .spr-head .h-t { visibility: hidden; }
 }

@@ -2933,7 +2933,7 @@ function effNice(r, k) {
 }
 const NR_ICON = { weapon: 'fa:khanda', ranged: 'fa:crosshairs', spell: 'fa:wand-magic-sparkles', item: 'fa:gem', feature: 'fa:bookmark', other: 'fa:bookmark' };
 /** Column headings for a run of rows of one kind (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect). */
-const nrHead = (kind, hide = new Set()) => { const w = kind === 'weapon'; return `<div class="nr-head k-${w ? 'w' : kind === 'spell' ? 's' : 'o'}" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span>${hide.has('range') ? '' : '<span class="h-r">Range</span>'}${hide.has('hit') ? '' : `<span class="h-h">${w ? 'Hit' : 'Hit/DC'}</span>`}${hide.has('eff') ? '' : `<span class="h-e">${w ? 'Damage' : 'Effect'}</span>`}<span class="h-b"></span></div>`; };
+const nrHead = (kind, hide = new Set()) => { const w = kind === 'weapon'; return `<div class="nr-head k-${w ? 'w' : kind === 'spell' ? 's' : 'o'}" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span>${kind === 'spell' ? '<span class="h-t">Time</span>' : ''}${hide.has('range') ? '' : '<span class="h-r">Range</span>'}${hide.has('hit') ? '' : `<span class="h-h">${w ? 'Hit' : 'Hit/DC'}</span>`}${hide.has('eff') ? '' : `<span class="h-e">${w ? 'Damage' : 'Effect'}</span>`}<span class="h-b"></span></div>`; };
 function actionRowNew(r, hide = new Set()) {
   const k = esc(r.key), kind = kindOf(r);
   const a = r.kind === 'weapon' && r.attackKey ? D.attacks.find((x) => x.key === r.attackKey) : null;
@@ -2943,7 +2943,7 @@ function actionRowNew(r, hide = new Set()) {
   const icon = `<span class="nr-ic">${r.mastery ? `<i class="nr-mast" title="Weapon Mastery: ${esc(r.mastery)}">${ico('fa:star')}</i>` : ''}${ico(a?.ranged ? NR_ICON.ranged : NR_ICON[kind] || NR_ICON.other)}</span>`;
   let cast = '';
   if (r.kind === 'spell' && r.spellIndex != null) {
-    const out = (r.uses?.used && !r.slotsLeft) || false;
+    const out = (r.uses?.used && !(s && castsWithSlots(state.char, D, s))) || false;
     const lab = r.tag === 'Cantrip' ? 'At Will' : r.uses ? (r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'No slot' ? 'At Will' : r.uses.label === 'Ritual' ? 'Ritual' : '1×') : esc(r.tag);
     const ct = s?.entry?.fields?.['Casting Time'] || '';
     cast = `<span class="nr-cast"><button class="lv a-cast${r.uses ? ' one' : ''}${r.tag === 'Cantrip' ? ' cantrip' : ''}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? ' disabled' : ''}>${lab}</button>${ct ? `<span class="nr-time" title="${esc(ct)}">${esc(timeBox(ct))}</span>` : ''}</span>`;
@@ -3423,9 +3423,11 @@ function spellsHtml() {
   const row = (s) => {
     const e = s.entry || {}, f = e.fields || {}, cast = castFor(s.cls || s.from);
     const slots = castsWithSlots(c, D, s);
-    const use = s.single || (!slots && s.free) ? (s.single || s.free) : null;
-    const badge = s.level === 0 ? ORD[0] : use ? (s.single ? '1×' : 'Free') : ORD[s.level];
-    const out = use && use.used;
+    // The same label as on Actions: a free or single use always shows as that, even when slots could cast it too.
+    const atWill = s.grant === 'atWill' && s.level > 0, ritOnly = s.grant === 'ritual';
+    const use = s.free || (!s.free && !atWill && !ritOnly && s.single) || null;
+    const badge = s.level === 0 ? ORD[0] : s.free ? 'Free' : atWill ? 'At Will' : ritOnly ? 'Ritual' : s.single ? '1×' : ORD[s.level];
+    const out = !!(use && use.used && !slots);
     const hit = A.spellHit(e, cast, formulaVars());
     const hitHtml = !hit ? '<span class="muted nil">—</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box sv${dcCls(hit.dc)}" title="${esc(hit.save)} save${hit.dc != null ? `, DC ${hit.dc}` : ''}"><small>${esc(hit.save)}</small>${hit.dc != null ? ` <span class="num hdc-dc">${hit.dc}</span>` : ''}</span>` : '<span class="muted nil">—</span>';
     const eco = A.economyOf('', f['Casting Time']);
@@ -3443,7 +3445,7 @@ function spellsHtml() {
     const fieldList = ['Casting Time', 'Range', 'Components', 'Duration', 'School'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
     const fromItem = !slots && s.level > 0;
     return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}" data-name="${esc(fold(s.name))}"><summary>
-      <span class="nr-cast"><button class="lv${use ? ' one' : ''}${s.level === 0 ? ' cantrip' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button><span class="eco">${f['Casting Time'] ? `<span class="box sm nr-time" title="${esc(f['Casting Time'])}">${esc(timeBox(f['Casting Time']))}</span>` : ''}</span></span>
+      <span class="nr-cast"><button class="lv${use || atWill || ritOnly ? ' one' : ''}${s.level === 0 ? ' cantrip' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button><span class="eco">${f['Casting Time'] ? `<span class="box sm nr-time" title="${esc(f['Casting Time'])}">${esc(timeBox(f['Casting Time']))}</span>` : ''}</span></span>
       <span class="nm"><span class="nr-t"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || '') ? ' (2024 rules: when you gain a level)' : ''}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">⇄</button>` : ''}</span><span class="src nr-m">${[esc(f.School || ''), fromItem ? spellSrcHtml(s) || `<b class="itm-pill">${esc(s.from || 'Item')}</b>` : spellSrcHtml(s)].filter(Boolean).join('<i class="nr-dot">·</i>')}</span></span>
       <span class="rng">${range ? rangeNice(f.Range) : '—'}${areaNice(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
@@ -3452,7 +3454,7 @@ function spellsHtml() {
       <div class="row"><button class="primary" data-act="cast" data-i="${s.index}" ${out ? 'disabled' : ''}>Cast</button>${s.always ? '<span class="muted small">Always prepared</span>' : s.level > 0 ? `<button data-act="prep" data-i="${s.index}">${s.prepared ? 'Unprepare' : 'Prepare'}</button>` : ''}<button class="danger" data-act="spRemove" data-i="${s.index}">Remove</button></div></div></details>`;
   };
   // Drag a heading's right edge to size its column (double-click: back to normal); ⊞ Cols shows or hides them.
-  const head = `<div class="spr-head nr-head k-s" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span><span class="h-r rng">Range</span><span class="h-h hdc">Hit/DC</span><span class="h-e eff">Effect</span></div>`;
+  const head = `<div class="spr-head nr-head k-s" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span><span class="h-t eco">Time</span><span class="h-r rng">Range</span><span class="h-h hdc">Hit/DC</span><span class="h-e eff">Effect</span></div>`;
   // A spell on the class list that isn't on the sheet: + to take it, or ⇄ to swap it in when the class is full.
   const availRow = (a) => {
     const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = A.spellHit(e, cast, formulaVars()), eco = A.economyOf('', f['Casting Time']);

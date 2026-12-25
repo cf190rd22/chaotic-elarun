@@ -242,6 +242,8 @@ async function apply(result, { snapshot } = {}) {
   else if (before) { try { logChanges(before, usesSnapshot(state.char, D)); } catch { /* the log never stops play */ } }
   for (const e of events) {
     if (e.type === 'cast') addLog('use', `Cast ${e.spell}${e.level ? ` at level ${e.level}` : ''}${e.ritual ? ' as a ritual' : ''}`);
+    // In a battle, a cast (not a ritual, which takes 10 minutes) uses its part of the turn.
+    if (e.type === 'cast' && !e.ritual && inBattle()) { const g = (state.actRows || []).find((x) => x.kind === 'spell' && x.name === e.spell)?.group; if (ECO_K.includes(g)) await markEco(g); }
     else if (e.type === 'hitDie') addLog('hp', `Spent a d${e.die} hit die: rolled ${e.roll}`);
   }
   const lg = $('#rollLog'); if (lg && (before || events.length)) lg.innerHTML = rollLogHtml();
@@ -735,7 +737,9 @@ const DT_SHORT = { acid: 'Ac', bludgeoning: 'B', cold: 'C', fire: 'F', force: 'F
 const dtShort = (type) => { const k = String(type || '').toLowerCase().trim(); const own = lsGet('dtAbbr', {})[k]; return own != null && own !== '' ? own : DT_SHORT[k] || cap1(String(type || '')); };
 const DT_WORDS = new RegExp(`\\b(${Object.keys(DT_SHORT).join('|')})\\b`, 'gi');
 /** The damage type's words in a damage box: the full name and the short form, both there; CSS shows the one the page is set to. */
-const dtName = (type, note = '') => { const full = (type === 'heal' ? 'heal' : String(type || '')) + (note ? ' · ' + note : ''); const short = dtShort(type) + (note ? ' · ' + String(note).replace(DT_WORDS, (w) => dtShort(w)) : ''); return `<span class="dt-n"><span class="dt-f">${esc(full)}</span><span class="dt-a">${esc(short)}</span></span>`; };
+const dtName = (type, note = '') => { const full = (type === 'heal' ? 'heal' : String(type || '')) + (note ? ' · ' + note : ''); const short = dtShort(type) + (note ? ' · ' + String(note).replace(DT_WORDS, (w) => dtShort(w)) : ''); // Each "· or Force" part kept whole, so a narrow box breaks between types, never inside one (no "Ps" left alone).
+  const parts = (t) => t.split(' · ').map((x, i) => `<span class="dt-p">${i ? '· ' : ''}${esc(x)}</span>`).join(' ');
+  return `<span class="dt-n"><span class="dt-f">${parts(full)}</span><span class="dt-a">${parts(short)}</span></span>`; };
 const dtIco = (type) => { const t = String(type || '').toLowerCase().split(/[\s(]/)[0], svg = DMG_SVG[t]; const k = !svg && t === 'heal' ? DMG_ICONS.heal : null; return svg || k ? `<span class="dt-i" title="${esc(cap1(String(type)))}">${svg || ico(k)}</span>` : ''; };
 function effectsHtml(r) {
   const k = esc(r.key);
@@ -763,7 +767,6 @@ function ovHtml(x) {
   return `<div class="ov-lab">${esc(x.label)}</div>
     <div class="ov-name"><span>${esc(x.name)}</span>${x.icons || ''}</div>
     ${x.meta || x.metaSrc ? `<div class="ov-meta">${esc(x.meta || '')}${x.meta && x.metaSrc ? '<span class="sep"> · </span>' : ''}${x.metaSrc ? `<span class="ov-book" title="Tag: ${esc(shortSource(x.metaSrc))}">${esc(x.metaSrc)}</span>` : ''}</div>` : ''}
-    ${x.pins ? `<div class="ov-btns ov-pins">${x.pins}</div>` : ''}
     ${x.cards || ''}
     ${x.top ? `<div class="ov-chips">${x.top}</div>` : ''}
     ${x.chips ? `<div class="ov-chips">${x.chips}</div>` : ''}
@@ -771,11 +774,18 @@ function ovHtml(x) {
     ${x.tag ? `<div class="ov-tagline"><span class="ov-tag">${esc(x.tag)}</span>${x.src ? `<span class="ov-src">${esc(x.src)}</span>` : ''}<span class="grow"></span>${x.desc && x.descFold ? '<button type="button" class="ov-fold" data-act="ovFoldDesc" aria-label="Fold the description">⊟</button>' : ''}</div>` : ''}
     ${x.notesKey ? notesBox(x.notesKey) : ''}
     ${desc}${x.extra || ''}
+    ${x.pins ? `<div class="ov-btns ov-pins">${x.pins}</div>` : ''}
     ${(x.notesKey && !/^lib:/.test(x.notesKey)) || x.buttons ? `<div class="ov-foot">${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ''}${x.buttons ? `<div class="ov-btns">${x.buttons}</div>` : ''}</div>` : ''}`;
 }
 /* ----- the battle dock: opens when you roll Initiative, closes at End battle. This turn's Action, Bonus Action,
    Reaction and Movement (tap when used), the start and end of turn reminders, and end-of-turn saves against conditions. */
 const inBattle = () => !!CL()?.play?.battle;
+/** The turn's Action, Bonus Action and Reaction: using something of that kind in a battle marks it off in the battle box. */
+const ECO_K = ['action', 'bonus', 'reaction'], ECO_NAME = { action: 'Action', bonus: 'Bonus Action', reaction: 'Reaction' };
+const ecoUseBtn = (k) => { const used = inBattle() && !!CL()?.play?.turn?.[k];
+  return `<button class="sm" data-act="ecoUse" data-k="${k}" aria-pressed="${used}" title="${used ? `${ECO_NAME[k]} used this turn: tap to undo` : `Mark your ${ECO_NAME[k]} as used this turn (battle box)`}">${used ? '✓ Used' : 'Use'}</button>`; };
+/** After using or casting something in a battle: its part of the turn marked as used (nothing outside a battle). */
+const markEco = (k) => (inBattle() && ECO_K.includes(k) && !CL().play?.turn?.[k] ? setTurn({ [k]: true }) : null);
 const DOCK_TICKS = [['action', 'A', 'Action'], ['bonus', 'BA', 'Bonus Action'], ['reaction', 'R', 'Reaction'], ['move', 'Move', 'Movement']];
 /** Opportunity attacks this round: one you made (it uses your Reaction) and ones made against you (they don't
  *  cost you anything, but things like being pushed, Sentinel or a weapon can care). Both clear when your turn comes round.
@@ -845,7 +855,7 @@ function battleDockHtml({ full = false } = {}) {
     : `<button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Open its description">${esc(r.name)}</button>`;
   // A mode reads "Switch on" while it's off and a lit "✓ On" while it's on, so you can tell which it is.
   const modeBtn = (r) => `<button type="button" class="dk-tru dk-sw${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${r.modeOn ? 'In use: tap to stop' : 'Tap to use it (it stays on until it ends)'}">${r.modeOn ? '✓ In use' : 'Use'}</button>`;
-  const pinCtl = (r) => [r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="${spendOf(r)}" ${r.tracker.left >= spendOf(r) ? '' : 'disabled'}>Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '', r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '', r.mode ? modeBtn(r) : ''].join('');
+  const pinCtl = (r) => [r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="${spendOf(r)}"${ECO_K.includes(r.group) ? ` data-eco="${r.group}"` : ''} ${r.tracker.left >= spendOf(r) ? '' : 'disabled'}>Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '', r.kind === 'spell' ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '', r.mode ? modeBtn(r) : ''].join('');
   // Its roll and its damage or effect, as on Actions, so it's ready to use from here.
   const pinRolls = (r) => !r.key || r.item || r.feat ? '' : `${r.hit?.attack != null ? `<button type="button" class="sm yt-hit" data-act="aHit" data-key="${esc(r.key)}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit?.save ? `<span class="small muted">DC ${r.hit.dc ?? '?'} ${esc(r.hit.save)}</span>` : ''}${(r.effects || []).some((e) => e.dice) ? `<span class="yt-eff">${effectsHtml(r)}</span>` : ''}`;
   const pinHtml = (r) => { const k = r.pinKey, rolls = pinRolls(r); return `<div class="dk-pin"><div class="dk-pin-h">${pinName(r, k)}${pinCtl(r)}<button type="button" class="dk-note-b" data-act="battleNote" data-key="${esc(k)}" title="${notes[k] ? 'Change the note' : 'Add a note'}" aria-label="Note for ${esc(r.name)}">${ico('fa:pen')}</button></div>${rolls ? `<div class="dk-pin-r">${rolls}</div>` : ''}${notes[k] ? `<div class="dk-note">${esc(notes[k])}</div>` : ''}</div>`; };
@@ -2718,7 +2728,7 @@ function actionsHtml() {
   const nr = !cards && !lsGet('actScroll', false);
   const one = (r) => cards ? actionCardHtml(r) : nr ? actionRowNew(r, hide) : actionRowHtml(r, hide);
   // A heading the first time each kind shows in a group (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect), not over every change.
-  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
+  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode || (!r.tracker && (r.group === 'bonus' || r.group === 'reaction'))); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
   const body = (list) => {
     const subs0 = KIND_SUBS.filter(([k]) => list.some((r) => kindOf(r) === k));
     const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
@@ -2987,7 +2997,9 @@ function actionRowNew(r, hide = new Set()) {
   const rng = r.kind === 'spell' ? rangeNice(r.range) : r.range ? rangeNice(r.range, !a?.ranged && r.kind === 'weapon') : '';
   const nums = !!(hit || eff);
   const btns = [
-    tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
+    tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}"${ECO_K.includes(r.group) ? ` data-eco="${r.group}"` : ''} ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}${ECO_K.includes(r.group) ? ` (in a battle, marks your ${ECO_NAME[r.group]} as used)` : ''}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
+    // A Bonus Action or Reaction with nothing else to press (Bonus Unarmed Strike, Slow Fall): Use marks it off in the battle box.
+    !tr && !r.mode && !cast && (r.group === 'bonus' || r.group === 'reaction') ? ecoUseBtn(r.group) : '',
     r.mode ? `<button class="sm mode-btn nr-mode" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="${r.modeOn ? 'Mode on: tap to switch off' : 'Switch this mode on'}">${ico('fa:bolt')}<span>Mode</span></button>` : '',
   ].join('');
   const cell = { range: `<span class="c-range${rng || r.area ? '' : ' empty'}">${rng}${areaNice(r.area)}</span>`, hit: `<span class="c-hit${hit ? '' : ' empty'}">${hit || '<span class="nil">—</span>'}</span>`, eff: `<span class="c-eff${eff ? '' : ' empty'}">${eff || '<span class="nil">—</span>'}</span>` };
@@ -4097,7 +4109,10 @@ async function onClick(ev) {
     case 'ds': { const ds = CL().play?.deathSaves || { pass: 0, fail: 0 }; const i = +el.dataset.i, cur = +ds[el.dataset.kind] || 0, v = i < cur ? i : i + 1; return apply(el.dataset.kind === 'pass' ? P.setDeathSaves(CL(), v, ds.fail) : P.setDeathSaves(CL(), ds.pass, v)); }
     case 'slot': { const lvl = el.dataset.level, i = +el.dataset.i, left = P.slotsLeft(CL(), D); const used = lvl === 'pact' ? left.pact.count - left.pact.left : D.slots[lvl - 1] - left.regular[lvl - 1]; const gone = el.getAttribute('aria-pressed') === 'true'; return apply(P.setSlotsUsed(CL(), LB(), lvl === 'pact' ? 'pact' : +lvl, Math.max(0, used + (gone ? -1 : 1)))); }
     case 'tpip': { const t = D.trackers.find((x) => x.key === el.dataset.key); const gone = el.getAttribute('aria-pressed') === 'true'; return apply(P.useTracker(CL(), LB(), t.key, gone ? -1 : 1)); }
-    case 'tUse': return apply(P.useTracker(CL(), LB(), el.dataset.key, +el.dataset.d));
+    case 'tUse': { const eco = el.dataset.eco; await apply(P.useTracker(CL(), LB(), el.dataset.key, +el.dataset.d)); return eco ? markEco(eco) : undefined; }
+    case 'ecoUse': { const k = el.dataset.k;
+      if (!inBattle()) return toast(`No battle on, so there's no turn to mark. Start one with ⚔ to track your ${ECO_NAME[k]}.`, '', 4000);
+      return setTurn({ [k]: !CL().play?.turn?.[k] }); }
     case 'tkCtl': state.tkCtl = state.tkCtl === el.dataset.key ? null : el.dataset.key; return render();
     case 'tkMove': return apply(T.moveTracker(CL(), el.dataset.key, +el.dataset.d));
     case 'tkDel': return trackerDelete(el.dataset.key);

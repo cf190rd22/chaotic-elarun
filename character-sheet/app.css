@@ -3148,7 +3148,7 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 
 /* v134: Star, Quick ref and Battle box straight under the name in the side panel, so they're seen without scrolling.
    Quick ref is red, as its section on Actions is; so is its pin on a row. */
-.ov-btns.ov-pins { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; padding-top: 0; border-top: 0; }
+.ov-btns.ov-pins { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ov-btn.ov-qr { color: var(--danger); border-color: rgba(240,112,112,.55); }
 .ov-btn.ov-qr.on { background: rgba(240,112,112,.14); border-color: var(--danger); }
 #main .nr .nr-mk.q { color: var(--danger); }
@@ -3161,3 +3161,9 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 #main .nrt > .ar.nr:not(.eo) > .c-range, #main .nrt > .ar.nr:not(.eo) > .c-hit, #main .nrt > .ar.nr:not(.eo) > .c-eff,
 #main .nrs .spr > summary > .rng, #main .nrs .spr > summary > .hdc, #main .nrs .spr > summary > .eff { align-self: start; }
 #main .nr .c-range, #main .nrs .spr .rng { min-height: 38px; justify-content: center; }
+
+/* v135: damage types break between types only; a Use or Mode button on a row's second line lines up at the top with the boxes beside it. */
+.dt-p { white-space: nowrap; }
+@container act (max-width: 899px) { #main .nrt > .ar.nr:not(.eo) > .nr-cast { align-self: start; } }
+/* A Bonus Action or Reaction marked used this turn: its Use reads "✓ Used", muted, until the next turn. */
+#main .nr-cast .lv.nr-useb[aria-pressed="true"] { color: var(--muted); border-color: var(--border); border-style: dashed; }

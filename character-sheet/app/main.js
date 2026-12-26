@@ -2108,6 +2108,8 @@ function setTabPlace(dev, k, v) {
   if (v === 'bar') delete d[k]; else d[k] = v;
   lsSet('tabPlace', { ...all, [dev]: d });
 }
+/** The More button always reads "More" (it used to take the open page's name, which looked like that page was still on
+    the bar and More had gone); it's highlighted while the open page is one of those in it. */
 /** More: every page as a button (those put in More first), and ✎ Choose to set what's on the bar, here and now. */
 /** The bottom buttons' look: what each shows (icon and name, icon only, name only) and their size. 'icons' was the old "Icons only" size. */
 const tabShow = () => lsGet('tabShow', null) || (lsGet('tabSize', 'normal') === 'icons' ? 'icon' : 'both');
@@ -2199,7 +2201,7 @@ function renderTabs() {
   const onBar = (k) => tabPlace(k) === 'bar';
   const inMore = [...TABS.map(([k]) => k), 'party'].filter((k) => tabPlace(k) === 'more' && !(k === 'spells' && noSpells) && true);
   const moreCur = inMore.includes(state.tab) ? TABS.find(([k]) => k === state.tab) : null;
-  const moreBtn = inMore.length ? `<button type="button" class="tab-more" data-act="tabMore" aria-selected="${!!moreCur}" aria-label="More: ${inMore.length} more"><span class="ti" aria-hidden="true">${moreCur ? ico(tabIcon(moreCur[0])) : ico('fa:ellipsis')}</span><span class="tl">${moreCur ? moreCur[1] : 'More'}</span><span class="tl-s" aria-hidden="true">${moreCur ? moreCur[1] : 'More'}</span></button>` : '';
+  const moreBtn = inMore.length ? `<button type="button" class="tab-more" data-act="tabMore" aria-selected="${!!moreCur}" aria-label="More: ${inMore.length} more${moreCur ? `, now on ${moreCur[1]}` : ''}" title="${moreCur ? `More (you’re on ${moreCur[1]})` : 'More'}"><span class="ti" aria-hidden="true">${ico('fa:ellipsis')}</span><span class="tl">More</span><span class="tl-s" aria-hidden="true">More</span></button>` : '';
   $('#tabs').innerHTML = TABS.filter(([k]) => !(k === 'spells' && noSpells) && onBar(k)).map(([k, l, i]) => colBtn(k)
     ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span>${l}</button>`
     : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === 'features' && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ''}</button>`).join('')

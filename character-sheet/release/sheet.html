@@ -3554,6 +3554,8 @@ body.colbtn-stats .col-rs.l, body.colbtn-trackers .col-rs.r { display: none !imp
   .battle-dock.min .dk-ticks { gap: 6px; flex: 0 0 auto; }
   .battle-dock.min .dk-ticks .tt { flex: 0 0 auto; min-height: 46px !important; height: 46px; min-width: 56px !important; padding: 0 14px !important; font-size: 16.5px !important; font-weight: 700; border-radius: 10px; }
 }
+/* v161: Rest notes dialog (Menu → Rest notes tile, beside Party). */
+#dlg #rnShort, #dlg #rnLong { width: 100%; box-sizing: border-box; margin: 4px 0 10px; display: block; }
 
 </style>
 <script>
@@ -17956,7 +17958,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const c = state.char;
     const k = state.lib ? checkCounts(c, LB()) : { match: 0, confirm: 0, notes: 0 }, left = k.match + k.confirm + k.notes;
     const ic = c.importCheck || left ? `<div class="card ic-card"><h3>Import check</h3><p class="small">${c.importCheck?.from ? `From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ""}: ` : ""}${left ? `${[k.match && `${k.match} to match`, k.confirm && `${k.confirm} to check`, k.notes && `${k.notes} to tick off`].filter(Boolean).join(" \xB7 ")}.` : "\u2713 All sorted."} <button class="sm" data-act="importCheck">Open</button></p></div>` : "";
-    return ic + `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes are in Quick stats \u2192 Adjustments.</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || "")}</textarea></div>`;
+    return ic + `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes: Menu \u2192 Rest notes (also in Quick stats \u2192 Adjustments).</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || "")}</textarea></div>`;
   }
   function renderEmpty() {
     $("#charName").textContent = "Character Sheet";
@@ -19503,6 +19505,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const rs = remindersAt(CL(), LB(), kind);
     return rs.length ? `<div class="rem-rest"><b>\u{1F514} Reminders</b><ul>${rs.map((r) => `<li>${r.link ? `<b>${esc(r.link)}:</b> ` : ""}${esc(r.text)}</li>`).join("")}</ul></div>` : "";
   };
+  async function restNotesDialog() {
+    const rn = CL().restNotes || {};
+    const v = await ask(
+      "Rest notes",
+      `<p class="small muted">Shown in the Short Rest and Long Rest pop-ups, so you don't forget them.</p>
+    <label>${ico("fa:hourglass-half")} Short Rest <textarea id="rnShort" rows="3" placeholder="e.g. Recharge the Cittern, update the Portent dice">${esc(rn.short || "")}</textarea></label>
+    <label>${ico("fa:moon")} Long Rest <textarea id="rnLong" rows="3" placeholder="e.g. New Portent rolls, swap prepared spells">${esc(rn.long || "")}</textarea></label>`,
+      [{ label: "Cancel", value: null }, { label: "Save", value: "ok", kind: "primary" }],
+      { onOpen: (b) => b.querySelector("#rnShort")?.focus() }
+    );
+    if (v !== "ok") return;
+    const next = JSON.parse(JSON.stringify(CL()));
+    next.restNotes = { ...next.restNotes || {}, short: ($("#rnShort")?.value ?? rn.short ?? "").trim(), long: ($("#rnLong")?.value ?? rn.long ?? "").trim() };
+    await apply({ character: next, events: [] });
+    toast("Rest notes saved");
+  }
   var restNotesField = (kind) => `<details class="qs-fold"${(CL().restNotes || {})[kind] ? " open" : ""}><summary><span class="grow">${kind === "short" ? "Short" : "Long"} rest notes</span></summary><textarea data-act="notes" data-field="${kind}" rows="3" aria-label="${kind === "short" ? "Short" : "Long"} rest notes" placeholder="Reminders shown when you finish this rest">${esc((CL().restNotes || {})[kind] || "")}</textarea></details>`;
   async function shortRestDialog() {
     await Store.snapshot(CL(), "Before Short Rest");
@@ -19880,6 +19898,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         it("abilities", "fa:dumbbell", "Edit ability scores", C?.locked ? "Locked" : "", { dis: !C }),
         it("lockStats", C?.locked ? "fa:lock" : "fa:unlock", C?.locked ? "Stats locked: tap to unlock" : "Lock stats", "Abilities and skills, between levels", { dis: !C }),
         it("carry", "fa:weight-hanging", `Carrying capacity: ${lsGet("carry", false) ? "on" : "off"}`, "Show weight carried on Items"),
+        it("restNotes", "fa:moon", "Rest notes", "What to remember on a Short or Long Rest", { dis: !C }),
         it("history", "fa:clock-rotate-left", "History", "Restore an earlier version", { dis: !C }),
         it("delete", "fa:trash-can", "Delete a character\u2026", "", { dis: !state.chars.length, danger: true })
       ] },
@@ -19917,7 +19936,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       ] }
     ];
     const byM = (m) => S.flatMap((x) => x.items).find((x) => x.m === m);
-    const quick = [...["levelUp", "lockStats", "sync", "export"].map(byM).filter(Boolean), ...C ? [{ m: "partyOpen", icon: "fa:people-group", label: "Party" }] : []];
+    const quick = [...["levelUp", "lockStats", "sync", "export"].map(byM).filter(Boolean), ...C ? [{ m: "partyOpen", icon: "fa:people-group", label: "Party" }, { m: "restNotes", icon: "fa:moon", label: "Rest notes" }] : []];
     const row = (x) => `<button type="button" class="mn-it${x.danger ? " danger-t" : ""}" data-m="${x.m}" ${x.dis ? "disabled" : ""}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ""}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span></button>`;
     const lkOpen = lsGet("lookOpen", { top: true });
     const lk = (k, icon, title, sub2, body) => `<details class="lk-g" data-lk="${k}" ${lkOpen[k] ? "open" : ""}><summary><span class="lk-ic">${ico(icon)}</span><span class="lk-t"><b>${title}</b><small>${sub2}</small></span></summary><div class="lk-b">${body}</div></details>`;
@@ -20289,6 +20308,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }, 600);
     }
     if (v === "characters") return openCharacters();
+    if (v === "restNotes") return restNotesDialog();
     if (v === "dtAbbr") return dtAbbrEdit();
     if (v === "topbar") return topBarDialog();
     if (v === "layout") return layoutDialog();
@@ -24977,7 +24997,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 160;
+  var BUILD = 161;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

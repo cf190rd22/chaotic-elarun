@@ -786,6 +786,29 @@ const ecoUseBtn = (k) => { const used = inBattle() && !!CL()?.play?.turn?.[k];
   return `<button class="sm" data-act="ecoUse" data-k="${k}" aria-pressed="${used}" title="${used ? `${ECO_NAME[k]} used this turn: tap to undo` : `Mark your ${ECO_NAME[k]} as used this turn (battle box)`}">${used ? '✓ Used' : 'Use'}</button>`; };
 /** After using or casting something in a battle: its part of the turn marked as used (nothing outside a battle). */
 const markEco = (k) => (inBattle() && ECO_K.includes(k) && !CL().play?.turn?.[k] ? setTurn({ [k]: true }) : null);
+/** Extra Attack and its like change how many attacks the Attack action gives: nothing to use on their own. */
+const noEcoUse = (r) => /\bextra attacks?\b/i.test(r.name);
+/** A weapon attack in a battle (2024 rules). The Attack action gives D.attacksPerAction attacks (1; 2 with Extra Attack;
+    3 and 4 for a Fighter at 11 and 20): the first marks the Action, each one is counted. Once they're all made, a Light
+    weapon's extra attack (after attacking with a different Light weapon) takes the Bonus Action, unless the weapon making
+    it has the Nick mastery: then it's part of the Attack action instead (once per turn). A hit roll and then its damage
+    count as one attack. */
+async function markAttack(a, how = 'hit') {
+  if (!inBattle() || !a) return;
+  const t = CL().play?.turn || {};
+  if (how === 'dmg' && t.atkPend === a.key) return setTurn({ atkPend: null });   // the damage of the attack just rolled
+  const per = D.attacksPerAction || 1, n = +t.atk || 0;
+  const light = (a.properties || []).some((x) => /^light/i.test(x));
+  const pend = how === 'hit' ? a.key : null;
+  if (n < per) return setTurn({ action: true, atk: n + 1, atkPend: pend, ...(light ? { lightKey: t.lightKey || a.key } : {}) });
+  if (light && t.lightKey && t.lightKey !== a.key && !t.lightExtra) {
+    if (/^nick$/i.test(a.mastery || '')) { toast(`Nick: the Light weapon's extra attack is part of your Attack action, so your Bonus Action is still free.`, '', 4500); return setTurn({ lightExtra: 'nick', atkPend: pend }); }
+    toast(`Light: the extra attack with ${esc(a.name)} uses your Bonus Action.`, '', 4500);
+    return setTurn({ lightExtra: 'bonus', bonus: true, atkPend: pend });
+  }
+  toast(`That's all ${per} attack${per > 1 ? 's' : ''} of your Attack action this turn${light && !t.lightExtra ? ` (a Light extra attack needs a different Light weapon)` : ''}.`, 'warn', 4500);
+  return setTurn({ atkPend: pend });
+}
 const DOCK_TICKS = [['action', 'A', 'Action'], ['bonus', 'BA', 'Bonus Action'], ['reaction', 'R', 'Reaction'], ['move', 'Move', 'Movement']];
 /** Opportunity attacks this round: one you made (it uses your Reaction) and ones made against you (they don't
  *  cost you anything, but things like being pushed, Sentinel or a weapon can care). Both clear when your turn comes round.
@@ -818,7 +841,7 @@ function oaHtml(t, pinOf, pinHtml) {
 function battleDockHtml({ full = false } = {}) {
   const c = CL(), p = c.play || {}, t = p.turn || {}, min = !full && lsGet('dockMin', false);
   if (!full && lsGet('dockTiny', false)) return `<button type="button" class="dk-pop" data-act="dockTiny" aria-label="Show the battle box, round ${p.battle?.round || 1}" title="Show the battle box">⚔ <b>R${p.battle?.round || 1}</b> <span aria-hidden="true">▴</span></button>`;
-  const ticks = DOCK_TICKS.map(([k, l, full]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full}" title="${full}: tap when used this turn">${t[k] ? '✓ ' : ''}${min && k === 'move' ? 'M' : l}</button>`).join('');
+  const ticks = DOCK_TICKS.map(([k, l, full]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full}" title="${full}: tap when used this turn${k === 'action' && t.atk ? ` (${t.atk} of ${D.attacksPerAction || 1} attacks made${t.lightExtra === 'nick' ? ', and the Nick extra attack' : ''})` : ''}">${t[k] ? '✓ ' : ''}${min && k === 'move' ? 'M' : l}${k === 'action' && t.atk && (D.attacksPerAction || 1) > 1 ? ` <span class="tt-n">${t.atk}/${D.attacksPerAction}${t.lightExtra === 'nick' ? '+1' : ''}</span>` : ''}</button>`).join('');
   const start = RM.remindersAt(c, LB(), 'turn'), end = RM.remindersAt(c, LB(), 'turnEnd'), all = RM.remindersAt(c, LB(), 'always');
   const conds = (p.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)).filter((n) => !['Prone', 'Grappled'].includes(n));
   const cs = p.condSaves || {};
@@ -2728,7 +2751,7 @@ function actionsHtml() {
   const nr = !cards && !lsGet('actScroll', false);
   const one = (r) => cards ? actionCardHtml(r) : nr ? actionRowNew(r, hide) : actionRowHtml(r, hide);
   // A heading the first time each kind shows in a group (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect), not over every change.
-  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode || (!r.tracker && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')))); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
+  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode || (!r.tracker && !noEcoUse(r) && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')))); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
   const body = (list) => {
     const subs0 = KIND_SUBS.filter(([k]) => list.some((r) => kindOf(r) === k));
     const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
@@ -2999,7 +3022,7 @@ function actionRowNew(r, hide = new Set()) {
   const btns = [
     tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}"${ECO_K.includes(r.group) ? ` data-eco="${r.group}"` : ''} ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}${ECO_K.includes(r.group) ? ` (in a battle, marks your ${ECO_NAME[r.group]} as used)` : ''}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
     // A Bonus Action or Reaction with nothing else to press (Bonus Unarmed Strike, Slow Fall): Use marks it off in the battle box.
-    !tr && !r.mode && !cast && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')) ? ecoUseBtn(r.group) : '',
+    !tr && !r.mode && !cast && !noEcoUse(r) && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')) ? ecoUseBtn(r.group) : '',
     r.mode ? `<button class="sm mode-btn nr-mode" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="${r.modeOn ? 'Mode on: tap to switch off' : 'Switch this mode on'}">${ico('fa:bolt')}<span>Mode</span></button>` : '',
   ].join('');
   const cell = { range: `<span class="c-range${rng || r.area ? '' : ' empty'}">${rng}${areaNice(r.area)}</span>`, hit: `<span class="c-hit${hit ? '' : ' empty'}">${hit || '<span class="nil">—</span>'}</span>`, eff: `<span class="c-eff${eff ? '' : ' empty'}">${eff || '<span class="nil">—</span>'}</span>` };
@@ -3934,10 +3957,10 @@ async function onClick(ev) {
     case 'aWeapon': return addItemDialog({ cat: 'weapon', equip: true, title: 'Add a weapon' });
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
-    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === 'none' ? null : D.attackAd?.x || null; const t = rollTest(`${r.name}`, r.hit.attack, ad); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'alert', 4000); await markEco(r.group); } return; }
+    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === 'none' ? null : D.attackAd?.x || null; const t = rollTest(`${r.name}`, r.hit.attack, ad); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'alert', 4000); if (r.attackKey && r.group === 'action') await markAttack(D.attacks.find((x) => x.key === r.attackKey)); else await markEco(r.group); } return; }
     case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(sp?.entry || e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'spOwn': return spellOwnDialog(+el.dataset.i);
-    case 'aDmg': { const r = actRow(el.dataset.key); if (!r) return; await rollEffect(r, +el.dataset.i); return markEco(r.group); }
+    case 'aDmg': { const r = actRow(el.dataset.key); if (!r) return; await rollEffect(r, +el.dataset.i); return r.attackKey && r.group === 'action' ? markAttack(D.attacks.find((x) => x.key === r.attackKey), 'dmg') : markEco(r.group); }
     case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, spAdFor(el.dataset.cls)); return;
     case 'characters': return openCharacters();
     case 'loadLib': return loadLibrary();
@@ -3979,11 +4002,11 @@ async function onClick(ev) {
       if (el.dataset.keep === 'calc') next.acBonuses = (next.acBonuses || []).filter((b) => b.manual);
       return apply({ character: next, events: [] }, { snapshot: 'Before Armor Class check' });
     }
-    case 'atkRoll': { const a = D.attacks.find((x) => x.key === el.dataset.key); if (a) { const r = rollTest(`${a.name} attack`, a.attack, atkAdFor(a)); if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'alert', 4000); } return; }
+    case 'atkRoll': { const a = D.attacks.find((x) => x.key === el.dataset.key); if (a) { const r = rollTest(`${a.name} attack`, a.attack, atkAdFor(a)); if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'alert', 4000); const g = (state.actRows?.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((x) => x.attackKey === a.key)?.group || 'action'; await (g === 'action' ? markAttack(a) : markEco(g)); } return; }
     case 'dmgRoll': {
       const a = D.attacks.find((x) => x.key === el.dataset.key); if (!a) return;
       const crit = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name) ? true : false;
-      rollDamage(a, !!el.dataset.two, crit); return markEco((state.actRows?.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((r) => r.attackKey === a.key)?.group || 'action');
+      rollDamage(a, !!el.dataset.two, crit); { const g = (state.actRows?.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((r) => r.attackKey === a.key)?.group || 'action'; return g === 'action' ? markAttack(a, 'dmg') : markEco(g); }
     }
     case 'itAdd': return addItemDialog();
     case 'itView': state.itView = el.dataset.v; return render();
@@ -4080,7 +4103,7 @@ async function onClick(ev) {
     case 'oaPop': return oaPopup();
     case 'dkFold': { const fo = lsGet('dockFold', {}); fo[el.dataset.k] = !fo[el.dataset.k]; lsSet('dockFold', fo); return renderDock(); }
     case 'dkFoldAll': { const open = !!document.querySelector('#battleDock .dk-card:not(.folded)'); lsSet('dockFold', open ? Object.fromEntries(DOCK_SECS.map(([, k]) => [k, true])) : {}); return renderDock(); }
-    case 'turnTick': { const k = el.dataset.k; return setTurn({ [k]: !CL().play?.turn?.[k] }); }
+    case 'turnTick': { const k = el.dataset.k, on = !CL().play?.turn?.[k]; return setTurn({ [k]: on, ...(k === 'action' && !on ? { atk: 0, atkPend: null, lightKey: null, lightExtra: null } : {}) }); }
     case 'dockMin': document.body.classList.remove('dock-full'); if (lsGet('dockTiny', false)) { lsSet('dockTiny', false); return renderDock(); } lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
     case 'dockTiny': document.body.classList.remove('dock-full'); lsSet('dockTiny', !lsGet('dockTiny', false)); return renderDock();
     case 'dockFull': { const on = !document.body.classList.contains('dock-full'); document.body.classList.toggle('dock-full', on); if (on && lsGet('dockMin', false)) lsSet('dockMin', false); return renderDock(); }

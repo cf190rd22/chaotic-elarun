@@ -3411,3 +3411,6 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 /* v150: spell slot boxes the same size as tracker boxes (22px, 5px apart), everywhere they appear. */
 .pips:has(> .pip[data-act="slot"]) { gap: 5px !important; }
 .pip[data-act="slot"], .sp-slots .pip, .qs-slot .pip.sq { width: 22px !important; height: 22px !important; min-width: 22px !important; min-height: 22px !important; border-radius: 5px !important; flex: none; }
+/* v151: a clear gap before each spell level (Cantrips, Level 1…), so the levels read as separate sections. */
+.sp-group + .sp-group, #main .nrs .sp-group + .sp-group { margin-top: 30px !important; }
+.sp-group > summary { padding-top: 8px !important; padding-bottom: 8px !important; }

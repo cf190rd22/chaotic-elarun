@@ -55,6 +55,9 @@ const dateTime = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'nu
 const subKey = (n) => fold(String(n || '')).replace(/^[a-z' ]*?\bof\s+(?:the\s+)?/, '');
 const bySub = (a, b) => subKey(a.name).localeCompare(subKey(b.name)) || a.name.localeCompare(b.name);
 const condName = (x) => (typeof x === 'string' ? x : x?.name || '');
+/** A name with icons after it (Concentration, Ritual, star, pin): the last word and its icons never part, so an icon
+    doesn't drop to a line of its own ("Tasha's Hideous Laughter ◈"). */
+const glueName = (name, icons) => { const n = String(name || ''), i = n.lastIndexOf(' '); return icons ? `${esc(n.slice(0, i + 1))}<span class="nw">${esc(n.slice(i + 1))}${icons}</span>` : esc(n); };
 const paras = (t) => String(/<\/?(?:div|p|br|span|b|i|em|strong|ul|ol|li|h\d)\b[^>]*>|&nbsp;|&amp;/i.test(String(t || '')) ? htmlToText(t) : t || '').split(/\n+/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join('');
 
 /** A book's short label (PHB, DMG…) as the DM database shows it, with the full name on hover. */
@@ -606,7 +609,7 @@ function renderNow() {
   document.body.classList.toggle('ov-plain', ovPlain());
   // The top search box: the sheet's own flat magnifier (the 🔍 emoji sits high on iPhones).
   { const g = document.querySelector('.top-search > span[aria-hidden]'); if (g && !g.querySelector('svg')) { g.innerHTML = ico('fa:magnifying-glass'); g.classList.add('ts-ico'); } }
-  applyDockColours(); applyIconColours(); applyAreaSizes(); document.body.classList.toggle('vt-inline', !!lsGet('vtInline', false)); applyVtFlow();
+  applyDockColours(); applyBoxColours(); applyIconColours(); applyAreaSizes(); document.body.classList.toggle('vt-inline', !!lsGet('vtInline', false)); applyVtFlow();
   applyTabLook(); document.body.dataset.tab = state.tab || ''; if (!document.getElementById('pageSpStyle')) applyPageSpacing();
   document.body.classList.toggle('no-tap-roll', !tapRoll());
   // Once per character per visit: add trackers its features should have (new class features, older characters).
@@ -1126,6 +1129,11 @@ function applyIconColours() {
   let st = document.getElementById('iconColourCss'); if (!st) { st = document.createElement('style'); st.id = 'iconColourCss'; document.head.appendChild(st); }
   st.textContent = css;   // one icon's own colour (svg.ico[data-i]) wins over every icon (svg.ico)
 }
+/** Box colours (Menu → Layout): a spell slot or tracker box you still have is filled in this colour. Unset: slots in
+    each level's colour, trackers in the accent colour. */
+const BOX_COLS = [['slot', 'Spell slots', 'each level’s own colour'], ['trk', 'Tracker boxes', 'the accent colour']];
+function applyBoxColours() { const m = lsGet('boxColours', {}); for (const [k] of BOX_COLS) { if (m[k]) document.documentElement.style.setProperty(`--box-${k}`, m[k]); else document.documentElement.style.removeProperty(`--box-${k}`); } }
+const boxColourRows = () => BOX_COLS.map(([k, l, d]) => { const v = lsGet('boxColours', {})[k]; return `<label class="dc-it"><input type="color" data-boxcol="${k}" value="${v || (k === 'slot' ? '#5b8ef0' : '#5b8ef0')}" aria-label="${l} colour"><span>${l}${v ? '' : ` <small class="muted">(${d})</small>`}</span><button type="button" class="sm ghost" data-boxcolreset="${k}" ${v ? '' : 'hidden'} title="Back to ${esc(d.toLowerCase())}">Reset</button></label>`; }).join('');
 function applyDockColours() { const mine = lsGet('dockColours', {}); for (const [k, , d] of DOCK_COLS) document.documentElement.style.setProperty(`--dc-${k}`, mine[k] || d); }
 const DOCK_SECS = [['dk-surge', 'surge'], ['dk-hm', 'hm'], ['dk-remblk', 'rem'], ['dk-pins', 'pins'], ['dk-oa', 'oa'], ['dk-modes', 'modes'], ['dk-mst', 'mst'], ['dk-sbs', 'sbs']];
 /** The small bar's OA: the opportunity attack part in a pop-up (using one, and what you can do when one is made at you). */
@@ -2749,7 +2757,7 @@ function trackersHtml() {
   const left = P.slotsLeft(c, D);
   const slotRows = D.slots.map((n, i) => {
     const used = n - left.regular[i];
-    return `<div class="track"><span><span class="name">Level ${i + 1}</span> <span class="sub">${left.regular[i]} of ${n} left</span></span><span class="pips">${Array.from({ length: n }, (_, k) => `<button class="pip" data-act="slot" data-level="${i + 1}" data-i="${k}" aria-pressed="${k >= n - used}" aria-label="Level ${i + 1} slot ${k + 1}"></button>`).join('')}</span></div>`;
+    return `<div class="track"><span><span class="name">Level ${i + 1}</span> <span class="sub">${left.regular[i]} of ${n} left</span></span><span class="pips" style="--lc:${LEVEL_COLOURS[i + 1] || '#8a8aaa'}">${Array.from({ length: n }, (_, k) => `<button class="pip" data-act="slot" data-level="${i + 1}" data-i="${k}" aria-pressed="${k >= n - used}" aria-label="Level ${i + 1} slot ${k + 1}"></button>`).join('')}</span></div>`;
   }).join('');
   const pactRow = left.pact ? `<div class="track"><span><span class="name">Pact Magic</span> <span class="sub">level ${left.pact.level} · ${left.pact.left} of ${left.pact.count} left · back on a Short Rest</span></span><span class="pips">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k >= left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
   const slotsCard = slotRows || pactRow ? `<div class="card"><h3>Spell slots</h3>${slotRows}${pactRow}</div>` : '';
@@ -3207,7 +3215,8 @@ function actionRowNew(r, hide = new Set()) {
   const uses = !tr ? '' : sharedTk(r)
     ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · U: ${spendOf(r)}`}</span>`
     : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
-  const marks = [r.starred ? `<span class="nr-mk s" title="Starred">★</span>` : '', r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico('fa:thumbtack')}</span>` : '', r.conc ? concTag() : '', r.ritual ? ritTag() : '', masteryBadge(r.mastery),
+  const nameIcons = [r.starred ? `<span class="nr-mk s" title="Starred">★</span>` : '', r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico('fa:thumbtack')}</span>` : '', r.conc ? concTag() : '', r.ritual ? ritTag() : ''].join('');
+  const marks = [ masteryBadge(r.mastery),
     r.uses && r.uses.label !== 'No slot' ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'Ritual' ? 'Ritual only' : r.uses.max ? 'Uses' : '1×'}${r.uses.max ? ` ${r.uses.left}/${r.uses.max}` : r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
   // The details line: what it is, and where it comes from.
   const meta = r.kind === 'weapon' ? (a ? [a.ranged ? 'Ranged weapon' : 'Melee weapon', ...(a.properties || []).filter((p) => !/^(Ammunition|Thrown)/i.test(p)).slice(0, 3).map(esc)] : ['Melee attack'])
@@ -3215,7 +3224,7 @@ function actionRowNew(r, hide = new Set()) {
     : r.kind === 'item' ? [esc(itemKindText(r.itemId))]
     : [esc(r.from || r.part || '')];
   // A uses or charges pill starts the details line (as an item spell's charges do), so every row reads name, then details.
-  const nameLine = `<span class="nr-t"><span class="nm${rar ? ' ' + rar : ''}">${esc(r.name)}</span>${marks}</span>${metaLine(uses ? [uses.replace('class="tag ', 'class="tag nr-use '), ...meta] : meta)}`;
+  const nameLine = `<span class="nr-t"><span class="nm${rar ? ' ' + rar : ''}">${glueName(r.name, nameIcons)}</span>${marks}</span>${metaLine(uses ? [uses.replace('class="tag ', 'class="tag nr-use '), ...meta] : meta)}`;
   const hit = hitNice(r, k), eff = effNice(r, k);
   const rng = r.kind === 'spell' ? rangeNice(r.range) : r.range ? rangeNice(r.range, !a?.ranged && r.kind === 'weapon') : '';
   const nums = !!(hit || eff);
@@ -3681,7 +3690,7 @@ function spellsHtml() {
     const n = D.slots[lvl - 1] || 0;
     if (!n) return '';
     const used = n - left.regular[lvl - 1];
-    return `<span class="pips sp-slots">${Array.from({ length: n }, (_, k) => `<button class="pip sq" data-act="slot" data-level="${lvl}" data-i="${k}" aria-pressed="${k >= n - used}" aria-label="Level ${lvl} slot ${k + 1}"></button>`).join('')}</span>`;
+    return `<span class="pips sp-slots" style="--lc:${LEVEL_COLOURS[lvl] || '#8a8aaa'}">${Array.from({ length: n }, (_, k) => `<button class="pip sq" data-act="slot" data-level="${lvl}" data-i="${k}" aria-pressed="${k >= n - used}" aria-label="Level ${lvl} slot ${k + 1}"></button>`).join('')}</span>`;
   };
   // One class: "Bard" under every Bard spell says nothing; other sources (species, feats, items) still show.
   const soleClass = D.classes.length === 1 ? D.classes[0].cls : null;
@@ -3696,8 +3705,8 @@ function spellsHtml() {
     const hit = A.spellHit(e, cast, formulaVars());
     const hitHtml = !hit ? '<span class="muted nil">—</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box sv${dcCls(hit.dc)}" title="${esc(hit.save)} save${hit.dc != null ? `, DC ${hit.dc}` : ''}"><small>${esc(hit.save)}</small>${hit.dc != null ? ` <span class="num hdc-dc">${hit.dc}</span>` : ''}</span>` : '<span class="muted nil">—</span>';
     const eco = A.economyOf('', f['Casting Time']);
+    const lead = (s.concentration ? concTag() : '') + (s.ritual ? ritTag() : '');
     const tags = [
-      s.concentration ? concTag() : '', s.ritual ? ritTag() : '',
       s.free ? `<span class="tag free${s.free.used ? ' used' : ''}" title="Free cast, ${perRest(s.free).toLowerCase()}, then spell slots">Free${usesN(s.free) || (s.free.used ? ' · Used' : '')}</span>` : '',
       s.single ? `<span class="tag free${s.single.used ? ' used' : ''}" title="${perRest(s.single)}, uses no spell slot">${usesN(s.single) ? 'Uses' + usesN(s.single) : '1×' + (s.single.used ? ' · Used' : '')}</span>` : '',
       s.cost ? (() => { const tr = P.costTracker(D, s.cost); return `<span class="tag pts${tr && tr.left < s.cost.n ? ' used' : ''}" title="Casting it spends ${s.cost.n} ${esc(s.cost.label)}${tr ? ` (${tr.left}/${tr.max} left)` : ': no tracker for it yet'}, not a spell slot">${s.cost.n} ${esc(tr ? tkName(tr) : s.cost.label)}</span>`; })() : '',
@@ -3711,7 +3720,7 @@ function spellsHtml() {
     const fromItem = !slots && s.level > 0;
     return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}" data-name="${esc(fold(s.name))}"><summary>
       <span class="nr-cast"><button class="lv${use || atWill || ritOnly ? ' one' : ''}${s.level === 0 ? ' cantrip' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button><span class="eco">${f['Casting Time'] ? `<span class="box sm nr-time" title="${esc(f['Casting Time'])}">${esc(timeBox(f['Casting Time']))}</span>` : ''}</span></span>
-      <span class="nm"><span class="nr-t"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || '') ? ' (2024 rules: when you gain a level)' : ''}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">⇄</button>` : ''}</span><span class="src nr-m">${[esc(f.School || ''), fromItem ? spellSrcHtml(s) || `<b class="itm-pill">${esc(s.from || 'Item')}</b>` : spellSrcHtml(s)].filter(Boolean).join('<i class="nr-dot">·</i>')}</span></span>
+      <span class="nm"><span class="nr-t"><span class="n">${glueName(s.name, lead)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || '') ? ' (2024 rules: when you gain a level)' : ''}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">⇄</button>` : ''}</span><span class="src nr-m">${[esc(f.School || ''), fromItem ? spellSrcHtml(s) || `<b class="itm-pill">${esc(s.from || 'Item')}</b>` : spellSrcHtml(s)].filter(Boolean).join('<i class="nr-dot">·</i>')}</span></span>
       <span class="rng">${range ? rangeNice(f.Range) : '—'}${areaNice(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
       <div class="body"><dl class="fields">${fieldList}</dl>${paras(e.text)}${f['At Higher Levels'] ? `<p><b>Using a higher-level slot.</b> ${esc(f['At Higher Levels'])}</p>` : ''}${s.notes ? `<p class="muted">${esc(s.notes)}</p>` : ''}
@@ -3727,7 +3736,7 @@ function spellsHtml() {
     const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <span class="nr-cast"><button class="lv add${a.all.every((o) => o.full) ? ' swap' : ''}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join('|'))}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? 'prepared spells are' : 'cantrips are'} full: swap this in for one of yours` : a.lv ? 'Add and prepare this spell' : 'Learn this cantrip'}">${a.all.every((o) => o.full) ? '⇄' : '+'}</button><span class="eco">${f['Casting Time'] ? `<span class="box sm nr-time" title="${esc(f['Casting Time'])}">${esc(timeBox(f['Casting Time']))}</span>` : ''}</span></span>
-      <span class="nm"><span class="nr-t"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || '') ? concTag() : ''}${/ritual/i.test(f['Casting Time'] || '') || e.ritual ? ritTag() : ''}${srcTag(e.source)}</span><span class="src nr-m">${[esc(f.School || ''), esc(a.all.map((o) => o.cls).join(' · ') + ' list')].filter(Boolean).join('<i class="nr-dot">·</i>')}</span></span>
+      <span class="nm"><span class="nr-t"><span class="n">${glueName(e.name, (/concentration/i.test(f.Duration || '') ? concTag() : '') + (/ritual/i.test(f['Casting Time'] || '') || e.ritual ? ritTag() : ''))}</span>${srcTag(e.source)}</span><span class="src nr-m">${[esc(f.School || ''), esc(a.all.map((o) => o.cls).join(' · ') + ' list')].filter(Boolean).join('<i class="nr-dot">·</i>')}</span></span>
       <span class="rng">${range ? rangeNice(f.Range) : '—'}${areaNice(area)}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
       <div class="body"><div class="txt rt">${renderDesc(e.text || '', descCtx())}</div></div></details>`;
   };
@@ -3856,7 +3865,7 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
       const h = have.has(fold(e.name));
       const ob = !h && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : '';
       const btn = h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">⇄ Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
-      return `<div class="opt-row${ob ? ' offbook' : ''}">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
+      return `<div class="opt-row add-sp${h ? ' have' : ''}${ob ? ' offbook' : ''}">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
     }).join('')}</details>`).join('') || '<p class="muted">No matches.</p>';
   };
   const v = await ask(`${cls} spells`, `<p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel)}</div><div id="cbList" class="choice">${html()}</div>`,
@@ -4946,7 +4955,7 @@ async function addOtherSpellDialog(opts = {}) {
     // The character keeps a spell by name, so the same name from two books is listed once.
     src = [...new Map(src.map((e) => [fold(e.name), e])).values()];
     src = src.sort((a, b) => P.spellLevel(a) - P.spellLevel(b) || bookSort(a, b)).slice(0, 120);
-    return src.map((e) => `<div class="opt-row${!have.has(fold(e.name)) && !allowed(e) ? ' offbook' : ''}"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? 'disabled' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''}>${have.has(fold(e.name)) ? 'Have' : 'Add'}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`).join('') || '<p class="muted">No matches.</p>';
+    return src.map((e) => `<div class="opt-row add-sp${have.has(fold(e.name)) ? ' have' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ' offbook' : ''}"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? 'disabled' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''}>${have.has(fold(e.name)) ? 'Have' : 'Add'}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`).join('') || '<p class="muted">No matches.</p>';
   };
   const fromSel = `<label>Where it comes from <input id="asFrom" placeholder="e.g. Fey Touched, Wand of Web, DM gift"></label><label class="row small"><input type="checkbox" id="asOnce"> Once per Long Rest only (an item's or feat's single use, not with spell slots)</label>`;
   await ask(opts.title || 'Add spell', `${opts.intro || ''}${fromSel}<input id="asQ" type="search" placeholder="Search spells" aria-label="Search spells">
@@ -5043,7 +5052,7 @@ function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) =>
 async function lookReset() {
   const ok = await ask('Reset look?', '<p>Text sizes, spacing, battle box colours and position, bottom buttons (size, icons, where they go), numbers bar style, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: 'Cancel', value: null }, { label: 'Reset look', value: 'go', kind: 'primary' }]);
   if (ok !== 'go') return;
-  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabShow', 'tabZoom', 'tabPlace', 'pageSpacing', 'listView', 'vtInline', 'vtFlow', 'dockColours', 'iconColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
+  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabShow', 'tabZoom', 'tabPlace', 'pageSpacing', 'listView', 'vtInline', 'vtFlow', 'dockColours', 'boxColours', 'iconColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
   location.reload();
 }
 async function deletePickDialog() {
@@ -5156,6 +5165,9 @@ async function openMenu(startAt = null) {
     ${sub('Battle box colours', 'The coloured edge of each section in the battle box.')}
     <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => { const v = lsGet('dockColours', {})[k] || d; return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v === d ? 'hidden' : ''} title="Back to its own colour">Reset</button></label>`; }).join('')}</div>
 `)}
+    ${lk('boxes', 'fa:list-check', 'Slot and tracker boxes', 'The colour a box is filled while you still have it', `${sub('Filled boxes', 'A spell slot or a use you still have is a filled box; one you’ve used is empty.')}
+    <div class="dc-pick" id="apBoxCols">${boxColourRows()}</div>
+`)}
     ${lk('icons', 'fa:palette', 'Icon colours', 'Concentration, Ritual, every icon or any one', `${sub('Icon colours', 'White (your text colour) unless you choose. Pick one icon, or every icon at once; one you set yourself wins over every icon.')}
     <div class="dc-pick" id="apIconCols">${iconColourRows()}</div>
     <div class="row wrap ic-add"><select id="apIconPick" aria-label="Icon to colour"><option value="">Choose another icon…</option>${[['x:conc', 'Concentration'], ['x:ritual', 'Ritual'], ...FA_GALLERY.flatMap(([, ns]) => ns.map((n) => ['fa:' + n, n.replace(/-/g, ' ')]))].filter(([k]) => !(k in lsGet('iconColours', {})) && k !== 'x:conc' && k !== 'x:ritual').map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
@@ -5213,6 +5225,7 @@ async function openMenu(startAt = null) {
         if (e.target.dataset?.iconcol) { const box = body.querySelector('#apIconCols'); if (box) box.innerHTML = iconColourRows(); }
         if (e.target.id === 'apIconPick' && e.target.value) { lsSet('iconColours', { ...lsGet('iconColours', {}), [e.target.value]: '#ffffff' }); e.target.querySelector(`option[value="${CSS.escape(e.target.value)}"]`)?.remove(); e.target.value = ''; const box = body.querySelector('#apIconCols'); if (box) box.innerHTML = iconColourRows(); applyIconColours(); }
       });
+      body.addEventListener('input', (e) => { const bk = e.target.dataset?.boxcol; if (bk) { lsSet('boxColours', { ...lsGet('boxColours', {}), [bk]: e.target.value }); applyBoxColours(); const r = e.target.parentElement.querySelector('[data-boxcolreset]'); if (r) r.hidden = false; const sm = e.target.parentElement.querySelector('small'); if (sm) sm.remove(); return; } });
       body.addEventListener('input', (e) => { const k = e.target.dataset?.dockcol; if (!k) return; lsSet('dockColours', { ...lsGet('dockColours', {}), [k]: e.target.value }); applyDockColours(); const r = e.target.parentElement.querySelector('[data-dockcolreset]'); if (r) r.hidden = false; });
     },
     onBody: (ev, finish) => {
@@ -5246,6 +5259,8 @@ async function openMenu(startAt = null) {
       if (spg) { spg.parentElement.querySelectorAll('[data-sppg]').forEach((x) => x.setAttribute('aria-pressed', String(x === spg))); const box = $('#apPageSp'); if (box) box.innerHTML = pageSpHtml(spg.dataset.sppg); return; }
       const icr = ev.target.closest('[data-iconcolreset]');
       if (icr) { ev.preventDefault(); const m = lsGet('iconColours', {}); delete m[icr.dataset.iconcolreset]; lsSet('iconColours', m); applyIconColours(); const box = body.querySelector('#apIconCols'); if (box) box.innerHTML = iconColourRows(); return; }
+      const br = ev.target.closest('[data-boxcolreset]');
+      if (br) { const m = lsGet('boxColours', {}); delete m[br.dataset.boxcolreset]; lsSet('boxColours', m); applyBoxColours(); const box = document.querySelector('#apBoxCols'); if (box) box.innerHTML = boxColourRows(); return; }
       const dr = ev.target.closest('[data-dockcolreset]');
       if (dr) { const m = lsGet('dockColours', {}); delete m[dr.dataset.dockcolreset]; lsSet('dockColours', m); applyDockColours(); const d = DOCK_COLS.find((x) => x[0] === dr.dataset.dockcolreset)[2]; const inp = dr.parentElement.querySelector('input'); if (inp) inp.value = d; dr.hidden = true; return; }
       const dn = ev.target.closest('[data-docknudge]');

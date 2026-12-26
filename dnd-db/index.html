@@ -1412,6 +1412,10 @@ body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 .tr-assbtn.on { background: color-mix(in srgb, #d0342c 14%, var(--panel)); border-color: color-mix(in srgb, #d0342c 45%, var(--border)); }
 .tr-ass { margin: 8px 0; padding: 10px 12px; border-radius: 14px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); display: flex; flex-direction: column; gap: 8px; }
 .tr-assh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tr-assfold { flex: 1 1 220px; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 0 2px; border: 0; background: transparent; color: var(--text); font-size: 14px; text-align: left; cursor: pointer; }
+.tr-assfold-r { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; border-radius: 14px; background: var(--hover); font-size: 12.5px; font-weight: 600; color: var(--text); }
+.tr-assfold:hover .tr-assfold-r { background: var(--accent-dim); }
+.tr-ass.min { padding: 4px 12px; max-height: none; } .tr-ass.min .tr-assfold { flex: none; }
 .tr-assq { flex: 1; font-size: 12.5px; color: var(--muted); min-width: 160px; }
 .tr-assh button { min-height: 0; height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12.5px; }
 .tr-assh .tr-assx { width: 28px; padding: 0; }
@@ -7886,7 +7890,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-26.6'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-26.7'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -9473,7 +9477,9 @@ const AssholeBar = {
     if (!this.pick || !pool.some((x) => x.t === this.pick.t)) this.reroll();
     const mon = cur && cur.kind === 'mon', mv = this.pick, { src, sit } = AsGuide.st, S = sit && AsGuide.sitOf(sit);
     const q = this.q.trim().toLowerCase(), hay = (m) => [m.t, m.d, m.ask, m.who].filter(Boolean).join(' ').toLowerCase();
-    return `<div class="tr-ass"><div class="tr-assh"><b>😈 ${mon ? `${esc(Tracker.nameOf(cur))}: be an asshole` : 'Be an asshole'}</b>`
+    const title = `😈 ${mon ? `${esc(Tracker.nameOf(cur))}: be an asshole` : 'Be an asshole'}`;
+    if (Tracker.st.assMin) return `<div class="tr-ass min"><button class="tr-assfold" data-tr="assmin" aria-expanded="false" title="Open the assholery tips"><b>${title}</b><span class="tr-assfold-r">Open <span aria-hidden="true">▾</span></span></button></div>`;
+    return `<div class="tr-ass"><div class="tr-assh"><button class="tr-assfold" data-tr="assmin" aria-expanded="true" title="Minimise the assholery tips"><b>${title}</b><span class="tr-assfold-r">Minimise <span aria-hidden="true">▴</span></span></button>`
       + `<button data-tr="assroll" title="Another tip">🎲 Another</button><button data-tr="assguide" title="Open the full guide beside Combat">📖 Guide</button><button class="tr-assx" data-tr="ass" title="Hide the playbook" aria-label="Hide the playbook">×</button></div>`
       + `<div class="tr-aq">${AsAsk.html('aqInTr')}</div>`
       + `<div class="tr-assf"><button class="asg-sit${src === 'notes' ? ' on' : ''}" data-tr="asssrc" aria-pressed="${src === 'notes'}">📝 Only your notes</button>`
@@ -10316,6 +10322,7 @@ const Tracker = {
     if (a === 'tuck') return Desk.toggle();
     if (a === 'ass') { this.st.ass = !this.st.ass; this.save(); this.render(); return; }
     if (a === 'assroll') { AssholeBar.reroll(); this.render(); return; }
+    if (a === 'assmin') { this.st.assMin = !this.st.assMin; this.save(); this.render(); return; }
     if (a === 'assguide') { AsGuide.open(); return; }
     if (a === 'asspick') { AssholeBar.pick = AssholeBar.pool().find((m) => m.t === t.dataset.k) || AssholeBar.pick; this.render(); return; }
     if (a === 'fh') { this.fhOpen = !this.fhOpen; this.render(); return; }
@@ -11042,7 +11049,7 @@ const AS_GUIDE = {
       { t: 'Help each other', d: 'One enemy takes the Help action so another gets advantage on the big hit.', ask: 'Kill the helper first?' },
       { t: 'Drag them to the brute', d: 'A grappler pulls the target into the big hitter\'s reach, or into the hazard.', who: 'Whoever the grappler can reach', ask: 'Break the grapple, or hit the brute first?' },
       { t: 'Hold off the rescuers', d: 'While the brutes work on one PC, a caster or a second group webs, frightens or blocks whoever runs to help.', who: 'Healers and protectors', ask: 'Push through, or find another way to help?' },
-      { t: 'Disarm the striker', d: 'Knock the weapon, shield or focus out of their hand and kick it away.', who: 'The biggest damage dealer', ask: 'Go and get it, or fight with what\'s left?' },
+      { t: 'Make them drop it', d: 'Command ("Drop!") or Fear makes a creature drop what it\'s holding. Then pick it up or kick it out of reach. There\'s no general disarm action in the 2024 rules - only a Battle Master\'s Disarming Attack, or a monster that has its own.', who: 'The biggest damage dealer, or the caster holding a focus', ask: 'Go and get it back, or fight with what\'s left?' },
       { t: 'Prone, then pile in', d: 'Shove a target prone so everyone in melee attacks with advantage.', ask: 'Stand up (half your move) or crawl away?' },
       { t: 'Gang up', d: 'Three enemies on one character instead of one each.', ask: 'Who comes to help, leaving their own fight?' },
       { t: 'Protect the important one', d: 'Bodyguards stand between the party and the caster or leader.', ask: 'Go through the guards, or round them?' },
@@ -11172,7 +11179,7 @@ const AS_GUIDE = {
 const AS_KIND = (() => {
   const m = {
     pile: ['Help each other', 'Prone, then pile in', 'Gang up', 'Combo spells and muscle', 'Isolate the loner', 'Lots of small hits', 'Break concentration', 'Dash past the frontline', 'Punish the comfortable'],
-    control: ['Web', 'Entangle', 'Hold Person', 'Fear', 'Command a coward', 'Silence the caster', 'Grapple the concentrator', 'Make them spend Dispel Magic or Lesser Restoration', 'Disarm the striker', 'Hold off the rescuers', 'Counter the counter', 'Dispel their buff'],
+    control: ['Web', 'Entangle', 'Hold Person', 'Fear', 'Command a coward', 'Silence the caster', 'Grapple the concentrator', 'Make them spend Dispel Magic or Lesser Restoration', 'Make them drop it', 'Hold off the rescuers', 'Counter the counter', 'Dispel their buff'],
     distract: ['Taunt one character', 'Take opportunity attacks on purpose', 'Leave the one who\'s nearly down', 'Pressure the healer', 'Threaten the downed one', 'Go for the objective', 'A noise elsewhere', 'Feint at the protected one', 'Offer a deal mid-fight', 'Make the next hit obvious', 'Grab the loot and run', 'Take a hostage'],
     move: ['Grapple the healer and drag them out of sight', 'Shove into danger', 'Split 8 enemies two ways', 'Give a melee boss Move as a legendary action', 'Never stand still', 'Disengage and dance', 'Get out of reach', 'Fall back to something better', 'Hit and run', 'Walk out of their spell', 'Move them so they move', 'Drag them to the brute', 'Fight over the edge', '8 wolves on a flat, featureless plane'],
     deny: ['Body-block', 'Protect the important one', 'Summon blockers', 'Darkness on the archers', 'Fog it', 'Shut the door', 'Kill the lights', 'Break the way out', 'Topple things', 'Cut off the rescue', 'Ready an action'],
@@ -11209,7 +11216,7 @@ const AS_WHEN = {
   'Flee when bloodied': ['losing'], 'Surrender with something to offer': ['losing', 'brutal'], 'Taunt one character': ['easy'], 'Leader falls, chaos follows': ['losing', 'brutal'], 'Grab the loot and run': ['losing', 'easy'], 'Take a hostage': ['losing', 'boss'],
   'Threaten the downed one': ['flank', 'stuck', 'healer', 'easy'], 'Go for the objective': ['easy', 'flank', 'losing', 'outnum', 'line'], 'A noise elsewhere': ['easy', 'clumped', 'outnum'],
   'Feint at the protected one': ['line', 'squishy', 'flank'], 'Offer a deal mid-fight': ['flank', 'losing', 'brutal', 'easy'], 'Make the next hit obvious': ['squishy', 'flank', 'easy'],
-  'Drag them to the brute': ['flank', 'stuck', 'squishy'], 'Hold off the rescuers': ['flank', 'healer', 'stuck'], 'Disarm the striker': ['line', 'flank', 'squishy'], 'Cut off the rescue': ['flank', 'healer', 'squishy'],
+  'Drag them to the brute': ['flank', 'stuck', 'squishy'], 'Hold off the rescuers': ['flank', 'healer', 'stuck'], 'Make them drop it': ['line', 'flank', 'squishy'], 'Cut off the rescue': ['flank', 'healer', 'squishy'],
   'Kill the lights': ['range', 'easy'], 'Break the way out': ['losing'], 'Topple things': ['clumped', 'line'], 'Fight over the edge': ['clumped', 'flank'],
 };
 /* Which core moves come from your notes, and which were added. */

@@ -1552,6 +1552,24 @@ body.asg-on #detail { padding-top: 0 !important; }
 @media (max-width: 700px) { .asg-row summary { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; } .asg-rt { max-width: none; } .asg-rf { grid-column: 1 / -1; grid-row: 2; } }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
 @media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
+/* Answers grouped by approach */
+.aq-kinds { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.aq-kinds::-webkit-scrollbar { display: none; }
+.aq-kinds button { flex: none; min-height: 0; height: 30px; padding: 0 12px; border-radius: 15px; font-size: 12.5px; background: var(--panel); border: 1px solid var(--border); color: var(--text); white-space: nowrap; }
+.aq-kinds button small { color: var(--muted); margin-left: 2px; }
+.aq-kinds button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); } .aq-kinds button.on small { color: inherit; opacity: .8; }
+.aq-g { display: flex; flex-direction: column; gap: 6px; }
+.aq-gh { display: flex; align-items: baseline; gap: 8px; font-weight: 700; font-size: 13px; margin-top: 4px; } .aq-gh .linkish { font-size: 12px; font-weight: 600; }
+.aq-r { border-radius: 12px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); }
+.aq-r > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 4px; padding: 9px 12px; }
+.aq-r > summary::-webkit-details-marker { display: none; }
+.aq-r[open] > summary { padding-bottom: 4px; }
+.aq-rt { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.aq-rd { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.aq-r .asg-pill.ask { align-self: flex-start; }
+.aq-more { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 10px; align-items: flex-start; }
+.aq-fair { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.tr-aq { margin: 6px 0 8px; } .tr-aq .aq { padding: 10px; } .tr-aq .aq-l { font-size: 13px; }
 /* Describe what's happening */
 .ass-ico { font-size: 18px; line-height: 1; }
 .asg-ask { margin-top: 10px; }
@@ -1569,7 +1587,6 @@ body.asg-on #detail { padding-top: 0 !important; }
 .aq-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .aq-item { display: flex; gap: 10px; align-items: flex-start; }
 .aq-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-text); font-weight: 800; font-size: 13px; margin-top: 10px; }
-.aq-b { flex: 1; min-width: 0; } .aq-tip { margin: 0; } .aq-tip .asg-when { display: none; }
 .aq-why { display: inline-block; margin-top: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
 @media (max-width: 700px) { .aq-row .ck-pill { padding: 0 12px; } .aq-n { width: 22px; height: 22px; font-size: 12px; } }
 /* Select and edit many */
@@ -2531,7 +2548,7 @@ function appWithData({ ass = true } = {}) {
     // leave the guide out for real: drop its text and lock the tools off in the copy
     const g0 = src.indexOf('\nconst AS_GUIDE = {'), g1 = src.indexOf("\n/* What's happening at the table");
     if (g0 < 0 || g1 < 0) throw new Error('Could not find the combat guide to leave it out');
-    src = src.slice(0, g0) + '\nconst AS_GUIDE = { more: [], sections: [] }; // left out of this copy' + src.slice(g1);
+    src = src.slice(0, g0) + '\nconst AS_GUIDE = { more: [], sections: [] }; const AS_KIND = {}; // left out of this copy' + src.slice(g1);
     src = src.replace('<script>\n\'use strict\';', '<script>window.DND_NO_ASS = true;<\/script>\n<script>\n\'use strict\';');
   }
   const at = src.indexOf("<script>\n'use strict';");
@@ -7869,7 +7886,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-26.5'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-26.6'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -9458,6 +9475,7 @@ const AssholeBar = {
     const q = this.q.trim().toLowerCase(), hay = (m) => [m.t, m.d, m.ask, m.who].filter(Boolean).join(' ').toLowerCase();
     return `<div class="tr-ass"><div class="tr-assh"><b>😈 ${mon ? `${esc(Tracker.nameOf(cur))}: be an asshole` : 'Be an asshole'}</b>`
       + `<button data-tr="assroll" title="Another tip">🎲 Another</button><button data-tr="assguide" title="Open the full guide beside Combat">📖 Guide</button><button class="tr-assx" data-tr="ass" title="Hide the playbook" aria-label="Hide the playbook">×</button></div>`
+      + `<div class="tr-aq">${AsAsk.html('aqInTr')}</div>`
       + `<div class="tr-assf"><button class="asg-sit${src === 'notes' ? ' on' : ''}" data-tr="asssrc" aria-pressed="${src === 'notes'}">📝 Only your notes</button>`
       + `<button class="asg-sit tr-sitbtn${S ? ' on' : ''}" data-tr="asssits" aria-expanded="${this.sitOpen}">${S ? `${S[1]} ${esc(S[2])}` : 'What\'s happening?'} <span aria-hidden="true">${this.sitOpen ? '▴' : '▾'}</span></button>`
       + `${S ? '<button class="asg-sit" data-tr="asssit" data-k="" title="Clear the situation">Clear</button>' : ''}</div>`
@@ -11022,6 +11040,9 @@ const AS_GUIDE = {
     ] },
     { cat: 'Teamwork', icon: '🤝', tips: [
       { t: 'Help each other', d: 'One enemy takes the Help action so another gets advantage on the big hit.', ask: 'Kill the helper first?' },
+      { t: 'Drag them to the brute', d: 'A grappler pulls the target into the big hitter\'s reach, or into the hazard.', who: 'Whoever the grappler can reach', ask: 'Break the grapple, or hit the brute first?' },
+      { t: 'Hold off the rescuers', d: 'While the brutes work on one PC, a caster or a second group webs, frightens or blocks whoever runs to help.', who: 'Healers and protectors', ask: 'Push through, or find another way to help?' },
+      { t: 'Disarm the striker', d: 'Knock the weapon, shield or focus out of their hand and kick it away.', who: 'The biggest damage dealer', ask: 'Go and get it, or fight with what\'s left?' },
       { t: 'Prone, then pile in', d: 'Shove a target prone so everyone in melee attacks with advantage.', ask: 'Stand up (half your move) or crawl away?' },
       { t: 'Gang up', d: 'Three enemies on one character instead of one each.', ask: 'Who comes to help, leaving their own fight?' },
       { t: 'Protect the important one', d: 'Bodyguards stand between the party and the caster or leader.', ask: 'Go through the guards, or round them?' },
@@ -11039,6 +11060,14 @@ const AS_GUIDE = {
       { t: 'Walk out of their spell', d: 'Leave the Spirit Guardians, the Web or the Wall instead of fighting inside it. Their best spell is now doing nothing.', ask: 'Drop it and recast, or chase?' },
       { t: 'Summon blockers', d: 'Conjured creatures to wall off the healer or the objective.', ask: 'Kill the summons, or go round?' },
     ] },
+    { cat: 'Distraction', icon: '🎯', tips: [
+      { t: 'Threaten the downed one', d: 'A brute stands over a downed PC and raises its weapon - and says so.', who: 'Whoever cares most about that character', ask: 'Rescue them now, or finish what you were doing?' },
+      { t: 'Go for the objective', d: 'One enemy breaks off and runs for the lever, the door, the altar or the prisoner.', who: 'Whoever is fastest - and whoever was fighting it', ask: 'Chase it, or keep fighting here?' },
+      { t: 'A noise elsewhere', d: 'A horn, a scream or a crash from the next room. Something else is coming.', who: 'The whole party', ask: 'Hold here, send someone, or hurry?' },
+      { t: 'Feint at the protected one', d: 'Make a show of going for whoever the tank is guarding. When the tank moves, hit someone else.', who: 'Tanks and protectors', ask: 'Stay on guard, or chase the threat?' },
+      { t: 'Offer a deal mid-fight', d: '"Leave the elf and you can walk away." Even a false offer makes them talk instead of swing.', who: 'The party face, and anyone with a soft spot', ask: 'Take it, stall, or refuse?' },
+      { t: 'Make the next hit obvious', d: 'Point at the wizard and shout the order. Now everyone knows who is next.', who: 'The named target - and their friends', ask: 'Protect them, or race to kill the one giving orders?' },
+    ] },
     { cat: 'Personality & morale', icon: '🎭', tips: [
       { t: 'Flee when bloodied', d: 'Hurt enemies run - towards help, the alarm, or the treasure.', ask: 'Chase, or let them warn the others?' },
       { t: 'Surrender with something to offer', d: 'An enemy begs for mercy and offers information.', ask: 'Trust them, or finish it?' },
@@ -11052,6 +11081,7 @@ const AS_GUIDE = {
       { t: 'Break the way out', d: 'Collapse the doorway, cut the rope, pull up the ladder.', ask: 'Fight here, or make a new exit?' },
       { t: 'Topple things', d: 'Shelves, statues, barrels onto the party or into the doorway.', ask: 'Dodge, or hold the line?' },
       { t: 'Fight over the edge', d: 'Lure the party onto the bridge, the ledge, the ice.', ask: 'Fight there, or pull back?' },
+      { t: 'Cut off the rescue', d: 'Drop the portcullis, collapse the walkway or tip a cart into the gap between the victim and their friends.', who: 'Everyone trying to reach the one in trouble', ask: 'Go the long way round, or break through?' },
     ] },
   ],
   /* Your notes, in order. quote = your exact words; tips: { move: key } pulls a core move, { more: 'Cat' } a group of extra tricks. */
@@ -11075,7 +11105,7 @@ const AS_GUIDE = {
       tips: [
         { t: 'Grapple the healer and drag them out of sight', d: 'Use some enemies to grapple the healer - or the squishiest, lowest-AC player - and drag them out of line of sight of the rest of the party.', who: 'The healer or support, and everyone relying on them', ask: 'Who goes after them - and who\'s left holding the line?', src: 'notes', when: ['healer', 'flank', 'stuck', 'squishy'], target: true },
         { t: 'Drop the battle plan', d: 'Stop planning the optimal attack on the party. Ask what would be most annoying right now.', src: 'notes', when: ['easy'] },
-        { move: 'shove' }, { move: 'block' }, { more: 'Teamwork' }, { more: 'Personality & morale' }] },
+        { move: 'shove' }, { move: 'block' }, { more: 'Teamwork' }, { more: 'Distraction' }, { more: 'Personality & morale' }] },
     { id: 'move', nav: 'Move them more', title: 'Move your enemies more',
       quote: ['Take attacks of opportunity on purpose to threaten certain players to force decision making.', 'Why not use the Dash action to get past the Ranger and the Barbarian to put 3 enemies around your Sorcerer and Bard? Do they need to Misty Step now? Can they take it and roll the dice with Shield?', 'If you have 8 enemies, split them up, make the Ranger and Barbarian decide who to try to get to to save.'],
       tips: [
@@ -11138,6 +11168,19 @@ const AS_GUIDE = {
       ] },
   ],
 };
+/* Each tip's approach (kept with the guide, so a friend's copy leaves it out too). */
+const AS_KIND = (() => {
+  const m = {
+    pile: ['Help each other', 'Prone, then pile in', 'Gang up', 'Combo spells and muscle', 'Isolate the loner', 'Lots of small hits', 'Break concentration', 'Dash past the frontline', 'Punish the comfortable'],
+    control: ['Web', 'Entangle', 'Hold Person', 'Fear', 'Command a coward', 'Silence the caster', 'Grapple the concentrator', 'Make them spend Dispel Magic or Lesser Restoration', 'Disarm the striker', 'Hold off the rescuers', 'Counter the counter', 'Dispel their buff'],
+    distract: ['Taunt one character', 'Take opportunity attacks on purpose', 'Leave the one who\'s nearly down', 'Pressure the healer', 'Threaten the downed one', 'Go for the objective', 'A noise elsewhere', 'Feint at the protected one', 'Offer a deal mid-fight', 'Make the next hit obvious', 'Grab the loot and run', 'Take a hostage'],
+    move: ['Grapple the healer and drag them out of sight', 'Shove into danger', 'Split 8 enemies two ways', 'Give a melee boss Move as a legendary action', 'Never stand still', 'Disengage and dance', 'Get out of reach', 'Fall back to something better', 'Hit and run', 'Walk out of their spell', 'Move them so they move', 'Drag them to the brute', 'Fight over the edge', '8 wolves on a flat, featureless plane'],
+    deny: ['Body-block', 'Protect the important one', 'Summon blockers', 'Darkness on the archers', 'Fog it', 'Shut the door', 'Kill the lights', 'Break the way out', 'Topple things', 'Cut off the rescue', 'Ready an action'],
+    numbers: ['Count turns, not monsters', 'Fewer enemies only if they\'re very strong', 'More enemies isn\'t slower', 'One big one, lots of small ones', 'Legendary actions at the end of PC turns', 'Lair actions on initiative 20', 'Reinforcements each round', 'Bonus actions and reactions', 'Shake off conditions', 'More HP is not the fix'],
+    morale: ['Flee when bloodied', 'Surrender with something to offer', 'Leader falls, chaos follows', 'End it when it\'s decided'],
+  };
+  const out = {}; for (const [k, ts] of Object.entries(m)) for (const t of ts) out[t] = k; return out;
+})();
 /* What's happening at the table: filters the guide and the Combat prompt. */
 const AS_SITS = [
   ['outnum', '⚖️', 'Just a couple of big enemies'],
@@ -11164,23 +11207,29 @@ const AS_WHEN = {
   'Lots of small hits': ['conc', 'flank'], 'Grapple the concentrator': ['conc', 'stuck'], 'Walk out of their spell': ['conc', 'line'], 'Leave the one who\'s nearly down': ['flank', 'healer'],
   'Darkness on the archers': ['range'], 'Silence the caster': ['conc', 'squishy'], 'Fog it': ['clumped', 'range'], 'Counter the counter': ['conc'], 'Command a coward': ['line'], 'Dispel their buff': ['conc'], 'Summon blockers': ['healer', 'boss', 'outnum'],
   'Flee when bloodied': ['losing'], 'Surrender with something to offer': ['losing', 'brutal'], 'Taunt one character': ['easy'], 'Leader falls, chaos follows': ['losing', 'brutal'], 'Grab the loot and run': ['losing', 'easy'], 'Take a hostage': ['losing', 'boss'],
+  'Threaten the downed one': ['flank', 'stuck', 'healer', 'easy'], 'Go for the objective': ['easy', 'flank', 'losing', 'outnum', 'line'], 'A noise elsewhere': ['easy', 'clumped', 'outnum'],
+  'Feint at the protected one': ['line', 'squishy', 'flank'], 'Offer a deal mid-fight': ['flank', 'losing', 'brutal', 'easy'], 'Make the next hit obvious': ['squishy', 'flank', 'easy'],
+  'Drag them to the brute': ['flank', 'stuck', 'squishy'], 'Hold off the rescuers': ['flank', 'healer', 'stuck'], 'Disarm the striker': ['line', 'flank', 'squishy'], 'Cut off the rescue': ['flank', 'healer', 'squishy'],
   'Kill the lights': ['range', 'easy'], 'Break the way out': ['losing'], 'Topple things': ['clumped', 'line'], 'Fight over the edge': ['clumped', 'flank'],
 };
 /* Which core moves come from your notes, and which were added. */
 const MOVE_SRC = { dive: 'notes', bait: 'notes', 'never-still': 'notes', relocate: 'notes', split: 'notes', drag: 'notes', lockdown: 'notes', disable: 'notes', scatter: 'notes', tax: 'notes' };
 
-/* "Describe what's happening": plain words in, the best tips out.
-   Words are mapped to situations; tips that list a situation first score highest; words that appear in a tip add a little; your notes win ties. */
+/* Each tip's approach, so the answers show a spread: pile on, control, distract, reposition, block, numbers, morale, and the fairness reminders. */
+const AS_KINDS = [['pile', '🗡️', 'Pile on'], ['control', '🪢', 'Control'], ['distract', '🎯', 'Distract'], ['move', '🏃', 'Reposition'], ['deny', '🧱', 'Block & deny'], ['numbers', '⚖️', 'Numbers'], ['morale', '🏳️', 'Morale'], ['fair', '🤝', 'Keep it fair']];
+const kindOf = (x) => AS_KIND[x.t] || 'fair';
+/* "Describe what's happening": plain words in, the best tips out, spread across approaches.
+   Shared by the guide and the Combat panel. */
 const AS_WORDS = {
   outnum: ['outnumber', 'only two', 'just two', 'two enemies', 'two big', '2 v', '2v', 'v 6', 'vs 6', 'solo', 'alone', 'lone', 'one monster', 'single monster', 'action economy', 'few enemies', 'not enough monsters'],
   flank: ['flank', 'big hitter', 'brute', 'heavy hitter', 'ganging', 'gang up', 'cornered', 'isolated', 'pinned', 'have someone', 'got someone', 'on one pc', 'surround', 'cut off', 'separated', 'on their own'],
   conc: ['concentrat', 'hypnotic', 'banish', 'hold person', 'hold monster', 'haste', 'bless', 'spirit guardians', 'wall of', 'web', 'slow', 'polymorph', 'fear', 'big spell', 'holding a spell', 'buff', 'summon'],
   squishy: ['squishy', 'wizard', 'sorcerer', 'warlock', 'bard', 'caster', 'low ac', 'exposed', 'backline', 'back line', 'support', 'unarmoured', 'unarmored', 'glass cannon'],
-  healer: ['heal', 'cleric', 'druid', 'keeps them up', 'keeping them up', 'yo-yo', 'yoyo', 'revive', 'back up', 'pick up', 'picking up', 'healing word'],
+  healer: ['heal', 'cleric', 'druid', 'keeps them up', 'keeping them up', 'yo-yo', 'yoyo', 'revive', 'back up', 'pick up', 'picking up', 'healing word', 'rescue'],
   line: ['tank', 'frontline', 'front line', 'paladin', 'fighter', 'barbarian', 'blocking', 'blocked', 'can\'t get past', 'cant get past', 'choke', 'wall', 'holding us off', 'high ac', 'shield'],
   range: ['archer', 'ranged', 'range', 'sniper', 'kiting', 'kite', 'picking off', 'picking us off', 'eldritch blast', 'longbow', 'crossbow', 'distance', 'far away', 'out of reach', 'flying', 'fly'],
   clumped: ['bunched', 'clump', 'grouped', 'together', 'cluster', 'packed', 'huddle', 'stacked', 'tight', 'aoe', 'area'],
-  stuck: ['grappl', 'prone', 'restrain', 'held', 'stun', 'paraly', 'webbed', 'stuck', 'pinned down', 'knocked down', 'trapped', 'unconscious', 'down'],
+  stuck: ['grappl', 'prone', 'restrain', 'held', 'stun', 'paraly', 'webbed', 'stuck', 'pinned down', 'knocked down', 'trapped', 'unconscious', 'downed'],
   boss: ['boss', 'swarm', 'dogpile', 'dog pile', 'focus fire', 'focused', 'leader', 'villain', 'bbeg', 'big bad', 'our big guy', 'getting mobbed', 'mobbed'],
   easy: ['easy', 'boring', 'steamroll', 'nobody moving', 'no one moving', 'static', 'standing still', 'stale', 'slog', 'grind', 'same thing', 'whack', 'too safe', 'bored'],
   losing: ['losing', 'we\'re losing', 'monsters dying', 'thrashed', 'getting wrecked', 'getting beaten', 'routed', 'almost dead', 'nearly dead', 'last one', 'bloodied', 'outclassed', 'getting killed'],
@@ -11188,12 +11237,12 @@ const AS_WORDS = {
 };
 const AS_STOP = new Set('a an the and or of to in on at is are our we they them their my i it its with for be been being this that some someone one has have got get getting just very really keep keeps'.split(' '));
 const AsAsk = {
+  q: '', kind: '',
   recent() { try { return JSON.parse(safeLocal.get('dndref.asask') || '[]'); } catch { return []; } },
   remember(q) {
     q = q.trim(); if (q.length < 3) return;
-    const r = this.recent().filter((x) => x.q.toLowerCase() !== q.toLowerCase());
-    const old = this.recent().find((x) => x.q.toLowerCase() === q.toLowerCase());
-    r.unshift({ q, n: (old ? old.n : 0) + 1 });
+    const all = this.recent(), old = all.find((x) => x.q.toLowerCase() === q.toLowerCase());
+    const r = [{ q, n: (old ? old.n : 0) + 1 }, ...all.filter((x) => x !== old)];
     safeLocal.set('dndref.asask', JSON.stringify(r.sort((a, b) => b.n - a.n).slice(0, 8)));
   },
   forget(q) { safeLocal.set('dndref.asask', JSON.stringify(this.recent().filter((x) => x.q !== q))); },
@@ -11207,44 +11256,84 @@ const AsAsk = {
     }
     return out.sort((a, b) => b[1] - a[1]);
   },
-  /** The best tips for the words: [{ tip, score, why: [sit] }]. */
-  best(q, n = 6) {
+  /** Every tip that fits the words, scored: [{ tip, score, why: [sit], kind }]. */
+  scored(q) {
     const sits = this.sits(q), words = q.toLowerCase().split(/[^a-z0-9']+/).filter((w) => w.length > 2 && !AS_STOP.has(w));
-    const src = AsGuide.st.src;
-    const seen = new Set(), out = [];
+    const src = AsGuide.st.src, seen = new Set(), out = [];
     for (const x of AsGuide.allTips()) {
       if (seen.has(x.t) || (src !== 'all' && x.src !== src)) continue; seen.add(x.t);
       let s = 0; const why = [];
       for (const [k, w] of sits) { const i = (x.when || []).indexOf(k); if (i >= 0) { s += w * (i === 0 ? 3 : i === 1 ? 2 : 1.4); why.push(k); } }
       const hay = [x.t, x.d, x.ask, x.who, x.ex].filter(Boolean).join(' ').toLowerCase();
       for (const w of words) if (hay.includes(w.replace(/(ing|ers|er|s)$/, ''))) s += 0.6;
-      if (why.length > 1) s += why.length; // fits more than one thing that's happening
+      if (why.length > 1) s += why.length;
       if (s <= 0) continue;
       if (x.src === 'notes') s += 0.5;
-      out.push({ tip: x, score: s, why });
+      out.push({ tip: x, score: s, why, kind: kindOf(x) });
     }
-    return { sits, list: out.sort((a, b) => b.score - a.score).slice(0, n) };
+    return { sits, list: out.sort((a, b) => b.score - a.score) };
   },
-  html(q) {
-    const rec = this.recent();
-    const chips = rec.length ? `<div class="aq-rec"><span class="hint">Yours:</span>${rec.map((r) => `<span class="aq-chip"><button data-asg="ask" data-q="${esc(r.q)}">${esc(r.q)}</button><button class="aq-x" data-asg="askforget" data-q="${esc(r.q)}" aria-label="Forget “${esc(r.q)}”">×</button></span>`).join('')}</div>`
-      : '<div class="aq-rec"><span class="hint">Try:</span>' + ['big hitters flanking', 'healer keeps them up', 'archers picking us off', 'too easy, nobody moving', 'wizard concentrating on hypnotic pattern'].map((x) => `<span class="aq-chip"><button data-asg="ask" data-q="${esc(x)}">${esc(x)}</button></span>`).join('') + '</div>';
-    let res = '';
-    if (q.trim()) {
-      const { sits, list } = this.best(q);
-      const sl = sits.map(([k]) => AsGuide.sitOf(k)).filter(Boolean);
-      res = `<div class="aq-res"><div class="aq-heard">${sl.length ? `Sounds like: ${sl.map(([k, i, l]) => `<button class="asg-pill" data-asg="sit" data-k="${k}" title="Show every tip for this">${i} ${esc(l)}</button>`).join('')}` : '<span class="hint">I didn\'t recognise a situation, so these match your words.</span>'}</div>`
-        + (list.length ? `<ol class="aq-list">${list.map(({ tip, why }, i) => `<li class="aq-item"><span class="aq-n">${i + 1}</span><div class="aq-b">${AsGuide.tipHtml(tip).replace('<div class="asg-tip">', '<div class="asg-tip aq-tip">')}${why.length > 1 ? `<span class="aq-why">Fits ${why.length} things you said</span>` : ''}</div></li>`).join('')}</ol>`
-          : '<p class="hint">Nothing fits. Try other words, or pick from What\'s happening below.</p>') + '</div>';
-    }
-    return `<div class="aq"><label class="aq-l" for="aqIn">Describe what's happening</label>
-      <form class="aq-row" data-asg-form="ask"><span class="clearable aq-in"><input id="aqIn" type="search" data-asg="askq" value="${esc(q)}" placeholder="e.g. big hitters flanking the wizard" autocomplete="off" enterkeyhint="search"></span><button class="ck-pill primary" type="submit">Best options</button></form>
-      ${chips}${res}</div>`;
+  /** Grouped by approach, best approach first, up to `per` in each. The fairness reminders come back separately. */
+  grouped(q, per = 2) {
+    const { sits, list } = this.scored(q);
+    const by = new Map(); for (const r of list) { if (!by.has(r.kind)) by.set(r.kind, []); by.get(r.kind).push(r); }
+    const fair = by.get('fair') || []; by.delete('fair');
+    const groups = [...by].map(([k, rs]) => ({ k, rs, top: rs[0].score })).sort((a, b) => b.top - a.top);
+    return { sits, groups, fair, per };
+  },
+  rowHtml({ tip, why }) {
+    return `<details class="aq-r"><summary><span class="aq-rt"><b>${esc(tip.t)}</b>${AsGuide.src(tip)}</span><span class="aq-rd">${esc(tip.d)}</span>${tip.ask ? `<span class="asg-pill ask"><i>Forces</i>${esc(tip.ask)}</span>` : ''}${why.length > 1 ? `<span class="aq-why">Fits ${why.length} things you said</span>` : ''}</summary>`
+      + `<div class="aq-more">${tip.who ? `<span class="asg-pill"><i>Hits</i>${esc(tip.who)}</span>` : ''}${AsGuide.partyPill(tip)}${tip.ex ? `<div class="asg-ex">e.g. ${esc(tip.ex)}</div>` : ''}<div class="hint">From: ${esc(tip.sec)}</div></div></details>`;
+  },
+  outHtml() {
+    const q = this.q, rec = this.recent();
+    const chips = rec.length ? `<div class="aq-rec"><span class="hint">Yours:</span>${rec.map((r) => `<span class="aq-chip"><button data-aq="ask" data-q="${esc(r.q)}">${esc(r.q)}</button><button class="aq-x" data-aq="forget" data-q="${esc(r.q)}" aria-label="Forget “${esc(r.q)}”">×</button></span>`).join('')}</div>`
+      : '<div class="aq-rec"><span class="hint">Try:</span>' + ['big hitters flanking', 'healer keeps them up', 'archers picking us off', 'too easy, nobody moving', 'wizard concentrating on hypnotic pattern'].map((x) => `<span class="aq-chip"><button data-aq="ask" data-q="${esc(x)}">${esc(x)}</button></span>`).join('') + '</div>';
+    if (!q.trim()) return chips;
+    const { sits, groups, fair } = this.grouped(q), kind = groups.some((g) => g.k === this.kind) ? this.kind : '';
+    const sl = sits.map(([k]) => AsGuide.sitOf(k)).filter(Boolean);
+    const K = (k) => AS_KINDS.find((x) => x[0] === k) || ['', '', k];
+    const heard = `<div class="aq-heard">${sl.length ? `Sounds like: ${sl.map(([k, i, l]) => `<button class="asg-pill" data-aq="sit" data-k="${k}" title="Show every tip for this in the guide">${i} ${esc(l)}</button>`).join('')}` : '<span class="hint">I didn\'t recognise a situation, so these match your words.</span>'}</div>`;
+    if (!groups.length) return chips + heard + '<p class="hint">Nothing fits. Try other words, or pick from What\'s happening.</p>';
+    const total = groups.reduce((n, g) => n + g.rs.length, 0);
+    const kchips = `<div class="aq-kinds" role="group" aria-label="Approach"><button class="${kind ? '' : 'on'}" data-aq="kind" data-k="">Best of each <small>${total}</small></button>${groups.map((g) => { const [k, i, l] = K(g.k); return `<button class="${kind === k ? 'on' : ''}" data-aq="kind" data-k="${k}">${i} ${esc(l)} <small>${g.rs.length}</small></button>`; }).join('')}</div>`;
+    const body = kind
+      ? `<div class="aq-g">${groups.find((g) => g.k === kind).rs.slice(0, 10).map((r) => this.rowHtml(r)).join('')}</div>`
+      : groups.map((g) => { const [, i, l] = K(g.k); return `<div class="aq-g"><div class="aq-gh">${i} ${esc(l)}${g.rs.length > 2 ? `<button class="linkish" data-aq="kind" data-k="${g.k}">all ${g.rs.length}</button>` : ''}</div>${g.rs.slice(0, 2).map((r) => this.rowHtml(r)).join('')}</div>`; }).join('');
+    const fairLine = fair.length ? `<p class="aq-fair">🤝 <b>Keep it fair:</b> ${fair.slice(0, 2).map((r) => `${esc(r.tip.t)} - ${esc(r.tip.d)}`).join(' · ')}</p>` : '';
+    return chips + heard + kchips + body + fairLine;
+  },
+  html(id) {
+    return `<div class="aq"><label class="aq-l" for="${id}">Describe what's happening</label>
+      <form class="aq-row" data-aq-form><span class="clearable aq-in"><input id="${id}" type="search" data-aq-in value="${esc(this.q)}" placeholder="e.g. big hitters flanking the wizard" autocomplete="off" enterkeyhint="search"></span><button class="ck-pill primary" type="submit">Best options</button></form>
+      <div class="aq-out">${this.outHtml()}</div></div>`;
+  },
+  /** Redraw every box's results in place (the text box keeps focus). */
+  paint() { for (const o of document.querySelectorAll('.aq-out')) o.innerHTML = this.outHtml(); for (const i of document.querySelectorAll('[data-aq-in]')) if (i !== document.activeElement) i.value = this.q; },
+  wire() {
+    document.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-aq]'); if (!b) return;
+      ev.preventDefault(); ev.stopPropagation();
+      const a = b.dataset.aq;
+      if (a === 'ask') { this.q = b.dataset.q; this.kind = ''; this.remember(this.q); this.paint(); }
+      else if (a === 'forget') { this.forget(b.dataset.q); this.paint(); }
+      else if (a === 'kind') { this.kind = b.dataset.k; this.paint(); }
+      else if (a === 'sit') { AsGuide.st.sit = b.dataset.k; AsGuide.save(); if (!AsGuide.on) AsGuide.open(); else AsGuide.render(); setTimeout(() => { const s = $('#detail .asg-body'); if (s) $('#detail').scrollTop += s.getBoundingClientRect().top - $('#detail').getBoundingClientRect().top - 8; }, 50); }
+    }, true);
+    document.addEventListener('submit', (ev) => {
+      const f = ev.target.closest('[data-aq-form]'); if (!f) return;
+      ev.preventDefault(); const i = f.querySelector('[data-aq-in]'); this.q = i.value; this.kind = ''; this.remember(this.q); this.paint();
+      if (matchMedia('(pointer: coarse)').matches) i.blur();
+    });
+    document.addEventListener('input', (ev) => {
+      if (!ev.target.matches('[data-aq-in]')) return;
+      this.q = ev.target.value; this.kind = ''; clearTimeout(this.t); this.t = setTimeout(() => this.paint(), 250);
+    });
   },
 };
 
 const AsGuide = {
-  on: false, q: '', pick: null, ask: '',
+  on: false, q: '', pick: null,
   st: (() => { try { return { src: 'all', sit: '', ...JSON.parse(safeLocal.get('dndref.asguide') || '{}') }; } catch { return { src: 'all', sit: '' }; } })(),
   save() { safeLocal.set('dndref.asguide', JSON.stringify(this.st)); },
   /** Expand a section's tips: core moves and groups of extra tricks become cards, each with its situations. */
@@ -11341,7 +11430,7 @@ const AsGuide = {
     el.innerHTML = `<div class="asg">
       <div class="asg-top">
         <div class="asg-r1"><button class="ck-back" data-asg="close" aria-label="Back">‹</button><div class="asg-tt0"><h2>😈 Better combat DMing</h2><p>Play monsters to force decisions</p></div><button class="ck-pill asg-roll" data-asg="roll">🎲 Give me one</button></div>
-        <div class="asg-ask">${AsAsk.html(this.ask)}</div>
+        <div class="asg-ask">${AsAsk.html('aqIn')}</div>
         <div class="asg-r2"><span class="clearable asg-search"><input type="search" data-asg="q" placeholder="Search the tips…" value="${esc(this.q)}" aria-label="Search the tips"></span>
           <span class="ck-seg2 asg-srcseg" role="group" aria-label="Source">${[['all', 'Everything'], ['notes', 'Only your notes'], ['added', 'Only added']].map(([k, l]) => `<button data-asg="src" data-v="${k}" class="${src === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>
         <div class="asg-r3"><span class="asg-sitwrap">${(() => { const S = sit && this.sitOf(sit); return `<button class="asg-sit tr-sitbtn${S ? ' on' : ''}" data-asg="sits" aria-expanded="${!!this.sitOpen}">${S ? `${S[1]} ${esc(S[2])}` : 'What\'s happening?'} <span aria-hidden="true">${this.sitOpen ? '▴' : '▾'}</span></button>${S ? '<button class="asg-sit" data-asg="sit" data-k="">Clear</button>' : ''}`; })()}</span><span class="ck-seg2 asg-viewseg" role="group" aria-label="View">${[['cards', 'Cards'], ['compact', 'Compact'], ['list', 'List']].map(([k, l]) => `<button data-asg="view" data-v="${k}" class="${(this.st.view || 'cards') === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>
@@ -11371,8 +11460,6 @@ const AsGuide = {
         this.pick = all[Math.floor(Math.random() * all.length)]; this.render(); el.scrollTop = 0; return;
       }
       if (a === 'unpick') { this.pick = null; this.render(); return; }
-      if (a === 'ask') { this.ask = b.dataset.q; AsAsk.remember(this.ask); this.render(); el.scrollTop = 0; return; }
-      if (a === 'askforget') { AsAsk.forget(b.dataset.q); this.render(); return; }
       if (a === 'jump') { const s = $(`#asg-${b.dataset.k}`); if (s) el.scrollTop += s.getBoundingClientRect().top - el.getBoundingClientRect().top - 12; else toast('That section is hidden by your filters'); }
     });
     document.addEventListener('input', (ev) => {
@@ -11381,17 +11468,7 @@ const AsGuide = {
       for (const r of document.querySelectorAll('.tr-asslist .tr-assrow')) { const hit = !q || r.dataset.s.includes(q); r.hidden = !hit; if (hit) n++; }
       const c = document.querySelector('.tr-asscount'); if (c) c.textContent = n;
     });
-    el.addEventListener('submit', (ev) => {
-      if (!this.on || !ev.target.matches('[data-asg-form="ask"]')) return;
-      ev.preventDefault(); const v = $('#aqIn').value; this.ask = v; AsAsk.remember(v); this.render();
-      const i = $('#aqIn'); if (i && !matchMedia('(pointer: coarse)').matches) i.focus(); else i?.blur();
-    });
     el.addEventListener('input', (ev) => {
-      if (this.on && ev.target.matches('[data-asg="askq"]')) {
-        this.ask = ev.target.value; clearTimeout(this.askT);
-        this.askT = setTimeout(() => { const box = $('#detail .asg-ask'); if (!box) return; const pos = ev.target.selectionStart; box.innerHTML = AsAsk.html(this.ask); const i = $('#aqIn'); i.focus(); try { i.setSelectionRange(pos, pos); } catch { /* */ } }, 300);
-        return;
-      }
       if (!this.on || !ev.target.matches('[data-asg="q"]')) return;
       this.q = ev.target.value; const body = $('#detail .asg-body'); if (body) body.innerHTML = this.bodyHtml();
     });
@@ -13348,6 +13425,7 @@ async function boot() {
   await Tracker.load();
   Forge.wire();
   AsGuide.wire();
+  AsAsk.wire();
   { const ab = $('#assBtn'); ab.hidden = !Feat.ass; ab.onclick = () => (AsGuide.on ? AsGuide.close() : AsGuide.open({ focus: true })); }
   Bulk.wire();
   $('#toolsBtn').addEventListener('click', (ev) => Tools.open(ev.currentTarget));

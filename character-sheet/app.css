@@ -3425,3 +3425,12 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 .sp-group[data-lvl="7"] > summary .t { color: var(--lh-7, var(--lh-all, var(--text))) !important; }
 .sp-group[data-lvl="8"] > summary .t { color: var(--lh-8, var(--lh-all, var(--text))) !important; }
 .sp-group[data-lvl="9"] > summary .t { color: var(--lh-9, var(--lh-all, var(--text))) !important; }
+/* v154: Import check: a tick box on each row (big enough to tap), and search results that hold their two lines. */
+.ic-tick { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; margin: -6px 0 -6px -6px; flex: none; cursor: pointer; }
+.ic-tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.ic-line { align-items: center; }
+.ic-sec h4 { display: flex; align-items: center; gap: 8px; }
+.ic-sec h4 .ic-all { margin-left: auto; font-weight: 600; }
+.ic-pick { height: auto !important; min-height: 44px; padding: 8px 12px !important; line-height: 1.3; white-space: normal; overflow: visible; }
+.ic-pick small { display: block; margin-top: 2px; }
+.ic-res { display: grid; gap: 6px; }

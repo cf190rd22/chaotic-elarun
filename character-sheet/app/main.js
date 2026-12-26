@@ -2248,6 +2248,17 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
   const lib = LB(), tables = Q.equipmentTables(lib);
   const found = {};          // row key → candidates shown
   const open = new Set();    // rows with their search open
+  // Ticked rows ('c:<index>' a match the sheet made, 'kind:ref' one not in the database) and what was picked for them
+  // from a search ({ name, base }). Nothing is changed until the check closes: then every ticked row is approved.
+  const tick = new Set(), pend = {};
+  const pendText = (p) => `${p.name}${p.base ? ` (${p.base})` : ''}`;
+  const tickBox = (k, label) => `<label class="ic-tick" title="Tick if it’s right"><input type="checkbox" data-ictick="${esc(k)}" ${tick.has(k) ? 'checked' : ''} aria-label="${esc(label)}: right"></label>`;
+  // A match the sheet made was undone (its row left the list): later rows move up one.
+  const shiftAfter = (i) => {
+    const t2 = [...tick]; tick.clear();
+    for (const k of t2) { if (!k.startsWith('c:')) { tick.add(k); continue; } const j = +k.slice(2); if (j !== i) tick.add(j > i ? `c:${j - 1}` : k); }
+    for (const k of Object.keys(pend).filter((x) => x.startsWith('c:')).sort((a, b) => +a.slice(2) - +b.slice(2))) { const j = +k.slice(2), v = pend[k]; delete pend[k]; if (j !== i) pend[j > i ? `c:${j - 1}` : k] = v; }
+  };
   const save = (next, msg) => { state.char = next; D = derive(next, lib); persist(); if (msg) toast(msg); };
   const kindTag = (k) => `<span class="ic-kind">${esc({ item: 'Item', spell: 'Spell', feat: 'Feat', background: 'Background' }[k] || k)}</span>`;
   const resHtml = (key) => {
@@ -2260,10 +2271,10 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
     const tm = MT.toMatch(c, lib), tc = MT.toConfirm(c), notes = ic.items || [];
     const left = notes.filter((x) => !x.done).length;
     const s1 = tm.length ? tm.map((x) => { const key = `${x.kind}:${x.ref}`; return `<div class="ic-m${open.has(key) ? ' open' : ''}" data-row="${esc(key)}">
-        <div class="ic-line">${kindTag(x.kind)}<b class="grow">${esc(x.name)}</b><button class="sm${open.has(key) ? '' : ' primary'}" data-icfind="${esc(key)}">${open.has(key) ? 'Close' : 'Find a match'}</button><button class="sm" data-icown="${esc(key)}" title="Homebrew, or not in the books: it stays as it is and leaves this list">Keep as my own</button></div>
+        <div class="ic-line">${pend[key] ? tickBox(key, x.name) : ''}${kindTag(x.kind)}<span class="grow"><b>${esc(x.name)}</b>${pend[key] ? ` → <b>${esc(pendText(pend[key]))}</b> <small class="muted">your pick</small>` : ''}</span><button class="sm${open.has(key) || pend[key] ? '' : ' primary'}" data-icfind="${esc(key)}">${open.has(key) ? 'Close' : pend[key] ? '🔍 Change' : 'Find a match'}</button><button class="sm" data-icown="${esc(key)}" title="Homebrew, or not in the books: it stays as it is and leaves this list">Keep as my own</button></div>
         ${open.has(key) ? `<div class="ic-find"><input type="search" class="ic-q" data-q="${esc(key)}" value="${esc(x.name)}" aria-label="Search your database for ${esc(x.name)}"><div class="ic-res" data-res="${esc(key)}">${resHtml(key)}</div></div>` : ''}</div>`; }).join('')
       : '<p class="ic-ok">✓ Everything is in your database or kept as your own.</p>';
-    const s2 = tc.length ? tc.map((m) => `<div class="ic-m"><div class="ic-line">${kindTag(m.kind)}<span class="grow">${esc(MT.matchText(m))} <small class="muted">${esc({ variant: 'a magic item on that weapon', text: 'named in its text', name: 'same name', gear: 'gear', base: 'that weapon' }[m.how] || '')}</small></span><button class="sm primary" data-icok="${m.index}">✓ Right</button><button class="sm" data-icchg="${m.index}" aria-expanded="${open.has('chg:' + m.index)}" title="Search your database for the right one">${open.has('chg:' + m.index) ? 'Close' : '🔍 Change'}</button><button class="sm" data-icno="${m.index}" title="Undo it, then find the right one">✗ Wrong</button></div>
+    const s2 = tc.length ? tc.map((m) => `<div class="ic-m"><div class="ic-line">${tickBox('c:' + m.index, m.from)}${kindTag(m.kind)}<span class="grow">${pend['c:' + m.index] ? `${esc(m.from)} → <b>${esc(pendText(pend['c:' + m.index]))}</b> <small class="muted">your pick</small>` : `${esc(MT.matchText(m))} <small class="muted">${esc({ variant: 'a magic item on that weapon', text: 'named in its text', name: 'same name', gear: 'gear', base: 'that weapon' }[m.how] || '')}</small>`}</span><button class="sm" data-icchg="${m.index}" aria-expanded="${open.has('chg:' + m.index)}" title="Search your database for the right one">${open.has('chg:' + m.index) ? 'Close' : '🔍 Change'}</button><button class="sm" data-icno="${m.index}" title="Undo it, then find the right one">✗ Wrong</button></div>
       ${open.has('chg:' + m.index) ? `<div class="ic-find"><input type="search" class="ic-q" data-q="chg:${m.index}" value="${esc(String(m.from || '').replace(/\s*\([^)]*\)\s*$/, ''))}" aria-label="Search your database"><div class="ic-res" data-res="chg:${m.index}">${resHtml('chg:' + m.index)}</div></div>` : ''}</div>`).join('')
       : '<p class="ic-ok">✓ Nothing to check.</p>';
     const s3 = notes.length ? notes.map((x, i) => `<label class="ic-item${x.done ? ' done' : ''}"><input type="checkbox" data-ic="${i}" ${x.done ? 'checked' : ''}><span>${esc(x.text)}</span></label>`).join('') : '<p class="ic-ok">✓ No notes.</p>';
@@ -2271,8 +2282,8 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
     const chip = (n, label, sec) => `<button class="ic-chip${n ? '' : ' ok'}" data-icjump="${sec}">${n ? `<b>${n}</b> ${label}` : `✓ ${label}`}</button>`;
     return `${intro}${all ? '<p class="ic-done">✓ All sorted. Nothing left to check.</p>' : ''}
       <div class="ic-sum">${chip(tc.length, 'to check', 'c')}${chip(tm.length, 'to match', 'm')}${chip(left, 'notes', 'n')}</div>
-      <p class="small muted">${ic.from ? `From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ''}. ` : ''}Saved as you go; each list empties as you sort it.</p>
-      <section class="ic-sec" id="icSecC"><h4><span class="ic-n${tc.length ? '' : ' ok'}">${tc.length || '✓'}</span> Matched by the sheet: is it right?</h4>${s2}</section>
+      <p class="small muted">${ic.from ? `From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ''}. ` : ''}Tick each one that’s right, or pick the right one from a search (it stays in its box, ticked). Everything ticked is approved when you close this.</p>
+      <section class="ic-sec" id="icSecC"><h4><span class="ic-n${tc.length ? '' : ' ok'}">${tc.length || '✓'}</span> Matched by the sheet: is it right?${tc.length > 1 ? `<button type="button" class="sm ic-all" data-ictickall>${tc.every((m) => tick.has('c:' + m.index)) ? 'Untick all' : 'Tick all'}</button>` : ''}</h4>${s2}</section>
       <section class="ic-sec" id="icSecM"><h4><span class="ic-n${tm.length ? '' : ' ok'}">${tm.length || '✓'}</span> Not in your database</h4>${tm.length ? '<p class="small muted"><b>Find a match</b> searches names and descriptions (it may be one of a set). Homebrew? <b>Keep as my own</b>. The sheet also tries again whenever the DM updates the library.</p>' : ''}${s1}</section>
       <section class="ic-sec" id="icSecN"><h4><span class="ic-n${left ? '' : ' ok'}">${left || '✓'}</span> Notes: sort on the sheet, then tick</h4>${s3}</section>`;
   };
@@ -2301,6 +2312,9 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
       const tg = ev.target;
       const jump = tg.closest('[data-icjump]');
       if (jump) { icJump(jump.dataset.icjump); return; }
+      const tk = tg.closest('[data-ictick]');
+      if (tk) { if (tk.checked) tick.add(tk.dataset.ictick); else tick.delete(tk.dataset.ictick); redraw(); return; }
+      if (tg.closest('[data-ictickall]')) { const tc = MT.toConfirm(state.char), allOn = tc.every((m) => tick.has('c:' + m.index)); for (const m of tc) { if (allOn) tick.delete('c:' + m.index); else tick.add('c:' + m.index); } redraw(); return; }
       const cb = tg.closest('[data-ic]');
       if (cb) { const c = structuredClone(state.char); c.importCheck.items[+cb.dataset.ic].done = cb.checked; save(c); redraw(); return; }
       const f = tg.closest('[data-icfind]');
@@ -2314,6 +2328,7 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
       const no = tg.closest('[data-icno]');
       if (no) {
         const m = state.char.importCheck.matches[+no.dataset.icno];
+        shiftAfter(+no.dataset.icno);
         save(MT.undoMatch(state.char, +no.dataset.icno), 'Undone: find the right one below');
         // Straight to its search, under "Not in your database".
         const row = MT.toMatch(state.char, lib).find((x) => (m.kind === 'item' ? x.ref === m.ref : x.name === m.from) && x.kind === m.kind);
@@ -2323,14 +2338,8 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
       const p = tg.closest('[data-pick]');
       if (p) {
         let [key, j] = p.dataset.pick.split('|'); const pick = found[key]?.[+j]; if (!pick) return;
-        if (key.startsWith('chg:')) {   // a match the sheet made: undo it, then link the one picked
-          const idx = +key.slice(4), m = state.char.importCheck.matches[idx]; open.delete(key);
-          const undone = MT.undoMatch(state.char, idx);
-          const row = MT.toMatch(undone, lib).find((x) => (m.kind === 'item' ? x.ref === m.ref : x.name === m.from) && x.kind === m.kind);
-          if (!row) { save(undone); redraw(); return; }
-          save(undone); key = `${row.kind}:${row.ref}`; found[key] = found['chg:' + idx]; delete found['chg:' + idx]; p.dataset.pick = `${key}|${j}`; open.add(key);
-        }
-        const ref = refOf(key);
+        const isChg = key.startsWith('chg:');
+        const ref = isChg ? { kind: state.char.importCheck.matches[+key.slice(4)]?.kind || 'item' } : refOf(key);
         // A magic item that can be one of several weapons or armours ("Vorpal Sword"): which one, unless already known.
         let base = pick.base;
         const e = ref.kind === 'item' ? lib.find('item', pick.name) : null;
@@ -2338,20 +2347,37 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
         if (opts.length) {
           const box = p.closest('.ic-find');
           if (!box.querySelector('.ic-base')) {
-            const guess = opts.find((w) => fold(MT.toMatch(state.char, lib).find((x) => `${x.kind}:${x.ref}` === key)?.name || '').includes(fold(w.name)));
+            const guess = opts.find((w) => fold(isChg ? state.char.importCheck.matches[+key.slice(4)]?.from || '' : MT.toMatch(state.char, lib).find((x) => `${x.kind}:${x.ref}` === key)?.name || '').includes(fold(w.name)));
             box.insertAdjacentHTML('afterbegin', `<div class="ic-base row"><label>${esc(pick.name)}: which one? <select>${opts.map((w) => `<option ${guess === w ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select></label><button class="sm primary" data-pickbase="${esc(p.dataset.pick)}">Use</button></div>`);
           }
           return;
         }
-        save(MT.applyMatch(state.char, lib, ref, { name: pick.name, base }), `Matched to ${pick.name}${base ? ` (${base})` : ''}`); open.delete(key); redraw(); return;
+        const pk = isChg ? 'c:' + key.slice(4) : key;
+        pend[pk] = { name: pick.name, base }; tick.add(pk); open.delete(key); redraw(); return;
       }
       const pb = tg.closest('[data-pickbase]');
       if (pb) {
         const [key, j] = pb.dataset.pickbase.split('|'), pick = found[key]?.[+j]; if (!pick) return;
         const base = pb.closest('.ic-base').querySelector('select').value;
-        save(MT.applyMatch(state.char, lib, refOf(key), { name: pick.name, base }), `Matched to ${pick.name} (${base})`); open.delete(key); redraw();
+        const pk = key.startsWith('chg:') ? 'c:' + key.slice(4) : key;
+        pend[pk] = { name: pick.name, base }; tick.add(pk); open.delete(key); redraw();
       }
     } });
+  // Everything ticked is approved now: the sheet's matches as they were, or swapped for the one picked; and those not in
+  // the database linked to the one picked. Changes go last, highest first, as each takes its row out of the list.
+  if (tick.size) {
+    let c = state.char, n = 0;
+    for (const k of tick) if (k.startsWith('c:') && !pend[k]) { c = MT.confirmMatch(c, +k.slice(2)); n++; }
+    for (const k of tick) if (!k.startsWith('c:') && pend[k]) { c = MT.applyMatch(c, lib, refOf(k), pend[k]); n++; }
+    for (const idx of [...tick].filter((k) => k.startsWith('c:') && pend[k]).map((k) => +k.slice(2)).sort((a, b) => b - a)) {
+      const m = c.importCheck?.matches?.[idx]; if (!m) continue;
+      c = MT.undoMatch(c, idx);
+      const row = MT.toMatch(c, lib).find((x) => (m.kind === 'item' ? x.ref === m.ref : x.name === m.from) && x.kind === m.kind);
+      if (row) c = MT.applyMatch(c, lib, { kind: row.kind, ref: row.ref }, pend['c:' + idx]);
+      n++;
+    }
+    save(c, `Approved ${n} ticked`);
+  }
   render();
 }
 function bannersHtml() {

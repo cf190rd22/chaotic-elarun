@@ -3540,3 +3540,5 @@ body.colbtn-stats .col-rs.l, body.colbtn-trackers .col-rs.r { display: none !imp
   .battle-dock.min .dk-ticks { gap: 6px; flex: 0 0 auto; }
   .battle-dock.min .dk-ticks .tt { flex: 0 0 auto; min-height: 46px !important; height: 46px; min-width: 56px !important; padding: 0 14px !important; font-size: 16.5px !important; font-weight: 700; border-radius: 10px; }
 }
+/* v161: Rest notes dialog (Menu → Rest notes tile, beside Party). */
+#dlg #rnShort, #dlg #rnLong { width: 100%; box-sizing: border-box; margin: 4px 0 10px; display: block; }

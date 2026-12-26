@@ -4127,7 +4127,7 @@ function notesHtml() {
   const c = state.char;
   const k = state.lib ? MT.checkCounts(c, LB()) : { match: 0, confirm: 0, notes: 0 }, left = k.match + k.confirm + k.notes;
   const ic = c.importCheck || left ? `<div class="card ic-card"><h3>Import check</h3><p class="small">${c.importCheck?.from ? `From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ''}: ` : ''}${left ? `${[k.match && `${k.match} to match`, k.confirm && `${k.confirm} to check`, k.notes && `${k.notes} to tick off`].filter(Boolean).join(' · ')}.` : '✓ All sorted.'} <button class="sm" data-act="importCheck">Open</button></p></div>` : '';
-  return ic + `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes are in Quick stats → Adjustments.</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || '')}</textarea></div>`;
+  return ic + `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes: Menu → Rest notes (also in Quick stats → Adjustments).</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || '')}</textarea></div>`;
 }
 
 /* ----- nothing loaded yet ----- */
@@ -4913,6 +4913,19 @@ const srPreview = () => { try { const ch = (P.shortRest(CL(), LB(), { endConcent
 /** What a Long Rest would bring back, worked out by the rest itself on a copy (nothing is changed). */
 const lrPreview = () => { try { const ev = P.longRest(CL(), LB(), { endConcentration: false }).events[0] || {}; if (ev.type === 'blocked') return `<p class="small warn-t"><b>No benefit:</b> ${esc(ev.reason)}.</p>`; const ch = (ev.changes || []); return `<div class="rest-pv lr">${ico('fa:moon')}<div><b>Comes back:</b> ${ch.length ? ch.map((x) => esc(x.replace(/:\s*charges back to/i, ' back to'))).join(' · ') : '<span class="muted">nothing: you are already rested</span>'}</div></div>`; } catch { return ''; } };
 const restRemHtml = (kind) => { const rs = RM.remindersAt(CL(), LB(), kind); return rs.length ? `<div class="rem-rest"><b>🔔 Reminders</b><ul>${rs.map((r) => `<li>${r.link ? `<b>${esc(r.link)}:</b> ` : ''}${esc(r.text)}</li>`).join('')}</ul></div>` : ''; };
+/** Short and Long Rest notes in one place (Menu → Rest notes): shown in the Short Rest and Long Rest pop-ups. */
+async function restNotesDialog() {
+  const rn = CL().restNotes || {};
+  const v = await ask('Rest notes', `<p class="small muted">Shown in the Short Rest and Long Rest pop-ups, so you don't forget them.</p>
+    <label>${ico('fa:hourglass-half')} Short Rest <textarea id="rnShort" rows="3" placeholder="e.g. Recharge the Cittern, update the Portent dice">${esc(rn.short || '')}</textarea></label>
+    <label>${ico('fa:moon')} Long Rest <textarea id="rnLong" rows="3" placeholder="e.g. New Portent rolls, swap prepared spells">${esc(rn.long || '')}</textarea></label>`,
+  [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], { onOpen: (b) => b.querySelector('#rnShort')?.focus() });
+  if (v !== 'ok') return;
+  const next = JSON.parse(JSON.stringify(CL()));
+  next.restNotes = { ...(next.restNotes || {}), short: ($('#rnShort')?.value ?? rn.short ?? '').trim(), long: ($('#rnLong')?.value ?? rn.long ?? '').trim() };
+  await apply({ character: next, events: [] });
+  toast('Rest notes saved');
+}
 const restNotesField = (kind) => `<details class="qs-fold"${(CL().restNotes || {})[kind] ? ' open' : ''}><summary><span class="grow">${kind === 'short' ? 'Short' : 'Long'} rest notes</span></summary><textarea data-act="notes" data-field="${kind}" rows="3" aria-label="${kind === 'short' ? 'Short' : 'Long'} rest notes" placeholder="Reminders shown when you finish this rest">${esc((CL().restNotes || {})[kind] || '')}</textarea></details>`;
 async function shortRestDialog() {
   await Store.snapshot(CL(), 'Before Short Rest');
@@ -5193,6 +5206,7 @@ async function openMenu(startAt = null) {
       it('abilities', 'fa:dumbbell', 'Edit ability scores', C?.locked ? 'Locked' : '', { dis: !C }),
       it('lockStats', C?.locked ? 'fa:lock' : 'fa:unlock', C?.locked ? 'Stats locked: tap to unlock' : 'Lock stats', 'Abilities and skills, between levels', { dis: !C }),
       it('carry', 'fa:weight-hanging', `Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'}`, 'Show weight carried on Items'),
+      it('restNotes', 'fa:moon', 'Rest notes', 'What to remember on a Short or Long Rest', { dis: !C }),
       it('history', 'fa:clock-rotate-left', 'History', 'Restore an earlier version', { dis: !C }),
       it('delete', 'fa:trash-can', 'Delete a character…', '', { dis: !state.chars.length, danger: true }),
     ] },
@@ -5230,7 +5244,7 @@ async function openMenu(startAt = null) {
     ] },
   ];
   const byM = (m) => S.flatMap((x) => x.items).find((x) => x.m === m);
-  const quick = [...['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean), ...(C ? [{ m: 'partyOpen', icon: 'fa:people-group', label: 'Party' }] : [])];
+  const quick = [...['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean), ...(C ? [{ m: 'partyOpen', icon: 'fa:people-group', label: 'Party' }, { m: 'restNotes', icon: 'fa:moon', label: 'Rest notes' }] : [])];
   const row = (x) => `<button type="button" class="mn-it${x.danger ? ' danger-t' : ''}" data-m="${x.m}" ${x.dis ? 'disabled' : ''}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ''}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`;
   // Layout and look, in groups you open one at a time (the last ones open are remembered), and Reset look at the end.
   const lkOpen = lsGet('lookOpen', { top: true });
@@ -5390,6 +5404,7 @@ async function openMenu(startAt = null) {
   // Whatever opens next from here gets a "‹ Menu" back to this section of the menu.
   if (v) { state.menuBack = at ?? ''; setTimeout(() => { state.menuBack = null; }, 600); }
   if (v === 'characters') return openCharacters();
+  if (v === 'restNotes') return restNotesDialog();
   if (v === 'dtAbbr') return dtAbbrEdit();
   if (v === 'topbar') return topBarDialog();
   if (v === 'layout') return layoutDialog();

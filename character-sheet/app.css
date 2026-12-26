@@ -3373,3 +3373,17 @@ body.tabs-measured .battle-dock:not(.moved):not(.at-top), body.tabs-measured.tab
 body.act-meta-s .act-card, body.sp-meta-s .sp-card { --meta-fs: 10.5px; }
 body.act-meta-m .act-card, body.sp-meta-m .sp-card { --meta-fs: 11.5px; }
 body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
+/* v147: the Mode button fits its column: no text against the border. */
+#main .nr .nr-mode { padding: 0 8px; gap: 4px; justify-content: center; white-space: nowrap; }
+@media (max-width: 759px) {
+  #main .nr .nr-mode { padding: 0 5px; gap: 3px; font-size: 13px; }
+  #main .nr .nr-mode svg { width: 12px; height: 12px; }
+}
+/* v147: on a phone, the View menus on Actions and Spells open as a full screen, with Done at the top. */
+.tbm-top { display: none; }
+@media (max-width: 759px) {
+  #actCols[open] > .tb-menu, #spCols[open] > .tb-menu { position: fixed !important; inset: 0 !important; left: 0 !important; right: 0 !important; top: 0 !important; width: 100vw !important; max-width: none !important; min-width: 0 !important; height: 100dvh !important; max-height: none !important; margin: 0 !important; border-radius: 0 !important; z-index: 2000; overflow: auto; padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px); overscroll-behavior: contain; }
+  #actCols[open] .tbm-top, #spCols[open] .tbm-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: calc(-8px - env(safe-area-inset-top, 0px)); z-index: 1; background: var(--panel); margin: 0 -16px 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 17px; }
+  #actCols[open] .tbm-done, #spCols[open] .tbm-done { min-height: 44px; min-width: 88px; }
+  #actCols[open] .tb-menu button, #spCols[open] .tb-menu button { min-height: 44px; }
+}

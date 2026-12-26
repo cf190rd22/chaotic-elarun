@@ -4151,6 +4151,7 @@ async function onClick(ev) {
     case 'aType': state.actType = el.dataset.f; return render();
     case 'aFlat': lsSet('actFlat', !lsGet('actFlat', false)); return render();
     case 'aScroll': lsSet('actScroll', !lsGet('actScroll', false)); return render();
+    case 'viewDone': { const d = el.closest('details'); if (d) d.open = false; return; }
     case 'listView': { lsSet('listView', { ...lsGet('listView', {}), [el.dataset.pg]: el.dataset.v }); render(); const d = $(el.dataset.pg === 'act' ? '#actCols' : '#spCols'); if (d) d.open = true; return; }
     case 'rowLook': lsSet(el.dataset.k, el.dataset.v); if (el.dataset.k === 'metaSize') { lsSet('metaSize.act', el.dataset.v); lsSet('metaSize.sp', el.dataset.v); } el.parentElement?.querySelectorAll('[data-act="rowLook"]').forEach((b) => b.setAttribute('aria-pressed', String(b === el))); return render();
     case 'dtAbbrEdit': return dtAbbrEdit();
@@ -5012,7 +5013,7 @@ function applyPageSpacing() {
 /** How Actions and Spells list their rows: full, compact (one line, numbers boxed) or names (just the names; tap for the rest). */
 const LIST_VIEWS = [['full', 'Full'], ['compact', 'Compact'], ['names', 'Names']];
 const listView = (pg) => lsGet('listView', {})[pg] || 'full';
-const viewTop = (pg) => `<p class="tbm-h">List</p><div class="seg lv-seg">${LIST_VIEWS.map(([k, l]) => `<button type="button" data-act="listView" data-pg="${pg}" data-v="${k}" aria-pressed="${listView(pg) === k}">${l}</button>`).join('')}</div><p class="small muted lv-help">Full: everything. Compact: one line each, the numbers boxed. Names: just the names; tap one for the rest.</p>`;
+const viewTop = (pg) => `<div class="tbm-top"><b>View · ${pg === 'act' ? 'Actions' : 'Spells'}</b><button type="button" class="primary tbm-done" data-act="viewDone">Done</button></div><p class="tbm-h">List</p><div class="seg lv-seg">${LIST_VIEWS.map(([k, l]) => `<button type="button" data-act="listView" data-pg="${pg}" data-v="${k}" aria-pressed="${listView(pg) === k}">${l}</button>`).join('')}</div><p class="small muted lv-help">Full: everything. Compact: one line each, the numbers boxed. Names: just the names; tap one for the rest.</p>`;
 const SP_PAGES = () => [...TABS.map(([k, l]) => [k, l])];
 const spacingLabel = (v) => v <= 0.5 ? 'Tight' : v < 1 ? 'Compact' : v === 1 ? 'Normal' : v <= 1.5 ? 'Roomy' : 'Very roomy';
 const spacingRow = (ax, pg = null) => { const v = spacing(ax, pg), rows = ax === 'sp', at = pg ? '@' + pg : ''; return `<div class="sp-ctl"><span class="sp-t" title="${rows ? 'Up and down: row height and the gaps between rows' : 'Side to side: the gaps between columns and the padding at the sides'}">${rows ? '⇕ Rows' : '⇔ Columns'}</span><button type="button" data-ap="${ax}-${at}" aria-label="${rows ? 'Rows' : 'Columns'} tighter">−</button><input type="range" class="sp-range" data-ax="${ax}" data-pg="${pg || ''}" min="0.25" max="2.5" step="0.25" value="${v}" aria-label="${rows ? 'Spacing between rows' : 'Spacing between columns'}"><button type="button" data-ap="${ax}+${at}" aria-label="${rows ? 'Rows' : 'Columns'} roomier">+</button><span class="sp-v" data-ax="${ax}" data-pg="${pg || ''}">${spacingLabel(v)}</span></div>`; };

@@ -3344,3 +3344,10 @@ body.tabs-measured .battle-dock:not(.moved):not(.at-top), body.tabs-measured.tab
 #main :is(.act-card.v-compact .c-eff, .sp-card.v-compact .eff) .eff-t { display: block !important; overflow: hidden; text-overflow: ellipsis; }
 #main .act-card.v-compact .nrt > .ar.nr > :is(.c-hit, .c-eff).empty, #main :is(.act-card, .sp-card).v-compact .nil { display: none !important; }
 #main .sp-card.v-compact .spr > summary > :is(.hdc, .eff):has(> .nil:only-child) { display: none !important; }
+/* v145: the List view buttons (Full / Compact / Names) read the same on Actions and Spells, light or dark: never
+   text on a fill of its own colour. */
+#main .tb-menu .lv-seg button[aria-pressed="true"] { background: var(--accent-dim) !important; border-color: var(--accent) !important; color: var(--accent) !important; font-weight: 700; }
+#main .tb-menu .lv-seg button[aria-pressed="false"] { background: var(--panel-2) !important; color: var(--text) !important; }
+.tb-menu .seg button[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+/* Compact and Names: a long name breaks with a hyphen where the browser can (iPhone, Mac), and stays in its own column. */
+#main :is(.act-card, .sp-card):is(.v-compact, .v-names) :is(.nm, .nm .n) { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }

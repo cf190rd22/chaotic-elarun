@@ -1,3 +1,4 @@
+import { htmlToText } from './text.js';
 /* Descriptions as the old sheet showed them (its renderFeatDesc and inlineFmt, ported unchanged in
    behaviour, for plain text): conditions bold italic underlined; game terms, saving throws, dice,
    damage and distances bold italic; "Title. Body" lines as boxed sub-sections; pipe tables; bullets;
@@ -67,6 +68,8 @@ export function inlineFmt(s, ctx = null) {
     sub-sections (open), bullet lists and pipe tables. */
 export function renderDesc(text, ctx = null) {
   if (!text) return '';
+  // Database text written as HTML (<div>, <p>, &nbsp;): read as plain text first, so no tags show. The database is untouched.
+  if (/<\/?(?:div|p|br|span|b|i|em|strong|ul|ol|li|h\d)\b[^>]*>|&nbsp;|&amp;/i.test(text)) text = htmlToText(text);
   if (ctx?.prof != null) text = String(text).replace(/your proficiency bonus(?!\s*\()/gi, (m) => `${m} (${fmtMod(ctx.prof)})`);
   const f = (x) => inlineFmt(x, ctx);
   // Markdown-style headings ("### Expanded Spells") are headings; tab-separated rows are a table.

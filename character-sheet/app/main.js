@@ -35,7 +35,7 @@ import { defences, damageAfterDefences, conditionalAgainst } from '../lib/defenc
 import { DMG_SVG } from '../lib/dmgicons.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod, MASTERY } from '../lib/rules-data.js';
-import { fold, shortSource, setSourceTags, defaultShortSource } from '../lib/text.js';
+import { fold, shortSource, setSourceTags, defaultShortSource, htmlToText } from '../lib/text.js';
 import { evaluate, isBonusFormula, bonusOf as adjValue } from '../lib/formula.js';
 import { renderDesc, inlineFmt, cleanNote } from '../lib/richtext.js';
 import { createIndex, conceptFor, tokens as sTokens } from '../lib/search.js';
@@ -55,7 +55,7 @@ const dateTime = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'nu
 const subKey = (n) => fold(String(n || '')).replace(/^[a-z' ]*?\bof\s+(?:the\s+)?/, '');
 const bySub = (a, b) => subKey(a.name).localeCompare(subKey(b.name)) || a.name.localeCompare(b.name);
 const condName = (x) => (typeof x === 'string' ? x : x?.name || '');
-const paras = (t) => String(t || '').split(/\n+/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join('');
+const paras = (t) => String(/<\/?(?:div|p|br|span|b|i|em|strong|ul|ol|li|h\d)\b[^>]*>|&nbsp;|&amp;/i.test(String(t || '')) ? htmlToText(t) : t || '').split(/\n+/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join('');
 
 /** A book's short label (PHB, DMG…) as the DM database shows it, with the full name on hover. */
 const srcTag = (src) => src ? `<span class="srctag" title="${esc(src)}">${esc(shortSource(src))}</span>` : '';

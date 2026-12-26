@@ -6,7 +6,7 @@ import { resolve } from './engine.js';
 import { costTracker, usesLeft, usesMax } from './play.js';
 import { featuresUpTo } from './library.js';
 import { characterSpells } from './spells.js';
-import { fold } from './text.js';
+import { fold, htmlToText } from './text.js';
 import { speciesTraits } from './build.js';
 import { bonusOf } from './formula.js';
 import { spellDamageBonus, chosenDamage } from './bonuses.js';
@@ -25,11 +25,16 @@ export function economyOf(text, castingTime = '', { prefer = null } = {}) {
   const t = String(text || '');
   // "take the Disengage action as a Bonus Action" is a Bonus Action, not an action.
   if (/\b(?:the )?[A-Z]?[a-z]+ action as a Bonus Action\b/i.test(t) && !/\b(?:magic|utilize|attack) action\b(?! as a Bonus)/i.test(t.split(/as a Bonus Action/i)[0].replace(/\b\w+ action$/i, ''))) return 'bonus';
+  // "...the target you hit... you can then use your Reaction to move" (Mobile Flourish): the Reaction is a follow-on to a
+  // hit or the Attack action, not what sets it off, so it isn't a Reaction row (Chaos: Gust, "when hit by an Attack, you can
+  // use your Reaction", still is).
+  const follow = /\bthen\s+(?:you\s+can\s+)?(?:also\s+|immediately\s+)*use\s+your\s+reaction\b/i.exec(t);
+  const t2 = follow && /\b(?:target|creature) you hit\b|\bwhen you hit\b|\bthe attack action\b|\bhit (?:a|the) (?:target|creature)\b/i.test(t.slice(0, follow.index)) ? t.slice(0, follow.index) + ' '.repeat(follow[0].length) + t.slice(follow.index + follow[0].length) : t;
   const hits = [
     ['bonus', /\bbonus action\b/i],
     ['reaction', /\breaction\b/i],
     ['action', /\b(?:magic|utilize|attack|dash|disengage|dodge|help|hide|search|study|influence) action\b|\bas an action\b|\btake an action\b|\buse (?:an|your) action\b/i],
-  ].map(([k, re]) => { const m = re.exec(t); return m ? [k, m.index] : null; }).filter(Boolean).sort((a, b) => a[1] - b[1]);
+  ].map(([k, re]) => { const m = re.exec(t2); return m ? [k, m.index] : null; }).filter(Boolean).sort((a, b) => a[1] - b[1]);
   if (prefer && hits.some((h) => h[0] === prefer)) return prefer;
   return hits.length ? hits[0][0] : null;
 }
@@ -662,12 +667,18 @@ export function actionRows(c, lib, d) {
     comp: '', text: a.notes || '', custom: true });
 
   // Old-sheet extras the database doesn't describe (homebrew features): keep the ones the player had.
+  // Treated as a rebuild: an old row the sheet already builds under another word order or punctuation ("Flourish -
+  // Defensive" for Defensive Flourish) is that row, not a second one; a star or Quick ref mark on it carries over.
+  const words = (n) => fold(cleanName(n)).replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w && !/^(?:the|of|a)$/.test(w)).sort().join(' ');
+  const built = new Map(rows.map((r) => [words(r.name), r]));
   for (const a of c.legacy?.actions || []) {
     if (a.kind === 'spell' || a.kind === 'item' || a.kind === 'weapon') continue;
     const key = keyOf('f', cleanName(a._libName || a.name));
     if (seen.has(key)) continue;
+    const same = built.get(words(a._libName || a.name));
+    if (same) { if (prefs.starred.includes(key)) same.starred = true; if (prefs.quick.includes(key)) same.quick = true; continue; }
     const tr = trackerFor(d.trackers, a._linkedTrackerLabel || a.name);
-    add({ key, kind: 'feature', tag: 'Feature', name: cleanName(a.name), group: a.atype === 'feature' ? 'additional' : a.atype || 'other', range: a.range || '', hit: null, effects: a.damage ? [{ text: a.damage }] : [], comp: '', text: a.desc || a.notes || '', from: a.source || '', tracker: tr, legacy: true });
+    add({ key, kind: 'feature', tag: 'Feature', name: cleanName(a.name), group: a.atype === 'feature' ? 'additional' : a.atype || 'other', range: a.range || '', hit: null, effects: a.damage ? [{ text: a.damage }] : [], comp: '', text: htmlToText(a.desc || a.notes || ''), from: a.source || '', tracker: tr, legacy: true });
   }
   return rows;
 }

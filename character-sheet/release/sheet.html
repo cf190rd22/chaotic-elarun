@@ -3531,6 +3531,13 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
   }
 }
 
+/* v157: companions that are away: one slim line on the Play screen, each a tap to bring it back. */
+.comp-away { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px; padding: 6px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+.comp-away .ca-l { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.comp-away .ca-b { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; font-size: 14px; color: var(--muted); }
+/* v157: Quick stats / Trackers headers on a wide screen don't act on a click (only their ▾ and ◀ ▶ buttons do). */
+.card[data-card]:has(> h3 > .col-btn) > h3 { cursor: default; }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -17914,9 +17921,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     const hd = ev.target.closest("#main .card[data-card] > h3");
     if (hd && !ev.target.closest("button, input, select, a, label, [data-act]")) {
-      const col = colCardOf(hd.parentElement);
-      if (col) toggleColumn(col);
-      else toggleCard(hd.parentElement.dataset.card);
+      if (colCardOf(hd.parentElement)) return;
+      toggleCard(hd.parentElement.dataset.card);
       return;
     }
     const el = ev.target.closest("[data-act]");
@@ -22188,7 +22194,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <div class="row wrap"><button data-act="cLink" data-id="${id}">Link to a stat block\u2026</button><button class="danger" data-act="cRemove" data-id="${id}">Remove</button></div></div>`;
     const inForm = state.char.play?.form === comp.id;
     const sub = [v.nicknamed ? v.blockName : "", kind, comp.spell ? `${comp.spell}${comp.spellLevel ? " (level " + comp.spellLevel + ")" : ""}` : "", v.variant || ""].filter(Boolean).join(" \xB7 ");
-    const top = comp.kind === "form" ? `<button class="${inForm ? "" : "primary"}" data-act="${inForm ? "cRevert" : "cTransform"}" data-id="${id}">${inForm ? "Revert" : "Transform"}</button>` : `<button data-act="cActive" data-id="${id}" aria-pressed="${!!comp.active}" title="Show on the Play screen">${comp.active ? "With you" : "Away"}</button>`;
+    const top = comp.kind === "form" ? `<button class="${inForm ? "" : "primary"}" data-act="${inForm ? "cRevert" : "cTransform"}" data-id="${id}">${inForm ? "Revert" : "Transform"}</button>` : `<button data-act="cActive" data-id="${id}" aria-pressed="${!!comp.active}" title="${comp.active ? "With you now. Tap if it\u2019s elsewhere: it moves to the Away line (tap its name there to bring it back)." : "Away. Tap when it\u2019s back with you."}">${comp.active ? "\u2713 With you" : "Away"}</button>`;
     const b = v.block || {};
     const num5 = (k, val, lab, w = 46) => `<input type="number" inputmode="numeric" class="cq-in num" data-cset="${k}" data-id="${id}" value="${val ?? ""}" aria-label="${lab} of ${esc(v.name)}" style="width:${w}px">`;
     const hpCell = comp.kind === "form" ? `<span class="cq"><span class="l">HP (yours)</span><span class="v num">${currentHp(state.char, D)}<span class="muted">/${D.hpMax}</span>${+state.char.play?.temp ? ` <span class="temp">+${+state.char.play.temp}</span>` : ""}</span></span>` : v.hpMax != null ? `<span class="cq"><span class="l">HP</span><span class="v num">${num5("hp", v.hp, "Hit points")}<span class="muted">/</span>${num5("hpMax", v.hpMax, "Hit point maximum")}${v.hpMaxSet ? `<button class="cq-reset" data-act="cReset" data-k="hpMax" data-id="${id}" title="Back to the stat block's HP${v.hpMaxBlock != null ? ` (${v.hpMaxBlock})` : ""}" aria-label="Reset HP maximum">\u21BA</button>` : ""}</span></span><span class="cq"><span class="l">Temp</span><span class="v">${num5("temp", v.temp || 0, "Temporary Hit Points", 40)}</span></span>` : `<span class="cq"><span class="l">HP</span><span class="v num">${esc(b.hp || "\u2013")}</span></span>`;
@@ -22216,7 +22222,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   function playCompanionsHtml() {
     const form = state.char.play?.form;
-    return compViews().filter((v) => v.comp.kind === "form" ? v.comp.id === form : v.comp.active).map((v) => companionCardHtml(v, { play: true })).join("");
+    const views = compViews();
+    const cards = views.filter((v) => v.comp.kind === "form" ? v.comp.id === form : v.comp.active).map((v) => companionCardHtml(v, { play: true })).join("");
+    const away = views.filter((v) => v.comp.kind !== "form" && !v.comp.active);
+    const awayLine = away.length ? `<div class="comp-away"><span class="ca-l">Away</span>${away.map((v) => `<button type="button" class="ca-b" data-act="cActive" data-id="${esc(v.comp.id)}" title="${esc(v.name)} is away. Tap when it\u2019s back with you.">${ico("fa:paw")} ${esc(v.name)}</button>`).join("")}</div>` : "";
+    return cards + awayLine;
   }
   function rollCompDamage(v, dice, type, item) {
     const key2 = `${v.comp.id}|${item}`, crit = lastCompCrit === key2;
@@ -24862,7 +24872,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 156;
+  var BUILD = 157;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

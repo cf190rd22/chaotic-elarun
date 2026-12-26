@@ -3506,4 +3506,13 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
   #main .ar.nr > :is(.c-hit, .c-eff) > :is(button, .box, .eff-t), #main .nrs .spr > summary > :is(.hdc, .eff) :is(button, .box, .eff-t) { min-height: 34px !important; height: 34px !important; align-self: center !important; padding-top: 0 !important; padding-bottom: 0 !important; }
   #main .nr .dmg, #main .nrs .spr .eff .dmg { white-space: nowrap; flex-wrap: nowrap; }
   #main .nr .hit, #main .nr .c-hit .dc, #main .nrs .spr .hdc .box { min-width: 56px; }
+  /* Range on one line ("5 ft. reach", "30/120 ft."); on wide rows its column takes a share of the spare room, so it sits nearer the name. */
+  @container act (min-width: 900px) {
+    #main .nrt > .ar.nr, #main .nrt > .nr-head { grid-template-columns: 58px minmax(0, 1fr) 36px 100px 64px minmax(150px, 1fr) 64px !important; }
+    #main .nrt > .ar.nr .c-range .nr-rv { white-space: nowrap; }
+  }
+  @container sp (min-width: 900px) {
+    #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 66px minmax(0, 1fr) 36px 100px 64px minmax(150px, 1fr) !important; }
+    #main .nrs .spr .rng .nr-rv { white-space: nowrap; }
+  }
 }

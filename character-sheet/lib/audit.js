@@ -47,7 +47,7 @@ export function auditEntry(lib, cls, sub = null) {
     if ((String(f.text || '').match(/\bPrerequisite:/g) || []).length >= 2) continue;   // a list of options (invocations): checked when picked
     const name = f.name.replace(/\s*\(.*?\)\s*$/, '').trim();
     const text = String(f.text || '');
-    const { parts, rest } = A.featureParts(text, d.trackers);
+    const { parts, rest } = A.featureParts(text, d.trackers, name);
     const own = parts.length ? rest : text;
     const eco = A.economyOf(own), spend = A.spendFor(d.trackers, own);
     const row = rows.find((r) => r.kind === 'feature' && fold(r.name) === fold(name));

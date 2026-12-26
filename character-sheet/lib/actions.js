@@ -184,11 +184,13 @@ export function spendFor(trackers, text) {
  * two Unarmed Strikes as a Bonus Action." Only ones you take (an action, Bonus Action or Reaction) or that spend
  * from a tracker. [{ name, text }], and the text left over for the feature itself.
  */
-export function featureParts(text, trackers = []) {
+export function featureParts(text, trackers = [], parent = '') {
   const parts = [], rest = [];
+  // A lead-in that is the feature itself ("Using Bardic Inspiration." in Bardic Inspiration, "Dual Shot." in Dual Shot) stays in it: the feature's own row takes its action.
+  const self = (n) => { const a = fold(n), p = fold(String(parent).replace(/^level \d+:\s*/i, '')); return !!p && (a === p || a === 'using ' + p); };
   for (const line of String(text || '').split('\n')) {
     const m = /^\s*([A-Z][\w’'-]*(?:\s+(?:of|the|and|to|a|[A-Z][\w’'-]*)){0,5})\.\s+(\S.*)$/.exec(line);
-    if (m && m[1].length <= 40 && !/^(?:Prerequisite|Note|Example|Level|Cantrips|Spells?|Spellcasting Focus|Spell Slots|Repeatable)$/i.test(m[1]) && (economyOf(m[2]) || spendFor(trackers, m[2]))) parts.push({ name: m[1].trim(), text: m[2].trim() });
+    if (m && m[1].length <= 40 && !/^(?:Prerequisite|Note|Example|Level|Cantrips|Spells?|Spellcasting Focus|Spell Slots|Repeatable)$/i.test(m[1]) && !self(m[1]) && (economyOf(m[2]) || spendFor(trackers, m[2]))) parts.push({ name: m[1].trim(), text: m[2].trim() });
     else rest.push(line);
   }
   return { parts, rest: rest.join('\n') };
@@ -618,7 +620,7 @@ export function actionRows(c, lib, d) {
   for (const f of feats) {
     if (/^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
     // The named uses inside it (Monk's Focus: Flurry of Blows, Patient Defense, Step of the Wind): each its own row.
-    const { parts, rest } = featureParts(f.text, d.trackers);
+    const { parts, rest } = featureParts(f.text, d.trackers, cleanName(f.name));
     for (const p of parts) {
       const key = keyOf('f', p.name);
       // A later feature that improves it (Heightened Focus: Flurry of Blows makes three strikes): added to its text.

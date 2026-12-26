@@ -3448,6 +3448,79 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 .ic-pick { height: auto !important; min-height: 44px; padding: 8px 12px !important; line-height: 1.3; white-space: normal; overflow: visible; }
 .ic-pick small { display: block; margin-top: 2px; }
 .ic-res { display: grid; gap: 6px; }
+/* v155: desktop (wide screen with a mouse): the main page is denser by default; phone sizes made every row huge there.
+   A Main page size chosen under Text size by area replaces this. */
+@media (min-width: 1180px) and (hover: hover) and (pointer: fine) {
+  body:not(.main-sized) #main .c-main { zoom: .85; }
+  #main .nrs .spr > summary { padding-top: 7px; padding-bottom: 7px; }
+  #main .ar.nr { padding-top: 7px; padding-bottom: 7px; }
+  .sp-group + .sp-group, #main .nrs .sp-group + .sp-group { margin-top: 22px !important; }
+}
+
+/* v155: desktop: the one-line row (Name | Time | Range | Hit/DC | Effect) from 640px of centre column, not 900px: with
+   Stats and Trackers either side the centre is rarely 900px wide, so desktops got the stacked phone rows. Copies of
+   every 900px row rule above, in the same order. */
+@media (min-width: 1180px) and (hover: hover) and (pointer: fine) {
+@container act (min-width: 640px) {
+  #main .nrt > .ar.nr, #main .nrt > .nr-head { grid-template-columns: 58px minmax(0, 1fr) 64px 56px minmax(104px, 160px) 64px !important; column-gap: 8px; }
+  #main .nrt > .ar.nr > * { grid-row: 1 !important; }
+  #main .nrt > .ar.nr > .nr-ic { grid-column: 1; }
+  #main .nrt > .ar.nr.k-s > .nr-ic { display: none; }
+  #main .nrt > .ar.nr.k-s > .nr-cast { grid-column: 1; }
+  #main .nrt > .ar.nr > .an, #main .nrt > .ar.nr:has(> .c-btn) > .an, #main .nrt > .ar.nr.k-u > .an { grid-column: 2; }
+  #main .nrt > .ar.nr > .c-range { grid-column: 3 !important; padding-left: 0; }
+  #main .nrt > .ar.nr > .c-hit { grid-column: 4 !important; }
+  #main .nrt > .ar.nr > .c-eff { grid-column: 5 !important; }
+  #main .nrt > .ar.nr > .c-btn { grid-column: 6 !important; }
+  #main .nrt > .ar.nr.k-u > .c-range, #main .nrt > .ar.nr.k-u > .c-hit, #main .nrt > .ar.nr.k-u > .c-eff { display: flex; }
+  #main .nrt > .nr-head > .h-n { display: block; grid-column: 2; }
+  #main .nrt > .nr-head > .h-r { grid-column: 3 !important; padding-left: 0 !important; } #main .nrt > .nr-head > .h-h { grid-column: 4 !important; } #main .nrt > .nr-head > .h-e { grid-column: 5 !important; }
+}
+@container sp (min-width: 640px) {
+  #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 66px minmax(0, 1fr) 64px 56px minmax(104px, 180px); column-gap: 10px; }
+  #main .nrs .spr > summary > * { grid-row: 1 !important; }
+  #main .nrs .spr > summary > .nm { grid-column: 2; }
+  #main .nrs .spr > summary > .rng { grid-column: 3; } #main .nrs .spr > summary > .hdc { grid-column: 4; } #main .nrs .spr > summary > .eff { grid-column: 5; }
+  #main .nrs .spr-head.nr-head > .h-n { display: block; grid-column: 2; }
+  #main .nrs .spr-head.nr-head > .h-r { grid-column: 3; } #main .nrs .spr-head.nr-head > .h-h { grid-column: 4; } #main .nrs .spr-head.nr-head > .h-e { grid-column: 5; }
+}
+@container act (min-width: 640px) {
+  #main .nrt > .ar.nr, #main .nrt > .nr-head { grid-template-columns: 58px minmax(0, 1fr) 36px 64px 56px minmax(104px, 160px) 64px !important; column-gap: 8px; }
+  #main .nrt > .ar.nr.k-s > .nr-cast { display: contents; }
+  #main .nrt > .ar.nr.k-s > .nr-cast > .lv { grid-column: 1; align-self: center; }
+  #main .nrt > .ar.nr.k-s > .nr-cast > .nr-time, #main .nrt > .ar.nr.k-s > .nr-cast > .eco { grid-column: 3; grid-row: 1; align-self: center; }
+  #main .nrt > .ar.nr > .c-range { grid-column: 4 !important; }
+  #main .nrt > .ar.nr > .c-hit { grid-column: 5 !important; }
+  #main .nrt > .ar.nr > .c-eff { grid-column: 6 !important; }
+  #main .nrt > .ar.nr > .c-btn { grid-column: 7 !important; }
+  #main .nrt > .nr-head > .h-t { display: block; grid-column: 3; text-align: center; }
+  #main .nrt > .nr-head > .h-r { grid-column: 4 !important; } #main .nrt > .nr-head > .h-h { grid-column: 5 !important; } #main .nrt > .nr-head > .h-e { grid-column: 6 !important; }
+}
+@container sp (min-width: 640px) {
+  #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 66px minmax(0, 1fr) 36px 64px 56px minmax(104px, 180px); column-gap: 10px; }
+  #main .nrs .spr > summary > .nr-cast { display: contents; }
+  #main .nrs .spr > summary > .nr-cast > .lv { grid-column: 1; grid-row: 1; align-self: center; }
+  #main .nrs .spr > summary > .nr-cast > .eco, #main .nrs .spr > summary > .nr-cast > .nr-time { grid-column: 3; grid-row: 1; align-self: center; }
+  #main .nrs .spr > summary > .rng { grid-column: 4; } #main .nrs .spr > summary > .hdc { grid-column: 5; } #main .nrs .spr > summary > .eff { grid-column: 6; }
+  #main .nrs .spr-head.nr-head > .h-t { display: block; grid-column: 3; text-align: center; }
+  #main .nrs .spr-head.nr-head > .h-r { grid-column: 4; } #main .nrs .spr-head.nr-head > .h-h { grid-column: 5; } #main .nrs .spr-head.nr-head > .h-e { grid-column: 6; }
+  #main .nrs.hide-eco .spr-head .h-t { visibility: hidden; }
+}
+  /* The phone rules for under 900px still match here: keep the cast / Use button in the first column, A / BA / R in Time. */
+  @container act (min-width: 640px) {
+    #main .nrt > .ar.nr > .nr-cast { grid-column: 1 !important; grid-row: 1 !important; align-self: center !important; }
+    body #main .nrt > .ar.nr.k-s > .nr-cast { display: contents !important; }
+    body #main .nrt > .ar.nr.k-s > .nr-ic { display: none !important; }
+    body #main .nrt > .ar.nr.k-s > .nr-cast > .lv { grid-column: 1 !important; grid-row: 1 !important; align-self: center; }
+    body #main .nrt > .ar.nr.k-s > .nr-cast > .nr-time, body #main .nrt > .ar.nr.k-s > .nr-cast > .eco { grid-column: 3 !important; grid-row: 1 !important; align-self: center; width: 100%; padding: 3px 0; font-size: 12.5px; }
+    #main .nrt > .ar.nr { padding-top: 6px; padding-bottom: 6px; }
+  }
+  /* Hit/DC and Damage pills: slim, centred in the row, the same height as each other (not stretched to a tall row). */
+  #main .ar.nr > :is(.c-hit, .c-eff):not(.empty), #main .nrs .spr > summary > :is(.hdc, .eff) { align-self: center !important; align-items: center !important; }
+  #main .ar.nr > :is(.c-hit, .c-eff) > :is(button, .box, .eff-t), #main .nrs .spr > summary > :is(.hdc, .eff) :is(button, .box, .eff-t) { min-height: 34px !important; height: 34px !important; align-self: center !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+  #main .nr .dmg, #main .nrs .spr .eff .dmg { white-space: nowrap; flex-wrap: nowrap; }
+  #main .nr .hit, #main .nr .c-hit .dc, #main .nrs .spr .hdc .box { min-width: 56px; }
+}
 
 </style>
 <script>
@@ -13041,12 +13114,15 @@ ${cleanName(f.name)}: ${p.text}`;
   var pvOpt = (attrs, on, pic, label) => `<button type="button" class="ovs-opt pv-opt" ${attrs} aria-pressed="${on}"><span class="pv-mock" aria-hidden="true">${pic}</span><span class="ovs-l">${label}</span></button>`;
   var AREA_SIZES = [["side", "Side panels", "#detail .detail-body, #sideSlot .card.side"], ["main", "Main page", "#main .c-main"], ["stats", "Stats", "#main .c-stats"], ["trackers", "Trackers", "#main .c-trackers, #main .c-main .tk-card"], ["dock", "Battle box", ".battle-dock > *"], ["top", "Numbers bar", "#vitals"], ["dlg", "Pop-ups and this menu", "#dlg"]];
   var SIZE_STEPS = [85, 92, 100, 108, 116];
+  var deskDense = () => matchMedia("(min-width: 1180px) and (hover: hover) and (pointer: fine)").matches;
+  var areaCur = (k) => lsGet("areaSize", {})[k] || (k === "main" && deskDense() ? 85 : 100);
   function applyAreaSizes() {
     const m = lsGet("areaSize", {});
     if (m.stats && m.trackers == null) {
       m.trackers = m.stats;
       lsSet("areaSize", m);
     }
+    document.body.classList.toggle("main-sized", m.main != null);
     const css = AREA_SIZES.filter(([k]) => m[k] && m[k] !== 100).map(([k, , sel]) => `${sel} { zoom: ${m[k] / 100}; }`).join("\n");
     let st = document.getElementById("areaZoom");
     if (!st) {
@@ -14959,7 +15035,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <div class="ly-sub small muted">When it is full</div>
       <div class="ovs-pick pv3">${[["fit", "Squeeze to fit"], ["scroll", "Scroll sideways"], ["wrap", "Two rows"]].map(([k, l]) => pvOpt(`data-vtflow="${k}"`, lsGet("vtFlow", "fit") === k, PV.flow[k], l)).join("")}</div>` : `<div class="ly-sec">Text size <small class="muted">(this device, changes straight away)</small></div>
       <div class="as-pick">${AREA_SIZES.filter(([k]) => k === "stats" || k === "trackers").map(([k, l]) => {
-      const cur = lsGet("areaSize", {})[k] || 100;
+      const cur = areaCur(k);
       return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v2) => `<button type="button" class="as-b" data-areasize="${k}:${v2}" aria-pressed="${cur === v2}" aria-label="${esc(l)} ${v2}%" title="${v2}%"><span style="font-size:${Math.round(14 * v2 / 100)}px">Aa</span><small>${v2 === 100 ? "Normal" : v2 + "%"}</small></button>`).join("")}</span></div>`;
     }).join("")}</div>`;
     const listOf = (gid) => gid ? work[tab].find((g) => isGroup(g) && g.id === gid).items : work[tab];
@@ -14989,7 +15065,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             if (d.areasize) {
               const [k, n2] = d.areasize.split(":");
               const m = lsGet("areaSize", {});
-              if (+n2 === 100) delete m[k];
+              if (+n2 === 100 && k !== "main") delete m[k];
               else m[k] = +n2;
               lsSet("areaSize", m);
               applyAreaSizes();
@@ -19777,7 +19853,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A\u2212</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
     ${sub("Text size by area", `One part bigger or smaller than the rest. Each starts from the overall size above (<b id="apBase">${fontPct()}%</b>), so changing that moves them all.`)}
     <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => {
-      const cur = lsGet("areaSize", {})[k] || 100;
+      const cur = areaCur(k);
       return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v2) => `<button type="button" class="as-b" data-areasize="${k}:${v2}" aria-pressed="${cur === v2}" aria-label="${esc(l)} ${v2}%" title="${v2}%"><span style="font-size:${Math.round(14 * v2 / 100)}px">Aa</span><small>${v2 === 100 ? "Normal" : v2 + "%"}</small><i class="as-eff"${fontPct() === 100 ? " hidden" : ""}>${Math.round(v2 * fontPct() / 100)}%</i></button>`).join("")}</span></div>`;
     }).join("")}</div>
     ${sub("Spacing", "Room between rows (up and down) and between columns (side to side).")}${spacingHtml()}
@@ -19945,7 +20021,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           if (az) {
             const [k, v2] = az.dataset.areasize.split(":");
             const m = lsGet("areaSize", {});
-            if (+v2 === 100) delete m[k];
+            if (+v2 === 100 && k !== "main") delete m[k];
             else m[k] = +v2;
             lsSet("areaSize", m);
             az.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === az)));
@@ -24773,7 +24849,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 154;
+  var BUILD = 155;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -3559,6 +3559,9 @@ body.colbtn-stats .col-rs.l, body.colbtn-trackers .col-rs.r { display: none !imp
 /* v162: Actions and Spells page sizes follow Main page until chosen. */
 .as-n .as-follow { display: block; font-size: 11.5px; }
 .as-n .as-follow[hidden] { display: none; }
+/* v163: menu sections as tiles in the same grid as Level up, Sync, Backup… */
+.mn-quick .mn-tsec { justify-content: flex-start; text-align: center; line-height: 1.2; }
+.mn-quick button > span { overflow-wrap: anywhere; }
 
 </style>
 <script>
@@ -13154,7 +13157,7 @@ ${cleanName(f.name)}: ${p.text}`;
     }).join("");
   };
   var pvOpt = (attrs, on, pic, label) => `<button type="button" class="ovs-opt pv-opt" ${attrs} aria-pressed="${on}"><span class="pv-mock" aria-hidden="true">${pic}</span><span class="ovs-l">${label}</span></button>`;
-  var AREA_SIZES = [["side", "Side panels", "#detail .detail-body, #sideSlot .card.side"], ["main", "Main page", "#main .c-main"], ["actions", "Actions page", 'body[data-tab="actions"] #main .c-main'], ["spells", "Spells page", 'body[data-tab="spells"] #main .c-main'], ["stats", "Stats", "#main .c-stats"], ["trackers", "Trackers", "#main .c-trackers, #main .c-main .tk-card"], ["dock", "Battle box", ".battle-dock > *"], ["top", "Numbers bar", "#vitals"], ["dlg", "Pop-ups and this menu", "#dlg"]];
+  var AREA_SIZES = [["side", "Side panels", "#detail .detail-body, #sideSlot .card.side"], ["main", "Main page", "#main .c-main"], ["actions", "Actions page", 'body[data-tab="actions"] #main .c-main'], ["spells", "Spells page", 'body[data-tab="spells"] #main .c-main'], ["stats", "Stats", "#main .c-stats"], ["trackers", "Trackers", "#main .c-trackers, #main .c-main .tk-card"], ["dock", "Battle box", ".battle-dock > *"], ["top", "Numbers bar", "#vitals"], ["bardrop", "Numbers bar pop-outs", "#barDrop .bd-body"], ["dlg", "Pop-ups and this menu", "#dlg"]];
   var SIZE_STEPS = [85, 92, 100, 108, 116];
   var deskDense = () => matchMedia("(min-width: 1180px) and (hover: hover) and (pointer: fine)").matches;
   var PAGE_AREAS = ["actions", "spells"];
@@ -16492,7 +16495,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const usedBy = (t) => rowsNow.filter((r) => r.tracker && r.tracker.key === t.key && r.key);
     const trackerRow = (t) => {
       const ub = usedBy(t);
-      const acts = tkActsHtml(t, ub);
+      const acts = lsGet("tkActsHide", false) ? "" : tkActsHtml(t, ub);
       const ctl = t.type === "pool" || t.max > 12 ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>` : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? " used" : " left"}"></button>`).join("")}</span><span class="tk-c num" title="${t.used} of ${t.max} used">${esc(usedShort(/:\s*charges$/i.test(t.label || "") ? "Charges" : "Uses", t.used, t.max))}</span>`;
       const out = t.left === 0 && t.max > 0;
       const ctlOpen = state.tkCtl === t.key;
@@ -16506,7 +16509,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const ctl = id ? `<span class="tkc-ctl"><button class="icon sm" data-act="tkCatMove" data-id="${esc(id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(name)} up">\u25B2</button><button class="icon sm" data-act="tkCatMove" data-id="${esc(id)}" data-d="1" ${i === catList.length - 1 ? "disabled" : ""} aria-label="Move ${esc(name)} down">\u25BC</button><button class="icon sm" data-act="tkCatMenu" data-id="${esc(id)}" aria-label="Rename or delete ${esc(name)}">\u22EF</button></span>` : "";
       return `<details class="tk-cat" data-fold="${esc(fk)}" data-dcat="${esc(id)}" ${id ? `data-dkind="tkcat" data-dkey="${esc(id)}"` : ""}${state.folds?.[fk] === false ? "" : " open"}><summary>${id ? '<span class="drag" data-drag title="Drag to move" aria-hidden="true">\u283F</span>' : ""}<span class="t">${esc(name)}</span><span class="muted">${list.length}</span><span class="line"></span>${ctl}</summary>${list.length ? list.map(trackerRow).join("") : '<p class="tk-empty small muted">Empty. Drag a tracker here, or use its \u22EF menu.</p>'}</details>`;
     };
-    const tools = `<div class="tk-tools"><button class="primary-soft" data-act="tAdd">+ Add tracker</button><button data-act="tkCatAdd">+ Category</button><button data-act="tkSync" title="Look for trackers your class, subclass, species and feats should have">\u21BB Find</button></div>`;
+    const tools = `<div class="tk-tools"><button class="primary-soft" data-act="tAdd">+ Add tracker</button><button data-act="tkCatAdd">+ Category</button><button data-act="tkSync" title="Look for trackers your class, subclass, species and feats should have">\u21BB Find</button>${active.some((t) => usedBy(t).length) ? `<button data-act="tkActsAll" aria-pressed="${!lsGet("tkActsHide", false)}" title="Show or hide the In Actions line on every tracker">${lsGet("tkActsHide", false) ? "\u25B8 Show In Actions" : "\u25BE Hide In Actions"}</button>` : ""}</div>`;
     const other = inCat("");
     const body = catList.map((k, i) => catHtml(String(k.id), k.name, i)).join("") + (other.length || !catList.length ? catHtml("", catList.length ? "Uncategorised" : "Trackers", 0) : "");
     const trackersCard = `<div class="card tk-card"><h3>Trackers</h3>${tools}${active.length || catList.length ? body : '<p class="muted small">No trackers.</p>'}</div>`;
@@ -18387,6 +18390,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return applyTopBar();
       case "topBarEdit":
         return topBarDialog();
+      case "tkActsAll":
+        lsSet("tkActsHide", !lsGet("tkActsHide", false));
+        return render();
       case "tkActsFold": {
         const m0 = lsGet("tkActsMin", {}), m = m0 && typeof m0 === "object" ? { ...m0 } : {};
         if (m[el.dataset.key]) delete m[el.dataset.key];
@@ -20036,8 +20042,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return;
       }
       const sec = S.find((x) => x.k === at);
-      body.querySelector(".mn-view").innerHTML = sec ? `<button type="button" class="mn-back" data-mnback>${ico("fa:chevron-left")} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.filter((x) => !x.inLook).map(row).join("")}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ""}${sec.k === "about" ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ""}` : `${code}${importCheckLeft().total ? `<div class="mn-it mn-ic-row"><button type="button" class="mn-ic" data-m="importCheck" aria-label="Open the import check">${ico("fa:list-check")}</button><span class="mn-tx"><button type="button" class="mn-ic-t" data-m="importCheck"><b>Import check</b></button><span class="mn-ic-secs">${importCheckLeft().secs.map(([n2, l, sec2]) => `<button type="button" class="ic-chip" data-m="importCheck:${sec2}">${n2} ${esc(l)}</button>`).join("")}</span></span></div>` : ""}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? "disabled" : ""}>${ico(x.icon)}<span>${esc(x.label.replace(/ with GitHub| of this character/, "").replace("Save a backup", "Backup").replace("Customise layout", "Layout"))}</span></button>`).join("")}</div>
-        <div class="mn-secs">${S.map((x) => `<button type="button" class="mn-sec" data-mnsec="${x.k}"><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.name)}</b><small>${esc(x.items.filter((y) => !y.dis).slice(0, 3).map((y) => y.label.replace(/:.*$/, "")).join(" \xB7 "))}${x.items.length > 3 ? " \u2026" : ""}</small></span>${ico("fa:chevron-right", "mn-chev")}</button>`).join("")}</div>`;
+      body.querySelector(".mn-view").innerHTML = sec ? `<button type="button" class="mn-back" data-mnback>${ico("fa:chevron-left")} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.filter((x) => !x.inLook).map(row).join("")}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ""}${sec.k === "about" ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ""}` : `${code}${importCheckLeft().total ? `<div class="mn-it mn-ic-row"><button type="button" class="mn-ic" data-m="importCheck" aria-label="Open the import check">${ico("fa:list-check")}</button><span class="mn-tx"><button type="button" class="mn-ic-t" data-m="importCheck"><b>Import check</b></button><span class="mn-ic-secs">${importCheckLeft().secs.map(([n2, l, sec2]) => `<button type="button" class="ic-chip" data-m="importCheck:${sec2}">${n2} ${esc(l)}</button>`).join("")}</span></span></div>` : ""}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? "disabled" : ""}>${ico(x.icon)}<span>${esc(x.label.replace(/ with GitHub| of this character/, "").replace("Save a backup", "Backup").replace("Customise layout", "Layout"))}</span></button>`).join("")}${S.map((x) => `<button type="button" class="mn-tsec" data-mnsec="${x.k}" title="${esc(x.items.filter((y) => !y.dis).slice(0, 4).map((y) => y.label.replace(/:.*$/, "")).join(" \xB7 "))}">${ico(x.icon)}<span>${esc(x.name)}</span></button>`).join("")}</div>`;
       if (sec?.extra) syncSpacingUi();
     };
     const v = await ask(
@@ -25009,7 +25014,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 162;
+  var BUILD = 163;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

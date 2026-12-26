@@ -571,7 +571,24 @@ function keepScrollAnchor() {
   const d = row.getBoundingClientRect().top - a.top;
   if (Math.abs(d) > 1) { const sc = row.closest('.c-main'); const own = sc && sc.scrollHeight > sc.clientHeight + 2 && getComputedStyle(sc).overflowY !== 'visible'; if (own) sc.scrollTop += d; else window.scrollBy(0, d); }
 }
-function render() { renderNow(); keepScrollAnchor(); }
+/* Safari can also reset the page to the top when a pop-up or the slot chooser closes after a tap. A jump to the very
+   top in one step, soon after a tap, is undone; a real scroll (or a tap on the status bar) moves over several frames. */
+let lastTapAt = 0, lastY = 0;
+document.addEventListener('pointerdown', () => { lastTapAt = Date.now(); }, { capture: true, passive: true });
+window.addEventListener('scroll', () => {
+  const y = window.scrollY;
+  if (y < 4 && lastY > 200 && Date.now() - lastTapAt < 1500 && !state.keepTop) { const to = lastY; requestAnimationFrame(() => { if (window.scrollY < 4 && !state.keepTop) window.scrollTo(0, to); }); return; }
+  lastY = y;
+}, { passive: true });
+/* Any redraw on the same page keeps your place: Use, Cast, a tick, a roll never jump to the top. Chrome does this by
+   itself; Safari on iPhone and iPad can reset the page when the content under it is replaced (the tapped button goes). */
+function render() {
+  const tab0 = state.tab, y0 = window.scrollY, anchored = !!scrollAnchor;
+  renderNow(); keepScrollAnchor();
+  if (anchored || state.tab !== tab0 || state.keepTop) return;
+  const back = () => { if (state.tab === tab0 && !state.keepTop && y0 > 8 && window.scrollY < 4) window.scrollTo(0, Math.min(y0, document.documentElement.scrollHeight - innerHeight)); };
+  back(); requestAnimationFrame(() => { back(); setTimeout(back, 60); });
+}
 function renderNow() {
   if (!state.char || !state.lib) { renderEmpty(); return; }
   // Each character opens on the tab you last used for it.
@@ -584,7 +601,7 @@ function renderNow() {
   document.body.classList.toggle('act-scroll', !!lsGet('actScroll', false));
   // Row look (Tools ▾ on Actions and Spells): damage as icon, name or both; the details line's size.
   document.body.classList.toggle('eco-ic', ecoPos() === 'icon');
-  { const ms = lsGet('metaSize', 'm'); for (const x of ['s', 'm', 'l']) document.body.classList.toggle('meta-' + x, ms === x);
+  { for (const pg of ['act', 'sp']) { const ms = metaSize(pg); for (const x of ['s', 'm', 'l']) document.body.classList.toggle(`${pg}-meta-${x}`, ms === x); }
     for (const pg of ['act', 'sp']) { const d = dtLook(pg); document.body.classList.toggle(pg + '-dti-off', !d.icon); for (const x of ['auto', 'full', 'short', 'none']) document.body.classList.toggle(`${pg}-dtt-${x}`, d.text === x); } }
   document.body.classList.toggle('ov-plain', ovPlain());
   // The top search box: the sheet's own flat magnifier (the 🔍 emoji sits high on iPhones).
@@ -746,7 +763,7 @@ const dtName = (type, note = '') => { const full = (type === 'heal' ? 'heal' : S
 const dtIco = (type) => { const t = String(type || '').toLowerCase().split(/[\s(]/)[0], svg = DMG_SVG[t]; const k = !svg && t === 'heal' ? DMG_ICONS.heal : null; return svg || k ? `<span class="dt-i" title="${esc(cap1(String(type)))}">${svg || ico(k)}</span>` : ''; };
 function effectsHtml(r) {
   const k = esc(r.key);
-  return r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '—';
+  return r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text).replace(/\//g, '/\u200b')}${r.upcast ? ' ▲' : ''}</span>`).join('') : '—';
 }
 /** The old sheet's Effect chip: "2d6 Psychic, WIS Save", each dice part a button that rolls. */
 function effectChip(r, hit) {
@@ -2920,11 +2937,11 @@ function actionsHtml() {
   const filtersOpen = !!state.actFiltersOpen, cards = false, flat = true;   // grouping by kind (weapons, items, spells) is off for now: one sorted list per group
   const hide = new Set(lsGet('actCols', []));
   const anyOpen = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false);
-  const colsPanel = `<details class="tb-drop tb-view" id="actCols"><summary class="tb"><span class="tb-i">☰</span><span class="tb-l">View</span></summary><div class="tb-menu">${viewTop('act')}<p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button>${spacingHtml('actions')}</div></details>`;
+  const colsPanel = `<details class="tb-drop tb-view" id="actCols"><summary class="tb"><span class="tb-i">☰</span><span class="tb-l">View</span></summary><div class="tb-menu">${viewTop('act')}<p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}${rowLookHtml(['act'])}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button>${spacingHtml('actions')}</div></details>`;
   const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">⚙</span><span class="tb-l">Tools ▾</span></summary><div class="tb-menu">
     <button type="button" data-act="aScroll" aria-pressed="${lsGet('actScroll', false)}" title="On a phone: one line per row, as a table you scroll sideways">${lsGet('actScroll', false) ? '●' : '○'} Wide rows (scroll sideways)</button>
     <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? '●' : '○'} Show hidden rows</button>
-    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${rowLookHtml(['act'])}</div></details>`;
+    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button></div></details>`;
   const pills = (list, cur, act) => list.map(([k, l]) => `<button type="button" data-act="${act}" data-f="${k}" aria-pressed="${cur === k}">${l}</button>`).join('');
   const toolbar = `<input id="actQ" class="act-q" type="search" placeholder="Search actions…" aria-label="Search actions" value="${esc(state.actQ || '')}">
     <div class="act-tb">${tbBtn('aFilters', '⊟', 'Filters', filtersOpen || f !== 'all' || t !== 'all')}${tbBtn('aCollapse', anyOpen ? '⊟' : '⊞', anyOpen ? 'Collapse' : 'Expand')}<span class="grow"></span>${colsPanel}${toolsPanel}</div>
@@ -3076,7 +3093,7 @@ function actionCells(r, { leftCast = false } = {}) {
   const hit = !r.hit ? '<span class="muted nil">—</span>'
     : r.hit.attack !== undefined && r.hit.attack !== null ? `<button class="hit${r.kind === 'spell' ? dcCls(null, r.hit.attack) : ''}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>`
     : r.hit.save ? `<span class="dc${r.kind === 'spell' ? dcCls(r.hit.dc) : ''}">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted nil">—</span>';
-  const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted nil">—</span>';
+  const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text).replace(/\//g, '/\u200b')}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted nil">—</span>';
   const tr = r.tracker;
   const uses = !tr ? '' : sharedTk(r)
     ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}${r.vary ? ' · you choose how many' : ''}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · U: ${spendOf(r)}`}</span>`
@@ -3166,7 +3183,7 @@ function hitNice(r, k) {
 function effNice(r, k) {
   return r.effects.map((e, i) => e.dice
     ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}${e.type ? ' ' + esc(e.type) : ''}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${dtName(e.type, e.note)}</span>${r.upcast ? '<span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}`
-    : `<span class="eff-t">${esc(e.text)}${r.upcast ? '<span class="up" title="More with a higher slot">▲</span>' : ''}</span>`).join('');
+    : `<span class="eff-t">${esc(e.text).replace(/\//g, '/\u200b')}${r.upcast ? '<span class="up" title="More with a higher slot">▲</span>' : ''}</span>`).join('');
 }
 const NR_ICON = { weapon: 'fa:khanda', ranged: 'fa:crosshairs', spell: 'fa:wand-magic-sparkles', item: 'fa:gem', feature: 'fa:bookmark', other: 'fa:bookmark' };
 /** Column headings for a run of rows of one kind (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect). */
@@ -3786,7 +3803,7 @@ const spellsNow = () => (_spMemo && _spMemo.c === CL() && _spMemo.l === LB() ? _
 function spellEffHtml(e, cast, index, s = null) {
   const { effects, upcast } = A.spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null, null);
   if (!effects.length) return '<span class="muted nil">—</span>';
-  return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ''}" data-si="${s ? s.index : ''}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}${dtName(x.type)}</span>${upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? '<span class="up" title="More with a higher slot">▲</span>' : ''}</span>`).join('');
+  return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === 'heal' ? ' heal' : ''}" data-act="spDmg" data-id="${esc(e.id || '')}" data-cls="${esc(cast?.cls || '')}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ''}" data-si="${s ? s.index : ''}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}${dtName(x.type)}</span>${upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text).replace(/\//g, '/\u200b')}${upcast ? '<span class="up" title="More with a higher slot">▲</span>' : ''}</span>`).join('');
 }
 
 /** Every spell on the character's class lists (and lists a feature adds) that they don't have yet, up to the
@@ -4087,7 +4104,7 @@ async function onClick(ev) {
     case 'tab': {
       const t = el.dataset.tab;
       if ((t === 'stats' && isWide()) || (t === 'trackers' && isWider())) { toggleColumn(t); return; }
-      state.tab = t; render(); window.scrollTo({ top: 0 }); return;
+      state.tab = t; state.keepTop = true; render(); window.scrollTo({ top: 0 }); setTimeout(() => { state.keepTop = false; }, 120); return;
     }
     case 'advCycle': {
       const m = P.nextRollMode(CL().play?.rollMode);
@@ -4126,7 +4143,7 @@ async function onClick(ev) {
       const c = state.chars.find((x) => x.id === el.dataset.id); if (!c) return;
       state.char = c; state.savedAt = c.savedAt; await Store.setMeta('lastChar', c.id);
       if (!matchMedia('(min-width: 1400px)').matches) setPartyOpen(false);
-      render(); window.scrollTo({ top: 0 }); return;
+      state.keepTop = true; render(); window.scrollTo({ top: 0 }); setTimeout(() => { state.keepTop = false; }, 120); return;
     }
     case 'aStar': setScrollAnchor(el, act); return apply(A.toggleStar(CL(), el.dataset.key));
     case 'aQuick': setScrollAnchor(el, act); return apply(A.toggleQuick(CL(), el.dataset.key));
@@ -4135,7 +4152,7 @@ async function onClick(ev) {
     case 'aFlat': lsSet('actFlat', !lsGet('actFlat', false)); return render();
     case 'aScroll': lsSet('actScroll', !lsGet('actScroll', false)); return render();
     case 'listView': { lsSet('listView', { ...lsGet('listView', {}), [el.dataset.pg]: el.dataset.v }); render(); const d = $(el.dataset.pg === 'act' ? '#actCols' : '#spCols'); if (d) d.open = true; return; }
-    case 'rowLook': lsSet(el.dataset.k, el.dataset.v); el.parentElement?.querySelectorAll('[data-act="rowLook"]').forEach((b) => b.setAttribute('aria-pressed', String(b === el))); return render();
+    case 'rowLook': lsSet(el.dataset.k, el.dataset.v); if (el.dataset.k === 'metaSize') { lsSet('metaSize.act', el.dataset.v); lsSet('metaSize.sp', el.dataset.v); } el.parentElement?.querySelectorAll('[data-act="rowLook"]').forEach((b) => b.setAttribute('aria-pressed', String(b === el))); return render();
     case 'dtAbbrEdit': return dtAbbrEdit();
     case 'aShowHidden': state.actShowHidden = !state.actShowHidden; return render();
     case 'aCollapse': { const open = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false); state.folds = state.folds || {}; for (const [g] of A.GROUPS) state.folds['ag:' + g] = !open; return render(); }
@@ -4510,7 +4527,7 @@ async function onClick(ev) {
       if (r.character !== CL()) await apply({ character: r.character, events: [] });
       return resolvePending(r.pending.id);
     }
-    case 'pendingList': state.tab = 'features'; render(); window.scrollTo({ top: 0 }); return;
+    case 'pendingList': state.tab = 'features'; state.keepTop = true; render(); window.scrollTo({ top: 0 }); setTimeout(() => { state.keepTop = false; }, 120); return;
   }
 }
 
@@ -5000,7 +5017,7 @@ const SP_PAGES = () => [...TABS.map(([k, l]) => [k, l])];
 const spacingLabel = (v) => v <= 0.5 ? 'Tight' : v < 1 ? 'Compact' : v === 1 ? 'Normal' : v <= 1.5 ? 'Roomy' : 'Very roomy';
 const spacingRow = (ax, pg = null) => { const v = spacing(ax, pg), rows = ax === 'sp', at = pg ? '@' + pg : ''; return `<div class="sp-ctl"><span class="sp-t" title="${rows ? 'Up and down: row height and the gaps between rows' : 'Side to side: the gaps between columns and the padding at the sides'}">${rows ? '⇕ Rows' : '⇔ Columns'}</span><button type="button" data-ap="${ax}-${at}" aria-label="${rows ? 'Rows' : 'Columns'} tighter">−</button><input type="range" class="sp-range" data-ax="${ax}" data-pg="${pg || ''}" min="0.25" max="2.5" step="0.25" value="${v}" aria-label="${rows ? 'Spacing between rows' : 'Spacing between columns'}"><button type="button" data-ap="${ax}+${at}" aria-label="${rows ? 'Rows' : 'Columns'} roomier">+</button><span class="sp-v" data-ax="${ax}" data-pg="${pg || ''}">${spacingLabel(v)}</span></div>`; };
 const spacingHtml = (pg = null) => !pg ? `<div class="sp-two">${spacingRow('sp')}${spacingRow('sh')}</div>`
-  : `<p class="tbm-h">Spacing on every page</p><div class="sp-two">${spacingRow('sp')}${spacingRow('sh')}</div>${pageSpHtml(pg)}`;
+  : `${pageSpHtml(pg).replace('>Only on ', '>Spacing on ')}<p class="small muted">Every page at once: Menu → Layout → Spacing.</p>`;
 const pageSpHtml = (pg) => { const o = pageSp()[pg] || {}, name = (SP_PAGES().find(([k]) => k === pg) || [pg, pg])[1];
   return `<div class="pg-sp" data-pgsp="${pg}"><p class="tbm-h">Only on ${esc(name)}${o.sp != null || o.sh != null ? ` <button type="button" class="sm ghost pg-sp-reset" data-ap="sp=@${pg}" data-ap2="sh=@${pg}">Same as every page</button>` : ''}</p><div class="sp-two">${spacingRow('sp', pg)}${spacingRow('sh', pg)}</div></div>`; };
 /** Row look, on Actions and Spells: how damage shows, and how big the details line under a name is. */
@@ -5012,14 +5029,15 @@ const dtLook = (pg) => { const old = { auto: ['on', 'auto'], both: ['on', 'full'
 const dtLookHtml = (pg, label) => { const d = dtLook(pg), ic = lsGet(`dtIcon.${pg}`, d.icon ? 'on' : 'off'), tx = lsGet(`dtText.${pg}`, d.text);
   return `<p class="tbm-h">${label}</p><div class="seg">${[['on', 'Icon'], ['off', 'No icon']].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="dtIcon.${pg}" data-v="${k}" aria-pressed="${ic === k}">${l}</button>`).join('')}</div>
     <div class="seg">${[['auto', 'Auto'], ['full', 'Bludgeoning'], ['short', esc(dtShort('bludgeoning'))], ['none', 'No words']].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="dtText.${pg}" data-v="${k}" aria-pressed="${tx === k}" title="${k === 'auto' ? 'The full name; on a phone, spells show the icon only' : k === 'short' ? 'Short forms: change them below' : ''}">${l}</button>`).join('')}</div>`; };
-const rowLookHtml = (pages = ['act', 'sp']) => { const ms = lsGet('metaSize', 'm');
+const metaSize = (pg) => lsGet(`metaSize.${pg}`, lsGet('metaSize', 'm'));
+const rowLookHtml = (pages = ['act', 'sp']) => { const one = pages.length === 1 ? pages[0] : null, ms = metaSize(one || 'act');
   return `<div class="row-look">${pages.map((pg) => dtLookHtml(pg, pages.length > 1 ? `Damage types on ${pg === 'act' ? 'Actions' : 'Spells'}` : 'Damage types')).join('')}<button type="button" class="sm" data-act="dtAbbrEdit">Short forms…</button>
-    <p class="tbm-h">Details text</p><div class="seg">${[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="metaSize" data-v="${k}" aria-pressed="${ms === k}">${l}</button>`).join('')}</div>
-    <p class="tbm-h">A / BA / R on a spell (phone and tablet)</p><div class="seg">${[['icon', 'Under the icon'], ['btn', 'Under its cast button']].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="ecoPos" data-v="${k}" aria-pressed="${ecoPos() === k}">${l}</button>`).join('')}</div></div>`; };
+    <p class="tbm-h">Details text</p><div class="seg">${[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="${one ? `metaSize.${one}` : 'metaSize'}" data-v="${k}" aria-pressed="${ms === k}">${l}</button>`).join('')}</div>
+    ${one === 'sp' ? '' : `<p class="tbm-h">A / BA / R on a spell (phone and tablet)</p><div class="seg">${[['icon', 'Under the icon'], ['btn', 'Under its cast button']].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="ecoPos" data-v="${k}" aria-pressed="${ecoPos() === k}">${l}</button>`).join('')}</div>`}</div>`; };
 /** Where a spell row's A / BA / R box sits on a phone or tablet: under the row's icon, beside the cast button (one line less), or under the cast button. */
-const ecoPos = () => lsGet('ecoPos', 'icon');
+const ecoPos = () => lsGet('ecoPos', 'icon');   // Actions only: the Spells page has no row icon
 function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) => { x.value = spacing(x.dataset.ax, x.dataset.pg || null); }); document.querySelectorAll('.sp-v').forEach((x) => { x.textContent = spacingLabel(spacing(x.dataset.ax, x.dataset.pg || null)); });
-  document.querySelectorAll('.pg-sp[data-pgsp]').forEach((b) => { const pg = b.dataset.pgsp, o = pageSp()[pg] || {}, has = o.sp != null || o.sh != null, h = b.querySelector('.tbm-h'); if (h && !!h.querySelector('.pg-sp-reset') !== has) b.outerHTML = pageSpHtml(pg); }); }
+  document.querySelectorAll('.pg-sp[data-pgsp]').forEach((b) => { const pg = b.dataset.pgsp, o = pageSp()[pg] || {}, has = o.sp != null || o.sh != null, h = b.querySelector('.tbm-h'); if (h && !!h.querySelector('.pg-sp-reset') !== has) b.outerHTML = b.closest('.tb-menu') ? pageSpHtml(pg).replace('>Only on ', '>Spacing on ') : pageSpHtml(pg); }); }
 /** Reset look: sizes, spacing, colours, icons and layout as they came (theme, rolling and pop-up choices kept). */
 async function lookReset() {
   const ok = await ask('Reset look?', '<p>Text sizes, spacing, battle box colours and position, bottom buttons (size, icons, where they go), numbers bar style, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: 'Cancel', value: null }, { label: 'Reset look', value: 'go', kind: 'primary' }]);

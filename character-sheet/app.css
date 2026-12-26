@@ -3349,5 +3349,27 @@ body.tabs-measured .battle-dock:not(.moved):not(.at-top), body.tabs-measured.tab
 #main .tb-menu .lv-seg button[aria-pressed="true"] { background: var(--accent-dim) !important; border-color: var(--accent) !important; color: var(--accent) !important; font-weight: 700; }
 #main .tb-menu .lv-seg button[aria-pressed="false"] { background: var(--panel-2) !important; color: var(--text) !important; }
 .tb-menu .seg button[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
-/* Compact and Names: a long name breaks with a hyphen where the browser can (iPhone, Mac), and stays in its own column. */
-#main :is(.act-card, .sp-card):is(.v-compact, .v-names) :is(.nm, .nm .n) { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+/* v146: words are never cut. A word that doesn't fit moves to the next line whole; a box grows to fit its longest word
+   ("Paralyzed", "Incapacitated", "Moonlight") rather than splitting it. No hyphens added. */
+#main :is(.nr, .nrs .spr) :is(.nm, .nm .n, .nr-t, .eff-t, .dmg, .dt, .hit, .dc, .box) { overflow-wrap: break-word !important; word-break: normal !important; hyphens: manual !important; -webkit-hyphens: manual !important; }
+#main .nr .eff-t, #main .nrs .spr .eff .eff-t { font-size: 12.5px; letter-spacing: -0.01em; padding-left: 7px; padding-right: 7px; }
+#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > .an, #main .sp-card:is(.v-compact, .v-names) .spr > summary > .nm { min-width: min-content; }
+/* v146: the number boxes in a row (Hit/DC, damage, effect) are one height: the tallest in the row, never under 40px. */
+#main .ar.nr > :is(.c-hit, .c-eff):not(.empty), #main .nrs .spr > summary > :is(.hdc, .eff) { align-self: stretch; display: flex; align-items: stretch; }
+#main .ar.nr > :is(.c-hit, .c-eff) > :is(button, .box, .eff-t), #main .nrs .spr > summary > :is(.hdc, .eff) > :is(button, .box, .eff-t) { min-height: 40px; height: auto; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
+/* v146 Compact: one line when it fits. When a name and its boxes can't share the line without cutting a word, the
+   boxes move under it, to the right; nothing is clipped. */
+#main .act-card.v-compact .nrt > .ar.nr, #main .sp-card.v-compact .spr > summary { flex-wrap: wrap !important; row-gap: 6px; }
+#main .act-card.v-compact .nrt > .ar.nr > .an, #main .sp-card.v-compact .spr > summary > .nm { flex: 1 1 0 !important; min-width: min-content !important; }
+#main .act-card.v-compact .nrt > .ar.nr > .c-eff:not(.empty), #main .sp-card.v-compact .spr > summary > .eff { margin-left: auto; }
+#main .act-card.v-compact .nrt > .ar.nr > :is(.c-hit, .c-eff):not(.empty), #main .sp-card.v-compact .spr > summary > :is(.hdc, .eff) { flex: 0 0 auto !important; max-width: none !important; min-width: min-content; overflow: visible !important; }
+#main .act-card.v-compact .nrt > .ar.nr > .c-hit:not(.empty), #main .sp-card.v-compact .spr > summary > .hdc { margin-left: auto; }
+#main .act-card.v-compact .nrt > .ar.nr > .c-hit.empty + .c-eff, #main .sp-card.v-compact .spr > summary > .hdc:empty + .eff { margin-left: auto; }
+#main :is(.act-card.v-compact .c-eff, .sp-card.v-compact .eff) .eff-t { display: inline-flex !important; overflow: visible !important; text-overflow: clip !important; white-space: normal !important; max-width: 10em; text-align: center; }
+#main :is(.act-card, .sp-card) :is(.c-eff, .eff) .dmg { white-space: nowrap; }
+#main .ar.nr > :is(.c-hit, .c-eff):not(.empty), #main .nrs .spr > summary > :is(.hdc, .eff) { align-self: stretch !important; }
+#main .ar.nr > :is(.c-hit, .c-eff) > :is(button, .box, .eff-t), #main .nrs .spr > summary > :is(.hdc, .eff) :is(button, .box, .eff-t) { min-height: 40px !important; height: auto !important; align-self: stretch !important; }
+/* v146: the details line's size per page (Actions and Spells each choose in View). */
+body.act-meta-s .act-card, body.sp-meta-s .sp-card { --meta-fs: 10.5px; }
+body.act-meta-m .act-card, body.sp-meta-m .sp-card { --meta-fs: 11.5px; }
+body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }

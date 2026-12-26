@@ -3222,6 +3222,12 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 .bs-mv { display: flex; gap: 4px; flex: none; }
 .bs-mv button { min-width: 40px; min-height: 40px; padding: 0; line-height: 1; font-size: 16px; }
 .bs-row:first-child .bs-up, .bs-row:last-child .bs-dn { visibility: hidden; }
+/* Weapon mastery: chips like Modes (muted text), the badge right by the name */
+.battle-dock .dk-mst .dk-mw { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 4px 0 10px; font-size: 13px; color: var(--muted); border: 1px solid var(--border); border-radius: 8px; vertical-align: middle; }
+.battle-dock .dk-mst .dk-mw .mst-b { margin-left: 0; }
+.battle-dock .dk-mst { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.battle-dock .dk-mst > .dk-title { flex: 1 0 100%; }
+.battle-dock .dk-mst .dk-mw { margin: 0; }
 
 </style>
 <script>
@@ -13266,7 +13272,7 @@ ${cleanName(f.name)}: ${p.text}`;
     <button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">\u21F2</button><button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
     if (min) return head;
     const masts = D.attacks.filter((a) => a.mastery);
-    const mastRow = masts.length ? `<div class="dk-sec dk-mst dk-card"><div class="dk-l dk-title">${ico("fa:crosshairs")}<span>Weapon mastery</span></div>${masts.map((a) => `<span class="dk-mw">${esc(a.name)} ${masteryBadge(a.mastery)}</span>`).join("")}</div>` : "";
+    const mastRow = masts.length ? `<div class="dk-sec dk-mst dk-card"><div class="dk-l dk-title">${ico("fa:crosshairs")}<span>Weapon mastery</span></div>${masts.map((a) => `<span class="dk-mw"><span class="dk-mwn">${esc(a.name)}</span>${masteryBadge(a.mastery)}</span>`).join("")}</div>` : "";
     const modes = rowsNow.filter((r) => r.mode && !r.hidden);
     const modeRow = modes.length ? `<div class="dk-sec dk-modes dk-card"><div class="dk-l dk-title">${ico("fa:bolt")}<span>Modes</span></div>${modes.map((r) => `<button type="button" class="dk-mode${r.modeOn ? " on" : ""}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${esc(modeSummary(r.mode) || "Tap to switch on or off")}">\u26A1 ${esc(r.mode.label || r.name)}${r.modeOn ? " <b>ON</b>" : ""}</button>`).join("")}</div>` : "";
     const notes = c.battleNotes || {};
@@ -24098,7 +24104,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 140;
+  var BUILD = 141;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

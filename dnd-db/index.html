@@ -4674,7 +4674,7 @@ function rowMeta(e) {
   switch (e.type) {
     case 'spell': return [f.School, f.Classes].filter(Boolean).join(' · ');
     case 'monster': return isMonGroup(e) ? f.Tagline || 'Monster family' : [[f.Size, f['Creature Type']].filter(Boolean).join(' '), f.Alignment, f.Family ? f.Family + ' family' : ''].filter(Boolean).join(' · ');
-    case 'item': return [f.Type, f.Attunement ? 'requires attunement' : ''].filter(Boolean).join(' · ');
+    case 'item': { const w = attuneWho(e); return [f.Type, w ? (w[0] === 'Anyone' ? 'requires attunement' : `attunement: ${w.join(', ').toLowerCase()}`) : ''].filter(Boolean).join(' · '); }
     case 'feat': return [f.Prerequisite ? 'Prerequisite: ' + f.Prerequisite : (f.Category || ''), e.source].filter(Boolean).join(' · ');
     case 'subclass': return [f.Tagline, e.source].filter(Boolean).join(' · ') || (f.Class ? f.Class + ' subclass' : 'Subclass');
     case 'class': return [f['Primary Ability'], f['Hit Point Die'] || f['Hit Dice'], e.source].filter(Boolean).join(' · ');
@@ -4726,6 +4726,7 @@ const FACETS = {
     { key: 'rarity', label: 'Rarity', get: (e) => { const r = rarityRank(e.fields.Rarity); return r < 9 ? cap(RARITIES[r]) : (e.fields.Rarity ? 'Varies' : null); }, order: (a, b) => rarityRank(a) - rarityRank(b) },
     { key: 'itype', label: 'Type', get: (e) => (e.fields.Type ? cap(e.fields.Type.replace(/\s*\(.*$/, '').toLowerCase()) : null) },
     { key: 'attune', label: 'Attunement', get: (e) => (e.fields.Attunement ? 'Required' : 'No') },
+    { key: 'attuneby', label: 'Attuned by', get: (e) => attuneWho(e), order: (a, b) => (a === 'Anyone' ? -1 : b === 'Anyone' ? 1 : a === 'Other' ? 1 : b === 'Other' ? -1 : a === 'Spellcaster' ? 1 : b === 'Spellcaster' ? -1 : a.localeCompare(b)) },
   ],
   feat: [{ key: 'fcat', label: 'Category', get: (e) => e.fields.Category || null }],
   subclass: [{ key: 'sclass', label: 'Class', get: (e) => e.fields.Class || null }],
@@ -4736,6 +4737,26 @@ const FACETS = {
     { key: 'otheme', label: 'Theme', get: (e) => e.fields.Theme || null },
   ],
 };
+/** Who an item's attunement is limited to: classes, "Spellcaster", "Other", or "Anyone". Null if no attunement. */
+const ATTUNE_CLASSES = ['Artificer', 'Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard'];
+function attuneWho(e) {
+  const f = e.fields || {}; let a = String(f.Attunement || '').trim();
+  if (!a) return null;
+  if (!/\bby\b/i.test(a)) { // the field only says "Required": the condition may be in the text
+    const m = /requires attunement (by [^.)\n]{3,120})/i.exec(String(e.text || '') + ' ' + JSON.stringify(e.sections || ''));
+    if (m) a = m[1];
+  }
+  if (!/\bby\b/i.test(a)) return ['Anyone'];
+  const n = typeof App !== 'undefined' && App.entries ? App.entries.size : 0;
+  if (attuneWho.n !== n) {
+    attuneWho.n = n;
+    const home = n ? [...App.entries.values()].filter((x) => x.type === 'class').map((x) => x.name.replace(/\s*\(.*\)$/, '')) : [];
+    attuneWho.res = [...new Set([...ATTUNE_CLASSES, ...home])].map((c) => [c, new RegExp(`\\b${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`, 'i')]);
+  }
+  const out = attuneWho.res.filter(([, re]) => re.test(a)).map(([c]) => c);
+  if (/spellcaster|spell caster/i.test(a)) out.push('Spellcaster');
+  return out.length ? out : ['Other'];
+}
 const byName = (a, b) => a.name.localeCompare(b.name);
 const SORTS = {
   default: { label: 'default', fn: null },
@@ -4787,7 +4808,7 @@ function summaryOf(e) {
       return [lvl.trim(), f.Concentration ? 'Concentration' : '', f.Ritual ? 'Ritual' : ''].filter(Boolean).join(' · ');
     }
     case 'monster': return [f.Size, f['Creature Type'], f.CR ? 'CR ' + f.CR.split(/\s/)[0] : ''].filter(Boolean).join(' · ');
-    case 'item': return [f.Type, f.Rarity, f.Attunement ? 'attunement' : ''].filter(Boolean).join(' · ');
+    case 'item': { const w = attuneWho(e); return [f.Type, f.Rarity, w ? (w[0] === 'Anyone' ? 'attunement' : `attunement: ${w.join(', ').toLowerCase()}`) : ''].filter(Boolean).join(' · '); }
     case 'feat': return [f.Category, f.Prerequisite ? 'Prereq: ' + f.Prerequisite : ''].filter(Boolean).join(' · ');
     case 'subclass': return f.Class ? f.Class + ' subclass' : '';
     case 'class': return f['Hit Point Die'] || f['Hit Dice'] || f['Primary Ability'] || '';
@@ -7785,7 +7806,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-26.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-26.3'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {

@@ -3405,3 +3405,9 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 .opt-row.add-sp > button.sm { width: 92px; min-width: 92px; flex: none; justify-content: center; text-align: center; padding-left: 4px; padding-right: 4px; }
 .opt-row.add-sp.have { opacity: .45; }
 .opt-row.add-sp.have > button.sm { border-style: dashed; }
+/* v150: spell level headers (Cantrips, Level 1…) in the text colour, a step bigger. */
+.sp-group > summary, #main .nrs .sp-group > summary { color: var(--text) !important; font-size: 16.5px !important; }
+.sp-group > summary .t { color: var(--text) !important; }
+/* v150: spell slot boxes the same size as tracker boxes (22px, 5px apart), everywhere they appear. */
+.pips:has(> .pip[data-act="slot"]) { gap: 5px !important; }
+.pip[data-act="slot"], .sp-slots .pip, .qs-slot .pip.sq { width: 22px !important; height: 22px !important; min-width: 22px !important; min-height: 22px !important; border-radius: 5px !important; flex: none; }

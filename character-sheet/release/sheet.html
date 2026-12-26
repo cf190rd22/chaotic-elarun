@@ -3405,6 +3405,20 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 @media (max-width: 759px) {
   #main .nr .nr-mode { padding: 0 10px !important; gap: 4px; width: max-content !important; min-width: max-content !important; max-width: none !important; flex: none; }
 }
+/* v149: slot and tracker boxes read the same way: a box you still have is filled, a used one is empty.
+   Colours: Menu → Layout → Slot and tracker boxes (slots default to their level's colour). */
+.tk-pip:not([aria-pressed="true"]) { background: var(--box-trk, var(--accent)) !important; border-color: var(--box-trk, var(--accent)) !important; box-shadow: inset 0 0 0 3px var(--panel-2) !important; opacity: 1 !important; }
+.tk-pip[aria-pressed="true"] { background: transparent !important; border-color: var(--border) !important; box-shadow: none !important; opacity: .7; }
+.pip[data-act="slot"]:not([aria-pressed="true"]) { background: var(--box-slot, var(--lc, var(--accent))) !important; border-color: var(--box-slot, var(--lc, var(--accent))) !important; box-shadow: inset 0 0 0 3px var(--panel-2); opacity: 1 !important; }
+.pip[data-act="slot"][aria-pressed="true"] { background: transparent !important; border-color: var(--border) !important; box-shadow: none; opacity: .7 !important; }
+.pip.pact[data-act="slot"]:not([aria-pressed="true"]) { background: var(--box-slot, #9c6be0) !important; border-color: var(--box-slot, #9c6be0) !important; }
+/* v149: a name's last word keeps its icons (Concentration, Ritual, star, pin) on the same line. */
+.nw { white-space: nowrap; }
+.nw > * { margin-left: .35em; }
+/* v149: Add spell: spells you already have line up with the rest, greyed out. */
+.opt-row.add-sp > button.sm { width: 92px; min-width: 92px; flex: none; justify-content: center; text-align: center; padding-left: 4px; padding-right: 4px; }
+.opt-row.add-sp.have { opacity: .45; }
+.opt-row.add-sp.have > button.sm { border-style: dashed; }
 
 </style>
 <script>
@@ -12341,6 +12355,10 @@ ${cleanName(f.name)}: ${p.text}`;
   var subKey = (n2) => fold(String(n2 || "")).replace(/^[a-z' ]*?\bof\s+(?:the\s+)?/, "");
   var bySub = (a, b) => subKey(a.name).localeCompare(subKey(b.name)) || a.name.localeCompare(b.name);
   var condName = (x) => typeof x === "string" ? x : x?.name || "";
+  var glueName = (name, icons) => {
+    const n2 = String(name || ""), i = n2.lastIndexOf(" ");
+    return icons ? `${esc(n2.slice(0, i + 1))}<span class="nw">${esc(n2.slice(i + 1))}${icons}</span>` : esc(n2);
+  };
   var paras = (t) => String(/<\/?(?:div|p|br|span|b|i|em|strong|ul|ol|li|h\d)\b[^>]*>|&nbsp;|&amp;/i.test(String(t || "")) ? htmlToText(t) : t || "").split(/\n+/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join("");
   var srcTag = (src) => src ? `<span class="srctag" title="${esc(src)}">${esc(shortSource(src))}</span>` : "";
   var TOAST_KINDS = [["alert", "Alerts", "Reminders, saves to make, warnings and anything you need to act on"], ["roll", "Roll results", "The total of a roll you tapped"], ["info", "Confirmations", "Saved, added, switched on, in the battle box\u2026"]];
@@ -13119,6 +13137,7 @@ ${cleanName(f.name)}: ${p.text}`;
       }
     }
     applyDockColours();
+    applyBoxColours();
     applyIconColours();
     applyAreaSizes();
     document.body.classList.toggle("vt-inline", !!lsGet("vtInline", false));
@@ -13790,6 +13809,18 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     st.textContent = css;
   }
+  var BOX_COLS = [["slot", "Spell slots", "each level\u2019s own colour"], ["trk", "Tracker boxes", "the accent colour"]];
+  function applyBoxColours() {
+    const m = lsGet("boxColours", {});
+    for (const [k] of BOX_COLS) {
+      if (m[k]) document.documentElement.style.setProperty(`--box-${k}`, m[k]);
+      else document.documentElement.style.removeProperty(`--box-${k}`);
+    }
+  }
+  var boxColourRows = () => BOX_COLS.map(([k, l, d]) => {
+    const v = lsGet("boxColours", {})[k];
+    return `<label class="dc-it"><input type="color" data-boxcol="${k}" value="${v || (k === "slot" ? "#5b8ef0" : "#5b8ef0")}" aria-label="${l} colour"><span>${l}${v ? "" : ` <small class="muted">(${d})</small>`}</span><button type="button" class="sm ghost" data-boxcolreset="${k}" ${v ? "" : "hidden"} title="Back to ${esc(d.toLowerCase())}">Reset</button></label>`;
+  }).join("");
   function applyDockColours() {
     const mine = lsGet("dockColours", {});
     for (const [k, , d] of DOCK_COLS) document.documentElement.style.setProperty(`--dc-${k}`, mine[k] || d);
@@ -16141,7 +16172,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const left = slotsLeft(c, D);
     const slotRows = D.slots.map((n2, i) => {
       const used = n2 - left.regular[i];
-      return `<div class="track"><span><span class="name">Level ${i + 1}</span> <span class="sub">${left.regular[i]} of ${n2} left</span></span><span class="pips">${Array.from({ length: n2 }, (_, k) => `<button class="pip" data-act="slot" data-level="${i + 1}" data-i="${k}" aria-pressed="${k >= n2 - used}" aria-label="Level ${i + 1} slot ${k + 1}"></button>`).join("")}</span></div>`;
+      return `<div class="track"><span><span class="name">Level ${i + 1}</span> <span class="sub">${left.regular[i]} of ${n2} left</span></span><span class="pips" style="--lc:${LEVEL_COLOURS[i + 1] || "#8a8aaa"}">${Array.from({ length: n2 }, (_, k) => `<button class="pip" data-act="slot" data-level="${i + 1}" data-i="${k}" aria-pressed="${k >= n2 - used}" aria-label="Level ${i + 1} slot ${k + 1}"></button>`).join("")}</span></div>`;
     }).join("");
     const pactRow = left.pact ? `<div class="track"><span><span class="name">Pact Magic</span> <span class="sub">level ${left.pact.level} \xB7 ${left.pact.left} of ${left.pact.count} left \xB7 back on a Short Rest</span></span><span class="pips">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k >= left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join("")}</span></div>` : "";
     const slotsCard = slotRows || pactRow ? `<div class="card"><h3>Spell slots</h3>${slotRows}${pactRow}</div>` : "";
@@ -16686,17 +16717,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     const tr = r.tracker;
     const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 U: ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
+    const nameIcons = [r.starred ? `<span class="nr-mk s" title="Starred">\u2605</span>` : "", r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico("fa:thumbtack")}</span>` : "", r.conc ? concTag() : "", r.ritual ? ritTag() : ""].join("");
     const marks = [
-      r.starred ? `<span class="nr-mk s" title="Starred">\u2605</span>` : "",
-      r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico("fa:thumbtack")}</span>` : "",
-      r.conc ? concTag() : "",
-      r.ritual ? ritTag() : "",
       masteryBadge(r.mastery),
       r.uses && r.uses.label !== "No slot" ? `<span class="tag free${r.uses.used ? " used" : ""}">${r.uses.label === "free" || r.uses.label === "Free" ? "Free" : r.uses.label === "Ritual" ? "Ritual only" : r.uses.max ? "Uses" : "1\xD7"}${r.uses.max ? ` ${r.uses.left}/${r.uses.max}` : r.uses.used ? " used" : ""}</span>` : "",
       r.missing ? '<span class="tag miss">Not in database</span>' : ""
     ].join("");
     const meta = r.kind === "weapon" ? a ? [a.ranged ? "Ranged weapon" : "Melee weapon", ...(a.properties || []).filter((p) => !/^(Ammunition|Thrown)/i.test(p)).slice(0, 3).map(esc)] : ["Melee attack"] : r.kind === "spell" ? [spellSrcHtml(s) || esc(r.from || "")] : r.kind === "item" ? [esc(itemKindText(r.itemId))] : [esc(r.from || r.part || "")];
-    const nameLine = `<span class="nr-t"><span class="nm${rar ? " " + rar : ""}">${esc(r.name)}</span>${marks}</span>${metaLine(uses ? [uses.replace('class="tag ', 'class="tag nr-use '), ...meta] : meta)}`;
+    const nameLine = `<span class="nr-t"><span class="nm${rar ? " " + rar : ""}">${glueName(r.name, nameIcons)}</span>${marks}</span>${metaLine(uses ? [uses.replace('class="tag ', 'class="tag nr-use '), ...meta] : meta)}`;
     const hit = hitNice(r, k), eff = effNice(r, k);
     const rng = r.kind === "spell" ? rangeNice(r.range) : r.range ? rangeNice(r.range, !a?.ranged && r.kind === "weapon") : "";
     const nums = !!(hit || eff);
@@ -17234,7 +17262,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const n2 = D.slots[lvl - 1] || 0;
       if (!n2) return "";
       const used = n2 - left.regular[lvl - 1];
-      return `<span class="pips sp-slots">${Array.from({ length: n2 }, (_, k) => `<button class="pip sq" data-act="slot" data-level="${lvl}" data-i="${k}" aria-pressed="${k >= n2 - used}" aria-label="Level ${lvl} slot ${k + 1}"></button>`).join("")}</span>`;
+      return `<span class="pips sp-slots" style="--lc:${LEVEL_COLOURS[lvl] || "#8a8aaa"}">${Array.from({ length: n2 }, (_, k) => `<button class="pip sq" data-act="slot" data-level="${lvl}" data-i="${k}" aria-pressed="${k >= n2 - used}" aria-label="Level ${lvl} slot ${k + 1}"></button>`).join("")}</span>`;
     };
     const soleClass = D.classes.length === 1 ? D.classes[0].cls : null;
     const row = (s) => {
@@ -17247,9 +17275,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const hit = spellHit(e, cast, formulaVars());
       const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box sv${dcCls(hit.dc)}" title="${esc(hit.save)} save${hit.dc != null ? `, DC ${hit.dc}` : ""}"><small>${esc(hit.save)}</small>${hit.dc != null ? ` <span class="num hdc-dc">${hit.dc}</span>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
       const eco = economyOf("", f["Casting Time"]);
+      const lead2 = (s.concentration ? concTag() : "") + (s.ritual ? ritTag() : "");
       const tags = [
-        s.concentration ? concTag() : "",
-        s.ritual ? ritTag() : "",
         s.free ? `<span class="tag free${s.free.used ? " used" : ""}" title="Free cast, ${perRest(s.free).toLowerCase()}, then spell slots">Free${usesN(s.free) || (s.free.used ? " \xB7 Used" : "")}</span>` : "",
         s.single ? `<span class="tag free${s.single.used ? " used" : ""}" title="${perRest(s.single)}, uses no spell slot">${usesN(s.single) ? "Uses" + usesN(s.single) : "1\xD7" + (s.single.used ? " \xB7 Used" : "")}</span>` : "",
         s.cost ? (() => {
@@ -17266,7 +17293,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const fromItem = !slots && s.level > 0;
       return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? "" : "unprep"}${out ? " out" : ""}" data-name="${esc(fold(s.name))}"><summary>
       <span class="nr-cast"><button class="lv${use || atWill || ritOnly ? " one" : ""}${s.level === 0 ? " cantrip" : ""}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? "disabled" : ""}>${badge}</button><span class="eco">${f["Casting Time"] ? `<span class="box sm nr-time" title="${esc(f["Casting Time"])}">${esc(timeBox(f["Casting Time"]))}</span>` : ""}</span></span>
-      <span class="nm"><span class="nr-t"><span class="n">${esc(s.name)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || "") ? " (2024 rules: when you gain a level)" : ""}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">\u21C4</button>` : ""}</span><span class="src nr-m">${[esc(f.School || ""), fromItem ? spellSrcHtml(s) || `<b class="itm-pill">${esc(s.from || "Item")}</b>` : spellSrcHtml(s)].filter(Boolean).join('<i class="nr-dot">\xB7</i>')}</span></span>
+      <span class="nm"><span class="nr-t"><span class="n">${glueName(s.name, lead2)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || "") ? " (2024 rules: when you gain a level)" : ""}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">\u21C4</button>` : ""}</span><span class="src nr-m">${[esc(f.School || ""), fromItem ? spellSrcHtml(s) || `<b class="itm-pill">${esc(s.from || "Item")}</b>` : spellSrcHtml(s)].filter(Boolean).join('<i class="nr-dot">\xB7</i>')}</span></span>
       <span class="rng">${range ? rangeNice(f.Range) : "\u2014"}${areaNice(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
       <div class="body"><dl class="fields">${fieldList}</dl>${paras(e.text)}${f["At Higher Levels"] ? `<p><b>Using a higher-level slot.</b> ${esc(f["At Higher Levels"])}</p>` : ""}${s.notes ? `<p class="muted">${esc(s.notes)}</p>` : ""}
@@ -17280,7 +17307,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const range = rangeShort(f.Range), area = spellArea(e.text, f);
       return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <span class="nr-cast"><button class="lv add${a.all.every((o) => o.full) ? " swap" : ""}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join("|"))}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? "prepared spells are" : "cantrips are"} full: swap this in for one of yours` : a.lv ? "Add and prepare this spell" : "Learn this cantrip"}">${a.all.every((o) => o.full) ? "\u21C4" : "+"}</button><span class="eco">${f["Casting Time"] ? `<span class="box sm nr-time" title="${esc(f["Casting Time"])}">${esc(timeBox(f["Casting Time"]))}</span>` : ""}</span></span>
-      <span class="nm"><span class="nr-t"><span class="n">${esc(e.name)}</span>${/concentration/i.test(f.Duration || "") ? concTag() : ""}${/ritual/i.test(f["Casting Time"] || "") || e.ritual ? ritTag() : ""}${srcTag(e.source)}</span><span class="src nr-m">${[esc(f.School || ""), esc(a.all.map((o) => o.cls).join(" \xB7 ") + " list")].filter(Boolean).join('<i class="nr-dot">\xB7</i>')}</span></span>
+      <span class="nm"><span class="nr-t"><span class="n">${glueName(e.name, (/concentration/i.test(f.Duration || "") ? concTag() : "") + (/ritual/i.test(f["Casting Time"] || "") || e.ritual ? ritTag() : ""))}</span>${srcTag(e.source)}</span><span class="src nr-m">${[esc(f.School || ""), esc(a.all.map((o) => o.cls).join(" \xB7 ") + " list")].filter(Boolean).join('<i class="nr-dot">\xB7</i>')}</span></span>
       <span class="rng">${range ? rangeNice(f.Range) : "\u2014"}${areaNice(area)}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
       <div class="body"><div class="txt rt">${renderDesc(e.text || "", descCtx())}</div></div></details>`;
     };
@@ -17436,7 +17463,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const h = have.has(fold(e.name));
         const ob = !h && !allowed(e) ? ` data-offbook="${esc(e.source || "no book")}"` : "";
         const btn = h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">\u21C4 Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
-        return `<div class="opt-row${ob ? " offbook" : ""}">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`;
+        return `<div class="opt-row add-sp${h ? " have" : ""}${ob ? " offbook" : ""}">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`;
       }).join("")}</details>`).join("") || '<p class="muted">No matches.</p>';
     };
     const v = await ask(
@@ -19341,7 +19368,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       src = filterSpells(src, sel.f);
       src = [...new Map(src.map((e) => [fold(e.name), e])).values()];
       src = src.sort((a, b) => spellLevel(a) - spellLevel(b) || bookSort(a, b)).slice(0, 120);
-      return src.map((e) => `<div class="opt-row${!have.has(fold(e.name)) && !allowed(e) ? " offbook" : ""}"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? "disabled" : ""}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || "no book")}"` : ""}>${have.has(fold(e.name)) ? "Have" : "Add"}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`).join("") || '<p class="muted">No matches.</p>';
+      return src.map((e) => `<div class="opt-row add-sp${have.has(fold(e.name)) ? " have" : ""}${!have.has(fold(e.name)) && !allowed(e) ? " offbook" : ""}"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? "disabled" : ""}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || "no book")}"` : ""}>${have.has(fold(e.name)) ? "Have" : "Add"}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`).join("") || '<p class="muted">No matches.</p>';
     };
     const fromSel = `<label>Where it comes from <input id="asFrom" placeholder="e.g. Fey Touched, Wand of Web, DM gift"></label><label class="row small"><input type="checkbox" id="asOnce"> Once per Long Rest only (an item's or feat's single use, not with spell slots)</label>`;
     await ask(opts.title || "Add spell", `${opts.intro || ""}${fromSel}<input id="asQ" type="search" placeholder="Search spells" aria-label="Search spells">
@@ -19506,7 +19533,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function lookReset() {
     const ok3 = await ask("Reset look?", '<p>Text sizes, spacing, battle box colours and position, bottom buttons (size, icons, where they go), numbers bar style, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: "Cancel", value: null }, { label: "Reset look", value: "go", kind: "primary" }]);
     if (ok3 !== "go") return;
-    for (const k of ["font", "density", "hspacing", "detail", "areaSize", "tabIcons", "tabSize", "tabShow", "tabZoom", "tabPlace", "pageSpacing", "listView", "vtInline", "vtFlow", "dockColours", "iconColours", "dockNudge", "dockPos", "dockFold", "ovStyle", "lookOpen"]) {
+    for (const k of ["font", "density", "hspacing", "detail", "areaSize", "tabIcons", "tabSize", "tabShow", "tabZoom", "tabPlace", "pageSpacing", "listView", "vtInline", "vtFlow", "dockColours", "boxColours", "iconColours", "dockNudge", "dockPos", "dockFold", "ovStyle", "lookOpen"]) {
       try {
         localStorage.removeItem("elarun.sheet." + k);
       } catch {
@@ -19639,6 +19666,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v2}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v2 === d ? "hidden" : ""} title="Back to its own colour">Reset</button></label>`;
     }).join("")}</div>
 `)}
+    ${lk("boxes", "fa:list-check", "Slot and tracker boxes", "The colour a box is filled while you still have it", `${sub("Filled boxes", "A spell slot or a use you still have is a filled box; one you\u2019ve used is empty.")}
+    <div class="dc-pick" id="apBoxCols">${boxColourRows()}</div>
+`)}
     ${lk("icons", "fa:palette", "Icon colours", "Concentration, Ritual, every icon or any one", `${sub("Icon colours", "White (your text colour) unless you choose. Pick one icon, or every icon at once; one you set yourself wins over every icon.")}
     <div class="dc-pick" id="apIconCols">${iconColourRows()}</div>
     <div class="row wrap ic-add"><select id="apIconPick" aria-label="Icon to colour"><option value="">Choose another icon\u2026</option>${[["x:conc", "Concentration"], ["x:ritual", "Ritual"], ...FA_GALLERY.flatMap(([, ns]) => ns.map((n2) => ["fa:" + n2, n2.replace(/-/g, " ")]))].filter(([k]) => !(k in lsGet("iconColours", {})) && k !== "x:conc" && k !== "x:ritual").map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></div>
@@ -19721,6 +19751,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
               const box = body.querySelector("#apIconCols");
               if (box) box.innerHTML = iconColourRows();
               applyIconColours();
+            }
+          });
+          body.addEventListener("input", (e) => {
+            const bk = e.target.dataset?.boxcol;
+            if (bk) {
+              lsSet("boxColours", { ...lsGet("boxColours", {}), [bk]: e.target.value });
+              applyBoxColours();
+              const r = e.target.parentElement.querySelector("[data-boxcolreset]");
+              if (r) r.hidden = false;
+              const sm = e.target.parentElement.querySelector("small");
+              if (sm) sm.remove();
+              return;
             }
           });
           body.addEventListener("input", (e) => {
@@ -19822,6 +19864,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             applyIconColours();
             const box = body.querySelector("#apIconCols");
             if (box) box.innerHTML = iconColourRows();
+            return;
+          }
+          const br = ev.target.closest("[data-boxcolreset]");
+          if (br) {
+            const m = lsGet("boxColours", {});
+            delete m[br.dataset.boxcolreset];
+            lsSet("boxColours", m);
+            applyBoxColours();
+            const box = document.querySelector("#apBoxCols");
+            if (box) box.innerHTML = boxColourRows();
             return;
           }
           const dr = ev.target.closest("[data-dockcolreset]");
@@ -24605,7 +24657,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 148;
+  var BUILD = 149;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

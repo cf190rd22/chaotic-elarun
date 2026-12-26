@@ -3208,3 +3208,9 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 .bs-mv { display: flex; gap: 4px; flex: none; }
 .bs-mv button { min-width: 40px; min-height: 40px; padding: 0; line-height: 1; font-size: 16px; }
 .bs-row:first-child .bs-up, .bs-row:last-child .bs-dn { visibility: hidden; }
+/* Weapon mastery: chips like Modes (muted text), the badge right by the name */
+.battle-dock .dk-mst .dk-mw { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 4px 0 10px; font-size: 13px; color: var(--muted); border: 1px solid var(--border); border-radius: 8px; vertical-align: middle; }
+.battle-dock .dk-mst .dk-mw .mst-b { margin-left: 0; }
+.battle-dock .dk-mst { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.battle-dock .dk-mst > .dk-title { flex: 1 0 100%; }
+.battle-dock .dk-mst .dk-mw { margin: 0; }

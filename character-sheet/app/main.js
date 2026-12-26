@@ -909,7 +909,7 @@ function battleDockHtml({ full = false } = {}) {
   if (min) return head;
   // Weapon masteries: which weapon does what, tap a badge for the rule.
   const masts = D.attacks.filter((a) => a.mastery);
-  const mastRow = masts.length ? `<div class="dk-sec dk-mst dk-card"><div class="dk-l dk-title">${ico('fa:crosshairs')}<span>Weapon mastery</span></div>${masts.map((a) => `<span class="dk-mw">${esc(a.name)} ${masteryBadge(a.mastery)}</span>`).join('')}</div>` : '';
+  const mastRow = masts.length ? `<div class="dk-sec dk-mst dk-card"><div class="dk-l dk-title">${ico('fa:crosshairs')}<span>Weapon mastery</span></div>${masts.map((a) => `<span class="dk-mw"><span class="dk-mwn">${esc(a.name)}</span>${masteryBadge(a.mastery)}</span>`).join('')}</div>` : '';
   // Modes (tap to switch on/off) and trackers (tap Use to spend one), as on their own tabs.
   const modes = rowsNow.filter((r) => r.mode && !r.hidden);
   const modeRow = modes.length ? `<div class="dk-sec dk-modes dk-card"><div class="dk-l dk-title">${ico('fa:bolt')}<span>Modes</span></div>${modes.map((r) => `<button type="button" class="dk-mode${r.modeOn ? ' on' : ''}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${esc(modeSummary(r.mode) || 'Tap to switch on or off')}">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b>ON</b>' : ''}</button>`).join('')}</div>` : '';

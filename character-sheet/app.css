@@ -3214,3 +3214,18 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 .battle-dock .dk-mst { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .battle-dock .dk-mst > .dk-title { flex: 1 0 100%; }
 .battle-dock .dk-mst .dk-mw { margin: 0; }
+/* v142: battle box header on one row, by use: move, round, Turn, End, ⋯ (the rest), minimise */
+.battle-dock:not(.min) > .dk-head { flex-wrap: nowrap; }
+.battle-dock:not(.min) > .dk-head .dk-t { margin-right: auto; white-space: nowrap; }
+.battle-dock .dk-head > button.dk-morebtn { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; font-size: 18px; }
+.battle-dock .dk-head > button.dk-morebtn[aria-expanded="true"] { border-color: var(--accent, #60a5fa); color: var(--accent, #60a5fa); }
+.battle-dock:not(.min) .dk-head > button.sm, .battle-dock:not(.min) .dk-head .dk-q { height: 40px; min-height: 40px; }
+.battle-dock:not(.min) .dk-head .dk-min { width: 40px; min-width: 40px; }
+.battle-dock .dk-more { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+.battle-dock .dk-more > button.sm { flex: 1 1 calc(50% - 6px); min-height: 40px; font-size: 13px; white-space: nowrap; }
+/* More pop-up: every page; ✎ Choose sets the bar here */
+.tm-sep { margin: 10px 0 6px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.tm-edit { display: block; width: 100%; min-height: 44px; margin-top: 12px; }
+.top-search > span.ts-ico { display: inline-flex; align-items: center; justify-content: center; align-self: center; width: 16px; height: 16px; line-height: 0; opacity: .65; }
+.top-search > span.ts-ico svg { width: 15px; height: 15px; display: block; }
+.battle-dock .dk-more button { display: inline-flex !important; align-items: center; justify-content: center; text-align: center; width: auto; }

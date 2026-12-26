@@ -586,6 +586,8 @@ function renderNow() {
   { const ms = lsGet('metaSize', 'm'); for (const x of ['s', 'm', 'l']) document.body.classList.toggle('meta-' + x, ms === x);
     for (const pg of ['act', 'sp']) { const d = dtLook(pg); document.body.classList.toggle(pg + '-dti-off', !d.icon); for (const x of ['auto', 'full', 'short', 'none']) document.body.classList.toggle(`${pg}-dtt-${x}`, d.text === x); } }
   document.body.classList.toggle('ov-plain', ovPlain());
+  // The top search box: the sheet's own flat magnifier (the 🔍 emoji sits high on iPhones).
+  { const g = document.querySelector('.top-search > span[aria-hidden]'); if (g && !g.querySelector('svg')) { g.innerHTML = ico('fa:magnifying-glass'); g.classList.add('ts-ico'); } }
   applyDockColours(); applyIconColours(); applyAreaSizes(); document.body.classList.toggle('vt-inline', !!lsGet('vtInline', false)); applyVtFlow();
   const tsz = lsGet('tabSize', 'normal'); document.body.classList.toggle('tabs-small', tsz === 'small'); document.body.classList.toggle('tabs-icons', tsz === 'icons');
   document.body.classList.toggle('no-tap-roll', !tapRoll());
@@ -902,11 +904,11 @@ function battleDockHtml({ full = false } = {}) {
   const oaOn = c.battleOA !== false;
   const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move · double-tap to put it back">⠿</button><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'R<span class="dk-wide">ound </span>'}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity Attacks: using one, or one made at you">${t.oaMade ? '✓ ' : ''}OA</button>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳ <span class="dk-wide">Next turn</span><span class="dk-narrow">Turn</span></button><button type="button" class="sm" data-act="endBattle" title="End battle" aria-label="End battle">End<span class="dk-wide"> battle</span></button>'}
-    ${min ? '' : `<button type="button" class="sm dk-secb" data-act="dkSections" title="Choose what the battle box shows" aria-label="Choose what the battle box shows">⚙</button>`}
-    ${min ? '' : `<button type="button" class="sm dk-fall" data-act="dkFoldAll" title="Fold or unfold every section" aria-label="Fold or unfold every section">${Object.values(lsGet('dockFold', {})).some(Boolean) ? '⊞' : '⊟'}</button>`}
-    ${min ? '' : `<button type="button" class="sm dk-full" data-act="dockFull" aria-pressed="${document.body.classList.contains('dock-full')}" aria-label="${document.body.classList.contains('dock-full') ? 'Back to its size' : 'Fill the screen'}" title="${document.body.classList.contains('dock-full') ? 'Back to its size' : 'Fill the screen'}">${document.body.classList.contains('dock-full') ? '⤡' : '⤢'}</button>`}
-    <button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">⇲</button><button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
+    ${min ? '<button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">⇲</button>' : `<button type="button" class="sm dk-morebtn" data-act="dkMore" aria-expanded="${!!state.dkMore}" aria-label="More: what it shows, fold all, full screen, fold to a button" title="More">⋯</button>`}<button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
   if (min) return head;
+  // ⋯ More: the less-used buttons, with words, on a row of their own.
+  const moreRow = state.dkMore ? `<div class="dk-more"><button type="button" class="sm dk-secb" data-act="dkSections">⚙ Show &amp; order</button><button type="button" class="sm dk-fall" data-act="dkFoldAll">${Object.values(lsGet('dockFold', {})).some(Boolean) ? '⊞ Unfold all' : '⊟ Fold all'}</button><button type="button" class="sm dk-full" data-act="dockFull" aria-pressed="${document.body.classList.contains('dock-full')}">${document.body.classList.contains('dock-full') ? '⤡ Back to size' : '⤢ Full screen'}</button><button type="button" class="sm dk-tiny" data-act="dockTiny">⇲ To a button</button></div>` : '';
+
   // Weapon masteries: which weapon does what, tap a badge for the rule.
   const masts = D.attacks.filter((a) => a.mastery);
   const mastRow = masts.length ? `<div class="dk-sec dk-mst dk-card"><div class="dk-l dk-title">${ico('fa:crosshairs')}<span>Weapon mastery</span></div>${masts.map((a) => `<span class="dk-mw"><span class="dk-mwn">${esc(a.name)}</span>${masteryBadge(a.mastery)}</span>`).join('')}</div>` : '';
@@ -946,7 +948,7 @@ function battleDockHtml({ full = false } = {}) {
   // Hunter's Mark, while you concentrate on it: its extra damage to roll, and Move (a Bonus Action).
   const hm = hmActive() && show('hm') ? hmInfo() : null;
   const hmRow = hm ? `<div class="dk-sec dk-card dk-hm"><div class="dk-l dk-title dk-lrow">${ico('fa:crosshairs')}<span>Hunter’s Mark</span>${infoBtn(CL().play.concentration.spell)}<span class="grow dk-pills">${hm.dice ? `<button type="button" class="sm dk-hmd" data-act="hmDmg" title="Roll it when you hit the marked creature with an attack roll">+${esc(hm.dice)} ${esc(hm.type)} on hit</button>` : ''}${pill('Move: target at 0 HP', 'Move the mark only when its target drops to 0 Hit Points')}${hm.notes.map(([t, from]) => pill(t, from)).join('')}</span><button type="button" class="dk-tru" data-act="hmMove" ${t.bonus ? 'disabled' : ''} title="When the marked creature drops to 0 Hit Points: move the mark (a Bonus Action)">Move (BA)</button></div></div>` : '';
-  return `${head}<div class="dk-ticks dk-ticks-top">${ticks}</div>
+  return `${head}${moreRow}<div class="dk-ticks dk-ticks-top">${ticks}</div>
     ${dockOrder(c).map((k) => ({
       surge: surgeRow, hm: hmRow,
       rem: show('rem') ? `<div class="dk-card dk-remblk"><div class="dk-l dk-title">${ico('fa:bell')}<span>Reminders</span></div>${remBox}${rems}</div>` : '',
@@ -1116,6 +1118,7 @@ async function oaPopup() {
   document.body.appendChild(btn); btn.click(); btn.remove();
 }
 /** Undo sits above the minimised battle box when they'd overlap (left where it is otherwise). */
+if (window.visualViewport) visualViewport.addEventListener('resize', () => requestAnimationFrame(placeUndo));
 function placeUndo() {
   const u = $('#undoBtn'), d = $('#battleDock'); if (!u) return;
   u.style.bottom = ''; u.style.top = '';
@@ -1125,7 +1128,9 @@ function placeUndo() {
   // Above the battle box if there is room, else below it (a box moved to the top), else at the top of the screen,
   // under the name row: never over the box.
   const head = Math.max(56, ($('header')?.getBoundingClientRect().bottom || 56)) + 8;
-  if (b.top - a.height - 8 >= head) u.style.bottom = `${Math.round(innerHeight - b.top + 8)}px`;
+  // From the top, in the same screen coordinates the box reports: a bottom worked out from innerHeight lands wrong
+  // on phones whose browser bars change the height (iPhone Safari and in-app browsers), over the box.
+  if (b.top - a.height - 8 >= head) u.style.top = `${Math.round(b.top - a.height - 8)}px`, u.style.bottom = 'auto';
   else if (b.bottom + a.height + 8 <= innerHeight - 60) u.style.top = `${Math.round(b.bottom + 8)}px`, u.style.bottom = 'auto';
   else u.style.top = `${Math.round(head)}px`, u.style.bottom = 'auto';
 }
@@ -1150,7 +1155,7 @@ function renderDock() {
     const spent = card.classList.contains('dk-spent');
     card.classList.toggle('folded', spent ? !state.dkSpentOpen?.has(k) : !!fo[k]);
   });
-  const fa = el.querySelector('.dk-fall'); if (fa) { const open = !!el.querySelector('.dk-card:not(.folded)'); fa.textContent = open ? '⊟' : '⊞'; fa.title = open ? 'Fold every section' : 'Unfold every section'; }
+  const fa = el.querySelector('.dk-fall'); if (fa) { const open = !!el.querySelector('.dk-card:not(.folded)'); fa.textContent = open ? '⊟ Fold all' : '⊞ Unfold all'; fa.title = open ? 'Fold every section' : 'Unfold every section'; }
   placeDock(el);
 }
 /* ----- Back to top: a ↑ at the bottom-left of whichever block you scrolled (the page on a phone, a column on a
@@ -2059,11 +2064,29 @@ function setTabPlace(dev, k, v) {
   if (v === 'bar') delete d[k]; else d[k] = v;
   lsSet('tabPlace', { ...all, [dev]: d });
 }
-/** More: the buttons put in it, in a pop-up. */
+/** More: every page as a button (those put in More first), and ✎ Choose to set what's on the bar, here and now. */
 async function tabMoreDialog() {
-  const keys = [...TABS.map(([k, l]) => [k, l]), ['party', 'Party']].filter(([k]) => tabPlace(k) === 'more');
-  const v = await ask('More', `<div class="tm-grid">${keys.map(([k, l]) => `<button type="button" class="tm-b${state.tab === k ? ' on' : ''}" data-mtab="${k}"><span class="ti">${ico(tabIcon(k))}</span>${l}</button>`).join('')}</div><p class="small muted">Change what's here: menu, Layout and look, Bottom buttons.</p>`,
-    [{ label: 'Close', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-mtab]'); if (b) finish(b.dataset.mtab); } });
+  const all = [...TABS.map(([k, l]) => [k, l]), ['party', 'Party']];
+  const btn = ([k, l]) => `<button type="button" class="tm-b${state.tab === k ? ' on' : ''}" data-mtab="${k}"><span class="ti">${ico(tabIcon(k))}</span>${l}</button>`;
+  let editing = false;
+  const body = () => {
+    if (editing) return `<p class="small muted">On this ${tabDevice()}: Bar, More or Hide for each page.</p><div id="apTabPlace">${tabPlaceRows(tabDevice())}</div><button type="button" class="tm-edit primary" data-tmedit>✓ Done</button>`;
+    const more = all.filter(([k]) => tabPlace(k) === 'more'), rest = all.filter(([k]) => tabPlace(k) !== 'more');
+    return `${more.length ? `<div class="tm-grid">${more.map(btn).join('')}</div><div class="tm-sep small muted">All pages</div>` : ''}<div class="tm-grid">${rest.map(btn).join('')}</div><button type="button" class="tm-edit" data-tmedit>✎ Choose what’s on the bar</button>`;
+  };
+  const v = await ask('More', `<div id="tmBody">${body()}</div>`,
+    [{ label: 'Close', value: null }], { onBody: (ev, finish) => {
+      const b = ev.target.closest('[data-mtab]'); if (b) return finish(b.dataset.mtab);
+      const box = document.getElementById('tmBody');
+      if (ev.target.closest('[data-tmedit]')) { editing = !editing; box.innerHTML = body(); return; }
+      const tp = ev.target.closest('[data-tabplace]');
+      if (tp) {
+        const [dev, k, pv] = tp.dataset.tabplace.split(':');
+        const left = all.map(([x]) => x).filter((x) => x !== k && tabPlace(x, dev) === 'bar').length;
+        if (pv !== 'bar' && left < 2) return toast('Keep at least two buttons on the bar', 'warn');
+        setTabPlace(dev, k, pv); box.innerHTML = body(); if (state.char) renderTabs();
+      }
+    } });
   if (!v) return;
   const go = document.createElement('button'); go.hidden = true;
   if (v === 'party') go.dataset.act = 'party'; else { go.dataset.act = 'tab'; go.dataset.tab = v; }
@@ -2841,7 +2864,7 @@ function actionsHtml() {
   const nr = !cards && !lsGet('actScroll', false);
   const one = (r) => cards ? actionCardHtml(r) : nr ? actionRowNew(r, hide) : actionRowHtml(r, hide);
   // A heading the first time each kind shows in a group (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect), not over every change.
-  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode || (!r.tracker && !noEcoUse(r) && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')))); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
+  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode || (r.kind === 'weapon' && r.attackKey && !r.tracker) || (!r.tracker && !noEcoUse(r) && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')))); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
   const body = (list) => {
     const subs0 = KIND_SUBS.filter(([k]) => list.some((r) => kindOf(r) === k));
     const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
@@ -3115,6 +3138,8 @@ function actionRowNew(r, hide = new Set()) {
     !tr && !r.mode && !cast && !noEcoUse(r) && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')) ? ecoUseBtn(r.group) : '',
     // Hunter's Mark while it's on: move the mark (a Bonus Action, no slot) when its target drops to 0 Hit Points.
     isHM(r.name) && hmActive() ? `<button class="sm nr-hmmove" data-act="hmMove" title="Move the mark to a new creature (a Bonus Action): when its target drops to 0 Hit Points">Move (BA)</button>` : '',
+    // A weapon: Use counts one attack of your Attack action (for dice rolled at the table), as its Hit roll does.
+    r.kind === 'weapon' && r.attackKey && !tr ? `<button class="sm" data-act="atkUse" data-key="${k}" title="Count one attack (rolled your own dice)">Use</button>` : '',
     r.mode ? `<button class="sm mode-btn nr-mode" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="${r.modeOn ? 'Mode on: tap to switch off' : 'Switch this mode on'}">${ico('fa:bolt')}<span>Mode</span></button>` : '',
   ].join('');
   const cell = { range: `<span class="c-range${rng || r.area ? '' : ' empty'}">${rng}${areaNice(r.area)}</span>`, hit: `<span class="c-hit${hit ? '' : ' empty'}">${hit || '<span class="nil">—</span>'}</span>`, eff: `<span class="c-eff${eff ? '' : ' empty'}">${eff || '<span class="nil">—</span>'}</span>` };
@@ -4058,6 +4083,7 @@ async function onClick(ev) {
     case 'loadLib': return loadLibrary();
     case 'dmLoad': return loadLibrary();   // the picker opens straight from the tap (phones block it otherwise)
     case 'import': return importCharacter();
+    case 'reimport': return reimportCharacter();
     case 'newChar': return newCharacterDialog();
     case 'resolveAll': return resolveAll();
     case 'topQClear': { ev?.preventDefault?.(); const q = $('#topQ'); if (q) { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); q.focus(); } el.hidden = true; return; }
@@ -4243,6 +4269,10 @@ async function onClick(ev) {
       return toast(`Hunter’s Mark moved${inBattle() ? ' · BA used' : ''}`, '', 3000); }
     case 'hmDmg': { const h = hmInfo(); if (!h.dice) return; return rollEffect({ name: 'Hunter’s Mark', effects: [{ dice: h.dice, type: h.type }] }, 0); }
     case 'dkSections': return battleSectionsDialog();
+    case 'dkMore': state.dkMore = !state.dkMore; return renderDock();
+    case 'atkUse': { const r = actRow(el.dataset.key), a = r && D.attacks.find((x) => x.key === r.attackKey); if (!a) return;
+      if (!inBattle()) return toast(`No battle on, so there's no turn to mark. Start one with ⚔ to count your attacks.`, '', 4000);
+      return r.group === 'action' ? markAttack(a, 'hit') : markEco(r.group); }
     case 'ecoUse': { const k = el.dataset.k;
       if (!inBattle()) return toast(`No battle on, so there's no turn to mark. Start one with ⚔ to track your ${ECO_NAME[k]}.`, '', 4000);
       return setTurn({ [k]: !CL().play?.turn?.[k] }); }
@@ -4950,6 +4980,7 @@ async function openMenu(startAt = null) {
       it('export', 'fa:floppy-disk', 'Save a backup of this character', '', { dis: !C }),
       it('import', 'fa:file-import', 'Open a character file', 'From your DM, a backup or the old sheet'),
       it('ddbPdf', 'fa:file-pdf', 'Import from D&D Beyond', 'Its character sheet PDF'),
+      it('reimport', 'fa:rotate', 'Re-read its file', 'The old-sheet file or D&D Beyond PDF again: what you’ve played and set up stays', { dis: !C }),
       it('loadLib', 'fa:database', 'Load D&D database file', state.libInfo ? `${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)}` : 'The DM\u2019s reference file (.html)'),
       it('libGet', 'fa:cloud-arrow-down', 'Update library from GitHub', state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'Encrypted, from your DM', { badge: state.libUpdate ? 'new' : '' }),
     ] },
@@ -5123,6 +5154,7 @@ async function openMenu(startAt = null) {
       // A phone only opens a file picker straight from a tap, so these start it here, before the menu closes.
       if (b.dataset.m === 'import') { finish(null); importCharacter(); return; }
       if (b.dataset.m === 'ddbPdf') { finish(null); importDdbFile(); return; }
+      if (b.dataset.m === 'reimport') { finish(null); reimportCharacter(); return; }
       if (b.dataset.m === 'loadLib') { finish(null); loadLibrary(); return; }
       finish(b.dataset.m);
     },
@@ -8045,6 +8077,51 @@ async function importDdbPdf(f) {
   state.tab = 'stats'; $('#main').style.display = ''; render();
   await importCheckDialog({ intro: `<p class="ic-intro"><b>${esc(c.name)}</b> imported: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / '))}, ${esc(c.species || '')}. Sort these now or later (the <b>Import check</b> bar).</p>` });
   if (syncOn()) runSync();
+}
+
+/** What play and set-up a re-read keeps from the character on the sheet; everything else comes from the file. */
+const REIMPORT_KEEP = ['id', 'play', 'reminders', 'battlePins', 'battleOAPins', 'battleHide', 'battleOrder', 'battleNotes', 'battleOA', 'actionPrefs', 'companions', 'notes', 'portrait', 'restNotes', 'trackerCats', 'allowedSources', 'sourcesLock', 'sourcesLocked', 'dmLock', 'locked', 'adjust', 'spiritsAway', 'stamps'];
+/** Menu: Re-read its file. The old-sheet file or D&D Beyond PDF the character came from, read again with today's
+    importer (what it reads has improved), keeping what's been played and set up here. The current version goes to History. */
+async function reimportCharacter() {
+  const cur = CL(); if (!cur) return;
+  if (!LB() && !(await libraryFirst('To re-read a file, this sheet needs your DM’s library first.'))) return;
+  const f = await pickFile('.json,.pdf,application/json,application/pdf');
+  if (!f) return;
+  let fresh = null, notes = [];
+  try {
+    if (f.bytes) {
+      const fields = await DDB.pdfFields(f.bytes);
+      if (!DDB.isDdbSheet(fields)) throw new Error('This PDF isn’t a D&D Beyond character sheet.');
+      ({ character: fresh, notes = [] } = DDB.fromDdb(fields, LB()));
+    } else {
+      const parsed = parseCharacterFile(f.text);
+      const list = parsed.list || [];
+      const raw = list.find((x) => x.id === cur.id) || list.find((x) => fold(x.name || '') === fold(cur.name || '')) || (list.length === 1 ? list[0] : null);
+      if (raw) fresh = parsed.kind === 'old' ? migrateOldCharacter(raw, parsed.db, LB()) : raw;
+      if (fresh && parsed.kind === 'old') notes = fresh.migrationNotes || [];
+    }
+  } catch (err) { await ask('Could not read it', `<p>${esc(err.message)}</p>`); return; }
+  if (!fresh) { await ask('Not in this file', `<p>${esc(cur.name)} isn’t in that file. Choose the file ${esc(cur.name)} was imported from.</p>`); return; }
+  const other = fold(fresh.name || '') !== fold(cur.name || '');
+  const ok = await ask('Re-read its file', `${other ? `<p class="warn"><b>That file is ${esc(fresh.name)}, not ${esc(cur.name)}.</b></p>` : ''}
+    <p>Read <b>${esc(f.name)}</b> again for <b>${esc(cur.name)}</b>: class, level, species, abilities, skills, spells, items and features come from the file as today’s sheet reads it.</p>
+    <p><b>Kept:</b> HP, slots, uses and everything else in play; notes and reminders; the battle box; stars, Quick ref, modes and your own actions; companions; your own trackers; books and locks.</p>
+    <p class="small muted">Changes you made to the build here (spells or items added, numbers adjusted on a spell) come from the file instead. The current version is kept in History, and Undo puts it back.</p>`,
+    [{ label: 'Cancel', value: null }, { label: 'Re-read', value: true, kind: 'primary' }]);
+  if (!ok) return;
+  const next = { ...JSON.parse(JSON.stringify(fresh)) };
+  for (const k of REIMPORT_KEEP) { if (cur[k] !== undefined) next[k] = JSON.parse(JSON.stringify(cur[k])); else delete next[k]; }
+  // Your own trackers (not made by the sheet) stay; the sheet's own come from the file.
+  const freshT = next.trackers || [];
+  next.trackers = [...freshT, ...(cur.trackers || []).filter((t) => !t.auto && !freshT.some((x) => x.key === t.key))];
+  if (cur.custom?.notes) next.custom = { ...(next.custom || {}), notes: cur.custom.notes };
+  if (notes.length) next.importCheck = { from: f.bytes ? 'D&D Beyond' : 'the old sheet', at: new Date().toISOString().slice(0, 10), items: notes.map((x) => ({ text: typeof x === 'string' ? x : x.text || String(x), done: false })) };
+  delete next.migrationNotes;
+  await Store.snapshot(cur, 'Before re-reading its file');
+  await apply({ character: next, events: [] });
+  await Store.snapshot(CL(), 'Re-read from ' + f.name);
+  toast(`${esc(cur.name)}: re-read from ${esc(f.name)}${notes.length ? `. ${notes.length} thing${notes.length === 1 ? '' : 's'} to check: see Import check` : ''}`, notes.length ? 'warn' : '', 6000);
 }
 
 /** No library on this device: get it from GitHub (party password; also this device's characters' own sends) or from a DM file. True once there is one. */

@@ -3428,6 +3428,17 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 /* v151: a clear gap before each spell level (Cantrips, Level 1…), so the levels read as separate sections. */
 .sp-group + .sp-group, #main .nrs .sp-group + .sp-group { margin-top: 30px !important; }
 .sp-group > summary { padding-top: 8px !important; padding-bottom: 8px !important; }
+/* v152: spell level header colours: white unless chosen (Menu → Layout and look → Spell level headers). */
+.sp-group[data-lvl="0"] > summary .t { color: var(--lh-0, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="1"] > summary .t { color: var(--lh-1, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="2"] > summary .t { color: var(--lh-2, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="3"] > summary .t { color: var(--lh-3, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="4"] > summary .t { color: var(--lh-4, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="5"] > summary .t { color: var(--lh-5, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="6"] > summary .t { color: var(--lh-6, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="7"] > summary .t { color: var(--lh-7, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="8"] > summary .t { color: var(--lh-8, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="9"] > summary .t { color: var(--lh-9, var(--lh-all, var(--text))) !important; }
 
 </style>
 <script>
@@ -13147,6 +13158,7 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     applyDockColours();
     applyBoxColours();
+    applyLevelHeadColours();
     applyIconColours();
     applyAreaSizes();
     document.body.classList.toggle("vt-inline", !!lsGet("vtInline", false));
@@ -13830,6 +13842,18 @@ ${cleanName(f.name)}: ${p.text}`;
     const v = lsGet("boxColours", {})[k];
     return `<label class="dc-it"><input type="color" data-boxcol="${k}" value="${v || (k === "slot" ? "#5b8ef0" : "#5b8ef0")}" aria-label="${l} colour"><span>${l}${v ? "" : ` <small class="muted">(${d})</small>`}</span><button type="button" class="sm ghost" data-boxcolreset="${k}" ${v ? "" : "hidden"} title="Back to ${esc(d.toLowerCase())}">Reset</button></label>`;
   }).join("");
+  var LH_KEYS = [["all", "Every level"], ["0", "Cantrips"], ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n2) => [String(n2), `Level ${n2}`])];
+  function applyLevelHeadColours() {
+    const m = lsGet("levelHeadCols", {});
+    for (const [k] of LH_KEYS) {
+      if (m[k]) document.documentElement.style.setProperty(`--lh-${k}`, m[k]);
+      else document.documentElement.style.removeProperty(`--lh-${k}`);
+    }
+  }
+  var levelHeadRows = () => {
+    const m = lsGet("levelHeadCols", {});
+    return LH_KEYS.map(([k, l]) => `<label class="dc-it"><input type="color" data-lhcol="${k}" value="${m[k] || m.all || "#e8eaf0"}" aria-label="${l} header colour"><span>${l}${m[k] ? "" : ` <small class="muted">(${k === "all" ? "white" : m.all ? "as every level" : "white"})</small>`}</span><button type="button" class="sm ghost" data-lhcolreset="${k}" ${m[k] ? "" : "hidden"} title="Back to ${k === "all" ? "white" : "every level"}">Reset</button></label>`).join("");
+  };
   function applyDockColours() {
     const mine = lsGet("dockColours", {});
     for (const [k, , d] of DOCK_COLS) document.documentElement.style.setProperty(`--dc-${k}`, mine[k] || d);
@@ -17323,7 +17347,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!q) D.slots.forEach((n2, k) => {
       if (n2 && !byLevel.has(k + 1)) byLevel.set(k + 1, []);
     });
-    const groups = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([lvl, spells]) => `<details class="sp-group" open><summary><span class="t">\u25BE ${lvl === 0 ? "Cantrips" : "Level " + lvl}</span><span class="muted">${spells.length}</span>${lvl ? slotBoxes(lvl) : ""}</summary>${spells.length || availBy.has(lvl) ? head + [...spells].sort((a, b) => a.name.localeCompare(b.name)).map(row).join("") + (availBy.has(lvl) ? `<div class="sp-avail-h small">Not on your sheet: ${availBy.get(lvl).length} on your class list</div>` + availBy.get(lvl).map(availRow).join("") : "") : '<p class="small muted sp-none">No spells of this level: use these slots to upcast.</p>'}</details>`).join("");
+    const groups = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([lvl, spells]) => `<details class="sp-group" data-lvl="${lvl}" open><summary><span class="t">\u25BE ${lvl === 0 ? "Cantrips" : "Level " + lvl}</span><span class="muted">${spells.length}</span>${lvl ? slotBoxes(lvl) : ""}</summary>${spells.length || availBy.has(lvl) ? head + [...spells].sort((a, b) => a.name.localeCompare(b.name)).map(row).join("") + (availBy.has(lvl) ? `<div class="sp-avail-h small">Not on your sheet: ${availBy.get(lvl).length} on your class list</div>` + availBy.get(lvl).map(availRow).join("") : "") : '<p class="small muted sp-none">No spells of this level: use these slots to upcast.</p>'}</details>`).join("");
     const pact = left.pact ? `<div class="sp-pact small">Pact Magic: level ${left.pact.level} \xB7 ${left.pact.left}/${left.pact.count} <span class="pips sp-slots">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k >= left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join("")}</span></div>` : "";
     const tools = `<div class="act-tools"><input id="spQ" type="search" placeholder="Search spells\u2026" aria-label="Search spells" value="${esc(state.spQ || "")}">
     ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Every spell you could pick: the ones you haven't prepared and the rest of your class list, to add or swap in">\u2605 Show all${hidden && !showAll ? ` (${hidden} unprepared)` : ""}</button><button data-act="spAdd" title="Any spell from your database, on any list">+ Add spell</button>${spColsHtml()}</div>`;
@@ -19542,7 +19566,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function lookReset() {
     const ok3 = await ask("Reset look?", '<p>Text sizes, spacing, battle box colours and position, bottom buttons (size, icons, where they go), numbers bar style, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: "Cancel", value: null }, { label: "Reset look", value: "go", kind: "primary" }]);
     if (ok3 !== "go") return;
-    for (const k of ["font", "density", "hspacing", "detail", "areaSize", "tabIcons", "tabSize", "tabShow", "tabZoom", "tabPlace", "pageSpacing", "listView", "vtInline", "vtFlow", "dockColours", "boxColours", "iconColours", "dockNudge", "dockPos", "dockFold", "ovStyle", "lookOpen"]) {
+    for (const k of ["font", "density", "hspacing", "detail", "areaSize", "tabIcons", "tabSize", "tabShow", "tabZoom", "tabPlace", "pageSpacing", "listView", "vtInline", "vtFlow", "dockColours", "boxColours", "levelHeadCols", "iconColours", "dockNudge", "dockPos", "dockFold", "ovStyle", "lookOpen"]) {
       try {
         localStorage.removeItem("elarun.sheet." + k);
       } catch {
@@ -19678,6 +19702,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${lk("boxes", "fa:list-check", "Slot and tracker boxes", "The colour a box is filled while you still have it", `${sub("Filled boxes", "A spell slot or a use you still have is a filled box; one you\u2019ve used is empty.")}
     <div class="dc-pick" id="apBoxCols">${boxColourRows()}</div>
 `)}
+    ${lk("lvlheads", "fa:layer-group", "Spell level headers", "Cantrips, Level 1\u2026: every level or each one", `${sub("Header colours", "White unless you choose. Pick every level at once, or one level; one you set for a level wins over every level. Slot boxes keep their own colours.")}
+    <div class="dc-pick" id="apLhCols">${levelHeadRows()}</div>
+`)}
     ${lk("icons", "fa:palette", "Icon colours", "Concentration, Ritual, every icon or any one", `${sub("Icon colours", "White (your text colour) unless you choose. Pick one icon, or every icon at once; one you set yourself wins over every icon.")}
     <div class="dc-pick" id="apIconCols">${iconColourRows()}</div>
     <div class="row wrap ic-add"><select id="apIconPick" aria-label="Icon to colour"><option value="">Choose another icon\u2026</option>${[["x:conc", "Concentration"], ["x:ritual", "Ritual"], ...FA_GALLERY.flatMap(([, ns]) => ns.map((n2) => ["fa:" + n2, n2.replace(/-/g, " ")]))].filter(([k]) => !(k in lsGet("iconColours", {})) && k !== "x:conc" && k !== "x:ritual").map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></div>
@@ -19760,6 +19787,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
               const box = body.querySelector("#apIconCols");
               if (box) box.innerHTML = iconColourRows();
               applyIconColours();
+            }
+          });
+          body.addEventListener("input", (e) => {
+            const lk2 = e.target.dataset?.lhcol;
+            if (!lk2) return;
+            lsSet("levelHeadCols", { ...lsGet("levelHeadCols", {}), [lk2]: e.target.value });
+            applyLevelHeadColours();
+            const r = e.target.parentElement.querySelector("[data-lhcolreset]");
+            if (r) r.hidden = false;
+            const sm = e.target.parentElement.querySelector("small");
+            if (sm) sm.remove();
+          });
+          body.addEventListener("change", (e) => {
+            if (e.target.dataset?.lhcol === "all") {
+              const box = document.querySelector("#apLhCols");
+              if (box) box.innerHTML = levelHeadRows();
             }
           });
           body.addEventListener("input", (e) => {
@@ -19873,6 +19916,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             applyIconColours();
             const box = body.querySelector("#apIconCols");
             if (box) box.innerHTML = iconColourRows();
+            return;
+          }
+          const lhr = ev.target.closest("[data-lhcolreset]");
+          if (lhr) {
+            const m = lsGet("levelHeadCols", {});
+            delete m[lhr.dataset.lhcolreset];
+            lsSet("levelHeadCols", m);
+            applyLevelHeadColours();
+            const box = document.querySelector("#apLhCols");
+            if (box) box.innerHTML = levelHeadRows();
             return;
           }
           const br = ev.target.closest("[data-boxcolreset]");
@@ -24666,7 +24719,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 151;
+  var BUILD = 152;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

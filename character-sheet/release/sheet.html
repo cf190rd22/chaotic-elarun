@@ -6819,7 +6819,7 @@ ${it.text || ""}`)])];
     return { ...p, modes: { ...sharedModes, ...p.modes } };
   }
   function ownPrefs(c) {
-    if (c.actionPrefs) return c.actionPrefs.quick ? c.actionPrefs : { ...c.actionPrefs, quick: [...c.actionPrefs.starred || []] };
+    if (c.actionPrefs) return { starred: [], group: {}, hidden: [], modes: {}, custom: [], ...c.actionPrefs, quick: c.actionPrefs.quick || [...c.actionPrefs.starred || []] };
     const p = { starred: [], quick: [], group: {}, hidden: [], modes: {}, custom: [] };
     for (const a of c.legacy?.actions || []) {
       const kind = a.kind === "spell" ? "s" : a.kind === "item" ? "i" : a.kind === "weapon" ? "w" : "f";
@@ -15823,7 +15823,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (!nr) return list.map(one).join("");
       const seen = /* @__PURE__ */ new Set();
       return list.map((r) => {
-        const useCol = !(r.kind === "spell" && r.spellIndex != null) && (r.tracker && !r.castCost || r.mode || !r.tracker && (r.group === "bonus" || r.group === "reaction"));
+        const useCol = !(r.kind === "spell" && r.spellIndex != null) && (r.tracker && !r.castCost || r.mode || !r.tracker && (r.group === "bonus" || r.group === "reaction" || r.group === "action" && r.kind !== "weapon"));
         const kk = r.kind === "weapon" ? "weapon" : r.kind === "spell" && r.spellIndex != null ? "spell" : (r.hit || r.range || r.area || r.effects.length) && useCol ? "spell" : r.hit || r.range || r.area ? "other" : null;
         const h = kk && !seen.has(kk) ? nrHead(kk, hide) : "";
         if (kk) seen.add(kk);
@@ -16154,7 +16154,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const btns = [
       tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}"${ECO_K.includes(r.group) ? ` data-eco="${r.group}"` : ""} ${tr.left >= spendOf(r) ? "" : "disabled"} title="Use ${spendOf(r)} ${esc(tkFull(tr))}${ECO_K.includes(r.group) ? ` (in a battle, marks your ${ECO_NAME[r.group]} as used)` : ""}">Use${spendOf(r) > 1 ? " " + spendOf(r) : ""}</button>` : "",
       // A Bonus Action or Reaction with nothing else to press (Bonus Unarmed Strike, Slow Fall): Use marks it off in the battle box.
-      !tr && !r.mode && !cast && (r.group === "bonus" || r.group === "reaction") ? ecoUseBtn(r.group) : "",
+      !tr && !r.mode && !cast && (r.group === "bonus" || r.group === "reaction" || r.group === "action" && r.kind !== "weapon") ? ecoUseBtn(r.group) : "",
       r.mode ? `<button class="sm mode-btn nr-mode" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="${r.modeOn ? "Mode on: tap to switch off" : "Switch this mode on"}">${ico("fa:bolt")}<span>Mode</span></button>` : ""
     ].join("");
     const cell = { range: `<span class="c-range${rng || r.area ? "" : " empty"}">${rng}${areaNice(r.area)}</span>`, hit: `<span class="c-hit${hit ? "" : " empty"}">${hit || '<span class="nil">\u2014</span>'}</span>`, eff: `<span class="c-eff${eff ? "" : " empty"}">${eff || '<span class="nil">\u2014</span>'}</span>` };
@@ -17358,8 +17358,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         for (const [g] of GROUPS2) state.folds["ag:" + g] = !open;
         return render();
       }
-      case "aMode":
-        return modeToggle(el.dataset.key);
+      case "aMode": {
+        const r = actRow(el.dataset.key), was = !!r?.modeOn;
+        await modeToggle(el.dataset.key);
+        return !was && r ? markEco(r.group) : void 0;
+      }
+      // switching one on uses its part of the turn
       case "aFilter":
         state.actFilter = el.dataset.f;
         return render();
@@ -17381,6 +17385,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           const ad = r.kind === "spell" ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === "none" ? null : D.attackAd?.x || null;
           const t = rollTest(`${r.name}`, r.hit.attack, ad);
           if (t.nat20) toast("Natural 20: tap the damage for critical damage (dice doubled)", "alert", 4e3);
+          await markEco(r.group);
         }
         return;
       }
@@ -17396,7 +17401,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return spellOwnDialog(+el.dataset.i);
       case "aDmg": {
         const r = actRow(el.dataset.key);
-        return r && rollEffect(r, +el.dataset.i);
+        if (!r) return;
+        await rollEffect(r, +el.dataset.i);
+        return markEco(r.group);
       }
       case "spellAtk":
         rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, spAdFor(el.dataset.cls));
@@ -17513,7 +17520,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         if (!a) return;
         const crit = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name) ? true : false;
         rollDamage(a, !!el.dataset.two, crit);
-        return;
+        return markEco((state.actRows?.length ? state.actRows : actionRows(CL(), LB(), D)).find((r) => r.attackKey === a.key)?.group || "action");
       }
       case "itAdd":
         return addItemDialog();
@@ -23868,7 +23875,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 136;
+  var BUILD = 137;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

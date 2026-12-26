@@ -3387,3 +3387,7 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
   #actCols[open] .tbm-done, #spCols[open] .tbm-done { min-height: 44px; min-width: 88px; }
   #actCols[open] .tb-menu button, #spCols[open] .tb-menu button { min-height: 44px; }
 }
+/* v148: the Mode button keeps breathing room at its sides on a phone; it takes the width it needs (a little wider than Use). */
+@media (max-width: 759px) {
+  #main .nr .nr-mode { padding: 0 10px !important; gap: 4px; width: max-content !important; min-width: max-content !important; max-width: none !important; flex: none; }
+}

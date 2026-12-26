@@ -4130,7 +4130,7 @@ async function onClick(ev) {
   if (lsum && !ev.target.closest('[data-act]') && detailOn()) { ev.preventDefault(); openSide({ kind: 'lib', id: lsum.parentElement.dataset.lib }); return; }
   // The whole header bar of a box folds it (not only the ▾).
   const hd = ev.target.closest('#main .card[data-card] > h3');
-  if (hd && !ev.target.closest('button, input, select, a, label, [data-act]')) { const col = colCardOf(hd.parentElement); if (col) toggleColumn(col); else toggleCard(hd.parentElement.dataset.card); return; }
+  if (hd && !ev.target.closest('button, input, select, a, label, [data-act]')) { if (colCardOf(hd.parentElement)) return; toggleCard(hd.parentElement.dataset.card); return; }   // Quick stats / Trackers on a wide screen: only their ▾ and ◀ ▶ act (a stray click on the header hid the whole column)
   const el = ev.target.closest('[data-act]');
   if (!el || el.closest('#dlgBody')) return;
   const act = el.dataset.act;
@@ -6837,7 +6837,7 @@ function companionCardHtml(v, { play = false } = {}) {
   const sub = [v.nicknamed ? v.blockName : '', kind, comp.spell ? `${comp.spell}${comp.spellLevel ? ' (level ' + comp.spellLevel + ')' : ''}` : '', v.variant || ''].filter(Boolean).join(' · ');
   const top = comp.kind === 'form'
     ? `<button class="${inForm ? '' : 'primary'}" data-act="${inForm ? 'cRevert' : 'cTransform'}" data-id="${id}">${inForm ? 'Revert' : 'Transform'}</button>`
-    : `<button data-act="cActive" data-id="${id}" aria-pressed="${!!comp.active}" title="Show on the Play screen">${comp.active ? 'With you' : 'Away'}</button>`;
+    : `<button data-act="cActive" data-id="${id}" aria-pressed="${!!comp.active}" title="${comp.active ? 'With you now. Tap if it’s elsewhere: it moves to the Away line (tap its name there to bring it back).' : 'Away. Tap when it’s back with you.'}">${comp.active ? '✓ With you' : 'Away'}</button>`;
   const b = v.block || {};
   // AC, HP (now / most) and temp HP can be typed straight in, as on the old sheet. A Wild Shape form uses your own HP (2024).
   const num = (k, val, lab, w = 46) => `<input type="number" inputmode="numeric" class="cq-in num" data-cset="${k}" data-id="${id}" value="${val ?? ''}" aria-label="${lab} of ${esc(v.name)}" style="width:${w}px">`;
@@ -6873,7 +6873,12 @@ function companionsHtml() {
 /** On the Play screen: companions marked "with you", and the form you're in. */
 function playCompanionsHtml() {
   const form = state.char.play?.form;
-  return compViews().filter((v) => (v.comp.kind === 'form' ? v.comp.id === form : v.comp.active)).map((v) => companionCardHtml(v, { play: true })).join('');
+  const views = compViews();
+  const cards = views.filter((v) => (v.comp.kind === 'form' ? v.comp.id === form : v.comp.active)).map((v) => companionCardHtml(v, { play: true })).join('');
+  // Away (elsewhere): one slim line, so marking one Away never makes it vanish; tap a name to bring it back.
+  const away = views.filter((v) => v.comp.kind !== 'form' && !v.comp.active);
+  const awayLine = away.length ? `<div class="comp-away"><span class="ca-l">Away</span>${away.map((v) => `<button type="button" class="ca-b" data-act="cActive" data-id="${esc(v.comp.id)}" title="${esc(v.name)} is away. Tap when it’s back with you.">${ico('fa:paw')} ${esc(v.name)}</button>`).join('')}</div>` : '';
+  return cards + awayLine;
 }
 
 function rollCompDamage(v, dice, type, item) {

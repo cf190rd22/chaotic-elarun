@@ -3516,3 +3516,10 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
     #main .nrs .spr .rng .nr-rv { white-space: nowrap; }
   }
 }
+
+/* v157: companions that are away: one slim line on the Play screen, each a tap to bring it back. */
+.comp-away { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px; padding: 6px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+.comp-away .ca-l { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.comp-away .ca-b { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; font-size: 14px; color: var(--muted); }
+/* v157: Quick stats / Trackers headers on a wide screen don't act on a click (only their ▾ and ◀ ▶ buttons do). */
+.card[data-card]:has(> h3 > .col-btn) > h3 { cursor: default; }

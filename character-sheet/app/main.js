@@ -1814,10 +1814,13 @@ function vitalsHtml() {
     adv: () => { const rm = p.rollMode; return cell(rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕\uFE0E', rm === 'dis' ? 'Disadv' : 'Adv', 'data-act="advCycle" aria-label="Advantage or Disadvantage: tap to change"', ' adv' + (rm ? ' on-' + rm : ''), 'Cycle: Advantage, Disadvantage, none', null); },
     turn: () => cell('⟳', 'Turn', 'data-act="newTurn" aria-label="New turn"', ' turn', 'New turn: switch off modes that last a turn', null),
   };
-  // Any tracker: uses left of the most (tap: use one or get one back).
+  // Any tracker: uses left of the most (tap: use one, or undo a mis-tap).
   for (const tr of D.trackers || []) cells['tk:' + tr.key] = () => cell(`${tr.left}<small>/${tr.max}</small>`, esc(tkName(tr)), `data-act="barTk" data-key="${esc(tr.key)}" aria-label="${esc(tkName(tr))}: ${tr.left} of ${tr.max} left"`, ` tk${tr.left ? '' : ' out'}`, `${tr.label}: ${tr.left} of ${tr.max} left`, 'fa:list-check');
+  const barIc = lsGet('barIcons', {});
+  for (const k of Object.keys(cells)) if (barIc[k]) { const f = cells[k]; cells[k] = () => { const h = f(); return h ? barIconSwap(k, h, barIc[k]) : h; }; }
   state.barCells = cells;
-  const pin = (id, open) => { const k = id.slice(5); return cell(`<span class="pin-ic">${ico(LY.SIDE_ICONS[k] || 'fa:thumbtack')}</span>`, LY.SIDE_SHORT[k] || k, `data-act="barDrop" data-k="${esc(id)}" aria-expanded="${open}" aria-label="${esc(LY.SIDE_ITEMS[k] || k)}: show"`, ' pin' + (open ? ' open' : '')); };
+  const pin = (id, open) => { const k = id.slice(5); if (barIc[id]) return barIconSwap(id, pinCell(id, open, k), barIc[id]); return pinCell(id, open, k); };
+  const pinCell = (id, open, k) => { return cell(`<span class="pin-ic">${ico(LY.SIDE_ICONS[k] || 'fa:thumbtack')}</span>`, LY.SIDE_SHORT[k] || k, `data-act="barDrop" data-k="${esc(id)}" aria-expanded="${open}" aria-label="${esc(LY.SIDE_ITEMS[k] || k)}: show"`, ' pin' + (open ? ' open' : '')); };
   const leaf = (id) => (id.startsWith('card:') ? pin(id, state.barOpen === id) : (cells[id] ? cells[id]() : ''));
   return [
     ...LY.layoutOf(c, 'bar').items.map((x) => {
@@ -2138,6 +2141,46 @@ function applyTabLook() {
 }
 const tabLookHtml = () => `<p class="tbm-h">Each button shows</p><div class="seg tm-seg">${[['both', 'Icon and name'], ['icon', 'Icon only'], ['name', 'Name only']].map(([k, l]) => `<button type="button" data-tabshow="${k}" aria-pressed="${tabShow() === k}">${l}</button>`).join('')}</div>
   <p class="tbm-h">Size</p><div class="seg tm-seg">${[['small', 'Smaller'], ['normal', 'Normal'], ['large', 'Bigger']].map(([k, l]) => `<button type="button" data-tabsz="${k}" aria-pressed="${tabSz() === k}">${l}</button>`).join('')}</div>`;
+/* Top numbers bar icons, chosen by the player (Layout and look → Top numbers bar), kept on this device. */
+const BAR_ICON_ITEMS = [['ac', 'AC', 'fa:shield-halved'], ['speed', 'Speed', 'fa:shoe-prints'], ['init', 'Initiative', 'fa:bolt'], ['dc', 'Save DC', 'fa:bullseye'], ['pb', 'Prof', 'fa:star'], ['attacks', 'Attacks', 'fa:hand-fist'], ['insp', 'Inspiration', '◇'], ['sr', 'Short Rest', 'fa:hourglass-half'], ['lr', 'Long Rest', 'fa:moon'], ['battle', 'Battle', '⚔'], ['die', 'Class die', 'fa:dice-d6'], ['cond', 'Conditions', '–'], ['conc', 'Concentration', 'x:conc'], ['dice', 'Dice', '⬡'], ['adv', 'Adv / Disadv', '↕'], ['turn', 'Turn', '⟳']];
+/** What the picker lists: the fixed items, then the trackers and Stats cards that can be pinned to the bar. */
+function barIconList() {
+  const tk = (D?.trackers || []).map((t) => ['tk:' + t.key, tkName(t), null]);
+  const cards = Object.keys(LY.SIDE_SHORT).map((k) => ['card:' + k, LY.SIDE_SHORT[k], LY.SIDE_ICONS[k] || 'fa:thumbtack']);
+  return [...BAR_ICON_ITEMS, ...tk, ...cards];
+}
+const barIcoShow = (v, fallback = '•') => (v && /^(?:fa|x):/.test(v) ? ico(v) : `<span class="bi-txt">${esc(v || fallback)}</span>`);
+/** Puts the player's icon into a bar cell's HTML: in its icon slot, or in place of its symbol, or as a new icon slot. */
+function barIconSwap(k, h, icon) {
+  const I = ico(icon);
+  for (const c of ['vi', 'ri', 'pin-ic']) { const re = new RegExp(`(<span class="${c}"[^>]*>)[\\s\\S]*?(</span>)`); if (re.test(h)) return h.replace(re, `$1${I}$2`); }
+  if (/^(?:dice|turn|battle)$/.test(k)) return h.replace(/(<b class="num">)(⬡|⟳|⚔)/, `$1<span class="bi-g">${I}</span>`);
+  return h.replace(/class="vc/, 'class="vc has-vi').replace(/^(<(?:button|div)[^>]*>)/, `$1<span class="vi" aria-hidden="true">${I}</span>`);
+}
+const barIconStrip = () => barIconList().map(([k, l, d]) => { const v = lsGet('barIcons', {})[k]; return `<button type="button" class="ti-b" data-baricon="${esc(k)}"><span class="ti-i">${v ? ico(v) : barIcoShow(d, l.slice(0, 2))}</span><i>${esc(l)}</i></button>`; }).join('');
+/** Tap a bar item to choose its icon (Layout and look → Top numbers bar). True if the tap was for it. */
+function barIconClick(ev) {
+  const b = ev.target.closest('[data-baricon]');
+  if (b) {
+    const k = b.dataset.baricon, g = $('#apBarGal'); if (!g) return true;
+    if (g.dataset.k === k) { g.dataset.k = ''; g.innerHTML = ''; b.parentElement.querySelectorAll('.ti-b').forEach((x) => x.classList.remove('on')); return true; }
+    g.dataset.k = k; b.parentElement.querySelectorAll('.ti-b').forEach((x) => x.classList.toggle('on', x === b));
+    const cur = lsGet('barIcons', {})[k] || '';
+    g.innerHTML = `<div class="ti-gal"><div class="ti-gal-h"><b>Icon for ${esc(b.querySelector('i').textContent)}</b><span class="grow"></span>${cur ? `<button type="button" class="sm" data-bariconset="${esc(k)}|">Its own icon</button>` : ''}</div>${FA_GALLERY.map(([cat, ns]) => `<div class="ly-gal-cat">${esc(cat)}</div><div class="ly-gal-g">${ns.map((n) => `<button type="button" class="ly-gi${cur === 'fa:' + n ? ' on' : ''}" data-bariconset="${esc(k)}|fa:${n}" title="${esc(n.replace(/-/g, ' '))}" aria-label="${esc(n.replace(/-/g, ' '))}">${ico('fa:' + n)}</button>`).join('')}</div>`).join('')}</div>`;
+    g.scrollIntoView?.({ block: 'nearest' });
+    return true;
+  }
+  const t = ev.target.closest('[data-bariconset]');
+  if (t) {
+    const [k, v] = t.dataset.bariconset.split('|'); const m = lsGet('barIcons', {});
+    if (v) m[k] = v; else delete m[k]; lsSet('barIcons', m);
+    const strip = $('#apBarIcons'); if (strip) strip.innerHTML = barIconStrip();
+    const g = $('#apBarGal'); if (g) { g.dataset.k = ''; g.innerHTML = ''; }
+    if (state.char) render();
+    return true;
+  }
+  return false;
+}
 /** Tap a page's button to choose its icon from the gallery; shared by Layout → Bottom buttons and More. True if the tap was for it. */
 function tabIconClick(ev, galSel, stripSel) {
   const tib = ev.target.closest('[data-tabicon]');
@@ -4366,8 +4409,10 @@ async function onClick(ev) {
     case 'tabMore': return tabMoreDialog();
     case 'barTk': {
       const tr = D.trackers.find((x) => x.key === el.dataset.key); if (!tr) return;
-      const v = await ask(tr.label, `<p class="tk-big num">${tr.left} <small class="muted">of ${tr.max} left</small></p>${tr.reset ? `<p class="small muted">Comes back on a ${tr.reset === 'short' ? 'short or long' : tr.reset === 'long' ? 'long' : esc(String(tr.reset))} rest.</p>` : ''}`,
-        [{ label: 'Close', value: null }, { label: 'Get one back', value: -1 }, { label: 'Use one', value: 1, kind: 'primary' }]);
+      const back = tr.reset === 'short' ? 'Comes back on a Short or Long Rest.' : tr.reset === 'long' ? 'Comes back on a Long Rest.' : tr.reset === 'dawn' ? 'Comes back at dawn.' : tr.reset ? `Comes back: ${esc(String(tr.reset))}.` : '';
+      // "Undo a use" is only a correction for a mis-tap (not a rule): shown only once one has been used.
+      const v = await ask(tr.label, `<p class="tk-big num">${tr.left} <small class="muted">of ${tr.max} left</small></p>${back ? `<p class="small muted">${back}</p>` : ''}${tr.left < tr.max ? '<p class="small muted">Tapped Use by mistake? Undo a use puts it back.</p>' : ''}`,
+        [{ label: 'Close', value: null }, ...(tr.left < tr.max ? [{ label: 'Undo a use', value: -1 }] : []), ...(tr.left > 0 ? [{ label: 'Use one', value: 1, kind: 'primary' }] : [])]);
       if (v) return apply(P.useTracker(CL(), LB(), tr.key, v));
       return;
     }
@@ -5090,7 +5135,7 @@ function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) =>
 async function lookReset() {
   const ok = await ask('Reset look?', '<p>Text sizes, spacing, battle box colours and position, bottom buttons (size, icons, where they go), numbers bar style, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: 'Cancel', value: null }, { label: 'Reset look', value: 'go', kind: 'primary' }]);
   if (ok !== 'go') return;
-  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabShow', 'tabZoom', 'tabPlace', 'pageSpacing', 'listView', 'vtInline', 'vtFlow', 'dockColours', 'boxColours', 'levelHeadCols', 'iconColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
+  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabShow', 'tabZoom', 'tabPlace', 'pageSpacing', 'listView', 'vtInline', 'vtFlow', 'dockColours', 'boxColours', 'levelHeadCols', 'barIcons', 'iconColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
   location.reload();
 }
 async function deletePickDialog() {
@@ -5223,6 +5268,9 @@ async function openMenu(startAt = null) {
 
     <div class="ti-pv" id="apTabIcons">${[...TABS.map(([k, l]) => [k, l]), ['party', 'Party']].map(([k, l]) => `<button type="button" class="ti-b" data-tabicon="${k}"><span class="ti-i">${ico(tabIcon(k) || 'fa:list')}</span><i>${esc(l)}</i></button>`).join('')}</div>
     <div id="apTabGal"></div>`)}
+    ${lk('topbar', 'fa:sliders', 'Top numbers bar', 'Icons', `${sub('Icons', 'Tap an item below, then pick its icon. Its own icon puts it back.')}
+    <div class="ti-pv" id="apBarIcons">${barIconStrip()}</div>
+    <div id="apBarGal"></div>`)}
     ${lk('text', 'fa:text-height', 'Text and spacing', 'Overall size, size by area, room between rows', `${sub('Overall text size', 'Everything on the sheet, bigger or smaller.')}
     <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
     ${sub('Text size by area', `One part bigger or smaller than the rest. Each starts from the overall size above (<b id="apBase">${fontPct()}%</b>), so changing that moves them all.`)}
@@ -5297,6 +5345,7 @@ async function openMenu(startAt = null) {
       const az = ev.target.closest('[data-areasize]');
       if (az) { const [k, v] = az.dataset.areasize.split(':'); const m = lsGet('areaSize', {}); if (+v === 100 && k !== 'main') delete m[k]; else m[k] = +v; lsSet('areaSize', m); az.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === az))); applyAreaSizes(); return; }
       if (tabIconClick(ev, '#apTabGal', '#apTabIcons')) return;
+      if (barIconClick(ev)) return;
       if (tabZoomClick(ev)) return;
       const spg = ev.target.closest('[data-sppg]');
       if (spg) { spg.parentElement.querySelectorAll('[data-sppg]').forEach((x) => x.setAttribute('aria-pressed', String(x === spg))); const box = $('#apPageSp'); if (box) box.innerHTML = pageSpHtml(spg.dataset.sppg); return; }

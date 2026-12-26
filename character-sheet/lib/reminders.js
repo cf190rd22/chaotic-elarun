@@ -42,7 +42,8 @@ export function hintsFrom(text) {
     else if (/\bas a Bonus Action\b.*\byou can (?:move|repeat|make)\b/i.test(t)) when = 'turn';
     else if (/\b(?:starts?|ends?) (?:its|their) turn\b|\b(?:start|end) of each of (?:its|their) turns\b|\brepeats? the sav(?:e|ing throw)\b/i.test(t)) when = 'always';
     // Your own moments of danger: a Reaction or trait for when you're hit, or reduced to 0 HP (Relentless Endurance).
-    if (!when && /\b(?:reduced|drop(?:s|ped)?) to 0 Hit Points\b/i.test(t) && /\byou\b/i.test(t)) when = 'down';
+    // You must be the one who drops: not "If the target drops to 0 Hit Points" (Hunter's Mark).
+    if (!when && /\byou(?:[’']re| are| would be)? (?:reduced|drop(?:ped)?)\b[^.]{0,20}?to 0 Hit Points\b/i.test(t)) when = 'down';
     else if (!when && /\bwhen(?:ever)? you take damage\b|\bwhen(?:ever)? (?:a creature|an attacker|an enemy|another creature)[^.]{0,60}\bhits you\b|\bwhen you are hit\b/i.test(t)) when = 'hurt';
     if (when) out.push({ when, text: shortText(t), full: t });
   }

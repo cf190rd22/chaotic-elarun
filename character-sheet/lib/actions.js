@@ -3,7 +3,7 @@
    knows (weapons, prepared spells, features, magic items, trackers), plus the player's own choices in
    c.actionPrefs: starred for Quick ref, moved to another group, hidden, made into a mode, or added. */
 import { resolve } from './engine.js';
-import { costTracker } from './play.js';
+import { costTracker, usesLeft, usesMax } from './play.js';
 import { featuresUpTo } from './library.js';
 import { characterSpells } from './spells.js';
 import { fold } from './text.js';
@@ -549,7 +549,7 @@ export function actionRows(c, lib, d) {
     const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), null);
     add({ key: keyOf('s', s.name), kind: 'spell', tag: ORD[s.level] || `L${s.level}`, name: s.name, group: economyOf('', f['Casting Time']) || 'action',
       range: f.Range || '', area: spellArea(e.text, f), hit: spellHit(e, cast, { ...d.mods, PROF: d.pb, LVL: d.totalLevel }), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
-      conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'Free', used: !!s.free.used } : s.grant === 'atWill' && s.level > 0 ? { label: 'No slot', used: false } : s.grant === 'ritual' ? { label: 'Ritual', used: false } : s.single ? { label: '1×', used: !!s.single.used } : null, missing: s.missing , ...(s.cost ? (() => { const tr = costTracker(d, s.cost); return tr ? { tracker: tr, spendN: s.cost.n, castCost: true } : {}; })() : {}) });
+      conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'Free', used: !usesLeft(s.free), ...(usesMax(s.free) > 1 ? { left: usesLeft(s.free), max: usesMax(s.free) } : {}) } : s.grant === 'atWill' && s.level > 0 ? { label: 'No slot', used: false } : s.grant === 'ritual' ? { label: 'Ritual', used: false } : s.single ? { label: '1×', used: !usesLeft(s.single), ...(usesMax(s.single) > 1 ? { left: usesLeft(s.single), max: usesMax(s.single) } : {}) } : null, missing: s.missing , ...(s.cost ? (() => { const tr = costTracker(d, s.cost); return tr ? { tracker: tr, spendN: s.cost.n, castCost: true } : {}; })() : {}) });
   }
 
   // Features from classes, subclasses, species, feats and the player's own choices (Invocations, Metamagic…).

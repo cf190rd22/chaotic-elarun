@@ -206,15 +206,15 @@ export function castSpell(c, lib, index, how = {}) {
       stamp(next, 'trackerUsed');
     } else if (how.free) {
       const s = next.spells[index];
-      if (!s.free || s.free.used) return { character: c, events: [{ type: 'blocked', reason: 'no free casting left' }] };
-      s.free.used = true;
+      if (!s.free || !usesLeft(s.free)) return { character: c, events: [{ type: 'blocked', reason: 'no free casting left' }] };
+      spendUse(s.free);
     } else if (how.single) {
       const s = next.spells[index];
-      if (!s.single || s.single.used) return { character: c, events: [{ type: 'blocked', reason: 'already used' }] };
-      s.single.used = true;
+      if (!s.single || !usesLeft(s.single)) return { character: c, events: [{ type: 'blocked', reason: 'already used' }] };
+      spendUse(s.single);
     } else if (sp.single) {
       return { character: c, events: [{ type: 'blocked', reason: 'a single-use spell: only its single use, never a spell slot' }] };
-    } else if (sp.free && !sp.free.used) {
+    } else if (sp.free && usesLeft(sp.free)) {
       return { character: c, events: [{ type: 'blocked', reason: 'use its free cast first' }] };
     } else if (!castsWithSlots(c, d, { ...sp, level: lvl })) {
       return { character: c, events: [{ type: 'blocked', reason: sp.single ? 'only its single use (from the item)' : 'cast from its item, not with spell slots' }] };
@@ -316,11 +316,16 @@ export function regainOf(t, c, lib) {
   return r ? String(r).replace(/\s+/g, '') : null;
 }
 
+/** A spell's free or single uses: { reset, used, n?, usedN? }. n uses (default 1); used is true once all are spent. */
+export const usesMax = (u) => Math.max(1, Math.floor(+u?.n || 1));
+export const usesSpent = (u) => (u ? Math.min(usesMax(u), u.usedN != null ? Math.max(0, +u.usedN || 0) : u.used ? usesMax(u) : 0) : 0);
+export const usesLeft = (u) => (u ? usesMax(u) - usesSpent(u) : 0);
+function spendUse(u) { const n = usesSpent(u) + 1; if (usesMax(u) > 1) u.usedN = n; u.used = n >= usesMax(u); }
 function resetSpellUses(next, rest, changes) {
   for (const s of next.spells || []) {
     for (const k of ['free', 'single']) {
       const u = s[k];
-      if (u && u.used && (rest === 'long' || /short/.test(u.reset || ''))) { u.used = false; changes.push(`${s.name}: ${k === 'free' ? 'free casting' : 'use'} back`); }
+      if (u && usesSpent(u) > 0 && (rest === 'long' || /short/.test(u.reset || ''))) { u.used = false; if (u.usedN != null) u.usedN = 0; changes.push(`${s.name}: ${k === 'free' ? `free cast${usesMax(u) > 1 ? 's' : 'ing'}` : `use${usesMax(u) > 1 ? 's' : ''}`} back`); }
     }
   }
 }

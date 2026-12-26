@@ -243,7 +243,7 @@ async function apply(result, { snapshot } = {}) {
   for (const e of events) {
     if (e.type === 'cast') addLog('use', `Cast ${e.spell}${e.level ? ` at level ${e.level}` : ''}${e.ritual ? ' as a ritual' : ''}`);
     // In a battle, a cast (not a ritual, which takes 10 minutes) uses its part of the turn.
-    if (e.type === 'cast' && !e.ritual && inBattle()) { const rs = state.actRows?.length ? state.actRows : (() => { try { return A.actionRows(state.char, state.lib, D); } catch { return []; } })(); const g = rs.find((x) => x.kind === 'spell' && x.name === e.spell)?.group; if (ECO_K.includes(g)) await markEco(g); }
+    if (e.type === 'cast' && !e.ritual && inBattle()) { const rs = state.actRows?.length ? state.actRows : (() => { try { return A.actionRows(state.char, state.lib, D); } catch { return []; } })(); const g = rs.find((x) => x.kind === 'spell' && x.name === e.spell)?.group; if (ECO_K.includes(g)) await markEco(g, { magic: true }); }
     else if (e.type === 'hitDie') addLog('hp', `Spent a d${e.die} hit die: rolled ${e.roll}`);
   }
   const lg = $('#rollLog'); if (lg && (before || events.length)) lg.innerHTML = rollLogHtml();
@@ -461,7 +461,7 @@ function usesSnapshot(c, d) {
   return { id: c.id, hp: P.currentHp(c, d), temp: +(c.play?.temp || 0), max: d.hpMax,
     tk: Object.fromEntries((d.trackers || []).map((t) => [t.key, { l: t.label, u: t.used, m: t.max }])),
     sl: left ? left.regular : [], pact: left?.pact ? left.pact.left : null,
-    once: Object.fromEntries(spells.filter((x) => x.free || x.single).map((x) => [x.name, !!(x.free || x.single).used])),
+    once: Object.fromEntries(spells.filter((x) => x.free || x.single).map((x) => [x.name, P.usesSpent(x.free || x.single)])),
     cond: (c.play?.conditions || []).map((x) => (typeof x === 'string' ? x : x.name + (x.level ? ' ' + x.level : ''))),
     conc: c.play?.concentration?.spell || null };
 }
@@ -473,7 +473,7 @@ function logChanges(a, b) {
   for (const [k, t] of Object.entries(b.tk)) { const o = a.tk[k]; if (!o || o.u === t.u) continue; addLog('use', t.u > o.u ? `Used ${t.l}${t.u - o.u > 1 ? ` ×${t.u - o.u}` : ''} (${t.m - t.u}/${t.m} left)` : `${t.l}: got ${o.u - t.u} back (${t.m - t.u}/${t.m} left)`); }
   b.sl.forEach((n, i) => { const o = a.sl[i]; if (o === undefined || o === n) return; addLog('use', n < o ? `Used a level ${i + 1} spell slot (${n} left)` : `Level ${i + 1} spell slot back (${n} left)`); });
   if (a.pact !== null && b.pact !== null && a.pact !== b.pact) addLog('use', b.pact < a.pact ? `Used a Pact Magic slot (${b.pact} left)` : `Pact Magic slot back (${b.pact} left)`);
-  for (const [n, u] of Object.entries(b.once)) if (u && a.once[n] === false) addLog('use', `Used ${n}'s free cast`);
+  for (const [n, u] of Object.entries(b.once)) if (typeof a.once[n] === 'number' && u > a.once[n]) addLog('use', `Used ${n}'s free cast`);
   for (const x of b.cond) if (!a.cond.includes(x)) addLog('cond', `Condition: ${x}`);
   for (const x of a.cond) if (!b.cond.includes(x)) addLog('cond', `No longer ${x}`);
   if (b.conc && b.conc !== a.conc) addLog('use', `Concentrating on ${b.conc}`);
@@ -785,7 +785,41 @@ const ECO_K = ['action', 'bonus', 'reaction'], ECO_NAME = { action: 'Action', bo
 const ecoUseBtn = (k) => { const used = inBattle() && !!CL()?.play?.turn?.[k];
   return `<button class="sm" data-act="ecoUse" data-k="${k}" aria-pressed="${used}" title="${used ? `${ECO_NAME[k]} used this turn: tap to undo` : `Mark your ${ECO_NAME[k]} as used this turn (battle box)`}">${used ? '✓ Used' : 'Use'}</button>`; };
 /** After using or casting something in a battle: its part of the turn marked as used (nothing outside a battle). */
-const markEco = (k) => (inBattle() && ECO_K.includes(k) && !CL().play?.turn?.[k] ? setTurn({ [k]: true }) : null);
+function markEco(k, { magic = false } = {}) {
+  if (!inBattle() || !ECO_K.includes(k)) return null;
+  const t = CL().play?.turn || {};
+  if (!t[k]) return setTurn({ [k]: true });
+  // The Action is used: Action Surge's second one, but never for the Magic action (casting a spell).
+  if (k === 'action' && t.surge && !t.action2) {
+    if (magic) { toast('Your Action is used, and Action Surge can’t be used for the Magic action (casting a spell).', 'warn', 5000); return null; }
+    return setTurn({ action2: true });
+  }
+  return null;
+}
+/** A spell's free or single uses as text: "2/3" when it has more than one, '' for one. */
+const usesN = (u) => (u && P.usesMax(u) > 1 ? ` ${P.usesLeft(u)}/${P.usesMax(u)}` : '');
+const restWord = (u) => (u?.reset === 'short' ? 'Short' : 'Long');
+const perRest = (u) => (P.usesMax(u) > 1 ? `${P.usesMax(u)} times per ${restWord(u)} Rest` : `Once per ${restWord(u)} Rest`);
+/** Action Surge (Fighter): one more action on your turn, except the Magic action; only once on a turn. */
+const isSurge = (name) => /^action surge\b/i.test(String(name || '').trim());
+const surgeTracker = () => (D.trackers || []).find((t) => isSurge(t.label));
+/** Hunter's Mark: on while you concentrate on it. Its die comes from the spell's own text; a feature that says
+    "the damage die of your Hunter's Mark is a d10" (Foe Slayer) changes it. Precise Hunter / Relentless Hunter as notes. */
+const isHM = (name) => /^hunter[’']s mark$/i.test(String(name || '').trim());
+const hmActive = () => isHM(CL()?.play?.concentration?.spell);
+function hmInfo() {
+  const e = LB()?.find('spell', 'Hunter’s Mark') || LB()?.find('spell', "Hunter's Mark");
+  const m = /extra (\d+)d(\d+) ([A-Z][a-z]+) damage/.exec(e?.text || '');
+  let dice = m ? `${m[1]}d${m[2]}` : '', type = m ? m[3] : '';
+  const notes = [];
+  for (const f of D.features || []) {
+    const t = String(f.text || '');
+    const dd = /damage die of your Hunter[’']s Mark is a (d\d+)/i.exec(t); if (dd && dice) dice = dice.replace(/d\d+$/, dd[1]);
+    if (/Advantage on attack rolls against the creature currently marked by your Hunter[’']s Mark/i.test(t)) notes.push('Advantage on your attacks against it (' + f.name + ')');
+    if (/can[’']t break your Concentration on Hunter[’']s Mark/i.test(t)) notes.push('Taking damage can’t break your Concentration on it (' + f.name + ')');
+  }
+  return { dice, type, notes };
+}
 /** Extra Attack and its like change how many attacks the Attack action gives: nothing to use on their own. */
 const noEcoUse = (r) => /\bextra attacks?\b/i.test(r.name);
 /** A weapon attack in a battle (2024 rules). The Attack action gives D.attacksPerAction attacks (1; 2 with Extra Attack;
@@ -801,12 +835,16 @@ async function markAttack(a, how = 'hit') {
   const light = (a.properties || []).some((x) => /^light/i.test(x));
   const pend = how === 'hit' ? a.key : null;
   if (n < per) return setTurn({ action: true, atk: n + 1, atkPend: pend, ...(light ? { lightKey: t.lightKey || a.key } : {}) });
-  if (light && t.lightKey && t.lightKey !== a.key && !t.lightExtra) {
-    if (/^nick$/i.test(a.mastery || '')) { toast(`Nick: the Light weapon's extra attack is part of your Attack action, so your Bonus Action is still free.`, '', 4500); return setTurn({ lightExtra: 'nick', atkPend: pend }); }
+  const lightOk = light && t.lightKey && t.lightKey !== a.key && !t.lightExtra;
+  if (lightOk && /^nick$/i.test(a.mastery || '')) { toast(`Nick: the Light weapon's extra attack is part of your Attack action, so your Bonus Action is still free.`, '', 4500); return setTurn({ lightExtra: 'nick', atkPend: pend }); }
+  // Action Surge: a second Attack action, with the same number of attacks.
+  const n2 = +t.atk2 || 0;
+  if (t.surge && n2 < per && !(t.action2 && !n2)) return setTurn({ action2: true, atk2: n2 + 1, atkPend: pend, ...(light ? { lightKey: t.lightKey || a.key } : {}) });
+  if (lightOk) {
     toast(`Light: the extra attack with ${esc(a.name)} uses your Bonus Action.`, '', 4500);
     return setTurn({ lightExtra: 'bonus', bonus: true, atkPend: pend });
   }
-  toast(`That's all ${per} attack${per > 1 ? 's' : ''} of your Attack action this turn${light && !t.lightExtra ? ` (a Light extra attack needs a different Light weapon)` : ''}.`, 'warn', 4500);
+  toast(`That's all ${per * (t.surge ? 2 : 1)} attack${per > 1 || t.surge ? 's' : ''} of your Attack action${t.surge ? 's (Action Surge too)' : ''} this turn${light && !t.lightExtra ? ` (a Light extra attack needs a different Light weapon)` : ''}.`, 'warn', 4500);
   return setTurn({ atkPend: pend });
 }
 const DOCK_TICKS = [['action', 'A', 'Action'], ['bonus', 'BA', 'Bonus Action'], ['reaction', 'R', 'Reaction'], ['move', 'Move', 'Movement']];
@@ -833,7 +871,7 @@ function oaHtml(t, pinOf, pinHtml) {
   const grp = (k, title, sub, act, on, onTxt, offTxt) => { const got = (oaP[k] || []).map(pinOf).filter(Boolean);
     return `<div class="pg oa-g${on ? ' used' : ''}"><div class="oa-h"><span class="grow"><b>${title}</b>${sub ? ` <span class="small muted">${sub}</span>` : ''}</span>${act ? `<button type="button" class="tt oa-b${on ? ' on' : ''}" data-act="${act}" aria-pressed="${!!on}">${on ? onTxt : offTxt}</button>` : ''}<button type="button" class="sm" data-act="battleConnect" data-to="oa:${k}" aria-label="Connect something to ${title}">+</button><button type="button" class="dk-note-b" data-act="battleNote" data-key="oa:${k}" title="${notes['oa:' + k] ? 'Change the note' : 'Add a note'}" aria-label="Note">${ico('fa:pen')}</button></div>
       ${notes['oa:' + k] ? `<div class="dk-note">${esc(notes['oa:' + k])}</div>` : ''}${got.map(pinHtml).join('')}${!got.length && !notes['oa:' + k] ? '<div class="small muted oa-hint">+ connects feats, items, trackers or spells for this.</div>' : ''}</div>`; };
-  return `<div class="dk-sec dk-oa dk-card"><div class="dk-l dk-title">${ico('fa:person-running')}<span>Opportunity attacks</span></div>
+  return `<div class="dk-sec dk-oa dk-card"><div class="dk-l dk-title">${ico('fa:person-running')}<span>Opportunity Attacks</span></div>
     ${grp('made', 'Using one', 'your Reaction', 'oaMade', t.oaMade, '✓ Used', 'Use')}
     ${grp('vs', 'When one is made at me', 'what I can do', '', false, '', '')}
 </div>`;
@@ -841,7 +879,9 @@ function oaHtml(t, pinOf, pinHtml) {
 function battleDockHtml({ full = false } = {}) {
   const c = CL(), p = c.play || {}, t = p.turn || {}, min = !full && lsGet('dockMin', false);
   if (!full && lsGet('dockTiny', false)) return `<button type="button" class="dk-pop" data-act="dockTiny" aria-label="Show the battle box, round ${p.battle?.round || 1}" title="Show the battle box">⚔ <b>R${p.battle?.round || 1}</b> <span aria-hidden="true">▴</span></button>`;
-  const ticks = DOCK_TICKS.map(([k, l, full]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full}" title="${full}: tap when used this turn${k === 'action' && t.atk ? ` (${t.atk} of ${D.attacksPerAction || 1} attacks made${t.lightExtra === 'nick' ? ', and the Nick extra attack' : ''})` : ''}">${t[k] ? '✓ ' : ''}${min && k === 'move' ? 'M' : l}${k === 'action' && t.atk && (D.attacksPerAction || 1) > 1 ? ` <span class="tt-n">${t.atk}/${D.attacksPerAction}${t.lightExtra === 'nick' ? '+1' : ''}</span>` : ''}</button>`).join('');
+  const ticks = DOCK_TICKS.map(([k, l, full]) => `<button type="button" class="tt${t[k] ? ' used' : ''}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full}" title="${full}: tap when used this turn${k === 'action' && t.atk ? ` (${t.atk} of ${D.attacksPerAction || 1} attacks made${t.lightExtra === 'nick' ? ', and the Nick extra attack' : ''})` : ''}">${t[k] ? '✓ ' : ''}${min && k === 'move' ? 'M' : l}${k === 'action' && t.atk && (D.attacksPerAction || 1) > 1 ? ` <span class="tt-n">${t.atk}/${D.attacksPerAction}${t.lightExtra === 'nick' ? '+1' : ''}</span>` : ''}</button>`).join('')
+    // Action Surge used this turn: its second Action, with its own attacks.
+    + (t.surge ? `<button type="button" class="tt tt-a2${t.action2 ? ' used' : ''}" data-act="turnTick" data-k="action2" aria-pressed="${!!t.action2}" aria-label="Second Action (Action Surge)" title="Action Surge: your second Action, not the Magic action${t.atk2 ? ` (${t.atk2} of ${D.attacksPerAction || 1} attacks made)` : ''}">${t.action2 ? '✓ ' : ''}A2${t.atk2 && (D.attacksPerAction || 1) > 1 ? ` <span class="tt-n">${t.atk2}/${D.attacksPerAction}</span>` : ''}</button>` : '');
   const start = RM.remindersAt(c, LB(), 'turn'), end = RM.remindersAt(c, LB(), 'turnEnd'), all = RM.remindersAt(c, LB(), 'always');
   const conds = (p.conditions || []).map((x) => (typeof x === 'string' ? x : x.name)).filter((n) => !['Prone', 'Grappled'].includes(n));
   const cs = p.condSaves || {};
@@ -860,8 +900,9 @@ function battleDockHtml({ full = false } = {}) {
   const pins = (c.battlePins || []).map(pinOf).filter(Boolean);
   // Opportunity attacks: shown unless you turned them off (+ Connect).
   const oaOn = c.battleOA !== false;
-  const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move · double-tap to put it back">⠿</button><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'R<span class="dk-wide">ound </span>'}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity attacks: using one, or one made at you">${t.oaMade ? '✓ ' : ''}OA</button>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
+  const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move · double-tap to put it back">⠿</button><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'R<span class="dk-wide">ound </span>'}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity Attacks: using one, or one made at you">${t.oaMade ? '✓ ' : ''}OA</button>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳ <span class="dk-wide">Next turn</span><span class="dk-narrow">Turn</span></button><button type="button" class="sm" data-act="endBattle" title="End battle" aria-label="End battle">End<span class="dk-wide"> battle</span></button>'}
+    ${min ? '' : `<button type="button" class="sm dk-secb" data-act="dkSections" title="Choose what the battle box shows" aria-label="Choose what the battle box shows">⚙</button>`}
     ${min ? '' : `<button type="button" class="sm dk-fall" data-act="dkFoldAll" title="Fold or unfold every section" aria-label="Fold or unfold every section">${Object.values(lsGet('dockFold', {})).some(Boolean) ? '⊞' : '⊟'}</button>`}
     ${min ? '' : `<button type="button" class="sm dk-full" data-act="dockFull" aria-pressed="${document.body.classList.contains('dock-full')}" aria-label="${document.body.classList.contains('dock-full') ? 'Back to its size' : 'Fill the screen'}" title="${document.body.classList.contains('dock-full') ? 'Back to its size' : 'Fill the screen'}">${document.body.classList.contains('dock-full') ? '⤡' : '⤢'}</button>`}
     <button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">⇲</button><button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
@@ -893,14 +934,45 @@ function battleDockHtml({ full = false } = {}) {
     ${start.length ? `<div class="dk-sec dk-rems"><div class="dk-l">At the start of each of my turns</div>${list(start)}</div>` : ''}
     ${end.length || condRows ? `<div class="dk-sec dk-rems"><div class="dk-l">At the end of each of my turns</div>${list(end)}${condRows}</div>` : ''}
     ${condSugg}`;
+  // The player chooses which parts show (⚙ in the header): nothing here is forced on them.
+  const hide = new Set(c.battleHide || []), show = (k) => !hide.has(k);
+  // Action Surge: Use it here; once used, the turn has a second Action (A2 above).
+  const st = surgeTracker();
+  const surgeRow = st && show('surge') ? `<div class="dk-sec dk-card dk-surge"><div class="dk-l dk-title dk-lrow">${ico('fa:bolt')}<span class="grow">Action Surge</span><b class="num">${st.left}/${st.max}</b>${t.surge ? '<span class="dk-on">✓ Used this turn</span>' : `<button type="button" class="dk-tru" data-act="tUse" data-key="${esc(st.key)}" data-d="1" ${st.left >= 1 ? '' : 'disabled'} title="One more action this turn, except the Magic action">Use</button>`}</div><div class="small muted">${t.surge ? 'You have one more action this turn (A2), but not the Magic action: no spell with it.' : 'One more action on your turn, except the Magic action. Only once on a turn.'}</div></div>` : '';
+  // Hunter's Mark, while you concentrate on it: its extra damage to roll, and Move (a Bonus Action).
+  const hm = hmActive() && show('hm') ? hmInfo() : null;
+  const hmRow = hm ? `<div class="dk-sec dk-card dk-hm"><div class="dk-l dk-title dk-lrow">${ico('fa:crosshairs')}<span class="grow">Hunter’s Mark</span>${hm.dice ? `<button type="button" class="sm dk-hmd" data-act="hmDmg" title="Roll the extra damage when you hit the marked creature">+${esc(hm.dice)} ${esc(hm.type)}</button>` : ''}<button type="button" class="dk-tru" data-act="hmMove" ${t.bonus ? 'disabled' : ''} title="When the marked creature drops to 0 Hit Points: move the mark to another creature you can see within range (a Bonus Action)">Move (BA)</button></div>
+    <div class="small muted">Extra damage when you hit the marked creature with an attack roll. Move the mark only when its target drops to 0 Hit Points.${hm.notes.length ? ' ' + hm.notes.map(esc).join('. ') + '.' : ''}</div></div>` : '';
   return `${head}<div class="dk-ticks dk-ticks-top">${ticks}</div>
-    <div class="dk-card dk-remblk"><div class="dk-l dk-title">${ico('fa:bell')}<span>Reminders</span></div>${remBox}${rems}</div>
-    ${pinRow}
+    ${surgeRow}${hmRow}
+    ${show('rem') ? `<div class="dk-card dk-remblk"><div class="dk-l dk-title">${ico('fa:bell')}<span>Reminders</span></div>${remBox}${rems}</div>` : ''}
+    ${show('pins') ? pinRow : ''}
     ${oaOn ? oaHtml(t, (k) => { const r = pinOf(k); return r && { ...r, pinKey: `oa:${k}` }; }, pinHtml) : ''}
-    ${modeRow}
-    ${mastRow}
-    ${compRows ? `<div class="dk-sec dk-sbs dk-card"><div class="dk-l dk-title">${ico('fa:paw')}<span>With you</span></div>${compRows}</div>` : ''}
+    ${show('modes') ? modeRow : ''}
+    ${show('mast') ? mastRow : ''}
+    ${compRows && show('comps') ? `<div class="dk-sec dk-sbs dk-card"><div class="dk-l dk-title">${ico('fa:paw')}<span>With you</span></div>${compRows}</div>` : ''}
 `;
+}
+/** What the battle box shows: each part on or off, for this character (a Fighter wants Action Surge, a Ranger Hunter's Mark). */
+async function battleSectionsDialog() {
+  const c = CL(), hide = new Set(c.battleHide || []);
+  const parts = [['surge', 'Action Surge', 'Use it, and the second Action it gives', !!surgeTracker()],
+    ['hm', 'Hunter’s Mark', 'While it’s on: its extra damage and Move (Bonus Action)', (c.spells || []).some((x) => isHM(x.name))],
+    ['rem', 'Reminders', 'Add reminders and see them at the start and end of your turns', true],
+    ['pins', 'For battle', 'What you connect to the battle box (+ Connect)', true],
+    ['oa', 'Opportunity Attacks', 'What you can do as a Reaction, and when one is made against you', true],
+    ['modes', 'Modes', 'Switch your modes on and off', true],
+    ['mast', 'Weapon mastery', 'Which weapon does what', true],
+    ['comps', 'With you', 'Companions and summons out with you', true]].filter((x) => x[3]);
+  const html = `<p class="small muted">Untick a part to hide it from the battle box. Only parts your character has are listed.</p><div class="bs-list">${parts.map(([k, l, sub]) => `<label class="bs-r"><input type="checkbox" data-bs="${k}" ${k === 'oa' ? (c.battleOA !== false ? 'checked' : '') : hide.has(k) ? '' : 'checked'}><span><b>${esc(l)}</b><span class="small muted">${esc(sub)}</span></span></label>`).join('')}</div>`;
+  const v = await ask('Battle box: what it shows', html, [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }]);
+  if (v !== 'save') return;
+  const got = {}; document.querySelectorAll('[data-bs]').forEach((b) => { got[b.dataset.bs] = b.checked; });
+  const next = JSON.parse(JSON.stringify(CL()));
+  // Keep hidden parts this character doesn't list now (a Hunter's Mark it may get back) as they were.
+  next.battleHide = [...(c.battleHide || []).filter((k) => !(k in got)), ...Object.keys(got).filter((k) => k !== 'oa' && !got[k])];
+  if ('oa' in got) next.battleOA = got.oa ? undefined : false;
+  await apply({ character: next, events: [] });
 }
 async function dockReminderAdd() {
   const t = $('#dkRem')?.value.trim(); if (!t) { $('#dkRem')?.focus(); return toast('Type the reminder first', 'warn'); }
@@ -911,7 +983,7 @@ async function dockReminderAdd() {
 /** A note of your own on something in the battle box ("OAs against me at disadvantage"). */
 async function battleNote(key) {
   const cur = (CL().battleNotes || {})[key] || '';
-  const v = await ask('Note for the battle box', `<p class="small muted">Shown under it in the battle box. Mention opportunity attacks and the By me / Against me buttons appear.</p><textarea id="bnTxt" style="min-height:70px" placeholder="e.g. Opportunity attacks against me have Disadvantage">${esc(cur)}</textarea>`,
+  const v = await ask('Note for the battle box', `<p class="small muted">Shown under it in the battle box. Mention Opportunity Attacks and the By me / Against me buttons appear.</p><textarea id="bnTxt" style="min-height:70px" placeholder="e.g. Opportunity attacks against me have Disadvantage">${esc(cur)}</textarea>`,
     [...(cur ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }]);
   if (!v) return;
   const next = JSON.parse(JSON.stringify(CL())); next.battleNotes = next.battleNotes || {};
@@ -1002,7 +1074,7 @@ function setupDockDrag() {
   const det = $('#detail'); if (det && window.ResizeObserver) new ResizeObserver(() => placeDock()).observe(det);
 }
 /** The battle box's sections and their colours (yours from the menu, else these). */
-const DOCK_COLS = [['rem', 'Reminders', '#f59e0b'], ['pins', 'For battle', '#60a5fa'], ['oa', 'Opportunity attacks', '#f472b6'], ['modes', 'Modes', '#2dd4bf'], ['mst', 'Weapon mastery', '#a3a3a3'], ['sbs', 'With you', '#4ade80']];
+const DOCK_COLS = [['surge', 'Action Surge', '#fb923c'], ['hm', 'Hunter’s Mark', '#c084fc'], ['rem', 'Reminders', '#f59e0b'], ['pins', 'For battle', '#60a5fa'], ['oa', 'Opportunity Attacks', '#f472b6'], ['modes', 'Modes', '#2dd4bf'], ['mst', 'Weapon mastery', '#a3a3a3'], ['sbs', 'With you', '#4ade80']];
 /** Icon colours the player chose (Layout and look): every plain icon, or one icon ('fa:heart', 'x:conc'). */
 function applyIconColours() {
   const m = lsGet('iconColours', {}), cssEsc = (s) => String(s).replace(/["\\]/g, '');
@@ -1012,14 +1084,14 @@ function applyIconColours() {
   st.textContent = css;   // one icon's own colour (svg.ico[data-i]) wins over every icon (svg.ico)
 }
 function applyDockColours() { const mine = lsGet('dockColours', {}); for (const [k, , d] of DOCK_COLS) document.documentElement.style.setProperty(`--dc-${k}`, mine[k] || d); }
-const DOCK_SECS = [['dk-remblk', 'rem'], ['dk-pins', 'pins'], ['dk-oa', 'oa'], ['dk-modes', 'modes'], ['dk-mst', 'mst'], ['dk-sbs', 'sbs']];
+const DOCK_SECS = [['dk-surge', 'surge'], ['dk-hm', 'hm'], ['dk-remblk', 'rem'], ['dk-pins', 'pins'], ['dk-oa', 'oa'], ['dk-modes', 'modes'], ['dk-mst', 'mst'], ['dk-sbs', 'sbs']];
 /** The small bar's OA: the opportunity attack part in a pop-up (using one, and what you can do when one is made at you). */
 async function oaPopup() {
   const tmp = document.createElement('div'); tmp.innerHTML = battleDockHtml({ full: true });
   const oa = tmp.querySelector('.dk-oa'); if (!oa) return;
   oa.querySelector('.dk-title')?.remove();
   let pick = null;
-  await ask('Opportunity attacks', `<div class="battle-dock oa-pop">${oa.outerHTML}</div>`, [{ label: 'Close', value: null }], {
+  await ask('Opportunity Attacks', `<div class="battle-dock oa-pop">${oa.outerHTML}</div>`, [{ label: 'Close', value: null }], {
     onBody: (ev, finish) => { const b = ev.target.closest('[data-act]'); if (!b) return; pick = { ...b.dataset }; finish(null); },
   });
   if (!pick) return;
@@ -1251,7 +1323,7 @@ function spellDetail(i) {
   const plainHit = !hit ? '' : hit.attack != null ? `<button type="button" class="ov-roll" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}" title="Roll a spell attack">${sign(hit.attack)} to hit</button>` : hit.save ? `DC ${hit.dc ?? '?'} ${esc(hit.save)} Save` : '';
   const chips = plain ? '' : [!more && hitTxt ? ovChip('Hit / DC', hitTxt, 'half') : '', r && r.effects.length ? ovChip('Effect', effectChip(r, hit), 'half') : ''].join('');
   const icons = (s.concentration ? `<span class="ov-ic ov-ici" title="Concentration">${ico('x:conc')}</span>` : '') + (s.ritual ? `<span class="ov-ic ov-ici" title="Ritual">${ico('x:ritual')}</span>` : '');
-  const tags = [s.always ? 'Always prepared' : s.level > 0 && !s.prepared && slots ? 'Not prepared' : '', s.single ? `Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest${s.single.used ? ' · used' : ''}` : '', s.free ? `Free cast${s.free.used ? ' · Used' : ''}` : '', s.from ? s.from : ''].filter(Boolean);
+  const tags = [s.always ? 'Always prepared' : s.level > 0 && !s.prepared && slots ? 'Not prepared' : '', s.single ? `${perRest(s.single)}${usesN(s.single) ? ' ·' + usesN(s.single) + ' left' : s.single.used ? ' · used' : ''}` : '', s.free ? `Free cast${usesN(s.free) ? ' ·' + usesN(s.free) + ' left' : s.free.used ? ' · Used' : ''}` : '', s.from ? s.from : ''].filter(Boolean);
   const extra = higherLevelsHtml(s, f['At Higher Levels'])
     + (tags.length ? `<div class="ov-tags">${tags.map((t) => `<span class="ov-ptag${/^(Free cast|Once per)/.test(t) ? ' free' : ''}">${esc(t)}</span>`).join('')}</div>` : '')
     + (!slots && s.level > 0 ? `<p class="small muted">Cast from ${esc(s.from || 'its item')}${s.single ? `, once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest` : ''}: not with spell slots.</p>` : '');
@@ -2898,7 +2970,7 @@ function actionCells(r, { leftCast = false } = {}) {
   const uses = !tr ? '' : sharedTk(r)
     ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}${r.vary ? ' · you choose how many' : ''}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · U: ${spendOf(r)}`}</span>`
     : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
-  const tags = [r.conc ? concTag() : '', r.ritual ? ritTag() : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'No slot' ? 'Uses no spell slot' : r.uses.label === 'Ritual' ? 'Ritual only' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
+  const tags = [r.conc ? concTag() : '', r.ritual ? ritTag() : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'No slot' ? 'Uses no spell slot' : r.uses.label === 'Ritual' ? 'Ritual only' : r.uses.max ? 'Uses' : '1×'}${r.uses.max ? ` ${r.uses.left}/${r.uses.max}` : r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
   const btns = [
     r.kind === 'spell' && !leftCast ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
     tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
@@ -3008,7 +3080,7 @@ function actionRowNew(r, hide = new Set()) {
     ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · U: ${spendOf(r)}`}</span>`
     : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
   const marks = [r.starred ? `<span class="nr-mk s" title="Starred">★</span>` : '', r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico('fa:thumbtack')}</span>` : '', r.conc ? concTag() : '', r.ritual ? ritTag() : '', masteryBadge(r.mastery),
-    r.uses && r.uses.label !== 'No slot' ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'Ritual' ? 'Ritual only' : '1×'}${r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
+    r.uses && r.uses.label !== 'No slot' ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'Ritual' ? 'Ritual only' : r.uses.max ? 'Uses' : '1×'}${r.uses.max ? ` ${r.uses.left}/${r.uses.max}` : r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
   // The details line: what it is, and where it comes from.
   const meta = r.kind === 'weapon' ? (a ? [a.ranged ? 'Ranged weapon' : 'Melee weapon', ...(a.properties || []).filter((p) => !/^(Ammunition|Thrown)/i.test(p)).slice(0, 3).map(esc)] : ['Melee attack'])
     : r.kind === 'spell' ? [spellSrcHtml(s) || esc(r.from || '')]
@@ -3023,6 +3095,8 @@ function actionRowNew(r, hide = new Set()) {
     tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}"${ECO_K.includes(r.group) ? ` data-eco="${r.group}"` : ''} ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}${ECO_K.includes(r.group) ? ` (in a battle, marks your ${ECO_NAME[r.group]} as used)` : ''}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
     // A Bonus Action or Reaction with nothing else to press (Bonus Unarmed Strike, Slow Fall): Use marks it off in the battle box.
     !tr && !r.mode && !cast && !noEcoUse(r) && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')) ? ecoUseBtn(r.group) : '',
+    // Hunter's Mark while it's on: move the mark (a Bonus Action, no slot) when its target drops to 0 Hit Points.
+    isHM(r.name) && hmActive() ? `<button class="sm nr-hmmove" data-act="hmMove" title="Move the mark to a new creature (a Bonus Action): when its target drops to 0 Hit Points">Move (BA)</button>` : '',
     r.mode ? `<button class="sm mode-btn nr-mode" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="${r.modeOn ? 'Mode on: tap to switch off' : 'Switch this mode on'}">${ico('fa:bolt')}<span>Mode</span></button>` : '',
   ].join('');
   const cell = { range: `<span class="c-range${rng || r.area ? '' : ' empty'}">${rng}${areaNice(r.area)}</span>`, hit: `<span class="c-hit${hit ? '' : ' empty'}">${hit || '<span class="nil">—</span>'}</span>`, eff: `<span class="c-eff${eff ? '' : ' empty'}">${eff || '<span class="nil">—</span>'}</span>` };
@@ -3494,8 +3568,8 @@ function spellsHtml() {
     const eco = A.economyOf('', f['Casting Time']);
     const tags = [
       s.concentration ? concTag() : '', s.ritual ? ritTag() : '',
-      s.free ? `<span class="tag free${s.free.used ? ' used' : ''}" title="Free cast, once per ${s.free.reset === 'short' ? 'Short' : 'Long'} Rest">Free${s.free.used ? ' · Used' : ''}</span>` : '',
-      s.single ? `<span class="tag free${s.single.used ? ' used' : ''}" title="Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest, uses no spell slot">1×${s.single.used ? ' · Used' : ''}</span>` : '',
+      s.free ? `<span class="tag free${s.free.used ? ' used' : ''}" title="Free cast, ${perRest(s.free).toLowerCase()}, then spell slots">Free${usesN(s.free) || (s.free.used ? ' · Used' : '')}</span>` : '',
+      s.single ? `<span class="tag free${s.single.used ? ' used' : ''}" title="${perRest(s.single)}, uses no spell slot">${usesN(s.single) ? 'Uses' + usesN(s.single) : '1×' + (s.single.used ? ' · Used' : '')}</span>` : '',
       s.cost ? (() => { const tr = P.costTracker(D, s.cost); return `<span class="tag pts${tr && tr.left < s.cost.n ? ' used' : ''}" title="Casting it spends ${s.cost.n} ${esc(s.cost.label)}${tr ? ` (${tr.left}/${tr.max} left)` : ': no tracker for it yet'}, not a spell slot">${s.cost.n} ${esc(tr ? tkName(tr) : s.cost.label)}</span>`; })() : '',
       s.grant === 'atWill' && s.level > 0 ? `<span class="tag free" title="${esc(s.from || 'A feature')} casts it without a spell slot">Uses no spell slot</span>` : '',
       s.grant === 'ritual' ? `<span class="tag r" title="${esc(s.from || 'A feature')}: only as a Ritual">Ritual only</span>` : '',
@@ -4103,7 +4177,7 @@ async function onClick(ev) {
     case 'oaPop': return oaPopup();
     case 'dkFold': { const fo = lsGet('dockFold', {}); fo[el.dataset.k] = !fo[el.dataset.k]; lsSet('dockFold', fo); return renderDock(); }
     case 'dkFoldAll': { const open = !!document.querySelector('#battleDock .dk-card:not(.folded)'); lsSet('dockFold', open ? Object.fromEntries(DOCK_SECS.map(([, k]) => [k, true])) : {}); return renderDock(); }
-    case 'turnTick': { const k = el.dataset.k, on = !CL().play?.turn?.[k]; return setTurn({ [k]: on, ...(k === 'action' && !on ? { atk: 0, atkPend: null, lightKey: null, lightExtra: null } : {}) }); }
+    case 'turnTick': { const k = el.dataset.k, on = !CL().play?.turn?.[k]; return setTurn({ [k]: on, ...(k === 'action' && !on ? { atk: 0, atkPend: null, lightKey: null, lightExtra: null } : {}), ...(k === 'action2' && !on ? { atk2: 0 } : {}), ...(k === 'surge' && !on ? { action2: false, atk2: 0 } : {}) }); }
     case 'dockMin': document.body.classList.remove('dock-full'); if (lsGet('dockTiny', false)) { lsSet('dockTiny', false); return renderDock(); } lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
     case 'dockTiny': document.body.classList.remove('dock-full'); lsSet('dockTiny', !lsGet('dockTiny', false)); return renderDock();
     case 'dockFull': { const on = !document.body.classList.contains('dock-full'); document.body.classList.toggle('dock-full', on); if (on && lsGet('dockMin', false)) lsSet('dockMin', false); return renderDock(); }
@@ -4132,7 +4206,23 @@ async function onClick(ev) {
     case 'ds': { const ds = CL().play?.deathSaves || { pass: 0, fail: 0 }; const i = +el.dataset.i, cur = +ds[el.dataset.kind] || 0, v = i < cur ? i : i + 1; return apply(el.dataset.kind === 'pass' ? P.setDeathSaves(CL(), v, ds.fail) : P.setDeathSaves(CL(), ds.pass, v)); }
     case 'slot': { const lvl = el.dataset.level, i = +el.dataset.i, left = P.slotsLeft(CL(), D); const used = lvl === 'pact' ? left.pact.count - left.pact.left : D.slots[lvl - 1] - left.regular[lvl - 1]; const gone = el.getAttribute('aria-pressed') === 'true'; return apply(P.setSlotsUsed(CL(), LB(), lvl === 'pact' ? 'pact' : +lvl, Math.max(0, used + (gone ? -1 : 1)))); }
     case 'tpip': { const t = D.trackers.find((x) => x.key === el.dataset.key); const gone = el.getAttribute('aria-pressed') === 'true'; return apply(P.useTracker(CL(), LB(), t.key, gone ? -1 : 1)); }
-    case 'tUse': { const eco = el.dataset.eco; await apply(P.useTracker(CL(), LB(), el.dataset.key, +el.dataset.d)); return eco ? markEco(eco) : undefined; }
+    case 'tUse': {
+      const eco = el.dataset.eco, tk = (D.trackers || []).find((x) => x.key === el.dataset.key);
+      if (tk && isSurge(tk.label)) {
+        if (inBattle() && CL().play?.turn?.surge) return toast('Action Surge: only once on a turn.', 'warn', 4000);
+        await apply(P.useTracker(CL(), LB(), el.dataset.key, +el.dataset.d));
+        if (inBattle()) { await setTurn({ surge: true }); toast('Action Surge: you have one more action this turn (not the Magic action).', '', 4500); }
+        return;
+      }
+      await apply(P.useTracker(CL(), LB(), el.dataset.key, +el.dataset.d)); return eco ? markEco(eco) : undefined; }
+    case 'hmMove': {
+      if (!hmActive()) return toast('Hunter’s Mark isn’t on: cast it first.', 'warn', 3500);
+      if (inBattle() && CL().play?.turn?.bonus) return toast('Your Bonus Action is already used this turn, so the mark can’t move until your next turn. (Tap BA in the battle box if that’s wrong.)', 'warn', 5500);
+      addLog('use', 'Moved Hunter’s Mark to a new creature');
+      if (inBattle()) await setTurn({ bonus: true });
+      return toast(`Hunter’s Mark moved${inBattle() ? ': Bonus Action used' : ''}. Only when its target dropped to 0 Hit Points.`, '', 4500); }
+    case 'hmDmg': { const h = hmInfo(); if (!h.dice) return; return rollEffect({ name: 'Hunter’s Mark', effects: [{ dice: h.dice, type: h.type }] }, 0); }
+    case 'dkSections': return battleSectionsDialog();
     case 'ecoUse': { const k = el.dataset.k;
       if (!inBattle()) return toast(`No battle on, so there's no turn to mark. Start one with ⚔ to track your ${ECO_NAME[k]}.`, '', 4000);
       return setTurn({ [k]: !CL().play?.turn?.[k] }); }
@@ -4439,16 +4529,25 @@ async function spellEditDialog(i) {
   const v = await ask(`Edit: ${s.name}`, `
     ${s.always ? '<p class="small muted">Always prepared (from a feature): it doesn’t count against your prepared spells.</p>' : s.level > 0 ? `<label class="row"><input type="checkbox" id="seP" ${raw.prepared ? 'checked' : ''}> Prepared</label>` : ''}
     <label>Counts as a spell of <select id="seFrom"><option value="">${esc(raw.from || '(nothing)')}</option>${classes.filter((k) => k !== raw.from).map((k) => `<option>${esc(k)}</option>`).join('')}</select></label>
-    <label>How it’s cast <select id="seUse"><option value="">With spell slots${s.level === 0 ? ' (cantrip: at will)' : ''}</option><option value="long" ${raw.single?.reset === 'long' ? 'selected' : ''}>Once per Long Rest, uses no spell slot</option><option value="short" ${raw.single?.reset === 'short' ? 'selected' : ''}>Once per Short or Long Rest, uses no spell slot</option></select></label>
+    ${s.level === 0 ? '<p class="small muted">A cantrip: cast at will.</p>' : `<label>How it’s cast <select id="seUse"><option value="">With spell slots</option><option value="free" ${raw.free ? 'selected' : ''}>Free casts first, then spell slots</option><option value="single" ${raw.single ? 'selected' : ''}>Only its free uses (never a spell slot)</option></select></label>
+    <div class="se-uses" id="seUses" ${raw.free || raw.single ? '' : 'hidden'}><label>How many <input type="number" id="seN" min="1" max="20" inputmode="numeric" value="${P.usesMax(raw.free || raw.single || {})}"></label>
+    <label>Back on <select id="seR"><option value="long">a Long Rest</option><option value="short" ${(raw.free || raw.single)?.reset === 'short' ? 'selected' : ''}>a Short or Long Rest</option></select></label></div>`}
     <p class="small muted">Notes go in the My notes box on the spell’s page.</p>`,
-  [{ label: 'Remove spell', value: 'del', kind: 'danger' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }]);
+  [{ label: 'Remove spell', value: 'del', kind: 'danger' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }],
+  { onOpen: () => { const sel = document.getElementById('seUse'), box = document.getElementById('seUses'); if (sel && box) sel.addEventListener('change', () => { box.hidden = !sel.value; }); } });
   if (v === 'del') { if (await ask('Remove spell', `<p>Remove <b>${esc(s.name)}</b> from ${esc(c.name)}'s spells?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) { state.side = null; await apply(editSpells((list) => list.splice(i, 1)), { snapshot: `Before removing ${s.name}` }); } return; }
   if (v !== 'save') return;
   const prep = document.getElementById('seP')?.checked, from = document.getElementById('seFrom')?.value, use = document.getElementById('seUse')?.value;
+  const n = Math.max(1, Math.min(20, Math.floor(+document.getElementById('seN')?.value || 1))), reset = document.getElementById('seR')?.value === 'short' ? 'short' : 'long';
   return apply(editSpell(i, (x) => {
     if (prep !== undefined) x.prepared = prep;
     if (from) x.from = from;
-    if (use) x.single = { reset: use, used: x.single?.reset === use ? !!x.single.used : false }; else if (x.single) delete x.single;
+    if (use === undefined) return;   // a cantrip: nothing to change
+    // Free casts (then slots) or only free uses: how many, and the rest that brings them back. What's spent stays spent.
+    const was = x.free || x.single, spent = was ? Math.min(P.usesSpent(was), n) : 0;
+    const u = { reset, ...(n > 1 ? { n, usedN: spent } : {}), used: spent >= n };
+    delete x.free; delete x.single;
+    if (use === 'free') x.free = u; else if (use === 'single') x.single = u;
   }));
 }
 
@@ -4484,7 +4583,8 @@ async function castDialog(i) {
   const all = characterSpells(CL(), LB());
   const sib = !s.free ? all.find((x) => x.index !== i && x.level > 0 && fold(x.name) === fold(s.name) && x.free && !x.free.used) : null;
   if (sib) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast (from ${esc(sib.from || 'its source')}) · Uses no spell slot · Once per ${sib.free.reset === 'short' ? 'Short' : 'Long'} Rest</span>`, left: '1/1 left', value: { free: true, index: sib.index } });
-  const freeFirst = (s.free && !s.free.used) || !!sib;
+  const costTr = s.cost && s.level > 0 ? P.costTracker(D, s.cost) : null;
+  const freeFirst = (s.free && !s.free.used) || !!sib || !!(costTr && costTr.left >= (s.cost.n || 1));
   const slots = castsWithSlots(CL(), D, s);
   // What it does at each slot level (upcast dice added), from the same effects the Actions and Spells lists show.
   const baseFx = (() => { try { return ((state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((r) => r.spellIndex === i) || {}).effects || []; } catch { return []; } })();
@@ -4495,12 +4595,12 @@ async function castDialog(i) {
   if (s.grant === 'atWill' && s.level > 0) rows.unshift({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Uses no spell slot · from ${esc(s.from || 'a feature')}</span>`, left: '', value: { atWill: true } });
   if (s.grant === 'ritual') rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: `<span class="sc-note">Only as a ritual (${esc(s.from || 'a feature')}) · Uses no spell slot · Takes 10 minutes longer</span>`, left: '', value: { ritual: true } });
   // A free cast comes first, picked out: it costs nothing.
-  if (s.free) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast · Uses no spell slot · Once per ${s.free.reset === 'short' ? 'Short' : 'Long'} Rest${s.free.used ? ' (used)' : ''}</span>`, left: s.free.used ? '0/1 left' : '1/1 left', value: { free: true }, disabled: s.free.used });
-  if (s.single) rows.push({ level: s.level, free: true, tag: '1×', note: `<span class="sc-note">Free cast · Uses no spell slot · Once per ${s.single.reset === 'short' ? 'Short' : 'Long'} Rest</span>`, left: s.single.used ? 'used' : '1/1 left', value: { single: true }, disabled: s.single.used });
+  if (s.free) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast · Uses no spell slot · ${perRest(s.free)}${s.free.used ? ' (used)' : ''}</span>`, left: `${P.usesLeft(s.free)}/${P.usesMax(s.free)} left`, value: { free: true }, disabled: s.free.used });
+  if (s.single) rows.push({ level: s.level, free: true, tag: P.usesMax(s.single) > 1 ? `${P.usesMax(s.single)}×` : '1×', note: `<span class="sc-note">Free cast · Uses no spell slot · ${perRest(s.single)}</span>`, left: s.single.used ? 'used' : `${P.usesLeft(s.single)}/${P.usesMax(s.single)} left`, value: { single: true }, disabled: s.single.used });
   if (slots) D.slots.forEach((max, k) => {
     const lv = k + 1, n = left.regular[k];
     if (lv < s.level || !max) return;
-    rows.push({ level: lv, tag: ordinal(lv), note: freeFirst ? '<span class="sc-note">Use the free cast first</span>' : lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? 's' : ''})</span></span>`, fx: fxAt(lv), left: `${n}/${max} left`, value: { slot: lv }, disabled: freeFirst || !n });
+    rows.push({ level: lv, tag: ordinal(lv), note: freeFirst ? `<span class="sc-note">${costTr && costTr.left >= (s.cost.n || 1) && !(s.free && !s.free.used) && !sib ? `Use ${esc(tkName(costTr))} first (${costTr.left} left)` : 'Use the free cast first'}</span>` : lv === s.level ? '<span class="sc-note">Base level</span>' : `<span class="sc-note up">Upcast <span>(+${lv - s.level} level${lv - s.level > 1 ? 's' : ''})</span></span>`, fx: fxAt(lv), left: `${n}/${max} left`, value: { slot: lv }, disabled: freeFirst || !n });
   });
   if (slots && left.pact && left.pact.level >= s.level) rows.push({ level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ''}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: freeFirst || !left.pact.left });
   if (canRitual(CL(), D, s) && !s.single && s.grant !== 'ritual') rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: '<span class="sc-note">Uses no spell slot · Takes 10 minutes longer</span>', left: '', value: { ritual: true } });

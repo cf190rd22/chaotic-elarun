@@ -326,3 +326,10 @@ test('upcast: extra dice for each slot level above the spell\'s, same die counte
   const odd = { text: '', fields: { 'At Higher Levels': 'The damage increases by 1d10 for each spell slot level above 2.' } };
   assert.equal(upcastEffects(odd, [{ dice: '3d6', type: 'Cold' }], 2, 4)[0].dice, '3d6+2d10');
 });
+
+test('Favored Enemy: Hunter’s Mark always prepared, cast with the feature’s own uses (no slot)', async () => {
+  const S = await import('../lib/spells.js');
+  const lib0 = { find: (t, n) => ({ name: n }) };
+  const t = 'You always have the Hunter’s Mark spell prepared. You can cast it twice without expending a spell slot, and you regain all expended uses of this ability when you finish a Long Rest.';
+  assert.deepEqual(S.pointSpells(t, lib0).map((x) => [x.name, x.grant]), [['Hunter’s Mark', 'feature']]);
+});

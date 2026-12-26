@@ -132,6 +132,21 @@ test('free casting is used once and comes back on a long rest', () => {
   assert.equal(P.longRest(c, spellLib).character.spells[0].free.used, false);
 });
 
+test('a spell with several free casts: each one used, then slots; all back on the rest', () => {
+  let c = make(['Singer', 'Singer', 'Singer'], { extra: { spells: [{ name: 'Glow Ward', free: { reset: 'short', n: 3, usedN: 0, used: false } }] } });
+  assert.ok(P.castSpell(c, spellLib, 0, { slot: 2 }).events.some((e) => e.type === 'blocked'), 'free casts first');
+  for (let k = 1; k <= 3; k++) { c = P.castSpell(c, spellLib, 0, { free: true }).character; assert.equal(P.usesLeft(c.spells[0].free), 3 - k); }
+  assert.equal(c.spells[0].free.used, true);
+  assert.ok(P.castSpell(c, spellLib, 0, { free: true }).events.some((e) => e.type === 'blocked'));
+  assert.deepEqual(c.play.slotsUsed || {}, {});
+  c = P.castSpell(c, spellLib, 0, { slot: 2 }).character;
+  assert.equal(c.play.slotsUsed[2], 1, 'then a slot');
+  const back = P.shortRest(c, spellLib).character.spells[0].free;
+  assert.equal(P.usesLeft(back), 3); assert.equal(back.used, false);
+  // one use: as before, a bare used flag
+  assert.equal(P.usesMax({ reset: 'long', used: true }), 1); assert.equal(P.usesLeft({ reset: 'long', used: true }), 0);
+});
+
 test('hit dice: spend on a short rest to heal roll + CON; all back on a long rest', () => {
   let c = P.damage(make(['Singer', 'Singer', 'Singer']), spellLib, 15).character;
   const r = P.spendHitDie(c, spellLib, 8, 6);
@@ -328,4 +343,10 @@ test('dawn charges: a roll comes back by the roll (asked for), a number by that 
   const rr = r.events.find((e) => e.type === 'regainRoll');
   assert.deepEqual(rr.rolls.map((x) => [x.key, x.dice, x.used]), [['horn', '1d4', 3]]);
   assert.ok(r.events[0].changes.some((x) => /horn: roll 1d4/.test(x)));
+});
+
+test('reminders: "the target drops to 0 Hit Points" is not about you; "you are reduced to 0" is', async () => {
+  const R = await import('../lib/reminders.js');
+  assert.deepEqual(R.hintsFrom('If the target drops to 0 Hit Points before this spell ends, you can take a Bonus Action to move the mark to a new creature you can see within range.').map((x) => x.when), []);
+  assert.deepEqual(R.hintsFrom('When you are reduced to 0 Hit Points but not killed outright, you can drop to 1 Hit Point instead.').map((x) => x.when), ['down']);
 });

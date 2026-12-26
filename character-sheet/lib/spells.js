@@ -191,6 +191,8 @@ export function pointSpells(text, lib) {
     const extra = ab2 ? { ability: ab2.slice(0, 3).toUpperCase() } : {};
     let m = /\b(?:always )?have the ([A-Z][^.]*?) (?:spells?|cantrips?) prepared/.exec(sen);
     if (m && (!/^always/.test(m[0]) || /cantrip/.test(m[0]))) for (const name of names(m[1])) if (!out.some((x) => x.name === name)) out.push({ name, cost: null, ...extra });
+    // "You always have the Hunter’s Mark spell prepared. You can cast it twice …": "it" is that spell.
+    if (m) last = names(m[1]);
     const after = m ? sen.slice(m.index + m[0].length) : sen;
     m = /\bcast (?:the )?([A-Z][A-Za-z’' ,]*?(?: (?:and|or) [A-Z][A-Za-z’' ]*?)*)(?: spells?| cantrips?)?(?= on | once| but only| without| using| as a| at will|,(?! (?:and |or )?[A-Z])|\.| requiring| targeting)/.exec(after);
     // "You can also cast it once without a spell slot": the spell the sentence before named.
@@ -201,7 +203,9 @@ export function pointSpells(text, lib) {
     if (!list.length) continue;
     const ritual = /\bonly as (?:a )?Rituals?\b/i.test(sen);
     const noSlot = /without (?:expending |using )?(?:a )?spell slots?|no spell slot|at will/i.test(sen);
-    const viaFeature = /\buse this (?:feature|benefit) to cast\b|\b(?:used|use) for this feature\b/i.test(sen) || (!/\bonce\b/i.test(sen.replace(/minimum of once/gi, '')) && LIMIT.test(t));
+    // A set number of casts that come back on a rest (Favored Enemy: "cast it twice … regain all expended uses") are the feature's own uses.
+    const counted = /\b(?:twice|three times|four times|five times|a number of times)\b/i.test(sen) && /\bregain (?:all )?(?:expended|spent) uses\b/i.test(t);
+    const viaFeature = counted || /\buse this (?:feature|benefit) to cast\b|\b(?:used|use) for this feature\b/i.test(sen) || (!/\bonce\b/i.test(sen.replace(/minimum of once/gi, '')) && LIMIT.test(t));
     const once = /\bonce\b/i.test(sen.replace(/minimum of once/gi, '')) || /\bonce (?:per|a) day\b/i.test(t);
     if (!(ritual || noSlot || viaFeature || /\b(?:immediately|you) cast\b/.test(sen))) continue;
     const how = ritual ? { grant: 'ritual' } : viaFeature ? { grant: 'feature' } : once ? { grant: 'free', reset: /Short or Long Rest|Short Rest/i.test(t) ? 'short' : 'long' } : { grant: 'atWill' };
@@ -217,8 +221,11 @@ export function featureSpells(c, lib) {
       if (it.level && it.level > level) continue;
       if (/options?$/i.test(it.name || '') || isSubclassSpellFeature(it)) continue;
       for (const n of alwaysPreparedNames(it.text, lib)) out.push({ name: n, from, cls });
-      for (const x of pointSpells(it.text, lib)) if (!out.some((o) => o.name === x.name && o.from === from)) {
+      for (const x of pointSpells(it.text, lib)) {
         const cost = x.cost || (x.grant === 'feature' ? { label: String(it.name || '').replace(/\s*\(.*?\)\s*$/, '').trim(), n: 1 } : null);
+        // Already given by "always have … prepared" in the same feature (Favored Enemy): add how else it's cast.
+        const had = out.find((o) => o.name === x.name && o.from === from);
+        if (had) { if (cost && !had.cost) had.cost = cost; continue; }
         out.push({ name: x.name, from, cls, ...(cost ? { cost } : {}), ...(x.ability ? { ability: x.ability } : {}), ...(x.grant && x.grant !== 'feature' ? { grant: x.grant } : {}), ...(x.reset ? { reset: x.reset } : {}) });
       }
     }
@@ -244,7 +251,7 @@ export function featureSpells(c, lib) {
  */
 /** How a feature lets you cast it, as spell fields: a free cast per rest, ritual only, or no slot at all. */
 function grantOf(w, had = null) {
-  if (w.grant === 'free') return { free: { reset: w.reset || 'long', used: !!(had && had.used) } };
+  if (w.grant === 'free') return { free: { ...(had && had.n > 1 ? { n: had.n, usedN: had.usedN || 0 } : {}), reset: w.reset || 'long', used: !!(had && had.used) } };
   if (w.grant === 'ritual' || w.grant === 'atWill') return { grant: w.grant };
   return {};
 }

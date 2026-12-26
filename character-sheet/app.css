@@ -3169,3 +3169,21 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 #main .nr-cast .lv.nr-useb[aria-pressed="true"] { color: var(--muted); border-color: var(--border); border-style: dashed; }
 /* The battle box's A: how many attacks of the Attack action are made (Extra Attack), e.g. "1/2". */
 .tt .tt-n { font-size: .82em; font-weight: 700; opacity: .85; }
+
+/* v139: Action Surge, Hunter's Mark, battle box parts */
+#battleDock .dk-lrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#battleDock .dk-lrow .grow { flex: 1 1 auto; }
+#battleDock .dk-surge .dk-on { font-size: .85em; font-weight: 600; color: var(--ok, #2e7d32); }
+#battleDock .dk-hm .dk-hmd, #battleDock .dk-surge .dk-tru, #battleDock .dk-hm .dk-tru { min-height: 36px; padding: 0 12px; font-size: 13px; }
+#battleDock .tt-a2 { border-style: dashed; }
+#battleDock .dk-secb { min-width: 36px; min-height: 36px; }
+.bs-list { display: flex; flex-direction: column; gap: 6px; }
+.bs-r { display: flex; align-items: flex-start; gap: 10px; padding: 8px 6px; min-height: 44px; border-radius: 8px; cursor: pointer; }
+.bs-r:hover { background: var(--hover, rgba(127,127,127,.08)); }
+.bs-r input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+.bs-r > span { display: flex; flex-direction: column; gap: 2px; }
+#main .nr-hmmove { white-space: nowrap; }
+.battle-dock .dk-surge { --sc: var(--dc-surge, #fb923c); }
+.battle-dock .dk-hm { --sc: var(--dc-hm, #c084fc); }
+.battle-dock .dk-title.dk-lrow .dk-tru, .battle-dock .dk-title.dk-lrow .dk-on, .battle-dock .dk-title.dk-lrow .num { text-transform: none; letter-spacing: 0; }
+.battle-dock .dk-title.dk-lrow .num { color: var(--text); font-size: 13px; }

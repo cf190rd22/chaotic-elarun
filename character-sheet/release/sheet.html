@@ -3520,6 +3520,15 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
   #main .ar.nr > :is(.c-hit, .c-eff) > :is(button, .box, .eff-t), #main .nrs .spr > summary > :is(.hdc, .eff) :is(button, .box, .eff-t) { min-height: 34px !important; height: 34px !important; align-self: center !important; padding-top: 0 !important; padding-bottom: 0 !important; }
   #main .nr .dmg, #main .nrs .spr .eff .dmg { white-space: nowrap; flex-wrap: nowrap; }
   #main .nr .hit, #main .nr .c-hit .dc, #main .nrs .spr .hdc .box { min-width: 56px; }
+  /* Range on one line ("5 ft. reach", "30/120 ft."); on wide rows its column takes a share of the spare room, so it sits nearer the name. */
+  @container act (min-width: 900px) {
+    #main .nrt > .ar.nr, #main .nrt > .nr-head { grid-template-columns: 58px minmax(0, 1fr) 36px 100px 64px minmax(150px, 1fr) 64px !important; }
+    #main .nrt > .ar.nr .c-range .nr-rv { white-space: nowrap; }
+  }
+  @container sp (min-width: 900px) {
+    #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { grid-template-columns: 66px minmax(0, 1fr) 36px 100px 64px minmax(150px, 1fr) !important; }
+    #main .nrs .spr .rng .nr-rv { white-space: nowrap; }
+  }
 }
 
 </style>
@@ -6994,11 +7003,15 @@ ${it.text || ""}`)])];
     }
     return best ? { tracker: best.tracker, n: best.n, ...best.vary ? { vary: true } : {} } : null;
   }
-  function featureParts(text, trackers = []) {
+  function featureParts(text, trackers = [], parent = "") {
     const parts2 = [], rest = [];
+    const self = (n2) => {
+      const a = fold(n2), p = fold(String(parent).replace(/^level \d+:\s*/i, ""));
+      return !!p && (a === p || a === "using " + p);
+    };
     for (const line of String(text || "").split("\n")) {
       const m = /^\s*([A-Z][\w’'-]*(?:\s+(?:of|the|and|to|a|[A-Z][\w’'-]*)){0,5})\.\s+(\S.*)$/.exec(line);
-      if (m && m[1].length <= 40 && !/^(?:Prerequisite|Note|Example|Level|Cantrips|Spells?|Spellcasting Focus|Spell Slots|Repeatable)$/i.test(m[1]) && (economyOf(m[2]) || spendFor(trackers, m[2]))) parts2.push({ name: m[1].trim(), text: m[2].trim() });
+      if (m && m[1].length <= 40 && !/^(?:Prerequisite|Note|Example|Level|Cantrips|Spells?|Spellcasting Focus|Spell Slots|Repeatable)$/i.test(m[1]) && !self(m[1]) && (economyOf(m[2]) || spendFor(trackers, m[2]))) parts2.push({ name: m[1].trim(), text: m[2].trim() });
       else rest.push(line);
     }
     return { parts: parts2, rest: rest.join("\n") };
@@ -7478,7 +7491,7 @@ ${it.text || ""}`)])];
     const numbersOf = (text, from) => featureNumbers(text, { level: d.totalLevel, classLevel: d.classes?.find((k) => fold(k.cls) === fold(from || ""))?.level ?? null, chosen: c.custom?.features || [], vars: ownVars, cast: castFor(from), classDc: dcOf(from) });
     for (const f of feats) {
       if (/^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
-      const { parts: parts2, rest } = featureParts(f.text, d.trackers);
+      const { parts: parts2, rest } = featureParts(f.text, d.trackers, cleanName(f.name));
       for (const p of parts2) {
         const key3 = keyOf("f", p.name);
         const had = rows.find((r) => r.key === key3 && r.part);
@@ -12140,7 +12153,7 @@ ${cleanName(f.name)}: ${p.text}`;
       if ((String(f.text || "").match(/\bPrerequisite:/g) || []).length >= 2) continue;
       const name = f.name.replace(/\s*\(.*?\)\s*$/, "").trim();
       const text = String(f.text || "");
-      const { parts: parts2, rest } = featureParts(text, d.trackers);
+      const { parts: parts2, rest } = featureParts(text, d.trackers, name);
       const own = parts2.length ? rest : text;
       const eco = economyOf(own), spend = spendFor(d.trackers, own);
       const row = rows.find((r) => r.kind === "feature" && fold(r.name) === fold(name));
@@ -24849,7 +24862,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 155;
+  var BUILD = 156;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

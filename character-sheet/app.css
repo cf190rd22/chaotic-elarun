@@ -3542,3 +3542,6 @@ body.colbtn-stats .col-rs.l, body.colbtn-trackers .col-rs.r { display: none !imp
 }
 /* v161: Rest notes dialog (Menu → Rest notes tile, beside Party). */
 #dlg #rnShort, #dlg #rnLong { width: 100%; box-sizing: border-box; margin: 4px 0 10px; display: block; }
+/* v162: Actions and Spells page sizes follow Main page until chosen. */
+.as-n .as-follow { display: block; font-size: 11.5px; }
+.as-n .as-follow[hidden] { display: none; }

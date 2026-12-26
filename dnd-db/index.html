@@ -4726,7 +4726,8 @@ const FACETS = {
     { key: 'rarity', label: 'Rarity', get: (e) => { const r = rarityRank(e.fields.Rarity); return r < 9 ? cap(RARITIES[r]) : (e.fields.Rarity ? 'Varies' : null); }, order: (a, b) => rarityRank(a) - rarityRank(b) },
     { key: 'itype', label: 'Type', get: (e) => (e.fields.Type ? cap(e.fields.Type.replace(/\s*\(.*$/, '').toLowerCase()) : null) },
     { key: 'attune', label: 'Attunement', get: (e) => (e.fields.Attunement ? 'Required' : 'No') },
-    { key: 'attuneby', label: 'Attuned by', get: (e) => attuneWho(e), order: (a, b) => (a === 'Anyone' ? -1 : b === 'Anyone' ? 1 : a === 'Other' ? 1 : b === 'Other' ? -1 : a === 'Spellcaster' ? 1 : b === 'Spellcaster' ? -1 : a.localeCompare(b)) },
+    { key: 'attuneby', label: 'Attuned by', get: (e) => attuneWho(e), order: (a, b) => ATTUNE_RANK(a) - ATTUNE_RANK(b) || a.localeCompare(b) },
+    { key: 'attunecan', label: 'Can attune', get: (e) => attuneCan(e), order: (a, b) => a.localeCompare(b) },
   ],
   feat: [{ key: 'fcat', label: 'Category', get: (e) => e.fields.Category || null }],
   subclass: [{ key: 'sclass', label: 'Class', get: (e) => e.fields.Class || null }],
@@ -4737,26 +4738,67 @@ const FACETS = {
     { key: 'otheme', label: 'Theme', get: (e) => e.fields.Theme || null },
   ],
 };
-/** Who an item's attunement is limited to: classes, "Spellcaster", "Other", or "Anyone". Null if no attunement. */
+/** Who an item's attunement is limited to: classes, "Spellcaster", species, alignment, "Other", or "Anyone". Null if no attunement. */
 const ATTUNE_CLASSES = ['Artificer', 'Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard'];
+const ATTUNE_CASTERS = new Set(['Artificer', 'Bard', 'Cleric', 'Druid', 'Paladin', 'Ranger', 'Sorcerer', 'Warlock', 'Wizard']);
+const ATTUNE_SPECIES = ['Half-Elf', 'Half-Orc', 'Aasimar', 'Dragonborn', 'Dwarf', 'Elf', 'Halfling', 'Gnome', 'Goliath', 'Human', 'Orc', 'Tiefling', 'Genasi', 'Giant', 'Fey', 'Celestial', 'Fiend', 'Undead', 'Construct', 'Dragon'];
+const ATTUNE_PLURAL = { Dwarf: 'dwarves|dwarfs', Elf: 'elves', 'Half-Elf': 'half-elves', Halfling: 'halflings', Fey: 'fey' };
+const reWord = (w, extra) => new RegExp(`\\b(?:${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?${extra ? '|' + extra : ''})\\b`, 'i');
+/** Pulls the attunement condition out of an item's text, however it's worded. */
+function attuneFromText(e) {
+  const t = [e.text || '', ...(e.sections || []).flatMap((s) => [s.intro || '', ...(s.items || []).map((i) => i.text || '')])].join('\n');
+  const pats = [
+    /requires? attunement\s*\(?\s*(by [^.)\n]{3,140})/i,
+    /attun\w*\s+(?:to\s+(?:it|this \w+\s+)?)?only\s+(by [^.)\n]{3,140})/i,
+    /only (?:an? |by an? )?([a-z][\w\s,-]{2,80}?) (?:can|may) (?:become )?attune/i,
+    /must be an? ([a-z][\w\s,-]{2,80}?) to (?:become )?attune/i,
+    /attunement[^.\n]{0,20}\b(?:limited|restricted) to ([^.)\n]{3,120})/i,
+  ];
+  for (const re of pats) { const m = re.exec(t); if (m) return /^by\b/i.test(m[1]) ? m[1] : 'by ' + m[1]; }
+  return '';
+}
 function attuneWho(e) {
   const f = e.fields || {}; let a = String(f.Attunement || '').trim();
   if (!a) return null;
-  if (!/\bby\b/i.test(a)) { // the field only says "Required": the condition may be in the text
-    const m = /requires attunement (by [^.)\n]{3,120})/i.exec(String(e.text || '') + ' ' + JSON.stringify(e.sections || ''));
-    if (m) a = m[1];
-  }
+  if (!/\bby\b/i.test(a)) a = attuneFromText(e) || a; // the field only says "Required": the condition may be in the text
   if (!/\bby\b/i.test(a)) return ['Anyone'];
   const n = typeof App !== 'undefined' && App.entries ? App.entries.size : 0;
   if (attuneWho.n !== n) {
     attuneWho.n = n;
-    const home = n ? [...App.entries.values()].filter((x) => x.type === 'class').map((x) => x.name.replace(/\s*\(.*\)$/, '')) : [];
-    attuneWho.res = [...new Set([...ATTUNE_CLASSES, ...home])].map((c) => [c, new RegExp(`\\b${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`, 'i')]);
+    const home = n ? [...App.entries.values()].filter((x) => x.type === 'class') : [];
+    const casters = new Set(ATTUNE_CASTERS);
+    for (const c of home) if (/\b(?:spellcasting|pact magic)\b/i.test(JSON.stringify(c.sections || '') + (c.text || ''))) casters.add(c.name.replace(/\s*\(.*\)$/, ''));
+    attuneWho.casters = casters;
+    attuneWho.classes = [...new Set([...ATTUNE_CLASSES, ...home.map((c) => c.name.replace(/\s*\(.*\)$/, ''))])];
+    attuneWho.res = attuneWho.classes.map((c) => [c, reWord(c)]);
   }
-  const out = attuneWho.res.filter(([, re]) => re.test(a)).map(([c]) => c);
-  if (/spellcaster|spell caster/i.test(a)) out.push('Spellcaster');
-  return out.length ? out : ['Other'];
+  let rest = a.replace(/^by\s+/i, ' ');
+  const out = [];
+  for (const [c, re] of attuneWho.res) if (re.test(rest)) { out.push(c); rest = rest.replace(new RegExp(re.source, 'gi'), ' '); }
+  if (/spell\s?casters?|creature that can cast spells/i.test(rest)) { out.push('Spellcaster'); rest = rest.replace(/spell\s?casters?|creature that can cast spells/gi, ' '); }
+  for (const sp of ATTUNE_SPECIES) { const re = reWord(sp, ATTUNE_PLURAL[sp]); if (re.test(rest)) { out.push(sp); rest = rest.replace(new RegExp(re.source, 'gi'), ' '); } }
+  const al = /\b(lawful|chaotic|neutral|good|evil)\b(?:\s+(good|evil|neutral))?\s+alignment|\balignment\s+(?:of\s+)?(lawful|chaotic|neutral|good|evil)/i.exec(rest);
+  if (al) { out.push(cap(((al[1] || al[3]) + (al[2] ? ' ' + al[2] : '')).toLowerCase()) + ' alignment'); rest = rest.replace(al[0], ' '); }
+  // whatever is left that isn't joining words is a condition we can't name
+  const left = rest.replace(/\b(an?|the|or|and|nor|by|creature|creatures|character|who|is|of|any|one|class|race|species|that|has|with|member|members)\b|[,;()]/gi, ' ').trim();
+  if (left.length > 2 || !out.length) out.push('Other');
+  attuneWho.last = { a, or: /\bor\b|,/.test(a.replace(/,\s*(?:or|and)\b/g, ' or ')) && /\bor\b/.test(a) };
+  return out;
 }
+/** Classes that could attune to an item: not ruled out by a class limit. Species and alignment limits don't rule a class out. */
+function attuneCan(e) {
+  const w = attuneWho(e); if (!w) return null;
+  const all = attuneWho.classes || ATTUNE_CLASSES, either = attuneWho.last && attuneWho.last.or;
+  const named = w.filter((x) => all.includes(x));
+  const caster = w.includes('Spellcaster');
+  if (!named.length && !caster) return all.slice();
+  // "a dwarf or a paladin": a dwarf of any class qualifies, so no class is ruled out
+  if (either && w.some((x) => !all.includes(x) && x !== 'Spellcaster' && x !== 'Anyone')) return all.slice();
+  const out = new Set(named);
+  if (caster) for (const c of all) if ((attuneWho.casters || ATTUNE_CASTERS).has(c)) out.add(c);
+  return [...out];
+}
+const ATTUNE_RANK = (v) => (v === 'Anyone' ? 0 : (attuneWho.classes || ATTUNE_CLASSES).includes(v) ? 1 : v === 'Spellcaster' ? 2 : / alignment$/.test(v) ? 4 : v === 'Other' ? 5 : 3);
 const byName = (a, b) => a.name.localeCompare(b.name);
 const SORTS = {
   default: { label: 'default', fn: null },
@@ -7806,7 +7848,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-26.3'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-26.4'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {

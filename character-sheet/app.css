@@ -3187,3 +3187,24 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 .battle-dock .dk-hm { --sc: var(--dc-hm, #c084fc); }
 .battle-dock .dk-title.dk-lrow .dk-tru, .battle-dock .dk-title.dk-lrow .dk-on, .battle-dock .dk-title.dk-lrow .num { text-transform: none; letter-spacing: 0; }
 .battle-dock .dk-title.dk-lrow .num { color: var(--text); font-size: 13px; }
+#battleDock .dk-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; order: 20; flex: 1 0 100%; }
+#battleDock .dk-surge .dk-lrow > .num, #battleDock .dk-hm .dk-lrow > .dk-tru { margin-left: auto; }
+#battleDock .dk-surge .dk-title::after, #battleDock .dk-hm .dk-title::after { margin-left: 0; }
+#battleDock .dk-pill { text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 11.5px; white-space: nowrap; }
+#battleDock .dk-info { min-width: 32px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 15px; text-transform: none; letter-spacing: 0; }
+#battleDock .dk-hm .dk-hmd { white-space: nowrap; }
+/* v140: slimmer cards, order, spent */
+#battleDock .dk-surge, #battleDock .dk-hm { padding: 5px 8px 6px; }
+#battleDock .dk-surge .dk-title, #battleDock .dk-hm .dk-title { margin: 0; gap: 6px; row-gap: 3px; }
+#battleDock .dk-pill { font-size: 10.5px; padding: 1px 6px; line-height: 1.5; }
+#battleDock .dk-hm .dk-hmd { min-height: 32px; padding: 0 10px; font-size: 12.5px; }
+#battleDock .dk-surge .dk-tru, #battleDock .dk-hm .dk-tru { min-height: 34px; }
+#battleDock .dk-info { min-width: 30px; min-height: 30px; }
+.battle-dock .dk-card.folded .dk-pills { display: none !important; }
+.battle-dock .dk-card.dk-spent { opacity: .5; filter: grayscale(1); }
+.battle-dock .dk-card.dk-spent .dk-tru { display: none; }
+.bs-row { display: flex; align-items: center; gap: 4px; }
+.bs-row .bs-r { flex: 1 1 auto; }
+.bs-mv { display: flex; gap: 4px; flex: none; }
+.bs-mv button { min-width: 40px; min-height: 40px; padding: 0; line-height: 1; font-size: 16px; }
+.bs-row:first-child .bs-up, .bs-row:last-child .bs-dn { visibility: hidden; }

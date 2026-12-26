@@ -791,7 +791,7 @@ function markEco(k, { magic = false } = {}) {
   if (!t[k]) return setTurn({ [k]: true });
   // The Action is used: Action Surge's second one, but never for the Magic action (casting a spell).
   if (k === 'action' && t.surge && !t.action2) {
-    if (magic) { toast('Your Action is used, and Action Surge can’t be used for the Magic action (casting a spell).', 'warn', 5000); return null; }
+    if (magic) { toast('Action used · A2 can’t cast a spell (not Magic)', 'warn', 4000); return null; }
     return setTurn({ action2: true });
   }
   return null;
@@ -815,8 +815,8 @@ function hmInfo() {
   for (const f of D.features || []) {
     const t = String(f.text || '');
     const dd = /damage die of your Hunter[’']s Mark is a (d\d+)/i.exec(t); if (dd && dice) dice = dice.replace(/d\d+$/, dd[1]);
-    if (/Advantage on attack rolls against the creature currently marked by your Hunter[’']s Mark/i.test(t)) notes.push('Advantage on your attacks against it (' + f.name + ')');
-    if (/can[’']t break your Concentration on Hunter[’']s Mark/i.test(t)) notes.push('Taking damage can’t break your Concentration on it (' + f.name + ')');
+    if (/Advantage on attack rolls against the creature currently marked by your Hunter[’']s Mark/i.test(t)) notes.push(['Advantage vs target', f.name]);
+    if (/can[’']t break your Concentration on Hunter[’']s Mark/i.test(t)) notes.push(['Damage can’t break Conc.', f.name]);
   }
   return { dice, type, notes };
 }
@@ -936,23 +936,30 @@ function battleDockHtml({ full = false } = {}) {
     ${condSugg}`;
   // The player chooses which parts show (⚙ in the header): nothing here is forced on them.
   const hide = new Set(c.battleHide || []), show = (k) => !hide.has(k);
+  // Short pills, not paragraphs; ⓘ opens the full text in the side panel.
+  const pill = (t, tip = '') => `<span class="tag dk-pill"${tip ? ` title="${esc(tip)}"` : ''}>${esc(t)}</span>`;
+  const infoBtn = (name) => { const r = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D)).find((x) => fold(x.name) === fold(name)); return r ? `<button type="button" class="dk-info" data-act="aInfo" data-key="${esc(r.key)}" aria-label="${esc(name)}: details" title="Details">ⓘ</button>` : ''; };
   // Action Surge: Use it here; once used, the turn has a second Action (A2 above).
   const st = surgeTracker();
-  const surgeRow = st && show('surge') ? `<div class="dk-sec dk-card dk-surge"><div class="dk-l dk-title dk-lrow">${ico('fa:bolt')}<span class="grow">Action Surge</span><b class="num">${st.left}/${st.max}</b>${t.surge ? '<span class="dk-on">✓ Used this turn</span>' : `<button type="button" class="dk-tru" data-act="tUse" data-key="${esc(st.key)}" data-d="1" ${st.left >= 1 ? '' : 'disabled'} title="One more action this turn, except the Magic action">Use</button>`}</div><div class="small muted">${t.surge ? 'You have one more action this turn (A2), but not the Magic action: no spell with it.' : 'One more action on your turn, except the Magic action. Only once on a turn.'}</div></div>` : '';
+  // All used and none back until a rest: greyed out and folded (tap its title to open it).
+  const surgeRow = st && show('surge') ? `<div class="dk-sec dk-card dk-surge${st.left < 1 && !t.surge ? ' dk-spent' : ''}"><div class="dk-l dk-title dk-lrow">${ico('fa:bolt')}<span>Action Surge</span>${infoBtn(st.label)}<span class="grow dk-pills">${pill('+1 Action', 'One more action on your turn: A2')}${pill('Not Magic', 'Not for the Magic action: no spell with it')}${pill('1/turn', 'Only once on a turn')}</span><b class="num">${st.left}/${st.max}</b>${t.surge ? '<span class="dk-on">✓ Used</span>' : `<button type="button" class="dk-tru" data-act="tUse" data-key="${esc(st.key)}" data-d="1" ${st.left >= 1 ? '' : 'disabled'} title="One more action this turn, except the Magic action">Use</button>`}</div></div>` : '';
   // Hunter's Mark, while you concentrate on it: its extra damage to roll, and Move (a Bonus Action).
   const hm = hmActive() && show('hm') ? hmInfo() : null;
-  const hmRow = hm ? `<div class="dk-sec dk-card dk-hm"><div class="dk-l dk-title dk-lrow">${ico('fa:crosshairs')}<span class="grow">Hunter’s Mark</span>${hm.dice ? `<button type="button" class="sm dk-hmd" data-act="hmDmg" title="Roll the extra damage when you hit the marked creature">+${esc(hm.dice)} ${esc(hm.type)}</button>` : ''}<button type="button" class="dk-tru" data-act="hmMove" ${t.bonus ? 'disabled' : ''} title="When the marked creature drops to 0 Hit Points: move the mark to another creature you can see within range (a Bonus Action)">Move (BA)</button></div>
-    <div class="small muted">Extra damage when you hit the marked creature with an attack roll. Move the mark only when its target drops to 0 Hit Points.${hm.notes.length ? ' ' + hm.notes.map(esc).join('. ') + '.' : ''}</div></div>` : '';
+  const hmRow = hm ? `<div class="dk-sec dk-card dk-hm"><div class="dk-l dk-title dk-lrow">${ico('fa:crosshairs')}<span>Hunter’s Mark</span>${infoBtn(CL().play.concentration.spell)}<span class="grow dk-pills">${hm.dice ? `<button type="button" class="sm dk-hmd" data-act="hmDmg" title="Roll it when you hit the marked creature with an attack roll">+${esc(hm.dice)} ${esc(hm.type)} on hit</button>` : ''}${pill('Move: target at 0 HP', 'Move the mark only when its target drops to 0 Hit Points')}${hm.notes.map(([t, from]) => pill(t, from)).join('')}</span><button type="button" class="dk-tru" data-act="hmMove" ${t.bonus ? 'disabled' : ''} title="When the marked creature drops to 0 Hit Points: move the mark (a Bonus Action)">Move (BA)</button></div></div>` : '';
   return `${head}<div class="dk-ticks dk-ticks-top">${ticks}</div>
-    ${surgeRow}${hmRow}
-    ${show('rem') ? `<div class="dk-card dk-remblk"><div class="dk-l dk-title">${ico('fa:bell')}<span>Reminders</span></div>${remBox}${rems}</div>` : ''}
-    ${show('pins') ? pinRow : ''}
-    ${oaOn ? oaHtml(t, (k) => { const r = pinOf(k); return r && { ...r, pinKey: `oa:${k}` }; }, pinHtml) : ''}
-    ${show('modes') ? modeRow : ''}
-    ${show('mast') ? mastRow : ''}
-    ${compRows && show('comps') ? `<div class="dk-sec dk-sbs dk-card"><div class="dk-l dk-title">${ico('fa:paw')}<span>With you</span></div>${compRows}</div>` : ''}
+    ${dockOrder(c).map((k) => ({
+      surge: surgeRow, hm: hmRow,
+      rem: show('rem') ? `<div class="dk-card dk-remblk"><div class="dk-l dk-title">${ico('fa:bell')}<span>Reminders</span></div>${remBox}${rems}</div>` : '',
+      pins: show('pins') ? pinRow : '',
+      oa: oaOn ? oaHtml(t, (k2) => { const r = pinOf(k2); return r && { ...r, pinKey: `oa:${k2}` }; }, pinHtml) : '',
+      modes: show('modes') ? modeRow : '', mast: show('mast') ? mastRow : '',
+      comps: compRows && show('comps') ? `<div class="dk-sec dk-sbs dk-card"><div class="dk-l dk-title">${ico('fa:paw')}<span>With you</span></div>${compRows}</div>` : '',
+    })[k] || '').join('\n')}
 `;
 }
+/** The battle box parts in the player's order (⚙): any part they haven't placed keeps its usual place. */
+const DOCK_PARTS = ['surge', 'hm', 'rem', 'pins', 'oa', 'modes', 'mast', 'comps'];
+function dockOrder(c) { const mine = (c.battleOrder || []).filter((k) => DOCK_PARTS.includes(k)); return [...mine, ...DOCK_PARTS.filter((k) => !mine.includes(k))]; }
 /** What the battle box shows: each part on or off, for this character (a Fighter wants Action Surge, a Ranger Hunter's Mark). */
 async function battleSectionsDialog() {
   const c = CL(), hide = new Set(c.battleHide || []);
@@ -964,14 +971,23 @@ async function battleSectionsDialog() {
     ['modes', 'Modes', 'Switch your modes on and off', true],
     ['mast', 'Weapon mastery', 'Which weapon does what', true],
     ['comps', 'With you', 'Companions and summons out with you', true]].filter((x) => x[3]);
-  const html = `<p class="small muted">Untick a part to hide it from the battle box. Only parts your character has are listed.</p><div class="bs-list">${parts.map(([k, l, sub]) => `<label class="bs-r"><input type="checkbox" data-bs="${k}" ${k === 'oa' ? (c.battleOA !== false ? 'checked' : '') : hide.has(k) ? '' : 'checked'}><span><b>${esc(l)}</b><span class="small muted">${esc(sub)}</span></span></label>`).join('')}</div>`;
-  const v = await ask('Battle box: what it shows', html, [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }]);
+  const ord = dockOrder(c); parts.sort((a, b) => ord.indexOf(a[0]) - ord.indexOf(b[0]));
+  const html = `<p class="small muted">Untick a part to hide it. ↑ ↓ change the order. Only parts your character has are listed.</p><div class="bs-list">${parts.map(([k, l, sub]) => `<div class="bs-row" data-bsk="${k}"><span class="bs-mv"><button type="button" class="bs-up" data-bsmv="-1" aria-label="Move ${esc(l)} up">↑</button><button type="button" class="bs-dn" data-bsmv="1" aria-label="Move ${esc(l)} down">↓</button></span><label class="bs-r"><input type="checkbox" data-bs="${k}" ${k === 'oa' ? (c.battleOA !== false ? 'checked' : '') : hide.has(k) ? '' : 'checked'}><span><b>${esc(l)}</b><span class="small muted">${esc(sub)}</span></span></label></div>`).join('')}</div>`;
+  const v = await ask('Battle box: what it shows', html, [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }], {
+    onBody: (e) => { const b = e.target.closest('[data-bsmv]'); if (!b) return; const row = b.closest('.bs-row'), list = row.parentElement;
+      if (+b.dataset.bsmv < 0 && row.previousElementSibling) list.insertBefore(row, row.previousElementSibling);
+      else if (+b.dataset.bsmv > 0 && row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
+      b.focus(); },
+  });
   if (v !== 'save') return;
+  const order = [...document.querySelectorAll('.bs-row[data-bsk]')].map((r) => r.dataset.bsk);
   const got = {}; document.querySelectorAll('[data-bs]').forEach((b) => { got[b.dataset.bs] = b.checked; });
   const next = JSON.parse(JSON.stringify(CL()));
   // Keep hidden parts this character doesn't list now (a Hunter's Mark it may get back) as they were.
   next.battleHide = [...(c.battleHide || []).filter((k) => !(k in got)), ...Object.keys(got).filter((k) => k !== 'oa' && !got[k])];
   if ('oa' in got) next.battleOA = got.oa ? undefined : false;
+  // The order: the listed parts as arranged, with parts not listed now kept where they were.
+  const prev = dockOrder(c), queue = [...order]; next.battleOrder = prev.map((k) => (order.includes(k) ? queue.shift() : k));
   await apply({ character: next, events: [] });
 }
 async function dockReminderAdd() {
@@ -1130,7 +1146,9 @@ function renderDock() {
     const k = DOCK_SECS.find(([cls]) => card.classList.contains(cls))?.[1]; if (!k) return;
     const t = card.querySelector('.dk-title'); if (!t) return;
     t.dataset.act = 'dkFold'; t.dataset.k = k; t.setAttribute('role', 'button'); t.tabIndex = 0; t.setAttribute('aria-expanded', String(!fo[k]));
-    card.classList.toggle('folded', !!fo[k]);
+    // A spent part (all used until a rest) starts folded; opening it lasts until the page reloads.
+    const spent = card.classList.contains('dk-spent');
+    card.classList.toggle('folded', spent ? !state.dkSpentOpen?.has(k) : !!fo[k]);
   });
   const fa = el.querySelector('.dk-fall'); if (fa) { const open = !!el.querySelector('.dk-card:not(.folded)'); fa.textContent = open ? '⊟' : '⊞'; fa.title = open ? 'Fold every section' : 'Unfold every section'; }
   placeDock(el);
@@ -4175,7 +4193,9 @@ async function onClick(ev) {
     case 'dkRemAdd': return dockReminderAdd();
     case 'oaVs': return setTurn({ oaVs: CL().play?.turn?.oaVs ? 0 : 1 });
     case 'oaPop': return oaPopup();
-    case 'dkFold': { const fo = lsGet('dockFold', {}); fo[el.dataset.k] = !fo[el.dataset.k]; lsSet('dockFold', fo); return renderDock(); }
+    case 'dkFold': {
+      if (el.closest('.dk-card')?.classList.contains('dk-spent')) { const o = state.dkSpentOpen || (state.dkSpentOpen = new Set()); o.has(el.dataset.k) ? o.delete(el.dataset.k) : o.add(el.dataset.k); return renderDock(); }
+      const fo = lsGet('dockFold', {}); fo[el.dataset.k] = !fo[el.dataset.k]; lsSet('dockFold', fo); return renderDock(); }
     case 'dkFoldAll': { const open = !!document.querySelector('#battleDock .dk-card:not(.folded)'); lsSet('dockFold', open ? Object.fromEntries(DOCK_SECS.map(([, k]) => [k, true])) : {}); return renderDock(); }
     case 'turnTick': { const k = el.dataset.k, on = !CL().play?.turn?.[k]; return setTurn({ [k]: on, ...(k === 'action' && !on ? { atk: 0, atkPend: null, lightKey: null, lightExtra: null } : {}), ...(k === 'action2' && !on ? { atk2: 0 } : {}), ...(k === 'surge' && !on ? { action2: false, atk2: 0 } : {}) }); }
     case 'dockMin': document.body.classList.remove('dock-full'); if (lsGet('dockTiny', false)) { lsSet('dockTiny', false); return renderDock(); } lsSet('dockMin', !lsGet('dockMin', false)); return renderDock();
@@ -4209,18 +4229,18 @@ async function onClick(ev) {
     case 'tUse': {
       const eco = el.dataset.eco, tk = (D.trackers || []).find((x) => x.key === el.dataset.key);
       if (tk && isSurge(tk.label)) {
-        if (inBattle() && CL().play?.turn?.surge) return toast('Action Surge: only once on a turn.', 'warn', 4000);
+        if (inBattle() && CL().play?.turn?.surge) return toast('Action Surge: 1/turn', 'warn', 3000);
         await apply(P.useTracker(CL(), LB(), el.dataset.key, +el.dataset.d));
-        if (inBattle()) { await setTurn({ surge: true }); toast('Action Surge: you have one more action this turn (not the Magic action).', '', 4500); }
+        if (inBattle()) { await setTurn({ surge: true }); toast('Action Surge: +1 Action (A2)', '', 3000); }
         return;
       }
       await apply(P.useTracker(CL(), LB(), el.dataset.key, +el.dataset.d)); return eco ? markEco(eco) : undefined; }
     case 'hmMove': {
-      if (!hmActive()) return toast('Hunter’s Mark isn’t on: cast it first.', 'warn', 3500);
-      if (inBattle() && CL().play?.turn?.bonus) return toast('Your Bonus Action is already used this turn, so the mark can’t move until your next turn. (Tap BA in the battle box if that’s wrong.)', 'warn', 5500);
+      if (!hmActive()) return toast('Hunter’s Mark isn’t on', 'warn', 3000);
+      if (inBattle() && CL().play?.turn?.bonus) return toast('BA already used this turn', 'warn', 3000);
       addLog('use', 'Moved Hunter’s Mark to a new creature');
       if (inBattle()) await setTurn({ bonus: true });
-      return toast(`Hunter’s Mark moved${inBattle() ? ': Bonus Action used' : ''}. Only when its target dropped to 0 Hit Points.`, '', 4500); }
+      return toast(`Hunter’s Mark moved${inBattle() ? ' · BA used' : ''}`, '', 3000); }
     case 'hmDmg': { const h = hmInfo(); if (!h.dice) return; return rollEffect({ name: 'Hunter’s Mark', effects: [{ dice: h.dice, type: h.type }] }, 0); }
     case 'dkSections': return battleSectionsDialog();
     case 'ecoUse': { const k = el.dataset.k;

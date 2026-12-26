@@ -3414,3 +3414,14 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 /* v151: a clear gap before each spell level (Cantrips, Level 1…), so the levels read as separate sections. */
 .sp-group + .sp-group, #main .nrs .sp-group + .sp-group { margin-top: 30px !important; }
 .sp-group > summary { padding-top: 8px !important; padding-bottom: 8px !important; }
+/* v152: spell level header colours: white unless chosen (Menu → Layout and look → Spell level headers). */
+.sp-group[data-lvl="0"] > summary .t { color: var(--lh-0, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="1"] > summary .t { color: var(--lh-1, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="2"] > summary .t { color: var(--lh-2, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="3"] > summary .t { color: var(--lh-3, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="4"] > summary .t { color: var(--lh-4, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="5"] > summary .t { color: var(--lh-5, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="6"] > summary .t { color: var(--lh-6, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="7"] > summary .t { color: var(--lh-7, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="8"] > summary .t { color: var(--lh-8, var(--lh-all, var(--text))) !important; }
+.sp-group[data-lvl="9"] > summary .t { color: var(--lh-9, var(--lh-all, var(--text))) !important; }

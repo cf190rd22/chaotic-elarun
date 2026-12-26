@@ -609,7 +609,7 @@ function renderNow() {
   document.body.classList.toggle('ov-plain', ovPlain());
   // The top search box: the sheet's own flat magnifier (the 🔍 emoji sits high on iPhones).
   { const g = document.querySelector('.top-search > span[aria-hidden]'); if (g && !g.querySelector('svg')) { g.innerHTML = ico('fa:magnifying-glass'); g.classList.add('ts-ico'); } }
-  applyDockColours(); applyBoxColours(); applyIconColours(); applyAreaSizes(); document.body.classList.toggle('vt-inline', !!lsGet('vtInline', false)); applyVtFlow();
+  applyDockColours(); applyBoxColours(); applyLevelHeadColours(); applyIconColours(); applyAreaSizes(); document.body.classList.toggle('vt-inline', !!lsGet('vtInline', false)); applyVtFlow();
   applyTabLook(); document.body.dataset.tab = state.tab || ''; if (!document.getElementById('pageSpStyle')) applyPageSpacing();
   document.body.classList.toggle('no-tap-roll', !tapRoll());
   // Once per character per visit: add trackers its features should have (new class features, older characters).
@@ -1134,6 +1134,11 @@ function applyIconColours() {
 const BOX_COLS = [['slot', 'Spell slots', 'each level’s own colour'], ['trk', 'Tracker boxes', 'the accent colour']];
 function applyBoxColours() { const m = lsGet('boxColours', {}); for (const [k] of BOX_COLS) { if (m[k]) document.documentElement.style.setProperty(`--box-${k}`, m[k]); else document.documentElement.style.removeProperty(`--box-${k}`); } }
 const boxColourRows = () => BOX_COLS.map(([k, l, d]) => { const v = lsGet('boxColours', {})[k]; return `<label class="dc-it"><input type="color" data-boxcol="${k}" value="${v || (k === 'slot' ? '#5b8ef0' : '#5b8ef0')}" aria-label="${l} colour"><span>${l}${v ? '' : ` <small class="muted">(${d})</small>`}</span><button type="button" class="sm ghost" data-boxcolreset="${k}" ${v ? '' : 'hidden'} title="Back to ${esc(d.toLowerCase())}">Reset</button></label>`; }).join('');
+/** Spell level header colours (Menu → Layout and look): white (your text colour) unless you choose, for every level
+    at once or one level. One you set for a level wins over every level. Slot boxes keep their own colours. */
+const LH_KEYS = [['all', 'Every level'], ['0', 'Cantrips'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), `Level ${n}`])];
+function applyLevelHeadColours() { const m = lsGet('levelHeadCols', {}); for (const [k] of LH_KEYS) { if (m[k]) document.documentElement.style.setProperty(`--lh-${k}`, m[k]); else document.documentElement.style.removeProperty(`--lh-${k}`); } }
+const levelHeadRows = () => { const m = lsGet('levelHeadCols', {}); return LH_KEYS.map(([k, l]) => `<label class="dc-it"><input type="color" data-lhcol="${k}" value="${m[k] || m.all || '#e8eaf0'}" aria-label="${l} header colour"><span>${l}${m[k] ? '' : ` <small class="muted">(${k === 'all' ? 'white' : m.all ? 'as every level' : 'white'})</small>`}</span><button type="button" class="sm ghost" data-lhcolreset="${k}" ${m[k] ? '' : 'hidden'} title="Back to ${k === 'all' ? 'white' : 'every level'}">Reset</button></label>`).join(''); };
 function applyDockColours() { const mine = lsGet('dockColours', {}); for (const [k, , d] of DOCK_COLS) document.documentElement.style.setProperty(`--dc-${k}`, mine[k] || d); }
 const DOCK_SECS = [['dk-surge', 'surge'], ['dk-hm', 'hm'], ['dk-remblk', 'rem'], ['dk-pins', 'pins'], ['dk-oa', 'oa'], ['dk-modes', 'modes'], ['dk-mst', 'mst'], ['dk-sbs', 'sbs']];
 /** The small bar's OA: the opportunity attack part in a pop-up (using one, and what you can do when one is made at you). */
@@ -3742,7 +3747,7 @@ function spellsHtml() {
   };
   // Every slot level shows its pips, even with no spell of that level (for upcasting).
   if (!q) D.slots.forEach((n, k) => { if (n && !byLevel.has(k + 1)) byLevel.set(k + 1, []); });
-  const groups = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([lvl, spells]) => `<details class="sp-group" open><summary><span class="t">▾ ${lvl === 0 ? 'Cantrips' : 'Level ' + lvl}</span><span class="muted">${spells.length}</span>${lvl ? slotBoxes(lvl) : ''}</summary>${spells.length || availBy.has(lvl) ? head + [...spells].sort((a, b) => a.name.localeCompare(b.name)).map(row).join('') + (availBy.has(lvl) ? `<div class="sp-avail-h small">Not on your sheet: ${availBy.get(lvl).length} on your class list</div>` + availBy.get(lvl).map(availRow).join('') : '') : '<p class="small muted sp-none">No spells of this level: use these slots to upcast.</p>'}</details>`).join('');
+  const groups = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([lvl, spells]) => `<details class="sp-group" data-lvl="${lvl}" open><summary><span class="t">▾ ${lvl === 0 ? 'Cantrips' : 'Level ' + lvl}</span><span class="muted">${spells.length}</span>${lvl ? slotBoxes(lvl) : ''}</summary>${spells.length || availBy.has(lvl) ? head + [...spells].sort((a, b) => a.name.localeCompare(b.name)).map(row).join('') + (availBy.has(lvl) ? `<div class="sp-avail-h small">Not on your sheet: ${availBy.get(lvl).length} on your class list</div>` + availBy.get(lvl).map(availRow).join('') : '') : '<p class="small muted sp-none">No spells of this level: use these slots to upcast.</p>'}</details>`).join('');
   const pact = left.pact ? `<div class="sp-pact small">Pact Magic: level ${left.pact.level} · ${left.pact.left}/${left.pact.count} <span class="pips sp-slots">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k >= left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join('')}</span></div>` : '';
   const tools = `<div class="act-tools"><input id="spQ" type="search" placeholder="Search spells…" aria-label="Search spells" value="${esc(state.spQ || '')}">
     ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Every spell you could pick: the ones you haven't prepared and the rest of your class list, to add or swap in">★ Show all${hidden && !showAll ? ` (${hidden} unprepared)` : ''}</button><button data-act="spAdd" title="Any spell from your database, on any list">+ Add spell</button>${spColsHtml()}</div>`;
@@ -5052,7 +5057,7 @@ function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) =>
 async function lookReset() {
   const ok = await ask('Reset look?', '<p>Text sizes, spacing, battle box colours and position, bottom buttons (size, icons, where they go), numbers bar style, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: 'Cancel', value: null }, { label: 'Reset look', value: 'go', kind: 'primary' }]);
   if (ok !== 'go') return;
-  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabShow', 'tabZoom', 'tabPlace', 'pageSpacing', 'listView', 'vtInline', 'vtFlow', 'dockColours', 'boxColours', 'iconColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
+  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabShow', 'tabZoom', 'tabPlace', 'pageSpacing', 'listView', 'vtInline', 'vtFlow', 'dockColours', 'boxColours', 'levelHeadCols', 'iconColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
   location.reload();
 }
 async function deletePickDialog() {
@@ -5168,6 +5173,9 @@ async function openMenu(startAt = null) {
     ${lk('boxes', 'fa:list-check', 'Slot and tracker boxes', 'The colour a box is filled while you still have it', `${sub('Filled boxes', 'A spell slot or a use you still have is a filled box; one you’ve used is empty.')}
     <div class="dc-pick" id="apBoxCols">${boxColourRows()}</div>
 `)}
+    ${lk('lvlheads', 'fa:layer-group', 'Spell level headers', 'Cantrips, Level 1…: every level or each one', `${sub('Header colours', 'White unless you choose. Pick every level at once, or one level; one you set for a level wins over every level. Slot boxes keep their own colours.')}
+    <div class="dc-pick" id="apLhCols">${levelHeadRows()}</div>
+`)}
     ${lk('icons', 'fa:palette', 'Icon colours', 'Concentration, Ritual, every icon or any one', `${sub('Icon colours', 'White (your text colour) unless you choose. Pick one icon, or every icon at once; one you set yourself wins over every icon.')}
     <div class="dc-pick" id="apIconCols">${iconColourRows()}</div>
     <div class="row wrap ic-add"><select id="apIconPick" aria-label="Icon to colour"><option value="">Choose another icon…</option>${[['x:conc', 'Concentration'], ['x:ritual', 'Ritual'], ...FA_GALLERY.flatMap(([, ns]) => ns.map((n) => ['fa:' + n, n.replace(/-/g, ' ')]))].filter(([k]) => !(k in lsGet('iconColours', {})) && k !== 'x:conc' && k !== 'x:ritual').map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
@@ -5225,6 +5233,8 @@ async function openMenu(startAt = null) {
         if (e.target.dataset?.iconcol) { const box = body.querySelector('#apIconCols'); if (box) box.innerHTML = iconColourRows(); }
         if (e.target.id === 'apIconPick' && e.target.value) { lsSet('iconColours', { ...lsGet('iconColours', {}), [e.target.value]: '#ffffff' }); e.target.querySelector(`option[value="${CSS.escape(e.target.value)}"]`)?.remove(); e.target.value = ''; const box = body.querySelector('#apIconCols'); if (box) box.innerHTML = iconColourRows(); applyIconColours(); }
       });
+      body.addEventListener('input', (e) => { const lk2 = e.target.dataset?.lhcol; if (!lk2) return; lsSet('levelHeadCols', { ...lsGet('levelHeadCols', {}), [lk2]: e.target.value }); applyLevelHeadColours(); const r = e.target.parentElement.querySelector('[data-lhcolreset]'); if (r) r.hidden = false; const sm = e.target.parentElement.querySelector('small'); if (sm) sm.remove(); });
+      body.addEventListener('change', (e) => { if (e.target.dataset?.lhcol === 'all') { const box = document.querySelector('#apLhCols'); if (box) box.innerHTML = levelHeadRows(); } });
       body.addEventListener('input', (e) => { const bk = e.target.dataset?.boxcol; if (bk) { lsSet('boxColours', { ...lsGet('boxColours', {}), [bk]: e.target.value }); applyBoxColours(); const r = e.target.parentElement.querySelector('[data-boxcolreset]'); if (r) r.hidden = false; const sm = e.target.parentElement.querySelector('small'); if (sm) sm.remove(); return; } });
       body.addEventListener('input', (e) => { const k = e.target.dataset?.dockcol; if (!k) return; lsSet('dockColours', { ...lsGet('dockColours', {}), [k]: e.target.value }); applyDockColours(); const r = e.target.parentElement.querySelector('[data-dockcolreset]'); if (r) r.hidden = false; });
     },
@@ -5259,6 +5269,8 @@ async function openMenu(startAt = null) {
       if (spg) { spg.parentElement.querySelectorAll('[data-sppg]').forEach((x) => x.setAttribute('aria-pressed', String(x === spg))); const box = $('#apPageSp'); if (box) box.innerHTML = pageSpHtml(spg.dataset.sppg); return; }
       const icr = ev.target.closest('[data-iconcolreset]');
       if (icr) { ev.preventDefault(); const m = lsGet('iconColours', {}); delete m[icr.dataset.iconcolreset]; lsSet('iconColours', m); applyIconColours(); const box = body.querySelector('#apIconCols'); if (box) box.innerHTML = iconColourRows(); return; }
+      const lhr = ev.target.closest('[data-lhcolreset]');
+      if (lhr) { const m = lsGet('levelHeadCols', {}); delete m[lhr.dataset.lhcolreset]; lsSet('levelHeadCols', m); applyLevelHeadColours(); const box = document.querySelector('#apLhCols'); if (box) box.innerHTML = levelHeadRows(); return; }
       const br = ev.target.closest('[data-boxcolreset]');
       if (br) { const m = lsGet('boxColours', {}); delete m[br.dataset.boxcolreset]; lsSet('boxColours', m); applyBoxColours(); const box = document.querySelector('#apBoxCols'); if (box) box.innerHTML = boxColourRows(); return; }
       const dr = ev.target.closest('[data-dockcolreset]');

@@ -3439,6 +3439,15 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 .sp-group[data-lvl="7"] > summary .t { color: var(--lh-7, var(--lh-all, var(--text))) !important; }
 .sp-group[data-lvl="8"] > summary .t { color: var(--lh-8, var(--lh-all, var(--text))) !important; }
 .sp-group[data-lvl="9"] > summary .t { color: var(--lh-9, var(--lh-all, var(--text))) !important; }
+/* v154: Import check: a tick box on each row (big enough to tap), and search results that hold their two lines. */
+.ic-tick { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; margin: -6px 0 -6px -6px; flex: none; cursor: pointer; }
+.ic-tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.ic-line { align-items: center; }
+.ic-sec h4 { display: flex; align-items: center; gap: 8px; }
+.ic-sec h4 .ic-all { margin-left: auto; font-weight: 600; }
+.ic-pick { height: auto !important; min-height: 44px; padding: 8px 12px !important; line-height: 1.3; white-space: normal; overflow: visible; }
+.ic-pick small { display: block; margin-top: 2px; }
+.ic-res { display: grid; gap: 6px; }
 
 </style>
 <script>
@@ -15462,6 +15471,26 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const lib = LB(), tables = equipmentTables(lib);
     const found = {};
     const open = /* @__PURE__ */ new Set();
+    const tick = /* @__PURE__ */ new Set(), pend = {};
+    const pendText = (p) => `${p.name}${p.base ? ` (${p.base})` : ""}`;
+    const tickBox = (k, label) => `<label class="ic-tick" title="Tick if it\u2019s right"><input type="checkbox" data-ictick="${esc(k)}" ${tick.has(k) ? "checked" : ""} aria-label="${esc(label)}: right"></label>`;
+    const shiftAfter = (i) => {
+      const t2 = [...tick];
+      tick.clear();
+      for (const k of t2) {
+        if (!k.startsWith("c:")) {
+          tick.add(k);
+          continue;
+        }
+        const j = +k.slice(2);
+        if (j !== i) tick.add(j > i ? `c:${j - 1}` : k);
+      }
+      for (const k of Object.keys(pend).filter((x) => x.startsWith("c:")).sort((a, b) => +a.slice(2) - +b.slice(2))) {
+        const j = +k.slice(2), v = pend[k];
+        delete pend[k];
+        if (j !== i) pend[j > i ? `c:${j - 1}` : k] = v;
+      }
+    };
     const save = (next, msg) => {
       state.char = next;
       D = derive(next, lib);
@@ -15480,18 +15509,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const s1 = tm.length ? tm.map((x) => {
         const key2 = `${x.kind}:${x.ref}`;
         return `<div class="ic-m${open.has(key2) ? " open" : ""}" data-row="${esc(key2)}">
-        <div class="ic-line">${kindTag(x.kind)}<b class="grow">${esc(x.name)}</b><button class="sm${open.has(key2) ? "" : " primary"}" data-icfind="${esc(key2)}">${open.has(key2) ? "Close" : "Find a match"}</button><button class="sm" data-icown="${esc(key2)}" title="Homebrew, or not in the books: it stays as it is and leaves this list">Keep as my own</button></div>
+        <div class="ic-line">${pend[key2] ? tickBox(key2, x.name) : ""}${kindTag(x.kind)}<span class="grow"><b>${esc(x.name)}</b>${pend[key2] ? ` \u2192 <b>${esc(pendText(pend[key2]))}</b> <small class="muted">your pick</small>` : ""}</span><button class="sm${open.has(key2) || pend[key2] ? "" : " primary"}" data-icfind="${esc(key2)}">${open.has(key2) ? "Close" : pend[key2] ? "\u{1F50D} Change" : "Find a match"}</button><button class="sm" data-icown="${esc(key2)}" title="Homebrew, or not in the books: it stays as it is and leaves this list">Keep as my own</button></div>
         ${open.has(key2) ? `<div class="ic-find"><input type="search" class="ic-q" data-q="${esc(key2)}" value="${esc(x.name)}" aria-label="Search your database for ${esc(x.name)}"><div class="ic-res" data-res="${esc(key2)}">${resHtml(key2)}</div></div>` : ""}</div>`;
       }).join("") : '<p class="ic-ok">\u2713 Everything is in your database or kept as your own.</p>';
-      const s2 = tc.length ? tc.map((m) => `<div class="ic-m"><div class="ic-line">${kindTag(m.kind)}<span class="grow">${esc(matchText(m))} <small class="muted">${esc({ variant: "a magic item on that weapon", text: "named in its text", name: "same name", gear: "gear", base: "that weapon" }[m.how] || "")}</small></span><button class="sm primary" data-icok="${m.index}">\u2713 Right</button><button class="sm" data-icchg="${m.index}" aria-expanded="${open.has("chg:" + m.index)}" title="Search your database for the right one">${open.has("chg:" + m.index) ? "Close" : "\u{1F50D} Change"}</button><button class="sm" data-icno="${m.index}" title="Undo it, then find the right one">\u2717 Wrong</button></div>
+      const s2 = tc.length ? tc.map((m) => `<div class="ic-m"><div class="ic-line">${tickBox("c:" + m.index, m.from)}${kindTag(m.kind)}<span class="grow">${pend["c:" + m.index] ? `${esc(m.from)} \u2192 <b>${esc(pendText(pend["c:" + m.index]))}</b> <small class="muted">your pick</small>` : `${esc(matchText(m))} <small class="muted">${esc({ variant: "a magic item on that weapon", text: "named in its text", name: "same name", gear: "gear", base: "that weapon" }[m.how] || "")}</small>`}</span><button class="sm" data-icchg="${m.index}" aria-expanded="${open.has("chg:" + m.index)}" title="Search your database for the right one">${open.has("chg:" + m.index) ? "Close" : "\u{1F50D} Change"}</button><button class="sm" data-icno="${m.index}" title="Undo it, then find the right one">\u2717 Wrong</button></div>
       ${open.has("chg:" + m.index) ? `<div class="ic-find"><input type="search" class="ic-q" data-q="chg:${m.index}" value="${esc(String(m.from || "").replace(/\s*\([^)]*\)\s*$/, ""))}" aria-label="Search your database"><div class="ic-res" data-res="chg:${m.index}">${resHtml("chg:" + m.index)}</div></div>` : ""}</div>`).join("") : '<p class="ic-ok">\u2713 Nothing to check.</p>';
       const s3 = notes.length ? notes.map((x, i) => `<label class="ic-item${x.done ? " done" : ""}"><input type="checkbox" data-ic="${i}" ${x.done ? "checked" : ""}><span>${esc(x.text)}</span></label>`).join("") : '<p class="ic-ok">\u2713 No notes.</p>';
       const all = !tm.length && !tc.length && !left;
       const chip = (n2, label, sec) => `<button class="ic-chip${n2 ? "" : " ok"}" data-icjump="${sec}">${n2 ? `<b>${n2}</b> ${label}` : `\u2713 ${label}`}</button>`;
       return `${intro}${all ? '<p class="ic-done">\u2713 All sorted. Nothing left to check.</p>' : ""}
       <div class="ic-sum">${chip(tc.length, "to check", "c")}${chip(tm.length, "to match", "m")}${chip(left, "notes", "n")}</div>
-      <p class="small muted">${ic.from ? `From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ""}. ` : ""}Saved as you go; each list empties as you sort it.</p>
-      <section class="ic-sec" id="icSecC"><h4><span class="ic-n${tc.length ? "" : " ok"}">${tc.length || "\u2713"}</span> Matched by the sheet: is it right?</h4>${s2}</section>
+      <p class="small muted">${ic.from ? `From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ""}. ` : ""}Tick each one that\u2019s right, or pick the right one from a search (it stays in its box, ticked). Everything ticked is approved when you close this.</p>
+      <section class="ic-sec" id="icSecC"><h4><span class="ic-n${tc.length ? "" : " ok"}">${tc.length || "\u2713"}</span> Matched by the sheet: is it right?${tc.length > 1 ? `<button type="button" class="sm ic-all" data-ictickall>${tc.every((m) => tick.has("c:" + m.index)) ? "Untick all" : "Tick all"}</button>` : ""}</h4>${s2}</section>
       <section class="ic-sec" id="icSecM"><h4><span class="ic-n${tm.length ? "" : " ok"}">${tm.length || "\u2713"}</span> Not in your database</h4>${tm.length ? '<p class="small muted"><b>Find a match</b> searches names and descriptions (it may be one of a set). Homebrew? <b>Keep as my own</b>. The sheet also tries again whenever the DM updates the library.</p>' : ""}${s1}</section>
       <section class="ic-sec" id="icSecN"><h4><span class="ic-n${left ? "" : " ok"}">${left || "\u2713"}</span> Notes: sort on the sheet, then tick</h4>${s3}</section>`;
     };
@@ -15550,6 +15579,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           icJump(jump2.dataset.icjump);
           return;
         }
+        const tk = tg.closest("[data-ictick]");
+        if (tk) {
+          if (tk.checked) tick.add(tk.dataset.ictick);
+          else tick.delete(tk.dataset.ictick);
+          redraw();
+          return;
+        }
+        if (tg.closest("[data-ictickall]")) {
+          const tc = toConfirm(state.char), allOn = tc.every((m) => tick.has("c:" + m.index));
+          for (const m of tc) {
+            if (allOn) tick.delete("c:" + m.index);
+            else tick.add("c:" + m.index);
+          }
+          redraw();
+          return;
+        }
         const cb = tg.closest("[data-ic]");
         if (cb) {
           const c = structuredClone(state.char);
@@ -15598,6 +15643,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const no = tg.closest("[data-icno]");
         if (no) {
           const m = state.char.importCheck.matches[+no.dataset.icno];
+          shiftAfter(+no.dataset.icno);
           save(undoMatch(state.char, +no.dataset.icno), "Undone: find the right one below");
           const row = toMatch(state.char, lib).find((x) => (m.kind === "item" ? x.ref === m.ref : x.name === m.from) && x.kind === m.kind);
           if (row) {
@@ -15613,36 +15659,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           let [key2, j] = p.dataset.pick.split("|");
           const pick = found[key2]?.[+j];
           if (!pick) return;
-          if (key2.startsWith("chg:")) {
-            const idx = +key2.slice(4), m = state.char.importCheck.matches[idx];
-            open.delete(key2);
-            const undone = undoMatch(state.char, idx);
-            const row = toMatch(undone, lib).find((x) => (m.kind === "item" ? x.ref === m.ref : x.name === m.from) && x.kind === m.kind);
-            if (!row) {
-              save(undone);
-              redraw();
-              return;
-            }
-            save(undone);
-            key2 = `${row.kind}:${row.ref}`;
-            found[key2] = found["chg:" + idx];
-            delete found["chg:" + idx];
-            p.dataset.pick = `${key2}|${j}`;
-            open.add(key2);
-          }
-          const ref = refOf(key2);
+          const isChg = key2.startsWith("chg:");
+          const ref = isChg ? { kind: state.char.importCheck.matches[+key2.slice(4)]?.kind || "item" } : refOf(key2);
           let base = pick.base;
           const e = ref.kind === "item" ? lib.find("item", pick.name) : null;
           const opts = e && !base ? baseOptions(tables, magicInfo(e)) : [];
           if (opts.length) {
             const box = p.closest(".ic-find");
             if (!box.querySelector(".ic-base")) {
-              const guess = opts.find((w) => fold(toMatch(state.char, lib).find((x) => `${x.kind}:${x.ref}` === key2)?.name || "").includes(fold(w.name)));
+              const guess = opts.find((w) => fold(isChg ? state.char.importCheck.matches[+key2.slice(4)]?.from || "" : toMatch(state.char, lib).find((x) => `${x.kind}:${x.ref}` === key2)?.name || "").includes(fold(w.name)));
               box.insertAdjacentHTML("afterbegin", `<div class="ic-base row"><label>${esc(pick.name)}: which one? <select>${opts.map((w) => `<option ${guess === w ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label><button class="sm primary" data-pickbase="${esc(p.dataset.pick)}">Use</button></div>`);
             }
             return;
           }
-          save(applyMatch(state.char, lib, ref, { name: pick.name, base }), `Matched to ${pick.name}${base ? ` (${base})` : ""}`);
+          const pk = isChg ? "c:" + key2.slice(4) : key2;
+          pend[pk] = { name: pick.name, base };
+          tick.add(pk);
           open.delete(key2);
           redraw();
           return;
@@ -15652,12 +15684,34 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           const [key2, j] = pb.dataset.pickbase.split("|"), pick = found[key2]?.[+j];
           if (!pick) return;
           const base = pb.closest(".ic-base").querySelector("select").value;
-          save(applyMatch(state.char, lib, refOf(key2), { name: pick.name, base }), `Matched to ${pick.name} (${base})`);
+          const pk = key2.startsWith("chg:") ? "c:" + key2.slice(4) : key2;
+          pend[pk] = { name: pick.name, base };
+          tick.add(pk);
           open.delete(key2);
           redraw();
         }
       }
     });
+    if (tick.size) {
+      let c = state.char, n2 = 0;
+      for (const k of tick) if (k.startsWith("c:") && !pend[k]) {
+        c = confirmMatch(c, +k.slice(2));
+        n2++;
+      }
+      for (const k of tick) if (!k.startsWith("c:") && pend[k]) {
+        c = applyMatch(c, lib, refOf(k), pend[k]);
+        n2++;
+      }
+      for (const idx of [...tick].filter((k) => k.startsWith("c:") && pend[k]).map((k) => +k.slice(2)).sort((a, b) => b - a)) {
+        const m = c.importCheck?.matches?.[idx];
+        if (!m) continue;
+        c = undoMatch(c, idx);
+        const row = toMatch(c, lib).find((x) => (m.kind === "item" ? x.ref === m.ref : x.name === m.from) && x.kind === m.kind);
+        if (row) c = applyMatch(c, lib, { kind: row.kind, ref: row.ref }, pend["c:" + idx]);
+        n2++;
+      }
+      save(c, `Approved ${n2} ticked`);
+    }
     render();
   }
   function bannersHtml() {
@@ -24719,7 +24773,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 153;
+  var BUILD = 154;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

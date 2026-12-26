@@ -3387,6 +3387,20 @@ body.tabs-measured .battle-dock:not(.moved):not(.at-top), body.tabs-measured.tab
 body.act-meta-s .act-card, body.sp-meta-s .sp-card { --meta-fs: 10.5px; }
 body.act-meta-m .act-card, body.sp-meta-m .sp-card { --meta-fs: 11.5px; }
 body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
+/* v147: the Mode button fits its column: no text against the border. */
+#main .nr .nr-mode { padding: 0 8px; gap: 4px; justify-content: center; white-space: nowrap; }
+@media (max-width: 759px) {
+  #main .nr .nr-mode { padding: 0 5px; gap: 3px; font-size: 13px; }
+  #main .nr .nr-mode svg { width: 12px; height: 12px; }
+}
+/* v147: on a phone, the View menus on Actions and Spells open as a full screen, with Done at the top. */
+.tbm-top { display: none; }
+@media (max-width: 759px) {
+  #actCols[open] > .tb-menu, #spCols[open] > .tb-menu { position: fixed !important; inset: 0 !important; left: 0 !important; right: 0 !important; top: 0 !important; width: 100vw !important; max-width: none !important; min-width: 0 !important; height: 100dvh !important; max-height: none !important; margin: 0 !important; border-radius: 0 !important; z-index: 2000; overflow: auto; padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px); overscroll-behavior: contain; }
+  #actCols[open] .tbm-top, #spCols[open] .tbm-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: calc(-8px - env(safe-area-inset-top, 0px)); z-index: 1; background: var(--panel); margin: 0 -16px 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 17px; }
+  #actCols[open] .tbm-done, #spCols[open] .tbm-done { min-height: 44px; min-width: 88px; }
+  #actCols[open] .tb-menu button, #spCols[open] .tb-menu button { min-height: 44px; }
+}
 
 </style>
 <script>
@@ -17886,6 +17900,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "aScroll":
         lsSet("actScroll", !lsGet("actScroll", false));
         return render();
+      case "viewDone": {
+        const d = el.closest("details");
+        if (d) d.open = false;
+        return;
+      }
       case "listView": {
         lsSet("listView", { ...lsGet("listView", {}), [el.dataset.pg]: el.dataset.v });
         render();
@@ -19436,7 +19455,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   var LIST_VIEWS = [["full", "Full"], ["compact", "Compact"], ["names", "Names"]];
   var listView = (pg) => lsGet("listView", {})[pg] || "full";
-  var viewTop = (pg) => `<p class="tbm-h">List</p><div class="seg lv-seg">${LIST_VIEWS.map(([k, l]) => `<button type="button" data-act="listView" data-pg="${pg}" data-v="${k}" aria-pressed="${listView(pg) === k}">${l}</button>`).join("")}</div><p class="small muted lv-help">Full: everything. Compact: one line each, the numbers boxed. Names: just the names; tap one for the rest.</p>`;
+  var viewTop = (pg) => `<div class="tbm-top"><b>View \xB7 ${pg === "act" ? "Actions" : "Spells"}</b><button type="button" class="primary tbm-done" data-act="viewDone">Done</button></div><p class="tbm-h">List</p><div class="seg lv-seg">${LIST_VIEWS.map(([k, l]) => `<button type="button" data-act="listView" data-pg="${pg}" data-v="${k}" aria-pressed="${listView(pg) === k}">${l}</button>`).join("")}</div><p class="small muted lv-help">Full: everything. Compact: one line each, the numbers boxed. Names: just the names; tap one for the rest.</p>`;
   var SP_PAGES = () => [...TABS.map(([k, l]) => [k, l])];
   var spacingLabel = (v) => v <= 0.5 ? "Tight" : v < 1 ? "Compact" : v === 1 ? "Normal" : v <= 1.5 ? "Roomy" : "Very roomy";
   var spacingRow = (ax, pg = null) => {
@@ -24582,7 +24601,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 146;
+  var BUILD = 147;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

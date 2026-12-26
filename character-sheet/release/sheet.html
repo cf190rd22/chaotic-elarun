@@ -3363,8 +3363,30 @@ body.tabs-measured .battle-dock:not(.moved):not(.at-top), body.tabs-measured.tab
 #main .tb-menu .lv-seg button[aria-pressed="true"] { background: var(--accent-dim) !important; border-color: var(--accent) !important; color: var(--accent) !important; font-weight: 700; }
 #main .tb-menu .lv-seg button[aria-pressed="false"] { background: var(--panel-2) !important; color: var(--text) !important; }
 .tb-menu .seg button[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
-/* Compact and Names: a long name breaks with a hyphen where the browser can (iPhone, Mac), and stays in its own column. */
-#main :is(.act-card, .sp-card):is(.v-compact, .v-names) :is(.nm, .nm .n) { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+/* v146: words are never cut. A word that doesn't fit moves to the next line whole; a box grows to fit its longest word
+   ("Paralyzed", "Incapacitated", "Moonlight") rather than splitting it. No hyphens added. */
+#main :is(.nr, .nrs .spr) :is(.nm, .nm .n, .nr-t, .eff-t, .dmg, .dt, .hit, .dc, .box) { overflow-wrap: break-word !important; word-break: normal !important; hyphens: manual !important; -webkit-hyphens: manual !important; }
+#main .nr .eff-t, #main .nrs .spr .eff .eff-t { font-size: 12.5px; letter-spacing: -0.01em; padding-left: 7px; padding-right: 7px; }
+#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > .an, #main .sp-card:is(.v-compact, .v-names) .spr > summary > .nm { min-width: min-content; }
+/* v146: the number boxes in a row (Hit/DC, damage, effect) are one height: the tallest in the row, never under 40px. */
+#main .ar.nr > :is(.c-hit, .c-eff):not(.empty), #main .nrs .spr > summary > :is(.hdc, .eff) { align-self: stretch; display: flex; align-items: stretch; }
+#main .ar.nr > :is(.c-hit, .c-eff) > :is(button, .box, .eff-t), #main .nrs .spr > summary > :is(.hdc, .eff) > :is(button, .box, .eff-t) { min-height: 40px; height: auto; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
+/* v146 Compact: one line when it fits. When a name and its boxes can't share the line without cutting a word, the
+   boxes move under it, to the right; nothing is clipped. */
+#main .act-card.v-compact .nrt > .ar.nr, #main .sp-card.v-compact .spr > summary { flex-wrap: wrap !important; row-gap: 6px; }
+#main .act-card.v-compact .nrt > .ar.nr > .an, #main .sp-card.v-compact .spr > summary > .nm { flex: 1 1 0 !important; min-width: min-content !important; }
+#main .act-card.v-compact .nrt > .ar.nr > .c-eff:not(.empty), #main .sp-card.v-compact .spr > summary > .eff { margin-left: auto; }
+#main .act-card.v-compact .nrt > .ar.nr > :is(.c-hit, .c-eff):not(.empty), #main .sp-card.v-compact .spr > summary > :is(.hdc, .eff) { flex: 0 0 auto !important; max-width: none !important; min-width: min-content; overflow: visible !important; }
+#main .act-card.v-compact .nrt > .ar.nr > .c-hit:not(.empty), #main .sp-card.v-compact .spr > summary > .hdc { margin-left: auto; }
+#main .act-card.v-compact .nrt > .ar.nr > .c-hit.empty + .c-eff, #main .sp-card.v-compact .spr > summary > .hdc:empty + .eff { margin-left: auto; }
+#main :is(.act-card.v-compact .c-eff, .sp-card.v-compact .eff) .eff-t { display: inline-flex !important; overflow: visible !important; text-overflow: clip !important; white-space: normal !important; max-width: 10em; text-align: center; }
+#main :is(.act-card, .sp-card) :is(.c-eff, .eff) .dmg { white-space: nowrap; }
+#main .ar.nr > :is(.c-hit, .c-eff):not(.empty), #main .nrs .spr > summary > :is(.hdc, .eff) { align-self: stretch !important; }
+#main .ar.nr > :is(.c-hit, .c-eff) > :is(button, .box, .eff-t), #main .nrs .spr > summary > :is(.hdc, .eff) :is(button, .box, .eff-t) { min-height: 40px !important; height: auto !important; align-self: stretch !important; }
+/* v146: the details line's size per page (Actions and Spells each choose in View). */
+body.act-meta-s .act-card, body.sp-meta-s .sp-card { --meta-fs: 10.5px; }
+body.act-meta-m .act-card, body.sp-meta-m .sp-card { --meta-fs: 11.5px; }
+body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 
 </style>
 <script>
@@ -13010,9 +13032,35 @@ ${cleanName(f.name)}: ${p.text}`;
       else window.scrollBy(0, d);
     }
   }
+  var lastTapAt = 0;
+  var lastY = 0;
+  document.addEventListener("pointerdown", () => {
+    lastTapAt = Date.now();
+  }, { capture: true, passive: true });
+  window.addEventListener("scroll", () => {
+    const y = window.scrollY;
+    if (y < 4 && lastY > 200 && Date.now() - lastTapAt < 1500 && !state.keepTop) {
+      const to = lastY;
+      requestAnimationFrame(() => {
+        if (window.scrollY < 4 && !state.keepTop) window.scrollTo(0, to);
+      });
+      return;
+    }
+    lastY = y;
+  }, { passive: true });
   function render() {
+    const tab0 = state.tab, y0 = window.scrollY, anchored = !!scrollAnchor;
     renderNow();
     keepScrollAnchor();
+    if (anchored || state.tab !== tab0 || state.keepTop) return;
+    const back = () => {
+      if (state.tab === tab0 && !state.keepTop && y0 > 8 && window.scrollY < 4) window.scrollTo(0, Math.min(y0, document.documentElement.scrollHeight - innerHeight));
+    };
+    back();
+    requestAnimationFrame(() => {
+      back();
+      setTimeout(back, 60);
+    });
   }
   function renderNow() {
     if (!state.char || !state.lib) {
@@ -13034,8 +13082,10 @@ ${cleanName(f.name)}: ${p.text}`;
     document.body.classList.toggle("act-scroll", !!lsGet("actScroll", false));
     document.body.classList.toggle("eco-ic", ecoPos() === "icon");
     {
-      const ms = lsGet("metaSize", "m");
-      for (const x of ["s", "m", "l"]) document.body.classList.toggle("meta-" + x, ms === x);
+      for (const pg of ["act", "sp"]) {
+        const ms = metaSize(pg);
+        for (const x of ["s", "m", "l"]) document.body.classList.toggle(`${pg}-meta-${x}`, ms === x);
+      }
       for (const pg of ["act", "sp"]) {
         const d = dtLook(pg);
         document.body.classList.toggle(pg + "-dti-off", !d.icon);
@@ -13253,7 +13303,7 @@ ${cleanName(f.name)}: ${p.text}`;
   };
   function effectsHtml(r) {
     const k = esc(r.key);
-    return r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${dtIco(e.type)}${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? " \u25B2" : ""}</span>`).join("") : "\u2014";
+    return r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}">${esc(e.dice)} <span class="muted small">${dtIco(e.type)}${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text).replace(/\//g, "/\u200B")}${r.upcast ? " \u25B2" : ""}</span>`).join("") : "\u2014";
   }
   function effectChip(r, hit) {
     const k = esc(r.key);
@@ -16288,11 +16338,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const filtersOpen = !!state.actFiltersOpen, cards = false, flat = true;
     const hide = new Set(lsGet("actCols", []));
     const anyOpen = GROUPS2.some(([g]) => state.folds?.["ag:" + g] !== false);
-    const colsPanel = `<details class="tb-drop tb-view" id="actCols"><summary class="tb"><span class="tb-i">\u2630</span><span class="tb-l">View</span></summary><div class="tb-menu">${viewTop("act")}<p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? "" : "checked"}> ${l}</label>`).join("")}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button>${spacingHtml("actions")}</div></details>`;
+    const colsPanel = `<details class="tb-drop tb-view" id="actCols"><summary class="tb"><span class="tb-i">\u2630</span><span class="tb-l">View</span></summary><div class="tb-menu">${viewTop("act")}<p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? "" : "checked"}> ${l}</label>`).join("")}${rowLookHtml(["act"])}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button>${spacingHtml("actions")}</div></details>`;
     const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">\u2699</span><span class="tb-l">Tools \u25BE</span></summary><div class="tb-menu">
     <button type="button" data-act="aScroll" aria-pressed="${lsGet("actScroll", false)}" title="On a phone: one line per row, as a table you scroll sideways">${lsGet("actScroll", false) ? "\u25CF" : "\u25CB"} Wide rows (scroll sideways)</button>
     <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? "\u25CF" : "\u25CB"} Show hidden rows</button>
-    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${rowLookHtml(["act"])}</div></details>`;
+    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button></div></details>`;
     const pills = (list, cur, act) => list.map(([k, l]) => `<button type="button" data-act="${act}" data-f="${k}" aria-pressed="${cur === k}">${l}</button>`).join("");
     const toolbar = `<input id="actQ" class="act-q" type="search" placeholder="Search actions\u2026" aria-label="Search actions" value="${esc(state.actQ || "")}">
     <div class="act-tb">${tbBtn("aFilters", "\u229F", "Filters", filtersOpen || f !== "all" || t !== "all")}${tbBtn("aCollapse", anyOpen ? "\u229F" : "\u229E", anyOpen ? "Collapse" : "Expand")}<span class="grow"></span>${colsPanel}${toolsPanel}</div>
@@ -16505,7 +16555,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function actionCells(r, { leftCast = false } = {}) {
     const k = esc(r.key);
     const hit = !r.hit ? '<span class="muted nil">\u2014</span>' : r.hit.attack !== void 0 && r.hit.attack !== null ? `<button class="hit${r.kind === "spell" ? dcCls(null, r.hit.attack) : ""}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit.save ? `<span class="dc${r.kind === "spell" ? dcCls(r.hit.dc) : ""}">${r.hit.dc ? `DC ${r.hit.dc} ` : ""}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted nil">\u2014</span>';
-    const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? " \u25B2" : ""}</span>`).join("") : '<span class="muted nil">\u2014</span>';
+    const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text).replace(/\//g, "/\u200B")}${r.upcast ? " \u25B2" : ""}</span>`).join("") : '<span class="muted nil">\u2014</span>';
     const tr = r.tracker;
     const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}${r.vary ? " \xB7 you choose how many" : ""}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 U: ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
     const tags = [r.conc ? concTag() : "", r.ritual ? ritTag() : "", r.uses ? `<span class="tag free${r.uses.used ? " used" : ""}">${r.uses.label === "free" || r.uses.label === "Free" ? "Free" : r.uses.label === "No slot" ? "Uses no spell slot" : r.uses.label === "Ritual" ? "Ritual only" : r.uses.max ? "Uses" : "1\xD7"}${r.uses.max ? ` ${r.uses.left}/${r.uses.max}` : r.uses.used ? " used" : ""}</span>` : "", r.missing ? '<span class="tag miss">Not in database</span>' : ""].join("");
@@ -16596,7 +16646,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : "";
   }
   function effNice(r, k) {
-    return r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}${e.type ? " " + esc(e.type) : ""}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${dtName(e.type, e.note)}</span>${r.upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text)}${r.upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</span>`).join("");
+    return r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}${e.type ? " " + esc(e.type) : ""}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${dtName(e.type, e.note)}</span>${r.upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text).replace(/\//g, "/\u200B")}${r.upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</span>`).join("");
   }
   var NR_ICON = { weapon: "fa:khanda", ranged: "fa:crosshairs", spell: "fa:wand-magic-sparkles", item: "fa:gem", feature: "fa:bookmark", other: "fa:bookmark" };
   var nrHead = (kind, hide = /* @__PURE__ */ new Set()) => {
@@ -17309,7 +17359,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function spellEffHtml(e, cast, index, s = null) {
     const { effects, upcast } = spellEffect(e || {}, D.totalLevel, cast ? D.mods[cast.ability] : 0, s ? spellDamageBonus(D, s, e, spellsNow()) : null, null);
     if (!effects.length) return '<span class="muted nil">\u2014</span>';
-    return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === "heal" ? " heal" : ""}" data-act="spDmg" data-id="${esc(e.id || "")}" data-cls="${esc(cast?.cls || "")}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ""}" data-si="${s ? s.index : ""}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}${dtName(x.type)}</span>${upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text)}${upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</span>`).join("");
+    return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === "heal" ? " heal" : ""}" data-act="spDmg" data-id="${esc(e.id || "")}" data-cls="${esc(cast?.cls || "")}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ""}" data-si="${s ? s.index : ""}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}${dtName(x.type)}</span>${upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text).replace(/\//g, "/\u200B")}${upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</span>`).join("");
   }
   function classPool(list, limits, q) {
     const lib = LB(), have = new Set(list.map((s) => fold(s.name))), seen = /* @__PURE__ */ new Map(), out = [];
@@ -17684,8 +17734,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           return;
         }
         state.tab = t;
+        state.keepTop = true;
         render();
         window.scrollTo({ top: 0 });
+        setTimeout(() => {
+          state.keepTop = false;
+        }, 120);
         return;
       }
       case "advCycle": {
@@ -17806,8 +17860,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         state.savedAt = c.savedAt;
         await Store.setMeta("lastChar", c.id);
         if (!matchMedia("(min-width: 1400px)").matches) setPartyOpen(false);
+        state.keepTop = true;
         render();
         window.scrollTo({ top: 0 });
+        setTimeout(() => {
+          state.keepTop = false;
+        }, 120);
         return;
       }
       case "aStar":
@@ -17837,6 +17895,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "rowLook":
         lsSet(el.dataset.k, el.dataset.v);
+        if (el.dataset.k === "metaSize") {
+          lsSet("metaSize.act", el.dataset.v);
+          lsSet("metaSize.sp", el.dataset.v);
+        }
         el.parentElement?.querySelectorAll('[data-act="rowLook"]').forEach((b) => b.setAttribute("aria-pressed", String(b === el)));
         return render();
       case "dtAbbrEdit":
@@ -18685,8 +18747,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "pendingList":
         state.tab = "features";
+        state.keepTop = true;
         render();
         window.scrollTo({ top: 0 });
+        setTimeout(() => {
+          state.keepTop = false;
+        }, 120);
         return;
     }
   }
@@ -19377,7 +19443,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const v = spacing(ax, pg), rows = ax === "sp", at = pg ? "@" + pg : "";
     return `<div class="sp-ctl"><span class="sp-t" title="${rows ? "Up and down: row height and the gaps between rows" : "Side to side: the gaps between columns and the padding at the sides"}">${rows ? "\u21D5 Rows" : "\u21D4 Columns"}</span><button type="button" data-ap="${ax}-${at}" aria-label="${rows ? "Rows" : "Columns"} tighter">\u2212</button><input type="range" class="sp-range" data-ax="${ax}" data-pg="${pg || ""}" min="0.25" max="2.5" step="0.25" value="${v}" aria-label="${rows ? "Spacing between rows" : "Spacing between columns"}"><button type="button" data-ap="${ax}+${at}" aria-label="${rows ? "Rows" : "Columns"} roomier">+</button><span class="sp-v" data-ax="${ax}" data-pg="${pg || ""}">${spacingLabel(v)}</span></div>`;
   };
-  var spacingHtml = (pg = null) => !pg ? `<div class="sp-two">${spacingRow("sp")}${spacingRow("sh")}</div>` : `<p class="tbm-h">Spacing on every page</p><div class="sp-two">${spacingRow("sp")}${spacingRow("sh")}</div>${pageSpHtml(pg)}`;
+  var spacingHtml = (pg = null) => !pg ? `<div class="sp-two">${spacingRow("sp")}${spacingRow("sh")}</div>` : `${pageSpHtml(pg).replace(">Only on ", ">Spacing on ")}<p class="small muted">Every page at once: Menu \u2192 Layout \u2192 Spacing.</p>`;
   var pageSpHtml = (pg) => {
     const o = pageSp()[pg] || {}, name = (SP_PAGES().find(([k]) => k === pg) || [pg, pg])[1];
     return `<div class="pg-sp" data-pgsp="${pg}"><p class="tbm-h">Only on ${esc(name)}${o.sp != null || o.sh != null ? ` <button type="button" class="sm ghost pg-sp-reset" data-ap="sp=@${pg}" data-ap2="sh=@${pg}">Same as every page</button>` : ""}</p><div class="sp-two">${spacingRow("sp", pg)}${spacingRow("sh", pg)}</div></div>`;
@@ -19394,11 +19460,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return `<p class="tbm-h">${label}</p><div class="seg">${[["on", "Icon"], ["off", "No icon"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="dtIcon.${pg}" data-v="${k}" aria-pressed="${ic === k}">${l}</button>`).join("")}</div>
     <div class="seg">${[["auto", "Auto"], ["full", "Bludgeoning"], ["short", esc(dtShort("bludgeoning"))], ["none", "No words"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="dtText.${pg}" data-v="${k}" aria-pressed="${tx === k}" title="${k === "auto" ? "The full name; on a phone, spells show the icon only" : k === "short" ? "Short forms: change them below" : ""}">${l}</button>`).join("")}</div>`;
   };
+  var metaSize = (pg) => lsGet(`metaSize.${pg}`, lsGet("metaSize", "m"));
   var rowLookHtml = (pages = ["act", "sp"]) => {
-    const ms = lsGet("metaSize", "m");
+    const one = pages.length === 1 ? pages[0] : null, ms = metaSize(one || "act");
     return `<div class="row-look">${pages.map((pg) => dtLookHtml(pg, pages.length > 1 ? `Damage types on ${pg === "act" ? "Actions" : "Spells"}` : "Damage types")).join("")}<button type="button" class="sm" data-act="dtAbbrEdit">Short forms\u2026</button>
-    <p class="tbm-h">Details text</p><div class="seg">${[["s", "Small"], ["m", "Medium"], ["l", "Large"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="metaSize" data-v="${k}" aria-pressed="${ms === k}">${l}</button>`).join("")}</div>
-    <p class="tbm-h">A / BA / R on a spell (phone and tablet)</p><div class="seg">${[["icon", "Under the icon"], ["btn", "Under its cast button"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="ecoPos" data-v="${k}" aria-pressed="${ecoPos() === k}">${l}</button>`).join("")}</div></div>`;
+    <p class="tbm-h">Details text</p><div class="seg">${[["s", "Small"], ["m", "Medium"], ["l", "Large"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="${one ? `metaSize.${one}` : "metaSize"}" data-v="${k}" aria-pressed="${ms === k}">${l}</button>`).join("")}</div>
+    ${one === "sp" ? "" : `<p class="tbm-h">A / BA / R on a spell (phone and tablet)</p><div class="seg">${[["icon", "Under the icon"], ["btn", "Under its cast button"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="ecoPos" data-v="${k}" aria-pressed="${ecoPos() === k}">${l}</button>`).join("")}</div>`}</div>`;
   };
   var ecoPos = () => lsGet("ecoPos", "icon");
   function syncSpacingUi() {
@@ -19410,7 +19477,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     });
     document.querySelectorAll(".pg-sp[data-pgsp]").forEach((b) => {
       const pg = b.dataset.pgsp, o = pageSp()[pg] || {}, has2 = o.sp != null || o.sh != null, h = b.querySelector(".tbm-h");
-      if (h && !!h.querySelector(".pg-sp-reset") !== has2) b.outerHTML = pageSpHtml(pg);
+      if (h && !!h.querySelector(".pg-sp-reset") !== has2) b.outerHTML = b.closest(".tb-menu") ? pageSpHtml(pg).replace(">Only on ", ">Spacing on ") : pageSpHtml(pg);
     });
   }
   async function lookReset() {
@@ -24515,7 +24582,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 145;
+  var BUILD = 146;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -3545,3 +3545,6 @@ body.colbtn-stats .col-rs.l, body.colbtn-trackers .col-rs.r { display: none !imp
 /* v162: Actions and Spells page sizes follow Main page until chosen. */
 .as-n .as-follow { display: block; font-size: 11.5px; }
 .as-n .as-follow[hidden] { display: none; }
+/* v163: menu sections as tiles in the same grid as Level up, Sync, Backup… */
+.mn-quick .mn-tsec { justify-content: flex-start; text-align: center; line-height: 1.2; }
+.mn-quick button > span { overflow-wrap: anywhere; }

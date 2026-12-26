@@ -1552,6 +1552,35 @@ body.asg-on #detail { padding-top: 0 !important; }
 @media (max-width: 700px) { .asg-row summary { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; } .asg-rt { max-width: none; } .asg-rf { grid-column: 1 / -1; grid-row: 2; } }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
 @media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
+/* Select and edit many */
+.bk-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.bk-meta b { margin-right: 4px; font-size: 13px; }
+.bk-meta button { min-height: 0; height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12.5px; }
+.bk-meta button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.bk-meta button.danger { color: var(--danger, #c0392b); }
+.bk-meta button:disabled { opacity: .45; }
+.row.bk-mode { cursor: pointer; }
+.bk-cb { flex: none; width: 20px; height: 20px; border-radius: 6px; border: 2px solid color-mix(in srgb, var(--muted) 60%, transparent); display: grid; place-items: center; font-size: 13px; font-weight: 800; color: var(--accent-text); margin-right: 8px; }
+.row.bk-sel { background: var(--accent-dim); }
+.row.bk-sel .bk-cb { background: var(--accent); border-color: var(--accent); }
+.bk { max-width: 860px; margin: 0 auto; padding: 14px 0 40px; display: flex; flex-direction: column; gap: 14px; }
+.bk-top { display: flex; gap: 12px; align-items: center; } .bk-top h2 { margin: 0; font-size: 22px; font-weight: 750; letter-spacing: -.02em; } .bk-top p { margin: 2px 0 0; }
+.bk-sel { display: flex; flex-wrap: wrap; gap: 6px; max-height: 120px; overflow-y: auto; }
+.bk-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 13px; background: var(--hover); font-size: 12.5px; }
+.bk-chip button { min-height: 0; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.bk-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 14px; border-radius: 16px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); }
+.bk-l { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 650; color: var(--muted); }
+.bk-l select, .bk-l input { min-width: 200px; height: 36px; font-size: 14px; color: var(--text); }
+.bk-warn { margin: 0; color: var(--warn); font-weight: 600; }
+.bk-ph { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
+.bk-rows { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.bk-row { display: grid; grid-template-columns: minmax(120px, 1.3fr) 1fr auto 1fr; gap: 8px; align-items: center; padding: 7px 12px; font-size: 13px; background: var(--panel); }
+.bk-row + .bk-row { border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+.bk-row.same { opacity: .55; } .bk-n { font-weight: 600; } .bk-from { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+.bk-row.same .bk-from { text-decoration: none; } .bk-to { font-weight: 600; } .bk-arrow { color: var(--muted); }
+.bk-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+body.bulk-on #detail { padding-top: 0 !important; }
+@media (max-width: 700px) { .bk-row { grid-template-columns: 1fr auto 1fr; } .bk-n { grid-column: 1 / -1; } .bk-l, .bk-l select, .bk-l input { width: 100%; min-width: 0; } }
 .dp-list { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .dp-group { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
 .dp-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
@@ -6541,9 +6570,11 @@ const App = {
     const hideBtn = '<button class="list-hide" data-act="hide-list" title="Hide this list ( \\ ). Click the » Results strip to bring it back" aria-label="Hide the results list">«</button>';
     if (this.isHome()) { el.innerHTML = `<span>${this.entries.size.toLocaleString()} entries</span><span class="rm-right">${hideBtn}</span>`; $('#facetBar').hidden = true; return; }
     const n = this.ids.length, q = this.activeQuery().trim();
+    if (Bulk.on) { el.innerHTML = Bulk.metaHtml() + `<span class="rm-right">${hideBtn}</span>`; this.renderFacets(); return; }
     let html = `<span class="rm-count" title="${this.lastMs.toFixed(1)} ms">${n.toLocaleString()} result${n === 1 ? '' : 's'}${q ? ` for “<b>${esc(q)}</b>”` : ''}</span><span class="rm-right">`;
     const vs = this.viewState();
     const sortOpts = Object.entries(SORTS).filter(([, v]) => !v.types || v.types.includes(this.tab));
+    html += `<button data-act="bk-start" title="Tick several entries and edit them together">Select</button>`;
     html += `<select class="src-sel" data-act="sort" aria-label="Sort">${sortOpts.map(([k, v]) => `<option value="${k}" ${k === vs.sort ? 'selected' : ''}>${k === 'default' ? 'Default order' : esc(v.label)}</option>`).join('')}</select>`;
     const nf = this.activeFilterCount();
     html += `<button data-act="filters" class="${nf ? 'on' : ''}" aria-expanded="${this.facetOpen}"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8Z"/></svg>Filters${nf ? ` (${nf})` : ''}</button>`;
@@ -6797,7 +6828,8 @@ const App = {
     const el = $('#detail');
     if (!e && Forge.on) { Forge.render(); return; }
     if (!e && AsGuide.on) { AsGuide.render(); return; }
-    if (e) { Forge.on = false; AsGuide.on = false; document.body.classList.remove('forge-on', 'asg-on'); }
+    if (!e && Bulk.panel) { Bulk.render(); return; }
+    if (e) { Forge.on = false; AsGuide.on = false; Bulk.panel = false; document.body.classList.remove('forge-on', 'asg-on', 'bulk-on'); }
     if (!e) { el.innerHTML = (Cols.active ? `<div class="fip-bar tray-only">${Cols.trayHtml(null)}</div>` : '') + '<div class="empty">Select an entry, or press <span class="kbd">/</span> to search.</div>'; return; }
     const keepY = this.currentId === id ? el.scrollTop : null; // redrawing the same page: don't jump to the top
     this.currentId = id;
@@ -6891,10 +6923,10 @@ function rowAreaIcon(e) {
 /** One result row. `i` is its row index (for the keyboard cursor); showType adds a category badge. */
 function rowHtml(e, i, style = '', showType = false) {
   const chip = rowChip(e);
-  const cls = 'row' + (i >= 0 && i === App.cursor ? ' cur' : '') + (e.id === App.currentId ? ' open' : '');
+  const cls = 'row' + (i >= 0 && i === App.cursor ? ' cur' : '') + (e.id === App.currentId ? ' open' : '') + (Bulk.on ? ' bk-mode' + (Bulk.sel.has(e.id) ? ' bk-sel' : '') : '');
   const chipHtml = chip ? `<span class="chip"${chip.c ? ` style="color:${chip.c}"` : chip.h != null ? ` style="--h:${chip.h}"` : ''}>${esc(chip.t)}</span>` : '';
   return `<div class="${cls}" data-id="${esc(e.id)}"${style ? ` style="${style}"` : ''}>
-    ${chipHtml}<div class="t"><div class="n">${highlight(e.name, App.activeQuery())}${spellIcons(e)}</div><div class="s">${(() => { const bm = bodyMatch(e); return bm ? `<span class="snip">${bm.html}</span>` : rowAreaIcon(e) + esc(rowMeta(e)); })()}</div></div>
+    ${Bulk.on ? `<span class="bk-cb" aria-hidden="true">${Bulk.sel.has(e.id) ? '✓' : ''}</span>` : ''}${chipHtml}<div class="t"><div class="n">${highlight(e.name, App.activeQuery())}${spellIcons(e)}</div><div class="s">${(() => { const bm = bodyMatch(e); return bm ? `<span class="snip">${bm.html}</span>` : rowAreaIcon(e) + esc(rowMeta(e)); })()}</div></div>
     ${showType ? Types.badge(e.type) : ''}
     <button class="star ${e.fav ? 'on' : ''}" data-act="fav" aria-label="Toggle favourite">${e.fav ? '★' : '☆'}</button></div>`;
 }
@@ -6912,6 +6944,161 @@ function groupHeadHtml(r, style) {
     <span class="gi">${closed ? '⊞' : '⊟'}</span>${esc(r.label)} <span class="gc">${r.count}</span>
     ${App.tab === '' && r.tab ? `<button class="go" data-tab="${esc(r.tab)}">Open tab →</button>` : ''}</div>`;
 }
+
+/* ---------- Select and edit many entries at once ----------
+   Search and filter as usual, tick entries (or Select all shown), then change one field on all of them,
+   with a before/after preview and undo. */
+const Bulk = {
+  on: false, panel: false, sel: new Set(), last: null,
+  f: { field: 'source', mode: 'set', value: '', other: '' },
+  LISTY: /^(classes|tags|subclasses|properties|damage immunities|damage resistances|condition immunities|languages|senses|skills)$/i,
+  start() { this.on = true; App.renderMeta(); VList.paint(true); },
+  stop() { this.on = false; this.panel = false; this.sel.clear(); document.body.classList.remove('bulk-on'); App.renderMeta(); VList.paint(true); if (!App.currentId) App.showDetail(null); },
+  shown() { return App.ids.filter((id) => App.entries.has(id)); },
+  toggle(id, shift) {
+    if (shift && this.last) {
+      const ids = this.shown(), a = ids.indexOf(this.last), b = ids.indexOf(id);
+      if (a >= 0 && b >= 0) { const on = !this.sel.has(id); for (const x of ids.slice(Math.min(a, b), Math.max(a, b) + 1)) on ? this.sel.add(x) : this.sel.delete(x); }
+    } else if (this.sel.has(id)) this.sel.delete(id); else this.sel.add(id);
+    this.last = id; this.refresh();
+  },
+  refresh() { App.renderMeta(); VList.paint(true); if (this.panel) this.render(); },
+  metaHtml() {
+    const n = this.sel.size, shown = this.shown().length, allIn = shown && this.shown().every((id) => this.sel.has(id));
+    return `<span class="bk-meta"><b>${n} selected</b>`
+      + `<button data-act="bk-all">${allIn ? 'Unselect' : 'Select'} all ${shown.toLocaleString()} shown</button>`
+      + (n ? '<button data-act="bk-none">Clear</button>' : '')
+      + `<button data-act="bk-edit" class="primary"${n ? '' : ' disabled'}>Edit ${n || ''}…</button>`
+      + `<button data-act="bk-del" class="danger"${n ? '' : ' disabled'}>Delete</button>`
+      + '<button data-act="bk-done">Done</button></span>';
+  },
+  entries() { return [...this.sel].map((id) => App.entries.get(id)).filter(Boolean); },
+  /** Fields worth offering: source, category, tags, then every field the selected entries have (most common first). */
+  fieldOpts() {
+    const es = this.entries(), count = new Map();
+    for (const e of es) for (const [k, v] of Object.entries(e.fields || {})) if (typeof v === 'string' || typeof v === 'number') count.set(k, (count.get(k) || 0) + 1);
+    return [['source', 'Source', es.length], ['type', 'Category', es.length], ['tags', 'Tags', es.length],
+      ...[...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, n]) => ['f:' + k, k, n])];
+  },
+  isList(field) { return field === 'tags' || (field.startsWith('f:') && this.LISTY.test(field.slice(2))); },
+  fieldKey() { return this.f.field === 'other' ? (this.f.other.trim() ? 'f:' + this.f.other.trim() : '') : this.f.field; },
+  get(e, key) {
+    if (key === 'source') return e.source || '';
+    if (key === 'type') return e.type;
+    if (key === 'tags') return (e.tags || []).join(', ');
+    return String((e.fields || {})[key.slice(2)] ?? '');
+  },
+  /** Existing values of a field across the whole library, for the suggestions list. */
+  suggestions(key) {
+    if (key === 'type') return Types.list.map((t) => t.key);
+    const out = new Map();
+    for (const e of App.entries.values()) {
+      const v = this.get(e, key); if (!v) continue;
+      for (const x of this.isList(key) ? v.split(/,\s*/) : [v]) { const t = x.trim(); if (t) out.set(t, (out.get(t) || 0) + 1); }
+    }
+    return [...out].sort((a, b) => b[1] - a[1]).slice(0, 300).map(([v]) => v);
+  },
+  next(e, key) {
+    const { mode } = this.f; let val = this.f.value.trim();
+    if (key === 'source' && val) val = Importer.canonicalSource(val);
+    const cur = this.get(e, key);
+    if (mode === 'clear') return key === 'type' ? cur : '';
+    if (mode === 'set') return val;
+    const list = cur.split(/,\s*/).map((x) => x.trim()).filter(Boolean), adds = val.split(/,\s*/).map((x) => x.trim()).filter(Boolean);
+    if (mode === 'add') { for (const a of adds) if (!list.some((x) => fold(x) === fold(a))) list.push(a); return list.join(', '); }
+    if (mode === 'remove') return list.filter((x) => !adds.some((a) => fold(a) === fold(x))).join(', ');
+    return cur;
+  },
+  plan() {
+    const key = this.fieldKey(); if (!key) return { key, rows: [] };
+    if (this.f.mode !== 'clear' && !this.f.value.trim()) return { key, rows: [] };
+    if (key === 'type' && this.f.mode === 'set' && !Types.list.some((t) => t.key === this.f.value.trim())) return { key, rows: [], bad: 'Pick a category from the list' };
+    return { key, rows: this.entries().map((e) => ({ e, from: this.get(e, key), to: this.next(e, key) })) };
+  },
+  apply1(e, key, v) {
+    const n = { ...e, fields: { ...(e.fields || {}) }, updated: nowIso() };
+    if (key === 'source') n.source = v;
+    else if (key === 'type') n.type = v;
+    else if (key === 'tags') n.tags = v ? v.split(/,\s*/).map((x) => x.trim()).filter(Boolean) : [];
+    else { const k = key.slice(2); if (v) n.fields[k] = v; else delete n.fields[k]; }
+    return n;
+  },
+  async run() {
+    const p = this.plan(), ch = p.rows.filter((r) => r.from !== r.to);
+    if (!ch.length) return toast('Nothing would change', 'warn');
+    await Store.setMeta('bulkUndo', { at: nowIso(), before: ch.map((r) => r.e) });
+    await App.upsert(ch.map((r) => this.apply1(r.e, p.key, r.to)), { quiet: true });
+    this.undoable = true;
+    toast(`Changed ${ch.length} entr${ch.length === 1 ? 'y' : 'ies'}`, 'ok', 5000);
+    App.runSearch({ keepCursor: true }); this.render();
+  },
+  async undo() {
+    const u = await Store.getMeta('bulkUndo'); if (!u) return;
+    await App.upsert(u.before.map((e) => ({ ...e, updated: nowIso() })), { quiet: true });
+    await Store.setMeta('bulkUndo', null); this.undoable = false;
+    toast(`Put back ${u.before.length} entr${u.before.length === 1 ? 'y' : 'ies'}`, 'ok');
+    App.runSearch({ keepCursor: true }); this.render();
+  },
+  async del() {
+    const ids = [...this.sel]; if (!ids.length) return;
+    const names = ids.slice(0, 8).map((id) => esc(App.entries.get(id)?.name || ''));
+    const ok = await ask('Delete entries?', `<p>Delete <b>${ids.length}</b> entr${ids.length === 1 ? 'y' : 'ies'}? This can't be undone except from a backup.</p><p class="hint">${names.join(', ')}${ids.length > 8 ? `, and ${ids.length - 8} more` : ''}</p>`,
+      [{ label: 'Cancel', value: null }, { label: `Delete ${ids.length}`, value: true, kind: 'primary' }]);
+    if (!ok) return;
+    await App.remove(ids); this.sel.clear(); this.refresh();
+  },
+  openPanel() { this.panel = true; App.currentId = null; document.body.classList.add('show-detail', 'bulk-on'); this.render(); $('#detail').scrollTop = 0; },
+  render() {
+    if (!this.panel) return;
+    const el = $('#detail'), es = this.entries(), f = this.f, key = this.fieldKey(), opts = this.fieldOpts(), list = key && this.isList(key);
+    if (!es.length) { el.innerHTML = '<div class="bk"><p class="hint">Nothing selected. Tick entries in the list.</p></div>'; return; }
+    if (f.mode !== 'set' && f.mode !== 'clear' && !list) f.mode = 'set';
+    const p = this.plan(), ch = p.rows.filter((r) => r.from !== r.to);
+    const sug = key ? this.suggestions(key) : [];
+    el.innerHTML = `<div class="bk">
+      <div class="bk-top"><button class="ck-back" data-bk="close" aria-label="Back to the list">‹</button><div><h2>Edit ${es.length} entr${es.length === 1 ? 'y' : 'ies'}</h2><p class="hint">Change one thing on all of them. You'll see every change before it happens.</p></div></div>
+      <div class="bk-sel">${es.slice(0, 40).map((e) => `<span class="bk-chip">${esc(e.name)}<button data-bk="drop" data-id="${esc(e.id)}" aria-label="Leave ${esc(e.name)} out">×</button></span>`).join('')}${es.length > 40 ? `<span class="hint">and ${es.length - 40} more</span>` : ''}</div>
+      <div class="bk-form">
+        <label class="bk-l">Field<select data-bk="field">${opts.map(([k, l, n]) => `<option value="${esc(k)}"${f.field === k ? ' selected' : ''}>${esc(l)}${k.startsWith('f:') ? ` (${n} of ${es.length})` : ''}</option>`).join('')}<option value="other"${f.field === 'other' ? ' selected' : ''}>Another field…</option></select></label>
+        ${f.field === 'other' ? `<label class="bk-l">Field name<input data-bk="other" value="${esc(f.other)}" placeholder="e.g. Class"></label>` : ''}
+        <div class="bk-l">Do<span class="ck-seg2">${[['set', 'Set to'], ...(list ? [['add', 'Add'], ['remove', 'Remove']] : []), ['clear', key === 'type' ? '' : 'Clear']].filter(([, l]) => l).map(([k, l]) => `<button data-bk="mode" data-v="${k}" class="${f.mode === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>
+        ${f.mode !== 'clear' ? `<label class="bk-l">${f.mode === 'add' ? 'Add' : f.mode === 'remove' ? 'Remove' : 'New value'}${key === 'type' ? `<select data-bk="value"><option value="">Choose…</option>${Types.list.map((t) => `<option value="${esc(t.key)}"${f.value === t.key ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select>`
+          : `<input data-bk="value" list="bkList" value="${esc(f.value)}" placeholder="${list ? 'One or more, separated by commas' : 'Type or pick'}" autocomplete="off"><datalist id="bkList">${sug.map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`}</label>` : ''}
+      </div>
+      ${p.bad ? `<p class="bk-warn">${esc(p.bad)}</p>` : ''}
+<div class="bk-acts"><button class="ck-pill primary" data-bk="apply"${ch.length ? '' : ' disabled'}>Change ${ch.length} entr${ch.length === 1 ? 'y' : 'ies'}</button>${this.undoable ? '<button class="ck-pill" data-bk="undo">Undo the last change</button>' : ''}</div>
+      <div class="bk-prev">${p.rows.length ? `<div class="bk-ph"><b>${ch.length} will change</b>${p.rows.length - ch.length ? `<span class="hint">${p.rows.length - ch.length} already match</span>` : ''}</div>
+        <div class="bk-rows">${p.rows.map((r) => `<div class="bk-row${r.from === r.to ? ' same' : ''}"><span class="bk-n">${esc(r.e.name)}</span><span class="bk-from">${r.from ? esc(key === 'type' ? Types.get(r.from).label : r.from) : '<i>empty</i>'}</span><span class="bk-arrow">→</span><span class="bk-to">${r.to ? esc(key === 'type' ? Types.get(r.to).label : r.to) : '<i>empty</i>'}</span></div>`).join('')}</div>`
+        : '<p class="hint">Pick a field and a value to see the changes.</p>'}</div>
+
+    </div>`;
+  },
+  wire() {
+    const el = $('#detail');
+    el.addEventListener('click', (ev) => {
+      if (!this.panel) return;
+      const b = ev.target.closest('[data-bk]'); if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
+      const a = b.dataset.bk;
+      if (a === 'close') { this.panel = false; document.body.classList.remove('show-detail', 'bulk-on'); App.showDetail(null); return; }
+      if (a === 'drop') { this.sel.delete(b.dataset.id); this.refresh(); return; }
+      if (a === 'mode') { this.f.mode = b.dataset.v; this.render(); return; }
+      if (a === 'apply') return this.run();
+      if (a === 'undo') return this.undo();
+    });
+    el.addEventListener('change', (ev) => {
+      if (!this.panel) return; const t = ev.target;
+      if (t.dataset.bk === 'field') { this.f.field = t.value; this.f.value = ''; this.f.mode = 'set'; this.render(); }
+      else if (t.dataset.bk === 'value' && t.tagName === 'SELECT') { this.f.value = t.value; this.render(); }
+    });
+    el.addEventListener('input', (ev) => {
+      if (!this.panel) return; const t = ev.target;
+      if (t.dataset.bk === 'value' || t.dataset.bk === 'other') {
+        this.f[t.dataset.bk === 'value' ? 'value' : 'other'] = t.value;
+        clearTimeout(this.tm); this.tm = setTimeout(() => { const pos = t.selectionStart, k = t.dataset.bk; this.render(); const n = $(`#detail [data-bk="${k}"]`); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch { /* not a text box */ } } }, 250);
+      }
+    });
+  },
+};
 
 /* ---------- Virtual list: renders only visible rows, so 50k results cost the same as 50.
    Rows have two heights (group header / entry); prefix offsets + binary search find the window. ---------- */
@@ -7559,7 +7746,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-24.14'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-26.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -12248,6 +12435,17 @@ function wireEvents() {
     if (e.target.dataset.act === 'sort') { App.viewState().sort = e.target.value; App.runSearch(); }
   });
   $('#resultMeta').addEventListener('click', (e) => {
+    const bk = e.target.closest('[data-act^="bk-"]');
+    if (bk) {
+      const a = bk.dataset.act;
+      if (a === 'bk-start') Bulk.start();
+      else if (a === 'bk-done') Bulk.stop();
+      else if (a === 'bk-none') { Bulk.sel.clear(); Bulk.refresh(); }
+      else if (a === 'bk-all') { const ids = Bulk.shown(), all = ids.every((id) => Bulk.sel.has(id)); ids.forEach((id) => (all ? Bulk.sel.delete(id) : Bulk.sel.add(id))); Bulk.refresh(); }
+      else if (a === 'bk-edit') Bulk.openPanel();
+      else if (a === 'bk-del') Bulk.del();
+      return;
+    }
     if (e.target.closest('[data-act="filters"]')) { App.facetOpen = !App.facetOpen; App.renderMeta(); }
   });
   $('#facetBar').addEventListener('change', (e) => {
@@ -12280,6 +12478,7 @@ function wireEvents() {
     if (head) { App.toggleGroup(head.dataset.group); return; }
     const row = e.target.closest('.row');
     if (!row) return;
+    if (Bulk.on && !row.dataset.anchor && e.currentTarget.id === 'list') { Bulk.toggle(row.dataset.id, e.shiftKey); return; }
     if (e.target.closest('[data-act="fav"]')) { if (Cols.skipClick) { Cols.skipClick = false; return; } App.toggleFav(row.dataset.id); return; }
     if (row.dataset.anchor) { const r = App.rows.find((x) => x.k === 'x' && x.id === row.dataset.id && x.anchor === row.dataset.anchor); const i = App.rows.indexOf(r); if (i >= 0) App.cursor = i; App.openRow(r || { k: 'x', id: row.dataset.id, anchor: row.dataset.anchor }); return; }
     App.open(row.dataset.id);
@@ -12885,7 +13084,7 @@ async function boot() {
   // Quick-reference desk: remember which pane a click came from; its own buttons are handled first.
   document.addEventListener('click', (ev) => {
     Desk.src = ev.target.closest('.refpane, #detail');
-    if ((ev.ctrlKey || ev.metaKey || ev.shiftKey) && App.isWide() && App.currentId) {
+    if ((ev.ctrlKey || ev.metaKey || ev.shiftKey) && App.isWide() && App.currentId && !(Bulk.on && ev.target.closest('#list'))) {
       const o = ev.target.closest('#detail [data-open], .refpane [data-open], #detail .d-body .row, .refpane .row, #list .row, #home .row, #toolPane [data-open]');
       const id = o && (o.dataset.open || o.dataset.id);
       if (id && App.entries.has(id) && !ev.target.closest('[data-act="fav"]')) {
@@ -12925,6 +13124,7 @@ async function boot() {
   await Tracker.load();
   Forge.wire();
   AsGuide.wire();
+  Bulk.wire();
   $('#toolsBtn').addEventListener('click', (ev) => Tools.open(ev.currentTarget));
   $('#toolPane').addEventListener('click', (ev) => {
     const o = ev.target.closest('[data-open]');

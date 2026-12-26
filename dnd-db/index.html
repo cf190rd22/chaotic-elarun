@@ -1552,6 +1552,26 @@ body.asg-on #detail { padding-top: 0 !important; }
 @media (max-width: 700px) { .asg-row summary { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; } .asg-rt { max-width: none; } .asg-rf { grid-column: 1 / -1; grid-row: 2; } }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
 @media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
+/* Describe what's happening */
+.ass-ico { font-size: 18px; line-height: 1; }
+.asg-ask { margin-top: 10px; }
+.aq { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; background: var(--accent-dim); border: 1px solid var(--accent-border); }
+.aq-l { font-weight: 700; font-size: 14px; }
+.aq-row { display: flex; gap: 8px; margin: 0; } .aq-in { flex: 1; min-width: 0; } .aq-in input { width: 100%; height: 40px; font-size: 15px; }
+.aq-row .ck-pill { height: 40px; white-space: nowrap; }
+.aq-rec { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; }
+.aq-chip { display: inline-flex; align-items: center; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); overflow: hidden; }
+.aq-chip button { min-height: 0; height: 26px; padding: 0 10px; border: 0; border-radius: 0; background: transparent; font-size: 12.5px; color: var(--text); }
+.aq-chip .aq-x { padding: 0 8px 0 2px; color: var(--muted); }
+.aq-res { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.aq-heard { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
+.aq-heard .asg-pill { cursor: pointer; border: 0; }
+.aq-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.aq-item { display: flex; gap: 10px; align-items: flex-start; }
+.aq-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-text); font-weight: 800; font-size: 13px; margin-top: 10px; }
+.aq-b { flex: 1; min-width: 0; } .aq-tip { margin: 0; } .aq-tip .asg-when { display: none; }
+.aq-why { display: inline-block; margin-top: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+@media (max-width: 700px) { .aq-row .ck-pill { padding: 0 12px; } .aq-n { width: 22px; height: 22px; font-size: 12px; } }
 /* Select and edit many */
 .bk-list { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 3px 10px; border-radius: 14px; background: var(--accent-dim); font-size: 12.5px; width: 100%; }
 .bk-list .linkish { font-size: 12.5px; }
@@ -1827,6 +1847,7 @@ mark.fip.cur { background: var(--amber); color: #111; outline-color: var(--amber
     <div class="actions">
       <button id="importBtn" title="Paste text from D&amp;D Beyond or import JSON" aria-label="Import"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span class="lbl">Import</span></button>
       <button id="newBtn" title="Create a new entry" aria-label="New entry"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">New</span></button>
+      <button id="assBtn" class="icon-btn" title="Better combat DMing: describe what's happening, get the best moves (a)" aria-label="Better combat DMing guide" hidden><span class="ass-ico" aria-hidden="true">😈</span></button>
       <button id="toolsBtn" title="Tools: encounter roller and your own links (r)" aria-label="Tools"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4Z"/></svg><span class="lbl">Tools</span></button>
       <button id="settingsBtn" class="icon-btn" title="Settings, export &amp; GitHub backup" aria-label="Settings"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
       <button id="themeBtn" class="icon-btn" title="Toggle dark / light" aria-label="Toggle theme"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button>
@@ -7848,7 +7869,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-26.4'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-26.5'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -8096,6 +8117,7 @@ const SHORTCUTS = [
   ]],
   ['App', [
     ['r', 'Open / close the encounter roller'],
+    ['a', 'Better combat DMing: describe what\'s happening'],
     ['Shift + I', 'Open / close the initiative tracker'],
     ['n', 'New entry'],
     ['i', 'Import / paste'],
@@ -10900,6 +10922,7 @@ const Tools = {
     const links = this.links();
     Cols.openMenu(anchor, `<div class="cm-h">Tools</div><button class="cm-i" data-pick="tracker"><span class="cm-box">⚔</span>Combat${Tracker.monsters().length ? `<span class="count">${Tracker.monsters().length}</span>` : ''}</button>`
       + `<button class="cm-i" data-pick="forge"><span class="cm-box">🎲</span>Encounter Forge</button>`
+      + (Feat.ass ? `<button class="cm-i" data-pick="asguide"><span class="cm-box">😈</span>Better combat DMing</button>` : '')
       + links.map(([n, u], i) => `<button class="cm-i" data-pick="link:${i}"><span class="cm-box">↗</span>${esc(n)}</button>`).join('')
       + `<button class="cm-i" data-pick="save"><span class="cm-box">💾</span>Save a local copy…</button>`
       + `<button class="cm-i" data-pick="edit"><span class="cm-box">✎</span>${links.length ? 'Edit links…' : 'Add your own links…'}</button>`,
@@ -10908,6 +10931,7 @@ const Tools = {
       if (v === 'roller') Tools.show('roller');
       else if (v === 'tracker') Tools.show('tracker');
       else if (v === 'forge') Forge.open();
+      else if (v === 'asguide') AsGuide.open({ focus: true });
       else if (v === 'save') saveBackupFile();
       else if (v === 'edit') { $('#settingsBtn').click(); setTimeout(() => $('#toolLinks')?.focus(), 150); }
       else if (v.startsWith('link:')) {
@@ -11145,8 +11169,82 @@ const AS_WHEN = {
 /* Which core moves come from your notes, and which were added. */
 const MOVE_SRC = { dive: 'notes', bait: 'notes', 'never-still': 'notes', relocate: 'notes', split: 'notes', drag: 'notes', lockdown: 'notes', disable: 'notes', scatter: 'notes', tax: 'notes' };
 
+/* "Describe what's happening": plain words in, the best tips out.
+   Words are mapped to situations; tips that list a situation first score highest; words that appear in a tip add a little; your notes win ties. */
+const AS_WORDS = {
+  outnum: ['outnumber', 'only two', 'just two', 'two enemies', 'two big', '2 v', '2v', 'v 6', 'vs 6', 'solo', 'alone', 'lone', 'one monster', 'single monster', 'action economy', 'few enemies', 'not enough monsters'],
+  flank: ['flank', 'big hitter', 'brute', 'heavy hitter', 'ganging', 'gang up', 'cornered', 'isolated', 'pinned', 'have someone', 'got someone', 'on one pc', 'surround', 'cut off', 'separated', 'on their own'],
+  conc: ['concentrat', 'hypnotic', 'banish', 'hold person', 'hold monster', 'haste', 'bless', 'spirit guardians', 'wall of', 'web', 'slow', 'polymorph', 'fear', 'big spell', 'holding a spell', 'buff', 'summon'],
+  squishy: ['squishy', 'wizard', 'sorcerer', 'warlock', 'bard', 'caster', 'low ac', 'exposed', 'backline', 'back line', 'support', 'unarmoured', 'unarmored', 'glass cannon'],
+  healer: ['heal', 'cleric', 'druid', 'keeps them up', 'keeping them up', 'yo-yo', 'yoyo', 'revive', 'back up', 'pick up', 'picking up', 'healing word'],
+  line: ['tank', 'frontline', 'front line', 'paladin', 'fighter', 'barbarian', 'blocking', 'blocked', 'can\'t get past', 'cant get past', 'choke', 'wall', 'holding us off', 'high ac', 'shield'],
+  range: ['archer', 'ranged', 'range', 'sniper', 'kiting', 'kite', 'picking off', 'picking us off', 'eldritch blast', 'longbow', 'crossbow', 'distance', 'far away', 'out of reach', 'flying', 'fly'],
+  clumped: ['bunched', 'clump', 'grouped', 'together', 'cluster', 'packed', 'huddle', 'stacked', 'tight', 'aoe', 'area'],
+  stuck: ['grappl', 'prone', 'restrain', 'held', 'stun', 'paraly', 'webbed', 'stuck', 'pinned down', 'knocked down', 'trapped', 'unconscious', 'down'],
+  boss: ['boss', 'swarm', 'dogpile', 'dog pile', 'focus fire', 'focused', 'leader', 'villain', 'bbeg', 'big bad', 'our big guy', 'getting mobbed', 'mobbed'],
+  easy: ['easy', 'boring', 'steamroll', 'nobody moving', 'no one moving', 'static', 'standing still', 'stale', 'slog', 'grind', 'same thing', 'whack', 'too safe', 'bored'],
+  losing: ['losing', 'we\'re losing', 'monsters dying', 'thrashed', 'getting wrecked', 'getting beaten', 'routed', 'almost dead', 'nearly dead', 'last one', 'bloodied', 'outclassed', 'getting killed'],
+  brutal: ['brutal', 'tpk', 'too hard', 'too much', 'death save', 'dying', 'deadly', 'killing them', 'pcs down', 'unfair', 'overkill', 'crushing'],
+};
+const AS_STOP = new Set('a an the and or of to in on at is are our we they them their my i it its with for be been being this that some someone one has have got get getting just very really keep keeps'.split(' '));
+const AsAsk = {
+  recent() { try { return JSON.parse(safeLocal.get('dndref.asask') || '[]'); } catch { return []; } },
+  remember(q) {
+    q = q.trim(); if (q.length < 3) return;
+    const r = this.recent().filter((x) => x.q.toLowerCase() !== q.toLowerCase());
+    const old = this.recent().find((x) => x.q.toLowerCase() === q.toLowerCase());
+    r.unshift({ q, n: (old ? old.n : 0) + 1 });
+    safeLocal.set('dndref.asask', JSON.stringify(r.sort((a, b) => b.n - a.n).slice(0, 8)));
+  },
+  forget(q) { safeLocal.set('dndref.asask', JSON.stringify(this.recent().filter((x) => x.q !== q))); },
+  /** Situations named in the words, strongest first: [[sit, weight]]. */
+  sits(q) {
+    const t = ' ' + q.toLowerCase().replace(/[^a-z0-9'\s-]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    const out = [];
+    for (const [k, ws] of Object.entries(AS_WORDS)) {
+      let w = 0; for (const x of ws) if (t.includes(x.length <= 4 ? ` ${x}` : x)) w += x.includes(' ') ? 2 : 1;
+      if (w) out.push([k, w]);
+    }
+    return out.sort((a, b) => b[1] - a[1]);
+  },
+  /** The best tips for the words: [{ tip, score, why: [sit] }]. */
+  best(q, n = 6) {
+    const sits = this.sits(q), words = q.toLowerCase().split(/[^a-z0-9']+/).filter((w) => w.length > 2 && !AS_STOP.has(w));
+    const src = AsGuide.st.src;
+    const seen = new Set(), out = [];
+    for (const x of AsGuide.allTips()) {
+      if (seen.has(x.t) || (src !== 'all' && x.src !== src)) continue; seen.add(x.t);
+      let s = 0; const why = [];
+      for (const [k, w] of sits) { const i = (x.when || []).indexOf(k); if (i >= 0) { s += w * (i === 0 ? 3 : i === 1 ? 2 : 1.4); why.push(k); } }
+      const hay = [x.t, x.d, x.ask, x.who, x.ex].filter(Boolean).join(' ').toLowerCase();
+      for (const w of words) if (hay.includes(w.replace(/(ing|ers|er|s)$/, ''))) s += 0.6;
+      if (why.length > 1) s += why.length; // fits more than one thing that's happening
+      if (s <= 0) continue;
+      if (x.src === 'notes') s += 0.5;
+      out.push({ tip: x, score: s, why });
+    }
+    return { sits, list: out.sort((a, b) => b.score - a.score).slice(0, n) };
+  },
+  html(q) {
+    const rec = this.recent();
+    const chips = rec.length ? `<div class="aq-rec"><span class="hint">Yours:</span>${rec.map((r) => `<span class="aq-chip"><button data-asg="ask" data-q="${esc(r.q)}">${esc(r.q)}</button><button class="aq-x" data-asg="askforget" data-q="${esc(r.q)}" aria-label="Forget “${esc(r.q)}”">×</button></span>`).join('')}</div>`
+      : '<div class="aq-rec"><span class="hint">Try:</span>' + ['big hitters flanking', 'healer keeps them up', 'archers picking us off', 'too easy, nobody moving', 'wizard concentrating on hypnotic pattern'].map((x) => `<span class="aq-chip"><button data-asg="ask" data-q="${esc(x)}">${esc(x)}</button></span>`).join('') + '</div>';
+    let res = '';
+    if (q.trim()) {
+      const { sits, list } = this.best(q);
+      const sl = sits.map(([k]) => AsGuide.sitOf(k)).filter(Boolean);
+      res = `<div class="aq-res"><div class="aq-heard">${sl.length ? `Sounds like: ${sl.map(([k, i, l]) => `<button class="asg-pill" data-asg="sit" data-k="${k}" title="Show every tip for this">${i} ${esc(l)}</button>`).join('')}` : '<span class="hint">I didn\'t recognise a situation, so these match your words.</span>'}</div>`
+        + (list.length ? `<ol class="aq-list">${list.map(({ tip, why }, i) => `<li class="aq-item"><span class="aq-n">${i + 1}</span><div class="aq-b">${AsGuide.tipHtml(tip).replace('<div class="asg-tip">', '<div class="asg-tip aq-tip">')}${why.length > 1 ? `<span class="aq-why">Fits ${why.length} things you said</span>` : ''}</div></li>`).join('')}</ol>`
+          : '<p class="hint">Nothing fits. Try other words, or pick from What\'s happening below.</p>') + '</div>';
+    }
+    return `<div class="aq"><label class="aq-l" for="aqIn">Describe what's happening</label>
+      <form class="aq-row" data-asg-form="ask"><span class="clearable aq-in"><input id="aqIn" type="search" data-asg="askq" value="${esc(q)}" placeholder="e.g. big hitters flanking the wizard" autocomplete="off" enterkeyhint="search"></span><button class="ck-pill primary" type="submit">Best options</button></form>
+      ${chips}${res}</div>`;
+  },
+};
+
 const AsGuide = {
-  on: false, q: '', pick: null,
+  on: false, q: '', pick: null, ask: '',
   st: (() => { try { return { src: 'all', sit: '', ...JSON.parse(safeLocal.get('dndref.asguide') || '{}') }; } catch { return { src: 'all', sit: '' }; } })(),
   save() { safeLocal.set('dndref.asguide', JSON.stringify(this.st)); },
   /** Expand a section's tips: core moves and groups of extra tricks become cards, each with its situations. */
@@ -11163,8 +11261,9 @@ const AsGuide = {
   /** Tips passing a source and situation filter (used by the Combat prompt too). */
   matching(src, sit) { return this.allTips().filter((x) => (src === 'all' || x.src === src) && (!sit || (x.when || []).includes(sit))); },
   sitOf(id) { return AS_SITS.find((x) => x[0] === id); },
-  open() {
+  open({ focus = false } = {}) {
     if (!Feat.ass) { toast('The combat guide is switched off in Settings'); return; }
+    if (focus) setTimeout(() => { const i = $('#aqIn'); if (i) { i.focus(); i.select(); } }, 60);
     this.on = true; Forge.on = false; document.body.classList.remove('forge-on'); App.currentId = null;
     this.render(); document.body.classList.add('show-detail', 'asg-on'); setUrlHash('#/assholery'); $('#detail').scrollTop = 0;
   },
@@ -11241,7 +11340,8 @@ const AsGuide = {
     const el = $('#detail'), y = el.scrollTop, pick = this.pick, { src, sit } = this.st;
     el.innerHTML = `<div class="asg">
       <div class="asg-top">
-        <div class="asg-r1"><button class="ck-back" data-asg="close" aria-label="Back">‹</button><div class="asg-tt0"><h2>😈 Better combat DMing</h2><p>Play monsters to force decisions</p></div><button class="ck-pill primary asg-roll" data-asg="roll">🎲 Give me one</button></div>
+        <div class="asg-r1"><button class="ck-back" data-asg="close" aria-label="Back">‹</button><div class="asg-tt0"><h2>😈 Better combat DMing</h2><p>Play monsters to force decisions</p></div><button class="ck-pill asg-roll" data-asg="roll">🎲 Give me one</button></div>
+        <div class="asg-ask">${AsAsk.html(this.ask)}</div>
         <div class="asg-r2"><span class="clearable asg-search"><input type="search" data-asg="q" placeholder="Search the tips…" value="${esc(this.q)}" aria-label="Search the tips"></span>
           <span class="ck-seg2 asg-srcseg" role="group" aria-label="Source">${[['all', 'Everything'], ['notes', 'Only your notes'], ['added', 'Only added']].map(([k, l]) => `<button data-asg="src" data-v="${k}" class="${src === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>
         <div class="asg-r3"><span class="asg-sitwrap">${(() => { const S = sit && this.sitOf(sit); return `<button class="asg-sit tr-sitbtn${S ? ' on' : ''}" data-asg="sits" aria-expanded="${!!this.sitOpen}">${S ? `${S[1]} ${esc(S[2])}` : 'What\'s happening?'} <span aria-hidden="true">${this.sitOpen ? '▴' : '▾'}</span></button>${S ? '<button class="asg-sit" data-asg="sit" data-k="">Clear</button>' : ''}`; })()}</span><span class="ck-seg2 asg-viewseg" role="group" aria-label="View">${[['cards', 'Cards'], ['compact', 'Compact'], ['list', 'List']].map(([k, l]) => `<button data-asg="view" data-v="${k}" class="${(this.st.view || 'cards') === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>
@@ -11271,6 +11371,8 @@ const AsGuide = {
         this.pick = all[Math.floor(Math.random() * all.length)]; this.render(); el.scrollTop = 0; return;
       }
       if (a === 'unpick') { this.pick = null; this.render(); return; }
+      if (a === 'ask') { this.ask = b.dataset.q; AsAsk.remember(this.ask); this.render(); el.scrollTop = 0; return; }
+      if (a === 'askforget') { AsAsk.forget(b.dataset.q); this.render(); return; }
       if (a === 'jump') { const s = $(`#asg-${b.dataset.k}`); if (s) el.scrollTop += s.getBoundingClientRect().top - el.getBoundingClientRect().top - 12; else toast('That section is hidden by your filters'); }
     });
     document.addEventListener('input', (ev) => {
@@ -11279,7 +11381,17 @@ const AsGuide = {
       for (const r of document.querySelectorAll('.tr-asslist .tr-assrow')) { const hit = !q || r.dataset.s.includes(q); r.hidden = !hit; if (hit) n++; }
       const c = document.querySelector('.tr-asscount'); if (c) c.textContent = n;
     });
+    el.addEventListener('submit', (ev) => {
+      if (!this.on || !ev.target.matches('[data-asg-form="ask"]')) return;
+      ev.preventDefault(); const v = $('#aqIn').value; this.ask = v; AsAsk.remember(v); this.render();
+      const i = $('#aqIn'); if (i && !matchMedia('(pointer: coarse)').matches) i.focus(); else i?.blur();
+    });
     el.addEventListener('input', (ev) => {
+      if (this.on && ev.target.matches('[data-asg="askq"]')) {
+        this.ask = ev.target.value; clearTimeout(this.askT);
+        this.askT = setTimeout(() => { const box = $('#detail .asg-ask'); if (!box) return; const pos = ev.target.selectionStart; box.innerHTML = AsAsk.html(this.ask); const i = $('#aqIn'); i.focus(); try { i.setSelectionRange(pos, pos); } catch { /* */ } }, 300);
+        return;
+      }
       if (!this.on || !ev.target.matches('[data-asg="q"]')) return;
       this.q = ev.target.value; const body = $('#detail .asg-body'); if (body) body.innerHTML = this.bodyHtml();
     });
@@ -12913,6 +13025,7 @@ function wireEvents() {
     else if (e.key === 'y' && App.currentId) $('#detail [data-act="copy"]')?.click();
     else if (e.key === 'b' && App.currentId) { e.preventDefault(); $('#detail [data-act="cols"]')?.click(); }
     else if (e.key === 'r') { e.preventDefault(); Tools.show(Tools.current === 'tracker' ? null : 'tracker'); }
+    else if (e.key === 'a' && Feat.ass) { e.preventDefault(); if (AsGuide.on) AsGuide.close(); else AsGuide.open({ focus: true }); }
     else if (e.key === 'I') { e.preventDefault(); Tools.show(Tools.current === 'tracker' ? null : 'tracker'); }
     else if (e.key === 'k') { e.preventDefault(); App.moveCursor(1); }  // k down, j up (same as K / J inside an entry)
     else if (e.key === 'j') { e.preventDefault(); App.moveCursor(-1); }
@@ -13235,6 +13348,7 @@ async function boot() {
   await Tracker.load();
   Forge.wire();
   AsGuide.wire();
+  { const ab = $('#assBtn'); ab.hidden = !Feat.ass; ab.onclick = () => (AsGuide.on ? AsGuide.close() : AsGuide.open({ focus: true })); }
   Bulk.wire();
   $('#toolsBtn').addEventListener('click', (ev) => Tools.open(ev.currentTarget));
   $('#toolPane').addEventListener('click', (ev) => {

@@ -227,6 +227,14 @@ export function castSpell(c, lib, index, how = {}) {
       p.slotsUsed = p.slotsUsed || {}; p.slotsUsed[at] = (+p.slotsUsed[at] || 0) + 1; castAt = at;
     }
   }
+  // Also spends a tracker (an item's charges, say) on top of its own use: blocked when there aren't enough.
+  if (lvl > 0 && sp.charge?.key && !how.ritual && !how.slot && !how.pact) {
+    const tr = d.trackers.find((t) => t.key === sp.charge.key), n = Math.max(1, +sp.charge.n || 1);
+    if (!tr) return { character: c, events: [{ type: 'blocked', reason: 'its tracker is gone: check the spell’s Edit' }] };
+    if (tr.left < n) return { character: c, events: [{ type: 'blocked', reason: `not enough ${tr.label} (${tr.left} left, needs ${n})` }] };
+    p.trackerUsed = { ...(p.trackerUsed || {}), [tr.key]: (+(p.trackerUsed || {})[tr.key] || 0) + n };
+    stamp(next, 'trackerUsed');
+  }
   if (isConcentration(entry || sp)) {
     if (p.concentration && p.concentration.spell !== sp.name) events.push({ type: 'concentrationEnded', spell: p.concentration.spell, reason: 'cast ' + sp.name });
     p.concentration = { spell: sp.name, level: castAt, at: now() };

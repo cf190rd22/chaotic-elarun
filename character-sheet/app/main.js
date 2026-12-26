@@ -3268,13 +3268,16 @@ const areaNice = (a) => a ? `<span class="area" title="${esc(a.label)}">${areaIc
 /** The spell behind an Actions row, or a Spells page row: where it comes from, as the Spells page says it. */
 let spMemo = { c: null, lib: null, list: [] };
 const spellOf = (i) => { const c = CL(), lib = LB(); if (spMemo.c !== c || spMemo.lib !== lib) spMemo = { c, lib, list: characterSpells(c, lib) }; return spMemo.list.find((s) => s.index === i) || null; };
+/** A spell that also spends a tracker (an item's charges) on top of its own use: the tracker, how many, and whether there are enough. */
+const spCharge = (s) => { if (!s?.charge?.key || !(s.level > 0)) return null; const tr = D.trackers.find((t) => t.key === s.charge.key) || null, n = Math.max(1, +s.charge.n || 1); return { tr, n, low: !tr || tr.left < n }; };
+const chargeTag = (s) => { const g = spCharge(s); if (!g) return ''; const unit = g.tr && !/charge/i.test(g.tr.label) && g.tr.unit ? g.tr.unit : (g.n === 1 ? 'charge' : 'charges'); return `<span class="tag pts${g.low ? ' used' : ''}" title="Casting it also spends ${g.n} from ${esc(g.tr ? tkName(g.tr) : 'a tracker that is gone')}${g.tr ? ` (${g.tr.left}/${g.tr.max} left)` : ''}">${g.n} ${esc(unit)}</span>`; };
 /** Where a spell comes from: its class, species or feat; an item as an amber pill with that item's charges. */
 function spellSrcHtml(s) {
   if (!s) return '';
   const fromItem = !castsWithSlots(CL(), D, s) && s.level > 0 && !s.free && !s.grant;
   const src = s.from || '';
   if (fromItem || (src && (CL()?.inventory || []).some((it) => fold(it.name) === fold(src)))) {
-    const tk = src && D.trackers.find((x) => fold(x.label).startsWith(fold(src)));
+    const tk = spCharge(s)?.tr || (src && D.trackers.find((x) => fold(x.label).startsWith(fold(src))));
     return `<b class="itm-pill">${esc(src || 'Item')}${tk ? ` · ${tk.left}/${tk.max} ${esc(/charge/i.test(tk.label) || !tk.unit ? 'charges' : tk.unit)}` : ''}</b>`;
   }
   return esc(src);
@@ -3305,7 +3308,7 @@ function actionRowNew(r, hide = new Set()) {
   const icon = `<span class="nr-ic">${r.mastery ? `<i class="nr-mast" title="Weapon Mastery: ${esc(r.mastery)}">${ico('fa:star')}</i>` : ''}${ico(a?.ranged ? NR_ICON.ranged : kind === 'spell' ? tabIcon('spells') : kind === 'item' ? tabIcon('items') : kind === 'feature' || !NR_ICON[kind] ? tabIcon('features') : NR_ICON[kind])}</span>`;
   let cast = '';
   if (r.kind === 'spell' && r.spellIndex != null) {
-    const out = (r.uses?.used && !(s && castsWithSlots(state.char, D, s))) || false;
+    const out = (r.uses?.used && !(s && castsWithSlots(state.char, D, s))) || !!spCharge(s)?.low;
     const lab = r.tag === 'Cantrip' ? 'At Will' : r.uses ? (r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'No slot' ? 'At Will' : r.uses.label === 'Ritual' ? 'Ritual' : '1×') : esc(r.tag);
     const ct = s?.entry?.fields?.['Casting Time'] || '';
     cast = `<span class="nr-cast"><button class="lv a-cast${r.uses ? ' one' : ''}${r.tag === 'Cantrip' ? ' cantrip' : ''}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? ' disabled' : ''}>${lab}</button>${ct ? `<span class="nr-time" title="${esc(ct)}">${esc(timeBox(ct))}</span>` : ''}</span>`;
@@ -3801,7 +3804,7 @@ function spellsHtml() {
     const atWill = s.grant === 'atWill' && s.level > 0, ritOnly = s.grant === 'ritual';
     const use = s.free || (!s.free && !atWill && !ritOnly && s.single) || null;
     const badge = s.level === 0 ? ORD[0] : s.free ? 'Free' : atWill ? 'At Will' : ritOnly ? 'Ritual' : s.single ? '1×' : ORD[s.level];
-    const out = !!(use && use.used && !slots);
+    const out = !!(use && use.used && !slots) || !!spCharge(s)?.low;
     const hit = A.spellHit(e, cast, formulaVars());
     const hitHtml = !hit ? '<span class="muted nil">—</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box sv${dcCls(hit.dc)}" title="${esc(hit.save)} save${hit.dc != null ? `, DC ${hit.dc}` : ''}"><small>${esc(hit.save)}</small>${hit.dc != null ? ` <span class="num hdc-dc">${hit.dc}</span>` : ''}</span>` : '<span class="muted nil">—</span>';
     const eco = A.economyOf('', f['Casting Time']);
@@ -3809,6 +3812,7 @@ function spellsHtml() {
     const tags = [
       s.free ? `<span class="tag free${s.free.used ? ' used' : ''}" title="Free cast, ${perRest(s.free).toLowerCase()}, then spell slots">Free${usesN(s.free) || (s.free.used ? ' · Used' : '')}</span>` : '',
       s.single ? `<span class="tag free${s.single.used ? ' used' : ''}" title="${perRest(s.single)}, uses no spell slot">${usesN(s.single) ? 'Uses' + usesN(s.single) : '1×' + (s.single.used ? ' · Used' : '')}</span>` : '',
+      chargeTag(s),
       s.cost ? (() => { const tr = P.costTracker(D, s.cost); return `<span class="tag pts${tr && tr.left < s.cost.n ? ' used' : ''}" title="Casting it spends ${s.cost.n} ${esc(s.cost.label)}${tr ? ` (${tr.left}/${tr.max} left)` : ': no tracker for it yet'}, not a spell slot">${s.cost.n} ${esc(tr ? tkName(tr) : s.cost.label)}</span>`; })() : '',
       s.grant === 'atWill' && s.level > 0 ? `<span class="tag free" title="${esc(s.from || 'A feature')} casts it without a spell slot">Uses no spell slot</span>` : '',
       s.grant === 'ritual' ? `<span class="tag r" title="${esc(s.from || 'A feature')}: only as a Ritual">Ritual only</span>` : '',
@@ -4783,15 +4787,23 @@ async function spellEditDialog(i) {
     ${s.level === 0 ? '<p class="small muted">A cantrip: cast at will.</p>' : `<label>How it’s cast <select id="seUse"><option value="">With spell slots</option><option value="free" ${raw.free ? 'selected' : ''}>Free casts first, then spell slots</option><option value="single" ${raw.single ? 'selected' : ''}>Only its free uses (never a spell slot)</option></select></label>
     <div class="se-uses" id="seUses" ${raw.free || raw.single ? '' : 'hidden'}><label>How many <input type="number" id="seN" min="1" max="20" inputmode="numeric" value="${P.usesMax(raw.free || raw.single || {})}"></label>
     <label>Back on <select id="seR"><option value="long">a Long Rest</option><option value="short" ${(raw.free || raw.single)?.reset === 'short' ? 'selected' : ''}>a Short or Long Rest</option></select></label></div>`}
+    ${s.level > 0 ? (() => { const src = fold(raw.from || ''), tks = [...D.trackers].sort((a, b) => (fold(b.label).startsWith(src) && src ? 1 : 0) - (fold(a.label).startsWith(src) && src ? 1 : 0)); return `<label>Also spends <select id="seCk"><option value="">Nothing else</option>${tks.map((t) => `<option value="${esc(t.key)}" ${raw.charge?.key === t.key ? 'selected' : ''}>${esc(tkName(t))} (${t.left}/${t.max})</option>`).join('')}</select></label>
+    <label class="se-ckn" ${raw.charge?.key ? '' : 'hidden'}>How many each cast <input type="number" id="seCkN" min="1" max="20" inputmode="numeric" value="${Math.max(1, +raw.charge?.n || 1)}"></label>
+    ${raw.from && c.spells.filter((x, j) => j !== i && x.from === raw.from).length ? `<label class="row"><input type="checkbox" id="seCkAll"> The same for every spell from ${esc(raw.from)} (${c.spells.filter((x) => x.from === raw.from).length})</label>` : ''}
+    <p class="small muted">For an item spell that costs a charge as well as its own use. Casting it is blocked when there aren’t enough.</p>`; })() : ''}
     <p class="small muted">Notes go in the My notes box on the spell’s page.</p>`,
   [{ label: 'Remove spell', value: 'del', kind: 'danger' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }],
-  { onOpen: () => { const sel = document.getElementById('seUse'), box = document.getElementById('seUses'); if (sel && box) sel.addEventListener('change', () => { box.hidden = !sel.value; }); } });
+  { onOpen: () => { const sel = document.getElementById('seUse'), box = document.getElementById('seUses'); if (sel && box) sel.addEventListener('change', () => { box.hidden = !sel.value; }); const ck = document.getElementById('seCk'), ckn = document.querySelector('.se-ckn'); if (ck && ckn) ck.addEventListener('change', () => { ckn.hidden = !ck.value; }); } });
   if (v === 'del') { if (await ask('Remove spell', `<p>Remove <b>${esc(s.name)}</b> from ${esc(c.name)}'s spells?</p>`, [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, kind: 'danger' }])) { state.side = null; await apply(editSpells((list) => list.splice(i, 1)), { snapshot: `Before removing ${s.name}` }); } return; }
   if (v !== 'save') return;
   const prep = document.getElementById('seP')?.checked, from = document.getElementById('seFrom')?.value, use = document.getElementById('seUse')?.value;
   const n = Math.max(1, Math.min(20, Math.floor(+document.getElementById('seN')?.value || 1))), reset = document.getElementById('seR')?.value === 'short' ? 'short' : 'long';
+  const ck = document.getElementById('seCk')?.value, ckN = Math.max(1, Math.min(20, Math.floor(+document.getElementById('seCkN')?.value || 1)));
+  const ckAll = !!document.getElementById('seCkAll')?.checked, fromSrc = c.spells[i].from;
+  if (ckAll && ck !== undefined) await apply(editSpells((list) => list.forEach((x, j) => { if (j === i || x.from !== fromSrc) return; if (ck) x.charge = { key: ck, n: ckN }; else delete x.charge; })));
   return apply(editSpell(i, (x) => {
     if (prep !== undefined) x.prepared = prep;
+    if (ck !== undefined) { if (ck) x.charge = { key: ck, n: ckN }; else delete x.charge; }
     if (from) x.from = from;
     if (use === undefined) return;   // a cantrip: nothing to change
     // Free casts (then slots) or only free uses: how many, and the rest that brings them back. What's spent stays spent.

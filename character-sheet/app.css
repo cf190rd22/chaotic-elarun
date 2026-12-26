@@ -3548,3 +3548,14 @@ body.colbtn-stats .col-rs.l, body.colbtn-trackers .col-rs.r { display: none !imp
 /* v163: menu sections as tiles in the same grid as Level up, Sync, Backup… */
 .mn-quick .mn-tsec { justify-content: flex-start; text-align: center; line-height: 1.2; }
 .mn-quick button > span { overflow-wrap: anywhere; }
+/* v164: range and area of effect side by side when there's room. */
+#main .nr .c-range, #main .nrs .spr .rng { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 10px; }
+/* Phones: a row with no Hit/DC and no Effect gives its Range cell their room, so range and area sit side by side. */
+@container sp (max-width: 520px) {
+  #main .nrs .spr > summary:has(> .hdc > .nil:only-child):has(> .eff > .nil:only-child) > .rng { grid-column: 2 / -1; }
+}
+@container act (max-width: 520px) {
+  #main .nrt > .ar.nr:has(> .c-hit.empty):has(> .c-eff.empty) > .c-range { grid-column: 3 / -1 !important; }
+}
+#dlg label.row:has(> #seCkAll) { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
+#dlg label.row:has(> #seCkAll) > input { flex: none; margin-top: 3px; }

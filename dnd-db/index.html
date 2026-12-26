@@ -1553,6 +1553,9 @@ body.asg-on #detail { padding-top: 0 !important; }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
 @media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
 /* Select and edit many */
+.bk-list { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 3px 10px; border-radius: 14px; background: var(--accent-dim); font-size: 12.5px; width: 100%; }
+.bk-list .linkish { font-size: 12.5px; }
+
 .bk-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }
 .bk-meta b { margin-right: 4px; font-size: 13px; }
 .bk-meta button { min-height: 0; height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12.5px; }
@@ -6398,7 +6401,7 @@ const App = {
   refresh() { this.renderTabs(); Cols.renderChips(); this.runSearch({ keepCursor: true }); if (this.currentId) this.showDetail(this.currentId, { fromSearch: true }); if (Desk.on) Desk.syncActs(); },
 
   runSearch({ keepCursor = false } = {}) {
-    const home = this.isHome();
+    const home = !Bulk.only && this.isHome();
     $('#home').hidden = !home;
     $('#list').hidden = home;
     if (home) {
@@ -6409,16 +6412,17 @@ const App = {
     }
     const t0 = performance.now();
     let ids = this.index.search(this.parsedQuery().text, this.filter());
+    if (Bulk.only) ids = Bulk.only.filter((id) => this.entries.has(id));
     // Tab filters
     const vs = this.viewState(), defs = FACETS[this.tab] || [];
     const active = defs.filter((d) => this.facetSel(d.key).length);
-    if (active.length) ids = ids.filter((id) => { const e = this.entries.get(id); return active.every((d) => this.facetMatch(d, e)); });
+    if (active.length && !Bulk.only) ids = ids.filter((id) => { const e = this.entries.get(id); return active.every((d) => this.facetMatch(d, e)); });
     if (this.tab === 'fav' && Cols.filter) ids = ids.filter((id) => Cols.has(this.entries.get(id), Cols.filter));
     ids = this.dedupe(ids);
     // Sort: chosen order, or relevance when searching, or the tab's natural order when browsing
     const chosen = SORTS[vs.sort] && SORTS[vs.sort].fn;
     const sorter = chosen || (!this.parsedQuery().text.trim() && TAB_SORT[this.tab]);
-    if (sorter) {
+    if (sorter && !Bulk.only) {
       ids = ids.map((id) => this.entries.get(id)).sort((a, b) => sorter(a, b) || a.name.localeCompare(b.name)).map((e) => e.id);
     }
     this.lastMs = performance.now() - t0;
@@ -6952,8 +6956,41 @@ const Bulk = {
   on: false, panel: false, sel: new Set(), last: null,
   f: { field: 'source', mode: 'set', value: '', other: '' },
   LISTY: /^(classes|tags|subclasses|properties|damage immunities|damage resistances|condition immunities|languages|senses|skills)$/i,
+  only: null, miss: [], fuzzy: [],
   start() { this.on = true; App.renderMeta(); VList.paint(true); },
-  stop() { this.on = false; this.panel = false; this.sel.clear(); document.body.classList.remove('bulk-on'); App.renderMeta(); VList.paint(true); if (!App.currentId) App.showDetail(null); },
+  /** Find a pasted list of names, one per line: show just those entries, ticked. */
+  findList(text) {
+    const lines = String(text).split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-•*▪◦·]|\d+[.)])\s*/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (!lines.length) return toast('Nothing to find', 'warn');
+    const pool = App.tab === 'search' || App.tab === 'fav' ? [...App.entries.keys()] : App.index.search('', App.filter());
+    const bare = (x) => fold(String(x).replace(/\s*\([^)]*\)\s*/g, ' ')).replace(/[^a-z0-9]+/g, ' ').trim();
+    const exact = new Map(), loose = new Map();
+    for (const id of pool) { const e = App.entries.get(id); if (!e) continue; const a = fold(e.name).trim(), b = bare(e.name); (exact.get(a) || exact.set(a, []).get(a)).push(id); (loose.get(b) || loose.set(b, []).get(b)).push(id); }
+    const found = [], miss = [], fuzzy = [];
+    for (const l of lines) {
+      let ids = exact.get(fold(l).trim()) || loose.get(bare(l));
+      if (!ids) {
+        const b = bare(l); let best = null, bd = 99;
+        if (b.length >= 5) for (const [k, v] of loose) { if (Math.abs(k.length - b.length) > 2) continue; const d = editDistance(k, b, 2); if (d < bd) { bd = d; best = v; } }
+        if (best && bd <= 2) { ids = best; fuzzy.push([l, App.entries.get(best[0]).name]); }
+      }
+      if (ids) ids.forEach((id) => { if (!found.includes(id)) found.push(id); }); else miss.push(l);
+    }
+    this.on = true; this.only = found; this.miss = miss; this.fuzzy = fuzzy;
+    found.forEach((id) => this.sel.add(id));
+    App.runSearch();
+    toast(`Found ${found.length} entr${found.length === 1 ? 'y' : 'ies'} from ${lines.length} line${lines.length === 1 ? '' : 's'}${miss.length ? ` · ${miss.length} not found` : ''}`, miss.length ? 'warn' : 'ok', 5000);
+  },
+  clearList() { this.only = null; this.miss = []; this.fuzzy = []; App.runSearch(); },
+  async pasteList() {
+    const v = await ask('Find a list', '<p>Paste or type names, one per line.</p><textarea id="bkPaste" rows="10" style="width:100%" placeholder="Fireball\nShield\nMisty Step"></textarea><p class="hint">Bullets and numbers are ignored. Close spellings are matched too. On a category tab, only that category is searched.</p>',
+      [{ label: 'Cancel', value: null }, { label: 'Find them', value: true, kind: 'primary' }], () => setTimeout(() => $('#bkPaste')?.focus(), 30));
+    if (v) this.findList($('#bkPaste').value);
+  },
+  async showMiss() {
+    await ask('From your list', `${this.miss.length ? `<p><b>Not found (${this.miss.length})</b></p><ul>${this.miss.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}${this.fuzzy.length ? `<p><b>Matched a close spelling (${this.fuzzy.length})</b></p><ul>${this.fuzzy.map(([a, b]) => `<li>${esc(a)} → ${esc(b)}</li>`).join('')}</ul>` : ''}`, [{ label: 'OK', value: true, kind: 'primary' }]);
+  },
+  stop() { this.only = null; this.miss = []; this.fuzzy = []; this.on = false; this.panel = false; this.sel.clear(); document.body.classList.remove('bulk-on'); App.renderMeta(); VList.paint(true); if (!App.currentId) App.showDetail(null); },
   shown() { return App.ids.filter((id) => App.entries.has(id)); },
   toggle(id, shift) {
     if (shift && this.last) {
@@ -6965,9 +7002,11 @@ const Bulk = {
   refresh() { App.renderMeta(); VList.paint(true); if (this.panel) this.render(); },
   metaHtml() {
     const n = this.sel.size, shown = this.shown().length, allIn = shown && this.shown().every((id) => this.sel.has(id));
-    return `<span class="bk-meta"><b>${n} selected</b>`
+    const L = this.only ? `<span class="bk-list">📋 List: <b>${this.only.length}</b> found${this.miss.length || this.fuzzy.length ? ` <button data-act="bk-miss" class="linkish">${[this.miss.length ? `${this.miss.length} not found` : '', this.fuzzy.length ? `${this.fuzzy.length} close match${this.fuzzy.length === 1 ? '' : 'es'}` : ''].filter(Boolean).join(', ')}</button>` : ''}<button data-act="bk-clearlist" class="linkish">Clear list</button></span>` : '';
+    return `<span class="bk-meta">${L}<b>${n} selected</b>`
       + `<button data-act="bk-all">${allIn ? 'Unselect' : 'Select'} all ${shown.toLocaleString()} shown</button>`
       + (n ? '<button data-act="bk-none">Clear</button>' : '')
+      + '<button data-act="bk-paste" title="Paste names, one per line">📋 Paste a list</button>'
       + `<button data-act="bk-edit" class="primary"${n ? '' : ' disabled'}>Edit ${n || ''}…</button>`
       + `<button data-act="bk-del" class="danger"${n ? '' : ' disabled'}>Delete</button>`
       + '<button data-act="bk-done">Done</button></span>';
@@ -7746,7 +7785,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-26.1'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-26.2'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -12434,6 +12473,12 @@ function wireEvents() {
   $('#resultMeta').addEventListener('change', (e) => {
     if (e.target.dataset.act === 'sort') { App.viewState().sort = e.target.value; App.runSearch(); }
   });
+  $('#q').addEventListener('paste', (e) => {
+    const t = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+    if (t.split(/\r?\n/).filter((l) => l.trim()).length < 2) return;
+    e.preventDefault(); Bulk.findList(t);
+  });
+  $('#q').addEventListener('input', () => { if (Bulk.only) { Bulk.only = null; Bulk.miss = []; Bulk.fuzzy = []; } });
   $('#resultMeta').addEventListener('click', (e) => {
     const bk = e.target.closest('[data-act^="bk-"]');
     if (bk) {
@@ -12444,6 +12489,9 @@ function wireEvents() {
       else if (a === 'bk-all') { const ids = Bulk.shown(), all = ids.every((id) => Bulk.sel.has(id)); ids.forEach((id) => (all ? Bulk.sel.delete(id) : Bulk.sel.add(id))); Bulk.refresh(); }
       else if (a === 'bk-edit') Bulk.openPanel();
       else if (a === 'bk-del') Bulk.del();
+      else if (a === 'bk-paste') Bulk.pasteList();
+      else if (a === 'bk-clearlist') Bulk.clearList();
+      else if (a === 'bk-miss') Bulk.showMiss();
       return;
     }
     if (e.target.closest('[data-act="filters"]')) { App.facetOpen = !App.facetOpen; App.renderMeta(); }

@@ -2728,7 +2728,7 @@ function actionsHtml() {
   const nr = !cards && !lsGet('actScroll', false);
   const one = (r) => cards ? actionCardHtml(r) : nr ? actionRowNew(r, hide) : actionRowHtml(r, hide);
   // A heading the first time each kind shows in a group (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect), not over every change.
-  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode || (!r.tracker && (r.group === 'bonus' || r.group === 'reaction'))); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
+  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode || (!r.tracker && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')))); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
   const body = (list) => {
     const subs0 = KIND_SUBS.filter(([k]) => list.some((r) => kindOf(r) === k));
     const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
@@ -2999,7 +2999,7 @@ function actionRowNew(r, hide = new Set()) {
   const btns = [
     tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}"${ECO_K.includes(r.group) ? ` data-eco="${r.group}"` : ''} ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}${ECO_K.includes(r.group) ? ` (in a battle, marks your ${ECO_NAME[r.group]} as used)` : ''}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
     // A Bonus Action or Reaction with nothing else to press (Bonus Unarmed Strike, Slow Fall): Use marks it off in the battle box.
-    !tr && !r.mode && !cast && (r.group === 'bonus' || r.group === 'reaction') ? ecoUseBtn(r.group) : '',
+    !tr && !r.mode && !cast && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')) ? ecoUseBtn(r.group) : '',
     r.mode ? `<button class="sm mode-btn nr-mode" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="${r.modeOn ? 'Mode on: tap to switch off' : 'Switch this mode on'}">${ico('fa:bolt')}<span>Mode</span></button>` : '',
   ].join('');
   const cell = { range: `<span class="c-range${rng || r.area ? '' : ' empty'}">${rng}${areaNice(r.area)}</span>`, hit: `<span class="c-hit${hit ? '' : ' empty'}">${hit || '<span class="nil">—</span>'}</span>`, eff: `<span class="c-eff${eff ? '' : ' empty'}">${eff || '<span class="nil">—</span>'}</span>` };
@@ -3928,16 +3928,16 @@ async function onClick(ev) {
     case 'dtAbbrEdit': return dtAbbrEdit();
     case 'aShowHidden': state.actShowHidden = !state.actShowHidden; return render();
     case 'aCollapse': { const open = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false); state.folds = state.folds || {}; for (const [g] of A.GROUPS) state.folds['ag:' + g] = !open; return render(); }
-    case 'aMode': return modeToggle(el.dataset.key);
+    case 'aMode': { const r = actRow(el.dataset.key), was = !!r?.modeOn; await modeToggle(el.dataset.key); return !was && r ? markEco(r.group) : undefined; }   // switching one on uses its part of the turn
     case 'aFilter': state.actFilter = el.dataset.f; return render();
     case 'aAdd': return actionAdd();
     case 'aWeapon': return addItemDialog({ cat: 'weapon', equip: true, title: 'Add a weapon' });
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
-    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === 'none' ? null : D.attackAd?.x || null; const t = rollTest(`${r.name}`, r.hit.attack, ad); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'alert', 4000); } return; }
+    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === 'none' ? null : D.attackAd?.x || null; const t = rollTest(`${r.name}`, r.hit.attack, ad); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'alert', 4000); await markEco(r.group); } return; }
     case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(sp?.entry || e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'spOwn': return spellOwnDialog(+el.dataset.i);
-    case 'aDmg': { const r = actRow(el.dataset.key); return r && rollEffect(r, +el.dataset.i); }
+    case 'aDmg': { const r = actRow(el.dataset.key); if (!r) return; await rollEffect(r, +el.dataset.i); return markEco(r.group); }
     case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, spAdFor(el.dataset.cls)); return;
     case 'characters': return openCharacters();
     case 'loadLib': return loadLibrary();
@@ -3983,7 +3983,7 @@ async function onClick(ev) {
     case 'dmgRoll': {
       const a = D.attacks.find((x) => x.key === el.dataset.key); if (!a) return;
       const crit = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name) ? true : false;
-      rollDamage(a, !!el.dataset.two, crit); return;
+      rollDamage(a, !!el.dataset.two, crit); return markEco((state.actRows?.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((r) => r.attackKey === a.key)?.group || 'action');
     }
     case 'itAdd': return addItemDialog();
     case 'itView': state.itView = el.dataset.v; return render();

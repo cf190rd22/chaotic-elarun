@@ -379,7 +379,8 @@ export function actionPrefs(c) {
 }
 function ownPrefs(c) {
   // Before the star and the Quick ref dot were separate, a star put a row in Quick ref: keep those there.
-  if (c.actionPrefs) return c.actionPrefs.quick ? c.actionPrefs : { ...c.actionPrefs, quick: [...(c.actionPrefs.starred || [])] };
+  // Every part filled in, so a partly saved set (an older sheet) never breaks the Actions page.
+  if (c.actionPrefs) return { starred: [], group: {}, hidden: [], modes: {}, custom: [], ...c.actionPrefs, quick: c.actionPrefs.quick || [...(c.actionPrefs.starred || [])] };
   const p = { starred: [], quick: [], group: {}, hidden: [], modes: {}, custom: [] };
   for (const a of c.legacy?.actions || []) {
     const kind = a.kind === 'spell' ? 's' : a.kind === 'item' ? 'i' : a.kind === 'weapon' ? 'w' : 'f';

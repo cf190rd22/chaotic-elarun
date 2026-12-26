@@ -3228,6 +3228,21 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 .battle-dock .dk-mst { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .battle-dock .dk-mst > .dk-title { flex: 1 0 100%; }
 .battle-dock .dk-mst .dk-mw { margin: 0; }
+/* v142: battle box header on one row, by use: move, round, Turn, End, ⋯ (the rest), minimise */
+.battle-dock:not(.min) > .dk-head { flex-wrap: nowrap; }
+.battle-dock:not(.min) > .dk-head .dk-t { margin-right: auto; white-space: nowrap; }
+.battle-dock .dk-head > button.dk-morebtn { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; font-size: 18px; }
+.battle-dock .dk-head > button.dk-morebtn[aria-expanded="true"] { border-color: var(--accent, #60a5fa); color: var(--accent, #60a5fa); }
+.battle-dock:not(.min) .dk-head > button.sm, .battle-dock:not(.min) .dk-head .dk-q { height: 40px; min-height: 40px; }
+.battle-dock:not(.min) .dk-head .dk-min { width: 40px; min-width: 40px; }
+.battle-dock .dk-more { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+.battle-dock .dk-more > button.sm { flex: 1 1 calc(50% - 6px); min-height: 40px; font-size: 13px; white-space: nowrap; }
+/* More pop-up: every page; ✎ Choose sets the bar here */
+.tm-sep { margin: 10px 0 6px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.tm-edit { display: block; width: 100%; min-height: 44px; margin-top: 12px; }
+.top-search > span.ts-ico { display: inline-flex; align-items: center; justify-content: center; align-self: center; width: 16px; height: 16px; line-height: 0; opacity: .65; }
+.top-search > span.ts-ico svg { width: 15px; height: 15px; display: block; }
+.battle-dock .dk-more button { display: inline-flex !important; align-items: center; justify-content: center; text-align: center; width: auto; }
 
 </style>
 <script>
@@ -12894,6 +12909,13 @@ ${cleanName(f.name)}: ${p.text}`;
       }
     }
     document.body.classList.toggle("ov-plain", ovPlain());
+    {
+      const g = document.querySelector(".top-search > span[aria-hidden]");
+      if (g && !g.querySelector("svg")) {
+        g.innerHTML = ico("fa:magnifying-glass");
+        g.classList.add("ts-ico");
+      }
+    }
     applyDockColours();
     applyIconColours();
     applyAreaSizes();
@@ -13266,11 +13288,9 @@ ${cleanName(f.name)}: ${p.text}`;
     const oaOn = c.battleOA !== false;
     const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move \xB7 double-tap to put it back">\u283F</button><span class="dk-t" title="Round ${p.battle.round || 1}">\u2694 ${min ? "R" : 'R<span class="dk-wide">ound </span>'}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? " on" : ""}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity Attacks: using one, or one made at you">${t.oaMade ? "\u2713 " : ""}OA</button>` : ""}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3 <span class="dk-wide">Next turn</span><span class="dk-narrow">Turn</span></button><button type="button" class="sm" data-act="endBattle" title="End battle" aria-label="End battle">End<span class="dk-wide"> battle</span></button>'}
-    ${min ? "" : `<button type="button" class="sm dk-secb" data-act="dkSections" title="Choose what the battle box shows" aria-label="Choose what the battle box shows">\u2699</button>`}
-    ${min ? "" : `<button type="button" class="sm dk-fall" data-act="dkFoldAll" title="Fold or unfold every section" aria-label="Fold or unfold every section">${Object.values(lsGet("dockFold", {})).some(Boolean) ? "\u229E" : "\u229F"}</button>`}
-    ${min ? "" : `<button type="button" class="sm dk-full" data-act="dockFull" aria-pressed="${document.body.classList.contains("dock-full")}" aria-label="${document.body.classList.contains("dock-full") ? "Back to its size" : "Fill the screen"}" title="${document.body.classList.contains("dock-full") ? "Back to its size" : "Fill the screen"}">${document.body.classList.contains("dock-full") ? "\u2921" : "\u2922"}</button>`}
-    <button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">\u21F2</button><button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
+    ${min ? '<button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">\u21F2</button>' : `<button type="button" class="sm dk-morebtn" data-act="dkMore" aria-expanded="${!!state.dkMore}" aria-label="More: what it shows, fold all, full screen, fold to a button" title="More">\u22EF</button>`}<button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
     if (min) return head;
+    const moreRow = state.dkMore ? `<div class="dk-more"><button type="button" class="sm dk-secb" data-act="dkSections">\u2699 Show &amp; order</button><button type="button" class="sm dk-fall" data-act="dkFoldAll">${Object.values(lsGet("dockFold", {})).some(Boolean) ? "\u229E Unfold all" : "\u229F Fold all"}</button><button type="button" class="sm dk-full" data-act="dockFull" aria-pressed="${document.body.classList.contains("dock-full")}">${document.body.classList.contains("dock-full") ? "\u2921 Back to size" : "\u2922 Full screen"}</button><button type="button" class="sm dk-tiny" data-act="dockTiny">\u21F2 To a button</button></div>` : "";
     const masts = D.attacks.filter((a) => a.mastery);
     const mastRow = masts.length ? `<div class="dk-sec dk-mst dk-card"><div class="dk-l dk-title">${ico("fa:crosshairs")}<span>Weapon mastery</span></div>${masts.map((a) => `<span class="dk-mw"><span class="dk-mwn">${esc(a.name)}</span>${masteryBadge(a.mastery)}</span>`).join("")}</div>` : "";
     const modes = rowsNow.filter((r) => r.mode && !r.hidden);
@@ -13306,7 +13326,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const surgeRow = st && show("surge") ? `<div class="dk-sec dk-card dk-surge${st.left < 1 && !t.surge ? " dk-spent" : ""}"><div class="dk-l dk-title dk-lrow">${ico("fa:bolt")}<span>Action Surge</span>${infoBtn(st.label)}<span class="grow dk-pills">${pill("+1 Action", "One more action on your turn: A2")}${pill("Not Magic", "Not for the Magic action: no spell with it")}${pill("1/turn", "Only once on a turn")}</span><b class="num">${st.left}/${st.max}</b>${t.surge ? '<span class="dk-on">\u2713 Used</span>' : `<button type="button" class="dk-tru" data-act="tUse" data-key="${esc(st.key)}" data-d="1" ${st.left >= 1 ? "" : "disabled"} title="One more action this turn, except the Magic action">Use</button>`}</div></div>` : "";
     const hm = hmActive() && show("hm") ? hmInfo() : null;
     const hmRow = hm ? `<div class="dk-sec dk-card dk-hm"><div class="dk-l dk-title dk-lrow">${ico("fa:crosshairs")}<span>Hunter\u2019s Mark</span>${infoBtn(CL().play.concentration.spell)}<span class="grow dk-pills">${hm.dice ? `<button type="button" class="sm dk-hmd" data-act="hmDmg" title="Roll it when you hit the marked creature with an attack roll">+${esc(hm.dice)} ${esc(hm.type)} on hit</button>` : ""}${pill("Move: target at 0 HP", "Move the mark only when its target drops to 0 Hit Points")}${hm.notes.map(([t2, from]) => pill(t2, from)).join("")}</span><button type="button" class="dk-tru" data-act="hmMove" ${t.bonus ? "disabled" : ""} title="When the marked creature drops to 0 Hit Points: move the mark (a Bonus Action)">Move (BA)</button></div></div>` : "";
-    return `${head}<div class="dk-ticks dk-ticks-top">${ticks}</div>
+    return `${head}${moreRow}<div class="dk-ticks dk-ticks-top">${ticks}</div>
     ${dockOrder(c).map((k) => ({
       surge: surgeRow,
       hm: hmRow,
@@ -13584,6 +13604,7 @@ ${cleanName(f.name)}: ${p.text}`;
     btn.click();
     btn.remove();
   }
+  if (window.visualViewport) visualViewport.addEventListener("resize", () => requestAnimationFrame(placeUndo));
   function placeUndo() {
     const u = $("#undoBtn"), d = $("#battleDock");
     if (!u) return;
@@ -13593,7 +13614,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const a = u.getBoundingClientRect(), b = d.getBoundingClientRect();
     if (!(a.left < b.right + 8 && a.right > b.left - 8 && a.top < b.bottom + 8 && a.bottom > b.top - 8)) return;
     const head = Math.max(56, $("header")?.getBoundingClientRect().bottom || 56) + 8;
-    if (b.top - a.height - 8 >= head) u.style.bottom = `${Math.round(innerHeight - b.top + 8)}px`;
+    if (b.top - a.height - 8 >= head) u.style.top = `${Math.round(b.top - a.height - 8)}px`, u.style.bottom = "auto";
     else if (b.bottom + a.height + 8 <= innerHeight - 60) u.style.top = `${Math.round(b.bottom + 8)}px`, u.style.bottom = "auto";
     else u.style.top = `${Math.round(head)}px`, u.style.bottom = "auto";
   }
@@ -13636,7 +13657,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const fa = el.querySelector(".dk-fall");
     if (fa) {
       const open = !!el.querySelector(".dk-card:not(.folded)");
-      fa.textContent = open ? "\u229F" : "\u229E";
+      fa.textContent = open ? "\u229F Fold all" : "\u229E Unfold all";
       fa.title = open ? "Fold every section" : "Unfold every section";
     }
     placeDock(el);
@@ -14949,14 +14970,36 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     lsSet("tabPlace", { ...all, [dev]: d });
   }
   async function tabMoreDialog() {
-    const keys = [...TABS.map(([k, l]) => [k, l]), ["party", "Party"]].filter(([k]) => tabPlace(k) === "more");
+    const all = [...TABS.map(([k, l]) => [k, l]), ["party", "Party"]];
+    const btn = ([k, l]) => `<button type="button" class="tm-b${state.tab === k ? " on" : ""}" data-mtab="${k}"><span class="ti">${ico(tabIcon(k))}</span>${l}</button>`;
+    let editing = false;
+    const body = () => {
+      if (editing) return `<p class="small muted">On this ${tabDevice()}: Bar, More or Hide for each page.</p><div id="apTabPlace">${tabPlaceRows(tabDevice())}</div><button type="button" class="tm-edit primary" data-tmedit>\u2713 Done</button>`;
+      const more = all.filter(([k]) => tabPlace(k) === "more"), rest = all.filter(([k]) => tabPlace(k) !== "more");
+      return `${more.length ? `<div class="tm-grid">${more.map(btn).join("")}</div><div class="tm-sep small muted">All pages</div>` : ""}<div class="tm-grid">${rest.map(btn).join("")}</div><button type="button" class="tm-edit" data-tmedit>\u270E Choose what\u2019s on the bar</button>`;
+    };
     const v = await ask(
       "More",
-      `<div class="tm-grid">${keys.map(([k, l]) => `<button type="button" class="tm-b${state.tab === k ? " on" : ""}" data-mtab="${k}"><span class="ti">${ico(tabIcon(k))}</span>${l}</button>`).join("")}</div><p class="small muted">Change what's here: menu, Layout and look, Bottom buttons.</p>`,
+      `<div id="tmBody">${body()}</div>`,
       [{ label: "Close", value: null }],
       { onBody: (ev, finish) => {
         const b = ev.target.closest("[data-mtab]");
-        if (b) finish(b.dataset.mtab);
+        if (b) return finish(b.dataset.mtab);
+        const box = document.getElementById("tmBody");
+        if (ev.target.closest("[data-tmedit]")) {
+          editing = !editing;
+          box.innerHTML = body();
+          return;
+        }
+        const tp = ev.target.closest("[data-tabplace]");
+        if (tp) {
+          const [dev, k, pv] = tp.dataset.tabplace.split(":");
+          const left = all.map(([x]) => x).filter((x) => x !== k && tabPlace(x, dev) === "bar").length;
+          if (pv !== "bar" && left < 2) return toast("Keep at least two buttons on the bar", "warn");
+          setTabPlace(dev, k, pv);
+          box.innerHTML = body();
+          if (state.char) renderTabs();
+        }
       } }
     );
     if (!v) return;
@@ -16001,7 +16044,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (!nr) return list.map(one).join("");
       const seen = /* @__PURE__ */ new Set();
       return list.map((r) => {
-        const useCol = !(r.kind === "spell" && r.spellIndex != null) && (r.tracker && !r.castCost || r.mode || !r.tracker && !noEcoUse(r) && (r.group === "bonus" || r.group === "reaction" || r.group === "action" && r.kind !== "weapon"));
+        const useCol = !(r.kind === "spell" && r.spellIndex != null) && (r.tracker && !r.castCost || r.mode || r.kind === "weapon" && r.attackKey && !r.tracker || !r.tracker && !noEcoUse(r) && (r.group === "bonus" || r.group === "reaction" || r.group === "action" && r.kind !== "weapon"));
         const kk = r.kind === "weapon" ? "weapon" : r.kind === "spell" && r.spellIndex != null ? "spell" : (r.hit || r.range || r.area || r.effects.length) && useCol ? "spell" : r.hit || r.range || r.area ? "other" : null;
         const h = kk && !seen.has(kk) ? nrHead(kk, hide) : "";
         if (kk) seen.add(kk);
@@ -16335,6 +16378,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       !tr && !r.mode && !cast && !noEcoUse(r) && (r.group === "bonus" || r.group === "reaction" || r.group === "action" && r.kind !== "weapon") ? ecoUseBtn(r.group) : "",
       // Hunter's Mark while it's on: move the mark (a Bonus Action, no slot) when its target drops to 0 Hit Points.
       isHM(r.name) && hmActive() ? `<button class="sm nr-hmmove" data-act="hmMove" title="Move the mark to a new creature (a Bonus Action): when its target drops to 0 Hit Points">Move (BA)</button>` : "",
+      // A weapon: Use counts one attack of your Attack action (for dice rolled at the table), as its Hit roll does.
+      r.kind === "weapon" && r.attackKey && !tr ? `<button class="sm" data-act="atkUse" data-key="${k}" title="Count one attack (rolled your own dice)">Use</button>` : "",
       r.mode ? `<button class="sm mode-btn nr-mode" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="${r.modeOn ? "Mode on: tap to switch off" : "Switch this mode on"}">${ico("fa:bolt")}<span>Mode</span></button>` : ""
     ].join("");
     const cell = { range: `<span class="c-range${rng || r.area ? "" : " empty"}">${rng}${areaNice(r.area)}</span>`, hit: `<span class="c-hit${hit ? "" : " empty"}">${hit || '<span class="nil">\u2014</span>'}</span>`, eff: `<span class="c-eff${eff ? "" : " empty"}">${eff || '<span class="nil">\u2014</span>'}</span>` };
@@ -17598,6 +17643,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       // the picker opens straight from the tap (phones block it otherwise)
       case "import":
         return importCharacter();
+      case "reimport":
+        return reimportCharacter();
       case "newChar":
         return newCharacterDialog();
       case "resolveAll":
@@ -18023,6 +18070,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "dkSections":
         return battleSectionsDialog();
+      case "dkMore":
+        state.dkMore = !state.dkMore;
+        return renderDock();
+      case "atkUse": {
+        const r = actRow(el.dataset.key), a = r && D.attacks.find((x) => x.key === r.attackKey);
+        if (!a) return;
+        if (!inBattle()) return toast(`No battle on, so there's no turn to mark. Start one with \u2694 to count your attacks.`, "", 4e3);
+        return r.group === "action" ? markAttack(a, "hit") : markEco(r.group);
+      }
       case "ecoUse": {
         const k = el.dataset.k;
         if (!inBattle()) return toast(`No battle on, so there's no turn to mark. Start one with \u2694 to track your ${ECO_NAME[k]}.`, "", 4e3);
@@ -19121,6 +19177,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         it("export", "fa:floppy-disk", "Save a backup of this character", "", { dis: !C }),
         it("import", "fa:file-import", "Open a character file", "From your DM, a backup or the old sheet"),
         it("ddbPdf", "fa:file-pdf", "Import from D&D Beyond", "Its character sheet PDF"),
+        it("reimport", "fa:rotate", "Re-read its file", "The old-sheet file or D&D Beyond PDF again: what you\u2019ve played and set up stays", { dis: !C }),
         it("loadLib", "fa:database", "Load D&D database file", state.libInfo ? `${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)}` : "The DM\u2019s reference file (.html)"),
         it("libGet", "fa:cloud-arrow-down", "Update library from GitHub", state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : "Encrypted, from your DM", { badge: state.libUpdate ? "new" : "" })
       ] },
@@ -19456,6 +19513,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           if (b.dataset.m === "ddbPdf") {
             finish(null);
             importDdbFile();
+            return;
+          }
+          if (b.dataset.m === "reimport") {
+            finish(null);
+            reimportCharacter();
             return;
           }
           if (b.dataset.m === "loadLib") {
@@ -23552,6 +23614,59 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await importCheckDialog({ intro: `<p class="ic-intro"><b>${esc(c.name)}</b> imported: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ""}`).join(" / "))}, ${esc(c.species || "")}. Sort these now or later (the <b>Import check</b> bar).</p>` });
     if (syncOn()) runSync();
   }
+  var REIMPORT_KEEP = ["id", "play", "reminders", "battlePins", "battleOAPins", "battleHide", "battleOrder", "battleNotes", "battleOA", "actionPrefs", "companions", "notes", "portrait", "restNotes", "trackerCats", "allowedSources", "sourcesLock", "sourcesLocked", "dmLock", "locked", "adjust", "spiritsAway", "stamps"];
+  async function reimportCharacter() {
+    const cur = CL();
+    if (!cur) return;
+    if (!LB() && !await libraryFirst("To re-read a file, this sheet needs your DM\u2019s library first.")) return;
+    const f = await pickFile(".json,.pdf,application/json,application/pdf");
+    if (!f) return;
+    let fresh = null, notes = [];
+    try {
+      if (f.bytes) {
+        const fields = await pdfFields(f.bytes);
+        if (!isDdbSheet(fields)) throw new Error("This PDF isn\u2019t a D&D Beyond character sheet.");
+        ({ character: fresh, notes = [] } = fromDdb(fields, LB()));
+      } else {
+        const parsed = parseCharacterFile(f.text);
+        const list = parsed.list || [];
+        const raw = list.find((x) => x.id === cur.id) || list.find((x) => fold(x.name || "") === fold(cur.name || "")) || (list.length === 1 ? list[0] : null);
+        if (raw) fresh = parsed.kind === "old" ? migrateOldCharacter(raw, parsed.db, LB()) : raw;
+        if (fresh && parsed.kind === "old") notes = fresh.migrationNotes || [];
+      }
+    } catch (err) {
+      await ask("Could not read it", `<p>${esc(err.message)}</p>`);
+      return;
+    }
+    if (!fresh) {
+      await ask("Not in this file", `<p>${esc(cur.name)} isn\u2019t in that file. Choose the file ${esc(cur.name)} was imported from.</p>`);
+      return;
+    }
+    const other = fold(fresh.name || "") !== fold(cur.name || "");
+    const ok3 = await ask(
+      "Re-read its file",
+      `${other ? `<p class="warn"><b>That file is ${esc(fresh.name)}, not ${esc(cur.name)}.</b></p>` : ""}
+    <p>Read <b>${esc(f.name)}</b> again for <b>${esc(cur.name)}</b>: class, level, species, abilities, skills, spells, items and features come from the file as today\u2019s sheet reads it.</p>
+    <p><b>Kept:</b> HP, slots, uses and everything else in play; notes and reminders; the battle box; stars, Quick ref, modes and your own actions; companions; your own trackers; books and locks.</p>
+    <p class="small muted">Changes you made to the build here (spells or items added, numbers adjusted on a spell) come from the file instead. The current version is kept in History, and Undo puts it back.</p>`,
+      [{ label: "Cancel", value: null }, { label: "Re-read", value: true, kind: "primary" }]
+    );
+    if (!ok3) return;
+    const next = { ...JSON.parse(JSON.stringify(fresh)) };
+    for (const k of REIMPORT_KEEP) {
+      if (cur[k] !== void 0) next[k] = JSON.parse(JSON.stringify(cur[k]));
+      else delete next[k];
+    }
+    const freshT = next.trackers || [];
+    next.trackers = [...freshT, ...(cur.trackers || []).filter((t) => !t.auto && !freshT.some((x) => x.key === t.key))];
+    if (cur.custom?.notes) next.custom = { ...next.custom || {}, notes: cur.custom.notes };
+    if (notes.length) next.importCheck = { from: f.bytes ? "D&D Beyond" : "the old sheet", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), items: notes.map((x) => ({ text: typeof x === "string" ? x : x.text || String(x), done: false })) };
+    delete next.migrationNotes;
+    await Store.snapshot(cur, "Before re-reading its file");
+    await apply({ character: next, events: [] });
+    await Store.snapshot(CL(), "Re-read from " + f.name);
+    toast(`${esc(cur.name)}: re-read from ${esc(f.name)}${notes.length ? `. ${notes.length} thing${notes.length === 1 ? "" : "s"} to check: see Import check` : ""}`, notes.length ? "warn" : "", 6e3);
+  }
   async function libraryFirst(why) {
     const v = await ask(
       "Get the library",
@@ -24104,7 +24219,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 141;
+  var BUILD = 142;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

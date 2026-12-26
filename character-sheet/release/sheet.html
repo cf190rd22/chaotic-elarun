@@ -3358,6 +3358,13 @@ body.tabs-measured .battle-dock:not(.moved):not(.at-top), body.tabs-measured.tab
 #main :is(.act-card.v-compact .c-eff, .sp-card.v-compact .eff) .eff-t { display: block !important; overflow: hidden; text-overflow: ellipsis; }
 #main .act-card.v-compact .nrt > .ar.nr > :is(.c-hit, .c-eff).empty, #main :is(.act-card, .sp-card).v-compact .nil { display: none !important; }
 #main .sp-card.v-compact .spr > summary > :is(.hdc, .eff):has(> .nil:only-child) { display: none !important; }
+/* v145: the List view buttons (Full / Compact / Names) read the same on Actions and Spells, light or dark: never
+   text on a fill of its own colour. */
+#main .tb-menu .lv-seg button[aria-pressed="true"] { background: var(--accent-dim) !important; border-color: var(--accent) !important; color: var(--accent) !important; font-weight: 700; }
+#main .tb-menu .lv-seg button[aria-pressed="false"] { background: var(--panel-2) !important; color: var(--text) !important; }
+.tb-menu .seg button[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+/* Compact and Names: a long name breaks with a hyphen where the browser can (iPhone, Mac), and stays in its own column. */
+#main :is(.act-card, .sp-card):is(.v-compact, .v-names) :is(.nm, .nm .n) { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
 
 </style>
 <script>
@@ -6687,12 +6694,14 @@ ${it.text || ""}`)])];
     if (ct) return /^bonus/i.test(ct) ? "bonus" : /^reaction/i.test(ct) ? "reaction" : /^action/i.test(ct) ? "action" : "other";
     const t = String(text || "");
     if (/\b(?:the )?[A-Z]?[a-z]+ action as a Bonus Action\b/i.test(t) && !/\b(?:magic|utilize|attack) action\b(?! as a Bonus)/i.test(t.split(/as a Bonus Action/i)[0].replace(/\b\w+ action$/i, ""))) return "bonus";
+    const follow = /\bthen\s+(?:you\s+can\s+)?(?:also\s+|immediately\s+)*use\s+your\s+reaction\b/i.exec(t);
+    const t2 = follow && /\b(?:target|creature) you hit\b|\bwhen you hit\b|\bthe attack action\b|\bhit (?:a|the) (?:target|creature)\b/i.test(t.slice(0, follow.index)) ? t.slice(0, follow.index) + " ".repeat(follow[0].length) + t.slice(follow.index + follow[0].length) : t;
     const hits = [
       ["bonus", /\bbonus action\b/i],
       ["reaction", /\breaction\b/i],
       ["action", /\b(?:magic|utilize|attack|dash|disengage|dodge|help|hide|search|study|influence) action\b|\bas an action\b|\btake an action\b|\buse (?:an|your) action\b/i]
     ].map(([k, re]) => {
-      const m = re.exec(t);
+      const m = re.exec(t2);
       return m ? [k, m.index] : null;
     }).filter(Boolean).sort((a, b) => a[1] - b[1]);
     if (prefer && hits.some((h) => h[0] === prefer)) return prefer;
@@ -7383,12 +7392,20 @@ ${cleanName(f.name)}: ${p.text}`;
       text: a.notes || "",
       custom: true
     });
+    const words2 = (n2) => fold(cleanName(n2)).replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w && !/^(?:the|of|a)$/.test(w)).sort().join(" ");
+    const built = new Map(rows.map((r) => [words2(r.name), r]));
     for (const a of c.legacy?.actions || []) {
       if (a.kind === "spell" || a.kind === "item" || a.kind === "weapon") continue;
       const key2 = keyOf("f", cleanName(a._libName || a.name));
       if (seen.has(key2)) continue;
+      const same2 = built.get(words2(a._libName || a.name));
+      if (same2) {
+        if (prefs.starred.includes(key2)) same2.starred = true;
+        if (prefs.quick.includes(key2)) same2.quick = true;
+        continue;
+      }
       const tr = trackerFor(d.trackers, a._linkedTrackerLabel || a.name);
-      add({ key: key2, kind: "feature", tag: "Feature", name: cleanName(a.name), group: a.atype === "feature" ? "additional" : a.atype || "other", range: a.range || "", hit: null, effects: a.damage ? [{ text: a.damage }] : [], comp: "", text: a.desc || a.notes || "", from: a.source || "", tracker: tr, legacy: true });
+      add({ key: key2, kind: "feature", tag: "Feature", name: cleanName(a.name), group: a.atype === "feature" ? "additional" : a.atype || "other", range: a.range || "", hit: null, effects: a.damage ? [{ text: a.damage }] : [], comp: "", text: htmlToText(a.desc || a.notes || ""), from: a.source || "", tracker: tr, legacy: true });
     }
     return rows;
   }
@@ -11178,6 +11195,7 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   function renderDesc(text, ctx = null) {
     if (!text) return "";
+    if (/<\/?(?:div|p|br|span|b|i|em|strong|ul|ol|li|h\d)\b[^>]*>|&nbsp;|&amp;/i.test(text)) text = htmlToText(text);
     if (ctx?.prof != null) text = String(text).replace(/your proficiency bonus(?!\s*\()/gi, (m) => `${m} (${fmtMod(ctx.prof)})`);
     const f = (x) => inlineFmt(x, ctx);
     const forced = /* @__PURE__ */ new Set();
@@ -12283,7 +12301,7 @@ ${cleanName(f.name)}: ${p.text}`;
   var subKey = (n2) => fold(String(n2 || "")).replace(/^[a-z' ]*?\bof\s+(?:the\s+)?/, "");
   var bySub = (a, b) => subKey(a.name).localeCompare(subKey(b.name)) || a.name.localeCompare(b.name);
   var condName = (x) => typeof x === "string" ? x : x?.name || "";
-  var paras = (t) => String(t || "").split(/\n+/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join("");
+  var paras = (t) => String(/<\/?(?:div|p|br|span|b|i|em|strong|ul|ol|li|h\d)\b[^>]*>|&nbsp;|&amp;/i.test(String(t || "")) ? htmlToText(t) : t || "").split(/\n+/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join("");
   var srcTag = (src) => src ? `<span class="srctag" title="${esc(src)}">${esc(shortSource(src))}</span>` : "";
   var TOAST_KINDS = [["alert", "Alerts", "Reminders, saves to make, warnings and anything you need to act on"], ["roll", "Roll results", "The total of a roll you tapped"], ["info", "Confirmations", "Saved, added, switched on, in the battle box\u2026"]];
   var toastWant = () => ({ alert: true, roll: true, info: false, ...lsGet("toastKinds", null) || {}, done: true });
@@ -24497,7 +24515,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 144;
+  var BUILD = 145;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

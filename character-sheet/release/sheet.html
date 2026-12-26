@@ -3243,6 +3243,42 @@ body.act-dtt-none #main .nrt .dmg .dt-n, body.sp-dtt-none #main .nrs .dmg .dt-n 
 .top-search > span.ts-ico { display: inline-flex; align-items: center; justify-content: center; align-self: center; width: 16px; height: 16px; line-height: 0; opacity: .65; }
 .top-search > span.ts-ico svg { width: 15px; height: 15px; display: block; }
 .battle-dock .dk-more button { display: inline-flex !important; align-items: center; justify-content: center; text-align: center; width: auto; }
+/* v143: A / BA / R under the row's icon, in line with the cast button (Tools ▾ → Row look). Phone and tablet only; wide rows are one line already. */
+@container act (max-width: 899px) {
+  body.eco-ic #main .nrt > .ar.nr.k-s > .nr-ic { grid-row: 1; align-self: center; }
+  body.eco-ic #main .nrt > .ar.nr.k-s > .nr-cast { display: contents; }
+  body.eco-ic #main .nrt > .ar.nr.k-s > .nr-cast > .lv { grid-column: 2; grid-row: 2; align-self: center; }
+  body.eco-ic #main .nrt > .ar.nr.k-s > .nr-cast > .nr-time, body.eco-ic #main .nrt > .ar.nr.k-s > .nr-cast > .eco { grid-column: 1; grid-row: 2; align-self: center; justify-self: stretch; width: auto; padding: 4px 0; font-size: 11.5px; letter-spacing: 0; }
+  body.eco-ic #main .nrt > .ar.nr.k-s, body.eco-ic #main .nrt > .nr-head.k-s { grid-template-columns: 30px 66px minmax(0, .9fr) minmax(0, .8fr) minmax(0, 1.3fr); }
+}
+/* v143: the battle box's top row: bigger targets (the cards and reminders under it stay slim). */
+.battle-dock:not(.min) > .dk-head { gap: 6px; align-items: center; }
+.battle-dock:not(.min) > .dk-head > button.sm { min-height: 46px; height: 46px; min-width: 46px; padding: 0 12px; font-size: 15px; border-radius: 10px; }
+.battle-dock:not(.min) > .dk-head > button.dk-morebtn, .battle-dock:not(.min) > .dk-head > button.dk-min, .battle-dock:not(.min) > .dk-head > button.dk-full { width: 46px; min-width: 46px; height: 46px; min-height: 46px; padding: 0; font-size: 20px; }
+.battle-dock:not(.min) > .dk-head > .dk-grip { min-height: 46px; }
+.battle-dock:not(.min) > .dk-head > .dk-t { font-size: 15px; }
+/* v143: bottom buttons, bigger and name only (More → Choose what's on the bar). */
+body.tabs-large .tabs button { min-height: 64px; max-width: 120px; font-size: 13.5px; gap: 3px; }
+body.tabs-large .tabs .ti { font-size: 24px; }
+body.tabs-large .battle-dock { bottom: calc(66px + env(safe-area-inset-bottom)); }
+body.tabs-names .tabs .ti { display: none; }
+body.tabs-names .tabs button { justify-content: center; min-height: 46px; font-size: 13px; }
+body.tabs-names.tabs-small .tabs button { min-height: 40px; font-size: 12px; }
+body.tabs-names.tabs-large .tabs button { min-height: 56px; font-size: 15px; }
+body.tabs-icons.tabs-large .tabs button { min-height: 54px; }
+body.tabs-icons.tabs-large .tabs .ti { font-size: 26px; }
+body.tabs-icons.tabs-small .tabs .ti { font-size: 15px; }
+#tmBody .tm-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+#tmBody .tm-seg > button { flex: 1 1 0; min-height: 44px; }
+#tmBody .tbm-h { margin: 14px 0 6px; font-weight: 700; font-size: 13px; color: var(--muted); }
+#tmBody .ti-pv .ti-b { min-height: 52px; }
+.battle-dock:not(.min) > .dk-head > .dk-t { margin-right: 2px; }
+.battle-dock:not(.min) > .dk-head > button[data-act="dockTurn"], .battle-dock:not(.min) > .dk-head > button[data-act="endBattle"] { flex: 1 1 auto; justify-content: center; }
+.battle-dock:not(.min) > .dk-head > button[data-act="dockTurn"] { flex-grow: 1.6; }
+.battle-dock:not(.min) > .dk-head { gap: 5px; padding-left: 2px; padding-right: 2px; }
+.battle-dock:not(.min) > .dk-head > .dk-grip { width: 18px; min-width: 18px; padding: 0; }
+.battle-dock:not(.min) > .dk-head > button[data-act="dockTurn"] { min-width: 64px; padding: 0 8px; }
+.battle-dock:not(.min) > .dk-head > button[data-act="endBattle"] { min-width: 50px; padding: 0 8px; }
 
 </style>
 <script>
@@ -12899,6 +12935,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const animFrom = { hp: state.animHp, char: state.animChar };
     $("#main").style.display = "";
     document.body.classList.toggle("act-scroll", !!lsGet("actScroll", false));
+    document.body.classList.toggle("eco-ic", ecoPos() === "icon");
     {
       const ms = lsGet("metaSize", "m");
       for (const x of ["s", "m", "l"]) document.body.classList.toggle("meta-" + x, ms === x);
@@ -12921,9 +12958,7 @@ ${cleanName(f.name)}: ${p.text}`;
     applyAreaSizes();
     document.body.classList.toggle("vt-inline", !!lsGet("vtInline", false));
     applyVtFlow();
-    const tsz = lsGet("tabSize", "normal");
-    document.body.classList.toggle("tabs-small", tsz === "small");
-    document.body.classList.toggle("tabs-icons", tsz === "icons");
+    applyTabLook();
     document.body.classList.toggle("no-tap-roll", !tapRoll());
     state.tkChecked = state.tkChecked || /* @__PURE__ */ new Set();
     if (!state.tkChecked.has(state.char.id) && state.char.levels?.length) {
@@ -13288,9 +13323,9 @@ ${cleanName(f.name)}: ${p.text}`;
     const oaOn = c.battleOA !== false;
     const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move \xB7 double-tap to put it back">\u283F</button><span class="dk-t" title="Round ${p.battle.round || 1}">\u2694 ${min ? "R" : 'R<span class="dk-wide">ound </span>'}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? " on" : ""}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity Attacks: using one, or one made at you">${t.oaMade ? "\u2713 " : ""}OA</button>` : ""}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">\u{1F514} ${nRem}</span>` : ""}` : ""}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">\u27F3 <span class="dk-wide">Next turn</span><span class="dk-narrow">Turn</span></button><button type="button" class="sm" data-act="endBattle" title="End battle" aria-label="End battle">End<span class="dk-wide"> battle</span></button>'}
-    ${min ? '<button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">\u21F2</button>' : `<button type="button" class="sm dk-morebtn" data-act="dkMore" aria-expanded="${!!state.dkMore}" aria-label="More: what it shows, fold all, full screen, fold to a button" title="More">\u22EF</button>`}<button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
+    ${min ? '<button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">\u21F2</button>' : `<button type="button" class="sm dk-full dk-fullt" data-act="dockFull" aria-pressed="${document.body.classList.contains("dock-full")}" aria-label="${document.body.classList.contains("dock-full") ? "Back to size" : "Full screen"}" title="${document.body.classList.contains("dock-full") ? "Back to size" : "Full screen"}">${document.body.classList.contains("dock-full") ? "\u2921" : "\u2922"}</button><button type="button" class="sm dk-morebtn" data-act="dkMore" aria-expanded="${!!state.dkMore}" aria-label="More: what it shows, fold all, fold to a button" title="More">\u22EF</button>`}<button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? "Expand" : "Minimise"}">${min ? "\u25B4" : "\u25BE"}</button></div>`;
     if (min) return head;
-    const moreRow = state.dkMore ? `<div class="dk-more"><button type="button" class="sm dk-secb" data-act="dkSections">\u2699 Show &amp; order</button><button type="button" class="sm dk-fall" data-act="dkFoldAll">${Object.values(lsGet("dockFold", {})).some(Boolean) ? "\u229E Unfold all" : "\u229F Fold all"}</button><button type="button" class="sm dk-full" data-act="dockFull" aria-pressed="${document.body.classList.contains("dock-full")}">${document.body.classList.contains("dock-full") ? "\u2921 Back to size" : "\u2922 Full screen"}</button><button type="button" class="sm dk-tiny" data-act="dockTiny">\u21F2 To a button</button></div>` : "";
+    const moreRow = state.dkMore ? `<div class="dk-more"><button type="button" class="sm dk-secb" data-act="dkSections">\u2699 Show &amp; order</button><button type="button" class="sm dk-fall" data-act="dkFoldAll">${Object.values(lsGet("dockFold", {})).some(Boolean) ? "\u229E Unfold all" : "\u229F Fold all"}</button><button type="button" class="sm dk-tiny" data-act="dockTiny">\u21F2 To a button</button></div>` : "";
     const masts = D.attacks.filter((a) => a.mastery);
     const mastRow = masts.length ? `<div class="dk-sec dk-mst dk-card"><div class="dk-l dk-title">${ico("fa:crosshairs")}<span>Weapon mastery</span></div>${masts.map((a) => `<span class="dk-mw"><span class="dk-mwn">${esc(a.name)}</span>${masteryBadge(a.mastery)}</span>`).join("")}</div>` : "";
     const modes = rowsNow.filter((r) => r.mode && !r.hidden);
@@ -14969,12 +15004,68 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     else d[k] = v;
     lsSet("tabPlace", { ...all, [dev]: d });
   }
+  var tabShow = () => lsGet("tabShow", null) || (lsGet("tabSize", "normal") === "icons" ? "icon" : "both");
+  var tabSz = () => {
+    const z = lsGet("tabSize", "normal");
+    return z === "icons" ? "normal" : z;
+  };
+  function applyTabLook() {
+    const sh = tabShow(), z = tabSz(), cl = document.body.classList;
+    cl.toggle("tabs-small", z === "small");
+    cl.toggle("tabs-large", z === "large");
+    cl.toggle("tabs-icons", sh === "icon");
+    cl.toggle("tabs-names", sh === "name");
+  }
+  var tabLookHtml = () => `<p class="tbm-h">Each button shows</p><div class="seg tm-seg">${[["both", "Icon and name"], ["icon", "Icon only"], ["name", "Name only"]].map(([k, l]) => `<button type="button" data-tabshow="${k}" aria-pressed="${tabShow() === k}">${l}</button>`).join("")}</div>
+  <p class="tbm-h">Size</p><div class="seg tm-seg">${[["small", "Smaller"], ["normal", "Normal"], ["large", "Bigger"]].map(([k, l]) => `<button type="button" data-tabsz="${k}" aria-pressed="${tabSz() === k}">${l}</button>`).join("")}</div>`;
+  function tabIconClick(ev, galSel, stripSel) {
+    const tib = ev.target.closest("[data-tabicon]");
+    if (tib) {
+      const k = tib.dataset.tabicon, g = $(galSel);
+      if (!g) return true;
+      if (g.dataset.k === k) {
+        g.dataset.k = "";
+        g.innerHTML = "";
+        tib.parentElement.querySelectorAll(".ti-b").forEach((x) => x.classList.remove("on"));
+        return true;
+      }
+      g.dataset.k = k;
+      tib.parentElement.querySelectorAll(".ti-b").forEach((x) => x.classList.toggle("on", x === tib));
+      const cur = tabIcon(k);
+      g.innerHTML = `<div class="ti-gal"><div class="ti-gal-h"><b>Icon for ${esc(tib.querySelector("i").textContent)}</b><span class="grow"></span>${lsGet("tabIcons", {})[k] ? `<button type="button" class="sm" data-tabiconset="${k}:">Its own icon</button>` : ""}</div>${FA_GALLERY.map(([cat, ns]) => `<div class="ly-gal-cat">${esc(cat)}</div><div class="ly-gal-g">${ns.map((n2) => `<button type="button" class="ti-gi${"fa:" + n2 === cur ? " on" : ""}" data-tabiconset="${k}:fa:${n2}" aria-label="${esc(n2)}" title="${esc(n2)}">${ico("fa:" + n2)}</button>`).join("")}</div>`).join("")}</div>`;
+      g.scrollIntoView?.({ block: "nearest" });
+      return true;
+    }
+    const tis = ev.target.closest("[data-tabiconset]");
+    if (tis) {
+      const [k, ...rest] = tis.dataset.tabiconset.split(":");
+      const v = rest.join(":");
+      const m = lsGet("tabIcons", {});
+      if (v) m[k] = v;
+      else delete m[k];
+      lsSet("tabIcons", m);
+      if (state.char) renderTabs();
+      const b = document.querySelector(`${stripSel} [data-tabicon="${k}"] .ti-i`);
+      if (b) b.innerHTML = ico(tabIcon(k));
+      const g = $(galSel);
+      if (g) {
+        g.dataset.k = "";
+        g.innerHTML = "";
+      }
+      document.querySelectorAll(`${stripSel} .ti-b`).forEach((x) => x.classList.remove("on"));
+      return true;
+    }
+    return false;
+  }
   async function tabMoreDialog() {
     const all = [...TABS.map(([k, l]) => [k, l]), ["party", "Party"]];
     const btn = ([k, l]) => `<button type="button" class="tm-b${state.tab === k ? " on" : ""}" data-mtab="${k}"><span class="ti">${ico(tabIcon(k))}</span>${l}</button>`;
     let editing = false;
     const body = () => {
-      if (editing) return `<p class="small muted">On this ${tabDevice()}: Bar, More or Hide for each page.</p><div id="apTabPlace">${tabPlaceRows(tabDevice())}</div><button type="button" class="tm-edit primary" data-tmedit>\u2713 Done</button>`;
+      if (editing) return `${tabLookHtml()}
+      <p class="tbm-h">On the bar, in More or hidden (this ${tabDevice()})</p><div id="apTabPlace">${tabPlaceRows(tabDevice())}</div>
+      <p class="tbm-h">Icons: tap a page, then pick its icon</p><div class="ti-pv" id="tmTabIcons">${all.map(([k, l]) => `<button type="button" class="ti-b" data-tabicon="${k}"><span class="ti-i">${ico(tabIcon(k) || "fa:list")}</span><i>${esc(l)}</i></button>`).join("")}</div><div id="tmTabGal"></div>
+      <button type="button" class="tm-edit primary" data-tmedit>\u2713 Done</button>`;
       const more = all.filter(([k]) => tabPlace(k) === "more"), rest = all.filter(([k]) => tabPlace(k) !== "more");
       return `${more.length ? `<div class="tm-grid">${more.map(btn).join("")}</div><div class="tm-sep small muted">All pages</div>` : ""}<div class="tm-grid">${rest.map(btn).join("")}</div><button type="button" class="tm-edit" data-tmedit>\u270E Choose what\u2019s on the bar</button>`;
     };
@@ -14989,6 +15080,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         if (ev.target.closest("[data-tmedit]")) {
           editing = !editing;
           box.innerHTML = body();
+          return;
+        }
+        if (tabIconClick(ev, "#tmTabGal", "#tmTabIcons")) return;
+        const ts = ev.target.closest("[data-tabshow], [data-tabsz]");
+        if (ts) {
+          if (ts.dataset.tabshow) lsSet("tabShow", ts.dataset.tabshow);
+          else lsSet("tabSize", ts.dataset.tabsz);
+          if (lsGet("tabSize", "normal") === "icons") lsSet("tabSize", "normal");
+          ts.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === ts)));
+          applyTabLook();
+          if (state.char) renderTabs();
           return;
         }
         const tp = ev.target.closest("[data-tabplace]");
@@ -19092,8 +19194,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var rowLookHtml = (pages = ["act", "sp"]) => {
     const ms = lsGet("metaSize", "m");
     return `<div class="row-look">${pages.map((pg) => dtLookHtml(pg, pages.length > 1 ? `Damage types on ${pg === "act" ? "Actions" : "Spells"}` : "Damage types")).join("")}<button type="button" class="sm" data-act="dtAbbrEdit">Short forms\u2026</button>
-    <p class="tbm-h">Details text</p><div class="seg">${[["s", "Small"], ["m", "Medium"], ["l", "Large"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="metaSize" data-v="${k}" aria-pressed="${ms === k}">${l}</button>`).join("")}</div></div>`;
+    <p class="tbm-h">Details text</p><div class="seg">${[["s", "Small"], ["m", "Medium"], ["l", "Large"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="metaSize" data-v="${k}" aria-pressed="${ms === k}">${l}</button>`).join("")}</div>
+    <p class="tbm-h">A / BA / R on a spell (phone and tablet)</p><div class="seg">${[["icon", "Under the icon"], ["btn", "Under its cast button"]].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="ecoPos" data-v="${k}" aria-pressed="${ecoPos() === k}">${l}</button>`).join("")}</div></div>`;
   };
+  var ecoPos = () => lsGet("ecoPos", "icon");
   function syncSpacingUi() {
     document.querySelectorAll(".sp-range").forEach((x) => {
       x.value = spacing(x.dataset.ax);
@@ -19105,7 +19209,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function lookReset() {
     const ok3 = await ask("Reset look?", '<p>Text sizes, spacing, battle box colours and position, bottom buttons (size, icons, where they go), numbers bar style, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: "Cancel", value: null }, { label: "Reset look", value: "go", kind: "primary" }]);
     if (ok3 !== "go") return;
-    for (const k of ["font", "density", "hspacing", "detail", "areaSize", "tabIcons", "tabSize", "tabPlace", "vtInline", "vtFlow", "dockColours", "iconColours", "dockNudge", "dockPos", "dockFold", "ovStyle", "lookOpen"]) {
+    for (const k of ["font", "density", "hspacing", "detail", "areaSize", "tabIcons", "tabSize", "tabShow", "tabPlace", "vtInline", "vtFlow", "dockColours", "iconColours", "dockNudge", "dockPos", "dockFold", "ovStyle", "lookOpen"]) {
       try {
         localStorage.removeItem("elarun.sheet." + k);
       } catch {
@@ -19243,7 +19347,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <div class="row wrap ic-add"><select id="apIconPick" aria-label="Icon to colour"><option value="">Choose another icon\u2026</option>${[["x:conc", "Concentration"], ["x:ritual", "Ritual"], ...FA_GALLERY.flatMap(([, ns]) => ns.map((n2) => ["fa:" + n2, n2.replace(/-/g, " ")]))].filter(([k]) => !(k in lsGet("iconColours", {})) && k !== "x:conc" && k !== "x:ritual").map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></div>
 `)}
     ${lk("bottom", "fa:table-cells-large", "Bottom buttons", "Size and icons", `${sub("Size", "How big the buttons along the bottom are.")}
-    <div class="ovs-pick pv3" id="apTabs">${[["normal", "Normal"], ["small", "Smaller"], ["icons", "Icons only"]].map(([k, l]) => pvOpt(`data-tabsize="${k}"`, lsGet("tabSize", "normal") === k, PV.tabs[k], l)).join("")}</div>
+    <div class="ovs-pick pv3" id="apTabs">${[["normal", "Normal"], ["small", "Smaller"], ["icons", "Icons only"]].map(([k, l]) => pvOpt(`data-tabsize="${k}"`, (tabShow() === "icon" ? "icons" : tabSz()) === k, PV.tabs[k], l)).join("")}</div>
     ${sub("On the bar, in More, or hidden", "Choose for each device. More gathers buttons into one.")}
     <div class="seg ap-seg" id="apTabDev">${TAB_DEVICES.map(([k, l]) => `<button type="button" data-tabdev="${k}" aria-pressed="${k === tabDevice()}">${l}${k === tabDevice() ? " (now)" : ""}</button>`).join("")}</div>
     <div id="apTabPlace">${tabPlaceRows(tabDevice())}</div>
@@ -19400,41 +19504,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             applyAreaSizes();
             return;
           }
-          const tib = ev.target.closest("[data-tabicon]");
-          if (tib) {
-            const k = tib.dataset.tabicon, g = $("#apTabGal");
-            if (!g) return;
-            if (g.dataset.k === k) {
-              g.dataset.k = "";
-              g.innerHTML = "";
-              tib.parentElement.querySelectorAll(".ti-b").forEach((x) => x.classList.remove("on"));
-              return;
-            }
-            g.dataset.k = k;
-            tib.parentElement.querySelectorAll(".ti-b").forEach((x) => x.classList.toggle("on", x === tib));
-            const cur = tabIcon(k);
-            g.innerHTML = `<div class="ti-gal"><div class="ti-gal-h"><b>Icon for ${esc(tib.querySelector("i").textContent)}</b><span class="grow"></span>${lsGet("tabIcons", {})[k] ? `<button type="button" class="sm" data-tabiconset="${k}:">Its own icon</button>` : ""}</div>${FA_GALLERY.map(([cat, ns]) => `<div class="ly-gal-cat">${esc(cat)}</div><div class="ly-gal-g">${ns.map((n2) => `<button type="button" class="ti-gi${"fa:" + n2 === cur ? " on" : ""}" data-tabiconset="${k}:fa:${n2}" aria-label="${esc(n2)}" title="${esc(n2)}">${ico("fa:" + n2)}</button>`).join("")}</div>`).join("")}</div>`;
-            return;
-          }
-          const tis = ev.target.closest("[data-tabiconset]");
-          if (tis) {
-            const [k, ...rest] = tis.dataset.tabiconset.split(":");
-            const v2 = rest.join(":");
-            const m = lsGet("tabIcons", {});
-            if (v2) m[k] = v2;
-            else delete m[k];
-            lsSet("tabIcons", m);
-            renderTabs();
-            const b2 = document.querySelector(`#apTabIcons [data-tabicon="${k}"] .ti-i`);
-            if (b2) b2.innerHTML = ico(tabIcon(k));
-            const g = $("#apTabGal");
-            if (g) {
-              g.dataset.k = "";
-              g.innerHTML = "";
-            }
-            document.querySelectorAll("#apTabIcons .ti-b").forEach((x) => x.classList.remove("on"));
-            return;
-          }
+          if (tabIconClick(ev, "#apTabGal", "#apTabIcons")) return;
           const icr = ev.target.closest("[data-iconcolreset]");
           if (icr) {
             ev.preventDefault();
@@ -19467,7 +19537,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           }
           const tz = ev.target.closest("[data-tabsize]");
           if (tz) {
-            lsSet("tabSize", tz.dataset.tabsize);
+            if (tz.dataset.tabsize === "icons") {
+              lsSet("tabShow", "icon");
+              lsSet("tabSize", "normal");
+            } else {
+              lsSet("tabSize", tz.dataset.tabsize);
+              if (tabShow() === "icon") lsSet("tabShow", "both");
+            }
             tz.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === tz)));
             render();
             return;
@@ -24219,7 +24295,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 142;
+  var BUILD = 143;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

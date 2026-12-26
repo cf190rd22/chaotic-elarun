@@ -243,7 +243,7 @@ async function apply(result, { snapshot } = {}) {
   for (const e of events) {
     if (e.type === 'cast') addLog('use', `Cast ${e.spell}${e.level ? ` at level ${e.level}` : ''}${e.ritual ? ' as a ritual' : ''}`);
     // In a battle, a cast (not a ritual, which takes 10 minutes) uses its part of the turn.
-    if (e.type === 'cast' && !e.ritual && inBattle()) { const g = (state.actRows || []).find((x) => x.kind === 'spell' && x.name === e.spell)?.group; if (ECO_K.includes(g)) await markEco(g); }
+    if (e.type === 'cast' && !e.ritual && inBattle()) { const rs = state.actRows?.length ? state.actRows : (() => { try { return A.actionRows(state.char, state.lib, D); } catch { return []; } })(); const g = rs.find((x) => x.kind === 'spell' && x.name === e.spell)?.group; if (ECO_K.includes(g)) await markEco(g); }
     else if (e.type === 'hitDie') addLog('hp', `Spent a d${e.die} hit die: rolled ${e.roll}`);
   }
   const lg = $('#rollLog'); if (lg && (before || events.length)) lg.innerHTML = rollLogHtml();

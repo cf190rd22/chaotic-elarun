@@ -3529,3 +3529,14 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 
 /* v159: the edge arrows that bring back a hidden column: not when that column's button is on the bar (it does the same). */
 body.colbtn-stats .col-rs.l, body.colbtn-trackers .col-rs.r { display: none !important; }
+
+/* v160: a single card dropped from the bar: no repeated title; a title bar kept for its buttons sits right, slim. */
+.bar-drop .bd-body > .card > h3.bd-t-gone { justify-content: flex-end; border-bottom: 0; border-left: 0 !important; box-shadow: none !important; margin-bottom: 4px; padding-left: 0; min-height: 0; }
+.bar-drop .bd-body > .card > h3.bd-t-gone::before { display: none; }
+/* v160: desktop battle bar (semi-minimised): A / BA / R / M / OA as big as Turn and End; the reminder count stays slim. */
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  .battle-dock.min { width: min(780px, calc(100% - 16px)); }
+  .battle-dock.min > .dk-head { flex-wrap: nowrap; }
+  .battle-dock.min .dk-ticks { gap: 6px; flex: 0 0 auto; }
+  .battle-dock.min .dk-ticks .tt { flex: 0 0 auto; min-height: 46px !important; height: 46px; min-width: 56px !important; padding: 0 14px !important; font-size: 16.5px !important; font-weight: 700; border-radius: 10px; }
+}

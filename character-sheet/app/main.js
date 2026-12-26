@@ -1853,6 +1853,12 @@ function renderBarDrop() {
   const title = isCond ? `${ico('fa:triangle-exclamation')} Conditions` : g ? `${ico(g.icon)} ${esc(g.name)}` : `${ico(LY.SIDE_ICONS[k.slice(5)] || 'fa:thumbtack')} ${esc(barLabel(k))}`;
   el.innerHTML = `<div class="bd-head"><b class="grow">${title}</b>${isCond ? '' : `<button type="button" class="icon" data-act="layoutEdit" data-where="bar" title="Customise the bar" aria-label="Customise the bar">${ico('fa:sliders')}</button>`}<button type="button" class="icon" data-act="barDrop" data-k="${esc(k)}" aria-label="Close">${ico('fa:xmark')}</button></div>
     <div class="bd-body">${cells ? `<div class="vitals bd-cells">${cells}</div>` : ''}${cards || (cells ? '' : '<p class="small muted">This group is empty: ✎ to add to it.</p>')}</div>`;
+  // One card on its own: the header above already names it, so its own title goes (any buttons in its title bar stay).
+  if (!g && !isCond) el.querySelectorAll('.bd-body > .card > h3').forEach((h) => {
+    if (!h.querySelector('button, input, select, a')) { h.remove(); return; }
+    const t = h.querySelector(':scope > .grow'); if (t) t.textContent = ''; else [...h.childNodes].forEach((n) => { if (n.nodeType === 3) n.remove(); });
+    h.classList.add('bd-t-gone');
+  });
   el.hidden = false;
   placeBarDrop();
   el.querySelector('.bd-body').scrollTop = scroll;

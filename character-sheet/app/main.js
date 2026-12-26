@@ -530,10 +530,15 @@ const iconColourRows = () => { const m = lsGet('iconColours', {}); const rows = 
 const pvOpt = (attrs, on, pic, label) => `<button type="button" class="ovs-opt pv-opt" ${attrs} aria-pressed="${on}"><span class="pv-mock" aria-hidden="true">${pic}</span><span class="ovs-l">${label}</span></button>`;
 const AREA_SIZES = [['side', 'Side panels', '#detail .detail-body, #sideSlot .card.side'], ['main', 'Main page', '#main .c-main'], ['stats', 'Stats', '#main .c-stats'], ['trackers', 'Trackers', '#main .c-trackers, #main .c-main .tk-card'], ['dock', 'Battle box', '.battle-dock > *'], ['top', 'Numbers bar', '#vitals'], ['dlg', 'Pop-ups and this menu', '#dlg']];
 const SIZE_STEPS = [85, 92, 100, 108, 116];
+// Desktop (mouse, 1180px and up) shows the main page at 85% unless the player picks a Main page size (100 included: it is stored, not cleared).
+const deskDense = () => matchMedia('(min-width: 1180px) and (hover: hover) and (pointer: fine)').matches;
+const areaCur = (k) => lsGet('areaSize', {})[k] || (k === 'main' && deskDense() ? 85 : 100);
 function applyAreaSizes() {
   const m = lsGet('areaSize', {});
   // Stats and Trackers used to share one size: Trackers starts from what they had.
   if (m.stats && m.trackers == null) { m.trackers = m.stats; lsSet('areaSize', m); }
+  // Desktop's denser main page (app.css) is the default only: a Main page size the player chose replaces it.
+  document.body.classList.toggle('main-sized', m.main != null);
   const css = AREA_SIZES.filter(([k]) => m[k] && m[k] !== 100).map(([k, , sel]) => `${sel} { zoom: ${m[k] / 100}; }`).join('\n');
   let st = document.getElementById('areaZoom');
   if (!st) { st = document.createElement('style'); st.id = 'areaZoom'; document.head.appendChild(st); }
@@ -1927,7 +1932,7 @@ async function layoutDialog(where = 'bar') {
       <div class="ly-sub small muted">When it is full</div>
       <div class="ovs-pick pv3">${[['fit', 'Squeeze to fit'], ['scroll', 'Scroll sideways'], ['wrap', 'Two rows']].map(([k, l]) => pvOpt(`data-vtflow="${k}"`, lsGet('vtFlow', 'fit') === k, PV.flow[k], l)).join('')}</div>`
     : `<div class="ly-sec">Text size <small class="muted">(this device, changes straight away)</small></div>
-      <div class="as-pick">${AREA_SIZES.filter(([k]) => k === 'stats' || k === 'trackers').map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small></button>`).join('')}</span></div>`; }).join('')}</div>`;
+      <div class="as-pick">${AREA_SIZES.filter(([k]) => k === 'stats' || k === 'trackers').map(([k, l]) => { const cur = areaCur(k); return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small></button>`).join('')}</span></div>`; }).join('')}</div>`;
   const listOf = (gid) => (gid ? work[tab].find((g) => LY.isGroup(g) && g.id === gid).items : work[tab]);
   const swap = (gid, i, d) => { const a = listOf(gid); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; };
   const v = await ask('Customise layout', '', [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
@@ -1940,7 +1945,7 @@ async function layoutDialog(where = 'bar') {
         if (d.vtstyle || d.vtflow || d.areasize) {
           if (d.vtstyle) { lsSet('vtInline', d.vtstyle === 'inline'); document.body.classList.toggle('vt-inline', d.vtstyle === 'inline'); }
           if (d.vtflow) { lsSet('vtFlow', d.vtflow); applyVtFlow(); }
-          if (d.areasize) { const [k, n] = d.areasize.split(':'); const m = lsGet('areaSize', {}); if (+n === 100) delete m[k]; else m[k] = +n; lsSet('areaSize', m); applyAreaSizes(); }
+          if (d.areasize) { const [k, n] = d.areasize.split(':'); const m = lsGet('areaSize', {}); if (+n === 100 && k !== 'main') delete m[k]; else m[k] = +n; lsSet('areaSize', m); applyAreaSizes(); }
           t.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === t)));
           return;
         }
@@ -5221,7 +5226,7 @@ async function openMenu(startAt = null) {
     ${lk('text', 'fa:text-height', 'Text and spacing', 'Overall size, size by area, room between rows', `${sub('Overall text size', 'Everything on the sheet, bigger or smaller.')}
     <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
     ${sub('Text size by area', `One part bigger or smaller than the rest. Each starts from the overall size above (<b id="apBase">${fontPct()}%</b>), so changing that moves them all.`)}
-    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small><i class="as-eff"${fontPct() === 100 ? ' hidden' : ''}>${Math.round(v * fontPct() / 100)}%</i></button>`).join('')}</span></div>`; }).join('')}</div>
+    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = areaCur(k); return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small><i class="as-eff"${fontPct() === 100 ? ' hidden' : ''}>${Math.round(v * fontPct() / 100)}%</i></button>`).join('')}</span></div>`; }).join('')}</div>
     ${sub('Spacing', 'Room between rows (up and down) and between columns (side to side).')}${spacingHtml()}
     ${sub('One page its own spacing', 'Choose a page: what you set here is for that page only; the rest keep the spacing above.')}
     <div class="seg ap-seg sp-pages">${SP_PAGES().map(([k, l]) => `<button type="button" data-sppg="${k}" aria-pressed="${k === 'spells'}">${esc(l)}${pageSp()[k] ? ' •' : ''}</button>`).join('')}</div><div id="apPageSp">${pageSpHtml('spells')}</div>
@@ -5290,7 +5295,7 @@ async function openMenu(startAt = null) {
       const lr = ev.target.closest('[data-lookreset]');
       if (lr) { finish(null); lookReset(); return; }
       const az = ev.target.closest('[data-areasize]');
-      if (az) { const [k, v] = az.dataset.areasize.split(':'); const m = lsGet('areaSize', {}); if (+v === 100) delete m[k]; else m[k] = +v; lsSet('areaSize', m); az.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === az))); applyAreaSizes(); return; }
+      if (az) { const [k, v] = az.dataset.areasize.split(':'); const m = lsGet('areaSize', {}); if (+v === 100 && k !== 'main') delete m[k]; else m[k] = +v; lsSet('areaSize', m); az.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === az))); applyAreaSizes(); return; }
       if (tabIconClick(ev, '#apTabGal', '#apTabIcons')) return;
       if (tabZoomClick(ev)) return;
       const spg = ev.target.closest('[data-sppg]');

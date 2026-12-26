@@ -3265,3 +3265,82 @@ body.tabs-icons.tabs-small .tabs .ti { font-size: 15px; }
 .battle-dock:not(.min) > .dk-head > .dk-grip { width: 18px; min-width: 18px; padding: 0; }
 .battle-dock:not(.min) > .dk-head > button[data-act="dockTurn"] { min-width: 64px; padding: 0 8px; }
 .battle-dock:not(.min) > .dk-head > button[data-act="endBattle"] { min-width: 50px; padding: 0 8px; }
+/* v144: the casting bar pins just under the phone's pinned header (it hid behind it), with a small gap under it. */
+.cast-card.pinned, body:not(.top-min) .cast-card.pinned { top: var(--hdr-h, 0px); }
+.cast-card + .card { margin-top: 6px !important; }
+.cast-card + .sp-card { padding-top: 6px; }
+.card.cast-card { padding-top: 6px; padding-bottom: 6px; }
+/* v144: a finger-sized drag handle; the round is a double-tap target (no zoom on a double-tap). */
+.battle-dock:not(.min) > .dk-head > .dk-grip { width: 28px; min-width: 28px; padding: 0; font-size: 20px; }
+.battle-dock .dk-head > .dk-t { touch-action: manipulation; user-select: none; -webkit-user-select: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 40px; }
+.battle-dock:not(.min) > .dk-head > button[data-act="dockTurn"] { min-width: 58px; }
+.battle-dock:not(.min) > .dk-head > button[data-act="endBattle"] { min-width: 46px; }
+/* v144: the semi-minimised box gets the same bigger targets. */
+.battle-dock.min > .dk-head { gap: 6px; row-gap: 6px; }
+.battle-dock.min > .dk-head > .dk-grip { width: 28px; min-width: 28px; height: 44px; min-height: 44px; padding: 0; font-size: 20px; }
+.battle-dock.min > .dk-head > .dk-t { font-size: 15px; min-height: 44px; }
+.battle-dock.min > .dk-head > button.sm { height: 44px; min-height: 44px; font-size: 15px; border-radius: 10px; }
+.battle-dock.min > .dk-head > button.dk-q { flex: 1 1 auto; min-width: 56px; padding: 0 10px; }
+.battle-dock.min > .dk-head > button.dk-tiny, .battle-dock.min > .dk-head > button.dk-min { width: 44px; min-width: 44px; padding: 0; font-size: 18px; }
+.battle-dock.min .dk-ticks .tt { min-height: 42px !important; font-size: 15px !important; border-radius: 9px; }
+.battle-dock.min > .dk-head > .dk-t { margin-right: 6px; }
+/* v144: exact size of the bottom buttons; the battle box sits on the bar's measured height. */
+.tabs { zoom: var(--tab-z, 1); }
+body.tabs-measured .battle-dock:not(.moved):not(.at-top), body.tabs-measured.tabs-small .battle-dock:not(.moved):not(.at-top), body.tabs-measured.tabs-icons .battle-dock:not(.moved):not(.at-top), body.tabs-measured.tabs-large .battle-dock:not(.moved):not(.at-top) { bottom: calc(var(--tabs-h, 54px) + 8px); }
+.tz-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.tz-seg > button { flex: 1 1 0; min-width: 44px; min-height: 44px; padding: 0 4px; }
+.ap-tz .tbm-h { margin: 12px 0 6px; font-weight: 700; font-size: 13px; color: var(--muted); }
+/* v144: list views on Actions and Spells (☰ View). Compact: one line each, details line and range off, the numbers boxed small.
+   Names: the cast / Use button and the name only; tap a row for the rest. */
+#main .act-card.v-compact .nrt > .nr-head, #main .act-card.v-names .nrt > .nr-head,
+#main .sp-card.v-compact .spr-head, #main .sp-card.v-names .spr-head { display: none !important; }
+#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr { display: flex !important; align-items: center; gap: calc(6px + 4px * var(--sph, 1)); flex-wrap: nowrap; padding-top: calc(4px + 3px * var(--sp, 1)); padding-bottom: calc(4px + 3px * var(--sp, 1)); }
+#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > * { grid-column: auto !important; grid-row: auto !important; }
+#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > .nr-ic { flex: none; width: 22px; }
+#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > .nr-cast { display: flex !important; flex-direction: row; align-items: center; gap: 5px; flex: none; }
+#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > .nr-cast > .lv { width: 58px; min-height: 36px; }
+#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > .nr-cast > .nr-time { width: auto; min-width: 28px; padding: 3px 5px; }
+#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > .an { flex: 1 1 auto; min-width: 0; }
+#main .act-card:is(.v-compact, .v-names) .nr .nr-m { display: none; }
+#main .act-card:is(.v-compact, .v-names) .nr .nm { font-size: 15.5px; }
+#main .act-card.v-names .nrt > .ar.nr > :is(.c-range, .c-hit, .c-eff) { display: none !important; }
+#main .act-card.v-compact .nrt > .ar.nr > .c-range { display: none !important; }
+#main .act-card.v-compact .nrt > .ar.nr > :is(.c-hit, .c-eff) { flex: none; max-width: 34%; min-width: 0; overflow: hidden; }
+#main .act-card.v-compact .nrt > .ar.nr > :is(.c-hit, .c-eff) :is(button, .box, .hit-b, .eff-b) { min-height: 32px; padding-top: 2px; padding-bottom: 2px; font-size: 13.5px; }
+#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > .c-btn { flex: none; }
+/* Spells page */
+#main .sp-card:is(.v-compact, .v-names) .spr > summary { display: flex !important; align-items: center; gap: calc(6px + 4px * var(--sph, 1)); flex-wrap: nowrap; padding-top: calc(4px + 3px * var(--sp, 1)); padding-bottom: calc(4px + 3px * var(--sp, 1)); }
+#main .sp-card:is(.v-compact, .v-names) .spr > summary > * { grid-column: auto !important; grid-row: auto !important; }
+#main .sp-card:is(.v-compact, .v-names) .spr > summary > .nr-cast { display: flex !important; flex-direction: row; align-items: center; gap: 5px; flex: none; }
+#main .sp-card:is(.v-compact, .v-names) .spr > summary > .nr-cast > .lv { width: 58px; min-height: 36px; }
+#main .sp-card:is(.v-compact, .v-names) .spr > summary > .nr-cast .nr-time { width: auto; min-width: 28px; padding: 3px 5px; }
+#main .sp-card:is(.v-compact, .v-names) .spr > summary > .nm { flex: 1 1 auto; min-width: 0; }
+#main .sp-card:is(.v-compact, .v-names) .spr > summary > .nm .nr-m { display: none; }
+#main .sp-card:is(.v-compact, .v-names) .spr > summary .nm .n { font-size: 15.5px; }
+#main .sp-card.v-names .spr > summary > :is(.rng, .hdc, .eff) { display: none !important; }
+#main .sp-card.v-compact .spr > summary > .rng { display: none !important; }
+#main .sp-card.v-compact .spr > summary > :is(.hdc, .eff) { flex: none; max-width: 34%; min-width: 0; overflow: hidden; }
+#main .sp-card.v-compact .spr > summary > :is(.hdc, .eff) :is(button, .box) { min-height: 32px; padding-top: 2px; padding-bottom: 2px; font-size: 13.5px; }
+.lv-seg { display: flex; gap: 6px; } .lv-seg > button { flex: 1 1 0; min-height: 42px; }
+.lv-help { margin: 6px 0 4px; }
+.pg-sp .pg-sp-reset { margin-left: 6px; font-size: 12px; min-height: 30px; }
+.sp-pages { display: flex; flex-wrap: wrap; gap: 6px; } .sp-pages > button { min-height: 40px; }
+#actCols .tb-menu, #spCols .tb-menu { right: 0; left: auto; min-width: 260px; max-width: min(340px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; }
+/* Compact: the name keeps room; the numbers boxes give way and lose the damage word under the dice. */
+#main .act-card.v-compact .nrt > .ar.nr > .an { flex: 1 1 40%; min-width: 34%; }
+#main .act-card.v-compact .nrt > .ar.nr > :is(.c-hit, .c-eff) { max-width: 24%; flex: 0 1 auto; }
+#main .sp-card.v-compact .spr > summary > :is(.hdc, .eff) { max-width: 26%; flex: 0 1 auto; }
+#main .sp-card.v-compact .spr > summary > .nm { flex: 1 1 40%; min-width: 34%; }
+#main .act-card.v-compact .c-eff .dt > :not(.dt-i), #main .sp-card.v-compact .eff .dt > :not(.dt-i) { display: none !important; }
+#main .act-card.v-compact .nrt > .ar.nr > .c-hit, #main .sp-card.v-compact .spr > summary > .hdc { flex: none; max-width: none; overflow: visible; }
+#main .act-card.v-compact .nrt > .ar.nr > .c-eff, #main .sp-card.v-compact .spr > summary > .eff { max-width: 36%; }
+#main :is(.act-card.v-compact .c-eff, .sp-card.v-compact .eff, .act-card.v-compact .c-hit, .sp-card.v-compact .hdc) :is(button, .box) { white-space: nowrap; display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 4px; flex-wrap: nowrap !important; max-width: 100%; overflow: hidden; }
+#main :is(.act-card.v-compact .c-eff, .sp-card.v-compact .eff) :is(.up, .upc, .upcast, .up-a) { margin: 0; }
+#main .act-card.v-compact .nrt > .ar.nr > .an, #main .sp-card.v-compact .spr > summary > .nm { min-width: 0; flex: 1 1 0; }
+#main .act-card.v-compact .nrt > .ar.nr > .c-eff, #main .sp-card.v-compact .spr > summary > .eff { flex: 0 0 auto; max-width: 40%; }
+#main :is(.act-card.v-compact .c-eff, .sp-card.v-compact .eff) > *, #main :is(.act-card.v-compact .c-eff, .sp-card.v-compact .eff) * { white-space: nowrap !important; }
+#main :is(.act-card.v-compact .c-eff, .sp-card.v-compact .eff) > * { display: inline-flex !important; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#main .act-card.v-compact .nrt > .ar.nr > .c-eff, #main .sp-card.v-compact .spr > summary > .eff { max-width: 28%; }
+#main :is(.act-card.v-compact .c-eff, .sp-card.v-compact .eff) .eff-t { display: block !important; overflow: hidden; text-overflow: ellipsis; }
+#main .act-card.v-compact .nrt > .ar.nr > :is(.c-hit, .c-eff).empty, #main :is(.act-card, .sp-card).v-compact .nil { display: none !important; }
+#main .sp-card.v-compact .spr > summary > :is(.hdc, .eff):has(> .nil:only-child) { display: none !important; }

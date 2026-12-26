@@ -590,7 +590,7 @@ function renderNow() {
   // The top search box: the sheet's own flat magnifier (the 🔍 emoji sits high on iPhones).
   { const g = document.querySelector('.top-search > span[aria-hidden]'); if (g && !g.querySelector('svg')) { g.innerHTML = ico('fa:magnifying-glass'); g.classList.add('ts-ico'); } }
   applyDockColours(); applyIconColours(); applyAreaSizes(); document.body.classList.toggle('vt-inline', !!lsGet('vtInline', false)); applyVtFlow();
-  applyTabLook();
+  applyTabLook(); document.body.dataset.tab = state.tab || ''; if (!document.getElementById('pageSpStyle')) applyPageSpacing();
   document.body.classList.toggle('no-tap-roll', !tapRoll());
   // Once per character per visit: add trackers its features should have (new class features, older characters).
   state.tkChecked = state.tkChecked || new Set();
@@ -903,7 +903,7 @@ function battleDockHtml({ full = false } = {}) {
   const pins = (c.battlePins || []).map(pinOf).filter(Boolean);
   // Opportunity attacks: shown unless you turned them off (+ Connect).
   const oaOn = c.battleOA !== false;
-  const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move · double-tap to put it back">⠿</button><span class="dk-t" title="Round ${p.battle.round || 1}">⚔ ${min ? 'R' : 'R<span class="dk-wide">ound </span>'}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity Attacks: using one, or one made at you">${t.oaMade ? '✓ ' : ''}OA</button>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
+  const head = `<div class="dk-head"><button type="button" class="dk-grip" data-dockgrip aria-label="Move the battle box (double-tap to put it back)" title="Drag to move · double-tap to put it back">⠿</button><span class="dk-t" title="Round ${p.battle.round || 1} · double-tap to ${min ? 'open' : 'minimise'}">⚔ ${min ? 'R' : 'R<span class="dk-wide">ound </span>'}${p.battle.round || 1}</span>${min ? `<span class="dk-ticks">${ticks}${oaOn ? `<button type="button" class="tt oa-t${t.oaMade ? ' on' : ''}" data-act="oaPop" aria-pressed="${!!t.oaMade}" title="Opportunity Attacks: using one, or one made at you">${t.oaMade ? '✓ ' : ''}OA</button>` : ''}</span>${nRem ? `<span class="dk-n" title="Reminders this turn">🔔 ${nRem}</span>` : ''}` : ''}<span class="grow"></span>
     ${min ? '<button type="button" class="sm dk-q" data-act="dockTurn" title="Next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳<span class="dk-qt"> Turn</span></button><button type="button" class="sm dk-q" data-act="endBattle" title="End battle (Undo brings it back)" aria-label="End battle">End</button>' : '<button type="button" class="sm" data-act="dockTurn" title="Your next turn: Action, Bonus, Reaction and Move back; turn-long modes off" aria-label="Next turn">⟳ <span class="dk-wide">Next turn</span><span class="dk-narrow">Turn</span></button><button type="button" class="sm" data-act="endBattle" title="End battle" aria-label="End battle">End<span class="dk-wide"> battle</span></button>'}
     ${min ? '<button type="button" class="sm dk-tiny" data-act="dockTiny" aria-label="Fold down to a button" title="Fold down to a button, bottom right">⇲</button>' : `<button type="button" class="sm dk-full dk-fullt" data-act="dockFull" aria-pressed="${document.body.classList.contains('dock-full')}" aria-label="${document.body.classList.contains('dock-full') ? 'Back to size' : 'Full screen'}" title="${document.body.classList.contains('dock-full') ? 'Back to size' : 'Full screen'}">${document.body.classList.contains('dock-full') ? '⤡' : '⤢'}</button><button type="button" class="sm dk-morebtn" data-act="dkMore" aria-expanded="${!!state.dkMore}" aria-label="More: what it shows, fold all, fold to a button" title="More">⋯</button>`}<button type="button" class="sm dk-min" data-act="dockMin" aria-label="${min ? 'Expand' : 'Minimise'}">${min ? '▴' : '▾'}</button></div>`;
   if (min) return head;
@@ -1065,6 +1065,13 @@ function placeDock(el = $('#battleDock')) {
 function setupDockDrag() {
   let drag = null, lastTap = 0;
   const zone = (y) => (y < dockTopY() + 50 ? 'top' : y > innerHeight - ($('#tabs')?.offsetHeight || 0) - 70 ? 'bottom' : '');
+  // Double-tap the round (⚔ R1): minimise the open box, or open the semi-minimised one.
+  let lastRound = 0;
+  document.addEventListener('pointerup', (e) => {
+    const t = e.target.closest?.('#battleDock .dk-t'); if (!t) return;
+    if (Date.now() - lastRound < 400) { lastRound = 0; const b = document.querySelector('#battleDock .dk-min'); if (b) b.click(); return; }
+    lastRound = Date.now();
+  });
   document.addEventListener('pointerdown', (e) => {
     const g = e.target.closest('[data-dockgrip]'); if (!g) return;
     e.preventDefault();
@@ -1120,6 +1127,12 @@ async function oaPopup() {
 }
 /** Undo sits above the minimised battle box when they'd overlap (left where it is otherwise). */
 if (window.visualViewport) visualViewport.addEventListener('resize', () => requestAnimationFrame(placeUndo));
+/** The bottom bar's real height (any size, zoom or safe area), so the battle box sits just above it. */
+(() => { const set = () => { const t = document.getElementById('tabs'); if (!t) return; const h = t.offsetParent || getComputedStyle(t).display !== 'none' ? Math.round(t.getBoundingClientRect().height) : 0; document.documentElement.style.setProperty('--tabs-h', h + 'px'); document.body.classList.add('tabs-measured'); };
+  const t = document.getElementById('tabs'); if (t && window.ResizeObserver) new ResizeObserver(set).observe(t); window.addEventListener('resize', set); setTimeout(set, 0); })();
+/** The pinned header's height on a phone, so a bar pinned under it (Spells' casting bar) stops just below it, not behind it. */
+(() => { const set = () => { const h = document.querySelector('header.top'); const sticky = h && getComputedStyle(h).position === 'sticky'; document.documentElement.style.setProperty('--hdr-h', `${sticky ? Math.round(h.getBoundingClientRect().height) : 0}px`); };
+  if (window.ResizeObserver) { const h = document.querySelector('header.top'); if (h) new ResizeObserver(set).observe(h); } window.addEventListener('resize', set); setTimeout(set, 0); })();
 function placeUndo() {
   const u = $('#undoBtn'), d = $('#battleDock'); if (!u) return;
   u.style.bottom = ''; u.style.top = '';
@@ -2069,7 +2082,20 @@ function setTabPlace(dev, k, v) {
 /** The bottom buttons' look: what each shows (icon and name, icon only, name only) and their size. 'icons' was the old "Icons only" size. */
 const tabShow = () => lsGet('tabShow', null) || (lsGet('tabSize', 'normal') === 'icons' ? 'icon' : 'both');
 const tabSz = () => { const z = lsGet('tabSize', 'normal'); return z === 'icons' ? 'normal' : z; };
+/** The bottom buttons' exact size, as a % (100 = as the size choice gives). */
+const tabZoom = () => Math.max(60, Math.min(200, +lsGet('tabZoom', 100) || 100));
+const tabZoomHtml = () => `<p class="tbm-h">Exact size: <b class="num" data-tabzoomv>${tabZoom()}%</b></p><div class="seg tm-seg tz-seg"><button type="button" data-tabzoom="-5" aria-label="5% smaller">−</button>${[80, 90, 100, 110, 125, 150].map((v) => `<button type="button" data-tabzoom="=${v}" aria-pressed="${tabZoom() === v}">${v}%</button>`).join('')}<button type="button" data-tabzoom="+5" aria-label="5% bigger">+</button></div>`;
+/** Tap on an exact-size button: true if it was one. */
+function tabZoomClick(ev) {
+  const b = ev.target.closest('[data-tabzoom]'); if (!b) return false;
+  const d = b.dataset.tabzoom, v = d[0] === '=' ? +d.slice(1) : tabZoom() + +d;
+  lsSet('tabZoom', Math.max(60, Math.min(200, v))); applyTabLook();
+  const box = b.parentElement; box.querySelectorAll('[data-tabzoom^="="]').forEach((x) => x.setAttribute('aria-pressed', String(+x.dataset.tabzoom.slice(1) === tabZoom())));
+  const lab = box.previousElementSibling?.querySelector('[data-tabzoomv]'); if (lab) lab.textContent = tabZoom() + '%';
+  return true;
+}
 function applyTabLook() {
+  document.documentElement.style.setProperty('--tab-z', String(tabZoom() / 100));
   const sh = tabShow(), z = tabSz(), cl = document.body.classList;
   cl.toggle('tabs-small', z === 'small'); cl.toggle('tabs-large', z === 'large'); cl.toggle('tabs-icons', sh === 'icon'); cl.toggle('tabs-names', sh === 'name');
 }
@@ -2102,12 +2128,11 @@ async function tabMoreDialog() {
   const btn = ([k, l]) => `<button type="button" class="tm-b${state.tab === k ? ' on' : ''}" data-mtab="${k}"><span class="ti">${ico(tabIcon(k))}</span>${l}</button>`;
   let editing = false;
   const body = () => {
-    if (editing) return `${tabLookHtml()}
+    if (editing) return `${tabLookHtml()}${tabZoomHtml()}
       <p class="tbm-h">On the bar, in More or hidden (this ${tabDevice()})</p><div id="apTabPlace">${tabPlaceRows(tabDevice())}</div>
       <p class="tbm-h">Icons: tap a page, then pick its icon</p><div class="ti-pv" id="tmTabIcons">${all.map(([k, l]) => `<button type="button" class="ti-b" data-tabicon="${k}"><span class="ti-i">${ico(tabIcon(k) || 'fa:list')}</span><i>${esc(l)}</i></button>`).join('')}</div><div id="tmTabGal"></div>
       <button type="button" class="tm-edit primary" data-tmedit>✓ Done</button>`;
-    const more = all.filter(([k]) => tabPlace(k) === 'more'), rest = all.filter(([k]) => tabPlace(k) !== 'more');
-    return `${more.length ? `<div class="tm-grid">${more.map(btn).join('')}</div><div class="tm-sep small muted">All pages</div>` : ''}<div class="tm-grid">${rest.map(btn).join('')}</div><button type="button" class="tm-edit" data-tmedit>✎ Choose what’s on the bar</button>`;
+    return `<div class="tm-grid">${all.map(btn).join('')}</div><button type="button" class="tm-edit" data-tmedit>✎ Choose what’s on the bar</button>`;
   };
   const v = await ask('More', `<div id="tmBody">${body()}</div>`,
     [{ label: 'Close', value: null }], { onBody: (ev, finish) => {
@@ -2115,6 +2140,9 @@ async function tabMoreDialog() {
       const box = document.getElementById('tmBody');
       if (ev.target.closest('[data-tmedit]')) { editing = !editing; box.innerHTML = body(); return; }
       if (tabIconClick(ev, '#tmTabGal', '#tmTabIcons')) return;
+      if (tabZoomClick(ev)) return;
+      const spg = ev.target.closest('[data-sppg]');
+      if (spg) { spg.parentElement.querySelectorAll('[data-sppg]').forEach((x) => x.setAttribute('aria-pressed', String(x === spg))); const box = $('#apPageSp'); if (box) box.innerHTML = pageSpHtml(spg.dataset.sppg); return; }
       const ts = ev.target.closest('[data-tabshow], [data-tabsz]');
       if (ts) {
         if (ts.dataset.tabshow) lsSet('tabShow', ts.dataset.tabshow); else lsSet('tabSize', ts.dataset.tabsz);
@@ -2881,7 +2909,6 @@ function actionsHtml() {
   const f = state.actFilter || 'all', t = state.actType || 'all';
   const shown = rows.filter((r) => (f === 'all' || kindOf(r) === f || (f === 'other' && !['weapon', 'spell', 'item', 'feature'].includes(kindOf(r))))
     && (t === 'all' || r.group === t || (t === 'other' && !['action', 'bonus', 'reaction'].includes(r.group))));
-  const casting = castCardHtml();
   const quickList = sortActs(rows.filter((r) => r.quick && !r.hidden));
   const qOpen = state.folds?.qref ?? true;
   // Nothing pinned: no empty box, just a one-line tip until it's dismissed.
@@ -2893,14 +2920,14 @@ function actionsHtml() {
   const filtersOpen = !!state.actFiltersOpen, cards = false, flat = true;   // grouping by kind (weapons, items, spells) is off for now: one sorted list per group
   const hide = new Set(lsGet('actCols', []));
   const anyOpen = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false);
-  const colsPanel = `<details class="tb-drop" id="actCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button></div></details>`;
+  const colsPanel = `<details class="tb-drop tb-view" id="actCols"><summary class="tb"><span class="tb-i">☰</span><span class="tb-l">View</span></summary><div class="tb-menu">${viewTop('act')}<p class="tbm-h">Columns</p>${ACT_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="aCol" data-col="${k}" ${hide.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}<button type="button" data-act="colReset" data-tbl="act">Reset column widths</button>${spacingHtml('actions')}</div></details>`;
   const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">⚙</span><span class="tb-l">Tools ▾</span></summary><div class="tb-menu">
     <button type="button" data-act="aScroll" aria-pressed="${lsGet('actScroll', false)}" title="On a phone: one line per row, as a table you scroll sideways">${lsGet('actScroll', false) ? '●' : '○'} Wide rows (scroll sideways)</button>
     <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? '●' : '○'} Show hidden rows</button>
-    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${rowLookHtml(['act'])}${spacingHtml()}</div></details>`;
+    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button>${rowLookHtml(['act'])}</div></details>`;
   const pills = (list, cur, act) => list.map(([k, l]) => `<button type="button" data-act="${act}" data-f="${k}" aria-pressed="${cur === k}">${l}</button>`).join('');
   const toolbar = `<input id="actQ" class="act-q" type="search" placeholder="Search actions…" aria-label="Search actions" value="${esc(state.actQ || '')}">
-    <div class="act-tb">${tbBtn('aFilters', '⊟', 'Filters', filtersOpen || f !== 'all' || t !== 'all')}${tbBtn('aCollapse', anyOpen ? '⊟' : '⊞', anyOpen ? 'Collapse' : 'Expand')}<span class="grow"></span>${cards ? '' : colsPanel}${toolsPanel}</div>
+    <div class="act-tb">${tbBtn('aFilters', '⊟', 'Filters', filtersOpen || f !== 'all' || t !== 'all')}${tbBtn('aCollapse', anyOpen ? '⊟' : '⊞', anyOpen ? 'Collapse' : 'Expand')}<span class="grow"></span>${colsPanel}${toolsPanel}</div>
     ${filtersOpen ? `<div class="act-pills k">${pills(ACT_FILTERS, f, 'aFilter')}</div><div class="act-pills a">${pills(ACT_TYPES, t, 'aType')}</div>` : ''}`;
   const head = `<div class="ar ar-head"><span class="c-pin"></span><span class="an">Name${cwHandle('act', 'an')}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k, l]) => `<span class="c-${k}">${l}${cwHandle('act', k)}</span>`).join('')}<span class="c-btn"></span></div>`;
   // New rows (v128), unless Wide rows (scroll sideways) is on: then the old one-line table.
@@ -2925,7 +2952,7 @@ function actionsHtml() {
   }).join('');
   const hidden = shown.filter((r) => r.hidden);
   const hiddenHtml = hidden.length && !state.actShowHidden ? `<p class="small muted act-hid">${plural(hidden.length, 'row')} hidden. <button class="linkish" data-act="aShowHidden">Show</button></p>` : '';
-  return casting + quick + modesCard + `<div class="card act-card${cards ? ' cards' : ''}" data-cwbox="act" style="${cwStyle('act')}">${toolbar}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml();
+  return quick + modesCard + `<div class="card act-card v-${listView('act')}${cards ? ' cards' : ''}" data-cwbox="act" style="${cwStyle('act')}">${toolbar}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml();
 }
 /** One search box for everything: what's typed in the top box also filters the page you're on (Actions, Spells,
  *  Items, Features), as their own boxes did. Returns how many rows on the page match (null: not a page it filters). */
@@ -3694,11 +3721,11 @@ function spellsHtml() {
   const tools = `<div class="act-tools"><input id="spQ" type="search" placeholder="Search spells…" aria-label="Search spells" value="${esc(state.spQ || '')}">
     ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Every spell you could pick: the ones you haven't prepared and the rest of your class list, to add or swap in">★ Show all${hidden && !showAll ? ` (${hidden} unprepared)` : ''}</button><button data-act="spAdd" title="Any spell from your database, on any list">+ Add spell</button>${spColsHtml()}</div>`;
   const spHide = lsGet('spCols', []);
-  return `${castCardHtml()}<div class="card sp-card nrs${spHide.map((k) => ' hide-' + k).join('')}" data-cwbox="sp" style="${cwStyle('sp', spHide)}">${tools}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
+  return `${castCardHtml()}<div class="card sp-card nrs v-${listView('sp')}${spHide.map((k) => ' hide-' + k).join('')}" data-cwbox="sp" style="${cwStyle('sp', spHide)}">${tools}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
 }
 
 const SP_COLS = [['eco', 'A / BA / R (casting time)'], ['rng', 'Range'], ['hdc', 'Hit / DC'], ['eff', 'Effect']];
-const spColsHtml = () => { const h = new Set(lsGet('spCols', [])); return `<details class="tb-drop" id="spCols"><summary class="tb"><span class="tb-i">⊞</span><span class="tb-l">Cols</span></summary><div class="tb-menu"><p class="tbm-h">Columns</p>${SP_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="spCol" data-col="${k}" ${h.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}${rowLookHtml(['sp'])}<button type="button" data-act="colReset" data-tbl="sp">Reset column widths</button></div></details>`; };
+const spColsHtml = () => { const h = new Set(lsGet('spCols', [])); return `<details class="tb-drop tb-view" id="spCols"><summary class="tb"><span class="tb-i">☰</span><span class="tb-l">View</span></summary><div class="tb-menu">${viewTop('sp')}<p class="tbm-h">Columns</p>${SP_COLS.map(([k, l]) => `<label class="row"><input type="checkbox" data-act="spCol" data-col="${k}" ${h.has(k) ? '' : 'checked'}> ${l}</label>`).join('')}${rowLookHtml(['sp'])}<button type="button" data-act="colReset" data-tbl="sp">Reset column widths</button>${spacingHtml('spells')}</div></details>`; };
 /* Table columns (Spells, Actions, Items): drag a heading's right edge to size that column, double-click to reset.
    Widths are kept per table on this device, as CSS variables on the table's card (--c-<column>). */
 const cwHandle = (tbl, k) => `<i class="cw" data-tbl="${tbl}" data-cw="${k}" title="Drag to resize · double-click to reset"></i>`;
@@ -4107,6 +4134,7 @@ async function onClick(ev) {
     case 'aType': state.actType = el.dataset.f; return render();
     case 'aFlat': lsSet('actFlat', !lsGet('actFlat', false)); return render();
     case 'aScroll': lsSet('actScroll', !lsGet('actScroll', false)); return render();
+    case 'listView': { lsSet('listView', { ...lsGet('listView', {}), [el.dataset.pg]: el.dataset.v }); render(); const d = $(el.dataset.pg === 'act' ? '#actCols' : '#spCols'); if (d) d.open = true; return; }
     case 'rowLook': lsSet(el.dataset.k, el.dataset.v); el.parentElement?.querySelectorAll('[data-act="rowLook"]').forEach((b) => b.setAttribute('aria-pressed', String(b === el))); return render();
     case 'dtAbbrEdit': return dtAbbrEdit();
     case 'aShowHidden': state.actShowHidden = !state.actShowHidden; return render();
@@ -4490,7 +4518,7 @@ function editSpell(i, fn) { const next = JSON.parse(JSON.stringify(CL())); fn(ne
 function editSpells(fn) { const next = JSON.parse(JSON.stringify(CL())); fn(next.spells); return { character: next, events: [] }; }
 
 let notesTimer = null;
-document.addEventListener('input', (ev) => { if (ev.target.classList?.contains('sp-range')) { setAppearance((ev.target.dataset.ax || 'sp') + ':' + ev.target.value); syncSpacingUi(); } });
+document.addEventListener('input', (ev) => { if (ev.target.classList?.contains('sp-range')) { setAppearance((ev.target.dataset.ax || 'sp') + ':' + ev.target.value + (ev.target.dataset.pg ? '@' + ev.target.dataset.pg : '')); syncSpacingUi(); } });
 function onInput(ev) {
   const el = ev.target;
   if (el.id === 'actQ') {
@@ -4939,16 +4967,42 @@ function setAppearance(what) {
     r.style.zoom = f === 100 ? '' : String(f / 100); put('elarun.sheet.font', String(f)); zoomVars();
   }
   // Spacing: 'sp' rows (up and down), 'sh' columns (side to side), each kept on its own.
+  if (/^s[ph].*@/.test(what)) {   // one page's own spacing: 'sp+@spells', 'sh:1.25@actions', 'sp=@spells' (back to all pages')
+    const [w, pg] = what.split('@'), ax = w.slice(0, 2), m = pageSp(); m[pg] = { ...(m[pg] || {}) };
+    if (w === ax + '=') delete m[pg][ax];
+    else { const cur = spacing(ax, pg); m[pg][ax] = Math.round(Math.max(0.25, Math.min(2.5, w === ax + '+' ? cur + 0.25 : w === ax + '-' ? cur - 0.25 : +w.slice(3))) * 100) / 100; }
+    if (!Object.keys(m[pg]).length) delete m[pg];
+    lsSet('pageSpacing', m); applyPageSpacing(); return;
+  }
   if (what.startsWith('sp') || what.startsWith('sh')) { const ax = what.slice(0, 2), cur = spacing(ax); const v = Math.round(Math.max(0.25, Math.min(2.5, what === ax + '+' ? cur + 0.25 : what === ax + '-' ? cur - 0.25 : +what.slice(3))) * 100) / 100; r.style.setProperty(ax === 'sp' ? '--sp' : '--sph', v); put(ax === 'sp' ? 'elarun.sheet.density' : 'elarun.sheet.hspacing', String(v)); }
   if (what.startsWith('detail:')) { put('elarun.sheet.detail', what.slice(7)); state.side = null; if (state.char && state.lib) render(); }
   const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(r).getPropertyValue('--panel').trim() || '#0f1117';
 }
 
 /* Spacing control (Menu, and the Actions/Spells tools): a slider and −/+, applied as you move it. */
-const spacing = (ax = 'sp') => +(getComputedStyle(document.documentElement).getPropertyValue(ax === 'sp' ? '--sp' : '--sph') || 1) || 1;
+/** Spacing: all pages' (on the root), or one page's own when it has one (Menu → Text and spacing, or a page's View). */
+const pageSp = () => lsGet('pageSpacing', {});
+const spacing = (ax = 'sp', pg = null) => { const o = pg ? pageSp()[pg]?.[ax] : null; return o != null ? o : (+(getComputedStyle(document.documentElement).getPropertyValue(ax === 'sp' ? '--sp' : '--sph') || 1) || 1); };
+/** Each page's own spacing as CSS on its column. */
+function applyPageSpacing() {
+  let el = document.getElementById('pageSpStyle'); if (!el) { el = document.createElement('style'); el.id = 'pageSpStyle'; document.head.appendChild(el); }
+  el.textContent = Object.entries(pageSp()).map(([pg, o]) => {
+    const v = `${o.sp != null ? `--sp:${o.sp};` : ''}${o.sh != null ? `--sph:${o.sh};` : ''}`;
+    const sel = pg === 'stats' ? `.col.c-stats, body[data-tab="stats"] .c-main` : pg === 'trackers' ? `.col.c-trackers, body[data-tab="trackers"] .c-main` : `body[data-tab="${pg}"] .c-main`;
+    return v ? `${sel}{${v}}` : '';
+  }).join('\n');
+}
+/** How Actions and Spells list their rows: full, compact (one line, numbers boxed) or names (just the names; tap for the rest). */
+const LIST_VIEWS = [['full', 'Full'], ['compact', 'Compact'], ['names', 'Names']];
+const listView = (pg) => lsGet('listView', {})[pg] || 'full';
+const viewTop = (pg) => `<p class="tbm-h">List</p><div class="seg lv-seg">${LIST_VIEWS.map(([k, l]) => `<button type="button" data-act="listView" data-pg="${pg}" data-v="${k}" aria-pressed="${listView(pg) === k}">${l}</button>`).join('')}</div><p class="small muted lv-help">Full: everything. Compact: one line each, the numbers boxed. Names: just the names; tap one for the rest.</p>`;
+const SP_PAGES = () => [...TABS.map(([k, l]) => [k, l])];
 const spacingLabel = (v) => v <= 0.5 ? 'Tight' : v < 1 ? 'Compact' : v === 1 ? 'Normal' : v <= 1.5 ? 'Roomy' : 'Very roomy';
-const spacingRow = (ax) => { const v = spacing(ax), rows = ax === 'sp'; return `<div class="sp-ctl"><span class="sp-t" title="${rows ? 'Up and down: row height and the gaps between rows' : 'Side to side: the gaps between columns and the padding at the sides'}">${rows ? '⇕ Rows' : '⇔ Columns'}</span><button type="button" data-ap="${ax}-" aria-label="${rows ? 'Rows' : 'Columns'} tighter">−</button><input type="range" class="sp-range" data-ax="${ax}" min="0.25" max="2.5" step="0.25" value="${v}" aria-label="${rows ? 'Spacing between rows' : 'Spacing between columns'}"><button type="button" data-ap="${ax}+" aria-label="${rows ? 'Rows' : 'Columns'} roomier">+</button><span class="sp-v" data-ax="${ax}">${spacingLabel(v)}</span></div>`; };
-const spacingHtml = () => `<div class="sp-two">${spacingRow('sp')}${spacingRow('sh')}</div>`;
+const spacingRow = (ax, pg = null) => { const v = spacing(ax, pg), rows = ax === 'sp', at = pg ? '@' + pg : ''; return `<div class="sp-ctl"><span class="sp-t" title="${rows ? 'Up and down: row height and the gaps between rows' : 'Side to side: the gaps between columns and the padding at the sides'}">${rows ? '⇕ Rows' : '⇔ Columns'}</span><button type="button" data-ap="${ax}-${at}" aria-label="${rows ? 'Rows' : 'Columns'} tighter">−</button><input type="range" class="sp-range" data-ax="${ax}" data-pg="${pg || ''}" min="0.25" max="2.5" step="0.25" value="${v}" aria-label="${rows ? 'Spacing between rows' : 'Spacing between columns'}"><button type="button" data-ap="${ax}+${at}" aria-label="${rows ? 'Rows' : 'Columns'} roomier">+</button><span class="sp-v" data-ax="${ax}" data-pg="${pg || ''}">${spacingLabel(v)}</span></div>`; };
+const spacingHtml = (pg = null) => !pg ? `<div class="sp-two">${spacingRow('sp')}${spacingRow('sh')}</div>`
+  : `<p class="tbm-h">Spacing on every page</p><div class="sp-two">${spacingRow('sp')}${spacingRow('sh')}</div>${pageSpHtml(pg)}`;
+const pageSpHtml = (pg) => { const o = pageSp()[pg] || {}, name = (SP_PAGES().find(([k]) => k === pg) || [pg, pg])[1];
+  return `<div class="pg-sp" data-pgsp="${pg}"><p class="tbm-h">Only on ${esc(name)}${o.sp != null || o.sh != null ? ` <button type="button" class="sm ghost pg-sp-reset" data-ap="sp=@${pg}" data-ap2="sh=@${pg}">Same as every page</button>` : ''}</p><div class="sp-two">${spacingRow('sp', pg)}${spacingRow('sh', pg)}</div></div>`; };
 /** Row look, on Actions and Spells: how damage shows, and how big the details line under a name is. */
 /** How damage types show on a page ('act' Actions, 'sp' Spells): the icon on or off, and the words in full, short, none or
  * Auto (full; on a phone, spells show none). Before v131 one setting (dmgShow) did both pages: it's the starting point. */
@@ -4964,12 +5018,13 @@ const rowLookHtml = (pages = ['act', 'sp']) => { const ms = lsGet('metaSize', 'm
     <p class="tbm-h">A / BA / R on a spell (phone and tablet)</p><div class="seg">${[['icon', 'Under the icon'], ['btn', 'Under its cast button']].map(([k, l]) => `<button type="button" data-act="rowLook" data-k="ecoPos" data-v="${k}" aria-pressed="${ecoPos() === k}">${l}</button>`).join('')}</div></div>`; };
 /** Where a spell row's A / BA / R box sits on a phone or tablet: under the row's icon, beside the cast button (one line less), or under the cast button. */
 const ecoPos = () => lsGet('ecoPos', 'icon');
-function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) => { x.value = spacing(x.dataset.ax); }); document.querySelectorAll('.sp-v').forEach((x) => { x.textContent = spacingLabel(spacing(x.dataset.ax)); }); }
+function syncSpacingUi() { document.querySelectorAll('.sp-range').forEach((x) => { x.value = spacing(x.dataset.ax, x.dataset.pg || null); }); document.querySelectorAll('.sp-v').forEach((x) => { x.textContent = spacingLabel(spacing(x.dataset.ax, x.dataset.pg || null)); });
+  document.querySelectorAll('.pg-sp[data-pgsp]').forEach((b) => { const pg = b.dataset.pgsp, o = pageSp()[pg] || {}, has = o.sp != null || o.sh != null, h = b.querySelector('.tbm-h'); if (h && !!h.querySelector('.pg-sp-reset') !== has) b.outerHTML = pageSpHtml(pg); }); }
 /** Reset look: sizes, spacing, colours, icons and layout as they came (theme, rolling and pop-up choices kept). */
 async function lookReset() {
   const ok = await ask('Reset look?', '<p>Text sizes, spacing, battle box colours and position, bottom buttons (size, icons, where they go), numbers bar style, box style and how details open go back to how they came.</p><p class="small muted">Your theme, contrast, rolling and pop-up choices stay. The page reloads.</p>', [{ label: 'Cancel', value: null }, { label: 'Reset look', value: 'go', kind: 'primary' }]);
   if (ok !== 'go') return;
-  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabShow', 'tabPlace', 'vtInline', 'vtFlow', 'dockColours', 'iconColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
+  for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabShow', 'tabZoom', 'tabPlace', 'pageSpacing', 'listView', 'vtInline', 'vtFlow', 'dockColours', 'iconColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
   location.reload();
 }
 async function deletePickDialog() {
@@ -5088,6 +5143,7 @@ async function openMenu(startAt = null) {
 `)}
     ${lk('bottom', 'fa:table-cells-large', 'Bottom buttons', 'Size and icons', `${sub('Size', 'How big the buttons along the bottom are.')}
     <div class="ovs-pick pv3" id="apTabs">${[['normal', 'Normal'], ['small', 'Smaller'], ['icons', 'Icons only']].map(([k, l]) => pvOpt(`data-tabsize="${k}"`, (tabShow() === 'icon' ? 'icons' : tabSz()) === k, PV.tabs[k], l)).join('')}</div>
+    <div class="ap-tz">${tabZoomHtml()}</div>
     ${sub('On the bar, in More, or hidden', 'Choose for each device. More gathers buttons into one.')}
     <div class="seg ap-seg" id="apTabDev">${TAB_DEVICES.map(([k, l]) => `<button type="button" data-tabdev="${k}" aria-pressed="${k === tabDevice()}">${l}${k === tabDevice() ? ' (now)' : ''}</button>`).join('')}</div>
     <div id="apTabPlace">${tabPlaceRows(tabDevice())}</div>
@@ -5100,6 +5156,8 @@ async function openMenu(startAt = null) {
     ${sub('Text size by area', `One part bigger or smaller than the rest. Each starts from the overall size above (<b id="apBase">${fontPct()}%</b>), so changing that moves them all.`)}
     <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = lsGet('areaSize', {})[k] || 100; return `<div class="as-row"><span class="as-n">${esc(l)}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small><i class="as-eff"${fontPct() === 100 ? ' hidden' : ''}>${Math.round(v * fontPct() / 100)}%</i></button>`).join('')}</span></div>`; }).join('')}</div>
     ${sub('Spacing', 'Room between rows (up and down) and between columns (side to side).')}${spacingHtml()}
+    ${sub('One page its own spacing', 'Choose a page: what you set here is for that page only; the rest keep the spacing above.')}
+    <div class="seg ap-seg sp-pages">${SP_PAGES().map(([k, l]) => `<button type="button" data-sppg="${k}" aria-pressed="${k === 'spells'}">${esc(l)}${pageSp()[k] ? ' •' : ''}</button>`).join('')}</div><div id="apPageSp">${pageSpHtml('spells')}</div>
     ${sub('Actions and Spells rows', 'How damage shows, and the size of the details line under each name.')}${rowLookHtml()}`)}
     ${lk('colour', 'fa:palette', 'Theme', 'Dark or light, contrast', `${sub('Theme', 'Dark or light, and stronger contrast if text is hard to read.')}
     <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>`)}
@@ -5164,6 +5222,9 @@ async function openMenu(startAt = null) {
       const az = ev.target.closest('[data-areasize]');
       if (az) { const [k, v] = az.dataset.areasize.split(':'); const m = lsGet('areaSize', {}); if (+v === 100) delete m[k]; else m[k] = +v; lsSet('areaSize', m); az.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === az))); applyAreaSizes(); return; }
       if (tabIconClick(ev, '#apTabGal', '#apTabIcons')) return;
+      if (tabZoomClick(ev)) return;
+      const spg = ev.target.closest('[data-sppg]');
+      if (spg) { spg.parentElement.querySelectorAll('[data-sppg]').forEach((x) => x.setAttribute('aria-pressed', String(x === spg))); const box = $('#apPageSp'); if (box) box.innerHTML = pageSpHtml(spg.dataset.sppg); return; }
       const icr = ev.target.closest('[data-iconcolreset]');
       if (icr) { ev.preventDefault(); const m = lsGet('iconColours', {}); delete m[icr.dataset.iconcolreset]; lsSet('iconColours', m); applyIconColours(); const box = body.querySelector('#apIconCols'); if (box) box.innerHTML = iconColourRows(); return; }
       const dr = ev.target.closest('[data-dockcolreset]');
@@ -5175,7 +5236,7 @@ async function openMenu(startAt = null) {
       const ob = ev.target.closest('[data-ovstyle]');
       if (ob) { lsSet('ovStyle', ob.dataset.ovstyle); ob.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === ob))); render(); return; }
       const a = ev.target.closest('[data-ap]');
-      if (a) { setAppearance(a.dataset.ap); syncSpacingUi(); if (/^(detail):/.test(a.dataset.ap)) a.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === a))); const f = $('#apFont'); if (f) f.textContent = fontPct() + '%'; const th = $('#apTheme'); if (th) th.textContent = appearanceLabel('theme'); const ct = $('#apContrast'); if (ct) ct.textContent = appearanceLabel('contrast'); return; }
+      if (a) { setAppearance(a.dataset.ap); if (a.dataset.ap2) setAppearance(a.dataset.ap2); syncSpacingUi(); if (/^(detail):/.test(a.dataset.ap)) a.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === a))); const f = $('#apFont'); if (f) f.textContent = fontPct() + '%'; const th = $('#apTheme'); if (th) th.textContent = appearanceLabel('theme'); const ct = $('#apContrast'); if (ct) ct.textContent = appearanceLabel('contrast'); return; }
       // Actions and Spells rows: the page's own click handler skips dialogs, so the menu handles these itself.
       const rl = ev.target.closest('[data-act="rowLook"]');
       if (rl) { lsSet(rl.dataset.k, rl.dataset.v); rl.parentElement.querySelectorAll('[data-act="rowLook"]').forEach((x) => x.setAttribute('aria-pressed', String(x === rl))); render(); return; }
@@ -8307,7 +8368,7 @@ async function boot() {
   setTopMin(false, true);
   document.addEventListener('dblclick', onSplitReset);
   applySplits();
-  document.addEventListener('click', (ev) => { const a = ev.target.closest('[data-ap^="sp"], [data-ap^="sh"]'); if (a && !a.closest('#dlgBody')) { setAppearance(a.dataset.ap); syncSpacingUi(); } });
+  document.addEventListener('click', (ev) => { const a = ev.target.closest('[data-ap^="sp"], [data-ap^="sh"]'); if (a && !a.closest('#dlgBody')) { setAppearance(a.dataset.ap); if (a.dataset.ap2) setAppearance(a.dataset.ap2); syncSpacingUi(); } });
   // Before leaving: browsers show their own "Leave site?" box (they don't allow our wording); it shows when
   // this character has changes that aren't on GitHub or in a downloaded copy. Sync is started straight away too.
   addEventListener('beforeunload', (ev) => { if (!unsaved()) return; if (syncOn()) runSync(); ev.preventDefault(); ev.returnValue = ''; });

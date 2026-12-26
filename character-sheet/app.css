@@ -3526,3 +3526,6 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 /* v157: the player's own icons on the top numbers bar */
 .vc .bi-g .ico { width: 1em; height: 1em; vertical-align: -0.12em; }
 .ti-b .bi-txt { font-size: 18px; line-height: 1; }
+
+/* v159: the edge arrows that bring back a hidden column: not when that column's button is on the bar (it does the same). */
+body.colbtn-stats .col-rs.l, body.colbtn-trackers .col-rs.r { display: none !important; }

@@ -2247,6 +2247,9 @@ function renderTabs() {
   const noSpells = !D.casting.length && !(state.char.spells || []).length;
   const colBtn = (k) => (k === 'stats' && isWide()) || (k === 'trackers' && isWider());
   const onBar = (k) => tabPlace(k) === 'bar';
+  // The edge ▶ / ◀ that bring back a hidden column show only when that column's own button isn't on the bar (it does the same).
+  document.body.classList.toggle('colbtn-stats', colBtn('stats') && onBar('stats'));
+  document.body.classList.toggle('colbtn-trackers', colBtn('trackers') && onBar('trackers'));
   const inMore = [...TABS.map(([k]) => k), 'party'].filter((k) => tabPlace(k) === 'more' && !(k === 'spells' && noSpells) && true);
   const moreCur = inMore.includes(state.tab) ? TABS.find(([k]) => k === state.tab) : null;
   const moreBtn = inMore.length ? `<button type="button" class="tab-more" data-act="tabMore" aria-selected="${!!moreCur}" aria-label="More: ${inMore.length} more${moreCur ? `, now on ${moreCur[1]}` : ''}" title="${moreCur ? `More (you’re on ${moreCur[1]})` : 'More'}"><span class="ti" aria-hidden="true">${ico('fa:ellipsis')}</span><span class="tl">More</span><span class="tl-s" aria-hidden="true">More</span></button>` : '';

@@ -678,6 +678,8 @@ function renderNow() {
       if (h.held.length) setTimeout(() => toast(`An update changes ${h.held.map((x) => `${esc(x.what)} ${x.from} → ${x.to}`).join(', ')}. You keep your current numbers until your next Long Rest.`, '', 9000, true), 300);
     }
   } catch { /* the hold never stops the sheet */ }
+  // A level asks for its feat once, and not at all once it has one.
+  { const t = L.tidyFeatPending(state.char); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } }
   D = derive(state.char, state.lib);
   // A "pick N spells" choice the player has already filled another way (Add spell): it goes, or shrinks to what's left.
   if ((state.char.pending || []).some((q) => q.kind === 'spells')) {

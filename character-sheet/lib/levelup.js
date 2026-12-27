@@ -1441,3 +1441,17 @@ export function removeFeat(c, lib, name) {
   }
   return { character: next, reopened };
 }
+
+/** A level gives one feat choice: a second one asked for the same level, or one for a level that has its feat
+    recorded already, goes. Returns the same character when nothing changes. */
+export function tidyFeatPending(c) {
+  const seen = new Set();
+  const has = (i) => (c.feats || []).some((f) => f.levelIndex === i) || (c.levels?.[i]?.choices?.feats || []).length;
+  const keep = (c.pending || []).filter((p) => {
+    if (p.kind !== 'feat' || p.origin || p.levelIndex == null) return true;
+    const k = p.levelIndex + ':' + (p.feature || '');
+    if (seen.has(k) || has(p.levelIndex)) return false;
+    seen.add(k); return true;
+  });
+  return keep.length === (c.pending || []).length ? c : { ...c, pending: keep };
+}

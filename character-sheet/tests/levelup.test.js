@@ -206,3 +206,11 @@ test('a Fighting Style that names its options offers only those (College of Swor
   assert.deepEqual(L.fightingStyleOnly(fl, text), { only: ['Dueling', 'Two-Weapon Fighting'] });
   assert.deepEqual(L.fightingStyleOnly(fl, 'You gain a Fighting Style feat of your choice.'), {});
 });
+
+test('a level asks for its feat once, and not once it has one', () => {
+  const c = { levels: [{}, {}, {}, { choices: {} }, {}, {}, {}, { choices: { feats: ['Actor'] } }], feats: [{ name: 'Actor', levelIndex: 7 }], pending: [
+    { id: 'a', kind: 'feat', levelIndex: 3, feature: 'Ability Score Improvement' }, { id: 'b', kind: 'feat', levelIndex: 3, feature: 'Ability Score Improvement' },
+    { id: 'c', kind: 'feat', levelIndex: 7, feature: 'Ability Score Improvement' }, { id: 'd', kind: 'spells', levelIndex: 3 }, { id: 'e', kind: 'feat', origin: 'background' }] };
+  assert.deepEqual(L.tidyFeatPending(c).pending.map((p) => p.id), ['a', 'd', 'e']);
+  const t = L.tidyFeatPending(c); assert.equal(L.tidyFeatPending(t), t);
+});

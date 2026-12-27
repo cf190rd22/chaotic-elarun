@@ -216,7 +216,7 @@ export function castSpell(c, lib, index, how = {}) {
       spendUse(s.single);
     } else if (sp.single) {
       return { character: c, events: [{ type: 'blocked', reason: 'a single-use spell: only its single use, never a spell slot' }] };
-    } else if (how.item && sp.charge?.key && !castsWithSlots(c, d, { ...sp, level: lvl })) {
+    } else if (how.item && !castsWithSlots(c, d, { ...sp, level: lvl })) {
       // Cast from its item on its charges alone (spent below).
     } else if (sp.free && usesLeft(sp.free)) {
       return { character: c, events: [{ type: 'blocked', reason: 'use its free cast first' }] };

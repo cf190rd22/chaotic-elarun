@@ -11,15 +11,17 @@ export function itemSpellRule(c, lib, s) {
   if (!s?.from || !(c.inventory || []).length) return null;
   const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
   if (!it) return null;
-  const e = resolve(c, lib, 'item', it.ref?.name || it.name).entry;
+  // Its database entry: the one it's linked to ("Mac-Fuirmidh Cittern" → Instrument of the Bards), else by its name.
+  const e = (it.entry && lib?.find?.('item', it.entry)) || resolve(c, lib, 'item', it.ref?.name || it.name).entry;
   const text = [e?.text, e?.desc, it.desc, it.notes].filter((x) => typeof x === 'string' && x).join('\n');
-  if (!text) return null;
   const nm = String(s.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
   const m = new RegExp(`${nm}\\s*\\((\\d)(?:st|nd|rd|th)(?:[- ]level)?\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, 'i').exec(text)
     || new RegExp(`${nm}\\s*\\((?:at\\s+)?level\\s*(\\d)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, 'i').exec(text);
   const once = /can[’']?t be used to cast (?:that|the same) spell again until the next dawn/i.test(text);
+  // D&D Beyond's note on the spell itself ("1 Charge") when the item's text doesn't give a cost.
+  const noteN = /\b(\d+)\s*charges?\b/i.exec(String(s.notes || ''));
   const tr = (it.chargesKey && (c.trackers || []).find((t) => t.key === it.chargesKey)) || (c.trackers || []).find((t) => (!t.item || t.item === it.id) && fold(t.label).startsWith(fold(it.name)));
-  const rule = { level: m ? +m[1] : null, charges: m && m[2] ? +m[2] : null, once, key: tr?.key || it.chargesKey || null };
+  const rule = { level: m ? +m[1] : null, charges: m && m[2] ? +m[2] : noteN ? +noteN[1] : null, once, key: tr?.key || it.chargesKey || null };
   return rule.level || rule.charges || rule.once ? rule : null;
 }
 /** A stored spell with what its item says filled in where the player hasn't set it (null = set to none on purpose). */

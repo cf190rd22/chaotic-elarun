@@ -4862,7 +4862,7 @@ async function castDialog(i) {
   // Cast from its item: at the level the item says (never upcast), and its charge as well when the item names one.
   const chg = spCharge(s), itemLv = s.fixedLevel || s.level, chgNote = chg ? ` · ${chg.n} ${chg.n === 1 ? 'charge' : 'charges'} (${chg.tr ? `${chg.tr.left}/${chg.tr.max} left` : 'tracker gone'})` : '';
   if (s.single) rows.push({ level: itemLv, free: true, tag: P.usesMax(s.single) > 1 ? `${P.usesMax(s.single)}×` : '1×', note: `<span class="sc-note">${slots ? 'Free cast' : `From ${esc(s.from || 'its item')}`} · Uses no spell slot · ${perRest(s.single)}${chgNote}</span>`, left: s.single.used ? 'used' : chg?.low ? 'no charges' : `${P.usesLeft(s.single)}/${P.usesMax(s.single)} left`, value: { single: true }, disabled: P.usesLeft(s.single) < 1 || !!chg?.low });
-  else if (!slots && !s.free && !s.cost && chg && s.level > 0) rows.push({ level: itemLv, free: true, tag: ordinal(itemLv), note: `<span class="sc-note">From ${esc(s.from || 'its item')} · Uses no spell slot${chgNote}</span>`, left: chg.low ? 'no charges' : '', value: { item: true }, disabled: chg.low });
+  else if (!slots && !s.free && !s.cost && !s.grant && s.level > 0) rows.push({ level: itemLv, free: true, tag: ordinal(itemLv), note: `<span class="sc-note">From ${esc(s.from || 'its item')} · Uses no spell slot${chgNote || ' · Tick its charges on Trackers if it uses any'}</span>`, left: chg?.low ? 'no charges' : '', value: { item: true }, disabled: !!chg?.low });
   if (slots) D.slots.forEach((max, k) => {
     const lv = k + 1, n = left.regular[k];
     if (lv < s.level || !max) return;

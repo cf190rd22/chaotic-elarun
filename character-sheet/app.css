@@ -3587,3 +3587,11 @@ body.ch-locked .mn-lock{display:inline-flex}
 .cc-ddb textarea{width:100%;font-size:14px;min-height:96px}
 .cc label.cc-tot{flex-direction:row;align-items:flex-start;gap:8px}
 .cc label.cc-tot input{width:22px;height:22px;flex:none;margin-top:1px}
+/* Core Traits picks on the Features page, and a skill's breakdown */
+.ct-picks { display: grid; gap: 8px; margin: 6px 0 4px; }
+.ct-pick { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.ct-pick button { min-height: 40px; min-width: 84px; flex: none; }
+#skillsCard .lk[data-act="skWhy"] { cursor: help; }
+.sk-why { margin: 4px 0 8px; padding-left: 18px; line-height: 1.6; }
+.ct-l > span { word-break: normal; overflow-wrap: normal; min-width: 0; }
+.ct-n { display: block; font-size: 11.5px; line-height: 1.3; }

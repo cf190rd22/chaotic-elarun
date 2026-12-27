@@ -7,6 +7,7 @@ import * as LY from '../lib/layout.js';
 import { ico, FA_GALLERY, concTag, ritTag } from '../lib/icons.js';
 import * as B from '../lib/build.js';
 import * as CC from '../lib/creationcheck.js';
+import * as SRC from '../lib/sources.js';
 import * as Q from '../lib/equipment.js';
 import * as I from '../lib/inventory.js';
 import * as MT from '../lib/matching.js';
@@ -127,7 +128,15 @@ function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary'
   box.innerHTML = '';
   return new Promise((resolveP) => {
     let done = false;
-    const finish = (v) => { if (done) return; done = true; if (dlg.open) dlg.close(); resolveP(v); };
+    // Safari doesn't focus a tapped button, so on close it hands focus back to whatever had it before (often the
+    // search box at the top) and scrolls there. Where the page and its columns were is put back.
+    const tab0 = state.tab, y0 = window.scrollY, cols0 = [...document.querySelectorAll('#main > .col')].map((x) => [x.classList[1], x.scrollTop]);
+    const keepPlace = () => {
+      if (state.tab !== tab0 || state.keepTop) return;
+      if (y0 > 8 && window.scrollY < y0 - 40) window.scrollTo(0, Math.min(y0, document.documentElement.scrollHeight - innerHeight));
+      for (const [cls, top] of cols0) { const col = document.querySelector(`#main > .${cls}`); if (col && top > 8 && col.scrollTop < top - 40) col.scrollTop = top; }
+    };
+    const finish = (v) => { if (done) return; done = true; if (dlg.open) dlg.close(); if (document.activeElement && document.activeElement !== document.body && !dlg.contains(document.activeElement)) document.activeElement.blur?.(); keepPlace(); requestAnimationFrame(() => { keepPlace(); setTimeout(keepPlace, 60); }); resolveP(v); };
     buttons.forEach((b) => {
       const el = document.createElement('button');
       el.type = 'button';
@@ -704,6 +713,9 @@ function renderNow() {
     col.scrollTop = top;
     col.querySelectorAll('.ar-scroll, .sp-group').forEach((h, i) => { if (lefts[i]) h.scrollLeft = lefts[i]; });
   }
+  // Safari can still reset a column to the top a moment later (the tapped circle or button was replaced): put it back.
+  const again = () => { for (const [cls, top] of kept) { if ((cls === 'c-main' && !sameTab) || top < 8 || state.tab !== tab) continue; const col = document.querySelector(`#main > .${cls}`); if (col && col.scrollTop < 4) col.scrollTop = top; } };
+  requestAnimationFrame(() => { again(); setTimeout(again, 60); });
   applyHiddenCols();
   addCardFolds();
   renderSide();
@@ -3703,7 +3715,7 @@ function sideCardMap() {
   const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, ''))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : ''}</span></div>`).join('')}</div>` : '';
   const savesAll = saves.replace(/<\/div>$/, svNotes + '</div>');
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
-  const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li">${dot(n, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
+  const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li" title="${esc(skillWhy(c, n, s).text)}">${dot(n, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = c.proficiencies || {};
   // One line per way of casting: each class, then each feat or species trait that gives spells (Magic Initiate, Elven
   // Lineage), named "<source> spells", even when its numbers match a class's.
@@ -4091,6 +4103,104 @@ function featureForOption(feature, type, cls) {
   }
   return null;
 }
+/** How a skill's total is made, and where its proficiency or Expertise came from (hover, or tap the skill's name). */
+function skillWhy(c, n, s) {
+  const sign2 = (v) => (v >= 0 ? '+' : '') + v;
+  const pb = D.pb, mod = D.mods[s.ab];
+  const profPart = s.prof ? pb * s.prof : s.half ? Math.floor(pb / 2) : 0;
+  const parts = [`${s.ab} ${sign2(mod)}`];
+  const from = (SRC.proficiencySources(c).skills[n] || []);
+  const where = (exp) => { const l = from.filter((x) => !!x.exp === exp).map((x) => x.label); return l.length ? l.join(', ') : 'source not recorded'; };
+  if (s.prof === 2) parts.push(`Expertise ${sign2(profPart)} (proficiency: ${where(false)}; Expertise: ${where(true)})`);
+  else if (s.prof) parts.push(`Proficiency ${sign2(profPart)} (${where(false)})`);
+  else if (s.half) parts.push(`Jack of All Trades ${sign2(profPart)}`);
+  let extra = 0;
+  for (const e of s.extra || []) { parts.push(e); const m = /([+-]\d+)$/.exec(e); if (m) extra += +m[1]; }
+  const rest = s.bonus - mod - profPart - extra;
+  if (rest) parts.push(`Items, adjustments and modes ${sign2(rest)}`);
+  return { total: `${n} ${sign2(s.bonus)}`, parts, text: `${n} ${sign2(s.bonus)} = ${parts.join(' · ')}` };
+}
+
+/** The first class's Core Traits as a feature row: what it gives, the picks made at level 1, and buttons to change them. */
+function coreTraitsRow(ce) {
+  const c = state.char, ct = SRC.coreTraits(c, LB()), f = ce.fields || {};
+  const keys = ['Primary Ability', 'Saving Throw Proficiencies', 'Skill Proficiencies', 'Weapon Proficiencies', 'Tool Proficiencies', 'Armor Training'];
+  const text = keys.filter((k) => f[k]).map((k) => `${k.replace('Saving Throw Proficiencies', 'Saving Throws')}: ${f[k]}`).join('\n');
+  const lock = c.locked ? ico('fa:lock') + ' ' : '';
+  const line = (k, label, x) => {
+    if (!x) return '';
+    const got = x.picked.length ? x.picked : x.prefill;
+    const what = got.length ? esc(got.join(', ')) : `<span class="muted">${x.loose.length ? 'not recorded (imported character)' : 'none chosen'}</span>`;
+    return `<div class="ct-pick"><span><b>${label}</b> <span class="small muted">(choose ${x.count})</span><br>${what}</span><button class="sm" data-act="coreChange" data-k="${k}">${lock}${got.length ? 'Change' : 'Choose'}</button></div>`;
+  };
+  const toolLabel = ct?.tools ? (/instrument/i.test(ct.tools.what || '') ? 'Musical Instruments' : cap1(ct.tools.what || 'Tools')) : '';
+  const chips = ct ? [...(ct.skills ? (ct.skills.picked.length ? ct.skills.picked : ct.skills.prefill) : []), ...(ct.tools ? (ct.tools.picked.length ? ct.tools.picked : ct.tools.prefill) : [])] : [];
+  return { name: `Core ${ce.name} Traits`, level: 1, text, chips, extraHtml: ct && (ct.skills || ct.tools) ? `<div class="ct-picks">${line('skills', 'Skills', ct.skills)}${line('tools', toolLabel, ct.tools)}</div>` : '' };
+}
+
+/** Change the skills or tools picked with the first class's Core Traits at level 1. */
+async function coreTraitsDialog(kind) {
+  const c = CL(), ct = SRC.coreTraits(c, LB()); const x = ct?.[kind]; if (!x) return;
+  const src = SRC.proficiencySources(c)[kind], core = `Core ${ct.cls} Traits`;
+  const old = x.picked.length ? x.picked : x.prefill;
+  const others = (n) => { const k = Object.keys(src).find((y) => fold(y) === fold(n)); return (src[k] || []).map((y) => (typeof y === 'string' ? { label: y } : y)).filter((y) => y.label !== core && !y.exp).map((y) => y.label); };
+  const isOn = (n) => old.some((o) => fold(o) === fold(n));
+  const loose = new Set(x.loose.map(fold));
+  const box = (n) => {
+    const o = others(n);
+    const note = o.length ? `from ${o.join(', ')}` : loose.has(fold(n)) && !isOn(n) ? 'proficient, source not recorded' : '';
+    const bits = [note, kind === 'skills' && c.proficiencies?.skills?.[n] === 2 ? 'Expertise' : ''].filter(Boolean).join(' · ');
+    return `<label class="row ct-l"><input type="checkbox" data-ct="${esc(n)}" ${isOn(n) ? 'checked' : ''} ${o.length && !isOn(n) ? 'disabled' : ''}><span>${esc(n)}${bits ? `<small class="muted ct-n">${esc(bits)}</small>` : ''}</span></label>`;
+  };
+  let groups;
+  if (kind === 'skills') groups = [['', x.from]];
+  else {
+    groups = toolGroups(x.what);
+    const listed = new Set(groups.flatMap(([, l]) => l).map(fold));
+    const mine = Object.keys(src).filter((t) => !listed.has(fold(t)));
+    if (mine.length) groups = [['Yours already', mine], ...groups];
+  }
+  const label = kind === 'skills' ? 'skills' : /instrument/i.test(x.what || '') ? 'Musical Instruments' : (x.what || 'tools');
+  const v = await ask(`${core}: ${kind === 'skills' ? 'Skills' : label}`, `<p>Pick ${x.count} ${esc(label)} <span class="muted">(${esc(x.text)})</span>. <span id="ctCount" class="muted"></span></p>
+    ${!x.picked.length && x.loose.length ? '<p class="banner small">Imported character: the sheet doesn’t know which of these came from your class. Tick the ones that did; anything you don’t tick stays as it is.</p>' : ''}
+    ${groups.map(([gn, list]) => `${gn ? `<h4 class="small muted">${esc(gn)}</h4>` : ''}<div class="choice cols">${list.map(box).join('')}</div>`).join('')}
+    ${kind === 'tools' ? '<label class="small">Something else <input id="ctOther" placeholder="Type a name" autocomplete="off"></label>' : ''}
+    <p class="small muted">Unticking one you had takes its proficiency away (unless something else gives it)${kind === 'skills' ? '; Expertise in it is then chosen again' : ''}. A copy from before goes into History.</p>`,
+  [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
+    onOpen: (body) => { const upd = () => { const n = body.querySelectorAll('[data-ct]:checked').length + (body.querySelector('#ctOther')?.value.trim() ? 1 : 0); body.querySelector('#ctCount').textContent = `${n} of ${x.count} picked`; body.querySelectorAll('[data-ct]').forEach((i) => { if (others(i.dataset.ct).length && !isOn(i.dataset.ct)) return; i.disabled = !i.checked && n >= x.count; }); }; body.addEventListener('change', upd); body.addEventListener('input', upd); upd(); },
+    check: () => { const n = document.querySelectorAll('#dlgBody [data-ct]:checked').length + ($('#ctOther')?.value.trim() ? 1 : 0); return n === x.count ? '' : `Pick ${x.count} (${n} picked).`; },
+  });
+  if (v !== 'ok') return;
+  const picks = [...document.querySelectorAll('#dlgBody [data-ct]:checked')].map((i) => i.dataset.ct);
+  const other = $('#ctOther')?.value.trim(); if (other) picks.push(other);
+  const res = SRC.changeCoreTraits(c, kind === 'skills' ? { skills: picks, oldSkills: old } : { tools: picks, oldTools: old });
+  await apply({ character: res.character }, { snapshot: `Before changing ${core}` });
+  for (const p of res.pending) if ((await resolvePending(p.id)) === 'stop') break;
+  // Expertise with no record of the level that gave it (imported): chosen again here, one for each that went.
+  const lostN = res.lostExpertise.length - res.pending.length;
+  if (lostN > 0) {
+    const can = Object.entries(CL().proficiencies?.skills || {}).filter(([, v]) => v === 1).map(([k]) => k).sort();
+    const v2 = await ask('Expertise: choose again', `<p>${esc(res.lostExpertise.join(', '))} had Expertise and is no longer one of your skills. Pick ${lostN} skill${lostN > 1 ? 's' : ''} you’re proficient in to have Expertise instead.</p><div class="choice cols">${can.map((n) => `<label class="row"><input type="checkbox" data-ex="${esc(n)}"> ${esc(n)}</label>`).join('')}</div>`,
+      [{ label: 'Later', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], { check: () => (document.querySelectorAll('#dlgBody [data-ex]:checked').length === lostN ? '' : `Pick ${lostN}.`) });
+    if (v2 === 'ok') {
+      const next = JSON.parse(JSON.stringify(CL()));
+      for (const i of document.querySelectorAll('#dlgBody [data-ex]:checked')) next.proficiencies.skills[i.dataset.ex] = 2;
+      await apply({ character: next });
+    } else toast(`Expertise in ${res.lostExpertise.join(', ')} went: pick another from the Skills circles when you’re ready.`, 'warn', 6000);
+  }
+  toast(`${core}: ${picks.join(', ')}${res.lostExpertise.length ? `. Expertise in ${res.lostExpertise.join(', ')} went with it` : ''}`, 'done');
+}
+
+/** Take back the Expertise picked at a level and choose it again. */
+async function changeExpertiseDialog(i) {
+  const before = CL(), r = SRC.reopenExpertise(before, i); if (!r) return;
+  await Store.snapshot(before, 'Before changing Expertise');
+  await apply({ character: r.character });
+  const done = await resolvePending(r.pending.id);
+  if (done !== 'done') { await apply({ character: before }); toast('Nothing changed'); return; }
+  toast(`Expertise: ${(CL().levels[i].choices?.expertise || []).join(', ')}`, 'done');
+}
+
 function featuresHtml() {
   const c = state.char, blocks = [];
   // Choices made for a feature (Fighting Style, Weapon Mastery…) show on its row in amber, as the old sheet.
@@ -4114,14 +4224,16 @@ function featuresHtml() {
     const ch = own.get(f.name) || own.get(cleanName(f.name));
     const spec = !c.locked && (type === 'species' || cls) ? featureOptionSpec(f, type === 'species' ? 'species' : 'class', cls) : null;
     if (ch) used.add(own.get(f.name) ? f.name : cleanName(f.name));
-    const picked = picksFor(f, cls);
+    const picked = f.chips || picksFor(f, cls);
+    const exAt = cls && f.level && /expertise/i.test(f.name) ? atLevel.get(`${fold(cls)}:${f.level}`) : null;
+    const exBtn = exAt?.expertise?.length ? `<p><button class="sm" data-act="exChange" data-i="${exAt.index}">${c.locked ? ico('fa:lock') + ' ' : ''}Change Expertise</button></p>` : '';
     // A picked option already in the feature's own text (Primal Order: Magician / Warden) isn't repeated under it.
     const inText = (x) => spec?.options?.some((o) => fold(o.name) === fold(x.name));
     const text = [f.text, ...(ch || []).filter((x) => !inText(x)).map((x) => `${x.name}. ${x.text}`)].filter(Boolean).join('\n\n');
     const lvOf = (x) => x.levelIndex != null ? ` (level ${x.levelIndex + 1})` : '';
     // A choice made more than once (Expertise at 2 and 9, more maneuvers…) says the level of each pick.
     const chips = [...picked, ...(ch || []).map((x) => x.name + ((ch || []).some((y) => y.levelIndex !== x.levelIndex) ? lvOf(x) : ''))];
-    return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}" data-chosen="${esc((ch || []).map((x) => x.name).join('|'))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(', '))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ''}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ''}${spec ? `<p><button class="sm${ch ? '' : ' primary'}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === 'species' ? 'species' : 'class'}" data-cls="${esc(cls || '')}">${ch ? 'Change choice' : 'Choose'}</button></p>` : ''}</details>`;
+    return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}" data-chosen="${esc((ch || []).map((x) => x.name).join('|'))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(', '))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ''}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.extraHtml || ''}${exBtn}${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ''}${spec ? `<p><button class="sm${ch ? '' : ' primary'}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === 'species' ? 'species' : 'class'}" data-cls="${esc(cls || '')}">${ch ? 'Change choice' : 'Choose'}</button></p>` : ''}</details>`;
   };
   const rows = (title, src, items, cls, type) => items.map(row(title, src, cls, type)).join('');
   const missingNote = (name) => `<p class="small muted ft-miss">${esc(name)}: not in your database yet.</p>`;
@@ -4138,7 +4250,7 @@ function featuresHtml() {
     const open = state.folds?.['ftg:' + k.cls] !== false;
     return `<details class="ft-grp" data-fold="ftg:${esc(k.cls)}"${open ? ' open' : ''}><summary>${esc(k.cls)}${k.subclass ? ` · ${esc(k.subclass)}` : ''} <span class="muted">${k.level}</span></summary>
       <button type="button" class="ft-ahead" data-act="roadmap" data-cls="${esc(k.cls)}">📖 ${esc(k.cls)} table, levels 1-20${k.subclass ? '' : ', and the subclasses'} ▸</button>
-      ${ce ? rows(`${k.cls} ${k.level}`, k.cls, featuresUpTo(ce, k.level), k.cls) : missingNote(k.cls)}
+      ${ce ? rows(`${k.cls} ${k.level}`, k.cls, [...(fold(k.cls) === fold(c.levels?.[0]?.cls || '') ? [coreTraitsRow(ce)] : []), ...featuresUpTo(ce, k.level)], k.cls) : missingNote(k.cls)}
       ${k.subclass ? `<div class="ft-sub">${esc(k.subclass)}</div>${se ? rows(k.subclass, k.subclass, featuresUpTo(se, k.level), k.cls) : own.has(k.subclass) ? (used.add(k.subclass), `<p class="small muted ft-miss">Not in your database yet: features from the old sheet.</p>${rows(k.subclass, 'Old sheet', own.get(k.subclass))}`) : missingNote(k.subclass)}` : ''}</details>`;
   }).join('');
   if (CC.needsCreationCheck(c) && state.lib) blocks.push(`<p class="banner small cc-nudge">Imported character: the sheet doesn’t know where its feats and ability increases came from. <button class="sm" data-act="creationCheck">${ico('fa:list-check')} Check creation choices</button></p>`);
@@ -4567,6 +4679,9 @@ async function onClick(ev) {
     }
     case 'profEdit': return profEditDialog();
     case 'ftAdd': if (CL().locked && !(await unlockFirst())) return; return addFeatDialog();
+    case 'skWhy': { const sk = D.skills[el.dataset.skill]; if (!sk) return; const w = skillWhy(CL(), el.dataset.skill, sk); await ask(w.total, `<ul class="sk-why">${w.parts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="small muted">Change a skill’s picks from Features: Core ${esc(CL().levels?.[0]?.cls || '')} Traits, Expertise, your background, or Menu → Check creation choices.</p>`, [{ label: 'Close', value: null }]); return; }
+    case 'coreChange': if (CL().locked && !(await unlockFirst())) return; return coreTraitsDialog(el.dataset.k);
+    case 'exChange': if (CL().locked && !(await unlockFirst())) return; return changeExpertiseDialog(+el.dataset.i);
     case 'originChange': return changeOriginDialog(el.dataset.kind);
     case 'creationCheck': return creationCheckDialog();
     case 'ftOpt': state.side = null; renderSide(); return changeFeatureOption(el.dataset.f, el.dataset.t, el.dataset.cls);
@@ -7914,12 +8029,22 @@ const TOOL_SUGGEST = {
   'gaming set': ['Dice Set', 'Dragonchess Set', 'Playing Card Set', 'Three-Dragon Ante Set'],
   "artisan's tools": ["Alchemist's Supplies", "Brewer's Supplies", "Calligrapher's Supplies", "Carpenter's Tools", "Cartographer's Tools", "Cobbler's Tools", "Cook's Utensils", "Glassblower's Tools", "Jeweler's Tools", "Leatherworker's Tools", "Mason's Tools", "Painter's Supplies", "Potter's Tools", "Smith's Tools", "Tinker's Tools", "Weaver's Tools", "Woodcarver's Tools"],
 };
+/* Instruments from other books (the Forgotten Realms ones and other common ones): the 2024 Player’s Handbook lists
+   only the ten above, so these sit in their own group, for the DM to allow. */
+const MORE_INSTRUMENTS = ['Birdpipes', 'Fiddle', 'Glaur', 'Hand Drum', 'Harp', 'Longhorn', 'Songhorn', 'Tantan', 'Thelarr', 'Tocken', 'Wargong', 'Yarting', 'Zulkoon'];
+const MORE_GROUP = ['Other instruments (not in the 2024 Player’s Handbook: ask your DM)', MORE_INSTRUMENTS];
 /** Tools to offer for "Artisan’s Tools or Musical Instrument" and the like: every kind named, grouped. */
 const toolGroups = (what) => {
+  const g = toolGroups0(what);
+  const i = g.findIndex(([n]) => /instrument/i.test(n));
+  if (i >= 0) g.splice(i + 1, 0, MORE_GROUP);
+  return g;
+};
+const toolGroups0 = (what) => {
   const parts = String(what || '').split(/\s*(?:,|\bor\b|\band\b)\s*/i).map((x) => fold(x).replace(/[’']/g, "'").trim()).filter(Boolean);
   const keys = Object.keys(TOOL_SUGGEST).filter((x) => parts.some((k) => k.replace(/s$/, '').includes(x.replace(/s$/, '')) || x.replace(/s$/, '').includes(k.replace(/s$/, ''))));
-  if (keys.length) return keys.map((k) => [k.replace(/^./, (m) => m.toUpperCase()).replace(/'/, '’'), [...TOOL_SUGGEST[k]].sort()]);
-  return [["Artisan’s tools", [...TOOL_SUGGEST["artisan's tools"]].sort()], ['Gaming sets', [...TOOL_SUGGEST['gaming set']].sort()], ['Musical instruments', [...TOOL_SUGGEST['musical instrument']].sort()], ['Other tools', ['Disguise Kit', 'Forgery Kit', 'Herbalism Kit', "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"]]];
+  if (keys.length) return keys.map((k) => [k.replace(/\b\w/g, (m) => m.toUpperCase()).replace(/'S\b/, '’s').replace(/'/, '’') + (k === 'gaming set' || k === 'musical instrument' ? 's' : ''), [...TOOL_SUGGEST[k]].sort()]);
+  return [["Artisan’s Tools", [...TOOL_SUGGEST["artisan's tools"]].sort()], ['Gaming Sets', [...TOOL_SUGGEST['gaming set']].sort()], ['Musical Instruments', [...TOOL_SUGGEST['musical instrument']].sort()], ['Other tools', ['Disguise Kit', 'Forgery Kit', 'Herbalism Kit', "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"]]];
 };
 const dedupe = (list) => [...new Map(list.map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
 const bonusOf = (c, ab) => (c.abilities?.bonuses || []).filter((b) => b.ab === ab).reduce((t, b) => t + (+b.value || 0), 0);

@@ -3636,6 +3636,12 @@ body.ch-locked .mn-lock{display:inline-flex}
 #dlg.lp .ct-pick button, #dlg.lp .lp-todo button { min-height: 44px; min-width: 88px; }
 .lp-todo { border-left: 3px solid var(--amber, #e0a030); padding-left: 8px; }
 #dlg.lp #dlgBody > * { flex-shrink: 0; }
+/* Menu → Undo: the changes list */
+.ul-list { display: flex; flex-direction: column; gap: 6px; }
+.ul-row { display: flex; align-items: center; gap: 10px; min-height: 52px; text-align: left; width: 100%; padding: 8px 10px; }
+.ul-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: .8em; background: var(--line, #333); }
+.ul-t { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ul-go { flex: none; font-size: .85em; opacity: .8; white-space: nowrap; }
 
 </style>
 <script>
@@ -5924,8 +5930,17 @@ ${it.text || ""}`)])];
     for (const p of profs || []) {
       const t = fold(p);
       if (key(p) === key(w.name) || key(p) === key(w.name) + "s" || PLURAL(key(p)) === key(w.name)) return true;
-      const cat = new RegExp("\\b" + w.category.toLowerCase() + "\\b").test(t);
+      const anyCat = /^(?:all )?(?:melee|ranged) weapons/i.test(t);
+      const cat = anyCat || new RegExp("\\b" + w.category.toLowerCase() + "\\b").test(t);
       if (!cat) continue;
+      if (/\bmelee\b/i.test(t) && w.ranged) continue;
+      if (/\branged\b/i.test(t) && !w.ranged) continue;
+      const not = /(?:don[’']t|do not|doesn[’']t|without) (?:have )?the ([\w-]+)(?: or ([\w-]+))? propert/i.exec(p);
+      if (not) {
+        const bad = [not[1], not[2]].filter(Boolean).map((x) => x.toLowerCase());
+        if (w.properties.some((x) => bad.some((y) => x.toLowerCase().startsWith(y)))) continue;
+        return true;
+      }
       const cond = /that have the (\w+)(?: or (\w+))? propert/i.exec(p);
       if (!cond) return true;
       const want = [cond[1], cond[2]].filter(Boolean).map((x) => x.toLowerCase());
@@ -7905,6 +7920,73 @@ ${cleanName(f.name)}: ${p.text}`;
     return list;
   }
 
+  // lib/grants.js
+  var cap2 = (s) => s.replace(/(^|\s)([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  var cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  var CONDITIONAL = /\b(while|until|if|alternatively|of your choice|choose|whenever|each time|for the duration|when you (?:cast|use|take|hit))\b/i;
+  function grantsFromText(text, { weaponNames = [], level = 20 } = {}) {
+    const out = { armor: [], weapons: [], tools: [], skills: [] };
+    const t = String(text || "");
+    const optionAt = t.search(/\b(?:choose one|one of the following)\b/i);
+    const weaponSet = new Map(weaponNames.map((n2) => [fold(n2), n2]));
+    for (const s0 of t.split(/(?<=[.!?])\s+|\n/)) {
+      const s = s0.trim();
+      if (/\t/.test(s0)) continue;
+      if (!/\byou (?:gain|have|get)\b[^.]*\b(?:proficiency|training) (?:with|in)\b/i.test(s)) continue;
+      if (optionAt >= 0 && t.indexOf(s) > optionAt) continue;
+      const at = /\bat (\d+)(?:st|nd|rd|th) level\b/i.exec(s);
+      if (at && +at[1] > level) continue;
+      if (CONDITIONAL.test(s.replace(/^when you join [^,]+,\s*/i, ""))) continue;
+      const plain = s.replace(/\s*\([^)]*\)/g, "");
+      const parts2 = [];
+      const them = /you gain ((?:an? [A-Z][\w’' ]+?(?:,\s*| and ))*an? [A-Z][\w’' ]+?),? and you have proficiency with (?:them|it)\b/i.exec(plain);
+      if (them) parts2.push(...them[1].split(/,\s*(?:and\s+)?|\s+and\s+/));
+      for (const m of plain.matchAll(/\b(?:proficiency|training) (?:with|in) (.+?)(?=,? and (?:you|your|add|training|proficiency|can)\b|,? (?:but|which|so)\b|;|\.$|$)/gi)) {
+        if (/\bor\b/i.test(m[1].replace(/\bthe [\w-]+ or [\w-]+ propert\w*/i, "")) || /^(?:this|that|them|it|one|two|three|any)\b/i.test(m[1])) continue;
+        parts2.push(...m[1].split(/,\s*(?:and\s+)?|\s+and\s+/));
+      }
+      for (const p0 of parts2) {
+        const p = p0.replace(/^(?:a set of|set of|the|all|an?|your)\s+/i, "").replace(/^set of\s+/i, "").replace(/^(?:the|all|an?)\s+/i, "").trim();
+        if (!p) continue;
+        let m;
+        if (m = /^(light|medium|heavy) armou?r$/i.exec(p)) out.armor.push(`${cap1(m[1].toLowerCase())} armor`);
+        else if (/^shields?$/i.test(p)) out.armor.push("Shields");
+        else if (/\bweapons?\b/i.test(p)) out.weapons.push(cap1(p.replace(/\bweapon\b/i, "weapons")));
+        else if (weaponSet.has(fold(p)) || weaponSet.has(fold(p.replace(/s$/, "")))) out.weapons.push(weaponSet.get(fold(p)) || weaponSet.get(fold(p.replace(/s$/, ""))));
+        else if (/\b(kit|tools|supplies|utensils|set)\b/i.test(p)) out.tools.push(cap2(p));
+        else if (m = /^(.+?) skills?$/i.exec(p)) for (const k of m[1].split(/,\s*(?:and\s+)?|\s+and\s+/)) {
+          const sk = Object.keys(SKILLS).find((x) => fold(x) === fold(k.trim()));
+          if (sk) out.skills.push(sk);
+        }
+        else {
+          const sk = Object.keys(SKILLS).find((x) => fold(x) === fold(p));
+          if (sk) out.skills.push(sk);
+        }
+      }
+    }
+    return out;
+  }
+  function featureGrants(features, opts = {}) {
+    const list = [];
+    for (const f of features || []) {
+      if (/options?$/i.test(f.name || "")) continue;
+      const g = grantsFromText(f.text, { ...opts, level: f.level ?? opts.level ?? 20 });
+      for (const kind of ["armor", "weapons", "tools", "skills"]) for (const name of g[kind]) list.push({ kind, name, from: f.from || f.name });
+    }
+    const by = (k) => [...new Map(list.filter((x) => x.kind === k).map((x) => [fold(x.name), x.name])).values()];
+    return { list, armor: by("armor"), weapons: by("weapons"), tools: by("tools"), skills: by("skills") };
+  }
+  function withGrants(profs, g) {
+    const p = profs || {};
+    const add = (have, more) => {
+      const s = new Set((have || []).map(fold));
+      return [...have || [], ...more.filter((x) => !s.has(fold(x)))];
+    };
+    const skills = { ...p.skills || {} };
+    for (const s of g.skills) if (!(+skills[s] > 0)) skills[s] = 1;
+    return { ...p, armor: add(p.armor, g.armor), weapons: add(p.weapons, g.weapons), tools: add(p.tools, g.tools), skills };
+  }
+
   // lib/engine.js
   var netAd = (list) => {
     const a = list.some(([x]) => x === "adv"), d = list.some(([x]) => x === "dis");
@@ -7975,6 +8057,12 @@ ${cleanName(f.name)}: ${p.text}`;
     const species = c.species ? need("species", c.species) : null;
     const background = c.background ? need("background", c.background) : null;
     const feats = (c.feats || []).map((f) => ({ name: f.name, entry: need("feat", f.name) }));
+    const subTexts = classes.filter((k) => k.subEntry?.text).map((k) => {
+      const inItems = new Set((k.subEntry.sections || []).flatMap((s) => (s.items || []).map((i) => i.text || "")).join("\n").split(/(?<=[.!?])\s+|\n/).map((x) => x.trim()));
+      return { name: k.subclass, from: k.subclass, level: k.level, text: String(k.subEntry.text).split(/(?<=[.!?])\s+|\n/).filter((x) => !inItems.has(x.trim())).join("\n") };
+    });
+    const grants = featureGrants([...features, ...subTexts], { weaponNames: [...equipmentTables(lib)?.weapons?.values() || []].map((w) => w.name) });
+    const profs = withGrants(c.proficiencies, grants);
     const hasFeature = (re) => features.some((f) => re.test(f.name));
     const hasFeat = (re) => feats.some((f) => re.test(f.name));
     const speciesText = species ? JSON.stringify(species.sections || []) + " " + (species.text || "") : "";
@@ -7987,7 +8075,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const jack = hasFeature(/^jack of all trades$/i);
     const skills = {};
     for (const [name, ab3] of Object.entries(SKILLS)) {
-      const p = +(c.proficiencies?.skills || {})[name] || 0;
+      const p = +(profs.skills || {})[name] || 0;
       const profPart = p ? pb * p : jack ? Math.floor(pb / 2) : 0;
       skills[name] = { ab: ab3, prof: p, half: !p && jack, bonus: mods[ab3] + profPart + (+(adj.skills || {})[name] || 0) + sum(gear.checkBonus.map((b) => b.value)) + d202 };
     }
@@ -8082,7 +8170,7 @@ ${cleanName(f.name)}: ${p.text}`;
       resolved: gear.resolved,
       featureTexts: features,
       featNames,
-      proficiencies: c.proficiencies || {},
+      proficiencies: profs,
       masteries: (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || "")).map((f) => f.name),
       martialArtsDie: Object.values(columns).map((cols) => Object.entries(cols).find(([h]) => /martial arts/i.test(h))?.[1]).find(Boolean) || null
     };
@@ -8129,6 +8217,8 @@ ${cleanName(f.name)}: ${p.text}`;
       return { ...t, reset: ra || t.reset, max, used, left: max - used, active };
     });
     return {
+      proficiencies: profs,
+      featureGrants: grants.list,
       totalLevel,
       pb,
       classes: classes.map(({ entry, subEntry, ...rest }) => rest),
@@ -9025,15 +9115,15 @@ ${cleanName(f.name)}: ${p.text}`;
   var splitList = (t) => String(t || "").split(/,\s*(?:and\s+|or\s+)?|\s+and\s+/).map((x) => x.trim()).filter(Boolean);
   function armorList(t) {
     if (!t || /^none$/i.test(t.trim())) return [];
-    return splitList(String(t).replace(/\barmor\b/gi, "")).map((x) => /shield/i.test(x) ? "Shields" : `${cap1(x)} armor`);
+    return splitList(String(t).replace(/\barmor\b/gi, "")).map((x) => /shield/i.test(x) ? "Shields" : `${cap12(x)} armor`);
   }
   function weaponList(t) {
     if (!t || /^none$/i.test(t.trim())) return [];
     const m = /^(\w+) and (\w+) weapons$/i.exec(t.trim());
-    if (m) return [`${cap1(m[1])} weapons`, `${cap1(m[2])} weapons`];
+    if (m) return [`${cap12(m[1])} weapons`, `${cap12(m[2])} weapons`];
     return String(t).split(/\s+and\s+(?=[A-Z][a-z]+ weapons)/).map((x) => x.trim()).filter(Boolean);
   }
-  var cap1 = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  var cap12 = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   function classTraits(entry, multiclass) {
     const f = entry?.fields || {}, cls = entry?.name || "";
     const out = { armor: [], weapons: [], tools: [], pending: [] };
@@ -9443,7 +9533,7 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     return out;
   }
-  var cap2 = (x) => String(x).charAt(0).toUpperCase() + String(x).slice(1).toLowerCase();
+  var cap3 = (x) => String(x).charAt(0).toUpperCase() + String(x).slice(1).toLowerCase();
   function levelUp(c, lib, cls, hp = { method: "avg" }) {
     const before = derive(c, lib);
     const res = addLevel(c, lib, cls, hp);
@@ -9757,8 +9847,8 @@ ${cleanName(f.name)}: ${p.text}`;
   function applyFeatGrants(next, p, lv, e, increases) {
     const t = [e.text || "", ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text || ""}`))].join("\n");
     const tools = [...t.matchAll(/(?:gain|have) proficiency with (?:the )?([A-Z][\w’' ]*?(?:Tools|Kit|Utensils|Supplies|Set|Instrument))\b/g)].map((m) => m[1].trim());
-    const weapons = [...t.matchAll(/(?:gain|have) proficiency with (Simple|Martial) weapons/gi)].map((m) => `${cap2(m[1])} weapons`);
-    const armor = [...t.matchAll(/(?:gain|have) training with (Light|Medium|Heavy) armor/gi)].map((m) => `${cap2(m[1])} armor`).concat(/(?:gain|have) training with Shields/i.test(t) ? ["Shields"] : []);
+    const weapons = [...t.matchAll(/(?:gain|have) proficiency with (Simple|Martial) weapons/gi)].map((m) => `${cap3(m[1])} weapons`);
+    const armor = [...t.matchAll(/(?:gain|have) training with (Light|Medium|Heavy) armor/gi)].map((m) => `${cap3(m[1])} armor`).concat(/(?:gain|have) training with Shields/i.test(t) ? ["Shields"] : []);
     const got = addProficiencies(next, { tools, weapons, armor });
     record(next, p, lv, "tools", got.tools);
     if (got.weapons.length || got.armor.length) {
@@ -9843,7 +9933,7 @@ ${cleanName(f.name)}: ${p.text}`;
       const t = String(o.text || "");
       const tr = { weapons: [], armor: [] };
       for (const m of t.matchAll(/proficiency with ([A-Z][a-z]+) weapons/g)) tr.weapons.push(`${m[1]} weapons`);
-      for (const m of t.matchAll(/training with (Light|Medium|Heavy) armor/gi)) tr.armor.push(`${cap2(m[1])} armor`);
+      for (const m of t.matchAll(/training with (Light|Medium|Heavy) armor/gi)) tr.armor.push(`${cap3(m[1])} armor`);
       if (tr.weapons.length || tr.armor.length) {
         const got = addProficiencies(next, tr);
         if (lv) {
@@ -10918,19 +11008,19 @@ ${cleanName(f.name)}: ${p.text}`;
     if (!(c.levels || []).some((l) => /^druid$/i.test(l.cls))) return null;
     const druid = lib.find("class", "Druid");
     const ws = (druid?.sections || []).flatMap((s) => s.items || []).find((it) => /^wild shape$/i.test(it.name));
-    let cap5 = 0;
+    let cap6 = 0;
     for (const line of String(ws?.text || "").split("\n")) {
       const m = /^(\d+)\t\d+\t([\d/]+)\t/.exec(line);
-      if (m) cap5 = Math.max(cap5, m[2].includes("/") ? +m[2].split("/")[0] / +m[2].split("/")[1] : +m[2]);
+      if (m) cap6 = Math.max(cap6, m[2].includes("/") ? +m[2].split("/")[0] / +m[2].split("/")[1] : +m[2]);
     }
     const chosen = c.subclasses?.Druid || Object.entries(c.subclasses || {}).find(([k]) => /^druid$/i.test(k))?.[1];
     const subs = chosen ? [lib.find("subclass", chosen)].filter(Boolean) : subclassEntries.filter((e) => /^druid$/i.test(e.fields?.Class || ""));
     for (const s of subs) {
       const t = (s.sections || []).flatMap((x) => x.items || []).map((x) => x.text).join("\n") + (s.text || "");
       const m = /maximum Challenge Rating for the form equals your Druid level divided by (\d)/i.exec(t);
-      if (m) cap5 = Math.max(cap5, Math.floor(20 / +m[1]));
+      if (m) cap6 = Math.max(cap6, Math.floor(20 / +m[1]));
     }
-    return cap5 || null;
+    return cap6 || null;
   }
   function namedMonsters(text, byName) {
     const out = /* @__PURE__ */ new Set();
@@ -10957,13 +11047,13 @@ ${cleanName(f.name)}: ${p.text}`;
     const monsters = lib.all("monster");
     const byName = new Map(monsters.map((m) => [fold(m.name), m]));
     const subclassEntries = [...picked.values()].map((x) => x.e).filter((e) => e.type === "subclass");
-    const cap5 = wildShapeCap(c, lib, subclassEntries);
+    const cap6 = wildShapeCap(c, lib, subclassEntries);
     let wildCount = 0;
-    if (cap5 != null) {
+    if (cap6 != null) {
       for (const m of monsters) {
         if (opts.formsFrom === "mm" && !/^monster manual$/i.test(m.source || "")) continue;
         const b = blockFromEntry(m);
-        if (!b || !isBeast(b) || (crValue(b) ?? 99) > cap5) continue;
+        if (!b || !isBeast(b) || (crValue(b) ?? 99) > cap6) continue;
         if (!picked.has(m.id)) {
           add(m, "wild shape");
           wildCount++;
@@ -10998,7 +11088,7 @@ ${cleanName(f.name)}: ${p.text}`;
       library: { entries }
     };
     const bytes = JSON.stringify(file).length;
-    return { file, summary: { byType, wildShape: cap5 == null ? null : { cap: cap5, count: [...picked.values()].filter((x) => x.why === "wild shape").length }, autoMonsters: [...auto], extraMonsters: extra, bytes } };
+    return { file, summary: { byType, wildShape: cap6 == null ? null : { cap: cap6, count: [...picked.values()].filter((x) => x.why === "wild shape").length }, autoMonsters: [...auto], extraMonsters: extra, bytes } };
   }
   function playerCopy(c) {
     const copy = JSON.parse(JSON.stringify(c));
@@ -12413,11 +12503,11 @@ ${cleanName(f.name)}: ${p.text}`;
   // lib/defences.js
   var ABN2 = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
   var ACTIVATED = /\b(Cost: \d+|Bonus Action|Magic action|as an action|take the \w+ action|as a Reaction|you can expend|expend (?:a|one|\d+)|spend (?:a|one|\d+) \w+ Points?|While active|while (?:it|this|the \w+) is active|for 1 minute|for 10 minutes|until the (?:start|end) of)\b/i;
-  var CONDITIONAL = /^(While|When|If|Until|As long as|Whenever|Once|For the duration|During)\b/i;
+  var CONDITIONAL2 = /^(While|When|If|Until|As long as|Whenever|Once|For the duration|During)\b/i;
   var OTHERS = /\b(a creature|another creature|allies|an ally|each creature|the target|that creature|one creature|willing creature|creatures of your choice)\b/i;
   var sentences2 = (t) => String(t || "").split("\n").filter((l) => !l.includes("	")).join(" ").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/).map((s) => s.trim()).filter(Boolean);
   var typesIn = (s) => DAMAGE_TYPES.filter((d) => new RegExp(`\\b${d}\\b`, "i").test(s));
-  var cap3 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  var cap4 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   var aboutYou = (s, at) => {
     const pre = s.slice(0, at);
     if (/\bignor\w*\s+(?:(?:a|the|any) )?(?:target|creature)?(?:s|’s|'s|s’|s')?\s*$/i.test(pre)) return false;
@@ -12454,9 +12544,9 @@ ${cleanName(f.name)}: ${p.text}`;
     for (const x of t.matchAll(/Immunity to ([^.]*?) damage((?:,?\s*(?:and|or)\s+[A-Z][a-z]+ damage)*)/gi)) if (aboutYou(t, x.index)) typesIn(x[1] + (x[2] || "")).forEach((d) => push("immune", d));
     for (const x of t.matchAll(/(?:Immunity to|immune to) (?:the )?([A-Z][a-z]+)(?: and ([A-Z][a-z]+))?(?: conditions?)?/g)) {
       if (!aboutYou(t, x.index)) continue;
-      for (const w of [x[1], x[2]]) if (w && CONDITIONS.includes(cap3(w.toLowerCase()))) push("immune", `${cap3(w.toLowerCase())} (condition)`);
+      for (const w of [x[1], x[2]]) if (w && CONDITIONS.includes(cap4(w.toLowerCase()))) push("immune", `${cap4(w.toLowerCase())} (condition)`);
     }
-    for (const x of t.matchAll(/(?:you )?can(?:'|’)t be (charmed|frightened|poisoned|paralyzed|petrified|stunned|blinded|deafened)/gi)) if (aboutYou(t, x.index) || /^you/i.test(x[0])) push("immune", `${cap3(x[1].toLowerCase())} (condition)`);
+    for (const x of t.matchAll(/(?:you )?can(?:'|’)t be (charmed|frightened|poisoned|paralyzed|petrified|stunned|blinded|deafened)/gi)) if (aboutYou(t, x.index) || /^you/i.test(x[0])) push("immune", `${cap4(x[1].toLowerCase())} (condition)`);
     if (/magic can(?:'|’)t put you to sleep/i.test(t)) push("immune", "Magical sleep");
     if (/\bimmun\w* to disease\b/i.test(t)) push("immune", "Disease");
     for (const x of t.matchAll(/\b(Advantage|Disadvantage) on ([^.]*?saving throws?[^.]*)/g)) {
@@ -12465,7 +12555,7 @@ ${cleanName(f.name)}: ${p.text}`;
       const abs = Object.keys(ABN2).filter((a) => new RegExp(`\\b${a}\\b`, "i").test(rest.split(/\bsaves\b/)[0]));
       out.push({ kind: "saves", what: `${x[1] === "Advantage" ? "Advantage" : "Disadvantage"} on ${rest}`, x: x[1] === "Advantage" ? "adv" : "dis", abs: abs.map((a) => ABN2[a]) });
     }
-    if ((m = /bonus to (?:all )?(?:your )?saving throws equal to your (\w+) modifier/i.exec(t)) && aboutYou(t, m.index)) out.push({ kind: "saves", what: `Bonus to saves equal to your ${cap3(m[1])} modifier`, x: "bonus" });
+    if ((m = /bonus to (?:all )?(?:your )?saving throws equal to your (\w+) modifier/i.exec(t)) && aboutYou(t, m.index)) out.push({ kind: "saves", what: `Bonus to saves equal to your ${cap4(m[1])} modifier`, x: "bonus" });
     return out;
   }
   function defences(c, lib, d = null) {
@@ -12502,7 +12592,7 @@ ${cleanName(f.name)}: ${p.text}`;
             } else g = { ...g, what: `${g.what.ref} damage type (choose your ${g.what.ref})` };
           }
           const cond = condOf(s);
-          const when = cond || (act || CONDITIONAL.test(s) ? "when used" : "");
+          const when = cond || (act || CONDITIONAL2.test(s) ? "when used" : "");
           add(g.kind, g.what, why, { note: s, when, x: g.x });
         }
       }
@@ -13620,7 +13710,8 @@ ${cleanName(f.name)}: ${p.text}`;
     if (character && character !== state.char) {
       if (snapshot) await Store.snapshot(state.char, snapshot);
       if (state.char && character.id === state.char.id && !state.undoing) {
-        state.undo = [...(state.undo || []).filter((u) => u.id === character.id).slice(-29), state.char];
+        undoMeta.set(state.char, { at: Date.now(), label: snapshot ? String(snapshot).replace(/^Before /, "") : changeSummary2(state.char, character) });
+        state.undo = [...(state.undo || []).filter((u) => u.id === character.id).slice(-49), state.char];
         if (Date.now() - lastUserAt < 5e3) showUndo();
       }
       state.char = character;
@@ -13764,6 +13855,88 @@ ${cleanName(f.name)}: ${p.text}`;
       b.hidden = true;
     }, 5e3);
   }
+  var undoMeta = /* @__PURE__ */ new WeakMap();
+  function changeSummary2(a, b) {
+    const out = [], pa = a.play || {}, pb = b.play || {};
+    const names = (l, f = (x) => x.name) => (l || []).map(f).filter(Boolean);
+    const diff = (x, y) => ({ add: y.filter((n2) => !x.includes(n2)), del: x.filter((n2) => !y.includes(n2)) });
+    const list = (l) => l.length > 3 ? `${l.slice(0, 3).join(", ")} and ${l.length - 3} more` : l.join(", ");
+    const lv = (b.levels || []).length - (a.levels || []).length;
+    if (lv > 0) out.push(`Levelled up to ${(b.levels || []).length}`);
+    else if (lv < 0) out.push(`Levelled down to ${(b.levels || []).length}`);
+    if (pa.hp !== pb.hp) out.push(`HP ${pa.hp ?? "?"} \u2192 ${pb.hp ?? "?"}`);
+    if ((pa.temp || 0) !== (pb.temp || 0)) out.push(`Temp HP ${pa.temp || 0} \u2192 ${pb.temp || 0}`);
+    const J = (x) => JSON.stringify(x || null);
+    if (J(pa.slotsUsed) !== J(pb.slotsUsed) || J(pa.pactUsed) !== J(pb.pactUsed)) out.push("Spell slots");
+    if (J(pa.trackerUsed) !== J(pb.trackerUsed)) {
+      const ks = [.../* @__PURE__ */ new Set([...Object.keys(pa.trackerUsed || {}), ...Object.keys(pb.trackerUsed || {})])].filter((k) => J((pa.trackerUsed || {})[k]) !== J((pb.trackerUsed || {})[k]));
+      const tn = ks.map((k) => (b.trackers || a.trackers || []).find((t) => t.id === k)?.name || k);
+      out.push(`Uses: ${list(tn)}`);
+    }
+    if (J(pa.hitDiceUsed) !== J(pb.hitDiceUsed)) out.push("Hit Dice");
+    if (J(pa.deathSaves) !== J(pb.deathSaves)) out.push("Death Saves");
+    if (J(pa.conditions) !== J(pb.conditions)) {
+      const d = diff(pa.conditions || [], pb.conditions || []);
+      out.push([d.add.length ? `Condition on: ${list(d.add.map(String))}` : "", d.del.length ? `Condition off: ${list(d.del.map(String))}` : ""].filter(Boolean).join("; ") || "Conditions");
+    }
+    if ((pa.exhaustion || 0) !== (pb.exhaustion || 0)) out.push(`Exhaustion ${pa.exhaustion || 0} \u2192 ${pb.exhaustion || 0}`);
+    if (J(pa.concentration) !== J(pb.concentration)) out.push(pb.concentration ? `Concentrating on ${pb.concentration.spell || pb.concentration.name || pb.concentration}` : "Concentration ended");
+    if (!!pa.inspiration !== !!pb.inspiration) out.push(pb.inspiration ? "Heroic Inspiration gained" : "Heroic Inspiration used");
+    if (J(pa.activeModes) !== J(pb.activeModes)) out.push("Modes");
+    for (const [k, label, f] of [["inventory", "item", (x) => x.name], ["feats", "feat", (x) => x.name], ["spells", "spell", (x) => x.name || x]]) {
+      const d = diff(names(a[k], f), names(b[k], f));
+      if (d.add.length) out.push(`Added ${label}${d.add.length > 1 ? "s" : ""}: ${list(d.add)}`);
+      if (d.del.length) out.push(`Removed ${label}${d.del.length > 1 ? "s" : ""}: ${list(d.del)}`);
+      if (!d.add.length && !d.del.length && J(a[k]) !== J(b[k])) out.push(k === "inventory" ? "Items changed" : k === "feats" ? "Feats changed" : "Spells changed");
+    }
+    if (a.species !== b.species) out.push(`Species: ${b.species || "none"}`);
+    if (a.background !== b.background) out.push(`Background: ${b.background || "none"}`);
+    if (J(a.subclasses) !== J(b.subclasses)) out.push("Subclass");
+    if (J(a.abilities) !== J(b.abilities)) out.push("Ability scores");
+    if (J(a.proficiencies) !== J(b.proficiencies)) out.push("Proficiencies");
+    if (J(a.currency) !== J(b.currency)) out.push("Money");
+    if (J(a.custom) !== J(b.custom)) out.push("Choices and custom features");
+    if (J(a.trackers) !== J(b.trackers)) out.push("Trackers");
+    if (J(a.pending) !== J(b.pending) && !out.length) out.push("Choices to make");
+    if (lv === 0 && J(a.levels) !== J(b.levels) && !out.length) out.push("Level choices");
+    if (!out.length) {
+      const ks = Object.keys({ ...a, ...b }).filter((k) => !/^(savedAt|stamps)$/.test(k) && J(a[k]) !== J(b[k]));
+      out.push(ks.length ? `Changed: ${ks.join(", ")}` : "Small change");
+    }
+    return out.join(" \xB7 ");
+  }
+  async function undoListDialog() {
+    const mine = (state.undo || []).filter((u) => u.id === state.char?.id);
+    if (!mine.length) {
+      toast("Nothing to undo since the sheet was opened. Older copies are in Menu \u2192 History.", "warn");
+      return;
+    }
+    const when = (t) => {
+      if (!t) return "";
+      const s = Math.round((Date.now() - t) / 1e3);
+      return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    };
+    const rows = mine.map((u, i) => ({ u, i, m: undoMeta.get(u) || {} })).reverse();
+    const html = `<p class="small muted">Your changes since the sheet was opened, newest first. Tap one to go back to just before it: that change and every one above it are undone together. Older copies are in Menu \u2192 History.</p>
+    <div class="ul-list">${rows.map(({ i, m }, n2) => `<button class="ul-row" data-ul="${i}"><span class="ul-n">${n2 + 1}</span><span class="ul-t"><b>${esc(m.label || "A change")}</b><span class="small muted">${esc(when(m.at))}</span></span><span class="ul-go">\u21B6 ${n2 === 0 ? "Undo this" : `Undo ${n2 + 1}`}</span></button>`).join("")}</div>`;
+    const pick = await ask("Undo", html, [{ label: "Close", value: null }], { onBody: (ev, finish) => {
+      const b = ev.target.closest("[data-ul]");
+      if (b) finish(+b.dataset.ul);
+    } });
+    if (pick == null || !Number.isInteger(pick)) return;
+    const target = mine[pick];
+    if (!target || target.id !== state.char?.id) return;
+    const steps = mine.length - pick;
+    state.undo = (state.undo || []).filter((u) => u.id !== state.char.id || mine.indexOf(u) < pick);
+    state.undoing = true;
+    try {
+      await apply({ character: { ...target, savedAt: state.char.savedAt }, events: [] });
+    } finally {
+      state.undoing = false;
+    }
+    addLog("use", steps > 1 ? `Undid the last ${steps} changes` : "Undid the last change");
+    toast(steps > 1 ? `Undone: ${steps} changes` : "Undone");
+  }
   async function undoLast() {
     const prev = (state.undo || []).pop();
     if (!prev || !state.char || prev.id !== state.char.id) {
@@ -13788,7 +13961,7 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   async function handleEvents(events) {
     for (const e of events) {
-      if (e.type === "blocked") toast(e.reason === "dead" ? "Dead: use Revive\u2026 on the death saves card first" : cap4(e.reason), "warn");
+      if (e.type === "blocked") toast(e.reason === "dead" ? "Dead: use Revive\u2026 on the death saves card first" : cap5(e.reason), "warn");
       else if (e.type === "cast") toast(`Cast ${e.spell}${e.level ? ` at level ${e.level}` : ""}${e.ritual ? " as a ritual" : ""}`);
       else if (e.type === "concentrationEnded") toast(`Concentration on ${e.spell} ended (${e.reason})`, "warn", 5e3);
       else if (e.type === "down") {
@@ -13808,7 +13981,7 @@ ${cleanName(f.name)}: ${p.text}`;
       else if (e.type === "rest") await restSummary(e);
     }
   }
-  var cap4 = (s) => String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1);
+  var cap5 = (s) => String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1);
   async function concentrationCheck(e) {
     const v = await ask(
       "Concentration save",
@@ -14400,7 +14573,7 @@ ${cleanName(f.name)}: ${p.text}`;
   var dtShort = (type) => {
     const k = String(type || "").toLowerCase().trim();
     const own = lsGet("dtAbbr", {})[k];
-    return own != null && own !== "" ? own : DT_SHORT[k] || cap12(String(type || ""));
+    return own != null && own !== "" ? own : DT_SHORT[k] || cap13(String(type || ""));
   };
   var DT_WORDS = new RegExp(`\\b(${Object.keys(DT_SHORT).join("|")})\\b`, "gi");
   var dtName = (type, note = "") => {
@@ -14412,7 +14585,7 @@ ${cleanName(f.name)}: ${p.text}`;
   var dtIco = (type) => {
     const t = String(type || "").toLowerCase().split(/[\s(]/)[0], svg = DMG_SVG[t];
     const k = !svg && t === "heal" ? DMG_ICONS.heal : null;
-    return svg || k ? `<span class="dt-i" title="${esc(cap12(String(type)))}">${svg || ico(k)}</span>` : "";
+    return svg || k ? `<span class="dt-i" title="${esc(cap13(String(type)))}">${svg || ico(k)}</span>` : "";
   };
   function effectsHtml(r) {
     const k = esc(r.key);
@@ -14420,11 +14593,11 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   function effectChip(r, hit) {
     const k = esc(r.key);
-    const parts2 = r.effects.map((e, i) => e.dice ? `<button class="ov-roll" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll">${esc(e.dice)} <span class="ov-dt">${dtIco(e.type)}${esc(e.type === "heal" ? "Healing" : cap12(e.type || ""))}${e.note ? " " + esc(e.note) : ""}</span></button>` : esc(e.text));
+    const parts2 = r.effects.map((e, i) => e.dice ? `<button class="ov-roll" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll">${esc(e.dice)} <span class="ov-dt">${dtIco(e.type)}${esc(e.type === "heal" ? "Healing" : cap13(e.type || ""))}${e.note ? " " + esc(e.note) : ""}</span></button>` : esc(e.text));
     if (hit?.save) parts2.push(`${esc(hit.save)} Save`);
     return parts2.join(", ");
   }
-  var cap12 = (t) => String(t).replace(/^./, (m) => m.toUpperCase());
+  var cap13 = (t) => String(t).replace(/^./, (m) => m.toUpperCase());
   var ordinal = (n2) => n2 + (n2 === 1 ? "st" : n2 === 2 ? "nd" : n2 === 3 ? "rd" : "th");
   var descCtx = () => ({ prof: D.pb, mods: Object.fromEntries(ABILITIES.map((ab3) => [ABILITY_NAMES[ab3], D.mods[ab3]])) });
   var ovChip = (k, v, cls = "") => v === "" || v == null ? "" : `<div class="ov-chip ${cls}"><span class="k">${k}</span><span class="v">${v}</span></div>`;
@@ -15455,10 +15628,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         }) };
       }
       const use = e.type === "item" ? `<div class="ov-userow ov-add">${CL() ? `<button type="button" class="ov-cast primary" data-act="sAdd" data-id="${esc(e.id)}">+ Add to my inventory</button>` : ""}<button type="button" class="ov-cast" data-act="partyAddLib" data-id="${esc(e.id)}">+ Add to party inventory</button></div>` : "";
-      return { label: cap12(e.type), title: e.name, html: ovHtml({
-        label: cap12(e.type),
+      return { label: cap13(e.type), title: e.name, html: ovHtml({
+        label: cap13(e.type),
         name: e.name,
-        tag: cap12(e.type),
+        tag: cap13(e.type),
         src: e.source || "",
         notesKey: "lib:" + e.id,
         use,
@@ -15500,7 +15673,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         metaSrc: ii?.src,
         use: useBtn(r.tracker),
         chips,
-        tag: { weapon: "Weapon", item: "Item", feature: "Feature", custom: "Custom" }[r.kind] || cap12(r.kind || ""),
+        tag: { weapon: "Weapon", item: "Item", feature: "Feature", custom: "Custom" }[r.kind] || cap13(r.kind || ""),
         src: r.from || "",
         notesKey: "act:" + r.key,
         desc: desc || '<p class="muted">No description in your database for this. Add your own in the notes above, or with \u270E Edit on the Items page.</p>',
@@ -15541,14 +15714,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const t = [e.text || "", ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text || ""}`))].join("\n");
     const out = /* @__PURE__ */ new Map();
     for (const m of t.matchAll(/\b(?:you have|range of your)\s+(Darkvision|Blindsight|Tremorsense|Truesight)\b[^.\n]{0,60}?(\d+)\s*(?:feet|ft)/gi)) {
-      const k = cap12(m[1].toLowerCase());
+      const k = cap13(m[1].toLowerCase());
       if (!out.has(k)) out.set(k, `${k} ${m[2]} ft.`);
     }
     for (const f of (c.custom?.features || []).filter((x) => x.origin === "species")) for (const m of String(f.text || "").matchAll(/range of your (Darkvision|Blindsight|Tremorsense|Truesight) increases to (\d+) feet/gi)) {
-      const k = cap12(m[1].toLowerCase());
+      const k = cap13(m[1].toLowerCase());
       out.set(k, `${k} ${m[2]} ft.`);
     }
     return [...out.values()];
+  }
+  function profsOf(c = CL()) {
+    try {
+      return (c === state.char && D ? D : derive(c, LB())).proficiencies || c.proficiencies || {};
+    } catch {
+      return c.proficiencies || {};
+    }
   }
   async function profEditDialog() {
     const c = CL(), pr = c.proficiencies || {};
@@ -15570,7 +15750,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const tools = toolGroups("").map(([g, l]) => [g, l]);
     const senseHave = new Map(sensesList(c).map((x) => {
       const m = /^(Darkvision|Blindsight|Tremorsense|Truesight)\b\D*(\d+)?/i.exec(x);
-      return m ? [cap12(m[1].toLowerCase()), m[2] || ""] : [x, null];
+      return m ? [cap13(m[1].toLowerCase()), m[2] || ""] : [x, null];
     }));
     const senseRows = ["Darkvision", "Blindsight", "Tremorsense", "Truesight"].map((k) => `<label class="row pf-sense"><input type="checkbox" data-sense="${k}" ${senseHave.has(k) ? "checked" : ""}> ${k} <input type="number" min="5" step="5" inputmode="numeric" data-sense-ft="${k}" value="${esc(senseHave.get(k) || "")}" placeholder="${k === "Darkvision" ? 60 : 10}" style="width:70px"> ft.</label>`).join("");
     const senseOther = [...senseHave].filter(([, v2]) => v2 === null).map(([k]) => k);
@@ -15586,13 +15766,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <div class="choice cols">${(masteryAllowance() ? opts : opts.filter((o) => mine.has(fold(o.name)))).map((o) => `<label class="row"><input type="checkbox" data-wm="${esc(o.name)}" ${mine.has(fold(o.name)) ? "checked" : ""}> ${esc(o.name)} <span class="small muted">${esc(o.mastery || o.cost || "")}</span></label>`).join("") || '<p class="muted">Your database has no weapons table with mastery properties.</p>'}</div>` : '<p class="small muted"><b>Weapon Mastery:</b> your class doesn\u2019t give it.</p>'}`,
       [{ label: "Cancel", value: null }, { label: "Save", value: "ok", kind: "primary" }],
       { onOpen: (body) => {
-        const cap5 = masteryAllowance();
+        const cap6 = masteryAllowance();
         const sync = () => {
           const on = body.querySelectorAll("[data-wm]:checked").length;
           const n2 = body.querySelector("#wmCount");
           if (n2) n2.textContent = on;
           body.querySelectorAll("[data-wm]").forEach((x) => {
-            x.disabled = !x.checked && (!cap5 || on >= cap5);
+            x.disabled = !x.checked && (!cap6 || on >= cap6);
           });
         };
         body.addEventListener("change", (e) => {
@@ -16960,7 +17140,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const t = equipmentTables(lib), out = [], seen = new Set(lib.all().filter((e) => e.type === "item").map((e) => fold(e.name)));
       for (const [kind, m] of [["weapon", t.weapons], ["armor", t.armor], ["gear", t.gear], ["tool", t.tools], ["pack", t.packs]]) for (const r of m.values()) if (!seen.has(fold(r.name))) {
         seen.add(fold(r.name));
-        out.push({ id: "eq:" + r.name, kind: "rules", sub: "item", src: `${cap12(kind)} \xB7 ${r.source || ""}`, name: r.name, prior: 3, text: [kind, r.category || "", r.damage || "", r.damageType || "", (r.properties || []).join(" "), r.text || ""].join(" ") });
+        out.push({ id: "eq:" + r.name, kind: "rules", sub: "item", src: `${cap13(kind)} \xB7 ${r.source || ""}`, name: r.name, prior: 3, text: [kind, r.category || "", r.damage || "", r.damageType || "", (r.properties || []).join(" "), r.text || ""].join(" ") });
       }
       return out;
     };
@@ -17019,7 +17199,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const k = asked.find((x) => d.concepts?.[x]);
         return k ? `<span class="sr-why">${esc(k)}: ${esc(d.concepts[k])}</span>` : "";
       };
-      const rowBtn = (d, i) => `<button class="sr-row${i === (state.scur || 0) ? " cur" : ""}" data-act="sGo" data-i="${i}"><span class="sr-k k-${d.kind}">${esc(d.kind === "rules" ? cap12(d.sub || "entry") : label[d.kind].replace(/s$/, ""))}</span><span class="sr-n">${esc(d.name)}${why(d)}</span><span class="sr-s small muted">${esc(d.kind === "rules" ? d.src : d.sub || "")}</span></button>`;
+      const rowBtn = (d, i) => `<button class="sr-row${i === (state.scur || 0) ? " cur" : ""}" data-act="sGo" data-i="${i}"><span class="sr-k k-${d.kind}">${esc(d.kind === "rules" ? cap13(d.sub || "entry") : label[d.kind].replace(/s$/, ""))}</span><span class="sr-n">${esc(d.name)}${why(d)}</span><span class="sr-s small muted">${esc(d.kind === "rules" ? d.src : d.sub || "")}</span></button>`;
       const row = (d, i) => d.kind === "rules" && d.sub === "item" && CL() ? `<div class="sr-wrap">${rowBtn(d, i)}<button class="sm sr-add" data-act="sAdd" data-id="${esc(d.id)}" title="Add to your inventory">+ Add</button></div>` : rowBtn(d, i);
       const dym = !state.sres.length ? mine.suggest(q) || rules?.suggest(q) : null;
       body = (a.length ? `<div class="sr-h">On your sheet \xB7 ${a.length}</div>${a.map((d, i) => row(d, i)).join("")}` : "") + (b.length ? `<div class="sr-h">In your database \xB7 ${b.length}${b.length >= 30 && kind === "all" ? " (first 30: choose Database for more)" : ""}</div>${b.map((d, i) => row(d, a.length + i)).join("")}` : "") || `<p class="muted sr-none">Nothing matches.${dym ? ` Did you mean <button class="link" data-act="sDym" data-q="${esc(dym)}">${esc(dym)}</button>?` : ""}</p>`;
@@ -18401,7 +18581,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return locked ? `<span class="dot ${cls}" title="${esc(n2)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n2)}" aria-label="${esc(n2)}: ${what}. Change"></button>`;
     };
     const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">\u25CB none \xB7 \u25CF prof \xB7 \u2299 exp. A / D: has Advantage / Disadvantage. ${locked ? "Locked: unlock at the top of the \u22EF menu to change these." : "Tap a circle or A / D to change it."}</p>` : ""}<div class="list">${Object.entries(D.skills).map(([n2, s]) => `<div class="li" title="${esc(skillWhy(c, n2, s).text)}">${dot(n2, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n2)}"><b class="ab">${s.ab}</b> ${esc(n2)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(", "))}</span>` : ""}</span>${ad("skill:" + n2)}<span class="b num${bcls("skill:" + n2)}">${sign(s.bonus)}</span></div>`).join("")}</div></div>`;
-    const pv = D.passives, pr = c.proficiencies || {};
+    const pv = D.passives, pr = D.proficiencies || c.proficiencies || {};
     const casting = D.casting.map((x) => `<dt>${esc(x.type === "other" ? `${x.cls} spells` : x.cls)}</dt><dd>spell DC ${x.dc} \xB7 attack ${sign(x.attack)} \xB7 ${x.ability || "?"}</dd>`).join("");
     const masteries = D.masteries || (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || "")).map((f) => f.name);
     const other = `<div class="card"><h3><span class="grow">Senses and proficiencies</span>${locked ? "" : '<button data-act="profEdit">\u270E Edit</button>'}</h3>
@@ -18618,9 +18798,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       parts2.push({
         key: "land",
         need: !land,
-        tag: land ? `${cap12(land)} land` : "Choose land",
-        title: `\u{1F33F} Land <span class="muted small">\xB7 ${land ? esc(cap12(land)) : "not chosen"} \xB7 changes on a Long Rest</span>`,
-        body: `<div class="seg">${LAND_TYPES.map((t) => `<button type="button" data-act="land" data-land="${t}" aria-pressed="${land === t}">${cap12(t)}</button>`).join("")}</div>`
+        tag: land ? `${cap13(land)} land` : "Choose land",
+        title: `\u{1F33F} Land <span class="muted small">\xB7 ${land ? esc(cap13(land)) : "not chosen"} \xB7 changes on a Long Rest</span>`,
+        body: `<div class="seg">${LAND_TYPES.map((t) => `<button type="button" data-act="land" data-land="${t}" aria-pressed="${land === t}">${cap13(t)}</button>`).join("")}</div>`
       });
     }
     const list = characterSpells(c, lib), pend = (c.pending || []).filter((p) => p.kind === "spellpick" || p.kind === "castability" && (c.feats || []).some((f) => f.name === p.feature));
@@ -18880,7 +19060,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const what = got.length ? esc(got.join(", ")) : `<span class="muted">${x.loose.length ? "not recorded (imported character)" : "none chosen"}</span>`;
       return `<div class="ct-pick"><span><b>${label}</b> <span class="small muted">(choose ${x.count})</span><br>${what}</span><button class="sm" data-act="coreChange" data-k="${k}">${lock}${got.length ? "Change" : "Choose"}</button></div>`;
     };
-    const toolLabel = ct?.tools ? /instrument/i.test(ct.tools.what || "") ? "Musical Instruments" : cap12(ct.tools.what || "Tools") : "";
+    const toolLabel = ct?.tools ? /instrument/i.test(ct.tools.what || "") ? "Musical Instruments" : cap13(ct.tools.what || "Tools") : "";
     const chips = ct ? [...ct.skills ? ct.skills.picked.length ? ct.skills.picked : ct.skills.prefill : [], ...ct.tools ? ct.tools.picked.length ? ct.tools.picked : ct.tools.prefill : []] : [];
     return { name: `Core ${ce.name} Traits`, level: 1, text, chips, extraHtml: ct && (ct.skills || ct.tools) ? `<div class="ct-picks">${line("skills", "Skills", ct.skills)}${line("tools", toolLabel, ct.tools)}</div>` : "" };
   }
@@ -18969,7 +19149,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     for (const p of res.pending) if (await resolvePending(p.id) === "stop") break;
     const lostN = res.lostExpertise.length - res.pending.length;
     if (lostN > 0) {
-      const can = Object.entries(CL().proficiencies?.skills || {}).filter(([, v]) => v === 1).map(([k]) => k).sort();
+      const can = Object.entries(profsOf().skills || {}).filter(([, v]) => v === 1).map(([k]) => k).sort();
       const v2 = await ask(
         "Expertise: choose again",
         `<p>${esc(res.lostExpertise.join(", "))} had Expertise and is no longer one of your skills. Pick ${lostN} skill${lostN > 1 ? "s" : ""} you\u2019re proficient in to have Expertise instead.</p><div class="choice cols">${can.map((n2) => `<label class="row"><input type="checkbox" data-ex="${esc(n2)}"> ${esc(n2)}</label>`).join("")}</div>`,
@@ -18996,8 +19176,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const html = [
       bad,
       bp.abilities ? line("Ability increases", `+2 and +1, or +1 to each: ${bp.abilities.allowed.join(", ")}`, incs, bp.abilities.valid ? "bgInc" : "creationCheck") : "",
-      ...bp.picks.map((x) => line(x.feature === "Tool Proficiencies" ? "Tool" : x.label, x.kind === "spells" ? x.text : `choose ${x.count}${x.what ? " " + x.what : x.tools ? " skills or tools" : " skills"}`, x.current.join(", "), "bgPick", x.feature))
-    ].join("");
+      ...bp.picks.map((x) => line(x.feature === "Tool Proficiencies" ? `${c.background}\u2019s own tool` : x.feature === "Skill Proficiencies" ? x.label : `${x.label} (Origin feat)`, x.kind === "spells" ? x.text : `choose ${x.count}${x.what ? " " + x.what : x.tools ? " skills or tools" : " skills"}`, x.current.join(", "), "bgPick", x.feature))
+    ].join("") + (() => {
+      const own = bp.picks.find((x) => x.feature === "Tool Proficiencies" && x.what), feat = own && bp.picks.find((x) => x !== own && x.kind !== "spells" && x.what && fold(x.what).replace(/s$/, "") === fold(own.what).replace(/s$/, ""));
+      return feat ? `<p class="small muted">${esc(`${own.count + feat.count} ${feat.what.replace(/s?$/, "s")} in all: ${own.count} from ${c.background} itself and ${feat.count} from ${feat.label}. Your database lists both, as the 2024 rules do.`)}</p>` : "";
+    })();
     const chips = [incs, ...bp.picks.flatMap((x) => x.current)].filter(Boolean);
     return { name: `Your ${bp.name} choices`, level: null, text: "What you picked when you took this background. Each can be changed on its own; the background, its skills, equipment and gold stay.", chips, extraHtml: `<div class="ct-picks">${html}</div>` };
   }
@@ -19066,7 +19249,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const old = x.current;
     const what = x.kind === "skills" ? x.tools ? "skills or tools" : "skills" : x.what || "tools";
     const picks = await pickBoxesDialog({
-      title: `${feature === "Tool Proficiencies" ? bp.name : feature}: ${x.kind === "tools" && /instrument/i.test(what) ? x.count === 1 ? "Musical Instrument" : "Musical Instruments" : cap12(what)}`,
+      title: `${feature === "Tool Proficiencies" ? bp.name : feature}: ${x.kind === "tools" && /instrument/i.test(what) ? x.count === 1 ? "Musical Instrument" : "Musical Instruments" : cap13(what)}`,
       intro: `Pick ${x.count} ${esc(what)}.`,
       count: x.count,
       groups,
@@ -19172,7 +19355,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return {
         name: f.name + (e || f.text ? "" : " (not in database)"),
         level: f.levelIndex != null ? f.levelIndex + 1 : null,
-        src: [cat, hand ? "By hand" : f.origin ? cap12(f.origin) : f.from || ""].filter(Boolean).join(" \xB7 ") || "Feat",
+        src: [cat, hand ? "By hand" : f.origin ? cap13(f.origin) : f.from || ""].filter(Boolean).join(" \xB7 ") || "Feat",
         remove: !c.locked ? f.name : "",
         text: e ? [e.text, ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join("\n") : f.text ? `${f.name}. ${f.text}` : ""
       };
@@ -20886,7 +21069,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const next = JSON.parse(JSON.stringify(CL()));
     next.play = { ...next.play || {}, landType: t };
     await apply({ character: next, events: [] });
-    toast(`Circle Spells: ${cap12(t)} land`);
+    toast(`Circle Spells: ${cap13(t)} land`);
   }
   function heldRestHtml() {
     const h = CL().play?.held;
@@ -20901,7 +21084,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   async function longRestDialog() {
     const conc = CL().play?.concentration;
-    const land = needsLand(CL(), LB()) ? `<label>Circle of the Land: land for today's Circle Spells <select id="lrLand">${LAND_TYPES.map((t) => `<option value="${t}" ${CL().play?.landType === t ? "selected" : ""}>${cap12(t)}</option>`).join("")}</select></label>` : "";
+    const land = needsLand(CL(), LB()) ? `<label>Circle of the Land: land for today's Circle Spells <select id="lrLand">${LAND_TYPES.map((t) => `<option value="${t}" ${CL().play?.landType === t ? "selected" : ""}>${cap13(t)}</option>`).join("")}</select></label>` : "";
     const v = await ask(
       "Long Rest",
       `<p class="small muted">${ico("fa:moon")} A Long Rest restores everything: HP, every spell slot, every hit die, and anything that comes back on a Short <i>or</i> Long Rest; it also removes one level of Exhaustion.</p>${lrPreview()}${conc ? `<label class="row"><input type="checkbox" id="lrConc" checked> Stop concentrating on ${esc(conc.spell)}</label>` : ""}${land}${heldRestHtml()}${restRemHtml("long")}${restNotesField("long")}`,
@@ -21219,7 +21402,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const it = (m, icon, label, sub2 = "", o = {}) => ({ m, icon, label, sub: sub2, ...o });
     const S = [
       { k: "char", icon: "fa:user", name: "Character", items: [
-        it("undo", "fa:rotate-left", `Undo${(state.undo || []).filter((u) => u.id === C?.id).length > 1 ? ` (${(state.undo || []).filter((u) => u.id === C?.id).length})` : ""}`, (state.undo || []).some((u) => u.id === C?.id) ? "Take back the last change" : "Nothing to undo since the sheet opened: History has earlier versions", { dis: !(state.undo || []).some((u) => u.id === C?.id) }),
+        it("undo", "fa:rotate-left", `Undo${(state.undo || []).filter((u) => u.id === C?.id).length > 1 ? ` (${(state.undo || []).filter((u) => u.id === C?.id).length})` : ""}`, (state.undo || []).some((u) => u.id === C?.id) ? "See your changes and go back as many as you like" : "Nothing to undo since the sheet opened: History has earlier versions", { dis: !(state.undo || []).some((u) => u.id === C?.id) }),
         it("levelPages", "fa:list-check", "Set up level by level", (C?.pending || []).length ? `${C.pending.length} choice${C.pending.length === 1 ? "" : "s"} open \xB7 one page per level` : "Every choice, one page per level", { dis: !(C && state.lib) }),
         it("characters", "fa:users", "Characters", "Switch between your characters"),
         it("new", "fa:user-plus", "New character"),
@@ -21678,7 +21861,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     if (v === "import") return importCharacter();
     if (v === "history") return openHistory();
-    if (v === "undo") return undoLast();
+    if (v === "undo") return undoListDialog();
     if (v === "sources") return sourcesDialog();
     if (v === "booksPw") return booksPasswordDialog();
     if (["send", "libPublish"].includes(v) && !state.sync?.token) return needSyncDialog(v === "send" ? "send things to players" : "publish the library");
@@ -22717,7 +22900,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const have = new Set((CL().custom?.features || []).filter((f) => f.group === p.feature).map((f) => fold(f.name)));
     const again = (o) => /more than once|repeatable/i.test(o.text || "");
     const wm = p.what === "weapon mastery", wt = wm ? equipmentTables(LB()) : null;
-    const wprof = (o) => !wm || weaponProficient(CL().proficiencies?.weapons || [], mundane(wt, o.name));
+    const wprof = (o) => !wm || weaponProficient(profsOf().weapons || [], mundane(wt, o.name));
     const opts = (p.options || (wm ? (masteryOptions(LB()) || []).map((o) => ({ ...o, cost: null, mastery: o.cost, notProf: !wprof(o) })) : null) || []).filter((o) => !have.has(fold(o.name)) || again(o)).sort((a, b) => (a.notProf ? 1 : 0) - (b.notProf ? 1 : 0) || a.name.localeCompare(b.name));
     const totalLevel = (CL().levels || []).length;
     const cando = (o) => !o.prereq || !p.cls || optionLevelOk(o, p.cls, p.classLevel, totalLevel);
@@ -25189,7 +25372,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const featsOf = (o) => (c.feats || []).filter((f) => f.origin === o).map((f) => esc(f.name)).join(", ");
       const bgRow = backgroundPicksRow();
       body += `<section class="lp-sec"><h4>Species</h4>${pick("Species", c.species ? esc(c.species) + (featsOf("species") ? ` \xB7 feat: ${featsOf("species")}` : "") : "", btn("originChange", `${lock}${c.species ? "Change" : "Choose"}`, { kind: "species" }))}
-      ${spE ? about(`What ${spE.name} gives`, spE.text) : ""}${openFor((p) => p.origin === "species" || p.kind === "species")}</section>
+      ${spE ? about(`What ${spE.name} gives`, [spE.text, ...(spE.sections || []).flatMap((x) => (x.items || []).map((i2) => `**${i2.name}.** ${i2.text || ""}`))].filter(Boolean).join("\n\n") || "Nothing listed in your database.") : ""}${openFor((p) => p.origin === "species" || p.kind === "species")}</section>
       <section class="lp-sec"><h4>Background</h4>${pick("Background", c.background ? esc(c.background) + (featsOf("background") ? ` \xB7 Origin feat: ${featsOf("background")}` : "") : "", btn("originChange", `${lock}${c.background ? "Change" : "Choose"}`, { kind: "background" }))}
       ${bgE ? about(`What ${bgE.name} gives`, [bgE.text, ...Object.entries(bgE.fields || {}).map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join("\n")) : ""}${bgRow ? bgRow.extraHtml : ""}${openFor((p) => p.origin === "background" || p.kind === "background")}</section>
       <section class="lp-sec"><h4>Ability scores</h4><p class="small">${ABILITIES.map((a) => `${a} ${c.abilities?.base?.[a] ?? "?"}`).join(" \xB7 ")} <span class="muted">base, before increases</span></p>
@@ -25586,7 +25769,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const run = kind === "species" ? chooseSpeciesDialog : chooseBackgroundDialog;
     const r = await run({ title: `New ${word}` }, "", [{ label: "Cancel", value: "later" }]);
     if (r !== "done") {
-      toast(`${cap12(word)} not changed`);
+      toast(`${cap13(word)} not changed`);
       return;
     }
     if (keepGear) {
@@ -25594,7 +25777,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       n2.pending = (n2.pending || []).filter((p) => !(p.origin === "background" && p.kind === "equipment"));
       await apply({ character: n2 });
     }
-    toast(`${cap12(word)}: ${before} \u2192 ${CL()[kind]}`, "", 4e3);
+    toast(`${cap13(word)}: ${before} \u2192 ${CL()[kind]}`, "", 4e3);
     for (const p of (CL().pending || []).filter((x) => x.origin === kind)) {
       const res = await resolvePending(p.id);
       if (res === "stop") break;
@@ -26770,7 +26953,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     console.error(err);
     document.body.insertAdjacentHTML("beforeend", `<div class="banner bad" style="margin:10px">The sheet could not start: ${esc(err.message)}</div>`);
   });
-  window.__sheet = { state, derive: () => D, render: () => render() };
+  window.__sheet = { state, derive: () => D, render: () => render(), apply: (x, o) => apply(x, o) };
   (() => {
     let x0 = null, y0 = null, dx = 0, dy = 0, pg = null, way = null, canDown = false;
     document.addEventListener("touchstart", (e) => {
@@ -26905,7 +27088,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 180;
+  var BUILD = 181;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

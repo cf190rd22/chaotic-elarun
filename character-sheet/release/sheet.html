@@ -3613,6 +3613,14 @@ body.ch-locked .mn-lock{display:inline-flex}
 .ct-l.ct-off { opacity: .5; }
 .ct-dupn { color: var(--amber); }
 .ct-keep{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}.banner .ct-keep button{min-height:44px}
+.pi-list { display: flex; flex-direction: column; gap: 6px; }
+.pi-row { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: start; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.pi-row.pi-miss { border-color: var(--amber); }
+.pi-tick { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+.pi-tick input { width: 22px; height: 22px; }
+.pi-main select { max-width: 100%; margin-top: 4px; }
+.pi-qty input { width: 64px; min-height: 40px; }
+#piText { width: 100%; font: inherit; }
 
 </style>
 <script>
@@ -6735,7 +6743,7 @@ ${it.text || ""}`)])];
         if (ch && !/cantrip|spell|abilit/i.test(ch.what)) out.push({ ...base, kind: "choice", title: `${t.name}: choose ${ch.count} ${ch.what}`, feature: t.name, text: t.text, count: ch.count, what: ch.what, options: inlineOptions(t.text) });
         else {
           const u = unreadChoices(t.text).filter((x) => !/spellcasting ability|ability scores?/i.test(x));
-          if (u.length) out.push({ ...base, kind: "confirm", title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u });
+          if (u.length) out.push(...unreadPending(base, t.name, t.text, u));
         }
       }
     }
@@ -6829,7 +6837,7 @@ ${it.text || ""}`)])];
     }
     for (const t of [{ name: e.name, text: e.text || "" }, ...(e.sections || []).flatMap((x) => x.items || [])]) {
       const u = unreadChoices(t.text).filter((x) => !/ability scores?|\bincrease\b|starting equipment|\bgp\b/i.test(x));
-      if (u.length) pending.push({ ...base, kind: "confirm", title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u });
+      if (u.length) pending.push(...unreadPending(base, t.name, t.text, u));
     }
     if (custom) {
       next.currency = { ...next.currency || {}, gp: (+(next.currency || {}).gp || 0) + 50 };
@@ -8588,6 +8596,55 @@ ${cleanName(f.name)}: ${p.text}`;
     next.importCheck.matches = [...next.importCheck.matches || [], ...recs];
     return { character: next, matched };
   }
+  function parseItemList(lib, text) {
+    const tables = lib ? equipmentTables(lib) : null;
+    const HEAD = /^(name|item|items|equipment|inventory|other possessions|gear|qty|quantity|weight|cost|notes?|attuned|attunement)$/i;
+    const rows = [];
+    const one = (raw, line) => {
+      let s = String(raw || "").replace(/^\s*(?:[-–•*·▪◦]+|\d+[.)])\s+/, "").replace(/\s+/g, " ").trim();
+      if (!s || HEAD.test(s) || /^[\d\s.,]+(?:lb\.?|lbs\.?|gp|sp|cp)?$/i.test(s)) return;
+      let qty = 1;
+      let m;
+      if ((m = /^(\d+)\s*[x×]?\s+(.+)$/i.exec(s)) && !/^\d+\s*(?:ft|feet|gp|lb)/i.test(s)) {
+        qty = +m[1];
+        s = m[2];
+      } else if (m = /^[x×](\d+)\s+(.+)$/i.exec(s)) {
+        qty = +m[1];
+        s = m[2];
+      }
+      if (m = /^(.+?)\s*(?:[x×]\s*(\d+)|\((\d+)\))$/i.exec(s)) {
+        qty = +(m[2] || m[3]);
+        s = m[1];
+      }
+      s = s.replace(/[.;:]$/, "").trim();
+      if (!s) return;
+      const plusless = s.replace(/,?\s*\+\d\s*$/, "").replace(/^\+\d\s+/, "");
+      let match = lib ? matchItem(lib, s, tables) || (plusless !== s ? matchItem(lib, plusless, tables) : null) : null;
+      const plus2 = /(?:^|,?\s)\+(\d)(?:\s|$)/.exec(s);
+      if (match && plus2) match = { ...match, bonus: +plus2[1] };
+      rows.push({ line, name: s, qty: Math.max(1, qty || 1), match });
+    };
+    for (const [i, raw] of String(text || "").split(/\r?\n/).entries()) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (/\t/.test(line)) {
+        const cells = line.split("	").map((x) => x.trim());
+        const q = cells.slice(1).find((x) => /^\d+$/.test(x));
+        one(q && !/^\d+\s/.test(cells[0]) ? `${q} ${cells[0]}` : cells[0], i + 1);
+        continue;
+      }
+      const parts2 = /,/.test(line) && !/,\s*\+\d/.test(line) ? listItems(line).map((x) => (x.qty > 1 ? `${x.qty} ${x.name}` : x.name) + (x.detail ? ` (${x.detail})` : "")) : [line];
+      for (const p of parts2) one(p, i + 1);
+    }
+    return rows;
+  }
+  function itemSuggestions(lib, name, max = 6) {
+    const tables = equipmentTables(lib);
+    const words2 = fold(name).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !/^(of|the|and|with)$/.test(w));
+    if (!words2.length) return [];
+    const pool = [...new Map([...lib.all("item").map((e) => e.name), ...[tables.weapons, tables.armor, tables.gear, tables.tools].flatMap((m) => [...m.values()].map((r) => r.name))].map((n2) => [fold(n2), n2])).values()];
+    return pool.map((n2) => ({ n: n2, score: words2.filter((w) => fold(n2).includes(w)).length })).filter((x) => x.score).sort((a, b) => b.score - a.score || a.n.length - b.n.length || a.n.localeCompare(b.n)).slice(0, max).map((x) => x.n);
+  }
 
   // lib/levelup.js
   var clone6 = (o) => JSON.parse(JSON.stringify(o));
@@ -8779,13 +8836,16 @@ ${cleanName(f.name)}: ${p.text}`;
       } else if (/proficiency with (one|two|three) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.test(line)) {
         const m = /proficiency with (\w+) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.exec(line);
         out.push({ kind: "tools", title: `${entry.name}: ${m[1]} ${m[2]}`, feature: entry.name, text: entry.text, count: num3(m[1]) || 1, what: m[2] });
+      } else if (/mastery propert(?:y|ies) of (one|two|three|\d+) kinds? of /i.test(line)) {
+        const k = num3(/mastery propert(?:y|ies) of (\w+) kinds?/i.exec(line)[1]) || 1;
+        out.push({ kind: "choice", title: `${entry.name}: Weapon Mastery (${k} kind${k > 1 ? "s" : ""} of weapon)`, feature: `Weapon Mastery (${entry.name})`, text: entry.text, count: k, what: "weapon mastery", options: null, optionsFeature: null });
       } else if (sectionChoice(readChoice(line), entry.name)) {
         out.push({ ...sectionChoice(readChoice(line), entry.name), feature: entry.name, text: entry.text });
       } else {
         unread.push(...unreadChoices(line).filter((x) => !/ability score|\bincrease\b|lack saving throw proficiency/i.test(x)));
       }
     }
-    if (unread.length) out.push({ kind: "confirm", title: `${entry.name}: check your choice`, feature: entry.name, text: entry.text, sentences: unread });
+    if (unread.length) out.push(...unreadPending({}, entry.name, entry.text, unread));
     const cast = out.some((p) => p.kind === "spellpick") && castingChoice(entry.text, entry.name);
     if (cast) out.push(cast);
     return out;
@@ -9029,6 +9089,38 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     return out;
   }
+  function listedChoices(name, sentences3) {
+    const picks = [], rest = [];
+    for (const s of sentences3 || []) {
+      const m = /\b(one|two|three|four|\d+) of the (?:following|\w+) ([a-z][a-z ]*?)(?: of your choice)?:\s*([^.]+?)\.?$/i.exec(s) || /\bchoose (a|an|one|two|three) ([a-z][a-z ]*?):\s*([^.]+?)\.?$/i.exec(s);
+      if (m) {
+        const items = m[3].split(/,\s*(?:or\s+|and\s+)?|\s+or\s+|\s+and\s+/).map((x) => x.trim()).filter(Boolean);
+        if (items.length >= 2 && items.every((x) => /^[A-Z][\w’' -]{1,30}$/.test(x))) {
+          const n2 = num3(m[1]) || 1, what = m[2].trim().replace(/s?$/, n2 > 1 ? "s" : "");
+          picks.push({ kind: "choice", title: `${name}: choose ${n2} ${n2 > 1 ? what : what.replace(/(ies)$/, "y").replace(/s$/, "")}`, feature: name, count: n2, what, options: items.map((x) => ({ name: x, text: "" })), optionsFeature: null, text: s });
+          continue;
+        }
+      }
+      const ms = /mastery propert(?:y|ies) of (one|two|three|\d+) (?:kinds? of )?(?:Simple or Martial |Simple |Martial |melee )?weapons?/i.exec(s);
+      if (ms) {
+        const n2 = num3(ms[1]) || 1;
+        picks.push({ kind: "choice", title: `${name}: Weapon Mastery (${n2} kind${n2 > 1 ? "s" : ""} of weapon)`, feature: `Weapon Mastery (${name})`, count: n2, what: "weapon mastery", options: null, optionsFeature: null });
+        continue;
+      }
+      const lg = /\b(?:and|plus) (one|two|three) (?:other|additional|more|extra) languages? of your choice/i.exec(s) || /\b(?:learn|know|gain) (one|two|three) (?:other |additional |extra )?languages? of your choice/i.exec(s);
+      if (lg) {
+        const n2 = num3(lg[1]) || 1;
+        picks.push({ kind: "languages", title: `${name}: choose ${n2} language${n2 > 1 ? "s" : ""}`, feature: name, count: n2 });
+        continue;
+      }
+      rest.push(s);
+    }
+    return { picks, rest };
+  }
+  function unreadPending(base, name, text, sentences3) {
+    const { picks, rest } = listedChoices(name, sentences3);
+    return [...picks.map((x) => ({ ...base, text, ...x })), ...rest.length ? [{ ...base, kind: "confirm", title: `${name}: check your choice`, feature: name, text, sentences: rest }] : []];
+  }
   function fightingStyleOnly(lib, text) {
     if (!/choose one of the following(?: options)?/i.test(text || "")) return {};
     const fs = (lib?.all?.("feat") || []).filter((e) => /fighting style/i.test(e.fields?.Category || ""));
@@ -9185,7 +9277,7 @@ ${cleanName(f.name)}: ${p.text}`;
       if (out.some((p) => p.feature === f.name)) continue;
       if (/ subclass$/.test(bare(f.name)) || /^(ability score improvement|epic boon|fighting style|expertise|spellcasting|pact magic)$/.test(bare(f.name))) continue;
       const unread = unreadChoices(f.text);
-      if (unread.length) out.push({ ...base, kind: "confirm", title: `${f.name}: check your choice`, feature: f.name, text: f.text, sentences: unread });
+      if (unread.length) out.push(...unreadPending(base, f.name, f.text, unread));
     }
     return out.map((p) => ({ id: newId5(), ...p }));
   }
@@ -9866,6 +9958,17 @@ ${cleanName(f.name)}: ${p.text}`;
       return true;
     });
     return keep.length === (c.pending || []).length ? c : { ...c, pending: keep };
+  }
+  function upgradeMasteryConfirm(c) {
+    const list = c.pending || [];
+    const i = list.findIndex((p2) => p2.kind === "confirm" && (p2.sentences || []).some((x) => /mastery propert(?:y|ies) of (?:one|two|three|\d+) kinds? of /i.test(x)));
+    if (i < 0) return c;
+    const p = list[i], feature = `Weapon Mastery (${p.feature})`;
+    const rest = (p.sentences || []).filter((x) => !/mastery propert/i.test(x));
+    const has2 = (c.custom?.features || []).some((f) => f.group === feature || /weapon mastery/i.test(f.group || "") && fold(f.group).includes(fold(p.feature)));
+    const pending = [...list];
+    pending.splice(i, 1, ...rest.length ? [{ ...p, sentences: rest }] : [], ...has2 ? [] : [{ id: newId5(), levelIndex: p.levelIndex ?? null, origin: p.origin || null, cls: p.cls, classLevel: p.classLevel, kind: "choice", title: `${p.feature}: Weapon Mastery (1 kind of weapon)`, feature, text: p.text, count: 1, what: "weapon mastery", options: null, optionsFeature: null }]);
+    return { ...c, pending };
   }
 
   // lib/layout.js
@@ -14135,7 +14238,7 @@ ${cleanName(f.name)}: ${p.text}`;
     } catch {
     }
     {
-      const t = tidyFeatPending(state.char);
+      const t = upgradeMasteryConfirm(tidyFeatPending(state.char));
       if (t !== state.char) {
         state.char = t;
         persist({ keepTime: true });
@@ -22595,12 +22698,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function chooseOptionsDialog(p, about, later) {
     const have = new Set((CL().custom?.features || []).filter((f) => f.group === p.feature).map((f) => fold(f.name)));
     const again = (o) => /more than once|repeatable/i.test(o.text || "");
-    const opts = (p.options || []).filter((o) => !have.has(fold(o.name)) || again(o)).sort((a, b) => a.name.localeCompare(b.name));
+    const wm = p.what === "weapon mastery", wt = wm ? equipmentTables(LB()) : null;
+    const wprof = (o) => !wm || weaponProficient(CL().proficiencies?.weapons || [], mundane(wt, o.name));
+    const opts = (p.options || (wm ? (masteryOptions(LB()) || []).map((o) => ({ ...o, cost: null, mastery: o.cost, notProf: !wprof(o) })) : null) || []).filter((o) => !have.has(fold(o.name)) || again(o)).sort((a, b) => (a.notProf ? 1 : 0) - (b.notProf ? 1 : 0) || a.name.localeCompare(b.name));
     const totalLevel = (CL().levels || []).length;
     const cando = (o) => !o.prereq || !p.cls || optionLevelOk(o, p.cls, p.classLevel, totalLevel);
     const optRow = (o, i) => {
       const ok3 = cando(o);
-      return `<div class="opt-row ${ok3 ? "" : "no"}"><input type="checkbox" data-op="${i}" aria-label="${esc(o.name)}" ${ok3 ? "" : "disabled data-locked"}><details class="opt"><summary><span><b>${esc(o.name)}</b>${have.has(fold(o.name)) ? ' <span class="muted small">(again)</span>' : ""}${o.prereq ? `<span class="small ${ok3 ? "muted" : "warn-text"}" style="display:block">Prerequisite: ${esc(o.prereq)}</span>` : ""}${o.cost ? `<span class="small muted" style="display:block">Cost: ${esc(o.cost)}</span>` : ""}</span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(o.text || "No description in your database.")}</div></details></div>`;
+      return `<div class="opt-row ${ok3 ? "" : "no"}"><input type="checkbox" data-op="${i}" aria-label="${esc(o.name)}" ${ok3 ? "" : "disabled data-locked"}><details class="opt"><summary><span><b>${esc(o.name)}</b>${have.has(fold(o.name)) ? ' <span class="muted small">(again)</span>' : ""}${o.prereq ? `<span class="small ${ok3 ? "muted" : "warn-text"}" style="display:block">Prerequisite: ${esc(o.prereq)}</span>` : ""}${o.mastery ? `<span class="small muted" style="display:block">${esc(o.mastery)}${o.notProf ? ' \xB7 <span class="warn-text">not proficient: the mastery needs proficiency with it</span>' : ""}</span>` : ""}${o.cost ? `<span class="small muted" style="display:block">Cost: ${esc(o.cost)}</span>` : ""}</span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(o.text || "No description in your database.")}</div></details></div>`;
     };
     const html = `${about}${opts.length ? `<p>Choose ${p.count}${have.size ? ` (you already have ${have.size})` : ""}. Tap a name to read it.</p><div class="choice">${opts.map(optRow).join("")}</div>${opts.some((o) => !cando(o)) ? '<p class="small muted">Greyed-out options need a higher level. Other prerequisites (a pact, a cantrip) are shown for you to check.</p>' : ""}` : `<p>Your database doesn't list the options for this, so write down what you chose (it goes on your Features).</p>`}
     <label class="small">Notes${opts.length ? " (optional)" : ""}<textarea id="opNote" style="min-height:60px" placeholder="${opts.length ? "" : "For example: Agonizing Blast, Pact of the Tome"}"></textarea></label>`;
@@ -23094,7 +23199,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       opts.title || "Add item",
       `${opts.equip ? '<p class="small muted">Weapons you add here are equipped, so they appear in your Actions with their attack and damage.</p>' : ""}<div class="seg" id="aiCats">${cats.map(([k, l]) => `<button type="button" data-cat="${k}" aria-pressed="${cat === k}">${l}</button>`).join("")}</div>
     <input id="aiQ" type="search" placeholder="Search items" aria-label="Search items"><div id="aiList" class="choice"></div>`,
-      [{ label: "Your own item\u2026", value: "custom" }, { label: "Done", value: null, kind: "primary" }],
+      [...opts.party ? [] : [{ label: "Paste a list\u2026", value: "paste" }], { label: "Your own item\u2026", value: "custom" }, { label: "Done", value: null, kind: "primary" }],
       {
         onOpen: (body) => {
           const redraw = () => {
@@ -23158,8 +23263,94 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
     );
     if (v === "custom") return opts.party ? partyEditDialog(null) : editItemDialog(null);
+    if (v === "paste") return pasteItemsDialog();
     if (v && v.magic) return addMagicItem(v.magic, v.qty);
   }
+  async function pasteItemsDialog(text = "") {
+    const c0 = CL(), lib = LB();
+    if (!c0 || !lib) return;
+    const t = await ask(
+      "Paste a list of items",
+      `<p class="small muted">One item per line, or several with commas. A number before or after a name is the quantity (2 Daggers, Dagger x2); \u201C+1\u201D is kept as the bonus. Copied from a table (D&amp;D Beyond, a spreadsheet)? The first column is the name.</p>
+    <textarea id="piText" rows="10" placeholder="Rapier&#10;2 Daggers&#10;Longsword +1&#10;Potion of Healing x3&#10;Backpack, 10 Torches, Rope">${esc(text)}</textarea>`,
+      [{ label: "Cancel", value: null }, { label: "Match \u25B6", value: "go", kind: "primary" }],
+      { check: () => $("#piText").value.trim() ? "" : "Paste at least one item." }
+    );
+    if (t !== "go") return;
+    const raw = $("#piText")?.value || text;
+    return pasteItemsCheck(raw);
+  }
+  async function pasteItemsCheck(raw) {
+    const lib = LB(), tables = equipmentTables(lib);
+    const rows = parseItemList(lib, raw);
+    if (!rows.length) {
+      toast("Nothing to add in that list", "warn");
+      return;
+    }
+    const carried = new Set((CL().inventory || []).map((x) => fold(x.name)));
+    const own = "__own__";
+    const pick = rows.map((r) => {
+      const m = r.match, e = m?.entry ? lib.find("item", m.entry) : null, mi = e ? magicInfo(e) : null;
+      const baseOpts = mi && !m.base ? baseOptions(tables, mi) : [];
+      const sugg = m ? [] : itemSuggestions(lib, r.name, 6);
+      return { ...r, e, mi, baseOpts, sugg, have: carried.has(fold(r.name)) };
+    });
+    const what = (x) => x.e ? `${x.mi?.rarity || "Magic item"}${x.mi?.attunement ? " \xB7 attunement" : ""}` : x.match?.base ? mundaneKind(tables, x.match.base) || "Gear" : "";
+    const row = (x, i) => `<div class="pi-row${x.match ? "" : " pi-miss"}">
+    <label class="pi-tick"><input type="checkbox" data-pi="${i}" ${x.have ? "" : "checked"} aria-label="Add ${esc(x.name)}"></label>
+    <div class="pi-main"><div><b>${esc(x.name)}</b>${x.have ? ' <span class="pill sm">already in Items</span>' : ""}</div>
+      ${x.match ? `<div class="small">\u2713 ${esc(x.e ? x.e.name : x.match.base)}${x.match.bonus ? ` +${x.match.bonus}` : ""} <span class="muted">${esc(what(x))}</span></div>` : `<label class="small">Not in your database: <select data-pis="${i}"><option value="${own}">Add as my own item</option>${x.sugg.map((n2) => `<option value="${esc(n2)}">Did you mean ${esc(n2)}?</option>`).join("")}</select></label>`}
+      ${x.baseOpts.length ? `<label class="small">Which ${x.mi.baseChoices.kind === "weapon" ? "weapon" : "armour"}? <select data-pib="${i}">${x.baseOpts.map((o) => `<option>${esc(o.name)}</option>`).join("")}</select></label>` : ""}</div>
+    <label class="small pi-qty">Qty <input type="number" min="1" value="${x.qty}" data-piq="${i}"></label></div>`;
+    const found = pick.filter((x) => x.match).length;
+    const v = await ask(
+      "Paste a list: check and add",
+      `<p class="small"><b>${found} of ${pick.length}</b> found in your database.${pick.length - found ? " The rest can go in as your own items (name only, no numbers) or be left out: untick them." : ""}</p><div class="pi-list">${pick.map(row).join("")}</div>`,
+      [{ label: "\u25C0 Back", value: "back" }, { label: "Add ticked items", value: "add", kind: "primary" }],
+      {
+        check: (val) => val === "add" && !document.querySelectorAll("#dlgBody [data-pi]:checked").length ? "Tick at least one item." : "",
+        onOpen: (body) => {
+          const upd = () => {
+            const n2 = body.querySelectorAll("[data-pi]:checked").length;
+            const b = [...document.querySelectorAll("#dlg button")].find((x) => /Add ticked|Add \d/.test(x.textContent));
+            if (b) b.textContent = `Add ${n2} item${n2 === 1 ? "" : "s"}`;
+          };
+          body.addEventListener("change", upd);
+          upd();
+        }
+      }
+    );
+    if (v === "back") return pasteItemsDialog(raw);
+    if (v !== "add") return;
+    let next = CL();
+    const added = [], own2 = [];
+    for (const [i, x] of pick.entries()) {
+      if (!$(`#dlgBody [data-pi="${i}"]`)?.checked && !document.querySelector(`[data-pi="${i}"]:checked`)) continue;
+      const qty = Math.max(1, +document.querySelector(`[data-piq="${i}"]`)?.value || x.qty);
+      let m = x.match;
+      const s = document.querySelector(`[data-pis="${i}"]`)?.value;
+      if (!m && s && s !== own) m = matchItem(lib, s, tables) || null;
+      if (!m) {
+        next = addItem(next, lib, { name: x.name, qty, custom: true }).character;
+        own2.push(x.name);
+        continue;
+      }
+      const base = document.querySelector(`[data-pib="${i}"]`)?.value || m.base;
+      const e = m.entry ? lib.find("item", m.entry) : null, mi = e ? magicInfo(e) : null;
+      let name = !x.match && s ? s : x.name;
+      if (mi?.baseChoices && base && !new RegExp(base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(name)) name = `${name} (${base})`;
+      const r = addItem(next, lib, { name, qty, ...e && fold(e.name) !== fold(name) ? { entry: e.name } : {}, ...base && fold(base) !== fold(name) ? { base } : {}, ...m.bonus ? { bonus: m.bonus } : {} });
+      next = r.character;
+      added.push(name);
+    }
+    if (!added.length && !own2.length) return;
+    await apply({ character: next, events: [] }, { snapshot: "Before adding a pasted list of items" });
+    toast(`Added ${added.length + own2.length} item${added.length + own2.length === 1 ? "" : "s"} to Items${own2.length ? ` (${own2.length} as your own: ${own2.join(", ")})` : ""}`, "done", 7e3);
+  }
+  var mundaneKind = (tables, name) => {
+    const r = mundane(tables, name);
+    return r ? { weapon: "Weapon", armor: "Armour", shield: "Shield", ammunition: "Ammunition" }[r.kind] || (tables.tools.has(fold(r.name)) ? "Tool" : "Gear") : "";
+  };
   async function addToParty(name, entry = null) {
     const m = entry && !mundane(equipmentTables(LB()), entry.name) ? magicInfo(entry) : null;
     await saveParty(addPartyItem(state.party, { name, qty: 1, ...m ? { entry: entry.name, rarity: m.rarity } : {} }, state.char?.name || "").party);
@@ -25571,8 +25762,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const own = (CL().proficiencies?.tools || []).filter((x) => untraced.has(fold(x)) && (!/instrument/i.test(p.what || "") || !known.has(fold(x))));
     const groups = pickToolGroups(p.what, own);
     const count = g.reduce((a, x) => a + (x.count || 1), 0);
+    const bgE = p.origin === "background" && CL().background ? resolve(CL(), LB(), "background", CL().background).entry : null;
+    const bgFeat = bgE ? backgroundFeat(bgE) : "";
+    const whose = bgE && !/musician|crafter|skilled/i.test(p.feature || "") && p.feature !== bgFeat ? `<p class="banner small">${esc(bgE.name)}\u2019s own tool proficiency. Its entry in your database says: \u201C${esc(bgE.fields?.["Tool Proficiencies"] || p.what || "")}\u201D.${bgFeat ? ` ${esc(bgFeat)}\u2019s picks are asked separately.` : ""}</p>` : p.origin === "background" && p.feature ? `<p class="banner small">${esc(p.feature)} (${esc(CL().background || "your background")}\u2019s Origin feat): ${esc(String(p.title || "").replace(/^[^:]*:\s*/, ""))}. This is separate from ${esc(CL().background || "the background")}\u2019s own tool.</p>` : "";
     const from = g.length > 1 ? `<p class="small muted">From ${g.map((x) => `${esc(pendingWhereShort(x))} (${x.count || 1})`).join(", ")}.</p>` : "";
-    const v = await ask(groupTitle(g), `<p><b>Pick ${count} tool${count > 1 ? "s" : ""} to be proficient with</b>${p.what ? ` (${esc(p.what)})` : ""}. <span id="tlCount" class="muted">0 of ${count}</span></p>${from}
+    const v = await ask(groupTitle(g), `<p><b>Pick ${count} tool${count > 1 ? "s" : ""} to be proficient with</b>${p.what ? ` (${esc(p.what)})` : ""}. <span id="tlCount" class="muted">0 of ${count}</span></p>${whose}${from}
     ${groups.map(([gn, list]) => `<h4 class="small muted">${esc(gn)}</h4><div class="choice cols">${list.map((n2) => `<label class="row ct-l"><input type="checkbox" data-tool="${esc(n2)}" ${have.has(fold(n2)) ? "disabled checked" : ""}><span>${esc(n2)}${have.has(fold(n2)) ? '<small class="muted ct-n">already have</small>' : untraced.has(fold(n2)) ? '<small class="muted ct-n">proficient, source not recorded: tick if this is where it came from</small>' : ""}</span></label>`).join("")}</div>`).join("")}
     <label class="small">Something else<input id="tlOther" placeholder="Type a name"></label>${g.length > 1 ? "" : about}`, [...later, { label: doneLabel(), value: "ok", kind: "primary" }], {
       onOpen: (body) => {
@@ -26521,7 +26715,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 178;
+  var BUILD = 179;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

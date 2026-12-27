@@ -208,3 +208,13 @@ test('changing background takes its equipment and gold away', () => {
   c = B.removeOrigin(c, 'background');
   assert.deepEqual([c.inventory.length, c.currency.gp], [0, 0]);
 });
+
+import { itemOff } from '../lib/spells.js';
+test('item spells: off until attuned (when it needs attunement) or equipped; a plain item has no Equip button, so never off', () => {
+  assert.match(itemOff(lib, { name: 'Ring of Guarding' }), /^attune Ring of Guarding/);
+  assert.match(itemOff(lib, { name: 'Ring of Guarding', equipped: true }), /^attune/, 'equipped is not enough when it needs attunement');
+  assert.equal(itemOff(lib, { name: 'Ring of Guarding', attuned: true }), null);
+  assert.match(itemOff(lib, { name: 'Shield' }), /^equip Shield/);
+  assert.equal(itemOff(lib, { name: 'Shield', equipped: true }), null);
+  assert.equal(itemOff(lib, { name: 'Rope', custom: true }), null);
+});

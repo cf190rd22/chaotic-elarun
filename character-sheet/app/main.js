@@ -3430,12 +3430,13 @@ const spellOf = (i) => { const c = CL(), lib = LB(); if (spMemo.c !== c || spMem
 const spCharge = (s) => { if (!s?.charge?.key || !(s.level > 0)) return null; const tr = D.trackers.find((t) => t.key === s.charge.key) || null, n = Math.max(1, +s.charge.n || 1); return { tr, n, low: !tr || tr.left < n }; };
 const chargeTag = (s) => { const g = spCharge(s); if (!g) return ''; const unit = g.tr && !/charge/i.test(g.tr.label) && g.tr.unit ? g.tr.unit : (g.n === 1 ? 'charge' : 'charges'); return `<span class="tag pts${g.low ? ' used' : ''}" title="Casting it also spends ${g.n} from ${esc(g.tr ? tkName(g.tr) : 'a tracker that is gone')}${g.tr ? ` (${g.tr.left}/${g.tr.max} left)` : ''}">${g.n} ${esc(unit)}</span>`; };
 /** Where a spell comes from: its class, species or feat; an item as an amber pill with that item's charges. */
-function spellSrcHtml(s) {
+function spellSrcHtml(s, { tagged = false } = {}) {
   if (!s) return '';
   const fromItem = !castsWithSlots(CL(), D, s) && s.level > 0 && !s.free && !s.grant;
   const src = s.from || '';
   if (fromItem || (src && (CL()?.inventory || []).some((it) => fold(it.name) === fold(src)))) {
     const tk = spCharge(s)?.tr || (src && D.trackers.find((x) => fold(x.label).startsWith(fold(src))));
+    if (s.itemOff) return `<b class="itm-pill itm-off" title="${esc(cap(s.itemOff))}">${esc(src || 'Item')}</b>${tagged ? '' : ` <span class="small warn-text">${esc(/^attune/.test(s.itemOff) ? 'not attuned' : 'not equipped')}</span>`}`;
     return `<b class="itm-pill">${esc(src || 'Item')}${tk ? ` · ${tk.left}/${tk.max} ${esc(/charge/i.test(tk.label) || !tk.unit ? 'charges' : tk.unit)}` : ''}</b>`;
   }
   return esc(src);
@@ -3469,7 +3470,7 @@ function actionRowNew(r, hide = new Set()) {
     const out = (r.uses?.used && !(s && castsWithSlots(state.char, D, s))) || !!spCharge(s)?.low;
     const lab = r.tag === 'Cantrip' ? 'At Will' : r.uses ? (r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'No slot' ? 'At Will' : r.uses.label === 'Ritual' ? 'Ritual' : '1×') : esc(r.tag);
     const ct = s?.entry?.fields?.['Casting Time'] || '';
-    cast = `<span class="nr-cast"><button class="lv a-cast${r.uses ? ' one' : ''}${r.tag === 'Cantrip' ? ' cantrip' : ''}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? ' disabled' : ''}>${lab}</button>${ct ? `<span class="nr-time" title="${esc(ct)}">${esc(timeBox(ct))}</span>` : ''}</span>`;
+    cast = `<span class="nr-cast"><button class="lv a-cast${r.uses ? ' one' : ''}${r.tag === 'Cantrip' ? ' cantrip' : ''}${s?.itemOff ? ' item-off' : ''}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? ' disabled' : ''}>${lab}</button>${ct ? `<span class="nr-time" title="${esc(ct)}">${esc(timeBox(ct))}</span>` : ''}</span>`;
   }
   // Marks beside the name: starred, in Quick ref, Concentration, Ritual, its mastery, a free cast, uses left.
   const tr = r.tracker;
@@ -3975,14 +3976,15 @@ function spellsHtml() {
       s.grant === 'atWill' && s.level > 0 ? `<span class="tag free" title="${esc(s.from || 'A feature')} casts it without a spell slot">Uses no spell slot</span>` : '',
       s.grant === 'ritual' ? `<span class="tag r" title="${esc(s.from || 'A feature')}: only as a Ritual">Ritual only</span>` : '',
       s.missing ? '<span class="tag miss">Not in database</span>' : '',
+      s.itemOff ? `<span class="tag miss" title="${esc(cap(s.itemOff))}">${/^attune/.test(s.itemOff) ? 'Attune to cast' : 'Equip to cast'}</span>` : '',
       conc && conc.spell === s.name ? concTag(' Concentrating') : '',
     ].join('');
     const range = rangeShort(f.Range), area = A.spellArea(e.text, f);
     const fieldList = ['Casting Time', 'Range', 'Components', 'Duration', 'School'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
     const fromItem = !slots && s.level > 0;
-    return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}" data-name="${esc(fold(s.name))}"><summary>
+    return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}${s.itemOff ? ' item-off' : ''}" data-name="${esc(fold(s.name))}"><summary>
       <span class="nr-cast"><button class="lv${use || atWill || ritOnly ? ' one' : ''}${s.level === 0 ? ' cantrip' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button><span class="eco">${f['Casting Time'] ? `<span class="box sm nr-time" title="${esc(f['Casting Time'])}">${esc(timeBox(f['Casting Time']))}</span>` : ''}</span></span>
-      <span class="nm"><span class="nr-t"><span class="n">${glueName(s.name, lead)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || '') ? ' (2024 rules: when you gain a level)' : ''}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">⇄</button>` : ''}</span><span class="src nr-m">${[esc(f.School || ''), fromItem ? spellSrcHtml(s) || `<b class="itm-pill">${esc(s.from || 'Item')}</b>` : spellSrcHtml(s)].filter(Boolean).join('<i class="nr-dot">·</i>')}</span></span>
+      <span class="nm"><span class="nr-t"><span class="n">${glueName(s.name, lead)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || '') ? ' (2024 rules: when you gain a level)' : ''}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">⇄</button>` : ''}</span><span class="src nr-m">${[esc(f.School || ''), fromItem ? spellSrcHtml(s, { tagged: true }) || `<b class="itm-pill">${esc(s.from || 'Item')}</b>` : spellSrcHtml(s, { tagged: true })].filter(Boolean).join('<i class="nr-dot">·</i>')}</span></span>
       <span class="rng">${range ? rangeNice(f.Range) : '—'}${areaNice(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
       <div class="body"><dl class="fields">${fieldList}</dl>${paras(e.text)}${f['At Higher Levels'] ? `<p><b>Using a higher-level slot.</b> ${esc(f['At Higher Levels'])}</p>` : ''}${s.notes ? `<p class="muted">${esc(s.notes)}</p>` : ''}
@@ -5222,6 +5224,7 @@ async function castDialog(i) {
   if (D.cantCast && (await ask('Can’t cast in this armour', `<p>${esc(D.effects.find((x) => /^Untrained/.test(x)) || 'You’re untrained with the armour you wear: you can’t cast spells.')}</p>`, [{ label: 'Cancel', value: null }, { label: 'Cast anyway (DM says so)', value: 'go' }])) !== 'go') return;
   const s = characterSpells(CL(), LB()).find((x) => x.index === i);
   if (!s) return;
+  if (s.itemOff) { toast(cap(s.itemOff), 'warn'); return; }   // its item isn't attuned or equipped
   if (s.level === 0) { await apply(P.castSpell(CL(), LB(), i, {})); remindAfterCast(s.name); return; }
   const left = P.slotsLeft(CL(), D);
   const rows = [];

@@ -184,6 +184,8 @@ export function castSpell(c, lib, index, how = {}) {
   const raw = (c.spells || [])[index];
   if (!raw) return { character: c, events: [{ type: 'blocked', reason: 'no such spell' }] };
   const sp = withItemRule(c, lib, raw);   // what its item's text says: fixed level, charges, once per dawn
+  // A spell cast from an item works only while the item is attuned (when it needs attunement) or equipped.
+  if (sp.itemOff) return { character: c, events: [{ type: 'blocked', reason: sp.itemOff }] };
   const entry = resolve(c, lib, 'spell', sp.name).entry || sp.data || null;
   const lvl = spellLevel(entry || sp);
   const d = derive(c, lib), left = slotsLeft(c, d);

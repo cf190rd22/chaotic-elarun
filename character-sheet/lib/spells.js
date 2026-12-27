@@ -3,6 +3,7 @@
 import { resolve } from './engine.js';
 import { spellLevel, isConcentration, isRitual } from './play.js';
 import { fold } from './text.js';
+import { resolveItem, equipmentTables } from './equipment.js';
 import { SPIRIT_CLASS, sojournerBaseList, spiritCantrips } from './spirits.js';
 
 /** What an item's own text says about a spell it casts ("Fog Cloud (1st) (1 Charge)", "Cure Wounds (level 3)",
@@ -160,6 +161,18 @@ export function addItemSpells(c, lib, it, only = null) {
   }
   return next;
 }
+/** Why an item's spells can't be cast now: it needs attunement and isn't attuned, or it isn't equipped. null when it's ready. */
+export function itemOff(lib, it) {
+  if (!it) return null;
+  let r = null;
+  try { r = resolveItem(lib, equipmentTables(lib), it); } catch { r = null; }
+  if (!r) return null;
+  if (r.needsAttunement) return it.attuned ? null : `attune ${it.name} to cast it`;
+  // Equipping, as the Items tab offers it: weapons, armour, shields and magic items. A plain item has no Equip button, so it isn't held back.
+  const wearable = ['weapon', 'armor', 'shield'].includes(r.kind) || !!r.magic;
+  if (wearable && !it.equipped && !it.attuned) return `equip ${it.name} to cast it`;
+  return null;
+}
 export function itemSpellRule(c, lib, s) {
   if (!s?.from || !(c.inventory || []).length) return null;
   const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
@@ -169,15 +182,15 @@ export function itemSpellRule(c, lib, s) {
   const a = itemSpellText(own, s.name, '', longer), b = itemSpellText(dbText, s.name, s.notes, longer);
   const pick = (k) => (a[k] != null && a[k] !== false ? a[k] : b[k]);
   const tr = (it.chargesKey && (c.trackers || []).find((t) => t.key === it.chargesKey)) || (c.trackers || []).find((t) => (!t.item || t.item === it.id) && fold(t.label).startsWith(fold(it.name)));
-  const rule = { level: pick('level'), charges: pick('charges'), perLevel: a.perLevel || b.perLevel, once: a.once || b.once, key: tr?.key || it.chargesKey || null };
-  return rule.level || rule.charges != null || rule.perLevel || rule.once ? rule : null;
+  const rule = { level: pick('level'), charges: pick('charges'), perLevel: a.perLevel || b.perLevel, once: a.once || b.once, key: tr?.key || it.chargesKey || null, off: itemOff(lib, it) };
+  return rule.level || rule.charges != null || rule.perLevel || rule.once || rule.off ? rule : null;
 }
 /** A stored spell with what its item says filled in where the player hasn't set it (null = set to none on purpose). */
 export function withItemRule(c, lib, s, base = null) {
   const r = itemSpellRule(c, lib, s);
   if (!r) return s;
   const lvl = base ?? spellLevel(resolve(c, lib, 'spell', s.name).entry || s.data || s);
-  const out = { ...s, itemRule: r };
+  const out = { ...s, itemRule: r, ...(r.off ? { itemOff: r.off } : {}) };
   if (r.level && r.level >= lvl) out.fixedLevel = r.level;
   if (r.perLevel && r.key && s.charge === undefined) {
     // You choose the level and pay that many charges: "1 charge per spell level (maximum 4)", Wand of Fireballs' extra charges.

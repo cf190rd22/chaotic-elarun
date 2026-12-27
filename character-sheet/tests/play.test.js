@@ -266,7 +266,7 @@ test('exhaustion 6 is death; lowering it again undoes that death', () => {
 
 test('item spells with a single use are cast from the item, never with slots; class spells use slots', () => {
   let c = make(['Singer', 'Singer', 'Singer']);
-  c.inventory = [{ id: 'i1', name: 'Lute of Glow', qty: 1 }];
+  c.inventory = [{ id: 'i1', name: 'Lute of Glow', qty: 1, equipped: true }];
   c.spells = [
     { name: 'Glow Ward', from: 'Lute of Glow', origin: 'item', prepared: true, always: true, single: { reset: 'long', used: false } },
     { name: 'Quick Note', from: 'Singer', prepared: true },
@@ -350,3 +350,4 @@ test('reminders: "the target drops to 0 Hit Points" is not about you; "you are r
   assert.deepEqual(R.hintsFrom('If the target drops to 0 Hit Points before this spell ends, you can take a Bonus Action to move the mark to a new creature you can see within range.').map((x) => x.when), []);
   assert.deepEqual(R.hintsFrom('When you are reduced to 0 Hit Points but not killed outright, you can drop to 1 Hit Point instead.').map((x) => x.when), ['down']);
 });
+

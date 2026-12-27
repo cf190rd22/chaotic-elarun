@@ -49,7 +49,7 @@ const lib2 = createLibrary({ entries: [...entries,
 ] });
 const withItem = (spells, desc) => {
   let c = newCharacter({ name: 'S' }); c.abilities.base.CHA = 16; for (let i = 0; i < 3; i++) c = addLevel(c, lib2, 'Singer').character;
-  c.inventory = [{ id: 'i1', name: 'Test Cittern', desc, chargesKey: 'cit' }];
+  c.inventory = [{ id: 'i1', name: 'Test Cittern', desc, chargesKey: 'cit', equipped: true }];
   c.trackers = [...(c.trackers || []), { key: 'cit', label: 'Test Cittern Charges', type: 'boxes', max: 7, reset: 'long', item: 'i1' }];
   c.spells = spells.map((name) => ({ name, from: 'Test Cittern', prepared: true, always: false }));
   return c;
@@ -137,7 +137,7 @@ test('item text: expend wordings and once per dawn', () => {
 test('item spells with a choice of level: the cast pays that many charges', () => {
   let c = newCharacter({ name: 'Staffy' });
   c = addLevel(c, lib, 'Singer');
-  c = { ...c, inventory: [{ id: 'st', name: 'Staff of Mending', qty: 1, desc: 'This staff has 10 charges. Spell Charge Cost Glow Ward 1 charge per spell level (maximum 4 for a level 4 spell)', chargesKey: 'item:st' }],
+  c = { ...c, inventory: [{ id: 'st', name: 'Staff of Mending', qty: 1, equipped: true, desc: 'This staff has 10 charges. Spell Charge Cost Glow Ward 1 charge per spell level (maximum 4 for a level 4 spell)', chargesKey: 'item:st' }],
     trackers: [...(c.trackers || []), { key: 'item:st', label: 'Staff of Mending: charges', max: 10, reset: 'dawn', item: 'st' }],
     spells: [{ name: 'Glow Ward', from: 'Staff of Mending' }] };
   const s = P.castSpell(c, lib, 0, { item: true, at: 3 });

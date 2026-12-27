@@ -3643,6 +3643,9 @@ body.ch-locked .mn-lock{display:inline-flex}
 .ul-t { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .ul-go { flex: none; font-size: .85em; opacity: .8; white-space: nowrap; }
 .isp-row { min-height: 44px; align-items: center; }
+.itm-pill.itm-off { opacity: .6; }
+/* A spell whose item isn't attuned or equipped: its cast button dimmed (still tappable, to say why) */
+.spr.item-off .lv, .spr.item-off [data-act="cast"], .a-cast.item-off { opacity: .4; filter: grayscale(1); }
 
 </style>
 <script>
@@ -4764,614 +4767,6 @@ body.ch-locked .mn-lock{display:inline-flex}
     return placeCompanion(c, id, list[j].id, dir > 0);
   }
 
-  // lib/spirits.js
-  var SPIRIT_CLASS = "Sojourner";
-  var SPIRIT_COUNTS = [1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6];
-  var SPIRITS_TEXT = "The Companion\nAn essence of friendship, which encourages you to appreciate company.\nBonus Cantrip. You learn the message cantrip.\nRoaming Spirit. The creature the Companion is drifting with gains an aura of popularity. It gains advantage on all charisma checks and saving throws. \nCompanion Expanded Spells\nThe Companion lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Purify Food and Drink\n5th	Enthrall\n9th	Create Food and Water\n13th	Hallucinatory Terrain\n17th	Mass Cure Wounds\n\nThe Empyrean\nAn agent of light, which guides you to aid others.\nBonus Cantrip. You learn the sacred flame cantrip.\nLuminous Spirit. The creature the empyrean is drifting with can begin shedding bright light on its turn in a 30-foot radius sphere and dim light for an additional 30 feet, or stop shedding the same light (no action required).\nEmpyrean Expanded Spells\nThe Empyrean lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Healing word\n5th	Prayer of healing\n9th	Mass healing word\n13th	Aura of Life\n17th	Summon Celestial\n\nThe Fallen\nA being of death, which reminds you of mortality.\nBonus Cantrip. You learn the chill touch cantrip.\nDying Spirit. The creature the fallen is drifting with has advantage on death saving throws.\nFallen Expanded Spells\nThe Fallen lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Inflict Wounds\n5th	Ray of Enfeeblement\n9th	Summon Undead\n13th	Death Ward\n17th	Contagion\n\nThe Hellion\nAn omen of suffering, who enjoys inflicting misery.\nBonus Cantrip. You learn the poison spray cantrip.\nMerciless Spirit. Once per turn, when the creature the Hellion is drifting with deals damage, it can choose one creature that suffered that damage and deal additional damage to that creature equal to your proficiency bonus.\nHellion Expanded Spells\nThe Hellion lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Hellish Rebuke\n5th	Crown of Madness\n9th	Stinking Cloud\n13th	Summon Greater Demon XGE\n17th	Cloudkill\n\nThe Tectonic\nA force of earth, who encourages you to remain steadfast.\nBonus Cantrip. You learn the blade ward cantrip.\nEnduring Spirit. The creature the Tectonic is drifting with gains temporary hit points equal to your proficiency bonus when the tectonic first drifts with it and at the start of each of its turns. These temporary hit points only last while the tectonic is drifting with it.\nTectonic Expanded Spells\nThe Tectonic lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Earth Tremor XGE\n5th	Earthbind XGE\n9th	Erupting Earth XGE\n13th	Stoneskin\n17th	Wall of Stone\n\nThe Torrent\nAn essence of water, who teaches you to flow.\nBonus Cantrip. You learn the soak VOY cantrip.\nFlowing Spirit. The creature the torrent is drifting with has a climbing and swimming speed equal to their walking speed, and can breathe air and water.\nTorrent Expanded Spells\nThe Torrent lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Create or Destroy Water\n5th	Moonbeam\n9th	Tidal WaveXGE\n13th	Watery SphereXGE\n17th	MaelstromXGE\n\nThe Verdant\nAn agent of nature, who reminds you to appreciate life.\nBonus Cantrip. You learn the thorn whip cantrip.\nLush Spirit. The creature the Verdant is drifting with ignores non-magical difficult terrain.\nVerdant Expanded Spells\nThe Verdant lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Entangle\n5th	Spike Growth\n9th	Summon FeyTCE\n13th	Dominate Beast\n17th	Circle of Power\n\nThe Wildfire\nAn entity of ember, who encourages you to unleash the flames.\nBonus Cantrip. You learn the fire bolt cantrip.\nBlazing Spirit. The creature the wildfire is drifting with gains a bonus to its initiative rolls. This bonus is equal to your proficiency bonus.\nWildfire Expanded Spells\nThe Wildfire lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you.\nSojourner Level	Spells\n1st	Burning Hands\n5th	Pyrotechnics XGE\n9th	Fireball\n13th	Wall of Fire\n17th	Immolation XGE\n\nThe Wyrm\nAn omen of power, who roars with strength.\nBonus Cantrip. You learn the resistance cantrip.\nPrideful Spirit. The creature the wyrm is drifting with has advantage on saving throws against being charmed or frightened.\nWyrm Expanded Spells\nThe Wyrm lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Chromatic Orb\n5th	Dragons Breath XGE\n9th	Protection from Energy\n13th	Fire Shield\n17th	Summon Dragon Spirit FTD\n\nThe Zephyr\nAn essence of wind, who encourages you to run free.\nBonus Cantrip. You learn the gust cantrip.\nRoaming Spirit. The creature the zephyr is drifting with becomes swift and sure-footed. Its speed increases by 5 feet, and opportunity attacks against it have disadvantage.\nZephyr Expanded Spells\nThe Zephyr lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Longstrider\n5th	Gust of Wind\n9th	Wind Wall\n13th	Freedom of Movement\n17th	Control Winds";
-  var SOJOURNER_LIST = ["Control FlamesXGE", "Dancing Lights", "FocusVOY", "Friends", "Guidance", "HaltVOY", "Light", "Mage Hand", "Mending", "Message", "Mind SliverTCE", "Minor Illusion", "Mold EarthXGE", "Prestidigitation", "Shape WaterXGE", "Spare the Dying", "Thaumaturgy", "Vicious Mockery", "Absorb ElementsXGE", "Bane", "Bless", "Cause FearXGE", "Charm Person", "Command", "Cure Wounds", "Detect Magic", "Disguise Self", "Dissonant Whispers", "Expeditious Retreat", "Faerie Fire", "Featherfall", "Fog Cloud", "Identify", "Illusory Script", "Mage Armour", "Silent Image", "Sleep", "Shield", "Tasha's Hideous Laughter", "Aid", "Alter Self", "Augury", "Blindness/Deafness", "Blur", "Calm Emotions", "Detect Thoughts", "Enthrall", "Hold Person", "Invisibility", "Locate Object", "Knock", "Mind SpikeXGE", "Misty Step", "Phantasmal Force", "Ray of Enfeeblement", "Rope Trick", "See Invisibility", "Silence", "Suggestion", "Summon BeastTCE", "Tasha's Mind WhipTCE", "Blink", "Clairvoyance", "Counterspell", "Create Food and Water", "Dispel Magic", "Enemies AboundXGE", "Fear", "Fly", "Haste", "Hypnotic Pattern", "Intellect FortressTCE", "Major Image", "Slow", "Tiny ServantXGE", "Water Breathing", "Water Walk", "Arcane Eye", "Banishment", "Charm MonsterXGE", "Compulsion", "Confusion", "Dimension Door", "Fabricate", "Greater Invisibility", "Hallucinatory Terrain", "Locate Creature", "Otiluke's Resilient Sphere", "Phantasmal Killer", "Polymorph", "Summon ElementalTCE", "Contact Other Plane", "Creation", "Dominate Person", "Dream", "Geas", "Hold Monster", "Legend Lore", "Mass Cure Wounds", "Mislead", "Modify Memory", "Rary's Telepathic Bond", "Scrying", "Seeming", "Skill EmpowermentXGE", "Synaptic StaticXGE"];
-  var ALIAS = { featherfall: "Feather Fall", "mage armour": "Mage Armor" };
-  var cleanSpellName = (n2) => {
-    const x = String(n2).replace(/\s*(?:XGE|TCE|VOY|FTD)$/, "").trim();
-    return ALIAS[fold(x)] || x;
-  };
-  var ORD = (s) => parseInt(s, 10) || 0;
-  function parseSpirits(text) {
-    const lines = String(text || "").split("\n").map((l) => l.replace(/^#+\s*/, "").trim());
-    const out = [];
-    for (let i = 0; i < lines.length; i++) {
-      const m = /^The ([A-Z][a-z]+)$/.exec(lines[i]);
-      if (!m) continue;
-      const j = lines.slice(i + 1, i + 5).findIndex((l) => /^Bonus Cantrip\./i.test(l));
-      if (j < 0) continue;
-      const s = { name: m[1], blurb: lines.slice(i + 1, i + 1 + j).join(" ").trim(), cantrip: "", benefitName: "", benefit: "", spells: [] };
-      const cm = /learn the (.+?) cantrip/i.exec(lines[i + 1 + j]);
-      if (cm) s.cantrip = cleanSpellName(cm[1].replace(/\b\w/g, (x) => x.toUpperCase()).replace(/\b(Of|The|And)\b/g, (x) => x.toLowerCase()));
-      for (let k = i + 2 + j; k < lines.length && !/^The [A-Z][a-z]+$/.test(lines[k]); k++) {
-        const l = lines[k];
-        const b = /^([A-Z][\w’' ]+? Spirit)\.\s*(.+)$/.exec(l);
-        if (b && !s.benefit) {
-          s.benefitName = b[1];
-          s.benefit = b[2].trim();
-          continue;
-        }
-        const r = /^(\d+)(?:st|nd|rd|th)\t(.+)$/.exec(l);
-        if (r) for (const n2 of r[2].split(/\s*,\s*/)) s.spells.push({ level: ORD(r[1]), name: cleanSpellName(n2) });
-      }
-      out.push(s);
-    }
-    return out;
-  }
-  var classEntry = (lib) => lib?.find?.("class", SPIRIT_CLASS) || null;
-  var cache = { key: null, list: null };
-  function spiritDefs(lib) {
-    const e = classEntry(lib);
-    const key2 = e ? `${e.id}|${e.updated || ""}` : "builtin";
-    if (cache.key === key2) return cache.list;
-    let list = [];
-    if (e) {
-      const texts = [e.text, ...(e.sections || []).flatMap((s) => [s.intro, ...(s.items || []).map((it) => `${it.name}
-${it.text || ""}`)])];
-      list = parseSpirits(texts.filter(Boolean).join("\n"));
-    }
-    if (list.length < 2) list = parseSpirits(SPIRITS_TEXT);
-    cache = { key: key2, list };
-    return list;
-  }
-  var sojournerLevel = (c) => (c.levels || []).filter((l) => fold(l.cls || "") === fold(SPIRIT_CLASS)).length;
-  function spiritCount(c, lib) {
-    const lv = sojournerLevel(c);
-    if (!lv) return 0;
-    const t = classEntry(lib)?.table;
-    const col = (t?.headers || []).findIndex((h) => /^spirits$/i.test(String(h).trim()));
-    if (col >= 0) {
-      const row = (t.rows || []).find((r) => parseInt(r[0], 10) === lv);
-      const n2 = row ? parseInt(row[col], 10) : NaN;
-      if (Number.isFinite(n2)) return n2;
-    }
-    return SPIRIT_COUNTS[Math.min(20, lv) - 1];
-  }
-  function chosenSpirits(c, lib) {
-    const defs = spiritDefs(lib);
-    return (c.spirits || []).map((n2) => defs.find((d) => fold(d.name) === fold(n2))).filter(Boolean);
-  }
-  var hasNexus = (c) => sojournerLevel(c) >= 3;
-  function spiritsOnYou(c, lib) {
-    const away = new Set((c.spiritsAway || []).map(fold));
-    return chosenSpirits(c, lib).filter((s) => hasNexus(c) || !away.has(fold(s.name)));
-  }
-  function benefitForYou(s) {
-    return String(s.benefit || "").replace(/\b[Tt]he creature (?:that )?the \w+ is drifting with (has|gains|becomes|ignores|can|deals)\b/g, (_, v) => "you " + { has: "have", gains: "gain", becomes: "become", ignores: "ignore", can: "can", deals: "deal" }[v]).replace(/\b(drifts|drifting) with it\b/g, "$1 with you").replace(/^you/, "You").replace(/\bIt gains\b/g, "You gain").replace(/\bIts speed\b/g, "Your Speed").replace(/\bit can\b/g, "you can").replace(/\bagainst it\b/g, "against you").replace(/\bits (turn|initiative|turns)\b/g, "your $1").replace(/\btheir walking speed\b/g, "your walking speed").replace(/\badvantage\b/g, "Advantage").replace(/\bdisadvantage\b/g, "Disadvantage").replace(/\bcharisma\b/g, "Charisma");
-  }
-  function spiritNumbers(c, lib, pb) {
-    const out = { initiative: 0, speed: 0, why: [] };
-    for (const s of spiritsOnYou(c, lib)) {
-      const t = s.benefit || "";
-      if (/bonus to its initiative rolls[^.]*\.\s*This bonus is equal to your proficiency bonus/i.test(t)) {
-        out.initiative += pb;
-        out.why.push(`The ${s.name}: +${pb} Initiative`);
-      }
-      const sp = /speed increases by (\d+) feet/i.exec(t);
-      if (sp) {
-        out.speed += +sp[1];
-        out.why.push(`The ${s.name}: +${sp[1]} ft Speed`);
-      }
-    }
-    return out;
-  }
-  function spiritCantrips(c, lib) {
-    if (!sojournerLevel(c)) return [];
-    return chosenSpirits(c, lib).filter((s) => s.cantrip).map((s) => {
-      const e = lib.find("spell", s.cantrip);
-      return { name: e ? e.name : s.cantrip, from: SPIRIT_CLASS, cls: SPIRIT_CLASS, spirit: s.name };
-    });
-  }
-  function spiritListSpells(c, lib) {
-    const lv = sojournerLevel(c);
-    return chosenSpirits(c, lib).flatMap((s) => s.spells.filter((x) => x.level <= lv).map((x) => x.name));
-  }
-  var sojournerBaseList = () => SOJOURNER_LIST.map(cleanSpellName);
-
-  // lib/spells.js
-  var RARITY_ROW = /([A-Z][\w’'-]*(?: [\w’'-]+){0,2}) (?:Common|Uncommon|Rare|Very Rare|Legendary|Artifact)\b/g;
-  var NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
-  function itemOwnText(text, itemName, entryName = "") {
-    const t = String(text || ""), f = fold(itemName || "").trim();
-    if (!f || fold(entryName || "").trim() === f) return t;
-    const lines = t.split("\n"), isRow = (l) => l.includes("	") && /\t(?:Common|Uncommon|Rare|Very Rare|Legendary|Artifact|—|-)\t/i.test(l);
-    const cell = (l) => fold(l.split("	")[0]).trim();
-    const ownLine = lines.findIndex((l) => isRow(l) && cell(l).length > 2 && (f.includes(cell(l)) || cell(l).includes(f)));
-    if (ownLine >= 0) return lines.filter((l, i) => i === ownLine || !isRow(l) || cell(l) === "all").join("\n");
-    const rows = [];
-    let m;
-    RARITY_ROW.lastIndex = 0;
-    while (m = RARITY_ROW.exec(t)) rows.push({ at: m.index, name: fold(m[1]).trim() });
-    const own = rows.findIndex((r) => r.name && (f.includes(r.name) || r.name.includes(f)));
-    if (own < 0) return t;
-    const head = t.slice(0, rows[0].at), end = (i) => i + 1 < rows.length ? rows[i + 1].at : t.length;
-    return head + " " + t.slice(rows[own].at, end(own));
-  }
-  function itemSpellText(text, spellName, notes = "", longer = []) {
-    let t = String(text || "").replace(/\s+/g, " ");
-    for (const L of longer) t = t.replace(new RegExp(String(L).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*"), "gi"), "\xA4");
-    const nm = String(spellName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
-    const lvIn = (x) => {
-      const k = /(\d)(?:st|nd|rd|th)|level\s*(\d)/i.exec(x || "");
-      return k ? +(k[1] || k[2]) : null;
-    };
-    let level = null, charges = null, perLevel = null;
-    const m = new RegExp(`\\b${nm}\\s*\\(((?:at\\s+)?(?:level\\s*\\d|\\d(?:st|nd|rd|th))[^)]*)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, "i").exec(t);
-    if (m) {
-      level = lvIn(m[1]);
-      if (m[2]) charges = +m[2];
-    }
-    const c2 = new RegExp(`\\b${nm}\\s*\\((?:expends?\\s+)?(\\d+)\\s*charges?\\b[^)]*\\)`, "i").exec(t);
-    if (charges == null && c2) charges = +c2[1];
-    if (/charge cost/i.test(t)) {
-      const pl = new RegExp(`\\b${nm}\\s+(\\d+)\\s+charges?\\s+per\\s+spell\\s+level(?:\\s*\\(maximum\\s+(\\d+)[^)]*\\))?`, "i").exec(t);
-      if (pl) perLevel = { per: +pl[1], max: pl[2] ? +pl[2] : null };
-      else {
-        const row = new RegExp(`\\b${nm}(?:\\s*\\(([^)]*)\\))?\\s+(\\d+)\\b(?!\\s*(?:(?:feet|foot|ft|minutes?|hours?|days?)\\b|d\\d|%))`, "i").exec(t);
-        if (row) {
-          if (charges == null) charges = +row[2];
-          if (level == null && row[1]) level = lvIn(row[1]);
-        }
-      }
-    }
-    const wf = new RegExp(`(?:no more than (\\d+)|\\d+ or more)(?: of [^.]{0,30}?)? charges[^.]{0,40}? cast (?:the )?${nm}[^.]*\\.\\s*For (\\d+) charges?, you cast the (?:level (\\d)|(\\d)(?:st|nd|rd|th)[- ]level) version[^.]*\\.\\s*You (?:can )?increase the spell(?:[\u2019']?s)?(?: slot)? level by (?:1|one) for each additional charge`, "i").exec(t);
-    const total = +(/\b(?:has|have) (\d+) charges\b/i.exec(t)?.[1] || 0);
-    if (wf && (wf[1] || total)) {
-      const max = wf[1] ? +wf[1] : total, c0 = +wf[2], l0 = +(wf[3] || wf[4]);
-      level = l0;
-      charges = c0;
-      perLevel = { from: l0, base: c0, max: Math.min(9, l0 + (max - c0)) };
-    }
-    const om = new RegExp(`\\b${nm}\\s*\\((\\d+) or more charges[^)]*\\)`, "i").exec(t);
-    if (om && !perLevel && total && /increase the spell(?:[’']?s)?(?: slot)? level by (?:1|one) for each additional charge/i.test(t)) {
-      charges = +om[1];
-      perLevel = { base: +om[1], extra: total - +om[1] };
-    }
-    const eq = new RegExp(`no more than (\\d+) charges to cast [^.]*\\b${nm}\\b[^.]*?(?:\\.|;)[^.]*level is equal to the number of (?:expended )?charges`, "i").exec(t);
-    if (eq && !perLevel) perLevel = { per: 1, max: Math.min(9, +eq[1]) };
-    if (charges == null && !perLevel) {
-      const ex = new RegExp(`expend (\\d+|one|two|three|four|five|six)(?: or more)? (?:of (?:the|its) [^.]{0,30}?)?charges?(?: \\([^)]*\\))?(?: [^.]{0,30}?)? (?:to|and) cast ([^.]{0,80})`, "gi");
-      let k;
-      while (k = ex.exec(t)) {
-        if (new RegExp(`\\b${nm}\\b`, "i").test(k[2]) || /\b(?:one of|the following|these|its) spells?\b|\bone of the following\b/i.test(k[2])) {
-          charges = NUMW[k[1].toLowerCase()] ?? +k[1];
-          break;
-        }
-      }
-    }
-    const noteN = /\b(\d+)\s*charges?\b/i.exec(String(notes || ""));
-    if (charges == null && !perLevel && noteN) charges = +noteN[1];
-    const at = new RegExp(`\\b${nm}\\b`, "i").exec(t), near = at ? t.slice(at.index, at.index + 380).split(/(?<=\.)\s+(?=(?:[A-Z][\w’'-]*\s?){1,4}\.\s)/)[0] : "";
-    const once = /can[’']?t be used to cast (?:that|the same|this) spell again until the next dawn|(?:that|this) bead can[’']?t be used again until the next dawn|once one of these properties is used, that property can[’']?t be used again until the next dawn|can[’']?t cast (?:that|the same|this) spell again from (?:it|the \w+) until the next dawn/i.test(t) || /can[’']?t (?:be used|be cast|cast)[^.]{0,50}again until the next dawn|can[’']?t be used to cast (?:it|that|this)[^.]{0,30}until the next dawn|can[’']?t do so again until the next dawn/i.test(near);
-    return { level, charges, perLevel, once };
-  }
-  function itemVariant(lib, name, base) {
-    if (!lib?.all || !name) return null;
-    const memo = lib.memo || /* @__PURE__ */ new Map(), k = "itemVariants";
-    if (!memo.has(k)) memo.set(k, lib.all("item").filter((x) => x.fields?.["Variant of"] || /\([^)]*\)\s*$/.test(x.name)));
-    const f = fold(name).trim(), b = fold(base || "").trim();
-    const hits = memo.get(k).filter((x) => fold(x.name).trim().startsWith(f + " ("));
-    return hits.find((x) => b && fold(x.fields?.["Variant of"] || "").trim() === b) || hits.find((x) => x.fields?.["Variant of"]) || hits[0] || null;
-  }
-  function longerSpellNames(lib, name) {
-    if (!lib?.all) return [];
-    const memo = lib.memo || /* @__PURE__ */ new Map(), k = "longerSpells";
-    if (!memo.has(k)) memo.set(k, [...new Set(lib.all("spell").map((e) => e.name))]);
-    const f = fold(name).trim();
-    return memo.get(k).filter((n2) => {
-      const g = fold(n2).trim();
-      return g !== f && new RegExp(`\\b${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(g);
-    });
-  }
-  function itemTexts(c, lib, it) {
-    let e = itemVariant(lib, it.name, it.entry) || it.entry && lib?.find?.("item", it.entry) || resolve(c, lib, "item", it.ref?.name || it.name).entry;
-    if (e && !String(e.text || e.desc || "").trim() && lib?.all) e = lib.all("item").find((x) => fold(x.name) === fold(e.name) && String(x.text || x.desc || "").trim()) || e;
-    const own = [it.desc, it.notes].filter((x) => typeof x === "string" && x).join("\n");
-    const dbText = itemOwnText([e?.text, e?.desc, e?.fields?.Spells ? `Spells: ${e.fields.Spells}` : ""].filter((x) => typeof x === "string" && x).join("\n"), it.name, e?.name);
-    return { own, dbText, entry: e };
-  }
-  function itemSpellNames(text, lib) {
-    if (!lib?.all || !text) return [];
-    const memo = lib.memo || /* @__PURE__ */ new Map(), k = "spellNameMap";
-    if (!memo.has(k)) memo.set(k, new Map(lib.all("spell").map((e) => [fold(e.name).replace(/[’']/g, "'").trim(), e.name])));
-    const names = memo.get(k);
-    const t = String(text).replace(/[’]/g, "'");
-    const out = [], add = (raw) => {
-      const x = fold(String(raw || "").replace(/^(?:the|a|an|either|or|and)\s+/i, "").replace(/\s+spells?$/i, "").replace(/\s*\([^)]*\)\s*/g, " ").replace(/[*_]/g, "")).replace(/[’']/g, "'").trim();
-      const n2 = names.get(x);
-      if (n2 && !out.includes(n2)) out.push(n2);
-      return !!n2;
-    };
-    const addList = (txt) => {
-      for (const part of String(txt).split(/,\s*/)) {
-        const p = part.replace(/^(?:and|or)\s+/i, "");
-        if (!add(p)) for (const q of p.split(/\s+(?:and|or)\s+/)) add(q);
-      }
-    };
-    for (const m of t.matchAll(/(?:following|these) spells?(?: from it)?\s*(?:\([^)]*\))?\s*:\s*([^.\n]+)/gi)) addList(m[1]);
-    for (const m of t.matchAll(/^\s*Spells\s*(?:\([^)]*\))?\s*:\s*(.+)$/gim)) addList(m[1]);
-    if (/\bcast|\bspells?\b/i.test(t)) {
-      for (const line of t.split("\n")) if (line.includes("	")) for (const cell of line.split("	")) add(cell);
-    }
-    for (const m of t.matchAll(/version of ((?:[A-Z][\w'-]*\s*){1,5})/g)) {
-      const w = m[1].trim().split(/\s+/);
-      for (let n2 = w.length; n2 > 0; n2--) {
-        const b = out.length;
-        add(w.slice(0, n2).join(" "));
-        if (out.length > b) break;
-      }
-    }
-    for (const line of t.split("\n")) {
-      const m = /^\s*(?:[-•*]\s*)?([A-Z][^()\t\n:]{1,60}?)\s*\((?:\d+(?:st|nd|rd|th)|cantrip|level\s*\d)[^)]*\)/i.exec(line);
-      if (m) add(m[1]);
-    }
-    for (const m of t.matchAll(/\bcast (?:the )?((?:[A-Z][\w'\/-]*(?:\s+(?:of|from|and|or|the|with|to|into|without|in|on|at|for|by|a)\b)?\s*){1,7})/g)) {
-      for (const side of m[1].trim().split(/\s+or\s+/)) {
-        const words2 = side.trim().split(/\s+/);
-        for (let n2 = words2.length; n2 > 0; n2--) if (add(words2.slice(0, n2).join(" "))) break;
-      }
-    }
-    return out;
-  }
-  function itemSpellsFor(c, lib, it) {
-    const { own, dbText } = itemTexts(c, lib, it);
-    const names = [.../* @__PURE__ */ new Set([...itemSpellNames(own, lib), ...itemSpellNames(dbText, lib)])];
-    const have = new Set((c.spells || []).filter((s) => fold(s.from || "") === fold(it.name)).map((s) => fold(s.name)));
-    return { names, missing: names.filter((n2) => !have.has(fold(n2))) };
-  }
-  function addItemSpells(c, lib, it, only = null) {
-    const { missing } = itemSpellsFor(c, lib, it);
-    const pick = only ? missing.filter((n2) => only.includes(n2)) : missing;
-    if (!pick.length) return c;
-    const next = { ...c, spells: [...c.spells || []] };
-    for (const name of pick) {
-      const s = { name, from: it.name, prepared: true, always: false };
-      const r = itemSpellRule(next.inventory ? next : c, lib, s);
-      const lvl = spellLevel(resolve(c, lib, "spell", name).entry || {});
-      if (r?.once && lvl > 0) s.single = { reset: "long", used: false };
-      next.spells.push(s);
-    }
-    return next;
-  }
-  function itemSpellRule(c, lib, s) {
-    if (!s?.from || !(c.inventory || []).length) return null;
-    const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
-    if (!it) return null;
-    const { own, dbText } = itemTexts(c, lib, it);
-    const longer = longerSpellNames(lib, s.name);
-    const a = itemSpellText(own, s.name, "", longer), b = itemSpellText(dbText, s.name, s.notes, longer);
-    const pick = (k) => a[k] != null && a[k] !== false ? a[k] : b[k];
-    const tr = it.chargesKey && (c.trackers || []).find((t) => t.key === it.chargesKey) || (c.trackers || []).find((t) => (!t.item || t.item === it.id) && fold(t.label).startsWith(fold(it.name)));
-    const rule = { level: pick("level"), charges: pick("charges"), perLevel: a.perLevel || b.perLevel, once: a.once || b.once, key: tr?.key || it.chargesKey || null };
-    return rule.level || rule.charges != null || rule.perLevel || rule.once ? rule : null;
-  }
-  function withItemRule(c, lib, s, base = null) {
-    const r = itemSpellRule(c, lib, s);
-    if (!r) return s;
-    const lvl = base ?? spellLevel(resolve(c, lib, "spell", s.name).entry || s.data || s);
-    const out = { ...s, itemRule: r };
-    if (r.level && r.level >= lvl) out.fixedLevel = r.level;
-    if (r.perLevel && r.key && s.charge === void 0) {
-      const pl = r.perLevel, from = pl.from || lvl;
-      const top = pl.from ? pl.max : pl.extra != null ? Math.min(9, lvl + pl.extra) : pl.max || 9;
-      const cost = (L) => pl.base != null ? pl.base + (L - from) : pl.per * L;
-      out.itemLevels = [];
-      for (let L = from; L <= top; L++) out.itemLevels.push({ level: L, n: cost(L) });
-      delete out.fixedLevel;
-    } else if (s.charge === void 0 && r.charges && r.key) out.charge = { key: r.key, n: r.charges, auto: true };
-    if (s.single === void 0 && !s.free && r.once && lvl > 0) out.single = { reset: "long", used: false, auto: true };
-    return out;
-  }
-  function characterSpells(c, lib) {
-    const lvl = (c.levels || []).length;
-    return (c.spells || []).map((s, index) => {
-      const base = resolve(c, lib, "spell", s.name).entry || s.data || null;
-      const entry = base && s.own ? { ...base, own: s.own, fields: { ...base.fields || {}, ...s.own.range ? { Range: s.own.range } : {} } } : base;
-      const lv0 = spellLevel(entry || s);
-      s = withItemRule(c, lib, s, lv0);
-      return {
-        ...s,
-        index,
-        entry,
-        missing: !entry,
-        level: spellLevel(entry || s),
-        concentration: isConcentration(entry || s),
-        ritual: isRitual(entry)
-      };
-    }).filter((s) => !(s.minLevel && lvl < s.minLevel)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
-  }
-  function classSpellList(lib, cls, maxLevel = 9, extra = []) {
-    const want = fold(cls).trim();
-    let list = lib.all("spell").filter((e) => String(e.fields?.Classes || "").split(/\s*,\s*/).some((x) => fold(x).trim() === want));
-    if (!list.length && want === fold(SPIRIT_CLASS)) list = sojournerBaseList().map((n2) => lib.find("spell", n2)).filter(Boolean);
-    const ids = new Set(list.map((e) => e.id));
-    for (const n2 of extra) {
-      const e = lib.find("spell", n2);
-      if (e && !ids.has(e.id)) {
-        ids.add(e.id);
-        list.push(e);
-      }
-    }
-    return list.filter((e) => spellLevel(e) <= maxLevel).sort((a, b) => spellLevel(a) - spellLevel(b) || a.name.localeCompare(b.name));
-  }
-  function maxSpellLevel(d) {
-    return Math.max(d.slots.length, d.pact ? d.pact.level : 0);
-  }
-  function prepLimits(d) {
-    const out = {};
-    for (const [cls, cols] of Object.entries(d.columns)) {
-      const get = (re) => {
-        const k = Object.keys(cols).find((h) => re.test(h));
-        return k ? parseInt(cols[k], 10) || 0 : null;
-      };
-      const prepared = get(/^(?:prepared spells|spells known)$/i), cantrips = get(/^cantrips( known)?$/i);
-      if (prepared !== null || cantrips !== null) out[cls] = { prepared, cantrips };
-    }
-    return out;
-  }
-  function prepCounts(list, cls) {
-    const mine = list.filter((s) => fold(s.from || "").trim() === fold(cls).trim() && s.prepared && !s.always);
-    return { cantrips: mine.filter((s) => s.level === 0).length, prepared: mine.filter((s) => s.level > 0).length };
-  }
-  function castsWithSlots(c, d, s) {
-    if (s.level === 0) return false;
-    if (s.grant === "ritual") return false;
-    if (s.single) return false;
-    const from = fold(s.from || "").trim();
-    if ((d.casting || []).some((x) => fold(x.cls).trim() === from)) return true;
-    const fromItem = from === "item" || s.origin === "item" || (c.inventory || []).some((it) => fold(it.name).trim() === from);
-    if (fromItem || s.single) return false;
-    return true;
-  }
-  var LAND_TYPES = ["arid", "polar", "temperate", "tropical"];
-  function subclassSpellRows(text, land = null) {
-    const out = [];
-    let cur = null, lands = false;
-    for (const raw of String(text || "").split("\n")) {
-      const l = raw.trim();
-      const lm = /^(Arid|Polar|Temperate|Tropical) Land$/i.exec(l);
-      if (lm) {
-        cur = lm[1].toLowerCase();
-        lands = true;
-        continue;
-      }
-      const m = /^(\d{1,2})\t(.+)$/.exec(raw.replace(/\s{2,}/g, "	"));
-      if (!m) continue;
-      if (lands && cur !== land) continue;
-      out.push({ level: +m[1], names: m[2].split(/\s*,\s*/).map((x) => x.replace(/[.*]+$/, "").trim()).filter(Boolean) });
-    }
-    return out;
-  }
-  var isSubclassSpellFeature = (it) => /spells$/i.test(it?.name || "") && /always have (?:the|certain|these|those)?\s*(?:listed )?spells|have the spells listed|you thereafter always have/i.test(it?.text || "") && /^\d{1,2}\t/m.test(it?.text || "");
-  function needsLand(c, lib) {
-    return subclassSpellFeatures(c, lib).some(({ it }) => /^(Arid|Polar|Temperate|Tropical) Land$/im.test(it.text));
-  }
-  function subclassSpellFeatures(c, lib) {
-    const count = /* @__PURE__ */ new Map(), sub = /* @__PURE__ */ new Map();
-    for (const l of c.levels || []) {
-      count.set(l.cls, (count.get(l.cls) || 0) + 1);
-      if (l.subclass) sub.set(l.cls, l.subclass);
-    }
-    const out = [];
-    for (const [cls, level] of count) {
-      const name = sub.get(cls) || (c.subclasses || {})[cls];
-      if (!name) continue;
-      const e = resolve(c, lib, "subclass", name).entry;
-      for (const s of e?.sections || []) for (const it of s.items || []) if ((!it.level || it.level <= level) && isSubclassSpellFeature(it)) out.push({ cls, level, subclass: e.name, it });
-    }
-    return out;
-  }
-  function subclassSpells(c, lib) {
-    const land = c.play?.landType || null, out = [];
-    for (const { cls, level, subclass, it } of subclassSpellFeatures(c, lib)) {
-      for (const r of subclassSpellRows(it.text, land)) if (r.level <= level) for (const n2 of r.names) {
-        const e = lib.find("spell", n2);
-        out.push({ name: e ? e.name : n2, from: subclass, cls });
-      }
-    }
-    return [...out, ...featureSpells(c, lib), ...spiritCantrips(c, lib)];
-  }
-  function alwaysPreparedNames(text, lib) {
-    const ms = [...String(text || "").matchAll(/always have the ([A-Z][^.]*?) spells? prepared/g)];
-    if (ms.length >= 3) return [];
-    const out = [];
-    for (const m of ms) {
-      for (let part of m[1].split(/\s*,\s*/)) {
-        part = part.replace(/^and\s+/i, "").trim();
-        if (!part) continue;
-        const whole = lib.find("spell", part);
-        if (whole) {
-          out.push(whole.name);
-          continue;
-        }
-        for (const p of part.split(/\s+and\s+/)) {
-          const e = lib.find("spell", p.trim());
-          out.push(e ? e.name : p.trim());
-        }
-      }
-    }
-    return out;
-  }
-  var LIMIT = /\bOnce you (?:use|have used) this (?:feature|benefit)|can(?:'|’|no)t (?:use|do) (?:it|this|so|this feature) again until you finish|a number of times equal to|You can cast it in that way/i;
-  function pointSpells(text, lib) {
-    const t = String(text || "").replace(/\s+/g, " "), out = [];
-    const N = { one: 1, two: 2, three: 3, four: 4, five: 5, a: 1, an: 1 };
-    const names = (list) => {
-      const got = [];
-      for (let part of list.replace(/^\s*the\s+/i, "").replace(/\b(?:spells?|cantrips?)\b/gi, " ").replace(/,?\s+and the\s+/gi, " and ").split(/\s*,\s*|\s+or\s+/)) {
-        part = part.replace(/^\s*(?:and|or)\s+/i, "").replace(/\s+/g, " ").trim();
-        if (!part) continue;
-        const e = lib.find("spell", part);
-        if (e) {
-          got.push(e.name);
-          continue;
-        }
-        for (const p of part.split(/\s+and\s+/)) {
-          const x = lib.find("spell", p.trim());
-          if (x) got.push(x.name);
-        }
-      }
-      return got;
-    };
-    if ((t.match(/\bPrerequisite:/g) || []).length >= 2) return [];
-    for (const m of t.matchAll(/\bexpend (\d+|one|two|three|four|five|a|an) (?:uses? of (?:your |this class's )?)?([A-Za-z][A-Za-z’' ]*?) to cast ([^.;]+?)(?:\.|;| as | at | without | using |, and you|$)/g)) {
-      const n2 = +m[1] || N[m[1].toLowerCase()] || 1;
-      let label = m[2].trim().replace(/^.*\bspell slot or (?:a |one )?(?:uses? of (?:your )?)?/i, "").replace(/\bPoint$/, "Points").replace(/\bDie$/, "Dice").replace(/\b(\w)/, (x) => x.toUpperCase());
-      for (const name of names(m[3])) out.push({ name, cost: { label, n: n2 } });
-    }
-    const ab3 = (/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) is your spellcasting ability\b/.exec(t) || [])[1];
-    if (ab3) for (const x of out) x.ability = ab3.slice(0, 3).toUpperCase();
-    for (const m of t.matchAll(/\b[Yy]ou (?:also )?(?:know|learn) the ([A-Z][A-Za-z’' ]+?) (?:spell|cantrip)s?\b/g)) for (const name of names(m[1])) if (!out.some((x) => x.name === name)) out.push({ name, cost: null, ...ab3 ? { ability: ab3.slice(0, 3).toUpperCase() } : {} });
-    for (const m of t.matchAll(/\bspend (\d+|one|two|three|four|five|a|an) ([A-Z][A-Za-z’' ]*?(?:Points?|Dice|Die)) to cast ([^.;]+?)(?:\.|;| as | at | without | using |, and you|$)/g)) {
-      const n2 = +m[1] || N[m[1].toLowerCase()] || 1, label = m[2].trim().replace(/\bPoint$/, "Points").replace(/\bDie$/, "Dice");
-      for (const name of names(m[3])) if (!out.some((x) => x.name === name)) out.push({ name, cost: { label, n: n2 }, ...ab3 ? { ability: ab3.slice(0, 3).toUpperCase() } : {} });
-    }
-    let last = [];
-    for (const sen of t.split(/(?<=[.!?])\s+/)) {
-      if (!/\bcast|spells? prepared|cantrips? prepared/i.test(sen) || /^[^]*?\bcast/i.exec(sen)?.[0].match(/\b(?:when(?:ever)?|if|after|before|until) you cast$/i)) continue;
-      const ab22 = (/\busing (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) as (?:the|your) spellcasting (?:ability|modifier)/i.exec(sen) || [])[1] || ab3;
-      const extra = ab22 ? { ability: ab22.slice(0, 3).toUpperCase() } : {};
-      let m = /\b(?:always )?have the ([A-Z][^.]*?) (?:spells?|cantrips?) prepared/.exec(sen);
-      if (m && (!/^always/.test(m[0]) || /cantrip/.test(m[0]))) {
-        for (const name of names(m[1])) if (!out.some((x) => x.name === name)) out.push({ name, cost: null, ...extra });
-      }
-      if (m) last = names(m[1]);
-      const after2 = m ? sen.slice(m.index + m[0].length) : sen;
-      m = /\bcast (?:the )?([A-Z][A-Za-z’' ,]*?(?: (?:and|or) [A-Z][A-Za-z’' ]*?)*)(?: spells?| cantrips?)?(?= on | once| but only| without| using| as a| at will|,(?! (?:and |or )?[A-Z])|\.| requiring| targeting)/.exec(after2);
-      const k = [...sen.matchAll(/\b(?:learn|know) (?:the )?([A-Z][A-Za-z’' ]+?)(?: spell| cantrip|,|\.| without| as)/g)].flatMap((x) => names(x[1]));
-      if (k.length) last = k;
-      const list = m ? names(m[1]) : /\bcast (?:it|them)\b/.test(after2) ? last : [];
-      if (m && list.length) last = list;
-      if (!list.length) continue;
-      const ritual = /\bonly as (?:a )?Rituals?\b/i.test(sen);
-      const noSlot = /without (?:expending |using )?(?:a )?spell slots?|no spell slot|at will/i.test(sen);
-      const counted = /\b(?:twice|three times|four times|five times|a number of times)\b/i.test(sen) && /\bregain (?:all )?(?:expended|spent) uses\b/i.test(t);
-      const viaFeature = counted || /\buse this (?:feature|benefit) to cast\b|\b(?:used|use) for this feature\b/i.test(sen) || !/\bonce\b/i.test(sen.replace(/minimum of once/gi, "")) && LIMIT.test(t);
-      const once = /\bonce\b/i.test(sen.replace(/minimum of once/gi, "")) || /\bonce (?:per|a) day\b/i.test(t);
-      if (!(ritual || noSlot || viaFeature || /\b(?:immediately|you) cast\b/.test(sen))) continue;
-      const how = ritual ? { grant: "ritual" } : viaFeature ? { grant: "feature" } : once ? { grant: "free", reset: /Short or Long Rest|Short Rest/i.test(t) ? "short" : "long" } : { grant: "atWill" };
-      for (const name of list) {
-        const had = out.find((x) => x.name === name);
-        if (!had) out.push({ name, cost: null, ...extra, ...how });
-        else if (!had.cost) Object.assign(had, extra, how);
-      }
-    }
-    return out;
-  }
-  function featureSpells(c, lib) {
-    const count = /* @__PURE__ */ new Map(), sub = /* @__PURE__ */ new Map(), out = [];
-    for (const l of c.levels || []) {
-      count.set(l.cls, (count.get(l.cls) || 0) + 1);
-      if (l.subclass) sub.set(l.cls, l.subclass);
-    }
-    const scan = (items, level, from, cls) => {
-      for (const it of items) {
-        if (it.level && it.level > level) continue;
-        if (/options?$/i.test(it.name || "") || isSubclassSpellFeature(it)) continue;
-        for (const n2 of alwaysPreparedNames(it.text, lib)) out.push({ name: n2, from, cls });
-        for (const x of pointSpells(it.text, lib)) {
-          const cost = x.cost || (x.grant === "feature" ? { label: String(it.name || "").replace(/\s*\(.*?\)\s*$/, "").trim(), n: 1 } : null);
-          const had = out.find((o) => o.name === x.name && o.from === from);
-          if (had) {
-            if (cost && !had.cost) had.cost = cost;
-            continue;
-          }
-          out.push({ name: x.name, from, cls, ...cost ? { cost } : {}, ...x.ability ? { ability: x.ability } : {}, ...x.grant && x.grant !== "feature" ? { grant: x.grant } : {}, ...x.reset ? { reset: x.reset } : {} });
-        }
-      }
-    };
-    for (const [cls, level] of count) {
-      const ce = resolve(c, lib, "class", cls).entry;
-      if (ce) scan((ce.sections || []).flatMap((s) => s.items || []), level, cls, cls);
-      const sn = sub.get(cls) || (c.subclasses || {})[cls];
-      const se = sn && resolve(c, lib, "subclass", sn).entry;
-      if (se) scan((se.sections || []).flatMap((s) => s.items || []), level, se.name, cls);
-    }
-    for (const f of c.feats || []) {
-      const base = String(f.name || "").replace(/\s*\([^)]*\)\s*$/, "");
-      const fe = resolve(c, lib, "feat", f.name).entry || resolve(c, lib, "feat", base).entry;
-      if (fe) for (const n2 of alwaysPreparedNames(fe.text, lib)) out.push({ name: n2, from: f.name });
-    }
-    return out;
-  }
-  function grantOf(w, had = null) {
-    if (w.grant === "free") return { free: { ...had && had.n > 1 ? { n: had.n, usedN: had.usedN || 0 } : {}, reset: w.reset || "long", used: !!(had && had.used) } };
-    if (w.grant === "ritual" || w.grant === "atWill") return { grant: w.grant };
-    return {};
-  }
-  function syncSubclassSpells(c, lib) {
-    const want = subclassSpells(c, lib), have = c.spells || [];
-    const key2 = (s) => fold(s.name).trim() + "|" + fold(s.from || "").trim();
-    const wantKeys = new Set(want.map(key2));
-    const removed = have.filter((s) => s.auto === "subclass" && !wantKeys.has(key2(s)));
-    const seen = /* @__PURE__ */ new Set();
-    for (let i = want.length - 1; i >= 0; i--) {
-      const k = fold(want[i].name).trim();
-      if (seen.has(k)) want.splice(i, 1);
-      else seen.add(k);
-    }
-    const names = new Set(have.filter((s) => !removed.includes(s)).map((s) => fold(s.name).trim()));
-    const added = want.filter((w) => !names.has(fold(w.name).trim()) && !have.some((s) => key2(s) === key2(w)));
-    const wantNames = new Set(want.map((w) => fold(w.name).trim()));
-    const cover = have.filter((s) => !s.auto && !s.always && s.prepared && !s.origin && wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
-    const uncover = have.filter((s) => s.granted && !wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
-    const sig = (s) => JSON.stringify([s.cost || null, s.grant === "free" ? null : s.grant || null, s.free ? s.free.reset : s.grant === "free" ? s.reset : null]);
-    const costFix = have.map((s, i) => [s, i]).filter(([s]) => s.auto === "subclass" && !removed.includes(s)).map(([s, i]) => [i, want.find((w) => fold(w.name).trim() === fold(s.name).trim()) || {}]).filter(([i, w]) => sig(have[i]) !== sig(w));
-    if (!removed.length && !added.length && !cover.length && !uncover.length && !costFix.length) return { character: c, added, removed };
-    const next = JSON.parse(JSON.stringify(c));
-    for (const [i, w] of costFix) {
-      const s = next.spells[i];
-      if (w.cost) s.cost = w.cost;
-      else delete s.cost;
-      if (w.ability) s.ability = w.ability;
-      Object.assign(s, grantOf(w, s.free));
-      if (!w.grant || w.grant === "free") delete s.grant;
-      if (w.grant !== "free") delete s.free;
-    }
-    for (const i of cover) {
-      next.spells[i].always = true;
-      next.spells[i].granted = true;
-    }
-    for (const i of uncover) {
-      delete next.spells[i].always;
-      delete next.spells[i].granted;
-    }
-    next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...w.cls ? { cls: w.cls } : {}, ...w.cost ? { cost: w.cost } : {}, ...w.ability ? { ability: w.ability } : {}, ...grantOf(w), prepared: true, always: true, auto: "subclass" }))];
-    return { character: next, added, removed };
-  }
-  var ABBR = { Strength: "STR", Dexterity: "DEX", Constitution: "CON", Intelligence: "INT", Wisdom: "WIS", Charisma: "CHA" };
-  function spellGist(e) {
-    const f = e?.fields || {}, t = String(e?.text || "");
-    const ct = String(f["Casting Time"] || "").replace(/^1 /, "").replace(/,.*$/, "").replace(/^action$/i, "Action").replace(/^bonus action$/i, "Bonus Action").replace(/^reaction$/i, "Reaction");
-    const range = String(f.Range || "").replace(/\s*feet\b/i, " ft").replace(/\s*\(.*\)$/, "");
-    const dmg = /(\d+d\d+(?:\s*\+\s*\d+)?)\s+([A-Z][a-z]+) damage/.exec(t);
-    const heal2 = /regains? (?:a number of )?Hit Points equal to (\d+d\d+|\w+)/i.exec(t) || (/regains? .{0,40}Hit Points/i.test(t) ? ["", ""] : null);
-    const save = /(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/.exec(t);
-    const atk = /\b(melee|ranged) spell attack/i.exec(t);
-    return [ct, range, dmg ? `${dmg[1].replace(/\s+/g, "")} ${dmg[2]}` : heal2 ? `heals${heal2[1] ? " " + heal2[1] : ""}` : "", save ? `${ABBR[save[1]]} save` : atk ? "spell attack" : ""].filter(Boolean).join(" \xB7 ");
-  }
-  var SPELL_FILTERS = [["action", "A", "Cast with an Action"], ["bonus", "BA", "Cast with a Bonus Action"], ["reaction", "R", "Cast with a Reaction"], ["damage", "\u2694 Damage"], ["heal", "\u271A Healing"], ["ritual", "Ritual"], ["noconc", "No Concentration"]];
-  function spellTags(e) {
-    const f = e?.fields || {}, t = String(e?.text || ""), ct = String(f["Casting Time"] || "");
-    const conc = /yes|true/i.test(String(f.Concentration ?? "")) || /concentration/i.test(String(f.Duration ?? ""));
-    return {
-      damage: /\d+d\d+(?:\s*\+\s*\d+)?\s+[A-Z][a-z]+ damage/.test(t),
-      heal: /regains? .{0,60}Hit Points/i.test(t),
-      action: /\baction\b/i.test(ct.replace(/bonus action/ig, "")),
-      bonus: /bonus action/i.test(ct),
-      reaction: /reaction/i.test(ct),
-      ritual: /yes|true/i.test(String(f.Ritual ?? "")) || /ritual/i.test(ct),
-      noconc: !conc
-    };
-  }
-  var filterSpells = (list, filters) => !filters?.size ? list : list.filter((e) => {
-    const t = spellTags(e);
-    return [...filters].every((k) => t[k]);
-  });
-
   // lib/formula.js
   var FUNCS = {
     MIN: (...a) => Math.min(...a),
@@ -6107,6 +5502,628 @@ ${it.text || ""}`)])];
   }
   var wealthGp = (cur) => Object.entries(cur || {}).reduce((t, [k, v]) => t + (+v || 0) * (COIN[k] || 0), 0);
 
+  // lib/spirits.js
+  var SPIRIT_CLASS = "Sojourner";
+  var SPIRIT_COUNTS = [1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6];
+  var SPIRITS_TEXT = "The Companion\nAn essence of friendship, which encourages you to appreciate company.\nBonus Cantrip. You learn the message cantrip.\nRoaming Spirit. The creature the Companion is drifting with gains an aura of popularity. It gains advantage on all charisma checks and saving throws. \nCompanion Expanded Spells\nThe Companion lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Purify Food and Drink\n5th	Enthrall\n9th	Create Food and Water\n13th	Hallucinatory Terrain\n17th	Mass Cure Wounds\n\nThe Empyrean\nAn agent of light, which guides you to aid others.\nBonus Cantrip. You learn the sacred flame cantrip.\nLuminous Spirit. The creature the empyrean is drifting with can begin shedding bright light on its turn in a 30-foot radius sphere and dim light for an additional 30 feet, or stop shedding the same light (no action required).\nEmpyrean Expanded Spells\nThe Empyrean lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Healing word\n5th	Prayer of healing\n9th	Mass healing word\n13th	Aura of Life\n17th	Summon Celestial\n\nThe Fallen\nA being of death, which reminds you of mortality.\nBonus Cantrip. You learn the chill touch cantrip.\nDying Spirit. The creature the fallen is drifting with has advantage on death saving throws.\nFallen Expanded Spells\nThe Fallen lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Inflict Wounds\n5th	Ray of Enfeeblement\n9th	Summon Undead\n13th	Death Ward\n17th	Contagion\n\nThe Hellion\nAn omen of suffering, who enjoys inflicting misery.\nBonus Cantrip. You learn the poison spray cantrip.\nMerciless Spirit. Once per turn, when the creature the Hellion is drifting with deals damage, it can choose one creature that suffered that damage and deal additional damage to that creature equal to your proficiency bonus.\nHellion Expanded Spells\nThe Hellion lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Hellish Rebuke\n5th	Crown of Madness\n9th	Stinking Cloud\n13th	Summon Greater Demon XGE\n17th	Cloudkill\n\nThe Tectonic\nA force of earth, who encourages you to remain steadfast.\nBonus Cantrip. You learn the blade ward cantrip.\nEnduring Spirit. The creature the Tectonic is drifting with gains temporary hit points equal to your proficiency bonus when the tectonic first drifts with it and at the start of each of its turns. These temporary hit points only last while the tectonic is drifting with it.\nTectonic Expanded Spells\nThe Tectonic lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Earth Tremor XGE\n5th	Earthbind XGE\n9th	Erupting Earth XGE\n13th	Stoneskin\n17th	Wall of Stone\n\nThe Torrent\nAn essence of water, who teaches you to flow.\nBonus Cantrip. You learn the soak VOY cantrip.\nFlowing Spirit. The creature the torrent is drifting with has a climbing and swimming speed equal to their walking speed, and can breathe air and water.\nTorrent Expanded Spells\nThe Torrent lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Create or Destroy Water\n5th	Moonbeam\n9th	Tidal WaveXGE\n13th	Watery SphereXGE\n17th	MaelstromXGE\n\nThe Verdant\nAn agent of nature, who reminds you to appreciate life.\nBonus Cantrip. You learn the thorn whip cantrip.\nLush Spirit. The creature the Verdant is drifting with ignores non-magical difficult terrain.\nVerdant Expanded Spells\nThe Verdant lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Entangle\n5th	Spike Growth\n9th	Summon FeyTCE\n13th	Dominate Beast\n17th	Circle of Power\n\nThe Wildfire\nAn entity of ember, who encourages you to unleash the flames.\nBonus Cantrip. You learn the fire bolt cantrip.\nBlazing Spirit. The creature the wildfire is drifting with gains a bonus to its initiative rolls. This bonus is equal to your proficiency bonus.\nWildfire Expanded Spells\nThe Wildfire lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you.\nSojourner Level	Spells\n1st	Burning Hands\n5th	Pyrotechnics XGE\n9th	Fireball\n13th	Wall of Fire\n17th	Immolation XGE\n\nThe Wyrm\nAn omen of power, who roars with strength.\nBonus Cantrip. You learn the resistance cantrip.\nPrideful Spirit. The creature the wyrm is drifting with has advantage on saving throws against being charmed or frightened.\nWyrm Expanded Spells\nThe Wyrm lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Chromatic Orb\n5th	Dragons Breath XGE\n9th	Protection from Energy\n13th	Fire Shield\n17th	Summon Dragon Spirit FTD\n\nThe Zephyr\nAn essence of wind, who encourages you to run free.\nBonus Cantrip. You learn the gust cantrip.\nRoaming Spirit. The creature the zephyr is drifting with becomes swift and sure-footed. Its speed increases by 5 feet, and opportunity attacks against it have disadvantage.\nZephyr Expanded Spells\nThe Zephyr lets you choose from an expanded list of spells when you learn a Sojourner spell. The following spells are added to the Sojourner spell list for you, which count as Sojourner spells.\nSojourner Level	Spells\n1st	Longstrider\n5th	Gust of Wind\n9th	Wind Wall\n13th	Freedom of Movement\n17th	Control Winds";
+  var SOJOURNER_LIST = ["Control FlamesXGE", "Dancing Lights", "FocusVOY", "Friends", "Guidance", "HaltVOY", "Light", "Mage Hand", "Mending", "Message", "Mind SliverTCE", "Minor Illusion", "Mold EarthXGE", "Prestidigitation", "Shape WaterXGE", "Spare the Dying", "Thaumaturgy", "Vicious Mockery", "Absorb ElementsXGE", "Bane", "Bless", "Cause FearXGE", "Charm Person", "Command", "Cure Wounds", "Detect Magic", "Disguise Self", "Dissonant Whispers", "Expeditious Retreat", "Faerie Fire", "Featherfall", "Fog Cloud", "Identify", "Illusory Script", "Mage Armour", "Silent Image", "Sleep", "Shield", "Tasha's Hideous Laughter", "Aid", "Alter Self", "Augury", "Blindness/Deafness", "Blur", "Calm Emotions", "Detect Thoughts", "Enthrall", "Hold Person", "Invisibility", "Locate Object", "Knock", "Mind SpikeXGE", "Misty Step", "Phantasmal Force", "Ray of Enfeeblement", "Rope Trick", "See Invisibility", "Silence", "Suggestion", "Summon BeastTCE", "Tasha's Mind WhipTCE", "Blink", "Clairvoyance", "Counterspell", "Create Food and Water", "Dispel Magic", "Enemies AboundXGE", "Fear", "Fly", "Haste", "Hypnotic Pattern", "Intellect FortressTCE", "Major Image", "Slow", "Tiny ServantXGE", "Water Breathing", "Water Walk", "Arcane Eye", "Banishment", "Charm MonsterXGE", "Compulsion", "Confusion", "Dimension Door", "Fabricate", "Greater Invisibility", "Hallucinatory Terrain", "Locate Creature", "Otiluke's Resilient Sphere", "Phantasmal Killer", "Polymorph", "Summon ElementalTCE", "Contact Other Plane", "Creation", "Dominate Person", "Dream", "Geas", "Hold Monster", "Legend Lore", "Mass Cure Wounds", "Mislead", "Modify Memory", "Rary's Telepathic Bond", "Scrying", "Seeming", "Skill EmpowermentXGE", "Synaptic StaticXGE"];
+  var ALIAS = { featherfall: "Feather Fall", "mage armour": "Mage Armor" };
+  var cleanSpellName = (n2) => {
+    const x = String(n2).replace(/\s*(?:XGE|TCE|VOY|FTD)$/, "").trim();
+    return ALIAS[fold(x)] || x;
+  };
+  var ORD = (s) => parseInt(s, 10) || 0;
+  function parseSpirits(text) {
+    const lines = String(text || "").split("\n").map((l) => l.replace(/^#+\s*/, "").trim());
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^The ([A-Z][a-z]+)$/.exec(lines[i]);
+      if (!m) continue;
+      const j = lines.slice(i + 1, i + 5).findIndex((l) => /^Bonus Cantrip\./i.test(l));
+      if (j < 0) continue;
+      const s = { name: m[1], blurb: lines.slice(i + 1, i + 1 + j).join(" ").trim(), cantrip: "", benefitName: "", benefit: "", spells: [] };
+      const cm = /learn the (.+?) cantrip/i.exec(lines[i + 1 + j]);
+      if (cm) s.cantrip = cleanSpellName(cm[1].replace(/\b\w/g, (x) => x.toUpperCase()).replace(/\b(Of|The|And)\b/g, (x) => x.toLowerCase()));
+      for (let k = i + 2 + j; k < lines.length && !/^The [A-Z][a-z]+$/.test(lines[k]); k++) {
+        const l = lines[k];
+        const b = /^([A-Z][\w’' ]+? Spirit)\.\s*(.+)$/.exec(l);
+        if (b && !s.benefit) {
+          s.benefitName = b[1];
+          s.benefit = b[2].trim();
+          continue;
+        }
+        const r = /^(\d+)(?:st|nd|rd|th)\t(.+)$/.exec(l);
+        if (r) for (const n2 of r[2].split(/\s*,\s*/)) s.spells.push({ level: ORD(r[1]), name: cleanSpellName(n2) });
+      }
+      out.push(s);
+    }
+    return out;
+  }
+  var classEntry = (lib) => lib?.find?.("class", SPIRIT_CLASS) || null;
+  var cache = { key: null, list: null };
+  function spiritDefs(lib) {
+    const e = classEntry(lib);
+    const key2 = e ? `${e.id}|${e.updated || ""}` : "builtin";
+    if (cache.key === key2) return cache.list;
+    let list = [];
+    if (e) {
+      const texts = [e.text, ...(e.sections || []).flatMap((s) => [s.intro, ...(s.items || []).map((it) => `${it.name}
+${it.text || ""}`)])];
+      list = parseSpirits(texts.filter(Boolean).join("\n"));
+    }
+    if (list.length < 2) list = parseSpirits(SPIRITS_TEXT);
+    cache = { key: key2, list };
+    return list;
+  }
+  var sojournerLevel = (c) => (c.levels || []).filter((l) => fold(l.cls || "") === fold(SPIRIT_CLASS)).length;
+  function spiritCount(c, lib) {
+    const lv = sojournerLevel(c);
+    if (!lv) return 0;
+    const t = classEntry(lib)?.table;
+    const col = (t?.headers || []).findIndex((h) => /^spirits$/i.test(String(h).trim()));
+    if (col >= 0) {
+      const row = (t.rows || []).find((r) => parseInt(r[0], 10) === lv);
+      const n2 = row ? parseInt(row[col], 10) : NaN;
+      if (Number.isFinite(n2)) return n2;
+    }
+    return SPIRIT_COUNTS[Math.min(20, lv) - 1];
+  }
+  function chosenSpirits(c, lib) {
+    const defs = spiritDefs(lib);
+    return (c.spirits || []).map((n2) => defs.find((d) => fold(d.name) === fold(n2))).filter(Boolean);
+  }
+  var hasNexus = (c) => sojournerLevel(c) >= 3;
+  function spiritsOnYou(c, lib) {
+    const away = new Set((c.spiritsAway || []).map(fold));
+    return chosenSpirits(c, lib).filter((s) => hasNexus(c) || !away.has(fold(s.name)));
+  }
+  function benefitForYou(s) {
+    return String(s.benefit || "").replace(/\b[Tt]he creature (?:that )?the \w+ is drifting with (has|gains|becomes|ignores|can|deals)\b/g, (_, v) => "you " + { has: "have", gains: "gain", becomes: "become", ignores: "ignore", can: "can", deals: "deal" }[v]).replace(/\b(drifts|drifting) with it\b/g, "$1 with you").replace(/^you/, "You").replace(/\bIt gains\b/g, "You gain").replace(/\bIts speed\b/g, "Your Speed").replace(/\bit can\b/g, "you can").replace(/\bagainst it\b/g, "against you").replace(/\bits (turn|initiative|turns)\b/g, "your $1").replace(/\btheir walking speed\b/g, "your walking speed").replace(/\badvantage\b/g, "Advantage").replace(/\bdisadvantage\b/g, "Disadvantage").replace(/\bcharisma\b/g, "Charisma");
+  }
+  function spiritNumbers(c, lib, pb) {
+    const out = { initiative: 0, speed: 0, why: [] };
+    for (const s of spiritsOnYou(c, lib)) {
+      const t = s.benefit || "";
+      if (/bonus to its initiative rolls[^.]*\.\s*This bonus is equal to your proficiency bonus/i.test(t)) {
+        out.initiative += pb;
+        out.why.push(`The ${s.name}: +${pb} Initiative`);
+      }
+      const sp = /speed increases by (\d+) feet/i.exec(t);
+      if (sp) {
+        out.speed += +sp[1];
+        out.why.push(`The ${s.name}: +${sp[1]} ft Speed`);
+      }
+    }
+    return out;
+  }
+  function spiritCantrips(c, lib) {
+    if (!sojournerLevel(c)) return [];
+    return chosenSpirits(c, lib).filter((s) => s.cantrip).map((s) => {
+      const e = lib.find("spell", s.cantrip);
+      return { name: e ? e.name : s.cantrip, from: SPIRIT_CLASS, cls: SPIRIT_CLASS, spirit: s.name };
+    });
+  }
+  function spiritListSpells(c, lib) {
+    const lv = sojournerLevel(c);
+    return chosenSpirits(c, lib).flatMap((s) => s.spells.filter((x) => x.level <= lv).map((x) => x.name));
+  }
+  var sojournerBaseList = () => SOJOURNER_LIST.map(cleanSpellName);
+
+  // lib/spells.js
+  var RARITY_ROW = /([A-Z][\w’'-]*(?: [\w’'-]+){0,2}) (?:Common|Uncommon|Rare|Very Rare|Legendary|Artifact)\b/g;
+  var NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  function itemOwnText(text, itemName, entryName = "") {
+    const t = String(text || ""), f = fold(itemName || "").trim();
+    if (!f || fold(entryName || "").trim() === f) return t;
+    const lines = t.split("\n"), isRow = (l) => l.includes("	") && /\t(?:Common|Uncommon|Rare|Very Rare|Legendary|Artifact|—|-)\t/i.test(l);
+    const cell = (l) => fold(l.split("	")[0]).trim();
+    const ownLine = lines.findIndex((l) => isRow(l) && cell(l).length > 2 && (f.includes(cell(l)) || cell(l).includes(f)));
+    if (ownLine >= 0) return lines.filter((l, i) => i === ownLine || !isRow(l) || cell(l) === "all").join("\n");
+    const rows = [];
+    let m;
+    RARITY_ROW.lastIndex = 0;
+    while (m = RARITY_ROW.exec(t)) rows.push({ at: m.index, name: fold(m[1]).trim() });
+    const own = rows.findIndex((r) => r.name && (f.includes(r.name) || r.name.includes(f)));
+    if (own < 0) return t;
+    const head = t.slice(0, rows[0].at), end = (i) => i + 1 < rows.length ? rows[i + 1].at : t.length;
+    return head + " " + t.slice(rows[own].at, end(own));
+  }
+  function itemSpellText(text, spellName, notes = "", longer = []) {
+    let t = String(text || "").replace(/\s+/g, " ");
+    for (const L of longer) t = t.replace(new RegExp(String(L).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*"), "gi"), "\xA4");
+    const nm = String(spellName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
+    const lvIn = (x) => {
+      const k = /(\d)(?:st|nd|rd|th)|level\s*(\d)/i.exec(x || "");
+      return k ? +(k[1] || k[2]) : null;
+    };
+    let level = null, charges = null, perLevel = null;
+    const m = new RegExp(`\\b${nm}\\s*\\(((?:at\\s+)?(?:level\\s*\\d|\\d(?:st|nd|rd|th))[^)]*)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, "i").exec(t);
+    if (m) {
+      level = lvIn(m[1]);
+      if (m[2]) charges = +m[2];
+    }
+    const c2 = new RegExp(`\\b${nm}\\s*\\((?:expends?\\s+)?(\\d+)\\s*charges?\\b[^)]*\\)`, "i").exec(t);
+    if (charges == null && c2) charges = +c2[1];
+    if (/charge cost/i.test(t)) {
+      const pl = new RegExp(`\\b${nm}\\s+(\\d+)\\s+charges?\\s+per\\s+spell\\s+level(?:\\s*\\(maximum\\s+(\\d+)[^)]*\\))?`, "i").exec(t);
+      if (pl) perLevel = { per: +pl[1], max: pl[2] ? +pl[2] : null };
+      else {
+        const row = new RegExp(`\\b${nm}(?:\\s*\\(([^)]*)\\))?\\s+(\\d+)\\b(?!\\s*(?:(?:feet|foot|ft|minutes?|hours?|days?)\\b|d\\d|%))`, "i").exec(t);
+        if (row) {
+          if (charges == null) charges = +row[2];
+          if (level == null && row[1]) level = lvIn(row[1]);
+        }
+      }
+    }
+    const wf = new RegExp(`(?:no more than (\\d+)|\\d+ or more)(?: of [^.]{0,30}?)? charges[^.]{0,40}? cast (?:the )?${nm}[^.]*\\.\\s*For (\\d+) charges?, you cast the (?:level (\\d)|(\\d)(?:st|nd|rd|th)[- ]level) version[^.]*\\.\\s*You (?:can )?increase the spell(?:[\u2019']?s)?(?: slot)? level by (?:1|one) for each additional charge`, "i").exec(t);
+    const total = +(/\b(?:has|have) (\d+) charges\b/i.exec(t)?.[1] || 0);
+    if (wf && (wf[1] || total)) {
+      const max = wf[1] ? +wf[1] : total, c0 = +wf[2], l0 = +(wf[3] || wf[4]);
+      level = l0;
+      charges = c0;
+      perLevel = { from: l0, base: c0, max: Math.min(9, l0 + (max - c0)) };
+    }
+    const om = new RegExp(`\\b${nm}\\s*\\((\\d+) or more charges[^)]*\\)`, "i").exec(t);
+    if (om && !perLevel && total && /increase the spell(?:[’']?s)?(?: slot)? level by (?:1|one) for each additional charge/i.test(t)) {
+      charges = +om[1];
+      perLevel = { base: +om[1], extra: total - +om[1] };
+    }
+    const eq = new RegExp(`no more than (\\d+) charges to cast [^.]*\\b${nm}\\b[^.]*?(?:\\.|;)[^.]*level is equal to the number of (?:expended )?charges`, "i").exec(t);
+    if (eq && !perLevel) perLevel = { per: 1, max: Math.min(9, +eq[1]) };
+    if (charges == null && !perLevel) {
+      const ex = new RegExp(`expend (\\d+|one|two|three|four|five|six)(?: or more)? (?:of (?:the|its) [^.]{0,30}?)?charges?(?: \\([^)]*\\))?(?: [^.]{0,30}?)? (?:to|and) cast ([^.]{0,80})`, "gi");
+      let k;
+      while (k = ex.exec(t)) {
+        if (new RegExp(`\\b${nm}\\b`, "i").test(k[2]) || /\b(?:one of|the following|these|its) spells?\b|\bone of the following\b/i.test(k[2])) {
+          charges = NUMW[k[1].toLowerCase()] ?? +k[1];
+          break;
+        }
+      }
+    }
+    const noteN = /\b(\d+)\s*charges?\b/i.exec(String(notes || ""));
+    if (charges == null && !perLevel && noteN) charges = +noteN[1];
+    const at = new RegExp(`\\b${nm}\\b`, "i").exec(t), near = at ? t.slice(at.index, at.index + 380).split(/(?<=\.)\s+(?=(?:[A-Z][\w’'-]*\s?){1,4}\.\s)/)[0] : "";
+    const once = /can[’']?t be used to cast (?:that|the same|this) spell again until the next dawn|(?:that|this) bead can[’']?t be used again until the next dawn|once one of these properties is used, that property can[’']?t be used again until the next dawn|can[’']?t cast (?:that|the same|this) spell again from (?:it|the \w+) until the next dawn/i.test(t) || /can[’']?t (?:be used|be cast|cast)[^.]{0,50}again until the next dawn|can[’']?t be used to cast (?:it|that|this)[^.]{0,30}until the next dawn|can[’']?t do so again until the next dawn/i.test(near);
+    return { level, charges, perLevel, once };
+  }
+  function itemVariant(lib, name, base) {
+    if (!lib?.all || !name) return null;
+    const memo = lib.memo || /* @__PURE__ */ new Map(), k = "itemVariants";
+    if (!memo.has(k)) memo.set(k, lib.all("item").filter((x) => x.fields?.["Variant of"] || /\([^)]*\)\s*$/.test(x.name)));
+    const f = fold(name).trim(), b = fold(base || "").trim();
+    const hits = memo.get(k).filter((x) => fold(x.name).trim().startsWith(f + " ("));
+    return hits.find((x) => b && fold(x.fields?.["Variant of"] || "").trim() === b) || hits.find((x) => x.fields?.["Variant of"]) || hits[0] || null;
+  }
+  function longerSpellNames(lib, name) {
+    if (!lib?.all) return [];
+    const memo = lib.memo || /* @__PURE__ */ new Map(), k = "longerSpells";
+    if (!memo.has(k)) memo.set(k, [...new Set(lib.all("spell").map((e) => e.name))]);
+    const f = fold(name).trim();
+    return memo.get(k).filter((n2) => {
+      const g = fold(n2).trim();
+      return g !== f && new RegExp(`\\b${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(g);
+    });
+  }
+  function itemTexts(c, lib, it) {
+    let e = itemVariant(lib, it.name, it.entry) || it.entry && lib?.find?.("item", it.entry) || resolve(c, lib, "item", it.ref?.name || it.name).entry;
+    if (e && !String(e.text || e.desc || "").trim() && lib?.all) e = lib.all("item").find((x) => fold(x.name) === fold(e.name) && String(x.text || x.desc || "").trim()) || e;
+    const own = [it.desc, it.notes].filter((x) => typeof x === "string" && x).join("\n");
+    const dbText = itemOwnText([e?.text, e?.desc, e?.fields?.Spells ? `Spells: ${e.fields.Spells}` : ""].filter((x) => typeof x === "string" && x).join("\n"), it.name, e?.name);
+    return { own, dbText, entry: e };
+  }
+  function itemSpellNames(text, lib) {
+    if (!lib?.all || !text) return [];
+    const memo = lib.memo || /* @__PURE__ */ new Map(), k = "spellNameMap";
+    if (!memo.has(k)) memo.set(k, new Map(lib.all("spell").map((e) => [fold(e.name).replace(/[’']/g, "'").trim(), e.name])));
+    const names = memo.get(k);
+    const t = String(text).replace(/[’]/g, "'");
+    const out = [], add = (raw) => {
+      const x = fold(String(raw || "").replace(/^(?:the|a|an|either|or|and)\s+/i, "").replace(/\s+spells?$/i, "").replace(/\s*\([^)]*\)\s*/g, " ").replace(/[*_]/g, "")).replace(/[’']/g, "'").trim();
+      const n2 = names.get(x);
+      if (n2 && !out.includes(n2)) out.push(n2);
+      return !!n2;
+    };
+    const addList = (txt) => {
+      for (const part of String(txt).split(/,\s*/)) {
+        const p = part.replace(/^(?:and|or)\s+/i, "");
+        if (!add(p)) for (const q of p.split(/\s+(?:and|or)\s+/)) add(q);
+      }
+    };
+    for (const m of t.matchAll(/(?:following|these) spells?(?: from it)?\s*(?:\([^)]*\))?\s*:\s*([^.\n]+)/gi)) addList(m[1]);
+    for (const m of t.matchAll(/^\s*Spells\s*(?:\([^)]*\))?\s*:\s*(.+)$/gim)) addList(m[1]);
+    if (/\bcast|\bspells?\b/i.test(t)) {
+      for (const line of t.split("\n")) if (line.includes("	")) for (const cell of line.split("	")) add(cell);
+    }
+    for (const m of t.matchAll(/version of ((?:[A-Z][\w'-]*\s*){1,5})/g)) {
+      const w = m[1].trim().split(/\s+/);
+      for (let n2 = w.length; n2 > 0; n2--) {
+        const b = out.length;
+        add(w.slice(0, n2).join(" "));
+        if (out.length > b) break;
+      }
+    }
+    for (const line of t.split("\n")) {
+      const m = /^\s*(?:[-•*]\s*)?([A-Z][^()\t\n:]{1,60}?)\s*\((?:\d+(?:st|nd|rd|th)|cantrip|level\s*\d)[^)]*\)/i.exec(line);
+      if (m) add(m[1]);
+    }
+    for (const m of t.matchAll(/\bcast (?:the )?((?:[A-Z][\w'\/-]*(?:\s+(?:of|from|and|or|the|with|to|into|without|in|on|at|for|by|a)\b)?\s*){1,7})/g)) {
+      for (const side of m[1].trim().split(/\s+or\s+/)) {
+        const words2 = side.trim().split(/\s+/);
+        for (let n2 = words2.length; n2 > 0; n2--) if (add(words2.slice(0, n2).join(" "))) break;
+      }
+    }
+    return out;
+  }
+  function itemSpellsFor(c, lib, it) {
+    const { own, dbText } = itemTexts(c, lib, it);
+    const names = [.../* @__PURE__ */ new Set([...itemSpellNames(own, lib), ...itemSpellNames(dbText, lib)])];
+    const have = new Set((c.spells || []).filter((s) => fold(s.from || "") === fold(it.name)).map((s) => fold(s.name)));
+    return { names, missing: names.filter((n2) => !have.has(fold(n2))) };
+  }
+  function addItemSpells(c, lib, it, only = null) {
+    const { missing } = itemSpellsFor(c, lib, it);
+    const pick = only ? missing.filter((n2) => only.includes(n2)) : missing;
+    if (!pick.length) return c;
+    const next = { ...c, spells: [...c.spells || []] };
+    for (const name of pick) {
+      const s = { name, from: it.name, prepared: true, always: false };
+      const r = itemSpellRule(next.inventory ? next : c, lib, s);
+      const lvl = spellLevel(resolve(c, lib, "spell", name).entry || {});
+      if (r?.once && lvl > 0) s.single = { reset: "long", used: false };
+      next.spells.push(s);
+    }
+    return next;
+  }
+  function itemOff(lib, it) {
+    if (!it) return null;
+    let r = null;
+    try {
+      r = resolveItem(lib, equipmentTables(lib), it);
+    } catch {
+      r = null;
+    }
+    if (!r) return null;
+    if (r.needsAttunement) return it.attuned ? null : `attune ${it.name} to cast it`;
+    const wearable = ["weapon", "armor", "shield"].includes(r.kind) || !!r.magic;
+    if (wearable && !it.equipped && !it.attuned) return `equip ${it.name} to cast it`;
+    return null;
+  }
+  function itemSpellRule(c, lib, s) {
+    if (!s?.from || !(c.inventory || []).length) return null;
+    const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
+    if (!it) return null;
+    const { own, dbText } = itemTexts(c, lib, it);
+    const longer = longerSpellNames(lib, s.name);
+    const a = itemSpellText(own, s.name, "", longer), b = itemSpellText(dbText, s.name, s.notes, longer);
+    const pick = (k) => a[k] != null && a[k] !== false ? a[k] : b[k];
+    const tr = it.chargesKey && (c.trackers || []).find((t) => t.key === it.chargesKey) || (c.trackers || []).find((t) => (!t.item || t.item === it.id) && fold(t.label).startsWith(fold(it.name)));
+    const rule = { level: pick("level"), charges: pick("charges"), perLevel: a.perLevel || b.perLevel, once: a.once || b.once, key: tr?.key || it.chargesKey || null, off: itemOff(lib, it) };
+    return rule.level || rule.charges != null || rule.perLevel || rule.once || rule.off ? rule : null;
+  }
+  function withItemRule(c, lib, s, base = null) {
+    const r = itemSpellRule(c, lib, s);
+    if (!r) return s;
+    const lvl = base ?? spellLevel(resolve(c, lib, "spell", s.name).entry || s.data || s);
+    const out = { ...s, itemRule: r, ...r.off ? { itemOff: r.off } : {} };
+    if (r.level && r.level >= lvl) out.fixedLevel = r.level;
+    if (r.perLevel && r.key && s.charge === void 0) {
+      const pl = r.perLevel, from = pl.from || lvl;
+      const top = pl.from ? pl.max : pl.extra != null ? Math.min(9, lvl + pl.extra) : pl.max || 9;
+      const cost = (L) => pl.base != null ? pl.base + (L - from) : pl.per * L;
+      out.itemLevels = [];
+      for (let L = from; L <= top; L++) out.itemLevels.push({ level: L, n: cost(L) });
+      delete out.fixedLevel;
+    } else if (s.charge === void 0 && r.charges && r.key) out.charge = { key: r.key, n: r.charges, auto: true };
+    if (s.single === void 0 && !s.free && r.once && lvl > 0) out.single = { reset: "long", used: false, auto: true };
+    return out;
+  }
+  function characterSpells(c, lib) {
+    const lvl = (c.levels || []).length;
+    return (c.spells || []).map((s, index) => {
+      const base = resolve(c, lib, "spell", s.name).entry || s.data || null;
+      const entry = base && s.own ? { ...base, own: s.own, fields: { ...base.fields || {}, ...s.own.range ? { Range: s.own.range } : {} } } : base;
+      const lv0 = spellLevel(entry || s);
+      s = withItemRule(c, lib, s, lv0);
+      return {
+        ...s,
+        index,
+        entry,
+        missing: !entry,
+        level: spellLevel(entry || s),
+        concentration: isConcentration(entry || s),
+        ritual: isRitual(entry)
+      };
+    }).filter((s) => !(s.minLevel && lvl < s.minLevel)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+  }
+  function classSpellList(lib, cls, maxLevel = 9, extra = []) {
+    const want = fold(cls).trim();
+    let list = lib.all("spell").filter((e) => String(e.fields?.Classes || "").split(/\s*,\s*/).some((x) => fold(x).trim() === want));
+    if (!list.length && want === fold(SPIRIT_CLASS)) list = sojournerBaseList().map((n2) => lib.find("spell", n2)).filter(Boolean);
+    const ids = new Set(list.map((e) => e.id));
+    for (const n2 of extra) {
+      const e = lib.find("spell", n2);
+      if (e && !ids.has(e.id)) {
+        ids.add(e.id);
+        list.push(e);
+      }
+    }
+    return list.filter((e) => spellLevel(e) <= maxLevel).sort((a, b) => spellLevel(a) - spellLevel(b) || a.name.localeCompare(b.name));
+  }
+  function maxSpellLevel(d) {
+    return Math.max(d.slots.length, d.pact ? d.pact.level : 0);
+  }
+  function prepLimits(d) {
+    const out = {};
+    for (const [cls, cols] of Object.entries(d.columns)) {
+      const get = (re) => {
+        const k = Object.keys(cols).find((h) => re.test(h));
+        return k ? parseInt(cols[k], 10) || 0 : null;
+      };
+      const prepared = get(/^(?:prepared spells|spells known)$/i), cantrips = get(/^cantrips( known)?$/i);
+      if (prepared !== null || cantrips !== null) out[cls] = { prepared, cantrips };
+    }
+    return out;
+  }
+  function prepCounts(list, cls) {
+    const mine = list.filter((s) => fold(s.from || "").trim() === fold(cls).trim() && s.prepared && !s.always);
+    return { cantrips: mine.filter((s) => s.level === 0).length, prepared: mine.filter((s) => s.level > 0).length };
+  }
+  function castsWithSlots(c, d, s) {
+    if (s.level === 0) return false;
+    if (s.grant === "ritual") return false;
+    if (s.single) return false;
+    const from = fold(s.from || "").trim();
+    if ((d.casting || []).some((x) => fold(x.cls).trim() === from)) return true;
+    const fromItem = from === "item" || s.origin === "item" || (c.inventory || []).some((it) => fold(it.name).trim() === from);
+    if (fromItem || s.single) return false;
+    return true;
+  }
+  var LAND_TYPES = ["arid", "polar", "temperate", "tropical"];
+  function subclassSpellRows(text, land = null) {
+    const out = [];
+    let cur = null, lands = false;
+    for (const raw of String(text || "").split("\n")) {
+      const l = raw.trim();
+      const lm = /^(Arid|Polar|Temperate|Tropical) Land$/i.exec(l);
+      if (lm) {
+        cur = lm[1].toLowerCase();
+        lands = true;
+        continue;
+      }
+      const m = /^(\d{1,2})\t(.+)$/.exec(raw.replace(/\s{2,}/g, "	"));
+      if (!m) continue;
+      if (lands && cur !== land) continue;
+      out.push({ level: +m[1], names: m[2].split(/\s*,\s*/).map((x) => x.replace(/[.*]+$/, "").trim()).filter(Boolean) });
+    }
+    return out;
+  }
+  var isSubclassSpellFeature = (it) => /spells$/i.test(it?.name || "") && /always have (?:the|certain|these|those)?\s*(?:listed )?spells|have the spells listed|you thereafter always have/i.test(it?.text || "") && /^\d{1,2}\t/m.test(it?.text || "");
+  function needsLand(c, lib) {
+    return subclassSpellFeatures(c, lib).some(({ it }) => /^(Arid|Polar|Temperate|Tropical) Land$/im.test(it.text));
+  }
+  function subclassSpellFeatures(c, lib) {
+    const count = /* @__PURE__ */ new Map(), sub = /* @__PURE__ */ new Map();
+    for (const l of c.levels || []) {
+      count.set(l.cls, (count.get(l.cls) || 0) + 1);
+      if (l.subclass) sub.set(l.cls, l.subclass);
+    }
+    const out = [];
+    for (const [cls, level] of count) {
+      const name = sub.get(cls) || (c.subclasses || {})[cls];
+      if (!name) continue;
+      const e = resolve(c, lib, "subclass", name).entry;
+      for (const s of e?.sections || []) for (const it of s.items || []) if ((!it.level || it.level <= level) && isSubclassSpellFeature(it)) out.push({ cls, level, subclass: e.name, it });
+    }
+    return out;
+  }
+  function subclassSpells(c, lib) {
+    const land = c.play?.landType || null, out = [];
+    for (const { cls, level, subclass, it } of subclassSpellFeatures(c, lib)) {
+      for (const r of subclassSpellRows(it.text, land)) if (r.level <= level) for (const n2 of r.names) {
+        const e = lib.find("spell", n2);
+        out.push({ name: e ? e.name : n2, from: subclass, cls });
+      }
+    }
+    return [...out, ...featureSpells(c, lib), ...spiritCantrips(c, lib)];
+  }
+  function alwaysPreparedNames(text, lib) {
+    const ms = [...String(text || "").matchAll(/always have the ([A-Z][^.]*?) spells? prepared/g)];
+    if (ms.length >= 3) return [];
+    const out = [];
+    for (const m of ms) {
+      for (let part of m[1].split(/\s*,\s*/)) {
+        part = part.replace(/^and\s+/i, "").trim();
+        if (!part) continue;
+        const whole = lib.find("spell", part);
+        if (whole) {
+          out.push(whole.name);
+          continue;
+        }
+        for (const p of part.split(/\s+and\s+/)) {
+          const e = lib.find("spell", p.trim());
+          out.push(e ? e.name : p.trim());
+        }
+      }
+    }
+    return out;
+  }
+  var LIMIT = /\bOnce you (?:use|have used) this (?:feature|benefit)|can(?:'|’|no)t (?:use|do) (?:it|this|so|this feature) again until you finish|a number of times equal to|You can cast it in that way/i;
+  function pointSpells(text, lib) {
+    const t = String(text || "").replace(/\s+/g, " "), out = [];
+    const N = { one: 1, two: 2, three: 3, four: 4, five: 5, a: 1, an: 1 };
+    const names = (list) => {
+      const got = [];
+      for (let part of list.replace(/^\s*the\s+/i, "").replace(/\b(?:spells?|cantrips?)\b/gi, " ").replace(/,?\s+and the\s+/gi, " and ").split(/\s*,\s*|\s+or\s+/)) {
+        part = part.replace(/^\s*(?:and|or)\s+/i, "").replace(/\s+/g, " ").trim();
+        if (!part) continue;
+        const e = lib.find("spell", part);
+        if (e) {
+          got.push(e.name);
+          continue;
+        }
+        for (const p of part.split(/\s+and\s+/)) {
+          const x = lib.find("spell", p.trim());
+          if (x) got.push(x.name);
+        }
+      }
+      return got;
+    };
+    if ((t.match(/\bPrerequisite:/g) || []).length >= 2) return [];
+    for (const m of t.matchAll(/\bexpend (\d+|one|two|three|four|five|a|an) (?:uses? of (?:your |this class's )?)?([A-Za-z][A-Za-z’' ]*?) to cast ([^.;]+?)(?:\.|;| as | at | without | using |, and you|$)/g)) {
+      const n2 = +m[1] || N[m[1].toLowerCase()] || 1;
+      let label = m[2].trim().replace(/^.*\bspell slot or (?:a |one )?(?:uses? of (?:your )?)?/i, "").replace(/\bPoint$/, "Points").replace(/\bDie$/, "Dice").replace(/\b(\w)/, (x) => x.toUpperCase());
+      for (const name of names(m[3])) out.push({ name, cost: { label, n: n2 } });
+    }
+    const ab3 = (/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) is your spellcasting ability\b/.exec(t) || [])[1];
+    if (ab3) for (const x of out) x.ability = ab3.slice(0, 3).toUpperCase();
+    for (const m of t.matchAll(/\b[Yy]ou (?:also )?(?:know|learn) the ([A-Z][A-Za-z’' ]+?) (?:spell|cantrip)s?\b/g)) for (const name of names(m[1])) if (!out.some((x) => x.name === name)) out.push({ name, cost: null, ...ab3 ? { ability: ab3.slice(0, 3).toUpperCase() } : {} });
+    for (const m of t.matchAll(/\bspend (\d+|one|two|three|four|five|a|an) ([A-Z][A-Za-z’' ]*?(?:Points?|Dice|Die)) to cast ([^.;]+?)(?:\.|;| as | at | without | using |, and you|$)/g)) {
+      const n2 = +m[1] || N[m[1].toLowerCase()] || 1, label = m[2].trim().replace(/\bPoint$/, "Points").replace(/\bDie$/, "Dice");
+      for (const name of names(m[3])) if (!out.some((x) => x.name === name)) out.push({ name, cost: { label, n: n2 }, ...ab3 ? { ability: ab3.slice(0, 3).toUpperCase() } : {} });
+    }
+    let last = [];
+    for (const sen of t.split(/(?<=[.!?])\s+/)) {
+      if (!/\bcast|spells? prepared|cantrips? prepared/i.test(sen) || /^[^]*?\bcast/i.exec(sen)?.[0].match(/\b(?:when(?:ever)?|if|after|before|until) you cast$/i)) continue;
+      const ab22 = (/\busing (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) as (?:the|your) spellcasting (?:ability|modifier)/i.exec(sen) || [])[1] || ab3;
+      const extra = ab22 ? { ability: ab22.slice(0, 3).toUpperCase() } : {};
+      let m = /\b(?:always )?have the ([A-Z][^.]*?) (?:spells?|cantrips?) prepared/.exec(sen);
+      if (m && (!/^always/.test(m[0]) || /cantrip/.test(m[0]))) {
+        for (const name of names(m[1])) if (!out.some((x) => x.name === name)) out.push({ name, cost: null, ...extra });
+      }
+      if (m) last = names(m[1]);
+      const after2 = m ? sen.slice(m.index + m[0].length) : sen;
+      m = /\bcast (?:the )?([A-Z][A-Za-z’' ,]*?(?: (?:and|or) [A-Z][A-Za-z’' ]*?)*)(?: spells?| cantrips?)?(?= on | once| but only| without| using| as a| at will|,(?! (?:and |or )?[A-Z])|\.| requiring| targeting)/.exec(after2);
+      const k = [...sen.matchAll(/\b(?:learn|know) (?:the )?([A-Z][A-Za-z’' ]+?)(?: spell| cantrip|,|\.| without| as)/g)].flatMap((x) => names(x[1]));
+      if (k.length) last = k;
+      const list = m ? names(m[1]) : /\bcast (?:it|them)\b/.test(after2) ? last : [];
+      if (m && list.length) last = list;
+      if (!list.length) continue;
+      const ritual = /\bonly as (?:a )?Rituals?\b/i.test(sen);
+      const noSlot = /without (?:expending |using )?(?:a )?spell slots?|no spell slot|at will/i.test(sen);
+      const counted = /\b(?:twice|three times|four times|five times|a number of times)\b/i.test(sen) && /\bregain (?:all )?(?:expended|spent) uses\b/i.test(t);
+      const viaFeature = counted || /\buse this (?:feature|benefit) to cast\b|\b(?:used|use) for this feature\b/i.test(sen) || !/\bonce\b/i.test(sen.replace(/minimum of once/gi, "")) && LIMIT.test(t);
+      const once = /\bonce\b/i.test(sen.replace(/minimum of once/gi, "")) || /\bonce (?:per|a) day\b/i.test(t);
+      if (!(ritual || noSlot || viaFeature || /\b(?:immediately|you) cast\b/.test(sen))) continue;
+      const how = ritual ? { grant: "ritual" } : viaFeature ? { grant: "feature" } : once ? { grant: "free", reset: /Short or Long Rest|Short Rest/i.test(t) ? "short" : "long" } : { grant: "atWill" };
+      for (const name of list) {
+        const had = out.find((x) => x.name === name);
+        if (!had) out.push({ name, cost: null, ...extra, ...how });
+        else if (!had.cost) Object.assign(had, extra, how);
+      }
+    }
+    return out;
+  }
+  function featureSpells(c, lib) {
+    const count = /* @__PURE__ */ new Map(), sub = /* @__PURE__ */ new Map(), out = [];
+    for (const l of c.levels || []) {
+      count.set(l.cls, (count.get(l.cls) || 0) + 1);
+      if (l.subclass) sub.set(l.cls, l.subclass);
+    }
+    const scan = (items, level, from, cls) => {
+      for (const it of items) {
+        if (it.level && it.level > level) continue;
+        if (/options?$/i.test(it.name || "") || isSubclassSpellFeature(it)) continue;
+        for (const n2 of alwaysPreparedNames(it.text, lib)) out.push({ name: n2, from, cls });
+        for (const x of pointSpells(it.text, lib)) {
+          const cost = x.cost || (x.grant === "feature" ? { label: String(it.name || "").replace(/\s*\(.*?\)\s*$/, "").trim(), n: 1 } : null);
+          const had = out.find((o) => o.name === x.name && o.from === from);
+          if (had) {
+            if (cost && !had.cost) had.cost = cost;
+            continue;
+          }
+          out.push({ name: x.name, from, cls, ...cost ? { cost } : {}, ...x.ability ? { ability: x.ability } : {}, ...x.grant && x.grant !== "feature" ? { grant: x.grant } : {}, ...x.reset ? { reset: x.reset } : {} });
+        }
+      }
+    };
+    for (const [cls, level] of count) {
+      const ce = resolve(c, lib, "class", cls).entry;
+      if (ce) scan((ce.sections || []).flatMap((s) => s.items || []), level, cls, cls);
+      const sn = sub.get(cls) || (c.subclasses || {})[cls];
+      const se = sn && resolve(c, lib, "subclass", sn).entry;
+      if (se) scan((se.sections || []).flatMap((s) => s.items || []), level, se.name, cls);
+    }
+    for (const f of c.feats || []) {
+      const base = String(f.name || "").replace(/\s*\([^)]*\)\s*$/, "");
+      const fe = resolve(c, lib, "feat", f.name).entry || resolve(c, lib, "feat", base).entry;
+      if (fe) for (const n2 of alwaysPreparedNames(fe.text, lib)) out.push({ name: n2, from: f.name });
+    }
+    return out;
+  }
+  function grantOf(w, had = null) {
+    if (w.grant === "free") return { free: { ...had && had.n > 1 ? { n: had.n, usedN: had.usedN || 0 } : {}, reset: w.reset || "long", used: !!(had && had.used) } };
+    if (w.grant === "ritual" || w.grant === "atWill") return { grant: w.grant };
+    return {};
+  }
+  function syncSubclassSpells(c, lib) {
+    const want = subclassSpells(c, lib), have = c.spells || [];
+    const key2 = (s) => fold(s.name).trim() + "|" + fold(s.from || "").trim();
+    const wantKeys = new Set(want.map(key2));
+    const removed = have.filter((s) => s.auto === "subclass" && !wantKeys.has(key2(s)));
+    const seen = /* @__PURE__ */ new Set();
+    for (let i = want.length - 1; i >= 0; i--) {
+      const k = fold(want[i].name).trim();
+      if (seen.has(k)) want.splice(i, 1);
+      else seen.add(k);
+    }
+    const names = new Set(have.filter((s) => !removed.includes(s)).map((s) => fold(s.name).trim()));
+    const added = want.filter((w) => !names.has(fold(w.name).trim()) && !have.some((s) => key2(s) === key2(w)));
+    const wantNames = new Set(want.map((w) => fold(w.name).trim()));
+    const cover = have.filter((s) => !s.auto && !s.always && s.prepared && !s.origin && wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
+    const uncover = have.filter((s) => s.granted && !wantNames.has(fold(s.name).trim())).map((s) => have.indexOf(s));
+    const sig = (s) => JSON.stringify([s.cost || null, s.grant === "free" ? null : s.grant || null, s.free ? s.free.reset : s.grant === "free" ? s.reset : null]);
+    const costFix = have.map((s, i) => [s, i]).filter(([s]) => s.auto === "subclass" && !removed.includes(s)).map(([s, i]) => [i, want.find((w) => fold(w.name).trim() === fold(s.name).trim()) || {}]).filter(([i, w]) => sig(have[i]) !== sig(w));
+    if (!removed.length && !added.length && !cover.length && !uncover.length && !costFix.length) return { character: c, added, removed };
+    const next = JSON.parse(JSON.stringify(c));
+    for (const [i, w] of costFix) {
+      const s = next.spells[i];
+      if (w.cost) s.cost = w.cost;
+      else delete s.cost;
+      if (w.ability) s.ability = w.ability;
+      Object.assign(s, grantOf(w, s.free));
+      if (!w.grant || w.grant === "free") delete s.grant;
+      if (w.grant !== "free") delete s.free;
+    }
+    for (const i of cover) {
+      next.spells[i].always = true;
+      next.spells[i].granted = true;
+    }
+    for (const i of uncover) {
+      delete next.spells[i].always;
+      delete next.spells[i].granted;
+    }
+    next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...w.cls ? { cls: w.cls } : {}, ...w.cost ? { cost: w.cost } : {}, ...w.ability ? { ability: w.ability } : {}, ...grantOf(w), prepared: true, always: true, auto: "subclass" }))];
+    return { character: next, added, removed };
+  }
+  var ABBR = { Strength: "STR", Dexterity: "DEX", Constitution: "CON", Intelligence: "INT", Wisdom: "WIS", Charisma: "CHA" };
+  function spellGist(e) {
+    const f = e?.fields || {}, t = String(e?.text || "");
+    const ct = String(f["Casting Time"] || "").replace(/^1 /, "").replace(/,.*$/, "").replace(/^action$/i, "Action").replace(/^bonus action$/i, "Bonus Action").replace(/^reaction$/i, "Reaction");
+    const range = String(f.Range || "").replace(/\s*feet\b/i, " ft").replace(/\s*\(.*\)$/, "");
+    const dmg = /(\d+d\d+(?:\s*\+\s*\d+)?)\s+([A-Z][a-z]+) damage/.exec(t);
+    const heal2 = /regains? (?:a number of )?Hit Points equal to (\d+d\d+|\w+)/i.exec(t) || (/regains? .{0,40}Hit Points/i.test(t) ? ["", ""] : null);
+    const save = /(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/.exec(t);
+    const atk = /\b(melee|ranged) spell attack/i.exec(t);
+    return [ct, range, dmg ? `${dmg[1].replace(/\s+/g, "")} ${dmg[2]}` : heal2 ? `heals${heal2[1] ? " " + heal2[1] : ""}` : "", save ? `${ABBR[save[1]]} save` : atk ? "spell attack" : ""].filter(Boolean).join(" \xB7 ");
+  }
+  var SPELL_FILTERS = [["action", "A", "Cast with an Action"], ["bonus", "BA", "Cast with a Bonus Action"], ["reaction", "R", "Cast with a Reaction"], ["damage", "\u2694 Damage"], ["heal", "\u271A Healing"], ["ritual", "Ritual"], ["noconc", "No Concentration"]];
+  function spellTags(e) {
+    const f = e?.fields || {}, t = String(e?.text || ""), ct = String(f["Casting Time"] || "");
+    const conc = /yes|true/i.test(String(f.Concentration ?? "")) || /concentration/i.test(String(f.Duration ?? ""));
+    return {
+      damage: /\d+d\d+(?:\s*\+\s*\d+)?\s+[A-Z][a-z]+ damage/.test(t),
+      heal: /regains? .{0,60}Hit Points/i.test(t),
+      action: /\baction\b/i.test(ct.replace(/bonus action/ig, "")),
+      bonus: /bonus action/i.test(ct),
+      reaction: /reaction/i.test(ct),
+      ritual: /yes|true/i.test(String(f.Ritual ?? "")) || /ritual/i.test(ct),
+      noconc: !conc
+    };
+  }
+  var filterSpells = (list, filters) => !filters?.size ? list : list.filter((e) => {
+    const t = spellTags(e);
+    return [...filters].every((k) => t[k]);
+  });
+
   // lib/play.js
   var clone2 = (o) => JSON.parse(JSON.stringify(o));
   var play = (c) => {
@@ -6277,6 +6294,7 @@ ${it.text || ""}`)])];
     const raw = (c.spells || [])[index];
     if (!raw) return { character: c, events: [{ type: "blocked", reason: "no such spell" }] };
     const sp = withItemRule(c, lib, raw);
+    if (sp.itemOff) return { character: c, events: [{ type: "blocked", reason: sp.itemOff }] };
     const entry = resolve(c, lib, "spell", sp.name).entry || sp.data || null;
     const lvl = spellLevel(entry || sp);
     const d = derive(c, lib), left = slotsLeft(c, d);
@@ -18244,12 +18262,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const unit = g.tr && !/charge/i.test(g.tr.label) && g.tr.unit ? g.tr.unit : g.n === 1 ? "charge" : "charges";
     return `<span class="tag pts${g.low ? " used" : ""}" title="Casting it also spends ${g.n} from ${esc(g.tr ? tkName(g.tr) : "a tracker that is gone")}${g.tr ? ` (${g.tr.left}/${g.tr.max} left)` : ""}">${g.n} ${esc(unit)}</span>`;
   };
-  function spellSrcHtml(s) {
+  function spellSrcHtml(s, { tagged = false } = {}) {
     if (!s) return "";
     const fromItem = !castsWithSlots(CL(), D, s) && s.level > 0 && !s.free && !s.grant;
     const src = s.from || "";
     if (fromItem || src && (CL()?.inventory || []).some((it) => fold(it.name) === fold(src))) {
       const tk = spCharge(s)?.tr || src && D.trackers.find((x) => fold(x.label).startsWith(fold(src)));
+      if (s.itemOff) return `<b class="itm-pill itm-off" title="${esc(cap5(s.itemOff))}">${esc(src || "Item")}</b>${tagged ? "" : ` <span class="small warn-text">${esc(/^attune/.test(s.itemOff) ? "not attuned" : "not equipped")}</span>`}`;
       return `<b class="itm-pill">${esc(src || "Item")}${tk ? ` \xB7 ${tk.left}/${tk.max} ${esc(/charge/i.test(tk.label) || !tk.unit ? "charges" : tk.unit)}` : ""}</b>`;
     }
     return esc(src);
@@ -18283,7 +18302,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const out = r.uses?.used && !(s && castsWithSlots(state.char, D, s)) || !!spCharge(s)?.low;
       const lab = r.tag === "Cantrip" ? "At Will" : r.uses ? r.uses.label === "free" || r.uses.label === "Free" ? "Free" : r.uses.label === "No slot" ? "At Will" : r.uses.label === "Ritual" ? "Ritual" : "1\xD7" : esc(r.tag);
       const ct = s?.entry?.fields?.["Casting Time"] || "";
-      cast = `<span class="nr-cast"><button class="lv a-cast${r.uses ? " one" : ""}${r.tag === "Cantrip" ? " cantrip" : ""}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? " disabled" : ""}>${lab}</button>${ct ? `<span class="nr-time" title="${esc(ct)}">${esc(timeBox(ct))}</span>` : ""}</span>`;
+      cast = `<span class="nr-cast"><button class="lv a-cast${r.uses ? " one" : ""}${r.tag === "Cantrip" ? " cantrip" : ""}${s?.itemOff ? " item-off" : ""}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? " disabled" : ""}>${lab}</button>${ct ? `<span class="nr-time" title="${esc(ct)}">${esc(timeBox(ct))}</span>` : ""}</span>`;
     }
     const tr = r.tracker;
     const uses = !tr ? "" : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 U: ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
@@ -18857,14 +18876,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         s.grant === "atWill" && s.level > 0 ? `<span class="tag free" title="${esc(s.from || "A feature")} casts it without a spell slot">Uses no spell slot</span>` : "",
         s.grant === "ritual" ? `<span class="tag r" title="${esc(s.from || "A feature")}: only as a Ritual">Ritual only</span>` : "",
         s.missing ? '<span class="tag miss">Not in database</span>' : "",
+        s.itemOff ? `<span class="tag miss" title="${esc(cap5(s.itemOff))}">${/^attune/.test(s.itemOff) ? "Attune to cast" : "Equip to cast"}</span>` : "",
         conc && conc.spell === s.name ? concTag(" Concentrating") : ""
       ].join("");
       const range = rangeShort(f.Range), area = spellArea(e.text, f);
       const fieldList = ["Casting Time", "Range", "Components", "Duration", "School"].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join("");
       const fromItem = !slots && s.level > 0;
-      return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? "" : "unprep"}${out ? " out" : ""}" data-name="${esc(fold(s.name))}"><summary>
+      return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? "" : "unprep"}${out ? " out" : ""}${s.itemOff ? " item-off" : ""}" data-name="${esc(fold(s.name))}"><summary>
       <span class="nr-cast"><button class="lv${use || atWill || ritOnly ? " one" : ""}${s.level === 0 ? " cantrip" : ""}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? "disabled" : ""}>${badge}</button><span class="eco">${f["Casting Time"] ? `<span class="box sm nr-time" title="${esc(f["Casting Time"])}">${esc(timeBox(f["Casting Time"]))}</span>` : ""}</span></span>
-      <span class="nm"><span class="nr-t"><span class="n">${glueName(s.name, lead2)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || "") ? " (2024 rules: when you gain a level)" : ""}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">\u21C4</button>` : ""}</span><span class="src nr-m">${[esc(f.School || ""), fromItem ? spellSrcHtml(s) || `<b class="itm-pill">${esc(s.from || "Item")}</b>` : spellSrcHtml(s)].filter(Boolean).join('<i class="nr-dot">\xB7</i>')}</span></span>
+      <span class="nm"><span class="nr-t"><span class="n">${glueName(s.name, lead2)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || "") ? " (2024 rules: when you gain a level)" : ""}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">\u21C4</button>` : ""}</span><span class="src nr-m">${[esc(f.School || ""), fromItem ? spellSrcHtml(s, { tagged: true }) || `<b class="itm-pill">${esc(s.from || "Item")}</b>` : spellSrcHtml(s, { tagged: true })].filter(Boolean).join('<i class="nr-dot">\xB7</i>')}</span></span>
       <span class="rng">${range ? rangeNice(f.Range) : "\u2014"}${areaNice(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>
       <div class="body"><dl class="fields">${fieldList}</dl>${paras(e.text)}${f["At Higher Levels"] ? `<p><b>Using a higher-level slot.</b> ${esc(f["At Higher Levels"])}</p>` : ""}${s.notes ? `<p class="muted">${esc(s.notes)}</p>` : ""}
@@ -21011,6 +21031,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (D.cantCast && await ask("Can\u2019t cast in this armour", `<p>${esc(D.effects.find((x) => /^Untrained/.test(x)) || "You\u2019re untrained with the armour you wear: you can\u2019t cast spells.")}</p>`, [{ label: "Cancel", value: null }, { label: "Cast anyway (DM says so)", value: "go" }]) !== "go") return;
     const s = characterSpells(CL(), LB()).find((x) => x.index === i);
     if (!s) return;
+    if (s.itemOff) {
+      toast(cap5(s.itemOff), "warn");
+      return;
+    }
     if (s.level === 0) {
       await apply(castSpell(CL(), LB(), i, {}));
       remindAfterCast(s.name);
@@ -27232,7 +27256,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 183;
+  var BUILD = 184;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

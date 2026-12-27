@@ -4806,14 +4806,14 @@ ${it.text || ""}`)])];
     if (!s?.from || !(c.inventory || []).length) return null;
     const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
     if (!it) return null;
-    const e = resolve(c, lib, "item", it.ref?.name || it.name).entry;
+    const e = it.entry && lib?.find?.("item", it.entry) || resolve(c, lib, "item", it.ref?.name || it.name).entry;
     const text = [e?.text, e?.desc, it.desc, it.notes].filter((x) => typeof x === "string" && x).join("\n");
-    if (!text) return null;
     const nm = String(s.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
     const m = new RegExp(`${nm}\\s*\\((\\d)(?:st|nd|rd|th)(?:[- ]level)?\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, "i").exec(text) || new RegExp(`${nm}\\s*\\((?:at\\s+)?level\\s*(\\d)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, "i").exec(text);
     const once = /can[’']?t be used to cast (?:that|the same) spell again until the next dawn/i.test(text);
+    const noteN = /\b(\d+)\s*charges?\b/i.exec(String(s.notes || ""));
     const tr = it.chargesKey && (c.trackers || []).find((t) => t.key === it.chargesKey) || (c.trackers || []).find((t) => (!t.item || t.item === it.id) && fold(t.label).startsWith(fold(it.name)));
-    const rule = { level: m ? +m[1] : null, charges: m && m[2] ? +m[2] : null, once, key: tr?.key || it.chargesKey || null };
+    const rule = { level: m ? +m[1] : null, charges: m && m[2] ? +m[2] : noteN ? +noteN[1] : null, once, key: tr?.key || it.chargesKey || null };
     return rule.level || rule.charges || rule.once ? rule : null;
   }
   function withItemRule(c, lib, s, base = null) {
@@ -6059,7 +6059,7 @@ ${it.text || ""}`)])];
         spendUse(s.single);
       } else if (sp.single) {
         return { character: c, events: [{ type: "blocked", reason: "a single-use spell: only its single use, never a spell slot" }] };
-      } else if (how.item && sp.charge?.key && !castsWithSlots(c, d, { ...sp, level: lvl })) {
+      } else if (how.item && !castsWithSlots(c, d, { ...sp, level: lvl })) {
       } else if (sp.free && usesLeft(sp.free)) {
         return { character: c, events: [{ type: "blocked", reason: "use its free cast first" }] };
       } else if (!castsWithSlots(c, d, { ...sp, level: lvl })) {
@@ -19516,7 +19516,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (s.free) rows.push({ level: s.level, free: true, tag: "Free", note: `<span class="sc-note">Free cast \xB7 Uses no spell slot \xB7 ${perRest(s.free)}${s.free.used ? " (used)" : ""}</span>`, left: `${usesLeft(s.free)}/${usesMax(s.free)} left`, value: { free: true }, disabled: s.free.used });
     const chg = spCharge(s), itemLv = s.fixedLevel || s.level, chgNote = chg ? ` \xB7 ${chg.n} ${chg.n === 1 ? "charge" : "charges"} (${chg.tr ? `${chg.tr.left}/${chg.tr.max} left` : "tracker gone"})` : "";
     if (s.single) rows.push({ level: itemLv, free: true, tag: usesMax(s.single) > 1 ? `${usesMax(s.single)}\xD7` : "1\xD7", note: `<span class="sc-note">${slots ? "Free cast" : `From ${esc(s.from || "its item")}`} \xB7 Uses no spell slot \xB7 ${perRest(s.single)}${chgNote}</span>`, left: s.single.used ? "used" : chg?.low ? "no charges" : `${usesLeft(s.single)}/${usesMax(s.single)} left`, value: { single: true }, disabled: usesLeft(s.single) < 1 || !!chg?.low });
-    else if (!slots && !s.free && !s.cost && chg && s.level > 0) rows.push({ level: itemLv, free: true, tag: ordinal(itemLv), note: `<span class="sc-note">From ${esc(s.from || "its item")} \xB7 Uses no spell slot${chgNote}</span>`, left: chg.low ? "no charges" : "", value: { item: true }, disabled: chg.low });
+    else if (!slots && !s.free && !s.cost && !s.grant && s.level > 0) rows.push({ level: itemLv, free: true, tag: ordinal(itemLv), note: `<span class="sc-note">From ${esc(s.from || "its item")} \xB7 Uses no spell slot${chgNote || " \xB7 Tick its charges on Trackers if it uses any"}</span>`, left: chg?.low ? "no charges" : "", value: { item: true }, disabled: !!chg?.low });
     if (slots) D.slots.forEach((max, k) => {
       const lv = k + 1, n2 = left.regular[k];
       if (lv < s.level || !max) return;
@@ -25109,7 +25109,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 165;
+  var BUILD = 166;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -4802,11 +4802,37 @@ ${it.text || ""}`)])];
   var sojournerBaseList = () => SOJOURNER_LIST.map(cleanSpellName);
 
   // lib/spells.js
+  function itemSpellRule(c, lib, s) {
+    if (!s?.from || !(c.inventory || []).length) return null;
+    const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
+    if (!it) return null;
+    const e = resolve(c, lib, "item", it.ref?.name || it.name).entry;
+    const text = [e?.text, e?.desc, it.desc, it.notes].filter((x) => typeof x === "string" && x).join("\n");
+    if (!text) return null;
+    const nm = String(s.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
+    const m = new RegExp(`${nm}\\s*\\((\\d)(?:st|nd|rd|th)(?:[- ]level)?\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, "i").exec(text) || new RegExp(`${nm}\\s*\\((?:at\\s+)?level\\s*(\\d)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, "i").exec(text);
+    const once = /can[’']?t be used to cast (?:that|the same) spell again until the next dawn/i.test(text);
+    const tr = it.chargesKey && (c.trackers || []).find((t) => t.key === it.chargesKey) || (c.trackers || []).find((t) => (!t.item || t.item === it.id) && fold(t.label).startsWith(fold(it.name)));
+    const rule = { level: m ? +m[1] : null, charges: m && m[2] ? +m[2] : null, once, key: tr?.key || it.chargesKey || null };
+    return rule.level || rule.charges || rule.once ? rule : null;
+  }
+  function withItemRule(c, lib, s, base = null) {
+    const r = itemSpellRule(c, lib, s);
+    if (!r) return s;
+    const lvl = base ?? spellLevel(resolve(c, lib, "spell", s.name).entry || s.data || s);
+    const out = { ...s, itemRule: r };
+    if (r.level && r.level >= lvl) out.fixedLevel = r.level;
+    if (s.charge === void 0 && r.charges && r.key) out.charge = { key: r.key, n: r.charges, auto: true };
+    if (s.single === void 0 && !s.free && r.once && lvl > 0) out.single = { reset: "long", used: false, auto: true };
+    return out;
+  }
   function characterSpells(c, lib) {
     const lvl = (c.levels || []).length;
     return (c.spells || []).map((s, index) => {
       const base = resolve(c, lib, "spell", s.name).entry || s.data || null;
       const entry = base && s.own ? { ...base, own: s.own, fields: { ...base.fields || {}, ...s.own.range ? { Range: s.own.range } : {} } } : base;
+      const lv0 = spellLevel(entry || s);
+      s = withItemRule(c, lib, s, lv0);
       return {
         ...s,
         index,
@@ -6000,8 +6026,9 @@ ${it.text || ""}`)])];
     return (d.trackers || []).find((t) => t.active && norm3(t.label) === w) || (d.trackers || []).find((t) => t.active && (t.nick && norm3(t.nick) === w)) || null;
   }
   function castSpell(c, lib, index, how = {}) {
-    const sp = (c.spells || [])[index];
-    if (!sp) return { character: c, events: [{ type: "blocked", reason: "no such spell" }] };
+    const raw = (c.spells || [])[index];
+    if (!raw) return { character: c, events: [{ type: "blocked", reason: "no such spell" }] };
+    const sp = withItemRule(c, lib, raw);
     const entry = resolve(c, lib, "spell", sp.name).entry || sp.data || null;
     const lvl = spellLevel(entry || sp);
     const d = derive(c, lib), left = slotsLeft(c, d);
@@ -6027,10 +6054,12 @@ ${it.text || ""}`)])];
         spendUse(s.free);
       } else if (how.single) {
         const s = next.spells[index];
+        if (!s.single && sp.single?.auto) s.single = { reset: sp.single.reset, used: false };
         if (!s.single || !usesLeft(s.single)) return { character: c, events: [{ type: "blocked", reason: "already used" }] };
         spendUse(s.single);
       } else if (sp.single) {
         return { character: c, events: [{ type: "blocked", reason: "a single-use spell: only its single use, never a spell slot" }] };
+      } else if (how.item && sp.charge?.key && !castsWithSlots(c, d, { ...sp, level: lvl })) {
       } else if (sp.free && usesLeft(sp.free)) {
         return { character: c, events: [{ type: "blocked", reason: "use its free cast first" }] };
       } else if (!castsWithSlots(c, d, { ...sp, level: lvl })) {
@@ -6047,6 +6076,7 @@ ${it.text || ""}`)])];
         castAt = at;
       }
     }
+    if (lvl > 0 && sp.fixedLevel && !how.slot && !how.pact && !how.ritual) castAt = sp.fixedLevel;
     if (lvl > 0 && sp.charge?.key && !how.ritual && !how.slot && !how.pact) {
       const tr = d.trackers.find((t) => t.key === sp.charge.key), n2 = Math.max(1, +sp.charge.n || 1);
       if (!tr) return { character: c, events: [{ type: "blocked", reason: "its tracker is gone: check the spell\u2019s Edit" }] };
@@ -7440,11 +7470,12 @@ ${it.text || ""}`)])];
       const e = s.entry || {}, f = e.fields || {};
       const own = s.ability ? { ability: s.ability, dc: 8 + (d.mods[s.ability] || 0) + d.pb, attack: (d.mods[s.ability] || 0) + d.pb } : null;
       const cast = own && !d.casting.some((x) => fold(x.cls) === fold(s.cls || s.from || "")) ? own : castFor(s.cls || s.from);
-      const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), null);
+      const se = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), null);
+      const effects = s.fixedLevel > s.level ? upcastEffects(e, se.effects, s.level, s.fixedLevel) : se.effects, upcast = se.upcast;
       add({
         key: keyOf("s", s.name),
         kind: "spell",
-        tag: ORD2[s.level] || `L${s.level}`,
+        tag: ORD2[s.fixedLevel || s.level] || `L${s.level}`,
         name: s.name,
         group: economyOf("", f["Casting Time"]) || "action",
         range: f.Range || "",
@@ -17604,7 +17635,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const slots = castsWithSlots(c, D, s);
       const atWill = s.grant === "atWill" && s.level > 0, ritOnly = s.grant === "ritual";
       const use = s.free || !s.free && !atWill && !ritOnly && s.single || null;
-      const badge = s.level === 0 ? ORD3[0] : s.free ? "Free" : atWill ? "At Will" : ritOnly ? "Ritual" : s.single ? "1\xD7" : ORD3[s.level];
+      const badge = s.level === 0 ? ORD3[0] : s.free ? "Free" : atWill ? "At Will" : ritOnly ? "Ritual" : s.single ? "1\xD7" : ORD3[s.fixedLevel || s.level];
       const out = !!(use && use.used && !slots) || !!spCharge(s)?.low;
       const hit = spellHit(e, cast, formulaVars());
       const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box sv${dcCls(hit.dc)}" title="${esc(hit.save)} save${hit.dc != null ? `, DC ${hit.dc}` : ""}"><small>${esc(hit.save)}</small>${hit.dc != null ? ` <span class="num hdc-dc">${hit.dc}</span>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
@@ -19349,7 +19380,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function spellEditDialog(i) {
     const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
     if (!s) return;
-    const raw = c.spells[i];
+    const raw = { ...c.spells[i], single: s.single ?? null, charge: s.charge ?? null };
     const classes = D.classes.map((k) => k.cls);
     const v = await ask(
       `Edit: ${s.name}`,
@@ -19394,12 +19425,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (ckAll && ck !== void 0) await apply(editSpells((list) => list.forEach((x, j) => {
       if (j === i || x.from !== fromSrc) return;
       if (ck) x.charge = { key: ck, n: ckN };
-      else delete x.charge;
+      else x.charge = null;
     })));
     return apply(editSpell(i, (x) => {
       if (prep !== void 0) x.prepared = prep;
       if (ck !== void 0) {
         if (ck) x.charge = { key: ck, n: ckN };
+        else if (s.itemRule?.charges) x.charge = null;
         else delete x.charge;
       }
       if (from) x.from = from;
@@ -19410,6 +19442,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       delete x.single;
       if (use === "free") x.free = u;
       else if (use === "single") x.single = u;
+      else if (s.itemRule?.once) x.single = null;
     }));
   }
   var LEVEL_COLOURS = { 0: "#8a8aaa", 1: "#5b8ef0", 2: "#4ba87a", 3: "#c97b4a", 4: "#9c6be0", 5: "#c94a4a", 6: "#4aacbe", 7: "#be7c4a", 8: "#be4ab8", 9: "#c94a6a" };
@@ -19420,7 +19453,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       m.id = "slotChooser";
       m.className = "sc-back";
       m.innerHTML = `<div class="sc-box" role="dialog" aria-modal="true" aria-label="Cast ${esc(s.name)}">
-      <div class="sc-head"><div><div class="sc-name">${esc(s.name)}</div><div class="sc-sub">${ordinal(s.level)}-level spell \xB7 choose a slot</div></div><button class="sc-x" data-sc="x" aria-label="Close">\xD7</button></div>
+      <div class="sc-head"><div><div class="sc-name">${esc(s.name)}</div><div class="sc-sub">${esc(s._sub || `${ordinal(s.level)}-level spell \xB7 choose a slot`)}</div></div><button class="sc-x" data-sc="x" aria-label="Close">\xD7</button></div>
       ${warn || ""}${hint ? `<div class="sc-hint">${esc(hint)}</div>` : ""}
       ${rows.length ? rows.map((r, k) => `<button class="sc-row${r.free ? " sc-free" : ""}" data-sc="${k}" ${r.disabled ? "disabled" : ""} style="--lc:${r.free ? "var(--free)" : r.colour || LEVEL_COLOURS[r.level] || "#8a8aaa"}"><span class="sc-l"><span class="sc-ord">${esc(r.tag)}</span>${r.note}${r.fx || ""}</span><span class="sc-left">${esc(r.left || "")}</span></button>`).join("") : /not with a spell slot/.test(warn || "") ? "" : '<div class="sc-none">No spell slots available at this level or above.</div>'}
       <button class="sc-cancel" data-sc="x">Cancel</button></div>`;
@@ -19481,7 +19514,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (s.grant === "atWill" && s.level > 0) rows.unshift({ level: s.level, free: true, tag: "Free", note: `<span class="sc-note">Uses no spell slot \xB7 from ${esc(s.from || "a feature")}</span>`, left: "", value: { atWill: true } });
     if (s.grant === "ritual") rows.push({ level: 0, colour: "#8a8aaa", tag: "Ritual", note: `<span class="sc-note">Only as a ritual (${esc(s.from || "a feature")}) \xB7 Uses no spell slot \xB7 Takes 10 minutes longer</span>`, left: "", value: { ritual: true } });
     if (s.free) rows.push({ level: s.level, free: true, tag: "Free", note: `<span class="sc-note">Free cast \xB7 Uses no spell slot \xB7 ${perRest(s.free)}${s.free.used ? " (used)" : ""}</span>`, left: `${usesLeft(s.free)}/${usesMax(s.free)} left`, value: { free: true }, disabled: s.free.used });
-    if (s.single) rows.push({ level: s.level, free: true, tag: usesMax(s.single) > 1 ? `${usesMax(s.single)}\xD7` : "1\xD7", note: `<span class="sc-note">Free cast \xB7 Uses no spell slot \xB7 ${perRest(s.single)}</span>`, left: s.single.used ? "used" : `${usesLeft(s.single)}/${usesMax(s.single)} left`, value: { single: true }, disabled: s.single.used });
+    const chg = spCharge(s), itemLv = s.fixedLevel || s.level, chgNote = chg ? ` \xB7 ${chg.n} ${chg.n === 1 ? "charge" : "charges"} (${chg.tr ? `${chg.tr.left}/${chg.tr.max} left` : "tracker gone"})` : "";
+    if (s.single) rows.push({ level: itemLv, free: true, tag: usesMax(s.single) > 1 ? `${usesMax(s.single)}\xD7` : "1\xD7", note: `<span class="sc-note">${slots ? "Free cast" : `From ${esc(s.from || "its item")}`} \xB7 Uses no spell slot \xB7 ${perRest(s.single)}${chgNote}</span>`, left: s.single.used ? "used" : chg?.low ? "no charges" : `${usesLeft(s.single)}/${usesMax(s.single)} left`, value: { single: true }, disabled: usesLeft(s.single) < 1 || !!chg?.low });
+    else if (!slots && !s.free && !s.cost && chg && s.level > 0) rows.push({ level: itemLv, free: true, tag: ordinal(itemLv), note: `<span class="sc-note">From ${esc(s.from || "its item")} \xB7 Uses no spell slot${chgNote}</span>`, left: chg.low ? "no charges" : "", value: { item: true }, disabled: chg.low });
     if (slots) D.slots.forEach((max, k) => {
       const lv = k + 1, n2 = left.regular[k];
       if (lv < s.level || !max) return;
@@ -19490,6 +19525,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (slots && left.pact && left.pact.level >= s.level) rows.push({ level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ""}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: freeFirst || !left.pact.left });
     if (canRitual(CL(), D, s) && !s.single && s.grant !== "ritual") rows.push({ level: 0, colour: "#8a8aaa", tag: "Ritual", note: '<span class="sc-note">Uses no spell slot \xB7 Takes 10 minutes longer</span>', left: "", value: { ritual: true } });
     if (!rows.length || rows.every((o) => o.disabled)) {
+      {
+        const g = spCharge(s);
+        if (g?.low && !s.single?.used) {
+          toast(`${esc(s.name)}: not enough ${esc(g.tr ? tkName(g.tr) : "charges")} (${g.tr ? g.tr.left : 0} left).`, "warn", 4e3, true);
+          return;
+        }
+      }
       if (s.single?.used || s.free?.used) {
         toast(`${esc(s.name)}: already used. It comes back on a ${s.single?.reset === "short" || s.free?.reset === "short" ? "Short" : "Long"} Rest.`, "warn", 4e3, true);
         return;
@@ -19502,7 +19544,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const tr = it?.chargesKey && (CL().trackers || []).find((t) => t.key === it.chargesKey);
       warn += `<div class="sc-hint">Cast from ${esc(it?.name || s.from || "its item")}, not with a spell slot${tr ? `: use its charges on Trackers (${esc(tr.label)})` : ""}.${s.notes ? ` <span class="muted">${esc(s.notes)}</span>` : ""}</div>`;
     }
-    const how = await slotChooser(s, rows, s.entry?.fields?.["At Higher Levels"] || "", warn);
+    const fromIt = !slots && s.level > 0 && s.from && (CL().inventory || []).some((x) => fold(x.name) === fold(s.from));
+    const how = await slotChooser(fromIt ? { ...s, _sub: `${ordinal(s.fixedLevel || s.level)}-level spell \xB7 from ${s.from} \xB7 can\u2019t be upcast` } : s, rows, fromIt ? "" : s.entry?.fields?.["At Higher Levels"] || "", warn);
     if (!how) return;
     await apply(castSpell(CL(), LB(), how.index ?? i, how));
     remindAfterCast(s.name);
@@ -25066,7 +25109,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 164;
+  var BUILD = 165;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

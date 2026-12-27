@@ -3601,6 +3601,14 @@ body.ch-locked .mn-lock{display:inline-flex}
 .cc-ddb textarea{width:100%;font-size:14px;min-height:96px}
 .cc label.cc-tot{flex-direction:row;align-items:flex-start;gap:8px}
 .cc label.cc-tot input{width:22px;height:22px;flex:none;margin-top:1px}
+/* Core Traits picks on the Features page, and a skill's breakdown */
+.ct-picks { display: grid; gap: 8px; margin: 6px 0 4px; }
+.ct-pick { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.ct-pick button { min-height: 40px; min-width: 84px; flex: none; }
+#skillsCard .lk[data-act="skWhy"] { cursor: help; }
+.sk-why { margin: 4px 0 8px; padding-left: 18px; line-height: 1.6; }
+.ct-l > span { word-break: normal; overflow-wrap: normal; min-width: 0; }
+.ct-n { display: block; font-size: 11.5px; line-height: 1.3; }
 
 </style>
 <script>
@@ -10249,8 +10257,137 @@ ${cleanName(f.name)}: ${p.text}`;
     };
   }
 
+  // lib/sources.js
+  var clone9 = (o) => JSON.parse(JSON.stringify(o));
+  var NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  var num4 = (x) => NUM[String(x || "").toLowerCase()] || parseInt(x, 10) || 0;
+  function originLabel(c, key2) {
+    if (key2 === "background") return c.background ? `Background (${c.background})` : "Background";
+    if (key2 === "species") return c.species ? `Species (${c.species})` : "Species";
+    const f = (c.feats || []).find((x) => x.origin === key2);
+    if (f) return f.name;
+    return String(key2).replace(/^manual:/, "");
+  }
+  function levelLabel(c, i) {
+    const lv = c.levels[i];
+    let k = 0;
+    for (let j = 0; j <= i; j++) if (c.levels[j].cls === lv.cls) k++;
+    if (i === 0) return `Core ${lv.cls} Traits`;
+    const feats = lv.choices?.feats || [];
+    return `${lv.cls} ${k}${feats.length ? ` (${feats.join(", ")})` : ""}`;
+  }
+  function proficiencySources(c) {
+    const skills = {}, tools = {};
+    const addS = (s, label, exp = false) => {
+      (skills[s] = skills[s] || []).push({ label, exp });
+    };
+    const addT = (t, label) => {
+      const k = (c.proficiencies?.tools || []).find((x) => fold(x) === fold(t)) || t;
+      (tools[k] = tools[k] || []).push(label);
+    };
+    (c.levels || []).forEach((lv, i) => {
+      const ch = lv.choices || {}, label = levelLabel(c, i);
+      for (const s of ch.skills || []) addS(s, label);
+      for (const s of ch.expertise || []) addS(s, label, true);
+      for (const t of ch.tools || []) addT(t, label);
+      for (const t of ch.grants?.tools || []) addT(t, label);
+    });
+    for (const [key2, o] of Object.entries(c.origins || {})) {
+      const label = originLabel(c, key2);
+      for (const s of o.skills || []) addS(s, label);
+      for (const s of o.expertise || []) addS(s, label, true);
+      for (const t of o.tools || []) addT(t, label);
+    }
+    for (const [s, v] of Object.entries(c.proficiencies?.skills || {})) if (v && !skills[s]) skills[s] = [];
+    for (const t of c.proficiencies?.tools || []) if (!tools[t]) tools[t] = [];
+    return { skills, tools };
+  }
+  function coreTraits(c, lib) {
+    const lv = c.levels?.[0];
+    if (!lv) return null;
+    const e = resolve(c, lib, "class", lv.cls).entry;
+    if (!e) return null;
+    const f = e.fields || {}, src = proficiencySources(c), ch = lv.choices || {};
+    const untraced = (list) => list.filter(([, from]) => !from.length).map(([n2]) => n2);
+    const st = f["Skill Proficiencies"] || f.Skills || "";
+    const m = /choose\s+(any\s+)?(\w+)\s*:?\s*(?:skills?\b)?\s*(?:from\s+)?(.*)$/i.exec(st);
+    let skills = null;
+    if (m) {
+      const named = Object.keys(SKILLS).filter((s) => new RegExp("\\b" + s + "\\b", "i").test(m[3]));
+      const from = m[1] || !named.length ? Object.keys(SKILLS) : named;
+      const count = num4(m[2]) || 2;
+      const picked = (ch.skills || []).filter((s) => from.includes(s));
+      const loose = untraced(Object.entries(src.skills)).filter((s) => from.includes(s));
+      skills = { count, from, picked, prefill: !picked.length && loose.length === count ? loose : [], loose: picked.length ? [] : loose, text: st };
+    }
+    const tp = classTraits(e, false).pending.find((p) => p.kind === "tools");
+    let tools = null;
+    if (tp) {
+      const fixed = new Set(classTraits(e, false).tools.map(fold));
+      const picked = (ch.tools || []).filter((t) => !fixed.has(fold(t)));
+      const loose = untraced(Object.entries(src.tools));
+      tools = { count: tp.count || 1, what: tp.what, picked, prefill: !picked.length && loose.length === (tp.count || 1) ? loose : [], loose: picked.length ? [] : loose, text: f["Tool Proficiencies"] || "" };
+    }
+    return { cls: lv.cls, skills, tools };
+  }
+  function otherSource(c, kind, name) {
+    const src = proficiencySources(c)[kind];
+    const key2 = Object.keys(src).find((k) => fold(k) === fold(name));
+    return (src[key2] || []).some((x) => (typeof x === "string" ? x : x.label) !== levelLabel(c, 0) && !(typeof x === "object" && x.exp));
+  }
+  function changeCoreTraits(c, { skills = null, tools = null, oldSkills = [], oldTools = [] }) {
+    const next = clone9(c), lv = next.levels[0];
+    lv.choices = lv.choices || {};
+    next.proficiencies = next.proficiencies || {};
+    const lostExpertise = [], pending = [];
+    if (skills) {
+      const sk = next.proficiencies.skills = { ...next.proficiencies.skills || {} };
+      for (const s of oldSkills.filter((x) => !skills.includes(x))) {
+        if (otherSource(c, "skills", s)) continue;
+        if (sk[s] === 2) {
+          lostExpertise.push(s);
+          const i = next.levels.findIndex((l) => (l.choices?.expertise || []).includes(s));
+          if (i >= 0) {
+            next.levels[i].choices.expertise = next.levels[i].choices.expertise.filter((x) => x !== s);
+            let k = 0;
+            for (let j = 0; j <= i; j++) if (next.levels[j].cls === next.levels[i].cls) k++;
+            const p = { id: "ex-" + Date.now().toString(36) + lostExpertise.length, levelIndex: i, cls: next.levels[i].cls, classLevel: k, kind: "expertise", title: "Expertise (choose again)", feature: "Expertise", text: `${s} is no longer one of your skills, so its Expertise is chosen again.`, count: 1 };
+            next.pending = [...next.pending || [], p];
+            pending.push(p);
+          }
+        }
+        delete sk[s];
+      }
+      for (const s of skills) if (!sk[s]) sk[s] = 1;
+      lv.choices.skills = [...skills];
+    }
+    if (tools) {
+      const keep = (next.proficiencies.tools || []).filter((t) => {
+        const gone = oldTools.some((o) => fold(o) === fold(t)) && !tools.some((n2) => fold(n2) === fold(t));
+        return !gone || otherSource(c, "tools", t);
+      });
+      for (const t of tools) if (!keep.some((x) => fold(x) === fold(t))) keep.push(t);
+      next.proficiencies.tools = keep;
+      lv.choices.tools = [...tools];
+    }
+    return { character: next, lostExpertise, pending };
+  }
+  function reopenExpertise(c, i) {
+    const lv = c.levels?.[i];
+    const had = lv?.choices?.expertise || [];
+    if (!had.length) return null;
+    const next = clone9(c), sk = next.proficiencies.skills = { ...next.proficiencies.skills || {} };
+    for (const s of had) if (sk[s] === 2) sk[s] = 1;
+    next.levels[i].choices.expertise = [];
+    let k = 0;
+    for (let j = 0; j <= i; j++) if (next.levels[j].cls === lv.cls) k++;
+    const p = { id: "ex-" + Date.now().toString(36), levelIndex: i, cls: lv.cls, classLevel: k, kind: "expertise", title: "Expertise", feature: "Expertise", text: "", count: had.length };
+    next.pending = [...next.pending || [], p];
+    return { character: next, pending: p, had };
+  }
+
   // lib/matching.js
-  var clone9 = (x) => JSON.parse(JSON.stringify(x));
+  var clone10 = (x) => JSON.parse(JSON.stringify(x));
   var has = (lib, type, name) => !!(lib && name && lib.find(type, name));
   var LABEL = { item: "Item", spell: "Spell", feat: "Feat", background: "Background" };
   function toMatch(c, lib) {
@@ -10334,7 +10471,7 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   var findItem = (c, id) => (c.inventory || []).find((x) => x.id === id);
   function applyMatch(c, lib, { kind, ref }, pick) {
-    const next = clone9(c);
+    const next = clone10(c);
     if (kind === "item") {
       const it = findItem(next, ref);
       if (!it) return c;
@@ -10376,7 +10513,7 @@ ${cleanName(f.name)}: ${p.text}`;
     return next;
   }
   function keepOwn(c, { kind, ref }) {
-    const next = clone9(c);
+    const next = clone10(c);
     if (kind === "item") {
       const it = findItem(next, ref);
       if (it) it.ownOk = true;
@@ -10388,13 +10525,13 @@ ${cleanName(f.name)}: ${p.text}`;
     return next;
   }
   function confirmMatch(c, index) {
-    const next = clone9(c);
+    const next = clone10(c);
     const m = next.importCheck?.matches?.[index];
     if (m) m.ok = true;
     return next;
   }
   function undoMatch(c, index) {
-    const next = clone9(c);
+    const next = clone10(c);
     const m = next.importCheck?.matches?.[index];
     if (!m) return c;
     if (m.kind === "item") {
@@ -10972,18 +11109,18 @@ ${cleanName(f.name)}: ${p.text}`;
   }
 
   // lib/trackers.js
-  var clone10 = (o) => JSON.parse(JSON.stringify(o));
+  var clone11 = (o) => JSON.parse(JSON.stringify(o));
   var newKey = () => "tk-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   var ok2 = (character, events = []) => ({ character, events });
   function addTracker(c, t) {
-    const next = clone10(c);
+    const next = clone11(c);
     next.trackers = next.trackers || [];
     const tr = { key: newKey(), type: "boxes", max: 1, maxFormula: null, reset: "long", minLevel: null, maxLevel: null, levelFrom: null, category: null, custom: true, ...t };
     next.trackers.push(tr);
     return ok2(next, [{ type: "tracker-added", key: tr.key }]);
   }
   function editTracker(c, key2, patch) {
-    const next = clone10(c);
+    const next = clone11(c);
     const t = (next.trackers || []).find((x) => x.key === key2);
     if (!t) return ok2(c);
     Object.assign(t, patch);
@@ -10991,7 +11128,7 @@ ${cleanName(f.name)}: ${p.text}`;
     return ok2(next);
   }
   function deleteTracker(c, key2) {
-    const next = clone10(c);
+    const next = clone11(c);
     const t = (next.trackers || []).find((x) => x.key === key2);
     next.trackers = (next.trackers || []).filter((x) => x.key !== key2);
     if (t && !t.custom) next.trackerDismissed = [.../* @__PURE__ */ new Set([...next.trackerDismissed || [], key2])];
@@ -10999,7 +11136,7 @@ ${cleanName(f.name)}: ${p.text}`;
     return ok2(next);
   }
   function moveTracker(c, key2, dir) {
-    const next = clone10(c);
+    const next = clone11(c);
     const list = next.trackers || [];
     const i = list.findIndex((x) => x.key === key2);
     if (i < 0) return ok2(c);
@@ -11011,7 +11148,7 @@ ${cleanName(f.name)}: ${p.text}`;
     return ok2(next);
   }
   function placeTracker(c, key2, targetKey, after2 = false, category) {
-    const next = clone10(c);
+    const next = clone11(c);
     const list = next.trackers || [];
     const i = list.findIndex((x) => x.key === key2);
     if (i < 0 || key2 === targetKey) return ok2(c);
@@ -11028,7 +11165,7 @@ ${cleanName(f.name)}: ${p.text}`;
     return ok2(next);
   }
   function placeCategory(c, id, targetId, after2 = false) {
-    const next = clone10(c);
+    const next = clone11(c);
     const list = next.trackerCats || [];
     const i = list.findIndex((x) => String(x.id) === String(id));
     if (i < 0 || String(id) === String(targetId)) return ok2(c);
@@ -11046,19 +11183,19 @@ ${cleanName(f.name)}: ${p.text}`;
     return placeCategory(c, id, list[j].id, dir > 0);
   }
   function addCategory(c, name) {
-    const next = clone10(c);
+    const next = clone11(c);
     const id = "cat-" + Date.now().toString(36);
     next.trackerCats = [...next.trackerCats || [], { id, name: String(name).trim() }];
     return ok2(next);
   }
   function renameCategory(c, id, name) {
-    const next = clone10(c);
+    const next = clone11(c);
     const k = (next.trackerCats || []).find((x) => String(x.id) === String(id));
     if (k) k.name = String(name).trim();
     return ok2(next);
   }
   function deleteCategory(c, id) {
-    const next = clone10(c);
+    const next = clone11(c);
     next.trackerCats = (next.trackerCats || []).filter((x) => String(x.id) !== String(id));
     for (const t of next.trackers || []) if (String(t.category) === String(id)) t.category = null;
     return ok2(next);
@@ -11246,7 +11383,7 @@ ${cleanName(f.name)}: ${p.text}`;
   var PARTY_FORMAT = "elarun-party-inventory";
   var newId9 = () => "pi-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var now2 = () => (/* @__PURE__ */ new Date()).toISOString();
-  var clone11 = (o) => JSON.parse(JSON.stringify(o));
+  var clone12 = (o) => JSON.parse(JSON.stringify(o));
   var hKey = (h) => h.id ? "c:" + h.id : "n:" + String(h.name || "").toLowerCase();
   function norm(it) {
     if (!it || it.deleted) return it;
@@ -11271,7 +11408,7 @@ ${cleanName(f.name)}: ${p.text}`;
   var emptyParty = () => ({ format: PARTY_FORMAT, items: [] });
   var liveItems = (p) => (p?.items || []).filter((x) => !x.deleted).map(view).filter((x) => x.qty > 0);
   function addPartyItem(p, fields, by = "") {
-    const next = clone11(p || emptyParty());
+    const next = clone12(p || emptyParty());
     const at = now2(), q = Math.max(1, +fields.qty || 1);
     const it = { id: newId9(), name: String(fields.name || "Item").trim(), qty: q, qtyBase: q, qtyAt: at, takes: {}, notes: String(fields.notes || ""), holders: (fields.holders || []).map((h) => ({ ...h, at })), at, by };
     for (const k of ["entry", "rarity", "desc"]) if (fields[k]) it[k] = fields[k];
@@ -11279,7 +11416,7 @@ ${cleanName(f.name)}: ${p.text}`;
     return { party: next, item: it };
   }
   var edit = (p, id, f) => {
-    const next = clone11(p);
+    const next = clone12(p);
     const i = next.items.findIndex((x) => x.id === id && !x.deleted);
     if (i < 0) return next;
     next.items[i] = norm(next.items[i]);
@@ -11298,7 +11435,7 @@ ${cleanName(f.name)}: ${p.text}`;
     });
   }
   function removePartyItem(p, id, by = "") {
-    const next = clone11(p);
+    const next = clone12(p);
     const it = next.items.find((x) => x.id === id);
     if (it) {
       for (const k of Object.keys(it)) if (!["id"].includes(k)) delete it[k];
@@ -12248,7 +12385,7 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   var isDdbSheet = (f) => !!(f && f.CharacterName && (f["CLASS  LEVEL"] || f["CLASS LEVEL"]));
   var tidy = (s) => String(s ?? "").replace(/\u2019/g, "\u2019").trim();
-  var num4 = (s) => {
+  var num5 = (s) => {
     const m = /-?[\d,]+(?:\.\d+)?/.exec(String(s ?? ""));
     return m ? +m[0].replace(/,/g, "") : null;
   };
@@ -12276,7 +12413,7 @@ ${cleanName(f.name)}: ${p.text}`;
     if (!headers.length) level = null;
     for (const o of order) {
       if (o.kind === "h") {
-        level = /cantrip/i.test(o.text) ? 0 : num4(o.text);
+        level = /cantrip/i.test(o.text) ? 0 : num5(o.text);
         continue;
       }
       const g = (n2) => tidy(f[`spell${n2}${o.i}`]);
@@ -12343,7 +12480,7 @@ ${cleanName(f.name)}: ${p.text}`;
     c.background = bge ? bge.name : null;
     c.abilities.method = "manual";
     for (const a of ABIL2) {
-      const v = num4(f[a]);
+      const v = num5(f[a]);
       if (v) c.abilities.base[a] = v;
     }
     const featSec = /===\s*FEATS\s*===([\s\S]*?)(?====|$)/.exec(features)?.[1] || "";
@@ -12374,11 +12511,11 @@ ${cleanName(f.name)}: ${p.text}`;
     const weapons = new Set(Object.keys(f).filter((k) => /^Wpn Name/.test(k)).map((k) => fold(tidy(f[k]))));
     const tables = lib ? equipmentTables(lib) : null;
     const byName = /* @__PURE__ */ new Map();
-    const eqKeys = Object.keys(f).filter((k) => /^Eq Name\d+$/.test(k)).sort((a, b) => num4(a) - num4(b));
+    const eqKeys = Object.keys(f).filter((k) => /^Eq Name\d+$/.test(k)).sort((a, b) => num5(a) - num5(b));
     for (const k of eqKeys) {
       const name = tidy(f[k]);
       if (!name) continue;
-      const i = num4(k), qty = Math.max(1, num4(f[`Eq Qty${i}`]) || 1), w = num4(f[`Eq Weight${i}`]);
+      const i = num5(k), qty = Math.max(1, num5(f[`Eq Qty${i}`]) || 1), w = num5(f[`Eq Weight${i}`]);
       const key2 = fold(name);
       if (byName.has(key2)) {
         byName.get(key2).qty += qty;
@@ -12399,7 +12536,7 @@ ${cleanName(f.name)}: ${p.text}`;
       byName.set(key2, it);
     }
     c.inventory = [...byName.values()];
-    c.currency = Object.fromEntries(["pp", "gp", "ep", "sp", "cp"].map((k) => [k, num4(f[k.toUpperCase()]) || 0]).filter(([, v]) => v));
+    c.currency = Object.fromEntries(["pp", "gp", "ep", "sp", "cp"].map((k) => [k, num5(f[k.toUpperCase()]) || 0]).filter(([, v]) => v));
     if (tables) {
       const seen = /* @__PURE__ */ new Set();
       for (const block of features.split(/\n(?=\* )/)) {
@@ -12466,7 +12603,7 @@ ${cleanName(f.name)}: ${p.text}`;
       });
       it.chargesKey = key2;
     }
-    const hpMax = num4(f.MaxHP);
+    const hpMax = num5(f.MaxHP);
     if (lib && hpMax) {
       const d = derive(c, lib);
       if (d.hpMax !== hpMax) {
@@ -12474,7 +12611,7 @@ ${cleanName(f.name)}: ${p.text}`;
         notes.push(`HP max: average per level gives ${d.hpMax}; D&D Beyond says ${hpMax}; difference ${c.adjust.hpMax > 0 ? "+" : ""}${c.adjust.hpMax} kept as an HP adjustment.`);
       }
     }
-    const ac = num4(f.AC);
+    const ac = num5(f.AC);
     if (lib && ac && tables) {
       const kinds = [...tables.armor.values()];
       const madeOf = (name) => {
@@ -12553,7 +12690,7 @@ ${cleanName(f.name)}: ${p.text}`;
       const d = derive(c, lib), diff = [];
       const v = (k) => {
         const key2 = Object.keys(f).find((x) => x.trim() === k);
-        return key2 ? num4(f[key2]) : null;
+        return key2 ? num5(f[key2]) : null;
       };
       const cmp = (label, theirs, ours, signed2 = true) => {
         if (theirs == null || ours == null || theirs === ours) return;
@@ -12576,8 +12713,8 @@ ${cleanName(f.name)}: ${p.text}`;
           if (cls2) diff.push(`${cls2} spellcasting isn't worked out by this sheet`);
           continue;
         }
-        cmp(`${cls2} spell save DC`, num4(f[`spellSaveDC${i}`]), cs.dc, false);
-        cmp(`${cls2} spell attack`, num4(f[`spellAtkBonus${i}`]), cs.attack);
+        cmp(`${cls2} spell save DC`, num5(f[`spellSaveDC${i}`]), cs.dc, false);
+        cmp(`${cls2} spell attack`, num5(f[`spellAtkBonus${i}`]), cs.attack);
       }
       if (diff.length) notes.push(`Different from D&D Beyond (the sheet's own numbers are used; check why): ${diff.join("; ")}.`);
     }
@@ -13015,10 +13152,25 @@ ${cleanName(f.name)}: ${p.text}`;
     box.innerHTML = "";
     return new Promise((resolveP) => {
       let done = false;
+      const tab0 = state.tab, y0 = window.scrollY, cols0 = [...document.querySelectorAll("#main > .col")].map((x) => [x.classList[1], x.scrollTop]);
+      const keepPlace = () => {
+        if (state.tab !== tab0 || state.keepTop) return;
+        if (y0 > 8 && window.scrollY < y0 - 40) window.scrollTo(0, Math.min(y0, document.documentElement.scrollHeight - innerHeight));
+        for (const [cls, top] of cols0) {
+          const col = document.querySelector(`#main > .${cls}`);
+          if (col && top > 8 && col.scrollTop < top - 40) col.scrollTop = top;
+        }
+      };
       const finish = (v) => {
         if (done) return;
         done = true;
         if (dlg.open) dlg.close();
+        if (document.activeElement && document.activeElement !== document.body && !dlg.contains(document.activeElement)) document.activeElement.blur?.();
+        keepPlace();
+        requestAnimationFrame(() => {
+          keepPlace();
+          setTimeout(keepPlace, 60);
+        });
         resolveP(v);
       };
       buttons.forEach((b) => {
@@ -13410,11 +13562,11 @@ ${cleanName(f.name)}: ${p.text}`;
     if (!same2 || from.hp == null || hp == null || from.hp === hp) return;
     const max = D.hpMax || 1, start = performance.now(), dur = 450;
     for (const v of document.querySelectorAll(".hpc .v")) {
-      const num5 = v.firstChild;
-      if (!num5 || num5.nodeType !== 3) continue;
+      const num6 = v.firstChild;
+      if (!num6 || num6.nodeType !== 3) continue;
       const step = (now3) => {
         const k = Math.min(1, (now3 - start) / dur), x = Math.round(from.hp + (hp - from.hp) * (1 - Math.pow(1 - k, 3)));
-        num5.nodeValue = String(x);
+        num6.nodeValue = String(x);
         if (k < 1) requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
@@ -13838,6 +13990,17 @@ ${cleanName(f.name)}: ${p.text}`;
         if (lefts[i]) h.scrollLeft = lefts[i];
       });
     }
+    const again = () => {
+      for (const [cls, top] of kept) {
+        if (cls === "c-main" && !sameTab || top < 8 || state.tab !== tab) continue;
+        const col = document.querySelector(`#main > .${cls}`);
+        if (col && col.scrollTop < 4) col.scrollTop = top;
+      }
+    };
+    requestAnimationFrame(() => {
+      again();
+      setTimeout(again, 60);
+    });
     applyHiddenCols();
     addCardFolds();
     renderSide();
@@ -17922,7 +18085,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const what = s.prof === 2 ? "expertise" : s.prof ? "proficient" : "not proficient";
       return locked ? `<span class="dot ${cls}" title="${esc(n2)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n2)}" aria-label="${esc(n2)}: ${what}. Change"></button>`;
     };
-    const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">\u25CB none \xB7 \u25CF prof \xB7 \u2299 exp. A / D: has Advantage / Disadvantage. ${locked ? "Locked: unlock at the top of the \u22EF menu to change these." : "Tap a circle or A / D to change it."}</p>` : ""}<div class="list">${Object.entries(D.skills).map(([n2, s]) => `<div class="li">${dot(n2, s)}<span class="lk"><b class="ab">${s.ab}</b> ${esc(n2)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(", "))}</span>` : ""}</span>${ad("skill:" + n2)}<span class="b num${bcls("skill:" + n2)}">${sign(s.bonus)}</span></div>`).join("")}</div></div>`;
+    const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">\u25CB none \xB7 \u25CF prof \xB7 \u2299 exp. A / D: has Advantage / Disadvantage. ${locked ? "Locked: unlock at the top of the \u22EF menu to change these." : "Tap a circle or A / D to change it."}</p>` : ""}<div class="list">${Object.entries(D.skills).map(([n2, s]) => `<div class="li" title="${esc(skillWhy(c, n2, s).text)}">${dot(n2, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n2)}"><b class="ab">${s.ab}</b> ${esc(n2)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(", "))}</span>` : ""}</span>${ad("skill:" + n2)}<span class="b num${bcls("skill:" + n2)}">${sign(s.bonus)}</span></div>`).join("")}</div></div>`;
     const pv = D.passives, pr = c.proficiencies || {};
     const casting = D.casting.map((x) => `<dt>${esc(x.type === "other" ? `${x.cls} spells` : x.cls)}</dt><dd>spell DC ${x.dc} \xB7 attack ${sign(x.attack)} \xB7 ${x.ability || "?"}</dd>`).join("");
     const masteries = D.masteries || (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || "")).map((f) => f.name);
@@ -17984,11 +18147,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var ORD3 = ["At Will", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"];
   var ECO = { action: "A", bonus: "BA", reaction: "R" };
   function spellTotalsHtml(list, limits, left) {
-    const num5 = (n2, max) => max == null ? `<b class="teal">${n2}</b>` : `<b class="${n2 >= max ? "amber" : "teal"}">${n2}/${max}</b>`;
+    const num6 = (n2, max) => max == null ? `<b class="teal">${n2}</b>` : `<b class="${n2 >= max ? "amber" : "teal"}">${n2}/${max}</b>`;
     const cls = D.casting.map((x) => {
       const l = limits[x.cls] || {}, n2 = prepCounts(list, x.cls);
       const lv = D.classes.find((k) => k.cls === x.cls)?.level;
-      return `<div class="st-row"><div class="st-h">${esc(x.cls)} Lv${lv ?? ""}</div><div class="st-v">Cantrips: ${num5(n2.cantrips, l.cantrips)} <span title="2024 rules: one total, of any level you have spell slots for">Prepared, any level: ${num5(n2.prepared, l.prepared)}</span></div></div>`;
+      return `<div class="st-row"><div class="st-h">${esc(x.cls)} Lv${lv ?? ""}</div><div class="st-v">Cantrips: ${num6(n2.cantrips, l.cantrips)} <span title="2024 rules: one total, of any level you have spell slots for">Prepared, any level: ${num6(n2.prepared, l.prepared)}</span></div></div>`;
     }).join("");
     const classNames2 = new Set(D.casting.map((x) => fold(x.cls)));
     const always = list.filter((x) => x.always && x.level > 0).length;
@@ -18368,6 +18531,136 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     return null;
   }
+  function skillWhy(c, n2, s) {
+    const sign2 = (v) => (v >= 0 ? "+" : "") + v;
+    const pb = D.pb, mod = D.mods[s.ab];
+    const profPart = s.prof ? pb * s.prof : s.half ? Math.floor(pb / 2) : 0;
+    const parts2 = [`${s.ab} ${sign2(mod)}`];
+    const from = proficiencySources(c).skills[n2] || [];
+    const where = (exp) => {
+      const l = from.filter((x) => !!x.exp === exp).map((x) => x.label);
+      return l.length ? l.join(", ") : "source not recorded";
+    };
+    if (s.prof === 2) parts2.push(`Expertise ${sign2(profPart)} (proficiency: ${where(false)}; Expertise: ${where(true)})`);
+    else if (s.prof) parts2.push(`Proficiency ${sign2(profPart)} (${where(false)})`);
+    else if (s.half) parts2.push(`Jack of All Trades ${sign2(profPart)}`);
+    let extra = 0;
+    for (const e of s.extra || []) {
+      parts2.push(e);
+      const m = /([+-]\d+)$/.exec(e);
+      if (m) extra += +m[1];
+    }
+    const rest = s.bonus - mod - profPart - extra;
+    if (rest) parts2.push(`Items, adjustments and modes ${sign2(rest)}`);
+    return { total: `${n2} ${sign2(s.bonus)}`, parts: parts2, text: `${n2} ${sign2(s.bonus)} = ${parts2.join(" \xB7 ")}` };
+  }
+  function coreTraitsRow(ce) {
+    const c = state.char, ct = coreTraits(c, LB()), f = ce.fields || {};
+    const keys = ["Primary Ability", "Saving Throw Proficiencies", "Skill Proficiencies", "Weapon Proficiencies", "Tool Proficiencies", "Armor Training"];
+    const text = keys.filter((k) => f[k]).map((k) => `${k.replace("Saving Throw Proficiencies", "Saving Throws")}: ${f[k]}`).join("\n");
+    const lock = c.locked ? ico("fa:lock") + " " : "";
+    const line = (k, label, x) => {
+      if (!x) return "";
+      const got = x.picked.length ? x.picked : x.prefill;
+      const what = got.length ? esc(got.join(", ")) : `<span class="muted">${x.loose.length ? "not recorded (imported character)" : "none chosen"}</span>`;
+      return `<div class="ct-pick"><span><b>${label}</b> <span class="small muted">(choose ${x.count})</span><br>${what}</span><button class="sm" data-act="coreChange" data-k="${k}">${lock}${got.length ? "Change" : "Choose"}</button></div>`;
+    };
+    const toolLabel = ct?.tools ? /instrument/i.test(ct.tools.what || "") ? "Musical Instruments" : cap12(ct.tools.what || "Tools") : "";
+    const chips = ct ? [...ct.skills ? ct.skills.picked.length ? ct.skills.picked : ct.skills.prefill : [], ...ct.tools ? ct.tools.picked.length ? ct.tools.picked : ct.tools.prefill : []] : [];
+    return { name: `Core ${ce.name} Traits`, level: 1, text, chips, extraHtml: ct && (ct.skills || ct.tools) ? `<div class="ct-picks">${line("skills", "Skills", ct.skills)}${line("tools", toolLabel, ct.tools)}</div>` : "" };
+  }
+  async function coreTraitsDialog(kind) {
+    const c = CL(), ct = coreTraits(c, LB());
+    const x = ct?.[kind];
+    if (!x) return;
+    const src = proficiencySources(c)[kind], core = `Core ${ct.cls} Traits`;
+    const old = x.picked.length ? x.picked : x.prefill;
+    const others = (n2) => {
+      const k = Object.keys(src).find((y) => fold(y) === fold(n2));
+      return (src[k] || []).map((y) => typeof y === "string" ? { label: y } : y).filter((y) => y.label !== core && !y.exp).map((y) => y.label);
+    };
+    const isOn = (n2) => old.some((o) => fold(o) === fold(n2));
+    const loose = new Set(x.loose.map(fold));
+    const box = (n2) => {
+      const o = others(n2);
+      const note = o.length ? `from ${o.join(", ")}` : loose.has(fold(n2)) && !isOn(n2) ? "proficient, source not recorded" : "";
+      const bits = [note, kind === "skills" && c.proficiencies?.skills?.[n2] === 2 ? "Expertise" : ""].filter(Boolean).join(" \xB7 ");
+      return `<label class="row ct-l"><input type="checkbox" data-ct="${esc(n2)}" ${isOn(n2) ? "checked" : ""} ${o.length && !isOn(n2) ? "disabled" : ""}><span>${esc(n2)}${bits ? `<small class="muted ct-n">${esc(bits)}</small>` : ""}</span></label>`;
+    };
+    let groups;
+    if (kind === "skills") groups = [["", x.from]];
+    else {
+      groups = toolGroups(x.what);
+      const listed = new Set(groups.flatMap(([, l]) => l).map(fold));
+      const mine = Object.keys(src).filter((t) => !listed.has(fold(t)));
+      if (mine.length) groups = [["Yours already", mine], ...groups];
+    }
+    const label = kind === "skills" ? "skills" : /instrument/i.test(x.what || "") ? "Musical Instruments" : x.what || "tools";
+    const v = await ask(
+      `${core}: ${kind === "skills" ? "Skills" : label}`,
+      `<p>Pick ${x.count} ${esc(label)} <span class="muted">(${esc(x.text)})</span>. <span id="ctCount" class="muted"></span></p>
+    ${!x.picked.length && x.loose.length ? '<p class="banner small">Imported character: the sheet doesn\u2019t know which of these came from your class. Tick the ones that did; anything you don\u2019t tick stays as it is.</p>' : ""}
+    ${groups.map(([gn, list]) => `${gn ? `<h4 class="small muted">${esc(gn)}</h4>` : ""}<div class="choice cols">${list.map(box).join("")}</div>`).join("")}
+    ${kind === "tools" ? '<label class="small">Something else <input id="ctOther" placeholder="Type a name" autocomplete="off"></label>' : ""}
+    <p class="small muted">Unticking one you had takes its proficiency away (unless something else gives it)${kind === "skills" ? "; Expertise in it is then chosen again" : ""}. A copy from before goes into History.</p>`,
+      [{ label: "Cancel", value: null }, { label: "Save", value: "ok", kind: "primary" }],
+      {
+        onOpen: (body) => {
+          const upd = () => {
+            const n2 = body.querySelectorAll("[data-ct]:checked").length + (body.querySelector("#ctOther")?.value.trim() ? 1 : 0);
+            body.querySelector("#ctCount").textContent = `${n2} of ${x.count} picked`;
+            body.querySelectorAll("[data-ct]").forEach((i) => {
+              if (others(i.dataset.ct).length && !isOn(i.dataset.ct)) return;
+              i.disabled = !i.checked && n2 >= x.count;
+            });
+          };
+          body.addEventListener("change", upd);
+          body.addEventListener("input", upd);
+          upd();
+        },
+        check: () => {
+          const n2 = document.querySelectorAll("#dlgBody [data-ct]:checked").length + ($("#ctOther")?.value.trim() ? 1 : 0);
+          return n2 === x.count ? "" : `Pick ${x.count} (${n2} picked).`;
+        }
+      }
+    );
+    if (v !== "ok") return;
+    const picks = [...document.querySelectorAll("#dlgBody [data-ct]:checked")].map((i) => i.dataset.ct);
+    const other = $("#ctOther")?.value.trim();
+    if (other) picks.push(other);
+    const res = changeCoreTraits(c, kind === "skills" ? { skills: picks, oldSkills: old } : { tools: picks, oldTools: old });
+    await apply({ character: res.character }, { snapshot: `Before changing ${core}` });
+    for (const p of res.pending) if (await resolvePending(p.id) === "stop") break;
+    const lostN = res.lostExpertise.length - res.pending.length;
+    if (lostN > 0) {
+      const can = Object.entries(CL().proficiencies?.skills || {}).filter(([, v3]) => v3 === 1).map(([k]) => k).sort();
+      const v2 = await ask(
+        "Expertise: choose again",
+        `<p>${esc(res.lostExpertise.join(", "))} had Expertise and is no longer one of your skills. Pick ${lostN} skill${lostN > 1 ? "s" : ""} you\u2019re proficient in to have Expertise instead.</p><div class="choice cols">${can.map((n2) => `<label class="row"><input type="checkbox" data-ex="${esc(n2)}"> ${esc(n2)}</label>`).join("")}</div>`,
+        [{ label: "Later", value: null }, { label: "Save", value: "ok", kind: "primary" }],
+        { check: () => document.querySelectorAll("#dlgBody [data-ex]:checked").length === lostN ? "" : `Pick ${lostN}.` }
+      );
+      if (v2 === "ok") {
+        const next = JSON.parse(JSON.stringify(CL()));
+        for (const i of document.querySelectorAll("#dlgBody [data-ex]:checked")) next.proficiencies.skills[i.dataset.ex] = 2;
+        await apply({ character: next });
+      } else toast(`Expertise in ${res.lostExpertise.join(", ")} went: pick another from the Skills circles when you\u2019re ready.`, "warn", 6e3);
+    }
+    toast(`${core}: ${picks.join(", ")}${res.lostExpertise.length ? `. Expertise in ${res.lostExpertise.join(", ")} went with it` : ""}`, "done");
+  }
+  async function changeExpertiseDialog(i) {
+    const before = CL(), r = reopenExpertise(before, i);
+    if (!r) return;
+    await Store.snapshot(before, "Before changing Expertise");
+    await apply({ character: r.character });
+    const done = await resolvePending(r.pending.id);
+    if (done !== "done") {
+      await apply({ character: before });
+      toast("Nothing changed");
+      return;
+    }
+    toast(`Expertise: ${(CL().levels[i].choices?.expertise || []).join(", ")}`, "done");
+  }
   function featuresHtml() {
     const c = state.char, blocks = [];
     const own = /* @__PURE__ */ new Map();
@@ -18402,12 +18695,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const ch = own.get(f.name) || own.get(cleanName2(f.name));
       const spec = !c.locked && (type === "species" || cls2) ? featureOptionSpec(f, type === "species" ? "species" : "class", cls2) : null;
       if (ch) used.add(own.get(f.name) ? f.name : cleanName2(f.name));
-      const picked = picksFor(f, cls2);
+      const picked = f.chips || picksFor(f, cls2);
+      const exAt = cls2 && f.level && /expertise/i.test(f.name) ? atLevel.get(`${fold(cls2)}:${f.level}`) : null;
+      const exBtn = exAt?.expertise?.length ? `<p><button class="sm" data-act="exChange" data-i="${exAt.index}">${c.locked ? ico("fa:lock") + " " : ""}Change Expertise</button></p>` : "";
       const inText = (x) => spec?.options?.some((o) => fold(o.name) === fold(x.name));
       const text = [f.text, ...(ch || []).filter((x) => !inText(x)).map((x) => `${x.name}. ${x.text}`)].filter(Boolean).join("\n\n");
       const lvOf2 = (x) => x.levelIndex != null ? ` (level ${x.levelIndex + 1})` : "";
       const chips = [...picked, ...(ch || []).map((x) => x.name + ((ch || []).some((y) => y.levelIndex !== x.levelIndex) ? lvOf2(x) : ""))];
-      return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}" data-chosen="${esc((ch || []).map((x) => x.name).join("|"))}"><summary><span class="ft-ar" aria-hidden="true">\u25B6</span><span class="ft-lv num">${f.level || "\u2013"}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(", "))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ""}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ""}${spec ? `<p><button class="sm${ch ? "" : " primary"}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === "species" ? "species" : "class"}" data-cls="${esc(cls2 || "")}">${ch ? "Change choice" : "Choose"}</button></p>` : ""}</details>`;
+      return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}" data-chosen="${esc((ch || []).map((x) => x.name).join("|"))}"><summary><span class="ft-ar" aria-hidden="true">\u25B6</span><span class="ft-lv num">${f.level || "\u2013"}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(", "))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ""}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.extraHtml || ""}${exBtn}${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ""}${spec ? `<p><button class="sm${ch ? "" : " primary"}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === "species" ? "species" : "class"}" data-cls="${esc(cls2 || "")}">${ch ? "Change choice" : "Choose"}</button></p>` : ""}</details>`;
     };
     const rows = (title, src, items, cls2, type) => items.map(row(title, src, cls2, type)).join("");
     const missingNote = (name) => `<p class="small muted ft-miss">${esc(name)}: not in your database yet.</p>`;
@@ -18421,7 +18716,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const open = state.folds?.["ftg:" + k.cls] !== false;
       return `<details class="ft-grp" data-fold="ftg:${esc(k.cls)}"${open ? " open" : ""}><summary>${esc(k.cls)}${k.subclass ? ` \xB7 ${esc(k.subclass)}` : ""} <span class="muted">${k.level}</span></summary>
       <button type="button" class="ft-ahead" data-act="roadmap" data-cls="${esc(k.cls)}">\u{1F4D6} ${esc(k.cls)} table, levels 1-20${k.subclass ? "" : ", and the subclasses"} \u25B8</button>
-      ${ce ? rows(`${k.cls} ${k.level}`, k.cls, featuresUpTo(ce, k.level), k.cls) : missingNote(k.cls)}
+      ${ce ? rows(`${k.cls} ${k.level}`, k.cls, [...fold(k.cls) === fold(c.levels?.[0]?.cls || "") ? [coreTraitsRow(ce)] : [], ...featuresUpTo(ce, k.level)], k.cls) : missingNote(k.cls)}
       ${k.subclass ? `<div class="ft-sub">${esc(k.subclass)}</div>${se ? rows(k.subclass, k.subclass, featuresUpTo(se, k.level), k.cls) : own.has(k.subclass) ? (used.add(k.subclass), `<p class="small muted ft-miss">Not in your database yet: features from the old sheet.</p>${rows(k.subclass, "Old sheet", own.get(k.subclass))}`) : missingNote(k.subclass)}` : ""}</details>`;
     }).join("");
     if (needsCreationCheck(c) && state.lib) blocks.push(`<p class="banner small cc-nudge">Imported character: the sheet doesn\u2019t know where its feats and ability increases came from. <button class="sm" data-act="creationCheck">${ico("fa:list-check")} Check creation choices</button></p>`);
@@ -19398,6 +19693,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "ftAdd":
         if (CL().locked && !await unlockFirst()) return;
         return addFeatDialog();
+      case "skWhy": {
+        const sk = D.skills[el.dataset.skill];
+        if (!sk) return;
+        const w = skillWhy(CL(), el.dataset.skill, sk);
+        await ask(w.total, `<ul class="sk-why">${w.parts.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p class="small muted">Change a skill\u2019s picks from Features: Core ${esc(CL().levels?.[0]?.cls || "")} Traits, Expertise, your background, or Menu \u2192 Check creation choices.</p>`, [{ label: "Close", value: null }]);
+        return;
+      }
+      case "coreChange":
+        if (CL().locked && !await unlockFirst()) return;
+        return coreTraitsDialog(el.dataset.k);
+      case "exChange":
+        if (CL().locked && !await unlockFirst()) return;
+        return changeExpertiseDialog(+el.dataset.i);
       case "originChange":
         return changeOriginDialog(el.dataset.kind);
       case "creationCheck":
@@ -22910,9 +23218,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const sub = [v.nicknamed ? v.blockName : "", kind, comp.spell ? `${comp.spell}${comp.spellLevel ? " (level " + comp.spellLevel + ")" : ""}` : "", v.variant || ""].filter(Boolean).join(" \xB7 ");
     const top = comp.kind === "form" ? `<button class="${inForm ? "" : "primary"}" data-act="${inForm ? "cRevert" : "cTransform"}" data-id="${id}">${inForm ? "Revert" : "Transform"}</button>` : `<button data-act="cActive" data-id="${id}" aria-pressed="${!!comp.active}" title="${comp.active ? "With you now. Tap if it\u2019s elsewhere: it moves to the Away line (tap its name there to bring it back)." : "Away. Tap when it\u2019s back with you."}">${comp.active ? "\u2713 With you" : "Away"}</button>`;
     const b = v.block || {};
-    const num5 = (k, val, lab, w = 46) => `<input type="number" inputmode="numeric" class="cq-in num" data-cset="${k}" data-id="${id}" value="${val ?? ""}" aria-label="${lab} of ${esc(v.name)}" style="width:${w}px">`;
-    const hpCell = comp.kind === "form" ? `<span class="cq"><span class="l">HP (yours)</span><span class="v num">${currentHp(state.char, D)}<span class="muted">/${D.hpMax}</span>${+state.char.play?.temp ? ` <span class="temp">+${+state.char.play.temp}</span>` : ""}</span></span>` : v.hpMax != null ? `<span class="cq"><span class="l">HP</span><span class="v num">${num5("hp", v.hp, "Hit points")}<span class="muted">/</span>${num5("hpMax", v.hpMax, "Hit point maximum")}${v.hpMaxSet ? `<button class="cq-reset" data-act="cReset" data-k="hpMax" data-id="${id}" title="Back to the stat block's HP${v.hpMaxBlock != null ? ` (${v.hpMaxBlock})` : ""}" aria-label="Reset HP maximum">\u21BA</button>` : ""}</span></span><span class="cq"><span class="l">Temp</span><span class="v">${num5("temp", v.temp || 0, "Temporary Hit Points", 40)}</span></span>` : `<span class="cq"><span class="l">HP</span><span class="v num">${esc(b.hp || "\u2013")}</span></span>`;
-    const quick = `<div class="comp-quick"><span class="cq"><span class="l">AC</span><span class="v">${num5("ac", b.acValue ?? b.ac ?? "", "Armor Class", 44)}${v.acSet ? `<button class="cq-reset" data-act="cReset" data-k="ac" data-id="${id}" title="Back to the stat block's AC${v.acBlock != null ? ` (${v.acBlock})` : ""}" aria-label="Reset AC">\u21BA</button>` : ""}</span></span>${hpCell}<span class="cq wide"><span class="l">Speed</span><span class="v">${esc(b.speed || "\u2013")}</span></span></div>`;
+    const num6 = (k, val, lab, w = 46) => `<input type="number" inputmode="numeric" class="cq-in num" data-cset="${k}" data-id="${id}" value="${val ?? ""}" aria-label="${lab} of ${esc(v.name)}" style="width:${w}px">`;
+    const hpCell = comp.kind === "form" ? `<span class="cq"><span class="l">HP (yours)</span><span class="v num">${currentHp(state.char, D)}<span class="muted">/${D.hpMax}</span>${+state.char.play?.temp ? ` <span class="temp">+${+state.char.play.temp}</span>` : ""}</span></span>` : v.hpMax != null ? `<span class="cq"><span class="l">HP</span><span class="v num">${num6("hp", v.hp, "Hit points")}<span class="muted">/</span>${num6("hpMax", v.hpMax, "Hit point maximum")}${v.hpMaxSet ? `<button class="cq-reset" data-act="cReset" data-k="hpMax" data-id="${id}" title="Back to the stat block's HP${v.hpMaxBlock != null ? ` (${v.hpMaxBlock})` : ""}" aria-label="Reset HP maximum">\u21BA</button>` : ""}</span></span><span class="cq"><span class="l">Temp</span><span class="v">${num6("temp", v.temp || 0, "Temporary Hit Points", 40)}</span></span>` : `<span class="cq"><span class="l">HP</span><span class="v num">${esc(b.hp || "\u2013")}</span></span>`;
+    const quick = `<div class="comp-quick"><span class="cq"><span class="l">AC</span><span class="v">${num6("ac", b.acValue ?? b.ac ?? "", "Armor Class", 44)}${v.acSet ? `<button class="cq-reset" data-act="cReset" data-k="ac" data-id="${id}" title="Back to the stat block's AC${v.acBlock != null ? ` (${v.acBlock})` : ""}" aria-label="Reset AC">\u21BA</button>` : ""}</span></span>${hpCell}<span class="cq wide"><span class="l">Speed</span><span class="v">${esc(b.speed || "\u2013")}</span></span></div>`;
     const order = play2 ? "" : `<span class="comp-ord"><span class="drag" data-drag title="Drag to reorder" aria-hidden="true">\u283F</span><button class="icon sm" data-act="cMove" data-id="${id}" data-d="-1" aria-label="Move ${esc(v.name)} up">\u25B2</button><button class="icon sm" data-act="cMove" data-id="${id}" data-d="1" aria-label="Move ${esc(v.name)} down">\u25BC</button></span>`;
     const head = `<h3>${order}<span class="grow"><span>${esc(v.name)}</span><span class="sub">${esc(sub)}</span></span>${top}</h3>${quick}`;
     const fk = `comp:${comp.id}${play2 ? ":play" : ""}`, open = state.folds?.[fk] ?? (play2 ? inForm : false);
@@ -24207,11 +24515,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     "gaming set": ["Dice Set", "Dragonchess Set", "Playing Card Set", "Three-Dragon Ante Set"],
     "artisan's tools": ["Alchemist's Supplies", "Brewer's Supplies", "Calligrapher's Supplies", "Carpenter's Tools", "Cartographer's Tools", "Cobbler's Tools", "Cook's Utensils", "Glassblower's Tools", "Jeweler's Tools", "Leatherworker's Tools", "Mason's Tools", "Painter's Supplies", "Potter's Tools", "Smith's Tools", "Tinker's Tools", "Weaver's Tools", "Woodcarver's Tools"]
   };
+  var MORE_INSTRUMENTS = ["Birdpipes", "Fiddle", "Glaur", "Hand Drum", "Harp", "Longhorn", "Songhorn", "Tantan", "Thelarr", "Tocken", "Wargong", "Yarting", "Zulkoon"];
+  var MORE_GROUP = ["Other instruments (not in the 2024 Player\u2019s Handbook: ask your DM)", MORE_INSTRUMENTS];
   var toolGroups = (what) => {
+    const g = toolGroups0(what);
+    const i = g.findIndex(([n2]) => /instrument/i.test(n2));
+    if (i >= 0) g.splice(i + 1, 0, MORE_GROUP);
+    return g;
+  };
+  var toolGroups0 = (what) => {
     const parts2 = String(what || "").split(/\s*(?:,|\bor\b|\band\b)\s*/i).map((x) => fold(x).replace(/[’']/g, "'").trim()).filter(Boolean);
     const keys = Object.keys(TOOL_SUGGEST).filter((x) => parts2.some((k) => k.replace(/s$/, "").includes(x.replace(/s$/, "")) || x.replace(/s$/, "").includes(k.replace(/s$/, ""))));
-    if (keys.length) return keys.map((k) => [k.replace(/^./, (m) => m.toUpperCase()).replace(/'/, "\u2019"), [...TOOL_SUGGEST[k]].sort()]);
-    return [["Artisan\u2019s tools", [...TOOL_SUGGEST["artisan's tools"]].sort()], ["Gaming sets", [...TOOL_SUGGEST["gaming set"]].sort()], ["Musical instruments", [...TOOL_SUGGEST["musical instrument"]].sort()], ["Other tools", ["Disguise Kit", "Forgery Kit", "Herbalism Kit", "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"]]];
+    if (keys.length) return keys.map((k) => [k.replace(/\b\w/g, (m) => m.toUpperCase()).replace(/'S\b/, "\u2019s").replace(/'/, "\u2019") + (k === "gaming set" || k === "musical instrument" ? "s" : ""), [...TOOL_SUGGEST[k]].sort()]);
+    return [["Artisan\u2019s Tools", [...TOOL_SUGGEST["artisan's tools"]].sort()], ["Gaming Sets", [...TOOL_SUGGEST["gaming set"]].sort()], ["Musical Instruments", [...TOOL_SUGGEST["musical instrument"]].sort()], ["Other tools", ["Disguise Kit", "Forgery Kit", "Herbalism Kit", "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"]]];
   };
   var dedupe = (list) => [...new Map(list.map((e) => [fold(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
   var bonusOf2 = (c, ab3) => (c.abilities?.bonuses || []).filter((b) => b.ab === ab3).reduce((t, b) => t + (+b.value || 0), 0);
@@ -25827,7 +26143,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 170;
+  var BUILD = 171;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

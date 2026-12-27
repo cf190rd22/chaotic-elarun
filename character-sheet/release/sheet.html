@@ -9683,7 +9683,8 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   function chooseTools(c, id, names) {
     const { next, lv, p } = takePending(c, id);
-    record(next, p, lv, "tools", addProficiencies(next, { tools: names }).tools);
+    addProficiencies(next, { tools: names });
+    record(next, p, lv, "tools", [...new Map(names.map((n2) => [fold(n2), (next.proficiencies.tools || []).find((t) => fold(t) === fold(n2)) || n2])).values()]);
     return { character: next };
   }
   function chooseSpells(c, id, names) {
@@ -10119,16 +10120,43 @@ ${cleanName(f.name)}: ${p.text}`;
     });
     const others = feats.filter((x) => !used.has(x)).map((name) => ({ name, from: "dm" }));
     const ans = { species: c.species || "", background: c.background || "", bgInc: [], originFeat, speciesFeat, slots, others };
-    return withGuessedIncreases(c, lib, ans);
+    const g = withGuessedIncreases(c, lib, ans);
+    const bonuses = c.abilities?.bonuses || [];
+    const shape = (list) => list.map((x) => `${x.ab}${x.value}`).sort().join(",");
+    const fits = (rec, options) => rec.length && options.some((o) => shape(o) === shape(rec));
+    const once = (list) => {
+      const k = list.map((x) => `${x.ab}${x.value}`), h = k.length / 2;
+      return k.length % 2 === 0 && k.length && k.slice(0, h).join() === k.slice(h).join() ? list.slice(0, h) : list;
+    };
+    const bgRec = once(bonuses.filter((b) => b.origin === "background").map((b) => ({ ab: b.ab, value: +b.value })));
+    if (bgE && fits(bgRec, bgOptions(backgroundAbilities(bgE)))) g.bgInc = bgRec;
+    g.slots = g.slots.map((s) => {
+      const rec = once(bonuses.filter((b) => b.levelIndex === s.levelIndex).map((b) => ({ ab: b.ab, value: +b.value })));
+      const options = s.feat ? featOptions(featEntry(lib, c, s.feat)) : s.asi ? asiOptions() : [];
+      return fits(rec, options) ? { ...s, inc: rec } : s;
+    });
+    return g;
   }
+  var managedBonus = (b) => b.origin === "background" || b.levelIndex !== null && b.levelIndex !== void 0;
+  var sumBy = (list) => {
+    const t = {};
+    for (const b of list) t[b.ab] = (t[b.ab] || 0) + (+b.value || 0);
+    return t;
+  };
+  var totalsOf = (c) => {
+    const s = { ...c.abilities.base }, t = sumBy(c.abilities?.bonuses || []);
+    for (const ab3 of ABILITIES) s[ab3] = (s[ab3] || 0) + (t[ab3] || 0);
+    return s;
+  };
   function scoresOf(c, ans) {
-    const s = { ...c.abilities.base };
+    const s = { ...c.abilities.base }, m = sumBy((c.abilities?.bonuses || []).filter(managedBonus)), other = sumBy((c.abilities?.bonuses || []).filter((b) => !managedBonus(b)));
+    for (const ab3 of ABILITIES) s[ab3] = (s[ab3] || 0) + (m[ab3] || 0);
     if (ans?.ddb && ans.ddbTotals) {
-      for (const ab3 of ans.ddb.abilities) if (ans.ddb.total?.[ab3] != null) s[ab3] = ans.ddb.total[ab3];
+      for (const ab3 of ans.ddb.abilities) if (ans.ddb.total?.[ab3] != null) s[ab3] = ans.ddb.total[ab3] - (other[ab3] || 0);
     }
     return s;
   }
-  var ddbDiffers = (c, ans) => ans?.ddb ? ans.ddb.abilities.filter((ab3) => ans.ddb.total?.[ab3] != null && ans.ddb.total[ab3] !== c.abilities.base[ab3]) : [];
+  var ddbDiffers = (c, ans) => ans?.ddb ? ans.ddb.abilities.filter((ab3) => ans.ddb.total?.[ab3] != null && ans.ddb.total[ab3] !== totalsOf(c)[ab3]) : [];
   function withGuessedIncreases(c, lib, ans) {
     const scores = scoresOf(c, ans);
     const bgE = ans.background ? resolve(c, lib, "background", ans.background).entry : null;
@@ -10152,7 +10180,7 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   function applyCreationCheck(c, lib, ans) {
     const next = clone8(c);
-    next.abilities = { ...next.abilities, base: baseAfter(c, ans), bonuses: [...next.abilities.bonuses || []] };
+    next.abilities = { ...next.abilities, base: baseAfter(c, ans), bonuses: (next.abilities.bonuses || []).filter((b) => !managedBonus(b)) };
     next.origins = { ...next.origins || {} };
     const byName = (n2) => (next.feats || []).find((f) => f.name === n2);
     if (ans.species && ans.species !== next.species) next.species = ans.species;
@@ -10181,7 +10209,8 @@ ${cleanName(f.name)}: ${p.text}`;
         next.feats = [...next.feats || [], { name, ...tag }];
       }
       if (!name) continue;
-      lv.choices.feats = [.../* @__PURE__ */ new Set([...lv.choices.feats || [], name])];
+      next.feats = (next.feats || []).filter((f) => !(f.levelIndex === s.levelIndex && f.name !== name && /^ability score improvement$/i.test(f.name)));
+      lv.choices.feats = [name];
       for (const x of s.inc || []) next.abilities.bonuses.push({ ab: x.ab, value: x.value, source: name, ...tag });
     }
     const LABEL2 = { dm: "From your DM", item: "From an item", other: "Other" };
@@ -10429,7 +10458,9 @@ ${cleanName(f.name)}: ${p.text}`;
       const sp = ch.filter((y) => y.kind === "spellpick");
       if (sp.length) picks.push({ feature: sp[0].feature, label: sp[0].feature, kind: "spells", count: sp.reduce((t, y) => t + (y.count || 1), 0), current: (c.spells || []).filter((s) => s.origin === "background" && s.from === sp[0].feature).map((s) => s.name), text: sp.map((y) => y.title).join("; ") });
     }
-    return { name: e.name, abilities: allowed2.length ? { allowed: allowed2, current } : null, picks };
+    const sh = current.map((x) => `${x.ab}${x.value}`).sort().join(",");
+    const valid = !current.length || current.every((x) => allowed2.includes(x.ab)) && (current.length === 2 && sh.includes("2") && current[0].ab !== current[1].ab && current.some((x) => x.value === 1) || current.length === 3 && current.every((x) => x.value === 1) && new Set(current.map((x) => x.ab)).size === 3);
+    return { name: e.name, abilities: allowed2.length ? { allowed: allowed2, current, valid } : null, picks };
   }
   function setBackgroundIncreases(c, increases) {
     const next = clone9(c);
@@ -18771,8 +18802,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const lock = c.locked ? ico("fa:lock") + " " : "";
     const line = (label, need, got, act, f = "") => `<div class="ct-pick"><span><b>${esc(label)}</b> <span class="small muted">(${esc(need)})</span><br>${got ? esc(got) : '<span class="muted">not recorded</span>'}</span><button class="sm" data-act="${act}" data-f="${esc(f)}">${lock}${got ? "Change" : "Choose"}</button></div>`;
     const incs = bp.abilities?.current.map((x) => `${x.ab} +${x.value}`).join(", ");
+    const bad = bp.abilities && !bp.abilities.valid ? `<p class="banner small warn-b">These increases are counted more than once (${esc(incs)}): an earlier version of the creation check added them again. <button class="sm" data-act="creationCheck">${ico("fa:list-check")} Fix with Check creation choices</button><br><span class="muted">It works from your current totals and records each increase once.</span></p>` : "";
     const html = [
-      bp.abilities ? line("Ability increases", `+2 and +1, or +1 to each: ${bp.abilities.allowed.join(", ")}`, incs, "bgInc") : "",
+      bad,
+      bp.abilities ? line("Ability increases", `+2 and +1, or +1 to each: ${bp.abilities.allowed.join(", ")}`, incs, bp.abilities.valid ? "bgInc" : "creationCheck") : "",
       ...bp.picks.map((x) => line(x.feature === "Tool Proficiencies" ? "Tool" : x.label, x.kind === "spells" ? x.text : `choose ${x.count}${x.what ? " " + x.what : x.tools ? " skills or tools" : " skills"}`, x.current.join(", "), "bgPick", x.feature))
     ].join("");
     const chips = [incs, ...bp.picks.flatMap((x) => x.current)].filter(Boolean);
@@ -21854,7 +21887,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var doneLabel = () => state.inFlow && state.flowHasMore ? "Next \u25B6" : "Done";
   var FIRST = { class0: 0, subclass: 1, background: 2, species: 3, abilities: 4, languages: 5 };
   var pendingSort = (a, b) => (FIRST[a.kind] ?? 9) - (FIRST[b.kind] ?? 9) || (a.levelIndex ?? -1) - (b.levelIndex ?? -1) || (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9);
-  var groupKey = (p) => p.kind === "spells" ? "spells:" + p.cls : p.kind === "spirits" ? "spirits:" + p.cls : p.kind === "tools" && p.what ? "tools:" + fold(p.what).replace(/s$/, "") : null;
+  var groupKey = (p) => p.kind === "spells" ? "spells:" + p.cls : p.kind === "spirits" ? "spirits:" + p.cls : p.kind === "tools" && p.what ? "tools:" + fold(p.what).replace(/s$/, "") + ":" + fold(p.feature || "") + ":" + (p.origin || p.levelIndex) : null;
   function pendingGroup(p, list = CL().pending || []) {
     const k = groupKey(p);
     return k ? list.filter((x) => groupKey(x) === k).sort(pendingSort) : [p];
@@ -24876,7 +24909,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           <textarea data-cc-ddbtext rows="5" placeholder="Dexterity 16 (+3) \u2026 Base Score 14 \u2026 Entertainer Ability Score Improvements (Entertainer) (+1) \u2026">${esc(ans.ddbText || "")}</textarea>
           <p><button type="button" class="sm primary" data-cc-ddb>Use these</button></p>
           ${ans.ddb ? `<div class="banner small">${ddbLine(ans.ddb)}</div>` : ""}
-          ${ddbDiffers(c, ans).length ? `<label class="row cc-tot"><input type="checkbox" data-cc="ddbTotals" ${ans.ddbTotals ? "checked" : ""}> Your sheet has ${ddbDiffers(c, ans).map((a) => `${a} ${c.abilities.base[a]}`).join(", ")}; D&amp;D Beyond says ${ddbDiffers(c, ans).map((a) => `${a} ${ans.ddb.total[a]}`).join(", ")}. Use D&amp;D Beyond\u2019s.</label>` : ""}
+          ${ddbDiffers(c, ans).length ? `<label class="row cc-tot"><input type="checkbox" data-cc="ddbTotals" ${ans.ddbTotals ? "checked" : ""}> Your sheet has ${ddbDiffers(c, ans).map((a) => `${a} ${totalsOf(c)[a]}`).join(", ")}; D&amp;D Beyond says ${ddbDiffers(c, ans).map((a) => `${a} ${ans.ddb.total[a]}`).join(", ")}. Use D&amp;D Beyond\u2019s.</label>` : ""}
         </details>`;
       } else if (st === "background") {
         title += "Background";
@@ -25407,12 +25440,20 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (await ask("Send to players?", `<p>${esc(what)} Players get it with the library. Publish the library to GitHub now?</p><p class="small muted">You can also do it later: Menu \u2192 Publish library to GitHub.</p>`, [{ label: "Later", value: false }, { label: "Publish now", value: true, kind: "primary" }])) await publishSharedLibrary();
   }
   async function chooseToolsDialog(p, about, later, g = [p]) {
-    const have = new Set((CL().proficiencies?.tools || []).map((x) => fold(x)));
-    const groups = toolGroups(p.what);
+    const tsrc = proficiencySources(CL()).tools;
+    const traced = (n2) => {
+      const k = Object.keys(tsrc).find((x) => fold(x) === fold(n2));
+      return (tsrc[k] || []).some((y) => !y.loose);
+    };
+    const untraced = new Set((CL().proficiencies?.tools || []).filter((x) => !traced(x)).map((x) => fold(x)));
+    const have = new Set((CL().proficiencies?.tools || []).filter((x) => traced(x)).map((x) => fold(x)));
+    const known = new Set(toolGroups("").filter(([gn]) => !/instrument/i.test(gn)).flatMap(([, l]) => l).map(fold));
+    const own = (CL().proficiencies?.tools || []).filter((x) => untraced.has(fold(x)) && (!/instrument/i.test(p.what || "") || !known.has(fold(x))));
+    const groups = pickToolGroups(p.what, own);
     const count = g.reduce((a, x) => a + (x.count || 1), 0);
     const from = g.length > 1 ? `<p class="small muted">From ${g.map((x) => `${esc(pendingWhereShort(x))} (${x.count || 1})`).join(", ")}.</p>` : "";
     const v = await ask(groupTitle(g), `<p><b>Pick ${count} tool${count > 1 ? "s" : ""} to be proficient with</b>${p.what ? ` (${esc(p.what)})` : ""}. <span id="tlCount" class="muted">0 of ${count}</span></p>${from}
-    ${groups.map(([gn, list]) => `<h4 class="small muted">${esc(gn)}</h4><div class="choice cols">${list.map((n2) => `<label class="row"><input type="checkbox" data-tool="${esc(n2)}" ${have.has(fold(n2)) ? "disabled checked" : ""}> ${esc(n2)}${have.has(fold(n2)) ? ' <span class="muted small">(already have)</span>' : ""}</label>`).join("")}</div>`).join("")}
+    ${groups.map(([gn, list]) => `<h4 class="small muted">${esc(gn)}</h4><div class="choice cols">${list.map((n2) => `<label class="row ct-l"><input type="checkbox" data-tool="${esc(n2)}" ${have.has(fold(n2)) ? "disabled checked" : ""}><span>${esc(n2)}${have.has(fold(n2)) ? '<small class="muted ct-n">already have</small>' : untraced.has(fold(n2)) ? '<small class="muted ct-n">proficient, source not recorded: tick if this is where it came from</small>' : ""}</span></label>`).join("")}</div>`).join("")}
     <label class="small">Something else<input id="tlOther" placeholder="Type a name"></label>${g.length > 1 ? "" : about}`, [...later, { label: doneLabel(), value: "ok", kind: "primary" }], {
       onOpen: (body) => {
         const upd = () => {
@@ -26360,7 +26401,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 174;
+  var BUILD = 175;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -3572,3 +3572,7 @@ body.vt-wrap #vitals > .vt-edit{width:30px;min-width:30px;padding:0;border-radiu
 .isp-b{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:48px;padding:8px 12px;text-align:left}
 .isp-b small{color:var(--muted);font-weight:400}
 .isp-b[disabled]{opacity:.5}
+/* v169: the lock covers every character choice; the menu shows which are locked */
+.mn-lock{display:none;gap:3px;align-items:center;vertical-align:middle}
+.mn-lock svg{width:10px;height:10px}
+body.ch-locked .mn-lock{display:inline-flex}

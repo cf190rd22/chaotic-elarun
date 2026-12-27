@@ -1728,6 +1728,7 @@ function renderHeader() {
   updateSyncDot(); updateImportBadge();
   const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); vt.style.setProperty('--vhalf', Math.max(1, Math.ceil([...vt.children].filter((x) => !x.classList.contains('vt-min') && !x.classList.contains('vt-edit')).length / 2))); }
   renderBarDrop();
+  document.body.classList.toggle('ch-locked', !!c.locked);
   const lk = $('#lockBtn'); if (lk) { lk.hidden = false; lk.setAttribute('aria-pressed', String(!!c.locked)); lk.textContent = c.locked ? '🔒' : '🔓'; lk.title = c.locked ? 'Stats locked: tap to unlock' : 'Lock stats (abilities, skills) between levels'; }
 }
 /* The top bar, chosen per device: which numbers and which tools show. The ⋯ menu and ▴ always stay. */
@@ -1745,7 +1746,28 @@ function applyTopBar() {
   for (const [, items] of TOPBAR_ITEMS) for (const [k] of items) document.body.classList.toggle('tb-no-' + k, off.has(k));
   const vb = $('#vtShowBtn'); if (vb) { vb.textContent = vh ? '▾' : '▴'; vb.setAttribute('aria-label', vh ? 'Show the numbers bar' : 'Hide the numbers bar'); vb.title = vh ? 'Show the numbers bar' : 'Hide the numbers bar'; vb.setAttribute('aria-pressed', String(!vh)); }
 }
-async function toggleLock() { const next = JSON.parse(JSON.stringify(CL())); next.locked = !next.locked; await apply({ character: next, events: [] }); toast(next.locked ? '🔒 Stats locked: abilities and skills can’t be changed by accident. Levelling up still works.' : '🔓 Stats unlocked'); }
+async function toggleLock() { const next = JSON.parse(JSON.stringify(CL())); next.locked = !next.locked; await apply({ character: next, events: [] }); toast(next.locked ? '🔒 Character choices locked. Levelling up still works.' : '🔓 Character choices unlocked'); }
+/** The lock covers every character choice: class and subclass changes, species, background, feats, proficiencies, abilities and skills. */
+const LOCK_GUARDED = ['clsChange', 'subChange', 'spChange', 'bgChange', 'featAdd', 'profEdit', 'abilities'];
+const LOCK_SUB = 'Class, subclass, species, background, feats, proficiencies, abilities and skills. Levelling up still works.';
+const lockLabel = (on) => (on ? 'Choices locked: tap to unlock' : 'Lock character choices');
+/** Tapping something the lock covers: unlock it here and carry on, or leave it locked. */
+async function unlockFirst() {
+  const v = await ask('Character choices are locked', '<p>Unlock them to make this change? You can lock them again from the menu.</p>', [{ label: 'Cancel', value: null }, { label: '🔓 Unlock', value: 'ok', kind: 'primary' }]);
+  if (v !== 'ok') return false;
+  await toggleLock(); return true;
+}
+/** The open menu, after the lock changed: its buttons say so, without closing it. */
+function syncLockUi(body) {
+  const on = !!CL()?.locked;
+  body.querySelectorAll('[data-m="lockStats"]').forEach((b) => {
+    const ic = b.querySelector('.mn-ic') || b.querySelector('svg')?.parentElement; const svg = b.querySelector('svg');
+    if (svg) svg.outerHTML = ico(on ? 'fa:lock' : 'fa:unlock');
+    const t = b.querySelector('.mn-tx b'); if (t) t.textContent = lockLabel(on);
+    else { const sp = b.querySelector(':scope > span'); if (sp) sp.textContent = on ? 'Locked' : 'Lock'; }
+    b.setAttribute('aria-pressed', String(on)); void ic;
+  });
+}
 async function topBarDialog() {
   const off = topBarHidden();
   // The numbers and buttons are chosen in one place, Customise layout (per character). Ones hidden here before still show as hidden, with a way to bring them back.
@@ -4121,11 +4143,11 @@ function featuresHtml() {
   blocks.push(section('Class & subclass features', cls, 'class'));
 
   for (const [type, name, label] of [['species', c.species, 'Species traits'], ['background', c.background, 'Background']]) {
-    if (!name) { if (!c.locked && state.lib) blocks.push(section(label === 'Species traits' ? 'Species' : label, `<p class="small muted ft-miss">No ${type} chosen.</p>`, type, `<button class="sm" data-act="originChange" data-kind="${type}">+ Choose</button>`)); continue; }
+    if (!name) { if (state.lib) blocks.push(section(label === 'Species traits' ? 'Species' : label, `<p class="small muted ft-miss">No ${type} chosen.</p>`, type, `<button class="sm" data-act="originChange" data-kind="${type}">+ Choose</button>`)); continue; }
     const e = resolve(c, state.lib, type, name).entry;
     let items = e ? (e.sections || []).flatMap((s) => s.items || []).map((i) => ({ name: i.name, text: i.text })) : [];
     if (e && type === 'species' && !items.length) items = B.speciesTraits(e).map((t) => ({ name: t.name, text: [t.text, ...t.options.map((o) => `${o.name}. ${o.text}`)].join('\n') }));
-    blocks.push(section(label, e ? rows(name, name, items.length ? items : [{ name, text: e.text || '' }], null, type) : missingNote(name), type, c.locked ? '' : `<button class="sm" data-act="originChange" data-kind="${type}">⇄ Change</button>`));
+    blocks.push(section(label, e ? rows(name, name, items.length ? items : [{ name, text: e.text || '' }], null, type) : missingNote(name), type, `<button class="sm" data-act="originChange" data-kind="${type}">${c.locked ? ico('fa:lock') + ' ' : '⇄ '}Change</button>`));
   }
   const feats = (c.feats || []).map((f) => {
     const e = resolve(c, state.lib, 'feat', f.name).entry || resolve(c, state.lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry;
@@ -4134,7 +4156,7 @@ function featuresHtml() {
     return { name: f.name + (e || f.text ? '' : ' (not in database)'), level: f.levelIndex != null ? f.levelIndex + 1 : null, src: [cat, hand ? 'By hand' : f.origin ? cap1(f.origin) : f.from || ''].filter(Boolean).join(' · ') || 'Feat', remove: !c.locked ? f.name : '',
       text: e ? [e.text, ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join('\n') : f.text ? `${f.name}. ${f.text}` : '' };
   });
-  blocks.push(section('Feats', rows('Feats', 'Feat', feats), 'feats', c.locked ? '' : '<button class="sm" data-act="ftAdd">+ Add</button>'));
+  blocks.push(section('Feats', rows('Feats', 'Feat', feats), 'feats', `<button class="sm" data-act="ftAdd">${c.locked ? ico('fa:lock') + ' ' : '+ '}Add</button>`));
   // Anything chosen that didn't match a feature row, and the player's own features.
   const rest = [...own].filter(([g]) => !used.has(g));
   blocks.push(section('Your own features and choices', rest.map(([g, list]) => `${g === 'Your own features' ? '' : `<div class="ft-sub">${esc(g)}</div>`}${rows(g === 'Your own features' ? g : `${g}: your choices`, g === 'Your own features' ? 'Yours' : g, list)}`).join(''), 'own'));
@@ -4296,7 +4318,7 @@ async function onClick(ev) {
     case 'topQClear': { ev?.preventDefault?.(); const q = $('#topQ'); if (q) { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); q.focus(); } el.hidden = true; return; }
     case 'libGet': return checkSharedLibrary({ ask: true });
     case 'classCheck': return classCheckReport(!!el.dataset.last);
-    case 'editAbilities': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null);
+    case 'editAbilities': if (CL().locked) { toast('Character choices are locked: unlock them in the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null);
     case 'lock': return toggleLock();
     case 'damage': { const n = amount(); if (!(n > 0)) return; const type = $('#hpAmtT')?.value || ''; if (!type) return takeDamage(n);
       // A conditional defence (while raging…): ask whether it applies, then take what's left.
@@ -4542,7 +4564,7 @@ async function onClick(ev) {
       return apply(I.updateItem(CL(), LB(), it.id, { grip: want }));
     }
     case 'profEdit': return profEditDialog();
-    case 'ftAdd': return addFeatDialog();
+    case 'ftAdd': if (CL().locked && !(await unlockFirst())) return; return addFeatDialog();
     case 'originChange': return changeOriginDialog(el.dataset.kind);
     case 'ftOpt': state.side = null; renderSide(); return changeFeatureOption(el.dataset.f, el.dataset.t, el.dataset.cls);
     case 'ftRemove': {
@@ -4598,12 +4620,12 @@ async function onClick(ev) {
     case 'topMin': return setTopMin(false);
     case 'wpAuto': return apply(I.updateItem(CL(), LB(), el.dataset.id, { proficient: null, mastery: null }));
     case 'adMark': {
-      if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn'); return; }
+      if (CL().locked) { toast('Character choices are locked: unlock them in the ⋯ menu.', 'warn'); return; }
       const m = { ...(CL().adMarks || {}) };
       if (m[el.dataset.k] === el.dataset.x) delete m[el.dataset.k]; else m[el.dataset.k] = el.dataset.x;
       return apply({ character: { ...CL(), adMarks: m } });
     }
-    case 'skProf': if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn'); return; } {
+    case 'skProf': if (CL().locked) { toast('Character choices are locked: unlock them in the ⋯ menu.', 'warn'); return; } {
       const n = el.dataset.skill, cur = +(CL().proficiencies?.skills || {})[n] || 0, nxt = (cur + 1) % 3;
       const next = JSON.parse(JSON.stringify(CL()));
       next.proficiencies = next.proficiencies || {}; next.proficiencies.skills = next.proficiencies.skills || {};
@@ -5262,12 +5284,12 @@ async function openMenu(startAt = null) {
       it('levelDown', 'fa:arrow-trend-down', 'Level down', '', { dis: !(C && C.levels.length) }),
       it('clsChange', 'fa:shuffle', 'Change class', '', { dis: !(C?.levels?.length && state.lib) }),
       it('subChange', 'fa:shuffle', 'Change subclass', '', { dis: !Object.keys(C?.subclasses || {}).length }),
-      it('spChange', 'fa:shuffle', 'Change species', C?.species || '', { dis: !(C && state.lib) || C?.locked }),
-      it('bgChange', 'fa:shuffle', 'Change background', C?.background || '', { dis: !(C && state.lib) || C?.locked }),
-      it('featAdd', 'fa:plus', 'Add a feat', 'Origin, General, Fighting Style or Epic Boon', { dis: !(C && state.lib) || C?.locked }),
-      it('profEdit', 'fa:pen', 'Proficiencies and languages', 'Armour, weapons, tools, languages, senses', { dis: !C || C?.locked }),
-      it('abilities', 'fa:dumbbell', 'Edit ability scores', C?.locked ? 'Locked' : '', { dis: !C }),
-      it('lockStats', C?.locked ? 'fa:lock' : 'fa:unlock', C?.locked ? 'Stats locked: tap to unlock' : 'Lock stats', 'Abilities and skills, between levels', { dis: !C }),
+      it('spChange', 'fa:shuffle', 'Change species', C?.species || '', { dis: !(C && state.lib) }),
+      it('bgChange', 'fa:shuffle', 'Change background', C?.background || '', { dis: !(C && state.lib) }),
+      it('featAdd', 'fa:plus', 'Add a feat', 'Origin, General, Fighting Style or Epic Boon', { dis: !(C && state.lib) }),
+      it('profEdit', 'fa:pen', 'Proficiencies and languages', 'Armour, weapons, tools, languages, senses', { dis: !C }),
+      it('abilities', 'fa:dumbbell', 'Edit ability scores', '', { dis: !C }),
+      it('lockStats', C?.locked ? 'fa:lock' : 'fa:unlock', lockLabel(C?.locked), LOCK_SUB, { dis: !C, short: C?.locked ? 'Locked' : 'Lock' }),
       it('carry', 'fa:weight-hanging', `Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'}`, 'Show weight carried on Items'),
       it('restNotes', 'fa:moon', 'Rest notes', 'What to remember on a Short or Long Rest', { dis: !C }),
       it('history', 'fa:clock-rotate-left', 'History', 'Restore an earlier version', { dis: !C }),
@@ -5308,7 +5330,7 @@ async function openMenu(startAt = null) {
   ];
   const byM = (m) => S.flatMap((x) => x.items).find((x) => x.m === m);
   const quick = [...['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean), ...(C ? [{ m: 'partyOpen', icon: 'fa:people-group', label: 'Party' }, { m: 'restNotes', icon: 'fa:moon', label: 'Rest notes' }] : [])];
-  const row = (x) => `<button type="button" class="mn-it${x.danger ? ' danger-t' : ''}" data-m="${x.m}" ${x.dis ? 'disabled' : ''}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ''}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`;
+  const row = (x) => `<button type="button" class="mn-it${x.danger ? ' danger-t' : ''}" data-m="${x.m}" ${x.dis ? 'disabled' : ''}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ''}${LOCK_GUARDED.includes(x.m) ? ` <span class="pill sm mn-lock">${ico('fa:lock')} Locked</span>` : ''}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`;
   // Layout and look, in groups you open one at a time (the last ones open are remembered), and Reset look at the end.
   const lkOpen = {};   // every section starts closed, so it's easy to see them all and jump to one
   const lk = (k, icon, title, sub, body) => `<details class="lk-g" data-lk="${k}" ${lkOpen[k] ? 'open' : ''}><summary><span class="lk-ic">${ico(icon)}</span><span class="lk-t"><b>${title}</b><small>${sub}</small></span></summary><div class="lk-b">${body}</div></details>`;
@@ -5385,7 +5407,7 @@ async function openMenu(startAt = null) {
     const sec = S.find((x) => x.k === at);
     body.querySelector('.mn-view').innerHTML = sec
       ? `<button type="button" class="mn-back" data-mnback>${ico('fa:chevron-left')} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.filter((x) => !x.inLook).map(row).join('')}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ''}${sec.k === 'about' ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ''}`
-      : `${code}${importCheckLeft().total ? `<div class="mn-it mn-ic-row"><button type="button" class="mn-ic" data-m="importCheck" aria-label="Open the import check">${ico('fa:list-check')}</button><span class="mn-tx"><button type="button" class="mn-ic-t" data-m="importCheck"><b>Import check</b></button><span class="mn-ic-secs">${importCheckLeft().secs.map(([n, l, sec]) => `<button type="button" class="ic-chip" data-m="importCheck:${sec}">${n} ${esc(l)}</button>`).join('')}</span></span></div>` : ''}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? 'disabled' : ''}>${ico(x.icon)}<span>${esc(x.label.replace(/ with GitHub| of this character/, '').replace('Save a backup', 'Backup').replace('Customise layout', 'Layout'))}</span></button>`).join('')}${S.map((x) => `<button type="button" class="mn-tsec" data-mnsec="${x.k}" title="${esc(x.items.filter((y) => !y.dis).slice(0, 4).map((y) => y.label.replace(/:.*$/, '')).join(' · '))}">${ico(x.icon)}<span>${esc(x.name)}</span></button>`).join('')}</div>`;
+      : `${code}${importCheckLeft().total ? `<div class="mn-it mn-ic-row"><button type="button" class="mn-ic" data-m="importCheck" aria-label="Open the import check">${ico('fa:list-check')}</button><span class="mn-tx"><button type="button" class="mn-ic-t" data-m="importCheck"><b>Import check</b></button><span class="mn-ic-secs">${importCheckLeft().secs.map(([n, l, sec]) => `<button type="button" class="ic-chip" data-m="importCheck:${sec}">${n} ${esc(l)}</button>`).join('')}</span></span></div>` : ''}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? 'disabled' : ''}>${ico(x.icon)}<span>${esc(x.short || x.label.replace(/ with GitHub| of this character/, '').replace('Save a backup', 'Backup').replace('Customise layout', 'Layout'))}</span></button>`).join('')}${S.map((x) => `<button type="button" class="mn-tsec" data-mnsec="${x.k}" title="${esc(x.items.filter((y) => !y.dis).slice(0, 4).map((y) => y.label.replace(/:.*$/, '')).join(' · '))}">${ico(x.icon)}<span>${esc(x.name)}</span></button>`).join('')}</div>`;
     if (sec?.extra) syncSpacingUi();
   };
   const v = await ask('Menu', `<input type="search" class="mn-q" placeholder="Search the menu…" aria-label="Search the menu"><div class="mn-view"></div>`,
@@ -5462,6 +5484,7 @@ async function openMenu(startAt = null) {
       if (rl) { lsSet(rl.dataset.k, rl.dataset.v); rl.parentElement.querySelectorAll('[data-act="rowLook"]').forEach((x) => x.setAttribute('aria-pressed', String(x === rl))); render(); return; }
       if (ev.target.closest('[data-act="dtAbbrEdit"]')) { finish('dtAbbr'); return; }
       const b = ev.target.closest('[data-m]'); if (!b) return;
+      if (b.dataset.m === 'lockStats') { toggleLock().then(() => syncLockUi(body)); return; }
       // A phone only opens a file picker straight from a tap, so these start it here, before the menu closes.
       if (b.dataset.m === 'import') { finish(null); importCharacter(); return; }
       if (b.dataset.m === 'ddbPdf') { finish(null); importDdbFile(); return; }
@@ -5484,13 +5507,14 @@ async function openMenu(startAt = null) {
   if (v === 'new') return newCharacterDialog();
   if (v === 'levelUp') return levelUpDialog();
   if (v === 'levelDown') return levelDownDialog();
+  if (LOCK_GUARDED.includes(v) && CL()?.locked && !(await unlockFirst())) return;
   if (v === 'subChange') return changeSubclassDialog();
   if (v === 'clsChange') return changeClassDialog();
   if (v === 'spChange') return changeOriginDialog('species');
   if (v === 'bgChange') return changeOriginDialog('background');
   if (v === 'featAdd') return addFeatDialog();
   if (v === 'profEdit') return profEditDialog();
-  if (v === 'abilities') { if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null); }
+  if (v === 'abilities') { if (CL().locked) { toast('Character choices are locked: unlock them in the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
   if (v === 'sources') return sourcesDialog();
@@ -7945,7 +7969,7 @@ async function pickEntryDialog(title, intro, list, detail, pickLabel, later) {
     (its Origin feat, skills, tool, lineage…), as at creation. Cancelling at any point before the new one is picked changes nothing. */
 async function changeOriginDialog(kind) {
   const c = CL(), old = c[kind], word = kind === 'species' ? 'species' : 'background';
-  if (c.locked) return toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn');
+  if (c.locked && !(await unlockFirst())) return;
   const o = (c.origins || {})[kind] || {};
   const feats = (c.feats || []).filter((f) => f.origin === kind).map((f) => f.name);
   const incs = (c.abilities?.bonuses || []).filter((b) => b.origin === kind).map((b) => `${b.ab} +${b.value}`);

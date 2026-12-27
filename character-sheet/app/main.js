@@ -1504,6 +1504,8 @@ function detailContent(s) {
       const text = d.querySelector('.txt')?.textContent || '';
       const rm = d.querySelector('[data-act="ftRemove"]');
       const op = d.querySelector('[data-act="ftOpt"]');
+      // Core Traits picks (Skills, Musical Instruments…) and Change Expertise: changeable from here too.
+      const ct = d.querySelector('.ct-picks'), ex = d.querySelector('[data-act="exChange"]');
       const rows = state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D);
       const r = rows.find((x) => x.kind !== 'spell' && cleanName(x.name) === cleanName(title));
       const t = r?.tracker || trackerFor(title);
@@ -1511,7 +1513,9 @@ function detailContent(s) {
       return { label: 'Feature', title, html: ovHtml({ label: grp && r.group !== 'other' && r.group !== 'additional' ? grp : 'Feature', name: title, use: useBtn(t), tag: 'Feature', src: src.replace(/\s+\d+$/, ''), notesKey: s.id, desc: renderDesc(text, { ...descCtx(), chosen: (d.dataset.chosen || '').split('|').filter(Boolean) }) || '<p class="muted">No description.</p>', descFold: true,
         pins: r ? starQuickBtns(r) + pinBtn(bKey(r)) : '', buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : '')
           + (op ? `<button class="ov-btn${op.classList.contains('primary') ? ' primary' : ''}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : '')
-          + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">✕ Remove feat</button>` : '') }) };
+          + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">✕ Remove feat</button>` : '')
+          + (ex ? `<button class="ov-btn" data-act="exChange" data-i="${esc(ex.dataset.i)}">${ex.innerHTML}</button>` : '')
+          + (ct ? `<div class="ct-side">${ct.outerHTML}</div>` : '') }) };
     }
     const sub = sum.querySelector('.src, .sub, .lv');
     const inv = /^it:/.test(s.id) ? (CL().inventory || []).find((x) => x.id === s.id.slice(3)) : null;

@@ -17,7 +17,8 @@ import {
   tableSlots, pactSlots, classColumns, speciesSpeed,
 } from './library.js';
 import { evaluate } from './formula.js';
-import { itemScoreEffects, armorClass, weaponAttacks, encumbrance, attunement, attuneLimit } from './equipment.js';
+import { featureGrants, withGrants } from './grants.js';
+import { equipmentTables, itemScoreEffects, armorClass, weaponAttacks, encumbrance, attunement, attuneLimit } from './equipment.js';
 
 export const ownedKey = (type, name) => type + '|' + fold(name).trim();
 
@@ -99,6 +100,14 @@ export function derive(c, lib) {
   const species = c.species ? need('species', c.species) : null;
   const background = c.background ? need('background', c.background) : null;
   const feats = (c.feats || []).map((f) => ({ name: f.name, entry: need('feat', f.name) }));
+  // Proficiencies features give outright (College of Swords: Medium armor and the Scimitar), read from the database
+  // text each time and added to the stored ones, never saved, so a level down or a subclass change takes them away.
+  const subTexts = classes.filter((k) => k.subEntry?.text).map((k) => {
+    const inItems = new Set((k.subEntry.sections || []).flatMap((s) => (s.items || []).map((i) => i.text || '')).join('\n').split(/(?<=[.!?])\s+|\n/).map((x) => x.trim()));
+    return { name: k.subclass, from: k.subclass, level: k.level, text: String(k.subEntry.text).split(/(?<=[.!?])\s+|\n/).filter((x) => !inItems.has(x.trim())).join('\n') };
+  });
+  const grants = featureGrants([...features, ...subTexts], { weaponNames: [...(equipmentTables(lib)?.weapons?.values() || [])].map((w) => w.name) });
+  const profs = withGrants(c.proficiencies, grants);
   const hasFeature = (re) => features.some((f) => re.test(f.name));
   const hasFeat = (re) => feats.some((f) => re.test(f.name));
   const speciesText = species ? JSON.stringify(species.sections || []) + ' ' + (species.text || '') : '';
@@ -115,7 +124,7 @@ export function derive(c, lib) {
   const jack = hasFeature(/^jack of all trades$/i);
   const skills = {};
   for (const [name, ab] of Object.entries(SKILLS)) {
-    const p = +((c.proficiencies?.skills || {})[name]) || 0;   // 0 none, 1 proficient, 2 expertise
+    const p = +((profs.skills || {})[name]) || 0;   // 0 none, 1 proficient, 2 expertise
     const profPart = p ? pb * p : (jack ? Math.floor(pb / 2) : 0);
     skills[name] = { ab, prof: p, half: !p && jack, bonus: mods[ab] + profPart + (+((adj.skills || {})[name]) || 0) + sum(gear.checkBonus.map((b) => b.value)) + d20 };
   }
@@ -206,7 +215,7 @@ export function derive(c, lib) {
 
   /* ----- equipment: Armor Class, attacks, weight, attunement ----- */
   const featNames = feats.map((f) => f.name.replace(/\s*\([^)]*\)\s*$/, ''));
-  const gctx = { mods, scores, pb, d20, adj, resolved: gear.resolved, featureTexts: features, featNames, proficiencies: c.proficiencies || {},
+  const gctx = { mods, scores, pb, d20, adj, resolved: gear.resolved, featureTexts: features, featNames, proficiencies: profs,
     masteries: (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || '')).map((f) => f.name),
     martialArtsDie: Object.values(columns).map((cols) => Object.entries(cols).find(([h]) => /martial arts/i.test(h))?.[1]).find(Boolean) || null };
   const acCalc = armorClass(c, lib, gctx);
@@ -257,6 +266,7 @@ export function derive(c, lib) {
   });
 
   return {
+    proficiencies: profs, featureGrants: grants.list,
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
     hpMax, hpLevels, hpCheck, hitDice, exhaustion, d20Penalty: d20, spiritFx, casting, slots, pact, initiative, speed, ac, columns,

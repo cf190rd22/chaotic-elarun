@@ -435,8 +435,13 @@ export function weaponProficient(profs, w) {
   for (const p of profs || []) {
     const t = fold(p);
     if (key(p) === key(w.name) || key(p) === key(w.name) + 's' || PLURAL(key(p)) === key(w.name)) return true;
-    const cat = new RegExp('\\b' + w.category.toLowerCase() + '\\b').test(t);
+    const anyCat = /^(?:all )?(?:melee|ranged) weapons/i.test(t);   // "Ranged weapons", whatever the category
+    const cat = anyCat || new RegExp('\\b' + w.category.toLowerCase() + '\\b').test(t);
     if (!cat) continue;
+    if (/\bmelee\b/i.test(t) && w.ranged) continue;
+    if (/\branged\b/i.test(t) && !w.ranged) continue;
+    const not = /(?:don[’']t|do not|doesn[’']t|without) (?:have )?the ([\w-]+)(?: or ([\w-]+))? propert/i.exec(p);
+    if (not) { const bad = [not[1], not[2]].filter(Boolean).map((x) => x.toLowerCase()); if (w.properties.some((x) => bad.some((y) => x.toLowerCase().startsWith(y)))) continue; return true; }
     const cond = /that have the (\w+)(?: or (\w+))? propert/i.exec(p);
     if (!cond) return true;
     const want = [cond[1], cond[2]].filter(Boolean).map((x) => x.toLowerCase());

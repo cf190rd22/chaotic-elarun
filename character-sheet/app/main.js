@@ -244,7 +244,7 @@ async function apply(result, { snapshot } = {}) {
   if (character && character !== state.char) {
     if (snapshot) await Store.snapshot(state.char, snapshot);
     // Quick undo: the last changes to this character, in memory (History keeps the long-term copies).
-    if (state.char && character.id === state.char.id && !state.undoing) { state.undo = [...(state.undo || []).filter((u) => u.id === character.id).slice(-29), state.char]; if (Date.now() - lastUserAt < 5000) showUndo(); }
+    if (state.char && character.id === state.char.id && !state.undoing) { undoMeta.set(state.char, { at: Date.now(), label: snapshot ? String(snapshot).replace(/^Before /, '') : changeSummary(state.char, character) }); state.undo = [...(state.undo || []).filter((u) => u.id === character.id).slice(-49), state.char]; if (Date.now() - lastUserAt < 5000) showUndo(); }
     state.char = character;
     await persist();
   }
@@ -321,6 +321,70 @@ function showUndo() {
   b.textContent = `↶ Undo${(state.undo || []).length > 1 ? ` (${state.undo.length})` : ''}`;
   b.hidden = false;
   clearTimeout(undoTimer); undoTimer = setTimeout(() => { b.hidden = true; }, 5000);
+}
+/* What each quick-undo step changed, kept beside the copies in memory: { at, label }. */
+const undoMeta = new WeakMap();
+/** A short line saying what changed between two copies of a character, for the Undo list. */
+function changeSummary(a, b) {
+  const out = [], pa = a.play || {}, pb = b.play || {};
+  const names = (l, f = (x) => x.name) => (l || []).map(f).filter(Boolean);
+  const diff = (x, y) => ({ add: y.filter((n) => !x.includes(n)), del: x.filter((n) => !y.includes(n)) });
+  const list = (l) => l.length > 3 ? `${l.slice(0, 3).join(', ')} and ${l.length - 3} more` : l.join(', ');
+  const lv = (b.levels || []).length - (a.levels || []).length;
+  if (lv > 0) out.push(`Levelled up to ${(b.levels || []).length}`); else if (lv < 0) out.push(`Levelled down to ${(b.levels || []).length}`);
+  if (pa.hp !== pb.hp) out.push(`HP ${pa.hp ?? '?'} → ${pb.hp ?? '?'}`);
+  if ((pa.temp || 0) !== (pb.temp || 0)) out.push(`Temp HP ${pa.temp || 0} → ${pb.temp || 0}`);
+  const J = (x) => JSON.stringify(x || null);
+  if (J(pa.slotsUsed) !== J(pb.slotsUsed) || J(pa.pactUsed) !== J(pb.pactUsed)) out.push('Spell slots');
+  if (J(pa.trackerUsed) !== J(pb.trackerUsed)) {
+    const ks = [...new Set([...Object.keys(pa.trackerUsed || {}), ...Object.keys(pb.trackerUsed || {})])].filter((k) => J((pa.trackerUsed || {})[k]) !== J((pb.trackerUsed || {})[k]));
+    const tn = ks.map((k) => ((b.trackers || a.trackers || []).find((t) => t.id === k)?.name) || k);
+    out.push(`Uses: ${list(tn)}`);
+  }
+  if (J(pa.hitDiceUsed) !== J(pb.hitDiceUsed)) out.push('Hit Dice');
+  if (J(pa.deathSaves) !== J(pb.deathSaves)) out.push('Death Saves');
+  if (J(pa.conditions) !== J(pb.conditions)) { const d = diff(pa.conditions || [], pb.conditions || []); out.push([d.add.length ? `Condition on: ${list(d.add.map(String))}` : '', d.del.length ? `Condition off: ${list(d.del.map(String))}` : ''].filter(Boolean).join('; ') || 'Conditions'); }
+  if ((pa.exhaustion || 0) !== (pb.exhaustion || 0)) out.push(`Exhaustion ${pa.exhaustion || 0} → ${pb.exhaustion || 0}`);
+  if (J(pa.concentration) !== J(pb.concentration)) out.push(pb.concentration ? `Concentrating on ${pb.concentration.spell || pb.concentration.name || pb.concentration}` : 'Concentration ended');
+  if (!!pa.inspiration !== !!pb.inspiration) out.push(pb.inspiration ? 'Heroic Inspiration gained' : 'Heroic Inspiration used');
+  if (J(pa.activeModes) !== J(pb.activeModes)) out.push('Modes');
+  for (const [k, label, f] of [['inventory', 'item', (x) => x.name], ['feats', 'feat', (x) => x.name], ['spells', 'spell', (x) => x.name || x]]) {
+    const d = diff(names(a[k], f), names(b[k], f));
+    if (d.add.length) out.push(`Added ${label}${d.add.length > 1 ? 's' : ''}: ${list(d.add)}`);
+    if (d.del.length) out.push(`Removed ${label}${d.del.length > 1 ? 's' : ''}: ${list(d.del)}`);
+    if (!d.add.length && !d.del.length && J(a[k]) !== J(b[k])) out.push(k === 'inventory' ? 'Items changed' : k === 'feats' ? 'Feats changed' : 'Spells changed');
+  }
+  if (a.species !== b.species) out.push(`Species: ${b.species || 'none'}`);
+  if (a.background !== b.background) out.push(`Background: ${b.background || 'none'}`);
+  if (J(a.subclasses) !== J(b.subclasses)) out.push('Subclass');
+  if (J(a.abilities) !== J(b.abilities)) out.push('Ability scores');
+  if (J(a.proficiencies) !== J(b.proficiencies)) out.push('Proficiencies');
+  if (J(a.currency) !== J(b.currency)) out.push('Money');
+  if (J(a.custom) !== J(b.custom)) out.push('Choices and custom features');
+  if (J(a.trackers) !== J(b.trackers)) out.push('Trackers');
+  if (J(a.pending) !== J(b.pending) && !out.length) out.push('Choices to make');
+  if (lv === 0 && J(a.levels) !== J(b.levels) && !out.length) out.push('Level choices');
+  if (!out.length) { const ks = Object.keys({ ...a, ...b }).filter((k) => !/^(savedAt|stamps)$/.test(k) && J(a[k]) !== J(b[k])); out.push(ks.length ? `Changed: ${ks.join(', ')}` : 'Small change'); }
+  return out.join(' · ');
+}
+/** Menu → Undo: every change this session, newest first; tap one to go back to just before it. */
+async function undoListDialog() {
+  const mine = (state.undo || []).filter((u) => u.id === state.char?.id);
+  if (!mine.length) { toast('Nothing to undo since the sheet was opened. Older copies are in Menu → History.', 'warn'); return; }
+  const when = (t) => { if (!t) return ''; const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+  const rows = mine.map((u, i) => ({ u, i, m: undoMeta.get(u) || {} })).reverse();
+  const html = `<p class="small muted">Your changes since the sheet was opened, newest first. Tap one to go back to just before it: that change and every one above it are undone together. Older copies are in Menu → History.</p>
+    <div class="ul-list">${rows.map(({ i, m }, n) => `<button class="ul-row" data-ul="${i}"><span class="ul-n">${n + 1}</span><span class="ul-t"><b>${esc(m.label || 'A change')}</b><span class="small muted">${esc(when(m.at))}</span></span><span class="ul-go">↶ ${n === 0 ? 'Undo this' : `Undo ${n + 1}`}</span></button>`).join('')}</div>`;
+  const pick = await ask('Undo', html, [{ label: 'Close', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-ul]'); if (b) finish(+b.dataset.ul); } });
+  if (pick == null || !Number.isInteger(pick)) return;
+  const target = mine[pick];
+  if (!target || target.id !== state.char?.id) return;
+  const steps = mine.length - pick;
+  state.undo = (state.undo || []).filter((u) => u.id !== state.char.id || mine.indexOf(u) < pick);
+  state.undoing = true;
+  try { await apply({ character: { ...target, savedAt: state.char.savedAt }, events: [] }); } finally { state.undoing = false; }
+  addLog('use', steps > 1 ? `Undid the last ${steps} changes` : 'Undid the last change');
+  toast(steps > 1 ? `Undone: ${steps} changes` : 'Undone');
 }
 async function undoLast() {
   const prev = (state.undo || []).pop();
@@ -1622,6 +1686,10 @@ function sensesList(c = CL()) {
   // A lineage can extend it ("The range of your Darkvision increases to 120 feet": Drow).
   for (const f of (c.custom?.features || []).filter((x) => x.origin === 'species')) for (const m of String(f.text || '').matchAll(/range of your (Darkvision|Blindsight|Tremorsense|Truesight) increases to (\d+) feet/gi)) { const k = cap1(m[1].toLowerCase()); out.set(k, `${k} ${m[2]} ft.`); }
   return [...out.values()];
+}
+/** The character's proficiencies with what their features give outright (College of Swords' Scimitar) added. */
+function profsOf(c = CL()) {
+  try { return (c === state.char && D ? D : derive(c, LB())).proficiencies || c.proficiencies || {}; } catch { return c.proficiencies || {}; }
 }
 async function profEditDialog() {
   const c = CL(), pr = c.proficiencies || {};
@@ -3722,7 +3790,7 @@ function sideCardMap() {
   const savesAll = saves.replace(/<\/div>$/, svNotes + '</div>');
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
   const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li" title="${esc(skillWhy(c, n, s).text)}">${dot(n, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
-  const pv = D.passives, pr = c.proficiencies || {};
+  const pv = D.passives, pr = D.proficiencies || c.proficiencies || {};
   // One line per way of casting: each class, then each feat or species trait that gives spells (Magic Initiate, Elven
   // Lineage), named "<source> spells", even when its numbers match a class's.
   const casting = D.casting.map((x) => `<dt>${esc(x.type === 'other' ? `${x.cls} spells` : x.cls)}</dt><dd>spell DC ${x.dc} · attack ${sign(x.attack)} · ${x.ability || '?'}</dd>`).join('');
@@ -4198,7 +4266,7 @@ async function coreTraitsDialog(kind) {
   // Expertise with no record of the level that gave it (imported): chosen again here, one for each that went.
   const lostN = res.lostExpertise.length - res.pending.length;
   if (lostN > 0) {
-    const can = Object.entries(CL().proficiencies?.skills || {}).filter(([, v]) => v === 1).map(([k]) => k).sort();
+    const can = Object.entries(profsOf().skills || {}).filter(([, v]) => v === 1).map(([k]) => k).sort();
     const v2 = await ask('Expertise: choose again', `<p>${esc(res.lostExpertise.join(', '))} had Expertise and is no longer one of your skills. Pick ${lostN} skill${lostN > 1 ? 's' : ''} you’re proficient in to have Expertise instead.</p><div class="choice cols">${can.map((n) => `<label class="row"><input type="checkbox" data-ex="${esc(n)}"> ${esc(n)}</label>`).join('')}</div>`,
       [{ label: 'Later', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], { check: () => (document.querySelectorAll('#dlgBody [data-ex]:checked').length === lostN ? '' : `Pick ${lostN}.`) });
     if (v2 === 'ok') {
@@ -4221,7 +4289,10 @@ function backgroundPicksRow() {
   const bad = bp.abilities && !bp.abilities.valid ? `<div class="banner small warn-b"><p><b>Your background’s increases are recorded twice</b> (${esc(incs)}). A background gives one set. ${bp.abilities.sets.length ? 'Keep the one you chose: the other goes back onto your base scores, so your scores stay the same.' : 'Check creation choices records them once, from your current scores.'}</p>
     <p class="ct-keep">${bp.abilities.sets.length ? bp.abilities.sets.map((l, k) => `<button class="primary" data-act="bgKeep" data-k="${k}">Keep ${esc(setTxt(l))}</button>`).join('') : `<button data-act="creationCheck">${ico('fa:list-check')} Check creation choices</button>`}</p></div>` : '';
   const html = [bad, bp.abilities ? line('Ability increases', `+2 and +1, or +1 to each: ${bp.abilities.allowed.join(', ')}`, incs, bp.abilities.valid ? 'bgInc' : 'creationCheck') : '',
-    ...bp.picks.map((x) => line(x.feature === 'Tool Proficiencies' ? 'Tool' : x.label, x.kind === 'spells' ? x.text : `choose ${x.count}${x.what ? ' ' + x.what : x.tools ? ' skills or tools' : ' skills'}`, x.current.join(', '), 'bgPick', x.feature))].join('');
+    ...bp.picks.map((x) => line(x.feature === 'Tool Proficiencies' ? `${c.background}’s own tool` : x.feature === 'Skill Proficiencies' ? x.label : `${x.label} (Origin feat)`, x.kind === 'spells' ? x.text : `choose ${x.count}${x.what ? ' ' + x.what : x.tools ? ' skills or tools' : ' skills'}`, x.current.join(', '), 'bgPick', x.feature))].join('')
+    // The background's own tool and its Origin feat both asking for the same kind (Entertainer and Musician): say they add up.
+    + (() => { const own = bp.picks.find((x) => x.feature === 'Tool Proficiencies' && x.what), feat = own && bp.picks.find((x) => x !== own && x.kind !== 'spells' && x.what && fold(x.what).replace(/s$/, '') === fold(own.what).replace(/s$/, ''));
+      return feat ? `<p class="small muted">${esc(`${own.count + feat.count} ${feat.what.replace(/s?$/, 's')} in all: ${own.count} from ${c.background} itself and ${feat.count} from ${feat.label}. Your database lists both, as the 2024 rules do.`)}</p>` : ''; })();
   const chips = [incs, ...bp.picks.flatMap((x) => x.current)].filter(Boolean);
   return { name: `Your ${bp.name} choices`, level: null, text: 'What you picked when you took this background. Each can be changed on its own; the background, its skills, equipment and gold stay.', chips, extraHtml: `<div class="ct-picks">${html}</div>` };
 }
@@ -5497,7 +5568,7 @@ async function openMenu(startAt = null) {
   const it = (m, icon, label, sub = '', o = {}) => ({ m, icon, label, sub, ...o });
   const S = [
     { k: 'char', icon: 'fa:user', name: 'Character', items: [
-      it('undo', 'fa:rotate-left', `Undo${(state.undo || []).filter((u) => u.id === C?.id).length > 1 ? ` (${(state.undo || []).filter((u) => u.id === C?.id).length})` : ''}`, (state.undo || []).some((u) => u.id === C?.id) ? 'Take back the last change' : 'Nothing to undo since the sheet opened: History has earlier versions', { dis: !(state.undo || []).some((u) => u.id === C?.id) }),
+      it('undo', 'fa:rotate-left', `Undo${(state.undo || []).filter((u) => u.id === C?.id).length > 1 ? ` (${(state.undo || []).filter((u) => u.id === C?.id).length})` : ''}`, (state.undo || []).some((u) => u.id === C?.id) ? 'See your changes and go back as many as you like' : 'Nothing to undo since the sheet opened: History has earlier versions', { dis: !(state.undo || []).some((u) => u.id === C?.id) }),
       it('levelPages', 'fa:list-check', 'Set up level by level', (C?.pending || []).length ? `${C.pending.length} choice${C.pending.length === 1 ? '' : 's'} open · one page per level` : 'Every choice, one page per level', { dis: !(C && state.lib) }),
       it('characters', 'fa:users', 'Characters', 'Switch between your characters'),
       it('new', 'fa:user-plus', 'New character'),
@@ -5740,7 +5811,7 @@ async function openMenu(startAt = null) {
   if (v === 'abilities') { if (CL().locked) { toast('Character choices are locked: unlock them in the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
-  if (v === 'undo') return undoLast();
+  if (v === 'undo') return undoListDialog();
   if (v === 'sources') return sourcesDialog();
   if (v === 'booksPw') return booksPasswordDialog();
   if (['send', 'libPublish'].includes(v) && !state.sync?.token) return needSyncDialog(v === 'send' ? 'send things to players' : 'publish the library');
@@ -6485,7 +6556,7 @@ async function chooseOptionsDialog(p, about, later) {
   // A feat's Weapon Mastery (Weapon Master): the weapons with a mastery property, from your database.
   // "provided you have proficiency with it": the weapons you're proficient with first, the others marked.
   const wm = p.what === 'weapon mastery', wt = wm ? Q.equipmentTables(LB()) : null;
-  const wprof = (o) => !wm || Q.weaponProficient(CL().proficiencies?.weapons || [], Q.mundane(wt, o.name));
+  const wprof = (o) => !wm || Q.weaponProficient(profsOf().weapons || [], Q.mundane(wt, o.name));
   const opts = (p.options || (wm ? (L.masteryOptions(LB()) || []).map((o) => ({ ...o, cost: null, mastery: o.cost, notProf: !wprof(o) })) : null) || []).filter((o) => !have.has(fold(o.name)) || again(o)).sort((a, b) => (a.notProf ? 1 : 0) - (b.notProf ? 1 : 0) || a.name.localeCompare(b.name));
   const totalLevel = (CL().levels || []).length;
   const cando = (o) => !o.prereq || !p.cls || L.optionLevelOk(o, p.cls, p.classLevel, totalLevel);
@@ -8302,7 +8373,7 @@ function lpPageHtml(i) {
     const featsOf = (o) => (c.feats || []).filter((f) => f.origin === o).map((f) => esc(f.name)).join(', ');
     const bgRow = backgroundPicksRow();
     body += `<section class="lp-sec"><h4>Species</h4>${pick('Species', c.species ? esc(c.species) + (featsOf('species') ? ` · feat: ${featsOf('species')}` : '') : '', btn('originChange', `${lock}${c.species ? 'Change' : 'Choose'}`, { kind: 'species' }))}
-      ${spE ? about(`What ${spE.name} gives`, spE.text) : ''}${openFor((p) => p.origin === 'species' || p.kind === 'species')}</section>
+      ${spE ? about(`What ${spE.name} gives`, [spE.text, ...(spE.sections || []).flatMap((x) => (x.items || []).map((i) => `**${i.name}.** ${i.text || ''}`))].filter(Boolean).join('\n\n') || 'Nothing listed in your database.') : ''}${openFor((p) => p.origin === 'species' || p.kind === 'species')}</section>
       <section class="lp-sec"><h4>Background</h4>${pick('Background', c.background ? esc(c.background) + (featsOf('background') ? ` · Origin feat: ${featsOf('background')}` : '') : '', btn('originChange', `${lock}${c.background ? 'Change' : 'Choose'}`, { kind: 'background' }))}
       ${bgE ? about(`What ${bgE.name} gives`, [bgE.text, ...Object.entries(bgE.fields || {}).map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join('\n')) : ''}${bgRow ? bgRow.extraHtml : ''}${openFor((p) => p.origin === 'background' || p.kind === 'background')}</section>
       <section class="lp-sec"><h4>Ability scores</h4><p class="small">${ABILITIES.map((a) => `${a} ${c.abilities?.base?.[a] ?? '?'}`).join(' · ')} <span class="muted">base, before increases</span></p>
@@ -9296,7 +9367,7 @@ async function boot() {
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Offline copy not available:', err));
 }
 boot().catch((err) => { console.error(err); document.body.insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin:10px">The sheet could not start: ${esc(err.message)}</div>`); });
-window.__sheet = { state, derive: () => D, render: () => render() };   // for checks in tests and the console
+window.__sheet = { state, derive: () => D, render: () => render(), apply: (x, o) => apply(x, o) };   // for checks in tests and the console
 
 /* ----- phone: swipe the details page down (from its top) or to the right to close it. While it's open the page
    underneath stays where it is: the drag is the panel's own, never a scroll of the sheet. ----- */

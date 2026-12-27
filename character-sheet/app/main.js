@@ -4235,7 +4235,7 @@ async function bgIncDialog() {
   const v = await ask(`${bp.name}: ability increases`, `<p>Increase these: ${ab.allowed.map((a) => ABILITY_NAMES[a]).join(', ')}. Now: ${esc(cur.map((x) => `${x.ab} +${x.value}`).join(', ') || 'not recorded')}.</p>
     <label class="row"><input type="radio" name="bgm" value="21" ${mode === '21' ? 'checked' : ''}> +2 to ${sel('bgA', two?.ab || ab.allowed[0])} and +1 to ${sel('bgB', one?.ab || ab.allowed[1])}</label>
     <label class="row"><input type="radio" name="bgm" value="111" ${mode === '111' ? 'checked' : ''}> +1 to all three</label>
-    ${cur.length ? '' : '<p class="banner small">Imported character: these increases aren’t recorded yet, so saving adds them on top of your scores. If your scores already include them, use Menu → Check creation choices instead.</p>'}
+    ${cur.length ? '' : '<p class="banner small">Imported character: these increases aren’t recorded yet, so saving adds them on top of your scores. If your scores already include them, use Menu → Set up level by level → Origin → Check creation choices instead.</p>'}
     <p class="small muted">No score can go above 20. A copy from before goes into History.</p>`,
   [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], { check: () => (document.querySelector('[name="bgm"]:checked')?.value === '21' && $('#bgA').value === $('#bgB').value ? 'The +2 and the +1 go to different scores.' : '') });
   if (v !== 'ok') return;
@@ -4771,7 +4771,7 @@ async function onClick(ev) {
     }
     case 'profEdit': return profEditDialog();
     case 'ftAdd': if (CL().locked && !(await unlockFirst())) return; return addFeatDialog();
-    case 'skWhy': { const sk = D.skills[el.dataset.skill]; if (!sk) return; const w = skillWhy(CL(), el.dataset.skill, sk); await ask(w.total, `<ul class="sk-why">${w.parts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="small muted">Change a skill’s picks from Features: Core ${esc(CL().levels?.[0]?.cls || '')} Traits, Expertise, your background, or Menu → Check creation choices.</p>`, [{ label: 'Close', value: null }]); return; }
+    case 'skWhy': { const sk = D.skills[el.dataset.skill]; if (!sk) return; const w = skillWhy(CL(), el.dataset.skill, sk); await ask(w.total, `<ul class="sk-why">${w.parts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="small muted">Change a skill’s picks from Features: Core ${esc(CL().levels?.[0]?.cls || '')} Traits, Expertise, your background, or Menu → Set up level by level → Origin → Check creation choices.</p>`, [{ label: 'Close', value: null }]); return; }
     case 'bgInc': if (CL().locked && !(await unlockFirst())) return; return bgIncDialog();
     case 'bgKeep': {
       if (CL().locked && !(await unlockFirst())) return;
@@ -4784,6 +4784,7 @@ async function onClick(ev) {
     case 'exChange': if (CL().locked && !(await unlockFirst())) return; return changeExpertiseDialog(+el.dataset.i);
     case 'originChange': return changeOriginDialog(el.dataset.kind);
     case 'creationCheck': return creationCheckDialog();
+    case 'levelPages': return levelPagesDialog(el.dataset.i == null ? null : el.dataset.i === 'origin' ? 'origin' : +el.dataset.i);
     case 'ftOpt': state.side = null; renderSide(); return changeFeatureOption(el.dataset.f, el.dataset.t, el.dataset.cls);
     case 'ftRemove': {
       const n = el.dataset.name;
@@ -5497,6 +5498,7 @@ async function openMenu(startAt = null) {
   const S = [
     { k: 'char', icon: 'fa:user', name: 'Character', items: [
       it('undo', 'fa:rotate-left', `Undo${(state.undo || []).filter((u) => u.id === C?.id).length > 1 ? ` (${(state.undo || []).filter((u) => u.id === C?.id).length})` : ''}`, (state.undo || []).some((u) => u.id === C?.id) ? 'Take back the last change' : 'Nothing to undo since the sheet opened: History has earlier versions', { dis: !(state.undo || []).some((u) => u.id === C?.id) }),
+      it('levelPages', 'fa:list-check', 'Set up level by level', (C?.pending || []).length ? `${C.pending.length} choice${C.pending.length === 1 ? '' : 's'} open · one page per level` : 'Every choice, one page per level', { dis: !(C && state.lib) }),
       it('characters', 'fa:users', 'Characters', 'Switch between your characters'),
       it('new', 'fa:user-plus', 'New character'),
       it('levelUp', 'fa:arrow-trend-up', 'Level up', '', { dis: !C }),
@@ -5508,7 +5510,6 @@ async function openMenu(startAt = null) {
       it('featAdd', 'fa:plus', 'Add a feat', 'Origin, General, Fighting Style or Epic Boon', { dis: !(C && state.lib) }),
       it('profEdit', 'fa:pen', 'Proficiencies and languages', 'Armour, weapons, tools, languages, senses', { dis: !C }),
       it('abilities', 'fa:dumbbell', 'Edit ability scores', '', { dis: !C }),
-      it('creationCheck', 'fa:list-check', 'Check creation choices', C?.creationChecked ? `Checked ${C.creationChecked}` : 'Where each feat and increase came from (for imported characters)', { dis: !(C && state.lib) }),
       it('lockStats', C?.locked ? 'fa:lock' : 'fa:unlock', lockLabel(C?.locked), LOCK_SUB, { dis: !C, short: C?.locked ? 'Locked' : 'Lock' }),
       it('carry', 'fa:weight-hanging', `Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'}`, 'Show weight carried on Items'),
       it('restNotes', 'fa:moon', 'Rest notes', 'What to remember on a Short or Long Rest', { dis: !C }),
@@ -5734,6 +5735,7 @@ async function openMenu(startAt = null) {
   if (v === 'bgChange') return changeOriginDialog('background');
   if (v === 'featAdd') return addFeatDialog();
   if (v === 'creationCheck') return creationCheckDialog();
+  if (v === 'levelPages') return levelPagesDialog();
   if (v === 'profEdit') return profEditDialog();
   if (v === 'abilities') { if (CL().locked) { toast('Character choices are locked: unlock them in the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
@@ -6024,7 +6026,7 @@ function pendingCardHtml() {
   if (!list.length) return '';
   const seen = new Set(), rows = [];
   for (const p of list) { if (seen.has(p.id)) continue; const g = pendingGroup(p, list); g.forEach((x) => seen.add(x.id)); rows.push(g); }
-  return `<div class="card todo"><h3><span class="grow">Choices to make</span>${rows.length > 1 ? '<button data-act="resolveAll">Go through them</button>' : ''}</h3>${rows.map((g) => `<div class="track"><span><span class="name">${esc(groupTitle(g))}</span> <span class="sub">${esc(g.length > 1 ? groupWhere(g) : pendingWhere(g[0]))}</span></span><button class="primary" data-act="resolve" data-id="${esc(g[0].id)}">Choose</button></div>`).join('')}</div>`;
+  return `<div class="card todo"><h3><span class="grow">Choices to make</span><button data-act="levelPages">Level by level</button>${rows.length > 1 ? '<button data-act="resolveAll">Go through them</button>' : ''}</h3>${rows.map((g) => `<div class="track"><span><span class="name">${esc(groupTitle(g))}</span> <span class="sub">${esc(g.length > 1 ? groupWhere(g) : pendingWhere(g[0]))}</span></span><button class="primary" data-act="resolve" data-id="${esc(g[0].id)}">Choose</button></div>`).join('')}</div>`;
 }
 
 function levelCardHtml() {
@@ -6034,7 +6036,7 @@ function levelCardHtml() {
     const open = (c.pending || []).find((q) => q.kind === 'subclass' && q.cls === k.cls);
     return `<div class="track"><span><span class="name">${esc(k.cls)} ${k.level}</span> <span class="sub">${sc ? esc(sc) : k.level >= 3 ? 'no subclass yet' : 'subclass at level 3'}</span></span><span class="lv-btns"><button class="sm" data-act="clsChange" data-cls="${esc(k.cls)}">Change class</button>${sc ? `<button class="sm" data-act="subChange" data-cls="${esc(k.cls)}">Change subclass</button>` : ''}</span>${!sc && open ? `<button class="primary" data-act="resolve" data-id="${esc(open.id)}">Choose subclass</button>` : !sc && k.level >= 3 ? `<button class="primary" data-act="subReq" data-cls="${esc(k.cls)}">Choose subclass</button>` : ''}</div>`;
   }).join('');
-  return `<div class="card"><h3><span class="grow">Level ${D.totalLevel}</span><button data-act="levelDown" ${c.levels.length ? '' : 'disabled'}>Level down</button><button class="primary" data-act="levelUp">Level up</button></h3>
+  return `<div class="card"><h3><span class="grow">Level ${D.totalLevel}</span><button data-act="levelPages">Level by level</button><button data-act="levelDown" ${c.levels.length ? '' : 'disabled'}>Level down</button><button class="primary" data-act="levelUp">Level up</button></h3>
     ${subs}<p class="small muted">${c.levels.length ? c.levels.map((l, i) => `${i + 1}: ${esc(l.cls)}${l.hp?.method === 'roll' ? ` (rolled ${l.hp.value})` : ''}`).join(' · ') : 'No levels yet.'}</p></div>${classTablesHtml()}`;
 }
 /** Every level of a class, 1-20: what you have (✓) and what's ahead, each feature readable; the subclass's too,
@@ -8278,7 +8280,126 @@ function ddbLine(f) {
 }
 /** Walks the 2024 creation choices for a character that came from an import, pre-filled from what it has, and
     records where each feat and increase came from. Totals stay as they are; History keeps the version from before. */
-async function creationCheckDialog() {
+/* ---------- Set up level by level ----------
+   One page for your origin (species, background, the base scores) and one for each level: what that level gives (the
+   same features as the Features tab), what was picked there, and what's still open, each with its own button. A
+   picker opens over the page and comes back to it; Back / Next and the level strip move between pages. Nothing new is
+   worked out here: every button uses the same choice and change as the rest of the sheet. */
+const LP_FEAT = /^(ability score improvement|epic boon|fighting style|feat)$/i;
+function lpOpen(c, i) { return (c.pending || []).filter((p) => (i === 'origin' ? p.levelIndex == null : p.levelIndex === i)); }
+function lpPageHtml(i) {
+  const c = CL(), lib = LB(), lock = c.locked ? ico('fa:lock') + ' ' : '';
+  const btn = (act, label, data = {}, primary = false) => `<button type="button" class="sm${primary ? ' primary' : ''}" data-lp="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(String(v))}"`).join(' ')}>${label}</button>`;
+  const pick = (label, got, act) => `<div class="ct-pick"><span><b>${esc(label)}</b><br>${got || '<span class="muted">not recorded</span>'}</span>${act || ''}</div>`;
+  const openRow = (g) => `<div class="ct-pick lp-todo"><span><b>${esc(groupTitle(g))}</b>${g.length > 1 ? `<br><span class="small muted">${esc(groupWhere(g))}: chosen together</span>` : ''}</span>${btn('resolve', 'Choose', { id: g[0].id }, true)}</div>`;
+  const groups = (list) => { const seen = new Set(), out = []; for (const p of list.slice().sort(pendingSort)) { if (seen.has(p.id)) continue; const g = pendingGroup(p); g.forEach((x) => seen.add(x.id)); out.push(g); } return out; };
+  const open = lpOpen(c, i), shown = new Set();
+  const openFor = (pred) => { const g = groups(open.filter((p) => !shown.has(p.id) && pred(p))); g.flat().forEach((p) => shown.add(p.id)); return g.map(openRow).join(''); };
+  const about = (name, text) => text ? `<details class="lp-f"><summary><b>${esc(name)}</b></summary><div class="txt rt small">${renderDesc(text)}</div></details>` : `<div class="lp-f"><b>${esc(name)}</b></div>`;
+  let body = '';
+  if (i === 'origin') {
+    const spE = c.species ? resolve(c, lib, 'species', c.species).entry : null, bgE = c.background ? resolve(c, lib, 'background', c.background).entry : null;
+    const featsOf = (o) => (c.feats || []).filter((f) => f.origin === o).map((f) => esc(f.name)).join(', ');
+    const bgRow = backgroundPicksRow();
+    body += `<section class="lp-sec"><h4>Species</h4>${pick('Species', c.species ? esc(c.species) + (featsOf('species') ? ` · feat: ${featsOf('species')}` : '') : '', btn('originChange', `${lock}${c.species ? 'Change' : 'Choose'}`, { kind: 'species' }))}
+      ${spE ? about(`What ${spE.name} gives`, spE.text) : ''}${openFor((p) => p.origin === 'species' || p.kind === 'species')}</section>
+      <section class="lp-sec"><h4>Background</h4>${pick('Background', c.background ? esc(c.background) + (featsOf('background') ? ` · Origin feat: ${featsOf('background')}` : '') : '', btn('originChange', `${lock}${c.background ? 'Change' : 'Choose'}`, { kind: 'background' }))}
+      ${bgE ? about(`What ${bgE.name} gives`, [bgE.text, ...Object.entries(bgE.fields || {}).map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join('\n')) : ''}${bgRow ? bgRow.extraHtml : ''}${openFor((p) => p.origin === 'background' || p.kind === 'background')}</section>
+      <section class="lp-sec"><h4>Ability scores</h4><p class="small">${ABILITIES.map((a) => `${a} ${c.abilities?.base?.[a] ?? '?'}`).join(' · ')} <span class="muted">base, before increases</span></p>
+      <div class="ct-pick"><span class="small">Where each feat and ability increase came from, level by level, for an imported character: the background’s increases, then each feat or Ability Score Improvement.</span>${btn('creationCheck', `${ico('fa:list-check')} Check creation choices`)}</div></section>`;
+    const rest = openFor(() => true);
+    if (rest) body += `<section class="lp-sec"><h4>Also to choose</h4>${rest}</section>`;
+    return body;
+  }
+  const lv = c.levels[i], cls = lv.cls, cl = L.classLevelAt(c, i), ch = lv.choices || {};
+  const sub = (c.subclasses || {})[cls];
+  const feats = (c.feats || []).filter((f) => f.levelIndex === i);
+  const incs = (c.abilities?.bonuses || []).filter((b) => b.levelIndex === i);
+  const incTxt = (name) => incs.filter((b) => !name || b.source === name).map((b) => `${b.ab} +${b.value}`).join(', ');
+  const feats0 = L.levelFeatures(c, lib, i);
+  const ce = resolve(c, lib, 'class', cls).entry;
+  if (i === 0 && ce) { const ct = coreTraitsRow(ce); body += `<section class="lp-sec">${about(ct.name, ct.text)}${ct.extraHtml || ''}${openFor((p) => /core|skills|tools|saves/.test(p.kind + ' ' + (p.feature || '')) && p.classLevel === 1 && p.kind !== 'spells')}</section>`; }
+  for (const f of feats0) {
+    let picks = '';
+    const nm = String(f.name || '').replace(/\s*\([^)]*\)\s*$/, '');
+    if (/subclass$/i.test(nm)) picks = pick('Subclass', sub ? esc(sub) : '', sub ? btn('subChange', `${lock}Change`, { cls }) : '');
+    else if (LP_FEAT.test(nm)) {
+      picks = feats.length ? feats.map((x) => pick(nm === 'Ability Score Improvement' && x.name !== nm ? 'Feat instead of the increase' : 'Chosen', `${esc(x.name)}${incTxt(x.name) ? ` <span class="muted">(${esc(incTxt(x.name))})</span>` : ''}`, btn('ftChange', `${lock}Change`, { name: x.name }))).join('')
+        : open.some((p) => p.kind === 'feat') ? '' : pick('Chosen', '', btn('ccSlot', `${lock}Record`, { i }));
+    } else if (/expertise/i.test(nm) && !/^core/i.test(nm)) {
+      picks = pick('Expertise', ch.expertise?.length ? esc(ch.expertise.join(', ')) : '', ch.expertise?.length ? btn('exChange', `${lock}Change`, { i }) : '');
+    } else {
+      const got = [...(ch[f.name] || []), ...(c.custom?.features || []).filter((x) => x.group === f.name && x.levelIndex === i && !(ch[f.name] || []).includes(x.name)).map((x) => x.name)];
+      const spec = featureOptionSpec({ ...f, level: cl }, 'class', cls);
+      if (got.length || spec) picks = pick('Chosen', got.length ? esc(got.join(', ')) : '', spec ? btn('ftOpt', `${lock}${got.length ? 'Change' : 'Choose'}`, { f: f.name, cls }) : '');
+    }
+    body += `<section class="lp-sec">${about(f.name, f.text)}${f.kind === 'subclass' ? `<span class="pill sm">${esc(f.source)}</span>` : ''}${picks}${openFor((p) => p.feature === f.name || (LP_FEAT.test(nm) && p.kind === 'feat') || (/subclass$/i.test(nm) && p.kind === 'subclass'))}</section>`;
+  }
+  const rec = [['Skills', ch.skills], ['Tools', ch.tools], ['Saving throws', ch.saves], ['Spells', ch.spells], ['Armour', ch.grants?.armor], ['Weapons', ch.grants?.weapons]].filter(([, v]) => v?.length);
+  // Anything else chosen at this level (a feat's own picks: its Weapon Mastery, damage type, instruments…), by what it was for.
+  const known = new Set(['feats', 'grants', 'subclass', 'skills', 'tools', 'saves', 'spells', 'expertise', ...feats0.map((f) => f.name)]);
+  for (const [k, v] of Object.entries(ch)) if (!known.has(k) && (Array.isArray(v) ? v.length : typeof v === 'string' && v)) rec.push([k, Array.isArray(v) ? v : [v]]);
+  const byGroup = new Map();
+  for (const x of c.custom?.features || []) if (x.levelIndex === i && x.group && !known.has(x.group) && !rec.some(([k]) => k === x.group)) byGroup.set(x.group, [...(byGroup.get(x.group) || []), x.name]);
+  for (const [k, v] of byGroup) rec.push([k, v]);
+  const rest = openFor(() => true);
+  if (rest) body += `<section class="lp-sec"><h4>Also to choose at this level</h4>${rest}</section>`;
+  if (rec.length || (incs.length && !feats.length)) body += `<section class="lp-sec"><h4>Also recorded at this level</h4>${rec.map(([k, v]) => `<p class="small"><b>${esc(k)}:</b> ${esc(v.join(', '))}</p>`).join('')}${incs.length && !feats.length ? `<p class="small"><b>Ability increases:</b> ${esc(incTxt())}</p>` : ''}</section>`;
+  if (!feats0.length && !body) body = '<p class="muted">Your database lists no features for this level.</p>';
+  return body;
+}
+function lpTitle(i) {
+  const c = CL();
+  if (i === 'origin') return 'Origin: species and background';
+  const lv = c.levels[i], cl = L.classLevelAt(c, i), sub = (c.subclasses || {})[lv.cls];
+  return `Level ${i + 1}: ${lv.cls} ${cl}${sub && cl >= 3 ? ` (${sub})` : ''}`;
+}
+function lpStrip(cur) {
+  const c = CL(), pages = ['origin', ...c.levels.map((_, k) => k)];
+  return `<div class="lp-strip" role="tablist">${pages.map((p) => { const n = lpOpen(c, p).length; return `<button type="button" role="tab" data-lp="go" data-i="${p}" aria-selected="${p === cur}" class="${p === cur ? 'on' : ''}${n ? ' open' : ''}" title="${esc(lpTitle(p))}${n ? `: ${n} to choose` : ''}">${p === 'origin' ? 'Origin' : p + 1}${n ? '<span class="lp-dot" aria-label="to choose"></span>' : ''}</button>`; }).join('')}</div>`;
+}
+async function levelPagesDialog(start = null) {
+  if (!CL() || !LB()) return;
+  const pages = () => ['origin', ...CL().levels.map((_, k) => k)];
+  let i = start ?? (pages().find((p) => lpOpen(CL(), p).length) ?? 'origin');
+  for (;;) {
+    const ps = pages(); if (!ps.includes(i)) i = 'origin';
+    const k = ps.indexOf(i), left = (CL().pending || []).length;
+    const v = await ask(lpTitle(i), `${lpStrip(i)}<p class="small muted lp-hint">${left ? `${left} choice${left === 1 ? '' : 's'} still open across your levels (dotted). ` : 'Nothing waiting in Choices to make. Anything “not recorded” can still be set. '}Each button opens its picker and comes back here. Tap a feature to read it.</p>${lpPageHtml(i)}`,
+      [...(k > 0 ? [{ label: '◀ Back', value: 'prev' }] : []), { label: 'Close', value: null }, ...(k < ps.length - 1 ? [{ label: 'Next ▶', value: 'next', kind: 'primary' }] : [])], {
+        onOpen: () => { const d = $('#dlg'); d.classList.add('wide', 'lp'); d.addEventListener('close', () => d.classList.remove('wide', 'lp'), { once: true }); $('#dlg .lp-strip .on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
+        onBody: (ev, finish) => { const b = ev.target.closest('[data-lp],[data-act]'); if (!b || b.disabled) return; ev.preventDefault(); finish({ act: b.dataset.lp || b.dataset.act, ds: { ...b.dataset } }); },
+      });
+    if (!v) return;
+    if (v === 'prev') { i = ps[k - 1]; continue; }
+    if (v === 'next') { i = ps[k + 1]; continue; }
+    const { act, ds } = v;
+    if (act === 'go') { i = ds.i === 'origin' ? 'origin' : +ds.i; continue; }
+    const guarded = !['resolve', 'go', 'creationCheck', 'ccSlot'].includes(act);
+    if (guarded && CL().locked && !(await unlockFirst())) continue;
+    if (act === 'resolve') await resolvePending(ds.id);
+    else if (act === 'originChange') await changeOriginDialog(ds.kind);
+    else if (act === 'subChange') await changeSubclassDialog(ds.cls);
+    else if (act === 'coreChange') await coreTraitsDialog(ds.k);
+    else if (act === 'exChange') await changeExpertiseDialog(+ds.i);
+    else if (act === 'ftOpt') await changeFeatureOption(ds.f, 'class', ds.cls);
+    else if (act === 'bgInc') await bgIncDialog();
+    else if (act === 'bgPick') await bgPickDialog(ds.f);
+    else if (act === 'bgKeep') { const bp = SRC.backgroundPicks(CL(), LB(), L.featChoicesAs), l = bp.abilities?.sets?.[+ds.k]; if (l) { await apply({ character: SRC.keepBackgroundSet(CL(), +ds.k) }, { snapshot: 'Before keeping one set of background increases' }); toast(`Kept ${l.map((x) => `${x.ab} +${x.value}`).join(', ')}; your scores are unchanged`, 'done'); } }
+    else if (act === 'creationCheck') await creationCheckDialog();
+    else if (act === 'ccSlot') await creationCheckDialog({ startLevel: +ds.i });
+    else if (act === 'ftChange') {
+      // A feat taken at this level: it goes (with what it gave), and this level's choice opens again for another.
+      const n = ds.name, before = CL();
+      const r = L.removeFeat(before, LB(), n);
+      await apply({ character: r.character }, { snapshot: `Before changing ${n}` });
+      const done = r.reopened ? await resolvePending(r.reopened) : 'later';
+      if (done !== 'done') { await apply({ character: before }); toast(`Nothing changed: ${esc(n)} kept`); }
+    }
+  }
+}
+
+async function creationCheckDialog({ startLevel = null } = {}) {
   const c0 = CL(), lib = LB();
   if (!c0 || !lib) return;
   if (c0.locked && !(await unlockFirst())) return;
@@ -8320,9 +8441,13 @@ async function creationCheckDialog() {
   const steps = ['species', 'background', ...ans.slots.map((_, k) => 'slot:' + k), 'others', 'summary'];
   const intro = '<p class="small muted">Pre-filled from your character. Fix anything that’s wrong, then Next. Your ability scores stay as they are: the increases are taken off the base scores.</p>';
   let i = 0, again = false;
+  // Opened from a level's page: straight to that level's feat step.
+  if (startLevel != null) { const k = ans.slots.findIndex((x) => x.levelIndex === startLevel); if (k >= 0) i = steps.indexOf('slot:' + k); }
   for (;;) {
     again = false;
     const st = steps[i], btns = [...(i ? [{ label: '◀ Back', value: 'back' }] : [{ label: 'Cancel', value: null }]), st === 'summary' ? { label: '✓ Save', value: 'save', kind: 'primary' } : { label: 'Next ▶', value: 'next', kind: 'primary' }];
+    // From a level's page: straight to the summary (every level is saved together, so it's shown before saving).
+    if (startLevel != null && st !== 'summary') btns.splice(btns.length - 1, 0, { label: 'Review and save', value: 'review' });
     let html = '', title = `Creation check ${i + 1}/${steps.length}: `;
     if (st === 'species') {
       title += 'Species';
@@ -8418,6 +8543,7 @@ async function creationCheckDialog() {
     if (v === null || v === undefined) return;
     if (v === 'back') { i = Math.max(0, i - 1); continue; }
     if (v === 'next') { i += 1; continue; }
+    if (v === 'review') { i = steps.length - 1; continue; }
     if (v === 'save') break;
   }
   await apply({ character: CC.applyCreationCheck(CL(), lib, ans) }, { snapshot: 'Before the creation check' });
@@ -8437,7 +8563,7 @@ async function changeOriginDialog(kind) {
     spells.length ? `spells: ${spells.join(', ')}` : '', (c.trackers || []).some((t) => t.origin === kind) ? 'its uses (trackers)' : ''].filter(Boolean);
   const gear = kind === 'background' && ((c.inventory || []).some((x) => x.origin === 'background') || o.gp);
   const v = await ask(old ? `Change ${word}: ${old}` : `Choose a ${word}`, `${old ? `<p>What ${esc(old)} gave goes:</p>${gives.length ? `<ul class="small">${gives.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
-    ${gives.length ? '' : `<p class="banner small">This character came from an import, so the sheet can’t tell what ${esc(old)} gave. Those stay. Best first: <b>Menu → Check creation choices</b>, which records where each came from; then a change takes off the right things.</p>`}` : ''}
+    ${gives.length ? '' : `<p class="banner small">This character came from an import, so the sheet can’t tell what ${esc(old)} gave. Those stay. Best first: <b>Menu → Set up level by level → Origin → Check creation choices</b>, which records where each came from; then a change takes off the right things.</p>`}` : ''}
     <p>${old ? `Then choose the new ${word}` : `Choose one`} and what it asks for${kind === 'background' ? ' (ability increases, its Origin feat, skills and a tool)' : ' (lineage, size, an Origin feat if it gives one…)'}.</p>
     ${gear ? '<label class="row"><input type="checkbox" id="ocGear"> Also take away the starting equipment and gold it gave</label>' : ''}
     <p class="small muted">Your DM’s call: the 2024 rules don’t cover changing these after creation. History keeps the sheet as it was before.</p>`,

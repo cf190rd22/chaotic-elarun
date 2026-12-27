@@ -3607,3 +3607,18 @@ body.ch-locked .mn-lock{display:inline-flex}
 .pi-main select { max-width: 100%; margin-top: 4px; }
 .pi-qty input { width: 64px; min-height: 40px; }
 #piText { width: 100%; font: inherit; }
+/* Set up level by level */
+.lp-strip { flex: none; min-height: 52px; display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; position: sticky; top: -1px; z-index: 2; background: inherit; scrollbar-width: thin; }
+#dlg.lp .lp-strip { background: var(--bg-2, var(--card, #1b2130)); }
+.lp-strip button { min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 10px; position: relative; flex: 0 0 auto; }
+.lp-strip button.on { outline: 2px solid var(--accent, #5b8def); font-weight: 700; }
+.lp-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber, #e0a030); }
+.lp-hint { margin: 0 0 6px; }
+.lp-sec { border-top: 1px solid var(--line); padding: 10px 0 6px; }
+.lp-sec:first-of-type { border-top: 0; }
+.lp-sec h4 { margin: 0 0 6px; }
+.lp-f { margin: 2px 0 6px; }
+.lp-f > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+#dlg.lp .ct-pick button, #dlg.lp .lp-todo button { min-height: 44px; min-width: 88px; }
+.lp-todo { border-left: 3px solid var(--amber, #e0a030); padding-left: 8px; }
+#dlg.lp #dlgBody > * { flex-shrink: 0; }

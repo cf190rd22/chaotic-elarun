@@ -232,8 +232,19 @@ export function castSpell(c, lib, index, how = {}) {
     }
   }
   if (lvl > 0 && sp.fixedLevel && !how.slot && !how.pact && !how.ritual) castAt = sp.fixedLevel;   // the level its item casts it at: never upcast
+  // You chose the level, and it costs that many of its item's charges (Staff of Healing, Wand of Fireballs).
+  let lvCharge = null;
+  if (lvl > 0 && sp.itemLevels && how.item) {
+    lvCharge = sp.itemLevels.find((x) => x.level === +how.at) || sp.itemLevels[0];
+    castAt = lvCharge.level;
+    const r = sp.itemRule, tr = r?.key && d.trackers.find((t) => t.key === r.key);
+    if (!tr) return { character: c, events: [{ type: 'blocked', reason: 'its charges tracker is gone' }] };
+    if (tr.left < lvCharge.n) return { character: c, events: [{ type: 'blocked', reason: `not enough ${tr.label} (${tr.left} left, needs ${lvCharge.n})` }] };
+    p.trackerUsed = { ...(p.trackerUsed || {}), [tr.key]: (+(p.trackerUsed || {})[tr.key] || 0) + lvCharge.n };
+    stamp(next, 'trackerUsed');
+  }
   // Also spends a tracker (an item's charges, say) on top of its own use: blocked when there aren't enough.
-  if (lvl > 0 && sp.charge?.key && !how.ritual && !how.slot && !how.pact) {
+  if (lvl > 0 && sp.charge?.key && !lvCharge && !how.ritual && !how.slot && !how.pact) {
     const tr = d.trackers.find((t) => t.key === sp.charge.key), n = Math.max(1, +sp.charge.n || 1);
     if (!tr) return { character: c, events: [{ type: 'blocked', reason: 'its tracker is gone: check the spell’s Edit' }] };
     if (tr.left < n) return { character: c, events: [{ type: 'blocked', reason: `not enough ${tr.label} (${tr.left} left, needs ${n})` }] };

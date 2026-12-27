@@ -1840,7 +1840,7 @@ function vitalsHtml() {
       return cell(`<span class="pin-ic">${ico(x.icon)}</span>`, esc(x.name), `data-act="barDrop" data-k="${esc(x.id)}" aria-expanded="${open}" aria-label="${esc(x.name)}: show"`, ' grp' + (open ? ' open' : ''));
     }),
     '<button type="button" class="vt-min" data-act="vitalsMin" aria-label="Hide this row" title="Hide this row (▾ by the menu brings it back)">▴</button>',
-    '<button type="button" class="vt-edit" data-act="layoutEdit" data-where="bar" aria-label="Edit the numbers bar" title="Edit the numbers bar: what shows, its order, groups">✎</button>',
+    '<button type="button" class="vt-edit" data-act="layoutEdit" data-where="bar" aria-label="Edit the numbers bar" title="Edit the numbers bar: what shows, its order, groups. Also a shortcut to Layout and look">' + ico('fa:pen') + '</button>',
   ].filter(Boolean).join('');
 }
 function applyVtFlow() { const f = lsGet('vtFlow', 'fit'); document.body.classList.toggle('vt-scroll', f === 'scroll'); document.body.classList.toggle('vt-wrap', f === 'wrap'); }
@@ -1897,7 +1897,7 @@ function closeBarDrop() {
 async function layoutDialog(where = 'bar') {
   const work = { bar: LY.layoutOf(CL(), 'bar').items, side: LY.layoutOf(CL(), 'side').items };
   const reset = { bar: false, side: false };
-  let tab = where, gal = null, galTab = 'fa', gpick = null, justAdded = null;   // gal: group whose icon is being chosen; gpick: item whose group is being chosen
+  let tab = where, gal = null, galTab = 'fa', gpick = null, justAdded = null, goLook = false;   // gal: group whose icon is being chosen; gpick: item whose group is being chosen
   const iconOf = (id) => (id.startsWith('card:') ? LY.SIDE_ICONS[id.slice(5)] : id.startsWith('tk:') ? 'fa:list-check' : LY.BAR_ICONS[id] || LY.SIDE_ICONS[id] || 'fa:circle-info');
   const groups = () => work[tab].filter(LY.isGroup);
   const ib = (attrs, icon, label) => `<button type="button" class="ly-ib" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${ico(icon)}</button>`;
@@ -1928,7 +1928,7 @@ async function layoutDialog(where = 'bar') {
   const ns = () => LY.notShown(work[tab], tab, tab === 'bar' ? (D.trackers || []).map((t) => 'tk:' + t.key) : []);
   const draw = (body) => {
     const items = work[tab];
-    body.innerHTML = `<div class="ly-tabs">${[['bar', 'fa:table-cells-large', 'Numbers bar'], ['side', 'fa:table-columns', 'Stats column']].map(([k, ic, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${ico(ic)} ${l}</button>`).join('')}</div>
+    body.innerHTML = `<div class="ly-tabs">${[['bar', 'fa:table-cells-large', 'Numbers bar'], ['side', 'fa:table-columns', 'Stats column']].map(([k, ic, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${ico(ic)} ${l}</button>`).join('')}<button type="button" class="ly-golook" data-golook title="Menu → Layout and look: sizes, spacing, colours, icons (keeps what you changed here)">${ico('fa:palette')} Layout and look</button></div>
       <p class="ly-what">${tab === 'bar' ? `<b>Numbers bar</b>: the row of numbers and buttons along the top of the sheet (AC, HP, rests, Battle…). This is how it will look:` : `<b>Stats column</b>: the cards down the side on a wide screen, and on the Stats page on a phone (abilities, saves, skills…).`}</p>
       ${tab === 'bar' ? preview() : ''}
       <p class="ly-hint">${tab === 'bar' ? 'Groups and pinned cards drop down when tapped.' : 'Each group is one card you can fold.'} Drag ${ico('fa:grip-vertical')} to reorder. Saved with this character.</p>
@@ -1968,6 +1968,7 @@ async function layoutDialog(where = 'bar') {
           t.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === t)));
           return;
         }
+        if (t.matches('[data-golook]')) { goLook = true; body.closest('dialog')?.querySelector('button.primary')?.click(); return; }
         if (d.tab) { tab = d.tab; gal = null; gpick = null; }
         else if (d.up || d.down) { const [gid, i] = (d.up || d.down).split('|'); swap(gid, +i, d.up ? -1 : 1); }
         else if (d.hide) work[tab] = work[tab].map((x) => (LY.isGroup(x) ? { ...x, items: x.items.filter((y) => y !== d.hide) } : x)).filter((x) => x !== d.hide);
@@ -2023,6 +2024,7 @@ async function layoutDialog(where = 'bar') {
     else if (!same) next = LY.setLayout(next, k, work[k]);
   }
   if (next !== CL()) { state.barOpen = null; await apply({ character: next, events: [] }); toast('Layout saved for this character.', 'ok'); }
+  if (goLook) setTimeout(() => openMenu('look'), 60);   // the third tab: a shortcut to Menu → Layout and look
 }
 
 /** Damage types the character has a defence against (always or sometimes), for the type picker's labels. */
@@ -4862,6 +4864,11 @@ async function castDialog(i) {
   // Cast from its item: at the level the item says (never upcast), and its charge as well when the item names one.
   const chg = spCharge(s), itemLv = s.fixedLevel || s.level, chgNote = chg ? ` · ${chg.n} ${chg.n === 1 ? 'charge' : 'charges'} (${chg.tr ? `${chg.tr.left}/${chg.tr.max} left` : 'tracker gone'})` : '';
   if (s.single) rows.push({ level: itemLv, free: true, tag: P.usesMax(s.single) > 1 ? `${P.usesMax(s.single)}×` : '1×', note: `<span class="sc-note">${slots ? 'Free cast' : `From ${esc(s.from || 'its item')}`} · Uses no spell slot · ${perRest(s.single)}${chgNote}</span>`, left: s.single.used ? 'used' : chg?.low ? 'no charges' : `${P.usesLeft(s.single)}/${P.usesMax(s.single)} left`, value: { single: true }, disabled: P.usesLeft(s.single) < 1 || !!chg?.low });
+  else if (s.itemLevels && !s.free && !s.cost && !s.grant && s.level > 0) {
+    // Its item lets you choose the level, at that many charges.
+    const r = s.itemRule, tr = r?.key && D.trackers.find((t) => t.key === r.key);
+    s.itemLevels.forEach((x) => rows.push({ level: x.level, free: true, tag: ordinal(x.level), note: `<span class="sc-note">From ${esc(s.from || 'its item')} · ${x.n} ${x.n === 1 ? 'charge' : 'charges'}${tr ? ` (${tr.left}/${tr.max} left)` : ' · tracker gone'}</span>`, left: tr && tr.left < x.n ? 'not enough' : '', value: { item: true, at: x.level }, disabled: !tr || tr.left < x.n }));
+  }
   else if (!slots && !s.free && !s.cost && !s.grant && s.level > 0) rows.push({ level: itemLv, free: true, tag: ordinal(itemLv), note: `<span class="sc-note">From ${esc(s.from || 'its item')} · Uses no spell slot${chgNote || ' · Tick its charges on Trackers if it uses any'}</span>`, left: chg?.low ? 'no charges' : '', value: { item: true }, disabled: !!chg?.low });
   if (slots) D.slots.forEach((max, k) => {
     const lv = k + 1, n = left.regular[k];
@@ -4884,7 +4891,7 @@ async function castDialog(i) {
   }
   // Cast from an item it can't be upcast: no "at higher levels", and the item's own level in the title.
   const fromIt = !slots && s.level > 0 && s.from && (CL().inventory || []).some((x) => fold(x.name) === fold(s.from));
-  const how = await slotChooser(fromIt ? { ...s, _sub: `${ordinal(s.fixedLevel || s.level)}-level spell · from ${s.from} · can’t be upcast` } : s, rows, fromIt ? '' : s.entry?.fields?.['At Higher Levels'] || '', warn);
+  const how = await slotChooser(fromIt ? { ...s, _sub: s.itemLevels ? `From ${s.from} · choose the level: each costs its charges` : `${ordinal(s.fixedLevel || s.level)}-level spell · from ${s.from} · can’t be upcast` } : s, rows, fromIt ? '' : s.entry?.fields?.['At Higher Levels'] || '', warn);
   if (!how) return;
   await apply(P.castSpell(CL(), LB(), how.index ?? i, how));
   remindAfterCast(s.name);
@@ -5276,12 +5283,18 @@ async function openMenu(startAt = null) {
   const quick = [...['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean), ...(C ? [{ m: 'partyOpen', icon: 'fa:people-group', label: 'Party' }, { m: 'restNotes', icon: 'fa:moon', label: 'Rest notes' }] : [])];
   const row = (x) => `<button type="button" class="mn-it${x.danger ? ' danger-t' : ''}" data-m="${x.m}" ${x.dis ? 'disabled' : ''}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ''}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`;
   // Layout and look, in groups you open one at a time (the last ones open are remembered), and Reset look at the end.
-  const lkOpen = lsGet('lookOpen', { top: true });
+  const lkOpen = {};   // every section starts closed, so it's easy to see them all and jump to one
   const lk = (k, icon, title, sub, body) => `<details class="lk-g" data-lk="${k}" ${lkOpen[k] ? 'open' : ''}><summary><span class="lk-ic">${ico(icon)}</span><span class="lk-t"><b>${title}</b><small>${sub}</small></span></summary><div class="lk-b">${body}</div></details>`;
   const sub = (t, d = '') => `<div class="lk-sub"><b>${t}</b>${d ? `<span>${d}</span>` : ''}</div>`;
   const lookHtml = `<div class="lk-groups">
-    <p class="small muted lk-intro">In the order you see them, top of the screen to bottom, then text, theme and rolling.</p>
-    ${lk('top', 'fa:table-cells-large', 'Top of the sheet', 'The name row, the numbers bar and what is on it', `${sub('What shows', 'Choose the buttons in the name row, and what is on the numbers bar (AC, HP, trackers...).')}
+    <p class="small muted lk-intro">Tap a section to open it. Text size and light or dark first, then the sheet from top to bottom.</p>
+    ${lk('text', 'fa:text-height', 'Text size', 'Bigger or smaller: everything, or one part', `${sub('Overall text size', 'Everything on the sheet, bigger or smaller.')}
+    <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
+    ${sub('One part bigger or smaller', `Starts from the size above (<b id="apBase">${fontPct()}%</b>). Actions and Spells match Main page until you pick.`)}
+    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = areaCur(k); return `<div class="as-row"><span class="as-n">${esc(l)}${PAGE_AREAS.includes(k) ? `<small class="muted as-follow" data-areafollow="${k}"${lsGet('areaSize', {})[k] != null ? ' hidden' : ''}>Same as Main page</small>` : ''}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small><i class="as-eff"${fontPct() === 100 ? ' hidden' : ''}>${Math.round(v * fontPct() / 100)}%</i></button>`).join('')}</span></div>`; }).join('')}</div>`)}
+    ${lk('colour', 'fa:moon', 'Light or dark', 'Dark or light, and stronger contrast', `${sub('Theme', 'Dark or light, and stronger contrast if text is hard to read.')}
+    <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>`)}
+    ${lk('top', 'fa:table-cells-large', 'Top of the sheet', 'The name row and the numbers bar', `${sub('What shows', 'Choose the buttons in the name row, and what is on the numbers bar (AC, HP, trackers...).')}
     <div class="ovs-pick lk-links">
       <button type="button" class="ovs-opt pv-opt" data-m="topbar"><span class="pv-mock" aria-hidden="true"><span class="pv-bar pv-name"><span class="pv-nm"><b>Elarun</b><i>Lv 5 Monk</i></span><em>🔍</em><em>⇅</em><em>⋯</em><em>▴</em></span></span><span class="ovs-l">${ico('fa:table-cells-large')} Name row buttons <small class="muted">search, sync, backup, ▴ hide…</small></span></button>
       <button type="button" class="ovs-opt pv-opt" data-m="layout" ${C ? '' : 'disabled'}><span class="pv-mock" aria-hidden="true"><span class="pv-bar">${['18|AC', '75|HP', '30|SPD', '6|Rage'].map((x) => { const [n, l] = x.split('|'); return `<span class="pv-c"><b>${n}</b><i>${l}</i></span>`; }).join('')}</span></span><span class="ovs-l">${ico('fa:sliders')} Numbers bar <small class="muted">AC, HP, trackers… and the Stats column</small></span></button>
@@ -5290,27 +5303,35 @@ async function openMenu(startAt = null) {
     <div class="ovs-pick" id="apVtStyle">${[['under', 'Labels under'], ['inline', 'Icons beside (shorter)']].map(([k, l]) => pvOpt(`data-vtstyle="${k}"`, lsGet('vtInline', false) === (k === 'inline'), PV.vt[k], l)).join('')}</div>
     ${sub('When the numbers bar is full', 'If you have added more than fits on one line.')}
     <div class="ovs-pick pv3" id="apVtFlow">${[['fit', 'Squeeze to fit'], ['scroll', 'Scroll sideways'], ['wrap', 'Two rows']].map(([k, l]) => pvOpt(`data-vtflow="${k}"`, lsGet('vtFlow', 'fit') === k, PV.flow[k], l)).join('')}</div>
+
+    ${sub('Numbers bar icons', 'Tap one, then pick its icon. Its own icon puts it back.')}
+    <div class="ti-pv" id="apBarIcons">${barIconStrip()}</div>
+    <div id="apBarGal"></div>
 `)}
-    ${lk('panels', 'fa:table-columns', 'Pages and side panels', 'Where details open, the boxes at their top', `${sub('Details open as', 'Where an item, spell or feature opens when you tap its name.')}
+    ${lk('panels', 'fa:table-columns', 'Side panels', 'Where details open, and the boxes at their top', `${sub('Details open as', 'Where an item, spell or feature opens when you tap its name.')}
     <div class="ovs-pick pv3" id="apDetail">${[['page', 'A page over the sheet'], ['side', 'Right-hand column'], ['inline', 'In place']].map(([k, l]) => pvOpt(`data-ap="detail:${k}"`, detailMode() === k, PV.detail[k], l)).join('')}</div>
     ${sub('Boxes at the top of side panels', 'The style of the Casting, Range, Duration boxes in a spell or feature.')}
     <div class="ovs-pick" id="apBoxes">${[['cards', 'Boxed'], ['plain', 'Plain grid']].map(([k, l]) => `<button type="button" class="ovs-opt" data-ovstyle="${k}" aria-pressed="${lsGet('ovStyle', 'cards') === k}"><span class="ovs-mock ${k}" aria-hidden="true">${[['Casting', 'Action'], ['Range', '120 ft'], ['Duration', 'Instant'], ['Save', 'DC 18']].map(([a, b]) => `<span class="ovs-c"><i>${a}</i><b>${b}</b></span>`).join('')}</span><span class="ovs-l">${l}</span></button>`).join('')}</div>`)}
-    ${lk('battle', 'fa:khanda', 'Battle box', 'When a side panel opens, its colours', `${sub('When a side panel opens', 'While a battle is on, and you open a spell or item beside it.')}
+    ${lk('battle', 'fa:khanda', 'Battle box', 'Where it sits, and its colours', `${sub('When a side panel opens', 'While a battle is on, and you open a spell or item beside it.')}
     <div class="ovs-pick" id="apNudge">${[['1', 'Move it aside'], ['0', 'Leave it where it is']].map(([k, l]) => pvOpt(`data-docknudge="${k}"`, lsGet('dockNudge', true) === (k === '1'), PV.nudge[k], l)).join('')}</div>
     ${sub('Battle box colours', 'The coloured edge of each section in the battle box.')}
     <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => { const v = lsGet('dockColours', {})[k] || d; return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v === d ? 'hidden' : ''} title="Back to its own colour">Reset</button></label>`; }).join('')}</div>
 `)}
-    ${lk('boxes', 'fa:list-check', 'Slot and tracker boxes', 'The colour a box is filled while you still have it', `${sub('Filled boxes', 'A spell slot or a use you still have is a filled box; one you’ve used is empty.')}
-    <div class="dc-pick" id="apBoxCols">${boxColourRows()}</div>
-`)}
-    ${lk('lvlheads', 'fa:layer-group', 'Spell level headers', 'Cantrips, Level 1…: every level or each one', `${sub('Header colours', 'White unless you choose. Pick every level at once, or one level; one you set for a level wins over every level. Slot boxes keep their own colours.')}
+    ${lk('pages', 'fa:list', 'Pages: spacing and rows', 'Room between rows, how Actions and Spells rows look', `${sub('Spacing', 'Room between rows (up and down) and between columns (side to side).')}${spacingHtml()}
+    ${sub('One page its own spacing', 'Choose a page: what you set here is for that page only; the rest keep the spacing above.')}
+    <div class="seg ap-seg sp-pages">${SP_PAGES().map(([k, l]) => `<button type="button" data-sppg="${k}" aria-pressed="${k === 'spells'}">${esc(l)}${pageSp()[k] ? ' •' : ''}</button>`).join('')}</div><div id="apPageSp">${pageSpHtml('spells')}</div>
+    ${sub('Actions and Spells rows', 'How damage shows, and the size of the details line under each name.')}${rowLookHtml()}`)}
+    ${lk('lvlheads', 'fa:layer-group', 'Spell level headers', 'The colour of Cantrips, Level 1…', `${sub('Header colours', 'White unless you choose. Pick every level at once, or one level; one you set for a level wins over every level. Slot boxes keep their own colours.')}
     <div class="dc-pick" id="apLhCols">${levelHeadRows()}</div>
 `)}
-    ${lk('icons', 'fa:palette', 'Icon colours', 'Concentration, Ritual, every icon or any one', `${sub('Icon colours', 'White (your text colour) unless you choose. Pick one icon, or every icon at once; one you set yourself wins over every icon.')}
+    ${lk('boxes', 'fa:list-check', 'Slot and tracker boxes', 'The colour of a box you still have', `${sub('Filled boxes', 'A spell slot or a use you still have is a filled box; one you’ve used is empty.')}
+    <div class="dc-pick" id="apBoxCols">${boxColourRows()}</div>
+`)}
+    ${lk('icons', 'fa:palette', 'Icon colours', 'Concentration, Ritual and any other icon', `${sub('Icon colours', 'White (your text colour) unless you choose. Pick one icon, or every icon at once; one you set yourself wins over every icon.')}
     <div class="dc-pick" id="apIconCols">${iconColourRows()}</div>
     <div class="row wrap ic-add"><select id="apIconPick" aria-label="Icon to colour"><option value="">Choose another icon…</option>${[['x:conc', 'Concentration'], ['x:ritual', 'Ritual'], ...FA_GALLERY.flatMap(([, ns]) => ns.map((n) => ['fa:' + n, n.replace(/-/g, ' ')]))].filter(([k]) => !(k in lsGet('iconColours', {})) && k !== 'x:conc' && k !== 'x:ritual').map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
 `)}
-    ${lk('bottom', 'fa:table-cells-large', 'Bottom buttons', 'Size and icons', `${sub('Size', 'How big the buttons along the bottom are.')}
+    ${lk('bottom', 'fa:table-cells-large', 'Bottom buttons', 'Size, where they go, their icons', `${sub('Size', 'How big the buttons along the bottom are.')}
     <div class="ovs-pick pv3" id="apTabs">${[['normal', 'Normal'], ['small', 'Smaller'], ['icons', 'Icons only']].map(([k, l]) => pvOpt(`data-tabsize="${k}"`, (tabShow() === 'icon' ? 'icons' : tabSz()) === k, PV.tabs[k], l)).join('')}</div>
     <div class="ap-tz">${tabZoomHtml()}</div>
     ${sub('On the bar, in More, or hidden', 'Choose for each device. More gathers buttons into one.')}
@@ -5320,19 +5341,6 @@ async function openMenu(startAt = null) {
 
     <div class="ti-pv" id="apTabIcons">${[...TABS.map(([k, l]) => [k, l]), ['party', 'Party']].map(([k, l]) => `<button type="button" class="ti-b" data-tabicon="${k}"><span class="ti-i">${ico(tabIcon(k) || 'fa:list')}</span><i>${esc(l)}</i></button>`).join('')}</div>
     <div id="apTabGal"></div>`)}
-    ${lk('topbar', 'fa:sliders', 'Top numbers bar', 'Icons', `${sub('Icons', 'Tap an item below, then pick its icon. Its own icon puts it back.')}
-    <div class="ti-pv" id="apBarIcons">${barIconStrip()}</div>
-    <div id="apBarGal"></div>`)}
-    ${lk('text', 'fa:text-height', 'Text and spacing', 'Overall size, size by area, room between rows', `${sub('Overall text size', 'Everything on the sheet, bigger or smaller.')}
-    <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A−</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
-    ${sub('Text size by area', `One part bigger or smaller than the rest. Actions and Spells follow Main page until you choose a size for them. Each starts from the overall size above (<b id="apBase">${fontPct()}%</b>), so changing that moves them all.`)}
-    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => { const cur = areaCur(k); return `<div class="as-row"><span class="as-n">${esc(l)}${PAGE_AREAS.includes(k) ? `<small class="muted as-follow" data-areafollow="${k}"${lsGet('areaSize', {})[k] != null ? ' hidden' : ''}>Same as Main page</small>` : ''}</span><span class="as-steps">${SIZE_STEPS.map((v) => `<button type="button" class="as-b" data-areasize="${k}:${v}" aria-pressed="${cur === v}" aria-label="${esc(l)} ${v}%" title="${v}%"><span style="font-size:${Math.round(14 * v / 100)}px">Aa</span><small>${v === 100 ? 'Normal' : v + '%'}</small><i class="as-eff"${fontPct() === 100 ? ' hidden' : ''}>${Math.round(v * fontPct() / 100)}%</i></button>`).join('')}</span></div>`; }).join('')}</div>
-    ${sub('Spacing', 'Room between rows (up and down) and between columns (side to side).')}${spacingHtml()}
-    ${sub('One page its own spacing', 'Choose a page: what you set here is for that page only; the rest keep the spacing above.')}
-    <div class="seg ap-seg sp-pages">${SP_PAGES().map(([k, l]) => `<button type="button" data-sppg="${k}" aria-pressed="${k === 'spells'}">${esc(l)}${pageSp()[k] ? ' •' : ''}</button>`).join('')}</div><div id="apPageSp">${pageSpHtml('spells')}</div>
-    ${sub('Actions and Spells rows', 'How damage shows, and the size of the details line under each name.')}${rowLookHtml()}`)}
-    ${lk('colour', 'fa:palette', 'Theme', 'Dark or light, contrast', `${sub('Theme', 'Dark or light, and stronger contrast if text is hard to read.')}
-    <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel('theme')}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel('contrast')}</button></div>`)}
     ${lk('roll', 'fa:dice-d20', 'Rolling and messages', 'Tap to roll, which pop-ups show', `${sub('Rolling', 'What happens when you tap a number.')}
     <label class="tk-opt" id="apTapRoll"><input type="checkbox" data-taproll ${tapRoll() ? 'checked' : ''}><span><b>Tap a number to roll it</b><small class="muted">To hit, damage, saves, skills and checks. Off: they're just numbers, with no highlight, for rolling real dice.</small></span></label>
     ${sub('Pop-up messages', 'Which short messages appear at the bottom. Item added is always shown.')}
@@ -5358,7 +5366,13 @@ async function openMenu(startAt = null) {
     onOpen: (body) => {
       body.classList.add('mn-body'); draw(body);
       body.querySelector('.mn-q').addEventListener('input', (e) => { q = e.target.value.trim(); draw(body); });
-      body.addEventListener('toggle', (e) => { const g = e.target.closest?.('.lk-g'); if (g) lsSet('lookOpen', { ...lsGet('lookOpen', { top: true }), [g.dataset.lk]: g.open }); }, true);
+      // One section open at a time: tapping a section's heading closes the others and brings it into view.
+      body.addEventListener('click', (e) => {
+        const sm = e.target.closest('.lk-g > summary'); if (!sm) return;
+        const g = sm.parentElement; if (g.open) return;
+        body.querySelectorAll('.lk-g[open]').forEach((x) => { if (x !== g) x.open = false; });
+        setTimeout(() => g.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30);
+      });
       // A battle box colour, as you pick it.
       body.addEventListener('input', (e) => { const ik = e.target.dataset?.iconcol; if (ik) { lsSet('iconColours', { ...lsGet('iconColours', {}), [ik]: e.target.value }); applyIconColours(); return; } });
       body.addEventListener('change', (e) => {

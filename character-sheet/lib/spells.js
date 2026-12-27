@@ -7,22 +7,108 @@ import { SPIRIT_CLASS, sojournerBaseList, spiritCantrips } from './spirits.js';
 
 /** What an item's own text says about a spell it casts ("Fog Cloud (1st) (1 Charge)", "Cure Wounds (level 3)",
  * "can't be used to cast that spell again until the next dawn"): its fixed level, its charge cost and that charges tracker, once per dawn. */
+const RARITY_ROW = /([A-Z][\w’'-]*(?: [\w’'-]+){0,2}) (?:Common|Uncommon|Rare|Very Rare|Legendary|Artifact)\b/g;
+const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+/** An item's text cut to what concerns this item: from a table shared by several items (Instruments of the Bards), only its own row and the row for all of them. */
+export function itemOwnText(text, itemName, entryName = '') {
+  const t = String(text || ''), f = fold(itemName || '').trim();
+  if (!f || fold(entryName || '').trim() === f) return t;
+  // A table with a row per item (tab-separated lines): keep its own row and the "All" row, drop the other items' rows.
+  const lines = t.split('\n'), isRow = (l) => l.includes('\t') && /\t(?:Common|Uncommon|Rare|Very Rare|Legendary|Artifact|—|-)\t/i.test(l);
+  const cell = (l) => fold(l.split('\t')[0]).trim();
+  const ownLine = lines.findIndex((l) => isRow(l) && cell(l).length > 2 && (f.includes(cell(l)) || cell(l).includes(f)));
+  if (ownLine >= 0) return lines.filter((l, i) => i === ownLine || !isRow(l) || cell(l) === 'all').join('\n');
+  const rows = []; let m; RARITY_ROW.lastIndex = 0;
+  while ((m = RARITY_ROW.exec(t))) rows.push({ at: m.index, name: fold(m[1]).trim() });
+  const own = rows.findIndex((r) => r.name && (f.includes(r.name) || r.name.includes(f)));
+  if (own < 0) return t;
+  const head = t.slice(0, rows[0].at), end = (i) => (i + 1 < rows.length ? rows[i + 1].at : t.length);
+  return head + ' ' + t.slice(rows[own].at, end(own));
+}
+/** What an item's text says about casting one spell from it: the level, the charges, a cost per level, once per dawn. */
+export function itemSpellText(text, spellName, notes = '', longer = []) {
+  let t = String(text || '').replace(/\s+/g, ' ');
+  // Longer spell names that hold this one ("Delayed Blast Fireball" for Fireball, "Mass Cure Wounds") are masked first.
+  for (const L of longer) t = t.replace(new RegExp(String(L).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'), 'gi'), '¤');
+  const nm = String(spellName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
+  const lvIn = (x) => { const k = /(\d)(?:st|nd|rd|th)|level\s*(\d)/i.exec(x || ''); return k ? +(k[1] || k[2]) : null; };
+  let level = null, charges = null, perLevel = null;
+  // "Barkskin (2nd) (1 Charge)", "Cure Wounds (level 3)", "Fireball (level 5 version)", "Wall of Fire (4 charges)"
+  const m = new RegExp(`\\b${nm}\\s*\\(((?:at\\s+)?(?:level\\s*\\d|\\d(?:st|nd|rd|th))[^)]*)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, 'i').exec(t);
+  if (m) { level = lvIn(m[1]); if (m[2]) charges = +m[2]; }
+  const c2 = new RegExp(`\\b${nm}\\s*\\((?:expends?\\s+)?(\\d+)\\s*charges?\\b[^)]*\\)`, 'i').exec(t);
+  if (charges == null && c2) charges = +c2[1];
+  // A "Spell Charge Cost" table: "Fireball (level 5 version) 5", "Cure Wounds 1 charge per spell level (maximum 4 for a level 4 spell)"
+  if (/charge cost/i.test(t)) {
+    const pl = new RegExp(`\\b${nm}\\s+(\\d+)\\s+charges?\\s+per\\s+spell\\s+level(?:\\s*\\(maximum\\s+(\\d+)[^)]*\\))?`, 'i').exec(t);
+    if (pl) perLevel = { per: +pl[1], max: pl[2] ? +pl[2] : null };
+    else {
+      const row = new RegExp(`\\b${nm}(?:\\s*\\(([^)]*)\\))?\\s+(\\d+)\\b(?!\\s*(?:(?:feet|foot|ft|minutes?|hours?|days?)\\b|d\\d|%))`, 'i').exec(t);
+      if (row) { if (charges == null) charges = +row[2]; if (level == null && row[1]) level = lvIn(row[1]); }
+    }
+  }
+  // Wand of Fireballs: "expend no more than 3 charges to cast Fireball ... For 1 charge, you cast the level 3 version ... increase the spell’s level by 1 for each additional charge"
+  // Eyes of Charming: "expend 1 or more charges to cast Charm Person ... For 1 charge, you cast the level 1 version ... increase the spell’s level by one for each additional charge"; Hourglass of Slumber: "the 3rd-level version ... increase the spell slot level"
+  const wf = new RegExp(`(?:no more than (\\d+)|\\d+ or more)(?: of [^.]{0,30}?)? charges[^.]{0,40}? cast (?:the )?${nm}[^.]*\\.\\s*For (\\d+) charges?, you cast the (?:level (\\d)|(\\d)(?:st|nd|rd|th)[- ]level) version[^.]*\\.\\s*You (?:can )?increase the spell(?:[’']?s)?(?: slot)? level by (?:1|one) for each additional charge`, 'i').exec(t);
+  const total = +(/\b(?:has|have) (\d+) charges\b/i.exec(t)?.[1] || 0);
+  if (wf && (wf[1] || total)) { const max = wf[1] ? +wf[1] : total, c0 = +wf[2], l0 = +(wf[3] || wf[4]); level = l0; charges = c0; perLevel = { from: l0, base: c0, max: Math.min(9, l0 + (max - c0)) }; }
+  // Royal Incinerator: "fireball (3 or more charges) ... increase the spell slot level by one for each additional charge"
+  const om = new RegExp(`\\b${nm}\\s*\\((\\d+) or more charges[^)]*\\)`, 'i').exec(t);
+  if (om && !perLevel && total && /increase the spell(?:[’']?s)?(?: slot)? level by (?:1|one) for each additional charge/i.test(t)) { charges = +om[1]; perLevel = { base: +om[1], extra: total - +om[1] }; }
+  // Harp of Valor: "expend no more than 5 charges to cast either the Magic Missile or Thunderwave spell ... the spell’s level is equal to the number of expended charges"
+  const eq = new RegExp(`no more than (\\d+) charges to cast [^.]*\\b${nm}\\b[^.]*?(?:\\.|;)[^.]*level is equal to the number of (?:expended )?charges`, 'i').exec(t);
+  if (eq && !perLevel) perLevel = { per: 1, max: Math.min(9, +eq[1]) };
+  // "expend 1 charge to cast Gate", "expend 1 of the cube’s charges to cast one of the following spells"
+  if (charges == null && !perLevel) {
+    const ex = new RegExp(`expend (\\d+|one|two|three|four|five|six)(?: or more)? (?:of (?:the|its) [^.]{0,30}?)?charges?(?: \\([^)]*\\))?(?: [^.]{0,30}?)? (?:to|and) cast ([^.]{0,80})`, 'gi');
+    let k; while ((k = ex.exec(t))) {
+      if (new RegExp(`\\b${nm}\\b`, 'i').test(k[2]) || /\b(?:one of|the following|these|its) spells?\b|\bone of the following\b/i.test(k[2])) { charges = NUMW[k[1].toLowerCase()] ?? +k[1]; break; }
+    }
+  }
+  // D&D Beyond's note on the spell itself ("1 Charge") when the item's text doesn't give a cost.
+  const noteN = /\b(\d+)\s*charges?\b/i.exec(String(notes || ''));
+  if (charges == null && !perLevel && noteN) charges = +noteN[1];
+  // Once per dawn: said for every spell ("can't be used to cast that spell again"), for all its properties, or in the sentences just after this spell.
+  const at = new RegExp(`\\b${nm}\\b`, 'i').exec(t), near = at ? t.slice(at.index, at.index + 380).split(/(?<=\.)\s+(?=(?:[A-Z][\w’'-]*\s?){1,4}\.\s)/)[0] : '';
+  const once = /can[’']?t be used to cast (?:that|the same|this) spell again until the next dawn|(?:that|this) bead can[’']?t be used again until the next dawn|once one of these properties is used, that property can[’']?t be used again until the next dawn|can[’']?t cast (?:that|the same|this) spell again from (?:it|the \w+) until the next dawn/i.test(t)
+    || /can[’']?t (?:be used|be cast|cast)[^.]{0,50}again until the next dawn|can[’']?t be used to cast (?:it|that|this)[^.]{0,30}until the next dawn|can[’']?t do so again until the next dawn/i.test(near);
+  return { level, charges, perLevel, once };
+}
+/** A database entry that is this item's own form of a shared one: "Mac-Fuirmidh Cittern (Instrument of the Bards)", Variant of "Instrument of the Bards". */
+function itemVariant(lib, name, base) {
+  if (!lib?.all || !name) return null;
+  const memo = lib.memo || new Map(), k = 'itemVariants';
+  if (!memo.has(k)) memo.set(k, lib.all('item').filter((x) => x.fields?.['Variant of'] || /\([^)]*\)\s*$/.test(x.name)));
+  const f = fold(name).trim(), b = fold(base || '').trim();
+  const hits = memo.get(k).filter((x) => fold(x.name).trim().startsWith(f + ' ('));
+  return hits.find((x) => b && fold(x.fields?.['Variant of'] || '').trim() === b) || hits.find((x) => x.fields?.['Variant of']) || hits[0] || null;
+}
+/** Spell names in the database that hold this one inside them ("Delayed Blast Fireball" for "Fireball"). */
+function longerSpellNames(lib, name) {
+  if (!lib?.all) return [];
+  const memo = lib.memo || new Map(), k = 'longerSpells';
+  if (!memo.has(k)) memo.set(k, [...new Set(lib.all('spell').map((e) => e.name))]);
+  const f = fold(name).trim();
+  return memo.get(k).filter((n) => { const g = fold(n).trim(); return g !== f && new RegExp(`\\b${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(g); });
+}
 export function itemSpellRule(c, lib, s) {
   if (!s?.from || !(c.inventory || []).length) return null;
   const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
   if (!it) return null;
   // Its database entry: the one it's linked to ("Mac-Fuirmidh Cittern" → Instrument of the Bards), else by its name.
-  const e = (it.entry && lib?.find?.('item', it.entry)) || resolve(c, lib, 'item', it.ref?.name || it.name).entry;
-  const text = [e?.text, e?.desc, it.desc, it.notes].filter((x) => typeof x === 'string' && x).join('\n');
-  const nm = String(s.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
-  const m = new RegExp(`${nm}\\s*\\((\\d)(?:st|nd|rd|th)(?:[- ]level)?\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, 'i').exec(text)
-    || new RegExp(`${nm}\\s*\\((?:at\\s+)?level\\s*(\\d)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, 'i').exec(text);
-  const once = /can[’']?t be used to cast (?:that|the same) spell again until the next dawn/i.test(text);
-  // D&D Beyond's note on the spell itself ("1 Charge") when the item's text doesn't give a cost.
-  const noteN = /\b(\d+)\s*charges?\b/i.exec(String(s.notes || ''));
+  // Its own form of a shared item first ("Mac-Fuirmidh Cittern (Instrument of the Bards)"), then the entry it's linked to, then its name.
+  let e = itemVariant(lib, it.name, it.entry) || (it.entry && lib?.find?.('item', it.entry)) || resolve(c, lib, 'item', it.ref?.name || it.name).entry;
+  // A stub entry with no text (a name listed in one book, its text in another): read the one of the same name that has it.
+  if (e && !String(e.text || e.desc || '').trim() && lib?.all) e = lib.all('item').find((x) => fold(x.name) === fold(e.name) && String(x.text || x.desc || '').trim()) || e;
+  // Its own text first (an old sheet's "Barkskin (2nd) (1 Charge)"), then the database entry cut to this item's row.
+  const own = [it.desc, it.notes].filter((x) => typeof x === 'string' && x).join('\n');
+  const dbText = itemOwnText([e?.text, e?.desc, e?.fields?.Spells ? `Spells: ${e.fields.Spells}` : ''].filter((x) => typeof x === 'string' && x).join('\n'), it.name, e?.name);
+  const longer = longerSpellNames(lib, s.name);
+  const a = itemSpellText(own, s.name, '', longer), b = itemSpellText(dbText, s.name, s.notes, longer);
+  const pick = (k) => (a[k] != null && a[k] !== false ? a[k] : b[k]);
   const tr = (it.chargesKey && (c.trackers || []).find((t) => t.key === it.chargesKey)) || (c.trackers || []).find((t) => (!t.item || t.item === it.id) && fold(t.label).startsWith(fold(it.name)));
-  const rule = { level: m ? +m[1] : null, charges: m && m[2] ? +m[2] : noteN ? +noteN[1] : null, once, key: tr?.key || it.chargesKey || null };
-  return rule.level || rule.charges || rule.once ? rule : null;
+  const rule = { level: pick('level'), charges: pick('charges'), perLevel: a.perLevel || b.perLevel, once: a.once || b.once, key: tr?.key || it.chargesKey || null };
+  return rule.level || rule.charges != null || rule.perLevel || rule.once ? rule : null;
 }
 /** A stored spell with what its item says filled in where the player hasn't set it (null = set to none on purpose). */
 export function withItemRule(c, lib, s, base = null) {
@@ -31,7 +117,14 @@ export function withItemRule(c, lib, s, base = null) {
   const lvl = base ?? spellLevel(resolve(c, lib, 'spell', s.name).entry || s.data || s);
   const out = { ...s, itemRule: r };
   if (r.level && r.level >= lvl) out.fixedLevel = r.level;
-  if (s.charge === undefined && r.charges && r.key) out.charge = { key: r.key, n: r.charges, auto: true };
+  if (r.perLevel && r.key && s.charge === undefined) {
+    // You choose the level and pay that many charges: "1 charge per spell level (maximum 4)", Wand of Fireballs' extra charges.
+    const pl = r.perLevel, from = pl.from || lvl;
+    const top = pl.from ? pl.max : pl.extra != null ? Math.min(9, lvl + pl.extra) : (pl.max || 9);
+    const cost = (L) => (pl.base != null ? pl.base + (L - from) : pl.per * L);
+    out.itemLevels = []; for (let L = from; L <= top; L++) out.itemLevels.push({ level: L, n: cost(L) });
+    delete out.fixedLevel;
+  } else if (s.charge === undefined && r.charges && r.key) out.charge = { key: r.key, n: r.charges, auto: true };
   if (s.single === undefined && !s.free && r.once && lvl > 0) out.single = { reset: 'long', used: false, auto: true };
   return out;
 }

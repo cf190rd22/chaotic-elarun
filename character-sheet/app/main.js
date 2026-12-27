@@ -528,7 +528,7 @@ const ICON_COL_FIXED = [['hl:conc', 'Concentrating highlight', '#e879a6'], ['x:c
 const iconColourRows = () => { const m = lsGet('iconColours', {}); const rows = [...ICON_COL_FIXED, ...Object.keys(m).filter((k) => !ICON_COL_FIXED.some(([x]) => x === k)).map((k) => [k, k.replace(/^fa:/, '').replace(/-/g, ' ')])];
   return rows.map(([k, l, d]) => { const v = m[k]; return `<label class="dc-it"><span class="ic-sw">${k === 'all' ? ico('fa:star') : k === 'hl:conc' ? '<span class="conc-sw"></span>' : ico(k)}</span><input type="color" data-iconcol="${esc(k)}" value="${v || d || '#ffffff'}" aria-label="${esc(l)} colour"><span>${esc(l[0].toUpperCase() + l.slice(1))}${v ? '' : ` <small class="muted">(${d ? 'rose' : 'white'})</small>`}</span>${v ? `<button type="button" class="sm ghost" data-iconcolreset="${esc(k)}">Reset</button>` : ''}</label>`; }).join(''); };
 const pvOpt = (attrs, on, pic, label) => `<button type="button" class="ovs-opt pv-opt" ${attrs} aria-pressed="${on}"><span class="pv-mock" aria-hidden="true">${pic}</span><span class="ovs-l">${label}</span></button>`;
-const AREA_SIZES = [['side', 'Side panels', '#detail .detail-body, #sideSlot .card.side'], ['main', 'Main page', '#main .c-main'], ['actions', 'Actions page', 'body[data-tab="actions"] #main .c-main'], ['spells', 'Spells page', 'body[data-tab="spells"] #main .c-main'], ['stats', 'Stats', '#main .c-stats'], ['trackers', 'Trackers', '#main .c-trackers, #main .c-main .tk-card'], ['dock', 'Battle box', '.battle-dock > *'], ['top', 'Numbers bar', '#vitals'], ['bardrop', 'Numbers bar pop-outs', '#barDrop .bd-body'], ['dlg', 'Pop-ups and this menu', '#dlg']];
+const AREA_SIZES = [['side', 'Side panels', '#detail .detail-body, #sideSlot .card.side'], ['main', 'Main page', '#main .c-main'], ['actions', 'Actions page', 'body[data-tab="actions"] #main .c-main'], ['spells', 'Spells page', 'body[data-tab="spells"] #main .c-main'], ['stats', 'Stats', '#main .c-stats'], ['trackers', 'Trackers', '#main .c-trackers, #main .c-main .tk-card'], ['dock', 'Battle box', '.battle-dock > *'], ['top', 'Numbers bar', '#vitals'], ['bardrop', 'Numbers bar pop-outs', '#barDrop .bd-body'], ['dlg', 'Pop-ups and this menu', '#dlg'], ['search', 'Search box', '#topQ, #searchPane #sQ'], ['sresults', 'Search results', '#searchPane .sr-list, #searchPane .sr-kinds']];
 const SIZE_STEPS = [85, 92, 100, 108, 116];
 // Desktop (mouse, 1180px and up) shows the main page at 85% unless the player picks a Main page size (100 included: it is stored, not cleared).
 const deskDense = () => matchMedia('(min-width: 1180px) and (hover: hover) and (pointer: fine)').matches;
@@ -2269,8 +2269,10 @@ function renderTabs() {
   document.body.classList.toggle('colbtn-stats', colBtn('stats') && onBar('stats'));
   document.body.classList.toggle('colbtn-trackers', colBtn('trackers') && onBar('trackers'));
   const inMore = [...TABS.map(([k]) => k), 'party'].filter((k) => tabPlace(k) === 'more' && !(k === 'spells' && noSpells) && true);
-  const moreCur = inMore.includes(state.tab) ? TABS.find(([k]) => k === state.tab) : null;
-  const moreBtn = inMore.length ? `<button type="button" class="tab-more" data-act="tabMore" aria-selected="${!!moreCur}" aria-label="More: ${inMore.length} more${moreCur ? `, now on ${moreCur[1]}` : ''}" title="${moreCur ? `More (you’re on ${moreCur[1]})` : 'More'}"><span class="ti" aria-hidden="true">${ico('fa:ellipsis')}</span><span class="tl">More</span><span class="tl-s" aria-hidden="true">More</span></button>` : '';
+  const moreCur = (inMore.includes(state.tab) || tabPlace(state.tab) === 'hide') ? TABS.find(([k]) => k === state.tab) : null;
+  // More stays while any page is in it or hidden: it's how you reach a hidden page and choose what's on the bar.
+  const anyHidden = [...TABS.map(([k]) => k), 'party'].some((k) => tabPlace(k) === 'hide' && !(k === 'spells' && noSpells));
+  const moreBtn = inMore.length || anyHidden ? `<button type="button" class="tab-more" data-act="tabMore" aria-selected="${!!moreCur}" aria-label="More pages${moreCur ? `, now on ${moreCur[1]}` : ''}" title="${moreCur ? `More (you’re on ${moreCur[1]})` : 'More'}"><span class="ti" aria-hidden="true">${ico('fa:ellipsis')}</span><span class="tl">More</span><span class="tl-s" aria-hidden="true">More</span></button>` : '';
   $('#tabs').innerHTML = TABS.filter(([k]) => !(k === 'spells' && noSpells) && onBar(k)).map(([k, l, i]) => colBtn(k)
     ? `<button class="colbtn" data-act="tab" data-tab="${k}" aria-pressed="${!hiddenCols().has(k)}" title="Show or hide the ${l} column"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span>${l}</button>`
     : `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${state.tab === k}" aria-label="${l}"><span class="ti" aria-hidden="true">${tabIcon(k) ? ico(tabIcon(k)) : i}</span><span class="tl">${l}</span><span class="tl-s" aria-hidden="true">${TAB_SHORT[k] || l}</span>${k === 'features' && pendingCount() ? `<span class="tab-badge" title="Choices to make">${pendingCount()}</span>` : ''}</button>`).join('')
@@ -4119,16 +4121,17 @@ function featuresHtml() {
   blocks.push(section('Class & subclass features', cls, 'class'));
 
   for (const [type, name, label] of [['species', c.species, 'Species traits'], ['background', c.background, 'Background']]) {
-    if (!name) continue;
+    if (!name) { if (!c.locked && state.lib) blocks.push(section(label === 'Species traits' ? 'Species' : label, `<p class="small muted ft-miss">No ${type} chosen.</p>`, type, `<button class="sm" data-act="originChange" data-kind="${type}">+ Choose</button>`)); continue; }
     const e = resolve(c, state.lib, type, name).entry;
     let items = e ? (e.sections || []).flatMap((s) => s.items || []).map((i) => ({ name: i.name, text: i.text })) : [];
     if (e && type === 'species' && !items.length) items = B.speciesTraits(e).map((t) => ({ name: t.name, text: [t.text, ...t.options.map((o) => `${o.name}. ${o.text}`)].join('\n') }));
-    blocks.push(section(label, e ? rows(name, name, items.length ? items : [{ name, text: e.text || '' }], null, type) : missingNote(name), type));
+    blocks.push(section(label, e ? rows(name, name, items.length ? items : [{ name, text: e.text || '' }], null, type) : missingNote(name), type, c.locked ? '' : `<button class="sm" data-act="originChange" data-kind="${type}">⇄ Change</button>`));
   }
   const feats = (c.feats || []).map((f) => {
     const e = resolve(c, state.lib, 'feat', f.name).entry || resolve(c, state.lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry;
     const hand = String(f.origin || '').startsWith('manual:');
-    return { name: f.name + (e || f.text ? '' : ' (not in database)'), level: f.levelIndex != null ? f.levelIndex + 1 : null, src: hand ? 'By hand' : f.origin ? cap1(f.origin) : f.from || 'Feat', remove: !c.locked ? f.name : '',
+    const cat = String(e?.fields?.Category || '').replace(/\s*Feat$/i, '');
+    return { name: f.name + (e || f.text ? '' : ' (not in database)'), level: f.levelIndex != null ? f.levelIndex + 1 : null, src: [cat, hand ? 'By hand' : f.origin ? cap1(f.origin) : f.from || ''].filter(Boolean).join(' · ') || 'Feat', remove: !c.locked ? f.name : '',
       text: e ? [e.text, ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join('\n') : f.text ? `${f.name}. ${f.text}` : '' };
   });
   blocks.push(section('Feats', rows('Feats', 'Feat', feats), 'feats', c.locked ? '' : '<button class="sm" data-act="ftAdd">+ Add</button>'));
@@ -4460,6 +4463,8 @@ async function onClick(ev) {
     case 'slot': { const lvl = el.dataset.level, i = +el.dataset.i, left = P.slotsLeft(CL(), D); const used = lvl === 'pact' ? left.pact.count - left.pact.left : D.slots[lvl - 1] - left.regular[lvl - 1]; const gone = el.getAttribute('aria-pressed') === 'true'; return apply(P.setSlotsUsed(CL(), LB(), lvl === 'pact' ? 'pact' : +lvl, Math.max(0, used + (gone ? -1 : 1)))); }
     case 'tpip': { const t = D.trackers.find((x) => x.key === el.dataset.key); const gone = el.getAttribute('aria-pressed') === 'true'; return apply(P.useTracker(CL(), LB(), t.key, gone ? -1 : 1)); }
     case 'tUse': {
+      // An item's charges spent on its spells (the Mac-Fuirmidh Cittern): Use picks the spell, and casting spends the charge with it.
+      if (+el.dataset.d > 0) { const sp = itemChargeSpells(el.dataset.key); if (sp) return itemSpellPick(sp); }
       const eco = el.dataset.eco, tk = (D.trackers || []).find((x) => x.key === el.dataset.key);
       if (tk && isSurge(tk.label)) {
         if (inBattle() && CL().play?.turn?.surge) return toast('Action Surge: 1/turn', 'warn', 3000);
@@ -4538,6 +4543,7 @@ async function onClick(ev) {
     }
     case 'profEdit': return profEditDialog();
     case 'ftAdd': return addFeatDialog();
+    case 'originChange': return changeOriginDialog(el.dataset.kind);
     case 'ftOpt': state.side = null; renderSide(); return changeFeatureOption(el.dataset.f, el.dataset.t, el.dataset.cls);
     case 'ftRemove': {
       const n = el.dataset.name;
@@ -4836,6 +4842,23 @@ function slotChooser(s, rows, hint, warn) {
     document.body.appendChild(m);
     m.querySelector('.sc-row:not([disabled])')?.focus();
   });
+}
+/** The spells an item's charges pay for: its spells that spend this tracker. Null when there are none (the charges are for something else). */
+function itemChargeSpells(key) {
+  const c = CL(), it = (c.inventory || []).find((x) => x.chargesKey === key) || (c.inventory || []).find((x) => (c.trackers || []).some((t) => t.key === key && t.item === x.id));
+  if (!it) return null;
+  const list = characterSpells(c, LB()).filter((s) => s.level > 0 && fold(s.from || '') === fold(it.name) && (s.charge?.key === key || s.itemRule?.key === key || s.itemLevels));
+  return list.length ? { item: it, list } : null;
+}
+/** Use on an item with spells: choose which spell, then the cast pop-up as from the Spells page. */
+async function itemSpellPick({ item, list }) {
+  const tr = D.trackers.find((t) => t.key === (item.chargesKey || '')) || null;
+  const row = (s) => { const g = spCharge(s), used = s.single?.used, low = g?.low;
+    return `<button type="button" class="isp-b" data-isp="${s.index}" ${used || low ? 'disabled' : ''}><b>${esc(s.name)}</b><small>${s.itemLevels ? `level ${s.itemLevels[0].level}–${s.itemLevels[s.itemLevels.length - 1].level}` : ordinal(s.fixedLevel || s.level)}${g ? ` · ${g.n} ${g.n === 1 ? 'charge' : 'charges'}` : ''}${s.single ? ` · ${used ? 'used, back at dawn' : 'once per dawn'}` : ''}${low && !used ? ' · not enough charges' : ''}</small></button>`; };
+  const v = await ask(item.name, `<p class="small muted">Its charges are spent by casting one of its spells${tr ? ` (${tr.left}/${tr.max} left)` : ''}. Which one?</p><div class="isp-list">${list.map(row).join('')}</div>`,
+    [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-isp]'); if (b && !b.disabled) finish(+b.dataset.isp); } });
+  if (v == null) return;
+  return castDialog(v);
 }
 async function castDialog(i) {
   if (D.cantCast && (await ask('Can’t cast in this armour', `<p>${esc(D.effects.find((x) => /^Untrained/.test(x)) || 'You’re untrained with the armour you wear: you can’t cast spells.')}</p>`, [{ label: 'Cancel', value: null }, { label: 'Cast anyway (DM says so)', value: 'go' }])) !== 'go') return;
@@ -5239,6 +5262,10 @@ async function openMenu(startAt = null) {
       it('levelDown', 'fa:arrow-trend-down', 'Level down', '', { dis: !(C && C.levels.length) }),
       it('clsChange', 'fa:shuffle', 'Change class', '', { dis: !(C?.levels?.length && state.lib) }),
       it('subChange', 'fa:shuffle', 'Change subclass', '', { dis: !Object.keys(C?.subclasses || {}).length }),
+      it('spChange', 'fa:shuffle', 'Change species', C?.species || '', { dis: !(C && state.lib) || C?.locked }),
+      it('bgChange', 'fa:shuffle', 'Change background', C?.background || '', { dis: !(C && state.lib) || C?.locked }),
+      it('featAdd', 'fa:plus', 'Add a feat', 'Origin, General, Fighting Style or Epic Boon', { dis: !(C && state.lib) || C?.locked }),
+      it('profEdit', 'fa:pen', 'Proficiencies and languages', 'Armour, weapons, tools, languages, senses', { dis: !C || C?.locked }),
       it('abilities', 'fa:dumbbell', 'Edit ability scores', C?.locked ? 'Locked' : '', { dis: !C }),
       it('lockStats', C?.locked ? 'fa:lock' : 'fa:unlock', C?.locked ? 'Stats locked: tap to unlock' : 'Lock stats', 'Abilities and skills, between levels', { dis: !C }),
       it('carry', 'fa:weight-hanging', `Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'}`, 'Show weight carried on Items'),
@@ -5459,6 +5486,10 @@ async function openMenu(startAt = null) {
   if (v === 'levelDown') return levelDownDialog();
   if (v === 'subChange') return changeSubclassDialog();
   if (v === 'clsChange') return changeClassDialog();
+  if (v === 'spChange') return changeOriginDialog('species');
+  if (v === 'bgChange') return changeOriginDialog('background');
+  if (v === 'featAdd') return addFeatDialog();
+  if (v === 'profEdit') return profEditDialog();
   if (v === 'abilities') { if (CL().locked) { toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
@@ -6127,8 +6158,10 @@ async function chooseFeatDialog(p, about, later) {
     const sug = rows.filter((x) => x.rank === -1);
     const groups = new Map();
     for (const x of rows) { if (x.rank === -1) continue; const g = x.e.fields?.Category || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(x); }
-    const order = [...groups.keys()].sort((a, b) => ((cats.indexOf(a) + 1 || 99) - (cats.indexOf(b) + 1 || 99)) || a.localeCompare(b));
-    const html = (sug.length ? `<h4 class="small muted">Suggested</h4>${sug.map(featRow).join('')}` : '') + order.map((g) => `<h4 class="small muted">${esc(g)} feats <span class="muted">${groups.get(g).length}</span></h4>${groups.get(g).map(featRow).join('')}`).join('');
+    // The choice's own categories first; then the 2024 order: Origin, General, Fighting Style, Epic Boon.
+    const STD = ['Origin Feat', 'General Feat', 'Fighting Style Feat', 'Epic Boon Feat'];
+    const order = [...groups.keys()].sort((a, b) => ((cats.indexOf(a) + 1 || 99) - (cats.indexOf(b) + 1 || 99)) || ((STD.indexOf(a) + 1 || 50) - (STD.indexOf(b) + 1 || 50)) || a.localeCompare(b));
+    const html = (sug.length ? `<h4 class="small muted">Suggested</h4>${sug.map(featRow).join('')}` : '') + order.map((g) => `<h4 class="small muted">${esc(g.replace(/\s*Feat$/i, ''))} feats <span class="muted">${groups.get(g).length}</span></h4>${groups.get(g).map(featRow).join('')}`).join('');
     return html || '<p class="muted">No matches.</p>';
   };
   const v = await ask(p.title, `${about}<input id="ftPickQ" type="search" placeholder="Search feats" aria-label="Search feats">
@@ -7908,6 +7941,43 @@ async function pickEntryDialog(title, intro, list, detail, pickLabel, later) {
   return v && v.startsWith('pick:') ? LB().byId(v.slice(5)) : (v || 'later');
 }
 
+/** Change species or background after creation: what the old one gave goes, then the new one and its choices
+    (its Origin feat, skills, tool, lineage…), as at creation. Cancelling at any point before the new one is picked changes nothing. */
+async function changeOriginDialog(kind) {
+  const c = CL(), old = c[kind], word = kind === 'species' ? 'species' : 'background';
+  if (c.locked) return toast('Stats are locked: unlock at the top of the ⋯ menu.', 'warn');
+  const o = (c.origins || {})[kind] || {};
+  const feats = (c.feats || []).filter((f) => f.origin === kind).map((f) => f.name);
+  const incs = (c.abilities?.bonuses || []).filter((b) => b.origin === kind).map((b) => `${b.ab} +${b.value}`);
+  const spells = (c.spells || []).filter((x) => x.origin === kind).map((x) => x.name);
+  const gives = [incs.length ? `ability increases (${incs.join(', ')})` : '', feats.length ? `${feats.join(', ')} (and the spells, uses and choices it gave)` : '',
+    (o.skills || []).length ? `skills: ${o.skills.join(', ')}` : '', (o.tools || []).length ? `tools: ${o.tools.join(', ')}` : '', (o.languages || []).length ? `languages: ${o.languages.join(', ')}` : '',
+    spells.length ? `spells: ${spells.join(', ')}` : '', (c.trackers || []).some((t) => t.origin === kind) ? 'its uses (trackers)' : ''].filter(Boolean);
+  const gear = kind === 'background' && ((c.inventory || []).some((x) => x.origin === 'background') || o.gp);
+  const v = await ask(old ? `Change ${word}: ${old}` : `Choose a ${word}`, `${old ? `<p>What ${esc(old)} gave goes:</p>${gives.length ? `<ul class="small">${gives.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
+    ${gives.length ? '' : `<p class="banner small">This character came from an import, so the sheet can’t tell what ${esc(old)} gave. Those stay: after the change, check <b>Proficiencies and languages</b> and your feats, and take off what no longer applies.</p>`}` : ''}
+    <p>${old ? `Then choose the new ${word}` : `Choose one`} and what it asks for${kind === 'background' ? ' (ability increases, its Origin feat, skills and a tool)' : ' (lineage, size, an Origin feat if it gives one…)'}.</p>
+    ${gear ? '<label class="row"><input type="checkbox" id="ocGear"> Also take away the starting equipment and gold it gave</label>' : ''}
+    <p class="small muted">Your DM’s call: the 2024 rules don’t cover changing these after creation. History keeps the sheet as it was before.</p>`,
+  [{ label: 'Cancel', value: null }, { label: 'Choose', value: 'go', kind: 'primary' }]);
+  if (v !== 'go') return;
+  const keepGear = !!gear && !$('#ocGear')?.checked;
+  if (keepGear) {
+    // Keep the gear: it stops being "from the background", so the change leaves it alone, and no new starting equipment is asked for.
+    const next = JSON.parse(JSON.stringify(CL()));
+    next.inventory = (next.inventory || []).map((x) => { if (x.origin !== 'background') return x; const y = { ...x }; delete y.origin; return y; });
+    if (next.origins?.background) delete next.origins.background.gp;
+    await apply({ character: next });
+  }
+  const before = CL()[kind];
+  const run = kind === 'species' ? chooseSpeciesDialog : chooseBackgroundDialog;
+  const r = await run({ title: `New ${word}` }, '', [{ label: 'Cancel', value: 'later' }]);
+  if (r !== 'done') { toast(`${cap1(word)} not changed`); return; }
+  // The new one's choices, straight away; "Later" leaves them with your other choices.
+  if (keepGear) { const n = JSON.parse(JSON.stringify(CL())); n.pending = (n.pending || []).filter((p) => !(p.origin === 'background' && p.kind === 'equipment')); await apply({ character: n }); }
+  toast(`${cap1(word)}: ${before} → ${CL()[kind]}`, '', 4000);
+  for (const p of (CL().pending || []).filter((x) => x.origin === kind)) { const res = await resolvePending(p.id); if (res === 'stop') break; }
+}
 async function chooseBackgroundDialog(p, about, later) {
   const lib = LB();
   let e = await pickEntryDialog(p.title, `<p class="small muted">Your background gives ability score increases, an Origin feat, two skills and a tool.</p><p><button type="button" data-custom>✎ Make a custom background</button> <span class="small muted">with your DM's agreement</span></p>`,

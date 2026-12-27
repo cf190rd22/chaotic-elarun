@@ -3566,3 +3566,9 @@ body.colbtn-stats .col-rs.l, body.colbtn-trackers .col-rs.r { display: none !imp
 #vitals > .vt-edit svg, #vitals > .vt-edit .ic{width:14px;height:14px}
 body.vt-wrap #vitals > .vt-edit{width:30px;min-width:30px;padding:0;border-radius:6px}
 @media (max-width:560px){.ly-tabs button{flex-direction:column;gap:3px;padding:6px 4px;font-size:13px;white-space:nowrap;min-height:48px}}
+
+/* v168: an item's Use picks which of its spells (the charge goes with the cast) */
+.isp-list{display:flex;flex-direction:column;gap:6px}
+.isp-b{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:48px;padding:8px 12px;text-align:left}
+.isp-b small{color:var(--muted);font-weight:400}
+.isp-b[disabled]{opacity:.5}

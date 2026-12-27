@@ -3642,6 +3642,7 @@ body.ch-locked .mn-lock{display:inline-flex}
 .ul-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: .8em; background: var(--line, #333); }
 .ul-t { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .ul-go { flex: none; font-size: .85em; opacity: .8; white-space: nowrap; }
+.isp-row { min-height: 44px; align-items: center; }
 
 </style>
 <script>
@@ -4965,14 +4966,81 @@ ${it.text || ""}`)])];
       return g !== f && new RegExp(`\\b${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(g);
     });
   }
-  function itemSpellRule(c, lib, s) {
-    if (!s?.from || !(c.inventory || []).length) return null;
-    const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
-    if (!it) return null;
+  function itemTexts(c, lib, it) {
     let e = itemVariant(lib, it.name, it.entry) || it.entry && lib?.find?.("item", it.entry) || resolve(c, lib, "item", it.ref?.name || it.name).entry;
     if (e && !String(e.text || e.desc || "").trim() && lib?.all) e = lib.all("item").find((x) => fold(x.name) === fold(e.name) && String(x.text || x.desc || "").trim()) || e;
     const own = [it.desc, it.notes].filter((x) => typeof x === "string" && x).join("\n");
     const dbText = itemOwnText([e?.text, e?.desc, e?.fields?.Spells ? `Spells: ${e.fields.Spells}` : ""].filter((x) => typeof x === "string" && x).join("\n"), it.name, e?.name);
+    return { own, dbText, entry: e };
+  }
+  function itemSpellNames(text, lib) {
+    if (!lib?.all || !text) return [];
+    const memo = lib.memo || /* @__PURE__ */ new Map(), k = "spellNameMap";
+    if (!memo.has(k)) memo.set(k, new Map(lib.all("spell").map((e) => [fold(e.name).replace(/[’']/g, "'").trim(), e.name])));
+    const names = memo.get(k);
+    const t = String(text).replace(/[’]/g, "'");
+    const out = [], add = (raw) => {
+      const x = fold(String(raw || "").replace(/^(?:the|a|an|either|or|and)\s+/i, "").replace(/\s+spells?$/i, "").replace(/\s*\([^)]*\)\s*/g, " ").replace(/[*_]/g, "")).replace(/[’']/g, "'").trim();
+      const n2 = names.get(x);
+      if (n2 && !out.includes(n2)) out.push(n2);
+      return !!n2;
+    };
+    const addList = (txt) => {
+      for (const part of String(txt).split(/,\s*/)) {
+        const p = part.replace(/^(?:and|or)\s+/i, "");
+        if (!add(p)) for (const q of p.split(/\s+(?:and|or)\s+/)) add(q);
+      }
+    };
+    for (const m of t.matchAll(/(?:following|these) spells?(?: from it)?\s*(?:\([^)]*\))?\s*:\s*([^.\n]+)/gi)) addList(m[1]);
+    for (const m of t.matchAll(/^\s*Spells\s*(?:\([^)]*\))?\s*:\s*(.+)$/gim)) addList(m[1]);
+    if (/\bcast|\bspells?\b/i.test(t)) {
+      for (const line of t.split("\n")) if (line.includes("	")) for (const cell of line.split("	")) add(cell);
+    }
+    for (const m of t.matchAll(/version of ((?:[A-Z][\w'-]*\s*){1,5})/g)) {
+      const w = m[1].trim().split(/\s+/);
+      for (let n2 = w.length; n2 > 0; n2--) {
+        const b = out.length;
+        add(w.slice(0, n2).join(" "));
+        if (out.length > b) break;
+      }
+    }
+    for (const line of t.split("\n")) {
+      const m = /^\s*(?:[-•*]\s*)?([A-Z][^()\t\n:]{1,60}?)\s*\((?:\d+(?:st|nd|rd|th)|cantrip|level\s*\d)[^)]*\)/i.exec(line);
+      if (m) add(m[1]);
+    }
+    for (const m of t.matchAll(/\bcast (?:the )?((?:[A-Z][\w'\/-]*(?:\s+(?:of|from|and|or|the|with|to|into|without|in|on|at|for|by|a)\b)?\s*){1,7})/g)) {
+      for (const side of m[1].trim().split(/\s+or\s+/)) {
+        const words2 = side.trim().split(/\s+/);
+        for (let n2 = words2.length; n2 > 0; n2--) if (add(words2.slice(0, n2).join(" "))) break;
+      }
+    }
+    return out;
+  }
+  function itemSpellsFor(c, lib, it) {
+    const { own, dbText } = itemTexts(c, lib, it);
+    const names = [.../* @__PURE__ */ new Set([...itemSpellNames(own, lib), ...itemSpellNames(dbText, lib)])];
+    const have = new Set((c.spells || []).filter((s) => fold(s.from || "") === fold(it.name)).map((s) => fold(s.name)));
+    return { names, missing: names.filter((n2) => !have.has(fold(n2))) };
+  }
+  function addItemSpells(c, lib, it, only = null) {
+    const { missing } = itemSpellsFor(c, lib, it);
+    const pick = only ? missing.filter((n2) => only.includes(n2)) : missing;
+    if (!pick.length) return c;
+    const next = { ...c, spells: [...c.spells || []] };
+    for (const name of pick) {
+      const s = { name, from: it.name, prepared: true, always: false };
+      const r = itemSpellRule(next.inventory ? next : c, lib, s);
+      const lvl = spellLevel(resolve(c, lib, "spell", name).entry || {});
+      if (r?.once && lvl > 0) s.single = { reset: "long", used: false };
+      next.spells.push(s);
+    }
+    return next;
+  }
+  function itemSpellRule(c, lib, s) {
+    if (!s?.from || !(c.inventory || []).length) return null;
+    const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
+    if (!it) return null;
+    const { own, dbText } = itemTexts(c, lib, it);
     const longer = longerSpellNames(lib, s.name);
     const a = itemSpellText(own, s.name, "", longer), b = itemSpellText(dbText, s.name, s.notes, longer);
     const pick = (k) => a[k] != null && a[k] !== false ? a[k] : b[k];
@@ -12426,7 +12494,8 @@ ${cleanName(f.name)}: ${p.text}`;
       let j = k + 1;
       while (j < lines.length && !lines[j].trim()) j++;
       const n2 = (lines[j] || "").trim();
-      return n2.length > 30 && !isPipe(n2) && /[.!?)”"]$/.test(n2);
+      const listy = (x) => /^[A-Z][^.:]*\((?:\d+(?:st|nd|rd|th)|cantrip|level \d+)[^)]*\)(?:\s*\([^)]*\))?$/i.test(x);
+      return n2.length > 30 && !isPipe(n2) && /[.!?)”"]$/.test(n2) && !(listy(t) && listy(n2));
     };
     const chosen = ctx?.chosen ? new Set([...ctx.chosen].map((x) => String(x).toLowerCase())) : null;
     let html = "", i = 0, pastIntro = false;
@@ -13707,10 +13776,11 @@ ${cleanName(f.name)}: ${p.text}`;
     const { character, events = [] } = result;
     const before = character && character !== state.char ? usesSnapshot(state.char, D) : null;
     const newGrip = character && state.char && character.id === state.char.id && (character.inventory || []).length === (state.char.inventory || []).length + 1 ? (character.inventory || []).find((it) => !(state.char.inventory || []).some((x) => x.id === it.id) && it.grip !== "one" && it.grip !== "two") : null;
+    const newItems = character && state.char && character.id === state.char.id && !state.undoing && Date.now() - lastUserAt < 15e3 ? (character.inventory || []).filter((it) => !(state.char.inventory || []).some((x) => x.id === it.id)).map((it) => it.id) : [];
     if (character && character !== state.char) {
       if (snapshot) await Store.snapshot(state.char, snapshot);
       if (state.char && character.id === state.char.id && !state.undoing) {
-        undoMeta.set(state.char, { at: Date.now(), label: snapshot ? String(snapshot).replace(/^Before /, "") : changeSummary2(state.char, character) });
+        undoMeta.set(state.char, { at: Date.now(), label: snapshot ? String(snapshot).replace(/^Before /, "").replace(/^./, (m) => m.toUpperCase()) : changeSummary2(state.char, character) });
         state.undo = [...(state.undo || []).filter((u) => u.id === character.id).slice(-49), state.char];
         if (Date.now() - lastUserAt < 5e3) showUndo();
       }
@@ -13744,6 +13814,56 @@ ${cleanName(f.name)}: ${p.text}`;
     if (lg && (before || events.length)) lg.innerHTML = rollLogHtml();
     await handleEvents(events);
     if (newGrip) await askGrip(newGrip.id);
+    if (newItems.length) await autoItemSpells(newItems);
+  }
+  async function autoItemSpells(ids) {
+    const c = state.char, lib = LB();
+    let next = c;
+    const got = [];
+    for (const id of ids) {
+      const it = (c.inventory || []).find((x) => x.id === id);
+      if (!it) continue;
+      let r;
+      try {
+        r = itemSpellsFor(next, lib, it);
+      } catch {
+        continue;
+      }
+      if (!r.missing.length) continue;
+      next = addItemSpells(next, lib, it);
+      got.push(`${it.name}: ${r.missing.length}`);
+    }
+    if (!got.length) return;
+    const n2 = (next.spells || []).length - (c.spells || []).length;
+    await apply({ character: next }, { snapshot: `Before adding spells from ${ids.map((id) => (c.inventory || []).find((x) => x.id === id)?.name).filter(Boolean).join(", ")}` });
+    toast(`${n2} spell${n2 > 1 ? "s" : ""} added to Spells from ${got.map((x) => x.replace(/: \d+$/, "")).join(", ")}. Menu \u2192 Undo takes them away.`, "ok done");
+  }
+  async function offerItemSpells(ids, { asked = false } = {}) {
+    const c = state.char, lib = LB();
+    const found = ids.map((id) => (c.inventory || []).find((x) => x.id === id)).filter(Boolean).map((it) => ({ it, ...itemSpellsFor(c, lib, it) })).filter((x) => x.missing.length);
+    if (!found.length) {
+      if (asked) toast("Its spells are already in Spells");
+      return;
+    }
+    const html = `<p class="small muted">Tick the spells to add to Spells. Each is cast from its item: at the level its text gives, once per dawn or with its charges where the text says so.${found.some((x) => {
+      try {
+        return resolveItem(lib, equipmentTables(lib), x.it).needsAttunement;
+      } catch {
+        return false;
+      }
+    }) ? " It needs attunement to use." : ""}</p>` + found.map((x, k) => `${found.length > 1 ? `<h4>${esc(x.it.name)}</h4>` : ""}<div class="choice cols">${x.missing.map((n3) => `<label class="row isp-row"><input type="checkbox" data-isp="${k}" value="${esc(n3)}" checked> ${esc(n3)}</label>`).join("")}</div>`).join("");
+    const go = await ask(found.length === 1 ? `Spells from ${found[0].it.name}` : "Spells from your new items", html, [{ label: "Not now", value: null }, { label: "Add to Spells", value: "add", kind: "primary" }]);
+    if (go !== "add") return;
+    let next = state.char, n2 = 0;
+    found.forEach((x, k) => {
+      const pick = [...document.querySelectorAll(`#dlgBody [data-isp="${k}"]:checked`)].map((i) => i.value);
+      if (!pick.length) return;
+      next = addItemSpells(next, lib, x.it, pick);
+      n2 += pick.length;
+    });
+    if (!n2) return;
+    await apply({ character: next }, { snapshot: `Before adding spells from ${found.map((x) => x.it.name).join(", ")}` });
+    toast(`${n2} spell${n2 > 1 ? "s" : ""} added to Spells`);
   }
   async function dtAbbrEdit() {
     const own = lsGet("dtAbbr", {});
@@ -19948,6 +20068,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         }
         return;
       }
+      case "itSpells":
+        return offerItemSpells([el.dataset.id], { asked: true });
       case "itAttune": {
         const it = CL().inventory.find((x) => x.id === el.dataset.id);
         return apply(updateItem(CL(), LB(), it.id, { attuned: !it.attuned, ...!it.attuned ? { equipped: true } : {} }));
@@ -23160,6 +23282,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <div class="row wrap">
         ${wear(r) ? `<button data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}">${it.equipped ? "Unequip" : "Equip"}</button>` : ""}
         ${r.needsAttunement ? `<button data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}">${it.attuned ? "End attunement" : "Attune"}</button>` : ""}
+        ${(() => {
+        try {
+          const m = itemSpellsFor(CL(), lib, it).missing.length;
+          return m ? `<button data-act="itSpells" data-id="${esc(it.id)}">Add its spells (${m})</button>` : "";
+        } catch {
+          return "";
+        }
+      })()}
         ${potion ? `<button class="ok" data-act="itDrink" data-id="${esc(it.id)}">Drink (${esc(potion)})</button>` : r.magic?.consumable ? `<button data-act="itQty" data-id="${esc(it.id)}" data-d="-1">Use one</button>` : ""}
         <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">\u2212</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
         ${pinBtn(`it:${it.id}`, "")}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itEdit" data-fx="1" data-id="${esc(it.id)}" title="Add changes it gives: Speed, AC, saves, skills...">\xB1 Adjust</button><button data-act="itMode" data-id="${esc(it.id)}" title="A mode you switch on when you use it (Boots of Speed: Speed doubled), with a tracker if it has uses">\u26A1 Mode</button><button data-act="itParty" data-id="${esc(it.id)}">\u2192 Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
@@ -27088,7 +27218,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 181;
+  var BUILD = 182;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

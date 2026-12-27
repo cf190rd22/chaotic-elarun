@@ -3610,6 +3610,8 @@ body.ch-locked .mn-lock{display:inline-flex}
 .ct-l > span { word-break: normal; overflow-wrap: normal; min-width: 0; }
 .ct-n { display: block; font-size: 11.5px; line-height: 1.3; }
 .ct-side { flex-basis: 100%; width: 100%; }
+.ct-l.ct-off { opacity: .5; }
+.ct-dupn { color: var(--amber); }
 
 </style>
 <script>
@@ -9501,6 +9503,11 @@ ${cleanName(f.name)}: ${p.text}`;
       next.origins = next.origins || {};
       const o = next.origins[p.origin] = next.origins[p.origin] || {};
       o[key2] = [...o[key2] || [], ...values];
+      if (p.feature) {
+        o.by = { ...o.by || {} };
+        const f = o.by[p.feature] = { ...o.by[p.feature] || {} };
+        f[key2] = [...f[key2] || [], ...values];
+      }
     }
   }
   function requestSubclass(c, lib, cls) {
@@ -10277,14 +10284,18 @@ ${cleanName(f.name)}: ${p.text}`;
     const feats = lv.choices?.feats || [];
     return `${lv.cls} ${k}${feats.length ? ` (${feats.join(", ")})` : ""}`;
   }
+  function featureLabel(c, origin, feature) {
+    if (!feature || /^(Tool|Skill) Proficiencies$/.test(feature)) return originLabel(c, origin);
+    return feature;
+  }
   function proficiencySources(c) {
     const skills = {}, tools = {};
-    const addS = (s, label, exp = false) => {
-      (skills[s] = skills[s] || []).push({ label, exp });
+    const addS = (s, label, exp = false, more = {}) => {
+      (skills[s] = skills[s] || []).push({ label, exp, ...more });
     };
-    const addT = (t, label) => {
+    const addT = (t, label, more = {}) => {
       const k = (c.proficiencies?.tools || []).find((x) => fold(x) === fold(t)) || t;
-      (tools[k] = tools[k] || []).push(label);
+      (tools[k] = tools[k] || []).push({ label, ...more });
     };
     (c.levels || []).forEach((lv, i) => {
       const ch = lv.choices || {}, label = levelLabel(c, i);
@@ -10294,10 +10305,18 @@ ${cleanName(f.name)}: ${p.text}`;
       for (const t of ch.grants?.tools || []) addT(t, label);
     });
     for (const [key2, o] of Object.entries(c.origins || {})) {
-      const label = originLabel(c, key2);
-      for (const s of o.skills || []) addS(s, label);
-      for (const s of o.expertise || []) addS(s, label, true);
-      for (const t of o.tools || []) addT(t, label);
+      const label = originLabel(c, key2), by = o.by || {};
+      const covered = (k) => new Set(Object.values(by).flatMap((f) => f[k] || []).map(fold));
+      for (const [feature, f] of Object.entries(by)) {
+        const more = { origin: key2, feature }, l = featureLabel(c, key2, feature);
+        for (const s of f.skills || []) addS(s, l, false, more);
+        for (const s of f.expertise || []) addS(s, l, true, more);
+        for (const t of f.tools || []) addT(t, l, more);
+      }
+      const cs = covered("skills"), ce = covered("expertise"), ct = covered("tools");
+      for (const s of o.skills || []) if (!cs.has(fold(s))) addS(s, label, false, { origin: key2, loose: true });
+      for (const s of o.expertise || []) if (!ce.has(fold(s))) addS(s, label, true, { origin: key2, loose: true });
+      for (const t of o.tools || []) if (!ct.has(fold(t))) addT(t, label, { origin: key2, loose: true });
     }
     for (const [s, v] of Object.entries(c.proficiencies?.skills || {})) if (v && !skills[s]) skills[s] = [];
     for (const t of c.proficiencies?.tools || []) if (!tools[t]) tools[t] = [];
@@ -10334,7 +10353,7 @@ ${cleanName(f.name)}: ${p.text}`;
   function otherSource(c, kind, name) {
     const src = proficiencySources(c)[kind];
     const key2 = Object.keys(src).find((k) => fold(k) === fold(name));
-    return (src[key2] || []).some((x) => (typeof x === "string" ? x : x.label) !== levelLabel(c, 0) && !(typeof x === "object" && x.exp));
+    return (src[key2] || []).some((x) => x.label !== levelLabel(c, 0) && !x.exp);
   }
   function changeCoreTraits(c, { skills = null, tools = null, oldSkills = [], oldTools = [] }) {
     const next = clone9(c), lv = next.levels[0];
@@ -10385,6 +10404,81 @@ ${cleanName(f.name)}: ${p.text}`;
     const p = { id: "ex-" + Date.now().toString(36), levelIndex: i, cls: lv.cls, classLevel: k, kind: "expertise", title: "Expertise", feature: "Expertise", text: "", count: had.length };
     next.pending = [...next.pending || [], p];
     return { character: next, pending: p, had };
+  }
+  var SK = new Set(Object.keys(SKILLS));
+  var lowerFirst = (x) => String(x || "");
+  function backgroundPicks(c, lib, featChoicesAs2) {
+    if (!c.background) return null;
+    const e = resolve(c, lib, "background", c.background).entry;
+    if (!e) return null;
+    const f = e.fields || {}, o = (c.origins || {}).background || {}, by = o.by || {};
+    const allowed2 = ["STR", "DEX", "CON", "INT", "WIS", "CHA"].filter((ab3) => new RegExp("\\b" + { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" }[ab3] + "\\b", "i").test(f["Ability Scores"] || ""));
+    const current = (c.abilities?.bonuses || []).filter((b) => b.origin === "background").map((b) => ({ ab: b.ab, value: +b.value }));
+    const picks = [];
+    const got = (feature, kind) => by[feature]?.[kind] || [];
+    const tp = String(f["Tool Proficiencies"] || "").trim();
+    const tch = /choose (one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+)/i.exec(tp) || /\b(one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+?) of your choice/i.exec(tp);
+    if (tch) picks.push({ feature: "Tool Proficiencies", label: "Tool", kind: "tools", count: num4(tch[1]) || 1, what: tch[2], current: got("Tool Proficiencies", "tools"), text: tp });
+    const feat = (c.feats || []).find((x) => x.origin === "background");
+    const fe = feat && (lib.find("feat", feat.name.replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", feat.name));
+    if (fe && featChoicesAs2) {
+      const ch = featChoicesAs2(fe, feat.name);
+      for (const x of ch.filter((y) => y.kind === "tools" || y.kind === "skills")) {
+        picks.push({ feature: x.feature, label: x.feature, kind: x.kind, count: x.count || 1, what: x.what, tools: !!x.tools, from: x.from, current: [...got(x.feature, "skills"), ...got(x.feature, "tools")], text: lowerFirst(x.title) });
+      }
+      const sp = ch.filter((y) => y.kind === "spellpick");
+      if (sp.length) picks.push({ feature: sp[0].feature, label: sp[0].feature, kind: "spells", count: sp.reduce((t, y) => t + (y.count || 1), 0), current: (c.spells || []).filter((s) => s.origin === "background" && s.from === sp[0].feature).map((s) => s.name), text: sp.map((y) => y.title).join("; ") });
+    }
+    return { name: e.name, abilities: allowed2.length ? { allowed: allowed2, current } : null, picks };
+  }
+  function setBackgroundIncreases(c, increases) {
+    const next = clone9(c);
+    next.abilities.bonuses = [...(next.abilities.bonuses || []).filter((b) => b.origin !== "background"), ...increases.filter((x) => +x.value).map((x) => ({ ab: x.ab, value: +x.value, source: c.background, origin: "background" }))];
+    return next;
+  }
+  function changeOriginPick(c, origin, feature, { picks, old }) {
+    const next = clone9(c);
+    next.origins = next.origins || {};
+    const o = next.origins[origin] = { ...next.origins[origin] || {} };
+    const src = proficiencySources(c), mine = featureLabel(c, origin, feature);
+    const elsewhere = (kind, n2) => {
+      const k = Object.keys(src[kind]).find((x) => fold(x) === fold(n2));
+      return (src[kind][k] || []).some((x) => !x.exp && x.label !== mine && !(x.loose && x.origin === origin));
+    };
+    const isSkill = (n2) => SK.has(n2);
+    const gone = old.filter((n2) => !picks.some((p) => fold(p) === fold(n2)));
+    next.proficiencies = { ...next.proficiencies || {} };
+    const sk = next.proficiencies.skills = { ...next.proficiencies.skills || {} };
+    let tools = [...next.proficiencies.tools || []];
+    for (const n2 of gone) {
+      if (isSkill(n2)) {
+        if (!elsewhere("skills", n2) && sk[n2] === 1) delete sk[n2];
+      } else if (!elsewhere("tools", n2)) tools = tools.filter((t) => fold(t) !== fold(n2));
+    }
+    for (const n2 of picks) {
+      if (isSkill(n2)) {
+        if (!sk[n2]) sk[n2] = 1;
+      } else if (!tools.some((t) => fold(t) === fold(n2))) tools.push(n2);
+    }
+    next.proficiencies.tools = tools;
+    const drop = (list) => (list || []).filter((x) => !old.some((n2) => fold(n2) === fold(x)) && !picks.some((n2) => fold(n2) === fold(x)));
+    o.skills = [...drop(o.skills), ...picks.filter(isSkill)];
+    o.tools = [...drop(o.tools), ...picks.filter((n2) => !isSkill(n2))];
+    o.by = { ...o.by || {}, [feature]: { ...(o.by || {})[feature] || {}, skills: picks.filter(isSkill), tools: picks.filter((n2) => !isSkill(n2)) } };
+    return next;
+  }
+  function reopenOriginSpells(c, origin, feature, spellChoices) {
+    const next = clone9(c);
+    next.spells = (next.spells || []).filter((s) => !(s.origin === origin && s.from === feature));
+    const o = next.origins?.[origin];
+    if (o?.by?.[feature]) {
+      const was = o.by[feature].spells || [];
+      o.spells = (o.spells || []).filter((x) => !was.includes(x));
+      o.by = { ...o.by, [feature]: { ...o.by[feature], spells: [] } };
+    }
+    const pending = spellChoices.filter((x) => x.kind === "spellpick" || x.kind === "castability").map((x, i) => ({ id: "rp-" + Date.now().toString(36) + i, levelIndex: null, origin, ...x }));
+    next.pending = [...next.pending || [], ...pending];
+    return { character: next, pending };
   }
 
   // lib/matching.js
@@ -18571,6 +18665,60 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const chips = ct ? [...ct.skills ? ct.skills.picked.length ? ct.skills.picked : ct.skills.prefill : [], ...ct.tools ? ct.tools.picked.length ? ct.tools.picked : ct.tools.prefill : []] : [];
     return { name: `Core ${ce.name} Traits`, level: 1, text, chips, extraHtml: ct && (ct.skills || ct.tools) ? `<div class="ct-picks">${line("skills", "Skills", ct.skills)}${line("tools", toolLabel, ct.tools)}</div>` : "" };
   }
+  async function pickBoxesDialog({ title, intro, banner = "", count, groups, old, loose = /* @__PURE__ */ new Set(), others, allowOther = false, foot = "", expOf = () => false }) {
+    const isOn = (n2) => old.some((o) => fold(o) === fold(n2));
+    const box = (n2) => {
+      const o = others(n2);
+      const note = o.length ? `from ${o.join(", ")}` : loose.has(fold(n2)) && !isOn(n2) ? "proficient, source not recorded" : "";
+      const dup = o.length && isOn(n2);
+      const bits = [dup ? `already from ${o.join(", ")}: untick and choose another` : note, expOf(n2) ? "Expertise" : ""].filter(Boolean).join(" \xB7 ");
+      return `<label class="row ct-l${o.length && !dup ? " ct-off" : ""}${dup ? " ct-dup" : ""}"><input type="checkbox" data-ct="${esc(n2)}" ${dup ? 'data-dup="1"' : ""} ${isOn(n2) ? "checked" : ""} ${o.length && !isOn(n2) ? "disabled" : ""}><span>${esc(n2)}${bits ? `<small class="${dup ? "ct-dupn" : "muted"} ct-n">${esc(bits)}</small>` : ""}</span></label>`;
+    };
+    const v = await ask(
+      title,
+      `<p>${intro} <span id="ctCount" class="muted"></span></p>${banner}
+    ${groups.map(([gn, list]) => `${gn ? `<h4 class="small muted">${esc(gn)}</h4>` : ""}<div class="choice cols">${list.map(box).join("")}</div>`).join("")}
+    ${allowOther ? '<label class="small">Something else <input id="ctOther" placeholder="Type a name" autocomplete="off"></label>' : ""}
+    <p class="small muted">Unticking one you had takes its proficiency away (unless something else gives it)${foot}. A copy from before goes into History.</p>`,
+      [{ label: "Cancel", value: null }, { label: "Save", value: "ok", kind: "primary" }],
+      {
+        onOpen: (body) => {
+          const upd = () => {
+            const n2 = body.querySelectorAll("[data-ct]:checked").length + (body.querySelector("#ctOther")?.value.trim() ? 1 : 0);
+            body.querySelector("#ctCount").textContent = `${n2} of ${count} picked`;
+            body.querySelectorAll("[data-ct]").forEach((i) => {
+              if (others(i.dataset.ct).length) {
+                i.disabled = !i.checked;
+                i.closest("label").classList.toggle("ct-off", !i.checked);
+                return;
+              }
+              i.disabled = !i.checked && n2 >= count;
+            });
+          };
+          body.addEventListener("change", upd);
+          body.addEventListener("input", upd);
+          upd();
+        },
+        check: () => {
+          const dups = [...document.querySelectorAll("#dlgBody [data-dup]:checked")].map((i) => i.dataset.ct);
+          if (dups.length) return `${dups.join(", ")} already comes from ${others(dups[0]).join(", ")}: untick it and choose another.`;
+          const n2 = document.querySelectorAll("#dlgBody [data-ct]:checked").length + ($("#ctOther")?.value.trim() ? 1 : 0);
+          return n2 === count ? "" : `Pick ${count} (${n2} picked).`;
+        }
+      }
+    );
+    if (v !== "ok") return null;
+    const picks = [...document.querySelectorAll("#dlgBody [data-ct]:checked")].map((i) => i.dataset.ct);
+    const other = $("#ctOther")?.value.trim();
+    if (other) picks.push(other);
+    return picks;
+  }
+  var pickToolGroups = (what, have) => {
+    const groups = toolGroups(what);
+    const listed = new Set(groups.flatMap(([, l]) => l).map(fold));
+    const mine = have.filter((t) => !listed.has(fold(t)));
+    return mine.length ? [["Yours already", mine], ...groups] : groups;
+  };
   async function coreTraitsDialog(kind) {
     const c = CL(), ct = coreTraits(c, LB());
     const x = ct?.[kind];
@@ -18579,63 +18727,30 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const old = x.picked.length ? x.picked : x.prefill;
     const others = (n2) => {
       const k = Object.keys(src).find((y) => fold(y) === fold(n2));
-      return (src[k] || []).map((y) => typeof y === "string" ? { label: y } : y).filter((y) => y.label !== core && !y.exp).map((y) => y.label);
+      return (src[k] || []).filter((y) => y.label !== core && !y.exp).map((y) => y.label);
     };
-    const isOn = (n2) => old.some((o) => fold(o) === fold(n2));
-    const loose = new Set(x.loose.map(fold));
-    const box = (n2) => {
-      const o = others(n2);
-      const note = o.length ? `from ${o.join(", ")}` : loose.has(fold(n2)) && !isOn(n2) ? "proficient, source not recorded" : "";
-      const bits = [note, kind === "skills" && c.proficiencies?.skills?.[n2] === 2 ? "Expertise" : ""].filter(Boolean).join(" \xB7 ");
-      return `<label class="row ct-l"><input type="checkbox" data-ct="${esc(n2)}" ${isOn(n2) ? "checked" : ""} ${o.length && !isOn(n2) ? "disabled" : ""}><span>${esc(n2)}${bits ? `<small class="muted ct-n">${esc(bits)}</small>` : ""}</span></label>`;
-    };
-    let groups;
-    if (kind === "skills") groups = [["", x.from]];
-    else {
-      groups = toolGroups(x.what);
-      const listed = new Set(groups.flatMap(([, l]) => l).map(fold));
-      const mine = Object.keys(src).filter((t) => !listed.has(fold(t)));
-      if (mine.length) groups = [["Yours already", mine], ...groups];
-    }
+    const groups = kind === "skills" ? [["", x.from]] : pickToolGroups(x.what, Object.keys(src));
     const label = kind === "skills" ? "skills" : /instrument/i.test(x.what || "") ? "Musical Instruments" : x.what || "tools";
-    const v = await ask(
-      `${core}: ${kind === "skills" ? "Skills" : label}`,
-      `<p>Pick ${x.count} ${esc(label)} <span class="muted">(${esc(x.text)})</span>. <span id="ctCount" class="muted"></span></p>
-    ${!x.picked.length && x.loose.length ? '<p class="banner small">Imported character: the sheet doesn\u2019t know which of these came from your class. Tick the ones that did; anything you don\u2019t tick stays as it is.</p>' : ""}
-    ${groups.map(([gn, list]) => `${gn ? `<h4 class="small muted">${esc(gn)}</h4>` : ""}<div class="choice cols">${list.map(box).join("")}</div>`).join("")}
-    ${kind === "tools" ? '<label class="small">Something else <input id="ctOther" placeholder="Type a name" autocomplete="off"></label>' : ""}
-    <p class="small muted">Unticking one you had takes its proficiency away (unless something else gives it)${kind === "skills" ? "; Expertise in it is then chosen again" : ""}. A copy from before goes into History.</p>`,
-      [{ label: "Cancel", value: null }, { label: "Save", value: "ok", kind: "primary" }],
-      {
-        onOpen: (body) => {
-          const upd = () => {
-            const n2 = body.querySelectorAll("[data-ct]:checked").length + (body.querySelector("#ctOther")?.value.trim() ? 1 : 0);
-            body.querySelector("#ctCount").textContent = `${n2} of ${x.count} picked`;
-            body.querySelectorAll("[data-ct]").forEach((i) => {
-              if (others(i.dataset.ct).length && !isOn(i.dataset.ct)) return;
-              i.disabled = !i.checked && n2 >= x.count;
-            });
-          };
-          body.addEventListener("change", upd);
-          body.addEventListener("input", upd);
-          upd();
-        },
-        check: () => {
-          const n2 = document.querySelectorAll("#dlgBody [data-ct]:checked").length + ($("#ctOther")?.value.trim() ? 1 : 0);
-          return n2 === x.count ? "" : `Pick ${x.count} (${n2} picked).`;
-        }
-      }
-    );
-    if (v !== "ok") return;
-    const picks = [...document.querySelectorAll("#dlgBody [data-ct]:checked")].map((i) => i.dataset.ct);
-    const other = $("#ctOther")?.value.trim();
-    if (other) picks.push(other);
+    const picks = await pickBoxesDialog({
+      title: `${core}: ${kind === "skills" ? "Skills" : label}`,
+      intro: `Pick ${x.count} ${esc(label)} <span class="muted">(${esc(x.text)})</span>.`,
+      count: x.count,
+      groups,
+      old,
+      loose: new Set(x.loose.map(fold)),
+      others,
+      allowOther: kind === "tools",
+      banner: !x.picked.length && x.loose.length ? '<p class="banner small">Imported character: the sheet doesn\u2019t know which of these came from your class. Tick the ones that did; anything you don\u2019t tick stays as it is.</p>' : "",
+      foot: kind === "skills" ? "; Expertise in it is then chosen again" : "",
+      expOf: (n2) => kind === "skills" && c.proficiencies?.skills?.[n2] === 2
+    });
+    if (!picks) return;
     const res = changeCoreTraits(c, kind === "skills" ? { skills: picks, oldSkills: old } : { tools: picks, oldTools: old });
     await apply({ character: res.character }, { snapshot: `Before changing ${core}` });
     for (const p of res.pending) if (await resolvePending(p.id) === "stop") break;
     const lostN = res.lostExpertise.length - res.pending.length;
     if (lostN > 0) {
-      const can = Object.entries(CL().proficiencies?.skills || {}).filter(([, v3]) => v3 === 1).map(([k]) => k).sort();
+      const can = Object.entries(CL().proficiencies?.skills || {}).filter(([, v]) => v === 1).map(([k]) => k).sort();
       const v2 = await ask(
         "Expertise: choose again",
         `<p>${esc(res.lostExpertise.join(", "))} had Expertise and is no longer one of your skills. Pick ${lostN} skill${lostN > 1 ? "s" : ""} you\u2019re proficient in to have Expertise instead.</p><div class="choice cols">${can.map((n2) => `<label class="row"><input type="checkbox" data-ex="${esc(n2)}"> ${esc(n2)}</label>`).join("")}</div>`,
@@ -18649,6 +18764,99 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       } else toast(`Expertise in ${res.lostExpertise.join(", ")} went: pick another from the Skills circles when you\u2019re ready.`, "warn", 6e3);
     }
     toast(`${core}: ${picks.join(", ")}${res.lostExpertise.length ? `. Expertise in ${res.lostExpertise.join(", ")} went with it` : ""}`, "done");
+  }
+  function backgroundPicksRow() {
+    const c = state.char, bp = backgroundPicks(c, LB(), featChoicesAs);
+    if (!bp || !bp.abilities && !bp.picks.length) return null;
+    const lock = c.locked ? ico("fa:lock") + " " : "";
+    const line = (label, need, got, act, f = "") => `<div class="ct-pick"><span><b>${esc(label)}</b> <span class="small muted">(${esc(need)})</span><br>${got ? esc(got) : '<span class="muted">not recorded</span>'}</span><button class="sm" data-act="${act}" data-f="${esc(f)}">${lock}${got ? "Change" : "Choose"}</button></div>`;
+    const incs = bp.abilities?.current.map((x) => `${x.ab} +${x.value}`).join(", ");
+    const html = [
+      bp.abilities ? line("Ability increases", `+2 and +1, or +1 to each: ${bp.abilities.allowed.join(", ")}`, incs, "bgInc") : "",
+      ...bp.picks.map((x) => line(x.feature === "Tool Proficiencies" ? "Tool" : x.label, x.kind === "spells" ? x.text : `choose ${x.count}${x.what ? " " + x.what : x.tools ? " skills or tools" : " skills"}`, x.current.join(", "), "bgPick", x.feature))
+    ].join("");
+    const chips = [incs, ...bp.picks.flatMap((x) => x.current)].filter(Boolean);
+    return { name: `Your ${bp.name} choices`, level: null, text: "What you picked when you took this background. Each can be changed on its own; the background, its skills, equipment and gold stay.", chips, extraHtml: `<div class="ct-picks">${html}</div>` };
+  }
+  async function bgIncDialog() {
+    const c = CL(), bp = backgroundPicks(c, LB(), featChoicesAs);
+    const ab3 = bp?.abilities;
+    if (!ab3) return;
+    const cur = ab3.current, two = cur.find((x) => x.value === 2), one = cur.find((x) => x.value === 1 && x !== two);
+    const mode = cur.length === 3 ? "111" : "21";
+    const sel = (id, def) => `<select id="${id}">${ab3.allowed.map((a) => `<option value="${a}" ${a === def ? "selected" : ""}>${ABILITY_NAMES[a]}</option>`).join("")}</select>`;
+    const v = await ask(
+      `${bp.name}: ability increases`,
+      `<p>Increase these: ${ab3.allowed.map((a) => ABILITY_NAMES[a]).join(", ")}. Now: ${esc(cur.map((x) => `${x.ab} +${x.value}`).join(", ") || "not recorded")}.</p>
+    <label class="row"><input type="radio" name="bgm" value="21" ${mode === "21" ? "checked" : ""}> +2 to ${sel("bgA", two?.ab || ab3.allowed[0])} and +1 to ${sel("bgB", one?.ab || ab3.allowed[1])}</label>
+    <label class="row"><input type="radio" name="bgm" value="111" ${mode === "111" ? "checked" : ""}> +1 to all three</label>
+    ${cur.length ? "" : '<p class="banner small">Imported character: these increases aren\u2019t recorded yet, so saving adds them on top of your scores. If your scores already include them, use Menu \u2192 Check creation choices instead.</p>'}
+    <p class="small muted">No score can go above 20. A copy from before goes into History.</p>`,
+      [{ label: "Cancel", value: null }, { label: "Save", value: "ok", kind: "primary" }],
+      { check: () => document.querySelector('[name="bgm"]:checked')?.value === "21" && $("#bgA").value === $("#bgB").value ? "The +2 and the +1 go to different scores." : "" }
+    );
+    if (v !== "ok") return;
+    const m = document.querySelector('[name="bgm"]:checked').value;
+    const incs = m === "111" ? ab3.allowed.map((a) => ({ ab: a, value: 1 })) : [{ ab: $("#bgA").value, value: 2 }, { ab: $("#bgB").value, value: 1 }];
+    await apply({ character: setBackgroundIncreases(c, incs) }, { snapshot: `Before changing ${bp.name}'s ability increases` });
+    toast(`${bp.name}: ${incs.map((x) => `${x.ab} +${x.value}`).join(", ")}`, "done");
+  }
+  async function bgPickDialog(feature) {
+    const c = CL(), bp = backgroundPicks(c, LB(), featChoicesAs);
+    const x = bp?.picks.find((p) => p.feature === feature);
+    if (!x) return;
+    if (x.kind === "spells") {
+      const fe = LB().find("feat", feature.replace(/\s*\([^)]*\)\s*$/, "")) || LB().find("feat", feature);
+      if (!fe) return;
+      const v = await ask(`${feature}: spells`, `<p>Now: ${esc(x.current.join(", ") || "none recorded")}.</p><p>These go and ${esc(feature)}\u2019s spells are chosen again${x.current.length ? "" : " (spells you already have from elsewhere stay)"}.</p><p class="small muted">A copy from before goes into History.</p>`, [{ label: "Cancel", value: null }, { label: "Choose again", value: "go", kind: "primary" }]);
+      if (v !== "go") return;
+      await Store.snapshot(c, `Before changing ${feature}'s spells`);
+      const r = reopenOriginSpells(c, "background", feature, featChoicesAs(fe, feature));
+      await apply({ character: r.character });
+      for (const [i, p] of r.pending.entries()) {
+        const res = await resolvePending(p.id);
+        if (res === "done") continue;
+        if (i === 0) {
+          await apply({ character: c });
+          toast("Nothing changed");
+          return;
+        }
+        toast("The rest wait with your other choices.", "warn");
+        break;
+      }
+      return;
+    }
+    const src = proficiencySources(c), mine = featureLabel(c, "background", feature);
+    const srcOf = (n2) => {
+      const kind = SKILLS[n2] ? "skills" : "tools";
+      const k = Object.keys(src[kind]).find((y) => fold(y) === fold(n2));
+      return src[kind][k] || [];
+    };
+    const others = (n2) => srcOf(n2).filter((y) => !y.exp && y.label !== mine && !(y.loose && y.origin === "background")).map((y) => y.label);
+    const looseOf = (n2) => {
+      const l = srcOf(n2);
+      return l.length && l.every((y) => y.exp || y.loose && y.origin === "background") || !l.length;
+    };
+    const groups = x.kind === "skills" ? [["Skills", x.from || Object.keys(SKILLS)], ...x.tools ? pickToolGroups("", Object.keys(src.tools)) : []] : pickToolGroups(x.what, Object.keys(src.tools));
+    const have = new Set([...Object.keys(src.skills), ...Object.keys(src.tools)].map(fold));
+    const loose = new Set(groups.flatMap(([, l]) => l).filter((n2) => have.has(fold(n2)) && looseOf(n2)).map(fold));
+    const old = x.current;
+    const what = x.kind === "skills" ? x.tools ? "skills or tools" : "skills" : x.what || "tools";
+    const picks = await pickBoxesDialog({
+      title: `${feature === "Tool Proficiencies" ? bp.name : feature}: ${x.kind === "tools" && /instrument/i.test(what) ? x.count === 1 ? "Musical Instrument" : "Musical Instruments" : cap12(what)}`,
+      intro: `Pick ${x.count} ${esc(what)}.`,
+      count: x.count,
+      groups,
+      old,
+      loose,
+      others,
+      allowOther: x.kind === "tools" || x.tools,
+      banner: !old.length && loose.size ? `<p class="banner small">The sheet doesn\u2019t know which of these ${esc(feature === "Tool Proficiencies" ? bp.name : feature)} gave. Tick the ones it did; anything you don\u2019t tick stays as it is.</p>` : "",
+      expOf: (n2) => c.proficiencies?.skills?.[n2] === 2
+    });
+    if (!picks) return;
+    await apply({ character: changeOriginPick(c, "background", feature, { picks, old }) }, { snapshot: `Before changing ${feature === "Tool Proficiencies" ? bp.name + "'s tool" : feature}` });
+    toast(`${feature === "Tool Proficiencies" ? `${bp.name}: tool` : feature}: ${picks.join(", ")}`, "done");
   }
   async function changeExpertiseDialog(i) {
     const before = CL(), r = reopenExpertise(before, i);
@@ -18731,7 +18939,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const e = resolve(c, state.lib, type, name).entry;
       let items = e ? (e.sections || []).flatMap((s) => s.items || []).map((i) => ({ name: i.name, text: i.text })) : [];
       if (e && type === "species" && !items.length) items = speciesTraits(e).map((t) => ({ name: t.name, text: [t.text, ...t.options.map((o) => `${o.name}. ${o.text}`)].join("\n") }));
-      blocks.push(section(label, e ? rows(name, name, items.length ? items : [{ name, text: e.text || "" }], null, type) : missingNote(name), type, `<button class="sm" data-act="originChange" data-kind="${type}">${c.locked ? ico("fa:lock") + " " : "\u21C4 "}Change</button>`));
+      const bgRow = type === "background" && e ? backgroundPicksRow() : null;
+      blocks.push(section(label, e ? rows(name, name, [...bgRow ? [bgRow] : [], ...items.length ? items : [{ name, text: e.text || "" }]], null, type) : missingNote(name), type, `<button class="sm" data-act="originChange" data-kind="${type}">${c.locked ? ico("fa:lock") + " " : "\u21C4 "}Change</button>`));
     }
     const feats = (c.feats || []).map((f) => {
       const e = resolve(c, state.lib, "feat", f.name).entry || resolve(c, state.lib, "feat", f.name.replace(/\s*\([^)]*\)\s*$/, "")).entry;
@@ -19702,6 +19911,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         await ask(w.total, `<ul class="sk-why">${w.parts.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p class="small muted">Change a skill\u2019s picks from Features: Core ${esc(CL().levels?.[0]?.cls || "")} Traits, Expertise, your background, or Menu \u2192 Check creation choices.</p>`, [{ label: "Close", value: null }]);
         return;
       }
+      case "bgInc":
+        if (CL().locked && !await unlockFirst()) return;
+        return bgIncDialog();
+      case "bgPick":
+        if (CL().locked && !await unlockFirst()) return;
+        return bgPickDialog(el.dataset.f);
       case "coreChange":
         if (CL().locked && !await unlockFirst()) return;
         return coreTraitsDialog(el.dataset.k);
@@ -26145,7 +26360,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 172;
+  var BUILD = 174;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

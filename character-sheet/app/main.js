@@ -5494,6 +5494,7 @@ async function openMenu(startAt = null) {
   const it = (m, icon, label, sub = '', o = {}) => ({ m, icon, label, sub, ...o });
   const S = [
     { k: 'char', icon: 'fa:user', name: 'Character', items: [
+      it('undo', 'fa:rotate-left', `Undo${(state.undo || []).filter((u) => u.id === C?.id).length > 1 ? ` (${(state.undo || []).filter((u) => u.id === C?.id).length})` : ''}`, (state.undo || []).some((u) => u.id === C?.id) ? 'Take back the last change' : 'Nothing to undo since the sheet opened: History has earlier versions', { dis: !(state.undo || []).some((u) => u.id === C?.id) }),
       it('characters', 'fa:users', 'Characters', 'Switch between your characters'),
       it('new', 'fa:user-plus', 'New character'),
       it('levelUp', 'fa:arrow-trend-up', 'Level up', '', { dis: !C }),
@@ -5735,6 +5736,7 @@ async function openMenu(startAt = null) {
   if (v === 'abilities') { if (CL().locked) { toast('Character choices are locked: unlock them in the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
+  if (v === 'undo') return undoLast();
   if (v === 'sources') return sourcesDialog();
   if (v === 'booksPw') return booksPasswordDialog();
   if (['send', 'libPublish'].includes(v) && !state.sync?.token) return needSyncDialog(v === 'send' ? 'send things to players' : 'publish the library');

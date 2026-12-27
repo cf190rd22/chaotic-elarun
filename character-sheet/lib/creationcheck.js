@@ -103,19 +103,23 @@ export function featOptions(entry) {
  */
 export function creationGuess(c, lib) {
   const feats = (c.feats || []).map((f) => f.name);
-  const used = new Set();
-  const take = (pred) => { const n = feats.find((x) => !used.has(x) && pred(x)); if (n) used.add(n); return n || null; };
+  // Each feat on the sheet once (two Ability Score Improvements are two).
+  const left = feats.slice();
+  const take = (pred) => { const i = left.findIndex((x) => pred(x)); if (i < 0) return null; return left.splice(i, 1)[0]; };
   const bgE = c.background ? resolve(c, lib, 'background', c.background).entry : null;
   const spE = c.species ? resolve(c, lib, 'species', c.species).entry : null;
   const bgFeat = bgE ? backgroundFeat(bgE) : '';
   const originFeat = take((x) => bgFeat && featKey(x) === featKey(bgFeat)) || take((x) => /^origin/i.test(catOf(lib, c, x)));
   const speciesFeat = speciesGivesFeat(spE) ? take((x) => /^origin/i.test(catOf(lib, c, x))) : null;
-  const slots = featSlots(c, lib).map((s) => {
+  // A second check: what is recorded at each level stays at that level.
+  const recorded = featSlots(c, lib).map((s) => { const f = (c.feats || []).find((x) => x.levelIndex === s.levelIndex); return f ? take((x) => x === f.name) : null; });
+  const slots = featSlots(c, lib).map((s, k) => {
+    if (recorded[k]) return { ...s, feat: recorded[k], asi: null };
     const ok = (x) => { const cat = catOf(lib, c, x); return !s.categories.length || s.categories.includes(cat); };
     const f = take((x) => ok(x) && catOf(lib, c, x) === (s.categories[0] || '')) || (s.categories.includes('Fighting Style Feat') ? null : take((x) => ok(x) && catOf(lib, c, x) && !/^origin/i.test(catOf(lib, c, x))));
     return { ...s, feat: f, asi: f ? null : (s.categories.includes('Fighting Style Feat') ? null : []) };
   });
-  const others = feats.filter((x) => !used.has(x)).map((name) => ({ name, from: 'dm' }));
+  const others = left.map((name) => ({ name, from: 'dm' }));
   const ans = { species: c.species || '', background: c.background || '', bgInc: [], originFeat, speciesFeat, slots, others };
   const g = withGuessedIncreases(c, lib, ans);
   // Already recorded (a second check): what was recorded, not a new guess, where it is a 2024 shape.
@@ -199,6 +203,7 @@ export function applyCreationCheck(c, lib, ans) {
     if (tools.length) o.tools = [...new Set([...(o.tools || []), ...tools])];
   }
   // Each level's feat or Ability Score Improvement
+  const claimed = new Set();
   for (const s of ans.slots) {
     const lv = next.levels[s.levelIndex]; if (!lv) continue;
     lv.choices = { ...(lv.choices || {}) };
@@ -211,11 +216,12 @@ export function applyCreationCheck(c, lib, ans) {
     for (const f of next.feats) if (f.levelIndex === s.levelIndex && f.name !== name) { delete f.levelIndex; delete f.from; }
     // This level's feat: the one already recorded here, else the same feat on the sheet with no source, else a new one
     // (a feat picked from your database that the import missed).
-    const mine = next.feats.find((f) => f.name === name && f.levelIndex === s.levelIndex)
-      || next.feats.find((f) => f.name === name && f.levelIndex == null && !f.origin);
-    if (mine) Object.assign(mine, tag);
+    // (Also one the Other feats step of an earlier check said came from your DM: you now say it's this level's.)
+    const free = (f) => !claimed.has(f) && f.levelIndex == null && (!f.origin || String(f.origin).startsWith('manual:'));
+    const mine = next.feats.find((f) => f.name === name && f.levelIndex === s.levelIndex && !claimed.has(f)) || next.feats.find((f) => f.name === name && free(f));
+    if (mine) { claimed.add(mine); if (mine.origin) { if (next.origins) delete next.origins[mine.origin]; delete mine.origin; } Object.assign(mine, tag); }
     else {
-      next.feats.push({ name, ...tag });
+      next.feats.push({ name, ...tag }); claimed.add(next.feats[next.feats.length - 1]);
       // New on the sheet: its own choices (Skilled's skills, Magic Initiate's spells) go to Choices to make.
       const e = resolve(next, lib, 'feat', name).entry || resolve(next, lib, 'feat', name.replace(/\s*\([^)]*\)\s*$/, '')).entry;
       const pb = Math.ceil(Math.max(1, next.levels.length) / 4) + 1;
@@ -225,6 +231,10 @@ export function applyCreationCheck(c, lib, ans) {
     lv.choices.feats = [name];
     for (const x of s.inc || []) next.abilities.bonuses.push({ ab: x.ab, value: x.value, source: name, ...tag });
   }
+  // A level answered here asks no more; an Ability Score Improvement that no level has now can't be from anywhere else.
+  const answered = new Set(ans.slots.filter((s) => s.feat || s.asi).map((s) => s.levelIndex));
+  next.pending = (next.pending || []).filter((p) => !(p.kind === 'feat' && answered.has(p.levelIndex) && !p.origin));
+  next.feats = next.feats.filter((f) => !(/^ability score improvement$/i.test(f.name) && f.levelIndex == null && !claimed.has(f)));
   // The rest: from the DM, an item, or something else
   const LABEL = { dm: 'From your DM', item: 'From an item', other: 'Other' };
   for (const o of ans.others || []) {

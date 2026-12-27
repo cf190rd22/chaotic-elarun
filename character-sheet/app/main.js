@@ -237,7 +237,7 @@ async function persist({ keepTime = false } = {}) {
 /** Apply a play result: keep a snapshot first when asked, save, redraw, then show what happened. */
 async function apply(result, { snapshot } = {}) {
   if (!result) return;
-  const { character, events = [] } = result;
+  let { character, events = [] } = result;
   const before = character && character !== state.char ? usesSnapshot(state.char, D) : null;
   // One new Versatile weapon (added from Items, the shop, search…): asked one hand or two once it's on the sheet.
   const newGrip = character && state.char && character.id === state.char.id && (character.inventory || []).length === (state.char.inventory || []).length + 1
@@ -245,6 +245,14 @@ async function apply(result, { snapshot } = {}) {
   // Items just added (by you, not a sync) that cast spells: offered to Spells once they're on the sheet.
   const newItems = character && state.char && character.id === state.char.id && !state.undoing && Date.now() - lastUserAt < 15000
     ? (character.inventory || []).filter((it) => !(state.char.inventory || []).some((x) => x.id === it.id)).map((it) => it.id) : [];
+  // Items you've just removed (deleted, used up, given away): the spells cast from them go too, in the same Undo step.
+  let droppedSpells = 0;
+  if (character && state.char && character.id === state.char.id && !state.undoing && Date.now() - lastUserAt < 15000) {
+    character = I.dropItemSpells(character, state.char);
+    // Counted against before the change, so a removal that already took them (Remove item) is told too.
+    const bare = I.dropItemSpells({ ...character, spells: state.char.spells || [] }, state.char);
+    droppedSpells = (state.char.spells || []).length - (bare.spells || []).length;
+  }
   if (character && character !== state.char) {
     if (snapshot) await Store.snapshot(state.char, snapshot);
     // Quick undo: the last changes to this character, in memory (History keeps the long-term copies).
@@ -265,6 +273,7 @@ async function apply(result, { snapshot } = {}) {
   }
   const lg = $('#rollLog'); if (lg && (before || events.length)) lg.innerHTML = rollLogHtml();
   await handleEvents(events);
+  if (droppedSpells) toast(`${droppedSpells} spell${droppedSpells > 1 ? 's' : ''} from the item taken off Spells too`, 'ok done');
   if (newGrip) await askGrip(newGrip.id);
   if (newItems.length) await autoItemSpells(newItems);
 }

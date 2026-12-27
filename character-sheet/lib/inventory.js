@@ -55,7 +55,20 @@ export function removeItem(c, id) {
     next.trackers = (next.trackers || []).filter((t) => t.key !== it.chargesKey);
     if (next.play?.trackerUsed) delete next.play.trackerUsed[it.chargesKey];
   }
-  return { character: next, events: [] };
+  return { character: dropItemSpells(next, c), events: [] };
+}
+
+/**
+ * Spells cast from items that are no longer carried, taken off: when the last item of a name leaves Items (removed,
+ * used up, given away), the spells "from" it go too. Spells from a class, feat or species are never touched.
+ */
+export function dropItemSpells(next, prev) {
+  const key = (x) => fold(String(x || '')).trim();
+  // Gone means taken out of Items (its id is no longer there), not renamed; and no other item of that name is left.
+  const ids = new Set((next.inventory || []).map((x) => x.id)), still = new Set((next.inventory || []).map((x) => key(x.name)));
+  const gone = new Set((prev.inventory || []).filter((x) => !ids.has(x.id)).map((x) => key(x.name)).filter((n) => !still.has(n)));
+  if (!gone.size || !(next.spells || []).some((s) => s.from && gone.has(key(s.from)))) return next;
+  return { ...next, spells: next.spells.filter((s) => !(s.from && gone.has(key(s.from)))) };
 }
 
 /**

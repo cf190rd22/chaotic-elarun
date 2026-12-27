@@ -31,3 +31,14 @@ test('a list of "Name (level)" lines isn’t turned into a heading', () => {
   assert.ok(!/<details/.test(h), h);
   assert.ok(/<details/.test(renderDesc('Magician\nYou know one extra cantrip from the Wizard spell list of your choice.')));
 });
+
+import { removeItem, dropItemSpells } from '../lib/inventory.js';
+test('removing an item takes its spells; class spells, renames and a second copy keep them', () => {
+  const c = { inventory: [{ id: 'a', name: 'Ollamh Harp', qty: 1 }, { id: 'b', name: 'Rope', qty: 1 }], spells: [{ name: 'Fly', from: 'Ollamh Harp' }, { name: 'Fire Storm', from: 'Ollamh Harp' }, { name: 'Fly', from: 'Bard' }] };
+  assert.deepEqual(removeItem(c, 'a').character.spells, [{ name: 'Fly', from: 'Bard' }]);
+  assert.equal(removeItem(c, 'b').character.spells.length, 3);
+  const renamed = { ...c, inventory: [{ id: 'a', name: 'My Harp', qty: 1 }, c.inventory[1]] };
+  assert.equal(dropItemSpells(renamed, c).spells.length, 3);
+  const two = { ...c, inventory: [...c.inventory, { id: 'c', name: 'Ollamh Harp', qty: 1 }] };
+  assert.equal(removeItem(two, 'a').character.spells.length, 3);
+});

@@ -29,14 +29,23 @@ function levelLabel(c, i) {
   return `${lv.cls} ${k}${feats.length ? ` (${feats.join(', ')})` : ''}`;
 }
 
+/** A name for one choice an origin made: its own tool or skill choice → the origin ("Background (Entertainer)"),
+    its Origin feat's → the feat ("Musician"). */
+export function featureLabel(c, origin, feature) {
+  if (!feature || /^(Tool|Skill) Proficiencies$/.test(feature)) return originLabel(c, origin);
+  return feature;
+}
+
 /**
- * Where each proficiency came from. Returns { skills: { Skill: [{ label, exp }] }, tools: { name: [label] } },
- * keyed by the names as the character has them. Proficient with no record: an empty list.
+ * Where each proficiency came from. Returns { skills: { Skill: [{ label, exp, origin?, feature?, loose? }] },
+ * tools: { name: [{ label, origin?, feature?, loose? }] } }, keyed by the names as the character has them.
+ * loose: from an origin, but not known which of its choices (a character built before choices were told apart).
+ * Proficient with no record: an empty list.
  */
 export function proficiencySources(c) {
   const skills = {}, tools = {};
-  const addS = (s, label, exp = false) => { (skills[s] = skills[s] || []).push({ label, exp }); };
-  const addT = (t, label) => { const k = (c.proficiencies?.tools || []).find((x) => fold(x) === fold(t)) || t; (tools[k] = tools[k] || []).push(label); };
+  const addS = (s, label, exp = false, more = {}) => { (skills[s] = skills[s] || []).push({ label, exp, ...more }); };
+  const addT = (t, label, more = {}) => { const k = (c.proficiencies?.tools || []).find((x) => fold(x) === fold(t)) || t; (tools[k] = tools[k] || []).push({ label, ...more }); };
   (c.levels || []).forEach((lv, i) => {
     const ch = lv.choices || {}, label = levelLabel(c, i);
     for (const s of ch.skills || []) addS(s, label);
@@ -45,10 +54,18 @@ export function proficiencySources(c) {
     for (const t of ch.grants?.tools || []) addT(t, label);
   });
   for (const [key, o] of Object.entries(c.origins || {})) {
-    const label = originLabel(c, key);
-    for (const s of o.skills || []) addS(s, label);
-    for (const s of o.expertise || []) addS(s, label, true);
-    for (const t of o.tools || []) addT(t, label);
+    const label = originLabel(c, key), by = o.by || {};
+    const covered = (k) => new Set(Object.values(by).flatMap((f) => f[k] || []).map(fold));
+    for (const [feature, f] of Object.entries(by)) {
+      const more = { origin: key, feature }, l = featureLabel(c, key, feature);
+      for (const s of f.skills || []) addS(s, l, false, more);
+      for (const s of f.expertise || []) addS(s, l, true, more);
+      for (const t of f.tools || []) addT(t, l, more);
+    }
+    const cs = covered('skills'), ce = covered('expertise'), ct = covered('tools');
+    for (const s of o.skills || []) if (!cs.has(fold(s))) addS(s, label, false, { origin: key, loose: true });
+    for (const s of o.expertise || []) if (!ce.has(fold(s))) addS(s, label, true, { origin: key, loose: true });
+    for (const t of o.tools || []) if (!ct.has(fold(t))) addT(t, label, { origin: key, loose: true });
   }
   for (const [s, v] of Object.entries(c.proficiencies?.skills || {})) if (v && !skills[s]) skills[s] = [];
   for (const t of c.proficiencies?.tools || []) if (!tools[t]) tools[t] = [];
@@ -94,7 +111,7 @@ export function coreTraits(c, lib) {
 function otherSource(c, kind, name) {
   const src = proficiencySources(c)[kind];
   const key = Object.keys(src).find((k) => fold(k) === fold(name));
-  return (src[key] || []).some((x) => (typeof x === 'string' ? x : x.label) !== levelLabel(c, 0) && !(typeof x === 'object' && x.exp));
+  return (src[key] || []).some((x) => x.label !== levelLabel(c, 0) && !x.exp);
 }
 
 /**
@@ -151,4 +168,92 @@ export function reopenExpertise(c, i) {
   const p = { id: 'ex-' + Date.now().toString(36), levelIndex: i, cls: lv.cls, classLevel: k, kind: 'expertise', title: 'Expertise', feature: 'Expertise', text: '', count: had.length };
   next.pending = [...(next.pending || []), p];
   return { character: next, pending: p, had };
+}
+
+/* ---------- a background's own picks ---------- */
+const SK = new Set(Object.keys(SKILLS));
+const lowerFirst = (x) => String(x || '');
+
+/**
+ * What a background let the player pick, and what was picked: its ability increases, its tool (when it lets you
+ * choose one), and its Origin feat's choices (Musician's instruments, Skilled's skills or tools, Crafter's tools,
+ * Magic Initiate's spells). Returns null without a background in the database, else
+ * { name, abilities: { allowed, current }, picks: [{ feature, label, kind: 'tools'|'skills'|'spells', count, what,
+ *   tools, from, current, text, levels? }] }.
+ */
+export function backgroundPicks(c, lib, featChoicesAs) {
+  if (!c.background) return null;
+  const e = resolve(c, lib, 'background', c.background).entry; if (!e) return null;
+  const f = e.fields || {}, o = (c.origins || {}).background || {}, by = o.by || {};
+  const allowed = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].filter((ab) => new RegExp('\\b' + { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' }[ab] + '\\b', 'i').test(f['Ability Scores'] || ''));
+  const current = (c.abilities?.bonuses || []).filter((b) => b.origin === 'background').map((b) => ({ ab: b.ab, value: +b.value }));
+  const picks = [];
+  const got = (feature, kind) => (by[feature]?.[kind] || []);
+  const tp = String(f['Tool Proficiencies'] || '').trim();
+  const tch = /choose (one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+)/i.exec(tp) || /\b(one|two) (?:kind|type)s? of ([A-Z][A-Za-z’' ]+?) of your choice/i.exec(tp);
+  if (tch) picks.push({ feature: 'Tool Proficiencies', label: 'Tool', kind: 'tools', count: num(tch[1]) || 1, what: tch[2], current: got('Tool Proficiencies', 'tools'), text: tp });
+  const feat = (c.feats || []).find((x) => x.origin === 'background');
+  const fe = feat && (lib.find('feat', feat.name.replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', feat.name));
+  if (fe && featChoicesAs) {
+    const ch = featChoicesAs(fe, feat.name);
+    for (const x of ch.filter((y) => y.kind === 'tools' || y.kind === 'skills')) {
+      picks.push({ feature: x.feature, label: x.feature, kind: x.kind, count: x.count || 1, what: x.what, tools: !!x.tools, from: x.from, current: [...got(x.feature, 'skills'), ...got(x.feature, 'tools')], text: lowerFirst(x.title) });
+    }
+    const sp = ch.filter((y) => y.kind === 'spellpick');
+    if (sp.length) picks.push({ feature: sp[0].feature, label: sp[0].feature, kind: 'spells', count: sp.reduce((t, y) => t + (y.count || 1), 0), current: (c.spells || []).filter((s) => s.origin === 'background' && s.from === sp[0].feature).map((s) => s.name), text: sp.map((y) => y.title).join('; ') });
+  }
+  return { name: e.name, abilities: allowed.length ? { allowed, current } : null, picks };
+}
+
+/** New ability increases from the background (+2/+1 or +1/+1/+1 among its three). */
+export function setBackgroundIncreases(c, increases) {
+  const next = clone(c);
+  next.abilities.bonuses = [...(next.abilities.bonuses || []).filter((b) => b.origin !== 'background'), ...increases.filter((x) => +x.value).map((x) => ({ ab: x.ab, value: +x.value, source: c.background, origin: 'background' }))];
+  return next;
+}
+
+/**
+ * Change one tool or skill pick an origin made (the background's tool, its feat's instruments or skills).
+ * old: what counted as the earlier picks; picks: the new ones. What goes loses its proficiency unless something
+ * else gives it. Returns the changed character.
+ */
+export function changeOriginPick(c, origin, feature, { picks, old }) {
+  const next = clone(c);
+  next.origins = next.origins || {};
+  const o = (next.origins[origin] = { ...(next.origins[origin] || {}) });
+  const src = proficiencySources(c), mine = featureLabel(c, origin, feature);
+  const elsewhere = (kind, n) => { const k = Object.keys(src[kind]).find((x) => fold(x) === fold(n)); return (src[kind][k] || []).some((x) => !x.exp && x.label !== mine && !(x.loose && x.origin === origin)); };
+  const isSkill = (n) => SK.has(n);
+  const gone = old.filter((n) => !picks.some((p) => fold(p) === fold(n)));
+  next.proficiencies = { ...(next.proficiencies || {}) };
+  const sk = (next.proficiencies.skills = { ...(next.proficiencies.skills || {}) });
+  let tools = [...(next.proficiencies.tools || [])];
+  for (const n of gone) {
+    if (isSkill(n)) { if (!elsewhere('skills', n) && sk[n] === 1) delete sk[n]; }
+    else if (!elsewhere('tools', n)) tools = tools.filter((t) => fold(t) !== fold(n));
+  }
+  for (const n of picks) {
+    if (isSkill(n)) { if (!sk[n]) sk[n] = 1; }
+    else if (!tools.some((t) => fold(t) === fold(n))) tools.push(n);
+  }
+  next.proficiencies.tools = tools;
+  const drop = (list) => (list || []).filter((x) => !old.some((n) => fold(n) === fold(x)) && !picks.some((n) => fold(n) === fold(x)));
+  o.skills = [...drop(o.skills), ...picks.filter(isSkill)];
+  o.tools = [...drop(o.tools), ...picks.filter((n) => !isSkill(n))];
+  o.by = { ...(o.by || {}), [feature]: { ...((o.by || {})[feature] || {}), skills: picks.filter(isSkill), tools: picks.filter((n) => !isSkill(n)) } };
+  return next;
+}
+
+/**
+ * The spells an origin's feat gave (Magic Initiate) go, and its spell choices are asked for again.
+ * spellChoices: that feat's choices (featChoicesAs). Returns { character, pending: [new pending] }.
+ */
+export function reopenOriginSpells(c, origin, feature, spellChoices) {
+  const next = clone(c);
+  next.spells = (next.spells || []).filter((s) => !(s.origin === origin && s.from === feature));
+  const o = next.origins?.[origin];
+  if (o?.by?.[feature]) { const was = o.by[feature].spells || []; o.spells = (o.spells || []).filter((x) => !was.includes(x)); o.by = { ...o.by, [feature]: { ...o.by[feature], spells: [] } }; }
+  const pending = spellChoices.filter((x) => x.kind === 'spellpick' || x.kind === 'castability').map((x, i) => ({ id: 'rp-' + Date.now().toString(36) + i, levelIndex: null, origin, ...x }));
+  next.pending = [...(next.pending || []), ...pending];
+  return { character: next, pending };
 }

@@ -4,7 +4,11 @@ import { createLibrary } from '../lib/library.js';
 import * as B from '../lib/build.js';
 import * as SRC from '../lib/sources.js';
 
+import { featChoicesAs } from '../lib/levelup.js';
 const lib = createLibrary({ entries: [
+  { id: 'bg-ent', type: 'background', name: 'Entertainer', source: 'Test Book', sections: [], text: '',
+    fields: { 'Ability Scores': 'Strength, Dexterity, Charisma', Feat: 'Musician', 'Skill Proficiencies': 'Acrobatics and Performance', 'Tool Proficiencies': 'Choose one kind of Musical Instrument' } },
+  { id: 'f-mus', type: 'feat', name: 'Musician', source: 'Test Book', fields: { Category: 'Origin Feat' }, sections: [], text: 'You gain the following benefits.\nInstrument Training. You gain proficiency with three Musical Instruments of your choice.' },
   { id: 'c-bard', type: 'class', name: 'Bard', source: 'Test Book', sections: [], text: '',
     fields: { 'Skill Proficiencies': 'Choose any 3 skills', 'Tool Proficiencies': 'Choose 3 Musical Instruments', 'Saving Throw Proficiencies': 'Dexterity and Charisma' } },
 ] });
@@ -25,8 +29,8 @@ test('each proficiency says where it came from', () => {
   const s = SRC.proficiencySources(bard());
   assert.deepEqual(s.skills.Perception, [{ label: 'Core Bard Traits', exp: false }]);
   assert.deepEqual(s.skills.Persuasion.map((x) => [x.label, x.exp]), [['Core Bard Traits', false], ['Bard 2', true]]);
-  assert.deepEqual(s.skills.Acrobatics, [{ label: 'Background (Entertainer)', exp: false }]);
-  assert.deepEqual(s.tools.Tantan, ['Core Bard Traits']);
+  assert.deepEqual(s.skills.Acrobatics, [{ label: 'Background (Entertainer)', exp: false, origin: 'background', loose: true }]);
+  assert.deepEqual(s.tools.Tantan, [{ label: 'Core Bard Traits' }]);
 });
 
 test('Core Traits: count, list and the recorded picks', () => {
@@ -69,4 +73,32 @@ test('reopening Expertise takes it back to proficient and asks again', () => {
   const r = SRC.reopenExpertise(bard(), 1);
   assert.equal(r.character.proficiencies.skills.Persuasion, 1);
   assert.equal(r.pending.count, 1);
+});
+
+test('a background\'s picks: increases, its tool, its feat\'s instruments, each changed on its own', () => {
+  const c = bard();
+  c.feats = [{ name: 'Musician', origin: 'background', from: 'Entertainer' }];
+  c.abilities.bonuses = [{ ab: 'CHA', value: 2, source: 'Entertainer', origin: 'background' }, { ab: 'DEX', value: 1, source: 'Entertainer', origin: 'background' }];
+  c.proficiencies.tools = ['Lute', 'Fiddle', 'Tantan', 'Drum', 'Flute', 'Horn', 'Lyre'];
+  c.origins.background = { skills: ['Acrobatics'], tools: ['Drum', 'Flute', 'Horn', 'Lyre'], by: { 'Tool Proficiencies': { tools: ['Drum'] }, Musician: { tools: ['Flute', 'Horn', 'Lyre'] } } };
+  const bp = SRC.backgroundPicks(c, lib, featChoicesAs);
+  assert.deepEqual(bp.abilities.allowed, ['STR', 'DEX', 'CHA']);
+  assert.deepEqual(bp.picks.map((x) => [x.feature, x.kind, x.count, x.current.join('+')]), [['Tool Proficiencies', 'tools', 1, 'Drum'], ['Musician', 'tools', 3, 'Flute+Horn+Lyre']]);
+  const s = SRC.proficiencySources(c);
+  assert.equal(s.tools.Drum[0].label, 'Background (Entertainer)'); assert.equal(s.tools.Flute[0].label, 'Musician');
+  // Swap one of Musician's instruments; the background's own tool stays.
+  const n = SRC.changeOriginPick(c, 'background', 'Musician', { picks: ['Flute', 'Horn', 'Bagpipes'], old: ['Flute', 'Horn', 'Lyre'] });
+  assert.ok(n.proficiencies.tools.includes('Bagpipes')); assert.ok(!n.proficiencies.tools.includes('Lyre')); assert.ok(n.proficiencies.tools.includes('Drum'));
+  assert.deepEqual(n.origins.background.by.Musician.tools, ['Flute', 'Horn', 'Bagpipes']);
+  // New increases.
+  const m = SRC.setBackgroundIncreases(c, [{ ab: 'STR', value: 1 }, { ab: 'DEX', value: 1 }, { ab: 'CHA', value: 1 }]);
+  assert.deepEqual(m.abilities.bonuses.filter((b) => b.origin === 'background').map((b) => b.ab + b.value), ['STR1', 'DEX1', 'CHA1']);
+});
+
+test('an instrument the class also gives stays when a background pick lets it go', () => {
+  const c = bard();
+  c.origins.background = { tools: ['Lute'], by: { 'Tool Proficiencies': { tools: ['Lute'] } } };
+  const n = SRC.changeOriginPick(c, 'background', 'Tool Proficiencies', { picks: ['Viol'], old: ['Lute'] });
+  assert.ok(n.proficiencies.tools.includes('Lute'));   // Core Bard Traits gives it too
+  assert.ok(n.proficiencies.tools.includes('Viol'));
 });

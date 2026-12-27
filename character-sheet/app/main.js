@@ -4143,42 +4143,53 @@ function coreTraitsRow(ce) {
 }
 
 /** Change the skills or tools picked with the first class's Core Traits at level 1. */
-async function coreTraitsDialog(kind) {
-  const c = CL(), ct = SRC.coreTraits(c, LB()); const x = ct?.[kind]; if (!x) return;
-  const src = SRC.proficiencySources(c)[kind], core = `Core ${ct.cls} Traits`;
-  const old = x.picked.length ? x.picked : x.prefill;
-  const others = (n) => { const k = Object.keys(src).find((y) => fold(y) === fold(n)); return (src[k] || []).map((y) => (typeof y === 'string' ? { label: y } : y)).filter((y) => y.label !== core && !y.exp).map((y) => y.label); };
+/**
+ * Tick boxes for a pick made once (Core Traits, a background's tool, its Origin feat's instruments or skills).
+ * old: the earlier picks (ticked); loose: proficient with no record of where from (tickable, noted); others(n):
+ * where else n comes from (then it can't be picked; ticked from before, it must be unticked). Returns the picks or null.
+ */
+async function pickBoxesDialog({ title, intro, banner = '', count, groups, old, loose = new Set(), others, allowOther = false, foot = '', expOf = () => false }) {
   const isOn = (n) => old.some((o) => fold(o) === fold(n));
-  const loose = new Set(x.loose.map(fold));
   const box = (n) => {
     const o = others(n);
     const note = o.length ? `from ${o.join(', ')}` : loose.has(fold(n)) && !isOn(n) ? 'proficient, source not recorded' : '';
     // Already given by something else: can't be picked again. Ticked from before (a double): untick it and choose another.
     const dup = o.length && isOn(n);
-    const bits = [dup ? `already from ${o.join(', ')}: untick and choose another` : note, kind === 'skills' && c.proficiencies?.skills?.[n] === 2 ? 'Expertise' : ''].filter(Boolean).join(' · ');
+    const bits = [dup ? `already from ${o.join(', ')}: untick and choose another` : note, expOf(n) ? 'Expertise' : ''].filter(Boolean).join(' · ');
     return `<label class="row ct-l${o.length && !dup ? ' ct-off' : ''}${dup ? ' ct-dup' : ''}"><input type="checkbox" data-ct="${esc(n)}" ${dup ? 'data-dup="1"' : ''} ${isOn(n) ? 'checked' : ''} ${o.length && !isOn(n) ? 'disabled' : ''}><span>${esc(n)}${bits ? `<small class="${dup ? 'ct-dupn' : 'muted'} ct-n">${esc(bits)}</small>` : ''}</span></label>`;
   };
-  let groups;
-  if (kind === 'skills') groups = [['', x.from]];
-  else {
-    groups = toolGroups(x.what);
-    const listed = new Set(groups.flatMap(([, l]) => l).map(fold));
-    const mine = Object.keys(src).filter((t) => !listed.has(fold(t)));
-    if (mine.length) groups = [['Yours already', mine], ...groups];
-  }
-  const label = kind === 'skills' ? 'skills' : /instrument/i.test(x.what || '') ? 'Musical Instruments' : (x.what || 'tools');
-  const v = await ask(`${core}: ${kind === 'skills' ? 'Skills' : label}`, `<p>Pick ${x.count} ${esc(label)} <span class="muted">(${esc(x.text)})</span>. <span id="ctCount" class="muted"></span></p>
-    ${!x.picked.length && x.loose.length ? '<p class="banner small">Imported character: the sheet doesn’t know which of these came from your class. Tick the ones that did; anything you don’t tick stays as it is.</p>' : ''}
+  const v = await ask(title, `<p>${intro} <span id="ctCount" class="muted"></span></p>${banner}
     ${groups.map(([gn, list]) => `${gn ? `<h4 class="small muted">${esc(gn)}</h4>` : ''}<div class="choice cols">${list.map(box).join('')}</div>`).join('')}
-    ${kind === 'tools' ? '<label class="small">Something else <input id="ctOther" placeholder="Type a name" autocomplete="off"></label>' : ''}
-    <p class="small muted">Unticking one you had takes its proficiency away (unless something else gives it)${kind === 'skills' ? '; Expertise in it is then chosen again' : ''}. A copy from before goes into History.</p>`,
+    ${allowOther ? '<label class="small">Something else <input id="ctOther" placeholder="Type a name" autocomplete="off"></label>' : ''}
+    <p class="small muted">Unticking one you had takes its proficiency away (unless something else gives it)${foot}. A copy from before goes into History.</p>`,
   [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
-    onOpen: (body) => { const upd = () => { const n = body.querySelectorAll('[data-ct]:checked').length + (body.querySelector('#ctOther')?.value.trim() ? 1 : 0); body.querySelector('#ctCount').textContent = `${n} of ${x.count} picked`; body.querySelectorAll('[data-ct]').forEach((i) => { if (others(i.dataset.ct).length) { i.disabled = !i.checked; i.closest('label').classList.toggle('ct-off', !i.checked); return; } i.disabled = !i.checked && n >= x.count; }); }; body.addEventListener('change', upd); body.addEventListener('input', upd); upd(); },
-    check: () => { const dups = [...document.querySelectorAll('#dlgBody [data-dup]:checked')].map((i) => i.dataset.ct); if (dups.length) return `${dups.join(', ')} already comes from ${others(dups[0]).join(', ')}: untick it and choose another.`; const n = document.querySelectorAll('#dlgBody [data-ct]:checked').length + ($('#ctOther')?.value.trim() ? 1 : 0); return n === x.count ? '' : `Pick ${x.count} (${n} picked).`; },
+    onOpen: (body) => { const upd = () => { const n = body.querySelectorAll('[data-ct]:checked').length + (body.querySelector('#ctOther')?.value.trim() ? 1 : 0); body.querySelector('#ctCount').textContent = `${n} of ${count} picked`; body.querySelectorAll('[data-ct]').forEach((i) => { if (others(i.dataset.ct).length) { i.disabled = !i.checked; i.closest('label').classList.toggle('ct-off', !i.checked); return; } i.disabled = !i.checked && n >= count; }); }; body.addEventListener('change', upd); body.addEventListener('input', upd); upd(); },
+    check: () => { const dups = [...document.querySelectorAll('#dlgBody [data-dup]:checked')].map((i) => i.dataset.ct); if (dups.length) return `${dups.join(', ')} already comes from ${others(dups[0]).join(', ')}: untick it and choose another.`; const n = document.querySelectorAll('#dlgBody [data-ct]:checked').length + ($('#ctOther')?.value.trim() ? 1 : 0); return n === count ? '' : `Pick ${count} (${n} picked).`; },
   });
-  if (v !== 'ok') return;
+  if (v !== 'ok') return null;
   const picks = [...document.querySelectorAll('#dlgBody [data-ct]:checked')].map((i) => i.dataset.ct);
   const other = $('#ctOther')?.value.trim(); if (other) picks.push(other);
+  return picks;
+}
+/** Tool groups for a pick, with the character's own tools not in them first. */
+const pickToolGroups = (what, have) => {
+  const groups = toolGroups(what);
+  const listed = new Set(groups.flatMap(([, l]) => l).map(fold));
+  const mine = have.filter((t) => !listed.has(fold(t)));
+  return mine.length ? [['Yours already', mine], ...groups] : groups;
+};
+
+async function coreTraitsDialog(kind) {
+  const c = CL(), ct = SRC.coreTraits(c, LB()); const x = ct?.[kind]; if (!x) return;
+  const src = SRC.proficiencySources(c)[kind], core = `Core ${ct.cls} Traits`;
+  const old = x.picked.length ? x.picked : x.prefill;
+  const others = (n) => { const k = Object.keys(src).find((y) => fold(y) === fold(n)); return (src[k] || []).filter((y) => y.label !== core && !y.exp).map((y) => y.label); };
+  const groups = kind === 'skills' ? [['', x.from]] : pickToolGroups(x.what, Object.keys(src));
+  const label = kind === 'skills' ? 'skills' : /instrument/i.test(x.what || '') ? 'Musical Instruments' : (x.what || 'tools');
+  const picks = await pickBoxesDialog({ title: `${core}: ${kind === 'skills' ? 'Skills' : label}`, intro: `Pick ${x.count} ${esc(label)} <span class="muted">(${esc(x.text)})</span>.`, count: x.count, groups, old, loose: new Set(x.loose.map(fold)), others, allowOther: kind === 'tools',
+    banner: !x.picked.length && x.loose.length ? '<p class="banner small">Imported character: the sheet doesn’t know which of these came from your class. Tick the ones that did; anything you don’t tick stays as it is.</p>' : '',
+    foot: kind === 'skills' ? '; Expertise in it is then chosen again' : '', expOf: (n) => kind === 'skills' && c.proficiencies?.skills?.[n] === 2 });
+  if (!picks) return;
   const res = SRC.changeCoreTraits(c, kind === 'skills' ? { skills: picks, oldSkills: old } : { tools: picks, oldTools: old });
   await apply({ character: res.character }, { snapshot: `Before changing ${core}` });
   for (const p of res.pending) if ((await resolvePending(p.id)) === 'stop') break;
@@ -4195,6 +4206,75 @@ async function coreTraitsDialog(kind) {
     } else toast(`Expertise in ${res.lostExpertise.join(', ')} went: pick another from the Skills circles when you’re ready.`, 'warn', 6000);
   }
   toast(`${core}: ${picks.join(', ')}${res.lostExpertise.length ? `. Expertise in ${res.lostExpertise.join(', ')} went with it` : ''}`, 'done');
+}
+
+/** The background's picks as a feature row at the top of the Background card: each with its own Change button. */
+function backgroundPicksRow() {
+  const c = state.char, bp = SRC.backgroundPicks(c, LB(), L.featChoicesAs);
+  if (!bp || (!bp.abilities && !bp.picks.length)) return null;
+  const lock = c.locked ? ico('fa:lock') + ' ' : '';
+  const line = (label, need, got, act, f = '') => `<div class="ct-pick"><span><b>${esc(label)}</b> <span class="small muted">(${esc(need)})</span><br>${got ? esc(got) : '<span class="muted">not recorded</span>'}</span><button class="sm" data-act="${act}" data-f="${esc(f)}">${lock}${got ? 'Change' : 'Choose'}</button></div>`;
+  const incs = bp.abilities?.current.map((x) => `${x.ab} +${x.value}`).join(', ');
+  const html = [bp.abilities ? line('Ability increases', `+2 and +1, or +1 to each: ${bp.abilities.allowed.join(', ')}`, incs, 'bgInc') : '',
+    ...bp.picks.map((x) => line(x.feature === 'Tool Proficiencies' ? 'Tool' : x.label, x.kind === 'spells' ? x.text : `choose ${x.count}${x.what ? ' ' + x.what : x.tools ? ' skills or tools' : ' skills'}`, x.current.join(', '), 'bgPick', x.feature))].join('');
+  const chips = [incs, ...bp.picks.flatMap((x) => x.current)].filter(Boolean);
+  return { name: `Your ${bp.name} choices`, level: null, text: 'What you picked when you took this background. Each can be changed on its own; the background, its skills, equipment and gold stay.', chips, extraHtml: `<div class="ct-picks">${html}</div>` };
+}
+
+/** New ability increases from the background. */
+async function bgIncDialog() {
+  const c = CL(), bp = SRC.backgroundPicks(c, LB(), L.featChoicesAs); const ab = bp?.abilities; if (!ab) return;
+  const cur = ab.current, two = cur.find((x) => x.value === 2), one = cur.find((x) => x.value === 1 && x !== two);
+  const mode = cur.length === 3 ? '111' : '21';
+  const sel = (id, def) => `<select id="${id}">${ab.allowed.map((a) => `<option value="${a}" ${a === def ? 'selected' : ''}>${ABILITY_NAMES[a]}</option>`).join('')}</select>`;
+  const v = await ask(`${bp.name}: ability increases`, `<p>Increase these: ${ab.allowed.map((a) => ABILITY_NAMES[a]).join(', ')}. Now: ${esc(cur.map((x) => `${x.ab} +${x.value}`).join(', ') || 'not recorded')}.</p>
+    <label class="row"><input type="radio" name="bgm" value="21" ${mode === '21' ? 'checked' : ''}> +2 to ${sel('bgA', two?.ab || ab.allowed[0])} and +1 to ${sel('bgB', one?.ab || ab.allowed[1])}</label>
+    <label class="row"><input type="radio" name="bgm" value="111" ${mode === '111' ? 'checked' : ''}> +1 to all three</label>
+    ${cur.length ? '' : '<p class="banner small">Imported character: these increases aren’t recorded yet, so saving adds them on top of your scores. If your scores already include them, use Menu → Check creation choices instead.</p>'}
+    <p class="small muted">No score can go above 20. A copy from before goes into History.</p>`,
+  [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], { check: () => (document.querySelector('[name="bgm"]:checked')?.value === '21' && $('#bgA').value === $('#bgB').value ? 'The +2 and the +1 go to different scores.' : '') });
+  if (v !== 'ok') return;
+  const m = document.querySelector('[name="bgm"]:checked').value;
+  const incs = m === '111' ? ab.allowed.map((a) => ({ ab: a, value: 1 })) : [{ ab: $('#bgA').value, value: 2 }, { ab: $('#bgB').value, value: 1 }];
+  await apply({ character: SRC.setBackgroundIncreases(c, incs) }, { snapshot: `Before changing ${bp.name}'s ability increases` });
+  toast(`${bp.name}: ${incs.map((x) => `${x.ab} +${x.value}`).join(', ')}`, 'done');
+}
+
+/** Change one of the background's picks: its tool, or its Origin feat's instruments, skills or spells. */
+async function bgPickDialog(feature) {
+  const c = CL(), bp = SRC.backgroundPicks(c, LB(), L.featChoicesAs); const x = bp?.picks.find((p) => p.feature === feature); if (!x) return;
+  if (x.kind === 'spells') {
+    const fe = LB().find('feat', feature.replace(/\s*\([^)]*\)\s*$/, '')) || LB().find('feat', feature);
+    if (!fe) return;
+    const v = await ask(`${feature}: spells`, `<p>Now: ${esc(x.current.join(', ') || 'none recorded')}.</p><p>These go and ${esc(feature)}’s spells are chosen again${x.current.length ? '' : ' (spells you already have from elsewhere stay)'}.</p><p class="small muted">A copy from before goes into History.</p>`, [{ label: 'Cancel', value: null }, { label: 'Choose again', value: 'go', kind: 'primary' }]);
+    if (v !== 'go') return;
+    await Store.snapshot(c, `Before changing ${feature}'s spells`);
+    const r = SRC.reopenOriginSpells(c, 'background', feature, L.featChoicesAs(fe, feature));
+    await apply({ character: r.character });
+    for (const [i, p] of r.pending.entries()) {
+      const res = await resolvePending(p.id);
+      if (res === 'done') continue;
+      if (i === 0) { await apply({ character: c }); toast('Nothing changed'); return; }   // the first pick cancelled: as it was
+      toast('The rest wait with your other choices.', 'warn'); break;
+    }
+    return;
+  }
+  const src = SRC.proficiencySources(c), mine = SRC.featureLabel(c, 'background', feature);
+  const srcOf = (n) => { const kind = SKILLS[n] ? 'skills' : 'tools'; const k = Object.keys(src[kind]).find((y) => fold(y) === fold(n)); return src[kind][k] || []; };
+  // Elsewhere: anything but this pick (an unsorted background record could be this pick, so it doesn't count).
+  const others = (n) => srcOf(n).filter((y) => !y.exp && y.label !== mine && !(y.loose && y.origin === 'background')).map((y) => y.label);
+  const looseOf = (n) => { const l = srcOf(n); return l.length && l.every((y) => y.exp || (y.loose && y.origin === 'background')) || !l.length; };
+  const groups = x.kind === 'skills' ? [['Skills', x.from || Object.keys(SKILLS)], ...(x.tools ? pickToolGroups('', Object.keys(src.tools)) : [])] : pickToolGroups(x.what, Object.keys(src.tools));
+  const have = new Set([...Object.keys(src.skills), ...Object.keys(src.tools)].map(fold));
+  const loose = new Set(groups.flatMap(([, l]) => l).filter((n) => have.has(fold(n)) && looseOf(n)).map(fold));
+  const old = x.current;
+  const what = x.kind === 'skills' ? (x.tools ? 'skills or tools' : 'skills') : (x.what || 'tools');
+  const picks = await pickBoxesDialog({ title: `${feature === 'Tool Proficiencies' ? bp.name : feature}: ${x.kind === 'tools' && /instrument/i.test(what) ? (x.count === 1 ? 'Musical Instrument' : 'Musical Instruments') : cap1(what)}`, intro: `Pick ${x.count} ${esc(what)}.`, count: x.count, groups, old, loose, others, allowOther: x.kind === 'tools' || x.tools,
+    banner: !old.length && loose.size ? `<p class="banner small">The sheet doesn’t know which of these ${esc(feature === 'Tool Proficiencies' ? bp.name : feature)} gave. Tick the ones it did; anything you don’t tick stays as it is.</p>` : '',
+    expOf: (n) => c.proficiencies?.skills?.[n] === 2 });
+  if (!picks) return;
+  await apply({ character: SRC.changeOriginPick(c, 'background', feature, { picks, old }) }, { snapshot: `Before changing ${feature === 'Tool Proficiencies' ? bp.name + "'s tool" : feature}` });
+  toast(`${feature === 'Tool Proficiencies' ? `${bp.name}: tool` : feature}: ${picks.join(', ')}`, 'done');
 }
 
 /** Take back the Expertise picked at a level and choose it again. */
@@ -4267,7 +4347,8 @@ function featuresHtml() {
     const e = resolve(c, state.lib, type, name).entry;
     let items = e ? (e.sections || []).flatMap((s) => s.items || []).map((i) => ({ name: i.name, text: i.text })) : [];
     if (e && type === 'species' && !items.length) items = B.speciesTraits(e).map((t) => ({ name: t.name, text: [t.text, ...t.options.map((o) => `${o.name}. ${o.text}`)].join('\n') }));
-    blocks.push(section(label, e ? rows(name, name, items.length ? items : [{ name, text: e.text || '' }], null, type) : missingNote(name), type, `<button class="sm" data-act="originChange" data-kind="${type}">${c.locked ? ico('fa:lock') + ' ' : '⇄ '}Change</button>`));
+    const bgRow = type === 'background' && e ? backgroundPicksRow() : null;
+    blocks.push(section(label, e ? rows(name, name, [...(bgRow ? [bgRow] : []), ...(items.length ? items : [{ name, text: e.text || '' }])], null, type) : missingNote(name), type, `<button class="sm" data-act="originChange" data-kind="${type}">${c.locked ? ico('fa:lock') + ' ' : '⇄ '}Change</button>`));
   }
   const feats = (c.feats || []).map((f) => {
     const e = resolve(c, state.lib, 'feat', f.name).entry || resolve(c, state.lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry;
@@ -4686,6 +4767,8 @@ async function onClick(ev) {
     case 'profEdit': return profEditDialog();
     case 'ftAdd': if (CL().locked && !(await unlockFirst())) return; return addFeatDialog();
     case 'skWhy': { const sk = D.skills[el.dataset.skill]; if (!sk) return; const w = skillWhy(CL(), el.dataset.skill, sk); await ask(w.total, `<ul class="sk-why">${w.parts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="small muted">Change a skill’s picks from Features: Core ${esc(CL().levels?.[0]?.cls || '')} Traits, Expertise, your background, or Menu → Check creation choices.</p>`, [{ label: 'Close', value: null }]); return; }
+    case 'bgInc': if (CL().locked && !(await unlockFirst())) return; return bgIncDialog();
+    case 'bgPick': if (CL().locked && !(await unlockFirst())) return; return bgPickDialog(el.dataset.f);
     case 'coreChange': if (CL().locked && !(await unlockFirst())) return; return coreTraitsDialog(el.dataset.k);
     case 'exChange': if (CL().locked && !(await unlockFirst())) return; return changeExpertiseDialog(+el.dataset.i);
     case 'originChange': return changeOriginDialog(el.dataset.kind);

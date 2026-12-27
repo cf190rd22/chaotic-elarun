@@ -1053,6 +1053,8 @@ function record(next, p, lv, key, values) {
     next.origins = next.origins || {};
     const o = (next.origins[p.origin] = next.origins[p.origin] || {});
     o[key] = [...(o[key] || []), ...values];
+    // Which choice gave it (the background's tool, its Origin feat's instruments…), so one pick can be changed alone.
+    if (p.feature) { o.by = { ...(o.by || {}) }; const f = (o.by[p.feature] = { ...(o.by[p.feature] || {}) }); f[key] = [...(f[key] || []), ...values]; }
   }
 }
 

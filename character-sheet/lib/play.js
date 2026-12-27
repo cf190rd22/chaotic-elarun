@@ -15,7 +15,7 @@ import { releaseHold } from './hold.js';
 import { fold } from './text.js';
 import { derive, resolve } from './engine.js';
 import { restCompanions } from './companions.js';
-import { castsWithSlots } from './spells.js';
+import { castsWithSlots, withItemRule } from './spells.js';
 import { featuresUpTo } from './library.js';
 import { magicInfo } from './equipment.js';
 
@@ -181,8 +181,9 @@ export function costTracker(d, cost) {
   return (d.trackers || []).find((t) => t.active && norm(t.label) === w) || (d.trackers || []).find((t) => t.active && (t.nick && norm(t.nick) === w)) || null;
 }
 export function castSpell(c, lib, index, how = {}) {
-  const sp = (c.spells || [])[index];
-  if (!sp) return { character: c, events: [{ type: 'blocked', reason: 'no such spell' }] };
+  const raw = (c.spells || [])[index];
+  if (!raw) return { character: c, events: [{ type: 'blocked', reason: 'no such spell' }] };
+  const sp = withItemRule(c, lib, raw);   // what its item's text says: fixed level, charges, once per dawn
   const entry = resolve(c, lib, 'spell', sp.name).entry || sp.data || null;
   const lvl = spellLevel(entry || sp);
   const d = derive(c, lib), left = slotsLeft(c, d);
@@ -210,10 +211,13 @@ export function castSpell(c, lib, index, how = {}) {
       spendUse(s.free);
     } else if (how.single) {
       const s = next.spells[index];
+      if (!s.single && sp.single?.auto) s.single = { reset: sp.single.reset, used: false };   // its item's once per dawn, stored from its first cast
       if (!s.single || !usesLeft(s.single)) return { character: c, events: [{ type: 'blocked', reason: 'already used' }] };
       spendUse(s.single);
     } else if (sp.single) {
       return { character: c, events: [{ type: 'blocked', reason: 'a single-use spell: only its single use, never a spell slot' }] };
+    } else if (how.item && sp.charge?.key && !castsWithSlots(c, d, { ...sp, level: lvl })) {
+      // Cast from its item on its charges alone (spent below).
     } else if (sp.free && usesLeft(sp.free)) {
       return { character: c, events: [{ type: 'blocked', reason: 'use its free cast first' }] };
     } else if (!castsWithSlots(c, d, { ...sp, level: lvl })) {
@@ -227,6 +231,7 @@ export function castSpell(c, lib, index, how = {}) {
       p.slotsUsed = p.slotsUsed || {}; p.slotsUsed[at] = (+p.slotsUsed[at] || 0) + 1; castAt = at;
     }
   }
+  if (lvl > 0 && sp.fixedLevel && !how.slot && !how.pact && !how.ritual) castAt = sp.fixedLevel;   // the level its item casts it at: never upcast
   // Also spends a tracker (an item's charges, say) on top of its own use: blocked when there aren't enough.
   if (lvl > 0 && sp.charge?.key && !how.ritual && !how.slot && !how.pact) {
     const tr = d.trackers.find((t) => t.key === sp.charge.key), n = Math.max(1, +sp.charge.n || 1);

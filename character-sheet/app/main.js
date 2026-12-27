@@ -3803,7 +3803,7 @@ function spellsHtml() {
     // The same label as on Actions: a free or single use always shows as that, even when slots could cast it too.
     const atWill = s.grant === 'atWill' && s.level > 0, ritOnly = s.grant === 'ritual';
     const use = s.free || (!s.free && !atWill && !ritOnly && s.single) || null;
-    const badge = s.level === 0 ? ORD[0] : s.free ? 'Free' : atWill ? 'At Will' : ritOnly ? 'Ritual' : s.single ? '1×' : ORD[s.level];
+    const badge = s.level === 0 ? ORD[0] : s.free ? 'Free' : atWill ? 'At Will' : ritOnly ? 'Ritual' : s.single ? '1×' : ORD[s.fixedLevel || s.level];
     const out = !!(use && use.used && !slots) || !!spCharge(s)?.low;
     const hit = A.spellHit(e, cast, formulaVars());
     const hitHtml = !hit ? '<span class="muted nil">—</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box sv${dcCls(hit.dc)}" title="${esc(hit.save)} save${hit.dc != null ? `, DC ${hit.dc}` : ''}"><small>${esc(hit.save)}</small>${hit.dc != null ? ` <span class="num hdc-dc">${hit.dc}</span>` : ''}</span>` : '<span class="muted nil">—</span>';
@@ -4779,7 +4779,7 @@ async function diceDialog() {
 async function spellEditDialog(i) {
   const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
   if (!s) return;
-  const raw = c.spells[i];
+  const raw = { ...c.spells[i], single: s.single ?? null, charge: s.charge ?? null };   // as cast now: what its item's text sets, unless set here
   const classes = D.classes.map((k) => k.cls);
   const v = await ask(`Edit: ${s.name}`, `
     ${s.always ? '<p class="small muted">Always prepared (from a feature): it doesn’t count against your prepared spells.</p>' : s.level > 0 ? `<label class="row"><input type="checkbox" id="seP" ${raw.prepared ? 'checked' : ''}> Prepared</label>` : ''}
@@ -4800,17 +4800,17 @@ async function spellEditDialog(i) {
   const n = Math.max(1, Math.min(20, Math.floor(+document.getElementById('seN')?.value || 1))), reset = document.getElementById('seR')?.value === 'short' ? 'short' : 'long';
   const ck = document.getElementById('seCk')?.value, ckN = Math.max(1, Math.min(20, Math.floor(+document.getElementById('seCkN')?.value || 1)));
   const ckAll = !!document.getElementById('seCkAll')?.checked, fromSrc = c.spells[i].from;
-  if (ckAll && ck !== undefined) await apply(editSpells((list) => list.forEach((x, j) => { if (j === i || x.from !== fromSrc) return; if (ck) x.charge = { key: ck, n: ckN }; else delete x.charge; })));
+  if (ckAll && ck !== undefined) await apply(editSpells((list) => list.forEach((x, j) => { if (j === i || x.from !== fromSrc) return; if (ck) x.charge = { key: ck, n: ckN }; else x.charge = null; })));
   return apply(editSpell(i, (x) => {
     if (prep !== undefined) x.prepared = prep;
-    if (ck !== undefined) { if (ck) x.charge = { key: ck, n: ckN }; else delete x.charge; }
+    if (ck !== undefined) { if (ck) x.charge = { key: ck, n: ckN }; else if (s.itemRule?.charges) x.charge = null; else delete x.charge; }   // null: none, even though its item names a cost
     if (from) x.from = from;
     if (use === undefined) return;   // a cantrip: nothing to change
     // Free casts (then slots) or only free uses: how many, and the rest that brings them back. What's spent stays spent.
     const was = x.free || x.single, spent = was ? Math.min(P.usesSpent(was), n) : 0;
     const u = { reset, ...(n > 1 ? { n, usedN: spent } : {}), used: spent >= n };
     delete x.free; delete x.single;
-    if (use === 'free') x.free = u; else if (use === 'single') x.single = u;
+    if (use === 'free') x.free = u; else if (use === 'single') x.single = u; else if (s.itemRule?.once) x.single = null;
   }));
 }
 
@@ -4823,7 +4823,7 @@ function slotChooser(s, rows, hint, warn) {
     const m = document.createElement('div');
     m.id = 'slotChooser'; m.className = 'sc-back';
     m.innerHTML = `<div class="sc-box" role="dialog" aria-modal="true" aria-label="Cast ${esc(s.name)}">
-      <div class="sc-head"><div><div class="sc-name">${esc(s.name)}</div><div class="sc-sub">${ordinal(s.level)}-level spell · choose a slot</div></div><button class="sc-x" data-sc="x" aria-label="Close">×</button></div>
+      <div class="sc-head"><div><div class="sc-name">${esc(s.name)}</div><div class="sc-sub">${esc(s._sub || `${ordinal(s.level)}-level spell · choose a slot`)}</div></div><button class="sc-x" data-sc="x" aria-label="Close">×</button></div>
       ${warn || ''}${hint ? `<div class="sc-hint">${esc(hint)}</div>` : ''}
       ${rows.length ? rows.map((r, k) => `<button class="sc-row${r.free ? ' sc-free' : ''}" data-sc="${k}" ${r.disabled ? 'disabled' : ''} style="--lc:${r.free ? 'var(--free)' : r.colour || LEVEL_COLOURS[r.level] || '#8a8aaa'}"><span class="sc-l"><span class="sc-ord">${esc(r.tag)}</span>${r.note}${r.fx || ''}</span><span class="sc-left">${esc(r.left || '')}</span></button>`).join('') : (/not with a spell slot/.test(warn || '') ? '' : '<div class="sc-none">No spell slots available at this level or above.</div>')}
       <button class="sc-cancel" data-sc="x">Cancel</button></div>`;
@@ -4859,7 +4859,10 @@ async function castDialog(i) {
   if (s.grant === 'ritual') rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: `<span class="sc-note">Only as a ritual (${esc(s.from || 'a feature')}) · Uses no spell slot · Takes 10 minutes longer</span>`, left: '', value: { ritual: true } });
   // A free cast comes first, picked out: it costs nothing.
   if (s.free) rows.push({ level: s.level, free: true, tag: 'Free', note: `<span class="sc-note">Free cast · Uses no spell slot · ${perRest(s.free)}${s.free.used ? ' (used)' : ''}</span>`, left: `${P.usesLeft(s.free)}/${P.usesMax(s.free)} left`, value: { free: true }, disabled: s.free.used });
-  if (s.single) rows.push({ level: s.level, free: true, tag: P.usesMax(s.single) > 1 ? `${P.usesMax(s.single)}×` : '1×', note: `<span class="sc-note">Free cast · Uses no spell slot · ${perRest(s.single)}</span>`, left: s.single.used ? 'used' : `${P.usesLeft(s.single)}/${P.usesMax(s.single)} left`, value: { single: true }, disabled: s.single.used });
+  // Cast from its item: at the level the item says (never upcast), and its charge as well when the item names one.
+  const chg = spCharge(s), itemLv = s.fixedLevel || s.level, chgNote = chg ? ` · ${chg.n} ${chg.n === 1 ? 'charge' : 'charges'} (${chg.tr ? `${chg.tr.left}/${chg.tr.max} left` : 'tracker gone'})` : '';
+  if (s.single) rows.push({ level: itemLv, free: true, tag: P.usesMax(s.single) > 1 ? `${P.usesMax(s.single)}×` : '1×', note: `<span class="sc-note">${slots ? 'Free cast' : `From ${esc(s.from || 'its item')}`} · Uses no spell slot · ${perRest(s.single)}${chgNote}</span>`, left: s.single.used ? 'used' : chg?.low ? 'no charges' : `${P.usesLeft(s.single)}/${P.usesMax(s.single)} left`, value: { single: true }, disabled: P.usesLeft(s.single) < 1 || !!chg?.low });
+  else if (!slots && !s.free && !s.cost && chg && s.level > 0) rows.push({ level: itemLv, free: true, tag: ordinal(itemLv), note: `<span class="sc-note">From ${esc(s.from || 'its item')} · Uses no spell slot${chgNote}</span>`, left: chg.low ? 'no charges' : '', value: { item: true }, disabled: chg.low });
   if (slots) D.slots.forEach((max, k) => {
     const lv = k + 1, n = left.regular[k];
     if (lv < s.level || !max) return;
@@ -4868,6 +4871,7 @@ async function castDialog(i) {
   if (slots && left.pact && left.pact.level >= s.level) rows.push({ level: left.pact.level, tag: ordinal(left.pact.level), note: `<span class="sc-note">Pact slot${left.pact.level !== s.level ? ` (upcast from ${ordinal(s.level)})` : ''}</span>`, left: `${left.pact.left}/${left.pact.count} left`, value: { pact: true }, disabled: freeFirst || !left.pact.left });
   if (canRitual(CL(), D, s) && !s.single && s.grant !== 'ritual') rows.push({ level: 0, colour: '#8a8aaa', tag: 'Ritual', note: '<span class="sc-note">Uses no spell slot · Takes 10 minutes longer</span>', left: '', value: { ritual: true } });
   if (!rows.length || rows.every((o) => o.disabled)) {
+    { const g = spCharge(s); if (g?.low && !(s.single?.used)) { toast(`${esc(s.name)}: not enough ${esc(g.tr ? tkName(g.tr) : 'charges')} (${g.tr ? g.tr.left : 0} left).`, 'warn', 4000, true); return; } }
     if (s.single?.used || s.free?.used) { toast(`${esc(s.name)}: already used. It comes back on a ${s.single?.reset === 'short' || s.free?.reset === 'short' ? 'Short' : 'Long'} Rest.`, 'warn', 4000, true); return; }
   }
   const conc = CL().play?.concentration;
@@ -4878,7 +4882,9 @@ async function castDialog(i) {
     const tr = it?.chargesKey && (CL().trackers || []).find((t) => t.key === it.chargesKey);
     warn += `<div class="sc-hint">Cast from ${esc(it?.name || s.from || 'its item')}, not with a spell slot${tr ? `: use its charges on Trackers (${esc(tr.label)})` : ''}.${s.notes ? ` <span class="muted">${esc(s.notes)}</span>` : ''}</div>`;
   }
-  const how = await slotChooser(s, rows, s.entry?.fields?.['At Higher Levels'] || '', warn);
+  // Cast from an item it can't be upcast: no "at higher levels", and the item's own level in the title.
+  const fromIt = !slots && s.level > 0 && s.from && (CL().inventory || []).some((x) => fold(x.name) === fold(s.from));
+  const how = await slotChooser(fromIt ? { ...s, _sub: `${ordinal(s.fixedLevel || s.level)}-level spell · from ${s.from} · can’t be upcast` } : s, rows, fromIt ? '' : s.entry?.fields?.['At Higher Levels'] || '', warn);
   if (!how) return;
   await apply(P.castSpell(CL(), LB(), how.index ?? i, how));
   remindAfterCast(s.name);

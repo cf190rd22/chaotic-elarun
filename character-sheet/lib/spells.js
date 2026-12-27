@@ -5,6 +5,35 @@ import { spellLevel, isConcentration, isRitual } from './play.js';
 import { fold } from './text.js';
 import { SPIRIT_CLASS, sojournerBaseList, spiritCantrips } from './spirits.js';
 
+/** What an item's own text says about a spell it casts ("Fog Cloud (1st) (1 Charge)", "Cure Wounds (level 3)",
+ * "can't be used to cast that spell again until the next dawn"): its fixed level, its charge cost and that charges tracker, once per dawn. */
+export function itemSpellRule(c, lib, s) {
+  if (!s?.from || !(c.inventory || []).length) return null;
+  const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
+  if (!it) return null;
+  const e = resolve(c, lib, 'item', it.ref?.name || it.name).entry;
+  const text = [e?.text, e?.desc, it.desc, it.notes].filter((x) => typeof x === 'string' && x).join('\n');
+  if (!text) return null;
+  const nm = String(s.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
+  const m = new RegExp(`${nm}\\s*\\((\\d)(?:st|nd|rd|th)(?:[- ]level)?\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, 'i').exec(text)
+    || new RegExp(`${nm}\\s*\\((?:at\\s+)?level\\s*(\\d)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, 'i').exec(text);
+  const once = /can[’']?t be used to cast (?:that|the same) spell again until the next dawn/i.test(text);
+  const tr = (it.chargesKey && (c.trackers || []).find((t) => t.key === it.chargesKey)) || (c.trackers || []).find((t) => (!t.item || t.item === it.id) && fold(t.label).startsWith(fold(it.name)));
+  const rule = { level: m ? +m[1] : null, charges: m && m[2] ? +m[2] : null, once, key: tr?.key || it.chargesKey || null };
+  return rule.level || rule.charges || rule.once ? rule : null;
+}
+/** A stored spell with what its item says filled in where the player hasn't set it (null = set to none on purpose). */
+export function withItemRule(c, lib, s, base = null) {
+  const r = itemSpellRule(c, lib, s);
+  if (!r) return s;
+  const lvl = base ?? spellLevel(resolve(c, lib, 'spell', s.name).entry || s.data || s);
+  const out = { ...s, itemRule: r };
+  if (r.level && r.level >= lvl) out.fixedLevel = r.level;
+  if (s.charge === undefined && r.charges && r.key) out.charge = { key: r.key, n: r.charges, auto: true };
+  if (s.single === undefined && !s.free && r.once && lvl > 0) out.single = { reset: 'long', used: false, auto: true };
+  return out;
+}
+
 /** The character's spells with their database entry (or their own copy), sorted by level then name. */
 export function characterSpells(c, lib) {
   const lvl = (c.levels || []).length;
@@ -12,6 +41,8 @@ export function characterSpells(c, lib) {
     const base = resolve(c, lib, 'spell', s.name).entry || s.data || null;
     // The player's own numbers for this spell (damage dice, type, range, an extra die): on a copy, never the database.
     const entry = base && s.own ? { ...base, own: s.own, fields: { ...(base.fields || {}), ...(s.own.range ? { Range: s.own.range } : {}) } } : base;
+    const lv0 = spellLevel(entry || s);
+    s = withItemRule(c, lib, s, lv0);
     return {
       ...s, index, entry, missing: !entry,
       level: spellLevel(entry || s), concentration: isConcentration(entry || s), ritual: isRitual(entry),

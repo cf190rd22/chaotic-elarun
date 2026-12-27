@@ -553,8 +553,10 @@ export function actionRows(c, lib, d) {
     const e = s.entry || {}, f = e.fields || {};
     const own = s.ability ? { ability: s.ability, dc: 8 + (d.mods[s.ability] || 0) + d.pb, attack: (d.mods[s.ability] || 0) + d.pb } : null;
     const cast = own && !d.casting.some((x) => fold(x.cls) === fold(s.cls || s.from || '')) ? own : castFor(s.cls || s.from);
-    const { effects, upcast } = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), null);
-    add({ key: keyOf('s', s.name), kind: 'spell', tag: ORD[s.level] || `L${s.level}`, name: s.name, group: economyOf('', f['Casting Time']) || 'action',
+    const se = spellEffect(e, d.totalLevel, cast ? d.mods[cast.ability] : 0, spellDamageBonus(d, s, e, spellList), null);
+    // Cast from an item at a set level ("Cure Wounds (level 3)"): its dice at that level, and that level as its tag.
+    const effects = s.fixedLevel > s.level ? upcastEffects(e, se.effects, s.level, s.fixedLevel) : se.effects, upcast = se.upcast;
+    add({ key: keyOf('s', s.name), kind: 'spell', tag: ORD[s.fixedLevel || s.level] || `L${s.level}`, name: s.name, group: economyOf('', f['Casting Time']) || 'action',
       range: f.Range || '', area: spellArea(e.text, f), hit: spellHit(e, cast, { ...d.mods, PROF: d.pb, LVL: d.totalLevel }), effects, comp: comps(f.Components), text: e.text || s.notes || '', from: s.from, spellIndex: s.index,
       conc: s.concentration, ritual: s.ritual, upcast, uses: s.free ? { label: 'Free', used: !usesLeft(s.free), ...(usesMax(s.free) > 1 ? { left: usesLeft(s.free), max: usesMax(s.free) } : {}) } : s.grant === 'atWill' && s.level > 0 ? { label: 'No slot', used: false } : s.grant === 'ritual' ? { label: 'Ritual', used: false } : s.single ? { label: '1×', used: !usesLeft(s.single), ...(usesMax(s.single) > 1 ? { left: usesLeft(s.single), max: usesMax(s.single) } : {}) } : null, missing: s.missing , ...(s.cost ? (() => { const tr = costTracker(d, s.cost); return tr ? { tracker: tr, spendN: s.cost.n, castCost: true } : {}; })() : {}) });
   }

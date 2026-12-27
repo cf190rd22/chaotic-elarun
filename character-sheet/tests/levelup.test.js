@@ -199,3 +199,10 @@ test('trackers read from feature text: four Gambit Dice, five at 7, six at 15, b
   assert.equal(derive(c, lib).trackers.find((x) => x.label === 'Gambit Dice').max, 5);
   assert.equal(c.trackers.filter((x) => x.label === 'Gambit Dice').length, 1, 'not added twice');
 });
+
+test('a Fighting Style that names its options offers only those (College of Swords: Dueling or Two-Weapon Fighting)', () => {
+  const fl = { all: () => ['Dueling', 'Two-Weapon Fighting', 'Archery', 'Defense'].map((name) => ({ name, fields: { Category: 'Fighting Style Feat' } })) };
+  const text = 'You adopt a style of fighting as your specialty. Choose one of the following options. You can’t take a Fighting Style option more than once.\nDueling\nWhen you are wielding a melee weapon…\nTwo-Weapon Fighting\nWhen you engage in two-weapon fighting…';
+  assert.deepEqual(L.fightingStyleOnly(fl, text), { only: ['Dueling', 'Two-Weapon Fighting'] });
+  assert.deepEqual(L.fightingStyleOnly(fl, 'You gain a Fighting Style feat of your choice.'), {});
+});

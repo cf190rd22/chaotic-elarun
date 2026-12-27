@@ -4215,7 +4215,9 @@ function backgroundPicksRow() {
   const lock = c.locked ? ico('fa:lock') + ' ' : '';
   const line = (label, need, got, act, f = '') => `<div class="ct-pick"><span><b>${esc(label)}</b> <span class="small muted">(${esc(need)})</span><br>${got ? esc(got) : '<span class="muted">not recorded</span>'}</span><button class="sm" data-act="${act}" data-f="${esc(f)}">${lock}${got ? 'Change' : 'Choose'}</button></div>`;
   const incs = bp.abilities?.current.map((x) => `${x.ab} +${x.value}`).join(', ');
-  const bad = bp.abilities && !bp.abilities.valid ? `<p class="banner small warn-b">These increases are counted more than once (${esc(incs)}): an earlier version of the creation check added them again. <button class="sm" data-act="creationCheck">${ico('fa:list-check')} Fix with Check creation choices</button><br><span class="muted">It works from your current totals and records each increase once.</span></p>` : '';
+  const setTxt = (l) => l.map((x) => `${x.ab} +${x.value}`).join(', ');
+  const bad = bp.abilities && !bp.abilities.valid ? `<div class="banner small warn-b"><p><b>Your background’s increases are recorded twice</b> (${esc(incs)}). A background gives one set. ${bp.abilities.sets.length ? 'Keep the one you chose: the other goes back onto your base scores, so your scores stay the same.' : 'Check creation choices records them once, from your current scores.'}</p>
+    <p class="ct-keep">${bp.abilities.sets.length ? bp.abilities.sets.map((l, k) => `<button class="primary" data-act="bgKeep" data-k="${k}">Keep ${esc(setTxt(l))}</button>`).join('') : `<button data-act="creationCheck">${ico('fa:list-check')} Check creation choices</button>`}</p></div>` : '';
   const html = [bad, bp.abilities ? line('Ability increases', `+2 and +1, or +1 to each: ${bp.abilities.allowed.join(', ')}`, incs, bp.abilities.valid ? 'bgInc' : 'creationCheck') : '',
     ...bp.picks.map((x) => line(x.feature === 'Tool Proficiencies' ? 'Tool' : x.label, x.kind === 'spells' ? x.text : `choose ${x.count}${x.what ? ' ' + x.what : x.tools ? ' skills or tools' : ' skills'}`, x.current.join(', '), 'bgPick', x.feature))].join('');
   const chips = [incs, ...bp.picks.flatMap((x) => x.current)].filter(Boolean);
@@ -4769,6 +4771,12 @@ async function onClick(ev) {
     case 'ftAdd': if (CL().locked && !(await unlockFirst())) return; return addFeatDialog();
     case 'skWhy': { const sk = D.skills[el.dataset.skill]; if (!sk) return; const w = skillWhy(CL(), el.dataset.skill, sk); await ask(w.total, `<ul class="sk-why">${w.parts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="small muted">Change a skill’s picks from Features: Core ${esc(CL().levels?.[0]?.cls || '')} Traits, Expertise, your background, or Menu → Check creation choices.</p>`, [{ label: 'Close', value: null }]); return; }
     case 'bgInc': if (CL().locked && !(await unlockFirst())) return; return bgIncDialog();
+    case 'bgKeep': {
+      if (CL().locked && !(await unlockFirst())) return;
+      const bp = SRC.backgroundPicks(CL(), LB(), L.featChoicesAs), l = bp.abilities?.sets?.[+el.dataset.k]; if (!l) return;
+      await apply({ character: SRC.keepBackgroundSet(CL(), +el.dataset.k) }, { snapshot: 'Before keeping one set of background increases' });
+      toast(`Kept ${l.map((x) => `${x.ab} +${x.value}`).join(', ')}; your scores are unchanged`, 'done'); return;
+    }
     case 'bgPick': if (CL().locked && !(await unlockFirst())) return; return bgPickDialog(el.dataset.f);
     case 'coreChange': if (CL().locked && !(await unlockFirst())) return; return coreTraitsDialog(el.dataset.k);
     case 'exChange': if (CL().locked && !(await unlockFirst())) return; return changeExpertiseDialog(+el.dataset.i);
@@ -6376,6 +6384,7 @@ async function chooseFeatDialog(p, about, later) {
   const pool = () => lib.all('feat').filter((e) => showAll || allowed(e))
     .filter((e) => !q || fold(e.name).includes(fold(q)))
     .filter((e) => showAll || !cats.length || e.name === p.suggest || cats.includes(e.fields?.Category))
+    .filter((e) => showAll || !p.only || p.only.includes(e.name))   // the feature names its options (College of Swords: Dueling or Two-Weapon Fighting)
     .map((e) => ({ e, qual: L.featQualifies(c, lib, D, e), rank: e.name === p.suggest ? -1 : cats.includes(e.fields?.Category) ? cats.indexOf(e.fields.Category) : 99 }))
     .sort((a, b) => (a.rank === -1 ? -1 : b.rank === -1 ? 1 : 0) || (b.qual.ok - a.qual.ok) || (a.rank - b.rank) || a.e.name.localeCompare(b.e.name));
   const mineOf = (e) => (c.feats || []).filter((f) => L.featKey(f.name) === L.featKey(e.name));
@@ -8218,7 +8227,25 @@ async function creationCheckDialog() {
   const others = () => feats.filter((n) => !used().has(n)).map((name) => ({ name, from: (ans.others.find((o) => o.name === name) || {}).from || 'dm' }));
   const baseLine = () => { const b = CC.baseAfter(c, ans), m = CC.baseMethod(b);
     return `<p class="cc-base"><b>Base scores at level 1:</b> ${ABILITIES.map((a) => `${a} ${b[a]}`).join(' · ')} <span class="pill sm ${m ? '' : 'warn-text'}">${m || 'rolled or set by hand'}</span></p>`; };
-  const steps = ['species', 'background', 'levels', 'others', 'summary'];
+  // Level by level: each level that gave a feat choice is its own step, with only what that level allows.
+  const asiFeat = lib.find('feat', 'Ability Score Improvement');
+  for (const s of ans.slots) if (s.asi && !s.feat && asiFeat) { s.feat = asiFeat.name; s.asi = null; }
+  const repeatable = (n) => L.featRepeatable(featEntry(n));
+  const usedFor = (n, k) => { if (repeatable(n)) return ''; const same = (m) => m && L.featKey(m) === L.featKey(n);
+    if (same(ans.originFeat)) return 'your background'; if (same(ans.speciesFeat)) return 'your species';
+    const j = ans.slots.findIndex((x, jj) => jj !== k && same(x.feat)); return j < 0 ? '' : `${ans.slots[j].cls} ${ans.slots[j].classLevel}`; };
+  const slotFits = (s, e) => s.only ? s.only.includes(e.name) : !s.categories.length || s.categories.includes(e.fields?.Category);
+  const slotSelect = (s, k) => {
+    const mine = [...new Set(feats)].filter((n) => { const e = featEntry(n); return e ? slotFits(s, e) : !s.only; });
+    const db = dedupe(lib.all('feat')).filter((e) => slotFits(s, e) && !mine.some((n) => L.featKey(n) === L.featKey(e.name)));
+    const order = [...new Set([...(s.categories || []), ...db.map((e) => e.fields?.Category || 'Other')])];
+    const opt = (n, label) => { const u = usedFor(n, k); return `<option value="${esc(n)}" ${n === s.feat ? 'selected' : ''} ${u && n !== s.feat ? 'disabled' : ''}>${esc(label)}${u ? ` (used for ${esc(u)})` : ''}</option>`; };
+    const groups = [mine.length ? `<optgroup label="On your sheet">${mine.map((n) => opt(n, n)).join('')}</optgroup>` : '',
+      ...order.map((cat) => { const l = db.filter((e) => (e.fields?.Category || 'Other') === cat).sort((a, b) => (b.name === 'Ability Score Improvement') - (a.name === 'Ability Score Improvement') || a.name.localeCompare(b.name));
+        return l.length ? `<optgroup label="${esc(cat.replace(/ Feat$/, ''))} feats">${l.map((e) => opt(e.name, e.name)).join('')}</optgroup>` : ''; })];
+    return `<select data-cc="slot" data-k="${k}"><option value="" ${s.feat || s.asi ? '' : 'selected'}>Not recorded: leave as it is</option>${!asiFeat && !s.only && !/fighting style/i.test(s.title) ? `<option value="asi" ${s.asi ? 'selected' : ''}>Ability Score Improvement</option>` : ''}${groups.join('')}</select>`;
+  };
+  const steps = ['species', 'background', ...ans.slots.map((_, k) => 'slot:' + k), 'others', 'summary'];
   const intro = '<p class="small muted">Pre-filled from your character. Fix anything that’s wrong, then Next. Your ability scores stay as they are: the increases are taken off the base scores.</p>';
   let i = 0, again = false;
   for (;;) {
@@ -8245,16 +8272,16 @@ async function creationCheckDialog() {
           <label>Its ability increases ${sel('data-cc="bgInc"', incOpts(CC.bgOptions(abs)), key(ans.bgInc))}</label>
           <label>Its Origin feat${bf ? ` (${esc(bf)})` : ''} ${sel('data-cc="originFeat"', featOpts('Not on this character'), ans.originFeat || '')}</label>` : '<p class="small muted">No background yet: choose the one your character took.</p>'}
         ${baseLine()}`;
-    } else if (st === 'levels') {
-      title += 'Level choices';
-      html = ans.slots.length ? `<p class="small muted">Each level that gave a feat or an Ability Score Improvement.</p>${ans.slots.map((s, k) => {
-        const fs = /fighting style/i.test(s.title);
-        const opts = fs ? featOpts('Leave as it is') : [['asi', 'Ability Score Improvement'], ...featOpts('').slice(1)];
-        const io = slotOpts(s);
-        return `<div class="cc-slot"><b>${esc(s.cls)} ${s.classLevel}</b> <span class="small muted">${esc(s.title)}</span>
-          ${sel(`data-cc="slot" data-k="${k}"`, opts, s.feat || (s.asi ? 'asi' : ''))}
-          ${io.length ? `<label class="small">Increase ${sel(`data-cc="slotInc" data-k="${k}"`, incOpts(io), key(s.inc))}</label>` : ''}</div>`;
-      }).join('')}<p><button type="button" class="sm" data-cc-guess>Guess the increases again</button></p>${baseLine()}` : '<p class="muted">No level gave a feat choice yet.</p>';
+    } else if (st.startsWith('slot:')) {
+      const k = +st.slice(5), s = ans.slots[k], e = featEntry(s.feat), io = slotOpts(s);
+      title += `${s.cls} ${s.classLevel}: ${s.title}`;
+      const allows = s.only ? `${esc(s.feature)} names its options: ${s.only.map(esc).join(' or ')}.` : `Allowed: ${(s.categories || []).map((x) => esc(x.replace(/ Feat$/, ''))).join(' or ')} feats${asiFeat && (s.categories || []).includes('General Feat') ? ', including Ability Score Improvement' : ''}.`;
+      html = `<p class="small muted">Level ${s.levelIndex + 1} (${esc(s.cls)} ${s.classLevel}) gave a choice. ${allows} Feats already on your sheet are listed first.</p>
+        <label>Chosen ${slotSelect(s, k)}</label>
+        ${io.length ? `<label>Its ability increase ${sel(`data-cc="slotInc" data-k="${k}"`, incOpts(io), key(s.inc))}</label>` : ''}
+        ${s.feat && !feats.includes(s.feat) ? `<p class="banner small">${esc(s.feat)} isn’t on your sheet yet: saving adds it${e && L.featChoicesAs(e, s.feat).length ? ', and its own choices go to Choices to make' : ''}.</p>` : ''}
+        ${e ? `<details class="opt"><summary>About ${esc(e.name)}</summary>${e.fields?.Prerequisite ? `<p class="small muted">Prerequisite: ${esc(e.fields.Prerequisite)}</p>` : ''}<div class="txt rt">${renderDesc(featText(e))}</div></details>` : ''}
+        ${io.length ? '<p><button type="button" class="sm" data-cc-guess>Guess the increases again</button></p>' : ''}${baseLine()}`;
     } else if (st === 'others') {
       title += 'Other feats';
       ans.others = others();
@@ -8262,7 +8289,7 @@ async function creationCheckDialog() {
     } else {
       title += 'Check and save';
       ans.others = others();
-      const dup = (() => { const seen = new Set(), d = []; for (const n of [ans.originFeat, ans.speciesFeat, ...ans.slots.map((x) => x.feat)].filter(Boolean)) { if (seen.has(n)) d.push(n); seen.add(n); } return d; })();
+      const dup = (() => { const seen = new Set(), d = []; for (const n of [ans.originFeat, ans.speciesFeat, ...ans.slots.map((x) => x.feat)].filter(Boolean)) { if (seen.has(n) && !repeatable(n)) d.push(n); seen.add(n); } return d; })();
       const b = CC.baseAfter(c, ans), low = ABILITIES.filter((a) => b[a] < 3);
       const off = ans.ddb ? ans.ddb.abilities.filter((a) => ans.ddb.base[a] != null && b[a] !== ans.ddb.base[a]) : [];
       html = `<ul class="cc-sum">${CC.creationSummary(c, ans).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${baseLine()}
@@ -8283,7 +8310,14 @@ async function creationCheckDialog() {
         else if (kind === 'background') { ans = CC.withGuessedIncreases(c, lib, { ...ans, background: val }); const bf = bgE() ? CC.backgroundFeat(bgE()) : ''; const m = feats.find((n) => bf && L.featKey(n) === L.featKey(bf)); if (m) ans.originFeat = m; redraw(); return; }
         else if (kind === 'bgInc') ans.bgInc = find(CC.bgOptions(bgE() ? B.backgroundAbilities(bgE()) : []));
         else if (kind === 'originFeat') ans.originFeat = val || null;
-        else if (kind === 'slot') { const s = ans.slots[k]; s.feat = val && val !== 'asi' ? val : null; s.asi = val === 'asi' ? [] : null; s.inc = (slotOpts(s)[0]) || []; ans = CC.withGuessedIncreases(c, lib, ans); redraw(); return; }
+        else if (kind === 'slot') {
+          // Only this level changes: its increase stays if the new choice allows it, else this one is guessed. The
+          // background's and other levels' increases stay as they are.
+          const s = ans.slots[k]; s.feat = val && val !== 'asi' ? val : null; s.asi = val === 'asi' ? [] : null;
+          const io = slotOpts(s);
+          if (!io.some((o) => key(o) === key(s.inc))) { s.inc = io[0] || []; if (io.length) s.inc = CC.withGuessedIncreases(c, lib, ans).slots[k].inc || io[0]; }
+          redraw(); return;
+        }
         else if (kind === 'slotInc') ans.slots[k].inc = find(slotOpts(ans.slots[k]));
         else if (kind === 'other') ans.others[k].from = val;
         const bl = body.querySelector('.cc-base'); if (bl) bl.outerHTML = baseLine();

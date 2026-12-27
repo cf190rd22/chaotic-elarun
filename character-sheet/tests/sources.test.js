@@ -102,3 +102,17 @@ test('an instrument the class also gives stays when a background pick lets it go
   assert.ok(n.proficiencies.tools.includes('Lute'));   // Core Bard Traits gives it too
   assert.ok(n.proficiencies.tools.includes('Viol'));
 });
+
+test('a doubled background set: keep one, the other goes back onto the base, totals unchanged', () => {
+  const c = { abilities: { base: { STR: 8, DEX: 11, CON: 11, INT: 11, WIS: 12, CHA: 11 }, bonuses: [
+    { ab: 'CHA', value: 2, origin: 'background' }, { ab: 'DEX', value: 1, origin: 'background' },
+    { ab: 'DEX', value: 2, origin: 'background' }, { ab: 'CHA', value: 1, origin: 'background' }, { ab: 'DEX', value: 1, levelIndex: 3 }] } };
+  const tot = (x) => Object.fromEntries(Object.keys(x.abilities.base).map((a) => [a, x.abilities.base[a] + x.abilities.bonuses.filter((b) => b.ab === a).reduce((s, b) => s + b.value, 0)]));
+  const n = SRC.keepBackgroundSet(c, 0);
+  assert.deepEqual(tot(n), tot(c));
+  assert.deepEqual(n.abilities.bonuses.map((b) => b.ab + b.value), ['CHA2', 'DEX1', 'DEX1']);
+  assert.deepEqual(n.abilities.base, { STR: 8, DEX: 13, CON: 11, INT: 11, WIS: 12, CHA: 12 });
+  const m = SRC.keepBackgroundSet(c, 1);
+  assert.deepEqual(tot(m), tot(c));
+  assert.deepEqual(m.abilities.bonuses.map((b) => b.ab + b.value), ['DEX2', 'CHA1', 'DEX1']);
+});

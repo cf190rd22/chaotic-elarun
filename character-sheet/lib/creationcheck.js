@@ -6,7 +6,7 @@
    base + increases = the scores the character already had. Changing species or background afterwards
    then takes off exactly what that one gave. */
 import { resolve, derive } from './engine.js';
-import { choicesForLevel, classLevelAt, featKey, featAbilityRule } from './levelup.js';
+import { choicesForLevel, classLevelAt, featKey, featAbilityRule, featChoicesAs } from './levelup.js';
 import { backgroundAbilities, speciesChoices } from './build.js';
 import { fold } from './text.js';
 import { ABILITIES, SKILLS } from './rules-data.js';
@@ -30,7 +30,7 @@ export function featSlots(c, lib) {
     const upTo = (n) => ({ ...c, levels: c.levels.slice(0, n), pending: [] });
     let found = [];
     try { found = choicesForLevel(upTo(i + 1), lib, i, derive(upTo(i), lib), derive(upTo(i + 1), lib)); } catch { found = []; }
-    for (const p of found.filter((x) => x.kind === 'feat')) out.push({ levelIndex: i, cls: c.levels[i].cls, classLevel: classLevelAt(c, i), title: p.title, feature: p.feature, categories: p.categories || [] });
+    for (const p of found.filter((x) => x.kind === 'feat')) out.push({ levelIndex: i, cls: c.levels[i].cls, classLevel: classLevelAt(c, i), title: p.title, feature: p.feature, categories: p.categories || [], ...(p.only ? { only: p.only } : {}) });
   }
   return out;
 }
@@ -203,12 +203,25 @@ export function applyCreationCheck(c, lib, ans) {
     const lv = next.levels[s.levelIndex]; if (!lv) continue;
     lv.choices = { ...(lv.choices || {}) };
     const tag = { levelIndex: s.levelIndex, from: `${s.cls} ${s.classLevel}` };
-    let name = s.feat;
-    if (name && byName(name)) Object.assign(byName(name), tag);
-    else if (!name && s.asi) { name = 'Ability Score Improvement'; next.feats = [...(next.feats || []), { name, ...tag }]; }
+    const name = s.feat || (s.asi ? 'Ability Score Improvement' : null);
     if (!name) continue;
-    // An Ability Score Improvement recorded here before, now a feat (or the other way round): the old one goes.
+    // What was recorded at this level before and is now something else: an Ability Score Improvement goes; a feat
+    // stays on the sheet, no longer tied to this level (the Other feats step says where it came from).
     next.feats = (next.feats || []).filter((f) => !(f.levelIndex === s.levelIndex && f.name !== name && /^ability score improvement$/i.test(f.name)));
+    for (const f of next.feats) if (f.levelIndex === s.levelIndex && f.name !== name) { delete f.levelIndex; delete f.from; }
+    // This level's feat: the one already recorded here, else the same feat on the sheet with no source, else a new one
+    // (a feat picked from your database that the import missed).
+    const mine = next.feats.find((f) => f.name === name && f.levelIndex === s.levelIndex)
+      || next.feats.find((f) => f.name === name && f.levelIndex == null && !f.origin);
+    if (mine) Object.assign(mine, tag);
+    else {
+      next.feats.push({ name, ...tag });
+      // New on the sheet: its own choices (Skilled's skills, Magic Initiate's spells) go to Choices to make.
+      const e = resolve(next, lib, 'feat', name).entry || resolve(next, lib, 'feat', name.replace(/\s*\([^)]*\)\s*$/, '')).entry;
+      const pb = Math.ceil(Math.max(1, next.levels.length) / 4) + 1;
+      const extra = e ? featChoicesAs(e, name).map((x) => ({ id: newId(), levelIndex: s.levelIndex, cls: s.cls, classLevel: s.classLevel, ...x, ...(x.count === 'pb' ? { count: pb } : {}) })) : [];
+      if (extra.length) next.pending = [...(next.pending || []), ...extra];
+    }
     lv.choices.feats = [name];
     for (const x of s.inc || []) next.abilities.bonuses.push({ ab: x.ab, value: x.value, source: name, ...tag });
   }

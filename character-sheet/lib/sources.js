@@ -204,8 +204,16 @@ export function backgroundPicks(c, lib, featChoicesAs) {
   }
   // A 2024 shape: +2 and +1 to two different ones, or +1 to each of the three. Anything else (counted twice) isn't.
   const sh = current.map((x) => `${x.ab}${x.value}`).sort().join(',');
-  const valid = !current.length || (current.every((x) => allowed.includes(x.ab)) && ((current.length === 2 && sh.includes('2') && current[0].ab !== current[1].ab && current.some((x) => x.value === 1)) || (current.length === 3 && current.every((x) => x.value === 1) && new Set(current.map((x) => x.ab)).size === 3)));
-  return { name: e.name, abilities: allowed.length ? { allowed, current, valid } : null, picks };
+  const one = (l) => l.every((x) => allowed.includes(x.ab)) && ((l.length === 2 && l[0].ab !== l[1].ab && l.some((x) => x.value === 2) && l.some((x) => x.value === 1)) || (l.length === 3 && l.every((x) => x.value === 1) && new Set(l.map((x) => x.ab)).size === 3));
+  const valid = !current.length || one(current);
+  // Counted twice (two sets recorded one after the other): the sets, so you can keep the one you chose.
+  const sets = [];
+  if (!valid) for (const n of [2, 3]) if (current.length === n * 2 && one(current.slice(0, n)) && one(current.slice(n))) {
+    const a = current.slice(0, n), b = current.slice(n), same = a.map((x) => x.ab + x.value).join() === b.map((x) => x.ab + x.value).join();
+    sets.push(...(same ? [a] : [a, b]));   // the same set twice: one button
+  }
+  void sh;
+  return { name: e.name, abilities: allowed.length ? { allowed, current, valid, sets } : null, picks };
 }
 
 /** New ability increases from the background (+2/+1 or +1/+1/+1 among its three). */
@@ -259,4 +267,17 @@ export function reopenOriginSpells(c, origin, feature, spellChoices) {
   const pending = spellChoices.filter((x) => x.kind === 'spellpick' || x.kind === 'castability').map((x, i) => ({ id: 'rp-' + Date.now().toString(36) + i, levelIndex: null, origin, ...x }));
   next.pending = [...(next.pending || []), ...pending];
   return { character: next, pending };
+}
+
+/** Keeps one set of a doubled background's increases (sets[k] of backgroundPicks): the other comes off the bonuses
+    and goes back onto the base scores, so every total stays the same. */
+export function keepBackgroundSet(c, k) {
+  const next = JSON.parse(JSON.stringify(c));
+  const bg = (next.abilities.bonuses || []).filter((b) => b.origin === 'background');
+  const n = bg.length / 2;
+  if (!Number.isInteger(n) || (n !== 2 && n !== 3)) return next;
+  const drop = k === 0 ? bg.slice(n) : bg.slice(0, n);
+  for (const b of drop) next.abilities.base[b.ab] += +b.value;
+  next.abilities.bonuses = next.abilities.bonuses.filter((b) => !drop.includes(b));
+  return next;
 }

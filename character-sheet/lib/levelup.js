@@ -536,6 +536,16 @@ export function unreadChoices(text) {
   return out;
 }
 
+/** A Fighting Style that names its own options ("Choose one of the following options. … Dueling … Two-Weapon
+    Fighting", as College of Swords does): only those, matched to the Fighting Style feats in the database. */
+export function fightingStyleOnly(lib, text) {
+  if (!/choose one of the following(?: options)?/i.test(text || '')) return {};
+  const fs = (lib?.all?.('feat') || []).filter((e) => /fighting style/i.test(e.fields?.Category || ''));
+  const after = String(text).split(/choose one of the following(?: options)?[^\n]*\n/i)[1] || '';
+  const only = [...new Set(after.split('\n').map((l) => l.trim().replace(/[.:]$/, '')).map((l) => fs.find((e) => fold(e.name) === fold(l))?.name).filter(Boolean))];
+  return only.length ? { only } : {};
+}
+
 export function choicesForLevel(c, lib, i, before, after) {
   const cls = c.levels[i].cls, lvl = classLevelAt(c, i);
   const ce = resolve(c, lib, 'class', cls).entry;
@@ -565,7 +575,7 @@ export function choicesForLevel(c, lib, i, before, after) {
     } else if (n === 'epic boon') {
       out.push({ ...base, kind: 'feat', title: 'Epic Boon or a feat', feature: f.name, text: f.text, categories: ['Epic Boon Feat', 'General Feat', 'Origin Feat'] });
     } else if (n === 'fighting style' || /fighting style feat/i.test(f.text) && /gain (?:a|another) fighting style feat/i.test(f.text)) {
-      out.push({ ...base, kind: 'feat', title: 'Fighting Style', feature: f.name, text: f.text, categories: ['Fighting Style Feat'] });
+      out.push({ ...base, kind: 'feat', title: 'Fighting Style', feature: f.name, text: f.text, categories: ['Fighting Style Feat'], ...fightingStyleOnly(lib, f.text) });
     } else if (n === 'expertise' || /^you gain expertise in/i.test(f.text)) {
       const m = /expertise in\s+(\w+)/i.exec(f.text);
       out.push({ ...base, kind: 'expertise', title: 'Expertise', feature: f.name, text: f.text, count: num(m?.[1]) || 2 });

@@ -29,6 +29,7 @@ import * as H from '../lib/hold.js';
 import * as RU from '../lib/rulings.js';
 import { spellDamageBonus } from '../lib/bonuses.js';
 import { SPIRIT_CLASS, spiritDefs, spiritCount, chosenSpirits, sojournerLevel, hasNexus, spiritListSpells } from '../lib/spirits.js';
+import { itemSpellsFor, addItemSpells } from '../lib/spells.js';
 import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
@@ -241,10 +242,13 @@ async function apply(result, { snapshot } = {}) {
   // One new Versatile weapon (added from Items, the shop, search…): asked one hand or two once it's on the sheet.
   const newGrip = character && state.char && character.id === state.char.id && (character.inventory || []).length === (state.char.inventory || []).length + 1
     ? (character.inventory || []).find((it) => !(state.char.inventory || []).some((x) => x.id === it.id) && it.grip !== 'one' && it.grip !== 'two') : null;
+  // Items just added (by you, not a sync) that cast spells: offered to Spells once they're on the sheet.
+  const newItems = character && state.char && character.id === state.char.id && !state.undoing && Date.now() - lastUserAt < 15000
+    ? (character.inventory || []).filter((it) => !(state.char.inventory || []).some((x) => x.id === it.id)).map((it) => it.id) : [];
   if (character && character !== state.char) {
     if (snapshot) await Store.snapshot(state.char, snapshot);
     // Quick undo: the last changes to this character, in memory (History keeps the long-term copies).
-    if (state.char && character.id === state.char.id && !state.undoing) { undoMeta.set(state.char, { at: Date.now(), label: snapshot ? String(snapshot).replace(/^Before /, '') : changeSummary(state.char, character) }); state.undo = [...(state.undo || []).filter((u) => u.id === character.id).slice(-49), state.char]; if (Date.now() - lastUserAt < 5000) showUndo(); }
+    if (state.char && character.id === state.char.id && !state.undoing) { undoMeta.set(state.char, { at: Date.now(), label: snapshot ? String(snapshot).replace(/^Before /, '').replace(/^./, (m) => m.toUpperCase()) : changeSummary(state.char, character) }); state.undo = [...(state.undo || []).filter((u) => u.id === character.id).slice(-49), state.char]; if (Date.now() - lastUserAt < 5000) showUndo(); }
     state.char = character;
     await persist();
   }
@@ -262,6 +266,38 @@ async function apply(result, { snapshot } = {}) {
   const lg = $('#rollLog'); if (lg && (before || events.length)) lg.innerHTML = rollLogHtml();
   await handleEvents(events);
   if (newGrip) await askGrip(newGrip.id);
+  if (newItems.length) await autoItemSpells(newItems);
+}
+/** Items you've just added (from Items, the shop, a pasted list, a DM's gift you accepted) that cast spells: their
+    spells go straight into Spells, from the item, with one Undo step. Never for a sync, an import or a library update. */
+async function autoItemSpells(ids) {
+  const c = state.char, lib = LB();
+  let next = c; const got = [];
+  for (const id of ids) {
+    const it = (c.inventory || []).find((x) => x.id === id); if (!it) continue;
+    let r; try { r = itemSpellsFor(next, lib, it); } catch { continue; }
+    if (!r.missing.length) continue;
+    next = addItemSpells(next, lib, it); got.push(`${it.name}: ${r.missing.length}`);
+  }
+  if (!got.length) return;
+  const n = (next.spells || []).length - (c.spells || []).length;
+  await apply({ character: next }, { snapshot: `Before adding spells from ${ids.map((id) => (c.inventory || []).find((x) => x.id === id)?.name).filter(Boolean).join(', ')}` });
+  toast(`${n} spell${n > 1 ? 's' : ''} added to Spells from ${got.map((x) => x.replace(/: \d+$/, '')).join(', ')}. Menu → Undo takes them away.`, 'ok done');
+}
+/** Items that cast spells (an Instrument of the Bards, a Wand of Fireballs): put their spells in Spells, from the item. */
+async function offerItemSpells(ids, { asked = false } = {}) {
+  const c = state.char, lib = LB();
+  const found = ids.map((id) => (c.inventory || []).find((x) => x.id === id)).filter(Boolean).map((it) => ({ it, ...itemSpellsFor(c, lib, it) })).filter((x) => x.missing.length);
+  if (!found.length) { if (asked) toast('Its spells are already in Spells'); return; }
+  const html = `<p class="small muted">Tick the spells to add to Spells. Each is cast from its item: at the level its text gives, once per dawn or with its charges where the text says so.${found.some((x) => { try { return Q.resolveItem(lib, Q.equipmentTables(lib), x.it).needsAttunement; } catch { return false; } }) ? ' It needs attunement to use.' : ''}</p>`
+    + found.map((x, k) => `${found.length > 1 ? `<h4>${esc(x.it.name)}</h4>` : ''}<div class="choice cols">${x.missing.map((n) => `<label class="row isp-row"><input type="checkbox" data-isp="${k}" value="${esc(n)}" checked> ${esc(n)}</label>`).join('')}</div>`).join('');
+  const go = await ask(found.length === 1 ? `Spells from ${found[0].it.name}` : 'Spells from your new items', html, [{ label: 'Not now', value: null }, { label: 'Add to Spells', value: 'add', kind: 'primary' }]);
+  if (go !== 'add') return;
+  let next = state.char, n = 0;
+  found.forEach((x, k) => { const pick = [...document.querySelectorAll(`#dlgBody [data-isp="${k}"]:checked`)].map((i) => i.value); if (!pick.length) return; next = addItemSpells(next, lib, x.it, pick); n += pick.length; });
+  if (!n) return;
+  await apply({ character: next }, { snapshot: `Before adding spells from ${found.map((x) => x.it.name).join(', ')}` });
+  toast(`${n} spell${n > 1 ? 's' : ''} added to Spells`);
 }
 /** A Versatile weapon just added: one hand or two? (Its side panel switches it later.) */
 /** Short forms for damage types, as the player wants them ("B" for Bludgeoning, or anything else). Saved as they type. */
@@ -4692,6 +4728,7 @@ async function onClick(ev) {
       return apply(r);
     }
     case 'attOpen': { const id = `it:${el.dataset.id}`; if (!openSide({ kind: 'details', id })) { const d = document.querySelector(`details[data-side="${CSS.escape(id)}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } } return; }
+    case 'itSpells': return offerItemSpells([el.dataset.id], { asked: true });
     case 'itAttune': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { attuned: !it.attuned, ...(!it.attuned ? { equipped: true } : {}) })); }
     case 'itQty': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { qty: it.qty + +el.dataset.d })); }
     case 'itDrink': {
@@ -6798,6 +6835,7 @@ function gearHtml() {
       <div class="row wrap">
         ${wear(r) ? `<button data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}">${it.equipped ? 'Unequip' : 'Equip'}</button>` : ''}
         ${r.needsAttunement ? `<button data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}">${it.attuned ? 'End attunement' : 'Attune'}</button>` : ''}
+        ${(() => { try { const m = itemSpellsFor(CL(), lib, it).missing.length; return m ? `<button data-act="itSpells" data-id="${esc(it.id)}">Add its spells (${m})</button>` : ''; } catch { return ''; } })()}
         ${potion ? `<button class="ok" data-act="itDrink" data-id="${esc(it.id)}">Drink (${esc(potion)})</button>` : r.magic?.consumable ? `<button data-act="itQty" data-id="${esc(it.id)}" data-d="-1">Use one</button>` : ''}
         <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">−</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
         ${pinBtn(`it:${it.id}`, '')}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itEdit" data-fx="1" data-id="${esc(it.id)}" title="Add changes it gives: Speed, AC, saves, skills...">± Adjust</button><button data-act="itMode" data-id="${esc(it.id)}" title="A mode you switch on when you use it (Boots of Speed: Speed doubled), with a tracker if it has uses">⚡ Mode</button><button data-act="itParty" data-id="${esc(it.id)}">→ Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;

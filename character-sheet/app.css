@@ -3628,3 +3628,4 @@ body.ch-locked .mn-lock{display:inline-flex}
 .ul-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: .8em; background: var(--line, #333); }
 .ul-t { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .ul-go { flex: none; font-size: .85em; opacity: .8; white-space: nowrap; }
+.isp-row { min-height: 44px; align-items: center; }

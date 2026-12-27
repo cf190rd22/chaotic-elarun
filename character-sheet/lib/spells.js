@@ -91,18 +91,80 @@ function longerSpellNames(lib, name) {
   const f = fold(name).trim();
   return memo.get(k).filter((n) => { const g = fold(n).trim(); return g !== f && new RegExp(`\\b${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(g); });
 }
-export function itemSpellRule(c, lib, s) {
-  if (!s?.from || !(c.inventory || []).length) return null;
-  const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
-  if (!it) return null;
-  // Its database entry: the one it's linked to ("Mac-Fuirmidh Cittern" → Instrument of the Bards), else by its name.
-  // Its own form of a shared item first ("Mac-Fuirmidh Cittern (Instrument of the Bards)"), then the entry it's linked to, then its name.
+/** An inventory item's own text (desc, notes) and its database text cut to this item's row. */
+export function itemTexts(c, lib, it) {
+  // Its database entry: its own form of a shared item first ("Mac-Fuirmidh Cittern (Instrument of the Bards)"), then the
+  // entry it's linked to, then its name.
   let e = itemVariant(lib, it.name, it.entry) || (it.entry && lib?.find?.('item', it.entry)) || resolve(c, lib, 'item', it.ref?.name || it.name).entry;
   // A stub entry with no text (a name listed in one book, its text in another): read the one of the same name that has it.
   if (e && !String(e.text || e.desc || '').trim() && lib?.all) e = lib.all('item').find((x) => fold(x.name) === fold(e.name) && String(x.text || x.desc || '').trim()) || e;
   // Its own text first (an old sheet's "Barkskin (2nd) (1 Charge)"), then the database entry cut to this item's row.
   const own = [it.desc, it.notes].filter((x) => typeof x === 'string' && x).join('\n');
   const dbText = itemOwnText([e?.text, e?.desc, e?.fields?.Spells ? `Spells: ${e.fields.Spells}` : ''].filter((x) => typeof x === 'string' && x).join('\n'), it.name, e?.name);
+  return { own, dbText, entry: e };
+}
+/**
+ * The spells an item's text says it casts, as named in your database: "cast one of the following spells: Fly,
+ * Invisibility, Levitate…", a list of "Fire Storm (7th)" lines, "a Spell Charge Cost" table, "expend 1 charge to cast
+ * Gate", "you can use an action to cast the Fireball spell". Only names that are spells in the database count.
+ */
+export function itemSpellNames(text, lib) {
+  if (!lib?.all || !text) return [];
+  const memo = lib.memo || new Map(), k = 'spellNameMap';
+  if (!memo.has(k)) memo.set(k, new Map(lib.all('spell').map((e) => [fold(e.name).replace(/[’']/g, "'").trim(), e.name])));
+  const names = memo.get(k);
+  const t = String(text).replace(/[’]/g, "'");
+  const out = [], add = (raw) => {
+    const x = fold(String(raw || '').replace(/^(?:the|a|an|either|or|and)\s+/i, '').replace(/\s+spells?$/i, '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/[*_]/g, '')).replace(/[’']/g, "'").trim();
+    const n = names.get(x); if (n && !out.includes(n)) out.push(n);
+    return !!n;
+  };
+  // Commas first, so "Protection from Evil and Good" stays whole; "Fly or Levitate" is split only when it isn't a spell.
+  const addList = (txt) => { for (const part of String(txt).split(/,\s*/)) { const p = part.replace(/^(?:and|or)\s+/i, ''); if (!add(p)) for (const q of p.split(/\s+(?:and|or)\s+/)) add(q); } };
+  // "the following spells: A, B, and C." / "one of these spells: A, B, or C"
+  for (const m of t.matchAll(/(?:following|these) spells?(?: from it)?\s*(?:\([^)]*\))?\s*:\s*([^.\n]+)/gi)) addList(m[1]);
+  // A "Spells: A, B, C" line (the database's Spells field)
+  for (const m of t.matchAll(/^\s*Spells\s*(?:\([^)]*\))?\s*:\s*(.+)$/gim)) addList(m[1]);
+  // A table row: any cell that is a spell ("Mage Armor\t1", "1-6\tBead of Blessing\tBless")
+  if (/\bcast|\bspells?\b/i.test(t)) for (const line of t.split('\n')) if (line.includes('\t')) for (const cell of line.split('\t')) add(cell);
+  // "cast the level 5 version of Magic Missile"
+  for (const m of t.matchAll(/version of ((?:[A-Z][\w'-]*\s*){1,5})/g)) { const w = m[1].trim().split(/\s+/); for (let n = w.length; n > 0; n--) { const b = out.length; add(w.slice(0, n).join(' ')); if (out.length > b) break; } }
+  // A line per spell: "Fire Storm (7th)", "Shillelagh (Cantrip)", "Cure Wounds (level 3) (1 Charge)", "Fireball (level 5 version) 5"
+  for (const line of t.split('\n')) { const m = /^\s*(?:[-•*]\s*)?([A-Z][^()\t\n:]{1,60}?)\s*\((?:\d+(?:st|nd|rd|th)|cantrip|level\s*\d)[^)]*\)/i.exec(line); if (m) add(m[1]); }
+  // "cast the Fireball spell", "to cast Gate", "cast Fly or Levitate from it"
+  for (const m of t.matchAll(/\bcast (?:the )?((?:[A-Z][\w'\/-]*(?:\s+(?:of|from|and|or|the|with|to|into|without|in|on|at|for|by|a)\b)?\s*){1,7})/g)) {
+    // "the Meld into Stone or Stone Shape spell": each side of "or", longest name first.
+    for (const side of m[1].trim().split(/\s+or\s+/)) { const words = side.trim().split(/\s+/); for (let n = words.length; n > 0; n--) if (add(words.slice(0, n).join(' '))) break; }
+  }
+  return out;
+}
+/** The spells an item casts that aren't yet on the character's list from it: { names, missing }. */
+export function itemSpellsFor(c, lib, it) {
+  const { own, dbText } = itemTexts(c, lib, it);
+  const names = [...new Set([...itemSpellNames(own, lib), ...itemSpellNames(dbText, lib)])];
+  const have = new Set((c.spells || []).filter((s) => fold(s.from || '') === fold(it.name)).map((s) => fold(s.name)));
+  return { names, missing: names.filter((n) => !have.has(fold(n))) };
+}
+/** The character with an item's missing spells added: each from the item, prepared, once per dawn where its text says so. */
+export function addItemSpells(c, lib, it, only = null) {
+  const { missing } = itemSpellsFor(c, lib, it);
+  const pick = only ? missing.filter((n) => only.includes(n)) : missing;
+  if (!pick.length) return c;
+  const next = { ...c, spells: [...(c.spells || [])] };
+  for (const name of pick) {
+    const s = { name, from: it.name, prepared: true, always: false };
+    const r = itemSpellRule(next.inventory ? next : c, lib, s);
+    const lvl = spellLevel(resolve(c, lib, 'spell', name).entry || {});
+    if (r?.once && lvl > 0) s.single = { reset: 'long', used: false };
+    next.spells.push(s);
+  }
+  return next;
+}
+export function itemSpellRule(c, lib, s) {
+  if (!s?.from || !(c.inventory || []).length) return null;
+  const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
+  if (!it) return null;
+  const { own, dbText } = itemTexts(c, lib, it);
   const longer = longerSpellNames(lib, s.name);
   const a = itemSpellText(own, s.name, '', longer), b = itemSpellText(dbText, s.name, s.notes, longer);
   const pick = (k) => (a[k] != null && a[k] !== false ? a[k] : b[k]);

@@ -111,7 +111,9 @@ export function renderDesc(text, ctx = null) {
     if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
     let j = k + 1; while (j < lines.length && !lines[j].trim()) j++;
     const n = (lines[j] || '').trim();
-    return n.length > 30 && !isPipe(n) && /[.!?)”"]$/.test(n);
+    // A list of names with a level ("Fly (3rd)", "Protection from Evil and Good (1st)") is a list, not a heading and its text.
+    const listy = (x) => /^[A-Z][^.:]*\((?:\d+(?:st|nd|rd|th)|cantrip|level \d+)[^)]*\)(?:\s*\([^)]*\))?$/i.test(x);
+    return n.length > 30 && !isPipe(n) && /[.!?)”"]$/.test(n) && !(listy(t) && listy(n));
   };
   const chosen = ctx?.chosen ? new Set([...ctx.chosen].map((x) => String(x).toLowerCase())) : null;
   let html = '', i = 0, pastIntro = false;

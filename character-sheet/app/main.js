@@ -679,7 +679,7 @@ function renderNow() {
     }
   } catch { /* the hold never stops the sheet */ }
   // A level asks for its feat once, and not at all once it has one.
-  { const t = L.tidyFeatPending(state.char); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } }
+  { const t = L.upgradeMasteryConfirm(L.tidyFeatPending(state.char)); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } }
   D = derive(state.char, state.lib);
   // A "pick N spells" choice the player has already filled another way (Add spell): it goes, or shrinks to what's left.
   if ((state.char.pending || []).some((q) => q.kind === 'spells')) {
@@ -6480,12 +6480,16 @@ async function chooseSkillsDialog(p, about, later) {
 async function chooseOptionsDialog(p, about, later) {
   const have = new Set((CL().custom?.features || []).filter((f) => f.group === p.feature).map((f) => fold(f.name)));
   const again = (o) => /more than once|repeatable/i.test(o.text || '');
-  const opts = (p.options || []).filter((o) => !have.has(fold(o.name)) || again(o)).sort((a, b) => a.name.localeCompare(b.name));
+  // A feat's Weapon Mastery (Weapon Master): the weapons with a mastery property, from your database.
+  // "provided you have proficiency with it": the weapons you're proficient with first, the others marked.
+  const wm = p.what === 'weapon mastery', wt = wm ? Q.equipmentTables(LB()) : null;
+  const wprof = (o) => !wm || Q.weaponProficient(CL().proficiencies?.weapons || [], Q.mundane(wt, o.name));
+  const opts = (p.options || (wm ? (L.masteryOptions(LB()) || []).map((o) => ({ ...o, cost: null, mastery: o.cost, notProf: !wprof(o) })) : null) || []).filter((o) => !have.has(fold(o.name)) || again(o)).sort((a, b) => (a.notProf ? 1 : 0) - (b.notProf ? 1 : 0) || a.name.localeCompare(b.name));
   const totalLevel = (CL().levels || []).length;
   const cando = (o) => !o.prereq || !p.cls || L.optionLevelOk(o, p.cls, p.classLevel, totalLevel);
   const optRow = (o, i) => {
     const ok = cando(o);
-    return `<div class="opt-row ${ok ? '' : 'no'}"><input type="checkbox" data-op="${i}" aria-label="${esc(o.name)}" ${ok ? '' : 'disabled data-locked'}><details class="opt"><summary><span><b>${esc(o.name)}</b>${have.has(fold(o.name)) ? ' <span class="muted small">(again)</span>' : ''}${o.prereq ? `<span class="small ${ok ? 'muted' : 'warn-text'}" style="display:block">Prerequisite: ${esc(o.prereq)}</span>` : ''}${o.cost ? `<span class="small muted" style="display:block">Cost: ${esc(o.cost)}</span>` : ''}</span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(o.text || 'No description in your database.')}</div></details></div>`;
+    return `<div class="opt-row ${ok ? '' : 'no'}"><input type="checkbox" data-op="${i}" aria-label="${esc(o.name)}" ${ok ? '' : 'disabled data-locked'}><details class="opt"><summary><span><b>${esc(o.name)}</b>${have.has(fold(o.name)) ? ' <span class="muted small">(again)</span>' : ''}${o.prereq ? `<span class="small ${ok ? 'muted' : 'warn-text'}" style="display:block">Prerequisite: ${esc(o.prereq)}</span>` : ''}${o.mastery ? `<span class="small muted" style="display:block">${esc(o.mastery)}${o.notProf ? ' · <span class="warn-text">not proficient: the mastery needs proficiency with it</span>' : ''}</span>` : ''}${o.cost ? `<span class="small muted" style="display:block">Cost: ${esc(o.cost)}</span>` : ''}</span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(o.text || 'No description in your database.')}</div></details></div>`;
   };
   const html = `${about}${opts.length ? `<p>Choose ${p.count}${have.size ? ` (you already have ${have.size})` : ''}. Tap a name to read it.</p><div class="choice">${opts.map(optRow).join('')}</div>${opts.some((o) => !cando(o)) ? '<p class="small muted">Greyed-out options need a higher level. Other prerequisites (a pact, a cantrip) are shown for you to check.</p>' : ''}` : `<p>Your database doesn't list the options for this, so write down what you chose (it goes on your Features).</p>`}
     <label class="small">Notes${opts.length ? ' (optional)' : ''}<textarea id="opNote" style="min-height:60px" placeholder="${opts.length ? '' : 'For example: Agonizing Blast, Pact of the Tome'}"></textarea></label>`;
@@ -6914,7 +6918,7 @@ async function addItemDialog(opts = {}) {
   let current = [];
   const v = await ask(opts.title || 'Add item', `${opts.equip ? '<p class="small muted">Weapons you add here are equipped, so they appear in your Actions with their attack and damage.</p>' : ''}<div class="seg" id="aiCats">${cats.map(([k, l]) => `<button type="button" data-cat="${k}" aria-pressed="${cat === k}">${l}</button>`).join('')}</div>
     <input id="aiQ" type="search" placeholder="Search items" aria-label="Search items"><div id="aiList" class="choice"></div>`,
-  [{ label: 'Your own item…', value: 'custom' }, { label: 'Done', value: null, kind: 'primary' }], {
+  [...(opts.party ? [] : [{ label: 'Paste a list…', value: 'paste' }]), { label: 'Your own item…', value: 'custom' }, { label: 'Done', value: null, kind: 'primary' }], {
     onOpen: (body) => {
       const redraw = () => { current = pool(); body.querySelector('#aiList').innerHTML = html(); };
       // A description is drawn when its row is opened (hundreds of items).
@@ -6947,8 +6951,72 @@ async function addItemDialog(opts = {}) {
     },
   });
   if (v === 'custom') return opts.party ? partyEditDialog(null) : editItemDialog(null);
+  if (v === 'paste') return pasteItemsDialog();
   if (v && v.magic) return addMagicItem(v.magic, v.qty);
 }
+
+/** A list of items pasted from anywhere: each line matched to your database (magic items, weapons, armour, gear,
+    tools), shown to check, then all added in one go. Anything not found can go in as your own item, or be left out. */
+async function pasteItemsDialog(text = '') {
+  const c0 = CL(), lib = LB(); if (!c0 || !lib) return;
+  const t = await ask('Paste a list of items', `<p class="small muted">One item per line, or several with commas. A number before or after a name is the quantity (2 Daggers, Dagger x2); “+1” is kept as the bonus. Copied from a table (D&amp;D Beyond, a spreadsheet)? The first column is the name.</p>
+    <textarea id="piText" rows="10" placeholder="Rapier&#10;2 Daggers&#10;Longsword +1&#10;Potion of Healing x3&#10;Backpack, 10 Torches, Rope">${esc(text)}</textarea>`,
+    [{ label: 'Cancel', value: null }, { label: 'Match ▶', value: 'go', kind: 'primary' }], { check: () => ($('#piText').value.trim() ? '' : 'Paste at least one item.') });
+  if (t !== 'go') return;
+  const raw = $('#piText')?.value || text;
+  return pasteItemsCheck(raw);
+}
+async function pasteItemsCheck(raw) {
+  const lib = LB(), tables = Q.equipmentTables(lib);
+  const rows = I.parseItemList(lib, raw);
+  if (!rows.length) { toast('Nothing to add in that list', 'warn'); return; }
+  const carried = new Set((CL().inventory || []).map((x) => fold(x.name)));
+  const own = '__own__';
+  const pick = rows.map((r) => {
+    const m = r.match, e = m?.entry ? lib.find('item', m.entry) : null, mi = e ? Q.magicInfo(e) : null;
+    const baseOpts = mi && !m.base ? Q.baseOptions(tables, mi) : [];
+    const sugg = m ? [] : I.itemSuggestions(lib, r.name, 6);
+    return { ...r, e, mi, baseOpts, sugg, have: carried.has(fold(r.name)) };
+  });
+  const what = (x) => x.e ? `${x.mi?.rarity || 'Magic item'}${x.mi?.attunement ? ' · attunement' : ''}` : x.match?.base ? (mundaneKind(tables, x.match.base) || 'Gear') : '';
+  const row = (x, i) => `<div class="pi-row${x.match ? '' : ' pi-miss'}">
+    <label class="pi-tick"><input type="checkbox" data-pi="${i}" ${x.have ? '' : 'checked'} aria-label="Add ${esc(x.name)}"></label>
+    <div class="pi-main"><div><b>${esc(x.name)}</b>${x.have ? ' <span class="pill sm">already in Items</span>' : ''}</div>
+      ${x.match ? `<div class="small">✓ ${esc(x.e ? x.e.name : x.match.base)}${x.match.bonus ? ` +${x.match.bonus}` : ''} <span class="muted">${esc(what(x))}</span></div>`
+        : `<label class="small">Not in your database: <select data-pis="${i}"><option value="${own}">Add as my own item</option>${x.sugg.map((n) => `<option value="${esc(n)}">Did you mean ${esc(n)}?</option>`).join('')}</select></label>`}
+      ${x.baseOpts.length ? `<label class="small">Which ${x.mi.baseChoices.kind === 'weapon' ? 'weapon' : 'armour'}? <select data-pib="${i}">${x.baseOpts.map((o) => `<option>${esc(o.name)}</option>`).join('')}</select></label>` : ''}</div>
+    <label class="small pi-qty">Qty <input type="number" min="1" value="${x.qty}" data-piq="${i}"></label></div>`;
+  const found = pick.filter((x) => x.match).length;
+  const v = await ask('Paste a list: check and add', `<p class="small"><b>${found} of ${pick.length}</b> found in your database.${pick.length - found ? ' The rest can go in as your own items (name only, no numbers) or be left out: untick them.' : ''}</p><div class="pi-list">${pick.map(row).join('')}</div>`,
+    [{ label: '◀ Back', value: 'back' }, { label: 'Add ticked items', value: 'add', kind: 'primary' }], {
+      check: (val) => (val === 'add' && !document.querySelectorAll('#dlgBody [data-pi]:checked').length ? 'Tick at least one item.' : ''),
+      onOpen: (body) => {
+        const upd = () => { const n = body.querySelectorAll('[data-pi]:checked').length; const b = [...document.querySelectorAll('#dlg button')].find((x) => /Add ticked|Add \d/.test(x.textContent)); if (b) b.textContent = `Add ${n} item${n === 1 ? '' : 's'}`; };
+        body.addEventListener('change', upd); upd();
+      },
+    });
+  if (v === 'back') return pasteItemsDialog(raw);
+  if (v !== 'add') return;
+  let next = CL(); const added = [], own2 = [];
+  for (const [i, x] of pick.entries()) {
+    if (!$(`#dlgBody [data-pi="${i}"]`)?.checked && !document.querySelector(`[data-pi="${i}"]:checked`)) continue;
+    const qty = Math.max(1, +(document.querySelector(`[data-piq="${i}"]`)?.value) || x.qty);
+    let m = x.match;
+    const s = document.querySelector(`[data-pis="${i}"]`)?.value;
+    if (!m && s && s !== own) m = I.matchItem(lib, s, tables) || null;
+    if (!m) { next = I.addItem(next, lib, { name: x.name, qty, custom: true }).character; own2.push(x.name); continue; }
+    const base = document.querySelector(`[data-pib="${i}"]`)?.value || m.base;
+    const e = m.entry ? lib.find('item', m.entry) : null, mi = e ? Q.magicInfo(e) : null;
+    let name = !x.match && s ? s : x.name;
+    if (mi?.baseChoices && base && !new RegExp(base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(name)) name = `${name} (${base})`;
+    const r = I.addItem(next, lib, { name, qty, ...(e && fold(e.name) !== fold(name) ? { entry: e.name } : {}), ...(base && fold(base) !== fold(name) ? { base } : {}), ...(m.bonus ? { bonus: m.bonus } : {}) });
+    next = r.character; added.push(name);
+  }
+  if (!added.length && !own2.length) return;
+  await apply({ character: next, events: [] }, { snapshot: 'Before adding a pasted list of items' });
+  toast(`Added ${added.length + own2.length} item${added.length + own2.length === 1 ? '' : 's'} to Items${own2.length ? ` (${own2.length} as your own: ${own2.join(', ')})` : ''}`, 'done', 7000);
+}
+const mundaneKind = (tables, name) => { const r = Q.mundane(tables, name); return r ? ({ weapon: 'Weapon', armor: 'Armour', shield: 'Shield', ammunition: 'Ammunition' }[r.kind] || (tables.tools.has(fold(r.name)) ? 'Tool' : 'Gear')) : ''; };
 
 /** One of something into the party inventory (held by this character), from search or a database panel. */
 async function addToParty(name, entry = null) {
@@ -8630,8 +8698,14 @@ async function chooseToolsDialog(p, about, later, g = [p]) {
   const own = (CL().proficiencies?.tools || []).filter((x) => untraced.has(fold(x)) && (!/instrument/i.test(p.what || '') || !known.has(fold(x))));
   const groups = pickToolGroups(p.what, own);
   const count = g.reduce((a, x) => a + (x.count || 1), 0);
+  // Whose pick this is, in the database's own words: a background's tool, a feat's instruments, a class's.
+  const bgE = p.origin === 'background' && CL().background ? resolve(CL(), LB(), 'background', CL().background).entry : null;
+  const bgFeat = bgE ? CC.backgroundFeat(bgE) : '';
+  const whose = bgE && !/musician|crafter|skilled/i.test(p.feature || '') && p.feature !== bgFeat
+    ? `<p class="banner small">${esc(bgE.name)}’s own tool proficiency. Its entry in your database says: “${esc(bgE.fields?.['Tool Proficiencies'] || p.what || '')}”.${bgFeat ? ` ${esc(bgFeat)}’s picks are asked separately.` : ''}</p>`
+    : p.origin === 'background' && p.feature ? `<p class="banner small">${esc(p.feature)} (${esc(CL().background || 'your background')}’s Origin feat): ${esc(String(p.title || '').replace(/^[^:]*:\s*/, ''))}. This is separate from ${esc(CL().background || 'the background')}’s own tool.</p>` : '';
   const from = g.length > 1 ? `<p class="small muted">From ${g.map((x) => `${esc(pendingWhereShort(x))} (${x.count || 1})`).join(', ')}.</p>` : '';
-  const v = await ask(groupTitle(g), `<p><b>Pick ${count} tool${count > 1 ? 's' : ''} to be proficient with</b>${p.what ? ` (${esc(p.what)})` : ''}. <span id="tlCount" class="muted">0 of ${count}</span></p>${from}
+  const v = await ask(groupTitle(g), `<p><b>Pick ${count} tool${count > 1 ? 's' : ''} to be proficient with</b>${p.what ? ` (${esc(p.what)})` : ''}. <span id="tlCount" class="muted">0 of ${count}</span></p>${whose}${from}
     ${groups.map(([gn, list]) => `<h4 class="small muted">${esc(gn)}</h4><div class="choice cols">${list.map((n) => `<label class="row ct-l"><input type="checkbox" data-tool="${esc(n)}" ${have.has(fold(n)) ? 'disabled checked' : ''}><span>${esc(n)}${have.has(fold(n)) ? '<small class="muted ct-n">already have</small>' : untraced.has(fold(n)) ? '<small class="muted ct-n">proficient, source not recorded: tick if this is where it came from</small>' : ''}</span></label>`).join('')}</div>`).join('')}
     <label class="small">Something else<input id="tlOther" placeholder="Type a name"></label>${g.length > 1 ? '' : about}`, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => { const upd = () => { const n = body.querySelectorAll('[data-tool]:checked:not(:disabled), [data-tool].pick:checked').length + (body.querySelector('#tlOther').value.trim() ? 1 : 0); body.querySelectorAll('[data-tool]').forEach((x) => { if (have.has(fold(x.dataset.tool))) return; x.disabled = !x.checked && n >= count; x.classList.toggle('pick', x.checked); }); const c = body.querySelector('#tlCount'); if (c) c.textContent = `${n} of ${count}`; }; body.addEventListener('change', upd); body.addEventListener('input', upd); },

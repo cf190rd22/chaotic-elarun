@@ -237,6 +237,11 @@ export function featChoices(entry, takenAs = '') {
     } else if (/proficiency with (one|two|three) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.test(line)) {
       const m = /proficiency with (\w+) (?:different )?([A-Z][A-Za-z’' ]+?) of your choice/i.exec(line);
       out.push({ kind: 'tools', title: `${entry.name}: ${m[1]} ${m[2]}`, feature: entry.name, text: entry.text, count: num(m[1]) || 1, what: m[2] });
+    } else if (/mastery propert(?:y|ies) of (one|two|three|\d+) kinds? of /i.test(line)) {
+      // Weapon Master: "the mastery property of one kind of Simple or Martial weapon of your choice". Picked as a
+      // Weapon Mastery, so the weapon's mastery shows on Actions as a class's Weapon Mastery does.
+      const k = num(/mastery propert(?:y|ies) of (\w+) kinds?/i.exec(line)[1]) || 1;
+      out.push({ kind: 'choice', title: `${entry.name}: Weapon Mastery (${k} kind${k > 1 ? 's' : ''} of weapon)`, feature: `Weapon Mastery (${entry.name})`, text: entry.text, count: k, what: 'weapon mastery', options: null, optionsFeature: null });
     } else if (sectionChoice(readChoice(line), entry.name)) {
       out.push({ ...sectionChoice(readChoice(line), entry.name), feature: entry.name, text: entry.text });
     } else {
@@ -244,7 +249,7 @@ export function featChoices(entry, takenAs = '') {
     }
   }
   // A choice the sheet couldn't read: one item to check for the feat.
-  if (unread.length) out.push({ kind: 'confirm', title: `${entry.name}: check your choice`, feature: entry.name, text: entry.text, sentences: unread });
+  if (unread.length) out.push(...unreadPending({}, entry.name, entry.text, unread));
   const cast = out.some((p) => p.kind === 'spellpick') && castingChoice(entry.text, entry.name);
   if (cast) out.push(cast);
   return out;
@@ -536,6 +541,43 @@ export function unreadChoices(text) {
   return out;
 }
 
+/**
+ * Sentences that "check your choice" would otherwise ask about, read where their wording is one of the common shapes
+ * in the 2024 books, so each class, subclass and feat with them is asked properly without being handled one by one:
+ * - a list in the sentence: "Choose one of the following damage types: Acid, Cold, Fire, Lightning, or Thunder",
+ *   "two of the following damage types of your choice: …", "one of the eight schools of magic: …" → a choice of those;
+ * - "You know Thieves' Cant and one other language of your choice" → a language pick.
+ * Returns { picks: [pending without id/base], rest: [sentences still to check] }.
+ */
+export function listedChoices(name, sentences) {
+  const picks = [], rest = [];
+  for (const s of sentences || []) {
+    const m = /\b(one|two|three|four|\d+) of the (?:following|\w+) ([a-z][a-z ]*?)(?: of your choice)?:\s*([^.]+?)\.?$/i.exec(s)
+      || /\bchoose (a|an|one|two|three) ([a-z][a-z ]*?):\s*([^.]+?)\.?$/i.exec(s);   // "Choose a damage type: Acid, Cold, Fire, or Lightning."
+
+    if (m) {
+      const items = m[3].split(/,\s*(?:or\s+|and\s+)?|\s+or\s+|\s+and\s+/).map((x) => x.trim()).filter(Boolean);
+      if (items.length >= 2 && items.every((x) => /^[A-Z][\w’' -]{1,30}$/.test(x))) {
+        const n = num(m[1]) || 1, what = m[2].trim().replace(/s?$/, n > 1 ? 's' : '');
+        picks.push({ kind: 'choice', title: `${name}: choose ${n} ${n > 1 ? what : what.replace(/(ies)$/, 'y').replace(/s$/, '')}`, feature: name, count: n, what, options: items.map((x) => ({ name: x, text: '' })), optionsFeature: null, text: s });
+        continue;
+      }
+    }
+    // "use the mastery property of one kind of Simple or Martial weapon of your choice" (Martial Training, Catastrophic Power)
+    const ms = /mastery propert(?:y|ies) of (one|two|three|\d+) (?:kinds? of )?(?:Simple or Martial |Simple |Martial |melee )?weapons?/i.exec(s);
+    if (ms) { const n = num(ms[1]) || 1; picks.push({ kind: 'choice', title: `${name}: Weapon Mastery (${n} kind${n > 1 ? 's' : ''} of weapon)`, feature: `Weapon Mastery (${name})`, count: n, what: 'weapon mastery', options: null, optionsFeature: null }); continue; }
+    const lg = /\b(?:and|plus) (one|two|three) (?:other|additional|more|extra) languages? of your choice/i.exec(s) || /\b(?:learn|know|gain) (one|two|three) (?:other |additional |extra )?languages? of your choice/i.exec(s);
+    if (lg) { const n = num(lg[1]) || 1; picks.push({ kind: 'languages', title: `${name}: choose ${n} language${n > 1 ? 's' : ''}`, feature: name, count: n }); continue; }
+    rest.push(s);
+  }
+  return { picks, rest };
+}
+/** The pending for a feature's unread sentences: the shapes listedChoices reads, then one "check your choice" for the rest. */
+export function unreadPending(base, name, text, sentences) {
+  const { picks, rest } = listedChoices(name, sentences);
+  return [...picks.map((x) => ({ ...base, text, ...x })), ...(rest.length ? [{ ...base, kind: 'confirm', title: `${name}: check your choice`, feature: name, text, sentences: rest }] : [])];
+}
+
 /** A Fighting Style that names its own options ("Choose one of the following options. … Dueling … Two-Weapon
     Fighting", as College of Swords does): only those, matched to the Fighting Style feats in the database. */
 export function fightingStyleOnly(lib, text) {
@@ -691,7 +733,7 @@ export function choicesForLevel(c, lib, i, before, after) {
     if (out.some((p) => p.feature === f.name)) continue;
     if (/ subclass$/.test(bare(f.name)) || /^(ability score improvement|epic boon|fighting style|expertise|spellcasting|pact magic)$/.test(bare(f.name))) continue;
     const unread = unreadChoices(f.text);
-    if (unread.length) out.push({ ...base, kind: 'confirm', title: `${f.name}: check your choice`, feature: f.name, text: f.text, sentences: unread });
+    if (unread.length) out.push(...unreadPending(base, f.name, f.text, unread));
   }
   return out.map((p) => ({ id: newId(), ...p }));
 }
@@ -1454,4 +1496,18 @@ export function tidyFeatPending(c) {
     seen.add(k); return true;
   });
   return keep.length === (c.pending || []).length ? c : { ...c, pending: keep };
+}
+
+/** A Weapon Master "check your choice" from before the sheet read it: now its Weapon Mastery pick, unless one is
+    recorded already (brought from D&D Beyond). Returns the same character when nothing changes. */
+export function upgradeMasteryConfirm(c) {
+  const list = c.pending || [];
+  const i = list.findIndex((p) => p.kind === 'confirm' && (p.sentences || []).some((x) => /mastery propert(?:y|ies) of (?:one|two|three|\d+) kinds? of /i.test(x)));
+  if (i < 0) return c;
+  const p = list[i], feature = `Weapon Mastery (${p.feature})`;
+  const rest = (p.sentences || []).filter((x) => !/mastery propert/i.test(x));
+  const has = (c.custom?.features || []).some((f) => f.group === feature || (/weapon mastery/i.test(f.group || '') && fold(f.group).includes(fold(p.feature))));
+  const pending = [...list];
+  pending.splice(i, 1, ...(rest.length ? [{ ...p, sentences: rest }] : []), ...(has ? [] : [{ id: newId(), levelIndex: p.levelIndex ?? null, origin: p.origin || null, cls: p.cls, classLevel: p.classLevel, kind: 'choice', title: `${p.feature}: Weapon Mastery (1 kind of weapon)`, feature, text: p.text, count: 1, what: 'weapon mastery', options: null, optionsFeature: null }]));
+  return { ...c, pending };
 }

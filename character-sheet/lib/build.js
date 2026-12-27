@@ -4,7 +4,7 @@
    everything they give is tagged with where it came from, so choosing another one takes it away. */
 import { newCharacter } from './character.js';
 import { resolve, derive, ownedKey } from './engine.js';
-import { usesFromText, readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, freeCastOnSpell, addTrackers, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice, unreadChoices } from './levelup.js';
+import { usesFromText, readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, freeCastOnSpell, addTrackers, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice, unreadChoices, unreadPending } from './levelup.js';
 import { fold, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
 
@@ -119,7 +119,7 @@ export function speciesChoices(entry) {
     } else {
       const ch = readChoice(t.text);
       if (ch && !/cantrip|spell|abilit/i.test(ch.what)) out.push({ ...base, kind: 'choice', title: `${t.name}: choose ${ch.count} ${ch.what}`, feature: t.name, text: t.text, count: ch.count, what: ch.what, options: inlineOptions(t.text) });
-      else { const u = unreadChoices(t.text).filter((x) => !/spellcasting ability|ability scores?/i.test(x)); if (u.length) out.push({ ...base, kind: 'confirm', title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u }); }
+      else { const u = unreadChoices(t.text).filter((x) => !/spellcasting ability|ability scores?/i.test(x)); if (u.length) out.push(...unreadPending(base, t.name, t.text, u)); }
     }
   }
   return out.map((p) => ({ id: newId(), ...p }));
@@ -221,7 +221,7 @@ export function chooseBackground(c, lib, name, increases = [], custom = null) {
   // Choices in the background's own text (homebrew backgrounds with features): flagged to check.
   for (const t of [{ name: e.name, text: e.text || '' }, ...(e.sections || []).flatMap((x) => x.items || [])]) {
     const u = unreadChoices(t.text).filter((x) => !/ability scores?|\bincrease\b|starting equipment|\bgp\b/i.test(x));
-    if (u.length) pending.push({ ...base, kind: 'confirm', title: `${t.name}: check your choice`, feature: t.name, text: t.text, sentences: u });
+    if (u.length) pending.push(...unreadPending(base, t.name, t.text, u));
   }
   if (custom) {   // 50 GP to buy equipment with
     next.currency = { ...(next.currency || {}), gp: (+(next.currency || {}).gp || 0) + 50 };

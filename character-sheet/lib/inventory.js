@@ -312,3 +312,54 @@ export function relinkToLibrary(c, lib) {
   next.importCheck.matches = [...(next.importCheck.matches || []), ...recs];
   return { character: next, matched };
 }
+
+/**
+ * A list pasted from somewhere (D&D Beyond, a note, a message): one item per line, or a line of items with commas.
+ * Each becomes { line, name, qty, match } where match is from matchItem (a database item or mundane gear) with a
+ * "+1" read as the bonus, or null when the database has nothing by that name. Headings and blank lines are skipped.
+ */
+export function parseItemList(lib, text) {
+  const tables = lib ? equipmentTables(lib) : null;
+  const HEAD = /^(name|item|items|equipment|inventory|other possessions|gear|qty|quantity|weight|cost|notes?|attuned|attunement)$/i;
+  const rows = [];
+  const one = (raw, line) => {
+    let s = String(raw || '').replace(/^\s*(?:[-–•*·▪◦]+|\d+[.)])\s+/, '').replace(/\s+/g, ' ').trim();
+    if (!s || HEAD.test(s) || /^[\d\s.,]+(?:lb\.?|lbs\.?|gp|sp|cp)?$/i.test(s)) return;
+    let qty = 1;
+    let m;
+    if ((m = /^(\d+)\s*[x×]?\s+(.+)$/i.exec(s)) && !/^\d+\s*(?:ft|feet|gp|lb)/i.test(s)) { qty = +m[1]; s = m[2]; }
+    else if ((m = /^[x×](\d+)\s+(.+)$/i.exec(s))) { qty = +m[1]; s = m[2]; }
+    if ((m = /^(.+?)\s*(?:[x×]\s*(\d+)|\((\d+)\))$/i.exec(s))) { qty = +(m[2] || m[3]); s = m[1]; }
+    s = s.replace(/[.;:]$/, '').trim();
+    if (!s) return;
+    const plusless = s.replace(/,?\s*\+\d\s*$/, '').replace(/^\+\d\s+/, '');
+    let match = lib ? matchItem(lib, s, tables) || (plusless !== s ? matchItem(lib, plusless, tables) : null) : null;
+    const plus = /(?:^|,?\s)\+(\d)(?:\s|$)/.exec(s);
+    if (match && plus) match = { ...match, bonus: +plus[1] };
+    rows.push({ line, name: s, qty: Math.max(1, qty || 1), match });
+  };
+  for (const [i, raw] of String(text || '').split(/\r?\n/).entries()) {
+    const line = raw.trim(); if (!line) continue;
+    // A table row (copied from a sheet or D&D Beyond): the name is the first cell, a whole number later is the quantity.
+    if (/\t/.test(line)) {
+      const cells = line.split('\t').map((x) => x.trim());
+      const q = cells.slice(1).find((x) => /^\d+$/.test(x));
+      one(q && !/^\d+\s/.test(cells[0]) ? `${q} ${cells[0]}` : cells[0], i + 1);
+      continue;
+    }
+    // A line of items with commas ("Backpack, 10 Torches, Rope"), unless a comma belongs to the name ("Longsword, +1").
+    const parts = /,/.test(line) && !/,\s*\+\d/.test(line) ? listItems(line).map((x) => (x.qty > 1 ? `${x.qty} ${x.name}` : x.name) + (x.detail ? ` (${x.detail})` : '')) : [line];
+    for (const p of parts) one(p, i + 1);
+  }
+  return rows;
+}
+
+/** Database items a name could be, best first, for a pasted line that didn't match: shared words, then A-Z. */
+export function itemSuggestions(lib, name, max = 6) {
+  const tables = equipmentTables(lib);
+  const words = fold(name).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !/^(of|the|and|with)$/.test(w));
+  if (!words.length) return [];
+  const pool = [...new Map([...lib.all('item').map((e) => e.name), ...[tables.weapons, tables.armor, tables.gear, tables.tools].flatMap((m) => [...m.values()].map((r) => r.name))].map((n) => [fold(n), n])).values()];
+  return pool.map((n) => ({ n, score: words.filter((w) => fold(n).includes(w)).length }))
+    .filter((x) => x.score).sort((a, b) => b.score - a.score || a.n.length - b.n.length || a.n.localeCompare(b.n)).slice(0, max).map((x) => x.n);
+}

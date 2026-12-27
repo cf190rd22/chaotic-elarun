@@ -214,3 +214,25 @@ test('a level asks for its feat once, and not once it has one', () => {
   assert.deepEqual(L.tidyFeatPending(c).pending.map((p) => p.id), ['a', 'd', 'e']);
   const t = L.tidyFeatPending(c); assert.equal(L.tidyFeatPending(t), t);
 });
+
+test('Weapon Master: its mastery sentence is a Weapon Mastery pick; an old "check your choice" becomes one, unless picked already', () => {
+  const e = { kind: 'feat', name: 'Weapon Master', text: 'You gain the following benefits.\nWeapon Mastery. Your training with weapons allows you to use the mastery property of one kind of Simple or Martial weapon of your choice, provided you have proficiency with it.' };
+  const ps = L.featChoicesAs(e, 'Weapon Master').filter((p) => p.what === 'weapon mastery');
+  assert.equal(ps.length, 1);
+  assert.equal(ps[0].feature, 'Weapon Mastery (Weapon Master)');
+  const old = { pending: [{ id: 'x', kind: 'confirm', feature: 'Weapon Master', levelIndex: 7, sentences: ['Your training with weapons allows you to use the mastery property of one kind of Simple or Martial weapon of your choice.'] }], custom: { features: [] } };
+  const up = L.upgradeMasteryConfirm(old).pending;
+  assert.deepEqual(up.map((p) => [p.kind, p.what, p.levelIndex]), [['choice', 'weapon mastery', 7]]);
+  const picked = { ...old, custom: { features: [{ name: 'Scimitar', group: 'Weapon Mastery (Weapon Master)' }] } };
+  assert.deepEqual(L.upgradeMasteryConfirm(picked).pending, []);
+  const none = { pending: [] };
+  assert.equal(L.upgradeMasteryConfirm(none), none);
+});
+
+test('listed choices: a list in the sentence is asked as a choice of those; "one other language of your choice" a language pick', () => {
+  const r = L.listedChoices('Elemental Adept', ['Choose one of the following damage types: Acid, Cold, Fire, Lightning, or Thunder.', 'You know Thieves’ Cant and one other language of your choice.', 'Choose a level 1 spell.']);
+  assert.deepEqual(r.picks.map((p) => [p.kind, p.count, (p.options || []).map((o) => o.name).join(',')]), [['choice', 1, 'Acid,Cold,Fire,Lightning,Thunder'], ['languages', 1, '']]);
+  assert.deepEqual(r.rest, ['Choose a level 1 spell.']);
+  const ps = L.unreadPending({ levelIndex: 2 }, 'X', 't', ['Choose a level 1 spell.']);
+  assert.deepEqual(ps.map((p) => [p.kind, p.levelIndex]), [['confirm', 2]]);
+});

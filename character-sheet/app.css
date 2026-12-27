@@ -3599,3 +3599,11 @@ body.ch-locked .mn-lock{display:inline-flex}
 .ct-l.ct-off { opacity: .5; }
 .ct-dupn { color: var(--amber); }
 .ct-keep{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}.banner .ct-keep button{min-height:44px}
+.pi-list { display: flex; flex-direction: column; gap: 6px; }
+.pi-row { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: start; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.pi-row.pi-miss { border-color: var(--amber); }
+.pi-tick { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+.pi-tick input { width: 22px; height: 22px; }
+.pi-main select { max-width: 100%; margin-top: 4px; }
+.pi-qty input { width: 64px; min-height: 40px; }
+#piText { width: 100%; font: inherit; }

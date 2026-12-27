@@ -68,11 +68,14 @@ import { speciesChoices } from '../lib/build.js';
 import { featChoices } from '../lib/levelup.js';
 test('flags in species and feats too; Skill Expert asks for Expertise', () => {
   const sp = { name: 'Wanderer', type: 'species', fields: { Size: 'Medium' }, text: 'As a Wanderer, you have these special traits.\nFar Tongue. You know one extra language of your choice.\nSturdy. Your Hit Point maximum increases by 1.' };
-  const f = speciesChoices(sp).filter((p) => p.kind === 'confirm');
+  // "one extra language of your choice": a language pick now, not a flag.
+  assert.equal(speciesChoices(sp).filter((p) => p.kind === 'confirm').length, 0);
+  const f = speciesChoices(sp).filter((p) => p.kind === 'languages');
   assert.equal(f.length, 1); assert.equal(f[0].feature, 'Far Tongue');
   const ea = featChoices({ name: 'Elemental Adept', text: 'Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1.\nEnergy Mastery. Choose one of the following damage types: Acid, Cold, Fire, Lightning, or Thunder.' });
-  assert.deepEqual(ea.map((p) => p.kind), ['confirm']);
-  assert.equal(ea[0].sentences.length, 1);
+  // Its listed damage types: a choice of those five, not a flag.
+  assert.deepEqual(ea.map((p) => p.kind), ['choice']);
+  assert.equal(ea[0].options.length, 5);
   const se = featChoices({ name: 'Skill Expert', text: 'Expertise. Choose one skill in which you have proficiency but lack Expertise. You gain Expertise with that skill.' });
   assert.deepEqual(se.map((p) => p.kind), ['expertise']);
 });

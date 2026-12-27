@@ -117,17 +117,39 @@ export function creationGuess(c, lib) {
   });
   const others = feats.filter((x) => !used.has(x)).map((name) => ({ name, from: 'dm' }));
   const ans = { species: c.species || '', background: c.background || '', bgInc: [], originFeat, speciesFeat, slots, others };
-  return withGuessedIncreases(c, lib, ans);
+  const g = withGuessedIncreases(c, lib, ans);
+  // Already recorded (a second check): what was recorded, not a new guess, where it is a 2024 shape.
+  const bonuses = c.abilities?.bonuses || [];
+  const shape = (list) => list.map((x) => `${x.ab}${x.value}`).sort().join(',');
+  const fits = (rec, options) => rec.length && options.some((o) => shape(o) === shape(rec));
+  // Counted twice by an earlier version (the same increases again): the one set.
+  const once = (list) => { const k = list.map((x) => `${x.ab}${x.value}`), h = k.length / 2; return k.length % 2 === 0 && k.length && k.slice(0, h).join() === k.slice(h).join() ? list.slice(0, h) : list; };
+  const bgRec = once(bonuses.filter((b) => b.origin === 'background').map((b) => ({ ab: b.ab, value: +b.value })));
+  if (bgE && fits(bgRec, bgOptions(backgroundAbilities(bgE)))) g.bgInc = bgRec;
+  g.slots = g.slots.map((s) => {
+    const rec = once(bonuses.filter((b) => b.levelIndex === s.levelIndex).map((b) => ({ ab: b.ab, value: +b.value })));
+    const options = s.feat ? featOptions(featEntry(lib, c, s.feat)) : s.asi ? asiOptions() : [];
+    return fits(rec, options) ? { ...s, inc: rec } : s;
+  });
+  return g;
 }
 
 /** The character's scores, or D&D Beyond's totals for the abilities pasted when the player chose to use them. */
+/* The increases the check records (the background's, each level's): a second check replaces them, never adds to them. */
+export const managedBonus = (b) => b.origin === 'background' || (b.levelIndex !== null && b.levelIndex !== undefined);
+const sumBy = (list) => { const t = {}; for (const b of list) t[b.ab] = (t[b.ab] || 0) + (+b.value || 0); return t; };
+/** Base + every increase: the score the sheet shows (before items). */
+export const totalsOf = (c) => { const s = { ...c.abilities.base }, t = sumBy(c.abilities?.bonuses || []); for (const ab of ABILITIES) s[ab] = (s[ab] || 0) + (t[ab] || 0); return s; };
+/** The scores the check works from: base + the increases it records (so a second check starts from the same
+    totals), or D&D Beyond's totals for the abilities pasted when the player chose to use them. */
 export function scoresOf(c, ans) {
-  const s = { ...c.abilities.base };
-  if (ans?.ddb && ans.ddbTotals) for (const ab of ans.ddb.abilities) if (ans.ddb.total?.[ab] != null) s[ab] = ans.ddb.total[ab];
+  const s = { ...c.abilities.base }, m = sumBy((c.abilities?.bonuses || []).filter(managedBonus)), other = sumBy((c.abilities?.bonuses || []).filter((b) => !managedBonus(b)));
+  for (const ab of ABILITIES) s[ab] = (s[ab] || 0) + (m[ab] || 0);
+  if (ans?.ddb && ans.ddbTotals) for (const ab of ans.ddb.abilities) if (ans.ddb.total?.[ab] != null) s[ab] = ans.ddb.total[ab] - (other[ab] || 0);
   return s;
 }
 /** Abilities where D&D Beyond's total isn't the sheet's. */
-export const ddbDiffers = (c, ans) => (ans?.ddb ? ans.ddb.abilities.filter((ab) => ans.ddb.total?.[ab] != null && ans.ddb.total[ab] !== c.abilities.base[ab]) : []);
+export const ddbDiffers = (c, ans) => (ans?.ddb ? ans.ddb.abilities.filter((ab) => ans.ddb.total?.[ab] != null && ans.ddb.total[ab] !== totalsOf(c)[ab]) : []);
 
 /** Fills the increases (background, Ability Score Improvements, a feat's +1) to look most like a 2024 creation. */
 export function withGuessedIncreases(c, lib, ans) {
@@ -156,7 +178,8 @@ export function baseAfter(c, ans) {
  */
 export function applyCreationCheck(c, lib, ans) {
   const next = clone(c);
-  next.abilities = { ...next.abilities, base: baseAfter(c, ans), bonuses: [...(next.abilities.bonuses || [])] };
+  // What an earlier check (or a background change) recorded is replaced, not added to.
+  next.abilities = { ...next.abilities, base: baseAfter(c, ans), bonuses: (next.abilities.bonuses || []).filter((b) => !managedBonus(b)) };
   next.origins = { ...(next.origins || {}) };
   const byName = (n) => (next.feats || []).find((f) => f.name === n);
   // Species
@@ -184,7 +207,9 @@ export function applyCreationCheck(c, lib, ans) {
     if (name && byName(name)) Object.assign(byName(name), tag);
     else if (!name && s.asi) { name = 'Ability Score Improvement'; next.feats = [...(next.feats || []), { name, ...tag }]; }
     if (!name) continue;
-    lv.choices.feats = [...new Set([...(lv.choices.feats || []), name])];
+    // An Ability Score Improvement recorded here before, now a feat (or the other way round): the old one goes.
+    next.feats = (next.feats || []).filter((f) => !(f.levelIndex === s.levelIndex && f.name !== name && /^ability score improvement$/i.test(f.name)));
+    lv.choices.feats = [name];
     for (const x of s.inc || []) next.abilities.bonuses.push({ ab: x.ab, value: x.value, source: name, ...tag });
   }
   // The rest: from the DM, an item, or something else

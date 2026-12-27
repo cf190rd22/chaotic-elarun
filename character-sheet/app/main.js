@@ -4215,7 +4215,8 @@ function backgroundPicksRow() {
   const lock = c.locked ? ico('fa:lock') + ' ' : '';
   const line = (label, need, got, act, f = '') => `<div class="ct-pick"><span><b>${esc(label)}</b> <span class="small muted">(${esc(need)})</span><br>${got ? esc(got) : '<span class="muted">not recorded</span>'}</span><button class="sm" data-act="${act}" data-f="${esc(f)}">${lock}${got ? 'Change' : 'Choose'}</button></div>`;
   const incs = bp.abilities?.current.map((x) => `${x.ab} +${x.value}`).join(', ');
-  const html = [bp.abilities ? line('Ability increases', `+2 and +1, or +1 to each: ${bp.abilities.allowed.join(', ')}`, incs, 'bgInc') : '',
+  const bad = bp.abilities && !bp.abilities.valid ? `<p class="banner small warn-b">These increases are counted more than once (${esc(incs)}): an earlier version of the creation check added them again. <button class="sm" data-act="creationCheck">${ico('fa:list-check')} Fix with Check creation choices</button><br><span class="muted">It works from your current totals and records each increase once.</span></p>` : '';
+  const html = [bad, bp.abilities ? line('Ability increases', `+2 and +1, or +1 to each: ${bp.abilities.allowed.join(', ')}`, incs, bp.abilities.valid ? 'bgInc' : 'creationCheck') : '',
     ...bp.picks.map((x) => line(x.feature === 'Tool Proficiencies' ? 'Tool' : x.label, x.kind === 'spells' ? x.text : `choose ${x.count}${x.what ? ' ' + x.what : x.tools ? ' skills or tools' : ' skills'}`, x.current.join(', '), 'bgPick', x.feature))].join('');
   const chips = [incs, ...bp.picks.flatMap((x) => x.current)].filter(Boolean);
   return { name: `Your ${bp.name} choices`, level: null, text: 'What you picked when you took this background. Each can be changed on its own; the background, its skills, equipment and gold stay.', chips, extraHtml: `<div class="ct-picks">${html}</div>` };
@@ -5979,7 +5980,7 @@ const doneLabel = () => (state.inFlow && state.flowHasMore ? 'Next ▶' : 'Done'
 const FIRST = { class0: 0, subclass: 1, background: 2, species: 3, abilities: 4, languages: 5 };
 const pendingSort = (a, b) => (FIRST[a.kind] ?? 9) - (FIRST[b.kind] ?? 9) || (a.levelIndex ?? -1) - (b.levelIndex ?? -1) || (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9);
 /** Choices of the same sort shown and made together: all of a class's new spells, all musical instruments... */
-const groupKey = (p) => p.kind === 'spells' ? 'spells:' + p.cls : p.kind === 'spirits' ? 'spirits:' + p.cls : p.kind === 'tools' && p.what ? 'tools:' + fold(p.what).replace(/s$/, '') : null;
+const groupKey = (p) => p.kind === 'spells' ? 'spells:' + p.cls : p.kind === 'spirits' ? 'spirits:' + p.cls : p.kind === 'tools' && p.what ? 'tools:' + fold(p.what).replace(/s$/, '') + ':' + fold(p.feature || '') + ':' + (p.origin || p.levelIndex) : null;   // each source's instruments asked on their own, so it's clear which pick is which
 function pendingGroup(p, list = CL().pending || []) {
   const k = groupKey(p);
   return k ? list.filter((x) => groupKey(x) === k).sort(pendingSort) : [p];
@@ -8234,7 +8235,7 @@ async function creationCheckDialog() {
           <textarea data-cc-ddbtext rows="5" placeholder="Dexterity 16 (+3) … Base Score 14 … Entertainer Ability Score Improvements (Entertainer) (+1) …">${esc(ans.ddbText || '')}</textarea>
           <p><button type="button" class="sm primary" data-cc-ddb>Use these</button></p>
           ${ans.ddb ? `<div class="banner small">${ddbLine(ans.ddb)}</div>` : ''}
-          ${CC.ddbDiffers(c, ans).length ? `<label class="row cc-tot"><input type="checkbox" data-cc="ddbTotals" ${ans.ddbTotals ? 'checked' : ''}> Your sheet has ${CC.ddbDiffers(c, ans).map((a) => `${a} ${c.abilities.base[a]}`).join(', ')}; D&amp;D Beyond says ${CC.ddbDiffers(c, ans).map((a) => `${a} ${ans.ddb.total[a]}`).join(', ')}. Use D&amp;D Beyond’s.</label>` : ''}
+          ${CC.ddbDiffers(c, ans).length ? `<label class="row cc-tot"><input type="checkbox" data-cc="ddbTotals" ${ans.ddbTotals ? 'checked' : ''}> Your sheet has ${CC.ddbDiffers(c, ans).map((a) => `${a} ${CC.totalsOf(c)[a]}`).join(', ')}; D&amp;D Beyond says ${CC.ddbDiffers(c, ans).map((a) => `${a} ${ans.ddb.total[a]}`).join(', ')}. Use D&amp;D Beyond’s.</label>` : ''}
         </details>`;
     } else if (st === 'background') {
       title += 'Background';
@@ -8581,12 +8582,19 @@ async function offerPublishRulings(what) {
   if (await ask('Send to players?', `<p>${esc(what)} Players get it with the library. Publish the library to GitHub now?</p><p class="small muted">You can also do it later: Menu → Publish library to GitHub.</p>`, [{ label: 'Later', value: false }, { label: 'Publish now', value: true, kind: 'primary' }])) await publishSharedLibrary();
 }
 async function chooseToolsDialog(p, about, later, g = [p]) {
-  const have = new Set((CL().proficiencies?.tools || []).map((x) => fold(x)));
-  const groups = toolGroups(p.what);
+  // Tools whose source is recorded can't be picked again; an imported character's own (no record) can be ticked as this pick.
+  const tsrc = SRC.proficiencySources(CL()).tools;
+  const traced = (n) => { const k = Object.keys(tsrc).find((x) => fold(x) === fold(n)); return (tsrc[k] || []).some((y) => !y.loose); };
+  const untraced = new Set((CL().proficiencies?.tools || []).filter((x) => !traced(x)).map((x) => fold(x)));
+  const have = new Set((CL().proficiencies?.tools || []).filter((x) => traced(x)).map((x) => fold(x)));
+  // The character's own unrecorded tools that aren't in the lists (a Clarinet): offered too, if they could be this kind.
+  const known = new Set(toolGroups('').filter(([gn]) => !/instrument/i.test(gn)).flatMap(([, l]) => l).map(fold));
+  const own = (CL().proficiencies?.tools || []).filter((x) => untraced.has(fold(x)) && (!/instrument/i.test(p.what || '') || !known.has(fold(x))));
+  const groups = pickToolGroups(p.what, own);
   const count = g.reduce((a, x) => a + (x.count || 1), 0);
   const from = g.length > 1 ? `<p class="small muted">From ${g.map((x) => `${esc(pendingWhereShort(x))} (${x.count || 1})`).join(', ')}.</p>` : '';
   const v = await ask(groupTitle(g), `<p><b>Pick ${count} tool${count > 1 ? 's' : ''} to be proficient with</b>${p.what ? ` (${esc(p.what)})` : ''}. <span id="tlCount" class="muted">0 of ${count}</span></p>${from}
-    ${groups.map(([gn, list]) => `<h4 class="small muted">${esc(gn)}</h4><div class="choice cols">${list.map((n) => `<label class="row"><input type="checkbox" data-tool="${esc(n)}" ${have.has(fold(n)) ? 'disabled checked' : ''}> ${esc(n)}${have.has(fold(n)) ? ' <span class="muted small">(already have)</span>' : ''}</label>`).join('')}</div>`).join('')}
+    ${groups.map(([gn, list]) => `<h4 class="small muted">${esc(gn)}</h4><div class="choice cols">${list.map((n) => `<label class="row ct-l"><input type="checkbox" data-tool="${esc(n)}" ${have.has(fold(n)) ? 'disabled checked' : ''}><span>${esc(n)}${have.has(fold(n)) ? '<small class="muted ct-n">already have</small>' : untraced.has(fold(n)) ? '<small class="muted ct-n">proficient, source not recorded: tick if this is where it came from</small>' : ''}</span></label>`).join('')}</div>`).join('')}
     <label class="small">Something else<input id="tlOther" placeholder="Type a name"></label>${g.length > 1 ? '' : about}`, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => { const upd = () => { const n = body.querySelectorAll('[data-tool]:checked:not(:disabled), [data-tool].pick:checked').length + (body.querySelector('#tlOther').value.trim() ? 1 : 0); body.querySelectorAll('[data-tool]').forEach((x) => { if (have.has(fold(x.dataset.tool))) return; x.disabled = !x.checked && n >= count; x.classList.toggle('pick', x.checked); }); const c = body.querySelector('#tlCount'); if (c) c.textContent = `${n} of ${count}`; }; body.addEventListener('change', upd); body.addEventListener('input', upd); },
   });

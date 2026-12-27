@@ -202,7 +202,10 @@ export function backgroundPicks(c, lib, featChoicesAs) {
     const sp = ch.filter((y) => y.kind === 'spellpick');
     if (sp.length) picks.push({ feature: sp[0].feature, label: sp[0].feature, kind: 'spells', count: sp.reduce((t, y) => t + (y.count || 1), 0), current: (c.spells || []).filter((s) => s.origin === 'background' && s.from === sp[0].feature).map((s) => s.name), text: sp.map((y) => y.title).join('; ') });
   }
-  return { name: e.name, abilities: allowed.length ? { allowed, current } : null, picks };
+  // A 2024 shape: +2 and +1 to two different ones, or +1 to each of the three. Anything else (counted twice) isn't.
+  const sh = current.map((x) => `${x.ab}${x.value}`).sort().join(',');
+  const valid = !current.length || (current.every((x) => allowed.includes(x.ab)) && ((current.length === 2 && sh.includes('2') && current[0].ab !== current[1].ab && current.some((x) => x.value === 1)) || (current.length === 3 && current.every((x) => x.value === 1) && new Set(current.map((x) => x.ab)).size === 3)));
+  return { name: e.name, abilities: allowed.length ? { allowed, current, valid } : null, picks };
 }
 
 /** New ability increases from the background (+2/+1 or +1/+1/+1 among its three). */

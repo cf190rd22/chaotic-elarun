@@ -88,3 +88,26 @@ test('D&D Beyond ability details pasted: base score and each bonus’s source ar
   assert.deepEqual(ans.slots[0].inc, [{ ab: 'DEX', value: 1 }]);
   assert.equal(CC.baseAfter(c, ans).DEX, 15);
 });
+
+test('a second check replaces what the first recorded: same totals, increases once', () => {
+  const c = imported();
+  const ans = { species: '', background: 'Clerk', bgInc: [{ ab: 'STR', value: 2 }, { ab: 'INT', value: 1 }], originFeat: 'Lucky', speciesFeat: null,
+    slots: [{ levelIndex: 3, cls: 'Fighter', classLevel: 4, title: 'Ability Score Improvement or a feat', categories: ['General Feat'], feat: 'Weapon Master', asi: null, inc: [{ ab: 'STR', value: 1 }] }],
+    others: [{ name: 'Homebrew Gift', from: 'item' }] };
+  const before = derive(c, lib).scores;
+  const once = CC.applyCreationCheck(c, lib, ans);
+  // The second check pre-fills from what was recorded, and saving it changes nothing.
+  const g = CC.creationGuess(once, lib);
+  assert.deepEqual(g.bgInc, [{ ab: 'STR', value: 2 }, { ab: 'INT', value: 1 }]);
+  const twice = CC.applyCreationCheck(once, lib, { ...ans, bgInc: g.bgInc });
+  assert.deepEqual(derive(twice, lib).scores, before);
+  assert.deepEqual(twice.abilities.bonuses.map((b) => `${b.ab}${b.value}`), ['STR2', 'INT1', 'STR1']);
+  assert.deepEqual(twice.abilities.base, once.abilities.base);
+  // Already doubled (an earlier version added them twice): the check works from the totals and records once.
+  const doubled = JSON.parse(JSON.stringify(once)); doubled.abilities.base.STR -= 2; doubled.abilities.base.INT -= 1;
+  doubled.abilities.bonuses.push({ ab: 'STR', value: 2, source: 'Clerk', origin: 'background' }, { ab: 'INT', value: 1, source: 'Clerk', origin: 'background' });
+  assert.deepEqual(CC.creationGuess(doubled, lib).bgInc, [{ ab: 'STR', value: 2 }, { ab: 'INT', value: 1 }]);   // the one set, not a new guess
+  const fixed = CC.applyCreationCheck(doubled, lib, ans);
+  assert.deepEqual(derive(fixed, lib).scores, before);
+  assert.equal(fixed.abilities.bonuses.filter((b) => b.origin === 'background').length, 2);
+});

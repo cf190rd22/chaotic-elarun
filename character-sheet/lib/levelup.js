@@ -1250,7 +1250,9 @@ export function chooseFeat(c, lib, id, featName, increases = []) {
 /** Tool or instrument proficiencies typed or picked by the player. */
 export function chooseTools(c, id, names) {
   const { next, lv, p } = takePending(c, id);
-  record(next, p, lv, 'tools', addProficiencies(next, { tools: names }).tools);
+  addProficiencies(next, { tools: names });
+  // All the picks are this choice's, also one the character already had with no record of where from (imported).
+  record(next, p, lv, 'tools', [...new Map(names.map((n) => [fold(n), (next.proficiencies.tools || []).find((t) => fold(t) === fold(n)) || n])).values()]);
   return { character: next };
 }
 

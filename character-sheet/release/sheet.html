@@ -3612,6 +3612,7 @@ body.ch-locked .mn-lock{display:inline-flex}
 .ct-side { flex-basis: 100%; width: 100%; }
 .ct-l.ct-off { opacity: .5; }
 .ct-dupn { color: var(--amber); }
+.ct-keep{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}.banner .ct-keep button{min-height:44px}
 
 </style>
 <script>
@@ -9028,6 +9029,13 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     return out;
   }
+  function fightingStyleOnly(lib, text) {
+    if (!/choose one of the following(?: options)?/i.test(text || "")) return {};
+    const fs = (lib?.all?.("feat") || []).filter((e) => /fighting style/i.test(e.fields?.Category || ""));
+    const after2 = String(text).split(/choose one of the following(?: options)?[^\n]*\n/i)[1] || "";
+    const only = [...new Set(after2.split("\n").map((l) => l.trim().replace(/[.:]$/, "")).map((l) => fs.find((e) => fold(e.name) === fold(l))?.name).filter(Boolean))];
+    return only.length ? { only } : {};
+  }
   function choicesForLevel(c, lib, i, before, after2) {
     const cls = c.levels[i].cls, lvl = classLevelAt(c, i);
     const ce = resolve(c, lib, "class", cls).entry;
@@ -9055,7 +9063,7 @@ ${cleanName(f.name)}: ${p.text}`;
       } else if (n2 === "epic boon") {
         out.push({ ...base, kind: "feat", title: "Epic Boon or a feat", feature: f.name, text: f.text, categories: ["Epic Boon Feat", "General Feat", "Origin Feat"] });
       } else if (n2 === "fighting style" || /fighting style feat/i.test(f.text) && /gain (?:a|another) fighting style feat/i.test(f.text)) {
-        out.push({ ...base, kind: "feat", title: "Fighting Style", feature: f.name, text: f.text, categories: ["Fighting Style Feat"] });
+        out.push({ ...base, kind: "feat", title: "Fighting Style", feature: f.name, text: f.text, categories: ["Fighting Style Feat"], ...fightingStyleOnly(lib, f.text) });
       } else if (n2 === "expertise" || /^you gain expertise in/i.test(f.text)) {
         const m = /expertise in\s+(\w+)/i.exec(f.text);
         out.push({ ...base, kind: "expertise", title: "Expertise", feature: f.name, text: f.text, count: num3(m?.[1]) || 2 });
@@ -10045,7 +10053,7 @@ ${cleanName(f.name)}: ${p.text}`;
       } catch {
         found = [];
       }
-      for (const p of found.filter((x) => x.kind === "feat")) out.push({ levelIndex: i, cls: c.levels[i].cls, classLevel: classLevelAt(c, i), title: p.title, feature: p.feature, categories: p.categories || [] });
+      for (const p of found.filter((x) => x.kind === "feat")) out.push({ levelIndex: i, cls: c.levels[i].cls, classLevel: classLevelAt(c, i), title: p.title, feature: p.feature, categories: p.categories || [], ...p.only ? { only: p.only } : {} });
     }
     return out;
   }
@@ -10202,14 +10210,22 @@ ${cleanName(f.name)}: ${p.text}`;
       if (!lv) continue;
       lv.choices = { ...lv.choices || {} };
       const tag = { levelIndex: s.levelIndex, from: `${s.cls} ${s.classLevel}` };
-      let name = s.feat;
-      if (name && byName(name)) Object.assign(byName(name), tag);
-      else if (!name && s.asi) {
-        name = "Ability Score Improvement";
-        next.feats = [...next.feats || [], { name, ...tag }];
-      }
+      const name = s.feat || (s.asi ? "Ability Score Improvement" : null);
       if (!name) continue;
       next.feats = (next.feats || []).filter((f) => !(f.levelIndex === s.levelIndex && f.name !== name && /^ability score improvement$/i.test(f.name)));
+      for (const f of next.feats) if (f.levelIndex === s.levelIndex && f.name !== name) {
+        delete f.levelIndex;
+        delete f.from;
+      }
+      const mine = next.feats.find((f) => f.name === name && f.levelIndex === s.levelIndex) || next.feats.find((f) => f.name === name && f.levelIndex == null && !f.origin);
+      if (mine) Object.assign(mine, tag);
+      else {
+        next.feats.push({ name, ...tag });
+        const e = resolve(next, lib, "feat", name).entry || resolve(next, lib, "feat", name.replace(/\s*\([^)]*\)\s*$/, "")).entry;
+        const pb = Math.ceil(Math.max(1, next.levels.length) / 4) + 1;
+        const extra = e ? featChoicesAs(e, name).map((x) => ({ id: newId6(), levelIndex: s.levelIndex, cls: s.cls, classLevel: s.classLevel, ...x, ...x.count === "pb" ? { count: pb } : {} })) : [];
+        if (extra.length) next.pending = [...next.pending || [], ...extra];
+      }
       lv.choices.feats = [name];
       for (const x of s.inc || []) next.abilities.bonuses.push({ ab: x.ab, value: x.value, source: name, ...tag });
     }
@@ -10459,8 +10475,16 @@ ${cleanName(f.name)}: ${p.text}`;
       if (sp.length) picks.push({ feature: sp[0].feature, label: sp[0].feature, kind: "spells", count: sp.reduce((t, y) => t + (y.count || 1), 0), current: (c.spells || []).filter((s) => s.origin === "background" && s.from === sp[0].feature).map((s) => s.name), text: sp.map((y) => y.title).join("; ") });
     }
     const sh = current.map((x) => `${x.ab}${x.value}`).sort().join(",");
-    const valid = !current.length || current.every((x) => allowed2.includes(x.ab)) && (current.length === 2 && sh.includes("2") && current[0].ab !== current[1].ab && current.some((x) => x.value === 1) || current.length === 3 && current.every((x) => x.value === 1) && new Set(current.map((x) => x.ab)).size === 3);
-    return { name: e.name, abilities: allowed2.length ? { allowed: allowed2, current, valid } : null, picks };
+    const one = (l) => l.every((x) => allowed2.includes(x.ab)) && (l.length === 2 && l[0].ab !== l[1].ab && l.some((x) => x.value === 2) && l.some((x) => x.value === 1) || l.length === 3 && l.every((x) => x.value === 1) && new Set(l.map((x) => x.ab)).size === 3);
+    const valid = !current.length || one(current);
+    const sets = [];
+    if (!valid) {
+      for (const n2 of [2, 3]) if (current.length === n2 * 2 && one(current.slice(0, n2)) && one(current.slice(n2))) {
+        const a = current.slice(0, n2), b = current.slice(n2), same2 = a.map((x) => x.ab + x.value).join() === b.map((x) => x.ab + x.value).join();
+        sets.push(...same2 ? [a] : [a, b]);
+      }
+    }
+    return { name: e.name, abilities: allowed2.length ? { allowed: allowed2, current, valid, sets } : null, picks };
   }
   function setBackgroundIncreases(c, increases) {
     const next = clone9(c);
@@ -10510,6 +10534,16 @@ ${cleanName(f.name)}: ${p.text}`;
     const pending = spellChoices.filter((x) => x.kind === "spellpick" || x.kind === "castability").map((x, i) => ({ id: "rp-" + Date.now().toString(36) + i, levelIndex: null, origin, ...x }));
     next.pending = [...next.pending || [], ...pending];
     return { character: next, pending };
+  }
+  function keepBackgroundSet(c, k) {
+    const next = JSON.parse(JSON.stringify(c));
+    const bg = (next.abilities.bonuses || []).filter((b) => b.origin === "background");
+    const n2 = bg.length / 2;
+    if (!Number.isInteger(n2) || n2 !== 2 && n2 !== 3) return next;
+    const drop = k === 0 ? bg.slice(n2) : bg.slice(0, n2);
+    for (const b of drop) next.abilities.base[b.ab] += +b.value;
+    next.abilities.bonuses = next.abilities.bonuses.filter((b) => !drop.includes(b));
+    return next;
   }
 
   // lib/matching.js
@@ -18802,7 +18836,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const lock = c.locked ? ico("fa:lock") + " " : "";
     const line = (label, need, got, act, f = "") => `<div class="ct-pick"><span><b>${esc(label)}</b> <span class="small muted">(${esc(need)})</span><br>${got ? esc(got) : '<span class="muted">not recorded</span>'}</span><button class="sm" data-act="${act}" data-f="${esc(f)}">${lock}${got ? "Change" : "Choose"}</button></div>`;
     const incs = bp.abilities?.current.map((x) => `${x.ab} +${x.value}`).join(", ");
-    const bad = bp.abilities && !bp.abilities.valid ? `<p class="banner small warn-b">These increases are counted more than once (${esc(incs)}): an earlier version of the creation check added them again. <button class="sm" data-act="creationCheck">${ico("fa:list-check")} Fix with Check creation choices</button><br><span class="muted">It works from your current totals and records each increase once.</span></p>` : "";
+    const setTxt = (l) => l.map((x) => `${x.ab} +${x.value}`).join(", ");
+    const bad = bp.abilities && !bp.abilities.valid ? `<div class="banner small warn-b"><p><b>Your background\u2019s increases are recorded twice</b> (${esc(incs)}). A background gives one set. ${bp.abilities.sets.length ? "Keep the one you chose: the other goes back onto your base scores, so your scores stay the same." : "Check creation choices records them once, from your current scores."}</p>
+    <p class="ct-keep">${bp.abilities.sets.length ? bp.abilities.sets.map((l, k) => `<button class="primary" data-act="bgKeep" data-k="${k}">Keep ${esc(setTxt(l))}</button>`).join("") : `<button data-act="creationCheck">${ico("fa:list-check")} Check creation choices</button>`}</p></div>` : "";
     const html = [
       bad,
       bp.abilities ? line("Ability increases", `+2 and +1, or +1 to each: ${bp.abilities.allowed.join(", ")}`, incs, bp.abilities.valid ? "bgInc" : "creationCheck") : "",
@@ -19947,6 +19983,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "bgInc":
         if (CL().locked && !await unlockFirst()) return;
         return bgIncDialog();
+      case "bgKeep": {
+        if (CL().locked && !await unlockFirst()) return;
+        const bp = backgroundPicks(CL(), LB(), featChoicesAs), l = bp.abilities?.sets?.[+el.dataset.k];
+        if (!l) return;
+        await apply({ character: keepBackgroundSet(CL(), +el.dataset.k) }, { snapshot: "Before keeping one set of background increases" });
+        toast(`Kept ${l.map((x) => `${x.ab} +${x.value}`).join(", ")}; your scores are unchanged`, "done");
+        return;
+      }
       case "bgPick":
         if (CL().locked && !await unlockFirst()) return;
         return bgPickDialog(el.dataset.f);
@@ -22402,7 +22446,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const lib = LB(), c = CL();
     let showAll = false, q = "";
     const cats = p.categories || [];
-    const pool = () => lib.all("feat").filter((e2) => showAll || allowed(e2)).filter((e2) => !q || fold(e2.name).includes(fold(q))).filter((e2) => showAll || !cats.length || e2.name === p.suggest || cats.includes(e2.fields?.Category)).map((e2) => ({ e: e2, qual: featQualifies(c, lib, D, e2), rank: e2.name === p.suggest ? -1 : cats.includes(e2.fields?.Category) ? cats.indexOf(e2.fields.Category) : 99 })).sort((a, b) => (a.rank === -1 ? -1 : b.rank === -1 ? 1 : 0) || b.qual.ok - a.qual.ok || a.rank - b.rank || a.e.name.localeCompare(b.e.name));
+    const pool = () => lib.all("feat").filter((e2) => showAll || allowed(e2)).filter((e2) => !q || fold(e2.name).includes(fold(q))).filter((e2) => showAll || !cats.length || e2.name === p.suggest || cats.includes(e2.fields?.Category)).filter((e2) => showAll || !p.only || p.only.includes(e2.name)).map((e2) => ({ e: e2, qual: featQualifies(c, lib, D, e2), rank: e2.name === p.suggest ? -1 : cats.includes(e2.fields?.Category) ? cats.indexOf(e2.fields.Category) : 99 })).sort((a, b) => (a.rank === -1 ? -1 : b.rank === -1 ? 1 : 0) || b.qual.ok - a.qual.ok || a.rank - b.rank || a.e.name.localeCompare(b.e.name));
     const mineOf = (e2) => (c.feats || []).filter((f) => featKey(f.name) === featKey(e2.name));
     const haveHtml = (e2) => {
       const m = mineOf(e2);
@@ -24892,7 +24936,42 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const b = baseAfter(c, ans), m = baseMethod(b);
       return `<p class="cc-base"><b>Base scores at level 1:</b> ${ABILITIES.map((a) => `${a} ${b[a]}`).join(" \xB7 ")} <span class="pill sm ${m ? "" : "warn-text"}">${m || "rolled or set by hand"}</span></p>`;
     };
-    const steps = ["species", "background", "levels", "others", "summary"];
+    const asiFeat = lib.find("feat", "Ability Score Improvement");
+    for (const s of ans.slots) if (s.asi && !s.feat && asiFeat) {
+      s.feat = asiFeat.name;
+      s.asi = null;
+    }
+    const repeatable = (n2) => featRepeatable(featEntry2(n2));
+    const usedFor = (n2, k) => {
+      if (repeatable(n2)) return "";
+      const same2 = (m) => m && featKey(m) === featKey(n2);
+      if (same2(ans.originFeat)) return "your background";
+      if (same2(ans.speciesFeat)) return "your species";
+      const j = ans.slots.findIndex((x, jj) => jj !== k && same2(x.feat));
+      return j < 0 ? "" : `${ans.slots[j].cls} ${ans.slots[j].classLevel}`;
+    };
+    const slotFits = (s, e) => s.only ? s.only.includes(e.name) : !s.categories.length || s.categories.includes(e.fields?.Category);
+    const slotSelect = (s, k) => {
+      const mine = [...new Set(feats)].filter((n2) => {
+        const e = featEntry2(n2);
+        return e ? slotFits(s, e) : !s.only;
+      });
+      const db = dedupe(lib.all("feat")).filter((e) => slotFits(s, e) && !mine.some((n2) => featKey(n2) === featKey(e.name)));
+      const order = [.../* @__PURE__ */ new Set([...s.categories || [], ...db.map((e) => e.fields?.Category || "Other")])];
+      const opt = (n2, label) => {
+        const u = usedFor(n2, k);
+        return `<option value="${esc(n2)}" ${n2 === s.feat ? "selected" : ""} ${u && n2 !== s.feat ? "disabled" : ""}>${esc(label)}${u ? ` (used for ${esc(u)})` : ""}</option>`;
+      };
+      const groups = [
+        mine.length ? `<optgroup label="On your sheet">${mine.map((n2) => opt(n2, n2)).join("")}</optgroup>` : "",
+        ...order.map((cat) => {
+          const l = db.filter((e) => (e.fields?.Category || "Other") === cat).sort((a, b) => (b.name === "Ability Score Improvement") - (a.name === "Ability Score Improvement") || a.name.localeCompare(b.name));
+          return l.length ? `<optgroup label="${esc(cat.replace(/ Feat$/, ""))} feats">${l.map((e) => opt(e.name, e.name)).join("")}</optgroup>` : "";
+        })
+      ];
+      return `<select data-cc="slot" data-k="${k}"><option value="" ${s.feat || s.asi ? "" : "selected"}>Not recorded: leave as it is</option>${!asiFeat && !s.only && !/fighting style/i.test(s.title) ? `<option value="asi" ${s.asi ? "selected" : ""}>Ability Score Improvement</option>` : ""}${groups.join("")}</select>`;
+    };
+    const steps = ["species", "background", ...ans.slots.map((_, k) => "slot:" + k), "others", "summary"];
     const intro = '<p class="small muted">Pre-filled from your character. Fix anything that\u2019s wrong, then Next. Your ability scores stay as they are: the increases are taken off the base scores.</p>';
     let i = 0, again = false;
     for (; ; ) {
@@ -24919,16 +24998,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           <label>Its ability increases ${sel('data-cc="bgInc"', incOpts(bgOptions(abs)), key2(ans.bgInc))}</label>
           <label>Its Origin feat${bf ? ` (${esc(bf)})` : ""} ${sel('data-cc="originFeat"', featOpts("Not on this character"), ans.originFeat || "")}</label>` : '<p class="small muted">No background yet: choose the one your character took.</p>'}
         ${baseLine()}`;
-      } else if (st === "levels") {
-        title += "Level choices";
-        html = ans.slots.length ? `<p class="small muted">Each level that gave a feat or an Ability Score Improvement.</p>${ans.slots.map((s, k) => {
-          const fs = /fighting style/i.test(s.title);
-          const opts = fs ? featOpts("Leave as it is") : [["asi", "Ability Score Improvement"], ...featOpts("").slice(1)];
-          const io = slotOpts(s);
-          return `<div class="cc-slot"><b>${esc(s.cls)} ${s.classLevel}</b> <span class="small muted">${esc(s.title)}</span>
-          ${sel(`data-cc="slot" data-k="${k}"`, opts, s.feat || (s.asi ? "asi" : ""))}
-          ${io.length ? `<label class="small">Increase ${sel(`data-cc="slotInc" data-k="${k}"`, incOpts(io), key2(s.inc))}</label>` : ""}</div>`;
-        }).join("")}<p><button type="button" class="sm" data-cc-guess>Guess the increases again</button></p>${baseLine()}` : '<p class="muted">No level gave a feat choice yet.</p>';
+      } else if (st.startsWith("slot:")) {
+        const k = +st.slice(5), s = ans.slots[k], e = featEntry2(s.feat), io = slotOpts(s);
+        title += `${s.cls} ${s.classLevel}: ${s.title}`;
+        const allows = s.only ? `${esc(s.feature)} names its options: ${s.only.map(esc).join(" or ")}.` : `Allowed: ${(s.categories || []).map((x) => esc(x.replace(/ Feat$/, ""))).join(" or ")} feats${asiFeat && (s.categories || []).includes("General Feat") ? ", including Ability Score Improvement" : ""}.`;
+        html = `<p class="small muted">Level ${s.levelIndex + 1} (${esc(s.cls)} ${s.classLevel}) gave a choice. ${allows} Feats already on your sheet are listed first.</p>
+        <label>Chosen ${slotSelect(s, k)}</label>
+        ${io.length ? `<label>Its ability increase ${sel(`data-cc="slotInc" data-k="${k}"`, incOpts(io), key2(s.inc))}</label>` : ""}
+        ${s.feat && !feats.includes(s.feat) ? `<p class="banner small">${esc(s.feat)} isn\u2019t on your sheet yet: saving adds it${e && featChoicesAs(e, s.feat).length ? ", and its own choices go to Choices to make" : ""}.</p>` : ""}
+        ${e ? `<details class="opt"><summary>About ${esc(e.name)}</summary>${e.fields?.Prerequisite ? `<p class="small muted">Prerequisite: ${esc(e.fields.Prerequisite)}</p>` : ""}<div class="txt rt">${renderDesc(featText(e))}</div></details>` : ""}
+        ${io.length ? '<p><button type="button" class="sm" data-cc-guess>Guess the increases again</button></p>' : ""}${baseLine()}`;
       } else if (st === "others") {
         title += "Other feats";
         ans.others = others();
@@ -24939,7 +25018,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const dup = (() => {
           const seen = /* @__PURE__ */ new Set(), d = [];
           for (const n2 of [ans.originFeat, ans.speciesFeat, ...ans.slots.map((x) => x.feat)].filter(Boolean)) {
-            if (seen.has(n2)) d.push(n2);
+            if (seen.has(n2) && !repeatable(n2)) d.push(n2);
             seen.add(n2);
           }
           return d;
@@ -24979,8 +25058,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             const s = ans.slots[k];
             s.feat = val && val !== "asi" ? val : null;
             s.asi = val === "asi" ? [] : null;
-            s.inc = slotOpts(s)[0] || [];
-            ans = withGuessedIncreases(c, lib, ans);
+            const io = slotOpts(s);
+            if (!io.some((o) => key2(o) === key2(s.inc))) {
+              s.inc = io[0] || [];
+              if (io.length) s.inc = withGuessedIncreases(c, lib, ans).slots[k].inc || io[0];
+            }
             redraw();
             return;
           } else if (kind === "slotInc") ans.slots[k].inc = find(slotOpts(ans.slots[k]));
@@ -26401,7 +26483,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 175;
+  var BUILD = 176;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

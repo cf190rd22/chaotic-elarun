@@ -6,6 +6,7 @@ import * as L from '../lib/levelup.js';
 import * as LY from '../lib/layout.js';
 import { ico, FA_GALLERY, concTag, ritTag } from '../lib/icons.js';
 import * as B from '../lib/build.js';
+import * as CC from '../lib/creationcheck.js';
 import * as Q from '../lib/equipment.js';
 import * as I from '../lib/inventory.js';
 import * as MT from '../lib/matching.js';
@@ -1748,7 +1749,7 @@ function applyTopBar() {
 }
 async function toggleLock() { const next = JSON.parse(JSON.stringify(CL())); next.locked = !next.locked; await apply({ character: next, events: [] }); toast(next.locked ? '🔒 Character choices locked. Levelling up still works.' : '🔓 Character choices unlocked'); }
 /** The lock covers every character choice: class and subclass changes, species, background, feats, proficiencies, abilities and skills. */
-const LOCK_GUARDED = ['clsChange', 'subChange', 'spChange', 'bgChange', 'featAdd', 'profEdit', 'abilities'];
+const LOCK_GUARDED = ['clsChange', 'subChange', 'spChange', 'bgChange', 'featAdd', 'profEdit', 'abilities', 'creationCheck'];
 const LOCK_SUB = 'Class, subclass, species, background, feats, proficiencies, abilities and skills. Levelling up still works.';
 const lockLabel = (on) => (on ? 'Choices locked: tap to unlock' : 'Lock character choices');
 /** Tapping something the lock covers: unlock it here and carry on, or leave it locked. */
@@ -4140,6 +4141,7 @@ function featuresHtml() {
       ${ce ? rows(`${k.cls} ${k.level}`, k.cls, featuresUpTo(ce, k.level), k.cls) : missingNote(k.cls)}
       ${k.subclass ? `<div class="ft-sub">${esc(k.subclass)}</div>${se ? rows(k.subclass, k.subclass, featuresUpTo(se, k.level), k.cls) : own.has(k.subclass) ? (used.add(k.subclass), `<p class="small muted ft-miss">Not in your database yet: features from the old sheet.</p>${rows(k.subclass, 'Old sheet', own.get(k.subclass))}`) : missingNote(k.subclass)}` : ''}</details>`;
   }).join('');
+  if (CC.needsCreationCheck(c) && state.lib) blocks.push(`<p class="banner small cc-nudge">Imported character: the sheet doesn’t know where its feats and ability increases came from. <button class="sm" data-act="creationCheck">${ico('fa:list-check')} Check creation choices</button></p>`);
   blocks.push(section('Class & subclass features', cls, 'class'));
 
   for (const [type, name, label] of [['species', c.species, 'Species traits'], ['background', c.background, 'Background']]) {
@@ -4566,6 +4568,7 @@ async function onClick(ev) {
     case 'profEdit': return profEditDialog();
     case 'ftAdd': if (CL().locked && !(await unlockFirst())) return; return addFeatDialog();
     case 'originChange': return changeOriginDialog(el.dataset.kind);
+    case 'creationCheck': return creationCheckDialog();
     case 'ftOpt': state.side = null; renderSide(); return changeFeatureOption(el.dataset.f, el.dataset.t, el.dataset.cls);
     case 'ftRemove': {
       const n = el.dataset.name;
@@ -5289,6 +5292,7 @@ async function openMenu(startAt = null) {
       it('featAdd', 'fa:plus', 'Add a feat', 'Origin, General, Fighting Style or Epic Boon', { dis: !(C && state.lib) }),
       it('profEdit', 'fa:pen', 'Proficiencies and languages', 'Armour, weapons, tools, languages, senses', { dis: !C }),
       it('abilities', 'fa:dumbbell', 'Edit ability scores', '', { dis: !C }),
+      it('creationCheck', 'fa:list-check', 'Check creation choices', C?.creationChecked ? `Checked ${C.creationChecked}` : 'Where each feat and increase came from (for imported characters)', { dis: !(C && state.lib) }),
       it('lockStats', C?.locked ? 'fa:lock' : 'fa:unlock', lockLabel(C?.locked), LOCK_SUB, { dis: !C, short: C?.locked ? 'Locked' : 'Lock' }),
       it('carry', 'fa:weight-hanging', `Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'}`, 'Show weight carried on Items'),
       it('restNotes', 'fa:moon', 'Rest notes', 'What to remember on a Short or Long Rest', { dis: !C }),
@@ -5513,6 +5517,7 @@ async function openMenu(startAt = null) {
   if (v === 'spChange') return changeOriginDialog('species');
   if (v === 'bgChange') return changeOriginDialog('background');
   if (v === 'featAdd') return addFeatDialog();
+  if (v === 'creationCheck') return creationCheckDialog();
   if (v === 'profEdit') return profEditDialog();
   if (v === 'abilities') { if (CL().locked) { toast('Character choices are locked: unlock them in the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
@@ -7965,6 +7970,138 @@ async function pickEntryDialog(title, intro, list, detail, pickLabel, later) {
   return v && v.startsWith('pick:') ? LB().byId(v.slice(5)) : (v || 'later');
 }
 
+/* ---------- Creation check (imported characters) ---------- */
+/** What was read from D&D Beyond, in a line. */
+function ddbLine(f) {
+  const inc = (o) => Object.entries(o).map(([a, v]) => `${a} +${v}`).join(', ');
+  const parts = [`Read ${f.abilities.join(', ')}: base ${f.abilities.map((a) => `${a} ${f.base[a]}`).join(', ')}`];
+  if (Object.keys(f.bg).length) parts.push(`${esc(f.background || 'Background')}: ${inc(f.bg)}`);
+  for (const [n, o] of Object.entries(f.feat)) parts.push(`${esc(n)}: ${inc(o)}`);
+  if (Object.keys(f.asi).length) parts.push(`Ability Score Improvements: ${inc(f.asi)}`);
+  return parts.join(' · ') + (f.unmatched.length ? `<br><span class="warn-text">Not matched: ${esc(f.unmatched.join('; '))}</span>` : '');
+}
+/** Walks the 2024 creation choices for a character that came from an import, pre-filled from what it has, and
+    records where each feat and increase came from. Totals stay as they are; History keeps the version from before. */
+async function creationCheckDialog() {
+  const c0 = CL(), lib = LB();
+  if (!c0 || !lib) return;
+  if (c0.locked && !(await unlockFirst())) return;
+  const c = CL();
+  let ans = CC.creationGuess(c, lib);
+  const feats = (c.feats || []).map((f) => f.name);
+  const incTxt = (l) => (l || []).map((x) => `${ABILITY_NAMES[x.ab]} +${x.value}`).join(', ') || 'None';
+  const key = (l) => (l || []).map((x) => x.ab + x.value).join('|');
+  const sel = (attr, opts, cur) => `<select ${attr}>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const catOf = (n) => { const e = resolve(c, lib, 'feat', n).entry || resolve(c, lib, 'feat', n.replace(/\s*\([^)]*\)\s*$/, '')).entry; return e?.fields?.Category ? e.fields.Category.replace(/\s*Feat$/, '') : 'not in database'; };
+  const featOpts = (none) => [['', none], ...feats.map((n) => [n, `${n} (${catOf(n)})`])];
+  const incOpts = (list) => list.map((o) => [key(o), incTxt(o)]);
+  const bgE = () => (ans.background ? resolve(c, lib, 'background', ans.background).entry : null);
+  const spE = () => (ans.species ? resolve(c, lib, 'species', ans.species).entry : null);
+  const featEntry = (n) => (n ? resolve(c, lib, 'feat', n).entry || resolve(c, lib, 'feat', n.replace(/\s*\([^)]*\)\s*$/, '')).entry : null);
+  const slotOpts = (s) => s.feat ? CC.featOptions(featEntry(s.feat)) : s.asi ? CC.asiOptions() : [];
+  const used = () => new Set([ans.originFeat, ans.speciesFeat, ...ans.slots.map((x) => x.feat)].filter(Boolean));
+  const others = () => feats.filter((n) => !used().has(n)).map((name) => ({ name, from: (ans.others.find((o) => o.name === name) || {}).from || 'dm' }));
+  const baseLine = () => { const b = CC.baseAfter(c, ans), m = CC.baseMethod(b);
+    return `<p class="cc-base"><b>Base scores at level 1:</b> ${ABILITIES.map((a) => `${a} ${b[a]}`).join(' · ')} <span class="pill sm ${m ? '' : 'warn-text'}">${m || 'rolled or set by hand'}</span></p>`; };
+  const steps = ['species', 'background', 'levels', 'others', 'summary'];
+  const intro = '<p class="small muted">Pre-filled from your character. Fix anything that’s wrong, then Next. Your ability scores stay as they are: the increases are taken off the base scores.</p>';
+  let i = 0, again = false;
+  for (;;) {
+    again = false;
+    const st = steps[i], btns = [...(i ? [{ label: '◀ Back', value: 'back' }] : [{ label: 'Cancel', value: null }]), st === 'summary' ? { label: '✓ Save', value: 'save', kind: 'primary' } : { label: 'Next ▶', value: 'next', kind: 'primary' }];
+    let html = '', title = `Creation check ${i + 1}/${steps.length}: `;
+    if (st === 'species') {
+      title += 'Species';
+      html = `${intro}<label>Species ${sel('data-cc="species"', dedupe(lib.all('species')).map((e) => [e.name, e.name]).concat(ans.species && !lib.find('species', ans.species) ? [[ans.species, ans.species + ' (not in database)']] : []), ans.species)}</label>
+        ${CC.speciesGivesFeat(spE()) ? `<label>Its Origin feat ${sel('data-cc="speciesFeat"', featOpts('Not on this character'), ans.speciesFeat || '')}</label>` : ''}
+        <p class="small muted">Speed, senses and other traits come from the species’ entry in your database.</p>
+        <details class="opt cc-ddb" ${ans.ddb ? 'open' : ''}><summary><b>From D&amp;D Beyond?</b> <span class="small muted">Paste ability score details</span></summary>
+          <p class="small muted">On D&amp;D Beyond, open an ability score’s details (Base Score, Bonus and where each bonus came from), copy all of it and paste here. One ability or all six; you can paste more than one at a time. The sheet then uses those instead of guessing.</p>
+          <textarea data-cc-ddbtext rows="5" placeholder="Dexterity 16 (+3) … Base Score 14 … Entertainer Ability Score Improvements (Entertainer) (+1) …">${esc(ans.ddbText || '')}</textarea>
+          <p><button type="button" class="sm primary" data-cc-ddb>Use these</button></p>
+          ${ans.ddb ? `<div class="banner small">${ddbLine(ans.ddb)}</div>` : ''}
+          ${CC.ddbDiffers(c, ans).length ? `<label class="row cc-tot"><input type="checkbox" data-cc="ddbTotals" ${ans.ddbTotals ? 'checked' : ''}> Your sheet has ${CC.ddbDiffers(c, ans).map((a) => `${a} ${c.abilities.base[a]}`).join(', ')}; D&amp;D Beyond says ${CC.ddbDiffers(c, ans).map((a) => `${a} ${ans.ddb.total[a]}`).join(', ')}. Use D&amp;D Beyond’s.</label>` : ''}
+        </details>`;
+    } else if (st === 'background') {
+      title += 'Background';
+      const e = bgE(), abs = e ? B.backgroundAbilities(e) : [], bf = e ? CC.backgroundFeat(e) : '';
+      html = `<label>Background ${sel('data-cc="background"', [['', 'Choose…'], ...dedupe(lib.all('background')).map((x) => [x.name, x.name])], ans.background)}</label>
+        ${e ? `<p class="small muted">${esc(e.name)} gives: ability increases to ${abs.map((a) => ABILITY_NAMES[a]).join(', ')} · ${esc(bf || 'an Origin feat')} · ${esc(CC.backgroundSkills(e).join(', ') || 'two skills')} · ${esc(e.fields?.['Tool Proficiencies'] || 'a tool')}</p>
+          <label>Its ability increases ${sel('data-cc="bgInc"', incOpts(CC.bgOptions(abs)), key(ans.bgInc))}</label>
+          <label>Its Origin feat${bf ? ` (${esc(bf)})` : ''} ${sel('data-cc="originFeat"', featOpts('Not on this character'), ans.originFeat || '')}</label>` : '<p class="small muted">No background yet: choose the one your character took.</p>'}
+        ${baseLine()}`;
+    } else if (st === 'levels') {
+      title += 'Level choices';
+      html = ans.slots.length ? `<p class="small muted">Each level that gave a feat or an Ability Score Improvement.</p>${ans.slots.map((s, k) => {
+        const fs = /fighting style/i.test(s.title);
+        const opts = fs ? featOpts('Leave as it is') : [['asi', 'Ability Score Improvement'], ...featOpts('').slice(1)];
+        const io = slotOpts(s);
+        return `<div class="cc-slot"><b>${esc(s.cls)} ${s.classLevel}</b> <span class="small muted">${esc(s.title)}</span>
+          ${sel(`data-cc="slot" data-k="${k}"`, opts, s.feat || (s.asi ? 'asi' : ''))}
+          ${io.length ? `<label class="small">Increase ${sel(`data-cc="slotInc" data-k="${k}"`, incOpts(io), key(s.inc))}</label>` : ''}</div>`;
+      }).join('')}<p><button type="button" class="sm" data-cc-guess>Guess the increases again</button></p>${baseLine()}` : '<p class="muted">No level gave a feat choice yet.</p>';
+    } else if (st === 'others') {
+      title += 'Other feats';
+      ans.others = others();
+      html = ans.others.length ? `<p class="small muted">Feats not from your background, species or a level. Where did each come from?</p>${ans.others.map((o, k) => `<label class="cc-oth">${esc(o.name)} <span class="small muted">(${esc(catOf(o.name))})</span> ${sel(`data-cc="other" data-k="${k}"`, [['dm', 'Your DM'], ['item', 'An item'], ['other', 'Other']], o.from)}</label>`).join('')}` : '<p class="muted">Every feat has a place. Nothing to do here.</p>';
+    } else {
+      title += 'Check and save';
+      ans.others = others();
+      const dup = (() => { const seen = new Set(), d = []; for (const n of [ans.originFeat, ans.speciesFeat, ...ans.slots.map((x) => x.feat)].filter(Boolean)) { if (seen.has(n)) d.push(n); seen.add(n); } return d; })();
+      const b = CC.baseAfter(c, ans), low = ABILITIES.filter((a) => b[a] < 3);
+      const off = ans.ddb ? ans.ddb.abilities.filter((a) => ans.ddb.base[a] != null && b[a] !== ans.ddb.base[a]) : [];
+      html = `<ul class="cc-sum">${CC.creationSummary(c, ans).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${baseLine()}
+        ${dup.length ? `<p class="banner small warn-text">Used twice: ${esc(dup.join(', '))}. Go back and pick another for one of them.</p>` : ''}
+        ${low.length ? `<p class="banner small warn-text">${low.join(', ')} would start below 3: too many increases on it.</p>` : ''}
+        ${off.length ? `<p class="banner small warn-text">Not what D&amp;D Beyond says for ${off.map((a) => `${a} (base ${ans.ddb.base[a]}, here ${b[a]})`).join(', ')}. Check the increases, or your scores on the sheet.</p>` : ans.ddb ? '<p class="small">✓ Matches D&amp;D Beyond for the abilities you pasted.</p>' : ''}
+        <p class="small muted">Saving keeps your scores, feats and proficiencies; it records where each came from, so changing background or species later takes off the right things. History keeps the sheet as it was before.</p>`;
+      btns[1].disabled = !!(dup.length || low.length);
+    }
+    const v = await ask(title, `<div class="cc">${html}</div>`, btns, { onOpen: (body) => {
+      body.addEventListener('change', (ev) => {
+        const el = ev.target.closest('[data-cc]'); if (!el) return;
+        const k = +el.dataset.k, val = el.value, find = (list) => list.find((o) => key(o) === val) || [];
+        const kind = el.dataset.cc;
+        if (kind === 'ddbTotals') { ans = CC.withGuessedIncreases(c, lib, { ...ans, ddbTotals: el.checked }); redraw(); return; }
+        if (kind === 'species') ans.species = val;
+        else if (kind === 'speciesFeat') ans.speciesFeat = val || null;
+        else if (kind === 'background') { ans = CC.withGuessedIncreases(c, lib, { ...ans, background: val }); const bf = bgE() ? CC.backgroundFeat(bgE()) : ''; const m = feats.find((n) => bf && L.featKey(n) === L.featKey(bf)); if (m) ans.originFeat = m; redraw(); return; }
+        else if (kind === 'bgInc') ans.bgInc = find(CC.bgOptions(bgE() ? B.backgroundAbilities(bgE()) : []));
+        else if (kind === 'originFeat') ans.originFeat = val || null;
+        else if (kind === 'slot') { const s = ans.slots[k]; s.feat = val && val !== 'asi' ? val : null; s.asi = val === 'asi' ? [] : null; s.inc = (slotOpts(s)[0]) || []; ans = CC.withGuessedIncreases(c, lib, ans); redraw(); return; }
+        else if (kind === 'slotInc') ans.slots[k].inc = find(slotOpts(ans.slots[k]));
+        else if (kind === 'other') ans.others[k].from = val;
+        const bl = body.querySelector('.cc-base'); if (bl) bl.outerHTML = baseLine();
+      });
+      body.addEventListener('click', (ev) => {
+        if (ev.target.closest('[data-cc-guess]')) { ans = CC.withGuessedIncreases(c, lib, ans); redraw(); return; }
+        if (ev.target.closest('[data-cc-ddb]')) {
+          const text = body.querySelector('[data-cc-ddbtext]')?.value || '';
+          const parsed = CC.parseDdbAbilities(text);
+          if (!Object.keys(parsed).length) { dlgWarn('Nothing read: copy the whole details box for an ability, from its name down to Base Score and the bonuses.'); return; }
+          const prev = ans.ddb;
+          const all = { ...(prev?.parsed || {}), ...parsed };
+          const facts = CC.ddbFacts(all, { background: ans.background, feats, backgrounds: lib.all('background').map((e) => e.name) });
+          facts.parsed = all;
+          if (facts.background && !ans.background) { ans.background = facts.background; const bf = bgE() ? CC.backgroundFeat(bgE()) : ''; const m = feats.find((n) => bf && L.featKey(n) === L.featKey(bf)); if (m) ans.originFeat = m; }
+          // A feat D&D Beyond says gave an increase, not yet at a level: put it in the first free level that allows it.
+          for (const n of Object.keys(facts.feat)) if (n !== ans.originFeat && n !== ans.speciesFeat && !ans.slots.some((x) => x.feat === n)) { const free = ans.slots.find((x) => !x.feat && !/fighting style/i.test(x.title)); if (free) { free.feat = n; free.asi = null; } }
+          ans = CC.withGuessedIncreases(c, lib, { ...ans, ddb: facts, ddbText: '' });
+          redraw();
+        }
+      });
+      // A choice that changes the rest of the step (background, a level's feat) draws the step again.
+      const redraw = () => { again = true; body.closest('dialog')?.close(); };
+    } });
+    if (again) continue;
+    if (v === null || v === undefined) return;
+    if (v === 'back') { i = Math.max(0, i - 1); continue; }
+    if (v === 'next') { i += 1; continue; }
+    if (v === 'save') break;
+  }
+  await apply({ character: CC.applyCreationCheck(CL(), lib, ans) }, { snapshot: 'Before the creation check' });
+  toast('Creation check saved: feats and increases now say where they came from', '', 5000);
+}
 /** Change species or background after creation: what the old one gave goes, then the new one and its choices
     (its Origin feat, skills, tool, lineage…), as at creation. Cancelling at any point before the new one is picked changes nothing. */
 async function changeOriginDialog(kind) {
@@ -7979,7 +8116,7 @@ async function changeOriginDialog(kind) {
     spells.length ? `spells: ${spells.join(', ')}` : '', (c.trackers || []).some((t) => t.origin === kind) ? 'its uses (trackers)' : ''].filter(Boolean);
   const gear = kind === 'background' && ((c.inventory || []).some((x) => x.origin === 'background') || o.gp);
   const v = await ask(old ? `Change ${word}: ${old}` : `Choose a ${word}`, `${old ? `<p>What ${esc(old)} gave goes:</p>${gives.length ? `<ul class="small">${gives.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
-    ${gives.length ? '' : `<p class="banner small">This character came from an import, so the sheet can’t tell what ${esc(old)} gave. Those stay: after the change, check <b>Proficiencies and languages</b> and your feats, and take off what no longer applies.</p>`}` : ''}
+    ${gives.length ? '' : `<p class="banner small">This character came from an import, so the sheet can’t tell what ${esc(old)} gave. Those stay. Best first: <b>Menu → Check creation choices</b>, which records where each came from; then a change takes off the right things.</p>`}` : ''}
     <p>${old ? `Then choose the new ${word}` : `Choose one`} and what it asks for${kind === 'background' ? ' (ability increases, its Origin feat, skills and a tool)' : ' (lineage, size, an Origin feat if it gives one…)'}.</p>
     ${gear ? '<label class="row"><input type="checkbox" id="ocGear"> Also take away the starting equipment and gold it gave</label>' : ''}
     <p class="small muted">Your DM’s call: the 2024 rules don’t cover changing these after creation. History keeps the sheet as it was before.</p>`,

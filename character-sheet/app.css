@@ -3576,3 +3576,14 @@ body.vt-wrap #vitals > .vt-edit{width:30px;min-width:30px;padding:0;border-radiu
 .mn-lock{display:none;gap:3px;align-items:center;vertical-align:middle}
 .mn-lock svg{width:10px;height:10px}
 body.ch-locked .mn-lock{display:inline-flex}
+/* v169: creation check */
+.cc label{display:flex;flex-direction:column;gap:4px;margin:8px 0}
+.cc select{min-height:44px;font-size:16px}
+.cc-slot{border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.cc-base{font-size:13px;margin-top:10px}
+.cc-sum{padding-left:18px;margin:4px 0}
+.cc-sum li{margin:3px 0}
+.cc-oth{display:flex;flex-direction:column}
+.cc-ddb textarea{width:100%;font-size:14px;min-height:96px}
+.cc label.cc-tot{flex-direction:row;align-items:flex-start;gap:8px}
+.cc label.cc-tot input{width:22px;height:22px;flex:none;margin-top:1px}

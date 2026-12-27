@@ -3609,6 +3609,7 @@ body.ch-locked .mn-lock{display:inline-flex}
 .sk-why { margin: 4px 0 8px; padding-left: 18px; line-height: 1.6; }
 .ct-l > span { word-break: normal; overflow-wrap: normal; min-width: 0; }
 .ct-n { display: block; font-size: 11.5px; line-height: 1.3; }
+.ct-side { flex-basis: 100%; width: 100%; }
 
 </style>
 <script>
@@ -15070,6 +15071,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const text = d.querySelector(".txt")?.textContent || "";
         const rm = d.querySelector('[data-act="ftRemove"]');
         const op = d.querySelector('[data-act="ftOpt"]');
+        const ct = d.querySelector(".ct-picks"), ex = d.querySelector('[data-act="exChange"]');
         const rows = state.actRows && state.actRows.length ? state.actRows : actionRows(CL(), LB(), D);
         const r = rows.find((x) => x.kind !== "spell" && cleanName2(x.name) === cleanName2(title));
         const t = r?.tracker || trackerFor2(title);
@@ -15084,7 +15086,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           desc: renderDesc(text, { ...descCtx(), chosen: (d.dataset.chosen || "").split("|").filter(Boolean) }) || '<p class="muted">No description.</p>',
           descFold: true,
           pins: r ? starQuickBtns(r) + pinBtn(bKey(r)) : "",
-          buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : "") + (op ? `<button class="ov-btn${op.classList.contains("primary") ? " primary" : ""}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : "") + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">\u2715 Remove feat</button>` : "")
+          buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : "") + (op ? `<button class="ov-btn${op.classList.contains("primary") ? " primary" : ""}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : "") + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">\u2715 Remove feat</button>` : "") + (ex ? `<button class="ov-btn" data-act="exChange" data-i="${esc(ex.dataset.i)}">${ex.innerHTML}</button>` : "") + (ct ? `<div class="ct-side">${ct.outerHTML}</div>` : "")
         }) };
       }
       const sub = sum2.querySelector(".src, .sub, .lv");
@@ -26143,7 +26145,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 171;
+  var BUILD = 172;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

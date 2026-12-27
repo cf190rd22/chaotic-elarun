@@ -8501,7 +8501,14 @@ ${cleanName(f.name)}: ${p.text}`;
       next.trackers = (next.trackers || []).filter((t) => t.key !== it.chargesKey);
       if (next.play?.trackerUsed) delete next.play.trackerUsed[it.chargesKey];
     }
-    return { character: next, events: [] };
+    return { character: dropItemSpells(next, c), events: [] };
+  }
+  function dropItemSpells(next, prev) {
+    const key2 = (x) => fold(String(x || "")).trim();
+    const ids = new Set((next.inventory || []).map((x) => x.id)), still = new Set((next.inventory || []).map((x) => key2(x.name)));
+    const gone = new Set((prev.inventory || []).filter((x) => !ids.has(x.id)).map((x) => key2(x.name)).filter((n2) => !still.has(n2)));
+    if (!gone.size || !(next.spells || []).some((s) => s.from && gone.has(key2(s.from)))) return next;
+    return { ...next, spells: next.spells.filter((s) => !(s.from && gone.has(key2(s.from)))) };
   }
   function updateItem(c, lib, id, patch) {
     const next = clone5(c);
@@ -13773,10 +13780,16 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   async function apply(result, { snapshot } = {}) {
     if (!result) return;
-    const { character, events = [] } = result;
+    let { character, events = [] } = result;
     const before = character && character !== state.char ? usesSnapshot(state.char, D) : null;
     const newGrip = character && state.char && character.id === state.char.id && (character.inventory || []).length === (state.char.inventory || []).length + 1 ? (character.inventory || []).find((it) => !(state.char.inventory || []).some((x) => x.id === it.id) && it.grip !== "one" && it.grip !== "two") : null;
     const newItems = character && state.char && character.id === state.char.id && !state.undoing && Date.now() - lastUserAt < 15e3 ? (character.inventory || []).filter((it) => !(state.char.inventory || []).some((x) => x.id === it.id)).map((it) => it.id) : [];
+    let droppedSpells = 0;
+    if (character && state.char && character.id === state.char.id && !state.undoing && Date.now() - lastUserAt < 15e3) {
+      character = dropItemSpells(character, state.char);
+      const bare2 = dropItemSpells({ ...character, spells: state.char.spells || [] }, state.char);
+      droppedSpells = (state.char.spells || []).length - (bare2.spells || []).length;
+    }
     if (character && character !== state.char) {
       if (snapshot) await Store.snapshot(state.char, snapshot);
       if (state.char && character.id === state.char.id && !state.undoing) {
@@ -13813,6 +13826,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const lg = $("#rollLog");
     if (lg && (before || events.length)) lg.innerHTML = rollLogHtml();
     await handleEvents(events);
+    if (droppedSpells) toast(`${droppedSpells} spell${droppedSpells > 1 ? "s" : ""} from the item taken off Spells too`, "ok done");
     if (newGrip) await askGrip(newGrip.id);
     if (newItems.length) await autoItemSpells(newItems);
   }
@@ -27218,7 +27232,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 182;
+  var BUILD = 183;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

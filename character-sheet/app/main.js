@@ -4153,8 +4153,10 @@ async function coreTraitsDialog(kind) {
   const box = (n) => {
     const o = others(n);
     const note = o.length ? `from ${o.join(', ')}` : loose.has(fold(n)) && !isOn(n) ? 'proficient, source not recorded' : '';
-    const bits = [note, kind === 'skills' && c.proficiencies?.skills?.[n] === 2 ? 'Expertise' : ''].filter(Boolean).join(' · ');
-    return `<label class="row ct-l"><input type="checkbox" data-ct="${esc(n)}" ${isOn(n) ? 'checked' : ''} ${o.length && !isOn(n) ? 'disabled' : ''}><span>${esc(n)}${bits ? `<small class="muted ct-n">${esc(bits)}</small>` : ''}</span></label>`;
+    // Already given by something else: can't be picked again. Ticked from before (a double): untick it and choose another.
+    const dup = o.length && isOn(n);
+    const bits = [dup ? `already from ${o.join(', ')}: untick and choose another` : note, kind === 'skills' && c.proficiencies?.skills?.[n] === 2 ? 'Expertise' : ''].filter(Boolean).join(' · ');
+    return `<label class="row ct-l${o.length && !dup ? ' ct-off' : ''}${dup ? ' ct-dup' : ''}"><input type="checkbox" data-ct="${esc(n)}" ${dup ? 'data-dup="1"' : ''} ${isOn(n) ? 'checked' : ''} ${o.length && !isOn(n) ? 'disabled' : ''}><span>${esc(n)}${bits ? `<small class="${dup ? 'ct-dupn' : 'muted'} ct-n">${esc(bits)}</small>` : ''}</span></label>`;
   };
   let groups;
   if (kind === 'skills') groups = [['', x.from]];
@@ -4171,8 +4173,8 @@ async function coreTraitsDialog(kind) {
     ${kind === 'tools' ? '<label class="small">Something else <input id="ctOther" placeholder="Type a name" autocomplete="off"></label>' : ''}
     <p class="small muted">Unticking one you had takes its proficiency away (unless something else gives it)${kind === 'skills' ? '; Expertise in it is then chosen again' : ''}. A copy from before goes into History.</p>`,
   [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
-    onOpen: (body) => { const upd = () => { const n = body.querySelectorAll('[data-ct]:checked').length + (body.querySelector('#ctOther')?.value.trim() ? 1 : 0); body.querySelector('#ctCount').textContent = `${n} of ${x.count} picked`; body.querySelectorAll('[data-ct]').forEach((i) => { if (others(i.dataset.ct).length && !isOn(i.dataset.ct)) return; i.disabled = !i.checked && n >= x.count; }); }; body.addEventListener('change', upd); body.addEventListener('input', upd); upd(); },
-    check: () => { const n = document.querySelectorAll('#dlgBody [data-ct]:checked').length + ($('#ctOther')?.value.trim() ? 1 : 0); return n === x.count ? '' : `Pick ${x.count} (${n} picked).`; },
+    onOpen: (body) => { const upd = () => { const n = body.querySelectorAll('[data-ct]:checked').length + (body.querySelector('#ctOther')?.value.trim() ? 1 : 0); body.querySelector('#ctCount').textContent = `${n} of ${x.count} picked`; body.querySelectorAll('[data-ct]').forEach((i) => { if (others(i.dataset.ct).length) { i.disabled = !i.checked; i.closest('label').classList.toggle('ct-off', !i.checked); return; } i.disabled = !i.checked && n >= x.count; }); }; body.addEventListener('change', upd); body.addEventListener('input', upd); upd(); },
+    check: () => { const dups = [...document.querySelectorAll('#dlgBody [data-dup]:checked')].map((i) => i.dataset.ct); if (dups.length) return `${dups.join(', ')} already comes from ${others(dups[0]).join(', ')}: untick it and choose another.`; const n = document.querySelectorAll('#dlgBody [data-ct]:checked').length + ($('#ctOther')?.value.trim() ? 1 : 0); return n === x.count ? '' : `Pick ${x.count} (${n} picked).`; },
   });
   if (v !== 'ok') return;
   const picks = [...document.querySelectorAll('#dlgBody [data-ct]:checked')].map((i) => i.dataset.ct);

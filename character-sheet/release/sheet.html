@@ -3574,6 +3574,13 @@ body.colbtn-stats .col-rs.l, body.colbtn-trackers .col-rs.r { display: none !imp
 #dlg label.row:has(> #seCkAll) { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
 #dlg label.row:has(> #seCkAll) > input { flex: none; margin-top: 3px; }
 
+/* v167: the numbers bar's edit button is a small tile like its neighbours (it was a faint bare glyph on phones) */
+#vitals > .vt-edit{display:flex;align-items:center;justify-content:center;width:auto;min-width:34px;align-self:stretch;min-height:38px;padding:0 8px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);color:var(--muted);font-size:13px}
+#vitals > .vt-edit:hover{color:var(--text)}
+#vitals > .vt-edit svg, #vitals > .vt-edit .ic{width:14px;height:14px}
+body.vt-wrap #vitals > .vt-edit{width:30px;min-width:30px;padding:0;border-radius:6px}
+@media (max-width:560px){.ly-tabs button{flex-direction:column;gap:3px;padding:6px 4px;font-size:13px;white-space:nowrap;min-height:48px}}
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -4802,19 +4809,114 @@ ${it.text || ""}`)])];
   var sojournerBaseList = () => SOJOURNER_LIST.map(cleanSpellName);
 
   // lib/spells.js
+  var RARITY_ROW = /([A-Z][\w’'-]*(?: [\w’'-]+){0,2}) (?:Common|Uncommon|Rare|Very Rare|Legendary|Artifact)\b/g;
+  var NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  function itemOwnText(text, itemName, entryName = "") {
+    const t = String(text || ""), f = fold(itemName || "").trim();
+    if (!f || fold(entryName || "").trim() === f) return t;
+    const lines = t.split("\n"), isRow = (l) => l.includes("	") && /\t(?:Common|Uncommon|Rare|Very Rare|Legendary|Artifact|—|-)\t/i.test(l);
+    const cell = (l) => fold(l.split("	")[0]).trim();
+    const ownLine = lines.findIndex((l) => isRow(l) && cell(l).length > 2 && (f.includes(cell(l)) || cell(l).includes(f)));
+    if (ownLine >= 0) return lines.filter((l, i) => i === ownLine || !isRow(l) || cell(l) === "all").join("\n");
+    const rows = [];
+    let m;
+    RARITY_ROW.lastIndex = 0;
+    while (m = RARITY_ROW.exec(t)) rows.push({ at: m.index, name: fold(m[1]).trim() });
+    const own = rows.findIndex((r) => r.name && (f.includes(r.name) || r.name.includes(f)));
+    if (own < 0) return t;
+    const head = t.slice(0, rows[0].at), end = (i) => i + 1 < rows.length ? rows[i + 1].at : t.length;
+    return head + " " + t.slice(rows[own].at, end(own));
+  }
+  function itemSpellText(text, spellName, notes = "", longer = []) {
+    let t = String(text || "").replace(/\s+/g, " ");
+    for (const L of longer) t = t.replace(new RegExp(String(L).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*"), "gi"), "\xA4");
+    const nm = String(spellName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
+    const lvIn = (x) => {
+      const k = /(\d)(?:st|nd|rd|th)|level\s*(\d)/i.exec(x || "");
+      return k ? +(k[1] || k[2]) : null;
+    };
+    let level = null, charges = null, perLevel = null;
+    const m = new RegExp(`\\b${nm}\\s*\\(((?:at\\s+)?(?:level\\s*\\d|\\d(?:st|nd|rd|th))[^)]*)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, "i").exec(t);
+    if (m) {
+      level = lvIn(m[1]);
+      if (m[2]) charges = +m[2];
+    }
+    const c2 = new RegExp(`\\b${nm}\\s*\\((?:expends?\\s+)?(\\d+)\\s*charges?\\b[^)]*\\)`, "i").exec(t);
+    if (charges == null && c2) charges = +c2[1];
+    if (/charge cost/i.test(t)) {
+      const pl = new RegExp(`\\b${nm}\\s+(\\d+)\\s+charges?\\s+per\\s+spell\\s+level(?:\\s*\\(maximum\\s+(\\d+)[^)]*\\))?`, "i").exec(t);
+      if (pl) perLevel = { per: +pl[1], max: pl[2] ? +pl[2] : null };
+      else {
+        const row = new RegExp(`\\b${nm}(?:\\s*\\(([^)]*)\\))?\\s+(\\d+)\\b(?!\\s*(?:(?:feet|foot|ft|minutes?|hours?|days?)\\b|d\\d|%))`, "i").exec(t);
+        if (row) {
+          if (charges == null) charges = +row[2];
+          if (level == null && row[1]) level = lvIn(row[1]);
+        }
+      }
+    }
+    const wf = new RegExp(`(?:no more than (\\d+)|\\d+ or more)(?: of [^.]{0,30}?)? charges[^.]{0,40}? cast (?:the )?${nm}[^.]*\\.\\s*For (\\d+) charges?, you cast the (?:level (\\d)|(\\d)(?:st|nd|rd|th)[- ]level) version[^.]*\\.\\s*You (?:can )?increase the spell(?:[\u2019']?s)?(?: slot)? level by (?:1|one) for each additional charge`, "i").exec(t);
+    const total = +(/\b(?:has|have) (\d+) charges\b/i.exec(t)?.[1] || 0);
+    if (wf && (wf[1] || total)) {
+      const max = wf[1] ? +wf[1] : total, c0 = +wf[2], l0 = +(wf[3] || wf[4]);
+      level = l0;
+      charges = c0;
+      perLevel = { from: l0, base: c0, max: Math.min(9, l0 + (max - c0)) };
+    }
+    const om = new RegExp(`\\b${nm}\\s*\\((\\d+) or more charges[^)]*\\)`, "i").exec(t);
+    if (om && !perLevel && total && /increase the spell(?:[’']?s)?(?: slot)? level by (?:1|one) for each additional charge/i.test(t)) {
+      charges = +om[1];
+      perLevel = { base: +om[1], extra: total - +om[1] };
+    }
+    const eq = new RegExp(`no more than (\\d+) charges to cast [^.]*\\b${nm}\\b[^.]*?(?:\\.|;)[^.]*level is equal to the number of (?:expended )?charges`, "i").exec(t);
+    if (eq && !perLevel) perLevel = { per: 1, max: Math.min(9, +eq[1]) };
+    if (charges == null && !perLevel) {
+      const ex = new RegExp(`expend (\\d+|one|two|three|four|five|six)(?: or more)? (?:of (?:the|its) [^.]{0,30}?)?charges?(?: \\([^)]*\\))?(?: [^.]{0,30}?)? (?:to|and) cast ([^.]{0,80})`, "gi");
+      let k;
+      while (k = ex.exec(t)) {
+        if (new RegExp(`\\b${nm}\\b`, "i").test(k[2]) || /\b(?:one of|the following|these|its) spells?\b|\bone of the following\b/i.test(k[2])) {
+          charges = NUMW[k[1].toLowerCase()] ?? +k[1];
+          break;
+        }
+      }
+    }
+    const noteN = /\b(\d+)\s*charges?\b/i.exec(String(notes || ""));
+    if (charges == null && !perLevel && noteN) charges = +noteN[1];
+    const at = new RegExp(`\\b${nm}\\b`, "i").exec(t), near = at ? t.slice(at.index, at.index + 380).split(/(?<=\.)\s+(?=(?:[A-Z][\w’'-]*\s?){1,4}\.\s)/)[0] : "";
+    const once = /can[’']?t be used to cast (?:that|the same|this) spell again until the next dawn|(?:that|this) bead can[’']?t be used again until the next dawn|once one of these properties is used, that property can[’']?t be used again until the next dawn|can[’']?t cast (?:that|the same|this) spell again from (?:it|the \w+) until the next dawn/i.test(t) || /can[’']?t (?:be used|be cast|cast)[^.]{0,50}again until the next dawn|can[’']?t be used to cast (?:it|that|this)[^.]{0,30}until the next dawn|can[’']?t do so again until the next dawn/i.test(near);
+    return { level, charges, perLevel, once };
+  }
+  function itemVariant(lib, name, base) {
+    if (!lib?.all || !name) return null;
+    const memo = lib.memo || /* @__PURE__ */ new Map(), k = "itemVariants";
+    if (!memo.has(k)) memo.set(k, lib.all("item").filter((x) => x.fields?.["Variant of"] || /\([^)]*\)\s*$/.test(x.name)));
+    const f = fold(name).trim(), b = fold(base || "").trim();
+    const hits = memo.get(k).filter((x) => fold(x.name).trim().startsWith(f + " ("));
+    return hits.find((x) => b && fold(x.fields?.["Variant of"] || "").trim() === b) || hits.find((x) => x.fields?.["Variant of"]) || hits[0] || null;
+  }
+  function longerSpellNames(lib, name) {
+    if (!lib?.all) return [];
+    const memo = lib.memo || /* @__PURE__ */ new Map(), k = "longerSpells";
+    if (!memo.has(k)) memo.set(k, [...new Set(lib.all("spell").map((e) => e.name))]);
+    const f = fold(name).trim();
+    return memo.get(k).filter((n2) => {
+      const g = fold(n2).trim();
+      return g !== f && new RegExp(`\\b${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(g);
+    });
+  }
   function itemSpellRule(c, lib, s) {
     if (!s?.from || !(c.inventory || []).length) return null;
     const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
     if (!it) return null;
-    const e = it.entry && lib?.find?.("item", it.entry) || resolve(c, lib, "item", it.ref?.name || it.name).entry;
-    const text = [e?.text, e?.desc, it.desc, it.notes].filter((x) => typeof x === "string" && x).join("\n");
-    const nm = String(s.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
-    const m = new RegExp(`${nm}\\s*\\((\\d)(?:st|nd|rd|th)(?:[- ]level)?\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, "i").exec(text) || new RegExp(`${nm}\\s*\\((?:at\\s+)?level\\s*(\\d)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, "i").exec(text);
-    const once = /can[’']?t be used to cast (?:that|the same) spell again until the next dawn/i.test(text);
-    const noteN = /\b(\d+)\s*charges?\b/i.exec(String(s.notes || ""));
+    let e = itemVariant(lib, it.name, it.entry) || it.entry && lib?.find?.("item", it.entry) || resolve(c, lib, "item", it.ref?.name || it.name).entry;
+    if (e && !String(e.text || e.desc || "").trim() && lib?.all) e = lib.all("item").find((x) => fold(x.name) === fold(e.name) && String(x.text || x.desc || "").trim()) || e;
+    const own = [it.desc, it.notes].filter((x) => typeof x === "string" && x).join("\n");
+    const dbText = itemOwnText([e?.text, e?.desc, e?.fields?.Spells ? `Spells: ${e.fields.Spells}` : ""].filter((x) => typeof x === "string" && x).join("\n"), it.name, e?.name);
+    const longer = longerSpellNames(lib, s.name);
+    const a = itemSpellText(own, s.name, "", longer), b = itemSpellText(dbText, s.name, s.notes, longer);
+    const pick = (k) => a[k] != null && a[k] !== false ? a[k] : b[k];
     const tr = it.chargesKey && (c.trackers || []).find((t) => t.key === it.chargesKey) || (c.trackers || []).find((t) => (!t.item || t.item === it.id) && fold(t.label).startsWith(fold(it.name)));
-    const rule = { level: m ? +m[1] : null, charges: m && m[2] ? +m[2] : noteN ? +noteN[1] : null, once, key: tr?.key || it.chargesKey || null };
-    return rule.level || rule.charges || rule.once ? rule : null;
+    const rule = { level: pick("level"), charges: pick("charges"), perLevel: a.perLevel || b.perLevel, once: a.once || b.once, key: tr?.key || it.chargesKey || null };
+    return rule.level || rule.charges != null || rule.perLevel || rule.once ? rule : null;
   }
   function withItemRule(c, lib, s, base = null) {
     const r = itemSpellRule(c, lib, s);
@@ -4822,7 +4924,14 @@ ${it.text || ""}`)])];
     const lvl = base ?? spellLevel(resolve(c, lib, "spell", s.name).entry || s.data || s);
     const out = { ...s, itemRule: r };
     if (r.level && r.level >= lvl) out.fixedLevel = r.level;
-    if (s.charge === void 0 && r.charges && r.key) out.charge = { key: r.key, n: r.charges, auto: true };
+    if (r.perLevel && r.key && s.charge === void 0) {
+      const pl = r.perLevel, from = pl.from || lvl;
+      const top = pl.from ? pl.max : pl.extra != null ? Math.min(9, lvl + pl.extra) : pl.max || 9;
+      const cost = (L) => pl.base != null ? pl.base + (L - from) : pl.per * L;
+      out.itemLevels = [];
+      for (let L = from; L <= top; L++) out.itemLevels.push({ level: L, n: cost(L) });
+      delete out.fixedLevel;
+    } else if (s.charge === void 0 && r.charges && r.key) out.charge = { key: r.key, n: r.charges, auto: true };
     if (s.single === void 0 && !s.free && r.once && lvl > 0) out.single = { reset: "long", used: false, auto: true };
     return out;
   }
@@ -6077,7 +6186,17 @@ ${it.text || ""}`)])];
       }
     }
     if (lvl > 0 && sp.fixedLevel && !how.slot && !how.pact && !how.ritual) castAt = sp.fixedLevel;
-    if (lvl > 0 && sp.charge?.key && !how.ritual && !how.slot && !how.pact) {
+    let lvCharge = null;
+    if (lvl > 0 && sp.itemLevels && how.item) {
+      lvCharge = sp.itemLevels.find((x) => x.level === +how.at) || sp.itemLevels[0];
+      castAt = lvCharge.level;
+      const r = sp.itemRule, tr = r?.key && d.trackers.find((t) => t.key === r.key);
+      if (!tr) return { character: c, events: [{ type: "blocked", reason: "its charges tracker is gone" }] };
+      if (tr.left < lvCharge.n) return { character: c, events: [{ type: "blocked", reason: `not enough ${tr.label} (${tr.left} left, needs ${lvCharge.n})` }] };
+      p.trackerUsed = { ...p.trackerUsed || {}, [tr.key]: (+(p.trackerUsed || {})[tr.key] || 0) + lvCharge.n };
+      stamp(next, "trackerUsed");
+    }
+    if (lvl > 0 && sp.charge?.key && !lvCharge && !how.ritual && !how.slot && !how.pact) {
       const tr = d.trackers.find((t) => t.key === sp.charge.key), n2 = Math.max(1, +sp.charge.n || 1);
       if (!tr) return { character: c, events: [{ type: "blocked", reason: "its tracker is gone: check the spell\u2019s Edit" }] };
       if (tr.left < n2) return { character: c, events: [{ type: "blocked", reason: `not enough ${tr.label} (${tr.left} left, needs ${n2})` }] };
@@ -7057,7 +7176,7 @@ ${it.text || ""}`)])];
     if (n2.length < 3) return null;
     return trackers.find((t) => t.active && (fold(cleanName(t.label)) === n2 || fold(t.label).startsWith(n2 + " ") || fold(t.label).startsWith(n2 + ":"))) || null;
   }
-  var NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  var NUMW2 = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
   function trackerWords(label) {
     const w = cleanName(String(label || "").replace(/\s*:\s*charges$/i, "")).split(/\s+/).filter(Boolean);
     if (!w.length) return null;
@@ -7075,7 +7194,7 @@ ${it.text || ""}`)])];
       if (!words2) continue;
       const re = new RegExp(`\\b(?:expend|expends|expending|spend|spends|spending)(?:\\s+and\\s+roll)?\\s+(?:(\\d+|a|an|one|two|three|four|five|six)\\s+)?(?:or more\\s+)?(?:single\\s+)?(?:(?:use|uses|charge|charges|die|dice|point|points)\\s+(?:of|from)\\s+)?(?:your\\s+|the\\s+|those\\s+|this class[\u2019']s\\s+|your\\s+[A-Z][a-z]+[\u2019']s\\s+)?${words2}\\b`, "i");
       const m = re.exec(t);
-      if (m && (!best || m.index < best.at)) best = { tracker: tr, n: m[1] ? +m[1] || NUMW[m[1].toLowerCase()] || 1 : 1, at: m.index };
+      if (m && (!best || m.index < best.at)) best = { tracker: tr, n: m[1] ? +m[1] || NUMW2[m[1].toLowerCase()] || 1 : 1, at: m.index };
       const v = new RegExp(`\\b(?:expend|spend)s?\\s+(?:the number of|any number of|a number of|at least \\d+|\\d+ to \\d+|one or more|(?:\\d+|one) or more)\\s+(?:of\\s+)?(?:your\\s+)?${words2}\\b`, "i").exec(t);
       if (v && (!best || v.index < best.at)) best = { tracker: tr, n: 1, at: v.index, vary: true };
       const hp = new RegExp(`\\bexpend\\s+(\\d+)\\s+Hit Points from (?:the )?(?:healing )?pool of (?:your )?${words2}\\b`, "i").exec(t);
@@ -15041,7 +15160,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return cell(`<span class="pin-ic">${ico(x.icon)}</span>`, esc(x.name), `data-act="barDrop" data-k="${esc(x.id)}" aria-expanded="${open}" aria-label="${esc(x.name)}: show"`, " grp" + (open ? " open" : ""));
       }),
       '<button type="button" class="vt-min" data-act="vitalsMin" aria-label="Hide this row" title="Hide this row (\u25BE by the menu brings it back)">\u25B4</button>',
-      '<button type="button" class="vt-edit" data-act="layoutEdit" data-where="bar" aria-label="Edit the numbers bar" title="Edit the numbers bar: what shows, its order, groups">\u270E</button>'
+      '<button type="button" class="vt-edit" data-act="layoutEdit" data-where="bar" aria-label="Edit the numbers bar" title="Edit the numbers bar: what shows, its order, groups. Also a shortcut to Layout and look">' + ico("fa:pen") + "</button>"
     ].filter(Boolean).join("");
   }
   function applyVtFlow() {
@@ -15119,7 +15238,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function layoutDialog(where = "bar") {
     const work = { bar: layoutOf(CL(), "bar").items, side: layoutOf(CL(), "side").items };
     const reset = { bar: false, side: false };
-    let tab = where, gal = null, galTab = "fa", gpick = null, justAdded = null;
+    let tab = where, gal = null, galTab = "fa", gpick = null, justAdded = null, goLook = false;
     const iconOf = (id) => id.startsWith("card:") ? SIDE_ICONS[id.slice(5)] : id.startsWith("tk:") ? "fa:list-check" : BAR_ICONS[id] || SIDE_ICONS[id] || "fa:circle-info";
     const groups = () => work[tab].filter(isGroup);
     const ib = (attrs, icon, label) => `<button type="button" class="ly-ib" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${ico(icon)}</button>`;
@@ -15150,7 +15269,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const ns = () => notShown(work[tab], tab, tab === "bar" ? (D.trackers || []).map((t) => "tk:" + t.key) : []);
     const draw = (body) => {
       const items = work[tab];
-      body.innerHTML = `<div class="ly-tabs">${[["bar", "fa:table-cells-large", "Numbers bar"], ["side", "fa:table-columns", "Stats column"]].map(([k, ic, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${ico(ic)} ${l}</button>`).join("")}</div>
+      body.innerHTML = `<div class="ly-tabs">${[["bar", "fa:table-cells-large", "Numbers bar"], ["side", "fa:table-columns", "Stats column"]].map(([k, ic, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${ico(ic)} ${l}</button>`).join("")}<button type="button" class="ly-golook" data-golook title="Menu \u2192 Layout and look: sizes, spacing, colours, icons (keeps what you changed here)">${ico("fa:palette")} Layout and look</button></div>
       <p class="ly-what">${tab === "bar" ? `<b>Numbers bar</b>: the row of numbers and buttons along the top of the sheet (AC, HP, rests, Battle\u2026). This is how it will look:` : `<b>Stats column</b>: the cards down the side on a wide screen, and on the Stats page on a phone (abilities, saves, skills\u2026).`}</p>
       ${tab === "bar" ? preview() : ""}
       <p class="ly-hint">${tab === "bar" ? "Groups and pinned cards drop down when tapped." : "Each group is one card you can fold."} Drag ${ico("fa:grip-vertical")} to reorder. Saved with this character.</p>
@@ -15203,6 +15322,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
               setAreaSize(k, +n2);
             }
             t.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === t)));
+            return;
+          }
+          if (t.matches("[data-golook]")) {
+            goLook = true;
+            body.closest("dialog")?.querySelector("button.primary")?.click();
             return;
           }
           if (d.tab) {
@@ -15320,6 +15444,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       await apply({ character: next, events: [] });
       toast("Layout saved for this character.", "ok");
     }
+    if (goLook) setTimeout(() => openMenu("look"), 60);
   }
   function dmgDefs() {
     try {
@@ -19516,7 +19641,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (s.free) rows.push({ level: s.level, free: true, tag: "Free", note: `<span class="sc-note">Free cast \xB7 Uses no spell slot \xB7 ${perRest(s.free)}${s.free.used ? " (used)" : ""}</span>`, left: `${usesLeft(s.free)}/${usesMax(s.free)} left`, value: { free: true }, disabled: s.free.used });
     const chg = spCharge(s), itemLv = s.fixedLevel || s.level, chgNote = chg ? ` \xB7 ${chg.n} ${chg.n === 1 ? "charge" : "charges"} (${chg.tr ? `${chg.tr.left}/${chg.tr.max} left` : "tracker gone"})` : "";
     if (s.single) rows.push({ level: itemLv, free: true, tag: usesMax(s.single) > 1 ? `${usesMax(s.single)}\xD7` : "1\xD7", note: `<span class="sc-note">${slots ? "Free cast" : `From ${esc(s.from || "its item")}`} \xB7 Uses no spell slot \xB7 ${perRest(s.single)}${chgNote}</span>`, left: s.single.used ? "used" : chg?.low ? "no charges" : `${usesLeft(s.single)}/${usesMax(s.single)} left`, value: { single: true }, disabled: usesLeft(s.single) < 1 || !!chg?.low });
-    else if (!slots && !s.free && !s.cost && !s.grant && s.level > 0) rows.push({ level: itemLv, free: true, tag: ordinal(itemLv), note: `<span class="sc-note">From ${esc(s.from || "its item")} \xB7 Uses no spell slot${chgNote || " \xB7 Tick its charges on Trackers if it uses any"}</span>`, left: chg?.low ? "no charges" : "", value: { item: true }, disabled: !!chg?.low });
+    else if (s.itemLevels && !s.free && !s.cost && !s.grant && s.level > 0) {
+      const r = s.itemRule, tr = r?.key && D.trackers.find((t) => t.key === r.key);
+      s.itemLevels.forEach((x) => rows.push({ level: x.level, free: true, tag: ordinal(x.level), note: `<span class="sc-note">From ${esc(s.from || "its item")} \xB7 ${x.n} ${x.n === 1 ? "charge" : "charges"}${tr ? ` (${tr.left}/${tr.max} left)` : " \xB7 tracker gone"}</span>`, left: tr && tr.left < x.n ? "not enough" : "", value: { item: true, at: x.level }, disabled: !tr || tr.left < x.n }));
+    } else if (!slots && !s.free && !s.cost && !s.grant && s.level > 0) rows.push({ level: itemLv, free: true, tag: ordinal(itemLv), note: `<span class="sc-note">From ${esc(s.from || "its item")} \xB7 Uses no spell slot${chgNote || " \xB7 Tick its charges on Trackers if it uses any"}</span>`, left: chg?.low ? "no charges" : "", value: { item: true }, disabled: !!chg?.low });
     if (slots) D.slots.forEach((max, k) => {
       const lv = k + 1, n2 = left.regular[k];
       if (lv < s.level || !max) return;
@@ -19545,7 +19673,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       warn += `<div class="sc-hint">Cast from ${esc(it?.name || s.from || "its item")}, not with a spell slot${tr ? `: use its charges on Trackers (${esc(tr.label)})` : ""}.${s.notes ? ` <span class="muted">${esc(s.notes)}</span>` : ""}</div>`;
     }
     const fromIt = !slots && s.level > 0 && s.from && (CL().inventory || []).some((x) => fold(x.name) === fold(s.from));
-    const how = await slotChooser(fromIt ? { ...s, _sub: `${ordinal(s.fixedLevel || s.level)}-level spell \xB7 from ${s.from} \xB7 can\u2019t be upcast` } : s, rows, fromIt ? "" : s.entry?.fields?.["At Higher Levels"] || "", warn);
+    const how = await slotChooser(fromIt ? { ...s, _sub: s.itemLevels ? `From ${s.from} \xB7 choose the level: each costs its charges` : `${ordinal(s.fixedLevel || s.level)}-level spell \xB7 from ${s.from} \xB7 can\u2019t be upcast` } : s, rows, fromIt ? "" : s.entry?.fields?.["At Higher Levels"] || "", warn);
     if (!how) return;
     await apply(castSpell(CL(), LB(), how.index ?? i, how));
     remindAfterCast(s.name);
@@ -20056,12 +20184,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const byM = (m) => S.flatMap((x) => x.items).find((x) => x.m === m);
     const quick = [...["levelUp", "lockStats", "sync", "export"].map(byM).filter(Boolean), ...C ? [{ m: "partyOpen", icon: "fa:people-group", label: "Party" }, { m: "restNotes", icon: "fa:moon", label: "Rest notes" }] : []];
     const row = (x) => `<button type="button" class="mn-it${x.danger ? " danger-t" : ""}" data-m="${x.m}" ${x.dis ? "disabled" : ""}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ""}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span></button>`;
-    const lkOpen = lsGet("lookOpen", { top: true });
+    const lkOpen = {};
     const lk = (k, icon, title, sub2, body) => `<details class="lk-g" data-lk="${k}" ${lkOpen[k] ? "open" : ""}><summary><span class="lk-ic">${ico(icon)}</span><span class="lk-t"><b>${title}</b><small>${sub2}</small></span></summary><div class="lk-b">${body}</div></details>`;
     const sub = (t, d = "") => `<div class="lk-sub"><b>${t}</b>${d ? `<span>${d}</span>` : ""}</div>`;
     const lookHtml = `<div class="lk-groups">
-    <p class="small muted lk-intro">In the order you see them, top of the screen to bottom, then text, theme and rolling.</p>
-    ${lk("top", "fa:table-cells-large", "Top of the sheet", "The name row, the numbers bar and what is on it", `${sub("What shows", "Choose the buttons in the name row, and what is on the numbers bar (AC, HP, trackers...).")}
+    <p class="small muted lk-intro">Tap a section to open it. Text size and light or dark first, then the sheet from top to bottom.</p>
+    ${lk("text", "fa:text-height", "Text size", "Bigger or smaller: everything, or one part", `${sub("Overall text size", "Everything on the sheet, bigger or smaller.")}
+    <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A\u2212</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
+    ${sub("One part bigger or smaller", `Starts from the size above (<b id="apBase">${fontPct()}%</b>). Actions and Spells match Main page until you pick.`)}
+    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => {
+      const cur = areaCur(k);
+      return `<div class="as-row"><span class="as-n">${esc(l)}${PAGE_AREAS.includes(k) ? `<small class="muted as-follow" data-areafollow="${k}"${lsGet("areaSize", {})[k] != null ? " hidden" : ""}>Same as Main page</small>` : ""}</span><span class="as-steps">${SIZE_STEPS.map((v2) => `<button type="button" class="as-b" data-areasize="${k}:${v2}" aria-pressed="${cur === v2}" aria-label="${esc(l)} ${v2}%" title="${v2}%"><span style="font-size:${Math.round(14 * v2 / 100)}px">Aa</span><small>${v2 === 100 ? "Normal" : v2 + "%"}</small><i class="as-eff"${fontPct() === 100 ? " hidden" : ""}>${Math.round(v2 * fontPct() / 100)}%</i></button>`).join("")}</span></div>`;
+    }).join("")}</div>`)}
+    ${lk("colour", "fa:moon", "Light or dark", "Dark or light, and stronger contrast", `${sub("Theme", "Dark or light, and stronger contrast if text is hard to read.")}
+    <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel("theme")}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel("contrast")}</button></div>`)}
+    ${lk("top", "fa:table-cells-large", "Top of the sheet", "The name row and the numbers bar", `${sub("What shows", "Choose the buttons in the name row, and what is on the numbers bar (AC, HP, trackers...).")}
     <div class="ovs-pick lk-links">
       <button type="button" class="ovs-opt pv-opt" data-m="topbar"><span class="pv-mock" aria-hidden="true"><span class="pv-bar pv-name"><span class="pv-nm"><b>Elarun</b><i>Lv 5 Monk</i></span><em>\u{1F50D}</em><em>\u21C5</em><em>\u22EF</em><em>\u25B4</em></span></span><span class="ovs-l">${ico("fa:table-cells-large")} Name row buttons <small class="muted">search, sync, backup, \u25B4 hide\u2026</small></span></button>
       <button type="button" class="ovs-opt pv-opt" data-m="layout" ${C ? "" : "disabled"}><span class="pv-mock" aria-hidden="true"><span class="pv-bar">${["18|AC", "75|HP", "30|SPD", "6|Rage"].map((x) => {
@@ -20073,12 +20210,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <div class="ovs-pick" id="apVtStyle">${[["under", "Labels under"], ["inline", "Icons beside (shorter)"]].map(([k, l]) => pvOpt(`data-vtstyle="${k}"`, lsGet("vtInline", false) === (k === "inline"), PV.vt[k], l)).join("")}</div>
     ${sub("When the numbers bar is full", "If you have added more than fits on one line.")}
     <div class="ovs-pick pv3" id="apVtFlow">${[["fit", "Squeeze to fit"], ["scroll", "Scroll sideways"], ["wrap", "Two rows"]].map(([k, l]) => pvOpt(`data-vtflow="${k}"`, lsGet("vtFlow", "fit") === k, PV.flow[k], l)).join("")}</div>
+
+    ${sub("Numbers bar icons", "Tap one, then pick its icon. Its own icon puts it back.")}
+    <div class="ti-pv" id="apBarIcons">${barIconStrip()}</div>
+    <div id="apBarGal"></div>
 `)}
-    ${lk("panels", "fa:table-columns", "Pages and side panels", "Where details open, the boxes at their top", `${sub("Details open as", "Where an item, spell or feature opens when you tap its name.")}
+    ${lk("panels", "fa:table-columns", "Side panels", "Where details open, and the boxes at their top", `${sub("Details open as", "Where an item, spell or feature opens when you tap its name.")}
     <div class="ovs-pick pv3" id="apDetail">${[["page", "A page over the sheet"], ["side", "Right-hand column"], ["inline", "In place"]].map(([k, l]) => pvOpt(`data-ap="detail:${k}"`, detailMode() === k, PV.detail[k], l)).join("")}</div>
     ${sub("Boxes at the top of side panels", "The style of the Casting, Range, Duration boxes in a spell or feature.")}
     <div class="ovs-pick" id="apBoxes">${[["cards", "Boxed"], ["plain", "Plain grid"]].map(([k, l]) => `<button type="button" class="ovs-opt" data-ovstyle="${k}" aria-pressed="${lsGet("ovStyle", "cards") === k}"><span class="ovs-mock ${k}" aria-hidden="true">${[["Casting", "Action"], ["Range", "120 ft"], ["Duration", "Instant"], ["Save", "DC 18"]].map(([a, b]) => `<span class="ovs-c"><i>${a}</i><b>${b}</b></span>`).join("")}</span><span class="ovs-l">${l}</span></button>`).join("")}</div>`)}
-    ${lk("battle", "fa:khanda", "Battle box", "When a side panel opens, its colours", `${sub("When a side panel opens", "While a battle is on, and you open a spell or item beside it.")}
+    ${lk("battle", "fa:khanda", "Battle box", "Where it sits, and its colours", `${sub("When a side panel opens", "While a battle is on, and you open a spell or item beside it.")}
     <div class="ovs-pick" id="apNudge">${[["1", "Move it aside"], ["0", "Leave it where it is"]].map(([k, l]) => pvOpt(`data-docknudge="${k}"`, lsGet("dockNudge", true) === (k === "1"), PV.nudge[k], l)).join("")}</div>
     ${sub("Battle box colours", "The coloured edge of each section in the battle box.")}
     <div class="dc-pick" id="apDockCols">${DOCK_COLS.map(([k, l, d]) => {
@@ -20086,17 +20227,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return `<label class="dc-it"><input type="color" data-dockcol="${k}" value="${v2}" aria-label="${l} colour"><span>${l}</span><button type="button" class="sm ghost" data-dockcolreset="${k}" ${v2 === d ? "hidden" : ""} title="Back to its own colour">Reset</button></label>`;
     }).join("")}</div>
 `)}
-    ${lk("boxes", "fa:list-check", "Slot and tracker boxes", "The colour a box is filled while you still have it", `${sub("Filled boxes", "A spell slot or a use you still have is a filled box; one you\u2019ve used is empty.")}
-    <div class="dc-pick" id="apBoxCols">${boxColourRows()}</div>
-`)}
-    ${lk("lvlheads", "fa:layer-group", "Spell level headers", "Cantrips, Level 1\u2026: every level or each one", `${sub("Header colours", "White unless you choose. Pick every level at once, or one level; one you set for a level wins over every level. Slot boxes keep their own colours.")}
+    ${lk("pages", "fa:list", "Pages: spacing and rows", "Room between rows, how Actions and Spells rows look", `${sub("Spacing", "Room between rows (up and down) and between columns (side to side).")}${spacingHtml()}
+    ${sub("One page its own spacing", "Choose a page: what you set here is for that page only; the rest keep the spacing above.")}
+    <div class="seg ap-seg sp-pages">${SP_PAGES().map(([k, l]) => `<button type="button" data-sppg="${k}" aria-pressed="${k === "spells"}">${esc(l)}${pageSp()[k] ? " \u2022" : ""}</button>`).join("")}</div><div id="apPageSp">${pageSpHtml("spells")}</div>
+    ${sub("Actions and Spells rows", "How damage shows, and the size of the details line under each name.")}${rowLookHtml()}`)}
+    ${lk("lvlheads", "fa:layer-group", "Spell level headers", "The colour of Cantrips, Level 1\u2026", `${sub("Header colours", "White unless you choose. Pick every level at once, or one level; one you set for a level wins over every level. Slot boxes keep their own colours.")}
     <div class="dc-pick" id="apLhCols">${levelHeadRows()}</div>
 `)}
-    ${lk("icons", "fa:palette", "Icon colours", "Concentration, Ritual, every icon or any one", `${sub("Icon colours", "White (your text colour) unless you choose. Pick one icon, or every icon at once; one you set yourself wins over every icon.")}
+    ${lk("boxes", "fa:list-check", "Slot and tracker boxes", "The colour of a box you still have", `${sub("Filled boxes", "A spell slot or a use you still have is a filled box; one you\u2019ve used is empty.")}
+    <div class="dc-pick" id="apBoxCols">${boxColourRows()}</div>
+`)}
+    ${lk("icons", "fa:palette", "Icon colours", "Concentration, Ritual and any other icon", `${sub("Icon colours", "White (your text colour) unless you choose. Pick one icon, or every icon at once; one you set yourself wins over every icon.")}
     <div class="dc-pick" id="apIconCols">${iconColourRows()}</div>
     <div class="row wrap ic-add"><select id="apIconPick" aria-label="Icon to colour"><option value="">Choose another icon\u2026</option>${[["x:conc", "Concentration"], ["x:ritual", "Ritual"], ...FA_GALLERY.flatMap(([, ns]) => ns.map((n2) => ["fa:" + n2, n2.replace(/-/g, " ")]))].filter(([k]) => !(k in lsGet("iconColours", {})) && k !== "x:conc" && k !== "x:ritual").map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></div>
 `)}
-    ${lk("bottom", "fa:table-cells-large", "Bottom buttons", "Size and icons", `${sub("Size", "How big the buttons along the bottom are.")}
+    ${lk("bottom", "fa:table-cells-large", "Bottom buttons", "Size, where they go, their icons", `${sub("Size", "How big the buttons along the bottom are.")}
     <div class="ovs-pick pv3" id="apTabs">${[["normal", "Normal"], ["small", "Smaller"], ["icons", "Icons only"]].map(([k, l]) => pvOpt(`data-tabsize="${k}"`, (tabShow() === "icon" ? "icons" : tabSz()) === k, PV.tabs[k], l)).join("")}</div>
     <div class="ap-tz">${tabZoomHtml()}</div>
     ${sub("On the bar, in More, or hidden", "Choose for each device. More gathers buttons into one.")}
@@ -20106,22 +20251,6 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
 
     <div class="ti-pv" id="apTabIcons">${[...TABS.map(([k, l]) => [k, l]), ["party", "Party"]].map(([k, l]) => `<button type="button" class="ti-b" data-tabicon="${k}"><span class="ti-i">${ico(tabIcon(k) || "fa:list")}</span><i>${esc(l)}</i></button>`).join("")}</div>
     <div id="apTabGal"></div>`)}
-    ${lk("topbar", "fa:sliders", "Top numbers bar", "Icons", `${sub("Icons", "Tap an item below, then pick its icon. Its own icon puts it back.")}
-    <div class="ti-pv" id="apBarIcons">${barIconStrip()}</div>
-    <div id="apBarGal"></div>`)}
-    ${lk("text", "fa:text-height", "Text and spacing", "Overall size, size by area, room between rows", `${sub("Overall text size", "Everything on the sheet, bigger or smaller.")}
-    <div class="ap-row"><button type="button" data-ap="font-" aria-label="Smaller">A\u2212</button><span id="apFont" class="num">${fontPct()}%</span><button type="button" data-ap="font+" aria-label="Bigger">A+</button></div>
-    ${sub("Text size by area", `One part bigger or smaller than the rest. Actions and Spells follow Main page until you choose a size for them. Each starts from the overall size above (<b id="apBase">${fontPct()}%</b>), so changing that moves them all.`)}
-    <div class="as-pick" id="apAreaSize">${AREA_SIZES.map(([k, l]) => {
-      const cur = areaCur(k);
-      return `<div class="as-row"><span class="as-n">${esc(l)}${PAGE_AREAS.includes(k) ? `<small class="muted as-follow" data-areafollow="${k}"${lsGet("areaSize", {})[k] != null ? " hidden" : ""}>Same as Main page</small>` : ""}</span><span class="as-steps">${SIZE_STEPS.map((v2) => `<button type="button" class="as-b" data-areasize="${k}:${v2}" aria-pressed="${cur === v2}" aria-label="${esc(l)} ${v2}%" title="${v2}%"><span style="font-size:${Math.round(14 * v2 / 100)}px">Aa</span><small>${v2 === 100 ? "Normal" : v2 + "%"}</small><i class="as-eff"${fontPct() === 100 ? " hidden" : ""}>${Math.round(v2 * fontPct() / 100)}%</i></button>`).join("")}</span></div>`;
-    }).join("")}</div>
-    ${sub("Spacing", "Room between rows (up and down) and between columns (side to side).")}${spacingHtml()}
-    ${sub("One page its own spacing", "Choose a page: what you set here is for that page only; the rest keep the spacing above.")}
-    <div class="seg ap-seg sp-pages">${SP_PAGES().map(([k, l]) => `<button type="button" data-sppg="${k}" aria-pressed="${k === "spells"}">${esc(l)}${pageSp()[k] ? " \u2022" : ""}</button>`).join("")}</div><div id="apPageSp">${pageSpHtml("spells")}</div>
-    ${sub("Actions and Spells rows", "How damage shows, and the size of the details line under each name.")}${rowLookHtml()}`)}
-    ${lk("colour", "fa:palette", "Theme", "Dark or light, contrast", `${sub("Theme", "Dark or light, and stronger contrast if text is hard to read.")}
-    <div class="ap-row"><button type="button" data-ap="theme" id="apTheme">${appearanceLabel("theme")}</button><button type="button" data-ap="contrast" id="apContrast">${appearanceLabel("contrast")}</button></div>`)}
     ${lk("roll", "fa:dice-d20", "Rolling and messages", "Tap to roll, which pop-ups show", `${sub("Rolling", "What happens when you tap a number.")}
     <label class="tk-opt" id="apTapRoll"><input type="checkbox" data-taproll ${tapRoll() ? "checked" : ""}><span><b>Tap a number to roll it</b><small class="muted">To hit, damage, saves, skills and checks. Off: they're just numbers, with no highlight, for rolling real dice.</small></span></label>
     ${sub("Pop-up messages", "Which short messages appear at the bottom. Item added is always shown.")}
@@ -20152,10 +20281,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             q = e.target.value.trim();
             draw(body);
           });
-          body.addEventListener("toggle", (e) => {
-            const g = e.target.closest?.(".lk-g");
-            if (g) lsSet("lookOpen", { ...lsGet("lookOpen", { top: true }), [g.dataset.lk]: g.open });
-          }, true);
+          body.addEventListener("click", (e) => {
+            const sm = e.target.closest(".lk-g > summary");
+            if (!sm) return;
+            const g = sm.parentElement;
+            if (g.open) return;
+            body.querySelectorAll(".lk-g[open]").forEach((x) => {
+              if (x !== g) x.open = false;
+            });
+            setTimeout(() => g.scrollIntoView({ block: "start", behavior: "smooth" }), 30);
+          });
           body.addEventListener("input", (e) => {
             const ik = e.target.dataset?.iconcol;
             if (ik) {
@@ -25109,7 +25244,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 166;
+  var BUILD = 167;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

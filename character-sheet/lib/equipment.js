@@ -528,3 +528,16 @@ export const wealthGp = (cur) => Object.entries(cur || {}).reduce((t, [k, v]) =>
 export { COIN, key as itemKey };
 export const scoreAfterItems = (base, set) => (set && set > base ? set : base);
 export { abilityMod, ABILITIES };
+
+/** Why an item can't be used now (its spells, its charges tracker): it needs attunement and isn't attuned, or it isn't equipped. null when it's ready. */
+export function itemOff(lib, it) {
+  if (!it) return null;
+  let r = null;
+  try { r = resolveItem(lib, equipmentTables(lib), it); } catch { r = null; }
+  if (!r) return null;
+  if (r.needsAttunement) return it.attuned ? null : `attune ${it.name} to cast it`;
+  // Equipping, as the Items tab offers it: weapons, armour, shields and magic items. A plain item has no Equip button, so it isn't held back.
+  const wearable = ['weapon', 'armor', 'shield'].includes(r.kind) || !!r.magic;
+  if (wearable && !it.equipped && !it.attuned) return `equip ${it.name} to cast it`;
+  return null;
+}

@@ -218,3 +218,17 @@ test('item spells: off until attuned (when it needs attunement) or equipped; a p
   assert.equal(itemOff(lib, { name: 'Shield', equipped: true }), null);
   assert.equal(itemOff(lib, { name: 'Rope', custom: true }), null);
 });
+
+test('an item’s charges tracker is there only while the item is in use', () => {
+  let c = fighter();
+  const r = I.addItem(c, lib, { name: 'Wand of Sparks' }); c = r.character;
+  const key = r.item.chargesKey; assert.ok(key, 'charges tracker made when added');
+  const tk = (ch) => derive(ch, lib).trackers.find((t) => t.key === key);
+  assert.equal(tk(c).active, false, 'not equipped: no tracker');
+  c = I.updateItem(c, lib, r.item.id, { equipped: true }).character;
+  assert.equal(tk(c).active, true, 'equipped: tracker');
+  c = { ...c, play: { ...(c.play || {}), trackerUsed: { [key]: 3 } } };
+  c = I.updateItem(c, lib, r.item.id, { equipped: false }).character;
+  assert.equal(tk(c).active, false);
+  assert.equal(tk(c).used, 3, 'charges spent are kept while it is put away');
+});

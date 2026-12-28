@@ -18,7 +18,7 @@ import {
 } from './library.js';
 import { evaluate } from './formula.js';
 import { featureGrants, withGrants } from './grants.js';
-import { equipmentTables, itemScoreEffects, armorClass, weaponAttacks, encumbrance, attunement, attuneLimit } from './equipment.js';
+import { equipmentTables, itemScoreEffects, armorClass, weaponAttacks, encumbrance, attunement, attuneLimit, itemOff } from './equipment.js';
 
 export const ownedKey = (type, name) => type + '|' + fold(name).trim();
 
@@ -258,7 +258,10 @@ export function derive(c, lib) {
     const colVal = t.column ? parseInt(((columns[t.column.cls] || {})[t.column.name]), 10) || 0 : null;
     const max = heldValue(held, 'trackers', t.key, t.column ? colVal : t.maxFormula ? evaluate(t.maxFormula, vars) : Math.max(0, +t.max || 0));
     const lvlForRange = t.levelFrom && levelOf[t.levelFrom] !== undefined ? levelOf[t.levelFrom] : totalLevel;
-    const active = !(t.minLevel && lvlForRange < t.minLevel) && !(t.maxLevel && lvlForRange > t.maxLevel) && !(t.column && !colVal);
+    // An item's tracker (its charges) is there only while the item is in use: attuned if it needs it, otherwise equipped.
+    const ofItem = (c.inventory || []).find((it) => (t.item && it.id === t.item) || (it.chargesKey && it.chargesKey === t.key));
+    const itemReady = !ofItem || !itemOff(lib, ofItem);
+    const active = itemReady && !(t.minLevel && lvlForRange < t.minLevel) && !(t.maxLevel && lvlForRange > t.maxLevel) && !(t.column && !colVal);
     const used = Math.min(max, Math.max(0, +((c.play?.trackerUsed || {})[t.key]) || 0));
     // A later feature can change how it comes back (Font of Inspiration: short rest from Bard level 5).
     const ra = t.resetAt && (levelOf[t.resetAt.cls] ?? 0) >= t.resetAt.level ? t.resetAt.reset : null;

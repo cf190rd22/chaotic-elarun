@@ -5808,7 +5808,7 @@ async function openMenu(startAt = null) {
       it('ddbPdf', 'fa:file-pdf', 'Import from D&D Beyond', 'Its character sheet PDF'),
       it('reimport', 'fa:rotate', 'Re-read its file', 'The old-sheet file or D&D Beyond PDF again: what you’ve played and set up stays', { dis: !C }),
       it('loadLib', 'fa:database', 'Load D&D database file', state.libInfo ? `${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)}` : 'The DM\u2019s reference file (.html)'),
-      ...(!dm && tok ? [it('msgDm', 'fa:envelope', 'Message your DM', 'A note that pops up on your DM’s sheet')] : []),
+      ...(!dm && tok ? [it('msgDm', 'fa:comments', 'Message your DM', 'A note that pops up on your DM’s sheet')] : []),
       it('libGet', 'fa:cloud-arrow-down', 'Update library from GitHub', state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'Encrypted, from your DM', { badge: state.libUpdate ? 'new' : '' }),
     ] },
     { k: 'books', icon: 'fa:book', name: 'Books and rules', items: [
@@ -5838,7 +5838,7 @@ async function openMenu(startAt = null) {
     ] },
   ];
   const byM = (m) => S.flatMap((x) => x.items).find((x) => x.m === m);
-  const quick = [...(dm ? [{ ...byM('send'), label: 'Send to a player' }] : tok ? [{ m: 'msgDm', icon: 'fa:envelope', label: 'Message your DM' }] : []), ...['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean), ...(C ? [{ m: 'partyOpen', icon: 'fa:people-group', label: 'Party' }, { m: 'restNotes', icon: 'fa:moon', label: 'Rest notes' }] : [])];
+  const quick = [...(dm ? [{ ...byM('send'), label: 'Send to a player' }] : tok ? [{ m: 'msgDm', icon: 'fa:comments', label: 'Message your DM' }] : []), ...['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean), ...(C ? [{ m: 'partyOpen', icon: 'fa:people-group', label: 'Party' }, { m: 'restNotes', icon: 'fa:moon', label: 'Rest notes' }] : [])];
   const row = (x) => `<button type="button" class="mn-it${x.danger ? ' danger-t' : ''}" data-m="${x.m}" ${x.dis ? 'disabled' : ''}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ''}${LOCK_GUARDED.includes(x.m) ? ` <span class="pill sm mn-lock">${ico('fa:lock')} Locked</span>` : ''}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`;
   // Layout and look, in groups you open one at a time (the last ones open are remembered), and Reset look at the end.
   const lkOpen = {};   // every section starts closed, so it's easy to see them all and jump to one

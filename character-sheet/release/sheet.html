@@ -22481,7 +22481,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         it("ddbPdf", "fa:file-pdf", "Import from D&D Beyond", "Its character sheet PDF"),
         it("reimport", "fa:rotate", "Re-read its file", "The old-sheet file or D&D Beyond PDF again: what you\u2019ve played and set up stays", { dis: !C }),
         it("loadLib", "fa:database", "Load D&D database file", state.libInfo ? `${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)}` : "The DM\u2019s reference file (.html)"),
-        ...!dm && tok ? [it("msgDm", "fa:envelope", "Message your DM", "A note that pops up on your DM\u2019s sheet")] : [],
+        ...!dm && tok ? [it("msgDm", "fa:comments", "Message your DM", "A note that pops up on your DM\u2019s sheet")] : [],
         it("libGet", "fa:cloud-arrow-down", "Update library from GitHub", state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : "Encrypted, from your DM", { badge: state.libUpdate ? "new" : "" })
       ] },
       { k: "books", icon: "fa:book", name: "Books and rules", items: [
@@ -22511,7 +22511,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       ] }
     ];
     const byM = (m) => S.flatMap((x) => x.items).find((x) => x.m === m);
-    const quick = [...dm ? [{ ...byM("send"), label: "Send to a player" }] : tok ? [{ m: "msgDm", icon: "fa:envelope", label: "Message your DM" }] : [], ...["levelUp", "lockStats", "sync", "export"].map(byM).filter(Boolean), ...C ? [{ m: "partyOpen", icon: "fa:people-group", label: "Party" }, { m: "restNotes", icon: "fa:moon", label: "Rest notes" }] : []];
+    const quick = [...dm ? [{ ...byM("send"), label: "Send to a player" }] : tok ? [{ m: "msgDm", icon: "fa:comments", label: "Message your DM" }] : [], ...["levelUp", "lockStats", "sync", "export"].map(byM).filter(Boolean), ...C ? [{ m: "partyOpen", icon: "fa:people-group", label: "Party" }, { m: "restNotes", icon: "fa:moon", label: "Rest notes" }] : []];
     const row = (x) => `<button type="button" class="mn-it${x.danger ? " danger-t" : ""}" data-m="${x.m}" ${x.dis ? "disabled" : ""}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ""}${LOCK_GUARDED.includes(x.m) ? ` <span class="pill sm mn-lock">${ico("fa:lock")} Locked</span>` : ""}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span></button>`;
     const lkOpen = {};
     const lk = (k, icon, title, sub2, body) => `<details class="lk-g" data-lk="${k}" ${lkOpen[k] ? "open" : ""}><summary><span class="lk-ic">${ico(icon)}</span><span class="lk-t"><b>${title}</b><small>${sub2}</small></span></summary><div class="lk-b">${body}</div></details>`;
@@ -28422,7 +28422,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 198;
+  var BUILD = 199;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

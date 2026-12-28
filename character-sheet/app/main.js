@@ -8016,7 +8016,20 @@ async function pullLibraries(gh, folder, pw = state.sync?.libKey) {
     const got = await gh.read(f.path);
     let inbox;
     try { inbox = await N.unpackInbox(got.text, pw); } catch { seen[key] = f.sha; continue; }
-    if (!inbox) { if (!nagged && !state.libNagged) { nagged = state.libNagged = true; toast('Your DM sent you something. Menu → Update library from GitHub to type the party password.', '', 8000); } continue; }
+    if (!inbox) {
+      // Locked with a party password this device doesn't have (never typed, lost, or a different one): asked for here,
+      // once a session, so syncing is enough to get what the DM sent.
+      if (!state.boxAsked && !document.querySelector('dialog[open]')) {
+        state.boxAsked = true;
+        for (let tries = 0; tries < 4 && !inbox; tries++) {
+          const p = await askPassword('Your DM sent you something', `<p>It’s locked with the party password (your DM tells you it). Type it once on this device.</p>${tries ? '<div class="banner bad">That password didn’t work.</div>' : ''}`);
+          if (!p) break;
+          inbox = await N.unpackInbox(got.text, p).catch(() => null);
+          if (inbox) { pw = p; state.sync = { ...state.sync, libKey: p }; await Store.setMeta('sync', state.sync); }
+        }
+      }
+      if (!inbox) { if (!nagged && !state.libNagged) { nagged = state.libNagged = true; toast('Your DM sent you something, locked with the party password. Menu → Update library from GitHub to type it.', '', 8000); } continue; }
+    }
     // Library entries for this player, and those the sends bring.
     const c = state.chars.find((x) => x.id === c0.id) || c0;
     const done = new Set(c.inboxDone || []);
@@ -8545,9 +8558,11 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
     }
     // Without sync, this device still reads its characters' own boxes from the DM (library entries, items, messages);
     // with sync but no party password (lost, or never typed), this is where it's asked for, so the sends can be opened.
-    let fromInbox = 0;
-    if ((!syncOn() || !pw) && !state.dm && state.chars.length) {
-      const mine = (await Y.listLibraries(gh, cfg.folder)).filter((f) => state.chars.some((c) => Y.fileId(c.id) === f.id || codeBoxId(c.id) === f.id));
+    let fromInbox = 0, mine = [];
+    if ((!syncOn() || asking) && !state.dm && state.chars.length) {
+      mine = (await Y.listLibraries(gh, cfg.folder)).filter((f) => state.chars.some((c) => Y.fileId(c.id) === f.id || codeBoxId(c.id) === f.id));
+      // The stored password is tried on the player's own box too: it may be missing, or not the one the DM used.
+      if (mine.length && asking && !(pw && await N.unpackInbox((await gh.read(mine[0].path)).text, pw).catch(() => null))) pw = null;
       if (mine.length && !pw && asking) {
         const text = (await gh.read(mine[0].path)).text;
         for (let tries = 0; tries < 4; tries++) {
@@ -8557,7 +8572,7 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
       }
       if (mine.length && pw) fromInbox = await pullLibraries(gh, cfg.folder, pw);
     }
-    if (!sha && !fromInbox && asking) toast(state.dm ? 'No library in GitHub yet: Menu → Publish library to GitHub puts yours there.' : 'No library in GitHub yet: your DM publishes it from their sheet.', 'warn', 7000);
+    if (!sha && !fromInbox && !mine.length && asking) toast(state.dm ? 'No library in GitHub yet: Menu → Publish library to GitHub puts yours there.' : 'No library in GitHub yet: your DM publishes it from their sheet.', 'warn', 7000);
     if (pw && pw !== state.sync?.libKey) { state.sync = { ...cfg, libKey: pw }; await Store.setMeta('sync', state.sync); }
     if (got || fromInbox) render();
   } catch (err) { if (asking) await ask('Couldn’t get the library', `<p>${esc(err.message)}</p>`); }

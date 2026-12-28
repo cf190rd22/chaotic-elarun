@@ -5808,6 +5808,7 @@ async function openMenu(startAt = null) {
       it('ddbPdf', 'fa:file-pdf', 'Import from D&D Beyond', 'Its character sheet PDF'),
       it('reimport', 'fa:rotate', 'Re-read its file', 'The old-sheet file or D&D Beyond PDF again: what you’ve played and set up stays', { dis: !C }),
       it('loadLib', 'fa:database', 'Load D&D database file', state.libInfo ? `${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)}` : 'The DM\u2019s reference file (.html)'),
+      ...(!dm && tok ? [it('msgDm', 'fa:envelope', 'Message your DM', 'A note that pops up on your DM’s sheet')] : []),
       it('libGet', 'fa:cloud-arrow-down', 'Update library from GitHub', state.libInfo?.shared ? `${state.libInfo.count} entries, ${dateTime(state.libInfo.loadedAt)}` : 'Encrypted, from your DM', { badge: state.libUpdate ? 'new' : '' }),
     ] },
     { k: 'books', icon: 'fa:book', name: 'Books and rules', items: [
@@ -5837,7 +5838,7 @@ async function openMenu(startAt = null) {
     ] },
   ];
   const byM = (m) => S.flatMap((x) => x.items).find((x) => x.m === m);
-  const quick = [...['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean), ...(C ? [{ m: 'partyOpen', icon: 'fa:people-group', label: 'Party' }, { m: 'restNotes', icon: 'fa:moon', label: 'Rest notes' }] : [])];
+  const quick = [...(dm ? [{ ...byM('send'), label: 'Send to a player' }] : tok ? [{ m: 'msgDm', icon: 'fa:envelope', label: 'Message your DM' }] : []), ...['levelUp', 'lockStats', 'sync', 'export'].map(byM).filter(Boolean), ...(C ? [{ m: 'partyOpen', icon: 'fa:people-group', label: 'Party' }, { m: 'restNotes', icon: 'fa:moon', label: 'Rest notes' }] : [])];
   const row = (x) => `<button type="button" class="mn-it${x.danger ? ' danger-t' : ''}" data-m="${x.m}" ${x.dis ? 'disabled' : ''}><span class="mn-ic">${ico(x.icon)}</span><span class="mn-tx"><b>${esc(x.label)}${x.badge ? ` <span class="pill sm">${esc(x.badge)}</span>` : ''}${LOCK_GUARDED.includes(x.m) ? ` <span class="pill sm mn-lock">${ico('fa:lock')} Locked</span>` : ''}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`;
   // Layout and look, in groups you open one at a time (the last ones open are remembered), and Reset look at the end.
   const lkOpen = {};   // every section starts closed, so it's easy to see them all and jump to one
@@ -6033,6 +6034,7 @@ async function openMenu(startAt = null) {
   if (v === 'partyPw') return partyPasswordDialog();
   if (['send', 'libPublish'].includes(v) && !state.sync?.token) return needSyncDialog(v === 'send' ? 'send things to players' : 'publish the library');
   if (v === 'send') return sendToPlayerDialog();
+  if (v === 'msgDm') return messageDmDialog();
   if (v === 'book') return addressBookDialog();
   if (v === 'libGet') return checkSharedLibrary({ ask: true });
   if (v === 'libPublish') return publishSharedLibrary();
@@ -7989,6 +7991,7 @@ async function runSync({ pullAll = false, quiet = true } = {}) {
     renderParty();
     // Library updates the DM published for characters on this device (players only: the DM has the database).
     if (!state.dm) report.library = await pullLibraries(gh, folder);
+    else await pullDmMessages(gh, folder).catch(() => {});   // players' messages to the DM
     syncRun.status = 'ok'; syncRun.at = new Date().toISOString(); syncRun.msg = '';
     for (const c of state.chars) markBackedUp(c);
     if (current || report.added.length || report.library || partyChanged) render(); else renderSaveState();
@@ -8074,7 +8077,7 @@ async function pullLibraries(gh, folder, pw = state.sync?.libKey) {
 async function showGifts() {
   const q = state.giftQueue || []; if (!q.length || document.querySelector('dialog[open]')) return;
   state.giftQueue = [];
-  const html = q.map((m) => `<div class="card"><p class="small muted">To ${esc(m.who)} · ${esc(dateTime(m.at))}</p>${m.note ? `<p>${esc(m.note)}</p>` : ''}${m.items?.length || m.gp ? `<ul class="changes">${(m.items || []).map((x) => `<li>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</li>`).join('')}${m.gp ? `<li>${m.gp} gp</li>` : ''}</ul>` : ''}${m.entryCount || m.entries?.length ? `<p class="small muted">Added to your library: ${m.entryCount > 20 ? `${m.entryCount} entries, including ` : ''}${esc((m.entryNames || (m.entries || []).map((e) => e.name)).join(', '))}</p>` : ''}</div>`).join('');
+  const html = q.map((m) => `<div class="card"><p class="small muted">To ${esc(m.who)} · ${esc(dateTime(m.at))}</p>${m.note ? `<div class="msg-note">${esc(m.note)}</div>` : ''}${m.items?.length || m.gp ? `<ul class="changes">${(m.items || []).map((x) => `<li>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</li>`).join('')}${m.gp ? `<li>${m.gp} gp</li>` : ''}</ul>` : ''}${m.entryCount || m.entries?.length ? `<p class="small muted">Added to your library: ${m.entryCount > 20 ? `${m.entryCount} entries, including ` : ''}${esc((m.entryNames || (m.entries || []).map((e) => e.name)).join(', '))}</p>` : ''}</div>`).join('');
   render();
   await ask('From your DM', html + '<p class="small muted">Items are in your inventory, gold in your purse.</p>');
 }
@@ -8109,12 +8112,13 @@ function syncStateText() {
   return 'sync on';
 }
 
-async function syncSettingsDialog() {
-  const cur = { ...SYNC_DEFAULT, device: guessDevice(), ...(state.sync || {}) };
+async function syncSettingsDialog(draft = null) {
+  // draft: what was typed before Check, shown again rather than the saved settings.
+  const cur = { ...SYNC_DEFAULT, device: guessDevice(), ...(state.sync || {}), ...(draft || {}) };
   const states = (await Store.getMeta('syncState')) || {};
   const last = state.char && states[state.char.id]?.at;
   const body = `<p class="small muted">Keeps your characters in a GitHub repository so you can switch devices, and your DM sees how you're doing. Everything is still saved on this device first, so it works with no signal and catches up later.</p>
-    ${syncRun.status === 'error' ? `<div class="banner bad">Last try: ${esc(syncRun.msg)}</div>` : ''}
+    ${syncRun.status === 'error' && !draft ? `<div class="banner bad">Last try: ${esc(syncRun.msg)}</div>` : ''}
     ${last ? `<p class="small">This character last synced ${dateTime(last)}.</p>` : ''}
     <div class="row wrap"><label class="grow">Owner <input id="syOwner" value="${esc(cur.owner)}" autocomplete="off"></label><label class="grow">Repository <input id="syRepo" value="${esc(cur.repo)}" autocomplete="off"></label></div>
     <div class="row wrap"><label class="grow">Folder <input id="syFolder" value="${esc(cur.folder)}" autocomplete="off"></label><label class="grow">Branch <input id="syBranch" value="${esc(cur.branch)}" placeholder="default" autocomplete="off"></label></div>
@@ -8140,13 +8144,13 @@ async function syncSettingsDialog() {
   if (v === 'off') { state.sync = { ...state.sync, token: '', auto: false }; await Store.setMeta('sync', state.sync); syncRun.status = null; renderSaveState(); toast('Sync off on this device: the token is removed from it'); return; }
   if (v === 'get') return getCharacterFromGitHub();
   if (v === 'check' || v === 'save') {
-    if (!form.token) { await ask('Sync with GitHub', '<p>Add a token first (your DM gives you one, or make a fine-grained token on GitHub with Contents: read and write for this repository only).</p>'); return syncSettingsDialog(); }
+    if (!form.token) { await ask('Sync with GitHub', '<p>Add a token first (your DM gives you one, or make a fine-grained token on GitHub with Contents: read and write for this repository only).</p>'); return syncSettingsDialog(form); }
     let info;
-    try { info = await ghFor(form).check(form.folder); } catch (err) { await ask('Couldn’t reach the repository', `<p>${esc(err.message)}</p><p class="small muted">Your settings were not changed.</p>`); return; }
+    try { info = await ghFor(form).check(form.folder); } catch (err) { await ask('Couldn’t reach the repository', `<p>${esc(err.message)}</p><p class="small muted">Your settings were not changed.</p>`); return syncSettingsDialog(form); }
     if (!info.canWrite) { await ask('Read only', `<p>This token can read the repository but not save to it, so your changes can’t be sent.</p><p>On GitHub, edit the token: <b>Repository access</b> → Only select repositories → add <b>${esc(form.repo)}</b> (resource owner <b>${esc(form.owner)}</b>), and <b>Contents: Read and write</b>.</p>`); return; }
     if (!info.private && !(await ask('This repository is public', `<p><b>${esc(form.owner)}/${esc(form.repo)}</b> is public: anyone can read the character files in it (no tokens or passwords are ever written there).</p><p class="small muted">A private repository just for sheet data is safer. Carry on anyway?</p>`,
-      [{ label: 'Back', value: false }, { label: 'Use it', value: true, kind: 'primary' }]))) return syncSettingsDialog();
-    if (v === 'check') { toast(`Connected to ${form.owner}/${form.repo} (${info.private ? 'private' : 'public'}): it works`); return syncSettingsDialog(); }
+      [{ label: 'Back', value: false }, { label: 'Use it', value: true, kind: 'primary' }]))) return syncSettingsDialog(form);
+    if (v === 'check') { toast(`Connected to ${form.owner}/${form.repo} (${info.private ? 'private' : 'public'}): it works. Press Save to use it.`, '', 6000); return syncSettingsDialog(form); }
     const changedRepo = !state.sync || ['owner', 'repo', 'folder', 'branch'].some((k) => (state.sync[k] || '') !== (form[k] || ''));
     state.sync = form; await Store.setMeta('sync', form);
     if (changedRepo) { await Store.setMeta('syncState', {}); await Store.setMeta('syncLib', {}); }
@@ -8441,6 +8445,52 @@ const codeBoxId = (id) => 'code-' + PI.charCode(id).replace('-', '');
 
 /** DM: send one player items, gold, a note and library entries (picked ones, whole books or everything);
     their sheet takes them on its next sync. Players are chosen by name or by their character code. */
+/* ---------- Players' messages to the DM: one file per character in to-dm/, read by the DM's sheet when it syncs ---------- */
+const toDmPath = (folder, id) => `${folder || 'sheet-data'}/to-dm/${Y.fileId(id)}.json`;
+async function messageDmDialog() {
+  const c = CL(); if (!c) return;
+  if (!state.sync?.token) return needSyncDialog('message your DM');
+  const v = await ask('Message your DM', `<p class="small muted">From ${esc(c.name)}. It pops up on your DM’s sheet next time it syncs.</p><textarea id="mdText" rows="5" maxlength="2000" placeholder="Your message…" style="width:100%"></textarea>`,
+    [{ label: 'Cancel', value: null }, { label: 'Send', value: 'send', kind: 'primary' }],
+    { onOpen: (el) => setTimeout(() => el.querySelector('#mdText')?.focus(), 50) });
+  if (v !== 'send') return;
+  const note = ($('#mdText')?.value || '').trim();
+  if (!note) { toast('Nothing to send', 'warn'); return; }
+  try {
+    const pw = (await repoPrivate()) ? NO_LOCK : state.sync.libKey;
+    if (!pw) { await ask('Message your DM', '<p>Your DM’s repository is public, so messages are locked with the party password, and this device doesn’t have it yet. Menu → Update library from GitHub asks for it.</p>'); return; }
+    const gh = ghFor(), path = toDmPath(state.sync.folder, c.id);
+    const sha = await gh.sha(path).catch(() => null);
+    let box = N.emptyInbox();
+    if (sha) { const old = await N.unpackInbox((await gh.read(path)).text, pw).catch(() => null); if (old) box = old; }
+    const msg = { id: 'm-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), from: c.name, charId: c.id, note };
+    box = { ...box, messages: [...(box.messages || []), msg].slice(-50) };
+    await gh.write(path, await N.packInbox(box, pw), sha, `${c.name}: message to the DM`);
+    toast('Sent to your DM', '', 4000);
+  } catch (err) { await ask('Couldn’t send', `<p>${esc(err.message)}</p>`); }
+}
+/** DM: players' new messages, shown once each (ids kept on this device). */
+async function pullDmMessages(gh, folder) {
+  const files = (await gh.list(`${folder || 'sheet-data'}/to-dm`)).filter((f) => f.name.endsWith('.json'));
+  const seen = (await Store.getMeta('dmMsgSeen')) || { shas: {}, ids: [] };
+  const ids = new Set(seen.ids || []), fresh = [];
+  for (const f of files) {
+    if (seen.shas[f.path] === f.sha) continue;
+    const box = await N.unpackInbox((await gh.read(f.path)).text, state.sync?.libKey || NO_LOCK).catch(() => null);
+    if (!box) continue;
+    for (const m of box.messages || []) if (!ids.has(m.id)) { fresh.push(m); ids.add(m.id); }
+    seen.shas[f.path] = f.sha;
+  }
+  await Store.setMeta('dmMsgSeen', { shas: seen.shas, ids: [...ids].slice(-1000) });
+  if (fresh.length) { state.dmMsgQueue = [...(state.dmMsgQueue || []), ...fresh.sort((a, b) => (a.at > b.at ? 1 : -1))]; setTimeout(showDmMessages, 300); }
+}
+async function showDmMessages() {
+  const q = state.dmMsgQueue || []; if (!q.length) return;
+  if (document.querySelector('dialog[open]')) { setTimeout(showDmMessages, 2000); return; }
+  state.dmMsgQueue = [];
+  await ask(q.length === 1 ? `From ${q[0].from}` : 'From your players', q.map((m) => `<div class="card"><p class="small muted">${esc(m.from)} · ${esc(dateTime(m.at))}</p><div class="msg-note">${esc(m.note)}</div></div>`).join(''));
+}
+
 async function sendToPlayerDialog() {
   if (!state.sync?.token) { await ask('Sync first', '<p>Sending needs GitHub sync (Menu → Sync with GitHub).</p>'); return; }
   const lib = LB();

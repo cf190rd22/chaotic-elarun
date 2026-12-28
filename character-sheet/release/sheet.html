@@ -22493,6 +22493,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         it("book", "fa:address-book", "Player address book", "Your names for players\u2019 codes"),
         it("send", "fa:paper-plane", "Send to a player\u2026", tok ? "Items, gold, a note, library entries" : "Needs GitHub sync: tap to set it up"),
         it("libPublish", "fa:cloud-arrow-up", "Publish library to GitHub", tok ? "Encrypted, for every player" : "Needs GitHub sync: tap to set it up", { dis: !state.lib }),
+        it("partyPw", "fa:key", "Party password", state.sync?.libKey ? "Locks sends and the library: tap to see it" : "Not set yet: asked the first time you send"),
         it("booksPw", "fa:lock", "Books password", state.booksPwSet ? "Set: locks which books players can use" : "Not set"),
         it("dm", "fa:user-shield", "DM mode: on", "Tap to switch off")
       ] }] : [],
@@ -22911,6 +22912,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "undo") return undoListDialog();
     if (v === "sources") return sourcesDialog();
     if (v === "booksPw") return booksPasswordDialog();
+    if (v === "partyPw") return partyPasswordDialog();
     if (["send", "libPublish"].includes(v) && !state.sync?.token) return needSyncDialog(v === "send" ? "send things to players" : "publish the library");
     if (v === "send") return sendToPlayerDialog();
     if (v === "book") return addressBookDialog();
@@ -25587,40 +25589,45 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         if (!inbox) {
           if (!nagged && !state.libNagged) {
             nagged = state.libNagged = true;
-            toast("Your DM sent you something, locked with the party password. Menu \u2192 Update library from GitHub to type it.", "", 8e3);
+            toast("Your DM\u2019s send is locked with a different password from the one typed. Your DM can see theirs in Menu \u2192 DM tools \u2192 Party password.", "warn", 1e4);
           }
           continue;
         }
       }
-      const c = state.chars.find((x) => x.id === c0.id) || c0;
-      const done = new Set(c.inboxDone || []);
-      const incoming = [...inbox.library?.entries || [], ...(inbox.messages || []).filter((m) => !done.has(m.id)).flatMap((m) => m.entries || [])];
-      if (incoming.length) {
-        const cur = await Store.getMeta("library");
-        const entries = mergeLibrary(cur?.entries, incoming);
-        const info = { ...cur?.info || {}, name: "GitHub", exportedAt: inbox.libraryAt || cur?.info?.exportedAt, loadedAt: (/* @__PURE__ */ new Date()).toISOString(), count: entries.length, fromDm: true };
-        const n2 = Math.max(0, entries.length - (cur?.entries?.length || 0));
-        await Store.setMeta("library", { entries, info });
-        state.lib = createLibrary({ entries });
-        state.libInfo = info;
-        await relinkAll();
-        added += n2;
-        if (n2) toast(`Library updated by your DM: ${n2} new entries`, "", 5e3);
-      }
-      const r = state.lib ? takeMessages(c, state.lib, inbox) : { applied: [] };
-      if (r.applied.length) {
-        const next = r.character;
-        next.savedAt = await Store.saveCharacter(next);
-        const i = state.chars.findIndex((x) => x.id === next.id);
-        state.chars[i] = next;
-        if (state.char && state.char.id === next.id) {
-          state.char = next;
-          state.savedAt = next.savedAt;
+      try {
+        const c = state.chars.find((x) => x.id === c0.id) || c0;
+        const r = takeMessages(c, state.lib || createLibrary({ entries: [] }), inbox);
+        if (r.applied.length) {
+          const next = r.character;
+          next.savedAt = await Store.saveCharacter(next);
+          const i = state.chars.findIndex((x) => x.id === next.id);
+          state.chars[i] = next;
+          if (state.char && state.char.id === next.id) {
+            state.char = next;
+            state.savedAt = next.savedAt;
+          }
+          syncRun.again = true;
+          state.giftQueue = [...state.giftQueue || [], ...r.applied.map((m) => ({ ...m, who: next.name }))];
         }
-        syncRun.again = true;
-        state.giftQueue = [...state.giftQueue || [], ...r.applied.map((m) => ({ ...m, who: next.name }))];
+        const done = new Set(c.inboxDone || []);
+        const incoming = [...inbox.library?.entries || [], ...(inbox.messages || []).filter((m) => !done.has(m.id)).flatMap((m) => m.entries || [])];
+        if (incoming.length) {
+          const cur = await Store.getMeta("library");
+          const entries = mergeLibrary(cur?.entries, incoming);
+          const info = { ...cur?.info || {}, name: "GitHub", exportedAt: inbox.libraryAt || cur?.info?.exportedAt, loadedAt: (/* @__PURE__ */ new Date()).toISOString(), count: entries.length, fromDm: true };
+          const n2 = Math.max(0, entries.length - (cur?.entries?.length || 0));
+          await Store.setMeta("library", { entries, info });
+          state.lib = createLibrary({ entries });
+          state.libInfo = info;
+          await relinkAll();
+          added += n2;
+          if (n2) toast(`Library updated by your DM: ${n2} new entries`, "", 5e3);
+          if (r.applied.length) await relinkAll();
+        }
+        seen[key2] = f.sha;
+      } catch (err) {
+        toast(`Something your DM sent couldn\u2019t be saved on this device: ${err.message || err}`, "bad", 1e4);
       }
-      seen[key2] = f.sha;
     }
     await Store.setMeta("syncLib", seen);
     if (state.giftQueue?.length) setTimeout(showGifts, 300);
@@ -26036,6 +26043,23 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     state.sync = { ...state.sync, libKey: pw };
     await Store.setMeta("sync", state.sync);
     return pw;
+  }
+  async function partyPasswordDialog() {
+    const pw = state.sync?.libKey;
+    if (!pw) {
+      if (await partyPassword()) toast("Party password kept on this device");
+      return;
+    }
+    await ask(
+      "Party password",
+      `<p>Your sends and the library are locked with this. Players type exactly this, once per device.</p>
+    <p><input id="ppShow" type="password" value="${esc(pw)}" readonly style="width:100%"></p>
+    <p><label><input type="checkbox" id="ppReveal"> Show it</label></p>`,
+      [{ label: "Close", value: null, kind: "primary" }],
+      { onOpen: (el) => el.querySelector("#ppReveal").addEventListener("change", (e) => {
+        el.querySelector("#ppShow").type = e.target.checked ? "text" : "password";
+      }) }
+    );
   }
   async function updateInbox(c, change) {
     const pw = await partyPassword();
@@ -28290,7 +28314,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 195;
+  var BUILD = 196;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

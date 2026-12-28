@@ -93,7 +93,9 @@ test('item charges: the many ways a text says how many', () => {
   assert.equal(n('It has 10 holly berries that each contain 1 charge.'), 10);
   assert.equal(n('Each ring has 1 charge, which it regains daily at dawn.'), 1);
   assert.equal(magicInfo(item('X', 'Each ring has 1 charge, which it regains daily at dawn.')).charges.regain, 'all');
-  assert.equal(n('The whip gains 1 charge whenever you hit. The whip can hold up to 10 charges.'), null, 'charges that build up: no tracker');
+  const up = magicInfo(item('Scarlet Scourge', 'The whip gains 1 charge whenever you hit. The whip can hold up to 10 charges and loses its charges whenever you finish a short or long rest.')).charges;
+  assert.deepEqual(up, { max: 10, buildUp: true, reset: '', regain: null, emptyOn: 'short' }, 'charges that build up: count up to 10, lost on a rest');
+  assert.equal(magicInfo(item('Necrolace', 'It gains 1 charge. The necklace can have up to 3 charges and has 1d3 charges when found.')).charges.roll, '1d3');
 });
 test('items: "crossbow, hand" is a Hand Crossbow; magic ammunition is ammunition; a two-word name is not its first word', () => {
   assert.equal(magicInfo(item('Rope Caster', 'A crossbow.', { Type: 'Weapon (crossbow, hand)' })).base, 'hand crossbow');
@@ -131,4 +133,60 @@ test('feat uses: "can\'t gain this benefit again until" (Grizzled), and the abil
   const c = { trackers: [], abilities: { bonuses: [{ ab: 'WIS', value: 1, source: 'Spell Subterfuge' }] } };
   assert.equal(usesTracker(c, 'Spell Subterfuge', txt).maxFormula, 'MAX(1, WIS)');
   assert.equal(usesTracker({ trackers: [], abilities: { bonuses: [] } }, 'Spell Subterfuge', txt), null, 'no raised ability recorded: no guess');
+});
+
+import { addItem } from '../lib/inventory.js';
+import { shortRest, longRest, useTracker } from '../lib/play.js';
+test('build-up charges: start empty, gain, spend, and are lost on a rest only where the item says', () => {
+  const lib = createLibrary({ entries: [
+    { id: 'w', type: 'item', name: 'Scarlet Scourge', fields: { Type: 'Weapon (whip)', Rarity: 'Rare' }, text: 'The whip gains 1 charge whenever you hit. The whip can hold up to 10 charges and loses its charges whenever you finish a short or long rest.' },
+    { id: 'k', type: 'item', name: 'Killskull Longbow', fields: { Type: 'Weapon (longbow)', Rarity: 'Rare' }, text: 'The bow can have up to 4 charges and gains 1 charge whenever you reduce a creature to 0 Hit Points with it.' }] });
+  let c = { name: 'T', levels: [{ cls: 'Fighter' }], abilities: { base: { STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10 }, bonuses: [] }, proficiencies: {}, trackers: [], inventory: [], spells: [], feats: [] };
+  c = addItem(c, lib, { name: 'Scarlet Scourge' }).character; c = addItem(c, lib, { name: 'Killskull Longbow' }).character;
+  const [ws, kb] = c.trackers;
+  assert.equal(ws.buildUp, true); assert.equal(c.play.trackerUsed[ws.key], 10, 'starts empty');
+  c = useTracker(c, lib, ws.key, -3).character; c = useTracker(c, lib, kb.key, -2).character;
+  assert.equal(c.play.trackerUsed[ws.key], 7, '3 held');
+  c = useTracker(c, lib, ws.key, 1).character; assert.equal(c.play.trackerUsed[ws.key], 8, 'spent one');
+  c = shortRest(c, lib).character;
+  assert.equal(c.play.trackerUsed[ws.key], 10, 'Scarlet Scourge: lost on a rest'); assert.equal(c.play.trackerUsed[kb.key], 2, 'Killskull keeps its 2');
+  c = longRest(c, lib).character; assert.equal(c.play.trackerUsed[kb.key], 2, 'never refilled by a Long Rest either');
+});
+
+import { onceProperties } from '../lib/equipment.js';
+import { removeItem } from '../lib/inventory.js';
+import { itemFlags } from '../lib/itemflags.js';
+test('once-a-dawn properties: named by heading, spells left to the spell side, one tracker each, gone with the item', () => {
+  assert.deepEqual(onceProperties('Luck. While holding it, you can reroll. Once this property is used, it can’t be used again until the next dawn.'), [{ name: 'Luck', reset: 'dawn' }]);
+  assert.deepEqual(onceProperties('You can focus your senses. This action can’t be used again until the next dusk.'), [{ name: 'Once a dusk', reset: 'dusk' }]);
+  assert.deepEqual(onceProperties('You can cast the Grease spell from them. The oil runs off. Once this property is used, it can’t be used again until the next dawn.'), [], 'a spell cast: the spell tracks it');
+  assert.deepEqual(onceProperties('You can recover one expended spell slot. Once used, the ring can’t be used again until the next dawn.').length, 1, 'a spell slot is not a spell cast');
+  assert.deepEqual(onceProperties('The effect lasts until the next dawn.'), [], 'a duration, not a limit');
+  const lib = createLibrary({ entries: [{ id: 'r', type: 'item', name: 'Rod of Lordly Might', fields: { Type: 'Rod', Rarity: 'Legendary', Attunement: 'Required' },
+    text: 'Drain Life. When you hit, it takes 4d6 damage. Once used, this property can’t be used again until the next dawn.\nParalyze. When you hit, it is Paralyzed. Once used, this property can’t be used again until the next dawn.' }] });
+  let c = { name: 'T', levels: [{ cls: 'Fighter' }], abilities: { base: { STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10 }, bonuses: [] }, proficiencies: {}, trackers: [], inventory: [], spells: [], feats: [] };
+  const r = addItem(c, lib, { name: 'Rod of Lordly Might' }); c = r.character;
+  assert.deepEqual(c.trackers.map((t) => [t.label, t.max, t.reset]), [['Rod of Lordly Might: Drain Life', 1, 'dawn'], ['Rod of Lordly Might: Paralyze', 1, 'dawn']]);
+  c = removeItem(c, r.item.id).character; assert.equal(c.trackers.length, 0, 'gone with the item');
+});
+test('readings: berries regrow, "the expended charge", table titles are not spells, a pair of weapons, magic ammunition', () => {
+  assert.equal(magicInfo(item('Wand', 'It has 10 holly berries that each contain 1 charge. The wand regrows 1d6 + 4 missing berries daily at dawn.')).charges.regain, '1d6 + 4');
+  assert.equal(magicInfo(item('Spoon', 'It has 1 charge. It regains the expended charge daily at dawn.')).charges.regain, 'all');
+  const lib = createLibrary({ entries: [{ id: 's', type: 'spell', name: 'Resistance', fields: { Level: 'Cantrip' }, text: '' }] });
+  assert.deepEqual(itemSpellNames('You can cast a spell.\nDragon\tResistance\nBlack\tAcid', lib), [], 'a column title');
+  const m = magicInfo({ name: 'Hour and Minute', fields: { Type: 'Weapon (dagger and shortsword)', Rarity: 'Very Rare' }, text: 'You gain a +1 bonus to attack and damage rolls made with these magic weapons.' });
+  assert.deepEqual(m.pair, ['dagger', 'shortsword']);
+});
+test('item flags: only what needs a person', () => {
+  const lib = createLibrary({ entries: [
+    { id: 'f', type: 'item', name: 'Fortune’s Fivepence', fields: { Type: 'Wondrous Item', Rarity: 'Uncommon' }, text: 'This coin has 2 charges. You can attempt to regain expended charges once every 24 hours by flipping a coin.' },
+    { id: 'w', type: 'item', name: 'Wand of Magic Missiles', fields: { Type: 'Wand', Rarity: 'Uncommon' }, text: 'This wand has 7 charges. The wand regains 1d6 + 1 expended charges daily at dawn.' },
+    { id: 'g', type: 'item', name: 'Flame Tongue', fields: { Type: 'Weapon (Any Melee Weapon)', Rarity: 'Rare' }, text: 'You can speak the command word.' },
+    { id: 'x', type: 'item', name: 'Grave Pick', fields: { Type: 'Weapon (pick)', Rarity: 'Rare' }, text: 'You can cast the Spirit Lantern spell from it.' }] });
+  const flagsOf = (name, extra = {}) => { const r = addItem({ inventory: [], trackers: [] }, lib, { name, ...extra }); return itemFlags(r.character, lib, r.item, resolveItem(lib, equipmentTables(lib), r.item)).map((f) => f.fix); };
+  assert.deepEqual(flagsOf('Fortune’s Fivepence'), ['Set the tracker by hand when it does']);
+  assert.deepEqual(flagsOf('Wand of Magic Missiles'), [], 'read in full: no flag');
+  assert.deepEqual(flagsOf('Flame Tongue'), ['Edit → Works as']);
+  assert.deepEqual(flagsOf('Flame Tongue', { base: 'Longsword' }), []);
+  assert.deepEqual(flagsOf('Grave Pick'), ['Ask your DM to add it to the database']);
 });

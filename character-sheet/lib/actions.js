@@ -558,7 +558,7 @@ export function actionRows(c, lib, d) {
   // Weapons.
   for (const a of d.attacks) add({ key: keyOf('w', a.name + (a.key === 'unarmed' ? '' : '-' + a.key)), kind: 'weapon', tag: 'Weapon', name: a.name, group: 'action', range: a.range,
     hit: { attack: a.attack }, effects: [{ dice: a.damage, type: a.damageType, attackKey: a.key }, ...(a.key === 'unarmed' ? [] : extraWeaponDice(c, d))],
-    comp: '', text: [a.properties.join(', '), a.mastery ? `Mastery: ${a.mastery}` : '', ...a.notes].filter(Boolean).join('\n'), attackKey: a.key, mastery: a.mastery || '', rarity: rarityRank(c, lib, (c.inventory || []).find((it) => it.id === a.key)) });
+    comp: '', text: [a.properties.join(', '), a.mastery ? `Mastery: ${a.mastery}` : '', ...a.notes].filter(Boolean).join('\n'), attackKey: a.key, mastery: a.mastery || '', rarity: rarityRank(c, lib, (c.inventory || []).find((it) => it.id === (a.ammo || a.itemId || a.key))) });
 
   // Spells: cantrips and prepared ones (always-prepared and free casts too).
   const spellList = characterSpells(c, lib);

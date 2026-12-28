@@ -133,7 +133,8 @@ export function itemSpellNames(text, lib) {
   // A "Spells: A, B, C" line (the database's Spells field)
   for (const m of t.matchAll(/^\s*Spells\s*(?:\([^)]*\))?\s*:\s*(.+)$/gim)) addList(m[1]);
   // A table row: any cell that is a spell ("Mage Armor\t1", "1-6\tBead of Blessing\tBless")
-  if (/\bcast|\bspells?\b/i.test(t)) for (const line of t.split('\n')) if (line.includes('\t')) for (const cell of line.split('\t')) add(cell);
+  // A table's first row is its column titles ("Dragon\tResistance"), not spells.
+  if (/\bcast|\bspells?\b/i.test(t)) { const ls = t.split('\n'); ls.forEach((line, i) => { if (line.includes('\t') && i && ls[i - 1].includes('\t')) for (const cell of line.split('\t')) add(cell); }); }
   // "cast the level 5 version of Magic Missile"
   for (const m of t.matchAll(/version of ((?:[A-Z][\w'-]*\s*){1,5})/g)) { const w = m[1].trim().split(/\s+/); for (let n = w.length; n > 0; n--) { const b = out.length; add(w.slice(0, n).join(' ')); if (out.length > b) break; } }
   // A line per spell: "Fire Storm (7th)", "Shillelagh (Cantrip)", "Cure Wounds (level 3) (1 Charge)", "Fireball (level 5 version) 5"

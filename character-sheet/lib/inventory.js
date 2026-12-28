@@ -20,11 +20,23 @@ export const regainWhen = (r) => (r === 'long' ? 'a long rest' : r || 'dawn');
 /** A charges tracker for a magic item that has charges ("This wand has 7 charges… regains 1d6 + 1 expended charges daily at dawn"). */
 export function chargesTracker(it, magic) {
   if (!magic?.charges?.max) return null;
+  const ch = magic.charges;
+  // Charges that build up (Scarlet Scourge, Timber): counts up from empty; + when it gains one, − when you spend one.
+  if (ch.buildUp) return { key: 'item:' + it.id, label: `${it.name}: charges`, type: 'pool', max: ch.max, maxFormula: null, reset: '', minLevel: null, maxLevel: null, levelFrom: null, category: null,
+    auto: true, item: it.id, buildUp: true, ...(ch.emptyOn ? { emptyOn: ch.emptyOn } : {}), ...(ch.roll ? { roll: ch.roll, rollStart: true } : {}),
+    note: [`builds up to ${ch.max} charges: + when it gains one, − when you spend one`, ch.emptyOn ? `loses them all when you finish a ${ch.emptyOn === 'short' ? 'Short or Long' : 'Long'} Rest` : '', ch.roll ? `starts with ${ch.roll} charges: roll and set them` : ''].filter(Boolean).join('; ') };
   return { key: 'item:' + it.id, label: `${it.name}: charges`, type: magic.charges.max > 12 ? 'pool' : 'boxes', max: magic.charges.max, maxFormula: null,
     reset: magic.charges.reset ?? 'dawn', minLevel: null, maxLevel: null, levelFrom: null, category: null, auto: true, item: it.id,
     ...(magic.charges.roll ? { roll: magic.charges.roll } : {}),
     note: [magic.charges.regain ? `regains ${magic.charges.regain} at ${regainWhen(magic.charges.reset)}` : magic.charges.reset === '' ? "doesn't regain charges by itself" : '',
       magic.charges.roll ? `starts with ${magic.charges.roll} charges: roll and set them` : ''].filter(Boolean).join('; ') };
+}
+
+/** An item's once-a-dawn properties ("Luck", "Tree Form", or "Once a dawn" when unnamed): a one-use tracker each,
+ * shown while the item is attuned (where it needs to be), back at dawn or dusk. */
+export function onceTrackers(it, magic) {
+  return (magic?.once || []).map((o, i) => ({ key: `item:${it.id}:once${i}`, label: `${it.name}: ${o.name}`, type: 'boxes', max: 1, maxFormula: null, reset: o.reset,
+    minLevel: null, maxLevel: null, levelFrom: null, category: null, auto: true, item: it.id, note: `once, then not again until the next ${o.reset}` }));
 }
 
 /** Add an item (several when qty is given for a stack). Magic items with charges get a tracker. */
@@ -44,9 +56,13 @@ export function addItem(c, lib, fields) {
   if (tr) {
     next.trackers = [...(next.trackers || []), { ...tr, ...(it.origin ? { origin: it.origin } : {}), ...(it.levelIndex !== undefined ? { levelIndex: it.levelIndex } : {}) }];
     it.chargesKey = tr.key;
+    // A build-up tracker starts empty: all of it "used" until it gains charges.
+    if (tr.buildUp) { next.play = { ...(next.play || {}) }; next.play.trackerUsed = { ...(next.play.trackerUsed || {}), [tr.key]: tr.max }; next.stamps = { ...(next.stamps || {}), trackerUsed: new Date().toISOString() }; }
     events.push({ type: 'tracker', label: tr.label });
-    if (tr.roll) events.push({ type: 'chargesRoll', key: tr.key, label: it.name, dice: tr.roll });
+    if (tr.roll) events.push({ type: 'chargesRoll', key: tr.key, label: it.name, dice: tr.roll, ...(tr.rollStart ? { start: true, max: tr.max } : {}) });
   }
+  const once = onceTrackers(it, r.magic).map((t) => ({ ...t, ...(it.origin ? { origin: it.origin } : {}) }));
+  if (once.length) { next.trackers = [...(next.trackers || []), ...once]; for (const t of once) events.push({ type: 'tracker', label: t.label }); }
   return { character: next, item: it, events };
 }
 
@@ -60,6 +76,9 @@ export function removeItem(c, id) {
     next.trackers = (next.trackers || []).filter((t) => t.key !== it.chargesKey);
     if (next.play?.trackerUsed) delete next.play.trackerUsed[it.chargesKey];
   }
+  // Its once-a-dawn trackers go with it.
+  const own = (next.trackers || []).filter((t) => t.auto && t.item === id && String(t.key).startsWith(`item:${id}:`));
+  if (own.length) { next.trackers = next.trackers.filter((t) => !own.includes(t)); for (const t of own) if (next.play?.trackerUsed) delete next.play.trackerUsed[t.key]; }
   return { character: dropItemSpells(next, c), events: [] };
 }
 

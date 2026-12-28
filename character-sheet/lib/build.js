@@ -9,7 +9,7 @@ import { fold, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
 import { arcanumLevels } from './spells.js';
 import { featuresUpTo, replacedBy } from './library.js';
-import { chargesTracker } from './inventory.js';
+import { chargesTracker, onceTrackers } from './inventory.js';
 import { equipmentTables, resolveItem } from './equipment.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -319,9 +319,24 @@ export function syncTrackers(c, lib) {
   for (const t of next.trackers) {
     if (!t.auto || !t.item || t.reset !== 'dawn') continue;
     const it = (next.inventory || []).find((x) => x.id === t.item);
+    if (it && it.chargesKey !== t.key) continue;
     const want = it && chargesTracker(it, resolveItem(lib, tables, it).magic);
     if (!want || want.reset === 'dawn') continue;
     t.reset = want.reset; t.note = want.note; if (want.roll) t.roll = want.roll;
+  }
+  // Items carried before the sheet read build-up charges and once-a-dawn properties: their trackers now. A build-up
+  // tracker starts empty; one the player took away stays away.
+  for (const it of next.inventory || []) {
+    const r = resolveItem(lib, tables, it);
+    if (!r.magic) continue;
+    if (!it.chargesKey) {
+      const tr = chargesTracker(it, r.magic);
+      if (tr?.buildUp && !gone.has(tr.key) && !next.trackers.some((x) => x.key === tr.key)) {
+        addTrackers(next, [tr]); added.push(tr); it.chargesKey = tr.key;
+        next.play = next.play || {}; next.play.trackerUsed = { ...(next.play.trackerUsed || {}), [tr.key]: tr.max };
+      }
+    }
+    push(onceTrackers(it, r.magic));
   }
   // A column this sheet once tracked that counts choices, not uses (the Sojourner's Spirits): taken away.
   next.trackers = next.trackers.filter((t) => {

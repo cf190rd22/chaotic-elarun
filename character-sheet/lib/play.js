@@ -369,6 +369,8 @@ export function shortRest(c, lib, { endConcentration = false } = {}) {
   const d = derive(c, lib), next = clone(c), p = play(next), changes = [];
   for (const t of d.trackers) {
     const used = +(p.trackerUsed || {})[t.key] || 0;
+    // Charges that build up and are lost on a rest (Scarlet Scourge): emptied, never refilled.
+    if (t.buildUp) { if (t.emptyOn === 'short' && used < t.max) { p.trackerUsed = { ...(p.trackerUsed || {}), [t.key]: t.max }; changes.push(`${t.label}: all lost`); } continue; }
     if (!used) continue;
     // "short1": one use back on a short rest, all on a long rest (Second Wind, Rage in the 2024 rules).
     if (t.reset === 'short1') { p.trackerUsed[t.key] = used - 1; changes.push(`${t.label}: one use back (${t.max - used + 1} of ${t.max})`); }
@@ -413,6 +415,7 @@ export function longRest(c, lib, { endConcentration = true } = {}) {
   const rolls = [];
   for (const t of d.trackers) {
     const used = +(p.trackerUsed || {})[t.key] || 0;
+    if (t.buildUp) { if (t.emptyOn && used < t.max) { p.trackerUsed = { ...(p.trackerUsed || {}), [t.key]: t.max }; changes.push(`${t.label}: all lost`); } continue; }
     if (!resetsOn(t.reset, 'long') || !used) continue;
     const rg = /dawn|dusk|midday/i.test(t.reset || '') ? regainOf(t, c, lib) : null;
     if (rg && /d\d/i.test(rg)) { rolls.push({ key: t.key, label: t.label.replace(/:\s*charges$/i, ''), dice: rg, used, max: t.max, when: t.reset }); changes.push(`${t.label.replace(/:\s*charges$/i, '')}: roll ${rg} for charges back`); continue; }

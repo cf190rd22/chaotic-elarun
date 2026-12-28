@@ -230,12 +230,15 @@ export function magicInfo(entry) {
   const f = entry.fields || {}, t = String(entry.text || '');
   const type = clean(f.Type);
   const baseM = /^(Weapon|Armor)\s*\(([^)]*)\)/i.exec(type);
-  let baseChoices = null, base = null;
+  let baseChoices = null, base = null, pair = null;
   if (baseM) {
     // "crossbow, hand" is the book's way of writing one weapon (Hand Crossbow), not a choice of two.
     const inverted = /^(crossbow), (hand|heavy|light)$/i.exec(baseM[2]);
     const inner = inverted ? `${inverted[2]} ${inverted[1]}` : baseM[2];
+    // "Weapon (dagger and shortsword)": a pair of weapons (Hour and Minute), each its own attack.
+    const pairM = /^([a-z][a-z ]*?) and ([a-z][a-z ]*)$/i.exec(inner);
     if (/^any\b/i.test(inner) || /,|\bor\b/.test(inner)) baseChoices = { kind: baseM[1].toLowerCase(), rule: inner };
+    else if (pairM) { pair = [pairM[1], pairM[2]]; base = pairM[1]; }
     else base = inner;
   }
   // "This staff can be wielded as a magic Quarterstaff that grants a +2 bonus…": a weapon on that base.
@@ -251,12 +254,21 @@ export function magicInfo(entry) {
   // no tracker for those. "10 holly berries that each contain 1 charge": 10.
   const buildUp = /\bgains? (?:1|one) charge\b|\bcan (?:have|hold) up to \d+ charges|up to a maximum of \d+ charges/i.test(t);
   const each = /\bhas (\d+) [a-z ]+? that each contains? (?:1|one) charge\b/i.exec(t);
+  // Charges that build up: a tracker that counts up from empty to its most ("can hold up to 10 charges"), starting at a
+  // roll where it says ("has 1d3 charges when found"), emptied by a rest where it says ("loses its charges whenever you
+  // finish a short or long rest").
+  const upTo = buildUp ? /\bcan (?:have|hold) up to (\d+) charges|up to a maximum of (\d+) charges/i.exec(t) : null;
+  const upStart = upTo ? /\bhas (\d+d\d+(?:\s*[+−-]\s*\d+)?) charges when (?:found|you find it)/i.exec(t) : null;
+  const upLose = upTo ? /\bloses? (?:all )?(?:of )?(?:its |their )?(?:stored )?charges (?:whenever|when) you finish an? (short or long|long|short) rest/i.exec(t) : null;
+  const built = upTo ? { max: +(upTo[1] || upTo[2]), buildUp: true, reset: '', regain: null,
+    ...(upStart ? { roll: upStart[1].replace(/−/g, '-').replace(/\s+/g, ' ') } : {}),
+    ...(upLose ? { emptyOn: /short/i.test(upLose[1]) ? 'short' : 'long' } : {}) } : null;
   const charges = buildUp ? null : each || /\b(?:has|have|gains|contains?|holds?|starts with)(?: a total of| a collective)? (\d+d\d+(?:\s*[+−-]\s*\d+)?|\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|fifty) charges?\b/i.exec(t)
     || /\b\d+ of its (\d+) charges\b/i.exec(t);
   const chargesRoll = charges && /d/.test(charges[1]) ? charges[1].replace(/−/g, '-').replace(/\s+/g, ' ') : null;
   // When they come back: daily at dawn, dusk or midday, or on a Long Rest. Nothing said: they don't come back by themselves
   // (a Talisman of Pure Good, a Scarab of Protection, a Luck Blade's Wish charges).
-  const regain = /regains? (\d+d\d+(?:\s*\+\s*\d+)?|all|\d+|its|their)[^.]*?(?:expended )?charges?[^.]*?(?:daily )?(?:at (dawn|dusk|midday)|(when you finish a long rest|long rest))/i.exec(t)
+  const regain = /(?:regains?|regrows?) (\d+d\d+(?:\s*\+\s*\d+)?|all|\d+|its|their|the)[^.]*?(?:expended |missing )?(?:charges?|berries)[^.]*?(?:daily )?(?:at (dawn|dusk|midday)|(when you finish a long rest|long rest))/i.exec(t)
     || /charges?,? (?:which|that) (?:it|they) regains? (all)?\s*(?:daily )?(?:at (dawn|dusk|midday)|(when you finish a long rest))/i.exec(t);
   const fixedBonus = /\+(\d) bonus to attack (?:rolls )?and damage rolls/i.exec(t);
   const acBonus = /(?:gain|have) a \+(\d) bonus to Armor Class(?![^.]*\bagainst\b)/i.exec(t);
@@ -275,7 +287,7 @@ export function magicInfo(entry) {
   return {
     name: entry.name, type, rarity: clean(f.Rarity), source: entry.source,
     attunement: att ? (/^required$/i.test(att) ? 'Required' : att) : null,
-    base, baseChoices, isWeapon: (/^weapon/i.test(type) && !ammo) || !!wielded, isAmmo: ammo, isArmor: /^armor/i.test(type) && !/shield/i.test(type), isShield: /shield/i.test(type),
+    base, baseChoices, pair, isWeapon: (/^weapon/i.test(type) && !ammo) || !!wielded, isAmmo: ammo, isArmor: /^armor/i.test(type) && !/shield/i.test(type), isShield: /shield/i.test(type),
     variableBonus: /\(\+1\)/.test(f.Rarity || ''),
     weaponBonus: fixedBonus ? +fixedBonus[1] : 0,
     acBonus: acBonus && !varies ? +acBonus[1] : 0,
@@ -288,10 +300,31 @@ export function magicInfo(entry) {
     acConditional: acAgainst ? `+${acAgainst[1]} AC against ${acAgainst[2]}` : null,
     saveBonus: saveBonus && !varies ? +saveBonus[1] : 0,
     setScore: setScore ? { ab: ABILITY_FROM_NAME[setScore[1].toLowerCase()], value: +setScore[2] } : null,
-    charges: charges ? { max: chargesRoll ? diceMax(chargesRoll) : wordNum(charges[1]), ...(chargesRoll ? { roll: chargesRoll } : {}), reset: regain ? (regain[2] ? regain[2].toLowerCase() : 'long') : '', regain: regain ? (/^(its|their)$/i.test(regain[1] || '') || !regain[1] ? 'all' : regain[1]) : null } : null,
+    charges: built || (charges ? { max: chargesRoll ? diceMax(chargesRoll) : wordNum(charges[1]), ...(chargesRoll ? { roll: chargesRoll } : {}), reset: regain ? (regain[2] ? regain[2].toLowerCase() : 'long') : '', regain: regain ? (/^(its|their|the)$/i.test(regain[1] || '') || !regain[1] ? 'all' : regain[1]) : null } : null),
     consumable: /^(potion|scroll)/i.test(type) || /\bammunition\b/i.test(type),
+    once: onceProperties(t),
     text: t,
   };
+}
+/** An item's properties that work once, then not again until the next dawn or dusk ("Once this property is used, it
+ * can't be used again until the next dawn"), each named by its paragraph's heading ("Tree Form.") where it has one.
+ * Spells cast from an item are left to the item's spells, which track their own once-a-dawn casts. */
+export function onceProperties(t) {
+  const out = [], minor = /^(?:of|the|and|a|an|to|in|on|or)$/;
+  for (const para of String(t || '').split('\n')) {
+    const sents = para.split(/(?<=\.)\s+/);
+    const h = /^([^.]{2,40})\.$/.exec(sents[0] || ''), words = h ? h[1].trim().split(/\s+/) : [];
+    const head = h && words.length <= 4 && words.every((w, i) => /^[A-Z]/.test(w) || (i && minor.test(w))) ? h[1].trim() : null;
+    sents.forEach((x, i) => {
+      const m = /\b(?:can[’']?t|cannot)\b[^.]*\bagain until the next (dawn|dusk)\b/i.exec(x);
+      if (!m) return;
+      if (/\bcast\b/i.test(x) || /\bcast (?:the |either )?[A-Z]/.test(sents.slice(Math.max(0, i - 2), i).join(' '))) return;
+      if (out.some((o) => o.para === para)) return;
+      out.push({ name: head, reset: m[1].toLowerCase(), para });
+    });
+  }
+  const seen = {};
+  return out.map(({ name, reset }) => { const n = name || `Once a ${reset}`; seen[n] = (seen[n] || 0) + 1; return { name: seen[n] > 1 ? `${n} ${seen[n]}` : n, reset }; });
 }
 /** What a magic armour's text takes away from the base armour's rules. */
 export function armourExceptions(t) {
@@ -342,18 +375,19 @@ export function resolveItem(lib, tables, it) {
   const magic = magicInfo(magicEntry);
   const baseName = it.base || magic?.base || null;
   const rec = mundane(tables, baseName || it.name) || (magic ? null : mundane(tables, it.name));
-  const bonusFromName = /(?:^|\s|,)\+(\d)\b/.exec(it.name || '');
+  const pairRecs = !it.base && magic?.pair ? magic.pair.map((n) => mundane(tables, n)) : null;
+  const bonusFromName = /\+1,\s*\+2,?\s*or\s*\+3/i.test(it.name || '') ? null : /(?:^|\s|,)\+(\d)\b/.exec(it.name || '');   // "+1, +2, or +3": not set yet
   // Magic ammunition ("Weapon (arrow)") is ammunition: fired from a bow, not an attack of its own.
   const kind = rec?.kind === 'ammunition' || magic?.isAmmo ? 'ammunition' : rec?.kind === 'weapon' || magic?.isWeapon ? 'weapon' : rec?.kind === 'shield' || magic?.isShield ? 'shield' : rec?.kind === 'armor' || magic?.isArmor ? 'armor' : magic ? 'magic' : rec?.kind || 'gear';
-  const fighting = ['weapon', 'armor', 'shield'].includes(kind);
-  const bonus = !fighting ? 0 : it.bonus != null && it.bonus !== '' ? +it.bonus : bonusFromName ? +bonusFromName[1] : magic ? (kind === 'weapon' ? magic.weaponBonus : magic.acBonus) : 0;
+  const fighting = ['weapon', 'armor', 'shield', 'ammunition'].includes(kind);
+  const bonus = !fighting ? 0 : it.bonus != null && it.bonus !== '' ? +it.bonus : bonusFromName ? +bonusFromName[1] : magic ? (kind === 'weapon' || kind === 'ammunition' ? magic.weaponBonus : magic.acBonus) : 0;
   const unitWeight = it.weight != null && it.weight !== '' ? +it.weight : rec?.weight ?? null;
   // Needs attunement: set by hand on the item, else its database entry, else its own description (an old sheet's
   // item: "requires attunement", "without being attuned to it").
   const needs = it.attune === true || it.attune === false ? it.attune
     : magic ? !!magic.attunement : /requires? attunement|without being attuned|attuned to (?:it|this)/i.test(it.desc || '');
   return {
-    item: it, magic, rec, kind, bonus: bonus || 0,
+    item: it, magic, rec, kind, bonus: bonus || 0, ...(pairRecs && pairRecs.every(Boolean) ? { pairRecs } : {}),
     needsAttunement: needs, attuned: !!it.attuned,
     active: (!needs || !!it.attuned),
     unitWeight, weight: unitWeight == null ? 0 : unitWeight * (+it.qty || 1),
@@ -476,7 +510,9 @@ export function weaponAttacks(c, lib, ctx) {
   const monk = featureTexts.some((t) => /^martial arts$/i.test(t.name));
   const out = [];
   const shieldOn = resolved.some((r) => r.kind === 'shield' && r.item.equipped);
-  for (const r of resolved) {
+  // A pair of weapons in one item (Hour and Minute): an attack for each.
+  const each = resolved.flatMap((r) => (r.pairRecs ? r.pairRecs.map((rec, i) => ({ ...r, rec, pairIdx: i })) : [r]));
+  for (const r of each) {
     if (r.kind !== 'weapon' || !r.item.equipped) continue;
     const w = (r.rec?.category && (!r.rec.kind || r.rec.kind === 'weapon') && r.rec) || { name: r.item.name, category: 'Simple', ranged: false, damage: '', damageType: '', properties: [], mastery: '', finesse: false, thrown: false, twoHanded: false };
     const monkWeapon = monk && !w.ranged && (w.category === 'Simple' || (w.category === 'Martial' && w.light));
@@ -506,13 +542,27 @@ export function weaponAttacks(c, lib, ctx) {
     if (grip === 'two' && shieldOn) extras.push('Held in two hands: you can’t use your Shield with it');
     const mastery = w.mastery && (r.item.mastery === true || (r.item.mastery !== false && masteries.some((m) => key(m) === key(w.name)))) ? w.mastery : '';
     out.push({
-      key: r.item.id, name: r.item.name, ability: ab, ranged: !!w.ranged, proficient: prof, attack,
+      key: r.pairIdx ? `${r.item.id}:${r.pairIdx}` : r.item.id, name: r.pairRecs ? `${r.item.name} (${w.name})` : r.item.name, ability: ab, ranged: !!w.ranged, proficient: prof, attack,
       damage: dice ? `${dice}${flat ? (flat > 0 ? '+' : '−') + Math.abs(flat) : ''}${xDice ? '+' + xDice : ''}` : '', damageType: own.dmgType || w.damageType,
       versatile: '', grip, gripChoice: !!w.versatile && !ownDice, oneHand: w.damage, twoHand: w.versatile || '',
       range: own.atkRange || (w.ranged || w.thrown ? w.range : (w.reach ? 'reach 10 ft' : '5 ft')),
       properties: w.properties, mastery, notes: [...extras, ...(prof ? [] : ['not proficient: no Proficiency Bonus'])],
-      dice, flat,
+      dice, flat, itemId: r.item.id,
     });
+    // Magic ammunition carried for this weapon (Arrows +2, a Bolt of Slaying with a +1): its bonus to the attack and
+    // damage when you fire it, as its own row; the plain row stays for ordinary ammunition.
+    const ammoType = (/Ammunition \([^)]*;\s*([A-Za-z]+)\)/.exec(w.properties.join(' ')) || [])[1];
+    if (ammoType) {
+      const base = out[out.length - 1];
+      for (const a of resolved) {
+        if (a.kind !== 'ammunition' || !(a.bonus > 0) || (+a.item.qty || 0) < 1) continue;
+        const ty = fold(a.item.base ? `${a.item.base} ${a.item.name}` : `${a.magic?.type || ''} ${a.rec?.name || ''} ${a.item.name}`);   // the kind the player chose (Arrows) over "Any Ammunition"
+        if (!/any ammunition/.test(ty) && !ty.includes(fold(ammoType))) continue;
+        const f2 = flat + a.bonus;
+        out.push({ ...base, key: `${base.key}@${a.item.id}`, name: `${base.name} with ${a.item.nick || String(a.item.name).replace(/,?\s*\+1,\s*\+2,?\s*or\s*\+3\b/i, ` +${a.bonus}`)}`, attack: base.attack + a.bonus, flat: f2, ammo: a.item.id,
+          damage: dice ? `${dice}${f2 ? (f2 > 0 ? '+' : '−') + Math.abs(f2) : ''}${xDice ? '+' + xDice : ''}` : '' });
+      }
+    }
   }
   // Unarmed Strike: 1 + Strength, or the Martial Arts die with Dexterity if better.
   const uab = monk && mods.DEX > mods.STR ? 'DEX' : 'STR';

@@ -30,6 +30,7 @@ import * as RU from '../lib/rulings.js';
 import { spellDamageBonus } from '../lib/bonuses.js';
 import { SPIRIT_CLASS, spiritDefs, spiritCount, chosenSpirits, sojournerLevel, hasNexus, spiritListSpells } from '../lib/spirits.js';
 import { itemSpellsFor, addItemSpells } from '../lib/spells.js';
+import { itemFlags } from '../lib/itemflags.js';
 import { arcanumLevels, characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellColumnChoices, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
@@ -463,7 +464,7 @@ async function handleEvents(events) {
 }
 /** An item that starts with a roll's worth of charges ("has 1d3 charges"): the player rolls or types it, never assumed. */
 async function chargesRollDialog(e) {
-  const v = await ask(`${e.label}: charges`, `<p class="small muted">It starts with <b>${esc(e.dice)}</b> charges. Type what you rolled at the table, or tap <b>Roll for me</b>.</p>
+  const v = await ask(`${e.label}: charges`, `<p class="small muted">It starts with <b>${esc(e.dice)}</b> charges${e.start ? ` (it can hold up to ${e.max})` : ''}. Type what you rolled at the table, or tap <b>Roll for me</b>.</p>
     <div class="dawn-row"><input type="number" inputmode="numeric" class="num" min="0" placeholder="Your roll" id="crRoll" aria-label="Charges rolled for ${esc(e.label)}" style="width:92px"><button type="button" class="sm" id="crMe">${ico('fa:dice')} Roll for me</button></div>`,
     [{ label: 'Later', value: false }, { label: 'Set charges', value: true, kind: 'primary' }], {
       onBody: (ev) => { const b = ev.target.closest('#crMe'); if (!b) return; const r = rollExpr(e.dice); $('#crRoll').value = r?.total ?? ''; b.innerHTML = `${ico('fa:dice')} Rolled ${r?.total ?? '?'} (${esc(e.dice)})`; },
@@ -472,7 +473,14 @@ async function chargesRollDialog(e) {
   if (!v || !(n >= 0) || $('#crRoll')?.value === '') return toast(`${e.label}: roll ${e.dice} for its charges, then set them on its tracker`, 'warn', 5000);
   const t = (CL().trackers || []).find((x) => x.key === e.key);
   if (!t) return;
-  await apply(T.editTracker(CL(), e.key, { max: n, type: n > 12 ? 'pool' : 'boxes', roll: undefined, note: String(t.note || '').split('; ').filter((x) => !/^starts with/.test(x)).join('; ') }));
+  const note = String(t.note || '').split('; ').filter((x) => !/^starts with/.test(x)).join('; ');
+  if (e.start) {
+    // Charges that build up start with the roll (Necrolace: "1d3 charges when found"), up to its most.
+    const held = Math.min(n, t.max), c = T.editTracker(CL(), e.key, { roll: undefined, rollStart: undefined, note }).character;
+    await apply(P.useTracker(c, LB(), e.key, -held));
+    return toast(`${e.label}: ${held} charge${held === 1 ? '' : 's'} to start`);
+  }
+  await apply(T.editTracker(CL(), e.key, { max: n, type: n > 12 ? 'pool' : 'boxes', roll: undefined, note }));
   toast(`${e.label}: ${n} charge${n === 1 ? '' : 's'}`);
 }
 const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
@@ -1285,9 +1293,9 @@ function applyIconColours() {
 }
 /** Box colours (Menu → Layout): a spell slot or tracker box you still have is filled in this colour. Unset: slots in
     each level's colour, trackers in the accent colour. */
-const BOX_COLS = [['slot', 'Spell slots', 'each level’s own colour'], ['trk', 'Tracker boxes', 'the accent colour']];
+const BOX_COLS = [['slot', 'Spell slots', 'each level’s own colour'], ['trk', 'Tracker boxes', 'the accent colour'], ['up', 'Build-up trackers (count up)', 'green']];
 function applyBoxColours() { const m = lsGet('boxColours', {}); for (const [k] of BOX_COLS) { if (m[k]) document.documentElement.style.setProperty(`--box-${k}`, m[k]); else document.documentElement.style.removeProperty(`--box-${k}`); } }
-const boxColourRows = () => BOX_COLS.map(([k, l, d]) => { const v = lsGet('boxColours', {})[k]; return `<label class="dc-it"><input type="color" data-boxcol="${k}" value="${v || (k === 'slot' ? '#5b8ef0' : '#5b8ef0')}" aria-label="${l} colour"><span>${l}${v ? '' : ` <small class="muted">(${d})</small>`}</span><button type="button" class="sm ghost" data-boxcolreset="${k}" ${v ? '' : 'hidden'} title="Back to ${esc(d.toLowerCase())}">Reset</button></label>`; }).join('');
+const boxColourRows = () => BOX_COLS.map(([k, l, d]) => { const v = lsGet('boxColours', {})[k]; return `<label class="dc-it"><input type="color" data-boxcol="${k}" value="${v || (k === 'up' ? '#34d399' : '#5b8ef0')}" aria-label="${l} colour"><span>${l}${v ? '' : ` <small class="muted">(${d})</small>`}</span><button type="button" class="sm ghost" data-boxcolreset="${k}" ${v ? '' : 'hidden'} title="Back to ${esc(d.toLowerCase())}">Reset</button></label>`; }).join('');
 /** Spell level header colours (Menu → Layout and look): white (your text colour) unless you choose, for every level
     at once or one level. One you set for a level wins over every level. Slot boxes keep their own colours. */
 const LH_KEYS = [['all', 'Every level'], ['0', 'Cantrips'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), `Level ${n}`])];
@@ -1624,7 +1632,7 @@ function detailContent(s) {
     if (!d) return null;
     d.classList.add('side-sel');
     const sum = d.querySelector('summary');
-    const title = (sum.querySelector('.nm .n, .nm b') || sum.childNodes[0] || sum).textContent.trim();
+    let title = (sum.querySelector('.nm .n, .nm b') || sum.childNodes[0] || sum).textContent.trim();
     if (/^ft:/.test(s.id)) {
       const src = s.id.slice(3, s.id.lastIndexOf(':' + title)) || s.id.slice(3).split(':')[0];
       const text = d.querySelector('.txt')?.textContent || '';
@@ -1646,8 +1654,9 @@ function detailContent(s) {
     const sub = sum.querySelector('.src, .sub, .lv');
     const inv = /^it:/.test(s.id) ? (CL().inventory || []).find((x) => x.id === s.id.slice(3)) : null;
     if (inv) {
-      const ii = itemInfo(inv), btns = d.querySelector('.body .row');
-      return { label: 'Item', title, html: ovHtml({ label: 'Item', name: title, meta: ii.meta, metaSrc: ii.src, chips: ii.chips, tag: ii.tag, notesKey: s.id,
+      title = inv.name;   // its own name, not the row's ▲ and ⚠ marks
+      const ii = itemInfo(inv), btns = d.querySelector('.body .row'), flagBox = d.querySelector('.it-flags');
+      return { label: 'Item', title, html: (flagBox ? flagBox.outerHTML : '') + ovHtml({ label: 'Item', name: title, meta: ii.meta, metaSrc: ii.src, chips: ii.chips, tag: ii.tag, notesKey: s.id,
         desc: [ii.text ? renderDesc(ii.text, descCtx()) : '', ii.notes ? `<div class="ov-own"><div class="ov-lab">Your notes</div>${renderDesc(ii.notes, descCtx())}</div>` : ''].join('') || '<p class="muted">No description in your database for this item. ✎ Edit to add your own.</p>', descFold: true }) + (btns ? `<div class="ov-cloned">${btns.outerHTML}</div>` : '') };
     }
     return { label: /^it:/.test(s.id) ? 'Item' : 'Feature', title,
@@ -3045,13 +3054,16 @@ function trackersHtml() {
   const trackerRow = (t) => {
     const ub = usedBy(t);
     const acts = lsGet('tkActsHide', false) ? '' : tkActsHtml(t, ub);
-    const ctl = t.type === 'pool' || t.max > 12
+    // Charges that build up count up: − spends one, + when it gains one; never "All used".
+    const ctl = t.buildUp
+      ? `<span class="pool up"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Spend one" title="Spend one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} held"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Gains one" title="It gains one">+</button></span><span class="tk-c num" title="Builds up: + when it gains a charge, − when you spend one">${t.left}/${t.max} held</span>`
+      : t.type === 'pool' || t.max > 12
       ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>`
       : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num" title="${t.used} of ${t.max} used">${esc(usedShort(/:\s*charges$/i.test(t.label || '') ? 'Charges' : 'Uses', t.used, t.max))}</span>`;
-    const out = t.left === 0 && t.max > 0;
+    const out = t.left === 0 && t.max > 0 && !t.buildUp;
     const ctlOpen = state.tkCtl === t.key;
     const catOpts = [['', 'Other'], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n]) => `<option value="${esc(id)}" ${String(t.category ?? '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
-    return `<div class="tk${out ? ' out' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(tkFull(t))}">${esc(tkName(t))}${t.nick ? `<small class="tk-orig">${esc(trackerName(t.label))}</small>` : ''}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ''}${resetChip(t.reset)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
+    return `<div class="tk${out ? ' out' : ''}${t.buildUp ? ' up' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(tkFull(t))}">${esc(tkName(t))}${t.nick ? `<small class="tk-orig">${esc(trackerName(t.label))}</small>` : ''}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ''}${(t.buildUp ? `<span class="rb up" title="${t.emptyOn ? `Builds up as it gains charges; all lost when you finish a ${t.emptyOn === 'short' ? 'Short or Long' : 'Long'} Rest` : 'Builds up as it gains charges; a rest doesn\'t touch them'}">${t.emptyOn ? (t.emptyOn === 'short' ? '↑ Lost on any rest' : '↑ Lost on Long Rest') : '↑ Builds up'}</span>` : resetChip(t.reset))}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
       <div class="tk-b">${ctl}${out ? '<span class="tk-out small">✓ All used</span>' : ''}</div>${acts}
       ${ctlOpen ? `<div class="tk-ctl"><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="-1">▲ Up</button><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="1">▼ Down</button><select class="sm" data-act="tkCat" data-key="${esc(t.key)}" aria-label="Category">${catOpts}</select><button class="sm" data-act="tEdit" data-key="${esc(t.key)}">✎ Edit</button><button class="sm danger" data-act="tkDel" data-key="${esc(t.key)}">✕ Delete</button></div>` : ''}</div>`;
   };
@@ -4763,7 +4775,7 @@ async function onClick(ev) {
       // A Shield taken up: a Versatile weapon set to two hands goes to one hand.
       if (!it.equipped && Q.resolveItem(LB(), Q.equipmentTables(LB()), it).kind === 'shield') {
         const two = D.attacks.filter((a) => a.gripChoice && a.grip === 'two');
-        for (const a of two) r = I.updateItem(r.character, LB(), a.key, { grip: 'one' });
+        for (const a of two) r = I.updateItem(r.character, LB(), a.itemId || a.key, { grip: 'one' });
         if (two.length) toast(`${esc(two.map((a) => a.name).join(', '))}: now in one hand, with the Shield`);
       }
       return apply(r);
@@ -6825,7 +6837,7 @@ const gpText = (n) => (n == null ? '' : n >= 1 ? `${Math.round(n * 100) / 100} G
 /** One hand or two, for a Versatile weapon: tap to switch. */
 // Versatile: both damages ("1d6+1 (1H) / 1d8+1 (2H)"), the grip you hold picked out; tap to switch.
 const gripBtn = (a) => { const f = a.flat ? (a.flat > 0 ? `+${a.flat}` : `−${Math.abs(a.flat)}`) : ''; const one = `${a.oneHand}${f}`, two = `${a.twoHand}${f}`;
-  return `<button class="grip-b both" data-act="wpGrip" data-id="${esc(a.key)}" title="Versatile: ${esc(one)} in one hand, ${esc(two)} in two. You hold it in ${a.grip === 'two' ? 'two hands' : 'one hand'}: tap to switch.">${a.grip !== 'two' ? '<b>' : ''}${esc(one)} (1H)${a.grip !== 'two' ? '</b>' : ''} / ${a.grip === 'two' ? '<b>' : ''}${esc(two)} (2H)${a.grip === 'two' ? '</b>' : ''}</button>`; };
+  return `<button class="grip-b both" data-act="wpGrip" data-id="${esc(a.itemId || a.key)}" title="Versatile: ${esc(one)} in one hand, ${esc(two)} in two. You hold it in ${a.grip === 'two' ? 'two hands' : 'one hand'}: tap to switch.">${a.grip !== 'two' ? '<b>' : ''}${esc(one)} (1H)${a.grip !== 'two' ? '</b>' : ''} / ${a.grip === 'two' ? '<b>' : ''}${esc(two)} (2H)${a.grip === 'two' ? '</b>' : ''}</button>`; };
 function attacksCardHtml() {
   const rows = D.attacks.map((a) => `<div class="atk">
     <span class="nm"><b>${esc(a.name)}</b><span class="sub">${esc([a.range, a.mastery ? `Mastery: ${a.mastery}` : '', a.properties.filter((p) => !/^(ammunition|thrown)/i.test(p)).join(', ')].filter(Boolean).join(' · '))}</span>${a.notes.length ? `<span class="sub warn-text">${esc(a.notes.join('; '))}</span>` : ''}</span>
@@ -6884,6 +6896,9 @@ function gearHtml() {
       it.pack ? `From ${it.pack}` : '', it.custom ? 'Your own item (not in the database)' : '',
     ].filter(Boolean);
     const potion = r.magic && I.potionHealing(lib, it);
+    // What the sheet can't settle about it by itself: a ⚠ by its name, the reasons and what to do in its details.
+    const flags = (() => { try { return itemFlags(c, lib, it, r); } catch { return []; } })();
+    const flagBox = flags.length ? `<div class="it-flags" role="note"><b>⚠ Needs a person</b><ul>${flags.map((f) => `<li>${esc(f.text)} <span class="muted">→ ${esc(f.fix)}</span></li>`).join('')}</ul></div>` : '';
     // As the old sheet: name in its rarity colour (▲ needs attunement), its type and rarity under it, then TYPE and EFFECT.
     const rar = String(it.rarity || r.magic?.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '');
     const type = it.base || r.rec?.name || r.magic?.type || it.type || { weapon: 'Weapon', armor: 'Armour', shield: 'Shield', gear: 'Gear', magic: 'Magic item' }[r.kind] || 'Gear';
@@ -6892,9 +6907,9 @@ function gearHtml() {
     const magicType = String(r.magic?.type || '').replace(/\s*\([^)]*,[^)]*\)/, '');
     const sub = [r.magic?.type && type !== r.magic.type && type !== magicType ? magicType : r.rec?.category ? `${r.rec.category}${r.kind === 'weapon' ? (r.rec.ranged ? ' ranged' : ' melee') : ''}` : '', charge ? `${charge.left}/${charge.max} charges` : ''].filter(Boolean).join(' · ');
     return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? 'on' : ''}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? ' sel' : ''}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? '✓' : ''}</button>` : true ? `<button class="it-sq${it.equipped ? ' on' : ''}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? 'Equipped: tap to unequip' : 'Tap to equip'}"></button>` : '<span class="it-sq none"></span>'}
-      <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${it.nick ? ` <span class="small muted" title="Its friendly name, shown on its spells">(${esc(it.nick)})</span>` : ''}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
+      <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${it.nick ? ` <span class="small muted" title="Its friendly name, shown on its spells">(${esc(it.nick)})</span>` : ''}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}${flags.length ? `<span class="it-flag" title="${esc(flags.map((f) => f.text).join(' · '))}" aria-label="Needs a person: ${flags.length}">⚠</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
-      <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${(it.effects || []).length ? `<p class="small it-fx"><b>Gives:</b> ${esc(it.effects.map((e) => e.stat === 'speedMul' ? `Speed ×${e.value}` : `${modeStatLabel(e.stat)} ${/^[+-]/.test(String(e.value)) ? e.value : (+e.value > 0 ? '+' + e.value : e.value)}`).join(' · '))}${it.equipped && (!r.needsAttunement || it.attuned) ? '' : ` <span class="muted">(counts when ${it.equipped ? '' : 'equipped'}${!it.equipped && r.needsAttunement && !it.attuned ? ' and ' : ''}${r.needsAttunement && !it.attuned ? 'attuned' : ''})</span>`}</p>` : ''}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
+      <div class="body">${flagBox}${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${(it.effects || []).length ? `<p class="small it-fx"><b>Gives:</b> ${esc(it.effects.map((e) => e.stat === 'speedMul' ? `Speed ×${e.value}` : `${modeStatLabel(e.stat)} ${/^[+-]/.test(String(e.value)) ? e.value : (+e.value > 0 ? '+' + e.value : e.value)}`).join(' · '))}${it.equipped && (!r.needsAttunement || it.attuned) ? '' : ` <span class="muted">(counts when ${it.equipped ? '' : 'equipped'}${!it.equipped && r.needsAttunement && !it.attuned ? ' and ' : ''}${r.needsAttunement && !it.attuned ? 'attuned' : ''})</span>`}</p>` : ''}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
       <div class="row wrap">
         ${wear(r) ? `<button data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}">${it.equipped ? 'Unequip' : 'Equip'}</button>` : ''}
         ${r.needsAttunement ? `<button data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}">${it.attuned ? 'End attunement' : 'Attune'}</button>` : ''}

@@ -4,6 +4,9 @@
 const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = (u8) => { let out = ''; for (let i = 0; i < u8.length; i += 0x8000) out += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(out); };
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export { b64, unb64 };
+/** Passed in place of a password when the repository is private: GitHub's own access protects the file, so it isn't locked. */
+export const NO_LOCK = '\u0000no-lock';
 const ROUNDS = 600000;
 
 async function keyFor(password, salt, rounds, use) {

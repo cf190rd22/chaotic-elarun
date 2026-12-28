@@ -4,7 +4,7 @@
    compressed and encrypted with the party password, like the shared library.
    Each send has an id; a character remembers the ids it has taken (inboxDone), and that list syncs with
    the character, so a send arrives once, on whichever device is online first. */
-import { encryptBytes, decryptBytes } from './secret.js';
+import { encryptBytes, decryptBytes, b64, unb64, NO_LOCK } from './secret.js';
 import { addItem, addGold } from './inventory.js';
 import { mergeLibrary, EXPORT_FORMAT } from './export.js';
 
@@ -18,18 +18,24 @@ export const emptyInbox = () => ({ format: INBOX_FORMAT, library: null, libraryA
 /** The inbox -> the file's text. Only the format, date and counts are readable without the password. */
 export async function packInbox(inbox, password) {
   const plain = new TextEncoder().encode(JSON.stringify({ ...inbox, format: INBOX_FORMAT }));
-  const box = await encryptBytes(await pipe(plain, new CompressionStream('gzip')), password);
-  return JSON.stringify({ format: INBOX_FORMAT, v: 1, gzip: true, at: new Date().toISOString(), messages: (inbox.messages || []).length, box });
+  const gz = await pipe(plain, new CompressionStream('gzip'));
+  const head = { format: INBOX_FORMAT, v: 1, gzip: true, at: new Date().toISOString(), messages: (inbox.messages || []).length };
+  // A private repository: not locked, so no password is needed to open it.
+  if (password === NO_LOCK) return JSON.stringify({ ...head, plain: b64(gz) });
+  return JSON.stringify({ ...head, box: await encryptBytes(gz, password) });
 }
 
 /** The file's text -> the inbox, or null when the password is wrong (or missing). An old unencrypted
     library file (from Export for a player) is read as an inbox with that library and no sends. */
+/** True when the file needs no password (written for a private repository). */
+export function isUnlocked(text) { try { return !!JSON.parse(text).plain; } catch { return false; } }
+
 export async function unpackInbox(text, password) {
   const f = JSON.parse(text);
   if (f.format === EXPORT_FORMAT) return { ...emptyInbox(), library: f.library || null, libraryAt: f.exportedAt || null, old: true };
-  if (f.format !== INBOX_FORMAT || !f.box) throw new Error('Not a player inbox file');
-  if (!password) return null;
-  const bytes = await decryptBytes(f.box, password);
+  if (f.format !== INBOX_FORMAT || !(f.box || f.plain)) throw new Error('Not a player inbox file');
+  if (!f.plain && (!password || password === NO_LOCK)) return null;
+  const bytes = f.plain ? unb64(f.plain) : await decryptBytes(f.box, password);
   if (!bytes) return null;
   const j = JSON.parse(new TextDecoder().decode(f.gzip ? await pipe(bytes, new DecompressionStream('gzip')) : bytes));
   return { ...emptyInbox(), ...j, messages: j.messages || [] };

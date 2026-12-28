@@ -20,7 +20,7 @@ import * as A from '../lib/actions.js';
 import { suggestMode, DAMAGE_TYPES } from '../lib/modetext.js';
 import * as T from '../lib/trackers.js';
 import * as RM from '../lib/reminders.js';
-import { encryptText, decryptText } from '../lib/secret.js';
+import { encryptText, decryptText, NO_LOCK } from '../lib/secret.js';
 import * as SL from '../lib/sharedlib.js';
 import * as N from '../lib/inbox.js';
 import * as PI from '../lib/party.js';
@@ -5827,7 +5827,7 @@ async function openMenu(startAt = null) {
       it('book', 'fa:address-book', 'Player address book', 'Your names for players\u2019 codes'),
       it('send', 'fa:paper-plane', 'Send to a player…', tok ? 'Items, gold, a note, library entries' : 'Needs GitHub sync: tap to set it up'),
       it('libPublish', 'fa:cloud-arrow-up', 'Publish library to GitHub', tok ? 'Encrypted, for every player' : 'Needs GitHub sync: tap to set it up', { dis: !state.lib }),
-      it('partyPw', 'fa:key', 'Party password', state.sync?.libKey ? 'Locks sends and the library: tap to see it' : 'Not set yet: asked the first time you send'),
+      it('partyPw', 'fa:key', 'Party password', state.sync?.private && state.sync.privateFor === `${state.sync.owner}/${state.sync.repo}` ? 'Not needed: the repository is private' : state.sync?.libKey ? 'Locks sends and the library: tap to see it' : 'Not set yet: asked the first time you send'),
       it('booksPw', 'fa:lock', 'Books password', state.booksPwSet ? 'Set: locks which books players can use' : 'Not set'),
       it('dm', 'fa:user-shield', 'DM mode: on', 'Tap to switch off'),
     ] }] : []),
@@ -7892,7 +7892,8 @@ async function exportForPlayerDialog() {
     const pw = await partyPassword();
     if (!pw) return;
     const { owner, repo, branch, folder } = state.sync;
-    file.sync = { owner, repo, branch, folder, token: await encryptText(state.sync.playerToken, pw) };
+    // Private repository: the token goes in as it is (the file is handed over privately), so the player types nothing.
+    file.sync = pw === NO_LOCK ? { owner, repo, branch, folder, plainToken: state.sync.playerToken } : { owner, repo, branch, folder, token: await encryptText(state.sync.playerToken, pw) };
   }
   await apply({ character: { ...CL(), dmExport: { sources, monsters, formsFrom, lastExport: file.exportedAt } }, events: [] });
   downloadJson(file, `${fold(c.name).replace(/[^a-z0-9]+/g, '-')}-${includeCharacter ? 'character' : 'library-update'}.json`);
@@ -8177,6 +8178,12 @@ async function getCharacterFromGitHub() {
 /** A DM's file can carry sync settings, with the token locked by a password the DM tells the player. */
 async function takeSyncFromFile(fs) {
   if (state.sync?.token && state.sync.owner === fs.owner && state.sync.repo === fs.repo) return;   // already set up here
+  if (fs.plainToken) {
+    state.sync = { ...SYNC_DEFAULT, owner: fs.owner, repo: fs.repo, branch: fs.branch || '', folder: fs.folder || 'sheet-data', token: fs.plainToken, device: guessDevice(), auto: true };
+    await Store.setMeta('sync', state.sync);
+    toast('Sync is on for this device');
+    return;
+  }
   for (let tries = 0; tries < 5; tries++) {
     const pw = await askPassword('Switch on sync?', `<p>Your DM's file can keep this sheet in step across your devices (and lets your DM see how you're doing). Type the password your DM gave you.</p>${tries ? '<div class="banner bad">That password didn’t work.</div>' : ''}<p class="small muted">Cancel to skip: you can still play, it just stays on this device.</p>`);
     if (!pw) return;
@@ -8338,6 +8345,7 @@ async function gitHubHistory() {
 /** DM: the party password (asked for and kept on this device the first time). The shared library, players'
     inboxes and the sync settings in an export are all locked with it, so a player types one password per device. */
 async function partyPassword() {
+  if (await repoPrivate()) return NO_LOCK;   // GitHub keeps the files private: nothing to lock, no password for anyone
   if (state.sync?.libKey) return state.sync.libKey;
   const pw = await askPassword('Party password', '<p>Locks the library and anything you send to players in GitHub (the repository is public). Players type it once per device. Tell it to them separately. At least 10 characters.</p>', { confirm: true });
   if (!pw) return null;
@@ -8345,8 +8353,22 @@ async function partyPassword() {
   return pw;
 }
 
+/** Is the party's repository private? Then sends and the library aren't locked, and nobody types a password.
+    Asked of GitHub once per repository and kept on this device. */
+async function repoPrivate() {
+  const cfg = state.sync; if (!cfg?.token || !cfg.owner || !cfg.repo) return false;
+  const k = `${cfg.owner}/${cfg.repo}`;
+  if (cfg.privateFor === k) return !!cfg.private;
+  try {
+    const r = await ghFor(cfg).check();
+    state.sync = { ...state.sync, private: !!r.private, privateFor: k }; await Store.setMeta('sync', state.sync);
+    return !!r.private;
+  } catch { return false; }
+}
+
 /** DM: the party password this device locks sends with, shown so the DM can tell players exactly that. */
 async function partyPasswordDialog() {
+  if (await repoPrivate()) { await ask('Party password', `<p>Not needed: ${esc(state.sync.owner)}/${esc(state.sync.repo)} is private, so your sends and the library aren’t locked and players never type a password.</p>`); return; }
   const pw = state.sync?.libKey;
   if (!pw) { if (await partyPassword()) toast('Party password kept on this device'); return; }
   await ask('Party password', `<p>Your sends and the library are locked with this. Players type exactly this, once per device.</p>
@@ -8523,8 +8545,8 @@ async function sendToPlayerDialog() {
 async function publishSharedLibrary() {
   if (!state.sync?.token || !state.sync.owner) { await ask('Sync first', '<p>Set up GitHub sync (Menu → Sync with GitHub) with a token that can write to the repository first.</p>'); return; }
   if (!state.lib) return;
-  let pw = state.sync.libKey;
-  if (!pw || !(await ask('Publish library', `<p>Encrypt with the party password you already use?</p>`, [{ label: 'Use another', value: false }, { label: 'Yes', value: true, kind: 'primary' }]))) {
+  let pw = (await repoPrivate()) ? NO_LOCK : state.sync.libKey;
+  if (pw !== NO_LOCK && (!pw || !(await ask('Publish library', `<p>Encrypt with the party password you already use?</p>`, [{ label: 'Use another', value: false }, { label: 'Yes', value: true, kind: 'primary' }])))) {
     pw = await askPassword('Party password for the library', '<p>Players type this once per device (it’s the same one as for sync, if you give them sync). The file in GitHub can’t be read without it. At least 10 characters.</p>', { confirm: true });
     if (!pw) return;
   }
@@ -8535,9 +8557,9 @@ async function publishSharedLibrary() {
     const gh = ghFor(), path = SL.sharedPath(state.sync.folder);
     let sha = null; try { sha = await gh.sha(path); } catch (err) { if (err.status !== 404) throw err; }
     const newSha = await gh.write(path, text, sha, `Library: ${entries.length} entries${state.sync.device ? ` from ${state.sync.device}` : ''}`);
-    state.sync = { ...state.sync, libKey: pw }; await Store.setMeta('sync', state.sync);
+    if (pw !== NO_LOCK) { state.sync = { ...state.sync, libKey: pw }; await Store.setMeta('sync', state.sync); }
     await Store.setMeta('sharedLib', { sha: newSha, at: new Date().toISOString(), count: entries.length });
-    toast(`Library published to GitHub, encrypted (${entries.length} entries, ${kb(text.length)}). Players’ sheets say a new one is there; they download it from the Menu when they choose.`, '', 7000);
+    toast(`Library published to GitHub${pw === NO_LOCK ? '' : ', encrypted'} (${entries.length} entries, ${kb(text.length)}). Players’ sheets say a new one is there; they download it from the Menu when they choose.`, '', 7000);
   } catch (err) { await ask('Couldn’t publish the library', `<p>${esc(err.message)}</p>`); }
 }
 
@@ -8559,7 +8581,7 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
     if (sha && asking) {
       toast('Downloading the library…', '', 3000);
       const file = await gh.read(path);
-      got = pw ? await SL.unpackLibrary(file.text, pw) : null;
+      got = await SL.unpackLibrary(file.text, pw || NO_LOCK);   // a private repository's library opens without one
       for (let tries = 0; !got && asking && tries < 4; tries++) {
         pw = await askPw(tries > 0 || !!cfg.libKey);
         if (!pw) return;
@@ -8581,15 +8603,17 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
     if ((!syncOn() || asking) && !state.dm && state.chars.length) {
       mine = (await Y.listLibraries(gh, cfg.folder)).filter((f) => state.chars.some((c) => Y.fileId(c.id) === f.id || codeBoxId(c.id) === f.id));
       // The stored password is tried on the player's own box too: it may be missing, or not the one the DM used.
-      if (mine.length && asking && !(pw && await N.unpackInbox((await gh.read(mine[0].path)).text, pw).catch(() => null))) pw = null;
-      if (mine.length && !pw && asking) {
+      const first = mine.length ? (await gh.read(mine[0].path)).text : '';
+      const open = mine.length && !!(await N.unpackInbox(first, pw || NO_LOCK).catch(() => null));
+      if (mine.length && asking && !open) pw = null;
+      if (mine.length && !pw && !open && asking) {
         const text = (await gh.read(mine[0].path)).text;
         for (let tries = 0; tries < 4; tries++) {
           const p = await askPw(tries > 0); if (!p) break;
           if (await N.unpackInbox(text, p).catch(() => null)) { pw = p; break; }
         }
       }
-      if (mine.length && pw) fromInbox = await pullLibraries(gh, cfg.folder, pw);
+      if (mine.length && (pw || open)) fromInbox = await pullLibraries(gh, cfg.folder, pw || NO_LOCK);
     }
     if (!sha && !fromInbox && !mine.length && asking) toast(state.dm ? 'No library in GitHub yet: Menu → Publish library to GitHub puts yours there.' : 'No library in GitHub yet: your DM publishes it from their sheet.', 'warn', 7000);
     if (pw && pw !== state.sync?.libKey) { state.sync = { ...cfg, libKey: pw }; await Store.setMeta('sync', state.sync); }
@@ -9399,7 +9423,7 @@ async function takeDmLibrary(file, name) {
   await Store.setMeta('library', { entries, info });
   state.lib = createLibrary({ entries }); state.libInfo = info; await relinkAll();
   if (file.rulings && !state.dm) { state.rulings = RU.cleanRulings(file.rulings); await Store.setMeta('rulings', state.rulings); A.setSharedModes(state.rulings.modes); setSourceTags(state.rulings.tags); }
-  if (file.sync?.token) await takeSyncFromFile(file.sync);
+  if (file.sync?.token || file.sync?.plainToken) await takeSyncFromFile(file.sync);
   return { entries, added };
 }
 

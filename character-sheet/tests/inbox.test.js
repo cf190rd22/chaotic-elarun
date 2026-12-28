@@ -49,3 +49,21 @@ test('library entries sent go into the player library once, the send only names 
   assert.equal(inbox.messages[0].entryCount, 2);
   assert.ok(!('entries' in inbox.messages[0]));
 });
+
+test('a private repository: the inbox and the shared library open with no password', async () => {
+  const { NO_LOCK } = await import('../lib/secret.js');
+  const SL = await import('../lib/sharedlib.js');
+  let inbox = N.addMessage(N.emptyInbox(), { gp: 12, note: 'Hi' }).inbox;
+  const text = await N.packInbox(inbox, NO_LOCK);
+  const f = JSON.parse(text);
+  assert.ok(f.plain && !f.box);
+  assert.equal(N.isUnlocked(text), true);
+  for (const pw of [undefined, '', NO_LOCK, 'anything']) assert.equal((await N.unpackInbox(text, pw)).messages[0].gp, 12);
+  // A locked one still needs the password: NO_LOCK opens nothing.
+  const locked = await N.packInbox(inbox, 'party-password-123');
+  assert.equal(await N.unpackInbox(locked, NO_LOCK), null);
+  assert.equal(N.isUnlocked(locked), false);
+  const lt = await SL.packLibrary([{ id: 'a', type: 'item', name: 'Hat' }], NO_LOCK);
+  assert.equal((await SL.unpackLibrary(lt, undefined)).entries[0].name, 'Hat');
+  assert.equal(await SL.unpackLibrary(await SL.packLibrary([], 'party-password-123'), NO_LOCK), null);
+});

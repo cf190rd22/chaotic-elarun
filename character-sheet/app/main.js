@@ -8105,7 +8105,9 @@ async function syncSettingsDialog() {
     <div id="syCheck" class="small"></div>`;
   const read = (el) => ({ owner: el.querySelector('#syOwner').value.trim(), repo: el.querySelector('#syRepo').value.trim(), folder: el.querySelector('#syFolder').value.trim().replace(/^\/+|\/+$/g, '') || 'sheet-data',
     branch: el.querySelector('#syBranch').value.trim(), token: el.querySelector('#syToken').value.trim(), device: el.querySelector('#syDevice').value.trim() || guessDevice(),
-    auto: el.querySelector('#syAuto').checked, playerToken: el.querySelector('#syPlayerToken')?.value.trim() ?? cur.playerToken });
+    auto: el.querySelector('#syAuto').checked, playerToken: el.querySelector('#syPlayerToken')?.value.trim() ?? cur.playerToken,
+    // The party password isn't on this form: kept, or the library and the DM's sends could no longer be opened.
+    ...(cur.libKey ? { libKey: cur.libKey } : {}) });
   let form = null;
   const v = await ask('Sync with GitHub', body, [
     ...(state.sync?.token ? [{ label: 'Turn off', value: 'off', kind: 'danger' }, { label: 'Get a character', value: 'get' }] : []),
@@ -8541,9 +8543,10 @@ async function checkSharedLibrary({ ask: asking = false } = {}) {
       await Store.setMeta('sharedLib', { sha, at: new Date().toISOString(), count: got.entries.length }); state.libUpdate = false;
       toast(`Library updated from GitHub: ${got.entries.length} entries${got.exportedAt ? ` (published ${dateTime(got.exportedAt)})` : ''}`, '', 5000);
     }
-    // Without sync, this device still reads its characters' own boxes from the DM (library entries, items, messages).
+    // Without sync, this device still reads its characters' own boxes from the DM (library entries, items, messages);
+    // with sync but no party password (lost, or never typed), this is where it's asked for, so the sends can be opened.
     let fromInbox = 0;
-    if (!syncOn() && state.chars.length) {
+    if ((!syncOn() || !pw) && !state.dm && state.chars.length) {
       const mine = (await Y.listLibraries(gh, cfg.folder)).filter((f) => state.chars.some((c) => Y.fileId(c.id) === f.id || codeBoxId(c.id) === f.id));
       if (mine.length && !pw && asking) {
         const text = (await gh.read(mine[0].path)).text;

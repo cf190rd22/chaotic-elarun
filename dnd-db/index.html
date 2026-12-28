@@ -1556,6 +1556,15 @@ body.asg-on #detail { padding-top: 0 !important; }
 @media (max-width: 700px) { .asg-row summary { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; } .asg-rt { max-width: none; } .asg-rf { grid-column: 1 / -1; grid-row: 2; } }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
 @media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
+/* Suggested additions to a stat block */
+.mx-chip { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 0; height: auto; padding: 5px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); color: var(--text); text-align: left; font-size: 12.5px; line-height: 1.25; }
+.mx-chip b { font-weight: 650; } .mx-chip span { color: var(--muted); font-size: 11.5px; }
+.mx-chip.listed { border-color: var(--accent-border); } .mx-chip:hover { background: var(--accent-dim); }
+.mx-chip.sel { background: var(--accent); color: var(--accent-text); } .mx-chip.sel span { color: inherit; opacity: .85; }
+.mx-give { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+.mx-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--accent-dim); border: 1px solid var(--accent-border); margin-bottom: 8px; }
+.mx-h { font-weight: 700; font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; } .mx-h .hint { font-weight: 500; }
+.mx-res { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Answers grouped by approach */
 .aq-kinds { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
 .aq-kinds::-webkit-scrollbar { display: none; }
@@ -2552,7 +2561,7 @@ function appWithData({ ass = true } = {}) {
     // leave the guide out for real: drop its text and lock the tools off in the copy
     const g0 = src.indexOf('\nconst AS_GUIDE = {'), g1 = src.indexOf("\n/* What's happening at the table");
     if (g0 < 0 || g1 < 0) throw new Error('Could not find the combat guide to leave it out');
-    src = src.slice(0, g0) + '\nconst AS_GUIDE = { more: [], sections: [] }; const AS_KIND = {}; // left out of this copy' + src.slice(g1);
+    src = src.slice(0, g0) + '\nconst AS_GUIDE = { more: [], sections: [] }; const AS_KIND = {}; const AS_MECH_TIPS = {}; // left out of this copy' + src.slice(g1);
     src = src.replace('<script>\n\'use strict\';', '<script>window.DND_NO_ASS = true;<\/script>\n<script>\n\'use strict\';');
   }
   const at = src.indexOf("<script>\n'use strict';");
@@ -7944,7 +7953,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-28.3'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-28.4'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -9004,7 +9013,15 @@ const Abilities = {
     const lists = this.spellLists();
     const listSel = lists.length ? `<label>Spell lists <select id="abList"><option value="">Add several spells from a list…</option>${lists.map((l) => `<option value="${esc(l.id)}">${esc(l.name)} (${l.table.rows.length})</option>`).join('')}</select></label><div id="abListBox"></div>` : '';
     const suggHtml = sugg.length ? `<div class="abf-sugg"><span class="hint">★ Suggested for ${esc(label)} · tap to fill in, or Ctrl/⌘-click to pick several</span><div class="abf-known">${sugg.map((x) => `<button type="button" class="chip${this.isPower(x.r) ? ' pw' : ' sp'}" data-ab-ref="${esc(x.r.id)}" title="${esc(x.why)}">${esc(x.r.name.replace(/\s*\((?:Trait|Action|Bonus Action|Reaction)(?:,\s*[^)]*)?\)/, ''))}<small>${esc(x.why)}</small></button>`).join('')}</div></div>` : '';
-    const link = `<div class="abf-wide abf-link">${suggHtml}<label>From your database <span class="clearable"><input id="abLink" type="search" placeholder="Search spells, feats, items${pw.length ? ', powers' : ''}…" autocomplete="off" enterkeyhint="search"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span></label>${browse}${listSel}`
+    const mxKinds = [['happening', '💬', 'What\'s happening'], ['control', '🪢', 'Control'], ['distract', '🎯', 'Distract'], ['move', '🏃', 'Reposition'], ['deny', '🧱', 'Block & deny'], ['pile', '🗡️', 'Pile on'], ['numbers', '⚖️', 'More turns']];
+    const mxSits = () => [...new Set([...(AsAsk.q.trim() ? AsAsk.sits(AsAsk.q).map(([k]) => k) : []), ...(AsGuide.st.sit ? [AsGuide.st.sit] : [])])];
+    let mxK = mxSits().length ? 'happening' : 'control';
+    const mxList = () => { const sits = mxK === 'happening' ? mxSits() : []; return AsMech.suggest({ eid: opts.eid, cr: opts.cr, key, kind: mxK === 'happening' ? '' : mxK, sits, n: 10 }); };
+    const mxRes = () => { const l = mxList(); return l.length ? AsMech.chipsHtml(l, 'data-ab-ref') : `<span class="hint">${mxK === 'happening' && !mxSits().length ? 'Describe what\'s happening in the guide or Combat first, or pick an approach.' : 'Nothing in your spells or monster powers does this at its level yet.'}</span>`; };
+    const mxHtml = Feat.ass ? `<div class="abf-wide mx-box"><div class="mx-h">😈 Make it an asshole <span class="hint">spells and powers from your library that do it, at a level that suits it</span></div>`
+      + `<div class="aq-kinds mx-kinds">${mxKinds.filter(([k]) => k !== 'happening' || mxSits().length).map(([k, i, l]) => `<button type="button" data-mxk="${k}" class="${k === mxK ? 'on' : ''}">${i} ${esc(l)}</button>`).join('')}</div>`
+      + `<div class="mx-res" id="mxRes">${mxRes()}</div></div>` : '';
+    const link = `<div class="abf-wide abf-link">${mxHtml}${suggHtml}<label>From your database <span class="clearable"><input id="abLink" type="search" placeholder="Search spells, feats, items${pw.length ? ', powers' : ''}…" autocomplete="off" enterkeyhint="search"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span></label>${browse}${listSel}`
       + (known.length && opts.eid ? `<div class="abf-known"><span class="hint">Its spells · tap one to swap it for another:</span>${known.map((x) => `<button type="button" class="chip" data-ab-swap="${esc(x.id)}" title="Swap ${esc(x.name)} for a different spell this fight">⇄ ${esc(x.name)}</button>`).join('')}</div>` : '')
       + `<div id="abLinkHits"></div><div id="abLinked" class="hint"></div></div>`;
     const done = ask(opts.link ? `Add to ${esc(label)} for this fight` : `Add an ability: ${esc(label)}`,
@@ -9016,6 +9033,7 @@ const Abilities = {
       + `<label class="abf-wide">Description <textarea id="abText" rows="3" placeholder="Anything else it does"></textarea></label></div><p class="hint">For this fight only. Each one can be saved to the stat block later.</p>`,
       [{ label: 'Cancel', value: null }, { label: 'Add', value: true, kind: 'primary' }]);
     const body = $('#askBody'), hits = $('#abLinkHits'), q = $('#abLink');
+    body.addEventListener('click', (ev) => { const k = ev.target.closest('[data-mxk]'); if (!k) return; ev.preventDefault(); mxK = k.dataset.mxk; for (const b of body.querySelectorAll('[data-mxk]')) b.classList.toggle('on', b === k); $('#mxRes').innerHTML = mxRes(); });
     const pick = (id) => { const r = App.entries.get(id); if (!r) return; this.fill(r, opts.eid, opts.cr); hits.innerHTML = ''; q.value = ''; body.classList.add('ab-picked'); };
     q.addEventListener('input', () => {
       const ids = q.value.trim() ? App.index.search(q.value).filter((id) => { const x = App.entries.get(id); return x && x.type !== 'monster'; }).slice(0, 8) : [];
@@ -9541,7 +9559,7 @@ const AssholeBar = {
       + `${S ? '<button class="asg-sit" data-tr="asssit" data-k="" title="Clear the situation">Clear</button>' : ''}</div>`
       + (this.sitOpen ? `<div class="tr-sits">${AS_SITS.map(([k, i, l]) => `<button class="asg-sit${sit === k ? ' on' : ''}" data-tr="asssit" data-k="${k}" aria-pressed="${sit === k}">${i} ${esc(l)}</button>`).join('')}</div>` : '')
       + (mv ? `<div class="tr-asspick"><span class="tr-assb"><span class="tr-assh2"><b>${esc(mv.t)}</b>${AsGuide.src(mv)}</span><span class="tr-assd">${esc(mv.d)}</span>`
-        + `<span class="asg-pills">${mv.who ? `<span class="asg-pill"><i>Hits</i>${esc(mv.who)}</span>` : ''}${AsGuide.partyPill(mv)}${mv.ask ? `<span class="asg-pill ask"><i>Forces</i>${esc(mv.ask)}</span>` : ''}</span>${mv.ex ? `<span class="asg-ex">e.g. ${esc(mv.ex)}</span>` : ''}</span></div>`
+        + `<span class="asg-pills">${mv.who ? `<span class="asg-pill"><i>Hits</i>${esc(mv.who)}</span>` : ''}${AsGuide.partyPill(mv)}${mv.ask ? `<span class="asg-pill ask"><i>Forces</i>${esc(mv.ask)}</span>` : ''}</span>${mv.ex ? `<span class="asg-ex">e.g. ${esc(mv.ex)}</span>` : ''}${AsMech.giveHtml(mv)}</span></div>`
         : `<div class="tr-asspick"><span class="tr-assd">Nothing matches those filters.</span></div>`)
       + `<details class="tr-assall" data-keep="trAss"${Keep.open('trAss', false) ? ' open' : ''}><summary>All <span class="tr-asscount">${pool.filter((m) => !q || hay(m).includes(q)).length}</span> matching tips</summary>`
       + `<span class="clearable tr-assq"><input type="search" data-assq placeholder="Search these tips…" value="${esc(this.q)}" aria-label="Search the matching tips"></span>`
@@ -11242,6 +11260,32 @@ const AS_KIND = (() => {
   };
   const out = {}; for (const [k, ts] of Object.entries(m)) for (const t of ts) out[t] = k; return out;
 })();
+/* Which tips each kind of effect makes possible (for suggesting additions to a stat block). */
+const AS_MECH_TIPS = {
+  pull: ['Drag them to the brute', 'Grapple the healer and drag them out of sight', 'Isolate the loner'],
+  push: ['Shove into danger', 'Fight over the edge', 'Split 8 enemies two ways'],
+  prone: ['Prone, then pile in', 'Shove into danger'],
+  grapple: ['Grapple the concentrator', 'Grapple the healer and drag them out of sight', 'Drag them to the brute'],
+  restrain: ['Hold off the rescuers', 'Combo spells and muscle', 'Web', 'Entangle'],
+  lock: ['Combo spells and muscle', 'Hold Person'],
+  fear: ['Fear', 'Hold off the rescuers', 'Make them drop it'],
+  charm: ['Offer a deal mid-fight', 'Command a coward'],
+  blind: ['Darkness on the archers', 'Kill the lights', 'Fog it'],
+  silence: ['Silence the caster'],
+  wall: ['Cut off the rescue', 'Hold off the rescuers', 'Body-block', 'Shut the door', 'Summon blockers'],
+  slow: ['Hold off the rescuers', 'Walk out of their spell'],
+  teleport: ['Never stand still', 'Dash past the frontline', 'Get out of reach', 'Give a melee boss Move as a legendary action'],
+  noheal: ['Pressure the healer', 'Make them spend Dispel Magic or Lesser Restoration'],
+  dispel: ['Dispel their buff', 'Counter the counter'],
+  taunt: ['Taunt one character', 'Feint at the protected one', 'Make the next hit obvious'],
+  summon: ['Summon blockers', 'One big one, lots of small ones', 'Protect the important one'],
+  multi: ['Lots of small hits', 'Break concentration', 'Gang up'],
+  adv: ['Help each other', 'Gang up', 'Prone, then pile in'],
+  area: ['Split 8 enemies two ways', 'Fog it'],
+  slip: ['Disengage and dance', 'Hit and run', 'Leave the one who\'s nearly down'],
+  bonus: ['Bonus actions and reactions', 'Count turns, not monsters'],
+  reaction: ['Bonus actions and reactions', 'Ready an action'],
+};
 /* What's happening at the table: filters the guide and the Combat prompt. */
 const AS_SITS = [
   ['outnum', '⚖️', 'Just a couple of big enemies'],
@@ -11343,7 +11387,7 @@ const AsAsk = {
     return { sits, groups, fair, per };
   },
   rowHtml({ tip, why }) {
-    return `<details class="aq-r"><summary><span class="aq-rt"><b>${esc(tip.t)}</b>${AsGuide.src(tip)}</span><span class="aq-rd">${esc(tip.d)}</span>${tip.ask ? `<span class="asg-pill ask"><i>Forces</i>${esc(tip.ask)}</span>` : ''}${why.length > 1 ? `<span class="aq-why">Fits ${why.length} things you said</span>` : ''}</summary>`
+    return `<details class="aq-r"><summary><span class="aq-rt"><b>${esc(tip.t)}</b>${AsGuide.src(tip)}</span><span class="aq-rd">${esc(tip.d)}</span>${tip.ask ? `<span class="asg-pill ask"><i>Forces</i>${esc(tip.ask)}</span>` : ''}${why.length > 1 ? `<span class="aq-why">Fits ${why.length} things you said</span>` : ''}${AsMech.giveHtml(tip)}</summary>`
       + `<div class="aq-more">${tip.who ? `<span class="asg-pill"><i>Hits</i>${esc(tip.who)}</span>` : ''}${AsGuide.partyPill(tip)}${tip.ex ? `<div class="asg-ex">e.g. ${esc(tip.ex)}</div>` : ''}<div class="hint">From: ${esc(tip.sec)}</div></div></details>`;
   },
   outHtml() {
@@ -11373,6 +11417,14 @@ const AsAsk = {
   paint() { for (const o of document.querySelectorAll('.aq-out')) o.innerHTML = this.outHtml(); for (const i of document.querySelectorAll('[data-aq-in]')) if (i !== document.activeElement) i.value = this.q; },
   wire() {
     document.addEventListener('click', (ev) => {
+      const g = ev.target.closest('[data-aq-give]');
+      if (g) {
+        ev.preventDefault(); ev.stopPropagation();
+        const c = Tracker.st.list.find((x) => x.cid === g.dataset.cid), r = App.entries.get(g.dataset.aqGive); if (!c || !r) return;
+        AsMech.give(Abilities.key(c.eid, c.bname), c.eid, c.eid ? null : c.cr, r.id);
+        toast(`Gave ${Tracker.baseName(c)} ${r.name.replace(/\s*\((?:Trait|Action|Bonus Action|Reaction)[^)]*\)/, '')} for this fight`, 'ok');
+        Tracker.render(); if (typeof FightView !== 'undefined' && FightView.refresh) FightView.refresh(); this.paint(); return;
+      }
       const b = ev.target.closest('[data-aq]'); if (!b) return;
       ev.preventDefault(); ev.stopPropagation();
       const a = b.dataset.aq;
@@ -11390,6 +11442,102 @@ const AsAsk = {
       if (!ev.target.matches('[data-aq-in]')) return;
       this.q = ev.target.value; this.kind = ''; clearTimeout(this.t); this.t = setTimeout(() => this.paint(), 250);
     });
+  },
+};
+
+/* What a spell or monster power actually does to the players, read from its text, so the guide can
+   suggest additions that make a monster play like an asshole. Reads the library each time, so anything
+   you import is included. */
+const AS_FX = [
+  ['pull', '🧲', 'pulls a target in', /\bpull(?:s|ed)?\b[^.]{0,60}\b(?:toward|towards|closer|to (?:it|you|its|your))|\bpulled\b/i, ['move']],
+  ['push', '💨', 'pushes a target away', /\bpush(?:es|ed)?\b[^.]{0,60}\b(?:\d+\s*(?:feet|ft)|away)|\bknock(?:s|ed)? (?:back|away)\b/i, ['move']],
+  ['prone', '🤸', 'knocks prone', /\bprone\b/i, ['control', 'pile']],
+  ['grapple', '✊', 'grapples', /\bgrappled?\b/i, ['control', 'move']],
+  ['restrain', '🕸️', 'restrains', /\brestrained\b/i, ['control']],
+  ['lock', '⛓️', 'paralyses, stuns or incapacitates', /\b(?:paralyzed|paralysed|stunned|incapacitated|petrified)\b/i, ['control', 'pile']],
+  ['fear', '😱', 'frightens', /\bfrightened\b/i, ['control', 'distract']],
+  ['charm', '💞', 'charms', /\bcharmed\b/i, ['distract', 'control']],
+  ['blind', '🌑', 'blinds or blocks sight', /\bblinded\b|\bmagical darkness\b|\bheavily obscured\b/i, ['deny']],
+  ['silence', '🤫', 'stops spellcasting', /\bcan(?:'|no)t cast spells\b|\bcannot cast spells\b|\bsilence\b|\bverbal components?\b[^.]{0,40}\bcan(?:'|no)t\b/i, ['control', 'deny']],
+  ['wall', '🧱', 'walls off or makes difficult terrain', /\bwall\b|\bdifficult terrain\b|\bblocks? (?:line of sight|movement|the way)\b/i, ['deny']],
+  ['slow', '🐌', 'slows or stops movement', /\bspeed (?:is |becomes )?(?:halved|reduced|0|zero)\b|\bspeed is reduced\b|\breduces? (?:its|the target's|their) speed\b|\bcan(?:'|no)t move\b/i, ['control', 'deny']],
+  ['teleport', '✨', 'teleports', /\bteleport/i, ['move']],
+  ['noheal', '🩸', 'stops healing', /\bcan(?:'|no)t regain hit points\b|\bcannot regain hit points\b|\bregains? no hit points\b/i, ['control']],
+  ['dispel', '🧯', 'ends or counters spells', /\bdispel magic\b|\bcounterspell\b|\bend(?:s)? (?:any|one|a) spell\b|\binterrupt(?:s)? (?:a|the) (?:creature|spell)/i, ['control']],
+  ['taunt', '📣', 'taunts or gives orders', /\bdisadvantage on attack rolls against (?:creatures|targets|anyone) other than\b|\bmust (?:attack|target|move toward)\b|\bcompelled\b|\bgoaded\b|\bone-word command\b|\bobeys?\b/i, ['distract']],
+  ['summon', '👥', 'summons or calls help', /\bsummons?\b|\bconjures? (?:a|an|one|two|three|\d)\b|\bcalls? (?:forth|up)\b|\bappears? in an unoccupied space\b/i, ['deny', 'numbers']],
+  ['multi', '🎯', 'several hits or targets', /\bmultiattack\b|\bmakes? (?:two|three|four) attacks\b|\b(?:three|several) (?:darts|bolts|rays|beams)\b|\bcreatures? of (?:its|your) choice\b/i, ['pile']],
+  ['adv', '⬆️', 'gives advantage', /\battack rolls? against (?:it|the target|that creature) (?:have|has) advantage\b|\badvantage on (?:the next )?attack rolls?\b/i, ['pile']],
+  ['area', '💥', 'hits an area', /\b\d+-foot(?:-radius)?[\s-]+(?:sphere|cone|cube|line|emanation|cylinder|radius)\b/i, ['pile']],
+  ['slip', '🏃', 'moves without opportunity attacks', /\bwithout provoking opportunity attacks\b|\bdoesn'?t provoke opportunity attacks\b|\b(?:disengage|dash)\b[^.]{0,30}\bbonus action\b/i, ['move']],
+];
+const AsMech = {
+  cache: new Map(),
+  textOf(e) { return [e.text || '', ...(e.sections || []).flatMap((s) => [s.intro || '', ...(s.items || []).map((i) => `${i.name}. ${i.text || ''}`)])].join(' ').replace(/<[^>]+>/g, ' '); },
+  /** Effect keys an entry has (cached until it changes). */
+  fx(e) {
+    const hit = this.cache.get(e.id); if (hit && hit.u === e.updated) return hit.fx;
+    const t = this.textOf(e), fx = AS_FX.filter((x) => x[3].test(t)).map((x) => x[0]);
+    const ct = String(e.fields?.['Casting Time'] || e.fields?.Usage || '') + ' ' + e.name;
+    if (/bonus action/i.test(ct)) fx.push('bonus'); if (/\breaction\b/i.test(ct)) fx.push('reaction');
+    this.cache.set(e.id, { u: e.updated, fx }); return fx;
+  },
+  fxOf: (k) => AS_FX.find((x) => x[0] === k),
+  /** Spells and monster powers in the library, with what they do. */
+  pool() {
+    const lists = Abilities.spellLists(), inList = new Set();
+    for (const l of lists) for (const r of Abilities.listRows(l)) if (r.entry) inList.add(r.entry.id);
+    return [...App.entries.values()].filter((e) => e.type === 'spell' || Abilities.isPower(e)).map((e) => ({ e, fx: this.fx(e), listed: inList.has(e.id) }));
+  },
+  /** Ranked additions for a creature: by approach (kind), by tip, or by situations. */
+  suggest({ eid = null, cr = null, key = null, kind = '', tip = null, sits = [], n = 8 } = {}) {
+    const me = eid && App.entries.get(eid), c = me ? crValue(me.fields.CR) : cr;
+    const maxLv = c === null || c === undefined ? 5 : Math.max(1, Math.min(9, Math.ceil((c + 1) / 2)));
+    const has = new Set([...(me ? me.sections.flatMap((s) => s.items.map((i) => fold(i.name.replace(/\s*\(.*$/, '')))) : []), ...(key ? Abilities.list(key).map((x) => fold(x.name.replace(/\s*\(.*$/, ''))) : [])]);
+    for (const k of Abilities.known(eid)) has.add(fold(k.name));
+    const want = new Map(); // effect -> weight
+    const add = (k, w) => want.set(k, Math.max(want.get(k) || 0, w));
+    if (tip) { for (const [k, ts] of Object.entries(AS_MECH_TIPS)) if (ts.includes(tip.t)) add(k, 3); const kd = kindOf(tip); if (!want.size && ['control', 'deny', 'move', 'distract'].includes(kd)) for (const x of AS_FX) if (x[4].includes(kd)) add(x[0], 1); }
+    if (kind) for (const x of AS_FX) if (x[4].includes(kind)) add(x[0], x[4][0] === kind ? 2 : 1);
+    if (kind === 'numbers') { add('bonus', 2); add('reaction', 2); }
+    for (const s of sits) for (const [k, ts] of Object.entries(AS_MECH_TIPS)) if (ts.some((t) => (AS_WHEN[t] || []).includes(s))) add(k, 1.5);
+    if (!want.size) return [];
+    const out = [];
+    for (const { e, fx, listed } of this.pool()) {
+      if (has.has(fold(e.name.replace(/\s*\(.*$/, '')))) continue;
+      if (e.type === 'spell') { const lv = /cantrip|^0$/i.test(String(e.fields.Level || '').trim()) ? 0 : lvlNum(e); if (lv !== 0 && lv !== 99 && !(lv <= maxLv)) continue; }
+      let s = 0; const why = [];
+      for (const k of fx) if (want.has(k)) { s += want.get(k); const f = this.fxOf(k); if (f && why.length < 2) why.push(f[2]); }
+      if (!s) continue;
+      if (fx.includes('bonus') || fx.includes('reaction')) { s += 0.8; if (why.length < 3) why.push(fx.includes('bonus') ? 'bonus action' : 'reaction'); }
+      if (listed) s += 1.5; if (Abilities.isPower(e)) s += 0.5;
+      out.push({ e, s, why, listed });
+    }
+    return out.sort((a, b) => b.s - a.s || a.e.name.localeCompare(b.e.name)).slice(0, n);
+  },
+  /** Add a library entry to a creature for this fight. */
+  give(key, eid, cr, rid) {
+    const r = App.entries.get(rid); if (!r) return;
+    const p = Abilities.plan(r, eid, cr);
+    Roller.st.extras = Roller.st.extras || {};
+    (Roller.st.extras[key] = Roller.st.extras[key] || []).push({ id: uid(), name: p.name, sec: p.sec, text: Abilities.compose(p), ref: r.id });
+    Roller.save();
+  },
+  /** The creature whose turn it is in Combat (or the one in focus), if it's a monster. */
+  current() {
+    if (typeof Tracker === 'undefined' || !Tracker.st || !Tracker.st.list.length) return null;
+    const c = Tracker.st.list.find((x) => x.cid === Tracker.st.turn && x.kind === 'mon') || Tracker.st.list.find((x) => x.cid === Tracker.focus && x.kind === 'mon');
+    return c || null;
+  },
+  chipsHtml(list, attr, extra = '') {
+    return list.map(({ e, why, listed }) => `<button type="button" class="mx-chip${listed ? ' listed' : ''}" ${attr}="${esc(e.id)}"${extra} title="${esc(e.name)}: ${esc(why.join(', '))}${listed ? ' · on one of your spell lists' : ''}"><b>${esc(e.name)}</b><span>${esc(why.join(' · '))}</span></button>`).join('');
+  },
+  /** "Give the Goblin: …" for a tip, in Combat. */
+  giveHtml(tip) {
+    const c = this.current(); if (!c) return '';
+    const list = this.suggest({ eid: c.eid, cr: c.eid ? null : c.cr, key: Abilities.key(c.eid, c.bname), tip, n: 3 });
+    if (!list.length) return '';
+    return `<div class="mx-give"><span class="hint">Give ${esc(Tracker.baseName(c))}:</span>${this.chipsHtml(list, 'data-aq-give', ` data-cid="${esc(c.cid)}"`)}</div>`;
   },
 };
 

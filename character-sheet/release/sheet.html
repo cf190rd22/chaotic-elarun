@@ -3646,6 +3646,16 @@ body.ch-locked .mn-lock{display:inline-flex}
 .itm-pill.itm-off { opacity: .6; }
 /* A spell whose item isn't attuned or equipped: its cast button dimmed (still tappable, to say why) */
 .spr.item-off .lv, .spr.item-off [data-act="cast"], .a-cast.item-off { opacity: .4; filter: grayscale(1); }
+/* Charges that build up (count up from empty): their own colour, set in Look and feel → Build-up trackers. */
+.tk.up { border-left: 3px solid var(--box-up, #34d399); }
+.tk.up .tk-c { color: var(--box-up, #34d399); }
+.tk.up .pool button { border-color: var(--box-up, #34d399); color: var(--box-up, #34d399); }
+/* An item the sheet can't settle by itself: ⚠ by its name, the reasons in its details. */
+.it-flag { margin-left: 6px; color: var(--warn, #f59e0b); font-size: .9em; }
+.it-flags { border-left: 3px solid var(--warn, #f59e0b); background: color-mix(in srgb, var(--warn, #f59e0b) 10%, transparent); padding: 6px 10px; margin: 4px 0 8px; border-radius: 6px; font-size: 13px; }
+.it-flags ul { margin: 4px 0 0; padding-left: 18px; }
+.it-flags li { margin: 2px 0; }
+.rb.up { color: var(--box-up, #34d399); border-color: var(--box-up, #34d399); }
 
 </style>
 <script>
@@ -5195,12 +5205,16 @@ body.ch-locked .mn-lock{display:inline-flex}
     const f = entry.fields || {}, t = String(entry.text || "");
     const type = clean(f.Type);
     const baseM = /^(Weapon|Armor)\s*\(([^)]*)\)/i.exec(type);
-    let baseChoices = null, base = null;
+    let baseChoices = null, base = null, pair = null;
     if (baseM) {
       const inverted = /^(crossbow), (hand|heavy|light)$/i.exec(baseM[2]);
       const inner = inverted ? `${inverted[2]} ${inverted[1]}` : baseM[2];
+      const pairM = /^([a-z][a-z ]*?) and ([a-z][a-z ]*)$/i.exec(inner);
       if (/^any\b/i.test(inner) || /,|\bor\b/.test(inner)) baseChoices = { kind: baseM[1].toLowerCase(), rule: inner };
-      else base = inner;
+      else if (pairM) {
+        pair = [pairM[1], pairM[2]];
+        base = pairM[1];
+      } else base = inner;
     }
     const wielded = !base && !baseChoices && !/^armor/i.test(type) ? /\bwielded as an? (?:magic )?([A-Z][a-z]+(?: [A-Z][a-z]+)?)\b/.exec(t) : null;
     if (wielded) base = wielded[1];
@@ -5208,9 +5222,20 @@ body.ch-locked .mn-lock{display:inline-flex}
     const att = clean(f.Attunement);
     const buildUp = /\bgains? (?:1|one) charge\b|\bcan (?:have|hold) up to \d+ charges|up to a maximum of \d+ charges/i.test(t);
     const each = /\bhas (\d+) [a-z ]+? that each contains? (?:1|one) charge\b/i.exec(t);
+    const upTo = buildUp ? /\bcan (?:have|hold) up to (\d+) charges|up to a maximum of (\d+) charges/i.exec(t) : null;
+    const upStart = upTo ? /\bhas (\d+d\d+(?:\s*[+−-]\s*\d+)?) charges when (?:found|you find it)/i.exec(t) : null;
+    const upLose = upTo ? /\bloses? (?:all )?(?:of )?(?:its |their )?(?:stored )?charges (?:whenever|when) you finish an? (short or long|long|short) rest/i.exec(t) : null;
+    const built = upTo ? {
+      max: +(upTo[1] || upTo[2]),
+      buildUp: true,
+      reset: "",
+      regain: null,
+      ...upStart ? { roll: upStart[1].replace(/−/g, "-").replace(/\s+/g, " ") } : {},
+      ...upLose ? { emptyOn: /short/i.test(upLose[1]) ? "short" : "long" } : {}
+    } : null;
     const charges = buildUp ? null : each || /\b(?:has|have|gains|contains?|holds?|starts with)(?: a total of| a collective)? (\d+d\d+(?:\s*[+−-]\s*\d+)?|\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|fifty) charges?\b/i.exec(t) || /\b\d+ of its (\d+) charges\b/i.exec(t);
     const chargesRoll = charges && /d/.test(charges[1]) ? charges[1].replace(/−/g, "-").replace(/\s+/g, " ") : null;
-    const regain = /regains? (\d+d\d+(?:\s*\+\s*\d+)?|all|\d+|its|their)[^.]*?(?:expended )?charges?[^.]*?(?:daily )?(?:at (dawn|dusk|midday)|(when you finish a long rest|long rest))/i.exec(t) || /charges?,? (?:which|that) (?:it|they) regains? (all)?\s*(?:daily )?(?:at (dawn|dusk|midday)|(when you finish a long rest))/i.exec(t);
+    const regain = /(?:regains?|regrows?) (\d+d\d+(?:\s*\+\s*\d+)?|all|\d+|its|their|the)[^.]*?(?:expended |missing )?(?:charges?|berries)[^.]*?(?:daily )?(?:at (dawn|dusk|midday)|(when you finish a long rest|long rest))/i.exec(t) || /charges?,? (?:which|that) (?:it|they) regains? (all)?\s*(?:daily )?(?:at (dawn|dusk|midday)|(when you finish a long rest))/i.exec(t);
     const fixedBonus = /\+(\d) bonus to attack (?:rolls )?and damage rolls/i.exec(t);
     const acBonus = /(?:gain|have) a \+(\d) bonus to Armor Class(?![^.]*\bagainst\b)/i.exec(t);
     const acAgainst = /\+(\d) bonus to Armor Class against ([^.]+?)(?:\s+while\b[^.]*)?\./i.exec(t);
@@ -5230,6 +5255,7 @@ body.ch-locked .mn-lock{display:inline-flex}
       attunement: att ? /^required$/i.test(att) ? "Required" : att : null,
       base,
       baseChoices,
+      pair,
       isWeapon: /^weapon/i.test(type) && !ammo || !!wielded,
       isAmmo: ammo,
       isArmor: /^armor/i.test(type) && !/shield/i.test(type),
@@ -5246,10 +5272,32 @@ body.ch-locked .mn-lock{display:inline-flex}
       acConditional: acAgainst ? `+${acAgainst[1]} AC against ${acAgainst[2]}` : null,
       saveBonus: saveBonus && !varies ? +saveBonus[1] : 0,
       setScore: setScore ? { ab: ABILITY_FROM_NAME[setScore[1].toLowerCase()], value: +setScore[2] } : null,
-      charges: charges ? { max: chargesRoll ? diceMax(chargesRoll) : wordNum(charges[1]), ...chargesRoll ? { roll: chargesRoll } : {}, reset: regain ? regain[2] ? regain[2].toLowerCase() : "long" : "", regain: regain ? /^(its|their)$/i.test(regain[1] || "") || !regain[1] ? "all" : regain[1] : null } : null,
+      charges: built || (charges ? { max: chargesRoll ? diceMax(chargesRoll) : wordNum(charges[1]), ...chargesRoll ? { roll: chargesRoll } : {}, reset: regain ? regain[2] ? regain[2].toLowerCase() : "long" : "", regain: regain ? /^(its|their|the)$/i.test(regain[1] || "") || !regain[1] ? "all" : regain[1] : null } : null),
       consumable: /^(potion|scroll)/i.test(type) || /\bammunition\b/i.test(type),
+      once: onceProperties(t),
       text: t
     };
+  }
+  function onceProperties(t) {
+    const out = [], minor = /^(?:of|the|and|a|an|to|in|on|or)$/;
+    for (const para of String(t || "").split("\n")) {
+      const sents = para.split(/(?<=\.)\s+/);
+      const h = /^([^.]{2,40})\.$/.exec(sents[0] || ""), words2 = h ? h[1].trim().split(/\s+/) : [];
+      const head = h && words2.length <= 4 && words2.every((w, i) => /^[A-Z]/.test(w) || i && minor.test(w)) ? h[1].trim() : null;
+      sents.forEach((x, i) => {
+        const m = /\b(?:can[’']?t|cannot)\b[^.]*\bagain until the next (dawn|dusk)\b/i.exec(x);
+        if (!m) return;
+        if (/\bcast\b/i.test(x) || /\bcast (?:the |either )?[A-Z]/.test(sents.slice(Math.max(0, i - 2), i).join(" "))) return;
+        if (out.some((o) => o.para === para)) return;
+        out.push({ name: head, reset: m[1].toLowerCase(), para });
+      });
+    }
+    const seen = {};
+    return out.map(({ name, reset }) => {
+      const n2 = name || `Once a ${reset}`;
+      seen[n2] = (seen[n2] || 0) + 1;
+      return { name: seen[n2] > 1 ? `${n2} ${seen[n2]}` : n2, reset };
+    });
   }
   function armourExceptions(t) {
     const s = String(t || "").replace(/[’‘]/g, "'");
@@ -5294,10 +5342,11 @@ body.ch-locked .mn-lock{display:inline-flex}
     const magic = magicInfo(magicEntry);
     const baseName = it.base || magic?.base || null;
     const rec = mundane(tables, baseName || it.name) || (magic ? null : mundane(tables, it.name));
-    const bonusFromName = /(?:^|\s|,)\+(\d)\b/.exec(it.name || "");
+    const pairRecs = !it.base && magic?.pair ? magic.pair.map((n2) => mundane(tables, n2)) : null;
+    const bonusFromName = /\+1,\s*\+2,?\s*or\s*\+3/i.test(it.name || "") ? null : /(?:^|\s|,)\+(\d)\b/.exec(it.name || "");
     const kind = rec?.kind === "ammunition" || magic?.isAmmo ? "ammunition" : rec?.kind === "weapon" || magic?.isWeapon ? "weapon" : rec?.kind === "shield" || magic?.isShield ? "shield" : rec?.kind === "armor" || magic?.isArmor ? "armor" : magic ? "magic" : rec?.kind || "gear";
-    const fighting = ["weapon", "armor", "shield"].includes(kind);
-    const bonus = !fighting ? 0 : it.bonus != null && it.bonus !== "" ? +it.bonus : bonusFromName ? +bonusFromName[1] : magic ? kind === "weapon" ? magic.weaponBonus : magic.acBonus : 0;
+    const fighting = ["weapon", "armor", "shield", "ammunition"].includes(kind);
+    const bonus = !fighting ? 0 : it.bonus != null && it.bonus !== "" ? +it.bonus : bonusFromName ? +bonusFromName[1] : magic ? kind === "weapon" || kind === "ammunition" ? magic.weaponBonus : magic.acBonus : 0;
     const unitWeight = it.weight != null && it.weight !== "" ? +it.weight : rec?.weight ?? null;
     const needs = it.attune === true || it.attune === false ? it.attune : magic ? !!magic.attunement : /requires? attunement|without being attuned|attuned to (?:it|this)/i.test(it.desc || "");
     return {
@@ -5306,6 +5355,7 @@ body.ch-locked .mn-lock{display:inline-flex}
       rec,
       kind,
       bonus: bonus || 0,
+      ...pairRecs && pairRecs.every(Boolean) ? { pairRecs } : {},
       needsAttunement: needs,
       attuned: !!it.attuned,
       active: !needs || !!it.attuned,
@@ -5436,7 +5486,8 @@ body.ch-locked .mn-lock{display:inline-flex}
     const monk = featureTexts.some((t) => /^martial arts$/i.test(t.name));
     const out = [];
     const shieldOn = resolved.some((r) => r.kind === "shield" && r.item.equipped);
-    for (const r of resolved) {
+    const each = resolved.flatMap((r) => r.pairRecs ? r.pairRecs.map((rec, i) => ({ ...r, rec, pairIdx: i })) : [r]);
+    for (const r of each) {
       if (r.kind !== "weapon" || !r.item.equipped) continue;
       const w = r.rec?.category && (!r.rec.kind || r.rec.kind === "weapon") && r.rec || { name: r.item.name, category: "Simple", ranged: false, damage: "", damageType: "", properties: [], mastery: "", finesse: false, thrown: false, twoHanded: false };
       const monkWeapon = monk && !w.ranged && (w.category === "Simple" || w.category === "Martial" && w.light);
@@ -5462,8 +5513,8 @@ body.ch-locked .mn-lock{display:inline-flex}
       if (grip === "two" && shieldOn) extras.push("Held in two hands: you can\u2019t use your Shield with it");
       const mastery = w.mastery && (r.item.mastery === true || r.item.mastery !== false && masteries.some((m) => key(m) === key(w.name))) ? w.mastery : "";
       out.push({
-        key: r.item.id,
-        name: r.item.name,
+        key: r.pairIdx ? `${r.item.id}:${r.pairIdx}` : r.item.id,
+        name: r.pairRecs ? `${r.item.name} (${w.name})` : r.item.name,
         ability: ab3,
         ranged: !!w.ranged,
         proficient: prof,
@@ -5480,8 +5531,28 @@ body.ch-locked .mn-lock{display:inline-flex}
         mastery,
         notes: [...extras, ...prof ? [] : ["not proficient: no Proficiency Bonus"]],
         dice,
-        flat
+        flat,
+        itemId: r.item.id
       });
+      const ammoType = (/Ammunition \([^)]*;\s*([A-Za-z]+)\)/.exec(w.properties.join(" ")) || [])[1];
+      if (ammoType) {
+        const base = out[out.length - 1];
+        for (const a of resolved) {
+          if (a.kind !== "ammunition" || !(a.bonus > 0) || (+a.item.qty || 0) < 1) continue;
+          const ty = fold(a.item.base ? `${a.item.base} ${a.item.name}` : `${a.magic?.type || ""} ${a.rec?.name || ""} ${a.item.name}`);
+          if (!/any ammunition/.test(ty) && !ty.includes(fold(ammoType))) continue;
+          const f2 = flat + a.bonus;
+          out.push({
+            ...base,
+            key: `${base.key}@${a.item.id}`,
+            name: `${base.name} with ${a.item.nick || String(a.item.name).replace(/,?\s*\+1,\s*\+2,?\s*or\s*\+3\b/i, ` +${a.bonus}`)}`,
+            attack: base.attack + a.bonus,
+            flat: f2,
+            ammo: a.item.id,
+            damage: dice ? `${dice}${f2 ? (f2 > 0 ? "+" : "\u2212") + Math.abs(f2) : ""}${xDice ? "+" + xDice : ""}` : ""
+          });
+        }
+      }
     }
     const uab = monk && mods.DEX > mods.STR ? "DEX" : "STR";
     const udice = monk && martialArtsDie ? "1" + martialArtsDie.toLowerCase().replace(/^1?d/, "d") : "";
@@ -5768,7 +5839,10 @@ ${it.text || ""}`)])];
     for (const m of t.matchAll(/(?:following|these) spells?(?: from it)?\s*(?:\([^)]*\))?\s*:\s*([^.\n]+)/gi)) addList(m[1]);
     for (const m of t.matchAll(/^\s*Spells\s*(?:\([^)]*\))?\s*:\s*(.+)$/gim)) addList(m[1]);
     if (/\bcast|\bspells?\b/i.test(t)) {
-      for (const line of t.split("\n")) if (line.includes("	")) for (const cell of line.split("	")) add(cell);
+      const ls = t.split("\n");
+      ls.forEach((line, i) => {
+        if (line.includes("	") && i && ls[i - 1].includes("	")) for (const cell of line.split("	")) add(cell);
+      });
     }
     for (const m of t.matchAll(/version of ((?:[A-Z][\w'-]*\s*){1,5})/g)) {
       const w = m[1].trim().split(/\s+/);
@@ -6556,6 +6630,13 @@ ${it.text || ""}`)])];
     const d = derive(c, lib), next = clone2(c), p = play(next), changes = [];
     for (const t of d.trackers) {
       const used = +(p.trackerUsed || {})[t.key] || 0;
+      if (t.buildUp) {
+        if (t.emptyOn === "short" && used < t.max) {
+          p.trackerUsed = { ...p.trackerUsed || {}, [t.key]: t.max };
+          changes.push(`${t.label}: all lost`);
+        }
+        continue;
+      }
       if (!used) continue;
       if (t.reset === "short1") {
         p.trackerUsed[t.key] = used - 1;
@@ -6605,6 +6686,13 @@ ${it.text || ""}`)])];
     const rolls = [];
     for (const t of d.trackers) {
       const used = +(p.trackerUsed || {})[t.key] || 0;
+      if (t.buildUp) {
+        if (t.emptyOn && used < t.max) {
+          p.trackerUsed = { ...p.trackerUsed || {}, [t.key]: t.max };
+          changes.push(`${t.label}: all lost`);
+        }
+        continue;
+      }
       if (!resetsOn(t.reset, "long") || !used) continue;
       const rg = /dawn|dusk|midday/i.test(t.reset || "") ? regainOf(t, c, lib) : null;
       if (rg && /d\d/i.test(rg)) {
@@ -6859,6 +6947,25 @@ ${it.text || ""}`)])];
   var regainWhen = (r) => r === "long" ? "a long rest" : r || "dawn";
   function chargesTracker(it, magic) {
     if (!magic?.charges?.max) return null;
+    const ch = magic.charges;
+    if (ch.buildUp) return {
+      key: "item:" + it.id,
+      label: `${it.name}: charges`,
+      type: "pool",
+      max: ch.max,
+      maxFormula: null,
+      reset: "",
+      minLevel: null,
+      maxLevel: null,
+      levelFrom: null,
+      category: null,
+      auto: true,
+      item: it.id,
+      buildUp: true,
+      ...ch.emptyOn ? { emptyOn: ch.emptyOn } : {},
+      ...ch.roll ? { roll: ch.roll, rollStart: true } : {},
+      note: [`builds up to ${ch.max} charges: + when it gains one, \u2212 when you spend one`, ch.emptyOn ? `loses them all when you finish a ${ch.emptyOn === "short" ? "Short or Long" : "Long"} Rest` : "", ch.roll ? `starts with ${ch.roll} charges: roll and set them` : ""].filter(Boolean).join("; ")
+    };
     return {
       key: "item:" + it.id,
       label: `${it.name}: charges`,
@@ -6879,6 +6986,23 @@ ${it.text || ""}`)])];
       ].filter(Boolean).join("; ")
     };
   }
+  function onceTrackers(it, magic) {
+    return (magic?.once || []).map((o, i) => ({
+      key: `item:${it.id}:once${i}`,
+      label: `${it.name}: ${o.name}`,
+      type: "boxes",
+      max: 1,
+      maxFormula: null,
+      reset: o.reset,
+      minLevel: null,
+      maxLevel: null,
+      levelFrom: null,
+      category: null,
+      auto: true,
+      item: it.id,
+      note: `once, then not again until the next ${o.reset}`
+    }));
+  }
   function addItem(c, lib, fields) {
     const next = clone4(c);
     next.inventory = next.inventory || [];
@@ -6897,8 +7021,18 @@ ${it.text || ""}`)])];
     if (tr) {
       next.trackers = [...next.trackers || [], { ...tr, ...it.origin ? { origin: it.origin } : {}, ...it.levelIndex !== void 0 ? { levelIndex: it.levelIndex } : {} }];
       it.chargesKey = tr.key;
+      if (tr.buildUp) {
+        next.play = { ...next.play || {} };
+        next.play.trackerUsed = { ...next.play.trackerUsed || {}, [tr.key]: tr.max };
+        next.stamps = { ...next.stamps || {}, trackerUsed: (/* @__PURE__ */ new Date()).toISOString() };
+      }
       events.push({ type: "tracker", label: tr.label });
-      if (tr.roll) events.push({ type: "chargesRoll", key: tr.key, label: it.name, dice: tr.roll });
+      if (tr.roll) events.push({ type: "chargesRoll", key: tr.key, label: it.name, dice: tr.roll, ...tr.rollStart ? { start: true, max: tr.max } : {} });
+    }
+    const once = onceTrackers(it, r.magic).map((t) => ({ ...t, ...it.origin ? { origin: it.origin } : {} }));
+    if (once.length) {
+      next.trackers = [...next.trackers || [], ...once];
+      for (const t of once) events.push({ type: "tracker", label: t.label });
     }
     return { character: next, item: it, events };
   }
@@ -6910,6 +7044,11 @@ ${it.text || ""}`)])];
     if (it.chargesKey && String(it.chargesKey).startsWith("item:")) {
       next.trackers = (next.trackers || []).filter((t) => t.key !== it.chargesKey);
       if (next.play?.trackerUsed) delete next.play.trackerUsed[it.chargesKey];
+    }
+    const own = (next.trackers || []).filter((t) => t.auto && t.item === id && String(t.key).startsWith(`item:${id}:`));
+    if (own.length) {
+      next.trackers = next.trackers.filter((t) => !own.includes(t));
+      for (const t of own) if (next.play?.trackerUsed) delete next.play.trackerUsed[t.key];
     }
     return { character: dropItemSpells(next, c), events: [] };
   }
@@ -7519,11 +7658,27 @@ ${it.text || ""}`)])];
     for (const t of next.trackers) {
       if (!t.auto || !t.item || t.reset !== "dawn") continue;
       const it = (next.inventory || []).find((x) => x.id === t.item);
+      if (it && it.chargesKey !== t.key) continue;
       const want = it && chargesTracker(it, resolveItem(lib, tables, it).magic);
       if (!want || want.reset === "dawn") continue;
       t.reset = want.reset;
       t.note = want.note;
       if (want.roll) t.roll = want.roll;
+    }
+    for (const it of next.inventory || []) {
+      const r = resolveItem(lib, tables, it);
+      if (!r.magic) continue;
+      if (!it.chargesKey) {
+        const tr = chargesTracker(it, r.magic);
+        if (tr?.buildUp && !gone.has(tr.key) && !next.trackers.some((x) => x.key === tr.key)) {
+          addTrackers(next, [tr]);
+          added.push(tr);
+          it.chargesKey = tr.key;
+          next.play = next.play || {};
+          next.play.trackerUsed = { ...next.play.trackerUsed || {}, [tr.key]: tr.max };
+        }
+      }
+      push(onceTrackers(it, r.magic));
     }
     next.trackers = next.trackers.filter((t) => {
       if (!t.auto || !t.column) return true;
@@ -7955,18 +8110,18 @@ ${it.text || ""}`)])];
     const end = t.indexOf(".", fail.index + 12);
     const svAt = Math.max(0, fail.index - 450) + sv.index, dot = t.lastIndexOf(". ", fail.index);
     const from = svAt > dot && /taking|takes?/i.test(t.slice(svAt, fail.index)) ? svAt : fail.index;
-    let sentence = t.slice(from, end < 0 ? void 0 : end + 1);
-    if (!/\d+d\d+|condition\b/.test(sentence) && end > 0) {
+    let sentence2 = t.slice(from, end < 0 ? void 0 : end + 1);
+    if (!/\d+d\d+|condition\b/.test(sentence2) && end > 0) {
       const e2 = t.indexOf(".", end + 2);
-      sentence += t.slice(end + 1, e2 < 0 ? void 0 : e2 + 1);
+      sentence2 += t.slice(end + 1, e2 < 0 ? void 0 : e2 + 1);
     }
-    if (/\byou take\b|\byour Hit Points?\b|\bper\b|\bfor each\b/i.test(sentence)) return null;
+    if (/\byou take\b|\byour Hit Points?\b|\bper\b|\bfor each\b/i.test(sentence2)) return null;
     const v = ctx.vars || {}, pb = v.PROF || 0;
     const level = ctx.level || 1, clsLevel = ctx.classLevel ?? level;
     const dmg = [];
     const re = new RegExp(`(?:([A-Z][a-z]+) damage equal to )?(\\d+d\\d+)(?: plus your (${AB3}) modifier| plus your ([A-Z][a-z]+) level| \\+ (\\d+))?(?: ([A-Z][a-z]+))? damage|([A-Z][a-z]+) damage equal to (\\d+d\\d+)(?: plus your (${AB3}) modifier| plus your ([A-Z][a-z]+) level)?`, "g");
-    for (const m of sentence.matchAll(re)) {
-      const tail = sentence.slice(m.index + m[0].length, m.index + m[0].length + 30);
+    for (const m of sentence2.matchAll(re)) {
+      const tail = sentence2.slice(m.index + m[0].length, m.index + m[0].length + 30);
       if (/^\s*(?:per|for each)\b/i.test(tail) || /\bper\b/.test(m[0])) return null;
       const dice = m[2] || m[8], type = m[1] || m[6] || m[7] || null, ab3 = m[3] || m[9], lv = m[4] || m[10];
       let add = m[5] ? +m[5] : 0;
@@ -7975,9 +8130,9 @@ ${it.text || ""}`)])];
       dmg.push({ dice, type, add });
     }
     if (!dmg.length) {
-      const m = /(\d+d\d+)/.exec(sentence);
-      if (!m || /^\s*(?:per|for each)\b/i.test(sentence.slice(m.index + m[0].length, m.index + m[0].length + 20))) {
-        const cond = /(?:has|have) the ([A-Z][a-z]+(?: or [A-Z][a-z]+)?) condition|(?:is|be) (Blinded|Charmed|Deafened|Frightened|Grappled|Incapacitated|Paralyzed|Petrified|Poisoned|Prone|Restrained|Stunned|Unconscious)\b/.exec(sentence);
+      const m = /(\d+d\d+)/.exec(sentence2);
+      if (!m || /^\s*(?:per|for each)\b/i.test(sentence2.slice(m.index + m[0].length, m.index + m[0].length + 20))) {
+        const cond = /(?:has|have) the ([A-Z][a-z]+(?: or [A-Z][a-z]+)?) condition|(?:is|be) (Blinded|Charmed|Deafened|Frightened|Grappled|Incapacitated|Paralyzed|Petrified|Poisoned|Prone|Restrained|Stunned|Unconscious)\b/.exec(sentence2);
         if (!cond || m) return null;
         return { hit: { save: ABIL[sv[1].toLowerCase()], dc: saveDc(t, ctx) }, effects: [{ text: cond[1] || cond[2] }], range: rangeOf(t), from: "text" };
       }
@@ -7999,7 +8154,7 @@ ${it.text || ""}`)])];
     for (const x of dmg) {
       if (x.type && !TYPES.includes(x.type)) x.type = null;
       if (!x.type) {
-        const m = new RegExp(`${x.dice}\\s+(${TYPES.join("|")}) damage`, "i").exec(sentence);
+        const m = new RegExp(`${x.dice}\\s+(${TYPES.join("|")}) damage`, "i").exec(sentence2);
         if (m) x.type = TYPES.find((y) => y.toLowerCase() === m[1].toLowerCase());
       }
     }
@@ -8265,7 +8420,7 @@ ${it.text || ""}`)])];
       text: [a.properties.join(", "), a.mastery ? `Mastery: ${a.mastery}` : "", ...a.notes].filter(Boolean).join("\n"),
       attackKey: a.key,
       mastery: a.mastery || "",
-      rarity: rarityRank(c, lib, (c.inventory || []).find((it) => it.id === a.key))
+      rarity: rarityRank(c, lib, (c.inventory || []).find((it) => it.id === (a.ammo || a.itemId || a.key)))
     });
     const spellList = characterSpells(c, lib);
     for (const s of spellList) {
@@ -12288,6 +12443,31 @@ ${cleanName(f.name)}: ${p.text}`;
     return { flags: { ...r?.flags || {} }, modes: { ...r?.modes || {} }, tags };
   }
 
+  // lib/itemflags.js
+  var sentence = (t, re) => {
+    const m = String(t || "").split(/(?<=\.)\s+|\n/).find((x) => re.test(x));
+    return m ? m.trim() : "";
+  };
+  function itemFlags(c, lib, it, r) {
+    const out = [], m = r?.magic, t = m?.text || "";
+    if (!m || it.custom) return out;
+    const tr = it.chargesKey ? (c.trackers || []).find((x) => x.key === it.chargesKey) : null;
+    if (m.baseChoices && !it.base && !m.isAmmo) out.push({ text: `Which ${m.baseChoices.kind === "armor" ? "armour" : "weapon"} it is (${m.baseChoices.rule}) isn't set, so its numbers can't be worked out.`, fix: "Edit \u2192 Works as" });
+    if (/\+1,\s*\+2,?\s*or\s*\+3/i.test(it.name) && !(+it.bonus > 0)) out.push({ text: "Which bonus it has (+1, +2 or +3) isn't set.", fix: "Edit \u2192 Magic bonus" });
+    if (tr?.roll) out.push({ text: `Its starting charges (${tr.roll}) haven't been rolled yet.`, fix: "Roll them and set the tracker" });
+    if (m.charges && !m.charges.buildUp && !m.charges.regain && /\bregains?\b/i.test(t)) {
+      out.push({ text: `It gets charges back in a way the sheet can't time: \u201C${sentence(t, /\bregains?\b/i)}\u201D`, fix: "Set the tracker by hand when it does" });
+    }
+    if (m.charges?.buildUp && !m.charges.emptyOn) {
+      const lose = sentence(t, /^(?![^.]*\bexpend)(?:[^.]*\b(?:loses?|lost|vanish|disappear|fade)\w*\b[^.]*\bcharges?\b|[^.]*\bcharges?\b[^.]*\b(?:are lost|vanish|disappear|fade))/i);
+      if (lose) out.push({ text: `It loses its charges in a way the sheet can't time: \u201C${lose}\u201D`, fix: "Take them off the tracker when it happens" });
+    }
+    const named = [...String(t).replace(/’/g, "'").matchAll(/\bcast (?:the |either )?([A-Z][A-Za-z' ]+?) spell\b/g)].flatMap((x) => x[1].split(/\s+or\s+|,\s*/)).map((x) => x.trim()).filter(Boolean);
+    const missing = [...new Set(named)].filter((n2) => !lib.find("spell", n2) && !lib.find("spell", n2.replace(/'/g, "\u2019")));
+    if (missing.length) out.push({ text: `${missing.join(", ")} ${missing.length > 1 ? "aren't" : "isn't"} in the database, so ${missing.length > 1 ? "they" : "it"} can't be added to your spells.`, fix: "Ask your DM to add it to the database" });
+    return out;
+  }
+
   // lib/migrate-old.js
   var AB2 = (name) => ABILITY_FROM_NAME[String(name).toLowerCase()];
   var byId = (list, id) => id === null || id === void 0 ? null : (list || []).find((x) => String(x.id) === String(id)) || null;
@@ -14327,7 +14507,7 @@ ${cleanName(f.name)}: ${p.text}`;
   async function chargesRollDialog(e) {
     const v = await ask(
       `${e.label}: charges`,
-      `<p class="small muted">It starts with <b>${esc(e.dice)}</b> charges. Type what you rolled at the table, or tap <b>Roll for me</b>.</p>
+      `<p class="small muted">It starts with <b>${esc(e.dice)}</b> charges${e.start ? ` (it can hold up to ${e.max})` : ""}. Type what you rolled at the table, or tap <b>Roll for me</b>.</p>
     <div class="dawn-row"><input type="number" inputmode="numeric" class="num" min="0" placeholder="Your roll" id="crRoll" aria-label="Charges rolled for ${esc(e.label)}" style="width:92px"><button type="button" class="sm" id="crMe">${ico("fa:dice")} Roll for me</button></div>`,
       [{ label: "Later", value: false }, { label: "Set charges", value: true, kind: "primary" }],
       {
@@ -14344,7 +14524,13 @@ ${cleanName(f.name)}: ${p.text}`;
     if (!v || !(n2 >= 0) || $("#crRoll")?.value === "") return toast(`${e.label}: roll ${e.dice} for its charges, then set them on its tracker`, "warn", 5e3);
     const t = (CL().trackers || []).find((x) => x.key === e.key);
     if (!t) return;
-    await apply(editTracker(CL(), e.key, { max: n2, type: n2 > 12 ? "pool" : "boxes", roll: void 0, note: String(t.note || "").split("; ").filter((x) => !/^starts with/.test(x)).join("; ") }));
+    const note = String(t.note || "").split("; ").filter((x) => !/^starts with/.test(x)).join("; ");
+    if (e.start) {
+      const held = Math.min(n2, t.max), c = editTracker(CL(), e.key, { roll: void 0, rollStart: void 0, note }).character;
+      await apply(useTracker(c, LB(), e.key, -held));
+      return toast(`${e.label}: ${held} charge${held === 1 ? "" : "s"} to start`);
+    }
+    await apply(editTracker(CL(), e.key, { max: n2, type: n2 > 12 ? "pool" : "boxes", roll: void 0, note }));
     toast(`${e.label}: ${n2} charge${n2 === 1 ? "" : "s"}`);
   }
   var cap5 = (s) => String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1);
@@ -15424,7 +15610,7 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     st.textContent = css;
   }
-  var BOX_COLS = [["slot", "Spell slots", "each level\u2019s own colour"], ["trk", "Tracker boxes", "the accent colour"]];
+  var BOX_COLS = [["slot", "Spell slots", "each level\u2019s own colour"], ["trk", "Tracker boxes", "the accent colour"], ["up", "Build-up trackers (count up)", "green"]];
   function applyBoxColours() {
     const m = lsGet("boxColours", {});
     for (const [k] of BOX_COLS) {
@@ -15434,7 +15620,7 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   var boxColourRows = () => BOX_COLS.map(([k, l, d]) => {
     const v = lsGet("boxColours", {})[k];
-    return `<label class="dc-it"><input type="color" data-boxcol="${k}" value="${v || (k === "slot" ? "#5b8ef0" : "#5b8ef0")}" aria-label="${l} colour"><span>${l}${v ? "" : ` <small class="muted">(${d})</small>`}</span><button type="button" class="sm ghost" data-boxcolreset="${k}" ${v ? "" : "hidden"} title="Back to ${esc(d.toLowerCase())}">Reset</button></label>`;
+    return `<label class="dc-it"><input type="color" data-boxcol="${k}" value="${v || (k === "up" ? "#34d399" : "#5b8ef0")}" aria-label="${l} colour"><span>${l}${v ? "" : ` <small class="muted">(${d})</small>`}</span><button type="button" class="sm ghost" data-boxcolreset="${k}" ${v ? "" : "hidden"} title="Back to ${esc(d.toLowerCase())}">Reset</button></label>`;
   }).join("");
   var LH_KEYS = [["all", "Every level"], ["0", "Cantrips"], ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n2) => [String(n2), `Level ${n2}`])];
   function applyLevelHeadColours() {
@@ -15917,7 +16103,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (!d) return null;
       d.classList.add("side-sel");
       const sum2 = d.querySelector("summary");
-      const title = (sum2.querySelector(".nm .n, .nm b") || sum2.childNodes[0] || sum2).textContent.trim();
+      let title = (sum2.querySelector(".nm .n, .nm b") || sum2.childNodes[0] || sum2).textContent.trim();
       if (/^ft:/.test(s.id)) {
         const src = s.id.slice(3, s.id.lastIndexOf(":" + title)) || s.id.slice(3).split(":")[0];
         const text = d.querySelector(".txt")?.textContent || "";
@@ -15944,8 +16130,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const sub = sum2.querySelector(".src, .sub, .lv");
       const inv = /^it:/.test(s.id) ? (CL().inventory || []).find((x) => x.id === s.id.slice(3)) : null;
       if (inv) {
-        const ii = itemInfo(inv), btns = d.querySelector(".body .row");
-        return { label: "Item", title, html: ovHtml({
+        title = inv.name;
+        const ii = itemInfo(inv), btns = d.querySelector(".body .row"), flagBox = d.querySelector(".it-flags");
+        return { label: "Item", title, html: (flagBox ? flagBox.outerHTML : "") + ovHtml({
           label: "Item",
           name: title,
           meta: ii.meta,
@@ -17982,11 +18169,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const trackerRow = (t) => {
       const ub = usedBy(t);
       const acts = lsGet("tkActsHide", false) ? "" : tkActsHtml(t, ub);
-      const ctl = t.type === "pool" || t.max > 12 ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>` : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? " used" : " left"}"></button>`).join("")}</span><span class="tk-c num" title="${t.used} of ${t.max} used">${esc(usedShort(/:\s*charges$/i.test(t.label || "") ? "Charges" : "Uses", t.used, t.max))}</span>`;
-      const out = t.left === 0 && t.max > 0;
+      const ctl = t.buildUp ? `<span class="pool up"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Spend one" title="Spend one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} held"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Gains one" title="It gains one">+</button></span><span class="tk-c num" title="Builds up: + when it gains a charge, \u2212 when you spend one">${t.left}/${t.max} held</span>` : t.type === "pool" || t.max > 12 ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>` : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? " used" : " left"}"></button>`).join("")}</span><span class="tk-c num" title="${t.used} of ${t.max} used">${esc(usedShort(/:\s*charges$/i.test(t.label || "") ? "Charges" : "Uses", t.used, t.max))}</span>`;
+      const out = t.left === 0 && t.max > 0 && !t.buildUp;
       const ctlOpen = state.tkCtl === t.key;
       const catOpts = [["", "Other"], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n2]) => `<option value="${esc(id)}" ${String(t.category ?? "") === id ? "selected" : ""}>${esc(n2)}</option>`).join("");
-      return `<div class="tk${out ? " out" : ""}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">\u283F</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(tkFull(t))}">${esc(tkName(t))}${t.nick ? `<small class="tk-orig">${esc(trackerName(t.label))}</small>` : ""}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ""}${resetChip(t.reset)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">\u22EF</button></div>
+      return `<div class="tk${out ? " out" : ""}${t.buildUp ? " up" : ""}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">\u283F</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(tkFull(t))}">${esc(tkName(t))}${t.nick ? `<small class="tk-orig">${esc(trackerName(t.label))}</small>` : ""}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ""}${t.buildUp ? `<span class="rb up" title="${t.emptyOn ? `Builds up as it gains charges; all lost when you finish a ${t.emptyOn === "short" ? "Short or Long" : "Long"} Rest` : "Builds up as it gains charges; a rest doesn't touch them"}">${t.emptyOn ? t.emptyOn === "short" ? "\u2191 Lost on any rest" : "\u2191 Lost on Long Rest" : "\u2191 Builds up"}</span>` : resetChip(t.reset)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">\u22EF</button></div>
       <div class="tk-b">${ctl}${out ? '<span class="tk-out small">\u2713 All used</span>' : ""}</div>${acts}
       ${ctlOpen ? `<div class="tk-ctl"><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="-1">\u25B2 Up</button><button class="sm" data-act="tkMove" data-key="${esc(t.key)}" data-d="1">\u25BC Down</button><select class="sm" data-act="tkCat" data-key="${esc(t.key)}" aria-label="Category">${catOpts}</select><button class="sm" data-act="tEdit" data-key="${esc(t.key)}">\u270E Edit</button><button class="sm danger" data-act="tkDel" data-key="${esc(t.key)}">\u2715 Delete</button></div>` : ""}</div>`;
     };
@@ -20322,7 +20509,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         let r = updateItem(CL(), LB(), it.id, { equipped: !it.equipped });
         if (!it.equipped && resolveItem(LB(), equipmentTables(LB()), it).kind === "shield") {
           const two = D.attacks.filter((a) => a.gripChoice && a.grip === "two");
-          for (const a of two) r = updateItem(r.character, LB(), a.key, { grip: "one" });
+          for (const a of two) r = updateItem(r.character, LB(), a.itemId || a.key, { grip: "one" });
           if (two.length) toast(`${esc(two.map((a) => a.name).join(", "))}: now in one hand, with the Shield`);
         }
         return apply(r);
@@ -23515,7 +23702,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var gripBtn = (a) => {
     const f = a.flat ? a.flat > 0 ? `+${a.flat}` : `\u2212${Math.abs(a.flat)}` : "";
     const one = `${a.oneHand}${f}`, two = `${a.twoHand}${f}`;
-    return `<button class="grip-b both" data-act="wpGrip" data-id="${esc(a.key)}" title="Versatile: ${esc(one)} in one hand, ${esc(two)} in two. You hold it in ${a.grip === "two" ? "two hands" : "one hand"}: tap to switch.">${a.grip !== "two" ? "<b>" : ""}${esc(one)} (1H)${a.grip !== "two" ? "</b>" : ""} / ${a.grip === "two" ? "<b>" : ""}${esc(two)} (2H)${a.grip === "two" ? "</b>" : ""}</button>`;
+    return `<button class="grip-b both" data-act="wpGrip" data-id="${esc(a.itemId || a.key)}" title="Versatile: ${esc(one)} in one hand, ${esc(two)} in two. You hold it in ${a.grip === "two" ? "two hands" : "one hand"}: tap to switch.">${a.grip !== "two" ? "<b>" : ""}${esc(one)} (1H)${a.grip !== "two" ? "</b>" : ""} / ${a.grip === "two" ? "<b>" : ""}${esc(two)} (2H)${a.grip === "two" ? "</b>" : ""}</button>`;
   };
   function rollDamage(a, two, crit) {
     const dice = a.dice;
@@ -23569,15 +23756,23 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         it.custom ? "Your own item (not in the database)" : ""
       ].filter(Boolean);
       const potion = r.magic && potionHealing(lib, it);
+      const flags = (() => {
+        try {
+          return itemFlags(c, lib, it, r);
+        } catch {
+          return [];
+        }
+      })();
+      const flagBox = flags.length ? `<div class="it-flags" role="note"><b>\u26A0 Needs a person</b><ul>${flags.map((f) => `<li>${esc(f.text)} <span class="muted">\u2192 ${esc(f.fix)}</span></li>`).join("")}</ul></div>` : "";
       const rar = String(it.rarity || r.magic?.rarity || "").toLowerCase().replace(/[^a-z]/g, "").replace(/varies.*/, "");
       const type = it.base || r.rec?.name || r.magic?.type || it.type || { weapon: "Weapon", armor: "Armour", shield: "Shield", gear: "Gear", magic: "Magic item" }[r.kind] || "Gear";
       const effect = r.kind === "weapon" && r.rec ? `${r.rec.damage}${r.bonus ? plus(r.bonus) : ""} ${r.rec.damageType}` : r.kind === "armor" && r.rec ? `AC ${r.rec.base + (r.bonus || 0)}${r.rec.dexCap ? " + Dex" + (Number.isFinite(r.rec.dexCap) ? ` (max ${r.rec.dexCap})` : "") : ""}` : r.kind === "shield" ? `+${(r.rec?.base || 2) + (r.bonus || 0)} AC` : potion ? `Heals ${potion}` : "\u2014";
       const magicType = String(r.magic?.type || "").replace(/\s*\([^)]*,[^)]*\)/, "");
       const sub = [r.magic?.type && type !== r.magic.type && type !== magicType ? magicType : r.rec?.category ? `${r.rec.category}${r.kind === "weapon" ? r.rec.ranged ? " ranged" : " melee" : ""}` : "", charge ? `${charge.left}/${charge.max} charges` : ""].filter(Boolean).join(" \xB7 ");
       return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? "on" : ""}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? " sel" : ""}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? "\u2713" : ""}</button>` : true ? `<button class="it-sq${it.equipped ? " on" : ""}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? "Equipped: tap to unequip" : "Tap to equip"}"></button>` : '<span class="it-sq none"></span>'}
-      <span class="nm"><b class="rar-${rar || "none"}">${esc(it.name)}${it.nick ? ` <span class="small muted" title="Its friendly name, shown on its spells">(${esc(it.nick)})</span>` : ""}${r.needsAttunement ? `<span class="att-mk${it.attuned ? " on" : ""}" title="${it.attuned ? "Attuned" : "Needs attunement"}">\u25B2</span>` : ""}</b>${it.qty > 1 ? ` <span class="num qty">\xD7 ${it.qty}</span>` : ""}<span class="sub">${esc(sub)}${it.rarity || r.magic?.rarity ? ` <span class="rar">${esc(it.rarity || r.magic?.rarity)}</span>` : ""}</span></span>
+      <span class="nm"><b class="rar-${rar || "none"}">${esc(it.name)}${it.nick ? ` <span class="small muted" title="Its friendly name, shown on its spells">(${esc(it.nick)})</span>` : ""}${r.needsAttunement ? `<span class="att-mk${it.attuned ? " on" : ""}" title="${it.attuned ? "Attuned" : "Needs attunement"}">\u25B2</span>` : ""}${flags.length ? `<span class="it-flag" title="${esc(flags.map((f) => f.text).join(" \xB7 "))}" aria-label="Needs a person: ${flags.length}">\u26A0</span>` : ""}</b>${it.qty > 1 ? ` <span class="num qty">\xD7 ${it.qty}</span>` : ""}<span class="sub">${esc(sub)}${it.rarity || r.magic?.rarity ? ` <span class="rar">${esc(it.rarity || r.magic?.rarity)}</span>` : ""}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
-      <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join("")}${(it.effects || []).length ? `<p class="small it-fx"><b>Gives:</b> ${esc(it.effects.map((e) => e.stat === "speedMul" ? `Speed \xD7${e.value}` : `${modeStatLabel(e.stat)} ${/^[+-]/.test(String(e.value)) ? e.value : +e.value > 0 ? "+" + e.value : e.value}`).join(" \xB7 "))}${it.equipped && (!r.needsAttunement || it.attuned) ? "" : ` <span class="muted">(counts when ${it.equipped ? "" : "equipped"}${!it.equipped && r.needsAttunement && !it.attuned ? " and " : ""}${r.needsAttunement && !it.attuned ? "attuned" : ""})</span>`}</p>` : ""}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ""}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ""}
+      <div class="body">${flagBox}${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join("")}${(it.effects || []).length ? `<p class="small it-fx"><b>Gives:</b> ${esc(it.effects.map((e) => e.stat === "speedMul" ? `Speed \xD7${e.value}` : `${modeStatLabel(e.stat)} ${/^[+-]/.test(String(e.value)) ? e.value : +e.value > 0 ? "+" + e.value : e.value}`).join(" \xB7 "))}${it.equipped && (!r.needsAttunement || it.attuned) ? "" : ` <span class="muted">(counts when ${it.equipped ? "" : "equipped"}${!it.equipped && r.needsAttunement && !it.attuned ? " and " : ""}${r.needsAttunement && !it.attuned ? "attuned" : ""})</span>`}</p>` : ""}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ""}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ""}
       <div class="row wrap">
         ${wear(r) ? `<button data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}">${it.equipped ? "Unequip" : "Equip"}</button>` : ""}
         ${r.needsAttunement ? `<button data-act="itAttune" data-id="${esc(it.id)}" aria-pressed="${!!it.attuned}">${it.attuned ? "End attunement" : "Attune"}</button>` : ""}
@@ -27519,7 +27714,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 188;
+  var BUILD = 189;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

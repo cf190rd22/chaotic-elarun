@@ -5803,6 +5803,7 @@ async function openMenu(startAt = null) {
     ] },
     { k: 'files', icon: 'fa:cloud-arrow-up', name: 'Save, sync and files', items: [
       it('sync', 'fa:arrows-rotate', 'Sync with GitHub', syncStateText() || 'Off'),
+      it('history', 'fa:clock-rotate-left', 'History', 'Earlier versions, here or on GitHub', { dis: !C }),
       it('export', 'fa:floppy-disk', 'Save a backup of this character', '', { dis: !C }),
       it('import', 'fa:file-import', 'Open a character file', 'From your DM, a backup or the old sheet'),
       it('ddbPdf', 'fa:file-pdf', 'Import from D&D Beyond', 'Its character sheet PDF'),
@@ -5909,7 +5910,7 @@ async function openMenu(startAt = null) {
   const draw = (body) => {
     const code = C ? `<div class="mn-who">${C.portrait ? `<img src="${esc(C.portrait)}" alt="">` : `<span class="mn-av">${ico('fa:user')}</span>`}<span><b>${esc(C.name)}</b><small>Character code <b class="num">${codeOf(C.id)}</b> · for your DM</small></span></div>` : '';
     if (q) {
-      const f = fold(q), hits = S.flatMap((sec) => sec.items.filter((x) => fold(`${x.label} ${x.sub} ${sec.name}`).includes(f)));
+      const f = fold(q), hits = S.flatMap((sec) => sec.items.filter((x) => fold(`${x.label} ${x.sub} ${sec.name}`).includes(f))).filter((x, i, a) => a.findIndex((y) => y.m === x.m) === i);
       body.querySelector('.mn-view').innerHTML = hits.length ? `<div class="mn-list">${hits.map(row).join('')}</div>` : '<p class="small muted">Nothing in the menu matches.</p>';
       return;
     }

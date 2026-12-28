@@ -1,6 +1,6 @@
 /* Spells for the sheet: the character's own list resolved against the database, class spell
    lists read from the database's "Classes" field, and how many can be prepared. */
-import { resolve } from './engine.js';
+import { resolve, derive } from './engine.js';
 import { spellLevel, isConcentration, isRitual } from './play.js';
 import { fold } from './text.js';
 import { itemOff } from './equipment.js';
@@ -194,6 +194,24 @@ export function withItemRule(c, lib, s, base = null) {
 }
 
 /** The character's spells with their database entry (or their own copy), sorted by level then name. */
+/** The tracker a spell's free casts come out of, when its trait counts them in one ("Forest Gnome … cast it without a spell
+ *  slot a number of times equal to your Proficiency Bonus": the Forest Gnome tracker). Set when the lineage is picked;
+ *  found from the species text for characters made before that. null: the spell counts its own free uses. */
+export function freeTrackerKey(c, lib, s) {
+  if (!s?.free) return null;
+  if (s.free.tracker) return (c.trackers || []).some((t) => t.key === s.free.tracker) ? s.free.tracker : null;
+  if (s.origin !== 'species') return null;
+  const e = lib.find('species', c.species);
+  if (!e) return null;
+  const paras = [e.text || '', ...(e.sections || []).map((x) => x.text || '')].join('\n').split(/\n+/);
+  for (const t of (c.trackers || []).filter((x) => x.origin === 'species' && (x.link || x.label))) {
+    const head = fold(t.link || t.label);
+    const para = paras.find((l) => fold(l).replace(/^[^a-z0-9]+/, '').startsWith(head));
+    if (para && fold(para).includes(fold(s.name)) && /without a spell slot/i.test(para) && /number of times/i.test(para)) return t.key;
+  }
+  return null;
+}
+
 export function characterSpells(c, lib) {
   const lvl = (c.levels || []).length;
   return (c.spells || []).map((s, index) => {
@@ -206,6 +224,13 @@ export function characterSpells(c, lib) {
       ...s, index, entry, missing: !entry,
       level: spellLevel(entry || s), concentration: isConcentration(entry || s), ritual: isRitual(entry),
     };
+  }).map((s, _, all) => {
+    // Free casts counted on a trait's tracker: the spell shows (and spends) the tracker's uses.
+    const key = freeTrackerKey(c, lib, s);
+    if (!key) return s;
+    const tr = (all.d ||= derive(c, lib)).trackers.find((t) => t.key === key);
+    if (!tr || !tr.active) return s;
+    return { ...s, free: { ...s.free, tracker: key, n: Math.max(1, tr.max), usedN: tr.used, used: tr.left <= 0 } };
   }).filter((s) => !(s.minLevel && lvl < s.minLevel))   // species spells that arrive at character level 3 or 5
     .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
 }

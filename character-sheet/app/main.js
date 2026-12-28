@@ -3468,9 +3468,10 @@ function actionRowNew(r, hide = new Set()) {
   let cast = '';
   if (r.kind === 'spell' && r.spellIndex != null) {
     const out = (r.uses?.used && !(s && castsWithSlots(state.char, D, s))) || !!spCharge(s)?.low;
-    const lab = r.tag === 'Cantrip' ? 'At Will' : r.uses ? (r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'No slot' ? 'At Will' : r.uses.label === 'Ritual' ? 'Ritual' : '1×') : esc(r.tag);
+    const freeGone = !!(s?.free && s.level > 0 && !P.usesLeft(s.free) && castsWithSlots(state.char, D, s));
+    const lab = r.tag === 'Cantrip' ? 'At Will' : freeGone ? esc(r.tag) : r.uses ? (r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'No slot' ? 'At Will' : r.uses.label === 'Ritual' ? 'Ritual' : '1×') : esc(r.tag);
     const ct = s?.entry?.fields?.['Casting Time'] || '';
-    cast = `<span class="nr-cast"><button class="lv a-cast${r.uses ? ' one' : ''}${r.tag === 'Cantrip' ? ' cantrip' : ''}${s?.itemOff ? ' item-off' : ''}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? ' disabled' : ''}>${lab}</button>${ct ? `<span class="nr-time" title="${esc(ct)}">${esc(timeBox(ct))}</span>` : ''}</span>`;
+    cast = `<span class="nr-cast"><button class="lv a-cast${r.uses && !freeGone ? ' one' : ''}${r.tag === 'Cantrip' ? ' cantrip' : ''}${s?.itemOff ? ' item-off' : ''}" data-act="cast" data-i="${r.spellIndex}" title="Cast ${esc(r.name)}"${out ? ' disabled' : ''}>${lab}</button>${ct ? `<span class="nr-time" title="${esc(ct)}">${esc(timeBox(ct))}</span>` : ''}</span>`;
   }
   // Marks beside the name: starred, in Quick ref, Concentration, Ritual, its mastery, a free cast, uses left.
   const tr = r.tracker;
@@ -3962,7 +3963,9 @@ function spellsHtml() {
     // The same label as on Actions: a free or single use always shows as that, even when slots could cast it too.
     const atWill = s.grant === 'atWill' && s.level > 0, ritOnly = s.grant === 'ritual';
     const use = s.free || (!s.free && !atWill && !ritOnly && s.single) || null;
-    const badge = s.level === 0 ? ORD[0] : s.free ? 'Free' : atWill ? 'At Will' : ritOnly ? 'Ritual' : s.single ? '1×' : ORD[s.fixedLevel || s.level];
+    // Free casts all spent, but spell slots can still cast it (Forest Gnome, Magic Initiate): the button is the slot level again.
+    const freeGone = !!(s.free && s.level > 0 && !P.usesLeft(s.free) && slots);
+    const badge = s.level === 0 ? ORD[0] : s.free && !freeGone ? 'Free' : freeGone ? ORD[s.fixedLevel || s.level] : atWill ? 'At Will' : ritOnly ? 'Ritual' : s.single ? '1×' : ORD[s.fixedLevel || s.level];
     const out = !!(use && use.used && !slots) || !!spCharge(s)?.low;
     const hit = A.spellHit(e, cast, formulaVars());
     const hitHtml = !hit ? '<span class="muted nil">—</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || '')}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box sv${dcCls(hit.dc)}" title="${esc(hit.save)} save${hit.dc != null ? `, DC ${hit.dc}` : ''}"><small>${esc(hit.save)}</small>${hit.dc != null ? ` <span class="num hdc-dc">${hit.dc}</span>` : ''}</span>` : '<span class="muted nil">—</span>';
@@ -3983,7 +3986,7 @@ function spellsHtml() {
     const fieldList = ['Casting Time', 'Range', 'Components', 'Duration', 'School'].filter((k) => f[k]).map((k) => `<dt>${k}</dt><dd>${esc(f[k])}</dd>`).join('');
     const fromItem = !slots && s.level > 0;
     return `<details data-side="sp:${s.index}" class="spr ${s.prepared || s.always || use || s.level === 0 ? '' : 'unprep'}${out ? ' out' : ''}${s.itemOff ? ' item-off' : ''}" data-name="${esc(fold(s.name))}"><summary>
-      <span class="nr-cast"><button class="lv${use || atWill || ritOnly ? ' one' : ''}${s.level === 0 ? ' cantrip' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button><span class="eco">${f['Casting Time'] ? `<span class="box sm nr-time" title="${esc(f['Casting Time'])}">${esc(timeBox(f['Casting Time']))}</span>` : ''}</span></span>
+      <span class="nr-cast"><button class="lv${(use && !freeGone) || atWill || ritOnly ? ' one' : ''}${s.level === 0 ? ' cantrip' : ''}" data-act="cast" data-i="${s.index}" title="Cast ${esc(s.name)}" ${out ? 'disabled' : ''}>${badge}</button><span class="eco">${f['Casting Time'] ? `<span class="box sm nr-time" title="${esc(f['Casting Time'])}">${esc(timeBox(f['Casting Time']))}</span>` : ''}</span></span>
       <span class="nm"><span class="nr-t"><span class="n">${glueName(s.name, lead)}</span>${tags}${featSpellList(s) ? `<button class="sp-sw" data-act="spSwap" data-i="${s.index}" title="Swap for another ${esc(featSpellList(s))} spell${/magic initiate/i.test(s.from || '') ? ' (2024 rules: when you gain a level)' : ''}" aria-label="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} spell">⇄</button>` : ''}</span><span class="src nr-m">${[esc(f.School || ''), fromItem ? spellSrcHtml(s, { tagged: true }) || `<b class="itm-pill">${esc(s.from || 'Item')}</b>` : spellSrcHtml(s, { tagged: true })].filter(Boolean).join('<i class="nr-dot">·</i>')}</span></span>
       <span class="rng">${range ? rangeNice(f.Range) : '—'}${areaNice(area)}</span>
       <span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, s.index, s)}</span></summary>

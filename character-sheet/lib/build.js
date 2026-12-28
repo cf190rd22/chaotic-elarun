@@ -263,12 +263,15 @@ export function chooseSpecies(c, lib, name) {
 /** A species option was picked (lineage, legacy, ancestry): add its spells and uses. Called after chooseOptions. */
 export function applySpeciesOption(c, lib, option) {
   const next = clone(c);
-  for (const s of lineageSpells(option, lib)) {
-    if ((next.spells || []).some((x) => fold(x.name) === fold(s.name))) continue;
-    next.spells.push({ name: s.name, from: next.species, prepared: true, always: true, origin: 'species', ...(s.minLevel ? { minLevel: s.minLevel } : {}), ...(s.free ? { free: { used: false, reset: 'long' } } : {}) });
-  }
   const tr = usesTracker(next, option.name, option.text, { origin: 'species' });
   if (tr) next.trackers.push(tr);
+  const spells = lineageSpells(option, lib);
+  // "Cast it without a spell slot a number of times equal to your Proficiency Bonus" (Forest Gnome): the one free spell's casts are the tracker's uses.
+  const shared = tr && spells.filter((s) => s.free).length === 1 && /number of times/i.test(option.text || '') ? tr.key : null;
+  for (const s of spells) {
+    if ((next.spells || []).some((x) => fold(x.name) === fold(s.name))) continue;
+    next.spells.push({ name: s.name, from: next.species, prepared: true, always: true, origin: 'species', ...(s.minLevel ? { minLevel: s.minLevel } : {}), ...(s.free ? { free: { used: false, reset: 'long', ...(shared ? { tracker: shared } : {}) } } : {}) });
+  }
   return next;
 }
 

@@ -15,7 +15,7 @@ import { releaseHold } from './hold.js';
 import { fold } from './text.js';
 import { derive, resolve } from './engine.js';
 import { restCompanions } from './companions.js';
-import { castsWithSlots, withItemRule } from './spells.js';
+import { castsWithSlots, withItemRule, freeTrackerKey } from './spells.js';
 import { featuresUpTo } from './library.js';
 import { magicInfo } from './equipment.js';
 
@@ -209,8 +209,16 @@ export function castSpell(c, lib, index, how = {}) {
       stamp(next, 'trackerUsed');
     } else if (how.free) {
       const s = next.spells[index];
-      if (!s.free || !usesLeft(s.free)) return { character: c, events: [{ type: 'blocked', reason: 'no free casting left' }] };
-      spendUse(s.free);
+      const fk = freeTrackerKey(c, lib, s), ftr = fk && d.trackers.find((t) => t.key === fk && t.active);
+      if (ftr) {
+        // Its free casts come out of the trait's tracker (Forest Gnome: Proficiency Bonus times per Long Rest).
+        if (ftr.left <= 0) return { character: c, events: [{ type: 'blocked', reason: 'no free casting left' }] };
+        p.trackerUsed = { ...(p.trackerUsed || {}), [fk]: (+(p.trackerUsed || {})[fk] || 0) + 1 };
+        stamp(next, 'trackerUsed');
+      } else {
+        if (!s.free || !usesLeft(s.free)) return { character: c, events: [{ type: 'blocked', reason: 'no free casting left' }] };
+        spendUse(s.free);
+      }
     } else if (how.single) {
       const s = next.spells[index];
       if (!s.single && sp.single?.auto) s.single = { reset: sp.single.reset, used: false };   // its item's once per dawn, stored from its first cast

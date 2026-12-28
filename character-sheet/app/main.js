@@ -8118,8 +8118,8 @@ async function syncSettingsDialog() {
   if (v === 'check' || v === 'save') {
     if (!form.token) { await ask('Sync with GitHub', '<p>Add a token first (your DM gives you one, or make a fine-grained token on GitHub with Contents: read and write for this repository only).</p>'); return syncSettingsDialog(); }
     let info;
-    try { info = await ghFor(form).check(); } catch (err) { await ask('Couldn’t reach the repository', `<p>${esc(err.message)}</p><p class="small muted">Your settings were not changed.</p>`); return; }
-    if (!info.canWrite) { await ask('Read only', '<p>This token can read the repository but not write to it, so your changes can’t be sent. It needs <b>Contents: read and write</b>.</p>'); return; }
+    try { info = await ghFor(form).check(form.folder); } catch (err) { await ask('Couldn’t reach the repository', `<p>${esc(err.message)}</p><p class="small muted">Your settings were not changed.</p>`); return; }
+    if (!info.canWrite) { await ask('Read only', `<p>This token can read the repository but not save to it, so your changes can’t be sent.</p><p>On GitHub, edit the token: <b>Repository access</b> → Only select repositories → add <b>${esc(form.repo)}</b> (resource owner <b>${esc(form.owner)}</b>), and <b>Contents: Read and write</b>.</p>`); return; }
     if (!info.private && !(await ask('This repository is public', `<p><b>${esc(form.owner)}/${esc(form.repo)}</b> is public: anyone can read the character files in it (no tokens or passwords are ever written there).</p><p class="small muted">A private repository just for sheet data is safer. Carry on anyway?</p>`,
       [{ label: 'Back', value: false }, { label: 'Use it', value: true, kind: 'primary' }]))) return syncSettingsDialog();
     if (v === 'check') { toast(`Connected to ${form.owner}/${form.repo} (${info.private ? 'private' : 'public'}): it works`); return syncSettingsDialog(); }

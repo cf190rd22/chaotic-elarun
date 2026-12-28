@@ -35,6 +35,9 @@ export function github(cfg, fetchImpl = globalThis.fetch) {
     return r.json();
   };
   const path = (p) => p.split('/').map(encodeURIComponent).join('/');
+  const noWrite = () => cfg.branch
+    ? `GitHub wouldn’t save to the branch “${cfg.branch}” of ${cfg.owner}/${cfg.repo}. Check that branch exists (or leave Branch blank), and that the token has been given this repository.`
+    : `GitHub wouldn’t save to ${cfg.owner}/${cfg.repo}: the token hasn’t been given this repository. On GitHub, edit the token: Repository access → Only select repositories → add ${cfg.repo}, with Contents: Read and write.`;
   const ref = cfg.branch ? `?ref=${encodeURIComponent(cfg.branch)}` : '';
   return {
     /** { sha, text } or null if the file isn't there. Big files (over 1 MB) are read as a blob. */
@@ -44,6 +47,7 @@ export function github(cfg, fetchImpl = globalThis.fetch) {
       if (Array.isArray(j)) throw new SyncError(`${p} is a folder`, 400);
       if (j.content && j.encoding === 'base64') return { sha: j.sha, text: b64ToUtf8(j.content) };
       const blob = await call(`${base}/git/blobs/${j.sha}`);
+      if (!blob) throw new SyncError(`${p} couldn’t be read (the token may not have been given this repository)`, 404);
       return { sha: j.sha, text: b64ToUtf8(blob.content) };
     },
     /** A file as it was, by its version id (the sha a sync remembered): the text, or null. */
@@ -61,6 +65,9 @@ export function github(cfg, fetchImpl = globalThis.fetch) {
       if (cfg.token && text.includes(cfg.token)) throw new SyncError('Refused: the GitHub token appeared in the data being saved', 400);
       const body = { message, content: utf8ToB64(text), ...(sha ? { sha } : {}), ...(cfg.branch ? { branch: cfg.branch } : {}) };
       const j = await call(`${base}/contents/${path(p)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      // GitHub answers "not found" when a fine-grained token wasn't given this repository (a public one still reads),
+      // or the branch isn't there.
+      if (!j) throw new SyncError(noWrite(), 404);
       return j.content.sha;
     },
     /** Files in a folder: [{ name, path, sha }]. */
@@ -71,10 +78,19 @@ export function github(cfg, fetchImpl = globalThis.fetch) {
       return (j || []).map((x) => ({ sha: x.sha, date: x.commit?.committer?.date || x.commit?.author?.date, message: x.commit?.message || '' }));
     },
     /** Can this token read the repository, and write to it? */
-    async check() {
+    /** Can this token reach the repository and save to it? With a folder, a tiny file is saved there to prove it:
+        GitHub's own answer about permissions is the account's, not a fine-grained token's. */
+    async check(folder = '') {
       const j = await call(base);
       if (!j) throw new SyncError('Repository not found (or the token can’t see it)', 404);
-      return { private: !!j.private, canWrite: !!(j.permissions && (j.permissions.push || j.permissions.admin)), defaultBranch: j.default_branch };
+      if (cfg.branch && !(await call(`${base}/branches/${encodeURIComponent(cfg.branch)}`))) throw new SyncError(`There is no branch “${cfg.branch}” in ${cfg.owner}/${cfg.repo}. Leave Branch blank to use ${j.default_branch}.`, 404);
+      let canWrite = !!(j.permissions && (j.permissions.push || j.permissions.admin));
+      if (canWrite && folder) {
+        const p = `${folder}/sync-check.txt`;
+        try { await this.write(p, 'The sheet saves this file when its sync settings are checked.\n', await this.sha(p), 'Sync check'); }
+        catch (e) { if (e.status === 403 || e.status === 404) canWrite = false; else throw e; }
+      }
+      return { private: !!j.private, canWrite, defaultBranch: j.default_branch };
     },
   };
 }

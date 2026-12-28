@@ -5827,6 +5827,7 @@ async function openMenu(startAt = null) {
       it('book', 'fa:address-book', 'Player address book', 'Your names for players\u2019 codes'),
       it('send', 'fa:paper-plane', 'Send to a player…', tok ? 'Items, gold, a note, library entries' : 'Needs GitHub sync: tap to set it up'),
       it('libPublish', 'fa:cloud-arrow-up', 'Publish library to GitHub', tok ? 'Encrypted, for every player' : 'Needs GitHub sync: tap to set it up', { dis: !state.lib }),
+      it('partyPw', 'fa:key', 'Party password', state.sync?.libKey ? 'Locks sends and the library: tap to see it' : 'Not set yet: asked the first time you send'),
       it('booksPw', 'fa:lock', 'Books password', state.booksPwSet ? 'Set: locks which books players can use' : 'Not set'),
       it('dm', 'fa:user-shield', 'DM mode: on', 'Tap to switch off'),
     ] }] : []),
@@ -6029,6 +6030,7 @@ async function openMenu(startAt = null) {
   if (v === 'undo') return undoListDialog();
   if (v === 'sources') return sourcesDialog();
   if (v === 'booksPw') return booksPasswordDialog();
+  if (v === 'partyPw') return partyPasswordDialog();
   if (['send', 'libPublish'].includes(v) && !state.sync?.token) return needSyncDialog(v === 'send' ? 'send things to players' : 'publish the library');
   if (v === 'send') return sendToPlayerDialog();
   if (v === 'book') return addressBookDialog();
@@ -8028,10 +8030,21 @@ async function pullLibraries(gh, folder, pw = state.sync?.libKey) {
           if (inbox) { pw = p; state.sync = { ...state.sync, libKey: p }; await Store.setMeta('sync', state.sync); }
         }
       }
-      if (!inbox) { if (!nagged && !state.libNagged) { nagged = state.libNagged = true; toast('Your DM sent you something, locked with the party password. Menu → Update library from GitHub to type it.', '', 8000); } continue; }
+      if (!inbox) { if (!nagged && !state.libNagged) { nagged = state.libNagged = true; toast('Your DM’s send is locked with a different password from the one typed. Your DM can see theirs in Menu → DM tools → Party password.', 'warn', 10000); } continue; }
+    }
+    try {
+    const c = state.chars.find((x) => x.id === c0.id) || c0;
+    // The sends' items and gold first: they need no library, and nothing after can hold them up.
+    const r = N.takeMessages(c, state.lib || createLibrary({ entries: [] }), inbox);
+    if (r.applied.length) {
+      const next = r.character;
+      next.savedAt = await Store.saveCharacter(next);
+      const i = state.chars.findIndex((x) => x.id === next.id); state.chars[i] = next;
+      if (state.char && state.char.id === next.id) { state.char = next; state.savedAt = next.savedAt; }
+      syncRun.again = true;   // send the character back with the gifts (and which sends it took)
+      state.giftQueue = [...(state.giftQueue || []), ...r.applied.map((m) => ({ ...m, who: next.name }))];
     }
     // Library entries for this player, and those the sends bring.
-    const c = state.chars.find((x) => x.id === c0.id) || c0;
     const done = new Set(c.inboxDone || []);
     const incoming = [...(inbox.library?.entries || []), ...(inbox.messages || []).filter((m) => !done.has(m.id)).flatMap((m) => m.entries || [])];
     if (incoming.length) {
@@ -8043,18 +8056,13 @@ async function pullLibraries(gh, folder, pw = state.sync?.libKey) {
       state.lib = createLibrary({ entries }); state.libInfo = info; await relinkAll();
       added += n;
       if (n) toast(`Library updated by your DM: ${n} new entries`, '', 5000);
-    }
-    // The sends' items and gold, once the library has their entries.
-    const r = state.lib ? N.takeMessages(c, state.lib, inbox) : { applied: [] };
-    if (r.applied.length) {
-      const next = r.character;
-      next.savedAt = await Store.saveCharacter(next);
-      const i = state.chars.findIndex((x) => x.id === next.id); state.chars[i] = next;
-      if (state.char && state.char.id === next.id) { state.char = next; state.savedAt = next.savedAt; }
-      syncRun.again = true;   // send the character back with the gifts (and which sends it took)
-      state.giftQueue = [...(state.giftQueue || []), ...r.applied.map((m) => ({ ...m, who: next.name }))];
+      if (r.applied.length) await relinkAll();
     }
     seen[key] = f.sha;
+    } catch (err) {
+      // Said out loud: a send that fails quietly looks like nothing was sent.
+      toast(`Something your DM sent couldn’t be saved on this device: ${err.message || err}`, 'bad', 10000);
+    }
   }
   await Store.setMeta('syncLib', seen);
   if (state.giftQueue?.length) setTimeout(showGifts, 300);
@@ -8335,6 +8343,17 @@ async function partyPassword() {
   if (!pw) return null;
   state.sync = { ...state.sync, libKey: pw }; await Store.setMeta('sync', state.sync);
   return pw;
+}
+
+/** DM: the party password this device locks sends with, shown so the DM can tell players exactly that. */
+async function partyPasswordDialog() {
+  const pw = state.sync?.libKey;
+  if (!pw) { if (await partyPassword()) toast('Party password kept on this device'); return; }
+  await ask('Party password', `<p>Your sends and the library are locked with this. Players type exactly this, once per device.</p>
+    <p><input id="ppShow" type="password" value="${esc(pw)}" readonly style="width:100%"></p>
+    <p><label><input type="checkbox" id="ppReveal"> Show it</label></p>`,
+    [{ label: 'Close', value: null, kind: 'primary' }],
+    { onOpen: (el) => el.querySelector('#ppReveal').addEventListener('change', (e) => { el.querySelector('#ppShow').type = e.target.checked ? 'text' : 'password'; }) });
 }
 
 /** DM: read a player's inbox from GitHub, change it, write it back (encrypted). */

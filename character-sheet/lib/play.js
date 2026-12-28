@@ -36,6 +36,16 @@ export function damage(c, lib, amount, { crit = false } = {}) {
   if (!n) return { character: c, events };
   const hpBefore = currentHp(c, d);
   let rest = n;
+  // A ward (Arcane Ward) takes the damage instead, until it's at 0 Hit Points; you take what's left.
+  for (const w of d.trackers.filter((t) => t.type === 'ward' && t.active && t.up && t.left > 0)) {
+    if (!rest) break;
+    const a = Math.min(w.left, rest); rest -= a;
+    p.trackerUsed = { ...(p.trackerUsed || {}), [w.key]: w.used + a };
+    events.push({ type: 'ward', label: w.label, absorbed: a, left: w.left - a, max: w.max });
+    stamp(next, 'trackerUsed');
+  }
+  if (!rest) return { character: next, events };   // all on the ward: you take no damage, so no Concentration save
+  const taken = rest;   // what gets past the ward: Temporary HP take it, but it's still damage you take
   const temp = +p.temp || 0;
   if (temp > 0) { const a = Math.min(temp, rest); p.temp = temp - a; rest -= a; }
 
@@ -54,7 +64,7 @@ export function damage(c, lib, amount, { crit = false } = {}) {
     } else p.hp = after;
   }
   // Any damage while concentrating calls for a Constitution save, even if Temporary HP took it.
-  if (p.concentration && !p.dead) events.push({ type: 'concentrationSave', spell: p.concentration.spell, damage: n, dc: Math.min(30, Math.max(10, Math.floor(n / 2))), bonus: d.concBonus ?? d.saves.CON.bonus, x: d.concAd || null });
+  if (p.concentration && !p.dead) events.push({ type: 'concentrationSave', spell: p.concentration.spell, damage: taken, dc: Math.min(30, Math.max(10, Math.floor(taken / 2))), bonus: d.concBonus ?? d.saves.CON.bonus, x: d.concAd || null });
   stamp(next, 'hp', 'temp', 'deathSaves', 'concentration', 'dead');
   return { character: next, events };
 }
@@ -292,7 +302,18 @@ export function setConcentration(c, spell, level = null) {
 export function useTracker(c, lib, key, delta = 1) {
   const d = derive(c, lib), t = d.trackers.find((x) => x.key === key);
   if (!t) return { character: c, events: [{ type: 'blocked', reason: 'no such tracker' }] };
+  if (t.type === 'ward' && !t.up) return { character: c, events: [{ type: 'blocked', reason: `${t.label}: not raised yet` }] };
   if (delta > 0 && t.left < delta) return { character: c, events: [{ type: 'blocked', reason: `${t.label}: none left` }] };
+  if (t.type === 'dice') {
+    // One die used: the first not used yet; back: the last one used.
+    const next = clone(c), p = play(next), rolls = (p.trackerRolls || {})[key] || [];
+    for (let k = 0; k < Math.abs(delta); k++) {
+      const i = delta > 0 ? rolls.findIndex((r) => !r.used) : rolls.map((r) => r.used).lastIndexOf(true);
+      if (i >= 0) rolls[i].used = delta > 0;
+    }
+    stamp(next, 'trackerRolls');
+    return { character: next, events: [] };
+  }
   const next = clone(c), p = play(next);
   p.trackerUsed = p.trackerUsed || {};
   p.trackerUsed[key] = Math.max(0, Math.min(t.max, (+p.trackerUsed[key] || 0) + delta));
@@ -301,6 +322,42 @@ export function useTracker(c, lib, key, delta = 1) {
 }
 
 /** Hit dice left by die size: { 8: { total, left } }. */
+/** Dice rolled and recorded for a tracker (Portent): values in order, none used yet. */
+export function recordDice(c, key, values) {
+  const next = clone(c), p = play(next);
+  p.trackerRolls = { ...(p.trackerRolls || {}), [key]: values.map((v) => ({ v: Math.max(1, Math.floor(+v) || 1), used: false })) };
+  stamp(next, 'trackerRolls');
+  return { character: next, events: [] };
+}
+/** One recorded die marked used (or back). */
+export function useDie(c, key, i, used = true) {
+  const next = clone(c), p = play(next), r = ((p.trackerRolls || {})[key] || [])[i];
+  if (!r) return { character: c, events: [] };
+  r.used = !!used; stamp(next, 'trackerRolls');
+  return { character: next, events: [] };
+}
+/** The ward raised (Arcane Ward): at its full Hit Points, until a Long Rest. Once a Long Rest. */
+export function raiseWard(c, lib, key) {
+  const t = derive(c, lib).trackers.find((x) => x.key === key);
+  if (!t) return { character: c, events: [] };
+  if (t.up) return { character: c, events: [{ type: 'blocked', reason: `${t.label} is already up: it comes again after a Long Rest` }] };
+  const next = clone(c), p = play(next);
+  p.wardUp = { ...(p.wardUp || {}), [key]: true };
+  p.trackerUsed = { ...(p.trackerUsed || {}) }; delete p.trackerUsed[key];
+  stamp(next, 'wardUp', 'trackerUsed');
+  return { character: next, events: [{ type: 'ward', label: t.label, left: t.max, max: t.max, raised: true }] };
+}
+/** The ward takes damage (n > 0) or regains Hit Points (n < 0), within 0 and its maximum. */
+export function wardChange(c, lib, key, n) {
+  const t = derive(c, lib).trackers.find((x) => x.key === key);
+  if (!t || !t.up) return { character: c, events: [{ type: 'blocked', reason: `${t?.label || 'The ward'}: not raised yet` }] };
+  const next = clone(c), p = play(next);
+  const used = Math.max(0, Math.min(t.max, t.used + Math.floor(+n || 0)));
+  p.trackerUsed = { ...(p.trackerUsed || {}), [key]: used };
+  stamp(next, 'trackerUsed');
+  return { character: next, events: [{ type: 'ward', label: t.label, left: t.max - used, max: t.max }] };
+}
+
 export function hitDiceLeft(c, d) {
   const used = (c.play || {}).hitDiceUsed || {};
   return Object.fromEntries(Object.entries(d.hitDice).map(([die, total]) => [die, { total, left: Math.max(0, total - (+used[die] || 0)) }]));
@@ -366,11 +423,13 @@ function resetSpellUses(next, rest, changes) {
 
 /** Short rest: trackers that reset on a short rest, Pact Magic slots, short-rest spell uses. Hit dice are spent separately. */
 export function shortRest(c, lib, { endConcentration = false } = {}) {
-  const d = derive(c, lib), next = clone(c), p = play(next), changes = [];
+  const d = derive(c, lib), next = clone(c), p = play(next), changes = [], rolls = [];
   for (const t of d.trackers) {
     const used = +(p.trackerUsed || {})[t.key] || 0;
     // Charges that build up and are lost on a rest (Scarlet Scourge): emptied, never refilled.
     if (t.buildUp) { if (t.emptyOn === 'short' && used < t.max) { p.trackerUsed = { ...(p.trackerUsed || {}), [t.key]: t.max }; changes.push(`${t.label}: all lost`); } continue; }
+    if (t.type === 'ward') continue;   // lasts until a Long Rest
+    if (t.type === 'dice') { if (t.reset === 'short') { p.trackerRolls = { ...(p.trackerRolls || {}), [t.key]: [] }; changes.push(`${t.label}: roll ${t.max}${t.die} again and record them`); rolls.push({ key: t.key, label: t.label, n: t.max, die: t.die }); } continue; }
     if (!used) continue;
     // "short1": one use back on a short rest, all on a long rest (Second Wind, Rage in the 2024 rules).
     if (t.reset === 'short1') { p.trackerUsed[t.key] = used - 1; changes.push(`${t.label}: one use back (${t.max - used + 1} of ${t.max})`); }
@@ -380,8 +439,8 @@ export function shortRest(c, lib, { endConcentration = false } = {}) {
   endHpMax(next, 'short', changes);
   resetSpellUses(next, 'short', changes);
   if (endConcentration && p.concentration) { changes.push(`Stopped concentrating on ${p.concentration.spell}`); p.concentration = null; }
-  stamp(next, 'trackerUsed', 'pactUsed', 'spells', 'concentration', 'companions');
-  return { character: restCompanions(next, lib, 'short'), events: [{ type: 'rest', rest: 'short', changes, notes: (c.restNotes || {}).short || '' }] };
+  stamp(next, 'trackerUsed', 'pactUsed', 'spells', 'concentration', 'companions', ...(rolls.length ? ['trackerRolls'] : []));
+  return { character: restCompanions(next, lib, 'short'), events: [{ type: 'rest', rest: 'short', changes, notes: (c.restNotes || {}).short || '' }, ...(rolls.length ? [{ type: 'diceRoll', rolls }] : [])] };
 }
 
 /** Long rest: HP to maximum, Temporary HP gone, all slots and hit dice back, trackers (not manual ones) refilled,
@@ -412,9 +471,13 @@ export function longRest(c, lib, { endConcentration = true } = {}) {
   p.hitDiceUsed = {};
   // Dawn charges that come back by a roll ("regains 1d4"): not filled; the player rolls (events: regainRoll).
   // A set number comes back by that much; "all" or nothing said: all of them.
-  const rolls = [];
+  const rolls = [], dice = [];
   for (const t of d.trackers) {
     const used = +(p.trackerUsed || {})[t.key] || 0;
+    // Recorded dice (Portent): any not used are lost; the player rolls and records new ones (event diceRoll).
+    if (t.type === 'dice') { if (resetsOn(t.reset, 'long')) { p.trackerRolls = { ...(p.trackerRolls || {}), [t.key]: [] }; if (t.active) { dice.push({ key: t.key, label: t.label, n: t.max, die: t.die }); changes.push(`${t.label}: roll ${t.max}${t.die} and record them`); } } continue; }
+    // A ward (Arcane Ward) ends; it can be raised again.
+    if (t.type === 'ward') { if (t.up) changes.push(`${t.label} ends: raise it again with an Abjuration spell`); p.wardUp = { ...(p.wardUp || {}) }; delete p.wardUp[t.key]; delete p.trackerUsed?.[t.key]; continue; }
     if (t.buildUp) { if (t.emptyOn && used < t.max) { p.trackerUsed = { ...(p.trackerUsed || {}), [t.key]: t.max }; changes.push(`${t.label}: all lost`); } continue; }
     if (!resetsOn(t.reset, 'long') || !used) continue;
     const rg = /dawn|dusk|midday/i.test(t.reset || '') ? regainOf(t, c, lib) : null;
@@ -429,8 +492,8 @@ export function longRest(c, lib, { endConcentration = true } = {}) {
   p.activeModes = [];
   if (endConcentration && p.concentration) { changes.push(`Stopped concentrating on ${p.concentration.spell}`); p.concentration = null; }
   if ((next.companions || []).some((x) => x.kind !== 'form' && (x.hp !== null || +x.temp || Object.keys(x.used || {}).length))) changes.push('Companions rested: HP and abilities back');
-  stamp(next, 'hp', 'temp', 'deathSaves', 'slotsUsed', 'pactUsed', 'hitDiceUsed', 'trackerUsed', 'spells', 'conditions', 'exhaustion', 'concentration', 'tempAdjust', 'activeModes', 'companions');
-  return { character: restCompanions(next, lib, 'long'), events: [{ type: 'rest', rest: 'long', changes, notes: (c.restNotes || {}).long || '' }, ...(rolls.length ? [{ type: 'regainRoll', rolls }] : [])] };
+  stamp(next, 'hp', 'temp', 'deathSaves', 'slotsUsed', 'pactUsed', 'hitDiceUsed', 'trackerUsed', 'spells', 'conditions', 'exhaustion', 'concentration', 'tempAdjust', 'activeModes', 'companions', 'trackerRolls', 'wardUp');
+  return { character: restCompanions(next, lib, 'long'), events: [{ type: 'rest', rest: 'long', changes, notes: (c.restNotes || {}).long || '' }, ...(rolls.length ? [{ type: 'regainRoll', rolls }] : []), ...(dice.length ? [{ type: 'diceRoll', rolls: dice }] : [])] };
 }
 
 /** When a Max HP change ends: 'long' (the default), 'short', 'battle' or 'never'. An adjustment saved without one

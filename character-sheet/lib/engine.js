@@ -264,10 +264,22 @@ export function derive(c, lib) {
     const ofItem = (c.inventory || []).find((it) => (t.item && it.id === t.item) || (it.chargesKey && it.chargesKey === t.key));
     const itemReady = !ofItem || !itemOff(lib, ofItem);
     const active = itemReady && !(t.minLevel && lvlForRange < t.minLevel) && !(t.maxLevel && lvlForRange > t.maxLevel) && !(t.column && !colVal);
-    const used = Math.min(max, Math.max(0, +((c.play?.trackerUsed || {})[t.key]) || 0));
+    let used = Math.min(max, Math.max(0, +((c.play?.trackerUsed || {})[t.key]) || 0));
     // A later feature can change how it comes back (Font of Inspiration: short rest from Bard level 5).
     const ra = t.resetAt && (levelOf[t.resetAt.cls] ?? 0) >= t.resetAt.level ? t.resetAt.reset : null;
-    return { ...t, reset: ra || t.reset, max, used, left: max - used, active };
+    const extra = {};
+    if (t.type === 'dice') {
+      // Rolled and recorded (Portent): what's left is the rolls not used yet; none recorded yet, none left.
+      const rolls = ((c.play?.trackerRolls || {})[t.key] || []).slice(0, max);
+      extra.rolls = rolls; extra.recorded = rolls.length > 0;
+      extra.die = (t.dieSteps || []).reduce((dd, [lv, x]) => (lvlForRange >= lv ? x : dd), t.die || 'd20');
+      used = max - rolls.filter((r) => !r.used).length;
+    } else if (t.type === 'ward') {
+      // A ward (Arcane Ward): no Hit Points until it's raised; then its maximum less the damage it has taken.
+      extra.up = !!(c.play?.wardUp || {})[t.key];
+      if (!extra.up) used = max;
+    }
+    return { ...t, ...extra, reset: ra || t.reset, max, used, left: max - used, active };
   });
 
   return {

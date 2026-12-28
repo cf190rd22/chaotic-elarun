@@ -443,6 +443,51 @@ export function addTrackers(next, list) {
 }
 
 /** Trackers for class and subclass features with limited uses (Bardic Inspiration, Action Surge, Lay On Hands...). */
+/* ---------- trackers of their own kind: dice you roll and record (Portent), a ward with Hit Points (Arcane Ward) ---------- */
+const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+const countOf = (w) => (w == null || w === '' ? 1 : NUMW[String(w).toLowerCase()] ?? (+w || 1));
+/** "Whenever you finish a Long Rest, roll two d20s and record the numbers rolled" (Portent), "roll a d6 twice and record"
+ * (Tailor the Skein), "roll 1d20 and record the number rolled": { n, die, reset, dieSteps }. later: the other features'
+ * texts with their levels, for "Roll three d20s for your Portent feature rather than two" (Greater Portent). */
+export function recordedDice(name, text, later = []) {
+  const t = String(text || '');
+  const m = /\broll (a|an|one|two|three|four|five|six|\d+)?\s*(d\d+)s?(?: (twice|three times))? and record the numbers? rolled/i.exec(t);
+  if (!m) return null;
+  const n = m[3] ? (/twice/i.test(m[3]) ? 2 : 3) : countOf(m[1]);
+  const reset = /short or long rest/i.test(t) ? 'short' : /long rest/i.test(t) ? 'long' : /\bdawn\b/i.test(t) ? 'dawn' : 'long';
+  // "Your die increases at higher level. At 7th level it becomes a d8; at 11th level, it becomes a d10."
+  const dieSteps = [...t.matchAll(/\bat (\d+)(?:st|nd|rd|th) level,? it,? becomes an? (d\d+)/gi)].map((x) => [+x[1], x[2].toLowerCase()]);
+  const more = later.map((l) => ({ level: +l.level, m: new RegExp(`\\broll (two|three|four|five|six|\\d+) (d\\d+)s? for your ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} feature`, 'i').exec(l.text || '') }))
+    .filter((x) => x.m).map((x) => [x.level, countOf(x.m[1])]).sort((a, b) => a[0] - b[0]);
+  return { n, die: m[2].toLowerCase(), reset, dieSteps, more };
+}
+/** "The ward has a Hit Point maximum equal to twice your Wizard level plus your Intelligence modifier": { formula, cls }. */
+export function wardFromText(text) {
+  const m = /\bward has (?:a )?Hit Points? maximum equal to (twice|three times|)\s*your (\w+) level plus your (\w+) modifier/i.exec(String(text || ''));
+  if (!m) return null;
+  const ab = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' }[m[3].toLowerCase()];
+  if (!ab) return null;
+  const mult = /twice/i.test(m[1]) ? 2 : /three/i.test(m[1]) ? 3 : 1;
+  return { formula: `${mult > 1 ? mult + '*' : ''}LVL + ${ab}`, cls: m[2][0].toUpperCase() + m[2].slice(1).toLowerCase() };
+}
+/** The dice or ward tracker a feature's text describes, or null. */
+export function specialTracker(c, name, text, later, tag = {}) {
+  const dice = recordedDice(name, text, later), ward = dice ? null : wardFromText(text);
+  if (!dice && !ward) return null;
+  const key = (dice ? 'dice:' : 'ward:') + fold(name).replace(/[^a-z0-9]+/g, '-');
+  if ((c.trackerDismissed || []).includes(key) || (c.trackers || []).some((t) => t.key === key)) return null;
+  const made = dice
+    ? { key, label: name, type: 'dice', die: dice.die, ...(dice.dieSteps.length ? { dieSteps: dice.dieSteps } : {}), max: dice.n,
+      maxFormula: dice.more.length ? dice.more.reduceRight((f, [lv, n]) => `LVL >= ${lv} ? ${n} : ${f}`, String(dice.n)) : null, reset: dice.reset,
+      note: `roll ${dice.n}${dice.die} after a ${dice.reset === 'short' ? 'Short or Long' : dice.reset === 'dawn' ? 'dawn' : 'Long'} Rest and record them; each is used once` }
+    : { key, label: name, type: 'ward', max: 1, maxFormula: ward.formula, reset: 'long', wardClass: ward.cls,
+      note: 'raised when you cast an Abjuration spell with a spell slot; takes your damage first; ends on a Long Rest' };
+  const out = { minLevel: null, maxLevel: null, levelFrom: null, category: null, auto: true, link: name, ...made, ...tag, ...(ward ? { levelFrom: tag.levelFrom || ward.cls } : {}) };
+  // A tracker the player made for it before (an old sheet's "Portent" boxes): this one takes its place.
+  const old = (c.trackers || []).find((t) => !t.auto && (sameFeature(t, name)));
+  return old ? { ...out, category: old.category ?? null, replaces: old.key } : out;
+}
+
 export function featureTrackers(c, lib, d, levelIndex = null) {
   const out = [];
   const have = () => ({ trackers: [...(c.trackers || []), ...out], trackerDismissed: c.trackerDismissed });
@@ -454,7 +499,12 @@ export function featureTrackers(c, lib, d, levelIndex = null) {
     for (const e of entries) for (const s of e.sections || []) for (const it of s.items || []) {
       if (!(+it.level) || +it.level > k.level || /^spellcasting$|^pact magic$/i.test(bare(it.name)) || rep(it.name)) continue;
       if (cols.has(bare(it.name.replace(/\s*\(.*\)\s*$/, '')))) continue;
-      const t = usesTracker(have(), it.name.replace(/\s*\(.*\)\s*$/, ''), it.text, { levelFrom: k.cls, levelIndex: levelIndexFor(c, k.cls, +it.level, levelIndex), origin: e.type });
+      const tag = { levelFrom: k.cls, levelIndex: levelIndexFor(c, k.cls, +it.level, levelIndex), origin: e.type };
+      const later = entries.flatMap((x) => (x.sections || []).flatMap((ss) => ss.items || [])).filter((x) => x !== it);
+      const sp = specialTracker(have(), it.name.replace(/\s*\(.*\)\s*$/, ''), it.text, later, tag);
+      if (sp) { out.push(sp); continue; }
+      if (recordedDice(it.name, it.text) || wardFromText(it.text)) continue;   // has its own kind already
+      const t = usesTracker(have(), it.name.replace(/\s*\(.*\)\s*$/, ''), it.text, tag);
       if (t) out.push(t);
     }
   }

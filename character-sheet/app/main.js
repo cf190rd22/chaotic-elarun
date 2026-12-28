@@ -12,6 +12,7 @@ import * as Q from '../lib/equipment.js';
 import * as I from '../lib/inventory.js';
 import * as MT from '../lib/matching.js';
 import * as C from '../lib/companions.js';
+import { partyStatus } from '../lib/partystatus.js';
 import * as S from '../lib/statblock.js';
 import * as X from '../lib/export.js';
 import * as Y from '../lib/sync.js';
@@ -446,6 +447,7 @@ async function handleEvents(events) {
   for (const e of events) {
     if (e.type === 'blocked') toast(e.reason === 'dead' ? 'Dead: use Revive… on the death saves card first' : cap(e.reason), 'warn');
     else if (e.type === 'cast') toast(`Cast ${e.spell}${e.level ? ` at level ${e.level}` : ''}${e.ritual ? ' as a ritual' : ''}`);
+    else if (e.type === 'ward') toast(e.raised ? `${e.label} up: ${e.max} HP` : e.absorbed != null ? `${e.label} took ${e.absorbed}: ${e.left}/${e.max} left` : `${e.label}: ${e.left}/${e.max} HP`, e.absorbed != null && !e.left ? 'warn' : '');
     else if (e.type === 'concentrationEnded') toast(`Concentration on ${e.spell} ended (${e.reason})`, 'warn', 5000);
     else if (e.type === 'down') { const rs = RM.remindersAt(state.char, LB(), 'down'); if (rs.length) remindNow('Down to 0 HP', rs, 15000); toast('Down to 0 HP: death saves at the start of your turns', 'bad', 6000); }
     else if (e.type === 'deathSave') toast(e.result === 'pass' ? 'Death save: success' : `Death save: ${e.count} failure${e.count > 1 ? 's' : ''}`, e.result === 'pass' ? '' : 'bad');
@@ -1623,7 +1625,7 @@ const usesWord = (label, name) => {
   t = t.replace(/^\s*[-–:·]?\s*/, '').replace(/^\([^)]*\)\s*/, '').trim();
   return t || 'Uses';
 };
-const useBtn = (t) => t ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? '' : 'disabled'}>◈ Use ${esc(tkFull(t))} (${esc(usedShort(/charges$/i.test(t.label || '') ? 'Charges' : 'Uses', t.used, t.max))})</button>` : '';
+const useBtn = (t) => t && t.type !== 'ward' ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? '' : 'disabled'}>◈ Use ${esc(tkFull(t))} (${esc(usedShort(/charges$/i.test(t.label || '') ? 'Charges' : 'Uses', t.used, t.max))})</button>` : '';
 function detailContent(s) {
   if (!s) return null;
   if (s.kind === 'details' && /^sp:/.test(s.id)) return spellDetail(+s.id.slice(3));
@@ -1690,9 +1692,9 @@ function detailContent(s) {
   if (s.kind === 'tracker') {
     const t = D.trackers.find((x) => x.key === s.key);
     if (!t) return null;
-    const pips = t.type === 'pool' || t.max > 12 ? '' : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}"></button>`).join('')}</span>`;
+    const pips = t.type === 'dice' || t.type === 'ward' ? `<span class="ov-special">${specialCtl(t)}</span>` : t.type === 'pool' || t.max > 12 ? '' : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}"></button>`).join('')}</span>`;
     const info = trackerInfo(t);
-    return { label: 'Tracker', title: tkFull(t), html: ovHtml({ label: 'Tracker', name: tkFull(t), use: `<div class="ov-userow">${useBtn(t)}${pips}</div>${tkActsHtml(t, tkUsedBy(t))}`, tag: info.from ? 'Feature' : 'Tracker', src: info.from, notesKey: 'tk:' + t.key,
+    return { label: 'Tracker', title: tkFull(t), html: ovHtml({ label: 'Tracker', name: tkFull(t), use: `<div class="ov-userow">${t.type === 'dice' || t.type === 'ward' ? '' : useBtn(t)}${pips}</div>${tkActsHtml(t, tkUsedBy(t))}`, tag: info.from ? 'Feature' : 'Tracker', src: info.from, notesKey: 'tk:' + t.key,
       extra: `<p class="small muted ov-tkline">${info.line}</p>`, desc: info.text ? renderDesc(info.text, descCtx()) : '<p class="muted">No description found for this tracker. Its name doesn’t match a feature, feat or item in your database: ✎ Edit and set its Details link.</p>', descFold: true,
       buttons: `<button class="ov-btn" data-act="tEdit" data-key="${esc(t.key)}">✎ Edit Tracker</button>` }) };
   }
@@ -2003,7 +2005,7 @@ function vitalsHtml() {
     turn: () => cell('⟳', 'Turn', 'data-act="newTurn" aria-label="New turn"', ' turn', 'New turn: switch off modes that last a turn', null),
   };
   // Any tracker: uses left of the most (tap: use one, or undo a mis-tap).
-  for (const tr of D.trackers || []) cells['tk:' + tr.key] = () => cell(`${tr.left}<small>/${tr.max}</small>`, esc(tkName(tr)), `data-act="barTk" data-key="${esc(tr.key)}" aria-label="${esc(tkName(tr))}: ${tr.left} of ${tr.max} left"`, ` tk${tr.left ? '' : ' out'}`, `${tr.label}: ${tr.left} of ${tr.max} left`, 'fa:list-check');
+  for (const tr of D.trackers || []) cells['tk:' + tr.key] = () => cell(tr.type === 'ward' && !tr.up ? '<small>down</small>' : tr.type === 'dice' && !tr.recorded ? '<small>roll</small>' : `${tr.left}<small>/${tr.max}</small>`, esc(tkName(tr)), `data-act="barTk" data-key="${esc(tr.key)}" aria-label="${esc(tkName(tr))}: ${tr.left} of ${tr.max} left"`, ` tk${tr.left ? '' : ' out'}`, `${tr.label}: ${tr.left} of ${tr.max} left`, 'fa:list-check');
   const barIc = lsGet('barIcons', {});
   for (const k of Object.keys(cells)) if (barIc[k]) { const f = cells[k]; cells[k] = () => { const h = f(); return h ? barIconSwap(k, h, barIc[k]) : h; }; }
   state.barCells = cells;
@@ -3034,6 +3036,16 @@ function deathSavesHtml() {
 }
 
 /* ----- Trackers: spell slots and every tracker ----- */
+/** Rolled dice (Portent) and wards (Arcane Ward): their own controls, on the Trackers row and in Details. */
+const specialCtl = (t) => t.type === 'dice'
+      ? (t.recorded
+        ? `<span class="tk-dice">${t.rolls.map((r, k) => `<button class="tk-die${r.used ? ' used' : ''}" data-act="tDie" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${!!r.used}" title="${r.used ? 'Used: tap to take it back' : 'Tap when you use it'}" aria-label="${esc(tkName(t))}: ${r.v}${r.used ? ', used' : ''}">${r.v}</button>`).join('')}</span><span class="tk-c num">${t.left}/${t.max} left</span><button class="sm ghost" data-act="tDiceRec" data-key="${esc(t.key)}" title="Record new rolls" aria-label="Record new rolls">✎</button>`
+        : `<button class="sm" data-act="tDiceRec" data-key="${esc(t.key)}">${ico('fa:dice')} Record ${t.max}${esc(t.die)}</button><span class="tk-c">not rolled yet</span>`)
+      : t.type === 'ward'
+      ? (t.up
+        ? `<span class="ward-hp num"><b>${t.left}</b>/${t.max} HP</span><span class="hp-bar ward-bar"><i style="width:${t.max ? Math.round(t.left / t.max * 100) : 0}%"></i></span><button class="sm" data-act="wardHit" data-key="${esc(t.key)}">− Damage</button><button class="sm" data-act="wardHeal" data-key="${esc(t.key)}">+ Regain</button>`
+        : `<button class="sm" data-act="wardRaise" data-key="${esc(t.key)}">Raise (${t.max} HP)</button><span class="tk-c small">Not up: raise it when you cast an Abjuration spell with a spell slot</span>`)
+      : '';
 function trackersHtml() {
   const c = state.char;
   const left = P.slotsLeft(c, D);
@@ -3054,13 +3066,13 @@ function trackersHtml() {
   const trackerRow = (t) => {
     const ub = usedBy(t);
     const acts = lsGet('tkActsHide', false) ? '' : tkActsHtml(t, ub);
-    // Charges that build up count up: − spends one, + when it gains one; never "All used".
-    const ctl = t.buildUp
+    // Dice rolled and recorded (Portent): each roll a button, tapped when used. A ward (Arcane Ward): its Hit Points.
+    const ctl = specialCtl(t) || (t.buildUp
       ? `<span class="pool up"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Spend one" title="Spend one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} held"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Gains one" title="It gains one">+</button></span><span class="tk-c num" title="Builds up: + when it gains a charge, − when you spend one">${t.left}/${t.max} held</span>`
       : t.type === 'pool' || t.max > 12
       ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">−</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>`
-      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num" title="${t.used} of ${t.max} used">${esc(usedShort(/:\s*charges$/i.test(t.label || '') ? 'Charges' : 'Uses', t.used, t.max))}</span>`;
-    const out = t.left === 0 && t.max > 0 && !t.buildUp;
+      : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? ' used' : ' left'}"></button>`).join('')}</span><span class="tk-c num" title="${t.used} of ${t.max} used">${esc(usedShort(/:\s*charges$/i.test(t.label || '') ? 'Charges' : 'Uses', t.used, t.max))}</span>`);
+    const out = t.left === 0 && t.max > 0 && !t.buildUp && t.type !== 'ward' && !(t.type === 'dice' && !t.recorded);
     const ctlOpen = state.tkCtl === t.key;
     const catOpts = [['', 'Other'], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n]) => `<option value="${esc(id)}" ${String(t.category ?? '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
     return `<div class="tk${out ? ' out' : ''}${t.buildUp ? ' up' : ''}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">⠿</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(tkFull(t))}">${esc(tkName(t))}${t.nick ? `<small class="tk-orig">${esc(trackerName(t.label))}</small>` : ''}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ''}${(t.buildUp ? `<span class="rb up" title="${t.emptyOn ? `Builds up as it gains charges; all lost when you finish a ${t.emptyOn === 'short' ? 'Short or Long' : 'Long'} Rest` : 'Builds up as it gains charges; a rest doesn\'t touch them'}">${t.emptyOn ? (t.emptyOn === 'short' ? '↑ Lost on any rest' : '↑ Lost on Long Rest') : '↑ Builds up'}</span>` : resetChip(t.reset))}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">⋯</button></div>
@@ -3101,7 +3113,9 @@ async function trackerEditDialog(key) {
       <label class="grow">or a formula <input id="teFormula" value="${esc(t?.maxFormula || '')}" placeholder="PROF, CHA, MAX(1, WIS), LVL*5"></label></div>
     ${t?.column ? `<p class="small muted">Follows the ${esc(t.column.name)} column of the ${esc(t.column.cls)} table. Typing a number or formula replaces that.</p>` : ''}
     <div class="row wrap"><label class="grow">Comes back <select id="teReset">${[['long', 'Long Rest'], ['short', 'Short or Long Rest'], ['short1', 'One on a Short Rest, all on a Long Rest'], ['dawn', 'Dawn'], ...(['dusk', 'midday'].includes(t?.reset) ? [[t.reset, cap(t.reset)]] : []), ['', 'Never (by hand)']].map(([k, l]) => `<option value="${k}" ${(t?.reset ?? 'long') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="grow">Shown as <select id="teType"><option value="boxes">Boxes</option><option value="pool" ${t?.type === 'pool' ? 'selected' : ''}>A number (pool)</option></select></label></div>
+      <label class="grow">Kind <select id="teType">${[['boxes', 'Boxes (uses)'], ['pool', 'A number (pool)'], ['up', 'Builds up (counts up from 0)'], ['dice', 'Rolled dice (like Portent)'], ['ward', 'Ward with Hit Points (like Arcane Ward)']].map(([k, l]) => `<option value="${k}" ${(t?.buildUp ? 'up' : t?.type || 'boxes') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="grow" id="teDieRow" ${t?.type === 'dice' ? '' : 'hidden'}>Die <select id="teDie">${['d4', 'd6', 'd8', 'd10', 'd12', 'd20'].map((x) => `<option ${(t?.die || 'd20') === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+    <p class="small muted" id="teKindHelp"></p>
     <div class="row wrap"><label class="grow">Level for formulas <select id="teLvl"><option value="">Character level</option>${D.classes.map((k) => `<option ${t?.levelFrom === k.cls ? 'selected' : ''}>${esc(k.cls)}</option>`).join('')}</select></label>
       <label class="grow">From level <input id="teMin" type="number" min="1" max="20" value="${t?.minLevel || ''}" placeholder="any"></label></div>
     <p id="teNow" class="small fb-now"></p>
@@ -3118,7 +3132,14 @@ async function trackerEditDialog(key) {
       b.querySelector('#teFormula').addEventListener('input', now);
       b.querySelector('#teLvl').addEventListener('change', now);
       wireFormulaHelper(b, (f) => { b.querySelector('#teFormula').value = f; now(); });
-      now();
+      // What each kind does, and the die for rolled dice.
+      const kindHelp = () => {
+        const k = b.querySelector('#teType').value;
+        b.querySelector('#teDieRow').hidden = k !== 'dice';
+        b.querySelector('#teKindHelp').textContent = { up: 'Starts at 0: + when it gains one, − when you spend one. "Comes back" empties it on that rest, or Never keeps it.', dice: 'Uses = how many dice. After the rest it comes back on, you roll them and record each; tap one when you use it. Unused ones are lost.', ward: 'Uses = its Hit Points maximum (a formula such as 2*LVL + INT). Raise it, then damage you take comes off it first. It ends on a Long Rest.' }[k] || '';
+      };
+      b.querySelector('#teType').addEventListener('change', kindHelp);
+      kindHelp(); now();
     },
   });
   if (v === 'del') return trackerDelete(key);
@@ -3126,9 +3147,13 @@ async function trackerEditDialog(key) {
   const val = (id) => (document.getElementById(id)?.value || '').trim();
   const label = val('teLabel'); if (!label) return toast('A tracker needs a name', 'warn');
   const formula = val('teFormula');
-  const patch = { label, ...(document.getElementById('teNick') ? { nick: val('teNick') || null } : {}), reset: val('teReset') || null, type: val('teType') || 'boxes', levelFrom: val('teLvl') || null, minLevel: +val('teMin') || null, link: val('teLink') || null };
+  const kind = val('teType') || 'boxes';
+  const patch = { label, ...(document.getElementById('teNick') ? { nick: val('teNick') || null } : {}), reset: val('teReset') || null, type: kind === 'up' ? 'pool' : kind, buildUp: kind === 'up' || undefined, die: kind === 'dice' ? val('teDie') || 'd20' : undefined, levelFrom: val('teLvl') || null, minLevel: +val('teMin') || null, link: val('teLink') || null };
   if (formula || !t?.column || +val('teMax') !== (d?.max ?? 0)) Object.assign(patch, formula ? { maxFormula: formula, max: 0 } : { maxFormula: null, max: Math.max(0, +val('teMax') || 0) });
-  return apply(t ? T.editTracker(c, key, patch) : T.addTracker(c, patch));
+  // A new build-up tracker starts at 0 held; a ward starts not raised; dice start with none recorded.
+  const r = t ? T.editTracker(c, key, patch) : T.addTracker(c, patch);
+  if (!t && kind === 'up') { const k = r.events.find((e) => e.type === 'tracker-added')?.key; const d2 = derive(r.character, LB()).trackers.find((x) => x.key === k); if (d2) return apply(P.useTracker(r.character, LB(), k, d2.max)); }
+  return apply(r);
 }
 /* ----- helpers for the tracker editor ----- */
 const formulaVars = (levelFrom) => {
@@ -4645,6 +4670,7 @@ async function onClick(ev) {
     case 'party': return setPartyOpen(!document.body.classList.contains('party-open'));
     case 'partyClose': return setPartyOpen(false);
     case 'partyView': return partyView(el.dataset.rid);
+    case 'partyAll': return partyOverview();
     case 'partyOpen': {
       const c = state.chars.find((x) => x.id === el.dataset.id); if (!c) return;
       state.char = c; state.savedAt = c.savedAt; await Store.setMeta('lastChar', c.id);
@@ -4827,6 +4853,8 @@ async function onClick(ev) {
     case 'tabMore': return tabMoreDialog();
     case 'barTk': {
       const tr = D.trackers.find((x) => x.key === el.dataset.key); if (!tr) return;
+      // Rolled dice and wards have their own controls: the tracker's Details.
+      if (tr.type === 'dice' || tr.type === 'ward') { if (openSide({ kind: 'tracker', key: tr.key })) return; return ask(tkFull(tr), `<div class="ov-userow">${specialCtl(tr)}</div>`, [{ label: 'Close', value: null }]); }
       const back = tr.reset === 'short' ? 'Comes back on a Short or Long Rest.' : tr.reset === 'long' ? 'Comes back on a Long Rest.' : /^(dawn|dusk|midday)$/.test(tr.reset) ? `Comes back at ${tr.reset}.` : tr.reset ? `Comes back: ${esc(String(tr.reset))}.` : '';
       // "Undo a use" is only a correction for a mis-tap (not a rule): shown only once one has been used.
       const v = await ask(tr.label, `<p class="tk-big num">${tr.left} <small class="muted">of ${tr.max} left</small></p>${back ? `<p class="small muted">${back}</p>` : ''}${tr.left < tr.max ? '<p class="small muted">Tapped Use by mistake? Undo a use puts it back.</p>' : ''}`,
@@ -4850,6 +4878,11 @@ async function onClick(ev) {
     case 'deathRoll': { const r = d20(0, 'normal'); toast(`Death save: <b>${r.kept}</b>`, r.kept < 10 ? 'bad' : '', 4000, true); return apply(P.deathSaveRoll(CL(), LB(), r.kept)); }
     case 'ds': { const ds = CL().play?.deathSaves || { pass: 0, fail: 0 }; const i = +el.dataset.i, cur = +ds[el.dataset.kind] || 0, v = i < cur ? i : i + 1; return apply(el.dataset.kind === 'pass' ? P.setDeathSaves(CL(), v, ds.fail) : P.setDeathSaves(CL(), ds.pass, v)); }
     case 'slot': { const lvl = el.dataset.level, i = +el.dataset.i, left = P.slotsLeft(CL(), D); const used = lvl === 'pact' ? left.pact.count - left.pact.left : D.slots[lvl - 1] - left.regular[lvl - 1]; const gone = el.getAttribute('aria-pressed') === 'true'; return apply(P.setSlotsUsed(CL(), LB(), lvl === 'pact' ? 'pact' : +lvl, Math.max(0, used + (gone ? -1 : 1)))); }
+    case 'tDie': { const r = (CL().play?.trackerRolls?.[el.dataset.key] || [])[+el.dataset.i]; return apply(P.useDie(CL(), el.dataset.key, +el.dataset.i, !r?.used)); }
+    case 'tDiceRec': { const t = D.trackers.find((x) => x.key === el.dataset.key); if (t) await diceRecordDialog([{ key: t.key, label: t.label, n: t.max, die: t.die }]); return; }
+    case 'wardRaise': { const r = P.raiseWard(CL(), LB(), el.dataset.key); await apply(r); return; }
+    case 'wardHit': return wardDialog(el.dataset.key, 'hit');
+    case 'wardHeal': return wardDialog(el.dataset.key, 'heal');
     case 'tpip': { const t = D.trackers.find((x) => x.key === el.dataset.key); const gone = el.getAttribute('aria-pressed') === 'true'; return apply(P.useTracker(CL(), LB(), t.key, gone ? -1 : 1)); }
     case 'tUse': {
       // An item's charges spent on its spells (the Mac-Fuirmidh Cittern): Use picks the spell, and casting spends the charge with it.
@@ -5320,7 +5353,18 @@ async function castDialog(i) {
   const how = await slotChooser(fromIt ? { ...s, _sub: s.itemLevels ? `From ${s.from} · choose the level: each costs its charges` : `${ordinal(s.fixedLevel || s.level)}-level spell · from ${s.from} · can’t be upcast` } : s, rows, fromIt ? '' : s.entry?.fields?.['At Higher Levels'] || '', warn);
   if (!how) return;
   await apply(P.castSpell(CL(), LB(), how.index ?? i, how));
+  await wardOnCast(s.name, how);
   remindAfterCast(s.name);
+}
+/** An Abjuration spell cast with a spell slot: the ward (Arcane Ward) regains twice the slot's level, or, not up yet,
+    can be raised now (once a Long Rest). */
+async function wardOnCast(name, how) {
+  const lv = how?.pact ? (D.pact?.level || 0) : +how?.slot || 0;
+  if (!lv || !/abjuration/i.test(LB()?.find?.('spell', name)?.fields?.School || '')) return;
+  for (const t of D.trackers.filter((x) => x.type === 'ward' && x.active)) {
+    if (t.up) { await apply(P.wardChange(CL(), LB(), t.key, -2 * lv)); toast(`${esc(t.label)} +${2 * lv} HP (${Math.min(t.max, t.left + 2 * lv)}/${t.max})`); continue; }
+    if (await ask(t.label, `<p>You cast an Abjuration spell with a spell slot. Raise your ${esc(t.label)} now, at ${t.max} Hit Points? It lasts until you finish a Long Rest, and you can raise it once a Long Rest.</p>`, [{ label: 'Not now', value: false }, { label: 'Raise it', value: true, kind: 'primary' }])) await apply(P.raiseWard(CL(), LB(), t.key));
+  }
 }
 /** After a cast: its "when I cast it" reminders, and what the spell you now concentrate on asks of you each turn. */
 async function remindAfterCast(name) {
@@ -5412,7 +5456,7 @@ async function shortRestDialog() {
   });
   if (!v) { render(); return; }
   const endConc = !!$('#srConc')?.checked;
-  await apply(P.shortRest(CL(), LB(), { endConcentration: endConc }));
+  { const sr = P.shortRest(CL(), LB(), { endConcentration: endConc }); await apply(sr); const dr = sr.events.find((e) => e.type === 'diceRoll'); if (dr) await diceRecordDialog(dr.rolls); }
 }
 
 async function setLand(t) {
@@ -5445,6 +5489,8 @@ async function longRestDialog() {
   await apply(res, { snapshot: 'Before Long Rest' });
   const rr = res.events.find((e) => e.type === 'regainRoll');
   if (rr) await dawnRollDialog(rr.rolls);
+  const dr = res.events.find((e) => e.type === 'diceRoll');
+  if (dr) await diceRecordDialog(dr.rolls);
   setTimeout(() => backupReminder('rest'), 600);
   if (landPick && landPick !== CL().play?.landType) await setLand(landPick);
 }
@@ -5465,6 +5511,47 @@ async function dawnRollDialog(rolls) {
   for (let i = 0; i < rolls.length; i++) if (got[i]) c = P.useTracker(c, LB(), rolls[i].key, -got[i]).character;
   await apply({ character: c, events: [] });
   toast(rolls.map((r, i) => `${r.label} +${got[i]}`).join(' · '));
+}
+
+/** Dice to roll and record (Portent: two d20s after a Long Rest): type them as rolled at the table, or Roll for me. */
+async function diceRecordDialog(list) {
+  const row = (r, i) => `<div class="dawn-row"><span class="grow"><b>${esc(r.label)}</b><br><span class="small muted">${r.n}${esc(r.die)}, each used once</span></span>
+    <span class="row">${Array.from({ length: r.n }, (_, k) => `<input type="number" inputmode="numeric" class="num" min="1" max="${esc(r.die.slice(1))}" data-dr="${i}" data-k="${k}" aria-label="${esc(r.label)} roll ${k + 1}" style="width:64px">`).join('')}<button type="button" class="sm" data-droll="${i}">${ico('fa:dice')} Roll for me</button></span></div>`;
+  const v = await ask(list.length > 1 ? 'Record your rolls' : `${list[0].label}: record your rolls`, `<p class="small muted">Type what you rolled at the table, or tap <b>Roll for me</b>.</p>${list.map(row).join('')}`,
+    [{ label: 'Later', value: false }, { label: 'Record', value: true, kind: 'primary' }], {
+      onBody: (ev) => { const b = ev.target.closest('[data-droll]'); if (!b) return; const i = +b.dataset.droll; document.querySelectorAll(`[data-dr="${i}"]`).forEach((inp) => { inp.value = rollExpr('1' + list[i].die)?.total ?? ''; }); },
+    });
+  if (!v) return;
+  let c = CL(), n = 0;
+  list.forEach((r, i) => {
+    const vals = [...document.querySelectorAll(`[data-dr="${i}"]`)].map((x) => Math.floor(+x.value)).filter((x) => x >= 1 && x <= +r.die.slice(1));
+    if (vals.length === r.n) { c = P.recordDice(c, r.key, vals).character; n++; }
+  });
+  if (!n) return toast('Nothing recorded: type each roll, or tap Roll for me', 'warn');
+  await apply({ character: c, events: [] });
+  toast(list.map((r) => r.label).join(', ') + ': recorded');
+}
+/** The ward takes damage (yours comes off it by itself: this is for a creature it protects, Projected Ward) or regains
+    Hit Points: an amount, or a spell slot spent for twice its level (a Bonus Action). */
+async function wardDialog(key, how) {
+  const t = D.trackers.find((x) => x.key === key); if (!t) return;
+  const left = P.slotsLeft(CL(), D).regular;
+  const slotBtns = how === 'heal' ? left.map((n, i) => n ? `<button type="button" class="sm" data-wslot="${i + 1}">Spend a level ${i + 1} slot (+${2 * (i + 1)})</button>` : '').join('') : '';
+  const v = await ask(`${t.label}: ${how === 'hit' ? 'damage' : 'regain Hit Points'}`, `<p class="small muted">${how === 'hit' ? 'Damage you take comes off the ward by itself. Use this for damage it takes for someone else (Projected Ward): what’s left over is theirs.' : 'An Abjuration spell cast with a slot gives back twice the slot’s level by itself. Here: any amount, or spend a slot as a Bonus Action.'}</p>
+    <label>${how === 'hit' ? 'Damage' : 'Hit Points back'} <input id="wdN" type="number" inputmode="numeric" min="0" class="num" style="width:90px"></label>${slotBtns ? `<div class="row wrap" style="margin-top:8px">${slotBtns}</div>` : ''}`,
+    [{ label: 'Cancel', value: null }, { label: how === 'hit' ? 'Take it' : 'Regain', value: 'n', kind: 'primary' }], {
+      onBody: (ev, finish) => { const b = ev.target.closest('[data-wslot]'); if (b) finish('slot:' + b.dataset.wslot); },
+    });
+  if (!v) return;
+  if (v.startsWith('slot:')) {
+    const lv = +v.slice(5), c1 = P.setSlotsUsed(CL(), LB(), lv, (+(CL().play?.slotsUsed || {})[lv] || 0) + 1).character;
+    await apply(P.wardChange(c1, LB(), key, -2 * lv));
+    return toast(`${esc(t.label)} +${2 * lv} (level ${lv} slot spent)`);
+  }
+  const n = Math.floor(+$('#wdN')?.value || 0); if (!n) return;
+  const over = how === 'hit' ? Math.max(0, n - t.left) : 0;
+  await apply(P.wardChange(CL(), LB(), key, how === 'hit' ? n : -n));
+  if (over) toast(`${esc(t.label)} is at 0: ${over} damage goes through to them`, 'warn', 6000);
 }
 
 /** Other classes' spell lists a class's features open up (Magical Secrets and the like). */
@@ -5718,6 +5805,7 @@ async function openMenu(startAt = null) {
       it('topbar', 'fa:table-cells-large', 'Top bar: choose what shows', 'On this device', { inLook: true }),
     ], extra: true },
     ...(dm ? [{ k: 'dm', icon: 'fa:user-shield', name: 'DM tools', items: [
+      it('partyAll', 'fa:users', 'Party overview', tok ? 'Every player: HP, slots, trackers, stat blocks' : 'This device\u2019s characters; GitHub sync adds the rest'),
       it('rulings', 'fa:scale-balanced', 'Rulings for every player', `${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes`),
       it('dmExport', 'fa:file-export', 'Export for a player…', C?.dmExport?.lastExport ? `Last ${dateTime(C.dmExport.lastExport)}` : '', { dis: !(C && state.lib) }),
       ...(tok ? [it('pullAll', 'fa:cloud-arrow-down', 'Pull all players from GitHub')] : []),
@@ -5940,6 +6028,7 @@ async function openMenu(startAt = null) {
   if (v === 'carry') { lsSet('carry', !lsGet('carry', false)); render(); toast(`Carrying capacity ${lsGet('carry', false) ? 'shown on Items' : 'hidden'}`); return; }
   if (v === 'sync') return syncSettingsDialog();
   if (v === 'sheetVersion') return sheetVersionDialog();
+  if (v === 'partyAll') return partyOverview();
   if (v === 'pullAll') { const r = await runSync({ pullAll: true, quiet: false }); if (r) toast(`Players: ${state.chars.length} on this device${r.added.length ? `, new: ${r.added.join(', ')}` : ''}${r.taken.length ? `, updated: ${r.taken.join(', ')}` : ''}`, '', 5000); return; }
 }
 
@@ -8089,7 +8178,7 @@ function renderParty() {
   if (!el) return;
   const mine = state.chars.map((c) => partyCardHtml(c.name, partySummary(c), { id: c.id, current: state.char && c.id === state.char.id })).join('');
   const others = Object.entries(state.partyCache || {}).filter(([id]) => !state.chars.some((c) => Y.fileId(c.id) === id)).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || ''));
-  el.innerHTML = `<div class="party-head"><span class="grow">Party</span><button class="sm" data-act="newChar">+ New</button><button class="sm ghost" data-act="partyClose" aria-label="Close party panel">◀</button></div>
+  el.innerHTML = `<div class="party-head"><span class="grow">Party</span><button class="sm" data-act="partyAll" title="Everyone's HP, slots, trackers and stat blocks">Overview</button><button class="sm" data-act="newChar">+ New</button><button class="sm ghost" data-act="partyClose" aria-label="Close party panel">◀</button></div>
     <div class="party-list">${mine || '<p class="muted small">No characters on this device.</p>'}</div>
     ${state.sync?.token ? `<div class="party-sub">On GitHub ${syncRun.at ? `<span class="muted">· ${esc(ago(syncRun.at))}</span>` : ''}</div><div class="party-list">${others.length ? others.map(([id, x]) => partyCardHtml(x.name, x.summary, { remote: id })).join('') : '<p class="muted small">No one else yet.</p>'}</div>` : '<p class="muted small party-sub">Switch on Sync with GitHub to see the rest of the party live.</p>'}
     <div class="party-foot"><button class="sm" data-act="import">Open a file</button></div>`;
@@ -8102,12 +8191,64 @@ function setPartyOpen(on) {
 async function partyView(rid) {
   const x = state.partyCache?.[rid];
   if (!x) return;
+  // Their whole sheet came with the sync: everything in play. Older caches only have the summary below.
+  const st = x.character && statusOf(x.character);
+  if (st) { await ask(x.name, `<div class="po-list">${partyStatusHtml(st, { when: x.savedAt, device: x.device, code: codeOf(x.character.id) })}</div><p class="small muted">Read only: it's their sheet, as of their last sync.</p>`, [{ label: 'Close', value: null }], { onOpen: () => { const d = $('#dlg'); d.classList.add('wide'); d.addEventListener('close', () => d.classList.remove('wide'), { once: true }); } }); return; }
   const sm = x.summary;
   await ask(x.name, sm ? `<p class="muted small">${esc([sm.species, sm.line].filter(Boolean).join(' '))} · updated ${esc(ago(x.savedAt))}${x.device ? ` on ${esc(x.device)}` : ''}</p>
     <dl class="kv"><dt>Hit points</dt><dd class="num">${sm.hp} / ${sm.hpMax}${sm.temp ? ` (+${sm.temp} temp)` : ''}</dd><dt>Armor Class</dt><dd class="num">${sm.ac}</dd>${sm.perception !== null ? `<dt>Passive Perception</dt><dd class="num">${sm.perception}</dd>` : ''}
     <dt>Conditions</dt><dd>${esc((sm.conditions || []).join(', ') || 'none')}${sm.exhaustion ? `, Exhaustion ${sm.exhaustion}` : ''}</dd><dt>Concentration</dt><dd>${esc(sm.concentration || 'none')}</dd>
     ${sm.hp === 0 && sm.deathSaves ? `<dt>Death saves</dt><dd>${sm.deathSaves.pass || 0} successes, ${sm.deathSaves.fail || 0} failures</dd>` : ''}</dl>
     <p class="small muted">Read only: it's their sheet.${state.dm ? ' As DM, “Pull all players” in the menu brings a full copy to this device.' : ''}</p>` : '<p class="muted">No details yet: they appear after this character next saves with the new sheet.</p>');
+}
+
+/* ---------- Party overview: every player's sheet in play, side by side (DM) ---------- */
+const statusOf = (c) => { try { return partyStatus(c, state.lib || LB()); } catch { return null; } };
+const RESET_SHORT = { short: 'SR', short1: 'SR', long: 'LR', dawn: 'dawn', dusk: 'dusk', midday: 'midday' };
+function partyStatusHtml(st, { when = null, device = '', code = '', here = false, alias = '' } = {}) {
+  const pct = st.hpMax ? Math.max(0, Math.min(100, Math.round(st.hp / st.hpMax * 100))) : 0;
+  const flags = [st.dead ? 'Dead' : st.hp === 0 ? 'Down' : '', st.deathSaves ? `Death saves ${st.deathSaves.pass}✓ ${st.deathSaves.fail}✗` : '', ...st.conditions, st.exhaustion ? `Exhaustion ${st.exhaustion}` : '', st.concentration ? `◈ ${st.concentration}` : '', st.inspiration ? '◆ Heroic Inspiration' : ''].filter(Boolean);
+  const slots = [...st.slots.map((x) => `<span class="po-slot${x.left ? '' : ' out'}">${ordinal(x.level)} <b>${x.left}</b>/${x.max}</span>`), ...(st.pact ? [`<span class="po-slot${st.pact.left ? '' : ' out'}">Pact (${ordinal(st.pact.level)}) <b>${st.pact.left}</b>/${st.pact.count}</span>`] : [])];
+  const tk = st.trackers.map((t) => {
+    const val = t.type === 'dice' ? (t.recorded ? t.rolls.map((r) => `<span class="po-die${r.used ? ' used' : ''}">${r.v}</span>`).join('') : '<span class="muted">not rolled</span>')
+      : t.type === 'ward' ? (t.up ? `<b>${t.left}</b>/${t.max} HP` : `<span class="muted">down (${t.max} HP)</span>`)
+      : t.type === 'up' ? `<b>${t.left}</b>/${t.max} held` : `<b>${t.left}</b>/${t.max}`;
+    return `<li class="${t.left === 0 && t.type !== 'up' && t.type !== 'ward' ? 'out' : ''}"><span class="grow">${esc(t.name)}</span><span class="num">${val}</span>${t.reset ? `<span class="po-rs muted">${esc(RESET_SHORT[t.reset] || t.reset)}</span>` : ''}</li>`;
+  }).join('');
+  const comps = st.companions.map((m) => `<li class="${m.active ? '' : 'muted'}"><span class="grow">${esc(m.name)}${m.block && m.block !== m.name ? ` <span class="muted small">(${esc(m.block)})</span>` : ''}${m.form ? ' <span class="small muted">Wild Shape form</span>' : ''}${m.active ? ' <span class="tag c">out</span>' : ''}</span>
+    <span class="num">${m.missing ? '<span class="muted">stat block not in your database</span>' : `${m.hpMax != null ? `<b>${m.hp}</b>/${m.hpMax}${m.temp ? ` <span class="teal">+${m.temp}</span>` : ''} HP` : 'uses their HP'}${m.ac != null ? ` · AC ${m.ac}` : ''}`}</span></li>`).join('');
+  return `<section class="po-card${st.hp === 0 ? ' down' : ''}">
+    <header class="po-head"><b>${esc(alias || st.name)}</b>${alias && alias !== st.name ? ` <span class="muted">(${esc(st.name)})</span>` : ''}<span class="grow"></span>${code ? `<span class="num small muted" title="Character code">${esc(code)}</span>` : ''}</header>
+    <p class="small muted po-line">${esc([st.species, st.line].filter(Boolean).join(' · '))} · ${here ? 'on this device' : `synced ${esc(ago(when))}${device ? ` on ${esc(device)}` : ''}`}</p>
+    <div class="po-hp num"><span><b>${st.hp}</b>/${st.hpMax} HP${st.temp ? ` <span class="teal">+${st.temp} temp</span>` : ''}</span><span class="hp-bar ${hpBand(pct)}"><i style="width:${pct}%"></i></span></div>
+    <p class="po-stats num small">AC <b>${st.ac}</b>${st.speed != null ? ` · Speed ${st.speed} ft` : ''}${st.perception != null ? ` · Passive Perception ${st.perception}` : ''}${st.insight != null ? ` · Insight ${st.insight}` : ''}${st.investigation != null ? ` · Investigation ${st.investigation}` : ''}</p>
+    ${flags.length ? `<p class="pc-flags">${flags.map((f) => `<span class="tag ${/^(dead|down|death)/i.test(f) ? 'miss' : /^◈/.test(f) ? 'c' : 'r'}">${esc(f)}</span>`).join('')}</p>` : ''}
+    ${slots.length ? `<h4>Spell slots</h4><p class="po-slots num">${slots.join('')}</p>` : ''}
+    ${st.hitDice.length ? `<p class="small num">Hit Point Dice: ${st.hitDice.map((h) => `${h.left}/${h.total} ${h.die}`).join(', ')}</p>` : ''}
+    ${tk ? `<h4>Trackers</h4><ul class="po-tk">${tk}</ul>` : ''}
+    ${comps ? `<h4>Stat blocks</h4><ul class="po-tk">${comps}</ul>` : ''}
+  </section>`;
+}
+async function partyOverview() {
+  const book = await getBook();
+  const aliasOf = (code) => book.find((b) => b.code === code.replace('-', ''))?.name || '';
+  const build = () => {
+    const rows = [];
+    for (const c of state.chars) { const st = statusOf(c), code = codeOf(c.id); if (st) rows.push({ st, html: partyStatusHtml(st, { here: true, code, alias: aliasOf(code) }) }); }
+    for (const [id, x] of Object.entries(state.partyCache || {})) {
+      if (state.chars.some((c) => Y.fileId(c.id) === id)) continue;
+      const st = x.character && statusOf(x.character), code = PI.charCode(id);
+      if (st) rows.push({ st, html: partyStatusHtml(st, { when: x.savedAt, device: x.device, code, alias: aliasOf(code) }) });
+      else rows.push({ st: { name: x.name }, html: `<section class="po-card"><header class="po-head"><b>${esc(aliasOf(code) || x.name)}</b><span class="grow"></span><span class="num small muted">${esc(code)}</span></header><p class="small muted">Sync again to read their whole sheet.</p></section>` });
+    }
+    rows.sort((a, b) => (a.st.name || '').localeCompare(b.st.name || ''));
+    return rows.length ? rows.map((r) => r.html).join('') : '<p class="muted">No characters yet.</p>';
+  };
+  const note = state.sync?.token ? `Everyone who syncs with GitHub, as of their last sync${syncRun.at ? ` (checked ${esc(ago(syncRun.at))})` : ''}, and the characters on this device. Names from your address book.` : 'Only the characters on this device. With GitHub sync (Menu → Sync with GitHub), every player who syncs shows here too.';
+  await ask('Party overview', `<p class="small muted">${note}</p><div class="po-list" id="poList">${build()}</div>`,
+    [...(state.sync?.token ? [{ label: 'Refresh', value: 'refresh' }] : []), { label: 'Close', value: null, kind: 'primary' }], {
+      onOpen: () => { const d = $('#dlg'); d.classList.add('wide'); d.addEventListener('close', () => d.classList.remove('wide'), { once: true }); },
+    }).then(async (v) => { if (v === 'refresh') { await runSync({ quiet: true }); return partyOverview(); } });
 }
 
 /** Earlier versions on GitHub: every sync is kept there. */

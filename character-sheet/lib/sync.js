@@ -248,12 +248,13 @@ export async function listLibraries(gh, folder) {
 export async function readParty(gh, files, cache = {}) {
   const out = {};
   for (const f of files) {
-    if (cache[f.id] && cache[f.id].sha === f.sha) { out[f.id] = cache[f.id]; continue; }
+    // Kept from last time while the file is unchanged (and it was read with its character: older caches weren't).
+    if (cache[f.id] && cache[f.id].sha === f.sha && cache[f.id].character) { out[f.id] = cache[f.id]; continue; }
     const got = await gh.read(f.path);
     if (!got) continue;
     try {
       const j = readSyncFile(got.text);
-      out[f.id] = { sha: got.sha, name: j.character.name, savedAt: j.savedAt, device: j.device || '', summary: j.summary || null };
+      out[f.id] = { sha: got.sha, name: j.character.name, savedAt: j.savedAt, device: j.device || '', summary: j.summary || null, character: j.character };
     } catch { /* not a character file */ }
   }
   return out;

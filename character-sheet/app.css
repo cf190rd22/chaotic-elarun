@@ -3642,3 +3642,28 @@ body.ch-locked .mn-lock{display:inline-flex}
 .it-flags ul { margin: 4px 0 0; padding-left: 18px; }
 .it-flags li { margin: 2px 0; }
 .rb.up { color: var(--box-up, #34d399); border-color: var(--box-up, #34d399); }
+/* Rolled dice (Portent): each recorded roll a die; a used one faded and struck. */
+.tk-dice { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.tk-die { min-width: 44px; min-height: 44px; border-radius: 10px; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; border: 2px solid var(--box-trk, var(--accent)); background: color-mix(in srgb, var(--box-trk, var(--accent)) 18%, transparent); }
+.tk-die.used { opacity: .45; text-decoration: line-through; border-style: dashed; background: none; }
+/* A ward (Arcane Ward): its Hit Points as a bar. */
+.ward-hp { font-size: 14px; } .ward-hp b { font-size: 17px; }
+.ward-bar { flex: 1 1 60px; min-width: 60px; } .ward-bar i { background: #7dd3fc !important; }
+/* Party overview: a card per player. */
+.po-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.po-card { border: 1px solid var(--line, #334); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.po-card.down { border-color: var(--bad, #ef4444); }
+.po-card h4 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+.po-head { display: flex; gap: 6px; align-items: baseline; }
+.po-line { margin: 2px 0 6px; }
+.po-hp { display: grid; gap: 4px; } .po-hp b { font-size: 18px; }
+.po-stats { margin: 6px 0; }
+.po-slots { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.po-slot { padding: 2px 8px; border-radius: 8px; border: 1px solid var(--line, #334); font-size: 13px; }
+.po-slot.out { opacity: .45; }
+.po-tk { list-style: none; margin: 0; padding: 0; }
+.po-tk li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: 1px dashed color-mix(in srgb, var(--line, #334) 60%, transparent); font-size: 14px; }
+.po-tk li.out { opacity: .5; }
+.po-rs { font-size: 11px; min-width: 34px; text-align: right; }
+.po-die { display: inline-block; min-width: 24px; padding: 0 4px; margin-left: 3px; border-radius: 6px; border: 1px solid var(--line, #334); text-align: center; }
+.po-die.used { opacity: .4; text-decoration: line-through; }

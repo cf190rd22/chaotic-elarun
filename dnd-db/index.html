@@ -3135,7 +3135,7 @@ const Parsers = (() => {
       if (!f.Level) warnings.push('No spell level found');
       return {
         type: 'spell', name: lines[0], source, tags,
-        fields: orderFields(f, ['Level', 'School', 'Casting Time', 'Range', 'Components', 'Duration', 'Concentration', 'Ritual', 'Attack/Save', 'Damage/Effect', 'Classes', 'Subclasses', 'At Higher Levels']),
+        fields: orderFields(f, ['Level', 'School', 'Casting Time', 'Range', 'Components', 'Duration', 'Concentration', 'Ritual', 'Attack/Save', 'Damage/Effect', 'Classes', 'Subclasses', 'Built on', 'At Higher Levels']),
         text: body.join('\n'), warnings,
       };
     },
@@ -4760,8 +4760,7 @@ const FACETS = {
   spell: [
     { key: 'level', label: 'Level', get: (e) => (lvlNum(e) === 99 ? null : LEVEL_LABEL(lvlNum(e))), order: (a, b) => (a === 'Cantrip' ? -1 : b === 'Cantrip' ? 1 : parseInt(a.slice(6)) - parseInt(b.slice(6))) },
     { key: 'school', label: 'School', get: (e) => e.fields.School || null },
-    { key: 'class', label: 'Class', get: (e) => (e.fields.Classes || '').split(/,\s*/).map((c) => c.trim()).filter(Boolean) },
-    { key: 'ssub', label: 'Subclass', get: (e) => (e.fields.Subclasses ? e.fields.Subclasses.split(/,\s*/).map((c) => c.trim()).filter(Boolean) : null) },
+    { key: 'class', label: 'Class', get: (e) => [e.fields.Classes, e.fields.Subclasses].filter(Boolean).join(', ').split(/,\s*/).map((c) => c.trim()).filter(Boolean) },
     { key: 'conc', label: 'Concentration', get: (e) => (e.fields.Concentration ? 'Yes' : 'No') },
     { key: 'ritual', label: 'Ritual', get: (e) => (e.fields.Ritual ? 'Yes' : 'No') },
     { key: 'area', label: 'Area', get: (e) => { const a = spellArea(e); return a ? cap(a.shape) : 'None'; } },
@@ -5655,7 +5654,7 @@ const Renderers = {
     const fx = card('Attack / Save', f['Attack/Save']) + card('Effect', f['Damage/Effect']);
     if (fx) html += `<div class="cards fit">${fx}</div>`;
     html += renderCards(f, ['Casting Time', 'Range', 'Components', 'Duration', 'Attack/Save', 'Damage/Effect',
-      'Level', 'School', 'Classes', 'Subclasses', 'Concentration', 'Ritual', 'At Higher Levels']);
+      'Level', 'School', 'Classes', 'Subclasses', 'Built on', 'Concentration', 'Ritual', 'At Higher Levels']);
     html += formatText(e.text) + renderSections(e.sections);
     if (f['At Higher Levels']) {
       html += `<div class="higher"><b><i>${lvlNum(e) === 0 ? 'Cantrip Upgrade' : 'At Higher Levels'}.</i></b> ${rich(f['At Higher Levels']).replace(/\n/g, '<br>')}</div>`;
@@ -5733,22 +5732,25 @@ function subclassesOf(className) {
   return [...App.entries.values()].filter((s) => s.type === 'subclass' && fold(s.fields.Class).trim() === k)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
-/** "Cleric, Paladin [Death Knight]" -> { classes: 'Cleric, Paladin', subs: 'Death Knight' }.
-    D&D Beyond puts a subclass that grants the spell in square brackets after its class. */
+/** "Cleric, Paladin [Death Knight]" -> { classes: 'Cleric', subs: 'Death Knight', base: 'Paladin' }.
+    D&D Beyond puts a class variant or subclass that alone gets the spell in square brackets after
+    what it's built on. The spell isn't on that base class's own list, so the base is kept apart. */
 function splitSpellClasses(str) {
-  const classes = [], subs = [];
+  const classes = [], subs = [], base = [];
   for (const part of String(str || '').split(/,(?![^[]*\])/)) {
     const m = /^\s*([^[\]]+?)\s*(?:\[([^\]]+)\])?\s*$/.exec(part); if (!m) continue;
-    if (m[1] && !classes.some((c) => fold(c) === fold(m[1]))) classes.push(m[1]);
+    const into = m[2] ? base : classes;
+    if (m[1] && !into.some((c) => fold(c) === fold(m[1]))) into.push(m[1]);
     if (m[2]) for (const x of m[2].split(/,\s*|\s+or\s+/)) if (x.trim() && !subs.some((c) => fold(c) === fold(x.trim()))) subs.push(x.trim());
   }
-  return { classes: classes.join(', '), subs: subs.join(', ') };
+  return { classes: classes.join(', '), subs: subs.join(', '), base: base.filter((b) => !classes.some((c) => fold(c) === fold(b))).join(', ') };
 }
 /** Put a spell's bracketed subclasses into their own field (returns true if it changed anything). */
 function tidySpellClasses(f) {
   if (!f || !/\[/.test(f.Classes || '')) return false;
-  const { classes, subs } = splitSpellClasses(f.Classes);
-  f.Classes = classes;
+  const { classes, subs, base } = splitSpellClasses(f.Classes);
+  if (classes) f.Classes = classes; else delete f.Classes;
+  if (base) f['Built on'] = base;
   if (subs) f.Subclasses = [...new Set([...(f.Subclasses ? f.Subclasses.split(/,\s*/) : []), ...subs.split(/,\s*/)])].join(', ');
   return true;
 }
@@ -5806,7 +5808,8 @@ function headChips(e, hue) {
     for (const sc of (e.fields.Subclasses || '').split(/,\s*/)) {
       if (!sc.trim()) continue;
       const k = fold(sc).trim(), se = [...App.entries.values()].find((x) => (x.type === 'subclass' || x.type === 'class') && fold(x.name.replace(/\s*\(.*\)$/, '')).trim() === k);
-      chips.push([sc.trim(), Types.get('subclass').hue, se ? `data-open="${esc(se.id)}" title="Subclass"` : 'title="Subclass"']);
+      const tip = `Only ${sc.trim()} gets this spell${e.fields['Built on'] ? ` (built on the ${e.fields['Built on']})` : ''}`;
+      chips.push([sc.trim(), Types.get('subclass').hue, se ? `data-open="${esc(se.id)}" title="${esc(tip)}"` : `title="${esc(tip)}"`]);
     }
     // Concentration / Ritual are shown as icons beside the name and in the Duration box.
   }
@@ -7923,7 +7926,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-28.1'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-28.2'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {

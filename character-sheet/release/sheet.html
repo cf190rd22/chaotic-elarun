@@ -3656,6 +3656,31 @@ body.ch-locked .mn-lock{display:inline-flex}
 .it-flags ul { margin: 4px 0 0; padding-left: 18px; }
 .it-flags li { margin: 2px 0; }
 .rb.up { color: var(--box-up, #34d399); border-color: var(--box-up, #34d399); }
+/* Rolled dice (Portent): each recorded roll a die; a used one faded and struck. */
+.tk-dice { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.tk-die { min-width: 44px; min-height: 44px; border-radius: 10px; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; border: 2px solid var(--box-trk, var(--accent)); background: color-mix(in srgb, var(--box-trk, var(--accent)) 18%, transparent); }
+.tk-die.used { opacity: .45; text-decoration: line-through; border-style: dashed; background: none; }
+/* A ward (Arcane Ward): its Hit Points as a bar. */
+.ward-hp { font-size: 14px; } .ward-hp b { font-size: 17px; }
+.ward-bar { flex: 1 1 60px; min-width: 60px; } .ward-bar i { background: #7dd3fc !important; }
+/* Party overview: a card per player. */
+.po-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.po-card { border: 1px solid var(--line, #334); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.po-card.down { border-color: var(--bad, #ef4444); }
+.po-card h4 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+.po-head { display: flex; gap: 6px; align-items: baseline; }
+.po-line { margin: 2px 0 6px; }
+.po-hp { display: grid; gap: 4px; } .po-hp b { font-size: 18px; }
+.po-stats { margin: 6px 0; }
+.po-slots { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.po-slot { padding: 2px 8px; border-radius: 8px; border: 1px solid var(--line, #334); font-size: 13px; }
+.po-slot.out { opacity: .45; }
+.po-tk { list-style: none; margin: 0; padding: 0; }
+.po-tk li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: 1px dashed color-mix(in srgb, var(--line, #334) 60%, transparent); font-size: 14px; }
+.po-tk li.out { opacity: .5; }
+.po-rs { font-size: 11px; min-width: 34px; text-align: right; }
+.po-die { display: inline-block; min-width: 24px; padding: 0 4px; margin-left: 3px; border-radius: 6px; border: 1px solid var(--line, #334); text-align: center; }
+.po-die.used { opacity: .4; text-decoration: line-through; }
 
 </style>
 <script>
@@ -5600,10 +5625,10 @@ body.ch-locked .mn-lock{display:inline-flex}
       r = null;
     }
     if (!r) return null;
-    const nm = it.nick || it.name;
-    if (r.needsAttunement) return it.attuned ? null : `attune ${nm} to cast it`;
+    const nm2 = it.nick || it.name;
+    if (r.needsAttunement) return it.attuned ? null : `attune ${nm2} to cast it`;
     const wearable = ["weapon", "armor", "shield"].includes(r.kind) || !!r.magic;
-    if (wearable && !it.equipped && !it.attuned) return `equip ${nm} to cast it`;
+    if (wearable && !it.equipped && !it.attuned) return `equip ${nm2} to cast it`;
     return null;
   }
 
@@ -5736,33 +5761,33 @@ ${it.text || ""}`)])];
   function itemSpellText(text, spellName, notes = "", longer = []) {
     let t = String(text || "").replace(/\s+/g, " ");
     for (const L of longer) t = t.replace(new RegExp(String(L).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*"), "gi"), "\xA4");
-    const nm = String(spellName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
+    const nm2 = String(spellName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
     const lvIn = (x) => {
       const k = /(\d)(?:st|nd|rd|th)|level\s*(\d)/i.exec(x || "");
       return k ? +(k[1] || k[2]) : null;
     };
     let level = null, charges = null, perLevel = null;
-    const m = new RegExp(`\\b${nm}\\s*\\(((?:at\\s+)?(?:level\\s*\\d|\\d(?:st|nd|rd|th))[^)]*)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, "i").exec(t);
+    const m = new RegExp(`\\b${nm2}\\s*\\(((?:at\\s+)?(?:level\\s*\\d|\\d(?:st|nd|rd|th))[^)]*)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, "i").exec(t);
     if (m) {
       level = lvIn(m[1]);
       if (m[2]) charges = +m[2];
     }
-    const pb = new RegExp(`\\b${nm}\\s*\\((\\d+)\\s*charges?\\s+per\\s+spell\\s+level(?:[^)]*?(?:up to|maximum(?: of)?)\\s+(?:level\\s+)?(\\d))?[^)]*\\)`, "i").exec(t);
+    const pb = new RegExp(`\\b${nm2}\\s*\\((\\d+)\\s*charges?\\s+per\\s+spell\\s+level(?:[^)]*?(?:up to|maximum(?: of)?)\\s+(?:level\\s+)?(\\d))?[^)]*\\)`, "i").exec(t);
     if (pb) perLevel = { per: +pb[1], max: pb[2] ? +pb[2] : null };
-    const c2 = new RegExp(`\\b${nm}\\s*\\((?:expends?\\s+)?(\\d+)\\s*charges?\\b[^)]*\\)`, "i").exec(t);
+    const c2 = new RegExp(`\\b${nm2}\\s*\\((?:expends?\\s+)?(\\d+)\\s*charges?\\b[^)]*\\)`, "i").exec(t);
     if (charges == null && !perLevel && c2) charges = +c2[1];
     if (/charge cost/i.test(t)) {
-      const pl = new RegExp(`\\b${nm}\\s+(\\d+)\\s+charges?\\s+per\\s+spell\\s+level(?:\\s*\\(maximum\\s+(\\d+)[^)]*\\))?`, "i").exec(t);
+      const pl = new RegExp(`\\b${nm2}\\s+(\\d+)\\s+charges?\\s+per\\s+spell\\s+level(?:\\s*\\(maximum\\s+(\\d+)[^)]*\\))?`, "i").exec(t);
       if (pl) perLevel = { per: +pl[1], max: pl[2] ? +pl[2] : null };
       else {
-        const row = new RegExp(`\\b${nm}(?:\\s*\\(([^)]*)\\))?\\s+(\\d+)\\b(?!\\s*(?:(?:feet|foot|ft|minutes?|hours?|days?)\\b|d\\d|%))`, "i").exec(t);
+        const row = new RegExp(`\\b${nm2}(?:\\s*\\(([^)]*)\\))?\\s+(\\d+)\\b(?!\\s*(?:(?:feet|foot|ft|minutes?|hours?|days?)\\b|d\\d|%))`, "i").exec(t);
         if (row) {
           if (charges == null) charges = +row[2];
           if (level == null && row[1]) level = lvIn(row[1]);
         }
       }
     }
-    const wf = new RegExp(`(?:no more than (\\d+)|\\d+ or more)(?: of [^.]{0,30}?)? charges[^.]{0,40}? cast (?:the )?${nm}[^.]*\\.\\s*For (\\d+) charges?, you cast the (?:level (\\d)|(\\d)(?:st|nd|rd|th)[- ]level) version[^.]*\\.\\s*You (?:can )?increase the spell(?:[\u2019']?s)?(?: slot)? level by (?:1|one) for each additional charge`, "i").exec(t);
+    const wf = new RegExp(`(?:no more than (\\d+)|\\d+ or more)(?: of [^.]{0,30}?)? charges[^.]{0,40}? cast (?:the )?${nm2}[^.]*\\.\\s*For (\\d+) charges?, you cast the (?:level (\\d)|(\\d)(?:st|nd|rd|th)[- ]level) version[^.]*\\.\\s*You (?:can )?increase the spell(?:[\u2019']?s)?(?: slot)? level by (?:1|one) for each additional charge`, "i").exec(t);
     const total = +(/\b(?:has|have) (\d+) charges\b/i.exec(t)?.[1] || 0);
     if (wf && (wf[1] || total)) {
       const max = wf[1] ? +wf[1] : total, c0 = +wf[2], l0 = +(wf[3] || wf[4]);
@@ -5770,18 +5795,18 @@ ${it.text || ""}`)])];
       charges = c0;
       perLevel = { from: l0, base: c0, max: Math.min(9, l0 + (max - c0)) };
     }
-    const om = new RegExp(`\\b${nm}\\s*\\((\\d+) or more charges[^)]*\\)`, "i").exec(t);
+    const om = new RegExp(`\\b${nm2}\\s*\\((\\d+) or more charges[^)]*\\)`, "i").exec(t);
     if (om && !perLevel && total && /increase the spell(?:[’']?s)?(?: slot)? level by (?:1|one) for each additional charge/i.test(t)) {
       charges = +om[1];
       perLevel = { base: +om[1], extra: total - +om[1] };
     }
-    const eq = new RegExp(`no more than (\\d+) charges to cast [^.]*\\b${nm}\\b[^.]*?(?:\\.|;)[^.]*level is equal to the number of (?:expended )?charges`, "i").exec(t);
+    const eq = new RegExp(`no more than (\\d+) charges to cast [^.]*\\b${nm2}\\b[^.]*?(?:\\.|;)[^.]*level is equal to the number of (?:expended )?charges`, "i").exec(t);
     if (eq && !perLevel) perLevel = { per: 1, max: Math.min(9, +eq[1]) };
     if (charges == null && !perLevel) {
       const ex = new RegExp(`expend (\\d+|one|two|three|four|five|six)(?: or more)? (?:of (?:the|its) [^.]{0,30}?)?charges?(?: \\([^)]*\\))?(?: [^.]{0,30}?)? (?:to|and) cast ([^.]{0,80})`, "gi");
       let k;
       while (k = ex.exec(t)) {
-        if (new RegExp(`\\b${nm}\\b`, "i").test(k[2]) || /\b(?:one of|the following|these|its) spells?\b|\bone of the following\b/i.test(k[2])) {
+        if (new RegExp(`\\b${nm2}\\b`, "i").test(k[2]) || /\b(?:one of|the following|these|its) spells?\b|\bone of the following\b/i.test(k[2])) {
           charges = NUMW[k[1].toLowerCase()] ?? +k[1];
           break;
         }
@@ -5789,7 +5814,7 @@ ${it.text || ""}`)])];
     }
     const noteN = /\b(\d+)\s*charges?\b/i.exec(String(notes || ""));
     if (charges == null && !perLevel && noteN) charges = +noteN[1];
-    const at = new RegExp(`\\b${nm}\\b`, "i").exec(t), near = at ? t.slice(at.index, at.index + 380).split(/(?<=\.)\s+(?=(?:[A-Z][\w’'-]*\s?){1,4}\.\s)/)[0] : "";
+    const at = new RegExp(`\\b${nm2}\\b`, "i").exec(t), near = at ? t.slice(at.index, at.index + 380).split(/(?<=\.)\s+(?=(?:[A-Z][\w’'-]*\s?){1,4}\.\s)/)[0] : "";
     const once = /can[’']?t be used to cast (?:that|the same|this) spell again until the next dawn|(?:that|this) bead can[’']?t be used again until the next dawn|once one of these properties is used, that property can[’']?t be used again until the next dawn|can[’']?t cast (?:that|the same|this) spell again from (?:it|the \w+) until the next dawn/i.test(t) || /can[’']?t (?:be used|be cast|cast)[^.]{0,50}again until the next dawn|can[’']?t be used to cast (?:it|that|this)[^.]{0,30}until the next dawn|can[’']?t do so again until the next dawn/i.test(near);
     return { level, charges, perLevel, once };
   }
@@ -6313,6 +6338,16 @@ ${it.text || ""}`)])];
     if (!n2) return { character: c, events };
     const hpBefore = currentHp(c, d);
     let rest = n2;
+    for (const w of d.trackers.filter((t) => t.type === "ward" && t.active && t.up && t.left > 0)) {
+      if (!rest) break;
+      const a = Math.min(w.left, rest);
+      rest -= a;
+      p.trackerUsed = { ...p.trackerUsed || {}, [w.key]: w.used + a };
+      events.push({ type: "ward", label: w.label, absorbed: a, left: w.left - a, max: w.max });
+      stamp(next, "trackerUsed");
+    }
+    if (!rest) return { character: next, events };
+    const taken = rest;
     const temp = +p.temp || 0;
     if (temp > 0) {
       const a = Math.min(temp, rest);
@@ -6341,7 +6376,7 @@ ${it.text || ""}`)])];
         }
       } else p.hp = after2;
     }
-    if (p.concentration && !p.dead) events.push({ type: "concentrationSave", spell: p.concentration.spell, damage: n2, dc: Math.min(30, Math.max(10, Math.floor(n2 / 2))), bonus: d.concBonus ?? d.saves.CON.bonus, x: d.concAd || null });
+    if (p.concentration && !p.dead) events.push({ type: "concentrationSave", spell: p.concentration.spell, damage: taken, dc: Math.min(30, Math.max(10, Math.floor(taken / 2))), bonus: d.concBonus ?? d.saves.CON.bonus, x: d.concAd || null });
     stamp(next, "hp", "temp", "deathSaves", "concentration", "dead");
     return { character: next, events };
   }
@@ -6561,12 +6596,55 @@ ${it.text || ""}`)])];
   function useTracker(c, lib, key2, delta = 1) {
     const d = derive(c, lib), t = d.trackers.find((x) => x.key === key2);
     if (!t) return { character: c, events: [{ type: "blocked", reason: "no such tracker" }] };
+    if (t.type === "ward" && !t.up) return { character: c, events: [{ type: "blocked", reason: `${t.label}: not raised yet` }] };
     if (delta > 0 && t.left < delta) return { character: c, events: [{ type: "blocked", reason: `${t.label}: none left` }] };
+    if (t.type === "dice") {
+      const next2 = clone2(c), p2 = play(next2), rolls = (p2.trackerRolls || {})[key2] || [];
+      for (let k = 0; k < Math.abs(delta); k++) {
+        const i = delta > 0 ? rolls.findIndex((r) => !r.used) : rolls.map((r) => r.used).lastIndexOf(true);
+        if (i >= 0) rolls[i].used = delta > 0;
+      }
+      stamp(next2, "trackerRolls");
+      return { character: next2, events: [] };
+    }
     const next = clone2(c), p = play(next);
     p.trackerUsed = p.trackerUsed || {};
     p.trackerUsed[key2] = Math.max(0, Math.min(t.max, (+p.trackerUsed[key2] || 0) + delta));
     stamp(next, "trackerUsed");
     return { character: next, events: [] };
+  }
+  function recordDice(c, key2, values) {
+    const next = clone2(c), p = play(next);
+    p.trackerRolls = { ...p.trackerRolls || {}, [key2]: values.map((v) => ({ v: Math.max(1, Math.floor(+v) || 1), used: false })) };
+    stamp(next, "trackerRolls");
+    return { character: next, events: [] };
+  }
+  function useDie(c, key2, i, used = true) {
+    const next = clone2(c), p = play(next), r = ((p.trackerRolls || {})[key2] || [])[i];
+    if (!r) return { character: c, events: [] };
+    r.used = !!used;
+    stamp(next, "trackerRolls");
+    return { character: next, events: [] };
+  }
+  function raiseWard(c, lib, key2) {
+    const t = derive(c, lib).trackers.find((x) => x.key === key2);
+    if (!t) return { character: c, events: [] };
+    if (t.up) return { character: c, events: [{ type: "blocked", reason: `${t.label} is already up: it comes again after a Long Rest` }] };
+    const next = clone2(c), p = play(next);
+    p.wardUp = { ...p.wardUp || {}, [key2]: true };
+    p.trackerUsed = { ...p.trackerUsed || {} };
+    delete p.trackerUsed[key2];
+    stamp(next, "wardUp", "trackerUsed");
+    return { character: next, events: [{ type: "ward", label: t.label, left: t.max, max: t.max, raised: true }] };
+  }
+  function wardChange(c, lib, key2, n2) {
+    const t = derive(c, lib).trackers.find((x) => x.key === key2);
+    if (!t || !t.up) return { character: c, events: [{ type: "blocked", reason: `${t?.label || "The ward"}: not raised yet` }] };
+    const next = clone2(c), p = play(next);
+    const used = Math.max(0, Math.min(t.max, t.used + Math.floor(+n2 || 0)));
+    p.trackerUsed = { ...p.trackerUsed || {}, [key2]: used };
+    stamp(next, "trackerUsed");
+    return { character: next, events: [{ type: "ward", label: t.label, left: t.max - used, max: t.max }] };
   }
   function hitDiceLeft(c, d) {
     const used = (c.play || {}).hitDiceUsed || {};
@@ -6627,13 +6705,22 @@ ${it.text || ""}`)])];
     }
   }
   function shortRest(c, lib, { endConcentration = false } = {}) {
-    const d = derive(c, lib), next = clone2(c), p = play(next), changes = [];
+    const d = derive(c, lib), next = clone2(c), p = play(next), changes = [], rolls = [];
     for (const t of d.trackers) {
       const used = +(p.trackerUsed || {})[t.key] || 0;
       if (t.buildUp) {
         if (t.emptyOn === "short" && used < t.max) {
           p.trackerUsed = { ...p.trackerUsed || {}, [t.key]: t.max };
           changes.push(`${t.label}: all lost`);
+        }
+        continue;
+      }
+      if (t.type === "ward") continue;
+      if (t.type === "dice") {
+        if (t.reset === "short") {
+          p.trackerRolls = { ...p.trackerRolls || {}, [t.key]: [] };
+          changes.push(`${t.label}: roll ${t.max}${t.die} again and record them`);
+          rolls.push({ key: t.key, label: t.label, n: t.max, die: t.die });
         }
         continue;
       }
@@ -6656,8 +6743,8 @@ ${it.text || ""}`)])];
       changes.push(`Stopped concentrating on ${p.concentration.spell}`);
       p.concentration = null;
     }
-    stamp(next, "trackerUsed", "pactUsed", "spells", "concentration", "companions");
-    return { character: restCompanions(next, lib, "short"), events: [{ type: "rest", rest: "short", changes, notes: (c.restNotes || {}).short || "" }] };
+    stamp(next, "trackerUsed", "pactUsed", "spells", "concentration", "companions", ...rolls.length ? ["trackerRolls"] : []);
+    return { character: restCompanions(next, lib, "short"), events: [{ type: "rest", rest: "short", changes, notes: (c.restNotes || {}).short || "" }, ...rolls.length ? [{ type: "diceRoll", rolls }] : []] };
   }
   function longRest(c, lib, { endConcentration = true } = {}) {
     const wasHeld = c.play?.held || null;
@@ -6683,9 +6770,26 @@ ${it.text || ""}`)])];
     p.pactUsed = 0;
     if (Object.values(p.hitDiceUsed || {}).some(Boolean)) changes.push("All hit dice back");
     p.hitDiceUsed = {};
-    const rolls = [];
+    const rolls = [], dice = [];
     for (const t of d.trackers) {
       const used = +(p.trackerUsed || {})[t.key] || 0;
+      if (t.type === "dice") {
+        if (resetsOn(t.reset, "long")) {
+          p.trackerRolls = { ...p.trackerRolls || {}, [t.key]: [] };
+          if (t.active) {
+            dice.push({ key: t.key, label: t.label, n: t.max, die: t.die });
+            changes.push(`${t.label}: roll ${t.max}${t.die} and record them`);
+          }
+        }
+        continue;
+      }
+      if (t.type === "ward") {
+        if (t.up) changes.push(`${t.label} ends: raise it again with an Abjuration spell`);
+        p.wardUp = { ...p.wardUp || {} };
+        delete p.wardUp[t.key];
+        delete p.trackerUsed?.[t.key];
+        continue;
+      }
       if (t.buildUp) {
         if (t.emptyOn && used < t.max) {
           p.trackerUsed = { ...p.trackerUsed || {}, [t.key]: t.max };
@@ -6718,8 +6822,8 @@ ${it.text || ""}`)])];
       p.concentration = null;
     }
     if ((next.companions || []).some((x) => x.kind !== "form" && (x.hp !== null || +x.temp || Object.keys(x.used || {}).length))) changes.push("Companions rested: HP and abilities back");
-    stamp(next, "hp", "temp", "deathSaves", "slotsUsed", "pactUsed", "hitDiceUsed", "trackerUsed", "spells", "conditions", "exhaustion", "concentration", "tempAdjust", "activeModes", "companions");
-    return { character: restCompanions(next, lib, "long"), events: [{ type: "rest", rest: "long", changes, notes: (c.restNotes || {}).long || "" }, ...rolls.length ? [{ type: "regainRoll", rolls }] : []] };
+    stamp(next, "hp", "temp", "deathSaves", "slotsUsed", "pactUsed", "hitDiceUsed", "trackerUsed", "spells", "conditions", "exhaustion", "concentration", "tempAdjust", "activeModes", "companions", "trackerRolls", "wardUp");
+    return { character: restCompanions(next, lib, "long"), events: [{ type: "rest", rest: "long", changes, notes: (c.restNotes || {}).long || "" }, ...rolls.length ? [{ type: "regainRoll", rolls }] : [], ...dice.length ? [{ type: "diceRoll", rolls: dice }] : []] };
   }
   var HP_MAX_RESETS = [["long", "Long rest"], ["short", "Short or long rest"], ["battle", "End of the fight"], ["never", "Never (until I change it)"]];
   function setMaxHpAdjust(c, value, reset = "long") {
@@ -7160,10 +7264,10 @@ ${it.text || ""}`)])];
       const pack = tables.packs.get(fold(name).replace(/[’'`]/g, "").replace(/[^a-z0-9]+/g, " ").trim());
       if (pack) {
         for (const p of pack) {
-          const nm = shownName(mundane(tables, p.name), p.name);
-          const r2 = addItem(next, lib, { name: nm, qty: p.qty * qty, pack: name, ...tag });
+          const nm2 = shownName(mundane(tables, p.name), p.name);
+          const r2 = addItem(next, lib, { name: nm2, qty: p.qty * qty, pack: name, ...tag });
           next = r2.character;
-          added.push(`${p.qty * qty > 1 ? p.qty * qty + " \xD7 " : ""}${nm}`);
+          added.push(`${p.qty * qty > 1 ? p.qty * qty + " \xD7 " : ""}${nm2}`);
         }
         continue;
       }
@@ -8507,21 +8611,21 @@ ${it.text || ""}`)])];
       return null;
     })();
     for (const f of feats) {
-      const t = String(f.text || "").replace(/\s+/g, " "), nm = cleanName(f.name);
+      const t = String(f.text || "").replace(/\s+/g, " "), nm2 = cleanName(f.name);
       for (const m of t.matchAll(/[^.]*?your choice of ([A-Z][a-z]+(?:,? (?:or )?[A-Z][a-z]+)*) damage or (?:its|the weapon's|their) normal damage type/g)) {
         const s = m[0];
         if (!/\byou (?:deal|hit|make)\b|\byour (?:Unarmed Strike|weapon|pact weapon)/i.test(s) || /\bwhenever it\b|\bit hits\b|\bspell\b/i.test(s)) continue;
         const onUnarmed = /unarmed/i.test(s), onWeapon = /\bweapons?\b/i.test(s), types = m[1].split(/,\s*|\s+or\s+/).filter(Boolean).join(" or ");
         for (const r of rows) if (r.kind === "weapon" && (r.attackKey === "unarmed" ? onUnarmed : onWeapon) && r.effects[0]) {
           r.effects[0] = { ...r.effects[0], note: [r.effects[0].note, `or ${types}`].filter(Boolean).join(" \xB7 ") };
-          r.text = [r.text, `${nm}: can deal ${types} damage instead${/while your Rage/i.test(s) ? " while raging" : ""}.`].filter(Boolean).join("\n");
+          r.text = [r.text, `${nm2}: can deal ${types} damage instead${/while your Rage/i.test(s) ? " while raging" : ""}.`].filter(Boolean).join("\n");
         }
       }
       const reach = /\byour reach (?:increases|is increased|extends) by (\d+) feet|\breach (?:for|of) [^.]*? increases by (\d+) feet/i.exec(t);
       if (reach) {
         const when = (/\b(while|when) ([^,.]{4,60})/i.exec(t.slice(Math.max(0, reach.index - 120), reach.index + 80)) || [])[0] || "";
         for (const r of rows) if (r.kind === "weapon" && !/ft\.? \//.test(r.range || "") && !/range|thrown|ammunition/i.test(r.text || ""))
-          r.text = [r.text, `${nm}: reach +${reach[1] || reach[2]} ft${when ? " " + when.trim() : ""}.`].filter(Boolean).join("\n");
+          r.text = [r.text, `${nm2}: reach +${reach[1] || reach[2]} ft${when ? " " + when.trim() : ""}.`].filter(Boolean).join("\n");
       }
     }
     const classDc = {};
@@ -8992,9 +9096,20 @@ ${cleanName(f.name)}: ${p.text}`;
       const ofItem = (c.inventory || []).find((it) => t.item && it.id === t.item || it.chargesKey && it.chargesKey === t.key);
       const itemReady = !ofItem || !itemOff(lib, ofItem);
       const active = itemReady && !(t.minLevel && lvlForRange < t.minLevel) && !(t.maxLevel && lvlForRange > t.maxLevel) && !(t.column && !colVal);
-      const used = Math.min(max, Math.max(0, +(c.play?.trackerUsed || {})[t.key] || 0));
+      let used = Math.min(max, Math.max(0, +(c.play?.trackerUsed || {})[t.key] || 0));
       const ra = t.resetAt && (levelOf[t.resetAt.cls] ?? 0) >= t.resetAt.level ? t.resetAt.reset : null;
-      return { ...t, reset: ra || t.reset, max, used, left: max - used, active };
+      const extra = {};
+      if (t.type === "dice") {
+        const rolls = ((c.play?.trackerRolls || {})[t.key] || []).slice(0, max);
+        extra.rolls = rolls;
+        extra.recorded = rolls.length > 0;
+        extra.die = (t.dieSteps || []).reduce((dd, [lv, x]) => lvlForRange >= lv ? x : dd, t.die || "d20");
+        used = max - rolls.filter((r) => !r.used).length;
+      } else if (t.type === "ward") {
+        extra.up = !!(c.play?.wardUp || {})[t.key];
+        if (!extra.up) used = max;
+      }
+      return { ...t, ...extra, reset: ra || t.reset, max, used, left: max - used, active };
     });
     return {
       proficiencies: profs,
@@ -9510,6 +9625,55 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     return next.trackers;
   }
+  var NUMW3 = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  var countOf = (w) => w == null || w === "" ? 1 : NUMW3[String(w).toLowerCase()] ?? (+w || 1);
+  function recordedDice(name, text, later = []) {
+    const t = String(text || "");
+    const m = /\broll (a|an|one|two|three|four|five|six|\d+)?\s*(d\d+)s?(?: (twice|three times))? and record the numbers? rolled/i.exec(t);
+    if (!m) return null;
+    const n2 = m[3] ? /twice/i.test(m[3]) ? 2 : 3 : countOf(m[1]);
+    const reset = /short or long rest/i.test(t) ? "short" : /long rest/i.test(t) ? "long" : /\bdawn\b/i.test(t) ? "dawn" : "long";
+    const dieSteps = [...t.matchAll(/\bat (\d+)(?:st|nd|rd|th) level,? it,? becomes an? (d\d+)/gi)].map((x) => [+x[1], x[2].toLowerCase()]);
+    const more = later.map((l) => ({ level: +l.level, m: new RegExp(`\\broll (two|three|four|five|six|\\d+) (d\\d+)s? for your ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} feature`, "i").exec(l.text || "") })).filter((x) => x.m).map((x) => [x.level, countOf(x.m[1])]).sort((a, b) => a[0] - b[0]);
+    return { n: n2, die: m[2].toLowerCase(), reset, dieSteps, more };
+  }
+  function wardFromText(text) {
+    const m = /\bward has (?:a )?Hit Points? maximum equal to (twice|three times|)\s*your (\w+) level plus your (\w+) modifier/i.exec(String(text || ""));
+    if (!m) return null;
+    const ab3 = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" }[m[3].toLowerCase()];
+    if (!ab3) return null;
+    const mult = /twice/i.test(m[1]) ? 2 : /three/i.test(m[1]) ? 3 : 1;
+    return { formula: `${mult > 1 ? mult + "*" : ""}LVL + ${ab3}`, cls: m[2][0].toUpperCase() + m[2].slice(1).toLowerCase() };
+  }
+  function specialTracker(c, name, text, later, tag = {}) {
+    const dice = recordedDice(name, text, later), ward = dice ? null : wardFromText(text);
+    if (!dice && !ward) return null;
+    const key2 = (dice ? "dice:" : "ward:") + fold(name).replace(/[^a-z0-9]+/g, "-");
+    if ((c.trackerDismissed || []).includes(key2) || (c.trackers || []).some((t) => t.key === key2)) return null;
+    const made = dice ? {
+      key: key2,
+      label: name,
+      type: "dice",
+      die: dice.die,
+      ...dice.dieSteps.length ? { dieSteps: dice.dieSteps } : {},
+      max: dice.n,
+      maxFormula: dice.more.length ? dice.more.reduceRight((f, [lv, n2]) => `LVL >= ${lv} ? ${n2} : ${f}`, String(dice.n)) : null,
+      reset: dice.reset,
+      note: `roll ${dice.n}${dice.die} after a ${dice.reset === "short" ? "Short or Long" : dice.reset === "dawn" ? "dawn" : "Long"} Rest and record them; each is used once`
+    } : {
+      key: key2,
+      label: name,
+      type: "ward",
+      max: 1,
+      maxFormula: ward.formula,
+      reset: "long",
+      wardClass: ward.cls,
+      note: "raised when you cast an Abjuration spell with a spell slot; takes your damage first; ends on a Long Rest"
+    };
+    const out = { minLevel: null, maxLevel: null, levelFrom: null, category: null, auto: true, link: name, ...made, ...tag, ...ward ? { levelFrom: tag.levelFrom || ward.cls } : {} };
+    const old = (c.trackers || []).find((t) => !t.auto && sameFeature(t, name));
+    return old ? { ...out, category: old.category ?? null, replaces: old.key } : out;
+  }
   function featureTrackers(c, lib, d, levelIndex = null) {
     const out = [];
     const have = () => ({ trackers: [...c.trackers || [], ...out], trackerDismissed: c.trackerDismissed });
@@ -9520,7 +9684,15 @@ ${cleanName(f.name)}: ${p.text}`;
       for (const e of entries) for (const s of e.sections || []) for (const it of s.items || []) {
         if (!+it.level || +it.level > k.level || /^spellcasting$|^pact magic$/i.test(bare(it.name)) || rep(it.name)) continue;
         if (cols.has(bare(it.name.replace(/\s*\(.*\)\s*$/, "")))) continue;
-        const t = usesTracker(have(), it.name.replace(/\s*\(.*\)\s*$/, ""), it.text, { levelFrom: k.cls, levelIndex: levelIndexFor(c, k.cls, +it.level, levelIndex), origin: e.type });
+        const tag = { levelFrom: k.cls, levelIndex: levelIndexFor(c, k.cls, +it.level, levelIndex), origin: e.type };
+        const later = entries.flatMap((x) => (x.sections || []).flatMap((ss) => ss.items || [])).filter((x) => x !== it);
+        const sp = specialTracker(have(), it.name.replace(/\s*\(.*\)\s*$/, ""), it.text, later, tag);
+        if (sp) {
+          out.push(sp);
+          continue;
+        }
+        if (recordedDice(it.name, it.text) || wardFromText(it.text)) continue;
+        const t = usesTracker(have(), it.name.replace(/\s*\(.*\)\s*$/, ""), it.text, tag);
         if (t) out.push(t);
       }
     }
@@ -11396,6 +11568,69 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   var matchText = (m) => `${m.from}${m.to && fold(m.to) !== fold(m.from) ? ` \u2192 ${m.to}` : ""}${m.base && fold(m.base) !== fold(m.to || m.from) ? ` (${m.base})` : ""}`;
 
+  // lib/partystatus.js
+  var nm = (t) => t.nick || t.label;
+  function partyStatus(c, lib) {
+    const d = derive(c, lib), p = c.play || {};
+    const sl = slotsLeft(c, d);
+    const slots = d.slots.map((max, i) => ({ level: i + 1, max, left: sl.regular[i] })).filter((s) => s.max > 0);
+    const trackers = d.trackers.filter((t) => t.active && t.max > 0).map((t) => ({
+      key: t.key,
+      name: nm(t),
+      max: t.max,
+      left: t.left,
+      reset: t.reset || "",
+      type: t.buildUp ? "up" : t.type || "boxes",
+      ...t.type === "dice" ? { die: t.die, rolls: (t.rolls || []).map((r) => ({ v: r.v, used: !!r.used })), recorded: !!t.recorded } : {},
+      ...t.type === "ward" ? { up: !!t.up } : {}
+    }));
+    const companions = [];
+    for (const comp of c.companions || []) {
+      try {
+        const v = companionView(c, lib, d, comp);
+        companions.push({
+          name: v.name,
+          block: v.blockName || v.label || "",
+          form: comp.kind === "form",
+          active: !!comp.active,
+          missing: !!v.missing,
+          hp: v.hp ?? null,
+          hpMax: v.hpMax ?? null,
+          temp: v.temp || 0,
+          ac: v.block?.acValue ?? v.acBlock ?? null
+        });
+      } catch {
+        companions.push({ name: comp.nickname || comp.ref?.name || "Companion", missing: true, active: !!comp.active });
+      }
+    }
+    const hd = hitDiceLeft(c, d);
+    return {
+      name: c.name,
+      level: d.totalLevel,
+      line: d.classes.map((k) => `${k.cls}${k.subclass ? ` (${k.subclass})` : ""} ${k.level}`).join(" / "),
+      species: c.species || "",
+      hp: currentHp(c, d),
+      hpMax: d.hpMax,
+      temp: +p.temp || 0,
+      ac: d.ac,
+      speed: d.speed ?? null,
+      perception: d.passives?.Perception ?? null,
+      insight: d.passives?.Insight ?? null,
+      investigation: d.passives?.Investigation ?? null,
+      conditions: (p.conditions || []).map((x) => typeof x === "string" ? x : x?.name).filter(Boolean),
+      exhaustion: d.exhaustion || 0,
+      concentration: p.concentration?.spell || null,
+      inspiration: !!p.inspiration,
+      dead: !!p.dead,
+      deathSaves: currentHp(c, d) === 0 && p.deathSaves ? { pass: +p.deathSaves.pass || 0, fail: +p.deathSaves.fail || 0 } : null,
+      slots,
+      pact: sl.pact,
+      hitDice: Object.entries(hd).map(([die, x]) => ({ die: `d${die}`, left: x.left, total: x.total })),
+      trackers,
+      companions
+    };
+  }
+
   // lib/export.js
   var EXPORT_FORMAT = "elarun-character-export";
   var PLAYER_TYPES2 = ["class", "subclass", "species", "background", "feat", "spell", "item"];
@@ -11796,7 +12031,7 @@ ${cleanName(f.name)}: ${p.text}`;
   async function readParty(gh, files, cache2 = {}) {
     const out = {};
     for (const f of files) {
-      if (cache2[f.id] && cache2[f.id].sha === f.sha) {
+      if (cache2[f.id] && cache2[f.id].sha === f.sha && cache2[f.id].character) {
         out[f.id] = cache2[f.id];
         continue;
       }
@@ -11804,7 +12039,7 @@ ${cleanName(f.name)}: ${p.text}`;
       if (!got) continue;
       try {
         const j = readSyncFile(got.text);
-        out[f.id] = { sha: got.sha, name: j.character.name, savedAt: j.savedAt, device: j.device || "", summary: j.summary || null };
+        out[f.id] = { sha: got.sha, name: j.character.name, savedAt: j.savedAt, device: j.device || "", summary: j.summary || null, character: j.character };
       } catch {
       }
     }
@@ -12919,8 +13154,8 @@ ${cleanName(f.name)}: ${p.text}`;
             i++;
             continue;
           }
-          const nm = n2.match(subRe);
-          if (nm && isHead(nm[1]) || bareHead(i)) break;
+          const nm2 = n2.match(subRe);
+          if (nm2 && isHead(nm2[1]) || bareHead(i)) break;
           if (isBullet(n2)) {
             const r = bullets(i);
             i = r.i;
@@ -13303,9 +13538,9 @@ ${cleanName(f.name)}: ${p.text}`;
     const cls = classLevels2(f["CLASS  LEVEL"] || f["CLASS LEVEL"]);
     for (const [name, n2] of cls) {
       const e = find("class", name);
-      const nm = e ? e.name : name;
+      const nm2 = e ? e.name : name;
       if (!e) notes.push(`${name} isn't in your database: its levels are recorded, its features will show once the DM adds it.`);
-      for (let i = 0; i < n2; i++) c.levels.push({ cls: nm, hp: { method: c.levels.length === 0 ? "max" : "avg" }, choices: {}, at: null });
+      for (let i = 0; i < n2; i++) c.levels.push({ cls: nm2, hp: { method: c.levels.length === 0 ? "max" : "avg" }, choices: {}, at: null });
     }
     if (cls.length > 1) notes.push(`Level order unknown: recorded as ${cls.map(([a, b]) => `${b} ${a}`).join(" then ")}.`);
     const features = [f.FeaturesTraits1, f.FeaturesTraits2, f.FeaturesTraits3, f.FeaturesTraits4, f.FeaturesTraits5, f.FeaturesTraits6].filter(Boolean).join("\n");
@@ -13873,19 +14108,19 @@ ${cleanName(f.name)}: ${p.text}`;
         const d = docs[i];
         if (kinds && !kinds.includes(d.kind)) continue;
         if (phrases.length && !phrases.every((p) => full[i].includes(" " + p + " ") || full[i].includes(" " + p))) continue;
-        const nm = norm2(d.name);
+        const nm2 = norm2(d.name);
         let sc = v + (d.boost || 0);
         let named = true;
-        if (nm === qName) sc += 1e3;
-        else if (nm.startsWith(qName)) sc += 600;
-        else if ((" " + nm).includes(" " + qName)) sc += 400;
-        else if (nm.includes(qName)) sc += 250;
+        if (nm2 === qName) sc += 1e3;
+        else if (nm2.startsWith(qName)) sc += 600;
+        else if ((" " + nm2).includes(" " + qName)) sc += 400;
+        else if (nm2.includes(qName)) sc += 250;
         else {
           named = false;
           if (qName.includes(" ") && full[i].includes(" " + qName)) sc += 20;
           sc += d.prior || 0;
         }
-        out.push([sc - (named ? nm.length * 0.05 : 0), d]);
+        out.push([sc - (named ? nm2.length * 0.05 : 0), d]);
       }
       out.sort((a, b) => (a[1].legacy ? 1 : 0) - (b[1].legacy ? 1 : 0) || b[0] - a[0] || a[1].name.localeCompare(b[1].name));
       return out.slice(0, limit).map((x) => x[1]);
@@ -14485,6 +14720,7 @@ ${cleanName(f.name)}: ${p.text}`;
     for (const e of events) {
       if (e.type === "blocked") toast(e.reason === "dead" ? "Dead: use Revive\u2026 on the death saves card first" : cap5(e.reason), "warn");
       else if (e.type === "cast") toast(`Cast ${e.spell}${e.level ? ` at level ${e.level}` : ""}${e.ritual ? " as a ritual" : ""}`);
+      else if (e.type === "ward") toast(e.raised ? `${e.label} up: ${e.max} HP` : e.absorbed != null ? `${e.label} took ${e.absorbed}: ${e.left}/${e.max} left` : `${e.label}: ${e.left}/${e.max} HP`, e.absorbed != null && !e.left ? "warn" : "");
       else if (e.type === "concentrationEnded") toast(`Concentration on ${e.spell} ended (${e.reason})`, "warn", 5e3);
       else if (e.type === "down") {
         const rs = remindersAt(state.char, LB(), "down");
@@ -16094,7 +16330,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     t = t.replace(/^\s*[-–:·]?\s*/, "").replace(/^\([^)]*\)\s*/, "").trim();
     return t || "Uses";
   };
-  var useBtn = (t) => t ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? "" : "disabled"}>\u25C8 Use ${esc(tkFull(t))} (${esc(usedShort(/charges$/i.test(t.label || "") ? "Charges" : "Uses", t.used, t.max))})</button>` : "";
+  var useBtn = (t) => t && t.type !== "ward" ? `<button class="ov-use" data-act="tUse" data-key="${esc(t.key)}" data-d="1" ${t.left ? "" : "disabled"}>\u25C8 Use ${esc(tkFull(t))} (${esc(usedShort(/charges$/i.test(t.label || "") ? "Charges" : "Uses", t.used, t.max))})</button>` : "";
   function detailContent(s) {
     if (!s) return null;
     if (s.kind === "details" && /^sp:/.test(s.id)) return spellDetail(+s.id.slice(3));
@@ -16194,12 +16430,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (s.kind === "tracker") {
       const t = D.trackers.find((x) => x.key === s.key);
       if (!t) return null;
-      const pips = t.type === "pool" || t.max > 12 ? "" : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}"></button>`).join("")}</span>`;
+      const pips = t.type === "dice" || t.type === "ward" ? `<span class="ov-special">${specialCtl(t)}</span>` : t.type === "pool" || t.max > 12 ? "" : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}"></button>`).join("")}</span>`;
       const info = trackerInfo(t);
       return { label: "Tracker", title: tkFull(t), html: ovHtml({
         label: "Tracker",
         name: tkFull(t),
-        use: `<div class="ov-userow">${useBtn(t)}${pips}</div>${tkActsHtml(t, tkUsedBy(t))}`,
+        use: `<div class="ov-userow">${t.type === "dice" || t.type === "ward" ? "" : useBtn(t)}${pips}</div>${tkActsHtml(t, tkUsedBy(t))}`,
         tag: info.from ? "Feature" : "Tracker",
         src: info.from,
         notesKey: "tk:" + t.key,
@@ -16631,7 +16867,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       },
       turn: () => cell("\u27F3", "Turn", 'data-act="newTurn" aria-label="New turn"', " turn", "New turn: switch off modes that last a turn", null)
     };
-    for (const tr of D.trackers || []) cells["tk:" + tr.key] = () => cell(`${tr.left}<small>/${tr.max}</small>`, esc(tkName(tr)), `data-act="barTk" data-key="${esc(tr.key)}" aria-label="${esc(tkName(tr))}: ${tr.left} of ${tr.max} left"`, ` tk${tr.left ? "" : " out"}`, `${tr.label}: ${tr.left} of ${tr.max} left`, "fa:list-check");
+    for (const tr of D.trackers || []) cells["tk:" + tr.key] = () => cell(tr.type === "ward" && !tr.up ? "<small>down</small>" : tr.type === "dice" && !tr.recorded ? "<small>roll</small>" : `${tr.left}<small>/${tr.max}</small>`, esc(tkName(tr)), `data-act="barTk" data-key="${esc(tr.key)}" aria-label="${esc(tkName(tr))}: ${tr.left} of ${tr.max} left"`, ` tk${tr.left ? "" : " out"}`, `${tr.label}: ${tr.left} of ${tr.max} left`, "fa:list-check");
     const barIc = lsGet("barIcons", {});
     for (const k of Object.keys(cells)) if (barIc[k]) {
       const f = cells[k];
@@ -17723,8 +17959,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       box.querySelectorAll("details[data-side]").forEach((d) => {
         if (!re.test(d.dataset.side)) return;
         const sum2 = d.querySelector("summary");
-        const nm = (sum2.querySelector(".nm .n, .nm b") || sum2.childNodes[0] || sum2).textContent.trim();
-        docs.push({ kind, name: nm, text: d.textContent.replace(nm, ""), sub: kind === "feature" ? (d.closest(".card")?.querySelector("h3")?.textContent || "").trim() : "", go: { tab, side: { kind: "details", id: d.dataset.side } }, boost: 4 });
+        const nm2 = (sum2.querySelector(".nm .n, .nm b") || sum2.childNodes[0] || sum2).textContent.trim();
+        docs.push({ kind, name: nm2, text: d.textContent.replace(nm2, ""), sub: kind === "feature" ? (d.closest(".card")?.querySelector("h3")?.textContent || "").trim() : "", go: { tab, side: { kind: "details", id: d.dataset.side } }, boost: 4 });
       });
     };
     try {
@@ -18041,9 +18277,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!s) return;
     const lv = sojournerLevel(c), mine = (c.spirits || []).some((x) => fold(x) === fold(s.name));
     const away = (c.spiritsAway || []).some((x) => fold(x) === fold(s.name));
-    const sp = (nm) => {
-      const e = lib.find("spell", nm);
-      return e ? `<b title="${esc(spellGist(e))}">${esc(e.name)}</b>` : `${esc(nm)} <span class="small muted">(not in your database)</span>`;
+    const sp = (nm2) => {
+      const e = lib.find("spell", nm2);
+      return e ? `<b title="${esc(spellGist(e))}">${esc(e.name)}</b>` : `${esc(nm2)} <span class="small muted">(not in your database)</span>`;
     };
     const rows = s.spells.map((x) => `<tr class="${x.level <= lv ? "" : "muted"}"><td>${x.level}</td><td>${sp(x.name)}${x.level > lv ? ' <span class="small">(at Sojourner ' + x.level + ")</span>" : ""}</td></tr>`).join("");
     const html = `<p class="muted"><i>${esc(s.blurb)}</i></p>
@@ -18145,6 +18381,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return `<div class="card ds-card${p.dead ? " dead" : ""}"><h3><span class="grow">${p.dead ? "\u{1F480} Dead" : p.stable ? "Stable at 0 HP" : "Death saves"}</span>${p.dead ? "" : '<button class="primary" data-act="deathRoll">Roll</button>'}<button data-act="revive">Revive\u2026</button></h3>
     ${p.dead && p.deadReason === "Exhaustion 6" ? '<p class="small muted">Died of Exhaustion 6.</p>' : `${pips("pass", ds.pass, "Successes")}${pips("fail", ds.fail, "Failures")}`}${dsRem}</div>`;
   }
+  var specialCtl = (t) => t.type === "dice" ? t.recorded ? `<span class="tk-dice">${t.rolls.map((r, k) => `<button class="tk-die${r.used ? " used" : ""}" data-act="tDie" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${!!r.used}" title="${r.used ? "Used: tap to take it back" : "Tap when you use it"}" aria-label="${esc(tkName(t))}: ${r.v}${r.used ? ", used" : ""}">${r.v}</button>`).join("")}</span><span class="tk-c num">${t.left}/${t.max} left</span><button class="sm ghost" data-act="tDiceRec" data-key="${esc(t.key)}" title="Record new rolls" aria-label="Record new rolls">\u270E</button>` : `<button class="sm" data-act="tDiceRec" data-key="${esc(t.key)}">${ico("fa:dice")} Record ${t.max}${esc(t.die)}</button><span class="tk-c">not rolled yet</span>` : t.type === "ward" ? t.up ? `<span class="ward-hp num"><b>${t.left}</b>/${t.max} HP</span><span class="hp-bar ward-bar"><i style="width:${t.max ? Math.round(t.left / t.max * 100) : 0}%"></i></span><button class="sm" data-act="wardHit" data-key="${esc(t.key)}">\u2212 Damage</button><button class="sm" data-act="wardHeal" data-key="${esc(t.key)}">+ Regain</button>` : `<button class="sm" data-act="wardRaise" data-key="${esc(t.key)}">Raise (${t.max} HP)</button><span class="tk-c small">Not up: raise it when you cast an Abjuration spell with a spell slot</span>` : "";
   function trackersHtml() {
     const c = state.char;
     const left = slotsLeft(c, D);
@@ -18169,8 +18406,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const trackerRow = (t) => {
       const ub = usedBy(t);
       const acts = lsGet("tkActsHide", false) ? "" : tkActsHtml(t, ub);
-      const ctl = t.buildUp ? `<span class="pool up"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Spend one" title="Spend one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} held"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Gains one" title="It gains one">+</button></span><span class="tk-c num" title="Builds up: + when it gains a charge, \u2212 when you spend one">${t.left}/${t.max} held</span>` : t.type === "pool" || t.max > 12 ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>` : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? " used" : " left"}"></button>`).join("")}</span><span class="tk-c num" title="${t.used} of ${t.max} used">${esc(usedShort(/:\s*charges$/i.test(t.label || "") ? "Charges" : "Uses", t.used, t.max))}</span>`;
-      const out = t.left === 0 && t.max > 0 && !t.buildUp;
+      const ctl = specialCtl(t) || (t.buildUp ? `<span class="pool up"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Spend one" title="Spend one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} held"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Gains one" title="It gains one">+</button></span><span class="tk-c num" title="Builds up: + when it gains a charge, \u2212 when you spend one">${t.left}/${t.max} held</span>` : t.type === "pool" || t.max > 12 ? `<span class="pool"><button data-act="tUse" data-key="${esc(t.key)}" data-d="1" aria-label="Use one">\u2212</button><input type="number" inputmode="numeric" class="num" data-act="tLeft" data-key="${esc(t.key)}" value="${t.left}" min="0" max="${t.max}" aria-label="${esc(t.label)} left"><button data-act="tUse" data-key="${esc(t.key)}" data-d="-1" aria-label="Restore one">+</button></span><span class="tk-c num">${t.left}/${t.max} left</span>` : `<span class="tk-pips">${Array.from({ length: t.max }, (_, k) => `<button class="tk-pip" data-act="tpip" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${k >= t.max - t.used}" aria-label="${esc(tkName(t))} ${k + 1}${k >= t.max - t.used ? " used" : " left"}"></button>`).join("")}</span><span class="tk-c num" title="${t.used} of ${t.max} used">${esc(usedShort(/:\s*charges$/i.test(t.label || "") ? "Charges" : "Uses", t.used, t.max))}</span>`);
+      const out = t.left === 0 && t.max > 0 && !t.buildUp && t.type !== "ward" && !(t.type === "dice" && !t.recorded);
       const ctlOpen = state.tkCtl === t.key;
       const catOpts = [["", "Other"], ...(c.trackerCats || []).map((x) => [String(x.id), x.name])].map(([id, n2]) => `<option value="${esc(id)}" ${String(t.category ?? "") === id ? "selected" : ""}>${esc(n2)}</option>`).join("");
       return `<div class="tk${out ? " out" : ""}${t.buildUp ? " up" : ""}" data-dkind="tk" data-dkey="${esc(t.key)}"><div class="tk-h"><span class="drag" data-drag title="Drag to move" aria-hidden="true">\u283F</span><button type="button" class="tk-n" data-act="tInfo" data-key="${esc(t.key)}" title="Details of ${esc(tkFull(t))}">${esc(tkName(t))}${t.nick ? `<small class="tk-orig">${esc(trackerName(t.label))}</small>` : ""}</button><span class="tk-tags">${t.levelFrom || t.maxFormula ? levelChip() : ""}${t.buildUp ? `<span class="rb up" title="${t.emptyOn ? `Builds up as it gains charges; all lost when you finish a ${t.emptyOn === "short" ? "Short or Long" : "Long"} Rest` : "Builds up as it gains charges; a rest doesn't touch them"}">${t.emptyOn ? t.emptyOn === "short" ? "\u2191 Lost on any rest" : "\u2191 Lost on Long Rest" : "\u2191 Builds up"}</span>` : resetChip(t.reset)}</span><button class="icon tk-more" data-act="tkCtl" data-key="${esc(t.key)}" aria-expanded="${ctlOpen}" aria-label="More for ${esc(t.label)}">\u22EF</button></div>
@@ -18214,7 +18451,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <label class="grow">or a formula <input id="teFormula" value="${esc(t?.maxFormula || "")}" placeholder="PROF, CHA, MAX(1, WIS), LVL*5"></label></div>
     ${t?.column ? `<p class="small muted">Follows the ${esc(t.column.name)} column of the ${esc(t.column.cls)} table. Typing a number or formula replaces that.</p>` : ""}
     <div class="row wrap"><label class="grow">Comes back <select id="teReset">${[["long", "Long Rest"], ["short", "Short or Long Rest"], ["short1", "One on a Short Rest, all on a Long Rest"], ["dawn", "Dawn"], ...["dusk", "midday"].includes(t?.reset) ? [[t.reset, cap5(t.reset)]] : [], ["", "Never (by hand)"]].map(([k, l]) => `<option value="${k}" ${(t?.reset ?? "long") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label class="grow">Shown as <select id="teType"><option value="boxes">Boxes</option><option value="pool" ${t?.type === "pool" ? "selected" : ""}>A number (pool)</option></select></label></div>
+      <label class="grow">Kind <select id="teType">${[["boxes", "Boxes (uses)"], ["pool", "A number (pool)"], ["up", "Builds up (counts up from 0)"], ["dice", "Rolled dice (like Portent)"], ["ward", "Ward with Hit Points (like Arcane Ward)"]].map(([k, l]) => `<option value="${k}" ${(t?.buildUp ? "up" : t?.type || "boxes") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="grow" id="teDieRow" ${t?.type === "dice" ? "" : "hidden"}>Die <select id="teDie">${["d4", "d6", "d8", "d10", "d12", "d20"].map((x) => `<option ${(t?.die || "d20") === x ? "selected" : ""}>${x}</option>`).join("")}</select></label></div>
+    <p class="small muted" id="teKindHelp"></p>
     <div class="row wrap"><label class="grow">Level for formulas <select id="teLvl"><option value="">Character level</option>${D.classes.map((k) => `<option ${t?.levelFrom === k.cls ? "selected" : ""}>${esc(k.cls)}</option>`).join("")}</select></label>
       <label class="grow">From level <input id="teMin" type="number" min="1" max="20" value="${t?.minLevel || ""}" placeholder="any"></label></div>
     <p id="teNow" class="small fb-now"></p>
@@ -18235,6 +18474,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             b.querySelector("#teFormula").value = f;
             now3();
           });
+          const kindHelp = () => {
+            const k = b.querySelector("#teType").value;
+            b.querySelector("#teDieRow").hidden = k !== "dice";
+            b.querySelector("#teKindHelp").textContent = { up: 'Starts at 0: + when it gains one, \u2212 when you spend one. "Comes back" empties it on that rest, or Never keeps it.', dice: "Uses = how many dice. After the rest it comes back on, you roll them and record each; tap one when you use it. Unused ones are lost.", ward: "Uses = its Hit Points maximum (a formula such as 2*LVL + INT). Raise it, then damage you take comes off it first. It ends on a Long Rest." }[k] || "";
+          };
+          b.querySelector("#teType").addEventListener("change", kindHelp);
+          kindHelp();
           now3();
         }
       }
@@ -18245,9 +18491,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const label = val("teLabel");
     if (!label) return toast("A tracker needs a name", "warn");
     const formula = val("teFormula");
-    const patch = { label, ...document.getElementById("teNick") ? { nick: val("teNick") || null } : {}, reset: val("teReset") || null, type: val("teType") || "boxes", levelFrom: val("teLvl") || null, minLevel: +val("teMin") || null, link: val("teLink") || null };
+    const kind = val("teType") || "boxes";
+    const patch = { label, ...document.getElementById("teNick") ? { nick: val("teNick") || null } : {}, reset: val("teReset") || null, type: kind === "up" ? "pool" : kind, buildUp: kind === "up" || void 0, die: kind === "dice" ? val("teDie") || "d20" : void 0, levelFrom: val("teLvl") || null, minLevel: +val("teMin") || null, link: val("teLink") || null };
     if (formula || !t?.column || +val("teMax") !== (d?.max ?? 0)) Object.assign(patch, formula ? { maxFormula: formula, max: 0 } : { maxFormula: null, max: Math.max(0, +val("teMax") || 0) });
-    return apply(t ? editTracker(c, key2, patch) : addTracker(c, patch));
+    const r = t ? editTracker(c, key2, patch) : addTracker(c, patch);
+    if (!t && kind === "up") {
+      const k = r.events.find((e) => e.type === "tracker-added")?.key;
+      const d2 = derive(r.character, LB()).trackers.find((x) => x.key === k);
+      if (d2) return apply(useTracker(r.character, LB(), k, d2.max));
+    }
+    return apply(r);
   }
   var formulaVars = (levelFrom) => {
     const lvl = levelFrom ? D.classes.find((k) => k.cls === levelFrom)?.level ?? D.totalLevel : D.totalLevel;
@@ -20170,6 +20423,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return setPartyOpen(false);
       case "partyView":
         return partyView(el.dataset.rid);
+      case "partyAll":
+        return partyOverview();
       case "partyOpen": {
         const c = state.chars.find((x) => x.id === el.dataset.id);
         if (!c) return;
@@ -20647,6 +20902,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "barTk": {
         const tr = D.trackers.find((x) => x.key === el.dataset.key);
         if (!tr) return;
+        if (tr.type === "dice" || tr.type === "ward") {
+          if (openSide({ kind: "tracker", key: tr.key })) return;
+          return ask(tkFull(tr), `<div class="ov-userow">${specialCtl(tr)}</div>`, [{ label: "Close", value: null }]);
+        }
         const back = tr.reset === "short" ? "Comes back on a Short or Long Rest." : tr.reset === "long" ? "Comes back on a Long Rest." : /^(dawn|dusk|midday)$/.test(tr.reset) ? `Comes back at ${tr.reset}.` : tr.reset ? `Comes back: ${esc(String(tr.reset))}.` : "";
         const v = await ask(
           tr.label,
@@ -20694,6 +20953,24 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const gone = el.getAttribute("aria-pressed") === "true";
         return apply(setSlotsUsed(CL(), LB(), lvl === "pact" ? "pact" : +lvl, Math.max(0, used + (gone ? -1 : 1))));
       }
+      case "tDie": {
+        const r = (CL().play?.trackerRolls?.[el.dataset.key] || [])[+el.dataset.i];
+        return apply(useDie(CL(), el.dataset.key, +el.dataset.i, !r?.used));
+      }
+      case "tDiceRec": {
+        const t = D.trackers.find((x) => x.key === el.dataset.key);
+        if (t) await diceRecordDialog([{ key: t.key, label: t.label, n: t.max, die: t.die }]);
+        return;
+      }
+      case "wardRaise": {
+        const r = raiseWard(CL(), LB(), el.dataset.key);
+        await apply(r);
+        return;
+      }
+      case "wardHit":
+        return wardDialog(el.dataset.key, "hit");
+      case "wardHeal":
+        return wardDialog(el.dataset.key, "heal");
       case "tpip": {
         const t = D.trackers.find((x) => x.key === el.dataset.key);
         const gone = el.getAttribute("aria-pressed") === "true";
@@ -21526,7 +21803,20 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const how = await slotChooser(fromIt ? { ...s, _sub: s.itemLevels ? `From ${s.from} \xB7 choose the level: each costs its charges` : `${ordinal(s.fixedLevel || s.level)}-level spell \xB7 from ${s.from} \xB7 can\u2019t be upcast` } : s, rows, fromIt ? "" : s.entry?.fields?.["At Higher Levels"] || "", warn);
     if (!how) return;
     await apply(castSpell(CL(), LB(), how.index ?? i, how));
+    await wardOnCast(s.name, how);
     remindAfterCast(s.name);
+  }
+  async function wardOnCast(name, how) {
+    const lv = how?.pact ? D.pact?.level || 0 : +how?.slot || 0;
+    if (!lv || !/abjuration/i.test(LB()?.find?.("spell", name)?.fields?.School || "")) return;
+    for (const t of D.trackers.filter((x) => x.type === "ward" && x.active)) {
+      if (t.up) {
+        await apply(wardChange(CL(), LB(), t.key, -2 * lv));
+        toast(`${esc(t.label)} +${2 * lv} HP (${Math.min(t.max, t.left + 2 * lv)}/${t.max})`);
+        continue;
+      }
+      if (await ask(t.label, `<p>You cast an Abjuration spell with a spell slot. Raise your ${esc(t.label)} now, at ${t.max} Hit Points? It lasts until you finish a Long Rest, and you can raise it once a Long Rest.</p>`, [{ label: "Not now", value: false }, { label: "Raise it", value: true, kind: "primary" }])) await apply(raiseWard(CL(), LB(), t.key));
+    }
   }
   async function remindAfterCast(name) {
     const e = LB()?.find?.("spell", name);
@@ -21646,7 +21936,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return;
     }
     const endConc = !!$("#srConc")?.checked;
-    await apply(shortRest(CL(), LB(), { endConcentration: endConc }));
+    {
+      const sr = shortRest(CL(), LB(), { endConcentration: endConc });
+      await apply(sr);
+      const dr = sr.events.find((e) => e.type === "diceRoll");
+      if (dr) await diceRecordDialog(dr.rolls);
+    }
   }
   async function setLand(t) {
     const next = JSON.parse(JSON.stringify(CL()));
@@ -21680,6 +21975,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply(res, { snapshot: "Before Long Rest" });
     const rr = res.events.find((e) => e.type === "regainRoll");
     if (rr) await dawnRollDialog(rr.rolls);
+    const dr = res.events.find((e) => e.type === "diceRoll");
+    if (dr) await diceRecordDialog(dr.rolls);
     setTimeout(() => backupReminder("rest"), 600);
     if (landPick && landPick !== CL().play?.landType) await setLand(landPick);
   }
@@ -21708,6 +22005,66 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     for (let i = 0; i < rolls.length; i++) if (got[i]) c = useTracker(c, LB(), rolls[i].key, -got[i]).character;
     await apply({ character: c, events: [] });
     toast(rolls.map((r, i) => `${r.label} +${got[i]}`).join(" \xB7 "));
+  }
+  async function diceRecordDialog(list) {
+    const row = (r, i) => `<div class="dawn-row"><span class="grow"><b>${esc(r.label)}</b><br><span class="small muted">${r.n}${esc(r.die)}, each used once</span></span>
+    <span class="row">${Array.from({ length: r.n }, (_, k) => `<input type="number" inputmode="numeric" class="num" min="1" max="${esc(r.die.slice(1))}" data-dr="${i}" data-k="${k}" aria-label="${esc(r.label)} roll ${k + 1}" style="width:64px">`).join("")}<button type="button" class="sm" data-droll="${i}">${ico("fa:dice")} Roll for me</button></span></div>`;
+    const v = await ask(
+      list.length > 1 ? "Record your rolls" : `${list[0].label}: record your rolls`,
+      `<p class="small muted">Type what you rolled at the table, or tap <b>Roll for me</b>.</p>${list.map(row).join("")}`,
+      [{ label: "Later", value: false }, { label: "Record", value: true, kind: "primary" }],
+      {
+        onBody: (ev) => {
+          const b = ev.target.closest("[data-droll]");
+          if (!b) return;
+          const i = +b.dataset.droll;
+          document.querySelectorAll(`[data-dr="${i}"]`).forEach((inp) => {
+            inp.value = rollExpr("1" + list[i].die)?.total ?? "";
+          });
+        }
+      }
+    );
+    if (!v) return;
+    let c = CL(), n2 = 0;
+    list.forEach((r, i) => {
+      const vals = [...document.querySelectorAll(`[data-dr="${i}"]`)].map((x) => Math.floor(+x.value)).filter((x) => x >= 1 && x <= +r.die.slice(1));
+      if (vals.length === r.n) {
+        c = recordDice(c, r.key, vals).character;
+        n2++;
+      }
+    });
+    if (!n2) return toast("Nothing recorded: type each roll, or tap Roll for me", "warn");
+    await apply({ character: c, events: [] });
+    toast(list.map((r) => r.label).join(", ") + ": recorded");
+  }
+  async function wardDialog(key2, how) {
+    const t = D.trackers.find((x) => x.key === key2);
+    if (!t) return;
+    const left = slotsLeft(CL(), D).regular;
+    const slotBtns = how === "heal" ? left.map((n3, i) => n3 ? `<button type="button" class="sm" data-wslot="${i + 1}">Spend a level ${i + 1} slot (+${2 * (i + 1)})</button>` : "").join("") : "";
+    const v = await ask(
+      `${t.label}: ${how === "hit" ? "damage" : "regain Hit Points"}`,
+      `<p class="small muted">${how === "hit" ? "Damage you take comes off the ward by itself. Use this for damage it takes for someone else (Projected Ward): what\u2019s left over is theirs." : "An Abjuration spell cast with a slot gives back twice the slot\u2019s level by itself. Here: any amount, or spend a slot as a Bonus Action."}</p>
+    <label>${how === "hit" ? "Damage" : "Hit Points back"} <input id="wdN" type="number" inputmode="numeric" min="0" class="num" style="width:90px"></label>${slotBtns ? `<div class="row wrap" style="margin-top:8px">${slotBtns}</div>` : ""}`,
+      [{ label: "Cancel", value: null }, { label: how === "hit" ? "Take it" : "Regain", value: "n", kind: "primary" }],
+      {
+        onBody: (ev, finish) => {
+          const b = ev.target.closest("[data-wslot]");
+          if (b) finish("slot:" + b.dataset.wslot);
+        }
+      }
+    );
+    if (!v) return;
+    if (v.startsWith("slot:")) {
+      const lv = +v.slice(5), c1 = setSlotsUsed(CL(), LB(), lv, (+(CL().play?.slotsUsed || {})[lv] || 0) + 1).character;
+      await apply(wardChange(c1, LB(), key2, -2 * lv));
+      return toast(`${esc(t.label)} +${2 * lv} (level ${lv} slot spent)`);
+    }
+    const n2 = Math.floor(+$("#wdN")?.value || 0);
+    if (!n2) return;
+    const over = how === "hit" ? Math.max(0, n2 - t.left) : 0;
+    await apply(wardChange(CL(), LB(), key2, how === "hit" ? n2 : -n2));
+    if (over) toast(`${esc(t.label)} is at 0: ${over} damage goes through to them`, "warn", 6e3);
   }
   var classList = (lib, cls, maxL = 9) => classSpellList(lib, cls, maxL, fold(cls) === fold(SPIRIT_CLASS) ? spiritListSpells(CL(), lib) : []);
   function extraSpellLists(cls) {
@@ -22048,6 +22405,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         it("topbar", "fa:table-cells-large", "Top bar: choose what shows", "On this device", { inLook: true })
       ], extra: true },
       ...dm ? [{ k: "dm", icon: "fa:user-shield", name: "DM tools", items: [
+        it("partyAll", "fa:users", "Party overview", tok ? "Every player: HP, slots, trackers, stat blocks" : "This device\u2019s characters; GitHub sync adds the rest"),
         it("rulings", "fa:scale-balanced", "Rulings for every player", `${Object.keys(state.rulings?.flags || {}).length} choices, ${Object.keys(state.rulings?.modes || {}).length} modes`),
         it("dmExport", "fa:file-export", "Export for a player\u2026", C?.dmExport?.lastExport ? `Last ${dateTime(C.dmExport.lastExport)}` : "", { dis: !(C && state.lib) }),
         ...tok ? [it("pullAll", "fa:cloud-arrow-down", "Pull all players from GitHub")] : [],
@@ -22491,6 +22849,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     if (v === "sync") return syncSettingsDialog();
     if (v === "sheetVersion") return sheetVersionDialog();
+    if (v === "partyAll") return partyOverview();
     if (v === "pullAll") {
       const r = await runSync({ pullAll: true, quiet: false });
       if (r) toast(`Players: ${state.chars.length} on this device${r.added.length ? `, new: ${r.added.join(", ")}` : ""}${r.taken.length ? `, updated: ${r.taken.join(", ")}` : ""}`, "", 5e3);
@@ -25396,7 +25755,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!el) return;
     const mine = state.chars.map((c) => partyCardHtml(c.name, partySummary(c), { id: c.id, current: state.char && c.id === state.char.id })).join("");
     const others = Object.entries(state.partyCache || {}).filter(([id]) => !state.chars.some((c) => fileId(c.id) === id)).sort((a, b) => (a[1].name || "").localeCompare(b[1].name || ""));
-    el.innerHTML = `<div class="party-head"><span class="grow">Party</span><button class="sm" data-act="newChar">+ New</button><button class="sm ghost" data-act="partyClose" aria-label="Close party panel">\u25C0</button></div>
+    el.innerHTML = `<div class="party-head"><span class="grow">Party</span><button class="sm" data-act="partyAll" title="Everyone's HP, slots, trackers and stat blocks">Overview</button><button class="sm" data-act="newChar">+ New</button><button class="sm ghost" data-act="partyClose" aria-label="Close party panel">\u25C0</button></div>
     <div class="party-list">${mine || '<p class="muted small">No characters on this device.</p>'}</div>
     ${state.sync?.token ? `<div class="party-sub">On GitHub ${syncRun.at ? `<span class="muted">\xB7 ${esc(ago(syncRun.at))}</span>` : ""}</div><div class="party-list">${others.length ? others.map(([id, x]) => partyCardHtml(x.name, x.summary, { remote: id })).join("") : '<p class="muted small">No one else yet.</p>'}</div>` : '<p class="muted small party-sub">Switch on Sync with GitHub to see the rest of the party live.</p>'}
     <div class="party-foot"><button class="sm" data-act="import">Open a file</button></div>`;
@@ -25412,12 +25771,88 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function partyView(rid) {
     const x = state.partyCache?.[rid];
     if (!x) return;
+    const st = x.character && statusOf(x.character);
+    if (st) {
+      await ask(x.name, `<div class="po-list">${partyStatusHtml(st, { when: x.savedAt, device: x.device, code: codeOf(x.character.id) })}</div><p class="small muted">Read only: it's their sheet, as of their last sync.</p>`, [{ label: "Close", value: null }], { onOpen: () => {
+        const d = $("#dlg");
+        d.classList.add("wide");
+        d.addEventListener("close", () => d.classList.remove("wide"), { once: true });
+      } });
+      return;
+    }
     const sm = x.summary;
     await ask(x.name, sm ? `<p class="muted small">${esc([sm.species, sm.line].filter(Boolean).join(" "))} \xB7 updated ${esc(ago(x.savedAt))}${x.device ? ` on ${esc(x.device)}` : ""}</p>
     <dl class="kv"><dt>Hit points</dt><dd class="num">${sm.hp} / ${sm.hpMax}${sm.temp ? ` (+${sm.temp} temp)` : ""}</dd><dt>Armor Class</dt><dd class="num">${sm.ac}</dd>${sm.perception !== null ? `<dt>Passive Perception</dt><dd class="num">${sm.perception}</dd>` : ""}
     <dt>Conditions</dt><dd>${esc((sm.conditions || []).join(", ") || "none")}${sm.exhaustion ? `, Exhaustion ${sm.exhaustion}` : ""}</dd><dt>Concentration</dt><dd>${esc(sm.concentration || "none")}</dd>
     ${sm.hp === 0 && sm.deathSaves ? `<dt>Death saves</dt><dd>${sm.deathSaves.pass || 0} successes, ${sm.deathSaves.fail || 0} failures</dd>` : ""}</dl>
     <p class="small muted">Read only: it's their sheet.${state.dm ? " As DM, \u201CPull all players\u201D in the menu brings a full copy to this device." : ""}</p>` : '<p class="muted">No details yet: they appear after this character next saves with the new sheet.</p>');
+  }
+  var statusOf = (c) => {
+    try {
+      return partyStatus(c, state.lib || LB());
+    } catch {
+      return null;
+    }
+  };
+  var RESET_SHORT = { short: "SR", short1: "SR", long: "LR", dawn: "dawn", dusk: "dusk", midday: "midday" };
+  function partyStatusHtml(st, { when = null, device = "", code = "", here = false, alias = "" } = {}) {
+    const pct = st.hpMax ? Math.max(0, Math.min(100, Math.round(st.hp / st.hpMax * 100))) : 0;
+    const flags = [st.dead ? "Dead" : st.hp === 0 ? "Down" : "", st.deathSaves ? `Death saves ${st.deathSaves.pass}\u2713 ${st.deathSaves.fail}\u2717` : "", ...st.conditions, st.exhaustion ? `Exhaustion ${st.exhaustion}` : "", st.concentration ? `\u25C8 ${st.concentration}` : "", st.inspiration ? "\u25C6 Heroic Inspiration" : ""].filter(Boolean);
+    const slots = [...st.slots.map((x) => `<span class="po-slot${x.left ? "" : " out"}">${ordinal(x.level)} <b>${x.left}</b>/${x.max}</span>`), ...st.pact ? [`<span class="po-slot${st.pact.left ? "" : " out"}">Pact (${ordinal(st.pact.level)}) <b>${st.pact.left}</b>/${st.pact.count}</span>`] : []];
+    const tk = st.trackers.map((t) => {
+      const val = t.type === "dice" ? t.recorded ? t.rolls.map((r) => `<span class="po-die${r.used ? " used" : ""}">${r.v}</span>`).join("") : '<span class="muted">not rolled</span>' : t.type === "ward" ? t.up ? `<b>${t.left}</b>/${t.max} HP` : `<span class="muted">down (${t.max} HP)</span>` : t.type === "up" ? `<b>${t.left}</b>/${t.max} held` : `<b>${t.left}</b>/${t.max}`;
+      return `<li class="${t.left === 0 && t.type !== "up" && t.type !== "ward" ? "out" : ""}"><span class="grow">${esc(t.name)}</span><span class="num">${val}</span>${t.reset ? `<span class="po-rs muted">${esc(RESET_SHORT[t.reset] || t.reset)}</span>` : ""}</li>`;
+    }).join("");
+    const comps2 = st.companions.map((m) => `<li class="${m.active ? "" : "muted"}"><span class="grow">${esc(m.name)}${m.block && m.block !== m.name ? ` <span class="muted small">(${esc(m.block)})</span>` : ""}${m.form ? ' <span class="small muted">Wild Shape form</span>' : ""}${m.active ? ' <span class="tag c">out</span>' : ""}</span>
+    <span class="num">${m.missing ? '<span class="muted">stat block not in your database</span>' : `${m.hpMax != null ? `<b>${m.hp}</b>/${m.hpMax}${m.temp ? ` <span class="teal">+${m.temp}</span>` : ""} HP` : "uses their HP"}${m.ac != null ? ` \xB7 AC ${m.ac}` : ""}`}</span></li>`).join("");
+    return `<section class="po-card${st.hp === 0 ? " down" : ""}">
+    <header class="po-head"><b>${esc(alias || st.name)}</b>${alias && alias !== st.name ? ` <span class="muted">(${esc(st.name)})</span>` : ""}<span class="grow"></span>${code ? `<span class="num small muted" title="Character code">${esc(code)}</span>` : ""}</header>
+    <p class="small muted po-line">${esc([st.species, st.line].filter(Boolean).join(" \xB7 "))} \xB7 ${here ? "on this device" : `synced ${esc(ago(when))}${device ? ` on ${esc(device)}` : ""}`}</p>
+    <div class="po-hp num"><span><b>${st.hp}</b>/${st.hpMax} HP${st.temp ? ` <span class="teal">+${st.temp} temp</span>` : ""}</span><span class="hp-bar ${hpBand(pct)}"><i style="width:${pct}%"></i></span></div>
+    <p class="po-stats num small">AC <b>${st.ac}</b>${st.speed != null ? ` \xB7 Speed ${st.speed} ft` : ""}${st.perception != null ? ` \xB7 Passive Perception ${st.perception}` : ""}${st.insight != null ? ` \xB7 Insight ${st.insight}` : ""}${st.investigation != null ? ` \xB7 Investigation ${st.investigation}` : ""}</p>
+    ${flags.length ? `<p class="pc-flags">${flags.map((f) => `<span class="tag ${/^(dead|down|death)/i.test(f) ? "miss" : /^◈/.test(f) ? "c" : "r"}">${esc(f)}</span>`).join("")}</p>` : ""}
+    ${slots.length ? `<h4>Spell slots</h4><p class="po-slots num">${slots.join("")}</p>` : ""}
+    ${st.hitDice.length ? `<p class="small num">Hit Point Dice: ${st.hitDice.map((h) => `${h.left}/${h.total} ${h.die}`).join(", ")}</p>` : ""}
+    ${tk ? `<h4>Trackers</h4><ul class="po-tk">${tk}</ul>` : ""}
+    ${comps2 ? `<h4>Stat blocks</h4><ul class="po-tk">${comps2}</ul>` : ""}
+  </section>`;
+  }
+  async function partyOverview() {
+    const book = await getBook();
+    const aliasOf = (code) => book.find((b) => b.code === code.replace("-", ""))?.name || "";
+    const build = () => {
+      const rows = [];
+      for (const c of state.chars) {
+        const st = statusOf(c), code = codeOf(c.id);
+        if (st) rows.push({ st, html: partyStatusHtml(st, { here: true, code, alias: aliasOf(code) }) });
+      }
+      for (const [id, x] of Object.entries(state.partyCache || {})) {
+        if (state.chars.some((c) => fileId(c.id) === id)) continue;
+        const st = x.character && statusOf(x.character), code = charCode(id);
+        if (st) rows.push({ st, html: partyStatusHtml(st, { when: x.savedAt, device: x.device, code, alias: aliasOf(code) }) });
+        else rows.push({ st: { name: x.name }, html: `<section class="po-card"><header class="po-head"><b>${esc(aliasOf(code) || x.name)}</b><span class="grow"></span><span class="num small muted">${esc(code)}</span></header><p class="small muted">Sync again to read their whole sheet.</p></section>` });
+      }
+      rows.sort((a, b) => (a.st.name || "").localeCompare(b.st.name || ""));
+      return rows.length ? rows.map((r) => r.html).join("") : '<p class="muted">No characters yet.</p>';
+    };
+    const note = state.sync?.token ? `Everyone who syncs with GitHub, as of their last sync${syncRun.at ? ` (checked ${esc(ago(syncRun.at))})` : ""}, and the characters on this device. Names from your address book.` : "Only the characters on this device. With GitHub sync (Menu \u2192 Sync with GitHub), every player who syncs shows here too.";
+    await ask(
+      "Party overview",
+      `<p class="small muted">${note}</p><div class="po-list" id="poList">${build()}</div>`,
+      [...state.sync?.token ? [{ label: "Refresh", value: "refresh" }] : [], { label: "Close", value: null, kind: "primary" }],
+      {
+        onOpen: () => {
+          const d = $("#dlg");
+          d.classList.add("wide");
+          d.addEventListener("close", () => d.classList.remove("wide"), { once: true });
+        }
+      }
+    ).then(async (v) => {
+      if (v === "refresh") {
+        await runSync({ quiet: true });
+        return partyOverview();
+      }
+    });
   }
   async function gitHubHistory() {
     const c = CL(), gh = ghFor(), path = charPath(state.sync.folder, c.id);
@@ -26020,18 +26455,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     for (const f of feats0) {
       let picks = "";
-      const nm = String(f.name || "").replace(/\s*\([^)]*\)\s*$/, "");
-      if (/subclass$/i.test(nm)) picks = pick("Subclass", sub ? esc(sub) : "", sub ? btn("subChange", `${lock}Change`, { cls }) : "");
-      else if (LP_FEAT.test(nm)) {
-        picks = feats.length ? feats.map((x) => pick(nm === "Ability Score Improvement" && x.name !== nm ? "Feat instead of the increase" : "Chosen", `${esc(x.name)}${incTxt(x.name) ? ` <span class="muted">(${esc(incTxt(x.name))})</span>` : ""}`, btn("ftChange", `${lock}Change`, { name: x.name }))).join("") : open.some((p) => p.kind === "feat") ? "" : pick("Chosen", "", btn("ccSlot", `${lock}Record`, { i }));
-      } else if (/expertise/i.test(nm) && !/^core/i.test(nm)) {
+      const nm2 = String(f.name || "").replace(/\s*\([^)]*\)\s*$/, "");
+      if (/subclass$/i.test(nm2)) picks = pick("Subclass", sub ? esc(sub) : "", sub ? btn("subChange", `${lock}Change`, { cls }) : "");
+      else if (LP_FEAT.test(nm2)) {
+        picks = feats.length ? feats.map((x) => pick(nm2 === "Ability Score Improvement" && x.name !== nm2 ? "Feat instead of the increase" : "Chosen", `${esc(x.name)}${incTxt(x.name) ? ` <span class="muted">(${esc(incTxt(x.name))})</span>` : ""}`, btn("ftChange", `${lock}Change`, { name: x.name }))).join("") : open.some((p) => p.kind === "feat") ? "" : pick("Chosen", "", btn("ccSlot", `${lock}Record`, { i }));
+      } else if (/expertise/i.test(nm2) && !/^core/i.test(nm2)) {
         picks = pick("Expertise", ch.expertise?.length ? esc(ch.expertise.join(", ")) : "", ch.expertise?.length ? btn("exChange", `${lock}Change`, { i }) : "");
       } else {
         const got = [...ch[f.name] || [], ...(c.custom?.features || []).filter((x) => x.group === f.name && x.levelIndex === i && !(ch[f.name] || []).includes(x.name)).map((x) => x.name)];
         const spec = featureOptionSpec({ ...f, level: cl }, "class", cls);
         if (got.length || spec) picks = pick("Chosen", got.length ? esc(got.join(", ")) : "", spec ? btn("ftOpt", `${lock}${got.length ? "Change" : "Choose"}`, { f: f.name, cls }) : "");
       }
-      body += `<section class="lp-sec">${about(f.name, f.text)}${f.kind === "subclass" ? `<span class="pill sm">${esc(f.source)}</span>` : ""}${picks}${openFor((p) => p.feature === f.name || LP_FEAT.test(nm) && p.kind === "feat" || /subclass$/i.test(nm) && p.kind === "subclass")}</section>`;
+      body += `<section class="lp-sec">${about(f.name, f.text)}${f.kind === "subclass" ? `<span class="pill sm">${esc(f.source)}</span>` : ""}${picks}${openFor((p) => p.feature === f.name || LP_FEAT.test(nm2) && p.kind === "feat" || /subclass$/i.test(nm2) && p.kind === "subclass")}</section>`;
     }
     const rec = [["Skills", ch.skills], ["Tools", ch.tools], ["Saving throws", ch.saves], ["Spells", ch.spells], ["Armour", ch.grants?.armor], ["Weapons", ch.grants?.weapons]].filter(([, v]) => v?.length);
     const known = /* @__PURE__ */ new Set(["feats", "grants", "subclass", "skills", "tools", "saves", "spells", "expertise", ...feats0.map((f) => f.name)]);
@@ -27714,7 +28149,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 189;
+  var BUILD = 190;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

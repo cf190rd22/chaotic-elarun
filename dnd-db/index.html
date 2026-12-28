@@ -1556,6 +1556,14 @@ body.asg-on #detail { padding-top: 0 !important; }
 @media (max-width: 700px) { .asg-row summary { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; } .asg-rt { max-width: none; } .asg-rf { grid-column: 1 / -1; grid-row: 2; } }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
 @media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
+/* Quick add in Combat */
+.qa { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); min-width: 0; }
+.qa-row { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.qa-box { flex: 1; min-width: 0; } .qa-box input { width: 100%; min-height: 40px; }
+.qa-row .linkish { flex: none; min-height: 36px; }
+.qa-hits { display: flex; flex-wrap: wrap; gap: 6px; } .qa-hits:empty { display: none; }
+.qa-h { flex-basis: 100%; font-size: 12.5px; }
+.qa-hit.got { opacity: .6; cursor: default; }
 /* Suggested additions to a stat block */
 .mx-chip { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 0; height: auto; padding: 5px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); color: var(--text); text-align: left; font-size: 12.5px; line-height: 1.25; }
 .mx-chip b { font-weight: 650; } .mx-chip span { color: var(--muted); font-size: 11.5px; }
@@ -7957,7 +7965,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-28.5'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-28.6'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -9711,6 +9719,57 @@ const Uses = {
 
 /* The stat block page during a fight: pick which individual, add abilities for it or for all of its kind,
    tap action names to roll, tick off limited uses. */
+/* Quick add: search the library from a creature's card in Combat and append to its live stat block */
+const QuickAdd = {
+  q: {}, // cid -> text typed
+  html(c, attr) {
+    const v = this.q[c.cid] || '';
+    return `<div class="qa" data-qa-cid="${c.cid}"><div class="qa-row"><span class="clearable qa-box"><input type="search" data-qa-in value="${esc(v)}" placeholder="Quick add to ${esc(Tracker.nameOf(c))}: spell, power, feat…" autocomplete="off" enterkeyhint="done" aria-label="Quick add an ability"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span>`
+      + `<button class="linkish" ${attr}="xadd" data-cid="${c.cid}" data-name="${esc(c.bname)}">More options</button></div>${FightView.scopeHtml(c, attr)}<div class="qa-hits">${v.trim() ? this.hitsHtml(c, v) : ''}</div></div>`;
+  },
+  keyFor(c) { return FightView.scope === 'all' || !c.eid ? Abilities.key(c.eid, c.bname) : 'c:' + c.cid; },
+  hitsHtml(c, text) {
+    const t = text.trim(), key = this.keyFor(c);
+    const have = new Set(Abilities.list(key).map((x) => x.ref).filter(Boolean));
+    let list, head = '';
+    if (t) {
+      list = App.index.search(t).map((id) => App.entries.get(id)).filter((x) => x && (['spell', 'feat', 'item'].includes(x.type) || Abilities.isPower(x))).slice(0, 6).map((e) => ({ e, why: [] }));
+      if (!list.length) return `<span class="hint">Nothing called that. More options lets you write your own.</span>`;
+    } else {
+      if (!Feat.ass) return '';
+      const sits = AsAsk.q && AsAsk.q.trim() ? AsAsk.sits(AsAsk.q).map((x) => x[0]) : [];
+      list = AsMech.suggest({ eid: c.eid, cr: c.eid ? null : c.cr, key, sits, kind: sits.length ? '' : 'control', n: 3 });
+      if (!sits.length) list = [...list, ...AsMech.suggest({ eid: c.eid, cr: c.eid ? null : c.cr, key, kind: 'move', n: 2 }), ...AsMech.suggest({ eid: c.eid, cr: c.eid ? null : c.cr, key, kind: 'numbers', n: 2 })].filter((x, i, a) => a.findIndex((y) => y.e.id === x.e.id) === i).slice(0, 6);
+      if (!list.length) return '';
+      head = `<span class="hint qa-h">😈 ${sits.length ? 'For what\u2019s happening' : 'Ideas'} · or type to search</span>`;
+    }
+    return head + list.map(({ e, why }) => {
+      const got = have.has(e.id), sub = why.length ? why.join(' · ') : (Abilities.isPower(e) ? 'Power' + (e.fields.Usage ? ' · ' + e.fields.Usage : '') : Types.get(e.type).label + (e.fields.Level ? ' · ' + (/^0$|cantrip/i.test(e.fields.Level) ? 'cantrip' : 'level ' + e.fields.Level) : '') + (e.fields['Casting Time'] && !/^action$/i.test(e.fields['Casting Time']) ? ' · ' + e.fields['Casting Time'].replace(/,.*$/, '').toLowerCase() : ''));
+      return `<button type="button" class="mx-chip qa-hit${got ? ' got' : ''}" data-qa-add="${esc(e.id)}"${got ? ' disabled' : ''}><b>${got ? '✓ ' : '+ '}${esc(e.name.replace(/\s*\((?:Trait|Action|Bonus Action|Reaction)[^)]*\)/, ''))}</b><span>${esc(got ? 'added' : sub)}</span></button>`;
+    }).join('');
+  },
+  paint(box) {
+    const c = Tracker.st.list.find((x) => x.cid === box.dataset.qaCid); if (!c) return;
+    box.querySelector('.qa-hits').innerHTML = this.hitsHtml(c, this.q[c.cid] || '');
+  },
+  add(box, rid) {
+    const c = Tracker.st.list.find((x) => x.cid === box.dataset.qaCid), r = App.entries.get(rid); if (!c || !r) return;
+    AsMech.give(this.keyFor(c), c.eid, c.eid ? null : c.cr, r.id);
+    this.q[c.cid] = '';
+    toast(`Added ${r.name.replace(/\s*\((?:Trait|Action|Bonus Action|Reaction)[^)]*\)/, '')} to ${FightView.scope === 'all' && c.eid ? 'every ' + Tracker.baseName(c) : Tracker.nameOf(c)} for this fight`, 'ok');
+    Tracker.render(); if (FightView.refresh) FightView.refresh();
+  },
+  wire() {
+    document.addEventListener('input', (ev) => { const i = ev.target.closest('[data-qa-in]'); if (!i) return; const box = i.closest('.qa'); this.q[box.dataset.qaCid] = i.value; this.paint(box); });
+    document.addEventListener('focusin', (ev) => { const i = ev.target.closest('[data-qa-in]'); if (i && !i.value.trim()) this.paint(i.closest('.qa')); });
+    document.addEventListener('keydown', (ev) => { const i = ev.target.closest('[data-qa-in]'); if (!i) return;
+      if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); const box = i.closest('.qa'), h = i.value.trim() && box.querySelector('[data-qa-add]:not([disabled])'); if (h) this.add(box, h.dataset.qaAdd); }
+      if (ev.key === 'Escape' && i.value) { ev.preventDefault(); ev.stopPropagation(); i.value = ''; const box = i.closest('.qa'); this.q[box.dataset.qaCid] = ''; this.paint(box); } }, true);
+    document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-qa-add]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); this.add(b.closest('.qa'), b.dataset.qaAdd); }, true);
+  },
+};
+QuickAdd.wire();
+
 const FightView = {
   scope: 'one',
   members(e) { return Tracker.monsters().filter((c) => c.eid === e.id); },
@@ -9775,7 +9834,7 @@ const FightView = {
     const hordeAtk = c.horde ? `<label class="fv-hatk" title="How many of the group attack (those in reach)">Attackers <input data-fv-hatk data-cid="${c.cid}" inputmode="numeric" value="${Math.min(Tracker.alive(c), c.hordeAtk || Tracker.alive(c))}"> of ${Tracker.alive(c)}</label>` : '';
     const grpSeg = c.horde ? hordeAtk : grp.length > 1 && c.cid === Tracker.st.turn ? `<span class="rr-seg rr-mini" role="group" aria-label="Roll for"><button data-fv="grp" data-v="one" class="${Tracker.st.groupRoll ? '' : 'on'}">This one</button><button data-fv="grp" data-v="all" class="${Tracker.st.groupRoll ? 'on' : ''}">All ${grp.length}</button></span>` : '';
     return `${Remind.html(c)}<div class="fv-bar"><div class="fv-ctl"><b class="fv-who">${c.cid === Tracker.st.turn ? '▶ ' : ''}${esc(Tracker.nameOf(c))}</b><span class="hint">${c.hp}/${c.max} HP</span><button class="fv-cond" data-fv="cond" data-cid="${c.cid}" data-peek="conds">◎ ${Conds.of(c).length || c.exh ? esc([...Conds.of(c).map((k) => k.n), ...(c.exh ? ['Exh ' + c.exh] : [])].join(', ')) : 'Conditions'}</button>${tsel}${Roller.modeHtml(c.mode, `data-fv="mode" data-cid="${c.cid}"`)}${grpSeg}</div>`
-      + `<div class="fv-ctl">${this.scopeHtml(c, 'data-fv')}<button class="linkish" data-fv="xadd">+ Add an ability, spell or power</button>${Abilities.known(e.id).length ? '<button class="linkish" data-fv="swap">⇄ Swap a spell</button>' : ''}</div>`
+      + QuickAdd.html(c, 'data-fv') + (Abilities.known(e.id).length ? '<div class="fv-ctl"><button class="linkish" data-fv="swap">⇄ Swap a spell</button></div>' : '')
       + GroupSave.html(c, 'data-fv')
       + this.swapsHtml(e, c) + '</div>';
   },
@@ -10157,7 +10216,7 @@ const Tracker = {
     const grpSeg = grp.length > 1 ? `<span class="rr-seg rr-mini" role="group" aria-label="Roll for"><button data-tr="grp" data-v="one" class="${this.st.groupRoll ? '' : 'on'}">This one</button><button data-tr="grp" data-v="all" class="${this.st.groupRoll ? 'on' : ''}" title="Roll attacks for every ${esc(this.baseName(c))} on this initiative">All ${grp.length}</button></span>` : '';
     return `<div class="tr-active"><div class="tr-ah"><b>${esc(this.nameOf(c))}’s turn</b> <button class="fv-cond" data-tr="cond" data-cid="${c.cid}" data-peek="conds">◎ ${Conds.of(c).length || c.exh ? esc([...Conds.of(c).map((k) => k.n), ...(c.exh ? ['Exh ' + c.exh] : [])].join(', ')) : 'Conditions'}</button> ${tsel}${Roller.modeHtml(c.mode, `data-tr="mode" data-cid="${c.cid}"`)}${grpSeg}</div>`
       + saves + (rows || '<div class="rr-note">No attacks or saves in its stat block.</div>') + GroupSave.html(c, 'data-tr')
-      + `<div class="tr-addab">${FightView.scopeHtml(c, 'data-tr')}<button class="linkish" data-tr="xadd" data-cid="${c.cid}" data-name="${esc(c.bname)}">+ Add an ability, spell or power</button></div>${recent}</div>`;
+      + QuickAdd.html(c, 'data-tr') + `${recent}</div>`;
   },
   /* ----- markup ----- */
   /** Wide screen with the stat block beside the list: the turn's details live on the stat block instead. */

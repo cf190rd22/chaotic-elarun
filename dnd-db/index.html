@@ -7953,7 +7953,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-28.4'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-28.5'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11449,35 +11449,45 @@ const AsAsk = {
    suggest additions that make a monster play like an asshole. Reads the library each time, so anything
    you import is included. */
 const AS_FX = [
-  ['pull', '🧲', 'pulls a target in', /\bpull(?:s|ed)?\b[^.]{0,60}\b(?:toward|towards|closer|to (?:it|you|its|your))|\bpulled\b/i, ['move']],
+  // key, icon, what it does, pattern (per sentence), approaches, [only in a harmful sentence], [skip if the sentence matches]
+  ['pull', '🧲', 'pulls a target in', /\bpull(?:s|ed)?\b[^.]{0,60}\b(?:toward|towards|closer)\b|\bpulled\b[^.]{0,40}\b(?:toward|towards|feet)\b/i, ['move'], false, /\brope\b/i],
   ['push', '💨', 'pushes a target away', /\bpush(?:es|ed)?\b[^.]{0,60}\b(?:\d+\s*(?:feet|ft)|away)|\bknock(?:s|ed)? (?:back|away)\b/i, ['move']],
-  ['prone', '🤸', 'knocks prone', /\bprone\b/i, ['control', 'pile']],
-  ['grapple', '✊', 'grapples', /\bgrappled?\b/i, ['control', 'move']],
+  ['prone', '🤸', 'knocks prone', /\bprone\b/i, ['control', 'pile'], false, /\bstand(?:s|ing)? up\b|\bfall prone\b.*\bcan(?:'|no)t\b/i],
+  ['grapple', '✊', 'grapples', /\bgrappled?\b|\bgrapples\b/i, ['control', 'move']],
   ['restrain', '🕸️', 'restrains', /\brestrained\b/i, ['control']],
-  ['lock', '⛓️', 'paralyses, stuns or incapacitates', /\b(?:paralyzed|paralysed|stunned|incapacitated|petrified)\b/i, ['control', 'pile']],
+  ['lock', '⛓️', 'paralyses, stuns or incapacitates', /\b(?:paralyzed|paralysed|stunned|incapacitated|petrified|unconscious)\b/i, ['control', 'pile'], false, /\bwhen the spell ends\b|\byou (?:are|have the|become)\b/i],
   ['fear', '😱', 'frightens', /\bfrightened\b/i, ['control', 'distract']],
   ['charm', '💞', 'charms', /\bcharmed\b/i, ['distract', 'control']],
   ['blind', '🌑', 'blinds or blocks sight', /\bblinded\b|\bmagical darkness\b|\bheavily obscured\b/i, ['deny']],
-  ['silence', '🤫', 'stops spellcasting', /\bcan(?:'|no)t cast spells\b|\bcannot cast spells\b|\bsilence\b|\bverbal components?\b[^.]{0,40}\bcan(?:'|no)t\b/i, ['control', 'deny']],
-  ['wall', '🧱', 'walls off or makes difficult terrain', /\bwall\b|\bdifficult terrain\b|\bblocks? (?:line of sight|movement|the way)\b/i, ['deny']],
-  ['slow', '🐌', 'slows or stops movement', /\bspeed (?:is |becomes )?(?:halved|reduced|0|zero)\b|\bspeed is reduced\b|\breduces? (?:its|the target's|their) speed\b|\bcan(?:'|no)t move\b/i, ['control', 'deny']],
-  ['teleport', '✨', 'teleports', /\bteleport/i, ['move']],
-  ['noheal', '🩸', 'stops healing', /\bcan(?:'|no)t regain hit points\b|\bcannot regain hit points\b|\bregains? no hit points\b/i, ['control']],
-  ['dispel', '🧯', 'ends or counters spells', /\bdispel magic\b|\bcounterspell\b|\bend(?:s)? (?:any|one|a) spell\b|\binterrupt(?:s)? (?:a|the) (?:creature|spell)/i, ['control']],
-  ['taunt', '📣', 'taunts or gives orders', /\bdisadvantage on attack rolls against (?:creatures|targets|anyone) other than\b|\bmust (?:attack|target|move toward)\b|\bcompelled\b|\bgoaded\b|\bone-word command\b|\bobeys?\b/i, ['distract']],
-  ['summon', '👥', 'summons or calls help', /\bsummons?\b|\bconjures? (?:a|an|one|two|three|\d)\b|\bcalls? (?:forth|up)\b|\bappears? in an unoccupied space\b/i, ['deny', 'numbers']],
-  ['multi', '🎯', 'several hits or targets', /\bmultiattack\b|\bmakes? (?:two|three|four) attacks\b|\b(?:three|several) (?:darts|bolts|rays|beams)\b|\bcreatures? of (?:its|your) choice\b/i, ['pile']],
-  ['adv', '⬆️', 'gives advantage', /\battack rolls? against (?:it|the target|that creature) (?:have|has) advantage\b|\badvantage on (?:the next )?attack rolls?\b/i, ['pile']],
-  ['area', '💥', 'hits an area', /\b\d+-foot(?:-radius)?[\s-]+(?:sphere|cone|cube|line|emanation|cylinder|radius)\b/i, ['pile']],
+  ['silence', '🤫', 'stops spellcasting', /\bcan(?:'|no)t cast spells\b|\bverbal components? (?:is|are) impossible\b|\bimpossible to cast\b|\bcan(?:'|no)t (?:speak|cast)\b/i, ['control', 'deny']],
+  ['wall', '🧱', 'walls off or makes difficult terrain', /\bwall\b|\bdifficult terrain\b|\bblocks? (?:line of sight|movement|the way)\b/i, ['deny'], false, /\bpassage\b|\bthrough (?:a|the|any) wall|\bdisintegrat|\bdestroy|\bcreated by wall of\b|\bthe target can be\b/i],
+  ['slow', '🐌', 'slows or stops movement', /\bspeed (?:is |becomes )?(?:halved|reduced|0|zero)\b|\bspeed is reduced\b|\breduces? (?:its|the target's|their) speed\b|\bcan(?:'|no)t move\b|\bspeed (?:decreases|drops)\b/i, ['control', 'deny']],
+  ['teleport', '✨', 'teleports in a fight', /\bteleport(?:s|ed)?\b[^.]{0,60}\b(?:up to )?\d+ (?:feet|ft)\b|\bteleport(?:s|ed)? (?:to|into) an unoccupied space\b[^.]{0,30}\b(?:within|feet)\b/i, ['move']],
+  ['noheal', '🩸', 'stops healing', /\bcan(?:'|no)t regain hit points\b|\bcannot regain hit points\b|\bregains? no hit points\b|\bhit point maximum is reduced\b/i, ['control']],
+  ['dispel', '🧯', 'ends or counters spells', /\bdissipates with no effect\b|\binterrupt(?:s)? (?:a|the) creature in the process of casting\b|\bany spell of level \w+ or lower on the target ends\b|\bspells? (?:of level \w+ or lower )?(?:on|affecting) (?:the target|it) ends?\b/i, ['control']],
+  ['taunt', '📣', 'taunts or gives orders', /\bdisadvantage on attack rolls against (?:creatures|targets|anyone) other than\b|\bmust (?:attack|target|move toward)\b|\bcompelled\b|\bgoaded\b|\bone-word command\b/i, ['distract']],
+  ['summon', '👥', 'summons help', /\b(?:summon|conjure|call forth)s?\b[^.]{0,60}\b(?:spirit|elemental|beast|undead|fey|fiend|celestial|creatures?|minions?|allies|swarm)\b/i, ['deny', 'numbers'], true],
+  ['multi', '🎯', 'several hits or targets', /\bmultiattack\b|\bmakes? (?:two|three|four) attacks\b|\b(?:three|several) (?:darts|bolts|rays|beams)\b|\bcreatures? of (?:its|your) choice\b|\bup to (?:two|three|four|five) (?:creatures|targets)\b/i, ['pile'], true],
+  ['adv', '⬆️', 'gives advantage', /\battack rolls? against (?:it|the target|that creature|them) (?:have|has) advantage\b|\badvantage on (?:the next )?attack rolls? against\b/i, ['pile']],
+  ['weaken', '🤢', 'weakens its attacks', /\bpoisoned\b|\bdisadvantage on (?:attack rolls|the next attack roll)\b|\bsubtracts? (?:a )?1d\d+ from (?:its|the) attack rolls?\b/i, ['control'], true],
+  ['mark', '🩸', 'extra damage on later hits', /\b(?:takes?|deal) an extra \d*d\d+ \w+ damage\b[^.]*\b(?:attack|hit)\b|\bif you deal damage to (?:a |the )?\w+ target\b[^.]*\bextra\b|\bwhenever you hit (?:it|the target)\b[^.]*\bextra\b/i, ['pile']],
+  ['area', '💥', 'hits an area', /\b\d+-foot(?:-radius)?[\s-]+(?:sphere|cone|cube|line|emanation|cylinder|radius)\b/i, ['pile'], true],
   ['slip', '🏃', 'moves without opportunity attacks', /\bwithout provoking opportunity attacks\b|\bdoesn'?t provoke opportunity attacks\b|\b(?:disengage|dash)\b[^.]{0,30}\bbonus action\b/i, ['move']],
 ];
+/** A sentence that protects from or ends an effect, rather than causing it. */
+const AS_NEG = /\bimmun(?:e|ity)\b|\bremov(?:e|es|ed|ing)\b|\bcur(?:e|es|ed)\b|\bsuppress|\bcan(?:'|no)t be (?:charmed|frightened|paralyzed|paralysed|restrained|grappled|knocked|blinded|teleported|moved|pushed|pulled|silenced)\b|\bcan(?:'|no)t teleport\b|\bisn'?t (?:affected|subject)\b|\bdoesn'?t (?:cost|reduce|count|affect)\b|\badvantage on saving throws against\b|\bprotect(?:ed|s|ion)? (?:from|against)\b|\bunaffected\b|\bcondition ends\b|\bends? (?:the|one|any|that) (?:condition|effect|spell)s?\b|\bunless (?:it is|it's) willing\b|\bignores? difficult terrain\b|\bdifficult terrain doesn'?t\b|\bno longer\b|\bthat (?:is possessed|has the)\b|\bend (?:one|the) (?:condition|effect)\b|\bends? one of\b|\b(?:to avoid or end|against) effects\b|\bsaving throws? (?:to avoid|against) (?:or end )?(?:the )?(?:blinded|charmed|frightened|poisoned|paralyzed|stunned)/i;
+const AS_HARM = /\bsaving throw\b|\bspell attack\b|\battack roll\b|\bdamage\b|\bsave\b/i;
+const AS_SELFISH = new Set(['fear', 'charm', 'lock', 'restrain', 'slow', 'prone', 'blind', 'noheal', 'silence', 'grapple', 'taunt', 'pull', 'push', 'adv', 'multi', 'area', 'dispel']);
 const AsMech = {
   cache: new Map(),
   textOf(e) { return [e.text || '', ...(e.sections || []).flatMap((s) => [s.intro || '', ...(s.items || []).map((i) => `${i.name}. ${i.text || ''}`)])].join(' ').replace(/<[^>]+>/g, ' '); },
   /** Effect keys an entry has (cached until it changes). */
   fx(e) {
     const hit = this.cache.get(e.id); if (hit && hit.u === e.updated) return hit.fx;
-    const t = this.textOf(e), fx = AS_FX.filter((x) => x[3].test(t)).map((x) => x[0]);
+    const t = this.textOf(e), sents = t.split(/(?<=[.!?])\s+|\n+/);
+    // only helps a willing ally (Haste, Freedom of Movement…): none of the harmful effects count
+    const buff = /\bwilling creature\b|\b(?:one|a) creature you touch\b|\byou touch (?:a|one) (?:willing )?creature\b|\bregains? (?:all (?:of )?)?(?:its |their )?hit points\b|\bremoves? one of\b/i.test(t) && !AS_HARM.test(t.replace(/\bsaving throws?\b(?= (?:it|that it) makes| against)/gi, ''));
+    const fx = AS_FX.filter(([k, , , re, , harm, not]) => !(buff && AS_SELFISH.has(k)) && sents.some((sn) => re.test(sn) && !AS_NEG.test(sn) && !(not && not.test(sn)) && (!harm || AS_HARM.test(sn)))).map((x) => x[0]);
     const ct = String(e.fields?.['Casting Time'] || e.fields?.Usage || '') + ' ' + e.name;
     if (/bonus action/i.test(ct)) fx.push('bonus'); if (/\breaction\b/i.test(ct)) fx.push('reaction');
     this.cache.set(e.id, { u: e.updated, fx }); return fx;
@@ -11487,7 +11497,8 @@ const AsMech = {
   pool() {
     const lists = Abilities.spellLists(), inList = new Set();
     for (const l of lists) for (const r of Abilities.listRows(l)) if (r.entry) inList.add(r.entry.id);
-    return [...App.entries.values()].filter((e) => e.type === 'spell' || Abilities.isPower(e)).map((e) => ({ e, fx: this.fx(e), listed: inList.has(e.id) }));
+    const inFight = (e) => e.type !== 'spell' || !e.fields['Casting Time'] || /\baction\b|\breaction\b/i.test(e.fields['Casting Time']);
+    return [...App.entries.values()].filter((e) => (e.type === 'spell' || Abilities.isPower(e)) && inFight(e)).map((e) => ({ e, fx: this.fx(e), listed: inList.has(e.id) }));
   },
   /** Ranked additions for a creature: by approach (kind), by tip, or by situations. */
   suggest({ eid = null, cr = null, key = null, kind = '', tip = null, sits = [], n = 8 } = {}) {
@@ -11506,14 +11517,20 @@ const AsMech = {
     for (const { e, fx, listed } of this.pool()) {
       if (has.has(fold(e.name.replace(/\s*\(.*$/, '')))) continue;
       if (e.type === 'spell') { const lv = /cantrip|^0$/i.test(String(e.fields.Level || '').trim()) ? 0 : lvlNum(e); if (lv !== 0 && lv !== 99 && !(lv <= maxLv)) continue; }
-      let s = 0; const why = [];
-      for (const k of fx) if (want.has(k)) { s += want.get(k); const f = this.fxOf(k); if (f && why.length < 2) why.push(f[2]); }
-      if (!s) continue;
+      // the best-matching effect counts in full, extra ones a little, so "does everything" doesn't always win
+      const hits = fx.filter((k) => want.has(k)).sort((a, b) => want.get(b) - want.get(a)); if (!hits.length) continue;
+      let s = hits.reduce((t, k, i) => t + want.get(k) * (i ? 0.3 : 1), 0); const why = [];
+      for (const k of hits) { const f = this.fxOf(k); if (f && why.length < 2) why.push(f[2]); }
+      if (e.type === 'spell') { const lv = /cantrip|^0$/i.test(String(e.fields.Level || '').trim()) ? 0 : lvlNum(e); if (lv !== 99) s += 0.9 * Math.min(lv, maxLv) / maxLv; }
       if (fx.includes('bonus') || fx.includes('reaction')) { s += 0.8; if (why.length < 3) why.push(fx.includes('bonus') ? 'bonus action' : 'reaction'); }
       if (listed) s += 1.5; if (Abilities.isPower(e)) s += 0.5;
       out.push({ e, s, why, listed });
     }
-    return out.sort((a, b) => b.s - a.s || a.e.name.localeCompare(b.e.name)).slice(0, n);
+    out.sort((a, b) => b.s - a.s || a.e.name.localeCompare(b.e.name));
+    // keep a mix: no more than half the list from monster powers
+    const res = [], cap = Math.ceil(n / 2); let pw = 0;
+    for (const x of out) { if (res.length >= n) break; const isP = Abilities.isPower(x.e); if (isP && pw >= cap) continue; if (isP) pw++; res.push(x); }
+    return res;
   },
   /** Add a library entry to a creature for this fight. */
   give(key, eid, cr, rid) {

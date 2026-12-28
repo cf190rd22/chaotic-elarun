@@ -10,7 +10,7 @@
    Nothing here changes the database. */
 import { derive, resolve } from './engine.js';
 import { addLevel, removeLastLevel } from './character.js';
-import { tableRow, featuresUpTo, replacedBy } from './library.js';
+import { tableRow, tableSlots, featuresUpTo, replacedBy } from './library.js';
 import { fold, isTitleCaseName, leadIn } from './text.js';
 import { SPIRIT_CLASS } from './spirits.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
@@ -188,6 +188,22 @@ export function spellPick(text, ch, defaultList = null) {
   const lists = from ? split(from[1]) : inWhat ? split(inWhat[1]) : defaultList ? [defaultList] : [];
   const lv = /cantrip/i.test(ch.what) ? 0 : (/level (\d) spell/i.exec(t) ? +/level (\d) spell/i.exec(t)[1] : null);
   return { count: ch.count, level: lv, lists, school: (/(Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation)/.exec(ch.what) || /from the (Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation) school/.exec(t) || [])[1] || null };
+}
+
+const SCHOOLS = 'Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation';
+/**
+ * Spells added to a spellbook for free (the Wizard Savant features): "Choose two Wizard spells from the Abjuration school,
+ * each of which must be no higher than level 2, and add them to your spellbook for free", "Choose two Sangromancy spells,
+ * each of which must be no higher than level 2, …". They go in the book, not prepared: the Wizard prepares them as usual.
+ */
+export function bookPick(text) {
+  const m = new RegExp(`\\bchoose (a|an|one|two|three|four|\\d+) ([A-Z][a-z]+) spells?(?: from the (${SCHOOLS}) school)?,? each of which must be no higher than level (\\d)[^.]*?\\badd (?:them|it) to your spellbook`, 'i').exec(String(text || ''));
+  return m ? { count: num(m[1]) || 1, lists: [m[2]], school: m[3] || null, level: +m[4], orLower: true, book: true } : null;
+}
+/** "Whenever you gain access to a new level of spell slots in this class, you can add one Wizard spell from the Abjuration school to your spellbook for free." */
+export function bookPickLater(text) {
+  const m = new RegExp(`whenever you gain access to a new level of spell slots in this class, you can add (one|two) ([A-Z][a-z]+) spells?(?: from the (${SCHOOLS}) school)? to your spellbook`, 'i').exec(String(text || ''));
+  return m ? { count: num(m[1]) || 1, lists: [m[2]], school: m[3] || null, orLower: true, book: true } : null;
 }
 
 /** "Intelligence, Wisdom, or Charisma is your spellcasting ability for … (choose …)": a choice of ability for those spells. */
@@ -723,6 +739,9 @@ export function choicesForLevel(c, lib, i, before, after) {
     } else if (/mastery properties of (\w+) kinds? of/i.test(f.text)) {
       const k = num(/mastery properties of (\w+) kinds? of/i.exec(f.text)[1]) || 1;
       out.push({ ...base, kind: 'choice', title: `${f.name}: choose ${k} kinds of weapon`, feature: f.name, text: f.text, count: k, what: 'weapon mastery', options: masteryOptions(lib), optionsFeature: null });
+    } else if (bookPick(f.text)) {
+      const bp = bookPick(f.text), what = bp.school || bp.lists[0];
+      out.push({ ...base, kind: 'spellpick', title: `${f.name}: ${bp.count} ${what} spell${bp.count > 1 ? 's' : ''} for your spellbook (level ${bp.level} or lower)`, feature: f.name, text: f.text, ...bp });
     } else {
       let ch = readChoice(f.text);
       // "You have dedicated yourself to one of the following sacred roles of your choice." (Primal Order, Divine Order)
@@ -826,6 +845,16 @@ export function choicesForLevel(c, lib, i, before, after) {
     if (!m) continue;
     const from = m[2] ? Object.keys(SKILLS).filter((k) => new RegExp('\\b' + k + '\\b', 'i').test(m[2])) : null;
     out.push({ ...base, kind: 'expertise', title: `${f.name}: Expertise`, feature: f.name, text: f.text, count: num(m[1]) || 1, ...(from?.length ? { from } : {}) });
+  }
+  // A free spell for the book at each new level of spell slots, from a feature gained at an earlier level of this class
+  // (not the level it's gained: its own first picks cover that).
+  const newTop = tableSlots(ce, lvl).length, oldTop = lvl > 1 ? tableSlots(ce, lvl - 1).length : 0;
+  if (newTop > oldTop && oldTop > 0) {
+    for (const f of [...featuresUpTo(ce, lvl - 1), ...featuresUpTo(se, lvl - 1)]) {
+      const bp = bookPickLater(f.text); if (!bp) continue;
+      const what = bp.school || bp.lists[0];
+      out.push({ ...base, kind: 'spellpick', title: `${f.name}: ${bp.count} free ${what} spell for your spellbook (level ${newTop} or lower)`, feature: f.name, text: f.text, ...bp, level: newTop, later: true });
+    }
   }
   // A choice the sheet couldn't read: asked to check, rather than left out without a word.
   for (const f of feats) {
@@ -1421,6 +1450,17 @@ export function chooseTools(c, id, names) {
 export function chooseSpells(c, id, names) {
   const { next, p, lv } = takePending(c, id);
   const tag = p.levelIndex !== null && p.levelIndex !== undefined ? { levelIndex: p.levelIndex } : {};
+  if (p.book) {
+    // Into the spellbook, as the class's own spells: not prepared (the Wizard prepares them as usual), removed with the level.
+    for (const n of names) {
+      // In the book already: the class's own spell (an imported one may say no source at all).
+      const had = (next.spells || []).find((s) => fold(s.name) === fold(n) && !s.always && fold(s.from || p.cls || '') === fold(p.cls || ''));
+      if (had) { if (!had.book) Object.assign(had, { book: p.feature }); continue; }   // already in the book: marked as this free pick
+      next.spells.push({ name: n, from: p.cls, prepared: false, always: false, book: p.feature, ...tag });
+    }
+    record(next, p, lv, 'spells', names);
+    return { character: next };
+  }
   for (const n of names) {
     if ((next.spells || []).some((s) => fold(s.name) === fold(n) && s.from === p.feature)) continue;
     next.spells.push({ name: n, from: p.feature, ...(p.extra && p.cls ? { cls: p.cls } : {}), prepared: true, always: !!p.always || (p.kind === 'spellpick' && !p.extra), ...(p.freeCast && p.level > 0 ? { free: { used: false, reset: p.freeReset || 'long' } } : {}), ...(p.atWill && p.level > 0 ? { grant: 'atWill' } : {}), ...(p.origin ? { origin: p.origin } : {}), ...tag });
@@ -1605,6 +1645,19 @@ export function tidyFeatPending(c) {
     seen.add(k); return true;
   });
   return keep.length === (c.pending || []).length ? c : { ...c, pending: keep };
+}
+
+/** A Wizard Savant's "check your choice" from before the sheet read it: now its pick of spells for the spellbook.
+    Returns the same character when nothing changes. */
+export function upgradeBookConfirm(c) {
+  const list = c.pending || [];
+  const i = list.findIndex((p) => p.kind === 'confirm' && (p.sentences || []).some((x) => bookPick(x)));
+  if (i < 0) return c;
+  const p = list[i], s = p.sentences.find((x) => bookPick(x)), bp = bookPick(s), what = bp.school || bp.lists[0];
+  const rest = p.sentences.filter((x) => x !== s);
+  const pending = [...list];
+  pending.splice(i, 1, ...(rest.length ? [{ ...p, sentences: rest }] : []), { id: newId(), levelIndex: p.levelIndex ?? null, cls: p.cls, classLevel: p.classLevel, kind: 'spellpick', title: `${p.feature}: ${bp.count} ${what} spell${bp.count > 1 ? 's' : ''} for your spellbook (level ${bp.level} or lower)`, feature: p.feature, text: p.text, ...bp });
+  return { ...c, pending };
 }
 
 /** A Weapon Master "check your choice" from before the sheet read it: now its Weapon Mastery pick, unless one is

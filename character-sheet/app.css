@@ -3667,3 +3667,11 @@ body.ch-locked .mn-lock{display:inline-flex}
 .po-rs { font-size: 11px; min-width: 34px; text-align: right; }
 .po-die { display: inline-block; min-width: 24px; padding: 0 4px; margin-left: 3px; border-radius: 6px; border: 1px solid var(--line, #334); text-align: center; }
 .po-die.used { opacity: .4; text-decoration: line-through; }
+/* Party overview: minimise and hide, remembered on this device. */
+.po-b { min-width: 36px; min-height: 36px; padding: 0 8px; border-radius: 8px; background: none; border: 1px solid var(--line, #334); }
+@media (max-width: 760px) { .po-b { min-width: 44px; min-height: 44px; } }
+.po-head { align-items: center; }
+.po-card.folded { padding-bottom: 8px; }
+.po-bar { gap: 6px; margin: 0 0 10px; align-items: center; }
+.po-hidlab { margin-left: 6px; }
+.party-hid { margin: 6px 10px; }

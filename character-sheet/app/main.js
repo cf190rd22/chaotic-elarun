@@ -813,7 +813,7 @@ function renderNow() {
     }
   } catch { /* the hold never stops the sheet */ }
   // A level asks for its feat once, and not at all once it has one.
-  { const t = L.upgradeMasteryConfirm(L.tidyFeatPending(state.char)); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } }
+  { const t = L.upgradeBookConfirm(L.upgradeMasteryConfirm(L.tidyFeatPending(state.char))); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } }
   D = derive(state.char, state.lib);
   // A "pick N spells" choice the player has already filled another way (Add spell): it goes, or shrinks to what's left.
   if ((state.char.pending || []).some((q) => q.kind === 'spells')) {
@@ -8191,11 +8191,12 @@ function partyCardHtml(name, sm, { id = null, current = false, remote = null } =
 function renderParty() {
   const el = $('#party');
   if (!el) return;
-  const mine = state.chars.map((c) => partyCardHtml(c.name, partySummary(c), { id: c.id, current: state.char && c.id === state.char.id })).join('');
-  const others = Object.entries(state.partyCache || {}).filter(([id]) => !state.chars.some((c) => Y.fileId(c.id) === id)).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || ''));
+  const mine = state.chars.filter((c) => !poHidden()[Y.fileId(c.id)] || (state.char && c.id === state.char.id)).map((c) => partyCardHtml(c.name, partySummary(c), { id: c.id, current: state.char && c.id === state.char.id })).join('');
+  const others = Object.entries(state.partyCache || {}).filter(([id]) => !state.chars.some((c) => Y.fileId(c.id) === id) && !poHidden()[id]).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || ''));
   el.innerHTML = `<div class="party-head"><span class="grow">Party</span><button class="sm" data-act="partyAll" title="Everyone's HP, slots, trackers and stat blocks">Overview</button><button class="sm" data-act="newChar">+ New</button><button class="sm ghost" data-act="partyClose" aria-label="Close party panel">◀</button></div>
     <div class="party-list">${mine || '<p class="muted small">No characters on this device.</p>'}</div>
     ${state.sync?.token ? `<div class="party-sub">On GitHub ${syncRun.at ? `<span class="muted">· ${esc(ago(syncRun.at))}</span>` : ''}</div><div class="party-list">${others.length ? others.map(([id, x]) => partyCardHtml(x.name, x.summary, { remote: id })).join('') : '<p class="muted small">No one else yet.</p>'}</div>` : '<p class="muted small party-sub">Switch on Sync with GitHub to see the rest of the party live.</p>'}
+    ${(() => { const n = Object.keys(poHidden()).filter((id) => state.chars.some((c) => Y.fileId(c.id) === id) || state.partyCache?.[id]).length; return n ? `<button class="sm ghost party-hid" data-act="partyAll">${ico('fa:eye-slash')} ${n} hidden · show in Overview</button>` : ''; })()}
     <div class="party-foot"><button class="sm" data-act="import">Open a file</button></div>`;
 }
 function setPartyOpen(on) {
@@ -8220,7 +8221,7 @@ async function partyView(rid) {
 /* ---------- Party overview: every player's sheet in play, side by side (DM) ---------- */
 const statusOf = (c) => { try { return partyStatus(c, state.lib || LB()); } catch { return null; } };
 const RESET_SHORT = { short: 'SR', short1: 'SR', long: 'LR', dawn: 'dawn', dusk: 'dusk', midday: 'midday' };
-function partyStatusHtml(st, { when = null, device = '', code = '', here = false, alias = '' } = {}) {
+function partyStatusHtml(st, { when = null, device = '', code = '', here = false, alias = '', id = '', folded = false, backup = undefined } = {}) {
   const pct = st.hpMax ? Math.max(0, Math.min(100, Math.round(st.hp / st.hpMax * 100))) : 0;
   const flags = [st.dead ? 'Dead' : st.hp === 0 ? 'Down' : '', st.deathSaves ? `Death saves ${st.deathSaves.pass}✓ ${st.deathSaves.fail}✗` : '', ...st.conditions, st.exhaustion ? `Exhaustion ${st.exhaustion}` : '', st.concentration ? `◈ ${st.concentration}` : '', st.inspiration ? '◆ Heroic Inspiration' : ''].filter(Boolean);
   const slots = [...st.slots.map((x) => `<span class="po-slot${x.left ? '' : ' out'}">${ordinal(x.level)} <b>${x.left}</b>/${x.max}</span>`), ...(st.pact ? [`<span class="po-slot${st.pact.left ? '' : ' out'}">Pact (${ordinal(st.pact.level)}) <b>${st.pact.left}</b>/${st.pact.count}</span>`] : [])];
@@ -8232,38 +8233,65 @@ function partyStatusHtml(st, { when = null, device = '', code = '', here = false
   }).join('');
   const comps = st.companions.map((m) => `<li class="${m.active ? '' : 'muted'}"><span class="grow">${esc(m.name)}${m.block && m.block !== m.name ? ` <span class="muted small">(${esc(m.block)})</span>` : ''}${m.form ? ' <span class="small muted">Wild Shape form</span>' : ''}${m.active ? ' <span class="tag c">out</span>' : ''}</span>
     <span class="num">${m.missing ? '<span class="muted">stat block not in your database</span>' : `${m.hpMax != null ? `<b>${m.hp}</b>/${m.hpMax}${m.temp ? ` <span class="teal">+${m.temp}</span>` : ''} HP` : 'uses their HP'}${m.ac != null ? ` · AC ${m.ac}` : ''}`}</span></li>`).join('');
-  return `<section class="po-card${st.hp === 0 ? ' down' : ''}">
-    <header class="po-head"><b>${esc(alias || st.name)}</b>${alias && alias !== st.name ? ` <span class="muted">(${esc(st.name)})</span>` : ''}<span class="grow"></span>${code ? `<span class="num small muted" title="Character code">${esc(code)}</span>` : ''}</header>
-    <p class="small muted po-line">${esc([st.species, st.line].filter(Boolean).join(' · '))} · ${here ? 'on this device' : `synced ${esc(ago(when))}${device ? ` on ${esc(device)}` : ''}`}</p>
+  // Where its numbers come from: this device (and when it was last backed up to GitHub), or the player's last sync.
+  const whenTxt = here ? (backup === undefined ? 'on this device' : backup ? `on this device · backed up to GitHub ${esc(ago(backup))}` : 'on this device · not on GitHub yet') : `synced ${esc(ago(when))}${device ? ` on ${esc(device)}` : ''}`;
+  const ctl = id ? `<button type="button" class="po-b" data-po-fold="${esc(id)}" aria-expanded="${!folded}" title="${folded ? 'Show in full' : 'Minimise'}" aria-label="${folded ? 'Show' : 'Minimise'} ${esc(alias || st.name)}">${folded ? '▸' : '▾'}</button><button type="button" class="po-b" data-po-hide="${esc(id)}" title="Hide from the overview" aria-label="Hide ${esc(alias || st.name)}">${ico('fa:eye-slash')}</button>` : '';
+  return `<section class="po-card${st.hp === 0 ? ' down' : ''}${folded ? ' folded' : ''}">
+    <header class="po-head"><b>${esc(alias || st.name)}</b>${alias && alias !== st.name ? ` <span class="muted">(${esc(st.name)})</span>` : ''}<span class="grow"></span>${code ? `<span class="num small muted" title="Character code">${esc(code)}</span>` : ''}${ctl}</header>
+    <p class="small muted po-line">${esc([st.species, st.line].filter(Boolean).join(' · '))} · ${whenTxt}</p>
     <div class="po-hp num"><span><b>${st.hp}</b>/${st.hpMax} HP${st.temp ? ` <span class="teal">+${st.temp} temp</span>` : ''}</span><span class="hp-bar ${hpBand(pct)}"><i style="width:${pct}%"></i></span></div>
+    <div class="po-more"${folded ? ' hidden' : ''}>
     <p class="po-stats num small">AC <b>${st.ac}</b>${st.speed != null ? ` · Speed ${st.speed} ft` : ''}${st.perception != null ? ` · Passive Perception ${st.perception}` : ''}${st.insight != null ? ` · Insight ${st.insight}` : ''}${st.investigation != null ? ` · Investigation ${st.investigation}` : ''}</p>
     ${flags.length ? `<p class="pc-flags">${flags.map((f) => `<span class="tag ${/^(dead|down|death)/i.test(f) ? 'miss' : /^◈/.test(f) ? 'c' : 'r'}">${esc(f)}</span>`).join('')}</p>` : ''}
     ${slots.length ? `<h4>Spell slots</h4><p class="po-slots num">${slots.join('')}</p>` : ''}
     ${st.hitDice.length ? `<p class="small num">Hit Point Dice: ${st.hitDice.map((h) => `${h.left}/${h.total} ${h.die}`).join(', ')}</p>` : ''}
     ${tk ? `<h4>Trackers</h4><ul class="po-tk">${tk}</ul>` : ''}
     ${comps ? `<h4>Stat blocks</h4><ul class="po-tk">${comps}</ul>` : ''}
+    </div>
   </section>`;
 }
+/** The DM's choices in the Party overview, kept on this device: players minimised, and players hidden. */
+const poFolded = () => lsGet('poFold', {}) || {};
+const poHidden = () => lsGet('poHide', {}) || {};
 async function partyOverview() {
-  const book = await getBook();
+  const book = await getBook(), syncSt = (await Store.getMeta('syncState')) || {};
   const aliasOf = (code) => book.find((b) => b.code === code.replace('-', ''))?.name || '';
-  const build = () => {
+  const all = () => {
     const rows = [];
-    for (const c of state.chars) { const st = statusOf(c), code = codeOf(c.id); if (st) rows.push({ st, html: partyStatusHtml(st, { here: true, code, alias: aliasOf(code) }) }); }
+    for (const c of state.chars) {
+      const st = statusOf(c), code = codeOf(c.id), id = Y.fileId(c.id);
+      if (st) rows.push({ id, name: aliasOf(code) || st.name, st, opts: { here: true, code, alias: aliasOf(code), backup: state.sync?.token ? (syncSt[c.id]?.at || null) : undefined } });
+    }
     for (const [id, x] of Object.entries(state.partyCache || {})) {
       if (state.chars.some((c) => Y.fileId(c.id) === id)) continue;
       const st = x.character && statusOf(x.character), code = PI.charCode(id);
-      if (st) rows.push({ st, html: partyStatusHtml(st, { when: x.savedAt, device: x.device, code, alias: aliasOf(code) }) });
-      else rows.push({ st: { name: x.name }, html: `<section class="po-card"><header class="po-head"><b>${esc(aliasOf(code) || x.name)}</b><span class="grow"></span><span class="num small muted">${esc(code)}</span></header><p class="small muted">Sync again to read their whole sheet.</p></section>` });
+      rows.push({ id, name: aliasOf(code) || x.name, st, code, opts: { when: x.savedAt, device: x.device, code, alias: aliasOf(code) } });
     }
-    rows.sort((a, b) => (a.st.name || '').localeCompare(b.st.name || ''));
-    return rows.length ? rows.map((r) => r.html).join('') : '<p class="muted">No characters yet.</p>';
+    return rows.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   };
-  const note = state.sync?.token ? `Everyone who syncs with GitHub, as of their last sync${syncRun.at ? ` (checked ${esc(ago(syncRun.at))})` : ''}, and the characters on this device. Names from your address book.` : 'Only the characters on this device. With GitHub sync (Menu → Sync with GitHub), every player who syncs shows here too.';
-  await ask('Party overview', `<p class="small muted">${note}</p><div class="po-list" id="poList">${build()}</div>`,
-    [...(state.sync?.token ? [{ label: 'Refresh', value: 'refresh' }] : []), { label: 'Close', value: null, kind: 'primary' }], {
+  const build = () => {
+    const rows = all(), hid = poHidden(), fold = poFolded();
+    const shown = rows.filter((r) => !hid[r.id]), hidden = rows.filter((r) => hid[r.id]);
+    const cards = shown.map((r) => r.st ? partyStatusHtml(r.st, { ...r.opts, id: r.id, folded: !!fold[r.id] })
+      : `<section class="po-card"><header class="po-head"><b>${esc(r.name)}</b><span class="grow"></span><span class="num small muted">${esc(r.code)}</span><button type="button" class="po-b" data-po-hide="${esc(r.id)}" aria-label="Hide ${esc(r.name)}">${ico('fa:eye-slash')}</button></header><p class="small muted">Sync again to read their whole sheet.</p></section>`).join('');
+    const bar = `<div class="po-bar row wrap">${shown.length ? `<button type="button" class="sm" data-po-all="fold">▸ Minimise all</button><button type="button" class="sm" data-po-all="open">▾ Show all in full</button>` : ''}${hidden.length ? `<span class="small muted po-hidlab">Hidden:</span>${hidden.map((r) => `<button type="button" class="sm ghost" data-po-show="${esc(r.id)}" title="Show again">${ico('fa:eye')} ${esc(r.name)}</button>`).join('')}` : ''}</div>`;
+    return bar + `<div class="po-list">${cards || `<p class="muted">${rows.length ? 'Everyone is hidden: tap a name above to show them again.' : 'No characters yet.'}</p>`}</div>`;
+  };
+  const note = state.sync?.token ? `Everyone who syncs with GitHub, as of their last sync${syncRun.at ? ` (checked ${esc(ago(syncRun.at))})` : ''}, and the characters on this device. Names from your address book. Minimised and hidden players are remembered on this device.` : 'Only the characters on this device. With GitHub sync (Menu → Sync with GitHub), every player who syncs shows here too.';
+  const redraw = () => { const el = document.getElementById('poWrap'); if (el) el.innerHTML = build(); };
+  const v = await ask('Party overview', `<p class="small muted">${note}</p><div id="poWrap">${build()}</div>`,
+    [...(state.sync?.token ? [{ label: 'Sync now', value: 'refresh' }] : []), { label: 'Close', value: null, kind: 'primary' }], {
       onOpen: () => { const d = $('#dlg'); d.classList.add('wide'); d.addEventListener('close', () => d.classList.remove('wide'), { once: true }); },
-    }).then(async (v) => { if (v === 'refresh') { await runSync({ quiet: true }); return partyOverview(); } });
+      onBody: (ev) => {
+        const t = ev.target.closest('[data-po-fold],[data-po-hide],[data-po-show],[data-po-all]'); if (!t) return;
+        if (t.dataset.poFold) { const f = poFolded(); if (f[t.dataset.poFold]) delete f[t.dataset.poFold]; else f[t.dataset.poFold] = true; lsSet('poFold', f); }
+        else if (t.dataset.poHide) { lsSet('poHide', { ...poHidden(), [t.dataset.poHide]: true }); }
+        else if (t.dataset.poShow) { const h = poHidden(); delete h[t.dataset.poShow]; lsSet('poHide', h); }
+        else if (t.dataset.poAll) { const f = {}; if (t.dataset.poAll === 'fold') for (const r of all()) f[r.id] = true; lsSet('poFold', f); }
+        redraw(); renderParty();
+      },
+    });
+  if (v === 'refresh') { await runSync({ quiet: false }); return partyOverview(); }
 }
 
 /** Earlier versions on GitHub: every sync is kept there. */
@@ -9191,7 +9219,11 @@ async function chooseToolsDialog(p, about, later, g = [p]) {
 }
 
 async function pickSpellsDialog(p, about, later) {
-  const lib = LB(), have = new Set((CL().spells || []).map((s) => fold(s.name)));
+  const lib = LB();
+  // Free spells for the spellbook (a Wizard's Savant): one already in the book can be ticked, to record it as this free
+  // pick (it isn't added twice); only one already taken as a free pick is shut.
+  const have = new Set((CL().spells || []).filter((s) => !p.book || s.book).map((s) => fold(s.name)));
+  const inBook = new Set(p.book ? (CL().spells || []).filter((s) => !s.book && !s.always && fold(s.from || p.cls || '') === fold(p.cls || '')).map((s) => fold(s.name)) : []);
   // A feat that offers several lists (Magic Initiate): the list is chosen once, here, and kept for its other picks.
   const live = () => (CL().pending || []).find((x) => x.id === p.id) || p;
   const chosenList = () => CL().featLists?.[live().feature] || null;
@@ -9218,7 +9250,7 @@ async function pickSpellsDialog(p, about, later) {
     const list = pool();
     if (p.chooseList && !chosenList() && !all) return '<p class="muted">Choose a spell list above first.</p>';
     const byL = new Map(); for (const e of list) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
-    const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? 'disabled' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b>${srcTag(e.source)} <span class="ps-gist">${esc(spellGist(e))}</span> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}${have.has(fold(e.name)) ? ' · you have it' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || 'No description.')}</div></details></div>`;
+    const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? 'disabled' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b>${srcTag(e.source)} <span class="ps-gist">${esc(spellGist(e))}</span> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}${have.has(fold(e.name)) ? ' · you have it' : inBook.has(fold(e.name)) ? ' · in your book' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || 'No description.')}</div></details></div>`;
     return [...byL.entries()].map(([l, xs]) => (byL.size > 1 ? `<h4 class="ps-h">${l ? `Level ${l}` : 'Cantrips'}</h4>` : '') + xs.map(row).join('')).join('') || '<p class="muted">No matches.</p>';
   };
   const listBar = () => {

@@ -12404,6 +12404,7 @@ ${cleanName(f.name)}: ${p.text}`;
     return btoa(out);
   };
   var unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  var NO_LOCK = "\0no-lock";
   var ROUNDS = 6e5;
   async function keyFor(password, salt, rounds, use) {
     const mat = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
@@ -12449,13 +12450,15 @@ ${cleanName(f.name)}: ${p.text}`;
   var gunzip = (b) => pipe(b, new DecompressionStream("gzip"));
   async function packLibrary(entries, password, exportedAt = (/* @__PURE__ */ new Date()).toISOString(), rulings = null) {
     const plain = new TextEncoder().encode(JSON.stringify({ format: SHARED_FORMAT, exportedAt, entries, ...rulings ? { rulings } : {} }));
-    const box = await encryptBytes(await gzip(plain), password);
-    return JSON.stringify({ format: SHARED_FORMAT, v: 1, gzip: true, exportedAt, count: entries.length, box });
+    const gz = await gzip(plain), head = { format: SHARED_FORMAT, v: 1, gzip: true, exportedAt, count: entries.length };
+    if (password === NO_LOCK) return JSON.stringify({ ...head, plain: b64(gz) });
+    return JSON.stringify({ ...head, box: await encryptBytes(gz, password) });
   }
   async function unpackLibrary(text, password) {
     const f = JSON.parse(text);
-    if (f.format !== SHARED_FORMAT || !f.box) throw new Error("Not a shared library file");
-    const bytes = await decryptBytes(f.box, password);
+    if (f.format !== SHARED_FORMAT || !(f.box || f.plain)) throw new Error("Not a shared library file");
+    if (!f.plain && (!password || password === NO_LOCK)) return null;
+    const bytes = f.plain ? unb64(f.plain) : await decryptBytes(f.box, password);
     if (!bytes) return null;
     const j = JSON.parse(new TextDecoder().decode(f.gzip ? await gunzip(bytes) : bytes));
     return { entries: j.entries || [], exportedAt: j.exportedAt || f.exportedAt || null, rulings: j.rulings || null };
@@ -12470,15 +12473,17 @@ ${cleanName(f.name)}: ${p.text}`;
   var emptyInbox = () => ({ format: INBOX_FORMAT, library: null, libraryAt: null, messages: [] });
   async function packInbox(inbox, password) {
     const plain = new TextEncoder().encode(JSON.stringify({ ...inbox, format: INBOX_FORMAT }));
-    const box = await encryptBytes(await pipe2(plain, new CompressionStream("gzip")), password);
-    return JSON.stringify({ format: INBOX_FORMAT, v: 1, gzip: true, at: (/* @__PURE__ */ new Date()).toISOString(), messages: (inbox.messages || []).length, box });
+    const gz = await pipe2(plain, new CompressionStream("gzip"));
+    const head = { format: INBOX_FORMAT, v: 1, gzip: true, at: (/* @__PURE__ */ new Date()).toISOString(), messages: (inbox.messages || []).length };
+    if (password === NO_LOCK) return JSON.stringify({ ...head, plain: b64(gz) });
+    return JSON.stringify({ ...head, box: await encryptBytes(gz, password) });
   }
   async function unpackInbox(text, password) {
     const f = JSON.parse(text);
     if (f.format === EXPORT_FORMAT) return { ...emptyInbox(), library: f.library || null, libraryAt: f.exportedAt || null, old: true };
-    if (f.format !== INBOX_FORMAT || !f.box) throw new Error("Not a player inbox file");
-    if (!password) return null;
-    const bytes = await decryptBytes(f.box, password);
+    if (f.format !== INBOX_FORMAT || !(f.box || f.plain)) throw new Error("Not a player inbox file");
+    if (!f.plain && (!password || password === NO_LOCK)) return null;
+    const bytes = f.plain ? unb64(f.plain) : await decryptBytes(f.box, password);
     if (!bytes) return null;
     const j = JSON.parse(new TextDecoder().decode(f.gzip ? await pipe2(bytes, new DecompressionStream("gzip")) : bytes));
     return { ...emptyInbox(), ...j, messages: j.messages || [] };
@@ -22493,7 +22498,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         it("book", "fa:address-book", "Player address book", "Your names for players\u2019 codes"),
         it("send", "fa:paper-plane", "Send to a player\u2026", tok ? "Items, gold, a note, library entries" : "Needs GitHub sync: tap to set it up"),
         it("libPublish", "fa:cloud-arrow-up", "Publish library to GitHub", tok ? "Encrypted, for every player" : "Needs GitHub sync: tap to set it up", { dis: !state.lib }),
-        it("partyPw", "fa:key", "Party password", state.sync?.libKey ? "Locks sends and the library: tap to see it" : "Not set yet: asked the first time you send"),
+        it("partyPw", "fa:key", "Party password", state.sync?.private && state.sync.privateFor === `${state.sync.owner}/${state.sync.repo}` ? "Not needed: the repository is private" : state.sync?.libKey ? "Locks sends and the library: tap to see it" : "Not set yet: asked the first time you send"),
         it("booksPw", "fa:lock", "Books password", state.booksPwSet ? "Set: locks which books players can use" : "Not set"),
         it("dm", "fa:user-shield", "DM mode: on", "Tap to switch off")
       ] }] : [],
@@ -25403,7 +25408,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const pw = await partyPassword();
       if (!pw) return;
       const { owner, repo, branch, folder } = state.sync;
-      file.sync = { owner, repo, branch, folder, token: await encryptText(state.sync.playerToken, pw) };
+      file.sync = pw === NO_LOCK ? { owner, repo, branch, folder, plainToken: state.sync.playerToken } : { owner, repo, branch, folder, token: await encryptText(state.sync.playerToken, pw) };
     }
     await apply({ character: { ...CL(), dmExport: { sources, monsters, formsFrom, lastExport: file.exportedAt } }, events: [] });
     downloadJson(file, `${fold(c.name).replace(/[^a-z0-9]+/g, "-")}-${includeCharacter ? "character" : "library-update"}.json`);
@@ -25805,6 +25810,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   async function takeSyncFromFile(fs) {
     if (state.sync?.token && state.sync.owner === fs.owner && state.sync.repo === fs.repo) return;
+    if (fs.plainToken) {
+      state.sync = { ...SYNC_DEFAULT, owner: fs.owner, repo: fs.repo, branch: fs.branch || "", folder: fs.folder || "sheet-data", token: fs.plainToken, device: guessDevice(), auto: true };
+      await Store.setMeta("sync", state.sync);
+      toast("Sync is on for this device");
+      return;
+    }
     for (let tries = 0; tries < 5; tries++) {
       const pw = await askPassword("Switch on sync?", `<p>Your DM's file can keep this sheet in step across your devices (and lets your DM see how you're doing). Type the password your DM gave you.</p>${tries ? '<div class="banner bad">That password didn\u2019t work.</div>' : ""}<p class="small muted">Cancel to skip: you can still play, it just stays on this device.</p>`);
       if (!pw) return;
@@ -26037,6 +26048,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     toast("Restored");
   }
   async function partyPassword() {
+    if (await repoPrivate()) return NO_LOCK;
     if (state.sync?.libKey) return state.sync.libKey;
     const pw = await askPassword("Party password", "<p>Locks the library and anything you send to players in GitHub (the repository is public). Players type it once per device. Tell it to them separately. At least 10 characters.</p>", { confirm: true });
     if (!pw) return null;
@@ -26044,7 +26056,25 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await Store.setMeta("sync", state.sync);
     return pw;
   }
+  async function repoPrivate() {
+    const cfg = state.sync;
+    if (!cfg?.token || !cfg.owner || !cfg.repo) return false;
+    const k = `${cfg.owner}/${cfg.repo}`;
+    if (cfg.privateFor === k) return !!cfg.private;
+    try {
+      const r = await ghFor(cfg).check();
+      state.sync = { ...state.sync, private: !!r.private, privateFor: k };
+      await Store.setMeta("sync", state.sync);
+      return !!r.private;
+    } catch {
+      return false;
+    }
+  }
   async function partyPasswordDialog() {
+    if (await repoPrivate()) {
+      await ask("Party password", `<p>Not needed: ${esc(state.sync.owner)}/${esc(state.sync.repo)} is private, so your sends and the library aren\u2019t locked and players never type a password.</p>`);
+      return;
+    }
     const pw = state.sync?.libKey;
     if (!pw) {
       if (await partyPassword()) toast("Party password kept on this device");
@@ -26345,8 +26375,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return;
     }
     if (!state.lib) return;
-    let pw = state.sync.libKey;
-    if (!pw || !await ask("Publish library", `<p>Encrypt with the party password you already use?</p>`, [{ label: "Use another", value: false }, { label: "Yes", value: true, kind: "primary" }])) {
+    let pw = await repoPrivate() ? NO_LOCK : state.sync.libKey;
+    if (pw !== NO_LOCK && (!pw || !await ask("Publish library", `<p>Encrypt with the party password you already use?</p>`, [{ label: "Use another", value: false }, { label: "Yes", value: true, kind: "primary" }]))) {
       pw = await askPassword("Party password for the library", "<p>Players type this once per device (it\u2019s the same one as for sync, if you give them sync). The file in GitHub can\u2019t be read without it. At least 10 characters.</p>", { confirm: true });
       if (!pw) return;
     }
@@ -26362,10 +26392,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         if (err.status !== 404) throw err;
       }
       const newSha = await gh.write(path, text, sha, `Library: ${entries.length} entries${state.sync.device ? ` from ${state.sync.device}` : ""}`);
-      state.sync = { ...state.sync, libKey: pw };
-      await Store.setMeta("sync", state.sync);
+      if (pw !== NO_LOCK) {
+        state.sync = { ...state.sync, libKey: pw };
+        await Store.setMeta("sync", state.sync);
+      }
       await Store.setMeta("sharedLib", { sha: newSha, at: (/* @__PURE__ */ new Date()).toISOString(), count: entries.length });
-      toast(`Library published to GitHub, encrypted (${entries.length} entries, ${kb(text.length)}). Players\u2019 sheets say a new one is there; they download it from the Menu when they choose.`, "", 7e3);
+      toast(`Library published to GitHub${pw === NO_LOCK ? "" : ", encrypted"} (${entries.length} entries, ${kb(text.length)}). Players\u2019 sheets say a new one is there; they download it from the Menu when they choose.`, "", 7e3);
     } catch (err) {
       await ask("Couldn\u2019t publish the library", `<p>${esc(err.message)}</p>`);
     }
@@ -26391,7 +26423,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (sha && asking) {
         toast("Downloading the library\u2026", "", 3e3);
         const file = await gh.read(path);
-        got = pw ? await unpackLibrary(file.text, pw) : null;
+        got = await unpackLibrary(file.text, pw || NO_LOCK);
         for (let tries = 0; !got && asking && tries < 4; tries++) {
           pw = await askPw(tries > 0 || !!cfg.libKey);
           if (!pw) return;
@@ -26419,8 +26451,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       let fromInbox = 0, mine = [];
       if ((!syncOn() || asking) && !state.dm && state.chars.length) {
         mine = (await listLibraries(gh, cfg.folder)).filter((f) => state.chars.some((c) => fileId(c.id) === f.id || codeBoxId(c.id) === f.id));
-        if (mine.length && asking && !(pw && await unpackInbox((await gh.read(mine[0].path)).text, pw).catch(() => null))) pw = null;
-        if (mine.length && !pw && asking) {
+        const first = mine.length ? (await gh.read(mine[0].path)).text : "";
+        const open = mine.length && !!await unpackInbox(first, pw || NO_LOCK).catch(() => null);
+        if (mine.length && asking && !open) pw = null;
+        if (mine.length && !pw && !open && asking) {
           const text = (await gh.read(mine[0].path)).text;
           for (let tries = 0; tries < 4; tries++) {
             const p = await askPw(tries > 0);
@@ -26431,7 +26465,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             }
           }
         }
-        if (mine.length && pw) fromInbox = await pullLibraries(gh, cfg.folder, pw);
+        if (mine.length && (pw || open)) fromInbox = await pullLibraries(gh, cfg.folder, pw || NO_LOCK);
       }
       if (!sha && !fromInbox && !mine.length && asking) toast(state.dm ? "No library in GitHub yet: Menu \u2192 Publish library to GitHub puts yours there." : "No library in GitHub yet: your DM publishes it from their sheet.", "warn", 7e3);
       if (pw && pw !== state.sync?.libKey) {
@@ -27599,7 +27633,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       setSharedModes(state.rulings.modes);
       setSourceTags(state.rulings.tags);
     }
-    if (file.sync?.token) await takeSyncFromFile(file.sync);
+    if (file.sync?.token || file.sync?.plainToken) await takeSyncFromFile(file.sync);
     return { entries, added };
   }
   async function importCharacter() {
@@ -28314,7 +28348,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 196;
+  var BUILD = 197;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

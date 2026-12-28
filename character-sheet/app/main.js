@@ -3036,6 +3036,10 @@ function deathSavesHtml() {
 }
 
 /* ----- Trackers: spell slots and every tracker ----- */
+/** All used: rolled dice once each is used (not before they're rolled); a ward never (it can be raised or regain). */
+const tkOut = (t) => (t.type === 'ward' ? false : t.type === 'dice' ? t.recorded && !t.left : !t.left);
+/** A ward or rolled dice in a few words: "6/12 HP", "Down", "17 · 12", "Not rolled". */
+const specialState = (t) => (t.type === 'ward' ? (t.up ? `${t.left}/${t.max} HP` : 'Down') : t.recorded ? (t.rolls.filter((r) => !r.used).map((r) => r.v).join(' · ') || 'All used') : 'Not rolled');
 /** Rolled dice (Portent) and wards (Arcane Ward): their own controls, on the Trackers row and in Details. */
 const specialCtl = (t) => t.type === 'dice'
       ? (t.recorded
@@ -3346,7 +3350,7 @@ async function modeToggle(key) {
   let values = null, until = null;
   // A use it takes as it comes on (a Bardic Inspiration): checked first, not after you've typed your roll.
   const spendT = m.spend ? D.trackers.find((x) => x.key === m.spend) : null;
-  if (spendT && spendT.left < 1) {
+  if (spendT && spendT.type !== 'ward' && spendT.left < 1) {   // a ward that's down: switching on raises it
     const go = await ask(`⚡ ${label}`, `<p><b>No ${esc(spendT.label)} left</b> (${Math.max(0, spendT.max - spendT.used)}/${spendT.max} left).</p><p class="small muted">Switching it on uses one. Switch it on anyway, for example if your DM allows it?</p>`, [{ label: 'Cancel', value: null }, { label: 'On anyway', value: 'go', kind: 'primary' }]);
     if (go !== 'go') return;
   }
@@ -3362,7 +3366,9 @@ async function modeToggle(key) {
     until = document.querySelector('#dlgBody #mvUntil')?.value ?? null;
   }
   let next = A.toggleMode(CL(), key, values, until).character;
-  if (spendT && spendT.left > 0) next = P.useTracker(next, LB(), m.spend, 1).character;
+  // A ward: switching it on raises the ward (once a Long Rest); anything else spends one use.
+  if (spendT?.type === 'ward') { if (!spendT.up) next = P.raiseWard(next, LB(), m.spend).character; }
+  else if (spendT && spendT.left > 0) next = P.useTracker(next, LB(), m.spend, 1).character;
   if (m.onInsp) next = P.setInspiration(next, true).character;
   // Temporary HP as it comes on (False Life): kept only if more than you have, as temporary HP don't stack.
   const ctx = { mods: D.mods, pb: D.pb };
@@ -3413,13 +3419,14 @@ function actionCells(r, { leftCast = false } = {}) {
     : r.hit.save ? `<span class="dc${r.kind === 'spell' ? dcCls(r.hit.dc) : ''}">${r.hit.dc ? `DC ${r.hit.dc} ` : ''}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted nil">—</span>';
   const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === 'heal' ? ' heal' : ''}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === 'heal' ? 'heal' : e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">▲</span>' : ''}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text).replace(/\//g, '/\u200b')}${r.upcast ? ' ▲' : ''}</span>`).join('') : '<span class="muted nil">—</span>';
   const tr = r.tracker;
-  const uses = !tr ? '' : sharedTk(r)
+  const uses = !tr ? '' : tr.type === 'ward' || tr.type === 'dice' ? `<span class="tag ${tkOut(tr) ? 'miss' : 'r'}" title="${esc(tkFull(tr))}">${esc(specialState(tr))}</span>` : sharedTk(r)
     ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}${r.vary ? ' · you choose how many' : ''}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · U: ${spendOf(r)}`}</span>`
     : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
   const tags = [r.conc ? concTag() : '', r.ritual ? ritTag() : '', r.uses ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'No slot' ? 'Uses no spell slot' : r.uses.label === 'Ritual' ? 'Ritual only' : r.uses.max ? 'Uses' : '1×'}${r.uses.max ? ` ${r.uses.left}/${r.uses.max}` : r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
   const btns = [
     r.kind === 'spell' && !leftCast ? `<button class="sm" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : '',
-    tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
+    tr && (tr.type === 'ward' || tr.type === 'dice') ? `<button class="sm" data-act="barTk" data-key="${esc(tr.key)}" title="${esc(tkFull(tr))}: ${esc(specialState(tr))}">${tr.type === 'ward' ? (tr.up ? 'Ward' : 'Raise') : tr.recorded ? 'Dice' : 'Record'}</button>`
+    : tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}" ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
     r.mode ? `<button class="sm mode-btn" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="Mode">⚡</button>` : '',
     `<button class="sm ghost" data-act="aEdit" data-key="${k}" aria-label="Edit ${esc(r.name)}" title="Edit">✎</button>`,
   ].join('');
@@ -3453,7 +3460,7 @@ function actionRowHtml(r, hide = new Set()) {
   // Empty cells are marked: on a phone's stacked rows they are left out (no row of dashes).
   const eR = !(r.kind === 'spell' ? rangeShort(r.range) : r.range) && !r.area ? ' empty' : '', eH = /class="muted(?: nil)?">—/.test(x.hit) ? ' empty' : '', eE = r.effects.length ? '' : ' empty';
   const cell = { range: `<span class="c-range${eR}">${esc(r.kind === 'spell' ? rangeShort(r.range) || '—' : r.range || '—')}${areaHtml(r.area)}</span>`, hit: `<span class="c-hit${eH}">${x.hit}</span>`, eff: `<span class="c-eff${eE}">${x.eff}</span>`, comp: `<span class="c-comp">${esc(r.comp || '')}</span>` };
-  return `<div class="ar t-${kindOf(r)}${eR && eH && eE ? ' bare' : ''}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && !r.tracker.left) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
+  return `<div class="ar t-${kindOf(r)}${eR && eH && eE ? ' bare' : ''}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && tkOut(r.tracker)) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
     <span class="c-pin${leftCast ? ' has-cast' : ''}">${x.pins}</span><span class="an">${x.name}</span>${ACT_COLS.filter(([k]) => !hide.has(k)).map(([k]) => cell[k]).join('')}<span class="c-btn">${x.btns}</span></div>`;
 }
 /* ---------- v128 rows (Actions and Spells): a left column (what it is; a spell's cast button with A / BA / R under it),
@@ -3490,7 +3497,9 @@ function spellSrcHtml(s, { tagged = false } = {}) {
   if (fromItem || own) {
     const tk = spCharge(s)?.tr || (src && D.trackers.find((x) => fold(x.label).startsWith(fold(src))));
     // The item's friendly name when it has one ("Cittern"), its full name on hover.
-    const shown = own?.nick || src || 'Item', full = own?.nick ? ` title="${esc(src)}"` : '';
+    // or its charges tracker's friendly name ("Cittern Charges" shows as Cittern).
+    const nick = own?.nick || (tk?.nick ? tk.nick.replace(/\s*(charges?|uses?)$/i, '').trim() : '');
+    const shown = nick || src || 'Item', full = nick ? ` title="${esc(src)}"` : '';
     if (s.itemOff) return `<b class="itm-pill itm-off" title="${esc(cap(s.itemOff))}">${esc(shown)}</b>${tagged ? '' : ` <span class="small warn-text">${esc(/^attune/.test(s.itemOff) ? 'not attuned' : 'not equipped')}</span>`}`;
     return `<b class="itm-pill"${full}>${esc(shown)}${tk ? ` · ${tk.left}/${tk.max} ${esc(/charge/i.test(tk.label) || !tk.unit ? 'charges' : tk.unit)}` : ''}</b>`;
   }
@@ -3530,7 +3539,7 @@ function actionRowNew(r, hide = new Set()) {
   }
   // Marks beside the name: starred, in Quick ref, Concentration, Ritual, its mastery, a free cast, uses left.
   const tr = r.tracker;
-  const uses = !tr ? '' : sharedTk(r)
+  const uses = !tr ? '' : tr.type === 'ward' || tr.type === 'dice' ? `<span class="tag ${tkOut(tr) ? 'miss' : 'r'}" title="${esc(tkFull(tr))}">${esc(specialState(tr))}</span>` : sharedTk(r)
     ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · U: ${spendOf(r)}`}</span>`
     : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
   const nameIcons = [r.starred ? `<span class="nr-mk s" title="Starred">★</span>` : '', r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico('fa:thumbtack')}</span>` : '', r.conc ? concTag() : '', r.ritual ? ritTag() : ''].join('');
@@ -3547,7 +3556,8 @@ function actionRowNew(r, hide = new Set()) {
   const rng = r.kind === 'spell' ? rangeNice(r.range) : r.range ? rangeNice(r.range, !a?.ranged && r.kind === 'weapon') : '';
   const nums = !!(hit || eff);
   const btns = [
-    tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}"${ECO_K.includes(r.group) ? ` data-eco="${r.group}"` : ''} ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}${ECO_K.includes(r.group) ? ` (in a battle, marks your ${ECO_NAME[r.group]} as used)` : ''}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
+    tr && (tr.type === 'ward' || tr.type === 'dice') ? `<button class="sm" data-act="barTk" data-key="${esc(tr.key)}" title="${esc(tkFull(tr))}: ${esc(specialState(tr))}">${tr.type === 'ward' ? (tr.up ? 'Ward' : 'Raise') : tr.recorded ? 'Dice' : 'Record'}</button>`
+    : tr && !r.castCost ? `<button class="sm" data-act="tUse" data-key="${esc(tr.key)}" data-d="${spendOf(r)}"${ECO_K.includes(r.group) ? ` data-eco="${r.group}"` : ''} ${tr.left >= spendOf(r) ? '' : 'disabled'} title="Use ${spendOf(r)} ${esc(tkFull(tr))}${ECO_K.includes(r.group) ? ` (in a battle, marks your ${ECO_NAME[r.group]} as used)` : ''}">Use${spendOf(r) > 1 ? ' ' + spendOf(r) : ''}</button>` : '',
     // A Bonus Action or Reaction with nothing else to press (Bonus Unarmed Strike, Slow Fall): Use marks it off in the battle box.
     !tr && !r.mode && !cast && !noEcoUse(r) && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')) ? ecoUseBtn(r.group) : '',
     // Hunter's Mark while it's on: move the mark (a Bonus Action, no slot) when its target drops to 0 Hit Points.
@@ -3561,7 +3571,7 @@ function actionRowNew(r, hide = new Set()) {
   // so whatever you press is always in the same place. A spell keeps its cast button there, and its Mode on the right.
   const useCol = !cast && btns ? `<span class="nr-cast nr-usecol">${btns.replace(/class="sm( mode-btn)?/g, (m, md) => `class="lv${md ? ' mode-btn' : ' nr-useb'}`)}</span>` : '';
   const lead = cast || useCol, right = cast ? btns : '';
-  const cls = `ar nr t-${kind} k-${lead ? 's' : r.kind === 'weapon' ? 'w' : nums || rng ? 'o' : 'u'}${useCol && !(nums || rng || r.area) ? ' nn' : ''}${r.hidden ? ' dim' : ''}${r.uses?.used || (tr && !tr.left) ? ' spent' : ''}${r.modeOn ? ' mode-on' : ''}${eff && !hit && !rng && !r.area && !lead ? ' eo' : ''}`;
+  const cls = `ar nr t-${kind} k-${lead ? 's' : r.kind === 'weapon' ? 'w' : nums || rng ? 'o' : 'u'}${useCol && !(nums || rng || r.area) ? ' nn' : ''}${r.hidden ? ' dim' : ''}${r.uses?.used || (tr && tkOut(tr)) ? ' spent' : ''}${r.modeOn ? ' mode-on' : ''}${eff && !hit && !rng && !r.area && !lead ? ' eo' : ''}`;
   return `<div class="${cls}" data-act="aInfo" data-key="${k}" data-name="${esc(fold(r.name))}">${icon}${lead}<span class="an">${nameLine}</span>${['range', 'hit', 'eff'].filter((x) => !hide.has(x)).map((x) => cell[x]).join('')}${right ? `<span class="c-btn">${right}</span>` : ''}</div>`;
 }
 /** A weapon mastery the character can use with this weapon: a small badge; hover (or tap) for what it does. */
@@ -3572,7 +3582,7 @@ function actionCardHtml(r) {
   const x = actionCells(r);
   const stat = (l, v) => `<div class="acs"><span class="acs-l">${l}</span><span class="acs-v">${v}</span></div>`;
   const hasHit = !!r.hit, hasEff = r.effects.length > 0;
-  return `<div class="acard ar t-${kindOf(r)}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && !r.tracker.left) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
+  return `<div class="acard ar t-${kindOf(r)}${r.hidden ? ' dim' : ''}${r.uses?.used || (r.tracker && tkOut(r.tracker)) ? ' spent' : ''}" data-act="aInfo" data-key="${x.k}" data-name="${esc(fold(r.name))}">
     <div class="acard-top"><span class="an">${x.name}</span><span class="c-pin">${x.pins}</span></div>
     ${r.range || hasHit || hasEff ? `<div class="acard-stats">${r.range ? stat('Range', esc(r.kind === 'spell' ? rangeShort(r.range) : r.range) + areaHtml(r.area)) : ''}${hasHit ? stat('Hit / DC', x.hit) : ''}${hasEff ? stat('Effect', x.eff) : ''}</div>` : ''}
     <div class="acard-btns c-btn">${x.btns}</div></div>`;
@@ -3706,6 +3716,7 @@ async function actionEdit(r, { mode = false } = {}) {
   const spellI = r.kind === 'spell' && r.spellIndex != null ? r.spellIndex : null;
   const featAdj = r.kind === 'feature' || r.kind === 'item';
   const v = await ask(`Edit: ${r.name}`, `${featAdj ? `<button type="button" class="ie-go" data-ie-go="own">✎ Adjust numbers: save or attack, damage, range <span class="small muted">(for you)</span></button>` : ''}${itemId && !featAdj ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: hit, damage, proficiency, range <span class="small muted">(the item itself)</span></button>` : ''}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: attack or save, damage, range <span class="small muted">(this spell, for you)</span></button>` : ''}<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    ${r.custom ? aaTkSel(r.tracker?.key || '') : ''}
     <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
     <div id="aeModeBox" class="me-box" ${isMode ? '' : 'hidden'}>
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>✨ Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ''}
@@ -3755,6 +3766,7 @@ async function actionEdit(r, { mode = false } = {}) {
   let c = CL();
   const g = val('aeGroup');
   if (g !== (r.hidden ? 'hidden' : r.group)) c = A.setGroup(c, r.key, g).character;
+  if (r.custom && document.getElementById('aaTk') && val('aaTk') !== (r.tracker?.key || '')) c = A.updateCustom(c, r.key, { tracker: val('aaTk') || null }).character;
   if (document.getElementById('aeMode').checked) {
     const box = document.getElementById('aeModeBox'), { effects, adv } = readModeRows(box);
     const res = [...box.querySelectorAll('[data-res]:checked')].map((x) => x.dataset.res);
@@ -3811,13 +3823,16 @@ async function actionAdd() {
     <label>Group <select id="aaGroup">${A.GROUPS.map(([g, l]) => `<option value="${g}">${l}</option>`).join('')}</select></label>
     <div class="row wrap"><label class="grow">Range <input id="aaRange" placeholder="e.g. 30 ft"></label><label class="grow">Hit / DC <input id="aaHit" placeholder="+5 or DC 14 WIS"></label></div>
     <label>Effect <input id="aaEff" placeholder="e.g. 2d6 Fire, or Prone"></label>
-    <label>Notes <textarea id="aaNotes" style="min-height:70px"></textarea></label>`,
+    <label>Notes <textarea id="aaNotes" style="min-height:70px"></textarea></label>
+    ${aaTkSel()}<p class="small muted">Its controls go on the row: Use for uses, the dice for rolled dice, Raise, Damage and Regain for a ward.</p>`,
   [{ label: 'Cancel', value: null }, { label: 'Add', value: 'add', kind: 'primary' }], { onOpen: (b) => b.querySelector('#aaName').focus() });
   if (v !== 'add') return;
   const val = (id) => (document.getElementById(id)?.value || '').trim();
   if (!val('aaName')) return;
-  return apply(A.addCustom(CL(), { name: val('aaName'), group: val('aaGroup'), range: val('aaRange'), hit: val('aaHit'), effect: val('aaEff'), notes: val('aaNotes') }));
+  return apply(A.addCustom(CL(), { name: val('aaName'), group: val('aaGroup'), range: val('aaRange'), hit: val('aaHit'), effect: val('aaEff'), notes: val('aaNotes'), ...(val('aaTk') ? { tracker: val('aaTk') } : {}) }));
 }
+/** The trackers a custom action can use. */
+const aaTkSel = (sel = '') => `<label>Uses a tracker <select id="aaTk"><option value="">None</option>${(D.trackers || []).filter((t) => t.active).map((t) => `<option value="${esc(t.key)}" ${sel === t.key ? 'selected' : ''}>${esc(tkFull(t))}${t.type === 'ward' ? ' (ward)' : t.type === 'dice' ? ' (rolled dice)' : ''}</option>`).join('')}</select></label>`;
 /** When something comes back, as one label used everywhere: words, a flat icon and its own colour, with a plain
  *  explanation on hover. Short Rest teal (hourglass), Long Rest purple (moon), Dawn amber (sun). */
 const RESETS = {

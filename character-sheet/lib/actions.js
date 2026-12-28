@@ -686,7 +686,9 @@ export function actionRows(c, lib, d) {
   // The player's own.
   for (const a of prefs.custom || []) add({ key: a.key, kind: 'custom', tag: a.tag || 'Custom', name: a.name, group: a.group || 'action', range: a.range || '', hit: a.hit ? (/^[+-]?\d+$/.test(a.hit) ? { attack: +a.hit } : { text: a.hit }) : null,
     effects: a.effect ? [/^[\dd+\- ]+$/i.test(a.effect.split(/\s+(?=[A-Za-z])/)[0]) ? { dice: a.effect.split(/\s+(?=[A-Za-z])/)[0].replace(/\s+/g, ''), type: a.effect.split(/\s+(?=[A-Za-z])/).slice(1).join(' ') } : { text: a.effect }] : [],
-    comp: '', text: a.notes || '', custom: true });
+    comp: '', text: a.notes || '', custom: true,
+    // A tracker it uses, chosen when it was added (a ward, rolled dice, uses): its controls on the row.
+    ...(a.tracker ? { tracker: (d.trackers || []).find((t) => t.key === a.tracker && t.active) || undefined } : {}) });
 
   // Old-sheet extras the database doesn't describe (homebrew features): keep the ones the player had.
   // Treated as a rebuild: an old row the sheet already builds under another word order or punctuation ("Flourish -
@@ -731,6 +733,7 @@ export function toggleMode(c, key, values = null, until = null) {
   return { character: next, events: [] };
 }
 export const addCustom = (c, a) => withPrefs(c, (p) => { p.custom = [...(p.custom || []), { ...a, key: a.key || `c:${Date.now().toString(36)}` }]; });
+export const updateCustom = (c, key, patch) => withPrefs(c, (p) => { p.custom = (p.custom || []).map((a) => (a.key === key ? { ...a, ...patch } : a)); });
 export const removeCustom = (c, key) => withPrefs(c, (p) => { p.custom = (p.custom || []).filter((a) => a.key !== key); p.starred = p.starred.filter((k) => k !== key); p.quick = p.quick.filter((k) => k !== key); });
 
 /** Keys of modes set to last one turn (switched off by the Turn button). */

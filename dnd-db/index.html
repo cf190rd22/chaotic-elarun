@@ -1565,6 +1565,10 @@ body.asg-on #detail { padding-top: 0 !important; }
 .mx-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--accent-dim); border: 1px solid var(--accent-border); margin-bottom: 8px; }
 .mx-h { font-weight: 700; font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; } .mx-h .hint { font-weight: 500; }
 .mx-res { display: flex; flex-wrap: wrap; gap: 6px; }
+.abf-link, .mx-box { min-width: 0; max-width: 100%; }
+.mx-box .mx-kinds { max-width: 100%; min-width: 0; flex-wrap: wrap; overflow: visible; }
+.mx-more { border-style: dashed; justify-content: center; }
+.mx-chip { max-width: 100%; white-space: normal; }
 /* Answers grouped by approach */
 .aq-kinds { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
 .aq-kinds::-webkit-scrollbar { display: none; }
@@ -9016,8 +9020,9 @@ const Abilities = {
     const mxKinds = [['happening', '💬', 'What\'s happening'], ['control', '🪢', 'Control'], ['distract', '🎯', 'Distract'], ['move', '🏃', 'Reposition'], ['deny', '🧱', 'Block & deny'], ['pile', '🗡️', 'Pile on'], ['numbers', '⚖️', 'More turns']];
     const mxSits = () => [...new Set([...(AsAsk.q.trim() ? AsAsk.sits(AsAsk.q).map(([k]) => k) : []), ...(AsGuide.st.sit ? [AsGuide.st.sit] : [])])];
     let mxK = mxSits().length ? 'happening' : 'control';
-    const mxList = () => { const sits = mxK === 'happening' ? mxSits() : []; return AsMech.suggest({ eid: opts.eid, cr: opts.cr, key, kind: mxK === 'happening' ? '' : mxK, sits, n: 10 }); };
-    const mxRes = () => { const l = mxList(); return l.length ? AsMech.chipsHtml(l, 'data-ab-ref') : `<span class="hint">${mxK === 'happening' && !mxSits().length ? 'Describe what\'s happening in the guide or Combat first, or pick an approach.' : 'Nothing in your spells or monster powers does this at its level yet.'}</span>`; };
+    const mxList = () => { const sits = mxK === 'happening' ? mxSits() : []; return AsMech.suggest({ eid: opts.eid, cr: opts.cr, key, kind: mxK === 'happening' ? '' : mxK, sits, n: 14 }); };
+    let mxAll = false;
+    const mxRes = () => { const l = mxList(), show = mxAll ? l : l.slice(0, 6); return l.length ? AsMech.chipsHtml(show, 'data-ab-ref') + (l.length > show.length ? `<button type="button" class="mx-chip mx-more" data-mx-more><b>More</b><span>${l.length - show.length} others</span></button>` : '') : `<span class="hint">${mxK === 'happening' && !mxSits().length ? 'Describe what\'s happening in the guide or Combat first, or pick an approach.' : 'Nothing in your spells or monster powers does this at its level yet.'}</span>`; };
     const mxHtml = Feat.ass ? `<div class="abf-wide mx-box"><div class="mx-h">😈 Make it an asshole <span class="hint">spells and powers from your library that do it, at a level that suits it</span></div>`
       + `<div class="aq-kinds mx-kinds">${mxKinds.filter(([k]) => k !== 'happening' || mxSits().length).map(([k, i, l]) => `<button type="button" data-mxk="${k}" class="${k === mxK ? 'on' : ''}">${i} ${esc(l)}</button>`).join('')}</div>`
       + `<div class="mx-res" id="mxRes">${mxRes()}</div></div>` : '';
@@ -9033,7 +9038,8 @@ const Abilities = {
       + `<label class="abf-wide">Description <textarea id="abText" rows="3" placeholder="Anything else it does"></textarea></label></div><p class="hint">For this fight only. Each one can be saved to the stat block later.</p>`,
       [{ label: 'Cancel', value: null }, { label: 'Add', value: true, kind: 'primary' }]);
     const body = $('#askBody'), hits = $('#abLinkHits'), q = $('#abLink');
-    body.addEventListener('click', (ev) => { const k = ev.target.closest('[data-mxk]'); if (!k) return; ev.preventDefault(); mxK = k.dataset.mxk; for (const b of body.querySelectorAll('[data-mxk]')) b.classList.toggle('on', b === k); $('#mxRes').innerHTML = mxRes(); });
+    body.addEventListener('click', (ev) => { if (ev.target.closest('[data-mx-more]')) { ev.preventDefault(); mxAll = true; $('#mxRes').innerHTML = mxRes(); return; }
+      const k = ev.target.closest('[data-mxk]'); if (!k) return; ev.preventDefault(); mxK = k.dataset.mxk; mxAll = false; for (const b of body.querySelectorAll('[data-mxk]')) b.classList.toggle('on', b === k); $('#mxRes').innerHTML = mxRes(); });
     const pick = (id) => { const r = App.entries.get(id); if (!r) return; this.fill(r, opts.eid, opts.cr); hits.innerHTML = ''; q.value = ''; body.classList.add('ab-picked'); };
     q.addEventListener('input', () => {
       const ids = q.value.trim() ? App.index.search(q.value).filter((id) => { const x = App.entries.get(id); return x && x.type !== 'monster'; }).slice(0, 8) : [];

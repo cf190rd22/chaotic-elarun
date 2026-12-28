@@ -1590,8 +1590,8 @@ function trackerFor(name) {
   const w = cleanName(name);
   return D.trackers.find((t) => t.active && (cleanName(t.link) === w || cleanName(t.label) === w)) || null;
 }
-/** A use count, short: "U: 1/1" for uses, "C: 0/4" for charges, else the unit's first letter ("P: 2/6"). */
-const usedShort = (word, used, max) => { const w = String(word || 'Uses').trim(); const L = /^uses?$/i.test(w) ? 'U' : /^charges?$/i.test(w) ? 'C' : (w[0] || 'U').toUpperCase(); return `${L}: ${used}/${max}`; };
+/** A use count, short, as uses LEFT (like a spell's "Free 2/3"): "U: 1/1" for uses, "C: 4/4" for charges, else the unit's first letter ("P: 4/6"). */
+const usedShort = (word, used, max) => { const w = String(word || 'Uses').trim(); const L = /^uses?$/i.test(w) ? 'U' : /^charges?$/i.test(w) ? 'C' : (w[0] || 'U').toUpperCase(); return `${L}: ${Math.max(0, max - used)}/${max}`; };
 /** A tracker's label without the thing's own name, which the row already shows: "Mac-Fuirmidh Cittern Charges" → "Charges". */
 const usesWord = (label, name) => {
   let t = String(label || '');
@@ -3295,7 +3295,7 @@ async function modeToggle(key) {
   // A use it takes as it comes on (a Bardic Inspiration): checked first, not after you've typed your roll.
   const spendT = m.spend ? D.trackers.find((x) => x.key === m.spend) : null;
   if (spendT && spendT.left < 1) {
-    const go = await ask(`⚡ ${label}`, `<p><b>No ${esc(spendT.label)} left</b> (${spendT.used}/${spendT.max} used).</p><p class="small muted">Switching it on uses one. Switch it on anyway, for example if your DM allows it?</p>`, [{ label: 'Cancel', value: null }, { label: 'On anyway', value: 'go', kind: 'primary' }]);
+    const go = await ask(`⚡ ${label}`, `<p><b>No ${esc(spendT.label)} left</b> (${Math.max(0, spendT.max - spendT.used)}/${spendT.max} left).</p><p class="small muted">Switching it on uses one. Switch it on anyway, for example if your DM allows it?</p>`, [{ label: 'Cancel', value: null }, { label: 'On anyway', value: 'go', kind: 'primary' }]);
     if (go !== 'go') return;
   }
   if (dice.length) {

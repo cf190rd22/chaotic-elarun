@@ -3044,6 +3044,9 @@ const Parsers = (() => {
       source = lines[1];
       lines = [lines[0], ...lines.slice(2)];
     }
+    // A missing picture: "[alt text needed]", usually just after the artist's name. Drop both.
+    lines = lines.filter((l, k) => !/^\[?\s*alt text needed\s*\]?$/i.test(l.trim())
+      && !(/^\[?\s*alt text needed\s*\]?$/i.test((lines[k + 1] || '').trim()) && /^[A-Z][\p{L}'’.-]+(?:\s+[A-Z][\p{L}'’.-]+){0,3}$/u.test(l.trim())));
     for (const l of lines) {
       let m;
       if ((m = reSourcePg.exec(l)) || (m = reSourceOnly.exec(l))) { source = source || (m[1] || m[2]).trim(); continue; }
@@ -3125,13 +3128,14 @@ const Parsers = (() => {
       if (f.Duration && /concentration/i.test(f.Duration)) f.Concentration = 'Yes';
       if (/ritual/i.test(f['Casting Time'] || '')) f.Ritual = 'Yes';
       if (higher.length) f['At Higher Levels'] = higher.join('\n');
+      tidySpellClasses(f);
 
       const warnings = [];
       if (!f['Casting Time']) warnings.push('No casting time found');
       if (!f.Level) warnings.push('No spell level found');
       return {
         type: 'spell', name: lines[0], source, tags,
-        fields: orderFields(f, ['Level', 'School', 'Casting Time', 'Range', 'Components', 'Duration', 'Concentration', 'Ritual', 'Attack/Save', 'Damage/Effect', 'Classes', 'At Higher Levels']),
+        fields: orderFields(f, ['Level', 'School', 'Casting Time', 'Range', 'Components', 'Duration', 'Concentration', 'Ritual', 'Attack/Save', 'Damage/Effect', 'Classes', 'Subclasses', 'At Higher Levels']),
         text: body.join('\n'), warnings,
       };
     },
@@ -3455,19 +3459,21 @@ const Parsers = (() => {
     },
     parse(input) {
       const { lines, source: src0, tags } = cleanCommon(input);
-      let name = lines[0], source = src0;
+      // Pasted from the first feature down ("Level 3: …"): there's no name line.
+      const noName = reLevelHead.test(lines[0] || '');
+      let name = noName ? '' : lines[0], source = src0;
       const f = {};
       const intro = [];
-      let i = 1, m;
-      if ((m = reSubLine.exec(lines[0]))) { f.Class = m[1]; if (m[2]) name = m[2]; }
+      let i = noName ? 0 : 1, m;
+      if (noName) { /* nothing to read before the features */ } else if ((m = reSubLine.exec(lines[0]))) { f.Class = m[1]; if (m[2]) name = m[2]; }
       else if (lines[1] && (m = reSubLine.exec(lines[1]))) { f.Class = m[1]; if (m[2]) f.Tagline = m[2]; i = 2; }
       // Source on line 2: a book-like title, or a title followed by a tagline line.
-      if (i === 1 && !source && isSourceLine(lines[1])
+      if (!noName && i === 1 && !source && isSourceLine(lines[1])
           && (reBookish.test(lines[1]) || isKnownSource(lines[1]) || (isNameLine(lines[2]) && !reLevelHead.test(lines[2] || '') && (lines[3] || '').length > 60))) {
         source = lines[1]; i = 2;
       }
       // Tagline: a short title line followed by the description or the first feature.
-      if (!f.Tagline && isNameLine(lines[i]) && ((lines[i + 1] || '').length > 60 || reLevelHead.test(lines[i + 1] || ''))) { f.Tagline = lines[i]; i++; }
+      if (!noName && !f.Tagline && isNameLine(lines[i]) && ((lines[i + 1] || '').length > 60 || reLevelHead.test(lines[i + 1] || ''))) { f.Tagline = lines[i]; i++; }
 
       const has2024 = lines.some((l) => reLevelHead.test(l));
       const items = [];
@@ -3498,8 +3504,10 @@ const Parsers = (() => {
       items.sort((a, b) => (a.options ? 99 : a.level || 0) - (b.options ? 99 : b.level || 0));
       for (const it of items) delete it.options;
       if (!f.Class) f.Class = inferClass(name, lines.join('\n'));
+      if (noName) name = f.Class ? `New ${f.Class} subclass` : 'New subclass';
 
       const warnings = [];
+      if (noName) warnings.push('No subclass name: type it above, or paste its name as the first line');
       if (!f.Class) warnings.push('Parent class not detected; set it below');
       if (!source) warnings.push('No source found');
       if (!items.length) warnings.push('No features recognised');
@@ -4714,7 +4722,7 @@ function rowChip(e) {
 function rowMeta(e) {
   const f = e.fields;
   switch (e.type) {
-    case 'spell': return [f.School, f.Classes].filter(Boolean).join(' · ');
+    case 'spell': return [f.School, f.Classes, f.Subclasses].filter(Boolean).join(' · ');
     case 'monster': return isMonGroup(e) ? f.Tagline || 'Monster family' : [[f.Size, f['Creature Type']].filter(Boolean).join(' '), f.Alignment, f.Family ? f.Family + ' family' : ''].filter(Boolean).join(' · ');
     case 'item': { const w = attuneWho(e); return [f.Type, w ? (w[0] === 'Anyone' ? 'requires attunement' : `attunement: ${w.join(', ').toLowerCase()}`) : ''].filter(Boolean).join(' · '); }
     case 'feat': return [f.Prerequisite ? 'Prerequisite: ' + f.Prerequisite : (f.Category || ''), e.source].filter(Boolean).join(' · ');
@@ -4753,6 +4761,7 @@ const FACETS = {
     { key: 'level', label: 'Level', get: (e) => (lvlNum(e) === 99 ? null : LEVEL_LABEL(lvlNum(e))), order: (a, b) => (a === 'Cantrip' ? -1 : b === 'Cantrip' ? 1 : parseInt(a.slice(6)) - parseInt(b.slice(6))) },
     { key: 'school', label: 'School', get: (e) => e.fields.School || null },
     { key: 'class', label: 'Class', get: (e) => (e.fields.Classes || '').split(/,\s*/).map((c) => c.trim()).filter(Boolean) },
+    { key: 'ssub', label: 'Subclass', get: (e) => (e.fields.Subclasses ? e.fields.Subclasses.split(/,\s*/).map((c) => c.trim()).filter(Boolean) : null) },
     { key: 'conc', label: 'Concentration', get: (e) => (e.fields.Concentration ? 'Yes' : 'No') },
     { key: 'ritual', label: 'Ritual', get: (e) => (e.fields.Ritual ? 'Yes' : 'No') },
     { key: 'area', label: 'Area', get: (e) => { const a = spellArea(e); return a ? cap(a.shape) : 'None'; } },
@@ -5646,7 +5655,7 @@ const Renderers = {
     const fx = card('Attack / Save', f['Attack/Save']) + card('Effect', f['Damage/Effect']);
     if (fx) html += `<div class="cards fit">${fx}</div>`;
     html += renderCards(f, ['Casting Time', 'Range', 'Components', 'Duration', 'Attack/Save', 'Damage/Effect',
-      'Level', 'School', 'Classes', 'Concentration', 'Ritual', 'At Higher Levels']);
+      'Level', 'School', 'Classes', 'Subclasses', 'Concentration', 'Ritual', 'At Higher Levels']);
     html += formatText(e.text) + renderSections(e.sections);
     if (f['At Higher Levels']) {
       html += `<div class="higher"><b><i>${lvlNum(e) === 0 ? 'Cantrip Upgrade' : 'At Higher Levels'}.</i></b> ${rich(f['At Higher Levels']).replace(/\n/g, '<br>')}</div>`;
@@ -5724,6 +5733,25 @@ function subclassesOf(className) {
   return [...App.entries.values()].filter((s) => s.type === 'subclass' && fold(s.fields.Class).trim() === k)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+/** "Cleric, Paladin [Death Knight]" -> { classes: 'Cleric, Paladin', subs: 'Death Knight' }.
+    D&D Beyond puts a subclass that grants the spell in square brackets after its class. */
+function splitSpellClasses(str) {
+  const classes = [], subs = [];
+  for (const part of String(str || '').split(/,(?![^[]*\])/)) {
+    const m = /^\s*([^[\]]+?)\s*(?:\[([^\]]+)\])?\s*$/.exec(part); if (!m) continue;
+    if (m[1] && !classes.some((c) => fold(c) === fold(m[1]))) classes.push(m[1]);
+    if (m[2]) for (const x of m[2].split(/,\s*|\s+or\s+/)) if (x.trim() && !subs.some((c) => fold(c) === fold(x.trim()))) subs.push(x.trim());
+  }
+  return { classes: classes.join(', '), subs: subs.join(', ') };
+}
+/** Put a spell's bracketed subclasses into their own field (returns true if it changed anything). */
+function tidySpellClasses(f) {
+  if (!f || !/\[/.test(f.Classes || '')) return false;
+  const { classes, subs } = splitSpellClasses(f.Classes);
+  f.Classes = classes;
+  if (subs) f.Subclasses = [...new Set([...(f.Subclasses ? f.Subclasses.split(/,\s*/) : []), ...subs.split(/,\s*/)])].join(', ');
+  return true;
+}
 const findClassEntry = (name) => { const k = fold(name).trim(); return [...App.entries.values()].find((e) => e.type === 'class' && fold(e.name).trim() === k); };
 
 function subtitleOf(e) {
@@ -5774,6 +5802,11 @@ function headChips(e, hue) {
       if (!c.trim()) continue;
       const ce = findClassEntry(c.trim());
       chips.push([c.trim(), hue, ce ? `data-open="${esc(ce.id)}"` : '']);
+    }
+    for (const sc of (e.fields.Subclasses || '').split(/,\s*/)) {
+      if (!sc.trim()) continue;
+      const k = fold(sc).trim(), se = [...App.entries.values()].find((x) => (x.type === 'subclass' || x.type === 'class') && fold(x.name.replace(/\s*\(.*\)$/, '')).trim() === k);
+      chips.push([sc.trim(), Types.get('subclass').hue, se ? `data-open="${esc(se.id)}" title="Subclass"` : 'title="Subclass"']);
     }
     // Concentration / Ritual are shown as icons beside the name and in the Duration box.
   }
@@ -7890,7 +7923,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-26.7'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-28.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13373,6 +13406,8 @@ async function boot() {
   // One-off migration: older versions stored conditions as their own category.
   const migrated = [];
   for (const e of all) if (e.type === 'condition') { e.type = 'rule'; e.fields = { Category: 'Condition', ...e.fields }; e.updated = nowIso(); migrated.push(e); }
+  // Spells imported before subclasses had their own field: "Paladin [Death Knight]" becomes Classes + Subclasses.
+  for (const e of all) if (e.type === 'spell' && tidySpellClasses(e.fields)) { e.updated = nowIso(); migrated.push(e); }
   if (migrated.length) await Store.putEntries(migrated);
   for (const e of all) { App.entries.set(e.id, e); Types.ensure(e.type); }
   App.index.build(all);

@@ -3504,6 +3504,20 @@ const Parsers = (() => {
       items.sort((a, b) => (a.options ? 99 : a.level || 0) - (b.options ? 99 : b.level || 0));
       for (const it of items) delete it.options;
       if (!f.Class) f.Class = inferClass(name, lines.join('\n'));
+      // A class built on another one (e.g. a Death Knight on the Paladin): its features replace the base class's own.
+      // Ordinary subclasses add to their class; they don't say "This feature replaces the Paladin's … feature".
+      const allText = items.map((it) => it.text).join('\n');
+      const rb = /\b(?:this feature )?replaces the ([A-Z][a-z]+)['’]s\b[^.\n]*\bfeature/.exec(allText);
+      if (rb && (!f.Class || fold(f.Class) === fold(rb[1]))) {
+        const cname = noName ? `New class built on the ${rb[1]}` : name;
+        const warnings = [`Built on the ${rb[1]}: its features replace some of the ${rb[1]}'s, so it's saved as a class you can add subclasses to`];
+        if (noName) warnings.push('No class name: type it above, or paste its name as the first line');
+        if (!source) warnings.push('No source found');
+        return {
+          type: 'class', name: cname, source, tags, fields: orderFields({ 'Built on': rb[1], Tagline: f.Tagline }, ['Built on', 'Tagline']),
+          sections: items.length ? [{ heading: 'Class Features', intro: '', items }] : [], text: intro.join('\n'), warnings,
+        };
+      }
       if (noName) name = f.Class ? `New ${f.Class} subclass` : 'New subclass';
 
       const warnings = [];
@@ -5813,6 +5827,10 @@ function headChips(e, hue) {
     }
     // Concentration / Ritual are shown as icons beside the name and in the Duration box.
   }
+  if (e.type === 'class' && e.fields['Built on']) {
+    const be = findClassEntry(e.fields['Built on']);
+    chips.push([`Built on the ${e.fields['Built on']}`, hue, `${be ? `data-open="${esc(be.id)}" ` : ''}title="Uses the ${esc(e.fields['Built on'])}'s features, except the ones it replaces"`]);
+  }
   if (e.type === 'sage-advice') {
     for (const id of Linker.mentions(e)) {
       const t = App.entries.get(id);
@@ -7926,7 +7944,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-28.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-28.3'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {

@@ -10,7 +10,7 @@
    Nothing here changes the database. */
 import { derive, resolve } from './engine.js';
 import { addLevel, removeLastLevel } from './character.js';
-import { tableRow } from './library.js';
+import { tableRow, featuresUpTo, replacedBy } from './library.js';
 import { fold, isTitleCaseName, leadIn } from './text.js';
 import { SPIRIT_CLASS } from './spirits.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
@@ -207,7 +207,7 @@ export function featChoices(entry, takenAs = '') {
   const unread = [];
   for (const line of lines) {
     const ch = readChoice(line);
-    const lvl = /choose (a|one|two) level (\d) spells?/i.exec(line);
+    const lvl = /choose (a|one|two) level (\d) (or lower )?spells?/i.exec(line);   // "a level 7 or lower spell" (Signature Arcanum)
     if (ch && /cantrip|spell/i.test(ch.what)) {
       const sp = spellPick(line, ch);
       if (listInName) sp.lists = [listInName[1]];
@@ -215,7 +215,7 @@ export function featChoices(entry, takenAs = '') {
       // "from the Cleric, Druid, or Wizard spell list": one list, chosen once for the whole feat.
       out.push({ kind: 'spellpick', title: `${entry.name}: choose ${sp.count} ${sp.level === 0 ? 'cantrip' : 'spell'}${sp.count > 1 ? 's' : ''}`, feature: entry.name, text: entry.text, ...sp, always: true, ...(sp.lists.length > 1 ? { chooseList: true } : {}), ...(listInName ? { listFixed: listInName[1] } : {}) });
     } else if (lvl) {
-      out.push({ kind: 'spellpick', title: `${entry.name}: choose ${num(lvl[1])} level ${lvl[2]} spell`, feature: entry.name, text: entry.text, count: num(lvl[1]) || 1, level: +lvl[2], lists: lastLists || (listInName ? [listInName[1]] : []), always: true, freeCast: /once without a spell slot/i.test(entry.text), ...((lastLists || []).length > 1 ? { chooseList: true } : {}), ...(listInName ? { listFixed: listInName[1] } : {}) });
+      out.push({ kind: 'spellpick', title: `${entry.name}: choose ${num(lvl[1])} level ${lvl[2]}${lvl[3] ? ' or lower' : ''} spell`, feature: entry.name, text: entry.text, count: num(lvl[1]) || 1, level: +lvl[2], ...(lvl[3] ? { orLower: true } : {}), lists: lastLists || (listInName ? [listInName[1]] : []), always: true, ...spellPickCast(line, entry.text), ...((lastLists || []).length > 1 ? { chooseList: true } : {}), ...(listInName ? { listFixed: listInName[1] } : {}) });
     } else if (/Choose (one|two) of the following skills: ([^.]+)\./i.test(line)) {
       // Observant, Keen Mind: one of a short list; Expertise in it if you already have proficiency.
       const m = /Choose (one|two) of the following skills: ([^.]+)\./i.exec(line);
@@ -300,13 +300,19 @@ export function usesFromText(name, text) {
   const lim = /(?:until|before) you (?:can )?(?:use it again|do so again)?[^.]*?finish an? (Short or Long|Long|Short) Rest|regain all (?:of )?(?:its |your |their )?expended uses[^.]*?when you finish an? (Short or Long|Long|Short) Rest|replenishes when you finish an? (Short or Long|Long|Short) Rest/i.exec(all);
   const which = lim ? (lim[1] || lim[2] || lim[3]).toLowerCase() : (/short or long rest|finish a short rest/i.test(restText) ? 'short' : 'long');
   const reset = /regain one (?:of (?:its|your|their) )?expended uses? when you finish a Short Rest/i.test(all) ? 'short1' : which === 'long' ? 'long' : 'short';
-  const minLevel = +((/(?:when you reach|starting at|once you reach) character level (\d+)/i.exec(all) || [])[1]) || null;
+  // The level it starts at, from the uses sentences, or the trait's own opening line ("Starting at character level 5, you can change
+  // your size…": Large Form), which the NOT_USES filter can drop.
+  const LVL_AT = /(?:when you reach|starting at|once you reach) character level (\d+)/i;
+  const minLevel = +((LVL_AT.exec(all) || LVL_AT.exec(t.split(/(?<=[.!?])\s+|\n+/)[0] || '') || [])[1]) || null;
   const out = (o) => ({ label: name, max: 0, maxFormula: null, type: 'boxes', reset, minLevel, ...o });
   let m;
   if ((m = /[Yy]ou have a number of ([A-Z][A-Za-z' ]+?(?:Points|Dice)) equal to your Proficiency Bonus/.exec(all))) return out({ label: m[1], maxFormula: 'PROF' });
   if (/(?:number of times|uses?) equal to your Proficiency Bonus/i.test(all)) return out({ maxFormula: 'PROF' });
   if ((m = /number of times equal to (?:1|one) (?:\+|plus) your (\w+) modifier/i.exec(all)) && ABIL_SHORT[m[1].toLowerCase()]) return out({ maxFormula: `MAX(1, 1+${ABIL_SHORT[m[1].toLowerCase()]})` });
   if ((m = /(?:number of times|number of uses of this (?:feature|trait)) equal to your (\w+) modifier/i.exec(all)) && ABIL_SHORT[m[1].toLowerCase()]) return out({ maxFormula: `MAX(1, ${ABIL_SHORT[m[1].toLowerCase()]})` });
+  // "a number of times equal to the ability modifier of the score increased by this feat" (Spell Subterfuge): the
+  // ability the player raised, filled in by usesTracker from the feat's own bonus.
+  if (/number of times equal to the (?:ability )?modifier of the (?:score|ability) (?:you )?increased (?:by|with) this feat/i.test(all)) return out({ maxFormula: 'MAX(1, FEAT_ABILITY)' });
   // One store you spend and get back: "You regain your expended Blood Well when you finish a Long Rest".
   if ((m = /\b[Yy]ou regain your expended ([A-Z][A-Za-z' ]+?) when you finish/.exec(all))) return out({ max: 1, label: name });
   if ((m = /pool of [^.]*?(?:replenishes|regain)[^.]*\.[^.]*?equal to (\w+) times your (?:\w+ )?level/i.exec(all)) || (m = /pool of [^.]*?equal to (\w+) times your (?:\w+ )?level/i.exec(all))) {
@@ -318,7 +324,7 @@ export function usesFromText(name, text) {
   if ((m = /(?:use|cast) (?:this (?:feature|trait|benefit|ability)|it|the spell|this spell)[^.]*?\b(twice|three times|four times|five times|six times)\b/i.exec(flat))
     || (m = /\b(?:use|cast) (?:[A-Z][A-Za-z' ]{2,30}?) (twice|three times|four times|five times|six times)\b/.exec(flat))) base = TIMES[m[1].toLowerCase()];
   else if (/once you (?:use|cast)[^.]*?(?:can't|must)[^.]*?(?:until|before)[^.]*?finish/i.test(all)
-    || /can't (?:use|do) (?:this (?:feature|trait|benefit|ability)|it|so) (?:again )?(?:in this way )?(?:again )?until you finish/i.test(all)
+    || /can't (?:use|do|gain) (?:this (?:feature|trait|benefit|ability)|it|so) (?:again )?(?:in this way )?(?:again )?until you finish/i.test(all)
     || /(?:cast|use) (?:it|the spell|this spell|this feature)[^.]*?\bonce\b[^.]*?without/i.test(all)
     || /must finish a (?:short or )?long rest before you can (?:use|cast)/i.test(all)) base = 1;
   if (!base) return null;
@@ -351,6 +357,12 @@ export function usesTracker(c, name, text, tag = {}) {
   // One the character already has for this feature, not made by this sheet (an old sheet's "Wild Resur: Regain Spell
   // Slot"): the feature's own tracker replaces it, keeping its uses and category.
   const old = (c.trackers || []).find((t) => !t.auto && (sameFeature(t, u.label) || sameFeature(t, name)));
+  // The ability this feat raised (Spell Subterfuge): from the feat's own Ability Score Increase; none recorded, no tracker.
+  if (/FEAT_ABILITY/.test(u.maxFormula || '')) {
+    const ab = (c.abilities?.bonuses || []).find((b) => fold(b.source || '') === fold(name))?.ab;
+    if (!ab) return null;
+    u.maxFormula = u.maxFormula.replace('FEAT_ABILITY', ab);
+  }
   const made = { key, label: u.label, type: u.type, max: u.max, maxFormula: u.maxFormula, reset: u.reset,
     minLevel: u.minLevel || null, maxLevel: null, levelFrom: null, category: null, auto: true, link: name, ...tag };
   if (old) return { ...made, category: old.category ?? null, replaces: old.key };
@@ -359,10 +371,46 @@ export function usesTracker(c, name, text, tag = {}) {
 }
 
 /** The feat's free cast is already counted on its spell (Magic Initiate's level 1 spell): no tracker for the feat. */
+/**
+ * A feat's spells each cast once without a spell slot, until a rest: "You can cast it once without a spell slot, and you
+ * regain the ability… when you finish a Long Rest" (Magic Initiate), "You can cast each of these spells without expending
+ * a spell slot. Once you cast either spell in this way, you can’t cast that spell in this way again until you finish a
+ * Long Rest" (Fey Touched). { reset: 'long' | 'short' } or null (no rest named: Familiar Keeper casts it at will).
+ */
+export function freeCastRest(text) {
+  const m = freeCastText(text);
+  if (!m || /a number of times equal/i.test(m)) return null;
+  if (!/finish a (?:Short (?:or Long )?|Long )Rest/i.test(m) && !/\bonce without (?:expending )?a spell slot/i.test(m)) return null;
+  return { reset: /finish a Short (?:or Long )?Rest/i.test(m) ? 'short' : 'long' };
+}
+/**
+ * How a feat's chosen spell is cast, read from its own line: once until a rest (Magic Initiate, Fey Touched), or at will
+ * with no rest named ("Rote Casting… can cast it without a spell slot"). The whole text is the fallback for a line that
+ * says nothing (a feat written over several lines).
+ */
+function spellPickCast(line, text) {
+  const own = /without (?:expending )?a spell slot/i.test(line) ? line : text;
+  const fr = freeCastRest(own);
+  if (fr) return { freeCast: true, freeReset: fr.reset };
+  if (own === line && !/\bonce\b|a number of times/i.test(line)) return { freeCast: false, atWill: true };
+  return { freeCast: false };
+}
+/** The sentence that casts without a slot, and its "Once you cast the spell…" limit up to two sentences on (Familiar Keeper). */
+function freeCastText(text) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  const m = /[^.]*without (?:expending )?a spell slot[^.]*\.((?:[^.]*\.){0,2})/i.exec(t);
+  if (!m) return null;
+  const once = /\s*Once you cast (?:it|the spell|that spell|either spell|this spell)[^.]*\./i.exec(m[1]);
+  return m[0].slice(0, m[0].length - m[1].length) + (once ? once[0] : '');
+}
+
 export function freeCastOnSpell(c, name, entry = null) {
   const n = bare(name);
   if (!n) return false;
   if (entry && featChoices(entry).some((x) => x.kind === 'spellpick' && x.freeCast)) return true;
+  // Its spells carry the free cast themselves (Fey Touched's Misty Step and the one chosen): no tracker for the feat.
+  // Unless the feat also counts uses of something else (Familiar Keeper's Familiar Distraction): that keeps its tracker.
+  if (entry && entry.type === 'feat' && freeCastRest(entry.text)) return !usesFromText(name, String(entry.text || '').replace(/\s+/g, ' ').replace(freeCastText(entry.text), ' '));
   return (c.spells || []).some((s) => s.free && bare(s.from || '').startsWith(n));
 }
 
@@ -402,8 +450,9 @@ export function featureTrackers(c, lib, d, levelIndex = null) {
     const entries = [resolve(c, lib, 'class', k.cls).entry, k.subclass ? resolve(c, lib, 'subclass', k.subclass).entry : null].filter(Boolean);
     // A feature with its own column in the class table (Wild Shape, Rage) is counted from the table, not its text.
     const cols = new Set(entries.flatMap((e) => (e.table?.headers || []).map((h) => bare(h))));
+    const rep = replacedBy(entries.flatMap((e) => featuresUpTo(e, k.level)));   // replaced by another feature: no tracker
     for (const e of entries) for (const s of e.sections || []) for (const it of s.items || []) {
-      if (!(+it.level) || +it.level > k.level || /^spellcasting$|^pact magic$/i.test(bare(it.name))) continue;
+      if (!(+it.level) || +it.level > k.level || /^spellcasting$|^pact magic$/i.test(bare(it.name)) || rep(it.name)) continue;
       if (cols.has(bare(it.name.replace(/\s*\(.*\)\s*$/, '')))) continue;
       const t = usesTracker(have(), it.name.replace(/\s*\(.*\)\s*$/, ''), it.text, { levelFrom: k.cls, levelIndex: levelIndexFor(c, k.cls, +it.level, levelIndex), origin: e.type });
       if (t) out.push(t);
@@ -773,6 +822,16 @@ export function moveNotedChoices(c, lib) {
   return { character: next || c, moved };
 }
 
+/**
+ * A column that counts things you choose, not uses you spend: the class text says so ("you gain additional spirits of
+ * your choice, as shown in the Spirits column"). Never a tracker.
+ */
+export function choiceColumnText(items, h) {
+  const w = bare(h).replace(/s$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`\\b(?:gain|learn|choose|know)\\s+(?:an?\\s+)?(?:additional|more|new|another)\\s+${w}s?\\b[^.]*?\\bof your choice\\b[^.]*?\\bcolumn\\b`, 'i');
+  return (items || []).some((x) => re.test(String(x.text || '').replace(/\s+/g, ' ')));
+}
+
 /** Trackers for counted class columns the character doesn't track yet (Rages, Second Wind, Wild Shape...). */
 export function columnTrackers(c, lib, d, levelIndex = null) {
   const out = [];
@@ -780,7 +839,7 @@ export function columnTrackers(c, lib, d, levelIndex = null) {
     const ce = resolve(c, lib, 'class', k.cls).entry;
     const items = (ce?.sections || []).flatMap((s) => s.items || []);
     for (const [h, v] of Object.entries(d.columns[k.cls] || {})) {
-      if (!/^\d+$/.test(String(v).trim()) || SPELL_COLUMN.test(h) || CHOICE_COLUMN.test(h) || NOT_TRACKER.test(h.trim())) continue;
+      if (!/^\d+$/.test(String(v).trim()) || SPELL_COLUMN.test(h) || CHOICE_COLUMN.test(h) || NOT_TRACKER.test(h.trim()) || choiceColumnText(items, h)) continue;
       const word = bare(h).replace(/s$/, '');
       if ((c.trackers || []).some((t) => (t.column && t.column.cls === k.cls && t.column.name === h) || bare(t.label).startsWith(word))) continue;
       const it = items.find((x) => bare(x.name) === bare(h) || bare(x.name) === word) || items.find((x) => new RegExp('\\b' + h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(x.text || ''));
@@ -1314,7 +1373,7 @@ export function chooseSpells(c, id, names) {
   const tag = p.levelIndex !== null && p.levelIndex !== undefined ? { levelIndex: p.levelIndex } : {};
   for (const n of names) {
     if ((next.spells || []).some((s) => fold(s.name) === fold(n) && s.from === p.feature)) continue;
-    next.spells.push({ name: n, from: p.feature, ...(p.extra && p.cls ? { cls: p.cls } : {}), prepared: true, always: !!p.always || (p.kind === 'spellpick' && !p.extra), ...(p.freeCast && p.level > 0 ? { free: { used: false, reset: 'long' } } : {}), ...(p.origin ? { origin: p.origin } : {}), ...tag });
+    next.spells.push({ name: n, from: p.feature, ...(p.extra && p.cls ? { cls: p.cls } : {}), prepared: true, always: !!p.always || (p.kind === 'spellpick' && !p.extra), ...(p.freeCast && p.level > 0 ? { free: { used: false, reset: p.freeReset || 'long' } } : {}), ...(p.atWill && p.level > 0 ? { grant: 'atWill' } : {}), ...(p.origin ? { origin: p.origin } : {}), ...tag });
   }
   record(next, p, lv, 'spells', names);
   return { character: next };

@@ -308,12 +308,12 @@ export function fromDdb(f, lib = null) {
   for (const it of c.inventory) {
     let max = null, reset = 'dawn', regain = '';
     const r = lib && tables ? resolveItem(lib, tables, it) : null;
-    if (r?.magic?.charges?.max) ({ max } = r.magic.charges), reset = r.magic.charges.reset || 'dawn', regain = r.magic.charges.regain || '';
+    if (r?.magic?.charges?.max) ({ max } = r.magic.charges), reset = r.magic.charges.reset ?? 'dawn', regain = r.magic.charges.regain || '';
     else for (const row of spellRows(f)) { const m = fold(row.source) === fold(it.name) && /\(\s*\d+\s*\/\s*(\d+)\s*\)/.exec(row.notes); if (m && /charge/i.test(row.notes)) { max = Math.max(max || 0, +m[1]); } }
     if (!max) continue;
     const key = 'item:' + it.id;
     c.trackers.push({ key, label: `${it.name}: charges`, type: max > 12 ? 'pool' : 'boxes', max, maxFormula: null, reset, minLevel: null, maxLevel: null, levelFrom: null, category: null, auto: true, item: it.id,
-      note: regain ? `regains ${regain} at ${reset === 'long' ? 'a long rest' : 'dawn'}` : r?.magic?.charges?.max ? '' : 'from D&D Beyond: check when it recharges' });
+      note: regain ? `regains ${regain} at ${reset === 'long' ? 'a long rest' : reset || 'dawn'}` : r?.magic?.charges?.max ? '' : 'from D&D Beyond: check when it recharges' });
     it.chargesKey = key;
   }
 

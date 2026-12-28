@@ -3,6 +3,8 @@
 import { resolve, derive } from './engine.js';
 import { spellLevel, isConcentration, isRitual } from './play.js';
 import { fold } from './text.js';
+import { featuresUpTo, replacedBy } from './library.js';
+import { freeCastRest } from './levelup.js';
 import { itemOff } from './equipment.js';
 export { itemOff };
 import { SPIRIT_CLASS, sojournerBaseList, spiritCantrips } from './spirits.js';
@@ -38,8 +40,11 @@ export function itemSpellText(text, spellName, notes = '', longer = []) {
   // "Barkskin (2nd) (1 Charge)", "Cure Wounds (level 3)", "Fireball (level 5 version)", "Wall of Fire (4 charges)"
   const m = new RegExp(`\\b${nm}\\s*\\(((?:at\\s+)?(?:level\\s*\\d|\\d(?:st|nd|rd|th))[^)]*)\\)(?:\\s*\\((\\d+)\\s*charges?\\))?`, 'i').exec(t);
   if (m) { level = lvIn(m[1]); if (m[2]) charges = +m[2]; }
+  // "Cure Wounds (1 charge per spell level, up to level 4)": you choose the level and pay that many.
+  const pb = new RegExp(`\\b${nm}\\s*\\((\\d+)\\s*charges?\\s+per\\s+spell\\s+level(?:[^)]*?(?:up to|maximum(?: of)?)\\s+(?:level\\s+)?(\\d))?[^)]*\\)`, 'i').exec(t);
+  if (pb) perLevel = { per: +pb[1], max: pb[2] ? +pb[2] : null };
   const c2 = new RegExp(`\\b${nm}\\s*\\((?:expends?\\s+)?(\\d+)\\s*charges?\\b[^)]*\\)`, 'i').exec(t);
-  if (charges == null && c2) charges = +c2[1];
+  if (charges == null && !perLevel && c2) charges = +c2[1];
   // A "Spell Charge Cost" table: "Fireball (level 5 version) 5", "Cure Wounds 1 charge per spell level (maximum 4 for a level 4 spell)"
   if (/charge cost/i.test(t)) {
     const pl = new RegExp(`\\b${nm}\\s+(\\d+)\\s+charges?\\s+per\\s+spell\\s+level(?:\\s*\\(maximum\\s+(\\d+)[^)]*\\))?`, 'i').exec(t);
@@ -134,7 +139,8 @@ export function itemSpellNames(text, lib) {
   // A line per spell: "Fire Storm (7th)", "Shillelagh (Cantrip)", "Cure Wounds (level 3) (1 Charge)", "Fireball (level 5 version) 5"
   for (const line of t.split('\n')) { const m = /^\s*(?:[-•*]\s*)?([A-Z][^()\t\n:]{1,60}?)\s*\((?:\d+(?:st|nd|rd|th)|cantrip|level\s*\d)[^)]*\)/i.exec(line); if (m) add(m[1]); }
   // "cast the Fireball spell", "to cast Gate", "cast Fly or Levitate from it"
-  for (const m of t.matchAll(/\bcast (?:the )?((?:[A-Z][\w'\/-]*(?:\s+(?:of|from|and|or|the|with|to|into|without|in|on|at|for|by|a)\b)?\s*){1,7})/g)) {
+  // "cast either Maze (save DC 18) or Teleport from it": brackets after a name left out.
+  for (const m of t.replace(/\s*\([^)]*\)/g, '').matchAll(/\bcast (?:the |either )?((?:[A-Z][\w'\/-]*(?:\s+(?:of|from|and|or|the|with|to|into|without|in|on|at|for|by|a)\b)?\s*){1,7})/g)) {
     // "the Meld into Stone or Stone Shape spell": each side of "or", longest name first.
     for (const side of m[1].trim().split(/\s+or\s+/)) { const words = side.trim().split(/\s+/); for (let n = words.length; n > 0; n--) if (add(words.slice(0, n).join(' '))) break; }
   }
@@ -210,6 +216,28 @@ export function freeTrackerKey(c, lib, s) {
     if (para && fold(para).includes(fold(s.name)) && /without a spell slot/i.test(para) && /number of times/i.test(para)) return t.key;
   }
   return null;
+}
+
+/**
+ * Mystic Arcanum: a class feature that gives one spell of each of some levels, each cast once per Long Rest without a
+ * spell slot. Read from its text ("Choose one level 6 Warlock spell as this arcanum… when you reach Warlock levels 13
+ * (level 7 spell), 15 (level 8 spell), and 17 (level 9 spell)"): [{ cls, feature, levels: [6, 7…] (reached so far) }].
+ */
+export function arcanumLevels(c, lib) {
+  const n = {};
+  for (const l of c.levels || []) if (l && l.cls) n[l.cls] = (n[l.cls] || 0) + 1;
+  const out = [];
+  for (const [cls, lvl] of Object.entries(n)) {
+    const e = lib.find('class', cls);
+    for (const f of e ? featuresUpTo(e, lvl) : []) {
+      const t = String(f.text || ''), m = /choose one level (\d) ([a-z]+) spell as (?:this|your) arcanum/i.exec(t);
+      if (!m) continue;
+      const levels = [+m[1]];
+      for (const x of t.matchAll(/\b(\d+) \(level (\d) spell\)/gi)) if (lvl >= +x[1]) levels.push(+x[2]);
+      out.push({ cls, feature: f.name, list: m[2], levels: [...new Set(levels)].sort((a, b) => a - b) });
+    }
+  }
+  return out;
 }
 
 export function characterSpells(c, lib) {
@@ -296,19 +324,49 @@ export const LAND_TYPES = ['arid', 'polar', 'temperate', 'tropical'];
  * The rows of a "… Spells" feature's table: [{ level, names }]. Circle of the Land has one table per land
  * ("Arid Land", "Polar Land"…): only the chosen land's rows are given (none if no land is chosen yet).
  */
-export function subclassSpellRows(text, land = null) {
+export function subclassSpellRows(text, land = null, column = null) {
   const out = [];
-  let cur = null, lands = false;
-  for (const raw of String(text || '').split('\n')) {
+  const lines = String(text || '').split('\n');
+  // Only the rows of a table headed "Cleric Level\tSpells": never a d6 table of flavour after it (Clockwork Sorcery's
+  // "Manifestations of Order"). A feature with no such header is read as before: every "3\tName, Name" row.
+  const headed = lines.some((l) => SPELL_HEAD.test(l));
+  let cur = null, lands = false, inTable = !headed, cols = null;
+  for (const raw of lines) {
     const l = raw.trim();
     const lm = /^(Arid|Polar|Temperate|Tropical) Land$/i.exec(l);
-    if (lm) { cur = lm[1].toLowerCase(); lands = true; continue; }
+    if (lm) { cur = lm[1].toLowerCase(); lands = true; inTable = true; continue; }
+    if (SPELL_HEAD.test(l)) { inTable = true; cols = l.split('\t').slice(1).map((x) => x.trim()); continue; }
     const m = /^(\d{1,2})\t(.+)$/.exec(raw.replace(/\s{2,}/g, '\t'));
-    if (!m) continue;
-    if (lands && cur !== land) continue;
-    out.push({ level: +m[1], names: m[2].split(/\s*,\s*/).map((x) => x.replace(/[.*]+$/, '').trim()).filter(Boolean) });
+    if (!m) { if (l && headed) inTable = false; continue; }
+    if (!inTable || (lands && cur !== land)) continue;
+    // Several columns (Oath of the Ebon Blade: "Spells (All)", "Spells (Blood)"…): the All column, and the one chosen.
+    const cells = m[2].split('\t');
+    const take = cols && cols.length > 1 && cells.length > 1
+      ? cells.filter((_, i) => /\(all\)/i.test(cols[i] || '') || (column && fold(columnName(cols[i] || '')) === fold(column)))
+      : [m[2]];
+    const names = take.flatMap((x) => x.split(/\s*,\s*(?![^()]*\))/)).map((x) => x.replace(/^\*+|[.*]+$/g, '').trim()).filter(Boolean);
+    if (names.length) out.push({ level: +m[1], names });
   }
   return out;
+}
+const SPELL_HEAD = /^[A-Z][a-z]+ Level\t/;
+const columnName = (h) => String(h || '').replace(/^Spells?\s*\((.+)\)$/i, '$1').trim();
+/** The columns of a subclass spell table to choose between (not "All"): ['Blood', 'Frost', 'Unholy'], or []. */
+export function spellTableChoices(text) {
+  const h = String(text || '').split('\n').map((l) => l.trim()).find((l) => SPELL_HEAD.test(l));
+  const cols = h ? h.split('\t').slice(1).map((x) => x.trim()) : [];
+  return cols.length > 1 ? cols.filter((x) => !/\(all\)/i.test(x)).map(columnName) : [];
+}
+/** Each subclass whose spells depend on a column the player chooses: [{ subclass, options, chosen }]. */
+export function spellColumnChoices(c, lib) {
+  return subclassSpellFeatures(c, lib).map(({ subclass, it }) => ({ subclass, feature: it.name, options: spellTableChoices(it.text), chosen: c.play?.spellColumn?.[subclass] || null })).filter((x) => x.options.length);
+}
+/** A spell the table names without its wizard ("Hideous Laughter" for "Tasha’s Hideous Laughter"): the one it can only mean. */
+function spellByName(lib, n) {
+  const e = lib.find('spell', n); if (e) return e;
+  const k = fold(n).trim(); if (k.length < 6) return null;
+  const hits = lib.all('spell').filter((x) => fold(x.name).endsWith(' ' + k) && /^[a-z]+s$/.test(fold(x.name).slice(0, -k.length - 1)));
+  return hits.length === 1 ? hits[0] : null;
 }
 /** Whether a feature is a table of spells always prepared. */
 export const isSubclassSpellFeature = (it) => /spells$/i.test(it?.name || '') && /always have (?:the|certain|these|those)?\s*(?:listed )?spells|have the spells listed|you thereafter always have/i.test(it?.text || '') && /^\d{1,2}\t/m.test(it?.text || '');
@@ -332,9 +390,10 @@ function subclassSpellFeatures(c, lib) {
 export function subclassSpells(c, lib) {
   const land = c.play?.landType || null, out = [];
   for (const { cls, level, subclass, it } of subclassSpellFeatures(c, lib)) {
-    for (const r of subclassSpellRows(it.text, land)) if (r.level <= level) for (const n of r.names) {
-      const e = lib.find('spell', n);
-      out.push({ name: e ? e.name : n, from: subclass, cls });
+    for (const r of subclassSpellRows(it.text, land, c.play?.spellColumn?.[subclass] || null)) if (r.level <= level) for (const n of r.names) {
+      // "Conjure Elemental (Cold damage only)": the database's spell, with what the table limits it to.
+      const lim = /^(.+?)\s*\(([^)]+)\)$/.exec(n), e = spellByName(lib, n) || (lim && spellByName(lib, lim[1]));
+      out.push({ name: e ? e.name : n, from: subclass, cls, ...(lim && e && fold(e.name) !== fold(n) ? { limit: lim[2].replace(/;/g, ',') } : {}) });
     }
   }
   return [...out, ...featureSpells(c, lib), ...spiritCantrips(c, lib)];
@@ -347,7 +406,8 @@ export function subclassSpells(c, lib) {
  * those come from the option the player picks, not from here. Species spells are granted when the species is chosen.
  */
 export function alwaysPreparedNames(text, lib) {
-  const ms = [...String(text || '').matchAll(/always have the ([A-Z][^.]*?) spells? prepared/g)];
+  // "You always have that spell and the Misty Step spell prepared" (Fey Touched): the named one.
+  const ms = [...String(text || '').matchAll(/always have (?:that spell and |those spells and |it and )?the ([A-Z][^.]*?) spells? prepared/g)];
   if (ms.length >= 3) return [];
   const out = [];
   for (const m of ms) {
@@ -447,15 +507,20 @@ export function featureSpells(c, lib) {
   };
   for (const [cls, level] of count) {
     const ce = resolve(c, lib, 'class', cls).entry;
-    if (ce) scan((ce.sections || []).flatMap((s) => s.items || []), level, cls, cls);
     const sn = sub.get(cls) || (c.subclasses || {})[cls];
     const se = sn && resolve(c, lib, 'subclass', sn).entry;
-    if (se) scan((se.sections || []).flatMap((s) => s.items || []), level, se.name, cls);
+    // A feature another replaces gives no spells (Ebon Blade's Runic Smite for Paladin’s Smite: Rune Strike, not Divine Smite).
+    const rep = replacedBy([...featuresUpTo(ce, level), ...featuresUpTo(se, level)]);
+    const items = (e) => (e.sections || []).flatMap((s) => s.items || []).filter((it) => !rep(it.name));
+    if (ce) scan(items(ce), level, cls, cls);
+    if (se) scan(items(se), level, se.name, cls);
   }
   for (const f of c.feats || []) {
     const base = String(f.name || '').replace(/\s*\([^)]*\)\s*$/, '');
     const fe = resolve(c, lib, 'feat', f.name).entry || resolve(c, lib, 'feat', base).entry;
-    if (fe) for (const n of alwaysPreparedNames(fe.text, lib)) out.push({ name: n, from: f.name });
+    // Cast once without a slot until a rest, as the feat's chosen spells are (Fey Touched's Misty Step).
+    const fr = fe && freeCastRest(fe.text);
+    if (fe) for (const n of alwaysPreparedNames(fe.text, lib)) out.push({ name: n, from: f.name, ...(fr ? { grant: 'free', reset: fr.reset } : {}) });
   }
   return out;
 }
@@ -493,7 +558,7 @@ export function syncSubclassSpells(c, lib) {
   for (const [i, w] of costFix) { const s = next.spells[i]; if (w.cost) s.cost = w.cost; else delete s.cost; if (w.ability) s.ability = w.ability; Object.assign(s, grantOf(w, s.free)); if (!w.grant || w.grant === 'free') delete s.grant; if (w.grant !== 'free') delete s.free; }
   for (const i of cover) { next.spells[i].always = true; next.spells[i].granted = true; }
   for (const i of uncover) { delete next.spells[i].always; delete next.spells[i].granted; }
-  next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...(w.cls ? { cls: w.cls } : {}), ...(w.cost ? { cost: w.cost } : {}), ...(w.ability ? { ability: w.ability } : {}), ...grantOf(w), prepared: true, always: true, auto: 'subclass' }))];
+  next.spells = [...next.spells.filter((s, i) => !removed.includes(have[i])), ...added.map((w) => ({ name: w.name, from: w.from, ...(w.cls ? { cls: w.cls } : {}), ...(w.limit ? { limit: w.limit } : {}), ...(w.cost ? { cost: w.cost } : {}), ...(w.ability ? { ability: w.ability } : {}), ...grantOf(w), prepared: true, always: true, auto: 'subclass' }))];
   return { character: next, added, removed };
 }
 

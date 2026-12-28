@@ -11,16 +11,20 @@ export const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'];
 /** A new inventory item. fields: { name, entry?, base?, bonus?, qty?, equipped?, attuned?, weight?, notes?, custom?, from?, origin?, levelIndex? } */
 export function makeItem(fields) {
   const it = { id: newId(), name: String(fields.name || 'Item').trim(), qty: Math.max(1, +fields.qty || 1), equipped: !!fields.equipped, attuned: !!fields.attuned };
-  for (const k of ['entry', 'base', 'bonus', 'weight', 'notes', 'desc', 'proficient', 'mastery', 'grip', 'attune', 'custom', 'from', 'origin', 'levelIndex', 'pack', 'chargesKey', 'ownOk', 'effects']) if (fields[k] !== undefined && fields[k] !== null && fields[k] !== '') it[k] = fields[k];
+  for (const k of ['entry', 'base', 'bonus', 'weight', 'notes', 'desc', 'proficient', 'mastery', 'grip', 'attune', 'custom', 'from', 'origin', 'levelIndex', 'pack', 'chargesKey', 'ownOk', 'effects', 'nick']) if (fields[k] !== undefined && fields[k] !== null && fields[k] !== '') it[k] = fields[k];
   return it;
 }
 
+/** When an item's charges come back, for its note: 'dawn', 'dusk', 'midday' or 'a long rest'. */
+export const regainWhen = (r) => (r === 'long' ? 'a long rest' : r || 'dawn');
 /** A charges tracker for a magic item that has charges ("This wand has 7 charges… regains 1d6 + 1 expended charges daily at dawn"). */
 export function chargesTracker(it, magic) {
   if (!magic?.charges?.max) return null;
   return { key: 'item:' + it.id, label: `${it.name}: charges`, type: magic.charges.max > 12 ? 'pool' : 'boxes', max: magic.charges.max, maxFormula: null,
-    reset: magic.charges.reset || 'dawn', minLevel: null, maxLevel: null, levelFrom: null, category: null, auto: true, item: it.id,
-    note: magic.charges.regain ? `regains ${magic.charges.regain} at ${magic.charges.reset === 'long' ? 'a long rest' : 'dawn'}` : '' };
+    reset: magic.charges.reset ?? 'dawn', minLevel: null, maxLevel: null, levelFrom: null, category: null, auto: true, item: it.id,
+    ...(magic.charges.roll ? { roll: magic.charges.roll } : {}),
+    note: [magic.charges.regain ? `regains ${magic.charges.regain} at ${regainWhen(magic.charges.reset)}` : magic.charges.reset === '' ? "doesn't regain charges by itself" : '',
+      magic.charges.roll ? `starts with ${magic.charges.roll} charges: roll and set them` : ''].filter(Boolean).join('; ') };
 }
 
 /** Add an item (several when qty is given for a stack). Magic items with charges get a tracker. */
@@ -41,6 +45,7 @@ export function addItem(c, lib, fields) {
     next.trackers = [...(next.trackers || []), { ...tr, ...(it.origin ? { origin: it.origin } : {}), ...(it.levelIndex !== undefined ? { levelIndex: it.levelIndex } : {}) }];
     it.chargesKey = tr.key;
     events.push({ type: 'tracker', label: tr.label });
+    if (tr.roll) events.push({ type: 'chargesRoll', key: tr.key, label: it.name, dice: tr.roll });
   }
   return { character: next, item: it, events };
 }

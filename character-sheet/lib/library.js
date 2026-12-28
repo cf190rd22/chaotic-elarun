@@ -125,6 +125,20 @@ export function featuresUpTo(entry, level) {
   return out;
 }
 
+/**
+ * Features that others the character has take the place of ("This feature replaces the Lay On Hands feature of the
+ * Paladin class"): a test on a feature's name, giving the name of the feature that replaces it, or null.
+ */
+export function replacedBy(features) {
+  const key = (s) => fold(String(s || '')).replace(/[’']/g, "'").replace(/\s*\([^)]*\)\s*$/, '').trim();
+  const gone = new Map();
+  for (const f of features || []) for (const m of String(f.text || '').matchAll(/\breplaces (?:the )?([^.\n]{3,60}?) feature\b/gi)) {
+    gone.set(key(m[1]), f.name);
+    gone.set(key(m[1].replace(/^[A-Z][\w-]*[’']s\s+/, '')), f.name);   // "the Paladin’s Radiant Strikes feature": Radiant Strikes
+  }
+  return (name) => (gone.size ? gone.get(key(name)) || null : null);
+}
+
 /** "full" | "half" | "pact" | "none" from the class table's columns. */
 export function casterType(entry) {
   const h = (entry?.table?.headers || []).map((x) => String(slotHead(x)).trim());

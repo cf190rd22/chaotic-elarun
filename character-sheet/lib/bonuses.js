@@ -105,6 +105,10 @@ export function chosenDamage(text) {
   const listed = /\b[Cc]hoose ((?:[A-Z][a-z]+, )+(?:or )?[A-Z][a-z]+)\b/.exec(t);
   for (const m of t.matchAll(/(\d+d\d+(?:\s*\+\s*\d+)?) damage of the chosen type/g)) if (listed) out.push({ dice: m[1].replace(/\s+/g, ''), types: typeList(listed[1]) });
   for (const m of t.matchAll(/(\d+d\d+(?:\s*\+\s*\d+)?) ((?:[A-Z][a-z]+, )+(?:or )?[A-Z][a-z]+) damage(?! type)/g)) out.push({ dice: m[1].replace(/\s+/g, ''), types: typeList(m[2]) });
+  // "Choose the spirit's element … air (Lightning), earth (Thunder), fire (Fire), or water (Cold). … 8d8 damage of the
+  // spirit's type" (Conjure Elemental).
+  const kinds = /\b[Cc]hoose [^.]*?((?:\w+ \([A-Z][a-z]+\),? )+(?:or )?\w+ \([A-Z][a-z]+\))/.exec(t);
+  if (kinds) for (const m of t.matchAll(/(\d+d\d+(?:\s*\+\s*\d+)?) damage of the [\w’']+ type/g)) out.push({ dice: m[1].replace(/\s+/g, ''), types: [...kinds[1].matchAll(/\(([A-Z][a-z]+)\)/g)].map((x) => x[1]) });
   return out.filter((x) => x.types.length > 1);
 }
 

@@ -171,7 +171,7 @@ export function mundane(tables, name) {
   const words = n.split(' ');
   const last = words[words.length - 1], rest = words.slice(0, -1).join(' ');
   const tries = [full, n, PLURAL(n), n + 's', n + ' armor', n.replace(/ set$/, ''), n.replace(/ armor$/, ''),
-    rest ? `${last} ${rest}` : null, rest ? `${PLURAL(last)} ${rest}` : null, rest ? `${rest.split(' ').slice(1).join(' ')} ${words[0]}`.trim() : null,
+    rest ? `${last} ${rest}` : null, rest ? `${PLURAL(last)} ${rest}` : null, words.length > 2 ? `${rest.split(' ').slice(1).join(' ')} ${words[0]}`.trim() : null,
     words.length > 1 ? `${words.slice(1).join(' ')} ${words[0]}` : null, words.length > 1 ? `${PLURAL(words.slice(1).join(' '))} ${words[0]}` : null].filter(Boolean);
   for (const t of tries) for (const m of [tables.weapons, tables.armor, tables.gear, tables.tools]) if (m.has(t)) return m.get(t);
   return null;
@@ -232,16 +232,32 @@ export function magicInfo(entry) {
   const baseM = /^(Weapon|Armor)\s*\(([^)]*)\)/i.exec(type);
   let baseChoices = null, base = null;
   if (baseM) {
-    const inner = baseM[2];
+    // "crossbow, hand" is the book's way of writing one weapon (Hand Crossbow), not a choice of two.
+    const inverted = /^(crossbow), (hand|heavy|light)$/i.exec(baseM[2]);
+    const inner = inverted ? `${inverted[2]} ${inverted[1]}` : baseM[2];
     if (/^any\b/i.test(inner) || /,|\bor\b/.test(inner)) baseChoices = { kind: baseM[1].toLowerCase(), rule: inner };
     else base = inner;
   }
   // "This staff can be wielded as a magic Quarterstaff that grants a +2 bonus…": a weapon on that base.
   const wielded = !base && !baseChoices && !/^armor/i.test(type) ? /\bwielded as an? (?:magic )?([A-Z][a-z]+(?: [A-Z][a-z]+)?)\b/.exec(t) : null;
   if (wielded) base = wielded[1];
+  // "Weapon (arrow or bolt)", "Weapon (Bullet)", "Weapon (Any Ammunition)": ammunition, fired from a weapon, not one itself.
+  const ammo = /^weapon\s*\((?:any )?(?:arrows?|bolts?|bullets?|needles?|ammunition)(?:\s+or\s+(?:arrows?|bolts?|bullets?|needles?))?\)/i.test(type);
   const att = clean(f.Attunement);
-  const charges = /has (\d+|\w+) charges/i.exec(t);
-  const regain = /regains? (\d+d\d+(?:\s*\+\s*\d+)?|all|\d+)[^.]*?(?:expended )?charges?[^.]*?(daily at dawn|at dawn|when you finish a long rest|long rest)/i.exec(t);
+  // "has 7 charges", "has seven charges", or a roll for how many it has ("has 1d3 charges", "has 1d8 + 1 charges").
+  // Also "These boots have 4 charges", "gains 8 charges", "contain 2 charges", "a total of 7 charges", "1 charge",
+  // "expend 1 of its 3 charges".
+  // Charges that build up as you fight ("gains 1 charge whenever you hit", "can hold up to 10 charges") count up, not down:
+  // no tracker for those. "10 holly berries that each contain 1 charge": 10.
+  const buildUp = /\bgains? (?:1|one) charge\b|\bcan (?:have|hold) up to \d+ charges|up to a maximum of \d+ charges/i.test(t);
+  const each = /\bhas (\d+) [a-z ]+? that each contains? (?:1|one) charge\b/i.exec(t);
+  const charges = buildUp ? null : each || /\b(?:has|have|gains|contains?|holds?|starts with)(?: a total of| a collective)? (\d+d\d+(?:\s*[+−-]\s*\d+)?|\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|fifty) charges?\b/i.exec(t)
+    || /\b\d+ of its (\d+) charges\b/i.exec(t);
+  const chargesRoll = charges && /d/.test(charges[1]) ? charges[1].replace(/−/g, '-').replace(/\s+/g, ' ') : null;
+  // When they come back: daily at dawn, dusk or midday, or on a Long Rest. Nothing said: they don't come back by themselves
+  // (a Talisman of Pure Good, a Scarab of Protection, a Luck Blade's Wish charges).
+  const regain = /regains? (\d+d\d+(?:\s*\+\s*\d+)?|all|\d+|its|their)[^.]*?(?:expended )?charges?[^.]*?(?:daily )?(?:at (dawn|dusk|midday)|(when you finish a long rest|long rest))/i.exec(t)
+    || /charges?,? (?:which|that) (?:it|they) regains? (all)?\s*(?:daily )?(?:at (dawn|dusk|midday)|(when you finish a long rest))/i.exec(t);
   const fixedBonus = /\+(\d) bonus to attack (?:rolls )?and damage rolls/i.exec(t);
   const acBonus = /(?:gain|have) a \+(\d) bonus to Armor Class(?![^.]*\bagainst\b)/i.exec(t);
   const acAgainst = /\+(\d) bonus to Armor Class against ([^.]+?)(?:\s+while\b[^.]*)?\./i.exec(t);
@@ -259,7 +275,7 @@ export function magicInfo(entry) {
   return {
     name: entry.name, type, rarity: clean(f.Rarity), source: entry.source,
     attunement: att ? (/^required$/i.test(att) ? 'Required' : att) : null,
-    base, baseChoices, isWeapon: /^weapon/i.test(type) || !!wielded, isArmor: /^armor/i.test(type) && !/shield/i.test(type), isShield: /shield/i.test(type),
+    base, baseChoices, isWeapon: (/^weapon/i.test(type) && !ammo) || !!wielded, isAmmo: ammo, isArmor: /^armor/i.test(type) && !/shield/i.test(type), isShield: /shield/i.test(type),
     variableBonus: /\(\+1\)/.test(f.Rarity || ''),
     weaponBonus: fixedBonus ? +fixedBonus[1] : 0,
     acBonus: acBonus && !varies ? +acBonus[1] : 0,
@@ -272,7 +288,7 @@ export function magicInfo(entry) {
     acConditional: acAgainst ? `+${acAgainst[1]} AC against ${acAgainst[2]}` : null,
     saveBonus: saveBonus && !varies ? +saveBonus[1] : 0,
     setScore: setScore ? { ab: ABILITY_FROM_NAME[setScore[1].toLowerCase()], value: +setScore[2] } : null,
-    charges: charges ? { max: wordNum(charges[1]), reset: regain ? (/dawn/i.test(regain[2]) ? 'dawn' : 'long') : null, regain: regain ? regain[1] : null } : null,
+    charges: charges ? { max: chargesRoll ? diceMax(chargesRoll) : wordNum(charges[1]), ...(chargesRoll ? { roll: chargesRoll } : {}), reset: regain ? (regain[2] ? regain[2].toLowerCase() : 'long') : '', regain: regain ? (/^(its|their)$/i.test(regain[1] || '') || !regain[1] ? 'all' : regain[1]) : null } : null,
     consumable: /^(potion|scroll)/i.test(type) || /\bammunition\b/i.test(type),
     text: t,
   };
@@ -292,6 +308,8 @@ export function armourExceptions(t) {
   return out;
 }
 const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, twenty: 20, fifty: 50 };
+/** The highest a roll can give: '1d8 + 1' → 9, '1d4 - 1' → 3. */
+const diceMax = (e) => { const m = /(\d+)d(\d+)(?:\s*([+-])\s*(\d+))?/.exec(e); return m ? +m[1] * +m[2] + (m[3] === '-' ? -1 : 1) * (+m[4] || 0) : 0; };
 const wordNum = (w) => WORDS[String(w).toLowerCase()] ?? (parseInt(w, 10) || 0);
 
 /** Weapons or armour a magic item can be made from ("Any Simple or Martial", "Longsword or Rapier", "Any Medium or Heavy, Except Hide Armor"). */
@@ -325,7 +343,8 @@ export function resolveItem(lib, tables, it) {
   const baseName = it.base || magic?.base || null;
   const rec = mundane(tables, baseName || it.name) || (magic ? null : mundane(tables, it.name));
   const bonusFromName = /(?:^|\s|,)\+(\d)\b/.exec(it.name || '');
-  const kind = rec?.kind === 'weapon' || magic?.isWeapon ? 'weapon' : rec?.kind === 'shield' || magic?.isShield ? 'shield' : rec?.kind === 'armor' || magic?.isArmor ? 'armor' : magic ? 'magic' : rec?.kind || 'gear';
+  // Magic ammunition ("Weapon (arrow)") is ammunition: fired from a bow, not an attack of its own.
+  const kind = rec?.kind === 'ammunition' || magic?.isAmmo ? 'ammunition' : rec?.kind === 'weapon' || magic?.isWeapon ? 'weapon' : rec?.kind === 'shield' || magic?.isShield ? 'shield' : rec?.kind === 'armor' || magic?.isArmor ? 'armor' : magic ? 'magic' : rec?.kind || 'gear';
   const fighting = ['weapon', 'armor', 'shield'].includes(kind);
   const bonus = !fighting ? 0 : it.bonus != null && it.bonus !== '' ? +it.bonus : bonusFromName ? +bonusFromName[1] : magic ? (kind === 'weapon' ? magic.weaponBonus : magic.acBonus) : 0;
   const unitWeight = it.weight != null && it.weight !== '' ? +it.weight : rec?.weight ?? null;
@@ -459,7 +478,7 @@ export function weaponAttacks(c, lib, ctx) {
   const shieldOn = resolved.some((r) => r.kind === 'shield' && r.item.equipped);
   for (const r of resolved) {
     if (r.kind !== 'weapon' || !r.item.equipped) continue;
-    const w = r.rec || { name: r.item.name, category: 'Simple', ranged: false, damage: '', damageType: '', properties: [], mastery: '', finesse: false, thrown: false, twoHanded: false };
+    const w = (r.rec?.category && (!r.rec.kind || r.rec.kind === 'weapon') && r.rec) || { name: r.item.name, category: 'Simple', ranged: false, damage: '', damageType: '', properties: [], mastery: '', finesse: false, thrown: false, twoHanded: false };
     const monkWeapon = monk && !w.ranged && (w.category === 'Simple' || (w.category === 'Martial' && w.light));
     let ab = w.ranged ? 'DEX' : 'STR';
     if (w.finesse || monkWeapon) ab = mods.DEX > mods.STR ? 'DEX' : 'STR';
@@ -535,9 +554,10 @@ export function itemOff(lib, it) {
   let r = null;
   try { r = resolveItem(lib, equipmentTables(lib), it); } catch { r = null; }
   if (!r) return null;
-  if (r.needsAttunement) return it.attuned ? null : `attune ${it.name} to cast it`;
+  const nm = it.nick || it.name;
+  if (r.needsAttunement) return it.attuned ? null : `attune ${nm} to cast it`;
   // Equipping, as the Items tab offers it: weapons, armour, shields and magic items. A plain item has no Equip button, so it isn't held back.
   const wearable = ['weapon', 'armor', 'shield'].includes(r.kind) || !!r.magic;
-  if (wearable && !it.equipped && !it.attuned) return `equip ${it.name} to cast it`;
+  if (wearable && !it.equipped && !it.attuned) return `equip ${nm} to cast it`;
   return null;
 }

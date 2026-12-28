@@ -30,7 +30,7 @@ import * as RU from '../lib/rulings.js';
 import { spellDamageBonus } from '../lib/bonuses.js';
 import { SPIRIT_CLASS, spiritDefs, spiritCount, chosenSpirits, sojournerLevel, hasNexus, spiritListSpells } from '../lib/spirits.js';
 import { itemSpellsFor, addItemSpells } from '../lib/spells.js';
-import { characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
+import { arcanumLevels, characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellColumnChoices, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
 import { auditLibrary, auditEntry } from '../lib/audit.js';
@@ -458,7 +458,22 @@ async function handleEvents(events) {
     else if (e.type === 'hitDie') toast(`Hit die d${e.die}: rolled ${e.roll}, healed ${e.healed}`, 'roll');
     else if (e.type === 'concentrationSave') await concentrationCheck(e);
     else if (e.type === 'rest') await restSummary(e);
+    else if (e.type === 'chargesRoll') await chargesRollDialog(e);
   }
+}
+/** An item that starts with a roll's worth of charges ("has 1d3 charges"): the player rolls or types it, never assumed. */
+async function chargesRollDialog(e) {
+  const v = await ask(`${e.label}: charges`, `<p class="small muted">It starts with <b>${esc(e.dice)}</b> charges. Type what you rolled at the table, or tap <b>Roll for me</b>.</p>
+    <div class="dawn-row"><input type="number" inputmode="numeric" class="num" min="0" placeholder="Your roll" id="crRoll" aria-label="Charges rolled for ${esc(e.label)}" style="width:92px"><button type="button" class="sm" id="crMe">${ico('fa:dice')} Roll for me</button></div>`,
+    [{ label: 'Later', value: false }, { label: 'Set charges', value: true, kind: 'primary' }], {
+      onBody: (ev) => { const b = ev.target.closest('#crMe'); if (!b) return; const r = rollExpr(e.dice); $('#crRoll').value = r?.total ?? ''; b.innerHTML = `${ico('fa:dice')} Rolled ${r?.total ?? '?'} (${esc(e.dice)})`; },
+    });
+  const n = Math.floor(+($('#crRoll')?.value || 0));
+  if (!v || !(n >= 0) || $('#crRoll')?.value === '') return toast(`${e.label}: roll ${e.dice} for its charges, then set them on its tracker`, 'warn', 5000);
+  const t = (CL().trackers || []).find((x) => x.key === e.key);
+  if (!t) return;
+  await apply(T.editTracker(CL(), e.key, { max: n, type: n > 12 ? 'pool' : 'boxes', roll: undefined, note: String(t.note || '').split('; ').filter((x) => !/^starts with/.test(x)).join('; ') }));
+  toast(`${e.label}: ${n} charge${n === 1 ? '' : 's'}`);
 }
 const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 
@@ -3073,7 +3088,7 @@ async function trackerEditDialog(key) {
     <div class="row wrap"><label class="grow">Uses <input id="teMax" type="number" min="0" value="${t ? (t.column ? d?.max ?? 0 : +t.max || d?.max || 0) : 1}" ${usesFormula ? 'disabled' : ''}></label>
       <label class="grow">or a formula <input id="teFormula" value="${esc(t?.maxFormula || '')}" placeholder="PROF, CHA, MAX(1, WIS), LVL*5"></label></div>
     ${t?.column ? `<p class="small muted">Follows the ${esc(t.column.name)} column of the ${esc(t.column.cls)} table. Typing a number or formula replaces that.</p>` : ''}
-    <div class="row wrap"><label class="grow">Comes back <select id="teReset">${[['long', 'Long Rest'], ['short', 'Short or Long Rest'], ['short1', 'One on a Short Rest, all on a Long Rest'], ['dawn', 'Dawn'], ['', 'Never (by hand)']].map(([k, l]) => `<option value="${k}" ${(t?.reset ?? 'long') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="row wrap"><label class="grow">Comes back <select id="teReset">${[['long', 'Long Rest'], ['short', 'Short or Long Rest'], ['short1', 'One on a Short Rest, all on a Long Rest'], ['dawn', 'Dawn'], ...(['dusk', 'midday'].includes(t?.reset) ? [[t.reset, cap(t.reset)]] : []), ['', 'Never (by hand)']].map(([k, l]) => `<option value="${k}" ${(t?.reset ?? 'long') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="grow">Shown as <select id="teType"><option value="boxes">Boxes</option><option value="pool" ${t?.type === 'pool' ? 'selected' : ''}>A number (pool)</option></select></label></div>
     <div class="row wrap"><label class="grow">Level for formulas <select id="teLvl"><option value="">Character level</option>${D.classes.map((k) => `<option ${t?.levelFrom === k.cls ? 'selected' : ''}>${esc(k.cls)}</option>`).join('')}</select></label>
       <label class="grow">From level <input id="teMin" type="number" min="1" max="20" value="${t?.minLevel || ''}" placeholder="any"></label></div>
@@ -3434,10 +3449,13 @@ function spellSrcHtml(s, { tagged = false } = {}) {
   if (!s) return '';
   const fromItem = !castsWithSlots(CL(), D, s) && s.level > 0 && !s.free && !s.grant;
   const src = s.from || '';
-  if (fromItem || (src && (CL()?.inventory || []).some((it) => fold(it.name) === fold(src)))) {
+  const own = src && (CL()?.inventory || []).find((it) => fold(it.name) === fold(src));
+  if (fromItem || own) {
     const tk = spCharge(s)?.tr || (src && D.trackers.find((x) => fold(x.label).startsWith(fold(src))));
-    if (s.itemOff) return `<b class="itm-pill itm-off" title="${esc(cap(s.itemOff))}">${esc(src || 'Item')}</b>${tagged ? '' : ` <span class="small warn-text">${esc(/^attune/.test(s.itemOff) ? 'not attuned' : 'not equipped')}</span>`}`;
-    return `<b class="itm-pill">${esc(src || 'Item')}${tk ? ` · ${tk.left}/${tk.max} ${esc(/charge/i.test(tk.label) || !tk.unit ? 'charges' : tk.unit)}` : ''}</b>`;
+    // The item's friendly name when it has one ("Cittern"), its full name on hover.
+    const shown = own?.nick || src || 'Item', full = own?.nick ? ` title="${esc(src)}"` : '';
+    if (s.itemOff) return `<b class="itm-pill itm-off" title="${esc(cap(s.itemOff))}">${esc(shown)}</b>${tagged ? '' : ` <span class="small warn-text">${esc(/^attune/.test(s.itemOff) ? 'not attuned' : 'not equipped')}</span>`}`;
+    return `<b class="itm-pill"${full}>${esc(shown)}${tk ? ` · ${tk.left}/${tk.max} ${esc(/charge/i.test(tk.label) || !tk.unit ? 'charges' : tk.unit)}` : ''}</b>`;
   }
   return esc(src);
 }
@@ -3770,6 +3788,8 @@ const RESETS = {
   short1: ['sr', 'fa:hourglass-half', 'Short Rest: 1', 'One comes back when you finish a Short Rest; all come back on a Long Rest.'],
   long: ['lr', 'fa:moon', 'Long Rest', 'Comes back only when you finish a Long Rest.'],
   dawn: ['dawn', 'fa:sun', 'Dawn', 'Comes back each day at dawn (for a magic item, often a die roll or a set number).'],
+  dusk: ['dawn', 'fa:moon', 'Dusk', 'Comes back each day at dusk (for a magic item, often a die roll or a set number). The sheet gives it back on a Long Rest.'],
+  midday: ['dawn', 'fa:sun', 'Midday', 'Comes back each day at midday (for a magic item, often a die roll or a set number). The sheet gives it back on a Long Rest.'],
   turn: ['turn', 'fa:rotate', 'Per turn', 'Comes back at the start of each of your turns.'],
 };
 function resetChip(r) {
@@ -3783,7 +3803,7 @@ const trackerName = (label) => String(label || '').replace(/\s*:\s*charges$/i, '
 const tkName = (t) => (t?.nick || trackerName(t?.label || ''));
 /** The friendly name with its own name after it: Horn (Horn of Silent Alarm). */
 const tkFull = (t) => (t?.nick ? `${t.nick} (${trackerName(t.label)})` : trackerName(t?.label || ''));
-const resetLabel = (r) => ({ short: 'Short Rest', short1: 'one back on a Short Rest', long: 'Long Rest', dawn: 'dawn' }[String(r).toLowerCase()] || String(r));
+const resetLabel = (r) => ({ short: 'Short Rest', short1: 'one back on a Short Rest', long: 'Long Rest', dawn: 'dawn', dusk: 'dusk', midday: 'midday' }[String(r).toLowerCase()] || String(r));
 
 /* ----- stats column ----- */
 /** Resistances, Immunities, Vulnerabilities (each with why), and what they are only when a feature is used. */
@@ -3979,6 +3999,7 @@ function spellsHtml() {
       s.grant === 'atWill' && s.level > 0 ? `<span class="tag free" title="${esc(s.from || 'A feature')} casts it without a spell slot">Uses no spell slot</span>` : '',
       s.grant === 'ritual' ? `<span class="tag r" title="${esc(s.from || 'A feature')}: only as a Ritual">Ritual only</span>` : '',
       s.missing ? '<span class="tag miss">Not in database</span>' : '',
+      s.limit ? `<span class="tag" title="Your subclass’s spell table limits it to this">${esc(cap(s.limit))}</span>` : '',
       s.itemOff ? `<span class="tag miss" title="${esc(cap(s.itemOff))}">${/^attune/.test(s.itemOff) ? 'Attune to cast' : 'Equip to cast'}</span>` : '',
       conc && conc.spell === s.name ? concTag(' Concentrating') : '',
     ].join('');
@@ -4043,6 +4064,11 @@ function spBarsHtml() {
     const land = c.play?.landType;
     parts.push({ key: 'land', need: !land, tag: land ? `${cap1(land)} land` : 'Choose land', title: `🌿 Land <span class="muted small">· ${land ? esc(cap1(land)) : 'not chosen'} · changes on a Long Rest</span>`,
       body: `<div class="seg">${LAND_TYPES.map((t) => `<button type="button" data-act="land" data-land="${t}" aria-pressed="${land === t}">${cap1(t)}</button>`).join('')}</div>` });
+  }
+  // A subclass whose spells follow a column you choose (Oath of the Ebon Blade's rune, Harvest Domain's aspect).
+  for (const x of spellColumnChoices(c, lib)) {
+    parts.push({ key: 'col:' + x.subclass, need: !x.chosen, tag: x.chosen || 'Choose', title: `${esc(x.feature)} <span class="muted small">· ${x.chosen ? esc(x.chosen) : 'not chosen'}</span>`,
+      body: `<div class="seg">${x.options.map((o) => `<button type="button" data-act="spTable" data-sub="${esc(x.subclass)}" data-col="${esc(o)}" aria-pressed="${x.chosen === o}">${esc(o)}</button>`).join('')}</div>` });
   }
   const list = characterSpells(c, lib), pend = (c.pending || []).filter((p) => p.kind === 'spellpick' || (p.kind === 'castability' && (c.feats || []).some((f) => f.name === p.feature)));
   // Every feat that gives spells (Magic Initiate, Fey Touched…), with the spells it gave, and those still to pick.
@@ -4589,6 +4615,7 @@ async function onClick(ev) {
     case 'backupNow': if (!state.char) return; exportCharacter(); return toast('Backup saved. Keep it somewhere safe (Files, Drive, email to yourself).', '', 5000);
     case 'spSwap': return swapFeatSpellDialog(+el.dataset.i);
     case 'land': return setLand(el.dataset.land);
+    case 'spTable': { const next = JSON.parse(JSON.stringify(CL())); next.play = { ...(next.play || {}), spellColumn: { ...(next.play?.spellColumn || {}), [el.dataset.sub]: el.dataset.col } }; await apply({ character: next, events: [] }); return toast(`${esc(el.dataset.sub)}: ${esc(el.dataset.col)} spells`); }
     case 'cardFold': return toggleCard(el.dataset.card);
     case 'ftCollapse': { const card = el.closest('.ft-card'); const ds = [...card.querySelectorAll('details.ft-row[open], details.ft-grp')]; const anyOpen = ds.some((d) => d.open); ds.forEach((d) => { d.open = !anyOpen && d.classList.contains('ft-grp'); }); el.textContent = anyOpen ? '⊞ Expand all' : '⊟ Collapse all'; return; }
     case 'colMin': return toggleColumn(el.dataset.col);
@@ -4788,7 +4815,7 @@ async function onClick(ev) {
     case 'tabMore': return tabMoreDialog();
     case 'barTk': {
       const tr = D.trackers.find((x) => x.key === el.dataset.key); if (!tr) return;
-      const back = tr.reset === 'short' ? 'Comes back on a Short or Long Rest.' : tr.reset === 'long' ? 'Comes back on a Long Rest.' : tr.reset === 'dawn' ? 'Comes back at dawn.' : tr.reset ? `Comes back: ${esc(String(tr.reset))}.` : '';
+      const back = tr.reset === 'short' ? 'Comes back on a Short or Long Rest.' : tr.reset === 'long' ? 'Comes back on a Long Rest.' : /^(dawn|dusk|midday)$/.test(tr.reset) ? `Comes back at ${tr.reset}.` : tr.reset ? `Comes back: ${esc(String(tr.reset))}.` : '';
       // "Undo a use" is only a correction for a mis-tap (not a rule): shown only once one has been used.
       const v = await ask(tr.label, `<p class="tk-big num">${tr.left} <small class="muted">of ${tr.max} left</small></p>${back ? `<p class="small muted">${back}</p>` : ''}${tr.left < tr.max ? '<p class="small muted">Tapped Use by mistake? Undo a use puts it back.</p>' : ''}`,
         [{ label: 'Close', value: null }, ...(tr.left < tr.max ? [{ label: 'Undo a use', value: -1 }] : []), ...(tr.left > 0 ? [{ label: 'Use one', value: 1, kind: 'primary' }] : [])]);
@@ -5256,7 +5283,7 @@ async function castDialog(i) {
     const r = s.itemRule, tr = r?.key && D.trackers.find((t) => t.key === r.key);
     s.itemLevels.forEach((x) => rows.push({ level: x.level, free: true, tag: ordinal(x.level), note: `<span class="sc-note">From ${esc(s.from || 'its item')} · ${x.n} ${x.n === 1 ? 'charge' : 'charges'}${tr ? ` (${tr.left}/${tr.max} left)` : ' · tracker gone'}</span>`, left: tr && tr.left < x.n ? 'not enough' : '', value: { item: true, at: x.level }, disabled: !tr || tr.left < x.n }));
   }
-  else if (!slots && !s.free && !s.cost && !s.grant && s.level > 0) rows.push({ level: itemLv, free: true, tag: ordinal(itemLv), note: `<span class="sc-note">From ${esc(s.from || 'its item')} · Uses no spell slot${chgNote || ' · Tick its charges on Trackers if it uses any'}</span>`, left: chg?.low ? 'no charges' : '', value: { item: true }, disabled: !!chg?.low });
+  else if (!slots && !s.free && !s.cost && !s.grant && s.level > 0) rows.push({ level: itemLv, free: true, tag: ordinal(itemLv), note: `<span class="sc-note">From ${esc(s.from || 'its item')} · Uses no spell slot${chgNote || (s.itemRule?.charges === 0 ? ' · No charges' : ' · Tick its charges on Trackers if it uses any')}</span>`, left: chg?.low ? 'no charges' : '', value: { item: true }, disabled: !!chg?.low });
   if (slots) D.slots.forEach((max, k) => {
     const lv = k + 1, n = left.regular[k];
     if (lv < s.level || !max) return;
@@ -5413,9 +5440,9 @@ async function longRestDialog() {
 /** Items whose charges come back by a roll at dawn ("regains 1d4 expended charges"): roll here, or type your own roll. */
 async function dawnRollDialog(rolls) {
 
-  const row = (r, i) => `<div class="dawn-row"><span class="grow"><b>${esc(r.label)}</b><br><span class="small muted">${ico('fa:sun')} regains ${esc(r.dice)} · ${r.max - r.used}/${r.max} now</span></span>
+  const row = (r, i) => `<div class="dawn-row"><span class="grow"><b>${esc(r.label)}</b><br><span class="small muted">${ico('fa:sun')} regains ${esc(r.dice)}${r.when && r.when !== 'dawn' ? ` at ${esc(r.when)}` : ''} · ${r.max - r.used}/${r.max} now</span></span>
     <input type="number" inputmode="numeric" class="num" min="0" placeholder="Your roll" data-rg="${i}" aria-label="Your roll for ${esc(r.label)}" style="width:92px"><button type="button" class="sm" data-reroll="${i}" title="Let the sheet roll ${esc(r.dice)}">${ico('fa:dice')} Roll for me</button></div>`;
-  const v = await ask('Dawn: charges back', `<p class="small muted">These items get back a roll's worth of charges, not all of them. Type what you rolled at the table, or tap <b>Roll for me</b>. Up to what's been used comes back.</p>${rolls.map(row).join('')}`,
+  const v = await ask('Charges back', `<p class="small muted">These items get back a roll's worth of charges (at dawn, dusk or midday, given back here on a Long Rest), not all of them. Type what you rolled at the table, or tap <b>Roll for me</b>. Up to what's been used comes back.</p>${rolls.map(row).join('')}`,
     [{ label: 'Skip', value: false }, { label: 'Add charges', value: true, kind: 'primary' }], {
       onBody: (ev) => { const b = ev.target.closest('[data-reroll]'); if (!b) return; const i = +b.dataset.reroll, inp = b.parentElement.querySelector('[data-rg]'); const r = rollExpr(rolls[i].dice); inp.value = r?.total ?? ''; b.innerHTML = `${ico('fa:dice')} Rolled ${r?.total ?? '?'} (${esc(rolls[i].dice)})`; },
     });
@@ -5444,6 +5471,23 @@ function extraSpellLists(cls) {
 }
 
 /** + Add spell on the Spells tab: a class's spells, within what it can prepare; or a spell from somewhere else. */
+/** Choose a Mystic Arcanum spell: one of each level it gives, from its class's list, cast once per Long Rest without a slot. */
+async function arcanumDialog(a) {
+  const lib = LB(), have = new Set((CL().spells || []).map((x) => fold(x.name)));
+  const all = classList(lib, a.list, 9).filter((e) => a.open.includes(P.spellLevel(e)) && !have.has(fold(e.name)));
+  const html = a.open.map((lv) => {
+    const xs = all.filter((e) => P.spellLevel(e) === lv).sort(bookSort);
+    return `<p class="small"><b>Level ${lv}</b></p><div class="choice">${xs.map((e) => `<button type="button" data-arcpick="${esc(e.id)}"><span><b>${esc(e.name)}</b></span><span class="muted small">${esc(spellGist(e))}</span></button>`).join('') || '<p class="muted small">None in your database.</p>'}</div>`;
+  }).join('');
+  const id = await ask(a.feature, `<p class="small muted">One ${esc(a.list)} spell of each level. You cast it once without a spell slot, and regain that when you finish a Long Rest. When you gain a ${esc(a.cls)} level, you can replace one: remove it, then choose again here.</p>${html}`,
+    [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-arcpick]'); if (b) finish(b.dataset.arcpick); } });
+  const e = id && lib.byId(id);
+  if (!e) return;
+  const lv = P.spellLevel(e);
+  await apply(editSpells((sp) => sp.push({ name: e.name, from: a.cls, prepared: true, always: true, arcanum: lv, single: { reset: 'long', used: false } })));
+  toast(`${esc(e.name)} is your level ${lv} arcanum: once per Long Rest`, '', 4000, true);
+}
+
 async function addSpellDialog() {
   const list = characterSpells(CL(), LB()), limits = prepLimits(D);
   const rows = D.casting.map((x) => {
@@ -5451,12 +5495,16 @@ async function addSpellDialog() {
     const need = { cantrips: l.cantrips != null ? Math.max(0, l.cantrips - n.cantrips) : 0, prepared: l.prepared != null ? Math.max(0, l.prepared - n.prepared) : 0 };
     return { x, need, l, n };
   }).filter((r) => r.l.cantrips != null || r.l.prepared != null);   // a species or feat's spells are set by the trait, not picked here
+  // Mystic Arcanum: one spell of each level it has reached, chosen here (not a prepared spell, and never cast with a slot).
+  const arc = arcanumLevels(CL(), LB()).map((a) => ({ ...a, open: a.levels.filter((lv) => !(CL().spells || []).some((x) => x.arcanum === lv && fold(x.from || '') === fold(a.cls))) }));
   const v = await ask('Add spell', `<div class="choice">${rows.map((r, i) => `<button type="button" data-i="${i}"><span><b>${esc(r.x.cls)}</b></span><span class="muted small">${r.l.cantrips != null ? `cantrips ${r.n.cantrips}/${r.l.cantrips}` : ''}${r.l.prepared != null ? ` · prepared ${r.n.prepared}/${r.l.prepared}` : ''}${r.need.cantrips + r.need.prepared ? (r.l.cantrips != null && !r.need.cantrips ? ' · cantrips full' : r.l.prepared != null && !r.need.prepared ? ' · prepared full' : '') : ' · full: tap to swap one'}</span></button>`).join('')}
+    ${arc.map((a, i) => `<button type="button" data-arc="${i}"${a.open.length ? '' : ' disabled'}><span><b>${esc(a.feature)}</b></span><span class="muted small">${a.open.length ? `level ${a.open.join(', ')} ${esc(a.list)} spell${a.open.length > 1 ? 's' : ''} to choose` : 'all chosen'} · once per Long Rest each</span></button>`).join('')}
     <button type="button" data-other><span><b>From something else</b></span><span class="muted small">a feat, an item, or your DM said so</span></button></div>
     <p class="small muted">A class that's full: tap it to see its whole list, then ⇄ on a spell to swap it in for one of yours.</p>`,
-  [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-i],[data-other]'); if (b && !b.disabled) finish(b.dataset.i ?? 'other'); } });
+  [{ label: 'Cancel', value: null }], { onBody: (ev, finish) => { const b = ev.target.closest('[data-i],[data-other],[data-arc]'); if (b && !b.disabled) finish(b.dataset.arc != null ? 'arc' + b.dataset.arc : b.dataset.i ?? 'other'); } });
   if (v === null || v === undefined) return;
   if (v === 'other') return addOtherSpellDialog();
+  if (/^arc/.test(v)) return arcanumDialog(arc[+v.slice(3)]);
   const r = rows[+v];
   // Full, or full on one side (prepared full, a cantrip free): the whole list, to add where there's room and swap where not.
   if ((r.l.cantrips != null && !r.need.cantrips) || (r.l.prepared != null && !r.need.prepared)) return classBrowseDialog(r.x.cls);
@@ -6844,7 +6892,7 @@ function gearHtml() {
     const magicType = String(r.magic?.type || '').replace(/\s*\([^)]*,[^)]*\)/, '');
     const sub = [r.magic?.type && type !== r.magic.type && type !== magicType ? magicType : r.rec?.category ? `${r.rec.category}${r.kind === 'weapon' ? (r.rec.ranged ? ' ranged' : ' melee') : ''}` : '', charge ? `${charge.left}/${charge.max} charges` : ''].filter(Boolean).join(' · ');
     return `<details data-side="it:${esc(it.id)}" class="item it-row ${it.equipped ? 'on' : ''}" data-name="${esc(fold(it.name))}"><summary>${state.itSel ? `<button class="it-sq pick${state.itSel.has(it.id) ? ' sel' : ''}" data-act="itPick" data-id="${esc(it.id)}" aria-pressed="${state.itSel.has(it.id)}" aria-label="Select ${esc(it.name)}">${state.itSel.has(it.id) ? '✓' : ''}</button>` : true ? `<button class="it-sq${it.equipped ? ' on' : ''}" data-act="itEquip" data-id="${esc(it.id)}" aria-pressed="${!!it.equipped}" title="${it.equipped ? 'Equipped: tap to unequip' : 'Tap to equip'}"></button>` : '<span class="it-sq none"></span>'}
-      <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
+      <span class="nm"><b class="rar-${rar || 'none'}">${esc(it.name)}${it.nick ? ` <span class="small muted" title="Its friendly name, shown on its spells">(${esc(it.nick)})</span>` : ''}${r.needsAttunement ? `<span class="att-mk${it.attuned ? ' on' : ''}" title="${it.attuned ? 'Attuned' : 'Needs attunement'}">▲</span>` : ''}</b>${it.qty > 1 ? ` <span class="num qty">× ${it.qty}</span>` : ''}<span class="sub">${esc(sub)}${(it.rarity || r.magic?.rarity) ? ` <span class="rar">${esc(it.rarity || r.magic?.rarity)}</span>` : ''}</span></span>
       <span class="it-type">${esc(type)}</span><span class="it-eff">${esc(effect)}</span></summary>
       <div class="body">${detail.map((d) => `<p class="small muted">${esc(d)}</p>`).join('')}${(it.effects || []).length ? `<p class="small it-fx"><b>Gives:</b> ${esc(it.effects.map((e) => e.stat === 'speedMul' ? `Speed ×${e.value}` : `${modeStatLabel(e.stat)} ${/^[+-]/.test(String(e.value)) ? e.value : (+e.value > 0 ? '+' + e.value : e.value)}`).join(' · '))}${it.equipped && (!r.needsAttunement || it.attuned) ? '' : ` <span class="muted">(counts when ${it.equipped ? '' : 'equipped'}${!it.equipped && r.needsAttunement && !it.attuned ? ' and ' : ''}${r.needsAttunement && !it.attuned ? 'attuned' : ''})</span>`}</p>` : ''}${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}${r.text || it.desc ? `<div class="txt rt">${renderDesc(r.magic?.text || it.desc || r.text)}</div>` : ''}
       <div class="row wrap">
@@ -7261,6 +7309,7 @@ async function editItemDialog(id, toFx = false) {
   if (!it) return;
   const tables = Q.equipmentTables(LB());
   const v = await ask(id ? `Edit ${it.name}` : 'Your own item', `<label>Name <input id="ieName" value="${esc(it.name)}"></label>
+    <label>Friendly name <input id="ieNick" value="${esc(it.nick || '')}" placeholder="Optional: shown on its spells, e.g. Cittern"></label>
     <div class="row"><label>Quantity <input id="ieQty" type="number" min="1" value="${it.qty || 1}" style="width:80px"></label><label>Weight each (lb) <input id="ieW" type="number" min="0" step="0.01" value="${it.weight ?? ''}" style="width:90px" placeholder="from table"></label><label>Magic bonus <select id="ieBonus"><option value="">none</option>${[1, 2, 3].map((n) => `<option value="${n}" ${+it.bonus === n ? 'selected' : ''}>+${n}</option>`).join('')}</select></label></div>
     <label>Works as (weapon or armour from the tables) <select id="ieBase"><option value="">–</option>${[...tables.weapons.values(), ...tables.armor.values()].map((w) => `<option ${it.base === w.name ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select></label>
     <label>Needs attunement <select id="ieAtt"><option value="">Automatic${id ? ` (${Q.resolveItem(LB(), tables, { ...it, attune: undefined }).needsAttunement ? 'yes' : 'no'})` : ''}</option><option value="yes" ${it.attune === true ? 'selected' : ''}>Yes</option><option value="no" ${it.attune === false ? 'selected' : ''}>No</option></select></label>
@@ -7291,7 +7340,7 @@ async function editItemDialog(id, toFx = false) {
       check: () => adjCheck(['#ieHitAdj', '#ieDmgAdj']) });
   if (!v) return;
   const fx = readModeRows(document.getElementById('ieFx') || document.createElement('div')).effects.filter((e) => e.stat !== 'tempHp' && !A.isModeDie(e.value));
-  const patch = { name: $('#ieName').value.trim() || it.name || 'Item', qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim(), effects: fx.length ? fx : '', desc: $('#ieDesc').value.trim(), attune: $('#ieAtt').value === 'yes' ? true : $('#ieAtt').value === 'no' ? false : '', rarity: $('#ieRar').value,
+  const patch = { name: $('#ieName').value.trim() || it.name || 'Item', nick: $('#ieNick').value.trim(), qty: Math.max(1, +$('#ieQty').value || 1), weight: $('#ieW').value === '' ? '' : +$('#ieW').value, bonus: $('#ieBonus').value === '' ? '' : +$('#ieBonus').value, base: $('#ieBase').value, notes: $('#ieNotes').value.trim(), effects: fx.length ? fx : '', desc: $('#ieDesc').value.trim(), attune: $('#ieAtt').value === 'yes' ? true : $('#ieAtt').value === 'no' ? false : '', rarity: $('#ieRar').value,
     ...($('#ieDice') ? { dmgDice: $('#ieDice').value.trim(), dmgType: $('#ieDtype').value, atkRange: $('#ieRange').value.trim(), xDice: $('#ieXDice').value.trim(), xType: $('#ieXType').value,
       ability: $('#ieAb').value, proficient: $('#ieProf').value === 'yes' ? true : $('#ieProf').value === 'no' ? false : '', hitAdj: $('#ieHitAdj').value.trim(), dmgAdj: $('#ieDmgAdj').value.trim() } : {}) };
   if (patch.dmgDice && !/^\d*d\d+$/i.test(patch.dmgDice)) return toast('Damage dice like 1d8 or 2d6', 'warn');
@@ -8986,7 +9035,7 @@ async function pickSpellsDialog(p, about, later) {
   const pool = () => {
     if (p.chooseList && !chosenList() && !all) return [];
     let src = lists.length && !all ? lists.flatMap((k) => classList(lib, k, 9)) : lib.all('spell');
-    if (p.level !== null && p.level !== undefined) src = src.filter((e) => P.spellLevel(e) === p.level);
+    if (p.level !== null && p.level !== undefined) src = src.filter((e) => (p.orLower ? P.spellLevel(e) >= 1 && P.spellLevel(e) <= p.level : P.spellLevel(e) === p.level));
     if (p.ritual && !all) src = src.filter((e) => e.ritual || /ritual/i.test(`${e.fields?.['Casting Time'] || ''} ${(e.tags || []).join(' ')}`));
     if (p.school && !all) src = src.filter((e) => new RegExp(p.school, 'i').test(`${e.fields?.School || ''} ${e.fields?.Level || ''} ${(e.tags || []).join(' ')}`));
     if (q) src = src.filter((e) => fold(e.name).includes(fold(q)));

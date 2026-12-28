@@ -4,7 +4,7 @@
    c.actionPrefs: starred for Quick ref, moved to another group, hidden, made into a mode, or added. */
 import { resolve } from './engine.js';
 import { costTracker, usesLeft, usesMax } from './play.js';
-import { featuresUpTo } from './library.js';
+import { featuresUpTo, replacedBy } from './library.js';
 import { characterSpells } from './spells.js';
 import { fold, htmlToText } from './text.js';
 import { speciesTraits } from './build.js';
@@ -41,19 +41,31 @@ export function economyOf(text, castingTime = '', { prefer = null } = {}) {
 
 /** Damage, healing and conditions in a spell's text, cantrips scaled to the character's level. */
 /** picks: { [spell name]: type } the player last chose for a spell whose damage type they pick. */
+const DAMAGE_TYPES = 'Acid|Bludgeoning|Cold|Fire|Force|Lightning|Necrotic|Piercing|Poison|Psychic|Radiant|Slashing|Thunder';
 export function spellEffect(entry, level, mod, bonus = null, picks = null) {
   const text = String(entry?.text || ''), higher = String(entry?.fields?.['At Higher Levels'] || '');
   const tier = level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1;
+  // A cantrip's damage goes up at levels 5, 11 and 17: "levels 5 (2d10)" (2024) or "when you reach 5th level (2d6)" (older books).
+  const scales = /levels 5 \(|5th level \(/i.test(higher + ' ' + text);
   const cantrip = /^cantrip$/i.test(entry?.fields?.Level || '') || /levels 5 \(/i.test(higher);
-  const scale = (dice) => cantrip && /levels 5 \(/i.test(higher) ? dice.replace(/^(\d+)d/, (_, n) => `${+n * tier}d`) : dice;
+  const scale = (dice) => cantrip && scales ? dice.replace(/^(\d+)d/, (_, n) => `${+n * tier}d`) : dice;
   const out = [];
   const heal = /regains?\s+(?:a number of\s+)?Hit Points equal to (\d+d\d+)(?: plus your spellcasting ability modifier)?/i.exec(text);
   if (heal) out.push({ dice: heal[1] + (/plus your spellcasting ability modifier/i.test(heal[0]) && mod ? (mod > 0 ? `+${mod}` : `${mod}`) : ''), type: 'heal' });
+  // "regains 4d8 + 15 Hit Points" (Regenerate), "regain 2d8 Hit Points" (Prayer of Healing).
+  const heal2 = !heal && /\bregains? (\d+d\d+(?:\s*\+\s*\d+)?) Hit Points/i.exec(text);
+  if (heal2) out.push({ dice: heal2[1].replace(/\s+/g, ''), type: 'heal' });
   const seen = new Set();
-  for (const m of text.matchAll(/(\d+d\d+(?:\s*\+\s*\d+)?)\s+([A-Z][a-z]+)\s+damage/g)) {
-    const k = m[2];
+  const plusMod = (x) => (x && mod ? (mod > 0 ? `+${mod}` : `${mod}`) : '');
+  // "3d10 Thunder damage"; older books write the type in lower case ("3d10 thunder damage"); "Psychic damage equal to
+  // 3d12 plus your spellcasting ability modifier" (Conjure Fey).
+  const found = [];
+  for (const m of text.matchAll(new RegExp(`(\\d+d\\d+(?:\\s*\\+\\s*\\d+)?)\\s+(${DAMAGE_TYPES})\\s+damage`, 'gi'))) found.push({ at: m.index, dice: m[1].replace(/\s+/g, ''), type: m[2] });
+  for (const m of text.matchAll(new RegExp(`\\b(${DAMAGE_TYPES}) damage equal to (\\d+d\\d+)( plus your spellcasting ability modifier)?`, 'gi'))) found.push({ at: m.index, dice: m[2] + plusMod(m[3]), type: m[1] });
+  for (const f of found.sort((a, b) => a.at - b.at)) {
+    const k = f.type.charAt(0).toUpperCase() + f.type.slice(1).toLowerCase();
     if (seen.has(k) || out.length >= 2) continue;
-    seen.add(k); out.push({ dice: scale(m[1].replace(/\s+/g, '')), type: k });
+    seen.add(k); out.push({ dice: scale(f.dice), type: k });
   }
   // Damage of a type you choose: one damage with a pick button; the type last picked stays.
   for (const ch of chosenDamage(text)) {
@@ -144,7 +156,9 @@ export function rarityRank(c, lib, it) {
 function trackerFor(trackers, name) {
   const n = fold(cleanName(name));
   if (n.length < 3) return null;
-  return trackers.find((t) => t.active && (fold(cleanName(t.label)) === n || fold(t.label).startsWith(n + ' ') || fold(t.label).startsWith(n + ':'))) || null;
+  // "Rage" spends the "Rages" column's tracker: a name and its plural are the same tracker.
+  const one = (s) => s.replace(/s$/, '');
+  return trackers.find((t) => t.active && (fold(cleanName(t.label)) === n || one(fold(cleanName(t.label))) === one(n) || fold(t.label).startsWith(n + ' ') || fold(t.label).startsWith(n + ':'))) || null;
 }
 
 const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
@@ -568,10 +582,14 @@ export function actionRows(c, lib, d) {
     for (const f of featuresUpTo(ce, k.level)) feats.push({ ...f, from: k.cls });
     if (k.subclass) { const se = resolve(c, lib, 'subclass', k.subclass).entry; for (const f of featuresUpTo(se, k.level)) feats.push({ ...f, from: k.subclass }); }
   }
+  { const rep = replacedBy(feats); for (let i = feats.length - 1; i >= 0; i--) if (rep(feats[i].name)) feats.splice(i, 1); }
   if (c.species) {
     const e = resolve(c, lib, 'species', c.species).entry, items = (e?.sections || []).flatMap((s) => s.items || []);
     // Species written as text (the 2024 entries: "You have these special traits."), read the same way as for its trackers.
-    for (const i of items.length ? items : speciesTraits(e)) feats.push({ name: i.name, text: i.text || '', from: c.species });
+    // A trait that starts later ("Starting at character level 5…": Large Form, Draconic Flight) isn't an action before then.
+    const lvl = (c.levels || []).length;
+    const startsAt = (t) => +((/^\s*(?:when you reach|starting at|once you reach) character level (\d+)/i.exec(t || '') || [])[1]) || 0;
+    for (const i of items.length ? items : speciesTraits(e)) if (!(lvl && startsAt(i.text) > lvl)) feats.push({ name: i.name, text: i.text || '', from: c.species });
   }
   for (const f of c.feats || []) {
     const e = resolve(c, lib, 'feat', f.name).entry || resolve(c, lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry;

@@ -38,3 +38,16 @@ test('a Forest Gnome made before the link: found from the species text', () => {
   c = P.castSpell(c, lib, i, { free: true }).character;
   assert.equal(derive(c, lib).trackers.find((t) => t.label === 'Forest Gnome').used, 1);
 });
+
+import { usesFromText } from '../lib/levelup.js';
+import { actionRows } from '../lib/actions.js';
+test('a trait that starts at a character level (Large Form) has no uses, and no action, before then', () => {
+  const LF = 'Starting at character level 5, you can change your size to Large as a Bonus Action if you’re in a big enough space. This transformation lasts for 10 minutes. Once you use this trait, you can’t use it again until you finish a Long Rest.';
+  assert.equal(usesFromText('Large Form', LF).minLevel, 5, 'its opening sentence, though it says "change your size"');
+  const lib2 = createLibrary({ entries: [{ id: 'sp-gol', type: 'species', name: 'Goliath', source: 'T', fields: {}, sections: [{ name: 'Traits', items: [{ name: 'Large Form', text: LF }] }], text: '' }] });
+  const at = (n) => { const c = { ...newCharacter(), species: 'Goliath', levels: Array.from({ length: n }, () => ({ cls: 'Fighter' })), trackers: [{ key: 'use:large-form', label: 'Large Form', type: 'boxes', max: 1, reset: 'long', minLevel: 5, auto: true, origin: 'species', link: 'Large Form' }] };
+    const d = derive(c, lib2); return [d.trackers[0].active, actionRows(c, lib2, d).some((r) => r.name === 'Large Form')]; };
+  assert.deepEqual(at(4), [false, false]);
+  assert.deepEqual(at(5), [true, true]);
+});
+

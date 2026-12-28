@@ -13,7 +13,7 @@ import { fold } from './text.js';
 import { spiritNumbers } from './spirits.js';
 import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod, ABILITY_FROM_NAME } from './rules-data.js';
 import {
-  hitDie, classSaves, featuresUpTo, casterType, subclassCasterType, spellcastingAbility,
+  hitDie, classSaves, featuresUpTo, replacedBy, casterType, subclassCasterType, spellcastingAbility,
   tableSlots, pactSlots, classColumns, speciesSpeed,
 } from './library.js';
 import { evaluate } from './formula.js';
@@ -97,6 +97,8 @@ export function derive(c, lib) {
     for (const f of featuresUpTo(k.entry, k.level)) features.push({ ...f, from: k.cls });
     for (const f of featuresUpTo(k.subEntry, k.level)) features.push({ ...f, from: k.subclass });
   }
+  // A feature another replaces (Oath of the Ebon Blade's Death Coil for Lay On Hands) is gone.
+  { const rep = replacedBy(features); for (let i = features.length - 1; i >= 0; i--) if (rep(features[i].name)) features.splice(i, 1); }
   const species = c.species ? need('species', c.species) : null;
   const background = c.background ? need('background', c.background) : null;
   const feats = (c.feats || []).map((f) => ({ name: f.name, entry: need('feat', f.name) }));

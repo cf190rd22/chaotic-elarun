@@ -335,7 +335,7 @@ const resetsOn = (reset, rest) => {
   const r = String(reset || '').toLowerCase();
   if (!r || r === 'manual') return false;
   if (rest === 'short') return /short/.test(r);
-  return /short|long|dawn|day/.test(r);
+  return /short|long|dawn|dusk|day/.test(r);
 };
 
 /** How much an item's charges come back at dawn ("regains 1d4 expended charges daily at dawn"): '1d4', '3', 'all'
@@ -414,8 +414,8 @@ export function longRest(c, lib, { endConcentration = true } = {}) {
   for (const t of d.trackers) {
     const used = +(p.trackerUsed || {})[t.key] || 0;
     if (!resetsOn(t.reset, 'long') || !used) continue;
-    const rg = /dawn/i.test(t.reset || '') ? regainOf(t, c, lib) : null;
-    if (rg && /d\d/i.test(rg)) { rolls.push({ key: t.key, label: t.label.replace(/:\s*charges$/i, ''), dice: rg, used, max: t.max }); changes.push(`${t.label.replace(/:\s*charges$/i, '')}: roll ${rg} for charges back`); continue; }
+    const rg = /dawn|dusk|midday/i.test(t.reset || '') ? regainOf(t, c, lib) : null;
+    if (rg && /d\d/i.test(rg)) { rolls.push({ key: t.key, label: t.label.replace(/:\s*charges$/i, ''), dice: rg, used, max: t.max, when: t.reset }); changes.push(`${t.label.replace(/:\s*charges$/i, '')}: roll ${rg} for charges back`); continue; }
     if (rg && /^\d+$/.test(rg) && +rg < used) { p.trackerUsed[t.key] = used - +rg; changes.push(`${t.label} +${rg} back (${t.max - used + +rg}/${t.max})`); continue; }
     delete p.trackerUsed[t.key]; changes.push(`${t.label} back to ${t.max}`);
   }

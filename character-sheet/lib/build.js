@@ -4,9 +4,13 @@
    everything they give is tagged with where it came from, so choosing another one takes it away. */
 import { newCharacter } from './character.js';
 import { resolve, derive, ownedKey } from './engine.js';
-import { usesFromText, readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, freeCastOnSpell, addTrackers, featureTrackers, columnTrackers, textTrackers, resetChanges, completePending, addProficiencies, castingChoice, unreadChoices, unreadPending } from './levelup.js';
+import { usesFromText, readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, freeCastOnSpell, freeCastRest, addTrackers, featureTrackers, columnTrackers, choiceColumnText, textTrackers, resetChanges, completePending, addProficiencies, castingChoice, unreadChoices, unreadPending } from './levelup.js';
 import { fold, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
+import { arcanumLevels } from './spells.js';
+import { featuresUpTo, replacedBy } from './library.js';
+import { chargesTracker } from './inventory.js';
+import { equipmentTables, resolveItem } from './equipment.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const newId = () => 'b-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -308,11 +312,42 @@ export function syncTrackers(c, lib) {
   const d = derive(next, lib);
   const added = [];
   const push = (list) => { for (const t of list) if (t && !gone.has(t.key) && !next.trackers.some((x) => x.key === t.key)) { addTrackers(next, [t]); added.push(t); } };
+  // An item's charges tracker made before its text was read in full: charges that come back at dusk or midday (not dawn),
+  // or never by themselves, and a maximum that's a roll ("has 1d3 charges"). Only the sheet's own reading is put right:
+  // a reset the player changed, and the number of charges, stay as they are.
+  const tables = equipmentTables(lib);
+  for (const t of next.trackers) {
+    if (!t.auto || !t.item || t.reset !== 'dawn') continue;
+    const it = (next.inventory || []).find((x) => x.id === t.item);
+    const want = it && chargesTracker(it, resolveItem(lib, tables, it).magic);
+    if (!want || want.reset === 'dawn') continue;
+    t.reset = want.reset; t.note = want.note; if (want.roll) t.roll = want.roll;
+  }
+  // A column this sheet once tracked that counts choices, not uses (the Sojourner's Spirits): taken away.
+  next.trackers = next.trackers.filter((t) => {
+    if (!t.auto || !t.column) return true;
+    const ce = resolve(next, lib, 'class', t.column.cls).entry;
+    return !choiceColumnText((ce?.sections || []).flatMap((x) => x.items || []), t.column.name);
+  });
   push(columnTrackers(next, lib, d));
   push(textTrackers(next, lib, d));
-  push(featureTrackers(next, lib, d));
+  // Mystic Arcanum: each arcanum spell has its own once-a-Long-Rest cast (on the spell), so no shared tracker.
+  const arc = new Set(arcanumLevels(next, lib).map((a) => fold(a.feature)));
+  const notArc = (t) => !(t && [t.link, t.label].some((x) => arc.has(fold(x || ''))));
+  push(featureTrackers(next, lib, d).filter(notArc));
+  // A feature another replaces (Ebon Blade's Death Coil for Lay On Hands): its tracker, made before, taken away.
+  const rep = replacedBy(d.classes.flatMap((k) => [resolve(next, lib, 'class', k.cls).entry, k.subclass ? resolve(next, lib, 'subclass', k.subclass).entry : null].flatMap((e) => featuresUpTo(e, k.level))));
+  next.trackers = next.trackers.filter((t) => !(t.auto && [t.link, t.label].some((x) => x && rep(x))));
+  next.trackers = next.trackers.filter((t) => !t.auto || notArc(t));
   const sp = next.species ? lib.find('species', next.species) : null;
-  if (sp) for (const t of speciesTraits(sp)) if (!/lineage|legacy/i.test(t.name)) push([usesTracker(next, t.name, t.text, { origin: 'species' })]);
+  if (sp) for (const t of speciesTraits(sp)) {
+    if (/lineage|legacy/i.test(t.name)) continue;
+    push([usesTracker(next, t.name, t.text, { origin: 'species' })]);
+    // Made before the sheet read its starting level (Goliath's Large Form: "Starting at character level 5"): add the level.
+    const u = usesFromText(t.name, t.text), key = u && 'use:' + fold(u.label).replace(/[^a-z0-9]+/g, '-');
+    const had = u && u.minLevel && next.trackers.find((x) => x.key === key && x.auto && x.origin === 'species' && !x.minLevel);
+    if (had) had.minLevel = u.minLevel;
+  }
   for (const f of next.feats || []) {
     const fe = lib.find('feat', String(f.name).replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', f.name);
     if (fe && !freeCastOnSpell(next, fe.name, fe)) push([usesTracker(next, fe.name, fe.text, f.levelIndex !== undefined && f.levelIndex !== null ? { levelIndex: f.levelIndex } : { origin: f.origin || 'feat' })]);
@@ -324,7 +359,8 @@ export function syncTrackers(c, lib) {
     const mine = (t) => t.auto && [fe.name, f.name].some((n) => fold(t.link || '') === fold(n));
     next.trackers = next.trackers.filter((t) => !mine(t));
     // Its levelled spell gets the once-a-Long-Rest free cast instead (a character brought over from the old sheet).
-    for (const sp of next.spells || []) if (fold(sp.from || '') === fold(f.name) && lvOf(lib.find('spell', sp.name)) > 0 && !sp.free && /without (?:expending )?a spell slot/i.test(fe.text || '')) sp.free = { used: false, reset: 'long' };
+    const fr = freeCastRest(fe.text) || (/without (?:expending )?a spell slot/i.test(fe.text || '') ? { reset: 'long' } : null);
+    for (const sp of next.spells || []) if (fold(sp.from || '') === fold(f.name) && lvOf(lib.find('spell', sp.name)) > 0 && !sp.free && fr) sp.free = { used: false, reset: fr.reset };
   }
   // Made by an earlier version for a lineage or legacy trait: its free casts are on the spells (Free tag).
   next.trackers = next.trackers.filter((t) => !(t.auto && t.origin === 'species' && /lineage|legacy/i.test(t.link || t.label || '')));

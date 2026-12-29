@@ -1438,6 +1438,36 @@ body.forge-on #detail { padding-top: 0 !important; overflow-anchor: none; }
 /* Assholery guide */
 body.asg-on #detail { padding-top: 0 !important; }
 .asg { max-width: 920px; margin: 0 auto; padding-bottom: 40px; }
+.asg:has(.fxb) { max-width: 1180px; }
+.asg-tabs { margin-top: 12px; display: inline-flex; } .asg-tabs button { font-size: 14px; padding: 4px 14px; min-height: 34px; }
+.fxb { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; align-items: start; }
+.fxb-side { position: sticky; top: 8px; max-height: calc(100vh - 140px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.fxb-grp { margin-bottom: 12px; } .fxb-grp h4 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--muted); padding: 0 8px; }
+.fxb-fxbtn { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 6px; align-items: center; width: 100%; text-align: left; border: 0; background: none; border-radius: 10px; padding: 5px 8px; min-height: 34px; font-size: 13.5px; color: var(--text); }
+.fxb-fxbtn:hover { background: var(--hover); } .fxb-fxbtn.on { background: var(--accent-dim); color: var(--accent); font-weight: 650; }
+.fxb-fxbtn .fxb-l { white-space: normal; min-width: 0; line-height: 1.3; } .fxb-fxbtn em { font-style: normal; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; } .fxb-fxbtn:disabled { opacity: .45; }
+.fxb-head h3 { margin: 0 0 8px; font-size: 20px; letter-spacing: -.01em; } .fxb-head h3 span { font-size: 14px; color: var(--muted); font-weight: 500; }
+.fxb-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .fxb-filters .ck-seg2 button { font-size: 12.5px; }
+.fxb-filters .ck-seg2 { flex-wrap: wrap; max-width: 100%; height: auto; }
+.fxb-q { flex: 1; min-width: 160px; } .fxb-q input { width: 100%; height: 32px; border-radius: 16px; padding: 0 12px; }
+.fxb-tips { margin: 8px 0 0; }
+.fxb-list { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.fxb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 4px 8px 4px 4px; }
+.fxb-open { border: 0; background: none; text-align: left; padding: 6px 8px; border-radius: 9px; min-width: 0; display: block; color: var(--text); white-space: normal; }
+.fxb-open:hover { background: var(--hover); } .fxb-open b { font-size: 14.5px; } .fxb-open small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+.fxb-listed { color: var(--accent); margin-left: 5px; font-size: 12px; }
+.fxb-fxs { display: flex; gap: 2px; font-size: 14px; } .fxb-fx { cursor: help; }
+.fxb-give { min-height: 30px; padding: 2px 10px; border-radius: 9px; font-size: 12.5px; white-space: nowrap; }
+.fxb-list > .ck-pill { align-self: flex-start; margin-top: 6px; }
+@media (max-width: 720px) {
+  .fxb { grid-template-columns: minmax(0, 1fr); }
+  .fxb-side { position: static; max-height: none; overflow: visible; display: flex; flex-direction: column; gap: 4px; }
+  .fxb-grp { margin-bottom: 4px; } .fxb-grp > button { display: inline-grid; width: auto; margin: 0 4px 4px 0; background: var(--hover); border-radius: 16px; grid-template-columns: auto auto auto; }
+  .fxb-grp { display: flex; flex-wrap: wrap; align-items: center; } .fxb-grp h4 { width: 100%; padding: 4px 2px; }
+  .fxb-fxbtn .fxb-l { white-space: nowrap; }
+  .fxb-row { grid-template-columns: minmax(0, 1fr) auto; } .fxb-give { grid-column: 1 / -1; justify-self: start; margin: 0 0 4px 8px; }
+}
+
 .asg-top { background: var(--bg); padding: 14px 0 10px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); margin-bottom: 16px; }
 .asg-r1 { display: flex; align-items: center; gap: 12px; }
 .asg-tt0 h2 { margin: 0; font-size: 24px; font-weight: 750; letter-spacing: -.02em; }
@@ -8752,7 +8782,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.14'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.15'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -12920,6 +12950,65 @@ const AsMech = {
   },
 };
 
+/* The 😈 page's "By effect" view: every spell, monster power and class feature in the library sorted by what
+   it does to a target (keeps them near, moves them, frightens, silences…), grouped by approach. */
+const sc1 = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
+const FxBrowse = {
+  _pool: null, _key: '', limit: 120,
+  pool() {
+    // rebuilt when the page is drawn (an edit may change what an entry does); typing in the filter reuses it
+    if (!this._pool || !this._keep) this._pool = AsMech.pool();
+    return this._pool;
+  },
+  /** Effects grouped by the approach they mostly serve. */
+  groups() {
+    const out = AS_KINDS.map(([k, i, l]) => ({ k, i, l, fx: AS_FX.filter((x) => x[4][0] === k).map((x) => ({ k: x[0], i: x[1], l: x[2] })) }));
+    const num = out.find((g) => g.k === 'numbers');
+    if (num) num.fx.push({ k: 'bonus', i: '⚡', l: 'used as a bonus action' }, { k: 'reaction', i: '↩️', l: 'used as a reaction' });
+    return out.filter((g) => g.fx.length);
+  },
+  label(k) { for (const g of this.groups()) { const f = g.fx.find((x) => x.k === k); if (f) return f; } return { k, i: '•', l: k }; },
+  kindOf(x) { return x.e.parent ? 'feat' : Abilities.isPower(x.e) ? 'power' : 'spell'; },
+  lvl(x) { const e = x.e; return x.e.parent ? (e.lvl || 99) : e.type === 'spell' ? lvlNum(e) : 99; },
+  meta(x) {
+    const e = x.e, k = this.kindOf(x), lv = this.lvl(x);
+    const ct = String(e.fields['Casting Time'] || e.fields.Usage || '').replace(/^1\s+/, '').replace(/,.*$/, '');
+    if (k === 'spell') return [lv === 0 ? 'Cantrip' : lv < 99 ? `Level ${lv}` : 'Spell', e.fields.School, ct].filter(Boolean).join(' · ');
+    if (k === 'feat') return [`${e.fields.From} feature`, lv < 99 ? `level ${lv}` : '', ct].filter(Boolean).join(' · ');
+    return ['Monster power', e.fields.Theme, ct].filter(Boolean).join(' · ');
+  },
+  rows() {
+    const st = AsGuide.st, f = st.fx || 'leash', type = st.fxType || 'all', act = st.fxAct || 'any', q = fold(AsGuide.fxq || '').trim();
+    return this.pool().filter((x) => x.fx.includes(f) && (type === 'all' || this.kindOf(x) === type) && (act === 'any' || x.fx.includes(act)) && (!q || fold(x.e.name + ' ' + (x.e.fields.From || '')).includes(q)))
+      .sort((a, b) => ({ spell: 0, feat: 1, power: 2 })[this.kindOf(a)] - ({ spell: 0, feat: 1, power: 2 })[this.kindOf(b)] || this.lvl(a) - this.lvl(b) || a.e.name.localeCompare(b.e.name));
+  },
+  listHtml() {
+    const st = AsGuide.st, f = st.fx || 'leash', F = this.label(f), rows = this.rows(), cur = AsMech.current();
+    const all = this.pool().filter((x) => x.fx.includes(f));
+    const n = (t) => all.filter((x) => t === 'all' || this.kindOf(x) === t).length;
+    const seg = (key, opts, val) => `<span class="ck-seg2" role="group">${opts.map(([v, l]) => `<button data-asg="${key}" data-v="${v}" class="${val === v ? 'on' : ''}">${l}</button>`).join('')}</span>`;
+    const shown = this.showAll ? rows : rows.slice(0, this.limit);
+    const row = (x) => {
+      const e = x.e, others = x.fx.filter((k) => k !== f && k !== 'bonus' && k !== 'reaction').slice(0, 6).map((k) => { const o = this.label(k); return `<span class="fxb-fx" title="${esc(o.l)}">${o.i}</span>`; }).join('');
+      return `<div class="fxb-row"><button class="fxb-open" data-asg="fxopen" data-id="${esc(e.parent || e.id)}" title="Open ${esc(e.parent ? e.fields.From : e.name)}"><b>${esc(e.name.replace(/\s*\((?:Trait|Action|Bonus Action|Reaction)[^)]*\)\s*$/, ''))}</b>${x.listed ? '<span class="fxb-listed" title="On one of your spell lists">★</span>' : ''}<small>${esc(this.meta(x))}</small></button>`
+        + `<span class="fxb-fxs">${others}</span>${cur ? `<button class="fxb-give" data-aq-give="${esc(e.id)}" data-cid="${esc(cur.cid)}" title="Give it to ${esc(Tracker.baseName(cur))} for this fight">+ ${esc(Tracker.baseName(cur))}</button>` : ''}</div>`;
+    };
+    return `<div class="fxb-head"><h3>${F.i} ${esc(sc1(F.l))} <span>${all.length}</span></h3>
+        <div class="fxb-filters">${seg('fxtype', [['all', `All ${n('all')}`], ['spell', `Spells ${n('spell')}`], ['feat', `Class features ${n('feat')}`], ['power', `Monster powers ${n('power')}`]], st.fxType || 'all')}
+        ${f === 'bonus' || f === 'reaction' ? '' : seg('fxact', [['any', 'Any action'], ['bonus', 'Bonus action'], ['reaction', 'Reaction']], st.fxAct || 'any')}
+        <span class="clearable fxb-q"><input type="search" data-asg="fxq" placeholder="Filter by name…" value="${esc(AsGuide.fxq || '')}" aria-label="Filter by name"></span></div>
+        ${AS_MECH_TIPS[f] && AS_MECH_TIPS[f].length ? `<p class="hint fxb-tips">Goes with: ${AS_MECH_TIPS[f].map(esc).join(' · ')}</p>` : ''}</div>
+      <div class="fxb-list">${shown.map(row).join('') || '<p class="hint">Nothing in your library does this with those filters.</p>'}
+      ${rows.length > shown.length ? `<button class="ck-pill" data-asg="fxall">Show all ${rows.length}</button>` : ''}</div>`;
+  },
+  html() {
+    const f = AsGuide.st.fx || 'leash', pool = this.pool();
+    const count = (k) => pool.filter((x) => x.fx.includes(k)).length;
+    const side = this.groups().map((g) => `<div class="fxb-grp"><h4>${g.i} ${esc(g.l)}</h4>${g.fx.map((x) => { const c = count(x.k); return `<button class="fxb-fxbtn${x.k === f ? ' on' : ''}" data-asg="fx" data-v="${x.k}"${c ? '' : ' disabled'}><span>${x.i}</span><span class="fxb-l">${esc(sc1(x.l))}</span><em>${c}</em></button>`; }).join('')}</div>`).join('');
+    return `<div class="fxb"><nav class="fxb-side" aria-label="Effects">${side}</nav><div class="fxb-main">${this.listHtml()}</div></div>`;
+  },
+};
+
 /** A library entry, or a class feature offered as one (see AsMech.featPool). */
 const entryRef = (id) => App.entries.get(id) || AsMech.feats.get(id) || null;
 
@@ -13016,21 +13105,29 @@ const AsGuide = {
     const remind = this.filtering() ? '' : '<button class="asg-remindbar" data-asg="jump" data-k="numbers"><span>⚖️</span><span><b>Your reminder:</b> 2 big enemies v 6 PCs gets thrashed. Count turns, not monsters.</span><span aria-hidden="true">›</span></button>';
     return bar + remind + (html || '<p class="asg-none">Nothing matches. Try another situation, or Show everything.</p>');
   },
-  render() {
-    if (!this.on) return;
-    const el = $('#detail'), y = el.scrollTop, pick = this.pick, { src, sit } = this.st;
-    el.innerHTML = `<div class="asg">
-      <div class="asg-top">
-        <div class="asg-r1"><button class="ck-back" data-asg="close" aria-label="Back">‹</button><div class="asg-tt0"><h2>😈 Better combat DMing</h2><p>Play monsters to force decisions</p></div><button class="ck-pill asg-roll" data-asg="roll">🎲 Give me one</button></div>
-        <div class="asg-ask">${AsAsk.html('aqIn')}</div>
+  /** Redraw the effect browser in place (its list keeps the page where it is). */
+  paintFx() { const el = $('#detail'), y = el.scrollTop, f = $('#detail .fxb'); if (!f) return this.render(); f.outerHTML = FxBrowse.html(); el.scrollTop = y; },
+  /** The tips view's search, filters and section links (and a picked tip). */
+  tipsTopHtml() {
+    const pick = this.pick, { src, sit } = this.st;
+    return `        <div class="asg-ask">${AsAsk.html('aqIn')}</div>
         <div class="asg-r2"><span class="clearable asg-search"><input type="search" data-asg="q" placeholder="Search the tips…" value="${esc(this.q)}" aria-label="Search the tips"></span>
           <span class="ck-seg2 asg-srcseg" role="group" aria-label="Source">${[['all', 'Everything'], ['notes', 'Only your notes'], ['added', 'Only added']].map(([k, l]) => `<button data-asg="src" data-v="${k}" class="${src === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>
         <div class="asg-r3"><span class="asg-sitwrap">${(() => { const S = sit && this.sitOf(sit); return `<button class="asg-sit tr-sitbtn${S ? ' on' : ''}" data-asg="sits" aria-expanded="${!!this.sitOpen}">${S ? `${S[1]} ${esc(S[2])}` : 'What\'s happening?'} <span aria-hidden="true">${this.sitOpen ? '▴' : '▾'}</span></button>${S ? '<button class="asg-sit" data-asg="sit" data-k="">Clear</button>' : ''}`; })()}</span><span class="ck-seg2 asg-viewseg" role="group" aria-label="View">${[['cards', 'Cards'], ['compact', 'Compact'], ['list', 'List']].map(([k, l]) => `<button data-asg="view" data-v="${k}" class="${(this.st.view || 'cards') === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>
         <div class="asg-sits"${this.sitOpen ? '' : ' hidden'}>${AS_SITS.map(([k, i, l]) => `<button class="asg-sit${sit === k ? ' on' : ''}" data-asg="sit" data-k="${k}" aria-pressed="${sit === k}">${i} ${esc(l)}</button>`).join('')}</div>
         <nav class="asg-nav">${AS_GUIDE.sections.map((x, i) => `<button data-asg="jump" data-k="${x.id}">${i + 1}. ${esc(x.nav)}</button>`).join('')}</nav>
       </div>
-      ${pick ? `<div class="asg-pick"><div class="asg-pickh"><span>From: ${esc(pick.sec)}</span><button class="ck-q" data-asg="unpick" aria-label="Close">✕</button></div>${this.tipHtml(pick)}<button class="ck-pill" data-asg="roll">🎲 Another</button></div>` : ''}
-      <div class="asg-body">${this.bodyHtml()}</div>
+      ${pick ? `<div class="asg-pick"><div class="asg-pickh"><span>From: ${esc(pick.sec)}</span><button class="ck-q" data-asg="unpick" aria-label="Close">✕</button></div>${this.tipHtml(pick)}<button class="ck-pill" data-asg="roll">🎲 Another</button></div>` : ''}`;
+  },
+  render() {
+    if (!this.on) return;
+    const el = $('#detail'), y = el.scrollTop, pick = this.pick, { src, sit } = this.st;
+    el.innerHTML = `<div class="asg">
+      <div class="asg-top">
+        <div class="asg-r1"><button class="ck-back" data-asg="close" aria-label="Back">‹</button><div class="asg-tt0"><h2>😈 Better combat DMing</h2><p>Play monsters to force decisions</p></div><button class="ck-pill asg-roll" data-asg="roll">🎲 Give me one</button></div>
+        <div class="asg-tabs ck-seg2" role="tablist">${[['tips', '💡 Tips'], ['fx', '🧰 Spells & abilities by effect']].map(([k, l]) => `<button role="tab" data-asg="tab" data-v="${k}" class="${(this.st.tab || 'tips') === k ? 'on' : ''}" aria-selected="${(this.st.tab || 'tips') === k}">${l}</button>`).join('')}</div>
+        ${this.st.tab === 'fx' ? '</div>' : this.tipsTopHtml()}
+      ${this.st.tab === 'fx' ? FxBrowse.html() : `<div class="asg-body">${this.bodyHtml()}</div>`}
     </div>`;
     el.scrollTop = y;
   },
@@ -13043,6 +13140,12 @@ const AsGuide = {
       if (a === 'close') return this.close();
       if (a === 'src') { this.st.src = b.dataset.v; this.sync(); return; }
       if (a === 'view') { this.st.view = b.dataset.v; this.sync(); return; }
+      if (a === 'tab') { this.st.tab = b.dataset.v; this.save(); this.render(); el.scrollTop = 0; return; }
+      if (a === 'fx') { this.st.fx = b.dataset.v; FxBrowse.showAll = false; this.save(); this.paintFx(); if (window.innerWidth < 721) { const m = $('#detail .fxb-main'); if (m) el.scrollTop += m.getBoundingClientRect().top - el.getBoundingClientRect().top - 8; } return; }
+      if (a === 'fxtype') { this.st.fxType = b.dataset.v; this.save(); this.paintFx(); return; }
+      if (a === 'fxact') { this.st.fxAct = b.dataset.v; this.save(); this.paintFx(); return; }
+      if (a === 'fxall') { FxBrowse.showAll = true; this.paintFx(); return; }
+      if (a === 'fxopen') { App.open(b.dataset.id); return; }
       if (a === 'sits') { this.sitOpen = !this.sitOpen; this.render(); return; }
       if (a === 'sit') { this.sitOpen = false; this.st.sit = !b.dataset.k || this.st.sit === b.dataset.k ? '' : b.dataset.k; this.sync(); el.scrollTop = 0; return; }
       if (a === 'clear') { this.st = { src: 'all', sit: '' }; this.q = ''; this.sync(); return; }
@@ -13061,6 +13164,7 @@ const AsGuide = {
       const c = document.querySelector('.tr-asscount'); if (c) c.textContent = n;
     });
     el.addEventListener('input', (ev) => {
+      if (this.on && ev.target.matches('[data-asg="fxq"]')) { this.fxq = ev.target.value; const l = $('#detail .fxb-list'); if (l) { FxBrowse._keep = true; const t = document.createElement('div'); t.innerHTML = FxBrowse.listHtml(); FxBrowse._keep = false; l.replaceWith(t.querySelector('.fxb-list')); } return; }
       if (!this.on || !ev.target.matches('[data-asg="q"]')) return;
       this.q = ev.target.value; const body = $('#detail .asg-body'); if (body) body.innerHTML = this.bodyHtml();
     });

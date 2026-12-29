@@ -173,3 +173,43 @@ test('a species named with regex characters ("?") still loads its traits', () =>
   const e = { type: 'species', name: '?', source: 'Homebrew', text: 'As a ?, you have these special traits.\nLineage. Choose one of the following:\nMoon Way. One.\nSun Path. Two.' };
   assert.doesNotThrow(() => B.speciesTraits(e));
 });
+
+test('rebuilding a background whose skills an import never recorded: its own skills are not "already had"', () => {
+  // As a D&D Beyond import leaves it: the background's skills on the sheet, nothing saying they came from it.
+  const bg = B.customBackground({ name: 'Custom background', abilities: ['DEX', 'CON', 'CHA'], feat: 'Lucky', skills: ['Sleight of Hand', 'Stealth'], tool: "Jeweler's Tools" });
+  let c = B.startCharacter({});
+  c = B.chooseBackground(c, lib, bg.name, [], bg).character;
+  c.origins = { background: {} };
+  c.proficiencies.skills = { Acrobatics: 2, 'Sleight of Hand': 1, Stealth: 1 };
+  c.pending = [];
+  // The same background again: no question, the two skills now recorded as its.
+  const r = B.chooseBackground(c, lib, bg.name, [], bg);
+  assert.equal(r.pending.filter((p) => p.kind === 'skills').length, 0);
+  assert.deepEqual(r.character.origins.background.skills.sort(), ['Sleight of Hand', 'Stealth']);
+  // Another background: the old one's skills go, Acrobatics (from elsewhere, with Expertise) stays.
+  const other = B.customBackground({ name: 'Other', abilities: ['DEX', 'CON', 'CHA'], feat: 'Lucky', skills: ['History', 'Arcana'], tool: '' });
+  const o = B.chooseBackground(c, lib, other.name, [], other).character;
+  assert.equal(o.proficiencies.skills.Stealth, undefined);
+  assert.equal(o.proficiencies.skills['Sleight of Hand'], undefined);
+  assert.equal(o.proficiencies.skills.Acrobatics, 2);
+  assert.equal(o.proficiencies.skills.History, 1);
+});
+
+test('the wrong "you already had" question an import left behind is mended; a real one stays', () => {
+  const bg = B.customBackground({ name: 'Custom background', abilities: ['DEX', 'CON', 'CHA'], feat: 'Lucky', skills: ['Sleight of Hand', 'Stealth'], tool: '' });
+  let c = B.startCharacter({});
+  c = B.chooseBackground(c, lib, bg.name, [], bg).character;
+  c.origins = { background: { gp: 50 } };
+  c.proficiencies.skills = { 'Sleight of Hand': 1, Stealth: 1 };
+  const wrong = { kind: 'skills', origin: 'background', levelIndex: null, title: 'Custom background: you already had Sleight of Hand, Stealth; choose another', count: 2 };
+  c.pending = [wrong];
+  const t = B.tidyBackgroundSkills(c, lib);
+  assert.equal(t.pending.length, 0);
+  assert.deepEqual(t.origins.background.skills.sort(), ['Sleight of Hand', 'Stealth']);
+  assert.equal(t.origins.background.gp, 50);
+  assert.equal(B.tidyBackgroundSkills(t, lib), t, 'nothing more to do the second time');
+  // Stealth truly from the species: the question about it is real and stays.
+  const real = JSON.parse(JSON.stringify(c)); real.origins.species = { skills: ['Stealth'] };
+  real.pending = [{ ...wrong, title: 'Custom background: you already had Stealth; choose another', count: 1 }];
+  assert.equal(B.tidyBackgroundSkills(real, lib).pending.length, 1);
+});

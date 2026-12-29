@@ -847,6 +847,8 @@ function renderNow() {
   } catch { /* the hold never stops the sheet */ }
   // A level asks for its feat once, and not at all once it has one.
   { const t = L.upgradeBookConfirm(L.upgradeMasteryConfirm(L.tidyFeatPending(state.char))); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } }
+  // A background that asked to replace skills it gave itself (imported characters): the question goes.
+  try { const t = B.tidyBackgroundSkills(state.char, state.lib); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } } catch { /* never stops the sheet */ }
   D = derive(state.char, state.lib);
   // A "pick N spells" choice the player has already filled another way (Add spell): it goes, or shrinks to what's left.
   if ((state.char.pending || []).some((q) => q.kind === 'spells')) {

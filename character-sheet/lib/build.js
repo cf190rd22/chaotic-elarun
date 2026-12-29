@@ -180,6 +180,36 @@ const remember = (c, origin, key, values) => {
   const o = (c.origins[origin] = c.origins[origin] || {});
   o[key] = [...(o[key] || []), ...values];
 };
+/** The skills a background lists ("Sleight of Hand and Stealth"). */
+const listedSkills = (e) => Object.keys(SKILLS).filter((s) => new RegExp('\\b' + s + '\\b', 'i').test(e?.fields?.['Skill Proficiencies'] || ''));
+/**
+ * Skills the current background lists that the character has but nothing recorded as the background's (an import that
+ * gave them without saying where from), and that no species, feat or other origin claims. They are the background's.
+ */
+function unrecordedBackgroundSkills(c, lib) {
+  const e = c.background ? resolve(c, lib, 'background', c.background).entry : null; if (!e) return [];
+  const claimed = new Set(Object.values(c.origins || {}).flatMap((o) => o?.skills || []));
+  return listedSkills(e).filter((s) => c.proficiencies?.skills?.[s] && !claimed.has(s));
+}
+/**
+ * Mends a background that asked "you already had X; choose another" when X was only there because of that same
+ * background (imported without a record of where its skills came from): the question goes, and X is recorded as the
+ * background's, so changing the background later takes it away again. A question about a skill truly had from elsewhere stays.
+ */
+export function tidyBackgroundSkills(c, lib) {
+  const pend = (c.pending || []).filter((p) => p.origin === 'background' && p.kind === 'skills' && /: you already had /.test(p.title || ''));
+  if (!pend.length) return c;
+  const stray = new Set(unrecordedBackgroundSkills(c, lib));
+  let next = c;
+  for (const p of pend) {
+    const had = String(p.title).replace(/^.*?: you already had /, '').replace(/; choose another.*$/, '').split(/,\s*/).filter(Boolean);
+    if (!had.length || !had.every((s) => stray.has(s))) continue;
+    if (next === c) next = clone(c);
+    next.pending = next.pending.filter((q) => q !== p && !(q.origin === p.origin && q.kind === p.kind && q.title === p.title));
+    remember(next, 'background', 'skills', had);
+  }
+  return next;
+}
 const dropBuildStep = (c, kind) => { c.pending = (c.pending || []).filter((p) => !(p.build && p.kind === kind)); };
 
 /**
@@ -189,7 +219,10 @@ const dropBuildStep = (c, kind) => { c.pending = (c.pending || []).filter((p) =>
 export function chooseBackground(c, lib, name, increases = [], custom = null) {
   const e = custom || resolve(c, lib, 'background', name).entry;
   if (!e) throw new Error(`${name} is not in your database`);
+  // The old background's own skills go with it, even ones nothing recorded as its (a character imported from D&D Beyond).
+  const stray = unrecordedBackgroundSkills(c, lib);
   const next = removeOrigin(c, 'background');
+  for (const s of stray) if (next.proficiencies.skills?.[s] === 1) delete next.proficiencies.skills[s];
   // A background the player made (with the DM's agreement) is kept with the character, as homebrew is.
   if (custom) next.owned = { ...(next.owned || {}), [ownedKey('background', custom.name)]: custom };
   dropBuildStep(next, 'background');
@@ -198,7 +231,7 @@ export function chooseBackground(c, lib, name, increases = [], custom = null) {
   for (const x of increases) if (allowedAb.includes(x.ab) && +x.value) next.abilities.bonuses.push({ ab: x.ab, value: +x.value, source: e.name, origin: 'background' });
   const f = e.fields || {}, pending = [], base = { levelIndex: null, origin: 'background' };
   // Skills: the two listed; one the character already has is replaced by a choice.
-  const listed = Object.keys(SKILLS).filter((s) => new RegExp('\\b' + s + '\\b', 'i').test(f['Skill Proficiencies'] || ''));
+  const listed = listedSkills(e);
   next.proficiencies.skills = { ...(next.proficiencies.skills || {}) };
   const got = listed.filter((s) => !next.proficiencies.skills[s]);
   for (const s of got) next.proficiencies.skills[s] = 1;

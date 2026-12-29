@@ -9371,7 +9371,7 @@ async function chooseBackgroundDialog(p, about, later) {
     const sel = (id, def) => `<select id="${id}">${abs.map((ab) => `<option value="${ab}" ${ab === def ? 'selected' : ''}>${ABILITY_NAMES[ab]}</option>`).join('')}</select>`;
     const v = await ask(`${e.name}: ability scores`, `<p>Increase these: ${abs.map((a) => ABILITY_NAMES[a]).join(', ')}.</p>
       <label class="row"><input type="radio" name="bgm" value="21" checked> +2 to ${sel('bgA', abs[0])} and +1 to ${sel('bgB', abs[1])}</label>
-      <label class="row"><input type="radio" name="bgm" value="111"> +1 to all three</label><p class="small muted">No score can go above 20.</p>`,
+      <label class="row"><input type="radio" name="bgm" value="111"> +1 to all three</label><p class="small muted">No score can go above 20.</p>${B.scoresAreTotals(CL()) ? `<p class="banner small">Your scores came in as ${esc(CL().importedFrom || 'imported')} totals, which already include these increases. Pick the ones you chose there: they’re taken off the imported scores, not added again, so your scores stay as they are.</p>` : ''}`,
     [{ label: 'Cancel', value: null }, { label: 'Done', value: true, kind: 'primary' }]);
     if (!v) return 'later';
     if (document.querySelector('input[name="bgm"]:checked')?.value === '111') inc = abs.map((ab) => ({ ab, value: 1 }));

@@ -186,7 +186,7 @@ const isImported = (c) => !!(c.importedFrom || c.importedAs || /^(D&D Beyond|the
  * Its ability scores are still the totals the import brought: nothing yet records where any increase came from (no
  * Creation check, no increase on the sheet). Increases chosen now are already in those totals.
  */
-const scoresAreTotals = (c) => isImported(c) && !c.creationChecked && !(c.abilities?.bonuses || []).length;
+export const scoresAreTotals = (c) => isImported(c) && !c.creationChecked && !(c.abilities?.bonuses || []).length;
 /**
  * Mends an imported character that an earlier version got wrong, once:
  *  - the background's increases added on top of totals that already held them (scores 1 or 2 too high);

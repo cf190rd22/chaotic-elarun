@@ -354,6 +354,7 @@ details.opt:not([open]) > .opt-h { margin-bottom: 6px; }
 .tx-meta { margin-top: -2px; color: var(--muted); font-style: italic; font-size: 14px; }
 .tbl-cap { font: 700 14px var(--serif); margin: 14px 0 4px; }
 .tbl-cap + .tbl-wrap { margin-top: 0; }
+.d-body h5.tx-h5 { font: 700 15.5px var(--serif); color: var(--text); margin: 16px 0 3px; text-transform: none; letter-spacing: 0; }
 /* monster families and quotes */
 .mon-desc { font-style: italic; color: var(--muted); }
 .mon-desc p { margin: 0 0 8px; }
@@ -1991,6 +1992,33 @@ details > summary { cursor: pointer; font-weight: 600; margin: 10px 0 6px; }
 .pc-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .pc-btns button { font-size: 13px; padding: 3px 8px; }
 .pc-preview { border-top: 1px dashed var(--border); margin-top: 8px; padding-top: 8px; }
+/* Feature outline: tap-to-fix for classes and subclasses */
+.ol { border-top: 1px dashed var(--border); margin-top: 8px; padding-top: 8px; display: flex; flex-direction: column; gap: 10px; }
+.ol-help { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.45; }
+.ol-sec { display: flex; flex-direction: column; gap: 5px; }
+.ol-sh { font-weight: 700; font-size: 14px; border: 0; border-bottom: 1px solid var(--border); background: transparent; padding: 3px 0; border-radius: 0; color: var(--text); }
+.ol-it { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.ol-it.open { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-dim); }
+.ol-row { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto auto; gap: 6px; align-items: center; padding: 6px; }
+.ol-lv { width: 54px; text-align: center; font-weight: 700; color: var(--amber); padding: 4px 2px; }
+.ol-nm { min-width: 0; font-weight: 600; padding: 4px 7px; }
+.ol-row button, .ol-lines button, .ol-intro button { font-size: 12.5px; padding: 4px 9px; white-space: nowrap; }
+.ol-peek { grid-column: 2 / -1; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -2px; }
+.ol-lines { list-style: none; margin: 0; padding: 0 6px 6px; display: flex; flex-direction: column; gap: 2px; }
+.ol-lines li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: start; padding: 5px 6px; border-radius: 6px; font-size: 13px; }
+.ol-lines li:nth-child(odd) { background: var(--panel-2); }
+.ol-lines li span { overflow-wrap: anywhere; line-height: 1.45; }
+.ol-lines li.short span { font-weight: 650; }
+.ol-intro { border: 1px dashed var(--border); border-radius: 8px; }
+.ol-intro-h { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 6px 8px; font-weight: 600; }
+@media (max-width: 600px) {
+  .ol-row { grid-template-columns: 48px minmax(0, 1fr) auto; }
+  .ol-row [data-act="ol-up"] { grid-column: 2 / -1; justify-self: start; }
+  .ol-peek { grid-column: 1 / -1; }
+  .ol-lines li { grid-template-columns: minmax(0, 1fr) auto; }
+  .ol-lines li span { grid-column: 1 / -1; }
+  .ol-lines li [data-act="ol-split"] { justify-self: start; }
+}
 .conf { font-size: 12px; color: var(--muted); }
 .conf.low { color: var(--warn); }
 
@@ -2489,7 +2517,7 @@ function editDistance(a, b, max) {
 const LEAD_SMALL = new Set('a an and as at by for from in into of on or the to vs with between through against without within per over under upon via about after before across among than'.split(' '));
 function isTitleCaseName(name) {
   const words = name.replace(/\([^)]*\)/g, ' ').split(/\s+/).filter(Boolean);
-  return words.length > 0 && words.every((w, i) => /^[A-Z0-9'’"]/.test(w) || (i > 0 && LEAD_SMALL.has(w.toLowerCase())));
+  return words.length > 0 && words.every((w, i) => /^[A-Z0-9'’"]/.test(w) || (i > 0 && LEAD_SMALL.has(w.toLowerCase().replace(/\.$/, ''))));
 }
 
 /** UTF-8 safe base64 of a (possibly large) string, via FileReader to avoid call-stack limits. */
@@ -3703,7 +3731,11 @@ const Parsers = (() => {
       const f = {};
       const intro = [];
       let i = noName ? 0 : 1, m;
+      // "Barbarian: Path of the Muscle Wizard"
+      const cls0 = /^([A-Z][\w'’-]*(?: [A-Z][\w'’-]*)?)\s*:\s*(\S.*)$/.exec(lines[0] || '');
+      const isCls = (c) => [...CORE_CLASSES, ...hooks.knownClasses()].some((k) => fold(k) === fold(c));
       if (noName) { /* nothing to read before the features */ } else if ((m = reSubLine.exec(lines[0]))) { f.Class = m[1]; if (m[2]) name = m[2]; }
+      else if (cls0 && isCls(cls0[1])) { f.Class = cls0[1]; name = cls0[2].trim(); }
       else if (lines[1] && (m = reSubLine.exec(lines[1]))) { f.Class = m[1]; if (m[2]) f.Tagline = m[2]; i = 2; }
       // Source on line 2: a book-like title, or a title followed by a tagline line.
       if (!noName && i === 1 && !source && isSourceLine(lines[1])
@@ -3712,6 +3744,7 @@ const Parsers = (() => {
       }
       // Tagline: a short title line followed by the description or the first feature.
       if (!noName && !f.Tagline && isNameLine(lines[i]) && ((lines[i + 1] || '').length > 60 || reLevelHead.test(lines[i + 1] || ''))) { f.Tagline = lines[i]; i++; }
+      if (f.Tagline && fold(f.Tagline) === fold(name)) delete f.Tagline; // the name copied twice
 
       const has2024 = lines.some((l) => reLevelHead.test(l));
       const items = [];
@@ -3720,8 +3753,14 @@ const Parsers = (() => {
         const L = lines[i];
         if ((m = reLevelHead.exec(L))) { cur = { name: m[2].trim(), level: +m[1], text: '' }; items.push(cur); continue; }
         if (!has2024 && looksLikeHeading(lines, i)) { cur = { name: L, level: null, text: '' }; items.push(cur); continue; }
-        if (cur) cur.text += (cur.text ? '\n' : '') + L;
-        else intro.push(L);
+        // An artist's signature between paragraphs ("Lucas Ferreira CM")
+        if (/^[A-Z][a-z]+(?: [A-Z][a-z'’-]+){1,2} [A-Z]{2,3}$/.test(L) && (lines[i - 1] || '').length > 60 && (lines[i + 1] || '').length > 60) continue;
+        // "Precepts of Ruin", "Content Warning": in the introduction, a short title over a paragraph is a sub-heading.
+        // (Inside a feature, a title over a paragraph is usually an option, which is shown as a card.)
+        const nx = lines[i + 1] || '';
+        const H = !cur && isHeadLine(L) && !nx.includes('\t') && (nx.length >= 60 || /[.!?]$/.test(nx)) ? '### ' + L : L;
+        if (cur) cur.text += (cur.text ? '\n' : '') + H;
+        else intro.push(H);
       }
       for (const it of items) if (!it.level) it.level = levelFromText(it.text);
       // An options list (Misfortunes, Invocations…) glued to a feature becomes its own section,
@@ -4486,7 +4525,7 @@ const Parsers = (() => {
   /** Family / description / lore around a stat block (from mmSplit). */
   function applyExtra(r, x) {
     if (x && r.type !== 'monster') {
-      if (x.fields) r.fields = { ...x.fields, ...r.fields };
+      if (x.fields) r.fields = { ...x.fields, ...r.fields, ...(x.fields.Class && r.type === 'subclass' ? { Class: x.fields.Class } : {}) };
       if (x.intro && x.intro.length) r.text = [x.intro.join('\n'), r.text].filter(Boolean).join('\n');
       if (x.sections) r.sections = [...(r.sections || []), ...x.sections];
       if (r.fields && r.fields.Class && r.warnings) r.warnings = r.warnings.filter((w) => !/^Parent class/.test(w));
@@ -4654,7 +4693,31 @@ const Parsers = (() => {
     return d[a.length][b.length];
   }
   /** Spell list copied column by column ("Cantrips / 1st Level / ... " then every name): one line per level. */
+  const reSpellHead = /^(cantrips?(?: \(0 level\))?|\d(?:st|nd|rd|th)[- ]level(?: spells)?|level \d(?: spells)?)$/i;
+  const isListName = (l) => !!l && l.length <= 40 && !/[.:!?;,]$/.test(l) && !l.includes('\t') && !reLevelHead.test(l) && !reSpellHead.test(l) && l.split(/\s+/).length <= 6;
+  /** "chill touch" -> "Chill Touch": lower-case spell names, so they link to the spells. */
+  const titleName = (n) => n.replace(/(^|[\s/(-])([a-z][\w'’]*)/g, (all, pre, w, k) => (k && LINK_SMALL.has(w) ? all : pre + w[0].toUpperCase() + w.slice(1)));
+  /** Spell lists: each level's heading followed by its spells, one per line. Needs two levels or more. */
+  function spellRuns(L) {
+    const out = [];
+    for (let i = 0; i < L.length; i++) {
+      const groups = [];
+      let j = i;
+      while (j < L.length && reSpellHead.test(L[j])) {
+        let k = j + 1;
+        while (k < L.length && isListName(L[k])) k++;
+        if (k - j - 1 < 1) break;
+        groups.push([L[j], L.slice(j + 1, k)]);
+        j = k;
+      }
+      if (groups.length < 2 || groups.reduce((a, g) => a + g[1].length, 0) < 6) { out.push(L[i]); continue; }
+      for (const [h, names] of groups) out.push(`${h}. ${names.map((n) => bookTag(titleName(n))).join(', ')}`);
+      i = j - 1;
+    }
+    return out;
+  }
   function spellColumns(L) {
+    L = spellRuns(L);
     const out = [];
     for (let i = 0; i < L.length; i++) {
       const heads = [];
@@ -4675,7 +4738,25 @@ const Parsers = (() => {
     }
     return out;
   }
-  function classDocSplit(lines) {
+  /** "Interdict Boons" / intro / "2nd-Level Interdict Boons" / intro / "Abating Seal" / text ...
+      -> one section for the intro, then one per level group, each option an item at that level. */
+  function optionGroups(H, B) {
+    const out = [{ heading: H, intro: '', items: [] }];
+    let sec = out[0], cur = null, lvl = null;
+    const reGroup = /^(\d{1,2})(?:st|nd|rd|th)[- ]level\b/i;
+    for (let x = 0; x < B.length; x++) {
+      const l = B[x], nx = B[x + 1] || '';
+      let m;
+      if (isHeadLine(l) && (m = reGroup.exec(l))) { lvl = +m[1]; sec = { heading: l, intro: '', items: [] }; out.push(sec); cur = null; continue; }
+      const titled = l.length <= 50 && /^[A-Z]/.test(l) && !/[.:;,!?]$/.test(l) && !l.includes('\t') && nx && (nx.length >= 50 || /[.!?]$/.test(nx)) && !/^[^.]{1,30}\.\s/.test(l);
+      // Before the first option, a group's sentence ("You can choose from these boons when ...") is its intro.
+      if (titled && (sec.intro || cur || sec !== out[0])) { cur = { name: l, level: lvl, text: '' }; sec.items.push(cur); continue; }
+      if (cur) cur.text += (cur.text ? '\n' : '') + l;
+      else sec.intro += (sec.intro ? '\n' : '') + l;
+    }
+    return out;
+  }
+  function classDocSplit(lines, again) {
     const tIdx = findClassTable(lines);
     if (tIdx < 0) return null;
     const cname = lines[0].replace(/^the\s+/i, '').replace(/\s+class$/i, '').trim();
@@ -4683,6 +4764,30 @@ const Parsers = (() => {
     lines.forEach((l, i) => { const m = reFeatTag.exec(l); if (m && i > 0) tags.push({ i, level: parseInt(m[1], 10), owner: m[2].trim() }); });
     const own = tags.filter((t) => fold(t.owner) === fold(cname));
     if (own.length < 3) return null;
+    // Page furniture: web copies repeat subclass names on lines of their own (a sidebar or page header,
+    // "Painkiller" in the middle of a feature). Each subclass keeps its heading, the nearest one above its
+    // first feature; other lines that are only its name go, as does "The Illrigger" over the class table.
+    if (!again) {
+      const owners = new Map();
+      for (const t of tags) if (fold(t.owner) !== fold(cname) && !owners.has(fold(t.owner))) owners.set(fold(t.owner), t.i);
+      const keep = new Set();
+      for (const [o, ti] of owners) for (let x = ti - 2; x > 0; x--) if (fold(lines[x]) === o) { keep.add(x); break; }
+      const drop = new Set();
+      lines.forEach((l, i) => {
+        const f = fold(l);
+        if (i && owners.has(f) && !keep.has(i)) drop.add(i);
+        if (i && i + 1 === tIdx && (f === fold(cname) || f === 'the ' + fold(cname))) drop.add(i);
+      });
+      if (drop.size) {
+        const f = [], idx = new Map();
+        f.gap = []; f.wide = new Set();
+        lines.forEach((l, i) => {
+          if (drop.has(i)) { if (f.length && lines.gap && lines.gap[i]) f.gap[f.length - 1] = true; if (f.length && lines.wide && lines.wide.has(i)) f.wide.add(f.length - 1); return; }
+          idx.set(i, f.length); f.push(l); f.gap.push(!!(lines.gap || [])[i]); if (lines.wide && lines.wide.has(i)) f.wide.add(f.length - 1);
+        });
+        return classDocSplit(f, true);
+      }
+    }
     // "Name / 3rd-level X feature" -> "Level 3: Name"
     const L = [], gap = [], where = new Map(), wideL = new Set();
     const tagAt = new Map(tags.map((t) => [t.i, t]));
@@ -4717,6 +4822,18 @@ const Parsers = (() => {
     let g = firstSub;
     for (let x = firstSub - 1; x > lastOwn; x--) if (isHeadLine(L[x]) && !reLevelHead.test(L[x])) { g = x; break; }
     const sections = [];
+    let cEnd = g;
+    {
+      const all = L.join('\n');
+      for (let x = lastOwn + 2; x < g - 2; x++) {
+        const H = L[x];
+        if (!isHeadLine(H) || reLevelHead.test(H)) continue;
+        const re = new RegExp(`[“"‘']${reEsc(H)}[”"’']\\s+section|\\b${reEsc(H)} section\\b`, 'i');
+        if (!re.test(all)) continue;
+        sections.push(...optionGroups(H, L.slice(x + 1, g)));
+        cEnd = x; break;
+      }
+    }
     if (g < firstSub) sections.push({ heading: L[g], intro: L.slice(g + 1, firstSub).join('\n'), items: [] });
     // After the subclasses: class options, then the new spells.
     const T = L.slice(tail).map(fixSchool);
@@ -4744,10 +4861,10 @@ const Parsers = (() => {
       else sections.push({ heading: opt[0], intro: opt.slice(1).join('\n'), items: [] });
     }
     const chunk = (arr, hint, extra) => { const c = arr.slice(); c.gap = arr.map(() => false); c.hint = hint; c.keepHint = true; if (extra) c.extra = extra; return c; };
-    const out = [chunk(spellColumns(L.slice(0, g)), klass, { sections })];
+    const out = [chunk(spellColumns(L.slice(0, cEnd)), klass, { sections })];
     subs.forEach((sb, k) => {
       const end = k + 1 < subs.length ? subs[k + 1].st : tail;
-      out.push(chunk(L.slice(sb.st, end).filter((l) => l.trim()), subclass, { fields: { Class: cname } }));
+      out.push(chunk(spellColumns(L.slice(sb.st, end).filter((l) => l.trim())), subclass, { fields: { Class: cname } }));
     });
     const starts = [];
     for (let x = s0; x < T.length; x++) if (spell.startsAt(T, x)) starts.push(x);
@@ -5210,6 +5327,20 @@ function formatText(text, { plainFirst = false } = {}) {
       li = nx; first = false; listMode = false;
       continue;
     }
+    // A bare title over a table is its caption ("Spell Slots per Level"); over paragraphs, a sidebar or
+    // sub-heading ("A Versatile Spellcaster"). Not a run of titles (a list of names).
+    {
+      const next = (k) => { while (k < LS.length && !LS[k].trim()) k++; return k; };
+      let pv = li - 1; while (pv >= 0 && !LS[pv].trim()) pv--;
+      const j1 = next(li + 1), j2 = next(j1 + 1);
+      const n1 = (LS[j1] || '').trim(), n2 = (LS[j2] || '').trim();
+      if (isBareTitle(L) && !/^#/.test(n1)) {
+        if (n1.includes('\t') || (isBareTitle(n1) && n2.includes('\t'))) { out.push(`<div class="tbl-cap">${esc(L)}</div>`); first = false; continue; }
+        if (!isBareTitle(pv >= 0 ? LS[pv].trim() : '') && !n1.includes('\t') && (n1.length >= 60 || /[.!?]$/.test(n1)) && !isBareTitle(n1)) {
+          out.push(`<h5 class="tx-h5">${esc(L)}</h5>`); first = false; continue;
+        }
+      }
+    }
     listMode = /:$/.test(L);
     // Item bodies ("Melee Attack Roll: +4, reach 5 ft. Hit: ...") must not get a fake bold lead-in.
     out.push(`<p>${first ? rich(L) : inline(L)}</p>`);
@@ -5217,6 +5348,11 @@ function formatText(text, { plainFirst = false } = {}) {
   }
   flush();
   return out.join('');
+}
+/** A short title on its own line: Title Case, no closing punctuation, not a table row. */
+function isBareTitle(x) {
+  return !!x && x.length <= 60 && !/[.:;,!?*]$/.test(x) && !/[:;,]/.test(x) && !x.includes('\t') && /^[A-Z]/.test(x) && /[a-z]/.test(x)
+    && x.split(/\s+/).length <= 8 && isTitleCaseName(x);
 }
 function inline(L) {
   const m = /^([A-Z0-9][^.!?]{0,60}?(?:\([^)]{0,60}\))?)\.(?:\s+|(?=[A-Z]))(\S.*)$/.exec(L);
@@ -7727,6 +7863,91 @@ function textToSections(text) {
   return out;
 }
 
+/* ---------- Feature outline: tap-to-fix for a parsed class or subclass ----------
+   Each feature as a row (level, name, first words). Open a row to see its lines: any line can start a
+   new feature (a heading the parser missed) or be removed (page furniture, a credit), and a feature
+   that isn't one joins the one above. Joining loses nothing: its name becomes a line of text. */
+const Outline = {
+  html(c) {
+    const e = c.entry;
+    const lines = (t) => String(t || '').split('\n');
+    const lineList = (ls, si, ii) => `<ol class="ol-lines">${ls.map((l, li) => !l.trim() ? '' : `<li class="${l.length <= 50 && !/[.!?:]$/.test(l) ? 'short' : ''}"><span>${esc(l.replace(/^#+\s*/, ''))}</span>`
+      + `<button data-act="ol-split" data-si="${si}" data-ii="${ii}" data-li="${li}" title="This line is a feature's name: start a new feature here">New feature</button>`
+      + `<button data-act="ol-del" data-si="${si}" data-ii="${ii}" data-li="${li}" title="Remove this line (page furniture, an artist credit)" aria-label="Remove line">✕</button></li>`).join('')}</ol>`;
+    const intro = lines(e.text).filter((l) => l.trim());
+    const introOpen = c.olOpen === 'intro';
+    let h = `<div class="ol"><p class="ol-help">Tap a feature's line count to see its text. A heading the import missed: <b>New feature</b> on that line. Not really a feature: <b>Join above</b>. Change a level by typing it.</p>`;
+    if (intro.length) {
+      h += `<div class="ol-intro"><div class="ol-intro-h">Introduction · ${intro.length} lines <button data-act="ol-open" data-key="intro" aria-expanded="${introOpen}">${introOpen ? 'Done' : 'Show'}</button></div>${introOpen ? lineList(lines(e.text), -1, -1) : ''}</div>`;
+    }
+    e.sections.forEach((s, si) => {
+      h += `<div class="ol-sec"><input class="ol-sh" data-act="ol-sh" data-si="${si}" value="${esc(s.heading)}" aria-label="Section heading">`;
+      s.items.forEach((it, ii) => {
+        const key = si + ':' + ii, open = c.olOpen === key, ls = lines(it.text);
+        const peek = ls.find((l) => l.trim()) || '';
+        h += `<div class="ol-it${open ? ' open' : ''}"><div class="ol-row">
+          <input class="ol-lv" data-act="ol-lv" data-si="${si}" data-ii="${ii}" type="number" inputmode="numeric" min="1" max="20" value="${it.level || ''}" placeholder="Lvl" aria-label="Level" title="The level this feature is gained at">
+          <input class="ol-nm" data-act="ol-nm" data-si="${si}" data-ii="${ii}" value="${esc(it.name)}" aria-label="Feature name">
+          <button data-act="ol-open" data-key="${key}" aria-expanded="${open}">${open ? 'Done' : `${ls.filter((l) => l.trim()).length} lines`}</button>
+          <button data-act="ol-up" data-si="${si}" data-ii="${ii}" title="Not a feature: put it back into the text above it">Join above</button>
+          ${open ? '' : `<div class="ol-peek">${esc(peek.replace(/^#+\s*/, ''))}</div>`}
+        </div>${open ? lineList(ls, si, ii) : ''}</div>`;
+      });
+      h += '</div>';
+    });
+    return h + '</div>';
+  },
+  /** Typing a name, level or section heading: no re-render while typing (keeps focus). True to re-render. */
+  edit(c, el, type) {
+    const e = c.entry, si = +el.dataset.si, ii = +el.dataset.ii, a = el.dataset.act;
+    if (a === 'ol-sh') e.sections[si].heading = el.value;
+    else if (a === 'ol-nm') e.sections[si].items[ii].name = el.value;
+    else if (a === 'ol-lv') e.sections[si].items[ii].level = Math.min(20, Math.max(0, parseInt(el.value, 10) || 0)) || null;
+    return type === 'change' && c.showPreview;
+  },
+  act(c, el) {
+    if (!el) return false;
+    const e = c.entry, a = el.dataset.act;
+    if (a === 'ol-open') { c.olOpen = c.olOpen === el.dataset.key ? null : el.dataset.key; return true; }
+    const si = +el.dataset.si, ii = +el.dataset.ii, li = +el.dataset.li;
+    const isIntro = si < 0;
+    const it = isIntro ? null : e.sections[si].items[ii];
+    const ls = String((isIntro ? e.text : it.text) || '').split('\n');
+    const put = (t) => { if (isIntro) e.text = t; else it.text = t; };
+    if (a === 'ol-del') { ls.splice(li, 1); put(ls.join('\n')); return true; }
+    if (a === 'ol-split') {
+      // "Mage Hand. You can push…": the lead-in is the name, the rest of the line stays as its text.
+      const L0 = ls[li].replace(/^#+\s*/, '').trim(), lead = /^([^.!?]{1,60}?)\.\s+(\S.*)$/.exec(L0);
+      const name = (lead ? lead[1] : L0).replace(/[.:]\s*$/, '').trim();
+      const rest = [lead ? lead[2] : '', ...ls.slice(li + 1)].join('\n').trim();
+      put(ls.slice(0, li).join('\n').trim());
+      const lv = /^level\s+(\d{1,2})\s*:\s*(.+)$/i.exec(name);
+      const neu = { name: lv ? lv[2] : name, level: lv ? +lv[1] : (it ? it.level : null), text: rest };
+      if (isIntro) {
+        if (!e.sections.length) e.sections.push({ heading: e.type === 'class' ? 'Class Features' : 'Subclass Features', intro: '', items: [] });
+        e.sections[0].items.unshift(neu);
+        c.olOpen = '0:0';
+      } else {
+        e.sections[si].items.splice(ii + 1, 0, neu);
+        c.olOpen = si + ':' + (ii + 1);
+      }
+      return true;
+    }
+    if (a === 'ol-up') {
+      const sec = e.sections[si];
+      const moved = [it.name, it.text].filter(Boolean).join('\n');
+      if (ii > 0) { const pv = sec.items[ii - 1]; pv.text = [pv.text, moved].filter(Boolean).join('\n'); }
+      else if (si > 0 && e.sections[si - 1].items.length) { const ps = e.sections[si - 1].items, pv = ps[ps.length - 1]; pv.text = [pv.text, moved].filter(Boolean).join('\n'); }
+      else sec.intro = [sec.intro, moved].filter(Boolean).join('\n');
+      sec.items.splice(ii, 1);
+      if (!sec.items.length && !sec.intro && e.sections.length > 1) e.sections.splice(si, 1);
+      c.olOpen = null;
+      return true;
+    }
+    return false;
+  },
+};
+
 /* ---------- Import (paste-and-parse) controller ---------- */
 const Importer = {
   candidates: [], // [{ entry, parser, confidence, warnings, rawLines, include, dup, dupId, showPreview }]
@@ -7797,7 +8018,7 @@ const Importer = {
       if (src && es && src !== es) continue; // same name from another book is a different entry
       dupId = e.id; break;
     }
-    return { include: true, dup: 'replace', showPreview: false, ...prev, ...c, dupId };
+    return { include: true, dup: 'replace', showPreview: false, showOutline: false, ...prev, ...c, dupId };
   },
 
   /** Bulk-apply the parent class to every subclass in the preview. */
@@ -7870,9 +8091,11 @@ const Importer = {
             <select data-act="dup"><option value="replace" ${c.dup === 'replace' ? 'selected' : ''}>Replace it</option><option value="new" ${c.dup === 'new' ? 'selected' : ''}>Keep both</option><option value="skip" ${c.dup === 'skip' ? 'selected' : ''}>Skip</option></select></div>` : ''}
         <div class="pc-btns">
           <button data-act="preview">${c.showPreview ? 'Hide preview' : 'Preview'}</button>
+          ${['class', 'subclass'].includes(e.type) || e.sections.length ? `<button data-act="outline" title="Check each feature's name and level, and fix the split in a tap">${c.showOutline ? 'Hide features' : 'Fix features'}</button>` : ''}
           <button data-act="edit">Edit fields…</button>
           <button data-act="raw" title="Discard structure, keep the text">Save as raw text</button>
         </div>
+        ${c.showOutline ? Outline.html(c) : ''}
         ${c.showPreview ? `<div class="pc-preview d-body"><div class="d-sub">${esc(subtitleOf(e))}</div>${(Linker.begin(null), renderEntryBody(e))}</div>` : ''}
       </div>`;
     }).join('');
@@ -7891,6 +8114,7 @@ const Importer = {
       else if (act === 'cls') { c.entry.fields.Class = ev.target.value.trim(); if (ev.type === 'change') { this.recheck(c); this.render(); } }
       else if (act === 'src') { c.entry.source = ev.target.value.trim(); c.manualSource = true; if (ev.type === 'change') { this.recheck(c); this.candidates[i] = this.decorate(c, c); this.render(); } }
       else if (act === 'dup') c.dup = ev.target.value;
+      else if (act.startsWith('ol-')) { if (Outline.edit(c, ev.target, ev.type)) this.render(); }
       else if (act === 'type') {
         // Re-run the matching layout parser on the original lines (or keep text under the new category).
         const name = c.entry.name;
@@ -7902,6 +8126,8 @@ const Importer = {
     }
     if (ev.type !== 'click') return;
     if (act === 'preview') { c.showPreview = !c.showPreview; this.render(); }
+    else if (act === 'outline') { c.showOutline = !c.showOutline; this.render(); }
+    else if (act.startsWith('ol-')) { const keep = $('#previewList').scrollTop; if (Outline.act(c, ev.target.closest('[data-act]'))) { this.render(); $('#previewList').scrollTop = keep; } }
     else if (act === 'raw') {
       this.candidates[i] = this.decorate(Parsers.asRaw(c.rawLines, c.entry.type === 'other' ? 'other' : c.entry.type), { include: c.include, showPreview: c.showPreview });
       this.candidates[i].warnings = ['Saved as raw text: structure discarded'];
@@ -8187,7 +8413,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.8'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.9'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13857,7 +14083,7 @@ function wireEvents() {
   $('#forceSingle').addEventListener('change', () => Importer.parse());
   $('#previewList').addEventListener('click', (e) => Importer.onAction(e));
   $('#previewList').addEventListener('change', (e) => Importer.onAction(e));
-  $('#previewList').addEventListener('input', (e) => { if (['name', 'cls', 'src'].includes(e.target.dataset.act)) Importer.onAction(e); });
+  $('#previewList').addEventListener('input', (e) => { if (['name', 'cls', 'src', 'ol-nm', 'ol-sh', 'ol-lv'].includes(e.target.dataset.act)) Importer.onAction(e); });
   $('#bulkApply').addEventListener('click', () => Importer.applyBulk());
   $('#pasteSource').addEventListener('change', (e) => { e.target.value = Importer.canonicalSource(e.target.value); Importer.applyPasteSource(); });
   $('#pasteSource').addEventListener('input', () => { clearTimeout(Importer.srcTimer); Importer.srcTimer = setTimeout(() => Importer.applyPasteSource(), 250); });

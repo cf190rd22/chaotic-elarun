@@ -1556,6 +1556,78 @@ body.asg-on #detail { padding-top: 0 !important; }
 @media (max-width: 700px) { .asg-row summary { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; } .asg-rt { max-width: none; } .asg-rf { grid-column: 1 / -1; grid-row: 2; } }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
 @media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
+/* DM screen */
+body.screen-on:not(.tool-open) .layout { grid-template-columns: minmax(0, 1fr); }
+body.screen-on:not(.tool-open) #listPane { display: none; }
+body.screen-on #detail { padding-top: 0 !important; }
+.tab-screen { font-weight: 600; }
+.sc-page { max-width: 1500px; margin: 0 auto; }
+.sc-jump { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 6px; padding: 10px 0; margin-bottom: 10px; background: var(--bg); border-bottom: 1px solid var(--border); }
+body.screen-on #detail { background: var(--bg); }
+.sc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sc-chips button { border: 1px solid var(--border); background: var(--panel); border-radius: 999px; padding: 4px 12px; font-size: 13.5px; min-height: 34px; }
+.sc-chips button.on { border-color: var(--accent-border); background: var(--accent-dim); color: var(--accent); font-weight: 600; }
+.sc-cur { display: none; font-weight: 650; }
+.sc-jbtn { margin-left: auto; border: 1px solid var(--accent-border); background: var(--panel); color: var(--accent); border-radius: 8px; padding: 4px 12px; font-weight: 600; min-height: 34px; flex: none; }
+.sc-menu { position: absolute; right: 0; top: calc(100% + 4px); width: min(560px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 8px 14px 12px; columns: 2; column-gap: 18px; }
+.sc-mg { break-inside: avoid; } .sc-mg h5 { margin: 8px 0 2px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.sc-mg button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 6px; border-radius: 6px; font-size: 14px; }
+.sc-mg button:hover { background: var(--hover); color: var(--accent); }
+.sc-gen { background: var(--panel); border: 1px solid var(--accent-border); border-radius: 14px; padding: 12px 16px 14px; margin-bottom: 18px; scroll-margin-top: 70px; }
+.sc-gh { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.sc-gh h2 { margin: 0; font-size: 18px; } .sc-gh .rr-seg button { min-height: 34px; padding: 4px 12px; }
+.sc-roll { min-height: 36px; padding: 4px 18px; font-weight: 650; } .sc-f { color: var(--muted); font-size: 13px; }
+.sc-out { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 18px; margin-top: 10px; }
+.sc-out.item { grid-template-columns: minmax(0, 1fr); }
+.sc-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) 38px; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); align-items: start; }
+.sc-row:first-child { border-top: 1px solid var(--border); }
+.sc-lab { font-weight: 650; font-size: 14px; } .sc-lab small { display: block; font-weight: 500; color: var(--muted); font-size: 12px; }
+.sc-val { font-size: 15.5px; line-height: 1.45; } .sc-val b { font-weight: 650; }
+.sc-hint { display: block; color: var(--muted); font-size: 13.5px; margin-top: 1px; }
+.sc-soft { color: var(--muted); }
+.sc-die { display: inline-block; font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; font-variant-numeric: tabular-nums; }
+.sc-rr { width: 36px; height: 34px; border: 1px solid var(--border); background: var(--panel-2); border-radius: 8px; padding: 0; }
+.sc-rr:hover { border-color: var(--accent-border); }
+.sc-side { display: flex; flex-direction: column; gap: 10px; }
+.sc-name { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 10px 12px; border-radius: 12px; background: var(--accent-dim); border: 1px solid var(--accent-border); }
+.sc-name b { font-size: 20px; line-height: 1.2; }
+.sc-voice { padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
+.sc-vh { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
+.sc-eff { font-size: 17px; } .sc-vi { margin: 2px 0 6px; }
+.sc-vdl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; font-size: 13.5px; } .sc-vdl dt { color: var(--muted); } .sc-vdl dd { margin: 0; }
+.sc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .sc-acts button { min-height: 36px; }
+.sc-grp { margin-bottom: 10px; scroll-margin-top: 70px; }
+.sc-gt { font-size: 15px; color: var(--muted); font-weight: 650; margin: 14px 0 10px; display: flex; align-items: center; gap: 10px; } .sc-gt::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.sc-cols { columns: 3 340px; column-gap: 16px; }
+.sc-card { break-inside: avoid; display: inline-block; width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px 12px; margin: 0 0 16px; scroll-margin-top: 70px; transition: box-shadow .3s; }
+.sc-card.wide { column-span: all; display: block; }
+.sc-card.sc-flash, .sc-gen.sc-flash { box-shadow: 0 0 0 3px var(--accent-border); }
+.sc-card h3 { margin: 0 0 6px; font-size: 16.5px; display: flex; align-items: center; gap: 8px; }
+.sc-card p { margin: 6px 0; font-size: 14.5px; line-height: 1.5; }
+.sc-rollhere { margin-left: auto; border: 1px solid var(--accent-border); color: var(--accent); background: var(--panel); border-radius: 7px; font-size: 13px; padding: 2px 12px; font-weight: 600; min-height: 30px; flex: none; }
+.sc-t { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sc-t th { text-align: left; font-weight: 650; background: var(--panel-2); font-size: 13px; }
+.sc-t th, .sc-t td { padding: 5px 7px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.sc-dice { border: 1px solid var(--accent-border); background: var(--accent-dim); color: var(--accent); border-radius: 6px; padding: 0 6px; font-size: 13.5px; font-weight: 600; min-height: 26px; }
+.sc-note { font-size: 13px !important; color: var(--muted); }
+.sc-list { font-size: 13.5px !important; line-height: 1.6 !important; }
+@media (max-width: 720px) {
+  body.screen-on .tabs { display: flex !important; }
+  body.screen-on #detail { padding: 0 12px 60px; }
+  .sc-chips { display: none; } .sc-cur { display: inline; }
+  .sc-menu { columns: 1; }
+  .sc-out { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .sc-side { display: contents; } .sc-name { order: -1; } .sc-voice { order: 1; }
+  .sc-row { grid-template-columns: 70px minmax(0, 1fr) 38px; gap: 8px; }
+  .sc-lab small { display: none; }
+  .sc-gen { padding: 10px 12px 12px; }
+  .sc-cols { columns: 1; }
+  .sc-t.sc-wide thead { display: none; }
+  .sc-t.sc-wide tr { display: block; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .sc-t.sc-wide td { display: grid; grid-template-columns: 96px 1fr; gap: 8px; border: 0; padding: 2px 4px; }
+  .sc-t.sc-wide td::before { content: attr(data-l); color: var(--muted); font-size: 12.5px; }
+  .sc-t.sc-wide td[data-l=""]::before { content: '#'; }
+}
 /* Quick add in Combat */
 .qa { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); min-width: 0; }
 .qa-row { display: flex; gap: 10px; align-items: center; min-width: 0; }
@@ -6540,6 +6612,7 @@ const App = {
   activeQuery() { return this.tab === '' ? this.query : (this.viewState().q || ''); },
 
   setTab(tab, { carryQuery = false } = {}) {
+    if (this.screenOn) Screen.close(true);
     if (tab && tab !== 'fav') tab = tabFor(tab);
     this.tab = tab;
     if (tab !== '' && carryQuery && this.query.trim()) this.viewState().q = this.query;
@@ -6557,6 +6630,7 @@ const App = {
 
   /** Top-left logo: back to the main search page from anywhere. */
   goHome() {
+    if (this.screenOn) Screen.close(true);
     this.query = '';
     $('#q').value = '';
     for (const v of Object.values(this.view)) v.q = '';
@@ -6828,8 +6902,10 @@ const App = {
   /* ---------- tabs and home page ---------- */
   renderTabs() {
     const counts = this.counts();
-    const tab = (key, label, n) => `<button class="tab ${this.tab === key ? 'on' : ''} ${n === 0 ? 'zero' : ''}" role="tab" aria-selected="${this.tab === key}" data-tab="${esc(key)}">${label}${n !== null ? `<span class="count">${n}</span>` : ''}</button>`;
-    let html = tab('', 'Search', null) + tab('fav', '★\uFE0E Favourites', counts.fav);
+    const on = (key) => this.tab === key && !this.screenOn;
+    const tab = (key, label, n) => `<button class="tab ${on(key) ? 'on' : ''} ${n === 0 ? 'zero' : ''}" role="tab" aria-selected="${on(key)}" data-tab="${esc(key)}">${label}${n !== null ? `<span class="count">${n}</span>` : ''}</button>`;
+    let html = tab('', 'Search', null) + tab('fav', '★\uFE0E Favourites', counts.fav)
+      + `<button class="tab tab-screen ${this.screenOn ? 'on' : ''}" role="tab" aria-selected="${!!this.screenOn}" data-screen-tab title="Your DM screen: rules, tables and the NPC roller">Screen</button>`;
     for (const k of categoryTabs()) {
       const g = TAB_GROUPS[k];
       html += tab(k, esc(tabLabel(k)), g ? g.types.reduce((n, t) => n + (counts.get(t) || 0), 0) : counts.get(k) || 0);
@@ -7012,8 +7088,9 @@ const App = {
     const el = $('#detail');
     if (!e && Forge.on) { Forge.render(); return; }
     if (!e && AsGuide.on) { AsGuide.render(); return; }
+    if (!e && this.screenOn) { Screen.render(); return; }
     if (!e && Bulk.panel) { Bulk.render(); return; }
-    if (e) { Forge.on = false; AsGuide.on = false; Bulk.panel = false; document.body.classList.remove('forge-on', 'asg-on', 'bulk-on'); }
+    if (e) { Forge.on = false; AsGuide.on = false; Bulk.panel = false; document.body.classList.remove('forge-on', 'asg-on', 'bulk-on'); if (this.screenOn) { this.screenOn = false; document.body.classList.remove('screen-on'); this.renderTabs(); } }
     if (!e) { el.innerHTML = (Cols.active ? `<div class="fip-bar tray-only">${Cols.trayHtml(null)}</div>` : '') + '<div class="empty">Select an entry, or press <span class="kbd">/</span> to search.</div>'; return; }
     const keepY = this.currentId === id ? el.scrollTop : null; // redrawing the same page: don't jump to the top
     this.currentId = id;
@@ -7965,7 +8042,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-28.6'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -9719,6 +9796,255 @@ const Uses = {
 
 /* The stat block page during a fight: pick which individual, add abilities for it or for all of its kind,
    tap action names to roll, tick off limited uses. */
+/* =====================================================================
+   DM SCREEN: a page of the DM's own quick references, with an NPC / item describer.
+   Opened from the "Screen" tab; rendered into #detail like the guide.
+   ===================================================================== */
+const SC_NAMES = 'Sakib Jestan Natalie Lasus Teng Judithe Haina Rauffe Hassan Valentin Wulfhilda Pholos Gerbold Emeline Bidar Hamon Pan Caplan Pippa Elizabeta Reona Thoas Lauda Abel Kapys Hadgu Beneger Roysia Demidra Eleazar Dorothe Rickeman Emerick Eldred Celeste Leone Sophia Amelia Resul Myles Abigail Ismenia Jediah Latona Simond Elliot Lettice Velic Powle Syndony Navarre Kadelon Khellus Zhen Reothine Gryffen Echo Wauter Mydrede Cornell Teukros Wyatt Keira Enis Henrietta Metope Richarde Gavin Liao Elonwey Tanah Hippote Alora Levi Aedith Halla Elsebee Redmond Guthrie Archedios Linoa Kynos Logan Esperaunce Littlejohn Karic Jonath Cunovin Yun Fulke Braya Holadamos Ophellia Cybele Cecily Athilla Sydney Kaitlyn Timothy Ogden Musa Admiranda Hepaklos Pullo Lysa Ophis Alkeme Anselem Ezib Wystan Symon Gared Bernaith Felice Bakis Kampe Jordyn Kalan Fauna Esmond Alyne Eschiva Ethelred Stella Joyse Katrine Zephyrus Hafiza Edgar Sinope Nicholina Sabra Soloce Callie Fahira Hildegard Bellamy Jordan Jolice Eugenia Phanes Mathys Paz Hylas Olyffe Hart Aelina Naida Somerchild Scarlett Galain Calloway Margeria Erebos Nora Orson Thearden Ierick Lorcan Tamsin Ivan Stewart Florens Aegipan Habiba Bukolos Freya Cashel Seada Muriel Clarimond Alexis Martine Arianna Bahta Lap Rhadine Cadya Galatia Minos Sydnee Landon Goddard Lambert Laurence Raoul Helvina Judye Adrian Pedias Galeos Norman Olivia Leukon Almir Carmen Halgan Randwulf Janbert Primeus Lily Brunhilde Merza Zacheus Morgan Avelyn Mestor Jeger Zineta Rebeccah Liliana Tarvorwen Cosmo Hemithea Thrax Symond Kurtz Pelias Lowell Persa Kaylee Iamos Madison Fridgia Ahmet Xamso Cain Myrkenai Peny Clive Josia Brice Swift Adonis Daimbert Mathild Rose Denston Jaane Ingham Griffith Kenrick Kamran Theda Grayson Jillian Isylde Neria Emery Germainne Helenor Bran Breccan Melusine Kain Linyeve Poter Katherine Dominic Atropos Kaivan Oghrym Lanos Drake Micah Molos Banderon Havynn Hudson Lake Sigmund Bertram Abraham Wilfrid Morgayne Anaexia Maronne Mordrid Ambrosia Edelinne Eugene Shui Hilda Dodonna Agando Piter Folke Daanesh Orthia Jenyfer Dagim Boyle Maddeline Eliana Oswyn Dekelos Blake Ischys Khesrow Gregory Epione Thrydwulf Minerva Kathe May Shizuko Karyl Elenor Arnette Cathie Tammera Margrett Josue Berihu Melesse'.split(' ');
+const SC_SURNAMES = 'Beastglove Glorystar Duskheart Goblincrippler Anvilhunter Mooncaster Hillmaster Jewelcaster Songchuckle Gravelchest Forgegiver Needlespur Ghostcloud Graysoother Ebonrazor Thornheart Duskdancer Broadhowler Spidertoes Felbelly Kingson Scalehair Starhowler Giantfang Bearsmile Bronzeknee Greenknocker Longhair Firespear Willowchewer Wyrmclaw Copperwind Gloomtoes Ebonhood Millblood Swordbane Gooseflinger Moonstar Gloomhammer Wisefang Spidersmasher Foebeard Bronzecloud Drumwillow Riddlemaker Halfspear Iceknee Brightwhisper Northbound Foerazor Icebright Wormknocker Swordstorm Foeborn Gloryblade Gentleblood Dustchaser Crowsoother Darktraveler Whitehood Eagleson Halfrazor Goldrain Frostgaze Nightrend Harpkiss Giantsoother Ebonforger Traildancer Hillfang Dawntraveler Gloomtrail Catstinger Wolfhouse Spirithand Mountaincleaver Coppersmasher Greenclaw Foxstorm Nightstinger Gemwing Glassforger Tallteeth Spelltouched Swordwing Darkgaze Wyrmglacier Tigerbeard Nightborn Gloryson Oxcutter Hawkborn Siegewalker Oakstalker Northrain Drakehunter Beastcaller Icecaller Willowsteel Tigersmasher Bluebeard Anvildancer Doommaker Gemblood Felheart Graytongue Shadowstorm Greenbottom Rainbrow Oakharp Flowerheart Emeraldforger Drakecloud Goosekick Songdancer Felhoof Moonsong Gentlebelly Earthglove Broadtooth Springwalker Needlebelly Ratchewer Strifetooth Dragonstinger Foxhowl Forgebane Halfheart Longwhisper Willowboot Doghunter Titanteeth Wolfsoul Shieldheart Greendazer Needletoes Hillbrow Whitefinger Iceglove Dawnwillow Redsong Lightwhisker Graverock Macefinger Drumsmasher Halfkin Gemviper Faeriewhisper Millstone Ghoultalker Spiritstar Wyrmflinger Graysong Leafhouse Shieldstorm Firewind Goldseeker Titanchewer Northtongue Spinevalley Wyrmgazer Goosehood Thornstar Leafcaster Silvergust Forgehammer Sharpboot Shadowsoul Rainblade Tallheart Ironcrippler Frostslicer Kingstone Silvercutter Spellstinger Smilesteel Wolfwatcher Freechaser Ratbeard Foxsmile Trailwhisker Hillchaser Knifebright Leafhound Wormbeard Angelheart Lawknocker Lionhunter Dusthide Stormsong Gloomsinger Darkcry Eaglecry Lightboot Wormblade Mountainbrow Wormtoes Hawkrunner Brightharp Crowheart Whitewalker Bluesoul Frostcleaver Spinetalker Flamehelm Crowlover Millsong Dirtbound Emeraldwind Quickwhisker Hollyflinger Doomglacier Wormstalker Ironbelly Moonteeth Oakstar Ghosttalker Goblincloak Spiderslicer Graymaker Goldthumb Wisehound Ironstalker Forgecloak Firewhisper Glassbuckle Starboard Stoneknee Moonspur Gravebright Spiritcowl Stonesoul'.split(' ');
+/* Micro details, d10 as on the screen: [type, Low (green) version, Medium (yellow) version]; each version is [guidance, example] */
+const SC_MICRO = [
+  ['Wound / scar', null, ['old, healed, unremarkable', 'A pale scar along the jaw.']],
+  ['Clothes', ['everyday; armour, uniform or rags draw more attention', 'Dust-speckled waistcoat.'], null],
+  ['Smell', ['faint, ambient', 'Faint whiff of hay.'], ['strong enough to hint at their work', 'Sharp scent of rosemary.']],
+  ['Habit', null, ['a background quirk', 'Taps the table twice before speaking.']],
+  ['Face / features', ['neutral, not extreme or disfigured', 'Thin moustache, neatly trimmed.'], null],
+  ['Hands / holding', null, ['linked to what they are doing', 'Fingers stained with ink.']],
+  ['Expression', null, ['shapes how they read, understated', 'A tired half-smile.']],
+  ['Voice / sound', null, ['tone, not stakes', 'Words clipped and brisk.']],
+  ['Jewellery / trinkets', ['plain, common', 'A copper band on one finger.'], ['distinctive, hints at a story', 'A locket worn smooth by a thumb.']],
+  ['Environ markers', ['ties them to the setting, not a story', 'Boots flecked with rainwater.'], null],
+];
+const SC_PD = [['Posture', 'shows history, stakes or threat', 'Stands with weight on the back foot, ready to bolt.'], ['Mood shift', 'weight, mystery or a hook', 'Cheer fades every time your name comes up.'], ['Personal quirk / wear', 'a pattern only they would have', 'Left boot heel worn down unevenly.'], ['Wound / scar, fresh', 'recent, unusual or dangerous-looking', 'A fresh cut still beading blood along the forearm.']];
+/* Items: the people-only types (habit, hands, expression…) don't fit, so items get their own d10 */
+const SC_MICRO_ITEM = [
+  ['Colour / material', ['plain', 'Blue spine.'], null], ['Shape / size', ['ordinary', 'Squat and square.'], null], ['Condition', ['everyday wear', 'Corners softened with use.'], ['worn in a telling way', 'Spine cracked at one page only.']],
+  ['Where it sits', ['in its place', 'Shut tight on the shelf.'], null], ['Dust / environ marker', ['setting, not story', 'A film of dust.'], null], ['Smell', ['faint', 'Faintly of old paper.'], ['strong, hints at use', 'Faint smell of mildew.']],
+  ['Sound / feel', null, ['when touched or moved', 'The clasp clicks too loudly.']], ['Decoration / mark', ['plain', 'A simple brass clasp.'], ['distinctive', 'A maker\u2019s mark scratched out.']], ['Old damage', null, ['repaired or faded', 'A water stain along the edge.']], ['Contents / weight', null, ['heavier or lighter than it looks', 'Heavier than it should be.']],
+];
+const SC_PD_ITEM = [['Wear pattern', 'how it has been used', 'Bottom corner of each page torn away.'], ['Implied history', 'a past it hints at', 'Leather cracked in concentric circles, as if burnt.'], ['Mark or inscription', 'a message or owner', 'A name inside the cover, crossed out twice.'], ['Fresh damage', 'something happened recently', 'Spine strained flat as though forced open.']];
+const SC_MOODS = [['Friendly', 'Warm, approachable', 'Happy, cheerful, sociable', 'Joyful, elated, radiant'], ['Excited / energetic', 'Busy, upbeat', 'Optimistic, driven, curious', 'Hyperactive, frenzied'], ['Confident / proud', 'Self-assured, poised', 'Proud, assertive', 'Dominant, overconfident'], ['Calm / neutral', 'Unconcerned, relaxed', 'Detached, content', 'Purposeful, steady-determined'], ['Bored / dazed', 'Lazy, apathetic', 'Listless, unmotivated', 'Checked-out, vacant'], ['Confused / uncertain', 'Puzzled, distracted', 'Dazed, hesitant', 'Disoriented, overwhelmed'], ['Guarded / secretive', 'Reserved, private', 'Wary, suspicious', 'Paranoid, closemouthed'], ['Fear / unease', 'Uneasy, concerned', 'Humourless, anxious', 'Scared, frightened, horrified'], ['Grumpy / annoyed', 'Irritable, testy', 'Snappy, harried', 'Angry, seething'], ['Sad / weary', 'Melancholy, blue', 'Pessimistic, resigned', 'Downtrodden, hopeless']];
+const SC_VOICE = [
+  ['Floating', 'Li · Ind · Sus', 'Curious, airy, whimsical, linger', 'Snowflakes swirling in a breeze', 'Pure Imagination', 'Airy, dreamy; wandering', 'Upright, sway, drift', 'Top chest; long exhale; stretch the last syllable'],
+  ['Wringing', 'St · Ind · Sus', 'Desperate, strained, linger', 'Opening a hard jar lid', 'Angel', 'Trembly, strained; breaking rhythm', 'Hunched, twist, clutch', 'Mid-chest tight; shallow; breath catches'],
+  ['Gliding', 'Li · Dir · Sus', 'Calm, graceful, smooth, direct', 'Ship through calm water', 'Pie Jesu', 'Smooth, warm, melodic; flow', 'Tall, glide, steady', 'Mid-chest; even; smooth legato'],
+  ['Pressing', 'St · Dir · Sus', 'Serious, grounded, direct', 'Closing a heavy wooden door', 'O Fortuna', 'Heavy, slow; pressurised vowels', 'Forward, press, root', 'Lower chest; slow push; heavy vowels'],
+  ['Flicking', 'Li · Ind · Sud', 'Mischief, playful, spontaneous', 'Swatting a fly from your face', 'In the Mood', 'Fast, jumpy, erratic breath', 'Light, snap, dart', 'Upper chest; shallow rapid bursts; spikes'],
+  ['Slashing', 'St · Ind · Sud', 'Angry, wild, linger', 'Pirates theme tune', 'He\u2019s a Pirate', 'Explosive, theatrical; in slices', 'Wide, sweep, flow', 'Deep diaphragm; sharp emphasis on power words'],
+  ['Dabbing', 'Li · Dir · Sud', 'Perky, crisp, neat, snappy, direct', 'Tapping a typewriter key', 'Walking on Sunshine', 'Intentional, controlled; upbeat; staccato bursts', 'Poised, tap, nod', 'Forward nasal / chest; short puffs; crisp consonants'],
+  ['Thrusting', 'St · Dir · Sud', 'Assertive, dominant, direct', 'A hammer hitting a nail', 'Imperial March', 'Clipped, punchy; march-like', 'Square, jab, drive', 'Deep diaphragm; strong punch on short words'],
+];
+const SC_IMP = [
+  { n: 'Low', d: 'background flavour', f: 'V', a: ['Fleeting blink', '1 phrase: a simple action or state.', 'Stacks a mug on the bar.', 'Shut tight on the shelf.'], e: ['1-3 words: a mood word or quick vibe.', '1-3 words: a quick vibe.'], ex: ['Bored.', 'Forgotten.'] },
+  { n: 'Medium', d: 'brief but relevant', f: 'V + T', a: ['Glance', '1 sentence: an action tied to their task.', 'Polishes a glass in slow circles.', 'Resting on its side atop a stack.'], e: ['1 line: tone, posture or vibe.', '1 line: its vibe.'], ex: ['Speaks softly but eyes stay sharp.', 'Looks undisturbed for years.'] },
+  { n: 'High', d: 'central to the scene', f: 'V + T + PD', a: ['Analyse', '1 sentence: an action with intent or emotion.', 'Leans on the bar, counting coins with deliberate taps.', 'Lies open on the desk, spine strained flat as though forced.'], e: ['1-2 lines: meaning in posture, voice, mood or a subtle shift.', '1-2 lines: implied history, mystery or weight of meaning.'], ex: ['Voice warm, but every pause pulls his gaze to the door.', 'Feels less like a book in use and more like a message left for someone.'] },
+];
+
+const Screen = {
+  st: Object.assign({ imp: 1, subj: 'npc' }, (() => { try { return JSON.parse(safeLocal.get('dndref.screen') || '{}'); } catch { return {}; } })()),
+  r: null, // current roll
+  save() { safeLocal.set('dndref.screen', JSON.stringify({ imp: this.st.imp, subj: this.st.subj })); },
+  d(n) { return 1 + Math.floor(Math.random() * n); },
+  /* ---------- the describer ---------- */
+  micro(kind, avoid) {
+    const T = this.st.subj === 'item' ? SC_MICRO_ITEM : SC_MICRO;
+    for (let i = 0; i < 80; i++) {
+      const r = this.d(10), m = T[r - 1];
+      if (kind === 'V' && m[1]) return { r, t: m[0], v: m[1], c: 'g' };
+      if (kind === 'T' && m[2] && m[0] !== avoid) return { r, t: m[0], v: m[2], c: 'y' };
+    }
+    return null;
+  },
+  roll1(k) {
+    const r = this.r;
+    if (k === 'V') { r.V = this.micro('V'); if (r.T && r.T.t === r.V.t) r.T = this.micro('T', r.V.t); }
+    else if (k === 'T') r.T = this.micro('T', r.V && r.V.t);
+    else if (k === 'PD') r.PD = { r: this.d(4) };
+    else if (k === 'E') r.E = { r: this.d(10), i: this.d(4) };
+    else if (k === 'voice') r.voice = { r: this.d(8) };
+    else if (k === 'name') r.name = { a: SC_NAMES[this.d(SC_NAMES.length) - 1], b: SC_SURNAMES[this.d(SC_SURNAMES.length) - 1] };
+  },
+  rollAll(keepName) {
+    const name = keepName && this.r && this.r.name;
+    this.r = {}; for (const k of ['V', 'T', 'PD', 'E', 'voice', 'name']) this.roll1(k);
+    if (name) this.r.name = name;
+  },
+  band() { const { imp } = this.st; return imp === 0 ? 1 : imp === 1 ? 2 : (this.r.E.i === 1 ? 1 : this.r.E.i === 4 ? 3 : 2); },
+  /** The current roll as plain lines (for Copy and Save as a note). */
+  lines() {
+    const r = this.r, imp = SC_IMP[this.st.imp], item = this.st.subj === 'item', out = [];
+    out.push(['Action', `${imp.a[0]} - ${imp.a[1]}`]);
+    out.push(['Visual', `${r.V.t} (${r.V.v[0]})`]);
+    if (this.st.imp >= 1) out.push(['Tell', `${r.T.t} (${r.T.v[0]})`]);
+    if (this.st.imp >= 2) { const p = (item ? SC_PD_ITEM : SC_PD)[r.PD.r - 1]; out.push(['Defining', `${p[0]} (${p[1]})`]); }
+    const mo = SC_MOODS[r.E.r - 1]; out.push(['Mood', `${mo[this.band()]} (${mo[0].toLowerCase()})`]);
+    if (!item) { const v = SC_VOICE[r.voice.r - 1]; out.push(['Voice', `${v[0]} (${v[1]}) - ${v[2]}. Like ${v[3].toLowerCase()}. ♪ ${v[4]}. ${v[5]}. ${v[6]}. ${v[7]}.`]); }
+    return out;
+  },
+  title() { return this.st.subj === 'item' ? 'An item' : `${this.r.name.a} ${this.r.name.b}`; },
+  text() { return `${this.title()} (${SC_IMP[this.st.imp].n.toLowerCase()} importance${this.st.subj === 'item' ? ' item' : ' NPC'})\n` + this.lines().map(([k, v]) => `${k}: ${v}`).join('\n'); },
+  genHtml() {
+    if (!this.r) this.rollAll();
+    const r = this.r, { imp, subj } = this.st, I = SC_IMP[imp], item = subj === 'item', dot = { g: '🟢', y: '🟡' };
+    const die = (s) => `<span class="sc-die">${s}</span>`, rr = (k, l) => `<button class="sc-rr" data-sc-rr="${k}" title="Reroll ${l}" aria-label="Reroll ${l}">🎲</button>`;
+    const row = (k, lab, sub, body) => `<div class="sc-row"><div class="sc-lab">${lab}<small>${sub}</small></div><div class="sc-val">${body}</div>${k ? rr(k, lab.toLowerCase()) : '<span></span>'}</div>`;
+    const mic = (x) => `${dot[x.c]} <b>${esc(x.t)}</b>${die('d10: ' + x.r)}<span class="sc-hint">${esc(x.v[0])}. e.g. ${esc(x.v[1])}</span>`;
+    let main = row('', 'Action', 'or state', `<b>${I.a[0]}</b> - ${esc(I.a[1])}<span class="sc-hint">e.g. ${esc(item ? I.a[3] : I.a[2])}</span>`)
+      + row('V', 'Visual', 'see', mic(r.V));
+    if (imp >= 1) main += row('T', 'Tell', 'tell / trace', mic(r.T));
+    if (imp >= 2) { const p = (item ? SC_PD_ITEM : SC_PD)[r.PD.r - 1]; main += row('PD', 'Defining', 'personal', `🔴 <b>${esc(p[0])}</b>${die('d4: ' + r.PD.r)}<span class="sc-hint">${esc(p[1])}. e.g. ${esc(p[2])}</span>`); }
+    const mo = SC_MOODS[r.E.r - 1], b = this.band();
+    main += row('E', 'Mood', 'emotional cue', `<b>${esc(mo[b])}</b> <span class="sc-soft">${esc(mo[0].toLowerCase())}, ${['', 'low', 'medium', 'high'][b]}</span>${die('d10: ' + r.E.r + (imp === 2 ? ' · d4: ' + r.E.i : ''))}<span class="sc-hint">${esc(I.e[item ? 1 : 0])} e.g. ${esc(I.ex[item ? 1 : 0])}</span>`);
+    let side = '';
+    if (!item) {
+      const v = SC_VOICE[r.voice.r - 1];
+      side = `<div class="sc-side"><div class="sc-name"><b>${esc(r.name.a)} ${esc(r.name.b)}</b>${rr('name', 'name')}</div>`
+        + `<div class="sc-voice"><div class="sc-vh"><span>Voice</span>${rr('voice', 'voice')}</div><b class="sc-eff">${esc(v[0])}</b> <span class="sc-soft">${esc(v[1])}</span>${die('d8: ' + r.voice.r)}<div class="sc-vi">${esc(v[2])}</div>`
+        + `<dl class="sc-vdl"><dt>Like</dt><dd>${esc(v[3])}</dd><dt>Song</dt><dd>♪ ${esc(v[4])}</dd><dt>Tone</dt><dd>${esc(v[5])}</dd><dt>Body</dt><dd>${esc(v[6])}</dd><dt>Breath</dt><dd>${esc(v[7])}</dd></dl></div></div>`;
+    }
+    return `<section class="sc-gen" id="sc-roller" data-sc-g="roller"><div class="sc-gh"><h2>🎲 Describe someone or something</h2>`
+      + `<span class="rr-seg" role="group" aria-label="Importance">${SC_IMP.map((x, i) => `<button data-sc-imp="${i}" class="${i === imp ? 'on' : ''}">${x.n}</button>`).join('')}</span>`
+      + `<span class="rr-seg" role="group" aria-label="Describing"><button data-sc-subj="npc" class="${item ? '' : 'on'}">NPC</button><button data-sc-subj="item" class="${item ? 'on' : ''}">Item</button></span>`
+      + `<button class="primary sc-roll" data-sc-act="roll">Roll</button><span class="sc-f">${I.n}: ${I.d} · micro ${I.f}</span></div>`
+      + `<div class="sc-out${item ? ' item' : ''}"><div class="sc-main">${main}</div>${side}</div>`
+      + `<div class="sc-acts"><button data-sc-act="copy">Copy</button><button data-sc-act="note">Save as an ${item ? 'item' : 'NPC'} note</button>${item ? '' : '<button data-sc-act="keep">Keep the name, reroll the rest</button>'}</div></section>`;
+  },
+  async note() {
+    const item = this.st.subj === 'item', lines = this.lines();
+    const fields = { Category: item ? 'Item note' : 'NPC note', Importance: SC_IMP[this.st.imp].n };
+    for (const [k, v] of lines) if (k === 'Mood') fields.Mood = v; else if (k === 'Voice') fields.Voice = v.replace(/ -.*$/, '');
+    const e = makeEntry({ type: 'other', name: item ? 'Item (unnamed)' : this.title(), source: 'My notes', tags: [item ? 'item note' : 'npc'], fields,
+      sections: [{ heading: 'Rolled', intro: '', items: lines.map(([k, v]) => ({ name: k, text: v })) }], text: '' });
+    await App.upsert([e], { quiet: true });
+    toast(`Saved “${e.name}” to Other, as ${fields.Category === 'NPC note' ? 'an NPC' : 'an item'} note`, 'ok', 5000);
+  },
+  /* ---------- the reference cards ---------- */
+  dice(s) { return esc(s).replace(/\b(\d*d\d+(?:\s*[+]\s*\d+)?)\b/g, (m) => `<button class="sc-dice" data-sc-dice="${m.replace(/\s/g, '')}" title="Roll ${m}">${m}</button>`); },
+  table(head, rows, cls = '') {
+    return `<table class="sc-t ${cls}"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td data-l="${esc(String(head[i]).replace(/<[^>]+>/g, ''))}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  },
+  groups() {
+    const D = (s) => this.dice(s), I = (s) => `<span class="sc-soft">${s}</span>`;
+    const cond = (t, h) => ({ id: 'c-' + fold(t).replace(/\W+/g, '-'), t, h: `<p>${h}</p>` });
+    return [
+      { id: 'roller', l: '🎲 NPC roller', cards: null },
+      { id: 'move', l: 'Moving & attacking', cards: [
+        { id: 'jumps', t: 'Jumps', h: '<p><b>High jump.</b> Move at least 10 ft first: <b>3 + Str mod ft</b>. Standing jump: half that. Each foot costs 1 ft of movement. You can reach half your height above you, so reach height = jump + 1.5× your height.</p><p><b>Long jump.</b> Move at least 10 ft first: <b>up to your Str score in ft</b>. Standing jump: half that. Each foot costs 1 ft of movement; height doesn\u2019t matter. Over an obstacle: DC 10 Athletics or hit it.</p>' },
+        { id: 'prof', t: 'Proficiency (skill / tool)', h: '<p><b>Add to different abilities.</b> Using Strength to Intimidate (if you\u2019re proficient) adds it.</p><p><b>Weapons.</b> Add to the attack roll. <b>Tools.</b> Add to the ability check. <b>Proficient in the tool and the skill.</b> Advantage.</p>' },
+        { id: 'ranged', t: 'Ranged attacks', h: '<p>A ranged attack with a <b>weapon, a spell or some other means</b> has <b>Disadvantage</b> if you are <b>within 5 feet</b> of a hostile creature who can see you and isn\u2019t Incapacitated.</p>' },
+        { id: 'crit', t: 'Crit', h: '<p><b>Double all damage dice</b>, like Sneak Attack. Add modifiers once.</p>' },
+        { id: 'mods', t: 'Modifiers', h: '<p>Bonuses, penalties and multipliers, <b>then</b> Resistance, <b>then</b> Vulnerability. Saved for half and have Resistance: a quarter of the damage.</p>' },
+        { id: 'cover', t: 'Cover / light', h: this.table(['Type', 'Impact'], [['Half', '+2 AC and Dex saving throws'], ['Three-quarters', '+5 AC and Dex saving throws'], ['Full', 'Might be in AoE areas'], [`Lightly obscured ${I('(incl. dim light)')}`, 'Disadvantage on Perception checks that rely on sight'], [`Heavily obscured ${I('(incl. darkness)')}`, 'Effectively Blinded']]) },
+        { id: 'grappling', t: 'Grappling', h: '<p><b>Initial roll-off.</b> The grappler makes a Strength (Athletics) check. The target contests with Strength (Athletics) or Dexterity (Acrobatics). One grapple per hand, no more than one size bigger.</p><p><b>Ending a grapple.</b> Strength (Athletics) or Dexterity (Acrobatics) check against the grappler\u2019s DC (8 + Str + proficiency bonus). Also ends if the grappler is Incapacitated or the target ends up out of the grapple\u2019s range. The grappler can let go at any time (no action).</p>' },
+      ] },
+      { id: 'numbers', l: 'Numbers', cards: [
+        { id: 'improved', t: 'Improved statistics (traps, obstacles, improved challenges - d10)', wide: true, h: this.table(['Level', 'AC / DC', 'HP', 'Attack', 'Setback', 'Dangerous', 'Deadly'], [['1', '11', '40', '+3', '-', D('5 (1d10)'), D('11 (2d10)')], ['2-4', '13', '110', '+4', D('5 (1d10)'), D('11 (2d10)'), D('22 (4d10)')], ['5-7', '15', '150', '+6', D('11 (2d10)'), D('22 (4d10)'), D('55 (10d10)')], ['8-10', '16', '200', '+7', D('16 (3d10)'), D('38 (7d10)'), D('77 (14d10)')]], 'sc-wide') },
+        { id: 'randdmg', t: 'Random damage', h: this.table(['e.g.', 'Roll'], [[`Falling ${I('(land Prone unless you avoid the damage; DC 15 Dex save to land on your feet)')}`, `${D('1d6')} per 10 ft, max ${D('20d6')}`], ['Burning coals, hit by a falling bookcase', D('1d10')], ['Struck by lightning, stumbling into a fire', D('2d10')], ['Falling rubble, a vat of acid', D('4d10')], ['Compacting walls, whirling blades', D('10d10')], ['Submerged in lava, a crashing flying fort', D('18d10')], ['Jaws of a godlike creature', D('24d10')]]) },
+        { id: 'aoe', t: 'AoE min targets', h: this.table(['Size', 'Creatures'], [[`Tiny area ${I('1 square')}`, `1 or 2 ${I('(Cloud of Daggers)')}`], [`Small area ${I('2 × 2 squares, 5 ft radius')}`, `2 ${I('(Burning Hands)')}`], [`Large area ${I('4 × 4 squares, 10 ft radius')}`, `4 ${I('(Cone of Cold, Fireball)')}`], [`Huge area ${I('8 × 8 squares, 20 ft radius')}`, `All ${I('(Circle of Death, Earthquake)')}`], [`Short line ${I('15-30 ft long, ~5 ft wide')}`, `2 ${I('(Wall of Fire)')}`], [`Long line ${I('60-120 ft long, ~5-10 ft wide')}`, `3 ${I('(Lightning Bolt)')}`]]) },
+        { id: 'healing', t: 'Healing', h: this.table(['Potion', 'HP'], [['Regular', D('2d4+2')], ['Greater', D('4d4+4')], ['Superior', D('8d4+8')], ['Supreme', D('10d4+20')]]) },
+      ] },
+      { id: 'cond', l: 'Conditions', cards: [
+        cond('Blinded', 'You can\u2019t see (unless you have Blindsight) and <b>automatically fail</b> any ability check that requires sight. Attack rolls against you have Advantage, and your attack rolls have Disadvantage. No Opportunity Attacks.'),
+        cond('Charmed', 'You can\u2019t attack the charmer or target them with damaging abilities or magical effects. The charmer has Advantage on any ability check to interact with you socially.'),
+        cond('Deafened', 'You can\u2019t hear and <b>automatically fail</b> any ability check that requires hearing.'),
+        cond('Exhaustion', 'Cumulative: each time you receive it, you gain 1 level. You die at level 6. D20 Tests are <b>reduced by 2 × your Exhaustion level</b>, and your <b>Speed by 5 × your level</b> in feet. A Long Rest removes 1 level; at 0 the condition ends.'),
+        cond('Frightened', 'Disadvantage on ability checks and attack rolls while the source of fear is in line of sight. You can\u2019t willingly move <b>closer</b> to it.'),
+        cond('Grappled', '<b>Speed 0</b> and can\u2019t increase. Disadvantage on attack rolls against any target other than the grappler. The grappler can drag or carry you, but every foot costs it <b>1 extra foot</b> unless you are Tiny or two or more sizes smaller than it.'),
+        cond('Incapacitated', 'No <b>action, Bonus Action or Reaction</b>. Your <b>Concentration</b> is broken. You can\u2019t speak. Incapacitated when you roll Initiative: Disadvantage on the roll.'),
+        cond('Invisible', 'Advantage on Initiative. You aren\u2019t affected by any effect that requires its target to be seen <b>unless its creator can somehow see you</b>. Your gear is concealed too. Attack rolls against you have Disadvantage, and yours have Advantage.'),
+        cond('Paralysed', '<b>Incapacitated</b>. Speed 0 and can\u2019t increase. <b>Automatically fail Strength and Dexterity saving throws.</b> Attack rolls against you have Advantage. A hit from within 5 feet is a <b>Critical Hit</b>.'),
+        cond('Petrified', '<b>Transformed</b>, with your nonmagical gear, into a solid substance (usually stone). Weight ×10; you stop aging. <b>Incapacitated</b>, Speed 0. Attack rolls against you have Advantage. Automatically fail Strength and Dexterity saves. <b>Resistance</b> to all damage; <b>immune</b> to Poisoned.'),
+        cond('Poisoned', 'Disadvantage on <b>attack rolls and ability checks</b>.'),
+        cond('Prone', 'You can only crawl, or spend <b>half your Speed</b> (round down) to stand up. <b>At Speed 0 you can\u2019t stand.</b> Disadvantage on your attack rolls. An attack roll against you has Advantage from within 5 feet; <b>otherwise Disadvantage</b>.'),
+        cond('Restrained', '<b>Speed 0</b> and can\u2019t increase. Attack rolls against you have Advantage, and yours have Disadvantage. Disadvantage on <b>Dexterity saving throws</b>.'),
+        cond('Stunned', '<b>Incapacitated</b>. Automatically fail Strength and Dexterity saving throws. Attack rolls against you have Advantage.'),
+        cond('Unconscious', '<b>Incapacitated</b> and <b>Prone</b>; you drop whatever you\u2019re holding, and stay Prone when it ends. Speed 0. Attack rolls against you have Advantage. Automatically fail Strength and Dexterity saves. A hit from <b>within 5 feet</b> is a Critical Hit. You\u2019re unaware of your surroundings.'),
+      ] },
+      { id: 'rest', l: 'Hide & rest', cards: [
+        { id: 'hide', t: 'Hide', h: '<p><b>Take the Hide action.</b> Succeed on a DC 15 Stealth check while Heavily Obscured, behind three-quarters or total cover, or out of every enemy\u2019s line of sight.</p><p><b>Note the check total.</b> It\u2019s the DC for a creature to find you with a Perception check.</p><p><b>You become visible</b> if you make a sound louder than a whisper, an enemy finds you, you make an attack roll, or you cast a spell with a Verbal component.</p>' },
+        { id: 'restcard', t: 'Rest', h: '<p><b>Short.</b> Spend as many Hit Dice as you want, adding your <b>Con modifier</b> to each. Nothing strenuous. Interrupted by Initiative, casting anything but a cantrip, or taking damage.</p><p><b>Long.</b> Every <b>16 hours</b>. Lose 1 Exhaustion level, ability scores back to normal. Interrupted by Initiative, casting anything but a cantrip, taking damage, or 1 hour of walking or other exertion. Rested 1 hour before the interruption: you get a Short Rest. You can resume, but need an extra hour.</p>' },
+      ] },
+      { id: 'npc', l: 'NPC tables', cards: [
+        { id: 'micro', t: 'Micro (d10)', roll: 'V', h: this.table(['d10', 'Type', '🟢 Low version', '🟡 Medium version'], SC_MICRO.map((m, i) => [String(i + 1), m[0], m[1] ? esc(m[1][0]) : '', m[2] ? esc(m[2][0]) : '']))
+          + `<p class="sc-note">🔴 <b>Defining</b> (High only, d4): ${SC_PD.map((p) => p[0]).join(' · ')}.</p><p class="sc-note">Low: one 🟢. Medium: one 🟢 + one 🟡. High: one 🟢 + one 🟡 + one 🔴. Reroll anything that doesn\u2019t fit.</p>` },
+        { id: 'microhow', t: 'Micro: how much to say', wide: true, h: this.table(['Importance', 'A: action / state', 'M: micro', 'E: emotional cue', 'NPC example', 'Item example'], SC_IMP.map((x) => [`<b>${x.n}</b><br>${I(x.d)}`, `<b>${x.a[0]}</b>: ${esc(x.a[1])}`, `<b>${x.f}</b>`, esc(x.e[0]), `${esc(x.a[2])} ${esc(x.ex[0])}`, `${esc(x.a[3])} ${esc(x.ex[1])}`]), 'sc-wide') },
+        { id: 'moods', t: 'Moods (d10)', roll: 'E', wide: true, h: this.table(['', 'Group', 'Low', 'Medium', 'High'], SC_MOODS.map((m, i) => [String(i + 1), `<b>${m[0]}</b>`, m[1], m[2], m[3]]), 'sc-wide') + '<p class="sc-note">Strength follows importance: Low NPCs get the Low column, Medium the Medium column, and High rolls a d4 (1 low, 2-3 medium, 4 high).</p>' },
+        { id: 'voice', t: 'Voice (d8)', roll: 'voice', wide: true, h: this.table(['Effort', 'Intention', 'Anchor', 'Song', 'Tone / rhythm', 'Physical', 'Breath & emphasis'], SC_VOICE.map((v) => [`<b>${v[0]}</b><br>${I(v[1])}`, v[2], v[3], v[4], v[5], v[6], v[7]]), 'sc-wide')
+          + '<p class="sc-note">Weight: light v strong (emotional pressure). Space: direct v indirect (focus). Time: sustained v sudden (rhythmic pace).</p>' },
+      ] },
+      { id: 'names', l: 'Names', cards: [
+        { id: 'names', t: `Names (${SC_NAMES.length})`, roll: 'name', h: `<p class="sc-list">${SC_NAMES.join(', ')}</p>` },
+        { id: 'surnames', t: `Surnames (${SC_SURNAMES.length})`, roll: 'name', h: `<p class="sc-list">${SC_SURNAMES.join(', ')}</p>` },
+      ] },
+    ];
+  },
+  jumpHtml(G) {
+    return `<div class="sc-jump"><span class="sc-chips">${G.map((g) => `<button data-sc-go="${g.id}">${esc(g.l)}</button>`).join('')}</span><span class="sc-cur" id="scCur">${esc(G[0].l)}</span>`
+      + `<button class="sc-jbtn" data-sc-act="menu" aria-expanded="false">Jump to ▾</button>`
+      + `<div class="sc-menu" id="scMenu" hidden>${G.map((g) => `<div class="sc-mg"><h5>${esc(g.l)}</h5>${g.cards ? g.cards.map((c) => `<button data-sc-go="${c.id}">${esc(c.t.replace(/\s*\(.*\)$/, '') || c.t)}</button>`).join('') : `<button data-sc-go="roller">Describe someone or something</button>`}</div>`).join('')}</div></div>`;
+  },
+  render() {
+    const G = this.groups();
+    $('#detail').innerHTML = `<div class="sc-page">${this.jumpHtml(G)}${this.genHtml()}`
+      + G.filter((g) => g.cards).map((g) => `<section class="sc-grp" id="sc-${g.id}" data-sc-g="${g.id}"><h2 class="sc-gt">${esc(g.l)}</h2><div class="sc-cols">${g.cards.map((c) => `<div class="sc-card${c.wide ? ' wide' : ''}" id="sc-${c.id}"><h3>${esc(c.t)}${c.roll ? `<button class="sc-rollhere" data-sc-rr="${c.roll}" data-sc-top="1">Roll</button>` : ''}</h3>${c.h}</div>`).join('')}</div></section>`).join('')
+      + '</div>';
+    this.spy();
+  },
+  paintGen() { const g = $('#sc-roller'); if (g) g.outerHTML = this.genHtml(); },
+  go(id) {
+    const el = document.getElementById('sc-' + id); if (!el) return;
+    const bar = $('#detail .sc-jump'), det = $('#detail');
+    det.scrollTo({ top: el.getBoundingClientRect().top - det.getBoundingClientRect().top + det.scrollTop - (bar ? bar.offsetHeight : 0) - 8, behavior: 'smooth' });
+    el.classList.remove('sc-flash'); void el.offsetWidth; el.classList.add('sc-flash');
+  },
+  /** Keep the jump bar's current group in step with the scroll position. */
+  spy() {
+    const det = $('#detail');
+    if (this._spy) det.removeEventListener('scroll', this._spy);
+    this._spy = () => {
+      if (!App.screenOn) return;
+      const bar = $('#detail .sc-jump'), top = det.getBoundingClientRect().top + (bar ? bar.offsetHeight : 0) + 20;
+      let cur = null; for (const s of det.querySelectorAll('[data-sc-g]')) if (s.getBoundingClientRect().top <= top) cur = s;
+      cur = cur || det.querySelector('[data-sc-g]'); if (!cur) return;
+      const id = cur.dataset.scG; for (const b of det.querySelectorAll('.sc-chips [data-sc-go]')) b.classList.toggle('on', b.dataset.scGo === id);
+      const c = $('#scCur'), g = det.querySelector(`.sc-chips [data-sc-go="${id}"]`); if (c && g) c.textContent = g.textContent;
+    };
+    det.addEventListener('scroll', this._spy, { passive: true }); this._spy();
+  },
+  open() {
+    App.screenOn = true; Forge.on = false; AsGuide.on = false; document.body.classList.remove('forge-on', 'asg-on'); App.currentId = null;
+    this.render(); document.body.classList.add('show-detail', 'screen-on'); setUrlHash('#/screen'); $('#detail').scrollTop = 0; App.renderTabs(); if (this._spy) this._spy();
+  },
+  close(quiet) { App.screenOn = false; document.body.classList.remove('screen-on'); if (!quiet) { document.body.classList.remove('show-detail'); setUrlHash(''); App.showDetail(null); } App.renderTabs(); },
+  wire() {
+    document.addEventListener('click', async (ev) => {
+      const t = ev.target.closest('[data-screen-tab]'); if (t) { ev.preventDefault(); if (App.screenOn) { $('#detail').scrollTo({ top: 0, behavior: 'smooth' }); } else this.open(); return; }
+      if (!App.screenOn || !ev.target.closest('#detail')) return;
+      const menu = $('#scMenu');
+      const go = ev.target.closest('[data-sc-go]'); if (go) { if (menu) menu.hidden = true; this.go(go.dataset.scGo); return; }
+      const b = ev.target.closest('[data-sc-imp],[data-sc-subj],[data-sc-rr],[data-sc-act],[data-sc-dice]');
+      if (!b) { if (menu && !menu.hidden && !ev.target.closest('.sc-menu')) menu.hidden = true; return; }
+      if (b.dataset.scImp) { this.st.imp = +b.dataset.scImp; this.save(); this.paintGen(); return; }
+      if (b.dataset.scSubj) { this.st.subj = b.dataset.scSubj; this.save(); this.rollAll(); this.paintGen(); return; }
+      if (b.dataset.scRr) {
+        const k = b.dataset.scRr; if (!this.r) this.rollAll();
+        if (k === 'name' && this.st.subj === 'item') { this.st.subj = 'npc'; this.save(); }
+        this.roll1(k); if (k === 'E' && this.st.imp < 2) { /* strength follows importance below High */ }
+        this.paintGen(); if (b.dataset.scTop) { this.go('roller'); toast('Rolled: see the top', 'info', 1500); } return;
+      }
+      if (b.dataset.scDice) { const d = parseDice(b.dataset.scDice); if (!d) return; const rolls = Array.from({ length: d.count }, () => this.d(d.sides)); const tot = rolls.reduce((a, x) => a + x, 0) + d.bonus; toast(`${b.dataset.scDice}: ${tot}${rolls.length > 1 ? ` (${rolls.join(', ')}${d.bonus ? ' + ' + d.bonus : ''})` : d.bonus ? ` (${rolls[0]} + ${d.bonus})` : ''}`, 'ok', 6000); return; }
+      const a = b.dataset.scAct;
+      if (a === 'menu') { if (menu) { menu.hidden = !menu.hidden; b.setAttribute('aria-expanded', String(!menu.hidden)); } return; }
+      if (a === 'roll') { this.rollAll(); this.paintGen(); return; }
+      if (a === 'keep') { this.rollAll(true); this.paintGen(); return; }
+      if (a === 'copy') { try { await navigator.clipboard.writeText(this.text()); toast('Copied', 'ok', 1500); } catch { toast('Couldn\u2019t copy here', 'warn'); } return; }
+      if (a === 'note') { await this.note(); }
+    });
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && App.screenOn) { const m = $('#scMenu'); if (m && !m.hidden) { m.hidden = true; ev.stopPropagation(); } } }, true);
+  },
+};
+Screen.wire();
+
 /* Quick add: search the library from a creature's card in Combat and append to its live stat block */
 const QuickAdd = {
   q: {}, // cid -> text typed
@@ -11644,6 +11970,7 @@ const AsGuide = {
   open({ focus = false } = {}) {
     if (!Feat.ass) { toast('The combat guide is switched off in Settings'); return; }
     if (focus) setTimeout(() => { const i = $('#aqIn'); if (i) { i.focus(); i.select(); } }, 60);
+    if (App.screenOn) Screen.close(true);
     this.on = true; Forge.on = false; document.body.classList.remove('forge-on'); App.currentId = null;
     this.render(); document.body.classList.add('show-detail', 'asg-on'); setUrlHash('#/assholery'); $('#detail').scrollTop = 0;
   },
@@ -12392,6 +12719,7 @@ const Forge = {
 
   /* ----- page ----- */
   open() {
+    if (App.screenOn) Screen.close(true);
     this.load(); this.on = true; AsGuide.on = false; document.body.classList.remove('asg-on'); App.currentId = null;
     if (Tools.current) Tools.show(null);
     this.render(); document.body.classList.add('show-detail'); setUrlHash('#/forge'); $('#detail').scrollTop = 0;
@@ -13326,6 +13654,7 @@ function wireEvents() {
   window.addEventListener('hashchange', () => {
     if (location.hash === '#/forge') { if (!Forge.on) Forge.open(); return; }
     if (location.hash === '#/assholery') { if (!AsGuide.on) AsGuide.open(); return; }
+    if (location.hash === '#/screen') { if (!App.screenOn) Screen.open(); return; }
     const m = /^#\/e\/(.+)$/.exec(location.hash);
     if (m && App.entries.has(decodeURIComponent(m[1]))) App.showDetail(decodeURIComponent(m[1]));
   });

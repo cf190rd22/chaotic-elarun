@@ -3737,6 +3737,7 @@ body.ch-locked .mn-lock{display:inline-flex}
   .tk-h .tk-more { order: 2; }
   .tk-h .tk-tags { order: 3; flex-basis: 100%; margin-left: 0; justify-content: flex-start; flex-wrap: wrap; }
 }
+.tk-pins .hp-ctl input { font-size: 15px; min-width: 0; }
 
 </style>
 <script>
@@ -5422,7 +5423,7 @@ body.ch-locked .mn-lock{display:inline-flex}
     const magicEntry = it.entry ? lib.find("item", it.entry) || null : it.custom ? null : lib.find("item", it.name);
     const magic = magicInfo(magicEntry);
     const baseName = it.base || magic?.base || null;
-    const rec = mundane(tables, baseName || it.name) || (magic ? null : mundane(tables, it.name));
+    const rec = (baseName ? mundane(tables, baseName) : null) || mundane(tables, it.name);
     const pairRecs = !it.base && magic?.pair ? magic.pair.map((n2) => mundane(tables, n2)) : null;
     const bonusFromName = /\+1,\s*\+2,?\s*or\s*\+3/i.test(it.name || "") ? null : /(?:^|\s|,)\+(\d)\b/.exec(it.name || "");
     const kind = rec?.kind === "ammunition" || magic?.isAmmo ? "ammunition" : rec?.kind === "weapon" || magic?.isWeapon ? "weapon" : rec?.kind === "shield" || magic?.isShield ? "shield" : rec?.kind === "armor" || magic?.isArmor ? "armor" : magic ? "magic" : rec?.kind || "gear";
@@ -14473,6 +14474,11 @@ ${cleanName(f.name)}: ${p.text}`;
       dlg.onclose = () => {
         if (!dlg.open) finish(null);
       };
+      const form = dlg.querySelector("form");
+      if (form) form.onsubmit = (ev) => {
+        ev.preventDefault();
+        if (document.activeElement?.closest?.("[data-enter]")) box.querySelector("button.primary:not([disabled])")?.click();
+      };
       const outside = (e) => {
         const r = dlg.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
@@ -18625,7 +18631,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const tools = `<div class="tk-tools"><button class="primary-soft" data-act="tAdd">+ Add tracker</button><button data-act="tkCatAdd">+ Category</button><button data-act="tkSync" title="Look for trackers your class, subclass, species and feats should have">\u21BB Find</button>${active.some((t) => usedBy(t).length) ? `<button data-act="tkActsAll" aria-pressed="${!lsGet("tkActsHide", false)}" title="Show or hide the In Actions line on every tracker">${lsGet("tkActsHide", false) ? "\u25B8 Show In Actions" : "\u25BE Hide In Actions"}</button>` : ""}</div>`;
     const other = inCat("");
     const body = catList.map((k, i) => catHtml(String(k.id), k.name, i)).join("") + (other.length || !catList.length ? catHtml("", catList.length ? "Uncategorised" : "Trackers", 0) : "");
-    const trackersCard = `<div class="card tk-card"><h3>Trackers</h3>${tools}${active.length || catList.length ? body : '<p class="muted small">No trackers.</p>'}</div>`;
+    const pinnedComps = (() => {
+      try {
+        return compViews().filter((v) => v.comp.pinned && !v.missing).map((v) => companionCardHtml(v, { play: true, pinned: true })).join("");
+      } catch {
+        return "";
+      }
+    })();
+    const pins = pinnedComps ? `<div class="tk-pins">${pinnedComps}</div>` : "";
+    const trackersCard = `<div class="card tk-card"><h3>Trackers</h3>${tools}${pins}${active.length || catList.length ? body : pins ? "" : '<p class="muted small">No trackers.</p>'}</div>`;
     return trackersCard;
   }
   function tkActsHtml(t, ub) {
@@ -18822,7 +18836,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   };
   var kindOf = (r) => r.kind === "custom" ? "feature" : r.kind;
   function sortActs(list, { flat = false } = {}) {
-    const ko = { weapon: 0, item: flat ? 0 : 1, spell: 2, feature: 3 };
+    const ko = { weapon: 0, item: 1, spell: 2, feature: 3 };
     const lvl = (r) => r.tag === "Cantrip" ? 0 : parseInt(r.tag, 10) || 0;
     return [...list].sort((x, y) => y.starred - x.starred || (ko[kindOf(x)] ?? 4) - (ko[kindOf(y)] ?? 4) || (kindOf(x) === "spell" ? lvl(x) - lvl(y) : 0) || (y.rarity || 0) - (x.rarity || 0) || x.name.localeCompare(y.name));
   }
@@ -25397,7 +25411,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v.comp.spell || v.needsLevel || v.comp.spellLevel) bits.push(`<label class="small">${v.needsLevel ? "<b>Choose:</b> " : ""}Cast at level <select data-act="cLevel" data-id="${id}"><option value="">\u2013</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n2) => `<option ${n2 === +v.comp.spellLevel ? "selected" : ""}>${n2}</option>`).join("")}</select></label>`);
     return bits.length ? `<div class="row wrap comp-choices${v.needsVariant || v.needsLevel ? " banner" : ""}">${bits.join("")}</div>` : "";
   }
-  function companionCardHtml(v, { play: play2 = false } = {}) {
+  function companionCardHtml(v, { play: play2 = false, pinned = false } = {}) {
     const comp = v.comp, id = esc(comp.id);
     const kind = KINDS[comp.kind] || "Companion";
     if (v.missing) return `<div class="card comp"><h3><span class="grow">${esc(v.name)}</span><span class="tag">${esc(kind)}</span></h3>
@@ -25411,10 +25425,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const hpCell = comp.kind === "form" ? `<span class="cq"><span class="l">HP (yours)</span><span class="v num">${currentHp(state.char, D)}<span class="muted">/${D.hpMax}</span>${+state.char.play?.temp ? ` <span class="temp">+${+state.char.play.temp}</span>` : ""}</span></span>` : v.hpMax != null ? `<span class="cq"><span class="l">HP</span><span class="v num">${num6("hp", v.hp, "Hit points")}<span class="muted">/</span>${num6("hpMax", v.hpMax, "Hit point maximum")}${v.hpMaxSet ? `<button class="cq-reset" data-act="cReset" data-k="hpMax" data-id="${id}" title="Back to the stat block's HP${v.hpMaxBlock != null ? ` (${v.hpMaxBlock})` : ""}" aria-label="Reset HP maximum">\u21BA</button>` : ""}</span></span><span class="cq"><span class="l">Temp</span><span class="v">${num6("temp", v.temp || 0, "Temporary Hit Points", 40)}</span></span>` : `<span class="cq"><span class="l">HP</span><span class="v num">${esc(b.hp || "\u2013")}</span></span>`;
     const quick = `<div class="comp-quick"><span class="cq"><span class="l">AC</span><span class="v">${num6("ac", b.acValue ?? b.ac ?? "", "Armor Class", 44)}${v.acSet ? `<button class="cq-reset" data-act="cReset" data-k="ac" data-id="${id}" title="Back to the stat block's AC${v.acBlock != null ? ` (${v.acBlock})` : ""}" aria-label="Reset AC">\u21BA</button>` : ""}</span></span>${hpCell}<span class="cq wide"><span class="l">Speed</span><span class="v">${esc(b.speed || "\u2013")}</span></span></div>`;
     const order = play2 ? "" : `<span class="comp-ord"><span class="drag" data-drag title="Drag to reorder" aria-hidden="true">\u283F</span><button class="icon sm" data-act="cMove" data-id="${id}" data-d="-1" aria-label="Move ${esc(v.name)} up">\u25B2</button><button class="icon sm" data-act="cMove" data-id="${id}" data-d="1" aria-label="Move ${esc(v.name)} down">\u25BC</button></span>`;
-    const head = `<h3>${order}<span class="grow"><span>${esc(v.name)}</span><span class="sub">${esc(sub)}</span></span>${top}</h3>${quick}`;
+    const unpin = pinned ? `<button type="button" class="sm" data-act="cPin" data-id="${id}" title="Take ${esc(v.name)} off the Trackers list (it stays in SB)">Unpin</button>` : "";
+    const head = `<h3>${order}<span class="grow"><span>${esc(v.name)}</span><span class="sub">${esc(sub)}</span></span>${pinned ? unpin : top}</h3>${quick}`;
     const fk = `comp:${comp.id}${play2 ? ":play" : ""}`, open = state.folds?.[fk] ?? (play2 ? inForm : false);
     const body = compBlockHtml(v);
-    const tools = `<div class="row wrap" style="margin-top:8px"><button data-act="cEdit" data-id="${id}">Edit</button><button data-act="cText" data-id="${id}" title="Change the stat block's wording, on this device only">Edit text${v.edited ? ' <span class="pill sm">Changed</span>' : ""}</button><button data-act="cLink" data-id="${id}">Change stat block\u2026</button><button class="danger" data-act="cRemove" data-id="${id}">Remove</button></div>`;
+    const tools = `<div class="row wrap" style="margin-top:8px"><button data-act="cEdit" data-id="${id}">Edit</button><button data-act="cText" data-id="${id}" title="Change the stat block's wording, on this device only">Edit text${v.edited ? ' <span class="pill sm">Changed</span>' : ""}</button><button data-act="cLink" data-id="${id}">Change stat block\u2026</button><button data-act="cPin" data-id="${id}" aria-pressed="${!!comp.pinned}" title="Show its HP, AC and stat block with your trackers">${comp.pinned ? "Pinned to Trackers \u2713" : "Pin to Trackers"}</button><button class="danger" data-act="cRemove" data-id="${id}">Remove</button></div>`;
     const notes = comp.notes ? `<p class="small">${esc(comp.notes)}</p>` : "";
     const more = `<details class="comp-more" data-fold="${esc(fk)}"${open ? " open" : ""}><summary>Stat block</summary>${body}</details>`;
     if (play2) return `<div class="card comp ${inForm ? "form-on" : ""}">${head}${compChoicesHtml(v)}${compHpHtml(v)}${more}</div>`;
@@ -25455,7 +25470,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   async function companionClick(act, el) {
     const id = el.dataset.id, v = id ? compView(id) : null;
-    const amt = () => Math.floor(+(document.querySelector(`[data-camt="${CSS.escape(id)}"]`)?.value || 0));
+    const amt = () => Math.floor(+((el.closest(".comp-hp")?.querySelector("[data-camt]") || document.querySelector(`[data-camt="${CSS.escape(id)}"]`))?.value || 0));
     switch (act) {
       case "cAdd":
         return addCompanionDialog();
@@ -25523,6 +25538,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "cActive":
         return apply(updateCompanion(CL(), id, { active: !compById(id).active }));
+      case "cPin": {
+        const on = !compById(id).pinned;
+        await apply(updateCompanion(CL(), id, { pinned: on }));
+        toast(on ? "Pinned to Trackers" : "Unpinned from Trackers");
+        return;
+      }
       case "cReset":
         return apply(updateCompanion(CL(), id, el.dataset.k === "ac" ? { ac: null } : { hpMax: null, hp: null }));
       case "cTransform": {
@@ -25809,18 +25830,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function askPassword(title, intro, { confirm = false, min = confirm ? 10 : 1 } = {}) {
     for (; ; ) {
       let a = "", b = "";
+      let body = null;
       const v = await ask(
         title,
-        `${intro}<label>Password <input id="pw1" type="password" autocomplete="new-password"></label>${confirm ? '<label>Again <input id="pw2" type="password" autocomplete="new-password"></label>' : ""}`,
+        `${intro}<label>Password <input id="pw1" type="password" data-enter autocomplete="${confirm ? "new-password" : "current-password"}"></label>${confirm ? '<label>Again <input id="pw2" type="password" data-enter autocomplete="new-password"></label>' : ""}`,
         [{ label: "Cancel", value: null }, { label: "OK", value: "ok", kind: "primary" }],
         { onOpen: (el) => {
+          body = el;
           el.querySelector("#pw1").focus();
-          el.addEventListener("input", () => {
-            a = el.querySelector("#pw1").value;
-            b = el.querySelector("#pw2")?.value ?? a;
-          });
         } }
       );
+      a = body?.querySelector("#pw1")?.value || "";
+      b = confirm ? body?.querySelector("#pw2")?.value || "" : a;
       if (v !== "ok") return null;
       if (a.length < min) {
         toast(`At least ${min} characters, please`, "warn");
@@ -28810,7 +28831,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 215;
+  var BUILD = 217;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

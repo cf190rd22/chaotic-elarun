@@ -3740,8 +3740,11 @@ body.ch-locked .mn-lock{display:inline-flex}
 .tk-pins .hp-ctl input { font-size: 15px; min-width: 0; }
 /* Item actions (Equip, Attune, Check item, Edit, ± Adjust, ⚡ Mode, −/+): 44px touch targets on a phone. */
 @media (pointer: coarse), (max-width: 600px) { button[data-act^="it"]:not(.it-sq), .it-row .body button[data-act="battlePin"], .side button[data-act="battlePin"] { min-height: 44px; } }
-/* Actions: a little space and a faint line where one kind ends and the next starts (weapons, items, spells, features). */
-#main .nrt > .nr-gap { height: 0; margin: 10px 0 2px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, var(--muted) 40%); }
+/* Actions: a gap, nothing drawn, where one kind ends and the next starts (weapons, items, spells, features). */
+#main .nrt > .nr-gap { height: 14px; border: 0; }
+
+/* Search results: laid out on their own, so redrawing them on each key doesn't make the browser re-check the whole page. */
+.search-pane { contain: layout style; }
 
 </style>
 <script>
@@ -14255,8 +14258,8 @@ ${cleanName(f.name)}: ${p.text}`;
     ["information", ["information", "scout", "detect", "divination", "investigate", "sense"], /\b(detect|divination|you sense|you learn|you know (?:the|whether|if)|scry|see through)/],
     ["social", ["social", "talk", "persuade", "influence", "charm"], /\b(charmed|persuasion|deception|intimidation|friendly|understand any spoken language)/]
   ];
-  function conceptsOf(name, text) {
-    const t = " " + norm2(`${name} ${text || ""}`) + " ", out = {};
+  function conceptsIn(t) {
+    const out = {};
     for (const [k, , re] of CONCEPTS) {
       const m = re.exec(t);
       if (m) out[k] = m[1];
@@ -14306,25 +14309,56 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   function createIndex(docs) {
     const vocab = /* @__PURE__ */ new Map();
-    const full = docs.map((d) => " " + norm2(`${d.name} ${d.text || ""}`) + " ");
-    docs.forEach((d, i) => {
-      const add = (t, w) => {
+    const full = new Array(docs.length);
+    let done = 0, words2 = null, sorted = null;
+    const addDoc = (i) => {
+      const d = docs[i], nn = norm2(d.name), nt = norm2(d.text);
+      full[i] = " " + (nn && nt ? nn + " " + nt : nn || nt) + " ";
+      const mine = /* @__PURE__ */ new Map(), put = (t, w) => {
+        if (t && (mine.get(t) || 0) < w) mine.set(t, w);
+      };
+      for (const t of nn.split(" ")) put(t, 3);
+      for (const t of nt.split(" ")) put(t, 1);
+      if (d.sub) for (const t of tokens(d.sub)) put(t, 0.5);
+      if (CONCEPT_KINDS.has(d.kind === "rules" ? d.sub : d.kind)) {
+        d.concepts = conceptsIn(full[i]);
+        for (const [k, ws] of CONCEPTS) if (d.concepts[k]) for (const w of ws) put(w, 0.9);
+      }
+      for (const [t, w] of mine) {
         let m = vocab.get(t);
         if (!m) vocab.set(t, m = /* @__PURE__ */ new Map());
-        if ((m.get(i) || 0) < w) m.set(i, w);
-      };
-      for (const t of tokens(d.name)) add(t, 3);
-      for (const t of tokens(d.text)) add(t, 1);
-      for (const t of tokens(d.sub)) add(t, 0.5);
-      if (CONCEPT_KINDS.has(d.kind === "rules" ? d.sub : d.kind)) {
-        d.concepts = conceptsOf(d.name, d.text);
-        for (const [k, words3] of CONCEPTS) if (d.concepts[k]) for (const w of words3) add(w, 0.9);
+        m.set(i, w);
       }
-    });
-    const words2 = [...vocab.keys()];
+    };
+    const step = (ms = Infinity) => {
+      if (done >= docs.length) return true;
+      const end = performance.now() + ms;
+      while (done < docs.length) {
+        addDoc(done++);
+        if (!(done & 31) && performance.now() > end) break;
+      }
+      words2 = sorted = null;
+      return done >= docs.length;
+    };
+    const ready = () => {
+      step();
+      if (!words2) {
+        words2 = [...vocab.keys()];
+        sorted = words2.slice().sort();
+      }
+    };
+    const prefixed = function* (t) {
+      let lo = 0, hi = sorted.length;
+      while (lo < hi) {
+        const mid = lo + hi >> 1;
+        if (sorted[mid] < t) lo = mid + 1;
+        else hi = mid;
+      }
+      for (let k = lo; k < sorted.length && sorted[k].startsWith(t); k++) yield sorted[k];
+    };
     const matchTerm0 = (t) => {
       const out = /* @__PURE__ */ new Map();
-      for (const w of words2) if (w.startsWith(t)) {
+      for (const w of prefixed(t)) {
         const q = w === t ? 1 : 0.8;
         for (const [i, wt] of vocab.get(w)) out.set(i, Math.max(out.get(i) || 0, wt * q));
       }
@@ -14341,6 +14375,7 @@ ${cleanName(f.name)}: ${p.text}`;
       return out;
     };
     function search(q, { kinds = null, limit = 200 } = {}) {
+      ready();
       const { terms, wild, phrases } = parseQuery(q);
       let req = terms.filter((t) => !STOP.has(t));
       if (!req.length && !wild.length) req = terms;
@@ -14376,10 +14411,11 @@ ${cleanName(f.name)}: ${p.text}`;
       return out.slice(0, limit).map((x) => x[1]);
     }
     function suggest(q) {
+      ready();
       const { terms } = parseQuery(q);
       let changed = false;
       const fixed = terms.map((t) => {
-        if (STOP.has(t) || words2.some((w) => w.startsWith(t))) return t;
+        if (STOP.has(t) || !prefixed(t).next().done) return t;
         const max = t.length <= 4 ? 1 : 2;
         let best = null;
         for (const w of words2) {
@@ -14394,7 +14430,7 @@ ${cleanName(f.name)}: ${p.text}`;
       });
       return changed ? fixed.join(" ") : null;
     }
-    return { search, suggest, size: docs.length };
+    return { search, suggest, step, size: docs.length };
   }
 
   // app/main.js
@@ -15399,6 +15435,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const tab0 = state.tab, y0 = window.scrollY, anchored = !!scrollAnchor;
     renderNow();
     keepScrollAnchor();
+    warmSearch();
     if (anchored || state.tab !== tab0 || state.keepTop) return;
     const back = () => {
       if (state.tab === tab0 && !state.keepTop && y0 > 8 && window.scrollY < 4) window.scrollTo(0, Math.min(y0, document.documentElement.scrollHeight - innerHeight));
@@ -18249,6 +18286,31 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!libIndexCache.has(lib)) libIndexCache.set(lib, createIndex([...eqDocs(), ...lib.all().map((e) => ({ id: e.id, kind: "rules", sub: e.type, name: e.name, prior: LIB_PRIOR[e.type] ?? 1, text: [Object.values(e.fields || {}).join(" "), e.text || "", ...(e.sections || []).flatMap((x) => (x.items || []).map((i) => `${i.name} ${i.text || ""}`))].join(" "), src: e.source || "", legacy: isLegacy(e.source) }))]));
     return libIndexCache.get(lib);
   }
+  var warming = null;
+  function warmSearch() {
+    const lib = LB();
+    if (!lib || warming === lib || libIndexCache.has(lib)) return;
+    warming = lib;
+    const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 1e3 }) : (f) => setTimeout(() => f({ timeRemaining: () => 8 }), 50);
+    idle(() => {
+      if (LB() !== lib) {
+        warming = null;
+        return;
+      }
+      const ix = libIndex();
+      const go = (dl) => {
+        if (LB() !== lib) return;
+        if (!ix.step(Math.max(4, Math.min(12, dl?.timeRemaining?.() ?? 8)))) idle(go);
+      };
+      idle(go);
+    });
+  }
+  var sheetIx = null;
+  function sheetIndex() {
+    const key2 = [CL(), D, LB(), state.actRows];
+    if (!sheetIx || sheetIx.key.some((x, i) => x !== key2[i])) sheetIx = { key: key2, ix: createIndex(sheetDocs()) };
+    return sheetIx.ix;
+  }
   function sheetDocs() {
     const c = CL(), lib = LB(), docs = [];
     const st = (name, sub, text, sel, boost = 6) => docs.push({ kind: "stat", name, sub, text, go: { tab: "stats", sel }, boost });
@@ -18291,7 +18353,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const q = state.sq || "", kind = state.sk || "all";
     let body = "";
     if (q.trim()) {
-      const mine = createIndex(sheetDocs()), rules = kind === "all" || kind === "rules" ? libIndex() : null;
+      const mine = sheetIndex(), rules = kind === "all" || kind === "rules" ? libIndex() : null;
       const a = kind === "rules" ? [] : mine.search(q, { kinds: kind === "all" ? null : [kind], limit: 60 });
       const b = rules ? rules.search(q, { limit: kind === "rules" ? 120 : 30 }) : [];
       state.sres = [...a, ...b];
@@ -28690,7 +28752,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           closeSearch();
           return;
         }
-        state.sT = setTimeout(showTopResults, 120);
+        state.sT = setTimeout(showTopResults, 60);
         return;
       }
       if (ev.target.id === "sQ") {
@@ -28698,7 +28760,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         state.scur = 0;
         setPageQuery(ev.target.value);
         clearTimeout(state.sT);
-        state.sT = setTimeout(redrawSearch, 120);
+        state.sT = setTimeout(redrawSearch, 60);
       }
     });
     const placeSearch = () => {
@@ -28711,9 +28773,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     placeSearch();
     matchMedia("(max-width: 700px)").addEventListener("change", placeSearch);
     document.addEventListener("focusin", (ev) => {
-      if (ev.target.id === "topQ" && ev.target.value.trim()) {
-        state.sq = ev.target.value;
-        showTopResults();
+      if (ev.target.id === "topQ" || ev.target.id === "sQ") {
+        if (ev.target.id === "topQ" && ev.target.value.trim()) {
+          state.sq = ev.target.value;
+          showTopResults();
+        } else if (CL()) setTimeout(() => {
+          try {
+            sheetIndex();
+          } catch {
+          }
+        }, 0);
       }
     });
     document.addEventListener("keydown", (ev) => {
@@ -28954,7 +29023,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 221;
+  var BUILD = 223;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

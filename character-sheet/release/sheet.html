@@ -3702,6 +3702,9 @@ body.ch-locked .mn-lock{display:inline-flex}
 .chip-x { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border: 1px solid var(--amber-border); border-radius: 14px; font-weight: 600; }
 .chip-x button { min-height: 28px; min-width: 28px; padding: 0; background: none; border: 0; color: var(--muted); }
 @media (pointer: coarse) { .act-modes .mode-ed, .chip-x button { min-height: 44px; min-width: 44px; } }
+/* A save or skill a mode that's on changes: the mode's amber line round it. */
+#savesCard .li.mhl, #skillsCard .li.mhl { box-shadow: inset 0 0 0 2px var(--amber); border-radius: 6px; background: color-mix(in srgb, var(--amber) 8%, transparent); }
+#savesCard .li.mhl .b, #skillsCard .li.mhl .b { color: var(--amber); }
 
 </style>
 <script>
@@ -16210,8 +16213,10 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   var setTurn = (patch) => setPlay({ turn: patch === null ? {} : { ...CL().play?.turn || {}, ...patch } }, ["turn"]);
   async function nextTurn() {
-    const keys = turnModeKeys(CL());
+    const keys = turnModeKeys(CL()), was = CL().play?.activeModes || [];
     const r = newTurn(CL(), keys);
+    const afT = modesAfter(r.character, keys.filter((k) => was.includes(k)));
+    r.character = afT.character;
     const p = r.character.play = { ...r.character.play || {}, turn: {} };
     if (p.battle) p.battle = { ...p.battle, round: (p.battle.round || 1) + 1 };
     r.character.stamps = { ...r.character.stamps || {}, turn: (/* @__PURE__ */ new Date()).toISOString(), battle: (/* @__PURE__ */ new Date()).toISOString() };
@@ -16223,9 +16228,11 @@ ${cleanName(f.name)}: ${p.text}`;
         renderDock();
       }
       if (ended.length) toast(`${ended.length} mode${ended.length > 1 ? "s" : ""} switched off`);
+      showAfter(afT.lines);
       return;
     }
     toast(ended.length ? `New turn: ${ended.length} mode${ended.length > 1 ? "s" : ""} switched off` : "New turn. No turn-long modes were on.");
+    showAfter(afT.lines);
   }
   async function condSaveSet(name) {
     const cur = CL().play?.condSaves?.[name] || {};
@@ -16948,6 +16955,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return n2 ? [prefs.modes[k]?.label || k, n2] : null;
     }).filter(Boolean);
   }
+  function modeTouches(k) {
+    const c = state.char, on = c?.play?.activeModes || [];
+    if (!on.length) return [];
+    const ctx = { mods: D.mods, pb: D.pb }, prefs = actionPrefs(c), [kind, name] = k.split(":");
+    const ab3 = kind === "skill" ? D.skills?.[name]?.ab : name;
+    return on.filter((m) => {
+      const one = { ...c, play: { ...c.play, activeModes: [m] } }, a = modeAdjust(one, ctx);
+      const num6 = kind === "skill" ? a.skills?.[name] || a.checks?.[ab3] : a.saves?.[name] || a.allSaves;
+      const adv = modeMarks(one).some((x) => x.target === k || x.target === `check:${ab3}` && kind === "skill" || x.target === "allSaves" && kind === "save");
+      return !!num6 || adv;
+    }).map((m) => prefs.modes[m]?.label || m);
+  }
+  var mhl = (k) => {
+    const t = modeTouches(k);
+    return t.length ? [" mhl", `Changed by \u26A1 ${t.join(", ")}`] : ["", ""];
+  };
   function modCell(stat, base, what) {
     if (stat === "speed") {
       const c = state.char, on = c?.play?.activeModes || [], ctx = { mods: D.mods, pb: D.pb }, prefs = actionPrefs(c);
@@ -18746,9 +18769,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const quickList = sortActs(rows.filter((r) => r.quick && !r.hidden && !r.modeOnly));
     const qOpen = state.folds?.qref ?? true;
     const quick = !quickList.length ? lsGet("qrTipSeen", false) ? "" : `<div class="qr-tip small muted"><span>${ico("fa:thumbtack")} Tap the <i class="qdot-i"></i> dot on any row to pin it to a <b>Quick ref</b> box here.</span><button type="button" class="icon" data-act="qrTip" aria-label="Got it">${ico("fa:xmark")}</button></div>` : `<details class="card act-qr" data-fold="qref"${qOpen ? " open" : ""}><summary><span class="grow">\u25B8 Quick ref \xB7 ${plural(quickList.length, "item")}</span><span class="muted">${qOpen ? "\u25BE" : "\u25B8"}</span></summary>${quickList.length ? `<div class="qr-grid">${quickList.map((r) => `<button class="qr t-${kindOf(r)}" data-act="aInfo" data-key="${esc(r.key)}"><span class="qk">${esc(r.kind === "spell" ? "Spell" : r.tag)}</span><span class="qn">${esc(r.name)}</span>${r.tracker ? `<span class="qu num">${r.tracker.left}/${r.tracker.max}</span>` : ""}<i class="qdot${r.tracker && !r.tracker.left ? " out" : ""}"></i></button>`).join("")}</div>` : '<p class="small muted qr-empty">Tap the <i class="qdot-i"></i> dot on any row below to pin it here.</p>'}</details>`;
-    const modes = rows.filter((r) => r.mode && !r.hidden);
+    const modes = rows.filter((r) => r.mode && !r.hidden).sort((a, b) => (b.modeOn ? 1 : 0) - (a.modeOn ? 1 : 0));
     const mOpen = state.folds?.modes ?? true;
-    const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? " open" : ""}><summary><span class="grow">\u26A1 Modes</span><span>${mOpen ? "\u25BE" : "\u25B8"}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">\u26A1 ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ""}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ""}</button><button type="button" class="mode-ed" data-act="aEdit" data-key="${esc(r.key)}" aria-label="Edit ${esc(r.mode.label || r.name)}" title="Edit this mode">\u270E</button>`).join("")}<button type="button" class="mode-new" data-act="aNewMode">+ New mode</button></div></details>` : "";
+    const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? " open" : ""}><summary><span class="grow">\u26A1 Modes</span><span>${mOpen ? "\u25BE" : "\u25B8"}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">\u26A1 ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ""}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ""}</button>${r.modeOn ? "" : `<button type="button" class="mode-ed" data-act="aEdit" data-key="${esc(r.key)}" aria-label="Edit ${esc(r.mode.label || r.name)}" title="Edit this mode">\u270E</button>`}`).join("")}<button type="button" class="mode-new" data-act="aNewMode">+ New mode</button></div></details>` : "";
     const filtersOpen = !!state.actFiltersOpen, cards = false, flat = true;
     const hide = new Set(lsGet("actCols", []));
     const anyOpen = GROUPS2.some(([g]) => state.folds?.["ag:" + g] !== false);
@@ -18875,12 +18898,85 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return a ? { save: `${a} saves`, check: `${a} checks`, skill: a, passive: `Passive ${a}`, saveDc: `${a} spell save DC` }[k] || a : base;
   };
   var modeSummary = (m) => [...modeEffects(m).map((e) => `${modeStatLabel(e.stat)} ${modeNum(e.value)}${e.only ? ` (${e.only} only)` : ""}`), ...(m.adv || []).filter((x) => x && x.target).map((x) => `${x.x === "dis" ? "Disadvantage" : "Advantage"} on ${modeStatLabel(x.target, true).replace(/^Attack rolls against you$/, "attack rolls against you")}${x.only ? ` (${x.only} only)` : ""}`), m.resist?.length ? `Resistance to ${m.resist.join(", ")}` : "", m.duration === "turn" ? "until your next turn" : "", m.notes || ""].filter(Boolean).join(", ");
+  function modeGearOn(c, key2, m) {
+    const off = [], on = [];
+    for (const id of m.unequip || []) {
+      const it = (c.inventory || []).find((x) => x.id === id);
+      if (it?.equipped) {
+        c = updateItem(c, LB(), id, { equipped: false }).character;
+        off.push(id);
+      }
+    }
+    for (const id of m.equip || []) {
+      const it = (c.inventory || []).find((x) => x.id === id);
+      if (it && !it.equipped) {
+        c = updateItem(c, LB(), id, { equipped: true }).character;
+        on.push(id);
+      }
+    }
+    if (!off.length && !on.length) return { character: c, names: [] };
+    c = { ...c, play: { ...c.play || {}, modeGear: { ...c.play?.modeGear || {}, [key2]: { off, on } } } };
+    const nm2 = (id) => (c.inventory || []).find((x) => x.id === id)?.name;
+    return { character: c, names: [...off.map((id) => `${nm2(id)} off`), ...on.map((id) => `${nm2(id)} on`)] };
+  }
+  function gearBack(c, keys) {
+    const names = [];
+    for (const k of keys) {
+      const g = c.play?.modeGear?.[k];
+      if (!g) continue;
+      for (const id of g.off || []) {
+        const it = (c.inventory || []).find((x) => x.id === id);
+        if (it && !it.equipped) {
+          c = updateItem(c, LB(), id, { equipped: true }).character;
+          names.push(`${it.name} back on`);
+        }
+      }
+      for (const id of g.on || []) {
+        const it = (c.inventory || []).find((x) => x.id === id);
+        if (it?.equipped) {
+          c = updateItem(c, LB(), id, { equipped: false }).character;
+          names.push(`${it.name} off`);
+        }
+      }
+      const mg = { ...c.play.modeGear || {} };
+      delete mg[k];
+      c = { ...c, play: { ...c.play, modeGear: mg } };
+    }
+    return { character: c, names };
+  }
+  function modesAfter(c, keys, prefs = actionPrefs(c)) {
+    const lines = [];
+    {
+      const gb = gearBack(c, keys);
+      c = gb.character;
+      if (gb.names.length) toast(esc(gb.names.join(", ")));
+    }
+    for (const k of keys) {
+      const m = prefs.modes[k], af = m?.after;
+      if (!af) continue;
+      const label = m.label || k, bits = [];
+      if (+af.exh) {
+        const before = +c.play?.exhaustion || 0;
+        c = setExhaustion(c, before + +af.exh).character;
+        bits.push(`Exhaustion ${before} \u2192 ${+c.play?.exhaustion || 0}`);
+      }
+      if (af.cond && !(c.play?.conditions || []).some((x) => condName(x) === af.cond)) {
+        c = toggleCondition(c, af.cond).character;
+        bits.push(af.cond);
+      }
+      if (af.note) bits.push(af.note);
+      if (bits.length) lines.push(`<p><b>\u26A1 ${esc(label)} ended:</b> ${bits.map(esc).join(". ")}</p>`);
+    }
+    return { character: c, lines };
+  }
+  var showAfter = (lines) => lines.length ? ask("Mode ended", lines.join(""), [{ label: "OK", value: null, kind: "primary" }]) : null;
   async function modeToggle(key2) {
     const c = CL(), m = actionPrefs(c).modes[key2] || {}, on = (c.play?.activeModes || []).includes(key2), label = m.label || key2;
     if (on) {
-      await apply(toggleMode(c, key2));
+      const af = modesAfter(toggleMode(c, key2).character, [key2]);
+      await apply({ character: af.character, events: [] });
       toast(`\u26A1 ${esc(label)} off`);
-      return;
+      return showAfter(af.lines);
     }
     const row = actRow(key2), fromText = row?.text ? suggestMode(row.text, { columns: D.columns }).effects.filter((e) => e.value === "die" && !modeEffects(m).some((x) => x.stat === e.stat)) : [];
     let mode = m;
@@ -18927,13 +19023,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (!spendT.up) next = raiseWard(next, LB(), m.spend).character;
     } else if (spendT && spendT.left > 0) next = useTracker(next, LB(), m.spend, 1).character;
     if (m.onInsp) next = setInspiration(next, true).character;
+    {
+      const g = modeGearOn(next, key2, m);
+      next = g.character;
+      if (g.names.length) setTimeout(() => toast(esc(g.names.join(", "))), 600);
+    }
     const ctx = { mods: D.mods, pb: D.pb };
     const temp = modeEffects(m).filter((e) => e.stat === "tempHp").reduce((n2, e) => Math.max(n2, effNow(e, values || {}, ctx)), 0);
     if (temp > 0) next = setTempHp(next, temp).character;
     await apply({ character: next, events: [] });
     const what = modeNowText(mode, values || {}, ctx), u = until ?? mode.duration ?? "";
     const cur = actionPrefs(CL()).modes[key2] || mode;
-    if (!what && !modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend && !(cur.shows || []).length) {
+    if (!what && !modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend && !cur.after && !(cur.unequip || []).length && !(cur.equip || []).length && !(cur.shows || []).length) {
       toast(`\u26A1 ${esc(label)} is on, but it doesn't change any numbers yet. <button type="button" class="linkish" data-act="aModeSetup" data-key="${esc(key2)}">Set what it changes</button>`, "alert", 8e3, true);
       return;
     }
@@ -19330,6 +19431,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? "selected" : ""}>${esc(tkFull(t))} (${t.left}/${t.max})</option>`).join("")}<option value="__new">+ A new tracker for ${esc(r.name)}</option></select></label>
         <div id="aeNewTk" class="row wrap small" hidden><label>Uses <input id="aeNewMax" type="number" min="1" value="1" style="width:64px"></label><label>Comes back on <select id="aeNewReset"><option value="long">Long Rest</option><option value="short">Short Rest</option><option value="dawn">Dawn</option></select></label></div>
         <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
+      <section class="me-sec"><h4>Items while it\u2019s on</h4>
+        <div id="aeGear" class="me-shows">${[["unequip", "Takes off"], ["equip", "Puts on"]].flatMap(([w, l]) => (m[w] || []).map((id) => {
+        const it = (CL().inventory || []).find((x) => x.id === id);
+        return it ? `<span class="chip-x" data-gear="${w}" data-gid="${esc(id)}">${l}: ${esc(it.name)} <button type="button" data-show-del aria-label="Take it off the list">\u2715</button></span>` : "";
+      })).join("")}</div>
+        <div class="row wrap"><select id="aeGearOff"><option value="">+ Take off while it\u2019s on\u2026</option>${(CL().inventory || []).map((it) => `<option value="${esc(it.id)}">${esc(it.name)}${it.equipped ? " (equipped)" : ""}</option>`).join("")}</select>
+        <select id="aeGearOn"><option value="">+ Put on while it\u2019s on\u2026</option>${(CL().inventory || []).map((it) => `<option value="${esc(it.id)}">${esc(it.name)}${it.equipped ? " (equipped)" : ""}</option>`).join("")}</select></div>
+        <p class="small muted">E.g. your Shield comes off as the form starts and goes back on when it ends (also at the end of a battle or a Long Rest).</p></section>
+      <section class="me-sec"><h4>When it goes off</h4>
+        <div class="row wrap small"><label>Exhaustion <select id="aeAfExh">${[0, 1, 2, 3].map((n2) => `<option value="${n2}" ${(+m.after?.exh || 0) === n2 ? "selected" : ""}>${n2 ? `+${n2} level${n2 > 1 ? "s" : ""}` : "None"}</option>`).join("")}</select></label>
+        <label>A condition <select id="aeAfCond"><option value="">None</option>${CONDITIONS2.map((x) => `<option ${m.after?.cond === x ? "selected" : ""}>${x}</option>`).join("")}</select></label></div>
+        <label class="small">A reminder <input id="aeAfNote" value="${esc(m.after?.note || "")}" placeholder="e.g. Can't use it again until a Short Rest"></label>
+        <p class="small muted">Done when you switch it off, when the Turn button ends it, or when you end the battle. Not on a rest.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES2.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? "checked" : ""}> ${d}</label>`).join("")}</div></section>
       <section class="me-sec"><h4>How long</h4>
@@ -19349,6 +19463,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
               if (e.target.checked && text && !el.querySelector("#aeNums .me-row, #aeAds .me-row")) modeSuggest(text);
             }
             if (e.target.id === "aeSpend") el.querySelector("#aeNewTk").hidden = e.target.value !== "__new";
+            if ((e.target.id === "aeGearOff" || e.target.id === "aeGearOn") && e.target.value) {
+              const w = e.target.id === "aeGearOff" ? "unequip" : "equip", id = e.target.value, nm2 = e.target.selectedOptions[0].textContent.replace(/ \(equipped\)$/, "");
+              el.querySelector(`#aeGear [data-gid="${CSS.escape(id)}"]`)?.remove();
+              el.querySelector("#aeGear").insertAdjacentHTML("beforeend", `<span class="chip-x me-new" data-gear="${w}" data-gid="${esc(id)}">${w === "unequip" ? "Takes off" : "Puts on"}: ${esc(nm2)} <button type="button" data-show-del aria-label="Take it off the list">\u2715</button></span>`);
+              e.target.value = "";
+            }
             if (e.target.id === "aeShowAdd" && e.target.value) {
               const k = e.target.value, o = e.target.selectedOptions[0];
               if (!el.querySelector(`[data-showk="${CSS.escape(k)}"]`)) el.querySelector("#aeShows").insertAdjacentHTML("beforeend", `<span class="chip-x me-new" data-showk="${esc(k)}">${esc(o.textContent)} <button type="button" data-show-del aria-label="Take it off">\u2715</button></span>`);
@@ -19370,7 +19490,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           if (add) document.getElementById(add.dataset.meAdd === "num" ? "aeNums" : "aeAds").insertAdjacentHTML("beforeend", modeRowHtml(add.dataset.meAdd, add.dataset.meAdd === "num" ? "ac" : "save:STR", add.dataset.meAdd === "num" ? "" : "adv"));
           if (del) del.closest(".me-row").remove();
           if (ev.target.closest("[data-me-suggest]")) modeSuggest(text);
-          if (ev.target.closest("[data-show-del]")) ev.target.closest("[data-showk]").remove();
+          if (ev.target.closest("[data-show-del]")) ev.target.closest("[data-showk],[data-gid]").remove();
           if (ev.target.closest("[data-me-newatk]")) finish("newatk");
         }
       }
@@ -19402,7 +19522,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         c = rr.character;
         spendKey = rr.events[0].key;
       }
-      c = setMode(c, r.key, { label: val("aeLabel").trim() || r.name, effects, adv, ...res.length ? { resist: res } : {}, ...shows.length ? { shows } : {}, ...document.getElementById("aeInsp")?.checked ? { onInsp: true } : {}, ...spendKey ? { spend: spendKey } : {}, notes: val("aeNotes").trim(), ...val("aeDur") ? { duration: val("aeDur") } : {} }).character;
+      c = setMode(c, r.key, { label: val("aeLabel").trim() || r.name, effects, adv, ...res.length ? { resist: res } : {}, ...shows.length ? { shows } : {}, ...document.getElementById("aeInsp")?.checked ? { onInsp: true } : {}, ...spendKey ? { spend: spendKey } : {}, notes: val("aeNotes").trim(), ...val("aeDur") ? { duration: val("aeDur") } : {}, ...(() => {
+        const g2 = (w) => [...document.querySelectorAll(`#aeGear [data-gear="${w}"]`)].map((x) => x.dataset.gid);
+        return { ...g2("unequip").length ? { unequip: g2("unequip") } : {}, ...g2("equip").length ? { equip: g2("equip") } : {} };
+      })(), ...(() => {
+        const af = { ...+val("aeAfExh") ? { exh: +val("aeAfExh") } : {}, ...val("aeAfCond") ? { cond: val("aeAfCond") } : {}, ...val("aeAfNote").trim() ? { note: val("aeAfNote").trim() } : {} };
+        return Object.keys(af).length ? { after: af } : {};
+      })() }).character;
     } else if (r.mode) c = setMode(c, r.key, null).character;
     await apply({ character: c, events: [] });
     if (state.dm && document.getElementById("aeShare")) {
@@ -19586,7 +19712,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     };
     const bcls = (k) => marks[k] === "adv" ? " adv" : marks[k] === "dis" || marks[k] === "fail" ? " dis" : "";
     const abil = `<div class="card" id="abilCard"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">\u{1F512}</span>' : ""}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join("")}</div></div>`;
-    const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? "p1" : ""}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad("save:" + k)}<span class="b num${bcls("save:" + k)}" ${why("save:" + k) ? `title="${esc(why("save:" + k))}"` : ""}>${marks["save:" + k] === "fail" ? "Fail" : sign(D.saves[k].bonus)}</span></div>`).join("")}</div></div>`;
+    const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li${mhl("save:" + k)[0]}" ${mhl("save:" + k)[1] ? `title="${esc(mhl("save:" + k)[1])}"` : ""}><span class="dot ${D.saves[k].prof ? "p1" : ""}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad("save:" + k)}<span class="b num${bcls("save:" + k)}" ${why("save:" + k) ? `title="${esc(why("save:" + k))}"` : ""}>${marks["save:" + k] === "fail" ? "Fail" : sign(D.saves[k].bonus)}</span></div>`).join("")}</div></div>`;
     const DF = defences(c, LB(), D);
     const svIcon = (x) => x === "adv" ? '<span class="sv-ic a" title="Advantage">A</span>' : x === "dis" ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
     const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, ""))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">\xD7</button>` : ""}</span></div>`).join("")}</div>` : "";
@@ -19596,7 +19722,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const what = s.prof === 2 ? "expertise" : s.prof ? "proficient" : "not proficient";
       return locked ? `<span class="dot ${cls}" title="${esc(n2)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n2)}" aria-label="${esc(n2)}: ${what}. Change"></button>`;
     };
-    const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">\u25CB none \xB7 \u25CF prof \xB7 \u2299 exp. A / D: has Advantage / Disadvantage. ${locked ? "Locked: unlock at the top of the \u22EF menu to change these." : "Tap a circle or A / D to change it."}</p>` : ""}<div class="list">${Object.entries(D.skills).map(([n2, s]) => `<div class="li" title="${esc(skillWhy(c, n2, s).text)}">${dot(n2, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n2)}"><b class="ab">${s.ab}</b> ${esc(n2)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(", "))}</span>` : ""}</span>${ad("skill:" + n2)}<span class="b num${bcls("skill:" + n2)}">${sign(s.bonus)}</span></div>`).join("")}</div></div>`;
+    const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">\u25CB none \xB7 \u25CF prof \xB7 \u2299 exp. A / D: has Advantage / Disadvantage. ${locked ? "Locked: unlock at the top of the \u22EF menu to change these." : "Tap a circle or A / D to change it."}</p>` : ""}<div class="list">${Object.entries(D.skills).map(([n2, s]) => `<div class="li${mhl("skill:" + n2)[0]}" title="${esc([skillWhy(c, n2, s).text, mhl("skill:" + n2)[1]].filter(Boolean).join(". "))}">${dot(n2, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n2)}"><b class="ab">${s.ab}</b> ${esc(n2)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(", "))}</span>` : ""}</span>${ad("skill:" + n2)}<span class="b num${bcls("skill:" + n2)}">${sign(s.bonus)}</span></div>`).join("")}</div></div>`;
     const pv = D.passives, pr = D.proficiencies || c.proficiencies || {};
     const casting = D.casting.map((x) => `<dt>${esc(x.type === "other" ? `${x.cls} spells` : x.cls)}</dt><dd>spell DC ${x.dc} \xB7 attack ${sign(x.attack)} \xB7 ${x.ability || "?"}</dd>`).join("");
     const masteries = D.masteries || (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || "")).map((f) => f.name);
@@ -21013,7 +21139,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         closeBarDrop();
         return longRestDialog();
       case "endBattle": {
-        const r = endBattle(CL());
+        const wasOn = CL().play?.activeModes || [], r = endBattle(CL()), afB = modesAfter(r.character, wasOn);
+        r.character = afB.character;
+        setTimeout(() => showAfter(afB.lines), 400);
         r.character.play = { ...r.character.play || {}, turn: {}, battle: null, condSaves: {} };
         r.character.stamps = { ...r.character.stamps || {}, turn: (/* @__PURE__ */ new Date()).toISOString(), battle: (/* @__PURE__ */ new Date()).toISOString(), condSaves: (/* @__PURE__ */ new Date()).toISOString() };
         return apply({ ...r, character: endBattleReminders(r.character) }, { snapshot: "Before end of battle" }).then(() => toast("Battle over: temporary adjustments cleared"));
@@ -22178,6 +22306,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const endConc = conc ? !!$("#lrConc")?.checked : true;
     const landPick = $("#lrLand")?.value;
     const res = longRest(CL(), LB(), { endConcentration: endConc });
+    res.character = gearBack(res.character, Object.keys(CL().play?.modeGear || {})).character;
     await apply(res, { snapshot: "Before Long Rest" });
     const rr = res.events.find((e) => e.type === "regainRoll");
     if (rr) await dawnRollDialog(rr.rolls);
@@ -28541,7 +28670,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 204;
+  var BUILD = 205;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

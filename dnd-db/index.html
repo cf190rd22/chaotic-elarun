@@ -1464,6 +1464,8 @@ body.asg-on #detail { padding-top: 0 !important; }
 .fxb-open:hover { background: var(--hover); } .fxb-open b { font-size: 14.5px; } .fxb-open small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
 .fxb-listed { color: var(--accent); margin-left: 5px; font-size: 12px; }
 .fxb-fxs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 1px; font-size: 14px; max-width: 150px; }
+.fxb-picked { border: 2px solid var(--accent); border-radius: 14px; padding: 8px; margin: 0 0 10px; background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.fxb-pickh { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin: 0 2px 6px; flex-wrap: wrap; }
 .fxb-tp { flex-basis: 100%; border: 1px solid var(--border); border-radius: 12px; padding: 6px 10px; background: var(--panel); }
 .fxb-tp > summary { cursor: pointer; font-size: 13.5px; font-weight: 600; padding: 2px 0; } .fxb-tp > summary .hint { font-weight: 400; font-size: 12.5px; }
 .fxb-tg { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 5px 0; border-top: 1px solid var(--border); } .fxb-tg:first-of-type { margin-top: 6px; }
@@ -1478,6 +1480,7 @@ button.fxb-f.on { background: var(--accent); color: #fff; } .fxb-f.dmg { backgro
 .fxb-f.log { border: 1px solid var(--border); color: var(--muted); }
 .fxb-open .fxb-pick { margin-left: 7px; vertical-align: 1px; }
 .fxb-chips { display: inline-flex; flex-wrap: wrap; gap: 5px; }
+.fxb-chip, button.fxb-f { -webkit-touch-callout: none; user-select: none; }
 .fxb-chip { border: 1px solid var(--border); background: var(--panel); border-radius: 999px; padding: 4px 11px; min-height: 30px; font-size: 13px; color: var(--text); }
 .fxb-chip em { font-style: normal; color: var(--muted); font-size: 12px; margin-left: 2px; } .fxb-chip:hover { border-color: var(--accent); }
 .fxb-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; } .fxb-chip.on em { color: rgba(255,255,255,.85); } .fxb-chip:disabled { opacity: .45; }
@@ -8833,7 +8836,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.20'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.21'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13054,6 +13057,8 @@ const FxBrowse = {
   keys(k) { return k === '*' ? [] : this.label(k).keys || [k]; },
   has(x, k) { if (k === '*') return true; const ks = this.keys(k); return x.fx.some((y) => ks.includes(y)); },
   /** Multi-select filters: none ticked means everything. */
+  /** Click picks just that one (click it again to clear); Shift/Ctrl/⌘-click, or press and hold, adds or removes it. */
+  choose(cur, v, multi) { if (!v) return []; if (multi) return cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]; return cur.length === 1 && cur[0] === v ? [] : [v]; },
   sel(name) { const v = AsGuide.st[name]; return Array.isArray(v) ? v : v && v !== 'all' && v !== 'any' ? [v] : []; },
   econ(x) { return x.fx.includes('reaction') ? 'reaction' : x.fx.includes('bonus') ? 'bonus' : 'action'; },
   typeOk(x, types) { return !types.length || types.some((t) => (t === 'pick' ? !!AsMech.pickOf(x.e) : this.kindOf(x) === t)); },
@@ -13178,7 +13183,7 @@ const FxBrowse = {
     const groups = this.TAGG.map(([g, l]) => { const ids = [...cnt.keys()].filter((id) => id.startsWith(g + '|')).sort((a, b) => cnt.get(b) - cnt.get(a) || a.localeCompare(b));
       return ids.length ? `<div class="fxb-tg"><span class="fxb-tgl">${l}</span>${ids.map((id) => `<button class="fxb-chip sm${on.includes(id) ? ' on' : ''}" data-asg="fxtag" data-v="${esc(id)}" aria-pressed="${on.includes(id)}">${esc(id.split('|')[1])} <em>${cnt.get(id)}</em></button>`).join('')}</div>` : ''; }).join('');
     const open = AsGuide.st.fxTagOpen !== false || on.length;
-    return `<details class="fxb-tp"${open ? ' open' : ''}><summary data-asg="fxtagopen">What it does${on.length ? `: <b>${on.map((id) => esc(id.split('|')[1])).join(' + ')}</b> <button class="linkish" data-asg="fxtag" data-v="">clear</button>` : ' <span class="hint">tick to narrow; rows must match all</span>'}</summary>${groups || '<p class="hint">No tags in this list.</p>'}</details>`;
+    return `<details class="fxb-tp"${open ? ' open' : ''}><summary data-asg="fxtagopen">What it does${on.length ? `: <b>${on.map((id) => esc(id.split('|')[1])).join(' + ')}</b> <button class="linkish" data-asg="fxtag" data-v="">clear</button>` : ' <span class="hint">pick one to narrow; Shift-click or press and hold to add more (rows must match all)</span>'}</summary>${groups || '<p class="hint">No tags in this list.</p>'}</details>`;
   },
   listHtml() {
     const st = AsGuide.st, f = st.fx || 'leash', F = this.label(f), rows = this.rows(), cur = AsMech.current();
@@ -13201,10 +13206,11 @@ const FxBrowse = {
     return `<div class="fxb-head"><h3>${F.i} ${esc(sc1(F.l))} <span>${all.length}</span></h3>
         <div class="fxb-filters">${chips('fxtype', [['spell', '📜 Spells', n('spell')], ['feat', '🎓 Class features', n('feat')], ['power', '👹 Monster powers', n('power')], ...(AsMech.picks().size ? [['pick', 'Sly Flourish picks', n('pick')]] : [])], this.sel('fxType'))}
         ${f === 'bonus' || f === 'reaction' ? '' : chips('fxact', [['action', 'Action', na('action')], ['bonus', '⚡ Bonus action', na('bonus')], ['reaction', '↩️ Reaction', na('reaction')]], this.sel('fxAct'))}
-        <span class="fxb-shown">${rows.length === all.length ? '' : `Showing ${rows.length} of ${all.length}`}</span>
+        <span class="fxb-shown">${rows.length === all.length ? '<span class="hint">Shift-click (or press and hold) to pick several</span>' : `Showing ${rows.length} of ${all.length}`}</span>
         ${this.tagPanel(all)}
         <span class="clearable fxb-q"><input type="search" data-asg="fxq" placeholder="Filter by name…" value="${esc(AsGuide.fxq || '')}" aria-label="Filter by name"></span></div>
         ${this.keys(f).length === 1 && AS_MECH_TIPS[f] && AS_MECH_TIPS[f].length ? `<p class="hint fxb-tips">Goes with: ${AS_MECH_TIPS[f].map(esc).join(' · ')}</p>` : ''}</div>
+      ${(() => { const pk = this.pickId && rows.find((x) => x.e.id === this.pickId); return pk ? `<div class="fxb-picked"><div class="fxb-pickh"><span>🎲 Picked from these ${rows.length}</span><span><button class="ck-pill" data-asg="roll">🎲 Another</button> <button class="ck-q" data-asg="fxunpick" aria-label="Close">✕</button></span></div>${row(pk)}</div>` : ''; })()}
       <div class="fxb-list">${shown.map(row).join('') || '<p class="hint">Nothing in your library does this with those filters.</p>'}
       ${rows.length > shown.length ? `<button class="ck-pill" data-asg="fxall">Show all ${rows.length}</button>` : ''}</div>`;
   },
@@ -13479,11 +13485,23 @@ const AsGuide = {
   },
   wire() {
     const el = $('#detail');
+    // press and hold a filter chip to add it (phones have no Shift); iOS doesn't send contextmenu, so time it
+    const CHIP = '[data-asg="fxtype"],[data-asg="fxact"],[data-asg="fxtag"]';
+    let hold = null, held = false;
+    const multiTap = (b) => { held = true; b.dispatchEvent(new CustomEvent('click', { bubbles: true, detail: 'multi' })); if (navigator.vibrate) navigator.vibrate(10); };
+    el.addEventListener('pointerdown', (ev) => { const b = this.on && ev.pointerType !== 'mouse' && ev.target.closest(CHIP); held = false; clearTimeout(hold); if (b && b.dataset.v) hold = setTimeout(() => multiTap(b), 450); });
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, () => clearTimeout(hold));
+    el.addEventListener('click', (ev) => { if (held && ev.detail !== 'multi' && ev.target.closest(CHIP)) { held = false; ev.stopImmediatePropagation(); ev.preventDefault(); } }, true);
+    el.addEventListener('contextmenu', (ev) => {
+      const b = this.on && ev.target.closest(CHIP);
+      if (!b || !b.dataset.v) return;
+      ev.preventDefault(); if (!held) multiTap(b); held = false;
+    });
     el.addEventListener('keydown', (ev) => { if (this.on && (ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('.fxb-open')) { ev.preventDefault(); ev.target.click(); } });
     el.addEventListener('click', (ev) => {
       if (!this.on) return;
       const b = ev.target.closest('[data-asg]'); if (!b || b.tagName === 'INPUT') return;
-      const a = b.dataset.asg;
+      const a = b.dataset.asg, multi = ev.shiftKey || ev.metaKey || ev.ctrlKey || ev.detail === 'multi';
       if (a === 'close') return this.close();
       if (a === 'src') { this.st.src = b.dataset.v; this.sync(); return; }
       if (a === 'view') { this.st.view = b.dataset.v; this.sync(); return; }
@@ -13491,14 +13509,13 @@ const AsGuide = {
       if (a === 'fx') { this.st.fx = b.dataset.v; FxBrowse.showAll = false; this.save(); this.paintFx(); if (window.innerWidth < 721) { const m = $('#detail .fxb-main'); if (m) el.scrollTop += m.getBoundingClientRect().top - el.getBoundingClientRect().top - 8; } return; }
       if (a === 'fxgrp') { const sh = (this.st.fxShut = this.st.fxShut || {}); sh[b.dataset.k] = !sh[b.dataset.k]; this.save(); this.paintFx(); return; }
       if (a === 'fxtype' || a === 'fxact') {
-        const k = a === 'fxtype' ? 'fxType' : 'fxAct', v = b.dataset.v, cur = FxBrowse.sel(k);
-        this.st[k] = !v ? [] : cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
+        const k = a === 'fxtype' ? 'fxType' : 'fxAct';
+        this.st[k] = FxBrowse.choose(FxBrowse.sel(k), b.dataset.v, multi);
         this.save(); this.paintFx(); return;
       }
       if (a === 'fxtag') {
         ev.preventDefault(); ev.stopPropagation();
-        const v = b.dataset.v, cur = FxBrowse.sel('fxTags');
-        this.st.fxTags = !v ? [] : cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
+        this.st.fxTags = FxBrowse.choose(FxBrowse.sel('fxTags'), b.dataset.v, multi);
         this.save(); this.paintFx(); return;
       }
       if (a === 'fxtagopen') { setTimeout(() => { const d = $('#detail .fxb-tp'); if (d) { this.st.fxTagOpen = d.open; this.save(); } }, 0); return; }
@@ -13507,6 +13524,13 @@ const AsGuide = {
       if (a === 'sits') { this.sitOpen = !this.sitOpen; this.render(); return; }
       if (a === 'sit') { this.sitOpen = false; this.st.sit = !b.dataset.k || this.st.sit === b.dataset.k ? '' : b.dataset.k; this.sync(); el.scrollTop = 0; return; }
       if (a === 'clear') { this.st = { src: 'all', sit: '' }; this.q = ''; this.sync(); return; }
+      if (a === 'roll' && this.st.tab === 'fx') {
+        const rows = FxBrowse.rows().filter((x) => x.e.id !== FxBrowse.pickId);
+        if (!rows.length) return toast('Nothing matches those filters');
+        FxBrowse.pickId = rows[Math.floor(Math.random() * rows.length)].e.id; this.paintFx();
+        const pc = $('#detail .fxb-picked'); if (pc) pc.scrollIntoView({ block: 'nearest' }); return;
+      }
+      if (a === 'fxunpick') { FxBrowse.pickId = null; this.paintFx(); return; }
       if (a === 'roll') {
         const all = this.matching(this.st.src, this.st.sit).filter((x) => !this.pick || x.t !== this.pick.t);
         if (!all.length) return toast('No tips match those filters');

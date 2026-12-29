@@ -3726,5 +3726,5 @@ body.ch-locked .mn-lock{display:inline-flex}
 .tk-pins .hp-ctl input { font-size: 15px; min-width: 0; }
 /* Item actions (Equip, Attune, Check item, Edit, ± Adjust, ⚡ Mode, −/+): 44px touch targets on a phone. */
 @media (pointer: coarse), (max-width: 600px) { button[data-act^="it"]:not(.it-sq), .it-row .body button[data-act="battlePin"], .side button[data-act="battlePin"] { min-height: 44px; } }
-/* Actions: a little space and a faint line where one kind ends and the next starts (weapons, items, spells, features). */
-#main .nrt > .nr-gap { height: 0; margin: 10px 0 2px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, var(--muted) 40%); }
+/* Actions: a gap, nothing drawn, where one kind ends and the next starts (weapons, items, spells, features). */
+#main .nrt > .nr-gap { height: 14px; border: 0; }

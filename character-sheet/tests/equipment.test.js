@@ -232,3 +232,10 @@ test('an item’s charges tracker is there only while the item is in use', () =>
   assert.equal(tk(c).active, false);
   assert.equal(tk(c).used, 3, 'charges spent are kept while it is put away');
 });
+
+test('worn armour of an unknown type (magic armour with no base set) never breaks: no "?" category, no training note', () => {
+  const ctx = { mods: { DEX: 2 }, scores: { STR: 10 }, proficiencies: { armor: ['Light armor'] }, resolved: [{ item: { name: 'Armor, +1, +2, or +3', equipped: true }, kind: 'armor', rec: null }] };
+  let r; assert.doesNotThrow(() => { r = Q.armorClass({}, null, ctx); });
+  assert.equal(r.ac, 12);
+  assert.ok(!r.notes.some((n) => /aren’t trained/.test(n)));
+});

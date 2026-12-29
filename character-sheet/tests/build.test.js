@@ -168,3 +168,8 @@ test('spell picks naming two lists and a school; choosing the spellcasting abili
   const d = derive(c, lib);
   assert.deepEqual(d.casting.map((x) => [x.cls, x.dc]), [['Magic Initiate', 13]]);
 });
+
+test('a species named with regex characters ("?") still loads its traits', () => {
+  const e = { type: 'species', name: '?', source: 'Homebrew', text: 'As a ?, you have these special traits.\nLineage. Choose one of the following:\nMoon Way. One.\nSun Path. Two.' };
+  assert.doesNotThrow(() => B.speciesTraits(e));
+});

@@ -180,7 +180,7 @@ export function fromDdb(f, lib = null) {
     const k = c.levels.find((l) => fold(l.cls) === fold(name))?.cls || name;
     const sub = (lib?.subclassesOf?.(k) || []).find((s) => said(s.name));
     if (sub) { c.subclasses[k] = sub.name; continue; }
-    const m = new RegExp(`\\*\\s*${name}\\s+Subclass[^\\n]*\\n+\\s*\\|\\s*([^\\n•(]+)`, 'i').exec(features);
+    const m = new RegExp(`\\*\\s*${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+Subclass[^\\n]*\\n+\\s*\\|\\s*([^\\n•(]+)`, 'i').exec(features);
     if (m) { c.subclasses[k] = m[1].trim(); notes.push(`Subclass ${m[1].trim()} isn't in your database: its features will show once the DM adds it.`); }
   }
 

@@ -435,7 +435,7 @@ export function armorClass(c, lib, ctx) {
   const flags = { stealthDis: null, untrained: null, strShort: null };
   let base;
   if (body) {
-    const a = body.rec || { base: 10, dexCap: Infinity, category: '?' };
+    const a = body.rec || { base: 10, dexCap: Infinity, category: null };   // armour not on the tables: its type isn't known (Edit → Works as)
     const dex = Math.min(mods.DEX, a.dexCap);
     base = a.base + dex;
     parts.push({ source: body.item.name, value: a.base }, ...(a.dexCap ? [{ source: `Dexterity${Number.isFinite(a.dexCap) ? ` (max ${a.dexCap})` : ''}`, value: dex }] : []));
@@ -480,7 +480,7 @@ export function armorClass(c, lib, ctx) {
   for (const r of eq) if (r.needsAttunement && !r.attuned && (r.magic?.acBonus || r.magic?.saveBonus || r.magic?.setScore || r.magic?.checkBonus || r.magic?.spell)) notes.push(`${r.item.name} needs attunement before it works.`);
   return { ac, parts, notes, flags, armor: body ? body.item.name : null, shield: shield ? shield.item.name : null, heavySpeedPenalty: !!(body?.rec?.strength && scores.STR < body.rec.strength) };
 }
-const trained = (list, category) => (list || []).some((x) => new RegExp('\\b' + (category === 'Shield' ? 'shields?' : category) + '\\b', 'i').test(x) || /\ball armor\b/i.test(x));
+const trained = (list, category) => (list || []).some((x) => new RegExp('\\b' + (category === 'Shield' ? 'shields?' : String(category).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) + '\\b', 'i').test(x) || /\ball armor\b/i.test(x));
 
 /** Is the character proficient with this weapon? (Simple / Martial, a named weapon, or "Martial weapons that have the Finesse or Light property".) */
 export function weaponProficient(profs, w) {
@@ -489,7 +489,7 @@ export function weaponProficient(profs, w) {
     const t = fold(p);
     if (key(p) === key(w.name) || key(p) === key(w.name) + 's' || PLURAL(key(p)) === key(w.name)) return true;
     const anyCat = /^(?:all )?(?:melee|ranged) weapons/i.test(t);   // "Ranged weapons", whatever the category
-    const cat = anyCat || new RegExp('\\b' + w.category.toLowerCase() + '\\b').test(t);
+    const cat = anyCat || new RegExp('\\b' + String(w.category).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(t);
     if (!cat) continue;
     if (/\bmelee\b/i.test(t) && w.ranged) continue;
     if (/\branged\b/i.test(t) && !w.ranged) continue;

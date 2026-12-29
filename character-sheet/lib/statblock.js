@@ -200,7 +200,7 @@ export function blockVariants(b) {
 const variantOk = (s, variant) => {
   if (!variant) return true;
   const m = /\(([^()]*?)\s+[Oo]nly\b/.exec(String(s || ''));
-  return !m || new RegExp(`\\b${variant}\\b`, 'i').test(m[1]);
+  return !m || new RegExp(`\\b${String(variant).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(m[1]);
 };
 
 /* ---------- filling in the numbers ---------- */
@@ -244,7 +244,7 @@ export function scaleText(text, ctx = {}) {
 /** Pick one of "20 (Air only) or 30 (Land and Water only)". */
 function pickVariant(s, variant) {
   if (!variant) return s;
-  return String(s).replace(/(\d+)\s*\(([^()]*?)\s+only\)\s*or\s*(\d+)\s*\(([^()]*?)\s+only\)/gi, (m, a, x, b, y) => (new RegExp(`\\b${variant}\\b`, 'i').test(x) ? a : new RegExp(`\\b${variant}\\b`, 'i').test(y) ? b : m));
+  return String(s).replace(/(\d+)\s*\(([^()]*?)\s+only\)\s*or\s*(\d+)\s*\(([^()]*?)\s+only\)/gi, (m, a, x, b, y) => (new RegExp(`\\b${String(variant).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(x) ? a : new RegExp(`\\b${String(variant).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(y) ? b : m));
 }
 
 /**

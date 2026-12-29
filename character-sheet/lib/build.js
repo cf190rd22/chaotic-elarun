@@ -70,7 +70,7 @@ export function speciesTraits(entry) {
     if (!l || /^\uFFFC$/.test(l)) continue;
     const li = leadIn(l);
     const last = out[out.length - 1];
-    if (li && opener && (/\(/.test(li.name) || (opener.options.length && li.name.split(' ').pop() === opener.options[0].name.split(' ').pop()) || new RegExp('\\b' + (entry.name || '#') + '\\b', 'i').test(li.name))) {
+    if (li && opener && (/\(/.test(li.name) || (opener.options.length && li.name.split(' ').pop() === opener.options[0].name.split(' ').pop()) || new RegExp('\\b' + String(entry.name || '#').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(li.name))) {
       opener.options.push(li);
       continue;
     }

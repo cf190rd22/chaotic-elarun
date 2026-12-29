@@ -3746,6 +3746,10 @@ body.ch-locked .mn-lock{display:inline-flex}
 /* Search results: laid out on their own, so redrawing them on each key doesn't make the browser re-check the whole page. */
 .search-pane { contain: layout style; }
 
+/* Import check: D&D Beyond differences. A row that uses D&D Beyond’s number is set apart; its button is a full touch target on a phone. */
+.ic-diff.using .ic-line { opacity: .85; }
+@media (pointer: coarse), (max-width: 600px) { .ic-diff button[data-icuse] { min-height: 44px; } }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -7714,20 +7718,108 @@ ${it.text || ""}`)])];
     const o = c.origins[origin] = c.origins[origin] || {};
     o[key2] = [...o[key2] || [], ...values];
   };
+  var isImported = (c) => !!(c.importedFrom || c.importedAs || /^(D&D Beyond|the old sheet)$/.test(c.importCheck?.from || ""));
+  var scoresAreTotals = (c) => isImported(c) && !c.creationChecked && !(c.abilities?.bonuses || []).length;
+  function mendImport(c, lib, { wear = null } = {}) {
+    if (!isImported(c) || c.importMended) return { character: c, notes: [] };
+    const next = clone5(c), notes = [];
+    next.importMended = 1;
+    if (!next.creationChecked) {
+      const bg = (next.abilities?.bonuses || []).filter((b) => b.origin === "background");
+      if (bg.length) {
+        for (const b of bg) next.abilities.base[b.ab] = (+next.abilities.base[b.ab] || 0) - (+b.value || 0);
+        notes.push(`Ability scores: your background's ${bg.map((b) => `${b.ab} +${b.value}`).join(", ")} had been added on top of the imported scores, which already included ${bg.length > 1 ? "them" : "it"}. Taken back off, so ${bg.map((b) => `${b.ab} ${+next.abilities.base[b.ab] + +b.value}`).join(" and ")} as imported.`);
+      }
+    }
+    for (const f of [...next.feats || []]) {
+      const m = /^(.*) \(2nd\)$/.exec(f.name || "");
+      if (!m || f.origin !== "background") continue;
+      const twin = next.feats.find((x) => x !== f && !x.origin && x.levelIndex == null && !x.from && fold(x.name) === fold(m[1]));
+      if (!twin) continue;
+      next.feats = next.feats.filter((x) => x !== twin);
+      const old = f.name;
+      f.name = twin.name;
+      const swap = (o) => {
+        for (const k of Object.keys(o || {})) {
+          if (o[k] === old) o[k] = twin.name;
+        }
+      };
+      for (const x of next.spells || []) swap(x);
+      for (const x of next.trackers || []) swap(x);
+      for (const x of next.custom?.features || []) swap(x);
+      for (const x of next.pending || []) swap(x);
+      notes.push(`${twin.name} was on the sheet twice (from the import, and again from your background): now once, as your background's Origin feat.`);
+    }
+    const ic = next.importCheck;
+    if (ic && next.importedFrom === "D&D Beyond") {
+      ic.ddb = ic.ddb || {};
+      if (next.acBase && next.acSource !== "calc" && next.acSource !== "old") {
+        if (ic.ddb.ac == null) ic.ddb.ac = +next.acBase;
+        next.acSource = "calc";
+        if (wear) {
+          const w = wear(next, lib, ic.ddb.ac);
+          if (w.note) {
+            next.inventory = w.character.inventory;
+            notes.push(w.note);
+          }
+        }
+      }
+      const hpi = (ic.items || []).findIndex((x) => /^HP max: average per level gives \d+; D&D Beyond says \d+; difference/.test(x.text));
+      if (hpi >= 0) {
+        const m = /D&D Beyond says (\d+); difference ([+-]?\d+)/.exec(ic.items[hpi].text);
+        if (m) {
+          if (ic.ddb.hpMax == null) ic.ddb.hpMax = +m[1];
+          next.adjust = { ...next.adjust || {} };
+          next.adjust.hpMax = (+next.adjust.hpMax || 0) - +m[2];
+          if (!next.adjust.hpMax) delete next.adjust.hpMax;
+        }
+      }
+      ic.items = (ic.items || []).filter((x) => !/^AC: D&D Beyond says \d+; worked out from your items/.test(x.text) && !/^HP max: average per level gives/.test(x.text));
+    }
+    if (notes.length && ic) ic.items = [...ic.items || [], ...notes.map((text) => ({ text, done: false }))];
+    return { character: next, notes };
+  }
+  var listedSkills = (e) => Object.keys(SKILLS).filter((s) => new RegExp("\\b" + s + "\\b", "i").test(e?.fields?.["Skill Proficiencies"] || ""));
+  function unrecordedBackgroundSkills(c, lib) {
+    const e = c.background ? resolve(c, lib, "background", c.background).entry : null;
+    if (!e) return [];
+    const claimed = new Set(Object.values(c.origins || {}).flatMap((o) => o?.skills || []));
+    return listedSkills(e).filter((s) => c.proficiencies?.skills?.[s] && !claimed.has(s));
+  }
+  function tidyBackgroundSkills(c, lib) {
+    const pend = (c.pending || []).filter((p) => p.origin === "background" && p.kind === "skills" && /: you already had /.test(p.title || ""));
+    if (!pend.length) return c;
+    const stray = new Set(unrecordedBackgroundSkills(c, lib));
+    let next = c;
+    for (const p of pend) {
+      const had = String(p.title).replace(/^.*?: you already had /, "").replace(/; choose another.*$/, "").split(/,\s*/).filter(Boolean);
+      if (!had.length || !had.every((s) => stray.has(s))) continue;
+      if (next === c) next = clone5(c);
+      next.pending = next.pending.filter((q) => q !== p && !(q.origin === p.origin && q.kind === p.kind && q.title === p.title));
+      remember(next, "background", "skills", had);
+    }
+    return next;
+  }
   var dropBuildStep = (c, kind) => {
     c.pending = (c.pending || []).filter((p) => !(p.build && p.kind === kind));
   };
   function chooseBackground(c, lib, name, increases = [], custom = null) {
     const e = custom || resolve(c, lib, "background", name).entry;
     if (!e) throw new Error(`${name} is not in your database`);
+    const stray = unrecordedBackgroundSkills(c, lib);
+    const inTotals = scoresAreTotals(c);
     const next = removeOrigin(c, "background");
+    for (const s of stray) if (next.proficiencies.skills?.[s] === 1) delete next.proficiencies.skills[s];
     if (custom) next.owned = { ...next.owned || {}, [ownedKey("background", custom.name)]: custom };
     dropBuildStep(next, "background");
     next.background = e.name;
     const allowedAb = backgroundAbilities(e);
-    for (const x of increases) if (allowedAb.includes(x.ab) && +x.value) next.abilities.bonuses.push({ ab: x.ab, value: +x.value, source: e.name, origin: "background" });
+    for (const x of increases) if (allowedAb.includes(x.ab) && +x.value) {
+      next.abilities.bonuses.push({ ab: x.ab, value: +x.value, source: e.name, origin: "background" });
+      if (inTotals) next.abilities.base[x.ab] = (+next.abilities.base[x.ab] || 0) - +x.value;
+    }
     const f = e.fields || {}, pending = [], base = { levelIndex: null, origin: "background" };
-    const listed = Object.keys(SKILLS).filter((s) => new RegExp("\\b" + s + "\\b", "i").test(f["Skill Proficiencies"] || ""));
+    const listed = listedSkills(e);
     next.proficiencies.skills = { ...next.proficiencies.skills || {} };
     const got = listed.filter((s) => !next.proficiencies.skills[s]);
     for (const s of got) next.proficiencies.skills[s] = 1;
@@ -7740,7 +7832,11 @@ ${it.text || ""}`)])];
     else if (tp && !/^none$/i.test(tp)) remember(next, "background", "tools", addProficiencies(next, { tools: [tp] }).tools);
     const featEntryName = String(f.Feat || "").trim();
     const featName = featEntryName && featInstanceName(next, featEntryName);
-    if (featName) {
+    const imported = featEntryName && isImported(c) && next.feats.find((x) => !x.origin && x.levelIndex == null && !x.from && fold(x.name) === fold(featEntryName));
+    if (imported) {
+      imported.origin = "background";
+      imported.from = e.name;
+    } else if (featName) {
       next.feats.push({ name: featName, origin: "background", from: e.name });
       const fe = lib.find("feat", featEntryName.replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", featEntryName);
       if (fe) {
@@ -13953,60 +14049,12 @@ ${cleanName(f.name)}: ${p.text}`;
       it.chargesKey = key2;
     }
     const hpMax = num5(f.MaxHP);
-    if (lib && hpMax) {
-      const d = derive(c, lib);
-      if (d.hpMax !== hpMax) {
-        c.adjust.hpMax = hpMax - d.hpMax;
-        notes.push(`HP max: average per level gives ${d.hpMax}; D&D Beyond says ${hpMax}; difference ${c.adjust.hpMax > 0 ? "+" : ""}${c.adjust.hpMax} kept as an HP adjustment.`);
-      }
-    }
     const ac = num5(f.AC);
-    if (lib && ac && tables) {
-      const kinds = [...tables.armor.values()];
-      const madeOf = (name) => {
-        const n2 = fold(name);
-        return kinds.filter((a) => a.kind === "armor" && n2.includes(fold(a.name).replace(/\s*armou?r$/, "").split(" ")[0])).sort((a, b) => b.name.length - a.name.length)[0] || null;
-      };
-      const shieldOf = (name) => /\bshield\b/i.test(name) ? kinds.find((a) => a.kind === "shield") : null;
-      const suits = c.inventory.map((x) => ({ x, a: x.base ? kinds.find((k) => k.name === x.base && k.kind === "armor") : x.custom ? madeOf(x.name) : null })).filter((y) => y.a);
-      const shields = c.inventory.map((x) => ({ x, a: x.base ? kinds.find((k) => k.name === x.base && k.kind === "shield") : x.custom ? shieldOf(x.name) : null })).filter((y) => y.a);
-      const acWith = (suit, shield) => {
-        const t = JSON.parse(JSON.stringify(c));
-        for (const it of t.inventory) {
-          if (suit && it.id === suit.x.id) {
-            it.equipped = true;
-            if (it.custom) {
-              it.base = suit.a.name;
-              delete it.custom;
-            }
-          }
-          if (shield && it.id === shield.x.id) {
-            it.equipped = true;
-            if (it.custom) {
-              it.base = shield.a.name;
-              delete it.custom;
-            }
-          }
-        }
-        return { t, ac: derive(t, lib).ac };
-      };
-      if (derive(c, lib).ac !== ac) {
-        const tries = [...suits.map((a) => [a, null]), ...suits.flatMap((a) => shields.map((b) => [a, b])), ...shields.map((b) => [null, b])];
-        found: for (const [suit, shield] of tries) {
-          const r = acWith(suit, shield);
-          if (r.ac === ac) {
-            c.inventory = r.t.inventory;
-            notes.push(`Wearing ${[suit && `${suit.x.name} (${suit.a.name})`, shield && shield.x.name].filter(Boolean).join(" and ")}: that gives D&D Beyond's AC ${ac}.`);
-            break found;
-          }
-        }
-      }
-    }
     if (lib && ac) {
-      const d = derive(c, lib);
-      if (d.ac !== ac) {
-        c.acBase = ac;
-        notes.push(`AC: D&D Beyond says ${ac}; worked out from your items it's ${d.ac}. Kept ${ac}: the sheet will ask which to use.`);
+      const w = wearForAc(c, lib, ac);
+      if (w.note) {
+        c.inventory = w.character.inventory;
+        notes.push(w.note);
       }
     }
     const extra = [
@@ -14035,42 +14083,144 @@ ${cleanName(f.name)}: ${p.text}`;
     const masteries = c.custom.features.filter((x) => /weapon mastery/i.test(x.group || ""));
     if (masteries.length) notes.push(`Weapon mastery picks brought across: ${masteries.map((x) => x.name).join(", ")}.`);
     else if (/mastery propert/i.test(features)) notes.push("Weapon mastery: your feature or feat gives it, but no weapon pick was found in the PDF. Choose it on Features.");
-    if (lib) {
-      const d = derive(c, lib), diff = [];
-      const v = (k) => {
-        const key2 = Object.keys(f).find((x) => x.trim() === k);
-        return key2 ? num5(f[key2]) : null;
-      };
-      const cmp = (label, theirs, ours, signed2 = true) => {
-        if (theirs == null || ours == null || theirs === ours) return;
-        const fm = (n2) => (signed2 && n2 >= 0 ? "+" : "") + n2;
-        diff.push(`${label} ${fm(ours)} here, ${fm(theirs)} on D&D Beyond`);
-      };
-      cmp("Proficiency bonus", v("ProfBonus"), d.pb);
-      cmp("Initiative", v("Init"), d.initiative);
-      cmp("Speed", v("Speed"), d.speed, false);
-      const FULL = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
-      for (const a of ABIL2) cmp(`${FULL[a]} save`, v(`ST ${FULL[a]}`), d.saves?.[a]?.bonus);
-      const SKILL_BOX = { "Animal Handling": "Animal", "Sleight of Hand": "SleightofHand" };
-      for (const n2 of Object.keys(SKILLS)) {
-        cmp(n2, v(SKILL_BOX[n2] || n2.replace(/\s+/g, "")), d.skills?.[n2]?.bonus);
-      }
-      [["Perception", "Passive1"], ["Insight", "Passive2"], ["Investigation", "Passive3"]].forEach(([n2, k]) => cmp(`Passive ${n2}`, v(k), d.passives?.[n2], false));
-      for (let i = 0; f[`spellCastingClass${i}`] !== void 0; i++) {
-        const cls2 = tidy(f[`spellCastingClass${i}`]), cs = (d.casting || []).find((x) => fold(x.cls) === fold(cls2));
-        if (!cs) {
-          if (cls2) diff.push(`${cls2} spellcasting isn't worked out by this sheet`);
-          continue;
-        }
-        cmp(`${cls2} spell save DC`, num5(f[`spellSaveDC${i}`]), cs.dc, false);
-        cmp(`${cls2} spell attack`, num5(f[`spellAtkBonus${i}`]), cs.attack);
-      }
-      if (diff.length) notes.push(`Different from D&D Beyond (the sheet's own numbers are used; check why): ${diff.join("; ")}.`);
-    }
     c.legacy = { from: "ddb", fields: f };
     c.migrationNotes = notes;
-    c.importCheck = { from: "D&D Beyond", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })), matches: autoMatched };
+    c.importCheck = { from: "D&D Beyond", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })), matches: autoMatched, ddb: ddbNumbers(f) };
     return { character: c, notes };
+  }
+  function wearForAc(c, lib, ac) {
+    const tables = equipmentTables(lib);
+    const kinds = [...tables.armor.values()];
+    const madeOf = (name) => {
+      const n2 = fold(name);
+      return kinds.filter((a) => a.kind === "armor" && n2.includes(fold(a.name).replace(/\s*armou?r$/, "").split(" ")[0])).sort((a, b) => b.name.length - a.name.length)[0] || null;
+    };
+    const shieldOf = (name) => /\bshield\b/i.test(name) ? kinds.find((a) => a.kind === "shield") : null;
+    const kindOf2 = (x, want) => {
+      if (x.base) return kinds.find((k) => k.name === x.base && k.kind === want) || null;
+      if (!x.custom) {
+        const r = resolveItem(lib, tables, x);
+        if (r?.kind === want) return r.rec || { name: x.name, kind: want };
+      }
+      return want === "armor" ? x.custom ? madeOf(x.name) : null : x.custom ? shieldOf(x.name) : null;
+    };
+    const suits = c.inventory.map((x) => ({ x, a: kindOf2(x, "armor") })).filter((y) => y.a);
+    const shields = c.inventory.map((x) => ({ x, a: kindOf2(x, "shield") })).filter((y) => y.a);
+    const acWith = (suit, shield) => {
+      const t = JSON.parse(JSON.stringify(c));
+      t.acSource = "calc";
+      for (const it of t.inventory) {
+        if (suit && it.id === suit.x.id) {
+          it.equipped = true;
+          if (it.custom) {
+            it.base = suit.a.name;
+            delete it.custom;
+          }
+        }
+        if (shield && it.id === shield.x.id) {
+          it.equipped = true;
+          if (it.custom) {
+            it.base = shield.a.name;
+            delete it.custom;
+          }
+        }
+      }
+      return { t, ac: derive(t, lib).ac };
+    };
+    if (derive({ ...c, acSource: "calc" }, lib).ac !== ac) {
+      const tries = [...suits.map((a) => [a, null]), ...suits.flatMap((a) => shields.map((b) => [a, b])), ...shields.map((b) => [null, b])];
+      for (const [suit, shield] of tries) {
+        const r = acWith(suit, shield);
+        if (r.ac === ac) {
+          return { character: { ...c, inventory: r.t.inventory }, note: `Wearing ${[suit && `${suit.x.name} (${suit.a.name})`, shield && shield.x.name].filter(Boolean).join(" and ")}: that gives D&D Beyond's AC ${ac}.` };
+        }
+      }
+    }
+    return { character: c, note: "" };
+  }
+  var FULL = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
+  var SKILL_BOX = { "Animal Handling": "Animal", "Sleight of Hand": "SleightofHand" };
+  function ddbNumbers(f) {
+    const v = (k) => {
+      const key2 = Object.keys(f).find((x) => x.trim() === k);
+      return key2 ? num5(f[key2]) : null;
+    };
+    const out = { ac: v("AC"), hpMax: v("MaxHP"), pb: v("ProfBonus"), init: v("Init"), speed: v("Speed"), scores: {}, saves: {}, skills: {}, passives: {}, casting: [] };
+    for (const a of ABIL2) {
+      out.scores[a] = v(a);
+      out.saves[a] = v(`ST ${FULL[a]}`);
+    }
+    for (const n2 of Object.keys(SKILLS)) out.skills[n2] = v(SKILL_BOX[n2] || n2.replace(/\s+/g, ""));
+    [["Perception", "Passive1"], ["Insight", "Passive2"], ["Investigation", "Passive3"]].forEach(([n2, k]) => {
+      out.passives[n2] = v(k);
+    });
+    for (let i = 0; f[`spellCastingClass${i}`] !== void 0; i++) {
+      const cls = tidy(f[`spellCastingClass${i}`]);
+      if (cls) out.casting.push({ cls, dc: num5(f[`spellSaveDC${i}`]), attack: num5(f[`spellAtkBonus${i}`]) });
+    }
+    return out;
+  }
+  function ddbDiffs(c, lib) {
+    const t = c?.importCheck?.ddb;
+    if (!t || !lib) return [];
+    const useAc = !!(c.acBase && c.acSource === "old"), useHp = +(c.importCheck.useDdb?.hp || 0);
+    const calc = JSON.parse(JSON.stringify(c));
+    calc.acSource = "calc";
+    if (useHp) calc.adjust = { ...calc.adjust || {}, hpMax: (+calc.adjust?.hpMax || 0) - useHp };
+    const d = derive(calc, lib), out = [];
+    const add = (key2, label, ours, theirs, signed2 = true, extra = {}) => {
+      if (theirs == null || ours == null) return;
+      if (theirs !== ours || extra.using) out.push({ key: key2, label, ours, theirs, signed: signed2, ...extra });
+    };
+    add("ac", "Armor Class", d.ac, t.ac, false, { use: "ac", using: useAc });
+    add("hp", "Hit Point maximum", d.hpMax, t.hpMax, false, { use: "hp", using: !!useHp });
+    for (const a of ABIL2) add("score:" + a, FULL[a], d.scores?.[a], t.scores?.[a], false);
+    add("pb", "Proficiency bonus", d.pb, t.pb);
+    add("init", "Initiative", d.initiative, t.init);
+    add("speed", "Speed", d.speed, t.speed, false);
+    for (const a of ABIL2) add("save:" + a, `${FULL[a]} save`, d.saves?.[a]?.bonus, t.saves?.[a]);
+    for (const n2 of Object.keys(SKILLS)) add("skill:" + n2, n2, d.skills?.[n2]?.bonus, t.skills?.[n2]);
+    for (const n2 of ["Perception", "Insight", "Investigation"]) add("passive:" + n2, `Passive ${n2}`, d.passives?.[n2], t.passives?.[n2], false);
+    for (const x of t.casting || []) {
+      const cs = (d.casting || []).find((y) => fold(y.cls) === fold(x.cls));
+      if (!cs) {
+        out.push({ key: "cast:" + x.cls, label: `${x.cls} spellcasting`, ours: null, theirs: null, text: `${x.cls} spellcasting isn't worked out by this sheet` });
+        continue;
+      }
+      add("dc:" + x.cls, `${x.cls} spell save DC`, cs.dc, x.dc, false);
+      add("atk:" + x.cls, `${x.cls} spell attack`, cs.attack, x.attack);
+    }
+    const seen = c.importCheck.seen || {};
+    return out.filter((x) => x.using || seen[x.key] !== `${x.ours}|${x.theirs}`);
+  }
+  function useDdbNumber(c, lib, which, on) {
+    const t = c?.importCheck?.ddb;
+    if (!t) return c;
+    const next = JSON.parse(JSON.stringify(c));
+    next.importCheck.useDdb = { ...next.importCheck.useDdb || {} };
+    if (which === "ac") {
+      if (on) {
+        next.acBase = t.ac;
+        next.acBonuses = (next.acBonuses || []).filter((b) => b.manual);
+        next.acSource = "old";
+      } else next.acSource = "calc";
+    } else if (which === "hp") {
+      const had = +(next.importCheck.useDdb.hp || 0);
+      next.adjust = { ...next.adjust || {} };
+      const base = (+next.adjust.hpMax || 0) - had;
+      if (on) {
+        const calc = JSON.parse(JSON.stringify(next));
+        calc.adjust.hpMax = base;
+        const delta = t.hpMax - derive(calc, lib).hpMax;
+        next.adjust.hpMax = base + delta;
+        next.importCheck.useDdb.hp = delta;
+      } else {
+        next.adjust.hpMax = base;
+        delete next.importCheck.useDdb.hp;
+      }
+      if (!next.adjust.hpMax) delete next.adjust.hpMax;
+    }
+    return next;
   }
 
   // lib/audit.js
@@ -15549,6 +15699,23 @@ ${cleanName(f.name)}: ${p.text}`;
         state.char = t;
         persist({ keepTime: true });
       }
+    }
+    try {
+      const r = mendImport(state.char, state.lib, { wear: wearForAc });
+      if (r.character !== state.char) {
+        state.char = r.character;
+        persist({ keepTime: true });
+        if (r.notes.length) setTimeout(() => toast(`Import mended: ${esc(r.notes.length)} fix${r.notes.length === 1 ? "" : "es"}, listed on the Import check. <button class="sm" data-act="importCheck">See them</button>`, "", 12e3, true), 600);
+      }
+    } catch {
+    }
+    try {
+      const t = tidyBackgroundSkills(state.char, state.lib);
+      if (t !== state.char) {
+        state.char = t;
+        persist({ keepTime: true });
+      }
+    } catch {
     }
     D = derive(state.char, state.lib);
     if ((state.char.pending || []).some((q) => q.kind === "spells")) {
@@ -17926,12 +18093,27 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     applyHiddenCols();
     renderTabs();
   }
+  var diffsMemo = null;
+  function ddbDiffsNow() {
+    const c = state.char, lib = LB();
+    if (!c?.importCheck?.ddb || !lib) return [];
+    if (!diffsMemo || diffsMemo.c !== c || diffsMemo.lib !== lib) {
+      let list = [];
+      try {
+        list = ddbDiffs(c, lib);
+      } catch {
+        list = [];
+      }
+      diffsMemo = { c, lib, list };
+    }
+    return diffsMemo.list;
+  }
   function importCheckLeft() {
     const c = state.char;
     if (!c || !state.lib) return { parts: [], total: 0 };
-    const k = checkCounts(c, LB()), match = c.importCheck ? k.match : 0;
-    const secs = [[k.confirm, "to check", "c"], [match, "to match", "m"], [k.notes, k.notes === 1 ? "note" : "notes", "n"]].filter((x) => x[0]);
-    return { parts: secs.map(([n2, l]) => `${n2} ${l}`), secs, total: k.confirm + match + k.notes };
+    const k = checkCounts(c, LB()), match = c.importCheck ? k.match : 0, diff = ddbDiffsNow().filter((x) => !x.using).length;
+    const secs = [[diff, diff === 1 ? "difference" : "differences", "d"], [k.confirm, "to check", "c"], [match, "to match", "m"], [k.notes, k.notes === 1 ? "note" : "notes", "n"]].filter((x) => x[0]);
+    return { parts: secs.map(([n2, l]) => `${n2} ${l}`), secs, total: diff + k.confirm + match + k.notes };
   }
   function updateImportBadge() {
     const b = $("#icBadge");
@@ -17992,11 +18174,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const s2 = tc.length ? tc.map((m) => `<div class="ic-m"><div class="ic-line">${tickBox("c:" + m.index, m.from)}${kindTag(m.kind)}<span class="grow">${pend["c:" + m.index] ? `${esc(m.from)} \u2192 <b>${esc(pendText(pend["c:" + m.index]))}</b> <small class="muted">your pick</small>` : `${esc(matchText(m))} <small class="muted">${esc({ variant: "a magic item on that weapon", text: "named in its text", name: "same name", gear: "gear", base: "that weapon" }[m.how] || "")}</small>`}</span><button class="sm" data-icchg="${m.index}" aria-expanded="${open.has("chg:" + m.index)}" title="Search your database for the right one">${open.has("chg:" + m.index) ? "Close" : "\u{1F50D} Change"}</button><button class="sm" data-icno="${m.index}" title="Undo it, then find the right one">\u2717 Wrong</button></div>
       ${open.has("chg:" + m.index) ? `<div class="ic-find"><input type="search" class="ic-q" data-q="chg:${m.index}" value="${esc(String(m.from || "").replace(/\s*\([^)]*\)\s*$/, ""))}" aria-label="Search your database"><div class="ic-res" data-res="chg:${m.index}">${resHtml("chg:" + m.index)}</div></div>` : ""}</div>`).join("") : '<p class="ic-ok">\u2713 Nothing to check.</p>';
       const s3 = notes.length ? notes.map((x, i) => `<label class="ic-item${x.done ? " done" : ""}"><input type="checkbox" data-ic="${i}" ${x.done ? "checked" : ""}><span>${esc(x.text)}</span></label>`).join("") : '<p class="ic-ok">\u2713 No notes.</p>';
-      const all = !tm.length && !tc.length && !left;
+      const dd = ddbDiffsNow(), ddLeft = dd.filter((x) => !x.using).length;
+      const fm = (x, n2) => n2 == null ? "?" : (x.signed && n2 >= 0 ? "+" : "") + n2;
+      const s0 = dd.length ? dd.map((x) => `<div class="ic-m ic-diff${x.using ? " using" : ""}"><div class="ic-line">${x.using ? "" : `<label class="ic-tick" title="Checked: hide until a number changes"><input type="checkbox" data-icseen="${esc(x.key)}" aria-label="${esc(x.label)}: checked"></label>`}<span class="grow"><b>${esc(x.label)}</b> ${x.text ? esc(x.text) : x.using ? `<b>${esc(fm(x, x.theirs))}</b> from D&D Beyond in use <small class="muted">(the sheet works out ${esc(fm(x, x.ours))})</small>` : `<b>${esc(fm(x, x.ours))}</b> here, <b>${esc(fm(x, x.theirs))}</b> on D&D Beyond`}</span>${x.use ? `<button class="sm" data-icuse="${esc(x.use)}" data-on="${x.using ? "0" : "1"}">${x.using ? "Use the sheet\u2019s" : "Use D&D Beyond\u2019s"}</button>` : ""}</div></div>`).join("") : '<p class="ic-ok">\u2713 The sheet\u2019s numbers match D&D Beyond\u2019s.</p>';
+      const all = !tm.length && !tc.length && !left && !ddLeft;
       const chip = (n2, label, sec) => `<button class="ic-chip${n2 ? "" : " ok"}" data-icjump="${sec}">${n2 ? `<b>${n2}</b> ${label}` : `\u2713 ${label}`}</button>`;
       return `${intro}${all ? '<p class="ic-done">\u2713 All sorted. Nothing left to check.</p>' : ""}
-      <div class="ic-sum">${chip(tc.length, "to check", "c")}${chip(tm.length, "to match", "m")}${chip(left, "notes", "n")}</div>
+      <div class="ic-sum">${ic.ddb ? chip(ddLeft, ddLeft === 1 ? "difference" : "differences", "d") : ""}${chip(tc.length, "to check", "c")}${chip(tm.length, "to match", "m")}${chip(left, "notes", "n")}</div>
       <p class="small muted">${ic.from ? `From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ""}. ` : ""}Tick each one that\u2019s right, or pick the right one from a search (it stays in its box, ticked). Everything ticked is approved when you close this.</p>
+      ${ic.ddb ? `<section class="ic-sec" id="icSecD"><h4><span class="ic-n${ddLeft ? "" : " ok"}">${ddLeft || "\u2713"}</span> Different from D&D Beyond</h4><p class="small muted">The sheet works every number out from your choices, items and database. Where D&D Beyond printed something else, it\u2019s here: usually an item not equipped or attuned, or a choice to make. Fix the cause and the row goes; tick it if the sheet is right.</p>${s0}</section>` : ""}
       <section class="ic-sec" id="icSecC"><h4><span class="ic-n${tc.length ? "" : " ok"}">${tc.length || "\u2713"}</span> Matched by the sheet: is it right?${tc.length > 1 ? `<button type="button" class="sm ic-all" data-ictickall>${tc.every((m) => tick.has("c:" + m.index)) ? "Untick all" : "Tick all"}</button>` : ""}</h4>${s2}</section>
       <section class="ic-sec" id="icSecM"><h4><span class="ic-n${tm.length ? "" : " ok"}">${tm.length || "\u2713"}</span> Not in your database</h4>${tm.length ? '<p class="small muted"><b>Find a match</b> searches names and descriptions (it may be one of a set). Homebrew? <b>Keep as my own</b>. The sheet also tries again whenever the DM updates the library.</p>' : ""}${s1}</section>
       <section class="ic-sec" id="icSecN"><h4><span class="ic-n${left ? "" : " ok"}">${left || "\u2713"}</span> Notes: sort on the sheet, then tick</h4>${s3}</section>`;
@@ -18069,6 +18255,24 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
             if (allOn) tick.delete("c:" + m.index);
             else tick.add("c:" + m.index);
           }
+          redraw();
+          return;
+        }
+        const sn = tg.closest("[data-icseen]");
+        if (sn) {
+          const x = ddbDiffsNow().find((y) => y.key === sn.dataset.icseen);
+          if (x) {
+            const c = structuredClone(state.char);
+            c.importCheck.seen = { ...c.importCheck.seen || {}, [x.key]: `${x.ours}|${x.theirs}` };
+            save(c);
+          }
+          redraw();
+          return;
+        }
+        const us = tg.closest("[data-icuse]");
+        if (us) {
+          const on = us.dataset.on === "1";
+          save(useDdbNumber(state.char, lib, us.dataset.icuse, on), on ? "Using D&D Beyond\u2019s number" : "Using the sheet\u2019s own number");
           redraw();
           return;
         }
@@ -20788,8 +20992,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   function notesHtml() {
     const c = state.char;
-    const k = state.lib ? checkCounts(c, LB()) : { match: 0, confirm: 0, notes: 0 }, left = k.match + k.confirm + k.notes;
-    const ic = c.importCheck || left ? `<div class="card ic-card"><h3>Import check</h3><p class="small">${c.importCheck?.from ? `From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ""}: ` : ""}${left ? `${[k.match && `${k.match} to match`, k.confirm && `${k.confirm} to check`, k.notes && `${k.notes} to tick off`].filter(Boolean).join(" \xB7 ")}.` : "\u2713 All sorted."} <button class="sm" data-act="importCheck">Open</button></p></div>` : "";
+    const k = state.lib ? checkCounts(c, LB()) : { match: 0, confirm: 0, notes: 0 }, dn = ddbDiffsNow().filter((x) => !x.using).length, left = k.match + k.confirm + k.notes + dn;
+    const ic = c.importCheck || left ? `<div class="card ic-card"><h3>Import check</h3><p class="small">${c.importCheck?.from ? `From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ""}: ` : ""}${left ? `${[dn && `${dn} different from D&D Beyond`, k.match && `${k.match} to match`, k.confirm && `${k.confirm} to check`, k.notes && `${k.notes} to tick off`].filter(Boolean).join(" \xB7 ")}.` : "\u2713 All sorted."} <button class="sm" data-act="importCheck">Open</button></p></div>` : "";
     return ic + `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes: Menu \u2192 Rest notes (also in Quick stats \u2192 Adjustments).</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || "")}</textarea></div>`;
   }
   function renderEmpty() {
@@ -24762,7 +24966,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const parts2 = D.acParts.map((p) => `<li>${esc(p.source)}: <b>${p.value}</b></li>`).join("");
     const extra = [...(state.char.acBonuses || []).filter((b) => b.manual).map((b) => `<li>${esc(b.source)}: <b>${sign(b.value)}</b></li>`), ...+state.char.adjust?.ac ? [`<li>Adjustment: <b>${sign(+state.char.adjust.ac)}</b></li>`] : [], ...+state.char.play?.tempAdjust?.ac ? [`<li>Temporary: <b>${sign(+state.char.play.tempAdjust.ac)}</b></li>`] : []].join("");
     await ask(`Armor Class ${D.ac}`, `<ul class="changes">${parts2}${extra}</ul>${D.acNotes.map((n2) => `<p class="small warn-text">${esc(n2)}</p>`).join("")}
-    <p class="small muted">Worked out from what you have equipped on the Gear tab. ${state.char.acBase && state.char.acSource !== "calc" ? "This character still uses the old sheet\u2019s number." : ""}</p>`);
+    <p class="small muted">Worked out from what you have equipped on the Gear tab. ${state.char.acBase && state.char.acSource !== "calc" ? state.char.importedFrom === "D&D Beyond" ? "This character uses D&D Beyond\u2019s number (change it on the Import check)." : "This character still uses the old sheet\u2019s number." : ""}</p>`);
   }
   function gearHtml() {
     const c = state.char, lib = LB(), tables = equipmentTables(lib);
@@ -29023,7 +29227,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 223;
+  var BUILD = 225;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

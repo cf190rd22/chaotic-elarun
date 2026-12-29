@@ -3072,7 +3072,7 @@ const specialCtl = (t) => t.type === 'dice'
       : t.type === 'ward'
       ? (t.up
         ? `<span class="ward-hp num"><b>${t.left}</b>/${t.max} HP</span><span class="hp-bar ward-bar"><i style="width:${t.max ? Math.round(t.left / t.max * 100) : 0}%"></i></span><button class="sm" data-act="wardHit" data-key="${esc(t.key)}">− Damage</button><button class="sm" data-act="wardHeal" data-key="${esc(t.key)}">+ Regain</button>`
-        : `<button class="sm" data-act="wardRaise" data-key="${esc(t.key)}">Raise (${t.max} HP)</button><span class="tk-c small">Not up: raise it when you cast an Abjuration spell with a spell slot</span>`)
+        : `<button class="sm" data-act="wardRaise" data-key="${esc(t.key)}">Raise (${t.max} HP)</button><span class="tk-c small">Not up: raise it ${(() => { const ch = wardCharge(t); return ch.by === 'hand' ? 'when your feature says' : ch.by === 'any' ? 'when you cast a spell with a spell slot' : ch.by === 'list' ? `when you cast ${esc(ch.spells.join(' or ') || 'one of its spells')} with a slot` : `when you cast ${/^[aeiou]/i.test(ch.school) ? 'an' : 'a'} ${esc(ch.school)} spell with a spell slot`; })()}</span>`)
       : '';
 function trackersHtml() {
   const c = state.char;
@@ -3144,6 +3144,12 @@ async function trackerEditDialog(key) {
       <label class="grow">Kind <select id="teType">${[['boxes', 'Boxes (uses)'], ['pool', 'A number (pool)'], ['up', 'Builds up (counts up from 0)'], ['dice', 'Rolled dice (like Portent)'], ['ward', 'Ward with Hit Points (like Arcane Ward)']].map(([k, l]) => `<option value="${k}" ${(t?.buildUp ? 'up' : t?.type || 'boxes') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="grow" id="teDieRow" ${t?.type === 'dice' ? '' : 'hidden'}>Die <select id="teDie">${['d4', 'd6', 'd8', 'd10', 'd12', 'd20'].map((x) => `<option ${(t?.die || 'd20') === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
     <p class="small muted" id="teKindHelp"></p>
+    ${(() => { const ch = wardCharge(t || {}); return `<div id="teWardRow" class="me-sec" ${t?.type === 'ward' ? '' : 'hidden'}><h4>What charges it</h4>
+      <div class="row wrap"><label class="grow">Charged by <select id="teWBy">${[['school', 'Spells of a school, cast with a slot'], ['any', 'Any spell cast with a slot'], ['list', 'Only the spells I name'], ['hand', 'Only by hand (+ / − on the ward)']].map(([k, l]) => `<option value="${k}" ${ch.by === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="grow" id="teWSchoolRow">School <select id="teWSchool">${['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'].map((x) => `<option ${ch.school === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+      <label id="teWSpellsRow">Spells <input id="teWSpells" value="${esc((ch.spells || []).join(', '))}" placeholder="e.g. Shield, Absorb Elements"></label>
+      <label id="teWAmtRow">Each one adds <input id="teWAmt" value="${esc(ch.amount)}" placeholder="2*SLOT"></label>
+      <p class="small muted" id="teWHelp">SLOT is the spell slot's level. Also STR…CHA, PROF, LVL and dice: e.g. <code>2*SLOT</code>, <code>SLOT+INT</code>, <code>1d6</code> (you type or roll it as it comes). The same spells raise it while it's down. You can always add Hit Points by hand on the ward itself.</p></div>`; })()}
     <div class="row wrap"><label class="grow">Level for formulas <select id="teLvl"><option value="">Character level</option>${D.classes.map((k) => `<option ${t?.levelFrom === k.cls ? 'selected' : ''}>${esc(k.cls)}</option>`).join('')}</select></label>
       <label class="grow">From level <input id="teMin" type="number" min="1" max="20" value="${t?.minLevel || ''}" placeholder="any"></label></div>
     <p id="teNow" class="small fb-now"></p>
@@ -3164,9 +3170,13 @@ async function trackerEditDialog(key) {
       const kindHelp = () => {
         const k = b.querySelector('#teType').value;
         b.querySelector('#teDieRow').hidden = k !== 'dice';
-        b.querySelector('#teKindHelp').textContent = { up: 'Starts at 0: + when it gains one, − when you spend one. "Comes back" empties it on that rest, or Never keeps it.', dice: 'Uses = how many dice. After the rest it comes back on, you roll them and record each; tap one when you use it. Unused ones are lost.', ward: 'Uses = its Hit Points maximum (a formula such as 2*LVL + INT). Raise it, then damage you take comes off it first. It ends on a Long Rest.' }[k] || '';
+        b.querySelector('#teWardRow').hidden = k !== 'ward';
+        const by = b.querySelector('#teWBy').value;
+        b.querySelector('#teWSchoolRow').hidden = by !== 'school'; b.querySelector('#teWSpellsRow').hidden = by !== 'list'; b.querySelector('#teWAmtRow').hidden = by === 'hand';
+        b.querySelector('#teKindHelp').textContent = { up: 'Starts at 0: + when it gains one, − when you spend one. "Comes back" empties it on that rest, or Never keeps it.', dice: 'Uses = how many dice. After the rest it comes back on, you roll them and record each; tap one when you use it. Unused ones are lost.', ward: 'Uses = its Hit Points maximum (a formula such as 2*LVL + INT). Raise it, then damage you take comes off it first. It ends on a Long Rest. Below: what charges it.' }[k] || '';
       };
       b.querySelector('#teType').addEventListener('change', kindHelp);
+      b.querySelector('#teWBy').addEventListener('change', kindHelp);
       kindHelp(); now();
     },
   });
@@ -3179,6 +3189,10 @@ async function trackerEditDialog(key) {
   const patch = { label, ...(document.getElementById('teNick') ? { nick: val('teNick') || null } : {}), reset: val('teReset') || null, type: kind === 'up' ? 'pool' : kind, buildUp: kind === 'up' || undefined, die: kind === 'dice' ? val('teDie') || 'd20' : undefined, levelFrom: val('teLvl') || null, minLevel: +val('teMin') || null, link: val('teLink') || null };
   if (formula || !t?.column || +val('teMax') !== (d?.max ?? 0)) Object.assign(patch, formula ? { maxFormula: formula, max: 0 } : { maxFormula: null, max: Math.max(0, +val('teMax') || 0) });
   // A new build-up tracker starts at 0 held; a ward starts not raised; dice start with none recorded.
+  if (kind === 'ward') {
+    const by = val('teWBy') || 'school';
+    patch.charge = { by, ...(by === 'school' ? { school: val('teWSchool') || 'Abjuration' } : {}), ...(by === 'list' ? { spells: val('teWSpells').split(/\s*,\s*/).filter(Boolean) } : {}), ...(by !== 'hand' ? { amount: val('teWAmt') || '2*SLOT' } : {}) };
+  }
   const r = t ? T.editTracker(c, key, patch) : T.addTracker(c, patch);
   if (!t && kind === 'up') { const k = r.events.find((e) => e.type === 'tracker-added')?.key; const d2 = derive(r.character, LB()).trackers.find((x) => x.key === k); if (d2) return apply(P.useTracker(r.character, LB(), k, d2.max)); }
   return apply(r);
@@ -5496,14 +5510,40 @@ async function castDialog(i) {
   await wardOnCast(s.name, how);
   remindAfterCast(s.name);
 }
-/** An Abjuration spell cast with a spell slot: the ward (Arcane Ward) regains twice the slot's level, or, not up yet,
-    can be raised now (once a Long Rest). */
+/** What charges a ward: { by: 'school' | 'any' | 'list' | 'hand', school, spells, amount }. Not set: Arcane Ward's
+    rule (an Abjuration spell cast with a spell slot, twice the slot's level). */
+function wardCharge(t) {
+  const ch = t.charge || {};
+  return { by: ch.by || 'school', school: ch.school || 'Abjuration', spells: ch.spells || [], amount: ch.amount || '2*SLOT' };
+}
+/** Does this spell, cast with a slot, charge the ward? */
+function wardTakes(t, name) {
+  const ch = wardCharge(t);
+  if (ch.by === 'hand') return false;
+  if (ch.by === 'any') return true;
+  if (ch.by === 'list') return ch.spells.some((x) => fold(x).trim() === fold(name).trim());
+  return fold(LB()?.find?.('spell', name)?.fields?.School || '').includes(fold(ch.school));
+}
+/** How many Hit Points a charge adds: the formula with SLOT; dice are typed or rolled by you. null: cancelled. */
+async function wardAmount(t, lv, spell) {
+  const f = wardCharge(t).amount, vars = { ...formulaVars(t.levelFrom || ''), SLOT: lv };
+  const calc = (rolled) => evaluate(f.replace(/\b\d*d\d+\b/gi, (d) => String(rolled.shift() ?? 0)), vars, { min: 0 });
+  const dice = f.match(/\b\d*d\d+\b/gi) || [];
+  if (!dice.length) return calc([]);
+  const v = await ask(`${t.label}: ${spell}`, `<p class="small">It adds <b>${esc(f.replace(/SLOT/gi, String(lv)))}</b>. Type the total, or tap Roll for me.</p><div class="row"><input id="wAmt" type="number" min="0" inputmode="numeric" style="width:90px"><button type="button" class="sm" id="wRoll">Roll for me</button></div>`,
+    [{ label: 'Skip', value: null }, { label: 'Add', value: 'ok', kind: 'primary' }],
+    { onBody: (ev) => { if (!ev.target.closest('#wRoll')) return; $('#wAmt').value = calc(dice.map((d) => rollExpr(/^d/i.test(d) ? '1' + d : d)?.total || 0)); },
+      check: () => ($('#wAmt')?.value === '' ? 'Type the total, or tap Roll for me' : '') });
+  return v === 'ok' ? Math.max(0, +$('#wAmt').value || 0) : null;
+}
+/** A spell cast with a spell slot that charges a ward (Arcane Ward: an Abjuration spell): the ward regains Hit Points,
+    or, not up yet, can be raised now (once a Long Rest). What charges it is set in the ward's ✎ Edit. */
 async function wardOnCast(name, how) {
   const lv = how?.pact ? (D.pact?.level || 0) : +how?.slot || 0;
-  if (!lv || !/abjuration/i.test(LB()?.find?.('spell', name)?.fields?.School || '')) return;
-  for (const t of D.trackers.filter((x) => x.type === 'ward' && x.active)) {
-    if (t.up) { await apply(P.wardChange(CL(), LB(), t.key, -2 * lv)); toast(`${esc(t.label)} +${2 * lv} HP (${Math.min(t.max, t.left + 2 * lv)}/${t.max})`); continue; }
-    if (await ask(t.label, `<p>You cast an Abjuration spell with a spell slot. Raise your ${esc(t.label)} now, at ${t.max} Hit Points? It lasts until you finish a Long Rest, and you can raise it once a Long Rest.</p>`, [{ label: 'Not now', value: false }, { label: 'Raise it', value: true, kind: 'primary' }])) await apply(P.raiseWard(CL(), LB(), t.key));
+  if (!lv) return;
+  for (const t of D.trackers.filter((x) => x.type === 'ward' && x.active && wardTakes(x, name))) {
+    if (t.up) { const n = await wardAmount(t, lv, name); if (!n) continue; await apply(P.wardChange(CL(), LB(), t.key, -n)); toast(`${esc(t.label)} +${n} HP (${Math.min(t.max, t.left + n)}/${t.max})`); continue; }
+    if (await ask(t.label, `<p>You cast ${esc(name)} with a spell slot. Raise your ${esc(t.label)} now, at ${t.max} Hit Points? It lasts until you finish a Long Rest, and you can raise it once a Long Rest.</p>`, [{ label: 'Not now', value: false }, { label: 'Raise it', value: true, kind: 'primary' }])) await apply(P.raiseWard(CL(), LB(), t.key));
   }
 }
 /** After a cast: its "when I cast it" reminders, and what the spell you now concentrate on asks of you each turn. */

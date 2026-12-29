@@ -4474,7 +4474,7 @@ body.ch-locked .mn-lock{display:inline-flex}
   var variantOk = (s, variant) => {
     if (!variant) return true;
     const m = /\(([^()]*?)\s+[Oo]nly\b/.exec(String(s || ""));
-    return !m || new RegExp(`\\b${variant}\\b`, "i").test(m[1]);
+    return !m || new RegExp(`\\b${String(variant).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(m[1]);
   };
   var WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twice: 2, half: 0.5 };
   var n = (w) => /^\d+$/.test(w) ? +w : WORDS[String(w).toLowerCase()] ?? null;
@@ -4516,7 +4516,7 @@ body.ch-locked .mn-lock{display:inline-flex}
   }
   function pickVariant(s, variant) {
     if (!variant) return s;
-    return String(s).replace(/(\d+)\s*\(([^()]*?)\s+only\)\s*or\s*(\d+)\s*\(([^()]*?)\s+only\)/gi, (m, a, x, b, y) => new RegExp(`\\b${variant}\\b`, "i").test(x) ? a : new RegExp(`\\b${variant}\\b`, "i").test(y) ? b : m);
+    return String(s).replace(/(\d+)\s*\(([^()]*?)\s+only\)\s*or\s*(\d+)\s*\(([^()]*?)\s+only\)/gi, (m, a, x, b, y) => new RegExp(`\\b${String(variant).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(x) ? a : new RegExp(`\\b${String(variant).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(y) ? b : m);
   }
   function scaleBlock(b, ctx = {}, variant = null) {
     const sc = (t) => scaleText(pickVariant(t, variant), ctx);
@@ -5466,7 +5466,7 @@ body.ch-locked .mn-lock{display:inline-flex}
     const flags = { stealthDis: null, untrained: null, strShort: null };
     let base;
     if (body) {
-      const a = body.rec || { base: 10, dexCap: Infinity, category: "?" };
+      const a = body.rec || { base: 10, dexCap: Infinity, category: null };
       const dex = Math.min(mods.DEX, a.dexCap);
       base = a.base + dex;
       parts2.push({ source: body.item.name, value: a.base }, ...a.dexCap ? [{ source: `Dexterity${Number.isFinite(a.dexCap) ? ` (max ${a.dexCap})` : ""}`, value: dex }] : []);
@@ -5527,14 +5527,14 @@ body.ch-locked .mn-lock{display:inline-flex}
     for (const r of eq) if (r.needsAttunement && !r.attuned && (r.magic?.acBonus || r.magic?.saveBonus || r.magic?.setScore || r.magic?.checkBonus || r.magic?.spell)) notes.push(`${r.item.name} needs attunement before it works.`);
     return { ac, parts: parts2, notes, flags, armor: body ? body.item.name : null, shield: shield ? shield.item.name : null, heavySpeedPenalty: !!(body?.rec?.strength && scores.STR < body.rec.strength) };
   }
-  var trained = (list, category) => (list || []).some((x) => new RegExp("\\b" + (category === "Shield" ? "shields?" : category) + "\\b", "i").test(x) || /\ball armor\b/i.test(x));
+  var trained = (list, category) => (list || []).some((x) => new RegExp("\\b" + (category === "Shield" ? "shields?" : String(category).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) + "\\b", "i").test(x) || /\ball armor\b/i.test(x));
   function weaponProficient(profs, w) {
     if (!w) return false;
     for (const p of profs || []) {
       const t = fold(p);
       if (key(p) === key(w.name) || key(p) === key(w.name) + "s" || PLURAL(key(p)) === key(w.name)) return true;
       const anyCat = /^(?:all )?(?:melee|ranged) weapons/i.test(t);
-      const cat = anyCat || new RegExp("\\b" + w.category.toLowerCase() + "\\b").test(t);
+      const cat = anyCat || new RegExp("\\b" + String(w.category).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(t);
       if (!cat) continue;
       if (/\bmelee\b/i.test(t) && w.ranged) continue;
       if (/\branged\b/i.test(t) && !w.ranged) continue;
@@ -7575,7 +7575,7 @@ ${it.text || ""}`)])];
       if (!l || /^\uFFFC$/.test(l)) continue;
       const li = leadIn(l);
       const last = out[out.length - 1];
-      if (li && opener && (/\(/.test(li.name) || opener.options.length && li.name.split(" ").pop() === opener.options[0].name.split(" ").pop() || new RegExp("\\b" + (entry.name || "#") + "\\b", "i").test(li.name))) {
+      if (li && opener && (/\(/.test(li.name) || opener.options.length && li.name.split(" ").pop() === opener.options[0].name.split(" ").pop() || new RegExp("\\b" + String(entry.name || "#").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(li.name))) {
         opener.options.push(li);
         continue;
       }
@@ -13714,7 +13714,7 @@ ${cleanName(f.name)}: ${p.text}`;
         c.subclasses[k] = sub.name;
         continue;
       }
-      const m = new RegExp(`\\*\\s*${name}\\s+Subclass[^\\n]*\\n+\\s*\\|\\s*([^\\n\u2022(]+)`, "i").exec(features);
+      const m = new RegExp(`\\*\\s*${String(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+Subclass[^\\n]*\\n+\\s*\\|\\s*([^\\n\u2022(]+)`, "i").exec(features);
       if (m) {
         c.subclasses[k] = m[1].trim();
         notes.push(`Subclass ${m[1].trim()} isn't in your database: its features will show once the DM adds it.`);
@@ -28800,7 +28800,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 213;
+  var BUILD = 214;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

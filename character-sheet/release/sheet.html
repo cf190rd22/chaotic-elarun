@@ -18935,6 +18935,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return a ? { save: `${a} saves`, check: `${a} checks`, skill: a, passive: `Passive ${a}`, saveDc: `${a} spell save DC` }[k] || a : base;
   };
   var modeSummary = (m) => [...modeEffects(m).map((e) => `${modeStatLabel(e.stat)} ${modeNum(e.value)}${e.only ? ` (${e.only} only)` : ""}`), ...(m.adv || []).filter((x) => x && x.target).map((x) => `${x.x === "dis" ? "Disadvantage" : "Advantage"} on ${modeStatLabel(x.target, true).replace(/^Attack rolls against you$/, "attack rolls against you")}${x.only ? ` (${x.only} only)` : ""}`), m.resist?.length ? `Resistance to ${m.resist.join(", ")}` : "", m.duration === "turn" ? "until your next turn" : "", m.notes || ""].filter(Boolean).join(", ");
+  function gearNote(c, key2, w, id) {
+    const mg = { ...c.play?.modeGear || {} }, g = { off: [...mg[key2]?.off || []], on: [...mg[key2]?.on || []] };
+    if (!g[w].includes(id)) g[w].push(id);
+    mg[key2] = g;
+    return { ...c, play: { ...c.play || {}, modeGear: mg }, stamps: { ...c.stamps || {}, modeGear: (/* @__PURE__ */ new Date()).toISOString() } };
+  }
   function modeGearOn(c, key2, m) {
     const off = [], on = [];
     for (const id of m.unequip || []) {
@@ -18952,7 +18958,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
     }
     if (!off.length && !on.length) return { character: c, names: [] };
-    c = { ...c, play: { ...c.play || {}, modeGear: { ...c.play?.modeGear || {}, [key2]: { off, on } } } };
+    c = { ...c, play: { ...c.play || {}, modeGear: { ...c.play?.modeGear || {}, [key2]: { off, on } } }, stamps: { ...c.stamps || {}, modeGear: (/* @__PURE__ */ new Date()).toISOString() } };
     const nm2 = (id) => (c.inventory || []).find((x) => x.id === id)?.name;
     return { character: c, names: [...off.map((id) => `${nm2(id)} off`), ...on.map((id) => `${nm2(id)} on`)] };
   }
@@ -18977,7 +18983,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       const mg = { ...c.play.modeGear || {} };
       delete mg[k];
-      c = { ...c, play: { ...c.play, modeGear: mg } };
+      c = { ...c, play: { ...c.play, modeGear: mg }, stamps: { ...c.stamps || {}, modeGear: (/* @__PURE__ */ new Date()).toISOString() } };
     }
     return { character: c, names };
   }
@@ -19369,7 +19375,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "pin") return toggleBattlePin(bKey(r));
     if (v === "cast") return castDialog(r.spellIndex);
     if (v === "use") return apply(useTracker(CL(), LB(), r.tracker.key, 1));
-    if (v === "mode") return apply(toggleMode(CL(), r.key));
+    if (v === "mode") return modeToggle(r.key);
     if (v === "edit") return actionEdit(r);
   }
   function allFeatureTexts() {
@@ -21131,6 +21137,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "itEquip": {
         const it = CL().inventory.find((x) => x.id === el.dataset.id);
         let r = updateItem(CL(), LB(), it.id, { equipped: !it.equipped });
+        const onM = CL().play?.activeModes || [];
+        if (it.equipped && onM.length) {
+          const mk = onM[onM.length - 1], label = actionPrefs(CL()).modes[mk]?.label || mk;
+          r = { ...r, character: gearNote(r.character, mk, "off", it.id) };
+          setTimeout(() => toast(`${esc(it.name)} off: back on when \u26A1 ${esc(label)} ends. <button type="button" class="linkish" data-act="gearKeep" data-key="${esc(mk)}" data-id="${esc(it.id)}">Keep it off</button>`, "", 8e3, true), 300);
+        }
         if (!it.equipped && resolveItem(LB(), equipmentTables(LB()), it).kind === "shield") {
           const two = D.attacks.filter((a) => a.gripChoice && a.grip === "two");
           for (const a of two) r = updateItem(r.character, LB(), a.itemId || a.key, { grip: "one" });
@@ -21151,6 +21163,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "itSpells":
         return offerItemSpells([el.dataset.id], { asked: true });
+      case "gearKeep": {
+        const c = JSON.parse(JSON.stringify(CL())), g = c.play?.modeGear?.[el.dataset.key];
+        if (g) {
+          g.off = (g.off || []).filter((x) => x !== el.dataset.id);
+          c.stamps = { ...c.stamps || {}, modeGear: (/* @__PURE__ */ new Date()).toISOString() };
+          await apply({ character: c, events: [] });
+        }
+        return toast("It stays off when the mode ends.");
+      }
       case "itAttune": {
         const it = CL().inventory.find((x) => x.id === el.dataset.id);
         return apply(updateItem(CL(), LB(), it.id, { attuned: !it.attuned, ...!it.attuned ? { equipped: true } : {} }));
@@ -28739,7 +28760,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 209;
+  var BUILD = 210;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

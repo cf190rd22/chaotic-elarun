@@ -7148,9 +7148,11 @@ ${it.text || ""}`)])];
     };
   }
   function onceTrackers(it, magic) {
-    return (magic?.once || []).map((o, i) => ({
+    const list = magic?.once || [];
+    const lab = (o) => list.length === 1 && /^Once a /i.test(o.name) ? it.name : `${it.name}: ${o.name}`;
+    return list.map((o, i) => ({
       key: `item:${it.id}:once${i}`,
-      label: `${it.name}: ${o.name}`,
+      label: lab(o),
       type: "boxes",
       max: 1,
       maxFormula: null,
@@ -7831,15 +7833,41 @@ ${it.text || ""}`)])];
       if (!r.magic) continue;
       if (!it.chargesKey) {
         const tr = chargesTracker(it, r.magic);
-        if (tr?.buildUp && !gone.has(tr.key) && !next.trackers.some((x) => x.key === tr.key)) {
+        if (tr && !gone.has(tr.key) && !next.trackers.some((x) => x.key === tr.key)) {
           addTrackers(next, [tr]);
           added.push(tr);
           it.chargesKey = tr.key;
-          next.play = next.play || {};
-          next.play.trackerUsed = { ...next.play.trackerUsed || {}, [tr.key]: tr.max };
+          if (tr.buildUp) {
+            next.play = next.play || {};
+            next.play.trackerUsed = { ...next.play.trackerUsed || {}, [tr.key]: tr.max };
+          }
         }
       }
-      push(onceTrackers(it, r.magic));
+      const once = onceTrackers(it, r.magic);
+      for (const w of once) {
+        const t = next.trackers.find((x) => x.key === w.key && x.auto);
+        if (t && t.label !== w.label && t.label === `${it.name}: Once a ${t.reset || w.reset}`) t.label = w.label;
+      }
+      push(once);
+    }
+    const used0 = next.play && next.play.trackerUsed || {};
+    for (const it of next.inventory || []) {
+      const own2 = next.trackers.filter((t) => t.auto && t.item === it.id);
+      if (!own2.length) continue;
+      const nm2 = fold(it.name).trim();
+      const dup = next.trackers.filter((t) => !t.auto && !t.item && !t.column && fold(t.label || "").trim().replace(/\s*:\s*(?:once a \w+|charges)$/, "") === nm2);
+      for (const h of dup) {
+        const mine = own2.find((t) => (+t.max || 0) === (+h.max || 0) && (!h.reset || !t.reset || t.reset === h.reset)) || (own2.length === 1 ? own2[0] : null);
+        if (!mine) continue;
+        const u = Math.max(+used0[h.key] || 0, +used0[mine.key] || 0);
+        if (!mine.category && h.category) mine.category = h.category;
+        next.trackers = next.trackers.filter((t) => t !== mine);
+        next.trackers.splice(next.trackers.indexOf(h), 1, mine);
+        next.play = next.play || {};
+        next.play.trackerUsed = { ...next.play.trackerUsed || {} };
+        delete next.play.trackerUsed[h.key];
+        if (u) next.play.trackerUsed[mine.key] = u;
+      }
     }
     next.trackers = next.trackers.filter((t) => {
       if (!t.auto || !t.column) return true;
@@ -15350,7 +15378,7 @@ ${cleanName(f.name)}: ${p.text}`;
         if (r.added.length || JSON.stringify(r.character.trackers) !== JSON.stringify(state.char.trackers)) {
           state.char = r.character;
           persist({ keepTime: true });
-          if (r.added.length) setTimeout(() => toast(`Trackers added from your features: ${r.added.map((t) => esc(t.label)).join(", ")}`, "", 6e3, true), 300);
+          if (r.added.length) setTimeout(() => toast(`Trackers added: ${r.added.map((t) => esc(t.label)).join(", ")}`, "", 6e3, true), 300);
         }
       } catch (err) {
         console.warn("Tracker check failed", err);
@@ -28831,7 +28859,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 217;
+  var BUILD = 218;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

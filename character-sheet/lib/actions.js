@@ -541,6 +541,29 @@ export function extraWeaponDice(c, d) {
   });
 }
 
+/* A player's own action: Hit / DC and Effect as typed, worked out from the sheet's numbers where they name them
+   ("STR+PROF" → +7, "DC 8+WIS+PROF" → DC 14, "1d8+STR Slashing" → 1d8+3 Slashing). Anything else stays as text. */
+const TERM = '(?:\\d*d\\d+|\\d+|STR|DEX|CON|INT|WIS|CHA|PROF|PB)';
+export function customHit(hit, vars) {
+  const s = String(hit || '').replace(/[\u2212\u2013]/g, '-').trim();
+  if (!s) return null;
+  if (/^[+-]?\d+$/.test(s)) return { attack: +s };
+  const dc = /^DC\s*(.+?)(?:\s+(STR|DEX|CON|INT|WIS|CHA)(?:\s+save)?)?$/i.exec(s);
+  if (dc) { const n = /^\d+$/.test(dc[1].trim()) ? +dc[1] : bonusOf(dc[1], vars); if (n) return dc[2] ? { save: dc[2].toUpperCase(), dc: n } : { text: `DC ${n}` }; }
+  if (new RegExp(`^[+-]?\\s*${TERM}(?:\\s*[+-]\\s*${TERM})*$`, 'i').test(s) && !/d\d/i.test(s)) return { attack: bonusOf(s, vars) };
+  return { text: s };
+}
+export function customEffect(effect, vars) {
+  const s = String(effect || '').replace(/[\u2212\u2013]/g, '-').trim();
+  const m = new RegExp(`^(${TERM}(?:\\s*[+-]\\s*${TERM})*)(?:\\s+(.*))?$`, 'i').exec(s);
+  if (!m || !/d\d/i.test(m[1])) return { text: s };
+  // The dice stay dice; the sheet's numbers (STR, PROF…) become one number after them.
+  const parts = m[1].replace(/\s+/g, '').match(/[+-]?[^+-]+/g) || [];
+  let dice = '', n = 0;
+  for (const p of parts) { if (/d\d/i.test(p)) dice += (dice && !/^[+-]/.test(p) ? '+' : '') + p; else n += /^[+-]?\d+$/.test(p) ? +p : bonusOf(p, vars); }
+  return { dice: dice.replace(/^\+/, '') + (n ? (n > 0 ? `+${n}` : `${n}`) : ''), type: (m[2] || '').trim() };
+}
+
 export function actionRows(c, lib, d) {
   const prefs = actionPrefs(c), rows = [], seen = new Set();
   const castFor = (from) => d.casting.find((x) => fold(x.cls) === fold(from || '')) || d.casting[0] || null;
@@ -684,8 +707,8 @@ export function actionRows(c, lib, d) {
   }
 
   // The player's own.
-  for (const a of prefs.custom || []) add({ key: a.key, kind: 'custom', tag: a.tag || 'Custom', name: a.name, group: a.group || 'action', range: a.range || '', hit: a.hit ? (/^[+-]?\d+$/.test(a.hit) ? { attack: +a.hit } : { text: a.hit }) : null,
-    effects: a.effect ? [/^[\dd+\- ]+$/i.test(a.effect.split(/\s+(?=[A-Za-z])/)[0]) ? { dice: a.effect.split(/\s+(?=[A-Za-z])/)[0].replace(/\s+/g, ''), type: a.effect.split(/\s+(?=[A-Za-z])/).slice(1).join(' ') } : { text: a.effect }] : [],
+  for (const a of prefs.custom || []) add({ key: a.key, kind: 'custom', tag: a.tag || 'Custom', name: a.name, group: a.group || 'action', range: a.range || '', hit: customHit(a.hit, ownVars),
+    effects: a.effect ? [customEffect(a.effect, ownVars)] : [],
     comp: '', text: a.notes || '', custom: true,
     // A tracker it uses, chosen when it was added (a ward, rolled dice, uses): its controls on the row.
     ...(a.tracker ? { tracker: (d.trackers || []).find((t) => t.key === a.tracker && t.active) || undefined } : {}) });

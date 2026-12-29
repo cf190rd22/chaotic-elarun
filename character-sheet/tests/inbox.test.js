@@ -67,3 +67,15 @@ test('a private repository: the inbox and the shared library open with no passwo
   assert.equal((await SL.unpackLibrary(lt, undefined)).entries[0].name, 'Hat');
   assert.equal(await SL.unpackLibrary(await SL.packLibrary([], 'party-password-123'), NO_LOCK), null);
 });
+
+test('own actions: Hit / DC and Effect worked out from the sheet', async () => {
+  const A = await import('../lib/actions.js');
+  const v = { STR: 3, DEX: 1, WIS: 2, PROF: 4 };
+  assert.deepEqual(A.customHit('STR+PROF', v), { attack: 7 });
+  assert.deepEqual(A.customHit('+5', v), { attack: 5 });
+  assert.deepEqual(A.customHit('DC 8+WIS+PROF WIS', v), { save: 'WIS', dc: 14 });
+  assert.deepEqual(A.customHit('Touch', v), { text: 'Touch' });
+  assert.deepEqual(A.customEffect('1d8+STR Slashing', v), { dice: '1d8+3', type: 'Slashing' });
+  assert.deepEqual(A.customEffect('2d6 Fire', v), { dice: '2d6', type: 'Fire' });
+  assert.deepEqual(A.customEffect('Prone', v), { text: 'Prone' });
+});

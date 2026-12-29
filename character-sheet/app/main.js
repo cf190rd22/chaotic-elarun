@@ -1710,7 +1710,7 @@ function detailContent(s) {
     const ii = inv ? itemInfo(inv) : null;
     const desc = [ii?.text ? renderDesc(ii.text, descCtx()) : '', ii?.notes ? `<div class="ov-own"><div class="ov-lab">Your notes</div>${renderDesc(ii.notes, descCtx())}</div>` : '', r.text && r.kind === 'weapon' ? `<div class="ov-props"><div class="ov-lab">Weapon</div>${renderDesc(r.text, descCtx())}</div>` : !ii?.text && r.text ? renderDesc(r.text, descCtx()) : ''].join('');
     return { label: grp, title: r.name, html: ovHtml({ label: grp, name: r.name, meta: ii?.meta || '', metaSrc: ii?.src, use: useBtn(r.tracker), chips, tag: { weapon: 'Weapon', item: 'Item', feature: 'Feature', custom: 'Custom' }[r.kind] || cap1(r.kind || ''), src: r.from || '', notesKey: 'act:' + r.key,
-      desc: desc || '<p class="muted">No description in your database for this. Add your own in the notes above, or with ✎ Edit on the Items page.</p>', descFold: true, extra: (inv && r.kind === 'weapon' ? weaponTogglesHtml(inv) : '') + (r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ''),
+      desc: desc || (r.custom ? '<p class="muted">Your own action: add a description with ✎ Edit below (Notes), or in My notes above.</p>' : '<p class="muted">No description in your database for this. Add your own in the notes above, or with ✎ Edit on the Items page.</p>'), descFold: true, extra: (inv && r.kind === 'weapon' ? weaponTogglesHtml(inv) : '') + (r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ''),
       pins: starQuickBtns(r) + pinBtn(bKey(r)), buttons: `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>${r.mode ? `<button class="ov-btn" data-act="aMode" data-key="${esc(r.key)}">${r.modeOn ? 'Switch mode off' : 'Switch mode on'}</button>` : ''}` }) };
   }
   return null;
@@ -3716,7 +3716,11 @@ async function actionEdit(r, { mode = false } = {}) {
   const spellI = r.kind === 'spell' && r.spellIndex != null ? r.spellIndex : null;
   const featAdj = r.kind === 'feature' || r.kind === 'item';
   const v = await ask(`Edit: ${r.name}`, `${featAdj ? `<button type="button" class="ie-go" data-ie-go="own">✎ Adjust numbers: save or attack, damage, range <span class="small muted">(for you)</span></button>` : ''}${itemId && !featAdj ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: hit, damage, proficiency, range <span class="small muted">(the item itself)</span></button>` : ''}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: attack or save, damage, range <span class="small muted">(this spell, for you)</span></button>` : ''}<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    ${r.custom ? aaTkSel(r.tracker?.key || '') : ''}
+    ${r.custom ? (() => { const a = (A.actionPrefs(CL()).custom || []).find((x) => x.key === r.key) || {}; return `<label>Name <input id="aeName" value="${esc(a.name || r.name)}" autocomplete="off"></label>
+    <div class="row wrap"><label class="grow">Range <input id="aeRange" value="${esc(a.range || '')}" placeholder="e.g. 5 ft"></label><label class="grow">Hit / DC <input id="aeHit" value="${esc(a.hit || '')}" placeholder="STR+PROF, +5 or DC 8+WIS+PROF WIS"></label></div>
+    <label>Effect <input id="aeEff" value="${esc(a.effect || '')}" placeholder="1d8+STR Slashing, or Prone"></label>
+    <label>Notes <textarea id="aeCNotes" style="min-height:60px">${esc(a.notes || '')}</textarea></label>
+    <p class="small muted">STR, DEX… and PROF are worked out from your sheet, so they keep up as you level.</p>`; })() + aaTkSel(r.tracker?.key || '') : ''}
     <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
     <div id="aeModeBox" class="me-box" ${isMode ? '' : 'hidden'}>
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>✨ Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ''}
@@ -3770,6 +3774,7 @@ async function actionEdit(r, { mode = false } = {}) {
   const g = val('aeGroup');
   if (g !== (r.ownHidden ? 'hidden' : r.group)) c = A.setGroup(c, r.key, g).character;
   if (r.custom && document.getElementById('aaTk') && val('aaTk') !== (r.tracker?.key || '')) c = A.updateCustom(c, r.key, { tracker: val('aaTk') || null }).character;
+  if (r.custom && document.getElementById('aeName')) c = A.updateCustom(c, r.key, { name: val('aeName').trim() || r.name, range: val('aeRange').trim(), hit: val('aeHit').trim(), effect: val('aeEff').trim(), notes: val('aeCNotes').trim() }).character;
   if (document.getElementById('aeMode').checked) {
     const box = document.getElementById('aeModeBox'), { effects, adv } = readModeRows(box);
     const res = [...box.querySelectorAll('[data-res]:checked')].map((x) => x.dataset.res);
@@ -3825,8 +3830,9 @@ function modeSuggest(text) {
 async function actionAdd() {
   const v = await ask('Add an action', `<label>Name <input id="aaName" autocomplete="off"></label>
     <label>Group <select id="aaGroup">${A.GROUPS.map(([g, l]) => `<option value="${g}">${l}</option>`).join('')}</select></label>
-    <div class="row wrap"><label class="grow">Range <input id="aaRange" placeholder="e.g. 30 ft"></label><label class="grow">Hit / DC <input id="aaHit" placeholder="+5 or DC 14 WIS"></label></div>
-    <label>Effect <input id="aaEff" placeholder="e.g. 2d6 Fire, or Prone"></label>
+    <div class="row wrap"><label class="grow">Range <input id="aaRange" placeholder="e.g. 30 ft"></label><label class="grow">Hit / DC <input id="aaHit" placeholder="STR+PROF, +5 or DC 8+WIS+PROF WIS"></label></div>
+    <label>Effect <input id="aaEff" placeholder="1d8+STR Slashing, 2d6 Fire, or Prone"></label>
+    <p class="small muted">STR, DEX… and PROF are worked out from your sheet, so they keep up as you level.</p>
     <label>Notes <textarea id="aaNotes" style="min-height:70px"></textarea></label>
     ${aaTkSel()}<p class="small muted">Its controls go on the row: Use for uses, the dice for rolled dice, Raise, Damage and Regain for a ward.</p>`,
   [{ label: 'Cancel', value: null }, { label: 'Add', value: 'add', kind: 'primary' }], { onOpen: (b) => b.querySelector('#aaName').focus() });

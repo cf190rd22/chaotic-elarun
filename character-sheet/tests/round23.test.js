@@ -6,7 +6,7 @@ import { newCharacter, addLevel } from '../lib/character.js';
 import { derive } from '../lib/engine.js';
 import * as P from '../lib/play.js';
 import { castsWithSlots } from '../lib/spells.js';
-import { pdfFields, isDdbSheet, fromDdb, classLevels, spellRows } from '../lib/ddb.js';
+import { pdfFields, isDdbSheet, fromDdb, classLevels, spellRows, ddbDiffs } from '../lib/ddb.js';
 
 const spellLib = createLibrary({ entries: [...entries,
   { id: 'sp1', type: 'spell', name: 'Glow Ward', source: 'Test Book', fields: { Level: '1', Duration: '1 minute', Classes: 'Singer' }, sections: [], text: '' },
@@ -95,15 +95,15 @@ test('D&D Beyond PDF: a character with its class, scores, skills, items and spel
   assert.ok(c.importCheck.items.every((x) => x.done === false));
 });
 
-test('D&D Beyond PDF: numbers that differ from the sheet are listed', () => {
+test('D&D Beyond PDF: numbers that differ from the sheet are flagged (worked out live)', () => {
   const f = { CharacterName: 'Vell', 'CLASS  LEVEL': 'Singer 3', RACE: 'Stoutfolk', STR: '8', DEX: '14', CON: '12', INT: '10', WIS: '10', CHA: '17',
     ProfBonus: '+3', Init: '+2', 'Stealth ': '+5', Passive1: '11', spellCastingClass0: 'Singer', spellSaveDC0: '14', spellAtkBonus0: '+5' };
-  const { notes } = fromDdb(f, lib);
-  const n = notes.find((x) => /^Different from D&D Beyond/.test(x)) || '';
-  assert.match(n, /Proficiency bonus \+2 here, \+3 on D&D Beyond/);
-  assert.match(n, /Stealth \+3 here, \+5 on D&D Beyond/);
-  assert.match(n, /Singer spell save DC 13 here, 14 on D&D Beyond/);
-  assert.doesNotMatch(n, /Initiative|Passive Perception|spell attack/);   // those agree
+  const { character: c } = fromDdb(f, lib);
+  const t = Object.fromEntries(ddbDiffs(c, lib).map((x) => [x.label, `${x.ours}|${x.theirs}`]));
+  assert.equal(t['Proficiency bonus'], '2|3');
+  assert.equal(t.Stealth, '3|5');
+  assert.equal(t['Singer spell save DC'], '13|14');
+  for (const k of ['Initiative', 'Passive Perception', 'Singer spell attack']) assert.equal(t[k], undefined, k + ' agrees');
 });
 
 import { readSentence, parseDdbDefences, defences } from '../lib/defences.js';

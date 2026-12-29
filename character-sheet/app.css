@@ -3731,3 +3731,7 @@ body.ch-locked .mn-lock{display:inline-flex}
 
 /* Search results: laid out on their own, so redrawing them on each key doesn't make the browser re-check the whole page. */
 .search-pane { contain: layout style; }
+
+/* Import check: D&D Beyond differences. A row that uses D&D Beyond’s number is set apart; its button is a full touch target on a phone. */
+.ic-diff.using .ic-line { opacity: .85; }
+@media (pointer: coarse), (max-width: 600px) { .ic-diff button[data-icuse] { min-height: 44px; } }

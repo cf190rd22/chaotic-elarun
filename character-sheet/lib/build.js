@@ -180,6 +180,69 @@ const remember = (c, origin, key, values) => {
   const o = (c.origins[origin] = c.origins[origin] || {});
   o[key] = [...(o[key] || []), ...values];
 };
+/** Brought in from D&D Beyond or the old sheet (not built here; an Import check from a library update doesn't count). */
+const isImported = (c) => !!(c.importedFrom || c.importedAs || /^(D&D Beyond|the old sheet)$/.test(c.importCheck?.from || ''));
+/**
+ * Its ability scores are still the totals the import brought: nothing yet records where any increase came from (no
+ * Creation check, no increase on the sheet). Increases chosen now are already in those totals.
+ */
+const scoresAreTotals = (c) => isImported(c) && !c.creationChecked && !(c.abilities?.bonuses || []).length;
+/**
+ * Mends an imported character that an earlier version got wrong, once:
+ *  - the background's increases added on top of totals that already held them (scores 1 or 2 too high);
+ *  - its Origin feat added a second time ("Lucky (2nd)") next to the one the import listed;
+ *  - D&D Beyond's AC kept in place of the sheet's own (now worked out, with the difference on the Import check),
+ *    after putting on the armour that gives D&D Beyond's AC, as a new import does;
+ *  - D&D Beyond's HP kept as a hidden adjustment (now the sheet's own, the difference on the Import check).
+ * Returns { character, notes }.
+ */
+export function mendImport(c, lib, { wear = null } = {}) {
+  if (!isImported(c) || c.importMended) return { character: c, notes: [] };
+  const next = clone(c), notes = [];
+  next.importMended = 1;
+  if (!next.creationChecked) {
+    const bg = (next.abilities?.bonuses || []).filter((b) => b.origin === 'background');
+    if (bg.length) {
+      for (const b of bg) next.abilities.base[b.ab] = (+next.abilities.base[b.ab] || 0) - (+b.value || 0);
+      notes.push(`Ability scores: your background's ${bg.map((b) => `${b.ab} +${b.value}`).join(', ')} had been added on top of the imported scores, which already included ${bg.length > 1 ? 'them' : 'it'}. Taken back off, so ${bg.map((b) => `${b.ab} ${(+next.abilities.base[b.ab]) + (+b.value)}`).join(' and ')} as imported.`);
+    }
+  }
+  // A feat twice: the import's and the background's "(2nd)": one feat, the background's, under its own name.
+  for (const f of [...(next.feats || [])]) {
+    const m = /^(.*) \(2nd\)$/.exec(f.name || ''); if (!m || f.origin !== 'background') continue;
+    const twin = next.feats.find((x) => x !== f && !x.origin && x.levelIndex == null && !x.from && fold(x.name) === fold(m[1]));
+    if (!twin) continue;
+    next.feats = next.feats.filter((x) => x !== twin);
+    const old = f.name; f.name = twin.name;
+    const swap = (o) => { for (const k of Object.keys(o || {})) { if (o[k] === old) o[k] = twin.name; } };
+    for (const x of next.spells || []) swap(x);
+    for (const x of next.trackers || []) swap(x);
+    for (const x of next.custom?.features || []) swap(x);
+    for (const x of next.pending || []) swap(x);
+    notes.push(`${twin.name} was on the sheet twice (from the import, and again from your background): now once, as your background's Origin feat.`);
+  }
+  const ic = next.importCheck;
+  if (ic && next.importedFrom === 'D&D Beyond') {
+    ic.ddb = ic.ddb || {};
+    // D&D Beyond's AC, kept as the AC: the sheet's own from now on; first, put on what gives D&D Beyond's AC.
+    if (next.acBase && next.acSource !== 'calc' && next.acSource !== 'old') {
+      if (ic.ddb.ac == null) ic.ddb.ac = +next.acBase;
+      next.acSource = 'calc';
+      if (wear) { const w = wear(next, lib, ic.ddb.ac); if (w.note) { next.inventory = w.character.inventory; notes.push(w.note); } }
+    }
+    // D&D Beyond's HP, kept as a hidden adjustment: the sheet's own from now on.
+    const hpi = (ic.items || []).findIndex((x) => /^HP max: average per level gives \d+; D&D Beyond says \d+; difference/.test(x.text));
+    if (hpi >= 0) {
+      const m = /D&D Beyond says (\d+); difference ([+-]?\d+)/.exec(ic.items[hpi].text);
+      if (m) { if (ic.ddb.hpMax == null) ic.ddb.hpMax = +m[1]; next.adjust = { ...(next.adjust || {}) }; next.adjust.hpMax = (+next.adjust.hpMax || 0) - +m[2]; if (!next.adjust.hpMax) delete next.adjust.hpMax; }
+    }
+    // The old one-off notes about AC and HP: the live comparison on the Import check replaces them.
+    ic.items = (ic.items || []).filter((x) => !/^AC: D&D Beyond says \d+; worked out from your items/.test(x.text) && !/^HP max: average per level gives/.test(x.text));
+  }
+  if (notes.length && ic) ic.items = [...(ic.items || []), ...notes.map((text) => ({ text, done: false }))];
+  return { character: next, notes };
+}
+
 /** The skills a background lists ("Sleight of Hand and Stealth"). */
 const listedSkills = (e) => Object.keys(SKILLS).filter((s) => new RegExp('\\b' + s + '\\b', 'i').test(e?.fields?.['Skill Proficiencies'] || ''));
 /**
@@ -221,6 +284,8 @@ export function chooseBackground(c, lib, name, increases = [], custom = null) {
   if (!e) throw new Error(`${name} is not in your database`);
   // The old background's own skills go with it, even ones nothing recorded as its (a character imported from D&D Beyond).
   const stray = unrecordedBackgroundSkills(c, lib);
+  // Scores still the totals an import brought (they already hold the background's increases): those come off the base.
+  const inTotals = scoresAreTotals(c);
   const next = removeOrigin(c, 'background');
   for (const s of stray) if (next.proficiencies.skills?.[s] === 1) delete next.proficiencies.skills[s];
   // A background the player made (with the DM's agreement) is kept with the character, as homebrew is.
@@ -228,7 +293,10 @@ export function chooseBackground(c, lib, name, increases = [], custom = null) {
   dropBuildStep(next, 'background');
   next.background = e.name;
   const allowedAb = backgroundAbilities(e);
-  for (const x of increases) if (allowedAb.includes(x.ab) && +x.value) next.abilities.bonuses.push({ ab: x.ab, value: +x.value, source: e.name, origin: 'background' });
+  for (const x of increases) if (allowedAb.includes(x.ab) && +x.value) {
+    next.abilities.bonuses.push({ ab: x.ab, value: +x.value, source: e.name, origin: 'background' });
+    if (inTotals) next.abilities.base[x.ab] = (+next.abilities.base[x.ab] || 0) - +x.value;
+  }
   const f = e.fields || {}, pending = [], base = { levelIndex: null, origin: 'background' };
   // Skills: the two listed; one the character already has is replaced by a choice.
   const listed = listedSkills(e);
@@ -246,7 +314,10 @@ export function chooseBackground(c, lib, name, increases = [], custom = null) {
   // Origin feat, with its own choices and uses.
   const featEntryName = String(f.Feat || '').trim();
   const featName = featEntryName && featInstanceName(next, featEntryName);
-  if (featName) {
+  // An imported character's feat list already has it (D&D Beyond lists every feat, the Origin feat too): that one is it.
+  const imported = featEntryName && isImported(c) && next.feats.find((x) => !x.origin && x.levelIndex == null && !x.from && fold(x.name) === fold(featEntryName));
+  if (imported) { imported.origin = 'background'; imported.from = e.name; }
+  else if (featName) {
     next.feats.push({ name: featName, origin: 'background', from: e.name });
     const fe = lib.find('feat', featEntryName.replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', featEntryName);
     if (fe) {

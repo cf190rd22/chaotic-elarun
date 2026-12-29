@@ -205,6 +205,8 @@ export function fromDdb(f, lib = null) {
   // Ability scores: D&D Beyond's totals (they already include species, background and feat increases).
   c.abilities.method = 'manual';
   for (const a of ABIL) { const v = num(f[a]); if (v) c.abilities.base[a] = v; }
+  // These are totals: the background's and feats' increases are in them. Choosing the background (or running the
+  // Creation check) later takes those increases back off the base, so they're never counted twice.
 
   // Feats: the FEATS section of the features, plus feats chosen through a feature (Fighting Style).
   const featSec = /===\s*FEATS\s*===([\s\S]*?)(?====|$)/.exec(features)?.[1] || '';
@@ -317,50 +319,12 @@ export function fromDdb(f, lib = null) {
     it.chargesKey = key;
   }
 
-  // HP: D&D Beyond's maximum; any difference from the 2024 average kept as an HP adjustment, as the old-sheet import does.
+  // HP: worked out by the sheet (2024 average per level). D&D Beyond's figure is kept to compare: any difference is
+  // flagged on the Import check, where its number can be used instead.
   const hpMax = num(f.MaxHP);
-  if (lib && hpMax) {
-    const d = derive(c, lib);
-    if (d.hpMax !== hpMax) { c.adjust.hpMax = hpMax - d.hpMax; notes.push(`HP max: average per level gives ${d.hpMax}; D&D Beyond says ${hpMax}; difference ${c.adjust.hpMax > 0 ? '+' : ''}${c.adjust.hpMax} kept as an HP adjustment.`); }
-  }
-  // Armour: D&D Beyond doesn't say what's worn, nor what a named suit is made of ("Silver Eagle Studded Cuirass").
-  // Its AC does: the armour (and Shield) that gives that AC is put on.
+  // Armour: D&D Beyond doesn't say what's worn; its AC does.
   const ac = num(f.AC);
-  if (lib && ac && tables) {
-    const kinds = [...tables.armor.values()];
-    const madeOf = (name) => {
-      const n = fold(name);
-      return kinds.filter((a) => a.kind === 'armor' && n.includes(fold(a.name).replace(/\s*armou?r$/, '').split(' ')[0])).sort((a, b) => b.name.length - a.name.length)[0] || null;
-    };
-    const shieldOf = (name) => /\bshield\b/i.test(name) ? kinds.find((a) => a.kind === 'shield') : null;
-    const suits = c.inventory.map((x) => ({ x, a: x.base ? kinds.find((k) => k.name === x.base && k.kind === 'armor') : x.custom ? madeOf(x.name) : null })).filter((y) => y.a);
-    const shields = c.inventory.map((x) => ({ x, a: x.base ? kinds.find((k) => k.name === x.base && k.kind === 'shield') : x.custom ? shieldOf(x.name) : null })).filter((y) => y.a);
-    const acWith = (suit, shield) => {
-      const t = JSON.parse(JSON.stringify(c));
-      for (const it of t.inventory) {
-        if (suit && it.id === suit.x.id) { it.equipped = true; if (it.custom) { it.base = suit.a.name; delete it.custom; } }
-        if (shield && it.id === shield.x.id) { it.equipped = true; if (it.custom) { it.base = shield.a.name; delete it.custom; } }
-      }
-      return { t, ac: derive(t, lib).ac };
-    };
-    if (derive(c, lib).ac !== ac) {
-      // Body armour first (alone, then with a Shield), a Shield alone last.
-      const tries = [...suits.map((a) => [a, null]), ...suits.flatMap((a) => shields.map((b) => [a, b])), ...shields.map((b) => [null, b])];
-      found: for (const [suit, shield] of tries) {
-        const r = acWith(suit, shield);
-        if (r.ac === ac) {
-          c.inventory = r.t.inventory;
-          notes.push(`Wearing ${[suit && `${suit.x.name} (${suit.a.name})`, shield && shield.x.name].filter(Boolean).join(' and ')}: that gives D&D Beyond's AC ${ac}.`);
-          break found;
-        }
-      }
-    }
-  }
-  if (lib && ac) {
-    const d = derive(c, lib);
-    if (d.ac !== ac) { c.acBase = ac; notes.push(`AC: D&D Beyond says ${ac}; worked out from your items it's ${d.ac}. Kept ${ac}: the sheet will ask which to use.`); }
-  }
-
+  if (lib && ac) { const w = wearForAc(c, lib, ac); if (w.note) { c.inventory = w.character.inventory; notes.push(w.note); } }
 
   // What D&D Beyond says that the sheet has no box for: kept in Notes.
   const extra = [
@@ -393,33 +357,126 @@ export function fromDdb(f, lib = null) {
   if (masteries.length) notes.push(`Weapon mastery picks brought across: ${masteries.map((x) => x.name).join(', ')}.`);
   else if (/mastery propert/i.test(features)) notes.push('Weapon mastery: your feature or feat gives it, but no weapon pick was found in the PDF. Choose it on Features.');
 
-  // Every number D&D Beyond prints, checked against what this sheet works out from your database.
-  if (lib) {
-    const d = derive(c, lib), diff = [];
-    const v = (k) => { const key = Object.keys(f).find((x) => x.trim() === k); return key ? num(f[key]) : null; };
-    const cmp = (label, theirs, ours, signed = true) => { if (theirs == null || ours == null || theirs === ours) return; const fm = (n) => (signed && n >= 0 ? '+' : '') + n; diff.push(`${label} ${fm(ours)} here, ${fm(theirs)} on D&D Beyond`); };
-    cmp('Proficiency bonus', v('ProfBonus'), d.pb);
-    cmp('Initiative', v('Init'), d.initiative);
-    cmp('Speed', v('Speed'), d.speed, false);
-    const FULL = { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' };
-    for (const a of ABIL) cmp(`${FULL[a]} save`, v(`ST ${FULL[a]}`), d.saves?.[a]?.bonus);
-    const SKILL_BOX = { 'Animal Handling': 'Animal', 'Sleight of Hand': 'SleightofHand' };
-    for (const n of Object.keys(SKILLS)) { cmp(n, v(SKILL_BOX[n] || n.replace(/\s+/g, '')), d.skills?.[n]?.bonus); }
-    [['Perception', 'Passive1'], ['Insight', 'Passive2'], ['Investigation', 'Passive3']].forEach(([n, k]) => cmp(`Passive ${n}`, v(k), d.passives?.[n], false));
-    for (let i = 0; f[`spellCastingClass${i}`] !== undefined; i++) {
-      const cls = tidy(f[`spellCastingClass${i}`]), cs = (d.casting || []).find((x) => fold(x.cls) === fold(cls));
-      if (!cs) { if (cls) diff.push(`${cls} spellcasting isn't worked out by this sheet`); continue; }
-      cmp(`${cls} spell save DC`, num(f[`spellSaveDC${i}`]), cs.dc, false);
-      cmp(`${cls} spell attack`, num(f[`spellAtkBonus${i}`]), cs.attack);
-    }
-    if (diff.length) notes.push(`Different from D&D Beyond (the sheet's own numbers are used; check why): ${diff.join('; ')}.`);
-  }
-
   c.legacy = { from: 'ddb', fields: f };
   c.migrationNotes = notes;
   // Anything not in the database (items, spells, feats, background) is listed by the Import check itself, with a search to match it.
-  c.importCheck = { from: 'D&D Beyond', at: new Date().toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })), matches: autoMatched };
+  c.importCheck = { from: 'D&D Beyond', at: new Date().toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })), matches: autoMatched, ddb: ddbNumbers(f) };
   return { character: c, notes };
 }
 
 export const DDB_ABILITY = ABILITY_FROM_NAME;
+
+/**
+ * D&D Beyond doesn't say what's worn, nor what a named suit is made of ("Silver Eagle Studded Cuirass"); its AC does.
+ * The armour (and Shield) you carry that gives that AC is put on: { character, note } (note empty when nothing fitted
+ * or the sheet already agrees). Only what's worn is decided this way: the AC itself is always the sheet's own.
+ */
+export function wearForAc(c, lib, ac) {
+  const tables = equipmentTables(lib);
+
+    const kinds = [...tables.armor.values()];
+    const madeOf = (name) => {
+      const n = fold(name);
+      return kinds.filter((a) => a.kind === 'armor' && n.includes(fold(a.name).replace(/\s*armou?r$/, '').split(' ')[0])).sort((a, b) => b.name.length - a.name.length)[0] || null;
+    };
+    const shieldOf = (name) => /\bshield\b/i.test(name) ? kinds.find((a) => a.kind === 'shield') : null;
+    // What a piece is: its base, or (a magic suit from the database, "Silver Eagle Studded Cuirass") what the database
+    // makes of it, or (one of your own) the armour its name names.
+    const kindOf = (x, want) => {
+      if (x.base) return kinds.find((k) => k.name === x.base && k.kind === want) || null;
+      if (!x.custom) { const r = resolveItem(lib, tables, x); if (r?.kind === want) return r.rec || { name: x.name, kind: want }; }
+      return want === 'armor' ? (x.custom ? madeOf(x.name) : null) : (x.custom ? shieldOf(x.name) : null);
+    };
+    const suits = c.inventory.map((x) => ({ x, a: kindOf(x, 'armor') })).filter((y) => y.a);
+    const shields = c.inventory.map((x) => ({ x, a: kindOf(x, 'shield') })).filter((y) => y.a);
+    const acWith = (suit, shield) => {
+      const t = JSON.parse(JSON.stringify(c)); t.acSource = 'calc';
+      for (const it of t.inventory) {
+        if (suit && it.id === suit.x.id) { it.equipped = true; if (it.custom) { it.base = suit.a.name; delete it.custom; } }
+        if (shield && it.id === shield.x.id) { it.equipped = true; if (it.custom) { it.base = shield.a.name; delete it.custom; } }
+      }
+      return { t, ac: derive(t, lib).ac };
+    };
+    if (derive({ ...c, acSource: 'calc' }, lib).ac !== ac) {
+      // Body armour first (alone, then with a Shield), a Shield alone last.
+      const tries = [...suits.map((a) => [a, null]), ...suits.flatMap((a) => shields.map((b) => [a, b])), ...shields.map((b) => [null, b])];
+      for (const [suit, shield] of tries) {
+        const r = acWith(suit, shield);
+        if (r.ac === ac) {
+          return { character: { ...c, inventory: r.t.inventory }, note: `Wearing ${[suit && `${suit.x.name} (${suit.a.name})`, shield && shield.x.name].filter(Boolean).join(' and ')}: that gives D&D Beyond's AC ${ac}.` };
+        }
+      }
+    }
+  return { character: c, note: '' };
+}
+
+/* ---------------- D&D Beyond's numbers, kept to compare ---------------- */
+
+const FULL = { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' };
+const SKILL_BOX = { 'Animal Handling': 'Animal', 'Sleight of Hand': 'SleightofHand' };
+/** Every number the PDF prints that the sheet also works out: { ac, hpMax, pb, init, speed, scores, saves, skills, passives, casting }. */
+export function ddbNumbers(f) {
+  const v = (k) => { const key = Object.keys(f).find((x) => x.trim() === k); return key ? num(f[key]) : null; };
+  const out = { ac: v('AC'), hpMax: v('MaxHP'), pb: v('ProfBonus'), init: v('Init'), speed: v('Speed'), scores: {}, saves: {}, skills: {}, passives: {}, casting: [] };
+  for (const a of ABIL) { out.scores[a] = v(a); out.saves[a] = v(`ST ${FULL[a]}`); }
+  for (const n of Object.keys(SKILLS)) out.skills[n] = v(SKILL_BOX[n] || n.replace(/\s+/g, ''));
+  [['Perception', 'Passive1'], ['Insight', 'Passive2'], ['Investigation', 'Passive3']].forEach(([n, k]) => { out.passives[n] = v(k); });
+  for (let i = 0; f[`spellCastingClass${i}`] !== undefined; i++) { const cls = tidy(f[`spellCastingClass${i}`]); if (cls) out.casting.push({ cls, dc: num(f[`spellSaveDC${i}`]), attack: num(f[`spellAtkBonus${i}`]) }); }
+  return out;
+}
+
+/**
+ * Where the sheet's own numbers differ from D&D Beyond's, worked out now (so fixing an item or a choice clears it):
+ * [{ key, label, ours, theirs, signed, use?: 'ac' | 'hp', using? }]. ours is always the sheet's calculation; using says
+ * D&D Beyond's number is in use instead (the player chose it).
+ */
+export function ddbDiffs(c, lib) {
+  const t = c?.importCheck?.ddb; if (!t || !lib) return [];
+  const useAc = !!(c.acBase && c.acSource === 'old'), useHp = +(c.importCheck.useDdb?.hp || 0);
+  // The sheet's own figures: without D&D Beyond's AC or HP put in.
+  const calc = JSON.parse(JSON.stringify(c));
+  calc.acSource = 'calc';
+  if (useHp) calc.adjust = { ...(calc.adjust || {}), hpMax: (+calc.adjust?.hpMax || 0) - useHp };
+  const d = derive(calc, lib), out = [];
+  const add = (key, label, ours, theirs, signed = true, extra = {}) => { if (theirs == null || ours == null) return; if (theirs !== ours || extra.using) out.push({ key, label, ours, theirs, signed, ...extra }); };
+  add('ac', 'Armor Class', d.ac, t.ac, false, { use: 'ac', using: useAc });
+  add('hp', 'Hit Point maximum', d.hpMax, t.hpMax, false, { use: 'hp', using: !!useHp });
+  for (const a of ABIL) add('score:' + a, FULL[a], d.scores?.[a], t.scores?.[a], false);
+  add('pb', 'Proficiency bonus', d.pb, t.pb);
+  add('init', 'Initiative', d.initiative, t.init);
+  add('speed', 'Speed', d.speed, t.speed, false);
+  for (const a of ABIL) add('save:' + a, `${FULL[a]} save`, d.saves?.[a]?.bonus, t.saves?.[a]);
+  for (const n of Object.keys(SKILLS)) add('skill:' + n, n, d.skills?.[n]?.bonus, t.skills?.[n]);
+  for (const n of ['Perception', 'Insight', 'Investigation']) add('passive:' + n, `Passive ${n}`, d.passives?.[n], t.passives?.[n], false);
+  for (const x of t.casting || []) {
+    const cs = (d.casting || []).find((y) => fold(y.cls) === fold(x.cls));
+    if (!cs) { out.push({ key: 'cast:' + x.cls, label: `${x.cls} spellcasting`, ours: null, theirs: null, text: `${x.cls} spellcasting isn't worked out by this sheet` }); continue; }
+    add('dc:' + x.cls, `${x.cls} spell save DC`, cs.dc, x.dc, false);
+    add('atk:' + x.cls, `${x.cls} spell attack`, cs.attack, x.attack);
+  }
+  // Ticked as checked: hidden until either number changes.
+  const seen = c.importCheck.seen || {};
+  return out.filter((x) => x.using || seen[x.key] !== `${x.ours}|${x.theirs}`);
+}
+
+/** Use D&D Beyond's AC or HP instead of the sheet's (on), or go back to the sheet's own (off). */
+export function useDdbNumber(c, lib, which, on) {
+  const t = c?.importCheck?.ddb; if (!t) return c;
+  const next = JSON.parse(JSON.stringify(c));
+  next.importCheck.useDdb = { ...(next.importCheck.useDdb || {}) };
+  if (which === 'ac') {
+    if (on) { next.acBase = t.ac; next.acBonuses = (next.acBonuses || []).filter((b) => b.manual); next.acSource = 'old'; } else next.acSource = 'calc';
+  } else if (which === 'hp') {
+    const had = +(next.importCheck.useDdb.hp || 0);
+    next.adjust = { ...(next.adjust || {}) };
+    const base = (+next.adjust.hpMax || 0) - had;
+    if (on) {
+      const calc = JSON.parse(JSON.stringify(next)); calc.adjust.hpMax = base;
+      const delta = t.hpMax - derive(calc, lib).hpMax;
+      next.adjust.hpMax = base + delta; next.importCheck.useDdb.hp = delta;
+    } else { next.adjust.hpMax = base; delete next.importCheck.useDdb.hp; }
+    if (!next.adjust.hpMax) delete next.adjust.hpMax;
+  }
+  return next;
+}
+

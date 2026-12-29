@@ -847,6 +847,8 @@ function renderNow() {
   } catch { /* the hold never stops the sheet */ }
   // A level asks for its feat once, and not at all once it has one.
   { const t = L.upgradeBookConfirm(L.upgradeMasteryConfirm(L.tidyFeatPending(state.char))); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } }
+  // An import an earlier version got wrong (scores counted twice, a feat twice, D&D Beyond's AC kept): mended once.
+  try { const r = B.mendImport(state.char, state.lib, { wear: DDB.wearForAc }); if (r.character !== state.char) { state.char = r.character; persist({ keepTime: true }); if (r.notes.length) setTimeout(() => toast(`Import mended: ${esc(r.notes.length)} fix${r.notes.length === 1 ? '' : 'es'}, listed on the Import check. <button class="sm" data-act="importCheck">See them</button>`, '', 12000, true), 600); } } catch { /* never stops the sheet */ }
   // A background that asked to replace skills it gave itself (imported characters): the question goes.
   try { const t = B.tidyBackgroundSkills(state.char, state.lib); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } } catch { /* never stops the sheet */ }
   D = derive(state.char, state.lib);
@@ -2528,11 +2530,18 @@ function toggleColumn(k) {
 /* ----- Import check: one place to match, check and tick off what came in (an import, or a library update) ----- */
 /** The bar on every page while anything is left: how many to match, to check and to tick off. */
 /** What's left of an import check: { parts: ['2 to check', …], total } (none: total 0). */
+/** Where the sheet's numbers differ from D&D Beyond's (worked out again only when the character changes). */
+let diffsMemo = null;
+function ddbDiffsNow() {
+  const c = state.char, lib = LB(); if (!c?.importCheck?.ddb || !lib) return [];
+  if (!diffsMemo || diffsMemo.c !== c || diffsMemo.lib !== lib) { let list = []; try { list = DDB.ddbDiffs(c, lib); } catch { list = []; } diffsMemo = { c, lib, list }; }
+  return diffsMemo.list;
+}
 function importCheckLeft() {
   const c = state.char; if (!c || !state.lib) return { parts: [], total: 0 };
-  const k = MT.checkCounts(c, LB()), match = c.importCheck ? k.match : 0;
-  const secs = [[k.confirm, 'to check', 'c'], [match, 'to match', 'm'], [k.notes, k.notes === 1 ? 'note' : 'notes', 'n']].filter((x) => x[0]);
-  return { parts: secs.map(([n, l]) => `${n} ${l}`), secs, total: k.confirm + match + k.notes };
+  const k = MT.checkCounts(c, LB()), match = c.importCheck ? k.match : 0, diff = ddbDiffsNow().filter((x) => !x.using).length;
+  const secs = [[diff, diff === 1 ? 'difference' : 'differences', 'd'], [k.confirm, 'to check', 'c'], [match, 'to match', 'm'], [k.notes, k.notes === 1 ? 'note' : 'notes', 'n']].filter((x) => x[0]);
+  return { parts: secs.map(([n, l]) => `${n} ${l}`), secs, total: diff + k.confirm + match + k.notes };
 }
 /** The import check as a small badge by the name (not a banner on every page): tap it to open the check. */
 function updateImportBadge() {
@@ -2581,11 +2590,17 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
       ${open.has('chg:' + m.index) ? `<div class="ic-find"><input type="search" class="ic-q" data-q="chg:${m.index}" value="${esc(String(m.from || '').replace(/\s*\([^)]*\)\s*$/, ''))}" aria-label="Search your database"><div class="ic-res" data-res="chg:${m.index}">${resHtml('chg:' + m.index)}</div></div>` : ''}</div>`).join('')
       : '<p class="ic-ok">✓ Nothing to check.</p>';
     const s3 = notes.length ? notes.map((x, i) => `<label class="ic-item${x.done ? ' done' : ''}"><input type="checkbox" data-ic="${i}" ${x.done ? 'checked' : ''}><span>${esc(x.text)}</span></label>`).join('') : '<p class="ic-ok">✓ No notes.</p>';
-    const all = !tm.length && !tc.length && !left;
+    // D&D Beyond's printed numbers against the sheet's own, worked out now: fix the cause and the row goes.
+    const dd = ddbDiffsNow(), ddLeft = dd.filter((x) => !x.using).length;
+    const fm = (x, n) => (n == null ? '?' : (x.signed && n >= 0 ? '+' : '') + n);
+    const s0 = dd.length ? dd.map((x) => `<div class="ic-m ic-diff${x.using ? ' using' : ''}"><div class="ic-line">${x.using ? '' : `<label class="ic-tick" title="Checked: hide until a number changes"><input type="checkbox" data-icseen="${esc(x.key)}" aria-label="${esc(x.label)}: checked"></label>`}<span class="grow"><b>${esc(x.label)}</b> ${x.text ? esc(x.text) : x.using ? `<b>${esc(fm(x, x.theirs))}</b> from D&D Beyond in use <small class="muted">(the sheet works out ${esc(fm(x, x.ours))})</small>` : `<b>${esc(fm(x, x.ours))}</b> here, <b>${esc(fm(x, x.theirs))}</b> on D&D Beyond`}</span>${x.use ? `<button class="sm" data-icuse="${esc(x.use)}" data-on="${x.using ? '0' : '1'}">${x.using ? 'Use the sheet’s' : 'Use D&D Beyond’s'}</button>` : ''}</div></div>`).join('')
+      : '<p class="ic-ok">✓ The sheet’s numbers match D&D Beyond’s.</p>';
+    const all = !tm.length && !tc.length && !left && !ddLeft;
     const chip = (n, label, sec) => `<button class="ic-chip${n ? '' : ' ok'}" data-icjump="${sec}">${n ? `<b>${n}</b> ${label}` : `✓ ${label}`}</button>`;
     return `${intro}${all ? '<p class="ic-done">✓ All sorted. Nothing left to check.</p>' : ''}
-      <div class="ic-sum">${chip(tc.length, 'to check', 'c')}${chip(tm.length, 'to match', 'm')}${chip(left, 'notes', 'n')}</div>
+      <div class="ic-sum">${ic.ddb ? chip(ddLeft, ddLeft === 1 ? 'difference' : 'differences', 'd') : ''}${chip(tc.length, 'to check', 'c')}${chip(tm.length, 'to match', 'm')}${chip(left, 'notes', 'n')}</div>
       <p class="small muted">${ic.from ? `From ${esc(ic.from)}${ic.at ? `, ${esc(ic.at)}` : ''}. ` : ''}Tick each one that’s right, or pick the right one from a search (it stays in its box, ticked). Everything ticked is approved when you close this.</p>
+      ${ic.ddb ? `<section class="ic-sec" id="icSecD"><h4><span class="ic-n${ddLeft ? '' : ' ok'}">${ddLeft || '✓'}</span> Different from D&D Beyond</h4><p class="small muted">The sheet works every number out from your choices, items and database. Where D&D Beyond printed something else, it’s here: usually an item not equipped or attuned, or a choice to make. Fix the cause and the row goes; tick it if the sheet is right.</p>${s0}</section>` : ''}
       <section class="ic-sec" id="icSecC"><h4><span class="ic-n${tc.length ? '' : ' ok'}">${tc.length || '✓'}</span> Matched by the sheet: is it right?${tc.length > 1 ? `<button type="button" class="sm ic-all" data-ictickall>${tc.every((m) => tick.has('c:' + m.index)) ? 'Untick all' : 'Tick all'}</button>` : ''}</h4>${s2}</section>
       <section class="ic-sec" id="icSecM"><h4><span class="ic-n${tm.length ? '' : ' ok'}">${tm.length || '✓'}</span> Not in your database</h4>${tm.length ? '<p class="small muted"><b>Find a match</b> searches names and descriptions (it may be one of a set). Homebrew? <b>Keep as my own</b>. The sheet also tries again whenever the DM updates the library.</p>' : ''}${s1}</section>
       <section class="ic-sec" id="icSecN"><h4><span class="ic-n${left ? '' : ' ok'}">${left || '✓'}</span> Notes: sort on the sheet, then tick</h4>${s3}</section>`;
@@ -2618,6 +2633,10 @@ async function importCheckDialog({ intro = '', jump = '' } = {}) {
       const tk = tg.closest('[data-ictick]');
       if (tk) { if (tk.checked) tick.add(tk.dataset.ictick); else tick.delete(tk.dataset.ictick); redraw(); return; }
       if (tg.closest('[data-ictickall]')) { const tc = MT.toConfirm(state.char), allOn = tc.every((m) => tick.has('c:' + m.index)); for (const m of tc) { if (allOn) tick.delete('c:' + m.index); else tick.add('c:' + m.index); } redraw(); return; }
+      const sn = tg.closest('[data-icseen]');
+      if (sn) { const x = ddbDiffsNow().find((y) => y.key === sn.dataset.icseen); if (x) { const c = structuredClone(state.char); c.importCheck.seen = { ...(c.importCheck.seen || {}), [x.key]: `${x.ours}|${x.theirs}` }; save(c); } redraw(); return; }
+      const us = tg.closest('[data-icuse]');
+      if (us) { const on = us.dataset.on === '1'; save(DDB.useDdbNumber(state.char, lib, us.dataset.icuse, on), on ? 'Using D&D Beyond’s number' : 'Using the sheet’s own number'); redraw(); return; }
       const cb = tg.closest('[data-ic]');
       if (cb) { const c = structuredClone(state.char); c.importCheck.items[+cb.dataset.ic].done = cb.checked; save(c); redraw(); return; }
       const f = tg.closest('[data-icfind]');
@@ -4783,8 +4802,8 @@ function featuresHtml() {
 /* ----- notes ----- */
 function notesHtml() {
   const c = state.char;
-  const k = state.lib ? MT.checkCounts(c, LB()) : { match: 0, confirm: 0, notes: 0 }, left = k.match + k.confirm + k.notes;
-  const ic = c.importCheck || left ? `<div class="card ic-card"><h3>Import check</h3><p class="small">${c.importCheck?.from ? `From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ''}: ` : ''}${left ? `${[k.match && `${k.match} to match`, k.confirm && `${k.confirm} to check`, k.notes && `${k.notes} to tick off`].filter(Boolean).join(' · ')}.` : '✓ All sorted.'} <button class="sm" data-act="importCheck">Open</button></p></div>` : '';
+  const k = state.lib ? MT.checkCounts(c, LB()) : { match: 0, confirm: 0, notes: 0 }, dn = ddbDiffsNow().filter((x) => !x.using).length, left = k.match + k.confirm + k.notes + dn;
+  const ic = c.importCheck || left ? `<div class="card ic-card"><h3>Import check</h3><p class="small">${c.importCheck?.from ? `From ${esc(c.importCheck.from)}${c.importCheck.at ? `, ${esc(c.importCheck.at)}` : ''}: ` : ''}${left ? `${[dn && `${dn} different from D&D Beyond`, k.match && `${k.match} to match`, k.confirm && `${k.confirm} to check`, k.notes && `${k.notes} to tick off`].filter(Boolean).join(' · ')}.` : '✓ All sorted.'} <button class="sm" data-act="importCheck">Open</button></p></div>` : '';
   return ic + `<div class="card"><h3>Notes</h3><p class="small muted">Statblocks, session reminders, familiar info, anything useful. Rest notes: Menu → Rest notes (also in Quick stats → Adjustments).</p><textarea data-act="notes" data-field="notes" aria-label="Notes" style="min-height:300px">${esc(c.custom?.notes || '')}</textarea></div>`;
 }
 
@@ -7234,7 +7253,7 @@ async function acDialog() {
   const parts = D.acParts.map((p) => `<li>${esc(p.source)}: <b>${p.value}</b></li>`).join('');
   const extra = [...(state.char.acBonuses || []).filter((b) => b.manual).map((b) => `<li>${esc(b.source)}: <b>${sign(b.value)}</b></li>`), ...(+state.char.adjust?.ac ? [`<li>Adjustment: <b>${sign(+state.char.adjust.ac)}</b></li>`] : []), ...(+state.char.play?.tempAdjust?.ac ? [`<li>Temporary: <b>${sign(+state.char.play.tempAdjust.ac)}</b></li>`] : [])].join('');
   await ask(`Armor Class ${D.ac}`, `<ul class="changes">${parts}${extra}</ul>${D.acNotes.map((n) => `<p class="small warn-text">${esc(n)}</p>`).join('')}
-    <p class="small muted">Worked out from what you have equipped on the Gear tab. ${state.char.acBase && state.char.acSource !== 'calc' ? 'This character still uses the old sheet’s number.' : ''}</p>`);
+    <p class="small muted">Worked out from what you have equipped on the Gear tab. ${state.char.acBase && state.char.acSource !== 'calc' ? (state.char.importedFrom === 'D&D Beyond' ? 'This character uses D&D Beyond’s number (change it on the Import check).' : 'This character still uses the old sheet’s number.') : ''}</p>`);
 }
 
 function gearHtml() {

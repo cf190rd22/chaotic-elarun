@@ -3120,7 +3120,10 @@ function trackersHtml() {
   const tools = `<div class="tk-tools"><button class="primary-soft" data-act="tAdd">+ Add tracker</button><button data-act="tkCatAdd">+ Category</button><button data-act="tkSync" title="Look for trackers your class, subclass, species and feats should have">↻ Find</button>${active.some((t) => usedBy(t).length) ? `<button data-act="tkActsAll" aria-pressed="${!lsGet('tkActsHide', false)}" title="Show or hide the In Actions line on every tracker">${lsGet('tkActsHide', false) ? '▸ Show In Actions' : '▾ Hide In Actions'}</button>` : ''}</div>`;
   const other = inCat('');
   const body = catList.map((k, i) => catHtml(String(k.id), k.name, i)).join('') + (other.length || !catList.length ? catHtml('', catList.length ? 'Uncategorised' : 'Trackers', 0) : '');
-  const trackersCard = `<div class="card tk-card"><h3>Trackers</h3>${tools}${active.length || catList.length ? body : '<p class="muted small">No trackers.</p>'}</div>`;
+  // Companions pinned from SB (a familiar, a steed): their HP, AC and stat block, at the top of the list.
+  const pinnedComps = (() => { try { return compViews().filter((v) => v.comp.pinned && !v.missing).map((v) => companionCardHtml(v, { play: true, pinned: true })).join(''); } catch { return ''; } })();
+  const pins = pinnedComps ? `<div class="tk-pins">${pinnedComps}</div>` : '';
+  const trackersCard = `<div class="card tk-card"><h3>Trackers</h3>${tools}${pins}${active.length || catList.length ? body : pins ? '' : '<p class="muted small">No trackers.</p>'}</div>`;
   return trackersCard;   // spell slots live on the Spells page, by each level, as the old sheet
 }
 
@@ -3278,9 +3281,9 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem('elarun.sheet.' +
 const lsSet = (k, v) => { try { localStorage.setItem('elarun.sheet.' + k, JSON.stringify(v)); } catch { /* blocked */ } };
 const kindOf = (r) => r.kind === 'custom' ? 'feature' : r.kind;
 /** As the old sheet: starred first, then weapons, items, spells (by level), features; A to Z within each. */
-/** flat (no sub-headings): weapons and items are one list, so the order reads as it is: rarest first, then A-Z. */
-function sortActs(list, { flat = false } = {}) {
-  const ko = { weapon: 0, item: flat ? 0 : 1, spell: 2, feature: 3 };
+/** flat (no sub-headings) too: weapons you attack with first, then items you use; rarest first within each, then A-Z. */
+function sortActs(list, { flat = false } = {}) {   // eslint-disable-line no-unused-vars
+  const ko = { weapon: 0, item: 1, spell: 2, feature: 3 };
   const lvl = (r) => r.tag === 'Cantrip' ? 0 : parseInt(r.tag, 10) || 0;
   // Weapons and items: rarest first (Legendary … Common, then mundane), then A-Z.
   return [...list].sort((x, y) => (y.starred - x.starred) || ((ko[kindOf(x)] ?? 4) - (ko[kindOf(y)] ?? 4)) || (kindOf(x) === 'spell' ? lvl(x) - lvl(y) : 0) || ((y.rarity || 0) - (x.rarity || 0)) || x.name.localeCompare(y.name));
@@ -7787,7 +7790,7 @@ function compChoicesHtml(v) {
   return bits.length ? `<div class="row wrap comp-choices${v.needsVariant || v.needsLevel ? ' banner' : ''}">${bits.join('')}</div>` : '';
 }
 
-function companionCardHtml(v, { play = false } = {}) {
+function companionCardHtml(v, { play = false, pinned = false } = {}) {
   const comp = v.comp, id = esc(comp.id);
   const kind = C.KINDS[comp.kind] || 'Companion';
   if (v.missing) return `<div class="card comp"><h3><span class="grow">${esc(v.name)}</span><span class="tag">${esc(kind)}</span></h3>
@@ -7807,10 +7810,11 @@ function companionCardHtml(v, { play = false } = {}) {
     : `<span class="cq"><span class="l">HP</span><span class="v num">${esc(b.hp || '–')}</span></span>`;
   const quick = `<div class="comp-quick"><span class="cq"><span class="l">AC</span><span class="v">${num('ac', b.acValue ?? b.ac ?? '', 'Armor Class', 44)}${v.acSet ? `<button class="cq-reset" data-act="cReset" data-k="ac" data-id="${id}" title="Back to the stat block's AC${v.acBlock != null ? ` (${v.acBlock})` : ''}" aria-label="Reset AC">↺</button>` : ''}</span></span>${hpCell}<span class="cq wide"><span class="l">Speed</span><span class="v">${esc(b.speed || '–')}</span></span></div>`;
   const order = play ? '' : `<span class="comp-ord"><span class="drag" data-drag title="Drag to reorder" aria-hidden="true">⠿</span><button class="icon sm" data-act="cMove" data-id="${id}" data-d="-1" aria-label="Move ${esc(v.name)} up">▲</button><button class="icon sm" data-act="cMove" data-id="${id}" data-d="1" aria-label="Move ${esc(v.name)} down">▼</button></span>`;
-  const head = `<h3>${order}<span class="grow"><span>${esc(v.name)}</span><span class="sub">${esc(sub)}</span></span>${top}</h3>${quick}`;
+  const unpin = pinned ? `<button type="button" class="sm" data-act="cPin" data-id="${id}" title="Take ${esc(v.name)} off the Trackers list (it stays in SB)">Unpin</button>` : '';
+  const head = `<h3>${order}<span class="grow"><span>${esc(v.name)}</span><span class="sub">${esc(sub)}</span></span>${pinned ? unpin : top}</h3>${quick}`;
   const fk = `comp:${comp.id}${play ? ':play' : ''}`, open = state.folds?.[fk] ?? (play ? inForm : false);
   const body = compBlockHtml(v);
-  const tools = `<div class="row wrap" style="margin-top:8px"><button data-act="cEdit" data-id="${id}">Edit</button><button data-act="cText" data-id="${id}" title="Change the stat block's wording, on this device only">Edit text${v.edited ? ' <span class="pill sm">Changed</span>' : ''}</button><button data-act="cLink" data-id="${id}">Change stat block…</button><button class="danger" data-act="cRemove" data-id="${id}">Remove</button></div>`;
+  const tools = `<div class="row wrap" style="margin-top:8px"><button data-act="cEdit" data-id="${id}">Edit</button><button data-act="cText" data-id="${id}" title="Change the stat block's wording, on this device only">Edit text${v.edited ? ' <span class="pill sm">Changed</span>' : ''}</button><button data-act="cLink" data-id="${id}">Change stat block…</button><button data-act="cPin" data-id="${id}" aria-pressed="${!!comp.pinned}" title="Show its HP, AC and stat block with your trackers">${comp.pinned ? 'Pinned to Trackers ✓' : 'Pin to Trackers'}</button><button class="danger" data-act="cRemove" data-id="${id}">Remove</button></div>`;
   const notes = comp.notes ? `<p class="small">${esc(comp.notes)}</p>` : '';
   const more = `<details class="comp-more" data-fold="${esc(fk)}"${open ? ' open' : ''}><summary>Stat block</summary>${body}</details>`;
   if (play) return `<div class="card comp ${inForm ? 'form-on' : ''}">${head}${compChoicesHtml(v)}${compHpHtml(v)}${more}</div>`;
@@ -7856,7 +7860,8 @@ function rollCompDamage(v, dice, type, item) {
 
 async function companionClick(act, el) {
   const id = el.dataset.id, v = id ? compView(id) : null;
-  const amt = () => Math.floor(+(document.querySelector(`[data-camt="${CSS.escape(id)}"]`)?.value || 0));
+  // The box beside the button pressed: the same card can be on SB and pinned to Trackers at once.
+  const amt = () => Math.floor(+((el.closest('.comp-hp')?.querySelector('[data-camt]') || document.querySelector(`[data-camt="${CSS.escape(id)}"]`))?.value || 0));
   switch (act) {
     case 'cAdd': return addCompanionDialog();
     case 'cMove': return apply(C.moveCompanion(CL(), id, +el.dataset.d));
@@ -7884,6 +7889,7 @@ async function companionClick(act, el) {
       return;
     }
     case 'cActive': return apply(C.updateCompanion(CL(), id, { active: !compById(id).active }));
+    case 'cPin': { const on = !compById(id).pinned; await apply(C.updateCompanion(CL(), id, { pinned: on })); toast(on ? 'Pinned to Trackers' : 'Unpinned from Trackers'); return; }
     case 'cReset': return apply(C.updateCompanion(CL(), id, el.dataset.k === 'ac' ? { ac: null } : { hpMax: null, hp: null }));
     case 'cTransform': {
       const r = C.transform(CL(), D, id);

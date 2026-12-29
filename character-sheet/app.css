@@ -3723,3 +3723,4 @@ body.ch-locked .mn-lock{display:inline-flex}
   .tk-h .tk-more { order: 2; }
   .tk-h .tk-tags { order: 3; flex-basis: 100%; margin-left: 0; justify-content: flex-start; flex-wrap: wrap; }
 }
+.tk-pins .hp-ctl input { font-size: 15px; min-width: 0; }

@@ -374,7 +374,9 @@ export function resolveItem(lib, tables, it) {
   const magicEntry = it.entry ? (lib.find('item', it.entry) || null) : (it.custom ? null : lib.find('item', it.name));
   const magic = magicInfo(magicEntry);
   const baseName = it.base || magic?.base || null;
-  const rec = mundane(tables, baseName || it.name) || (magic ? null : mundane(tables, it.name));
+  // A base its entry names that isn't on the tables ("Weapon (simple melee)"): the item's own name, if that is
+  // a weapon or armour there (a library entry called "Dagger" must not lose the Dagger's 1d4, Finesse, Thrown).
+  const rec = (baseName ? mundane(tables, baseName) : null) || mundane(tables, it.name);
   const pairRecs = !it.base && magic?.pair ? magic.pair.map((n) => mundane(tables, n)) : null;
   const bonusFromName = /\+1,\s*\+2,?\s*or\s*\+3/i.test(it.name || '') ? null : /(?:^|\s|,)\+(\d)\b/.exec(it.name || '');   // "+1, +2, or +3": not set yet
   // Magic ammunition ("Weapon (arrow)") is ammunition: fired from a bow, not an attack of its own.

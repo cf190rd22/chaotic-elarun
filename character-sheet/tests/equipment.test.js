@@ -239,3 +239,11 @@ test('worn armour of an unknown type (magic armour with no base set) never break
   assert.equal(r.ac, 12);
   assert.ok(!r.notes.some((n) => /aren’t trained/.test(n)));
 });
+
+test('a library entry with a weapon\'s own name and a base the tables lack keeps the table weapon (Dagger: 1d4, Finesse, Thrown)', () => {
+  const lib2 = createLibrary({ entries: [...entries, ...eq, { id: 'hb-dagger', type: 'item', name: 'Dagger', source: 'Homebrew', fields: { Type: 'Weapon (simple melee)', Rarity: 'Common' }, text: 'A small blade.' }] });
+  const r = Q.resolveItem(lib2, Q.equipmentTables(lib2), { id: 'x', name: 'Dagger', qty: 1, equipped: true });
+  assert.equal(r.kind, 'weapon');
+  assert.equal(r.rec?.damage, '1d4');
+  assert.ok(r.rec.finesse && r.rec.thrown);
+});

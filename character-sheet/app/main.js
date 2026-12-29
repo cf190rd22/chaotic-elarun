@@ -3255,7 +3255,7 @@ function actionsHtml() {
     : `<details class="card act-qr" data-fold="qref"${qOpen ? ' open' : ''}><summary><span class="grow">▸ Quick ref · ${plural(quickList.length, 'item')}</span><span class="muted">${qOpen ? '▾' : '▸'}</span></summary>${quickList.length ? `<div class="qr-grid">${quickList.map((r) => `<button class="qr t-${kindOf(r)}" data-act="aInfo" data-key="${esc(r.key)}"><span class="qk">${esc(r.kind === 'spell' ? 'Spell' : r.tag)}</span><span class="qn">${esc(r.name)}</span>${r.tracker ? `<span class="qu num">${r.tracker.left}/${r.tracker.max}</span>` : ''}<i class="qdot${r.tracker && !r.tracker.left ? ' out' : ''}"></i></button>`).join('')}</div>` : '<p class="small muted qr-empty">Tap the <i class="qdot-i"></i> dot on any row below to pin it here.</p>'}</details>`;
   const modes = rows.filter((r) => r.mode && !r.hidden);
   const mOpen = state.folds?.modes ?? true;
-  const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ''}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ''}</button>`).join('')}<button type="button" class="mode-new" data-act="aNewMode">+ New mode</button></div></details>` : '';
+  const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ''}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ''}</button><button type="button" class="mode-ed" data-act="aEdit" data-key="${esc(r.key)}" aria-label="Edit ${esc(r.mode.label || r.name)}" title="Edit this mode">✎</button>`).join('')}<button type="button" class="mode-new" data-act="aNewMode">+ New mode</button></div></details>` : '';
   const filtersOpen = !!state.actFiltersOpen, cards = false, flat = true;   // grouping by kind (weapons, items, spells) is off for now: one sorted list per group
   const hide = new Set(lsGet('actCols', []));
   const anyOpen = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false);
@@ -3730,6 +3730,11 @@ async function actionEdit(r, { mode = false } = {}) {
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>✨ Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ''}
       <div id="aeSugNote" class="me-sugnote" hidden></div>
       <section class="me-sec"><h4>Name on the ⚡ Modes button</h4><input id="aeLabel" value="${esc(m.label || r.name)}"></section>
+      <section class="me-sec"><h4>Actions it brings</h4>
+        <p class="small muted">Hidden until this mode is on, then shown with your other actions.</p>
+        <div id="aeShows" class="me-shows">${(m.shows || []).map((k) => { const x = (state.actRows || []).find((y) => y.key === k); return x ? `<span class="chip-x" data-showk="${esc(k)}">${esc(x.name)} <button type="button" data-show-del aria-label="Take ${esc(x.name)} off">✕</button></span>` : ''; }).join('')}</div>
+        <div class="row wrap"><select id="aeShowAdd"><option value="">+ Add one you have…</option>${(state.actRows || []).filter((x) => x.key !== r.key && !x.mode && !x.modeOnly).sort((a, b) => a.name.localeCompare(b.name)).map((x) => `<option value="${esc(x.key)}">${esc(x.name)}</option>`).join('')}</select>
+        <button type="button" class="sm" data-me-newatk>+ Make a new attack for it</button></div></section>
       <section class="me-sec"><h4>Numbers it changes</h4>
         <div id="aeNums">${A.modeEffects(m).map((e) => modeRowHtml('num', e.stat, e.value, '', e.only)).join('')}</div>
         <button type="button" class="sm" data-me-add="num">+ Add a number</button>
@@ -3746,9 +3751,6 @@ async function actionEdit(r, { mode = false } = {}) {
         <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div></section>
-      <section class="me-sec"><h4>Actions it brings</h4>
-        <p class="small">${(m.shows || []).map((k) => (state.actRows || []).find((x) => x.key === k)?.name).filter(Boolean).map(esc).join(', ') || '<span class="muted">None yet.</span>'}</p>
-        <p class="small muted">To make an attack show only while this is on, open that attack’s ✎ Edit and pick this mode.</p></section>
       <section class="me-sec"><h4>How long</h4>
         <select id="aeDur"><option value="">Until I switch it off</option><option value="turn" ${m.duration === 'turn' ? 'selected' : ''}>Until the start of my next turn (the Turn button ends it)</option></select>
         <p class="small muted">End battle and long rests switch every mode off.</p></section>
@@ -3760,6 +3762,7 @@ async function actionEdit(r, { mode = false } = {}) {
     onOpen: (el) => { if (isMode && !r.mode && text) setTimeout(() => modeSuggest(text)); el.addEventListener('change', (e) => {
       if (e.target.id === 'aeMode') { el.querySelector('#aeModeBox').hidden = !e.target.checked; if (e.target.checked && text && !el.querySelector('#aeNums .me-row, #aeAds .me-row')) modeSuggest(text); }
       if (e.target.id === 'aeSpend') el.querySelector('#aeNewTk').hidden = e.target.value !== '__new';
+      if (e.target.id === 'aeShowAdd' && e.target.value) { const k = e.target.value, o = e.target.selectedOptions[0]; if (!el.querySelector(`[data-showk="${CSS.escape(k)}"]`)) el.querySelector('#aeShows').insertAdjacentHTML('beforeend', `<span class="chip-x me-new" data-showk="${esc(k)}">${esc(o.textContent)} <button type="button" data-show-del aria-label="Take it off">✕</button></span>`); e.target.value = ''; }
       if (e.target.classList.contains('me-stat')) { const sub = e.target.parentElement.querySelector('.me-sub'), h = modeSubOptions(e.target.value, ''); sub.innerHTML = h; sub.hidden = !h; }
     }); },
     onBody: (ev, finish) => {
@@ -3768,11 +3771,13 @@ async function actionEdit(r, { mode = false } = {}) {
       if (add) document.getElementById(add.dataset.meAdd === 'num' ? 'aeNums' : 'aeAds').insertAdjacentHTML('beforeend', modeRowHtml(add.dataset.meAdd, add.dataset.meAdd === 'num' ? 'ac' : 'save:STR', add.dataset.meAdd === 'num' ? '' : 'adv'));
       if (del) del.closest('.me-row').remove();
       if (ev.target.closest('[data-me-suggest]')) modeSuggest(text);
+      if (ev.target.closest('[data-show-del]')) ev.target.closest('[data-showk]').remove();
+      if (ev.target.closest('[data-me-newatk]')) finish('newatk');
     },
   });
   if (v === 'item') return featAdj ? featOwnDialog(r) : itemId ? editItemDialog(itemId) : spellOwnDialog(spellI);
   if (v === 'del') return apply(A.removeCustom(CL(), r.key));
-  if (v !== 'save') return;
+  if (v !== 'save' && v !== 'newatk') return;
   const val = (id) => document.getElementById(id)?.value ?? '';
   let c = CL();
   const g = val('aeGroup');
@@ -3791,7 +3796,7 @@ async function actionEdit(r, { mode = false } = {}) {
   if (document.getElementById('aeMode').checked) {
     const box = document.getElementById('aeModeBox'), { effects, adv } = readModeRows(box);
     const res = [...box.querySelectorAll('[data-res]:checked')].map((x) => x.dataset.res);
-    const shows = m.shows || [];
+    const shows = [...box.querySelectorAll('[data-showk]')].map((x) => x.dataset.showk);
     let spendKey = val('aeSpend');
     if (spendKey === '__new') {   // a tracker made here for it (Boots of Speed: once per Long Rest), linked to its row
       const rr = T.addTracker(c, { label: r.name, max: Math.max(1, +val('aeNewMax') || 1), reset: val('aeNewReset') || 'long', actionLink: r.name, ...(r.itemId ? { item: r.itemId } : {}) });
@@ -3810,6 +3815,8 @@ async function actionEdit(r, { mode = false } = {}) {
       await offerPublishRulings(share ? `${r.name}: mode shared with every player.` : `${r.name}: no longer shared.`);
     }
   }
+  // "Make a new attack for it": the mode is saved, then a new action, tied to it.
+  if (v === 'newatk') return actionAdd({ tie: r.key });
 }
 /** The mode editor's "Fill in from its text": adds what the text says (rows highlighted), never removes what is there. */
 function modeSuggest(text) {
@@ -3854,8 +3861,10 @@ async function newModeDialog() {
   if (r) return actionEdit(r, { mode: true });
 }
 
-async function actionAdd() {
+async function actionAdd({ tie = '' } = {}) {
+  const modeRows = A.actionRows(CL(), LB(), D).filter((x) => x.mode);
   const v = await ask('Add an action', `<label>Name <input id="aaName" autocomplete="off"></label>
+    ${modeRows.length ? `<label>Only shows while this mode is on <select id="aaTie"><option value="">Always shows</option>${modeRows.map((x) => `<option value="${esc(x.key)}" ${x.key === tie ? 'selected' : ''}>⚡ ${esc(x.mode.label || x.name)}</option>`).join('')}</select></label>` : ''}
     <label>Group <select id="aaGroup">${A.GROUPS.map(([g, l]) => `<option value="${g}">${l}</option>`).join('')}</select></label>
     <div class="row wrap"><label class="grow">Range <input id="aaRange" placeholder="e.g. 30 ft"></label><label class="grow">Hit / DC <input id="aaHit" placeholder="STR+PROF, +5 or DC 8+WIS+PROF WIS"></label></div>
     <label>Effect <input id="aaEff" placeholder="1d8+STR Slashing, 2d6 Fire, or Prone"></label>
@@ -3866,7 +3875,11 @@ async function actionAdd() {
   if (v !== 'add') return;
   const val = (id) => (document.getElementById(id)?.value || '').trim();
   if (!val('aaName')) return;
-  return apply(A.addCustom(CL(), { name: val('aaName'), group: val('aaGroup'), range: val('aaRange'), hit: val('aaHit'), effect: val('aaEff'), notes: val('aaNotes'), ...(val('aaTk') ? { tracker: val('aaTk') } : {}) }));
+  const key = `c:${Date.now().toString(36)}`;
+  let c = A.addCustom(CL(), { key, name: val('aaName'), group: val('aaGroup'), range: val('aaRange'), hit: val('aaHit'), effect: val('aaEff'), notes: val('aaNotes'), ...(val('aaTk') ? { tracker: val('aaTk') } : {}) }).character;
+  const t = val('aaTie');
+  if (t) { const md = A.actionPrefs(c).modes[t]; if (md) c = A.setMode(c, t, { ...md, shows: [...(md.shows || []), key] }).character; }
+  return apply({ character: c, events: [] });
 }
 /** The trackers a custom action can use. */
 const aaTkSel = (sel = '') => `<label>Uses a tracker <select id="aaTk"><option value="">None</option>${(D.trackers || []).filter((t) => t.active).map((t) => `<option value="${esc(t.key)}" ${sel === t.key ? 'selected' : ''}>${esc(tkFull(t))}${t.type === 'ward' ? ' (ward)' : t.type === 'dice' ? ' (rolled dice)' : ''}</option>`).join('')}</select></label>`;

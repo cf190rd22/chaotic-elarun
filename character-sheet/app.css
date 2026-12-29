@@ -3683,3 +3683,8 @@ body.ch-locked .mn-lock{display:inline-flex}
 .act-modes .mode-btn[aria-pressed="true"] .mb-s { color: var(--text) !important; opacity: .85; }
 .act-modes .mode-btn .mb-on { background: var(--amber); color: #000; border-radius: 4px; padding: 0 5px; margin-left: 4px; font-size: .85em; }
 .act-modes .mode-new { min-height: 36px; padding: 5px 10px; font-size: 12.5px; background: none; border: 1px dashed var(--border); color: var(--muted); }
+.act-modes .mode-ed { min-height: 36px; min-width: 36px; padding: 0 8px; margin-left: -4px; background: none; border: 1px solid var(--amber-border); color: var(--amber); border-radius: 6px; }
+.me-shows { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.chip-x { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border: 1px solid var(--amber-border); border-radius: 14px; font-weight: 600; }
+.chip-x button { min-height: 28px; min-width: 28px; padding: 0; background: none; border: 0; color: var(--muted); }
+@media (pointer: coarse) { .act-modes .mode-ed, .chip-x button { min-height: 44px; min-width: 44px; } }

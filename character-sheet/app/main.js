@@ -4338,6 +4338,7 @@ const swapCount = (c, cls) => { const k = D.classes.find((x) => fold(x.cls) === 
 /** Add a class spell from the Class list, or swap it in for one of the character's own when the class is full. */
 /** A class's whole spell list: + where there's room, ⇄ to swap in where full. Stays open for several. */
 async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) {
+  spOrderDef = 'up';
   const lib = LB(), maxL = classMaxSpell(cls);
   const lists = [...new Set([cls, ...extraSpellLists(cls)])];
   const all = dedupe(lists.flatMap((k) => classList(lib, k, maxL)));
@@ -4352,18 +4353,18 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
     const byL = new Map();
     for (const e of shown) { const lv = P.spellLevel(e); if (!byL.has(lv)) byL.set(lv, []); byL.get(lv).push(e); }
     for (const xs of byL.values()) xs.sort(bookSort);
-    return [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([lv, xs]) => `<details class="ps-lvl" open><summary><span class="t">${lv ? `Level ${lv}` : 'Cantrips'}</span><span class="muted">${xs.length}</span><span class="line"></span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => {
+    return [...byL.entries()].sort((a, b) => byOrder(a[0], b[0])).map(([lv, xs]) => `<details class="ps-lvl" open><summary><span class="t">${lv ? `Level ${lv}` : 'Cantrips'}</span><span class="muted">${xs.length}</span><span class="line"></span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => {
       const h = have.has(fold(e.name));
       const ob = !h && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : '';
       const btn = h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">⇄ Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
       return `<div class="opt-row add-sp${h ? ' have' : ''}${ob ? ' offbook' : ''}">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
     }).join('')}</details>`).join('') || '<p class="muted">No matches.</p>';
   };
-  const v = await ask(`${cls} spells`, `<p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel)}</div><div id="cbList" class="choice">${html()}</div>`,
+  const v = await ask(`${cls} spells`, `<div class="sf-sticky"><p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel, { order: true })}</div></div><div id="cbList" class="choice">${html()}</div>`,
     [{ label: 'Done', value: null, kind: 'primary' }], {
       onOpen: (body) => body.querySelector('#cbQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#cbList').innerHTML = html(); }),
       onBody: (ev, finish) => {
-        if (finderClick(ev, sel)) { $('#cbBar').innerHTML = finderBarHtml(levels, sel); $('#cbList').innerHTML = html(); return; }
+        if (finderClick(ev, sel)) { $('#cbBar').innerHTML = finderBarHtml(levels, sel, { order: true }); $('#cbList').innerHTML = html(); return; }
         const b = ev.target.closest('[data-learn]'); if (b) finish('learn:' + b.dataset.learn);
       },
     });
@@ -5811,6 +5812,7 @@ async function addSpellDialog() {
 }
 
 async function addOtherSpellDialog(opts = {}) {
+  spOrderDef = 'up';
   const c = CL();
   const classes = opts.cls ? [opts.cls] : D.casting.map((x) => x.cls);
   const maxLvl = maxSpellLevel(D);
@@ -5826,16 +5828,16 @@ async function addOtherSpellDialog(opts = {}) {
     src = filterSpells(src.filter(onBooks), sel.f);
     // The character keeps a spell by name, so the same name from two books is listed once.
     src = [...new Map(src.map((e) => [fold(e.name), e])).values()];
-    src = src.sort((a, b) => P.spellLevel(a) - P.spellLevel(b) || bookSort(a, b)).slice(0, 120);
+    src = src.sort((a, b) => byOrder(P.spellLevel(a), P.spellLevel(b)) || bookSort(a, b)).slice(0, 120);
     return src.map((e) => `<div class="opt-row add-sp${have.has(fold(e.name)) ? ' have' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ' offbook' : ''}"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? 'disabled' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''}>${have.has(fold(e.name)) ? 'Have' : 'Add'}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`).join('') || '<p class="muted">No matches.</p>';
   };
   const fromSel = `<label>Where it comes from <input id="asFrom" placeholder="e.g. Fey Touched, Wand of Web, DM gift"></label><label class="row small"><input type="checkbox" id="asOnce"> Once per Long Rest only (an item's or feat's single use, not with spell slots)</label>`;
-  await ask(opts.title || 'Add spell', `${opts.intro || ''}${fromSel}<input id="asQ" type="search" placeholder="Search spells" aria-label="Search spells">
+  await ask(opts.title || 'Add spell', `${opts.intro || ''}${fromSel}<div class="sf-sticky"><input id="asQ" type="search" placeholder="Search spells" aria-label="Search spells">
     <label class="row small"><input type="checkbox" id="asAll" checked> Show every spell, not just ${esc(lists.join(' / ') || 'class')} spells up to level ${maxLvl}</label>
-    <div id="asBar" class="sf-bar">${finderBarHtml([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], sel)}</div>
+    <div id="asBar" class="sf-bar">${finderBarHtml([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], sel, { order: true })}</div></div>
     <div id="asList" class="choice">${list()}</div>`, [{ label: 'Done', value: true, kind: 'primary' }], {
     onOpen: (body) => {
-      body.addEventListener('click', (ev) => { if (finderClick(ev, sel)) { body.querySelector('#asBar').innerHTML = finderBarHtml([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], sel); body.querySelector('#asList').innerHTML = list(); } });
+      body.addEventListener('click', (ev) => { if (finderClick(ev, sel)) { body.querySelector('#asBar').innerHTML = finderBarHtml([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], sel, { order: true }); body.querySelector('#asList').innerHTML = list(); } });
       body.querySelector('#asQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#asList').innerHTML = list(); });
       body.querySelector('#asAll').addEventListener('change', (e) => { pool = e.target.checked ? 'all' : 'class'; body.querySelector('#asList').innerHTML = list(); });
     },
@@ -7001,13 +7003,19 @@ function classMaxSpell(cls) {
 
 /** A spell's line in a picker: level, school, casting time and the C / R flags, with its description to open. */
 /* The spell finder used by the pickers: level chips, quick filters, and what's picked so far. */
-function finderBarHtml(levels, sel, { showLevels = true } = {}) {
+/** Spell lists by level: cantrips first (up) or the highest level first (down). Kept on this device. */
+let spOrderDef = 'up';   // until the player picks: the order that list has always had
+const spOrder = () => { try { const v = localStorage.getItem('elarun-spOrder'); return v === 'down' || v === 'up' ? v : spOrderDef; } catch { return spOrderDef; } };
+const byOrder = (a, b) => (spOrder() === 'down' ? b - a : a - b);
+function finderBarHtml(levels, sel, { showLevels = true, order = false } = {}) {
+  const ord = order ? `<button type="button" class="sf-chip sf-ord" data-sf-order title="Change the order of the levels">${spOrder() === 'down' ? '↓ Highest first' : '↓ Cantrips first'}</button>` : '';
   const lv = showLevels && levels.length > 1 ? `<div class="sf-row">${[['', 'All'], ...levels.map((l) => [String(l), l ? `Level ${l}` : 'Cantrips'])].map(([k, l]) => `<button type="button" class="sf-chip${String(sel.lv ?? '') === k ? ' on' : ''}" data-sf-lv="${k}">${l}</button>`).join('')}</div>` : '';
-  return `${lv}<div class="sf-row">${SPELL_FILTERS.map(([k, l, t]) => `<button type="button" class="sf-chip sm${sel.f.has(k) ? ' on' : ''}" data-sf-f="${k}"${t ? ` title="${t}" aria-label="${t}"` : ''}>${l}</button>`).join('')}</div>`;
+  return `${lv}<div class="sf-row">${ord}${SPELL_FILTERS.map(([k, l, t]) => `<button type="button" class="sf-chip sm${sel.f.has(k) ? ' on' : ''}" data-sf-f="${k}"${t ? ` title="${t}" aria-label="${t}"` : ''}>${l}</button>`).join('')}</div>`;
 }
 /** A tap on the finder's chips: true when something changed (the list is then drawn again). */
 function finderClick(ev, sel) {
   const lv = ev.target.closest('[data-sf-lv]'), f = ev.target.closest('[data-sf-f]');
+  if (ev.target.closest('[data-sf-order]')) { try { localStorage.setItem('elarun-spOrder', spOrder() === 'down' ? 'up' : 'down'); } catch { /* private mode */ } return true; }
   if (lv) { sel.lv = lv.dataset.sfLv === '' ? null : +lv.dataset.sfLv; return true; }
   if (f) { const k = f.dataset.sfF; if (sel.f.has(k)) sel.f.delete(k); else sel.f.add(k); return true; }
   return false;
@@ -7027,6 +7035,7 @@ function spellPickRow(e, { have = false, attr = '' } = {}) {
  * Returns the names picked, or a button value ('back', 'stop', 'later') / null.
  */
 async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ label: 'Cancel', value: null }] }) {
+  spOrderDef = 'down';
   const lib = LB(), have = new Set((CL().spells || []).map((s) => fold(s.name)));
   const maxL = classMaxSpell(cls);
   const lists = [...new Set([cls, ...extraSpellLists(cls)])];
@@ -7042,7 +7051,7 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
     const byL = new Map();
     for (const e of shown) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
     for (const xs of byL.values()) xs.sort(bookSort);
-    return [...byL.entries()].sort((a, b) => (b[0] || -1) - (a[0] || -1)).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) && sel.lv == null ? '' : 'open'}><summary><span class="t">${l ? `Level ${l}` : 'Cantrips'}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join('')}</details>`).join('') || (sel.f.size || sel.lv != null || q ? '<p class="muted">No spells match. Tap a filter again to switch it off.</p>' : '<p class="muted">No spells to choose.</p>');
+    return [...byL.entries()].sort((a, b) => byOrder(a[0], b[0])).map(([l, list]) => `<details class="ps-lvl" data-l="${l}" ${state.psClosed?.has(l) && sel.lv == null ? '' : 'open'}><summary><span class="t">${l ? `Level ${l}` : 'Cantrips'}</span><span class="muted">${list.length}</span><span class="line"></span></summary>${list.map((e) => spellPickRow(e, { have: have.has(fold(e.name)), attr: `data-ps="${esc(e.id)}"` })).join('')}</details>`).join('') || (sel.f.size || sel.lv != null || q ? '<p class="muted">No spells match. Tap a filter again to switch it off.</p>' : '<p class="muted">No spells to choose.</p>');
   };
   const sync = (body) => {
     body.querySelectorAll('[data-ps]').forEach((x) => {
@@ -7055,14 +7064,14 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
     body.querySelector('#psTray').innerHTML = trayHtml([...picked.cantrips, ...picked.prepared].map((id) => [id, lib.byId(id)?.name || id]));
   };
   const v = await ask(title, `${intro}<p>From the <b>${esc(lists.join(' / '))}</b> list${lists.length > 1 ? 's' : ''}, up to level ${maxL}. Tap a name to read it; tick to pick. <span class="small muted">Tags: C = Concentration, R = Ritual. Filters: A / BA / R = cast with an Action / Bonus Action / Reaction.</span></p>
-    <div class="sf-top"><p id="psCount" class="pill-line">${counter()}</p><div id="psTray"></div></div><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells">
-    <div id="psBar" class="sf-bar">${finderBarHtml(levels, sel)}</div>
+    <div class="sf-sticky"><p id="psCount" class="pill-line">${counter()}</p><div id="psTray"></div><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells">
+    <div id="psBar" class="sf-bar">${finderBarHtml(levels, sel, { order: true })}</div></div>
     <div id="psList" class="choice">${html()}</div>`, [...buttons, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
     onOpen: (body) => {
       body.addEventListener('click', (ev) => {
         const un = ev.target.closest('[data-unpick]');
         if (un) { picked.cantrips.delete(un.dataset.unpick); picked.prepared.delete(un.dataset.unpick); sync(body); return; }
-        if (finderClick(ev, sel)) { body.querySelector('#psBar').innerHTML = finderBarHtml(levels, sel); body.querySelector('#psList').innerHTML = html(); sync(body); }
+        if (finderClick(ev, sel)) { body.querySelector('#psBar').innerHTML = finderBarHtml(levels, sel, { order: true }); body.querySelector('#psList').innerHTML = html(); sync(body); }
       });
       body.querySelector('#psQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#psList').innerHTML = html(); sync(body); });
       body.addEventListener('change', (ev) => { const x = ev.target.closest('[data-ps]'); if (!x) return; const e = lib.byId(x.dataset.ps), b = bucket(e); if (x.checked) picked[b].add(e.id); else picked[b].delete(e.id); sync(body); });

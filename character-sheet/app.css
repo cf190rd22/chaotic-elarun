@@ -3699,3 +3699,13 @@ body.ch-locked .mn-lock{display:inline-flex}
 .vc.hp-cond i { color: #000 !important; font-weight: 700; font-style: normal; white-space: nowrap; text-transform: none; }
 .cond-box summary .cond-sum { font-weight: 600; color: var(--text); }
 @media (max-width: 600px) { .vc.hp-cond { min-width: 0; padding: 2px 3px; } .vc.hp-cond b { font-size: 11px; } .vc.hp-cond i { font-size: 9px !important; letter-spacing: 0; max-width: 34px; overflow: hidden; text-overflow: ellipsis; } }
+
+/* Adding spells: the counts, search and chips stay at the top while the list scrolls under them. */
+.dlg-body > .sf-sticky { position: sticky; top: 0; z-index: 4; background: var(--panel); display: grid; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.sf-chip.sf-ord { font-weight: 600; }
+@media (max-width: 600px) {
+  /* one swipeable line of chips each, so the sticky part stays short on a phone */
+  .sf-sticky .sf-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .sf-sticky .sf-row::-webkit-scrollbar { display: none; }
+  .sf-sticky .sf-chip { flex: none; }
+}

@@ -2459,7 +2459,7 @@ async function tabMoreDialog() {
   document.body.appendChild(go); go.click(); go.remove();
 }
 function renderTabs() {
-  const noSpells = !D.casting.length && !(state.char.spells || []).length;
+  const noSpells = !D?.casting?.length && !(state.char?.spells || []).length;
   const colBtn = (k) => (k === 'stats' && isWide()) || (k === 'trackers' && isWider());
   const onBar = (k) => tabPlace(k) === 'bar';
   // The edge ▶ / ◀ that bring back a hidden column show only when that column's own button isn't on the bar (it does the same).
@@ -9977,7 +9977,7 @@ async function boot() {
   // Offline copy of the sheet itself (characters are already kept on the device).
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Offline copy not available:', err));
 }
-boot().catch((err) => { console.error(err); document.body.insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin:10px">The sheet could not start: ${esc(err.message)}</div>`); });
+boot().catch((err) => { console.error(err); document.body.insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin:10px">The sheet could not start${window.__elarunBoot?.build ? ` (v${window.__elarunBoot.build})` : ''}: ${esc(err.message)}</div>`); });
 window.__sheet = { state, derive: () => D, render: () => render(), apply: (x, o) => apply(x, o) };   // for checks in tests and the console
 
 /* ----- phone: swipe the details page down (from its top) or to the right to close it. While it's open the page

@@ -3713,3 +3713,13 @@ body.ch-locked .mn-lock{display:inline-flex}
 @media (min-width: 900px) {
   .dlg:has(.dlg-body > .sf-sticky) { width: min(calc(var(--zw, 100vw) - 48px), 860px); max-width: min(calc(var(--zw, 100vw) - 48px), 860px); }
 }
+/* A tracker's name keeps its width in a narrow column: when the tags don't fit beside it they go to the next line, never over it. */
+.tk-h .tk-n { flex: 1 1 auto; min-width: min-content; max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+/* A narrow tracker card: the name and ⋯ on the first line, the tags on their own line below. */
+.tk { container-type: inline-size; }
+@container (max-width: 360px) {
+  .tk-h { flex-wrap: wrap; align-items: center; }
+  .tk-h .tk-n { flex: 1 1 0; min-width: 0; }
+  .tk-h .tk-more { order: 2; }
+  .tk-h .tk-tags { order: 3; flex-basis: 100%; margin-left: 0; justify-content: flex-start; flex-wrap: wrap; }
+}

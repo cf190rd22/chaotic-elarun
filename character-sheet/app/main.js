@@ -154,6 +154,10 @@ function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary'
     if (onBody) fresh.addEventListener('click', (ev) => onBody(ev, finish));
     // The close event of a previous dialog arrives after this one has opened: ignore it while open.
     dlg.onclose = () => { if (!dlg.open) finish(null); };
+    // Enter in a text box submits the form, which would close the box as if cancelled: never. A box marked
+    // data-enter (a password) presses the main button instead.
+    const form = dlg.querySelector('form');
+    if (form) form.onsubmit = (ev) => { ev.preventDefault(); if (document.activeElement?.closest?.('[data-enter]')) box.querySelector('button.primary:not([disabled])')?.click(); };
     // Click away (outside the box, on the dimmed page) closes it, as Escape does. Press and release must both be
     // outside, so selecting text in the box and letting go outside doesn't close it.
     const outside = (e) => { const r = dlg.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
@@ -8101,9 +8105,12 @@ async function exportForPlayerDialog() {
 async function askPassword(title, intro, { confirm = false, min = confirm ? 10 : 1 } = {}) {
   for (;;) {
     let a = '', b = '';
-    const v = await ask(title, `${intro}<label>Password <input id="pw1" type="password" autocomplete="new-password"></label>${confirm ? '<label>Again <input id="pw2" type="password" autocomplete="new-password"></label>' : ''}`,
+    let body = null;
+    const v = await ask(title, `${intro}<label>Password <input id="pw1" type="password" data-enter autocomplete="${confirm ? 'new-password' : 'current-password'}"></label>${confirm ? '<label>Again <input id="pw2" type="password" data-enter autocomplete="new-password"></label>' : ''}`,
       [{ label: 'Cancel', value: null }, { label: 'OK', value: 'ok', kind: 'primary' }],
-      { onOpen: (el) => { el.querySelector('#pw1').focus(); el.addEventListener('input', () => { a = el.querySelector('#pw1').value; b = el.querySelector('#pw2')?.value ?? a; }); } });
+      { onOpen: (el) => { body = el; el.querySelector('#pw1').focus(); } });
+    // Read from the boxes themselves: a password the browser fills in sends no typing events.
+    a = body?.querySelector('#pw1')?.value || ''; b = confirm ? (body?.querySelector('#pw2')?.value || '') : a;
     if (v !== 'ok') return null;
     if (a.length < min) { toast(`At least ${min} characters, please`, 'warn'); continue; }
     if (confirm && a !== b) { toast('The two passwords don’t match', 'warn'); continue; }

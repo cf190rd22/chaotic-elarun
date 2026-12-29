@@ -333,3 +333,16 @@ test('Favored Enemy: Hunter’s Mark always prepared, cast with the feature’s 
   const t = 'You always have the Hunter’s Mark spell prepared. You can cast it twice without expending a spell slot, and you regain all expended uses of this ability when you finish a Long Rest.';
   assert.deepEqual(S.pointSpells(t, lib0).map((x) => [x.name, x.grant]), [['Hunter’s Mark', 'feature']]);
 });
+
+test('Actions: a feature whose uses are headed with a bare rules word (Lucky: Advantage, Disadvantage) is one row named after its points', () => {
+  const L = itemLib();
+  let c = addLevel(newCharacter({ name: 'L' }), L, 'Singer').character;
+  c.custom = { features: [{ name: 'Lucky', text: 'Luck Points. You have a number of Luck Points equal to your Proficiency Bonus. You regain your expended Luck Points when you finish a Long Rest.\nAdvantage. When you roll a d20 for a D20 Test, you can spend 1 Luck Point to give yourself Advantage on the roll.\nDisadvantage. When a creature rolls a d20 for an attack roll against you, you can spend 1 Luck Point to impose Disadvantage on that roll.' }] };
+  c.trackers = [{ key: 'use:luck-points', label: 'Luck Points', type: 'boxes', max: 2, reset: 'long', auto: true }];
+  const rows = actionRows(c, L, derive(c, L));
+  assert.ok(!rows.some((r) => /^(?:Advantage|Disadvantage)$/.test(r.name)), 'no row named after a rules word');
+  const luck = rows.filter((r) => r.name === 'Luck Points');
+  assert.equal(luck.length, 1);
+  assert.match(luck[0].text, /^Advantage\. .*\nDisadvantage\. /s);
+  assert.equal(luck[0].tracker?.key, 'use:luck-points');
+});

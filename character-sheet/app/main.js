@@ -3348,7 +3348,18 @@ function actionsHtml() {
   const nr = !cards && !lsGet('actScroll', false);
   const one = (r) => cards ? actionCardHtml(r) : nr ? actionRowNew(r, hide) : actionRowHtml(r, hide);
   // A heading the first time each kind shows in a group (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect), not over every change.
-  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode || (r.kind === 'weapon' && r.attackKey && !r.tracker) || (!r.tracker && !noEcoUse(r) && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')))); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
+  const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode || (r.kind === 'weapon' && r.attackKey && !r.tracker) || (!r.tracker && !noEcoUse(r) && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')))); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; return { r, kk }; }).map(({ r, kk }, i, all) => {
+    // A small heading where each kind starts (Weapons, Items, Spells, Features), with that run's columns, so a run never
+    // sits under another's heading. Within a run, a heading again only where columns first appear.
+    const k = kindOf(r), lab = (KIND_SUBS.find(([x]) => x === k) || [, 'Other'])[1];
+    if (k !== (i ? kindOf(all[i - 1].r) : null)) {
+      seen.clear();
+      let end = all.findIndex((x, j) => j > i && kindOf(x.r) !== k); if (end < 0) end = all.length;
+      const first = all.slice(i, end).find((x) => x.kk)?.kk || null;
+      if (first) seen.add(first);
+      return nrHead(first, hide, lab) + one(r);
+    }
+    const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
   const body = (list) => {
     const subs0 = KIND_SUBS.filter(([k]) => list.some((r) => kindOf(r) === k));
     const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
@@ -3642,7 +3653,8 @@ function effNice(r, k) {
 }
 const NR_ICON = { weapon: 'fa:khanda', ranged: 'fa:crosshairs', spell: 'fa:wand-magic-sparkles', item: 'fa:gem', feature: 'fa:bookmark', other: 'fa:bookmark' };
 /** Column headings for a run of rows of one kind (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect). */
-const nrHead = (kind, hide = new Set()) => { const w = kind === 'weapon'; return `<div class="nr-head k-${w ? 'w' : kind === 'spell' ? 's' : 'o'}" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span>${kind === 'spell' ? '<span class="h-t">Time</span>' : ''}${hide.has('range') ? '' : '<span class="h-r">Range</span>'}${hide.has('hit') ? '' : `<span class="h-h">${w ? 'Hit' : 'Hit/DC'}</span>`}${hide.has('eff') ? '' : `<span class="h-e">${w ? 'Damage' : 'Effect'}</span>`}<span class="h-b"></span></div>`; };
+/** label: what the run is (Weapons, Items, Spells, Features) in place of "Name"; kind null: the label alone (items with no columns). */
+const nrHead = (kind, hide = new Set(), label = 'Name') => { const w = kind === 'weapon'; if (!kind) return `<div class="nr-head k-o lab-only" aria-hidden="true"><span class="h-l"></span><span class="h-n">${esc(label)}</span><span class="h-b"></span></div>`; return `<div class="nr-head k-${w ? 'w' : kind === 'spell' ? 's' : 'o'}" aria-hidden="true"><span class="h-l"></span><span class="h-n">${esc(label)}</span>${kind === 'spell' ? '<span class="h-t">Time</span>' : ''}${hide.has('range') ? '' : '<span class="h-r">Range</span>'}${hide.has('hit') ? '' : `<span class="h-h">${w ? 'Hit' : 'Hit/DC'}</span>`}${hide.has('eff') ? '' : `<span class="h-e">${w ? 'Damage' : 'Effect'}</span>`}<span class="h-b"></span></div>`; };
 function actionRowNew(r, hide = new Set()) {
   const k = esc(r.key), kind = kindOf(r);
   const a = r.kind === 'weapon' && r.attackKey ? D.attacks.find((x) => x.key === r.attackKey) : null;
@@ -7272,7 +7284,10 @@ function gearHtml() {
     ${status}
     ${items.length ? `<div class="it-head"><span></span><span>Name${cwHandle('it', 'nm')}</span><span>Type${cwHandle('it', 'ty')}</span><span>Effect${cwHandle('it', 'ef')}</span></div>${sorted.map(line).join('')}` : '<p class="muted">Nothing yet.</p>'}</div>`;
   // Attunement: the three slots, what fills them, and anything carried that needs attuning.
-  const needs = items.filter((x) => x.r.needsAttunement), on = needs.filter((x) => x.it.attuned), off = needs.filter((x) => !x.it.attuned);
+  // Rarest first (artifact, legendary … common), then A-Z within each rarity.
+  const ATT_RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
+  const attRank = ({ it, r }) => ATT_RANK[String(it.rarity || r.magic?.rarity || '').toLowerCase().replace(/varies.*/, '').replace(/[^a-z]/g, '')] || 0;
+  const needs = items.filter((x) => x.r.needsAttunement).sort((a, b) => attRank(b) - attRank(a) || a.it.name.localeCompare(b.it.name)), on = needs.filter((x) => x.it.attuned), off = needs.filter((x) => !x.it.attuned);
   const full = on.length >= att.limit;
   // As the old sheet: one box, the slots as tiles along the top, then every item that needs attuning, in rarity colours.
   const rarCls = ({ it, r }) => 'rar-' + (String(it.rarity || r.magic?.rarity || '').toLowerCase().replace(/[^a-z]/g, '').replace(/varies.*/, '') || 'none');
@@ -7283,7 +7298,7 @@ function gearHtml() {
   const attCard = !needs.length && !on.length ? '' : `<div class="att-box"><p class="att-h"><span data-act="attSecret">Attunement</span> - <span class="${att.over ? 'warn-text' : ''}">${on.length}/${att.limit} slots used</span>${att.byDm ? ' <span class="small muted">(set by your DM)</span>' : ''}</p>
     <div class="att-tiles">${on.map(tile).join('')}${Array.from({ length: empty }, () => '<div class="att-tile empty">Empty slot</div>').join('')}</div>
     <p class="att-h sub">Requires attunement</p>${needs.map(attRow).join('')}
-    <p class="small muted">Attuning takes a Short Rest focused on the item. Three items at most.</p></div>`;
+    <p class="small muted">Attuning takes a Short Rest focused on the item. ${att.limit === 3 ? 'Three' : att.limit} item${att.limit === 1 ? '' : 's'} at most${att.byDm ? ' (the limit your DM set)' : ''}.</p></div>`;
   const seg = `<div class="seg it-view">${[['mine', 'My items'], ['party', `Party${PI.liveItems(state.party).length ? ` <span class="num muted">${PI.liveItems(state.party).length}</span>` : ''}`]].map(([k, l]) => `<button type="button" data-act="itView" data-v="${k}" aria-pressed="${(state.itView || 'mine') === k}">${l}</button>`).join('')}</div>`;
   if (state.itView === 'party') return seg + partyInvHtml();
   // Items not linked to the database (on a character never imported, where the Import check bar doesn't count them).

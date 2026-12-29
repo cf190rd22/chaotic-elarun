@@ -665,18 +665,28 @@ export function actionRows(c, lib, d) {
     // The named uses inside it (Monk's Focus: Flurry of Blows, Patient Defense, Step of the Wind): each its own row.
     const { parts, rest } = featureParts(f.text, d.trackers, cleanName(f.name));
     for (const p of parts) {
+      const sp = spendFor(d.trackers, p.text), tr = trackerFor(d.trackers, p.name) || sp?.tracker || null;
+      // A use headed with a bare rules word (Lucky's "Advantage." and "Disadvantage."): not a name to show. Uses like that
+      // which spend the same points are one row named after them ("Luck Points"), each use in its text; without points,
+      // the feature's name with the use's.
+      const bare = /^(?:Advantage|Disadvantage|Reroll|Bonus|Reaction|Attack|Damage|Defen[cs]e|Healing)$/i.test(p.name);
+      if (bare) {
+        const nm = tr ? cleanName(tr.label) : `${cleanName(f.name)}: ${p.name}`, bk = keyOf('f', nm);
+        const got = rows.find((r) => r.key === bk && r.part);
+        if (got) { got.text += `\n${p.name}. ${p.text}`; continue; }
+        p.head = p.name; p.name = nm;
+      }
       const key = keyOf('f', p.name);
       // A later feature that improves it (Heightened Focus: Flurry of Blows makes three strikes): added to its text.
       const had = rows.find((r) => r.key === key && r.part);
       if (had) { had.text += `\n\n${cleanName(f.name)}: ${p.text}`; continue; }
-      const sp = spendFor(d.trackers, p.text), tr = trackerFor(d.trackers, p.name) || sp?.tracker || null;
       let fn = numbersOf(p.text, f.from);
       // "make one Unarmed Strike as a Bonus Action", "make two Unarmed Strikes": your Unarmed Strike's hit and damage.
       const ua = !fn?.effects?.length && /\bUnarmed Strikes?\b/.test(p.text) && !/Temporary Hit Points|Disengage|Dodge/i.test(p.text) ? rows.find((r) => r.attackKey === 'unarmed') : null;
       if (ua) fn = { hit: ua.hit, effects: ua.effects.map((e) => ({ ...e })), range: ua.range };
       const die = fn?.effects?.length ? null : dieFor({ ...f, text: p.text }) || (/\bMartial Arts die\b|\byour [A-Z][a-z]+ (?:Die|die)\b/.test(p.text) ? dieFor(f) : null);
       add({ key, kind: 'feature', tag: 'Feature', name: p.name, group: economyOf(p.text) || 'other', range: fn?.range || '', hit: fn?.hit || null,
-        effects: fn?.effects?.length ? fn.effects : (die ? [{ dice: die, type: /temporary hit points/i.test(p.text) ? 'temp HP' : '' }] : []), comp: '', text: `${p.name}. ${p.text}`, from: f.from, part: cleanName(f.name), tracker: tr, spendN: !trackerFor(d.trackers, p.name) && sp ? sp.n : null, ...(sp?.vary && !trackerFor(d.trackers, p.name) ? { vary: true } : {}), ...(fn ? { auto: true } : {}) });
+        effects: fn?.effects?.length ? fn.effects : (die ? [{ dice: die, type: /temporary hit points/i.test(p.text) ? 'temp HP' : '' }] : []), comp: '', text: `${p.head || p.name}. ${p.text}`, from: f.from, part: cleanName(f.name), tracker: tr, spendN: !trackerFor(d.trackers, p.name) && sp ? sp.n : null, ...(sp?.vary && !trackerFor(d.trackers, p.name) ? { vary: true } : {}), ...(fn ? { auto: true } : {}) });
     }
     const key = keyOf('f', cleanName(f.name));
     const own = parts.length ? rest : f.text;

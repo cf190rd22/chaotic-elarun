@@ -3726,11 +3726,5 @@ body.ch-locked .mn-lock{display:inline-flex}
 .tk-pins .hp-ctl input { font-size: 15px; min-width: 0; }
 /* Item actions (Equip, Attune, Check item, Edit, ± Adjust, ⚡ Mode, −/+): 44px touch targets on a phone. */
 @media (pointer: coarse), (max-width: 600px) { button[data-act^="it"]:not(.it-sq), .it-row .body button[data-act="battlePin"], .side button[data-act="battlePin"] { min-height: 44px; } }
-/* Actions: each kind's small heading names it (Weapons, Items, Spells, Features). Narrow screens: the label on its own
-   line above that run's columns; a run with no columns (items) has the label alone. */
-#main .nrt > .nr-head > .h-n { display: block; grid-column: 1 / -1; grid-row: 1; padding-left: 4px; }
-#main .nrt > .nr-head:not(.lab-only) > .h-r, #main .nrt > .nr-head:not(.lab-only) > .h-h, #main .nrt > .nr-head:not(.lab-only) > .h-e, #main .nrt > .nr-head:not(.lab-only) > .h-t { grid-row: 2; }
-#main .nrt > .nr-head.lab-only { display: block; padding-top: 14px; }
-/* One line where the rows are one line (the same widths as above). */
-@container act (min-width: 900px) { #main .nrt > .nr-head > .h-n { grid-column: 2; padding-left: 0; } #main .nrt > .nr-head:not(.lab-only) > .h-r, #main .nrt > .nr-head:not(.lab-only) > .h-h, #main .nrt > .nr-head:not(.lab-only) > .h-e, #main .nrt > .nr-head:not(.lab-only) > .h-t { grid-row: 1; } }
-@media (min-width: 1180px) and (hover: hover) and (pointer: fine) { @container act (min-width: 640px) { #main .nrt > .nr-head > .h-n { grid-column: 2; padding-left: 0; } #main .nrt > .nr-head:not(.lab-only) > .h-r, #main .nrt > .nr-head:not(.lab-only) > .h-h, #main .nrt > .nr-head:not(.lab-only) > .h-e, #main .nrt > .nr-head:not(.lab-only) > .h-t { grid-row: 1; } } }
+/* Actions: a little space and a faint line where one kind ends and the next starts (weapons, items, spells, features). */
+#main .nrt > .nr-gap { height: 0; margin: 10px 0 2px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, var(--muted) 40%); }

@@ -3349,17 +3349,10 @@ function actionsHtml() {
   const one = (r) => cards ? actionCardHtml(r) : nr ? actionRowNew(r, hide) : actionRowHtml(r, hide);
   // A heading the first time each kind shows in a group (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect), not over every change.
   const withHeads = (list) => { if (!nr) return list.map(one).join(''); const seen = new Set(); return list.map((r) => { const useCol = !(r.kind === 'spell' && r.spellIndex != null) && ((r.tracker && !r.castCost) || r.mode || (r.kind === 'weapon' && r.attackKey && !r.tracker) || (!r.tracker && !noEcoUse(r) && (r.group === 'bonus' || r.group === 'reaction' || (r.group === 'action' && r.kind !== 'weapon')))); const kk = r.kind === 'weapon' ? 'weapon' : r.kind === 'spell' && r.spellIndex != null ? 'spell' : (r.hit || r.range || r.area || r.effects.length) && useCol ? 'spell' : (r.hit || r.range || r.area) ? 'other' : null; return { r, kk }; }).map(({ r, kk }, i, all) => {
-    // A small heading where each kind starts (Weapons, Items, Spells, Features), with that run's columns, so a run never
-    // sits under another's heading. Within a run, a heading again only where columns first appear.
-    const k = kindOf(r), lab = (KIND_SUBS.find(([x]) => x === k) || [, 'Other'])[1];
-    if (k !== (i ? kindOf(all[i - 1].r) : null)) {
-      seen.clear();
-      let end = all.findIndex((x, j) => j > i && kindOf(x.r) !== k); if (end < 0) end = all.length;
-      const first = all.slice(i, end).find((x) => x.kk)?.kk || null;
-      if (first) seen.add(first);
-      return nrHead(first, hide, lab) + one(r);
-    }
-    const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return h + one(r); }).join(''); };
+    // Where one kind ends and the next starts (weapons, items, spells, features): a little more space and a faint line,
+    // no heading, so each kind reads as its own run.
+    const gap = i && kindOf(r) !== kindOf(all[i - 1].r) ? '<div class="nr-gap" aria-hidden="true"></div>' : '';
+    const h = kk && !seen.has(kk) ? nrHead(kk, hide) : ''; if (kk) seen.add(kk); return gap + h + one(r); }).join(''); };
   const body = (list) => {
     const subs0 = KIND_SUBS.filter(([k]) => list.some((r) => kindOf(r) === k));
     const sorted = sortActs(list, { flat: flat || subs0.length <= 1 });
@@ -3653,8 +3646,7 @@ function effNice(r, k) {
 }
 const NR_ICON = { weapon: 'fa:khanda', ranged: 'fa:crosshairs', spell: 'fa:wand-magic-sparkles', item: 'fa:gem', feature: 'fa:bookmark', other: 'fa:bookmark' };
 /** Column headings for a run of rows of one kind (weapons: Range · Hit · Damage; spells: Range · Hit/DC · Effect). */
-/** label: what the run is (Weapons, Items, Spells, Features) in place of "Name"; kind null: the label alone (items with no columns). */
-const nrHead = (kind, hide = new Set(), label = 'Name') => { const w = kind === 'weapon'; if (!kind) return `<div class="nr-head k-o lab-only" aria-hidden="true"><span class="h-l"></span><span class="h-n">${esc(label)}</span><span class="h-b"></span></div>`; return `<div class="nr-head k-${w ? 'w' : kind === 'spell' ? 's' : 'o'}" aria-hidden="true"><span class="h-l"></span><span class="h-n">${esc(label)}</span>${kind === 'spell' ? '<span class="h-t">Time</span>' : ''}${hide.has('range') ? '' : '<span class="h-r">Range</span>'}${hide.has('hit') ? '' : `<span class="h-h">${w ? 'Hit' : 'Hit/DC'}</span>`}${hide.has('eff') ? '' : `<span class="h-e">${w ? 'Damage' : 'Effect'}</span>`}<span class="h-b"></span></div>`; };
+const nrHead = (kind, hide = new Set()) => { const w = kind === 'weapon'; return `<div class="nr-head k-${w ? 'w' : kind === 'spell' ? 's' : 'o'}" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span>${kind === 'spell' ? '<span class="h-t">Time</span>' : ''}${hide.has('range') ? '' : '<span class="h-r">Range</span>'}${hide.has('hit') ? '' : `<span class="h-h">${w ? 'Hit' : 'Hit/DC'}</span>`}${hide.has('eff') ? '' : `<span class="h-e">${w ? 'Damage' : 'Effect'}</span>`}<span class="h-b"></span></div>`; };
 function actionRowNew(r, hide = new Set()) {
   const k = esc(r.key), kind = kindOf(r);
   const a = r.kind === 'weapon' && r.attackKey ? D.attacks.find((x) => x.key === r.attackKey) : null;

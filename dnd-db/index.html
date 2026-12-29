@@ -354,6 +354,7 @@ details.opt:not([open]) > .opt-h { margin-bottom: 6px; }
 .tx-meta { margin-top: -2px; color: var(--muted); font-style: italic; font-size: 14px; }
 .tbl-cap { font: 700 14px var(--serif); margin: 14px 0 4px; }
 .tbl-cap + .tbl-wrap { margin-top: 0; }
+.gear-pan { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 14px 0 4px; padding: 10px 12px; border: 1px solid var(--accent-border); background: var(--accent-dim); border-radius: 10px; font-size: 14px; }
 .d-body h5.tx-h5 { font: 700 15.5px var(--serif); color: var(--text); margin: 16px 0 3px; text-transform: none; letter-spacing: 0; }
 /* monster families and quotes */
 .mon-desc { font-style: italic; color: var(--muted); }
@@ -5016,6 +5017,12 @@ const Parsers = (() => {
     }).flatMap((r) => {
       const v = safe(() => splitVariants(r.entry, links));
       return v ? v.map((x, k) => ({ ...r, entry: makeEntry({ ...x, id: k ? undefined : r.entry.id }) })) : [r];
+    }).flatMap((r) => {
+      // "Armor, +1, +2, or +3": the rules entry, plus one entry per armour and bonus with its own numbers
+      const e = r.entry;
+      if (e.type !== 'item' || typeof GEAR === 'undefined' || !GEAR.autoSplit(e)) return [r];
+      const v = GEAR.variants(e);
+      return [r, ...v.map((x) => ({ ...r, warnings: [], entry: makeEntry({ type: 'item', name: x.name, source: e.source, fields: x.fields, text: e.text, sections: [], tags: [...(e.tags || [])] }) }))];
     });
   }
 
@@ -5033,6 +5040,184 @@ const Parsers = (() => {
   return { register, parseText, reparseAs, asRaw, normalise, toLines, registry, hooks, CORE_CLASSES, isItemLine, tidyEntry, classDocSplit, rejoinCellTables, isQuoteBy, isStatMeta: (l) => reMeta.test(String(l).trim()) };
 })();
 
+
+/* =====================================================================
+   Mundane armour, weapons and ammunition (2024 rules, SRD 5.2), so a magic item
+   that says "Armor (Any Light, Medium, or Heavy)" can become one entry per armour,
+   each with its real numbers: "Studded Leather Armor +1", AC 13 + Dex modifier.
+   ===================================================================== */
+const GEAR = {
+  // name, category, base AC, Dex ('dex' / 'max2' / ''), Strength, Stealth disadvantage, weight
+  armor: [
+    ['Padded Armor', 'light', 11, 'dex', '', true, '8 lb.'], ['Leather Armor', 'light', 11, 'dex', '', false, '10 lb.'],
+    ['Studded Leather Armor', 'light', 12, 'dex', '', false, '13 lb.'],
+    ['Hide Armor', 'medium', 12, 'max2', '', false, '12 lb.'], ['Chain Shirt', 'medium', 13, 'max2', '', false, '20 lb.'],
+    ['Scale Mail', 'medium', 14, 'max2', '', true, '45 lb.'], ['Breastplate', 'medium', 14, 'max2', '', false, '20 lb.'],
+    ['Half Plate Armor', 'medium', 15, 'max2', '', true, '40 lb.'],
+    ['Ring Mail', 'heavy', 14, '', '', true, '40 lb.'], ['Chain Mail', 'heavy', 16, '', '13', true, '55 lb.'],
+    ['Splint Armor', 'heavy', 17, '', '15', true, '60 lb.'], ['Plate Armor', 'heavy', 18, '', '15', true, '65 lb.'],
+  ],
+  // name, simple/martial, melee/ranged, damage, type, properties, mastery
+  weapons: [
+    ['Club', 'simple', 'melee', '1d4', 'Bludgeoning', 'Light', 'Slow'],
+    ['Dagger', 'simple', 'melee', '1d4', 'Piercing', 'Finesse, Light, Thrown (Range 20/60)', 'Nick'],
+    ['Greatclub', 'simple', 'melee', '1d8', 'Bludgeoning', 'Two-Handed', 'Push'],
+    ['Handaxe', 'simple', 'melee', '1d6', 'Slashing', 'Light, Thrown (Range 20/60)', 'Vex'],
+    ['Javelin', 'simple', 'melee', '1d6', 'Piercing', 'Thrown (Range 30/120)', 'Slow'],
+    ['Light Hammer', 'simple', 'melee', '1d4', 'Bludgeoning', 'Light, Thrown (Range 20/60)', 'Nick'],
+    ['Mace', 'simple', 'melee', '1d6', 'Bludgeoning', '', 'Sap'],
+    ['Quarterstaff', 'simple', 'melee', '1d6', 'Bludgeoning', 'Versatile (1d8)', 'Topple'],
+    ['Sickle', 'simple', 'melee', '1d4', 'Slashing', 'Light', 'Nick'],
+    ['Spear', 'simple', 'melee', '1d6', 'Piercing', 'Thrown (Range 20/60), Versatile (1d8)', 'Sap'],
+    ['Dart', 'simple', 'ranged', '1d4', 'Piercing', 'Finesse, Thrown (Range 20/60)', 'Vex'],
+    ['Light Crossbow', 'simple', 'ranged', '1d8', 'Piercing', 'Ammunition (Range 80/320; Bolt), Loading, Two-Handed', 'Slow'],
+    ['Shortbow', 'simple', 'ranged', '1d6', 'Piercing', 'Ammunition (Range 80/320; Arrow), Two-Handed', 'Vex'],
+    ['Sling', 'simple', 'ranged', '1d4', 'Bludgeoning', 'Ammunition (Range 30/120; Bullet)', 'Slow'],
+    ['Battleaxe', 'martial', 'melee', '1d8', 'Slashing', 'Versatile (1d10)', 'Topple'],
+    ['Flail', 'martial', 'melee', '1d8', 'Bludgeoning', '', 'Sap'],
+    ['Glaive', 'martial', 'melee', '1d10', 'Slashing', 'Heavy, Reach, Two-Handed', 'Graze'],
+    ['Greataxe', 'martial', 'melee', '1d12', 'Slashing', 'Heavy, Two-Handed', 'Cleave'],
+    ['Greatsword', 'martial', 'melee', '2d6', 'Slashing', 'Heavy, Two-Handed', 'Graze'],
+    ['Halberd', 'martial', 'melee', '1d10', 'Slashing', 'Heavy, Reach, Two-Handed', 'Cleave'],
+    ['Lance', 'martial', 'melee', '1d10', 'Piercing', 'Heavy, Reach, Two-Handed (unless mounted)', 'Topple'],
+    ['Longsword', 'martial', 'melee', '1d8', 'Slashing', 'Versatile (1d10)', 'Sap'],
+    ['Maul', 'martial', 'melee', '2d6', 'Bludgeoning', 'Heavy, Two-Handed', 'Topple'],
+    ['Morningstar', 'martial', 'melee', '1d8', 'Piercing', '', 'Sap'],
+    ['Pike', 'martial', 'melee', '1d10', 'Piercing', 'Heavy, Reach, Two-Handed', 'Push'],
+    ['Rapier', 'martial', 'melee', '1d8', 'Piercing', 'Finesse', 'Vex'],
+    ['Scimitar', 'martial', 'melee', '1d6', 'Slashing', 'Finesse, Light', 'Nick'],
+    ['Shortsword', 'martial', 'melee', '1d6', 'Piercing', 'Finesse, Light', 'Vex'],
+    ['Trident', 'martial', 'melee', '1d8', 'Piercing', 'Thrown (Range 20/60), Versatile (1d10)', 'Topple'],
+    ['Warhammer', 'martial', 'melee', '1d8', 'Bludgeoning', 'Versatile (1d10)', 'Push'],
+    ['War Pick', 'martial', 'melee', '1d8', 'Piercing', 'Versatile (1d10)', 'Sap'],
+    ['Whip', 'martial', 'melee', '1d4', 'Slashing', 'Finesse, Reach', 'Slow'],
+    ['Blowgun', 'martial', 'ranged', '1', 'Piercing', 'Ammunition (Range 25/100; Needle), Loading', 'Vex'],
+    ['Hand Crossbow', 'martial', 'ranged', '1d6', 'Piercing', 'Ammunition (Range 30/120; Bolt), Light, Loading', 'Vex'],
+    ['Heavy Crossbow', 'martial', 'ranged', '1d10', 'Piercing', 'Ammunition (Range 100/400; Bolt), Heavy, Loading, Two-Handed', 'Push'],
+    ['Longbow', 'martial', 'ranged', '1d8', 'Piercing', 'Ammunition (Range 150/600; Arrow), Heavy, Two-Handed', 'Slow'],
+    ['Musket', 'martial', 'ranged', '1d12', 'Piercing', 'Ammunition (Range 40/120; Bullet), Loading, Two-Handed', 'Slow'],
+    ['Pistol', 'martial', 'ranged', '1d10', 'Piercing', 'Ammunition (Range 30/90; Bullet), Loading', 'Vex'],
+  ],
+  ammo: [['Arrows', 'Longbow, Shortbow'], ['Bolts', 'Crossbows'], ['Firearm Bullets', 'Musket, Pistol'], ['Sling Bullets', 'Sling'], ['Needles', 'Blowgun']],
+  GROUPS: { sword: /sword|rapier|scimitar/i, axe: /axe/i, bow: /(?<!cross)bow$/i, crossbow: /crossbow/i, hammer: /hammer/i, dagger: /^dagger$/i, spear: /spear|javelin|pike|trident/i, polearm: /glaive|halberd|pike/i, club: /club|mace|morningstar|flail|maul/i },
+
+  /** What an item's type allows, as a list of { name, kind, row }; null when it names no "Any …" choice. */
+  bases(e) {
+    const m = /^(weapon|armou?r)\s*\((.+)\)\s*$/i.exec(String(e?.fields?.Type || '').trim());
+    if (!m || !/\bany\b/i.test(m[2])) return null;
+    const q = m[2].toLowerCase(), isArmor = /^armou?r/i.test(m[1]);
+    if (/barding/.test(q)) return null;
+    const except = /\bexcept ([a-z ]+?)(?: armou?r)?(?:\)|,|$)/.exec(q);
+    const drop = (n) => except && n.toLowerCase().replace(/ armou?r$/, '').includes(except[1].replace(/ armou?r$/, '').trim());
+    if (isArmor) {
+      const cats = ['light', 'medium', 'heavy'].filter((c) => new RegExp(`\\b${c}\\b`).test(q));
+      const list = this.armor.filter((a) => (!cats.length || cats.includes(a[1])) && !drop(a[0]));
+      return list.map((a) => ({ name: a[0], kind: 'armor', row: a }));
+    }
+    if (/\bammunition\b/.test(q) && !/\bproperty\b/.test(q)) {
+      const out = this.ammo.map((a) => ({ name: a[0], kind: 'ammo', row: a }));
+      if (!/\bmelee\b/.test(q)) return out;
+      return out.concat(this.weapons.filter((w) => w[2] === 'melee').map((w) => ({ name: w[0], kind: 'weapon', row: w })));
+    }
+    let list = this.weapons.slice();
+    const cat = ['simple', 'martial'].filter((c) => q.includes(c)); if (cat.length) list = list.filter((w) => cat.includes(w[1]));
+    if (/\bmelee\b/.test(q)) list = list.filter((w) => w[2] === 'melee'); else if (/\branged\b/.test(q)) list = list.filter((w) => w[2] === 'ranged');
+    const dts = ['bludgeoning', 'piercing', 'slashing'].filter((d) => q.includes(d)); if (dts.length) list = list.filter((w) => dts.includes(w[4].toLowerCase()));
+    const g = Object.keys(this.GROUPS).filter((k) => new RegExp(`\\b${k}s?\\b`).test(q));
+    if (g.length) list = list.filter((w) => g.some((k) => this.GROUPS[k].test(w[0])));
+    const props = (re) => { const x = re.exec(q); return x ? x[1].split(/\s*(?:,|\bor\b|\band\b)\s*/).map((t) => t.trim()).filter(Boolean) : []; };
+    const need = props(/\bwith the ([a-z, -]+?) propert/), avoid = props(/\bwithout the ([a-z, -]+?) propert/);
+    const has = (w, pr) => pr === 'special' ? false : new RegExp(`\\b${pr.replace(/-/g, '[- ]')}\\b`, 'i').test(w[5]);
+    if (need.length) list = list.filter((w) => need.some((pr) => has(w, pr)));
+    if (avoid.length) list = list.filter((w) => !avoid.some((pr) => has(w, pr)));
+    if (/\bmetal\b/.test(q)) list = list.filter((w) => !/club|quarterstaff|whip|greatclub|blowgun|sling|bow$/i.test(w[0]));
+    return list.length ? list.map((w) => ({ name: w[0], kind: 'weapon', row: w })) : null;
+  },
+  /** "+1, +2, or +3" and its rarities: [[bonus, rarity], …]; [[0, rarity]] for a single item. */
+  tiers(e) {
+    const r = String(e.fields.Rarity || ''), out = [];
+    const re = /([A-Za-z ]+?)\s*\(\+(\d)\)/g; let m;
+    while ((m = re.exec(r))) out.push([+m[2], cap(m[1].replace(/^\W*(?:or\s+)?/i, '').trim().toLowerCase())]);
+    if (out.length) {
+      const plain = /^\s*([A-Za-z ]+?)\s*,/.exec(r); // "Uncommon, Rare (+1), or Very Rare (+2)": the first has no bonus
+      if (plain && !/\(\+\d\)/.test(plain[0])) out.unshift([0, cap(plain[1].toLowerCase())]);
+      return out;
+    }
+    if (/\+1\b.*\+2\b/.test(e.name)) return [[1, 'Uncommon'], [2, 'Rare'], [3, 'Very Rare']];
+    return [[0, r]];
+  },
+  /** The plain "+1, +2, or +3" families, which are named after the gear itself ("Longsword +2"). */
+  generic: (e) => /^(?:armou?r|weapon|ammunition|shield)\s*,\s*\+1/i.test(e.name),
+  /** One entry per armour/weapon (and per bonus), with its real numbers. */
+  /** A tiered item with no choice of base: "Shield, +1, +2, or +3", "Wand of the War Mage, +1, +2, or +3",
+      "Rod of the Pact Keeper" (Uncommon (+1), Rare (+2) …): one entry per bonus. */
+  tierOnly(e) {
+    if (this.bases(e)) return [];
+    const tiers = this.tiers(e).filter(([b]) => b); if (tiers.length < 2) return [];
+    const base = e.name.replace(/\s*,\s*\+1\b.*$/, '').trim();
+    const shield = /^shield$/i.test(base) || /\(shield\)/i.test(e.fields.Type || '');
+    return tiers.map(([bon, rar]) => {
+      const f = { Type: e.fields.Type || 'Wondrous Item', Rarity: rar };
+      if (e.fields.Attunement) f.Attunement = e.fields.Attunement;
+      f.Bonus = `+${bon}`;
+      if (shield) { f['Armor Class'] = `+${2 + bon} (the Shield's +2 and +${bon})`; f.Weight = '6 lb.'; }
+      f['Variant of'] = e.name;
+      return { name: `${base} +${bon}`, fields: f };
+    });
+  },
+  /** Split on import without asking: the plain families and tiered items (a handful of entries each). */
+  autoSplit(e) { return this.generic(e) || this.tierOnly(e).length > 0; },
+  variants(e) {
+    const bases = this.bases(e); if (!bases || !bases.length) return this.tierOnly(e);
+    const tiers = this.tiers(e), generic = this.generic(e);
+    const out = [];
+    for (const b of bases) for (const [bon, rar] of tiers) {
+      const plus = bon ? ` +${bon}` : '';
+      const name = generic ? b.name + plus : (/\s(?:weapon|armou?r|ammunition)$/i.test(e.name) && !/\bof\b/i.test(e.name) ? e.name.replace(/\S+$/, b.name) : `${e.name} (${b.name})`) + plus;
+      const f = { Type: `${b.kind === 'armor' ? 'Armor' : 'Weapon'} (${b.name})`, Rarity: rar || e.fields.Rarity || '' };
+      if (e.fields.Attunement) f.Attunement = e.fields.Attunement;
+      const r = b.row;
+      if (b.kind === 'armor') {
+        const ac = r[2] + bon;
+        f['Armor Class'] = r[3] === 'dex' ? `${ac} + Dex modifier` : r[3] === 'max2' ? `${ac} + Dex modifier (max 2)` : `${ac}`;
+        if (r[4]) f.Strength = `Str ${r[4]}`;
+        f.Stealth = r[5] ? 'Disadvantage' : '-';
+        f.Weight = r[6];
+        f.Category = cap(r[1]) + ' armor';
+      } else if (b.kind === 'weapon') {
+        f.Damage = `${r[3]}${bon ? ' + ' + bon : ''} ${r[4]}`;
+        if (bon) f['Attack bonus'] = `+${bon} to attack and damage rolls`;
+        f.Properties = r[5] || '-';
+        f.Mastery = r[6];
+        f.Category = `${cap(r[1])} ${r[2]} weapon`;
+      } else {
+        if (bon) f['Attack bonus'] = `+${bon} to attack and damage rolls`;
+        f['Used with'] = r[1];
+      }
+      f['Variant of'] = e.name;
+      out.push({ name, fields: f });
+    }
+    return out;
+  },
+  panelHtml(e) {
+    if (e.type !== 'item' || e.fields['Variant of']) return '';
+    const v = this.variants(e); if (v.length < 2) return '';
+    const have = new Set([...App.entries.values()].filter((x) => x.fields['Variant of'] === e.name).map((x) => fold(x.name)));
+    const missing = v.filter((x) => !have.has(fold(x.name))).length;
+    const kinds = [...new Set(v.map((x) => x.fields.Bonus ? x.name : x.fields.Type.replace(/^\w+ \((.+)\)$/, '$1')))];
+    return `<div class="gear-pan"><div><b>${v.length} versions</b> <span class="hint">· ${esc(kinds.length > 6 ? kinds.slice(0, 6).join(', ') + ` and ${kinds.length - 6} more` : kinds.join(', '))}</span></div>`
+      + (missing ? `<button data-act="gear-split" title="One entry each, with its own Armor Class or damage, so a player can pick theirs">Make ${missing === v.length ? 'them' : `the ${missing} missing`} separate entries</button>` : '<span class="hint">✓ Each is its own entry</span>')
+      + `</div>`;
+  },
+  async split(e) {
+    const have = new Set([...App.entries.values()].filter((x) => x.fields['Variant of'] === e.name).map((x) => fold(x.name)));
+    const add = this.variants(e).filter((x) => !have.has(fold(x.name)))
+      .map((x) => makeEntry({ type: 'item', name: x.name, source: e.source, fields: x.fields, text: e.text, sections: [], tags: [...(e.tags || [])], updated: nowIso() }));
+    if (!add.length) return 0;
+    await App.upsert(add, { quiet: true });
+    return add.length;
+  },
+};
 
 /* =====================================================================
    6. RENDERING
@@ -7395,6 +7580,7 @@ const App = {
       <div class="d-sub">${subtitleHtml(e, t)}${renderToc(e)}</div>
       ${headChips(e, t.hue)}
       <div class="d-body">${renderEntryBody(e)}</div>
+      ${e.type === 'item' ? GEAR.panelHtml(e) : ''}
       ${e.type === 'monster' && !isMonGroup(e) ? FightView.barHtml(e) : ''}
       <div class="d-tools">
         <span class="badge" style="--h:${t.hue}">${esc(t.label)}</span>
@@ -8413,7 +8599,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.9'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.10'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -9310,7 +9496,7 @@ const Abilities = {
     if (power) text = this.atCr(text, cr);
     const cast = this.casting(eid, crOverride), f = r.fields || {};
     const ct = String(f['Casting Time'] || f.Usage || '');
-    const p = { ref: r.id, name: r.name, sec: /bonus/i.test(ct) ? 'Bonus Actions' : /reaction/i.test(ct) ? 'Reactions' : /trait/i.test(ct) ? 'Traits' : 'Actions', kind: 'other', hit: '', dc: '', ab: 'STR', half: false, dmg: '', desc: '', note: '' };
+    const p = { ref: r.parent || r.id, name: r.name, sec: /bonus/i.test(ct) ? 'Bonus Actions' : /reaction/i.test(ct) ? 'Reactions' : /trait/i.test(ct) ? 'Traits' : 'Actions', kind: 'other', hit: '', dc: '', ab: 'STR', half: false, dmg: '', desc: '', note: '' };
     if (power) {
       p.name = r.name.replace(/\s*\((?:Trait|Action|Bonus Action|Reaction)(?:,\s*([^)]+))?\)/, (_, l) => (l ? ` (${l})` : ''));
       const dm = [], re = new RegExp(`\\b(\\d+d\\d+(?:\\s*[+\\-−]\\s*\\d+)?|\\d+)\\s+(${DAMAGE_TYPES})\\s+damage\\b`, 'gi');
@@ -9332,11 +9518,12 @@ const Abilities = {
     const sv = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i.exec(text);
     const atk = /\b(?:melee|ranged)? ?spell attack\b/i.test(text) && !/spell save DC/i.test(text.slice(0, 40));
     p.dmg = dm.join(', ');
-    if (r.type === 'spell' && atk) { p.kind = 'attack'; p.hit = cast.hit !== undefined ? (cast.hit >= 0 ? '+' : '') + cast.hit : ''; }
-    else if (r.type === 'spell' && sv) { p.kind = 'save'; p.dc = cast.dc || ''; p.ab = sv[1].slice(0, 3).toUpperCase(); p.half = /half as much damage|half damage/i.test(text); }
+    const sp = r.type === 'spell' || !!r.parent; // a class feature works like a spell: the creature's save DC and attack
+    if (sp && atk) { p.kind = 'attack'; p.hit = cast.hit !== undefined ? (cast.hit >= 0 ? '+' : '') + cast.hit : ''; }
+    else if (sp && sv) { p.kind = 'save'; p.dc = cast.dc || ''; p.ab = sv[1].slice(0, 3).toUpperCase(); p.half = /half as much damage|half damage/i.test(text); }
     const brief = text.length > 220 ? text.slice(0, 220).replace(/\s+\S*$/, '') + '…' : text;
-    p.desc = dm.length || sv || atk ? (r.type === 'spell' && sv && !dm.length ? brief : '') : brief;
-    p.note = `Linked to <b>${esc(r.name)}</b> (${esc(Types.get(r.type).label.replace(/s$/, '').toLowerCase())})${r.type === 'spell' && (atk || sv) ? (!cast.dc ? '. No spell save DC found on this creature: fill it in.' : cast.byCr ? '. No spell save DC on this creature, so DC and to-hit come from its CR (10 + ½ CR, +4 + ½ CR).' : '') : ''}`;
+    p.desc = r.parent ? (text.length > 700 ? text.slice(0, 700).replace(/\s+\S*$/, '') + '…' : text) : dm.length || sv || atk ? (r.type === 'spell' && sv && !dm.length ? brief : '') : brief;
+    p.note = `Linked to <b>${esc(r.name)}</b> (${esc(r.parent ? (r.fields.From || 'class') + ' feature' : Types.get(r.type).label.replace(/s$/, '').toLowerCase())})${sp && (atk || sv) ? (!cast.dc ? '. No spell save DC found on this creature: fill it in.' : cast.byCr ? '. No spell save DC on this creature, so DC and to-hit come from its CR (10 + ½ CR, +4 + ½ CR).' : '') : ''}`;
     return p;
   },
   /** The stored text for an ability, written so the roller can read it back. */
@@ -9357,7 +9544,7 @@ const Abilities = {
     const note = $('#abLinked');
     if (note) note.innerHTML = `${p.note} <button type="button" class="linkish" id="abUnlink">unlink</button>`;
     $('#abUnlink')?.addEventListener('click', () => { this._ref = null; note.innerHTML = ''; });
-    this._ref = r.id;
+    this._ref = r.parent || r.id;
   },
   /** What this stat block is like, for suggestions: its type, CR, and the roles it already leans towards. */
   profile(eid, crOverride = null) {
@@ -9496,7 +9683,7 @@ const Abilities = {
     const body = $('#askBody'), hits = $('#abLinkHits'), q = $('#abLink');
     body.addEventListener('click', (ev) => { if (ev.target.closest('[data-mx-more]')) { ev.preventDefault(); mxAll = true; $('#mxRes').innerHTML = mxRes(); return; }
       const k = ev.target.closest('[data-mxk]'); if (!k) return; ev.preventDefault(); mxK = k.dataset.mxk; mxAll = false; for (const b of body.querySelectorAll('[data-mxk]')) b.classList.toggle('on', b === k); $('#mxRes').innerHTML = mxRes(); });
-    const pick = (id) => { const r = App.entries.get(id); if (!r) return; this.fill(r, opts.eid, opts.cr); hits.innerHTML = ''; q.value = ''; body.classList.add('ab-picked'); };
+    const pick = (id) => { const r = entryRef(id); if (!r) return; this.fill(r, opts.eid, opts.cr); hits.innerHTML = ''; q.value = ''; body.classList.add('ab-picked'); };
     q.addEventListener('input', () => {
       const ids = q.value.trim() ? App.index.search(q.value).filter((id) => { const x = App.entries.get(id); return x && x.type !== 'monster'; }).slice(0, 8) : [];
       hits.innerHTML = ids.map((id) => { const x = App.entries.get(id); return `<button type="button" class="rr-hit" data-ab-ref="${esc(id)}">${esc(x.name)} <span class="hint">${esc(this.isPower(x) ? 'Power · ' + (x.fields.Theme || '') : Types.get(x.type).label)}${x.fields?.Level ? ' · ' + (x.fields.Level === 'Cantrip' ? 'cantrip' : 'level ' + esc(x.fields.Level)) : ''}</span></button>`; }).join('');
@@ -9518,7 +9705,7 @@ const Abilities = {
         if (m.dataset.abMulti === 'clear') { multi.clear(); for (const c of body.querySelectorAll('[data-ab-ref].sel')) c.classList.remove('sel'); return multiBar(); }
         Roller.st.extras = Roller.st.extras || {};
         const bucket = (Roller.st.extras[key] = Roller.st.extras[key] || []);
-        for (const id of multi) { const r = App.entries.get(id); if (!r) continue; const p = this.plan(r, opts.eid, opts.cr); bucket.push({ id: uid(), name: p.name, sec: p.sec, text: this.compose(p), ref: r.id }); }
+        for (const id of multi) { const r = entryRef(id); if (!r) continue; const p = this.plan(r, opts.eid, opts.cr); bucket.push({ id: uid(), name: p.name, sec: p.sec, text: this.compose(p), ref: r.parent || r.id }); }
         Roller.save(); toast(`Added ${multi.size} for this fight`, 'ok'); this._listed = true; $('#askDlg').close(); return;
       }
       const h = ev.target.closest('[data-ab-ref]');
@@ -10656,7 +10843,7 @@ const QuickAdd = {
     box.querySelector('.qa-hits').innerHTML = this.hitsHtml(c, this.q[c.cid] || '');
   },
   add(box, rid) {
-    const c = Tracker.st.list.find((x) => x.cid === box.dataset.qaCid), r = App.entries.get(rid); if (!c || !r) return;
+    const c = Tracker.st.list.find((x) => x.cid === box.dataset.qaCid), r = entryRef(rid); if (!c || !r) return;
     AsMech.give(this.keyFor(c), c.eid, c.eid ? null : c.cr, r.id);
     this.q[c.cid] = '';
     toast(`Added ${r.name.replace(/\s*\((?:Trait|Action|Bonus Action|Reaction)[^)]*\)/, '')} to ${FightView.scope === 'all' && c.eid ? 'every ' + Tracker.baseName(c) : Tracker.nameOf(c)} for this fight`, 'ok');
@@ -12246,6 +12433,9 @@ const AS_MECH_TIPS = {
   noheal: ['Pressure the healer', 'Make them spend Dispel Magic or Lesser Restoration'],
   dispel: ['Dispel their buff', 'Counter the counter'],
   taunt: ['Taunt one character', 'Feint at the protected one', 'Make the next hit obvious'],
+  leash: ['Taunt one character', 'Isolate the loner', 'Hold off the rescuers'],
+  force: ['Shove into danger', 'Drag them to the brute', 'Isolate the loner', 'Fight over the edge'],
+  dot: ['Lots of small hits', 'Break concentration', 'Pressure the healer'],
   summon: ['Summon blockers', 'One big one, lots of small ones', 'Protect the important one'],
   multi: ['Lots of small hits', 'Break concentration', 'Gang up'],
   adv: ['Help each other', 'Gang up', 'Prone, then pile in'],
@@ -12388,7 +12578,7 @@ const AsAsk = {
       const g = ev.target.closest('[data-aq-give]');
       if (g) {
         ev.preventDefault(); ev.stopPropagation();
-        const c = Tracker.st.list.find((x) => x.cid === g.dataset.cid), r = App.entries.get(g.dataset.aqGive); if (!c || !r) return;
+        const c = Tracker.st.list.find((x) => x.cid === g.dataset.cid), r = entryRef(g.dataset.aqGive); if (!c || !r) return;
         AsMech.give(Abilities.key(c.eid, c.bname), c.eid, c.eid ? null : c.cr, r.id);
         toast(`Gave ${Tracker.baseName(c)} ${r.name.replace(/\s*\((?:Trait|Action|Bonus Action|Reaction)[^)]*\)/, '')} for this fight`, 'ok');
         Tracker.render(); if (typeof FightView !== 'undefined' && FightView.refresh) FightView.refresh(); this.paint(); return;
@@ -12423,11 +12613,11 @@ const AS_FX = [
   ['prone', '🤸', 'knocks prone', /\bprone\b/i, ['control', 'pile'], false, /\bstand(?:s|ing)? up\b|\bfall prone\b.*\bcan(?:'|no)t\b/i],
   ['grapple', '✊', 'grapples', /\bgrappled?\b|\bgrapples\b/i, ['control', 'move']],
   ['restrain', '🕸️', 'restrains', /\brestrained\b/i, ['control']],
-  ['lock', '⛓️', 'paralyses, stuns or incapacitates', /\b(?:paralyzed|paralysed|stunned|incapacitated|petrified|unconscious)\b/i, ['control', 'pile'], false, /\bwhen the spell ends\b|\byou (?:are|have the|become)\b/i],
+  ['lock', '⛓️', 'paralyses, stuns or incapacitates', /\b(?:paralyzed|paralysed|stunned|incapacitated|petrified|unconscious|dazed)\b/i, ['control', 'pile'], false, /\bwhen the spell ends\b|\byou (?:are|have the|become)\b/i],
   ['fear', '😱', 'frightens', /\bfrightened\b/i, ['control', 'distract']],
   ['charm', '💞', 'charms', /\bcharmed\b/i, ['distract', 'control']],
   ['blind', '🌑', 'blinds or blocks sight', /\bblinded\b|\bmagical darkness\b|\bheavily obscured\b/i, ['deny']],
-  ['silence', '🤫', 'stops spellcasting', /\bcan(?:'|no)t cast spells\b|\bverbal components? (?:is|are) impossible\b|\bimpossible to cast\b|\bcan(?:'|no)t (?:speak|cast)\b/i, ['control', 'deny']],
+  ['silence', '🤫', 'stops spellcasting', /\bcan(?:'|no)t cast spells\b|\bverbal components? (?:is|are) impossible\b|\bimpossible to cast\b|\bcan(?:'|no)t (?:speak or )?cast\b(?! (?:it|this spell)\b)/i, ['control', 'deny']],
   ['wall', '🧱', 'walls off or makes difficult terrain', /\bwall\b|\bdifficult terrain\b|\bblocks? (?:line of sight|movement|the way)\b/i, ['deny'], false, /\bpassage\b|\bthrough (?:a|the|any) wall|\bdisintegrat|\bdestroy|\bcreated by wall of\b|\bthe target can be\b/i],
   ['slow', '🐌', 'slows or stops movement', /\bspeed (?:is |becomes )?(?:halved|reduced|0|zero)\b|\bspeed is reduced\b|\breduces? (?:its|the target's|their) speed\b|\bcan(?:'|no)t move\b|\bspeed (?:decreases|drops)\b/i, ['control', 'deny']],
   ['teleport', '✨', 'teleports in a fight', /\bteleport(?:s|ed)?\b[^.]{0,60}\b(?:up to )?\d+ (?:feet|ft)\b|\bteleport(?:s|ed)? (?:to|into) an unoccupied space\b[^.]{0,30}\b(?:within|feet)\b/i, ['move']],
@@ -12440,22 +12630,26 @@ const AS_FX = [
   ['weaken', '🤢', 'weakens its attacks', /\bpoisoned\b|\bdisadvantage on (?:attack rolls|the next attack roll)\b|\bsubtracts? (?:a )?1d\d+ from (?:its|the) attack rolls?\b/i, ['control'], true],
   ['mark', '🩸', 'extra damage on later hits', /\b(?:takes?|deal) an extra \d*d\d+ \w+ damage\b[^.]*\b(?:attack|hit)\b|\bif you deal damage to (?:a |the )?\w+ target\b[^.]*\bextra\b|\bwhenever you hit (?:it|the target)\b[^.]*\bextra\b/i, ['pile']],
   ['area', '💥', 'hits an area', /\b\d+-foot(?:-radius)?[\s-]+(?:sphere|cone|cube|line|emanation|cylinder|radius)\b/i, ['pile'], true],
+  ['leash', '🔗', 'keeps a target near you', /\bcan(?:'|no)t (?:willingly )?(?:move|teleport)\b[^.]{0,60}\b(?:away from you|more than \d+ (?:feet|ft)(?: away)? from you|farther from you|further from you)\b|\b(?:target|creature|it) must (?:stay|remain) within \d+ (?:feet|ft)\b|\btethered to you\b|\bcan(?:'|no)t (?:willingly )?(?:leave|move out of) (?:the|your|its) (?:area|space|reach)\b/i, ['distract', 'control']],
+  ['force', '🌀', 'moves a target against its will', /\bmust (?:use (?:its|their) (?:movement|reaction|action)[^.]{0,30}|take the dash action and )?move (?:directly |its speed |up to )?(?:away|toward|towards)\b|\bspends? (?:its|their) (?:turn|movement) (?:moving|to move)\b|\b(?:target|creature|it|they) (?:must )?(?:moves?|moving) (?:directly |by the shortest[^.]{0,30})?toward you\b|\byou (?:can )?(?:move|slide|fling|hurl|throw) (?:the|that|a) (?:target|creature)\b|\byou (?:can )?teleport (?:the|that|a|each|one) (?:target|creature)|\b(?:target|creature) (?:is|are) teleported\b|\bbanish(?:ed|es)?\b|\bflee\b|(?<!\byou (?:can |must )?)\bmoves? (?:as far )?away from you\b|\b(?:target|creature|it) (?:is|are) transported\b|\b(?:target|creature) moves? \d+ (?:feet|ft) in (?:a|that) (?:random )?direction\b/i, ['move', 'control']],
+  ['dot', '🔥', 'keeps hurting each turn until saved', /\btakes? (?:\d+d\d+|\d+) \w+ damage at the (?:start|beginning|end) of (?:each of )?(?:its|their|the creature's|the target's) turns?\b|\bat the (?:start|beginning|end) of (?:each of )?(?:its|their) turns?, (?:it|they|the target|the creature) takes? \d+d\d+/i, ['pile']],
   ['slip', '🏃', 'moves without opportunity attacks', /\bwithout provoking opportunity attacks\b|\bdoesn'?t provoke opportunity attacks\b|\b(?:disengage|dash)\b[^.]{0,30}\bbonus action\b/i, ['move']],
 ];
 /** A sentence that protects from or ends an effect, rather than causing it. */
 const AS_NEG = /\bimmun(?:e|ity)\b|\bremov(?:e|es|ed|ing)\b|\bcur(?:e|es|ed)\b|\bsuppress|\bcan(?:'|no)t be (?:charmed|frightened|paralyzed|paralysed|restrained|grappled|knocked|blinded|teleported|moved|pushed|pulled|silenced)\b|\bcan(?:'|no)t teleport\b|\bisn'?t (?:affected|subject)\b|\bdoesn'?t (?:cost|reduce|count|affect)\b|\badvantage on saving throws against\b|\bprotect(?:ed|s|ion)? (?:from|against)\b|\bunaffected\b|\bcondition ends\b|\bends? (?:the|one|any|that) (?:condition|effect|spell)s?\b|\bunless (?:it is|it's) willing\b|\bignores? difficult terrain\b|\bdifficult terrain doesn'?t\b|\bno longer\b|\bthat (?:is possessed|has the)\b|\bend (?:one|the) (?:condition|effect)\b|\bends? one of\b|\b(?:to avoid or end|against) effects\b|\bsaving throws? (?:to avoid|against) (?:or end )?(?:the )?(?:blinded|charmed|frightened|poisoned|paralyzed|stunned)/i;
 const AS_HARM = /\bsaving throw\b|\bspell attack\b|\battack roll\b|\bdamage\b|\bsave\b/i;
-const AS_SELFISH = new Set(['fear', 'charm', 'lock', 'restrain', 'slow', 'prone', 'blind', 'noheal', 'silence', 'grapple', 'taunt', 'pull', 'push', 'adv', 'multi', 'area', 'dispel']);
+const AS_SELFISH = new Set(['fear', 'charm', 'lock', 'restrain', 'slow', 'prone', 'blind', 'noheal', 'silence', 'grapple', 'taunt', 'pull', 'push', 'adv', 'multi', 'area', 'dispel', 'leash', 'force', 'dot']);
 const AsMech = {
   cache: new Map(),
   textOf(e) { return [e.text || '', ...(e.sections || []).flatMap((s) => [s.intro || '', ...(s.items || []).map((i) => `${i.name}. ${i.text || ''}`)])].join(' ').replace(/<[^>]+>/g, ' '); },
   /** Effect keys an entry has (cached until it changes). */
   fx(e) {
     const hit = this.cache.get(e.id); if (hit && hit.u === e.updated) return hit.fx;
-    const t = this.textOf(e), sents = t.split(/(?<=[.!?])\s+|\n+/);
+    const t = this.textOf(e).replace(/[’‘]/g, "'"), sents = t.split(/(?<=[.!?])\s+|\n+/);
     // only helps a willing ally (Haste, Freedom of Movement…): none of the harmful effects count
     const buff = /\bwilling creature\b|\b(?:one|a) creature you touch\b|\byou touch (?:a|one) (?:willing )?creature\b|\bregains? (?:all (?:of )?)?(?:its |their )?hit points\b|\bremoves? one of\b/i.test(t) && !AS_HARM.test(t.replace(/\bsaving throws?\b(?= (?:it|that it) makes| against)/gi, ''));
-    const fx = AS_FX.filter(([k, , , re, , harm, not]) => !(buff && AS_SELFISH.has(k)) && sents.some((sn) => re.test(sn) && !AS_NEG.test(sn) && !(not && not.test(sn)) && (!harm || AS_HARM.test(sn)))).map((x) => x[0]);
+    const notSelf = (sn, re) => { const m = re.exec(sn); return !m || !/^can/i.test(m[0]) || !/\byou\s+(?:\w+\s+)?$/i.test(sn.slice(Math.max(0, m.index - 24), m.index)); };
+    const fx = AS_FX.filter(([k, , , re, , harm, not]) => !(buff && AS_SELFISH.has(k)) && sents.some((sn) => re.test(sn) && notSelf(sn, re) && !AS_NEG.test(sn) && !(not && not.test(sn)) && (!harm || AS_HARM.test(sn)))).map((x) => x[0]);
     const ct = String(e.fields?.['Casting Time'] || e.fields?.Usage || '') + ' ' + e.name;
     if (/bonus action/i.test(ct)) fx.push('bonus'); if (/\breaction\b/i.test(ct)) fx.push('reaction');
     this.cache.set(e.id, { u: e.updated, fx }); return fx;
@@ -12466,7 +12660,37 @@ const AsMech = {
     const lists = Abilities.spellLists(), inList = new Set();
     for (const l of lists) for (const r of Abilities.listRows(l)) if (r.entry) inList.add(r.entry.id);
     const inFight = (e) => e.type !== 'spell' || !e.fields['Casting Time'] || /\baction\b|\breaction\b/i.test(e.fields['Casting Time']);
-    return [...App.entries.values()].filter((e) => (e.type === 'spell' || Abilities.isPower(e)) && inFight(e)).map((e) => ({ e, fx: this.fx(e), listed: inList.has(e.id) }));
+    return [...App.entries.values()].filter((e) => (e.type === 'spell' || Abilities.isPower(e)) && inFight(e)).map((e) => ({ e, fx: this.fx(e), listed: inList.has(e.id) }))
+      .concat(this.featPool().map((e) => ({ e, fx: this.fx(e), listed: false })).filter((x) => x.fx.some((k) => AS_SELFISH.has(k))));
+  },
+  /** Class and subclass features a monster could borrow (Acheron's Chain, Telekinetic Seal): used as an action,
+      bonus action or reaction, and doing something to a target (a save, an attack or damage). Each becomes a
+      stand-in entry, "ft:<entry>:<section>:<feature>", whose reference is the class or subclass it came from. */
+  feats: new Map(),
+  featPool() {
+    const out = [];
+    for (const e of App.entries.values()) {
+      if (e.type !== 'class' && e.type !== 'subclass') continue;
+      const one = (id, name, text, lvl) => {
+        const t = String(text || '').replace(/[’‘]/g, "'");
+        if (!t || t.length > 1500 || !/\b(?:an? (?:magic )?action|bonus action|reaction)\b/i.test(t) || !AS_HARM.test(t)) return;
+        let f = this.feats.get(id);
+        if (!f || f.updated !== e.updated) {
+          const lv = /\b(\d{1,2})(?:st|nd|rd|th)[- ]level\b/i.exec(name);
+          f = { id, parent: e.id, type: 'other', name: name.replace(/\s*\((?:[^)]*\b(?:level|passive)\b[^)]*)\)\s*$/i, '').replace(/[.:]\s*$/, ''), text, sections: [], updated: e.updated, lvl: lv ? +lv[1] : lvl || null,
+            fields: { 'Casting Time': /\bbonus action\b/i.test(t) ? '1 Bonus Action' : /\breaction\b/i.test(t) ? '1 Reaction' : '1 Action', From: e.name } };
+          this.feats.set(id, f);
+        }
+        out.push(f);
+      };
+      (e.sections || []).forEach((s, si) => (s.items || []).forEach((it, ii) => {
+        // a feature made of options (Invoke Hell, an Interdiction's boons): each option on its own
+        let so = null; try { so = optionsFor(it, it.name); } catch { /* not a list */ }
+        if (so && so.options.length > 1) so.options.forEach((o, k) => one(`ft:${e.id}:${si}:${ii}:${k}`, o.name, o.text, it.level));
+        else one(`ft:${e.id}:${si}:${ii}`, it.name, it.text, it.level);
+      }));
+    }
+    return out;
   },
   /** Ranked additions for a creature: by approach (kind), by tip, or by situations. */
   suggest({ eid = null, cr = null, key = null, kind = '', tip = null, sits = [], n = 8 } = {}) {
@@ -12485,6 +12709,7 @@ const AsMech = {
     for (const { e, fx, listed } of this.pool()) {
       if (has.has(fold(e.name.replace(/\s*\(.*$/, '')))) continue;
       if (e.type === 'spell') { const lv = /cantrip|^0$/i.test(String(e.fields.Level || '').trim()) ? 0 : lvlNum(e); if (lv !== 0 && lv !== 99 && !(lv <= maxLv)) continue; }
+      if (e.parent && e.lvl && e.lvl > 2 * maxLv + 1) continue; // a feature: about the character level a monster of this CR matches
       // the best-matching effect counts in full, extra ones a little, so "does everything" doesn't always win
       const hits = fx.filter((k) => want.has(k)).sort((a, b) => want.get(b) - want.get(a)); if (!hits.length) continue;
       let s = hits.reduce((t, k, i) => t + want.get(k) * (i ? 0.3 : 1), 0); const why = [];
@@ -12492,6 +12717,7 @@ const AsMech = {
       if (e.type === 'spell') { const lv = /cantrip|^0$/i.test(String(e.fields.Level || '').trim()) ? 0 : lvlNum(e); if (lv !== 99) s += 0.9 * Math.min(lv, maxLv) / maxLv; }
       if (fx.includes('bonus') || fx.includes('reaction')) { s += 0.8; if (why.length < 3) why.push(fx.includes('bonus') ? 'bonus action' : 'reaction'); }
       if (listed) s += 1.5; if (Abilities.isPower(e)) s += 0.5;
+      if (e.parent && why.length < 3) why.push(e.fields.From + ' feature');
       out.push({ e, s, why, listed });
     }
     out.sort((a, b) => b.s - a.s || a.e.name.localeCompare(b.e.name));
@@ -12502,10 +12728,10 @@ const AsMech = {
   },
   /** Add a library entry to a creature for this fight. */
   give(key, eid, cr, rid) {
-    const r = App.entries.get(rid); if (!r) return;
+    const r = entryRef(rid); if (!r) return;
     const p = Abilities.plan(r, eid, cr);
     Roller.st.extras = Roller.st.extras || {};
-    (Roller.st.extras[key] = Roller.st.extras[key] || []).push({ id: uid(), name: p.name, sec: p.sec, text: Abilities.compose(p), ref: r.id });
+    (Roller.st.extras[key] = Roller.st.extras[key] || []).push({ id: uid(), name: p.name, sec: p.sec, text: Abilities.compose(p), ref: r.parent || r.id });
     Roller.save();
   },
   /** The creature whose turn it is in Combat (or the one in focus), if it's a monster. */
@@ -12525,6 +12751,9 @@ const AsMech = {
     return `<div class="mx-give"><span class="hint">Give ${esc(Tracker.baseName(c))}:</span>${this.chipsHtml(list, 'data-aq-give', ` data-cid="${esc(c.cid)}"`)}</div>`;
   },
 };
+
+/** A library entry, or a class feature offered as one (see AsMech.featPool). */
+const entryRef = (id) => App.entries.get(id) || AsMech.feats.get(id) || null;
 
 const AsGuide = {
   on: false, q: '', pick: null,
@@ -14050,6 +14279,7 @@ function wireEvents() {
       tmp.innerHTML = `<h2>${esc(e.name)}</h2>` + renderEntryBody(e);
       try { await navigator.clipboard.writeText(tmp.innerText); toast('Copied', 'ok'); } catch { toast('Clipboard unavailable', 'warn'); }
     } else if (act === 'raw') { const box = $('.raw-box', $('#detail')); if (box) box.hidden = !box.hidden; }
+    else if (act === 'gear-split') { const e = App.entries.get(App.currentId); if (e) { const n = await GEAR.split(e); toast(n ? `Made ${n} entries: search “${GEAR.variants(e)[0].name}” to see one` : 'They already exist', 'ok', 6000); App.showDetail(e.id); } }
     else if (act === 'forge') Forge.fromEntry(e);
     else if (act === 'delete') {
       const ok = await ask('Delete entry?', `<p>Delete <b>${esc(e.name)}</b>? This cannot be undone (except from a backup).</p>`,
@@ -14566,6 +14796,18 @@ async function boot() {
   // Spells imported before subclasses had their own field: "Paladin [Death Knight]" becomes Classes + Subclasses.
   for (const e of all) if (e.type === 'spell' && tidySpellClasses(e.fields)) { e.updated = nowIso(); migrated.push(e); }
   if (migrated.length) await Store.putEntries(migrated);
+  // Once: "Shield, +1, +2, or +3", "Armor, +1, +2, or +3" and the like, imported before they were split,
+  // get one entry per item and bonus ("Shield +2", "Studded Leather Armor +1"), so a player can pick theirs.
+  if (((await Store.getMeta('gearSplit')) || 0) < 1) {
+    const have = new Set(all.filter((x) => x.type === 'item' && x.fields && x.fields['Variant of']).map((x) => fold(x.name)));
+    const add = [];
+    for (const e of all) {
+      if (e.type !== 'item' || !e.fields || e.fields['Variant of'] || !GEAR.autoSplit(e)) continue;
+      for (const v of GEAR.variants(e)) if (!have.has(fold(v.name))) { have.add(fold(v.name)); add.push(makeEntry({ type: 'item', name: v.name, source: e.source, fields: v.fields, text: e.text, sections: [], tags: [...(e.tags || [])], updated: nowIso() })); }
+    }
+    if (add.length) { await Store.putEntries(add); all.push(...add); }
+    await Store.setMeta('gearSplit', 1);
+  }
   for (const e of all) { App.entries.set(e.id, e); Types.ensure(e.type); }
   App.index.build(all);
   const tidyDue = ((await Store.getMeta('tidyVersion')) || 0) < TIDY_VERSION;

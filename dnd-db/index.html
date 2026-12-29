@@ -1640,6 +1640,42 @@ body.screen-on #detail { padding-top: 0 !important; background: var(--bg); }
   .sc-t.sc-wide td::before { content: attr(data-l); color: var(--muted); font-size: 12.5px; }
   .sc-t.sc-wide td[data-l=""]::before { content: '#'; }
 }
+
+@media (min-width: 721px) { .sc-who { grid-template-columns: minmax(280px, 400px) minmax(0, 1fr) !important; } }
+.sc-name { flex-direction: column; align-items: flex-start !important; flex-wrap: nowrap !important; justify-content: center; gap: 6px; }
+.sc-name b { white-space: normal !important; overflow: visible !important; font-size: 21px !important; }
+.sc-nact { display: flex; align-items: center; gap: 10px; }
+.sc-read { border: 1px solid var(--accent-border); background: var(--accent-dim); border-radius: 12px; padding: 8px 14px 10px; margin-bottom: 12px; display: grid; gap: 3px; }
+.sc-rh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 2px; } .sc-rh b { font-size: 16px; color: var(--accent); }
+.sc-racts { margin-left: auto; display: flex; gap: 6px; } .sc-racts button { min-height: 32px; font-size: 13px; padding: 3px 12px; }
+.sc-rl { display: grid; grid-template-columns: 74px 1fr; gap: 8px; font-size: 14.5px; line-height: 1.45; } .sc-rk { color: var(--muted); font-size: 13px; padding-top: 1px; }
+.sc-c.sel { background: var(--accent-dim); }
+.sc-c.sel .sc-ch b { color: var(--accent); }
+.sc-pick { font-size: 12px; font-weight: 600; color: var(--accent); margin-left: 6px; }
+.sc-ch { cursor: pointer; } .sc-ch:hover b { color: var(--accent); }
+.sc-hd:not(.sel):hover { background: var(--hover); }
+.sc-corner small { font-size: 11.5px; }
+.sc-cr { border: 0; background: none; padding: 0 4px; margin-left: 4px; font-size: 13px; opacity: .55; min-height: 0; vertical-align: 1px; }
+.sc-cr:hover { opacity: 1; }
+.sc-rowrr { width: auto !important; padding: 0 8px !important; font-size: 12px; height: 28px !important; }
+.sc-grid .sc-phone { display: none; }
+.sc-mtop { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 8px; } .sc-mtop .rr-seg button { min-height: 32px; padding: 3px 14px; }
+.sc-mi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; }
+.sc-mic { border: 1px solid var(--border); background: var(--panel-2); border-radius: 10px; padding: 8px 10px; font-size: 13.5px; display: grid; gap: 2px; }
+.sc-mic b { font-size: 15px; } .sc-f2 { font-weight: 700; color: var(--accent); } .sc-mia { color: var(--text); } .sc-min { color: var(--muted); margin-top: 2px; }
+.sc-key { font-size: 13px !important; color: var(--muted); margin: 6px 0 8px !important; }
+.sc-micro.study tr:not(.sc-srow) td { border-bottom: 0; }
+.sc-srow td { padding-top: 0 !important; } .sc-sbox { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 13px; color: var(--muted); background: var(--panel-2); border-radius: 8px; padding: 5px 10px; }
+.sc-micro th:nth-child(2), .sc-micro td:nth-child(2) { width: 150px; } .sc-micro th:nth-child(1) { width: 44px; }
+.sc-srow b { color: var(--text); font-weight: 600; } .sc-att { font-weight: 600; color: var(--text); }
+@media (max-width: 720px) {
+  .sc-read { display: none; }
+  .sc-grid .sc-phone.sel, .sc-grid .sc-l.sc-phone { display: flex; }
+  .sc-mi { grid-template-columns: minmax(0, 1fr); }
+  .sc-srow { display: block; } .sc-srow td:first-child { display: none !important; } .sc-srow td:last-child { display: block !important; grid-template-columns: none !important; } .sc-sbox { flex-direction: column; }
+  .sc-srow td:last-child::before { content: none !important; }
+  .sc-rowrr { display: none; }
+}
 /* Quick add in Combat */
 .qa { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); min-width: 0; }
 .qa-row { display: flex; gap: 10px; align-items: center; min-width: 0; }
@@ -8054,7 +8090,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.3'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.4'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -9852,12 +9888,32 @@ const SC_IMP = [
   { n: 'Medium', d: 'brief but relevant', th: 'Behavioural cue', f: 'V + T', a: ['Glance', '1 sentence: quick but deliberate, tied to their task or purpose.', 'Polishes a glass in slow circles.', 'Resting on its side atop a stack.'], e: ['1 line: tone, posture or vibe.', '1 line: its vibe.'], ex: ['Polishes a glass in slow circles. Apron spattered with ale; faint whiff of citrus soap. Speaks softly but eyes stay sharp.', 'Resting on its side atop a stack. Leather cover, faint smell of mildew. Looks undisturbed for years.'] },
   { n: 'High', d: 'central to the scene or choice', th: 'Defining marker', f: 'V + T + PD', a: ['Analyse', '1 sentence: purposeful, with intent or emotion.', 'Leans on the bar, counting coins with deliberate taps.', 'Lies open on the desk, spine strained flat as though forced.'], e: ['1-2 lines: meaning shown in posture, voice, mood or a subtle shift.', '1-2 lines: implied history, mystery or weight of meaning.'], ex: ['Leans on the bar, counting coins with deliberate taps. Silver rings worn thin; clove-scented tobacco lingers in his coat; left boot heel worn down unevenly. Voice warm, but every pause pulls his gaze to the door.', 'Lies open on the desk, spine strained flat as though forced. Leather cracked in concentric circles, smelling faintly of burnt herbs; bottom corner of each page torn away. Feels less like a book in use and more like a message left for someone specific.'] },
 ];
+const SC_ALLOWED = ['🟢 Clothes, face feature, environ marker, jewellery, smell (faint)', 'Any 🟢, plus 🟡 wounds / scars, hands / holding, habits, voice / sound, a stronger smell', 'Any of the above, plus 🔴 posture, mood, personal quirk / wear pattern'];
+const SC_FORMULA_NOTE = ['One visual only, no extra behaviour unless the visual implies it. Low attention, unless the visual itself is unusual (uniform, armour, damage).', 'One visual plus one tell or trace: a secondary detail they give off or do (sound of boots, smell of herbs, fiddling with a quill). Adds light personality or stakes.', 'One visual, one tell or trace and one personal or defining element, each reinforcing intent, history or emotional stakes. Strong hooks players remember.'];
+/* Your attention-risk notes: [attention, when to use, what players will assume] */
+const SC_STUDY = {
+  'Clothes': ['🟢 Low', 'Everyday; blends into the scene unless unusually fancy or tattered.', 'Rarely danger, unless armour, a uniform or heavy damage.'],
+  'Face / features': ['🟢 Low', 'A neutral anchor (nose shape, eye colour, freckles); unlikely to spark plot speculation.', 'Nothing much, unless extremely unusual or disfigured.'],
+  'Smell': ['🟢 Low to 🟡 Medium', 'Ambient or faint (soap, hay, rain) is fine at Low; strong is more memorable.', 'A strong scent may imply their profession, where they\u2019ve been or what they\u2019ve just done.'],
+  'Environ markers': ['🟢 Low', 'Dust, mud, rain, candlelight on them: ties them to the setting, low curiosity.', 'Usually just atmosphere, unless it hints at a journey or event.'],
+  'Expression': ['🟡 Medium', 'Shapes the emotional read; fine at Low if understated.', 'Players may read intent or mood into it.'],
+  'Jewellery / trinkets': ['🟡 Medium', 'Can imply wealth, culture or sentiment; fine at Low if plain or common.', 'Personal history, a connection or status.'],
+  'Hands / holding': ['🟡 Medium', 'Draws attention to their task; usually a Medium or High focus.', 'Skills, habits or something they\u2019re doing that matters.'],
+  'Habit': ['🟡 Medium to High', 'Behaviour is character-defining by nature; usually Medium or High.', 'Personality, nerves or deception.'],
+  'Voice / sound': ['🟡 Medium to High', 'A strong sensory cue that makes them feel alive; best at Medium or High.', 'Confidence, threat or their emotional state.'],
+  'Wound / scar': ['🔴 High', 'A strong narrative hook: keep it old and unremarkable at Medium.', 'Almost always past danger, violence or hardship.'],
+  'Posture': ['🔴 High', 'Use when they matter: it shows history, stakes or threat.', 'Readiness, fear or menace, and that something is going on.'],
+  'Mood': ['🔴 High', 'A shift that adds weight, mystery or a hook.', 'That they know something, or that the party matters to them.'],
+  'Personal quirk / wear pattern': ['🔴 High', 'A wear pattern or ritual only they would have (uneven boot heel, ink-stained fingers, coin-rub).', 'A history worth asking about.'],
+};
 const Screen = {
   st: Object.assign({ imp: 1, subj: 'npc' }, (() => { try { return JSON.parse(safeLocal.get('dndref.screen') || '{}'); } catch { return {}; } })()),
   r: null, // current roll
-  save() { safeLocal.set('dndref.screen', JSON.stringify({ imp: this.st.imp, subj: this.st.subj })); },
+  save() { safeLocal.set('dndref.screen', JSON.stringify({ imp: this.st.imp, subj: this.st.subj, study: !!this.st.study })); },
   d(n) { return 1 + Math.floor(Math.random() * n); },
-  /* ---------- the describer: one NPC or item at three depths (Low ⊂ Medium ⊂ High) ---------- */
+  /* ---------- the describer: one NPC or item at three depths ----------
+     Roll (and a row's 🎲) keeps the columns nested: High = Medium + more = Low + more.
+     A cell's own 🎲 rerolls just that cell. */
   T() { return this.st.subj === 'item' ? SC_MICRO_ITEM : SC_MICRO; },
   P() { return this.st.subj === 'item' ? SC_PD_ITEM : SC_PD; },
   micro(kind, avoid) {
@@ -9865,54 +9921,78 @@ const Screen = {
     for (let i = 0; i < 80; i++) { const r = this.d(10), m = T[r - 1]; if (kind === 'V' ? m[1] : m[2] && m[0] !== avoid) return { r }; }
     return { r: kind === 'V' ? 2 : 4 };
   },
-  roll1(k) {
-    const r = this.r, T = this.T();
-    if (k === 'V') { r.V = this.micro('V'); if (r.T && T[r.T.r - 1][0] === T[r.V.r - 1][0]) r.T = this.micro('T', T[r.V.r - 1][0]); }
-    else if (k === 'T') r.T = this.micro('T', T[r.V.r - 1][0]);
-    else if (k === 'PD') r.PD = { r: this.d(this.P().length) };
-    else if (k === 'E') r.E = { r: this.d(10), i: this.d(4) };
-    else if (k === 'voice') r.voice = { r: this.d(8) };
-    else if (k === 'name') r.name = { a: SC_NAMES[this.d(SC_NAMES.length) - 1], b: SC_SURNAMES[this.d(SC_SURNAMES.length) - 1] };
+  one(k, col) { // a fresh roll of k for one column (col gives the other picks to avoid)
+    const T = this.T();
+    if (k === 'V') return this.micro('V', col && col.T && T[col.T.r - 1][0]);
+    if (k === 'T') return this.micro('T', col && col.V && T[col.V.r - 1][0]);
+    if (k === 'PD') return { r: this.d(this.P().length) };
+    if (k === 'E') return { r: this.d(10), i: this.d(4) };
   },
-  rollAll(keepName) { const name = keepName && this.r && this.r.name; this.r = {}; for (const k of ['V', 'T', 'PD', 'E', 'voice', 'name']) this.roll1(k); if (name) this.r.name = name; },
-  band(imp) { return imp === 0 ? 1 : imp === 1 ? 2 : (this.r.E.i === 1 ? 1 : this.r.E.i === 4 ? 3 : 2); },
-  /** What a column says: [{k, c, t, g, ex, die}] for V / T / PD at importance `imp`. */
+  /** Reroll a row: the same new pick in every column. */
+  roll1(k) {
+    const r = this.r;
+    if (k === 'voice') { r.voice = { r: this.d(8) }; return; }
+    if (k === 'name') { r.name = { a: SC_NAMES[this.d(SC_NAMES.length) - 1], b: SC_SURNAMES[this.d(SC_SURNAMES.length) - 1] }; return; }
+    const T = this.T();
+    let x = this.one(k, r.cols[2]);
+    if (k === 'V') for (let n = 0; n < 40 && r.cols.some((c) => c.T && T[c.T.r - 1][0] === T[x.r - 1][0]); n++) x = this.one('V');
+    for (const c of r.cols) c[k] = { ...x };
+  },
+  cell(k, i) { const c = this.r.cols[i]; c[k] = this.one(k, c); },
+  rollAll(keepName) {
+    const name = keepName && this.r && this.r.name, V = this.micro('V'), T = this.micro('T', this.T()[V.r - 1][0]), PD = this.one('PD'), E = this.one('E');
+    this.r = { cols: [0, 1, 2].map(() => ({ V: { ...V }, T: { ...T }, PD: { ...PD }, E: { ...E } })) };
+    this.roll1('voice'); if (name) this.r.name = name; else this.roll1('name');
+  },
+  band(imp) { const i = this.r.cols[imp].E.i; return imp === 0 ? 1 : imp === 1 ? 2 : (i === 1 ? 1 : i === 4 ? 3 : 2); },
+  /** One column's micro details: [{k, c, t, g, ex, die}] */
   parts(imp) {
-    const r = this.r, T = this.T(), out = [], v = T[r.V.r - 1], t = T[r.T.r - 1];
-    out.push({ k: 'V', c: '🟢', t: v[0], g: v[1][0], ex: v[1][1], die: 'd10: ' + r.V.r });
-    if (imp >= 1) { const x = imp === 2 && t[3] ? t[3] : t[2]; out.push({ k: 'T', c: '🟡', t: t[0], g: x[0], ex: x[1], die: 'd10: ' + r.T.r }); }
-    if (imp >= 2) { const p = this.P()[r.PD.r - 1]; out.push({ k: 'PD', c: '🔴', t: p[0], g: p[1], ex: p[2], die: `d${this.P().length}: ${r.PD.r}` }); }
+    const c = this.r.cols[imp], T = this.T(), out = [], v = T[c.V.r - 1], t = T[c.T.r - 1];
+    out.push({ k: 'V', c: '🟢', t: v[0], g: v[1][0], ex: v[1][1], die: 'd10: ' + c.V.r });
+    if (imp >= 1) { const x = imp === 2 && t[3] ? t[3] : t[2]; out.push({ k: 'T', c: '🟡', t: t[0], g: x[0], ex: x[1], die: 'd10: ' + c.T.r }); }
+    if (imp >= 2) { const p = this.P()[c.PD.r - 1]; out.push({ k: 'PD', c: '🔴', t: p[0], g: p[1], ex: p[2], die: `d${this.P().length}: ${c.PD.r}` }); }
     return out;
   },
+  mood(imp) { const m = SC_MOODS[this.r.cols[imp].E.r - 1], b = this.band(imp); return { w: m[b], g: m[0].toLowerCase(), b: ['', 'low', 'medium', 'high'][b] }; },
   lines(imp) {
-    const I = SC_IMP[imp], item = this.st.subj === 'item', mo = SC_MOODS[this.r.E.r - 1], out = [['Action', `${I.a[0]} - ${I.a[1]}`]];
-    for (const x of this.parts(imp)) out.push([{ V: 'Visual', T: 'Tell', PD: 'Defining' }[x.k], `${x.t} (${x.g})`]);
-    out.push(['Mood', `${mo[this.band(imp)]} (${mo[0].toLowerCase()})`]);
-    if (!item) { const v = SC_VOICE[this.r.voice.r - 1]; out.push(['Voice', `${v[0]} (${v[1]}) - ${v[2]}. Like ${v[3].toLowerCase()}. ♪ ${v[4]}. ${v[5]}. ${v[6]}. ${v[7]}.`]); }
+    const I = SC_IMP[imp], item = this.st.subj === 'item', mo = this.mood(imp), out = [['Action', `${I.a[0]} - ${I.a[1]}`]];
+    for (const x of this.parts(imp)) out.push([{ V: 'Visual', T: 'Tell', PD: 'Defining' }[x.k], `${x.t} - ${x.g}`]);
+    out.push(['Mood', `${mo.w} (${mo.g})`]);
+    if (!item) { const v = SC_VOICE[this.r.voice.r - 1]; out.push(['Voice', `${v[0]} (${v[1]}) - ${v[2]}. Like ${v[3].charAt(0).toLowerCase() + v[3].slice(1)}. ♪ ${v[4]}. ${v[5]}. ${v[6]}. ${v[7]}.`]); }
     return out;
   },
   title() { return this.st.subj === 'item' ? 'An item' : `${this.r.name.a} ${this.r.name.b}`; },
   text(imp) { return `${this.title()} (${SC_IMP[imp].n.toLowerCase()} importance${this.st.subj === 'item' ? ' item' : ' NPC'})\n` + this.lines(imp).map(([k, v]) => `${k}: ${v}`).join('\n'); },
+  /** The chosen column, as something to read from. */
+  readHtml(sel) {
+    const I = SC_IMP[sel], item = this.st.subj === 'item', mo = this.mood(sel);
+    const li = (lab, body) => `<div class="sc-rl"><span class="sc-rk">${lab}</span><span>${body}</span></div>`;
+    return `<div class="sc-read"><div class="sc-rh"><b>${I.n}</b> <span class="sc-soft">${I.d} · ${I.f}</span><span class="sc-racts"><button data-sc-act="copy" data-i="${sel}">Copy</button><button data-sc-act="note" data-i="${sel}">Save as a note</button></span></div>`
+      + li('Action', `<b>${I.a[0]}</b>: ${esc(I.a[1])} <i class="sc-soft">e.g. ${esc(item ? I.a[3] : I.a[2])}</i>`)
+      + this.parts(sel).map((x) => li({ V: 'See', T: 'Tell', PD: 'Defining' }[x.k], `${x.c} <b>${esc(x.t)}</b>: ${esc(x.g)}. <i class="sc-soft">e.g. ${esc(x.ex)}</i>`)).join('')
+      + li('Mood', `<b>${esc(mo.w)}</b> <span class="sc-soft">(${esc(mo.g)})</span>. ${esc(I.e[item ? 1 : 0])}`) + '</div>';
+  },
   genHtml() {
-    if (!this.r) this.rollAll();
+    if (!this.r || !this.r.cols) this.rollAll();
     const r = this.r, item = this.st.subj === 'item', sel = this.st.imp;
     const die = (s) => `<span class="sc-die">${s}</span>`, rr = (k, l) => `<button class="sc-rr" data-sc-rr="${k}" title="Reroll ${l}" aria-label="Reroll ${l}">🎲</button>`;
+    const cr = (k, i) => `<button class="sc-cr" data-sc-cell="${k}" data-i="${i}" title="Reroll just this cell" aria-label="Reroll this cell">🎲</button>`;
     const cols = [0, 1, 2], cell = (i, html, extra = '') => `<div class="sc-c c${i}${i === sel ? ' sel' : ''}${extra}">${html}</div>`;
-    const lab = (t, sub, k) => `<div class="sc-l"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}${k ? rr(k, t.toLowerCase()) : ''}</div>`;
-    const P = cols.map((i) => this.parts(i)), mo = SC_MOODS[r.E.r - 1];
-    const part = (x) => x ? `<span class="sc-p">${x.c} <b>${esc(x.t)}</b>${die(x.die)}</span><span class="sc-g">${esc(x.g)}</span><span class="sc-ex">e.g. ${esc(x.ex)}</span>` : '<span class="sc-na">-</span>';
-    let g = `<div class="sc-l sc-corner"></div>` + cols.map((i) => cell(i, `<button class="sc-ch" data-sc-imp="${i}"><b>${SC_IMP[i].n}</b><span>${SC_IMP[i].d}</span><small>${SC_IMP[i].th} · ${SC_IMP[i].f}</small></button>`, ' sc-hd')).join('');
+    const lab = (t, sub, k) => `<div class="sc-l"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}${k ? `<button class="sc-rr sc-rowrr" data-sc-rr="${k}" title="Reroll this row in every column">🎲 row</button>` : ''}</div>`;
+    const P = cols.map((i) => this.parts(i));
+    const part = (x, i) => x ? `<span class="sc-p">${x.c} <b>${esc(x.t)}</b>${die(x.die)}${cr(x.k, i)}</span><span class="sc-g">${esc(x.g)}</span><span class="sc-ex">e.g. ${esc(x.ex)}</span>` : '<span class="sc-na">-</span>';
+    let g = `<div class="sc-l sc-corner"><small>Click a level to pick it</small></div>` + cols.map((i) => cell(i, `<button class="sc-ch" data-sc-imp="${i}" aria-pressed="${i === sel}"><b>${SC_IMP[i].n}${i === sel ? ' <span class="sc-pick">✓ picked</span>' : ''}</b><span>${SC_IMP[i].d}</span><small>${SC_IMP[i].th} · ${SC_IMP[i].f}</small></button>`, ' sc-hd')).join('');
     g += lab('A', 'action / state') + cols.map((i) => { const I = SC_IMP[i]; return cell(i, `<span class="sc-p"><b>${I.a[0]}</b></span><span class="sc-g">${esc(I.a[1])}</span><span class="sc-ex">e.g. ${esc(item ? I.a[3] : I.a[2])}</span>`); }).join('');
-    g += lab('M · see', '🟢 visual', 'V') + cols.map((i) => cell(i, part(P[i][0]))).join('');
-    g += lab('M · tell', '🟡 tell / trace', 'T') + cols.map((i) => cell(i, part(P[i][1]))).join('');
-    g += lab('M · defining', '🔴 personal', 'PD') + cols.map((i) => cell(i, part(P[i][2]))).join('');
-    g += lab('E', 'emotional cue', 'E') + cols.map((i) => { const b = this.band(i); return cell(i, `<span class="sc-p"><b>${esc(mo[b])}</b>${die('d10: ' + r.E.r + (i === 2 ? ' · d4: ' + r.E.i : ''))}</span><span class="sc-g">${esc(mo[0].toLowerCase())}, ${['', 'low', 'medium', 'high'][b]}. ${esc(SC_IMP[i].e[item ? 1 : 0])}</span>`); }).join('');
+    g += lab('M · see', '🟢 visual anchor', 'V') + cols.map((i) => cell(i, part(P[i][0], i))).join('');
+    g += lab('M · tell', '🟡 tell / trace', 'T') + cols.map((i) => cell(i, part(P[i][1], i))).join('');
+    g += lab('M · defining', '🔴 personal / defining', 'PD') + cols.map((i) => cell(i, part(P[i][2], i))).join('');
+    g += lab('E', 'emotional cue', 'E') + cols.map((i) => { const mo = this.mood(i), e = r.cols[i].E; return cell(i, `<span class="sc-p"><b>${esc(mo.w)}</b>${die('d10: ' + e.r + (i === 2 ? ' · d4: ' + e.i : ''))}${cr('E', i)}</span><span class="sc-g">${esc(mo.g)}, ${mo.b}. ${esc(SC_IMP[i].e[item ? 1 : 0])}</span>`); }).join('');
     g += lab('Example', item ? 'a book' : 'a barkeep') + cols.map((i) => cell(i, `<span class="sc-ex sc-exx">${esc(SC_IMP[i].ex[item ? 1 : 0])}</span>`)).join('');
-    g += `<div class="sc-l"></div>` + cols.map((i) => cell(i, `<span class="sc-cacts"><button data-sc-act="copy" data-i="${i}">Copy</button><button data-sc-act="note" data-i="${i}">Save as a note</button></span>`)).join('');
+    g += `<div class="sc-l sc-phone"></div>` + cols.map((i) => cell(i, `<span class="sc-cacts"><button data-sc-act="copy" data-i="${i}">Copy</button><button data-sc-act="note" data-i="${i}">Save as a note</button></span>`, ' sc-phone')).join('');
     let who = '';
     if (!item) {
       const v = SC_VOICE[r.voice.r - 1];
-      who = `<div class="sc-who"><div class="sc-name"><small>Name</small><b>${esc(r.name.a)} ${esc(r.name.b)}</b>${rr('name', 'name')}<button class="sc-keep" data-sc-act="keep" title="Keep the name, reroll everything else">Keep name, reroll rest</button></div>`
+      who = `<div class="sc-who"><div class="sc-name"><small>Name</small><b>${esc(r.name.a)} ${esc(r.name.b)}</b><span class="sc-nact">${rr('name', 'name')}<button class="sc-keep" data-sc-act="keep" title="Keep the name, reroll everything else">Keep name, reroll the rest</button></span></div>`
         + `<div class="sc-voice"><div class="sc-vt"><small>Voice</small><b class="sc-eff">${esc(v[0])}</b> <span class="sc-soft">${esc(v[1])}</span>${die('d8: ' + r.voice.r)} <span>${esc(v[2])}</span>${rr('voice', 'voice')}</div>`
         + `<dl class="sc-vdl"><dt>Like</dt><dd>${esc(v[3])}</dd><dt>Song</dt><dd>♪ ${esc(v[4])}</dd><dt>Tone</dt><dd>${esc(v[5])}</dd><dt>Body</dt><dd>${esc(v[6])}</dd><dt>Breath</dt><dd>${esc(v[7])}</dd></dl></div></div>`;
     }
@@ -9920,7 +10000,7 @@ const Screen = {
       + `<span class="rr-seg" role="group" aria-label="Describing"><button data-sc-subj="npc" class="${item ? '' : 'on'}">NPC</button><button data-sc-subj="item" class="${item ? 'on' : ''}">Item</button></span>`
       + `<button class="primary sc-roll" data-sc-act="roll">Roll</button>`
       + `<span class="rr-seg sc-phone-imp" role="group" aria-label="Importance">${SC_IMP.map((x, i) => `<button data-sc-imp="${i}" class="${i === sel ? 'on' : ''}">${x.n}</button>`).join('')}</span></div>`
-      + who + `<div class="sc-grid" data-imp="${sel}">${g}</div></section>`;
+      + who + this.readHtml(sel) + `<div class="sc-grid" data-imp="${sel}">${g}</div></section>`;
   },
   async note(imp) {
     const item = this.st.subj === 'item', lines = this.lines(imp);
@@ -9930,6 +10010,18 @@ const Screen = {
       sections: [{ heading: 'Rolled', intro: '', items: lines.map(([k, v]) => ({ name: k, text: v })) }], text: '' });
     await App.upsert([e], { quiet: true });
     toast(`Saved “${e.name}” (${SC_IMP[imp].n.toLowerCase()}) to Other, as ${item ? 'an item' : 'an NPC'} note`, 'ok', 5000);
+  },
+  /** The micro reference: skim (prompts and examples) or study (adds your notes on attention and what players assume). */
+  microHtml() {
+    const study = !!this.st.study, I = (s) => `<span class="sc-soft">${s}</span>`;
+    const intro = `<div class="sc-mi">${SC_IMP.map((x, i) => `<div class="sc-mic"><b>${x.n}</b> <span class="sc-soft">${x.d}</span><div><span class="sc-f2">${x.f}</span> ${x.th}</div><div class="sc-mia">${esc(SC_ALLOWED[i])}</div>${study ? `<div class="sc-min">${esc(SC_FORMULA_NOTE[i])}</div>` : ''}</div>`).join('')}</div>`
+      + `<p class="sc-key"><b>V</b> visual anchor (see) · <b>T</b> tell / trace · <b>PD</b> personal / defining &nbsp;·&nbsp; 🟢 low attention, safe at any level · 🟡 medium, for Medium and High · 🔴 high, mostly for High</p>`;
+    const head = ['d10', 'Type', '🟢 Low (V)', '🟡 Medium (T)', 'High (stronger T, or 🔴 PD)'];
+    const rows = SC_MICRO.map((m, i) => ({ c: [String(i + 1), `<b>${m[0]}</b>`, ...[1, 2, 3].map((j) => m[j] ? `${esc(m[j][0])}<br>${I('e.g. ' + esc(m[j][1]))}` : '')], s: SC_STUDY[m[0]] }))
+      .concat(SC_PD.map((p, i) => ({ c: [`d3: ${i + 1}`, `<b>${p[0]}</b>`, '', '', `🔴 ${esc(p[1])}<br>${I('e.g. ' + esc(p[2]))}`], s: SC_STUDY[p[0]] })));
+    const tbl = `<table class="sc-t sc-wide sc-micro${study ? ' study' : ''}"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>`
+      + rows.map((r) => `<tr>${r.c.map((c, i) => `<td data-l="${esc(head[i])}">${c}</td>`).join('')}</tr>` + (study && r.s ? `<tr class="sc-srow"><td></td><td colspan="4"><div class="sc-sbox"><span class="sc-att">${r.s[0]}</span><span><b>When to use:</b> ${esc(r.s[1])}</span><span><b>Players will assume:</b> ${esc(r.s[2])}</span></div></td></tr>` : '')).join('') + '</tbody></table>';
+    return `<div class="sc-mtop"><span class="rr-seg" role="group" aria-label="Detail"><button data-sc-study="0" class="${study ? '' : 'on'}">Skim</button><button data-sc-study="1" class="${study ? 'on' : ''}">Study</button></span><span class="sc-soft">${study ? 'With your notes on attention and what players read into each detail.' : 'What to describe at each level. Study adds your notes.'}</span></div>` + intro + tbl;
   },
   /* ---------- the reference cards ---------- */
   dice(s) { return esc(s).replace(/\b(\d*d\d+(?:\s*[+]\s*\d+)?)\b/g, (m) => `<button class="sc-dice" data-sc-dice="${m.replace(/\s/g, '')}" title="Roll ${m}">${m}</button>`); },
@@ -9941,6 +10033,16 @@ const Screen = {
     const cond = (t, h) => ({ id: 'c-' + fold(t).replace(/\W+/g, '-'), t, h: `<p>${h}</p>` });
     return [
       { id: 'roller', l: '🎲 NPC roller', cards: null },
+      { id: 'npc', l: 'NPC tables', cards: [
+        { id: 'micro', t: 'Micro details by importance', roll: 'V', wide: true, h: `<div id="scMicro">${this.microHtml()}</div>` },
+        { id: 'moods', t: 'Moods (d10)', roll: 'E', wide: true, h: this.table(['', 'Group', 'Low', 'Medium', 'High'], SC_MOODS.map((m, i) => [String(i + 1), `<b>${m[0]}</b>`, m[1], m[2], m[3]]), 'sc-wide') + '<p class="sc-note">Strength follows importance: Low NPCs get the Low column, Medium the Medium column, and High rolls a d4 (1 low, 2-3 medium, 4 high).</p>' },
+        { id: 'voice', t: 'Voice (d8)', roll: 'voice', wide: true, h: this.table(['Effort', 'Intention', 'Anchor', 'Song', 'Tone / rhythm', 'Physical', 'Breath & emphasis'], SC_VOICE.map((v) => [`<b>${v[0]}</b><br>${I(v[1])}`, v[2], v[3], v[4], v[5], v[6], v[7]]), 'sc-wide')
+          + '<p class="sc-note">Weight: light v strong (emotional pressure). Space: direct v indirect (focus). Time: sustained v sudden (rhythmic pace).</p>' },
+      ] },
+      { id: 'names', l: 'Names', cards: [
+        { id: 'names', t: `Names (${SC_NAMES.length})`, roll: 'name', h: `<p class="sc-list">${SC_NAMES.join(', ')}</p>` },
+        { id: 'surnames', t: `Surnames (${SC_SURNAMES.length})`, roll: 'name', h: `<p class="sc-list">${SC_SURNAMES.join(', ')}</p>` },
+      ] },
       { id: 'move', l: 'Moving & attacking', cards: [
         { id: 'jumps', t: 'Jumps', h: '<p><b>High jump.</b> Move at least 10 ft first: <b>3 + Str mod ft</b>. Standing jump: half that. Each foot costs 1 ft of movement. You can reach half your height above you, so reach height = jump + 1.5× your height.</p><p><b>Long jump.</b> Move at least 10 ft first: <b>up to your Str score in ft</b>. Standing jump: half that. Each foot costs 1 ft of movement; height doesn\u2019t matter. Over an obstacle: DC 10 Athletics or hit it.</p>' },
         { id: 'prof', t: 'Proficiency (skill / tool)', h: '<p><b>Add to different abilities.</b> Using Strength to Intimidate (if you\u2019re proficient) adds it.</p><p><b>Weapons.</b> Add to the attack roll. <b>Tools.</b> Add to the ability check. <b>Proficient in the tool and the skill.</b> Advantage.</p>' },
@@ -9976,17 +10078,6 @@ const Screen = {
       { id: 'rest', l: 'Hide & rest', cards: [
         { id: 'hide', t: 'Hide', h: '<p><b>Take the Hide action.</b> Succeed on a DC 15 Stealth check while Heavily Obscured, behind three-quarters or total cover, or out of every enemy\u2019s line of sight.</p><p><b>Note the check total.</b> It\u2019s the DC for a creature to find you with a Perception check.</p><p><b>You become visible</b> if you make a sound louder than a whisper, an enemy finds you, you make an attack roll, or you cast a spell with a Verbal component.</p>' },
         { id: 'restcard', t: 'Rest', h: '<p><b>Short.</b> Spend as many Hit Dice as you want, adding your <b>Con modifier</b> to each. Nothing strenuous. Interrupted by Initiative, casting anything but a cantrip, or taking damage.</p><p><b>Long.</b> Every <b>16 hours</b>. Lose 1 Exhaustion level, ability scores back to normal. Interrupted by Initiative, casting anything but a cantrip, taking damage, or 1 hour of walking or other exertion. Rested 1 hour before the interruption: you get a Short Rest. You can resume, but need an extra hour.</p>' },
-      ] },
-      { id: 'npc', l: 'NPC tables', cards: [
-        { id: 'micro', t: 'Micro details by importance', roll: 'V', wide: true, h: this.table(['d10', 'Type', '🟢 Low (V: see)', '🟡 Medium (T: tell / trace)', 'High (🟡 stronger tell, or 🔴 defining)'], SC_MICRO.map((m, i) => [String(i + 1), `<b>${m[0]}</b>`, ...[1, 2, 3].map((j) => m[j] ? `${esc(m[j][0])}<br>${I('e.g. ' + esc(m[j][1]))}` : '')]).concat(SC_PD.map((p, i) => [`d3: ${i + 1}`, `<b>${p[0]}</b>`, '', '', `🔴 ${esc(p[1])}<br>${I('e.g. ' + esc(p[2]))}`])), 'sc-wide')
-          + `<p class="sc-note">Low: V only. Medium: V + T. High: V + T + PD, where the 🟡 tell uses its High wording and the 🔴 defining detail comes from the last three rows. The colour shows how much attention it draws.</p>` },
-        { id: 'moods', t: 'Moods (d10)', roll: 'E', wide: true, h: this.table(['', 'Group', 'Low', 'Medium', 'High'], SC_MOODS.map((m, i) => [String(i + 1), `<b>${m[0]}</b>`, m[1], m[2], m[3]]), 'sc-wide') + '<p class="sc-note">Strength follows importance: Low NPCs get the Low column, Medium the Medium column, and High rolls a d4 (1 low, 2-3 medium, 4 high).</p>' },
-        { id: 'voice', t: 'Voice (d8)', roll: 'voice', wide: true, h: this.table(['Effort', 'Intention', 'Anchor', 'Song', 'Tone / rhythm', 'Physical', 'Breath & emphasis'], SC_VOICE.map((v) => [`<b>${v[0]}</b><br>${I(v[1])}`, v[2], v[3], v[4], v[5], v[6], v[7]]), 'sc-wide')
-          + '<p class="sc-note">Weight: light v strong (emotional pressure). Space: direct v indirect (focus). Time: sustained v sudden (rhythmic pace).</p>' },
-      ] },
-      { id: 'names', l: 'Names', cards: [
-        { id: 'names', t: `Names (${SC_NAMES.length})`, roll: 'name', h: `<p class="sc-list">${SC_NAMES.join(', ')}</p>` },
-        { id: 'surnames', t: `Surnames (${SC_SURNAMES.length})`, roll: 'name', h: `<p class="sc-list">${SC_SURNAMES.join(', ')}</p>` },
       ] },
     ];
   },
@@ -10034,14 +10125,16 @@ const Screen = {
       if (!App.screenOn || !ev.target.closest('#detail')) return;
       const menu = $('#scMenu');
       const go = ev.target.closest('[data-sc-go]'); if (go) { if (menu) menu.hidden = true; this.go(go.dataset.scGo); return; }
-      const b = ev.target.closest('[data-sc-imp],[data-sc-subj],[data-sc-rr],[data-sc-act],[data-sc-dice]');
+      const b = ev.target.closest('[data-sc-imp],[data-sc-subj],[data-sc-rr],[data-sc-cell],[data-sc-act],[data-sc-dice],[data-sc-study]');
       if (!b) { if (menu && !menu.hidden && !ev.target.closest('.sc-menu')) menu.hidden = true; return; }
+      if (b.dataset.scStudy) { this.st.study = b.dataset.scStudy === '1'; this.save(); const m = $('#scMicro'); if (m) m.innerHTML = this.microHtml(); return; }
+      if (b.dataset.scCell) { if (!this.r) this.rollAll(); this.cell(b.dataset.scCell, +b.dataset.i); this.paintGen(); return; }
       if (b.dataset.scImp) { this.st.imp = +b.dataset.scImp; this.save(); this.paintGen(); return; }
       if (b.dataset.scSubj) { this.st.subj = b.dataset.scSubj; this.save(); this.rollAll(); this.paintGen(); return; }
       if (b.dataset.scRr) {
         const k = b.dataset.scRr; if (!this.r) this.rollAll();
         if (k === 'name' && this.st.subj === 'item') { this.st.subj = 'npc'; this.save(); }
-        this.roll1(k); if (k === 'E' && this.st.imp < 2) { /* strength follows importance below High */ }
+        this.roll1(k);
         this.paintGen(); if (b.dataset.scTop) { this.go('roller'); toast('Rolled: see the top', 'info', 1500); } return;
       }
       if (b.dataset.scDice) { const d = parseDice(b.dataset.scDice); if (!d) return; const rolls = Array.from({ length: d.count }, () => this.d(d.sides)); const tot = rolls.reduce((a, x) => a + x, 0) + d.bonus; toast(`${b.dataset.scDice}: ${tot}${rolls.length > 1 ? ` (${rolls.join(', ')}${d.bonus ? ' + ' + d.bonus : ''})` : d.bonus ? ` (${rolls[0]} + ${d.bonus})` : ''}`, 'ok', 6000); return; }

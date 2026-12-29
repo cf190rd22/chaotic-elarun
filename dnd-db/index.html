@@ -647,6 +647,8 @@ details.rr-diff > summary::before { content: '▸'; color: var(--muted); } detai
 .fv-bal > summary { cursor: pointer; font-size: 14px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; } .fv-bdot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
 .fv-bdl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 4px; font-size: 13.5px; } .fv-bdl dt { color: var(--muted); font-weight: 600; } .fv-bdl dd { margin: 0; }
 .fv-bal .hint { margin: 4px 0 0; font-size: 12.5px; }
+.fv-bfix { margin: 6px 0 2px; font-size: 13.5px; } .fv-bfix > b { display: block; color: var(--muted); font-size: 12.5px; margin-bottom: 4px; }
+.fv-bfrow { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--border); } .fv-bfrow > span:first-child { font-weight: 600; min-width: 120px; }
 .fv-swapped { opacity: .55; }
 .tr-hordebtn { font-size: 12px; padding: 0 8px; min-height: 36px; border-radius: 8px; white-space: nowrap; }
 .tr-hcount { color: var(--accent); font-size: 12px; margin-right: 2px; }
@@ -8806,7 +8808,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.16'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.17'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11240,6 +11242,8 @@ const FightView = {
     if (a === 'cond' && c) return Conds.edit(c);
     if (a === 'grp') { Tracker.st.groupRoll = t.dataset.v === 'all'; Tracker.save(); Tracker.render(); return this.refresh(); }
     if (a === 'xdel') { Abilities.remove(t.dataset.key, t.dataset.xid); Tracker.render(); return this.refresh(); }
+    if (a === 'balhp') { const x = Tracker.st.list.find((y) => y.cid === t.dataset.cid); if (x) { x.max = +t.dataset.hp; x.hp = Math.min(x.hp, x.max); Tracker.save(); toast(`Max HP now ${x.max}`); } Tracker.render(); return this.refresh(); }
+    if (a === 'bal') { Balance.apply(t.dataset.key, t.dataset.xid, t.dataset.bk, +t.dataset.cr, +t.dataset.want); Tracker.render(); return this.refresh(); }
     if (a === 'xkeep') { await this.keep(t.dataset.key, t.dataset.xid, t.dataset.cid); Tracker.render(); return this.refresh(); }
     if (a === 'use') {
       const owner = c ? c.cid : 'e:' + e.id, r = Uses.toggle(owner, t.dataset.ukey, t);
@@ -13073,6 +13077,9 @@ const Balance = {
   CRS: [0, 0.125, 0.25, 0.5, ...Array.from({ length: 30 }, (_, i) => i + 1)],
   // DMG "Monster Statistics by Challenge Rating": highest damage per round for each CR above
   DPR: [1, 3, 5, 8, 14, 20, 26, 32, 38, 44, 50, 56, 62, 68, 74, 80, 86, 92, 98, 104, 110, 116, 122, 140, 158, 176, 194, 212, 230, 248, 266, 284, 302, 320],
+  // DMG: highest hit points for each CR above, used to say how much defence a cut in HP takes off
+  HPT: [6, 35, 49, 70, 85, 100, 115, 130, 145, 160, 175, 190, 205, 220, 235, 250, 265, 280, 295, 310, 325, 340, 355, 400, 445, 490, 535, 580, 625, 670, 715, 760, 805, 850],
+  hpMid(cr) { const i = this.idx(cr); return i ? (this.HPT[i - 1] + 1 + this.HPT[i]) / 2 : 4; },
   HARD: ['lock', 'charm', 'fear', 'restrain', 'force', 'leash', 'silence', 'blind', 'taunt', 'noheal'],
   idx(cr) { const i = this.CRS.findIndex((x) => x >= cr - 1e-9); return i < 0 ? this.CRS.length - 1 : i; },
   crLabel: (v) => (v === 0.125 ? '1/8' : v === 0.25 ? '1/4' : v === 0.5 ? '1/2' : String(v)),
@@ -13106,17 +13113,60 @@ const Balance = {
       const lv = r && r.type === 'spell' ? lvlNum(r) : 99;
       if (lv !== 99 && lv > maxLv) notes.push(`${a.name} is a level ${lv} spell; CR ${this.crLabel(cr)} usually tops out at level ${maxLv}`);
       if (fx.includes('lock') && cr < 5) notes.push(`${a.name} can take a character out of the fight entirely, which is swingy below CR 5`);
-      items.push({ name: a.name, dmg: Math.round(dmg), sec, hard: hard.map((k) => (AsMech.fxOf(k) || [])[2]).filter(Boolean) });
+      items.push({ name: a.name, dmg: Math.round(dmg), sec, limited, area: fx.includes('area'), key: a.xkey, xid: a.extra, raw: (a.dmg || []).reduce((t, d) => t + this.avg(d), 0),
+        dc: a.save ? a.save.dc : a.extraSave ? a.extraSave.dc : null, hit: a.toHit ?? null, hard: hard.map((k) => (AsMech.fxOf(k) || [])[2]).filter(Boolean) });
     }
     // an action replaces the monster's usual attacks, so it only counts where it beats them
     const newDpr = base + addFree + Math.max(0, bestAction - base);
     const offOld = this.crForDpr(base), offNew = this.crForDpr(newDpr);
     const shiftDmg = (this.idx(offNew) - this.idx(offOld)) / 2; // offence is half of a monster's rating
     const shiftCtl = control > 1 ? (control - 1) * 0.5 : 0; // one control trick is expected; more is extra pressure
-    const shift = shiftDmg + shiftCtl;
+    // hit points you took off (the HP fix below) bring defence, and so the rating, back down
+    const full = e ? parseInt(String(e.fields['Hit Points'] || e.fields.HP || '').replace(/,/g, ''), 10) : NaN;
+    let shiftHp = 0;
+    if (c && !c.horde && c.max && full > c.max) { const ratio = c.max / full, hp = (x) => this.hpMid(x); let i = this.idx(cr); while (i > 0 && hp(this.CRS[i - 1]) / hp(cr) >= ratio - 1e-9) i--; shiftHp = (i - this.idx(cr)) / 2; }
+    const shift = shiftDmg + shiftCtl + shiftHp;
     const estI = Math.max(0, Math.min(this.CRS.length - 1, this.idx(cr) + Math.round(shift)));
     if (control >= 2) notes.push('Several ways to shut characters down: fine for a boss, punishing for a regular foe');
     return { cr, base, newDpr: Math.round(newDpr), shift, est: this.CRS[estI], control, notes, items };
+  },
+  /** Sly Flourish's Lazy GM monster numbers for a CR (half CR rounded down). */
+  lazy(cr) { const h = Math.floor(cr / 2); return { ac: 12 + h, dc: 12 + h, atk: 3 + h, save: 3 + h, dpr: Math.max(2, Math.round(7 * cr)), dice: Math.max(1, Math.round(2 * cr)), hp: Math.max(5, Math.round(20 * cr)) }; },
+  /** How much one use of an added ability should deal: a round's damage for an action, half that as an extra
+      (bonus action or reaction), split over two targets for an area, doubled when it only comes round once. */
+  target(cr, it) {
+    let t = Math.max(this.lazy(cr).dpr, this.dprFor(cr)); // 7 × CR runs thin below CR 5, so never under the DMG's figure
+    if (/bonus|reaction|legendary/.test(it.sec)) t /= 2;
+    if (it.area) t /= 2;
+    if (it.limited) t *= 2;
+    return Math.max(2, Math.round(t));
+  },
+  /** Rewrite damage so its total is about `want`, keeping each die size. "28 (8d6) Fire" -> "7 (2d6) Fire". */
+  scaleText(text, want) {
+    const parts = []; const reA = /(\d+)\s*\(\s*(\d+)d(\d+)\s*(?:([+\-−])\s*(\d+))?\s*\)/g; let m;
+    while ((m = reA.exec(text))) parts.push(+m[1]);
+    const total = parts.reduce((a, b) => a + b, 0);
+    const dice = (avg, die, bonus) => { const per = (die + 1) / 2, n = Math.max(1, Math.round((avg - bonus) / per)); const a = Math.max(1, Math.floor(n * per + bonus)); return [a, n]; };
+    if (total) {
+      const f = want / total;
+      return text.replace(reA, (_, av, n, d, sg, b) => { const bonus = b ? (sg === '+' ? +b : -b) : 0; const [a, k] = dice(+av * f, +d, bonus); return `${a} (${k}d${d}${b ? ` ${sg === '−' ? '−' : sg} ${b}` : ''})`; });
+    }
+    // bare dice ("8d6 Fire damage"): only the first, so "+1d6 for each slot level above" is left alone
+    const reB = /\b(\d+)d(\d+)\b/; const b = reB.exec(text); if (!b) return text;
+    const cur = +b[1] * (+b[2] + 1) / 2, k = Math.max(1, Math.round(+b[1] * want / cur));
+    return text.replace(reB, `${k}d${b[2]}`);
+  },
+  apply(key, xid, kind, cr, want) {
+    const list = (Roller.st.extras || {})[key] || [], x = list.find((y) => y.id === xid); if (!x) return;
+    if (!x.orig) x.orig = { name: x.name, text: x.text };
+    const L = this.lazy(cr), strip = (n) => n.replace(/\s*\((?:Recharge [^)]*|\d+\/Day)\)/gi, '');
+    if (kind === 'undo') { x.name = x.orig.name; x.text = x.orig.text; delete x.orig; }
+    else if (kind === 'recharge') x.name = strip(x.name) + ' (Recharge 5–6)';
+    else if (kind === 'day') x.name = strip(x.name) + ' (1/Day)';
+    else if (kind === 'dc') x.text = x.text.replace(/\bDC\s*\d+/g, `DC ${L.dc}`);
+    else if (kind === 'atk') x.text = x.text.replace(/(Attack(?:\s+Roll)?:?\s*)[+\-−]\s*\d+/i, `$1+${L.atk}`).replace(/[+\-−]\s*\d+(\s+to\s+hit\b)/i, `+${L.atk}$1`);
+    else if (kind === 'dmg' && want) x.text = this.scaleText(x.text, want);
+    Roller.save();
   },
   html(e, c) {
     const r = this.rate(e, c); if (!r) return '';
@@ -13128,8 +13178,32 @@ const Balance = {
     return `<details class="fv-bal l${lvl}" data-keep="fvBal"${lvl ? ' open' : ''}><summary><span class="fv-bdot"></span><b>Balance check:</b> ${esc(verdict)}</summary>
       <dl class="fv-bdl"><dt>Damage per round</dt><dd>about ${r.base} before → ${r.newDpr} now (expected for CR ${L(r.cr)}: ${this.dprFor(r.cr)})</dd>
       <dt>Control</dt><dd>${r.items.filter((x) => x.hard.length).map((x) => `${esc(x.name)} (${esc(x.hard.join(', '))})`).join('; ') || 'nothing that shuts a character down'}</dd>
-      ${r.notes.length ? `<dt>Watch out</dt><dd>${r.notes.map(esc).join('<br>')}</dd>` : ''}${tip ? `<dt>If it's too much</dt><dd>${tip}</dd>` : ''}</dl>
-      <p class="hint">A rough guide in the DMG's way: damage averaged over the first three rounds, area effects on two targets, and one control effect expected per monster. It assumes the stat block was on target before.</p></details>`;
+      ${r.notes.length ? `<dt>Watch out</dt><dd>${r.notes.map(esc).join('<br>')}</dd>` : ''}${tip ? `<dt>If it's too much</dt><dd>${tip}</dd>` : ''}
+      <dt>Lazy GM, CR ${L(r.cr)}</dt><dd>${(() => { const z = this.lazy(r.cr); return `AC ${z.ac} · save DC ${z.dc} · attack +${z.atk} · saves +${z.save} · damage ${z.dpr} a round (about ${z.dice}d6; never below the DMG's ${this.dprFor(r.cr)}) · ${z.hp} HP`; })()}</dd></dl>
+      <div class="fv-bfix"><b>${lvl ? 'Fix it' : 'Fine-tune (optional)'}</b>${r.items.map((it) => this.fixRow(it, r.cr)).join('')}${this.hpRow(r, c)}</div>
+      <p class="hint">A rough guide in the DMG's way: damage averaged over the first three rounds, area effects on two targets, and one control effect expected per monster. It assumes the stat block was on target before. Target numbers are Sly Flourish's Lazy GM ones: AC and DC 12 + ½ CR, attack 3 + ½ CR, damage 7 × CR a round, HP 20 × CR.</p></details>`;
+  },
+  /** Offence went up, so defence comes down: CR is the average of the two (DMG), so each step of extra
+      offence is paid for with two steps less defence, in Lazy GM hit points (20 × CR). */
+  hpRow(r, c) {
+    if (!c || c.horde || !c.max || r.shift < 0.5) return '';
+    const steps = Math.round(r.shift * 2), i = this.idx(r.cr) - steps;
+    const hp = (x) => this.hpMid(x), ratio = i < 0 ? 0 : hp(this.CRS[i]) / hp(r.cr);
+    if (ratio < 0.5) return `<div class="fv-bfrow"><span>Hit points</span><span class="hint">It would take more than half its HP to make up for this: fix the abilities above first</span></div>`;
+    const want = Math.max(1, Math.floor(c.max * ratio));
+    if (want >= c.max) return '';
+    return `<div class="fv-bfrow"><span>Hit points</span><button class="linkish" data-fv="balhp" data-cid="${c.cid}" data-hp="${want}" title="CR is the average of offence and defence, so each step of extra offence is paid for with two steps less defence (DMG hit point bands)">Max HP ${c.max} → ${want}</button></div>`;
+  },
+  fixRow(it, cr) {
+    const z = this.lazy(cr), want = this.target(cr, it), x = ((Roller.st.extras || {})[it.key] || []).find((y) => y.id === it.xid);
+    const btn = (k, label, title) => `<button class="linkish" data-fv="bal" data-bk="${k}" data-key="${esc(it.key)}" data-xid="${esc(it.xid)}" data-cr="${cr}" data-want="${want}" title="${esc(title)}">${label}</button>`;
+    const b = [];
+    if (!it.limited && (it.raw || it.hard.length)) b.push(btn('recharge', 'Recharge 5–6', 'Usable again only on a 5 or 6 at the start of its turn; adds the recharge box'), btn('day', '1/Day', 'Once per day; adds a use box'));
+    if (it.raw && it.raw - want > Math.max(2, want * 0.25)) b.push(btn('dmg', `Damage ${Math.round(it.raw)} → about ${want}`, `Lazy GM: ${z.dpr} a round at this CR${/bonus|reaction/.test(it.sec) ? ', half for an extra' : ''}${it.area ? ', halved for an area' : ''}${it.limited ? ', doubled when it comes round once' : ''}`));
+    if (it.dc && Math.abs(it.dc - z.dc) >= 2) b.push(btn('dc', `DC ${it.dc} → ${z.dc}`, 'Lazy GM: 12 + ½ CR'));
+    if (it.hit !== null && Math.abs(it.hit - z.atk) >= 2) b.push(btn('atk', `Attack +${it.hit} → +${z.atk}`, 'Lazy GM: 3 + ½ CR'));
+    if (x && x.orig) b.push(btn('undo', '↺ Undo', 'Back to how it was added'));
+    return `<div class="fv-bfrow"><span>${esc(it.name)}</span>${b.join('') || '<span class="hint">on target</span>'}</div>`;
   },
 };
 

@@ -3691,6 +3691,7 @@ body.ch-locked .mn-lock{display:inline-flex}
 .party-hid { margin: 6px 10px; }
 /* A message from the DM or a player: the words themselves, so they stand out from the list around them. */
 .msg-note { font-size: 1.2em; font-weight: 700; line-height: 1.35; margin: 8px 0 10px; padding: 10px 12px; border-left: 4px solid var(--accent); border-radius: 6px; background: var(--accent-dim); color: var(--text, inherit); white-space: pre-wrap; overflow-wrap: anywhere; }
+#main .nr .nr-mk.m { color: var(--accent-text, var(--accent)); font-size: 11px; font-weight: 600; white-space: nowrap; }
 
 </style>
 <script>
@@ -8519,7 +8520,7 @@ ${it.text || ""}`)])];
       const group = prefs.group[r.key] || r.group || "other";
       const own = (r.kind === "feature" || r.kind === "item") && prefs.own?.[r.key];
       if (own) Object.assign(r, ownNumbers(own, ownVars), { own: true });
-      rows.push({ ...r, group, starred: prefs.starred.includes(r.key), quick: prefs.quick.includes(r.key), hidden: prefs.hidden.includes(r.key), mode: prefs.modes[r.key] || null, modeOn: (c.play?.activeModes || []).includes(r.key) });
+      rows.push({ ...r, group, starred: prefs.starred.includes(r.key), quick: prefs.quick.includes(r.key), hidden: prefs.hidden.includes(r.key), ownHidden: prefs.hidden.includes(r.key), mode: prefs.modes[r.key] || null, modeOn: (c.play?.activeModes || []).includes(r.key) });
     };
     for (const a of d.attacks) add({
       key: keyOf("w", a.name + (a.key === "unarmed" ? "" : "-" + a.key)),
@@ -8736,6 +8737,22 @@ ${cleanName(f.name)}: ${p.text}`;
       }
       const tr = trackerFor(d.trackers, a._linkedTrackerLabel || a.name);
       add({ key: key2, kind: "feature", tag: "Feature", name: cleanName(a.name), group: a.atype === "feature" ? "additional" : a.atype || "other", range: a.range || "", hit: null, effects: a.damage ? [{ text: a.damage }] : [], comp: "", text: htmlToText(a.desc || a.notes || ""), from: a.source || "", tracker: tr, legacy: true });
+    }
+    const on = new Set(c.play?.activeModes || []), gate = /* @__PURE__ */ new Map();
+    for (const [mk, m] of Object.entries(prefs.modes || {})) for (const k of m?.shows || []) if (k !== mk) {
+      const g = gate.get(k) || [];
+      g.push([mk, m.label || mk]);
+      gate.set(k, g);
+    }
+    for (const r of rows) {
+      const g = gate.get(r.key);
+      if (!g) continue;
+      const by = g.filter(([mk]) => on.has(mk));
+      r.withMode = g.map(([, l]) => l);
+      if (!by.length) {
+        r.modeOff = true;
+        r.hidden = true;
+      }
     }
     return rows;
   }
@@ -18737,7 +18754,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return `<details class="act-group" data-fold="ag:${g}"${open ? " open" : ""}><summary><span class="chev">${open ? "\u25BE" : "\u25B8"}</span> ${esc(label)} <span class="muted">${list.length}</span></summary>${wrap(body(list))}</details>`;
     }).join("");
     const hidden = shown.filter((r) => r.hidden);
-    const hiddenHtml = hidden.length && !state.actShowHidden ? `<p class="small muted act-hid">${plural(hidden.length, "row")} hidden. <button class="linkish" data-act="aShowHidden">Show</button></p>` : "";
+    const hiddenHtml = hidden.length && !state.actShowHidden ? `<p class="small muted act-hid">${plural(hidden.length, "row")} hidden${hidden.some((r) => r.modeOff) ? ` (${hidden.filter((r) => r.modeOff).length} until a mode is on)` : ""}. <button class="linkish" data-act="aShowHidden">Show</button></p>` : "";
     return quick + modesCard + `<div class="card act-card v-${listView("act")}${cards ? " cards" : ""}" data-cwbox="act" style="${cwStyle("act")}">${toolbar}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml();
   }
   var PAGE_Q_TABS = { actions: ".act-card .ar:not(.ar-head)", spells: ".sp-card .spr", items: ".it-row", features: ".ft-row" };
@@ -18880,7 +18897,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply({ character: next, events: [] });
     const what = modeNowText(mode, values || {}, ctx), u = until ?? mode.duration ?? "";
     const cur = actionPrefs(CL()).modes[key2] || mode;
-    if (!what && !modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend) {
+    if (!what && !modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend && !(cur.shows || []).length) {
       toast(`\u26A1 ${esc(label)} is on, but it doesn't change any numbers yet. <button type="button" class="linkish" data-act="aModeSetup" data-key="${esc(key2)}">Set what it changes</button>`, "alert", 8e3, true);
       return;
     }
@@ -19047,7 +19064,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     const tr = r.tracker;
     const uses = !tr ? "" : tr.type === "ward" || tr.type === "dice" ? `<span class="tag ${tkOut(tr) ? "miss" : "r"}" title="${esc(tkFull(tr))}">${esc(specialState(tr))}</span>` : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 U: ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
-    const nameIcons = [r.starred ? `<span class="nr-mk s" title="Starred">\u2605</span>` : "", r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico("fa:thumbtack")}</span>` : "", r.conc ? concTag() : "", r.ritual ? ritTag() : ""].join("");
+    const nameIcons = [r.withMode ? `<span class="nr-mk m" title="Only while ${esc(r.withMode.join(" or "))} is on">\u26A1 ${esc(r.withMode.join(" / "))}</span>` : "", r.starred ? `<span class="nr-mk s" title="Starred">\u2605</span>` : "", r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico("fa:thumbtack")}</span>` : "", r.conc ? concTag() : "", r.ritual ? ritTag() : ""].join("");
     const marks = [
       masteryBadge(r.mastery),
       r.uses && r.uses.label !== "No slot" ? `<span class="tag free${r.uses.used ? " used" : ""}">${r.uses.label === "free" || r.uses.label === "Free" ? "Free" : r.uses.label === "Ritual" ? "Ritual only" : r.uses.max ? "Uses" : "1\xD7"}${r.uses.max ? ` ${r.uses.left}/${r.uses.max}` : r.uses.used ? " used" : ""}</span>` : "",
@@ -19229,7 +19246,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   async function actionEdit(r, { mode = false } = {}) {
     const m = r.mode || {};
-    let group = r.hidden ? "hidden" : r.group, isMode = !!r.mode || mode;
+    let group = r.ownHidden ? "hidden" : r.group, isMode = !!r.mode || mode;
     const text = r.text || "";
     const resist = new Set(m.resist || []);
     const itemId = (r.itemId || r.attackKey) && (CL().inventory || []).some((x) => x.id === (r.itemId || r.attackKey)) ? r.itemId || r.attackKey : null;
@@ -19260,6 +19277,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES2.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? "checked" : ""}> ${d}</label>`).join("")}</div></section>
+      <section class="me-sec"><h4>Only shows while it\u2019s on</h4>
+        <p class="small muted">Tick actions or attacks that are hidden until this mode is on (attacks of a form, what Rage lets you do).</p>
+        <div class="me-shows">${(state.actRows || []).filter((x) => x.key !== r.key && !x.mode).sort((a, b) => a.name.localeCompare(b.name)).map((x) => `<label class="chip-ck"><input type="checkbox" data-shows="${esc(x.key)}" ${(m.shows || []).includes(x.key) ? "checked" : ""}> ${esc(x.name)}</label>`).join("") || '<span class="small muted">No other actions yet.</span>'}</div></section>
       <section class="me-sec"><h4>How long</h4>
         <select id="aeDur"><option value="">Until I switch it off</option><option value="turn" ${m.duration === "turn" ? "selected" : ""}>Until the start of my next turn (the Turn button ends it)</option></select>
         <p class="small muted">End battle and long rests switch every mode off.</p></section>
@@ -19302,18 +19322,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const val = (id) => document.getElementById(id)?.value ?? "";
     let c = CL();
     const g = val("aeGroup");
-    if (g !== (r.hidden ? "hidden" : r.group)) c = setGroup(c, r.key, g).character;
+    if (g !== (r.ownHidden ? "hidden" : r.group)) c = setGroup(c, r.key, g).character;
     if (r.custom && document.getElementById("aaTk") && val("aaTk") !== (r.tracker?.key || "")) c = updateCustom(c, r.key, { tracker: val("aaTk") || null }).character;
     if (document.getElementById("aeMode").checked) {
       const box = document.getElementById("aeModeBox"), { effects, adv } = readModeRows(box);
       const res = [...box.querySelectorAll("[data-res]:checked")].map((x) => x.dataset.res);
+      const shows = [...box.querySelectorAll("[data-shows]:checked")].map((x) => x.dataset.shows);
       let spendKey = val("aeSpend");
       if (spendKey === "__new") {
         const rr = addTracker(c, { label: r.name, max: Math.max(1, +val("aeNewMax") || 1), reset: val("aeNewReset") || "long", actionLink: r.name, ...r.itemId ? { item: r.itemId } : {} });
         c = rr.character;
         spendKey = rr.events[0].key;
       }
-      c = setMode(c, r.key, { label: val("aeLabel").trim() || r.name, effects, adv, ...res.length ? { resist: res } : {}, ...document.getElementById("aeInsp")?.checked ? { onInsp: true } : {}, ...spendKey ? { spend: spendKey } : {}, notes: val("aeNotes").trim(), ...val("aeDur") ? { duration: val("aeDur") } : {} }).character;
+      c = setMode(c, r.key, { label: val("aeLabel").trim() || r.name, effects, adv, ...res.length ? { resist: res } : {}, ...shows.length ? { shows } : {}, ...document.getElementById("aeInsp")?.checked ? { onInsp: true } : {}, ...spendKey ? { spend: spendKey } : {}, notes: val("aeNotes").trim(), ...val("aeDur") ? { duration: val("aeDur") } : {} }).character;
     } else if (r.mode) c = setMode(c, r.key, null).character;
     await apply({ character: c, events: [] });
     if (state.dm && document.getElementById("aeShare")) {
@@ -28423,7 +28444,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 200;
+  var BUILD = 201;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

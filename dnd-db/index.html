@@ -1695,6 +1695,76 @@ body.screen-on #detail { padding-top: 0 !important; background: var(--bg); }
 .sc-rd .sc-cr { margin: 0 !important; }
 .sc-cols.sc-gridc { columns: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); column-gap: 16px; align-items: start; }
 .sc-gridc > .sc-card { margin-bottom: 16px; } .sc-gridc > .sc-card.wide { grid-column: 1 / -1; }
+/* Describer v2: tabs, then glance | swap | why */
+.sc2 { --l0: #34c759; --l1: #ffcc00; --l2: #ff3b30; --lc: var(--l1); border: 1px solid var(--border); border-radius: 20px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 10px 30px rgba(0,0,0,.06); }
+.sc2[data-lvl="0"] { --lc: var(--l0); } .sc2[data-lvl="2"] { --lc: var(--l2); }
+.sc2 .sc-gh h2 { font-size: 20px; letter-spacing: -.01em; } .sc2-sp { flex: 1; }
+.sc2 .sc-roll { border-radius: 12px; min-height: 40px; padding: 4px 18px; }
+.sc2-tabs { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--panel-2); border: 1px solid var(--border); border-radius: 15px; padding: 4px; margin: 14px 0 16px; }
+.sc2-thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3); border-radius: 11px; background: var(--panel); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 4px 14px rgba(0,0,0,.07); transform: translateX(calc(var(--i) * 100%)); transition: transform .38s cubic-bezier(.3, 1.25, .5, 1); }
+.sc2-tab { position: relative; z-index: 1; border: 0; background: none; padding: 8px 12px; border-radius: 11px; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; text-align: left; min-height: 54px; color: var(--muted); }
+.sc2-tab { white-space: normal; min-width: 0; overflow-wrap: anywhere; } .sc2-tab b { font-size: 16px; color: var(--text); } .sc2-tab small { grid-column: 2; font-size: 12.5px; }
+.sc2-tab:not(.on) b { opacity: .72; } .sc2-tab:not(.on):hover b { opacity: 1; }
+.sc2-tab.l0 { --c: var(--l0); } .sc2-tab.l1 { --c: var(--l1); } .sc2-tab.l2 { --c: var(--l2); }
+.sc2-dot { grid-row: span 2; width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 24%, transparent); }
+.sc2-3 { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.sc2-pane { background: var(--panel-2); border: 1px solid var(--border); border-radius: 16px; padding: 10px; min-width: 0; }
+.sc2-glance { background: var(--panel); border-color: color-mix(in srgb, var(--lc) 50%, var(--border)); box-shadow: inset 0 3px 0 var(--lc), 0 6px 20px rgba(0,0,0,.05); }
+.sc2-swap, .sc2-why { animation: sc2in .2s ease; }
+.sc2-ph { font-size: 13.5px; font-weight: 650; padding: 2px 6px 8px; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; } .sc2-ph span { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+.sc2-line { display: grid; grid-template-columns: 62px 66px minmax(0, 1fr) 12px; gap: 8px; align-items: center; padding: 7px 6px; border-radius: 12px; cursor: pointer; transition: background .15s, box-shadow .15s; }
+.sc2-line:hover { background: var(--hover); } .sc2-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sc2-line.on { background: var(--accent-dim); box-shadow: inset 0 0 0 1px var(--accent-border); }
+.sc2-lab { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.sc2-val { min-width: 0; } .sc2-val b { font-size: 15.5px; } .sc2-val span { display: block; font-size: 13.5px; color: var(--muted); line-height: 1.4; } .sc2-val i { color: var(--muted); }
+.sc2-line.big .sc2-val b { font-size: 21px; letter-spacing: -.01em; }
+.sc2-chev { color: var(--muted); font-size: 20px; opacity: .45; } .sc2-line.on .sc2-chev { opacity: 1; color: var(--accent); }
+.sc2-roll { width: 58px; min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; border: 1px solid var(--border); background: var(--panel-2); border-radius: 12px; padding: 2px 0; font-size: 17px; line-height: 1.1; transition: transform .12s, border-color .15s; }
+.sc2-roll small { font-size: 10.5px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sc2-roll:hover { border-color: var(--accent); } .sc2-roll:active { transform: scale(.92); }
+.sc2-line.rolled .sc2-die { animation: sc2spin .45s cubic-bezier(.3, 1.3, .5, 1); } .sc2-line.rolled .sc2-val b { animation: sc2pop .45s ease; }
+.sc2-acts { display: flex; gap: 8px; padding: 10px 6px 2px; } .sc2-acts button { border-radius: 10px; min-height: 36px; padding: 4px 14px; }
+.sc2-opts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.sc2-opt, .sc2-opt b, .sc2-opt span { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.sc2-die { display: inline-block; }
+.sc2-opt { display: block; text-align: left; padding: 7px 10px; border-radius: 11px; border: 1px solid transparent; background: var(--panel); color: var(--text); line-height: 1.35; transition: border-color .15s, transform .12s; }
+.sc2-opt b { font-size: 14.5px; } .sc2-opt span { display: block; font-size: 13px; color: var(--muted); }
+.sc2-opt:hover { border-color: var(--accent-border); } .sc2-opt:active { transform: scale(.98); }
+.sc2-opt.on { border-color: var(--accent); background: var(--accent-dim); }
+.sc2-d { float: right; font-style: normal; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 8px; }
+.sc2-more { justify-self: start; border-radius: 10px; min-height: 34px; padding: 3px 14px; }
+.sc2-hint { font-size: 12.5px; color: var(--muted); margin: 4px 4px 0; }
+.sc2-str { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; padding: 0 4px; font-size: 12.5px; color: var(--muted); } .sc2-str span { margin-right: 6px; }
+.sc2-str button { min-height: 30px; padding: 2px 12px; border-radius: 9px; font-size: 13px; } .sc2-str button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.sc2-blk { background: var(--panel); border-radius: 12px; padding: 9px 12px; margin-bottom: 8px; } .sc2-blk:last-child { margin-bottom: 0; }
+.sc2-blk h4 { margin: 0 0 4px; font-size: 14.5px; } .sc2-blk p { margin: 0 0 4px; font-size: 13.5px; line-height: 1.5; } .sc2-blk p:last-child { margin-bottom: 0; }
+.sc2-eg { font-style: italic; color: var(--muted); } .sc2-note { color: var(--muted); font-size: 12.5px !important; }
+.sc2-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 4px 0 0; font-size: 13.5px; } .sc2-dl dt { color: var(--muted); } .sc2-dl dd { margin: 0; }
+.sc2-cmp { margin-top: 14px; } .sc2-cmp > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; padding: 6px 2px; list-style-position: inside; }
+.sc2-cmp[open] > summary { margin-bottom: 8px; }
+.sc2-thumb { border: 1px solid var(--border); }
+[data-theme="dark"] .sc2-thumb { background: color-mix(in srgb, var(--panel) 82%, #fff 18%); border-color: rgba(255,255,255,.14); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sc2-thumb { background: color-mix(in srgb, var(--panel) 82%, #fff 18%); border-color: rgba(255,255,255,.14); } }
+.sc2-top h4 { font-size: 15.5px; } .sc2-take { font-weight: 650; font-size: 14.5px !important; color: var(--text); }
+.sc2-blk h5 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 650; }
+.sc2-rows { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 10px; margin: 0; font-size: 13.5px; line-height: 1.45; }
+.sc2-rows dt { color: var(--muted); font-size: 12.5px; font-weight: 600; padding-top: 1px; } .sc2-rows dd { margin: 0; }
+.sc2-pill { display: inline-block; font-size: 12px; font-weight: 600; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; vertical-align: 2px; }
+.sc2-lvl { border-radius: 999px; padding: 1px 9px; font-weight: 600 !important; color: var(--text) !important; background: color-mix(in srgb, var(--c) 18%, transparent); }
+.sc2-lvl.l0 { --c: var(--l0); } .sc2-lvl.l1 { --c: var(--l1); } .sc2-lvl.l2 { --c: var(--l2); }
+.sc2-fold > summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; padding: 4px 4px 6px; }
+@keyframes sc2in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes sc2spin { from { transform: rotate(-200deg) scale(.8); } to { transform: none; } }
+@keyframes sc2pop { 0% { opacity: .2; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sc2 *, .sc2 { animation: none !important; transition: none !important; } }
+@media (max-width: 1180px) { .sc2-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sc2-glance { grid-column: 1 / -1; } }
+@media (max-width: 720px) {
+  .sc2 { padding: 12px; border-radius: 16px; } .sc2-sp { display: none; }
+  .sc2-3 { grid-template-columns: minmax(0, 1fr); } .sc2-glance { grid-column: auto; }
+  .sc2-tab { padding: 6px 8px; column-gap: 7px; min-height: 50px; } .sc2-tab b { font-size: 15px; } .sc2-tab small { font-size: 11px; line-height: 1.25; }
+  .sc2-line { grid-template-columns: 56px minmax(0, 1fr) 12px; } .sc2-dice { grid-row: span 2; } .sc2-lab { grid-column: 2; } .sc2-val { grid-column: 2; } .sc2-chev { grid-column: 3; grid-row: 1 / span 2; }
+  .sc2-roll { width: 54px; }
+}
 /* Quick add in Combat */
 .qa { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); min-width: 0; }
 .qa-row { display: flex; gap: 10px; align-items: center; min-width: 0; }
@@ -8117,7 +8187,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.6'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.8'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -9936,7 +10006,7 @@ const SC_STUDY = {
 const Screen = {
   st: Object.assign({ imp: 1, subj: 'npc' }, (() => { try { return JSON.parse(safeLocal.get('dndref.screen') || '{}'); } catch { return {}; } })()),
   r: null, // current roll
-  save() { const { imp, subj, study, keepName, order, min, pin } = this.st; safeLocal.set('dndref.screen', JSON.stringify({ imp, subj, study: !!study, keepName: !!keepName, order, min, pin })); },
+  save() { const { imp, subj, study, keepName, order, min, pin, focus, cmp, whyMore } = this.st; safeLocal.set('dndref.screen', JSON.stringify({ imp, subj, study: !!study, keepName: !!keepName, order, min, pin, focus, cmp: !!cmp, whyMore: !!whyMore })); },
   d(n) { return 1 + Math.floor(Math.random() * n); },
   /* ---------- the describer: one NPC or item at three depths ----------
      Roll (and a row's 🎲) keeps the columns nested: High = Medium + more = Low + more.
@@ -10012,8 +10082,8 @@ const Screen = {
       + this.parts(sel).map((x) => li({ V: 'See', T: 'Tell', PD: 'Defining' }[x.k], `${x.c} ${this.tipName(x.t)}: ${esc(x.g)}. <i class="sc-soft">e.g. ${esc(x.ex)}</i>`, this.crHtml(x.k, sel, x.die))).join('')
       + li('Mood', `<b>${esc(mo.w)}</b> <span class="sc-soft">(${esc(mo.g)})</span>. ${esc(I.e[item ? 1 : 0])}`, this.crHtml('E', sel, 'd10: ' + this.r.cols[sel].E.r)) + '</div>';
   },
-  genHtml() {
-    if (!this.r || !this.r.cols) this.rollAll();
+  /** The side-by-side comparison (Low | Medium | High), now folded under the tabs. */
+  gridHtml() {
     const r = this.r, item = this.st.subj === 'item', sel = this.st.imp;
     const die = (s) => `<span class="sc-die">${s}</span>`, rr = (k, l) => `<button class="sc-rr" data-sc-rr="${k}" title="Reroll ${l}" aria-label="Reroll ${l}">🎲</button>`;
     const cr = (k, i, l) => this.crHtml(k, i, l);
@@ -10029,19 +10099,102 @@ const Screen = {
     g += lab('E', 'emotional cue', 'E') + cols.map((i) => { const mo = this.mood(i), e = r.cols[i].E; return cell(i, `<span class="sc-p">${cr('E', i, 'd10: ' + e.r + (i === 2 ? ' · d4: ' + e.i : ''))}<b>${esc(mo.w)}</b></span><span class="sc-g">${esc(mo.g)}, ${mo.b}. ${esc(SC_IMP[i].e[item ? 1 : 0])}</span>`); }).join('');
     g += lab('Example', item ? 'a book' : 'a barkeep') + cols.map((i) => cell(i, `<span class="sc-ex sc-exx">${esc(SC_IMP[i].ex[item ? 1 : 0])}</span>`)).join('');
     g += `<div class="sc-l sc-phone"></div>` + cols.map((i) => cell(i, `<span class="sc-cacts"><button data-sc-act="copy" data-i="${i}">Copy</button><button data-sc-act="note" data-i="${i}">Save as a note</button></span>`, ' sc-phone')).join('');
-    let who = '';
-    if (!item) {
-      const v = SC_VOICE[r.voice.r - 1];
-      who = `<div class="sc-who"><div class="sc-name"><small>Name</small><b>${esc(r.name.a)} ${esc(r.name.b)}</b><span class="sc-nact"><button class="sc-cr" data-sc-rr="name" title="Roll a new name">🎲 New name</button></span></div>`
-        + `<div class="sc-voice"><div class="sc-vt"><small>Voice</small><button class="sc-cr" data-sc-rr="voice" title="Roll a new voice">🎲 d8: ${r.voice.r}</button><b class="sc-eff">${esc(v[0])}</b> <span class="sc-soft">${esc(v[1])}</span> <span>${esc(v[2])}</span></div>`
-        + `<dl class="sc-vdl"><dt>Like</dt><dd>${esc(v[3])}</dd><dt>Song</dt><dd>♪ ${esc(v[4])}</dd><dt>Tone</dt><dd>${esc(v[5])}</dd><dt>Body</dt><dd>${esc(v[6])}</dd><dt>Breath</dt><dd>${esc(v[7])}</dd></dl></div></div>`;
+    return `<div class="sc-grid" data-imp="${sel}">${g}</div>`;
+  },
+  /* ---------- the describer v2: tabs, then glance | swap | why ---------- */
+  lineKeys(sel) { const item = this.st.subj === 'item'; return [...(item ? [] : ['name']), 'A', 'V', ...(sel >= 1 ? ['T'] : []), ...(sel >= 2 ? ['PD'] : []), 'E', ...(item ? [] : ['voice'])]; },
+  focusKey(sel) { const ks = this.lineKeys(sel); return ks.includes(this.st.focus) ? this.st.focus : 'V'; },
+  /** One line of the glance: what it is, what was rolled. */
+  lineData(k, sel) {
+    const r = this.r, item = this.st.subj === 'item', I = SC_IMP[sel];
+    if (k === 'name') return { lab: 'Name', val: `${r.name.a} ${r.name.b}`, die: 'New', big: 1 };
+    if (k === 'A') return { lab: 'Action', val: I.a[0], sub: I.a[1] };
+    if (k === 'voice') { const v = SC_VOICE[r.voice.r - 1]; return { lab: 'Voice', val: v[0], sub: v[2], die: 'd8: ' + r.voice.r }; }
+    if (k === 'E') { const mo = this.mood(sel), e = r.cols[sel].E; return { lab: 'Mood', val: mo.w, sub: `${mo.g}, ${mo.b} strength`, die: 'd10: ' + e.r }; }
+    const x = this.parts(sel).find((p) => p.k === k);
+    return { lab: { V: 'See', T: 'Tell', PD: 'Defining' }[k], dot: x.c, val: x.t, sub: x.g, ex: x.ex, die: x.die };
+  },
+  glanceHtml(sel, f) {
+    const item = this.st.subj === 'item';
+    const rows = this.lineKeys(sel).map((k) => {
+      const d = this.lineData(k, sel);
+      return `<div class="sc2-line${k === f ? ' on' : ''}${d.big ? ' big' : ''}${this._rolled === k ? ' rolled' : ''}" data-sc-focus="${k}" role="button" tabindex="0" aria-pressed="${k === f}">`
+        + `<span class="sc2-dice">${d.die ? `<button class="sc2-roll" data-sc-rr="${k}" title="Reroll ${d.lab.toLowerCase()}" aria-label="Reroll ${d.lab.toLowerCase()}">${'<span class="sc2-die">🎲</span>'}<small>${d.die}</small></button>` : ''}</span>`
+        + `<span class="sc2-lab">${d.lab}</span><span class="sc2-val">${d.dot ? d.dot + ' ' : ''}<b>${esc(d.val)}</b>${d.sub ? `<span>${esc(d.sub)}${d.ex ? ` <i>e.g. ${esc(d.ex)}</i>` : ''}</span>` : ''}</span><span class="sc2-chev">›</span></div>`;
+    }).join('');
+    return `<div class="sc2-pane sc2-glance"><div class="sc2-ph">At a glance <span>${item ? 'the item' : 'the NPC'} at ${SC_IMP[sel].n.toLowerCase()}</span></div>${rows}`
+      + `<div class="sc2-acts"><button data-sc-act="copy" data-i="${sel}">Copy</button><button data-sc-act="note" data-i="${sel}">Save as a note</button></div></div>`;
+  },
+  /** The other options for the focused line, to swap in with one tap. */
+  swapHtml(sel, f) {
+    const r = this.r, T = this.T(), c = r.cols[sel], item = this.st.subj === 'item';
+    const opt = (v, on, main, sub, extra = '') => `<button class="sc2-opt${on ? ' on' : ''}" data-sc-pick="${f}" data-v="${v}" aria-pressed="${on}">${extra}<b>${esc(main)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</button>`;
+    let h = '', title = 'Swap';
+    if (f === 'name') {
+      this._names = this._names || this.nameOpts();
+      title = 'Other names'; h = this._names.map((n, i) => opt(i, false, n.a + ' ' + n.b, '')).join('') + `<button class="sc2-more" data-sc-act="names">🎲 More names</button>`;
+    } else if (f === 'A') {
+      title = 'Action at each level'; h = SC_IMP.map((I, i) => `<button class="sc2-opt${i === sel ? ' on' : ''}" data-sc-imp="${i}"><b>${['🟢', '🟡', '🔴'][i]} ${I.a[0]}</b><span>${esc(I.a[1])}</span></button>`).join('') + '<p class="sc2-hint">The action follows the importance, so changing it changes the tab.</p>';
+    } else if (f === 'V' || f === 'T') {
+      const other = f === 'V' ? (sel >= 1 ? T[c.T.r - 1][0] : null) : T[c.V.r - 1][0], cur = c[f].r;
+      title = f === 'V' ? '🟢 Other things to see' : '🟡 Other tells';
+      h = T.map((m, i) => { const ver = f === 'V' ? m[1] : (sel === 2 && m[3] ? m[3] : m[2]); if (!ver || m[0] === other) return ''; return opt(i + 1, i + 1 === cur, m[0], ver[1], `<em class="sc2-d">d10: ${i + 1}</em>`); }).join('');
+    } else if (f === 'PD') {
+      title = '🔴 Other defining details'; h = this.P().map((p, i) => opt(i + 1, i + 1 === c.PD.r, p[0], p[2], `<em class="sc2-d">d3: ${i + 1}</em>`)).join('');
+    } else if (f === 'E') {
+      const b = this.band(sel); title = 'Other moods';
+      h = SC_MOODS.map((m, i) => opt(i + 1, i + 1 === c.E.r, m[b], m[0].toLowerCase(), `<em class="sc2-d">d10: ${i + 1}</em>`)).join('');
+      if (sel === 2) h = `<div class="sc2-str"><span>Strength</span>${[[1, 'Low'], [2, 'Medium'], [4, 'High']].map(([i, l]) => `<button data-sc-pick="Ei" data-v="${i}" class="${this.band(2) === (i === 4 ? 3 : i) ? 'on' : ''}">${l}</button>`).join('')}</div>` + h;
+    } else if (f === 'voice') {
+      title = 'Other voices'; h = SC_VOICE.map((v, i) => opt(i + 1, i + 1 === r.voice.r, v[0], v[2], `<em class="sc2-d">d8: ${i + 1}</em>`)).join('');
     }
-    return `<section class="sc-gen" id="sc-roller"><div class="sc-gh"><h2>🎲 Describe someone or something</h2>`
+    return `<div class="sc2-pane sc2-swap"><div class="sc2-ph">${title} <span>tap to swap</span></div><div class="sc2-opts">${h}</div></div>`;
+  },
+  /** Your guidance for the focused line at this level: a bold takeaway, short labelled rows, the long text folded away. */
+  whyHtml(sel, f) {
+    const I = SC_IMP[sel], item = this.st.subj === 'item', r = this.r;
+    const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+    const rows = (list) => `<dl class="sc2-rows">${list.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+    const top = (head, take, eg) => `<div class="sc2-blk sc2-top"><h4>${head}</h4><p class="sc2-take">${take}</p>${eg ? `<p class="sc2-eg">e.g. ${esc(eg)}</p>` : ''}</div>`;
+    let h = '';
+    if (f === 'name') h = top('Name', 'Reroll until one fits, or tap one in the list.', '') + `<div class="sc2-blk">${rows([['Keep it', 'Tick <b>Keep the name</b> to hold it when you roll everything else.']])}</div>`;
+    else if (f === 'A') h = top(`${I.a[0]} <span class="sc2-pill">${I.th}</span>`, esc(cap(I.a[1])), item ? I.a[3] : I.a[2]);
+    else if (f === 'voice') { const v = SC_VOICE[r.voice.r - 1]; h = top(`${esc(v[0])} <span class="sc2-pill">${esc(v[1])}</span>`, esc(cap(v[2])), '') + `<div class="sc2-blk">${rows([['Like', esc(v[3])], ['Song', '♪ ' + esc(v[4])], ['Tone', esc(v[5])], ['Body', esc(v[6])], ['Breath', esc(v[7])]])}</div>`; }
+    else if (f === 'E') { const mo = this.mood(sel); h = top(`${esc(mo.w)} <span class="sc2-pill">${esc(mo.g)}</span>`, esc(I.e[item ? 1 : 0]), '') + `<div class="sc2-blk">${rows([['Strength', `${cap(mo.b)}${sel === 2 ? ' (High rolls a d4: 1 low, 2-3 medium, 4 high)' : ` (always ${mo.b} at ${I.n.toLowerCase()})`}`]])}</div>`; }
+    else {
+      const x = this.parts(sel).find((p) => p.k === f), s = !item && SC_STUDY[x.t];
+      h = top(`${x.c} ${esc(x.t)}`, esc(cap(x.g)) + '.', x.ex)
+        + (s ? `<div class="sc2-blk"><h5>Your notes</h5>${rows([['Attention', `<span class="sc2-pill">${s[0]}</span>`], ['Use when', esc(s[1])], ['Players assume', esc(s[2])]])}</div>` : '');
+    }
+    const more = `<details class="sc2-fold"${this.st.whyMore ? ' open' : ''}><summary data-sc-act="whymore">More: the ${I.n.toLowerCase()} formula and an example</summary>`
+      + `<div class="sc2-blk">${rows([['Allowed', esc(SC_ALLOWED[sel])], ['How', esc(SC_FORMULA_NOTE[sel])], [item ? 'A book' : 'A barkeep', `<i>${esc(I.ex[item ? 1 : 0])}</i>`]])}</div></details>`;
+    return `<div class="sc2-pane sc2-why"><div class="sc2-ph">Why and how <span class="sc2-lvl l${sel}">${I.n} · ${I.f}</span></div>${h}${more}</div>`;
+  },
+  nameOpts() { return Array.from({ length: 8 }, () => ({ a: SC_NAMES[this.d(SC_NAMES.length) - 1], b: SC_SURNAMES[this.d(SC_SURNAMES.length) - 1] })); },
+  /** Swap in a chosen option: the same NPC at every depth. */
+  pick(k, v) {
+    const r = this.r, T = this.T();
+    if (k === 'name') { const n = this._names[v]; r.name = { ...n }; this._names[v] = { a: SC_NAMES[this.d(SC_NAMES.length) - 1], b: SC_SURNAMES[this.d(SC_SURNAMES.length) - 1] }; return; }
+    if (k === 'voice') { r.voice = { r: v }; return; }
+    if (k === 'Ei') { for (const c of r.cols) c.E.i = v; return; }
+    for (const c of r.cols) {
+      if (k === 'E') c.E = { ...c.E, r: v };
+      else c[k] = { r: v };
+    }
+    // keep the tell and the visual different types
+    if (k === 'V' || k === 'T') { const o = k === 'V' ? 'T' : 'V'; if (T[r.cols[0][o].r - 1][0] === T[v - 1][0]) { const x = this.micro(o, T[v - 1][0]); for (const c of r.cols) c[o] = { ...x }; } }
+  },
+  genHtml() {
+    if (!this.r || !this.r.cols) this.rollAll();
+    const item = this.st.subj === 'item', sel = this.st.imp, f = this.focusKey(sel);
+    const tabs = `<div class="sc2-tabs" role="tablist" aria-label="Importance" style="--i:${this._prevImp ?? sel}"><span class="sc2-thumb" aria-hidden="true"></span>`
+      + SC_IMP.map((x, i) => `<button role="tab" class="sc2-tab l${i}${i === sel ? ' on' : ''}" aria-selected="${i === sel}" data-sc-imp="${i}"><span class="sc2-dot"></span><b>${x.n}</b><small>${x.d}</small></button>`).join('') + '</div>';
+    return `<section class="sc-gen sc2" id="sc-roller" data-lvl="${sel}"><div class="sc-gh"><h2>${item ? 'Describe an item' : 'Describe an NPC'}</h2>`
       + `<span class="rr-seg" role="group" aria-label="Describing"><button data-sc-subj="npc" class="${item ? '' : 'on'}">NPC</button><button data-sc-subj="item" class="${item ? 'on' : ''}">Item</button></span>`
-      + `<button class="primary sc-roll" data-sc-act="roll" title="Roll everything${item ? '' : ' (the name too, unless kept)'}">🎲 Roll all</button>`
-      + (item ? '' : `<label class="sc-kn"><input type="checkbox" data-sc-keepname ${this.st.keepName ? 'checked' : ''}> Keep the name</label>`)
-      + `<span class="rr-seg sc-phone-imp" role="group" aria-label="Importance">${SC_IMP.map((x, i) => `<button data-sc-imp="${i}" class="${i === sel ? 'on' : ''}">${x.n}</button>`).join('')}</span></div>`
-      + who + this.readHtml(sel) + `<div class="sc-grid" data-imp="${sel}">${g}</div></section>`;
+      + `<span class="sc2-sp"></span>${item ? '' : `<label class="sc-kn"><input type="checkbox" data-sc-keepname ${this.st.keepName ? 'checked' : ''}> Keep the name</label>`}`
+      + `<button class="primary sc-roll" data-sc-act="roll" title="Roll everything${item ? '' : ' (the name too, unless kept)'}">🎲 Roll all</button></div>`
+      + tabs + `<div class="sc2-3">${this.glanceHtml(sel, f)}${this.swapHtml(sel, f)}${this.whyHtml(sel, f)}</div>`
+      + `<details class="sc2-cmp"${this.st.cmp ? ' open' : ''}><summary data-sc-act="cmp">Compare Low, Medium and High side by side</summary>${this.st.cmp ? this.gridHtml() : ''}</details></section>`;
   },
   async note(imp) {
     const item = this.st.subj === 'item', lines = this.lines(imp);
@@ -10151,7 +10304,7 @@ const Screen = {
     if (how === 'min') det.scrollTop = keep; else this.go(id, true);
   },
   render() {
-    const G = this.ordered(), n = G.length;
+    const G = this.ordered(), n = G.length; this._prevImp = this.st.imp;
     $('#detail').innerHTML = `<div class="sc-page">${this.jumpHtml(G)}`
       + G.map((g, i) => g.id === 'roller'
         ? `<section class="sc-grp${this.st.min.roller ? ' min' : ''}" id="sc-g-roller" data-sc-g="roller">${this.secBar(g, i, n)}${this.st.min.roller ? '' : this.genHtml()}</section>`
@@ -10159,7 +10312,14 @@ const Screen = {
       + '</div>';
     this.spy();
   },
-  paintGen() { const g = $('#sc-roller'); if (g) g.outerHTML = this.genHtml(); },
+  paintGen(anchor) {
+    const g = $('#sc-roller'); if (!g) return;
+    const det = $('#detail'), a0 = anchor && $(anchor), top0 = a0 ? a0.getBoundingClientRect().top : null;
+    g.outerHTML = this.genHtml(); this._rolled = null;
+    if (top0 !== null) { const a1 = $(anchor); if (a1) det.scrollTop += a1.getBoundingClientRect().top - top0; }
+    const t = $('#sc-roller .sc2-tabs'); if (t && this._prevImp !== undefined && this._prevImp !== this.st.imp) { void t.offsetWidth; t.style.setProperty('--i', this.st.imp); }
+    this._prevImp = this.st.imp;
+  },
   go(id, quiet) {
     const g = this.groups().find((x) => x.id === id || (x.cards || []).some((c) => c.id === id));
     if (g && this.st.min && this.st.min[g.id]) { delete this.st.min[g.id]; this.save(); this.render(); }
@@ -10198,21 +10358,28 @@ const Screen = {
       if (tipEl) { if (this._tipFor === tipEl && !$('#scTip').hidden) this.tipHide(); else this.tipShow(tipEl); return; } else this.tipHide();
       const kn = ev.target.closest('[data-sc-keepname]'); if (kn) { this.st.keepName = kn.checked; this.save(); return; }
       const sec = ev.target.closest('[data-sc-sec]'); if (sec) { this.secMove(sec.dataset.g, sec.dataset.scSec); return; }
+      const pk = ev.target.closest('[data-sc-pick]'); if (pk) { if (!this.r) this.rollAll(); this.pick(pk.dataset.scPick, +pk.dataset.v); this.paintGen('#sc-roller .sc2-swap'); return; }
+      const fo = ev.target.closest('[data-sc-focus]'), btn = ev.target.closest('button');
+      if (fo && !(btn && fo.contains(btn))) { this.st.focus = fo.dataset.scFocus; this.save(); this.paintGen(`[data-sc-focus="${fo.dataset.scFocus}"]`); return; }
       const b = ev.target.closest('[data-sc-imp],[data-sc-subj],[data-sc-rr],[data-sc-cell],[data-sc-act],[data-sc-dice],[data-sc-study]');
       if (!b) { if (menu && !menu.hidden && !ev.target.closest('.sc-menu')) menu.hidden = true; return; }
       if (b.dataset.scStudy) { this.st.study = b.dataset.scStudy === '1'; this.save(); const m = $('#scMicro'); if (m) m.innerHTML = this.microHtml(); return; }
       if (b.dataset.scCell) { if (!this.r) this.rollAll(); this.cell(b.dataset.scCell, +b.dataset.i); this.paintGen(); return; }
-      if (b.dataset.scImp) { this.st.imp = +b.dataset.scImp; this.save(); this.paintGen(); return; }
+      if (b.dataset.scImp) { this.st.imp = +b.dataset.scImp; this.save(); this.paintGen(b.closest('.sc2-tabs') ? '#sc-roller .sc2-tabs' : null); return; }
       if (b.dataset.scSubj) { this.st.subj = b.dataset.scSubj; this.save(); this.rollAll(); this.paintGen(); return; }
       if (b.dataset.scRr) {
         const k = b.dataset.scRr; if (!this.r) this.rollAll();
         if (k === 'name' && this.st.subj === 'item') { this.st.subj = 'npc'; this.save(); }
         this.roll1(k);
-        this.paintGen(); if (b.dataset.scTop) { this.go('roller'); toast('Rolled: see the NPC roller', 'info', 1500); } return;
+        const inG = !!b.closest('.sc2-glance'); if (inG) { this.st.focus = k; this.save(); this._rolled = k; }
+        this.paintGen(inG ? `[data-sc-focus="${k}"]` : null); if (b.dataset.scTop) { this.go('roller'); toast('Rolled: see the NPC roller', 'info', 1500); } return;
       }
       if (b.dataset.scDice) { const d = parseDice(b.dataset.scDice); if (!d) return; const rolls = Array.from({ length: d.count }, () => this.d(d.sides)); const tot = rolls.reduce((a, x) => a + x, 0) + d.bonus; toast(`${b.dataset.scDice}: ${tot}${rolls.length > 1 ? ` (${rolls.join(', ')}${d.bonus ? ' + ' + d.bonus : ''})` : d.bonus ? ` (${rolls[0]} + ${d.bonus})` : ''}`, 'ok', 6000); return; }
       const a = b.dataset.scAct;
       if (a === 'menu') { if (menu) { menu.hidden = !menu.hidden; b.setAttribute('aria-expanded', String(!menu.hidden)); } return; }
+      if (a === 'names') { this._names = this.nameOpts(); this.paintGen('#sc-roller .sc2-swap'); return; }
+      if (a === 'whymore') { ev.preventDefault(); this.st.whyMore = !this.st.whyMore; this.save(); this.paintGen('#sc-roller .sc2-fold'); return; }
+      if (a === 'cmp') { ev.preventDefault(); this.st.cmp = !this.st.cmp; this.save(); this.paintGen('#sc-roller .sc2-cmp'); return; }
       if (a === 'roll') { this.rollAll(this.st.keepName && this.st.subj !== 'item'); this.paintGen(); return; }
       if (a === 'keep') { this.rollAll(true); this.paintGen(); return; }
       const ci = b.dataset.i !== undefined ? +b.dataset.i : this.st.imp;
@@ -10223,6 +10390,7 @@ const Screen = {
     document.addEventListener('mouseout', (ev) => { const t = ev.target.closest('[data-sc-tip]'); if (t && !t.contains(ev.relatedTarget) && matchMedia('(hover: hover)').matches) this.tipHide(); });
     document.addEventListener('focusin', (ev) => { const t = ev.target.closest && ev.target.closest('[data-sc-tip]'); if (t && App.screenOn && t.matches(':focus-visible')) this.tipShow(t); });
     $('#detail').addEventListener('scroll', () => { if (this._tipFor) this.tipHide(); }, { passive: true });
+    document.addEventListener('keydown', (ev) => { const fl = App.screenOn && (ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('[data-sc-focus]'); if (fl) { ev.preventDefault(); ev.target.click(); } });
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && this._tipFor) this.tipHide(); if (ev.key === 'Escape' && App.screenOn) { const m = $('#scMenu'); if (m && !m.hidden) { m.hidden = true; ev.stopPropagation(); } } }, true);
   },
 };

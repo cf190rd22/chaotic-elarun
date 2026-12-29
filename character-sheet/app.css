@@ -3689,5 +3689,10 @@ body.ch-locked .mn-lock{display:inline-flex}
 .chip-x button { min-height: 28px; min-width: 28px; padding: 0; background: none; border: 0; color: var(--muted); }
 @media (pointer: coarse) { .act-modes .mode-ed, .chip-x button { min-height: 44px; min-width: 44px; } }
 /* A save or skill a mode that's on changes: the mode's amber line round it. */
-#savesCard .li.mhl, #skillsCard .li.mhl { box-shadow: inset 0 0 0 2px var(--amber); border-radius: 6px; background: color-mix(in srgb, var(--amber) 8%, transparent); }
+
 #savesCard .li.mhl .b, #skillsCard .li.mhl .b { color: var(--amber); }
+
+/* Conditions in view: a tiny badge on the HP box. */
+.vc.hp { position: relative; }
+.vc.hp .hp-cond { font: 700 9.5px/1.15 system-ui, sans-serif; padding: 1px 5px; border-radius: 6px; background: var(--amber); color: #000; white-space: nowrap; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.cond-box summary .cond-sum { font-weight: 600; color: var(--text); }

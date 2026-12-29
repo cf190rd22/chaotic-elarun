@@ -1,0 +1,44 @@
+// Item trackers on a sheet whose items came in without them (a D&D Beyond import): charges and once-a-dawn uses,
+// one tracker per use (never a hand-made twin beside the item's own), shown only while the item is in use.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { entries } from './fixtures.js';
+import { createLibrary } from '../lib/library.js';
+import { syncTrackers } from '../lib/build.js';
+import { derive } from '../lib/engine.js';
+import * as I from '../lib/inventory.js';
+
+const lib = createLibrary({ entries: [...entries,
+  { id: 'gs', type: 'item', name: 'Gentleman’s Blade', source: 'Test', fields: { Type: 'Weapon (scimitar)', Rarity: 'Rare', Attunement: 'Optional' },
+    text: 'Even if you aren’t attuned to the sword, you gain a +1 bonus to attack and damage rolls made with this magic weapon.\nIn addition, the sword has 3 charges, which you can use only if you’re attuned to it. The sword regains 1d3 expended charges daily at dawn.' },
+  { id: 'se', type: 'item', name: 'Eagle Cuirass', source: 'Test', fields: { Type: 'Armor (studded leather)', Rarity: 'Uncommon', Attunement: 'Required' },
+    text: 'You can use your reaction to push yourself back. Once this property of the armor has been used, it can’t be used again until the next dawn.' }] });
+const base = (inv, trackers = [], used = {}) => ({ name: 'T', abilities: { base: { STR: 10, DEX: 14, CON: 12, INT: 10, WIS: 10, CHA: 14 } }, levels: [{ cls: 'Fighter', hp: { method: 'avg' } }], trackers, play: { trackerUsed: used }, inventory: inv, spells: [] });
+
+test('charges on an imported item get their tracker; shown only once attuned where its text needs it', () => {
+  const c = syncTrackers(base([{ id: 'a', name: 'Gentleman’s Blade', qty: 1, equipped: true, attuned: false }]), lib).character;
+  const t = c.trackers.find((x) => x.key === 'item:a');
+  assert.ok(t, 'tracker made');
+  assert.equal(t.max, 3); assert.equal(t.reset, 'dawn');
+  assert.equal(derive(c, lib).trackers.find((x) => x.key === 'item:a').active, false, 'not attuned: hidden');
+  const on = I.updateItem(c, lib, 'a', { attuned: true }).character;
+  assert.equal(derive(on, lib).trackers.find((x) => x.key === 'item:a').active, true);
+  assert.equal(syncTrackers(c, lib).added.length, 0, 'not added twice');
+});
+
+test('a once-a-dawn item: named after the item alone, one tracker even with a hand-made twin, spent use kept, hidden when off', () => {
+  const inv = [{ id: 'e', name: 'Eagle Cuirass', qty: 1, equipped: true, attuned: true }];
+  const old = { key: 'item:e:once0', label: 'Eagle Cuirass: Once a dawn', type: 'boxes', max: 1, reset: 'dawn', auto: true, item: 'e' };
+  const hand = { key: 'tk-1', label: 'Eagle Cuirass', type: 'boxes', max: 1, reset: 'dawn', custom: true };
+  const c = syncTrackers(base(inv, [hand, old], { 'tk-1': 1 }), lib).character;
+  const mine = c.trackers.filter((t) => /Eagle/.test(t.label));
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].key, 'item:e:once0');
+  assert.equal(mine[0].label, 'Eagle Cuirass');
+  assert.equal(c.play.trackerUsed['item:e:once0'], 1);
+  const off = I.updateItem(c, lib, 'e', { equipped: false, attuned: false }).character;
+  assert.equal(derive(off, lib).trackers.find((t) => t.key === 'item:e:once0').active, false);
+  // Added fresh: the item's name alone, not "…: Once a dawn".
+  const added = I.addItem(base([]), lib, { name: 'Eagle Cuirass' }).character;
+  assert.deepEqual(added.trackers.map((t) => t.label), ['Eagle Cuirass']);
+});

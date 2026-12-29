@@ -330,13 +330,39 @@ export function syncTrackers(c, lib) {
     const r = resolveItem(lib, tables, it);
     if (!r.magic) continue;
     if (!it.chargesKey) {
+      // Charges on an item that came in some other way (a D&D Beyond import, an old sheet): its tracker now, as adding
+      // it here would have made. Shown only while the item is in use (attuned where it needs it), as any item tracker.
       const tr = chargesTracker(it, r.magic);
-      if (tr?.buildUp && !gone.has(tr.key) && !next.trackers.some((x) => x.key === tr.key)) {
+      if (tr && !gone.has(tr.key) && !next.trackers.some((x) => x.key === tr.key)) {
         addTrackers(next, [tr]); added.push(tr); it.chargesKey = tr.key;
-        next.play = next.play || {}; next.play.trackerUsed = { ...(next.play.trackerUsed || {}), [tr.key]: tr.max };
+        if (tr.buildUp) { next.play = next.play || {}; next.play.trackerUsed = { ...(next.play.trackerUsed || {}), [tr.key]: tr.max }; }
       }
     }
-    push(onceTrackers(it, r.magic));
+    const once = onceTrackers(it, r.magic);
+    // The sheet's own "Name: Once a dawn" label from before: the item's name alone now. A label the player typed stays.
+    for (const w of once) { const t = next.trackers.find((x) => x.key === w.key && x.auto); if (t && t.label !== w.label && t.label === `${it.name}: Once a ${t.reset || w.reset}`) t.label = w.label; }
+    push(once);
+  }
+  // A tracker made by hand for an item that has its own (named after it, not tied to it): one tracker, not two. The
+  // item's own stays (it shows only while the item is equipped, or attuned where it needs it), keeping the uses spent
+  // on either and the hand-made one's category and place.
+  const used0 = (next.play && next.play.trackerUsed) || {};
+  for (const it of next.inventory || []) {
+    const own = next.trackers.filter((t) => t.auto && t.item === it.id);
+    if (!own.length) continue;
+    const nm = fold(it.name).trim();
+    const dup = next.trackers.filter((t) => !t.auto && !t.item && !t.column && fold(t.label || '').trim().replace(/\s*:\s*(?:once a \w+|charges)$/, '') === nm);
+    for (const h of dup) {
+      // Matched to the item's tracker of the same kind: one use a day to a once tracker, charges to the charges one.
+      const mine = own.find((t) => (+t.max || 0) === (+h.max || 0) && (!h.reset || !t.reset || t.reset === h.reset)) || (own.length === 1 ? own[0] : null);
+      if (!mine) continue;
+      const u = Math.max(+used0[h.key] || 0, +used0[mine.key] || 0);
+      if (!mine.category && h.category) mine.category = h.category;
+      next.trackers = next.trackers.filter((t) => t !== mine);
+      next.trackers.splice(next.trackers.indexOf(h), 1, mine);
+      next.play = next.play || {}; next.play.trackerUsed = { ...(next.play.trackerUsed || {}) };
+      delete next.play.trackerUsed[h.key]; if (u) next.play.trackerUsed[mine.key] = u;
+    }
   }
   // A column this sheet once tracked that counts choices, not uses (the Sojourner's Spirits): taken away.
   next.trackers = next.trackers.filter((t) => {

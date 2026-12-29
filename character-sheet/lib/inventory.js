@@ -35,7 +35,11 @@ export function chargesTracker(it, magic) {
 /** An item's once-a-dawn properties ("Luck", "Tree Form", or "Once a dawn" when unnamed): a one-use tracker each,
  * shown while the item is attuned (where it needs to be), back at dawn or dusk. */
 export function onceTrackers(it, magic) {
-  return (magic?.once || []).map((o, i) => ({ key: `item:${it.id}:once${i}`, label: `${it.name}: ${o.name}`, type: 'boxes', max: 1, maxFormula: null, reset: o.reset,
+  const list = magic?.once || [];
+  // Named after the item alone when it has one such property and the book gives it no name ("Once a dawn" says nothing
+  // the Dawn tag doesn't); a named property, or one of several, keeps its own name.
+  const lab = (o) => (list.length === 1 && /^Once a /i.test(o.name) ? it.name : `${it.name}: ${o.name}`);
+  return list.map((o, i) => ({ key: `item:${it.id}:once${i}`, label: lab(o), type: 'boxes', max: 1, maxFormula: null, reset: o.reset,
     minLevel: null, maxLevel: null, levelFrom: null, category: null, auto: true, item: it.id, note: `once, then not again until the next ${o.reset}` }));
 }
 

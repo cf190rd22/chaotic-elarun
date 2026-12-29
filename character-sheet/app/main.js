@@ -783,7 +783,7 @@ function renderNow() {
       const r = B.syncTrackers(state.char, state.lib);
       if (r.added.length || JSON.stringify(r.character.trackers) !== JSON.stringify(state.char.trackers)) {
         state.char = r.character; persist({ keepTime: true });
-        if (r.added.length) setTimeout(() => toast(`Trackers added from your features: ${r.added.map((t) => esc(t.label)).join(', ')}`, '', 6000, true), 300);
+        if (r.added.length) setTimeout(() => toast(`Trackers added: ${r.added.map((t) => esc(t.label)).join(', ')}`, '', 6000, true), 300);
       }
     } catch (err) { console.warn('Tracker check failed', err); }
   }

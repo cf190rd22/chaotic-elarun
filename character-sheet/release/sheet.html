@@ -12581,14 +12581,18 @@ ${cleanName(f.name)}: ${p.text}`;
     if (!todo.length) return { character: c, applied: [], entries: [] };
     let next = c;
     const entries = [];
+    const granted = new Set(c.dmAllowed || []);
     for (const m of todo) {
       entries.push(...m.entries || []);
+      if ((m.entryCount || 0) <= 20) {
+        for (const n2 of [...m.entryNames || [], ...(m.entries || []).map((e) => e.name)]) if (n2) granted.add(fold(String(n2)).trim());
+      }
       for (const it of m.items || []) next = addItem(next, lib, { name: it.name, qty: it.qty, ...it.entry ? { entry: it.entry } : {}, ...it.notes ? { notes: it.notes } : {}, from: "DM" }).character;
       if (m.gp) next = addGold(next, m.gp).character;
       done.add(m.id);
     }
     const live = new Set((inbox.messages || []).map((m) => m.id));
-    next = { ...next, inboxDone: [...done].filter((id) => live.has(id)) };
+    next = { ...next, inboxDone: [...done].filter((id) => live.has(id)), ...granted.size ? { dmAllowed: [...granted] } : {} };
     return { character: next, applied: todo, entries };
   }
 
@@ -20048,7 +20052,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const n2 = prepCounts(list, x.cls), maxL = classMaxSpell(x.cls);
       for (const e of dedupe([x.cls, ...extraSpellLists(x.cls)].flatMap((k) => classList(lib, k, maxL)))) {
         const k = fold(e.name);
-        if (have.has(k) || q && !k.includes(q)) continue;
+        if (have.has(k) || q && !k.includes(q) || !allowed(e)) continue;
         const lv = spellLevel(e), full = lv === 0 ? l.cantrips !== null && n2.cantrips >= l.cantrips : l.prepared !== null && n2.prepared >= l.prepared;
         if (seen.has(k)) {
           const a2 = seen.get(k);
@@ -20085,7 +20089,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const have = new Set((CL().spells || []).map((s) => fold(s.name)));
       const l = prepLimits(D)[cls] || {}, n2 = prepCounts(characterSpells(CL(), lib), cls);
       const full = (lv) => lv === 0 ? l.cantrips != null && n2.cantrips >= l.cantrips : l.prepared != null && n2.prepared >= l.prepared;
-      const shown = filterSpells(all.filter((e) => (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || spellLevel(e) === sel.lv)), sel.f);
+      const shown = filterSpells(all.filter((e) => onBooks(e) && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || spellLevel(e) === sel.lv)), sel.f);
       const byL = /* @__PURE__ */ new Map();
       for (const e of shown) {
         const lv = spellLevel(e);
@@ -22505,7 +22509,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   async function arcanumDialog(a) {
     const lib = LB(), have = new Set((CL().spells || []).map((x) => fold(x.name)));
-    const all = classList(lib, a.list, 9).filter((e2) => a.open.includes(spellLevel(e2)) && !have.has(fold(e2.name)));
+    const all = classList(lib, a.list, 9).filter((e2) => a.open.includes(spellLevel(e2)) && !have.has(fold(e2.name)) && allowed(e2));
     const html = a.open.map((lv2) => {
       const xs = all.filter((e2) => spellLevel(e2) === lv2).sort(bookSort);
       return `<p class="small"><b>Level ${lv2}</b></p><div class="choice">${xs.map((e2) => `<button type="button" data-arcpick="${esc(e2.id)}"><span><b>${esc(e2.name)}</b></span><span class="muted small">${esc(spellGist(e2))}</span></button>`).join("") || '<p class="muted small">None in your database.</p>'}</div>`;
@@ -22569,7 +22573,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       let src = pool === "all" ? LB().all("spell") : [...new Map(lists.flatMap((k) => classList(LB(), k, maxLvl).map((e) => [e.id, e]))).values()];
       if (q) src = src.filter((e) => fold(e.name).includes(fold(q)));
       if (sel.lv != null) src = src.filter((e) => spellLevel(e) === sel.lv);
-      src = filterSpells(src, sel.f);
+      src = filterSpells(src.filter(onBooks), sel.f);
       src = [...new Map(src.map((e) => [fold(e.name), e])).values()];
       src = src.sort((a, b) => spellLevel(a) - spellLevel(b) || bookSort(a, b)).slice(0, 120);
       return src.map((e) => `<div class="opt-row add-sp${have.has(fold(e.name)) ? " have" : ""}${!have.has(fold(e.name)) && !allowed(e) ? " offbook" : ""}"><button type="button" class="sm" data-add="${esc(e.id)}" ${have.has(fold(e.name)) ? "disabled" : ""}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || "no book")}"` : ""}>${have.has(fold(e.name)) ? "Have" : "Add"}</button>${spellPickRow(e).replace(/^<div class="opt-row"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`).join("") || '<p class="muted">No matches.</p>';
@@ -23787,7 +23791,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     el.classList.add("on");
     tr.insertAdjacentHTML("afterend", `<tr class="ct-read" data-key="${key2}"><td colspan="${tr.children.length}"><b>${esc(f.name)}</b>${f.kind === "subclass" ? ` <span class="rm-tag">${esc(f.source)}</span>` : ""}<div class="txt">${esc(f.text || "No text in your database.")}</div></td></tr>`);
   }
-  var allowed = (e) => !state.char?.allowedSources || state.char.allowedSources.some((s) => fold(s) === fold(e.source || ""));
+  var onBooks = (e) => allowed(e) || (CL()?.spells || []).some((s) => fold(s.name) === fold(e?.name || ""));
+  var allowed = (e) => !state.char?.allowedSources || state.char.allowedSources.some((s) => fold(s) === fold(e.source || "")) || (state.char.dmAllowed || []).includes(fold(e?.name || "").trim());
   async function offBookOk(list, what = "", { book = false } = {}) {
     const c = CL();
     const off = (list || []).filter((e) => e && c.allowedSources && !allowed(e));
@@ -24185,7 +24190,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const lib = LB(), c = CL();
     let showAll = false, q = "";
     const cats = p.categories || [];
-    const pool = () => lib.all("feat").filter((e2) => showAll || allowed(e2)).filter((e2) => !q || fold(e2.name).includes(fold(q))).filter((e2) => showAll || !cats.length || e2.name === p.suggest || cats.includes(e2.fields?.Category)).filter((e2) => showAll || !p.only || p.only.includes(e2.name)).map((e2) => ({ e: e2, qual: featQualifies(c, lib, D, e2), rank: e2.name === p.suggest ? -1 : cats.includes(e2.fields?.Category) ? cats.indexOf(e2.fields.Category) : 99 })).sort((a, b) => (a.rank === -1 ? -1 : b.rank === -1 ? 1 : 0) || b.qual.ok - a.qual.ok || a.rank - b.rank || a.e.name.localeCompare(b.e.name));
+    const pool = () => lib.all("feat").filter((e2) => allowed(e2)).filter((e2) => !q || fold(e2.name).includes(fold(q))).filter((e2) => showAll || !cats.length || e2.name === p.suggest || cats.includes(e2.fields?.Category)).filter((e2) => showAll || !p.only || p.only.includes(e2.name)).map((e2) => ({ e: e2, qual: featQualifies(c, lib, D, e2), rank: e2.name === p.suggest ? -1 : cats.includes(e2.fields?.Category) ? cats.indexOf(e2.fields.Category) : 99 })).sort((a, b) => (a.rank === -1 ? -1 : b.rank === -1 ? 1 : 0) || b.qual.ok - a.qual.ok || a.rank - b.rank || a.e.name.localeCompare(b.e.name));
     const mineOf = (e2) => (c.feats || []).filter((f) => featKey(f.name) === featKey(e2.name));
     const haveHtml = (e2) => {
       const m = mineOf(e2);
@@ -24217,7 +24222,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     };
     const v = await ask(p.title, `${about}<input id="ftPickQ" type="search" placeholder="Search feats" aria-label="Search feats">
     <div id="ftList" class="choice">${list()}</div>
-    <button type="button" class="link-btn ft-all" id="ftAll">Show other books, and let me take feats I don't qualify for (with your DM's say-so)</button>`, later, {
+    <button type="button" class="link-btn ft-all" id="ftAll">Let me take feats I don't qualify for (with your DM's say-so)</button>`, later, {
       onOpen: (body) => {
         body.querySelector("#ftPickQ").addEventListener("input", (e2) => {
           q = e2.target.value;
@@ -24225,7 +24230,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         });
         body.querySelector("#ftAll").addEventListener("click", (e2) => {
           showAll = !showAll;
-          e2.currentTarget.textContent = showAll ? "Back to the feats you can take from your books" : "Show other books, and let me take feats I don't qualify for (with your DM's say-so)";
+          e2.currentTarget.textContent = showAll ? "Back to the feats you qualify for" : "Let me take feats I don't qualify for (with your DM's say-so)";
           body.querySelector("#ftList").innerHTML = list();
         });
       },
@@ -24370,7 +24375,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const levels = [...new Set(all.filter((e) => need[bucket(e)] > 0).map((e) => spellLevel(e)))].sort((a, b) => a - b);
     const counter = () => [need.cantrips ? `Cantrips <b>${picked.cantrips.size} of ${need.cantrips}</b>` : "", need.prepared ? `Spells <b>${picked.prepared.size} of ${need.prepared}</b>` : ""].filter(Boolean).join(" \xB7 ");
     const html = () => {
-      const shown = filterSpells(all.filter((e) => need[bucket(e)] > 0 && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || spellLevel(e) === sel.lv)), sel.f);
+      const shown = filterSpells(all.filter((e) => onBooks(e) && need[bucket(e)] > 0 && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || spellLevel(e) === sel.lv)), sel.f);
       const byL = /* @__PURE__ */ new Map();
       for (const e of shown) {
         const l = spellLevel(e);
@@ -24796,10 +24801,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         magic.push({ k: "magic", name: e.name, sub: `${m.type} \xB7 ${m.rarity}${m.attunement ? " \xB7 attunement" : ""}`, entry: e, rank: rarityRank(CL(), lib, { name: e.name }) });
       }
       magic.sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name));
-      const all = [...magic, ...out];
+      const all = [...magic, ...out].filter((x) => !x.entry || allowed(x.entry));
       const hit = all.filter((x) => !q || fold(x.name).includes(fold(q)));
       if (q.trim().length >= 4) {
-        for (const x of magic) if (!hit.includes(x) && fold(x.entry.text || "").includes(fold(q.trim()))) hit.push({ ...x, sub: `${x.sub} \xB7 mentions \u201C${q.trim()}\u201D` });
+        for (const x of all) if (x.k === "magic" && !hit.includes(x) && fold(x.entry.text || "").includes(fold(q.trim()))) hit.push({ ...x, sub: `${x.sub} \xB7 mentions \u201C${q.trim()}\u201D` });
       }
       return hit;
     };
@@ -27869,7 +27874,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return dedupe(src).sort((x, y) => spellLevel(x) - spellLevel(y) || x.name.localeCompare(y.name)).slice(0, 200);
     };
     const html = () => {
-      const list = pool();
+      const list = pool().filter(onBooks);
       if (p.chooseList && !chosenList() && !all) return '<p class="muted">Choose a spell list above first.</p>';
       const byL = /* @__PURE__ */ new Map();
       for (const e of list) {
@@ -28760,7 +28765,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 210;
+  var BUILD = 211;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

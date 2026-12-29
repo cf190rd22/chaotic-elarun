@@ -31,8 +31,10 @@ const CONCEPTS = [
   ['social', ['social', 'talk', 'persuade', 'influence', 'charm'], /\b(charmed|persuasion|deception|intimidation|friendly|understand any spoken language)/],
 ];
 /** Concepts a thing serves: { heal: 'regains hit points', control: 'paralyzed' }. */
-export function conceptsOf(name, text) {
-  const t = ' ' + norm(`${name} ${text || ''}`) + ' ', out = {};
+export function conceptsOf(name, text) { return conceptsIn(' ' + norm(`${name} ${text || ''}`) + ' '); }
+/** The same, from words already cleaned up (' fire bolt you hurl ... '). */
+function conceptsIn(t) {
+  const out = {};
   for (const [k, , re] of CONCEPTS) { const m = re.exec(t); if (m) out[k] = m[1]; }
   return out;
 }
@@ -71,28 +73,48 @@ function editDistance(a, b, max) {
   return prev[b.length];
 }
 
-/** An index over docs: search(q, { kinds }) → docs best first; suggest(q) → a corrected query or null. */
+/**
+ * An index over docs: search(q, { kinds }) → docs best first; suggest(q) → a corrected query or null.
+ * Built a slice at a time (step(ms) → true when done) so a big database can be indexed in idle moments without
+ * freezing the page; search() and suggest() finish whatever is left first, so the results never depend on how far it got.
+ */
 export function createIndex(docs) {
   const vocab = new Map(); // token → Map(docIndex → weight)
-  const full = docs.map((d) => ' ' + norm(`${d.name} ${d.text || ''}`) + ' ');
-  docs.forEach((d, i) => {
-    const add = (t, w) => { let m = vocab.get(t); if (!m) vocab.set(t, (m = new Map())); if ((m.get(i) || 0) < w) m.set(i, w); };
-    for (const t of tokens(d.name)) add(t, 3);
-    for (const t of tokens(d.text)) add(t, 1);
-    for (const t of tokens(d.sub)) add(t, 0.5);   // "control spell", "healing potion item"
+  const full = new Array(docs.length);
+  let done = 0, words = null, sorted = null;
+  const addDoc = (i) => {
+    const d = docs[i], nn = norm(d.name), nt = norm(d.text);
+    full[i] = ' ' + (nn && nt ? nn + ' ' + nt : nn || nt) + ' ';
+    // One weight per word per doc (the best), so a word said fifty times in a stat block is one entry, not fifty.
+    const mine = new Map(), put = (t, w) => { if (t && (mine.get(t) || 0) < w) mine.set(t, w); };
+    for (const t of nn.split(' ')) put(t, 3);
+    for (const t of nt.split(' ')) put(t, 1);
+    if (d.sub) for (const t of tokens(d.sub)) put(t, 0.5);   // "control spell", "healing potion item"
     // What it's for, under its concept's words, a little under a word in the text.
     if (CONCEPT_KINDS.has(d.kind === 'rules' ? d.sub : d.kind)) {
-      d.concepts = conceptsOf(d.name, d.text);
-      for (const [k, words] of CONCEPTS) if (d.concepts[k]) for (const w of words) add(w, 0.9);
+      d.concepts = conceptsIn(full[i]);
+      for (const [k, ws] of CONCEPTS) if (d.concepts[k]) for (const w of ws) put(w, 0.9);
     }
-  });
-  const words = [...vocab.keys()];
-  const matchTerm0 = (t) => { const out = new Map(); for (const w of words) if (w.startsWith(t)) { const q = w === t ? 1 : 0.8; for (const [i, wt] of vocab.get(w)) out.set(i, Math.max(out.get(i) || 0, wt * q)); } return out; };
+    for (const [t, w] of mine) { let m = vocab.get(t); if (!m) vocab.set(t, (m = new Map())); m.set(i, w); }
+  };
+  /** Index more docs for about ms milliseconds; true once every doc is in. */
+  const step = (ms = Infinity) => {
+    if (done >= docs.length) return true;
+    const end = performance.now() + ms;
+    while (done < docs.length) { addDoc(done++); if (!(done & 31) && performance.now() > end) break; }
+    words = sorted = null;
+    return done >= docs.length;
+  };
+  const ready = () => { step(); if (!words) { words = [...vocab.keys()]; sorted = words.slice().sort(); } };
+  // Words starting with t, from the sorted list: a binary search to the first, then along while they still match.
+  const prefixed = function* (t) { let lo = 0, hi = sorted.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid] < t) lo = mid + 1; else hi = mid; } for (let k = lo; k < sorted.length && sorted[k].startsWith(t); k++) yield sorted[k]; };
+  const matchTerm0 = (t) => { const out = new Map(); for (const w of prefixed(t)) { const q = w === t ? 1 : 0.8; for (const [i, wt] of vocab.get(w)) out.set(i, Math.max(out.get(i) || 0, wt * q)); } return out; };
   // "spells" finds spell, "potions" finds potion.
   const matchTerm = (t) => { const m = matchTerm0(t); return m.size || !/s$/.test(t) || t.length < 4 ? m : matchTerm0(t.replace(/(es|s)$/, '').length >= 3 ? t.replace(/e?s$/, '') : t.slice(0, -1)); };
   const matchWild = (pat) => { const re = new RegExp('^' + pat.replace(/\*/g, '[a-z0-9]*').replace(/\?/g, '[a-z0-9]') + '$'); const out = new Map(); for (const w of words) if (re.test(w)) for (const [i, wt] of vocab.get(w)) out.set(i, Math.max(out.get(i) || 0, wt * 0.9)); return out; };
 
   function search(q, { kinds = null, limit = 200 } = {}) {
+    ready();
     const { terms, wild, phrases } = parseQuery(q);
     let req = terms.filter((t) => !STOP.has(t));
     if (!req.length && !wild.length) req = terms;
@@ -124,10 +146,11 @@ export function createIndex(docs) {
   }
 
   function suggest(q) {
+    ready();
     const { terms } = parseQuery(q);
     let changed = false;
     const fixed = terms.map((t) => {
-      if (STOP.has(t) || words.some((w) => w.startsWith(t))) return t;
+      if (STOP.has(t) || !prefixed(t).next().done) return t;
       const max = t.length <= 4 ? 1 : 2;
       let best = null;
       for (const w of words) { const dd = editDistance(t, w, max); if (dd <= max && (!best || dd < best[0] || (dd === best[0] && vocab.get(w).size > vocab.get(best[1]).size))) best = [dd, w]; }
@@ -136,5 +159,5 @@ export function createIndex(docs) {
     });
     return changed ? fixed.join(' ') : null;
   }
-  return { search, suggest, size: docs.length };
+  return { search, suggest, step, size: docs.length };
 }

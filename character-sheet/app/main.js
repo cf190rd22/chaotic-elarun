@@ -779,7 +779,7 @@ window.addEventListener('scroll', () => {
    itself; Safari on iPhone and iPad can reset the page when the content under it is replaced (the tapped button goes). */
 function render() {
   const tab0 = state.tab, y0 = window.scrollY, anchored = !!scrollAnchor;
-  renderNow(); keepScrollAnchor();
+  renderNow(); keepScrollAnchor(); warmSearch();
   if (anchored || state.tab !== tab0 || state.keepTop) return;
   const back = () => { if (state.tab === tab0 && !state.keepTop && y0 > 8 && window.scrollY < 4) window.scrollTo(0, Math.min(y0, document.documentElement.scrollHeight - innerHeight)); };
   back(); requestAnimationFrame(() => { back(); setTimeout(back, 60); });
@@ -2764,6 +2764,29 @@ function libIndex() {
   if (!libIndexCache.has(lib)) libIndexCache.set(lib, createIndex([...eqDocs(), ...lib.all().map((e) => ({ id: e.id, kind: 'rules', sub: e.type, name: e.name, prior: LIB_PRIOR[e.type] ?? 1, text: [Object.values(e.fields || {}).join(' '), e.text || '', ...(e.sections || []).flatMap((x) => (x.items || []).map((i) => `${i.name} ${i.text || ''}`))].join(' '), src: e.source || '', legacy: isLegacy(e.source) }))]));
   return libIndexCache.get(lib);
 }
+/**
+ * Ready the database's search index before it's needed: a few milliseconds at a time while the page is idle, so the first
+ * search doesn't wait for it and nothing freezes meanwhile. A search before it's done finishes the rest there and then.
+ */
+let warming = null;
+function warmSearch() {
+  const lib = LB(); if (!lib || warming === lib || libIndexCache.has(lib)) return;
+  warming = lib;
+  const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 1000 }) : (f) => setTimeout(() => f({ timeRemaining: () => 8 }), 50);
+  idle(() => {
+    if (LB() !== lib) { warming = null; return; }
+    const ix = libIndex();
+    const go = (dl) => { if (LB() !== lib) return; if (!ix.step(Math.max(4, Math.min(12, dl?.timeRemaining?.() ?? 8)))) idle(go); };
+    idle(go);
+  });
+}
+/** What's on this character, indexed once per change to it (not on every key pressed). */
+let sheetIx = null;
+function sheetIndex() {
+  const key = [CL(), D, LB(), state.actRows];
+  if (!sheetIx || sheetIx.key.some((x, i) => x !== key[i])) sheetIx = { key, ix: createIndex(sheetDocs()) };
+  return sheetIx.ix;
+}
 /** Everything on this character, as search documents: what it is, its words, and where tapping it goes. */
 function sheetDocs() {
   const c = CL(), lib = LB(), docs = [];
@@ -2787,7 +2810,7 @@ function searchHtml() {
   const q = state.sq || '', kind = state.sk || 'all';
   let body = '';
   if (q.trim()) {
-    const mine = createIndex(sheetDocs()), rules = kind === 'all' || kind === 'rules' ? libIndex() : null;
+    const mine = sheetIndex(), rules = kind === 'all' || kind === 'rules' ? libIndex() : null;
     const a = kind === 'rules' ? [] : mine.search(q, { kinds: kind === 'all' ? null : [kind], limit: 60 });
     const b = rules ? rules.search(q, { limit: kind === 'rules' ? 120 : 30 }) : [];
     state.sres = [...a, ...b];
@@ -9968,14 +9991,14 @@ async function boot() {
   document.addEventListener('pointerdown', onColDown);
   document.addEventListener('dblclick', (ev) => { const h = ev.target.closest('[data-cw]'); if (!h) return; const key = 'colW.' + h.dataset.tbl, w = lsGet(key, {}); delete w[h.dataset.cw]; lsSet(key, w); render(); });
   document.addEventListener('keydown', (ev) => { if (ev.target.id === 'dkRem' && ev.key === 'Enter') { ev.preventDefault(); dockReminderAdd(); } });
-  document.addEventListener('input', (ev) => { if (ev.target.id === 'topQ') { const x = document.querySelector('.tq-x'); if (x) x.hidden = !ev.target.value; state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); setPageQuery(ev.target.value); if (!ev.target.value.trim()) { closeSearch(); return; } state.sT = setTimeout(showTopResults, 120); return; }
-    if (ev.target.id === 'sQ') { state.sq = ev.target.value; state.scur = 0; setPageQuery(ev.target.value); clearTimeout(state.sT); state.sT = setTimeout(redrawSearch, 120); } });
+  document.addEventListener('input', (ev) => { if (ev.target.id === 'topQ') { const x = document.querySelector('.tq-x'); if (x) x.hidden = !ev.target.value; state.sq = ev.target.value; state.scur = 0; clearTimeout(state.sT); setPageQuery(ev.target.value); if (!ev.target.value.trim()) { closeSearch(); return; } state.sT = setTimeout(showTopResults, 60); return; }
+    if (ev.target.id === 'sQ') { state.sq = ev.target.value; state.scur = 0; setPageQuery(ev.target.value); clearTimeout(state.sT); state.sT = setTimeout(redrawSearch, 60); } });
   // The search box: in the top bar on a wide screen; on a phone its own row that stays at the top as you scroll.
   const placeSearch = () => { const box = $('.top-search'); if (!box) return; const narrow = matchMedia('(max-width: 700px)').matches;
     if (narrow && box.parentElement.id !== 'searchRow') $('#searchRow').appendChild(box);
     else if (!narrow && box.parentElement.id === 'searchRow') $('#charBtn').after(box); };
   placeSearch(); matchMedia('(max-width: 700px)').addEventListener('change', placeSearch);
-  document.addEventListener('focusin', (ev) => { if (ev.target.id === 'topQ' && ev.target.value.trim()) { state.sq = ev.target.value; showTopResults(); } });
+  document.addEventListener('focusin', (ev) => { if (ev.target.id === 'topQ' || ev.target.id === 'sQ') { if (ev.target.id === 'topQ' && ev.target.value.trim()) { state.sq = ev.target.value; showTopResults(); } else if (CL()) setTimeout(() => { try { sheetIndex(); } catch { /* a page that can't draw */ } }, 0); } });
   document.addEventListener('keydown', (ev) => {
     const pane = $('#searchPane'), open = pane && !pane.hidden;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable;

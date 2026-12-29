@@ -3728,3 +3728,6 @@ body.ch-locked .mn-lock{display:inline-flex}
 @media (pointer: coarse), (max-width: 600px) { button[data-act^="it"]:not(.it-sq), .it-row .body button[data-act="battlePin"], .side button[data-act="battlePin"] { min-height: 44px; } }
 /* Actions: a gap, nothing drawn, where one kind ends and the next starts (weapons, items, spells, features). */
 #main .nrt > .nr-gap { height: 14px; border: 0; }
+
+/* Search results: laid out on their own, so redrawing them on each key doesn't make the browser re-check the whole page. */
+.search-pane { contain: layout style; }

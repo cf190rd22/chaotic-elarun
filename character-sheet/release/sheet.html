@@ -3740,6 +3740,8 @@ body.ch-locked .mn-lock{display:inline-flex}
 .tk-pins .hp-ctl input { font-size: 15px; min-width: 0; }
 /* Item actions (Equip, Attune, Check item, Edit, ± Adjust, ⚡ Mode, −/+): 44px touch targets on a phone. */
 @media (pointer: coarse), (max-width: 600px) { button[data-act^="it"]:not(.it-sq), .it-row .body button[data-act="battlePin"], .side button[data-act="battlePin"] { min-height: 44px; } }
+/* Actions: a little space and a faint line where one kind ends and the next starts (weapons, items, spells, features). */
+#main .nrt > .nr-gap { height: 0; margin: 10px 0 2px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, var(--muted) 40%); }
 
 </style>
 <script>
@@ -6027,7 +6029,7 @@ ${it.text || ""}`)])];
     }
     return out;
   }
-  function characterSpells(c, lib) {
+  function characterSpells(c, lib, { all = false } = {}) {
     const lvl = (c.levels || []).length;
     return (c.spells || []).map((s, index) => {
       const base = resolve(c, lib, "spell", s.name).entry || s.data || null;
@@ -6043,13 +6045,13 @@ ${it.text || ""}`)])];
         concentration: isConcentration(entry || s),
         ritual: isRitual(entry)
       };
-    }).map((s, _, all) => {
+    }).map((s, _, all2) => {
       const key2 = freeTrackerKey(c, lib, s);
       if (!key2) return s;
-      const tr = (all.d || (all.d = derive(c, lib))).trackers.find((t) => t.key === key2);
+      const tr = (all2.d || (all2.d = derive(c, lib))).trackers.find((t) => t.key === key2);
       if (!tr || !tr.active) return s;
       return { ...s, free: { ...s.free, tracker: key2, n: Math.max(1, tr.max), usedN: tr.used, used: tr.left <= 0 } };
-    }).filter((s) => !(s.minLevel && lvl < s.minLevel)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+    }).filter((s) => !(s.minLevel && lvl < s.minLevel)).filter((s) => all || !(s.itemOff && /^attune/.test(s.itemOff))).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
   }
   function classSpellList(lib, cls, maxLevel = 9, extra = []) {
     const want = fold(cls).trim();
@@ -8788,6 +8790,19 @@ ${it.text || ""}`)])];
       if (/^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
       const { parts: parts2, rest } = featureParts(f.text, d.trackers, cleanName(f.name));
       for (const p of parts2) {
+        const sp2 = spendFor(d.trackers, p.text), tr2 = trackerFor(d.trackers, p.name) || sp2?.tracker || null;
+        const bare2 = /^(?:Advantage|Disadvantage|Reroll|Bonus|Reaction|Attack|Damage|Defen[cs]e|Healing)$/i.test(p.name);
+        if (bare2) {
+          const nm2 = tr2 ? cleanName(tr2.label) : `${cleanName(f.name)}: ${p.name}`, bk = keyOf("f", nm2);
+          const got = rows.find((r) => r.key === bk && r.part);
+          if (got) {
+            got.text += `
+${p.name}. ${p.text}`;
+            continue;
+          }
+          p.head = p.name;
+          p.name = nm2;
+        }
         const key3 = keyOf("f", p.name);
         const had = rows.find((r) => r.key === key3 && r.part);
         if (had) {
@@ -8796,7 +8811,6 @@ ${it.text || ""}`)])];
 ${cleanName(f.name)}: ${p.text}`;
           continue;
         }
-        const sp2 = spendFor(d.trackers, p.text), tr2 = trackerFor(d.trackers, p.name) || sp2?.tracker || null;
         let fn2 = numbersOf(p.text, f.from);
         const ua = !fn2?.effects?.length && /\bUnarmed Strikes?\b/.test(p.text) && !/Temporary Hit Points|Disengage|Dodge/i.test(p.text) ? rows.find((r) => r.attackKey === "unarmed") : null;
         if (ua) fn2 = { hit: ua.hit, effects: ua.effects.map((e) => ({ ...e })), range: ua.range };
@@ -8811,7 +8825,7 @@ ${cleanName(f.name)}: ${p.text}`;
           hit: fn2?.hit || null,
           effects: fn2?.effects?.length ? fn2.effects : die2 ? [{ dice: die2, type: /temporary hit points/i.test(p.text) ? "temp HP" : "" }] : [],
           comp: "",
-          text: `${p.name}. ${p.text}`,
+          text: `${p.head || p.name}. ${p.text}`,
           from: f.from,
           part: cleanName(f.name),
           tracker: tr2,
@@ -14733,12 +14747,14 @@ ${cleanName(f.name)}: ${p.text}`;
       if (!r.added.length && !r.had.length) parts2.push("<p>Its text has no charges or once-a-day uses to track.</p>");
       if ((r.added.length || r.had.length) && off) parts2.push(`<p class="small muted">${r.added.length + r.had.length > 1 ? "They show" : "It shows"} in Trackers once the item is ${off}.</p>`);
     }
-    let missing = 0;
+    let missing = 0, isp = null;
     try {
-      missing = itemSpellsFor(c, lib, it).missing.length;
+      isp = itemSpellsFor(c, lib, it);
+      missing = isp.missing.length;
     } catch {
     }
     if (missing) parts2.push(`<p><b>Spells:</b> it casts ${missing} spell${missing === 1 ? "" : "s"} not on your list yet.</p>`);
+    if (isp?.names.length && res?.needsAttunement && !it.attuned) parts2.push(`<p class="small muted">Its spells show in Spells and Actions once you attune it.</p>`);
     const flags = (() => {
       try {
         return itemFlags(c, lib, it, res);
@@ -14776,7 +14792,8 @@ ${cleanName(f.name)}: ${p.text}`;
     });
     if (!n2) return;
     await apply({ character: next }, { snapshot: `Before adding spells from ${found.map((x) => x.it.name).join(", ")}` });
-    toast(`${n2} spell${n2 > 1 ? "s" : ""} added to Spells`);
+    const wait = found.filter((x) => /^attune/.test(itemOff(lib, x.it) || "")).map((x) => x.it.nick || x.it.name);
+    toast(`${n2} spell${n2 > 1 ? "s" : ""} added to Spells${wait.length ? `. ${n2 > 1 ? "They show" : "It shows"} once you attune ${wait.join(", ")}` : ""}`);
   }
   async function dtAbbrEdit() {
     const own = lsGet("dtAbbr", {});
@@ -18971,9 +18988,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return list.map((r) => {
         const useCol = !(r.kind === "spell" && r.spellIndex != null) && (r.tracker && !r.castCost || r.mode || r.kind === "weapon" && r.attackKey && !r.tracker || !r.tracker && !noEcoUse(r) && (r.group === "bonus" || r.group === "reaction" || r.group === "action" && r.kind !== "weapon"));
         const kk = r.kind === "weapon" ? "weapon" : r.kind === "spell" && r.spellIndex != null ? "spell" : (r.hit || r.range || r.area || r.effects.length) && useCol ? "spell" : r.hit || r.range || r.area ? "other" : null;
+        return { r, kk };
+      }).map(({ r, kk }, i, all) => {
+        const gap = i && kindOf(r) !== kindOf(all[i - 1].r) ? '<div class="nr-gap" aria-hidden="true"></div>' : "";
         const h = kk && !seen.has(kk) ? nrHead(kk, hide) : "";
         if (kk) seen.add(kk);
-        return h + one(r);
+        return gap + h + one(r);
       }).join("");
     };
     const body = (list) => {
@@ -24753,7 +24773,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${state.itSel ? `<div class="it-selbar"><span class="grow small"><b class="num">${state.itSel.size}</b> selected</span><button class="sm" data-act="itSelAll">All</button><button class="sm" data-act="itSelNone">None</button><button class="sm danger" data-act="itSelDelete" ${state.itSel.size ? "" : "disabled"}>Delete ${state.itSel.size || ""}</button></div>` : coinsRow}
     ${status}
     ${items.length ? `<div class="it-head"><span></span><span>Name${cwHandle("it", "nm")}</span><span>Type${cwHandle("it", "ty")}</span><span>Effect${cwHandle("it", "ef")}</span></div>${sorted.map(line).join("")}` : '<p class="muted">Nothing yet.</p>'}</div>`;
-    const needs = items.filter((x) => x.r.needsAttunement), on = needs.filter((x) => x.it.attuned), off = needs.filter((x) => !x.it.attuned);
+    const ATT_RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
+    const attRank = ({ it, r }) => ATT_RANK[String(it.rarity || r.magic?.rarity || "").toLowerCase().replace(/varies.*/, "").replace(/[^a-z]/g, "")] || 0;
+    const needs = items.filter((x) => x.r.needsAttunement).sort((a, b) => attRank(b) - attRank(a) || a.it.name.localeCompare(b.it.name)), on = needs.filter((x) => x.it.attuned), off = needs.filter((x) => !x.it.attuned);
     const full = on.length >= att.limit;
     const rarCls = ({ it, r }) => "rar-" + (String(it.rarity || r.magic?.rarity || "").toLowerCase().replace(/[^a-z]/g, "").replace(/varies.*/, "") || "none");
     const attType = ({ it, r }) => r.magic?.type || it.type || it.base || r.rec?.name || "Wondrous item";
@@ -24763,7 +24785,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const attCard = !needs.length && !on.length ? "" : `<div class="att-box"><p class="att-h"><span data-act="attSecret">Attunement</span> - <span class="${att.over ? "warn-text" : ""}">${on.length}/${att.limit} slots used</span>${att.byDm ? ' <span class="small muted">(set by your DM)</span>' : ""}</p>
     <div class="att-tiles">${on.map(tile).join("")}${Array.from({ length: empty }, () => '<div class="att-tile empty">Empty slot</div>').join("")}</div>
     <p class="att-h sub">Requires attunement</p>${needs.map(attRow).join("")}
-    <p class="small muted">Attuning takes a Short Rest focused on the item. Three items at most.</p></div>`;
+    <p class="small muted">Attuning takes a Short Rest focused on the item. ${att.limit === 3 ? "Three" : att.limit} item${att.limit === 1 ? "" : "s"} at most${att.byDm ? " (the limit your DM set)" : ""}.</p></div>`;
     const seg = `<div class="seg it-view">${[["mine", "My items"], ["party", `Party${liveItems(state.party).length ? ` <span class="num muted">${liveItems(state.party).length}</span>` : ""}`]].map(([k, l]) => `<button type="button" data-act="itView" data-v="${k}" aria-pressed="${(state.itView || "mine") === k}">${l}</button>`).join("")}</div>`;
     if (state.itView === "party") return seg + partyInvHtml();
     const unlinked = !CL().importCheck ? toMatch(CL(), LB()).filter((x) => x.kind === "item").length : 0;
@@ -28932,7 +28954,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 219;
+  var BUILD = 221;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

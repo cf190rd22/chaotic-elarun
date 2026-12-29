@@ -1755,6 +1755,13 @@ body.screen-on #detail { padding-top: 0 !important; background: var(--bg); }
 .sc2-lvl { border-radius: 999px; padding: 1px 9px; font-weight: 600 !important; color: var(--text) !important; background: color-mix(in srgb, var(--c) 18%, transparent); }
 .sc2-lvl.l0 { --c: var(--l0); } .sc2-lvl.l1 { --c: var(--l1); } .sc2-lvl.l2 { --c: var(--l2); }
 .sc2-fold > summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; padding: 4px 4px 6px; }
+.sc2-also { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.sc2-grp { padding: 4px 4px 8px; } .sc2-glab { border: 0; background: none; padding: 2px 0 5px; font-size: 12.5px; font-weight: 650; color: var(--muted); min-height: 0; }
+.sc2-glab:hover { color: var(--accent); }
+.sc2-chips { display: flex; flex-wrap: wrap; gap: 5px; } .sc2-chips .sc2-more { min-height: 30px; padding: 2px 10px; font-size: 13px; }
+.sc2-chip { border-radius: 999px; min-height: 32px; padding: 3px 11px; font-size: 13.5px; background: var(--panel); border: 1px solid var(--border); color: var(--text); white-space: normal; text-align: left; }
+.sc2-chip small { color: var(--muted); font-size: 11.5px; } .sc2-chip:hover { border-color: var(--accent-border); } .sc2-chip:active { transform: scale(.96); }
+.sc2-chip.on { border-color: var(--accent); background: var(--accent-dim); font-weight: 600; }
 @keyframes sc2in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes sc2spin { from { transform: rotate(-200deg) scale(.8); } to { transform: none; } }
 @keyframes sc2pop { 0% { opacity: .2; } 100% { opacity: 1; } }
@@ -8739,7 +8746,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.12'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.13'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -10680,8 +10687,18 @@ const Screen = {
   },
   /** The other options for the focused line, to swap in with one tap. */
   swapHtml(sel, f) {
-    const r = this.r, T = this.T(), c = r.cols[sel], item = this.st.subj === 'item';
-    const opt = (v, on, main, sub, extra = '') => `<button class="sc2-opt${on ? ' on' : ''}" data-sc-pick="${f}" data-v="${v}" aria-pressed="${on}">${extra}<b>${esc(main)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</button>`;
+    // the focused line in full, then every other line as one-tap chips, so anything can be swapped without hunting
+    const main = this.swapGroup(sel, f, false);
+    const rest = this.lineKeys(sel).filter((k) => k !== f && k !== 'A').map((k) => this.swapGroup(sel, k, true)).join('');
+    return `<div class="sc2-pane sc2-swap"><div class="sc2-ph">${main.title} <span>tap to swap</span></div><div class="sc2-opts">${main.h}</div>`
+      + (rest ? `<div class="sc2-also"><div class="sc2-ph">Swap the rest <span>one tap each</span></div>${rest}</div>` : '') + `</div>`;
+  },
+  /** Options for one line: full cards (the focused line) or compact chips (the others). */
+  swapGroup(sel, f, compact) {
+    const r = this.r, T = this.T(), c = r.cols[sel];
+    const opt = (v, on, main, sub, extra = '', note = '') => compact
+      ? `<button class="sc2-chip${on ? ' on' : ''}" data-sc-pick="${f}" data-v="${v}" aria-pressed="${on}"${sub ? ` title="${esc(sub)}"` : ''}>${esc(main)}${note ? ` <small>${esc(note)}</small>` : ''}</button>`
+      : `<button class="sc2-opt${on ? ' on' : ''}" data-sc-pick="${f}" data-v="${v}" aria-pressed="${on}">${extra}<b>${esc(main)}</b>${note ? ` <small class="sc2-note">${esc(note)}</small>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}</button>`;
     let h = '', title = 'Swap';
     if (f === 'name') {
       this._names = this._names || this.nameOpts();
@@ -10689,19 +10706,22 @@ const Screen = {
     } else if (f === 'A') {
       title = 'Action at each level'; h = SC_IMP.map((I, i) => `<button class="sc2-opt${i === sel ? ' on' : ''}" data-sc-imp="${i}"><b>${['🟢', '🟡', '🔴'][i]} ${I.a[0]}</b><span>${esc(I.a[1])}</span></button>`).join('') + '<p class="sc2-hint">The action follows the importance, so changing it changes the tab.</p>';
     } else if (f === 'V' || f === 'T') {
-      const other = f === 'V' ? (sel >= 1 ? T[c.T.r - 1][0] : null) : T[c.V.r - 1][0], cur = c[f].r;
+      // every attribute is offered; one already used by the other line is marked, and picking it rerolls that line
+      const otherKey = f === 'V' ? (sel >= 1 ? 'T' : null) : 'V', other = otherKey ? T[c[otherKey].r - 1][0] : null, cur = c[f].r;
       title = f === 'V' ? '🟢 Other things to see' : '🟡 Other tells';
-      h = T.map((m, i) => { const ver = f === 'V' ? m[1] : (sel === 2 && m[3] ? m[3] : m[2]); if (!ver || m[0] === other) return ''; return opt(i + 1, i + 1 === cur, m[0], ver[1], `<em class="sc2-d">d10: ${i + 1}</em>`); }).join('');
+      h = T.map((m, i) => { const ver = f === 'V' ? m[1] : (sel === 2 && m[3] ? m[3] : m[2]); if (!ver) return ''; return opt(i + 1, i + 1 === cur, m[0], ver[1], `<em class="sc2-d">d10: ${i + 1}</em>`, m[0] === other ? (f === 'V' ? 'now the tell' : 'now the see') : ''); }).join('');
     } else if (f === 'PD') {
       title = '🔴 Other defining details'; h = this.P().map((p, i) => opt(i + 1, i + 1 === c.PD.r, p[0], p[2], `<em class="sc2-d">d3: ${i + 1}</em>`)).join('');
     } else if (f === 'E') {
       const b = this.band(sel); title = 'Other moods';
       h = SC_MOODS.map((m, i) => opt(i + 1, i + 1 === c.E.r, m[b], m[0].toLowerCase(), `<em class="sc2-d">d10: ${i + 1}</em>`)).join('');
-      if (sel === 2) h = `<div class="sc2-str"><span>Strength</span>${[[1, 'Low'], [2, 'Medium'], [4, 'High']].map(([i, l]) => `<button data-sc-pick="Ei" data-v="${i}" class="${this.band(2) === (i === 4 ? 3 : i) ? 'on' : ''}">${l}</button>`).join('')}</div>` + h;
+      if (sel === 2 && !compact) h = `<div class="sc2-str"><span>Strength</span>${[[1, 'Low'], [2, 'Medium'], [4, 'High']].map(([i, l]) => `<button data-sc-pick="Ei" data-v="${i}" class="${this.band(2) === (i === 4 ? 3 : i) ? 'on' : ''}">${l}</button>`).join('')}</div>` + h;
     } else if (f === 'voice') {
       title = 'Other voices'; h = SC_VOICE.map((v, i) => opt(i + 1, i + 1 === r.voice.r, v[0], v[2], `<em class="sc2-d">d8: ${i + 1}</em>`)).join('');
     }
-    return `<div class="sc2-pane sc2-swap"><div class="sc2-ph">${title} <span>tap to swap</span></div><div class="sc2-opts">${h}</div></div>`;
+    if (!compact) return { title, h };
+    const lab = { name: 'Name', V: '🟢 See', T: '🟡 Tell', PD: '🔴 Defining', E: 'Mood', voice: 'Voice' }[f] || title;
+    return `<div class="sc2-grp"><button class="sc2-glab" data-sc-focus="${f}" title="Show these in full, with what each means">${lab} ›</button><div class="sc2-chips">${h}</div></div>`;
   },
   /** Your guidance for the focused line at this level: a bold takeaway, short labelled rows, the long text folded away. */
   whyHtml(sel, f) {
@@ -10913,7 +10933,7 @@ const Screen = {
       const sec = ev.target.closest('[data-sc-sec]'); if (sec) { this.secMove(sec.dataset.g, sec.dataset.scSec); return; }
       const pk = ev.target.closest('[data-sc-pick]'); if (pk) { if (!this.r) this.rollAll(); this.pick(pk.dataset.scPick, +pk.dataset.v); this.paintGen('#sc-roller .sc2-swap'); return; }
       const fo = ev.target.closest('[data-sc-focus]'), btn = ev.target.closest('button');
-      if (fo && !(btn && fo.contains(btn))) { this.st.focus = fo.dataset.scFocus; this.save(); this.paintGen(`[data-sc-focus="${fo.dataset.scFocus}"]`); return; }
+      if (fo && !(btn && btn !== fo && fo.contains(btn))) { this.st.focus = fo.dataset.scFocus; this.save(); this.paintGen(`[data-sc-focus="${fo.dataset.scFocus}"]`); return; }
       const b = ev.target.closest('[data-sc-imp],[data-sc-subj],[data-sc-rr],[data-sc-cell],[data-sc-act],[data-sc-dice],[data-sc-study]');
       if (!b) { if (menu && !menu.hidden && !ev.target.closest('.sc-menu')) menu.hidden = true; return; }
       if (b.dataset.scStudy) { this.st.study = b.dataset.scStudy === '1'; this.save(); const m = $('#scMicro'); if (m) m.innerHTML = this.microHtml(); return; }

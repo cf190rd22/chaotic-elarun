@@ -1425,15 +1425,17 @@ async function setPlay(patch, keys) {
 const setTurn = (patch) => setPlay({ turn: patch === null ? {} : { ...(CL().play?.turn || {}), ...patch } }, ['turn']);
 /** Next turn (the dock's ⟳ or Quick stats' Turn): turn-long modes off, ticks back, the round on by one. */
 async function nextTurn() {
-  const keys = A.turnModeKeys(CL());
+  const keys = A.turnModeKeys(CL()), was = CL().play?.activeModes || [];
   const r = P.newTurn(CL(), keys);
+  const afT = modesAfter(r.character, keys.filter((k) => was.includes(k))); r.character = afT.character;
   const p = r.character.play = { ...(r.character.play || {}), turn: {} };
   if (p.battle) p.battle = { ...p.battle, round: (p.battle.round || 1) + 1 };
   r.character.stamps = { ...(r.character.stamps || {}), turn: new Date().toISOString(), battle: new Date().toISOString() };
   await apply({ character: r.character, events: [] });
   const ended = r.events[0].ended;
-  if (inBattle()) { if (lsGet('dockMin', false) && (RM.remindersAt(CL(), LB(), 'turn').length || RM.remindersAt(CL(), LB(), 'turnEnd').length)) { lsSet('dockMin', false); renderDock(); } if (ended.length) toast(`${ended.length} mode${ended.length > 1 ? 's' : ''} switched off`); return; }
+  if (inBattle()) { if (lsGet('dockMin', false) && (RM.remindersAt(CL(), LB(), 'turn').length || RM.remindersAt(CL(), LB(), 'turnEnd').length)) { lsSet('dockMin', false); renderDock(); } if (ended.length) toast(`${ended.length} mode${ended.length > 1 ? 's' : ''} switched off`); showAfter(afT.lines); return; }
   toast(ended.length ? `New turn: ${ended.length} mode${ended.length > 1 ? 's' : ''} switched off` : 'New turn. No turn-long modes were on.');
+  showAfter(afT.lines);
 }
 /** A save that ends a condition at the end of your turn (Hold Person: WIS): set it once, roll it each turn. */
 async function condSaveSet(name) {
@@ -1958,6 +1960,21 @@ function modeParts(stat) {
   const c = state.char, on = c?.play?.activeModes || [], ctx = { mods: D.mods, pb: D.pb }, prefs = A.actionPrefs(c);
   return on.map((k) => { const n = +(A.modeAdjust({ ...c, play: { ...c.play, activeModes: [k] } }, ctx)[stat] || 0); return n ? [prefs.modes[k]?.label || k, n] : null; }).filter(Boolean);
 }
+/** The modes switched on that change a save or skill ('save:STR', 'skill:Stealth'): their names (a number or Advantage). */
+function modeTouches(k) {
+  const c = state.char, on = c?.play?.activeModes || [];
+  if (!on.length) return [];
+  const ctx = { mods: D.mods, pb: D.pb }, prefs = A.actionPrefs(c), [kind, name] = k.split(':');
+  const ab = kind === 'skill' ? D.skills?.[name]?.ab : name;
+  return on.filter((m) => {
+    const one = { ...c, play: { ...c.play, activeModes: [m] } }, a = A.modeAdjust(one, ctx);
+    const num = kind === 'skill' ? a.skills?.[name] || a.checks?.[ab] : a.saves?.[name] || a.allSaves;
+    const adv = A.modeMarks(one).some((x) => x.target === k || x.target === `check:${ab}` && kind === 'skill' || (x.target === 'allSaves' && kind === 'save'));
+    return !!num || adv;
+  }).map((m) => prefs.modes[m]?.label || m);
+}
+const mhl = (k) => { const t = modeTouches(k); return t.length ? [' mhl', `Changed by ⚡ ${t.join(', ')}`] : ['', '']; };
+
 /** The class and hover text of a number a mode has changed for now (a different colour and ⚡, so you can see it). */
 function modCell(stat, base, what) {
   if (stat === 'speed') {
@@ -3253,9 +3270,9 @@ function actionsHtml() {
   // Nothing pinned: no empty box, just a one-line tip until it's dismissed.
   const quick = !quickList.length ? (lsGet('qrTipSeen', false) ? '' : `<div class="qr-tip small muted"><span>${ico('fa:thumbtack')} Tap the <i class="qdot-i"></i> dot on any row to pin it to a <b>Quick ref</b> box here.</span><button type="button" class="icon" data-act="qrTip" aria-label="Got it">${ico('fa:xmark')}</button></div>`)
     : `<details class="card act-qr" data-fold="qref"${qOpen ? ' open' : ''}><summary><span class="grow">▸ Quick ref · ${plural(quickList.length, 'item')}</span><span class="muted">${qOpen ? '▾' : '▸'}</span></summary>${quickList.length ? `<div class="qr-grid">${quickList.map((r) => `<button class="qr t-${kindOf(r)}" data-act="aInfo" data-key="${esc(r.key)}"><span class="qk">${esc(r.kind === 'spell' ? 'Spell' : r.tag)}</span><span class="qn">${esc(r.name)}</span>${r.tracker ? `<span class="qu num">${r.tracker.left}/${r.tracker.max}</span>` : ''}<i class="qdot${r.tracker && !r.tracker.left ? ' out' : ''}"></i></button>`).join('')}</div>` : '<p class="small muted qr-empty">Tap the <i class="qdot-i"></i> dot on any row below to pin it here.</p>'}</details>`;
-  const modes = rows.filter((r) => r.mode && !r.hidden);
+  const modes = rows.filter((r) => r.mode && !r.hidden).sort((a, b) => (b.modeOn ? 1 : 0) - (a.modeOn ? 1 : 0));   // the ones on, first
   const mOpen = state.folds?.modes ?? true;
-  const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ''}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ''}</button><button type="button" class="mode-ed" data-act="aEdit" data-key="${esc(r.key)}" aria-label="Edit ${esc(r.mode.label || r.name)}" title="Edit this mode">✎</button>`).join('')}<button type="button" class="mode-new" data-act="aNewMode">+ New mode</button></div></details>` : '';
+  const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ''}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ''}</button>${r.modeOn ? '' : `<button type="button" class="mode-ed" data-act="aEdit" data-key="${esc(r.key)}" aria-label="Edit ${esc(r.mode.label || r.name)}" title="Edit this mode">✎</button>`}`).join('')}<button type="button" class="mode-new" data-act="aNewMode">+ New mode</button></div></details>` : '';
   const filtersOpen = !!state.actFiltersOpen, cards = false, flat = true;   // grouping by kind (weapons, items, spells) is off for now: one sorted list per group
   const hide = new Set(lsGet('actCols', []));
   const anyOpen = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false);
@@ -3331,9 +3348,47 @@ const modeNum = (v) => (A.isModeDie(v) ? `+${String(v).trim()}` : A.isModeRef(v)
 const modeStatLabel = (st, ad = false) => { const [k, a] = String(st).split(':'); const base = ((ad ? A.MODE_AD : A.MODE_STATS).find(([x]) => x === k) || A.MODE_AD.find(([x]) => x === k) || [k, k])[1]; return a ? ({ save: `${a} saves`, check: `${a} checks`, skill: a, passive: `Passive ${a}`, saveDc: `${a} spell save DC` }[k] || a) : base; };
 const modeSummary = (m) => [...A.modeEffects(m).map((e) => `${modeStatLabel(e.stat)} ${modeNum(e.value)}${e.only ? ` (${e.only} only)` : ''}`), ...(m.adv || []).filter((x) => x && x.target).map((x) => `${x.x === 'dis' ? 'Disadvantage' : 'Advantage'} on ${modeStatLabel(x.target, true).replace(/^Attack rolls against you$/, 'attack rolls against you')}${x.only ? ` (${x.only} only)` : ''}`), m.resist?.length ? `Resistance to ${m.resist.join(', ')}` : '', m.duration === 'turn' ? 'until your next turn' : '', m.notes || ''].filter(Boolean).join(', ');
 /** Switch a mode on or off. A die in its numbers (Defensive Flourish: AC +1d8) is rolled, or typed, as it comes on. */
+/** Items a mode takes off or puts on as it comes on (a Shield off for a form): only those it changed are kept, to undo. */
+function modeGearOn(c, key, m) {
+  const off = [], on = [];
+  for (const id of m.unequip || []) { const it = (c.inventory || []).find((x) => x.id === id); if (it?.equipped) { c = I.updateItem(c, LB(), id, { equipped: false }).character; off.push(id); } }
+  for (const id of m.equip || []) { const it = (c.inventory || []).find((x) => x.id === id); if (it && !it.equipped) { c = I.updateItem(c, LB(), id, { equipped: true }).character; on.push(id); } }
+  if (!off.length && !on.length) return { character: c, names: [] };
+  c = { ...c, play: { ...(c.play || {}), modeGear: { ...(c.play?.modeGear || {}), [key]: { off, on } } } };
+  const nm = (id) => (c.inventory || []).find((x) => x.id === id)?.name;
+  return { character: c, names: [...off.map((id) => `${nm(id)} off`), ...on.map((id) => `${nm(id)} on`)] };
+}
+/** As modes go off: the items they took off go back on, and those they put on come off. */
+function gearBack(c, keys) {
+  const names = [];
+  for (const k of keys) {
+    const g = c.play?.modeGear?.[k]; if (!g) continue;
+    for (const id of g.off || []) { const it = (c.inventory || []).find((x) => x.id === id); if (it && !it.equipped) { c = I.updateItem(c, LB(), id, { equipped: true }).character; names.push(`${it.name} back on`); } }
+    for (const id of g.on || []) { const it = (c.inventory || []).find((x) => x.id === id); if (it?.equipped) { c = I.updateItem(c, LB(), id, { equipped: false }).character; names.push(`${it.name} off`); } }
+    const mg = { ...(c.play.modeGear || {}) }; delete mg[k];
+    c = { ...c, play: { ...c.play, modeGear: mg } };
+  }
+  return { character: c, names };
+}
+/** What modes do as they go off (exhaustion, a condition, a reminder, items back): on the character given, with the lines to show. */
+function modesAfter(c, keys, prefs = A.actionPrefs(c)) {
+  const lines = [];
+  { const gb = gearBack(c, keys); c = gb.character; if (gb.names.length) toast(esc(gb.names.join(', '))); }
+  for (const k of keys) {
+    const m = prefs.modes[k], af = m?.after; if (!af) continue;
+    const label = m.label || k, bits = [];
+    if (+af.exh) { const before = +c.play?.exhaustion || 0; c = P.setExhaustion(c, before + +af.exh).character; bits.push(`Exhaustion ${before} → ${+c.play?.exhaustion || 0}`); }
+    if (af.cond && !(c.play?.conditions || []).some((x) => condName(x) === af.cond)) { c = P.toggleCondition(c, af.cond).character; bits.push(af.cond); }
+    if (af.note) bits.push(af.note);
+    if (bits.length) lines.push(`<p><b>⚡ ${esc(label)} ended:</b> ${bits.map(esc).join('. ')}</p>`);
+  }
+  return { character: c, lines };
+}
+const showAfter = (lines) => lines.length ? ask('Mode ended', lines.join(''), [{ label: 'OK', value: null, kind: 'primary' }]) : null;
+
 async function modeToggle(key) {
   const c = CL(), m = A.actionPrefs(c).modes[key] || {}, on = (c.play?.activeModes || []).includes(key), label = m.label || key;
-  if (on) { await apply(A.toggleMode(c, key)); toast(`⚡ ${esc(label)} off`); return; }
+  if (on) { const af = modesAfter(A.toggleMode(c, key).character, [key]); await apply({ character: af.character, events: [] }); toast(`⚡ ${esc(label)} off`); return showAfter(af.lines); }
   // A number its text says you roll (Defensive Flourish: "add the number rolled to your AC") that the mode doesn't have
   // yet: asked for all the same, and kept in the mode from now on.
   const row = actRow(key), fromText = row?.text ? suggestMode(row.text, { columns: D.columns }).effects.filter((e) => e.value === 'die' && !A.modeEffects(m).some((x) => x.stat === e.stat)) : [];
@@ -3370,6 +3425,7 @@ async function modeToggle(key) {
   if (spendT?.type === 'ward') { if (!spendT.up) next = P.raiseWard(next, LB(), m.spend).character; }
   else if (spendT && spendT.left > 0) next = P.useTracker(next, LB(), m.spend, 1).character;
   if (m.onInsp) next = P.setInspiration(next, true).character;
+  { const g = modeGearOn(next, key, m); next = g.character; if (g.names.length) setTimeout(() => toast(esc(g.names.join(', '))), 600); }
   // Temporary HP as it comes on (False Life): kept only if more than you have, as temporary HP don't stack.
   const ctx = { mods: D.mods, pb: D.pb };
   const temp = A.modeEffects(m).filter((e) => e.stat === 'tempHp').reduce((n, e) => Math.max(n, A.effNow(e, values || {}, ctx)), 0);
@@ -3378,7 +3434,7 @@ async function modeToggle(key) {
   const what = A.modeNowText(mode, values || {}, ctx), u = until ?? mode.duration ?? '';
   // On, but nothing changes: say so plainly, rather than look as if it did nothing.
   const cur = A.actionPrefs(CL()).modes[key] || mode;
-  if (!what && !A.modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend && !(cur.shows || []).length) {
+  if (!what && !A.modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend && !cur.after && !(cur.unequip || []).length && !(cur.equip || []).length && !(cur.shows || []).length) {
     toast(`⚡ ${esc(label)} is on, but it doesn't change any numbers yet. <button type="button" class="linkish" data-act="aModeSetup" data-key="${esc(key)}">Set what it changes</button>`, 'alert', 8000, true); return;
   }
   toast(`⚡ ${esc(label)} on${what ? `: ${esc(what)}` : ''}${u === 'turn' ? ' until your next turn' : u === 'battle' ? ' until the battle ends' : ''}${!what && mode.notes ? ` · ${esc(mode.notes)}` : ''}`, values ? 'alert' : '');
@@ -3749,6 +3805,16 @@ async function actionEdit(r, { mode = false } = {}) {
         <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? 'selected' : ''}>${esc(tkFull(t))} (${t.left}/${t.max})</option>`).join('')}<option value="__new">+ A new tracker for ${esc(r.name)}</option></select></label>
         <div id="aeNewTk" class="row wrap small" hidden><label>Uses <input id="aeNewMax" type="number" min="1" value="1" style="width:64px"></label><label>Comes back on <select id="aeNewReset"><option value="long">Long Rest</option><option value="short">Short Rest</option><option value="dawn">Dawn</option></select></label></div>
         <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
+      <section class="me-sec"><h4>Items while it’s on</h4>
+        <div id="aeGear" class="me-shows">${[['unequip', 'Takes off'], ['equip', 'Puts on']].flatMap(([w, l]) => (m[w] || []).map((id) => { const it = (CL().inventory || []).find((x) => x.id === id); return it ? `<span class="chip-x" data-gear="${w}" data-gid="${esc(id)}">${l}: ${esc(it.name)} <button type="button" data-show-del aria-label="Take it off the list">✕</button></span>` : ''; })).join('')}</div>
+        <div class="row wrap"><select id="aeGearOff"><option value="">+ Take off while it’s on…</option>${(CL().inventory || []).map((it) => `<option value="${esc(it.id)}">${esc(it.name)}${it.equipped ? ' (equipped)' : ''}</option>`).join('')}</select>
+        <select id="aeGearOn"><option value="">+ Put on while it’s on…</option>${(CL().inventory || []).map((it) => `<option value="${esc(it.id)}">${esc(it.name)}${it.equipped ? ' (equipped)' : ''}</option>`).join('')}</select></div>
+        <p class="small muted">E.g. your Shield comes off as the form starts and goes back on when it ends (also at the end of a battle or a Long Rest).</p></section>
+      <section class="me-sec"><h4>When it goes off</h4>
+        <div class="row wrap small"><label>Exhaustion <select id="aeAfExh">${[0, 1, 2, 3].map((n) => `<option value="${n}" ${(+m.after?.exh || 0) === n ? 'selected' : ''}>${n ? `+${n} level${n > 1 ? 's' : ''}` : 'None'}</option>`).join('')}</select></label>
+        <label>A condition <select id="aeAfCond"><option value="">None</option>${CONDITIONS.map((x) => `<option ${m.after?.cond === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+        <label class="small">A reminder <input id="aeAfNote" value="${esc(m.after?.note || '')}" placeholder="e.g. Can't use it again until a Short Rest"></label>
+        <p class="small muted">Done when you switch it off, when the Turn button ends it, or when you end the battle. Not on a rest.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div></section>
       <section class="me-sec"><h4>How long</h4>
@@ -3762,6 +3828,7 @@ async function actionEdit(r, { mode = false } = {}) {
     onOpen: (el) => { if (isMode && !r.mode && text) setTimeout(() => modeSuggest(text)); el.addEventListener('change', (e) => {
       if (e.target.id === 'aeMode') { el.querySelector('#aeModeBox').hidden = !e.target.checked; if (e.target.checked && text && !el.querySelector('#aeNums .me-row, #aeAds .me-row')) modeSuggest(text); }
       if (e.target.id === 'aeSpend') el.querySelector('#aeNewTk').hidden = e.target.value !== '__new';
+      if ((e.target.id === 'aeGearOff' || e.target.id === 'aeGearOn') && e.target.value) { const w = e.target.id === 'aeGearOff' ? 'unequip' : 'equip', id = e.target.value, nm = e.target.selectedOptions[0].textContent.replace(/ \(equipped\)$/, ''); el.querySelector(`#aeGear [data-gid="${CSS.escape(id)}"]`)?.remove(); el.querySelector('#aeGear').insertAdjacentHTML('beforeend', `<span class="chip-x me-new" data-gear="${w}" data-gid="${esc(id)}">${w === 'unequip' ? 'Takes off' : 'Puts on'}: ${esc(nm)} <button type="button" data-show-del aria-label="Take it off the list">✕</button></span>`); e.target.value = ''; }
       if (e.target.id === 'aeShowAdd' && e.target.value) { const k = e.target.value, o = e.target.selectedOptions[0]; if (!el.querySelector(`[data-showk="${CSS.escape(k)}"]`)) el.querySelector('#aeShows').insertAdjacentHTML('beforeend', `<span class="chip-x me-new" data-showk="${esc(k)}">${esc(o.textContent)} <button type="button" data-show-del aria-label="Take it off">✕</button></span>`); e.target.value = ''; }
       if (e.target.classList.contains('me-stat')) { const sub = e.target.parentElement.querySelector('.me-sub'), h = modeSubOptions(e.target.value, ''); sub.innerHTML = h; sub.hidden = !h; }
     }); },
@@ -3771,7 +3838,7 @@ async function actionEdit(r, { mode = false } = {}) {
       if (add) document.getElementById(add.dataset.meAdd === 'num' ? 'aeNums' : 'aeAds').insertAdjacentHTML('beforeend', modeRowHtml(add.dataset.meAdd, add.dataset.meAdd === 'num' ? 'ac' : 'save:STR', add.dataset.meAdd === 'num' ? '' : 'adv'));
       if (del) del.closest('.me-row').remove();
       if (ev.target.closest('[data-me-suggest]')) modeSuggest(text);
-      if (ev.target.closest('[data-show-del]')) ev.target.closest('[data-showk]').remove();
+      if (ev.target.closest('[data-show-del]')) ev.target.closest('[data-showk],[data-gid]').remove();
       if (ev.target.closest('[data-me-newatk]')) finish('newatk');
     },
   });
@@ -3802,7 +3869,7 @@ async function actionEdit(r, { mode = false } = {}) {
       const rr = T.addTracker(c, { label: r.name, max: Math.max(1, +val('aeNewMax') || 1), reset: val('aeNewReset') || 'long', actionLink: r.name, ...(r.itemId ? { item: r.itemId } : {}) });
       c = rr.character; spendKey = rr.events[0].key;
     }
-    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, ...(res.length ? { resist: res } : {}), ...(shows.length ? { shows } : {}), ...(document.getElementById('aeInsp')?.checked ? { onInsp: true } : {}), ...(spendKey ? { spend: spendKey } : {}), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character;
+    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, ...(res.length ? { resist: res } : {}), ...(shows.length ? { shows } : {}), ...(document.getElementById('aeInsp')?.checked ? { onInsp: true } : {}), ...(spendKey ? { spend: spendKey } : {}), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}), ...(() => { const g = (w) => [...document.querySelectorAll(`#aeGear [data-gear="${w}"]`)].map((x) => x.dataset.gid); return { ...(g('unequip').length ? { unequip: g('unequip') } : {}), ...(g('equip').length ? { equip: g('equip') } : {}) }; })(), ...(() => { const af = { ...(+val('aeAfExh') ? { exh: +val('aeAfExh') } : {}), ...(val('aeAfCond') ? { cond: val('aeAfCond') } : {}), ...(val('aeAfNote').trim() ? { note: val('aeAfNote').trim() } : {}) }; return Object.keys(af).length ? { after: af } : {}; })() }).character;
   } else if (r.mode) c = A.setMode(c, r.key, null).character;
   await apply({ character: c, events: [] });
   // DM: the mode for everyone (kept with the rulings, sent with the library).
@@ -3952,13 +4019,13 @@ function sideCardMap() {
   const ad = (k) => { const h = ad0(k); return why(k) ? `<span class="ad-auto" title="${esc(why(k))}">${h}</span>` : h; };
   const bcls = (k) => (marks[k] === 'adv' ? ' adv' : marks[k] === 'dis' || marks[k] === 'fail' ? ' dis' : '');
   const abil = `<div class="card" id="abilCard"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">🔒</span>' : ''}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join('')}</div></div>`;
-  const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li"><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
+  const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li${mhl('save:' + k)[0]}" ${mhl('save:' + k)[1] ? `title="${esc(mhl('save:' + k)[1])}"` : ''}><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
   const DF = defences(c, LB(), D);
   const svIcon = (x) => x === 'adv' ? '<span class="sv-ic a" title="Advantage">A</span>' : x === 'dis' ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
   const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, ''))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : ''}</span></div>`).join('')}</div>` : '';
   const savesAll = saves.replace(/<\/div>$/, svNotes + '</div>');
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
-  const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li" title="${esc(skillWhy(c, n, s).text)}">${dot(n, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
+  const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li${mhl('skill:' + n)[0]}" title="${esc([skillWhy(c, n, s).text, mhl('skill:' + n)[1]].filter(Boolean).join('. '))}">${dot(n, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = D.proficiencies || c.proficiencies || {};
   // One line per way of casting: each class, then each feat or species trait that gives spells (Magic Initiate, Elven
   // Lineage), named "<source> spells", even when its numbers match a class's.
@@ -4886,7 +4953,7 @@ async function onClick(ev) {
     case 'gold': return goldDialog(+el.dataset.d);
     case 'shortRest': closeBarDrop(); return shortRestDialog();
     case 'longRest': closeBarDrop(); return longRestDialog();
-    case 'endBattle': { const r = P.endBattle(CL()); r.character.play = { ...(r.character.play || {}), turn: {}, battle: null, condSaves: {} }; r.character.stamps = { ...(r.character.stamps || {}), turn: new Date().toISOString(), battle: new Date().toISOString(), condSaves: new Date().toISOString() }; return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared')); }
+    case 'endBattle': { const wasOn = CL().play?.activeModes || [], r = P.endBattle(CL()), afB = modesAfter(r.character, wasOn); r.character = afB.character; setTimeout(() => showAfter(afB.lines), 400); r.character.play = { ...(r.character.play || {}), turn: {}, battle: null, condSaves: {} }; r.character.stamps = { ...(r.character.stamps || {}), turn: new Date().toISOString(), battle: new Date().toISOString(), condSaves: new Date().toISOString() }; return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared')); }
     case 'undo': return undoLast();
     case 'oaMade': { const on = !CL().play?.turn?.oaMade; return setTurn(on ? { oaMade: true, reaction: true } : { oaMade: false }); }
     case 'battlePin': return toggleBattlePin(el.dataset.key);
@@ -5552,6 +5619,7 @@ async function longRestDialog() {
   const endConc = conc ? !!$('#lrConc')?.checked : true;
   const landPick = $('#lrLand')?.value;
   const res = P.longRest(CL(), LB(), { endConcentration: endConc });
+  res.character = gearBack(res.character, Object.keys(CL().play?.modeGear || {})).character;   // items a mode took off go back on
   await apply(res, { snapshot: 'Before Long Rest' });
   const rr = res.events.find((e) => e.type === 'regainRoll');
   if (rr) await dawnRollDialog(rr.rolls);

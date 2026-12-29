@@ -8510,6 +8510,31 @@ ${it.text || ""}`)])];
       return { dice: w.dice, type: type || types.join("/"), note: `${w.source}, once a turn`, pick: types.length > 1 ? { source: w.source, types, type } : null };
     });
   }
+  var TERM = "(?:\\d*d\\d+|\\d+|STR|DEX|CON|INT|WIS|CHA|PROF|PB)";
+  function customHit(hit, vars) {
+    const s = String(hit || "").replace(/[\u2212\u2013]/g, "-").trim();
+    if (!s) return null;
+    if (/^[+-]?\d+$/.test(s)) return { attack: +s };
+    const dc = /^DC\s*(.+?)(?:\s+(STR|DEX|CON|INT|WIS|CHA)(?:\s+save)?)?$/i.exec(s);
+    if (dc) {
+      const n2 = /^\d+$/.test(dc[1].trim()) ? +dc[1] : bonusOf(dc[1], vars);
+      if (n2) return dc[2] ? { save: dc[2].toUpperCase(), dc: n2 } : { text: `DC ${n2}` };
+    }
+    if (new RegExp(`^[+-]?\\s*${TERM}(?:\\s*[+-]\\s*${TERM})*$`, "i").test(s) && !/d\d/i.test(s)) return { attack: bonusOf(s, vars) };
+    return { text: s };
+  }
+  function customEffect(effect, vars) {
+    const s = String(effect || "").replace(/[\u2212\u2013]/g, "-").trim();
+    const m = new RegExp(`^(${TERM}(?:\\s*[+-]\\s*${TERM})*)(?:\\s+(.*))?$`, "i").exec(s);
+    if (!m || !/d\d/i.test(m[1])) return { text: s };
+    const parts2 = m[1].replace(/\s+/g, "").match(/[+-]?[^+-]+/g) || [];
+    let dice = "", n2 = 0;
+    for (const p of parts2) {
+      if (/d\d/i.test(p)) dice += (dice && !/^[+-]/.test(p) ? "+" : "") + p;
+      else n2 += /^[+-]?\d+$/.test(p) ? +p : bonusOf(p, vars);
+    }
+    return { dice: dice.replace(/^\+/, "") + (n2 ? n2 > 0 ? `+${n2}` : `${n2}` : ""), type: (m[2] || "").trim() };
+  }
   function actionRows(c, lib, d) {
     const prefs = actionPrefs(c), rows = [], seen = /* @__PURE__ */ new Set();
     const castFor = (from) => d.casting.find((x) => fold(x.cls) === fold(from || "")) || d.casting[0] || null;
@@ -8715,8 +8740,8 @@ ${cleanName(f.name)}: ${p.text}`;
       name: a.name,
       group: a.group || "action",
       range: a.range || "",
-      hit: a.hit ? /^[+-]?\d+$/.test(a.hit) ? { attack: +a.hit } : { text: a.hit } : null,
-      effects: a.effect ? [/^[\dd+\- ]+$/i.test(a.effect.split(/\s+(?=[A-Za-z])/)[0]) ? { dice: a.effect.split(/\s+(?=[A-Za-z])/)[0].replace(/\s+/g, ""), type: a.effect.split(/\s+(?=[A-Za-z])/).slice(1).join(" ") } : { text: a.effect }] : [],
+      hit: customHit(a.hit, ownVars),
+      effects: a.effect ? [customEffect(a.effect, ownVars)] : [],
       comp: "",
       text: a.notes || "",
       custom: true,
@@ -16561,7 +16586,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         tag: { weapon: "Weapon", item: "Item", feature: "Feature", custom: "Custom" }[r.kind] || cap13(r.kind || ""),
         src: r.from || "",
         notesKey: "act:" + r.key,
-        desc: desc || '<p class="muted">No description in your database for this. Add your own in the notes above, or with \u270E Edit on the Items page.</p>',
+        desc: desc || (r.custom ? '<p class="muted">Your own action: add a description with \u270E Edit below (Notes), or in My notes above.</p>' : '<p class="muted">No description in your database for this. Add your own in the notes above, or with \u270E Edit on the Items page.</p>'),
         descFold: true,
         extra: (inv && r.kind === "weapon" ? weaponTogglesHtml(inv) : "") + (r.mode ? `<div class="banner">Mode: ${esc(modeSummary(r.mode))}</div>` : ""),
         pins: starQuickBtns(r) + pinBtn(bKey(r)),
@@ -19255,7 +19280,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const v = await ask(
       `Edit: ${r.name}`,
       `${featAdj ? `<button type="button" class="ie-go" data-ie-go="own">\u270E Adjust numbers: save or attack, damage, range <span class="small muted">(for you)</span></button>` : ""}${itemId && !featAdj ? `<button type="button" class="ie-go" data-ie-go>\u270E Adjust numbers: hit, damage, proficiency, range <span class="small muted">(the item itself)</span></button>` : ""}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>\u270E Adjust numbers: attack or save, damage, range <span class="small muted">(this spell, for you)</span></button>` : ""}<label>Group <select id="aeGroup">${[...GROUPS2, ["hidden", "Hidden"]].map(([g2, l]) => `<option value="${g2}" ${group === g2 ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-    ${r.custom ? aaTkSel(r.tracker?.key || "") : ""}
+    ${r.custom ? (() => {
+        const a = (actionPrefs(CL()).custom || []).find((x) => x.key === r.key) || {};
+        return `<label>Name <input id="aeName" value="${esc(a.name || r.name)}" autocomplete="off"></label>
+    <div class="row wrap"><label class="grow">Range <input id="aeRange" value="${esc(a.range || "")}" placeholder="e.g. 5 ft"></label><label class="grow">Hit / DC <input id="aeHit" value="${esc(a.hit || "")}" placeholder="STR+PROF, +5 or DC 8+WIS+PROF WIS"></label></div>
+    <label>Effect <input id="aeEff" value="${esc(a.effect || "")}" placeholder="1d8+STR Slashing, or Prone"></label>
+    <label>Notes <textarea id="aeCNotes" style="min-height:60px">${esc(a.notes || "")}</textarea></label>
+    <p class="small muted">STR, DEX\u2026 and PROF are worked out from your sheet, so they keep up as you level.</p>`;
+      })() + aaTkSel(r.tracker?.key || "") : ""}
     <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? "checked" : ""}> A mode you switch on and off (shown under \u26A1 Modes)</label>
     <div id="aeModeBox" class="me-box" ${isMode ? "" : "hidden"}>
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>\u2728 Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ""}
@@ -19324,6 +19356,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const g = val("aeGroup");
     if (g !== (r.ownHidden ? "hidden" : r.group)) c = setGroup(c, r.key, g).character;
     if (r.custom && document.getElementById("aaTk") && val("aaTk") !== (r.tracker?.key || "")) c = updateCustom(c, r.key, { tracker: val("aaTk") || null }).character;
+    if (r.custom && document.getElementById("aeName")) c = updateCustom(c, r.key, { name: val("aeName").trim() || r.name, range: val("aeRange").trim(), hit: val("aeHit").trim(), effect: val("aeEff").trim(), notes: val("aeCNotes").trim() }).character;
     if (document.getElementById("aeMode").checked) {
       const box = document.getElementById("aeModeBox"), { effects, adv } = readModeRows(box);
       const res = [...box.querySelectorAll("[data-res]:checked")].map((x) => x.dataset.res);
@@ -19413,8 +19446,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       "Add an action",
       `<label>Name <input id="aaName" autocomplete="off"></label>
     <label>Group <select id="aaGroup">${GROUPS2.map(([g, l]) => `<option value="${g}">${l}</option>`).join("")}</select></label>
-    <div class="row wrap"><label class="grow">Range <input id="aaRange" placeholder="e.g. 30 ft"></label><label class="grow">Hit / DC <input id="aaHit" placeholder="+5 or DC 14 WIS"></label></div>
-    <label>Effect <input id="aaEff" placeholder="e.g. 2d6 Fire, or Prone"></label>
+    <div class="row wrap"><label class="grow">Range <input id="aaRange" placeholder="e.g. 30 ft"></label><label class="grow">Hit / DC <input id="aaHit" placeholder="STR+PROF, +5 or DC 8+WIS+PROF WIS"></label></div>
+    <label>Effect <input id="aaEff" placeholder="1d8+STR Slashing, 2d6 Fire, or Prone"></label>
+    <p class="small muted">STR, DEX\u2026 and PROF are worked out from your sheet, so they keep up as you level.</p>
     <label>Notes <textarea id="aaNotes" style="min-height:70px"></textarea></label>
     ${aaTkSel()}<p class="small muted">Its controls go on the row: Use for uses, the dice for rolled dice, Raise, Damage and Regain for a ward.</p>`,
       [{ label: "Cancel", value: null }, { label: "Add", value: "add", kind: "primary" }],
@@ -28444,7 +28478,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 201;
+  var BUILD = 202;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

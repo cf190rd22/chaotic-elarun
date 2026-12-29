@@ -3078,6 +3078,7 @@ class SearchIndex {
 
     // Name bonuses dominate the ranking: the thing you typed the name of comes first.
     const qName = phrases[0] || SearchIndex.foldName(String(query).replace(/["*?]/g, ''));
+    const qWords = qName.split(/[^a-z0-9+]+/).filter(Boolean);
     const slots = [];
     const score = new Float64Array(n);
     for (let s = 0; s < n; s++) {
@@ -3094,6 +3095,7 @@ class SearchIndex {
       else if (nm.startsWith(qName)) sc += 600;
       else if ((' ' + nm).includes(' ' + qName) || nm.includes('-' + qName) || nm.includes('(' + qName)) sc += 400;
       else if (nm.includes(qName)) sc += 250;
+      else if (qWords.length > 1 && qWords.every((w) => (' ' + nm.replace(/[^a-z0-9+]+/g, ' ') + ' ').includes(' ' + w + ' '))) sc += 200; // "studded leather +1" -> Studded Leather Armor +1
       score[s] = sc - nm.length * 0.05; // shorter names win ties
       slots.push(s);
     }
@@ -5020,9 +5022,9 @@ const Parsers = (() => {
     }).flatMap((r) => {
       // "Armor, +1, +2, or +3": the rules entry, plus one entry per armour and bonus with its own numbers
       const e = r.entry;
-      if (e.type !== 'item' || typeof GEAR === 'undefined' || !GEAR.autoSplit(e)) return [r];
-      const v = GEAR.variants(e);
-      return [r, ...v.map((x) => ({ ...r, warnings: [], entry: makeEntry({ type: 'item', name: x.name, source: e.source, fields: x.fields, text: e.text, sections: [], tags: [...(e.tags || [])] }) }))];
+      if (e.type !== 'item' || typeof GEAR === 'undefined') return [r];
+      const v = GEAR.autoVariants(e);
+      return [r, ...v.map((x) => ({ ...r, warnings: [], entry: makeEntry({ type: 'item', name: x.name, source: e.source, fields: x.fields, text: x.text || e.text, sections: [], tags: [...(e.tags || [])] }) }))];
     });
   }
 
@@ -5166,7 +5168,84 @@ const GEAR = {
     });
   },
   /** Split on import without asking: the plain families and tiered items (a handful of entries each). */
-  autoSplit(e) { return this.generic(e) || this.tierOnly(e).length > 0; },
+  autoSplit(e) { return this.autoVariants(e).length > 0; },
+  /** The entries made without asking: by bonus, then by rarity ("Spell Scroll (Level 3)", "Dusk Dagger (Rare)"). */
+  autoVariants(e) {
+    if (e.type !== 'item' || !e.fields || e.fields['Variant of']) return [];
+    // every armour/weapon it can be (and every bonus), then every rarity the text gives
+    return [...this.variants(e), ...this.rarityVariants(e)];
+  },
+  RAR: /\b(very rare|uncommon|common|rare|legendary|artifact)\b/i,
+  rar: (x) => cap(String(x).toLowerCase().replace(/\s+/g, ' ')),
+  /** "Rarity Varies" items: one entry per rarity, found in whichever way the text gives them. */
+  rarityVariants(e) {
+    if (e.type !== 'item' || !e.fields || e.fields['Variant of'] || !/^\s*(?:rarity\s+)?varies\b/i.test(e.fields.Rarity || '')) return [];
+    const T = String(e.text || ''), lines = T.split('\n'), N = e.name, R = this.RAR, rar = this.rar;
+    const mk = (name, rarity, extra = {}, text) => {
+      const f = { Type: e.fields.Type || 'Wondrous Item', Rarity: rarity };
+      if (e.fields.Attunement) f.Attunement = e.fields.Attunement;
+      Object.assign(f, extra);
+      f['Variant of'] = N;
+      return { name, fields: f, text };
+    };
+    // 1. A table with a Rarity column: "Spell Level | Rarity | Save DC | Attack Bonus", "Rarity | Ward Hit Points".
+    for (let i = 0; i < lines.length; i++) {
+      const head = lines[i].split('\t').map((x) => x.trim());
+      const ri = head.findIndex((h) => /^rarity$/i.test(h));
+      if (head.length < 2 || ri < 0) continue;
+      const body = [];
+      for (let j = i + 1; j < lines.length && lines[j].includes('\t'); j++) body.push(lines[j].split('\t').map((x) => x.trim()));
+      const rows = body.filter((r) => R.test(r[ri] || ''));
+      if (rows.length < 2) continue;
+      const ki = ri === 0 ? -1 : 0, kh = ki < 0 ? '' : head[ki];
+      const noun = (/\bnumber of (\w+)/i.exec(kh) || [])[1];
+      const label = (v) => ki < 0 ? rar(v) : /level/i.test(kh) ? (/^cantrip/i.test(v) ? 'Cantrip' : `Level ${v}`) : noun ? `${v} ${noun.toLowerCase()}` : v;
+      return rows.map((r) => {
+        const x = {};
+        head.forEach((h, ci) => { if (ci !== ri && r[ci] && !/^[—–-]$/.test(r[ci])) x[ci === ki && noun ? cap(noun.toLowerCase()) : cap(h.toLowerCase()).replace(/\b(dc|ac|hp)\b/gi, (w) => w.toUpperCase())] = r[ci]; });
+        return mk(`${N} (${label(r[ki < 0 ? ri : ki])})`, rar(r[ri]), x);
+      });
+    }
+    // 2. Lead-in members: "Arrowhead (Uncommon). …", "Blade (Uncommon +1, Rare +2, Very Rare +3). …"
+    const reLead = /^([A-Z][\w’' -]{0,30}?) \(((?:very rare|uncommon|common|rare|legendary|artifact)[^)]*)\)\.\s+(.*)$/i;
+    const leads = []; lines.forEach((l, i) => { const m = reLead.exec(l.trim()); if (m) leads.push({ i, m }); });
+    if (leads.length >= 2) {
+      const intro = lines.slice(0, leads[0].i).join('\n').trim();
+      const out = [];
+      leads.forEach(({ i, m }, k) => {
+        const end = k + 1 < leads.length ? leads[k + 1].i : lines.length;
+        const own = [m[3], ...lines.slice(i + 1, end).filter((l) => l.trim() && l.trim() !== N)].join('\n');
+        const text = (intro ? intro + '\n\n' : '') + `${m[1]}. ${own}`;
+        const tiers = [...m[2].matchAll(/(very rare|uncommon|common|rare|legendary)\s*\+(\d)/gi)];
+        if (tiers.length >= 2) for (const t of tiers) out.push(mk(`${N} (${m[1]} +${t[2]})`, rar(t[1]), { Bonus: `+${t[2]}` }, text));
+        else out.push(mk(`${N} (${m[1]})`, rar(R.exec(m[2])[1]), {}, text));
+      });
+      return out;
+    }
+    // 3. An inline list: "1d4 (uncommon), 1d8 (rare), or 1d12 (very rare)", "owlbear (Common, 1d6), unicorn (Uncommon, 2d6)…"
+    const ITEM = String.raw`(\d+d\d+(?:\s*[+-]\s*\d+)?|\d+|all|[a-z]+(?: [a-z]+)?)\s*\((very rare|uncommon|common|rare|legendary|artifact)(?:,\s*([^)]{1,30}))?\)`;
+    const reList = new RegExp(`${ITEM}(?:\\s*,\\s*(?:or |and )?${ITEM.replace(/(?<!\\)\((?!\?)/g, '(?:')}|\\s+(?:or|and)\\s+${ITEM.replace(/(?<!\\)\((?!\?)/g, '(?:')})+`, 'i');
+    const lm = reList.exec(T);
+    if (lm) {
+      const items = [...lm[0].matchAll(new RegExp(ITEM, 'gi'))].map((x) => { x[1] = x[1].replace(/^(?:or|and)\s+/i, ''); return x; });
+      const isAmount = items.every((x) => /^(?:\d|all$)/i.test(x[1]));
+      return items.map((x) => {
+        if (isAmount) return mk(`${N} (${rar(x[2])})`, rar(x[2]), { Amount: x[1] }, T.replace(lm[0], x[1]));
+        const nm = x[1].replace(/\b[a-z]/g, (c) => c.toUpperCase());
+        return mk(`${N} (${nm})`, rar(x[2]), x[3] ? { Amount: x[3].trim() } : {});
+      });
+    }
+    // 4. Prose: "The typical X, an uncommon item, …" / "The following X is a very rare variant …"
+    const seen = [];
+    for (const m of T.matchAll(/\b(very rare|uncommon|common|rare|legendary)\b/gi)) { const r = rar(m[1]); if (!seen.includes(r)) seen.push(r); }
+    if (seen.length < 2) return [];
+    const fol = /\n?[^\n]*\bThe following [^\n]*?\b(?:is an? )?(very rare|uncommon|rare|legendary)\s+(?:variant|version)\b/i.exec(T);
+    return seen.map((r) => {
+      let text;
+      if (fol) text = r === rar(fol[1]) ? T : T.slice(0, fol.index).trim();
+      return mk(`${N} (${r})`, r, {}, text);
+    });
+  },
   variants(e) {
     const bases = this.bases(e); if (!bases || !bases.length) return this.tierOnly(e);
     const tiers = this.tiers(e), generic = this.generic(e);
@@ -5201,7 +5280,7 @@ const GEAR = {
   },
   panelHtml(e) {
     if (e.type !== 'item' || e.fields['Variant of']) return '';
-    const v = this.variants(e); if (v.length < 2) return '';
+    const v = this.autoVariants(e); if (v.length < 2) return '';
     const have = new Set([...App.entries.values()].filter((x) => x.fields['Variant of'] === e.name).map((x) => fold(x.name)));
     const missing = v.filter((x) => !have.has(fold(x.name))).length;
     const kinds = [...new Set(v.map((x) => x.fields.Bonus ? x.name : x.fields.Type.replace(/^\w+ \((.+)\)$/, '$1')))];
@@ -5211,8 +5290,8 @@ const GEAR = {
   },
   async split(e) {
     const have = new Set([...App.entries.values()].filter((x) => x.fields['Variant of'] === e.name).map((x) => fold(x.name)));
-    const add = this.variants(e).filter((x) => !have.has(fold(x.name)))
-      .map((x) => makeEntry({ type: 'item', name: x.name, source: e.source, fields: x.fields, text: e.text, sections: [], tags: [...(e.tags || [])], updated: nowIso() }));
+    const add = this.autoVariants(e).filter((x) => !have.has(fold(x.name)))
+      .map((x) => makeEntry({ type: 'item', name: x.name, source: e.source, fields: x.fields, text: x.text || e.text, sections: [], tags: [...(e.tags || [])], updated: nowIso() }));
     if (!add.length) return 0;
     await App.upsert(add, { quiet: true });
     return add.length;
@@ -7258,7 +7337,8 @@ const App = {
       // Searching everything: groups in a set order (Class, Subclass, Items, Monsters, then the rest),
       // unless one has a clearly closer match by title; titles beat descriptions within each group too.
       const q = SearchIndex.phraseNorm(qt.replace(/["*?]/g, ' '));
-      const tier = (id) => { const n = SearchIndex.phraseNorm(this.entries.get(id)?.name || ''); return n === q ? 4 : n.startsWith(q) ? 3 : (' ' + n).includes(' ' + q) ? 2 : n.includes(q) ? 1 : 0; };
+      const tier = (id) => { const n = SearchIndex.phraseNorm(this.entries.get(id)?.name || ''); return n === q ? 4 : n.startsWith(q) ? 3 : (' ' + n).includes(' ' + q) ? 2 : n.includes(q) || (qw.length > 1 && qw.every((w) => (' ' + n + ' ').includes(' ' + w + ' '))) ? 1 : 0; };
+      const qw = q.split(' ').filter(Boolean);
       const PREF = ['class', 'subclass', 'item', 'monster'];
       const pref = (g) => { const t = g.key.slice(2), i = PREF.indexOf(t); return i >= 0 ? i : PREF.length + g.order; };
       for (const g of order) {
@@ -8599,7 +8679,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.10'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.11'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -14279,7 +14359,7 @@ function wireEvents() {
       tmp.innerHTML = `<h2>${esc(e.name)}</h2>` + renderEntryBody(e);
       try { await navigator.clipboard.writeText(tmp.innerText); toast('Copied', 'ok'); } catch { toast('Clipboard unavailable', 'warn'); }
     } else if (act === 'raw') { const box = $('.raw-box', $('#detail')); if (box) box.hidden = !box.hidden; }
-    else if (act === 'gear-split') { const e = App.entries.get(App.currentId); if (e) { const n = await GEAR.split(e); toast(n ? `Made ${n} entries: search “${GEAR.variants(e)[0].name}” to see one` : 'They already exist', 'ok', 6000); App.showDetail(e.id); } }
+    else if (act === 'gear-split') { const e = App.entries.get(App.currentId); if (e) { const n = await GEAR.split(e); toast(n ? `Made ${n} entries: search “${GEAR.autoVariants(e)[0].name}” to see one` : 'They already exist', 'ok', 6000); App.showDetail(e.id); } }
     else if (act === 'forge') Forge.fromEntry(e);
     else if (act === 'delete') {
       const ok = await ask('Delete entry?', `<p>Delete <b>${esc(e.name)}</b>? This cannot be undone (except from a backup).</p>`,
@@ -14798,15 +14878,15 @@ async function boot() {
   if (migrated.length) await Store.putEntries(migrated);
   // Once: "Shield, +1, +2, or +3", "Armor, +1, +2, or +3" and the like, imported before they were split,
   // get one entry per item and bonus ("Shield +2", "Studded Leather Armor +1"), so a player can pick theirs.
-  if (((await Store.getMeta('gearSplit')) || 0) < 1) {
+  if (((await Store.getMeta('gearSplit')) || 0) < 2) {
     const have = new Set(all.filter((x) => x.type === 'item' && x.fields && x.fields['Variant of']).map((x) => fold(x.name)));
     const add = [];
     for (const e of all) {
-      if (e.type !== 'item' || !e.fields || e.fields['Variant of'] || !GEAR.autoSplit(e)) continue;
-      for (const v of GEAR.variants(e)) if (!have.has(fold(v.name))) { have.add(fold(v.name)); add.push(makeEntry({ type: 'item', name: v.name, source: e.source, fields: v.fields, text: e.text, sections: [], tags: [...(e.tags || [])], updated: nowIso() })); }
+      if (e.type !== 'item' || !e.fields || e.fields['Variant of']) continue;
+      for (const v of GEAR.autoVariants(e)) if (!have.has(fold(v.name))) { have.add(fold(v.name)); add.push(makeEntry({ type: 'item', name: v.name, source: e.source, fields: v.fields, text: v.text || e.text, sections: [], tags: [...(e.tags || [])], updated: nowIso() })); }
     }
     if (add.length) { await Store.putEntries(add); all.push(...add); }
-    await Store.setMeta('gearSplit', 1);
+    await Store.setMeta('gearSplit', 2);
   }
   for (const e of all) { App.entries.set(e.id, e); Types.ensure(e.type); }
   App.index.build(all);

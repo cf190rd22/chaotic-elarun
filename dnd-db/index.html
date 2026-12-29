@@ -1785,6 +1785,7 @@ body.screen-on #detail { padding-top: 0 !important; background: var(--bg); }
 .sc2-pane { background: var(--panel-2); border: 1px solid var(--border); border-radius: 16px; padding: 10px; min-width: 0; }
 .sc2-glance { background: var(--panel); border-color: color-mix(in srgb, var(--lc) 50%, var(--border)); box-shadow: inset 0 3px 0 var(--lc), 0 6px 20px rgba(0,0,0,.05); }
 .sc2-swap, .sc2-why { animation: sc2in .2s ease; }
+.sc2-still .sc2-swap, .sc2-still .sc2-why { animation: none; } /* only when the section first appears, not on every tap */
 .sc2-ph { font-size: 13.5px; font-weight: 650; padding: 2px 6px 8px; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; } .sc2-ph span { color: var(--muted); font-weight: 500; font-size: 12.5px; }
 .sc2-line { display: grid; grid-template-columns: 62px 66px minmax(0, 1fr) 12px; gap: 8px; align-items: center; padding: 7px 6px; border-radius: 12px; cursor: pointer; transition: background .15s, box-shadow .15s; }
 .sc2-line:hover { background: var(--hover); } .sc2-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -1831,6 +1832,7 @@ body.screen-on #detail { padding-top: 0 !important; background: var(--bg); }
 .sc2-grp { padding: 4px 4px 8px; } .sc2-glab { border: 0; background: none; padding: 2px 0 5px; font-size: 12.5px; font-weight: 650; color: var(--muted); min-height: 0; }
 .sc2-glab:hover { color: var(--accent); } .sc2-grp.on .sc2-glab { color: var(--accent); }
 .sc2-chips { display: flex; flex-wrap: wrap; gap: 5px; } .sc2-chips .sc2-more { min-height: 30px; padding: 2px 10px; font-size: 13px; }
+#sc-roller, #sc-roller * { overflow-anchor: none; }
 .sc2-chip { border-radius: 999px; min-height: 32px; padding: 3px 11px; font-size: 13.5px; background: var(--panel); border: 1px solid var(--border); color: var(--text); white-space: normal; text-align: left; }
 .sc2-chip small { color: var(--muted); font-size: 11.5px; } .sc2-chip:hover { border-color: var(--accent-border); } .sc2-chip:active { transform: scale(.96); }
 .sc2-chip.on { border-color: var(--accent); background: var(--accent-dim); font-weight: 600; }
@@ -8836,7 +8838,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.21'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.22'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -10977,11 +10979,26 @@ const Screen = {
   },
   paintGen(anchor) {
     const g = $('#sc-roller'); if (!g) return;
-    const det = $('#detail'), a0 = anchor && $(anchor), top0 = a0 ? a0.getBoundingClientRect().top : null;
-    const sw0 = $('#sc-roller .sc2-swap'), swY = sw0 ? sw0.scrollTop : 0, keepF = this._swapF === this.st.focus;
+    // Nothing should move under your finger: keep both scroll positions, then line the thing you tapped up
+    // with where it was (inside the swap column if that scrolls, else the page).
+    // an anchor is a selector, or [selector, the element tapped] when several match (a line and its swap label)
+    const [aSel, aEl] = Array.isArray(anchor) ? anchor : [anchor, null];
+    const aIdx = aEl ? [...document.querySelectorAll(aSel)].indexOf(aEl) : 0;
+    const det = $('#detail'), a0 = aSel && (aEl || $(aSel)), top0 = a0 ? a0.getBoundingClientRect().top : null, detY = det.scrollTop;
+    const sw0 = $('#sc-roller .sc2-swap'), swY = sw0 ? sw0.scrollTop : 0;
+    g.style.minHeight = g.offsetHeight + 'px'; // no momentary collapse while it's replaced
     g.outerHTML = this.genHtml(); this._rolled = null;
-    const sw1 = $('#sc-roller .sc2-swap'); if (sw1 && keepF) sw1.scrollTop = swY; this._swapF = this.st.focus;
-    if (top0 !== null) { const a1 = $(anchor); if (a1) det.scrollTop += a1.getBoundingClientRect().top - top0; }
+    const g1 = $('#sc-roller'); if (g1) g1.classList.add('sc2-still'); det.scrollTop = detY;
+    const sw1 = $('#sc-roller .sc2-swap'); if (sw1) sw1.scrollTop = swY; this._swapF = this.st.focus;
+    if (top0 !== null) {
+      const a1 = aSel && (document.querySelectorAll(aSel)[Math.max(0, aIdx)] || $(aSel));
+      if (a1) {
+        let d = a1.getBoundingClientRect().top - top0;
+        if (d && sw1 && sw1.contains(a1) && sw1.scrollHeight > sw1.clientHeight + 1) { const was = sw1.scrollTop; sw1.scrollTop += d; d -= sw1.scrollTop - was; }
+        if (Math.abs(d) > 1) det.scrollTop += d;
+      }
+    }
+    if (g1) g1.style.minHeight = '';
     const t = $('#sc-roller .sc2-tabs'); if (t && this._prevImp !== undefined && this._prevImp !== this.st.imp) { void t.offsetWidth; t.style.setProperty('--i', this.st.imp); }
     this._prevImp = this.st.imp;
   },
@@ -11023,9 +11040,9 @@ const Screen = {
       if (tipEl) { if (this._tipFor === tipEl && !$('#scTip').hidden) this.tipHide(); else this.tipShow(tipEl); return; } else this.tipHide();
       const kn = ev.target.closest('[data-sc-keepname]'); if (kn) { this.st.keepName = kn.checked; this.save(); return; }
       const sec = ev.target.closest('[data-sc-sec]'); if (sec) { this.secMove(sec.dataset.g, sec.dataset.scSec); return; }
-      const pk = ev.target.closest('[data-sc-pick]'); if (pk) { if (!this.r) this.rollAll(); this.pick(pk.dataset.scPick, +pk.dataset.v); this.paintGen('#sc-roller .sc2-swap'); return; }
+      const pk = ev.target.closest('[data-sc-pick]'); if (pk) { if (!this.r) this.rollAll(); this.pick(pk.dataset.scPick, +pk.dataset.v); this.paintGen(`#sc-roller .sc2-swap [data-sc-pick="${pk.dataset.scPick}"][data-v="${pk.dataset.v}"]`); return; }
       const fo = ev.target.closest('[data-sc-focus]'), btn = ev.target.closest('button');
-      if (fo && !(btn && btn !== fo && fo.contains(btn))) { this.st.focus = fo.dataset.scFocus; this.save(); this.paintGen(`[data-sc-focus="${fo.dataset.scFocus}"]`); return; }
+      if (fo && !(btn && btn !== fo && fo.contains(btn))) { this.st.focus = fo.dataset.scFocus; this.save(); this.paintGen([`[data-sc-focus="${fo.dataset.scFocus}"]`, fo]); return; }
       const b = ev.target.closest('[data-sc-imp],[data-sc-subj],[data-sc-rr],[data-sc-cell],[data-sc-act],[data-sc-dice],[data-sc-study]');
       if (!b) { if (menu && !menu.hidden && !ev.target.closest('.sc-menu')) menu.hidden = true; return; }
       if (b.dataset.scStudy) { this.st.study = b.dataset.scStudy === '1'; this.save(); const m = $('#scMicro'); if (m) m.innerHTML = this.microHtml(); return; }

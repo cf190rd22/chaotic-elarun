@@ -1648,7 +1648,7 @@ body.screen-on #detail { padding-top: 0 !important; background: var(--bg); }
 .sc-read { border: 1px solid var(--accent-border); background: var(--accent-dim); border-radius: 12px; padding: 8px 14px 10px; margin-bottom: 12px; display: grid; gap: 3px; }
 .sc-rh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 2px; } .sc-rh b { font-size: 16px; color: var(--accent); }
 .sc-racts { margin-left: auto; display: flex; gap: 6px; } .sc-racts button { min-height: 32px; font-size: 13px; padding: 3px 12px; }
-.sc-rl { display: grid; grid-template-columns: 74px 1fr; gap: 8px; font-size: 14.5px; line-height: 1.45; } .sc-rk { color: var(--muted); font-size: 13px; padding-top: 1px; }
+.sc-rl { display: grid; grid-template-columns: 74px 104px 1fr; gap: 8px; align-items: baseline; font-size: 14.5px; line-height: 1.45; } .sc-rk { color: var(--muted); font-size: 13px; padding-top: 1px; }
 .sc-c.sel { background: var(--accent-dim); }
 .sc-c.sel .sc-ch b { color: var(--accent); }
 .sc-pick { font-size: 12px; font-weight: 600; color: var(--accent); margin-left: 6px; }
@@ -1691,6 +1691,10 @@ body.screen-on #detail { padding-top: 0 !important; background: var(--bg); }
   .sc-srow td:last-child::before { content: none !important; }
   .sc-rowrr { display: none; }
 }
+.sc-cr { margin: 0 8px 0 0 !important; }
+.sc-rd .sc-cr { margin: 0 !important; }
+.sc-cols.sc-gridc { columns: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); column-gap: 16px; align-items: start; }
+.sc-gridc > .sc-card { margin-bottom: 16px; } .sc-gridc > .sc-card.wide { grid-column: 1 / -1; }
 /* Quick add in Combat */
 .qa { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); min-width: 0; }
 .qa-row { display: flex; gap: 10px; align-items: center; min-width: 0; }
@@ -8113,7 +8117,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.5'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.6'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -10002,11 +10006,11 @@ const Screen = {
   /** The chosen column, as something to read from. */
   readHtml(sel) {
     const I = SC_IMP[sel], item = this.st.subj === 'item', mo = this.mood(sel);
-    const li = (lab, body) => `<div class="sc-rl"><span class="sc-rk">${lab}</span><span>${body}</span></div>`;
+    const li = (lab, body, dice = '') => `<div class="sc-rl"><span class="sc-rk">${lab}</span><span class="sc-rd">${dice}</span><span>${body}</span></div>`;
     return `<div class="sc-read"><div class="sc-rh"><b>${I.n}</b> <span class="sc-soft">${I.d} · ${I.f}</span><span class="sc-racts"><button data-sc-act="copy" data-i="${sel}">Copy</button><button data-sc-act="note" data-i="${sel}">Save as a note</button></span></div>`
       + li('Action', `<b>${I.a[0]}</b>: ${esc(I.a[1])} <i class="sc-soft">e.g. ${esc(item ? I.a[3] : I.a[2])}</i>`)
-      + this.parts(sel).map((x) => li({ V: 'See', T: 'Tell', PD: 'Defining' }[x.k], `${x.c} ${this.tipName(x.t)}: ${esc(x.g)}. <i class="sc-soft">e.g. ${esc(x.ex)}</i>${this.crHtml(x.k, sel, x.die)}`)).join('')
-      + li('Mood', `<b>${esc(mo.w)}</b> <span class="sc-soft">(${esc(mo.g)})</span>. ${esc(I.e[item ? 1 : 0])}${this.crHtml('E', sel, 'd10: ' + this.r.cols[sel].E.r)}`) + '</div>';
+      + this.parts(sel).map((x) => li({ V: 'See', T: 'Tell', PD: 'Defining' }[x.k], `${x.c} ${this.tipName(x.t)}: ${esc(x.g)}. <i class="sc-soft">e.g. ${esc(x.ex)}</i>`, this.crHtml(x.k, sel, x.die))).join('')
+      + li('Mood', `<b>${esc(mo.w)}</b> <span class="sc-soft">(${esc(mo.g)})</span>. ${esc(I.e[item ? 1 : 0])}`, this.crHtml('E', sel, 'd10: ' + this.r.cols[sel].E.r)) + '</div>';
   },
   genHtml() {
     if (!this.r || !this.r.cols) this.rollAll();
@@ -10016,20 +10020,20 @@ const Screen = {
     const cols = [0, 1, 2], cell = (i, html, extra = '') => `<div class="sc-c c${i}${i === sel ? ' sel' : ''}${extra}">${html}</div>`;
     const lab = (t, sub, k) => `<div class="sc-l"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}${k ? `<button class="sc-rowrr" data-sc-rr="${k}" title="Reroll this row: the same new pick in all three columns">🎲 All three</button>` : ''}</div>`;
     const P = cols.map((i) => this.parts(i));
-    const part = (x, i) => x ? `<span class="sc-p">${x.c} ${this.tipName(x.t)}${cr(x.k, i, x.die)}</span><span class="sc-g">${esc(x.g)}</span><span class="sc-ex">e.g. ${esc(x.ex)}</span>` : '<span class="sc-na">-</span>';
+    const part = (x, i) => x ? `<span class="sc-p">${cr(x.k, i, x.die)}${x.c} ${this.tipName(x.t)}</span><span class="sc-g">${esc(x.g)}</span><span class="sc-ex">e.g. ${esc(x.ex)}</span>` : '<span class="sc-na">-</span>';
     let g = `<div class="sc-l sc-corner"><small>Click a level to pick it</small></div>` + cols.map((i) => cell(i, `<button class="sc-ch" data-sc-imp="${i}" aria-pressed="${i === sel}"><b>${SC_IMP[i].n}${i === sel ? ' <span class="sc-pick">✓ picked</span>' : ''}</b><span>${SC_IMP[i].d}</span><small>${SC_IMP[i].th} · ${SC_IMP[i].f}</small></button>`, ' sc-hd')).join('');
     g += lab('A', 'action / state') + cols.map((i) => { const I = SC_IMP[i]; return cell(i, `<span class="sc-p"><b>${I.a[0]}</b></span><span class="sc-g">${esc(I.a[1])}</span><span class="sc-ex">e.g. ${esc(item ? I.a[3] : I.a[2])}</span>`); }).join('');
     g += lab('M · see', '🟢 visual anchor', 'V') + cols.map((i) => cell(i, part(P[i][0], i))).join('');
     g += lab('M · tell', '🟡 tell / trace', 'T') + cols.map((i) => cell(i, part(P[i][1], i))).join('');
     g += lab('M · defining', '🔴 personal / defining', 'PD') + cols.map((i) => cell(i, part(P[i][2], i))).join('');
-    g += lab('E', 'emotional cue', 'E') + cols.map((i) => { const mo = this.mood(i), e = r.cols[i].E; return cell(i, `<span class="sc-p"><b>${esc(mo.w)}</b>${cr('E', i, 'd10: ' + e.r + (i === 2 ? ' · d4: ' + e.i : ''))}</span><span class="sc-g">${esc(mo.g)}, ${mo.b}. ${esc(SC_IMP[i].e[item ? 1 : 0])}</span>`); }).join('');
+    g += lab('E', 'emotional cue', 'E') + cols.map((i) => { const mo = this.mood(i), e = r.cols[i].E; return cell(i, `<span class="sc-p">${cr('E', i, 'd10: ' + e.r + (i === 2 ? ' · d4: ' + e.i : ''))}<b>${esc(mo.w)}</b></span><span class="sc-g">${esc(mo.g)}, ${mo.b}. ${esc(SC_IMP[i].e[item ? 1 : 0])}</span>`); }).join('');
     g += lab('Example', item ? 'a book' : 'a barkeep') + cols.map((i) => cell(i, `<span class="sc-ex sc-exx">${esc(SC_IMP[i].ex[item ? 1 : 0])}</span>`)).join('');
     g += `<div class="sc-l sc-phone"></div>` + cols.map((i) => cell(i, `<span class="sc-cacts"><button data-sc-act="copy" data-i="${i}">Copy</button><button data-sc-act="note" data-i="${i}">Save as a note</button></span>`, ' sc-phone')).join('');
     let who = '';
     if (!item) {
       const v = SC_VOICE[r.voice.r - 1];
       who = `<div class="sc-who"><div class="sc-name"><small>Name</small><b>${esc(r.name.a)} ${esc(r.name.b)}</b><span class="sc-nact"><button class="sc-cr" data-sc-rr="name" title="Roll a new name">🎲 New name</button></span></div>`
-        + `<div class="sc-voice"><div class="sc-vt"><small>Voice</small><b class="sc-eff">${esc(v[0])}</b> <span class="sc-soft">${esc(v[1])}</span><button class="sc-cr" data-sc-rr="voice" title="Roll a new voice">🎲 d8: ${r.voice.r}</button> <span>${esc(v[2])}</span></div>`
+        + `<div class="sc-voice"><div class="sc-vt"><small>Voice</small><button class="sc-cr" data-sc-rr="voice" title="Roll a new voice">🎲 d8: ${r.voice.r}</button><b class="sc-eff">${esc(v[0])}</b> <span class="sc-soft">${esc(v[1])}</span> <span>${esc(v[2])}</span></div>`
         + `<dl class="sc-vdl"><dt>Like</dt><dd>${esc(v[3])}</dd><dt>Song</dt><dd>♪ ${esc(v[4])}</dd><dt>Tone</dt><dd>${esc(v[5])}</dd><dt>Body</dt><dd>${esc(v[6])}</dd><dt>Breath</dt><dd>${esc(v[7])}</dd></dl></div></div>`;
     }
     return `<section class="sc-gen" id="sc-roller"><div class="sc-gh"><h2>🎲 Describe someone or something</h2>`
@@ -10151,7 +10155,7 @@ const Screen = {
     $('#detail').innerHTML = `<div class="sc-page">${this.jumpHtml(G)}`
       + G.map((g, i) => g.id === 'roller'
         ? `<section class="sc-grp${this.st.min.roller ? ' min' : ''}" id="sc-g-roller" data-sc-g="roller">${this.secBar(g, i, n)}${this.st.min.roller ? '' : this.genHtml()}</section>`
-        : `<section class="sc-grp${this.st.min[g.id] ? ' min' : ''}" id="sc-${g.id}" data-sc-g="${g.id}">${this.secBar(g, i, n)}${this.st.min[g.id] ? '' : `<div class="sc-cols">${g.cards.map((c) => `<div class="sc-card${c.wide ? ' wide' : ''}" id="sc-${c.id}"><h3>${esc(c.t)}${c.roll ? `<button class="sc-rollhere" data-sc-rr="${c.roll}" data-sc-top="1">Roll</button>` : ''}</h3>${c.h}</div>`).join('')}</div>`}</section>`).join('')
+        : `<section class="sc-grp${this.st.min[g.id] ? ' min' : ''}" id="sc-${g.id}" data-sc-g="${g.id}">${this.secBar(g, i, n)}${this.st.min[g.id] ? '' : `<div class="sc-cols${g.cards.some((c) => c.wide) ? ' sc-gridc' : ''}">${g.cards.map((c) => `<div class="sc-card${c.wide ? ' wide' : ''}" id="sc-${c.id}"><h3>${esc(c.t)}${c.roll ? `<button class="sc-rollhere" data-sc-rr="${c.roll}" data-sc-top="1">Roll</button>` : ''}</h3>${c.h}</div>`).join('')}</div>`}</section>`).join('')
       + '</div>';
     this.spy();
   },

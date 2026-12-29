@@ -1757,7 +1757,7 @@ body.screen-on #detail { padding-top: 0 !important; background: var(--bg); }
 .sc2-fold > summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; padding: 4px 4px 6px; }
 .sc2-also { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .sc2-grp { padding: 4px 4px 8px; } .sc2-glab { border: 0; background: none; padding: 2px 0 5px; font-size: 12.5px; font-weight: 650; color: var(--muted); min-height: 0; }
-.sc2-glab:hover { color: var(--accent); }
+.sc2-glab:hover { color: var(--accent); } .sc2-grp.on .sc2-glab { color: var(--accent); }
 .sc2-chips { display: flex; flex-wrap: wrap; gap: 5px; } .sc2-chips .sc2-more { min-height: 30px; padding: 2px 10px; font-size: 13px; }
 .sc2-chip { border-radius: 999px; min-height: 32px; padding: 3px 11px; font-size: 13.5px; background: var(--panel); border: 1px solid var(--border); color: var(--text); white-space: normal; text-align: left; }
 .sc2-chip small { color: var(--muted); font-size: 11.5px; } .sc2-chip:hover { border-color: var(--accent-border); } .sc2-chip:active { transform: scale(.96); }
@@ -1766,6 +1766,12 @@ body.screen-on #detail { padding-top: 0 !important; background: var(--bg); }
 @keyframes sc2spin { from { transform: rotate(-200deg) scale(.8); } to { transform: none; } }
 @keyframes sc2pop { 0% { opacity: .2; } 100% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sc2 *, .sc2 { animation: none !important; transition: none !important; } }
+/* three columns: the swap list never makes the row taller than the glance; it scrolls inside itself */
+@media (min-width: 1181px) {
+  .sc2-3 { align-items: stretch; } .sc2-glance, .sc2-why { align-self: start; }
+  .sc2-swap { contain: size; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+}
+@media (min-width: 721px) and (max-width: 1180px) { .sc2-swap { max-height: min(72vh, 620px); overflow-y: auto; overscroll-behavior: contain; } }
 @media (max-width: 1180px) { .sc2-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sc2-glance { grid-column: 1 / -1; } }
 @media (max-width: 720px) {
   .sc2 { padding: 12px; border-radius: 16px; } .sc2-sp { display: none; }
@@ -8746,7 +8752,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.13'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.14'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -10689,12 +10695,12 @@ const Screen = {
   swapHtml(sel, f) {
     // the focused line in full, then every other line as one-tap chips, so anything can be swapped without hunting
     const main = this.swapGroup(sel, f, false);
-    const rest = this.lineKeys(sel).filter((k) => k !== f && k !== 'A').map((k) => this.swapGroup(sel, k, true)).join('');
-    return `<div class="sc2-pane sc2-swap"><div class="sc2-ph">${main.title} <span>tap to swap</span></div><div class="sc2-opts">${main.h}</div>`
-      + (rest ? `<div class="sc2-also"><div class="sc2-ph">Swap the rest <span>one tap each</span></div>${rest}</div>` : '') + `</div>`;
+    const chips = this.lineKeys(sel).filter((k) => k !== 'A').map((k) => this.swapGroup(sel, k, true, k === f)).join('');
+    return `<div class="sc2-pane sc2-swap"><div class="sc2-ph">Swap anything <span>one tap each</span></div>${chips}`
+      + `<div class="sc2-also"><div class="sc2-ph">${main.title} <span>in full</span></div><div class="sc2-opts">${main.h}</div></div></div>`;
   },
   /** Options for one line: full cards (the focused line) or compact chips (the others). */
-  swapGroup(sel, f, compact) {
+  swapGroup(sel, f, compact, focused = false) {
     const r = this.r, T = this.T(), c = r.cols[sel];
     const opt = (v, on, main, sub, extra = '', note = '') => compact
       ? `<button class="sc2-chip${on ? ' on' : ''}" data-sc-pick="${f}" data-v="${v}" aria-pressed="${on}"${sub ? ` title="${esc(sub)}"` : ''}>${esc(main)}${note ? ` <small>${esc(note)}</small>` : ''}</button>`
@@ -10702,7 +10708,7 @@ const Screen = {
     let h = '', title = 'Swap';
     if (f === 'name') {
       this._names = this._names || this.nameOpts();
-      title = 'Other names'; h = this._names.map((n, i) => opt(i, false, n.a + ' ' + n.b, '')).join('') + `<button class="sc2-more" data-sc-act="names">🎲 More names</button>`;
+      title = 'Other names'; h = this._names.slice(0, compact ? 4 : 99).map((n, i) => opt(i, false, n.a + ' ' + n.b, '')).join('') + `<button class="sc2-more" data-sc-act="names">🎲 More names</button>`;
     } else if (f === 'A') {
       title = 'Action at each level'; h = SC_IMP.map((I, i) => `<button class="sc2-opt${i === sel ? ' on' : ''}" data-sc-imp="${i}"><b>${['🟢', '🟡', '🔴'][i]} ${I.a[0]}</b><span>${esc(I.a[1])}</span></button>`).join('') + '<p class="sc2-hint">The action follows the importance, so changing it changes the tab.</p>';
     } else if (f === 'V' || f === 'T') {
@@ -10721,7 +10727,7 @@ const Screen = {
     }
     if (!compact) return { title, h };
     const lab = { name: 'Name', V: '🟢 See', T: '🟡 Tell', PD: '🔴 Defining', E: 'Mood', voice: 'Voice' }[f] || title;
-    return `<div class="sc2-grp"><button class="sc2-glab" data-sc-focus="${f}" title="Show these in full, with what each means">${lab} ›</button><div class="sc2-chips">${h}</div></div>`;
+    return `<div class="sc2-grp${focused ? ' on' : ''}"><button class="sc2-glab" data-sc-focus="${f}" title="Show these in full below, with what each means">${lab} ›</button><div class="sc2-chips">${h}</div></div>`;
   },
   /** Your guidance for the focused line at this level: a bold takeaway, short labelled rows, the long text folded away. */
   whyHtml(sel, f) {
@@ -10888,7 +10894,9 @@ const Screen = {
   paintGen(anchor) {
     const g = $('#sc-roller'); if (!g) return;
     const det = $('#detail'), a0 = anchor && $(anchor), top0 = a0 ? a0.getBoundingClientRect().top : null;
+    const sw0 = $('#sc-roller .sc2-swap'), swY = sw0 ? sw0.scrollTop : 0, keepF = this._swapF === this.st.focus;
     g.outerHTML = this.genHtml(); this._rolled = null;
+    const sw1 = $('#sc-roller .sc2-swap'); if (sw1 && keepF) sw1.scrollTop = swY; this._swapF = this.st.focus;
     if (top0 !== null) { const a1 = $(anchor); if (a1) det.scrollTop += a1.getBoundingClientRect().top - top0; }
     const t = $('#sc-roller .sc2-tabs'); if (t && this._prevImp !== undefined && this._prevImp !== this.st.imp) { void t.offsetWidth; t.style.setProperty('--i', this.st.imp); }
     this._prevImp = this.st.imp;

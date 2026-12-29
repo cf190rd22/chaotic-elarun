@@ -1196,7 +1196,7 @@ async function battleNote(key) {
 }
 /** + Connect: pick what to keep in the battle box (items, feats and features, spells, attacks). */
 async function battleConnect(to = '') {
-  const c = CL(), rows = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D)).filter((r) => !r.hidden);
+  const c = CL(), rows = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(c, LB(), D)).filter((r) => !r.hidden && !r.modeOnly);
   const slot = to.startsWith('oa:') ? to.slice(3) : '';
   const on = new Set(slot ? (c.battleOAPins || {})[slot] || [] : c.battlePins || []), seen = new Set(), groups = { Items: [], 'Feats and features': [], Trackers: [], Spells: [], Attacks: [] };
   for (const tr of D.trackers || []) { const k = `tk:${tr.key}`; if (!seen.has(k)) { seen.add(k); groups.Trackers.push([k, `${tr.label} (${tr.left}/${tr.max})`]); } }
@@ -3246,16 +3246,16 @@ const tbBtn = (act, icon, label, on = false, extra = '') => `<button type="butto
 function actionsHtml() {
   const rows = state.actRows = A.actionRows(state.char, state.lib, D);
   const f = state.actFilter || 'all', t = state.actType || 'all';
-  const shown = rows.filter((r) => (f === 'all' || kindOf(r) === f || (f === 'other' && !['weapon', 'spell', 'item', 'feature'].includes(kindOf(r))))
+  const shown = rows.filter((r) => !r.modeOnly && (f === 'all' || kindOf(r) === f || (f === 'other' && !['weapon', 'spell', 'item', 'feature'].includes(kindOf(r))))
     && (t === 'all' || r.group === t || (t === 'other' && !['action', 'bonus', 'reaction'].includes(r.group))));
-  const quickList = sortActs(rows.filter((r) => r.quick && !r.hidden));
+  const quickList = sortActs(rows.filter((r) => r.quick && !r.hidden && !r.modeOnly));
   const qOpen = state.folds?.qref ?? true;
   // Nothing pinned: no empty box, just a one-line tip until it's dismissed.
   const quick = !quickList.length ? (lsGet('qrTipSeen', false) ? '' : `<div class="qr-tip small muted"><span>${ico('fa:thumbtack')} Tap the <i class="qdot-i"></i> dot on any row to pin it to a <b>Quick ref</b> box here.</span><button type="button" class="icon" data-act="qrTip" aria-label="Got it">${ico('fa:xmark')}</button></div>`)
     : `<details class="card act-qr" data-fold="qref"${qOpen ? ' open' : ''}><summary><span class="grow">▸ Quick ref · ${plural(quickList.length, 'item')}</span><span class="muted">${qOpen ? '▾' : '▸'}</span></summary>${quickList.length ? `<div class="qr-grid">${quickList.map((r) => `<button class="qr t-${kindOf(r)}" data-act="aInfo" data-key="${esc(r.key)}"><span class="qk">${esc(r.kind === 'spell' ? 'Spell' : r.tag)}</span><span class="qn">${esc(r.name)}</span>${r.tracker ? `<span class="qu num">${r.tracker.left}/${r.tracker.max}</span>` : ''}<i class="qdot${r.tracker && !r.tracker.left ? ' out' : ''}"></i></button>`).join('')}</div>` : '<p class="small muted qr-empty">Tap the <i class="qdot-i"></i> dot on any row below to pin it here.</p>'}</details>`;
   const modes = rows.filter((r) => r.mode && !r.hidden);
   const mOpen = state.folds?.modes ?? true;
-  const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ''}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ''}</button>`).join('')}</div></details>` : '';
+  const modesCard = modes.length ? `<details class="card act-modes" data-fold="modes"${mOpen ? ' open' : ''}><summary><span class="grow">⚡ Modes</span><span>${mOpen ? '▾' : '▸'}</span></summary><div class="row wrap">${modes.map((r) => `<button class="mode-btn" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${r.modeOn}" title="${esc(modeSummary(r.mode))}"><span class="mb-n">⚡ ${esc(r.mode.label || r.name)}${r.modeOn ? ' <b class="mb-on">ON</b>' : ''}</span>${modeSummary(r.mode) ? `<span class="mb-s">${esc(modeSummary(r.mode))}</span>` : ''}</button>`).join('')}<button type="button" class="mode-new" data-act="aNewMode">+ New mode</button></div></details>` : '';
   const filtersOpen = !!state.actFiltersOpen, cards = false, flat = true;   // grouping by kind (weapons, items, spells) is off for now: one sorted list per group
   const hide = new Set(lsGet('actCols', []));
   const anyOpen = A.GROUPS.some(([g]) => state.folds?.['ag:' + g] !== false);
@@ -3263,7 +3263,7 @@ function actionsHtml() {
   const toolsPanel = `<details class="tb-drop" id="actTools"><summary class="tb"><span class="tb-i">⚙</span><span class="tb-l">Tools ▾</span></summary><div class="tb-menu">
     <button type="button" data-act="aScroll" aria-pressed="${lsGet('actScroll', false)}" title="On a phone: one line per row, as a table you scroll sideways">${lsGet('actScroll', false) ? '●' : '○'} Wide rows (scroll sideways)</button>
     <button type="button" data-act="aShowHidden" aria-pressed="${!!state.actShowHidden}">${state.actShowHidden ? '●' : '○'} Show hidden rows</button>
-    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aWeapon">+ Add a weapon</button></div></details>`;
+    <button type="button" data-act="aAdd">+ Add an action</button><button type="button" data-act="aNewMode">+ New mode</button><button type="button" data-act="aWeapon">+ Add a weapon</button></div></details>`;
   const pills = (list, cur, act) => list.map(([k, l]) => `<button type="button" data-act="${act}" data-f="${k}" aria-pressed="${cur === k}">${l}</button>`).join('');
   const toolbar = `<input id="actQ" class="act-q" type="search" placeholder="Search actions…" aria-label="Search actions" value="${esc(state.actQ || '')}">
     <div class="act-tb">${tbBtn('aFilters', '⊟', 'Filters', filtersOpen || f !== 'all' || t !== 'all')}${tbBtn('aCollapse', anyOpen ? '⊟' : '⊞', anyOpen ? 'Collapse' : 'Expand')}<span class="grow"></span>${colsPanel}${toolsPanel}</div>
@@ -3715,13 +3715,17 @@ async function actionEdit(r, { mode = false } = {}) {
   const itemId = (r.itemId || r.attackKey) && (CL().inventory || []).some((x) => x.id === (r.itemId || r.attackKey)) ? (r.itemId || r.attackKey) : null;
   const spellI = r.kind === 'spell' && r.spellIndex != null ? r.spellIndex : null;
   const featAdj = r.kind === 'feature' || r.kind === 'item';
-  const v = await ask(`Edit: ${r.name}`, `${featAdj ? `<button type="button" class="ie-go" data-ie-go="own">✎ Adjust numbers: save or attack, damage, range <span class="small muted">(for you)</span></button>` : ''}${itemId && !featAdj ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: hit, damage, proficiency, range <span class="small muted">(the item itself)</span></button>` : ''}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: attack or save, damage, range <span class="small muted">(this spell, for you)</span></button>` : ''}<label>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    ${r.custom ? (() => { const a = (A.actionPrefs(CL()).custom || []).find((x) => x.key === r.key) || {}; return `<label>Name <input id="aeName" value="${esc(a.name || r.name)}" autocomplete="off"></label>
+  const modeRows = (state.actRows || []).filter((x) => x.mode && x.key !== r.key);
+  const tiedTo = modeRows.find((x) => (x.mode.shows || []).includes(r.key))?.key || '';
+  const solo = !!r.modeOnly;
+  const v = await ask(solo ? `Mode: ${r.mode?.label || r.name}` : `Edit: ${r.name}`, `${featAdj ? `<button type="button" class="ie-go" data-ie-go="own">✎ Adjust numbers: save or attack, damage, range <span class="small muted">(for you)</span></button>` : ''}${itemId && !featAdj ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: hit, damage, proficiency, range <span class="small muted">(the item itself)</span></button>` : ''}${spellI != null ? `<button type="button" class="ie-go" data-ie-go>✎ Adjust numbers: attack or save, damage, range <span class="small muted">(this spell, for you)</span></button>` : ''}<label ${solo ? 'hidden' : ''}>Group <select id="aeGroup">${[...A.GROUPS, ['hidden', 'Hidden']].map(([g, l]) => `<option value="${g}" ${group === g ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    ${!solo && !r.mode && modeRows.length ? `<label>Only shows while this mode is on <select id="aeTie"><option value="">Always shows</option>${modeRows.map((x) => `<option value="${esc(x.key)}" ${x.key === tiedTo ? 'selected' : ''}>⚡ ${esc(x.mode.label || x.name)}</option>`).join('')}</select></label>` : ''}
+    ${r.custom && !solo ? (() => { const a = (A.actionPrefs(CL()).custom || []).find((x) => x.key === r.key) || {}; return `<label>Name <input id="aeName" value="${esc(a.name || r.name)}" autocomplete="off"></label>
     <div class="row wrap"><label class="grow">Range <input id="aeRange" value="${esc(a.range || '')}" placeholder="e.g. 5 ft"></label><label class="grow">Hit / DC <input id="aeHit" value="${esc(a.hit || '')}" placeholder="STR+PROF, +5 or DC 8+WIS+PROF WIS"></label></div>
     <label>Effect <input id="aeEff" value="${esc(a.effect || '')}" placeholder="1d8+STR Slashing, or Prone"></label>
     <label>Notes <textarea id="aeCNotes" style="min-height:60px">${esc(a.notes || '')}</textarea></label>
     <p class="small muted">STR, DEX… and PROF are worked out from your sheet, so they keep up as you level.</p>`; })() + aaTkSel(r.tracker?.key || '') : ''}
-    <label class="row small me-ck"><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
+    <label class="row small me-ck" ${solo ? 'hidden' : ''}><input type="checkbox" id="aeMode" ${isMode ? 'checked' : ''}> A mode you switch on and off (shown under ⚡ Modes)</label>
     <div id="aeModeBox" class="me-box" ${isMode ? '' : 'hidden'}>
       ${text ? `<div class="me-suggest"><button type="button" class="primary sm" data-me-suggest>✨ Fill in from its text</button><span class="small muted">Reads its description and adds what it changes, highlighted. Check each line; nothing is saved until you press Save.</span></div>` : ''}
       <div id="aeSugNote" class="me-sugnote" hidden></div>
@@ -3742,9 +3746,9 @@ async function actionEdit(r, { mode = false } = {}) {
         <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div></section>
-      <section class="me-sec"><h4>Only shows while it’s on</h4>
-        <p class="small muted">Tick actions or attacks that are hidden until this mode is on (attacks of a form, what Rage lets you do).</p>
-        <div class="me-shows">${(state.actRows || []).filter((x) => x.key !== r.key && !x.mode).sort((a, b) => a.name.localeCompare(b.name)).map((x) => `<label class="chip-ck"><input type="checkbox" data-shows="${esc(x.key)}" ${(m.shows || []).includes(x.key) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('') || '<span class="small muted">No other actions yet.</span>'}</div></section>
+      <section class="me-sec"><h4>Actions it brings</h4>
+        <p class="small">${(m.shows || []).map((k) => (state.actRows || []).find((x) => x.key === k)?.name).filter(Boolean).map(esc).join(', ') || '<span class="muted">None yet.</span>'}</p>
+        <p class="small muted">To make an attack show only while this is on, open that attack’s ✎ Edit and pick this mode.</p></section>
       <section class="me-sec"><h4>How long</h4>
         <select id="aeDur"><option value="">Until I switch it off</option><option value="turn" ${m.duration === 'turn' ? 'selected' : ''}>Until the start of my next turn (the Turn button ends it)</option></select>
         <p class="small muted">End battle and long rests switch every mode off.</p></section>
@@ -3774,11 +3778,20 @@ async function actionEdit(r, { mode = false } = {}) {
   const g = val('aeGroup');
   if (g !== (r.ownHidden ? 'hidden' : r.group)) c = A.setGroup(c, r.key, g).character;
   if (r.custom && document.getElementById('aaTk') && val('aaTk') !== (r.tracker?.key || '')) c = A.updateCustom(c, r.key, { tracker: val('aaTk') || null }).character;
+  if (solo) c = A.updateCustom(c, r.key, { name: val('aeLabel').trim() || r.name }).character;
+  // Tied to a mode: listed with that mode's actions, and only shown while it's on.
+  if (document.getElementById('aeTie') && val('aeTie') !== tiedTo) {
+    const want = val('aeTie'), modes = A.actionPrefs(c).modes;
+    for (const [mk, md] of Object.entries(modes)) {
+      const has = (md.shows || []).includes(r.key), should = mk === want;
+      if (has !== should) c = A.setMode(c, mk, { ...md, shows: should ? [...(md.shows || []), r.key] : (md.shows || []).filter((k) => k !== r.key) }).character;
+    }
+  }
   if (r.custom && document.getElementById('aeName')) c = A.updateCustom(c, r.key, { name: val('aeName').trim() || r.name, range: val('aeRange').trim(), hit: val('aeHit').trim(), effect: val('aeEff').trim(), notes: val('aeCNotes').trim() }).character;
   if (document.getElementById('aeMode').checked) {
     const box = document.getElementById('aeModeBox'), { effects, adv } = readModeRows(box);
     const res = [...box.querySelectorAll('[data-res]:checked')].map((x) => x.dataset.res);
-    const shows = [...box.querySelectorAll('[data-shows]:checked')].map((x) => x.dataset.shows);
+    const shows = m.shows || [];
     let spendKey = val('aeSpend');
     if (spendKey === '__new') {   // a tracker made here for it (Boots of Speed: once per Long Rest), linked to its row
       const rr = T.addTracker(c, { label: r.name, max: Math.max(1, +val('aeNewMax') || 1), reset: val('aeNewReset') || 'long', actionLink: r.name, ...(r.itemId ? { item: r.itemId } : {}) });
@@ -3825,6 +3838,20 @@ function modeSuggest(text) {
   note.hidden = false;
   note.innerHTML = added ? `<b>Added ${added} ${added === 1 ? 'thing' : 'things'} from its text</b> (highlighted; hover or long-press a line to see the words it came from). Check them, change or ✕ any that don't fit, then Save.`
     : (s.effects.length || s.adv.length || s.resist.length || s.notes.length) ? 'Everything its text suggests is already here.' : 'Nothing in its text that the sheet can work out. Add the lines yourself.';
+}
+
+/** A mode of its own (a form, a stance, Rage): not an attack. Actions are tied to it from their own ✎ Edit. */
+async function newModeDialog() {
+  const v = await ask('New mode', `<label>Name <input id="nmName" autocomplete="off" placeholder="e.g. Leoning, Rage, Bear form"></label><p class="small muted">Next: what it changes while it’s on. To make an attack show only while it’s on, open that attack’s ✎ Edit and pick this mode.</p>`,
+    [{ label: 'Cancel', value: null }, { label: 'Next', value: 'ok', kind: 'primary' }], { onOpen: (b) => b.querySelector('#nmName').focus() });
+  const name = v === 'ok' ? ($('#nmName')?.value || '').trim() : '';
+  if (!name) return;
+  const key = `c:${Date.now().toString(36)}`;
+  let c = A.addCustom(CL(), { key, name, group: 'other', modeOnly: true }).character;
+  c = A.setMode(c, key, { label: name }).character;
+  await apply({ character: c, events: [] });
+  const r = A.actionRows(CL(), LB(), D).find((x) => x.key === key);
+  if (r) return actionEdit(r, { mode: true });
 }
 
 async function actionAdd() {
@@ -4717,6 +4744,7 @@ async function onClick(ev) {
     case 'aMode': { const r = actRow(el.dataset.key), was = !!r?.modeOn; await modeToggle(el.dataset.key); return !was && r ? markEco(r.group) : undefined; }   // switching one on uses its part of the turn
     case 'aFilter': state.actFilter = el.dataset.f; return render();
     case 'aAdd': return actionAdd();
+    case 'aNewMode': return newModeDialog();
     case 'aWeapon': return addItemDialog({ cat: 'weapon', equip: true, title: 'Add a weapon' });
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }

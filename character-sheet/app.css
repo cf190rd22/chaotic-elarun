@@ -3678,3 +3678,8 @@ body.ch-locked .mn-lock{display:inline-flex}
 /* A message from the DM or a player: the words themselves, so they stand out from the list around them. */
 .msg-note { font-size: 1.2em; font-weight: 700; line-height: 1.35; margin: 8px 0 10px; padding: 10px 12px; border-left: 4px solid var(--accent); border-radius: 6px; background: var(--accent-dim); color: var(--text, inherit); white-space: pre-wrap; overflow-wrap: anywhere; }
 #main .nr .nr-mk.m { color: var(--accent-text, var(--accent)); font-size: 11px; font-weight: 600; white-space: nowrap; }
+/* A mode that's on: strong and readable in light and dark (the page's own text colour on a deep amber tint). */
+.act-modes .mode-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--amber) 28%, var(--panel)) !important; color: var(--text) !important; border: 2px solid var(--amber) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 30%, transparent) !important; }
+.act-modes .mode-btn[aria-pressed="true"] .mb-s { color: var(--text) !important; opacity: .85; }
+.act-modes .mode-btn .mb-on { background: var(--amber); color: #000; border-radius: 4px; padding: 0 5px; margin-left: 4px; font-size: .85em; }
+.act-modes .mode-new { min-height: 36px; padding: 5px 10px; font-size: 12.5px; background: none; border: 1px dashed var(--border); color: var(--muted); }

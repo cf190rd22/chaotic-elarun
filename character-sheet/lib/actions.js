@@ -709,7 +709,7 @@ export function actionRows(c, lib, d) {
   // The player's own.
   for (const a of prefs.custom || []) add({ key: a.key, kind: 'custom', tag: a.tag || 'Custom', name: a.name, group: a.group || 'action', range: a.range || '', hit: customHit(a.hit, ownVars),
     effects: a.effect ? [customEffect(a.effect, ownVars)] : [],
-    comp: '', text: a.notes || '', custom: true,
+    comp: '', text: a.notes || '', custom: true, ...(a.modeOnly ? { modeOnly: true } : {}),
     // A tracker it uses, chosen when it was added (a ward, rolled dice, uses): its controls on the row.
     ...(a.tracker ? { tracker: (d.trackers || []).find((t) => t.key === a.tracker && t.active) || undefined } : {}) });
 

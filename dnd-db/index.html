@@ -1464,6 +1464,12 @@ body.asg-on #detail { padding-top: 0 !important; }
 .fxb-open:hover { background: var(--hover); } .fxb-open b { font-size: 14.5px; } .fxb-open small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
 .fxb-listed { color: var(--accent); margin-left: 5px; font-size: 12px; }
 .fxb-fxs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 1px; font-size: 14px; max-width: 150px; }
+.fxb-facts { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
+.fxb-f { font-size: 12px; line-height: 1.35; padding: 1px 7px; border-radius: 6px; white-space: nowrap; }
+.fxb-f.how { background: color-mix(in srgb, #007aff 13%, transparent); font-weight: 600; }
+.fxb-f.fx { background: color-mix(in srgb, #ff9500 18%, transparent); font-weight: 600; }
+.fxb-f.log { border: 1px solid var(--border); color: var(--muted); }
+.fxb-open .fxb-pick { margin-left: 7px; vertical-align: 1px; }
 .fxb-chips { display: inline-flex; flex-wrap: wrap; gap: 5px; }
 .fxb-chip { border: 1px solid var(--border); background: var(--panel); border-radius: 999px; padding: 4px 11px; min-height: 30px; font-size: 13px; color: var(--text); }
 .fxb-chip em { font-style: normal; color: var(--muted); font-size: 12px; margin-left: 2px; } .fxb-chip:hover { border-color: var(--accent); }
@@ -8820,7 +8826,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.18'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.19'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13019,7 +13025,7 @@ const AsMech = {
    it does to a target (keeps them near, moves them, frightens, silences…), grouped by approach. */
 const sc1 = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
 const FxBrowse = {
-  _pool: null, _key: '', limit: 120,
+  _pool: null, _key: '', limit: 120, _facts: new WeakMap(),
   pool() {
     // rebuilt when the page is drawn (an edit may change what an entry does); typing in the filter reuses it
     if (!this._pool || !this._keep) this._pool = AsMech.pool();
@@ -13045,6 +13051,66 @@ const FxBrowse = {
   typeOk(x, types) { return !types.length || types.some((t) => (t === 'pick' ? !!AsMech.pickOf(x.e) : this.kindOf(x) === t)); },
   KIND: { spell: ['📜', 'Spell'], feat: ['🎓', 'Class feature'], power: ['👹', 'Monster power'] },
   ECON: { action: ['Action', ''], bonus: ['⚡ Bonus', 'bonus'], reaction: ['↩️ Reaction', 'reaction'] },
+  /** What an entry actually does, as short tags read from its text: how it lands, the conditions it gives,
+      how it moves people, then area, range and how long it lasts. */
+  facts(e) {
+    if (!e) return { how: [], fx: [], log: [] };
+    const hit = this._facts.get(e); if (hit && hit.t === e.text) return hit.v;
+    const t = String(e.text || '').replace(/\s+/g, ' '), f = e.fields || {}, how = [], fx = [], log = [];
+    const add = (arr, v) => { if (v && !arr.includes(v) && !fx.includes(v)) arr.push(v); };
+    const ab = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i.exec(t) || /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Saving Throw: DC/.exec(t);
+    if (ab) add(how, ab[1].slice(0, 3).toUpperCase() + ' save');
+    const atk = /\b(melee|ranged)(?: or ranged)?(?: spell| weapon)? attack/i.exec(t);
+    if (atk) add(how, cap(atk[1].toLowerCase()) + ' attack');
+    const C = 'Blinded|Charmed|Deafened|Frightened|Grappled|Incapacitated|Invisible|Paralyzed|Petrified|Poisoned|Prone|Restrained|Stunned|Unconscious';
+    const uk = (c) => ({ Paralyzed: 'Paralysed' })[c] || c;
+    let m; const reC = new RegExp(`(?:\\bhave|\\bhas|\\bhaving|\\bbe|\\bis|\\bare|\\bbecomes?|\\bfalls?|\\bknock(?:s|ed)?(?: \\w+)?|\\bleaves? \\w+|\\bgives? \\w+)\\s+(?:the\\s+)?(${C})\\b`, 'gi');
+    while ((m = reC.exec(t))) add(fx, uk(cap(m[1].toLowerCase())));
+    const reC2 = new RegExp(`\\b(${C}) and (${C}) conditions`, 'gi');
+    while ((m = reC2.exec(t))) { add(fx, uk(cap(m[1].toLowerCase()))); add(fx, uk(cap(m[2].toLowerCase()))); }
+    if (/\b(?:a|one) level of Exhaustion|Exhaustion level/i.test(t)) add(fx, 'Exhaustion');
+    if (/\bpull\w*[^.]{0,30}toward you[^.]{0,80}within 5 feet of you|pulled (?:straight )?(?:toward|to) you/i.test(t)) add(fx, 'Pulled next to you');
+    else if ((m = /\bpull(?:ed|s|ing)?\b[^.]{0,40}?(\d+)\s*(?:feet|ft)/i.exec(t))) add(fx, `Pull ${m[1]} ft`);
+    if ((m = /\bpush(?:ed|es|ing)?\b[^.]{0,40}?(\d+)\s*(?:feet|ft)/i.exec(t))) add(fx, `Push ${m[1]} ft`);
+    if ((m = /\b(?:teleport(?:s|ed)?|magically moves?)\b[^.]{0,40}?(\d+)\s*(?:feet|ft)/i.exec(t))) add(fx, `Teleport ${m[1]} ft`);
+    if (/\bmoves? toward you\b/i.test(t) && !fx.includes('Pulled next to you')) add(fx, 'Moves toward you');
+    if (/\b(?:flee|moving away from you)\b|\bmove[^.]{0,40}away from you/i.test(t)) add(fx, 'Flees');
+    if ((m = /moves? (\d+) feet in a random direction/i.exec(t))) add(fx, `Moved ${m[1]} ft at random`);
+    if ((m = /can(?:'|’)?t (?:willingly )?move (?:more than )?(\d+) feet (?:away )?from/i.exec(t)) || (m = /can(?:'|’)?t willingly move to a space more than (\d+) feet/i.exec(t))) add(fx, `Kept within ${m[1]} ft`);
+    if (/Speed (?:is|becomes) 0|Speed of 0|Speed is reduced to 0/i.test(t)) add(fx, 'Speed 0');
+    else if (/Speed is halved|half(?:ed)? (?:its |their )?Speed|Speed (?:is )?reduced by half/i.test(t)) add(fx, 'Half speed');
+    else if ((m = /Speed (?:decreases|is reduced|drops) by (\d+)/i.exec(t))) add(fx, `−${m[1]} ft speed`);
+    if (/Difficult Terrain/i.test(t)) add(fx, 'Difficult terrain');
+    if (/Heavily Obscured/i.test(t)) add(fx, 'Heavily obscured');
+    if (/can(?:'|’)?t take Reactions|no Reactions/i.test(t)) add(fx, 'No reactions');
+    if (/can(?:'|’)?t (?:regain Hit Points|be healed)|doesn(?:'|’)?t regain Hit Points/i.test(t)) add(fx, 'No healing');
+    if (/can(?:'|’)?t cast spells|no sound can/i.test(t)) add(fx, "Can't cast");
+    if (/Disadvantage on (?:its |their )?attack rolls/i.test(t)) add(fx, 'Disadv. on attacks');
+    if (/Disadvantage on attack rolls against (?:any target|creatures) other than/i.test(t) || /attack rolls against creatures other than you/i.test(t)) add(fx, 'Must attack you');
+    if (/Advantage on attack rolls against (?:it|the target|that creature)|attack rolls against (?:it|the target|an affected creature|that creature)[^.]{0,30}have Advantage/i.test(t)) add(fx, 'Easier to hit');
+    if (/can(?:'|’)?t benefit from (?:the )?Invisible/i.test(t)) add(fx, 'Reveals invisible');
+    if (/Concentration is broken|(?:loses|lose|break) (?:its |their )?Concentration/i.test(t)) add(fx, 'Breaks concentration');
+    if (/penalty to (?:its )?AC|AC (?:decreases|is reduced) by/i.test(t)) add(fx, 'Lower AC');
+    if (/(?:has|have|gains?) Vulnerability|vulnerability to/i.test(t)) add(fx, 'Vulnerable');
+    if (/\bat the (?:end|start) of (?:each of )?its (?:next )?turns?[^.]{0,60}takes? \d+d\d+|takes? \d+d\d+ \w+ damage at the (?:end|start) of/i.test(t)) add(fx, 'Ongoing damage');
+    if (/\bsummon(?:s|ed|ing)?\b/i.test(t) && e.type === 'spell') add(fx, 'Summons');
+    if (/\b(?:a|an|the) (?:\w+ )?wall\b/i.test(t) && /Wall/.test(e.name)) add(fx, 'Wall');
+    if (/\bYou gain|\bthe target (?:has|gains) Resistance|has Resistance to/i.test(t) && !fx.length) add(fx, /Resistance/.test(t) ? 'Resistance' : '');
+    if (/repeats? the sav|(?:makes?|repeats?) (?:another|a new) (?:\w+ )?saving throw/i.test(t)) add(log, 'Save ends');
+    if ((m = /\b(\d+)-foot(?:-radius|-long|-wide)?\s*(Cube|Sphere|Cone|Line|Cylinder|Emanation|radius|square)/i.exec(t))) add(log, `${m[1]}-ft ${m[2].toLowerCase()}`);
+    const rg = String(f.Range || '').replace(/\s*feet\b/i, ' ft');
+    if (rg && !/^self$/i.test(rg)) add(log, /touch/i.test(rg) ? 'Touch' : rg.replace(/^Self\s*\((.*)\)$/i, '$1'));
+    const du = String(f.Duration || '');
+    if (/concentration/i.test(du) || f.Concentration === 'Yes') add(log, 'Concentration' + ((m = /(\d+\s*(?:minute|hour|round)s?)/i.exec(du)) ? ', ' + m[1].replace(/minutes?/, 'min').replace(/hours?/, 'hr') : ''));
+    else if ((m = /^(?:up to )?(\d+\s*(?:minute|hour|round|day)s?)$/i.exec(du.trim()))) add(log, m[1].replace(/minutes?/, 'min').replace(/hours?/, 'hr'));
+    for (const sent of t.split(/(?<=\.)\s+/)) {
+      if (/burn|exposed to fire/i.test(sent)) continue; // a side effect (Web's burning strands), not what the spell does
+      if ((m = /\b(\d+d\d+(?:\s*[+]\s*\d+)?)\s+(\w+) damage/i.exec(sent)) && new RegExp(`^(${DAMAGE_TYPES})$`, 'i').test(m[2])) { add(log, `${m[1].replace(/\s+/g, '')} ${m[2].toLowerCase()}`); break; }
+      if ((m = /\b(\d+d\d+) damage of a type/i.exec(sent))) { add(log, `${m[1]} damage`); break; }
+    }
+    const out = { how, fx: fx.slice(0, 6), log: log.slice(0, 4) };
+    this._facts.set(e, { t: e.text, v: out }); return out;
+  },
   kindOf(x) { return x.e.parent ? 'feat' : Abilities.isPower(x.e) ? 'power' : 'spell'; },
   lvl(x) { const e = x.e; return x.e.parent ? (e.lvl || 99) : e.type === 'spell' ? lvlNum(e) : 99; },
   meta(x) {
@@ -13071,10 +13137,12 @@ const FxBrowse = {
     const row = (x) => {
       const e = x.e, mine = this.keys(f), pk = AsMech.pickOf(e), via = AsMech.via(e);
       const others = x.fx.filter((k) => k !== 'bonus' && k !== 'reaction').sort((a, b) => mine.includes(b) - mine.includes(a)).slice(0, 8).map((k) => { const o = this.label(k); return `<button class="fxb-fx${mine.includes(k) ? ' here' : ''}" data-asg="fx" data-v="${k}" data-tip="${esc(sc1(o.l))}" aria-label="${esc(sc1(o.l))}: show all">${o.i}</button>`; }).join('');
-      const kd = this.KIND[this.kindOf(x)], ec = this.ECON[this.econ(x)], lv = this.lvl(x);
-      const tags = `<span class="fxb-tags"><span class="fxb-tag k-${this.kindOf(x)}">${kd[0]} ${kd[1]}${this.kindOf(x) === 'spell' ? (lv === 0 ? ' · cantrip' : lv < 99 ? ` · L${lv}` : '') : this.kindOf(x) === 'feat' && lv < 99 ? ` · L${lv}` : ''}</span>`
-        + `<span class="fxb-tag e-${ec[1] || 'action'}">${ec[0]}</span>${pk ? `<span class="fxb-tag fxb-pick" title="Recommended in Forge of Foes: ${esc(pk.join(', '))}">Sly Flourish</span>` : ''}${x.listed ? '<span class="fxb-tag fxb-listedt" title="On one of your spell lists">★ Your list</span>' : ''}</span>`;
-      return `<div class="fxb-row"><button class="fxb-open" data-asg="fxopen" data-id="${esc(e.parent || e.id)}" title="Open ${esc(e.parent ? e.fields.From : e.name)}"><b>${esc(e.name.replace(/\s*\((?:Trait|Action|Bonus Action|Reaction)[^)]*\)\s*$/, ''))}</b>${tags}<small>${esc(this.meta(x))}${via.length ? ` · casts ${esc(via.map((v) => v.name).join(', '))}` : ''}</small></button>`
+      const kd = this.KIND[this.kindOf(x)], ec = this.ECON[this.econ(x)], lv = this.lvl(x), ft = this.facts(e);
+      const badges = `${pk ? `<span class="fxb-tag fxb-pick" title="Recommended in Forge of Foes: ${esc(pk.join(', '))}">Sly Flourish</span>` : ''}${x.listed ? '<span class="fxb-listedt" title="On one of your spell lists">★</span>' : ''}`;
+      const kindTxt = `${kd[0]} ${this.kindOf(x) === 'spell' ? (lv === 0 ? 'Cantrip' : lv < 99 ? `Level ${lv}` : 'Spell') : kd[1] + (this.kindOf(x) === 'feat' && lv < 99 ? ` · level ${lv}` : '')}`;
+      const tags = ft.how.length + ft.fx.length + ft.log.length ? `<span class="fxb-facts">${ft.how.map((v) => `<span class="fxb-f how">${esc(v)}</span>`).join('')}${ft.fx.map((v) => `<span class="fxb-f fx">${esc(v)}</span>`).join('')}${ft.log.map((v) => `<span class="fxb-f log">${esc(v)}</span>`).join('')}</span>` : '';
+      const metaLine = [kindTxt, ec[1] ? ec[0] : '', this.meta(x)].filter(Boolean).join(' · ');
+      return `<div class="fxb-row"><button class="fxb-open" data-asg="fxopen" data-id="${esc(e.parent || e.id)}" title="Open ${esc(e.parent ? e.fields.From : e.name)}"><b>${esc(e.name.replace(/\s*\((?:Trait|Action|Bonus Action|Reaction)[^)]*\)\s*$/, ''))}</b>${badges}${tags}<small>${esc(metaLine)}${via.length ? ` · casts ${esc(via.map((v) => v.name).join(', '))}` : ''}</small></button>`
         + `<span class="fxb-fxs">${others}</span>${cur ? `<button class="fxb-give" data-aq-give="${esc(e.id)}" data-cid="${esc(cur.cid)}" title="Give it to ${esc(Tracker.baseName(cur))} for this fight">+ ${esc(Tracker.baseName(cur))}</button>` : ''}</div>`;
     };
     return `<div class="fxb-head"><h3>${F.i} ${esc(sc1(F.l))} <span>${all.length}</span></h3>

@@ -3738,6 +3738,8 @@ body.ch-locked .mn-lock{display:inline-flex}
   .tk-h .tk-tags { order: 3; flex-basis: 100%; margin-left: 0; justify-content: flex-start; flex-wrap: wrap; }
 }
 .tk-pins .hp-ctl input { font-size: 15px; min-width: 0; }
+/* Item actions (Equip, Attune, Check item, Edit, ± Adjust, ⚡ Mode, −/+): 44px touch targets on a phone. */
+@media (pointer: coarse), (max-width: 600px) { button[data-act^="it"]:not(.it-sq), .it-row .body button[data-act="battlePin"], .side button[data-act="battlePin"] { min-height: 44px; } }
 
 </style>
 <script>
@@ -7805,6 +7807,79 @@ ${it.text || ""}`)])];
     dropBuildStep(next, "languages");
     return { character: next };
   }
+  function itemTrackerPass(next, lib, tables, it, { gone = /* @__PURE__ */ new Set(), added = [], force = false } = {}) {
+    const r = resolveItem(lib, tables, it);
+    if (!r.magic) return r;
+    const has2 = (k) => next.trackers.some((x) => x.key === k);
+    const back = (k) => {
+      if (force && gone.has(k)) {
+        gone.delete(k);
+        next.trackerDismissed = (next.trackerDismissed || []).filter((x) => x !== k);
+      }
+    };
+    const tr = chargesTracker(it, r.magic);
+    if (tr && (!it.chargesKey || force && !has2(it.chargesKey))) {
+      back(tr.key);
+      if (!gone.has(tr.key) && !has2(tr.key)) {
+        addTrackers(next, [tr]);
+        added.push(tr);
+        it.chargesKey = tr.key;
+        if (tr.buildUp) {
+          next.play = next.play || {};
+          next.play.trackerUsed = { ...next.play.trackerUsed || {}, [tr.key]: tr.max };
+        }
+      }
+    }
+    const once = onceTrackers(it, r.magic);
+    for (const w of once) {
+      const t = next.trackers.find((x) => x.key === w.key && x.auto);
+      if (t && t.label !== w.label && t.label === `${it.name}: Once a ${t.reset || w.reset}`) t.label = w.label;
+    }
+    for (const t of once) {
+      back(t.key);
+      if (!gone.has(t.key) && !has2(t.key)) {
+        addTrackers(next, [t]);
+        added.push(t);
+      }
+    }
+    return r;
+  }
+  function mergeItemTwins(next, only = null) {
+    const merged = [];
+    const used0 = next.play && next.play.trackerUsed || {};
+    for (const it of next.inventory || []) {
+      if (only && it.id !== only) continue;
+      const own = next.trackers.filter((t) => t.auto && t.item === it.id);
+      if (!own.length) continue;
+      const nm2 = fold(it.name).trim();
+      const dup = next.trackers.filter((t) => !t.auto && !t.item && !t.column && fold(t.label || "").trim().replace(/\s*:\s*(?:once a \w+|charges)$/, "") === nm2);
+      for (const h of dup) {
+        const mine = own.find((t) => (+t.max || 0) === (+h.max || 0) && (!h.reset || !t.reset || t.reset === h.reset)) || (own.length === 1 ? own[0] : null);
+        if (!mine) continue;
+        const u = Math.max(+used0[h.key] || 0, +used0[mine.key] || 0);
+        if (!mine.category && h.category) mine.category = h.category;
+        next.trackers = next.trackers.filter((t) => t !== mine);
+        next.trackers.splice(next.trackers.indexOf(h), 1, mine);
+        next.play = next.play || {};
+        next.play.trackerUsed = { ...next.play.trackerUsed || {} };
+        delete next.play.trackerUsed[h.key];
+        if (u) next.play.trackerUsed[mine.key] = u;
+        merged.push(h.label);
+      }
+    }
+    return merged;
+  }
+  function checkItem(c, lib, id) {
+    const next = clone5(c);
+    next.trackers = next.trackers || [];
+    const it = (next.inventory || []).find((x) => x.id === id);
+    if (!it) return { character: c, added: [], had: [], merged: [], resolved: null };
+    const added = [];
+    const resolved = itemTrackerPass(next, lib, equipmentTables(lib), it, { gone: new Set(next.trackerDismissed || []), added, force: true });
+    const merged = mergeItemTwins(next, id);
+    const had = next.trackers.filter((t) => t.item === id && !added.includes(t)).map((t) => t.label);
+    return { character: next, added, had, merged, resolved };
+  }
   function syncTrackers(c, lib) {
     const next = clone5(c);
     next.trackers = next.trackers || [];
@@ -7828,47 +7903,8 @@ ${it.text || ""}`)])];
       t.note = want.note;
       if (want.roll) t.roll = want.roll;
     }
-    for (const it of next.inventory || []) {
-      const r = resolveItem(lib, tables, it);
-      if (!r.magic) continue;
-      if (!it.chargesKey) {
-        const tr = chargesTracker(it, r.magic);
-        if (tr && !gone.has(tr.key) && !next.trackers.some((x) => x.key === tr.key)) {
-          addTrackers(next, [tr]);
-          added.push(tr);
-          it.chargesKey = tr.key;
-          if (tr.buildUp) {
-            next.play = next.play || {};
-            next.play.trackerUsed = { ...next.play.trackerUsed || {}, [tr.key]: tr.max };
-          }
-        }
-      }
-      const once = onceTrackers(it, r.magic);
-      for (const w of once) {
-        const t = next.trackers.find((x) => x.key === w.key && x.auto);
-        if (t && t.label !== w.label && t.label === `${it.name}: Once a ${t.reset || w.reset}`) t.label = w.label;
-      }
-      push(once);
-    }
-    const used0 = next.play && next.play.trackerUsed || {};
-    for (const it of next.inventory || []) {
-      const own2 = next.trackers.filter((t) => t.auto && t.item === it.id);
-      if (!own2.length) continue;
-      const nm2 = fold(it.name).trim();
-      const dup = next.trackers.filter((t) => !t.auto && !t.item && !t.column && fold(t.label || "").trim().replace(/\s*:\s*(?:once a \w+|charges)$/, "") === nm2);
-      for (const h of dup) {
-        const mine = own2.find((t) => (+t.max || 0) === (+h.max || 0) && (!h.reset || !t.reset || t.reset === h.reset)) || (own2.length === 1 ? own2[0] : null);
-        if (!mine) continue;
-        const u = Math.max(+used0[h.key] || 0, +used0[mine.key] || 0);
-        if (!mine.category && h.category) mine.category = h.category;
-        next.trackers = next.trackers.filter((t) => t !== mine);
-        next.trackers.splice(next.trackers.indexOf(h), 1, mine);
-        next.play = next.play || {};
-        next.play.trackerUsed = { ...next.play.trackerUsed || {} };
-        delete next.play.trackerUsed[h.key];
-        if (u) next.play.trackerUsed[mine.key] = u;
-      }
-    }
+    for (const it of next.inventory || []) itemTrackerPass(next, lib, tables, it, { gone, added });
+    mergeItemTwins(next);
     next.trackers = next.trackers.filter((t) => {
       if (!t.auto || !t.column) return true;
       const ce = resolve(next, lib, "class", t.column.cls).entry;
@@ -14680,6 +14716,41 @@ ${cleanName(f.name)}: ${p.text}`;
     await apply({ character: next }, { snapshot: `Before adding spells from ${ids.map((id) => (c.inventory || []).find((x) => x.id === id)?.name).filter(Boolean).join(", ")}` });
     toast(`${n2} spell${n2 > 1 ? "s" : ""} added to Spells from ${got.map((x) => x.replace(/: \d+$/, "")).join(", ")}. Menu \u2192 Undo takes them away.`, "ok done");
   }
+  async function checkItemDialog(id) {
+    const lib = LB(), it0 = CL().inventory.find((x) => x.id === id);
+    if (!it0) return;
+    const r = checkItem(CL(), lib, id);
+    if (r.added.length || r.merged.length) await apply({ character: r.character, events: [] });
+    const c = CL(), it = c.inventory.find((x) => x.id === id), res = r.resolved;
+    const li = (a) => a.map((x) => `<li>${esc(x)}</li>`).join("");
+    const parts2 = [];
+    if (!res?.magic) parts2.push(`<p>${it.custom ? "This is an item you made yourself" : "This item isn\u2019t a magic item in your library"}, so there are no charges, uses or spells to read from it.${res?.rec ? ` Its numbers come from the ${esc(res.rec.name)} on the equipment tables.` : ""}</p>`);
+    else {
+      const off = res.needsAttunement && !it.attuned ? "attuned" : !it.equipped ? "equipped" : "";
+      if (r.added.length) parts2.push(`<p><b>Trackers added:</b></p><ul>${li(r.added.map((t) => t.label))}</ul>`);
+      if (r.merged.length) parts2.push(`<p><b>Merged into the item\u2019s own tracker</b> (a tracker made by hand with its name, so it isn\u2019t there twice):</p><ul>${li(r.merged)}</ul>`);
+      if (r.had.length) parts2.push(`<p><b>Already tracked:</b></p><ul>${li(r.had)}</ul>`);
+      if (!r.added.length && !r.had.length) parts2.push("<p>Its text has no charges or once-a-day uses to track.</p>");
+      if ((r.added.length || r.had.length) && off) parts2.push(`<p class="small muted">${r.added.length + r.had.length > 1 ? "They show" : "It shows"} in Trackers once the item is ${off}.</p>`);
+    }
+    let missing = 0;
+    try {
+      missing = itemSpellsFor(c, lib, it).missing.length;
+    } catch {
+    }
+    if (missing) parts2.push(`<p><b>Spells:</b> it casts ${missing} spell${missing === 1 ? "" : "s"} not on your list yet.</p>`);
+    const flags = (() => {
+      try {
+        return itemFlags(c, lib, it, res);
+      } catch {
+        return [];
+      }
+    })();
+    if (flags.length) parts2.push(`<p><b>What the sheet can\u2019t work out:</b></p><ul>${flags.map((f) => `<li>${esc(f.text)}${f.fix ? ` <span class="small muted">(${esc(f.fix)})</span>` : ""}</li>`).join("")}</ul>`);
+    if (res?.magic) parts2.push('<p class="small muted">Its attack, damage, AC and bonus are read from the library every time, so they\u2019re always current. Modes (Boots of Speed doubling your Speed) are yours to set: \xB1 Adjust or \u26A1 Mode.</p>');
+    const v = await ask(`Check: ${it.name}`, parts2.join(""), [...missing ? [{ label: `Add its spells (${missing})`, value: "spells" }] : [], { label: "Done", value: null, kind: "primary" }]);
+    if (v === "spells") return offerItemSpells([id], { asked: true });
+  }
   async function offerItemSpells(ids, { asked = false } = {}) {
     const c = state.char, lib = LB();
     const found = ids.map((id) => (c.inventory || []).find((x) => x.id === id)).filter(Boolean).map((it) => ({ it, ...itemSpellsFor(c, lib, it) })).filter((x) => x.missing.length);
@@ -21234,6 +21305,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "itSpells":
         return offerItemSpells([el.dataset.id], { asked: true });
+      case "itCheck":
+        return checkItemDialog(el.dataset.id);
       case "gearKeep": {
         const c = JSON.parse(JSON.stringify(CL())), g = c.play?.modeGear?.[el.dataset.key];
         if (g) {
@@ -24667,7 +24740,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       })()}
         ${potion ? `<button class="ok" data-act="itDrink" data-id="${esc(it.id)}">Drink (${esc(potion)})</button>` : r.magic?.consumable ? `<button data-act="itQty" data-id="${esc(it.id)}" data-d="-1">Use one</button>` : ""}
         <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">\u2212</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
-        ${pinBtn(`it:${it.id}`, "")}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itEdit" data-fx="1" data-id="${esc(it.id)}" title="Add changes it gives: Speed, AC, saves, skills...">\xB1 Adjust</button><button data-act="itMode" data-id="${esc(it.id)}" title="A mode you switch on when you use it (Boots of Speed: Speed doubled), with a tracker if it has uses">\u26A1 Mode</button><button data-act="itParty" data-id="${esc(it.id)}">\u2192 Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
+        ${pinBtn(`it:${it.id}`, "")}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itCheck" data-id="${esc(it.id)}" title="Read this item again from the library now: its trackers, its spells, and what the sheet can't work out">Check item</button><button data-act="itEdit" data-fx="1" data-id="${esc(it.id)}" title="Add changes it gives: Speed, AC, saves, skills...">\xB1 Adjust</button><button data-act="itMode" data-id="${esc(it.id)}" title="A mode you switch on when you use it (Boots of Speed: Speed doubled), with a tracker if it has uses">\u26A1 Mode</button><button data-act="itParty" data-id="${esc(it.id)}">\u2192 Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
     };
     const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };
     const rank = ({ it, r }) => RANK[String(it.rarity || r.magic?.rarity || "").toLowerCase().replace(/[^a-z]/g, "").replace(/varies.*/, "")] || 0;
@@ -28859,7 +28932,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 218;
+  var BUILD = 219;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

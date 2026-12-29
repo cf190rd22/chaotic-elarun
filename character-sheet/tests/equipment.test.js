@@ -247,3 +247,18 @@ test('a library entry with a weapon\'s own name and a base the tables lack keeps
   assert.equal(r.rec?.damage, '1d4');
   assert.ok(r.rec.finesse && r.rec.thrown);
 });
+
+import { characterSpells } from '../lib/spells.js';
+test('an item that needs attunement: its spells aren’t shown until it’s attuned; one that only wants equipping still shows', () => {
+  const spell = 'Light';
+  let c = I.addItem(fighter(), lib, { name: 'Ring of Guarding', equipped: true }).character;
+  c = I.addItem(c, lib, { name: 'Shield' }).character;
+  c = { ...c, spells: [{ name: spell, from: 'Ring of Guarding', prepared: true }, { name: spell, from: 'Shield', prepared: true }] };
+  const from = (ch, o) => characterSpells(ch, lib, o).map((s) => s.from);
+  assert.deepEqual(from(c), ['Shield'], 'ring not attuned: its spell hidden; the Shield one stays, marked');
+  assert.match(characterSpells(c, lib)[0].itemOff, /^equip/);
+  assert.deepEqual(from(c, { all: true }).sort(), ['Ring of Guarding', 'Shield']);
+  const ring = c.inventory.find((x) => x.name === 'Ring of Guarding');
+  c = I.updateItem(c, lib, ring.id, { attuned: true }).character;
+  assert.deepEqual(from(c).sort(), ['Ring of Guarding', 'Shield']);
+});

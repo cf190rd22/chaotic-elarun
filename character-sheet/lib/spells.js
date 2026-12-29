@@ -241,7 +241,8 @@ export function arcanumLevels(c, lib) {
   return out;
 }
 
-export function characterSpells(c, lib) {
+/** The character's spells, worked out. { all: true } keeps an unattuned item's spells too (they're hidden otherwise). */
+export function characterSpells(c, lib, { all = false } = {}) {
   const lvl = (c.levels || []).length;
   return (c.spells || []).map((s, index) => {
     const base = resolve(c, lib, 'spell', s.name).entry || s.data || null;
@@ -261,6 +262,9 @@ export function characterSpells(c, lib) {
     if (!tr || !tr.active) return s;
     return { ...s, free: { ...s.free, tracker: key, n: Math.max(1, tr.max), usedN: tr.used, used: tr.left <= 0 } };
   }).filter((s) => !(s.minLevel && lvl < s.minLevel))   // species spells that arrive at character level 3 or 5
+    // An item's spells while it needs attunement and isn't attuned: not shown anywhere until you attune it. (One that
+    // only wants equipping still shows, marked "Equip to cast".)
+    .filter((s) => all || !(s.itemOff && /^attune/.test(s.itemOff)))
     .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
 }
 

@@ -30,7 +30,7 @@ import * as H from '../lib/hold.js';
 import * as RU from '../lib/rulings.js';
 import { spellDamageBonus } from '../lib/bonuses.js';
 import { SPIRIT_CLASS, spiritDefs, spiritCount, chosenSpirits, sojournerLevel, hasNexus, spiritListSpells } from '../lib/spirits.js';
-import { itemSpellsFor, addItemSpells } from '../lib/spells.js';
+import { itemSpellsFor, addItemSpells, itemOff } from '../lib/spells.js';
 import { itemFlags } from '../lib/itemflags.js';
 import { arcanumLevels, characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellColumnChoices, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
@@ -318,8 +318,9 @@ async function checkItemDialog(id) {
     if (!r.added.length && !r.had.length) parts.push('<p>Its text has no charges or once-a-day uses to track.</p>');
     if ((r.added.length || r.had.length) && off) parts.push(`<p class="small muted">${r.added.length + r.had.length > 1 ? 'They show' : 'It shows'} in Trackers once the item is ${off}.</p>`);
   }
-  let missing = 0; try { missing = itemSpellsFor(c, lib, it).missing.length; } catch { /* none */ }
+  let missing = 0, isp = null; try { isp = itemSpellsFor(c, lib, it); missing = isp.missing.length; } catch { /* none */ }
   if (missing) parts.push(`<p><b>Spells:</b> it casts ${missing} spell${missing === 1 ? '' : 's'} not on your list yet.</p>`);
+  if (isp?.names.length && res?.needsAttunement && !it.attuned) parts.push(`<p class="small muted">Its spells show in Spells and Actions once you attune it.</p>`);
   const flags = (() => { try { return itemFlags(c, lib, it, res); } catch { return []; } })();
   if (flags.length) parts.push(`<p><b>What the sheet can’t work out:</b></p><ul>${flags.map((f) => `<li>${esc(f.text)}${f.fix ? ` <span class="small muted">(${esc(f.fix)})</span>` : ''}</li>`).join('')}</ul>`);
   if (res?.magic) parts.push('<p class="small muted">Its attack, damage, AC and bonus are read from the library every time, so they’re always current. Modes (Boots of Speed doubling your Speed) are yours to set: ± Adjust or ⚡ Mode.</p>');
@@ -339,7 +340,8 @@ async function offerItemSpells(ids, { asked = false } = {}) {
   found.forEach((x, k) => { const pick = [...document.querySelectorAll(`#dlgBody [data-isp="${k}"]:checked`)].map((i) => i.value); if (!pick.length) return; next = addItemSpells(next, lib, x.it, pick); n += pick.length; });
   if (!n) return;
   await apply({ character: next }, { snapshot: `Before adding spells from ${found.map((x) => x.it.name).join(', ')}` });
-  toast(`${n} spell${n > 1 ? 's' : ''} added to Spells`);
+  const wait = found.filter((x) => /^attune/.test(itemOff(lib, x.it) || '')).map((x) => x.it.nick || x.it.name);
+  toast(`${n} spell${n > 1 ? 's' : ''} added to Spells${wait.length ? `. ${n > 1 ? 'They show' : 'It shows'} once you attune ${wait.join(', ')}` : ''}`);
 }
 /** A Versatile weapon just added: one hand or two? (Its side panel switches it later.) */
 /** Short forms for damage types, as the player wants them ("B" for Bludgeoning, or anything else). Saved as they type. */

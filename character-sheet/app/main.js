@@ -4315,7 +4315,7 @@ function classPool(list, limits, q) {
     const n = prepCounts(list, x.cls), maxL = classMaxSpell(x.cls);
     for (const e of dedupe([x.cls, ...extraSpellLists(x.cls)].flatMap((k) => classList(lib, k, maxL)))) {
       const k = fold(e.name);
-      if (have.has(k) || (q && !k.includes(q))) continue;
+      if (have.has(k) || (q && !k.includes(q)) || !allowed(e)) continue;
       const lv = P.spellLevel(e), full = lv === 0 ? l.cantrips !== null && n.cantrips >= l.cantrips : l.prepared !== null && n.prepared >= l.prepared;
       // On more than one of your classes' lists: one row, which you can take as either class's spell.
       if (seen.has(k)) { const a = seen.get(k); if (!a.all.some((o) => o.cls === x.cls)) a.all.push({ cls: x.cls, full }); continue; }
@@ -4348,7 +4348,7 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
     const have = new Set((CL().spells || []).map((s) => fold(s.name)));
     const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
     const full = (lv) => (lv === 0 ? l.cantrips != null && n.cantrips >= l.cantrips : l.prepared != null && n.prepared >= l.prepared);
-    const shown = filterSpells(all.filter((e) => (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || P.spellLevel(e) === sel.lv)), sel.f);
+    const shown = filterSpells(all.filter((e) => onBooks(e) && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || P.spellLevel(e) === sel.lv)), sel.f);
     const byL = new Map();
     for (const e of shown) { const lv = P.spellLevel(e); if (!byL.has(lv)) byL.set(lv, []); byL.get(lv).push(e); }
     for (const xs of byL.values()) xs.sort(bookSort);
@@ -5770,7 +5770,7 @@ function extraSpellLists(cls) {
 /** Choose a Mystic Arcanum spell: one of each level it gives, from its class's list, cast once per Long Rest without a slot. */
 async function arcanumDialog(a) {
   const lib = LB(), have = new Set((CL().spells || []).map((x) => fold(x.name)));
-  const all = classList(lib, a.list, 9).filter((e) => a.open.includes(P.spellLevel(e)) && !have.has(fold(e.name)));
+  const all = classList(lib, a.list, 9).filter((e) => a.open.includes(P.spellLevel(e)) && !have.has(fold(e.name)) && allowed(e));
   const html = a.open.map((lv) => {
     const xs = all.filter((e) => P.spellLevel(e) === lv).sort(bookSort);
     return `<p class="small"><b>Level ${lv}</b></p><div class="choice">${xs.map((e) => `<button type="button" data-arcpick="${esc(e.id)}"><span><b>${esc(e.name)}</b></span><span class="muted small">${esc(spellGist(e))}</span></button>`).join('') || '<p class="muted small">None in your database.</p>'}</div>`;
@@ -5823,7 +5823,7 @@ async function addOtherSpellDialog(opts = {}) {
     let src = pool === 'all' ? LB().all('spell') : [...new Map(lists.flatMap((k) => classList(LB(), k, maxLvl).map((e) => [e.id, e]))).values()];
     if (q) src = src.filter((e) => fold(e.name).includes(fold(q)));
     if (sel.lv != null) src = src.filter((e) => P.spellLevel(e) === sel.lv);
-    src = filterSpells(src, sel.f);
+    src = filterSpells(src.filter(onBooks), sel.f);
     // The character keeps a spell by name, so the same name from two books is listed once.
     src = [...new Map(src.map((e) => [fold(e.name), e])).values()];
     src = src.sort((a, b) => P.spellLevel(a) - P.spellLevel(b) || bookSort(a, b)).slice(0, 120);
@@ -6565,7 +6565,10 @@ function ctRead(el) {
   tr.insertAdjacentHTML('afterend', `<tr class="ct-read" data-key="${key}"><td colspan="${tr.children.length}"><b>${esc(f.name)}</b>${f.kind === 'subclass' ? ` <span class="rm-tag">${esc(f.source)}</span>` : ''}<div class="txt">${esc(f.text || 'No text in your database.')}</div></td></tr>`);
 }
 
-const allowed = (e) => !state.char?.allowedSources || state.char.allowedSources.some((s) => fold(s) === fold(e.source || ''));
+/** On this character's books, or already theirs: what pickers list. A book off the list doesn't show at all (the DM adds the book). */
+const onBooks = (e) => allowed(e) || (CL()?.spells || []).some((s) => fold(s.name) === fold(e?.name || ''));
+const allowed = (e) => !state.char?.allowedSources || state.char.allowedSources.some((s) => fold(s) === fold(e.source || ''))
+  || (state.char.dmAllowed || []).includes(fold(e?.name || '').trim());   // sent by the DM: a one-off from any book
 /** Anything from a book that isn't on this character's list: only after "Check with your DM". Resolves true to go ahead. */
 async function offBookOk(list, what = '', { book = false } = {}) {
   const c = CL();
@@ -6861,7 +6864,7 @@ async function chooseFeatDialog(p, about, later) {
   const lib = LB(), c = CL();
   let showAll = false, q = '';
   const cats = p.categories || [];
-  const pool = () => lib.all('feat').filter((e) => showAll || allowed(e))
+  const pool = () => lib.all('feat').filter((e) => allowed(e))   // other books: never (the DM sends a one-off)
     .filter((e) => !q || fold(e.name).includes(fold(q)))
     .filter((e) => showAll || !cats.length || e.name === p.suggest || cats.includes(e.fields?.Category))
     .filter((e) => showAll || !p.only || p.only.includes(e.name))   // the feature names its options (College of Swords: Dueling or Two-Weapon Fighting)
@@ -6889,10 +6892,10 @@ async function chooseFeatDialog(p, about, later) {
   };
   const v = await ask(p.title, `${about}<input id="ftPickQ" type="search" placeholder="Search feats" aria-label="Search feats">
     <div id="ftList" class="choice">${list()}</div>
-    <button type="button" class="link-btn ft-all" id="ftAll">Show other books, and let me take feats I don't qualify for (with your DM's say-so)</button>`, later, {
+    <button type="button" class="link-btn ft-all" id="ftAll">Let me take feats I don't qualify for (with your DM's say-so)</button>`, later, {
     onOpen: (body) => {
       body.querySelector('#ftPickQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#ftList').innerHTML = list(); });
-      body.querySelector('#ftAll').addEventListener('click', (e) => { showAll = !showAll; e.currentTarget.textContent = showAll ? 'Back to the feats you can take from your books' : 'Show other books, and let me take feats I don\'t qualify for (with your DM\'s say-so)'; body.querySelector('#ftList').innerHTML = list(); });
+      body.querySelector('#ftAll').addEventListener('click', (e) => { showAll = !showAll; e.currentTarget.textContent = showAll ? 'Back to the feats you qualify for' : 'Let me take feats I don\'t qualify for (with your DM\'s say-so)'; body.querySelector('#ftList').innerHTML = list(); });
     },
     onBody: (ev, finish) => { const b = ev.target.closest('[data-feat]'); if (b && !b.disabled) finish('feat:' + b.dataset.feat); },
   });
@@ -7035,7 +7038,7 @@ async function classSpellPicker({ cls, title, need, intro = '', buttons = [{ lab
   const levels = [...new Set(all.filter((e) => need[bucket(e)] > 0).map((e) => P.spellLevel(e)))].sort((a, b) => a - b);
   const counter = () => [need.cantrips ? `Cantrips <b>${picked.cantrips.size} of ${need.cantrips}</b>` : '', need.prepared ? `Spells <b>${picked.prepared.size} of ${need.prepared}</b>` : ''].filter(Boolean).join(' · ');
   const html = () => {
-    const shown = filterSpells(all.filter((e) => (need[bucket(e)] > 0) && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || P.spellLevel(e) === sel.lv)), sel.f);
+    const shown = filterSpells(all.filter((e) => onBooks(e) && (need[bucket(e)] > 0) && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || P.spellLevel(e) === sel.lv)), sel.f);
     const byL = new Map();
     for (const e of shown) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
     for (const xs of byL.values()) xs.sort(bookSort);
@@ -7384,10 +7387,10 @@ async function addItemDialog(opts = {}) {
     const magic = [];
     if (want('magic')) for (const e of dedupe(lib.all('item'))) { const m = Q.magicInfo(e); magic.push({ k: 'magic', name: e.name, sub: `${m.type} · ${m.rarity}${m.attunement ? ' · attunement' : ''}`, entry: e, rank: A.rarityRank(CL(), lib, { name: e.name }) }); }
     magic.sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name));
-    const all = [...magic, ...out];
+    const all = [...magic, ...out].filter((x) => !x.entry || allowed(x.entry));   // magic items off this character's books: not listed
     const hit = all.filter((x) => !q || fold(x.name).includes(fold(q)));
     // Not by name: an item whose text names it ("Mac-Fuirmidh Cittern" is one of the Instruments of the Bards).
-    if (q.trim().length >= 4) for (const x of magic) if (!hit.includes(x) && fold(x.entry.text || '').includes(fold(q.trim()))) hit.push({ ...x, sub: `${x.sub} · mentions “${q.trim()}”` });
+    if (q.trim().length >= 4) for (const x of all) if (x.k === 'magic' && !hit.includes(x) && fold(x.entry.text || '').includes(fold(q.trim()))) hit.push({ ...x, sub: `${x.sub} · mentions “${q.trim()}”` });
     return hit;
   };
   const descOf = (x) => renderDesc(x.entry ? (x.entry.text || '') : (x.rec.text || [x.rec.properties?.join(', '), x.rec.mastery ? 'Mastery: ' + x.rec.mastery : '', x.rec.strength ? 'Strength ' + x.rec.strength : '', x.rec.stealthDisadvantage ? 'Stealth Disadvantage' : ''].filter(Boolean).join(' · ')));
@@ -9541,7 +9544,7 @@ async function pickSpellsDialog(p, about, later) {
     return dedupe(src).sort((x, y) => P.spellLevel(x) - P.spellLevel(y) || x.name.localeCompare(y.name)).slice(0, 200);
   };
   const html = () => {
-    const list = pool();
+    const list = pool().filter(onBooks);
     if (p.chooseList && !chosenList() && !all) return '<p class="muted">Choose a spell list above first.</p>';
     const byL = new Map(); for (const e of list) { const l = P.spellLevel(e); if (!byL.has(l)) byL.set(l, []); byL.get(l).push(e); }
     const row = (e) => `<div class="opt-row"><input type="checkbox" data-sp="${esc(e.name)}" ${have.has(fold(e.name)) ? 'disabled' : ''}${!have.has(fold(e.name)) && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : ''} aria-label="${esc(e.name)}"><details class="opt"><summary><span><b>${esc(e.name)}</b>${srcTag(e.source)} <span class="ps-gist">${esc(spellGist(e))}</span> <span class="muted small">${esc([e.fields?.School, e.fields?.['Casting Time']].filter(Boolean).join(' · '))}${have.has(fold(e.name)) ? ' · you have it' : inBook.has(fold(e.name)) ? ' · in your book' : ''}</span></span><span class="info" aria-hidden="true">i</span></summary><div class="txt rt">${renderDesc(featText(e) || 'No description.')}</div></details></div>`;

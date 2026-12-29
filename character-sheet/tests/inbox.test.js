@@ -79,3 +79,9 @@ test('own actions: Hit / DC and Effect worked out from the sheet', async () => {
   assert.deepEqual(A.customEffect('2d6 Fire', v), { dice: '2d6', type: 'Fire' });
   assert.deepEqual(A.customEffect('Prone', v), { text: 'Prone' });
 });
+
+test('a spell the DM sends by name is allowed for that character, whatever its book', () => {
+  const { inbox } = N.addMessage(N.emptyInbox ? N.emptyInbox() : { messages: [] }, { note: 'for you', entries: [{ type: 'spell', name: 'Intrusive Despair', source: 'The Crooked Moon' }] });
+  const r = N.takeMessages({ id: 'x', inventory: [] }, { find: () => null, all: () => [] }, inbox);
+  assert.ok(r.character.dmAllowed.includes('intrusive despair'));
+});

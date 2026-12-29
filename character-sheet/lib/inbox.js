@@ -4,6 +4,7 @@
    compressed and encrypted with the party password, like the shared library.
    Each send has an id; a character remembers the ids it has taken (inboxDone), and that list syncs with
    the character, so a send arrives once, on whichever device is online first. */
+import { fold } from './text.js';
 import { encryptBytes, decryptBytes, b64, unb64, NO_LOCK } from './secret.js';
 import { addItem, addGold } from './inventory.js';
 import { mergeLibrary, EXPORT_FORMAT } from './export.js';
@@ -70,15 +71,19 @@ export function takeMessages(c, lib, inbox) {
   if (!todo.length) return { character: c, applied: [], entries: [] };
   let next = c;
   const entries = [];
+  const granted = new Set(c.dmAllowed || []);
   for (const m of todo) {
     entries.push(...(m.entries || []));   // older sends carried their entries themselves
+    // What the DM sent by name (a spell, feat, species…): allowed for this character even if its book isn't on their list.
+    // A whole book is more than the 20 names a send keeps: that's for the DM's book list, not one-offs.
+    if ((m.entryCount || 0) <= 20) for (const n of [...(m.entryNames || []), ...(m.entries || []).map((e) => e.name)]) if (n) granted.add(fold(String(n)).trim());
     for (const it of m.items || []) next = addItem(next, lib, { name: it.name, qty: it.qty, ...(it.entry ? { entry: it.entry } : {}), ...(it.notes ? { notes: it.notes } : {}), from: 'DM' }).character;
     if (m.gp) next = addGold(next, m.gp).character;
     done.add(m.id);
   }
   // Only ids still in the file are worth remembering.
   const live = new Set((inbox.messages || []).map((m) => m.id));
-  next = { ...next, inboxDone: [...done].filter((id) => live.has(id)) };
+  next = { ...next, inboxDone: [...done].filter((id) => live.has(id)), ...(granted.size ? { dmAllowed: [...granted] } : {}) };
   return { character: next, applied: todo, entries };
 }
 

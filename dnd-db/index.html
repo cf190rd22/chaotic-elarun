@@ -2912,6 +2912,25 @@ function exportPayload(entries, { full = false } = {}) {
 const STOPWORDS = new Set('a an and are as at be by for from in into is it its of on or that the their them then they this to was were when which while with you your'.split(' '));
 const W = { name: 12, tags: 6, field: 3, section: 3, body: 1 };
 
+/* British -> American spellings for search (both what is indexed and what is typed go through it). */
+const UK_US = new Map(Object.entries({
+  armour: 'armor', armours: 'armors', armoured: 'armored', armourer: 'armorer', colour: 'color', colours: 'colors', coloured: 'colored', colourful: 'colorful',
+  defence: 'defense', defences: 'defenses', offence: 'offense', offences: 'offenses', grey: 'gray', honour: 'honor', honours: 'honors', honourable: 'honorable',
+  favour: 'favor', favoured: 'favored', favourite: 'favorite', favourable: 'favorable', behaviour: 'behavior', vigour: 'vigor', valour: 'valor', rumour: 'rumor',
+  rumours: 'rumors', harbour: 'harbor', odour: 'odor', splendour: 'splendor', ardour: 'ardor', clamour: 'clamor', fervour: 'fervor', humour: 'humor', labour: 'labor',
+  neighbour: 'neighbor', parlour: 'parlor', rancour: 'rancor', saviour: 'savior', vapour: 'vapor', centre: 'center', centres: 'centers', theatre: 'theater',
+  metre: 'meter', metres: 'meters', kilometre: 'kilometer', fibre: 'fiber', sabre: 'saber', sabres: 'sabers', spectre: 'specter', spectres: 'specters',
+  sceptre: 'scepter', lustre: 'luster', sombre: 'somber', manoeuvre: 'maneuver', manoeuvres: 'maneuvers', jewellery: 'jewelry', jeweller: 'jeweler',
+  traveller: 'traveler', travellers: 'travelers', travelling: 'traveling', travelled: 'traveled', cancelled: 'canceled', fuelled: 'fueled', duelling: 'dueling',
+  duellist: 'duelist', marvellous: 'marvelous', mould: 'mold', smoulder: 'smolder', smouldering: 'smoldering', plough: 'plow', storey: 'story',
+  catalogue: 'catalog', dialogue: 'dialog', licence: 'license', practise: 'practice', analyse: 'analyze', paralyse: 'paralyze', paralysed: 'paralyzed',
+  paralysing: 'paralyzing', recognise: 'recognize', realise: 'realize', organise: 'organize', specialise: 'specialize', summarise: 'summarize',
+  memorise: 'memorize', apologise: 'apologize', mesmerise: 'mesmerize', mesmerised: 'mesmerized', terrorise: 'terrorize', hypnotise: 'hypnotize',
+  crystallise: 'crystallize', energise: 'energize', immobilise: 'immobilize', neutralise: 'neutralize', sympathise: 'sympathize', vaporise: 'vaporize',
+  ageing: 'aging', axes: 'axes', pyjamas: 'pajamas', aluminium: 'aluminum', sulphur: 'sulfur', gaol: 'jail', tyre: 'tire', draught: 'draft',
+  enamoured: 'enamored', glamourous: 'glamorous', moustache: 'mustache', woollen: 'woolen', programme: 'program',
+}));
+
 class SearchIndex {
   constructor() { this.reset(); }
 
@@ -2925,9 +2944,11 @@ class SearchIndex {
   }
 
   static tokenize(text) {
-    return fold(text).split(/[^a-z0-9]+/).filter(Boolean);
+    return fold(text).split(/[^a-z0-9]+/).filter(Boolean).map((t) => UK_US.get(t) || t);
   }
-  static foldName(s) { return fold(s).replace(/\s+/g, ' ').trim(); }
+  /** British spellings read as the American ones the books use: "armour" finds Armor. */
+  static us(s) { return s.replace(/[a-z]+/g, (w) => UK_US.get(w) || w); }
+  static foldName(s) { return SearchIndex.us(fold(s).replace(/\s+/g, ' ').trim()); }
 
   build(entries) {
     this.reset();
@@ -3026,7 +3047,7 @@ class SearchIndex {
     }
     return { terms: [...new Set(terms)], wild: [...new Set(wild)], phrases };
   }
-  static phraseNorm(s) { return fold(s).replace(/[^a-z0-9]+/g, ' ').trim(); }
+  static phraseNorm(s) { return SearchIndex.us(fold(s).replace(/[^a-z0-9]+/g, ' ').trim()); }
 
   /** Vocabulary tokens matching a wildcard pattern (whole-token match). */
   matchWild(pat) {
@@ -5101,6 +5122,44 @@ const GEAR = {
     ['Pistol', 'martial', 'ranged', '1d10', 'Piercing', 'Ammunition (Range 30/90; Bullet), Loading', 'Vex'],
   ],
   ammo: [['Arrows', 'Longbow, Shortbow'], ['Bolts', 'Crossbows'], ['Firearm Bullets', 'Musket, Pistol'], ['Sling Bullets', 'Sling'], ['Needles', 'Blowgun']],
+  // Cost and weight of plain gear (2024 rules)
+  COST: {
+    'Padded Armor': '5 GP', 'Leather Armor': '10 GP', 'Studded Leather Armor': '45 GP', 'Hide Armor': '10 GP', 'Chain Shirt': '50 GP',
+    'Scale Mail': '50 GP', 'Breastplate': '400 GP', 'Half Plate Armor': '750 GP', 'Ring Mail': '30 GP', 'Chain Mail': '75 GP',
+    'Splint Armor': '200 GP', 'Plate Armor': '1,500 GP',
+    Club: ['1 SP', '2 lb.'], Dagger: ['2 GP', '1 lb.'], Greatclub: ['2 SP', '10 lb.'], Handaxe: ['5 GP', '2 lb.'], Javelin: ['5 SP', '2 lb.'],
+    'Light Hammer': ['2 GP', '2 lb.'], Mace: ['5 GP', '4 lb.'], Quarterstaff: ['2 SP', '4 lb.'], Sickle: ['1 GP', '2 lb.'], Spear: ['1 GP', '3 lb.'],
+    Dart: ['5 CP', '1/4 lb.'], 'Light Crossbow': ['25 GP', '5 lb.'], Shortbow: ['25 GP', '2 lb.'], Sling: ['1 SP', '-'],
+    Battleaxe: ['10 GP', '4 lb.'], Flail: ['10 GP', '2 lb.'], Glaive: ['20 GP', '6 lb.'], Greataxe: ['30 GP', '7 lb.'], Greatsword: ['50 GP', '6 lb.'],
+    Halberd: ['20 GP', '6 lb.'], Lance: ['10 GP', '6 lb.'], Longsword: ['15 GP', '3 lb.'], Maul: ['10 GP', '10 lb.'], Morningstar: ['15 GP', '4 lb.'],
+    Pike: ['5 GP', '18 lb.'], Rapier: ['25 GP', '2 lb.'], Scimitar: ['25 GP', '3 lb.'], Shortsword: ['10 GP', '2 lb.'], Trident: ['5 GP', '4 lb.'],
+    Warhammer: ['15 GP', '5 lb.'], 'War Pick': ['5 GP', '2 lb.'], Whip: ['2 GP', '3 lb.'], Blowgun: ['10 GP', '1 lb.'], 'Hand Crossbow': ['75 GP', '3 lb.'],
+    'Heavy Crossbow': ['50 GP', '18 lb.'], Longbow: ['50 GP', '2 lb.'], Musket: ['500 GP', '10 lb.'], Pistol: ['250 GP', '3 lb.'],
+    Arrows: ['1 GP (20)', '1 lb.'], Bolts: ['1 GP (20)', '1.5 lb.'], 'Firearm Bullets': ['3 GP (10)', '2 lb.'], 'Sling Bullets': ['4 CP (20)', '1.5 lb.'], Needles: ['1 GP (50)', '1 lb.'],
+  },
+  /** Plain armour, shield, weapons and ammunition as items of their own: "Studded Leather Armor", "Longsword". */
+  mundane() {
+    const out = [];
+    for (const a of this.armor) {
+      const f = { Type: `Armor (${cap(a[1])})`, Rarity: 'Mundane', 'Armor Class': a[3] === 'dex' ? `${a[2]} + Dex modifier` : a[3] === 'max2' ? `${a[2]} + Dex modifier (max 2)` : `${a[2]}` };
+      if (a[4]) f.Strength = `Str ${a[4]}`;
+      Object.assign(f, { Stealth: a[5] ? 'Disadvantage' : '-', Cost: this.COST[a[0]], Weight: a[6], Category: cap(a[1]) + ' armor' });
+      out.push({ name: a[0], fields: f, text: `${cap(a[1])} armor. ${a[1] === 'light' ? 'Add your full Dexterity modifier to its Armor Class.' : a[1] === 'medium' ? 'Add your Dexterity modifier, to a maximum of +2, to its Armor Class.' : 'Your Dexterity modifier doesn\u2019t add to its Armor Class.'}${a[4] ? ` If your Strength score is below ${a[4]}, your Speed is reduced by 10 feet.` : ''}${a[5] ? ' You have Disadvantage on Dexterity (Stealth) checks while wearing it.' : ''} Without training in ${a[1]} armor you have Disadvantage on any D20 Test that uses Strength or Dexterity, and you can\u2019t cast spells.` });
+    }
+    out.push({ name: 'Shield', fields: { Type: 'Armor (Shield)', Rarity: 'Mundane', 'Armor Class': '+2', Cost: '10 GP', Weight: '6 lb.', Category: 'Shield' },
+      text: 'A Shield is made of wood or metal and is carried in one hand. Wielding one increases your Armor Class by 2. You can benefit from only one Shield at a time. You equip or unequip it with the Utilize action.' });
+    for (const w of this.weapons) {
+      const [cost, wt] = this.COST[w[0]] || [];
+      out.push({ name: w[0], fields: { Type: `Weapon (${cap(w[1])} ${cap(w[2])})`, Rarity: 'Mundane', Damage: `${w[3]} ${w[4]}`, Properties: w[5] || '-', Mastery: w[6], Cost: cost, Weight: wt, Category: `${cap(w[1])} ${w[2]} weapon` },
+        text: `${cap(w[1])} ${w[2]} weapon. Damage ${w[3]} ${w[4]}.${w[5] ? ' Properties: ' + w[5] + '.' : ''} Mastery: ${w[6]}.` });
+    }
+    for (const a of this.ammo) {
+      const [cost, wt] = this.COST[a[0]] || [];
+      out.push({ name: a[0], fields: { Type: 'Ammunition', Rarity: 'Mundane', 'Used with': a[1], Cost: cost, Weight: wt },
+        text: `Ammunition for a ${a[1].toLowerCase()}. After a fight you can spend 1 minute to recover half the ammunition (round down) you used.` });
+    }
+    return out;
+  },
   GROUPS: { sword: /sword|rapier|scimitar/i, axe: /axe/i, bow: /(?<!cross)bow$/i, crossbow: /crossbow/i, hammer: /hammer/i, dagger: /^dagger$/i, spear: /spear|javelin|pike|trident/i, polearm: /glaive|halberd|pike/i, club: /club|mace|morningstar|flail|maul/i },
 
   /** What an item's type allows, as a list of { name, kind, row }; null when it names no "Any …" choice. */
@@ -5317,6 +5376,7 @@ function crNum(cr) {
 }
 const RARITIES = ['common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact'];
 const rarityRank = (r) => {
+  if (/^\s*mundane\b/i.test(r || '')) return -1;
   const m = /\b(very rare|uncommon|common|rare|legendary|artifact)\b/i.exec(r || '');
   return m ? RARITIES.indexOf(m[1].toLowerCase()) : 9;
 };
@@ -5341,7 +5401,7 @@ function rowChip(e) {
     }
     case 'item': {
       const r = rarityRank(f.Rarity);
-      return r < 9 ? { t: ['Common', 'Uncommon', 'Rare', 'V. Rare', 'Legend.', 'Artifact'][r], c: ['var(--rarity-common)', 'var(--rarity-uncommon)', 'var(--rarity-rare)', 'var(--rarity-veryrare)', 'var(--rarity-legendary)', 'var(--danger)'][r] } : null;
+      return r < 0 ? { t: 'Mundane', c: 'var(--muted)' } : r < 9 ? { t: ['Common', 'Uncommon', 'Rare', 'V. Rare', 'Legend.', 'Artifact'][r], c: ['var(--rarity-common)', 'var(--rarity-uncommon)', 'var(--rarity-rare)', 'var(--rarity-veryrare)', 'var(--rarity-legendary)', 'var(--danger)'][r] } : null;
     }
     case 'sage-advice': return { t: 'Q&A', h: 190 };
     case 'class': { const m = /d\d+/i.exec(f['Hit Point Die'] || f['Hit Dice'] || ''); return m ? { t: m[0].toLowerCase(), h: null } : null; }
@@ -5406,7 +5466,7 @@ const FACETS = {
     { key: 'size', label: 'Size', get: (e) => e.fields.Size || null, order: (a, b) => SIZE_ORDER.indexOf(a.split(' ')[0].toLowerCase()) - SIZE_ORDER.indexOf(b.split(' ')[0].toLowerCase()) },
   ],
   item: [
-    { key: 'rarity', label: 'Rarity', get: (e) => { const r = rarityRank(e.fields.Rarity); return r < 9 ? cap(RARITIES[r]) : (e.fields.Rarity ? 'Varies' : null); }, order: (a, b) => rarityRank(a) - rarityRank(b) },
+    { key: 'rarity', label: 'Rarity', get: (e) => { const r = rarityRank(e.fields.Rarity); return r < 0 ? 'Mundane' : r < 9 ? cap(RARITIES[r]) : (e.fields.Rarity ? 'Varies' : null); }, order: (a, b) => rarityRank(a) - rarityRank(b) },
     { key: 'itype', label: 'Type', get: (e) => (e.fields.Type ? cap(e.fields.Type.replace(/\s*\(.*$/, '').toLowerCase()) : null) },
     { key: 'attune', label: 'Attunement', get: (e) => (e.fields.Attunement ? 'Required' : 'No') },
     { key: 'attuneby', label: 'Attuned by', get: (e) => attuneWho(e), order: (a, b) => ATTUNE_RANK(a) - ATTUNE_RANK(b) || a.localeCompare(b) },
@@ -8679,7 +8739,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.11'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-29.12'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -14878,15 +14938,18 @@ async function boot() {
   if (migrated.length) await Store.putEntries(migrated);
   // Once: "Shield, +1, +2, or +3", "Armor, +1, +2, or +3" and the like, imported before they were split,
   // get one entry per item and bonus ("Shield +2", "Studded Leather Armor +1"), so a player can pick theirs.
-  if (((await Store.getMeta('gearSplit')) || 0) < 2) {
+  if (((await Store.getMeta('gearSplit')) || 0) < 3) {
     const have = new Set(all.filter((x) => x.type === 'item' && x.fields && x.fields['Variant of']).map((x) => fold(x.name)));
     const add = [];
+    // the plain gear itself, unless an item of that name is already there
+    const items = new Set(all.filter((x) => x.type === 'item').map((x) => fold(x.name)));
+    for (const g of GEAR.mundane()) if (!items.has(fold(g.name))) add.push(makeEntry({ type: 'item', name: g.name, source: 'SRD 5.2', fields: g.fields, text: g.text, sections: [], tags: ['mundane'], updated: nowIso() }));
     for (const e of all) {
       if (e.type !== 'item' || !e.fields || e.fields['Variant of']) continue;
       for (const v of GEAR.autoVariants(e)) if (!have.has(fold(v.name))) { have.add(fold(v.name)); add.push(makeEntry({ type: 'item', name: v.name, source: e.source, fields: v.fields, text: v.text || e.text, sections: [], tags: [...(e.tags || [])], updated: nowIso() })); }
     }
     if (add.length) { await Store.putEntries(add); all.push(...add); }
-    await Store.setMeta('gearSplit', 2);
+    await Store.setMeta('gearSplit', 3);
   }
   for (const e of all) { App.entries.set(e.id, e); Types.ensure(e.type); }
   App.index.build(all);

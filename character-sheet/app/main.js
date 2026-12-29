@@ -2696,13 +2696,13 @@ function quickStatsHtml() {
       <button class="qc lr" data-act="longRest" title="Long Rest (8 hours): HP, all spell slots, all Hit Dice and every use come back"><span class="v">${ico('fa:moon')}</span><span class="l">Long Rest</span></button>
     </div>
     <div class="qs2 qsn" style="--qn:${2 + (classDieHtml().match(/class="qc"/g) || []).length}"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign(D.pb)}</span></div><button class="qc" data-act="attacksSet" title="Attacks per Attack action (Extra Attack). Tap to change."><span class="l">Attacks</span><span class="v num">${D.attacksPerAction}</span></button>${classDieHtml()}</div>
+    ${conditionsHtml(conds)}
     <div class="qs-btns">
       <button data-act="advCycle" class="${rm ? 'on-' + rm : ''}" title="Cycle: Advantage → Disadvantage → none. Stays on until changed or End battle."><span class="i">${rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕\uFE0E'}</span><span class="l">${rm === 'adv' ? 'Adv' : rm === 'dis' ? 'Disadv' : 'Adv'}</span></button>
       <button data-act="newTurn" title="New turn: switch off modes that last a turn"><span class="i">⟳</span><span class="l">Turn</span></button>
       ${inBattle() ? `<button data-act="endBattle" class="on-battle" aria-pressed="true" title="In a battle (round ${CL().play.battle.round || 1}). Tap to end it: clears AC / Speed / Save DC adjustments, modes and Adv / Disadv"><span class="i">⚔\uFE0E</span><span class="l">End battle</span></button>` : `<button data-act="startBattle" aria-pressed="false" title="Start a battle: the battle bar comes up (rolling Initiative does this too)"><span class="i">⚔\uFE0E</span><span class="l">Battle</span></button>`}
       <button data-act="dice" title="Dice roller"><span class="i">⬡</span><span class="l">Dice</span></button>
     </div>
-    ${conditionsHtml(conds)}
     ${D.effects?.length ? `<ul class="fx-notes">${D.effects.map((x) => `<li>${esc(x)}</li>`).join('')}${D.attackAd && D.attackAd.x !== 'none' ? `<li><b>Your attack rolls: ${D.attackAd.x === 'adv' ? 'Advantage' : 'Disadvantage'}</b> (${esc(D.attackAd.why.join(', '))}), rolled that way</li>` : ''}</ul>` : ''}
     ${p.form && (c.companions || []).some((x) => x.id === p.form) ? `<button class="pill conc" data-act="cRevert" title="Revert to your normal form">◈ ${esc(C.companionView(c, LB(), D, c.companions.find((x) => x.id === p.form)).name)} form <span class="x" aria-label="Revert">×</span></button>` : ''}
     ${(p.activeModes || []).length ? `<div class="qs-modes">${p.activeModes.map((k) => { const m = A.actionPrefs(CL()).modes[k] || {}; const got = p.modeValues?.[k] || {}; const bits = A.modeNowText(m, got, { mods: D.mods, pb: D.pb }); return `<button class="pill qs-mode" data-act="aMode" data-key="${esc(k)}" title="Tap to switch off">⚡ ${esc(m.label || k)}${bits ? ` <span class="num">${esc(bits)}</span>` : ''} <span aria-hidden="true">✕</span></button>`; }).join('')}</div>` : ''}

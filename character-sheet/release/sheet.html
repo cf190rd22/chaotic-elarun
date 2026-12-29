@@ -3703,8 +3703,13 @@ body.ch-locked .mn-lock{display:inline-flex}
 .chip-x button { min-height: 28px; min-width: 28px; padding: 0; background: none; border: 0; color: var(--muted); }
 @media (pointer: coarse) { .act-modes .mode-ed, .chip-x button { min-height: 44px; min-width: 44px; } }
 /* A save or skill a mode that's on changes: the mode's amber line round it. */
-#savesCard .li.mhl, #skillsCard .li.mhl { box-shadow: inset 0 0 0 2px var(--amber); border-radius: 6px; background: color-mix(in srgb, var(--amber) 8%, transparent); }
+
 #savesCard .li.mhl .b, #skillsCard .li.mhl .b { color: var(--amber); }
+
+/* Conditions in view: a tiny badge on the HP box. */
+.vc.hp { position: relative; }
+.vc.hp .hp-cond { font: 700 9.5px/1.15 system-ui, sans-serif; padding: 1px 5px; border-radius: 6px; background: var(--amber); color: #000; white-space: nowrap; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.cond-box summary .cond-sum { font-weight: 600; color: var(--text); }
 
 </style>
 <script>
@@ -16996,7 +17001,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const off = topBarHidden(), on = (k) => !off.has(k);
     const cells = {
       ac: () => on("ac") && cell(D.ac, "AC", `data-act="acInfo" aria-label="Armor Class ${D.ac}${acT ? ", changed by a mode" : ""}"`, acC, acT),
-      hp: () => on("hp") && `<button type="button" class="vc hp has-vi${hp === 0 ? " down" : ""} ${hpBand(pct)}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ""}: take damage, heal or add temp HP"><span class="vi" aria-hidden="true">${ico("fa:heart")}</span><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ""}</b><i>HP</i><span class="vbar ${hpBand(pct)}"><s style="width:${pct}%"></s></span></button>`,
+      hp: () => on("hp") && `<button type="button" class="vc hp has-vi${hp === 0 ? " down" : ""} ${hpBand(pct)}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ""}: take damage, heal or add temp HP"><span class="vi" aria-hidden="true">${ico("fa:heart")}</span><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ""}</b>${condBadge() || "<i>HP</i>"}<span class="vbar ${hpBand(pct)}"><s style="width:${pct}%"></s></span></button>`,
       speed: () => on("speed") && cell(`${D.speed}<small>ft</small>`, "Spd", "", spC, spT),
       init: () => on("init") && cell(sign(D.initiative), p.initAdv ? "Init \u25B2" : "Init", 'data-act="rollInit" aria-label="Roll initiative"', inC, inT),
       dc: () => on("dc") && dc ? dcMulti() ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(", ")}): save DC ${g.dc}, attack ${sign(g.attack)}`).join("\n"))}"><b class="num">${dcGroups().map((g, gi) => `<span class="dcl${gi ? ` dcg-${Math.min(gi, 3)}` : ""}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join("")}</b><i>DC</i></div>` : cell(dc.dc, "DC", "", " dc" + dcC, dcT) : "",
@@ -17075,7 +17080,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const k = state.barOpen, items = state.char ? layoutOf(CL(), "bar").items : [];
     const g = items.find((x) => isGroup(x) && x.id === k);
     const btn = k && document.querySelector(`#vitals [data-k="${CSS.escape(k)}"]`);
-    if (!k || !btn || !g && !leaves(items).includes(k)) {
+    if (!k || !btn || !g && !leaves(items).includes(k) && k !== "cond") {
       el.hidden = true;
       el.innerHTML = "";
       state.barOpen = null;
@@ -18454,11 +18459,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
     });
   }
+  function condBadge() {
+    const list = [...(CL()?.play?.conditions || []).map(condName).filter(Boolean), ...D.exhaustion ? [`Exh ${D.exhaustion}`] : []];
+    if (!list.length) return "";
+    const all = list.map((x) => x.replace(/^Exh /, "Exhaustion ")).join(", ");
+    return `<span class="hp-cond" role="button" tabindex="0" data-act="barDrop" data-k="cond" title="${esc(all)}" aria-label="Conditions: ${esc(all)}">\u26A0 ${esc(list.length === 1 ? list[0] : String(list.length))}</span>`;
+  }
   function conditionsHtml(conds, flat = false) {
     const on = conds.size || D.exhaustion;
     const chips = [...conds].map((x) => `<button class="cchip" data-act="condInfo" data-name="${esc(x)}" title="What ${esc(x)} does">${esc(x)} <span class="ci-i">i</span></button>`).join("") + (D.exhaustion ? `<button class="cchip" data-act="condInfo" data-name="Exhaustion">Exhaustion ${D.exhaustion} <span class="ci-i">i</span></button>` : "");
     const open = flat || (state.folds?.cond ?? false);
-    return `<details class="qs-fold cond-box${on ? " has-cond" : ""}${flat ? " cond-flat" : ""}" data-fold="cond"${open ? " open" : ""}><summary><span class="grow">${on ? "\u26A0 Conditions" : "+ Condition / Exhaustion"}</span>${on ? "" : '<span class="small muted">None</span>'}</summary>
+    return `<details class="qs-fold cond-box${on ? " has-cond" : ""}${flat ? " cond-flat" : ""}" data-fold="cond"${open ? " open" : ""}><summary><span class="grow">${on ? `\u26A0 Conditions${open ? "" : `: <span class="cond-sum">${esc([...conds, ...D.exhaustion ? [`Exhaustion ${D.exhaustion}`] : []].join(", "))}</span>`}` : "+ Condition / Exhaustion"}</span>${on ? "" : '<span class="small muted">None</span>'}</summary>
       ${on ? `<div class="cchips">${chips}</div><div class="cond-sep"><span>All conditions</span></div>` : ""}
       <div class="conds">${CONDITIONS2.map((x) => `<span class="cgrp${conds.has(x) ? " on" : ""}"><button data-act="cond" data-name="${x}" aria-pressed="${conds.has(x)}">${x}</button><button class="ci" data-act="condInfo" data-name="${x}" aria-label="What ${x} does">i</button></span>`).join("")}</div>
       <div class="track${D.exhaustion ? " exh-on" : ""}" style="margin-top:8px"><span><span class="name">Exhaustion</span> <button class="ci" data-act="condInfo" data-name="Exhaustion" aria-label="What Exhaustion does">i</button> <span class="sub">${D.exhaustion ? `${D.d20Penalty} to d20 Tests, \u2212${5 * D.exhaustion} ft Speed` : "None"}</span></span><span class="pips">${[1, 2, 3, 4, 5, 6].map((n2) => `<button class="pip fail" data-act="exh" data-n="${n2}" aria-pressed="${n2 <= D.exhaustion}" aria-label="Exhaustion ${n2}"></button>`).join("")}</span></div></details>
@@ -18538,7 +18549,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   var tkOut = (t) => t.type === "ward" ? false : t.type === "dice" ? t.recorded && !t.left : !t.left;
   var specialState = (t) => t.type === "ward" ? t.up ? `${t.left}/${t.max} HP` : "Down" : t.recorded ? t.rolls.filter((r) => !r.used).map((r) => r.v).join(" \xB7 ") || "All used" : "Not rolled";
-  var specialCtl = (t) => t.type === "dice" ? t.recorded ? `<span class="tk-dice">${t.rolls.map((r, k) => `<button class="tk-die${r.used ? " used" : ""}" data-act="tDie" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${!!r.used}" title="${r.used ? "Used: tap to take it back" : "Tap when you use it"}" aria-label="${esc(tkName(t))}: ${r.v}${r.used ? ", used" : ""}">${r.v}</button>`).join("")}</span><span class="tk-c num">${t.left}/${t.max} left</span><button class="sm ghost" data-act="tDiceRec" data-key="${esc(t.key)}" title="Record new rolls" aria-label="Record new rolls">\u270E</button>` : `<button class="sm" data-act="tDiceRec" data-key="${esc(t.key)}">${ico("fa:dice")} Record ${t.max}${esc(t.die)}</button><span class="tk-c">not rolled yet</span>` : t.type === "ward" ? t.up ? `<span class="ward-hp num"><b>${t.left}</b>/${t.max} HP</span><span class="hp-bar ward-bar"><i style="width:${t.max ? Math.round(t.left / t.max * 100) : 0}%"></i></span><button class="sm" data-act="wardHit" data-key="${esc(t.key)}">\u2212 Damage</button><button class="sm" data-act="wardHeal" data-key="${esc(t.key)}">+ Regain</button>` : `<button class="sm" data-act="wardRaise" data-key="${esc(t.key)}">Raise (${t.max} HP)</button><span class="tk-c small">Not up: raise it when you cast an Abjuration spell with a spell slot</span>` : "";
+  var specialCtl = (t) => t.type === "dice" ? t.recorded ? `<span class="tk-dice">${t.rolls.map((r, k) => `<button class="tk-die${r.used ? " used" : ""}" data-act="tDie" data-key="${esc(t.key)}" data-i="${k}" aria-pressed="${!!r.used}" title="${r.used ? "Used: tap to take it back" : "Tap when you use it"}" aria-label="${esc(tkName(t))}: ${r.v}${r.used ? ", used" : ""}">${r.v}</button>`).join("")}</span><span class="tk-c num">${t.left}/${t.max} left</span><button class="sm ghost" data-act="tDiceRec" data-key="${esc(t.key)}" title="Record new rolls" aria-label="Record new rolls">\u270E</button>` : `<button class="sm" data-act="tDiceRec" data-key="${esc(t.key)}">${ico("fa:dice")} Record ${t.max}${esc(t.die)}</button><span class="tk-c">not rolled yet</span>` : t.type === "ward" ? t.up ? `<span class="ward-hp num"><b>${t.left}</b>/${t.max} HP</span><span class="hp-bar ward-bar"><i style="width:${t.max ? Math.round(t.left / t.max * 100) : 0}%"></i></span><button class="sm" data-act="wardHit" data-key="${esc(t.key)}">\u2212 Damage</button><button class="sm" data-act="wardHeal" data-key="${esc(t.key)}">+ Regain</button>` : `<button class="sm" data-act="wardRaise" data-key="${esc(t.key)}">Raise (${t.max} HP)</button><span class="tk-c small">Not up: raise it ${(() => {
+    const ch = wardCharge(t);
+    return ch.by === "hand" ? "when your feature says" : ch.by === "any" ? "when you cast a spell with a spell slot" : ch.by === "list" ? `when you cast ${esc(ch.spells.join(" or ") || "one of its spells")} with a slot` : `when you cast ${/^[aeiou]/i.test(ch.school) ? "an" : "a"} ${esc(ch.school)} spell with a spell slot`;
+  })()}</span>` : "";
   function trackersHtml() {
     const c = state.char;
     const left = slotsLeft(c, D);
@@ -18611,6 +18625,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <label class="grow">Kind <select id="teType">${[["boxes", "Boxes (uses)"], ["pool", "A number (pool)"], ["up", "Builds up (counts up from 0)"], ["dice", "Rolled dice (like Portent)"], ["ward", "Ward with Hit Points (like Arcane Ward)"]].map(([k, l]) => `<option value="${k}" ${(t?.buildUp ? "up" : t?.type || "boxes") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="grow" id="teDieRow" ${t?.type === "dice" ? "" : "hidden"}>Die <select id="teDie">${["d4", "d6", "d8", "d10", "d12", "d20"].map((x) => `<option ${(t?.die || "d20") === x ? "selected" : ""}>${x}</option>`).join("")}</select></label></div>
     <p class="small muted" id="teKindHelp"></p>
+    ${(() => {
+        const ch = wardCharge(t || {});
+        return `<div id="teWardRow" class="me-sec" ${t?.type === "ward" ? "" : "hidden"}><h4>What charges it</h4>
+      <div class="row wrap"><label class="grow">Charged by <select id="teWBy">${[["school", "Spells of a school, cast with a slot"], ["any", "Any spell cast with a slot"], ["list", "Only the spells I name"], ["hand", "Only by hand (+ / \u2212 on the ward)"]].map(([k, l]) => `<option value="${k}" ${ch.by === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="grow" id="teWSchoolRow">School <select id="teWSchool">${["Abjuration", "Conjuration", "Divination", "Enchantment", "Evocation", "Illusion", "Necromancy", "Transmutation"].map((x) => `<option ${ch.school === x ? "selected" : ""}>${x}</option>`).join("")}</select></label></div>
+      <label id="teWSpellsRow">Spells <input id="teWSpells" value="${esc((ch.spells || []).join(", "))}" placeholder="e.g. Shield, Absorb Elements"></label>
+      <label id="teWAmtRow">Each one adds <input id="teWAmt" value="${esc(ch.amount)}" placeholder="2*SLOT"></label>
+      <p class="small muted" id="teWHelp">SLOT is the spell slot's level. Also STR\u2026CHA, PROF, LVL and dice: e.g. <code>2*SLOT</code>, <code>SLOT+INT</code>, <code>1d6</code> (you type or roll it as it comes). The same spells raise it while it's down. You can always add Hit Points by hand on the ward itself.</p></div>`;
+      })()}
     <div class="row wrap"><label class="grow">Level for formulas <select id="teLvl"><option value="">Character level</option>${D.classes.map((k) => `<option ${t?.levelFrom === k.cls ? "selected" : ""}>${esc(k.cls)}</option>`).join("")}</select></label>
       <label class="grow">From level <input id="teMin" type="number" min="1" max="20" value="${t?.minLevel || ""}" placeholder="any"></label></div>
     <p id="teNow" class="small fb-now"></p>
@@ -18634,9 +18657,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           const kindHelp = () => {
             const k = b.querySelector("#teType").value;
             b.querySelector("#teDieRow").hidden = k !== "dice";
-            b.querySelector("#teKindHelp").textContent = { up: 'Starts at 0: + when it gains one, \u2212 when you spend one. "Comes back" empties it on that rest, or Never keeps it.', dice: "Uses = how many dice. After the rest it comes back on, you roll them and record each; tap one when you use it. Unused ones are lost.", ward: "Uses = its Hit Points maximum (a formula such as 2*LVL + INT). Raise it, then damage you take comes off it first. It ends on a Long Rest." }[k] || "";
+            b.querySelector("#teWardRow").hidden = k !== "ward";
+            const by = b.querySelector("#teWBy").value;
+            b.querySelector("#teWSchoolRow").hidden = by !== "school";
+            b.querySelector("#teWSpellsRow").hidden = by !== "list";
+            b.querySelector("#teWAmtRow").hidden = by === "hand";
+            b.querySelector("#teKindHelp").textContent = { up: 'Starts at 0: + when it gains one, \u2212 when you spend one. "Comes back" empties it on that rest, or Never keeps it.', dice: "Uses = how many dice. After the rest it comes back on, you roll them and record each; tap one when you use it. Unused ones are lost.", ward: "Uses = its Hit Points maximum (a formula such as 2*LVL + INT). Raise it, then damage you take comes off it first. It ends on a Long Rest. Below: what charges it." }[k] || "";
           };
           b.querySelector("#teType").addEventListener("change", kindHelp);
+          b.querySelector("#teWBy").addEventListener("change", kindHelp);
           kindHelp();
           now3();
         }
@@ -18651,6 +18680,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const kind = val("teType") || "boxes";
     const patch = { label, ...document.getElementById("teNick") ? { nick: val("teNick") || null } : {}, reset: val("teReset") || null, type: kind === "up" ? "pool" : kind, buildUp: kind === "up" || void 0, die: kind === "dice" ? val("teDie") || "d20" : void 0, levelFrom: val("teLvl") || null, minLevel: +val("teMin") || null, link: val("teLink") || null };
     if (formula || !t?.column || +val("teMax") !== (d?.max ?? 0)) Object.assign(patch, formula ? { maxFormula: formula, max: 0 } : { maxFormula: null, max: Math.max(0, +val("teMax") || 0) });
+    if (kind === "ward") {
+      const by = val("teWBy") || "school";
+      patch.charge = { by, ...by === "school" ? { school: val("teWSchool") || "Abjuration" } : {}, ...by === "list" ? { spells: val("teWSpells").split(/\s*,\s*/).filter(Boolean) } : {}, ...by !== "hand" ? { amount: val("teWAmt") || "2*SLOT" } : {} };
+    }
     const r = t ? editTracker(c, key2, patch) : addTracker(c, patch);
     if (!t && kind === "up") {
       const k = r.events.find((e) => e.type === "tracker-added")?.key;
@@ -22140,16 +22173,48 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await wardOnCast(s.name, how);
     remindAfterCast(s.name);
   }
+  function wardCharge(t) {
+    const ch = t.charge || {};
+    return { by: ch.by || "school", school: ch.school || "Abjuration", spells: ch.spells || [], amount: ch.amount || "2*SLOT" };
+  }
+  function wardTakes(t, name) {
+    const ch = wardCharge(t);
+    if (ch.by === "hand") return false;
+    if (ch.by === "any") return true;
+    if (ch.by === "list") return ch.spells.some((x) => fold(x).trim() === fold(name).trim());
+    return fold(LB()?.find?.("spell", name)?.fields?.School || "").includes(fold(ch.school));
+  }
+  async function wardAmount(t, lv, spell) {
+    const f = wardCharge(t).amount, vars = { ...formulaVars(t.levelFrom || ""), SLOT: lv };
+    const calc = (rolled) => evaluate(f.replace(/\b\d*d\d+\b/gi, (d) => String(rolled.shift() ?? 0)), vars, { min: 0 });
+    const dice = f.match(/\b\d*d\d+\b/gi) || [];
+    if (!dice.length) return calc([]);
+    const v = await ask(
+      `${t.label}: ${spell}`,
+      `<p class="small">It adds <b>${esc(f.replace(/SLOT/gi, String(lv)))}</b>. Type the total, or tap Roll for me.</p><div class="row"><input id="wAmt" type="number" min="0" inputmode="numeric" style="width:90px"><button type="button" class="sm" id="wRoll">Roll for me</button></div>`,
+      [{ label: "Skip", value: null }, { label: "Add", value: "ok", kind: "primary" }],
+      {
+        onBody: (ev) => {
+          if (!ev.target.closest("#wRoll")) return;
+          $("#wAmt").value = calc(dice.map((d) => rollExpr(/^d/i.test(d) ? "1" + d : d)?.total || 0));
+        },
+        check: () => $("#wAmt")?.value === "" ? "Type the total, or tap Roll for me" : ""
+      }
+    );
+    return v === "ok" ? Math.max(0, +$("#wAmt").value || 0) : null;
+  }
   async function wardOnCast(name, how) {
     const lv = how?.pact ? D.pact?.level || 0 : +how?.slot || 0;
-    if (!lv || !/abjuration/i.test(LB()?.find?.("spell", name)?.fields?.School || "")) return;
-    for (const t of D.trackers.filter((x) => x.type === "ward" && x.active)) {
+    if (!lv) return;
+    for (const t of D.trackers.filter((x) => x.type === "ward" && x.active && wardTakes(x, name))) {
       if (t.up) {
-        await apply(wardChange(CL(), LB(), t.key, -2 * lv));
-        toast(`${esc(t.label)} +${2 * lv} HP (${Math.min(t.max, t.left + 2 * lv)}/${t.max})`);
+        const n2 = await wardAmount(t, lv, name);
+        if (!n2) continue;
+        await apply(wardChange(CL(), LB(), t.key, -n2));
+        toast(`${esc(t.label)} +${n2} HP (${Math.min(t.max, t.left + n2)}/${t.max})`);
         continue;
       }
-      if (await ask(t.label, `<p>You cast an Abjuration spell with a spell slot. Raise your ${esc(t.label)} now, at ${t.max} Hit Points? It lasts until you finish a Long Rest, and you can raise it once a Long Rest.</p>`, [{ label: "Not now", value: false }, { label: "Raise it", value: true, kind: "primary" }])) await apply(raiseWard(CL(), LB(), t.key));
+      if (await ask(t.label, `<p>You cast ${esc(name)} with a spell slot. Raise your ${esc(t.label)} now, at ${t.max} Hit Points? It lasts until you finish a Long Rest, and you can raise it once a Long Rest.</p>`, [{ label: "Not now", value: false }, { label: "Raise it", value: true, kind: "primary" }])) await apply(raiseWard(CL(), LB(), t.key));
     }
   }
   async function remindAfterCast(name) {
@@ -28670,7 +28735,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 205;
+  var BUILD = 207;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -605,11 +605,10 @@ export function itemOff(lib, it) {
   if (!it) return null;
   let r = null;
   try { r = resolveItem(lib, equipmentTables(lib), it); } catch { r = null; }
-  if (!r) return null;
   const nm = it.nick || it.name;
-  if (r.needsAttunement) return it.attuned ? null : `attune ${nm} to cast it`;
-  // Equipping, as the Items tab offers it: weapons, armour, shields and magic items. A plain item has no Equip button, so it isn't held back.
-  const wearable = ['weapon', 'armor', 'shield'].includes(r.kind) || !!r.magic;
-  if (wearable && !it.equipped && !it.attuned) return `equip ${nm} to cast it`;
+  if (r?.needsAttunement) return it.attuned ? null : `attune ${nm} to cast it`;
+  // Every item has the Equip square on the Items tab, custom ones and ones not in the database included: its spells
+  // and trackers count only while it's equipped (or attuned).
+  if (!it.equipped && !it.attuned) return `equip ${nm} to cast it`;
   return null;
 }

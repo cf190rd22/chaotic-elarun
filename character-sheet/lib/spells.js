@@ -262,9 +262,9 @@ export function characterSpells(c, lib, { all = false } = {}) {
     if (!tr || !tr.active) return s;
     return { ...s, free: { ...s.free, tracker: key, n: Math.max(1, tr.max), usedN: tr.used, used: tr.left <= 0 } };
   }).filter((s) => !(s.minLevel && lvl < s.minLevel))   // species spells that arrive at character level 3 or 5
-    // An item's spells while it needs attunement and isn't attuned: not shown anywhere until you attune it. (One that
-    // only wants equipping still shows, marked "Equip to cast".)
-    .filter((s) => all || !(s.itemOff && /^attune/.test(s.itemOff)))
+    // An item's spells only while the item is in use: equipped, or attuned if it needs attunement. Otherwise they
+    // aren't shown anywhere (Actions, Spells, search) until you equip or attune it.
+    .filter((s) => all || !s.itemOff)
     .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
 }
 

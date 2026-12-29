@@ -216,7 +216,8 @@ test('item spells: off until attuned (when it needs attunement) or equipped; a p
   assert.equal(itemOff(lib, { name: 'Ring of Guarding', attuned: true }), null);
   assert.match(itemOff(lib, { name: 'Shield' }), /^equip Shield/);
   assert.equal(itemOff(lib, { name: 'Shield', equipped: true }), null);
-  assert.equal(itemOff(lib, { name: 'Rope', custom: true }), null);
+  assert.match(itemOff(lib, { name: 'Ring of Wind', custom: true }), /^equip Ring of Wind/, 'a custom item not in the database is held back too');
+  assert.equal(itemOff(lib, { name: 'Ring of Wind', custom: true, equipped: true }), null);
 });
 
 test('an item’s charges tracker is there only while the item is in use', () => {
@@ -249,16 +250,18 @@ test('a library entry with a weapon\'s own name and a base the tables lack keeps
 });
 
 import { characterSpells } from '../lib/spells.js';
-test('an item that needs attunement: its spells aren’t shown until it’s attuned; one that only wants equipping still shows', () => {
+test('an item’s spells show only while the item is in use: attuned if it needs it, otherwise equipped', () => {
   const spell = 'Light';
   let c = I.addItem(fighter(), lib, { name: 'Ring of Guarding', equipped: true }).character;
   c = I.addItem(c, lib, { name: 'Shield' }).character;
   c = { ...c, spells: [{ name: spell, from: 'Ring of Guarding', prepared: true }, { name: spell, from: 'Shield', prepared: true }] };
-  const from = (ch, o) => characterSpells(ch, lib, o).map((s) => s.from);
-  assert.deepEqual(from(c), ['Shield'], 'ring not attuned: its spell hidden; the Shield one stays, marked');
-  assert.match(characterSpells(c, lib)[0].itemOff, /^equip/);
-  assert.deepEqual(from(c, { all: true }).sort(), ['Ring of Guarding', 'Shield']);
-  const ring = c.inventory.find((x) => x.name === 'Ring of Guarding');
+  const from = (ch, o) => characterSpells(ch, lib, o).map((s) => s.from).sort();
+  assert.deepEqual(from(c), [], 'ring equipped but not attuned, shield not equipped: neither spell shows');
+  assert.deepEqual(from(c, { all: true }), ['Ring of Guarding', 'Shield']);
+  const ring = c.inventory.find((x) => x.name === 'Ring of Guarding'), sh = c.inventory.find((x) => x.name === 'Shield');
   c = I.updateItem(c, lib, ring.id, { attuned: true }).character;
-  assert.deepEqual(from(c).sort(), ['Ring of Guarding', 'Shield']);
+  assert.deepEqual(from(c), ['Ring of Guarding']);
+  c = I.updateItem(c, lib, sh.id, { equipped: true }).character;
+  assert.deepEqual(from(c), ['Ring of Guarding', 'Shield']);
+  assert.ok(characterSpells(c, lib).every((s) => !s.itemOff));
 });

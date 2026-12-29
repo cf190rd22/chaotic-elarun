@@ -552,7 +552,7 @@ export function actionRows(c, lib, d) {
     // Numbers the player added to a feature or item use (Adjust numbers on its ✎).
     const own = (r.kind === 'feature' || r.kind === 'item') && prefs.own?.[r.key];
     if (own) Object.assign(r, ownNumbers(own, ownVars), { own: true });
-    rows.push({ ...r, group, starred: prefs.starred.includes(r.key), quick: prefs.quick.includes(r.key), hidden: prefs.hidden.includes(r.key), mode: prefs.modes[r.key] || null, modeOn: (c.play?.activeModes || []).includes(r.key) });
+    rows.push({ ...r, group, starred: prefs.starred.includes(r.key), quick: prefs.quick.includes(r.key), hidden: prefs.hidden.includes(r.key), ownHidden: prefs.hidden.includes(r.key), mode: prefs.modes[r.key] || null, modeOn: (c.play?.activeModes || []).includes(r.key) });
   };
 
   // Weapons.
@@ -703,6 +703,15 @@ export function actionRows(c, lib, d) {
     if (same) { if (prefs.starred.includes(key)) same.starred = true; if (prefs.quick.includes(key)) same.quick = true; continue; }
     const tr = trackerFor(d.trackers, a._linkedTrackerLabel || a.name);
     add({ key, kind: 'feature', tag: 'Feature', name: cleanName(a.name), group: a.atype === 'feature' ? 'additional' : a.atype || 'other', range: a.range || '', hit: null, effects: a.damage ? [{ text: a.damage }] : [], comp: '', text: htmlToText(a.desc || a.notes || ''), from: a.source || '', tracker: tr, legacy: true });
+  }
+  // Rows a mode shows: only there while that mode is on (Rage's attacks, a form's own actions); hidden otherwise.
+  const on = new Set(c.play?.activeModes || []), gate = new Map();
+  for (const [mk, m] of Object.entries(prefs.modes || {})) for (const k of m?.shows || []) if (k !== mk) { const g = gate.get(k) || []; g.push([mk, m.label || mk]); gate.set(k, g); }
+  for (const r of rows) {
+    const g = gate.get(r.key); if (!g) continue;
+    const by = g.filter(([mk]) => on.has(mk));
+    r.withMode = g.map(([, l]) => l);
+    if (!by.length) { r.modeOff = true; r.hidden = true; }
   }
   return rows;
 }

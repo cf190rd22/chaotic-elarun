@@ -3290,7 +3290,7 @@ function actionsHtml() {
     return `<details class="act-group" data-fold="ag:${g}"${open ? ' open' : ''}><summary><span class="chev">${open ? '▾' : '▸'}</span> ${esc(label)} <span class="muted">${list.length}</span></summary>${wrap(body(list))}</details>`;
   }).join('');
   const hidden = shown.filter((r) => r.hidden);
-  const hiddenHtml = hidden.length && !state.actShowHidden ? `<p class="small muted act-hid">${plural(hidden.length, 'row')} hidden. <button class="linkish" data-act="aShowHidden">Show</button></p>` : '';
+  const hiddenHtml = hidden.length && !state.actShowHidden ? `<p class="small muted act-hid">${plural(hidden.length, 'row')} hidden${hidden.some((r) => r.modeOff) ? ` (${hidden.filter((r) => r.modeOff).length} until a mode is on)` : ''}. <button class="linkish" data-act="aShowHidden">Show</button></p>` : '';
   return quick + modesCard + `<div class="card act-card v-${listView('act')}${cards ? ' cards' : ''}" data-cwbox="act" style="${cwStyle('act')}">${toolbar}${groups || '<p class="muted">Nothing here.</p>'}${hiddenHtml}</div>` + playCompanionsHtml();
 }
 /** One search box for everything: what's typed in the top box also filters the page you're on (Actions, Spells,
@@ -3378,7 +3378,7 @@ async function modeToggle(key) {
   const what = A.modeNowText(mode, values || {}, ctx), u = until ?? mode.duration ?? '';
   // On, but nothing changes: say so plainly, rather than look as if it did nothing.
   const cur = A.actionPrefs(CL()).modes[key] || mode;
-  if (!what && !A.modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend) {
+  if (!what && !A.modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend && !(cur.shows || []).length) {
     toast(`⚡ ${esc(label)} is on, but it doesn't change any numbers yet. <button type="button" class="linkish" data-act="aModeSetup" data-key="${esc(key)}">Set what it changes</button>`, 'alert', 8000, true); return;
   }
   toast(`⚡ ${esc(label)} on${what ? `: ${esc(what)}` : ''}${u === 'turn' ? ' until your next turn' : u === 'battle' ? ' until the battle ends' : ''}${!what && mode.notes ? ` · ${esc(mode.notes)}` : ''}`, values ? 'alert' : '');
@@ -3542,7 +3542,7 @@ function actionRowNew(r, hide = new Set()) {
   const uses = !tr ? '' : tr.type === 'ward' || tr.type === 'dice' ? `<span class="tag ${tkOut(tr) ? 'miss' : 'r'}" title="${esc(tkFull(tr))}">${esc(specialState(tr))}</span>` : sharedTk(r)
     ? `<span class="tag ${tr.left >= spendOf(r) ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? '' : ` · U: ${spendOf(r)}`}</span>`
     : `<span class="tag ${tr.left ? 'r' : 'miss'}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
-  const nameIcons = [r.starred ? `<span class="nr-mk s" title="Starred">★</span>` : '', r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico('fa:thumbtack')}</span>` : '', r.conc ? concTag() : '', r.ritual ? ritTag() : ''].join('');
+  const nameIcons = [r.withMode ? `<span class="nr-mk m" title="Only while ${esc(r.withMode.join(' or '))} is on">⚡ ${esc(r.withMode.join(' / '))}</span>` : '', r.starred ? `<span class="nr-mk s" title="Starred">★</span>` : '', r.quick ? `<span class="nr-mk q" title="In Quick ref">${ico('fa:thumbtack')}</span>` : '', r.conc ? concTag() : '', r.ritual ? ritTag() : ''].join('');
   const marks = [ masteryBadge(r.mastery),
     r.uses && r.uses.label !== 'No slot' ? `<span class="tag free${r.uses.used ? ' used' : ''}">${r.uses.label === 'free' || r.uses.label === 'Free' ? 'Free' : r.uses.label === 'Ritual' ? 'Ritual only' : r.uses.max ? 'Uses' : '1×'}${r.uses.max ? ` ${r.uses.left}/${r.uses.max}` : r.uses.used ? ' used' : ''}</span>` : '', r.missing ? '<span class="tag miss">Not in database</span>' : ''].join('');
   // The details line: what it is, and where it comes from.
@@ -3709,7 +3709,7 @@ function trackerInfoHtml(t) {
 
 async function actionEdit(r, { mode = false } = {}) {
   const m = r.mode || {};
-  let group = r.hidden ? 'hidden' : r.group, isMode = !!r.mode || mode;
+  let group = r.ownHidden ? 'hidden' : r.group, isMode = !!r.mode || mode;
   const text = r.text || '';
   const resist = new Set(m.resist || []);
   const itemId = (r.itemId || r.attackKey) && (CL().inventory || []).some((x) => x.id === (r.itemId || r.attackKey)) ? (r.itemId || r.attackKey) : null;
@@ -3738,6 +3738,9 @@ async function actionEdit(r, { mode = false } = {}) {
         <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div></section>
+      <section class="me-sec"><h4>Only shows while it’s on</h4>
+        <p class="small muted">Tick actions or attacks that are hidden until this mode is on (attacks of a form, what Rage lets you do).</p>
+        <div class="me-shows">${(state.actRows || []).filter((x) => x.key !== r.key && !x.mode).sort((a, b) => a.name.localeCompare(b.name)).map((x) => `<label class="chip-ck"><input type="checkbox" data-shows="${esc(x.key)}" ${(m.shows || []).includes(x.key) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('') || '<span class="small muted">No other actions yet.</span>'}</div></section>
       <section class="me-sec"><h4>How long</h4>
         <select id="aeDur"><option value="">Until I switch it off</option><option value="turn" ${m.duration === 'turn' ? 'selected' : ''}>Until the start of my next turn (the Turn button ends it)</option></select>
         <p class="small muted">End battle and long rests switch every mode off.</p></section>
@@ -3765,17 +3768,18 @@ async function actionEdit(r, { mode = false } = {}) {
   const val = (id) => document.getElementById(id)?.value ?? '';
   let c = CL();
   const g = val('aeGroup');
-  if (g !== (r.hidden ? 'hidden' : r.group)) c = A.setGroup(c, r.key, g).character;
+  if (g !== (r.ownHidden ? 'hidden' : r.group)) c = A.setGroup(c, r.key, g).character;
   if (r.custom && document.getElementById('aaTk') && val('aaTk') !== (r.tracker?.key || '')) c = A.updateCustom(c, r.key, { tracker: val('aaTk') || null }).character;
   if (document.getElementById('aeMode').checked) {
     const box = document.getElementById('aeModeBox'), { effects, adv } = readModeRows(box);
     const res = [...box.querySelectorAll('[data-res]:checked')].map((x) => x.dataset.res);
+    const shows = [...box.querySelectorAll('[data-shows]:checked')].map((x) => x.dataset.shows);
     let spendKey = val('aeSpend');
     if (spendKey === '__new') {   // a tracker made here for it (Boots of Speed: once per Long Rest), linked to its row
       const rr = T.addTracker(c, { label: r.name, max: Math.max(1, +val('aeNewMax') || 1), reset: val('aeNewReset') || 'long', actionLink: r.name, ...(r.itemId ? { item: r.itemId } : {}) });
       c = rr.character; spendKey = rr.events[0].key;
     }
-    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, ...(res.length ? { resist: res } : {}), ...(document.getElementById('aeInsp')?.checked ? { onInsp: true } : {}), ...(spendKey ? { spend: spendKey } : {}), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character;
+    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, ...(res.length ? { resist: res } : {}), ...(shows.length ? { shows } : {}), ...(document.getElementById('aeInsp')?.checked ? { onInsp: true } : {}), ...(spendKey ? { spend: spendKey } : {}), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}) }).character;
   } else if (r.mode) c = A.setMode(c, r.key, null).character;
   await apply({ character: c, events: [] });
   // DM: the mode for everyone (kept with the rulings, sent with the library).

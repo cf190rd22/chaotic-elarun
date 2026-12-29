@@ -3677,3 +3677,4 @@ body.ch-locked .mn-lock{display:inline-flex}
 .party-hid { margin: 6px 10px; }
 /* A message from the DM or a player: the words themselves, so they stand out from the list around them. */
 .msg-note { font-size: 1.2em; font-weight: 700; line-height: 1.35; margin: 8px 0 10px; padding: 10px 12px; border-left: 4px solid var(--accent); border-radius: 6px; background: var(--accent-dim); color: var(--text, inherit); white-space: pre-wrap; overflow-wrap: anywhere; }
+#main .nr .nr-mk.m { color: var(--accent-text, var(--accent)); font-size: 11px; font-weight: 600; white-space: nowrap; }

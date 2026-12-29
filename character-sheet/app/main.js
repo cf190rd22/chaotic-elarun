@@ -3370,13 +3370,20 @@ const modeNum = (v) => (A.isModeDie(v) ? `+${String(v).trim()}` : A.isModeRef(v)
 const modeStatLabel = (st, ad = false) => { const [k, a] = String(st).split(':'); const base = ((ad ? A.MODE_AD : A.MODE_STATS).find(([x]) => x === k) || A.MODE_AD.find(([x]) => x === k) || [k, k])[1]; return a ? ({ save: `${a} saves`, check: `${a} checks`, skill: a, passive: `Passive ${a}`, saveDc: `${a} spell save DC` }[k] || a) : base; };
 const modeSummary = (m) => [...A.modeEffects(m).map((e) => `${modeStatLabel(e.stat)} ${modeNum(e.value)}${e.only ? ` (${e.only} only)` : ''}`), ...(m.adv || []).filter((x) => x && x.target).map((x) => `${x.x === 'dis' ? 'Disadvantage' : 'Advantage'} on ${modeStatLabel(x.target, true).replace(/^Attack rolls against you$/, 'attack rolls against you')}${x.only ? ` (${x.only} only)` : ''}`), m.resist?.length ? `Resistance to ${m.resist.join(', ')}` : '', m.duration === 'turn' ? 'until your next turn' : '', m.notes || ''].filter(Boolean).join(', ');
 /** Switch a mode on or off. A die in its numbers (Defensive Flourish: AC +1d8) is rolled, or typed, as it comes on. */
+/** Remember an item a mode changed ('off': taken off, 'on': put on), to undo when it ends. */
+function gearNote(c, key, w, id) {
+  const mg = { ...(c.play?.modeGear || {}) }, g = { off: [...(mg[key]?.off || [])], on: [...(mg[key]?.on || [])] };
+  if (!g[w].includes(id)) g[w].push(id);
+  mg[key] = g;
+  return { ...c, play: { ...(c.play || {}), modeGear: mg }, stamps: { ...(c.stamps || {}), modeGear: new Date().toISOString() } };
+}
 /** Items a mode takes off or puts on as it comes on (a Shield off for a form): only those it changed are kept, to undo. */
 function modeGearOn(c, key, m) {
   const off = [], on = [];
   for (const id of m.unequip || []) { const it = (c.inventory || []).find((x) => x.id === id); if (it?.equipped) { c = I.updateItem(c, LB(), id, { equipped: false }).character; off.push(id); } }
   for (const id of m.equip || []) { const it = (c.inventory || []).find((x) => x.id === id); if (it && !it.equipped) { c = I.updateItem(c, LB(), id, { equipped: true }).character; on.push(id); } }
   if (!off.length && !on.length) return { character: c, names: [] };
-  c = { ...c, play: { ...(c.play || {}), modeGear: { ...(c.play?.modeGear || {}), [key]: { off, on } } } };
+  c = { ...c, play: { ...(c.play || {}), modeGear: { ...(c.play?.modeGear || {}), [key]: { off, on } } }, stamps: { ...(c.stamps || {}), modeGear: new Date().toISOString() } };
   const nm = (id) => (c.inventory || []).find((x) => x.id === id)?.name;
   return { character: c, names: [...off.map((id) => `${nm(id)} off`), ...on.map((id) => `${nm(id)} on`)] };
 }
@@ -3388,7 +3395,7 @@ function gearBack(c, keys) {
     for (const id of g.off || []) { const it = (c.inventory || []).find((x) => x.id === id); if (it && !it.equipped) { c = I.updateItem(c, LB(), id, { equipped: true }).character; names.push(`${it.name} back on`); } }
     for (const id of g.on || []) { const it = (c.inventory || []).find((x) => x.id === id); if (it?.equipped) { c = I.updateItem(c, LB(), id, { equipped: false }).character; names.push(`${it.name} off`); } }
     const mg = { ...(c.play.modeGear || {}) }; delete mg[k];
-    c = { ...c, play: { ...c.play, modeGear: mg } };
+    c = { ...c, play: { ...c.play, modeGear: mg }, stamps: { ...(c.stamps || {}), modeGear: new Date().toISOString() } };
   }
   return { character: c, names };
 }
@@ -3739,7 +3746,7 @@ async function actionInfo(r) {
   if (v === 'pin') return toggleBattlePin(bKey(r));
   if (v === 'cast') return castDialog(r.spellIndex);
   if (v === 'use') return apply(P.useTracker(CL(), LB(), r.tracker.key, 1));
-  if (v === 'mode') return apply(A.toggleMode(CL(), r.key));
+  if (v === 'mode') return modeToggle(r.key);   // the same as the ⚡ Modes button: items, uses, what happens as it ends
   if (v === 'edit') return actionEdit(r);
 }
 
@@ -4953,6 +4960,13 @@ async function onClick(ev) {
     case 'itEquip': {
       const it = CL().inventory.find((x) => x.id === el.dataset.id);
       let r = I.updateItem(CL(), LB(), it.id, { equipped: !it.equipped });
+      // Taken off by hand while a mode is on: it goes back on when that mode ends (unless you say keep it off).
+      const onM = CL().play?.activeModes || [];
+      if (it.equipped && onM.length) {
+        const mk = onM[onM.length - 1], label = A.actionPrefs(CL()).modes[mk]?.label || mk;
+        r = { ...r, character: gearNote(r.character, mk, 'off', it.id) };
+        setTimeout(() => toast(`${esc(it.name)} off: back on when ⚡ ${esc(label)} ends. <button type="button" class="linkish" data-act="gearKeep" data-key="${esc(mk)}" data-id="${esc(it.id)}">Keep it off</button>`, '', 8000, true), 300);
+      }
       // A Shield taken up: a Versatile weapon set to two hands goes to one hand.
       if (!it.equipped && Q.resolveItem(LB(), Q.equipmentTables(LB()), it).kind === 'shield') {
         const two = D.attacks.filter((a) => a.gripChoice && a.grip === 'two');
@@ -4963,6 +4977,7 @@ async function onClick(ev) {
     }
     case 'attOpen': { const id = `it:${el.dataset.id}`; if (!openSide({ kind: 'details', id })) { const d = document.querySelector(`details[data-side="${CSS.escape(id)}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } } return; }
     case 'itSpells': return offerItemSpells([el.dataset.id], { asked: true });
+    case 'gearKeep': { const c = JSON.parse(JSON.stringify(CL())), g = c.play?.modeGear?.[el.dataset.key]; if (g) { g.off = (g.off || []).filter((x) => x !== el.dataset.id); c.stamps = { ...(c.stamps || {}), modeGear: new Date().toISOString() }; await apply({ character: c, events: [] }); } return toast('It stays off when the mode ends.'); }
     case 'itAttune': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { attuned: !it.attuned, ...(!it.attuned ? { equipped: true } : {}) })); }
     case 'itQty': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { qty: it.qty + +el.dataset.d })); }
     case 'itDrink': {

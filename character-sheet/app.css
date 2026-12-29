@@ -3694,5 +3694,8 @@ body.ch-locked .mn-lock{display:inline-flex}
 
 /* Conditions in view: a tiny badge on the HP box. */
 .vc.hp { position: relative; }
-.vc.hp .hp-cond { font: 700 9.5px/1.15 system-ui, sans-serif; padding: 1px 5px; border-radius: 6px; background: var(--amber); color: #000; white-space: nowrap; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.vc.hp-cond { flex: 0 0 auto; min-width: 40px; padding: 2px 5px; background: var(--amber); border-color: var(--amber); color: #000; }
+.vc.hp-cond b { font-size: 13px; line-height: 1; }
+.vc.hp-cond i { color: #000 !important; font-weight: 700; font-style: normal; white-space: nowrap; text-transform: none; }
 .cond-box summary .cond-sum { font-weight: 600; color: var(--text); }
+@media (max-width: 600px) { .vc.hp-cond { min-width: 0; padding: 2px 3px; } .vc.hp-cond b { font-size: 11px; } .vc.hp-cond i { font-size: 9px !important; letter-spacing: 0; max-width: 34px; overflow: hidden; text-overflow: ellipsis; } }

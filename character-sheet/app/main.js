@@ -1998,7 +1998,7 @@ function vitalsHtml() {
   const off = topBarHidden(), on = (k) => !off.has(k);
   const cells = {
     ac: () => on('ac') && cell(D.ac, 'AC', `data-act="acInfo" aria-label="Armor Class ${D.ac}${acT ? ', changed by a mode' : ''}"`, acC, acT),
-    hp: () => on('hp') && `<button type="button" class="vc hp has-vi${hp === 0 ? ' down' : ''} ${hpBand(pct)}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><span class="vi" aria-hidden="true">${ico('fa:heart')}</span><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b>${condBadge() || '<i>HP</i>'}<span class="vbar ${hpBand(pct)}"><s style="width:${pct}%"></s></span></button>`,
+    hp: () => on('hp') && `<button type="button" class="vc hp has-vi${hp === 0 ? ' down' : ''} ${hpBand(pct)}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><span class="vi" aria-hidden="true">${ico('fa:heart')}</span><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${hpBand(pct)}"><s style="width:${pct}%"></s></span></button>${condBadge()}`,
     speed: () => on('speed') && cell(`${D.speed}<small>ft</small>`, 'Spd', '', spC, spT),
     init: () => on('init') && cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"', inC, inT),
     dc: () => on('dc') && dc ? (dcMulti()
@@ -2958,12 +2958,13 @@ function spiritDialog(name) {
     }
   });
 }
-/** A tiny badge on the HP box while you have a condition or Exhaustion: always in view, tap for the list. */
+/** A small box beside HP while you have a condition or Exhaustion: always in view, tap for the list. */
 function condBadge() {
   const list = [...(CL()?.play?.conditions || []).map(condName).filter(Boolean), ...(D.exhaustion ? [`Exh ${D.exhaustion}`] : [])];
   if (!list.length) return '';
   const all = list.map((x) => x.replace(/^Exh /, 'Exhaustion ')).join(', ');
-  return `<span class="hp-cond" role="button" tabindex="0" data-act="barDrop" data-k="cond" title="${esc(all)}" aria-label="Conditions: ${esc(all)}">⚠ ${esc(list.length === 1 ? list[0] : String(list.length))}</span>`;
+  if (state.char && LY.leaves(LY.layoutOf(CL(), 'bar').items).includes('cond')) return '';   // the bar has its own Conditions box
+  return `<button type="button" class="vc hp-cond" data-act="barDrop" data-k="cond" title="${esc(all)}" aria-label="Conditions: ${esc(all)}"><b>⚠</b><i>${esc(list.length === 1 ? list[0] : `${list.length} cond.`)}</i></button>`;
 }
 function conditionsHtml(conds, flat = false) {
   const on = conds.size || D.exhaustion;

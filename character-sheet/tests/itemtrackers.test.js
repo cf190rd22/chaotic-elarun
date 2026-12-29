@@ -42,3 +42,22 @@ test('a once-a-dawn item: named after the item alone, one tracker even with a ha
   const added = I.addItem(base([]), lib, { name: 'Eagle Cuirass' }).character;
   assert.deepEqual(added.trackers.map((t) => t.label), ['Eagle Cuirass']);
 });
+
+test('Check item: brings back a tracker the player deleted, merges a hand-made twin, and says what it already had', async () => {
+  const { checkItem } = await import('../lib/build.js');
+  const inv = [{ id: 'a', name: 'Gentleman’s Blade', qty: 1, equipped: true, attuned: true }, { id: 'e', name: 'Eagle Cuirass', qty: 1, equipped: true, attuned: true }];
+  // The blade's charges tracker was deleted (dismissed): the visit check leaves it gone, Check item brings it back.
+  const c0 = base(inv, [], {}); c0.trackerDismissed = ['item:a'];
+  assert.ok(!syncTrackers(c0, lib).character.trackers.some((t) => t.key === 'item:a'));
+  const r = checkItem(c0, lib, 'a');
+  assert.deepEqual(r.added.map((t) => t.key), ['item:a']);
+  assert.ok(!(r.character.trackerDismissed || []).includes('item:a'));
+  assert.equal(checkItem(r.character, lib, 'a').added.length, 0, 'second check adds nothing');
+  assert.deepEqual(checkItem(r.character, lib, 'a').had, ['Gentleman’s Blade: charges']);
+  // A hand-made twin of the cuirass's use: merged, spent use kept.
+  const c1 = base(inv, [{ key: 'tk-9', label: 'Eagle Cuirass', type: 'boxes', max: 1, reset: 'dawn', custom: true }], { 'tk-9': 1 });
+  const r1 = checkItem(c1, lib, 'e');
+  assert.deepEqual(r1.merged, ['Eagle Cuirass']);
+  assert.deepEqual(r1.character.trackers.filter((t) => /Eagle/.test(t.label)).map((t) => t.key), ['item:e:once0']);
+  assert.equal(r1.character.play.trackerUsed['item:e:once0'], 1);
+});

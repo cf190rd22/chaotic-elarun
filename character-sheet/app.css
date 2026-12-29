@@ -3724,3 +3724,5 @@ body.ch-locked .mn-lock{display:inline-flex}
   .tk-h .tk-tags { order: 3; flex-basis: 100%; margin-left: 0; justify-content: flex-start; flex-wrap: wrap; }
 }
 .tk-pins .hp-ctl input { font-size: 15px; min-width: 0; }
+/* Item actions (Equip, Attune, Check item, Edit, ± Adjust, ⚡ Mode, −/+): 44px touch targets on a phone. */
+@media (pointer: coarse), (max-width: 600px) { button[data-act^="it"]:not(.it-sq), .it-row .body button[data-act="battlePin"], .side button[data-act="battlePin"] { min-height: 44px; } }

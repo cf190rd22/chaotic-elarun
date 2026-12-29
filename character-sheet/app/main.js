@@ -300,6 +300,33 @@ async function autoItemSpells(ids) {
   toast(`${n} spell${n > 1 ? 's' : ''} added to Spells from ${got.map((x) => x.replace(/: \d+$/, '')).join(', ')}. Menu → Undo takes them away.`, 'ok done');
 }
 /** Items that cast spells (an Instrument of the Bards, a Wand of Fireballs): put their spells in Spells, from the item. */
+/** Items → Check item: this one item read again from the library on the spot, and what came of it. */
+async function checkItemDialog(id) {
+  const lib = LB(), it0 = CL().inventory.find((x) => x.id === id);
+  if (!it0) return;
+  const r = B.checkItem(CL(), lib, id);
+  if (r.added.length || r.merged.length) await apply({ character: r.character, events: [] });
+  const c = CL(), it = c.inventory.find((x) => x.id === id), res = r.resolved;
+  const li = (a) => a.map((x) => `<li>${esc(x)}</li>`).join('');
+  const parts = [];
+  if (!res?.magic) parts.push(`<p>${it.custom ? 'This is an item you made yourself' : 'This item isn’t a magic item in your library'}, so there are no charges, uses or spells to read from it.${res?.rec ? ` Its numbers come from the ${esc(res.rec.name)} on the equipment tables.` : ''}</p>`);
+  else {
+    const off = res.needsAttunement && !it.attuned ? 'attuned' : !it.equipped ? 'equipped' : '';
+    if (r.added.length) parts.push(`<p><b>Trackers added:</b></p><ul>${li(r.added.map((t) => t.label))}</ul>`);
+    if (r.merged.length) parts.push(`<p><b>Merged into the item’s own tracker</b> (a tracker made by hand with its name, so it isn’t there twice):</p><ul>${li(r.merged)}</ul>`);
+    if (r.had.length) parts.push(`<p><b>Already tracked:</b></p><ul>${li(r.had)}</ul>`);
+    if (!r.added.length && !r.had.length) parts.push('<p>Its text has no charges or once-a-day uses to track.</p>');
+    if ((r.added.length || r.had.length) && off) parts.push(`<p class="small muted">${r.added.length + r.had.length > 1 ? 'They show' : 'It shows'} in Trackers once the item is ${off}.</p>`);
+  }
+  let missing = 0; try { missing = itemSpellsFor(c, lib, it).missing.length; } catch { /* none */ }
+  if (missing) parts.push(`<p><b>Spells:</b> it casts ${missing} spell${missing === 1 ? '' : 's'} not on your list yet.</p>`);
+  const flags = (() => { try { return itemFlags(c, lib, it, res); } catch { return []; } })();
+  if (flags.length) parts.push(`<p><b>What the sheet can’t work out:</b></p><ul>${flags.map((f) => `<li>${esc(f.text)}${f.fix ? ` <span class="small muted">(${esc(f.fix)})</span>` : ''}</li>`).join('')}</ul>`);
+  if (res?.magic) parts.push('<p class="small muted">Its attack, damage, AC and bonus are read from the library every time, so they’re always current. Modes (Boots of Speed doubling your Speed) are yours to set: ± Adjust or ⚡ Mode.</p>');
+  const v = await ask(`Check: ${it.name}`, parts.join(''), [...(missing ? [{ label: `Add its spells (${missing})`, value: 'spells' }] : []), { label: 'Done', value: null, kind: 'primary' }]);
+  if (v === 'spells') return offerItemSpells([id], { asked: true });
+}
+
 async function offerItemSpells(ids, { asked = false } = {}) {
   const c = state.char, lib = LB();
   const found = ids.map((id) => (c.inventory || []).find((x) => x.id === id)).filter(Boolean).map((it) => ({ it, ...itemSpellsFor(c, lib, it) })).filter((x) => x.missing.length);
@@ -4985,6 +5012,7 @@ async function onClick(ev) {
     }
     case 'attOpen': { const id = `it:${el.dataset.id}`; if (!openSide({ kind: 'details', id })) { const d = document.querySelector(`details[data-side="${CSS.escape(id)}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } } return; }
     case 'itSpells': return offerItemSpells([el.dataset.id], { asked: true });
+    case 'itCheck': return checkItemDialog(el.dataset.id);
     case 'gearKeep': { const c = JSON.parse(JSON.stringify(CL())), g = c.play?.modeGear?.[el.dataset.key]; if (g) { g.off = (g.off || []).filter((x) => x !== el.dataset.id); c.stamps = { ...(c.stamps || {}), modeGear: new Date().toISOString() }; await apply({ character: c, events: [] }); } return toast('It stays off when the mode ends.'); }
     case 'itAttune': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { attuned: !it.attuned, ...(!it.attuned ? { equipped: true } : {}) })); }
     case 'itQty': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { qty: it.qty + +el.dataset.d })); }
@@ -7226,7 +7254,7 @@ function gearHtml() {
         ${(() => { try { const m = itemSpellsFor(CL(), lib, it).missing.length; return m ? `<button data-act="itSpells" data-id="${esc(it.id)}">Add its spells (${m})</button>` : ''; } catch { return ''; } })()}
         ${potion ? `<button class="ok" data-act="itDrink" data-id="${esc(it.id)}">Drink (${esc(potion)})</button>` : r.magic?.consumable ? `<button data-act="itQty" data-id="${esc(it.id)}" data-d="-1">Use one</button>` : ''}
         <span class="pool"><button data-act="itQty" data-id="${esc(it.id)}" data-d="-1" aria-label="One fewer">−</button><span class="num">${it.qty}</span><button data-act="itQty" data-id="${esc(it.id)}" data-d="1" aria-label="One more">+</button></span>
-        ${pinBtn(`it:${it.id}`, '')}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itEdit" data-fx="1" data-id="${esc(it.id)}" title="Add changes it gives: Speed, AC, saves, skills...">± Adjust</button><button data-act="itMode" data-id="${esc(it.id)}" title="A mode you switch on when you use it (Boots of Speed: Speed doubled), with a tracker if it has uses">⚡ Mode</button><button data-act="itParty" data-id="${esc(it.id)}">→ Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
+        ${pinBtn(`it:${it.id}`, '')}<button data-act="itEdit" data-id="${esc(it.id)}">Edit</button><button data-act="itCheck" data-id="${esc(it.id)}" title="Read this item again from the library now: its trackers, its spells, and what the sheet can't work out">Check item</button><button data-act="itEdit" data-fx="1" data-id="${esc(it.id)}" title="Add changes it gives: Speed, AC, saves, skills...">± Adjust</button><button data-act="itMode" data-id="${esc(it.id)}" title="A mode you switch on when you use it (Boots of Speed: Speed doubled), with a tracker if it has uses">⚡ Mode</button><button data-act="itParty" data-id="${esc(it.id)}">→ Party</button><button class="danger" data-act="itRemove" data-id="${esc(it.id)}">Remove</button></div></div></details>`;
   };
   // As the old sheet: rarest first (artifact, legendary ... common, then plain gear), then A-Z.
   const RANK = { artifact: 6, legendary: 5, veryrare: 4, rare: 3, uncommon: 2, common: 1 };

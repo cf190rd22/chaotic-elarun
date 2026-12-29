@@ -301,6 +301,78 @@ export function chooseLanguages(c, names) {
 export { completePending };
 
 /**
+ * One item's trackers (its charges, its once-a-dawn uses), made where missing, as adding it here would have made them.
+ * force: also brings back ones the player took away (they asked for this item to be checked). Changes next in place.
+ */
+function itemTrackerPass(next, lib, tables, it, { gone = new Set(), added = [], force = false } = {}) {
+  const r = resolveItem(lib, tables, it);
+  if (!r.magic) return r;
+  const has = (k) => next.trackers.some((x) => x.key === k);
+  const back = (k) => { if (force && gone.has(k)) { gone.delete(k); next.trackerDismissed = (next.trackerDismissed || []).filter((x) => x !== k); } };
+  const tr = chargesTracker(it, r.magic);
+  if (tr && (!it.chargesKey || (force && !has(it.chargesKey)))) {
+    // Charges on an item that came in some other way (a D&D Beyond import, an old sheet). Shown only while the item is in
+    // use (attuned where it needs it), as any item tracker. A build-up tracker starts empty.
+    back(tr.key);
+    if (!gone.has(tr.key) && !has(tr.key)) {
+      addTrackers(next, [tr]); added.push(tr); it.chargesKey = tr.key;
+      if (tr.buildUp) { next.play = next.play || {}; next.play.trackerUsed = { ...(next.play.trackerUsed || {}), [tr.key]: tr.max }; }
+    }
+  }
+  const once = onceTrackers(it, r.magic);
+  // The sheet's own "Name: Once a dawn" label from before: the item's name alone now. A label the player typed stays.
+  for (const w of once) { const t = next.trackers.find((x) => x.key === w.key && x.auto); if (t && t.label !== w.label && t.label === `${it.name}: Once a ${t.reset || w.reset}`) t.label = w.label; }
+  for (const t of once) { back(t.key); if (!gone.has(t.key) && !has(t.key)) { addTrackers(next, [t]); added.push(t); } }
+  return r;
+}
+
+/**
+ * A tracker made by hand for an item that has its own (named after it, not tied to it): one tracker, not two. The item's
+ * own stays (it shows only while the item is equipped, or attuned where it needs it), keeping the uses spent on either and
+ * the hand-made one's category and place. Returns the labels merged.
+ */
+function mergeItemTwins(next, only = null) {
+  const merged = [];
+  const used0 = (next.play && next.play.trackerUsed) || {};
+  for (const it of next.inventory || []) {
+    if (only && it.id !== only) continue;
+    const own = next.trackers.filter((t) => t.auto && t.item === it.id);
+    if (!own.length) continue;
+    const nm = fold(it.name).trim();
+    const dup = next.trackers.filter((t) => !t.auto && !t.item && !t.column && fold(t.label || '').trim().replace(/\s*:\s*(?:once a \w+|charges)$/, '') === nm);
+    for (const h of dup) {
+      // Matched to the item's tracker of the same kind: one use a day to a once tracker, charges to the charges one.
+      const mine = own.find((t) => (+t.max || 0) === (+h.max || 0) && (!h.reset || !t.reset || t.reset === h.reset)) || (own.length === 1 ? own[0] : null);
+      if (!mine) continue;
+      const u = Math.max(+used0[h.key] || 0, +used0[mine.key] || 0);
+      if (!mine.category && h.category) mine.category = h.category;
+      next.trackers = next.trackers.filter((t) => t !== mine);
+      next.trackers.splice(next.trackers.indexOf(h), 1, mine);
+      next.play = next.play || {}; next.play.trackerUsed = { ...(next.play.trackerUsed || {}) };
+      delete next.play.trackerUsed[h.key]; if (u) next.play.trackerUsed[mine.key] = u;
+      merged.push(h.label);
+    }
+  }
+  return merged;
+}
+
+/**
+ * Items → Check: one item read again from the library on the spot. Its trackers made where missing (even ones taken
+ * away), a hand-made twin merged in. Returns { character, added, had, merged, resolved }.
+ */
+export function checkItem(c, lib, id) {
+  const next = clone(c);
+  next.trackers = next.trackers || [];
+  const it = (next.inventory || []).find((x) => x.id === id);
+  if (!it) return { character: c, added: [], had: [], merged: [], resolved: null };
+  const added = [];
+  const resolved = itemTrackerPass(next, lib, equipmentTables(lib), it, { gone: new Set(next.trackerDismissed || []), added, force: true });
+  const merged = mergeItemTwins(next, id);
+  const had = next.trackers.filter((t) => t.item === id && !added.includes(t)).map((t) => t.label);
+  return { character: next, added, had, merged, resolved };
+}
+
+/**
  * Add the trackers a character should have but doesn't (from its classes, subclasses, species and feats),
  * and keep "comes back on a short rest from level 5" style changes up to date. Trackers the player
  * deleted stay deleted. Returns { character, added }.
@@ -324,46 +396,9 @@ export function syncTrackers(c, lib) {
     if (!want || want.reset === 'dawn') continue;
     t.reset = want.reset; t.note = want.note; if (want.roll) t.roll = want.roll;
   }
-  // Items carried before the sheet read build-up charges and once-a-dawn properties: their trackers now. A build-up
-  // tracker starts empty; one the player took away stays away.
-  for (const it of next.inventory || []) {
-    const r = resolveItem(lib, tables, it);
-    if (!r.magic) continue;
-    if (!it.chargesKey) {
-      // Charges on an item that came in some other way (a D&D Beyond import, an old sheet): its tracker now, as adding
-      // it here would have made. Shown only while the item is in use (attuned where it needs it), as any item tracker.
-      const tr = chargesTracker(it, r.magic);
-      if (tr && !gone.has(tr.key) && !next.trackers.some((x) => x.key === tr.key)) {
-        addTrackers(next, [tr]); added.push(tr); it.chargesKey = tr.key;
-        if (tr.buildUp) { next.play = next.play || {}; next.play.trackerUsed = { ...(next.play.trackerUsed || {}), [tr.key]: tr.max }; }
-      }
-    }
-    const once = onceTrackers(it, r.magic);
-    // The sheet's own "Name: Once a dawn" label from before: the item's name alone now. A label the player typed stays.
-    for (const w of once) { const t = next.trackers.find((x) => x.key === w.key && x.auto); if (t && t.label !== w.label && t.label === `${it.name}: Once a ${t.reset || w.reset}`) t.label = w.label; }
-    push(once);
-  }
-  // A tracker made by hand for an item that has its own (named after it, not tied to it): one tracker, not two. The
-  // item's own stays (it shows only while the item is equipped, or attuned where it needs it), keeping the uses spent
-  // on either and the hand-made one's category and place.
-  const used0 = (next.play && next.play.trackerUsed) || {};
-  for (const it of next.inventory || []) {
-    const own = next.trackers.filter((t) => t.auto && t.item === it.id);
-    if (!own.length) continue;
-    const nm = fold(it.name).trim();
-    const dup = next.trackers.filter((t) => !t.auto && !t.item && !t.column && fold(t.label || '').trim().replace(/\s*:\s*(?:once a \w+|charges)$/, '') === nm);
-    for (const h of dup) {
-      // Matched to the item's tracker of the same kind: one use a day to a once tracker, charges to the charges one.
-      const mine = own.find((t) => (+t.max || 0) === (+h.max || 0) && (!h.reset || !t.reset || t.reset === h.reset)) || (own.length === 1 ? own[0] : null);
-      if (!mine) continue;
-      const u = Math.max(+used0[h.key] || 0, +used0[mine.key] || 0);
-      if (!mine.category && h.category) mine.category = h.category;
-      next.trackers = next.trackers.filter((t) => t !== mine);
-      next.trackers.splice(next.trackers.indexOf(h), 1, mine);
-      next.play = next.play || {}; next.play.trackerUsed = { ...(next.play.trackerUsed || {}) };
-      delete next.play.trackerUsed[h.key]; if (u) next.play.trackerUsed[mine.key] = u;
-    }
-  }
+  // Items carried before the sheet read their charges and once-a-dawn properties: their trackers now.
+  for (const it of next.inventory || []) itemTrackerPass(next, lib, tables, it, { gone, added });
+  mergeItemTwins(next);
   // A column this sheet once tracked that counts choices, not uses (the Sojourner's Spirits): taken away.
   next.trackers = next.trackers.filter((t) => {
     if (!t.auto || !t.column) return true;

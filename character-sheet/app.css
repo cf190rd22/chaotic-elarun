@@ -3749,3 +3749,9 @@ body.ch-locked .mn-lock{display:inline-flex}
 .pk-over ul { margin: .3rem 0 0; padding-left: 1.1rem; }
 .pk-over li { margin: .15rem 0; }
 .pk-over .pk-here { color: var(--text); }
+/* A Wizard's spellbook: what it is, while the whole list is open */
+.sp-book { margin: .4rem 0 .6rem; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: 10px; }
+.sp-book p { margin: .2rem 0; }
+.sp-book ul { margin: .3rem 0; padding-left: 1.1rem; }
+.sp-book li { margin: .15rem 0; }
+.tag.book { border-color: var(--border); color: var(--muted); }

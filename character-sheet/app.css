@@ -3742,3 +3742,10 @@ body.ch-locked .mn-lock{display:inline-flex}
 /* Import check: D&D Beyond differences. A row that uses D&D Beyond’s number is set apart; its button is a full touch target on a phone. */
 .ic-diff.using .ic-line { opacity: .85; }
 @media (pointer: coarse), (max-width: 600px) { .ic-diff button[data-icuse] { min-height: 44px; } }
+.pk-slots { display: grid; gap: .35rem; }
+.pk-slot { padding: .25rem 0; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.pk-slot:first-child { border-top: 0; }
+.pk-lbl { color: var(--muted); margin-bottom: .15rem; }
+.pk-over ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+.pk-over li { margin: .15rem 0; }
+.pk-over .pk-here { color: var(--text); }

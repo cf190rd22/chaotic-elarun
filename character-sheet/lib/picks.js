@@ -64,7 +64,7 @@ export function redoPick(c, lib, i, newId = () => 'rp-' + Date.now().toString(36
   const what = spec.school ? `${spec.school} spell` : spec.level === 0 ? 'cantrip' : 'spell';
   const id = newId();
   const lvTxt = spec.level ? ` (level ${spec.level}${spec.orLower ? ' or lower' : ''})` : '';
-  next.pending = [...(next.pending || []), { ...spec, id, title: `${spec.feature}: a ${what} in place of ${s.name}${lvTxt}` }];
+  next.pending = [...(next.pending || []), { ...spec, id, title: spec.cls ? `${spec.feature}: change ${s.name}` : `${spec.feature}: a ${what} in place of ${s.name}${lvTxt}` }];
   return { character: next, id };
 }
 
@@ -181,4 +181,33 @@ export function reopenOption(c, lib, i, feature, newId = () => 'rn-' + Date.now(
   const id = newId();
   next.pending = [...(next.pending || []).filter((q) => !(q.levelIndex === i && q.feature === feature && q.kind === 'choice')), { ...spec, count: spec.count || old.length, id, title: `${feature}: choose ${spec.count || old.length} in place of ${old.map((o) => o.name).join(', ')}` }];
   return { character: next, id, had: old.map((o) => o.name) };
+}
+
+/* ---------- a feature's spell picks, slot by slot (Savant: 2 at Wizard 3, then 1 for each new level of slots) ---------- */
+const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+/** "Wizard 5 · new 3rd-level slots · 1 Divination spell, level 1–3". */
+export function slotLabel(p) {
+  const what = p.school ? `${p.school} spell` : p.level === 0 ? 'cantrip' : 'spell';
+  const n = +p.count || 1;
+  const lv = p.level === 0 ? '' : p.level == null ? '' : p.orLower ? (p.level > 1 ? `, level 1–${p.level}` : ', level 1') : `, level ${p.level}`;
+  return `${p.cls ? `${p.cls} ${p.classLevel}` : ''}${p.later ? ` · new ${ord(p.level)}-level slots` : ''}${p.cls ? ' · ' : ''}${n} ${what}${n > 1 ? 's' : ''}${lv}`;
+}
+/** Every pick a class feature gives, with what fills it: [{ key, levelIndex, label, count, spec, spells: [{ name, level, index }], pending: [ids] }].
+    Spells the sheet can't place (an older record) come last, under "Earlier picks". */
+export function pickSlots(c, lib, feature) {
+  const isMine = (p) => p.kind === 'spellpick' && fold(p.feature) === fold(feature);
+  const slots = [];
+  (c.levels || []).forEach((_, k) => { for (const p of atLevel(c, lib, k).filter(isMine)) slots.push({ key: `${k}:${p.level}:${p.later ? 1 : 0}`, levelIndex: k, label: slotLabel(p), count: +p.count || 1, spec: p, spells: [], pending: [] }); });
+  const left = [];
+  (c.spells || []).forEach((s, index) => {
+    if (s.auto || !(s.book ? fold(s.book) === fold(feature) : fold(s.from || '') === fold(feature))) return;
+    const lvl = spellLevel(lib, s.name), x = { name: s.name, level: lvl, index };
+    const slot = slots.find((y) => y.levelIndex === s.levelIndex && fits(y.spec, lvl) && y.spells.length < y.count && (s.pick?.level == null || s.pick.level === y.spec.level));
+    if (slot) slot.spells.push(x); else left.push(x);
+  });
+  for (const q of c.pending || []) if (isMine(q)) { const slot = slots.find((y) => y.levelIndex === q.levelIndex && y.spec.level === q.level) || slots.find((y) => y.levelIndex === q.levelIndex); if (slot) slot.pending.push(q.id); }
+  // A pick the sheet can't place in a slot goes into the first slot it fits that has room (an import whose levels are unknown).
+  for (const x of [...left]) { const slot = slots.find((y) => y.spells.length < y.count && fits(y.spec, x.level)); if (slot) { slot.spells.push(x); left.splice(left.indexOf(x), 1); } }
+  if (left.length) slots.push({ key: 'other', levelIndex: null, label: 'Earlier picks', count: left.length, spec: null, spells: left, pending: [] });
+  return slots;
 }

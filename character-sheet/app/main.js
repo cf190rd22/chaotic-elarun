@@ -4388,8 +4388,16 @@ function spBarsHtml() {
     const chips = mine.map((s) => !s.book && featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? 'spell' : 'cantrip'}">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : PK.isPicked(CL(), s) ? `<button type="button" class="sf-sp" data-act="pickRedo" data-i="${s.index}" title="Change this pick">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? 'spell' : 'cantrip'}">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : `<span class="sf-sp">${esc(s.name)}</span>`).join('');
     const isBook = mine.some((s) => s.book === n) || todo.some((p) => p.book);
     const cast = c.castAbility?.[n] && casts.some((x) => x.feature === n) ? `<button type="button" class="sf-sp" data-act="castChange" data-f="${esc(n)}" title="Change the spellcasting ability for ${esc(n)}’s spells">Ability: ${esc(c.castAbility[n])} <span aria-hidden="true">⇄</span></button>` : '';
+    // A class feature's picks, slot by slot: which level gave each, how many, of what level, and what fills it.
+    const isFeat = (c.feats || []).some((f) => fold(f.name) === fold(n));
+    const slots = !isFeat ? PK.pickSlots(c, lib, n) : [];
+    const lvTag = (l) => l == null ? '' : ` <span class="muted small">${l === 0 ? 'cantrip' : 'level ' + l}</span>`;
+    const slotHtml = slots.some((x) => x.levelIndex != null) ? `<div class="pk-slots">${slots.map((x) => {
+      const short = Math.max(0, x.count - x.spells.length);
+      return `<div class="pk-slot"><div class="pk-lbl small">${esc(x.label)}</div><div class="seg">${x.spells.map((y) => `<button type="button" class="sf-sp" data-act="pickRedo" data-i="${y.index}" title="Change ${esc(y.name)}">${esc(y.name)}${lvTag(y.level)} <span aria-hidden="true">⇄</span></button>`).join('')}${short ? (x.pending.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(x.pending[0])}">Choose ${short}</button>` : `<span class="muted small">${short} not chosen</span>`) : ''}</div></div>`;
+    }).join('')}</div>` : '';
     parts.push({ key: 'f:' + n, need: todo.length > 0, tag: n + (todo.length ? ' (to pick)' : ''), title: `✦ ${esc(n)}${ls ? ` <span class="muted small">· ${esc(ls)} list</span>` : isBook ? ' <span class="muted small">· free spellbook spells</span>' : ''}`,
-      body: `<div class="seg">${chips}${cast}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === 'castability' ? 'Pick ability' : mine.length ? 'Pick the rest' : 'Pick spells'}</button>` : ''}</div>` });
+      body: slotHtml || `<div class="seg">${chips}${cast}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === 'castability' ? 'Pick ability' : mine.length ? 'Pick the rest' : 'Pick spells'}</button>` : ''}</div>` });
   }
   if (!parts.length) return '';
   const need = parts.some((x) => x.need), open = state.folds?.spbars ?? need;
@@ -9802,7 +9810,14 @@ async function pickSpellsDialog(p, about, later) {
       ${mine.length ? `<br>Already in your book from ${esc(p.feature)}: <b>${esc(mine.join(', '))}</b>.` : ''}
       ${rest.length ? `<br>Still to choose after this: ${rest.map((x) => x.later ? `1 for your ${ord(x.level)}-level slots` : `${x.count} from ${esc(x.cls)} ${x.classLevel}`).join(', ')}.` : ''}</p>`;
   }
-  const v = await ask(p.title, `${about}${bookNote}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(' / '))}</b> list` : ''}${p.school ? ` (${esc(p.school)})` : ''}.</p>
+  // A class feature's picks, slot by slot, with this one marked: which level gives it, how many, of what level.
+  const slots = p.cls && !(CL().feats || []).some((f) => fold(f.name) === fold(p.feature)) ? PK.pickSlots(CL(), lib, p.feature).filter((x) => x.levelIndex != null) : [];
+  if (slots.length > 1 || (slots.length === 1 && p.later)) {
+    const here = (x) => x.levelIndex === p.levelIndex && x.spec.level === p.level;
+    bookNote = `<div class="banner small pk-over"><p>${esc(p.feature)} gives you a pick at each of these. <b>This one</b> is marked.</p><ul>${slots.map((x) => `<li${here(x) ? ' class="pk-here"' : ''}>${here(x) ? '<b>' : ''}${esc(x.label)}${here(x) ? '</b>' : ''}: ${x.spells.map((y) => esc(y.name) + (y.level ? ` <span class="muted">(level ${y.level})</span>` : '')).join(', ') || (here(x) ? '' : '<span class="muted">not chosen</span>')}${here(x) ? ` <b>← this pick</b>` : ''}</li>`).join('')}</ul></div>`;
+  }
+  const anyLevel = p.orLower && p.level > 1 ? ` Any level from 1 to ${p.level} counts.` : '';
+  const v = await ask(p.title, `${about}${bookNote}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(' / '))}</b> list` : ''}${p.school ? ` (${esc(p.school)})` : ''}.${anyLevel}</p>
     <div class="sf-top"><div id="psTray"></div></div><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells"><label class="row small"><input type="checkbox" id="psAll"> Show spells from every list</label>
     <div id="psBar" class="sf-bar">${finderBarHtml(fLevels(), sel, { showLevels: p.level == null })}</div>
     <div id="psList" class="choice">${html()}</div>`, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {

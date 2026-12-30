@@ -3763,6 +3763,12 @@ body.ch-locked .mn-lock{display:inline-flex}
 .pk-over ul { margin: .3rem 0 0; padding-left: 1.1rem; }
 .pk-over li { margin: .15rem 0; }
 .pk-over .pk-here { color: var(--text); }
+/* A Wizard's spellbook: what it is, while the whole list is open */
+.sp-book { margin: .4rem 0 .6rem; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: 10px; }
+.sp-book p { margin: .2rem 0; }
+.sp-book ul { margin: .3rem 0; padding-left: 1.1rem; }
+.sp-book li { margin: .15rem 0; }
+.tag.book { border-color: var(--border); color: var(--muted); }
 
 </style>
 <script>
@@ -21010,7 +21016,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const limits = prepLimits(D);
     const counts = D.casting.map((x) => {
       const l = limits[x.cls], n2 = prepCounts(list, x.cls);
-      return l ? `<span class="pill"><b>${esc(x.cls)}</b> ${[l.cantrips !== null ? `cantrips ${n2.cantrips}/${l.cantrips}` : "", l.prepared !== null ? `prepared ${n2.prepared}/${l.prepared}` : ""].filter(Boolean).join(" \xB7 ")}</span>` : "";
+      return l ? `<span class="pill"><b>${esc(x.cls)}</b> ${[bookClass(x.cls) ? `spellbook ${bookSpells(list, x.cls).length}` : "", l.cantrips !== null ? `cantrips ${n2.cantrips} of ${l.cantrips}` : "", l.prepared !== null ? `prepared ${n2.prepared} of ${l.prepared} allowed` : ""].filter(Boolean).join(" \xB7 ")}</span>` : "";
     }).join("");
     const left = slotsLeft(c, D);
     const showAll = !!state.spShowAll, q = fold((state.spQ || "").trim());
@@ -21058,6 +21064,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         })() : "",
         s.grant === "atWill" && s.level > 0 ? `<span class="tag free" title="${esc(s.from || "A feature")} casts it without a spell slot">Uses no spell slot</span>` : "",
         s.grant === "ritual" ? `<span class="tag r" title="${esc(s.from || "A feature")}: only as a Ritual">Ritual only</span>` : "",
+        s.level > 0 && !s.prepared && !s.always && !use && bookClass(s.from) ? '<span class="tag book" title="In your spellbook, but not prepared today: open it and tap Prepare to cast it">In spellbook \xB7 not prepared</span>' : "",
         s.missing ? '<span class="tag miss">Not in database</span>' : "",
         s.limit ? `<span class="tag" title="Your subclass\u2019s spell table limits it to this">${esc(cap5(s.limit))}</span>` : "",
         s.itemOff ? `<span class="tag miss" title="${esc(cap5(s.itemOff))}">${/^attune/.test(s.itemOff) ? "Attune to cast" : "Equip to cast"}</span>` : "",
@@ -21081,7 +21088,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<span class="box teal num${dcCls(null, hit.attack)}">${sign(hit.attack)}</span>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
       const range = rangeShort(f.Range), area = spellArea(e.text, f);
       return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
-      <span class="nr-cast"><button class="lv add${a.all.every((o) => o.full) ? " swap" : ""}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join("|"))}" data-id="${esc(e.id)}" title="${a.full ? `Your ${esc(a.cls)} ${a.lv ? "prepared spells are" : "cantrips are"} full: swap this in for one of yours` : a.lv ? "Add and prepare this spell" : "Learn this cantrip"}">${a.all.every((o) => o.full) ? "\u21C4" : "+"}</button><span class="eco">${f["Casting Time"] ? `<span class="box sm nr-time" title="${esc(f["Casting Time"])}">${esc(timeBox(f["Casting Time"]))}</span>` : ""}</span></span>
+      <span class="nr-cast"><button class="lv add${a.all.every((o) => o.full && !(a.lv && bookClass(o.cls))) ? " swap" : ""}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join("|"))}" data-id="${esc(e.id)}" title="${a.lv && bookClass(a.cls) ? "Add this spell to your spellbook" : a.full ? `Your ${esc(a.cls)} ${a.lv ? "prepared spells are" : "cantrips are"} full: swap this in for one of yours` : a.lv ? "Add and prepare this spell" : "Learn this cantrip"}">${a.all.every((o) => o.full && !(a.lv && bookClass(o.cls))) ? "\u21C4" : "+"}</button><span class="eco">${f["Casting Time"] ? `<span class="box sm nr-time" title="${esc(f["Casting Time"])}">${esc(timeBox(f["Casting Time"]))}</span>` : ""}</span></span>
       <span class="nm"><span class="nr-t"><span class="n">${glueName(e.name, (/concentration/i.test(f.Duration || "") ? concTag() : "") + (/ritual/i.test(f["Casting Time"] || "") || e.ritual ? ritTag() : ""))}</span>${srcTag(e.source)}</span><span class="src nr-m">${[esc(f.School || ""), esc(a.all.map((o) => o.cls).join(" \xB7 ") + " list")].filter(Boolean).join('<i class="nr-dot">\xB7</i>')}</span></span>
       <span class="rng">${range ? rangeNice(f.Range) : "\u2014"}${areaNice(area)}</span><span class="hdc">${hitHtml}</span><span class="eff">${spellEffHtml(e, cast, null)}</span></summary>
       <div class="body"><div class="txt rt">${renderDesc(e.text || "", descCtx())}</div></div></details>`;
@@ -21089,12 +21096,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!q) D.slots.forEach((n2, k) => {
       if (n2 && !byLevel.has(k + 1)) byLevel.set(k + 1, []);
     });
-    const groups = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([lvl, spells]) => `<details class="sp-group" data-lvl="${lvl}" open><summary><span class="t">\u25BE ${lvl === 0 ? "Cantrips" : "Level " + lvl}</span><span class="muted">${spells.length}</span>${lvl ? slotBoxes(lvl) : ""}</summary>${spells.length || availBy.has(lvl) ? head + [...spells].sort((a, b) => a.name.localeCompare(b.name)).map(row).join("") + (availBy.has(lvl) ? `<div class="sp-avail-h small">Not on your sheet: ${availBy.get(lvl).length} on your class list</div>` + availBy.get(lvl).map(availRow).join("") : "") : '<p class="small muted sp-none">No spells of this level: use these slots to upcast.</p>'}</details>`).join("");
+    const groups = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([lvl, spells]) => `<details class="sp-group" data-lvl="${lvl}" open><summary><span class="t">\u25BE ${lvl === 0 ? "Cantrips" : "Level " + lvl}</span><span class="muted">${spells.length}</span>${lvl ? slotBoxes(lvl) : ""}</summary>${spells.length || availBy.has(lvl) ? head + [...spells].sort((a, b) => a.name.localeCompare(b.name)).map(row).join("") + (availBy.has(lvl) ? `<div class="sp-avail-h small">${lvl && availBy.get(lvl).every((a) => bookClass(a.cls)) ? `<b>Not in your spellbook</b>: ${availBy.get(lvl).length} ${esc(availBy.get(lvl)[0].cls)} spells you could add` : `Not on your sheet: ${availBy.get(lvl).length} on your class list`}</div>` + availBy.get(lvl).map(availRow).join("") : "") : '<p class="small muted sp-none">No spells of this level: use these slots to upcast.</p>'}</details>`).join("");
     const pact = left.pact ? `<div class="sp-pact small">Pact Magic: level ${left.pact.level} \xB7 ${left.pact.left}/${left.pact.count} <span class="pips sp-slots">${Array.from({ length: left.pact.count }, (_, k) => `<button class="pip sq pact" data-act="slot" data-level="pact" data-i="${k}" aria-pressed="${k >= left.pact.left}" aria-label="Pact slot ${k + 1}"></button>`).join("")}</span></div>` : "";
     const tools = `<div class="act-tools"><input id="spQ" type="search" placeholder="Search spells\u2026" aria-label="Search spells" value="${esc(state.spQ || "")}">
-    ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Every spell you could pick: the ones you haven't prepared and the rest of your class list, to add or swap in">\u2605 Show all${hidden && !showAll ? ` (${hidden} unprepared)` : ""}</button><button data-act="spAdd" title="Any spell from your database, on any list">+ Add spell</button>${spColsHtml()}</div>`;
+    ${spellTotalsHtml(list, limits, left)}<button data-act="spAll" aria-pressed="${showAll}" title="Every spell you could pick: the ones you haven't prepared and the rest of your class list, to add or swap in">\u2605 Show all${hidden && !showAll ? ` (${hidden} ${D.casting.some((x) => /wizard/i.test(x.cls)) ? "in your spellbook, not prepared" : "not prepared"})` : ""}</button><button data-act="spAdd" title="Any spell from your database, on any list">+ Add spell</button>${spColsHtml()}</div>`;
     const spHide = lsGet("spCols", []);
-    return `${castCardHtml()}<div class="card sp-card nrs v-${listView("sp")}${spHide.map((k) => " hide-" + k).join("")}" data-cwbox="sp" style="${cwStyle("sp", spHide)}">${tools}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
+    const bookCls = showAll ? D.casting.find((x) => bookClass(x.cls) && limits[x.cls]) : null;
+    const bookNote = bookCls ? (() => {
+      const bk = bookSpells(list, bookCls.cls), l = limits[bookCls.cls] || {}, n2 = prepCounts(list, bookCls.cls), un = bk.filter((s) => !s.prepared).length;
+      return `<div class="sp-book small"><p><b>Your spellbook</b> holds every ${esc(bookCls.cls)} spell you've learnt: <b>${bk.length}</b> now. Each day you <b>prepare</b> some of them, and only prepared spells can be cast: <b>${n2.prepared} of ${l.prepared ?? "?"}</b> allowed.</p>
+      <ul><li><b>Bright rows</b>: prepared, ready to cast.</li><li><b>Faded rows</b> marked <span class="tag book">In spellbook \xB7 not prepared</span>: yours, but not ready${un ? ` (${un})` : ""}. Open one and tap <b>Prepare</b>.</li><li>Under <b>Not in your spellbook</b> at each level: ${esc(bookCls.cls)} spells you haven't learnt. <b>+</b> adds one to your book.</li></ul>
+      <p class="muted">Cantrips aren't kept in the book: you always know them.</p></div>`;
+    })() : "";
+    return `${castCardHtml()}<div class="card sp-card nrs v-${listView("sp")}${spHide.map((k) => " hide-" + k).join("")}" data-cwbox="sp" style="${cwStyle("sp", spHide)}">${tools}${bookNote}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
   }
   var SP_COLS = [["eco", "A / BA / R (casting time)"], ["rng", "Range"], ["hdc", "Hit / DC"], ["eff", "Effect"]];
   var spColsHtml = () => {
@@ -21211,6 +21225,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!effects.length) return '<span class="muted nil">\u2014</span>';
     return effects.map((x, i) => x.dice ? `<button class="dmg${x.type === "heal" ? " heal" : ""}" data-act="spDmg" data-id="${esc(e.id || "")}" data-cls="${esc(cast?.cls || "")}" data-i="${i}" title="Roll ${esc(x.dice)}${x.bonus ? ` (${esc(x.bonus)})` : ""}" data-si="${s ? s.index : ""}">${esc(x.dice)} <span class="dt">${dtIco(x.type)}${dtName(x.type)}</span>${upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(x)}` : `<span class="eff-t">${esc(x.text).replace(/\//g, "/\u200B")}${upcast ? '<span class="up" title="More with a higher slot">\u25B2</span>' : ""}</span>`).join("");
   }
+  var bookClass = (cls) => /wizard/i.test(cls || "");
+  var bookSpells = (list, cls) => list.filter((s) => s.level > 0 && !s.always && fold(s.from || "") === fold(cls));
   function classPool(list, limits, q) {
     const lib = LB(), have = new Set(list.map((s) => fold(s.name))), seen = /* @__PURE__ */ new Map(), out = [];
     for (const x of D.casting) {
@@ -21251,7 +21267,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const levels = [...new Set(all.map((e) => spellLevel(e)))].sort((a, b) => a - b);
     const head = () => {
       const l = prepLimits(D)[cls] || {}, n2 = prepCounts(characterSpells(CL(), lib), cls);
-      return [l.cantrips != null ? `Cantrips <b>${n2.cantrips}/${l.cantrips}</b>${n2.cantrips >= l.cantrips ? " (full: \u21C4 swaps)" : ""}` : "", l.prepared != null ? `Prepared <b>${n2.prepared}/${l.prepared}</b>${n2.prepared >= l.prepared ? " (full: \u21C4 swaps)" : ""}` : ""].filter(Boolean).join(" \xB7 ");
+      const bk = bookClass(cls);
+      return [bk ? `Spellbook <b>${bookSpells(characterSpells(CL(), lib), cls).length}</b>` : "", l.cantrips != null ? `Cantrips <b>${n2.cantrips} of ${l.cantrips}</b>${n2.cantrips >= l.cantrips ? " (full: \u21C4 swaps)" : ""}` : "", l.prepared != null ? `Prepared <b>${n2.prepared} of ${l.prepared}</b> allowed${n2.prepared >= l.prepared && !bk ? " (full: \u21C4 swaps)" : ""}` : ""].filter(Boolean).join(" \xB7 ") + (bk ? '<br><span class="small muted">+ adds a spell to your spellbook; you then choose whether to prepare it.</span>' : "");
     };
     const html = () => {
       const have = new Set((CL().spells || []).map((s) => fold(s.name)));
@@ -21268,7 +21285,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return [...byL.entries()].sort((a, b) => byOrder(a[0], b[0])).map(([lv, xs]) => `<details class="ps-lvl" open><summary><span class="t">${lv ? `Level ${lv}` : "Cantrips"}</span><span class="muted">${xs.length}</span><span class="line"></span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => {
         const h = have.has(fold(e.name));
         const ob = !h && !allowed(e) ? ` data-offbook="${esc(e.source || "no book")}"` : "";
-        const btn = h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">\u21C4 Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
+        const bk = lv > 0 && bookClass(cls), mineS = h && bk ? (CL().spells || []).find((x) => fold(x.name) === fold(e.name) && fold(x.from || "") === fold(cls)) : null;
+        const btn = mineS ? `<button type="button" class="sm" disabled>${mineS.prepared || mineS.always ? "Prepared" : "In book"}</button>` : h ? '<button type="button" class="sm" disabled>Have</button>' : bk ? `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob} title="Add it to your spellbook">+ Book</button>` : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">\u21C4 Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
         return `<div class="opt-row add-sp${h ? " have" : ""}${ob ? " offbook" : ""}">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, "").replace(/<\/div>$/, "")}</div>`;
       }).join("")}</details>`).join("") || '<p class="muted">No matches.</p>';
     };
@@ -21302,6 +21320,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const list = characterSpells(CL(), LB()), l = prepLimits(D)[cls] || {}, n2 = prepCounts(list, cls);
     const lv = spellLevel(e), cantrip = lv === 0;
     const full = cantrip ? l.cantrips != null && n2.cantrips >= l.cantrips : l.prepared != null && n2.prepared >= l.prepared;
+    if (!cantrip && bookClass(cls)) {
+      const how = await ask(
+        `Add ${e.name} to your spellbook`,
+        `<p>Your <b>spellbook</b> holds the spells you've learnt. You then <b>prepare</b> the ones you want each day; only prepared spells can be cast.</p>
+      <p>Prepared now: <b>${n2.prepared} of ${l.prepared ?? "?"}</b> allowed${full ? " (full: preparing this one means unpreparing another)" : ""}.</p>
+      <p class="small muted">Rules: the 2 spells you gain each Wizard level are free. Copying one you've found (a scroll or another book) takes 2 hours and 50 GP per spell level; take any gold off yourself.</p>`,
+        [{ label: "Cancel", value: null }, { label: "Add, not prepared", value: "book" }, { label: full ? "Add and swap it in" : "Add and prepare", value: "prep", kind: "primary" }]
+      );
+      if (!how) return;
+      if (how === "book" || !full) {
+        await apply(editSpells((sp) => sp.push({ name: e.name, from: cls, prepared: how === "prep", always: false })));
+        toast(`${esc(e.name)} added to your spellbook${how === "prep" ? " and prepared" : ""}`, "", 3e3, true);
+        return;
+      }
+    }
     if (!full) {
       await apply(editSpells((sp) => sp.push({ name: e.name, from: cls, prepared: true, always: false })));
       toast(`${esc(e.name)} ${cantrip ? "learnt" : "prepared"}`, "", 3e3, true);
@@ -23784,10 +23817,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const arc = arcanumLevels(CL(), LB()).map((a) => ({ ...a, open: a.levels.filter((lv) => !(CL().spells || []).some((x) => x.arcanum === lv && fold(x.from || "") === fold(a.cls))) }));
     const v = await ask(
       "Add spell",
-      `<div class="choice">${rows.map((r2, i) => `<button type="button" data-i="${i}"><span><b>${esc(r2.x.cls)}</b></span><span class="muted small">${r2.l.cantrips != null ? `cantrips ${r2.n.cantrips}/${r2.l.cantrips}` : ""}${r2.l.prepared != null ? ` \xB7 prepared ${r2.n.prepared}/${r2.l.prepared}` : ""}${r2.need.cantrips + r2.need.prepared ? r2.l.cantrips != null && !r2.need.cantrips ? " \xB7 cantrips full" : r2.l.prepared != null && !r2.need.prepared ? " \xB7 prepared full" : "" : " \xB7 full: tap to swap one"}</span></button>`).join("")}
+      `<div class="choice">${rows.map((r2, i) => `<button type="button" data-i="${i}"><span><b>${esc(r2.x.cls)}</b></span><span class="muted small">${bookClass(r2.x.cls) ? `spellbook ${bookSpells(list, r2.x.cls).length} \xB7 ` : ""}${r2.l.cantrips != null ? `cantrips ${r2.n.cantrips} of ${r2.l.cantrips}` : ""}${r2.l.prepared != null ? ` \xB7 prepared ${r2.n.prepared} of ${r2.l.prepared} allowed` : ""}${r2.need.cantrips + r2.need.prepared ? r2.l.cantrips != null && !r2.need.cantrips ? " \xB7 cantrips full" : r2.l.prepared != null && !r2.need.prepared ? " \xB7 prepared full" : "" : " \xB7 full: tap to swap one"}</span></button>`).join("")}
     ${arc.map((a, i) => `<button type="button" data-arc="${i}"${a.open.length ? "" : " disabled"}><span><b>${esc(a.feature)}</b></span><span class="muted small">${a.open.length ? `level ${a.open.join(", ")} ${esc(a.list)} spell${a.open.length > 1 ? "s" : ""} to choose` : "all chosen"} \xB7 once per Long Rest each</span></button>`).join("")}
     <button type="button" data-other><span><b>From something else</b></span><span class="muted small">a feat, an item, or your DM said so</span></button></div>
-    <p class="small muted">A class that's full: tap it to see its whole list, then \u21C4 on a spell to swap it in for one of yours.</p>`,
+    ${rows.some((r2) => bookClass(r2.x.cls)) ? `<p class="small muted">${esc(rows.find((r2) => bookClass(r2.x.cls)).x.cls)}: your <b>spellbook</b> holds the spells you've learnt, and you <b>prepare</b> some of them each day to cast. Tap it to add spells to your book.</p>` : ""}
+    ${rows.some((r2) => !bookClass(r2.x.cls)) ? `<p class="small muted">A class that's full: tap it to see its whole list, then \u21C4 on a spell to swap it in for one of yours.</p>` : ""}`,
       [{ label: "Cancel", value: null }],
       { onBody: (ev, finish) => {
         const b = ev.target.closest("[data-i],[data-other],[data-arc]");
@@ -23798,7 +23832,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "other") return addOtherSpellDialog();
     if (/^arc/.test(v)) return arcanumDialog(arc[+v.slice(3)]);
     const r = rows[+v];
-    if (r.l.cantrips != null && !r.need.cantrips || r.l.prepared != null && !r.need.prepared) return classBrowseDialog(r.x.cls);
+    if (bookClass(r.x.cls) || r.l.cantrips != null && !r.need.cantrips || r.l.prepared != null && !r.need.prepared) return classBrowseDialog(r.x.cls);
     const names = await classSpellPicker({ cls: r.x.cls, title: `Add ${r.x.cls} spells`, need: r.need });
     if (!Array.isArray(names) || !names.length) return;
     await apply(editSpells((sp) => {
@@ -30132,7 +30166,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 234;
+  var BUILD = 235;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

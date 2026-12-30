@@ -274,6 +274,7 @@ details.feat .txt { white-space: pre-wrap; font-size: 14px; padding-bottom: 10px
 /* banners, toasts, dialogs */
 .banner { border: 1px solid var(--amber-border); background: var(--amber-dim); border-radius: var(--radius); padding: 8px 10px; font-size: 13.5px; }
 .banner.bad { border-color: var(--danger); background: var(--danger-dim); }
+.banner.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .toasts { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 6px; z-index: 50; width: min(92vw, 440px); pointer-events: none; }
 .toast { pointer-events: auto; cursor: pointer; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
 .toast.warn { border-color: var(--amber-border); }
@@ -1139,7 +1140,7 @@ input, select { min-height: 34px; padding: 5px 9px; border-radius: 6px; }
 .abil .k { font-size: 9.5px; font-weight: 700; letter-spacing: .08em; }
 .abil .m { font-size: 22px; line-height: 1.15; }
 .abil .s { font-size: 11.5px; }
-.li { min-height: 0; padding-top: 2px; padding-bottom: 2px; }
+.li { min-height: 0; padding-top: max(0px, calc(2px + 4px * (var(--sp, 1) - 1))); padding-bottom: max(0px, calc(2px + 4px * (var(--sp, 1) - 1))); }
 .li .lk { font-size: 14px; }
 .li .ab { font-size: 11px; font-weight: 700; }
 .li .ad { min-width: 20px; min-height: 20px !important; height: 20px; padding: 0 !important; font-size: 10px; border-radius: 4px; }
@@ -1207,7 +1208,7 @@ details.feat.ft-row > summary { display: grid; grid-template-columns: 22px 22px 
 .ft-row .ft-src { font-size: 12.5px; color: var(--muted); text-align: right; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ft-row > .txt { padding: 4px 4px 10px 52px; }
 .ft-miss { margin: 4px 2px 8px; }
-details.feat.ft-row > summary { min-height: 36px; padding-top: 3px; padding-bottom: 3px; font-weight: 500; }
+details.feat.ft-row > summary { min-height: max(26px, calc(36px + 12px * (var(--sp, 1) - 1))); padding-top: max(0px, calc(3px + 5px * (var(--sp, 1) - 1))); padding-bottom: max(0px, calc(3px + 5px * (var(--sp, 1) - 1))); font-weight: 500; }
 /* Spells, as the old sheet: LV · NAME · E/ · RANGE · HIT/DC · EFFECT, scrolling sideways on a phone */
 .sp-group { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .sp-group > summary { position: sticky; left: 0; }
@@ -1242,7 +1243,7 @@ details.feat.ft-row > summary { min-height: 36px; padding-top: 3px; padding-bott
 .it-head, details.item.it-row > summary { display: grid; grid-template-columns: 22px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; }
 .it-head { font-size: 9.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 6px 2px; border-bottom: 1px solid var(--border); }
 details.item.it-row { border-bottom: 1px solid var(--border); }
-details.item.it-row > summary { list-style: none; cursor: pointer; padding: 8px 2px; min-height: 52px; }
+details.item.it-row > summary { list-style: none; cursor: pointer; padding: calc(8px * var(--sp, 1)) calc(2px * var(--sph, 1)); min-height: max(36px, calc(52px + 16px * (var(--sp, 1) - 1))); }
 details.item.it-row > summary::-webkit-details-marker { display: none; }
 .it-sq { width: 18px; height: 18px; min-width: 18px; min-height: 18px !important; padding: 0 !important; border-radius: 4px; border: 1.5px solid var(--border); background: none; }
 .it-sq.on { background: #f07070; border-color: #f07070; }
@@ -1303,7 +1304,7 @@ details.item.it-row > summary::-webkit-details-marker { display: none; }
 /* Totals opens from its own left edge so it stays on the screen */
 .st-pop { left: 0; right: auto; max-width: calc(100vw - 24px); }
 /* Trackers, compact (round 9): name, tags and ⋯ on one line, then the boxes */
-.tk { padding: 6px 8px 7px; margin: 5px 0; gap: 5px; border-radius: 8px; }
+.tk { padding: calc(6px * var(--sp, 1)) 8px calc(7px * var(--sp, 1)); margin: calc(5px * var(--sp, 1)) 0; gap: calc(5px * var(--sp, 1)); border-radius: 8px; }
 .tk-h { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
 .tk-h .drag { font-size: 12px; }
 .tk-n { font-size: 14px; flex: 1 1 auto; min-width: 0; }
@@ -1911,6 +1912,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .cast-multi { grid-template-columns: auto auto auto auto auto; justify-content: start; column-gap: 14px; }
 .cast-multi .cm-who { max-width: 38vw; }
 .cast-multi .cast-pin { justify-self: start; }
+@media (max-width: 520px) { .cast-multi { grid-template-columns: minmax(0, 1fr) auto auto auto auto; column-gap: 8px; justify-content: stretch; } .cast-multi .cm-who { max-width: none; } .cast-multi .cast-pin { justify-self: end; } }
 /* A save spell's DC beside its save when classes' DCs differ: small, so it fits the Hit/DC column. */
 .hdc .box .hdc-dc { font-size: 10px; font-weight: 700; margin-left: 2px; color: var(--accent); }
 .hdc .box:has(.hdc-dc) { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
@@ -2136,6 +2138,11 @@ button.offbook-armed { border-color: var(--warn, #e0a040) !important; color: var
 .cast-pin { color: var(--muted); }
 .cast-pin[aria-pressed="true"] { color: var(--accent); }
 @media (max-width: 420px) { .cast-head.slim { gap: 8px; } .cast-head.slim .l { font-size: 11px; } }
+/* The class picker gives way (its name cut short) so the numbers and the pin always fit on a phone. */
+.cast-head.slim > * { flex-shrink: 0; }
+.cast-head.slim > .ch-ab { flex-shrink: 1; min-width: 0; }
+.cast-head.slim > .ch-ab select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+@media (max-width: 440px) { .cast-head.slim:has(> .ch-ab select) .ch { flex-direction: column; align-items: center; gap: 2px; } .cast-head.slim:has(> .ch-ab select) .ch .l { font-size: 10.5px; line-height: 1; } }
 .qr-tip { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; margin: 0 0 8px; border: 1px dashed var(--border); border-radius: 10px; }
 .qr-tip > span { flex: 1; }
 .spr .src:empty { display: none; }
@@ -2946,7 +2953,7 @@ body.vt-inline #vitals > .vc.tk > i { display: inline; font-style: normal; font-
 body { --meta-fs: 11.5px; }
 body.meta-s { --meta-fs: 10.5px; } body.meta-l { --meta-fs: 13px; }
 #main .nrt { min-width: 0; }
-#main .nrt > .ar.nr { display: grid; align-items: center; column-gap: 10px; row-gap: 7px; padding: calc(8px + 4px * var(--sp, 1)) 4px; border-bottom: 1px solid var(--border); flex-wrap: nowrap; }
+#main .nrt > .ar.nr { display: grid; align-items: center; column-gap: calc(10px * var(--sph, 1)); row-gap: calc(7px * var(--sp, 1)); padding: calc(12px * var(--sp, 1)) calc(4px * var(--sph, 1)); border-bottom: 1px solid var(--border); flex-wrap: nowrap; }
 #main .nrt > .ar.nr > * { margin: 0; min-width: 0; width: auto; flex: none; align-self: center; }
 #main .nrt > .ar.nr > .nr-ic { grid-column: 1; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); }
 #main .nrt > .ar.nr > .nr-ic svg { width: 20px; height: 20px; }
@@ -3018,7 +3025,7 @@ body.meta-s { --meta-fs: 10.5px; } body.meta-l { --meta-fs: 13px; }
 /* Damage on a phone, Auto: a spell's damage shows its type's icon only (the word gets cut off); weapons keep the word. */
 /* Tablet: the same rows with more room. */
 @container act (min-width: 521px) {
-  #main .nrt > .ar.nr { column-gap: 14px; padding-left: 8px; padding-right: 8px; }
+  #main .nrt > .ar.nr { column-gap: calc(14px * var(--sph, 1)); padding-left: calc(8px * var(--sph, 1)); padding-right: calc(8px * var(--sph, 1)); }
   #main .nrt > .ar.nr.k-w, #main .nrt > .ar.nr.k-o, #main .nrt > .nr-head.k-w, #main .nrt > .nr-head.k-o { grid-template-columns: 30px minmax(0, .8fr) minmax(0, .6fr) minmax(0, 1.3fr); }
   #main .nrt > .ar.nr.k-s, #main .nrt > .nr-head.k-s { grid-template-columns: 30px 74px minmax(0, .9fr) minmax(0, .7fr) minmax(0, 1.3fr); }
 }
@@ -3044,7 +3051,7 @@ body.meta-s { --meta-fs: 10.5px; } body.meta-l { --meta-fs: 13px; }
 #main .nrs .sp-group { overflow-x: visible; }
 #main .nrs .spr .hdc .box { flex-direction: row; white-space: nowrap; }
 #main .nrs .spr > summary, #main .nrs .spr-head.nr-head { display: grid; grid-template-areas: none; grid-template-columns: 66px minmax(0, .9fr) minmax(0, .85fr) minmax(0, 1.3fr); column-gap: 10px; row-gap: 7px; align-items: center; min-width: 0; }
-#main .nrs .spr > summary { padding: calc(8px + 4px * var(--sp, 1)) 2px; min-height: 0; }
+#main .nrs .spr > summary { padding: calc(12px * var(--sp, 1)) calc(2px * var(--sph, 1)); min-height: 0; }
 #main .nrs .spr > summary > * { grid-area: auto; min-width: 0; }
 #main .nrs .spr > summary > .nr-cast { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
 #main .nrs .spr > summary > .nm { grid-column: 2 / -1; grid-row: 1; display: block; }
@@ -3308,7 +3315,7 @@ body.tabs-measured .battle-dock:not(.moved):not(.at-top), body.tabs-measured.tab
    Names: the cast / Use button and the name only; tap a row for the rest. */
 #main .act-card.v-compact .nrt > .nr-head, #main .act-card.v-names .nrt > .nr-head,
 #main .sp-card.v-compact .spr-head, #main .sp-card.v-names .spr-head { display: none !important; }
-#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr { display: flex !important; align-items: center; gap: calc(6px + 4px * var(--sph, 1)); flex-wrap: nowrap; padding-top: calc(4px + 3px * var(--sp, 1)); padding-bottom: calc(4px + 3px * var(--sp, 1)); }
+#main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr { display: flex !important; align-items: center; gap: calc(6px + 4px * var(--sph, 1)); flex-wrap: nowrap; padding-top: calc(7px * var(--sp, 1)); padding-bottom: calc(7px * var(--sp, 1)); }
 #main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > * { grid-column: auto !important; grid-row: auto !important; }
 #main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > .nr-ic { flex: none; width: 22px; }
 #main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > .nr-cast { display: flex !important; flex-direction: row; align-items: center; gap: 5px; flex: none; }
@@ -3323,7 +3330,7 @@ body.tabs-measured .battle-dock:not(.moved):not(.at-top), body.tabs-measured.tab
 #main .act-card.v-compact .nrt > .ar.nr > :is(.c-hit, .c-eff) :is(button, .box, .hit-b, .eff-b) { min-height: 32px; padding-top: 2px; padding-bottom: 2px; font-size: 13.5px; }
 #main .act-card:is(.v-compact, .v-names) .nrt > .ar.nr > .c-btn { flex: none; }
 /* Spells page */
-#main .sp-card:is(.v-compact, .v-names) .spr > summary { display: flex !important; align-items: center; gap: calc(6px + 4px * var(--sph, 1)); flex-wrap: nowrap; padding-top: calc(4px + 3px * var(--sp, 1)); padding-bottom: calc(4px + 3px * var(--sp, 1)); }
+#main .sp-card:is(.v-compact, .v-names) .spr > summary { display: flex !important; align-items: center; gap: calc(6px + 4px * var(--sph, 1)); flex-wrap: nowrap; padding-top: calc(7px * var(--sp, 1)); padding-bottom: calc(7px * var(--sp, 1)); }
 #main .sp-card:is(.v-compact, .v-names) .spr > summary > * { grid-column: auto !important; grid-row: auto !important; }
 #main .sp-card:is(.v-compact, .v-names) .spr > summary > .nr-cast { display: flex !important; flex-direction: row; align-items: center; gap: 5px; flex: none; }
 #main .sp-card:is(.v-compact, .v-names) .spr > summary > .nr-cast > .lv { width: 58px; min-height: 36px; }
@@ -3452,8 +3459,8 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
    A Main page size chosen under Text size by area replaces this. */
 @media (min-width: 1180px) and (hover: hover) and (pointer: fine) {
   body:not(.main-sized) #main .c-main { zoom: .85; }
-  #main .nrs .spr > summary { padding-top: 7px; padding-bottom: 7px; }
-  #main .ar.nr { padding-top: 7px; padding-bottom: 7px; }
+  #main .nrs .spr > summary { padding-top: calc(7px * var(--sp, 1)); padding-bottom: calc(7px * var(--sp, 1)); }
+  #main .ar.nr { padding-top: calc(7px * var(--sp, 1)); padding-bottom: calc(7px * var(--sp, 1)); }
   .sp-group + .sp-group, #main .nrs .sp-group + .sp-group { margin-top: 22px !important; }
 }
 
@@ -3513,7 +3520,7 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
     body #main .nrt > .ar.nr.k-s > .nr-ic { display: none !important; }
     body #main .nrt > .ar.nr.k-s > .nr-cast > .lv { grid-column: 1 !important; grid-row: 1 !important; align-self: center; }
     body #main .nrt > .ar.nr.k-s > .nr-cast > .nr-time, body #main .nrt > .ar.nr.k-s > .nr-cast > .eco { grid-column: 3 !important; grid-row: 1 !important; align-self: center; width: 100%; padding: 3px 0; font-size: 12.5px; }
-    #main .nrt > .ar.nr { padding-top: 6px; padding-bottom: 6px; }
+    #main .nrt > .ar.nr { padding-top: calc(6px * var(--sp, 1)); padding-bottom: calc(6px * var(--sp, 1)); }
   }
   /* Hit/DC and Damage pills: slim, centred in the row, the same height as each other (not stretched to a tall row). */
   #main .ar.nr > :is(.c-hit, .c-eff):not(.empty), #main .nrs .spr > summary > :is(.hdc, .eff) { align-self: center !important; align-items: center !important; }
@@ -5692,11 +5699,9 @@ body.ch-locked .mn-lock{display:inline-flex}
     } catch {
       r = null;
     }
-    if (!r) return null;
     const nm2 = it.nick || it.name;
-    if (r.needsAttunement) return it.attuned ? null : `attune ${nm2} to cast it`;
-    const wearable = ["weapon", "armor", "shield"].includes(r.kind) || !!r.magic;
-    if (wearable && !it.equipped && !it.attuned) return `equip ${nm2} to cast it`;
+    if (r?.needsAttunement) return it.attuned ? null : `attune ${nm2} to cast it`;
+    if (!it.equipped && !it.attuned) return `equip ${nm2} to cast it`;
     return null;
   }
 
@@ -5977,8 +5982,10 @@ ${it.text || ""}`)])];
     }
     return next;
   }
+  var BOOK_SOURCE = /^(spellbook|spell book|book of shadows|book of ancient secrets)$/;
   function itemSpellRule(c, lib, s) {
     if (!s?.from || !(c.inventory || []).length) return null;
+    if (BOOK_SOURCE.test(fold(s.from).trim())) return null;
     const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
     if (!it) return null;
     const { own, dbText } = itemTexts(c, lib, it);
@@ -6058,7 +6065,7 @@ ${it.text || ""}`)])];
       const tr = (all2.d || (all2.d = derive(c, lib))).trackers.find((t) => t.key === key2);
       if (!tr || !tr.active) return s;
       return { ...s, free: { ...s.free, tracker: key2, n: Math.max(1, tr.max), usedN: tr.used, used: tr.left <= 0 } };
-    }).filter((s) => !(s.minLevel && lvl < s.minLevel)).filter((s) => all || !(s.itemOff && /^attune/.test(s.itemOff))).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+    }).filter((s) => !(s.minLevel && lvl < s.minLevel)).filter((s) => all || !s.itemOff).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
   }
   function classSpellList(lib, cls, maxLevel = 9, extra = []) {
     const want = fold(cls).trim();
@@ -6540,7 +6547,9 @@ ${it.text || ""}`)])];
   function canRitual(c, d, s) {
     if (!s || !s.ritual || s.level === 0) return false;
     const from = fold(s.from || "");
-    const fromItem = s.origin === "item" || from.trim() === "item" || (c?.inventory || []).some((it) => fold(it.name).trim() === from.trim());
+    const book = /^(spellbook|spell book|book of shadows|book of ancient secrets)$/.test(from.trim());
+    const fromItem = !book && (s.origin === "item" || from.trim() === "item" || (c?.inventory || []).some((it) => fold(it.name).trim() === from.trim()));
+    if (book) return true;
     if (fromItem) return false;
     if (s.prepared || s.always) return true;
     if (/ritual caster|pact of the tome|book of shadows|book of ancient secrets/.test(from)) return true;
@@ -7706,6 +7715,9 @@ ${it.text || ""}`)])];
       next.proficiencies[k] = (next.proficiencies[k] || []).filter((x) => !drop.has(fold(x)));
     }
     next.origins = { ...next.origins || {}, [origin]: {} };
+    if (next.featLists) {
+      for (const k of Object.keys(next.featLists)) if (!next.feats.some((f) => f.name === k)) delete next.featLists[k];
+    }
     return next;
   }
   var lvOf = (e) => {
@@ -7800,6 +7812,21 @@ ${it.text || ""}`)])];
     }
     return next;
   }
+  var LIST_IN_NAME = /\s*\(([A-Z][a-z]+)\)\s*$/;
+  function tidyBackgroundFeat(c, lib) {
+    if (!c?.background) return c;
+    let bg = null;
+    try {
+      bg = resolve(c, lib, "background", c.background).entry;
+    } catch {
+      bg = null;
+    }
+    const want = String(bg?.fields?.Feat || "").trim(), m = want.match(LIST_IN_NAME);
+    if (!m) return c;
+    const base = want.replace(LIST_IN_NAME, "");
+    const f = (c.feats || []).find((x) => x.origin === "background" && !x.listChosen && fold(x.name) === fold(base));
+    return f ? chooseFeatList(c, f.name, m[1]).character : c;
+  }
   var dropBuildStep = (c, kind) => {
     c.pending = (c.pending || []).filter((p) => !(p.build && p.kind === kind));
   };
@@ -7832,10 +7859,13 @@ ${it.text || ""}`)])];
     else if (tp && !/^none$/i.test(tp)) remember(next, "background", "tools", addProficiencies(next, { tools: [tp] }).tools);
     const featEntryName = String(f.Feat || "").trim();
     const featName = featEntryName && featInstanceName(next, featEntryName);
-    const imported = featEntryName && isImported(c) && next.feats.find((x) => !x.origin && x.levelIndex == null && !x.from && fold(x.name) === fold(featEntryName));
+    const featBaseName = featEntryName.replace(LIST_IN_NAME, "");
+    const imported = featEntryName && isImported(c) && next.feats.find((x) => !x.origin && x.levelIndex == null && !x.from && (fold(x.name) === fold(featEntryName) || fold(x.name) === fold(featBaseName)));
     if (imported) {
       imported.origin = "background";
       imported.from = e.name;
+      const list = featEntryName.match(LIST_IN_NAME)?.[1];
+      if (list && !LIST_IN_NAME.test(imported.name)) Object.assign(next, chooseFeatList(next, imported.name, list).character);
     } else if (featName) {
       next.feats.push({ name: featName, origin: "background", from: e.name });
       const fe = lib.find("feat", featEntryName.replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", featEntryName);
@@ -8102,6 +8132,11 @@ ${it.text || ""}`)])];
     const old = (next.custom?.features || []).filter(isOld);
     if (!old.length) return next;
     next.custom.features = next.custom.features.filter((f) => !isOld(f));
+    undoOptions(next, lib, feature, old);
+    for (const l of next.levels || []) if (l.choices && feature in l.choices) delete l.choices[feature];
+    return next;
+  }
+  function undoOptions(next, lib, feature, old) {
     const classFields = [...new Set((next.levels || []).map((l) => l.cls))].map((n2) => lib.find("class", n2)?.fields || {});
     const fromClass = (kind, name) => {
       const w = fold(name).split(" ")[0];
@@ -8124,8 +8159,6 @@ ${it.text || ""}`)])];
         }
       }
     }
-    for (const l of next.levels || []) if (l.choices && feature in l.choices) delete l.choices[feature];
-    return next;
   }
 
   // lib/bonuses.js
@@ -8270,8 +8303,8 @@ ${it.text || ""}`)])];
     }
     if (/^\d*d\d+$/i.test(String(own.xDice || ""))) out.push({ dice: String(own.xDice).toLowerCase(), type: own.xType || "damage", note: "your own" });
     for (const p of bonus?.parts || []) {
-      const fits = (o) => !p.types || p.types.includes(o.type) || o.pick && !o.pick.type && o.pick.types.some((t) => p.types.includes(t));
-      const x = out.find((o) => o.type !== "heal" && o.dice && fits(o));
+      const fits2 = (o) => !p.types || p.types.includes(o.type) || o.pick && !o.pick.type && o.pick.types.some((t) => p.types.includes(t));
+      const x = out.find((o) => o.type !== "heal" && o.dice && fits2(o));
       if (!x || !p.value) continue;
       if (p.maybe || p.types && x.pick && !x.pick.type) {
         x.maybe = [...x.maybe || [], { value: p.value, source: p.source, type: x.type, pick: p.pick }];
@@ -9665,10 +9698,52 @@ ${cleanName(f.name)}: ${p.text}`;
     const led = lines.map((l) => leadIn(l.trim())).filter(Boolean);
     return led.length >= 2 ? led : null;
   }
+  function ownText(text) {
+    const L = String(text || "").split("\n");
+    const k = L.findIndex((l, i) => i > 0 && /^[A-Z][A-Za-z’' ]{2,40} Options$/.test(l.trim()));
+    return k > 0 ? L.slice(0, k).join("\n") : String(text || "");
+  }
+  var libOptCache = /* @__PURE__ */ new WeakMap();
+  function libOptions(lib, what, cls = null) {
+    if (!lib?.all || !what) return null;
+    const norm3 = (x) => fold(String(x || "").replace(/[’']/g, "'")).replace(/^level \d+:\s*/, "").replace(/\boptions?\b/g, "").replace(/s\b/g, "").replace(/\s+/g, " ").trim();
+    const w = norm3(what);
+    if (!w) return null;
+    let cache2 = libOptCache.get(lib);
+    if (!cache2) libOptCache.set(lib, cache2 = /* @__PURE__ */ new Map());
+    const key2 = w + "|" + (cls || "");
+    if (cache2.has(key2)) return cache2.get(key2);
+    let found = null;
+    for (const e of [...lib.all("class"), ...lib.all("subclass"), ...lib.all("other")]) {
+      if (e.type === "subclass" && cls && e.fields?.Class && fold(e.fields.Class) !== fold(cls)) continue;
+      const n2 = norm3(e.name);
+      if (n2 === w || n2.endsWith(" " + w)) {
+        const heads = [...String(e.text || "").matchAll(/^###\s+(.+)$/gm)].map((m) => m[1].trim());
+        const opts = heads.length >= 2 ? heads.map((h) => ({ name: h, text: (String(e.text).split(new RegExp("^###\\s+" + h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*$", "m"))[1] || "").split(/^###\s/m)[0].trim() })) : parseOptions(e.text);
+        if (opts.length >= 2) {
+          found = { feature: e.name, options: opts };
+          break;
+        }
+      }
+      for (const b of optionBlocks(e)) {
+        if (norm3(b.name) !== w) continue;
+        const opts = parseOptions(b.text);
+        if (opts.length >= 2) {
+          found = { feature: b.name, options: opts };
+          break;
+        }
+      }
+      if (found) break;
+    }
+    cache2.set(key2, found);
+    return found;
+  }
   function optionBlocks(entry) {
     const out = [];
     for (const s of entry?.sections || []) for (const it of s.items || []) {
       if (/options$/i.test(it.name)) out.push({ name: it.name, text: it.text || "" });
+      const avail = /following options are available to your (.+?) feature/i.exec(it.name);
+      if (avail) out.push({ name: `${avail[1]} Options`, text: it.text || "", feature: avail[1] });
       const L = String(it.text || "").split("\n");
       L.forEach((l, k) => {
         if (/^[A-Z][A-Za-z’' ]{2,40} Options$/.test(l.trim()) && fold(l.trim()) !== fold(it.name)) out.push({ name: l.trim(), text: L.slice(k + 1).join("\n") });
@@ -9676,8 +9751,14 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     return out;
   }
-  function optionsFor(entry, what) {
+  function optionsFor(entry, what, feature = null) {
     if (!entry || !what) return null;
+    if (feature) {
+      for (const b of optionBlocks(entry)) if (b.feature && fold(b.feature) === fold(feature)) {
+        const o = parseOptions(b.text);
+        if (o.length >= 2) return { feature: b.name, options: o };
+      }
+    }
     const sing = (x) => fold(x).replace(/\boptions?\b/g, "").replace(/s\b/g, "").replace(/\s+/g, " ").trim();
     const w = sing(what), last = w.split(" ").pop();
     for (const b of optionBlocks(entry)) {
@@ -9695,9 +9776,13 @@ ${cleanName(f.name)}: ${p.text}`;
     const from = /from the ((?:[A-Z][a-z]+,?\s+)*(?:(?:and|or)\s+)?[A-Z][a-z]+) spell lists?/.exec(t);
     const inWhat = /^(?:different\s+)?([A-Z][a-z]+(?:,? (?:or |and )?[A-Z][a-z]+)*) (?:cantrips?|spells?)$/.exec(ch.what.trim());
     const split = (x) => x.split(/,?\s+(?:and|or)\s+|,\s*/).map((y) => y.trim()).filter(Boolean);
-    const lists = from ? split(from[1]) : inWhat ? split(inWhat[1]) : defaultList ? [defaultList] : [];
+    const SCH = /^(Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation)$/;
+    const whatSchool = inWhat && split(inWhat[1]).every((x) => SCH.test(x)) ? split(inWhat[1])[0] : null;
+    const named = /(?:one|two|three) of the following (?:cantrips|spells)(?: of your choice)?:\s*([^.]+)\./i.exec(t);
+    const only = named ? split(named[1].replace(/\*/g, "")) : null;
+    const lists = only || whatSchool ? from ? split(from[1]) : [] : from ? split(from[1]) : inWhat ? split(inWhat[1]) : defaultList ? [defaultList] : [];
     const lv = /cantrip/i.test(ch.what) ? 0 : /level (\d) spell/i.exec(t) ? +/level (\d) spell/i.exec(t)[1] : null;
-    return { count: ch.count, level: lv, lists, school: (/(Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation)/.exec(ch.what) || /from the (Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation) school/.exec(t) || [])[1] || null };
+    return { count: ch.count, level: lv, lists, ...only ? { only } : {}, school: whatSchool || (/(Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation)/.exec(ch.what) || /from the (Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation) school/.exec(t) || [])[1] || null };
   }
   var SCHOOLS = "Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation";
   function bookPick(text) {
@@ -10166,7 +10251,7 @@ ${cleanName(f.name)}: ${p.text}`;
         const bp = bookPick(f.text), what = bp.school || bp.lists[0];
         out.push({ ...base, kind: "spellpick", title: `${f.name}: ${bp.count} ${what} spell${bp.count > 1 ? "s" : ""} for your spellbook (level ${bp.level} or lower)`, feature: f.name, text: f.text, ...bp });
       } else {
-        let ch = readChoice(f.text);
+        let ch = readChoice(ownText(f.text));
         const role = !ch && /\bone of the following ([a-z][a-z ]{1,30}?) of your choice/i.exec(f.text);
         const roleSentence = role ? f.text.slice(Math.max(f.text.lastIndexOf(".", role.index), f.text.lastIndexOf("\n", role.index)) + 1, role.index) : "";
         if (role && !/(whenever|each time|when you|while)/i.test(roleSentence) && inlineOptions(f.text)) ch = { count: 1, what: "following " + role[1] };
@@ -10183,7 +10268,7 @@ ${cleanName(f.name)}: ${p.text}`;
           out.push({ ...base, kind: "spirits", title: `${f.name}: choose ${ch.count} spirit${ch.count > 1 ? "s" : ""}`, feature: f.name, text: f.text, count: ch.count });
         } else if (ch) {
           const inline = /following/i.test(ch.what) ? inlineOptions(f.text) : null;
-          const opts = inline ? { options: inline, feature: f.name } : optionsFor(f.kind === "subclass" ? se : ce, ch.what) || optionsFor(f.kind === "subclass" ? ce : se, ch.what);
+          const opts = inline ? { options: inline, feature: f.name } : optionsFor(f.kind === "subclass" ? se : ce, ch.what, f.name) || optionsFor(f.kind === "subclass" ? ce : se, ch.what) || libOptions(lib, ch.what, cls);
           out.push({ ...base, kind: "choice", title: role ? `${f.name}: choose one of the ${role[1]}` : `${f.name}: choose ${ch.count} ${ch.what}`, feature: f.name, text: f.text, count: ch.count, what: ch.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
         }
       }
@@ -10195,7 +10280,7 @@ ${cleanName(f.name)}: ${p.text}`;
     for (const { it, entry } of owned) {
       if (after2.pb > before.pb && /each time your proficiency bonus increases, you (?:learn|gain) (?:an additional|one|another) language/i.test(it.text || "") && !has2("languages"))
         out.push({ ...base, kind: "languages", title: `${it.name}: choose 1 language`, feature: it.name, text: it.text, count: 1 });
-      for (const x of laterChoices(it.text, lvl)) {
+      for (const x of laterChoices(ownText(it.text), lvl)) {
         if (x.kind === "expertise") {
           if (!has2("expertise")) out.push({ ...base, kind: "expertise", title: "Expertise", feature: it.name, text: it.text, count: x.count });
           continue;
@@ -10206,7 +10291,7 @@ ${cleanName(f.name)}: ${p.text}`;
           if (!has2(sc.kind, (p) => p.feature === it.name)) out.push({ ...base, ...sc, title: `${it.name}: ${sc.title.split(": ")[1].replace(/^choose /, "")} more`, feature: it.name, text: it.text });
           continue;
         }
-        const opts = optionsFor(entry, x.what);
+        const opts = optionsFor(entry, x.what, it.name) || libOptions(lib, x.what, cls);
         out.push({ ...base, kind: "choice", title: `${it.name}: ${x.count} more ${x.what}`, feature: it.name, text: it.text, count: x.count, what: x.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
       }
     }
@@ -10238,7 +10323,7 @@ ${cleanName(f.name)}: ${p.text}`;
         continue;
       }
       const it = (ce?.sections || []).flatMap((s) => s.items || []).find((x) => fold(x.name).includes(word) || fold(h).includes(fold(x.name)));
-      const opts = optionsFor(ce, h) || optionsFor(se, h);
+      const opts = optionsFor(ce, h) || optionsFor(se, h) || libOptions(lib, h, cls);
       const isNew = feats.some((f) => fold(f.name).includes(word));
       out.push({ ...base, kind: "choice", title: isNew ? `${h}: choose ${d}` : `${h}: ${d} more`, feature: it ? it.name : h, text: it ? it.text : "", count: d, what: h, options: opts?.options || (/mastery/i.test(h) ? masteryOptions(lib) : null), optionsFeature: opts?.feature || null });
     }
@@ -10288,7 +10373,7 @@ ${cleanName(f.name)}: ${p.text}`;
     for (const f of feats) {
       if (out.some((p) => p.feature === f.name)) continue;
       if (/ subclass$/.test(bare(f.name)) || /^(ability score improvement|epic boon|fighting style|expertise|spellcasting|pact magic)$/.test(bare(f.name))) continue;
-      const unread = unreadChoices(f.text);
+      const unread = unreadChoices(ownText(f.text));
       if (unread.length) out.push(...unreadPending(base, f.name, f.text, unread));
     }
     return out.map((p) => ({ id: newId5(), ...p }));
@@ -10614,6 +10699,11 @@ ${cleanName(f.name)}: ${p.text}`;
     if (!values.length) return;
     if (lv) {
       lv.choices[key2] = [...lv.choices[key2] || [], ...values];
+      if (p.feature && ["skills", "expertise", "tools"].includes(key2)) {
+        lv.choices.by = { ...lv.choices.by || {} };
+        const f = lv.choices.by[p.feature] = { ...lv.choices.by[p.feature] || {} };
+        f[key2] = [...f[key2] || [], ...values];
+      }
       return;
     }
     if (p.origin) {
@@ -10626,6 +10716,36 @@ ${cleanName(f.name)}: ${p.text}`;
         f[key2] = [...f[key2] || [], ...values];
       }
     }
+  }
+  var PROF_KEYS = ["skills", "expertise", "tools"];
+  function takeBackProf(next, i, feature, rec) {
+    const ch = next.levels[i].choices = next.levels[i].choices || {};
+    const sk = next.proficiencies.skills = { ...next.proficiencies.skills || {} };
+    const went = [];
+    for (const x of rec.expertise || []) if (sk[x] === 2) {
+      sk[x] = 1;
+      went.push(`${x} (Expertise)`);
+    }
+    for (const x of rec.skills || []) if (sk[x] === 1) {
+      delete sk[x];
+      went.push(x);
+    }
+    const elsewhere = (t) => (next.levels || []).some((l, j) => (j !== i ? l.choices?.tools || [] : []).some((y) => fold(y) === fold(t))) || Object.values(next.origins || {}).some((o) => (o.tools || []).some((y) => fold(y) === fold(t)));
+    const tools = rec.tools || [];
+    next.proficiencies.tools = (next.proficiencies.tools || []).filter((t) => {
+      const gone = tools.some((y) => fold(y) === fold(t)) && !elsewhere(t);
+      if (gone) went.push(t);
+      return !gone;
+    });
+    for (const k of PROF_KEYS) if (ch[k]) {
+      const g = new Set((rec[k] || []).map(fold));
+      ch[k] = ch[k].filter((x) => !g.has(fold(x)));
+    }
+    if (ch.by) {
+      delete ch.by[feature];
+      if (!Object.keys(ch.by).length) delete ch.by;
+    }
+    return went;
   }
   function requestSubclass(c, lib, cls) {
     if ((c.subclasses || {})[cls]) return { character: c, pending: null };
@@ -10657,12 +10777,15 @@ ${cleanName(f.name)}: ${p.text}`;
       ...(se?.sections || []).flatMap((s) => (s.items || []).map((it) => fold(String(it.name).replace(/\s*\(.*\)\s*$/, "")).trim())),
       ...(c.custom?.features || []).filter((f) => f.group === old).map((f) => fold(f.name).trim())
     ]);
-    const mine = (n2) => n2 && (feats.has(fold(String(n2).replace(/\s*\(.*\)\s*$/, "")).trim()) || fold(n2).trim() === fold(old).trim());
+    const ce = resolve(c, lib, "class", cls).entry;
+    const own = new Set((ce?.sections || []).flatMap((x) => (x.items || []).map((it) => fold(String(it.name).replace(/\s*\(.*\)\s*$/, "")).trim())));
+    const base = (n2) => fold(String(n2).replace(/\s*\(.*\)\s*$/, "")).trim();
+    const mine = (n2) => n2 && (feats.has(base(n2)) && !own.has(base(n2)) || fold(n2).trim() === fold(old).trim());
     const removed = [];
     const keepT = (t) => !(t.origin === "subclass" || t.auto) || !(mine(t.link) || mine(t.label));
     for (const t of next.trackers || []) if (!keepT(t)) removed.push("Tracker: " + t.label);
     next.trackers = (next.trackers || []).filter(keepT);
-    const keepS = (s) => !(s.auto === "subclass" || mine(s.from));
+    const keepS = (s) => !(s.auto === "subclass" || mine(s.from) || mine(s.book));
     for (const s of next.spells || []) if (!keepS(s)) removed.push("Spell: " + s.name);
     next.spells = (next.spells || []).filter(keepS);
     if (next.custom?.features) {
@@ -10671,6 +10794,30 @@ ${cleanName(f.name)}: ${p.text}`;
       next.custom.features = next.custom.features.filter(keepF);
     }
     next.pending = (next.pending || []).filter((q) => !mine(q.feature) && !(q.kind === "subclass" && q.cls === cls));
+    (next.levels || []).forEach((l, i) => {
+      const ch = l.choices || {};
+      const by = Object.entries(ch.by || {}).filter(([f]) => mine(f));
+      let recs = by.map(([f, r2]) => [f, { skills: r2.skills || [], expertise: r2.expertise || [], tools: r2.tools || [] }]);
+      if (!recs.length && PROF_KEYS.some((k) => ch[k]?.length)) {
+        const upTo = (n2) => ({ ...c, levels: c.levels.slice(0, n2), pending: [] });
+        let specs = [];
+        try {
+          specs = choicesForLevel(upTo(i + 1), lib, i, derive(upTo(i), lib), derive(upTo(i + 1), lib)).filter((p) => PROF_KEYS.includes(p.kind));
+        } catch {
+          specs = [];
+        }
+        const claimed = new Set(Object.values(ch.by || {}).flatMap((f) => PROF_KEYS.flatMap((k) => f[k] || [])).map(fold));
+        if (specs.length && specs.every((p) => mine(p.feature))) {
+          const gives = new Set(specs.flatMap((p) => p.kind === "skills" ? ["skills", ...p.expertIfHave ? ["expertise"] : [], ...p.tools ? ["tools"] : []] : [p.kind]));
+          const left = (k) => gives.has(k) ? (ch[k] || []).filter((x) => !claimed.has(fold(x))) : [];
+          recs = [[specs[0].feature, { skills: left("skills"), expertise: left("expertise"), tools: left("tools") }]];
+        }
+      }
+      for (const [f, rec] of recs) {
+        const got = takeBackProf(next, i, f, rec);
+        if (got.length) removed.push(`${f}: ${got.join(", ")}`);
+      }
+    });
     for (const l of next.levels || []) {
       if (!l.choices) continue;
       if (l.choices.subclass?.cls === cls) delete l.choices.subclass;
@@ -10804,6 +10951,12 @@ ${cleanName(f.name)}: ${p.text}`;
     record(next, p, lv, "tools", [...new Map(names.map((n2) => [fold(n2), (next.proficiencies.tools || []).find((t) => fold(t) === fold(n2)) || n2])).values()]);
     return { character: next };
   }
+  function pickSpec(p) {
+    const keep = ["feature", "lists", "level", "orLower", "school", "ritual", "only", "book", "later", "cls", "classLevel", "levelIndex", "origin", "always", "freeCast", "freeReset", "extra"];
+    const o = {};
+    for (const k of keep) if (p[k] !== void 0 && p[k] !== null) o[k] = p[k];
+    return o;
+  }
   function chooseSpells(c, id, names) {
     const { next, p, lv } = takePending(c, id);
     const tag = p.levelIndex !== null && p.levelIndex !== void 0 ? { levelIndex: p.levelIndex } : {};
@@ -10811,17 +10964,17 @@ ${cleanName(f.name)}: ${p.text}`;
       for (const n2 of names) {
         const had = (next.spells || []).find((s) => fold(s.name) === fold(n2) && !s.always && fold(s.from || p.cls || "") === fold(p.cls || ""));
         if (had) {
-          if (!had.book) Object.assign(had, { book: p.feature });
+          if (!had.book) Object.assign(had, { book: p.feature, bookHad: true, pick: pickSpec(p) });
           continue;
         }
-        next.spells.push({ name: n2, from: p.cls, prepared: false, always: false, book: p.feature, ...tag });
+        next.spells.push({ name: n2, from: p.cls, prepared: false, always: false, book: p.feature, pick: pickSpec(p), ...tag });
       }
       record(next, p, lv, "spells", names);
       return { character: next };
     }
     for (const n2 of names) {
       if ((next.spells || []).some((s) => fold(s.name) === fold(n2) && s.from === p.feature)) continue;
-      next.spells.push({ name: n2, from: p.feature, ...p.extra && p.cls ? { cls: p.cls } : {}, prepared: true, always: !!p.always || p.kind === "spellpick" && !p.extra, ...p.freeCast && p.level > 0 ? { free: { used: false, reset: p.freeReset || "long" } } : {}, ...p.atWill && p.level > 0 ? { grant: "atWill" } : {}, ...p.origin ? { origin: p.origin } : {}, ...tag });
+      next.spells.push({ name: n2, from: p.feature, pick: pickSpec(p), ...p.extra && p.cls ? { cls: p.cls } : {}, prepared: true, always: !!p.always || p.kind === "spellpick" && !p.extra, ...p.freeCast && p.level > 0 ? { free: { used: false, reset: p.freeReset || "long" } } : {}, ...p.atWill && p.level > 0 ? { grant: "atWill" } : {}, ...p.origin ? { origin: p.origin } : {}, ...tag });
     }
     record(next, p, lv, "spells", names);
     return { character: next };
@@ -11194,7 +11347,7 @@ ${cleanName(f.name)}: ${p.text}`;
   var PB_COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
   function needsCreationCheck(c) {
     if (!c || c.creationChecked) return false;
-    const traced = (c.feats || []).some((f) => f.origin || f.levelIndex != null) || (c.abilities?.bonuses || []).length || Object.keys(c.origins || {}).length;
+    const traced = (c.feats || []).some((f) => f.origin || f.levelIndex != null) || (c.abilities?.bonuses || []).length || Object.keys(c.origins || {}).length && !c.importMatched;
     return !traced && !!(c.importedAs || c.importCheck || (c.feats || []).length);
   }
   function featSlots(c, lib) {
@@ -11272,12 +11425,12 @@ ${cleanName(f.name)}: ${p.text}`;
     const bgFeat = bgE ? backgroundFeat(bgE) : "";
     const originFeat = take((x) => bgFeat && featKey(x) === featKey(bgFeat)) || take((x) => /^origin/i.test(catOf(lib, c, x)));
     const speciesFeat = speciesGivesFeat(spE) ? take((x) => /^origin/i.test(catOf(lib, c, x))) : null;
-    const recorded = featSlots(c, lib).map((s) => {
+    const recorded2 = featSlots(c, lib).map((s) => {
       const f = (c.feats || []).find((x) => x.levelIndex === s.levelIndex);
       return f ? take((x) => x === f.name) : null;
     });
     const slots = featSlots(c, lib).map((s, k) => {
-      if (recorded[k]) return { ...s, feat: recorded[k], asi: null };
+      if (recorded2[k]) return { ...s, feat: recorded2[k], asi: null };
       const ok3 = (x) => {
         const cat = catOf(lib, c, x);
         return !s.categories.length || s.categories.includes(cat);
@@ -11285,22 +11438,27 @@ ${cleanName(f.name)}: ${p.text}`;
       const f = take((x) => ok3(x) && catOf(lib, c, x) === (s.categories[0] || "")) || (s.categories.includes("Fighting Style Feat") ? null : take((x) => ok3(x) && catOf(lib, c, x) && !/^origin/i.test(catOf(lib, c, x))));
       return { ...s, feat: f, asi: f ? null : s.categories.includes("Fighting Style Feat") ? null : [] };
     });
+    slots.forEach((s, k) => {
+      if (s.feat || recorded2[k] || s.categories.includes("Fighting Style Feat")) return;
+      const f = take((x) => !/^ability score improvement$/i.test(x) && catOf(lib, c, x) && (!s.categories.length || s.categories.includes(catOf(lib, c, x))));
+      if (f) slots[k] = { ...s, feat: f, asi: null };
+    });
     const others = left.map((name) => ({ name, from: "dm" }));
     const ans = { species: c.species || "", background: c.background || "", bgInc: [], originFeat, speciesFeat, slots, others };
     const g = withGuessedIncreases(c, lib, ans);
     const bonuses = c.abilities?.bonuses || [];
     const shape = (list) => list.map((x) => `${x.ab}${x.value}`).sort().join(",");
-    const fits = (rec, options) => rec.length && options.some((o) => shape(o) === shape(rec));
+    const fits2 = (rec, options) => rec.length && options.some((o) => shape(o) === shape(rec));
     const once = (list) => {
       const k = list.map((x) => `${x.ab}${x.value}`), h = k.length / 2;
       return k.length % 2 === 0 && k.length && k.slice(0, h).join() === k.slice(h).join() ? list.slice(0, h) : list;
     };
     const bgRec = once(bonuses.filter((b) => b.origin === "background").map((b) => ({ ab: b.ab, value: +b.value })));
-    if (bgE && fits(bgRec, bgOptions(backgroundAbilities(bgE)))) g.bgInc = bgRec;
+    if (bgE && fits2(bgRec, bgOptions(backgroundAbilities(bgE)))) g.bgInc = bgRec;
     g.slots = g.slots.map((s) => {
       const rec = once(bonuses.filter((b) => b.levelIndex === s.levelIndex).map((b) => ({ ab: b.ab, value: +b.value })));
       const options = s.feat ? featOptions(featEntry(lib, c, s.feat)) : s.asi ? asiOptions() : [];
-      return fits(rec, options) ? { ...s, inc: rec } : s;
+      return fits2(rec, options) ? { ...s, inc: rec } : s;
     });
     return g;
   }
@@ -11731,7 +11889,7 @@ ${cleanName(f.name)}: ${p.text}`;
       if (!s.ownOk && !has(lib, "spell", s.name) && (s.data || c.legacy)) out.push({ kind: "spell", ref: i, name: s.name });
     });
     (c.feats || []).forEach((f, i) => {
-      if (!f.ownOk && !has(lib, "feat", f.name)) out.push({ kind: "feat", ref: i, name: f.name });
+      if (!f.ownOk && !has(lib, "feat", f.name) && !(c.featLists?.[f.name] && has(lib, "feat", f.name.replace(/\s*\([^)]*\)\s*$/, "")))) out.push({ kind: "feat", ref: i, name: f.name });
     });
     const bg = !c.background && !c.legacy?.bgOk ? String(c.legacy?.fields?.BACKGROUND || "").trim() : "";
     if (bg && !has(lib, "background", bg)) out.push({ kind: "background", ref: "bg", name: bg });
@@ -11750,14 +11908,14 @@ ${cleanName(f.name)}: ${p.text}`;
     const q = fold(String(query || "").trim()), qw = words(query);
     const tables = kind === "item" ? equipmentTables(lib) : null;
     const pool = /* @__PURE__ */ new Map();
-    const put = (name, sub, text, extra = {}) => {
+    const put2 = (name, sub, text, extra = {}) => {
       const k = fold(name) + "|" + (extra.base || "");
       if (!pool.has(k)) pool.set(k, { name, sub, text, ...extra });
     };
     if (kind === "item") {
-      for (const e of lib.all("item")) put(e.name, [e.fields?.Type, e.fields?.Rarity, shortSource(e.source)].filter(Boolean).join(" \xB7 "), e.text || "", { entry: true });
-      for (const [map, sub] of [[tables.weapons, "Weapon"], [tables.armor, "Armour"], [tables.gear, "Gear"], [tables.tools, "Tool"]]) for (const r of map.values()) put(r.name, [sub, shortSource(r.source)].filter(Boolean).join(" \xB7 "), r.text || "", { gear: true });
-    } else for (const e of lib.all(kind)) put(e.name, [e.fields?.Level != null ? `Level ${e.fields.Level}` : "", e.fields?.Category, shortSource(e.source)].filter(Boolean).join(" \xB7 "), e.text || "");
+      for (const e of lib.all("item")) put2(e.name, [e.fields?.Type, e.fields?.Rarity, shortSource(e.source)].filter(Boolean).join(" \xB7 "), e.text || "", { entry: true });
+      for (const [map, sub] of [[tables.weapons, "Weapon"], [tables.armor, "Armour"], [tables.gear, "Gear"], [tables.tools, "Tool"]]) for (const r of map.values()) put2(r.name, [sub, shortSource(r.source)].filter(Boolean).join(" \xB7 "), r.text || "", { gear: true });
+    } else for (const e of lib.all(kind)) put2(e.name, [e.fields?.Level != null ? `Level ${e.fields.Level}` : "", e.fields?.Category, shortSource(e.source)].filter(Boolean).join(" \xB7 "), e.text || "");
     const guess = kind === "item" ? matchItem(lib, query, tables) : null;
     const scored = [];
     for (const x of pool.values()) {
@@ -13290,6 +13448,294 @@ ${cleanName(f.name)}: ${p.text}`;
   var htmlText = (h) => String(h || "").replace(/<\/(p|div|h\d)>|<br\s*\/?>/gi, "\n").replace(/<li[^>]*>/gi, "\n\u2022 ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "\u2019").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   var splitList2 = (s) => String(s || "").split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);
 
+  // lib/importmatch.js
+  var clone13 = (o) => JSON.parse(JSON.stringify(o));
+  var newId10 = () => "im-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  var LIST_IN_NAME2 = /\s*\(([A-Z][a-z]+)\)\s*$/;
+  var featEntry2 = (c, lib, name) => resolve(c, lib, "feat", name).entry || resolve(c, lib, "feat", String(name).replace(/\s*\([^)]*\)\s*$/, "")).entry || null;
+  function featListFromName(c, lib, name) {
+    const m = LIST_IN_NAME2.exec(String(name || ""));
+    if (!m || !lib || lib.find("feat", name)) return null;
+    const e = resolve(c, lib, "feat", String(name).replace(LIST_IN_NAME2, "")).entry;
+    return e && new RegExp(`\\b${m[1]}\\b`).test(e.text || "") && /spell list/i.test(e.text || "") ? m[1] : null;
+  }
+  function levelChoices(c, lib) {
+    const out = [];
+    for (let i = 0; i < (c.levels || []).length; i++) {
+      const upTo = (n2) => ({ ...c, levels: c.levels.slice(0, n2), pending: [] });
+      let found = [];
+      try {
+        found = choicesForLevel(upTo(i + 1), lib, i, derive(upTo(i), lib), derive(upTo(i + 1), lib));
+      } catch {
+        found = [];
+      }
+      for (const p of found) out.push({ ...p, levelIndex: i });
+    }
+    return out;
+  }
+  function matchFeats(c, lib, notes) {
+    const bg = String(c.background || "");
+    c.feats = (c.feats || []).filter((f) => {
+      const m = /^(.+?)\s+ability score improvements?$/i.exec(f.name);
+      if (!m || lib.find("feat", f.name) || bg && fold(m[1]) !== fold(bg) && !lib.find("background", m[1])) return true;
+      notes.push(`"${f.name}" is how D&D Beyond lists the background's ability increases: they're in the scores, so it isn't kept as a feat.`);
+      return false;
+    });
+    for (const f of c.feats) {
+      const list = featListFromName(c, lib, f.name);
+      if (list && !f.listChosen) {
+        f.listChosen = true;
+        c.featLists = { ...c.featLists || {}, [f.name]: list };
+      }
+    }
+    const rows = c.legacy?.from === "ddb" && c.legacy.fields ? spellRows(c.legacy.fields) : [];
+    if (!rows.length) return;
+    const d = derive(c, lib);
+    for (const f of c.feats) {
+      if (c.castAbility?.[f.name]) continue;
+      const e = featEntry2(c, lib, f.name), ch = e && castingChoice(e.text, f.name);
+      if (!ch) continue;
+      const mine = rows.filter((r) => fold(r.source) === fold(f.name));
+      if (!mine.length) continue;
+      const dcs = mine.map((r) => /^[A-Z]{3}\s+(\d+)$/.exec(r.saveHit || "")?.[1]).filter(Boolean).map(Number);
+      const atks = mine.map((r) => /^\+(\d+)$/.exec(r.saveHit || "")?.[1]).filter(Boolean).map(Number);
+      if (!dcs.length && !atks.length) continue;
+      const fits2 = ch.options.filter((o) => dcs.every((x) => x === 8 + d.pb + d.mods[o.ab]) && atks.every((x) => x === d.pb + d.mods[o.ab]));
+      if (fits2.length === 1) c.castAbility = { ...c.castAbility || {}, [f.name]: fits2[0].ab };
+      else if (fits2.length > 1 && !(c.pending || []).some((p) => p.kind === "castability" && p.feature === f.name)) c.pending = [...c.pending || [], { id: newId10(), ...ch, options: fits2 }];
+    }
+  }
+  function matchBookSpells(c, lib, lc) {
+    const picks = lc.filter((p) => p.kind === "spellpick");
+    if (!picks.length) return;
+    const spellLevel3 = (n2) => {
+      const e = lib.find("spell", n2);
+      const v = parseInt(e?.fields?.Level, 10);
+      return Number.isFinite(v) ? v : /cantrip/i.test(e?.fields?.Level || "") ? 0 : 9;
+    };
+    const byFeature = /* @__PURE__ */ new Map();
+    for (const p of picks) {
+      if (!byFeature.has(p.feature)) byFeature.set(p.feature, []);
+      byFeature.get(p.feature).push(p);
+    }
+    for (const [feature, list] of byFeature) {
+      const theirs = (c.spells || []).filter((s) => fold(s.from || "") === fold(feature));
+      const left = theirs.slice().sort((a, b) => spellLevel3(a.name) - spellLevel3(b.name));
+      for (const p of list) {
+        const got = [];
+        for (let k = 0; k < p.count; k++) {
+          const i = left.findIndex((s) => spellLevel3(s.name) <= (p.level ?? 9));
+          if (i < 0) break;
+          got.push(left.splice(i, 1)[0]);
+        }
+        for (const s of got) {
+          if (!p.book) {
+            s.levelIndex = p.levelIndex;
+            s.pick = pickSpec(p);
+            delete s.origin;
+            continue;
+          }
+          const had = (c.spells || []).find((x) => x !== s && fold(x.name) === fold(s.name) && fold(x.from || "") === fold(p.cls));
+          if (had) {
+            Object.assign(had, { book: had.book || feature, bookHad: true, pick: pickSpec(p) });
+            c.spells = c.spells.filter((x) => x !== s);
+          } else {
+            s.from = p.cls;
+            s.book = feature;
+            s.always = false;
+            s.levelIndex = p.levelIndex;
+            s.pick = pickSpec(p);
+            delete s.origin;
+          }
+        }
+        const lv = c.levels[p.levelIndex];
+        if (got.length) lv.choices = { ...lv.choices || {}, spells: [...lv.choices?.spells || [], ...got.map((s) => s.name)] };
+        const short2 = p.count - got.length;
+        if (short2 > 0 && !(c.pending || []).some((q) => q.feature === feature && q.levelIndex === p.levelIndex)) {
+          c.pending = [...c.pending || [], { ...p, id: newId10(), count: short2, ...got.length ? { title: p.title.replace(/^(.*?:\s*)\d+/, `$1${short2}`) } : {} }];
+        }
+      }
+      if (list[0].book) for (const s of left) {
+        s.from = list[0].cls;
+        s.book = feature;
+        s.always = false;
+        delete s.origin;
+      }
+    }
+  }
+  function skillSources(c, lib, lc) {
+    const out = [];
+    const bgE = c.background ? resolve(c, lib, "background", c.background).entry : null;
+    if (bgE) out.push({ key: "bg", label: `Background (${c.background})`, fixed: backgroundSkills(bgE), put: ["origin", "background", null, "skills"] });
+    else if ((c.levels || []).length) out.push({ key: "bg?", label: "Background", count: 2, from: null, unknown: true, put: null });
+    const spE = c.species ? resolve(c, lib, "species", c.species).entry : null;
+    if (spE) for (const p of speciesChoices(spE).filter((x) => x.kind === "skills")) out.push({ key: "sp:" + p.feature, label: p.feature, count: p.count || 1, from: p.from || (p.options || []).map((o) => o.name || o), put: ["origin", "species", p.feature, "skills"] });
+    for (const p of lc) {
+      if (p.kind !== "skills" && p.kind !== "expertise") continue;
+      const exp = p.kind === "expertise";
+      const label = p.levelIndex === 0 && !exp ? `Core ${p.cls} Traits` : `${p.feature} (${p.cls} ${p.classLevel})`;
+      out.push({ key: `lv${p.levelIndex}:${p.feature}`, label, count: p.count || 1, from: p.from || null, exp, put: ["level", p.levelIndex, null, exp ? "expertise" : "skills"] });
+    }
+    for (const f of c.feats || []) {
+      const e = featEntry2(c, lib, f.name);
+      if (!e) continue;
+      const at = f.levelIndex != null ? ["level", f.levelIndex, null] : f.origin === "background" || f.origin === "species" ? ["origin", f.origin, f.name] : null;
+      if (!at) continue;
+      for (const p of featChoicesAs(e, f.name)) {
+        if (p.kind !== "skills" && p.kind !== "expertise") continue;
+        const exp = p.kind === "expertise";
+        out.push({ key: `ft:${f.name}:${p.kind}`, label: f.name, count: p.count === "pb" ? 2 : p.count || 1, from: (p.from || []).filter((x) => x in SKILLS).length ? p.from.filter((x) => x in SKILLS) : null, exp, upTo: p.kind === "skills" && (p.from || []).some((x) => !(x in SKILLS)), put: [...at, exp ? "expertise" : "skills"] });
+      }
+    }
+    return out;
+  }
+  function recorded(c) {
+    const prof = /* @__PURE__ */ new Set(), exp = /* @__PURE__ */ new Set();
+    for (const lv of c.levels || []) {
+      for (const s of lv.choices?.skills || []) prof.add(s);
+      for (const s of lv.choices?.expertise || []) exp.add(s);
+    }
+    for (const o of Object.values(c.origins || {})) {
+      for (const s of o.skills || []) prof.add(s);
+      for (const s of o.expertise || []) exp.add(s);
+      for (const f of Object.values(o.by || {})) {
+        for (const s of f.skills || []) prof.add(s);
+        for (const s of f.expertise || []) exp.add(s);
+      }
+    }
+    return { prof, exp };
+  }
+  function put(c, src, picks) {
+    if (!picks.length) return;
+    const [kind, where, feature, k] = src.put;
+    const merge = (a) => [.../* @__PURE__ */ new Set([...a || [], ...picks])];
+    if (kind === "level") {
+      const lv = c.levels[where];
+      if (lv) lv.choices = { ...lv.choices || {}, [k]: merge(lv.choices?.[k]) };
+      return;
+    }
+    c.origins = { ...c.origins || {} };
+    const o = c.origins[where] = { ...c.origins[where] || {} };
+    if (!feature) {
+      o[k] = merge(o[k]);
+      return;
+    }
+    o.by = { ...o.by || {} };
+    o.by[feature] = { ...o.by[feature] || {}, [k]: merge(o.by[feature]?.[k]) };
+  }
+  var combos = (arr, n2) => {
+    if (n2 <= 0) return [[]];
+    if (arr.length < n2) return [];
+    const out = [];
+    const go = (start, acc) => {
+      if (acc.length === n2) {
+        out.push(acc.slice());
+        return;
+      }
+      for (let i = start; i < arr.length; i++) {
+        acc.push(arr[i]);
+        go(i + 1, acc);
+        acc.pop();
+      }
+    };
+    go(0, []);
+    return out;
+  };
+  function traceSkills(c0, lib, lc = null) {
+    const c = clone13(c0);
+    lc = lc || levelChoices(c, lib);
+    const have = c.proficiencies?.skills || {};
+    const profSet = Object.keys(SKILLS).filter((s) => +have[s] >= 1), expSet = Object.keys(SKILLS).filter((s) => +have[s] === 2);
+    const rec = recorded(c);
+    const sources = skillSources(c, lib, lc), bgKnown = !sources.some((x) => x.unknown);
+    const fixedCover = /* @__PURE__ */ new Set();
+    for (const s of sources.filter((x) => x.fixed)) {
+      const picks = s.fixed.filter((k) => profSet.includes(k));
+      put(c, s, picks.filter((k) => !rec.prof.has(k)));
+      picks.forEach((k) => fixedCover.add(k));
+    }
+    const coveredP = /* @__PURE__ */ new Set([...fixedCover, ...rec.prof]), coveredE = new Set(rec.exp);
+    const open = sources.filter((s) => !s.fixed && !alreadyFilled(c, s));
+    let best = -1, sols = [];
+    const walk = (i, cp, ce, picks) => {
+      if (sols.length > 400) return;
+      if (i === open.length) {
+        const score = profSet.filter((k) => cp.has(k)).length + expSet.filter((k) => ce.has(k)).length;
+        if (score > best) {
+          best = score;
+          sols = [picks.slice()];
+        } else if (score === best) sols.push(picks.slice());
+        return;
+      }
+      const s = open[i];
+      const pool = (s.exp ? expSet.filter((k) => !ce.has(k)) : profSet.filter((k) => !cp.has(k))).filter((k) => !s.from || s.from.includes(k));
+      const n2 = Math.min(s.count, pool.length);
+      const sizes = s.upTo ? Array.from({ length: n2 + 1 }, (_, k) => n2 - k) : [n2];
+      for (const size of sizes) for (const pick of combos(pool, size)) {
+        const np = new Set(cp), ne = new Set(ce);
+        pick.forEach((k) => (s.exp ? ne : np).add(k));
+        picks.push(pick);
+        walk(i + 1, np, ne, picks);
+        picks.pop();
+      }
+    };
+    walk(0, coveredP, coveredE, []);
+    const asks = [];
+    open.forEach((s, i) => {
+      if (s.unknown) return;
+      const keys = new Set(sols.map((p) => (p[i] || []).slice().sort().join("|")));
+      if (keys.size === 1) put(c, s, sols[0]?.[i] || []);
+      else if (keys.size > 1 && bgKnown) asks.push({ key: s.key, label: s.label, count: s.count, exp: !!s.exp, options: [...new Set(sols.flatMap((p) => p[i] || []))].sort(), put: s.put });
+    });
+    return { character: c, asks };
+  }
+  function alreadyFilled(c, s) {
+    if (!s.put) return false;
+    const [kind, where, feature, k] = s.put;
+    if (kind === "level") return !!(c.levels[where]?.choices?.[k] || []).length && !s.key.startsWith("ft:");
+    const o = c.origins?.[where];
+    return !!(feature ? o?.by?.[feature]?.[k] : o?.[k])?.length;
+  }
+  function answerSkillAsk(c, ask2, picks) {
+    const next = clone13(c);
+    put(next, ask2, picks);
+    return next;
+  }
+  var askMemo = /* @__PURE__ */ new WeakMap();
+  function skillAsks(c, lib) {
+    if (!c || !lib || !c.importMatched) return [];
+    const m = askMemo.get(c);
+    if (m && m.lib === lib) return m.asks;
+    let asks = [];
+    try {
+      asks = traceSkills(c, lib).asks;
+    } catch {
+      asks = [];
+    }
+    askMemo.set(c, { lib, asks });
+    return asks;
+  }
+  function matchTools(c, lib) {
+    const bgE = c.background ? resolve(c, lib, "background", c.background).entry : null;
+    const tp = String(bgE?.fields?.["Tool Proficiencies"] || "");
+    const tools = (c.proficiencies?.tools || []).filter((t) => tp && fold(tp).includes(fold(t)));
+    if (!tools.length) return;
+    c.origins = { ...c.origins || {} };
+    const o = c.origins.background = { ...c.origins.background || {} };
+    o.tools = [.../* @__PURE__ */ new Set([...o.tools || [], ...tools])];
+  }
+  function matchImported(c0, lib) {
+    if (!c0 || !lib) return { character: c0, notes: [] };
+    const c = clone13(c0), notes = [];
+    matchFeats(c, lib, notes);
+    const lc = levelChoices(c, lib);
+    matchBookSpells(c, lib, lc);
+    matchTools(c, lib);
+    const t = traceSkills(c, lib, lc);
+    t.character.importMatched = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    return { character: t.character, notes };
+  }
+
   // lib/richtext.js
   var CONDITIONS = [
     "Blinded",
@@ -13466,7 +13912,16 @@ ${cleanName(f.name)}: ${p.text}`;
       }
       return { h: h + "</ul>", i: i2 };
     };
-    const bareHead = (k) => {
+    const bareHead = (k) => strictHead(k) || looseHead(k) && lines.some((_, j) => j !== k && strictHead(j));
+    const looseHead = (k) => {
+      const t = (lines[k] || "").trim();
+      if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
+      let j = k + 1;
+      while (j < lines.length && !lines[j].trim()) j++;
+      const n2 = (lines[j] || "").trim();
+      return !t.includes(",") && n2.length >= 12 && n2.split(/\s+/).length >= 3 && /^[A-Z]/.test(n2) && /[.!?”"]$/.test(n2) && !isPipe(n2) && !isHead(n2.replace(/[.!?]$/, ""));
+    };
+    const strictHead = (k) => {
       if (forced.has(k)) return true;
       const t = (lines[k] || "").trim();
       if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
@@ -13882,7 +14337,7 @@ ${cleanName(f.name)}: ${p.text}`;
   function fromDdb(f, lib = null) {
     const notes = [], autoMatched = [];
     const find = (type, name) => lib && name ? lib.find(type, name) : null;
-    const c = newCharacter({ name: tidy(f.CharacterName) || "Imported character", player: tidy(f["PLAYER NAME"]) });
+    let c = newCharacter({ name: tidy(f.CharacterName) || "Imported character", player: tidy(f["PLAYER NAME"]) });
     c.importedFrom = "D&D Beyond";
     const cls = classLevels2(f["CLASS  LEVEL"] || f["CLASS LEVEL"]);
     for (const [name, n2] of cls) {
@@ -14084,6 +14539,11 @@ ${cleanName(f.name)}: ${p.text}`;
     if (masteries.length) notes.push(`Weapon mastery picks brought across: ${masteries.map((x) => x.name).join(", ")}.`);
     else if (/mastery propert/i.test(features)) notes.push("Weapon mastery: your feature or feat gives it, but no weapon pick was found in the PDF. Choose it on Features.");
     c.legacy = { from: "ddb", fields: f };
+    if (lib) {
+      const m = matchImported(c, lib);
+      c = m.character;
+      notes.push(...m.notes);
+    }
     c.migrationNotes = notes;
     c.importCheck = { from: "D&D Beyond", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })), matches: autoMatched, ddb: ddbNumbers(f) };
     return { character: c, notes };
@@ -14221,6 +14681,201 @@ ${cleanName(f.name)}: ${p.text}`;
       if (!next.adjust.hpMax) delete next.adjust.hpMax;
     }
     return next;
+  }
+
+  // lib/picks.js
+  var clone14 = (o) => JSON.parse(JSON.stringify(o));
+  var spellLevel2 = (lib, name) => {
+    const e = lib.find("spell", name);
+    const v = parseInt(e?.fields?.Level, 10);
+    return Number.isFinite(v) ? v : /cantrip/i.test(e?.fields?.Level || "") ? 0 : null;
+  };
+  var fits = (p, lvl) => lvl == null || p.level == null || (lvl === 0 ? p.level === 0 : p.level > 0 && (p.orLower ? lvl <= p.level : lvl === p.level));
+  var atCache = /* @__PURE__ */ new WeakMap();
+  var atLevel = (c, lib, i) => {
+    let m = atCache.get(c);
+    if (!m) atCache.set(c, m = /* @__PURE__ */ new Map());
+    if (!m.has(i)) m.set(i, atLevel0(c, lib, i));
+    return m.get(i);
+  };
+  var atLevel0 = (c, lib, i) => {
+    const upTo = (n2) => ({ ...c, levels: c.levels.slice(0, n2), pending: [] });
+    try {
+      return choicesForLevel(upTo(i + 1), lib, i, derive(upTo(i), lib), derive(upTo(i + 1), lib)).map((p) => ({ ...p, levelIndex: i }));
+    } catch {
+      return [];
+    }
+  };
+  var featEntry3 = (c, lib, name) => resolve(c, lib, "feat", name).entry || resolve(c, lib, "feat", String(name).replace(/\s*\([^)]*\)\s*$/, "")).entry || null;
+  function isPicked(c, s) {
+    if (!s || s.auto) return false;
+    if (s.book || s.pick) return true;
+    if ((c.feats || []).some((f) => fold(f.name) === fold(s.from || ""))) return true;
+    const classes = new Set((c.levels || []).map((l) => fold(l.cls)));
+    return s.levelIndex != null && s.always && !classes.has(fold(s.from || ""));
+  }
+  function redoSpec(c, lib, i) {
+    const s = c.spells?.[i];
+    if (!s || !lib) return null;
+    const feature = s.book || s.from;
+    const lvl = spellLevel2(lib, s.name);
+    const text = (f2) => (lib.find("feat", f2) || featEntry3(c, lib, f2))?.text || "";
+    const one = (p) => ({ ...p, kind: "spellpick", count: 1, feature, ...c.featLists?.[feature] ? { lists: [c.featLists[feature]], chooseList: false } : {} });
+    if (s.pick) return one({ ...s.pick, text: s.pick.text || text(feature) });
+    const want = (p) => p.kind === "spellpick" && (s.book ? p.book && p.feature === s.book : !p.book && fold(p.feature) === fold(feature)) && fits(p, lvl);
+    const levels = (c.levels || []).map((_, k) => k);
+    const order = s.levelIndex != null ? [s.levelIndex, ...levels.filter((k) => k !== s.levelIndex)] : levels;
+    for (const k of order) {
+      const p = atLevel(c, lib, k).find(want);
+      if (p) return one(p);
+    }
+    const f = (c.feats || []).find((x) => fold(x.name) === fold(feature));
+    if (f) {
+      const e = featEntry3(c, lib, f.name);
+      const p = e && featChoicesAs(e, f.name).map((x) => ({ ...x, feature: f.name })).find(want);
+      if (p) return one({ ...p, ...f.levelIndex != null ? { levelIndex: f.levelIndex } : {}, ...f.origin && !String(f.origin).startsWith("manual:") ? { origin: f.origin } : {} });
+    }
+    const sp = c.species ? resolve(c, lib, "species", c.species).entry : null;
+    if (sp) {
+      const p = speciesChoices(sp).find(want);
+      if (p) return one({ ...p, origin: "species" });
+    }
+    return null;
+  }
+  function redoPick(c, lib, i, newId11 = () => "rp-" + Date.now().toString(36)) {
+    const s = c.spells?.[i];
+    const spec = redoSpec(c, lib, i);
+    if (!spec) return null;
+    const next = clone14(c);
+    if (s.book && s.bookHad) {
+      const x = next.spells[i];
+      delete x.book;
+      delete x.bookHad;
+      delete x.pick;
+    } else next.spells.splice(i, 1);
+    const lv = spec.levelIndex != null ? next.levels[spec.levelIndex] : null;
+    for (const k of ["spells", s.book || s.from]) if (lv?.choices?.[k]) lv.choices[k] = lv.choices[k].filter((x) => fold(x) !== fold(s.name));
+    const what = spec.school ? `${spec.school} spell` : spec.level === 0 ? "cantrip" : "spell";
+    const id = newId11();
+    const lvTxt = spec.level ? ` (level ${spec.level}${spec.orLower ? " or lower" : ""})` : "";
+    next.pending = [...next.pending || [], { ...spec, id, title: `${spec.feature}: a ${what} in place of ${s.name}${lvTxt}` }];
+    return { character: next, id };
+  }
+  var PROF_KINDS = ["skills", "expertise", "tools"];
+  var featsAt = (c, lib, i) => (c.feats || []).filter((f) => f.levelIndex === i).flatMap((f) => {
+    const e = featEntry3(c, lib, f.name);
+    return e ? featChoicesAs(e, f.name).map((p) => ({ ...p, feature: f.name, levelIndex: i })) : [];
+  });
+  var profPicksAt = (c, lib, i) => [...atLevel(c, lib, i), ...featsAt(c, lib, i)].filter((p) => PROF_KINDS.includes(p.kind));
+  function profRecords(c, lib, i, feature) {
+    const ch = c.levels?.[i]?.choices || {};
+    const by = ch.by?.[feature];
+    if (by) return PROF_KINDS.some((k) => by[k]?.length) ? { skills: by.skills || [], expertise: by.expertise || [], tools: by.tools || [] } : null;
+    if (!PROF_KINDS.some((k) => ch[k]?.length)) return null;
+    const specs = profPicksAt(c, lib, i), owners = new Set(specs.map((p) => p.feature));
+    const gives = new Set(specs.flatMap((p) => p.kind === "skills" ? ["skills", ...p.expertIfHave ? ["expertise"] : [], ...p.tools ? ["tools"] : []] : [p.kind]));
+    const claimed = new Set(Object.values(ch.by || {}).flatMap((f) => PROF_KINDS.flatMap((k) => f[k] || [])).map(fold));
+    if (owners.size !== 1 || !owners.has(feature)) return null;
+    const left = (k) => gives.has(k) ? (ch[k] || []).filter((x) => !claimed.has(fold(x))) : [];
+    const r = { skills: left("skills"), expertise: left("expertise"), tools: left("tools") };
+    return PROF_KINDS.some((k) => r[k].length) ? r : null;
+  }
+  function reopenProf(c, lib, i, feature, newId11 = () => "rq-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)) {
+    const rec = profRecords(c, lib, i, feature);
+    const specs = profPicksAt(c, lib, i).filter((p) => p.feature === feature);
+    if (!rec || !specs.length) return null;
+    const next = clone14(c);
+    takeBackProf(next, i, feature, rec);
+    const ids = [];
+    next.pending = [...(next.pending || []).filter((q) => !(q.levelIndex === i && q.feature === feature && PROF_KINDS.includes(q.kind))), ...specs.map((p) => {
+      const id = newId11();
+      ids.push(id);
+      return { ...p, id };
+    })];
+    return { character: next, ids, had: rec };
+  }
+  var originSpecs = (c, lib, origin) => {
+    const out = [];
+    if (origin === "species" && c.species) {
+      const e = resolve(c, lib, "species", c.species).entry;
+      if (e) out.push(...speciesChoices(e));
+    }
+    for (const f of (c.feats || []).filter((x) => x.origin === origin)) {
+      const e = featEntry3(c, lib, f.name);
+      if (e) out.push(...featChoicesAs(e, f.name).map((p) => ({ ...p, feature: f.name })));
+    }
+    return out.filter((p) => PROF_KINDS.includes(p.kind)).map((p) => ({ ...p, levelIndex: null, origin }));
+  };
+  function originProfRecords(c, origin, feature) {
+    const r = c.origins?.[origin]?.by?.[feature];
+    return r && PROF_KINDS.some((k) => r[k]?.length) ? { skills: r.skills || [], expertise: r.expertise || [], tools: r.tools || [] } : null;
+  }
+  function reopenOriginProf(c, lib, origin, feature, newId11 = () => "ro-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)) {
+    const rec = originProfRecords(c, origin, feature);
+    const specs = originSpecs(c, lib, origin).filter((p) => p.feature === feature);
+    if (!rec || !specs.length) return null;
+    const next = clone14(c), o = next.origins[origin];
+    const elsewhere = (key2, n2) => (next.levels || []).some((l) => (l.choices?.[key2] || []).some((x) => fold(x) === fold(n2))) || Object.entries(next.origins || {}).some(([k, v]) => Object.entries(v.by || {}).some(([f, r]) => !(k === origin && f === feature) && (r[key2] || []).some((x) => fold(x) === fold(n2))));
+    const sk = next.proficiencies.skills = { ...next.proficiencies.skills || {} };
+    for (const s of rec.expertise) if (sk[s] === 2 && !elsewhere("expertise", s)) sk[s] = 1;
+    for (const s of rec.skills) if (sk[s] === 1 && !elsewhere("skills", s)) delete sk[s];
+    next.proficiencies.tools = (next.proficiencies.tools || []).filter((t) => !rec.tools.some((x) => fold(x) === fold(t)) || elsewhere("tools", t));
+    for (const k of PROF_KINDS) if (o[k]) {
+      const g = new Set(rec[k].map(fold));
+      o[k] = o[k].filter((x) => !g.has(fold(x)));
+    }
+    o.by = { ...o.by };
+    delete o.by[feature];
+    const ids = [];
+    next.pending = [...(next.pending || []).filter((q) => !(q.origin === origin && q.feature === feature && PROF_KINDS.includes(q.kind))), ...specs.map((p) => {
+      const id = newId11();
+      ids.push(id);
+      return { ...p, id };
+    })];
+    return { character: next, ids, had: rec };
+  }
+  function castChoices(c, lib) {
+    const out = [];
+    for (const f of c.feats || []) {
+      const e = featEntry3(c, lib, f.name);
+      if (!e) continue;
+      const spec2 = featChoicesAs(e, f.name).map((p) => ({ ...p, feature: f.name })).find((p) => p.kind === "castability");
+      if (spec2) out.push({ feature: f.name, spec: { ...spec2, levelIndex: f.levelIndex ?? null, ...f.origin && !String(f.origin).startsWith("manual:") ? { origin: f.origin } : {} }, current: c.castAbility?.[f.name] || null });
+    }
+    const sp = c.species ? resolve(c, lib, "species", c.species).entry : null;
+    const spec = sp ? speciesChoices(sp).find((p) => p.kind === "castability") : null;
+    if (spec) out.push({ feature: spec.feature, spec: { ...spec, levelIndex: null, origin: "species" }, current: c.castAbility?.[spec.feature] || null });
+    return out;
+  }
+  function reopenCast(c, lib, feature, newId11 = () => "rc-" + Date.now().toString(36)) {
+    const x = castChoices(c, lib).find((y) => y.feature === feature);
+    if (!x) return null;
+    const id = newId11();
+    return { character: { ...c, pending: [...(c.pending || []).filter((q) => !(q.kind === "castability" && q.feature === feature)), { ...x.spec, id }] }, id };
+  }
+  function optionPicks(c, i, feature, origin = null) {
+    return (c.custom?.features || []).filter((f) => f.group === feature && (origin ? f.origin === origin : f.levelIndex === i));
+  }
+  function optionSpec(c, lib, i, feature) {
+    if (i == null) return null;
+    return [...atLevel(c, lib, i), ...(c.feats || []).filter((f) => f.levelIndex === i).flatMap((f) => {
+      const e = featEntry3(c, lib, f.name);
+      return e ? featChoicesAs(e, f.name).map((p) => ({ ...p, levelIndex: i })) : [];
+    })].find((p) => p.kind === "choice" && p.feature === feature) || null;
+  }
+  function reopenOption(c, lib, i, feature, newId11 = () => "rn-" + Date.now().toString(36)) {
+    const old = optionPicks(c, i, feature), spec = optionSpec(c, lib, i, feature);
+    if (!old.length || !spec) return null;
+    const next = clone14(c);
+    next.custom.features = next.custom.features.filter((f) => !(f.group === feature && f.levelIndex === i));
+    undoOptions(next, lib, feature, old);
+    const lv = next.levels[i];
+    if (lv?.choices) {
+      delete lv.choices[feature];
+    }
+    const id = newId11();
+    next.pending = [...(next.pending || []).filter((q) => !(q.levelIndex === i && q.feature === feature && q.kind === "choice")), { ...spec, count: spec.count || old.length, id, title: `${feature}: choose ${spec.count || old.length} in place of ${old.map((o) => o.name).join(", ")}` }];
+    return { character: next, id, had: old.map((o) => o.name) };
   }
 
   // lib/audit.js
@@ -14464,15 +15119,15 @@ ${cleanName(f.name)}: ${p.text}`;
     const addDoc = (i) => {
       const d = docs[i], nn = norm2(d.name), nt = norm2(d.text);
       full[i] = " " + (nn && nt ? nn + " " + nt : nn || nt) + " ";
-      const mine = /* @__PURE__ */ new Map(), put = (t, w) => {
+      const mine = /* @__PURE__ */ new Map(), put2 = (t, w) => {
         if (t && (mine.get(t) || 0) < w) mine.set(t, w);
       };
-      for (const t of nn.split(" ")) put(t, 3);
-      for (const t of nt.split(" ")) put(t, 1);
-      if (d.sub) for (const t of tokens(d.sub)) put(t, 0.5);
+      for (const t of nn.split(" ")) put2(t, 3);
+      for (const t of nt.split(" ")) put2(t, 1);
+      if (d.sub) for (const t of tokens(d.sub)) put2(t, 0.5);
       if (CONCEPT_KINDS.has(d.kind === "rules" ? d.sub : d.kind)) {
         d.concepts = conceptsIn(full[i]);
-        for (const [k, ws] of CONCEPTS) if (d.concepts[k]) for (const w of ws) put(w, 0.9);
+        for (const [k, ws] of CONCEPTS) if (d.concepts[k]) for (const w of ws) put2(w, 0.9);
       }
       for (const [t, w] of mine) {
         let m = vocab.get(t);
@@ -15717,6 +16372,21 @@ ${cleanName(f.name)}: ${p.text}`;
       }
     } catch {
     }
+    try {
+      const t = tidyBackgroundFeat(state.char, state.lib);
+      if (t !== state.char) {
+        state.char = t;
+        persist({ keepTime: true });
+      }
+    } catch {
+    }
+    try {
+      if (state.lib && state.char.importedFrom === "D&D Beyond" && !state.char.importMatched) {
+        state.char = matchImported(state.char, state.lib).character;
+        persist({ keepTime: true });
+      }
+    } catch {
+    }
     D = derive(state.char, state.lib);
     if ((state.char.pending || []).some((q) => q.kind === "spells")) {
       try {
@@ -16776,13 +17446,24 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       guessFeatList.memo = /* @__PURE__ */ new Map();
       guessFeatList.memo.lib = LB();
     }
-    const fits = ["Cleric", "Druid", "Wizard"].filter((L0) => {
+    const fits2 = ["Cleric", "Druid", "Wizard"].filter((L0) => {
       const on = new Set(classList(LB(), L0, 9).map((e) => fold(e.name)));
       return mine.every((n2) => on.has(n2));
     });
-    const out = fits.length === 1 ? fits[0] : null;
+    const out = fits2.length === 1 ? fits2[0] : null;
     guessFeatList.memo.set(key2, out);
     return out;
+  }
+  async function redoPickDialog(i) {
+    const before = CL(), s = before.spells?.[i];
+    const r = s && redoPick(before, LB(), i);
+    if (!r) return toast("The sheet can\u2019t tell which choice gave this spell");
+    await apply({ character: r.character }, { snapshot: `Before changing ${s.name}` });
+    const done = await resolvePending(r.id);
+    if (done !== "done") {
+      await apply({ character: before });
+      toast("Nothing changed");
+    }
   }
   async function swapFeatSpellDialog(i) {
     const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
@@ -16846,7 +17527,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const text = d.querySelector(".txt")?.textContent || "";
         const rm = d.querySelector('[data-act="ftRemove"]');
         const op = d.querySelector('[data-act="ftOpt"]');
-        const ct = d.querySelector(".ct-picks"), ex = d.querySelector('[data-act="exChange"]');
+        const ct = d.querySelector(".ct-picks"), ex = d.querySelector('[data-act="exChange"]'), pc = d.querySelector('[data-act="profChange"]');
         const rows = state.actRows && state.actRows.length ? state.actRows : actionRows(CL(), LB(), D);
         const r = rows.find((x) => x.kind !== "spell" && cleanName2(x.name) === cleanName2(title));
         const t = r?.tracker || trackerFor2(title);
@@ -16861,7 +17542,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           desc: renderDesc(text, { ...descCtx(), chosen: (d.dataset.chosen || "").split("|").filter(Boolean) }) || '<p class="muted">No description.</p>',
           descFold: true,
           pins: r ? starQuickBtns(r) + pinBtn(bKey(r)) : "",
-          buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : "") + (op ? `<button class="ov-btn${op.classList.contains("primary") ? " primary" : ""}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : "") + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">\u2715 Remove feat</button>` : "") + (ex ? `<button class="ov-btn" data-act="exChange" data-i="${esc(ex.dataset.i)}">${ex.innerHTML}</button>` : "") + (ct ? `<div class="ct-side">${ct.outerHTML}</div>` : "")
+          buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : "") + (op ? `<button class="ov-btn${op.classList.contains("primary") ? " primary" : ""}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : "") + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">\u2715 Remove feat</button>` : "") + (ex ? `<button class="ov-btn" data-act="exChange" data-i="${esc(ex.dataset.i)}">${ex.innerHTML}</button>` : "") + [...d.querySelectorAll('[data-act="optRedo"]')].map((b) => `<button class="ov-btn" data-act="optRedo" data-i="${esc(b.dataset.i)}" data-f="${esc(b.dataset.f)}">${b.innerHTML}</button>`).join("") + (pc ? `<button class="ov-btn" data-act="profChange" data-i="${esc(pc.dataset.i)}" data-o="${esc(pc.dataset.o || "")}" data-f="${esc(pc.dataset.f)}">${pc.innerHTML}</button>` : "") + (ct ? `<div class="ct-side">${ct.outerHTML}</div>` : "")
         }) };
       }
       const sub = sum2.querySelector(".src, .sub, .lv");
@@ -20430,19 +21111,33 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const list = characterSpells(c, lib), pend = (c.pending || []).filter((p) => p.kind === "spellpick" || p.kind === "castability" && (c.feats || []).some((f) => f.name === p.feature));
     const names = [.../* @__PURE__ */ new Set([
       ...(c.feats || []).map((f) => f.name).filter((n2) => list.some((s) => !s.auto && fold(s.from || "") === fold(n2)) || pend.some((p) => p.feature === n2)),
-      ...pend.filter((p) => p.kind === "spellpick").map((p) => p.feature)
+      ...pend.filter((p) => p.kind === "spellpick").map((p) => p.feature),
+      // Every spell picked through a choice (a class feature, a species trait, a Savant's free spellbook spells): listed with
+      // where it came from once all are picked, so it can be seen and changed.
+      ...list.filter((s) => isPicked(c, s)).map((s) => s.book || s.from)
     ])];
+    const casts = castChoices(c, lib);
+    const spc = casts.find((x) => x.spec.origin === "species" && x.current);
+    if (spc && list.some((s) => fold(s.from || "") === fold(c.species || ""))) parts2.push({
+      key: "cast:species",
+      need: false,
+      tag: `${c.species} spells`,
+      title: `\u2726 ${esc(c.species)} spells <span class="muted small">\xB7 spellcasting ability</span>`,
+      body: `<div class="seg"><button type="button" class="sf-sp" data-act="castChange" data-f="${esc(spc.feature)}" title="Change the spellcasting ability for your ${esc(c.species)} spells">Ability: ${esc(spc.current)} <span aria-hidden="true">\u21C4</span></button></div>`
+    });
     for (const n2 of names) {
-      const mine = list.filter((s) => fold(s.from || "") === fold(n2)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+      const mine = list.filter((s) => s.book ? s.book === n2 : fold(s.from || "") === fold(n2)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
       const todo = pend.filter((p) => p.feature === n2);
       const ls = featSpellList({ from: n2 });
-      const chips = mine.map((s) => featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? "spell" : "cantrip"}">${esc(s.name)} <span aria-hidden="true">\u21C4</span></button>` : `<span class="sf-sp">${esc(s.name)}</span>`).join("");
+      const chips = mine.map((s) => !s.book && featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? "spell" : "cantrip"}">${esc(s.name)} <span aria-hidden="true">\u21C4</span></button>` : isPicked(CL(), s) ? `<button type="button" class="sf-sp" data-act="pickRedo" data-i="${s.index}" title="Change this pick">${esc(s.name)} <span aria-hidden="true">\u21C4</span></button>` : featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? "spell" : "cantrip"}">${esc(s.name)} <span aria-hidden="true">\u21C4</span></button>` : `<span class="sf-sp">${esc(s.name)}</span>`).join("");
+      const isBook = mine.some((s) => s.book === n2) || todo.some((p) => p.book);
+      const cast = c.castAbility?.[n2] && casts.some((x) => x.feature === n2) ? `<button type="button" class="sf-sp" data-act="castChange" data-f="${esc(n2)}" title="Change the spellcasting ability for ${esc(n2)}\u2019s spells">Ability: ${esc(c.castAbility[n2])} <span aria-hidden="true">\u21C4</span></button>` : "";
       parts2.push({
         key: "f:" + n2,
         need: todo.length > 0,
         tag: n2 + (todo.length ? " (to pick)" : ""),
-        title: `\u2726 ${esc(n2)}${ls ? ` <span class="muted small">\xB7 ${esc(ls)} list</span>` : ""}`,
-        body: `<div class="seg">${chips}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === "castability" ? "Pick ability" : mine.length ? "Pick the rest" : "Pick spells"}</button>` : ""}</div>`
+        title: `\u2726 ${esc(n2)}${ls ? ` <span class="muted small">\xB7 ${esc(ls)} list</span>` : isBook ? ' <span class="muted small">\xB7 free spellbook spells</span>' : ""}`,
+        body: `<div class="seg">${chips}${cast}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === "castability" ? "Pick ability" : mine.length ? "Pick the rest" : "Pick spells"}</button>` : ""}</div>`
       });
     }
     if (!parts2.length) return "";
@@ -20889,6 +21584,22 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await apply({ character: changeOriginPick(c, "background", feature, { picks, old }) }, { snapshot: `Before changing ${feature === "Tool Proficiencies" ? bp.name + "'s tool" : feature}` });
     toast(`${feature === "Tool Proficiencies" ? `${bp.name}: tool` : feature}: ${picks.join(", ")}`, "done");
   }
+  async function changeProfDialog(i, feature, origin = "") {
+    const before = CL(), r = origin ? reopenOriginProf(before, LB(), origin, feature) : reopenProf(before, LB(), i, feature);
+    if (!r) return toast("The sheet can\u2019t tell what this choice gave");
+    await Store.snapshot(before, `Before changing ${feature}`);
+    await apply({ character: r.character });
+    for (const id of r.ids) {
+      const done = await resolvePending(id);
+      if (done !== "done") {
+        await apply({ character: before });
+        toast("Nothing changed");
+        return;
+      }
+    }
+    const now3 = origin ? originProfRecords(CL(), origin, feature) : profRecords(CL(), LB(), i, feature);
+    toast(`${feature}: ${now3 ? [...now3.skills, ...now3.expertise.map((x) => x + " (Expertise)"), ...now3.tools].join(", ") : "changed"}`, "done");
+  }
   async function changeExpertiseDialog(i) {
     const before = CL(), r = reopenExpertise(before, i);
     if (!r) return;
@@ -20908,16 +21619,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     for (const f of c.custom?.features || []) {
       const g = f.group || "Your own features";
       if (!own.has(g)) own.set(g, []);
-      own.get(g).push({ name: f.name, text: f.text || f.description || "", level: f.level || null });
+      own.get(g).push({ name: f.name, text: f.text || f.description || "", level: f.level || null, levelIndex: f.levelIndex ?? null, group: f.group || null });
     }
     const used = /* @__PURE__ */ new Set();
-    const atLevel = /* @__PURE__ */ new Map(), count = {};
+    const atLevel2 = /* @__PURE__ */ new Map(), count = {};
     (c.levels || []).forEach((l, i) => {
       count[l.cls] = (count[l.cls] || 0) + 1;
-      atLevel.set(`${fold(l.cls)}:${count[l.cls]}`, { ...l.choices || {}, index: i });
+      atLevel2.set(`${fold(l.cls)}:${count[l.cls]}`, { ...l.choices || {}, index: i });
     });
     const picksFor = (f, cls2) => {
-      const ch = cls2 && f.level ? atLevel.get(`${fold(cls2)}:${f.level}`) : null;
+      const ch = cls2 && f.level ? atLevel2.get(`${fold(cls2)}:${f.level}`) : null;
       if (!ch) return [];
       const out = [];
       if (/expertise/i.test(f.name) && ch.expertise?.length) out.push(...ch.expertise);
@@ -20937,12 +21648,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const spec = !c.locked && (type === "species" || cls2) ? featureOptionSpec(f, type === "species" ? "species" : "class", cls2) : null;
       if (ch) used.add(own.get(f.name) ? f.name : cleanName2(f.name));
       const picked = f.chips || picksFor(f, cls2);
-      const exAt = cls2 && f.level && /expertise/i.test(f.name) ? atLevel.get(`${fold(cls2)}:${f.level}`) : null;
-      const exBtn = exAt?.expertise?.length ? `<p><button class="sm" data-act="exChange" data-i="${exAt.index}">${c.locked ? ico("fa:lock") + " " : ""}Change Expertise</button></p>` : "";
+      const exAt = cls2 && f.level && /expertise/i.test(f.name) ? atLevel2.get(`${fold(cls2)}:${f.level}`) : null;
+      const profI = f.profAt != null ? f.profAt : cls2 && f.level ? atLevel2.get(`${fold(cls2)}:${f.level}`)?.index : null;
+      const profO = f.profOrigin || (type === "species" ? "species" : null);
+      const rec = profI != null && state.lib ? profRecords(c, state.lib, profI, f.profName || f.name) : profO ? originProfRecords(c, profO, f.profName || f.name) : null;
+      const recChips = rec ? [...rec.skills, ...rec.expertise.map((x) => `${x} (Expertise)`), ...rec.tools] : [];
+      const optLv = !spec && ch && state.lib ? [...new Set(ch.filter((x) => x.levelIndex != null).map((x) => x.levelIndex))].sort((a, b) => a - b).filter((i) => optionSpec(c, state.lib, i, ch[0].group)) : [];
+      const optBtns = optLv.map((i) => `<button class="sm" data-act="optRedo" data-i="${i}" data-f="${esc(ch[0].group)}">${c.locked ? ico("fa:lock") + " " : ""}${optLv.length > 1 ? `Change level ${i + 1} pick${ch.filter((x) => x.levelIndex === i).length > 1 ? "s" : ""}` : "Change choice"}</button>`).join(" ");
+      const exBtn = (optBtns ? `<p class="opt-redo">${optBtns}</p>` : "") + (rec ? `<p><button class="sm" data-act="profChange" data-i="${profI ?? ""}" data-o="${profI == null ? esc(profO) : ""}" data-f="${esc(f.profName || f.name)}">${c.locked ? ico("fa:lock") + " " : ""}Change choice</button></p>` : exAt?.expertise?.length ? `<p><button class="sm" data-act="exChange" data-i="${exAt.index}">${c.locked ? ico("fa:lock") + " " : ""}Change Expertise</button></p>` : "");
       const inText = (x) => spec?.options?.some((o) => fold(o.name) === fold(x.name));
       const text = [f.text, ...(ch || []).filter((x) => !inText(x)).map((x) => `${x.name}. ${x.text}`)].filter(Boolean).join("\n\n");
       const lvOf2 = (x) => x.levelIndex != null ? ` (level ${x.levelIndex + 1})` : "";
-      const chips = [...picked, ...(ch || []).map((x) => x.name + ((ch || []).some((y) => y.levelIndex !== x.levelIndex) ? lvOf2(x) : ""))];
+      const chips = [...rec ? picked.filter((x) => !rec.expertise.includes(x)) : picked, ...recChips, ...(ch || []).map((x) => x.name + ((ch || []).some((y) => y.levelIndex !== x.levelIndex) ? lvOf2(x) : ""))];
       return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}" data-chosen="${esc((ch || []).map((x) => x.name).join("|"))}"><summary><span class="ft-ar" aria-hidden="true">\u25B6</span><span class="ft-lv num">${f.level || "\u2013"}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(", "))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ""}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.extraHtml || ""}${exBtn}${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ""}${spec ? `<p><button class="sm${ch ? "" : " primary"}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === "species" ? "species" : "class"}" data-cls="${esc(cls2 || "")}">${ch ? "Change choice" : "Choose"}</button></p>` : ""}</details>`;
     };
     const rows = (title, src, items, cls2, type) => items.map(row(title, src, cls2, type)).join("");
@@ -20960,6 +21677,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       ${ce ? rows(`${k.cls} ${k.level}`, k.cls, [...fold(k.cls) === fold(c.levels?.[0]?.cls || "") ? [coreTraitsRow(ce)] : [], ...featuresUpTo(ce, k.level)], k.cls) : missingNote(k.cls)}
       ${k.subclass ? `<div class="ft-sub">${esc(k.subclass)}</div>${se ? rows(k.subclass, k.subclass, featuresUpTo(se, k.level), k.cls) : own.has(k.subclass) ? (used.add(k.subclass), `<p class="small muted ft-miss">Not in your database yet: features from the old sheet.</p>${rows(k.subclass, "Old sheet", own.get(k.subclass))}`) : missingNote(k.subclass)}` : ""}</details>`;
     }).join("");
+    const asksN = state.lib ? skillAsks(c, state.lib).length : 0;
+    if (asksN) blocks.push(`<p class="banner small cc-nudge">Imported character: ${asksN === 1 ? "one choice" : `${asksN} choices`} could have given more than one set of skills. <button class="sm" data-act="importAsks">${ico("fa:list-check")} Say which</button></p>`);
     if (needsCreationCheck(c) && state.lib) blocks.push(`<p class="banner small cc-nudge">Imported character: the sheet doesn\u2019t know where its feats and ability increases came from. <button class="sm" data-act="creationCheck">${ico("fa:list-check")} Check creation choices</button></p>`);
     blocks.push(section("Class & subclass features", cls, "class"));
     for (const [type, name, label] of [["species", c.species, "Species traits"], ["background", c.background, "Background"]]) {
@@ -20979,6 +21698,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const cat = String(e?.fields?.Category || "").replace(/\s*Feat$/i, "");
       return {
         name: f.name + (e || f.text ? "" : " (not in database)"),
+        profAt: f.levelIndex,
+        profName: f.name,
+        profOrigin: f.origin === "species" ? "species" : null,
         level: f.levelIndex != null ? f.levelIndex + 1 : null,
         src: [cat, hand ? "By hand" : f.origin ? cap13(f.origin) : f.from || ""].filter(Boolean).join(" \xB7 ") || "Feat",
         remove: !c.locked ? f.name : "",
@@ -21000,6 +21722,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     $("#charName").textContent = "Character Sheet";
     $("#charLine").textContent = "";
     $("#tabs").innerHTML = "";
+    {
+      const vt = $("#vitals");
+      if (vt) {
+        vt.innerHTML = "";
+        vt.hidden = true;
+      }
+      const pf = $("#pfSlot");
+      if (pf) pf.innerHTML = "";
+    }
+    state.side = null;
+    {
+      const det = $("#detail");
+      if (det) det.hidden = true;
+    }
+    if (document.body.classList.contains("party-open")) renderParty();
     const step1 = state.lib ? `<p>\u2713 Library loaded: ${state.lib.all().length} entries${state.libInfo?.exportedAt ? ` (${state.libInfo.fromDm ? "from your DM, " : ""}exported ${dateTime(state.libInfo.exportedAt)})` : ""}.</p>` : `<div class="who-pick">
         <div class="who-card"><div class="who-ic">${ico("fa:dice-d20")}</div><h3>I'm a player</h3>
           <p class="small">Open the file your DM sent you, or your own backup. It then asks for the library if it needs it.</p>
@@ -21127,10 +21864,23 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return saveNow();
       case "backupNow":
         if (!state.char) return;
-        exportCharacter();
+        if (await exportCharacter() === false) return;
         return toast("Backup saved. Keep it somewhere safe (Files, Drive, email to yourself).", "", 5e3);
       case "spSwap":
         return swapFeatSpellDialog(+el.dataset.i);
+      case "castChange": {
+        const before = CL(), r = reopenCast(before, LB(), el.dataset.f);
+        if (!r) return toast("Nothing to change");
+        await apply({ character: r.character });
+        if (await resolvePending(r.id) !== "done") {
+          await apply({ character: before });
+          toast("Nothing changed");
+          return;
+        }
+        return toast(`${el.dataset.f}: ${CL().castAbility?.[el.dataset.f]}`, "done");
+      }
+      case "pickRedo":
+        return redoPickDialog(+el.dataset.i);
       case "land":
         return setLand(el.dataset.land);
       case "spTable": {
@@ -22012,6 +22762,24 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "coreChange":
         if (CL().locked && !await unlockFirst()) return;
         return coreTraitsDialog(el.dataset.k);
+      case "optRedo": {
+        if (CL().locked && !await unlockFirst()) return;
+        state.side = null;
+        renderSide();
+        const before = CL(), i = +el.dataset.i, f = el.dataset.f, r = reopenOption(before, LB(), i, f);
+        if (!r) return toast("The sheet can\u2019t tell which choice gave these");
+        await apply({ character: r.character }, { snapshot: `Before changing ${f}` });
+        if (await resolvePending(r.id) !== "done") {
+          await apply({ character: before });
+          toast("Nothing changed");
+          return;
+        }
+        for (const q of (CL().pending || []).filter((x) => !(before.pending || []).some((b) => b.id === x.id))) if (await resolvePending(q.id) === "stop") break;
+        return toast(`${f}: ${optionPicks(CL(), i, f).map((x) => x.name).join(", ") || "changed"}`, "done");
+      }
+      case "profChange":
+        if (CL().locked && !await unlockFirst()) return;
+        return changeProfDialog(+el.dataset.i, el.dataset.f, el.dataset.o || "");
       case "exChange":
         if (CL().locked && !await unlockFirst()) return;
         return changeExpertiseDialog(+el.dataset.i);
@@ -22019,6 +22787,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return changeOriginDialog(el.dataset.kind);
       case "creationCheck":
         return creationCheckDialog();
+      case "importAsks":
+        return importAsksDialog();
       case "levelPages":
         return levelPagesDialog(el.dataset.i == null ? null : el.dataset.i === "origin" ? "origin" : +el.dataset.i);
       case "ftOpt":
@@ -23042,7 +23812,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var fontPct = () => Math.round((+document.documentElement.style.zoom || 1) * 100);
   var appearanceLabel = (k) => k === "theme" ? document.documentElement.dataset.theme === "light" ? "\u2600 Light" : "\u{1F319} Dark" : document.documentElement.dataset.contrast === "high" ? "\u25D1 High contrast" : "\u25D1 Normal";
   function setAppearance(what) {
-    const r = document.documentElement, put = (k, v) => {
+    const r = document.documentElement, put2 = (k, v) => {
       try {
         localStorage.setItem(k, v);
       } catch {
@@ -23050,12 +23820,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     };
     if (what === "theme") {
       r.dataset.theme = r.dataset.theme === "light" ? "dark" : "light";
-      put("elarun.sheet.theme", r.dataset.theme);
+      put2("elarun.sheet.theme", r.dataset.theme);
     }
     if (what === "contrast") {
       if (r.dataset.contrast === "high") delete r.dataset.contrast;
       else r.dataset.contrast = "high";
-      put("elarun.sheet.contrast", r.dataset.contrast || "normal");
+      put2("elarun.sheet.contrast", r.dataset.contrast || "normal");
     }
     if (what === "font+" || what === "font-") {
       const f = Math.max(75, Math.min(150, fontPct() + (what === "font+" ? 5 : -5)));
@@ -23071,7 +23841,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         });
       }, 0);
       r.style.zoom = f === 100 ? "" : String(f / 100);
-      put("elarun.sheet.font", String(f));
+      put2("elarun.sheet.font", String(f));
       zoomVars();
     }
     if (/^s[ph].*@/.test(what)) {
@@ -23091,10 +23861,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const ax = what.slice(0, 2), cur = spacing(ax);
       const v = Math.round(Math.max(0.25, Math.min(2.5, what === ax + "+" ? cur + 0.25 : what === ax + "-" ? cur - 0.25 : +what.slice(3))) * 100) / 100;
       r.style.setProperty(ax === "sp" ? "--sp" : "--sph", v);
-      put(ax === "sp" ? "elarun.sheet.density" : "elarun.sheet.hspacing", String(v));
+      put2(ax === "sp" ? "elarun.sheet.density" : "elarun.sheet.hspacing", String(v));
     }
     if (what.startsWith("detail:")) {
-      put("elarun.sheet.detail", what.slice(7));
+      put2("elarun.sheet.detail", what.slice(7));
       state.side = null;
       if (state.char && state.lib) render();
     }
@@ -23988,12 +24758,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const ok3 = await ask(
       `Delete ${c.name}?`,
       `<p>This removes <b>${esc(c.name)}</b> and its history from this device.</p>
-    <label class="row"><input type="checkbox" id="delCopy" checked> Download a copy first (you can import it again)</label>
+    <label class="row"><input type="checkbox" id="delCopy" ${state.sync?.token ? "" : "checked"}> Save a copy of the file first (you can import it again)</label>
     ${state.sync?.token ? '<p class="small muted">Its file on GitHub is left alone: delete that on GitHub if you want it gone everywhere, or another device will bring it back.</p>' : ""}`,
       [{ label: "Cancel", value: false }, { label: "Delete", value: true, kind: "danger" }]
     );
     if (!ok3) return;
-    if ($("#delCopy")?.checked) downloadJson(c, `${c.name.replace(/[^\w-]+/g, "_")}.json`);
+    const copy = $("#delCopy")?.checked ? characterFile(c) : null;
+    if (copy) {
+      const r = await shareFile(copy.text, copy.name);
+      if (r === "cancelled") return toast(`${esc(c.name)} not deleted: the copy wasn\u2019t saved`, "warn", 5e3);
+      copy.done = r === true;
+    }
     await Store.deleteCharacter(id);
     state.chars = state.chars.filter((x) => x.id !== id);
     if (state.char?.id === id) {
@@ -24003,6 +24778,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     render();
     toast(`${esc(c.name)} deleted`);
+    if (copy && !copy.done) setTimeout(() => saveBlob(copy.text, copy.name), 300);
   }
   async function openHistory() {
     const snaps = await Store.snapshots(CL().id);
@@ -24055,7 +24831,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "sync") return syncSettingsDialog();
     if (v === "sheetVersion") return sheetVersionDialog();
     if (v !== "bk") return;
-    exportCharacter();
+    if (await exportCharacter() === false) return;
     toast(syncOn() ? "Offline: downloaded a copy. It syncs when you\u2019re back online." : "Downloaded a copy of this character. Import it on any device. (Turn on GitHub sync in the Menu to skip this.)", "", 6e3);
   }
   async function backupReminder(when, tries = 0) {
@@ -24078,24 +24854,40 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       [{ label: "Not now", value: null }, { label: "Save a copy", value: "go", kind: "primary" }]
     );
     if (v === "go") {
-      exportCharacter();
+      if (await exportCharacter() === false) return;
       toast("Saved a copy. Keep it somewhere safe (Files, Drive, email to yourself).", "", 6e3);
     }
   }
-  function exportCharacter() {
-    const c = CL();
-    markBackedUp(c);
-    setTimeout(renderSaveState, 0);
-    const blob = new Blob([JSON.stringify({ format: "elarun-character", version: 1, exportedAt: (/* @__PURE__ */ new Date()).toISOString(), character: c }, null, 1)], { type: "application/json" });
+  var characterFile = (c) => ({ text: JSON.stringify({ format: "elarun-character", version: 1, exportedAt: (/* @__PURE__ */ new Date()).toISOString(), character: c }, null, 1), name: fold(c.name).replace(/[^a-z0-9]+/g, "-") + "-character.json" });
+  async function shareFile(text, name) {
+    try {
+      if (!matchMedia("(pointer: coarse)").matches || !navigator.canShare) return false;
+      const f = new File([text], name, { type: "application/json" });
+      if (!navigator.canShare({ files: [f] })) return false;
+      await navigator.share({ files: [f], title: name });
+      return true;
+    } catch (e) {
+      return e?.name === "AbortError" ? "cancelled" : false;
+    }
+  }
+  function saveBlob(text, name) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = fold(c.name).replace(/[^a-z0-9]+/g, "-") + "-character.json";
+    a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => {
       URL.revokeObjectURL(a.href);
       a.remove();
     }, 1e3);
+  }
+  async function exportCharacter() {
+    const c = CL(), f = characterFile(c);
+    const r = await shareFile(f.text, f.name);
+    if (r === "cancelled") return false;
+    if (!r) saveBlob(f.text, f.name);
+    markBackedUp(c);
+    setTimeout(renderSaveState, 0);
   }
   var KIND_ORDER = { equipment: 8, class0: -10, background: -9, species: -8, abilities: -7, languages: -6, castability: -1, subclass: 0, skills: 1, feat: 2, expertise: 3, choice: 4, tools: 5, spellpick: 6, spells: 7 };
   var doneLabel = () => state.inFlow && state.flowHasMore ? "Next \u25B6" : "Done";
@@ -24385,6 +25177,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const sorted = () => (CL().pending || []).filter((x) => !opts.kinds || opts.kinds.includes(x.kind)).sort(pendingSort);
     const hist = [], seen = /* @__PURE__ */ new Set();
     state.inFlow = true;
+    state.justAdded = null;
     try {
       let p = sorted()[0];
       while (p) {
@@ -24419,6 +25212,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     } finally {
       state.inFlow = false;
       state.flowCanBack = false;
+      state.justAdded = null;
     }
   }
   async function levelDownDialog() {
@@ -24465,7 +25259,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const p = (CL().pending || []).find((x) => x.id === id);
     if (!p) return "done";
     const dmNote = p.dmNote ? `<div class="banner small"><b>Your DM:</b> ${esc(p.dmNote)}</div>` : "";
-    const about = dmNote + (p.text ? `<details class="feat about"${String(p.text).length < 600 ? " open" : ""}><summary>What ${esc(p.feature)} says</summary><div class="txt rt">${renderDesc(p.text)}</div></details>` : "");
+    const justDone = state.justAdded ? `<p class="banner small ok">\u2713 ${esc(state.justAdded)}</p>` : "";
+    state.justAdded = null;
+    const about = justDone + dmNote + (p.text ? `<details class="feat about"${String(p.text).length < 600 && !p.later ? " open" : ""}><summary>What ${esc(p.feature)} says</summary><div class="txt rt">${renderDesc(p.text)}</div></details>` : "");
     const later = state.inFlow ? [...state.flowCanBack ? [{ label: "\u25C0 Back", value: "back" }] : [], { label: "Stop for now", value: "stop" }, { label: "Skip", value: "later" }] : [{ label: "Stop for now", value: "stop" }, { label: "Later", value: "later" }];
     const run = {
       subclass: chooseSubclassDialog,
@@ -24752,6 +25548,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const picks = picked(), note = $("#opNote")?.value || "";
     if (!picks.length && !note.trim() && !await ask("Nothing chosen", "<p>Mark this as done without recording a choice?</p>", [{ label: "Back", value: false }, { label: "Mark done", value: true, kind: "primary" }])) return chooseOptionsDialog(p, about, later);
     let next = chooseOptions(CL(), p.id, picks, note).character;
+    const left = opts.length && !note.trim() ? (+p.count || 1) - picks.length : 0;
+    if (picks.length && left > 0) next = { ...next, pending: [...next.pending || [], { ...p, id: "op-" + Date.now().toString(36), count: left, title: `${p.feature}: ${left} more to choose` }] };
     if (p.origin === "species" && p.feature === "Size" && picks[0]) next = { ...next, size: picks[0].name };
     else if (p.origin === "species") for (const o of picks) next = applySpeciesOption(next, LB(), o);
     await apply({ character: next, events: [] });
@@ -27620,6 +28418,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           toast(`Kept ${l.map((x) => `${x.ab} +${x.value}`).join(", ")}; your scores are unchanged`, "done");
         }
       } else if (act === "creationCheck") await creationCheckDialog();
+      else if (act === "importAsks") await importAsksDialog();
       else if (act === "ccSlot") await creationCheckDialog({ startLevel: +ds.i });
       else if (act === "ftChange") {
         const n2 = ds.name, before = CL();
@@ -27651,8 +28450,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const incOpts = (list) => list.map((o) => [key2(o), incTxt(o)]);
     const bgE = () => ans.background ? resolve(c, lib, "background", ans.background).entry : null;
     const spE = () => ans.species ? resolve(c, lib, "species", ans.species).entry : null;
-    const featEntry2 = (n2) => n2 ? resolve(c, lib, "feat", n2).entry || resolve(c, lib, "feat", n2.replace(/\s*\([^)]*\)\s*$/, "")).entry : null;
-    const slotOpts = (s) => s.feat ? featOptions(featEntry2(s.feat)) : s.asi ? asiOptions() : [];
+    const featEntry4 = (n2) => n2 ? resolve(c, lib, "feat", n2).entry || resolve(c, lib, "feat", n2.replace(/\s*\([^)]*\)\s*$/, "")).entry : null;
+    const slotOpts = (s) => s.feat ? featOptions(featEntry4(s.feat)) : s.asi ? asiOptions() : [];
     const used = () => new Set([ans.originFeat, ans.speciesFeat, ...ans.slots.map((x) => x.feat)].filter(Boolean));
     const others = () => feats.filter((n2) => !used().has(n2)).map((name) => ({ name, from: (ans.others.find((o) => o.name === name) || {}).from || "dm" }));
     const baseLine = () => {
@@ -27664,7 +28463,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       s.feat = asiFeat.name;
       s.asi = null;
     }
-    const repeatable = (n2) => featRepeatable(featEntry2(n2));
+    const repeatable = (n2) => featRepeatable(featEntry4(n2));
     const usedFor = (n2, k) => {
       if (repeatable(n2)) return "";
       const same2 = (m) => m && featKey(m) === featKey(n2);
@@ -27676,7 +28475,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const slotFits = (s, e) => s.only ? s.only.includes(e.name) : !s.categories.length || s.categories.includes(e.fields?.Category);
     const slotSelect = (s, k) => {
       const mine = [...new Set(feats)].filter((n2) => {
-        const e = featEntry2(n2);
+        const e = featEntry4(n2);
         return e ? slotFits(s, e) : !s.only;
       });
       const db = dedupe(lib.all("feat")).filter((e) => slotFits(s, e) && !mine.some((n2) => featKey(n2) === featKey(e.name)));
@@ -27727,7 +28526,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           <label>Its Origin feat${bf ? ` (${esc(bf)})` : ""} ${sel('data-cc="originFeat"', featOpts("Not on this character"), ans.originFeat || "")}</label>` : '<p class="small muted">No background yet: choose the one your character took.</p>'}
         ${baseLine()}`;
       } else if (st.startsWith("slot:")) {
-        const k = +st.slice(5), s = ans.slots[k], e = featEntry2(s.feat), io = slotOpts(s);
+        const k = +st.slice(5), s = ans.slots[k], e = featEntry4(s.feat), io = slotOpts(s);
         title += `${s.cls} ${s.classLevel}: ${s.title}`;
         const allows = s.only ? `${esc(s.feature)} names its options: ${s.only.map(esc).join(" or ")}.` : `Allowed: ${(s.categories || []).map((x) => esc(x.replace(/ Feat$/, ""))).join(" or ")} feats${asiFeat && (s.categories || []).includes("General Feat") ? ", including Ability Score Improvement" : ""}.`;
         html = `<p class="small muted">Level ${s.levelIndex + 1} (${esc(s.cls)} ${s.classLevel}) gave a choice. ${allows} Feats already on your sheet are listed first.</p>
@@ -27853,8 +28652,40 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       if (v === "save") break;
     }
-    await apply({ character: applyCreationCheck(CL(), lib, ans) }, { snapshot: "Before the creation check" });
+    const done = applyCreationCheck(CL(), lib, ans), traced = done.importMatched ? traceSkills(done, lib).character : done;
+    await apply({ character: traced }, { snapshot: "Before the creation check" });
     toast("Creation check saved: feats and increases now say where they came from", "", 5e3);
+    return true;
+  }
+  async function importAsksDialog() {
+    for (let guard = 0; guard < 12; guard++) {
+      const a = skillAsks(CL(), LB())[0];
+      if (!a) return;
+      const v = await ask(
+        `Where did it come from? ${esc(a.label)}`,
+        `<p>${esc(a.label)} gave ${a.exp ? `Expertise in ${a.count} skill${a.count === 1 ? "" : "s"}` : `${a.count} skill proficienc${a.count === 1 ? "y" : "ies"}`}. More than one answer fits your character, so the sheet asks instead of guessing. Tick ${a.count === 1 ? "the one" : `the ${a.count}`} it gave. <span id="iaCount" class="muted"></span></p>
+      <div class="choice cols">${a.options.map((o) => `<label class="row ct-l"><input type="checkbox" data-ia="${esc(o)}"><span>${esc(o)}</span></label>`).join("")}</div>
+      <p class="small muted">This only records where it came from: your bonuses stay the same. It matters when you change your background or species, or level down.</p>`,
+        [{ label: "Later", value: null }, { label: "Save", value: "ok", kind: "primary" }],
+        {
+          onOpen: (body) => {
+            const upd = () => {
+              body.querySelector("#iaCount").textContent = `${body.querySelectorAll("[data-ia]:checked").length} of ${a.count} ticked`;
+            };
+            body.addEventListener("change", upd);
+            upd();
+          },
+          check: () => {
+            const n2 = document.querySelectorAll("#dlgBody [data-ia]:checked").length;
+            return n2 === Math.min(a.count, a.options.length) ? null : `Tick ${Math.min(a.count, a.options.length)}.`;
+          }
+        }
+      );
+      if (v !== "ok") return;
+      const picks = [...document.querySelectorAll("#dlgBody [data-ia]:checked")].map((i) => i.dataset.ia);
+      const answered = answerSkillAsk(CL(), a, picks);
+      await apply({ character: traceSkills(answered, LB()).character }, { snapshot: `Before recording ${a.label}` });
+    }
   }
   async function changeOriginDialog(kind) {
     const c = CL(), old = c[kind], word = kind === "species" ? "species" : "background";
@@ -28320,6 +29151,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const pool = () => {
       if (p.chooseList && !chosenList() && !all) return [];
       let src = lists.length && !all ? lists.flatMap((k) => classList(lib, k, 9)) : lib.all("spell");
+      if (p.only && !all) src = src.filter((e) => p.only.some((n2) => fold(n2) === fold(e.name)));
       if (p.level !== null && p.level !== void 0) src = src.filter((e) => p.orLower ? spellLevel(e) >= 1 && spellLevel(e) <= p.level : spellLevel(e) === p.level);
       if (p.ritual && !all) src = src.filter((e) => e.ritual || /ritual/i.test(`${e.fields?.["Casting Time"] || ""} ${(e.tags || []).join(" ")}`));
       if (p.school && !all) src = src.filter((e) => new RegExp(p.school, "i").test(`${e.fields?.School || ""} ${e.fields?.Level || ""} ${(e.tags || []).join(" ")}`));
@@ -28356,7 +29188,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       sel.f = f;
       return l;
     };
-    const v = await ask(p.title, `${about}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(" / "))}</b> list` : ""}${p.school ? ` (${esc(p.school)})` : ""}.</p>
+    let bookNote = "";
+    if (p.book) {
+      const ord = (n2) => n2 + (["th", "st", "nd", "rd"][(n2 % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n2 % 100] || "th");
+      const mine = (CL().spells || []).filter((s) => s.book === p.feature).map((s) => s.name);
+      const rest = (CL().pending || []).filter((x) => x.id !== p.id && x.feature === p.feature && x.book);
+      const what = p.school ? `${p.school} spell` : "spell";
+      bookNote = `<p class="banner small">${p.later ? `Your new <b>${ord(p.level)}-level spell slots</b> (${esc(p.cls)} ${p.classLevel}) give <b>1</b> free ${esc(what)} for your spellbook. This is that one: the first ${esc(p.feature)} picks are separate.` : `The ${p.count} free ${esc(what)}s ${esc(p.feature)} gives at ${esc(p.cls)} ${p.classLevel}.`}
+      ${mine.length ? `<br>Already in your book from ${esc(p.feature)}: <b>${esc(mine.join(", "))}</b>.` : ""}
+      ${rest.length ? `<br>Still to choose after this: ${rest.map((x) => x.later ? `1 for your ${ord(x.level)}-level slots` : `${x.count} from ${esc(x.cls)} ${x.classLevel}`).join(", ")}.` : ""}</p>`;
+    }
+    const v = await ask(p.title, `${about}${bookNote}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(" / "))}</b> list` : ""}${p.school ? ` (${esc(p.school)})` : ""}.</p>
     <div class="sf-top"><div id="psTray"></div></div><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells"><label class="row small"><input type="checkbox" id="psAll"> Show spells from every list</label>
     <div id="psBar" class="sf-bar">${finderBarHtml(fLevels(), sel, { showLevels: p.level == null })}</div>
     <div id="psList" class="choice">${html()}</div>`, [...later, { label: doneLabel(), value: "ok", kind: "primary" }], {
@@ -28416,7 +29258,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v !== "ok") return v || "later";
     if (!chosen.size) return "later";
     await apply({ character: chooseSpells(CL(), p.id, [...chosen]).character, events: [] });
-    toast(`Added ${[...chosen].join(", ")}`);
+    const added = `${[...chosen].join(", ")} added${p.book ? " to your spellbook" : ""}.`;
+    if (state.inFlow) state.justAdded = added;
+    toast(added);
     return "done";
   }
   async function castAbilityDialog(p, about, later) {
@@ -28612,7 +29456,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     $("#main").style.display = "";
     render();
     await importCheckDialog({ intro: `<p class="ic-intro"><b>${esc(c.name)}</b> imported: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ""}`).join(" / "))}, ${esc(c.species || "")}. Sort these now or later (the <b>Import check</b> bar).</p>` });
+    await importFollowUp();
     if (syncOn()) runSync();
+  }
+  async function importFollowUp() {
+    if (!CL() || !LB()) return;
+    if (needsCreationCheck(CL())) await creationCheckDialog({ fromImport: true });
+    if (skillAsks(CL(), LB()).length) await importAsksDialog();
   }
   var REIMPORT_KEEP = ["id", "play", "reminders", "battlePins", "battleOAPins", "battleHide", "battleOrder", "battleNotes", "battleOA", "actionPrefs", "companions", "notes", "portrait", "restNotes", "trackerCats", "allowedSources", "sourcesLock", "sourcesLocked", "dmLock", "locked", "adjust", "spiritsAway", "stamps"];
   async function reimportCharacter() {
@@ -29227,7 +30077,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 226;
+  var BUILD = 233;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

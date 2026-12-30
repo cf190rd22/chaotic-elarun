@@ -644,6 +644,14 @@ export function clearOption(c, lib, feature, optionNames = []) {
   const old = (next.custom?.features || []).filter(isOld);
   if (!old.length) return next;
   next.custom.features = next.custom.features.filter((f) => !isOld(f));
+  undoOptions(next, lib, feature, old);
+  for (const l of next.levels || []) if (l.choices && feature in l.choices) delete l.choices[feature];
+  return next;
+}
+
+/** What picked options gave goes with them (already taken off the character's features): training, an extra
+    cantrip's spells and its open choice, a lineage's spells and uses. Changes next in place. */
+export function undoOptions(next, lib, feature, old) {
   // Training a class gives by itself (its fields) is kept: a Fighter/Druid keeps Martial weapons.
   const classFields = [...new Set((next.levels || []).map((l) => l.cls))].map((n) => lib.find('class', n)?.fields || {});
   const fromClass = (kind, name) => { const w = fold(name).split(' ')[0]; return classFields.some((f) => Object.entries(f).some(([k, v]) => new RegExp(kind, 'i').test(k) && fold(String(v)).includes(w))); };
@@ -661,6 +669,4 @@ export function clearOption(c, lib, feature, optionNames = []) {
       if (u) { const key = 'use:' + fold(u.label).replace(/[^a-z0-9]+/g, '-'); next.trackers = (next.trackers || []).filter((x) => x.key !== key); }
     }
   }
-  for (const l of next.levels || []) if (l.choices && feature in l.choices) delete l.choices[feature];
-  return next;
 }

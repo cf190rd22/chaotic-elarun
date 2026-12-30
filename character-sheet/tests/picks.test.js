@@ -52,3 +52,21 @@ test('a skill a feat gave is recorded for that feat and can be changed alone', (
   const after = chooseSkills(r.character, 'p2', ['History']).character;
   assert.deepEqual(profRecords(after, lib, 0, 'Skilful').skills, ['History']);
 });
+
+test('a feature that prints an options list inside it asks for nothing from that list', async () => {
+  const { ownText, readChoice: rc } = await import('../lib/levelup.js');
+  const t = 'When you use your Magical Cunning feature, you regain all your expended Pact Magic spell slots.\nEldritch Invocation Options\nLessons of the First Ones\nYou gain one Origin feat of your choice.';
+  assert.equal(rc(ownText(t)), null);
+  assert.ok(rc(t), 'the whole text would have asked for an Origin feat');
+});
+
+test('taking back one feature’s skills leaves another source’s tool alone', async () => {
+  const { takeBackProf } = await import('../lib/levelup.js');
+  const c = newCharacter({ name: 'T' });
+  c.levels = [{ cls: 'Cleric', choices: { skills: ['History'], expertise: ['History'], tools: ['Lute'], by: { 'Blessings of Knowledge': { skills: ['History'], expertise: ['History'] } } } }];
+  c.proficiencies.skills = { History: 2 }; c.proficiencies.tools = ['Lute'];
+  const went = takeBackProf(c, 0, 'Blessings of Knowledge', c.levels[0].choices.by['Blessings of Knowledge']);
+  assert.deepEqual(went, ['History (Expertise)', 'History']);
+  assert.deepEqual(c.proficiencies.skills, {}); assert.deepEqual(c.proficiencies.tools, ['Lute']);
+  assert.deepEqual(c.levels[0].choices.tools, ['Lute']); assert.equal(c.levels[0].choices.by, undefined);
+});

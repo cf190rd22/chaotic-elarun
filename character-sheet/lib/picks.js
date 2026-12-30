@@ -2,14 +2,20 @@
    option's extra spell): the spell goes and the same pick opens again, for one spell. Every pick made here keeps how it
    was made on the spell (pick); an imported or older character's is worked out from the class, feat or species. */
 import { resolve, derive } from './engine.js';
-import { choicesForLevel, featChoicesAs } from './levelup.js';
-import { speciesChoices } from './build.js';
+import { choicesForLevel, featChoicesAs, takeBackProf } from './levelup.js';
+import { speciesChoices, undoOptions } from './build.js';
 import { fold } from './text.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const spellLevel = (lib, name) => { const e = lib.find('spell', name); const v = parseInt(e?.fields?.Level, 10); return Number.isFinite(v) ? v : (/cantrip/i.test(e?.fields?.Level || '') ? 0 : null); };
 const fits = (p, lvl) => lvl == null || p.level == null || (lvl === 0 ? p.level === 0 : p.level > 0 && (p.orLower ? lvl <= p.level : lvl === p.level));
-const atLevel = (c, lib, i) => { const upTo = (n) => ({ ...c, levels: c.levels.slice(0, n), pending: [] }); try { return choicesForLevel(upTo(i + 1), lib, i, derive(upTo(i), lib), derive(upTo(i + 1), lib)).map((p) => ({ ...p, levelIndex: i })); } catch { return []; } };
+const atCache = new WeakMap();
+const atLevel = (c, lib, i) => {
+  let m = atCache.get(c); if (!m) atCache.set(c, (m = new Map()));
+  if (!m.has(i)) m.set(i, atLevel0(c, lib, i));
+  return m.get(i);
+};
+const atLevel0 = (c, lib, i) => { const upTo = (n) => ({ ...c, levels: c.levels.slice(0, n), pending: [] }); try { return choicesForLevel(upTo(i + 1), lib, i, derive(upTo(i), lib), derive(upTo(i + 1), lib)).map((p) => ({ ...p, levelIndex: i })); } catch { return []; } };
 const featEntry = (c, lib, name) => resolve(c, lib, 'feat', name).entry || resolve(c, lib, 'feat', String(name).replace(/\s*\([^)]*\)\s*$/, '')).entry || null;
 
 /** Whether the spell came from a pick (worth listing with its source under Options): quick, no lookups. */
@@ -89,16 +95,90 @@ export function reopenProf(c, lib, i, feature, newId = () => 'rq-' + Date.now().
   const rec = profRecords(c, lib, i, feature);
   const specs = profPicksAt(c, lib, i).filter((p) => p.feature === feature);
   if (!rec || !specs.length) return null;
-  const next = clone(c), lv = next.levels[i], ch = lv.choices;
-  const sk = (next.proficiencies.skills = { ...(next.proficiencies.skills || {}) });
-  for (const s of rec.expertise) if (sk[s] === 2) sk[s] = 1;
-  for (const s of rec.skills) if (sk[s] === 1) delete sk[s];
-  // A tool another choice also gave stays.
-  const elsewhere = (t) => (next.levels || []).some((l, j) => (j !== i ? l.choices?.tools || [] : []).some((x) => fold(x) === fold(t))) || Object.values(next.origins || {}).some((o) => (o.tools || []).some((x) => fold(x) === fold(t)));
-  next.proficiencies.tools = (next.proficiencies.tools || []).filter((t) => !rec.tools.some((x) => fold(x) === fold(t)) || elsewhere(t));
-  for (const k of PROF_KINDS) if (ch[k]) { const gone = new Set(rec[k].map(fold)); ch[k] = ch[k].filter((x) => !gone.has(fold(x))); }
-  if (ch.by) delete ch.by[feature];
+  const next = clone(c);
+  takeBackProf(next, i, feature, rec);
   const ids = [];
   next.pending = [...(next.pending || []).filter((q) => !(q.levelIndex === i && q.feature === feature && PROF_KINDS.includes(q.kind))), ...specs.map((p) => { const id = newId(); ids.push(id); return { ...p, id }; })];
   return { character: next, ids, had: rec };
+}
+
+/* ---------- the same for a species' choices (Keen Senses, Skillful) and the feats it gave (Versatile: Skilled) ---------- */
+const originSpecs = (c, lib, origin) => {
+  const out = [];
+  if (origin === 'species' && c.species) { const e = resolve(c, lib, 'species', c.species).entry; if (e) out.push(...speciesChoices(e)); }
+  for (const f of (c.feats || []).filter((x) => x.origin === origin)) { const e = featEntry(c, lib, f.name); if (e) out.push(...featChoicesAs(e, f.name).map((p) => ({ ...p, feature: f.name }))); }
+  return out.filter((p) => PROF_KINDS.includes(p.kind)).map((p) => ({ ...p, levelIndex: null, origin }));
+};
+
+/** What one of an origin's choices gave: { skills, expertise, tools }, or null. */
+export function originProfRecords(c, origin, feature) {
+  const r = c.origins?.[origin]?.by?.[feature];
+  return r && PROF_KINDS.some((k) => r[k]?.length) ? { skills: r.skills || [], expertise: r.expertise || [], tools: r.tools || [] } : null;
+}
+
+/** Takes back what one of an origin's choices gave and asks it again. Returns { character, ids } or null. */
+export function reopenOriginProf(c, lib, origin, feature, newId = () => 'ro-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)) {
+  const rec = originProfRecords(c, origin, feature);
+  const specs = originSpecs(c, lib, origin).filter((p) => p.feature === feature);
+  if (!rec || !specs.length) return null;
+  const next = clone(c), o = next.origins[origin];
+  // Another source of the same skill or tool keeps it.
+  const elsewhere = (key, n) => (next.levels || []).some((l) => (l.choices?.[key] || []).some((x) => fold(x) === fold(n)))
+    || Object.entries(next.origins || {}).some(([k, v]) => Object.entries(v.by || {}).some(([f, r]) => !(k === origin && f === feature) && (r[key] || []).some((x) => fold(x) === fold(n))));
+  const sk = (next.proficiencies.skills = { ...(next.proficiencies.skills || {}) });
+  for (const s of rec.expertise) if (sk[s] === 2 && !elsewhere('expertise', s)) sk[s] = 1;
+  for (const s of rec.skills) if (sk[s] === 1 && !elsewhere('skills', s)) delete sk[s];
+  next.proficiencies.tools = (next.proficiencies.tools || []).filter((t) => !rec.tools.some((x) => fold(x) === fold(t)) || elsewhere('tools', t));
+  for (const k of PROF_KINDS) if (o[k]) { const g = new Set(rec[k].map(fold)); o[k] = o[k].filter((x) => !g.has(fold(x))); }
+  o.by = { ...o.by }; delete o.by[feature];
+  const ids = [];
+  next.pending = [...(next.pending || []).filter((q) => !(q.origin === origin && q.feature === feature && PROF_KINDS.includes(q.kind))), ...specs.map((p) => { const id = newId(); ids.push(id); return { ...p, id }; })];
+  return { character: next, ids, had: rec };
+}
+
+/* ---------- a spellcasting ability chosen for a feat's or a species' spells (Magic Initiate, Elven Lineage) ---------- */
+/** Every such choice the character has: [{ feature, spec, current }]. */
+export function castChoices(c, lib) {
+  const out = [];
+  for (const f of c.feats || []) {
+    const e = featEntry(c, lib, f.name); if (!e) continue;
+    const spec = featChoicesAs(e, f.name).map((p) => ({ ...p, feature: f.name })).find((p) => p.kind === 'castability');
+    if (spec) out.push({ feature: f.name, spec: { ...spec, levelIndex: f.levelIndex ?? null, ...(f.origin && !String(f.origin).startsWith('manual:') ? { origin: f.origin } : {}) }, current: c.castAbility?.[f.name] || null });
+  }
+  const sp = c.species ? resolve(c, lib, 'species', c.species).entry : null;
+  const spec = sp ? speciesChoices(sp).find((p) => p.kind === 'castability') : null;
+  if (spec) out.push({ feature: spec.feature, spec: { ...spec, levelIndex: null, origin: 'species' }, current: c.castAbility?.[spec.feature] || null });
+  return out;
+}
+/** Asks one of them again (the choice made replaces the old one; cancelling keeps it). Returns { character, id } or null. */
+export function reopenCast(c, lib, feature, newId = () => 'rc-' + Date.now().toString(36)) {
+  const x = castChoices(c, lib).find((y) => y.feature === feature);
+  if (!x) return null;
+  const id = newId();
+  return { character: { ...c, pending: [...(c.pending || []).filter((q) => !(q.kind === 'castability' && q.feature === feature)), { ...x.spec, id }] }, id };
+}
+
+/* ---------- options picked at a level (invocations, maneuvers, Metamagic, a Fighting Style's pick…) ---------- */
+/** The options one feature's choice gave at level i (or from an origin), as kept on the character. */
+export function optionPicks(c, i, feature, origin = null) {
+  return (c.custom?.features || []).filter((f) => f.group === feature && (origin ? f.origin === origin : f.levelIndex === i));
+}
+/** The choice that gave them, worked out again from the class, subclass or feat at that level. */
+export function optionSpec(c, lib, i, feature) {
+  if (i == null) return null;
+  return [...atLevel(c, lib, i), ...((c.feats || []).filter((f) => f.levelIndex === i).flatMap((f) => { const e = featEntry(c, lib, f.name); return e ? featChoicesAs(e, f.name).map((p) => ({ ...p, levelIndex: i })) : []; }))]
+    .find((p) => p.kind === 'choice' && p.feature === feature) || null;
+}
+/** Takes back the options one feature's choice gave at level i, and what they gave, and asks the choice again. */
+export function reopenOption(c, lib, i, feature, newId = () => 'rn-' + Date.now().toString(36)) {
+  const old = optionPicks(c, i, feature), spec = optionSpec(c, lib, i, feature);
+  if (!old.length || !spec) return null;
+  const next = clone(c);
+  next.custom.features = next.custom.features.filter((f) => !(f.group === feature && f.levelIndex === i));
+  undoOptions(next, lib, feature, old);
+  const lv = next.levels[i];
+  if (lv?.choices) { delete lv.choices[feature]; }
+  const id = newId();
+  next.pending = [...(next.pending || []).filter((q) => !(q.levelIndex === i && q.feature === feature && q.kind === 'choice')), { ...spec, count: spec.count || old.length, id, title: `${feature}: choose ${spec.count || old.length} in place of ${old.map((o) => o.name).join(', ')}` }];
+  return { character: next, id, had: old.map((o) => o.name) };
 }

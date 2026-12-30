@@ -152,20 +152,63 @@ export function inlineOptions(text) {
   return led.length >= 2 ? led : null;
 }
 
+/** A feature's own text, without an options section printed inside it (the Warlock's Eldritch Master carries every
+    Eldritch Invocation: "You gain one Origin feat of your choice" there is an invocation's, not Eldritch Master's). */
+export function ownText(text) {
+  const L = String(text || '').split('\n');
+  const k = L.findIndex((l, i) => i > 0 && /^[A-Z][A-Za-z’' ]{2,40} Options$/.test(l.trim()));
+  return k > 0 ? L.slice(0, k).join('\n') : String(text || '');
+}
+
+/** Options for a choice whose list is printed elsewhere in the database: another class's "… Options" (Stolen Secrets'
+    Eldritch Invocation), or an entry of its own ("Level 3: Adventurer's Talents", "Persona Mask Options"). Exact names only. */
+const libOptCache = new WeakMap();
+export function libOptions(lib, what, cls = null) {
+  if (!lib?.all || !what) return null;
+  const norm = (x) => fold(String(x || '').replace(/[’']/g, "'")).replace(/^level \d+:\s*/, '').replace(/\boptions?\b/g, '').replace(/s\b/g, '').replace(/\s+/g, ' ').trim();
+  const w = norm(what); if (!w) return null;
+  let cache = libOptCache.get(lib); if (!cache) libOptCache.set(lib, (cache = new Map()));
+  const key = w + '|' + (cls || ''); if (cache.has(key)) return cache.get(key);
+  let found = null;
+  for (const e of [...lib.all('class'), ...lib.all('subclass'), ...lib.all('other')]) {
+    if (e.type === 'subclass' && cls && e.fields?.Class && fold(e.fields.Class) !== fold(cls)) continue;
+    // A whole entry that is the list.
+    const n = norm(e.name);
+    if (n === w || n.endsWith(' ' + w)) {
+      const heads = [...String(e.text || '').matchAll(/^###\s+(.+)$/gm)].map((m) => m[1].trim());
+      const opts = heads.length >= 2 ? heads.map((h) => ({ name: h, text: (String(e.text).split(new RegExp('^###\\s+' + h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'm'))[1] || '').split(/^###\s/m)[0].trim() })) : parseOptions(e.text);
+      if (opts.length >= 2) { found = { feature: e.name, options: opts }; break; }
+    }
+    // A "… Options" list inside an entry.
+    for (const b of optionBlocks(e)) {
+      if (norm(b.name) !== w) continue;
+      const opts = parseOptions(b.text);
+      if (opts.length >= 2) { found = { feature: b.name, options: opts }; break; }
+    }
+    if (found) break;
+  }
+  cache.set(key, found);
+  return found;
+}
+
 /** Every options list in an entry: features named "… Options", and "… Options" headings inside a feature's text
     (the Warlock's Eldritch Invocation Options and the Sorcerer's Metamagic Options sit inside another feature). */
 export function optionBlocks(entry) {
   const out = [];
   for (const s of entry?.sections || []) for (const it of s.items || []) {
     if (/options$/i.test(it.name)) out.push({ name: it.name, text: it.text || '' });
+    // "The following options are available to your Misfortunist feature.": that feature's options.
+    const avail = /following options are available to your (.+?) feature/i.exec(it.name);
+    if (avail) out.push({ name: `${avail[1]} Options`, text: it.text || '', feature: avail[1] });
     const L = String(it.text || '').split('\n');
     L.forEach((l, k) => { if (/^[A-Z][A-Za-z’' ]{2,40} Options$/.test(l.trim()) && fold(l.trim()) !== fold(it.name)) out.push({ name: l.trim(), text: L.slice(k + 1).join('\n') }); });
   }
   return out;
 }
 
-function optionsFor(entry, what) {
+function optionsFor(entry, what, feature = null) {
   if (!entry || !what) return null;
+  if (feature) for (const b of optionBlocks(entry)) if (b.feature && fold(b.feature) === fold(feature)) { const o = parseOptions(b.text); if (o.length >= 2) return { feature: b.name, options: o }; }
   const sing = (x) => fold(x).replace(/\boptions?\b/g, '').replace(/s\b/g, '').replace(/\s+/g, ' ').trim();
   const w = sing(what), last = w.split(' ').pop();
   for (const b of optionBlocks(entry)) {
@@ -748,7 +791,7 @@ export function choicesForLevel(c, lib, i, before, after) {
       const bp = bookPick(f.text), what = bp.school || bp.lists[0];
       out.push({ ...base, kind: 'spellpick', title: `${f.name}: ${bp.count} ${what} spell${bp.count > 1 ? 's' : ''} for your spellbook (level ${bp.level} or lower)`, feature: f.name, text: f.text, ...bp });
     } else {
-      let ch = readChoice(f.text);
+      let ch = readChoice(ownText(f.text));
       // "You have dedicated yourself to one of the following sacred roles of your choice." (Primal Order, Divine Order)
       const role = !ch && /\bone of the following ([a-z][a-z ]{1,30}?) of your choice/i.exec(f.text);
       const roleSentence = role ? f.text.slice(Math.max(f.text.lastIndexOf('.', role.index), f.text.lastIndexOf('\n', role.index)) + 1, role.index) : '';
@@ -765,7 +808,7 @@ export function choicesForLevel(c, lib, i, before, after) {
         out.push({ ...base, kind: 'spirits', title: `${f.name}: choose ${ch.count} spirit${ch.count > 1 ? 's' : ''}`, feature: f.name, text: f.text, count: ch.count });
       } else if (ch) {
         const inline = /following/i.test(ch.what) ? inlineOptions(f.text) : null;
-        const opts = inline ? { options: inline, feature: f.name } : optionsFor(f.kind === 'subclass' ? se : ce, ch.what) || optionsFor(f.kind === 'subclass' ? ce : se, ch.what);
+        const opts = inline ? { options: inline, feature: f.name } : optionsFor(f.kind === 'subclass' ? se : ce, ch.what, f.name) || optionsFor(f.kind === 'subclass' ? ce : se, ch.what) || libOptions(lib, ch.what, cls);
         out.push({ ...base, kind: 'choice', title: role ? `${f.name}: choose one of the ${role[1]}` : `${f.name}: choose ${ch.count} ${ch.what}`, feature: f.name, text: f.text, count: ch.count, what: ch.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
       }
     }
@@ -778,12 +821,12 @@ export function choicesForLevel(c, lib, i, before, after) {
     // "Each time your proficiency bonus increases, you learn an additional language of your choice." (Song of the Spirits)
     if (after.pb > before.pb && /each time your proficiency bonus increases, you (?:learn|gain) (?:an additional|one|another) language/i.test(it.text || '') && !has('languages'))
       out.push({ ...base, kind: 'languages', title: `${it.name}: choose 1 language`, feature: it.name, text: it.text, count: 1 });
-    for (const x of laterChoices(it.text, lvl)) {
+    for (const x of laterChoices(ownText(it.text), lvl)) {
       if (x.kind === 'expertise') { if (!has('expertise')) out.push({ ...base, kind: 'expertise', title: 'Expertise', feature: it.name, text: it.text, count: x.count }); continue; }
       if (has('choice', (p) => fold(p.what) === fold(x.what))) continue;
       const sc = sectionChoice(x, it.name);
       if (sc) { if (!has(sc.kind, (p) => p.feature === it.name)) out.push({ ...base, ...sc, title: `${it.name}: ${sc.title.split(': ')[1].replace(/^choose /, '')} more`, feature: it.name, text: it.text }); continue; }
-      const opts = optionsFor(entry, x.what);
+      const opts = optionsFor(entry, x.what, it.name) || libOptions(lib, x.what, cls);
       out.push({ ...base, kind: 'choice', title: `${it.name}: ${x.count} more ${x.what}`, feature: it.name, text: it.text, count: x.count, what: x.what, options: opts?.options || null, optionsFeature: opts?.feature || null });
     }
   }
@@ -807,7 +850,7 @@ export function choicesForLevel(c, lib, i, before, after) {
     const existing = out.find((p) => p.kind === 'choice' && (fold(p.feature).includes(word) || fold(p.what || '').includes(word)));
     if (existing) { existing.count = Math.max(existing.count, d); existing.title = `${existing.feature}: choose ${existing.count} ${existing.what === 'weapon mastery' ? 'kinds of weapon' : existing.what}`; continue; }
     const it = (ce?.sections || []).flatMap((s) => s.items || []).find((x) => fold(x.name).includes(word) || fold(h).includes(fold(x.name)));
-    const opts = optionsFor(ce, h) || optionsFor(se, h);
+    const opts = optionsFor(ce, h) || optionsFor(se, h) || libOptions(lib, h, cls);
     const isNew = feats.some((f) => fold(f.name).includes(word));
     out.push({ ...base, kind: 'choice', title: isNew ? `${h}: choose ${d}` : `${h}: ${d} more`, feature: it ? it.name : h, text: it ? it.text : '', count: d, what: h, options: opts?.options || (/mastery/i.test(h) ? masteryOptions(lib) : null), optionsFeature: opts?.feature || null });
   }
@@ -865,7 +908,7 @@ export function choicesForLevel(c, lib, i, before, after) {
   for (const f of feats) {
     if (out.some((p) => p.feature === f.name)) continue;
     if (/ subclass$/.test(bare(f.name)) || /^(ability score improvement|epic boon|fighting style|expertise|spellcasting|pact magic)$/.test(bare(f.name))) continue;
-    const unread = unreadChoices(f.text);
+    const unread = unreadChoices(ownText(f.text));   // not an options list printed inside it (Eldritch Master's invocations)
     if (unread.length) out.push(...unreadPending(base, f.name, f.text, unread));
   }
   return out.map((p) => ({ id: newId(), ...p }));
@@ -1258,6 +1301,23 @@ function record(next, p, lv, key, values) {
   }
 }
 
+const PROF_KEYS = ['skills', 'expertise', 'tools'];
+/** Takes back what one feature's choice at level i gave ({ skills, expertise, tools }): the proficiencies (a tool another
+    choice also gave stays) and the level's record of them. Changes next in place; returns what went, for a note. */
+export function takeBackProf(next, i, feature, rec) {
+  const ch = next.levels[i].choices = next.levels[i].choices || {};
+  const sk = (next.proficiencies.skills = { ...(next.proficiencies.skills || {}) });
+  const went = [];
+  for (const x of rec.expertise || []) if (sk[x] === 2) { sk[x] = 1; went.push(`${x} (Expertise)`); }
+  for (const x of rec.skills || []) if (sk[x] === 1) { delete sk[x]; went.push(x); }
+  const elsewhere = (t) => (next.levels || []).some((l, j) => (j !== i ? l.choices?.tools || [] : []).some((y) => fold(y) === fold(t))) || Object.values(next.origins || {}).some((o) => (o.tools || []).some((y) => fold(y) === fold(t)));
+  const tools = rec.tools || [];
+  next.proficiencies.tools = (next.proficiencies.tools || []).filter((t) => { const gone = tools.some((y) => fold(y) === fold(t)) && !elsewhere(t); if (gone) went.push(t); return !gone; });
+  for (const k of PROF_KEYS) if (ch[k]) { const g = new Set((rec[k] || []).map(fold)); ch[k] = ch[k].filter((x) => !g.has(fold(x))); }
+  if (ch.by) { delete ch.by[feature]; if (!Object.keys(ch.by).length) delete ch.by; }
+  return went;
+}
+
 /** Choose a subclass. Its features up to the class level arrive, with any choices they bring. */
 /** A "Choose your subclass" choice for a class that has reached its subclass level without one
     (for characters whose choice went missing, or was skipped and cleared). */
@@ -1292,12 +1352,16 @@ export function changeSubclass(c, lib, cls) {
   const se = resolve(c, lib, 'subclass', old).entry;
   const feats = new Set([...(se?.sections || []).flatMap((s) => (s.items || []).map((it) => fold(String(it.name).replace(/\s*\(.*\)\s*$/, '')).trim())),
     ...(c.custom?.features || []).filter((f) => f.group === old).map((f) => fold(f.name).trim())]);
-  const mine = (n) => n && (feats.has(fold(String(n).replace(/\s*\(.*\)\s*$/, '')).trim()) || fold(n).trim() === fold(old).trim());
+  // A feature the class has too (a subclass entry that repeats the class's own Expertise) stays: it isn't the subclass's.
+  const ce = resolve(c, lib, 'class', cls).entry;
+  const own = new Set((ce?.sections || []).flatMap((x) => (x.items || []).map((it) => fold(String(it.name).replace(/\s*\(.*\)\s*$/, '')).trim())));
+  const base = (n) => fold(String(n).replace(/\s*\(.*\)\s*$/, '')).trim();
+  const mine = (n) => n && ((feats.has(base(n)) && !own.has(base(n))) || fold(n).trim() === fold(old).trim());
   const removed = [];
   const keepT = (t) => !(t.origin === 'subclass' || t.auto) || !(mine(t.link) || mine(t.label));
   for (const t of next.trackers || []) if (!keepT(t)) removed.push('Tracker: ' + t.label);
   next.trackers = (next.trackers || []).filter(keepT);
-  const keepS = (s) => !(s.auto === 'subclass' || mine(s.from));
+  const keepS = (s) => !(s.auto === 'subclass' || mine(s.from) || mine(s.book));   // also a Savant's free spellbook spells
   for (const s of next.spells || []) if (!keepS(s)) removed.push('Spell: ' + s.name);
   next.spells = (next.spells || []).filter(keepS);
   if (next.custom?.features) {
@@ -1306,6 +1370,28 @@ export function changeSubclass(c, lib, cls) {
     next.custom.features = next.custom.features.filter(keepF);
   }
   next.pending = (next.pending || []).filter((q) => !mine(q.feature) && !(q.kind === 'subclass' && q.cls === cls));
+  // Skills, Expertise and tools its features' choices gave (Blessings of Knowledge, Bonus Proficiencies…).
+  (next.levels || []).forEach((l, i) => {
+    const ch = l.choices || {};
+    const by = Object.entries(ch.by || {}).filter(([f]) => mine(f));
+    let recs = by.map(([f, r]) => [f, { skills: r.skills || [], expertise: r.expertise || [], tools: r.tools || [] }]);
+    if (!recs.length && PROF_KEYS.some((k) => ch[k]?.length)) {
+      // An older record says only what the level gave: the subclass's when every such choice that level was its own.
+      const upTo = (n) => ({ ...c, levels: c.levels.slice(0, n), pending: [] });
+      let specs = [];
+      try { specs = choicesForLevel(upTo(i + 1), lib, i, derive(upTo(i), lib), derive(upTo(i + 1), lib)).filter((p) => PROF_KEYS.includes(p.kind)); } catch { specs = []; }
+      const claimed = new Set(Object.values(ch.by || {}).flatMap((f) => PROF_KEYS.flatMap((k) => f[k] || [])).map(fold));
+      if (specs.length && specs.every((p) => mine(p.feature))) {
+        const gives = new Set(specs.flatMap((p) => p.kind === 'skills' ? ['skills', ...(p.expertIfHave ? ['expertise'] : []), ...(p.tools ? ['tools'] : [])] : [p.kind]));
+        const left = (k) => gives.has(k) ? (ch[k] || []).filter((x) => !claimed.has(fold(x))) : [];
+        recs = [[specs[0].feature, { skills: left('skills'), expertise: left('expertise'), tools: left('tools') }]];
+      }
+    }
+    for (const [f, rec] of recs) {
+      const got = takeBackProf(next, i, f, rec);
+      if (got.length) removed.push(`${f}: ${got.join(', ')}`);
+    }
+  });
   for (const l of next.levels || []) {
     if (!l.choices) continue;
     if (l.choices.subclass?.cls === cls) delete l.choices.subclass;

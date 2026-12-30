@@ -2197,6 +2197,137 @@ mark.fip.cur { background: var(--amber); color: #111; outline-color: var(--amber
 .sage-box { border-color: rgba(107,203,203,.45); background: rgba(107,203,203,.06); }
 .sage-box h3 { color: #4fb3b3; }
 #homeBtn .logo { color: var(--accent); }
+/* ---------- Combat board ---------- */
+#board { position: fixed; inset: 0; z-index: 900; background: var(--bg); display: flex; flex-direction: column;
+  --bd-floor: #f4efe4; --bd-line: rgba(90,80,60,.10); --bd-zone: #fffaf0; --bd-zs1: #d9cfbb; --bd-zs2: #c9bea6; --bd-pc: #1f8f84; --bd-mon: #c8553a;
+  --b-melee: #e0782f; --b-close: #d4a72c; --b-move: #3f9f5a; --b-dash: #3a7bd5; --b-far: #8a93a6; }
+:root[data-theme="dark"] #board { --bd-floor: #1b2130; --bd-line: rgba(200,210,240,.07); --bd-zone: #232b3d; --bd-zs1: #121722; --bd-zs2: #0c1018; --bd-pc: #2bb3a5; --bd-mon: #e0694c; }
+body.board-open { overflow: hidden; }
+.bd-top { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--panel); flex-wrap: wrap; }
+.bd-title { font-size: 16px; }
+.bd-round { color: var(--muted); } .bd-round b, .bd-now { color: var(--text); font-weight: 600; }
+.bd-turnbtns { display: inline-flex; gap: 6px; }
+.bd-legend { display: inline-flex; gap: 12px; margin-left: 10px; font-size: 13px; flex-wrap: wrap; }
+.bd-lg i, .bd-dn i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; background: var(--c); }
+.bd-lg small, .bd-dn small { color: var(--muted); }
+.bd-b-melee { --c: var(--b-melee); } .bd-b-close { --c: var(--b-close); } .bd-b-move { --c: var(--b-move); } .bd-b-dash { --c: var(--b-dash); } .bd-b-far { --c: var(--b-far); }
+.bd-gap { flex: 1; }
+.bd-x { font-size: 20px; line-height: 1; padding: 4px 12px; }
+.bd-body { flex: 1; display: grid; grid-template-columns: 1fr 360px; min-height: 0; }
+.bd-stage { position: relative; overflow: hidden; outline: none; cursor: grab; touch-action: none; background: radial-gradient(ellipse at 50% 40%, var(--panel) 0%, var(--bg) 75%); }
+.bd-stage:active { cursor: grabbing; }
+.bd-floor { position: absolute; left: 0; top: 0; width: 1200px; height: 800px; transform-origin: 0 0; background: var(--bd-floor); border-radius: 24px;
+  box-shadow: 0 0 0 1px var(--bd-zs1), 0 30px 60px rgba(0,0,0,.12); }
+.bd-grid { position: absolute; inset: 0; border-radius: inherit; background-image: linear-gradient(var(--bd-line) 2px, transparent 2px), linear-gradient(90deg, var(--bd-line) 2px, transparent 2px); background-size: 50px 50px; }
+.bd-zone { position: absolute; background: var(--bd-zone); border-radius: 18px; border: 3px solid var(--bd-zs1); cursor: move; }
+.bd-zone.k-hazard { background: color-mix(in srgb, #e5673f 22%, var(--bd-zone)); border-color: #e5673f; }
+.bd-zone.k-difficult { background: repeating-linear-gradient(45deg, var(--bd-zone) 0 14px, color-mix(in srgb, #b08a4a 18%, var(--bd-zone)) 14px 28px); }
+.bd-zone.k-cover { background: color-mix(in srgb, #5d8a5a 20%, var(--bd-zone)); border-color: #6f9a6b; }
+.bd-zone.k-high { background: color-mix(in srgb, #4f7fd0 18%, var(--bd-zone)); border-color: #6c93d8; }
+.bd-zone.k-dark { background: color-mix(in srgb, #20243a 55%, var(--bd-zone)); border-color: #3b4060; }
+.bd-zone.sel { outline: 6px solid var(--accent); outline-offset: 4px; }
+.bd-zgrip { position: absolute; right: -10px; bottom: -10px; width: 34px; height: 34px; border-radius: 50%; background: var(--panel); border: 4px solid var(--accent); cursor: nwse-resize; opacity: 0; }
+.bd-zone:hover .bd-zgrip, .bd-zone.sel .bd-zgrip { opacity: 1; }
+.bd-ring { position: absolute; border-radius: 50%; border: 4px dashed var(--c); background: color-mix(in srgb, var(--c) 6%, transparent); pointer-events: none; }
+.bd-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.bd-lines .bd-eng { stroke: var(--b-melee); stroke-width: 4; stroke-linecap: round; opacity: .75; }
+.bd-lines .bd-to { stroke: var(--c); stroke-width: 2; stroke-dasharray: 5 5; opacity: .8; }
+.bd-lines .bd-tl rect { fill: var(--panel); stroke: var(--border); } .bd-lines .bd-tl text { font: 600 12px system-ui, sans-serif; fill: var(--text); }
+.bd-lines .bd-zl text { font: 600 14px system-ui, sans-serif; fill: var(--text); paint-order: stroke; stroke: var(--bd-floor); stroke-width: 5px; pointer-events: auto; cursor: move; }
+.bd-toks { position: absolute; inset: 0; pointer-events: none; }
+.bd-tok { position: absolute; width: 0; height: 0; pointer-events: none; }
+.bd-shadow { position: absolute; left: calc(-17px * var(--s)); top: calc(-6px * var(--s)); width: calc(34px * var(--s)); height: calc(12px * var(--s)); border-radius: 50%; background: rgba(0,0,0,.28); filter: blur(1.5px); }
+.bd-pawn { position: absolute; left: calc(-19px * var(--s)); top: calc(-44px * var(--s)); width: calc(38px * var(--s)); height: calc(38px * var(--s)); border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tc) 70%, #fff), var(--tc) 60%, color-mix(in srgb, var(--tc) 70%, #000)); color: #fff; font: 700 calc(13px * var(--s)) system-ui, sans-serif;
+  box-shadow: 0 calc(6px * var(--s)) 0 color-mix(in srgb, var(--tc) 55%, #000), 0 calc(10px * var(--s)) 14px rgba(0,0,0,.25); pointer-events: auto; cursor: grab; transition: transform .12s; }
+.bd-tok.pc { --tc: var(--bd-pc); } .bd-tok.mon { --tc: var(--bd-mon); }
+.bd-pawn:hover { transform: translateY(-3px); }
+.bd-tok.sel .bd-pawn { outline: 3px solid var(--accent); outline-offset: 3px; }
+.bd-tok.turn .bd-pawn { animation: bdturn 1.6s ease-in-out infinite; }
+@keyframes bdturn { 50% { box-shadow: 0 calc(6px * var(--s)) 0 color-mix(in srgb, var(--tc) 55%, #000), 0 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent); } }
+.bd-tok.down .bd-pawn { filter: grayscale(1); opacity: .55; }
+.bd-tok.conc .bd-pawn::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px dotted #9b6cf0; }
+.bd-hp { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); transform: rotate(-90deg); pointer-events: none; }
+.bd-hp circle { fill: none; stroke: #47c26b; stroke-width: 3; stroke-linecap: round; } .bd-hp circle.bl { stroke: #e0a92c; }
+.bd-name { position: absolute; left: 0; top: calc(4px * var(--s)); transform: translateX(-50%); white-space: nowrap; font: 600 12px system-ui, sans-serif; color: var(--text);
+  background: color-mix(in srgb, var(--panel) 88%, transparent); padding: 1px 7px; border-radius: 9px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.bd-role { margin-left: 5px; font-weight: 500; color: var(--muted); }
+.bd-help { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--border); padding: 4px 12px; border-radius: 12px; pointer-events: none; white-space: nowrap; }
+.bd-ctl { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 4px; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+.bd-ctl button { min-width: 34px; }
+.bd-side { border-left: 1px solid var(--border); background: var(--panel-2); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.bd-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; }
+.bd-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 15px; }
+.bd-pill { font-size: 12px; background: var(--sel); color: var(--accent); padding: 1px 8px; border-radius: 9px; }
+.bd-stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; color: var(--muted); } .bd-stats b { color: var(--text); }
+.bd-hpin input { width: 100%; margin-bottom: 8px; }
+.bd-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.bd-f { display: block; margin-bottom: 8px; } .bd-f input, .bd-f select { display: block; width: 100%; margin-top: 3px; }
+.bd-dists { display: flex; flex-direction: column; gap: 6px; }
+.bd-dg { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.bd-dn { min-width: 100%; font-size: 13px; font-weight: 600; margin-top: 2px; }
+.bd-dt { font-size: 13px; padding: 2px 8px; border-radius: 10px; border-left: 4px solid var(--bd-pc); } .bd-dt.mon { border-left-color: var(--bd-mon); }
+.bd-dt small { color: var(--muted); }
+.bd-sb { max-height: 46vh; overflow: auto; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 6px 0 10px; padding: 6px 0; font-size: 14px; }
+.bd-tl { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.bd-tl li b { display: block; } .bd-tl .hint { display: block; }
+.bd-tl li.harsh b::after { content: ' · harsh'; font-weight: 500; color: var(--muted); }
+.bd-use { display: inline-block; font-size: 12px; background: var(--sel); color: var(--accent); padding: 0 7px; border-radius: 8px; margin: 2px 0; }
+.bd-ov { margin: 0; padding-left: 18px; }
+.bd-del { margin-top: 4px; }
+.bd-tip { margin: 2px 4px; }
+#board.flat .bd-zone { box-shadow: none !important; }
+@media (max-width: 980px) { .bd-body { grid-template-columns: 1fr 300px; } .bd-legend small { display: none; } }
+@media (max-width: 720px) { .tr-boardbtn { display: none; } }
+.bd-grid { left: -1200px; top: -800px; width: 3600px; height: 2400px; inset: auto; border-radius: 40px; background-color: var(--bd-floor);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 45%, transparent 72%); mask-image: radial-gradient(ellipse at center, #000 45%, transparent 72%); }
+.bd-floor { background: none; box-shadow: none; }
+#board.under { --bd-floor: #d7d2c8; --bd-line: rgba(60,55,45,.14); --bd-zone: #e6e1d6; }
+:root[data-theme="dark"] #board.under { --bd-floor: #15171c; --bd-zone: #1d2027; }
+#board.under .bd-stage { background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--panel) 70%, #555) 0%, var(--bg) 80%); }
+.bd-lg i.sq { border-radius: 2px; background: none; border: 1.5px solid var(--muted); }
+.bd-tpls { position: absolute; left: 0; top: 0; overflow: visible; }
+.bd-tpl > :first-child { fill: color-mix(in srgb, var(--tc) 22%, transparent); stroke: var(--tc); stroke-width: 5; stroke-dasharray: 18 10; cursor: move; }
+.bd-tpl.sel > :first-child { stroke-dasharray: none; stroke-width: 7; fill: color-mix(in srgb, var(--tc) 30%, transparent); }
+.bd-tpl .bd-orig { fill: var(--tc); pointer-events: none; }
+.bd-tpl .bd-aim { fill: var(--panel); stroke: var(--tc); stroke-width: 6; cursor: crosshair; }
+.bd-lines .bd-tpll text { font: 600 12px system-ui, sans-serif; fill: var(--text); paint-order: stroke; stroke: var(--bd-floor); stroke-width: 4px; }
+.bd-lines .bd-to.blocked { stroke: var(--b-far); stroke-dasharray: 2 6; }
+.bd-zone.prop { border-width: 2px; border-radius: 8px; background: color-mix(in srgb, var(--kc, #a89c84) 35%, var(--bd-zone)); border-color: color-mix(in srgb, var(--kc, #a89c84) 80%, #000 5%); }
+.bd-zone.round { border-radius: 50%; }
+.bd-zone.k-block { --kc: #7d7468; } .bd-zone.k-cover { --kc: #a88b5f; } .bd-zone.k-cover3 { --kc: #8f7a5a; } .bd-zone.k-platform { --kc: #b9a27c; }
+.bd-zone.k-water { --kc: #3f8fd0; background: color-mix(in srgb, #3f8fd0 35%, var(--bd-zone)); border-color: #3f8fd0; }
+.bd-zone.k-prop { --kc: #b8ad98; }
+.bd-zone.k-dark.prop { background: color-mix(in srgb, #20243a 45%, transparent); }
+.bd-zone.k-hazard.prop { background: color-mix(in srgb, #e5673f 35%, var(--bd-zone)); }
+.bd-zone.pit { box-shadow: inset 0 0 0 2px rgba(0,0,0,.15), inset 0 0 var(--pit, 30px) rgba(0,0,0,.55) !important; }
+.bd-zone.k-platform.area { background: color-mix(in srgb, #b9a27c 25%, var(--bd-zone)); }
+.bd-icons { position: absolute; inset: 0; pointer-events: none; }
+.bd-icon { position: absolute; transform: translate(-50%, -70%); line-height: 1; filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
+.bd-tok.hit .bd-pawn { box-shadow: 0 calc(6px * var(--s)) 0 color-mix(in srgb, var(--tc) 55%, #000), 0 0 0 5px #9b6cf0; }
+.bd-ring.bd-b-spd { --c: var(--accent); border-style: solid; border-width: 3px; opacity: .55; background: none; }
+.bd-num { width: 62px; }
+.bd-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+.bd-grid3 input, .bd-grid3 select { width: 100%; display: block; margin-top: 2px; }
+.bd-wrap { flex-wrap: wrap; }
+.bd-dt { display: inline-flex; align-items: center; gap: 2px; padding: 0; border: 1px solid var(--border); background: var(--panel); }
+.bd-dtn { border: 0; background: none; padding: 2px 6px; font-size: 13px; }
+.bd-go { font-size: 12px; padding: 1px 8px; margin: 2px 3px 2px 0; border-radius: 8px; background: var(--sel); color: var(--accent); border: 0; }
+.bd-go.dash { background: color-mix(in srgb, var(--b-dash) 14%, transparent); color: var(--b-dash); }
+.bd-x2 { margin-left: auto; padding: 0 9px; }
+.bd-packs { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.bd-packs button { font-size: 13px; padding: 3px 10px; border-radius: 12px; } .bd-packs button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.bd-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.bd-pgrid button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; font-size: 13px; line-height: 1.2; text-align: center; border-radius: 10px; }
+.bd-pgrid .bd-pi { font-size: 24px; } .bd-pgrid small { color: var(--muted); font-size: 11px; }
+.bd-packall { width: 100%; margin-top: 10px; }
+.bd-card input[type="search"] { width: 100%; }
+.bd-tplhits { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; } .bd-tplhits button { text-align: left; } .bd-tplhits small { color: var(--muted); }
+.bd-shapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .bd-shapes button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; font-size: 13px; }
+.bd-si { width: 26px; height: 22px; background: color-mix(in srgb, #9b6cf0 30%, transparent); border: 2px solid #9b6cf0; }
+.bd-si.s-cone { clip-path: polygon(0 50%, 100% 0, 100% 100%); border: 0; background: #9b6cf0; } .bd-si.s-line { height: 8px; } .bd-si.s-sphere, .bd-si.s-cylinder, .bd-si.s-emanation { border-radius: 50%; width: 22px; } .bd-si.s-emanation { border-style: dashed; }
+.bd-tacbtns { margin: 4px 0 0; } .bd-tacbtns button { font-size: 12px; padding: 2px 9px; }
+.bd-ug { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); }
 </style>
 
 </head>
@@ -9003,7 +9134,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-30.4'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11853,6 +11984,7 @@ const Tracker = {
       + (this.monsters().length ? '<button data-tr="encsave">Save current monsters as an encounter…</button>' : '') + '</div>';
   },
   render() {
+    if (typeof Board !== 'undefined' && Board.isOpen()) Board.render();
     const pane = $('#toolPane');
     if (!pane || Tools.current !== 'tracker') return;
     if (Desk.active()) { this.syncParty(); pane.innerHTML = Desk.railHtml(); return; }
@@ -11876,6 +12008,7 @@ const Tracker = {
       + (!Feat.ass ? '' : `<button class="tr-assbtn${this.st.ass ? ' on' : ''}" data-tr="ass" title="The assholery playbook: moves that make players change their plans" aria-pressed="${!!this.st.ass}">😈 Assholery</button>`)
       + `<button class="tr-setup${setup ? ' on' : ''}" data-tr="setup" aria-expanded="${setup}">${setup ? 'Hide setup' : 'Setup'}</button>`
       + '<button class="tr-new" data-tr="reset" title="Clear the monsters and start a new fight (your party stays)">↺ New fight</button>'
+      + `<button class="tr-boardbtn" data-tr="board" title="Open the 3D combat board: drag the party and monsters around, see distances and tactics">◈ Board</button>`
       + `<button class="tr-tuck" data-tr="tuck" title="Tuck Combat into a slim strip and look several things up side by side">⇤ Tuck away</button>`
       + Tools.pinHtml('data-tr="pin"') + `<button class="rr-x tr-close" data-tr="close" title="Close Combat (Shift+I)" aria-label="Close Combat">×</button></div>`
       + (battle ? Remind.html(this.st.list.find((c) => c.cid === this.st.turn)) : `<div class="tr-diffwrap">${Roller.diffStrip(!!this.diffOpen)}</div>`)
@@ -11984,6 +12117,7 @@ const Tracker = {
     }
     if (a === 'endfight') { if (await ask('End combat?', '<p>Stops the timer and shows the round times. Monsters and damage stay until you start a new fight.</p>', [{ label: 'Cancel', value: null }, { label: 'End combat', value: true, kind: 'primary' }])) await this.endBattle(); return; }
     if (a === 'tuck') return Desk.toggle();
+    if (a === 'board') return Board.open();
     if (a === 'ass') { this.st.ass = !this.st.ass; this.save(); this.render(); return; }
     if (a === 'assroll') { AssholeBar.reroll(); this.render(); return; }
     if (a === 'assmin') { this.st.assMin = !this.st.assMin; this.save(); this.render(); return; }
@@ -12562,6 +12696,613 @@ const Desk = {
       + `<div class="rail-r" title="Round">Rnd<b>${T.st.round}</b></div>`
       + (inFight ? `<button class="rail-next" data-tr="next" title="Next turn (N or .)" aria-label="Next turn">▶</button>${who}${hp}<button data-tr="prev" title="Previous turn (P or ,)" aria-label="Previous turn">◀</button>` : '<div class="rail-r">Not<br>started</div>')
       + '</div>';
+  },
+};
+
+/* ---------- Combat board: a tilted 3D table for theatre of the mind ----------
+   Uses the tracker's own combatants (nothing is entered twice). Positions are in feet and one grid square is 5 ft.
+   Distance bands as used at the table: Melee 5, Close 10-15, Move 20-30, Dash 35-60, Far 60+.
+   Areas are named slabs (with a height: raised, or sunk as a pit); props come from setting packs; templates mark
+   spell and breath areas and show who is caught. */
+const BoardProps = (() => {
+  // [name, icon, kind, width ft, length ft, height ft, round]
+  // kinds: block (stops movement and sight) · cover · cover3 (three-quarters) · difficult · hazard · water · platform (stand on it) · dark · prop
+  const P = {
+    Dungeon: [['Wall', '🧱', 'block', 30, 5, 10], ['Column', '🏛️', 'block', 5, 5, 15, 1], ['Door', '🚪', 'prop', 5, 1, 8], ['Portcullis', '⛓️', 'block', 10, 1, 12], ['Pit trap', '🕳️', 'hazard', 10, 10, -10], ['Spike trap', '📍', 'hazard', 5, 5, 0], ['Rubble', '🪨', 'difficult', 10, 10, 2], ['Chest', '🧰', 'cover', 5, 3, 3], ['Brazier', '🔥', 'hazard', 5, 5, 4, 1], ['Statue', '🗿', 'cover3', 5, 5, 10], ['Altar', '🕯️', 'cover', 10, 5, 3], ['Cage', '🔒', 'block', 10, 10, 8], ['Stairs up', '🪜', 'platform', 10, 15, 5], ['Lever', '🕹️', 'prop', 2, 2, 3], ['Sarcophagus', '⚰️', 'cover', 8, 4, 3], ['Torture rack', '⛓️', 'cover', 8, 4, 4], ['Collapsed pillar', '🪨', 'cover', 15, 5, 3], ['Secret door', '🚪', 'prop', 5, 1, 8], ['Pressure plate', '⚠️', 'hazard', 5, 5, 0], ['Murky pool', '💧', 'water', 15, 15, -5, 1]],
+    Castle: [['Battlement', '🏰', 'cover3', 30, 5, 5], ['Tower', '🗼', 'platform', 20, 20, 30, 1], ['Gatehouse', '🏯', 'block', 25, 15, 20], ['Portcullis', '⛓️', 'block', 10, 1, 12], ['Drawbridge', '🌉', 'platform', 10, 30, 0], ['Moat', '🌊', 'water', 60, 15, -10], ['Throne', '👑', 'cover', 5, 5, 6], ['Throne dais', '🟥', 'platform', 20, 15, 3], ['Banquet table', '🍽️', 'cover', 25, 5, 3], ['Banner', '🚩', 'prop', 3, 1, 10], ['Armour stand', '🛡️', 'cover', 3, 3, 6], ['Weapon rack', '⚔️', 'cover', 6, 2, 6], ['Ballista', '🏹', 'cover', 10, 10, 5], ['Catapult', '🪃', 'cover', 15, 10, 8], ['Hay cart', '🛒', 'cover', 10, 5, 5], ['Curtain wall', '🧱', 'block', 60, 10, 25], ['Spiral stair', '🌀', 'platform', 10, 10, 10, 1], ['Well', '🪣', 'hazard', 5, 5, -30, 1], ['Hearth', '🔥', 'hazard', 10, 5, 0], ['Tapestry', '🖼️', 'prop', 10, 1, 8]],
+    Tavern: [['Bar counter', '🍺', 'cover3', 25, 4, 4], ['Table', '🪵', 'cover', 5, 5, 3], ['Long table', '🪵', 'cover', 15, 5, 3], ['Round table', '⭕', 'cover', 5, 5, 3, 1], ['Chair', '🪑', 'difficult', 2, 2, 3], ['Bench', '🪑', 'difficult', 10, 2, 2], ['Hearth', '🔥', 'hazard', 10, 5, 0], ['Keg', '🛢️', 'cover', 4, 4, 4, 1], ['Stacked kegs', '🛢️', 'cover3', 10, 5, 8], ['Stage', '🎭', 'platform', 15, 10, 3], ['Chandelier', '💡', 'prop', 5, 5, 0, 1], ['Crates', '📦', 'cover', 5, 5, 5], ['Bookshelf', '📚', 'block', 10, 2, 8], ['Bed', '🛏️', 'cover', 5, 7, 2], ['Stairs up', '🪜', 'platform', 5, 15, 10], ['Balcony', '🟫', 'platform', 30, 10, 10], ['Spilled ale', '🍻', 'difficult', 10, 10, 0, 1], ['Dartboard', '🎯', 'prop', 2, 1, 6], ['Card table', '🃏', 'cover', 5, 5, 3, 1], ['Piano', '🎹', 'cover3', 6, 4, 4]],
+    Forest: [['Oak tree', '🌳', 'cover3', 10, 10, 30, 1], ['Pine', '🌲', 'cover3', 5, 5, 30, 1], ['Bushes', '🌿', 'difficult', 10, 10, 3], ['Fallen log', '🪵', 'cover', 20, 4, 3], ['Boulder', '🪨', 'cover3', 10, 10, 6, 1], ['Stream', '🏞️', 'water', 60, 10, -2], ['Pond', '💧', 'water', 25, 20, -5, 1], ['Thorns', '🌵', 'difficult', 10, 10, 2], ['Mushroom ring', '🍄', 'prop', 15, 15, 0, 1], ['Campfire', '🔥', 'hazard', 5, 5, 1, 1], ['Tent', '⛺', 'block', 10, 10, 7], ['Hill', '⛰️', 'platform', 30, 30, 10, 1], ['Cliff', '🧗', 'platform', 40, 20, 20], ['Spider webs', '🕸️', 'difficult', 10, 10, 0], ['Mud', '🟫', 'difficult', 15, 15, 0, 1], ['Standing stone', '🗿', 'cover3', 5, 5, 12], ['Hollow stump', '🪵', 'cover', 5, 5, 3, 1], ['Rope bridge', '🌉', 'platform', 5, 40, 30], ['Bear trap', '⚠️', 'hazard', 2, 2, 0], ['Fog bank', '🌫️', 'dark', 30, 30, 0, 1]],
+    Cave: [['Stalagmite', '🪨', 'cover3', 5, 5, 10, 1], ['Chasm', '🕳️', 'hazard', 20, 60, -60], ['Underground river', '🌊', 'water', 60, 15, -5], ['Glowing fungus', '🍄', 'prop', 10, 10, 1, 1], ['Crystal cluster', '💎', 'cover', 5, 5, 6, 1], ['Rock ledge', '🪨', 'platform', 20, 10, 10], ['Rockfall', '🪨', 'difficult', 15, 15, 2], ['Lava flow', '🌋', 'hazard', 40, 10, 0], ['Bone pile', '🦴', 'difficult', 10, 10, 2, 1], ['Cave wall', '🧱', 'block', 30, 10, 20], ['Webs', '🕸️', 'difficult', 15, 15, 0], ['Sinkhole', '🕳️', 'hazard', 10, 10, -20, 1], ['Mine cart', '🛒', 'cover', 5, 8, 4], ['Rail track', '🛤️', 'prop', 5, 40, 0], ['Natural bridge', '🌉', 'platform', 10, 30, 20], ['Dripping acid', '🟢', 'hazard', 10, 10, 0, 1], ['Darkness', '⚫', 'dark', 30, 30, 0, 1]],
+    Temple: [['Altar', '🕯️', 'cover', 10, 5, 3], ['Pillar', '🏛️', 'block', 5, 5, 20, 1], ['Statue', '🗿', 'cover3', 5, 5, 12], ['Pews', '🪑', 'cover', 15, 3, 3], ['Font', '⛲', 'water', 5, 5, 3, 1], ['Sacred brazier', '🔥', 'hazard', 5, 5, 4, 1], ['Idol', '🗿', 'cover3', 10, 10, 15], ['Shrine', '⛩️', 'cover3', 10, 10, 10], ['Holy circle', '✨', 'prop', 15, 15, 0, 1], ['Sarcophagi', '⚰️', 'cover', 10, 8, 3], ['Bell', '🔔', 'prop', 5, 5, 5, 1], ['Dais', '🟨', 'platform', 20, 20, 3], ['Reliquary', '🧰', 'cover', 5, 5, 4], ['Prayer mats', '🟫', 'prop', 15, 10, 0], ['Collapsed roof', '🪨', 'difficult', 20, 20, 3]],
+    Town: [['House', '🏠', 'block', 20, 20, 15], ['Market stall', '⛺', 'cover', 10, 5, 7], ['Cart', '🛒', 'cover', 10, 5, 5], ['Well', '🪣', 'hazard', 5, 5, -30, 1], ['Fountain', '⛲', 'water', 15, 15, 3, 1], ['Fence', '🚧', 'cover', 20, 1, 4], ['Haystack', '🌾', 'cover', 10, 10, 6, 1], ['Barrels', '🛢️', 'cover', 5, 5, 4, 1], ['Crates', '📦', 'cover', 5, 5, 5], ['Lamp post', '🏮', 'prop', 1, 1, 10, 1], ['Wagon', '🐎', 'cover3', 15, 8, 8], ['Rooftop', '🏘️', 'platform', 20, 20, 15], ['Alley wall', '🧱', 'block', 40, 2, 15], ['Statue', '🗿', 'cover3', 5, 5, 10], ['Gallows', '🪢', 'platform', 10, 10, 8], ['Stocks', '🪵', 'cover', 5, 2, 4], ['Sewer grate', '🔳', 'prop', 5, 5, 0], ['Canal', '🌊', 'water', 60, 10, -8], ['Bridge', '🌉', 'platform', 10, 25, 5], ['Tree', '🌳', 'cover3', 10, 10, 25, 1]],
+    Ship: [['Mast', '🪵', 'block', 3, 3, 40, 1], ['Railing', '🚧', 'cover', 40, 1, 4], ['Cargo hatch', '🕳️', 'hazard', 10, 10, -10], ['Cannon', '💣', 'cover', 5, 8, 4], ['Ship wheel', '☸️', 'prop', 3, 3, 5, 1], ['Rigging', '🕸️', 'difficult', 15, 5, 0], ['Rowboat', '🛶', 'platform', 5, 12, 2], ['Pier', '🪵', 'platform', 10, 50, 5], ['Open water', '🌊', 'water', 60, 60, -20], ['Crates', '📦', 'cover', 5, 5, 5], ['Barrels', '🛢️', 'cover', 5, 5, 4, 1], ['Gangplank', '🪵', 'platform', 5, 20, 5], ['Quarterdeck', '🟫', 'platform', 30, 20, 8], ['Crow’s nest', '🔭', 'platform', 5, 5, 40, 1], ['Anchor', '⚓', 'cover', 5, 5, 4], ['Net pile', '🕸️', 'difficult', 10, 10, 2]],
+    Swamp: [['Bog', '🟫', 'difficult', 20, 20, -1, 1], ['Quicksand', '⏳', 'hazard', 10, 10, -5, 1], ['Murky water', '💧', 'water', 30, 20, -4, 1], ['Dead tree', '🌲', 'cover3', 5, 5, 20, 1], ['Reeds', '🌾', 'dark', 15, 15, 5], ['Rotting log', '🪵', 'cover', 15, 4, 3], ['Hut on stilts', '🛖', 'platform', 15, 15, 10], ['Will-o’-wisp lights', '✨', 'prop', 10, 10, 0, 1], ['Leeches', '🩸', 'hazard', 10, 10, 0, 1], ['Gas vent', '🌫️', 'hazard', 5, 5, 0, 1]],
+    Arcane: [['Bookshelf', '📚', 'block', 10, 2, 8], ['Alchemy bench', '🧪', 'cover', 10, 5, 4], ['Acid vat', '🟢', 'hazard', 5, 5, 4, 1], ['Magic circle', '✨', 'prop', 15, 15, 0, 1], ['Glyph trap', '⚠️', 'hazard', 5, 5, 0], ['Cage', '🔒', 'block', 10, 10, 8], ['Mirror', '🪞', 'cover', 5, 1, 7], ['Orrery', '🪐', 'cover', 10, 10, 8, 1], ['Specimen jars', '🫙', 'cover', 6, 2, 6], ['Arcane pillar', '🔮', 'block', 5, 5, 15, 1], ['Teleport pad', '🌀', 'prop', 5, 5, 0, 1], ['Wild magic zone', '🎇', 'hazard', 15, 15, 0, 1], ['Desk', '🗄️', 'cover', 6, 3, 3]],
+    Graveyard: [['Gravestone', '🪦', 'cover', 3, 1, 3], ['Crypt', '🏚️', 'block', 15, 20, 12], ['Mausoleum', '🏛️', 'block', 20, 20, 15], ['Open grave', '⚰️', 'hazard', 3, 7, -6], ['Iron fence', '🚧', 'cover', 30, 1, 6], ['Dead tree', '🌲', 'cover3', 5, 5, 20, 1], ['Grave fog', '🌫️', 'dark', 30, 30, 0, 1], ['Angel statue', '🗿', 'cover3', 5, 5, 10], ['Bone pit', '🦴', 'hazard', 10, 10, -8, 1], ['Lych gate', '⛩️', 'prop', 10, 3, 10]],
+    Hazards: [['Acid pool', '🟢', 'hazard', 10, 10, 0, 1], ['Water', '💧', 'water', 20, 20, -3, 1], ['Deep water', '🌊', 'water', 20, 20, -15, 1], ['Lava', '🌋', 'hazard', 15, 15, 0, 1], ['Fire', '🔥', 'hazard', 10, 10, 0], ['Darkness', '⚫', 'dark', 20, 20, 0, 1], ['Fog cloud', '🌫️', 'dark', 40, 40, 0, 1], ['Ice', '🧊', 'difficult', 20, 20, 0], ['Caltrops', '📍', 'difficult', 5, 5, 0], ['Oil slick', '🛢️', 'difficult', 10, 10, 0, 1], ['Spikes', '🔺', 'hazard', 10, 10, 0], ['Ooze puddle', '🟩', 'hazard', 10, 10, 0, 1], ['Rubble', '🪨', 'difficult', 15, 15, 2], ['Pit', '🕳️', 'hazard', 10, 10, -20], ['Wall of force', '🟦', 'block', 20, 1, 10], ['Silence', '🔇', 'prop', 40, 40, 0, 1]],
+  };
+  const list = []; for (const [pack, items] of Object.entries(P)) for (const [name, icon, kind, w, h, z, round] of items) list.push({ pack, key: `${pack}:${name}`, name, icon, kind, w, h, z, round: !!round });
+  return { packs: Object.keys(P), list };
+})();
+
+const Board = {
+  U: 10, // internal pixels per foot (one 5-ft square = 50 internal px)
+  BANDS: [[5, 'Melee', '5 ft'], [15, 'Close', '10-15 ft'], [30, 'Move', '20-30 ft'], [60, 'Dash', '35-60 ft'], [Infinity, 'Far', '60+ ft']],
+  KINDS: { plain: 'Plain ground', platform: 'Raised (stand on it)', block: 'Blocks movement and sight', cover: 'Half cover', cover3: 'Three-quarters cover', difficult: 'Difficult terrain', water: 'Water', hazard: 'Hazard (lava, acid, spikes, drop)', dark: 'Darkness or fog', prop: 'Just for show' },
+  ROLES: { '': 'Role?', melee: 'Melee', ranged: 'Ranged', caster: 'Caster', healer: 'Healer' },
+  SHAPES: { cone: 'Cone', line: 'Line', sphere: 'Sphere / radius', cube: 'Cube', cylinder: 'Cylinder', emanation: 'Emanation (moves with a creature)' },
+  SIZE: { tiny: 2.5, small: 5, medium: 5, large: 10, huge: 15, gargantuan: 20 },
+  sel: null, // { t: 'tok'|'zone'|'tpl', id }
+  get m() {
+    const st = Tracker.st;
+    if (!st.map) st.map = {};
+    const m = st.map;
+    m.zones ||= []; for (const z of m.zones) if (z.area === undefined && !z.icon) z.area = true;
+    m.pos ||= {}; m.role ||= {}; m.conc ||= {}; m.spd ||= {}; m.tpls ||= [];
+    if (m.rot === undefined) Object.assign(m, { rot: -40, zoom: 1, panX: 0, panY: 0 });
+    return m;
+  },
+  band(ft) { return this.BANDS.find(([n]) => ft <= n + 0.01); },
+  toks() { return Tracker.st.list.filter((c) => c.kind !== 'lair' && !(c.hidden && !c.dead)); },
+  team(c) { return c.kind === 'pc' ? 'pc' : 'mon'; },
+  ft(d) { return d === Infinity ? '?' : `${Math.round(d / 5) * 5} ft`; },
+  down(c) { if (c.kind === 'pc') { const P = Tracker.pc(c); return P.hp !== '' && P.hp !== undefined && Tracker.num(P.hp) <= 0; } return c.hp <= 0; },
+  ent(c) { return c && c.eid ? App.entries.get(c.eid) : null; },
+  sizeFt(c) { const e = this.ent(c), s = /\b(tiny|small|medium|large|huge|gargantuan)\b/i.exec(String((e && (e.fields.Size || e.fields.Type || e.fields.Meta || e.fields.Subtitle)) || '') + ' ' + String((e && e.text || '').slice(0, 120))); return s ? this.SIZE[s[1].toLowerCase()] : 5; },
+  speed(c) { if (!c) return 30; if (c.kind === 'pc') return +this.m.spd[c.cid] || 30; const e = this.ent(c); return +(/(\d+)\s*ft/.exec((e && e.fields.Speed) || '') || [])[1] || 30; },
+
+  /* ---------- geometry ---------- */
+  /** a point in a piece's own frame (corner at 0,0, unrotated) */
+  local(z, p) { const cx = z.x + z.w / 2, cy = z.y + z.h / 2, a = -(z.rot || 0) * Math.PI / 180, dx = p.x - cx, dy = p.y - cy; return { x: dx * Math.cos(a) - dy * Math.sin(a) + z.w / 2, y: dx * Math.sin(a) + dy * Math.cos(a) + z.h / 2 }; },
+  inside(z, p) { const q = this.local(z, p); if (z.round) return ((q.x - z.w / 2) / (z.w / 2)) ** 2 + ((q.y - z.h / 2) / (z.h / 2)) ** 2 <= 1; return q.x >= 0 && q.x <= z.w && q.y >= 0 && q.y <= z.h; },
+  edge(z, p) { // distance from a point to a piece (0 inside)
+    const q = this.local(z, p);
+    if (z.round) { const r = (z.w + z.h) / 4, d = Math.hypot(q.x - z.w / 2, q.y - z.h / 2); return Math.max(0, d - r); }
+    return Math.hypot(Math.max(-q.x, 0, q.x - z.w), Math.max(-q.y, 0, q.y - z.h));
+  },
+  /** every area and prop, as one list */
+  pieces() { return this.m.zones; },
+  standOn(p) { // the highest raised piece under a point
+    let best = null; for (const z of this.pieces()) if ((z.z || 0) !== 0 && this.inside(z, p) && (z.kind === 'platform' || z.kind === 'plain' || z.z < 0 || z.kind === 'water' || z.kind === 'difficult') && (!best || (z.z || 0) > (best.z || 0))) best = z;
+    return best;
+  },
+  elev(c) { const p = this.m.pos[c.cid]; const z = p && this.standOn(p); return z ? z.z || 0 : 0; },
+  zoneAt(p) { if (!p) return null; const z = this.pieces().filter((z) => z.area && this.inside(z, p)); return z[z.length - 1] || null; },
+  dist(a, b) { const p = this.m.pos[a.cid], q = this.m.pos[b.cid]; if (!p || !q) return Infinity; const flat = Math.hypot(p.x - q.x, p.y - q.y), r = Math.max(0, (this.sizeFt(a) + this.sizeFt(b)) / 2 - 5); return Math.hypot(Math.max(0, flat - r), this.elev(a) - this.elev(b)); },
+  /** does a wall, column or other blocking piece stand between two points? */
+  blocked(p, q) {
+    for (const z of this.pieces()) {
+      if (z.kind !== 'block' || (z.z || 0) < 5) continue;
+      const a = this.local(z, p), b = this.local(z, q);
+      if (this.inside(z, p) || this.inside(z, q)) continue;
+      if (z.round) { const cx = z.w / 2, cy = z.h / 2, r = (z.w + z.h) / 4, dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((cx - a.x) * dx + (cy - a.y) * dy) / L)); if (Math.hypot(a.x + t * dx - cx, a.y + t * dy - cy) < r) return z; continue; }
+      let t0 = 0, t1 = 1; const dx = b.x - a.x, dy = b.y - a.y, ok = [[-dx, a.x], [dx, z.w - a.x], [-dy, a.y], [dy, z.h - a.y]].every(([pp, qq]) => { if (pp === 0) return qq >= 0; const r = qq / pp; if (pp < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } return true; });
+      if (ok && t0 < t1) return z;
+    }
+    return null;
+  },
+  /** is a point inside a template? */
+  inTpl(t, p, pad = 0) {
+    const o = this.tplOrigin(t); if (!o) return false;
+    const dx = p.x - o.x, dy = p.y - o.y, a = (t.ang || 0) * Math.PI / 180, along = dx * Math.cos(a) + dy * Math.sin(a), across = -dx * Math.sin(a) + dy * Math.cos(a);
+    if (t.shape === 'cone') return along >= -pad && along <= t.size + pad && Math.abs(across) <= along / 2 + pad;
+    if (t.shape === 'line') return along >= -pad && along <= t.size + pad && Math.abs(across) <= (t.width || 5) / 2 + pad;
+    if (t.shape === 'cube') return Math.abs(dx) <= t.size / 2 + pad && Math.abs(dy) <= t.size / 2 + pad;
+    return Math.hypot(dx, dy) <= t.size + pad + (t.shape === 'emanation' && t.cid ? 0 : 0);
+  },
+  tplOrigin(t) { if (t.cid) { const p = this.m.pos[t.cid]; if (!p) return null; return t.shape === 'emanation' ? p : { x: t.x ?? p.x, y: t.y ?? p.y }; } return { x: t.x, y: t.y }; },
+  caught(t) { return this.toks().filter((c) => !c.dead && this.m.pos[c.cid] && c.cid !== t.cid && c.cid !== t.src && this.inTpl(t, this.m.pos[c.cid], this.sizeFt(c) / 2 - 1)); },
+
+  /* ---------- the view ---------- */
+  mat() {
+    const m = this.m, st = this.stage, w = st ? st.clientWidth : 1000, h = st ? st.clientHeight : 700, s = 0.42 * m.zoom;
+    return new DOMMatrix().translate(w / 2 + m.panX, h / 2 + m.panY).scale(s, s * (m.flat ? 1 : 0.56)).rotate(m.rot).translate(-60 * this.U, -40 * this.U);
+  },
+  pxft() { return 0.42 * this.m.zoom * this.U; }, // screen px per foot (horizontal)
+  lift(ft) { return this.m.flat ? 0 : ft * this.pxft() * 0.32; }, // screen px a height of ft rises
+  scr(p, z = 0) { const q = this.M.transformPoint(new DOMPoint(p.x * this.U, p.y * this.U)); return { x: q.x, y: q.y - this.lift(z) }; },
+  floorAt(x, y) { const q = this.M.inverse().transformPoint(new DOMPoint(x, y)); return { x: q.x / this.U, y: q.y / this.U }; },
+
+  open() {
+    if (!$('#board')) {
+      const d = document.createElement('div'); d.id = 'board'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Combat board');
+      document.body.append(d); this.wire(d);
+    }
+    this.placeNew();
+    $('#board').hidden = false; document.body.classList.add('board-open');
+    this.render(); $('#board .bd-stage').focus();
+  },
+  close() { const b = $('#board'); if (b) b.hidden = true; document.body.classList.remove('board-open'); Tracker.render(); },
+  isOpen() { const b = $('#board'); return !!b && !b.hidden; },
+  /** anyone not on the table yet: the party on the left, monsters on the right, in turn order */
+  placeNew() {
+    const m = this.m, all = this.toks();
+    const free = (x, y) => !all.some((c) => { const p = m.pos[c.cid]; return p && Math.hypot(p.x - x, p.y - y) < 6; });
+    let pi = 0, mi = 0;
+    for (const c of Tracker.sorted()) {
+      if (c.kind === 'lair' || m.pos[c.cid]) continue;
+      const pc = c.kind === 'pc';
+      let x, y, k = pc ? pi++ : mi++;
+      do { x = pc ? 30 + (k % 3) * 10 : 90 + (k % 3) * 10; y = 15 + Math.floor(k / 3) * 10; k++; } while (!free(x, y) && k < 200);
+      m.pos[c.cid] = { x, y };
+    }
+    for (const cid of Object.keys(m.pos)) if (!Tracker.st.list.some((c) => c.cid === cid)) delete m.pos[cid];
+  },
+  save() { Tracker.save(); },
+  /** walk a creature up to another: stop 5 ft short (or at the edge of a big one) if its Speed (or a Dash) reaches */
+  moveTo(cid, tid, dash) {
+    const m = this.m, c = Tracker.st.list.find((x) => x.cid === cid), t = Tracker.st.list.find((x) => x.cid === tid);
+    if (!c || !t) return false;
+    const p = m.pos[cid], q = m.pos[tid], d = Math.hypot(p.x - q.x, p.y - q.y) || 1, stop = (this.sizeFt(c) + this.sizeFt(t)) / 2;
+    const need = Math.max(0, d - stop), can = this.speed(c) * (dash ? 2 : 1);
+    if (need > can + 0.01) { toast(`${Tracker.nameOf(c)} can't reach ${Tracker.nameOf(t)}: ${this.ft(need)} away, ${dash ? 'a Dash' : 'their Speed'} is ${can} ft`, 'warn', 2600); return false; }
+    m.pos[cid] = { x: q.x + (p.x - q.x) / d * stop, y: q.y + (p.y - q.y) / d * stop };
+    this.unstack(cid); this.save();
+    toast(`${Tracker.nameOf(c)} ${dash ? 'dashes' : 'moves'} ${this.ft(need)} to ${Tracker.nameOf(t)}`, 'ok', 1800);
+    return true;
+  },
+
+  render() {
+    const b = $('#board'); if (!b || b.hidden) return;
+    const T = Tracker, inFight = !!T.st.turn && !T.st.endedAt, cur = inFight ? T.st.list.find((c) => c.cid === T.st.turn) : null;
+    if (!b.querySelector('.bd-stage')) {
+      b.innerHTML = `<div class="bd-top"><b class="bd-title">Combat board</b><span class="bd-round"></span><span class="bd-turnbtns"></span>`
+        + `<span class="bd-legend" title="Distances for theatre of the mind. One grid square is 5 ft.">${this.BANDS.map(([, n, f]) => `<span class="bd-lg bd-b-${n.toLowerCase()}"><i></i>${n} <small>${f}</small></span>`).join('')}<span class="bd-lg"><i class="sq"></i>Square <small>5 ft</small></span></span>`
+        + `<span class="bd-gap"></span><button data-bd="zone" title="Add an area: name it, give it a height, drag it, resize it from the corner">+ Area</button>`
+        + `<button data-bd="props" title="Walls, columns, water, barrels, trees, a whole tavern…">+ Props</button><button data-bd="tpl" title="Mark a spell or breath area: cone, line, sphere, cube, cylinder, emanation">+ Area of effect</button>`
+        + `<label class="bd-ug" title="Underground: stone floor, and a ceiling height for flyers and falls"><input type="checkbox" data-bdug> Underground</label>`
+        + `<button data-bd="fit" title="Fit everything in view">Fit</button><button data-bd="close" class="bd-x" title="Back to the tracker (Esc)" aria-label="Close the board">×</button></div>`
+        + `<div class="bd-body"><div class="bd-stage" tabindex="0" aria-label="Board: drag tokens and pieces. Drag empty space or WASD to pan, Q and E to rotate, scroll to zoom">`
+        + `<div class="bd-floor"><div class="bd-grid"></div><svg class="bd-tpls" width="1200" height="800" viewBox="0 0 1200 800"></svg><div class="bd-zones"></div><div class="bd-rings"></div></div>`
+        + `<svg class="bd-lines"></svg><div class="bd-icons"></div><div class="bd-toks"></div><div class="bd-help">Drag tokens and pieces · drag empty space or WASD to pan · Q / E rotate · scroll to zoom · R rotates a chosen piece</div>`
+        + `<div class="bd-ctl"><button data-bd="rot" data-v="-15" title="Rotate the view left (Q)">⟲</button><button data-bd="rot" data-v="15" title="Rotate the view right (E)">⟳</button><button data-bd="zoom" data-v="-1" title="Zoom out">−</button><button data-bd="zoom" data-v="1" title="Zoom in">+</button><button data-bd="flat" title="Top-down / tilted">◩</button></div></div>`
+        + `<aside class="bd-side"></aside></div>`;
+    }
+    b.querySelector('.bd-round').innerHTML = `Round <b>${T.st.round}</b>${cur ? ` · <span class="bd-now">${esc(T.nameOf(cur))}’s turn</span>` : ''}`;
+    b.querySelector('.bd-turnbtns').innerHTML = inFight ? '<button data-bd="prev" title="Previous turn">◀</button><button data-bd="next" class="primary" title="Next turn (N)">Next ▶</button>' : '';
+    b.querySelector('[data-bdug]').checked = !!this.m.under;
+    this.paint(); this.panel();
+  },
+  /** the table itself: floor, pieces, templates, rings, lines and tokens */
+  paint() {
+    const b = $('#board'); if (!b) return;
+    this.stage = b.querySelector('.bd-stage'); this.M = this.mat();
+    const m = this.m, M = this.M, floor = b.querySelector('.bd-floor');
+    floor.style.transform = M.toString(); b.classList.toggle('flat', !!m.flat); b.classList.toggle('under', !!m.under);
+    // a slab's sides: a screen-downward offset, in each piece's own (rotated) frame
+    const inv = new DOMMatrix([M.a, M.b, M.c, M.d, 0, 0]).inverse();
+    const down = (px, rot) => { const v = inv.transformPoint(new DOMPoint(0, px)), a = -(rot || 0) * Math.PI / 180; return { x: v.x * Math.cos(a) - v.y * Math.sin(a), y: v.x * Math.sin(a) + v.y * Math.cos(a) }; };
+    const slab = (z) => {
+      const H = z.kind === 'prop' && !(z.z > 0) ? 0 : Math.max(z.area ? 0.6 : 0, z.z || 0), px = this.lift(H), n = Math.min(24, Math.max(0, Math.ceil(px / 2)));
+      const sh = []; for (let i = 1; i <= n; i++) { const v = down(px * i / n, z.rot); sh.push(`${v.x.toFixed(1)}px ${v.y.toFixed(1)}px 0 var(${i > n * 0.6 ? '--bd-zs2' : '--bd-zs1'})`); }
+      const up = down(-px, z.rot), pit = (z.z || 0) < 0;
+      const sel = this.sel && this.sel.t === 'zone' && this.sel.id === z.id;
+      return `<div class="bd-zone k-${z.kind || 'plain'}${z.area ? ' area' : ' prop'}${z.round ? ' round' : ''}${pit ? ' pit' : ''}${sel ? ' sel' : ''}" data-zid="${z.id}" style="left:${z.x * this.U}px;top:${z.y * this.U}px;width:${z.w * this.U}px;height:${z.h * this.U}px;transform:rotate(${z.rot || 0}deg) translate(${up.x.toFixed(1)}px,${up.y.toFixed(1)}px);${sh.length ? `box-shadow:${sh.join(',')}` : ''}${pit ? `;--pit:${Math.min(60, -z.z * 3)}px` : ''}"><span class="bd-zgrip" data-zgrip="${z.id}" title="Drag to resize"></span></div>`;
+    };
+    // draw back to front so a tall piece hides what's behind it
+    const order = [...m.zones].sort((a, c) => (a.area ? 0 : 1) - (c.area ? 0 : 1) || this.scr({ x: a.x + a.w / 2, y: a.y + a.h / 2 }).y - this.scr({ x: c.x + c.w / 2, y: c.y + c.h / 2 }).y);
+    b.querySelector('.bd-zones').innerHTML = order.map(slab).join('');
+    // templates, in floor space
+    b.querySelector('.bd-tpls').innerHTML = m.tpls.map((t) => this.tplSvg(t)).join('');
+    // rings for the chosen token
+    const s = this.sel && this.sel.t === 'tok' ? Tracker.st.list.find((c) => c.cid === this.sel.id) : null, sp = s && m.pos[s.cid];
+    b.querySelector('.bd-rings').innerHTML = sp ? [...this.BANDS.slice(0, 4).map(([r, n]) => [r + this.sizeFt(s) / 2 - 2.5, n.toLowerCase()]), [this.speed(s), 'spd']].map(([r, n]) => `<div class="bd-ring bd-b-${n}" style="left:${(sp.x - r) * this.U}px;top:${(sp.y - r) * this.U}px;width:${2 * r * this.U}px;height:${2 * r * this.U}px"></div>`).join('') : '';
+    const toks = this.toks(), lab = Tracker.labels(), turn = Tracker.st.turn;
+    let lines = '';
+    for (let i = 0; i < toks.length; i++) for (let j = i + 1; j < toks.length; j++) { // enemies in melee
+      const a = toks[i], c = toks[j]; if (this.team(a) === this.team(c) || a.dead || c.dead || !m.pos[a.cid] || !m.pos[c.cid]) continue;
+      if (this.dist(a, c) > 7.5) continue;
+      const p = this.scr(m.pos[a.cid], this.elev(a)), q = this.scr(m.pos[c.cid], this.elev(c));
+      lines += `<line class="bd-eng" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/>`;
+    }
+    if (sp) for (const c of toks) {
+      if (c === s || c.dead || this.team(c) === this.team(s) || !m.pos[c.cid]) continue;
+      const d = this.dist(s, c), [, n] = this.band(d), p = this.scr(sp, this.elev(s)), q = this.scr(m.pos[c.cid], this.elev(c)), bl = this.blocked(sp, m.pos[c.cid]);
+      lines += `<line class="bd-to bd-b-${n.toLowerCase()}${bl ? ' blocked' : ''}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><g class="bd-tl" transform="translate(${(p.x + q.x) / 2},${(p.y + q.y) / 2})"><rect x="${bl ? -44 : -27}" y="-10" width="${bl ? 88 : 54}" height="20" rx="10"/><text text-anchor="middle" dy="4">${this.ft(d)}${bl ? ' · no sight' : ''}</text></g>`;
+    }
+    for (const z of m.zones) if (z.area || (this.sel && this.sel.id === z.id)) { const c = this.scr({ x: z.x + z.w / 2, y: z.y + z.h / 2 }, Math.max(0, z.z || 0)); lines += `<g class="bd-zl" transform="translate(${c.x},${c.y})"><text text-anchor="middle" data-zid="${z.id}">${esc(z.name)}${z.z ? ` · ${z.z > 0 ? '+' : ''}${z.z} ft` : ''}</text></g>`; }
+    for (const t of m.tpls) { const o = this.tplOrigin(t); if (!o) continue; const c = this.scr(o); const n = this.caught(t).length; lines += `<g class="bd-tpll" transform="translate(${c.x},${c.y - 14})"><text text-anchor="middle">${esc(t.label || this.SHAPES[t.shape])}${n ? ` · ${n} caught` : ''}</text></g>`; }
+    b.querySelector('.bd-lines').innerHTML = lines;
+    // prop icons stand upright on top of their piece
+    b.querySelector('.bd-icons').innerHTML = m.zones.filter((z) => z.icon).map((z) => { const c = this.scr({ x: z.x + z.w / 2, y: z.y + z.h / 2 }, Math.max(0, z.z || 0)); const sz = Math.max(14, Math.min(44, Math.min(z.w, z.h) * this.pxft() * 0.9)); return `<span class="bd-icon" style="left:${c.x}px;top:${c.y}px;font-size:${sz}px" title="${esc(z.name)}">${z.icon}</span>`; }).join('');
+    // tokens stand upright in screen space, sorted back to front; a Medium creature is one 5-ft square across
+    const caughtSet = new Set(m.tpls.flatMap((t) => this.caught(t).map((c) => c.cid)));
+    b.querySelector('.bd-toks').innerHTML = toks.filter((c) => m.pos[c.cid]).map((c) => ({ c, p: this.scr(m.pos[c.cid], this.elev(c)) })).sort((x, y) => x.p.y - y.p.y).map(({ c, p }) => {
+      const name = Tracker.nameOf(c, lab), pc = c.kind === 'pc', P = pc ? Tracker.pc(c) : null;
+      const hp = pc ? Tracker.num(P.hp) : c.hp, max = pc ? Tracker.num(P.maxHp) : c.max, pct = Number.isFinite(hp) && max > 0 ? Math.max(0, Math.min(1, hp / max)) : null;
+      const ini = (lab.get(c.cid) || name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase();
+      const role = pc && m.role[c.cid] ? `<span class="bd-role">${esc(this.ROLES[m.role[c.cid]])}</span>` : '', el = this.elev(c);
+      const sc = Math.max(0.5, Math.min(3.2, this.sizeFt(c) * this.pxft() * 0.92 / 38));
+      return `<div class="bd-tok ${pc ? 'pc' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.down(c) || c.dead ? ' down' : ''}${m.conc[c.cid] ? ' conc' : ''}${caughtSet.has(c.cid) ? ' hit' : ''}" data-cid="${c.cid}" style="left:${p.x}px;top:${p.y}px;--s:${sc.toFixed(2)}" title="${esc(name)}">`
+        + `<span class="bd-shadow"></span><span class="bd-pawn"><span class="bd-ini">${esc(ini)}</span>${pct !== null ? `<svg class="bd-hp" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" pathLength="100" style="stroke-dasharray:${(pct * 100).toFixed(1)} 100" class="${pct <= 0.5 ? 'bl' : ''}"/></svg>` : ''}</span>`
+        + `<span class="bd-name">${esc(name)}${role}${el ? `<span class="bd-role">${el > 0 ? '+' : ''}${el} ft</span>` : ''}</span></div>`;
+    }).join('');
+  },
+  tplSvg(t) {
+    const o = this.tplOrigin(t); if (!o) return '';
+    const U = this.U, x = o.x * U, y = o.y * U, s = t.size * U, sel = this.sel && this.sel.t === 'tpl' && this.sel.id === t.id ? ' sel' : '';
+    let body = '';
+    if (t.shape === 'cone') body = `<polygon points="0,0 ${s},${-s / 2} ${s},${s / 2}"/>`;
+    else if (t.shape === 'line') { const w = (t.width || 5) * U; body = `<rect x="0" y="${-w / 2}" width="${s}" height="${w}"/>`; }
+    else if (t.shape === 'cube') body = `<rect x="${-s / 2}" y="${-s / 2}" width="${s}" height="${s}"/>`;
+    else body = `<circle r="${s}"/>`;
+    const aim = t.shape === 'cone' || t.shape === 'line' ? `<circle class="bd-aim" data-taim="${t.id}" cx="${s}" cy="0" r="${Math.max(18, U * 2.2)}"/>` : '';
+    return `<g class="bd-tpl s-${t.shape}${sel}" data-tid="${t.id}" transform="translate(${x},${y}) rotate(${t.shape === 'cube' ? 0 : t.ang || 0})" style="--tc:${t.color || '#9b6cf0'}">${body}<circle class="bd-orig" r="${U * 1.2}"/>${aim}</g>`;
+  },
+
+  /* ---------- the side panel ---------- */
+  panel() {
+    const box = $('#board .bd-side'); if (!box) return;
+    const m = this.m, sel = this.sel;
+    if (this.drawer === 'props') return this.propsPanel(box);
+    if (this.drawer === 'tpl') return this.tplNewPanel(box);
+    if (sel && sel.t === 'tpl') return this.tplPanel(box);
+    if (sel && sel.t === 'zone') return this.zonePanel(box);
+    const c = sel && sel.t === 'tok' ? Tracker.st.list.find((x) => x.cid === sel.id) : null;
+    if (!c) { this.sel = null; box.innerHTML = `<p class="hint bd-tip">Tap a token for its stats, distances and what it could do. Drag a token next to an enemy to engage.</p>` + this.overview(); return; }
+    const lab = Tracker.labels(), name = Tracker.nameOf(c, lab), pc = c.kind === 'pc', P = pc ? Tracker.pc(c) : null, e = this.ent(c);
+    const z = this.zoneAt(m.pos[c.cid]), el = this.elev(c), spd = this.speed(c);
+    const others = this.toks().filter((x) => x !== c && !x.dead && m.pos[x.cid]).map((x) => ({ x, d: this.dist(c, x) })).sort((a, b2) => a.d - b2.d);
+    const byBand = this.BANDS.map(([, n, f]) => ({ n, f, list: others.filter((o) => this.band(o.d)[1] === n) })).filter((g) => g.list.length);
+    const hp = pc ? `${esc(P.hp ?? '?')} / ${esc(P.maxHp ?? '?')}` : `${c.hp} / ${c.max}`;
+    const areas = e ? this.acts(e).filter((a) => a.area) : [];
+    const go = (o) => { const need = Math.max(0, Math.hypot(m.pos[c.cid].x - m.pos[o.x.cid].x, m.pos[c.cid].y - m.pos[o.x.cid].y) - (this.sizeFt(c) + this.sizeFt(o.x)) / 2); return need < 0.5 ? '' : need <= spd + 0.01 ? `<button class="bd-go" data-bdgo="${o.x.cid}" title="Move next to ${esc(Tracker.nameOf(o.x, lab))} (${this.ft(need)} of ${spd} ft)">Move</button>` : need <= spd * 2 + 0.01 ? `<button class="bd-go dash" data-bdgo="${o.x.cid}" data-dash="1" title="Dash next to ${esc(Tracker.nameOf(o.x, lab))} (${this.ft(need)} of ${spd * 2} ft)">Dash</button>` : ''; };
+    box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>${esc(name)}</b>${c.cid === Tracker.st.turn ? '<span class="bd-pill">Their turn</span>' : ''}</div>`
+      + `<div class="bd-stats"><span>AC <b>${esc((pc ? P.ac : c.ac) || '?')}</b></span><span>HP <b>${hp}</b></span><span>Speed <b>${spd} ft</b></span>${z ? `<span>In <b>${esc(z.name)}</b></span>` : ''}${el ? `<span>Height <b>${el > 0 ? '+' : ''}${el} ft</b></span>` : ''}</div>`
+      + `<div class="bd-hpin"><input data-bdhp inputmode="numeric" placeholder="Damage (or −5 to heal), Enter" aria-label="Damage or healing"></div>`
+      + `<div class="bd-row">${pc ? `<select data-bdrole aria-label="Role">${Object.entries(this.ROLES).map(([k, v]) => `<option value="${k}"${(m.role[c.cid] || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select><label class="hint">Speed <input data-bdspd type="number" step="5" min="0" value="${spd}" class="bd-num"></label>` : ''}`
+      + `<label class="hint"><input type="checkbox" data-bdconc${m.conc[c.cid] ? ' checked' : ''}> Concentrating</label>${e ? `<button data-bd="sb">${this.sbOpen ? 'Hide stat block' : 'Stat block'}</button>` : ''}</div>`
+      + (areas.length ? `<div class="bd-row">${areas.map((a, i) => `<button data-bd="tplfrom" data-i="${i}" title="Place a ${a.area.size}-ft ${a.area.shape} from ${esc(Tracker.nameOf(c, lab))}">◬ ${esc(a.name)} <small>${a.area.size} ft ${a.area.shape}</small></button>`).join('')}</div>` : '')
+      + (e && this.sbOpen ? `<div class="bd-sb">${renderEntryBody(e)}</div>` : '')
+      + `<div class="bd-dists">${byBand.length ? byBand.map((g) => `<div class="bd-dg"><span class="bd-dn bd-b-${g.n.toLowerCase()}"><i></i>${g.n} <small>${g.f}</small></span>${g.list.map((o) => `<span class="bd-dt ${o.x.kind === 'pc' ? 'pc' : 'mon'}"><button class="bd-dtn" data-pick="${o.x.cid}">${esc(Tracker.nameOf(o.x, lab))} <small>${this.ft(o.d)}${this.blocked(m.pos[c.cid], m.pos[o.x.cid]) ? ' · no sight' : ''}</small></button>${go(o)}</span>`).join('')}</div>`).join('') : '<p class="hint">Nobody else on the board.</p>'}</div></div>`
+      + (Feat.ass ? this.tacticsHtml(c) : '');
+  },
+  zonePanel(box) {
+    const m = this.m, z = m.zones.find((x) => x.id === this.sel.id); if (!z) { this.sel = null; return this.panel(); }
+    const inside = this.toks().filter((c) => m.pos[c.cid] && this.inside(z, m.pos[c.cid])).map((c) => esc(Tracker.nameOf(c)));
+    const kinds = [...new Set(this.monsters().map((c) => Tracker.baseName(c)))];
+    box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>${z.icon ? z.icon + ' ' : ''}${z.area ? 'Area' : 'Prop'}</b></div><label class="bd-f">Name <input data-bdz="name" value="${esc(z.name)}"></label>`
+      + `<label class="bd-f">What it is <select data-bdz="kind">${Object.entries(this.KINDS).map(([k, v]) => `<option value="${k}"${(z.kind || 'plain') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`
+      + `<div class="bd-grid3"><label>Width <input data-bdz="w" type="number" step="5" min="1" value="${Math.round(z.w)}"> ft</label><label>Length <input data-bdz="h" type="number" step="5" min="1" value="${Math.round(z.h)}"> ft</label><label title="Positive: raised (a ledge, a tower, a table). Negative: sunk (a pit, a well, a moat).">Height <input data-bdz="z" type="number" step="5" value="${z.z || 0}"> ft</label></div>`
+      + `<div class="bd-row"><span class="hint">Turn</span><button data-bd="zrot" data-v="-90">⟲ 90°</button><button data-bd="zrot" data-v="-15">⟲ 15°</button><button data-bd="zrot" data-v="15">15° ⟳</button><button data-bd="zrot" data-v="90">90° ⟳</button><label class="hint"><input type="checkbox" data-bdz="round"${z.round ? ' checked' : ''}> Round</label></div>`
+      + `<p class="hint">${inside.length ? `On it: ${inside.join(', ')}.` : 'Nobody on it.'} ${({ hazard: 'Tactics look for ways to shove, pull or drag people into it.', block: 'Blocks movement, and sight if it’s 5 ft or taller.', cover: 'Half cover: +2 AC and Dex saves.', cover3: 'Three-quarters cover: +5 AC and Dex saves.', platform: 'Tactics treat a raised edge as a fall.', difficult: 'Costs double to move through.', water: 'Swimming costs double without a Swim Speed.', dark: 'Heavily obscured: attacks in or out are made blind.' })[z.kind] || ''}${(z.z || 0) < 0 ? ` Falling in: ${Math.min(20, Math.floor(-z.z / 10))}d6.` : ''}</p>`
+      + (z.area ? `<div class="bd-row bd-wrap"><span class="hint">Bring here:</span><button data-bd="bring" data-v="party">The party</button>${kinds.map((k) => `<button data-bd="bring" data-v="${esc(k)}">${esc(k)} ×${this.monsters().filter((c) => Tracker.baseName(c) === k).length}</button>`).join('')}</div>` : '')
+      + `<div class="bd-row"><button data-bd="zdup">Duplicate</button><button data-bd="zdel" class="bd-del">Remove</button></div></div>` + this.overview();
+  },
+  monsters() { return this.toks().filter((c) => c.kind === 'mon' && !c.dead); },
+  propsPanel(box) {
+    const q = fold(this.propQ || ''), pack = this.pack || BoardProps.packs[0];
+    const items = BoardProps.list.filter((p) => (q ? fold(`${p.name} ${p.pack} ${p.kind}`).includes(q) : p.pack === pack));
+    box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>Props</b><span class="hint">tap to drop in the middle of the view</span><button data-bd="drawer" class="bd-x2" aria-label="Close props">×</button></div>`
+      + `<input data-bdpq type="search" placeholder="Find a prop: barrel, wall, lava…" value="${esc(this.propQ || '')}">`
+      + (q ? '' : `<div class="bd-packs">${BoardProps.packs.map((p) => `<button data-bdpack="${esc(p)}" class="${p === pack ? 'on' : ''}">${esc(p)}</button>`).join('')}</div>`)
+      + `<div class="bd-pgrid">${items.map((p) => `<button data-bdprop="${esc(p.key)}" title="${esc(this.KINDS[p.kind])} · ${p.w}×${p.h} ft${p.z ? ` · ${p.z > 0 ? '+' : ''}${p.z} ft` : ''}"><span class="bd-pi">${p.icon}</span><span>${esc(p.name)}</span><small>${esc(this.KINDS[p.kind].split(' (')[0])}</small></button>`).join('') || '<p class="hint">Nothing matches.</p>'}</div>`
+      + (q ? '' : `<button data-bd="packall" class="bd-packall" title="Drop a starter layout for this setting">Lay out a ${esc(pack.toLowerCase())} scene</button>`) + '</div>';
+  },
+  tplNewPanel(box) {
+    const q = fold(this.tplQ || '');
+    const spells = q.length > 1 ? [...App.entries.values()].filter((e) => (e.type === 'spell' || e.type === 'monster') && fold(e.name).includes(q)).slice(0, 40).flatMap((e) => (e.type === 'spell' ? [{ e, a: this.areaOf(e.text) }] : this.acts(e).filter((a) => a.area).map((a) => ({ e, a: a.area, nm: a.name })))).filter((x) => x.a).filter((x, i, arr) => arr.findIndex((y) => (y.nm || y.e.name) === (x.nm || x.e.name) && y.a.size === x.a.size && y.a.shape === x.a.shape) === i).slice(0, 12) : [];
+    box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>Area of effect</b><button data-bd="drawer" class="bd-x2" aria-label="Close">×</button></div>`
+      + `<input data-bdtq type="search" placeholder="From a spell or ability: Fireball, Fire Breath…" value="${esc(this.tplQ || '')}">`
+      + (spells.length ? `<div class="bd-tplhits">${spells.map((x, i) => `<button data-bdtplhit="${i}">${esc(x.nm ? `${x.e.name}: ${x.nm}` : x.e.name)} <small>${x.a.size} ft ${x.a.shape}</small></button>`).join('')}</div>` : q.length > 1 ? '<p class="hint">No area found in those. Pick a shape below.</p>' : '')
+      + `<div class="bd-h" style="margin-top:10px"><b>Or a shape</b></div><div class="bd-shapes">${Object.entries({ cone: 15, line: 30, sphere: 20, cube: 15, cylinder: 10, emanation: 15 }).map(([k, v]) => `<button data-bdshape="${k}" data-v="${v}"><span class="bd-si s-${k}"></span>${esc(this.SHAPES[k].split(' (')[0])}</button>`).join('')}</div>`
+      + `<p class="hint">Drag it to move; drag the round handle to aim a cone or line. Sizes follow the rules: a cone is as wide as it is far.</p></div>`;
+    this._tplHits = spells;
+  },
+  tplPanel(box) {
+    const t = this.m.tpls.find((x) => x.id === this.sel.id); if (!t) { this.sel = null; return this.panel(); }
+    const hit = this.caught(t), lab = Tracker.labels();
+    box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>${esc(t.label || this.SHAPES[t.shape])}</b></div>`
+      + `<div class="bd-grid3"><label>Shape <select data-bdt="shape">${Object.entries(this.SHAPES).map(([k, v]) => `<option value="${k}"${t.shape === k ? ' selected' : ''}>${v.split(' (')[0]}</option>`).join('')}</select></label><label>${t.shape === 'cone' || t.shape === 'line' ? 'Length' : t.shape === 'cube' ? 'Side' : 'Radius'} <input data-bdt="size" type="number" step="5" min="5" value="${t.size}"> ft</label>${t.shape === 'line' ? `<label>Width <input data-bdt="width" type="number" step="5" min="5" value="${t.width || 5}"> ft</label>` : ''}</div>`
+      + `<label class="bd-f">Label <input data-bdt="label" value="${esc(t.label || '')}" placeholder="Fireball"></label>`
+      + (t.shape === 'cone' || t.shape === 'line' ? `<div class="bd-row"><span class="hint">Aim</span><button data-bd="tang" data-v="-45">⟲ 45°</button><button data-bd="tang" data-v="-15">⟲ 15°</button><button data-bd="tang" data-v="15">15° ⟳</button><button data-bd="tang" data-v="45">45° ⟳</button></div>` : '')
+      + `<p><b>${hit.length} caught</b>${hit.length ? `: ${hit.map((c) => `<button class="bd-dt ${c.kind === 'pc' ? 'pc' : 'mon'}" data-pick="${c.cid}">${esc(Tracker.nameOf(c, lab))}</button>`).join(' ')}` : ''}</p>`
+      + `<div class="bd-row"><button data-bd="tdup">Duplicate</button><button data-bd="tdel" class="bd-del">Remove</button></div></div>`;
+  },
+  areaOf(t) {
+    const ar = /(\d+)-(?:foot|ft\.?)(?:-radius)?\s+(cone|line|sphere|cube|cylinder|emanation|radius|circle)|(?:each creature|creatures?) (?:with)?in (\d+) (?:feet|ft)/i.exec(String(t || ''));
+    if (!ar) return null; const shape = (ar[2] || 'emanation').toLowerCase().replace(/radius|circle/, 'sphere'); const w = /(\d+) feet wide/i.exec(t || '');
+    return { size: +(ar[1] || ar[3]), shape, width: w ? +w[1] : 5 };
+  },
+  overview() {
+    const toks = this.toks().filter((c) => !c.dead && this.m.pos[c.cid]), pcs = toks.filter((c) => c.kind === 'pc'), mons = toks.filter((c) => c.kind !== 'pc');
+    const eng = pcs.filter((p) => mons.some((x) => this.dist(p, x) <= 7.5));
+    const alone = pcs.filter((p) => !pcs.some((q) => q !== p && this.dist(p, q) <= 15));
+    const cur = Tracker.st.turn && Tracker.st.list.find((c) => c.cid === Tracker.st.turn);
+    return `<div class="bd-card"><div class="bd-h"><b>At a glance</b></div><ul class="bd-ov">`
+      + `<li>${eng.length} of ${pcs.length} party member${pcs.length === 1 ? '' : 's'} in melee${eng.length ? `: ${eng.map((c) => esc(Tracker.nameOf(c))).join(', ')}` : ''}.</li>`
+      + (alone.length && pcs.length > 1 ? `<li>On their own (nobody within 15 ft): ${alone.map((c) => esc(Tracker.nameOf(c))).join(', ')}.</li>` : '')
+      + (this.m.under ? `<li>Underground${this.m.ceil ? `: ceiling ${this.m.ceil} ft` : ''}. <label class="hint">Ceiling <input data-bdceil type="number" step="5" min="5" value="${this.m.ceil || ''}" class="bd-num"> ft</label></li>` : '')
+      + `</ul></div>` + (Feat.ass && cur && cur.kind === 'mon' ? this.tacticsHtml(cur) : '');
+  },
+
+  /* ---------- tactics from positions ---------- */
+  acts(e) {
+    if (!e) return [];
+    const out = [];
+    for (const s of e.sections || []) for (const it of s.items || []) {
+      const t = String(it.text || ''), f = FxBrowse.facts({ text: t, name: it.name, type: 'monster', fields: {} });
+      const reach = +(/reach (\d+)\s*(?:ft|feet)/i.exec(t) || [])[1] || 0, range = +(/range (\d+)(?:\/\d+)?\s*(?:ft|feet)/i.exec(t) || [])[1] || 0;
+      const area = this.areaOf(t);
+      const push = Math.max(0, ...f.fx.map((x) => +(/^Push (\d+)/.exec(x) || [])[1] || 0)), pull = Math.max(0, ...f.fx.map((x) => +(/^Pull (\d+)/.exec(x) || [])[1] || 0)) || (f.fx.includes('Pulled next to you') ? 5 : 0);
+      out.push({ name: it.name.replace(/\s*\(.*$/, ''), full: it.name, sec: s.heading, reach, range, area, push, pull, fx: f.fx, how: f.how, grab: f.fx.includes('Grappled'), prone: f.fx.includes('Prone'), melee: /melee/i.test(f.how.join(' ')) || reach > 0, ranged: /ranged/i.test(f.how.join(' ')) || range > 0 });
+    }
+    return out;
+  },
+  /** dangers near a point: hazards, pits and raised edges to fall from */
+  dangers(p, within, standing) {
+    const out = [];
+    for (const z of this.pieces()) {
+      const d = this.edge(z, p), name = z.name;
+      if (z.kind === 'hazard' && d <= within) out.push({ z, d, why: `${name}`, fall: (z.z || 0) < 0 ? -z.z : 0 });
+      else if ((z.z || 0) <= -10 && d <= within) out.push({ z, d, why: name, fall: -z.z });
+      else if (z.kind === 'water' && (z.z || 0) <= -10 && d <= within) out.push({ z, d, why: `${name} (deep water)`, fall: 0 });
+    }
+    // standing on something high: the edge is a fall
+    if (standing && (standing.z || 0) >= 10) {
+      const q = this.local(standing, p), toEdge = standing.round ? (standing.w + standing.h) / 4 - Math.hypot(q.x - standing.w / 2, q.y - standing.h / 2) : Math.min(q.x, q.y, standing.w - q.x, standing.h - q.y);
+      if (toEdge <= within) out.push({ z: standing, d: Math.max(0, toEdge), why: `off ${standing.name}`, fall: standing.z, off: true });
+    }
+    return out.sort((a, b) => a.d - b.d);
+  },
+  fallTxt(ft) { return ft >= 10 ? ` A ${ft}-ft fall: ${Math.min(20, Math.floor(ft / 10))}d6 Bludgeoning and Prone.` : ''; },
+  tactics(c) {
+    const m = this.m, me = m.pos[c.cid]; if (!me) return [];
+    const isPc = c.kind === 'pc', foes = this.toks().filter((x) => !x.dead && m.pos[x.cid] && this.team(x) !== this.team(c)), mates = this.toks().filter((x) => x !== c && !x.dead && m.pos[x.cid] && this.team(x) === this.team(c));
+    const ideas = [], N = (x) => Tracker.nameOf(x), D = (x) => this.dist(c, x);
+    if (isPc) {
+      const reachers = foes.filter((x) => D(x) <= this.speed(x) + 5);
+      if (reachers.length) ideas.push({ score: 3, title: `${reachers.length} can reach ${N(c)} this round`, why: reachers.map((x) => `${N(x)} (${this.ft(D(x))})`).join(', ') });
+      if (!mates.some((x) => D(x) <= 15) && mates.length) ideas.push({ score: 3, title: `${N(c)} is on their own`, why: 'No ally within 15 ft: an easy target to gang up on.' });
+      const dg = this.dangers(me, 10, this.standOn(me))[0]; if (dg) ideas.push({ score: 2, title: `${N(c)} is ${this.ft(dg.d)} from ${dg.off ? 'the edge of ' + dg.z.name : dg.z.name}`, why: 'A shove or pull would put them in it.' + this.fallTxt(dg.fall) });
+      for (const t of m.tpls) if (this.caught(t).includes(c)) ideas.push({ score: 2, title: `Inside ${t.label || 'an area'}`, why: 'Move out before it goes off, or Dodge for the Dex save.' });
+      return ideas.sort((a, b) => b.score - a.score);
+    }
+    const e = this.ent(c), A = this.acts(e), spd = this.speed(c), meleeR = Math.max(5, ...A.filter((a) => a.melee).map((a) => a.reach || 5));
+    const canReach = (p) => D(p) <= spd + meleeR, inReach = (p) => D(p) <= meleeR + 2.5;
+    const role = (p) => m.role[p.cid] || '';
+    const aloneP = (p) => !foes.some((q) => q !== p && this.dist(p, q) <= 15);
+    for (const p of foes) {
+      const nm = N(p), reach = canReach(p), pp = m.pos[p.cid], sight = !this.blocked(me, pp);
+      if (this.down(p) && inReach(p)) ideas.push({ score: 4, title: `Hit ${nm} while they're down`, why: 'Within 5 ft every hit on an unconscious target is a critical: two failed death saves. Very harsh; save it for a villain who would.', harsh: true });
+      if (reach && m.conc[p.cid]) ideas.push({ score: 5, title: `Break ${nm}’s concentration`, why: `${this.ft(D(p))} away and within reach. Several small hits beat one big one: each forces a save.` });
+      if (reach && (role(p) === 'healer' || role(p) === 'caster')) ideas.push({ score: 4, title: `Go for the ${role(p)}: ${nm}`, why: `${this.band(D(p))[1]} (${this.ft(D(p))}): you can get there this turn.` + (A.some((a) => a.grab) ? ' Grab them so they can’t walk away from you.' : ''), go: p.cid });
+      if (reach && aloneP(p) && foes.length > 1) ideas.push({ score: 3, title: `Pick off ${nm}: nobody near them`, why: 'No ally within 15 ft to help, heal or block.', go: p.cid });
+      if (inReach(p) && role(p) === 'ranged') ideas.push({ score: 3, title: `Stay on ${nm}`, why: 'A ranged attacker in melee has Disadvantage. Leaving provokes an attack from you.' });
+      // forced movement: hazards, pits, edges
+      const dg = this.dangers(pp, 15, this.standOn(pp))[0];
+      if (dg) {
+        const where = dg.off ? `off ${dg.z.name}` : `into ${dg.z.name}`;
+        const mover = A.find((a) => (a.push || a.pull) && (a.push || a.pull) >= dg.d && D(p) <= (a.range || a.reach || 5) + 2.5);
+        if (mover) ideas.push({ score: 6, title: `Push ${nm} ${where}`, why: `${this.ft(dg.d)} to go; ${mover.name} moves a target ${mover.push || mover.pull} ft.` + this.fallTxt(dg.fall), use: mover.name });
+        else if (dg.d <= 5 && reach) ideas.push({ score: 5, title: `Shove ${nm} ${where}`, why: `${this.ft(dg.d)} from it. Any creature can Shove 5 ft instead of one attack (Strength save against DC 8 + Str mod + PB).` + this.fallTxt(dg.fall), go: p.cid });
+        else if (A.some((a) => a.grab) && reach) ideas.push({ score: 4, title: `Grab ${nm} and drag them ${where}`, why: `Grapple, then move at half speed carrying them: ${this.ft(dg.d)} to go.` + this.fallTxt(dg.fall), use: A.find((a) => a.grab).name });
+      }
+      if (reach && A.some((a) => a.prone) && mates.some((q) => this.dist(q, p) <= 7.5)) ideas.push({ score: 4, title: `Knock ${nm} prone for your friends`, why: `${mates.filter((q) => this.dist(q, p) <= 7.5).map(N).join(', ')} next to them: melee attacks against a prone target have Advantage.`, use: A.find((a) => a.prone).name });
+      const gang = mates.filter((q) => this.dist(q, p) <= this.speed(q) + 5);
+      if (reach && gang.length >= 1 && !this.down(p)) ideas.push({ score: 2 + Math.min(2, gang.length * 0.5), title: `Gang up on ${nm}`, why: `${gang.map(N).join(', ')} can reach them too. Focus one target until it drops.`, go: p.cid });
+      if (!sight && A.some((a) => a.ranged) && !A.some((a) => a.melee)) ideas.push({ score: 2, title: `No line of sight to ${nm}`, why: `${this.blocked(me, pp).name} is in the way. Move round it, or wait for them to show.` });
+      const hi = this.elev(c) - this.elev(p); if (hi >= 10 && A.some((a) => a.ranged)) ideas.push({ score: 2, title: `Rain it down on ${nm}`, why: `You're ${hi} ft above them: they need ranged attacks or a climb to answer.` });
+    }
+    for (const a of A.filter((x) => x.area)) { // who is bunched up
+      const sz = a.area.size, shape = a.area.shape, r = shape === 'cone' || shape === 'line' ? sz / 2 * 1.2 : shape === 'cube' ? sz / 2 : sz;
+      let best = null;
+      for (const p of foes) { const hit = foes.filter((q) => this.dist(p, q) <= r); if (!best || hit.length > best.length) best = hit; }
+      if (best && best.length >= 2) ideas.push({ score: 3 + best.length, title: `${a.name} catches ${best.length}`, why: `${best.map(N).join(', ')} are bunched together (${sz}-ft ${shape}).`, use: a.name, tpl: { ...a.area, label: a.name, at: best.map((x) => x.cid) } });
+    }
+    const rangedOnly = A.some((a) => a.ranged) && !A.some((a) => a.melee && a.reach);
+    const engaged = foes.filter((p) => this.dist(c, p) <= 7.5);
+    if (rangedOnly && engaged.length) ideas.push({ score: 4, title: 'Step back before shooting', why: `${engaged.map(N).join(', ')} next to you: ranged attacks have Disadvantage. Disengage or move away first.` });
+    if (rangedOnly) {
+      const cv = this.pieces().filter((z) => ['cover', 'cover3', 'block'].includes(z.kind) || (z.kind === 'platform' && (z.z || 0) >= 10)).map((z) => ({ z, d: this.edge(z, me) })).filter((x) => x.d <= spd).sort((a, b) => a.d - b.d)[0];
+      if (cv && cv.d > 2) ideas.push({ score: 3, title: `${cv.z.kind === 'platform' ? 'Climb' : 'Get behind'} ${cv.z.name}`, why: `${this.ft(cv.d)} away: ${cv.z.kind === 'platform' ? 'high ground' : cv.z.kind === 'block' ? 'break line of sight, then pop out' : 'cover makes you harder to hit'}.` });
+    }
+    if (!foes.some((p) => canReach(p)) && !A.some((a) => a.ranged)) ideas.push({ score: 1, title: 'Nobody in reach this turn', why: 'Dash to close in, or Ready an attack for whoever comes close.' });
+    const seen = new Set();
+    return ideas.filter((i) => !seen.has(i.title) && seen.add(i.title)).sort((a, b) => b.score - a.score);
+  },
+  tacticsHtml(c) {
+    const t = this.tactics(c).slice(0, 6), pc = c.kind === 'pc';
+    this._tac = t;
+    return `<div class="bd-card bd-tac"><div class="bd-h"><b>${pc ? `Threats to ${esc(Tracker.nameOf(c))}` : `What ${esc(Tracker.nameOf(c))} could do`}</b><span class="hint">from where everyone stands</span></div>`
+      + (t.length ? `<ol class="bd-tl">${t.map((i, k) => `<li${i.harsh ? ' class="harsh"' : ''}><b>${esc(i.title)}</b>${i.use ? ` <span class="bd-use">${esc(i.use)}</span>` : ''}<span class="hint">${esc(i.why)}</span>${!pc && (i.go || i.tpl) ? `<span class="bd-row bd-tacbtns">${i.go ? `<button data-bdtgo="${k}" data-cid="${c.cid}">Move there</button>` : ''}${i.tpl ? `<button data-bdttpl="${k}" data-cid="${c.cid}">Show the area</button>` : ''}</span>` : ''}</li>`).join('')}</ol>` : '<p class="hint">Nothing stands out. Move people around, add a hazard or a ledge, or set the party’s roles and concentration.</p>')
+      + (pc ? '' : '<p class="hint bd-foot">Mark the party’s roles and concentration, and add hazards, pits, ledges and cover, for sharper ideas.</p>') + '</div>';
+  },
+
+  /* ---------- making things ---------- */
+  centre() { return this.floorAt(this.stage.clientWidth / 2, this.stage.clientHeight / 2); },
+  addPiece(o) { const c = this.centre(), id = uid(); const z = { id, rot: 0, z: 0, ...o }; if (z.x === undefined) { z.x = Math.round(c.x - z.w / 2); z.y = Math.round(c.y - z.h / 2); } this.m.zones.push(z); return z; },
+  addTpl(o) {
+    const id = uid(), s = this.sel && this.sel.t === 'tok' ? this.sel.id : null, c = this.centre();
+    const t = { id, shape: 'sphere', size: 20, ang: 0, color: ['#9b6cf0', '#e0782f', '#3a7bd5', '#3f9f5a', '#d4a72c'][this.m.tpls.length % 5], ...o };
+    if (t.cid === undefined && s && (t.shape === 'cone' || t.shape === 'line' || t.shape === 'emanation')) t.cid = s;
+    if (t.cid && t.shape !== 'emanation') { const p = this.m.pos[t.cid]; t.x = p.x; t.y = p.y; t.src = t.cid; delete t.cid; }
+    if (!t.cid && t.x === undefined) { t.x = c.x; t.y = c.y; }
+    this.m.tpls.push(t); this.sel = { t: 'tpl', id }; this.drawer = null; this.save();
+    return t;
+  },
+  /** a starter layout for a setting, around the middle of the view */
+  scene(pack) {
+    const c = this.centre(), get = (n) => BoardProps.list.find((p) => p.pack === pack && p.name === n) || BoardProps.list.find((p) => p.name === n);
+    const L = {
+      Dungeon: [['Wall', -40, -30], ['Wall', 10, -30], ['Door', -2.5, -29], ['Wall', -40, 25], ['Wall', 10, 25], ['Column', -20, -12], ['Column', 15, -12], ['Column', -20, 8], ['Column', 15, 8], ['Altar', 25, -3], ['Pit trap', -5, -5], ['Brazier', 30, -15], ['Brazier', 30, 10], ['Rubble', -38, -5], ['Chest', -35, 15]],
+      Castle: [['Curtain wall', -30, -30], ['Tower', -45, -35], ['Tower', 25, -35], ['Gatehouse', -12, -35], ['Moat', -30, -50], ['Banquet table', -12, 0], ['Throne dais', 5, 10], ['Throne', 12, 15], ['Armour stand', -25, 10], ['Weapon rack', -28, 0], ['Banner', -10, -19], ['Banner', 8, -19]],
+      Tavern: [['Bar counter', -35, -25], ['Stacked kegs', -35, -30], ['Hearth', 20, -30], ['Table', -15, -5], ['Chair', -18, -4], ['Chair', -8, -4], ['Long table', 5, -10], ['Bench', 7, -13], ['Bench', 7, -4], ['Round table', 5, 10], ['Chair', 2, 11], ['Chair', 11, 11], ['Stage', 20, 18], ['Stairs up', -40, 0], ['Balcony', -40, 15], ['Chandelier', -3, -3], ['Crates', -30, -15], ['Dartboard', 38, 0]],
+      Forest: [['Oak tree', -25, -15], ['Oak tree', 20, -20], ['Pine', -5, -30], ['Pine', 30, 5], ['Bushes', -10, 10], ['Fallen log', 0, -5], ['Boulder', 25, 20], ['Stream', -30, 25, 0], ['Hill', -45, -10], ['Thorns', 10, 15], ['Spider webs', -30, 5]],
+      Cave: [['Cave wall', -40, -35, 0], ['Stalagmite', -10, -10], ['Stalagmite', 15, 5], ['Stalagmite', -20, 15], ['Chasm', 25, -30], ['Rock ledge', -35, 0], ['Underground river', -30, 25, 0], ['Glowing fungus', 5, -20], ['Bone pile', 0, 10], ['Crystal cluster', -5, 25]],
+      Temple: [['Pillar', -20, -20], ['Pillar', 20, -20], ['Pillar', -20, 20], ['Pillar', 20, 20], ['Dais', 25, -10], ['Altar', 30, -5], ['Idol', 40, -5], ['Pews', -15, -5], ['Pews', -15, 5], ['Sacred brazier', 25, -20], ['Sacred brazier', 25, 15], ['Font', -35, 0]],
+      Town: [['House', -45, -40], ['House', 20, -40], ['Market stall', -15, -10], ['Market stall', 5, -10], ['Cart', -5, 10], ['Well', 0, 0], ['Barrels', 20, 5], ['Crates', 25, 10], ['Fountain', -25, 15], ['Lamp post', 15, -15], ['Rooftop', 20, -40]],
+      Ship: [['Open water', -60, -50, 0], ['Quarterdeck', -15, -10, 0], ['Mast', 0, -5], ['Mast', 25, -5], ['Railing', -15, -12, 0], ['Railing', -15, 12, 0], ['Cargo hatch', 10, -3], ['Cannon', -5, 5], ['Cannon', 15, 5], ['Barrels', 35, -5], ['Ship wheel', -10, 0], ['Crow’s nest', 25, -5]],
+      Swamp: [['Bog', -20, -10], ['Murky water', 10, 0], ['Quicksand', -5, 15], ['Dead tree', -30, -20], ['Dead tree', 25, -25], ['Reeds', 20, 15], ['Hut on stilts', -40, 10], ['Rotting log', 0, -20], ['Gas vent', 30, 5]],
+      Arcane: [['Bookshelf', -30, -25], ['Bookshelf', -15, -25], ['Alchemy bench', 10, -20], ['Acid vat', 25, -15], ['Magic circle', -5, 5], ['Arcane pillar', -25, 10], ['Arcane pillar', 20, 10], ['Orrery', 25, 15], ['Glyph trap', 0, -8], ['Desk', -30, 20]],
+      Graveyard: [['Mausoleum', 20, -30], ['Crypt', -40, -25], ['Gravestone', -10, -5], ['Gravestone', -5, -5], ['Gravestone', 0, -5], ['Gravestone', -10, 5], ['Gravestone', -5, 5], ['Open grave', 5, 5], ['Iron fence', -30, -35, 0], ['Dead tree', 25, 10], ['Grave fog', -20, 10], ['Angel statue', 0, -20]],
+      Hazards: [['Lava', -20, -10], ['Acid pool', 15, -10], ['Deep water', -10, 15], ['Ice', 15, 15], ['Fog cloud', -35, -30]],
+    }[pack] || [];
+    for (const [n, dx, dy, rot] of L) { const p = get(n); if (!p) continue; this.addPiece({ name: p.name, icon: p.icon, kind: p.kind, w: p.w, h: p.h, z: p.z, round: p.round, rot: rot || 0, x: Math.round(c.x + dx), y: Math.round(c.y + dy) }); }
+  },
+  bring(which, z) {
+    const m = this.m, list = this.toks().filter((c) => !c.dead && (which === 'party' ? c.kind === 'pc' : c.kind === 'mon' && Tracker.baseName(c) === which));
+    const cols = Math.max(1, Math.floor(z.w / 5) - 1), cx = z.x + z.w / 2, cy = z.y + z.h / 2;
+    list.forEach((c, i) => { const col = i % cols, row = Math.floor(i / cols), n = Math.min(cols, list.length); const p = { x: z.x + z.w / 2 - (n - 1) * 2.5 + col * 5, y: z.y + 5 + row * 5 }; const a = (z.rot || 0) * Math.PI / 180, dx = p.x - cx, dy = p.y - cy; m.pos[c.cid] = { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) }; });
+    this.save(); toast(`${list.length} placed in ${z.name}`, 'ok', 1500);
+  },
+
+  /* ---------- input ---------- */
+  wire(b) {
+    b.addEventListener('click', (ev) => {
+      const m = this.m, t = ev.target.closest('[data-bd]'), pk = ev.target.closest('[data-pick]');
+      if (pk) { this.sel = { t: 'tok', id: pk.dataset.pick }; this.drawer = null; this.paint(); this.panel(); return; }
+      const go = ev.target.closest('[data-bdgo]');
+      if (go) { if (this.moveTo(this.sel.id, go.dataset.bdgo, !!go.dataset.dash)) { this.paint(); this.panel(); } return; }
+      const tg = ev.target.closest('[data-bdtgo]');
+      if (tg) { const i = this._tac[+tg.dataset.bdtgo], c = Tracker.st.list.find((x) => x.cid === tg.dataset.cid), t2 = i && Tracker.st.list.find((x) => x.cid === i.go); if (c && t2) { const need = Math.hypot(m.pos[c.cid].x - m.pos[t2.cid].x, m.pos[c.cid].y - m.pos[t2.cid].y) - (this.sizeFt(c) + this.sizeFt(t2)) / 2; this.moveTo(c.cid, t2.cid, need > this.speed(c)); this.sel = { t: 'tok', id: c.cid }; this.paint(); this.panel(); } return; }
+      const tt = ev.target.closest('[data-bdttpl]');
+      if (tt) { const i = this._tac[+tt.dataset.bdttpl]; if (i && i.tpl) { const pts = i.tpl.at.map((id) => m.pos[id]); const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length; const me = m.pos[tt.dataset.cid]; const o = { shape: i.tpl.shape, size: i.tpl.size, width: i.tpl.width, label: i.tpl.label };
+        if (o.shape === 'cone' || o.shape === 'line') Object.assign(o, { src: tt.dataset.cid, x: me.x, y: me.y, ang: Math.atan2(cy - me.y, cx - me.x) * 180 / Math.PI }); else if (o.shape === 'emanation') o.cid = tt.dataset.cid; else Object.assign(o, { x: cx, y: cy });
+        this.addTpl(o); this.paint(); this.panel(); } return; }
+      const pb = ev.target.closest('[data-bdpack]'); if (pb) { this.pack = pb.dataset.bdpack; return this.panel(); }
+      const pr = ev.target.closest('[data-bdprop]');
+      if (pr) { const p = BoardProps.list.find((x) => x.key === pr.dataset.bdprop); const z = this.addPiece({ name: p.name, icon: p.icon, kind: p.kind, w: p.w, h: p.h, z: p.z, round: p.round }); this.sel = { t: 'zone', id: z.id }; this.save(); this.paint(); toast(`${p.icon} ${p.name} added: drag it into place`, 'ok', 1400); return; }
+      const sh = ev.target.closest('[data-bdshape]'); if (sh) { this.addTpl({ shape: sh.dataset.bdshape, size: +sh.dataset.v }); this.paint(); this.panel(); return; }
+      const th = ev.target.closest('[data-bdtplhit]'); if (th) { const x = this._tplHits[+th.dataset.bdtplhit]; this.addTpl({ shape: x.a.shape, size: x.a.size, width: x.a.width, label: x.nm || x.e.name }); this.paint(); this.panel(); return; }
+      if (!t) return;
+      const a = t.dataset.bd;
+      if (a === 'close') return this.close();
+      if (a === 'next' || a === 'prev') { Tracker.step(a === 'next' ? 1 : -1); if (Tracker.st.turn) this.sel = { t: 'tok', id: Tracker.st.turn }; return this.render(); }
+      if (a === 'zone') { const z = this.addPiece({ name: `Area ${m.zones.filter((x) => x.area).length + 1}`, kind: 'plain', w: 40, h: 30, area: true }); this.sel = { t: 'zone', id: z.id }; this.drawer = null; this.save(); this.render(); $('#board [data-bdz="name"]')?.select(); return; }
+      if (a === 'props') { this.drawer = this.drawer === 'props' ? null : 'props'; return this.panel(); }
+      if (a === 'tpl') { this.drawer = this.drawer === 'tpl' ? null : 'tpl'; this.panel(); $('#board [data-bdtq]')?.focus(); return; }
+      if (a === 'drawer') { this.drawer = null; return this.panel(); }
+      if (a === 'packall') { this.scene(this.pack || BoardProps.packs[0]); this.save(); this.fit(); this.panel(); return; }
+      if (a === 'zdel') { m.zones = m.zones.filter((z) => z.id !== this.sel.id); this.sel = null; this.save(); return this.render(); }
+      if (a === 'zdup') { const z = m.zones.find((x) => x.id === this.sel.id); const n = { ...z, id: uid(), x: z.x + 5, y: z.y + 5 }; m.zones.push(n); this.sel = { t: 'zone', id: n.id }; this.save(); return this.render(); }
+      if (a === 'zrot') { const z = m.zones.find((x) => x.id === this.sel.id); z.rot = ((z.rot || 0) + +t.dataset.v) % 360; this.save(); this.paint(); return; }
+      if (a === 'bring') { const z = m.zones.find((x) => x.id === this.sel.id); this.bring(t.dataset.v, z); this.paint(); this.panel(); return; }
+      if (a === 'tdel') { m.tpls = m.tpls.filter((x) => x.id !== this.sel.id); this.sel = null; this.save(); return this.render(); }
+      if (a === 'tdup') { const x = m.tpls.find((y) => y.id === this.sel.id); const o = this.tplOrigin(x); const n = { ...x, id: uid(), cid: undefined, x: o.x + 5, y: o.y + 5 }; delete n.cid; m.tpls.push(n); this.sel = { t: 'tpl', id: n.id }; this.save(); return this.render(); }
+      if (a === 'tang') { const x = m.tpls.find((y) => y.id === this.sel.id); x.ang = ((x.ang || 0) + +t.dataset.v) % 360; this.save(); this.paint(); this.panel(); return; }
+      if (a === 'tplfrom') { const c = Tracker.st.list.find((x) => x.cid === this.sel.id), ar = this.acts(this.ent(c)).filter((x) => x.area)[+t.dataset.i]; this.addTpl({ shape: ar.area.shape, size: ar.area.size, width: ar.area.width, label: ar.name, cid: c.cid }); this.paint(); this.panel(); return; }
+      if (a === 'rot') { m.rot += +t.dataset.v; this.save(); return this.paint(); }
+      if (a === 'zoom') { m.zoom = Math.max(0.3, Math.min(4, m.zoom * (+t.dataset.v > 0 ? 1.2 : 1 / 1.2))); this.save(); return this.paint(); }
+      if (a === 'flat') { m.flat = !m.flat; this.save(); return this.paint(); }
+      if (a === 'fit') return this.fit();
+      if (a === 'sb') { this.sbOpen = !this.sbOpen; return this.panel(); }
+    });
+    b.addEventListener('change', (ev) => {
+      const t = ev.target, m = this.m;
+      if (t.matches('[data-bdz]')) { const z = m.zones.find((x) => x.id === this.sel.id); if (!z) return; const k = t.dataset.bdz; z[k] = k === 'round' ? t.checked : ['w', 'h'].includes(k) ? Math.max(1, +t.value || z[k]) : k === 'z' ? +t.value || 0 : (t.value || z[k]); this.save(); this.paint(); this.panel(); }
+      if (t.matches('[data-bdt]')) { const x = m.tpls.find((y) => y.id === this.sel.id); if (!x) return; const k = t.dataset.bdt; x[k] = ['size', 'width'].includes(k) ? Math.max(5, +t.value || 5) : t.value; this.save(); this.paint(); this.panel(); }
+      if (t.matches('[data-bdrole]')) { m.role[this.sel.id] = t.value; this.save(); this.paint(); this.panel(); }
+      if (t.matches('[data-bdspd]')) { m.spd[this.sel.id] = Math.max(0, +t.value || 30); this.save(); this.paint(); this.panel(); }
+      if (t.matches('[data-bdconc]')) { m.conc[this.sel.id] = t.checked; this.save(); this.paint(); this.panel(); }
+      if (t.matches('[data-bdug]')) { m.under = t.checked; this.save(); this.paint(); this.panel(); }
+      if (t.matches('[data-bdceil]')) { m.ceil = +t.value || null; this.save(); }
+    });
+    b.addEventListener('input', (ev) => {
+      const t = ev.target;
+      if (t.matches('[data-bdz="name"]')) { const z = this.m.zones.find((x) => x.id === this.sel.id); if (z) { z.name = t.value; this.save(); this.paint(); } }
+      if (t.matches('[data-bdt="label"]')) { const x = this.m.tpls.find((y) => y.id === this.sel.id); if (x) { x.label = t.value; this.save(); this.paint(); } }
+      if (t.matches('[data-bdpq]')) { this.propQ = t.value; this.panel(); const i = $('#board [data-bdpq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+      if (t.matches('[data-bdtq]')) { this.tplQ = t.value; this.panel(); const i = $('#board [data-bdtq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+    });
+    b.addEventListener('keydown', (ev) => {
+      if (ev.target.matches('[data-bdhp]') && ev.key === 'Enter') {
+        const v = Tracker.num(ev.target.value), c = Tracker.st.list.find((x) => x.cid === this.sel?.id); if (!Number.isFinite(v) || !c) return;
+        if (c.kind === 'pc') { const P = Tracker.pc(c); const max = Tracker.num(P.maxHp); P.hp = Math.max(0, Math.min(Number.isFinite(max) ? max : Infinity, (Tracker.num(P.hp) || 0) - v)); Roller.save(); }
+        else { Tracker.applyHp(c, v); }
+        Tracker.save(); toast(`${Tracker.nameOf(c)}: ${v >= 0 ? `${v} damage` : `healed ${-v}`}`, 'ok', 1500); this.paint(); this.panel(); $('#board [data-bdhp]')?.focus(); return;
+      }
+      if (ev.target.matches('input, select, textarea')) return;
+      const m = this.m, k = ev.key.toLowerCase(), step = 40;
+      if (k === 'escape') { if (this.drawer) { this.drawer = null; this.panel(); } else if (this.sel) { this.sel = null; this.paint(); this.panel(); } else this.close(); return; }
+      if ((k === 'delete' || k === 'backspace') && this.sel && this.sel.t !== 'tok') { if (this.sel.t === 'zone') m.zones = m.zones.filter((z) => z.id !== this.sel.id); else m.tpls = m.tpls.filter((z) => z.id !== this.sel.id); this.sel = null; this.save(); ev.preventDefault(); return this.render(); }
+      if (k === 'r' && this.sel && this.sel.t !== 'tok') { const o = this.sel.t === 'zone' ? m.zones.find((z) => z.id === this.sel.id) : m.tpls.find((z) => z.id === this.sel.id); if (o) { const key = this.sel.t === 'zone' ? 'rot' : 'ang'; o[key] = ((o[key] || 0) + (ev.shiftKey ? -15 : 15)) % 360; } }
+      else if (k === 'q' || k === 'e') { m.rot += k === 'q' ? -15 : 15; }
+      else if (k === 'w') m.panY += step; else if (k === 's') m.panY -= step; else if (k === 'a') m.panX += step; else if (k === 'd') m.panX -= step;
+      else if (k === '+' || k === '=') m.zoom = Math.min(4, m.zoom * 1.2); else if (k === '-') m.zoom = Math.max(0.3, m.zoom / 1.2);
+      else if ((k === 'n' || k === '.') && Tracker.st.turn) { Tracker.step(1); this.sel = { t: 'tok', id: Tracker.st.turn }; return this.render(); }
+      else return;
+      ev.preventDefault(); this.save(); this.paint(); this.panel();
+    });
+    b.addEventListener('wheel', (ev) => {
+      if (!ev.target.closest('.bd-stage')) return;
+      ev.preventDefault(); const m = this.m, r = this.stage.getBoundingClientRect(), before = this.floorAt(ev.clientX - r.left, ev.clientY - r.top);
+      m.zoom = Math.max(0.3, Math.min(4, m.zoom * (ev.deltaY < 0 ? 1.1 : 1 / 1.1))); this.M = this.mat();
+      const after = this.scr(before); m.panX += ev.clientX - r.left - after.x; m.panY += ev.clientY - r.top - after.y; // zoom about the pointer
+      this.save(); this.paint();
+    }, { passive: false });
+    b.addEventListener('pointerdown', (ev) => {
+      const st = ev.target.closest('.bd-stage'); if (!st || ev.button > 0 || ev.target.closest('.bd-ctl')) return;
+      const r = st.getBoundingClientRect(), m = this.m, at = (e2) => this.floorAt(e2.clientX - r.left, e2.clientY - r.top);
+      const tok = ev.target.closest('.bd-tok'), grip = ev.target.closest('[data-zgrip]'), aim = ev.target.closest('[data-taim]'), tpl = ev.target.closest('[data-tid]'), zl = ev.target.closest('[data-zid]');
+      const start = at(ev), sx = ev.clientX, sy = ev.clientY; let moved = false, drag = null;
+      if (tok) { const p = m.pos[tok.dataset.cid]; drag = { k: 'tok', id: tok.dataset.cid, ox: p.x - start.x, oy: p.y - start.y }; }
+      else if (grip) { const z = m.zones.find((x) => x.id === grip.dataset.zgrip); drag = { k: 'size', z }; }
+      else if (aim) { const t = m.tpls.find((x) => x.id === aim.dataset.taim); drag = { k: 'aim', t }; }
+      else if (tpl) { const t = m.tpls.find((x) => x.id === tpl.dataset.tid), o = this.tplOrigin(t); drag = { k: 'tpl', t, ox: o.x - start.x, oy: o.y - start.y }; }
+      else if (zl) { const z = m.zones.find((x) => x.id === zl.dataset.zid); drag = { k: 'zone', z, ox: z.x - start.x, oy: z.y - start.y, inside: z.area ? this.toks().filter((c) => m.pos[c.cid] && this.inside(z, m.pos[c.cid])).map((c) => [c.cid, m.pos[c.cid].x - z.x, m.pos[c.cid].y - z.y]) : [] }; }
+      else drag = { k: 'pan', px: m.panX, py: m.panY };
+      st.setPointerCapture(ev.pointerId);
+      const move = (e2) => {
+        if (!moved && Math.hypot(e2.clientX - sx, e2.clientY - sy) < 4) return;
+        moved = true; const p = at(e2);
+        if (drag.k === 'tok') m.pos[drag.id] = { x: p.x + drag.ox, y: p.y + drag.oy };
+        else if (drag.k === 'size') { // the opposite corner stays put, in the piece's own turned frame
+          const z = drag.z, q = this.local(z, p), a = (z.rot || 0) * Math.PI / 180, R = (x, y) => ({ x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) });
+          const c0 = R(-z.w / 2, -z.h / 2), corner = { x: z.x + z.w / 2 + c0.x, y: z.y + z.h / 2 + c0.y };
+          const nw = Math.max(5, Math.round(q.x / 5) * 5), nh = Math.max(z.icon ? 1 : 5, Math.round(q.y / 5) * 5) || 5, c1 = R(nw / 2, nh / 2);
+          z.w = nw; z.h = nh; z.x = corner.x + c1.x - nw / 2; z.y = corner.y + c1.y - nh / 2;
+        }
+        else if (drag.k === 'aim') { const o = this.tplOrigin(drag.t); drag.t.ang = Math.round(Math.atan2(p.y - o.y, p.x - o.x) * 180 / Math.PI / 5) * 5; }
+        else if (drag.k === 'tpl') { if (drag.t.cid && drag.t.shape === 'emanation') return; drag.t.x = p.x + drag.ox; drag.t.y = p.y + drag.oy; }
+        else if (drag.k === 'zone') { drag.z.x = Math.round((p.x + drag.ox) * 2) / 2; drag.z.y = Math.round((p.y + drag.oy) * 2) / 2; for (const [cid, dx, dy] of drag.inside) m.pos[cid] = { x: drag.z.x + dx, y: drag.z.y + dy }; } // people in an area go with it
+        else { m.panX = drag.px + e2.clientX - sx; m.panY = drag.py + e2.clientY - sy; }
+        this.paint(); if (drag.k !== 'pan') this.panel();
+      };
+      const up = () => {
+        st.removeEventListener('pointermove', move); st.removeEventListener('pointerup', up); st.removeEventListener('pointercancel', up);
+        if (drag.k === 'tok' && moved) this.snap(drag.id);
+        if (!moved) {
+          if (drag.k === 'tok') this.sel = this.sel && this.sel.id === drag.id ? null : { t: 'tok', id: drag.id };
+          else if (drag.k === 'zone' || drag.k === 'size') this.sel = { t: 'zone', id: drag.z.id };
+          else if (drag.k === 'tpl' || drag.k === 'aim') this.sel = { t: 'tpl', id: drag.t.id };
+          else this.sel = null;
+          this.sbOpen = false; if (this.sel) this.drawer = null;
+        } else if (drag.k === 'tok') this.sel = { t: 'tok', id: drag.id };
+        else if (drag.k === 'zone' || drag.k === 'size') this.sel = { t: 'zone', id: drag.z.id };
+        else if (drag.k === 'tpl' || drag.k === 'aim') this.sel = { t: 'tpl', id: drag.t.id };
+        this.save(); this.paint(); this.panel();
+      };
+      st.addEventListener('pointermove', move); st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+    });
+    new ResizeObserver(() => { if (this.isOpen()) this.paint(); }).observe(b);
+  },
+  /** dropped near an enemy: stand next to it; never on top of someone */
+  snap(cid) {
+    const m = this.m, me = Tracker.st.list.find((c) => c.cid === cid), p = m.pos[cid]; if (!me || !p) return;
+    const others = this.toks().filter((c) => c !== me && m.pos[c.cid] && !c.dead);
+    const foe = others.filter((c) => this.team(c) !== this.team(me)).map((c) => ({ c, d: Math.hypot(m.pos[c.cid].x - p.x, m.pos[c.cid].y - p.y) - (this.sizeFt(me) + this.sizeFt(c)) / 2 })).sort((a, b) => a.d - b.d)[0];
+    if (foe && foe.d < 4) { const q = m.pos[foe.c.cid], d = Math.hypot(p.x - q.x, p.y - q.y) || 1, stop = (this.sizeFt(me) + this.sizeFt(foe.c)) / 2; m.pos[cid] = { x: q.x + (p.x - q.x) / d * stop, y: q.y + (p.y - q.y) / d * stop }; }
+    this.unstack(cid);
+  },
+  unstack(cid) {
+    const m = this.m, me = Tracker.st.list.find((c) => c.cid === cid), others = this.toks().filter((c) => c !== me && m.pos[c.cid] && !c.dead);
+    for (let i = 0; i < 16; i++) {
+      const hit = others.find((c) => Math.hypot(m.pos[c.cid].x - m.pos[cid].x, m.pos[c.cid].y - m.pos[cid].y) < (this.sizeFt(c) + this.sizeFt(me)) / 2 - 1);
+      if (!hit) break; const q = m.pos[hit.cid], a = Math.atan2(m.pos[cid].y - q.y, m.pos[cid].x - q.x) + 0.5, r = (this.sizeFt(hit) + this.sizeFt(me)) / 2;
+      m.pos[cid] = { x: q.x + Math.cos(a) * r, y: q.y + Math.sin(a) * r };
+    }
+  },
+  fit() {
+    const m = this.m, pts = [...Object.values(m.pos), ...m.zones.flatMap((z) => [{ x: z.x, y: z.y }, { x: z.x + z.w, y: z.y + z.h }, { x: z.x + z.w, y: z.y }, { x: z.x, y: z.y + z.h }])];
+    if (!pts.length) return;
+    m.zoom = 1; m.panX = 0; m.panY = 0; this.M = this.mat();
+    let s = pts.map((p) => this.scr(p)), x0 = Math.min(...s.map((p) => p.x)), x1 = Math.max(...s.map((p) => p.x)), y0 = Math.min(...s.map((p) => p.y)), y1 = Math.max(...s.map((p) => p.y));
+    const W = this.stage.clientWidth, H = this.stage.clientHeight;
+    m.zoom = Math.max(0.3, Math.min(4, Math.min((W - 160) / Math.max(1, x1 - x0), (H - 200) / Math.max(1, y1 - y0))));
+    this.M = this.mat(); s = pts.map((p) => this.scr(p));
+    x0 = Math.min(...s.map((p) => p.x)); x1 = Math.max(...s.map((p) => p.x)); y0 = Math.min(...s.map((p) => p.y)); y1 = Math.max(...s.map((p) => p.y));
+    m.panX = W / 2 - (x0 + x1) / 2; m.panY = H / 2 - (y0 + y1) / 2 - 20; this.save(); this.paint();
   },
 };
 

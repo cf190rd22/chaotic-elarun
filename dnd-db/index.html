@@ -6221,8 +6221,27 @@ function splitOptionsForced(text) {
   return { before: lines.slice(0, a).join('\n'), after: lines.slice(b).join('\n'), options };
 }
 /** A feature's options, honouring your choice: it.cards true = always cards, false = never, unset = automatic. */
+/** The stored choice list (item.options) as cards. Lists read out of the text start where the first choice
+    starts; lists from a table aren't repeated as cards. A list printed under another feature isn't shown twice. */
+function storedOptions(it) {
+  const o = it && Array.isArray(it.options) ? it.options.filter((x) => x && x.name && !x.listedUnder) : [];
+  if (!o.length) return null;
+  const cards = o.map((x) => ({ name: x.name, props: Object.entries(x.meta || {}).filter(([k]) => k !== 'Group' || o.some((y) => (y.meta || {}).Group !== x.meta.Group)), text: x.text || '' }));
+  const text = String(it.text || '');
+  // plans from a table: the table itself is already on the page, so these are for the sheet, not more cards here
+  if (o.some((x) => x.table)) return null;
+  const lines = text.split('\n'), n = fold(o[0].name);
+  const at = lines.findIndex((l) => { const t = fold(l.replace(/^#+\s*/, '')); return t === n || t.startsWith(n + ' ') || t.startsWith(n + '.'); });
+  if (at < 0) return null;
+  // never hide words: if the cards don't hold everything after the list starts, show the text as it was
+  const rest = fold(lines.slice(at).join(' ')).replace(/[^a-z0-9]/g, ''), got = fold(o.map((x) => `${x.name} ${Object.entries(x.meta || {}).filter(([k]) => k !== 'Group').map(([k, v]) => `${k} ${v}`).join(' ')} ${x.text}`).join(' ')).replace(/[^a-z0-9]/g, '');
+  if (got.length < rest.length * 0.97) return null;
+  return { before: lines.slice(0, at).join('\n'), options: cards, after: '' };
+}
 function optionsFor(it, title) {
   if (it && it.cards === false) return null;
+  const st = storedOptions(it);
+  if (st) return st;
   let auto = splitOptionsLoose(it && it.text, title);
   if (auto && it && it.cards !== true && !auto.options.some((o) => o.props.length) && notAList(title, auto.options)) auto = null;
   if (auto || !(it && it.cards === true)) return auto;
@@ -8984,7 +9003,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-30.3'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-30.4'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {

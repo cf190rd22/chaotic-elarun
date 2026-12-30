@@ -260,6 +260,7 @@ details.feat .txt { white-space: pre-wrap; font-size: 14px; padding-bottom: 10px
 /* banners, toasts, dialogs */
 .banner { border: 1px solid var(--amber-border); background: var(--amber-dim); border-radius: var(--radius); padding: 8px 10px; font-size: 13.5px; }
 .banner.bad { border-color: var(--danger); background: var(--danger-dim); }
+.banner.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .toasts { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 6px; z-index: 50; width: min(92vw, 440px); pointer-events: none; }
 .toast { pointer-events: auto; cursor: pointer; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
 .toast.warn { border-color: var(--amber-border); }

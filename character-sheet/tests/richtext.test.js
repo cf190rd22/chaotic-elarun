@@ -31,3 +31,12 @@ test('notes are cleaned', () => {
   assert.equal(cleanNote('<i<img src=x onerror=1>>'), '&lt;i&gt;');
   assert.equal(cleanNote('<strong>x</strong><ul><li>y</li></ul>'), '<b>x</b><ul><li>y</li></ul>');
 });
+
+test('an option named on its own line with a short sentence after it gets its own box beside the others (The Third Eye)', async () => {
+  const { renderDesc } = await import('../lib/richtext.js');
+  const h = renderDesc('As a Bonus Action, choose one of the following benefits.\nDarkvision\nYou gain Darkvision with a range of 120 feet.\nGreater Comprehension\nYou can read any language.\nSee Invisibility\nYou can cast See Invisibility without expending a spell slot.');
+  assert.deepEqual([...h.matchAll(/<summary>(.*?)<\/summary>/g)].map((m) => m[1]), ['Darkvision', 'Greater Comprehension', 'See Invisibility']);
+  // A stat block's size line stays text.
+  const s = renderDesc('It fights for you.\nDarkvision\nYou gain Darkvision with a range of 120 feet and see well.\nMedium Undead, Neutral Evil\nAC 20 Initiative +3 (13)');
+  assert.ok(!/<summary>Medium Undead/.test(s));
+});

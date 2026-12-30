@@ -6890,7 +6890,11 @@ async function resolvePending(id) {
   const p = (CL().pending || []).find((x) => x.id === id);
   if (!p) return 'done';
   const dmNote = p.dmNote ? `<div class="banner small"><b>Your DM:</b> ${esc(p.dmNote)}</div>` : '';
-  const about = dmNote + (p.text ? `<details class="feat about"${String(p.text).length < 600 ? ' open' : ''}><summary>What ${esc(p.feature)} says</summary><div class="txt rt">${renderDesc(p.text)}</div></details>` : '');
+  // What the last choice just did, so the next one opening straight after doesn't look like nothing happened.
+  const justDone = state.justAdded ? `<p class="banner small ok">✓ ${esc(state.justAdded)}</p>` : '';
+  state.justAdded = null;
+  // A later free pick (a Savant's spell for new slots): the feature's full text opens with its first pick ("Choose two"), so it starts folded.
+  const about = justDone + dmNote + (p.text ? `<details class="feat about"${String(p.text).length < 600 && !p.later ? ' open' : ''}><summary>What ${esc(p.feature)} says</summary><div class="txt rt">${renderDesc(p.text)}</div></details>` : '');
   const later = state.inFlow
     ? [...(state.flowCanBack ? [{ label: '◀ Back', value: 'back' }] : []), { label: 'Stop for now', value: 'stop' }, { label: 'Skip', value: 'later' }]
     : [{ label: 'Stop for now', value: 'stop' }, { label: 'Later', value: 'later' }];
@@ -9715,7 +9719,20 @@ async function pickSpellsDialog(p, about, later) {
   };
   const chosen = new Set();
   const fLevels = () => { const keep = { ...sel }; sel.lv = null; const f = sel.f; sel.f = new Set(); const l = [...new Set(pool().map((e) => P.spellLevel(e)))].sort((a, b) => a - b); sel.lv = keep.lv; sel.f = f; return l; };
-  const v = await ask(p.title, `${about}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(' / '))}</b> list` : ''}${p.school ? ` (${esc(p.school)})` : ''}.</p>
+  // Free spells for the spellbook: which of the feature's picks this is, what it has given already and what's still to come.
+  let bookNote = '';
+  if (p.book) {
+    const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+    const mine = (CL().spells || []).filter((s) => s.book === p.feature).map((s) => s.name);
+    const rest = (CL().pending || []).filter((x) => x.id !== p.id && x.feature === p.feature && x.book);
+    const what = p.school ? `${p.school} spell` : 'spell';
+    bookNote = `<p class="banner small">${p.later
+      ? `Your new <b>${ord(p.level)}-level spell slots</b> (${esc(p.cls)} ${p.classLevel}) give <b>1</b> free ${esc(what)} for your spellbook. This is that one: the first ${esc(p.feature)} picks are separate.`
+      : `The ${p.count} free ${esc(what)}s ${esc(p.feature)} gives at ${esc(p.cls)} ${p.classLevel}.`}
+      ${mine.length ? `<br>Already in your book from ${esc(p.feature)}: <b>${esc(mine.join(', '))}</b>.` : ''}
+      ${rest.length ? `<br>Still to choose after this: ${rest.map((x) => x.later ? `1 for your ${ord(x.level)}-level slots` : `${x.count} from ${esc(x.cls)} ${x.classLevel}`).join(', ')}.` : ''}</p>`;
+  }
+  const v = await ask(p.title, `${about}${bookNote}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(' / '))}</b> list` : ''}${p.school ? ` (${esc(p.school)})` : ''}.</p>
     <div class="sf-top"><div id="psTray"></div></div><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells"><label class="row small"><input type="checkbox" id="psAll"> Show spells from every list</label>
     <div id="psBar" class="sf-bar">${finderBarHtml(fLevels(), sel, { showLevels: p.level == null })}</div>
     <div id="psList" class="choice">${html()}</div>`, [...later, { label: doneLabel(), value: 'ok', kind: 'primary' }], {
@@ -9743,7 +9760,9 @@ async function pickSpellsDialog(p, about, later) {
   if (v !== 'ok') return v || 'later';
   if (!chosen.size) return 'later';
   await apply({ character: L.chooseSpells(CL(), p.id, [...chosen]).character, events: [] });
-  toast(`Added ${[...chosen].join(', ')}`);
+  const added = `${[...chosen].join(', ')} added${p.book ? ' to your spellbook' : ''}.`;
+  state.justAdded = added;
+  toast(added);
   return 'done';
 }
 

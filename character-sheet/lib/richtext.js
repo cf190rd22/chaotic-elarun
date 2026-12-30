@@ -105,7 +105,18 @@ export function renderDesc(text, ctx = null) {
   };
   const bullets = (i) => { let h = '<ul class="fd-list">'; while (i < lines.length && isBullet(lines[i].trim())) { h += `<li>${f(lines[i].trim().replace(/^[-•*]\s/, ''))}</li>`; i++; } return { h: h + '</ul>', i }; };
   // A name on a line of its own, then its text ("Magician\nYou know one extra cantrip…"): a heading too.
-  const bareHead = (k) => {
+  const bareHead = (k) => strictHead(k) || (looseHead(k) && lines.some((_, j) => j !== k && strictHead(j)));
+  // The same, with a short text after it ("Greater Comprehension\nYou can read any language."): a heading only when
+  // the text has other headings of the strict kind, so it sits in its own box beside them.
+  const looseHead = (k) => {
+    const t = (lines[k] || '').trim();
+    if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
+    let j = k + 1; while (j < lines.length && !lines[j].trim()) j++;
+    const n = (lines[j] || '').trim();
+    // A sentence after it, not a stat block's next line ("Medium Undead, Neutral Evil" then "AC 20 …").
+    return !t.includes(',') && n.length >= 12 && n.split(/\s+/).length >= 3 && /^[A-Z]/.test(n) && /[.!?”"]$/.test(n) && !isPipe(n) && !isHead(n.replace(/[.!?]$/, ''));
+  };
+  const strictHead = (k) => {
     if (forced.has(k)) return true;
     const t = (lines[k] || '').trim();
     if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;

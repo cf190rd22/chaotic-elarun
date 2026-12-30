@@ -2,6 +2,7 @@
    The PDF is a fillable form: every value sits in a named field (CharacterName, AcrobaticsProf, spellName12...).
    pdfFields() reads those without a PDF library; fromDdb() turns them into a character, with the DM database's
    help where it has the class, species, items and spells. Nothing is written anywhere. */
+import { matchImported } from './importmatch.js';
 import { newCharacter } from './character.js';
 import { fold } from './text.js';
 import { derive } from './engine.js';
@@ -158,7 +159,7 @@ export function spellRows(f) {
 export function fromDdb(f, lib = null) {
   const notes = [], autoMatched = [];   // autoMatched: the sheet's own guesses, to say right or wrong on the Import check
   const find = (type, name) => (lib && name ? lib.find(type, name) : null);
-  const c = newCharacter({ name: tidy(f.CharacterName) || 'Imported character', player: tidy(f['PLAYER NAME']) });
+  let c = newCharacter({ name: tidy(f.CharacterName) || 'Imported character', player: tidy(f['PLAYER NAME']) });
   c.importedFrom = 'D&D Beyond';
 
   // Classes and levels (D&D Beyond doesn't say in which order a multiclass took them: first class first).
@@ -358,6 +359,8 @@ export function fromDdb(f, lib = null) {
   else if (/mastery propert/i.test(features)) notes.push('Weapon mastery: your feature or feat gives it, but no weapon pick was found in the PDF. Choose it on Features.');
 
   c.legacy = { from: 'ddb', fields: f };
+  // Matched to the way the sheet records a character built here (feats' lists, a Savant's spellbook, where each skill came from).
+  if (lib) { const m = matchImported(c, lib); c = m.character; notes.push(...m.notes); }
   c.migrationNotes = notes;
   // Anything not in the database (items, spells, feats, background) is listed by the Import check itself, with a search to match it.
   c.importCheck = { from: 'D&D Beyond', at: new Date().toISOString().slice(0, 10), items: notes.map((text) => ({ text, done: false })), matches: autoMatched, ddb: ddbNumbers(f) };

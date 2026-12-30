@@ -35,6 +35,7 @@ import { itemFlags } from '../lib/itemflags.js';
 import { arcanumLevels, characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellColumnChoices, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
+import * as IM from '../lib/importmatch.js';
 import { auditLibrary, auditEntry } from '../lib/audit.js';
 import { defences, damageAfterDefences, conditionalAgainst } from '../lib/defences.js';
 import { DMG_SVG } from '../lib/dmgicons.js';
@@ -852,6 +853,8 @@ function renderNow() {
   // A background that asked to replace skills it gave itself (imported characters): the question goes.
   try { const t = B.tidyBackgroundSkills(state.char, state.lib); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } } catch { /* never stops the sheet */ }
   try { const t = B.tidyBackgroundFeat(state.char, state.lib); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } } catch { /* never stops the sheet */ }
+  // A D&D Beyond character read before the import matched things up (feats' lists, a Savant's spellbook, where skills came from): once.
+  try { if (state.lib && state.char.importedFrom === 'D&D Beyond' && !state.char.importMatched) { state.char = IM.matchImported(state.char, state.lib).character; persist({ keepTime: true }); } } catch { /* never stops the sheet */ }
   D = derive(state.char, state.lib);
   // A "pick N spells" choice the player has already filled another way (Add spell): it goes, or shrinks to what's left.
   if ((state.char.pending || []).some((q) => q.kind === 'spells')) {
@@ -4775,6 +4778,8 @@ function featuresHtml() {
       ${ce ? rows(`${k.cls} ${k.level}`, k.cls, [...(fold(k.cls) === fold(c.levels?.[0]?.cls || '') ? [coreTraitsRow(ce)] : []), ...featuresUpTo(ce, k.level)], k.cls) : missingNote(k.cls)}
       ${k.subclass ? `<div class="ft-sub">${esc(k.subclass)}</div>${se ? rows(k.subclass, k.subclass, featuresUpTo(se, k.level), k.cls) : own.has(k.subclass) ? (used.add(k.subclass), `<p class="small muted ft-miss">Not in your database yet: features from the old sheet.</p>${rows(k.subclass, 'Old sheet', own.get(k.subclass))}`) : missingNote(k.subclass)}` : ''}</details>`;
   }).join('');
+  const asksN = state.lib ? IM.skillAsks(c, state.lib).length : 0;
+  if (asksN) blocks.push(`<p class="banner small cc-nudge">Imported character: ${asksN === 1 ? 'one choice' : `${asksN} choices`} could have given more than one set of skills. <button class="sm" data-act="importAsks">${ico('fa:list-check')} Say which</button></p>`);
   if (CC.needsCreationCheck(c) && state.lib) blocks.push(`<p class="banner small cc-nudge">Imported character: the sheet doesn’t know where its feats and ability increases came from. <button class="sm" data-act="creationCheck">${ico('fa:list-check')} Check creation choices</button></p>`);
   blocks.push(section('Class & subclass features', cls, 'class'));
 
@@ -5239,6 +5244,7 @@ async function onClick(ev) {
     case 'exChange': if (CL().locked && !(await unlockFirst())) return; return changeExpertiseDialog(+el.dataset.i);
     case 'originChange': return changeOriginDialog(el.dataset.kind);
     case 'creationCheck': return creationCheckDialog();
+    case 'importAsks': return importAsksDialog();
     case 'levelPages': return levelPagesDialog(el.dataset.i == null ? null : el.dataset.i === 'origin' ? 'origin' : +el.dataset.i);
     case 'ftOpt': state.side = null; renderSide(); return changeFeatureOption(el.dataset.f, el.dataset.t, el.dataset.cls);
     case 'ftRemove': {
@@ -9184,6 +9190,7 @@ async function levelPagesDialog(start = null) {
     else if (act === 'bgPick') await bgPickDialog(ds.f);
     else if (act === 'bgKeep') { const bp = SRC.backgroundPicks(CL(), LB(), L.featChoicesAs), l = bp.abilities?.sets?.[+ds.k]; if (l) { await apply({ character: SRC.keepBackgroundSet(CL(), +ds.k) }, { snapshot: 'Before keeping one set of background increases' }); toast(`Kept ${l.map((x) => `${x.ab} +${x.value}`).join(', ')}; your scores are unchanged`, 'done'); } }
     else if (act === 'creationCheck') await creationCheckDialog();
+    else if (act === 'importAsks') await importAsksDialog();
     else if (act === 'ccSlot') await creationCheckDialog({ startLevel: +ds.i });
     else if (act === 'ftChange') {
       // A feat taken at this level: it goes (with what it gave), and this level's choice opens again for another.
@@ -9343,8 +9350,31 @@ async function creationCheckDialog({ startLevel = null } = {}) {
     if (v === 'review') { i = steps.length - 1; continue; }
     if (v === 'save') break;
   }
-  await apply({ character: CC.applyCreationCheck(CL(), lib, ans) }, { snapshot: 'Before the creation check' });
+  // With each feat's level known, its skill choices (Skilled at level 4) can say where they came from too.
+  const done = CC.applyCreationCheck(CL(), lib, ans), traced = done.importMatched ? IM.traceSkills(done, lib).character : done;
+  await apply({ character: traced }, { snapshot: 'Before the creation check' });
   toast('Creation check saved: feats and increases now say where they came from', '', 5000);
+  return true;
+}
+/** What only the player can say about an imported character: which skills a choice gave, where two or more answers
+    fit the character. Each is asked once; Later leaves the rest for the Features page. */
+async function importAsksDialog() {
+  // Worked out again after each answer: one answer often settles the next (Expertise can't be the same skill twice).
+  for (let guard = 0; guard < 12; guard++) {
+    const a = IM.skillAsks(CL(), LB())[0];
+    if (!a) return;
+    const v = await ask(`Where did it come from? ${esc(a.label)}`, `<p>${esc(a.label)} gave ${a.exp ? `Expertise in ${a.count} skill${a.count === 1 ? '' : 's'}` : `${a.count} skill proficienc${a.count === 1 ? 'y' : 'ies'}`}. More than one answer fits your character, so the sheet asks instead of guessing. Tick ${a.count === 1 ? 'the one' : `the ${a.count}`} it gave. <span id="iaCount" class="muted"></span></p>
+      <div class="choice cols">${a.options.map((o) => `<label class="row ct-l"><input type="checkbox" data-ia="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div>
+      <p class="small muted">This only records where it came from: your bonuses stay the same. It matters when you change your background or species, or level down.</p>`,
+    [{ label: 'Later', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
+      onOpen: (body) => { const upd = () => { body.querySelector('#iaCount').textContent = `${body.querySelectorAll('[data-ia]:checked').length} of ${a.count} ticked`; }; body.addEventListener('change', upd); upd(); },
+      check: () => { const n = document.querySelectorAll('#dlgBody [data-ia]:checked').length; return n === Math.min(a.count, a.options.length) ? null : `Tick ${Math.min(a.count, a.options.length)}.`; },
+    });
+    if (v !== 'ok') return;
+    const picks = [...document.querySelectorAll('#dlgBody [data-ia]:checked')].map((i) => i.dataset.ia);
+    const answered = IM.answerSkillAsk(CL(), a, picks);
+    await apply({ character: IM.traceSkills(answered, LB()).character }, { snapshot: `Before recording ${a.label}` });
+  }
 }
 /** Change species or background after creation: what the old one gave goes, then the new one and its choices
     (its Origin feat, skills, tool, lineage…), as at creation. Cancelling at any point before the new one is picked changes nothing. */
@@ -9858,9 +9888,17 @@ async function importDdbPdf(f) {
   state.char = c; await persist(); await Store.snapshot(c, 'Imported from ' + f.name); renderSaveState();
   state.tab = 'stats'; $('#main').style.display = ''; render();
   await importCheckDialog({ intro: `<p class="ic-intro"><b>${esc(c.name)}</b> imported: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / '))}, ${esc(c.species || '')}. Sort these now or later (the <b>Import check</b> bar).</p>` });
+  await importFollowUp();
   if (syncOn()) runSync();
 }
 
+/** After an import's check: which level gave each feat and increase (the creation check), then anything about its
+    skills only the player can say. Part of the import, so the character works the first time. */
+async function importFollowUp() {
+  if (!CL() || !LB()) return;
+  if (CC.needsCreationCheck(CL())) await creationCheckDialog({ fromImport: true });
+  if (IM.skillAsks(CL(), LB()).length) await importAsksDialog();
+}
 /** What play and set-up a re-read keeps from the character on the sheet; everything else comes from the file. */
 const REIMPORT_KEEP = ['id', 'play', 'reminders', 'battlePins', 'battleOAPins', 'battleHide', 'battleOrder', 'battleNotes', 'battleOA', 'actionPrefs', 'companions', 'notes', 'portrait', 'restNotes', 'trackerCats', 'allowedSources', 'sourcesLock', 'sourcesLocked', 'dmLock', 'locked', 'adjust', 'spiritsAway', 'stamps'];
 /** Menu: Re-read its file. The old-sheet file or D&D Beyond PDF the character came from, read again with today's

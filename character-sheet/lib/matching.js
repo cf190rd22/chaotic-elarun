@@ -20,7 +20,7 @@ export function toMatch(c, lib) {
   const out = [];
   (c.inventory || []).forEach((it) => { if (it.custom && !it.ownOk) out.push({ kind: 'item', ref: it.id, name: it.name }); });
   (c.spells || []).forEach((s, i) => { if (!s.ownOk && !has(lib, 'spell', s.name) && (s.data || c.legacy)) out.push({ kind: 'spell', ref: i, name: s.name }); });
-  (c.feats || []).forEach((f, i) => { if (!f.ownOk && !has(lib, 'feat', f.name)) out.push({ kind: 'feat', ref: i, name: f.name }); });
+  (c.feats || []).forEach((f, i) => { if (!f.ownOk && !has(lib, 'feat', f.name) && !(c.featLists?.[f.name] && has(lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')))) out.push({ kind: 'feat', ref: i, name: f.name }); });
   const bg = !c.background && !c.legacy?.bgOk ? String(c.legacy?.fields?.BACKGROUND || '').trim() : '';
   if (bg && !has(lib, 'background', bg)) out.push({ kind: 'background', ref: 'bg', name: bg });
   return out.map((x) => ({ ...x, label: LABEL[x.kind] }));

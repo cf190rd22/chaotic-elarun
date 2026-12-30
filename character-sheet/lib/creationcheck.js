@@ -19,7 +19,7 @@ const PB_COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
 /** Whether a character still needs the check: it has levels or feats but nothing records where they came from. */
 export function needsCreationCheck(c) {
   if (!c || c.creationChecked) return false;
-  const traced = (c.feats || []).some((f) => f.origin || f.levelIndex != null) || (c.abilities?.bonuses || []).length || Object.keys(c.origins || {}).length;
+  const traced = (c.feats || []).some((f) => f.origin || f.levelIndex != null) || (c.abilities?.bonuses || []).length || (Object.keys(c.origins || {}).length && !c.importMatched);   // the import's own skill records don't count: they say nothing about feats or increases
   return !traced && !!(c.importedAs || c.importCheck || (c.feats || []).length);
 }
 
@@ -118,6 +118,12 @@ export function creationGuess(c, lib) {
     const ok = (x) => { const cat = catOf(lib, c, x); return !s.categories.length || s.categories.includes(cat); };
     const f = take((x) => ok(x) && catOf(lib, c, x) === (s.categories[0] || '')) || (s.categories.includes('Fighting Style Feat') ? null : take((x) => ok(x) && catOf(lib, c, x) && !/^origin/i.test(catOf(lib, c, x))));
     return { ...s, feat: f, asi: f ? null : (s.categories.includes('Fighting Style Feat') ? null : []) };
+  });
+  // A level still without its feat while a feat that level allows has no other place (Lucky taken at level 8): that level's.
+  slots.forEach((s, k) => {
+    if (s.feat || recorded[k] || s.categories.includes('Fighting Style Feat')) return;
+    const f = take((x) => !/^ability score improvement$/i.test(x) && catOf(lib, c, x) && (!s.categories.length || s.categories.includes(catOf(lib, c, x))));
+    if (f) slots[k] = { ...s, feat: f, asi: null };
   });
   const others = left.map((name) => ({ name, from: 'dm' }));
   const ans = { species: c.species || '', background: c.background || '', bgInc: [], originFeat, speciesFeat, slots, others };

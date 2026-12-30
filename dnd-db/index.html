@@ -3830,6 +3830,15 @@ const Parsers = (() => {
         for (let j = from; j < to - 1 && st < 0; j++) if (okBefore(j) && isNameLine(lines[j]) && isSourceLine(lines[j + 1])) st = j;
         // Otherwise the first title-like line after a finished sentence.
         for (let j = from; j < to && st < 0; j++) if (okBefore(j) && isNameLine(lines[j])) st = j;
+        if (st < 0) {
+          // "Level 3: Persona Mask Options" after the last feature: a list that belongs to the subclass above.
+          // The next subclass starts at its own name and book further down, before its first feature.
+          const nxt = k + 1 < heads.length ? heads[k + 1][0] : lines.length;
+          let fw = -1;
+          for (let j = to + 1; j < nxt - 1 && fw < 0; j++) if (endsSentence(lines[j - 1]) && isNameLine(lines[j]) && isSourceLine(lines[j + 1])) fw = j;
+          if (fw >= 0) { starts.push(fw); continue; }
+          if (/\b(options?|talents?|list|choices)\s*$/i.test(reLevelHead.exec(lines[to])[2])) continue;
+        }
         starts.push(st < 0 ? to : st);
       }
       return starts.map((st, i) => lines.slice(st, i + 1 < starts.length ? starts[i + 1] : lines.length)).filter((c) => c.length);
@@ -8596,6 +8605,7 @@ const Importer = {
     const nIcons = await importIconOverrides(payload.icons, false);
     await Cols.adopt(payload.collections);
     const r = await App.merge(payload.entries);
+    try { await SubFix.apply(); } catch (err) { logInfo('subclass tidy failed: ' + err.message); }
     const cb = await adoptCombat(payload.combat);
     toast(`Imported: ${r.added} new, ${r.updated} updated, ${r.kept} unchanged${nIcons ? `, ${nIcons} custom icons` : ''}${cb ? `, ${cb}` : ''}.`, 'ok', 6000);
   },
@@ -8838,7 +8848,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-29.22'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-30.1'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13378,6 +13388,68 @@ const Balance = {
   },
 };
 
+/* Subclass entries that aren't subclasses, from pastes read before the splitter knew better:
+   - a class pasted as a subclass of itself ("Rogue" under Rogue, repeating the class's features) is removed
+     when the class is in the library with the same features;
+   - "Level 3: Persona Mask Options" saved on its own is a list from another subclass: it goes back into
+     the subclass that refers to it, and anything after it that starts with a subclass name and book
+     ("College of Requiems" / "Grim Hollow: Player's Guide") becomes that subclass, with the features
+     that were saved alongside. */
+const SubFix = {
+  isSrc: (l, not) => !!l && l.length < 70 && !/[.:;!?]$/.test(l.trim()) && (/\b(guide|handbook|player|compendium|tome|book|pack|grimoire|codex|primer|options|bestiary)\b/i.test(l) || [...App.entries.values()].some((x) => x !== not && x.source && fold(x.source) === fold(l))),
+  isName: (l) => !!l && l.length <= 48 && /^[A-Z]/.test(l) && !/[.:;,!?]$/.test(l) && l.split(/\s+/).length <= 7 && !l.includes('\t'),
+  feats: (e) => (e.sections || []).flatMap((s) => s.items || []),
+  run() {
+    const all = [...App.entries.values()], put = [], del = [], notes = [];
+    const classes = new Map(all.filter((e) => e.type === 'class').map((e) => [fold(e.name), e]));
+    for (const e of all) {
+      if (e.type !== 'subclass' || !e.fields || fold(e.name) !== fold(e.fields.Class || '')) continue;
+      const c = classes.get(fold(e.name)); if (!c) continue;
+      const mine = this.feats(e).map((i) => fold(i.name)), theirs = new Set(this.feats(c).map((i) => fold(i.name)));
+      if (mine.length && mine.filter((n) => theirs.has(n)).length / mine.length >= 0.8) { del.push(e.id); notes.push(`removed “${e.name}” subclass (a copy of the ${c.name} class)`); }
+    }
+    const subs = all.filter((e) => e.type === 'subclass' && !del.includes(e.id));
+    for (const e of all) {
+      const m = /^Level (\d{1,2}):\s*(.+)$/.exec(e.name);
+      if (!m || !['subclass', 'other'].includes(e.type)) continue;
+      const title = m[2].trim(), stem = fold(title.replace(/\s*(options?|list|choices)\s*$/i, '')).replace(/s$/, '');
+      const owner = subs.find((x) => x.id !== e.id && (!e.fields?.Class || !x.fields?.Class || fold(x.fields.Class) === fold(e.fields.Class))
+        && this.feats(x).some((i) => fold(i.text || '').includes(stem)));
+      if (!owner) continue;
+      const lines = String(e.text || '').split('\n');
+      // the misread source/category of an "other" entry is really the list's first line
+      if (e.type === 'other' && e.source && !this.isSrc(e.source, e)) lines.unshift(e.source);
+      let cut = -1;
+      for (let j = 1; j < lines.length - 1 && cut < 0; j++) if (/[.!?:)]$/.test(lines[j - 1].trim()) && this.isName(lines[j]) && this.isSrc(lines[j + 1])) cut = j;
+      const listText = (cut < 0 ? lines : lines.slice(0, cut)).join('\n').trim();
+      const o = structuredClone(owner), sec = (o.sections = o.sections && o.sections.length ? o.sections : [{ heading: 'Subclass Features', intro: '', items: [] }])[0];
+      if (!this.feats(o).some((i) => fold(i.name) === fold(title))) {
+        const at = sec.items.findIndex((i) => (i.level || 0) > +m[1]);
+        sec.items.splice(at < 0 ? sec.items.length : at, 0, { name: title, level: +m[1], text: listText });
+        o.updated = nowIso(); put.push(o); notes.push(`moved “${title}” into ${owner.name}`);
+      }
+      if (cut >= 0 && this.feats(e).length) {
+        const rest = lines.slice(cut), name = rest[0].trim(), source = rest[1].trim();
+        let i = 2; const f = { Class: e.fields?.Class || owner.fields?.Class || '' };
+        if (this.isName(rest[i]) && (rest[i + 1] || '').length > 60) f.Tagline = rest[i++].trim();
+        if (!subs.some((x) => fold(x.name) === fold(name))) {
+          put.push(makeEntry({ type: 'subclass', name, source, fields: f, text: rest.slice(i).join('\n').trim(), sections: structuredClone(e.sections), tags: e.tags || [], updated: nowIso() }));
+          notes.push(`made “${name}” its own subclass`);
+        }
+      }
+      del.push(e.id);
+    }
+    return { put, del, notes };
+  },
+  async apply() {
+    const r = this.run();
+    if (r.put.length) await App.upsert(r.put, { quiet: true });
+    if (r.del.length) await App.remove(r.del);
+    if (r.notes.length) { logInfo('Subclass tidy: ' + r.notes.join('; ')); toast('Tidied subclasses: ' + r.notes.join('; '), 'ok', 9000); }
+    return r;
+  },
+};
+
 /** A library entry, or a class feature offered as one (see AsMech.featPool). */
 const entryRef = (id) => App.entries.get(id) || AsMech.feats.get(id) || null;
 
@@ -15489,6 +15561,7 @@ async function boot() {
   }
   for (const e of all) { App.entries.set(e.id, e); Types.ensure(e.type); }
   App.index.build(all);
+  try { await SubFix.apply(); } catch (err) { logInfo('subclass tidy failed: ' + err.message); }
   const tidyDue = ((await Store.getMeta('tidyVersion')) || 0) < TIDY_VERSION;
   logInfo(`Loaded and indexed ${all.length} entries in ${(performance.now() - t0).toFixed(0)} ms`);
 

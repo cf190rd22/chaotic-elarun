@@ -36,6 +36,15 @@ function levelChoices(c, lib) {
   return out;
 }
 
+/** The spellbook pick a level's feature gave (a Savant's), as a choice to make again: to change one free spell. */
+export function bookPickAt(c, lib, feature, levelIndex) {
+  const at = (i) => { const upTo = (n) => ({ ...c, levels: c.levels.slice(0, n), pending: [] }); try { return choicesForLevel(upTo(i + 1), lib, i, derive(upTo(i), lib), derive(upTo(i + 1), lib)); } catch { return []; } };
+  const want = (p) => p.kind === 'spellpick' && p.book && p.feature === feature;
+  if (levelIndex != null) { const p = at(levelIndex).find(want); if (p) return { ...p, levelIndex }; }
+  for (let i = 0; i < (c.levels || []).length; i++) { const p = at(i).find(want); if (p) return { ...p, levelIndex: i }; }
+  return null;
+}
+
 /** Feats: list in the name, D&D Beyond's "<Background> Ability Score Improvements" (the background's increases,
     already in the scores: not a feat), each feat's spellcasting ability from the DC D&D Beyond printed. */
 function matchFeats(c, lib, notes) {
@@ -94,7 +103,7 @@ function matchBookSpells(c, lib, lc) {
         else { s.from = p.cls; s.book = feature; s.always = false; s.levelIndex = p.levelIndex; delete s.origin; }
       }
       const lv = c.levels[p.levelIndex];
-      if (got.length) lv.choices = { ...(lv.choices || {}), [feature]: got.map((s) => s.name) };
+      if (got.length) lv.choices = { ...(lv.choices || {}), spells: [...(lv.choices?.spells || []), ...got.map((s) => s.name)] };   // as a pick made here records it
       const short = p.count - got.length;
       if (short > 0 && !(c.pending || []).some((q) => q.feature === feature && q.levelIndex === p.levelIndex)) {
         c.pending = [...(c.pending || []), { ...p, id: newId(), count: short, ...(got.length ? { title: p.title.replace(/^(.*?:\s*)\d+/, `$1${short}`) } : {}) }];

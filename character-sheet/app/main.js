@@ -1633,6 +1633,24 @@ function guessFeatList(c, feat) {
   guessFeatList.memo.set(key, out);
   return out;
 }
+/** Change one free spellbook pick (a Savant's): the spell goes and that level's pick opens again, for one spell.
+    Cancelling puts everything back. The spell's earlier copy goes to History. */
+async function redoBookPick(i) {
+  const before = CL(), s = before.spells?.[i];
+  if (!s?.book) return;
+  const spec = IM.bookPickAt(before, LB(), s.book, s.levelIndex);
+  if (!spec) return toast('This pick can’t be found in the class any more');
+  const next = JSON.parse(JSON.stringify(before));
+  next.spells.splice(i, 1);
+  const lv = next.levels[spec.levelIndex];
+  for (const k of [s.book, 'spells']) if (lv?.choices?.[k]) lv.choices[k] = lv.choices[k].filter((x) => fold(x) !== fold(s.name));
+  const id = 'br-' + Date.now().toString(36);
+  const what = spec.school ? `${spec.school} spell` : 'spell';
+  next.pending = [...(next.pending || []), { ...spec, id, count: 1, title: `${s.book}: a free ${what} in place of ${s.name} (level ${spec.level} or lower)` }];
+  await apply({ character: next }, { snapshot: `Before changing ${s.name}` });
+  const r = await resolvePending(id);
+  if (r !== 'done') { await apply({ character: before }); toast('Nothing changed'); }
+}
 async function swapFeatSpellDialog(i) {
   const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
   const list = s && featSpellList(s);
@@ -4359,13 +4377,16 @@ function spBarsHtml() {
   const list = characterSpells(c, lib), pend = (c.pending || []).filter((p) => p.kind === 'spellpick' || (p.kind === 'castability' && (c.feats || []).some((f) => f.name === p.feature)));
   // Every feat that gives spells (Magic Initiate, Fey Touched…), with the spells it gave, and those still to pick.
   const names = [...new Set([...(c.feats || []).map((f) => f.name).filter((n) => list.some((s) => !s.auto && fold(s.from || '') === fold(n)) || pend.some((p) => p.feature === n)),
-    ...pend.filter((p) => p.kind === 'spellpick').map((p) => p.feature)])];
+    ...pend.filter((p) => p.kind === 'spellpick').map((p) => p.feature),
+    // A feature's free spellbook spells (a Wizard's Savant): they're the class's own spells, so they stay listed here once all are picked.
+    ...list.filter((s) => s.book).map((s) => s.book)])];
   for (const n of names) {
-    const mine = list.filter((s) => fold(s.from || '') === fold(n)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+    const mine = list.filter((s) => fold(s.from || '') === fold(n) || s.book === n).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
     const todo = pend.filter((p) => p.feature === n);
     const ls = featSpellList({ from: n });
-    const chips = mine.map((s) => featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? 'spell' : 'cantrip'}">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : `<span class="sf-sp">${esc(s.name)}</span>`).join('');
-    parts.push({ key: 'f:' + n, need: todo.length > 0, tag: n + (todo.length ? ' (to pick)' : ''), title: `✦ ${esc(n)}${ls ? ` <span class="muted small">· ${esc(ls)} list</span>` : ''}`,
+    const chips = mine.map((s) => s.book === n ? `<button type="button" class="sf-sp" data-act="bookRedo" data-i="${s.index}" title="Change this free spellbook pick">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? 'spell' : 'cantrip'}">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : `<span class="sf-sp">${esc(s.name)}</span>`).join('');
+    const isBook = mine.some((s) => s.book === n) || todo.some((p) => p.book);
+    parts.push({ key: 'f:' + n, need: todo.length > 0, tag: n + (todo.length ? ' (to pick)' : ''), title: `✦ ${esc(n)}${ls ? ` <span class="muted small">· ${esc(ls)} list</span>` : isBook ? ' <span class="muted small">· free spellbook spells</span>' : ''}`,
       body: `<div class="seg">${chips}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === 'castability' ? 'Pick ability' : mine.length ? 'Pick the rest' : 'Pick spells'}</button>` : ''}</div>` });
   }
   if (!parts.length) return '';
@@ -4907,6 +4928,7 @@ async function onClick(ev) {
     case 'saveNow': return saveNow();
     case 'backupNow': if (!state.char) return; if ((await exportCharacter()) === false) return; return toast('Backup saved. Keep it somewhere safe (Files, Drive, email to yourself).', '', 5000);
     case 'spSwap': return swapFeatSpellDialog(+el.dataset.i);
+    case 'bookRedo': return redoBookPick(+el.dataset.i);
     case 'land': return setLand(el.dataset.land);
     case 'spTable': { const next = JSON.parse(JSON.stringify(CL())); next.play = { ...(next.play || {}), spellColumn: { ...(next.play?.spellColumn || {}), [el.dataset.sub]: el.dataset.col } }; await apply({ character: next, events: [] }); return toast(`${esc(el.dataset.sub)}: ${esc(el.dataset.col)} spells`); }
     case 'cardFold': return toggleCard(el.dataset.card);
@@ -6831,7 +6853,7 @@ async function levelSummary(r, opts = {}) {
 async function resolveAll(opts = {}) {
   const sorted = () => (CL().pending || []).filter((x) => !opts.kinds || opts.kinds.includes(x.kind)).sort(pendingSort);
   const hist = [], seen = new Set();
-  state.inFlow = true;
+  state.inFlow = true; state.justAdded = null;
   try {
     let p = sorted()[0];
     while (p) {
@@ -6855,7 +6877,7 @@ async function resolveAll(opts = {}) {
       for (const x of pendingGroup(p, before.pending || [])) seen.add(x.id);
       p = sorted().find((x) => !seen.has(x.id));
     }
-  } finally { state.inFlow = false; state.flowCanBack = false; }
+  } finally { state.inFlow = false; state.flowCanBack = false; state.justAdded = null; }
 }
 
 async function levelDownDialog() {
@@ -9761,7 +9783,7 @@ async function pickSpellsDialog(p, about, later) {
   if (!chosen.size) return 'later';
   await apply({ character: L.chooseSpells(CL(), p.id, [...chosen]).character, events: [] });
   const added = `${[...chosen].join(', ')} added${p.book ? ' to your spellbook' : ''}.`;
-  state.justAdded = added;
+  if (state.inFlow) state.justAdded = added;   // shown at the top of the next choice in the same run
   toast(added);
   return 'done';
 }

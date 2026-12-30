@@ -3756,6 +3756,13 @@ body.ch-locked .mn-lock{display:inline-flex}
 /* Import check: D&D Beyond differences. A row that uses D&D Beyond’s number is set apart; its button is a full touch target on a phone. */
 .ic-diff.using .ic-line { opacity: .85; }
 @media (pointer: coarse), (max-width: 600px) { .ic-diff button[data-icuse] { min-height: 44px; } }
+.pk-slots { display: grid; gap: .35rem; }
+.pk-slot { padding: .25rem 0; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.pk-slot:first-child { border-top: 0; }
+.pk-lbl { color: var(--muted); margin-bottom: .15rem; }
+.pk-over ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+.pk-over li { margin: .15rem 0; }
+.pk-over .pk-here { color: var(--text); }
 
 </style>
 <script>
@@ -9854,9 +9861,9 @@ ${cleanName(f.name)}: ${p.text}`;
     const feats = c.feats || [], base = fold(featBase(featName)).trim();
     const same2 = feats.filter((f) => fold(featBase(f.name)).trim() === base);
     if (!same2.length || featName !== featBase(featName) && !feats.some((f) => fold(f.name) === fold(featName))) return featName;
-    const ord = ["", "", "2nd", "3rd", "4th", "5th", "6th"];
+    const ord2 = ["", "", "2nd", "3rd", "4th", "5th", "6th"];
     for (let k = same2.length + 1; ; k++) {
-      const n2 = `${featBase(featName)} (${ord[k] || k + "th"})`;
+      const n2 = `${featBase(featName)} (${ord2[k] || k + "th"})`;
       if (!feats.some((f) => fold(f.name) === fold(n2))) return n2;
     }
   }
@@ -14758,7 +14765,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const what = spec.school ? `${spec.school} spell` : spec.level === 0 ? "cantrip" : "spell";
     const id = newId11();
     const lvTxt = spec.level ? ` (level ${spec.level}${spec.orLower ? " or lower" : ""})` : "";
-    next.pending = [...next.pending || [], { ...spec, id, title: `${spec.feature}: a ${what} in place of ${s.name}${lvTxt}` }];
+    next.pending = [...next.pending || [], { ...spec, id, title: spec.cls ? `${spec.feature}: change ${s.name}` : `${spec.feature}: a ${what} in place of ${s.name}${lvTxt}` }];
     return { character: next, id };
   }
   var PROF_KINDS = ["skills", "expertise", "tools"];
@@ -14876,6 +14883,41 @@ ${cleanName(f.name)}: ${p.text}`;
     const id = newId11();
     next.pending = [...(next.pending || []).filter((q) => !(q.levelIndex === i && q.feature === feature && q.kind === "choice")), { ...spec, count: spec.count || old.length, id, title: `${feature}: choose ${spec.count || old.length} in place of ${old.map((o) => o.name).join(", ")}` }];
     return { character: next, id, had: old.map((o) => o.name) };
+  }
+  var ord = (n2) => n2 + (["th", "st", "nd", "rd"][(n2 % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n2 % 100] || "th");
+  function slotLabel(p) {
+    const what = p.school ? `${p.school} spell` : p.level === 0 ? "cantrip" : "spell";
+    const n2 = +p.count || 1;
+    const lv = p.level === 0 ? "" : p.level == null ? "" : p.orLower ? p.level > 1 ? `, level 1\u2013${p.level}` : ", level 1" : `, level ${p.level}`;
+    return `${p.cls ? `${p.cls} ${p.classLevel}` : ""}${p.later ? ` \xB7 new ${ord(p.level)}-level slots` : ""}${p.cls ? " \xB7 " : ""}${n2} ${what}${n2 > 1 ? "s" : ""}${lv}`;
+  }
+  function pickSlots(c, lib, feature) {
+    const isMine = (p) => p.kind === "spellpick" && fold(p.feature) === fold(feature);
+    const slots = [];
+    (c.levels || []).forEach((_, k) => {
+      for (const p of atLevel(c, lib, k).filter(isMine)) slots.push({ key: `${k}:${p.level}:${p.later ? 1 : 0}`, levelIndex: k, label: slotLabel(p), count: +p.count || 1, spec: p, spells: [], pending: [] });
+    });
+    const left = [];
+    (c.spells || []).forEach((s, index) => {
+      if (s.auto || !(s.book ? fold(s.book) === fold(feature) : fold(s.from || "") === fold(feature))) return;
+      const lvl = spellLevel2(lib, s.name), x = { name: s.name, level: lvl, index };
+      const slot = slots.find((y) => y.levelIndex === s.levelIndex && fits(y.spec, lvl) && y.spells.length < y.count && (s.pick?.level == null || s.pick.level === y.spec.level));
+      if (slot) slot.spells.push(x);
+      else left.push(x);
+    });
+    for (const q of c.pending || []) if (isMine(q)) {
+      const slot = slots.find((y) => y.levelIndex === q.levelIndex && y.spec.level === q.level) || slots.find((y) => y.levelIndex === q.levelIndex);
+      if (slot) slot.pending.push(q.id);
+    }
+    for (const x of [...left]) {
+      const slot = slots.find((y) => y.spells.length < y.count && fits(y.spec, x.level));
+      if (slot) {
+        slot.spells.push(x);
+        left.splice(left.indexOf(x), 1);
+      }
+    }
+    if (left.length) slots.push({ key: "other", levelIndex: null, label: "Earlier picks", count: left.length, spec: null, spells: left, pending: [] });
+    return slots;
   }
 
   // lib/audit.js
@@ -16784,8 +16826,8 @@ ${cleanName(f.name)}: ${p.text}`;
       ["mast", "Weapon mastery", "Which weapon does what", true],
       ["comps", "With you", "Companions and summons out with you", true]
     ].filter((x) => x[3]);
-    const ord = dockOrder(c);
-    parts2.sort((a, b) => ord.indexOf(a[0]) - ord.indexOf(b[0]));
+    const ord2 = dockOrder(c);
+    parts2.sort((a, b) => ord2.indexOf(a[0]) - ord2.indexOf(b[0]));
     const html = `<p class="small muted">Untick a part to hide it. \u2191 \u2193 change the order. Only parts your character has are listed.</p><div class="bs-list">${parts2.map(([k, l, sub]) => `<div class="bs-row" data-bsk="${k}"><span class="bs-mv"><button type="button" class="bs-up" data-bsmv="-1" aria-label="Move ${esc(l)} up">\u2191</button><button type="button" class="bs-dn" data-bsmv="1" aria-label="Move ${esc(l)} down">\u2193</button></span><label class="bs-r"><input type="checkbox" data-bs="${k}" ${k === "oa" ? c.battleOA !== false ? "checked" : "" : hide.has(k) ? "" : "checked"}><span><b>${esc(l)}</b><span class="small muted">${esc(sub)}</span></span></label></div>`).join("")}</div>`;
     const v = await ask("Battle box: what it shows", html, [{ label: "Cancel", value: null }, { label: "Save", value: "save", kind: "primary" }], {
       onBody: (e) => {
@@ -21132,12 +21174,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const chips = mine.map((s) => !s.book && featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? "spell" : "cantrip"}">${esc(s.name)} <span aria-hidden="true">\u21C4</span></button>` : isPicked(CL(), s) ? `<button type="button" class="sf-sp" data-act="pickRedo" data-i="${s.index}" title="Change this pick">${esc(s.name)} <span aria-hidden="true">\u21C4</span></button>` : featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? "spell" : "cantrip"}">${esc(s.name)} <span aria-hidden="true">\u21C4</span></button>` : `<span class="sf-sp">${esc(s.name)}</span>`).join("");
       const isBook = mine.some((s) => s.book === n2) || todo.some((p) => p.book);
       const cast = c.castAbility?.[n2] && casts.some((x) => x.feature === n2) ? `<button type="button" class="sf-sp" data-act="castChange" data-f="${esc(n2)}" title="Change the spellcasting ability for ${esc(n2)}\u2019s spells">Ability: ${esc(c.castAbility[n2])} <span aria-hidden="true">\u21C4</span></button>` : "";
+      const isFeat = (c.feats || []).some((f) => fold(f.name) === fold(n2));
+      const slots = !isFeat ? pickSlots(c, lib, n2) : [];
+      const lvTag = (l) => l == null ? "" : ` <span class="muted small">${l === 0 ? "cantrip" : "level " + l}</span>`;
+      const slotHtml = slots.some((x) => x.levelIndex != null) ? `<div class="pk-slots">${slots.map((x) => {
+        const short2 = Math.max(0, x.count - x.spells.length);
+        return `<div class="pk-slot"><div class="pk-lbl small">${esc(x.label)}</div><div class="seg">${x.spells.map((y) => `<button type="button" class="sf-sp" data-act="pickRedo" data-i="${y.index}" title="Change ${esc(y.name)}">${esc(y.name)}${lvTag(y.level)} <span aria-hidden="true">\u21C4</span></button>`).join("")}${short2 ? x.pending.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(x.pending[0])}">Choose ${short2}</button>` : `<span class="muted small">${short2} not chosen</span>` : ""}</div></div>`;
+      }).join("")}</div>` : "";
       parts2.push({
         key: "f:" + n2,
         need: todo.length > 0,
         tag: n2 + (todo.length ? " (to pick)" : ""),
         title: `\u2726 ${esc(n2)}${ls ? ` <span class="muted small">\xB7 ${esc(ls)} list</span>` : isBook ? ' <span class="muted small">\xB7 free spellbook spells</span>' : ""}`,
-        body: `<div class="seg">${chips}${cast}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === "castability" ? "Pick ability" : mine.length ? "Pick the rest" : "Pick spells"}</button>` : ""}</div>`
+        body: slotHtml || `<div class="seg">${chips}${cast}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === "castability" ? "Pick ability" : mine.length ? "Pick the rest" : "Pick spells"}</button>` : ""}</div>`
       });
     }
     if (!parts2.length) return "";
@@ -25573,9 +25622,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   };
   var byOrder = (a, b) => spOrder() === "down" ? b - a : a - b;
   function finderBarHtml(levels, sel, { showLevels = true, order = false } = {}) {
-    const ord = order ? `<button type="button" class="sf-chip sf-ord" data-sf-order title="Change the order of the levels">${spOrder() === "down" ? "\u2193 Highest first" : "\u2193 Cantrips first"}</button>` : "";
+    const ord2 = order ? `<button type="button" class="sf-chip sf-ord" data-sf-order title="Change the order of the levels">${spOrder() === "down" ? "\u2193 Highest first" : "\u2193 Cantrips first"}</button>` : "";
     const lv = showLevels && levels.length > 1 ? `<div class="sf-row">${[["", "All"], ...levels.map((l) => [String(l), l ? `Level ${l}` : "Cantrips"])].map(([k, l]) => `<button type="button" class="sf-chip${String(sel.lv ?? "") === k ? " on" : ""}" data-sf-lv="${k}">${l}</button>`).join("")}</div>` : "";
-    return `${lv}<div class="sf-row">${ord}${SPELL_FILTERS.map(([k, l, t]) => `<button type="button" class="sf-chip sm${sel.f.has(k) ? " on" : ""}" data-sf-f="${k}"${t ? ` title="${t}" aria-label="${t}"` : ""}>${l}</button>`).join("")}</div>`;
+    return `${lv}<div class="sf-row">${ord2}${SPELL_FILTERS.map(([k, l, t]) => `<button type="button" class="sf-chip sm${sel.f.has(k) ? " on" : ""}" data-sf-f="${k}"${t ? ` title="${t}" aria-label="${t}"` : ""}>${l}</button>`).join("")}</div>`;
   }
   function finderClick(ev, sel) {
     const lv = ev.target.closest("[data-sf-lv]"), f = ev.target.closest("[data-sf-f]");
@@ -29190,15 +29239,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     };
     let bookNote = "";
     if (p.book) {
-      const ord = (n2) => n2 + (["th", "st", "nd", "rd"][(n2 % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n2 % 100] || "th");
+      const ord2 = (n2) => n2 + (["th", "st", "nd", "rd"][(n2 % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n2 % 100] || "th");
       const mine = (CL().spells || []).filter((s) => s.book === p.feature).map((s) => s.name);
       const rest = (CL().pending || []).filter((x) => x.id !== p.id && x.feature === p.feature && x.book);
       const what = p.school ? `${p.school} spell` : "spell";
-      bookNote = `<p class="banner small">${p.later ? `Your new <b>${ord(p.level)}-level spell slots</b> (${esc(p.cls)} ${p.classLevel}) give <b>1</b> free ${esc(what)} for your spellbook. This is that one: the first ${esc(p.feature)} picks are separate.` : `The ${p.count} free ${esc(what)}s ${esc(p.feature)} gives at ${esc(p.cls)} ${p.classLevel}.`}
+      bookNote = `<p class="banner small">${p.later ? `Your new <b>${ord2(p.level)}-level spell slots</b> (${esc(p.cls)} ${p.classLevel}) give <b>1</b> free ${esc(what)} for your spellbook. This is that one: the first ${esc(p.feature)} picks are separate.` : `The ${p.count} free ${esc(what)}s ${esc(p.feature)} gives at ${esc(p.cls)} ${p.classLevel}.`}
       ${mine.length ? `<br>Already in your book from ${esc(p.feature)}: <b>${esc(mine.join(", "))}</b>.` : ""}
-      ${rest.length ? `<br>Still to choose after this: ${rest.map((x) => x.later ? `1 for your ${ord(x.level)}-level slots` : `${x.count} from ${esc(x.cls)} ${x.classLevel}`).join(", ")}.` : ""}</p>`;
+      ${rest.length ? `<br>Still to choose after this: ${rest.map((x) => x.later ? `1 for your ${ord2(x.level)}-level slots` : `${x.count} from ${esc(x.cls)} ${x.classLevel}`).join(", ")}.` : ""}</p>`;
     }
-    const v = await ask(p.title, `${about}${bookNote}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(" / "))}</b> list` : ""}${p.school ? ` (${esc(p.school)})` : ""}.</p>
+    const slots = p.cls && !(CL().feats || []).some((f) => fold(f.name) === fold(p.feature)) ? pickSlots(CL(), lib, p.feature).filter((x) => x.levelIndex != null) : [];
+    if (slots.length > 1 || slots.length === 1 && p.later) {
+      const here = (x) => x.levelIndex === p.levelIndex && x.spec.level === p.level;
+      bookNote = `<div class="banner small pk-over"><p>${esc(p.feature)} gives you a pick at each of these. <b>This one</b> is marked.</p><ul>${slots.map((x) => `<li${here(x) ? ' class="pk-here"' : ""}>${here(x) ? "<b>" : ""}${esc(x.label)}${here(x) ? "</b>" : ""}: ${x.spells.map((y) => esc(y.name) + (y.level ? ` <span class="muted">(level ${y.level})</span>` : "")).join(", ") || (here(x) ? "" : '<span class="muted">not chosen</span>')}${here(x) ? ` <b>\u2190 this pick</b>` : ""}</li>`).join("")}</ul></div>`;
+    }
+    const anyLevel = p.orLower && p.level > 1 ? ` Any level from 1 to ${p.level} counts.` : "";
+    const v = await ask(p.title, `${about}${bookNote}<div id="flBar">${listBar()}</div><p id="psWhat">Choose ${p.count}${lists.length && (!p.chooseList || chosenList()) ? ` from the <b>${esc(lists.join(" / "))}</b> list` : ""}${p.school ? ` (${esc(p.school)})` : ""}.${anyLevel}</p>
     <div class="sf-top"><div id="psTray"></div></div><input id="psQ" type="search" placeholder="Search spells" aria-label="Search spells"><label class="row small"><input type="checkbox" id="psAll"> Show spells from every list</label>
     <div id="psBar" class="sf-bar">${finderBarHtml(fLevels(), sel, { showLevels: p.level == null })}</div>
     <div id="psList" class="choice">${html()}</div>`, [...later, { label: doneLabel(), value: "ok", kind: "primary" }], {
@@ -30077,7 +30132,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 233;
+  var BUILD = 234;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

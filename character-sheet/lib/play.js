@@ -162,7 +162,9 @@ export const isConcentration = (entry) => /yes|true/i.test(String(entry?.fields?
 export function canRitual(c, d, s) {
   if (!s || !s.ritual || s.level === 0) return false;
   const from = fold(s.from || '');
-  const fromItem = s.origin === 'item' || from.trim() === 'item' || (c?.inventory || []).some((it) => fold(it.name).trim() === from.trim());
+  const book = /^(spellbook|spell book|book of shadows|book of ancient secrets)$/.test(from.trim());   // the class's own book, not a magic item
+  const fromItem = !book && (s.origin === 'item' || from.trim() === 'item' || (c?.inventory || []).some((it) => fold(it.name).trim() === from.trim()));
+  if (book) return true;
   if (fromItem) return false;
   if (s.prepared || s.always) return true;
   if (/ritual caster|pact of the tome|book of shadows|book of ancient secrets/.test(from)) return true;

@@ -4,7 +4,7 @@
    everything they give is tagged with where it came from, so choosing another one takes it away. */
 import { newCharacter } from './character.js';
 import { resolve, derive, ownedKey } from './engine.js';
-import { usesFromText, readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, freeCastOnSpell, freeCastRest, addTrackers, featureTrackers, columnTrackers, choiceColumnText, textTrackers, resetChanges, completePending, addProficiencies, castingChoice, unreadChoices, unreadPending } from './levelup.js';
+import { usesFromText, readChoice, inlineOptions, featChoices, featChoicesAs, featInstanceName, usesTracker, freeCastOnSpell, freeCastRest, addTrackers, featureTrackers, columnTrackers, choiceColumnText, textTrackers, resetChanges, completePending, addProficiencies, castingChoice, unreadChoices, unreadPending , chooseFeatList } from './levelup.js';
 import { fold, leadIn } from './text.js';
 import { ABILITIES, ABILITY_FROM_NAME, SKILLS } from './rules-data.js';
 import { arcanumLevels } from './spells.js';
@@ -170,6 +170,8 @@ export function removeOrigin(c, origin) {
     next.proficiencies[k] = (next.proficiencies[k] || []).filter((x) => !drop.has(fold(x)));
   }
   next.origins = { ...(next.origins || {}), [origin]: {} };
+  // The spell list a removed feat was taken with goes with it ("Magic Initiate (Druid)").
+  if (next.featLists) for (const k of Object.keys(next.featLists)) if (!next.feats.some((f) => f.name === k)) delete next.featLists[k];
   return next;
 }
 
@@ -273,6 +275,20 @@ export function tidyBackgroundSkills(c, lib) {
   }
   return next;
 }
+const LIST_IN_NAME = /\s*\(([A-Z][a-z]+)\)\s*$/;
+/**
+ * A background's Origin feat recorded without the list the background names ("Magic Initiate" from Sage, whose
+ * feat is "Magic Initiate (Wizard)"): given that list, renamed, its spells following. Runs on every visit; no-op otherwise.
+ */
+export function tidyBackgroundFeat(c, lib) {
+  if (!c?.background) return c;
+  let bg = null; try { bg = resolve(c, lib, 'background', c.background).entry; } catch { bg = null; }
+  const want = String(bg?.fields?.Feat || '').trim(), m = want.match(LIST_IN_NAME);
+  if (!m) return c;
+  const base = want.replace(LIST_IN_NAME, '');
+  const f = (c.feats || []).find((x) => x.origin === 'background' && !x.listChosen && fold(x.name) === fold(base));
+  return f ? chooseFeatList(c, f.name, m[1]).character : c;
+}
 const dropBuildStep = (c, kind) => { c.pending = (c.pending || []).filter((p) => !(p.build && p.kind === kind)); };
 
 /**
@@ -315,8 +331,14 @@ export function chooseBackground(c, lib, name, increases = [], custom = null) {
   const featEntryName = String(f.Feat || '').trim();
   const featName = featEntryName && featInstanceName(next, featEntryName);
   // An imported character's feat list already has it (D&D Beyond lists every feat, the Origin feat too): that one is it.
-  const imported = featEntryName && isImported(c) && next.feats.find((x) => !x.origin && x.levelIndex == null && !x.from && fold(x.name) === fold(featEntryName));
-  if (imported) { imported.origin = 'background'; imported.from = e.name; }
+  // D&D Beyond may list it without the list the background names ("Magic Initiate" for Sage's "Magic Initiate (Wizard)").
+  const featBaseName = featEntryName.replace(LIST_IN_NAME, '');
+  const imported = featEntryName && isImported(c) && next.feats.find((x) => !x.origin && x.levelIndex == null && !x.from && (fold(x.name) === fold(featEntryName) || fold(x.name) === fold(featBaseName)));
+  if (imported) {
+    imported.origin = 'background'; imported.from = e.name;
+    const list = featEntryName.match(LIST_IN_NAME)?.[1];
+    if (list && !LIST_IN_NAME.test(imported.name)) Object.assign(next, chooseFeatList(next, imported.name, list).character);
+  }
   else if (featName) {
     next.feats.push({ name: featName, origin: 'background', from: e.name });
     const fe = lib.find('feat', featEntryName.replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', featEntryName);

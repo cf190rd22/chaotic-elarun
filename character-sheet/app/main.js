@@ -851,6 +851,7 @@ function renderNow() {
   try { const r = B.mendImport(state.char, state.lib, { wear: DDB.wearForAc }); if (r.character !== state.char) { state.char = r.character; persist({ keepTime: true }); if (r.notes.length) setTimeout(() => toast(`Import mended: ${esc(r.notes.length)} fix${r.notes.length === 1 ? '' : 'es'}, listed on the Import check. <button class="sm" data-act="importCheck">See them</button>`, '', 12000, true), 600); } } catch { /* never stops the sheet */ }
   // A background that asked to replace skills it gave itself (imported characters): the question goes.
   try { const t = B.tidyBackgroundSkills(state.char, state.lib); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } } catch { /* never stops the sheet */ }
+  try { const t = B.tidyBackgroundFeat(state.char, state.lib); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } } catch { /* never stops the sheet */ }
   D = derive(state.char, state.lib);
   // A "pick N spells" choice the player has already filled another way (Add spell): it goes, or shrinks to what's left.
   if ((state.char.pending || []).some((q) => q.kind === 'spells')) {
@@ -4812,6 +4813,10 @@ function renderEmpty() {
   $('#charName').textContent = 'Character Sheet';
   $('#charLine').textContent = '';
   $('#tabs').innerHTML = '';
+  // Nothing of a character left showing: the numbers bar, the open side panel, the Party column's card of one just deleted.
+  { const vt = $('#vitals'); if (vt) { vt.innerHTML = ''; vt.hidden = true; } const pf = $('#pfSlot'); if (pf) pf.innerHTML = ''; }
+  state.side = null; { const det = $('#detail'); if (det) det.hidden = true; }
+  if (document.body.classList.contains('party-open')) renderParty();
   const step1 = state.lib ? `<p>✓ Library loaded: ${state.lib.all().length} entries${state.libInfo?.exportedAt ? ` (${state.libInfo.fromDm ? 'from your DM, ' : ''}exported ${dateTime(state.libInfo.exportedAt)})` : ''}.</p>`
     : `<div class="who-pick">
         <div class="who-card"><div class="who-ic">${ico('fa:dice-d20')}</div><h3>I'm a player</h3>
@@ -4895,7 +4900,7 @@ async function onClick(ev) {
     case 'qsAdjReset': return setQuickAdjust(el.dataset.k, 0);
     case 'menu': return openMenu();
     case 'saveNow': return saveNow();
-    case 'backupNow': if (!state.char) return; exportCharacter(); return toast('Backup saved. Keep it somewhere safe (Files, Drive, email to yourself).', '', 5000);
+    case 'backupNow': if (!state.char) return; if ((await exportCharacter()) === false) return; return toast('Backup saved. Keep it somewhere safe (Files, Drive, email to yourself).', '', 5000);
     case 'spSwap': return swapFeatSpellDialog(+el.dataset.i);
     case 'land': return setLand(el.dataset.land);
     case 'spTable': { const next = JSON.parse(JSON.stringify(CL())); next.play = { ...(next.play || {}), spellColumn: { ...(next.play?.spellColumn || {}), [el.dataset.sub]: el.dataset.col } }; await apply({ character: next, events: [] }); return toast(`${esc(el.dataset.sub)}: ${esc(el.dataset.col)} spells`); }
@@ -6476,16 +6481,20 @@ async function openCharacters() {
 async function deleteCharacterDialog(id) {
   const c = state.chars.find((x) => x.id === id); if (!c) return;
   const ok = await ask(`Delete ${c.name}?`, `<p>This removes <b>${esc(c.name)}</b> and its history from this device.</p>
-    <label class="row"><input type="checkbox" id="delCopy" checked> Download a copy first (you can import it again)</label>
+    <label class="row"><input type="checkbox" id="delCopy" ${state.sync?.token ? '' : 'checked'}> Save a copy of the file first (you can import it again)</label>
     ${state.sync?.token ? '<p class="small muted">Its file on GitHub is left alone: delete that on GitHub if you want it gone everywhere, or another device will bring it back.</p>' : ''}`,
   [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, kind: 'danger' }]);
   if (!ok) return;
-  if ($('#delCopy')?.checked) downloadJson(c, `${c.name.replace(/[^\w-]+/g, '_')}.json`);
+  // The copy in the same form as Backup (it imports anywhere), offered through the phone's share sheet ("Save to
+  // Files") where it can be; otherwise downloaded once the character is gone, so leaving the page can't stop the delete.
+  const copy = $('#delCopy')?.checked ? characterFile(c) : null;
+  if (copy) { const r = await shareFile(copy.text, copy.name); if (r === 'cancelled') return toast(`${esc(c.name)} not deleted: the copy wasn’t saved`, 'warn', 5000); copy.done = r === true; }
   await Store.deleteCharacter(id);
   state.chars = state.chars.filter((x) => x.id !== id);
   if (state.char?.id === id) { state.char = state.chars[0] || null; state.savedAt = state.char?.savedAt || null; await Store.setMeta('lastChar', state.char?.id || null); }
   render();
   toast(`${esc(c.name)} deleted`);
+  if (copy && !copy.done) setTimeout(() => saveBlob(copy.text, copy.name), 300);
 }
 
 async function openHistory() {
@@ -6515,7 +6524,7 @@ async function saveNow() {
   if (v === 'sync') return syncSettingsDialog();
   if (v === 'sheetVersion') return sheetVersionDialog();
   if (v !== 'bk') return;
-  exportCharacter();
+  if ((await exportCharacter()) === false) return;
   toast(syncOn() ? 'Offline: downloaded a copy. It syncs when you’re back online.' : 'Downloaded a copy of this character. Import it on any device. (Turn on GitHub sync in the Menu to skip this.)', '', 6000);
 }
 /** Without GitHub sync, nothing is kept off this device: after a Long Rest, or when the sheet opens, a gentle
@@ -6533,18 +6542,34 @@ async function backupReminder(when, tries = 0) {
   const v = await ask('Save a copy?', `<p>${esc(c.name)} ${days === null ? 'has never been saved off this device' : `hasn't been saved off this device for ${days === 0 ? 'less than a day' : days + ' day' + (days === 1 ? '' : 's')}`}. If this ${/iphone|ipad|android/i.test(navigator.userAgent) ? 'phone' : 'device'} is lost or the browser clears its data, it's gone.</p>
     <p class="small muted">The file also opens ${esc(c.name)} on another device: send it to yourself, then on the other device Menu → Open a file. Sync with GitHub (Menu) does this by itself and keeps every device up to date.</p>`,
   [{ label: 'Not now', value: null }, { label: 'Save a copy', value: 'go', kind: 'primary' }]);
-  if (v === 'go') { exportCharacter(); toast('Saved a copy. Keep it somewhere safe (Files, Drive, email to yourself).', '', 6000); }
+  if (v === 'go') { if ((await exportCharacter()) === false) return; toast('Saved a copy. Keep it somewhere safe (Files, Drive, email to yourself).', '', 6000); }
 }
 
-function exportCharacter() {
-  const c = CL();
-  markBackedUp(c); setTimeout(renderSaveState, 0);
-  const blob = new Blob([JSON.stringify({ format: 'elarun-character', version: 1, exportedAt: new Date().toISOString(), character: c }, null, 1)], { type: 'application/json' });
+/** A character as a file: the same form Backup saves, which Open a file imports on any device. */
+const characterFile = (c) => ({ text: JSON.stringify({ format: 'elarun-character', version: 1, exportedAt: new Date().toISOString(), character: c }, null, 1), name: fold(c.name).replace(/[^a-z0-9]+/g, '-') + '-character.json' });
+/** On a phone or tablet, the share sheet ("Save to Files"), so the file is saved rather than opened as text. true when shared. */
+async function shareFile(text, name) {
+  try {
+    if (!matchMedia('(pointer: coarse)').matches || !navigator.canShare) return false;
+    const f = new File([text], name, { type: 'application/json' });
+    if (!navigator.canShare({ files: [f] })) return false;
+    await navigator.share({ files: [f], title: name });
+    return true;
+  } catch (e) { return e?.name === 'AbortError' ? 'cancelled' : false; }
+}
+function saveBlob(text, name) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = fold(c.name).replace(/[^a-z0-9]+/g, '-') + '-character.json';
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = name;
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function exportCharacter() {
+  const c = CL(), f = characterFile(c);
+  const r = await shareFile(f.text, f.name);
+  if (r === 'cancelled') return false;
+  if (!r) saveBlob(f.text, f.name);
+  markBackedUp(c); setTimeout(renderSaveState, 0);
 }
 
 /* ---------- levelling ---------- */

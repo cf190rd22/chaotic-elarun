@@ -213,3 +213,31 @@ test('the wrong "you already had" question an import left behind is mended; a re
   real.pending = [{ ...wrong, title: 'Custom background: you already had Stealth; choose another', count: 1 }];
   assert.equal(B.tidyBackgroundSkills(real, lib).pending.length, 1);
 });
+
+test('a D&D Beyond import listing a plain Magic Initiate: the background that names its list claims it (one feat, its list, its spells follow)', () => {
+  let c = { ...B.startCharacter({ name: 'Imp' }), importedFrom: 'D&D Beyond', feats: [{ name: 'Magic Initiate' }], spells: [{ name: 'Light', from: 'Magic Initiate', prepared: true, always: true }] };
+  const x = B.chooseBackground(c, lib, 'Scout', [{ ab: 'DEX', value: 2 }, { ab: 'WIS', value: 1 }]).character;
+  assert.deepEqual(x.feats.map((f) => f.name), ['Magic Initiate (Wizard)']);
+  assert.equal(x.featLists['Magic Initiate (Wizard)'], 'Wizard');
+  assert.deepEqual(x.spells.map((s) => s.from), ['Magic Initiate (Wizard)']);
+  assert.ok(!(x.pending || []).some((p) => /Magic Initiate/.test(p.title || '')), 'no second set of picks for spells the import already has');
+});
+
+test('a background feat saved without its list (Sage → "Magic Initiate"): given the list the background names, once', () => {
+  const c = { ...B.startCharacter({ name: 'W' }), background: 'Scout', feats: [{ name: 'Magic Initiate', origin: 'background', from: 'Scout' }], spells: [{ name: 'Light', from: 'Magic Initiate', prepared: true, always: true }] };
+  const t = B.tidyBackgroundFeat(c, lib);
+  assert.equal(t.feats[0].name, 'Magic Initiate (Wizard)');
+  assert.equal(t.spells[0].from, 'Magic Initiate (Wizard)');
+  assert.equal(B.tidyBackgroundFeat(t, lib), t, 'nothing more to do');
+  const other = { ...c, feats: [{ name: 'Magic Initiate (Cleric)', origin: 'background', from: 'Scout', listChosen: true }] };
+  assert.equal(B.tidyBackgroundFeat(other, lib), other, 'a list already chosen is left alone');
+});
+
+import { itemSpellRule } from '../lib/spells.js';
+import { canRitual } from '../lib/play.js';
+test('a spellbook or Book of Shadows is never an item the spells need equipped (2024: prepared from the book / while it’s on you)', () => {
+  const c = { ...B.startCharacter({ name: 'Wiz' }), inventory: [{ id: 'b1', name: 'Spellbook', qty: 1 }, { id: 'b2', name: 'Book of Shadows', qty: 1 }] };
+  assert.equal(itemSpellRule(c, lib, { name: 'Light', from: 'Spellbook' }), null);
+  assert.equal(itemSpellRule(c, lib, { name: 'Light', from: 'Book of Shadows' }), null);
+  assert.equal(canRitual(c, {}, { name: 'Find Familiar', from: 'Book of Shadows', ritual: true, level: 1 }), true);
+});

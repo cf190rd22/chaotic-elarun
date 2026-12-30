@@ -169,8 +169,12 @@ export function addItemSpells(c, lib, it, only = null) {
   }
   return next;
 }
+export const BOOK_SOURCE = /^(spellbook|spell book|book of shadows|book of ancient secrets)$/;
 export function itemSpellRule(c, lib, s) {
   if (!s?.from || !(c.inventory || []).length) return null;
+  // A Wizard's spellbook and a Pact of the Tome's Book of Shadows hold the class's own spells: carried, never
+  // equipped, and their spells aren't cast from the item (2024: prepared from the book / prepared while it's on you).
+  if (BOOK_SOURCE.test(fold(s.from).trim())) return null;
   const it = c.inventory.find((x) => fold(x.name) === fold(s.from));
   if (!it) return null;
   const { own, dbText } = itemTexts(c, lib, it);

@@ -2299,9 +2299,9 @@ body.board-open { overflow: hidden; }
 .bd-zone.k-water { --kc: #3f8fd0; background: color-mix(in srgb, #3f8fd0 35%, var(--bd-zone)); border-color: #3f8fd0; }
 .bd-zone.k-prop { --kc: #b8ad98; }
 .bd-zone.k-dark.prop { background: color-mix(in srgb, #20243a 45%, transparent); }
-.bd-zone.k-hazard.prop { background: color-mix(in srgb, #e5673f 35%, var(--bd-zone)); }
+
 .bd-zone.pit { box-shadow: inset 0 0 0 2px rgba(0,0,0,.15), inset 0 0 var(--pit, 30px) rgba(0,0,0,.55) !important; }
-.bd-zone.k-platform.area { background: color-mix(in srgb, #b9a27c 25%, var(--bd-zone)); }
+
 .bd-icons { position: absolute; inset: 0; pointer-events: none; }
 .bd-icon { position: absolute; transform: translate(-50%, -70%); line-height: 1; filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
 .bd-tok.hit .bd-pawn { box-shadow: 0 calc(6px * var(--s)) 0 color-mix(in srgb, var(--tc) 55%, #000), 0 0 0 5px #9b6cf0; }
@@ -2372,6 +2372,46 @@ body.board-open { overflow: hidden; }
 .bd-name { opacity: 0; transition: opacity .12s; pointer-events: none; top: calc(8px * var(--s)); }
 .bd-pawn:hover + .bd-name, .bd-tok.sel .bd-name, .bd-tok.turn .bd-name, #board.lines .bd-name { opacity: 1; }
 .bd-tok.conc .bd-pawn::after { inset: -8px; }
+/* ---- top-down board ---- */
+.bd-grid { background-image: linear-gradient(rgba(25,20,15,.34) 2px, transparent 2px), linear-gradient(90deg, rgba(25,20,15,.34) 2px, transparent 2px), linear-gradient(rgba(25,20,15,.15) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(25,20,15,.15) 1.5px, transparent 1.5px); background-size: 250px 250px, 250px 250px, 50px 50px, 50px 50px; background-position: 200px 50px, 200px 50px, 0 0, 0 0; border-radius: 0; }
+#board.hasmap .bd-grid { background-image: none; background-color: transparent; }
+.bd-bg { position: absolute; max-width: none; pointer-events: none; user-select: none; -webkit-user-drag: none; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+.bd-gridl { position: absolute; pointer-events: none; background-image: linear-gradient(rgba(0,0,0,.42) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(0,0,0,.42) 1.5px, transparent 1.5px), linear-gradient(rgba(255,255,255,.22) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.22) 1px, transparent 1px); background-size: 50px 50px; }
+.bd-zone { border: 2.5px solid rgba(42,31,23,.7); border-radius: 6px; }
+.bd-zone.round { border-radius: 50%; }
+.bd-zone.prop { border-radius: 8px; }
+.bd-zone.hi { box-shadow: 0 5px 0 rgba(42,31,23,.45), 0 10px 18px rgba(0,0,0,.25) !important; }
+.bd-zone.tinted::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--tint); opacity: .45; pointer-events: none; }
+.bd-zone.sel { outline: 3px solid var(--accent); outline-offset: 2px; }
+.bd-tpls { pointer-events: none; } .bd-tpl { pointer-events: auto; }
+.bd-tpl > :first-child { fill: color-mix(in srgb, var(--tc) 6%, transparent) !important; stroke-width: 4 !important; }
+.bd-cells rect { stroke: color-mix(in srgb, var(--tc) 75%, #000); stroke-opacity: .55; stroke-width: 1.5; }
+.bd-pawn { top: calc(-19px * var(--s)) !important; }
+.bd-shadow { display: none; }
+.bd-name { top: calc(21px * var(--s)) !important; }
+.bd-icon { transform: translate(-50%, -50%); pointer-events: none; }
+@keyframes bdturn2 { 50% { transform: scale(1.1); } }
+.bd-lines .bd-zl rect { fill: rgba(255,255,255,.9); stroke: rgba(0,0,0,.12); pointer-events: auto; cursor: move; }
+.bd-lines .bd-zl text { font: 700 12px system-ui, sans-serif; fill: #1d1d1f; stroke: none; }
+.bd-lines .bd-co { font: 500 11px system-ui, sans-serif; fill: var(--muted); }
+.bd-lines .bd-co.big { font-weight: 700; fill: var(--text); }
+
+.bd-ruler line { stroke: #fff; stroke-width: 6; stroke-linecap: round; } .bd-ruler line + line { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 8 6; }
+.bd-ruler circle { fill: var(--accent); stroke: #fff; stroke-width: 2; }
+.bd-ruler rect { fill: var(--panel); stroke: var(--accent); stroke-width: 2; } .bd-ruler text { font: 700 13px system-ui, sans-serif; fill: var(--text); }
+#board.measuring .bd-stage { cursor: crosshair; } #board.turning .bd-zone, #board.turning .bd-tpl > :first-child { cursor: alias; }
+.bd-ctl button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.bd-help kbd { font: 600 11px system-ui, sans-serif; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 0 4px; background: var(--panel); }
+.bd-imp { display: block; margin: 6px 0 4px; cursor: pointer; } .bd-imp span { display: block; text-align: center; padding: 10px; border-radius: 12px; border: 1.5px dashed var(--accent); color: var(--accent); font-weight: 600; }
+.bd-mapset { border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin: 8px 0; }
+.bd-mine { display: flex; flex-direction: column; gap: 4px; } .bd-mapit { display: flex; gap: 6px; } .bd-mapit button:first-child { flex: 1; text-align: left; } .bd-mapit.on button:first-child { box-shadow: inset 0 0 0 2px var(--accent); }
+.bd-scns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.bd-scn { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 1px; padding: 7px 9px; border-radius: 10px; line-height: 1.25; }
+.bd-scn b { font-size: 13px; } .bd-scn small { color: var(--muted); font-size: 11.5px; } .bd-scn.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.bd-swatch { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+.bd-swatch button { width: 24px; height: 24px; min-width: 0; padding: 0; border-radius: 50%; background: var(--sw); border: 1px solid var(--border); font-size: 12px; line-height: 1; }
+.bd-swatch button.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+.bd-f textarea { width: 100%; font: inherit; }
 </style>
 
 </head>
@@ -9178,7 +9218,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.3'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -12937,7 +12977,7 @@ const Board = {
       [/table|bench|chair|bar|keg|crate|barrel|log|stage|balcony|stair|cart|wagon|book|desk|pier|plank|deck|bridge|boat|mast|stall|bed|piano|door|fence|palisade|gallows|stocks|hut|tent|chest|stump|loft|gallery|lookout/, 'wood'],
       [/sand/, 'sand'], [/snow/, 'snow'], [/dirt|path|scree|road|tunnel/, 'dirt']];
     for (const [re, m] of R) if (re.test(n)) return m;
-    return z.kind === 'water' ? 'water' : z.kind === 'hazard' ? 'fire' : z.kind === 'dark' ? 'dark' : z.kind === 'difficult' ? 'dirt' : 'stone';
+    return z.kind === 'water' ? 'water' : z.kind === 'hazard' ? ((z.z || 0) < 0 ? 'stone' : 'fire') : z.kind === 'dark' ? 'dark' : z.kind === 'difficult' ? 'dirt' : 'stone';
   },
   /** short labels: G1, G2 for goblins, L for Lemmy; two letters where kinds share an initial */
   tags() {
@@ -12950,7 +12990,7 @@ const Board = {
     for (const k of kinds) { const list = mons.filter((c) => Tracker.baseName(c) === k); list.forEach((c, i) => out.set(c.cid, kIni.get(k) + (list.length > 1 ? i + 1 : ''))); }
     return out;
   },
-  get showLines() { return !!(this.spaceDown || this.m.linesOn); },
+  get showLines() { return !!(this.rDown || this.m.linesOn); },
   sel: null, // { t: 'tok'|'zone'|'tpl', id }
   get m() {
     const st = Tracker.st;
@@ -12987,7 +13027,23 @@ const Board = {
   },
   elev(c) { const p = this.m.pos[c.cid]; const z = p && this.standOn(p); return z ? z.z || 0 : 0; },
   zoneAt(p) { if (!p) return null; const z = this.pieces().filter((z) => z.area && this.inside(z, p)); return z[z.length - 1] || null; },
-  dist(a, b) { const p = this.m.pos[a.cid], q = this.m.pos[b.cid]; if (!p || !q) return Infinity; const flat = Math.hypot(p.x - q.x, p.y - q.y), r = Math.max(0, (this.sizeFt(a) + this.sizeFt(b)) / 2 - 5); return Math.hypot(Math.max(0, flat - r), this.elev(a) - this.elev(b)); },
+  dist(a, b) { const p = this.m.pos[a.cid], q = this.m.pos[b.cid]; if (!p || !q) return Infinity; const r = (this.sizeFt(a) + this.sizeFt(b)) / 2, gx = Math.max(0, Math.abs(p.x - q.x) - r), gy = Math.max(0, Math.abs(p.y - q.y) - r); return Math.max(Math.round(Math.max(gx, gy) / 5) * 5 + 5, Math.abs(this.elev(a) - this.elev(b))); },
+  cheb(p, q) { return Math.round(Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) / 5) * 5; },
+  /** the middle of the square (or block of squares) a creature of this size stands on */
+  gsnap(p, size = 5) { const o = Math.round(size / 5) % 2 ? 2.5 : 0; return { x: Math.round((p.x - o) / 5) * 5 + o, y: Math.round((p.y - o) / 5) * 5 + o }; },
+  clash(cid, p) { const me = Tracker.st.list.find((c) => c.cid === cid), s = this.sizeFt(me); return this.toks().some((c) => c.cid !== cid && !c.dead && this.m.pos[c.cid] && Math.abs(this.m.pos[c.cid].x - p.x) < (s + this.sizeFt(c)) / 2 - 0.5 && Math.abs(this.m.pos[c.cid].y - p.y) < (s + this.sizeFt(c)) / 2 - 0.5); },
+  solid(p) { return this.pieces().some((z) => z.kind === 'block' && (z.z || 0) >= 5 && this.inside(z, p)); },
+  /** the nearest free square to a point */
+  freeNear(cid, p) {
+    const me = Tracker.st.list.find((c) => c.cid === cid), g = this.gsnap(p, this.sizeFt(me));
+    if (!this.clash(cid, g)) return g;
+    for (let r = 1; r < 14; r++) {
+      const cand = []; for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r) cand.push({ x: g.x + i * 5, y: g.y + j * 5 });
+      cand.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+      const f = cand.find((q) => !this.clash(cid, q) && !this.solid(q)); if (f) return f;
+    }
+    return g;
+  },
   /** does a wall, column or other blocking piece stand between two points? */
   blocked(p, q) {
     for (const z of this.pieces()) {
@@ -13015,10 +13071,10 @@ const Board = {
   /* ---------- the view ---------- */
   mat() {
     const m = this.m, st = this.stage, w = st ? st.clientWidth : 1000, h = st ? st.clientHeight : 700, s = 0.42 * m.zoom;
-    return new DOMMatrix().translate(w / 2 + m.panX, h / 2 + m.panY).scale(s, s * (m.flat ? 1 : 0.56)).rotate(m.rot).translate(-60 * this.U, -40 * this.U);
+    return new DOMMatrix().translate(w / 2 + m.panX, h / 2 + m.panY).scale(s, s).translate(-60 * this.U, -40 * this.U);
   },
   pxft() { return 0.42 * this.m.zoom * this.U; }, // screen px per foot (horizontal)
-  lift(ft) { return this.m.flat ? 0 : ft * this.pxft() * 0.32; }, // screen px a height of ft rises
+  lift() { return 0; }, // top-down: heights show as labels, not as raised slabs
   scr(p, z = 0) { const q = this.M.transformPoint(new DOMPoint(p.x * this.U, p.y * this.U)); return { x: q.x, y: q.y - this.lift(z) }; },
   floorAt(x, y) { const q = this.M.inverse().transformPoint(new DOMPoint(x, y)); return { x: q.x / this.U, y: q.y / this.U }; },
 
@@ -13036,14 +13092,12 @@ const Board = {
   /** anyone not on the table yet: the party on the left, monsters on the right, in turn order */
   placeNew() {
     const m = this.m, all = this.toks();
-    const free = (x, y) => !all.some((c) => { const p = m.pos[c.cid]; return p && Math.hypot(p.x - x, p.y - y) < 6; });
     let pi = 0, mi = 0;
     for (const c of Tracker.sorted()) {
       if (c.kind === 'lair' || m.pos[c.cid]) continue;
       const pc = c.kind === 'pc';
-      let x, y, k = pc ? pi++ : mi++;
-      do { x = pc ? 30 + (k % 3) * 10 : 90 + (k % 3) * 10; y = 15 + Math.floor(k / 3) * 10; k++; } while (!free(x, y) && k < 200);
-      m.pos[c.cid] = { x, y };
+      const k = pc ? pi++ : mi++;
+      m.pos[c.cid] = this.freeNear(c.cid, { x: (pc ? 30 : 90) + (k % 3) * 5, y: 15 + Math.floor(k / 3) * 5 });
     }
     for (const cid of Object.keys(m.pos)) if (!Tracker.st.list.some((c) => c.cid === cid)) delete m.pos[cid];
   },
@@ -13052,11 +13106,14 @@ const Board = {
   moveTo(cid, tid, dash) {
     const m = this.m, c = Tracker.st.list.find((x) => x.cid === cid), t = Tracker.st.list.find((x) => x.cid === tid);
     if (!c || !t) return false;
-    const p = m.pos[cid], q = m.pos[tid], d = Math.hypot(p.x - q.x, p.y - q.y) || 1, stop = (this.sizeFt(c) + this.sizeFt(t)) / 2;
-    const need = Math.max(0, d - stop), can = this.speed(c) * (dash ? 2 : 1);
-    if (need > can + 0.01) { toast(`${Tracker.nameOf(c)} can't reach ${Tracker.nameOf(t)}: ${this.ft(need)} away, ${dash ? 'a Dash' : 'their Speed'} is ${can} ft`, 'warn', 2600); return false; }
-    m.pos[cid] = { x: q.x + (p.x - q.x) / d * stop, y: q.y + (p.y - q.y) / d * stop };
-    this.unstack(cid); this.save();
+    const p = m.pos[cid], q = m.pos[tid], R = (this.sizeFt(c) + this.sizeFt(t)) / 2, can = this.speed(c) * (dash ? 2 : 1);
+    if (this.dist(c, t) <= 5) { toast(`${Tracker.nameOf(c)} is already next to ${Tracker.nameOf(t)}`, 'ok', 1400); return false; }
+    const ring = []; for (let dx = -R; dx <= R + 0.01; dx += 5) for (let dy = -R; dy <= R + 0.01; dy += 5) if (Math.abs(Math.max(Math.abs(dx), Math.abs(dy)) - R) < 0.01) ring.push({ x: q.x + dx, y: q.y + dy });
+    const best = ring.filter((s2) => !this.clash(cid, s2) && !this.solid(s2)).sort((a, b) => this.cheb(p, a) - this.cheb(p, b) || Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(p.x - b.x, p.y - b.y))[0];
+    if (!best) { toast(`No free square next to ${Tracker.nameOf(t)}`, 'warn', 2200); return false; }
+    const need = this.cheb(p, best);
+    if (need > can + 0.01) { toast(`${Tracker.nameOf(c)} can't reach ${Tracker.nameOf(t)}: ${need} ft to get there, ${dash ? 'a Dash' : 'their Speed'} is ${can} ft`, 'warn', 2600); return false; }
+    m.pos[cid] = best; this.save();
     toast(`${Tracker.nameOf(c)} ${dash ? 'dashes' : 'moves'} ${this.ft(need)} to ${Tracker.nameOf(t)}`, 'ok', 1800);
     return true;
   },
@@ -13067,14 +13124,14 @@ const Board = {
     if (!b.querySelector('.bd-stage')) {
       b.innerHTML = `<div class="bd-top"><b class="bd-title">Combat board</b><span class="bd-round"></span><span class="bd-turnbtns"></span>`
         + `<span class="bd-legend" title="Distances for theatre of the mind. One grid square is 5 ft.">${this.BANDS.map(([, n, f]) => `<span class="bd-lg bd-b-${n.toLowerCase()}"><i></i>${n} <small>${f}</small></span>`).join('')}<span class="bd-lg"><i class="sq"></i>Square <small>5 ft</small></span></span>`
-        + `<span class="bd-gap"></span><button data-bd="zone" title="Add an area: name it, give it a height, drag it, resize it from the corner">+ Area</button>`
+        + `<span class="bd-gap"></span><button data-bd="maps" title="Ready-made places, or import your own map image">🗺️ Maps</button><button data-bd="zone" title="Add an area: name it, give it a height, drag it, resize it from the corner">+ Area</button>`
         + `<button data-bd="props" title="Walls, columns, water, barrels, trees, a whole tavern…">+ Props</button><button data-bd="tpl" title="Mark a spell or breath area: cone, line, sphere, cube, cylinder, emanation">+ Area of effect</button>`
         + `<label class="bd-ug" title="Underground: stone floor, and a ceiling height for flyers and falls"><input type="checkbox" data-bdug> Underground</label>`
         + `<button data-bd="fit" title="Fit everything in view">Fit</button><button data-bd="close" class="bd-x" title="Back to the tracker (Esc)" aria-label="Close the board">×</button></div>`
-        + `<div class="bd-body"><div class="bd-stage" tabindex="0" aria-label="Board: drag tokens and pieces. Drag empty space or WASD to pan, Q and E to rotate, scroll to zoom">`
-        + `<div class="bd-floor"><div class="bd-grid"></div><svg class="bd-tpls" width="1200" height="800" viewBox="0 0 1200 800"></svg><div class="bd-zones"></div><div class="bd-rings"></div></div>`
-        + `<svg class="bd-lines"></svg><div class="bd-icons"></div><div class="bd-toks"></div><div class="bd-help">Drag tokens and pieces · drag empty space or WASD to pan · Q / E rotate · scroll to zoom · hold Space for distances (L keeps them on) · R rotates a chosen piece</div>`
-        + `<div class="bd-ctl"><button data-bd="rot" data-v="-15" title="Rotate the view left (Q)">⟲</button><button data-bd="rot" data-v="15" title="Rotate the view right (E)">⟳</button><button data-bd="zoom" data-v="-1" title="Zoom out">−</button><button data-bd="zoom" data-v="1" title="Zoom in">+</button><button data-bd="flat" title="Top-down / tilted">◩</button></div></div>`
+        + `<div class="bd-body"><div class="bd-stage" tabindex="0" aria-label="Board: drag tokens and pieces. Drag empty space or WASD to pan, scroll to zoom">`
+        + `<div class="bd-floor"><div class="bd-grid"></div><img class="bd-bg" alt="" hidden draggable="false"><div class="bd-gridl" hidden></div><div class="bd-zones"></div><svg class="bd-tpls" width="1200" height="800" viewBox="0 0 1200 800"></svg><div class="bd-rings"></div></div>`
+        + `<svg class="bd-lines"></svg><div class="bd-icons"></div><div class="bd-toks"></div><div class="bd-help">Every square is 5 ft · drag to move · hold <kbd>R</kbd> for distances, R + drag to measure · <kbd>Space</kbd> + click turns a piece · scroll to zoom</div>`
+        + `<div class="bd-ctl"><button data-bd="ruler" title="Ruler: drag to measure (or hold R)">📏</button><button data-bd="lines" title="Keep distances on (L)">↔︎</button><button data-bd="zoom" data-v="-1" title="Zoom out">−</button><button data-bd="zoom" data-v="1" title="Zoom in">+</button></div></div>`
         + `<aside class="bd-side"></aside></div>`;
     }
     b.querySelector('.bd-round').innerHTML = `Round <b>${T.st.round}</b>${cur ? ` · <span class="bd-now">${esc(T.nameOf(cur))}’s turn</span>` : ''}`;
@@ -13086,8 +13143,18 @@ const Board = {
   paint() {
     const b = $('#board'); if (!b) return;
     this.stage = b.querySelector('.bd-stage'); this.M = this.mat();
-    const m = this.m, M = this.M, floor = b.querySelector('.bd-floor');
-    floor.style.transform = M.toString(); b.classList.toggle('flat', !!m.flat); b.classList.toggle('under', !!m.under); b.classList.toggle('lines', this.showLines); b.dataset.floor = m.floor || '';
+    const m = this.m, M = this.M, floor = b.querySelector('.bd-floor'), U = this.U;
+    const bg = m.bg, img = b.querySelector('.bd-bg'), gl = b.querySelector('.bd-gridl');
+    if (bg) {
+      const src = this._imgs[bg.id];
+      if (src === undefined) { this._imgs[bg.id] = null; Store.getMeta('boardimg:' + bg.id).then((d) => { this._imgs[bg.id] = d || ''; if (!d) toast('That map image isn’t on this device any more', 'warn', 2600); this.paint(); }).catch(() => {}); }
+      img.hidden = !src; if (src && img.getAttribute('src') !== src) img.src = src;
+      const box = { left: `${bg.x * U}px`, top: `${bg.y * U}px`, width: `${bg.w * U}px`, height: `${bg.h * U}px` };
+      Object.assign(img.style, box); Object.assign(gl.style, box, { backgroundPosition: `${(((-bg.x * U) % 50) + 50) % 50}px ${(((-bg.y * U) % 50) + 50) % 50}px` }); gl.hidden = bg.grid === false;
+    } else { img.hidden = true; gl.hidden = true; }
+    b.classList.toggle('hasmap', !!bg); b.classList.toggle('measuring', !!(this.rDown || this.rulerMode)); b.classList.toggle('turning', !!this.spaceDown);
+    b.querySelectorAll('[data-bd="ruler"]').forEach((x) => x.classList.toggle('on', !!this.rulerMode)); b.querySelectorAll('[data-bd="lines"]').forEach((x) => x.classList.toggle('on', !!m.linesOn));
+    floor.style.transform = M.toString(); b.classList.toggle('flat', false); b.classList.toggle('under', !!m.under); b.classList.toggle('lines', this.showLines); b.dataset.floor = m.floor || '';
     // a slab's sides: a screen-downward offset, in each piece's own (rotated) frame
     const inv = new DOMMatrix([M.a, M.b, M.c, M.d, 0, 0]).inverse();
     const down = (px, rot) => { const v = inv.transformPoint(new DOMPoint(0, px)), a = -(rot || 0) * Math.PI / 180; return { x: v.x * Math.cos(a) - v.y * Math.sin(a), y: v.x * Math.sin(a) + v.y * Math.cos(a) }; };
@@ -13096,13 +13163,13 @@ const Board = {
       const sh = []; for (let i = 1; i <= n; i++) { const v = down(px * i / n, z.rot); sh.push(`${v.x.toFixed(1)}px ${v.y.toFixed(1)}px 0 var(${i > n * 0.6 ? '--bd-zs2' : '--bd-zs1'})`); }
       const up = down(-px, z.rot), pit = (z.z || 0) < 0;
       const sel = this.sel && this.sel.t === 'zone' && this.sel.id === z.id;
-      return `<div class="bd-zone k-${z.kind || 'plain'} m-${this.matOf(z)}${z.area ? ' area' : ' prop'}${z.round ? ' round' : ''}${pit ? ' pit' : ''}${sel ? ' sel' : ''}" data-zid="${z.id}" style="left:${z.x * this.U}px;top:${z.y * this.U}px;width:${z.w * this.U}px;height:${z.h * this.U}px;transform:rotate(${z.rot || 0}deg) translate(${up.x.toFixed(1)}px,${up.y.toFixed(1)}px);${sh.length ? `box-shadow:${sh.join(',')}` : ''}${pit ? `;--pit:${Math.min(60, -z.z * 3)}px` : ''}${z.color ? `;--tint:${z.color}` : ''}"><span class="bd-zgrip" data-zgrip="${z.id}" title="Drag to resize"></span></div>`;
+      return `<div class="bd-zone k-${z.kind || 'plain'} m-${this.matOf(z)}${z.area ? ' area' : ' prop'}${z.round ? ' round' : ''}${pit ? ' pit' : (z.z || 0) > 0 ? ' hi' : ''}${z.color ? ' tinted' : ''}${sel ? ' sel' : ''}" data-zid="${z.id}" style="left:${z.x * this.U}px;top:${z.y * this.U}px;width:${z.w * this.U}px;height:${z.h * this.U}px;transform:rotate(${z.rot || 0}deg) translate(${up.x.toFixed(1)}px,${up.y.toFixed(1)}px);${sh.length ? `box-shadow:${sh.join(',')}` : ''}${pit ? `;--pit:${Math.min(60, -z.z * 3)}px` : ''}${z.color ? `;--tint:${z.color}` : ''}"><span class="bd-zgrip" data-zgrip="${z.id}" title="Drag to resize"></span></div>`;
     };
     // draw back to front so a tall piece hides what's behind it
     const order = [...m.zones].sort((a, c) => (a.area ? 0 : 1) - (c.area ? 0 : 1) || this.scr({ x: a.x + a.w / 2, y: a.y + a.h / 2 }).y - this.scr({ x: c.x + c.w / 2, y: c.y + c.h / 2 }).y);
     b.querySelector('.bd-zones').innerHTML = order.map(slab).join('');
     // templates, in floor space
-    b.querySelector('.bd-tpls').innerHTML = m.tpls.map((t) => this.tplSvg(t)).join('');
+    b.querySelector('.bd-tpls').innerHTML = this.DEFS + m.tpls.map((t) => this.tplSvg(t)).join('');
     // rings for the chosen token
     const s = this.sel && this.sel.t === 'tok' ? Tracker.st.list.find((c) => c.cid === this.sel.id) : null, sp = s && m.pos[s.cid];
     b.querySelector('.bd-rings').innerHTML = sp && this.showLines ? [...this.BANDS.slice(0, 4).map(([r, n]) => [r + this.sizeFt(s) / 2 - 2.5, n.toLowerCase()]), [this.speed(s), 'spd']].map(([r, n]) => `<div class="bd-ring bd-b-${n}" style="left:${(sp.x - r) * this.U}px;top:${(sp.y - r) * this.U}px;width:${2 * r * this.U}px;height:${2 * r * this.U}px"></div>`).join('') : '';
@@ -13119,7 +13186,20 @@ const Board = {
       const d = this.dist(s, c), [, n] = this.band(d), p = this.scr(sp, this.elev(s)), q = this.scr(m.pos[c.cid], this.elev(c)), bl = this.blocked(sp, m.pos[c.cid]);
       lines += `<line class="bd-to bd-b-${n.toLowerCase()}${bl ? ' blocked' : ''}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><g class="bd-tl" transform="translate(${(p.x + q.x) / 2},${(p.y + q.y) / 2})"><rect x="${bl ? -44 : -27}" y="-10" width="${bl ? 88 : 54}" height="20" rx="10"/><text text-anchor="middle" dy="4">${this.ft(d)}${bl ? ' · no sight' : ''}</text></g>`;
     }
-    for (const z of m.zones) if (z.area || (this.sel && this.sel.id === z.id)) { const c = this.scr({ x: z.x + z.w / 2, y: z.y + z.h / 2 }, Math.max(0, z.z || 0)); lines += `<g class="bd-zl" transform="translate(${c.x},${c.y})"><text text-anchor="middle" data-zid="${z.id}">${esc(z.name)}${z.z ? ` · ${z.z > 0 ? '+' : ''}${z.z} ft` : ''}</text></g>`; }
+    for (const z of m.zones) if (z.area || (this.sel && this.sel.id === z.id) || (z.z && this.showLines)) { // name pinned to the top-left corner; a prop's height only while R is held
+      const a = (z.rot || 0) * Math.PI / 180, cx = z.x + z.w / 2, cy = z.y + z.h / 2, k = z.round ? 0.3 : 0.5, c = this.scr({ x: cx + (-z.w * k) * Math.cos(a) - (-z.h * k) * Math.sin(a), y: cy + (-z.w * k) * Math.sin(a) + (-z.h * k) * Math.cos(a) });
+      const tx = `${z.area || (this.sel && this.sel.id === z.id) ? z.name : ''}${z.z ? `${z.area || (this.sel && this.sel.id === z.id) ? ' · ' : ''}${z.z > 0 ? '+' : ''}${z.z} ft` : ''}`, w = tx.length * 6.6 + 14;
+      lines += `<g class="bd-zl${z.area ? '' : ' small'}" transform="translate(${c.x + 4},${c.y + 4})"><rect width="${w}" height="20" rx="10" data-zid="${z.id}"/><text x="7" y="14" data-zid="${z.id}">${esc(tx)}</text></g>`;
+    }
+    { // square names along the top and left, and the feet every 25 ft
+      const e = this.extent(), sq = this.pxft() * 5;
+      if (sq >= 9) {
+        const nc = Math.round(e.w / 5), nr = Math.round(e.h / 5);
+        for (let i = 0; i < nc; i++) { const p = this.scr({ x: e.x + i * 5 + 2.5, y: e.y }); if (sq >= 15 || i % 5 === 4) lines += `<text class="bd-co" x="${p.x}" y="${p.y - 7}" text-anchor="middle">${this.colName(i)}</text>`; if ((i + 1) % 5 === 0) { const q = this.scr({ x: e.x + (i + 1) * 5, y: e.y }); lines += `<text class="bd-co big" x="${q.x}" y="${q.y - 22}" text-anchor="middle">${(i + 1) * 5} ft</text>`; } }
+        for (let j = 0; j < nr; j++) { const p = this.scr({ x: e.x, y: e.y + j * 5 + 2.5 }); if (sq >= 15 || j % 5 === 4) { if ((j + 1) % 5 !== 0 || sq < 30) lines += `<text class="bd-co" x="${p.x - 7}" y="${p.y + 4}" text-anchor="end">${j + 1}</text>`; } if ((j + 1) % 5 === 0) { const q = this.scr({ x: e.x, y: e.y + (j + 1) * 5 }); lines += `<text class="bd-co big" x="${q.x - 7}" y="${q.y + 4}" text-anchor="end">${(j + 1) * 5}′</text>`; } }
+      }
+    }
+    if (this.ruler) { const a = this.gsnap(this.ruler.a), z2 = this.gsnap(this.ruler.b), p = this.scr(a), q = this.scr(z2), ft = this.cheb(a, z2); lines += `<g class="bd-ruler"><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><circle cx="${p.x}" cy="${p.y}" r="5"/><g transform="translate(${q.x},${q.y - 22})"><rect x="-38" y="-13" width="76" height="26" rx="13"/><text text-anchor="middle" y="5">${ft} ft</text></g></g>`; }
     for (const t of m.tpls) { const o = this.tplOrigin(t); if (!o) continue; const c = this.scr(o); const n = this.caught(t).length; lines += `<g class="bd-tpll" transform="translate(${c.x},${c.y - 14})"><text text-anchor="middle">${esc(t.label || this.SHAPES[t.shape])}${n ? ` · ${n} caught` : ''}</text></g>`; }
     b.querySelector('.bd-lines').innerHTML = lines;
     // prop icons stand upright on top of their piece
@@ -13138,16 +13218,57 @@ const Board = {
         + `<span class="bd-name">${esc(name)}${role}${el ? ` · ${el > 0 ? '+' : ''}${el} ft` : ''}</span></div>`;
     }).join('');
   },
+  DMG: { '': ['Automatic', '#9b6cf0'], fire: ['Fire', '#f2651c'], cold: ['Cold', '#3fa3e8'], lightning: ['Lightning or thunder', '#6f5cf0'], poison: ['Poison or acid', '#4caf2c'], necrotic: ['Necrotic', '#4b4560'], radiant: ['Radiant', '#e0b21c'], force: ['Force', '#d9539a'], psychic: ['Psychic', '#b05ad8'], darkness: ['Darkness', '#1c1c28'], healing: ['Healing', '#1fae84'], water: ['Water', '#2477c9'], nature: ['Plants or webs', '#6b8f2a'], plain: ['Plain', '#8a6cf0'] },
+  dmgOf(t) {
+    if (t.dmg) return t.dmg;
+    const lab = fold(t.label || ''), R = [[/fire|flame|burn|scorch|lava|inferno|ember/, 'fire'], [/cold|frost|ice|freez|snow|sleet|hail/, 'cold'], [/lightning|thunder|shock|storm|shatter/, 'lightning'], [/acid|poison|stinking|cloudkill|venom|toxic|spore/, 'poison'], [/necrotic|blight|death|wither|circle of death/, 'necrotic'], [/radiant|sacred|sun|daylight|holy|dawn/, 'radiant'], [/darkness|shadow|night/, 'darkness'], [/heal|cure|restor|prayer/, 'healing'], [/force|magic missile/, 'force'], [/psychic|mind|fear|confus|terror/, 'psychic'], [/water|tidal|wave|tsunami|flood/, 'water'], [/web|entangle|plant|spike growth|thorn|vine|grease|briar/, 'nature']];
+    for (const [re, d] of R) if (re.test(lab)) return d;
+    this._dmgC ||= {}; if (lab && this._dmgC[lab] === undefined) { const e = [...App.entries.values()].find((x) => fold(x.name) === lab); const mm = e && /\b(fire|cold|lightning|thunder|acid|poison|necrotic|radiant|force|psychic)\s+damage/i.exec(e.text || ''); this._dmgC[lab] = mm ? ({ thunder: 'lightning', acid: 'poison' }[mm[1].toLowerCase()] || mm[1].toLowerCase()) : ''; }
+    return (lab && this._dmgC[lab]) || 'plain';
+  },
+  get DEFS() {
+    if (this._defs) return this._defs;
+    const S = 50, pat = (id, col, op, inner) => `<pattern id="bdp-${id}" width="${S}" height="${S}" patternUnits="userSpaceOnUse"><rect width="${S}" height="${S}" fill="${col}" fill-opacity="${op}"/>${inner}</pattern>`;
+    this._defs = `<defs>${[
+      pat('fire', '#ff7a1a', 0.42, '<path d="M-10 60L60 -10M15 60L60 15M-10 35L35 -10" stroke="#ffd24a" stroke-width="7" stroke-opacity=".75"/>'),
+      pat('cold', '#59b8ff', 0.38, '<path d="M14 8v14M7 15h14M36 28v14M29 35h14" stroke="#fff" stroke-width="3" stroke-linecap="round"/>'),
+      pat('lightning', '#7d6cff', 0.36, '<path d="M8 4L22 20L12 24L30 46" fill="none" stroke="#fff27a" stroke-width="4" stroke-linejoin="round"/>'),
+      pat('poison', '#5cc23a', 0.4, '<circle cx="14" cy="16" r="6" fill="none" stroke="#e8ff9a" stroke-width="3"/><circle cx="36" cy="36" r="4" fill="none" stroke="#e8ff9a" stroke-width="3"/>'),
+      pat('necrotic', '#3d3550', 0.5, '<circle cx="15" cy="15" r="4" fill="#9a8fb8"/><circle cx="37" cy="35" r="4" fill="#9a8fb8"/>'),
+      pat('radiant', '#f2c94c', 0.38, '<path d="M25 6v38M6 25h38M12 12l26 26M38 12L12 38" stroke="#fff6c8" stroke-width="2.5"/>'),
+      pat('force', '#e05aa4', 0.32, '<path d="M25 6L44 25L25 44L6 25Z" fill="none" stroke="#fff" stroke-width="3"/>'),
+      pat('psychic', '#b05ad8', 0.34, '<circle cx="25" cy="25" r="14" fill="none" stroke="#f3d6ff" stroke-width="3"/><circle cx="25" cy="25" r="6" fill="none" stroke="#f3d6ff" stroke-width="3"/>'),
+      pat('darkness', '#14141e', 0.72, '<circle cx="12" cy="12" r="2" fill="#6a6a88"/><circle cx="36" cy="30" r="2" fill="#6a6a88"/>'),
+      pat('healing', '#1fae84', 0.32, '<path d="M25 13v24M13 25h24" stroke="#e6fff5" stroke-width="5" stroke-linecap="round"/>'),
+      pat('water', '#2f8fd0', 0.42, '<path d="M0 18q12-10 25 0t25 0M0 40q12-10 25 0t25 0" fill="none" stroke="#bfe6ff" stroke-width="3"/>'),
+      pat('nature', '#6f9a3a', 0.42, '<path d="M8 42Q20 20 42 8M14 20q6 2 6 8M30 30q-6 0 -8 6" fill="none" stroke="#e2f5b8" stroke-width="3"/>'),
+      pat('plain', '#9b6cf0', 0.3, ''),
+    ].join('')}</defs>`;
+    return this._defs;
+  },
+  /** the 5-ft squares a template covers: those whose middle is inside it */
+  tplCells(t) {
+    const o = this.tplOrigin(t); if (!o) return [];
+    const R = t.size + (t.width || 5) + 5, out = [];
+    for (let x = Math.floor((o.x - R) / 5) * 5; x <= o.x + R; x += 5) for (let y = Math.floor((o.y - R) / 5) * 5; y <= o.y + R; y += 5) {
+      const c = { x: x + 2.5, y: y + 2.5 };
+      if ((t.shape === 'cone' || t.shape === 'line') && Math.abs(c.x - o.x) < 2.5 && Math.abs(c.y - o.y) < 2.5) continue; // not the caster's own square
+      if (this.inTpl(t, c)) out.push([x, y]);
+    }
+    return out;
+  },
   tplSvg(t) {
     const o = this.tplOrigin(t); if (!o) return '';
     const U = this.U, x = o.x * U, y = o.y * U, s = t.size * U, sel = this.sel && this.sel.t === 'tpl' && this.sel.id === t.id ? ' sel' : '';
+    const d = this.dmgOf(t), col = t.color && !t.dmg ? this.DMG[d][1] : this.DMG[d][1];
+    const cells = `<g class="bd-cells" style="--tc:${col}">${this.tplCells(t).map(([cx, cy]) => `<rect x="${cx * U}" y="${cy * U}" width="${5 * U}" height="${5 * U}" fill="url(#bdp-${d})"/>`).join('')}</g>`;
     let body = '';
     if (t.shape === 'cone') body = `<polygon points="0,0 ${s},${-s / 2} ${s},${s / 2}"/>`;
     else if (t.shape === 'line') { const w = (t.width || 5) * U; body = `<rect x="0" y="${-w / 2}" width="${s}" height="${w}"/>`; }
     else if (t.shape === 'cube') body = `<rect x="${-s / 2}" y="${-s / 2}" width="${s}" height="${s}"/>`;
     else body = `<circle r="${s}"/>`;
-    const aim = t.shape === 'cone' || t.shape === 'line' ? `<circle class="bd-aim" data-taim="${t.id}" cx="${s}" cy="0" r="${Math.max(18, U * 2.2)}"/>` : '';
-    return `<g class="bd-tpl s-${t.shape}${sel}" data-tid="${t.id}" transform="translate(${x},${y}) rotate(${t.shape === 'cube' ? 0 : t.ang || 0})" style="--tc:${t.color || '#9b6cf0'}">${body}<circle class="bd-orig" r="${U * 1.2}"/>${aim}</g>`;
+    const aim = (t.shape === 'cone' || t.shape === 'line') && sel ? `<circle class="bd-aim" data-taim="${t.id}" cx="${s}" cy="0" r="${U * 1.3}"/>` : '';
+    return `${cells}<g class="bd-tpl s-${t.shape}${sel}" data-tid="${t.id}" transform="translate(${x},${y}) rotate(${t.shape === 'cube' ? 0 : t.ang || 0})" style="--tc:${col}">${body}<circle class="bd-orig" r="${U * 1.2}"/>${aim}</g>`;
   },
 
   /* ---------- the side panel ---------- */
@@ -13155,6 +13276,7 @@ const Board = {
     const box = $('#board .bd-side'); if (!box) return;
     const m = this.m, sel = this.sel;
     if (this.drawer === 'props') return this.propsPanel(box);
+    if (this.drawer === 'maps') return this.mapsPanel(box);
     if (this.drawer === 'tpl') return this.tplNewPanel(box);
     if (sel && sel.t === 'tpl') return this.tplPanel(box);
     if (sel && sel.t === 'zone') return this.zonePanel(box);
@@ -13166,7 +13288,7 @@ const Board = {
     const byBand = this.BANDS.map(([, n, f]) => ({ n, f, list: others.filter((o) => this.band(o.d)[1] === n) })).filter((g) => g.list.length);
     const hp = pc ? `${esc(P.hp ?? '?')} / ${esc(P.maxHp ?? '?')}` : `${c.hp} / ${c.max}`;
     const areas = e ? this.acts(e).filter((a) => a.area) : [];
-    const go = (o) => { const need = Math.max(0, Math.hypot(m.pos[c.cid].x - m.pos[o.x.cid].x, m.pos[c.cid].y - m.pos[o.x.cid].y) - (this.sizeFt(c) + this.sizeFt(o.x)) / 2); return need < 0.5 ? '' : need <= spd + 0.01 ? `<button class="bd-go" data-bdgo="${o.x.cid}" title="Move next to ${esc(Tracker.nameOf(o.x, lab))} (${this.ft(need)} of ${spd} ft)">Move</button>` : need <= spd * 2 + 0.01 ? `<button class="bd-go dash" data-bdgo="${o.x.cid}" data-dash="1" title="Dash next to ${esc(Tracker.nameOf(o.x, lab))} (${this.ft(need)} of ${spd * 2} ft)">Dash</button>` : ''; };
+    const go = (o) => { const need = Math.max(0, this.dist(c, o.x) - 5); return need < 0.5 ? '' : need <= spd + 0.01 ? `<button class="bd-go" data-bdgo="${o.x.cid}" title="Move next to ${esc(Tracker.nameOf(o.x, lab))} (${this.ft(need)} of ${spd} ft)">Move</button>` : need <= spd * 2 + 0.01 ? `<button class="bd-go dash" data-bdgo="${o.x.cid}" data-dash="1" title="Dash next to ${esc(Tracker.nameOf(o.x, lab))} (${this.ft(need)} of ${spd * 2} ft)">Dash</button>` : ''; };
     box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>${esc(name)}</b>${c.cid === Tracker.st.turn ? '<span class="bd-pill">Their turn</span>' : ''}</div>`
       + `<div class="bd-stats"><span>AC <b>${esc((pc ? P.ac : c.ac) || '?')}</b></span><span>HP <b>${hp}</b></span><span>Speed <b>${spd} ft</b></span>${z ? `<span>In <b>${esc(z.name)}</b></span>` : ''}${el ? `<span>Height <b>${el > 0 ? '+' : ''}${el} ft</b></span>` : ''}</div>`
       + `<div class="bd-hpin"><input data-bdhp inputmode="numeric" placeholder="Damage (or −5 to heal), Enter" aria-label="Damage or healing"></div>`
@@ -13183,8 +13305,11 @@ const Board = {
     const kinds = [...new Set(this.monsters().map((c) => Tracker.baseName(c)))];
     box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>${z.icon ? z.icon + ' ' : ''}${z.area ? 'Area' : 'Prop'}</b></div><label class="bd-f">Name <input data-bdz="name" value="${esc(z.name)}"></label>`
       + `<label class="bd-f">What it is <select data-bdz="kind">${Object.entries(this.KINDS).map(([k, v]) => `<option value="${k}"${(z.kind || 'plain') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`
+      + `<div class="bd-grid3"><label>Looks like <select data-bdz="mat">${Object.entries(this.MATS).map(([k, v]) => `<option value="${k}"${(z.mat || '') === k ? ' selected' : ''}>${esc(v)}${k === '' ? ` (${esc(this.MATS[this.matOf({ ...z, mat: '' })] || '')})` : ''}</option>`).join('')}</select></label></div>`
+      + `<div class="bd-swatch"><span class="hint">Colour</span>${this.COLOURS.map((c) => `<button data-bdcol="${c}" class="${(z.color || '') === c ? 'on' : ''}" style="--sw:${c || 'transparent'}" title="${c ? 'Tint it' : 'No tint'}" aria-label="${c ? 'Tint ' + c : 'No tint'}">${c ? '' : '∅'}</button>`).join('')}</div>`
       + `<div class="bd-grid3"><label>Width <input data-bdz="w" type="number" step="5" min="1" value="${Math.round(z.w)}"> ft</label><label>Length <input data-bdz="h" type="number" step="5" min="1" value="${Math.round(z.h)}"> ft</label><label title="Positive: raised (a ledge, a tower, a table). Negative: sunk (a pit, a well, a moat).">Height <input data-bdz="z" type="number" step="5" value="${z.z || 0}"> ft</label></div>`
       + `<div class="bd-row"><span class="hint">Turn</span><button data-bd="zrot" data-v="-90">⟲ 90°</button><button data-bd="zrot" data-v="-15">⟲ 15°</button><button data-bd="zrot" data-v="15">15° ⟳</button><button data-bd="zrot" data-v="90">90° ⟳</button><label class="hint"><input type="checkbox" data-bdz="round"${z.round ? ' checked' : ''}> Round</label></div>`
+      + `<label class="bd-f">What it does <textarea data-bdz="note" rows="2" placeholder="Shove someone in: 2d6 fire…">${esc(z.note || '')}</textarea></label>`
       + `<p class="hint">${inside.length ? `On it: ${inside.join(', ')}.` : 'Nobody on it.'} ${({ hazard: 'Tactics look for ways to shove, pull or drag people into it.', block: 'Blocks movement, and sight if it’s 5 ft or taller.', cover: 'Half cover: +2 AC and Dex saves.', cover3: 'Three-quarters cover: +5 AC and Dex saves.', platform: 'Tactics treat a raised edge as a fall.', difficult: 'Costs double to move through.', water: 'Swimming costs double without a Swim Speed.', dark: 'Heavily obscured: attacks in or out are made blind.' })[z.kind] || ''}${(z.z || 0) < 0 ? ` Falling in: ${Math.min(20, Math.floor(-z.z / 10))}d6.` : ''}</p>`
       + (z.area ? `<div class="bd-row bd-wrap"><span class="hint">Bring here:</span><button data-bd="bring" data-v="party">The party</button>${kinds.map((k) => `<button data-bd="bring" data-v="${esc(k)}">${esc(k)} ×${this.monsters().filter((c) => Tracker.baseName(c) === k).length}</button>`).join('')}</div>` : '')
       + `<div class="bd-row"><button data-bd="zdup">Duplicate</button><button data-bd="zdel" class="bd-del">Remove</button></div></div>` + this.overview();
@@ -13214,7 +13339,7 @@ const Board = {
     const hit = this.caught(t), lab = Tracker.labels();
     box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>${esc(t.label || this.SHAPES[t.shape])}</b></div>`
       + `<div class="bd-grid3"><label>Shape <select data-bdt="shape">${Object.entries(this.SHAPES).map(([k, v]) => `<option value="${k}"${t.shape === k ? ' selected' : ''}>${v.split(' (')[0]}</option>`).join('')}</select></label><label>${t.shape === 'cone' || t.shape === 'line' ? 'Length' : t.shape === 'cube' ? 'Side' : 'Radius'} <input data-bdt="size" type="number" step="5" min="5" value="${t.size}"> ft</label>${t.shape === 'line' ? `<label>Width <input data-bdt="width" type="number" step="5" min="5" value="${t.width || 5}"> ft</label>` : ''}</div>`
-      + `<label class="bd-f">Label <input data-bdt="label" value="${esc(t.label || '')}" placeholder="Fireball"></label>`
+      + `<div class="bd-grid3"><label class="bd-f">Label <input data-bdt="label" value="${esc(t.label || '')}" placeholder="Fireball"></label><label class="bd-f">Pattern <select data-bdt="dmg">${Object.entries(this.DMG).map(([k, v]) => `<option value="${k}"${(t.dmg || '') === k ? ' selected' : ''}>${esc(v[0])}${k === '' ? ` (${esc(this.DMG[this.dmgOf({ ...t, dmg: '' })][0])})` : ''}</option>`).join('')}</select></label></div>`
       + (t.shape === 'cone' || t.shape === 'line' ? `<div class="bd-row"><span class="hint">Aim</span><button data-bd="tang" data-v="-45">⟲ 45°</button><button data-bd="tang" data-v="-15">⟲ 15°</button><button data-bd="tang" data-v="15">15° ⟳</button><button data-bd="tang" data-v="45">45° ⟳</button></div>` : '')
       + `<p><b>${hit.length} caught</b>${hit.length ? `: ${hit.map((c) => `<button class="bd-dt ${c.kind === 'pc' ? 'pc' : 'mon'}" data-pick="${c.cid}">${esc(Tracker.nameOf(c, lab))}</button>`).join(' ')}` : ''}</p>`
       + `<div class="bd-row"><button data-bd="tdup">Duplicate</button><button data-bd="tdel" class="bd-del">Remove</button></div></div>`;
@@ -13233,7 +13358,8 @@ const Board = {
       + `<li>${eng.length} of ${pcs.length} party member${pcs.length === 1 ? '' : 's'} in melee${eng.length ? `: ${eng.map((c) => esc(Tracker.nameOf(c))).join(', ')}` : ''}.</li>`
       + (alone.length && pcs.length > 1 ? `<li>On their own (nobody within 15 ft): ${alone.map((c) => esc(Tracker.nameOf(c))).join(', ')}.</li>` : '')
       + (this.m.under ? `<li>Underground${this.m.ceil ? `: ceiling ${this.m.ceil} ft` : ''}. <label class="hint">Ceiling <input data-bdceil type="number" step="5" min="5" value="${this.m.ceil || ''}" class="bd-num"> ft</label></li>` : '')
-      + `</ul></div>` + (Feat.ass && cur && cur.kind === 'mon' ? this.tacticsHtml(cur) : '');
+      + `</ul></div>` + (Feat.ass && cur && cur.kind === 'mon' ? this.tacticsHtml(cur) : '')
+      + (() => { const sc = this.m.sceneId && BoardScenes.find((x) => x.id === this.m.sceneId); if (!sc) return ''; const notes = this.m.zones.filter((z) => z.note); return `<div class="bd-card"><div class="bd-h"><b>${esc(sc.name)}</b></div><p class="hint">${esc(sc.blurb)}</p>${Feat.ass ? `<ul class="bd-ov">${sc.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${notes.length ? `<div class="bd-h" style="margin-top:8px"><b>Things to use</b></div><ul class="bd-ov">${notes.map((z) => `<li><b>${esc(z.name)}</b>: ${esc(z.note)}</li>`).join('')}</ul>` : ''}</div>`; })();
   },
 
   /* ---------- tactics from positions ---------- */
@@ -13304,6 +13430,11 @@ const Board = {
       if (!sight && A.some((a) => a.ranged) && !A.some((a) => a.melee)) ideas.push({ score: 2, title: `No line of sight to ${nm}`, why: `${this.blocked(me, pp).name} is in the way. Move round it, or wait for them to show.` });
       const hi = this.elev(c) - this.elev(p); if (hi >= 10 && A.some((a) => a.ranged)) ideas.push({ score: 2, title: `Rain it down on ${nm}`, why: `You're ${hi} ft above them: they need ranged attacks or a climb to answer.` });
     }
+    for (const z of this.pieces()) { // use the room: a chandelier over them, a fire beside them
+      if (!z.note) continue;
+      const near = foes.filter((p) => this.edge(z, m.pos[p.cid]) <= 7.5); if (!near.length || this.edge(z, me) > spd + meleeR) continue;
+      ideas.push({ score: 4.5 + near.length * 0.5, title: `Use the ${z.name.toLowerCase()}`, why: `${near.map(N).join(' and ')} ${near.length > 1 ? 'are' : 'is'} by it. ${z.note}` });
+    }
     for (const a of A.filter((x) => x.area)) { // who is bunched up
       const sz = a.area.size, shape = a.area.shape, r = shape === 'cone' || shape === 'line' ? sz / 2 * 1.2 : shape === 'cube' ? sz / 2 : sz;
       let best = null;
@@ -13332,9 +13463,91 @@ const Board = {
   /* ---------- making things ---------- */
   centre() { return this.floorAt(this.stage.clientWidth / 2, this.stage.clientHeight / 2); },
   addPiece(o) { const c = this.centre(), id = uid(); const z = { id, rot: 0, z: 0, ...o }; if (z.x === undefined) { z.x = Math.round(c.x - z.w / 2); z.y = Math.round(c.y - z.h / 2); } this.m.zones.push(z); return z; },
+  _imgs: {},
+  colName(i) { return i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(64 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26)); },
+  /** the part of the table that's in use: the map image, or everything placed, in whole squares */
+  extent() {
+    const m = this.m;
+    if (m.bg) { const x = Math.round(m.bg.x / 5) * 5, y = Math.round(m.bg.y / 5) * 5; return { x, y, w: Math.floor((m.bg.x + m.bg.w - x) / 5 + 0.02) * 5, h: Math.floor((m.bg.y + m.bg.h - y) / 5 + 0.02) * 5 }; }
+    const pts = [...Object.values(m.pos), ...m.zones.flatMap((z) => [{ x: z.x, y: z.y }, { x: z.x + z.w, y: z.y + z.h }])];
+    if (!pts.length) return { x: 0, y: 0, w: 120, h: 80 };
+    const x0 = Math.floor((Math.min(...pts.map((p) => p.x)) - 5) / 5) * 5, y0 = Math.floor((Math.min(...pts.map((p) => p.y)) - 5) / 5) * 5, x1 = Math.ceil((Math.max(...pts.map((p) => p.x)) + 5) / 5) * 5, y1 = Math.ceil((Math.max(...pts.map((p) => p.y)) + 5) / 5) * 5;
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  },
+  /** find the grid in a map image: the spacing and offset of its lines */
+  findGrid(img) {
+    const W0 = img.naturalWidth || img.width, H0 = img.naturalHeight || img.height, k = Math.min(1, 1400 / Math.max(W0, H0)), w = Math.max(2, Math.round(W0 * k)), h = Math.max(2, Math.round(H0 * k));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0, w, h);
+    const d = cx.getImageData(0, 0, w, h).data, col = new Float64Array(w), row = new Float64Array(h);
+    const L = new Float32Array(w * h); for (let i = 0; i < w * h; i++) L[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x, c = 2 * L[i]; col[x] += Math.abs(c - L[i - 1] - L[i + 1]); row[y] += Math.abs(c - L[i - w] - L[i + w]); }
+    const auto = (a) => { const n = a.length, mu = a.reduce((s2, v) => s2 + v, 0) / n, b2 = Array.from(a, (v) => v - mu); let den = 0; for (const v of b2) den += v * v; const sc = new Float64Array(Math.floor(n / 3) + 2); for (let p = 6; p < sc.length - 1; p++) { let s2 = 0; for (let i = 0; i + p < n; i++) s2 += b2[i] * b2[i + p]; sc[p] = den ? s2 / den * n / (n - p) : 0; } return sc; };
+    const ac = auto(col), ar = auto(row), n = Math.min(ac.length, ar.length) - 1, sc = new Float64Array(n);
+    for (let p = 6; p < n; p++) sc[p] = ac[p] + ar[p];
+    let mx = 0; for (let p = 6; p < n - 1; p++) mx = Math.max(mx, sc[p]);
+    let per = 0; for (let p = 8; p < n - 1; p++) if (sc[p] >= sc[p - 1] && sc[p] >= sc[p + 1] && sc[p] >= mx * 0.8) { per = p; break; }
+    if (!per || mx < 0.12) return { sq: Math.max(5, Math.round(W0 / 70)), x: 0, y: 0, found: false };
+    const y1 = sc[per - 1], y2 = sc[per], y3 = sc[per + 1], den = y1 - 2 * y2 + y3, fp = per + (den ? 0.5 * (y1 - y3) / den : 0);
+    let sq = w / fp; if (Math.abs(sq - Math.round(sq)) < 0.2) sq = Math.round(sq); sq = Math.round(sq * 100) / 100;
+    const P = w / sq, phase = (a, len) => { let best = 0, bv = -1; for (let o = 0; o < P; o++) { let s2 = 0; for (let t = o; t < len; t += P) s2 += a[Math.round(t)] || 0; if (s2 > bv) { bv = s2; best = o; } } let f = -(best / P) * 5; if (f < -2.5) f += 5; return Math.round(f * 10) / 10; };
+    return { sq, x: phase(col, w), y: phase(row, h), found: true };
+  },
+  async importMap(file) {
+    try {
+      const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const g = this.findGrid(img), k = Math.min(1, 4096 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+      cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const data = cv.toDataURL('image/jpeg', 0.88), id = uid();
+      await Store.setMeta('boardimg:' + id, data); this._imgs[id] = data;
+      const rec = { id, name: (file.name || 'Map').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Map', ar: img.naturalHeight / img.naturalWidth, sq: g.sq, x: g.x, y: g.y, found: g.found };
+      (this.m.maps ||= []).push(rec); this.useMap(rec);
+      toast(g.found ? `Map added: ${g.sq} squares across. Check the grid lines up.` : 'Map added. I couldn’t find a grid: set the squares across below.', g.found ? 'ok' : 'warn', 3200);
+    } catch (err) { toast('Couldn’t read that image', 'warn', 2400); }
+  },
+  /** put an imported map on the table: clears props and areas, and places everyone */
+  useMap(rec) {
+    const m = this.m; m.zones = []; m.tpls = []; m.sceneId = null; m.floor = '';
+    m.bg = { id: rec.id, x: rec.x || 0, y: rec.y || 0, w: rec.sq * 5, h: rec.sq * 5 * rec.ar, grid: rec.grid !== false };
+    const e = this.extent(); this.layOut(e.x + 7.5, e.y + e.h - 12.5, e.x + e.w - 17.5, e.y + 7.5);
+    this.sel = null; this.save(); this.render(); this.fit();
+  },
+  bgRec() { const m = this.m; return m.bg && (m.maps || []).find((x) => x.id === m.bg.id); },
+  /** a ready-made place: areas, props, and both sides at their starting spots */
+  loadScene(id) {
+    const sc = BoardScenes.find((x) => x.id === id); if (!sc) return;
+    const m = this.m, C = { x: 60, y: 40 };
+    m.zones = []; m.tpls = []; m.bg = null; m.floor = sc.floor || ''; m.under = !!sc.under; m.sceneId = id;
+    for (const it of sc.items) {
+      if (it[0][0] === '#') { const [n, x, y, w, h, o = {}] = it; m.zones.push({ id: uid(), name: n.slice(1).trim(), area: true, kind: 'plain', z: 0, rot: 0, x: C.x + x, y: C.y + y, w, h, ...o }); continue; }
+      const [n, x, y, o = {}] = it, p = BoardProps.list.find((q) => q.name === n) || {};
+      m.zones.push({ id: uid(), name: n, icon: p.icon || '◼️', kind: p.kind || 'prop', w: p.w || 5, h: p.h || 5, z: p.z || 0, round: !!p.round, rot: 0, x: C.x + x, y: C.y + y, ...o });
+    }
+    this.layOut(C.x + sc.P[0], C.y + sc.P[1], C.x + sc.M[0], C.y + sc.M[1]);
+    this.sel = null; this.drawer = null; this.save(); this.render(); this.fit();
+    toast(`${sc.name}: ready`, 'ok', 1400);
+  },
+  layOut(px, py, mx, my) {
+    const m = this.m; for (const c of this.toks()) delete m.pos[c.cid];
+    let pi = 0, mi = 0;
+    for (const c of Tracker.sorted()) { if (c.kind === 'lair' || (c.hidden && !c.dead)) continue; const pc = c.kind === 'pc', k = pc ? pi++ : mi++; m.pos[c.cid] = this.freeNear(c.cid, { x: (pc ? px : mx) + (k % 3) * 5, y: (pc ? py : my) + Math.floor(k / 3) * 5 }); }
+  },
+  mapsPanel(box) {
+    const m = this.m, bg = m.bg, cur = this.bgRec(), q = fold(this.mapQ || '');
+    const scenes = BoardScenes.filter((x) => !q || fold(`${x.name} ${x.tag} ${x.blurb}`).includes(q));
+    box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>Maps</b><button data-bd="drawer" class="bd-x2" aria-label="Close maps">×</button></div>`
+      + `<label class="bd-imp"><input type="file" accept="image/*" data-bdimp hidden><span>⤓ Import a map image…</span></label><p class="hint">JPG, PNG or WebP. I find its grid for you; then check the squares line up. Stays on this device.</p>`
+      + (bg ? `<div class="bd-mapset"><div class="bd-h"><b>${esc(cur ? cur.name : 'Map')}</b>${cur && !cur.found ? '<span class="hint">no grid found</span>' : ''}</div>`
+        + `<div class="bd-grid3"><label>Squares across <input data-bdbg="sq" type="number" step="0.5" min="2" value="${+(bg.w / 5).toFixed(2)}"></label><label>Shift right <input data-bdbg="x" type="number" step="0.5" value="${+bg.x.toFixed(1)}"> ft</label><label>Shift down <input data-bdbg="y" type="number" step="0.5" value="${+bg.y.toFixed(1)}"> ft</label></div>`
+        + `<div class="bd-row bd-wrap"><label class="hint"><input type="checkbox" data-bdbg="grid"${bg.grid !== false ? ' checked' : ''}> Our grid over the map</label><button data-bd="bgauto">Find the grid again</button><button data-bd="bgoff">Take it off</button></div></div>` : '')
+      + ((m.maps || []).length ? `<div class="bd-h"><b>Your maps</b></div><div class="bd-mine">${m.maps.map((x) => `<div class="bd-mapit${bg && bg.id === x.id ? ' on' : ''}"><button data-bdmap="${x.id}"><b>${esc(x.name)}</b> <small>${x.sq} squares across</small></button><button data-bdmapdel="${x.id}" class="bd-del" title="Delete from this device">Delete</button></div>`).join('')}</div>` : '')
+      + `<div class="bd-h" style="margin-top:10px"><b>Ready-made</b><span class="hint">both sides placed for you</span></div><input data-bdmq type="search" placeholder="Find: tavern, lava, ship…" value="${esc(this.mapQ || '')}">`
+      + `<div class="bd-scns">${scenes.map((x) => `<button class="bd-scn${m.sceneId === x.id ? ' on' : ''}" data-bdscene="${x.id}" title="${esc(x.blurb)}"><b>${esc(x.name)}</b><small>${esc(x.tag)}</small></button>`).join('') || '<p class="hint">Nothing matches.</p>'}</div></div>`;
+  },
+
   addTpl(o) {
     const id = uid(), s = this.sel && this.sel.t === 'tok' ? this.sel.id : null, c = this.centre();
-    const t = { id, shape: 'sphere', size: 20, ang: 0, color: ['#9b6cf0', '#e0782f', '#3a7bd5', '#3f9f5a', '#d4a72c'][this.m.tpls.length % 5], ...o };
+    const t = { id, shape: 'sphere', size: 20, ang: 0, ...o };
     if (t.cid === undefined && s && (t.shape === 'cone' || t.shape === 'line' || t.shape === 'emanation')) t.cid = s;
     if (t.cid && t.shape !== 'emanation') { const p = this.m.pos[t.cid]; t.x = p.x; t.y = p.y; t.src = t.cid; delete t.cid; }
     if (!t.cid && t.x === undefined) { t.x = c.x; t.y = c.y; }
@@ -13375,7 +13588,7 @@ const Board = {
       const go = ev.target.closest('[data-bdgo]');
       if (go) { if (this.moveTo(this.sel.id, go.dataset.bdgo, !!go.dataset.dash)) { this.paint(); this.panel(); } return; }
       const tg = ev.target.closest('[data-bdtgo]');
-      if (tg) { const i = this._tac[+tg.dataset.bdtgo], c = Tracker.st.list.find((x) => x.cid === tg.dataset.cid), t2 = i && Tracker.st.list.find((x) => x.cid === i.go); if (c && t2) { const need = Math.hypot(m.pos[c.cid].x - m.pos[t2.cid].x, m.pos[c.cid].y - m.pos[t2.cid].y) - (this.sizeFt(c) + this.sizeFt(t2)) / 2; this.moveTo(c.cid, t2.cid, need > this.speed(c)); this.sel = { t: 'tok', id: c.cid }; this.paint(); this.panel(); } return; }
+      if (tg) { const i = this._tac[+tg.dataset.bdtgo], c = Tracker.st.list.find((x) => x.cid === tg.dataset.cid), t2 = i && Tracker.st.list.find((x) => x.cid === i.go); if (c && t2) { const need = this.dist(c, t2) - 5; this.moveTo(c.cid, t2.cid, need > this.speed(c)); this.sel = { t: 'tok', id: c.cid }; this.paint(); this.panel(); } return; }
       const tt = ev.target.closest('[data-bdttpl]');
       if (tt) { const i = this._tac[+tt.dataset.bdttpl]; if (i && i.tpl) { const pts = i.tpl.at.map((id) => m.pos[id]); const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length; const me = m.pos[tt.dataset.cid]; const o = { shape: i.tpl.shape, size: i.tpl.size, width: i.tpl.width, label: i.tpl.label };
         if (o.shape === 'cone' || o.shape === 'line') Object.assign(o, { src: tt.dataset.cid, x: me.x, y: me.y, ang: Math.atan2(cy - me.y, cx - me.x) * 180 / Math.PI }); else if (o.shape === 'emanation') o.cid = tt.dataset.cid; else Object.assign(o, { x: cx, y: cy });
@@ -13385,9 +13598,19 @@ const Board = {
       if (pr) { const p = BoardProps.list.find((x) => x.key === pr.dataset.bdprop); const z = this.addPiece({ name: p.name, icon: p.icon, kind: p.kind, w: p.w, h: p.h, z: p.z, round: p.round }); this.sel = { t: 'zone', id: z.id }; this.save(); this.paint(); toast(`${p.icon} ${p.name} added: drag it into place`, 'ok', 1400); return; }
       const sh = ev.target.closest('[data-bdshape]'); if (sh) { this.addTpl({ shape: sh.dataset.bdshape, size: +sh.dataset.v }); this.paint(); this.panel(); return; }
       const th = ev.target.closest('[data-bdtplhit]'); if (th) { const x = this._tplHits[+th.dataset.bdtplhit]; this.addTpl({ shape: x.a.shape, size: x.a.size, width: x.a.width, label: x.nm || x.e.name }); this.paint(); this.panel(); return; }
+      const sn = ev.target.closest('[data-bdscene]'); if (sn) return this.loadScene(sn.dataset.bdscene);
+      const mp = ev.target.closest('[data-bdmap]'); if (mp) { const r = (m.maps || []).find((x) => x.id === mp.dataset.bdmap); if (r) this.useMap(r); return; }
+      const md = ev.target.closest('[data-bdmapdel]');
+      if (md) { const r = (m.maps || []).find((x) => x.id === md.dataset.bdmapdel); if (!r) return; ask('Delete this map?', `<p>Delete “${esc(r.name)}” from this device? Tokens stay.</p>`, [{ label: 'Cancel', value: null }, { label: 'Delete', value: true, kind: 'primary' }]).then((ok) => { if (!ok) return; m.maps = m.maps.filter((x) => x !== r); if (m.bg && m.bg.id === r.id) m.bg = null; Store.setMeta('boardimg:' + r.id, null).catch(() => {}); delete this._imgs[r.id]; this.save(); this.render(); }); return; }
+      const col = ev.target.closest('[data-bdcol]'); if (col) { const z = m.zones.find((x) => x.id === this.sel?.id); if (z) { if (col.dataset.bdcol) z.color = col.dataset.bdcol; else delete z.color; this.save(); this.paint(); this.panel(); } return; }
       if (!t) return;
       const a = t.dataset.bd;
       if (a === 'close') return this.close();
+      if (a === 'maps') { this.drawer = this.drawer === 'maps' ? null : 'maps'; return this.panel(); }
+      if (a === 'ruler') { this.rulerMode = !this.rulerMode; if (!this.rulerMode) this.ruler = null; return this.paint(); }
+      if (a === 'lines') { m.linesOn = !m.linesOn; this.save(); return this.paint(); }
+      if (a === 'bgoff') { m.bg = null; this.save(); return this.render(); }
+      if (a === 'bgauto') { const r = this.bgRec(), src = m.bg && this._imgs[m.bg.id]; if (!r || !src) return; const i = new Image(); i.onload = () => { const g = this.findGrid(i); Object.assign(r, { sq: g.sq, x: g.x, y: g.y, found: g.found }); Object.assign(m.bg, { w: g.sq * 5, h: g.sq * 5 * r.ar, x: g.x, y: g.y }); this.save(); this.paint(); this.panel(); toast(g.found ? `${g.sq} squares across` : 'No grid found', g.found ? 'ok' : 'warn', 1800); }; i.src = src; return; }
       if (a === 'next' || a === 'prev') { Tracker.step(a === 'next' ? 1 : -1); if (Tracker.st.turn) this.sel = { t: 'tok', id: Tracker.st.turn }; return this.render(); }
       if (a === 'zone') { const z = this.addPiece({ name: `Area ${m.zones.filter((x) => x.area).length + 1}`, kind: 'plain', w: 40, h: 30, area: true }); this.sel = { t: 'zone', id: z.id }; this.drawer = null; this.save(); this.render(); $('#board [data-bdz="name"]')?.select(); return; }
       if (a === 'props') { this.drawer = this.drawer === 'props' ? null : 'props'; return this.panel(); }
@@ -13410,23 +13633,36 @@ const Board = {
     });
     b.addEventListener('change', (ev) => {
       const t = ev.target, m = this.m;
-      if (t.matches('[data-bdz]')) { const z = m.zones.find((x) => x.id === this.sel.id); if (!z) return; const k = t.dataset.bdz; z[k] = k === 'round' ? t.checked : ['w', 'h'].includes(k) ? Math.max(1, +t.value || z[k]) : k === 'z' ? +t.value || 0 : (t.value || z[k]); this.save(); this.paint(); this.panel(); }
+      if (t.matches('[data-bdz]')) { const z = m.zones.find((x) => x.id === this.sel.id); if (!z) return; const k = t.dataset.bdz; z[k] = k === 'note' || k === 'mat' ? t.value : k === 'round' ? t.checked : ['w', 'h'].includes(k) ? Math.max(1, +t.value || z[k]) : k === 'z' ? +t.value || 0 : (t.value || z[k]); this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdt]')) { const x = m.tpls.find((y) => y.id === this.sel.id); if (!x) return; const k = t.dataset.bdt; x[k] = ['size', 'width'].includes(k) ? Math.max(5, +t.value || 5) : t.value; this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdrole]')) { m.role[this.sel.id] = t.value; this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdspd]')) { m.spd[this.sel.id] = Math.max(0, +t.value || 30); this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdconc]')) { m.conc[this.sel.id] = t.checked; this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdug]')) { m.under = t.checked; this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdceil]')) { m.ceil = +t.value || null; this.save(); }
+      if (t.matches('[data-bdimp]') && t.files && t.files[0]) this.importMap(t.files[0]);
+      if (t.matches('[data-bdbg]') && m.bg) {
+        const k = t.dataset.bdbg, r = this.bgRec();
+        if (k === 'grid') m.bg.grid = t.checked;
+        else if (k === 'sq') { const v = Math.max(2, +t.value || m.bg.w / 5); m.bg.w = v * 5; m.bg.h = v * 5 * (r ? r.ar : m.bg.h / m.bg.w); }
+        else m.bg[k] = +t.value || 0;
+        if (r) Object.assign(r, { sq: m.bg.w / 5, x: m.bg.x, y: m.bg.y, grid: m.bg.grid });
+        this.save(); this.paint(); this.panel();
+      }
     });
     b.addEventListener('input', (ev) => {
       const t = ev.target;
       if (t.matches('[data-bdz="name"]')) { const z = this.m.zones.find((x) => x.id === this.sel.id); if (z) { z.name = t.value; this.save(); this.paint(); } }
       if (t.matches('[data-bdt="label"]')) { const x = this.m.tpls.find((y) => y.id === this.sel.id); if (x) { x.label = t.value; this.save(); this.paint(); } }
       if (t.matches('[data-bdpq]')) { this.propQ = t.value; this.panel(); const i = $('#board [data-bdpq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+      if (t.matches('[data-bdmq]')) { this.mapQ = t.value; this.panel(); const i = $('#board [data-bdmq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
       if (t.matches('[data-bdtq]')) { this.tplQ = t.value; this.panel(); const i = $('#board [data-bdtq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     });
-    b.addEventListener('keyup', (ev) => { if (ev.key === ' ' && this.spaceDown) { this.spaceDown = false; this.paint(); } });
-    window.addEventListener('blur', () => { if (this.spaceDown) { this.spaceDown = false; if (this.isOpen()) this.paint(); } });
+    b.addEventListener('keyup', (ev) => {
+      if (ev.key === ' ' && this.spaceDown) { this.spaceDown = false; this.paint(); }
+      if (ev.key.toLowerCase() === 'r' && this.rDown) { this.rDown = false; if (!this.rulerMode) this.ruler = null; this.paint(); }
+    });
+    window.addEventListener('blur', () => { if (this.spaceDown || this.rDown) { this.spaceDown = false; this.rDown = false; if (this.isOpen()) this.paint(); } });
     b.addEventListener('keydown', (ev) => {
       if (ev.target.matches('[data-bdhp]') && ev.key === 'Enter') {
         const v = Tracker.num(ev.target.value), c = Tracker.st.list.find((x) => x.cid === this.sel?.id); if (!Number.isFinite(v) || !c) return;
@@ -13436,13 +13672,12 @@ const Board = {
       }
       if (ev.target.matches('input, select, textarea')) return;
       if (ev.key === ' ') { ev.preventDefault(); if (!this.spaceDown) { this.spaceDown = true; this.paint(); } return; }
+      if (ev.key.toLowerCase() === 'r' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); if (!this.rDown) { this.rDown = true; this.paint(); } return; }
       if (ev.key.toLowerCase() === 'l' && !ev.metaKey && !ev.ctrlKey) { this.m.linesOn = !this.m.linesOn; Tracker.save(); this.paint(); return; }
       const m = this.m, k = ev.key.toLowerCase(), step = 40;
       if (k === 'escape') { if (this.drawer) { this.drawer = null; this.panel(); } else if (this.sel) { this.sel = null; this.paint(); this.panel(); } else this.close(); return; }
       if ((k === 'delete' || k === 'backspace') && this.sel && this.sel.t !== 'tok') { if (this.sel.t === 'zone') m.zones = m.zones.filter((z) => z.id !== this.sel.id); else m.tpls = m.tpls.filter((z) => z.id !== this.sel.id); this.sel = null; this.save(); ev.preventDefault(); return this.render(); }
-      if (k === 'r' && this.sel && this.sel.t !== 'tok') { const o = this.sel.t === 'zone' ? m.zones.find((z) => z.id === this.sel.id) : m.tpls.find((z) => z.id === this.sel.id); if (o) { const key = this.sel.t === 'zone' ? 'rot' : 'ang'; o[key] = ((o[key] || 0) + (ev.shiftKey ? -15 : 15)) % 360; } }
-      else if (k === 'q' || k === 'e') { m.rot += k === 'q' ? -15 : 15; }
-      else if (k === 'w') m.panY += step; else if (k === 's') m.panY -= step; else if (k === 'a') m.panX += step; else if (k === 'd') m.panX -= step;
+      if (k === 'w') m.panY += step; else if (k === 's') m.panY -= step; else if (k === 'a') m.panX += step; else if (k === 'd') m.panX -= step;
       else if (k === '+' || k === '=') m.zoom = Math.min(4, m.zoom * 1.2); else if (k === '-') m.zoom = Math.max(0.3, m.zoom / 1.2);
       else if ((k === 'n' || k === '.') && Tracker.st.turn) { Tracker.step(1); this.sel = { t: 'tok', id: Tracker.st.turn }; return this.render(); }
       else return;
@@ -13460,7 +13695,13 @@ const Board = {
       const r = st.getBoundingClientRect(), m = this.m, at = (e2) => this.floorAt(e2.clientX - r.left, e2.clientY - r.top);
       const tok = ev.target.closest('.bd-tok'), grip = ev.target.closest('[data-zgrip]'), aim = ev.target.closest('[data-taim]'), tpl = ev.target.closest('[data-tid]'), zl = ev.target.closest('[data-zid]');
       const start = at(ev), sx = ev.clientX, sy = ev.clientY; let moved = false, drag = null;
-      if (tok) { const p = m.pos[tok.dataset.cid]; drag = { k: 'tok', id: tok.dataset.cid, ox: p.x - start.x, oy: p.y - start.y }; }
+      if (this.spaceDown && !tok && (tpl || zl)) { // Space + click turns a piece 15° (Shift: the other way)
+        const o = tpl ? m.tpls.find((x) => x.id === tpl.dataset.tid) : m.zones.find((x) => x.id === zl.dataset.zid), key = tpl ? 'ang' : 'rot';
+        if (o) { o[key] = ((((o[key] || 0) + (ev.shiftKey ? -15 : 15)) % 360) + 360) % 360; this.sel = { t: tpl ? 'tpl' : 'zone', id: o.id }; this.drawer = null; this.save(); this.paint(); this.panel(); }
+        ev.preventDefault(); return;
+      }
+      if ((this.rDown || this.rulerMode) && !tok) drag = { k: 'ruler' };
+      else if (tok) { const p = m.pos[tok.dataset.cid]; drag = { k: 'tok', id: tok.dataset.cid, ox: p.x - start.x, oy: p.y - start.y }; }
       else if (grip) { const z = m.zones.find((x) => x.id === grip.dataset.zgrip); drag = { k: 'size', z }; }
       else if (aim) { const t = m.tpls.find((x) => x.id === aim.dataset.taim); drag = { k: 'aim', t }; }
       else if (tpl) { const t = m.tpls.find((x) => x.id === tpl.dataset.tid), o = this.tplOrigin(t); drag = { k: 'tpl', t, ox: o.x - start.x, oy: o.y - start.y }; }
@@ -13470,6 +13711,7 @@ const Board = {
       const move = (e2) => {
         if (!moved && Math.hypot(e2.clientX - sx, e2.clientY - sy) < 4) return;
         moved = true; const p = at(e2);
+        if (drag.k === 'ruler') { this.ruler = { a: start, b: p }; this.paint(); return; }
         if (drag.k === 'tok') m.pos[drag.id] = { x: p.x + drag.ox, y: p.y + drag.oy };
         else if (drag.k === 'size') { // the opposite corner stays put, in the piece's own turned frame
           const z = drag.z, q = this.local(z, p), a = (z.rot || 0) * Math.PI / 180, R = (x, y) => ({ x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) });
@@ -13485,6 +13727,7 @@ const Board = {
       };
       const up = () => {
         st.removeEventListener('pointermove', move); st.removeEventListener('pointerup', up); st.removeEventListener('pointercancel', up);
+        if (drag.k === 'ruler') { if (!moved) this.ruler = null; this.paint(); return; }
         if (drag.k === 'tok' && moved) this.snap(drag.id);
         if (!moved) {
           if (drag.k === 'tok') this.sel = this.sel && this.sel.id === drag.id ? null : { t: 'tok', id: drag.id };
@@ -13504,12 +13747,14 @@ const Board = {
   /** dropped near an enemy: stand next to it; never on top of someone */
   snap(cid) {
     const m = this.m, me = Tracker.st.list.find((c) => c.cid === cid), p = m.pos[cid]; if (!me || !p) return;
+    m.pos[cid] = this.freeNear(cid, p); return;
     const others = this.toks().filter((c) => c !== me && m.pos[c.cid] && !c.dead);
     const foe = others.filter((c) => this.team(c) !== this.team(me)).map((c) => ({ c, d: Math.hypot(m.pos[c.cid].x - p.x, m.pos[c.cid].y - p.y) - (this.sizeFt(me) + this.sizeFt(c)) / 2 })).sort((a, b) => a.d - b.d)[0];
     if (foe && foe.d < 4) { const q = m.pos[foe.c.cid], d = Math.hypot(p.x - q.x, p.y - q.y) || 1, stop = (this.sizeFt(me) + this.sizeFt(foe.c)) / 2; m.pos[cid] = { x: q.x + (p.x - q.x) / d * stop, y: q.y + (p.y - q.y) / d * stop }; }
     this.unstack(cid);
   },
   unstack(cid) {
+    if (this.m.pos[cid]) { this.m.pos[cid] = this.freeNear(cid, this.m.pos[cid]); return; }
     const m = this.m, me = Tracker.st.list.find((c) => c.cid === cid), others = this.toks().filter((c) => c !== me && m.pos[c.cid] && !c.dead);
     for (let i = 0; i < 16; i++) {
       const hit = others.find((c) => Math.hypot(m.pos[c.cid].x - m.pos[cid].x, m.pos[c.cid].y - m.pos[cid].y) < (this.sizeFt(c) + this.sizeFt(me)) / 2 - 1);
@@ -13518,7 +13763,7 @@ const Board = {
     }
   },
   fit() {
-    const m = this.m, pts = [...Object.values(m.pos), ...m.zones.flatMap((z) => [{ x: z.x, y: z.y }, { x: z.x + z.w, y: z.y + z.h }, { x: z.x + z.w, y: z.y }, { x: z.x, y: z.y + z.h }])];
+    const m = this.m, pts = [...Object.values(m.pos), ...(m.bg ? [{ x: m.bg.x, y: m.bg.y }, { x: m.bg.x + m.bg.w, y: m.bg.y + m.bg.h }] : []), ...m.zones.flatMap((z) => [{ x: z.x, y: z.y }, { x: z.x + z.w, y: z.y + z.h }, { x: z.x + z.w, y: z.y }, { x: z.x, y: z.y + z.h }])];
     if (!pts.length) return;
     m.zoom = 1; m.panX = 0; m.panY = 0; this.M = this.mat();
     let s = pts.map((p) => this.scr(p)), x0 = Math.min(...s.map((p) => p.x)), x1 = Math.max(...s.map((p) => p.x)), y0 = Math.min(...s.map((p) => p.y)), y1 = Math.max(...s.map((p) => p.y));

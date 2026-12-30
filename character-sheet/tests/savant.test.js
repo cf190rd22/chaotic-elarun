@@ -17,7 +17,9 @@ test('Spellbook picks go in the book unprepared, and one already there is only m
   const c = { levels: [{ cls: 'Wizard', choices: {} }, { cls: 'Wizard', choices: {} }, { cls: 'Wizard', choices: {} }], spells: [{ name: 'Shield', from: 'Wizard', prepared: true, always: false }],
     pending: [{ id: 'p1', kind: 'spellpick', levelIndex: 2, cls: 'Wizard', classLevel: 3, feature: 'Abjuration Savant', ...bookPick(FIRST) }] };
   const n = chooseSpells(c, 'p1', ['Arcane Lock', 'Shield']).character;
-  assert.deepEqual(n.spells.find((s) => s.name === 'Arcane Lock'), { name: 'Arcane Lock', from: 'Wizard', prepared: false, always: false, book: 'Abjuration Savant', levelIndex: 2 });
+  const { pick, ...lock } = n.spells.find((s) => s.name === 'Arcane Lock');
+  assert.deepEqual(lock, { name: 'Arcane Lock', from: 'Wizard', prepared: false, always: false, book: 'Abjuration Savant', levelIndex: 2 });
+  assert.deepEqual([pick.feature, pick.book, pick.level, pick.school, pick.levelIndex], ['Abjuration Savant', true, 2, 'Abjuration', 2], 'how it was picked, to change it later');
   assert.equal(n.spells.filter((s) => s.name === 'Shield').length, 1);
   assert.equal(n.spells.find((s) => s.name === 'Shield').prepared, true);
   assert.equal(n.spells.find((s) => s.name === 'Shield').book, 'Abjuration Savant');

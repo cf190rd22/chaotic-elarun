@@ -4,7 +4,7 @@
    species, class, a level's feature, a feat). Only what the character's own facts settle is recorded; where two
    or more answers fit, the player is asked (asks). Nothing is given or taken away: the numbers stay the same. */
 import { resolve, derive } from './engine.js';
-import { choicesForLevel, featChoicesAs, castingChoice } from './levelup.js';
+import { choicesForLevel, featChoicesAs, castingChoice, pickSpec } from './levelup.js';
 import { speciesChoices } from './build.js';
 import { backgroundSkills } from './creationcheck.js';
 import { spellRows } from './ddb.js';
@@ -82,7 +82,9 @@ function matchFeats(c, lib, notes) {
 /** A Wizard Savant's spells (D&D Beyond lists them under the feature): into the spellbook, as the sheet records
     them, each with the level that gave it; the free picks D&D Beyond doesn't show become choices to make. */
 function matchBookSpells(c, lib, lc) {
-  const picks = lc.filter((p) => p.kind === 'spellpick' && p.book);
+  // Every level's spell pick (a Savant's free spellbook spells, Magical Discoveries, Student of Arcana…): D&D Beyond lists
+  // the spells under the feature's name.
+  const picks = lc.filter((p) => p.kind === 'spellpick');
   if (!picks.length) return;
   const spellLevel = (n) => { const e = lib.find('spell', n); const v = parseInt(e?.fields?.Level, 10); return Number.isFinite(v) ? v : (/cantrip/i.test(e?.fields?.Level || '') ? 0 : 9); };
   const byFeature = new Map();
@@ -98,9 +100,10 @@ function matchBookSpells(c, lib, lc) {
         got.push(left.splice(i, 1)[0]);
       }
       for (const s of got) {
+        if (!p.book) { s.levelIndex = p.levelIndex; s.pick = pickSpec(p); delete s.origin; continue; }
         const had = (c.spells || []).find((x) => x !== s && fold(x.name) === fold(s.name) && fold(x.from || '') === fold(p.cls));
-        if (had) { had.book = had.book || feature; c.spells = c.spells.filter((x) => x !== s); }
-        else { s.from = p.cls; s.book = feature; s.always = false; s.levelIndex = p.levelIndex; delete s.origin; }
+        if (had) { Object.assign(had, { book: had.book || feature, bookHad: true, pick: pickSpec(p) }); c.spells = c.spells.filter((x) => x !== s); }
+        else { s.from = p.cls; s.book = feature; s.always = false; s.levelIndex = p.levelIndex; s.pick = pickSpec(p); delete s.origin; }
       }
       const lv = c.levels[p.levelIndex];
       if (got.length) lv.choices = { ...(lv.choices || {}), spells: [...(lv.choices?.spells || []), ...got.map((s) => s.name)] };   // as a pick made here records it
@@ -109,8 +112,8 @@ function matchBookSpells(c, lib, lc) {
         c.pending = [...(c.pending || []), { ...p, id: newId(), count: short, ...(got.length ? { title: p.title.replace(/^(.*?:\s*)\d+/, `$1${short}`) } : {}) }];
       }
     }
-    // Anything still under the feature that fitted no pick stays in the book all the same.
-    for (const s of left) { s.from = list[0].cls; s.book = feature; s.always = false; delete s.origin; }
+    // Anything still under a Savant that fitted no pick stays in the book all the same.
+    if (list[0].book) for (const s of left) { s.from = list[0].cls; s.book = feature; s.always = false; delete s.origin; }
   }
 }
 

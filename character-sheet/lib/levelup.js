@@ -185,9 +185,14 @@ export function spellPick(text, ch, defaultList = null) {
   const from = /from the ((?:[A-Z][a-z]+,?\s+)*(?:(?:and|or)\s+)?[A-Z][a-z]+) spell lists?/.exec(t);
   const inWhat = /^(?:different\s+)?([A-Z][a-z]+(?:,? (?:or |and )?[A-Z][a-z]+)*) (?:cantrips?|spells?)$/.exec(ch.what.trim());
   const split = (x) => x.split(/,?\s+(?:and|or)\s+|,\s*/).map((y) => y.trim()).filter(Boolean);
-  const lists = from ? split(from[1]) : inWhat ? split(inWhat[1]) : defaultList ? [defaultList] : [];
+  const SCH = /^(Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation)$/;
+  // "two Necromancy cantrips": a school, from any list; "one of the following cantrips of your choice: A, B, or C": those only.
+  const whatSchool = inWhat && split(inWhat[1]).every((x) => SCH.test(x)) ? split(inWhat[1])[0] : null;
+  const named = /(?:one|two|three) of the following (?:cantrips|spells)(?: of your choice)?:\s*([^.]+)\./i.exec(t);
+  const only = named ? split(named[1].replace(/\*/g, '')) : null;
+  const lists = only || whatSchool ? (from ? split(from[1]) : []) : from ? split(from[1]) : inWhat ? split(inWhat[1]) : defaultList ? [defaultList] : [];
   const lv = /cantrip/i.test(ch.what) ? 0 : (/level (\d) spell/i.exec(t) ? +/level (\d) spell/i.exec(t)[1] : null);
-  return { count: ch.count, level: lv, lists, school: (/(Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation)/.exec(ch.what) || /from the (Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation) school/.exec(t) || [])[1] || null };
+  return { count: ch.count, level: lv, lists, ...(only ? { only } : {}), school: whatSchool || (/(Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation)/.exec(ch.what) || /from the (Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation) school/.exec(t) || [])[1] || null };
 }
 
 const SCHOOLS = 'Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation';
@@ -1238,7 +1243,12 @@ export function masteryOptions(lib) {
     choosing another background or species takes it away again. */
 function record(next, p, lv, key, values) {
   if (!values.length) return;
-  if (lv) { lv.choices[key] = [...(lv.choices[key] || []), ...values]; return; }
+  if (lv) {
+    lv.choices[key] = [...(lv.choices[key] || []), ...values];
+    // Which feature's choice gave it, so that one choice can be changed alone (two features at one level, or a feat).
+    if (p.feature && ['skills', 'expertise', 'tools'].includes(key)) { lv.choices.by = { ...(lv.choices.by || {}) }; const f = (lv.choices.by[p.feature] = { ...(lv.choices.by[p.feature] || {}) }); f[key] = [...(f[key] || []), ...values]; }
+    return;
+  }
   if (p.origin) {
     next.origins = next.origins || {};
     const o = (next.origins[p.origin] = next.origins[p.origin] || {});
@@ -1446,6 +1456,13 @@ export function chooseTools(c, id, names) {
   return { character: next };
 }
 
+/** How a spell was picked, kept on the spell so the pick can be made again (to change it) the same way. */
+export function pickSpec(p) {
+  const keep = ['feature', 'lists', 'level', 'orLower', 'school', 'ritual', 'only', 'book', 'later', 'cls', 'classLevel', 'levelIndex', 'origin', 'always', 'freeCast', 'freeReset', 'extra'];
+  const o = {};
+  for (const k of keep) if (p[k] !== undefined && p[k] !== null) o[k] = p[k];
+  return o;
+}
 /** Spells picked for a feature or feat: always prepared, removed again with the level (or the background or species). */
 export function chooseSpells(c, id, names) {
   const { next, p, lv } = takePending(c, id);
@@ -1455,15 +1472,15 @@ export function chooseSpells(c, id, names) {
     for (const n of names) {
       // In the book already: the class's own spell (an imported one may say no source at all).
       const had = (next.spells || []).find((s) => fold(s.name) === fold(n) && !s.always && fold(s.from || p.cls || '') === fold(p.cls || ''));
-      if (had) { if (!had.book) Object.assign(had, { book: p.feature }); continue; }   // already in the book: marked as this free pick
-      next.spells.push({ name: n, from: p.cls, prepared: false, always: false, book: p.feature, ...tag });
+      if (had) { if (!had.book) Object.assign(had, { book: p.feature, bookHad: true, pick: pickSpec(p) }); continue; }   // already in the book: marked as this free pick
+      next.spells.push({ name: n, from: p.cls, prepared: false, always: false, book: p.feature, pick: pickSpec(p), ...tag });
     }
     record(next, p, lv, 'spells', names);
     return { character: next };
   }
   for (const n of names) {
     if ((next.spells || []).some((s) => fold(s.name) === fold(n) && s.from === p.feature)) continue;
-    next.spells.push({ name: n, from: p.feature, ...(p.extra && p.cls ? { cls: p.cls } : {}), prepared: true, always: !!p.always || (p.kind === 'spellpick' && !p.extra), ...(p.freeCast && p.level > 0 ? { free: { used: false, reset: p.freeReset || 'long' } } : {}), ...(p.atWill && p.level > 0 ? { grant: 'atWill' } : {}), ...(p.origin ? { origin: p.origin } : {}), ...tag });
+    next.spells.push({ name: n, from: p.feature, pick: pickSpec(p), ...(p.extra && p.cls ? { cls: p.cls } : {}), prepared: true, always: !!p.always || (p.kind === 'spellpick' && !p.extra), ...(p.freeCast && p.level > 0 ? { free: { used: false, reset: p.freeReset || 'long' } } : {}), ...(p.atWill && p.level > 0 ? { grant: 'atWill' } : {}), ...(p.origin ? { origin: p.origin } : {}), ...tag });
   }
   record(next, p, lv, 'spells', names);
   return { character: next };

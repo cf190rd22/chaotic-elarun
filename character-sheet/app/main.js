@@ -36,6 +36,7 @@ import { arcanumLevels, characterSpells, classSpellList, prepLimits, prepCounts,
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
 import * as IM from '../lib/importmatch.js';
+import * as PK from '../lib/picks.js';
 import { auditLibrary, auditEntry } from '../lib/audit.js';
 import { defences, damageAfterDefences, conditionalAgainst } from '../lib/defences.js';
 import { DMG_SVG } from '../lib/dmgicons.js';
@@ -1633,23 +1634,15 @@ function guessFeatList(c, feat) {
   guessFeatList.memo.set(key, out);
   return out;
 }
-/** Change one free spellbook pick (a Savant's): the spell goes and that level's pick opens again, for one spell.
-    Cancelling puts everything back. The spell's earlier copy goes to History. */
-async function redoBookPick(i) {
+/** Change a spell picked through a choice (a class feature, a feat, a species trait, a Savant's free spell): the spell
+    goes and the same pick opens again, for one spell. Cancelling puts everything back; the earlier copy goes to History. */
+async function redoPickDialog(i) {
   const before = CL(), s = before.spells?.[i];
-  if (!s?.book) return;
-  const spec = IM.bookPickAt(before, LB(), s.book, s.levelIndex);
-  if (!spec) return toast('This pick can’t be found in the class any more');
-  const next = JSON.parse(JSON.stringify(before));
-  next.spells.splice(i, 1);
-  const lv = next.levels[spec.levelIndex];
-  for (const k of [s.book, 'spells']) if (lv?.choices?.[k]) lv.choices[k] = lv.choices[k].filter((x) => fold(x) !== fold(s.name));
-  const id = 'br-' + Date.now().toString(36);
-  const what = spec.school ? `${spec.school} spell` : 'spell';
-  next.pending = [...(next.pending || []), { ...spec, id, count: 1, title: `${s.book}: a free ${what} in place of ${s.name} (level ${spec.level} or lower)` }];
-  await apply({ character: next }, { snapshot: `Before changing ${s.name}` });
-  const r = await resolvePending(id);
-  if (r !== 'done') { await apply({ character: before }); toast('Nothing changed'); }
+  const r = s && PK.redoPick(before, LB(), i);
+  if (!r) return toast('The sheet can’t tell which choice gave this spell');
+  await apply({ character: r.character }, { snapshot: `Before changing ${s.name}` });
+  const done = await resolvePending(r.id);
+  if (done !== 'done') { await apply({ character: before }); toast('Nothing changed'); }
 }
 async function swapFeatSpellDialog(i) {
   const c = CL(), s = characterSpells(c, LB()).find((x) => x.index === i);
@@ -1702,7 +1695,7 @@ function detailContent(s) {
       const rm = d.querySelector('[data-act="ftRemove"]');
       const op = d.querySelector('[data-act="ftOpt"]');
       // Core Traits picks (Skills, Musical Instruments…) and Change Expertise: changeable from here too.
-      const ct = d.querySelector('.ct-picks'), ex = d.querySelector('[data-act="exChange"]');
+      const ct = d.querySelector('.ct-picks'), ex = d.querySelector('[data-act="exChange"]'), pc = d.querySelector('[data-act="profChange"]');
       const rows = state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D);
       const r = rows.find((x) => x.kind !== 'spell' && cleanName(x.name) === cleanName(title));
       const t = r?.tracker || trackerFor(title);
@@ -1712,6 +1705,7 @@ function detailContent(s) {
           + (op ? `<button class="ov-btn${op.classList.contains('primary') ? ' primary' : ''}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : '')
           + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">✕ Remove feat</button>` : '')
           + (ex ? `<button class="ov-btn" data-act="exChange" data-i="${esc(ex.dataset.i)}">${ex.innerHTML}</button>` : '')
+          + (pc ? `<button class="ov-btn" data-act="profChange" data-i="${esc(pc.dataset.i)}" data-f="${esc(pc.dataset.f)}">${pc.innerHTML}</button>` : '')
           + (ct ? `<div class="ct-side">${ct.outerHTML}</div>` : '') }) };
     }
     const sub = sum.querySelector('.src, .sub, .lv');
@@ -4378,13 +4372,14 @@ function spBarsHtml() {
   // Every feat that gives spells (Magic Initiate, Fey Touched…), with the spells it gave, and those still to pick.
   const names = [...new Set([...(c.feats || []).map((f) => f.name).filter((n) => list.some((s) => !s.auto && fold(s.from || '') === fold(n)) || pend.some((p) => p.feature === n)),
     ...pend.filter((p) => p.kind === 'spellpick').map((p) => p.feature),
-    // A feature's free spellbook spells (a Wizard's Savant): they're the class's own spells, so they stay listed here once all are picked.
-    ...list.filter((s) => s.book).map((s) => s.book)])];
+    // Every spell picked through a choice (a class feature, a species trait, a Savant's free spellbook spells): listed with
+    // where it came from once all are picked, so it can be seen and changed.
+    ...list.filter((s) => PK.isPicked(c, s)).map((s) => s.book || s.from)])];
   for (const n of names) {
-    const mine = list.filter((s) => fold(s.from || '') === fold(n) || s.book === n).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+    const mine = list.filter((s) => s.book ? s.book === n : fold(s.from || '') === fold(n)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
     const todo = pend.filter((p) => p.feature === n);
     const ls = featSpellList({ from: n });
-    const chips = mine.map((s) => s.book === n ? `<button type="button" class="sf-sp" data-act="bookRedo" data-i="${s.index}" title="Change this free spellbook pick">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? 'spell' : 'cantrip'}">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : `<span class="sf-sp">${esc(s.name)}</span>`).join('');
+    const chips = mine.map((s) => !s.book && featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? 'spell' : 'cantrip'}">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : PK.isPicked(CL(), s) ? `<button type="button" class="sf-sp" data-act="pickRedo" data-i="${s.index}" title="Change this pick">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : featSpellList(s) ? `<button type="button" class="sf-sp" data-act="spSwap" data-i="${s.index}" title="Swap ${esc(s.name)} for another ${esc(featSpellList(s))} ${s.level ? 'spell' : 'cantrip'}">${esc(s.name)} <span aria-hidden="true">⇄</span></button>` : `<span class="sf-sp">${esc(s.name)}</span>`).join('');
     const isBook = mine.some((s) => s.book === n) || todo.some((p) => p.book);
     parts.push({ key: 'f:' + n, need: todo.length > 0, tag: n + (todo.length ? ' (to pick)' : ''), title: `✦ ${esc(n)}${ls ? ` <span class="muted small">· ${esc(ls)} list</span>` : isBook ? ' <span class="muted small">· free spellbook spells</span>' : ''}`,
       body: `<div class="seg">${chips}${todo.length ? `<button type="button" class="primary sm" data-act="resolve" data-id="${esc(todo[0].id)}">${todo[0].kind === 'castability' ? 'Pick ability' : mine.length ? 'Pick the rest' : 'Pick spells'}</button>` : ''}</div>` });
@@ -4738,6 +4733,20 @@ async function bgPickDialog(feature) {
 }
 
 /** Take back the Expertise picked at a level and choose it again. */
+/** Change what one feature's choice of skills, Expertise or tools gave: taken back, then asked again. Cancel puts it back. */
+async function changeProfDialog(i, feature) {
+  const before = CL(), r = PK.reopenProf(before, LB(), i, feature);
+  if (!r) return toast('The sheet can’t tell what this choice gave');
+  await Store.snapshot(before, `Before changing ${feature}`);
+  await apply({ character: r.character });
+  for (const id of r.ids) {
+    const done = await resolvePending(id);
+    if (done !== 'done') { await apply({ character: before }); toast('Nothing changed'); return; }
+  }
+  const now = PK.profRecords(CL(), LB(), i, feature);
+  toast(`${feature}: ${now ? [...now.skills, ...now.expertise.map((x) => x + ' (Expertise)'), ...now.tools].join(', ') : 'changed'}`, 'done');
+}
+
 async function changeExpertiseDialog(i) {
   const before = CL(), r = SRC.reopenExpertise(before, i); if (!r) return;
   await Store.snapshot(before, 'Before changing Expertise');
@@ -4772,13 +4781,18 @@ function featuresHtml() {
     if (ch) used.add(own.get(f.name) ? f.name : cleanName(f.name));
     const picked = f.chips || picksFor(f, cls);
     const exAt = cls && f.level && /expertise/i.test(f.name) ? atLevel.get(`${fold(cls)}:${f.level}`) : null;
-    const exBtn = exAt?.expertise?.length ? `<p><button class="sm" data-act="exChange" data-i="${exAt.index}">${c.locked ? ico('fa:lock') + ' ' : ''}Change Expertise</button></p>` : '';
+    // Skills, Expertise or tools this feature's choice gave (Scholar, Blessings of Knowledge, Skilled…): listed, and changeable.
+    const profI = f.profAt != null ? f.profAt : cls && f.level ? atLevel.get(`${fold(cls)}:${f.level}`)?.index : null;
+    const rec = profI != null && state.lib ? PK.profRecords(c, state.lib, profI, f.profName || f.name) : null;
+    const recChips = rec ? [...rec.skills, ...rec.expertise.map((x) => `${x} (Expertise)`), ...rec.tools] : [];
+    const exBtn = rec ? `<p><button class="sm" data-act="profChange" data-i="${profI}" data-f="${esc(f.profName || f.name)}">${c.locked ? ico('fa:lock') + ' ' : ''}Change choice</button></p>`
+      : exAt?.expertise?.length ? `<p><button class="sm" data-act="exChange" data-i="${exAt.index}">${c.locked ? ico('fa:lock') + ' ' : ''}Change Expertise</button></p>` : '';
     // A picked option already in the feature's own text (Primal Order: Magician / Warden) isn't repeated under it.
     const inText = (x) => spec?.options?.some((o) => fold(o.name) === fold(x.name));
     const text = [f.text, ...(ch || []).filter((x) => !inText(x)).map((x) => `${x.name}. ${x.text}`)].filter(Boolean).join('\n\n');
     const lvOf = (x) => x.levelIndex != null ? ` (level ${x.levelIndex + 1})` : '';
     // A choice made more than once (Expertise at 2 and 9, more maneuvers…) says the level of each pick.
-    const chips = [...picked, ...(ch || []).map((x) => x.name + ((ch || []).some((y) => y.levelIndex !== x.levelIndex) ? lvOf(x) : ''))];
+    const chips = [...(rec ? picked.filter((x) => !rec.expertise.includes(x)) : picked), ...recChips, ...(ch || []).map((x) => x.name + ((ch || []).some((y) => y.levelIndex !== x.levelIndex) ? lvOf(x) : ''))];
     return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}" data-chosen="${esc((ch || []).map((x) => x.name).join('|'))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${chips.length ? `<span class="ft-ch">${esc(chips.join(', '))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ''}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.extraHtml || ''}${exBtn}${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ''}${spec ? `<p><button class="sm${ch ? '' : ' primary'}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === 'species' ? 'species' : 'class'}" data-cls="${esc(cls || '')}">${ch ? 'Change choice' : 'Choose'}</button></p>` : ''}</details>`;
   };
   const rows = (title, src, items, cls, type) => items.map(row(title, src, cls, type)).join('');
@@ -4816,7 +4830,7 @@ function featuresHtml() {
     const e = resolve(c, state.lib, 'feat', f.name).entry || resolve(c, state.lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry;
     const hand = String(f.origin || '').startsWith('manual:');
     const cat = String(e?.fields?.Category || '').replace(/\s*Feat$/i, '');
-    return { name: f.name + (e || f.text ? '' : ' (not in database)'), level: f.levelIndex != null ? f.levelIndex + 1 : null, src: [cat, hand ? 'By hand' : f.origin ? cap1(f.origin) : f.from || ''].filter(Boolean).join(' · ') || 'Feat', remove: !c.locked ? f.name : '',
+    return { name: f.name + (e || f.text ? '' : ' (not in database)'), profAt: f.levelIndex, profName: f.name, level: f.levelIndex != null ? f.levelIndex + 1 : null, src: [cat, hand ? 'By hand' : f.origin ? cap1(f.origin) : f.from || ''].filter(Boolean).join(' · ') || 'Feat', remove: !c.locked ? f.name : '',
       text: e ? [e.text, ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text}`))].filter(Boolean).join('\n') : f.text ? `${f.name}. ${f.text}` : '' };
   });
   blocks.push(section('Feats', rows('Feats', 'Feat', feats), 'feats', `<button class="sm" data-act="ftAdd">${c.locked ? ico('fa:lock') + ' ' : '+ '}Add</button>`));
@@ -4928,7 +4942,7 @@ async function onClick(ev) {
     case 'saveNow': return saveNow();
     case 'backupNow': if (!state.char) return; if ((await exportCharacter()) === false) return; return toast('Backup saved. Keep it somewhere safe (Files, Drive, email to yourself).', '', 5000);
     case 'spSwap': return swapFeatSpellDialog(+el.dataset.i);
-    case 'bookRedo': return redoBookPick(+el.dataset.i);
+    case 'pickRedo': return redoPickDialog(+el.dataset.i);
     case 'land': return setLand(el.dataset.land);
     case 'spTable': { const next = JSON.parse(JSON.stringify(CL())); next.play = { ...(next.play || {}), spellColumn: { ...(next.play?.spellColumn || {}), [el.dataset.sub]: el.dataset.col } }; await apply({ character: next, events: [] }); return toast(`${esc(el.dataset.sub)}: ${esc(el.dataset.col)} spells`); }
     case 'cardFold': return toggleCard(el.dataset.card);
@@ -5263,6 +5277,7 @@ async function onClick(ev) {
     }
     case 'bgPick': if (CL().locked && !(await unlockFirst())) return; return bgPickDialog(el.dataset.f);
     case 'coreChange': if (CL().locked && !(await unlockFirst())) return; return coreTraitsDialog(el.dataset.k);
+    case 'profChange': if (CL().locked && !(await unlockFirst())) return; return changeProfDialog(+el.dataset.i, el.dataset.f);
     case 'exChange': if (CL().locked && !(await unlockFirst())) return; return changeExpertiseDialog(+el.dataset.i);
     case 'originChange': return changeOriginDialog(el.dataset.kind);
     case 'creationCheck': return creationCheckDialog();
@@ -9719,6 +9734,7 @@ async function pickSpellsDialog(p, about, later) {
   const pool = () => {
     if (p.chooseList && !chosenList() && !all) return [];
     let src = lists.length && !all ? lists.flatMap((k) => classList(lib, k, 9)) : lib.all('spell');
+    if (p.only && !all) src = src.filter((e) => p.only.some((n) => fold(n) === fold(e.name)));   // the feature names its spells (Get Jinxed)
     if (p.level !== null && p.level !== undefined) src = src.filter((e) => (p.orLower ? P.spellLevel(e) >= 1 && P.spellLevel(e) <= p.level : P.spellLevel(e) === p.level));
     if (p.ritual && !all) src = src.filter((e) => e.ritual || /ritual/i.test(`${e.fields?.['Casting Time'] || ''} ${(e.tags || []).join(' ')}`));
     if (p.school && !all) src = src.filter((e) => new RegExp(p.school, 'i').test(`${e.fields?.School || ''} ${e.fields?.Level || ''} ${(e.tags || []).join(' ')}`));

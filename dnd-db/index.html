@@ -2832,20 +2832,42 @@ const FeatureOptions = {
   },
   extract(text) {
     const L = String(text || '').split('\n').map((x) => x.trim()).filter(Boolean);
-    let a = L.findIndex((l) => this.ANCHOR.test(l) || (/\b(Options|Choices)$/.test(l) && this.isName(l)));
-    if (a < 0) return null;
-    const out = []; let cur = null;
+    // a feature can say "of your choice… below" before the real list: try each opening and keep the longest list
+    let best = null;
+    L.forEach((l, a) => {
+      if (!(this.ANCHOR.test(l) || (/\b(Options|Choices)$/.test(l) && this.isName(l)))) return;
+      const r = this.at(L, a);
+      if (r && (!best || r.length > best.length)) best = r;
+    });
+    return best;
+  },
+  at(L, a) {
+    const out = []; let cur = null, group = '';
     const done = (l) => /[.!?)”"]$/.test(l || '');
+    const choose = /\b(?:choose|choice|pick|select|one of the following)\b/i.test(L[a]);
+    // the heading over the list ("Metamagic Options"), so it can go to the feature it belongs to
+    // "The following options are available to your Misfortunist feature" names the feature outright
+    const forF = [L[a], L[a - 1] || '', L[a + 1] || ''].map((l) => /\bavailable to (?:your|the)\s+(.{3,40}?)\s+feature\b/i.exec(l)).find(Boolean);
+    const head = forF ? forF[1] : /\b(Options|Choices)$/.test(L[a]) && this.isName(L[a]) ? L[a] : a > 0 && this.isName(L[a - 1]) && /\b(Options|Choices)$/.test(L[a - 1]) ? L[a - 1] : '';
+    // "choose one of the following armor models: Dreadnaught, Guardian, or Infiltrator."
+    const inl = /:\s*([^:]+?)\.?$/.exec(L[a]);
+    const isHead = (l) => /^[A-Z][\w'’+\- ]{2,50}$/.test(l || '') && l.split(/\s+/).length <= 7;
+    if (a > 0 && isHead(L[a - 1]) && !head) group = L[a - 1];
+    const named = inl ? inl[1].split(/\.\s/)[0].split(/\s*,\s*(?:or\s+|and\s+)?|\s+or\s+|\s+and\s+/).map((x) => x.trim()).filter((x) => this.isName(x) && x.split(/\s+/).length <= 4) : [];
     for (let i = a + 1; i < L.length; i++) {
       const l = L[i], nx = L[i + 1] || '';
       let m;
+      // a stat block's "Actions" ends a list of traits to choose from
+      if (out.length && /^(Actions|Bonus Actions|Reactions|Legendary Actions|Lair Actions)$/i.test(l)) break;
+      // "Level 2 Spell Slot Effects" over "When you expend… choose one of the following": a group of choices
+      if (isHead(l) && this.ANCHOR.test(nx) && /\b(?:choose|one of the following)\b/i.test(nx)) { group = l; i++; cur = null; continue; }
       // every option uses the layout of the first one, so "Repeatable. …" inside an invocation stays part of it
       const lay = (k) => !out.length || out[0].lay === k;
-      if ((m = /^#{2,4}\s*(.+)$/.exec(l)) && lay('h')) { cur = { name: m[1].trim(), meta: {}, text: '', lay: 'h' }; out.push(cur); continue; }
+      if ((m = /^#{2,4}\s*(.+)$/.exec(l)) && lay('h')) { cur = { name: m[1].trim(), meta: group ? { Group: group } : {}, text: '', lay: 'h' }; out.push(cur); continue; }
       const notName = (n) => /^(Repeatable|Actions?|Bonus Actions?|Reactions?|Traits?|Special|Note)$/i.test(n);
-      if (lay('dot') && (m = /^([A-Z][\w'’\- ]{1,40}?)\.\s+(\S.{30,})$/.exec(l)) && !notName(m[1]) && m[1].split(/\s+/).length <= 5 && (!cur || done(L[i - 1]) || L[i - 1].includes('\t'))) { cur = { name: m[1].trim(), meta: {}, text: m[2], lay: 'dot' }; out.push(cur); continue; }
+      if (lay('dot') && (m = /^([A-Z][\w'’\- ]{1,40}?)\.\s+(\S.{30,})$/.exec(l)) && !notName(m[1]) && m[1].split(/\s+/).length <= 5 && (!cur || done(L[i - 1]) || L[i - 1].includes('\t'))) { cur = { name: m[1].trim(), meta: group ? { Group: group } : {}, text: m[2], lay: 'dot' }; out.push(cur); continue; }
       if (lay('line') && this.isName(l) && !/^(Repeatable|Actions?|Bonus Actions?|Reactions?|Traits?|Special)$/i.test(l) && (this.isMeta(nx) || nx.length > 60) && (i === a + 1 || done(L[i - 1]) || this.isMeta(L[i - 1]) || /^#/.test(L[i - 1]))) {
-        cur = { name: l, meta: {}, text: '', lay: 'line' }; out.push(cur);
+        cur = { name: l, meta: group ? { Group: group } : {}, text: '', lay: 'line' }; out.push(cur);
         while (this.isMeta(L[i + 1])) { const mm = /^([^:]+):\s*(.+)$/.exec(L[++i]); cur.meta[mm[1].trim()] = mm[2].trim(); }
         continue;
       }
@@ -2853,7 +2875,35 @@ const FeatureOptions = {
     }
     let opts = out.filter((o) => o.text || Object.keys(o.meta).length);
     // (a name without a Cost:/Prerequisite: line can still be an option: Armor of Shadows has none)
-    return opts.length >= 3 ? opts.map((o) => ({ name: o.name, ...(Object.keys(o.meta).length ? { meta: o.meta } : {}), text: o.text })) : null;
+    // when the sentence named the choices, anything else is a part of the choice above it (Dreadnaught's Giant Stature)
+    const isNamed = (o) => named.some((n) => fold(n) === fold(o.name));
+    if (named.length >= 2 && opts.filter(isNamed).length >= 2) {
+      const keep = [];
+      for (const o of opts) { if (isNamed(o) || !keep.length) keep.push(o); else { const p = keep[keep.length - 1]; p.text += `\n${o.name}. ${o.text}`; } }
+      opts = keep.filter(isNamed);
+    }
+    if (opts.length < (choose ? 2 : 3)) return null;
+    // a group only means something when there are several
+    if (new Set(opts.map((o) => o.meta.Group || '')).size < 2) for (const o of opts) delete o.meta.Group;
+    const res = opts.map((o) => ({ name: o.name, ...(Object.keys(o.meta).length ? { meta: o.meta } : {}), text: o.text }));
+    if (head) Object.defineProperty(res, 'head', { value: head });
+    return res;
+  },
+  /** Options for every feature of an entry. A list printed under another feature ("Metamagic Options" at the
+      end of Arcane Apotheosis) is given to the feature it's for (Metamagic). */
+  forSections(sections, tables = []) {
+    const items = (sections || []).flatMap((s) => s.items || []), want = new Map();
+    const key = (n) => fold(String(n).replace(/\s*\b(options|choices)\s*$/i, '')).replace(/s$/, '');
+    for (const it of items) {
+      // an item whose "name" is really the list's opening sentence (a heading lost in an old import)
+      const txt = /\s\S+\s\S+\s\S+\s/.test(it.name) && /[.:]$/.test(it.name.trim()) ? `${it.name}\n${it.text}` : it.text;
+      const o = this.extract(txt) || this.fromTables(it.text, tables);
+      if (!o) continue;
+      const to = o.head && items.find((x) => x !== it && key(x.name) === key(o.head));
+      if (to) { want.set(to, o.map((x) => ({ ...x, listedUnder: it.name }))); if (!want.has(it)) want.set(it, null); }
+      else if (!want.has(it) || want.get(it) === null) want.set(it, o);
+    }
+    return items.map((it) => (want.has(it) ? want.get(it) : null));
   },
 };
 
@@ -2886,9 +2936,9 @@ function makeEntry(p = {}) {
         name: String(it.name || ''),
         level: it.level ? +it.level || null : null,
         text: String(it.text || ''),
-        ...(() => { const o = FeatureOptions.extract(it.text); return o ? { options: o } : {}; })(),
       })),
     })) : [];
+  { const opts = FeatureOptions.forSections(sections); let k = 0; for (const s of sections) for (const it of s.items) { const o = opts[k++]; if (o) it.options = o; } }
   return {
     id: p.id || uid(),
     type: p.type ? String(p.type) : 'other',
@@ -8934,7 +8984,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-30.2'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-30.3'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13500,8 +13550,20 @@ const SubFix = {
     for (const e of all) {
       if (!['class', 'subclass', 'feat', 'species', 'background', 'other'].includes(e.type) || !e.sections) continue;
       let changed = false;
+      // a list saved as its own nameless "feature" ("The following options are available to your Misfortunist
+      // feature…") goes back inside the feature it names, word for word
+      const items = e.sections.flatMap((x) => x.items || []);
+      for (const sec of e.sections) for (const it of [...(sec.items || [])]) {
+        const m = !it.level && /\bavailable to (?:your|the)\s+(.{3,40}?)\s+feature\b/i.exec(it.name);
+        const to = m && items.find((x) => x !== it && fold(x.name) === fold(m[1]));
+        if (!to || to.text.includes(it.name)) continue;
+        to.text = `${to.text}\n${it.name}\n${it.text}`.trim(); sec.items.splice(sec.items.indexOf(it), 1); changed = true;
+        notes.push(`put the ${to.name} choices back inside ${to.name} (${e.name})`);
+      }
+      e.sections = e.sections.filter((x) => x.items && x.items.length || x.title);
+      const opts = FeatureOptions.forSections(e.sections, tables); let k = 0;
       for (const s of e.sections) for (const it of s.items || []) {
-        const o = FeatureOptions.extract(it.text) || FeatureOptions.fromTables(it.text, tables), had = JSON.stringify(it.options || null);
+        const o = opts[k++], had = JSON.stringify(it.options || null);
         if (JSON.stringify(o) !== had) { if (o) it.options = o; else delete it.options; changed = true; }
       }
       if (changed && !put.includes(e)) { put.push(e); nOpt++; }

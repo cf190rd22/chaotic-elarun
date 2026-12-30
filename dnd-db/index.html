@@ -2803,6 +2803,60 @@ const Store = {
    Every part except id/type/name is optional, so any category fits. */
 const ABILS = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
+/* Choices inside a feature ("you learn three Blood Strike options of your choice… presented here in
+   alphabetical order"), read out as a list so a character sheet can offer them. The feature text is kept
+   as pasted; this only adds item.options = [{ name, meta, text }]. Three layouts are understood:
+     Name / Blood Cost: 1d8 / paragraphs        Name. Paragraph        ### Name / paragraphs */
+const FeatureOptions = {
+  ANCHOR: /alphabetical(?:ly| order)|\b(?:choose|choice|pick|select)\b[^.]{0,80}\b(?:following|below)\b|\bone of the following\b|\b(?:options|choices|masks|talents|maneuvers|adaptations|infusions|plans)\b[^.]{0,40}\b(?:are|is)\s+(?:listed|presented|described|given|detailed)|presented (?:here|below)|listed (?:here|below)|from the following|choose from the following/i,
+  isName: (l) => !!l && l.length <= 48 && /^[A-Z0-9]/.test(l) && !/[.:;,!?]$/.test(l) && !l.includes('\t') && l.split(/\s+/).length <= 6 && !/^Level \d/.test(l),
+  isMeta: (l) => /^(?:[A-Z][\w’']*(?: [\w’'()]+){0,3}):\s*\S/.test(l || '') && (l || '').length <= 120,
+  /** Tables in the library a feature names ("choose four plans from the Magic Item Plans (Artificer Level 2+)
+      table"): every table with that name, rows as options, with the table's other columns and minimum level. */
+  fromTables(text, tables) {
+    const t = fold(text || ''); if (!t || !tables.length) return null;
+    const base = (n) => fold(n.replace(/\s*\([^)]*\)\s*$/, ''));
+    const hit = tables.filter((x) => { const b = base(x.name); return b.length > 6 && t.includes(b); });
+    if (!hit.length) return null;
+    const out = [];
+    for (const x of hit) {
+      const lv = /level\s*(\d+)\s*\+/i.exec(x.name), h = x.table.headers;
+      for (const r of x.table.rows) {
+        const meta = {}; h.forEach((k, i) => { if (i && r[i]) meta[k] = r[i]; });
+        if (lv) meta['Minimum level'] = lv[1];
+        const name = String(r[0] || '').replace(/[*†‡]+$/, '').trim();
+        if (name) out.push({ name, meta, text: '', table: x.name, ...(/[*]$/.test(r[0]) ? { repeatable: true } : {}) });
+      }
+    }
+    return out.length ? out : null;
+  },
+  extract(text) {
+    const L = String(text || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    let a = L.findIndex((l) => this.ANCHOR.test(l) || (/\b(Options|Choices)$/.test(l) && this.isName(l)));
+    if (a < 0) return null;
+    const out = []; let cur = null;
+    const done = (l) => /[.!?)”"]$/.test(l || '');
+    for (let i = a + 1; i < L.length; i++) {
+      const l = L[i], nx = L[i + 1] || '';
+      let m;
+      // every option uses the layout of the first one, so "Repeatable. …" inside an invocation stays part of it
+      const lay = (k) => !out.length || out[0].lay === k;
+      if ((m = /^#{2,4}\s*(.+)$/.exec(l)) && lay('h')) { cur = { name: m[1].trim(), meta: {}, text: '', lay: 'h' }; out.push(cur); continue; }
+      const notName = (n) => /^(Repeatable|Actions?|Bonus Actions?|Reactions?|Traits?|Special|Note)$/i.test(n);
+      if (lay('dot') && (m = /^([A-Z][\w'’\- ]{1,40}?)\.\s+(\S.{30,})$/.exec(l)) && !notName(m[1]) && m[1].split(/\s+/).length <= 5 && (!cur || done(L[i - 1]) || L[i - 1].includes('\t'))) { cur = { name: m[1].trim(), meta: {}, text: m[2], lay: 'dot' }; out.push(cur); continue; }
+      if (lay('line') && this.isName(l) && !/^(Repeatable|Actions?|Bonus Actions?|Reactions?|Traits?|Special)$/i.test(l) && (this.isMeta(nx) || nx.length > 60) && (i === a + 1 || done(L[i - 1]) || this.isMeta(L[i - 1]) || /^#/.test(L[i - 1]))) {
+        cur = { name: l, meta: {}, text: '', lay: 'line' }; out.push(cur);
+        while (this.isMeta(L[i + 1])) { const mm = /^([^:]+):\s*(.+)$/.exec(L[++i]); cur.meta[mm[1].trim()] = mm[2].trim(); }
+        continue;
+      }
+      if (cur) cur.text += (cur.text ? '\n' : '') + l;
+    }
+    let opts = out.filter((o) => o.text || Object.keys(o.meta).length);
+    // (a name without a Cost:/Prerequisite: line can still be an option: Armor of Shadows has none)
+    return opts.length >= 3 ? opts.map((o) => ({ name: o.name, ...(Object.keys(o.meta).length ? { meta: o.meta } : {}), text: o.text })) : null;
+  },
+};
+
 function makeEntry(p = {}) {
   const fields = {};
   if (p.fields && typeof p.fields === 'object') {
@@ -2832,6 +2886,7 @@ function makeEntry(p = {}) {
         name: String(it.name || ''),
         level: it.level ? +it.level || null : null,
         text: String(it.text || ''),
+        ...(() => { const o = FeatureOptions.extract(it.text); return o ? { options: o } : {}; })(),
       })),
     })) : [];
   return {
@@ -4752,9 +4807,39 @@ const Parsers = (() => {
     },
   };
 
+  /* ---------- Tables on their own ("Magic Item Plans (Artificer Level 2+)" / headers / rows, then the next table) ----------
+     Each table becomes a GM Table entry with real rows; "*…" and "† …" footnotes stay as its text. */
+  const cols = (l) => (String(l || '').includes('\t') ? String(l).split('\t').length : 0);
+  const tableAt = (L, i) => !!L[i] && !cols(L[i]) && L[i].length <= 80 && !/[.:;!?]$/.test(L[i]) && cols(L[i + 1]) >= 2 && cols(L[i + 2]) === cols(L[i + 1]) && !/^level\tproficiency/i.test(L[i + 1]);
+  const gmTable = {
+    type: 'other', label: 'Table',
+    detect(lines) {
+      if (!tableAt(lines, 0)) return 0;
+      const tabbed = lines.filter((l) => cols(l) >= 2).length;
+      return tabbed >= lines.length * 0.55 ? 0.86 : 0;
+    },
+    splitBlock(lines) {
+      const starts = [0];
+      for (let i = 1; i < lines.length - 2; i++) if (tableAt(lines, i)) starts.push(i);
+      return starts.map((st, k) => lines.slice(st, k + 1 < starts.length ? starts[k + 1] : lines.length));
+    },
+    parse(input) {
+      const { lines, source, tags } = cleanCommon(input);
+      const name = lines[0], headers = lines[1].split('\t').map((x) => x.trim()), n = headers.length, rows = [], notes = [];
+      for (const l of lines.slice(2)) {
+        if (cols(l) === n) rows.push(l.split('\t').map((x) => x.trim()));
+        else if (cols(l) > 1) rows.push(l.split('\t').map((x) => x.trim()).concat(Array(n).fill('')).slice(0, n));
+        else notes.push(l);
+      }
+      const cl = /\(([A-Z][a-z]+) Level \d+\+?\)/.exec(name), fields = { Category: 'GM Table' };
+      if (cl && [...CORE_CLASSES, ...hooks.knownClasses()].some((k) => fold(k) === fold(cl[1]))) { fields.Category = 'Class Table'; fields.Class = cl[1]; }
+      return { type: 'other', name, source, tags, fields, table: { headers, rows }, text: notes.join('\n'), warnings: rows.length ? [] : ['No table rows found'] };
+    },
+  };
+
   /* ---------- registry + pipeline ---------- */
   function register(p) { registry.push(p); }
-  [spell, monster, monsterGroup, mdMonster, klass, subclass, item, feat, species, background, condition, rule, sage].forEach(register);
+  [spell, monster, monsterGroup, mdMonster, klass, subclass, item, feat, species, background, condition, rule, sage, gmTable].forEach(register);
 
   /** Pick the best parser for a chunk. */
   function detect(lines) {
@@ -8589,6 +8674,7 @@ const Importer = {
     }
     if (!toSave.length) return;
     await App.upsert(toSave);
+    try { await SubFix.apply(); } catch (err) { logInfo('subclass tidy failed: ' + err.message); } // new tables can fill a feature's choices
     this.candidates = [];
     $('#pasteBox').value = '';
     this.render();
@@ -8848,7 +8934,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-30.1'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-30.2'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13408,6 +13494,19 @@ const SubFix = {
       const mine = this.feats(e).map((i) => fold(i.name)), theirs = new Set(this.feats(c).map((i) => fold(i.name)));
       if (mine.length && mine.filter((n) => theirs.has(n)).length / mine.length >= 0.8) { del.push(e.id); notes.push(`removed “${e.name}” subclass (a copy of the ${c.name} class)`); }
     }
+    // choice lists inside features, for entries saved before they were read out
+    let nOpt = 0;
+    const tables = all.filter((x) => x.table && x.table.rows && x.table.rows.length && /table/i.test(x.fields?.Category || ''));
+    for (const e of all) {
+      if (!['class', 'subclass', 'feat', 'species', 'background', 'other'].includes(e.type) || !e.sections) continue;
+      let changed = false;
+      for (const s of e.sections) for (const it of s.items || []) {
+        const o = FeatureOptions.extract(it.text) || FeatureOptions.fromTables(it.text, tables), had = JSON.stringify(it.options || null);
+        if (JSON.stringify(o) !== had) { if (o) it.options = o; else delete it.options; changed = true; }
+      }
+      if (changed && !put.includes(e)) { put.push(e); nOpt++; }
+    }
+    if (nOpt) notes.push(`read the choice lists in ${nOpt} entr${nOpt === 1 ? 'y' : 'ies'}`);
     const subs = all.filter((e) => e.type === 'subclass' && !del.includes(e.id));
     for (const e of all) {
       const m = /^Level (\d{1,2}):\s*(.+)$/.exec(e.name);
@@ -13425,7 +13524,8 @@ const SubFix = {
       const o = structuredClone(owner), sec = (o.sections = o.sections && o.sections.length ? o.sections : [{ heading: 'Subclass Features', intro: '', items: [] }])[0];
       if (!this.feats(o).some((i) => fold(i.name) === fold(title))) {
         const at = sec.items.findIndex((i) => (i.level || 0) > +m[1]);
-        sec.items.splice(at < 0 ? sec.items.length : at, 0, { name: title, level: +m[1], text: listText });
+        const it = { name: title, level: +m[1], text: listText }, op = FeatureOptions.extract(`${title}\n${listText}`); if (op) it.options = op;
+        sec.items.splice(at < 0 ? sec.items.length : at, 0, it);
         o.updated = nowIso(); put.push(o); notes.push(`moved “${title}” into ${owner.name}`);
       }
       if (cut >= 0 && this.feats(e).length) {
@@ -13445,7 +13545,7 @@ const SubFix = {
     const r = this.run();
     if (r.put.length) await App.upsert(r.put, { quiet: true });
     if (r.del.length) await App.remove(r.del);
-    if (r.notes.length) { logInfo('Subclass tidy: ' + r.notes.join('; ')); toast('Tidied subclasses: ' + r.notes.join('; '), 'ok', 9000); }
+    if (r.notes.length) { logInfo('Library tidy: ' + r.notes.join('; ')); toast('Library tidy: ' + r.notes.join('; '), 'ok', 9000); }
     return r;
   },
 };

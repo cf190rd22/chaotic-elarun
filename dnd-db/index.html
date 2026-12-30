@@ -2328,6 +2328,50 @@ body.board-open { overflow: hidden; }
 .bd-si.s-cone { clip-path: polygon(0 50%, 100% 0, 100% 100%); border: 0; background: #9b6cf0; } .bd-si.s-line { height: 8px; } .bd-si.s-sphere, .bd-si.s-cylinder, .bd-si.s-emanation { border-radius: 50%; width: 22px; } .bd-si.s-emanation { border-style: dashed; }
 .bd-tacbtns { margin: 4px 0 0; } .bd-tacbtns button { font-size: 12px; padding: 2px 9px; }
 .bd-ug { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); }
+/* materials: tell fire from floor at a glance */
+.bd-zone.m-wood { background: repeating-linear-gradient(0deg, rgba(0,0,0,.07) 0 2px, transparent 2px 50px), linear-gradient(90deg, rgba(255,255,255,.06), rgba(0,0,0,.04)), var(--tint, #c89a64); border-color: color-mix(in srgb, var(--tint, #c89a64) 70%, #000); }
+.bd-zone.m-stone { background: repeating-linear-gradient(0deg, rgba(0,0,0,.08) 0 2px, transparent 2px 50px), repeating-linear-gradient(90deg, rgba(0,0,0,.08) 0 2px, transparent 2px 50px), var(--tint, #b9b4aa); border-color: color-mix(in srgb, var(--tint, #b9b4aa) 70%, #000); }
+.bd-zone.m-cobble { background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.12) 0 9px, transparent 10px) 0 0 / 25px 25px, var(--tint, #9c968c); border-color: #7b766d; }
+.bd-zone.m-marble { background: linear-gradient(115deg, transparent 40%, rgba(120,120,140,.18) 41% 42%, transparent 43%) 0 0 / 160px 160px, var(--tint, #ece9e4); border-color: #c9c4bc; }
+.bd-zone.m-tile { background: repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 3px, transparent 3px 30px), var(--tint, #b5553c); border-color: #7f3423; }
+.bd-zone.m-dirt { background: radial-gradient(rgba(0,0,0,.08) 2px, transparent 3px) 0 0 / 22px 22px, var(--tint, #a9875f); border-color: #84663f; }
+.bd-zone.m-grass { background: radial-gradient(rgba(0,80,0,.15) 3px, transparent 4px) 0 0 / 26px 26px, var(--tint, #7fb069); border-color: #5c8d48; }
+.bd-zone.m-sand { background: radial-gradient(rgba(120,90,30,.15) 2px, transparent 3px) 0 0 / 18px 18px, var(--tint, #e6cf96); border-color: #c4a96b; }
+.bd-zone.m-snow { background: var(--tint, #f4f8fb); border-color: #cfdbe5; }
+.bd-zone.m-ice { background: linear-gradient(135deg, rgba(255,255,255,.6) 0 10%, transparent 10% 50%, rgba(255,255,255,.4) 50% 55%, transparent 55%) 0 0 / 120px 120px, var(--tint, #bfe3f2); border-color: #7fb8d4; }
+.bd-zone.m-mud { background: radial-gradient(rgba(40,25,10,.25) 6px, transparent 8px) 0 0 / 40px 40px, var(--tint, #6e5a3c); border-color: #4b3d27; }
+.bd-zone.m-water, .bd-zone.m-sewage { background: repeating-radial-gradient(circle at 30% 40%, rgba(255,255,255,.18) 0 3px, transparent 3px 30px), linear-gradient(160deg, color-mix(in srgb, var(--tint, #3a8fd8) 85%, #fff), var(--tint, #2369b5)); border-color: #1f5fa3; animation: bdwater 6s linear infinite; }
+.bd-zone.m-sewage { --tint: #6f7a3a; border-color: #4d5524; }
+@keyframes bdwater { to { background-position: 60px 30px, 0 0; } }
+.bd-zone.m-lava, .bd-zone.m-fire { background: radial-gradient(circle at 30% 30%, #ffe27a 0 8%, transparent 25%) 0 0 / 90px 90px, radial-gradient(circle at 70% 60%, #ffb347 0 10%, transparent 30%) 0 0 / 70px 70px, linear-gradient(135deg, #ff7a1a, #d6261b); border-color: #8f1c10; animation: bdlava 3s ease-in-out infinite alternate; }
+.bd-zone.m-fire { background: radial-gradient(ellipse at 50% 100%, #fff3a0 0 15%, #ffb02e 35%, #ff5a1f 60%, #c2180f 100%); }
+@keyframes bdlava { to { background-position: 40px 25px, -30px 20px, 0 0; filter: brightness(1.12) saturate(1.1); } }
+.bd-zone.m-lava::after, .bd-zone.m-fire::after { content: ''; position: absolute; inset: -18px; border-radius: inherit; background: radial-gradient(closest-side, rgba(255,120,30,.45), transparent); animation: bdglow 1.6s ease-in-out infinite alternate; pointer-events: none; z-index: -1; }
+@keyframes bdglow { from { opacity: .45; } to { opacity: 1; } }
+.bd-zone.m-acid { background: radial-gradient(circle, rgba(230,255,150,.6) 0 4px, transparent 5px) 0 0 / 36px 36px, linear-gradient(135deg, #9be33c, #3f9e1e); border-color: #2f7414; animation: bdwater 4s linear infinite; }
+.bd-zone.m-poison { background: radial-gradient(circle, rgba(190,120,230,.5) 0 18px, transparent 30px) 0 0 / 80px 80px, color-mix(in srgb, #9b5cc9 35%, transparent); border: 2px dashed #7a3fa8; }
+.bd-zone.m-fog { background: radial-gradient(circle, rgba(255,255,255,.75) 0 20px, transparent 40px) 0 0 / 90px 90px, rgba(210,215,225,.55); border: 2px dashed #9aa3b5; }
+.bd-zone.m-dark { background: radial-gradient(circle, rgba(0,0,0,.25) 0 20px, transparent 45px) 0 0 / 90px 90px, rgba(15,15,25,.72); border: 2px dashed #3b4060; }
+.bd-zone.m-web { background: repeating-linear-gradient(45deg, rgba(255,255,255,.7) 0 1.5px, transparent 1.5px 18px), repeating-linear-gradient(-45deg, rgba(255,255,255,.7) 0 1.5px, transparent 1.5px 18px), rgba(200,200,210,.35); border: 2px dashed #9aa; }
+.bd-zone.m-gold { background: radial-gradient(circle, #fff1a8 0 5px, transparent 6px) 0 0 / 22px 22px, linear-gradient(135deg, #f4cf4a, #c08d14); border-color: #8c650b; }
+.bd-zone.m-carpet { background: repeating-linear-gradient(90deg, rgba(255,215,120,.35) 0 4px, transparent 4px 46px), var(--tint, #9b2a3a); border-color: #6c1724; }
+.bd-zone.m-blood { background: radial-gradient(circle at 40% 40%, #a3121c 0 40%, #6d0b12 70%); border-color: #4a070c; }
+.bd-zone.m-metal { background: repeating-linear-gradient(45deg, rgba(255,255,255,.15) 0 2px, transparent 2px 12px), var(--tint, #8a8f99); border-color: #5c6069; }
+.bd-zone.k-hazard { outline: 3px solid rgba(214,38,27,.55); outline-offset: 3px; }
+#board[data-floor="wood"] .bd-grid { background-color: #d8b88d; } #board[data-floor="stone"] .bd-grid { background-color: #c9c4ba; } #board[data-floor="grass"] .bd-grid { background-color: #a8cc8c; } #board[data-floor="sand"] .bd-grid { background-color: #ecdcae; }
+#board[data-floor="water"] .bd-grid { background-color: #6aa7dc; } #board[data-floor="snow"] .bd-grid { background-color: #eef4f8; } #board[data-floor="mud"] .bd-grid { background-color: #8b7650; } #board[data-floor="dirt"] .bd-grid { background-color: #c4a77c; } #board[data-floor="cobble"] .bd-grid { background-color: #b3ada2; } #board[data-floor="marble"] .bd-grid { background-color: #e9e5de; }
+/* tokens: triangles for the party, circles for enemies */
+.bd-pawn { background: none !important; box-shadow: none !important; border-radius: 0; }
+.bd-pawn svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 calc(4px * var(--s)) 0 color-mix(in srgb, var(--tc) 50%, #000)) drop-shadow(0 calc(8px * var(--s)) 8px rgba(0,0,0,.3)); }
+.bd-shape { fill: var(--tc); stroke: #fff; stroke-width: 2.5; }
+.bd-pawn text { fill: #fff; font-weight: 800; font-family: system-ui, sans-serif; letter-spacing: -.02em; pointer-events: none; }
+.bd-tok.pc { --tc: #2f7de0; } .bd-tok.mon { --tc: #d8402b; }
+.bd-tok.sel .bd-shape { stroke: #ffd54a; stroke-width: 3.5; } .bd-tok.sel .bd-pawn { outline: none; }
+.bd-tok.turn .bd-pawn { animation: bdturn2 1.4s ease-in-out infinite; } @keyframes bdturn2 { 50% { transform: translateY(-5px); } }
+.bd-hpbar { position: absolute; left: 10%; right: 10%; bottom: calc(-7px * var(--s)); height: 4px; border-radius: 2px; background: rgba(0,0,0,.35); overflow: hidden; } .bd-hpbar i { display: block; height: 100%; background: #47c26b; } .bd-hpbar.bl i { background: #f2a33a; }
+.bd-name { opacity: 0; transition: opacity .12s; pointer-events: none; top: calc(8px * var(--s)); }
+.bd-pawn:hover + .bd-name, .bd-tok.sel .bd-name, .bd-tok.turn .bd-name, #board.lines .bd-name { opacity: 1; }
+.bd-tok.conc .bd-pawn::after { inset: -8px; }
 </style>
 
 </head>
@@ -9134,7 +9178,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.1'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.2'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -12709,12 +12753,12 @@ const BoardProps = (() => {
   // kinds: block (stops movement and sight) · cover · cover3 (three-quarters) · difficult · hazard · water · platform (stand on it) · dark · prop
   const P = {
     Dungeon: [['Wall', '🧱', 'block', 30, 5, 10], ['Column', '🏛️', 'block', 5, 5, 15, 1], ['Door', '🚪', 'prop', 5, 1, 8], ['Portcullis', '⛓️', 'block', 10, 1, 12], ['Pit trap', '🕳️', 'hazard', 10, 10, -10], ['Spike trap', '📍', 'hazard', 5, 5, 0], ['Rubble', '🪨', 'difficult', 10, 10, 2], ['Chest', '🧰', 'cover', 5, 3, 3], ['Brazier', '🔥', 'hazard', 5, 5, 4, 1], ['Statue', '🗿', 'cover3', 5, 5, 10], ['Altar', '🕯️', 'cover', 10, 5, 3], ['Cage', '🔒', 'block', 10, 10, 8], ['Stairs up', '🪜', 'platform', 10, 15, 5], ['Lever', '🕹️', 'prop', 2, 2, 3], ['Sarcophagus', '⚰️', 'cover', 8, 4, 3], ['Torture rack', '⛓️', 'cover', 8, 4, 4], ['Collapsed pillar', '🪨', 'cover', 15, 5, 3], ['Secret door', '🚪', 'prop', 5, 1, 8], ['Pressure plate', '⚠️', 'hazard', 5, 5, 0], ['Murky pool', '💧', 'water', 15, 15, -5, 1]],
-    Castle: [['Battlement', '🏰', 'cover3', 30, 5, 5], ['Tower', '🗼', 'platform', 20, 20, 30, 1], ['Gatehouse', '🏯', 'block', 25, 15, 20], ['Portcullis', '⛓️', 'block', 10, 1, 12], ['Drawbridge', '🌉', 'platform', 10, 30, 0], ['Moat', '🌊', 'water', 60, 15, -10], ['Throne', '👑', 'cover', 5, 5, 6], ['Throne dais', '🟥', 'platform', 20, 15, 3], ['Banquet table', '🍽️', 'cover', 25, 5, 3], ['Banner', '🚩', 'prop', 3, 1, 10], ['Armour stand', '🛡️', 'cover', 3, 3, 6], ['Weapon rack', '⚔️', 'cover', 6, 2, 6], ['Ballista', '🏹', 'cover', 10, 10, 5], ['Catapult', '🪃', 'cover', 15, 10, 8], ['Hay cart', '🛒', 'cover', 10, 5, 5], ['Curtain wall', '🧱', 'block', 60, 10, 25], ['Spiral stair', '🌀', 'platform', 10, 10, 10, 1], ['Well', '🪣', 'hazard', 5, 5, -30, 1], ['Hearth', '🔥', 'hazard', 10, 5, 0], ['Tapestry', '🖼️', 'prop', 10, 1, 8]],
+    Castle: [['Battlement', '🏰', 'cover3', 30, 5, 5], ['Tower', '🗼', 'platform', 20, 20, 30, 1], ['Gatehouse', '🏯', 'block', 25, 15, 20], ['Portcullis', '⛓️', 'block', 10, 1, 12], ['Drawbridge', '🪵', 'platform', 10, 30, 0], ['Moat', '🌊', 'water', 60, 15, -10], ['Throne', '👑', 'cover', 5, 5, 6], ['Throne dais', '🟥', 'platform', 20, 15, 3], ['Banquet table', '🍽️', 'cover', 25, 5, 3], ['Banner', '🚩', 'prop', 3, 1, 10], ['Armour stand', '🛡️', 'cover', 3, 3, 6], ['Weapon rack', '⚔️', 'cover', 6, 2, 6], ['Ballista', '🏹', 'cover', 10, 10, 5], ['Catapult', '🪃', 'cover', 15, 10, 8], ['Hay cart', '🛒', 'cover', 10, 5, 5], ['Curtain wall', '🧱', 'block', 60, 10, 25], ['Spiral stair', '🌀', 'platform', 10, 10, 10, 1], ['Well', '🪣', 'hazard', 5, 5, -30, 1], ['Hearth', '🔥', 'hazard', 10, 5, 0], ['Tapestry', '🖼️', 'prop', 10, 1, 8]],
     Tavern: [['Bar counter', '🍺', 'cover3', 25, 4, 4], ['Table', '🪵', 'cover', 5, 5, 3], ['Long table', '🪵', 'cover', 15, 5, 3], ['Round table', '⭕', 'cover', 5, 5, 3, 1], ['Chair', '🪑', 'difficult', 2, 2, 3], ['Bench', '🪑', 'difficult', 10, 2, 2], ['Hearth', '🔥', 'hazard', 10, 5, 0], ['Keg', '🛢️', 'cover', 4, 4, 4, 1], ['Stacked kegs', '🛢️', 'cover3', 10, 5, 8], ['Stage', '🎭', 'platform', 15, 10, 3], ['Chandelier', '💡', 'prop', 5, 5, 0, 1], ['Crates', '📦', 'cover', 5, 5, 5], ['Bookshelf', '📚', 'block', 10, 2, 8], ['Bed', '🛏️', 'cover', 5, 7, 2], ['Stairs up', '🪜', 'platform', 5, 15, 10], ['Balcony', '🟫', 'platform', 30, 10, 10], ['Spilled ale', '🍻', 'difficult', 10, 10, 0, 1], ['Dartboard', '🎯', 'prop', 2, 1, 6], ['Card table', '🃏', 'cover', 5, 5, 3, 1], ['Piano', '🎹', 'cover3', 6, 4, 4]],
-    Forest: [['Oak tree', '🌳', 'cover3', 10, 10, 30, 1], ['Pine', '🌲', 'cover3', 5, 5, 30, 1], ['Bushes', '🌿', 'difficult', 10, 10, 3], ['Fallen log', '🪵', 'cover', 20, 4, 3], ['Boulder', '🪨', 'cover3', 10, 10, 6, 1], ['Stream', '🏞️', 'water', 60, 10, -2], ['Pond', '💧', 'water', 25, 20, -5, 1], ['Thorns', '🌵', 'difficult', 10, 10, 2], ['Mushroom ring', '🍄', 'prop', 15, 15, 0, 1], ['Campfire', '🔥', 'hazard', 5, 5, 1, 1], ['Tent', '⛺', 'block', 10, 10, 7], ['Hill', '⛰️', 'platform', 30, 30, 10, 1], ['Cliff', '🧗', 'platform', 40, 20, 20], ['Spider webs', '🕸️', 'difficult', 10, 10, 0], ['Mud', '🟫', 'difficult', 15, 15, 0, 1], ['Standing stone', '🗿', 'cover3', 5, 5, 12], ['Hollow stump', '🪵', 'cover', 5, 5, 3, 1], ['Rope bridge', '🌉', 'platform', 5, 40, 30], ['Bear trap', '⚠️', 'hazard', 2, 2, 0], ['Fog bank', '🌫️', 'dark', 30, 30, 0, 1]],
-    Cave: [['Stalagmite', '🪨', 'cover3', 5, 5, 10, 1], ['Chasm', '🕳️', 'hazard', 20, 60, -60], ['Underground river', '🌊', 'water', 60, 15, -5], ['Glowing fungus', '🍄', 'prop', 10, 10, 1, 1], ['Crystal cluster', '💎', 'cover', 5, 5, 6, 1], ['Rock ledge', '🪨', 'platform', 20, 10, 10], ['Rockfall', '🪨', 'difficult', 15, 15, 2], ['Lava flow', '🌋', 'hazard', 40, 10, 0], ['Bone pile', '🦴', 'difficult', 10, 10, 2, 1], ['Cave wall', '🧱', 'block', 30, 10, 20], ['Webs', '🕸️', 'difficult', 15, 15, 0], ['Sinkhole', '🕳️', 'hazard', 10, 10, -20, 1], ['Mine cart', '🛒', 'cover', 5, 8, 4], ['Rail track', '🛤️', 'prop', 5, 40, 0], ['Natural bridge', '🌉', 'platform', 10, 30, 20], ['Dripping acid', '🟢', 'hazard', 10, 10, 0, 1], ['Darkness', '⚫', 'dark', 30, 30, 0, 1]],
+    Forest: [['Oak tree', '🌳', 'cover3', 10, 10, 30, 1], ['Pine', '🌲', 'cover3', 5, 5, 30, 1], ['Bushes', '🌿', 'difficult', 10, 10, 3], ['Fallen log', '🪵', 'cover', 20, 4, 3], ['Boulder', '🪨', 'cover3', 10, 10, 6, 1], ['Stream', '🏞️', 'water', 60, 10, -2], ['Pond', '💧', 'water', 25, 20, -5, 1], ['Thorns', '🌵', 'difficult', 10, 10, 2], ['Mushroom ring', '🍄', 'prop', 15, 15, 0, 1], ['Campfire', '🔥', 'hazard', 5, 5, 1, 1], ['Tent', '⛺', 'block', 10, 10, 7], ['Hill', '⛰️', 'platform', 30, 30, 10, 1], ['Cliff', '🧗', 'platform', 40, 20, 20], ['Spider webs', '🕸️', 'difficult', 10, 10, 0], ['Mud', '🟫', 'difficult', 15, 15, 0, 1], ['Standing stone', '🗿', 'cover3', 5, 5, 12], ['Hollow stump', '🪵', 'cover', 5, 5, 3, 1], ['Rope bridge', '🪢', 'platform', 5, 40, 30], ['Bear trap', '⚠️', 'hazard', 2, 2, 0], ['Fog bank', '🌫️', 'dark', 30, 30, 0, 1]],
+    Cave: [['Stalagmite', '🪨', 'cover3', 5, 5, 10, 1], ['Chasm', '🕳️', 'hazard', 20, 60, -60], ['Underground river', '🌊', 'water', 60, 15, -5], ['Glowing fungus', '🍄', 'prop', 10, 10, 1, 1], ['Crystal cluster', '💎', 'cover', 5, 5, 6, 1], ['Rock ledge', '🪨', 'platform', 20, 10, 10], ['Rockfall', '🪨', 'difficult', 15, 15, 2], ['Lava flow', '🌋', 'hazard', 40, 10, 0], ['Bone pile', '🦴', 'difficult', 10, 10, 2, 1], ['Cave wall', '🧱', 'block', 30, 10, 20], ['Webs', '🕸️', 'difficult', 15, 15, 0], ['Sinkhole', '🕳️', 'hazard', 10, 10, -20, 1], ['Mine cart', '🛒', 'cover', 5, 8, 4], ['Rail track', '🛤️', 'prop', 5, 40, 0], ['Natural bridge', '🪨', 'platform', 10, 30, 20], ['Dripping acid', '🟢', 'hazard', 10, 10, 0, 1], ['Darkness', '⚫', 'dark', 30, 30, 0, 1]],
     Temple: [['Altar', '🕯️', 'cover', 10, 5, 3], ['Pillar', '🏛️', 'block', 5, 5, 20, 1], ['Statue', '🗿', 'cover3', 5, 5, 12], ['Pews', '🪑', 'cover', 15, 3, 3], ['Font', '⛲', 'water', 5, 5, 3, 1], ['Sacred brazier', '🔥', 'hazard', 5, 5, 4, 1], ['Idol', '🗿', 'cover3', 10, 10, 15], ['Shrine', '⛩️', 'cover3', 10, 10, 10], ['Holy circle', '✨', 'prop', 15, 15, 0, 1], ['Sarcophagi', '⚰️', 'cover', 10, 8, 3], ['Bell', '🔔', 'prop', 5, 5, 5, 1], ['Dais', '🟨', 'platform', 20, 20, 3], ['Reliquary', '🧰', 'cover', 5, 5, 4], ['Prayer mats', '🟫', 'prop', 15, 10, 0], ['Collapsed roof', '🪨', 'difficult', 20, 20, 3]],
-    Town: [['House', '🏠', 'block', 20, 20, 15], ['Market stall', '⛺', 'cover', 10, 5, 7], ['Cart', '🛒', 'cover', 10, 5, 5], ['Well', '🪣', 'hazard', 5, 5, -30, 1], ['Fountain', '⛲', 'water', 15, 15, 3, 1], ['Fence', '🚧', 'cover', 20, 1, 4], ['Haystack', '🌾', 'cover', 10, 10, 6, 1], ['Barrels', '🛢️', 'cover', 5, 5, 4, 1], ['Crates', '📦', 'cover', 5, 5, 5], ['Lamp post', '🏮', 'prop', 1, 1, 10, 1], ['Wagon', '🐎', 'cover3', 15, 8, 8], ['Rooftop', '🏘️', 'platform', 20, 20, 15], ['Alley wall', '🧱', 'block', 40, 2, 15], ['Statue', '🗿', 'cover3', 5, 5, 10], ['Gallows', '🪢', 'platform', 10, 10, 8], ['Stocks', '🪵', 'cover', 5, 2, 4], ['Sewer grate', '🔳', 'prop', 5, 5, 0], ['Canal', '🌊', 'water', 60, 10, -8], ['Bridge', '🌉', 'platform', 10, 25, 5], ['Tree', '🌳', 'cover3', 10, 10, 25, 1]],
+    Town: [['House', '🏠', 'block', 20, 20, 15], ['Market stall', '⛺', 'cover', 10, 5, 7], ['Cart', '🛒', 'cover', 10, 5, 5], ['Well', '🪣', 'hazard', 5, 5, -30, 1], ['Fountain', '⛲', 'water', 15, 15, 3, 1], ['Fence', '🚧', 'cover', 20, 1, 4], ['Haystack', '🌾', 'cover', 10, 10, 6, 1], ['Barrels', '🛢️', 'cover', 5, 5, 4, 1], ['Crates', '📦', 'cover', 5, 5, 5], ['Lamp post', '🏮', 'prop', 1, 1, 10, 1], ['Wagon', '🐎', 'cover3', 15, 8, 8], ['Rooftop', '🏘️', 'platform', 20, 20, 15], ['Alley wall', '🧱', 'block', 40, 2, 15], ['Statue', '🗿', 'cover3', 5, 5, 10], ['Gallows', '🪢', 'platform', 10, 10, 8], ['Stocks', '🪵', 'cover', 5, 2, 4], ['Sewer grate', '🔳', 'prop', 5, 5, 0], ['Canal', '🌊', 'water', 60, 10, -8], ['Bridge', '🪵', 'platform', 10, 25, 5], ['Tree', '🌳', 'cover3', 10, 10, 25, 1]],
     Ship: [['Mast', '🪵', 'block', 3, 3, 40, 1], ['Railing', '🚧', 'cover', 40, 1, 4], ['Cargo hatch', '🕳️', 'hazard', 10, 10, -10], ['Cannon', '💣', 'cover', 5, 8, 4], ['Ship wheel', '☸️', 'prop', 3, 3, 5, 1], ['Rigging', '🕸️', 'difficult', 15, 5, 0], ['Rowboat', '🛶', 'platform', 5, 12, 2], ['Pier', '🪵', 'platform', 10, 50, 5], ['Open water', '🌊', 'water', 60, 60, -20], ['Crates', '📦', 'cover', 5, 5, 5], ['Barrels', '🛢️', 'cover', 5, 5, 4, 1], ['Gangplank', '🪵', 'platform', 5, 20, 5], ['Quarterdeck', '🟫', 'platform', 30, 20, 8], ['Crow’s nest', '🔭', 'platform', 5, 5, 40, 1], ['Anchor', '⚓', 'cover', 5, 5, 4], ['Net pile', '🕸️', 'difficult', 10, 10, 2]],
     Swamp: [['Bog', '🟫', 'difficult', 20, 20, -1, 1], ['Quicksand', '⏳', 'hazard', 10, 10, -5, 1], ['Murky water', '💧', 'water', 30, 20, -4, 1], ['Dead tree', '🌲', 'cover3', 5, 5, 20, 1], ['Reeds', '🌾', 'dark', 15, 15, 5], ['Rotting log', '🪵', 'cover', 15, 4, 3], ['Hut on stilts', '🛖', 'platform', 15, 15, 10], ['Will-o’-wisp lights', '✨', 'prop', 10, 10, 0, 1], ['Leeches', '🩸', 'hazard', 10, 10, 0, 1], ['Gas vent', '🌫️', 'hazard', 5, 5, 0, 1]],
     Arcane: [['Bookshelf', '📚', 'block', 10, 2, 8], ['Alchemy bench', '🧪', 'cover', 10, 5, 4], ['Acid vat', '🟢', 'hazard', 5, 5, 4, 1], ['Magic circle', '✨', 'prop', 15, 15, 0, 1], ['Glyph trap', '⚠️', 'hazard', 5, 5, 0], ['Cage', '🔒', 'block', 10, 10, 8], ['Mirror', '🪞', 'cover', 5, 1, 7], ['Orrery', '🪐', 'cover', 10, 10, 8, 1], ['Specimen jars', '🫙', 'cover', 6, 2, 6], ['Arcane pillar', '🔮', 'block', 5, 5, 15, 1], ['Teleport pad', '🌀', 'prop', 5, 5, 0, 1], ['Wild magic zone', '🎇', 'hazard', 15, 15, 0, 1], ['Desk', '🗄️', 'cover', 6, 3, 3]],
@@ -12725,6 +12769,156 @@ const BoardProps = (() => {
   return { packs: Object.keys(P), list };
 })();
 
+/* Ready-made battle maps: original layouts with things to exploit (notes) and a default plan for the monsters.
+   Areas: ['#Name', x, y, w, h, opts]; props: [name, x, y, opts] (a name from the props packs, or opts give icon/kind/size).
+   x, y are the top-left corner in feet from the middle of the view. P and M are where the party and monsters start. */
+const BoardScenes = [
+  { id: 'tavern', name: 'The Drunken Griffon', tag: 'Tavern brawl', floor: 'wood', P: [-5, 18], M: [0, -12],
+    blurb: 'A packed taproom with a gallery above, a kitchen fire and a chandelier on a fraying rope.',
+    tips: ['Thugs flip tables for cover and throw bottles from behind the bar.', 'One climbs to the gallery and drops on whoever looks weakest.', 'When two heroes stand under the chandelier, cut the rope.'],
+    items: [['#Taproom', -40, -25, 60, 50, { mat: 'wood' }], ['#Kitchen', 20, -25, 22, 20, { mat: 'stone' }], ['#Gallery', 20, -2, 22, 27, { mat: 'wood', z: 10, kind: 'platform' }],
+      ['Bar counter', -36, -21], ['Stacked kegs', -38, -25], ['Hearth', 25, -24, { note: 'Shove someone in: 2d6 fire and they catch light (1d4 a turn until they spend an action to put it out).' }],
+      ['Table', -24, -6], ['Chair', -27, -5], ['Chair', -18, -5], ['Long table', -12, 6], ['Bench', -10, 3], ['Bench', -10, 12], ['Round table', 0, -12], ['Chair', -3, -11], ['Chair', 6, -11],
+      ['Chandelier', -12, -4, { note: 'Cut the rope (AC 12, 3 HP): it drops, 2d6 bludgeoning to everyone within 5 ft (DC 13 Dex halves), and the room goes dim.' }],
+      ['Stairs up', 14, 2, { rot: 0 }], ['Stage', -38, 10], ['Spilled ale', -26, 12, { note: 'Slick floor: DC 10 Dex or fall Prone when you Dash through.' }], ['Crates', 30, -12]] },
+  { id: 'lavabridge', name: 'Bridge over the burning chasm', tag: 'Rope bridge', floor: 'stone', P: [-42, -2], M: [35, -5],
+    blurb: 'Two ledges, one swaying rope bridge, and 40 ft of nothing above a river of lava.',
+    tips: ['Archers on the far ledge shoot whoever is halfway across.', 'A brute waits at the bridge head to shove people off.', 'When three are on the bridge, cut a rope.'],
+    items: [['#Lava river', -25, -35, 50, 70, { mat: 'lava', kind: 'hazard', z: -40 }], ['#West ledge', -55, -25, 30, 50, { mat: 'stone' }], ['#East ledge', 25, -25, 30, 50, { mat: 'stone' }],
+      ['Rope bridge', -25, -2.5, { w: 50, h: 5, z: 0, rot: 0, note: 'Cut a rope (AC 11, 5 HP): everyone on the bridge makes a DC 12 Dex save or falls 40 ft into the lava (4d6 + 10d10 fire).' }],
+      ['Boulder', -50, -20], ['Boulder', 40, 12], ['Stalagmite', -35, 14], ['Stalagmite', 32, -20], ['Rockfall', 40, -10], ['Brazier', 28, 6, { note: 'Kick it onto the bridge: the ropes burn through in 2 rounds.' }]] },
+  { id: 'throne', name: 'The usurper’s throne room', tag: 'Boss fight', floor: 'marble', P: [-38, -3], M: [28, -3],
+    blurb: 'Pillars, two archer galleries, a raised throne and braziers waiting to be kicked over.',
+    tips: ['Crossbows on both galleries focus the closest caster.', 'The boss stays on the dais and pulls the portcullis lever when the party is split.', 'Guards hold the pillars so nobody gets a clear run.'],
+    items: [['#Great hall', -45, -30, 90, 60, { mat: 'marble' }], ['#Royal carpet', -45, -4, 70, 8, { mat: 'carpet' }], ['#North gallery', -45, -30, 90, 8, { mat: 'wood', z: 15, kind: 'platform' }], ['#South gallery', -45, 22, 90, 8, { mat: 'wood', z: 15, kind: 'platform' }],
+      ['Throne dais', 25, -10, { w: 15, h: 20 }], ['Throne', 32, -2.5, { note: 'A lever under the arm drops the portcullis behind the party.' }], ['Portcullis', -46, -5, { rot: 90, h: 1, w: 10 }],
+      ['Pillar', -30, -16], ['Pillar', -10, -16], ['Pillar', 10, -16], ['Pillar', -30, 11], ['Pillar', -10, 11], ['Pillar', 10, 11],
+      ['Brazier', 18, -14, { note: 'Kick it over: a 10-ft square of fire, 2d6 to anyone who ends a turn in it.' }], ['Brazier', 18, 9, { note: 'Kick it over: a 10-ft square of fire, 2d6 to anyone who ends a turn in it.' }], ['Banner', -20, -21], ['Banner', 0, -21]] },
+  { id: 'arena', name: 'The blood arena', tag: 'Gladiator pit', floor: 'sand', P: [-30, -3], M: [24, -3],
+    blurb: 'A sand pit ringed by stands, two spike pits and fire columns that roar every other round.',
+    tips: ['Beasts herd players towards the spike pits.', 'The crowd throws things: once a round, a random hero takes 1d4.', 'Gates open on round 3 and let in more.'],
+    items: [['#Arena floor', -35, -35, 70, 70, { mat: 'sand', round: true }], ['#North stands', -45, -48, 90, 12, { mat: 'stone', z: 10, kind: 'platform' }], ['#South stands', -45, 36, 90, 12, { mat: 'stone', z: 10, kind: 'platform' }],
+      ['Spike trap', -12, -18, { w: 10, h: 10, z: -10, name: 'Spike pit', note: 'A 10-ft fall onto spikes: 1d6 + 2d4 piercing.' }], ['Spike trap', 4, 10, { w: 10, h: 10, z: -10, name: 'Spike pit', note: 'A 10-ft fall onto spikes: 1d6 + 2d4 piercing.' }],
+      ['Fire', -3, -3, { w: 6, h: 6, round: true, name: 'Fire column', note: 'Erupts on even rounds: 15-ft high, 3d6 fire to anyone on it (DC 13 Dex halves).' }],
+      ['Portcullis', -36, -5, { rot: 90 }], ['Portcullis', 34, -5, { rot: 90 }], ['Statue', -2, -30], ['Weapon rack', -25, 20], ['Weapon rack', 20, -24]] },
+  { id: 'flooded', name: 'Temple of the drowned god', tag: 'Flooded shrine', floor: 'stone', P: [-40, -3], M: [28, -3],
+    blurb: 'A half-sunk nave, waist-deep water down the middle and an idol that heals its faithful.',
+    tips: ['Cultists fight from the dry pews and let the party wade.', 'Something big waits under the water.', 'Protect the idol: while it stands, the faithful heal.'],
+    items: [['#Nave', -45, -25, 90, 50, { mat: 'stone' }], ['#Flooded aisle', -45, -9, 70, 18, { mat: 'water', kind: 'water', z: -4, note: 'Waist deep: difficult terrain, and anything under it has half cover.' }], ['#Altar dais', 25, -10, 15, 20, { mat: 'marble', z: 3, kind: 'platform' }],
+      ['Pillar', -30, -20], ['Pillar', -10, -20], ['Pillar', 10, -20], ['Pillar', -30, 15], ['Pillar', -10, 15], ['Pillar', 10, 15],
+      ['Idol', 35, -5, { note: 'While it stands (AC 15, 30 HP), each cultist regains 1d8 at the start of its turn.' }], ['Altar', 26, -2.5], ['Pews', -35, -18], ['Pews', -15, -18], ['Pews', -35, 12], ['Pews', -15, 12], ['Font', 18, 14]] },
+  { id: 'tower', name: 'Wizard’s tower top', tag: 'High and windy', floor: 'stone', P: [-15, 15], M: [10, -12],
+    blurb: 'A round roof 60 ft up: a wild magic circle, a spinning orrery and two teleport pads.',
+    tips: ['The mage stands in the circle and dares people to follow.', 'Minions shove from the parapet gaps.', 'Use the pads to split the party.'],
+    items: [['#Tower top', -30, -30, 60, 60, { mat: 'stone', z: 60, kind: 'platform', round: true }],
+      ['Magic circle', -7.5, -7.5, { z: 60, note: 'Any spell cast inside triggers a wild magic surge on a d20 roll of 1-5.' }], ['Orrery', 12, 10, { z: 60, note: 'Spin it (action): everyone within 10 ft makes a DC 13 Dex save or takes 2d8 bludgeoning and is pushed 10 ft.' }],
+      ['Teleport pad', -22, -3, { z: 60, note: 'Step on it: you appear on the other pad.' }], ['Teleport pad', 18, -3, { z: 60, note: 'Step on it: you appear on the other pad.' }],
+      ['Bookshelf', -10, -27, { z: 60 }], ['Desk', -20, 12, { z: 60 }], ['Battlement', -25, -32, { w: 15, z: 60 }], ['Battlement', 10, -32, { w: 15, z: 60 }], ['Battlement', -25, 28, { w: 15, z: 60 }], ['Battlement', 10, 28, { w: 15, z: 60 }]] },
+  { id: 'boarding', name: 'Boarding action', tag: 'Ship to ship', floor: 'water', P: [-30, -2], M: [25, -2],
+    blurb: 'Two ships lashed together over open sea, one wobbling plank between them.',
+    tips: ['Pirates fight on their own deck and cut the plank when it’s crowded.', 'A sniper in the crow’s nest picks off the healer.', 'Cannons fire at the other ship’s deck every 2 rounds.'],
+    items: [['#Open sea', -60, -40, 120, 80, { mat: 'water', kind: 'water', z: -15 }], ['#Our deck', -48, -14, 40, 28, { mat: 'wood', z: 8, kind: 'platform' }], ['#Their deck', 8, -14, 40, 28, { mat: 'wood', z: 8, kind: 'platform' }],
+      ['Gangplank', -8, -2.5, { w: 16, h: 5, rot: 0, z: 8, note: 'Shove the plank: everyone on it makes a DC 12 Dex save or falls into the sea.' }],
+      ['Mast', -30, -2], ['Mast', 26, -2], ['Crow’s nest', 25, -3, { z: 40 }], ['Cannon', -20, 8], ['Cannon', 14, 8, { note: 'Fire it (2 actions to load): 8d10 bludgeoning in a 60-ft line.' }], ['Cargo hatch', 30, 4, { z: 8, note: 'Open hatch: a 10-ft drop into the hold.' }],
+      ['Barrels', -44, -10], ['Barrels', 42, 6], ['Rigging', -40, 4]] },
+  { id: 'warren', name: 'Goblin warren', tag: 'Tunnels', floor: 'dirt', under: true, P: [-48, -2], M: [20, -15],
+    blurb: 'Twisting dirt tunnels, a spiked pit, a cage of prisoners and a fire full of embers.',
+    tips: ['Goblins hit and run: attack, then Disengage into the dark.', 'One kicks embers into faces at the campfire.', 'Lure the party over the pit trap in the main cave.'],
+    items: [['#Entry tunnel', -55, -5, 25, 10, { mat: 'dirt' }], ['#Main cave', -30, -20, 40, 35, { mat: 'dirt' }], ['#Den', 10, -30, 28, 22, { mat: 'dirt' }], ['#Pit room', 10, 0, 28, 25, { mat: 'dirt' }],
+      ['Pit trap', -15, -5, { note: 'Hidden (DC 13 Perception): a 10-ft fall onto stakes, 1d6 + 1d6 piercing.' }], ['Campfire', 20, -20, { note: 'Kick embers (bonus action): one creature within 5 ft, DC 11 Con or Blinded until the end of its next turn.' }],
+      ['Cage', 25, 10, { note: 'Prisoners inside: if freed, they grab a weapon and help.' }], ['Bone pile', -25, 8], ['Webs', 0, -18], ['Darkness', -30, -20, { w: 20, h: 15 }], ['Sinkhole', 15, 12, { note: 'Falls 20 ft into an underground stream.' }], ['Crates', 30, -26]] },
+  { id: 'market', name: 'Market square ambush', tag: 'Town fight', floor: 'cobble', P: [-5, -2], M: [-30, -28],
+    blurb: 'Stalls, carts and a well in the middle; archers on the rooftops at each corner.',
+    tips: ['Archers on two rooftops catch the party in a crossfire.', 'Thugs come out of the alleys once the party commits.', 'Shove anyone near the well down it.'],
+    items: [['#Square', -45, -35, 90, 70, { mat: 'cobble' }], ['House', -45, -35], ['House', 25, -35], ['House', -45, 15], ['House', 25, 15],
+      ['Rooftop', -45, -35, { z: 15, name: 'NW rooftop' }], ['Rooftop', 25, 15, { z: 15, name: 'SE rooftop' }],
+      ['Well', -2.5, -2.5, { note: 'Shove someone in: a 30-ft drop into cold water, no damage but 3 rounds to climb out.' }], ['Market stall', -15, -15], ['Market stall', 5, -15], ['Market stall', -15, 10], ['Cart', 10, 8, { note: 'Kick the chocks: it rolls 20 ft, DC 12 Dex or 2d6 bludgeoning and Prone.' }],
+      ['Crates', -20, 0], ['Barrels', 15, -2], ['Fountain', -40, -5]] },
+  { id: 'ballroom', name: 'The haunted ballroom', tag: 'Ghost party', floor: 'marble', P: [-5, 18], M: [0, -10],
+    blurb: 'Two chandeliers, a self-playing piano, mirrors that let things out and patches of grave-cold fog.',
+    tips: ['Spirits phase through the walls and strike from behind.', 'The piano charms anyone who stands near it.', 'Drop a chandelier on the tank.'],
+    items: [['#Ballroom', -45, -30, 90, 60, { mat: 'marble' }], ['#Balcony', -45, -30, 90, 10, { mat: 'wood', z: 10, kind: 'platform' }],
+      ['Chandelier', -20, -5, { note: 'Drops (AC 12, 5 HP): 3d6 bludgeoning within 5 ft, DC 13 Dex halves.' }], ['Chandelier', 15, -5, { note: 'Drops (AC 12, 5 HP): 3d6 bludgeoning within 5 ft, DC 13 Dex halves.' }],
+      ['Piano', 30, 10, { note: 'It plays itself: anyone within 15 ft makes a DC 13 Wis save or is Charmed until the end of its next turn.' }], ['Mirror', -44, 0, { rot: 90, note: 'Each round, a reflection steps out and makes one attack as the person it shows.' }], ['Mirror', 43, -5, { rot: 90 }],
+      ['Long table', -10, 18], ['Stairs up', -40, -20, { w: 10 }], ['Grave fog', -30, 5, { w: 20, h: 20, name: 'Cold spot', note: 'Heavily obscured; 1d6 cold to anyone who starts a turn inside.' }]] },
+  { id: 'forge', name: 'The dwarven forge', tag: 'Molten channels', floor: 'stone', under: true, P: [-40, 15], M: [20, -15],
+    blurb: 'Channels of molten metal cut the hall in three; narrow bridges, anvils and a sluice lever.',
+    tips: ['Smiths hold the bridges two abreast.', 'One runs for the sluice lever.', 'Hammer-wielders shove people into the channels.'],
+    items: [['#Forge hall', -45, -30, 90, 60, { mat: 'stone' }], ['#West channel', -15, -30, 6, 60, { mat: 'lava', kind: 'hazard', z: -5, note: 'Molten metal: 6d10 fire on entering or starting a turn in it.' }], ['#East channel', 15, -30, 6, 60, { mat: 'lava', kind: 'hazard', z: -5, note: 'Molten metal: 6d10 fire on entering or starting a turn in it.' }],
+      ['Bridge', -16, -12, { w: 8, h: 5, z: 0, rot: 0 }], ['Bridge', -16, 10, { w: 8, h: 5, z: 0, rot: 0 }], ['Bridge', 14, -2, { w: 8, h: 5, z: 0, rot: 0 }],
+      ['Crates', -35, -20, { name: 'Anvil', icon: '⚒️', w: 4, h: 3, z: 3 }], ['Crates', 30, 10, { name: 'Anvil', icon: '⚒️', w: 4, h: 3, z: 3 }], ['Hearth', -40, -28, { w: 15, name: 'Great forge' }],
+      ['Lever', 35, -25, { name: 'Sluice lever', note: 'Pull it: the channels overflow 5 ft on each side for one round.' }], ['Mine cart', 0, 15], ['Rail track', 2, -30, { h: 60 }]] },
+  { id: 'camp', name: 'Bandit camp', tag: 'Woods at night', floor: 'grass', P: [-45, 10], M: [5, -5],
+    blurb: 'Tents round a fire, a palisade with one gap, a lookout tower and a stream behind.',
+    tips: ['The lookout rings the bell, then shoots.', 'Bandits fight from behind the wagon and logs.', 'If losing, they flee across the stream.'],
+    items: [['#Clearing', -40, -30, 75, 60, { mat: 'grass' }], ['Stream', -45, 28, { w: 90, h: 8 }], ['Fence', -40, -32, { w: 30, name: 'Palisade' }], ['Fence', 0, -32, { w: 35, name: 'Palisade' }],
+      ['Tent', -10, -20], ['Tent', 10, -20], ['Tent', 20, 5], ['Campfire', 0, -2], ['Fallen log', -15, 5], ['Fallen log', 5, 10, { rot: 30 }], ['Wagon', -30, -12],
+      ['Tower', 28, -28, { w: 8, h: 8, z: 15, round: false, name: 'Lookout', icon: '🔭', note: 'The lookout has a bell: ringing it wakes the whole camp.' }], ['Oak tree', -45, -15], ['Pine', 38, 15], ['Bushes', -35, 15]] },
+  { id: 'lake', name: 'The frozen lake', tag: 'Thin ice', floor: 'snow', P: [-45, -3], M: [30, -3],
+    blurb: 'A wide sheet of ice with patches that won’t hold, pines on both shores and a fishing hut.',
+    tips: ['Heavy monsters stay on the shore; light ones skate out.', 'Shove the tank onto thin ice.', 'Winter wolves circle to cut off retreat.'],
+    items: [['#Lake', -30, -30, 60, 60, { mat: 'ice', kind: 'difficult', round: true, note: 'Ice: difficult terrain; Dash on it and make a DC 10 Dex save or fall Prone.' }],
+      ['Ice', -10, -15, { w: 12, h: 10, round: true, name: 'Thin ice', kind: 'hazard', mat: 'water', note: 'Medium or larger ending a turn here: DC 12 Dex or plunge into freezing water, 1d6 cold a round.' }], ['Ice', 8, 6, { w: 10, h: 10, round: true, name: 'Thin ice', kind: 'hazard', mat: 'water', note: 'Medium or larger ending a turn here: DC 12 Dex or plunge into freezing water, 1d6 cold a round.' }],
+      ['Pine', -48, -20], ['Pine', -45, 15], ['Pine', 38, -18], ['Pine', 40, 18], ['Boulder', -40, -3], ['Hut on stilts', 28, -30, { z: 0, w: 10, h: 10, name: 'Fishing hut', kind: 'block', icon: '🛖' }]] },
+  { id: 'library', name: 'The burning library', tag: 'Fire spreads', floor: 'wood', P: [-40, 15], M: [25, -15],
+    blurb: 'Rows of shelves, a fire already spreading, smoke on one side and a spiral stair to the gallery.',
+    tips: ['The arsonist keeps moving behind shelves.', 'Each round, the fire spreads 5 ft into any shelf it touches.', 'Topple a burning shelf onto someone.'],
+    items: [['#Reading hall', -45, -30, 90, 60, { mat: 'wood' }], ['Bookshelf', -30, -20, { w: 20, rot: 0 }], ['Bookshelf', -30, -8, { w: 20 }], ['Bookshelf', -30, 4, { w: 20 }], ['Bookshelf', 5, -20, { w: 20 }], ['Bookshelf', 5, -8, { w: 20 }], ['Bookshelf', 5, 4, { w: 20 }],
+      ['Fire', 5, -14, { w: 20, h: 6, note: 'Spreading: 5 ft further each round into anything that burns; 2d6 fire to enter.' }], ['Fog cloud', 15, 8, { w: 25, h: 20, name: 'Smoke', note: 'Heavily obscured; DC 10 Con at the start of a turn or lose your action coughing.' }],
+      ['Spiral stair', -42, -28], ['Desk', -15, 18], ['Desk', 25, 18], ['Bookshelf', 30, -28, { w: 10, name: 'Burning shelf', note: 'Topple it (Athletics DC 13): 10-ft line, 2d6 fire + 2d6 bludgeoning and Prone.' }]] },
+  { id: 'sewer', name: 'Sewer junction', tag: 'Filth and gates', floor: 'stone', under: true, P: [-45, -3], M: [20, 15],
+    blurb: 'Four tunnels meet at a filthy pool; walkways on the edges and a sluice gate upstream.',
+    tips: ['Wererats swim under the filth and grab ankles.', 'Someone opens the sluice when the party is in the channel.', 'Ambush from the side tunnels.'],
+    items: [['#Walkways', -50, -25, 100, 50, { mat: 'stone' }], ['#Channel', -50, -6, 100, 12, { mat: 'sewage', kind: 'water', z: -4, note: 'Filthy water: difficult terrain; anyone who swallows it (falls in) makes a DC 12 Con save against sewer plague.' }], ['#Cross channel', -6, -25, 12, 50, { mat: 'sewage', kind: 'water', z: -4 }],
+      ['Sewer grate', -40, -20], ['Stairs up', 40, -22, { name: 'Ladder up', w: 5, h: 5 }], ['Portcullis', -30, -6, { rot: 90, w: 12, name: 'Sluice gate', note: 'Open it: a 15-ft wide rush of water down the channel, DC 13 Str or pushed 20 ft and knocked Prone.' }],
+      ['Bone pile', 25, 12], ['Rubble', 25, -20], ['Crates', -25, 12, { name: 'Rat nest', icon: '🐀' }]] },
+  { id: 'cliff', name: 'The cliffside path', tag: 'Ledges and boulders', floor: 'stone', P: [-45, -12], M: [30, -12],
+    blurb: 'A narrow path 20 ft up a cliff face, loose boulders above and a long drop below.',
+    tips: ['Giants roll boulders down the path.', 'Harpies push from the open side.', 'Archers on the upper ledge get full cover from below.'],
+    items: [['#Cliff face', -55, -40, 110, 22, { mat: 'stone', z: 40, kind: 'block' }], ['#Path', -55, -18, 110, 10, { mat: 'dirt', z: 20, kind: 'platform' }], ['#Scree below', -55, -8, 110, 40, { mat: 'dirt' }],
+      ['Boulder', -10, -17, { z: 20, note: 'Roll it (action): a 5-ft wide line down the path, DC 13 Dex or 3d6 bludgeoning and Prone.' }], ['Boulder', 20, -17, { z: 20 }], ['Rock ledge', 25, -35, { z: 30, name: 'Upper ledge' }], ['Rockfall', -30, -18, { z: 20 }], ['Pine', -20, 15], ['Pine', 30, 20]] },
+  { id: 'glade', name: 'The fey glade', tag: 'Tricks and charm', floor: 'grass', P: [-40, -3], M: [20, -3],
+    blurb: 'A moonlit pool, a mushroom ring, standing stones and an ancient oak that remembers.',
+    tips: ['Fey charm and swap places with their victims.', 'Lure heroes into the mushroom ring.', 'Will-o’-wisps lead stragglers into the pool.'],
+    items: [['#Glade', -45, -30, 90, 60, { mat: 'grass' }], ['Pond', 5, 5, { w: 25, h: 20, note: 'Deep at the centre: anyone pushed in is Restrained by weeds (DC 12 Str to escape).' }],
+      ['Mushroom ring', -15, -20, { note: 'Step in: DC 13 Wis or dance, Incapacitated until the end of your next turn.' }], ['Standing stone', -30, 0], ['Standing stone', -25, 15], ['Standing stone', 35, -20],
+      ['Oak tree', 25, -25, { w: 15, h: 15, name: 'Ancient oak', note: 'Its branches grapple anyone who harms the fey (+5, escape DC 13).' }], ['Thorns', -40, -25], ['Will-o’-wisp lights', 0, -10], ['Bushes', 30, 15]] },
+  { id: 'hut', name: 'The swamp witch’s hut', tag: 'Bog and gas', floor: 'mud', P: [-45, 10], M: [15, -15],
+    blurb: 'A hut on stilts above a bog: quicksand, gas vents and dead trees full of crows.',
+    tips: ['The witch curses from the hut’s porch.', 'Bog creatures drag victims into the quicksand.', 'Light the gas.'],
+    items: [['#Bog', -45, -30, 90, 60, { mat: 'mud', kind: 'difficult' }], ['Hut on stilts', 10, -25, { w: 20, h: 15 }], ['Quicksand', -15, 0, { note: 'Sink 1d4 + 1 ft on entering; Restrained once in up to the waist. DC 10 + feet sunk Str to pull free.' }],
+      ['Murky water', -40, -20, { w: 25, h: 15 }], ['Gas vent', 5, 10, { note: 'Any fire nearby ignites it: 10-ft radius, 3d6 fire, DC 13 Dex halves.' }], ['Gas vent', -25, 15], ['Dead tree', -30, 0], ['Dead tree', 30, 10], ['Reeds', 25, 15], ['Rotting log', -10, -20]] },
+  { id: 'prison', name: 'Cellblock break-out', tag: 'Prison', floor: 'stone', under: true, P: [-45, -2], M: [30, -2],
+    blurb: 'A long corridor of cells, a guard room and one lever that opens every door at once.',
+    tips: ['Guards hold the corridor two abreast.', 'If things go badly, pull the lever: the prisoners riot and attack everyone.', 'A torturer works the rack in the back.'],
+    items: [['#Corridor', -50, -6, 100, 12, { mat: 'stone' }], ['#Guard room', 25, -20, 25, 14, { mat: 'stone' }], ['#Torture room', 25, 6, 25, 14, { mat: 'stone' }],
+      ['Cage', -40, -18, { w: 10, h: 10, name: 'Cell' }], ['Cage', -25, -18, { w: 10, h: 10, name: 'Cell' }], ['Cage', -10, -18, { w: 10, h: 10, name: 'Cell' }], ['Cage', -40, 8, { w: 10, h: 10, name: 'Cell' }], ['Cage', -25, 8, { w: 10, h: 10, name: 'Cell' }], ['Cage', -10, 8, { w: 10, h: 10, name: 'Cell' }],
+      ['Lever', 5, -8, { name: 'Cell lever', note: 'Pull it: every cell opens and 2d4 prisoners riot, attacking whoever is nearest.' }], ['Table', 32, -16], ['Weapon rack', 44, -18], ['Torture rack', 32, 10], ['Portcullis', 20, -6, { rot: 90, w: 12 }]] },
+  { id: 'hoard', name: 'The dragon’s hoard', tag: 'Lair', floor: 'stone', under: true, P: [-45, 15], M: [15, -10],
+    blurb: 'A cavern of gold coins, a perch above the hoard, a lava vent and a chasm at the back.',
+    tips: ['The dragon opens from the perch with its breath.', 'Kobolds trigger the rockfall over the entrance.', 'It lands on the coins only to finish someone off.'],
+    items: [['#Cavern', -50, -35, 100, 70, { mat: 'stone' }], ['#Hoard', -10, -15, 35, 30, { mat: 'gold', kind: 'difficult', round: true, note: 'Shifting coins: difficult terrain and Disadvantage on Dex saves while standing in it.' }],
+      ['Rock ledge', 20, -32, { w: 25, h: 12, z: 20, name: 'Perch' }], ['Lava flow', -45, -30, { w: 30, h: 8 }], ['Chasm', 38, -10, { w: 12, h: 40 }], ['Stalagmite', -30, 0], ['Stalagmite', -20, 20], ['Bone pile', 0, 20],
+      ['Rockfall', -50, 10, { name: 'Loose ceiling', note: 'Kobolds pull the prop: the entrance collapses, 4d10 bludgeoning in a 10-ft square (DC 15 Dex halves).' }]] },
+  { id: 'rooftops', name: 'Rooftop chase', tag: 'Jump the gaps', floor: 'cobble', P: [-45, -5], M: [30, -5],
+    blurb: 'Roofs at different heights with alleys between, chimneys, washing lines and a bell tower.',
+    tips: ['Thieves leap gaps the party has to roll for.', 'One rings the bell to bring the watch.', 'Shove pursuers off the edge into the alley.'],
+    items: [['#Alley', -55, -30, 110, 60, { mat: 'cobble' }], ['#Low roof', -55, -20, 30, 40, { mat: 'tile', z: 15, kind: 'platform' }], ['#Middle roof', -20, -25, 30, 45, { mat: 'tile', z: 20, kind: 'platform', note: 'Jumping a 5-10 ft gap: Athletics DC 10, or fall into the alley.' }], ['#High roof', 15, -20, 30, 40, { mat: 'tile', z: 25, kind: 'platform' }],
+      ['Column', -40, -10, { w: 3, h: 3, z: 20, name: 'Chimney', icon: '🧱' }], ['Column', 0, 10, { w: 3, h: 3, z: 25, name: 'Chimney', icon: '🧱' }], ['Rigging', -15, -5, { name: 'Washing line', icon: '👕', z: 20 }],
+      ['Tower', 46, -10, { w: 10, h: 10, z: 40, name: 'Bell tower', icon: '🔔', note: 'Ring the bell: the city watch arrives in 1d4 rounds.' }]] },
+  { id: 'lab', name: 'The alchemist’s lab', tag: 'Explosive', floor: 'stone', P: [-40, 15], M: [20, -10],
+    blurb: 'Acid vats, shelves of volatile jars, an oil spill and a glyph on the door.',
+    tips: ['The alchemist throws flasks from behind the benches.', 'Smash the specimen jars near the party.', 'Light the oil when someone stands in it.'],
+    items: [['#Laboratory', -45, -30, 90, 60, { mat: 'stone' }], ['Acid vat', -10, -20, { note: 'Shove someone in: 4d6 acid, and their armour corrodes (−1 AC).' }], ['Acid vat', 5, -20], ['Alchemy bench', -25, 0], ['Alchemy bench', 10, 0],
+      ['Specimen jars', 30, -25, { note: 'Smash them: a 10-ft cloud, DC 12 Con or Poisoned for 1 minute.' }], ['Oil slick', -15, 12, { note: 'Catches fire from any flame: 2d6 fire to anyone in it, burns 3 rounds.' }], ['Glyph trap', -44, -3], ['Bookshelf', -40, -28], ['Magic circle', 25, 8], ['Desk', 30, 18]] },
+  { id: 'gallows', name: 'Gallows at the crossroads', tag: 'Rescue', floor: 'dirt', P: [-45, -3], M: [5, -10],
+    blurb: 'A hanging in progress at dusk: the gallows, a crowd, a hay cart and a well by the signpost.',
+    tips: ['The executioner pulls the lever if the party charges.', 'Guards push into the crowd to make it hard to reach the scaffold.', 'Archers on the hay cart.'],
+    items: [['#Crossroads', -45, -10, 90, 20, { mat: 'dirt' }], ['#North road', -8, -40, 16, 30, { mat: 'dirt' }], ['#Field', -45, -40, 37, 30, { mat: 'grass' }], ['#Field ', 8, 10, 37, 30, { mat: 'grass' }],
+      ['Gallows', 0, -25, { note: 'Pull the lever: the prisoner drops; they die at the end of their third turn unless cut down (AC 10, 5 HP rope).' }], ['Hay cart', 20, -5], ['Well', -20, 12], ['Fence', -45, -11, { w: 35 }], ['Dead tree', 30, -30],
+      ['Bushes', -30, 15, { name: 'Crowd', icon: '👥', kind: 'difficult', w: 20, h: 10, note: 'A panicking crowd: difficult terrain, and area spells hit bystanders.' }], ['Lamp post', 10, 8, { name: 'Signpost', icon: '🪧' }]] },
+];
+
 const Board = {
   U: 10, // internal pixels per foot (one 5-ft square = 50 internal px)
   BANDS: [[5, 'Melee', '5 ft'], [15, 'Close', '10-15 ft'], [30, 'Move', '20-30 ft'], [60, 'Dash', '35-60 ft'], [Infinity, 'Far', '60+ ft']],
@@ -12732,6 +12926,31 @@ const Board = {
   ROLES: { '': 'Role?', melee: 'Melee', ranged: 'Ranged', caster: 'Caster', healer: 'Healer' },
   SHAPES: { cone: 'Cone', line: 'Line', sphere: 'Sphere / radius', cube: 'Cube', cylinder: 'Cylinder', emanation: 'Emanation (moves with a creature)' },
   SIZE: { tiny: 2.5, small: 5, medium: 5, large: 10, huge: 15, gargantuan: 20 },
+  MATS: { '': 'Automatic', wood: 'Wood', stone: 'Stone', cobble: 'Cobbles', marble: 'Marble', tile: 'Roof tiles', dirt: 'Dirt', grass: 'Grass', sand: 'Sand', snow: 'Snow', ice: 'Ice', mud: 'Mud', water: 'Water', sewage: 'Sewage', lava: 'Lava', fire: 'Fire', acid: 'Acid', poison: 'Poison gas', fog: 'Fog or smoke', dark: 'Darkness', web: 'Webs', gold: 'Gold', carpet: 'Carpet', blood: 'Blood', metal: 'Metal' },
+  COLOURS: ['', '#e5673f', '#f2a33a', '#e8d26a', '#5fbf6a', '#3fa7a0', '#3f8fd0', '#6c6fe0', '#a46ad8', '#d96aa4', '#8a6a4a', '#7d8494', '#2b2f3a'],
+  /** what a piece is made of, from its name if not set */
+  matOf(z) {
+    if (z.mat) return z.mat;
+    const n = fold(`${z.name} ${z.icon || ''}`);
+    const R = [[/lava|molten|magma/, 'lava'], [/fire|brazier|hearth|campfire|flame|forge|🔥/, 'fire'], [/acid|vat|ooze|glyph|🟢/, 'acid'], [/gas|poison|leech|🌫/, 'poison'], [/fog|smoke|cold spot/, 'fog'], [/dark|⚫/, 'dark'], [/web|rigging|net|🕸/, 'web'], [/quicksand|bog|mud/, 'mud'], [/ice|frost|🧊/, 'ice'], [/sewage|sewer/, 'sewage'], [/water|pond|pool|stream|river|moat|font|fountain|canal|sea|lake|well|💧|🌊/, 'water'],
+      [/gold|hoard|throne|crown|👑/, 'gold'], [/carpet|rug|mat|prayer/, 'carpet'], [/blood/, 'blood'], [/spike|caltrop|trap|cage|portcullis|cannon|anvil|anchor|lever/, 'metal'], [/tree|bush|reed|thorn|hay|grass|mushroom|crowd|🌳|🌲|🌿/, 'grass'],
+      [/table|bench|chair|bar|keg|crate|barrel|log|stage|balcony|stair|cart|wagon|book|desk|pier|plank|deck|bridge|boat|mast|stall|bed|piano|door|fence|palisade|gallows|stocks|hut|tent|chest|stump|loft|gallery|lookout/, 'wood'],
+      [/sand/, 'sand'], [/snow/, 'snow'], [/dirt|path|scree|road|tunnel/, 'dirt']];
+    for (const [re, m] of R) if (re.test(n)) return m;
+    return z.kind === 'water' ? 'water' : z.kind === 'hazard' ? 'fire' : z.kind === 'dark' ? 'dark' : z.kind === 'difficult' ? 'dirt' : 'stone';
+  },
+  /** short labels: G1, G2 for goblins, L for Lemmy; two letters where kinds share an initial */
+  tags() {
+    const out = new Map(), all = this.toks(), pcs = all.filter((c) => c.kind === 'pc'), mons = Tracker.sorted().filter((c) => c.kind === 'mon' && all.includes(c));
+    const ini = (n, k = 1) => String(n || '?').replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, k).replace(/^./, (x) => x.toUpperCase()) || '?';
+    const pn = pcs.map((c) => Tracker.pc(c).name || 'PC');
+    pcs.forEach((c, i) => { const one = ini(pn[i]); out.set(c.cid, pn.filter((n) => ini(n) === one).length > 1 ? ini(pn[i], 2) : one); });
+    const kinds = [...new Set(mons.map((c) => Tracker.baseName(c)))], kIni = new Map();
+    for (const k of kinds) { const one = ini(k); kIni.set(k, kinds.filter((x) => ini(x) === one).length > 1 ? ini(k, 2) : one); }
+    for (const k of kinds) { const list = mons.filter((c) => Tracker.baseName(c) === k); list.forEach((c, i) => out.set(c.cid, kIni.get(k) + (list.length > 1 ? i + 1 : ''))); }
+    return out;
+  },
+  get showLines() { return !!(this.spaceDown || this.m.linesOn); },
   sel: null, // { t: 'tok'|'zone'|'tpl', id }
   get m() {
     const st = Tracker.st;
@@ -12854,7 +13073,7 @@ const Board = {
         + `<button data-bd="fit" title="Fit everything in view">Fit</button><button data-bd="close" class="bd-x" title="Back to the tracker (Esc)" aria-label="Close the board">×</button></div>`
         + `<div class="bd-body"><div class="bd-stage" tabindex="0" aria-label="Board: drag tokens and pieces. Drag empty space or WASD to pan, Q and E to rotate, scroll to zoom">`
         + `<div class="bd-floor"><div class="bd-grid"></div><svg class="bd-tpls" width="1200" height="800" viewBox="0 0 1200 800"></svg><div class="bd-zones"></div><div class="bd-rings"></div></div>`
-        + `<svg class="bd-lines"></svg><div class="bd-icons"></div><div class="bd-toks"></div><div class="bd-help">Drag tokens and pieces · drag empty space or WASD to pan · Q / E rotate · scroll to zoom · R rotates a chosen piece</div>`
+        + `<svg class="bd-lines"></svg><div class="bd-icons"></div><div class="bd-toks"></div><div class="bd-help">Drag tokens and pieces · drag empty space or WASD to pan · Q / E rotate · scroll to zoom · hold Space for distances (L keeps them on) · R rotates a chosen piece</div>`
         + `<div class="bd-ctl"><button data-bd="rot" data-v="-15" title="Rotate the view left (Q)">⟲</button><button data-bd="rot" data-v="15" title="Rotate the view right (E)">⟳</button><button data-bd="zoom" data-v="-1" title="Zoom out">−</button><button data-bd="zoom" data-v="1" title="Zoom in">+</button><button data-bd="flat" title="Top-down / tilted">◩</button></div></div>`
         + `<aside class="bd-side"></aside></div>`;
     }
@@ -12868,7 +13087,7 @@ const Board = {
     const b = $('#board'); if (!b) return;
     this.stage = b.querySelector('.bd-stage'); this.M = this.mat();
     const m = this.m, M = this.M, floor = b.querySelector('.bd-floor');
-    floor.style.transform = M.toString(); b.classList.toggle('flat', !!m.flat); b.classList.toggle('under', !!m.under);
+    floor.style.transform = M.toString(); b.classList.toggle('flat', !!m.flat); b.classList.toggle('under', !!m.under); b.classList.toggle('lines', this.showLines); b.dataset.floor = m.floor || '';
     // a slab's sides: a screen-downward offset, in each piece's own (rotated) frame
     const inv = new DOMMatrix([M.a, M.b, M.c, M.d, 0, 0]).inverse();
     const down = (px, rot) => { const v = inv.transformPoint(new DOMPoint(0, px)), a = -(rot || 0) * Math.PI / 180; return { x: v.x * Math.cos(a) - v.y * Math.sin(a), y: v.x * Math.sin(a) + v.y * Math.cos(a) }; };
@@ -12877,7 +13096,7 @@ const Board = {
       const sh = []; for (let i = 1; i <= n; i++) { const v = down(px * i / n, z.rot); sh.push(`${v.x.toFixed(1)}px ${v.y.toFixed(1)}px 0 var(${i > n * 0.6 ? '--bd-zs2' : '--bd-zs1'})`); }
       const up = down(-px, z.rot), pit = (z.z || 0) < 0;
       const sel = this.sel && this.sel.t === 'zone' && this.sel.id === z.id;
-      return `<div class="bd-zone k-${z.kind || 'plain'}${z.area ? ' area' : ' prop'}${z.round ? ' round' : ''}${pit ? ' pit' : ''}${sel ? ' sel' : ''}" data-zid="${z.id}" style="left:${z.x * this.U}px;top:${z.y * this.U}px;width:${z.w * this.U}px;height:${z.h * this.U}px;transform:rotate(${z.rot || 0}deg) translate(${up.x.toFixed(1)}px,${up.y.toFixed(1)}px);${sh.length ? `box-shadow:${sh.join(',')}` : ''}${pit ? `;--pit:${Math.min(60, -z.z * 3)}px` : ''}"><span class="bd-zgrip" data-zgrip="${z.id}" title="Drag to resize"></span></div>`;
+      return `<div class="bd-zone k-${z.kind || 'plain'} m-${this.matOf(z)}${z.area ? ' area' : ' prop'}${z.round ? ' round' : ''}${pit ? ' pit' : ''}${sel ? ' sel' : ''}" data-zid="${z.id}" style="left:${z.x * this.U}px;top:${z.y * this.U}px;width:${z.w * this.U}px;height:${z.h * this.U}px;transform:rotate(${z.rot || 0}deg) translate(${up.x.toFixed(1)}px,${up.y.toFixed(1)}px);${sh.length ? `box-shadow:${sh.join(',')}` : ''}${pit ? `;--pit:${Math.min(60, -z.z * 3)}px` : ''}${z.color ? `;--tint:${z.color}` : ''}"><span class="bd-zgrip" data-zgrip="${z.id}" title="Drag to resize"></span></div>`;
     };
     // draw back to front so a tall piece hides what's behind it
     const order = [...m.zones].sort((a, c) => (a.area ? 0 : 1) - (c.area ? 0 : 1) || this.scr({ x: a.x + a.w / 2, y: a.y + a.h / 2 }).y - this.scr({ x: c.x + c.w / 2, y: c.y + c.h / 2 }).y);
@@ -12886,16 +13105,16 @@ const Board = {
     b.querySelector('.bd-tpls').innerHTML = m.tpls.map((t) => this.tplSvg(t)).join('');
     // rings for the chosen token
     const s = this.sel && this.sel.t === 'tok' ? Tracker.st.list.find((c) => c.cid === this.sel.id) : null, sp = s && m.pos[s.cid];
-    b.querySelector('.bd-rings').innerHTML = sp ? [...this.BANDS.slice(0, 4).map(([r, n]) => [r + this.sizeFt(s) / 2 - 2.5, n.toLowerCase()]), [this.speed(s), 'spd']].map(([r, n]) => `<div class="bd-ring bd-b-${n}" style="left:${(sp.x - r) * this.U}px;top:${(sp.y - r) * this.U}px;width:${2 * r * this.U}px;height:${2 * r * this.U}px"></div>`).join('') : '';
+    b.querySelector('.bd-rings').innerHTML = sp && this.showLines ? [...this.BANDS.slice(0, 4).map(([r, n]) => [r + this.sizeFt(s) / 2 - 2.5, n.toLowerCase()]), [this.speed(s), 'spd']].map(([r, n]) => `<div class="bd-ring bd-b-${n}" style="left:${(sp.x - r) * this.U}px;top:${(sp.y - r) * this.U}px;width:${2 * r * this.U}px;height:${2 * r * this.U}px"></div>`).join('') : '';
     const toks = this.toks(), lab = Tracker.labels(), turn = Tracker.st.turn;
     let lines = '';
-    for (let i = 0; i < toks.length; i++) for (let j = i + 1; j < toks.length; j++) { // enemies in melee
+    if (this.showLines) for (let i = 0; i < toks.length; i++) for (let j = i + 1; j < toks.length; j++) { // enemies in melee (only while Space is held)
       const a = toks[i], c = toks[j]; if (this.team(a) === this.team(c) || a.dead || c.dead || !m.pos[a.cid] || !m.pos[c.cid]) continue;
       if (this.dist(a, c) > 7.5) continue;
       const p = this.scr(m.pos[a.cid], this.elev(a)), q = this.scr(m.pos[c.cid], this.elev(c));
       lines += `<line class="bd-eng" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/>`;
     }
-    if (sp) for (const c of toks) {
+    if (sp && this.showLines) for (const c of toks) {
       if (c === s || c.dead || this.team(c) === this.team(s) || !m.pos[c.cid]) continue;
       const d = this.dist(s, c), [, n] = this.band(d), p = this.scr(sp, this.elev(s)), q = this.scr(m.pos[c.cid], this.elev(c)), bl = this.blocked(sp, m.pos[c.cid]);
       lines += `<line class="bd-to bd-b-${n.toLowerCase()}${bl ? ' blocked' : ''}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><g class="bd-tl" transform="translate(${(p.x + q.x) / 2},${(p.y + q.y) / 2})"><rect x="${bl ? -44 : -27}" y="-10" width="${bl ? 88 : 54}" height="20" rx="10"/><text text-anchor="middle" dy="4">${this.ft(d)}${bl ? ' · no sight' : ''}</text></g>`;
@@ -12907,15 +13126,16 @@ const Board = {
     b.querySelector('.bd-icons').innerHTML = m.zones.filter((z) => z.icon).map((z) => { const c = this.scr({ x: z.x + z.w / 2, y: z.y + z.h / 2 }, Math.max(0, z.z || 0)); const sz = Math.max(14, Math.min(44, Math.min(z.w, z.h) * this.pxft() * 0.9)); return `<span class="bd-icon" style="left:${c.x}px;top:${c.y}px;font-size:${sz}px" title="${esc(z.name)}">${z.icon}</span>`; }).join('');
     // tokens stand upright in screen space, sorted back to front; a Medium creature is one 5-ft square across
     const caughtSet = new Set(m.tpls.flatMap((t) => this.caught(t).map((c) => c.cid)));
+    const tags = this.tags();
     b.querySelector('.bd-toks').innerHTML = toks.filter((c) => m.pos[c.cid]).map((c) => ({ c, p: this.scr(m.pos[c.cid], this.elev(c)) })).sort((x, y) => x.p.y - y.p.y).map(({ c, p }) => {
-      const name = Tracker.nameOf(c, lab), pc = c.kind === 'pc', P = pc ? Tracker.pc(c) : null;
+      const name = Tracker.nameOf(c, lab), pc = c.kind === 'pc', P = pc ? Tracker.pc(c) : null, code = tags.get(c.cid) || '?';
       const hp = pc ? Tracker.num(P.hp) : c.hp, max = pc ? Tracker.num(P.maxHp) : c.max, pct = Number.isFinite(hp) && max > 0 ? Math.max(0, Math.min(1, hp / max)) : null;
-      const ini = (lab.get(c.cid) || name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase();
-      const role = pc && m.role[c.cid] ? `<span class="bd-role">${esc(this.ROLES[m.role[c.cid]])}</span>` : '', el = this.elev(c);
-      const sc = Math.max(0.5, Math.min(3.2, this.sizeFt(c) * this.pxft() * 0.92 / 38));
-      return `<div class="bd-tok ${pc ? 'pc' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.down(c) || c.dead ? ' down' : ''}${m.conc[c.cid] ? ' conc' : ''}${caughtSet.has(c.cid) ? ' hit' : ''}" data-cid="${c.cid}" style="left:${p.x}px;top:${p.y}px;--s:${sc.toFixed(2)}" title="${esc(name)}">`
-        + `<span class="bd-shadow"></span><span class="bd-pawn"><span class="bd-ini">${esc(ini)}</span>${pct !== null ? `<svg class="bd-hp" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" pathLength="100" style="stroke-dasharray:${(pct * 100).toFixed(1)} 100" class="${pct <= 0.5 ? 'bl' : ''}"/></svg>` : ''}</span>`
-        + `<span class="bd-name">${esc(name)}${role}${el ? `<span class="bd-role">${el > 0 ? '+' : ''}${el} ft</span>` : ''}</span></div>`;
+      const role = pc && m.role[c.cid] ? ` · ${esc(this.ROLES[m.role[c.cid]])}` : '', el = this.elev(c);
+      const sc = Math.max(0.55, Math.min(3.2, this.sizeFt(c) * this.pxft() * 0.95 / 38)), fs = code.length > 2 ? 12 : code.length > 1 ? 15 : 18;
+      const shape = pc ? '<path class="bd-shape" d="M20 2.5 L38 35.5 L2 35.5 Z" stroke-linejoin="round"/>' : '<circle class="bd-shape" cx="20" cy="20" r="17.5"/>';
+      return `<div class="bd-tok ${pc ? 'pc' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.down(c) || c.dead ? ' down' : ''}${m.conc[c.cid] ? ' conc' : ''}${caughtSet.has(c.cid) ? ' hit' : ''}" data-cid="${c.cid}" style="left:${p.x}px;top:${p.y}px;--s:${sc.toFixed(2)}">`
+        + `<span class="bd-shadow"></span><span class="bd-pawn" title="${esc(name)}"><svg viewBox="0 0 40 40">${shape}<text x="20" y="${pc ? 29 : 20 + fs * 0.36}" text-anchor="middle" style="font-size:${fs}px">${esc(code)}</text></svg>${pct !== null ? `<span class="bd-hpbar${pct <= 0.5 ? ' bl' : ''}"><i style="width:${(pct * 100).toFixed(0)}%"></i></span>` : ''}</span>`
+        + `<span class="bd-name">${esc(name)}${role}${el ? ` · ${el > 0 ? '+' : ''}${el} ft` : ''}</span></div>`;
     }).join('');
   },
   tplSvg(t) {
@@ -13205,6 +13425,8 @@ const Board = {
       if (t.matches('[data-bdpq]')) { this.propQ = t.value; this.panel(); const i = $('#board [data-bdpq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
       if (t.matches('[data-bdtq]')) { this.tplQ = t.value; this.panel(); const i = $('#board [data-bdtq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     });
+    b.addEventListener('keyup', (ev) => { if (ev.key === ' ' && this.spaceDown) { this.spaceDown = false; this.paint(); } });
+    window.addEventListener('blur', () => { if (this.spaceDown) { this.spaceDown = false; if (this.isOpen()) this.paint(); } });
     b.addEventListener('keydown', (ev) => {
       if (ev.target.matches('[data-bdhp]') && ev.key === 'Enter') {
         const v = Tracker.num(ev.target.value), c = Tracker.st.list.find((x) => x.cid === this.sel?.id); if (!Number.isFinite(v) || !c) return;
@@ -13213,6 +13435,8 @@ const Board = {
         Tracker.save(); toast(`${Tracker.nameOf(c)}: ${v >= 0 ? `${v} damage` : `healed ${-v}`}`, 'ok', 1500); this.paint(); this.panel(); $('#board [data-bdhp]')?.focus(); return;
       }
       if (ev.target.matches('input, select, textarea')) return;
+      if (ev.key === ' ') { ev.preventDefault(); if (!this.spaceDown) { this.spaceDown = true; this.paint(); } return; }
+      if (ev.key.toLowerCase() === 'l' && !ev.metaKey && !ev.ctrlKey) { this.m.linesOn = !this.m.linesOn; Tracker.save(); this.paint(); return; }
       const m = this.m, k = ev.key.toLowerCase(), step = 40;
       if (k === 'escape') { if (this.drawer) { this.drawer = null; this.panel(); } else if (this.sel) { this.sel = null; this.paint(); this.panel(); } else this.close(); return; }
       if ((k === 'delete' || k === 'backspace') && this.sel && this.sel.t !== 'tok') { if (this.sel.t === 'zone') m.zones = m.zones.filter((z) => z.id !== this.sel.id); else m.tpls = m.tpls.filter((z) => z.id !== this.sel.id); this.sel = null; this.save(); ev.preventDefault(); return this.render(); }

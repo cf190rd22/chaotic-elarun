@@ -2451,6 +2451,31 @@ body.board-open { overflow: hidden; }
 .bd-help { white-space: normal !important; max-width: calc(100% - 40px); text-align: center; box-sizing: border-box; }
 .bd-tok.turn, .bd-tok.sel { z-index: 5; }
 .bd-tok.turn .bd-name, .bd-tok.sel .bd-name { z-index: 6; }
+
+/* simple blocks, starting positions, abilities */
+.bd-zone.m-block { background: var(--bg, #fff) !important; border: 3px solid var(--tint, #8e8e93) !important; box-shadow: none !important; border-radius: 4px; }
+.bd-zone.m-block.tinted::before { opacity: .13; }
+.bd-zone.m-block.sel { outline: 3px solid color-mix(in srgb, var(--tint) 55%, transparent); outline-offset: 2px; }
+.bd-bnote text { font: 500 13px system-ui, -apple-system, sans-serif; fill: var(--text); opacity: .78; }
+.bd-lays { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0; }
+.bd-lays button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px; font-size: 12px; border-radius: 12px; }
+.bd-mini { display: grid; gap: 2px; width: 38px; height: 38px; }
+.bd-mini i { border-radius: 2px; opacity: .8; }
+.bd-mini.empty { background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px); background-size: 7.6px 7.6px; border: 1px solid var(--border); border-radius: 3px; }
+.bd-blk select { margin-left: 4px; }
+.bd-setb { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+.bd-setb button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 9px 11px; border-radius: 12px; min-height: 0; }
+.bd-setb button small { color: var(--muted); font-size: 12px; line-height: 1.3; }
+.bd-setb button.on { border-color: #0a84ff; background: color-mix(in srgb, #0a84ff 10%, transparent); }
+.bd-abil { margin: 8px 0 4px; display: flex; flex-direction: column; gap: 2px; }
+.bd-ah { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 6px 0 2px; }
+.bd-ab summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 5px 8px; border-radius: 8px; font-size: 13.5px; }
+.bd-ab summary::-webkit-details-marker { display: none; }
+.bd-ab summary:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.bd-ab summary span { color: var(--muted); font-size: 12.5px; }
+.bd-ab[open] summary { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.bd-ab.one { padding: 5px 8px; font-size: 13.5px; } .bd-ab.one span { color: var(--muted); font-size: 12.5px; }
+.bd-abt { font-size: 13px; line-height: 1.45; padding: 4px 8px 8px; white-space: pre-wrap; }
 /* group orders */
 #board .bd-stage { user-select: none; -webkit-user-select: none; }
 .bd-tok.grp .bd-shape { stroke: #0a84ff; stroke-width: 4.5px; }
@@ -9276,7 +9301,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.5'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.6'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13146,6 +13171,7 @@ const Board = {
       document.body.append(d); this.wire(d);
     }
     this.placeNew();
+    { const m = this.m; if (!m.zones.length && !m.bg && !m.size) this.blocks(2, 2, this.blkSize, true); }
     $('#board').hidden = false; document.body.classList.add('board-open');
     this.render(); $('#board .bd-stage').focus();
   },
@@ -13186,7 +13212,7 @@ const Board = {
     if (!b.querySelector('.bd-stage')) {
       b.innerHTML = `<div class="bd-top"><b class="bd-title">Combat board</b><span class="bd-round"></span><span class="bd-turnbtns"></span>`
         + `<span class="bd-legend" title="Distances for theatre of the mind. One grid square is 5 ft.">${this.BANDS.map(([, n, f]) => `<span class="bd-lg bd-b-${n.toLowerCase()}"><i></i>${n} <small>${f}</small></span>`).join('')}<span class="bd-lg"><i class="sq"></i>Square <small>5 ft</small></span></span>`
-        + `<span class="bd-gap"></span><button data-bd="maps" title="Ready-made places, or import your own map image">🗺️ Maps</button><button data-bd="zone" title="Add an area: name it, give it a height, drag it, resize it from the corner">+ Area</button>`
+        + `<span class="bd-gap"></span><button data-bd="maps" title="Simple blocks, an empty grid, your own map image, or a ready-made place">🗺️ Layout</button><button data-bd="zone" title="Add an area: name it, give it a height, drag it, resize it from the corner">+ Area</button>`
         + `<button data-bd="props" title="Walls, columns, water, barrels, trees, a whole tavern…">+ Props</button><button data-bd="tpl" title="Mark a spell or breath area: cone, line, sphere, cube, cylinder, emanation">+ Area of effect</button>`
         + `<label class="bd-ug" title="Underground: stone floor, and a ceiling height for flyers and falls"><input type="checkbox" data-bdug> Underground</label>`
         + `<button data-bd="fit" title="Fit everything in view">Fit</button><button data-bd="close" class="bd-x" title="Back to the tracker (Esc)" aria-label="Close the board">×</button></div>`
@@ -13256,6 +13282,12 @@ const Board = {
       const tx = `${z.area || (this.sel && this.sel.id === z.id) ? z.name : ''}${z.z ? `${z.area || (this.sel && this.sel.id === z.id) ? ' · ' : ''}${z.z > 0 ? '+' : ''}${z.z} ft` : ''}`, w = tx.length * 6.6 + 14;
       lines += `<g class="bd-zl${z.area ? '' : ' small'}" transform="translate(${c.x + 4},${c.y + 4})"><rect width="${w}" height="20" rx="10" data-zid="${z.id}"/><text x="7" y="14" data-zid="${z.id}">${esc(tx)}</text></g>`;
     }
+    for (const z of m.zones) if (z.mat === 'block' && z.note) { // what's in a block, written in it
+      const c = this.scr({ x: z.x, y: z.y }), wpx = z.w * this.pxft() - 24, per = Math.max(8, Math.floor(wpx / 7.2)), words = String(z.note).replace(/\s+/g, ' ').split(' '), ls = [];
+      let cur = ''; for (const w of words) { if ((cur + ' ' + w).trim().length > per) { ls.push(cur.trim()); cur = w; } else cur += ' ' + w; } if (cur.trim()) ls.push(cur.trim());
+      const maxL = Math.max(1, Math.floor((z.h * this.pxft() - 50) / 17)), show = ls.slice(0, maxL); if (ls.length > maxL) show[maxL - 1] = show[maxL - 1].replace(/.{0,2}$/, '…');
+      lines += `<g class="bd-bnote">${show.map((l, i) => `<text x="${c.x + 12}" y="${c.y + 48 + i * 17}">${esc(l)}</text>`).join('')}</g>`;
+    }
     { // square names along the top and left, and the feet every 25 ft
       const e = this.extent(), sq = this.pxft() * 5;
       if (sq >= 9) {
@@ -13273,14 +13305,15 @@ const Board = {
     b.querySelector('.bd-icons').innerHTML = m.zones.filter((z) => z.icon).map((z) => { const c = this.scr({ x: z.x + z.w / 2, y: z.y + z.h / 2 }, Math.max(0, z.z || 0)); const sz = Math.max(14, Math.min(44, Math.min(z.w, z.h) * this.pxft() * 0.9)); return `<span class="bd-icon" style="left:${c.x}px;top:${c.y}px;font-size:${sz}px" title="${esc(z.name)}">${z.icon}</span>`; }).join('');
     // tokens stand upright in screen space, sorted back to front; a Medium creature is one 5-ft square across
     const caughtSet = new Set(m.tpls.flatMap((t) => this.caught(t).map((c) => c.cid)));
-    const tags = this.tags();
+    const tags = this.tags(), kc = this.kcols();
     b.querySelector('.bd-toks').innerHTML = toks.filter((c) => m.pos[c.cid]).map((c) => ({ c, p: this.scr(m.pos[c.cid], this.elev(c)) })).sort((x, y) => x.p.y - y.p.y).map(({ c, p }) => {
       const name = Tracker.nameOf(c, lab), pc = c.kind === 'pc', P = pc ? Tracker.pc(c) : null, code = tags.get(c.cid) || '?';
       const hp = pc ? Tracker.num(P.hp) : c.hp, max = pc ? Tracker.num(P.maxHp) : c.max, pct = Number.isFinite(hp) && max > 0 ? Math.max(0, Math.min(1, hp / max)) : null;
       const role = pc && m.role[c.cid] ? ` · ${esc(this.ROLES[m.role[c.cid]])}` : '', el = this.elev(c);
       const sc = Math.max(0.55, Math.min(3.2, this.sizeFt(c) * this.pxft() * 0.95 / 38)), fs = code.length > 2 ? 12 : code.length > 1 ? 15 : 18;
       const shape = pc ? '<path class="bd-shape" d="M20 2.5 L38 35.5 L2 35.5 Z" stroke-linejoin="round"/>' : '<circle class="bd-shape" cx="20" cy="20" r="17.5"/>';
-      return `<div class="bd-tok ${pc ? 'pc' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.down(c) || c.dead ? ' down' : ''}${m.conc[c.cid] ? ' conc' : ''}${caughtSet.has(c.cid) ? ' hit' : ''}${this.group.has(c.cid) ? ' grp' : ''}" data-cid="${c.cid}" style="left:${p.x}px;top:${p.y}px;--s:${sc.toFixed(2)}">`
+      const kcol = pc ? '' : kc.get(Tracker.baseName(c));
+      return `<div class="bd-tok ${pc ? 'pc' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.down(c) || c.dead ? ' down' : ''}${m.conc[c.cid] ? ' conc' : ''}${caughtSet.has(c.cid) ? ' hit' : ''}${this.group.has(c.cid) ? ' grp' : ''}" data-cid="${c.cid}" style="left:${p.x}px;top:${p.y}px;--s:${sc.toFixed(2)}${kcol ? `;--tc:${kcol}` : ''}">`
         + `<span class="bd-shadow"></span><span class="bd-pawn" title="${esc(name)}"><svg viewBox="0 0 40 40">${shape}<text x="20" y="${pc ? 29 : 20 + fs * 0.36}" text-anchor="middle" style="font-size:${fs}px">${esc(code)}</text></svg>${pct !== null ? `<span class="bd-hpbar${pct <= 0.5 ? ' bl' : ''}"><i style="width:${(pct * 100).toFixed(0)}%"></i></span>` : ''}</span>`
         + `<span class="bd-name">${esc(name)}${role}${el ? ` · ${el > 0 ? '+' : ''}${el} ft` : ''}</span></div>`;
     }).join('');
@@ -13349,7 +13382,7 @@ const Board = {
     if (sel && sel.t === 'zone') return this.zonePanel(box);
     let c = sel && sel.t === 'tok' ? Tracker.st.list.find((x) => x.cid === sel.id) : null;
     if (!c && !this.group.size && Tracker.st.turn && !Tracker.st.endedAt) { const cur = Tracker.st.list.find((x) => x.cid === Tracker.st.turn && x.kind !== 'lair' && m.pos[x.cid]); if (cur) c = cur; }
-    if (this.group.size > 1 || !c) { this.sel = null; box.innerHTML = this.ordersHtml() + (this.group.size > 1 ? '' : `<p class="hint bd-tip">Tap a token for its stats, distances and what it could do.</p>`) + this.overview(); return; }
+    if (this.group.size > 1 || !c) { this.sel = null; box.innerHTML = (!m.zones.length && !m.bg ? this.startHtml() : '') + this.ordersHtml() + this.setupHtml() + (this.group.size > 1 ? '' : `<p class="hint bd-tip">Tap a token for its stats, distances and what it could do.</p>`) + this.overview(); return; }
     const lab = Tracker.labels(), name = Tracker.nameOf(c, lab), pc = c.kind === 'pc', P = pc ? Tracker.pc(c) : null, e = this.ent(c);
     const z = this.zoneAt(m.pos[c.cid]), el = this.elev(c), spd = this.speed(c);
     const others = this.toks().filter((x) => x !== c && !x.dead && m.pos[x.cid]).map((x) => ({ x, d: this.dist(c, x) })).sort((a, b2) => a.d - b2.d);
@@ -13362,15 +13395,25 @@ const Board = {
       + `<div class="bd-stats"><span>AC <b>${esc((pc ? P.ac : c.ac) || '?')}</b></span><span>HP <b>${hp}</b></span><span>Speed <b>${spd} ft</b></span>${z ? `<span>In <b>${esc(z.name)}</b></span>` : ''}${el ? `<span>Height <b>${el > 0 ? '+' : ''}${el} ft</b></span>` : ''}</div>`
       + `<div class="bd-hpin"><input data-bdhp inputmode="numeric" placeholder="Damage (or −5 to heal), Enter" aria-label="Damage or healing"></div>`
       + `<div class="bd-row">${pc ? `<select data-bdrole aria-label="Role">${Object.entries(this.ROLES).map(([k, v]) => `<option value="${k}"${(m.role[c.cid] || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select><label class="hint">Speed <input data-bdspd type="number" step="5" min="0" value="${spd}" class="bd-num"></label>` : ''}`
-      + `<label class="hint"><input type="checkbox" data-bdconc${m.conc[c.cid] ? ' checked' : ''}> Concentrating</label>${e ? `<button data-bd="sb">${this.sbOpen ? 'Hide stat block' : 'Stat block'}</button>` : ''}</div>`
+      + `<label class="hint"><input type="checkbox" data-bdconc${m.conc[c.cid] ? ' checked' : ''}> Concentrating</label>${e ? `<button data-bd="sb">${this.sbOpen ? 'Just the abilities' : 'Full stat block'}</button>` : ''}</div>`
       + (areas.length ? `<div class="bd-row">${areas.map((a, i) => `<button data-bd="tplfrom" data-i="${i}" title="Place a ${a.area.size}-ft ${a.area.shape} from ${esc(Tracker.nameOf(c, lab))}">◬ ${esc(a.name)} <small>${a.area.size} ft ${a.area.shape}</small></button>`).join('')}</div>` : '')
-      + (e && this.sbOpen ? `<div class="bd-sb">${renderEntryBody(e)}</div>` : '')
+      + (e && this.sbOpen ? `<div class="bd-sb">${renderEntryBody(e)}</div>` : e && !pc ? this.abilHtml(e) : '')
       + `<div class="bd-rh"><b>Ranges from ${esc(name)}</b><span class="bd-seg">${[['foes', 'Enemies'], ['allies', 'Allies'], ['all', 'Everyone']].map(([k, l]) => `<button data-bdrw="${k}" class="${rw === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>`
       + `<div class="bd-dists">${others.length ? byBand.map((g) => `<div class="bd-dg"><span class="bd-dn bd-b-${g.n.toLowerCase()}"><i></i>${g.n} <small>${g.f}</small></span>${(() => { const kc = {}; g.list.forEach((o) => { if (o.x.kind === 'mon') { const k = Tracker.baseName(o.x); kc[k] = (kc[k] || 0) + 1; } }); const done = new Set(); return g.list.map((o) => { const k = o.x.kind === 'mon' && Tracker.baseName(o.x); if (k && kc[k] >= 3) { if (done.has(k)) return ''; done.add(k); const xs = g.list.filter((y) => y.x.kind === 'mon' && Tracker.baseName(y.x) === k); return `<span class="bd-dt mon many"><span class="bd-dtk">${esc(k)} ×${xs.length}</span>${xs.map((y) => `<button class="bd-dtl" data-pick="${y.x.cid}" title="${esc(Tracker.nameOf(y.x, lab))}, ${this.ft(y.d)}">${esc(lab.get(y.x.cid) || '?')} <small>${this.ft(y.d).replace(' ft', '')}</small></button>`).join('')}</span>`; } return `<span class="bd-dt ${o.x.kind === 'pc' ? 'pc' : 'mon'}"><button class="bd-dtn" data-pick="${o.x.cid}">${esc(Tracker.nameOf(o.x, lab))} <small>${this.ft(o.d)}${this.blocked(m.pos[c.cid], m.pos[o.x.cid]) ? ' · no sight' : ''}</small></button>${go(o)}</span>`; }).join('') || '<span class="hint bd-none">nobody</span>'; })()}</div>`).join('') : '<p class="hint">Nobody else on the board.</p>'}</div></div>`
       + (Feat.ass ? this.tacticsHtml(c) : '');
   },
   zonePanel(box) {
     const m = this.m, z = m.zones.find((x) => x.id === this.sel.id); if (!z) { this.sel = null; return this.panel(); }
+    if (z.mat === 'block' && !this.zMore) {
+      const lab = Tracker.labels(), inside = this.toks().filter((c) => !c.dead && m.pos[c.cid] && this.inside(z, m.pos[c.cid])), kinds = [...new Set(this.monsters().map((c) => Tracker.baseName(c)))];
+      box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>Block</b><span class="hint">${z.w} × ${z.h} ft</span></div><label class="bd-f">Name <input data-bdz="name" value="${esc(z.name)}" placeholder="The bar, the bridge, the crypt…"></label>`
+        + `<label class="bd-f">What’s here <textarea data-bdz="note" rows="4" placeholder="Two barrels of lamp oil. A rotten balcony 10 ft up. The cult leader’s altar.">${esc(z.note || '')}</textarea></label>`
+        + `<div class="bd-f"><span class="hint">Who’s here</span><div class="bd-ordex">${inside.length ? inside.map((c) => `<button data-pick="${c.cid}">${esc(Tracker.nameOf(c, lab))}</button>`).join('') : '<span class="hint">Nobody yet.</span>'}</div></div>`
+        + `<div class="bd-row bd-wrap"><span class="hint">Bring here:</span><button data-bd="bring" data-v="party">The party</button>${kinds.map((k) => `<button data-bd="bring" data-v="${esc(k)}">${esc(k)} ×${this.monsters().filter((c) => Tracker.baseName(c) === k).length}</button>`).join('')}</div>`
+        + `<div class="bd-swatch"><span class="hint">Colour</span>${this.BLKC.map((c) => `<button data-bdcol="${c}" class="${(z.color || '') === c ? 'on' : ''}" style="--sw:${c}" aria-label="Colour ${c}"></button>`).join('')}</div>`
+        + `<div class="bd-row"><button data-bdzmore>More settings</button></div></div>` + this.overview();
+      return;
+    }
     const inside = this.toks().filter((c) => m.pos[c.cid] && this.inside(z, m.pos[c.cid])).map((c) => esc(Tracker.nameOf(c)));
     const kinds = [...new Set(this.monsters().map((c) => Tracker.baseName(c)))];
     box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>${z.icon ? z.icon + ' ' : ''}${z.area ? 'Area' : 'Prop'}</b></div><label class="bd-f">Name <input data-bdz="name" value="${esc(z.name)}"></label>`
@@ -13382,7 +13425,7 @@ const Board = {
       + `<label class="bd-f">What it does <textarea data-bdz="note" rows="2" placeholder="Shove someone in: 2d6 fire…">${esc(z.note || '')}</textarea></label>`
       + `<p class="hint">${inside.length ? `On it: ${inside.join(', ')}.` : 'Nobody on it.'} ${({ hazard: 'Tactics look for ways to shove, pull or drag people into it.', block: 'Blocks movement, and sight if it’s 5 ft or taller.', cover: 'Half cover: +2 AC and Dex saves.', cover3: 'Three-quarters cover: +5 AC and Dex saves.', platform: 'Tactics treat a raised edge as a fall.', difficult: 'Costs double to move through.', water: 'Swimming costs double without a Swim Speed.', dark: 'Heavily obscured: attacks in or out are made blind.' })[z.kind] || ''}${(z.z || 0) < 0 ? ` Falling in: ${Math.min(20, Math.floor(-z.z / 10))}d6.` : ''}</p>`
       + (z.area ? `<div class="bd-row bd-wrap"><span class="hint">Bring here:</span><button data-bd="bring" data-v="party">The party</button>${kinds.map((k) => `<button data-bd="bring" data-v="${esc(k)}">${esc(k)} ×${this.monsters().filter((c) => Tracker.baseName(c) === k).length}</button>`).join('')}</div>` : '')
-      + `<div class="bd-row"><button data-bd="zdup">Duplicate</button><button data-bd="zdel" class="bd-del">Remove</button></div></div>` + this.overview();
+      + `<div class="bd-row"><button data-bd="zdup">Duplicate</button><button data-bd="zdel" class="bd-del">Remove</button>${z.mat === 'block' ? '<button data-bdzmore>Fewer settings</button>' : ''}</div></div>` + this.overview();
   },
   monsters() { return this.toks().filter((c) => c.kind === 'mon' && !c.dead); },
   propsPanel(box) {
@@ -13502,8 +13545,8 @@ const Board = {
     }
     for (const z of this.pieces()) { // use the room: a chandelier over them, a fire beside them
       if (!z.note) continue;
-      const near = foes.filter((p) => this.edge(z, m.pos[p.cid]) <= 7.5); if (!near.length || this.edge(z, me) > spd + meleeR) continue;
-      ideas.push({ score: 4.5 + near.length * 0.5, title: `Use the ${z.name.toLowerCase()}`, why: `${near.map(N).join(' and ')} ${near.length > 1 ? 'are' : 'is'} by it. ${z.note}` });
+      const near = foes.filter((p) => this.edge(z, m.pos[p.cid]) <= (z.mat === 'block' ? 0 : 7.5)); if (!near.length || this.edge(z, me) > spd + meleeR) continue;
+      ideas.push({ score: 4.5 + near.length * 0.5, title: z.mat === 'block' ? `Use what’s in ${z.name}` : `Use the ${z.name.toLowerCase()}`, why: `${near.map(N).join(' and ')} ${near.length > 1 ? 'are' : 'is'} by it. ${z.note}` });
     }
     for (const a of A.filter((x) => x.area)) { // who is bunched up
       const sz = a.area.size, shape = a.area.shape, r = shape === 'cone' || shape === 'line' ? sz / 2 * 1.2 : shape === 'cube' ? sz / 2 : sz;
@@ -13540,6 +13583,7 @@ const Board = {
     const m = this.m;
     if (m.bg) { const x = Math.round(m.bg.x / 5) * 5, y = Math.round(m.bg.y / 5) * 5; return { x, y, w: Math.floor((m.bg.x + m.bg.w - x) / 5 + 0.02) * 5, h: Math.floor((m.bg.y + m.bg.h - y) / 5 + 0.02) * 5 }; }
     const pts = [...Object.values(m.pos), ...m.zones.flatMap((z) => [{ x: z.x, y: z.y }, { x: z.x + z.w, y: z.y + z.h }])];
+    if (m.size) { const xs = [0, m.size.w, ...pts.map((p) => p.x)], ys = [0, m.size.h, ...pts.map((p) => p.y)]; const x0 = Math.floor(Math.min(...xs) / 5) * 5, y0 = Math.floor(Math.min(...ys) / 5) * 5; return { x: x0, y: y0, w: Math.ceil(Math.max(...xs) / 5) * 5 - x0, h: Math.ceil(Math.max(...ys) / 5) * 5 - y0 }; }
     if (!pts.length) return { x: 0, y: 0, w: 120, h: 80 };
     const x0 = Math.floor((Math.min(...pts.map((p) => p.x)) - 5) / 5) * 5, y0 = Math.floor((Math.min(...pts.map((p) => p.y)) - 5) / 5) * 5, x1 = Math.ceil((Math.max(...pts.map((p) => p.x)) + 5) / 5) * 5, y1 = Math.ceil((Math.max(...pts.map((p) => p.y)) + 5) / 5) * 5;
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
@@ -13577,7 +13621,7 @@ const Board = {
   },
   /** put an imported map on the table: clears props and areas, and places everyone */
   useMap(rec) {
-    const m = this.m; m.zones = []; m.tpls = []; m.sceneId = null; m.floor = '';
+    const m = this.m; m.zones = []; m.tpls = []; m.sceneId = null; m.floor = ''; m.size = null;
     m.bg = { id: rec.id, x: rec.x || 0, y: rec.y || 0, w: rec.sq * 5, h: rec.sq * 5 * rec.ar, grid: rec.grid !== false };
     const e = this.extent(); this.layOut(e.x + 7.5, e.y + e.h - 12.5, e.x + e.w - 17.5, e.y + 7.5);
     this.sel = null; this.save(); this.render(); this.fit();
@@ -13587,7 +13631,7 @@ const Board = {
   loadScene(id) {
     const sc = BoardScenes.find((x) => x.id === id); if (!sc) return;
     const m = this.m, C = { x: 60, y: 40 };
-    m.zones = []; m.tpls = []; m.bg = null; m.floor = sc.floor || ''; m.under = !!sc.under; m.sceneId = id;
+    m.zones = []; m.tpls = []; m.bg = null; m.size = null; m.floor = sc.floor || ''; m.under = !!sc.under; m.sceneId = id;
     for (const it of sc.items) {
       if (it[0][0] === '#') { const [n, x, y, w, h, o = {}] = it; m.zones.push({ id: uid(), name: n.slice(1).trim(), area: true, kind: 'plain', z: 0, rot: 0, x: C.x + x, y: C.y + y, w, h, ...o }); continue; }
       const [n, x, y, o = {}] = it, p = BoardProps.list.find((q) => q.name === n) || {};
@@ -13606,7 +13650,7 @@ const Board = {
   mapsPanel(box) {
     const m = this.m, bg = m.bg, cur = this.bgRec(), q = fold(this.mapQ || '');
     const scenes = BoardScenes.filter((x) => !q || fold(`${x.name} ${x.tag} ${x.blurb}`).includes(q));
-    box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>Maps</b><button data-bd="drawer" class="bd-x2" aria-label="Close maps">×</button></div>`
+    box.innerHTML = this.startHtml() + `<div class="bd-card"><div class="bd-h"><b>Maps</b><button data-bd="drawer" class="bd-x2" aria-label="Close maps">×</button></div>`
       + `<label class="bd-imp"><input type="file" accept="image/*" data-bdimp hidden><span>⤓ Import a map image…</span></label><p class="hint">JPG, PNG or WebP. I find its grid for you; then check the squares line up. Stays on this device.</p>`
       + (bg ? `<div class="bd-mapset"><div class="bd-h"><b>${esc(cur ? cur.name : 'Map')}</b>${cur && !cur.found ? '<span class="hint">no grid found</span>' : ''}</div>`
         + `<div class="bd-grid3"><label>Squares across <input data-bdbg="sq" type="number" step="0.5" min="2" value="${+(bg.w / 5).toFixed(2)}"></label><label>Shift right <input data-bdbg="x" type="number" step="0.5" value="${+bg.x.toFixed(1)}"> ft</label><label>Shift down <input data-bdbg="y" type="number" step="0.5" value="${+bg.y.toFixed(1)}"> ft</label></div>`
@@ -13647,7 +13691,8 @@ const Board = {
   bring(which, z) {
     const m = this.m, list = this.toks().filter((c) => !c.dead && (which === 'party' ? c.kind === 'pc' : c.kind === 'mon' && Tracker.baseName(c) === which));
     const cols = Math.max(1, Math.floor(z.w / 5) - 1), cx = z.x + z.w / 2, cy = z.y + z.h / 2;
-    list.forEach((c, i) => { const col = i % cols, row = Math.floor(i / cols), n = Math.min(cols, list.length); const p = { x: z.x + z.w / 2 - (n - 1) * 2.5 + col * 5, y: z.y + 5 + row * 5 }; const a = (z.rot || 0) * Math.PI / 180, dx = p.x - cx, dy = p.y - cy; m.pos[c.cid] = { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) }; });
+    list.forEach((c) => delete m.pos[c.cid]);
+    list.forEach((c, i) => { const col = i % cols, row = Math.floor(i / cols), n = Math.min(cols, list.length); const p = { x: z.x + z.w / 2 - (n - 1) * 2.5 + col * 5, y: z.y + 5 + row * 5 }; const a = (z.rot || 0) * Math.PI / 180, dx = p.x - cx, dy = p.y - cy; m.pos[c.cid] = this.freeNear(c.cid, { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) }); });
     this.save(); toast(`${list.length} placed in ${z.name}`, 'ok', 1500);
   },
 
@@ -13664,6 +13709,10 @@ const Board = {
       if (tt) { const i = this._tac[+tt.dataset.bdttpl]; if (i && i.tpl) { const pts = i.tpl.at.map((id) => m.pos[id]); const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length; const me = m.pos[tt.dataset.cid]; const o = { shape: i.tpl.shape, size: i.tpl.size, width: i.tpl.width, label: i.tpl.label };
         if (o.shape === 'cone' || o.shape === 'line') Object.assign(o, { src: tt.dataset.cid, x: me.x, y: me.y, ang: Math.atan2(cy - me.y, cx - me.x) * 180 / Math.PI }); else if (o.shape === 'emanation') o.cid = tt.dataset.cid; else Object.assign(o, { x: cx, y: cy });
         this.addTpl(o); this.paint(); this.panel(); } return; }
+      const ly = ev.target.closest('[data-bdlay]'); if (ly) { const [c2, r2] = ly.dataset.bdlay.split(',').map(Number); return c2 ? this.blocks(c2, r2, this.blkSize) : this.emptyGrid(); }
+      const su = ev.target.closest('[data-bdsetup]'); if (su) { if (su.dataset.bdsetup === 'spot') { this.pickSpot = !this.pickSpot; this.panel(); if (this.pickSpot) toast('Click the board where they gather', 'ok', 2000); return; } return this.setup(su.dataset.bdsetup); }
+      const sa = ev.target.closest('[data-bdsetat]'); if (sa) return this.setup('zone', sa.dataset.bdsetat);
+      const zm = ev.target.closest('[data-bdzmore]'); if (zm) { this.zMore = !this.zMore; return this.panel(); }
       const rwb = ev.target.closest('[data-bdrw]'); if (rwb) { this.rangeWho = rwb.dataset.bdrw; return this.panel(); }
       const ox = ev.target.closest('[data-bdordx]'); if (ox) { const i = $('#board [data-bdord]'); this.ordTxt = [i ? i.value.trim() : this.ordTxt, ox.dataset.bdordx].filter(Boolean).join(', '); this.panel(); const j = $('#board [data-bdord]'); if (j) { j.focus(); j.setSelectionRange(j.value.length, j.value.length); } return; }
       const pk2 = ev.target.closest('[data-bdpickk]'); if (pk2) { const ids = this.toks().filter((c) => c.kind === 'mon' && !c.dead && m.pos[c.cid] && Tracker.baseName(c) === pk2.dataset.bdpickk).map((c) => c.cid); const all = ids.every((id) => this.group.has(id)); ids.forEach((id) => all ? this.group.delete(id) : this.group.add(id)); this.sel = null; this.paint(); this.panel(); return; }
@@ -13689,6 +13738,7 @@ const Board = {
       if (a === 'bgoff') { m.bg = null; this.save(); return this.render(); }
       if (a === 'bgauto') { const r = this.bgRec(), src = m.bg && this._imgs[m.bg.id]; if (!r || !src) return; const i = new Image(); i.onload = () => { const g = this.findGrid(i); Object.assign(r, { sq: g.sq, x: g.x, y: g.y, found: g.found }); Object.assign(m.bg, { w: g.sq * 5, h: g.sq * 5 * r.ar, x: g.x, y: g.y }); this.save(); this.paint(); this.panel(); toast(g.found ? `${g.sq} squares across` : 'No grid found', g.found ? 'ok' : 'warn', 1800); }; i.src = src; return; }
       if (a === 'next' || a === 'prev') { Tracker.step(a === 'next' ? 1 : -1); if (Tracker.st.turn) this.sel = { t: 'tok', id: Tracker.st.turn }; return this.render(); }
+      if (a === 'zone') { this.zMore = false; }
       if (a === 'zone') { const z = this.addPiece({ name: `Area ${m.zones.filter((x) => x.area).length + 1}`, kind: 'plain', w: 40, h: 30, area: true }); this.sel = { t: 'zone', id: z.id }; this.drawer = null; this.save(); this.render(); $('#board [data-bdz="name"]')?.select(); return; }
       if (a === 'props') { this.drawer = this.drawer === 'props' ? null : 'props'; return this.panel(); }
       if (a === 'tpl') { this.drawer = this.drawer === 'tpl' ? null : 'tpl'; this.panel(); $('#board [data-bdtq]')?.focus(); return; }
@@ -13710,8 +13760,9 @@ const Board = {
     });
     b.addEventListener('change', (ev) => {
       const t = ev.target, m = this.m;
-      if (t.matches('[data-bdz]')) { const z = m.zones.find((x) => x.id === this.sel.id); if (!z) return; const k = t.dataset.bdz; if (k === 'w' || k === 'h') setTimeout(() => { this.gridFit(z); this.save(); this.paint(); }); z[k] = k === 'note' || k === 'mat' ? t.value : k === 'round' ? t.checked : ['w', 'h'].includes(k) ? Math.max(5, Math.round((+t.value || z[k]) / 5) * 5) : k === 'z' ? +t.value || 0 : (t.value || z[k]); this.save(); this.paint(); this.panel(); }
+      if (t.matches('[data-bdz]')) { const z = m.zones.find((x) => x.id === this.sel.id); if (!z) return; const k = t.dataset.bdz; if (k === 'w' || k === 'h') setTimeout(() => { this.gridFit(z); this.save(); this.paint(); }); z[k] = k === 'note' || k === 'mat' ? t.value : k === 'round' ? t.checked : ['w', 'h'].includes(k) ? Math.max(5, Math.round((+t.value || z[k]) / 5) * 5) : k === 'z' ? +t.value || 0 : (t.value || z[k]); this.save(); this.paint(); if (k !== 'note' && k !== 'name') this.panel(); }
       if (t.matches('[data-bdt]')) { const x = m.tpls.find((y) => y.id === this.sel.id); if (!x) return; const k = t.dataset.bdt; x[k] = ['size', 'width'].includes(k) ? Math.max(5, +t.value || 5) : t.value; this.save(); this.paint(); this.panel(); }
+      if (t.matches('[data-bdblk]')) { this.blkSize = +t.value || 30; const m2 = this.m; if (m2.zones.length && m2.zones.every((z) => z.mat === 'block')) { const cols = Math.round(m2.size.w / m2.zones[0].w), rows = Math.round(m2.size.h / m2.zones[0].h); const keep = m2.zones.map((z) => [z.name, z.note, z.color]); this.blocks(cols, rows, this.blkSize); m2.zones.forEach((z, i) => { if (keep[i]) [z.name, z.note, z.color] = keep[i]; }); this.save(); this.paint(); } return; }
       if (t.matches('[data-bdrole]')) { m.role[this.sel.id] = t.value; this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdspd]')) { m.spd[this.sel.id] = Math.max(0, +t.value || 30); this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdconc]')) { m.conc[this.sel.id] = t.checked; this.save(); this.paint(); this.panel(); }
@@ -13730,6 +13781,7 @@ const Board = {
     b.addEventListener('input', (ev) => {
       const t = ev.target;
       if (t.matches('[data-bdord]')) this.ordTxt = t.value;
+      if (t.matches('[data-bdz="note"]')) { const z = this.m.zones.find((x) => x.id === this.sel.id); if (z) { z.note = t.value; this.save(); this.paint(); } }
       if (t.matches('[data-bdz="name"]')) { const z = this.m.zones.find((x) => x.id === this.sel.id); if (z) { z.name = t.value; this.save(); this.paint(); } }
       if (t.matches('[data-bdt="label"]')) { const x = this.m.tpls.find((y) => y.id === this.sel.id); if (x) { x.label = t.value; this.save(); this.paint(); } }
       if (t.matches('[data-bdpq]')) { this.propQ = t.value; this.panel(); const i = $('#board [data-bdpq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
@@ -13788,6 +13840,7 @@ const Board = {
       else if (grip) { const z = m.zones.find((x) => x.id === grip.dataset.zgrip); drag = { k: 'size', z }; }
       else if (aim) { const t = m.tpls.find((x) => x.id === aim.dataset.taim); drag = { k: 'aim', t }; }
       else if (tpl) { const t = m.tpls.find((x) => x.id === tpl.dataset.tid), o = this.tplOrigin(t); drag = { k: 'tpl', t, ox: o.x - start.x, oy: o.y - start.y }; }
+      else if (zl && m.zones.find((x) => x.id === zl.dataset.zid)?.lock) drag = { k: 'pan', px: m.panX, py: m.panY, zsel: zl.dataset.zid };
       else if (zl) { const z = m.zones.find((x) => x.id === zl.dataset.zid); drag = { k: 'zone', z, ox: z.x - start.x, oy: z.y - start.y, inside: z.area ? this.toks().filter((c) => m.pos[c.cid] && this.inside(z, m.pos[c.cid])).map((c) => [c.cid, m.pos[c.cid].x - z.x, m.pos[c.cid].y - z.y]) : [] }; }
       else drag = { k: 'pan', px: m.panX, py: m.panY };
       st.setPointerCapture(ev.pointerId);
@@ -13818,10 +13871,12 @@ const Board = {
         if (drag.k === 'box') { const a = this.box && this.box.a, z2 = this.box && this.box.b; this.box = null; if (moved && a) { const x0 = Math.min(a.x, z2.x), x1 = Math.max(a.x, z2.x), y0 = Math.min(a.y, z2.y), y1 = Math.max(a.y, z2.y); for (const c of this.toks()) { const q = m.pos[c.cid]; if (q && !c.dead && q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) this.group.add(c.cid); } this.sel = null; this.drawer = null; } this.paint(); this.panel(); return; }
         if (drag.k === 'grp') { if (moved) { const ids = drag.offs.map(([cid]) => cid); const prev = {}; ids.forEach((cid) => { prev[cid] = m.pos[cid]; delete m.pos[cid]; }); for (const cid of ids) m.pos[cid] = this.freeNear(cid, prev[cid]); this.save(); } else { this.sel = { t: 'tok', id: drag.id }; } this.paint(); this.panel(); return; }
         if (drag.k === 'tok' && moved) this.snap(drag.id);
+        if (!moved && this.pickSpot && ['pan', 'zone', 'tok'].includes(drag.k)) { this.pickSpot = false; const tp = drag.k === 'tok' && m.pos[drag.id]; return this.setup('spot', tp ? { ...tp, cid: drag.id } : this.gsnap(start)); }
         if (!moved) {
           if (drag.k === 'tok') this.sel = this.sel && this.sel.id === drag.id ? null : { t: 'tok', id: drag.id };
           else if (drag.k === 'zone' || drag.k === 'size') this.sel = { t: 'zone', id: drag.z.id };
           else if (drag.k === 'tpl' || drag.k === 'aim') this.sel = { t: 'tpl', id: drag.t.id };
+          else if (drag.zsel) { this.sel = { t: 'zone', id: drag.zsel }; this.zMore = false; }
           else { this.sel = null; this.group.clear(); }
           this.sbOpen = false; if (this.sel) this.drawer = null;
         } else if (drag.k === 'tok') this.sel = { t: 'tok', id: drag.id };
@@ -13834,10 +13889,104 @@ const Board = {
     new ResizeObserver(() => { if (this.isOpen()) this.paint(); }).observe(b);
   },
   group: new Set(),
+  blkSize: 30,
+  BLKC: ['#3b82f6', '#f59e0b', '#22a35a', '#a855f7', '#ef4444', '#0ea5a4', '#ca8a04', '#8b5e3c', '#64748b'],
+  /** plain named blocks on the grid: 2x2, 2x3... the party in the bottom-left one, the enemy top-right */
+  blocks(cols, rows, size, quiet) {
+    const m = this.m; m.zones = []; m.tpls = []; m.bg = null; m.sceneId = null; m.floor = ''; m.under = false;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const i = r * cols + c; m.zones.push({ id: uid(), name: `Block ${'ABCDEFGHI'[i]}`, area: true, kind: 'plain', mat: 'block', lock: true, color: this.BLKC[i % 9], z: 0, rot: 0, x: c * size, y: r * size, w: size, h: size, note: '' }); }
+    m.size = { w: cols * size, h: rows * size };
+    const pz = m.zones[(rows - 1) * cols], mz = m.zones[cols - 1];
+    this.layOut(pz.x + size / 2 - 5, pz.y + size / 2 - 5, mz.x + size / 2 - 5, mz.y + size / 2 - 5);
+    this.sel = null; this.drawer = null; this.lastOrder = null; this.save();
+    if (!quiet) { this.render(); this.fit(); toast(`${cols * rows} blocks of ${size} × ${size} ft: tap one to name it`, 'ok', 2200); }
+  },
+  emptyGrid() {
+    const m = this.m; m.zones = []; m.tpls = []; m.bg = null; m.sceneId = null; m.floor = ''; m.under = false; m.size = { w: 100, h: 70 };
+    this.layOut(15, 50, 75, 15); this.sel = null; this.drawer = null; this.lastOrder = null; this.save(); this.render(); this.fit(); toast('A 100 × 70 ft grid', 'ok', 1400);
+  },
+  startHtml() {
+    const lay = [[2, 2, '2 × 2'], [2, 1, 'Side by side'], [3, 2, '3 × 2'], [3, 3, '3 × 3']];
+    const mini = (c, r) => `<span class="bd-mini" style="grid-template-columns:repeat(${c},1fr)">${Array.from({ length: c * r }, (_, i) => `<i style="background:${this.BLKC[i]}"></i>`).join('')}</span>`;
+    return `<div class="bd-card"><div class="bd-h"><b>Start simple</b></div><p class="hint">Plain blocks on the 5-ft grid. Tap a block to name it and note what’s in it.</p>`
+      + `<div class="bd-lays">${lay.map(([c, r, l]) => `<button data-bdlay="${c},${r}">${mini(c, r)}<span>${l}</span></button>`).join('')}<button data-bdlay="0,0"><span class="bd-mini empty"></span><span>Empty grid</span></button></div>`
+      + `<label class="hint bd-blk">Each block <select data-bdblk>${[20, 30, 40, 60].map((v) => `<option value="${v}"${this.blkSize === v ? ' selected' : ''}>${v} × ${v} ft</option>`).join('')}</select></label></div>`;
+  },
+  /** one colour per kind of monster: all goblins one, all giants another */
+  KCOL: ['#d9483b', '#7c4dcc', '#e07a1f', '#2e8b57', '#c2185b', '#8d6e63', '#b8860b', '#546e7a'],
+  kcols() { const ks = [...new Set(Tracker.sorted().filter((x) => x.kind === 'mon').map((x) => Tracker.baseName(x)))]; return new Map(ks.map((k, i) => [k, this.KCOL[i % this.KCOL.length]])); },
+  /** a monster's abilities, short, each opening to its full text */
+  abilHtml(e) {
+    const secs = (e.sections || []).filter((x) => (x.items || []).length);
+    if (!secs.length) return '';
+    const short = (t) => { t = String(t || ''); const hit = /([+-]\d+)\s*to hit/i.exec(t) || /Attack Roll:\s*([+-]\d+)/i.exec(t), dmg = /(\d+)\s*\((\d+d\d+(?:\s*[+-]\s*\d+)?)\)\s*([A-Za-z]+)\s*damage/i.exec(t) || /(\d+)\s*\((\d+d\d+(?:\s*[+-]\s*\d+)?)\)\s*([A-Za-z]+)/i.exec(t), dc = /DC\s*(\d+)\s*([A-Za-z]+)/i.exec(t), rg = [...new Set((t.match(/(?:reach \d+ ft|range \d+(?:\/\d+)? ft)/gi) || []).map((x) => x.toLowerCase()))].join(' or ') || null, rc = /\(Recharge [^)]*\)|Recharge \d(?:[-–]\d)?/i.exec(t);
+      const bits = [hit && `${hit[1]} to hit`, rg, dc && `DC ${dc[1]} ${dc[2]}`, dmg && `${dmg[1]} ${dmg[3]}`, rc && rc[0].replace(/[()]/g, '')].filter(Boolean); return bits.length ? bits.join(' · ') : t.replace(/\s+/g, ' ').slice(0, 80) + (t.length > 80 ? '…' : ''); };
+    return `<div class="bd-abil">${secs.map((x) => `<div class="bd-ah">${esc(x.heading || 'Abilities')}</div>${x.items.map((it) => { const sh = short(it.text), t = String(it.text || '').replace(/\s+/g, ' ').trim(); return t.length <= 90 ? `<div class="bd-ab one"><b>${esc(it.name)}</b> <span>${esc(t)}</span></div>` : `<details class="bd-ab"><summary><b>${esc(it.name)}</b><span>${esc(sh)}</span></summary><div class="bd-abt">${esc(it.text || '')}</div></details>`; }).join('')}`).join('')}</div>`;
+  },
+  /** how a monster fights, from its stat block: shooters and casters at the back */
+  role(c) {
+    const e = this.ent(c); if (!e) return 'front';
+    const a = this.acts(e), rng = a.filter((x) => x.ranged && !x.melee).length, mel = a.filter((x) => x.melee).length, far = a.some((x) => x.ranged && x.range >= 100);
+    const caster = (e.sections || []).some((x) => (x.items || []).some((it) => /spellcasting|^spells?$/i.test(it.name))) || /spellcasting/i.test(String(e.text || ''));
+    return (rng && !mel) || (far && rng >= mel) || (caster && mel <= 1) ? 'back' : 'front';
+  },
+  /** starting positions for the monsters (or the picked group) */
+  setup(kind, at) {
+    const m = this.m, lab = Tracker.labels(), tags = this.tags(), code = (c) => tags.get(c.cid) || Tracker.nameOf(c, lab);
+    const live = this.toks().filter((c) => !c.dead && m.pos[c.cid]);
+    const mons = live.filter((c) => c.kind === 'mon' && (!this.group.size || this.group.has(c.cid))), pcs = live.filter((c) => c.kind === 'pc');
+    if (!mons.length) { toast('No monsters on the board', 'warn', 1800); return; }
+    const cen = (ps) => ({ x: ps.reduce((n, p) => n + p.x, 0) / ps.length, y: ps.reduce((n, p) => n + p.y, 0) / ps.length });
+    const P = pcs.length ? cen(pcs.map((c) => m.pos[c.cid])) : null, E = cen(mons.map((c) => m.pos[c.cid]));
+    if ((kind === 'surround' || kind === 'smart') && !P) kind = 'spread';
+    const prev = {}; mons.forEach((c) => { prev[c.cid] = m.pos[c.cid]; delete m.pos[c.cid]; });
+    const out = [];
+    const ok = (c, g) => !this.clash(c.cid, g) && !this.solid(g);
+    const ex = this.extent(), inB = (g, sz) => g.x - sz / 2 >= ex.x - 0.01 && g.y - sz / 2 >= ex.y - 0.01 && g.x + sz / 2 <= ex.x + ex.w + 0.01 && g.y + sz / 2 <= ex.y + ex.h + 0.01;
+    const roomy = (c, g) => mons.every((x) => x === c || !m.pos[x.cid] || this.cheb(m.pos[x.cid], g) - (this.sizeFt(x) + this.sizeFt(c)) / 2 >= 5 - 0.01);
+    const putSpaced = (list, centre, line) => { // a clear square between each of them, nearest the centre (or the middle of a line) first, on the board
+      const offs = []; for (let i = -16; i <= 16; i++) for (let j = -16; j <= 16; j++) { const x = i * 5, y = j * 5; offs.push(line ? { x, y, k: Math.abs(x * line.u.x + y * line.u.y) * 4 + Math.abs(x * line.v.x + y * line.v.y) } : { x, y, k: Math.hypot(x, y) }); }
+      offs.sort((a, b) => a.k - b.k);
+      for (const c of list) { const s2 = this.sizeFt(c); let done = false; for (const o of offs) { const g = this.gsnap({ x: centre.x + o.x, y: centre.y + o.y }, s2); if (inB(g, s2) && ok(c, g) && roomy(c, g)) { m.pos[c.cid] = g; done = true; break; } } if (!done) m.pos[c.cid] = this.freeNear(c.cid, centre); }
+    };
+    const names = (l) => l.map(code).join(' ');
+    if (kind === 'spread') { putSpaced(mons, E); out.push({ txt: 'A clear square between each of them: a Fireball catches a handful, not the whole pack.' }); }
+    else if (kind === 'spot' || kind === 'zone') {
+      const z = kind === 'zone' && m.zones.find((x) => x.id === at), X = z ? { x: z.x + z.w / 2, y: z.y + z.h / 2 } : at, who = at && at.cid && Tracker.st.list.find((x) => x.cid === at.cid);
+      const sorted = [...mons].sort((a, b) => (this.role(a) === 'front' ? 0 : 1) - (this.role(b) === 'front' ? 0 : 1));
+      for (const c of sorted) m.pos[c.cid] = this.freeNear(c.cid, X);
+      out.push({ txt: `Gathered ${z ? `in ${z.name}` : who ? `round ${Tracker.nameOf(who, lab)}` : 'round that spot'}, front-liners nearest it.${z && z.note ? ` ${z.note}` : ''}` });
+      out.push({ txt: 'Packed tight: great for guarding something or a leader’s aura, risky against Fireball.', warn: true });
+    } else if (kind === 'surround') {
+      const R = Math.max(5, ...pcs.map((c) => Math.hypot(m.pos[c.cid].x - P.x, m.pos[c.cid].y - P.y))) + 15, n = mons.length, a0 = Math.atan2(E.y - P.y, E.x - P.x);
+      mons.forEach((c, i) => { const a = a0 + (i / n) * Math.PI * 2; m.pos[c.cid] = this.freeNear(c.cid, { x: P.x + Math.cos(a) * R, y: P.y + Math.sin(a) * R }); });
+      out.push({ txt: `A ring about ${Math.round((R - 15) / 5) * 5 + 15} ft out from the party’s middle: every way out has someone on it, and they all close in next round.` });
+    } else { // smart
+      let u = { x: E.x - P.x, y: E.y - P.y }; const L = Math.hypot(u.x, u.y); u = L < 1 ? { x: 0, y: -1 } : { x: u.x / L, y: u.y / L }; const v = { x: -u.y, y: u.x };
+      const fr = mons.filter((c) => this.role(c) === 'front'), bk = mons.filter((c) => this.role(c) === 'back');
+      const pr = Math.max(0, ...pcs.map((c) => Math.abs((m.pos[c.cid].x - P.x) * u.x + (m.pos[c.cid].y - P.y) * u.y)));
+      const spd = fr.length ? Math.min(...fr.map((c) => this.speed(c))) : 30, dF = Math.max(15, Math.min(30, spd)) + pr;
+      const cl = (q) => ({ x: Math.max(ex.x + 5, Math.min(ex.x + ex.w - 5, q.x)), y: Math.max(ex.y + 5, Math.min(ex.y + ex.h - 5, q.y)) });
+      const F = cl({ x: P.x + u.x * dF, y: P.y + u.y * dF }), B = cl({ x: F.x + u.x * (fr.length ? 25 : 10), y: F.y + u.y * (fr.length ? 25 : 10) });
+      if (fr.length) putSpaced(fr, F, { u, v }); if (bk.length) putSpaced(bk, B, { u, v });
+      if (fr.length) out.push({ txt: `In front (${names(fr)}): about ${Math.round(Math.min(...fr.map((c) => Math.min(...pcs.map((q) => this.dist(c, q))))) / 5) * 5} ft from the nearest of the party, so they close in on round one.` });
+      if (bk.length) out.push({ txt: `Behind (${names(bk)}): ${fr.length ? '25 ft back, behind the front line' : 'at range'}, shooting and casting. To reach them the party has to get past the front.` });
+      out.push({ txt: 'A clear square between each of them, so one Fireball can’t take out the lot.' });
+    }
+    this.lastOrder = { prev, out }; this.save(); this.sel = null; this.paint(); this.panel();
+  },
+  setupHtml() {
+    const m = this.m, mons = this.toks().filter((c) => c.kind === 'mon' && !c.dead && m.pos[c.cid]); if (!mons.length) return '';
+    const areas = m.zones.filter((z) => z.area);
+    const B = [['smart', 'Smart', 'Brutes in front, shooters and casters behind, spread out'], ['spread', 'Spread out', 'Apart, so one Fireball can’t take them all'], ['surround', 'Surround them', 'A ring round the party'], ['spot', 'Round a spot', this.pickSpot ? 'Now click the board…' : 'Then click a spot, or a creature to guard']];
+    return `<div class="bd-card"><div class="bd-h"><b>Starting positions</b><span class="hint">${this.group.size ? `${this.group.size} picked` : 'all the monsters'}</span></div>`
+      + `<div class="bd-setb">${B.map(([k, l, d]) => `<button data-bdsetup="${k}"${k === 'spot' && this.pickSpot ? ' class="on"' : ''}><b>${l}</b><small>${d}</small></button>`).join('')}</div>`
+      + (areas.length ? `<div class="bd-ordex"><span class="hint">Gather in</span>${areas.map((z) => `<button data-bdsetat="${z.id}">${esc(z.name)}</button>`).join('')}</div>` : '') + '</div>';
+  },
   rangeWho: 'foes',
   /** the initiative order down the left: tap a name to pick that token */
   initHtml() {
-    const T = Tracker, lab = T.labels(), tags = this.tags(), m = this.m, turn = T.st.turn;
+    const T = Tracker, lab = T.labels(), tags = this.tags(), m = this.m, turn = T.st.turn, kc = this.kcols();
     const list = T.sorted().filter((c) => !(c.hidden && !c.dead));
     if (!list.length) return '<div class="bd-ini-h"><b>Initiative</b></div><p class="hint">Add the party and monsters in the tracker.</p>';
     return `<div class="bd-ini-h"><b>Initiative</b><span class="hint">Round ${T.st.round}</span></div>` + list.map((c) => {
@@ -13845,7 +13994,7 @@ const Board = {
       const hp = pc ? T.num(P.hp) : c.hp, max = pc ? T.num(P.maxHp) : c.max, pct = !lair && Number.isFinite(hp) && max > 0 ? Math.max(0, Math.min(1, hp / max)) : null;
       const cls = `bd-ini-r ${pc ? 'pc' : lair ? 'lair' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.group.has(c.cid) ? ' grp' : ''}${c.dead || this.down(c) ? ' down' : ''}`;
       const z = !lair && m.pos[c.cid] && this.zoneAt(m.pos[c.cid]);
-      return `<button class="${cls}"${lair ? '' : ` data-pick="${c.cid}"`} title="${esc(T.nameOf(c, lab))}${z ? ' · in ' + esc(z.name) : ''}"><span class="bd-ini-n">${esc(ini ?? '–')}</span><span class="bd-ini-c">${esc(code)}</span><span class="bd-ini-nm">${esc(T.nameOf(c, lab))}${pct !== null ? `<i class="bd-ini-hp${pct <= 0.5 ? ' bl' : ''}"><b style="width:${(pct * 100).toFixed(0)}%"></b></i>` : ''}</span></button>`;
+      return `<button class="${cls}"${lair ? '' : ` data-pick="${c.cid}"`} title="${esc(T.nameOf(c, lab))}${z ? ' · in ' + esc(z.name) : ''}"><span class="bd-ini-n">${esc(ini ?? '–')}</span><span class="bd-ini-c"${!pc && !lair ? ` style="background:${kc.get(T.baseName(c))}"` : ''}>${esc(code)}</span><span class="bd-ini-nm">${esc(T.nameOf(c, lab))}${pct !== null ? `<i class="bd-ini-hp${pct <= 0.5 ? ' bl' : ''}"><b style="width:${(pct * 100).toFixed(0)}%"></b></i>` : ''}</span></button>`;
     }).join('');
   },
   runOrder() {
@@ -13980,7 +14129,7 @@ const Board = {
     }
   },
   fit() {
-    const m = this.m, pts = [...Object.values(m.pos), ...(m.bg ? [{ x: m.bg.x, y: m.bg.y }, { x: m.bg.x + m.bg.w, y: m.bg.y + m.bg.h }] : []), ...m.zones.flatMap((z) => [{ x: z.x, y: z.y }, { x: z.x + z.w, y: z.y + z.h }, { x: z.x + z.w, y: z.y }, { x: z.x, y: z.y + z.h }])];
+    const m = this.m, pts = [...Object.values(m.pos), ...(m.size && !m.bg ? [{ x: 0, y: 0 }, { x: m.size.w, y: m.size.h }] : []), ...(m.bg ? [{ x: m.bg.x, y: m.bg.y }, { x: m.bg.x + m.bg.w, y: m.bg.y + m.bg.h }] : []), ...m.zones.flatMap((z) => [{ x: z.x, y: z.y }, { x: z.x + z.w, y: z.y + z.h }, { x: z.x + z.w, y: z.y }, { x: z.x, y: z.y + z.h }])];
     if (!pts.length) return;
     m.zoom = 1; m.panX = 0; m.panY = 0; this.M = this.mat();
     let s = pts.map((p) => this.scr(p)), x0 = Math.min(...s.map((p) => p.x)), x1 = Math.max(...s.map((p) => p.x)), y0 = Math.min(...s.map((p) => p.y)), y1 = Math.max(...s.map((p) => p.y));

@@ -70,3 +70,10 @@ test('taking back one feature’s skills leaves another source’s tool alone', 
   assert.deepEqual(c.proficiencies.skills, {}); assert.deepEqual(c.proficiencies.tools, ['Lute']);
   assert.deepEqual(c.levels[0].choices.tools, ['Lute']); assert.equal(c.levels[0].choices.by, undefined);
 });
+
+test('spellbookGrowth reads a class spellbook from its text', async () => {
+  const { spellbookGrowth } = await import('../lib/levelup.js');
+  const t = 'It starts with six level 1 Wizard spells of your choice. Whenever you gain a Wizard level after 1, add two Wizard spells of your choice to your spellbook.';
+  assert.deepEqual(spellbookGrowth(t), { start: 6, per: 2 });
+  assert.equal(spellbookGrowth('You know two cantrips.'), null);
+});

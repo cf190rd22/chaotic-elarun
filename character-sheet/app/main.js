@@ -4256,7 +4256,7 @@ function spellsHtml() {
   const limits = prepLimits(D);
   const counts = D.casting.map((x) => {
     const l = limits[x.cls], n = prepCounts(list, x.cls);
-    return l ? `<span class="pill"><b>${esc(x.cls)}</b> ${[bookClass(x.cls) ? `spellbook ${bookSpells(list, x.cls).length}` : '', l.cantrips !== null ? `cantrips ${n.cantrips} of ${l.cantrips}` : '', l.prepared !== null ? `prepared ${n.prepared} of ${l.prepared} allowed` : ''].filter(Boolean).join(' · ')}</span>` : '';
+    return l ? `<span class="pill"><b>${esc(x.cls)}</b> ${[bookClass(x.cls) ? bookShort(list, x.cls) : '', l.cantrips !== null ? `cantrips ${n.cantrips} of ${l.cantrips}` : '', l.prepared !== null ? `prepared ${n.prepared} of ${l.prepared} allowed` : ''].filter(Boolean).join(' · ')}</span>` : '';
   }).join('');
   const left = P.slotsLeft(c, D);
   const showAll = !!state.spShowAll, q = fold((state.spQ || '').trim());
@@ -4338,7 +4338,7 @@ function spellsHtml() {
   // A Wizard: what the spellbook is and how preparing works, in plain words, while the whole list is open.
   const bookCls = showAll ? D.casting.find((x) => bookClass(x.cls) && limits[x.cls]) : null;
   const bookNote = bookCls ? (() => { const bk = bookSpells(list, bookCls.cls), l = limits[bookCls.cls] || {}, n = prepCounts(list, bookCls.cls), un = bk.filter((s) => !s.prepared).length;
-    return `<div class="sp-book small"><p><b>Your spellbook</b> holds every ${esc(bookCls.cls)} spell you've learnt: <b>${bk.length}</b> now. Each day you <b>prepare</b> some of them, and only prepared spells can be cast: <b>${n.prepared} of ${l.prepared ?? '?'}</b> allowed.</p>
+    return `<div class="sp-book small"><p><b>Your spellbook</b> holds every ${esc(bookCls.cls)} spell you've learnt. ${bookSentence(list, bookCls.cls)}</p><p>Each day you <b>prepare</b> some of them, and only prepared spells can be cast: <b>${n.prepared} of ${l.prepared ?? '?'}</b> allowed.</p>
       <ul><li><b>Bright rows</b>: prepared, ready to cast.</li><li><b>Faded rows</b> marked <span class="tag book">In spellbook · not prepared</span>: yours, but not ready${un ? ` (${un})` : ''}. Open one and tap <b>Prepare</b>.</li><li>Under <b>Not in your spellbook</b> at each level: ${esc(bookCls.cls)} spells you haven't learnt. <b>+</b> adds one to your book.</li></ul>
       <p class="muted">Cantrips aren't kept in the book: you always know them.</p></div>`; })() : '';
   return `${castCardHtml()}<div class="card sp-card nrs v-${listView('sp')}${spHide.map((k) => ' hide-' + k).join('')}" data-cwbox="sp" style="${cwStyle('sp', spHide)}">${tools}${bookNote}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
@@ -4435,9 +4435,28 @@ function spellEffHtml(e, cast, index, s = null) {
 /** Every spell on the character's class lists (and lists a feature adds) that they don't have yet, up to the
     highest level they can cast: { cls, e, lv, full }, full when that class's cantrips or prepared spells are full. */
 /** A class that keeps a spellbook (the Wizard): its levelled spells are learnt into the book, then prepared from it. */
-const bookClass = (cls) => /wizard/i.test(cls || '');
+const bookClass = (cls) => /wizard/i.test(cls || '') || !!bookGrowth(cls);
+/** How the class's text grows its spellbook ("starts with six level 1 … spells", "add two … each level"), or null. */
+function bookGrowth(cls) { const e = cls && LB() ? resolve(CL(), LB(), 'class', cls).entry : null; return e ? L.spellbookGrowth(featText(e)) : null; }
 /** The levelled spells in that class's spellbook (prepared or not; not the always-prepared ones a feature gives). */
 const bookSpells = (list, cls) => list.filter((s) => s.level > 0 && !s.always && fold(s.from || '') === fold(cls));
+/** The spellbook's numbers: what's in it, and how many free spells the class's levels give (6 at level 1, then 2 a level).
+ *  A feature's own free spells (a Savant's) are extra: they don't use up the level ones. */
+function bookInfo(list, cls) {
+  const bk = bookSpells(list, cls), g = bookGrowth(cls), lvl = D.classes.find((k) => fold(k.cls) === fold(cls))?.level || 1;
+  const extra = bk.filter((s) => s.book).length, own = bk.length - extra, free = g ? g.start + g.per * (lvl - 1) : null;
+  return { total: bk.length, own, extra, free, g, lvl, left: free != null ? Math.max(0, free - own) : null, copied: free != null ? Math.max(0, own - free) : 0, feature: bk.find((s) => s.book)?.book || '' };
+}
+/** "spellbook 10 · 16 free to add", short, for counts lines. */
+const bookShort = (list, cls) => { const b = bookInfo(list, cls); return `spellbook ${b.total}${b.left ? ` · ${b.left} free to add` : ''}`; };
+/** The spellbook's numbers in a sentence. */
+function bookSentence(list, cls) {
+  const b = bookInfo(list, cls);
+  if (b.free == null) return `Your spellbook has <b>${b.total}</b> spell${b.total === 1 ? '' : 's'}.`;
+  return `Your spellbook has <b>${b.total}</b> spell${b.total === 1 ? '' : 's'}. Your ${b.lvl} ${esc(cls)} level${b.lvl > 1 ? 's' : ''} give <b>${b.free}</b> free (${b.g.start} at level 1, then ${b.g.per} each level): `
+    + (b.left ? `<b>${Math.min(b.own, b.free)}</b> added, <b>${b.left}</b> still to add.` : `all <b>${b.free}</b> added${b.copied ? `, plus ${b.copied} copied in` : ''}.`)
+    + (b.extra ? ` Plus <b>${b.extra}</b> free from ${esc(b.feature)}.` : '');
+}
 
 function classPool(list, limits, q) {
   const lib = LB(), have = new Set(list.map((s) => fold(s.name))), seen = new Map(), out = [];
@@ -4476,8 +4495,8 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
   const levels = [...new Set(all.map((e) => P.spellLevel(e)))].sort((a, b) => a - b);
   const head = () => { const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
     const bk = bookClass(cls);
-    return [bk ? `Spellbook <b>${bookSpells(characterSpells(CL(), lib), cls).length}</b>` : '', l.cantrips != null ? `Cantrips <b>${n.cantrips} of ${l.cantrips}</b>${n.cantrips >= l.cantrips ? ' (full: ⇄ swaps)' : ''}` : '', l.prepared != null ? `Prepared <b>${n.prepared} of ${l.prepared}</b> allowed${n.prepared >= l.prepared && !bk ? ' (full: ⇄ swaps)' : ''}` : ''].filter(Boolean).join(' · ')
-      + (bk ? '<br><span class="small muted">+ adds a spell to your spellbook; you then choose whether to prepare it.</span>' : ''); };
+    return (bk ? `<span class="cb-book">${bookSentence(characterSpells(CL(), lib), cls)}</span>` : '') + [l.cantrips != null ? `Cantrips <b>${n.cantrips} of ${l.cantrips}</b>${n.cantrips >= l.cantrips ? ' (full: ⇄ swaps)' : ''}` : '', l.prepared != null ? `Prepared <b>${n.prepared} of ${l.prepared}</b> allowed${n.prepared >= l.prepared && !bk ? ' (full: ⇄ swaps)' : ''}` : ''].filter(Boolean).join(' · ')
+      + (bk ? '<br><span class="small muted"><b>+ Book</b> adds a spell to your spellbook. <b>+ Prepare</b> adds it and prepares it too.</span>' : ''); };
   const html = () => {
     const have = new Set((CL().spells || []).map((s) => fold(s.name)));
     const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
@@ -4490,7 +4509,7 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
       const h = have.has(fold(e.name));
       const ob = !h && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : '';
       const bk = lv > 0 && bookClass(cls), mineS = h && bk ? (CL().spells || []).find((x) => fold(x.name) === fold(e.name) && fold(x.from || '') === fold(cls)) : null;
-      const btn = mineS ? `<button type="button" class="sm" disabled>${mineS.prepared || mineS.always ? 'Prepared' : 'In book'}</button>` : h ? '<button type="button" class="sm" disabled>Have</button>' : bk ? `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob} title="Add it to your spellbook">+ Book</button>` : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">⇄ Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
+      const btn = mineS ? `<button type="button" class="sm" disabled>${mineS.prepared || mineS.always ? 'Prepared' : 'In book'}</button>` : h ? '<button type="button" class="sm" disabled>Have</button>' : bk ? `<span class="cb-pair"><button type="button" class="sm primary-soft" data-learn="${esc(e.id)}" data-how="book"${ob} title="Add it to your spellbook, not prepared">+ Book</button><button type="button" class="sm" data-learn="${esc(e.id)}" data-how="prep"${ob} title="${full(lv) ? 'Add it to your spellbook and swap it in for a prepared one' : 'Add it to your spellbook and prepare it'}">${full(lv) ? '⇄ Prepare' : '+ Prepare'}</button></span>` : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">⇄ Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
       return `<div class="opt-row add-sp${h ? ' have' : ''}${ob ? ' offbook' : ''}">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
     }).join('')}</details>`).join('') || '<p class="muted">No matches.</p>';
   };
@@ -4499,24 +4518,54 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
       onOpen: (body) => body.querySelector('#cbQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#cbList').innerHTML = html(); }),
       onBody: (ev, finish) => {
         if (finderClick(ev, sel)) { $('#cbBar').innerHTML = finderBarHtml(levels, sel, { order: true }); $('#cbList').innerHTML = html(); return; }
-        const b = ev.target.closest('[data-learn]'); if (b) finish('learn:' + b.dataset.learn);
+        const b = ev.target.closest('[data-learn]'); if (!b || b.disabled) return;
+        // Added in place, the list staying open where it is; only a swap (a question of which one goes) needs its own box.
+        b.disabled = true;
+        const scroller = b.closest('.dlg-body'), top = scroller?.scrollTop;
+        quickLearn(cls, b.dataset.learn, b.dataset.how).then((done) => {
+          if (!done) return finish('learn:' + b.dataset.learn + (b.dataset.how ? '|' + b.dataset.how : ''));
+          const list = $('#cbList');
+          if (list) list.innerHTML = html();
+          const hd = $('#cbHead'); if (hd) hd.innerHTML = head();
+          if (scroller && top != null) scroller.scrollTop = top;
+        });
       },
     });
   if (!v || !String(v).startsWith('learn:')) return;
-  await learnClassSpell(cls, v.slice(6));
+  const [lid, how] = v.slice(6).split('|');
+  await learnClassSpell(cls, lid, { how });
   return classBrowseDialog(cls, q, sel);
 }
 
-async function learnClassSpell(cls, id) {
+/** Add a class spell with no question to ask: room to take it, or into a spellbook ('book' unprepared, 'prep' prepared
+ *  if there's room). False when it needs a swap (the class is full), which asks in its own box. */
+async function quickLearn(cls, id, how) {
+  const e = LB().byId(id); if (!e) return true;
+  const list = characterSpells(CL(), LB()), l = prepLimits(D)[cls] || {}, n = prepCounts(list, cls);
+  const lv = P.spellLevel(e), cantrip = lv === 0;
+  const full = cantrip ? l.cantrips != null && n.cantrips >= l.cantrips : l.prepared != null && n.prepared >= l.prepared;
+  const book = !cantrip && bookClass(cls);
+  if (book && how === 'book') {
+    await apply(editSpells((sp) => sp.push({ name: e.name, from: cls, prepared: false, always: false })));
+    toast(`${esc(e.name)} added to your spellbook`, '', 2500, true);
+    return true;
+  }
+  if (full) return false;
+  await apply(editSpells((sp) => sp.push({ name: e.name, from: cls, prepared: true, always: false })));
+  toast(`${esc(e.name)} ${cantrip ? 'learnt' : book ? 'added to your spellbook and prepared' : 'prepared'}`, '', 2500, true);
+  return true;
+}
+
+async function learnClassSpell(cls, id, { how } = {}) {
   const e = LB().byId(id); if (!e) return;
   const list = characterSpells(CL(), LB()), l = prepLimits(D)[cls] || {}, n = prepCounts(list, cls);
   const lv = P.spellLevel(e), cantrip = lv === 0;
   const full = cantrip ? l.cantrips != null && n.cantrips >= l.cantrips : l.prepared != null && n.prepared >= l.prepared;
   // A Wizard learns a spell into the spellbook first; preparing it is a separate choice (and needs room, or a swap).
-  if (!cantrip && bookClass(cls)) {
+  if (!cantrip && bookClass(cls) && how !== 'prep') {
     const how = await ask(`Add ${e.name} to your spellbook`, `<p>Your <b>spellbook</b> holds the spells you've learnt. You then <b>prepare</b> the ones you want each day; only prepared spells can be cast.</p>
-      <p>Prepared now: <b>${n.prepared} of ${l.prepared ?? '?'}</b> allowed${full ? ' (full: preparing this one means unpreparing another)' : ''}.</p>
-      <p class="small muted">Rules: the 2 spells you gain each Wizard level are free. Copying one you've found (a scroll or another book) takes 2 hours and 50 GP per spell level; take any gold off yourself.</p>`,
+      <p>${bookSentence(list, cls)}</p><p>Prepared now: <b>${n.prepared} of ${l.prepared ?? '?'}</b> allowed${full ? ' (full: preparing this one means unpreparing another)' : ''}.</p>
+      <p class="small muted">Rules: the spells you gain with each level are free. Copying one you've found (a scroll or another book) takes 2 hours and 50 GP per spell level; take any gold off yourself.</p>`,
       [{ label: 'Cancel', value: null }, { label: 'Add, not prepared', value: 'book' }, { label: full ? 'Add and swap it in' : 'Add and prepare', value: 'prep', kind: 'primary' }]);
     if (!how) return;
     if (how === 'book' || !full) {
@@ -5992,7 +6041,7 @@ async function addSpellDialog() {
   }).filter((r) => r.l.cantrips != null || r.l.prepared != null);   // a species or feat's spells are set by the trait, not picked here
   // Mystic Arcanum: one spell of each level it has reached, chosen here (not a prepared spell, and never cast with a slot).
   const arc = arcanumLevels(CL(), LB()).map((a) => ({ ...a, open: a.levels.filter((lv) => !(CL().spells || []).some((x) => x.arcanum === lv && fold(x.from || '') === fold(a.cls))) }));
-  const v = await ask('Add spell', `<div class="choice">${rows.map((r, i) => `<button type="button" data-i="${i}"><span><b>${esc(r.x.cls)}</b></span><span class="muted small">${bookClass(r.x.cls) ? `spellbook ${bookSpells(list, r.x.cls).length} · ` : ''}${r.l.cantrips != null ? `cantrips ${r.n.cantrips} of ${r.l.cantrips}` : ''}${r.l.prepared != null ? ` · prepared ${r.n.prepared} of ${r.l.prepared} allowed` : ''}${r.need.cantrips + r.need.prepared ? (r.l.cantrips != null && !r.need.cantrips ? ' · cantrips full' : r.l.prepared != null && !r.need.prepared ? ' · prepared full' : '') : ' · full: tap to swap one'}</span></button>`).join('')}
+  const v = await ask('Add spell', `<div class="choice">${rows.map((r, i) => `<button type="button" data-i="${i}"><span><b>${esc(r.x.cls)}</b></span><span class="muted small">${bookClass(r.x.cls) ? `${bookShort(list, r.x.cls)} · ` : ''}${r.l.cantrips != null ? `cantrips ${r.n.cantrips} of ${r.l.cantrips}` : ''}${r.l.prepared != null ? ` · prepared ${r.n.prepared} of ${r.l.prepared} allowed` : ''}${r.need.cantrips + r.need.prepared ? (r.l.cantrips != null && !r.need.cantrips ? ' · cantrips full' : r.l.prepared != null && !r.need.prepared ? ' · prepared full' : '') : ' · full: tap to swap one'}</span></button>`).join('')}
     ${arc.map((a, i) => `<button type="button" data-arc="${i}"${a.open.length ? '' : ' disabled'}><span><b>${esc(a.feature)}</b></span><span class="muted small">${a.open.length ? `level ${a.open.join(', ')} ${esc(a.list)} spell${a.open.length > 1 ? 's' : ''} to choose` : 'all chosen'} · once per Long Rest each</span></button>`).join('')}
     <button type="button" data-other><span><b>From something else</b></span><span class="muted small">a feat, an item, or your DM said so</span></button></div>
     ${rows.some((r) => bookClass(r.x.cls)) ? `<p class="small muted">${esc(rows.find((r) => bookClass(r.x.cls)).x.cls)}: your <b>spellbook</b> holds the spells you've learnt, and you <b>prepare</b> some of them each day to cast. Tap it to add spells to your book.</p>` : ''}

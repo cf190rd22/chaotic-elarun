@@ -3755,3 +3755,7 @@ body.ch-locked .mn-lock{display:inline-flex}
 .sp-book ul { margin: .3rem 0; padding-left: 1.1rem; }
 .sp-book li { margin: .15rem 0; }
 .tag.book { border-color: var(--border); color: var(--muted); }
+.opt-row.add-sp > .cb-pair { display: flex; flex-direction: column; gap: 4px; flex: none; width: 92px; }
+.opt-row.add-sp > .cb-pair > button.sm { width: 100%; justify-content: center; text-align: center; padding-left: 4px; padding-right: 4px; }
+@media (pointer: coarse) { .opt-row.add-sp > .cb-pair > button.sm { min-height: 44px; } }
+.cb-book { display: block; margin-bottom: .25rem; }

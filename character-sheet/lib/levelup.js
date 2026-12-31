@@ -254,6 +254,15 @@ export function bookPickLater(text) {
   return m ? { count: num(m[1]) || 1, lists: [m[2]], school: m[3] || null, orLower: true, book: true } : null;
 }
 
+/** A class's spellbook as its text sets it out (the Wizard): "It starts with six level 1 Wizard spells of your choice" and
+ *  "Whenever you gain a Wizard level after 1, add two Wizard spells of your choice to your spellbook". { start, per } or null. */
+export function spellbookGrowth(text) {
+  const t = String(text || '');
+  const a = /\bstarts with (one|two|three|four|five|six|seven|eight|nine|ten|\d+) level 1 [A-Z][a-z]+ spells/i.exec(t);
+  const b = /\bwhenever you gain an? [A-Z][a-z]+ level after 1, add (one|two|three|four|\d+) [A-Z][a-z]+ spells?[^.]*?to your spellbook/i.exec(t);
+  return a && b ? { start: num(a[1]), per: num(b[1]) } : null;
+}
+
 /** "Intelligence, Wisdom, or Charisma is your spellcasting ability for … (choose …)": a choice of ability for those spells. */
 export function castingChoice(text, forName) {
   const m = /((?:Intelligence|Wisdom|Charisma)(?:,? (?:or )?(?:Intelligence|Wisdom|Charisma))+) is your spellcasting ability/.exec(String(text || ''));

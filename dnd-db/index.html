@@ -1859,6 +1859,33 @@ button.pp-rlab.roll:active { transform: scale(.93); }
 .pp-dp .pp-lvl .pp-tt { visibility: hidden; }
 .pp-rlab.emo { font-size: 22px; color: inherit; font-weight: 400; }
 .pp-dp .pp-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.pp-go { background: var(--accent-dim); }
+.pp-go .pp-rm b { color: var(--accent); }
+.pp-go-arr { flex: none; font-size: 22px; color: var(--accent); padding: 0 10px; }
+.pp-lhroll { margin-left: auto; font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border-color: var(--accent-border); background: var(--accent-dim); color: var(--accent); }
+.pp-lhroll:hover { background: var(--accent); color: var(--accent-text); }
+.pp-set { display: grid; gap: 8px; }
+.pp-sr { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.pp-sr.kept { border-color: var(--amber-border); background: var(--amber-dim); }
+.pp-sr.pop { animation: ppPop .28s ease-out; }
+.pp-srm { flex: 1; min-width: 0; }
+.pp-srt { font-size: 13px; color: var(--muted) !important; font-weight: 600; }
+.pp-srt:hover { color: var(--accent) !important; }
+.pp-srv { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 3px; }
+.pp-srp { display: inline-flex; align-items: baseline; gap: 6px; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.pp-srp i { font-style: normal; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.pp-srp .pp-n { font-size: 12px; min-width: 26px; padding: 1px 5px; }
+.pp-sra { flex: none; display: flex; gap: 6px; }
+.pp-sra button { padding: 5px 10px; border-radius: 8px; font-size: 13.5px; }
+.pp-keep.on { background: var(--amber); border-color: var(--amber); color: var(--panel); font-weight: 700; }
+.pp-seta { margin-top: 12px; }
+.pp-setown { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.pp-setown label { display: flex; gap: 8px; align-items: center; font-weight: 600; font-size: 14px; }
+.pp-setown input { padding: 6px 10px; border-radius: 8px; min-width: 220px; }
+.pp-addset { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.pp-addset select { padding: 7px 10px; border-radius: 10px; max-width: 100%; }
+.pp-chipb { font-size: 13px; border-radius: 999px; padding: 4px 12px; }
+@media (max-width: 760px) { .pp-sr { flex-wrap: wrap; } .pp-sra { width: 100%; justify-content: flex-end; } }
 .pp-rlw { display: inline-flex; align-items: stretch; }
 .pp-rlw.used .pp-rl { border-top-right-radius: 0; border-bottom-right-radius: 0; border-color: var(--accent-border); }
 .pp-rladd { border-radius: 0 999px 999px 0; border-left: 0; padding: 0 10px 0 8px; font-weight: 800; font-size: 15px; line-height: 1; border-color: var(--accent-border); color: var(--accent); }
@@ -9896,7 +9923,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.26'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.27'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11727,12 +11754,12 @@ const Prep = {
   },
 
   /* ---------- rolling ---------- */
-  roll(t) {
+  roll(t, quiet) {
     const parts = t.cols.map((col, ci) => {
       const n = ppRnd(t.die), row = t.rows.find((r) => n >= r.r[0] && n <= r.r[1]);
       return { col, n, text: row ? row.c[ci] : '-' };
     });
-    return this.keep(t, { parts });
+    return this.keep(t, { parts }, quiet);
   },
   pick(t, ri, ci) { // choosing a row instead of rolling
     const row = t.rows[ri];
@@ -11740,8 +11767,9 @@ const Prep = {
     const parts = t.cols.map((col, k) => (k === ci || !prev ? { col, n: row.r[0], text: row.c[k] } : prev.parts[k]));
     return this.keep(t, { parts, picked: true });
   },
-  keep(t, res) {
+  keep(t, res, quiet) {
     res.at = Date.now(); this.last[t.key] = res;
+    if (quiet) return res;
     this.st.hist = [{ k: t.key, s: this.text(t, res) }, ...this.st.hist].slice(0, 30); this.saveSt();
     return res;
   },
@@ -11857,7 +11885,7 @@ const Prep = {
       <div class="pp-dacts">${nav ? `<button data-pp="step" data-v="-1" title="Previous (↑ / k)" aria-label="Previous">↑</button><button data-pp="step" data-v="1" title="Next (↓ / j)" aria-label="Next">↓</button>` : ''}${extra}${star ? this.starBtn(star, true) : ''}</div></div></div>`;
   },
   /** The keys in the current list, in order: for ↑ ↓ and j / k. */
-  order() { return [...document.querySelectorAll('#ppL .pp-row')].map((r) => r.dataset.k); },
+  order() { return [...document.querySelectorAll('#ppL .pp-row:not(.pp-go)')].map((r) => r.dataset.k); },
   select(k, { show = true } = {}) {
     this.sel[this.sub] = k;
     if (show) this.showD = true;
@@ -11881,11 +11909,66 @@ const Prep = {
     lp.style.top = t + 'px'; lp.style.maxHeight = (det.clientHeight - t - 8) + 'px';
   },
 
+  /* ---------- Roll sets: several tables rolled at once ---------- */
+  sr: {}, sl: {},
+  setOf(k) {
+    const m = /^set:(combo|grp|fav|my):?(.*)$/.exec(k || ''); if (!m) return null;
+    const [, kind, r] = m, ok = (x) => this.T.has(x) && !this.T.get(x).ref;
+    if (kind === 'combo') { const i = r.indexOf(':'), bk = r.slice(0, i), b = this.book(bk), c = b && (b.combos || []).find((x) => x.name === r.slice(i + 1)); return c && { k, kind, name: c.name, keys: c.tables.map((id) => bk + ':' + id).filter(ok), step: c.step, note: 'Ready-made set' }; }
+    if (kind === 'grp') { const keys = [...this.T.values()].filter((t) => !t.ref && t.group === r).map((t) => t.key); return keys.length ? { k, kind, name: r, keys, note: 'Every table in this group' } : null; }
+    if (kind === 'fav') return { k, kind, name: 'Starred tables', keys: this.st.fav.filter(ok), note: 'Every table you\u2019ve starred' };
+    const my = (this.st.sets || []).find((x) => x.id === r); return my && { k, kind, name: my.name, keys: my.keys.filter(ok), my, note: 'Your set' };
+  },
+  allSets() {
+    const out = [];
+    for (const b of this.books) for (const c of b.combos || []) out.push('set:combo:' + b.id + ':' + c.name);
+    for (const m of this.st.sets || []) out.push('set:my:' + m.id);
+    if (this.st.fav.filter((x) => this.T.has(x)).length > 1) out.push('set:fav');
+    return out.map((k) => this.setOf(k)).filter(Boolean);
+  },
+  setStep(set) {
+    if (set.step) return set.step;
+    const n = new Map(); for (const k of set.keys) { const st = this.T.get(k).step || 3; n.set(st, (n.get(st) || 0) + 1); }
+    return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || 3;
+  },
+  rollSet(set, only) {
+    const R = this.sr[set.k] = this.sr[set.k] || {}, L = this.sl[set.k] = this.sl[set.k] || new Set();
+    for (const k of set.keys) if (only ? k === only : !L.has(k)) R[k] = this.roll(this.T.get(k), true);
+    this._fresh = only || '*';
+  },
+  setText(set) {
+    const R = this.sr[set.k] || {};
+    return set.keys.filter((k) => R[k]).map((k) => this.text(this.T.get(k), R[k])).join(' · ');
+  },
+  setDetail(set) {
+    const R = this.sr[set.k] || {}, L = this.sl[set.k] || new Set(), fr = this._fresh; this._fresh = null;
+    const rows = set.keys.map((k) => {
+      const t = this.T.get(k), r = R[k], kept = L.has(k);
+      const val = r ? r.parts.map((p) => `<span class="pp-srp">${t.cols.length > 1 ? `<i>${esc(p.col)}</i>` : ''}<span class="pp-n">${p.n}</span>${this.linkify(p.text)}</span>`).join('') : '<span class="pp-srp muted">Not rolled yet</span>';
+      return `<div class="pp-sr${kept ? ' kept' : ''}${r && (fr === '*' && !kept || fr === k) ? ' pop' : ''}" data-k="${esc(k)}">
+        <div class="pp-srm"><button class="pp-link pp-srt" data-pp="sel" data-k="${esc(k)}" title="Open this table">d${t.die} · ${esc(t.title)}</button><div class="pp-srv">${val}</div></div>
+        <div class="pp-sra"><button data-pp="setone" title="Re-roll just this one">↻</button><button class="pp-keep${kept ? ' on' : ''}" data-pp="setkeep" title="Keep this result when you roll all again" aria-pressed="${kept}">${kept ? '🔒 Kept' : 'Keep'}</button>${set.my ? `<button data-pp="setrm" title="Take it out of this set" aria-label="Remove">×</button>` : ''}</div></div>`;
+    }).join('');
+    const any = Object.keys(R).length;
+    return this.dHead({ back: 'Tables', eyebrow: `✨ ${esc(set.note)}`, title: set.name, sub: `${set.keys.length} table${set.keys.length === 1 ? '' : 's'}, each rolled separately · results go to Prep › ${esc(PREP_STEPS[this.setStep(set) - 1].t)}`, nav: true })
+      + (set.keys.length ? `<div class="pp-rollbar"><button class="primary pp-big" data-pp="setroll">🎲 Roll all ${set.keys.length}</button><span class="hint">${L.size ? `${L.size} kept · ` : ''}Keep a result you like, then roll the rest again</span></div>` : '<p class="pp-tip">This set is empty. Open any table and use “Add to a set”.</p>')
+      + `<div class="pp-set">${rows}</div>`
+      + (any ? `<div class="pp-ra pp-seta"><button data-pp="setprep">+ Prep</button><button data-pp="setcopy">Copy all</button>${L.size ? '<button data-pp="setunkeep">Unkeep all</button>' : ''}</div>` : '')
+      + `<div class="pp-setown">${set.my ? `<label>Name <input data-pp-in="setname" value="${esc(set.name)}"></label><button data-pp="setdel">Delete this set</button>` : set.keys.length ? `<button data-pp="setsave">Save as my own set…</button><span class="hint">to add or take out tables</span>` : ''}</div>`;
+  },
+  addToSet(tk, id) {
+    this.st.sets = this.st.sets || [];
+    let my = this.st.sets.find((x) => x.id === id);
+    if (!my) { my = { id: 's' + Date.now().toString(36), name: 'My set ' + (this.st.sets.length + 1), keys: [] }; this.st.sets.push(my); }
+    if (!my.keys.includes(tk)) my.keys.push(tk);
+    this.saveSt(); return my;
+  },
+
   /* ---------- Tables ---------- */
   groups() {
     const all = [...this.T.values()], parts = new Map(), rnd = new Map();
     for (const t of all) { if (t.part === 'Random tables') rnd.set(t.group, (rnd.get(t.group) || 0) + 1); else parts.set(t.part, (parts.get(t.part) || 0) + 1); }
-    return [{ k: '', label: `All tables (${all.length})` }, { k: 'fav', label: `★ Starred (${this.st.fav.filter((k) => this.T.has(k)).length})` },
+    return [{ k: '', label: `All tables (${all.length})` }, { k: 'sets', label: `✨ Roll sets (${this.allSets().length})` }, { k: 'fav', label: `★ Starred (${this.st.fav.filter((k) => this.T.has(k)).length})` },
       { group: 'From the chapters', items: [...parts].map(([k, n]) => ({ k: 'p:' + k, label: `${k} (${n})` })) },
       { group: 'Random tables', items: [...rnd].map(([k, n]) => ({ k: 'g:' + k, label: `${k} (${n})` })) }];
   },
@@ -11903,6 +11986,7 @@ const Prep = {
     const toks = fold(this.q).split(/\s+/).filter(Boolean), g = this.lf.tablesGrp || '';
     let list = [...this.T.values()];
     if (g === 'fav') list = this.st.fav.map((k) => this.T.get(k)).filter(Boolean);
+    else if (g === 'sets') list = [];
     else if (g.startsWith('g:')) list = list.filter((t) => t.part === 'Random tables' && t.group === g.slice(2));
     else if (g.startsWith('p:')) list = list.filter((t) => t.part === g.slice(2));
     const out = list.map((t) => ({ t, m: this.match(t, toks) })).filter((x) => x.m.ok);
@@ -11915,20 +11999,34 @@ const Prep = {
     const lvl = this.books.filter((b) => b.levelMatrix && (toks.length ? toks.every((w) => fold(b.levelMatrix.title + ' monster level dungeon').includes(w)) : ['', 'g:Monsters'].includes(this.lf.tablesGrp || '')));
     let html = '', head = null;
     const lvlRows = lvl.map((b) => this.row({ k: 'lvl:' + b.id, lab: '⚔️', emo: true, title: esc(b.levelMatrix.title), sub: 'Pick a level, then roll', on: this.sel.tables === 'lvl:' + b.id })).join('');
+    const g0 = this.lf.tablesGrp || '';
+    if (g0 === '' && !toks.length) {
+      const sets = this.allSets(), inSet = this.setOf(this.sel.tables);
+      if (inSet) html += `<div class="pp-lh">✨ Roll sets<span>several tables at once</span></div>` + this.row({ k: inSet.k, lab: '✨', emo: true, title: esc(inSet.name), sub: `${inSet.keys.length} table${inSet.keys.length === 1 ? '' : 's'}`, on: true });
+      html += `<div class="pp-row pp-go" data-pp="gosets" tabindex="0" role="button"><span class="pp-rlab emo">🎲</span><span class="pp-rm"><b>${inSet ? 'All roll sets' : 'Roll several tables at once'}</b><span>${sets.length} sets · ${esc(sets.slice(0, 4).map((x) => x.name).join(', '))}${sets.length > 4 ? '…' : ''}</span></span><span class="pp-go-arr">›</span></div>`;
+      this._cnt = `${out.length} tables · ${sets.length} sets`;
+    } else if (g0 === 'sets' || toks.length) {
+      const sets = this.allSets().filter((x) => !toks.length || toks.every((w) => fold(x.name + ' set').includes(w)));
+      if (sets.length) html += `<div class="pp-lh">✨ Roll sets<span>several tables at once</span></div>` + sets.map((x) => this.row({ k: x.k, lab: x.kind === 'my' ? '🧺' : x.kind === 'fav' ? '★' : '✨', emo: true, title: esc(x.name), sub: esc(`${x.keys.length} table${x.keys.length === 1 ? '' : 's'} · ` + x.keys.slice(0, 4).map((k) => this.T.get(k).title).join(', ') + (x.keys.length > 4 ? '…' : '')), on: this.sel.tables === x.k })).join('');
+      this._cnt = `${out.length} table${out.length === 1 ? '' : 's'}${sets.length ? ` · ${sets.length} set${sets.length === 1 ? '' : 's'}` : ''}`;
+    }
     if (toks.length && lvlRows) html += lvlRows;
     for (const { t, m } of out) {
       const g = toks.length || this.lf.tablesGrp === 'fav' ? '' : t.part === 'Random tables' ? t.group : t.group;
       if (g !== head) {
-        head = g; if (g) html += `<div class="pp-lh">${esc(g)}${t.part !== 'Random tables' ? `<span>${esc(t.part)}</span>` : '<span>Random tables</span>'}</div>`;
+        head = g;
+        const nRoll = g ? [...this.T.values()].filter((x) => x.group === g && !x.ref).length : 0;
+        if (g) html += `<div class="pp-lh">${esc(g)}${t.part !== 'Random tables' ? `<span>${esc(t.part)}</span>` : '<span>Random tables</span>'}${nRoll > 1 ? `<button class="pp-lhroll" data-pp="grproll" data-k="${esc('set:grp:' + g)}" title="Roll every table in ${esc(g)} at once">🎲 All ${nRoll}</button>` : ''}</div>`;
         if (g === 'Monsters' && !toks.length) html += lvlRows;
       }
       const sub = m.hits && m.hits.size ? `<mark>${esc(t.rows[[...m.hits][0]].c.join(' · ').slice(0, 70))}</mark>${m.hits.size > 1 ? ` +${m.hits.size - 1}` : ''}` : esc(t.hint || (toks.length || this.lf.tablesGrp === 'fav' ? t.group : t.cols.length > 1 ? t.cols.join(' · ') : ''));
       html += this.row({ k: t.key, lab: t.ref ? 'ref' : 'd' + t.die, roll: !t.ref, title: esc(t.title), sub, star: t.key, on: this.sel.tables === t.key });
     }
-    return html || `<p class="pp-none">No table matches “${esc(this.q)}”.</p>`;
+    return html || `<p class="pp-none">${g0 === 'sets' ? 'No sets yet.' : `No table matches “${esc(this.q)}”.`}</p>`;
   },
   tDetail() {
     const k = this.sel.tables;
+    if (k && k.startsWith('set:')) { const set = this.setOf(k); return set ? this.setDetail(set) : '<p class="pp-none">That set has gone.</p>'; }
     if (k && k.startsWith('lvl:')) { const b = this.book(k.slice(4)); return this.dHead({ back: 'Tables', eyebrow: 'Random tables · Monsters', title: b.levelMatrix.title, sub: 'Choose the dungeon level, then roll: it picks the Monster Table and rolls on it for you.' }) + this.lvlCard(b); }
     const t = this.T.get(k); if (!t) return '<p class="pp-none">Pick a table on the left.</p>';
     const b = this.book(t.bk), c = b && b.chapters[t.ch];
@@ -11939,7 +12037,8 @@ const Prep = {
       + (t.ref ? '' : `<div class="pp-rollbar"><button class="primary pp-big" data-pp="droll">🎲 Roll d${t.die}</button>${t.cols.length > 1 ? `<span class="hint">Rolls each column separately</span>` : '<span class="hint">or tap a row to choose it</span>'}</div>`)
       + (res ? `<div class="pp-hero${res.fresh ? ' pop' : ''}">${res.parts.map((p) => `<div class="pp-rp"><span class="pp-n">${p.n}</span>${t.cols.length > 1 ? `<span class="pp-rc">${esc(p.col)}</span>` : ''}<span class="pp-rt">${this.linkify(p.text)}</span></div>`).join('')}
           <div class="pp-ra"><button data-pp="droll">↻ Again</button><button data-pp="toprep" data-k="${esc(t.key)}">+ Prep · ${esc(PREP_STEPS[(t.step || 3) - 1].t)}</button><button data-pp="copy" data-k="${esc(t.key)}">Copy</button>${links}</div></div>` : (links ? `<div class="pp-ra">${links}</div>` : ''))
-      + `<div class="pp-dtab">${this.rowsHtml(t, res, null).replace('<p class="pp-tn">Tap a row to choose it instead of rolling.</p>', '')}</div>`;
+      + `<div class="pp-dtab">${this.rowsHtml(t, res, null).replace('<p class="pp-tn">Tap a row to choose it instead of rolling.</p>', '')}</div>`
+      + (t.ref ? '' : `<div class="pp-addset"><select data-pp-in="addset" aria-label="Add to a set"><option value="">✨ Add to a set to roll with others…</option>${(this.st.sets || []).map((x) => `<option value="${esc(x.id)}"${x.keys.includes(t.key) ? ' disabled' : ''}>${esc(x.name)}${x.keys.includes(t.key) ? ' (already in it)' : ''}</option>`).join('')}<option value="__new">＋ New set</option></select>${(this.st.sets || []).filter((x) => x.keys.includes(t.key)).map((x) => `<button class="pp-chipb" data-pp="sel" data-k="set:my:${esc(x.id)}">🧺 ${esc(x.name)}</button>`).join('')}</div>`);
   },
 
   /* ---------- Adventures ---------- */
@@ -12002,7 +12101,7 @@ const Prep = {
       + `<p class="pp-foot"><button data-pp="load">Load another book file…</button> <button data-pp="unload" data-bk="${esc(b.id)}">Remove this book from this browser</button></p>`;
   },
   tablesHtml() {
-    if (!this.sel.tables || !(this.T.has(this.sel.tables) || this.sel.tables.startsWith('lvl:'))) this.sel.tables = [...this.T.keys()][0];
+    if (!this.sel.tables || !(this.T.has(this.sel.tables) || this.sel.tables.startsWith('lvl:') || this.setOf(this.sel.tables))) this.sel.tables = [...this.T.keys()][0];
     this.tList();
     return this.browseHtml(this.listTop({ id: 'ppQ', ph: 'Find a table… tavern, trap, dragon', val: this.q, grp: this.lf.tablesGrp || '', opts: this.groups(), count: this._cnt })
       + (this.st.hist.length ? this.fold('recent', `<span class="pp-lhs">Recent rolls</span>`, `<div id="ppHist">${this.histHtml()}</div>`, { cls: 'pp-recent', open: false }) : ''));
@@ -12174,6 +12273,29 @@ const Prep = {
         this.select(k); return;
       }
       if (a === 'rowroll') { ev.stopPropagation(); const x = this.T.get(el.dataset.k); if (!x) return; const r = this.roll(x); r.fresh = true; this.select(x.key, { show: !matchMedia('(max-width: 760px)').matches || this.showD }); r.fresh = false; return; }
+      if (a === 'gosets') { this.lf.tablesGrp = 'sets'; const gs = $('#ppGrp'); if (gs) gs.value = 'sets'; this.refreshList(); const l = $('#ppLP'); if (l) l.scrollTop = 0; return; }
+      if (a === 'grproll') { ev.stopPropagation(); const set = this.setOf(el.dataset.k); if (!set) return; this.rollSet(set); this.select(set.k); return; }
+      if (['setroll', 'setone', 'setkeep', 'setrm', 'setprep', 'setcopy', 'setsave', 'setdel', 'setunkeep'].includes(a)) {
+        const set = this.setOf(this.sel.tables); if (!set) return;
+        const rk = el.closest('.pp-sr') && el.closest('.pp-sr').dataset.k, L = this.sl[set.k] = this.sl[set.k] || new Set();
+        if (a === 'setroll') this.rollSet(set);
+        else if (a === 'setone') this.rollSet(set, rk);
+        else if (a === 'setkeep') { if (L.has(rk)) L.delete(rk); else L.add(rk); }
+        else if (a === 'setunkeep') L.clear();
+        else if (a === 'setrm') { set.my.keys = set.my.keys.filter((x) => x !== rk); this.saveSt(); this.refreshList(); }
+        else if (a === 'setcopy') { const s2 = this.setText(set); if (s2) this.copy(`${set.name}: ${s2}`); return; }
+        else if (a === 'setprep') { const s2 = this.setText(set); if (!s2) return; const st = this.setStep(set); this.addLine(st - 1, `${set.name}: ${s2}`); toast(`Added to Prep › ${PREP_STEPS[st - 1].t}`, 'ok', 2200); return; }
+        else if (a === 'setsave') {
+          this.st.sets = this.st.sets || []; const my = { id: 's' + Date.now().toString(36), name: set.name + ' (mine)', keys: [...set.keys] }; this.st.sets.push(my); this.saveSt();
+          this.sr['set:my:' + my.id] = { ...(this.sr[set.k] || {}) }; this.refreshList(); this.select('set:my:' + my.id); toast('Saved: rename it, or take tables out with ×', 'ok', 2600); return;
+        }
+        else if (a === 'setdel') {
+          return ask('Delete this set?', `<p>“${esc(set.name)}” is deleted. The tables themselves stay.</p>`, [{ label: 'Cancel', value: null }, { label: 'Delete', value: true, kind: 'danger' }]).then((ok) => {
+            if (!ok) return; this.st.sets = this.st.sets.filter((x) => x !== set.my); this.saveSt(); this.sel.tables = [...this.T.keys()][0]; this.render();
+          });
+        }
+        const d = $('#ppD'); if (d) d.innerHTML = this.tDetail(); return;
+      }
       if (a === 'droll') { const x = this.T.get(this.sel.tables); if (!x) return; const r = this.roll(x); r.fresh = true; this.refreshCard(x.key); r.fresh = false; return; }
       if (a === 'step') { const o = this.order(), i = o.indexOf(this.sub === 'guide' ? this.sel.guide : this.sel[this.sub]); const k = o[Math.max(0, Math.min(o.length - 1, i + +el.dataset.v))]; if (k) this.select(k); return; }
       if (a === 'backlist') { this.showD = false; const two = $('#detail .pp-two'); if (two) two.classList.remove('show-d'); $('#detail').scrollTop = 0; return; }
@@ -12223,7 +12345,7 @@ const Prep = {
     document.addEventListener('keydown', (ev) => { // ↑ ↓ / j k step through the list; Enter on a row opens it
       if (!this.on || this.sub === 'prep' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
       const ae = document.activeElement, typing = ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable);
-      if (ev.key === 'Enter' && ae && ae.matches && ae.matches('#ppL .pp-row')) { ev.preventDefault(); this.select(ae.dataset.k); return; }
+      if (ev.key === 'Enter' && ae && ae.matches && ae.matches('#ppL .pp-row')) { ev.preventDefault(); if (ae.classList.contains('pp-go')) ae.click(); else this.select(ae.dataset.k); return; }
       if (typing || !['ArrowUp', 'ArrowDown', 'j', 'k'].includes(ev.key) || document.querySelector('dialog[open]')) return;
       ev.preventDefault(); ev.stopPropagation();
       const o = this.order(), i = o.indexOf(this.sel[this.sub]), d = ev.key === 'ArrowUp' || ev.key === 'k' ? -1 : 1;
@@ -12242,6 +12364,7 @@ const Prep = {
       else if (k === 'secret') { p.secrets[+el.dataset.s].t = el.value; this.markStep(3); }
       else if (k === 'name') { p.name = el.value; const o = document.querySelector(`#detail [data-pp-in="pick"] option[value="${CSS.escape(p.id)}"]`); if (o) o.textContent = p.name || 'Untitled'; }
       else if (k === 'date') p.date = el.value;
+      else if (k === 'setname') { const set = this.setOf(this.sel.tables); if (set && set.my) { set.my.name = el.value || 'My set'; this.saveSt(); const r = document.querySelector(`#ppL .pp-row[data-k="${CSS.escape(set.k)}"] .pp-rm b`); if (r) r.textContent = set.my.name; const h = $('#ppD .pp-dt h2'); if (h) h.textContent = set.my.name; } return; }
       else return;
       this.savePreps();
     });
@@ -12250,6 +12373,10 @@ const Prep = {
       const el = ev.target;
       if (el.id === 'ppFile') { const f = el.files && el.files[0]; el.value = ''; if (f) this.loadFile(f); return; }
       if (el.id === 'ppGrp') { this.lf[this.sub + 'Grp'] = el.value; this.refreshList(); return; }
+      if (el.dataset && el.dataset.ppIn === 'addset') {
+        if (!el.value) return; const my = this.addToSet(this.sel.tables, el.value === '__new' ? null : el.value);
+        toast(`Added to ${my.name}`, 'ok', 2000); this.refreshList(); const d = $('#ppD'); if (d) d.innerHTML = this.tDetail(); return;
+      }
       const k = el.dataset && el.dataset.ppIn; if (!k) return;
       if (k === 'pick') { if (el.value === '__new') this.newPrep(); else { this.st.cur = el.value; this.saveSt(); } this.render(); return; }
       if (k === 'adv') { this.cur().adv = el.value; this.savePreps(); this.renderKeep(); return; }

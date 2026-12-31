@@ -9566,8 +9566,14 @@ const Importer = {
 
   async importFile(file) {
     if (!file) return;
-    let payload;
-    try { payload = readImportPayload(JSON.parse(await file.text())); }
+    let payload, raw;
+    try { raw = JSON.parse(await file.text()); } catch (err) { toast('Import failed: ' + err.message, 'err', 8000); return; }
+    if (raw && raw.kind === 'gm-book') { // a GM book file belongs in Prep, not the library
+      if (Prep.off) { toast('This copy was made without the Prep tab, so it can\u2019t load a GM book.', 'warn', 6000); return; }
+      $('#importDlg').close?.(); if (!Prep.on) Prep.open('guide');
+      await Prep.loadFile({ text: async () => JSON.stringify(raw) }); return;
+    }
+    try { payload = readImportPayload(raw); }
     catch (err) { toast('Import failed: ' + err.message, 'err', 8000); return; }
     for (const t of payload.types) if (t && t.key) Types.ensure(t.key, t.label);
     const nIcons = await importIconOverrides(payload.icons, false);
@@ -9816,7 +9822,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.24'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.25'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {

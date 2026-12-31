@@ -4338,7 +4338,7 @@ function spellsHtml() {
   // A Wizard: what the spellbook is and how preparing works, in plain words, while the whole list is open.
   const bookCls = showAll ? D.casting.find((x) => bookClass(x.cls) && limits[x.cls]) : null;
   const bookNote = bookCls ? (() => { const bk = bookSpells(list, bookCls.cls), l = limits[bookCls.cls] || {}, n = prepCounts(list, bookCls.cls), un = bk.filter((s) => !s.prepared).length;
-    return `<div class="sp-book small"><p><b>Your spellbook</b> holds every ${esc(bookCls.cls)} spell you've learnt. ${bookSentence(list, bookCls.cls)}</p><p>Each day you <b>prepare</b> some of them, and only prepared spells can be cast: <b>${n.prepared} of ${l.prepared ?? '?'}</b> allowed.</p>
+    return `<div class="sp-book small">${bookBlock(list, bookCls.cls)}
       <ul><li><b>Bright rows</b>: prepared, ready to cast.</li><li><b>Faded rows</b> marked <span class="tag book">In spellbook · not prepared</span>: yours, but not ready${un ? ` (${un})` : ''}. Open one and tap <b>Prepare</b>.</li><li>Under <b>Not in your spellbook</b> at each level: ${esc(bookCls.cls)} spells you haven't learnt. <b>+</b> adds one to your book.</li></ul>
       <p class="muted">Cantrips aren't kept in the book: you always know them.</p></div>`; })() : '';
   return `${castCardHtml()}<div class="card sp-card nrs v-${listView('sp')}${spHide.map((k) => ' hide-' + k).join('')}" data-cwbox="sp" style="${cwStyle('sp', spHide)}">${tools}${bookNote}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
@@ -4448,14 +4448,15 @@ function bookInfo(list, cls) {
   return { total: bk.length, own, extra, free, g, lvl, left: free != null ? Math.max(0, free - own) : null, copied: free != null ? Math.max(0, own - free) : 0, feature: bk.find((s) => s.book)?.book || '' };
 }
 /** "spellbook 10 · 16 free to add", short, for counts lines. */
-const bookShort = (list, cls) => { const b = bookInfo(list, cls); return `spellbook ${b.total}${b.left ? ` · ${b.left} free to add` : ''}`; };
-/** The spellbook's numbers in a sentence. */
-function bookSentence(list, cls) {
-  const b = bookInfo(list, cls);
-  if (b.free == null) return `Your spellbook has <b>${b.total}</b> spell${b.total === 1 ? '' : 's'}.`;
-  return `Your spellbook has <b>${b.total}</b> spell${b.total === 1 ? '' : 's'}. Your ${b.lvl} ${esc(cls)} level${b.lvl > 1 ? 's' : ''} give <b>${b.free}</b> free (${b.g.start} at level 1, then ${b.g.per} each level): `
-    + (b.left ? `<b>${Math.min(b.own, b.free)}</b> added, <b>${b.left}</b> still to add.` : `all <b>${b.free}</b> added${b.copied ? `, plus ${b.copied} copied in` : ''}.`)
-    + (b.extra ? ` Plus <b>${b.extra}</b> free from ${esc(b.feature)}.` : '');
+const bookShort = (list, cls) => { const b = bookInfo(list, cls); return `spellbook ${b.total}${b.left ? ` · ${b.left} more free` : ''}`; };
+/** The spellbook and prepared numbers as two plain lines, with where each number comes from underneath. */
+function bookBlock(list, cls) {
+  const b = bookInfo(list, cls), l = prepLimits(D)[cls] || {}, n = prepCounts(list, cls);
+  const more = b.left ? ` · <b>${b.left}</b> more free` : '';
+  const why = [l.prepared != null ? `<b>Prepared</b>: the table's Prepared Spells column (${l.prepared} at ${esc(cls)} ${b.lvl}).` : '',
+    b.free != null ? `<b>Spellbook</b>: not in the table. The Spellcasting rules give ${b.g.start} free at level 1, then ${b.g.per} each level: ${b.free} by level ${b.lvl}${b.extra ? `, plus ${b.extra} from ${esc(b.feature)}` : ''}.` : ''].filter(Boolean).join('<br>');
+  return `<div class="bk-lines"><div><span>Spellbook <span class="muted">(spells you've learnt)</span></span><span><b>${b.total}</b> spell${b.total === 1 ? '' : 's'}${more}</span></div>
+    <div><span>Prepared <span class="muted">(ready to cast today)</span></span><span><b>${n.prepared}</b> of ${l.prepared ?? '?'}</span></div></div>${why ? `<p class="small muted bk-why">${why}</p>` : ''}`;
 }
 
 function classPool(list, limits, q) {
@@ -4495,8 +4496,10 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
   const levels = [...new Set(all.map((e) => P.spellLevel(e)))].sort((a, b) => a - b);
   const head = () => { const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
     const bk = bookClass(cls);
-    return (bk ? `<span class="cb-book">${bookSentence(characterSpells(CL(), lib), cls)}</span>` : '') + [l.cantrips != null ? `Cantrips <b>${n.cantrips} of ${l.cantrips}</b>${n.cantrips >= l.cantrips ? ' (full: ⇄ swaps)' : ''}` : '', l.prepared != null ? `Prepared <b>${n.prepared} of ${l.prepared}</b> allowed${n.prepared >= l.prepared && !bk ? ' (full: ⇄ swaps)' : ''}` : ''].filter(Boolean).join(' · ')
+    return [l.cantrips != null ? `Cantrips <b>${n.cantrips} of ${l.cantrips}</b>${n.cantrips >= l.cantrips ? ' (full: ⇄ swaps)' : ''}` : '', l.prepared != null && !bk ? `Prepared <b>${n.prepared} of ${l.prepared}</b> allowed${n.prepared >= l.prepared && !bk ? ' (full: ⇄ swaps)' : ''}` : ''].filter(Boolean).join(' · ')
       + (bk ? '<br><span class="small muted"><b>+ Book</b> adds a spell to your spellbook. <b>+ Prepare</b> adds it and prepares it too.</span>' : ''); };
+  // A spellbook's numbers sit above the sticky bar (they scroll away), so the list keeps its room on a phone.
+  const bookTop = () => (bookClass(cls) ? bookBlock(characterSpells(CL(), lib), cls) : '');
   const html = () => {
     const have = new Set((CL().spells || []).map((s) => fold(s.name)));
     const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
@@ -4513,7 +4516,7 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
       return `<div class="opt-row add-sp${h ? ' have' : ''}${ob ? ' offbook' : ''}">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
     }).join('')}</details>`).join('') || '<p class="muted">No matches.</p>';
   };
-  const v = await ask(`${cls} spells`, `<div class="sf-sticky"><p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel, { order: true })}</div></div><div id="cbList" class="choice">${html()}</div>`,
+  const v = await ask(`${cls} spells`, `<div id="cbBook" class="cb-book">${bookTop()}</div><div class="sf-sticky"><p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel, { order: true })}</div></div><div id="cbList" class="choice">${html()}</div>`,
     [{ label: 'Done', value: null, kind: 'primary' }], {
       onOpen: (body) => body.querySelector('#cbQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#cbList').innerHTML = html(); }),
       onBody: (ev, finish) => {
@@ -4527,6 +4530,7 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
           const list = $('#cbList');
           if (list) list.innerHTML = html();
           const hd = $('#cbHead'); if (hd) hd.innerHTML = head();
+          const bt = $('#cbBook'); if (bt) bt.innerHTML = bookTop();
           if (scroller && top != null) scroller.scrollTop = top;
         });
       },
@@ -4564,8 +4568,8 @@ async function learnClassSpell(cls, id, { how } = {}) {
   // A Wizard learns a spell into the spellbook first; preparing it is a separate choice (and needs room, or a swap).
   if (!cantrip && bookClass(cls) && how !== 'prep') {
     const how = await ask(`Add ${e.name} to your spellbook`, `<p>Your <b>spellbook</b> holds the spells you've learnt. You then <b>prepare</b> the ones you want each day; only prepared spells can be cast.</p>
-      <p>${bookSentence(list, cls)}</p><p>Prepared now: <b>${n.prepared} of ${l.prepared ?? '?'}</b> allowed${full ? ' (full: preparing this one means unpreparing another)' : ''}.</p>
-      <p class="small muted">Rules: the spells you gain with each level are free. Copying one you've found (a scroll or another book) takes 2 hours and 50 GP per spell level; take any gold off yourself.</p>`,
+      ${bookBlock(list, cls)}${full ? '<p>Your prepared spells are full: preparing this one means unpreparing another.</p>' : ''}
+      <p class="small muted">Copying one you've found (a scroll or another book) takes 2 hours and 50 GP per spell level; take any gold off yourself.</p>`,
       [{ label: 'Cancel', value: null }, { label: 'Add, not prepared', value: 'book' }, { label: full ? 'Add and swap it in' : 'Add and prepare', value: 'prep', kind: 'primary' }]);
     if (!how) return;
     if (how === 'book' || !full) {

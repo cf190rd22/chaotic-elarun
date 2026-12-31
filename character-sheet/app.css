@@ -3759,3 +3759,7 @@ body.ch-locked .mn-lock{display:inline-flex}
 .opt-row.add-sp > .cb-pair > button.sm { width: 100%; justify-content: center; text-align: center; padding-left: 4px; padding-right: 4px; }
 @media (pointer: coarse) { .opt-row.add-sp > .cb-pair > button.sm { min-height: 44px; } }
 .cb-book { display: block; margin-bottom: .25rem; }
+.bk-lines { display: grid; gap: 4px; margin: .2rem 0; }
+.bk-lines > div { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.bk-why { margin: .3rem 0 .4rem; }
+.bk-lines > div > span:last-child { white-space: nowrap; text-align: right; }

@@ -1800,6 +1800,80 @@ textarea.pp-notes { display: block; font-family: inherit; font-size: 15px; line-
 .pp-chk input { width: 18px; height: 18px; accent-color: var(--ok); margin: 0; }
 .pp-sin { flex: 1; min-width: 0; border-radius: 8px; padding: 6px 8px; }
 .pp-secrets li.done .pp-sin { text-decoration: line-through; color: var(--muted); }
+/* Prep browser: list on the left, the page on the right (the library's layout) */
+.pp-two { display: grid; grid-template-columns: minmax(290px, 370px) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+.pp-lp { position: sticky; top: 62px; max-height: calc(100vh - 180px); overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overscroll-behavior: contain; }
+.pp-lt { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 10px; border-bottom: 1px solid var(--border); }
+.pp-lt input[type=search] { font-size: 15px; padding: 8px 10px; border-radius: 8px; }
+.pp-lt2 { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.pp-cnt { font-size: 13px; color: var(--muted); flex: 1; }
+.pp-lt2 select { max-width: 64%; padding: 5px 8px; border-radius: 8px; font-size: 13.5px; }
+.pp-lh { position: sticky; top: 0; padding: 14px 12px 6px; font-size: 13px; font-weight: 700; color: var(--text); display: flex; gap: 8px; align-items: baseline; background: var(--panel); }
+.pp-lh span { font-weight: 500; color: var(--muted); font-size: 12px; }
+.pp-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 8px 6px 0; border-top: 1px solid var(--border); cursor: pointer; position: relative; }
+.pp-row:hover { background: var(--hover); }
+.pp-row.on { background: var(--sel); box-shadow: inset 3px 0 0 var(--accent); }
+.pp-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pp-rlab { flex: none; width: 58px; text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+button.pp-rlab.roll { width: 46px; margin-left: 8px; margin-right: 4px; height: 34px; padding: 0; border-radius: 8px; background: var(--accent-dim); border: 1px solid var(--accent-border); color: var(--accent); font-weight: 800; }
+button.pp-rlab.roll:hover { background: var(--accent); color: var(--accent-text); }
+button.pp-rlab.roll:active { transform: scale(.93); }
+.pp-rm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pp-rm b { font-weight: 600; font-size: 15px; line-height: 1.3; }
+.pp-rm span { font-size: 13px; color: var(--muted); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pp-rs { flex: none; border: 0; background: none; font-size: 19px; color: var(--muted); padding: 6px 8px; line-height: 1; }
+.pp-rs:hover { background: none; color: var(--amber); }
+.pp-rs.on { color: var(--amber); }
+.pp-rs.big { font-size: 22px; border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; background: var(--panel); }
+.pp-recent { border-bottom: 1px solid var(--border); padding: 8px 10px; }
+.pp-recent > summary { font-size: 13px; font-weight: 700; }
+.pp-lhs { font-size: 13px; }
+.pp-hist2 { display: grid; gap: 4px; margin-top: 6px; }
+.pp-hist2 button { text-align: left; white-space: normal; font-size: 13px; padding: 5px 8px; border-radius: 8px; display: flex; flex-direction: column; }
+.pp-hist2 i { font-style: normal; color: var(--muted); font-size: 12px; }
+.pp-dp { min-width: 0; padding-bottom: 40px; }
+.pp-dh { margin-bottom: 14px; }
+.pp-dback { display: none; border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px 0; margin-bottom: 4px; }
+.pp-dhr { display: flex; gap: 14px; align-items: flex-start; }
+.pp-dt { flex: 1; min-width: 0; }
+.pp-eb { font-size: 13px; color: var(--muted); font-weight: 600; }
+.pp-dt h2 { margin: 2px 0 4px; font-size: 28px; line-height: 1.2; }
+.pp-dt p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.pp-link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; white-space: normal; text-align: left; }
+.pp-link:hover { background: none; text-decoration: underline; }
+.pp-dacts { flex: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.pp-dacts > button:not(.pp-rs):not(.primary) { min-width: 36px; padding: 6px 9px; border-radius: 8px; }
+.pp-dacts .primary { padding: 8px 14px; border-radius: 10px; }
+.pp-rollbar { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; flex-wrap: wrap; }
+.pp-big { font-size: 16px; padding: 10px 20px; border-radius: 12px; }
+.pp-big:active { transform: scale(.97); }
+.pp-hero { padding: 14px 16px; border-radius: 12px; background: var(--accent-dim); border: 1px solid var(--accent-border); margin-bottom: 14px; }
+.pp-hero.pop { animation: ppPop .28s ease-out; }
+.pp-hero .pp-rt { font-size: 20px; }
+.pp-hero .pp-n { font-size: 15px; min-width: 36px; padding: 3px 8px; }
+.pp-dtab { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 6px 0 4px; }
+.pp-dtab .pp-rows-w { padding: 0 12px 8px; }
+.pp-dtab .pp-rows td { padding: 8px 8px; font-size: 15px; }
+.pp-dtab .pp-rows th { padding: 8px; }
+.pp-dp .pp-lvl { max-width: 720px; }
+.pp-dp .pp-lvl .pp-tt { visibility: hidden; }
+.pp-rlab.emo { font-size: 22px; color: inherit; font-weight: 400; }
+.pp-dp .pp-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.pp-rlw { display: inline-flex; align-items: stretch; }
+.pp-rlw.used .pp-rl { border-top-right-radius: 0; border-bottom-right-radius: 0; border-color: var(--accent-border); }
+.pp-rladd { border-radius: 0 999px 999px 0; border-left: 0; padding: 0 10px 0 8px; font-weight: 800; font-size: 15px; line-height: 1; border-color: var(--accent-border); color: var(--accent); }
+.pp-rladd:hover { background: var(--accent); color: var(--accent-text); }
+.pp-rlw.used .pp-rl span { background: var(--ok); }
+.pp-rhint { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+@media (max-width: 760px) {
+  .pp-two { grid-template-columns: minmax(0, 1fr); }
+  .pp-lp { position: static; max-height: none !important; border-radius: 12px; }
+  .pp-two.show-d .pp-lp, .pp-two:not(.show-d) .pp-dp { display: none; }
+  .pp-dback { display: inline-block; }
+  .pp-dhr { flex-wrap: wrap; }
+  .pp-dt h2 { font-size: 23px; }
+  .pp-dacts { width: 100%; justify-content: flex-start; }
+}
 /* DM screen */
 body.screen-on:not(.tool-open) .layout { grid-template-columns: minmax(0, 1fr); }
 body.screen-on:not(.tool-open) #listPane { display: none; }
@@ -9822,7 +9896,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.25'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.26'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11604,7 +11678,7 @@ const ppRnd = (n) => {
 };
 
 const Prep = {
-  on: false, books: [], T: new Map(), sub: 'prep', view: null, q: '', grp: '', gq: '',
+  on: false, books: [], T: new Map(), sub: 'prep', view: null, q: '', grp: '', gq: '', sel: {}, lf: {}, showD: false,
   open_: new Set(), more: new Set(), last: {},
   st: { fav: [], hist: [], cur: null, lvl: '1' },
   preps: [],
@@ -11648,7 +11722,7 @@ const Prep = {
     App.renderTabs();
   },
   setSub(sub, quiet) {
-    this.sub = sub; this.view = null; safeLocal.set('dndref.prepSub', sub);
+    this.sub = sub; this.view = null; this.showD = false; safeLocal.set('dndref.prepSub', sub);
     if (!quiet) { this.render(); $('#detail').scrollTop = 0; }
   },
 
@@ -11702,7 +11776,7 @@ const Prep = {
     const body = this.sub === 'prep' ? this.prepHtml() : !this.books.length ? this.emptyHtml() : this.sub === 'adv' ? this.advHtml() : this.sub === 'tables' ? this.tablesHtml() : this.guideHtml();
     el.innerHTML = `<div class="pp"><div class="pp-top"><div class="pp-subs" role="tablist">${subs.map(([k, i, l]) => `<button role="tab" aria-selected="${this.sub === k}" class="${this.sub === k ? 'on' : ''}" data-pp="sub" data-k="${k}"><span aria-hidden="true">${i}</span> ${l}</button>`).join('')}</div></div>
       <div class="pp-body">${body}</div><input type="file" id="ppFile" accept=".json,application/json" hidden></div>`;
-    this.grow();
+    this.grow(); this.fit();
   },
   grow() { for (const t of document.querySelectorAll('#detail .pp-notes')) { t.style.height = 'auto'; t.style.height = Math.max(76, t.scrollHeight + 2) + 'px'; } },
   emptyHtml() {
@@ -11752,14 +11826,68 @@ const Prep = {
         <div class="pp-ra"><button data-pp="lvlroll">↻ Again</button><button data-pp="toprep" data-txt="${esc(r.text)}" data-step="7">+ Prep</button><button data-pp="copy" data-txt="${esc(r.text)}">Copy</button><button data-pp="totable" data-k="${esc(r.tk)}">Open ${esc(t ? t.title : '')}</button></div></div>` : ''}</div>`;
   },
 
+  /* ---------- the browser: list on the left, the page on the right (like the library) ---------- */
+  isFav(k) { return this.st.fav.includes(k); },
+  toggleFav(k) {
+    const i = this.st.fav.indexOf(k); if (i >= 0) this.st.fav.splice(i, 1); else this.st.fav.push(k); this.saveSt();
+    const on = this.isFav(k);
+    for (const b of document.querySelectorAll(`#detail [data-pp="star"][data-k="${CSS.escape(k)}"], #detail [data-ppt="${CSS.escape(k)}"] > .pp-th .pp-star`)) {
+      b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; b.title = on ? 'Unstar' : 'Star';
+    }
+    const n = $('#ppFavN'); if (n) n.textContent = this.favCount();
+    if (this.lf[this.sub + 'Grp'] === 'fav') this.refreshList();
+  },
+  favCount() { const k = { tables: (x) => this.T.has(x), guide: (x) => x.startsWith('ch:'), adv: (x) => x.startsWith('adv:') }[this.sub]; return k ? this.st.fav.filter(k).length : 0; },
+  starBtn(k, big) { const on = this.isFav(k); return `<button class="pp-rs${big ? ' big' : ''}${on ? ' on' : ''}" data-pp="star" data-k="${esc(k)}" title="${on ? 'Unstar' : 'Star'}" aria-label="Star">${on ? '★' : '☆'}</button>`; },
+  row({ k, lab, roll, title, sub, star, on, emo }) {
+    return `<div class="pp-row${on ? ' on' : ''}" data-pp="sel" data-k="${esc(k)}" tabindex="0" role="button" aria-current="${!!on}">
+      ${roll ? `<button class="pp-rlab roll" data-pp="rowroll" data-k="${esc(k)}" title="Roll ${esc(lab)} without leaving the list">${esc(lab)}</button>` : `<span class="pp-rlab${emo ? ' emo' : ''}">${lab}</span>`}
+      <span class="pp-rm"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</span>${star ? this.starBtn(star) : ''}</div>`;
+  },
+  two(list, detail) {
+    return `<div class="pp-two${this.showD ? ' show-d' : ''}"><aside class="pp-lp" id="ppLP">${list}</aside><section class="pp-dp" id="ppD">${detail}</section></div>`;
+  },
+  listTop({ id, ph, val, grp, opts, count }) {
+    return `<div class="pp-lt"><span class="clearable"><input id="${id}" type="search" placeholder="${esc(ph)}" value="${esc(val)}" autocomplete="off" spellcheck="false" aria-label="${esc(ph)}"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span>
+      <div class="pp-lt2"><span class="pp-cnt" id="ppCnt">${count}</span>${opts ? `<select id="ppGrp" aria-label="Show">${opts.map((o) => o.group ? `<optgroup label="${esc(o.group)}">${o.items.map((x) => `<option value="${esc(x.k)}"${x.k === grp ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</optgroup>` : `<option value="${esc(o.k)}"${o.k === grp ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}</div></div>`;
+  },
+  dHead({ back, eyebrow, title, sub, star, nav = true, extra = '' }) {
+    return `<div class="pp-dh"><button class="pp-dback" data-pp="backlist">‹ ${esc(back)}</button>
+      <div class="pp-dhr"><div class="pp-dt">${eyebrow ? `<span class="pp-eb">${eyebrow}</span>` : ''}<h2>${esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>
+      <div class="pp-dacts">${nav ? `<button data-pp="step" data-v="-1" title="Previous (↑ / k)" aria-label="Previous">↑</button><button data-pp="step" data-v="1" title="Next (↓ / j)" aria-label="Next">↓</button>` : ''}${extra}${star ? this.starBtn(star, true) : ''}</div></div></div>`;
+  },
+  /** The keys in the current list, in order: for ↑ ↓ and j / k. */
+  order() { return [...document.querySelectorAll('#ppL .pp-row')].map((r) => r.dataset.k); },
+  select(k, { show = true } = {}) {
+    this.sel[this.sub] = k;
+    if (show) this.showD = true;
+    for (const r of document.querySelectorAll('#ppL .pp-row')) { const on = r.dataset.k === k; r.classList.toggle('on', on); r.setAttribute('aria-current', on); }
+    const two = $('#detail .pp-two'); if (two) two.classList.toggle('show-d', this.showD);
+    const d = $('#ppD'); if (d) { d.innerHTML = this.detailHtml(); this.grow(); }
+    const r = document.querySelector(`#ppL .pp-row[data-k="${CSS.escape(k)}"]`); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' });
+    const det = $('#detail'), top = $('#detail .pp-top'), two2 = $('#detail .pp-two');
+    if (two2) { const y = two2.offsetTop - (top ? top.offsetHeight : 0) - 4; if (det.scrollTop > y || this.showD) det.scrollTop = Math.min(det.scrollTop, Math.max(0, y)); }
+  },
+  refreshList() { const l = $('#ppL'); if (l) l.innerHTML = this.listHtml(); const c = $('#ppCnt'); if (c) c.textContent = this._cnt || ''; },
+  listHtml() { return this.sub === 'tables' ? this.tList() : this.sub === 'adv' ? this.aList() : this.gList(); },
+  detailHtml() { return this.sub === 'tables' ? this.tDetail() : this.sub === 'adv' ? this.aDetail() : this.gDetail(); },
+  browseHtml(top) {
+    const list = this.listHtml();
+    return this.two(top + `<div class="pp-l" id="ppL">${list}</div>`, this.detailHtml());
+  },
+  fit() { // the list scrolls on its own, under the sticky bar
+    const lp = $('#ppLP'), top = $('#detail .pp-top'), det = $('#detail'); if (!lp || !det) return;
+    const t = top ? top.offsetHeight : 0;
+    lp.style.top = t + 'px'; lp.style.maxHeight = (det.clientHeight - t - 8) + 'px';
+  },
+
   /* ---------- Tables ---------- */
   groups() {
-    const all = [...this.T.values()];
-    const out = [{ k: '', label: 'All', n: all.length }, { k: 'fav', label: '★ Starred', n: this.st.fav.filter((k) => this.T.has(k)).length }];
-    const seen = new Map();
-    for (const t of all) { const k = t.part === 'Random tables' ? 'g:' + t.group : 'p:' + t.part; seen.set(k, (seen.get(k) || 0) + 1); }
-    for (const [k, n] of seen) out.push({ k, label: k.startsWith('g:') ? k.slice(2) : k.slice(2), n });
-    return out;
+    const all = [...this.T.values()], parts = new Map(), rnd = new Map();
+    for (const t of all) { if (t.part === 'Random tables') rnd.set(t.group, (rnd.get(t.group) || 0) + 1); else parts.set(t.part, (parts.get(t.part) || 0) + 1); }
+    return [{ k: '', label: `All tables (${all.length})` }, { k: 'fav', label: `★ Starred (${this.st.fav.filter((k) => this.T.has(k)).length})` },
+      { group: 'From the chapters', items: [...parts].map(([k, n]) => ({ k: 'p:' + k, label: `${k} (${n})` })) },
+      { group: 'Random tables', items: [...rnd].map(([k, n]) => ({ k: 'g:' + k, label: `${k} (${n})` })) }];
   },
   match(t, toks) {
     if (!toks.length) return { ok: true, hits: null };
@@ -11771,106 +11899,132 @@ const Prep = {
     const hits = inHead ? null : new Set(rowsTxt.map((x, i) => (toks.some((w) => x.includes(w)) ? i : -1)).filter((i) => i >= 0));
     return { ok: true, hits, score: (fold(t.title).includes(toks.join(' ')) ? 3 : 0) + (inHead ? 1 : 0) };
   },
-  tablesHtml() {
-    return `<div class="pp-tools"><span class="clearable pp-search"><input id="ppQ" type="search" placeholder="Find a table… strong start, tavern, trap, dragon" value="${esc(this.q)}" autocomplete="off" spellcheck="false" aria-label="Find a table"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span></div>
-      <div class="pp-chips">${this.groups().map((c) => `<button class="pp-chip${this.grp === c.k ? ' on' : ''}" data-pp="grp" data-k="${esc(c.k)}">${esc(c.label)}<span>${c.n}</span></button>`).join('')}</div>
-      <div id="ppHist">${this.histHtml()}</div><div id="ppList">${this.listHtml()}</div>`;
-  },
-  histHtml() {
-    const h = this.st.hist.filter((x) => this.T.has(x.k)).slice(0, 8);
-    if (!h.length) return '';
-    return `<div class="pp-hist"><span class="pp-hl">Recent</span>${h.map((x) => `<button data-pp="totable" data-k="${esc(x.k)}" title="${esc(this.T.get(x.k).title)}"><i>${esc(this.T.get(x.k).title)}</i> ${esc(x.s.length > 60 ? x.s.slice(0, 58) + '…' : x.s)}</button>`).join('')}</div>`;
-  },
-  listHtml() {
-    const toks = fold(this.q).split(/\s+/).filter(Boolean);
+  tItems() {
+    const toks = fold(this.q).split(/\s+/).filter(Boolean), g = this.lf.tablesGrp || '';
     let list = [...this.T.values()];
-    if (this.grp === 'fav') list = this.st.fav.map((k) => this.T.get(k)).filter(Boolean);
-    else if (this.grp.startsWith('g:')) list = list.filter((t) => t.part === 'Random tables' && t.group === this.grp.slice(2));
-    else if (this.grp.startsWith('p:')) list = list.filter((t) => t.part === this.grp.slice(2));
-    const rows = list.map((t) => ({ t, m: this.match(t, toks) })).filter((x) => x.m.ok);
-    if (toks.length) rows.sort((a, b) => (b.m.score || 0) - (a.m.score || 0));
-    const favs = !toks.length && !this.grp ? this.st.fav.map((k) => this.T.get(k)).filter(Boolean) : [];
-    let html = '', head = null, cur = '';
-    const flush = () => { if (head !== null) html += this.fold('g.' + head, `<span class="pp-gh">${esc(head)}${this._hp ? `<span>${esc(this._hp)}</span>` : ''}</span>`, `<div class="pp-list">${cur}</div>`, { cls: 'pp-grp' }); cur = ''; };
-    if (favs.length) html += this.fold('g.★ Starred', '<span class="pp-gh">★ Starred</span>', `<div class="pp-list">${favs.map((t) => this.card(t, { compact: true })).join('')}</div>`, { cls: 'pp-grp' });
-    const lvlBooks = this.books.filter((b) => b.levelMatrix && (!toks.length ? !this.grp || this.grp === 'g:Monsters' : toks.every((w) => fold(b.levelMatrix.title + ' monster level dungeon').includes(w))));
-    for (const { t, m } of rows) {
-      const g = toks.length ? (head === null ? 'Matches' : head) : t.part === 'Random tables' ? 'Random · ' + t.group : t.group;
+    if (g === 'fav') list = this.st.fav.map((k) => this.T.get(k)).filter(Boolean);
+    else if (g.startsWith('g:')) list = list.filter((t) => t.part === 'Random tables' && t.group === g.slice(2));
+    else if (g.startsWith('p:')) list = list.filter((t) => t.part === g.slice(2));
+    const out = list.map((t) => ({ t, m: this.match(t, toks) })).filter((x) => x.m.ok);
+    if (toks.length) out.sort((a, b) => (b.m.score || 0) - (a.m.score || 0));
+    return { out, toks };
+  },
+  tList() {
+    const { out, toks } = this.tItems();
+    this._cnt = `${out.length} table${out.length === 1 ? '' : 's'}`;
+    const lvl = this.books.filter((b) => b.levelMatrix && (toks.length ? toks.every((w) => fold(b.levelMatrix.title + ' monster level dungeon').includes(w)) : ['', 'g:Monsters'].includes(this.lf.tablesGrp || '')));
+    let html = '', head = null;
+    const lvlRows = lvl.map((b) => this.row({ k: 'lvl:' + b.id, lab: '⚔️', emo: true, title: esc(b.levelMatrix.title), sub: 'Pick a level, then roll', on: this.sel.tables === 'lvl:' + b.id })).join('');
+    if (toks.length && lvlRows) html += lvlRows;
+    for (const { t, m } of out) {
+      const g = toks.length || this.lf.tablesGrp === 'fav' ? '' : t.part === 'Random tables' ? t.group : t.group;
       if (g !== head) {
-        flush(); head = g; this._hp = !toks.length && t.part !== 'Random tables' ? t.part : '';
-        if (g === 'Random · Monsters') cur += lvlBooks.map((b) => this.lvlCard(b)).join('');
+        head = g; if (g) html += `<div class="pp-lh">${esc(g)}${t.part !== 'Random tables' ? `<span>${esc(t.part)}</span>` : '<span>Random tables</span>'}</div>`;
+        if (g === 'Monsters' && !toks.length) html += lvlRows;
       }
-      cur += this.card(t, { hits: m.hits, compact: !toks.length });
+      const sub = m.hits && m.hits.size ? `<mark>${esc(t.rows[[...m.hits][0]].c.join(' · ').slice(0, 70))}</mark>${m.hits.size > 1 ? ` +${m.hits.size - 1}` : ''}` : esc(t.hint || (toks.length || this.lf.tablesGrp === 'fav' ? t.group : t.cols.length > 1 ? t.cols.join(' · ') : ''));
+      html += this.row({ k: t.key, lab: t.ref ? 'ref' : 'd' + t.die, roll: !t.ref, title: esc(t.title), sub, star: t.key, on: this.sel.tables === t.key });
     }
-    flush();
-    if (toks.length && lvlBooks.length) html = `<div class="pp-list">${lvlBooks.map((b) => this.lvlCard(b)).join('')}</div>` + html;
     return html || `<p class="pp-none">No table matches “${esc(this.q)}”.</p>`;
   },
-  refreshCard(key) {
-    for (const el of document.querySelectorAll(`#detail [data-ppt="${CSS.escape(key)}"]`)) {
-      const compact = el.closest('.pp-cards, .pp-inl') !== null || !(this.q || '').trim();
-      el.outerHTML = this.card(this.T.get(key), { compact });
-    }
-    const h = $('#ppHist'); if (h) h.innerHTML = this.histHtml();
+  tDetail() {
+    const k = this.sel.tables;
+    if (k && k.startsWith('lvl:')) { const b = this.book(k.slice(4)); return this.dHead({ back: 'Tables', eyebrow: 'Random tables · Monsters', title: b.levelMatrix.title, sub: 'Choose the dungeon level, then roll: it picks the Monster Table and rolls on it for you.' }) + this.lvlCard(b); }
+    const t = this.T.get(k); if (!t) return '<p class="pp-none">Pick a table on the left.</p>';
+    const b = this.book(t.bk), c = b && b.chapters[t.ch];
+    const from = c ? `<button class="pp-link" data-pp="ch" data-bk="${esc(b.id)}" data-ch="${t.ch}">${esc(c.short || c.title)}${t.section ? ' › ' + esc(t.section.split(' › ').pop()) : ''}</button>` : '';
+    const res = this.last[t.key];
+    const links = (t.links || []).map((id) => this.T.get(t.bk + ':' + id)).filter(Boolean).map((x) => `<button data-pp="rolllink" data-k="${esc(x.key)}">Or roll: ${esc(x.title)}</button>`).join('');
+    return this.dHead({ back: 'Tables', eyebrow: esc(t.part === 'Random tables' ? 'Random tables · ' + t.group : t.part), title: t.title, sub: [t.hint && esc(t.hint), from && 'From ' + from, 'p. ' + t.page].filter(Boolean).join(' · '), star: t.key })
+      + (t.ref ? '' : `<div class="pp-rollbar"><button class="primary pp-big" data-pp="droll">🎲 Roll d${t.die}</button>${t.cols.length > 1 ? `<span class="hint">Rolls each column separately</span>` : '<span class="hint">or tap a row to choose it</span>'}</div>`)
+      + (res ? `<div class="pp-hero${res.fresh ? ' pop' : ''}">${res.parts.map((p) => `<div class="pp-rp"><span class="pp-n">${p.n}</span>${t.cols.length > 1 ? `<span class="pp-rc">${esc(p.col)}</span>` : ''}<span class="pp-rt">${this.linkify(p.text)}</span></div>`).join('')}
+          <div class="pp-ra"><button data-pp="droll">↻ Again</button><button data-pp="toprep" data-k="${esc(t.key)}">+ Prep · ${esc(PREP_STEPS[(t.step || 3) - 1].t)}</button><button data-pp="copy" data-k="${esc(t.key)}">Copy</button>${links}</div></div>` : (links ? `<div class="pp-ra">${links}</div>` : ''))
+      + `<div class="pp-dtab">${this.rowsHtml(t, res, null).replace('<p class="pp-tn">Tap a row to choose it instead of rolling.</p>', '')}</div>`;
   },
 
   /* ---------- Adventures ---------- */
-  advHtml() {
-    if (this.view && this.view.adv) return this.advPage(this.adv(this.view.adv));
-    const a = this.advs();
-    const card = (x) => `<button class="pp-adv" data-pp="adv" data-k="${esc(x.key)}"><span class="pp-ai" aria-hidden="true">${this.icon(x.title)}</span><b>${esc(x.title)}</b>
-      <span class="pp-ab">${esc(x.blurb.length > 150 ? x.blurb.slice(0, 148).replace(/\s+\S*$/, '') + '…' : x.blurb)}</span><span class="pp-ac">${x.tables.length ? `${x.tables.length} table${x.tables.length === 1 ? '' : 's'}` : 'Guide'}${(x.related || []).length ? ` · ${x.related.length} related` : ''}</span></button>`;
-    return `<h2 class="pp-h">Adventure types</h2><div class="pp-grid">${a.filter((x) => x.kind === 'type').map(card).join('')}</div>
-      <h2 class="pp-h">Quest models</h2><div class="pp-grid">${a.filter((x) => x.kind === 'quest').map(card).join('')}</div>`;
+  aList() {
+    const toks = fold(this.lf.advQ || '').split(/\s+/).filter(Boolean), g = this.lf.advGrp || '';
+    let a = this.advs().filter((x) => !toks.length || toks.every((w) => fold(x.title + ' ' + x.blurb).includes(w)));
+    if (g === 'fav') a = a.filter((x) => this.isFav('adv:' + x.key));
+    this._cnt = `${a.length} guide${a.length === 1 ? '' : 's'}`;
+    const row = (x) => this.row({ k: x.key, lab: this.icon(x.title), emo: true, title: esc(x.title), sub: x.tables.length ? `${x.tables.length} table${x.tables.length === 1 ? '' : 's'}${(x.related || []).length ? ` + ${x.related.length} related` : ''}` : `${(x.related || []).length} related tables`, star: 'adv:' + x.key, on: this.sel.adv === x.key });
+    const types = a.filter((x) => x.kind === 'type'), qs = a.filter((x) => x.kind === 'quest');
+    return (types.length ? `<div class="pp-lh">Adventure types</div>${types.map(row).join('')}` : '') + (qs.length ? `<div class="pp-lh">Quest models</div>${qs.map(row).join('')}` : '') || '<p class="pp-none">Nothing matches.</p>';
   },
-  advPage(a) {
-    if (!a) { this.view = null; return this.advHtml(); }
-    const b = this.book(a.bk), c = b.chapters[a.ch];
+  aDetail() {
+    const a = this.adv(this.sel.adv); if (!a) return '<p class="pp-none">Pick an adventure type on the left.</p>';
+    const b = this.book(a.bk);
     const own = a.tables.map((id) => this.T.get(b.id + ':' + id)).filter(Boolean), rel = (a.related || []).map((id) => this.T.get(b.id + ':' + id)).filter(Boolean);
-    return `<div class="pp-page"><button class="pp-back" data-pp="back">‹ Adventures</button>
-      <header class="pp-ah"><span class="pp-ai big" aria-hidden="true">${this.icon(a.title)}</span><div><h2>${esc(a.title)}</h2><p>${esc((a.blurb.match(/^(?:[^.!?]+[.!?]+\s*){1,2}/) || [a.blurb])[0].trim())}</p></div>
-        <button class="primary" data-pp="prepadv" data-k="${esc(a.key)}">Prep this adventure</button></header>
-      ${own.length ? this.fold('a.tables', '<span class="pp-gh">Tables for this adventure</span>', `<div class="pp-cards">${own.map((t) => this.card(t, { compact: true })).join('')}</div>`, { cls: 'pp-grp' }) : ''}
-      ${rel.length ? this.fold('a.related', `<span class="pp-gh">${own.length ? 'Also useful' : 'Useful tables'}</span>`, `<div class="pp-cards">${rel.map((t) => this.card(t, { compact: true })).join('')}</div>`, { cls: 'pp-grp' }) : ''}
-      ${this.fold('a.guide', '<span class="pp-gh">How to run it</span>', this.chapterHtml(b, a.ch, { inlineTables: false }), { cls: 'pp-grp' })}</div>`;
+    return this.dHead({ back: 'Adventures', eyebrow: `${this.icon(a.title)} ${a.kind === 'type' ? 'Adventure type' : 'Quest model'}`, title: a.title, sub: esc((a.blurb.match(/^(?:[^.!?]+[.!?]+\s*){1,2}/) || [a.blurb])[0].trim()), star: 'adv:' + a.key,
+      extra: `<button class="primary" data-pp="prepadv" data-k="${esc(a.key)}">Prep this adventure</button>` })
+      + (own.length ? this.fold('a.tables', `<span class="pp-gh">Tables for this adventure <span>${own.length}</span></span>`, `<div class="pp-cards">${own.map((t) => this.card(t, { compact: true })).join('')}</div>`, { cls: 'pp-grp' }) : '')
+      + (rel.length ? this.fold('a.related', `<span class="pp-gh">${own.length ? 'Also useful' : 'Useful tables'} <span>${rel.length}</span></span>`, `<div class="pp-cards">${rel.map((t) => this.card(t, { compact: true })).join('')}</div>`, { cls: 'pp-grp', open: !own.length }) : '')
+      + this.fold('a.guide', '<span class="pp-gh">How to run it</span>', this.chapterHtml(b, a.ch, { inlineTables: false }), { cls: 'pp-grp' });
   },
 
   /* ---------- Guide (the book) ---------- */
-  guideHtml() {
-    if (this.view && this.view.ch != null) return this.chapterPage(this.book(this.view.bk), this.view.ch);
-    const search = `<div class="pp-tools"><span class="clearable pp-search"><input id="ppGQ" type="search" placeholder="Search the book…" value="${esc(this.gq)}" autocomplete="off" spellcheck="false" aria-label="Search the book"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span></div>`;
-    return search + `<div id="ppGList">${this.gq.trim() ? this.guideHits() : this.contentsHtml()}</div>`;
-  },
-  contentsHtml() {
-    return this.books.map((b) => `<div class="pp-book"><h2 class="pp-h">${esc(b.title)}<span>${esc(b.author || '')}</span></h2>
-      ${(b.parts || [{ name: 'Chapters', chapters: b.chapters.map((_, i) => i) }]).map((p) => `<h3 class="pp-gh">${esc(p.name)}</h3><div class="pp-toc">${p.chapters.map((i) => {
-        const c = b.chapters[i]; if (!c) return ''; const n = b.tables.filter((t) => t.ch === i && !t.ref).length;
-        const num = (/^(Chapter \d+|Appendix [A-Z])/.exec(c.title) || [''])[0];
-        return `<button data-pp="ch" data-bk="${esc(b.id)}" data-ch="${i}"><span class="pp-cn">${esc(num.replace('Chapter ', ''))}</span><b>${esc(c.short || c.title)}</b>${n ? `<span class="pp-tc">🎲 ${n}</span>` : ''}</button>`;
-      }).join('')}</div>`).join('')}
-      <p class="pp-foot"><button data-pp="load">Load another book file…</button> <button data-pp="unload" data-bk="${esc(b.id)}">Remove this book from this browser</button></p></div>`).join('');
-  },
-  guideHits() {
-    const toks = fold(this.gq).split(/\s+/).filter(Boolean), out = [];
-    for (const b of this.books) b.chapters.forEach((c, ci) => {
-      let sec = '';
-      c.blocks.forEach((bl, bi) => {
-        if (bl.h2) sec = bl.h2;
-        const s = bl.p || bl.li || bl.h2 || bl.h3 || (bl.box ? bl.box + ' ' + bl.text : '');
-        if (s && toks.every((w) => fold(s).includes(w))) out.push({ b, ci, bi, sec, s });
+  gList() {
+    const toks = fold(this.gq || '').split(/\s+/).filter(Boolean), g = this.lf.guideGrp || '';
+    if (toks.length) {
+      const out = [];
+      for (const b of this.books) b.chapters.forEach((c, ci) => {
+        let sec = '';
+        c.blocks.forEach((bl, bi) => {
+          if (bl.h2) sec = bl.h2;
+          const s = bl.p || bl.li || bl.h2 || bl.h3 || (bl.box ? bl.box + ' ' + bl.text : '');
+          if (s && toks.every((w) => fold(s).includes(w))) out.push({ b, ci, bi, sec, s });
+        });
       });
-    });
-    if (!out.length) return `<p class="pp-none">Nothing in the book matches “${esc(this.gq)}”.</p>`;
-    const snip = (s) => { const f = fold(s), i = Math.max(0, f.indexOf(toks[0]) - 60); let x = esc((i ? '…' : '') + s.slice(i, i + 220) + (s.length > i + 220 ? '…' : '')).replace(/\*\*/g, ''); for (const w of toks) x = x.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), (m) => `<mark>${m}</mark>`); return x; };
-    return `<p class="hint">${out.length > 80 ? 'First 80 of ' : ''}${out.length} match${out.length === 1 ? '' : 'es'}</p><div class="pp-hits">${out.slice(0, 80).map((h) => `<button data-pp="ch" data-bk="${esc(h.b.id)}" data-ch="${h.ci}" data-bi="${h.bi}"><b>${esc(h.b.chapters[h.ci].short)}${h.sec ? ' › ' + esc(h.sec) : ''}</b><span>${snip(h.s)}</span></button>`).join('')}</div>`;
+      this._cnt = `${out.length} match${out.length === 1 ? '' : 'es'}`;
+      const snip = (s) => { const f = fold(s), i = Math.max(0, f.indexOf(toks[0]) - 30); let x = esc((i ? '…' : '') + s.slice(i, i + 110).replace(/\*\*/g, '') + (s.length > i + 110 ? '…' : '')); for (const w of toks) x = x.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), (m) => `<mark>${m}</mark>`); return x; };
+      return out.slice(0, 120).map((h) => this.row({ k: `${h.b.id}:${h.ci}:${h.bi}`, lab: esc((/^Chapter (\d+)/.exec(h.b.chapters[h.ci].title) || [0, '¶'])[1]), title: esc(h.b.chapters[h.ci].short + (h.sec ? ' › ' + h.sec : '')), sub: snip(h.s), on: false })).join('') || `<p class="pp-none">Nothing in the book matches.</p>`;
+    }
+    let html = '', n = 0;
+    for (const b of this.books) for (const p of (b.parts || [{ name: 'Chapters', chapters: b.chapters.map((_, i) => i) }])) {
+      const rows = p.chapters.filter((i) => b.chapters[i] && (g !== 'fav' || this.isFav(`ch:${b.id}:${i}`))).map((i) => {
+        const c = b.chapters[i], nt = b.tables.filter((t) => t.ch === i && !t.ref).length; n++;
+        const num = (/^Chapter (\d+)|^Appendix ([A-Z])/.exec(c.title) || []); const lab = num[1] || num[2] || '·';
+        return this.row({ k: `${b.id}:${i}`, lab: esc(lab), title: esc(c.short || c.title), sub: nt ? `🎲 ${nt} table${nt === 1 ? '' : 's'}` : '', star: `ch:${b.id}:${i}`, on: this.sel.guide === `${b.id}:${i}` });
+      }).join('');
+      if (rows) html += `<div class="pp-lh">${esc(p.name)}${this.books.length > 1 ? `<span>${esc(b.title)}</span>` : ''}</div>` + rows;
+    }
+    this._cnt = `${n} chapter${n === 1 ? '' : 's'}`;
+    return html || '<p class="pp-none">No starred chapters yet: tap ☆ on any chapter.</p>';
   },
-  chapterPage(b, ci) {
-    if (!b || !b.chapters[ci]) { this.view = null; return this.guideHtml(); }
-    const c = b.chapters[ci];
-    const nav = (i, lab) => b.chapters[i] ? `<button data-pp="ch" data-bk="${esc(b.id)}" data-ch="${i}">${lab === 'prev' ? '‹ ' + esc(b.chapters[i].short) : esc(b.chapters[i].short) + ' ›'}</button>` : '<span></span>';
-    return `<div class="pp-page"><button class="pp-back" data-pp="back">‹ Contents</button>
-      <header class="pp-chh"><span>${esc((/^(Chapter \d+|Appendix [A-Z]|Introduction)/.exec(c.title) || [''])[0])}</span><h2>${esc(c.short || c.title)}</h2></header>
-      ${this.chapterHtml(b, ci, { inlineTables: true })}<div class="pp-nav">${nav(ci - 1, 'prev')}${nav(ci + 1, 'next')}</div></div>`;
+  gDetail() {
+    const [bk, ci] = String(this.sel.guide || '').split(':'), b = this.book(bk), i = +ci;
+    if (!b || !b.chapters[i]) return '<p class="pp-none">Pick a chapter on the left.</p>';
+    const c = b.chapters[i], eb = (/^(Chapter \d+|Appendix [A-Z]|Introduction)/.exec(c.title) || [''])[0];
+    const nav = (j, dir) => b.chapters[j] ? `<button data-pp="sel" data-k="${esc(b.id)}:${j}">${dir < 0 ? '‹ ' + esc(b.chapters[j].short) : esc(b.chapters[j].short) + ' ›'}</button>` : '<span></span>';
+    return this.dHead({ back: 'Contents', eyebrow: esc(eb + (b.chapters.length ? ` · ${b.title}` : '')), title: c.short || c.title, star: `ch:${b.id}:${i}` })
+      + this.chapterHtml(b, i, { inlineTables: true }) + `<div class="pp-nav">${nav(i - 1, -1)}${nav(i + 1, 1)}</div>`
+      + `<p class="pp-foot"><button data-pp="load">Load another book file…</button> <button data-pp="unload" data-bk="${esc(b.id)}">Remove this book from this browser</button></p>`;
+  },
+  tablesHtml() {
+    if (!this.sel.tables || !(this.T.has(this.sel.tables) || this.sel.tables.startsWith('lvl:'))) this.sel.tables = [...this.T.keys()][0];
+    this.tList();
+    return this.browseHtml(this.listTop({ id: 'ppQ', ph: 'Find a table… tavern, trap, dragon', val: this.q, grp: this.lf.tablesGrp || '', opts: this.groups(), count: this._cnt })
+      + (this.st.hist.length ? this.fold('recent', `<span class="pp-lhs">Recent rolls</span>`, `<div id="ppHist">${this.histHtml()}</div>`, { cls: 'pp-recent', open: false }) : ''));
+  },
+  advHtml() {
+    if (!this.adv(this.sel.adv)) this.sel.adv = (this.advs()[0] || {}).key;
+    this.aList();
+    return this.browseHtml(this.listTop({ id: 'ppAQ', ph: 'Find an adventure type…', val: this.lf.advQ || '', grp: this.lf.advGrp || '', opts: [{ k: '', label: 'All guides' }, { k: 'fav', label: '★ Starred' }], count: this._cnt }));
+  },
+  guideHtml() {
+    const [bk, ci] = String(this.sel.guide || '').split(':'); if (!this.book(bk) || !this.book(bk).chapters[+ci]) this.sel.guide = this.books[0].id + ':0';
+    this.gList();
+    return this.browseHtml(this.listTop({ id: 'ppGQ', ph: 'Search the book…', val: this.gq, grp: this.lf.guideGrp || '', opts: [{ k: '', label: 'All chapters' }, { k: 'fav', label: '★ Starred chapters' }], count: this._cnt }));
+  },
+  histHtml() {
+    const h = this.st.hist.filter((x) => this.T.has(x.k)).slice(0, 10);
+    return h.length ? `<div class="pp-hist2">${h.map((x) => `<button data-pp="sel" data-k="${esc(x.k)}"><i>${esc(this.T.get(x.k).title)}</i>${esc(x.s.length > 70 ? x.s.slice(0, 68) + '…' : x.s)}</button>`).join('')}</div>` : '';
+  },
+  refreshCard(key) {
+    for (const el of document.querySelectorAll(`#detail [data-ppt="${CSS.escape(key)}"]`)) el.outerHTML = this.card(this.T.get(key), { compact: true });
+    if (this.sub === 'tables' && this.sel.tables === key) { const d = $('#ppD'); if (d) d.innerHTML = this.tDetail(); }
+    const h = $('#ppHist'); if (h) h.innerHTML = this.histHtml();
   },
   chapterHtml(b, ci, { inlineTables }) {
     const c = b.chapters[ci];
@@ -11933,15 +12087,17 @@ const Prep = {
     const steps = PREP_STEPS.map((s, i) => {
       const rolls = this.books.length ? this.stepRolls(p, i + 1) : [], key = p.id + ':' + i, all = this.more.has(key);
       const show = all ? rolls : rolls.slice(0, 7);
-      const chip = (r) => r.combo ? `<button class="pp-rl combo" data-pp="steproll" data-combo="${esc(r.combo)}" title="Roll several tables at once">✨ ${esc(r.label)}</button>`
-        : r.lvl ? `<button class="pp-rl" data-pp="steproll" data-lvl="${esc(r.lvl)}"><span>d20</span>${esc(r.label)}</button>`
-        : `<button class="pp-rl${r.own ? ' own' : ''}" data-pp="steproll" data-k="${esc(r.k)}"><span>d${r.die}</span>${esc(r.label)}</button>`;
+      const used = (r) => !!this.lineOf(p, i, this.chipId(r));
+      const tip = (r) => used(r) ? 'Click: re-roll the line this added · ⌘/Ctrl-click or +: add another' : 'Roll and add to the notes';
+      const attrs = (r) => r.combo ? `data-combo="${esc(r.combo)}"` : r.lvl ? `data-lvl="${esc(r.lvl)}"` : `data-k="${esc(r.k)}"`;
+      const chip = (r) => `<span class="pp-rlw${used(r) ? ' used' : ''}"><button class="pp-rl${r.combo ? ' combo' : ''}${r.own ? ' own' : ''}" data-pp="steproll" ${attrs(r)} title="${tip(r)}">${r.combo ? '✨ ' : `<span>${used(r) ? '↻' : 'd' + r.die}</span>`}${esc(r.label)}</button>${used(r) ? `<button class="pp-rladd" data-pp="steproll" data-add="1" ${attrs(r)} title="Add another" aria-label="Add another ${esc(r.label)}">+</button>` : ''}</span>`;
+      const anyUsed = rolls.some(used);
       const body = i === 3 ? `<ol class="pp-secrets">${p.secrets.map((x, k) => `<li class="${x.done ? 'done' : ''}"><label class="pp-chk" title="Revealed"><input type="checkbox" data-pp-in="sdone" data-s="${k}"${x.done ? ' checked' : ''}></label><input class="pp-sin" data-pp-in="secret" data-s="${k}" value="${esc(x.t)}" placeholder="${k === 0 ? 'Something they could learn…' : ''}" aria-label="Secret or clue ${k + 1}"></li>`).join('')}</ol>
           <button class="pp-add" data-pp="addsecret">+ Another</button>`
         : `<textarea class="pp-notes" data-pp-in="step" data-i="${i}" placeholder="Notes…" aria-label="${esc(s.t)}">${esc(p.steps[i] || '')}</textarea>`;
       const fk = 'pp.step.' + i;
       return `<details class="pp-step${filled(i) ? ' done' : ''}" data-i="${i}" data-keep="${fk}"${Keep.open(fk, true) ? ' open' : ''}><summary><span class="pp-sn">${filled(i) ? '✓' : i + 1}</span><div><h3>${esc(s.t)}</h3><p>${esc(s.q)}</p></div></summary>${body}
-        ${rolls.length ? `<div class="pp-rolls">${show.map(chip).join('')}${rolls.length > 7 ? `<button class="pp-more" data-pp="more" data-k="${esc(key)}">${all ? 'Fewer' : `+${rolls.length - 7} more`}</button>` : ''}</div>` : ''}</details>`;
+        ${rolls.length ? `<div class="pp-rolls">${show.map(chip).join('')}${rolls.length > 7 ? `<button class="pp-more" data-pp="more" data-k="${esc(key)}">${all ? 'Fewer' : `+${rolls.length - 7} more`}</button>` : ''}</div>${anyUsed ? '<p class="pp-rhint">↻ re-rolls that line · + (or ⌘/Ctrl-click) adds another</p>' : ''}` : ''}</details>`;
     }).join('');
     return `<div class="pp-prep"><div class="pp-ph">
         <select data-pp-in="pick" aria-label="Choose a prep">${this.preps.map((x) => `<option value="${esc(x.id)}"${x.id === p.id ? ' selected' : ''}>${esc(x.name || 'Untitled')}</option>`).join('')}<option value="__new">＋ New prep</option></select>
@@ -11953,6 +12109,18 @@ const Prep = {
       ${this.books.length ? '' : '<p class="pp-tip">Load your GM book (Guide tab) to get one-tap rolls under each step.</p>'}
       <div class="pp-fa-row"><button class="pp-fa" data-pp="foldall" data-v="0">Fold all</button><button class="pp-fa" data-pp="foldall" data-v="1">Unfold all</button></div>
       <div class="pp-steps">${steps}</div></div>`;
+  },
+  chipId(r) { return r.combo ? 'c:' + r.combo : r.lvl ? 'l:' + r.lvl : r.k; },
+  /** The line a chip last added to step i, if it's still there unchanged. */
+  lineOf(p, i, id) {
+    const s = (p.rolls || {})[i + '|' + id]; if (!s) return null;
+    if (i === 3) return p.secrets.some((x) => x.t === s) ? s : null;
+    return (p.steps[i] || '').split('\n').includes('• ' + s) ? s : null;
+  },
+  replaceLine(p, i, old, line) {
+    if (i === 3) { const x = p.secrets.find((y) => y.t === old); if (x) x.t = line; }
+    else { const L = (p.steps[i] || '').split('\n'), k = L.lastIndexOf('• ' + old); if (k >= 0) L[k] = '• ' + line; p.steps[i] = L.join('\n'); }
+    this.savePreps();
   },
   addLine(i, line) {
     const p = this.cur();
@@ -11983,7 +12151,7 @@ const Prep = {
   wire() {
     document.addEventListener('click', (ev) => {
       const tab = ev.target.closest('[data-prep-tab]');
-      if (tab) { ev.preventDefault(); if (this.on) { if (this.view) { this.view = null; this.render(); } $('#detail').scrollTo({ top: 0, behavior: 'smooth' }); } else this.open(); return; }
+      if (tab) { ev.preventDefault(); if (this.on) { if (this.showD) { this.showD = false; this.render(); } $('#detail').scrollTo({ top: 0, behavior: 'smooth' }); } else this.open(); return; }
       if (!this.on) return;
       const el = ev.target.closest('#detail .pp [data-pp]'); if (!el) return;
       const a = el.dataset.pp, card = el.closest('[data-ppt]'), t = card && this.T.get(card.dataset.ppt);
@@ -11997,26 +12165,33 @@ const Prep = {
       if (a === 'roll' && t) { const r = this.roll(t); r.fresh = true; this.refreshCard(t.key); r.fresh = false; return; }
       if (a === 'toggle' && t) { if (this.open_.has(t.key)) this.open_.delete(t.key); else this.open_.add(t.key); this.refreshCard(t.key); return; }
       if (a === 'pick' && t) { this.pick(t, +el.dataset.r, +el.dataset.c); this.refreshCard(t.key); return; }
-      if (a === 'fav' && t) { const i = this.st.fav.indexOf(t.key); if (i >= 0) this.st.fav.splice(i, 1); else this.st.fav.push(t.key); this.saveSt(); this.refreshCard(t.key); return; }
-      if (a === 'copy') { const s = el.dataset.txt || (t && this.last[t.key] && this.text(t, this.last[t.key])); if (s) this.copy(s); return; }
+      if (a === 'fav' && t) { this.toggleFav(t.key); return; }
+      if (a === 'star') { ev.stopPropagation(); this.toggleFav(el.dataset.k); return; }
+      if (a === 'sel') {
+        const k = el.dataset.k;
+        if (el.closest('.pp-hist2')) { this.select(k); return; }
+        if (this.sub === 'guide' && k.split(':').length === 3) { const [bk, ci, bi] = k.split(':'); this.select(bk + ':' + ci); const tgt = document.getElementById('ppb-' + bi); if (tgt) { this.scrollEl(tgt); tgt.classList.add('pp-flash'); } return; }
+        this.select(k); return;
+      }
+      if (a === 'rowroll') { ev.stopPropagation(); const x = this.T.get(el.dataset.k); if (!x) return; const r = this.roll(x); r.fresh = true; this.select(x.key, { show: !matchMedia('(max-width: 760px)').matches || this.showD }); r.fresh = false; return; }
+      if (a === 'droll') { const x = this.T.get(this.sel.tables); if (!x) return; const r = this.roll(x); r.fresh = true; this.refreshCard(x.key); r.fresh = false; return; }
+      if (a === 'step') { const o = this.order(), i = o.indexOf(this.sub === 'guide' ? this.sel.guide : this.sel[this.sub]); const k = o[Math.max(0, Math.min(o.length - 1, i + +el.dataset.v))]; if (k) this.select(k); return; }
+      if (a === 'backlist') { this.showD = false; const two = $('#detail .pp-two'); if (two) two.classList.remove('show-d'); $('#detail').scrollTop = 0; return; }
+      if (a === 'copy') { const x = t || this.T.get(el.dataset.k); const s = el.dataset.txt || (x && this.last[x.key] && this.text(x, this.last[x.key])); if (s) this.copy(s); return; }
       if (a === 'toprep') {
-        const s = el.dataset.txt || (t && this.last[t.key] && this.text(t, this.last[t.key])); if (!s) return;
+        const t2 = t || this.T.get(el.dataset.k);
+        const s = el.dataset.txt || (t2 && this.last[t2.key] && this.text(t2, this.last[t2.key])); if (!s) return;
+        if (t2 && !t) { this.addLine((t2.step || 3) - 1, s); toast(`Added to Prep › ${PREP_STEPS[(t2.step || 3) - 1].t}`, 'ok', 2200); return; }
         const step = el.dataset.step ? +el.dataset.step : (t && t.step) || 3;
         this.addLine(step - 1, s); toast(`Added to Prep › ${PREP_STEPS[step - 1].t}`, 'ok', 2200); return;
       }
-      if (a === 'rolllink') { const x = this.T.get(el.dataset.k); if (!x) return; this.open_.add(x.key); const r = this.roll(x); r.fresh = true; if (!document.querySelector(`#detail [data-ppt="${CSS.escape(x.key)}"]`)) { this.grp = ''; this.q = ''; this.sub = 'tables'; this.view = null; this.render(); } this.refreshCard(x.key); r.fresh = false; this.scrollTo(x.key); return; }
+      if (a === 'rolllink') { const x = this.T.get(el.dataset.k); if (!x) return; const r = this.roll(x); r.fresh = true; this.goTable(x.key); r.fresh = false; return; }
       if (a === 'lvl') { this.st.lvl = el.dataset.v; this.saveSt(); const c = el.closest('[data-ppl]'); c.outerHTML = this.lvlCard(this.book(c.dataset.ppl)); return; }
       if (a === 'lvlroll') { const c = el.closest('[data-ppl]'), b = this.book(c.dataset.ppl), r = this.rollLevel(b); r.fresh = true; c.outerHTML = this.lvlCard(b); r.fresh = false; const h = $('#ppHist'); if (h) h.innerHTML = this.histHtml(); return; }
-      if (a === 'totable' || a === 'jumpt') {
-        const x = this.T.get(el.dataset.k); if (!x) return; this.open_.add(x.key);
-        if (a === 'totable') { if (this.sub !== 'tables' || this.q || (this.grp && this.grp !== 'fav')) { this.sub = 'tables'; this.view = null; this.q = ''; this.grp = ''; this.render(); } else this.refreshCard(x.key); }
-        else this.refreshCard(x.key);
-        this.scrollTo(x.key); return;
-      }
-      if (a === 'grp') { this.grp = this.grp === el.dataset.k ? '' : el.dataset.k; for (const c of document.querySelectorAll('#detail .pp-chip')) c.classList.toggle('on', c.dataset.k === this.grp); $('#ppList').innerHTML = this.listHtml(); return; }
-      if (a === 'adv') { this.sub = 'adv'; this.view = { adv: el.dataset.k }; safeLocal.set('dndref.prepSub', 'adv'); this.render(); $('#detail').scrollTop = 0; return; }
-      if (a === 'back') { this.view = null; this.render(); $('#detail').scrollTop = 0; return; }
-      if (a === 'ch') { this.sub = 'guide'; this.view = { bk: el.dataset.bk, ch: +el.dataset.ch }; this.render(); const bi = el.dataset.bi; const tgt = bi && document.getElementById('ppb-' + bi); if (tgt) { this.scrollEl(tgt); tgt.classList.add('pp-flash'); } else $('#detail').scrollTop = 0; return; }
+      if (a === 'totable') { this.goTable(el.dataset.k); return; }
+      if (a === 'jumpt') { const x = this.T.get(el.dataset.k); if (!x) return; this.open_.add(x.key); this.refreshCard(x.key); this.scrollTo(x.key); return; }
+      if (a === 'adv') { this.sub = 'adv'; this.sel.adv = el.dataset.k; this.showD = true; safeLocal.set('dndref.prepSub', 'adv'); this.render(); $('#detail').scrollTop = 0; return; }
+      if (a === 'ch') { this.sub = 'guide'; this.sel.guide = el.dataset.bk + ':' + el.dataset.ch; this.showD = true; this.gq = ''; safeLocal.set('dndref.prepSub', 'guide'); this.render(); $('#detail').scrollTop = 0; return; }
       if (a === 'foldall') { const on = el.dataset.v === '1'; for (const d of document.querySelectorAll('#detail details.pp-step, #detail details.pp-sec')) d.open = on; this.grow(); return; }
       if (a === 'sec') { const tgt = document.getElementById('ppb-' + el.dataset.bi); if (tgt) this.scrollEl(tgt); return; }
       if (a === 'prepadv') { const p = this.newPrep(el.dataset.k); p.name = this.adv(el.dataset.k).title.replace(/s$/, '') + ' - ' + p.name; this.savePreps(); this.setSub('prep'); toast('New prep started with this adventure\u2019s tables under each step', 'ok'); return; }
@@ -12028,7 +12203,9 @@ const Prep = {
         else if (el.dataset.lvl) { const r = this.rollLevel(this.book(el.dataset.lvl)); line = `${r.text} (dungeon level ${r.L})`; }
         else { const x = this.T.get(el.dataset.k); if (x) line = (/secret/i.test(x.title) ? '' : x.title + ': ') + this.text(x, this.roll(x)); }
         if (!line) return;
-        this.addLine(i, line); this.renderKeep();
+        const p = this.cur(), id = el.dataset.combo ? 'c:' + el.dataset.combo : el.dataset.lvl ? 'l:' + el.dataset.lvl : el.dataset.k, old = this.lineOf(p, i, id);
+        if (old && !el.dataset.add && !(ev.metaKey || ev.ctrlKey || ev.shiftKey)) this.replaceLine(p, i, old, line); else this.addLine(i, line);
+        p.rolls = p.rolls || {}; p.rolls[i + '|' + id] = line; this.savePreps(); this.renderKeep();
         const s2 = document.querySelector(`#detail .pp-step[data-i="${i}"]`); if (s2) { s2.classList.remove('pp-flash'); void s2.offsetWidth; s2.classList.add('pp-flash'); }
         return;
       }
@@ -12042,11 +12219,23 @@ const Prep = {
       }
     });
     document.addEventListener('toggle', (ev) => { if (this.on && ev.target.matches && ev.target.matches('#detail details.pp-step')) this.grow(); }, true);
+    addEventListener('resize', () => { if (this.on) this.fit(); });
+    document.addEventListener('keydown', (ev) => { // ↑ ↓ / j k step through the list; Enter on a row opens it
+      if (!this.on || this.sub === 'prep' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      const ae = document.activeElement, typing = ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable);
+      if (ev.key === 'Enter' && ae && ae.matches && ae.matches('#ppL .pp-row')) { ev.preventDefault(); this.select(ae.dataset.k); return; }
+      if (typing || !['ArrowUp', 'ArrowDown', 'j', 'k'].includes(ev.key) || document.querySelector('dialog[open]')) return;
+      ev.preventDefault(); ev.stopPropagation();
+      const o = this.order(), i = o.indexOf(this.sel[this.sub]), d = ev.key === 'ArrowUp' || ev.key === 'k' ? -1 : 1;
+      const k = o[Math.max(0, Math.min(o.length - 1, i + d))]; if (k) this.select(k, { show: this.showD || !matchMedia('(max-width: 760px)').matches });
+    }, true);
     document.addEventListener('input', (ev) => {
       if (!this.on || !ev.target.closest('#detail .pp')) return;
       const el = ev.target;
-      if (el.id === 'ppQ') { this.q = el.value; clearTimeout(this._qt); this._qt = setTimeout(() => { $('#ppList').innerHTML = this.listHtml(); }, 90); return; }
-      if (el.id === 'ppGQ') { this.gq = el.value; clearTimeout(this._qt); this._qt = setTimeout(() => { $('#ppGList').innerHTML = this.gq.trim() ? this.guideHits() : this.contentsHtml(); }, 150); return; }
+      if (el.id === 'ppQ' || el.id === 'ppGQ' || el.id === 'ppAQ') {
+        if (el.id === 'ppQ') this.q = el.value; else if (el.id === 'ppGQ') this.gq = el.value; else this.lf.advQ = el.value;
+        clearTimeout(this._qt); this._qt = setTimeout(() => this.refreshList(), el.id === 'ppGQ' ? 150 : 90); return;
+      }
       const k = el.dataset.ppIn; if (!k) return;
       const p = this.cur();
       if (k === 'step') { p.steps[+el.dataset.i] = el.value; el.style.height = 'auto'; el.style.height = Math.max(76, el.scrollHeight + 2) + 'px'; this.markStep(+el.dataset.i); }
@@ -12060,6 +12249,7 @@ const Prep = {
       if (!this.on) return;
       const el = ev.target;
       if (el.id === 'ppFile') { const f = el.files && el.files[0]; el.value = ''; if (f) this.loadFile(f); return; }
+      if (el.id === 'ppGrp') { this.lf[this.sub + 'Grp'] = el.value; this.refreshList(); return; }
       const k = el.dataset && el.dataset.ppIn; if (!k) return;
       if (k === 'pick') { if (el.value === '__new') this.newPrep(); else { this.st.cur = el.value; this.saveSt(); } this.render(); return; }
       if (k === 'adv') { this.cur().adv = el.value; this.savePreps(); this.renderKeep(); return; }
@@ -12075,6 +12265,12 @@ const Prep = {
     if (!Array.isArray(list)) return 0;
     let n = 0; for (const p of list) if (p && p.id && !this.preps.some((x) => x.id === p.id)) { this.preps.push(p); n++; }
     if (n) this.savePreps(); return n;
+  },
+  goTable(k) {
+    if (!this.T.has(k)) return;
+    this.sub = 'tables'; this.sel.tables = k; this.showD = true; safeLocal.set('dndref.prepSub', 'tables');
+    const { out } = this.tItems(); if (!out.some((x) => x.t.key === k)) { this.q = ''; this.lf.tablesGrp = ''; }
+    this.render(); $('#detail').scrollTop = 0;
   },
   markStep(i) {
     const p = this.cur(), sec = document.querySelector(`#detail .pp-step[data-i="${i}"]`); if (!sec) return;

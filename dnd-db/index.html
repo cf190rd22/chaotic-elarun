@@ -13782,8 +13782,8 @@ const Board = {
       + `<div class="bd-row"><button data-bd="tdup">Duplicate</button><button data-bd="tdel" class="bd-del">Remove</button></div></div>`;
   },
   areaOf(t) {
-    const ar = /(\d+)-(?:foot|ft\.?)(?:-radius)?\s+(cone|line|sphere|cube|cylinder|emanation|radius|circle)|(?:each creature|creatures?) (?:with)?in (\d+) (?:feet|ft)/i.exec(String(t || ''));
-    if (!ar) return null; const shape = (ar[2] || 'emanation').toLowerCase().replace(/radius|circle/, 'sphere'); const w = /(\d+) feet wide/i.exec(t || '');
+    const ar = /(\d+)-(?:foot|ft\.?)(?:-radius)?\s+(cone|line|sphere|cube|cylinder|emanation|radius|circle|square)|(?:each creature|creatures?) (?:with)?in (\d+) (?:feet|ft)/i.exec(String(t || ''));
+    if (!ar) return null; const shape = (ar[2] || 'emanation').toLowerCase().replace(/radius|circle/, 'sphere').replace('square', 'cube'); const w = /(\d+) feet wide/i.exec(t || '');
     return { size: +(ar[1] || ar[3]), shape, width: w ? +w[1] : 5 };
   },
   overview() {

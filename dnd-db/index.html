@@ -9923,7 +9923,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.27'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.28'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11915,7 +11915,7 @@ const Prep = {
     const m = /^set:(combo|grp|fav|my):?(.*)$/.exec(k || ''); if (!m) return null;
     const [, kind, r] = m, ok = (x) => this.T.has(x) && !this.T.get(x).ref;
     if (kind === 'combo') { const i = r.indexOf(':'), bk = r.slice(0, i), b = this.book(bk), c = b && (b.combos || []).find((x) => x.name === r.slice(i + 1)); return c && { k, kind, name: c.name, keys: c.tables.map((id) => bk + ':' + id).filter(ok), step: c.step, note: 'Ready-made set' }; }
-    if (kind === 'grp') { const keys = [...this.T.values()].filter((t) => !t.ref && t.group === r).map((t) => t.key); return keys.length ? { k, kind, name: r, keys, note: 'Every table in this group' } : null; }
+    if (kind === 'grp') { const keys = [...this.T.values()].filter((t) => !t.ref && t.part === 'Random tables' && t.group === r).map((t) => t.key); return keys.length ? { k, kind, name: r, keys, note: 'Every table in this group' } : null; }
     if (kind === 'fav') return { k, kind, name: 'Starred tables', keys: this.st.fav.filter(ok), note: 'Every table you\u2019ve starred' };
     const my = (this.st.sets || []).find((x) => x.id === r); return my && { k, kind, name: my.name, keys: my.keys.filter(ok), my, note: 'Your set' };
   },
@@ -11991,6 +11991,11 @@ const Prep = {
     else if (g.startsWith('p:')) list = list.filter((t) => t.part === g.slice(2));
     const out = list.map((t) => ({ t, m: this.match(t, toks) })).filter((x) => x.m.ok);
     if (toks.length) out.sort((a, b) => (b.m.score || 0) - (a.m.score || 0));
+    else if (g !== 'fav') {
+      // keep each group's tables together, in the order the groups first appear
+      const first = new Map(); out.forEach((x, i) => { const gk = x.t.part + '|' + x.t.group; if (!first.has(gk)) first.set(gk, i); });
+      out.forEach((x, i) => { x.i = i; }); out.sort((a, b) => first.get(a.t.part + '|' + a.t.group) - first.get(b.t.part + '|' + b.t.group) || a.i - b.i);
+    }
     return { out, toks };
   },
   tList() {
@@ -12015,7 +12020,7 @@ const Prep = {
       const g = toks.length || this.lf.tablesGrp === 'fav' ? '' : t.part === 'Random tables' ? t.group : t.group;
       if (g !== head) {
         head = g;
-        const nRoll = g ? [...this.T.values()].filter((x) => x.group === g && !x.ref).length : 0;
+        const nRoll = g && t.part === 'Random tables' ? [...this.T.values()].filter((x) => x.group === g && x.part === 'Random tables' && !x.ref).length : 0;
         if (g) html += `<div class="pp-lh">${esc(g)}${t.part !== 'Random tables' ? `<span>${esc(t.part)}</span>` : '<span>Random tables</span>'}${nRoll > 1 ? `<button class="pp-lhroll" data-pp="grproll" data-k="${esc('set:grp:' + g)}" title="Roll every table in ${esc(g)} at once">🎲 All ${nRoll}</button>` : ''}</div>`;
         if (g === 'Monsters' && !toks.length) html += lvlRows;
       }

@@ -4497,7 +4497,7 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
   const head = () => { const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
     const bk = bookClass(cls);
     return [l.cantrips != null ? `Cantrips <b>${n.cantrips} of ${l.cantrips}</b>${n.cantrips >= l.cantrips ? ' (full: ⇄ swaps)' : ''}` : '', l.prepared != null && !bk ? `Prepared <b>${n.prepared} of ${l.prepared}</b> allowed${n.prepared >= l.prepared && !bk ? ' (full: ⇄ swaps)' : ''}` : ''].filter(Boolean).join(' · ')
-      + (bk ? '<br><span class="small muted"><b>+ Book</b> adds a spell to your spellbook. <b>+ Prepare</b> adds it and prepares it too.</span>' : ''); };
+      + (bk ? `<br><span class="small muted cb-key"><span class="cb-k">${ico('fa:book')}</span> add to your spellbook · <span class="cb-k">${ico('fa:check')}</span> prepare it (adds it to the book too)</span>` : ''); };
   // A spellbook's numbers sit above the sticky bar (they scroll away), so the list keeps its room on a phone.
   const bookTop = () => (bookClass(cls) ? bookBlock(characterSpells(CL(), lib), cls) : '');
   const html = () => {
@@ -4512,8 +4512,12 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
       const h = have.has(fold(e.name));
       const ob = !h && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : '';
       const bk = lv > 0 && bookClass(cls), mineS = h && bk ? (CL().spells || []).find((x) => fold(x.name) === fold(e.name) && fold(x.from || '') === fold(cls)) : null;
-      const btn = mineS ? `<button type="button" class="sm" disabled>${mineS.prepared || mineS.always ? 'Prepared' : 'In book'}</button>` : h ? '<button type="button" class="sm" disabled>Have</button>' : bk ? `<span class="cb-pair"><button type="button" class="sm primary-soft" data-learn="${esc(e.id)}" data-how="book"${ob} title="Add it to your spellbook, not prepared">+ Book</button><button type="button" class="sm" data-learn="${esc(e.id)}" data-how="prep"${ob} title="${full(lv) ? 'Add it to your spellbook and swap it in for a prepared one' : 'Add it to your spellbook and prepare it'}">${full(lv) ? '⇄ Prepare' : '+ Prepare'}</button></span>` : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">⇄ Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
-      return `<div class="opt-row add-sp${h ? ' have' : ''}${ob ? ' offbook' : ''}">${btn}${spellPickRow(e, { have: h }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
+      // A spellbook class: a book (add to the book) and a tick (prepare); each shows when it's done.
+      const isPrep = !!(mineS && (mineS.prepared || mineS.always));
+      const btn = bk && (!h || mineS) ? `<span class="cb-pair"><button type="button" class="cb-ic${mineS ? ' on' : ''}" ${mineS ? 'disabled' : `data-learn="${esc(e.id)}" data-how="book"${ob}`} title="${mineS ? 'In your spellbook' : 'Add to your spellbook'}" aria-label="${mineS ? 'In your spellbook' : 'Add to your spellbook'}">${ico('fa:book')}</button><button type="button" class="cb-ic${isPrep ? ' on' : ''}" ${isPrep ? 'disabled' : mineS ? `data-prepi="${mineS.index ?? (CL().spells || []).indexOf(mineS)}"` : `data-learn="${esc(e.id)}" data-how="prep"${ob}`} title="${isPrep ? 'Prepared' : full(lv) ? 'Prepare it (your prepared spells are full: swaps one out)' : 'Prepare it'}" aria-label="${isPrep ? 'Prepared' : 'Prepare it'}">${ico('fa:check')}</button></span>` : h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">⇄ Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
+      // In the book but not prepared: not faded, so its tick reads as something to tap.
+      const faded = h && !(mineS && !isPrep);
+      return `<div class="opt-row add-sp${faded ? ' have' : ''}${ob ? ' offbook' : ''}">${btn}${spellPickRow(e, { have: faded }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
     }).join('')}</details>`).join('') || '<p class="muted">No matches.</p>';
   };
   const v = await ask(`${cls} spells`, `<div id="cbBook" class="cb-book">${bookTop()}</div><div class="sf-sticky"><p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel, { order: true })}</div></div><div id="cbList" class="choice">${html()}</div>`,
@@ -4521,6 +4525,16 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
       onOpen: (body) => body.querySelector('#cbQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#cbList').innerHTML = html(); }),
       onBody: (ev, finish) => {
         if (finderClick(ev, sel)) { $('#cbBar').innerHTML = finderBarHtml(levels, sel, { order: true }); $('#cbList').innerHTML = html(); return; }
+        // Prepare a spell already in the book, in place.
+        const pb = ev.target.closest('[data-prepi]');
+        if (pb && !pb.disabled) {
+          const i = +pb.dataset.prepi, sp = CL().spells[i]; if (!sp) return;
+          const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
+          if (l.prepared != null && n.prepared >= l.prepared) { toast(`Your prepared spells are full (${n.prepared} of ${l.prepared}): unprepare one first`, 'warn'); return; }
+          const scroller = pb.closest('.dlg-body'), top = scroller?.scrollTop; pb.disabled = true;
+          apply(editSpell(i, (s) => { s.prepared = true; })).then(() => { toast(`${esc(sp.name)} prepared`, '', 2500, true); $('#cbList').innerHTML = html(); $('#cbHead').innerHTML = head(); const bt = $('#cbBook'); if (bt) bt.innerHTML = bookTop(); if (scroller && top != null) scroller.scrollTop = top; });
+          return;
+        }
         const b = ev.target.closest('[data-learn]'); if (!b || b.disabled) return;
         // Added in place, the list staying open where it is; only a swap (a question of which one goes) needs its own box.
         b.disabled = true;

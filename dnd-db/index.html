@@ -2649,6 +2649,39 @@ body.board-open { overflow: hidden; }
 .bd-ini-v.bl b { color: #ffb020; } .bd-ini-v.dn b { color: var(--muted); }
 .bd-ini-d { width: 50px; height: 32px; padding: 0 6px; border-radius: 8px; font-size: 15px; text-align: center; background: #05080c; border: 1px solid #2b3a4d; color: #fff; }
 .bd-ini-d:focus { border-color: #38a3ff; outline: none; box-shadow: 0 0 0 2px rgba(56,163,255,.35); }
+
+/* v .12: DM-style side card, thin dotted sight lines, turn bar */
+.bd-fl line { stroke-width: 1.6 !important; stroke-dasharray: 1 6 !important; stroke-linecap: round; filter: drop-shadow(0 0 3px currentColor) !important; opacity: .95; }
+.bd-fl.rg-reach line { stroke-dasharray: none !important; stroke-width: 1.6 !important; }
+.bd-turnbar { display: flex; gap: 6px; margin: 2px 4px 6px; }
+.bd-turnbar button { flex: 1; min-height: 38px; border-radius: 10px; font-weight: 650; }
+.bd-turnbar button:first-child:not(.primary) { flex: 0 0 44px; }
+.bd-nowis { padding: 0 8px 6px; font-size: 13px; color: var(--muted); } .bd-nowis b { color: var(--text); }
+.bd-who { padding-bottom: 8px; }
+.bd-whoh { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.bd-whoi { flex: 0 0 auto; display: grid; place-items: center; width: 38px; height: 38px; font: 800 14px system-ui, sans-serif; color: #fff; border-radius: 50%; }
+.bd-whoi.pc { background: #38a3ff; clip-path: polygon(50% 4%, 100% 96%, 0 96%); padding-top: 12px; border-radius: 0; }
+.bd-whon { min-width: 0; flex: 1; display: flex; flex-direction: column; } .bd-whon b { font-size: 19px; line-height: 1.15; } .bd-whon small { color: var(--muted); font-size: 12.5px; }
+.bd-vit { display: grid; grid-template-columns: 58px 1fr 64px; gap: 8px; margin-bottom: 8px; }
+.bd-vit > div { background: #0a0f15; border: 1px solid #223042; border-radius: 12px; padding: 6px 8px; display: flex; flex-direction: column; justify-content: center; }
+.bd-vac, .bd-vsp { align-items: center; } .bd-vit small { font-size: 10.5px; color: var(--muted); letter-spacing: .02em; } .bd-vac b, .bd-vsp b { font-size: 21px; font-variant-numeric: tabular-nums; }
+.bd-vhp b { font-size: 22px; font-variant-numeric: tabular-nums; } .bd-vhp span { color: var(--muted); font-size: 13px; }
+.bd-vhp i { display: block; height: 6px; border-radius: 3px; background: #1d2734; overflow: hidden; margin-top: 4px; } .bd-vhp i em { display: block; height: 100%; background: #34c759; } .bd-vhp i.bl em { background: #ffb020; }
+.bd-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--muted); margin: 6px 0; } .bd-meta b { color: var(--text); }
+.bd-tabs { display: flex; margin-top: 8px; } .bd-tabs button { flex: 1; }
+.bd-sbx { padding: 4px 2px 20px; font-size: 14px; }
+.bd-sbx .statblock { background: transparent; border: 0; padding: 0; box-shadow: none; }
+.bd-sbx .sb-top { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bd-sbx .sb-box { background: #0a0f15; border: 1px solid #223042; border-radius: 10px; padding: 5px 8px; }
+.bd-sbx .sb-box.wide { grid-column: span 3; }
+.bd-sbx h3, .bd-sbx h4 { color: #ffb020; border-bottom: 1px solid #2a3a4e; padding-bottom: 3px; margin: 14px 0 6px; font-size: 15px; letter-spacing: .01em; }
+.bd-sbx .tags, .bd-sbx .tagline { display: none; }
+.bd-sbx .sb-top { display: none; }
+.bd-sbx > :not(.statblock) { display: none; }
+.bd-sbx .abilities, .bd-sbx .sb-abil, .bd-sbx [class*="abil"] { gap: 4px !important; }
+.bd-sbx [class*="abil"] > * { padding: 4px 2px !important; min-width: 0; font-size: 12.5px; }
+#board.lines .bd-tok:not(.sel):not(.turn) .bd-name { opacity: 0; }
+#board.lines .bd-tok:not(.sel):not(.turn) .bd-pawn:hover + .bd-name { opacity: 1; }
 /* group orders */
 #board .bd-stage { user-select: none; -webkit-user-select: none; }
 .bd-tok.grp .bd-shape { stroke: #0a84ff; stroke-width: 4.5px; }
@@ -9474,7 +9507,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.11'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.12'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13619,15 +13652,19 @@ const Board = {
     const hp = pc ? `${esc(P.hp ?? '?')} / ${esc(P.maxHp ?? '?')}` : `${c.hp} / ${c.max}`;
     const areas = e ? this.acts(e).filter((a) => a.area) : [];
     const go = (o) => { const need = Math.max(0, this.dist(c, o.x) - 5); return need < 0.5 ? '' : need <= spd + 0.01 ? `<button class="bd-go" data-bdgo="${o.x.cid}" title="Move next to ${esc(Tracker.nameOf(o.x, lab))} (${this.ft(need)} of ${spd} ft)">Move</button>` : need <= spd * 2 + 0.01 ? `<button class="bd-go dash" data-bdgo="${o.x.cid}" data-dash="1" title="Dash next to ${esc(Tracker.nameOf(o.x, lab))} (${this.ft(need)} of ${spd * 2} ft)">Dash</button>` : ''; };
-    box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>${esc(name)}</b>${c.cid === Tracker.st.turn ? '<span class="bd-pill">Their turn</span>' : ''}</div>`
-      + `<div class="bd-stats"><span>AC <b>${esc((pc ? P.ac : c.ac) || '?')}</b></span><span>HP <b>${hp}</b></span><span>Speed <b>${spd} ft</b></span>${z ? `<span>In <b>${esc(z.name)}</b></span>` : ''}${el ? `<span>Height <b>${el > 0 ? '+' : ''}${el} ft</b></span>` : ''}</div>`
-      + `<div class="bd-hpin"><input data-bdhp inputmode="numeric" placeholder="Damage (or −5 to heal), Enter" aria-label="Damage or healing"></div>`
-      + `<div class="bd-row">${pc ? `<select data-bdrole aria-label="Role">${Object.entries(this.ROLES).map(([k, v]) => `<option value="${k}"${(m.role[c.cid] || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select><label class="hint">Speed <input data-bdspd type="number" step="5" min="0" value="${spd}" class="bd-num"></label><label class="hint">Reach <input data-bdreach type="number" step="5" min="5" value="${this.reachOf(c)}" class="bd-num"></label>` : ''}`
-      + `<label class="hint"><input type="checkbox" data-bdconc${m.conc[c.cid] ? ' checked' : ''}> Concentrating</label>${e ? `<button data-bd="sb">${this.sbOpen ? 'Just the abilities' : 'Full stat block'}</button>` : ''}</div>`
-      + (areas.length ? `<div class="bd-row">${areas.map((a, i) => `<button data-bd="tplfrom" data-i="${i}" title="Place a ${a.area.size}-ft ${a.area.shape} from ${esc(Tracker.nameOf(c, lab))}">◬ ${esc(a.name)} <small>${a.area.size} ft ${a.area.shape}</small></button>`).join('')}</div>` : '')
-      + (e && this.sbOpen ? `<div class="bd-sb">${renderEntryBody(e)}</div>` : e && !pc ? this.abilHtml(e) : '')
-      + this.reachPanel(c)
-      + (Feat.ass ? this.tacticsHtml(c) : '');
+    const hpN = pc ? Tracker.num(P.hp) : c.hp, mxN = pc ? Tracker.num(P.maxHp) : c.max, pct = Number.isFinite(hpN) && mxN > 0 ? Math.max(0, Math.min(1, hpN / mxN)) : null;
+    const f = e ? e.fields : {}, sub = pc ? (P.cls || P.class || 'Player character') : [f.Size, f['Creature Type'], f.CR ? `CR ${f.CR}` : ''].filter(Boolean).join(' · ');
+    const tab = pc ? 'reach' : (this.sideTab || 'sb'), tags = this.tags(), kc = this.kcols();
+    box.innerHTML = `<div class="bd-card bd-who">`
+      + `<div class="bd-whoh"><span class="bd-whoi ${pc ? 'pc' : 'mon'}"${pc ? '' : ` style="background:${kc.get(Tracker.baseName(c))}"`}>${esc(tags.get(c.cid) || '?')}</span><div class="bd-whon"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${c.cid === Tracker.st.turn ? '<span class="bd-pill">Their turn</span>' : ''}</div>`
+      + `<div class="bd-vit"><div class="bd-vac"><small>AC</small><b>${esc((pc ? P.ac : c.ac) || '?')}</b></div><div class="bd-vhp"><div><b>${Number.isFinite(hpN) ? hpN : '?'}</b><span> / ${Number.isFinite(mxN) ? mxN : '?'} HP</span></div><i class="${pct !== null && pct <= 0.5 ? 'bl' : ''}"><em style="width:${((pct ?? 1) * 100).toFixed(0)}%"></em></i></div><div class="bd-vsp"><small>Speed</small><b>${spd}</b></div></div>`
+      + `<div class="bd-hpin"><input data-bdhp inputmode="numeric" placeholder="Damage, Enter  (−5 heals)" aria-label="Damage or healing"></div>`
+      + `<div class="bd-meta">${z ? `<span>In <b>${esc(z.name)}</b></span>` : ''}${el ? `<span>Height <b>${el > 0 ? '+' : ''}${el} ft</b></span>` : ''}<label><input type="checkbox" data-bdconc${m.conc[c.cid] ? ' checked' : ''}> Concentrating</label></div>`
+      + (pc ? `<div class="bd-row bd-pcrow"><select data-bdrole aria-label="Role">${Object.entries(this.ROLES).map(([k, v]) => `<option value="${k}"${(m.role[c.cid] || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select><label class="hint">Speed <input data-bdspd type="number" step="5" min="0" value="${spd}" class="bd-num"></label><label class="hint">Reach <input data-bdreach type="number" step="5" min="5" value="${this.reachOf(c)}" class="bd-num"></label></div>` : '')
+      + (areas.length ? `<div class="bd-row">${areas.map((a, i) => `<button data-bd="tplfrom" data-i="${i}" title="Place a ${a.area.size}-ft ${a.area.shape} from ${esc(name)}">◬ ${esc(a.name)} <small>${a.area.size} ft ${a.area.shape}</small></button>`).join('')}</div>` : '')
+      + (pc ? '' : `<div class="bd-seg bd-tabs"><button data-bdtab="sb" class="${tab === 'sb' ? 'on' : ''}">Stat block</button><button data-bdtab="reach" class="${tab === 'reach' ? 'on' : ''}">Who it can reach</button></div>`)
+      + `</div>`
+      + (tab === 'sb' && e ? `<div class="bd-sbx">${renderEntryBody(e)}</div>` : this.reachPanel(c) + (Feat.ass ? this.tacticsHtml(c) : ''));
   },
   zonePanel(box) {
     const m = this.m, z = m.zones.find((x) => x.id === this.sel.id); if (!z) { this.sel = null; return this.panel(); }
@@ -13755,7 +13792,7 @@ const Board = {
     return best;
   },
   flank(cid, tid, quiet) {
-    const m = this.m, lab = Tracker.labels(), c = Tracker.st.list.find((x) => x.cid === cid), t = Tracker.st.list.find((x) => x.cid === tid); if (!c || !t) return false;
+    const m = this.m, lab = Tracker.labels(), c = Tracker.st.list.find((x) => x.cid === cid), t = Tracker.st.list.find((x) => x.cid === tid); if (!c || !t || c.kind === 'pc') return false;
     const nm = Tracker.nameOf(c, lab), tn = Tracker.nameOf(t, lab), b = this.flankSpot(c, t), spd = this.speed(c);
     if (!b) { if (!quiet) toast(`No free square next to ${tn}`, 'warn', 1800); return false; }
     if (b.already) { if (!quiet) toast(`${nm} is already flanking ${tn}`, 'ok', 1600); return false; }
@@ -13767,7 +13804,7 @@ const Board = {
   /** the nearest two enemies go and flank this creature; again sends the next two round the other side */
   gang(tid) {
     const m = this.m, lab = Tracker.labels(), t = Tracker.st.list.find((x) => x.cid === tid); if (!t) return;
-    const foes = this.toks().filter((x) => !x.dead && m.pos[x.cid] && this.team(x) !== this.team(t) && this.dist(x, t) > 5.01)
+    const foes = this.toks().filter((x) => !x.dead && x.kind !== 'pc' && m.pos[x.cid] && this.team(x) !== this.team(t) && this.dist(x, t) > 5.01)
       .sort((a, b) => (this.role(a) === 'front' ? 0 : 1) - (this.role(b) === 'front' ? 0 : 1) || this.dist(a, t) - this.dist(b, t));
     const went = []; for (const x of foes) { if (went.length >= 2) break; const r = this.flank(x.cid, tid, true); if (r) went.push(r); }
     if (!went.length) return toast(`Nobody else can reach ${Tracker.nameOf(t, lab)} this turn`, 'warn', 2000);
@@ -13776,11 +13813,11 @@ const Board = {
   reachPanel(c) {
     const F = this.reachSets(c), m = this.m, lab = Tracker.labels(), tags = this.tags(), kc = this.kcols(), rw = this.rangeWho, name = Tracker.nameOf(c, lab);
     const all = [...F.out.values()].sort((a, b) => a.d - b.d);
-    const go = (o) => { const need = Math.max(0, o.d - F.R); const fl = (o.band === 'move' || o.band === 'dash' || o.band === 'reach') && c.kind !== 'pc' || (o.band !== 'out' && o.band !== 'spell') ? `<button class="bd-go fl" data-bdflank="${o.x.cid}" title="Go and flank ${esc(Tracker.nameOf(o.x, lab))}">Flank</button>` : ''; return fl + (o.band === 'move' ? `<button class="bd-go" data-bdgo="${o.x.cid}" title="Move into reach of ${esc(Tracker.nameOf(o.x, lab))}">Move</button>` : o.band === 'dash' ? `<button class="bd-go dash" data-bdgo="${o.x.cid}" data-dash="1" title="Dash next to ${esc(Tracker.nameOf(o.x, lab))} (${need} ft)">Dash</button>` : ''); };
+    const go = (o) => { const need = Math.max(0, o.d - F.R); const fl = c.kind !== 'pc' && o.x.kind === 'pc' && (o.band === 'move' || o.band === 'dash' || o.band === 'reach') ? `<button class="bd-go fl" data-bdflank="${o.x.cid}" title="Go and flank ${esc(Tracker.nameOf(o.x, lab))}">Flank</button>` : ''; return fl + (o.band === 'move' ? `<button class="bd-go" data-bdgo="${o.x.cid}" title="Move into reach of ${esc(Tracker.nameOf(o.x, lab))}">Move</button>` : o.band === 'dash' ? `<button class="bd-go dash" data-bdgo="${o.x.cid}" data-dash="1" title="Dash next to ${esc(Tracker.nameOf(o.x, lab))} (${need} ft)">Dash</button>` : ''); };
     const chip = (o, g) => { const col = o.x.kind === 'pc' ? '#38a3ff' : (kc.get(Tracker.baseName(o.x)) || '#ff4d4d'); return `<span class="bd-rcw"><button class="bd-rc" data-pick="${o.x.cid}" title="Jump to ${esc(Tracker.nameOf(o.x, lab))}"><i style="background:${col}">${esc(tags.get(o.x.cid) || '?')}</i>${esc(Tracker.nameOf(o.x, lab))}<small>${o.d} ft</small></button>${g ? go(o) : ''}</span>`; };
     const grp = (band, label, sub, g) => { const l = all.filter((o) => o.band === band); return `<div class="bd-rg rg-${band}"><div class="bd-rgh"><i></i><b>${label}</b><small>${sub}</small></div><div class="bd-rcs">${l.length ? l.map((o) => chip(o, g)).join('') : '<span class="hint">Nobody</span>'}</div></div>`; };
     let h = `<div class="bd-rh"><b>Who ${esc(name)} can reach</b><span class="bd-seg">${[['foes', 'Enemies'], ['allies', 'Allies'], ['all', 'Everyone']].map(([k, l]) => `<button data-bdrw="${k}" class="${rw === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>`;
-    h += `<div class="bd-row"><button class="bd-gang" data-bdgang="${c.cid}" title="The nearest two enemies go and flank ${esc(name)}. Press again for two more on the other side.">⚔ Send 2 to flank ${esc(name)}</button></div>`;
+    if (c.kind === 'pc') h += `<div class="bd-row"><button class="bd-gang" data-bdgang="${c.cid}" title="The nearest two monsters go and flank ${esc(name)}. Press again for two more on the other side.">⚔ Two monsters flank ${esc(name)}</button></div>`;
     h += grp('reach', 'In reach now', `${F.R} ft${F.R > 5 ? ' reach' : ''}`, true) + grp('move', 'Move, then attack', `${F.spd} ft move + ${F.R} ft reach`, true) + grp('dash', 'With a Dash', `up to ${2 * F.spd} ft, no attack`, true);
     if (F.rg.length) h += `<div class="bd-rg rg-spell"><div class="bd-rgh"><i></i><b>Ranged and spells</b><small>from where it stands</small></div>${F.rg.slice(0, 8).map((r) => { const l = all.filter((o) => o.d <= r.range + 0.01); return `<div class="bd-rsp"><b>${esc(r.name)}</b><small>${r.range} ft</small><span>${l.length && l.length === all.length ? 'everyone' : l.length ? l.map((o) => `<button class="bd-rmini" data-pick="${o.x.cid}">${esc(tags.get(o.x.cid) || '?')}</button>`).join('') : 'nobody'}</span></div>`; }).join('')}</div>`;
     const far = all.filter((o) => o.band === 'out'); if (far.length) h += grp('out', 'Out of reach', 'not this turn');
@@ -13999,6 +14036,7 @@ const Board = {
     b.addEventListener('click', (ev) => {
       const m = this.m, t = ev.target.closest('[data-bd]'), pk = ev.target.closest('[data-pick]');
       if (ev.target.closest('[data-bdidmg]')) return;
+      const tb = ev.target.closest('[data-bdtab]'); if (tb) { this.sideTab = tb.dataset.bdtab; return this.panel(); }
       if (pk) { this.sel = { t: 'tok', id: pk.dataset.pick }; this.drawer = null; this.paint(); this.panel(); return; }
       const go = ev.target.closest('[data-bdgo]');
       if (go) { if (this.moveTo(this.sel.id, go.dataset.bdgo, !!go.dataset.dash)) { this.paint(); this.panel(); } return; }
@@ -14079,6 +14117,7 @@ const Board = {
       if (a === 'flat') { m.flat = !m.flat; this.save(); return this.paint(); }
       if (a === 'fit') return this.fit();
       if (a === 'sb') { this.sbOpen = !this.sbOpen; return this.panel(); }
+      if (a === 'startfight') { Roller.st.activeId = null; Roller.save(); const st = Tracker.st; if (st.endedAt) Object.assign(st, { endedAt: null, startedAt: null, roundAt: null, turnAt: null, pausedAt: null, pausedMs: 0, roundPausedMs: 0, turnPausedMs: 0, roundLog: [] }); st.turn = null; st.round = 1; st.setup = false; Tracker.step(1); if (Tracker.st.turn) this.sel = { t: 'tok', id: Tracker.st.turn }; return this.render(); }
     });
     b.addEventListener('change', (ev) => {
       const t = ev.target, m = this.m;
@@ -14116,6 +14155,7 @@ const Board = {
       if (ev.key === ' ' && this.spaceDown) { this.spaceDown = false; this.paint(); }
       if (ev.key.toLowerCase() === 'r' && this.rDown) { this.rDown = false; if (!this.rulerMode) this.ruler = null; this.paint(); }
     });
+    for (const type of ['keydown', 'keyup']) document.addEventListener(type, (ev) => { const a = document.activeElement; if (!this.isOpen() || (a && a !== document.body && a !== document.documentElement)) return; const st = b.querySelector('.bd-stage'); if (!st) return; st.focus({ preventScroll: true }); const e2 = new KeyboardEvent(type, { key: ev.key, code: ev.code, shiftKey: ev.shiftKey, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, altKey: ev.altKey, bubbles: true, cancelable: true }); st.dispatchEvent(e2); if (e2.defaultPrevented) ev.preventDefault(); });
     window.addEventListener('blur', () => { if (this.spaceDown || this.rDown) { this.spaceDown = false; this.rDown = false; if (this.isOpen()) this.paint(); } });
     b.addEventListener('keydown', (ev) => {
       if (ev.target.matches('[data-bdidmg]') && ev.key === 'Enter') { const cid = ev.target.dataset.bdidmg, n = Tracker.calc(ev.target.value);
@@ -14172,7 +14212,7 @@ const Board = {
         if (o) { o[key] = ((((o[key] || 0) + (ev.shiftKey ? -15 : 15)) % 360) + 360) % 360; this.sel = { t: tpl ? 'tpl' : 'zone', id: o.id }; this.drawer = null; this.save(); this.paint(); this.panel(); }
         ev.preventDefault(); return;
       }
-      if ((this.rDown || this.rulerMode) && !tok) drag = { k: 'ruler' };
+      if (this.rDown || this.rulerMode) { drag = { k: 'ruler', a: tok && m.pos[tok.dataset.cid] ? { ...m.pos[tok.dataset.cid] } : start }; ev.preventDefault(); }
       else if (tok && ev.shiftKey) drag = { k: 'pick', id: tok.dataset.cid };
       else if (tok && this.group.has(tok.dataset.cid) && this.group.size > 1) drag = { k: 'grp', id: tok.dataset.cid, offs: [...this.group].filter((cid) => m.pos[cid]).map((cid) => [cid, m.pos[cid].x - start.x, m.pos[cid].y - start.y]) };
       else if (!tok && ev.shiftKey) { drag = { k: 'box' }; ev.preventDefault(); }
@@ -14188,7 +14228,7 @@ const Board = {
       const move = (e2) => {
         if (!moved && Math.hypot(e2.clientX - sx, e2.clientY - sy) < 4) return;
         moved = true; const p = at(e2);
-        if (drag.k === 'ruler') { this.ruler = { a: start, b: p }; this.paint(); return; }
+        if (drag.k === 'ruler') { this.ruler = { a: drag.a || start, b: p }; this.paint(); return; }
         if (drag.k === 'box') { this.box = { a: start, b: p }; this.paint(); return; }
         if (drag.k === 'pick') return;
         if (drag.k === 'grp') { for (const [cid, dx, dy] of drag.offs) m.pos[cid] = { x: p.x + dx, y: p.y + dy }; this.paint(); return; }
@@ -14479,7 +14519,10 @@ const Board = {
     const T = Tracker, lab = T.labels(), tags = this.tags(), m = this.m, turn = T.st.turn, kc = this.kcols();
     const list = T.sorted().filter((c) => !(c.hidden && !c.dead));
     if (!list.length) return '<div class="bd-ini-h"><b>Initiative</b></div><p class="hint">Add the party and monsters in the tracker.</p>';
-    return `<div class="bd-ini-h"><b>Initiative</b><span class="hint">Round ${T.st.round}</span></div>` + list.map((c) => {
+    const inF = !!T.st.turn && !T.st.endedAt, cur = inF && T.st.list.find((x) => x.cid === T.st.turn);
+    return `<div class="bd-ini-h"><b>Initiative</b><span class="hint">Round ${T.st.round}</span></div>`
+      + (inF ? `<div class="bd-turnbar"><button data-bd="prev" title="Previous turn" aria-label="Previous turn">◀</button><button data-bd="next" class="primary" title="Next turn (N)">Next turn ▶</button></div>${cur ? `<div class="bd-nowis">Now: <b>${esc(T.nameOf(cur, lab))}</b></div>` : ''}`
+        : `<div class="bd-turnbar"><button data-bd="startfight" class="primary">▶ Start combat</button></div>`) + list.map((c) => {
       const pc = c.kind === 'pc', lair = c.kind === 'lair', P = pc ? T.pc(c) : null, ini = pc ? P.init : c.init, code = lair ? '★' : tags.get(c.cid) || '?';
       const hp = pc ? T.num(P.hp) : c.hp, max = pc ? T.num(P.maxHp) : c.max, pct = !lair && Number.isFinite(hp) && max > 0 ? Math.max(0, Math.min(1, hp / max)) : null;
       const cls = `bd-ini-r ${pc ? 'pc' : lair ? 'lair' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.group.has(c.cid) ? ' grp' : ''}${c.dead || this.down(c) ? ' down' : ''}`;

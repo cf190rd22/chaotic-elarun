@@ -1641,7 +1641,8 @@ body.prep-on #detail { padding-top: 0 !important; background: var(--bg); }
 .pp-subs button { border: 0; background: none; border-radius: 9px; padding: 8px 16px; font-weight: 600; color: var(--muted); }
 .pp-subs button:hover { background: var(--hover); color: var(--text); }
 .pp-subs button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
-@media (max-width: 600px) { .pp-subs { width: 100%; } .pp-subs button { flex: 1; padding: 8px 2px; font-size: 13.5px; } }
+@media (max-width: 900px) { .pp-subs { flex-wrap: wrap; } }
+@media (max-width: 600px) { .pp-subs { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .pp-subs button { padding: 8px 2px; font-size: 13.5px; white-space: nowrap; } }
 .pp-tools { margin-bottom: 10px; }
 .pp-search { max-width: 560px; }
 .pp-search input { font-size: 16px; padding: 10px 12px; border-radius: 10px; }
@@ -1865,6 +1866,12 @@ button.pp-rlab.roll:active { transform: scale(.93); }
 .pp-lhroll { margin-left: auto; font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border-color: var(--accent-border); background: var(--accent-dim); color: var(--accent); }
 .pp-lhroll:hover { background: var(--accent); color: var(--accent-text); }
 .pp-set { display: grid; gap: 8px; }
+.pp-subn { font-size: 12px; font-weight: 700; color: var(--muted); background: var(--hover); border-radius: 999px; padding: 0 7px; margin-left: 2px; }
+.pp-ra button.done { color: var(--ok); border-color: var(--ok); }
+.pp-snl { display: grid; gap: 6px; margin-top: 16px; font-weight: 600; font-size: 14px; }
+.pp-snnote { font: inherit; font-size: 15px; font-weight: 400; padding: 10px 12px; border-radius: 10px; resize: vertical; min-height: 76px; }
+.pp-snap0 { padding: 24px 16px; text-align: center; }
+.pp-snap0 p { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 6px 0 0; }
 .pp-nth { font-size: 12px; color: var(--accent); font-weight: 700; margin-left: 6px; }
 .pp-sr { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
 .pp-sr.kept { border-color: var(--amber-border); background: var(--amber-dim); }
@@ -9924,7 +9931,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.30'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.31'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11801,8 +11808,9 @@ const Prep = {
   render() {
     if (!this.on) return;
     const el = $('#detail');
-    const subs = [['prep', '📝', 'Prep'], ['adv', '🧭', 'Adventures'], ['tables', '🎲', 'Tables'], ['guide', '📖', 'Guide']];
-    const body = this.sub === 'prep' ? this.prepHtml() : !this.books.length ? this.emptyHtml() : this.sub === 'adv' ? this.advHtml() : this.sub === 'tables' ? this.tablesHtml() : this.guideHtml();
+    const ns = (this.st.snaps || []).length;
+    const subs = [['prep', '📝', 'Prep'], ['adv', '🧭', 'Adventures'], ['tables', '🎲', 'Tables'], ['guide', '📖', 'Guide'], ['saved', '📌', `Saved${ns ? ` <span class="pp-subn">${ns}</span>` : ''}`]];
+    const body = this.sub === 'prep' ? this.prepHtml() : this.sub === 'saved' ? this.savedHtml() : !this.books.length ? this.emptyHtml() : this.sub === 'adv' ? this.advHtml() : this.sub === 'tables' ? this.tablesHtml() : this.guideHtml();
     el.innerHTML = `<div class="pp"><div class="pp-top"><div class="pp-subs" role="tablist">${subs.map(([k, i, l]) => `<button role="tab" aria-selected="${this.sub === k}" class="${this.sub === k ? 'on' : ''}" data-pp="sub" data-k="${k}"><span aria-hidden="true">${i}</span> ${l}</button>`).join('')}</div></div>
       <div class="pp-body">${body}</div><input type="file" id="ppFile" accept=".json,application/json" hidden></div>`;
     this.grow(); this.fit();
@@ -11834,7 +11842,7 @@ const Prep = {
     const links = (t.links || []).map((id) => this.T.get(t.bk + ':' + id)).filter(Boolean)
       .map((x) => `<button data-pp="rolllink" data-k="${esc(x.key)}">Or roll: ${esc(x.title)}</button>`).join('');
     return `<div class="pp-res${res.fresh ? ' pop' : ''}"><div class="pp-rv">${res.parts.map((p) => `<div class="pp-rp"><span class="pp-n">${p.n}</span>${t.cols.length > 1 ? `<span class="pp-rc">${esc(p.col)}</span>` : ''}<span class="pp-rt">${this.linkify(p.text)}</span></div>`).join('')}</div>
-      <div class="pp-ra"><button data-pp="roll">↻ Again</button><button data-pp="toprep" title="Add to the Prep sheet">+ Prep</button><button data-pp="copy">Copy</button>${links}</div></div>`;
+      <div class="pp-ra"><button data-pp="roll">↻ Again</button><button data-pp="toprep" title="Add to the Prep sheet">+ Prep</button><button data-pp="snap" title="Save this roll as a note to come back to">📌 Save</button><button data-pp="copy">Copy</button>${links}</div></div>`;
   },
   rowsHtml(t, res, hits) {
     const hitCell = (r, ci) => res && !t.ref && res.parts[ci] && res.parts[ci].n >= r.r[0] && res.parts[ci].n <= r.r[1];
@@ -11852,7 +11860,7 @@ const Prep = {
       <div class="pp-lvls" role="group" aria-label="${esc(m.label)}"><span>${esc(m.label)}</span>${m.levels.map((l) => `<button class="${l === L ? 'on' : ''}" data-pp="lvl" data-v="${esc(l)}">${esc(l)}</button>`).join('')}</div>
       ${r ? `<div class="pp-res${r.fresh ? ' pop' : ''}"><div class="pp-rv"><div class="pp-rp"><span class="pp-n">${r.a}</span><span class="pp-rc">Level ${esc(r.L)}</span><span class="pp-rt">${esc(t ? t.title : '')}</span></div>
         <div class="pp-rp"><span class="pp-n">${r.n}</span><span class="pp-rt"><b>${this.linkify(r.text)}</b></span></div></div>
-        <div class="pp-ra"><button data-pp="lvlroll">↻ Again</button><button data-pp="toprep" data-txt="${esc(r.text)}" data-step="7">+ Prep</button><button data-pp="copy" data-txt="${esc(r.text)}">Copy</button><button data-pp="totable" data-k="${esc(r.tk)}">Open ${esc(t ? t.title : '')}</button></div></div>` : ''}</div>`;
+        <div class="pp-ra"><button data-pp="lvlroll">↻ Again</button><button data-pp="toprep" data-txt="${esc(r.text)}" data-step="7">+ Prep</button><button data-pp="snap" data-snap="lvl" data-bk="${esc(b.id)}" title="Save this roll as a note to come back to">📌 Save</button><button data-pp="copy" data-txt="${esc(r.text)}">Copy</button><button data-pp="totable" data-k="${esc(r.tk)}">Open ${esc(t ? t.title : '')}</button></div></div>` : ''}</div>`;
   },
 
   /* ---------- the browser: list on the left, the page on the right (like the library) ---------- */
@@ -11898,8 +11906,8 @@ const Prep = {
     if (two2) { const y = two2.offsetTop - (top ? top.offsetHeight : 0) - 4; if (det.scrollTop > y || this.showD) det.scrollTop = Math.min(det.scrollTop, Math.max(0, y)); }
   },
   refreshList() { const l = $('#ppL'); if (l) l.innerHTML = this.listHtml(); const c = $('#ppCnt'); if (c) c.textContent = this._cnt || ''; },
-  listHtml() { return this.sub === 'tables' ? this.tList() : this.sub === 'adv' ? this.aList() : this.gList(); },
-  detailHtml() { return this.sub === 'tables' ? this.tDetail() : this.sub === 'adv' ? this.aDetail() : this.gDetail(); },
+  listHtml() { return this.sub === 'tables' ? this.tList() : this.sub === 'adv' ? this.aList() : this.sub === 'saved' ? this.sList() : this.gList(); },
+  detailHtml() { return this.sub === 'tables' ? this.tDetail() : this.sub === 'adv' ? this.aDetail() : this.sub === 'saved' ? this.sDetail() : this.gDetail(); },
   browseHtml(top) {
     const list = this.listHtml();
     return this.two(top + `<div class="pp-l" id="ppL">${list}</div>`, this.detailHtml());
@@ -11970,7 +11978,7 @@ const Prep = {
     return this.dHead({ back: 'Tables', eyebrow: `✨ ${esc(set.note)}`, title: set.name, sub: `${set.why ? esc(set.why) + ' ' : ''}${n} roll${n === 1 ? '' : 's'} · results go to Prep › ${esc(PREP_STEPS[this.setStep(set) - 1].t)}`, nav: true })
       + (n ? `<div class="pp-rollbar"><button class="primary pp-big" data-pp="setroll">🎲 Roll all ${n}</button><span class="hint">${L.size ? `${L.size} kept · ` : ''}Keep a result you like, then roll the rest again</span></div>` : '<p class="pp-tip">This set is empty. Open any table and use “Add to a set”.</p>')
       + `<div class="pp-set">${rows}</div>`
-      + (any ? `<div class="pp-ra pp-seta"><button data-pp="setprep">+ Prep</button><button data-pp="setcopy">Copy all</button>${L.size ? '<button data-pp="setunkeep">Unkeep all</button>' : ''}</div>` : '')
+      + (any ? `<div class="pp-ra pp-seta"><button data-pp="setprep">+ Prep</button><button data-pp="snap" data-snap="set" title="Save these rolls as a note to come back to">📌 Save</button><button data-pp="setcopy">Copy all</button>${L.size ? '<button data-pp="setunkeep">Unkeep all</button>' : ''}</div>` : '')
       + `<div class="pp-setown">${set.my ? `<label>Name <input data-pp-in="setname" value="${esc(set.name)}"></label><button data-pp="setdel">Delete this set</button><span class="hint">×2 rolls a table twice, to mash the results together</span>` : n ? `<button data-pp="setsave">Save as my own set…</button><span class="hint">to add, double up or take out tables</span>` : ''}</div>`;
   },
   addToSet(tk, id) {
@@ -11979,6 +11987,65 @@ const Prep = {
     if (!my) { my = { id: 's' + Date.now().toString(36), name: 'My set ' + (this.st.sets.length + 1), keys: [] }; this.st.sets.push(my); }
     my.keys.push(tk);
     this.saveSt(); return my;
+  },
+
+  /* ---------- Saved: rolled results kept as little notes ---------- */
+  // Each snapshot keeps the rolled text itself, so it still reads the same after a re-roll or a book reload.
+  // Lives in gmState with stars and sets: never in exports, backups or shared copies.
+  snapOf(src, name, lines, step, kind) {
+    const sn = { id: 'n' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), at: Date.now(), src, kind, name, step, lines, note: '' };
+    (this.st.snaps = this.st.snaps || []).unshift(sn); this.saveSt();
+    const n = document.querySelector('#detail .pp-subs [data-k="saved"]'); if (n) n.innerHTML = `<span aria-hidden="true">📌</span> Saved <span class="pp-subn">${this.st.snaps.length}</span>`;
+    toast(`Saved “${name}” to 📌 Saved`, 'ok', 2200); return sn;
+  },
+  partsOf(t, res) { return res.parts.map((p) => ({ col: t.cols.length > 1 ? p.col : '', n: p.n, text: p.text })); },
+  snapTable(t) { const r = this.last[t.key]; if (r) this.snapOf(t.key, t.title, [{ t: t.title, die: t.die, parts: this.partsOf(t, r) }], t.step || 3, 'table'); },
+  snapSet(set) {
+    const R = this.sr[set.k] || {}, lines = set.slots.filter((x) => R[x.i]).map((x) => { const t = this.T.get(x.k); return { t: t.title, die: t.die, parts: this.partsOf(t, R[x.i]) }; });
+    if (lines.length) this.snapOf(set.k, set.name, lines, this.setStep(set), 'set');
+  },
+  snapLvl(b) {
+    const r = this.last['lvl:' + b.id], t = r && this.T.get(r.tk); if (!r) return;
+    this.snapOf('lvl:' + b.id, r.text, [{ t: `${b.levelMatrix.label} ${r.L}`, die: 20, parts: [{ col: '', n: r.a, text: t ? t.title : '' }] }, { t: t ? t.title : '', die: t ? t.die : 20, parts: [{ col: '', n: r.n, text: r.text }] }], 7, 'lvl');
+  },
+  snapText(sn) { return sn.lines.map((l) => l.parts.map((p) => (p.col ? p.col + ': ' : '') + p.text).join(' · ')).join(' · '); },
+  snapGet(id) { return (this.st.snaps || []).find((x) => x.id === id); },
+  dayLabel(at) {
+    const d = new Date(at), t = new Date(), y = new Date(); y.setDate(t.getDate() - 1);
+    const same = (a, b) => a.toDateString() === b.toDateString();
+    return same(d, t) ? 'Today' : same(d, y) ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === t.getFullYear() ? undefined : 'numeric' });
+  },
+  sList() {
+    const toks = fold(this.lf.savedQ || '').split(/\s+/).filter(Boolean), g = this.lf.savedGrp || '';
+    const all = this.st.snaps || [];
+    const list = all.filter((x) => (!g || x.kind === g || (g === 'noted' && x.note)) && (!toks.length || toks.every((w) => fold(x.name + ' ' + x.note + ' ' + this.snapText(x)).includes(w))));
+    this._cnt = `${list.length} saved`;
+    if (!all.length) return `<div class="pp-none pp-snap0"><b>Nothing saved yet</b><p>Roll on any table or set, then tap 📌 Save. It keeps that exact result here with room for a note, so you can come back to it later.</p></div>`;
+    let html = '', day = null;
+    for (const x of list) {
+      const d = this.dayLabel(x.at); if (d !== day) { day = d; html += `<div class="pp-lh">${esc(d)}</div>`; }
+      const tm = new Date(x.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      const txt = x.note || this.snapText(x);
+      html += this.row({ k: x.id, lab: x.kind === 'set' ? '✨' : x.kind === 'lvl' ? '⚔️' : '🎲', emo: true, title: esc(x.name), sub: `${tm} · ${esc(txt.length > 90 ? txt.slice(0, 88) + '…' : txt)}`, on: this.sel.saved === x.id });
+    }
+    return html || '<p class="pp-none">Nothing matches.</p>';
+  },
+  sDetail() {
+    const x = this.snapGet(this.sel.saved); if (!x) return (this.st.snaps || []).length ? '<p class="pp-none">Pick a saved roll on the left.</p>' : '';
+    const when = new Date(x.at).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const srcOk = x.src && (this.T.has(x.src) || this.setOf(x.src) || (x.src.startsWith('lvl:') && this.book(x.src.slice(4))));
+    const rows = x.lines.map((l) => `<div class="pp-sr"><div class="pp-srm"><span class="pp-srt">d${l.die} · ${esc(l.t)}</span><div class="pp-srv">${l.parts.map((p) => `<span class="pp-srp">${p.col ? `<i>${esc(p.col)}</i>` : ''}<span class="pp-n">${p.n}</span>${this.linkify(p.text)}</span>`).join('')}</div></div></div>`).join('');
+    return this.dHead({ back: 'Saved', eyebrow: `📌 Saved ${esc(when)}`, title: x.name, sub: `Goes to Prep › ${esc(PREP_STEPS[(x.step || 3) - 1].t)}` })
+      + `<div class="pp-set">${rows}</div>`
+      + `<label class="pp-snl">Note<textarea class="pp-snnote" data-pp-in="snapnote" placeholder="What is this for? Who, where, which session…" rows="3">${esc(x.note || '')}</textarea></label>`
+      + `<div class="pp-ra pp-seta"><button data-pp="snapprep">+ Prep</button><button data-pp="snapcopy">Copy</button>${srcOk ? `<button data-pp="snapsrc">Open ${x.kind === 'set' ? 'the set' : 'the table'} to roll again</button>` : ''}</div>`
+      + `<div class="pp-setown"><label>Name <input data-pp-in="snapname" value="${esc(x.name)}"></label><button data-pp="snapdel">Delete</button></div>`;
+  },
+  savedHtml() {
+    const all = this.st.snaps || [];
+    if (!this.snapGet(this.sel.saved)) this.sel.saved = (all[0] || {}).id;
+    this.sList();
+    return this.browseHtml(this.listTop({ id: 'ppSQ', ph: 'Search saved rolls and notes…', val: this.lf.savedQ || '', grp: this.lf.savedGrp || '', opts: [{ k: '', label: `All saved (${all.length})` }, { k: 'noted', label: 'With a note' }, { k: 'table', label: 'Single tables' }, { k: 'set', label: 'Roll sets' }, { k: 'lvl', label: 'Monsters by level' }], count: this._cnt }));
   },
 
   /* ---------- Tables ---------- */
@@ -12058,7 +12125,7 @@ const Prep = {
     return this.dHead({ back: 'Tables', eyebrow: esc(t.part === 'Random tables' ? 'Random tables · ' + t.group : t.part), title: t.title, sub: [t.hint && esc(t.hint), from && 'From ' + from, 'p. ' + t.page].filter(Boolean).join(' · '), star: t.key })
       + (t.ref ? '' : `<div class="pp-rollbar"><button class="primary pp-big" data-pp="droll">🎲 Roll d${t.die}</button>${t.cols.length > 1 ? `<span class="hint">Rolls each column separately</span>` : '<span class="hint">or tap a row to choose it</span>'}</div>`)
       + (res ? `<div class="pp-hero${res.fresh ? ' pop' : ''}">${res.parts.map((p) => `<div class="pp-rp"><span class="pp-n">${p.n}</span>${t.cols.length > 1 ? `<span class="pp-rc">${esc(p.col)}</span>` : ''}<span class="pp-rt">${this.linkify(p.text)}</span></div>`).join('')}
-          <div class="pp-ra"><button data-pp="droll">↻ Again</button><button data-pp="toprep" data-k="${esc(t.key)}">+ Prep · ${esc(PREP_STEPS[(t.step || 3) - 1].t)}</button><button data-pp="copy" data-k="${esc(t.key)}">Copy</button>${links}</div></div>` : (links ? `<div class="pp-ra">${links}</div>` : ''))
+          <div class="pp-ra"><button data-pp="droll">↻ Again</button><button data-pp="toprep" data-k="${esc(t.key)}">+ Prep · ${esc(PREP_STEPS[(t.step || 3) - 1].t)}</button><button data-pp="snap" data-k="${esc(t.key)}" title="Save this roll as a note to come back to">📌 Save</button><button data-pp="copy" data-k="${esc(t.key)}">Copy</button>${links}</div></div>` : (links ? `<div class="pp-ra">${links}</div>` : ''))
       + `<div class="pp-dtab">${this.rowsHtml(t, res, null).replace('<p class="pp-tn">Tap a row to choose it instead of rolling.</p>', '')}</div>`
       + (t.ref ? '' : `<div class="pp-addset"><select data-pp-in="addset" aria-label="Add to a set"><option value="">✨ Add to a set to roll with others…</option>${(this.st.sets || []).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.keys.includes(t.key) ? ' (again: roll it twice)' : ''}</option>`).join('')}<option value="__new">＋ New set</option></select>${(this.st.sets || []).filter((x) => x.keys.includes(t.key)).map((x) => `<button class="pp-chipb" data-pp="sel" data-k="set:my:${esc(x.id)}">🧺 ${esc(x.name)}</button>`).join('')}</div>`);
   },
@@ -12295,6 +12362,25 @@ const Prep = {
         this.select(k); return;
       }
       if (a === 'rowroll') { ev.stopPropagation(); const x = this.T.get(el.dataset.k); if (!x) return; const r = this.roll(x); r.fresh = true; this.select(x.key, { show: !matchMedia('(max-width: 760px)').matches || this.showD }); r.fresh = false; return; }
+      if (a === 'snap') {
+        if (el.dataset.snap === 'set') { const set = this.setOf(this.sel.tables); if (set) this.snapSet(set); }
+        else if (el.dataset.snap === 'lvl') { const b = this.book(el.dataset.bk); if (b) this.snapLvl(b); }
+        else { const t3 = t || this.T.get(el.dataset.k); if (t3) this.snapTable(t3); }
+        el.textContent = '📌 Saved'; el.classList.add('done'); return;
+      }
+      if (['snapprep', 'snapcopy', 'snapsrc', 'snapdel'].includes(a)) {
+        const x = this.snapGet(this.sel.saved); if (!x) return;
+        const line = `${x.name}: ${this.snapText(x)}${x.note ? ` (${x.note})` : ''}`;
+        if (a === 'snapcopy') return this.copy(line);
+        if (a === 'snapprep') { this.addLine((x.step || 3) - 1, line); toast(`Added to Prep › ${PREP_STEPS[(x.step || 3) - 1].t}`, 'ok', 2200); return; }
+        if (a === 'snapsrc') { this.sel.tables = x.src; this.setSub('tables', true); this.showD = true; this.render(); return; }
+        if (a === 'snapdel') {
+          return ask('Delete this saved roll?', `<p>“${esc(x.name)}” and its note are deleted.</p>`, [{ label: 'Cancel', value: null }, { label: 'Delete', value: true, kind: 'danger' }]).then((ok) => {
+            if (!ok) return; const i = this.st.snaps.indexOf(x); this.st.snaps.splice(i, 1); this.saveSt();
+            this.sel.saved = (this.st.snaps[i] || this.st.snaps[i - 1] || {}).id; this.render();
+          });
+        }
+      }
       if (a === 'gosets') { this.lf.tablesGrp = 'sets'; const gs = $('#ppGrp'); if (gs) gs.value = 'sets'; this.refreshList(); const l = $('#ppLP'); if (l) l.scrollTop = 0; return; }
       if (a === 'grproll') { ev.stopPropagation(); const set = this.setOf(el.dataset.k); if (!set) return; this.rollSet(set); this.select(set.k); return; }
       if (['setroll', 'setone', 'setkeep', 'setrm', 'settwice', 'setprep', 'setcopy', 'setsave', 'setdel', 'setunkeep'].includes(a)) {
@@ -12377,8 +12463,8 @@ const Prep = {
     document.addEventListener('input', (ev) => {
       if (!this.on || !ev.target.closest('#detail .pp')) return;
       const el = ev.target;
-      if (el.id === 'ppQ' || el.id === 'ppGQ' || el.id === 'ppAQ') {
-        if (el.id === 'ppQ') this.q = el.value; else if (el.id === 'ppGQ') this.gq = el.value; else this.lf.advQ = el.value;
+      if (el.id === 'ppQ' || el.id === 'ppGQ' || el.id === 'ppAQ' || el.id === 'ppSQ') {
+        if (el.id === 'ppQ') this.q = el.value; else if (el.id === 'ppGQ') this.gq = el.value; else if (el.id === 'ppSQ') this.lf.savedQ = el.value; else this.lf.advQ = el.value;
         clearTimeout(this._qt); this._qt = setTimeout(() => this.refreshList(), el.id === 'ppGQ' ? 150 : 90); return;
       }
       const k = el.dataset.ppIn; if (!k) return;
@@ -12387,6 +12473,11 @@ const Prep = {
       else if (k === 'secret') { p.secrets[+el.dataset.s].t = el.value; this.markStep(3); }
       else if (k === 'name') { p.name = el.value; const o = document.querySelector(`#detail [data-pp-in="pick"] option[value="${CSS.escape(p.id)}"]`); if (o) o.textContent = p.name || 'Untitled'; }
       else if (k === 'date') p.date = el.value;
+      else if (k === 'snapname' || k === 'snapnote') {
+        const x = this.snapGet(this.sel.saved); if (!x) return;
+        if (k === 'snapname') { x.name = el.value || 'Saved roll'; const h = $('#ppD .pp-dt h2'); if (h) h.textContent = x.name; } else x.note = el.value;
+        clearTimeout(this._snt); this._snt = setTimeout(() => { this.saveSt(); const ae = document.activeElement; this.refreshList(); if (ae) ae.focus(); }, 400); return;
+      }
       else if (k === 'setname') { const set = this.setOf(this.sel.tables); if (set && set.my) { set.my.name = el.value || 'My set'; this.saveSt(); const r = document.querySelector(`#ppL .pp-row[data-k="${CSS.escape(set.k)}"] .pp-rm b`); if (r) r.textContent = set.my.name; const h = $('#ppD .pp-dt h2'); if (h) h.textContent = set.my.name; } return; }
       else return;
       this.savePreps();

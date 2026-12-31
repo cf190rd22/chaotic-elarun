@@ -1630,6 +1630,176 @@ button.fxb-f.on { background: var(--accent); color: #fff; } .fxb-f.dmg { backgro
 @media (max-width: 700px) { .asg-row summary { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; } .asg-rt { max-width: none; } .asg-rf { grid-column: 1 / -1; grid-row: 2; } }
 .asg-none { color: var(--muted); text-align: center; padding: 30px 0; }
 @media (max-width: 700px) { .asg-tt0 h2 { font-size: 20px; } .asg-tt0 p { display: none; } .asg-grid { grid-template-columns: 1fr; } .asg-r2 .ck-seg2 { order: 3; } }
+/* Prep: GM book tables, adventure guides and the session-prep sheet */
+body.prep-on:not(.tool-open) .layout { grid-template-columns: minmax(0, 1fr); }
+body.prep-on:not(.tool-open) #listPane { display: none; }
+body.prep-on #detail { padding-top: 0 !important; background: var(--bg); }
+@media (max-width: 720px) { body.prep-on .tabs { display: flex !important; } body.prep-on #detail { padding: 0 12px 60px; } }
+.pp { max-width: 1240px; margin: 0 auto; }
+.pp-top { position: sticky; top: 0; z-index: 6; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+.pp-subs { display: flex; gap: 4px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 4px; width: max-content; max-width: 100%; }
+.pp-subs button { border: 0; background: none; border-radius: 9px; padding: 8px 16px; font-weight: 600; color: var(--muted); }
+.pp-subs button:hover { background: var(--hover); color: var(--text); }
+.pp-subs button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+@media (max-width: 600px) { .pp-subs { width: 100%; } .pp-subs button { flex: 1; padding: 8px 2px; font-size: 13.5px; } }
+.pp-tools { margin-bottom: 10px; }
+.pp-search { max-width: 560px; }
+.pp-search input { font-size: 16px; padding: 10px 12px; border-radius: 10px; }
+.pp-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 10px; scrollbar-width: thin; }
+.pp-chip { border-radius: 999px; padding: 5px 12px; font-size: 13.5px; font-weight: 600; }
+.pp-chip span { margin-left: 6px; color: var(--muted); font-weight: 500; font-size: 12px; }
+.pp-chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.pp-chip.on span { color: inherit; opacity: .85; }
+.pp-hist { display: flex; gap: 6px; align-items: center; overflow-x: auto; margin-bottom: 12px; scrollbar-width: thin; }
+.pp-hl { font-size: 12.5px; color: var(--muted); font-weight: 700; }
+.pp-hist button { flex: none; font-size: 13px; border-radius: 8px; padding: 4px 10px; max-width: min(340px, 78vw); overflow: hidden; text-overflow: ellipsis; }
+.pp-hist i { font-style: normal; color: var(--muted); margin-right: 4px; }
+.pp-list, .pp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 10px; align-items: start; }
+.pp-gh { grid-column: 1 / -1; margin: 0; font-size: 15.5px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
+.pp-gh span { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.pp-t { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; scroll-margin-top: 80px; }
+.pp-th { display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 10px; }
+.pp-die { flex: none; width: 48px; height: 40px; border-radius: 10px; background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 800; font-size: 15px; padding: 0; }
+.pp-die:hover { filter: brightness(1.1); background: var(--accent); }
+.pp-die:active { transform: scale(.93); }
+.pp-die.ref { background: var(--panel-2); color: var(--muted); border: 1px solid var(--border); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+.pp-tt { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 2px 4px; display: flex; flex-direction: column; white-space: normal; }
+.pp-tt b { font-size: 15px; line-height: 1.25; }
+.pp-tt span { font-size: 12.5px; color: var(--muted); }
+button.pp-tt:hover { background: none; }
+button.pp-tt:hover b { color: var(--accent); }
+.pp-star { border: 0; background: none; font-size: 19px; color: var(--muted); padding: 4px 8px; }
+.pp-star:hover { background: none; color: var(--amber); }
+.pp-star.on { color: var(--amber); }
+.pp-res { margin: 0 10px 10px; padding: 10px 12px; border-radius: 10px; background: var(--accent-dim); border: 1px solid var(--accent-border); }
+.pp-res.pop { animation: ppPop .28s ease-out; }
+@keyframes ppPop { from { transform: scale(.97); opacity: .35; } to { transform: none; opacity: 1; } }
+.pp-rp { display: flex; align-items: baseline; gap: 8px; }
+.pp-rp + .pp-rp { margin-top: 5px; }
+.pp-n { flex: none; min-width: 30px; text-align: center; font-weight: 800; font-size: 13px; color: var(--accent-text); background: var(--accent); border-radius: 6px; padding: 1px 6px; font-variant-numeric: tabular-nums; }
+.pp-rc { flex: none; font-size: 12.5px; color: var(--muted); font-weight: 700; min-width: 74px; }
+.pp-rt { font-size: 16.5px; font-weight: 600; line-height: 1.35; }
+.pp-ra { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pp-ra button { font-size: 13px; padding: 4px 10px; border-radius: 8px; }
+.pp-rows-w { padding: 0 10px 10px; overflow-x: auto; }
+table.pp-rows { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pp-rows th { text-align: left; font-size: 12.5px; color: var(--muted); font-weight: 700; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.pp-rows td { padding: 5px 6px; border-bottom: 1px solid var(--border); vertical-align: top; cursor: pointer; }
+.pp-t.ref .pp-rows td { cursor: default; }
+.pp-rows tr:last-child td { border-bottom: 0; }
+.pp-rows td[data-pp]:hover { background: var(--hover); }
+.pp-rows td.pp-rn { width: 1%; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; cursor: default; }
+.pp-rows td.hit, .pp-rows td.hit:hover { background: var(--accent-dim); box-shadow: inset 3px 0 0 var(--accent); font-weight: 700; }
+.pp-rows tr.match td { background: var(--amber-dim); }
+.pp-tn { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
+.pp-flash { animation: ppFlash 1.3s ease-out; }
+@keyframes ppFlash { 0%, 35% { box-shadow: 0 0 0 3px var(--accent-border); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.pp-lvls { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 0 10px 10px; }
+.pp-lvls span { font-size: 12.5px; color: var(--muted); font-weight: 600; margin-right: 4px; }
+.pp-lvls button { min-width: 38px; padding: 3px 6px; font-size: 13px; border-radius: 7px; }
+.pp-lvls button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 700; }
+.pp-none { color: var(--muted); padding: 30px 0; text-align: center; grid-column: 1 / -1; }
+.pp-h { font-size: 20px; margin: 6px 0 10px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.pp-h span { font-size: 13px; color: var(--muted); font-weight: 500; }
+.pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 10px; margin-bottom: 20px; }
+.pp-adv { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr auto; gap: 3px 12px; text-align: left; white-space: normal; padding: 14px; border-radius: 14px; background: var(--panel); align-items: start; }
+.pp-adv:hover { border-color: var(--accent-border); background: var(--panel); box-shadow: var(--shadow); }
+.pp-ai { grid-row: 1 / 4; font-size: 28px; line-height: 1.1; }
+.pp-ai.big { font-size: 44px; }
+.pp-adv b { font-size: 16px; }
+.pp-ab { font-size: 13.5px; color: var(--muted); line-height: 1.4; }
+.pp-ac { font-size: 12.5px; color: var(--accent); font-weight: 700; margin-top: 6px; }
+.pp-page { max-width: 1000px; }
+.pp-back { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px 0; margin-bottom: 6px; }
+.pp-back:hover { background: none; text-decoration: underline; }
+.pp-ah { display: flex; gap: 16px; align-items: flex-start; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 8px; }
+.pp-ah > div { flex: 1; min-width: 0; }
+.pp-ah h2 { margin: 0 0 4px; font-size: 24px; }
+.pp-ah p { margin: 0; color: var(--muted); line-height: 1.5; }
+.pp-ah .primary { flex: none; padding: 9px 14px; border-radius: 10px; }
+@media (max-width: 600px) { .pp-ah { flex-wrap: wrap; } .pp-ah .primary { width: 100%; } .pp-ai.big { font-size: 34px; } }
+.pp-jump { display: block; width: 100%; max-width: 760px; text-align: left; margin: 10px 0 14px; border-radius: 10px; border-style: dashed; font-weight: 600; white-space: normal; }
+.pp-jump span { color: var(--muted); font-weight: 500; font-size: 13px; }
+.pp-text { font-size: 16px; line-height: 1.65; }
+.pp-text > p, .pp-text > ul, .pp-text > h3, .pp-text > h4, .pp-text > aside { max-width: 760px; }
+.pp-text p { margin: 0 0 12px; }
+.pp-text ul { margin: 0 0 12px; padding-left: 22px; }
+.pp-text li { margin-bottom: 4px; }
+.pp-h2 { font-size: 20px; margin: 0; scroll-margin-top: 80px; }
+.pp-h3 { font-size: 16.5px; margin: 18px 0 6px; scroll-margin-top: 80px; }
+.pp-text [id^="ppb-"] { scroll-margin-top: 80px; }
+.pp-box { background: var(--amber-dim); border: 1px solid var(--amber-border); border-radius: 12px; padding: 12px 16px; margin: 14px 0; font-size: 15px; }
+.pp-box > b { display: block; margin-bottom: 4px; }
+.pp-box p { margin: 0 0 6px; }
+.pp-box p:last-child { margin: 0; }
+.pp-inl { margin: 12px 0 16px; max-width: 760px; }
+.pp-secs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+.pp-secs button { font-size: 13px; border-radius: 999px; padding: 4px 12px; }
+.pp-chh span { font-size: 13px; color: var(--muted); font-weight: 700; }
+.pp-chh h2 { margin: 2px 0 12px; font-size: 26px; }
+.pp-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border); max-width: 760px; }
+.pp-nav button { white-space: normal; text-align: left; }
+.pp-toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 6px; }
+.pp-toc button { display: flex; align-items: center; gap: 10px; text-align: left; white-space: normal; padding: 9px 12px; border-radius: 10px; background: var(--panel); }
+.pp-toc button:hover { border-color: var(--accent-border); }
+.pp-cn { flex: none; min-width: 28px; height: 26px; border-radius: 7px; background: var(--panel-2); border: 1px solid var(--border); display: grid; place-items: center; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.pp-toc b { flex: 1; font-weight: 600; }
+.pp-tc { font-size: 12.5px; color: var(--accent); font-weight: 700; white-space: nowrap; }
+.pp-foot { margin-top: 22px; display: flex; gap: 8px; flex-wrap: wrap; }
+.pp-hits { display: grid; gap: 6px; max-width: 900px; }
+.pp-hits button { text-align: left; white-space: normal; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--panel); }
+.pp-hits span { font-size: 14px; color: var(--muted); }
+.pp-empty { max-width: 520px; margin: 50px auto; text-align: center; }
+.pp-empty-i { font-size: 48px; }
+.pp-empty p { color: var(--muted); line-height: 1.5; }
+.pp-prep { max-width: 1100px; }
+.pp-ph { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.pp-name { font-size: 18px; font-weight: 700; flex: 1 1 220px; min-width: 0; padding: 8px 10px !important; border-radius: 10px !important; }
+.pp-ph select, .pp-ph input[type=date] { padding: 8px 10px; border-radius: 10px; max-width: 100%; }
+.pp-pa { display: flex; gap: 6px; margin-left: auto; }
+.pp-prog { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.pp-prog span { flex: 1 1 160px; height: 8px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--border); position: relative; overflow: hidden; }
+.pp-prog span::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w); background: var(--ok); border-radius: 99px; transition: width .3s; }
+.pp-prog i { font-style: normal; font-size: 13px; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.pp-prog button { font-size: 13px; border-radius: 999px; padding: 4px 12px; }
+.pp-tip { background: var(--accent-dim); border: 1px solid var(--accent-border); border-radius: 10px; padding: 10px 14px; }
+.pp-steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 12px; align-items: start; }
+.pp-step { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+.pp-step > summary { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; list-style: none; position: relative; padding-right: 22px; }
+.pp-step[open] > summary { margin-bottom: 10px; }
+.pp-step > summary::-webkit-details-marker, .pp-fold > summary::-webkit-details-marker { display: none; }
+.pp-step > summary::after { content: '▾'; position: absolute; right: 0; top: 4px; color: var(--muted); font-size: 15px; }
+.pp-step:not([open]) > summary::after { content: '▸'; }
+.pp-step:not([open]) > summary p { display: none; }
+.pp-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 8px; }
+.pp-fold > summary::before { content: '▾'; color: var(--muted); font-size: 14px; width: 14px; flex: none; }
+.pp-fold:not([open]) > summary::before { content: '▸'; }
+.pp-fold > summary .pp-gh, .pp-fold > summary .pp-h2 { margin: 0; }
+.pp-grp { margin: 14px 0 6px; }
+.pp-grp > summary { margin-bottom: 8px; }
+.pp-grp:not([open]) > summary { margin-bottom: 0; }
+.pp-sec > summary { margin: 22px 0 8px; max-width: 760px; }
+.pp-sec > summary:hover .pp-h2, .pp-grp > summary:hover .pp-gh { color: var(--accent); }
+.pp-fa { font-size: 13px; border-radius: 999px; padding: 4px 12px; color: var(--muted); }
+.pp-fa-row { display: flex; gap: 6px; justify-content: flex-end; margin: -4px 0 8px; }
+.pp-sn { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--panel-2); border: 2px solid var(--border); color: var(--muted); }
+.pp-step.done .pp-sn { background: var(--ok); border-color: var(--ok); color: #fff; }
+.pp-step h3 { margin: 3px 0 2px; font-size: 16.5px; }
+.pp-step > summary p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.4; }
+textarea.pp-notes { display: block; font-family: inherit; font-size: 15px; line-height: 1.5; min-height: 76px; resize: vertical; border-radius: 10px; padding: 8px 10px; overflow: hidden; }
+.pp-rolls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.pp-rl { font-size: 13px; border-radius: 999px; padding: 3px 11px 3px 3px; display: inline-flex; align-items: center; gap: 6px; }
+.pp-rl span { background: var(--accent); color: var(--accent-text); border-radius: 999px; font-weight: 800; font-size: 11.5px; padding: 2px 7px; }
+.pp-rl.own { border-color: var(--accent-border); background: var(--accent-dim); font-weight: 700; }
+.pp-rl.combo { padding-left: 10px; border-color: var(--amber-border); background: var(--amber-dim); font-weight: 700; }
+.pp-more, .pp-add { font-size: 13px; border-radius: 999px; padding: 4px 12px; border-style: dashed; }
+.pp-add { margin-top: 6px; }
+.pp-secrets { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.pp-secrets li { display: flex; align-items: center; gap: 8px; }
+.pp-chk { display: grid; place-items: center; padding: 2px; cursor: pointer; }
+.pp-chk input { width: 18px; height: 18px; accent-color: var(--ok); margin: 0; }
+.pp-sin { flex: 1; min-width: 0; border-radius: 8px; padding: 6px 8px; }
+.pp-secrets li.done .pp-sin { text-decoration: line-through; color: var(--muted); }
 /* DM screen */
 body.screen-on:not(.tool-open) .layout { grid-template-columns: minmax(0, 1fr); }
 body.screen-on:not(.tool-open) #listPane { display: none; }
@@ -3625,8 +3795,9 @@ async function adoptCombat(c) {
 
 const stamp = () => { const d = new Date(), pad = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`; };
 /** The whole app as one .html file with your data (entries, collections, icons, party, encounters) built in. */
-function appWithData({ ass = true, screen = true } = {}) {
-  const json = JSON.stringify({ ...exportPayload([...App.entries.values()], { full: true }), prefs: { ass } }).replace(/</g, '\\u003c');
+function appWithData({ ass = true, screen = true, prep = true } = {}) {
+  // the GM book never goes into a copy (it's someone else's book); the Prep tab and your prep sheets do, if you choose
+  const json = JSON.stringify({ ...exportPayload([...App.entries.values()], { full: true }), prefs: { ass, ...(prep && !Prep.off && Prep.preps.length ? { preps: Prep.preps } : {}) } }).replace(/</g, '\\u003c');
   let src = APP_SOURCE.replace(/(<html[^>]*?)\s+data-theme="[^"]*"/, '$1');
   if (!ass) {
     // leave the guide out for real: drop its text and lock the tools off in the copy
@@ -3640,6 +3811,12 @@ function appWithData({ ass = true, screen = true } = {}) {
     const s0 = src.indexOf('\nconst SC_NAMES = '), s1 = src.indexOf('\n/* Quick add: search the library');
     if (s0 < 0 || s1 < 0) throw new Error('Could not find the Screen to leave it out');
     src = src.slice(0, s0) + '\nconst Screen = { off: true, open() {}, close() { App.screenOn = false; }, render() {}, wire() {} }; // left out of this copy\n' + src.slice(s1);
+  }
+  if (!prep) {
+    // leave Prep out for real: drop its code and its tab
+    const p0 = src.indexOf('\n/* =====================================================================\n   PREP: a game-master book'), p1 = src.indexOf('\nPrep.wire();\n');
+    if (p0 < 0 || p1 < 0) throw new Error('Could not find Prep to leave it out');
+    src = src.slice(0, p0) + '\nconst Prep = { off: true, on: false, preps: [], books: [], load() {}, wire() {}, open() {}, close() {}, render() {}, adopt() { return 0; } }; // left out of this copy\n' + src.slice(p1 + '\nPrep.wire();\n'.length);
   }
   const at = src.indexOf("<script>\n'use strict';");
   if (at < 0) throw new Error('Could not find the app script to build a copy');
@@ -3668,10 +3845,11 @@ async function saveBackupFile() {
   let html;
   const box = (id, on, label, hint) => `<label class="cp-opt"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${label}</b><br><span class="hint">${hint}</span></span></label>`;
   const opts = (Feat.locked ? '' : box('cpAss', true, 'The 😈 assholery tools and the Better combat DMing guide', 'Untick for a friend\u2019s copy: the guide and your notes are removed from the file.'))
-    + (Screen.off ? '' : box('cpScreen', true, 'The Screen tab', 'Your DM screen: rules, tables, the NPC roller and names.'));
+    + (Screen.off ? '' : box('cpScreen', true, 'The Screen tab', 'Your DM screen: rules, tables, the NPC roller and names.'))
+    + (Prep.off ? '' : box('cpPrep', true, 'The Prep tab and your prep sheets', `Session prep, adventure guides and roll tables${Prep.preps.length ? ` (${Prep.preps.length} prep sheet${Prep.preps.length === 1 ? '' : 's'})` : ''}. A loaded GM book is never included: whoever opens the copy loads their own book file.`));
   if (opts) { if (!(await ask('Save a local copy', `<p>What goes in this copy?</p>${opts}<p class="hint">Anything you untick is taken out of the file and can\u2019t be switched back on there. Your own copy here is not changed.</p>`, [{ label: 'Cancel', value: null }, { label: 'Save the copy', value: true, kind: 'primary' }]))) return; }
-  const ass = !Feat.locked && !!($('#cpAss') && $('#cpAss').checked), screen = !Screen.off && !!($('#cpScreen') && $('#cpScreen').checked);
-  try { html = appWithData({ ass, screen }); } catch (err) { toast('Could not build the copy: ' + err.message, 'err', 6000); return; }
+  const ass = !Feat.locked && !!($('#cpAss') && $('#cpAss').checked), screen = !Screen.off && !!($('#cpScreen') && $('#cpScreen').checked), prep = !Prep.off && !!($('#cpPrep') && $('#cpPrep').checked);
+  try { html = appWithData({ ass, screen, prep }); } catch (err) { toast('Could not build the copy: ' + err.message, 'err', 6000); return; }
   const saved = await saveFileAs(`dnd-reference-${stamp()}.html`, html);
   if (!saved) return;
   safeLocal.set('dndref.lastLocalSave', String(Date.now()));
@@ -3703,6 +3881,7 @@ async function loadSeed() {
   await Cols.adopt(payload.collections);
   const r = await App.merge(payload.entries);
   const cb = await adoptCombat(payload.combat);
+  if (raw.prefs && raw.prefs.preps && !Prep.off) Prep.adopt(raw.prefs.preps);
   toast(`Loaded the saved copy: ${r.added} new, ${r.updated} updated${cb ? `, ${cb}` : ''}`, 'ok', 5000);
 }
 function exportPayload(entries, { full = false } = {}) {
@@ -8097,6 +8276,7 @@ const App = {
 
   setTab(tab, { carryQuery = false } = {}) {
     if (this.screenOn) Screen.close(true);
+    if (Prep.on) Prep.close(true);
     if (tab && tab !== 'fav') tab = tabFor(tab);
     this.tab = tab;
     if (tab !== '' && carryQuery && this.query.trim()) this.viewState().q = this.query;
@@ -8115,6 +8295,7 @@ const App = {
   /** Top-left logo: back to the main search page from anywhere. */
   goHome() {
     if (this.screenOn) Screen.close(true);
+    if (Prep.on) Prep.close(true);
     this.query = '';
     $('#q').value = '';
     for (const v of Object.values(this.view)) v.q = '';
@@ -8387,10 +8568,11 @@ const App = {
   /* ---------- tabs and home page ---------- */
   renderTabs() {
     const counts = this.counts();
-    const on = (key) => this.tab === key && !this.screenOn;
+    const on = (key) => this.tab === key && !this.screenOn && !Prep.on;
     const tab = (key, label, n) => `<button class="tab ${on(key) ? 'on' : ''} ${n === 0 ? 'zero' : ''}" role="tab" aria-selected="${on(key)}" data-tab="${esc(key)}">${label}${n !== null ? `<span class="count">${n}</span>` : ''}</button>`;
     let html = tab('', 'Search', null) + tab('fav', '★\uFE0E Favourites', counts.fav)
-      + (Screen.off ? '' : `<button class="tab tab-screen ${this.screenOn ? 'on' : ''}" role="tab" aria-selected="${!!this.screenOn}" data-screen-tab title="Your DM screen: rules, tables and the NPC roller">Screen</button>`);
+      + (Screen.off ? '' : `<button class="tab tab-screen ${this.screenOn ? 'on' : ''}" role="tab" aria-selected="${!!this.screenOn}" data-screen-tab title="Your DM screen: rules, tables and the NPC roller">Screen</button>`)
+      + (Prep.off ? '' : `<button class="tab tab-screen ${Prep.on ? 'on' : ''}" role="tab" aria-selected="${Prep.on}" data-prep-tab title="Prep: session prep, adventure guides and roll tables from your GM book">Prep</button>`);
     for (const k of categoryTabs()) {
       const g = TAB_GROUPS[k];
       html += tab(k, esc(tabLabel(k)), g ? g.types.reduce((n, t) => n + (counts.get(t) || 0), 0) : counts.get(k) || 0);
@@ -8584,7 +8766,9 @@ const App = {
     const el = $('#detail');
     if (!e && Forge.on) { Forge.render(); return; }
     if (!e && AsGuide.on) { AsGuide.render(); return; }
+    if (!e && Prep.on) { Prep.render(); return; }
     if (!e && this.screenOn) { Screen.render(); return; }
+    if (e && Prep.on) { Prep.on = false; document.body.classList.remove('prep-on'); this.renderTabs(); }
     if (!e && Bulk.panel) { Bulk.render(); return; }
     if (e) { Forge.on = false; AsGuide.on = false; Bulk.panel = false; document.body.classList.remove('forge-on', 'asg-on', 'bulk-on'); if (this.screenOn) { this.screenOn = false; document.body.classList.remove('screen-on'); this.renderTabs(); } }
     if (!e) { el.innerHTML = (Cols.active ? `<div class="fip-bar tray-only">${Cols.trayHtml(null)}</div>` : '') + '<div class="empty">Select an entry, or press <span class="kbd">/</span> to search.</div>'; return; }
@@ -9632,7 +9816,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.23'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.24'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11391,6 +11575,519 @@ const Uses = {
    DM SCREEN: a page of the DM's own quick references, with an NPC / item describer.
    Opened from the "Screen" tab; rendered into #detail like the guide.
    ===================================================================== */
+/* =====================================================================
+   PREP: a game-master book's roll tables, adventure guides and a
+   session-prep sheet. The book itself is never part of this file: it is
+   loaded from a local book file into browser storage (meta 'gmBooks'),
+   which exports, GitHub backups and copies of the app leave out.
+   ===================================================================== */
+const PREP_STEPS = [
+  { t: 'Review the characters', q: 'Who are they, what do they want, what happened last time?' },
+  { t: 'Create a strong start', q: 'What happens in the first five minutes?' },
+  { t: 'Outline potential scenes', q: 'A few things that could happen - not a script.' },
+  { t: 'Define secrets and clues', q: 'Things they could learn, however they learn them. Tick each one off when it turns up.' },
+  { t: 'Develop fantastic locations', q: 'Places worth remembering, each with two or three features.' },
+  { t: 'Outline important NPCs', q: 'Who they might meet: a name, a look, what they want.' },
+  { t: 'Choose relevant monsters', q: 'What fits the story and the places.' },
+  { t: 'Select rewards', q: 'Treasure, magic and anything else worth finding.' },
+];
+const PREP_ICONS = [[/scene/i, '🎬'], [/dungeon/i, '🕳️'], [/infiltrat|heist/i, '🗝️'], [/investigat|myster/i, '🔎'], [/downtime/i, '☕'], [/overland|travel/i, '🧭'],
+  [/roleplay|intrigue/i, '🎭'], [/combat/i, '⚔️'], [/defen/i, '🛡️'], [/mash/i, '🔀'], [/simplest/i, '📜'], [/three-two/i, '🎯'], [/five-keys/i, '🔑'], [/fragile/i, '🥚']];
+const ppRnd = (n) => {
+  try { const a = new Uint32Array(1), lim = Math.floor(0x100000000 / n) * n; let v; do { crypto.getRandomValues(a); v = a[0]; } while (v >= lim); return 1 + (v % n); } catch { return 1 + Math.floor(Math.random() * n); }
+};
+
+const Prep = {
+  on: false, books: [], T: new Map(), sub: 'prep', view: null, q: '', grp: '', gq: '',
+  open_: new Set(), more: new Set(), last: {},
+  st: { fav: [], hist: [], cur: null, lvl: '1' },
+  preps: [],
+
+  async load() {
+    try {
+      this.books = (await Store.getMeta('gmBooks')) || [];
+      this.st = { fav: [], hist: [], cur: null, lvl: '1', ...((await Store.getMeta('gmState')) || {}) };
+      this.preps = (await Store.getMeta('gmPreps')) || [];
+    } catch (err) { logWarn('Prep: could not read saved data', err); }
+    this.sub = safeLocal.get('dndref.prepSub') || 'prep';
+    this.index();
+  },
+  index() {
+    this.T = new Map();
+    for (const b of this.books) for (const t of b.tables) { t.key = b.id + ':' + t.id; t.bk = b.id; this.T.set(t.key, t); }
+  },
+  saveSt() { Store.setMeta('gmState', this.st).catch(() => {}); },
+  savePreps() {
+    clearTimeout(this._sp);
+    this._sp = setTimeout(() => Store.setMeta('gmPreps', this.preps).catch((err) => toast('Couldn\u2019t save the prep: ' + err.message, 'warn')), 250);
+  },
+  book(id) { return this.books.find((b) => b.id === id); },
+  advs() { return this.books.flatMap((b) => (b.adventures || []).map((a) => ({ ...a, bk: b.id, key: b.id + ':' + a.ch }))); },
+  adv(key) { return this.advs().find((a) => a.key === key); },
+  icon(title) { return (PREP_ICONS.find(([re]) => re.test(title)) || [0, '📘'])[1]; },
+
+  /* ---------- open / close (same pattern as the DM screen) ---------- */
+  open(sub) {
+    if (App.screenOn) Screen.close(true);
+    Forge.on = false; AsGuide.on = false; document.body.classList.remove('forge-on', 'asg-on');
+    this.on = true; App.currentId = null;
+    if (sub) this.setSub(sub, true);
+    document.body.classList.add('show-detail', 'prep-on'); setUrlHash('#/prep');
+    this.render(); $('#detail').scrollTop = 0; App.renderTabs();
+  },
+  close(quiet) {
+    this.on = false; document.body.classList.remove('prep-on');
+    if (quiet && location.hash === '#/prep') setUrlHash('');
+    if (!quiet) { document.body.classList.remove('show-detail'); setUrlHash(''); App.showDetail(null); }
+    App.renderTabs();
+  },
+  setSub(sub, quiet) {
+    this.sub = sub; this.view = null; safeLocal.set('dndref.prepSub', sub);
+    if (!quiet) { this.render(); $('#detail').scrollTop = 0; }
+  },
+
+  /* ---------- rolling ---------- */
+  roll(t) {
+    const parts = t.cols.map((col, ci) => {
+      const n = ppRnd(t.die), row = t.rows.find((r) => n >= r.r[0] && n <= r.r[1]);
+      return { col, n, text: row ? row.c[ci] : '-' };
+    });
+    return this.keep(t, { parts });
+  },
+  pick(t, ri, ci) { // choosing a row instead of rolling
+    const row = t.rows[ri];
+    const prev = this.last[t.key];
+    const parts = t.cols.map((col, k) => (k === ci || !prev ? { col, n: row.r[0], text: row.c[k] } : prev.parts[k]));
+    return this.keep(t, { parts, picked: true });
+  },
+  keep(t, res) {
+    res.at = Date.now(); this.last[t.key] = res;
+    this.st.hist = [{ k: t.key, s: this.text(t, res) }, ...this.st.hist].slice(0, 30); this.saveSt();
+    return res;
+  },
+  text(t, res) { return t.cols.length > 1 ? res.parts.map((p) => `${p.col}: ${p.text}`).join(' · ') : res.parts[0].text; },
+  rollLevel(b) {
+    const m = b.levelMatrix, L = m.levels.includes(this.st.lvl) ? this.st.lvl : m.levels[0], li = m.levels.indexOf(L);
+    const a = ppRnd(20), ti = m.ranges[li].findIndex((r) => r && a >= r[0] && a <= r[1]);
+    const t = this.T.get(b.id + ':' + m.targets[ti]); const res = this.roll(t);
+    this.last['lvl:' + b.id] = { L, a, tk: t.key, n: res.parts[0].n, text: res.parts[0].text };
+    return this.last['lvl:' + b.id];
+  },
+  rollCombo(b, c) {
+    const bits = [];
+    for (const id of c.tables) { const t = this.T.get(b.id + ':' + id); if (t) bits.push(...this.roll(t).parts.map((p) => p.text)); }
+    return bits.join(' · ');
+  },
+  /** A rolled name that matches one of your entries (a monster, a spell) becomes a link with a peek. */
+  linkify(s) {
+    if (!this._names || this._namesAt !== App.entries.size) {
+      this._names = new Map(); this._namesAt = App.entries.size;
+      for (const e of App.entries.values()) if (['monster', 'spell', 'item'].includes(e.type)) this._names.set(fold(e.name), e.id);
+    }
+    const id = this._names.get(fold(s));
+    return id ? `<a class="xref" data-open="${esc(id)}" data-peek>${esc(s)}</a>` : esc(s);
+  },
+
+  /* ---------- render ---------- */
+  render() {
+    if (!this.on) return;
+    const el = $('#detail');
+    const subs = [['prep', '📝', 'Prep'], ['adv', '🧭', 'Adventures'], ['tables', '🎲', 'Tables'], ['guide', '📖', 'Guide']];
+    const body = this.sub === 'prep' ? this.prepHtml() : !this.books.length ? this.emptyHtml() : this.sub === 'adv' ? this.advHtml() : this.sub === 'tables' ? this.tablesHtml() : this.guideHtml();
+    el.innerHTML = `<div class="pp"><div class="pp-top"><div class="pp-subs" role="tablist">${subs.map(([k, i, l]) => `<button role="tab" aria-selected="${this.sub === k}" class="${this.sub === k ? 'on' : ''}" data-pp="sub" data-k="${k}"><span aria-hidden="true">${i}</span> ${l}</button>`).join('')}</div></div>
+      <div class="pp-body">${body}</div><input type="file" id="ppFile" accept=".json,application/json" hidden></div>`;
+    this.grow();
+  },
+  grow() { for (const t of document.querySelectorAll('#detail .pp-notes')) { t.style.height = 'auto'; t.style.height = Math.max(76, t.scrollHeight + 2) + 'px'; } },
+  emptyHtml() {
+    return `<div class="pp-empty"><div class="pp-empty-i" aria-hidden="true">📚</div><h2>Load your GM book</h2>
+      <p>Choose the book file (.json) made from your PDF. It stays in this browser only. It is never part of exports, GitHub backups or copies of the app you share.</p>
+      <button class="primary" data-pp="load">Choose book file…</button><p class="hint">The Prep sheet works without a book; the book adds its tables and guides.</p></div>`;
+  },
+  dieLabel(t) { return t.ref ? 'ref' : 'd' + t.die; },
+  /** A foldable section, remembered like the rest of the app (Keep). */
+  fold(key, head, body, { cls = '', open = true } = {}) {
+    return `<details class="pp-fold ${cls}" data-keep="pp.${esc(key)}"${Keep.open('pp.' + key, open) ? ' open' : ''}><summary>${head}</summary>${body}</details>`;
+  },
+  rng(r) { return r[0] === r[1] ? String(r[0]) : `${r[0]}–${r[1]}`; },
+
+  /* a table card: die = roll, title = show rows, star = keep at the top */
+  card(t, { hits = null, compact = false } = {}) {
+    const open = this.open_.has(t.key) || (hits && hits.size);
+    const res = this.last[t.key], fav = this.st.fav.includes(t.key);
+    return `<div class="pp-t${open ? ' open' : ''}${t.ref ? ' ref' : ''}" data-ppt="${esc(t.key)}">
+      <div class="pp-th">${t.ref ? '<span class="pp-die ref" title="Reference table">ref</span>' : `<button class="pp-die" data-pp="roll" title="Roll a d${t.die}" aria-label="Roll ${esc(t.title)}">d${t.die}</button>`}
+        <button class="pp-tt" data-pp="toggle" aria-expanded="${!!open}"><b>${esc(t.title)}</b>${t.hint ? `<span>${esc(t.hint)}</span>` : compact ? '' : `<span>${esc(t.group)}</span>`}</button>
+        <button class="pp-star${fav ? ' on' : ''}" data-pp="fav" title="${fav ? 'Unstar' : 'Star: keep it at the top of Tables'}" aria-label="Star">${fav ? '★' : '☆'}</button></div>
+      ${res ? this.resHtml(t, res) : ''}${open ? this.rowsHtml(t, res, hits) : ''}</div>`;
+  },
+  resHtml(t, res) {
+    const links = (t.links || []).map((id) => this.T.get(t.bk + ':' + id)).filter(Boolean)
+      .map((x) => `<button data-pp="rolllink" data-k="${esc(x.key)}">Or roll: ${esc(x.title)}</button>`).join('');
+    return `<div class="pp-res${res.fresh ? ' pop' : ''}"><div class="pp-rv">${res.parts.map((p) => `<div class="pp-rp"><span class="pp-n">${p.n}</span>${t.cols.length > 1 ? `<span class="pp-rc">${esc(p.col)}</span>` : ''}<span class="pp-rt">${this.linkify(p.text)}</span></div>`).join('')}</div>
+      <div class="pp-ra"><button data-pp="roll">↻ Again</button><button data-pp="toprep" title="Add to the Prep sheet">+ Prep</button><button data-pp="copy">Copy</button>${links}</div></div>`;
+  },
+  rowsHtml(t, res, hits) {
+    const hitCell = (r, ci) => res && !t.ref && res.parts[ci] && res.parts[ci].n >= r.r[0] && res.parts[ci].n <= r.r[1];
+    const note = (t.notes || []).map((n) => `<p class="pp-tn">* ${esc(n)}</p>`).join('');
+    return `<div class="pp-rows-w"><table class="pp-rows"><thead><tr>${t.ref ? '' : `<th>d${t.die}</th>`}${t.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
+      ${t.rows.map((r, ri) => `<tr class="${hits && hits.has(ri) ? 'match' : ''}">${t.ref ? '' : `<td class="pp-rn">${this.rng(r.r)}</td>`}${r.c.map((c, ci) => `<td class="${hitCell(r, ci) ? 'hit' : ''}"${t.ref ? '' : ` data-pp="pick" data-r="${ri}" data-c="${ci}" title="Choose this"`}>${esc(c)}</td>`).join('')}</tr>`).join('')}
+      </tbody></table>${note}${t.ref ? '' : '<p class="pp-tn">Tap a row to choose it instead of rolling.</p>'}</div>`;
+  },
+  lvlCard(b) {
+    const m = b.levelMatrix; if (!m) return '';
+    const L = m.levels.includes(this.st.lvl) ? this.st.lvl : m.levels[0], r = this.last['lvl:' + b.id];
+    const t = r && this.T.get(r.tk);
+    return `<div class="pp-t pp-lvl" data-ppl="${esc(b.id)}"><div class="pp-th"><button class="pp-die" data-pp="lvlroll" title="Roll for the level">d20</button>
+      <div class="pp-tt"><b>${esc(m.title)}</b><span>Pick the dungeon level, then roll</span></div></div>
+      <div class="pp-lvls" role="group" aria-label="${esc(m.label)}"><span>${esc(m.label)}</span>${m.levels.map((l) => `<button class="${l === L ? 'on' : ''}" data-pp="lvl" data-v="${esc(l)}">${esc(l)}</button>`).join('')}</div>
+      ${r ? `<div class="pp-res${r.fresh ? ' pop' : ''}"><div class="pp-rv"><div class="pp-rp"><span class="pp-n">${r.a}</span><span class="pp-rc">Level ${esc(r.L)}</span><span class="pp-rt">${esc(t ? t.title : '')}</span></div>
+        <div class="pp-rp"><span class="pp-n">${r.n}</span><span class="pp-rt"><b>${this.linkify(r.text)}</b></span></div></div>
+        <div class="pp-ra"><button data-pp="lvlroll">↻ Again</button><button data-pp="toprep" data-txt="${esc(r.text)}" data-step="7">+ Prep</button><button data-pp="copy" data-txt="${esc(r.text)}">Copy</button><button data-pp="totable" data-k="${esc(r.tk)}">Open ${esc(t ? t.title : '')}</button></div></div>` : ''}</div>`;
+  },
+
+  /* ---------- Tables ---------- */
+  groups() {
+    const all = [...this.T.values()];
+    const out = [{ k: '', label: 'All', n: all.length }, { k: 'fav', label: '★ Starred', n: this.st.fav.filter((k) => this.T.has(k)).length }];
+    const seen = new Map();
+    for (const t of all) { const k = t.part === 'Random tables' ? 'g:' + t.group : 'p:' + t.part; seen.set(k, (seen.get(k) || 0) + 1); }
+    for (const [k, n] of seen) out.push({ k, label: k.startsWith('g:') ? k.slice(2) : k.slice(2), n });
+    return out;
+  },
+  match(t, toks) {
+    if (!toks.length) return { ok: true, hits: null };
+    const head = fold([t.title, t.group, t.part, ...t.cols].join(' '));
+    const rowsTxt = t.rows.map((r) => fold(r.c.join(' ')));
+    const ok = toks.every((w) => head.includes(w) || rowsTxt.some((x) => x.includes(w)));
+    if (!ok) return { ok: false };
+    const inHead = toks.every((w) => head.includes(w));
+    const hits = inHead ? null : new Set(rowsTxt.map((x, i) => (toks.some((w) => x.includes(w)) ? i : -1)).filter((i) => i >= 0));
+    return { ok: true, hits, score: (fold(t.title).includes(toks.join(' ')) ? 3 : 0) + (inHead ? 1 : 0) };
+  },
+  tablesHtml() {
+    return `<div class="pp-tools"><span class="clearable pp-search"><input id="ppQ" type="search" placeholder="Find a table… strong start, tavern, trap, dragon" value="${esc(this.q)}" autocomplete="off" spellcheck="false" aria-label="Find a table"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span></div>
+      <div class="pp-chips">${this.groups().map((c) => `<button class="pp-chip${this.grp === c.k ? ' on' : ''}" data-pp="grp" data-k="${esc(c.k)}">${esc(c.label)}<span>${c.n}</span></button>`).join('')}</div>
+      <div id="ppHist">${this.histHtml()}</div><div id="ppList">${this.listHtml()}</div>`;
+  },
+  histHtml() {
+    const h = this.st.hist.filter((x) => this.T.has(x.k)).slice(0, 8);
+    if (!h.length) return '';
+    return `<div class="pp-hist"><span class="pp-hl">Recent</span>${h.map((x) => `<button data-pp="totable" data-k="${esc(x.k)}" title="${esc(this.T.get(x.k).title)}"><i>${esc(this.T.get(x.k).title)}</i> ${esc(x.s.length > 60 ? x.s.slice(0, 58) + '…' : x.s)}</button>`).join('')}</div>`;
+  },
+  listHtml() {
+    const toks = fold(this.q).split(/\s+/).filter(Boolean);
+    let list = [...this.T.values()];
+    if (this.grp === 'fav') list = this.st.fav.map((k) => this.T.get(k)).filter(Boolean);
+    else if (this.grp.startsWith('g:')) list = list.filter((t) => t.part === 'Random tables' && t.group === this.grp.slice(2));
+    else if (this.grp.startsWith('p:')) list = list.filter((t) => t.part === this.grp.slice(2));
+    const rows = list.map((t) => ({ t, m: this.match(t, toks) })).filter((x) => x.m.ok);
+    if (toks.length) rows.sort((a, b) => (b.m.score || 0) - (a.m.score || 0));
+    const favs = !toks.length && !this.grp ? this.st.fav.map((k) => this.T.get(k)).filter(Boolean) : [];
+    let html = '', head = null, cur = '';
+    const flush = () => { if (head !== null) html += this.fold('g.' + head, `<span class="pp-gh">${esc(head)}${this._hp ? `<span>${esc(this._hp)}</span>` : ''}</span>`, `<div class="pp-list">${cur}</div>`, { cls: 'pp-grp' }); cur = ''; };
+    if (favs.length) html += this.fold('g.★ Starred', '<span class="pp-gh">★ Starred</span>', `<div class="pp-list">${favs.map((t) => this.card(t, { compact: true })).join('')}</div>`, { cls: 'pp-grp' });
+    const lvlBooks = this.books.filter((b) => b.levelMatrix && (!toks.length ? !this.grp || this.grp === 'g:Monsters' : toks.every((w) => fold(b.levelMatrix.title + ' monster level dungeon').includes(w))));
+    for (const { t, m } of rows) {
+      const g = toks.length ? (head === null ? 'Matches' : head) : t.part === 'Random tables' ? 'Random · ' + t.group : t.group;
+      if (g !== head) {
+        flush(); head = g; this._hp = !toks.length && t.part !== 'Random tables' ? t.part : '';
+        if (g === 'Random · Monsters') cur += lvlBooks.map((b) => this.lvlCard(b)).join('');
+      }
+      cur += this.card(t, { hits: m.hits, compact: !toks.length });
+    }
+    flush();
+    if (toks.length && lvlBooks.length) html = `<div class="pp-list">${lvlBooks.map((b) => this.lvlCard(b)).join('')}</div>` + html;
+    return html || `<p class="pp-none">No table matches “${esc(this.q)}”.</p>`;
+  },
+  refreshCard(key) {
+    for (const el of document.querySelectorAll(`#detail [data-ppt="${CSS.escape(key)}"]`)) {
+      const compact = el.closest('.pp-cards, .pp-inl') !== null || !(this.q || '').trim();
+      el.outerHTML = this.card(this.T.get(key), { compact });
+    }
+    const h = $('#ppHist'); if (h) h.innerHTML = this.histHtml();
+  },
+
+  /* ---------- Adventures ---------- */
+  advHtml() {
+    if (this.view && this.view.adv) return this.advPage(this.adv(this.view.adv));
+    const a = this.advs();
+    const card = (x) => `<button class="pp-adv" data-pp="adv" data-k="${esc(x.key)}"><span class="pp-ai" aria-hidden="true">${this.icon(x.title)}</span><b>${esc(x.title)}</b>
+      <span class="pp-ab">${esc(x.blurb.length > 150 ? x.blurb.slice(0, 148).replace(/\s+\S*$/, '') + '…' : x.blurb)}</span><span class="pp-ac">${x.tables.length ? `${x.tables.length} table${x.tables.length === 1 ? '' : 's'}` : 'Guide'}${(x.related || []).length ? ` · ${x.related.length} related` : ''}</span></button>`;
+    return `<h2 class="pp-h">Adventure types</h2><div class="pp-grid">${a.filter((x) => x.kind === 'type').map(card).join('')}</div>
+      <h2 class="pp-h">Quest models</h2><div class="pp-grid">${a.filter((x) => x.kind === 'quest').map(card).join('')}</div>`;
+  },
+  advPage(a) {
+    if (!a) { this.view = null; return this.advHtml(); }
+    const b = this.book(a.bk), c = b.chapters[a.ch];
+    const own = a.tables.map((id) => this.T.get(b.id + ':' + id)).filter(Boolean), rel = (a.related || []).map((id) => this.T.get(b.id + ':' + id)).filter(Boolean);
+    return `<div class="pp-page"><button class="pp-back" data-pp="back">‹ Adventures</button>
+      <header class="pp-ah"><span class="pp-ai big" aria-hidden="true">${this.icon(a.title)}</span><div><h2>${esc(a.title)}</h2><p>${esc((a.blurb.match(/^(?:[^.!?]+[.!?]+\s*){1,2}/) || [a.blurb])[0].trim())}</p></div>
+        <button class="primary" data-pp="prepadv" data-k="${esc(a.key)}">Prep this adventure</button></header>
+      ${own.length ? this.fold('a.tables', '<span class="pp-gh">Tables for this adventure</span>', `<div class="pp-cards">${own.map((t) => this.card(t, { compact: true })).join('')}</div>`, { cls: 'pp-grp' }) : ''}
+      ${rel.length ? this.fold('a.related', `<span class="pp-gh">${own.length ? 'Also useful' : 'Useful tables'}</span>`, `<div class="pp-cards">${rel.map((t) => this.card(t, { compact: true })).join('')}</div>`, { cls: 'pp-grp' }) : ''}
+      ${this.fold('a.guide', '<span class="pp-gh">How to run it</span>', this.chapterHtml(b, a.ch, { inlineTables: false }), { cls: 'pp-grp' })}</div>`;
+  },
+
+  /* ---------- Guide (the book) ---------- */
+  guideHtml() {
+    if (this.view && this.view.ch != null) return this.chapterPage(this.book(this.view.bk), this.view.ch);
+    const search = `<div class="pp-tools"><span class="clearable pp-search"><input id="ppGQ" type="search" placeholder="Search the book…" value="${esc(this.gq)}" autocomplete="off" spellcheck="false" aria-label="Search the book"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span></div>`;
+    return search + `<div id="ppGList">${this.gq.trim() ? this.guideHits() : this.contentsHtml()}</div>`;
+  },
+  contentsHtml() {
+    return this.books.map((b) => `<div class="pp-book"><h2 class="pp-h">${esc(b.title)}<span>${esc(b.author || '')}</span></h2>
+      ${(b.parts || [{ name: 'Chapters', chapters: b.chapters.map((_, i) => i) }]).map((p) => `<h3 class="pp-gh">${esc(p.name)}</h3><div class="pp-toc">${p.chapters.map((i) => {
+        const c = b.chapters[i]; if (!c) return ''; const n = b.tables.filter((t) => t.ch === i && !t.ref).length;
+        const num = (/^(Chapter \d+|Appendix [A-Z])/.exec(c.title) || [''])[0];
+        return `<button data-pp="ch" data-bk="${esc(b.id)}" data-ch="${i}"><span class="pp-cn">${esc(num.replace('Chapter ', ''))}</span><b>${esc(c.short || c.title)}</b>${n ? `<span class="pp-tc">🎲 ${n}</span>` : ''}</button>`;
+      }).join('')}</div>`).join('')}
+      <p class="pp-foot"><button data-pp="load">Load another book file…</button> <button data-pp="unload" data-bk="${esc(b.id)}">Remove this book from this browser</button></p></div>`).join('');
+  },
+  guideHits() {
+    const toks = fold(this.gq).split(/\s+/).filter(Boolean), out = [];
+    for (const b of this.books) b.chapters.forEach((c, ci) => {
+      let sec = '';
+      c.blocks.forEach((bl, bi) => {
+        if (bl.h2) sec = bl.h2;
+        const s = bl.p || bl.li || bl.h2 || bl.h3 || (bl.box ? bl.box + ' ' + bl.text : '');
+        if (s && toks.every((w) => fold(s).includes(w))) out.push({ b, ci, bi, sec, s });
+      });
+    });
+    if (!out.length) return `<p class="pp-none">Nothing in the book matches “${esc(this.gq)}”.</p>`;
+    const snip = (s) => { const f = fold(s), i = Math.max(0, f.indexOf(toks[0]) - 60); let x = esc((i ? '…' : '') + s.slice(i, i + 220) + (s.length > i + 220 ? '…' : '')).replace(/\*\*/g, ''); for (const w of toks) x = x.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), (m) => `<mark>${m}</mark>`); return x; };
+    return `<p class="hint">${out.length > 80 ? 'First 80 of ' : ''}${out.length} match${out.length === 1 ? '' : 'es'}</p><div class="pp-hits">${out.slice(0, 80).map((h) => `<button data-pp="ch" data-bk="${esc(h.b.id)}" data-ch="${h.ci}" data-bi="${h.bi}"><b>${esc(h.b.chapters[h.ci].short)}${h.sec ? ' › ' + esc(h.sec) : ''}</b><span>${snip(h.s)}</span></button>`).join('')}</div>`;
+  },
+  chapterPage(b, ci) {
+    if (!b || !b.chapters[ci]) { this.view = null; return this.guideHtml(); }
+    const c = b.chapters[ci];
+    const nav = (i, lab) => b.chapters[i] ? `<button data-pp="ch" data-bk="${esc(b.id)}" data-ch="${i}">${lab === 'prev' ? '‹ ' + esc(b.chapters[i].short) : esc(b.chapters[i].short) + ' ›'}</button>` : '<span></span>';
+    return `<div class="pp-page"><button class="pp-back" data-pp="back">‹ Contents</button>
+      <header class="pp-chh"><span>${esc((/^(Chapter \d+|Appendix [A-Z]|Introduction)/.exec(c.title) || [''])[0])}</span><h2>${esc(c.short || c.title)}</h2></header>
+      ${this.chapterHtml(b, ci, { inlineTables: true })}<div class="pp-nav">${nav(ci - 1, 'prev')}${nav(ci + 1, 'next')}</div></div>`;
+  },
+  chapterHtml(b, ci, { inlineTables }) {
+    const c = b.chapters[ci];
+    const secs = c.blocks.map((bl, i) => (bl.h2 ? [i, bl.h2] : null)).filter(Boolean);
+    const inl = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    let html = secs.length > 1 ? `<div class="pp-secs">${secs.length > 2 ? secs.map(([i, h]) => `<button data-pp="sec" data-bi="${i}">${esc(h)}</button>`).join('') : ''}<button class="pp-fa" data-pp="foldall" data-v="0">Fold all</button><button class="pp-fa" data-pp="foldall" data-v="1">Unfold all</button></div>` : '';
+    let ul = false, inSec = false;
+    c.blocks.forEach((bl, i) => {
+      if (ul && !bl.li) { html += '</ul>'; ul = false; }
+      if (bl.h2) {
+        if (inSec) html += '</details>';
+        const k = `pp.s.${b.id}.${ci}.${i}`; inSec = true;
+        html += `<details class="pp-fold pp-sec" data-keep="${esc(k)}"${Keep.open(k, true) ? ' open' : ''}><summary><h3 class="pp-h2" id="ppb-${i}">${esc(bl.h2)}</h3></summary>`;
+      }
+      else if (bl.h3) html += `<h4 class="pp-h3" id="ppb-${i}">${esc(bl.h3)}</h4>`;
+      else if (bl.p) html += `<p id="ppb-${i}">${inl(bl.p)}</p>`;
+      else if (bl.li) { if (!ul) { html += '<ul>'; ul = true; } html += `<li id="ppb-${i}">${inl(bl.li)}</li>`; }
+      else if (bl.box != null) html += `<aside class="pp-box" id="ppb-${i}">${bl.box ? `<b>${esc(bl.box)}</b>` : ''}${bl.text.split('\n').map((x) => `<p>${inl(x)}</p>`).join('')}</aside>`;
+      else if (bl.table) {
+        const t = this.T.get(b.id + ':' + bl.table); if (!t) return;
+        html += inlineTables || t.ref ? `<div class="pp-inl" id="ppb-${i}">${this.card(t, { compact: true })}</div>`
+          : `<button class="pp-jump" id="ppb-${i}" data-pp="jumpt" data-k="${esc(t.key)}">🎲 ${esc(t.title)} <span>d${t.die} · in the tables above</span></button>`;
+      }
+    });
+    if (ul) html += '</ul>';
+    if (inSec) html += '</details>';
+    return `<div class="pp-text">${html}</div>`;
+  },
+
+  /* ---------- Prep sheet ---------- */
+  cur() {
+    let p = this.preps.find((x) => x.id === this.st.cur);
+    if (!p) { p = this.preps[0] || this.newPrep(); this.st.cur = p.id; this.saveSt(); }
+    p.steps = p.steps || ['', '', '', '', '', '', '', ''];
+    p.secrets = p.secrets || [];
+    while (p.secrets.length < 10) p.secrets.push({ t: '', done: false });
+    return p;
+  },
+  newPrep(adv = '') {
+    const d = new Date();
+    const p = { id: 'p' + Date.now().toString(36), name: 'Session ' + (this.preps.length + 1), adv, date: d.toISOString().slice(0, 10), steps: ['', '', '', '', '', '', '', ''], secrets: [] };
+    this.preps.unshift(p); this.st.cur = p.id; this.saveSt(); this.savePreps(); return p;
+  },
+  stepRolls(p, n) {
+    const a = p.adv && this.adv(p.adv), out = [], seen = new Set();
+    const add = (t, own) => { if (t && !t.ref && !seen.has(t.key)) { seen.add(t.key); out.push({ k: t.key, label: t.title, die: t.die, own }); } };
+    if (a) for (const id of [...a.tables, ...(a.related || [])]) { const t = this.T.get(a.bk + ':' + id); if (t && t.step === n) add(t, true); }
+    for (const b of this.books) for (const c of b.combos || []) if (c.step === n) out.push({ combo: b.id + ':' + c.name, label: c.name, die: 0 });
+    if (n === 7) for (const b of this.books) if (b.levelMatrix) out.push({ lvl: b.id, label: 'Monster by dungeon level ' + (this.st.lvl || '1'), die: 20 });
+    for (const t of this.T.values()) if (t.step === n && (t.part === 'The eight steps' || t.part === 'Random tables')) add(t, false);
+    for (const t of this.T.values()) if (t.step === n) add(t, false);
+    const dup = new Map(); for (const r of out) dup.set(r.label, (dup.get(r.label) || 0) + 1);
+    for (const r of out) if (r.k && dup.get(r.label) > 1) r.label += ' (' + this.T.get(r.k).group.replace(/^(Quest Models and the |The )/, '') + ')';
+    return out;
+  },
+  prepHtml() {
+    const p = this.cur(), advs = this.advs();
+    const filled = (i) => (i === 3 ? p.secrets.some((s) => s.t.trim()) : !!(p.steps[i] || '').trim());
+    const done = PREP_STEPS.filter((_, i) => filled(i)).length;
+    const steps = PREP_STEPS.map((s, i) => {
+      const rolls = this.books.length ? this.stepRolls(p, i + 1) : [], key = p.id + ':' + i, all = this.more.has(key);
+      const show = all ? rolls : rolls.slice(0, 7);
+      const chip = (r) => r.combo ? `<button class="pp-rl combo" data-pp="steproll" data-combo="${esc(r.combo)}" title="Roll several tables at once">✨ ${esc(r.label)}</button>`
+        : r.lvl ? `<button class="pp-rl" data-pp="steproll" data-lvl="${esc(r.lvl)}"><span>d20</span>${esc(r.label)}</button>`
+        : `<button class="pp-rl${r.own ? ' own' : ''}" data-pp="steproll" data-k="${esc(r.k)}"><span>d${r.die}</span>${esc(r.label)}</button>`;
+      const body = i === 3 ? `<ol class="pp-secrets">${p.secrets.map((x, k) => `<li class="${x.done ? 'done' : ''}"><label class="pp-chk" title="Revealed"><input type="checkbox" data-pp-in="sdone" data-s="${k}"${x.done ? ' checked' : ''}></label><input class="pp-sin" data-pp-in="secret" data-s="${k}" value="${esc(x.t)}" placeholder="${k === 0 ? 'Something they could learn…' : ''}" aria-label="Secret or clue ${k + 1}"></li>`).join('')}</ol>
+          <button class="pp-add" data-pp="addsecret">+ Another</button>`
+        : `<textarea class="pp-notes" data-pp-in="step" data-i="${i}" placeholder="Notes…" aria-label="${esc(s.t)}">${esc(p.steps[i] || '')}</textarea>`;
+      const fk = 'pp.step.' + i;
+      return `<details class="pp-step${filled(i) ? ' done' : ''}" data-i="${i}" data-keep="${fk}"${Keep.open(fk, true) ? ' open' : ''}><summary><span class="pp-sn">${filled(i) ? '✓' : i + 1}</span><div><h3>${esc(s.t)}</h3><p>${esc(s.q)}</p></div></summary>${body}
+        ${rolls.length ? `<div class="pp-rolls">${show.map(chip).join('')}${rolls.length > 7 ? `<button class="pp-more" data-pp="more" data-k="${esc(key)}">${all ? 'Fewer' : `+${rolls.length - 7} more`}</button>` : ''}</div>` : ''}</details>`;
+    }).join('');
+    return `<div class="pp-prep"><div class="pp-ph">
+        <select data-pp-in="pick" aria-label="Choose a prep">${this.preps.map((x) => `<option value="${esc(x.id)}"${x.id === p.id ? ' selected' : ''}>${esc(x.name || 'Untitled')}</option>`).join('')}<option value="__new">＋ New prep</option></select>
+        <input class="pp-name" data-pp-in="name" value="${esc(p.name)}" aria-label="Prep name" placeholder="Session name">
+        <input type="date" data-pp-in="date" value="${esc(p.date || '')}" aria-label="Date">
+        ${advs.length ? `<select data-pp-in="adv" aria-label="Adventure type"><option value="">Any adventure type</option>${advs.map((a) => `<option value="${esc(a.key)}"${a.key === p.adv ? ' selected' : ''}>${esc(a.title)}</option>`).join('')}</select>` : ''}
+        <span class="pp-pa"><button data-pp="copyprep">Copy as text</button><button data-pp="delprep" title="Delete this prep">Delete</button></span></div>
+      <div class="pp-prog" aria-label="${done} of 8 steps"><span style="--w:${done / 8 * 100}%"></span><i>${done} / 8 steps</i>${p.adv && this.adv(p.adv) ? `<button data-pp="adv" data-k="${esc(p.adv)}">${this.icon(this.adv(p.adv).title)} ${esc(this.adv(p.adv).title)} guide ›</button>` : ''}</div>
+      ${this.books.length ? '' : '<p class="pp-tip">Load your GM book (Guide tab) to get one-tap rolls under each step.</p>'}
+      <div class="pp-fa-row"><button class="pp-fa" data-pp="foldall" data-v="0">Fold all</button><button class="pp-fa" data-pp="foldall" data-v="1">Unfold all</button></div>
+      <div class="pp-steps">${steps}</div></div>`;
+  },
+  addLine(i, line) {
+    const p = this.cur();
+    if (i === 3) { const s = p.secrets.find((x) => !x.t.trim()); if (s) s.t = line; else p.secrets.push({ t: line, done: false }); }
+    else p.steps[i] = ((p.steps[i] || '').replace(/\s+$/, '') + ((p.steps[i] || '').trim() ? '\n' : '') + '• ' + line);
+    this.savePreps();
+  },
+  plain(p) {
+    const a = p.adv && this.adv(p.adv);
+    return [`# ${p.name}`, [p.date, a && a.title].filter(Boolean).join(' · '), ...PREP_STEPS.map((s, i) => `\n## ${i + 1}. ${s.t}\n` + (i === 3 ? p.secrets.filter((x) => x.t.trim()).map((x) => `- [${x.done ? 'x' : ' '}] ${x.t}`).join('\n') : (p.steps[i] || '').trim()))].join('\n').replace(/\n{3,}/g, '\n\n');
+  },
+  async copy(s) { try { await navigator.clipboard.writeText(s); toast('Copied', 'ok', 1500); } catch { toast('Clipboard unavailable', 'warn'); } },
+
+  /* ---------- book file ---------- */
+  async loadFile(f) {
+    let j;
+    try { j = JSON.parse(await f.text()); } catch { toast('That file isn\u2019t valid JSON', 'warn'); return; }
+    if (!j || j.kind !== 'gm-book' || !Array.isArray(j.tables) || !Array.isArray(j.chapters)) { toast('That isn\u2019t a GM book file', 'warn'); return; }
+    j.id = j.id || slugify(j.title || 'book');
+    this.books = this.books.filter((b) => b.id !== j.id).concat(j);
+    try { await Store.setMeta('gmBooks', this.books); } catch (err) { toast('Couldn\u2019t store the book: ' + err.message, 'warn'); }
+    this.index(); this.view = null;
+    toast(`Loaded ${j.title}: ${j.tables.length} tables, ${j.chapters.length} chapters`, 'ok');
+    this.render();
+  },
+
+  /* ---------- events ---------- */
+  wire() {
+    document.addEventListener('click', (ev) => {
+      const tab = ev.target.closest('[data-prep-tab]');
+      if (tab) { ev.preventDefault(); if (this.on) { if (this.view) { this.view = null; this.render(); } $('#detail').scrollTo({ top: 0, behavior: 'smooth' }); } else this.open(); return; }
+      if (!this.on) return;
+      const el = ev.target.closest('#detail .pp [data-pp]'); if (!el) return;
+      const a = el.dataset.pp, card = el.closest('[data-ppt]'), t = card && this.T.get(card.dataset.ppt);
+      if (a === 'sub') return this.setSub(el.dataset.k);
+      if (a === 'load') return $('#ppFile').click();
+      if (a === 'unload') {
+        return ask('Remove this book?', '<p>The book is removed from this browser. Your prep sheets stay. You can load the file again at any time.</p>', [{ label: 'Cancel', value: null }, { label: 'Remove', value: true, kind: 'danger' }]).then(async (ok) => {
+          if (!ok) return; this.books = this.books.filter((b) => b.id !== el.dataset.bk); await Store.setMeta('gmBooks', this.books); this.index(); this.render();
+        });
+      }
+      if (a === 'roll' && t) { const r = this.roll(t); r.fresh = true; this.refreshCard(t.key); r.fresh = false; return; }
+      if (a === 'toggle' && t) { if (this.open_.has(t.key)) this.open_.delete(t.key); else this.open_.add(t.key); this.refreshCard(t.key); return; }
+      if (a === 'pick' && t) { this.pick(t, +el.dataset.r, +el.dataset.c); this.refreshCard(t.key); return; }
+      if (a === 'fav' && t) { const i = this.st.fav.indexOf(t.key); if (i >= 0) this.st.fav.splice(i, 1); else this.st.fav.push(t.key); this.saveSt(); this.refreshCard(t.key); return; }
+      if (a === 'copy') { const s = el.dataset.txt || (t && this.last[t.key] && this.text(t, this.last[t.key])); if (s) this.copy(s); return; }
+      if (a === 'toprep') {
+        const s = el.dataset.txt || (t && this.last[t.key] && this.text(t, this.last[t.key])); if (!s) return;
+        const step = el.dataset.step ? +el.dataset.step : (t && t.step) || 3;
+        this.addLine(step - 1, s); toast(`Added to Prep › ${PREP_STEPS[step - 1].t}`, 'ok', 2200); return;
+      }
+      if (a === 'rolllink') { const x = this.T.get(el.dataset.k); if (!x) return; this.open_.add(x.key); const r = this.roll(x); r.fresh = true; if (!document.querySelector(`#detail [data-ppt="${CSS.escape(x.key)}"]`)) { this.grp = ''; this.q = ''; this.sub = 'tables'; this.view = null; this.render(); } this.refreshCard(x.key); r.fresh = false; this.scrollTo(x.key); return; }
+      if (a === 'lvl') { this.st.lvl = el.dataset.v; this.saveSt(); const c = el.closest('[data-ppl]'); c.outerHTML = this.lvlCard(this.book(c.dataset.ppl)); return; }
+      if (a === 'lvlroll') { const c = el.closest('[data-ppl]'), b = this.book(c.dataset.ppl), r = this.rollLevel(b); r.fresh = true; c.outerHTML = this.lvlCard(b); r.fresh = false; const h = $('#ppHist'); if (h) h.innerHTML = this.histHtml(); return; }
+      if (a === 'totable' || a === 'jumpt') {
+        const x = this.T.get(el.dataset.k); if (!x) return; this.open_.add(x.key);
+        if (a === 'totable') { if (this.sub !== 'tables' || this.q || (this.grp && this.grp !== 'fav')) { this.sub = 'tables'; this.view = null; this.q = ''; this.grp = ''; this.render(); } else this.refreshCard(x.key); }
+        else this.refreshCard(x.key);
+        this.scrollTo(x.key); return;
+      }
+      if (a === 'grp') { this.grp = this.grp === el.dataset.k ? '' : el.dataset.k; for (const c of document.querySelectorAll('#detail .pp-chip')) c.classList.toggle('on', c.dataset.k === this.grp); $('#ppList').innerHTML = this.listHtml(); return; }
+      if (a === 'adv') { this.sub = 'adv'; this.view = { adv: el.dataset.k }; safeLocal.set('dndref.prepSub', 'adv'); this.render(); $('#detail').scrollTop = 0; return; }
+      if (a === 'back') { this.view = null; this.render(); $('#detail').scrollTop = 0; return; }
+      if (a === 'ch') { this.sub = 'guide'; this.view = { bk: el.dataset.bk, ch: +el.dataset.ch }; this.render(); const bi = el.dataset.bi; const tgt = bi && document.getElementById('ppb-' + bi); if (tgt) { this.scrollEl(tgt); tgt.classList.add('pp-flash'); } else $('#detail').scrollTop = 0; return; }
+      if (a === 'foldall') { const on = el.dataset.v === '1'; for (const d of document.querySelectorAll('#detail details.pp-step, #detail details.pp-sec')) d.open = on; this.grow(); return; }
+      if (a === 'sec') { const tgt = document.getElementById('ppb-' + el.dataset.bi); if (tgt) this.scrollEl(tgt); return; }
+      if (a === 'prepadv') { const p = this.newPrep(el.dataset.k); p.name = this.adv(el.dataset.k).title.replace(/s$/, '') + ' - ' + p.name; this.savePreps(); this.setSub('prep'); toast('New prep started with this adventure\u2019s tables under each step', 'ok'); return; }
+      if (a === 'more') { if (this.more.has(el.dataset.k)) this.more.delete(el.dataset.k); else this.more.add(el.dataset.k); this.renderKeep(); return; }
+      if (a === 'steproll') {
+        const sec = el.closest('.pp-step'), i = +sec.dataset.i;
+        let line = '';
+        if (el.dataset.combo) { const [bk, ...nm] = el.dataset.combo.split(':'); const b = this.book(bk), c = b && (b.combos || []).find((x) => x.name === nm.join(':')); if (c) line = `${c.name}: ${this.rollCombo(b, c)}`; }
+        else if (el.dataset.lvl) { const r = this.rollLevel(this.book(el.dataset.lvl)); line = `${r.text} (dungeon level ${r.L})`; }
+        else { const x = this.T.get(el.dataset.k); if (x) line = (/secret/i.test(x.title) ? '' : x.title + ': ') + this.text(x, this.roll(x)); }
+        if (!line) return;
+        this.addLine(i, line); this.renderKeep();
+        const s2 = document.querySelector(`#detail .pp-step[data-i="${i}"]`); if (s2) { s2.classList.remove('pp-flash'); void s2.offsetWidth; s2.classList.add('pp-flash'); }
+        return;
+      }
+      if (a === 'addsecret') { this.cur().secrets.push({ t: '', done: false }); this.savePreps(); this.renderKeep(); const ins = document.querySelectorAll('#detail .pp-sin'); if (ins.length) ins[ins.length - 1].focus(); return; }
+      if (a === 'copyprep') return this.copy(this.plain(this.cur()));
+      if (a === 'delprep') {
+        const p = this.cur();
+        return ask('Delete this prep?', `<p>“${esc(p.name)}” and its notes will be deleted.</p>`, [{ label: 'Cancel', value: null }, { label: 'Delete', value: true, kind: 'danger' }]).then((ok) => {
+          if (!ok) return; this.preps = this.preps.filter((x) => x.id !== p.id); this.st.cur = null; this.saveSt(); this.savePreps(); this.render();
+        });
+      }
+    });
+    document.addEventListener('toggle', (ev) => { if (this.on && ev.target.matches && ev.target.matches('#detail details.pp-step')) this.grow(); }, true);
+    document.addEventListener('input', (ev) => {
+      if (!this.on || !ev.target.closest('#detail .pp')) return;
+      const el = ev.target;
+      if (el.id === 'ppQ') { this.q = el.value; clearTimeout(this._qt); this._qt = setTimeout(() => { $('#ppList').innerHTML = this.listHtml(); }, 90); return; }
+      if (el.id === 'ppGQ') { this.gq = el.value; clearTimeout(this._qt); this._qt = setTimeout(() => { $('#ppGList').innerHTML = this.gq.trim() ? this.guideHits() : this.contentsHtml(); }, 150); return; }
+      const k = el.dataset.ppIn; if (!k) return;
+      const p = this.cur();
+      if (k === 'step') { p.steps[+el.dataset.i] = el.value; el.style.height = 'auto'; el.style.height = Math.max(76, el.scrollHeight + 2) + 'px'; this.markStep(+el.dataset.i); }
+      else if (k === 'secret') { p.secrets[+el.dataset.s].t = el.value; this.markStep(3); }
+      else if (k === 'name') { p.name = el.value; const o = document.querySelector(`#detail [data-pp-in="pick"] option[value="${CSS.escape(p.id)}"]`); if (o) o.textContent = p.name || 'Untitled'; }
+      else if (k === 'date') p.date = el.value;
+      else return;
+      this.savePreps();
+    });
+    document.addEventListener('change', (ev) => {
+      if (!this.on) return;
+      const el = ev.target;
+      if (el.id === 'ppFile') { const f = el.files && el.files[0]; el.value = ''; if (f) this.loadFile(f); return; }
+      const k = el.dataset && el.dataset.ppIn; if (!k) return;
+      if (k === 'pick') { if (el.value === '__new') this.newPrep(); else { this.st.cur = el.value; this.saveSt(); } this.render(); return; }
+      if (k === 'adv') { this.cur().adv = el.value; this.savePreps(); this.renderKeep(); return; }
+      if (k === 'sdone') { const s = this.cur().secrets[+el.dataset.s]; s.done = el.checked; el.closest('li').classList.toggle('done', s.done); this.savePreps(); }
+    });
+    // clear buttons inside the search boxes
+    document.addEventListener('click', (ev) => {
+      const x = this.on && ev.target.closest('#detail .pp .clear-x'); if (!x) return;
+      const inp = x.parentElement.querySelector('input'); inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.focus();
+    });
+  },
+  adopt(list) {
+    if (!Array.isArray(list)) return 0;
+    let n = 0; for (const p of list) if (p && p.id && !this.preps.some((x) => x.id === p.id)) { this.preps.push(p); n++; }
+    if (n) this.savePreps(); return n;
+  },
+  markStep(i) {
+    const p = this.cur(), sec = document.querySelector(`#detail .pp-step[data-i="${i}"]`); if (!sec) return;
+    const on = i === 3 ? p.secrets.some((s) => s.t.trim()) : !!(p.steps[i] || '').trim();
+    sec.classList.toggle('done', on); sec.querySelector('.pp-sn').textContent = on ? '✓' : i + 1;
+    const done = PREP_STEPS.filter((_, k) => (k === 3 ? p.secrets.some((s) => s.t.trim()) : !!(p.steps[k] || '').trim())).length;
+    const pr = $('#detail .pp-prog'); if (pr) { pr.querySelector('span').style.setProperty('--w', done / 8 * 100 + '%'); pr.querySelector('i').textContent = `${done} / 8 steps`; pr.setAttribute('aria-label', `${done} of 8 steps`); }
+  },
+  /** Re-render without moving the page. */
+  renderKeep() { const d = $('#detail'), y = d.scrollTop; this.render(); d.scrollTop = y; },
+  scrollTo(key) { const el = document.querySelector(`#detail [data-ppt="${CSS.escape(key)}"]`); if (el) { this.scrollEl(el); el.classList.remove('pp-flash'); void el.offsetWidth; el.classList.add('pp-flash'); } },
+  scrollEl(el) {
+    for (let p = el.parentElement; p; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
+    const d = $('#detail'), top = $('#detail .pp-top');
+    d.scrollTo({ top: el.getBoundingClientRect().top - d.getBoundingClientRect().top + d.scrollTop - (top ? top.offsetHeight : 0) - 10, behavior: 'smooth' });
+  },
+};
+Prep.wire();
+
 const SC_NAMES = 'Sakib Jestan Natalie Lasus Teng Judithe Haina Rauffe Hassan Valentin Wulfhilda Pholos Gerbold Emeline Bidar Hamon Pan Caplan Pippa Elizabeta Reona Thoas Lauda Abel Kapys Hadgu Beneger Roysia Demidra Eleazar Dorothe Rickeman Emerick Eldred Celeste Leone Sophia Amelia Resul Myles Abigail Ismenia Jediah Latona Simond Elliot Lettice Velic Powle Syndony Navarre Kadelon Khellus Zhen Reothine Gryffen Echo Wauter Mydrede Cornell Teukros Wyatt Keira Enis Henrietta Metope Richarde Gavin Liao Elonwey Tanah Hippote Alora Levi Aedith Halla Elsebee Redmond Guthrie Archedios Linoa Kynos Logan Esperaunce Littlejohn Karic Jonath Cunovin Yun Fulke Braya Holadamos Ophellia Cybele Cecily Athilla Sydney Kaitlyn Timothy Ogden Musa Admiranda Hepaklos Pullo Lysa Ophis Alkeme Anselem Ezib Wystan Symon Gared Bernaith Felice Bakis Kampe Jordyn Kalan Fauna Esmond Alyne Eschiva Ethelred Stella Joyse Katrine Zephyrus Hafiza Edgar Sinope Nicholina Sabra Soloce Callie Fahira Hildegard Bellamy Jordan Jolice Eugenia Phanes Mathys Paz Hylas Olyffe Hart Aelina Naida Somerchild Scarlett Galain Calloway Margeria Erebos Nora Orson Thearden Ierick Lorcan Tamsin Ivan Stewart Florens Aegipan Habiba Bukolos Freya Cashel Seada Muriel Clarimond Alexis Martine Arianna Bahta Lap Rhadine Cadya Galatia Minos Sydnee Landon Goddard Lambert Laurence Raoul Helvina Judye Adrian Pedias Galeos Norman Olivia Leukon Almir Carmen Halgan Randwulf Janbert Primeus Lily Brunhilde Merza Zacheus Morgan Avelyn Mestor Jeger Zineta Rebeccah Liliana Tarvorwen Cosmo Hemithea Thrax Symond Kurtz Pelias Lowell Persa Kaylee Iamos Madison Fridgia Ahmet Xamso Cain Myrkenai Peny Clive Josia Brice Swift Adonis Daimbert Mathild Rose Denston Jaane Ingham Griffith Kenrick Kamran Theda Grayson Jillian Isylde Neria Emery Germainne Helenor Bran Breccan Melusine Kain Linyeve Poter Katherine Dominic Atropos Kaivan Oghrym Lanos Drake Micah Molos Banderon Havynn Hudson Lake Sigmund Bertram Abraham Wilfrid Morgayne Anaexia Maronne Mordrid Ambrosia Edelinne Eugene Shui Hilda Dodonna Agando Piter Folke Daanesh Orthia Jenyfer Dagim Boyle Maddeline Eliana Oswyn Dekelos Blake Ischys Khesrow Gregory Epione Thrydwulf Minerva Kathe May Shizuko Karyl Elenor Arnette Cathie Tammera Margrett Josue Berihu Melesse'.split(' ');
 const SC_SURNAMES = 'Beastglove Glorystar Duskheart Goblincrippler Anvilhunter Mooncaster Hillmaster Jewelcaster Songchuckle Gravelchest Forgegiver Needlespur Ghostcloud Graysoother Ebonrazor Thornheart Duskdancer Broadhowler Spidertoes Felbelly Kingson Scalehair Starhowler Giantfang Bearsmile Bronzeknee Greenknocker Longhair Firespear Willowchewer Wyrmclaw Copperwind Gloomtoes Ebonhood Millblood Swordbane Gooseflinger Moonstar Gloomhammer Wisefang Spidersmasher Foebeard Bronzecloud Drumwillow Riddlemaker Halfspear Iceknee Brightwhisper Northbound Foerazor Icebright Wormknocker Swordstorm Foeborn Gloryblade Gentleblood Dustchaser Crowsoother Darktraveler Whitehood Eagleson Halfrazor Goldrain Frostgaze Nightrend Harpkiss Giantsoother Ebonforger Traildancer Hillfang Dawntraveler Gloomtrail Catstinger Wolfhouse Spirithand Mountaincleaver Coppersmasher Greenclaw Foxstorm Nightstinger Gemwing Glassforger Tallteeth Spelltouched Swordwing Darkgaze Wyrmglacier Tigerbeard Nightborn Gloryson Oxcutter Hawkborn Siegewalker Oakstalker Northrain Drakehunter Beastcaller Icecaller Willowsteel Tigersmasher Bluebeard Anvildancer Doommaker Gemblood Felheart Graytongue Shadowstorm Greenbottom Rainbrow Oakharp Flowerheart Emeraldforger Drakecloud Goosekick Songdancer Felhoof Moonsong Gentlebelly Earthglove Broadtooth Springwalker Needlebelly Ratchewer Strifetooth Dragonstinger Foxhowl Forgebane Halfheart Longwhisper Willowboot Doghunter Titanteeth Wolfsoul Shieldheart Greendazer Needletoes Hillbrow Whitefinger Iceglove Dawnwillow Redsong Lightwhisker Graverock Macefinger Drumsmasher Halfkin Gemviper Faeriewhisper Millstone Ghoultalker Spiritstar Wyrmflinger Graysong Leafhouse Shieldstorm Firewind Goldseeker Titanchewer Northtongue Spinevalley Wyrmgazer Goosehood Thornstar Leafcaster Silvergust Forgehammer Sharpboot Shadowsoul Rainblade Tallheart Ironcrippler Frostslicer Kingstone Silvercutter Spellstinger Smilesteel Wolfwatcher Freechaser Ratbeard Foxsmile Trailwhisker Hillchaser Knifebright Leafhound Wormbeard Angelheart Lawknocker Lionhunter Dusthide Stormsong Gloomsinger Darkcry Eaglecry Lightboot Wormblade Mountainbrow Wormtoes Hawkrunner Brightharp Crowheart Whitewalker Bluesoul Frostcleaver Spinetalker Flamehelm Crowlover Millsong Dirtbound Emeraldwind Quickwhisker Hollyflinger Doomglacier Wormstalker Ironbelly Moonteeth Oakstar Ghosttalker Goblincloak Spiderslicer Graymaker Goldthumb Wisehound Ironstalker Forgecloak Firewhisper Glassbuckle Starboard Stoneknee Moonspur Gravebright Spiritcowl Stonesoul'.split(' ');
 /* Micro details, d10 as on the screen: [type, 🟢 Low version, 🟡 Medium version, High version]; each version is [when / how, example] */
@@ -11820,6 +12517,7 @@ const Screen = {
     det.addEventListener('scroll', this._spy, { passive: true }); this._spy();
   },
   open() {
+    if (Prep.on) Prep.close(true);
     App.screenOn = true; Forge.on = false; AsGuide.on = false; document.body.classList.remove('forge-on', 'asg-on'); App.currentId = null;
     this.render(); document.body.classList.add('show-detail', 'screen-on'); setUrlHash('#/screen'); $('#detail').scrollTop = 0; App.renderTabs(); if (this._spy) this._spy();
   },
@@ -11871,6 +12569,7 @@ const Screen = {
   },
 };
 Screen.wire();
+
 
 /* Quick add: search the library from a creature's card in Combat and append to its live stat block */
 const QuickAdd = {
@@ -16238,6 +16937,7 @@ const AsGuide = {
     if (!Feat.ass) { toast('The combat guide is switched off in Settings'); return; }
     if (focus) setTimeout(() => { const i = $('#aqIn'); if (i) { i.focus(); i.select(); } }, 60);
     if (App.screenOn) Screen.close(true);
+    if (Prep.on) Prep.close(true);
     this.on = true; Forge.on = false; document.body.classList.remove('forge-on'); App.currentId = null;
     this.render(); document.body.classList.add('show-detail', 'asg-on'); setUrlHash('#/assholery'); $('#detail').scrollTop = 0;
   },
@@ -17032,6 +17732,7 @@ const Forge = {
   /* ----- page ----- */
   open() {
     if (App.screenOn) Screen.close(true);
+    if (Prep.on) Prep.close(true);
     this.load(); this.on = true; AsGuide.on = false; document.body.classList.remove('asg-on'); App.currentId = null;
     if (Tools.current) Tools.show(null);
     this.render(); document.body.classList.add('show-detail'); setUrlHash('#/forge'); $('#detail').scrollTop = 0;
@@ -17975,6 +18676,7 @@ function wireEvents() {
     if (location.hash === '#/forge') { if (!Forge.on) Forge.open(); return; }
     if (location.hash === '#/assholery') { if (!AsGuide.on) AsGuide.open(); return; }
     if (location.hash === '#/screen') { if (!App.screenOn) Screen.open(); return; }
+    if (location.hash === '#/prep') { if (!Prep.on && !Prep.off) Prep.open(); return; }
     const m = /^#\/e\/(.+)$/.exec(location.hash);
     if (m && App.entries.has(decodeURIComponent(m[1]))) App.showDetail(decodeURIComponent(m[1]));
   });
@@ -18382,6 +19084,7 @@ async function boot() {
   await Cols.load();
   await Roller.load();
   await Tracker.load();
+  await Prep.load();
   Forge.wire();
   AsGuide.wire();
   AsAsk.wire();
@@ -18500,6 +19203,7 @@ async function boot() {
   const initial = m && decodeURIComponent(m[1]);
   if (initial && App.entries.has(initial)) App.open(initial);
   else if (location.hash === '#/screen' && !Screen.off) Screen.open();
+  else if (location.hash === '#/prep' && !Prep.off) Prep.open();
   else App.showDetail(null);
   if (safeLocal.get('dndref.deskOn') === '1' && App.isWide() && !Tools.current && App.currentId) Desk.tuck(true);
   await loadSeed().catch((err) => logError('Saved copy', err));

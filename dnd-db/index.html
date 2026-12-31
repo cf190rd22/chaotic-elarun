@@ -9923,7 +9923,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.28'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.29'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -12020,7 +12020,7 @@ const Prep = {
       const g = toks.length || this.lf.tablesGrp === 'fav' ? '' : t.part === 'Random tables' ? t.group : t.group;
       if (g !== head) {
         head = g;
-        const nRoll = g && t.part === 'Random tables' ? [...this.T.values()].filter((x) => x.group === g && x.part === 'Random tables' && !x.ref).length : 0;
+        const nRoll = g && t.part === 'Random tables' && !['Location areas', 'Monsters'].includes(g) ? [...this.T.values()].filter((x) => x.group === g && x.part === 'Random tables' && !x.ref).length : 0;
         if (g) html += `<div class="pp-lh">${esc(g)}${t.part !== 'Random tables' ? `<span>${esc(t.part)}</span>` : '<span>Random tables</span>'}${nRoll > 1 ? `<button class="pp-lhroll" data-pp="grproll" data-k="${esc('set:grp:' + g)}" title="Roll every table in ${esc(g)} at once">🎲 All ${nRoll}</button>` : ''}</div>`;
         if (g === 'Monsters' && !toks.length) html += lvlRows;
       }

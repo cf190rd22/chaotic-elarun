@@ -3756,8 +3756,8 @@ body.ch-locked .mn-lock{display:inline-flex}
 .sp-book li { margin: .15rem 0; }
 .tag.book { border-color: var(--border); color: var(--muted); }
 .opt-row.add-sp > .cb-pair { display: flex; gap: 4px; flex: none; width: 92px; }
-.cb-ic { flex: 1; min-width: 0; min-height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-.cb-ic .ico { width: 1.05em; height: 1.05em; }
+.opt-row.add-sp > .cb-pair > .cb-ic { flex: 1 1 0; min-width: 0; width: auto; min-height: 36px; padding: 0; margin: 0; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.cb-ic .ico { display: block; width: 18px; height: 18px; margin: 0; vertical-align: 0; }
 .cb-ic.on { border-color: var(--teal, #2bb3a3); color: var(--teal, #2bb3a3); opacity: 1; }
 .cb-ic.on:disabled { opacity: .9; }
 @media (pointer: coarse) { .cb-ic { min-height: 44px; } }

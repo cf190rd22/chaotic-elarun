@@ -2738,6 +2738,39 @@ body.board-open { overflow: hidden; }
 .bd-tpl > polygon, .bd-tpl > rect, .bd-tpl > circle:not(.bd-orig):not(.bd-aim) { stroke: none !important; fill: transparent !important; }
 .bd-tabbar { position: sticky; top: -12px; z-index: 5; margin: -12px -12px 0; padding: 10px 12px; background: #090e14; border-bottom: 1px solid #1d2734; display: flex; align-items: center; gap: 8px; }
 .bd-tabbar .bd-tabs { flex: 1; margin: 0; } .bd-tabbar kbd { font-size: 11px; color: var(--muted); border: 1px solid #2b3a4d; border-radius: 5px; padding: 1px 6px; }
+
+/* v .18: people-ready pass */
+/* calm floor: grey blocks with a coloured edge */
+#board#board .bd-zone.blk { background: #0f151d !important; background-image: none !important; border: 2px solid color-mix(in srgb, var(--tint, #4b5563) 70%, transparent) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.02), inset 0 0 40px -20px var(--tint, #4b5563) !important; }
+#board#board .bd-zone.blk::before { background: none !important; }
+/* areas: flat tint, no stripes */
+.bd-cells rect { fill: var(--tc) !important; opacity: .30; }
+.bd-tpl.sel ~ .bd-cells rect, .bd-cells.sel rect { opacity: .4; }
+/* top bar: building tools tucked away */
+#board:not(.tools) .bd-top [data-bd="maps"], #board:not(.tools) .bd-top [data-bd="zone"], #board:not(.tools) .bd-top [data-bd="props"], #board:not(.tools) .bd-top .bd-ug, #board:not(.tools) .bd-top .bd-viewseg { display: none !important; }
+.bd-toolsbtn.on { background: #2b7de9 !important; color: #fff !important; border-color: #2b7de9 !important; }
+/* turn strip */
+.bd-turn { display: flex; gap: 8px; align-items: stretch; margin: 2px 0 6px; }
+.bd-tmove { flex: 1; background: #0a0f15; border: 1px solid #223042; border-radius: 12px; padding: 6px 10px; }
+.bd-tmove small { display: block; font-size: 10.5px; color: var(--muted); } .bd-tmove b { font-size: 20px; font-variant-numeric: tabular-nums; } .bd-tmove b span { font-size: 13px; color: var(--muted); font-weight: 500; }
+.bd-tmove i { display: block; height: 5px; border-radius: 3px; background: #1d2734; overflow: hidden; margin-top: 4px; } .bd-tmove i em { display: block; height: 100%; background: #ffb020; }
+.bd-tbtn { min-height: 38px; border-radius: 12px; padding: 0 14px; font-weight: 650; }
+.bd-tbtn.on { background: #a77bff !important; border-color: #a77bff !important; color: #fff !important; }
+.bd-tflags { margin: 0 0 4px; } .bd-tflags .bd-tbtn.on { background: #3a2730 !important; border-color: #8a4a5c !important; color: #ffb3c1 !important; }
+.bd-ini-re { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 4px; background: #3a2730; color: #ffb3c1; font-size: 10px; }
+/* bloodied and reaction-used on the board */
+.bd-tok.bloody .bd-shadow { box-shadow: 0 0 0 calc(3px * var(--s)) #ffb020, 0 0 14px 2px rgba(255,176,32,.6); border-radius: 50%; }
+.bd-tok.reused .bd-pawn::after { content: 'R'; position: absolute; right: calc(-6px * var(--s)); bottom: calc(-2px * var(--s)); width: 15px; height: 15px; border-radius: 4px; background: #3a2730; color: #ffb3c1; font: 800 10px/15px system-ui, sans-serif; text-align: center; }
+/* ghost extras */
+.bd-ghost span small { color: #9fb0c3; font-weight: 600; } .bd-ghost span em.w { color: #ffcf70; }
+/* keys sheet */
+.bd-keys { position: absolute; right: 16px; bottom: 70px; z-index: 20; width: 340px; padding: 14px 16px; border-radius: 14px; background: #0b1017f2; border: 1px solid #2b3a4d; box-shadow: 0 10px 40px rgba(0,0,0,.5); font-size: 13px; }
+.bd-keys dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 8px 0; } .bd-keys dt { font-weight: 700; color: #fff; white-space: nowrap; } .bd-keys dd { margin: 0; color: #c7d2de; }
+/* v .18b: softer walk glow, one set of turn buttons, no shouting labels */
+#board#board .bd-halo.move { background: radial-gradient(closest-side, rgba(255,176,32,.16), rgba(255,176,32,.11) 70%, rgba(255,176,32,.05) 90%, rgba(255,176,32,0)); }
+#board#board .bd-halo.reach { background: radial-gradient(closest-side, rgba(255,59,59,.15), rgba(255,59,59,.08) 70%, rgba(255,59,59,0)); }
+#board .bd-top .bd-turnbtns { display: none; }
+#board .bd-sbx, #board .bd-sbx * { text-transform: none !important; letter-spacing: normal !important; }
 /* group orders */
 #board .bd-stage { user-select: none; -webkit-user-select: none; }
 .bd-tok.grp .bd-shape { stroke: #0a84ff; stroke-width: 4.5px; }
@@ -9563,7 +9596,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.17'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.18'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13481,14 +13514,14 @@ const Board = {
   save() { this.hist(); Tracker.save(); },
   /** undo and redo: every change to the board (places, blocks, areas, HP) is a step */
   undoS: [], redoS: [],
-  snapStr() { const m = this.m, hp = {}; for (const c of Tracker.st.list) { const P = c.kind === 'pc' ? Tracker.pc(c) : c; if (P) hp[c.cid] = [P.hp, !!c.dead]; } return JSON.stringify({ pos: m.pos || {}, zones: m.zones || [], tpls: m.tpls || [], size: m.size || null, role: m.role || {}, hp }); },
+  snapStr() { const m = this.m, hp = {}; for (const c of Tracker.st.list) { const P = c.kind === 'pc' ? Tracker.pc(c) : c; if (P) hp[c.cid] = [P.hp, !!c.dead]; } return JSON.stringify({ pos: m.pos || {}, zones: m.zones || [], tpls: m.tpls || [], size: m.size || null, role: m.role || {}, hp, tus: m.tus || {}, react: m.react || {} }); },
   hist() {
     const cur = this.snapStr(), now = Date.now();
     if (this._last && cur !== this._last) { const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches('#board input, #board textarea'); if (!(typing && now - (this._lastT || 0) < 900)) { this.undoS.push(this._last); if (this.undoS.length > 80) this.undoS.shift(); } this.redoS = []; this._lastT = now; }
     this._last = cur; this.undoBtns();
   },
   restore(str) {
-    const o = JSON.parse(str), m = this.m; m.pos = o.pos; m.zones = o.zones; m.tpls = o.tpls; m.size = o.size; m.role = o.role;
+    const o = JSON.parse(str), m = this.m; m.pos = o.pos; m.zones = o.zones; m.tpls = o.tpls; m.size = o.size; m.role = o.role; m.tus = o.tus || {}; m.react = o.react || {};
     for (const c of Tracker.st.list) { const h = o.hp[c.cid]; if (!h) continue; if (c.kind === 'pc') { const P = Tracker.pc(c); if (P) P.hp = h[0]; } else c.hp = h[0]; c.dead = h[1]; }
     Roller.save(); this._last = this.snapStr(); Tracker.save(); this.lastOrder = null; this.pickFor = null; this.pickSpot = false;
     if (this.sel && this.sel.t !== 'tok' && !(m.zones.some((z) => z.id === this.sel.id) || m.tpls.some((t) => t.id === this.sel.id))) this.sel = null;
@@ -13522,16 +13555,17 @@ const Board = {
         + `<span class="bd-gap"></span><span class="bd-seg bd-viewseg" title="T switches"><button data-bdview="flat">Flat</button><button data-bdview="tilt">Broadcast</button></span><button data-bd="maps" title="Simple blocks, an empty grid, your own map image, or a ready-made place">🗺️ Layout</button><button data-bd="zone" title="Add an area: name it, give it a height, drag it, resize it from the corner">+ Area</button>`
         + `<button data-bd="props" title="Walls, columns, water, barrels, trees, a whole tavern…">+ Props</button><button data-bd="tpl" title="Mark a spell or breath area: cone, line, sphere, cube, cylinder, emanation">+ Area of effect</button>`
         + `<label class="bd-ug" title="Underground: stone floor, and a ceiling height for flyers and falls"><input type="checkbox" data-bdug> Underground</label>`
-        + `<button data-bd="fit" title="Fit everything in view">Fit</button><button data-bd="close" class="bd-x" title="Back to the tracker (Esc)" aria-label="Close the board">×</button></div>`
+        + `<button data-bd="tools" class="bd-toolsbtn" title="Show the map-building tools (M)">Edit map</button><button data-bd="fit" title="Fit everything in view">Fit</button><button data-bd="close" class="bd-x" title="Back to the tracker (Esc)" aria-label="Close the board">×</button></div>`
         + `<div class="bd-body"><aside class="bd-init" aria-label="Initiative order"></aside><div class="bd-stage" tabindex="0" aria-label="Board: drag tokens and pieces. Drag empty space or WASD to pan, scroll to zoom">`
         + `<div class="bd-floor"><div class="bd-grid"></div><img class="bd-bg" alt="" hidden draggable="false"><div class="bd-gridl" hidden></div><div class="bd-zones"></div><div class="bd-gridtop"></div><svg class="bd-tpls" width="1200" height="800" viewBox="0 0 1200 800"></svg><div class="bd-rings"></div></div>`
-        + `<svg class="bd-lines"></svg><div class="bd-icons"></div><div class="bd-toks"></div><div class="bd-help">Squares are 5 ft · <kbd>R</kbd> distances, R + drag measures · <kbd>Space</kbd> + click turns · <kbd>Shift</kbd>-click or drag picks a group</div>`
+        + `<svg class="bd-lines"></svg><div class="bd-icons"></div><div class="bd-toks"></div><div class="bd-help"><kbd>N</kbd>/<kbd>P</kbd> turns · <kbd>[</kbd> <kbd>]</kbd> pick · click floor to move · <kbd>R</kbd>+drag measure · <kbd>?</kbd> all keys</div><div class="bd-keys" hidden></div>`
         + `<div class="bd-ctl"><button data-bd="ruler" title="Ruler: drag to measure (or hold R)">📏</button><button data-bd="lines" title="Keep distances on (L)">↔︎</button><button data-bd="zoom" data-v="-1" title="Zoom out">−</button><button data-bd="zoom" data-v="1" title="Zoom in">+</button></div></div>`
         + `<aside class="bd-side"></aside></div>`;
     }
     b.querySelector('.bd-round').innerHTML = `Round <b>${T.st.round}</b>${cur ? ` · <span class="bd-now">${esc(T.nameOf(cur))}’s turn</span>` : ''}`;
     b.querySelector('.bd-turnbtns').innerHTML = inFight ? '<button data-bd="prev" title="Previous turn">◀</button><button data-bd="next" class="primary" title="Next turn (N)">Next ▶</button>' : '';
     b.querySelector('[data-bdug]').checked = !!this.m.under;
+    b.classList.toggle('tools', !!this.m.tools || !this.m.zones.length); const tb = b.querySelector('.bd-toolsbtn'); if (tb) { tb.textContent = this.m.tools ? 'Done editing' : 'Edit map'; tb.classList.toggle('on', !!this.m.tools); }
     this.paint(); this.panel();
   },
   /** the table itself: floor, pieces, templates, rings, lines and tokens */
@@ -13628,7 +13662,7 @@ const Board = {
     }
     if (this.box) { const p = this.scr(this.box.a), q = this.scr(this.box.b); lines += `<rect class="bd-box" x="${Math.min(p.x, q.x)}" y="${Math.min(p.y, q.y)}" width="${Math.abs(q.x - p.x)}" height="${Math.abs(q.y - p.y)}" rx="6"/>`; }
     if (this.ruler) { const a = this.gsnap(this.ruler.a), z2 = this.gsnap(this.ruler.b), p = this.scr(a), q = this.scr(z2), ft = this.cheb(a, z2); lines += `<g class="bd-ruler"><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><circle cx="${p.x}" cy="${p.y}" r="5"/><g transform="translate(${q.x},${q.y - 22})"><rect x="-38" y="-13" width="76" height="26" rx="13"/><text text-anchor="middle" y="5">${ft} ft</text></g></g>`; }
-    for (const t of m.tpls) { const o = this.tplOrigin(t); if (!o) continue; const c = this.scr(o); const n = this.caught(t).length; lines += `<g class="bd-tpll" transform="translate(${c.x},${c.y - 14})"><text text-anchor="middle">${esc(t.label || (this.SHAPES[t.shape] || 'Area').split(' (')[0])}${n ? ` · ${n}` : ''}</text></g>`; }
+    for (const t of m.tpls) { const o = this.tplOrigin(t); if (!o) continue; const a0 = (t.ang || 0) * Math.PI / 180, top = t.shape === 'cone' || t.shape === 'line' ? { x: o.x + Math.cos(a0) * (t.size + 4), y: o.y + Math.sin(a0) * (t.size + 4) } : { x: o.x, y: o.y - (t.shape === 'cube' ? t.size / 2 : t.size) - 2 }; const c = this.scr(top); const n = this.caught(t).length; lines += `<g class="bd-tpll" transform="translate(${c.x},${c.y})"><text text-anchor="middle">${esc(t.label || (this.SHAPES[t.shape] || 'Area').split(' (')[0])}${n ? ` · ${n}` : ''}</text></g>`; }
     b.querySelector('.bd-lines').innerHTML = lines;
     { const ini = b.querySelector('.bd-init'); if (ini) { const sc = ini.scrollTop, a = document.activeElement, keep = a && a.matches?.('[data-bdidmg]') && ini.contains(a) ? [a.dataset.bdidmg, a.value, a.selectionStart] : null;
       ini.innerHTML = this.initHtml(); ini.scrollTop = sc;
@@ -13639,6 +13673,7 @@ const Board = {
     const caughtCol = new Map(); for (const t of m.tpls) { const col = (this.DMG[this.dmgOf(t)] || this.DMG.plain)[1]; for (const c of this.caught(t)) caughtCol.set(c.cid, col); }
     const caughtSet = new Set(caughtCol.keys());
     const tags = this.tags(), kc = this.kcols();
+    { const kx = b.querySelector('.bd-keys'); if (kx) { kx.hidden = !this.keysOpen; if (this.keysOpen && !kx.innerHTML) kx.innerHTML = `<b>Keys</b><dl>${[['N or .', 'next turn'], ['P or ,', 'previous turn'], ['[ ]', 'pick the previous / next creature'], ['Click floor', 'move the picked creature (shows cost first)'], ['Shift+D', 'Dash'], ['X', 'reaction used / ready'], ['1–9', 'place the picked creature’s area spells, in list order'], ['Q', 'stat block ↔ reach and moves'], ['R + drag', 'measure'], ['Shift-click', 'pick a group; then click a PC to flank'], ['Ctrl+Z', 'undo'], ['M', 'map tools'], ['WASD, scroll', 'pan, zoom'], ['T', 'flat ↔ broadcast view'], ['Esc', 'deselect']].map(([k2, v]) => `<dt>${k2}</dt><dd>${v}</dd>`).join('')}</dl><p class="hint">Distances are as the crow flies on the grid: walls and difficult terrain aren’t counted.</p>`; } }
     if (turn && turn !== this._pulsed) { this._pulsed = turn; setTimeout(() => this.pulse(turn), 30); }
     b.querySelector('.bd-toks').innerHTML = toks.filter((c) => m.pos[c.cid]).map((c) => ({ c, p: this.scr(m.pos[c.cid], this.elev(c)) })).sort((x, y) => x.p.y - y.p.y).map(({ c, p }) => {
       const name = Tracker.nameOf(c, lab), pc = c.kind === 'pc', P = pc ? Tracker.pc(c) : null, code = tags.get(c.cid) || '?';
@@ -13647,7 +13682,7 @@ const Board = {
       const sc = Math.max(0.5, Math.min(3.4, this.sizeFt(c) * this.pxft() * this.kAt(m.pos[c.cid]) * 0.95 / 38)), fs = code.length > 2 ? 12 : code.length > 1 ? 15 : 18;
       const shape = pc ? '<path class="bd-shape" d="M20 2.5 L38 35.5 L2 35.5 Z" stroke-linejoin="round"/>' : '<circle class="bd-shape" cx="20" cy="20" r="17.5"/>';
       const kcol = pc ? '' : kc.get(Tracker.baseName(c));
-      return `<div class="bd-tok ${pc ? 'pc' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.down(c) || c.dead ? ' down' : ''}${m.conc[c.cid] ? ' conc' : ''}${caughtSet.has(c.cid) ? ' hit' : ''}${this.group.has(c.cid) ? ' grp' : ''}${F ? ' rg-' + (c === s ? 'me' : (F.out.get(c.cid) || { band: 'na' }).band) : ''}" data-cid="${c.cid}" style="left:${p.x}px;top:${p.y}px;--s:${sc.toFixed(2)}${kcol ? `;--tc:${kcol}` : ''}${caughtCol.has(c.cid) ? `;--hc:${caughtCol.get(c.cid)}` : ''}">`
+      return `<div class="bd-tok ${pc ? 'pc' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.down(c) || c.dead ? ' down' : ''}${!pc && pct !== null && pct > 0 && pct <= 0.5 ? ' bloody' : ''}${(m.react || {})[c.cid] ? ' reused' : ''}${m.conc[c.cid] ? ' conc' : ''}${caughtSet.has(c.cid) ? ' hit' : ''}${this.group.has(c.cid) ? ' grp' : ''}${F ? ' rg-' + (c === s ? 'me' : (F.out.get(c.cid) || { band: 'na' }).band) : ''}" data-cid="${c.cid}" style="left:${p.x}px;top:${p.y}px;--s:${sc.toFixed(2)}${kcol ? `;--tc:${kcol}` : ''}${caughtCol.has(c.cid) ? `;--hc:${caughtCol.get(c.cid)}` : ''}">`
         + `<span class="bd-shadow"></span>${(() => { const o = F && c !== s && F.out.get(c.cid); return o && o.band !== 'out' && o.d > 5 ? `<b class="bd-dist rg-${o.band}">${o.d}</b>` : ''; })()}<span class="bd-pawn"><svg viewBox="0 0 40 40">${shape}<text x="20" y="${pc ? 29 : 20 + fs * 0.36}" text-anchor="middle" style="font-size:${fs}px">${esc(code)}</text></svg>${pct !== null ? `<span class="bd-hpbar${pct <= 0.5 ? ' bl' : ''}"><i style="width:${(pct * 100).toFixed(0)}%"></i></span>` : ''}</span>`
         + `<span class="bd-name">${esc(name)}${role}${el ? ` · ${el > 0 ? '+' : ''}${el} ft` : ''}</span></div>`;
     }).join('');
@@ -13740,6 +13775,8 @@ const Board = {
       + `<div class="bd-whoh"><span class="bd-whoi ${pc ? 'pc' : 'mon'}"${pc ? '' : ` style="background:${kc.get(Tracker.baseName(c))}"`}>${esc(tags.get(c.cid) || '?')}</span><div class="bd-whon"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${c.cid === Tracker.st.turn ? '<span class="bd-pill">Their turn</span>' : ''}</div>`
       + `<div class="bd-vit"><div class="bd-vac"><small>AC</small><b>${esc((pc ? P.ac : c.ac) || '?')}</b></div><div class="bd-vhp">${pc ? '<div><span>HP: the player tracks it</span></div>' : `<div><b>${Number.isFinite(hpN) ? hpN : '?'}</b><span> / ${Number.isFinite(mxN) ? mxN : '?'} HP</span></div><i class="${pct !== null && pct <= 0.5 ? 'bl' : ''}"><em style="width:${((pct ?? 1) * 100).toFixed(0)}%"></em></i>`}</div><div class="bd-vsp"><small>Speed</small><b>${spd}</b></div></div>`
       + (pc ? '' : `<div class="bd-hpin"><input data-bdhp inputmode="numeric" placeholder="Damage, Enter  (−5 heals)" aria-label="Damage or healing"></div>`)
+      + (() => { const L = this.moveLeft(c), u = this.turnUse(), ru = (m.react || {})[c.cid]; const mv = L === null ? '' : `<div class="bd-turn"><div class="bd-tmove"><small>Movement left</small><b>${L}<span> / ${spd * (u.dash ? 2 : 1)} ft</span></b><i><em style="width:${(100 * L / Math.max(1, spd * (u.dash ? 2 : 1))).toFixed(0)}%"></em></i></div><button class="bd-tbtn${u.dash ? ' on' : ''}" data-bdtu="dash" title="Shift+D">Dash</button></div>`;
+        return mv + `<div class="bd-row bd-tflags"><button class="bd-tbtn${ru ? ' on' : ''}" data-bdtu="react" title="X">${ru ? 'Reaction used' : 'Reaction ready'}</button></div>`; })()
       + `<div class="bd-meta">${z ? `<span>In <b>${esc(z.name)}</b></span>` : ''}${el ? `<span>Height <b>${el > 0 ? '+' : ''}${el} ft</b></span>` : ''}<label><input type="checkbox" data-bdconc${m.conc[c.cid] ? ' checked' : ''}> Concentrating</label></div>`
       + (pc ? `<div class="bd-row bd-pcrow"><select data-bdrole aria-label="Role">${Object.entries(this.ROLES).map(([k, v]) => `<option value="${k}"${(m.role[c.cid] || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select><label class="hint">Speed <input data-bdspd type="number" step="5" min="0" value="${spd}" class="bd-num"></label><label class="hint">Reach <input data-bdreach type="number" step="5" min="5" value="${this.reachOf(c)}" class="bd-num"></label></div>` : '')
       + (areas.length ? `<div class="bd-row">${areas.map((a, i) => `<button data-bd="tplfrom" data-i="${i}" title="Place a ${a.area.size}-ft ${a.area.shape} from ${esc(name)}">◬ ${esc(a.name)} <small>${a.area.size} ft ${a.area.shape}</small></button>`).join('')}</div>` : '')
@@ -13888,15 +13925,32 @@ const Board = {
     const far = tgt && foes.find((f) => f.x === tgt).d > reach + 0.01;
     toast(`${r.name}${tgt && o.shape !== 'emanation' ? ` ${o.shape === 'cone' || o.shape === 'line' ? 'aimed at' : 'on'} ${Tracker.nameOf(tgt, lab)}` : ''}${far ? ` (out of its ${reach} ft range)` : ''}. Drag to move it; tap anyone who saved, then Deal it.`, far ? 'warn' : 'ok', 2600);
   },
+  turnFlag(k) {
+    const m = this.m, c = this.sel?.t === 'tok' && Tracker.st.list.find((x) => x.cid === this.sel.id); if (!c) return;
+    if (k === 'dash') { const u = this.turnUse(); if (u.cid !== c.cid) return toast('Dash counts on their own turn', 'warn', 1400); u.dash = !u.dash; }
+    if (k === 'react') { m.react ||= {}; if (m.react[c.cid]) delete m.react[c.cid]; else m.react[c.cid] = Tracker.st.round; }
+    this.save(); this.paint(); this.panel();
+  },
+  /** this turn's movement, Dash and reactions: reset when a creature's turn starts */
+  turnUse() {
+    const m = this.m, cur = Tracker.st.turn, rd = Tracker.st.round; m.react ||= {}; m.tus ||= {};
+    let u = m.tus[cur]; if (!u || u.round !== rd) { u = m.tus[cur] = { cid: cur, round: rd, used: 0, dash: false }; if (cur) delete m.react[cur]; }
+    return u;
+  },
+  /** feet c can still move this turn (only the creature whose turn it is is counted) */
+  moveLeft(c) { const u = this.turnUse(); if (!c || u.cid !== c.cid) return null; return Math.max(0, this.speed(c) * (u.dash ? 2 : 1) - u.used); },
   report(cid, from) {
     const m = this.m, c = Tracker.st.list.find((x) => x.cid === cid), to = m.pos[cid]; if (!c || !from || !to || (from.x === to.x && from.y === to.y)) return;
-    const n = this.moveNote(c, from, to); toast(`${Tracker.nameOf(c)} moves ${n.txt}${n.oaTxt ? `. ⚠ ${n.oaTxt}` : ''}`, n.oa.length || n.far ? 'warn' : 'ok', n.oa.length ? 4200 : 1800);
+    const n = this.moveNote(c, from, to), u = this.turnUse(); let left = '';
+    if (u.cid === cid) { u.used += n.ft; if (u.used > this.speed(c) && !u.dash) u.dash = true; const l = this.moveLeft(c); left = ` · ${l} ft left${u.dash ? ' (Dashed)' : ''}`; if (u.used > this.speed(c) * 2) left = ` · ${u.used - this.speed(c) * 2} ft more than a Dash allows`; Tracker.save(); this._last = this.snapStr(); this.panel(); }
+    toast(`${Tracker.nameOf(c)} moves ${n.ft} ft${left}${n.oaTxt ? `. ⚠ ${n.oaTxt}` : ''}`, n.oa.length || n.far ? 'warn' : 'ok', n.oa.length ? 4200 : 1800);
   },
   /** with a creature picked, a click on the floor moves it there (up to a Dash) */
   clickMove(p) {
     const m = this.m, c = Tracker.st.list.find((x) => x.cid === this.sel.id), from = c && m.pos[c.cid]; if (!from || c.kind === 'lair') return false;
     const g = this.gsnap(p, this.sizeFt(c)); if (this.solid(g)) return false;
-    const n = this.moveNote(c, from, g); if (n.far || n.ft === 0) return false;
+    const n = this.moveNote(c, from, g), L = this.moveLeft(c), u = this.turnUse(), cap = L === null ? 2 * this.speed(c) : (u.dash ? L : L + this.speed(c));
+    if (n.ft === 0 || n.ft > cap + 0.01) return false;
     if (this.clash(c.cid, g)) { toast('Someone is already standing there', 'warn', 1400); return true; }
     m.pos[c.cid] = g; this._ghost = null; this.save(); this.paint(); this.panel(); this.report(c.cid, from); return true;
   },
@@ -13906,12 +13960,13 @@ const Board = {
     let el = floor.querySelector('.bd-ghost'); if (!el) { el = document.createElement('div'); el.className = 'bd-ghost'; floor.querySelector('.bd-rings').after(el); }
     const m = this.m, c = p && this.sel?.t === 'tok' && Tracker.st.list.find((x) => x.cid === this.sel.id), from = c && m.pos[c.cid];
     if (!from) { el.hidden = true; return; }
-    const S = this.sizeFt(c), g = this.gsnap(p, S), n = this.moveNote(c, from, g);
-    if (n.far || n.ft === 0 || this.solid(g)) { el.hidden = true; return; }
+    const S = this.sizeFt(c), g = this.gsnap(p, S), n = this.moveNote(c, from, g), L = this.moveLeft(c), u = this.turnUse(), cap = L === null ? 2 * this.speed(c) : (u.dash ? L : L + this.speed(c));
+    if (n.ft === 0 || n.ft > cap + 0.01 || this.solid(g)) { el.hidden = true; return; }
+    const dashNow = L === null ? n.dash : !u.dash && n.ft > L, wall = this.blocked(from, g);
     const busy = this.clash(c.cid, g), U = this.U;
-    el.hidden = false; el.className = `bd-ghost${n.dash ? ' dash' : ''}${n.oa.length ? ' oa' : ''}${busy ? ' busy' : ''}`;
+    el.hidden = false; el.className = `bd-ghost${dashNow ? ' dash' : ''}${n.oa.length ? ' oa' : ''}${busy ? ' busy' : ''}`;
     el.style.cssText = `left:${(g.x - S / 2) * U}px;top:${(g.y - S / 2) * U}px;width:${S * U}px;height:${S * U}px`;
-    el.innerHTML = `<span>${busy ? 'Taken' : `${n.ft} ft${n.dash ? ' Dash' : ''}`}${n.oa.length && !busy ? `<em>⚠ OA ${n.oa.length}</em>` : ''}</span>`;
+    el.innerHTML = `<span>${busy ? 'Taken' : `${n.ft} ft${dashNow ? ' Dash' : ''}${L !== null ? ` <small>${Math.max(0, (dashNow ? L + this.speed(c) : L) - n.ft)} left</small>` : ''}`}${n.oa.length && !busy ? `<em>⚠ OA ${n.oa.length}</em>` : ''}${wall && !busy ? '<em class="w">wall in the way?</em>' : ''}</span>`;
     el.title = n.oaTxt;
   },
   /** where c should stand to flank t: opposite a teammate who has no partner yet, else a free side that leaves room for the next one */
@@ -14198,6 +14253,7 @@ const Board = {
     b.addEventListener('click', (ev) => {
       const m = this.m, t = ev.target.closest('[data-bd]'), pk = ev.target.closest('[data-pick]');
       if (ev.target.closest('[data-bdidmg]')) return;
+      const tu = ev.target.closest('[data-bdtu]'); if (tu) { this.turnFlag(tu.dataset.bdtu); return; }
       const tb = ev.target.closest('[data-bdtab]'); if (tb) { this.sideTab = tb.dataset.bdtab; this.panel(); const sd = $('#board .bd-side'); if (sd) sd.scrollTop = 0; return; }
       if (pk && ev.shiftKey && pk.closest('.bd-init')) { const id = pk.dataset.pick, g = this.group; if (this.sel?.t === 'tok' && !g.size && this.sel.id !== id) g.add(this.sel.id); if (g.has(id)) g.delete(id); else g.add(id); this.sel = null; this.drawer = null; this.paint(); this.panel(); return; }
       if (pk && this.groupFlank(pk.dataset.pick)) return;
@@ -14284,6 +14340,7 @@ const Board = {
       if (a === 'flat') { m.flat = !m.flat; this.save(); return this.paint(); }
       if (a === 'fit') return this.fit();
       if (a === 'sb') { this.sbOpen = !this.sbOpen; return this.panel(); }
+      if (a === 'tools') { this.m.tools = !this.m.tools; Tracker.save(); return this.render(); }
       if (a === 'startfight') { Roller.st.activeId = null; Roller.save(); const st = Tracker.st; if (st.endedAt) Object.assign(st, { endedAt: null, startedAt: null, roundAt: null, turnAt: null, pausedAt: null, pausedMs: 0, roundPausedMs: 0, turnPausedMs: 0, roundLog: [] }); st.turn = null; st.round = 1; st.setup = false; Tracker.step(1); if (Tracker.st.turn) this.sel = { t: 'tok', id: Tracker.st.turn }; return this.render(); }
     });
     b.addEventListener('change', (ev) => {
@@ -14341,10 +14398,19 @@ const Board = {
       if ((ev.metaKey || ev.ctrlKey) && (ev.key.toLowerCase() === 'z' || ev.key.toLowerCase() === 'y')) { ev.preventDefault(); return ev.shiftKey || ev.key.toLowerCase() === 'y' ? this.redo() : this.undo(); }
       if (ev.key === ' ') { ev.preventDefault(); if (!this.spaceDown) { this.spaceDown = true; this.paint(); } return; }
       if (ev.key.toLowerCase() === 'r' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); if (!this.rDown) { this.rDown = true; this.paint(); } return; }
+      if (!ev.metaKey && !ev.ctrlKey && !ev.altKey) { const k1 = ev.key;
+        if (k1 === 'D' && ev.shiftKey) { this.turnFlag('dash'); return; }
+        if (k1.toLowerCase() === 'x') { this.turnFlag('react'); return; }
+        if (k1.toLowerCase() === 'm') { this.m.tools = !this.m.tools; Tracker.save(); return this.render(); }
+        if (k1.toLowerCase() === 'p' || k1 === ',') { if (Tracker.st.turn) { Tracker.step(-1); this.sel = { t: 'tok', id: Tracker.st.turn }; this.render(); } return; }
+        if (k1 === '[' || k1 === ']') { const L = Tracker.sorted().filter((c) => c.kind !== 'lair' && !c.hidden && this.m.pos[c.cid]); if (!L.length) return; const i = L.findIndex((c) => c.cid === this.sel?.id); const n2 = L[((i < 0 ? (k1 === ']' ? -1 : 0) : i) + (k1 === ']' ? 1 : -1) + L.length) % L.length]; this.sel = { t: 'tok', id: n2.cid }; this.drawer = null; this.paint(); this.panel(); return; }
+        if (/^[1-9]$/.test(k1) && this.sel?.t === 'tok') { const c = Tracker.st.list.find((x) => x.cid === this.sel.id), r = c && this.rangedOf(c).filter((x) => x.area)[+k1 - 1]; if (r) this.cast(c, r); return; }
+        if (k1 === '?') { this.keysOpen = !this.keysOpen; return this.paint(); } }
       if (ev.key.toLowerCase() === 'q' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { this.sideTab = (this.sideTab || 'sb') === 'sb' ? 'reach' : 'sb'; const sd = $('#board .bd-side'); this.panel(); if (sd) sd.scrollTop = 0; return; }
       if (ev.key.toLowerCase() === 't' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { this.m.view = this.m.view === 'tilt' ? 'flat' : 'tilt'; Tracker.save(); return this.fit(); }
       if (ev.key.toLowerCase() === 'l' && !ev.metaKey && !ev.ctrlKey) { this.m.linesOn = !this.m.linesOn; Tracker.save(); this.paint(); return; }
       const m = this.m, k = ev.key.toLowerCase(), step = 40;
+      if (k === 'escape' && this.keysOpen) { this.keysOpen = false; this.paint(); return; }
       if (k === 'escape' && this.group.size) { this.group.clear(); this.paint(); this.panel(); return; }
       if (k === 'escape') { if (this.drawer) { this.drawer = null; this.panel(); } else if (this.sel) { this.sel = null; this.paint(); this.panel(); } else this.close(); return; }
       if ((k === 'delete' || k === 'backspace') && this.sel && this.sel.t !== 'tok') { if (this.sel.t === 'zone') m.zones = m.zones.filter((z) => z.id !== this.sel.id); else m.tpls = m.tpls.filter((z) => z.id !== this.sel.id); this.sel = null; this.save(); ev.preventDefault(); return this.render(); }
@@ -14701,7 +14767,7 @@ const Board = {
       const cls = `bd-ini-r ${pc ? 'pc' : lair ? 'lair' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.group.has(c.cid) ? ' grp' : ''}${c.dead || this.down(c) ? ' down' : ''}`;
       const z = !lair && m.pos[c.cid] && this.zoneAt(m.pos[c.cid]);
       const ac = pc ? P.ac : c.ac;
-      return `<div class="${cls}"${lair ? '' : ` data-pick="${c.cid}"`} role="button" tabindex="-1"><span class="bd-ini-n">${esc(ini ?? '–')}</span><span class="bd-ini-c"${!pc && !lair ? ` style="background:${kc.get(T.baseName(c))}"` : ''}>${esc(code)}</span><span class="bd-ini-nm"><span class="bd-ini-t" title="${esc(T.nameOf(c, lab))}">${esc(T.nameOf(c, lab))}</span><span class="bd-ini-sub">${pct !== null ? `<i class="bd-ini-hp${pct <= 0.5 ? ' bl' : ''}"><b style="width:${(pct * 100).toFixed(0)}%"></b></i>` : '<i class="bd-ini-hp none"></i>'}${ac ? `<small>AC ${esc(ac)}</small>` : ''}</span></span>`
+      return `<div class="${cls}"${lair ? '' : ` data-pick="${c.cid}"`} role="button" tabindex="-1"><span class="bd-ini-n">${esc(ini ?? '–')}</span><span class="bd-ini-c"${!pc && !lair ? ` style="background:${kc.get(T.baseName(c))}"` : ''}>${esc(code)}</span><span class="bd-ini-nm"><span class="bd-ini-t" title="${esc(T.nameOf(c, lab))}">${esc(T.nameOf(c, lab))}</span><span class="bd-ini-sub">${(m.react || {})[c.cid] ? '<b class="bd-ini-re" title="Reaction used">R</b>' : ''}${pct !== null ? `<i class="bd-ini-hp${pct <= 0.5 ? ' bl' : ''}"><b style="width:${(pct * 100).toFixed(0)}%"></b></i>` : '<i class="bd-ini-hp none"></i>'}${ac ? `<small>AC ${esc(ac)}</small>` : ''}</span></span>`
         + (lair ? '' : pc ? `<span></span><span class="bd-ini-pl" title="The player tracks their own HP">player</span>` : `<span class="bd-ini-v${pct !== null && pct <= 0.5 ? ' bl' : ''}${pct === 0 ? ' dn' : ''}"><b>${Number.isFinite(hp) ? hp : '–'}</b></span><input class="bd-ini-d" data-bdidmg="${c.cid}" inputmode="text" placeholder="dmg" aria-label="Damage for ${esc(T.nameOf(c, lab))}. Enter deals it, Shift+Enter heals" title="Enter = damage, Shift+Enter = heal, 5+12 works">`) + `</div>`;
     }).join('');
   },
@@ -17731,6 +17797,7 @@ function wireEvents() {
     if (e.altKey && e.key === 'ArrowLeft' && App.backStack.length) { e.preventDefault(); App.goBack(); return; }
     if (e.altKey && e.key === 'ArrowRight' && App.forwardStack.length) { e.preventDefault(); App.goForward(); return; }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (typeof Board !== 'undefined' && Board.isOpen()) return; // the board has its own keys
     if (e.key === 'Backspace' && App.backStack.length) { e.preventDefault(); App.goBack(); return; }
     if (e.key === '\\') { e.preventDefault(); setListHidden(!document.body.classList.contains('list-hidden')); return; }
     // Inside the open entry: } { sections, J K items, g G top / bottom

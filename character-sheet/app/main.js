@@ -119,8 +119,13 @@ function addDialogSearch(body) {
     }
   });
 }
+/** Close a dialog held open between flow steps (no next step came, or the flow ended). */
+function dlgRelease() { if (state.dlgHold) clearTimeout(state.dlgHold); state.dlgHold = null; const d = $('#dlg'); d.classList.remove('dlg-wait'); if (d.open) d.close(); }
 function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary' }], { onBody, onOpen, check } = {}) {
   const dlg = $('#dlg');
+  // A step of a flow that just closed is still held open (see finish): this one takes its place without a flicker.
+  if (state.dlgHold) { clearTimeout(state.dlgHold); state.dlgHold = null; }
+  dlg.classList.remove('dlg-wait');
   $('#dlgTitle').textContent = title;
   // Opened from the menu: a way back to where you were in it.
   const back = title !== 'Menu' ? state.menuBack : null; state.menuBack = null;
@@ -141,7 +146,11 @@ function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary'
       if (y0 > 8 && window.scrollY < y0 - 40) window.scrollTo(0, Math.min(y0, document.documentElement.scrollHeight - innerHeight));
       for (const [cls, top] of cols0) { const col = document.querySelector(`#main > .${cls}`); if (col && top > 8 && col.scrollTop < top - 40) col.scrollTop = top; }
     };
-    const finish = (v) => { if (done) return; done = true; if (dlg.open) dlg.close(); if (document.activeElement && document.activeElement !== document.body && !dlg.contains(document.activeElement)) document.activeElement.blur?.(); keepPlace(); requestAnimationFrame(() => { keepPlace(); setTimeout(keepPlace, 60); }); resolveP(v); };
+    const finish = (v) => { if (done) return; done = true;
+      // In set-up and other step-by-step flows the next step usually opens a moment later (after saving and drawing the
+      // page): keep the box up, dimmed, rather than closing and reopening it, which flickers on a phone.
+      if (dlg.open && (state.inFlow || (v && state.holdOnOk))) { dlg.classList.add('dlg-wait'); state.dlgHold = setTimeout(dlgRelease, 700); }
+      else if (dlg.open) dlg.close(); if (document.activeElement && document.activeElement !== document.body && !dlg.contains(document.activeElement)) document.activeElement.blur?.(); keepPlace(); requestAnimationFrame(() => { keepPlace(); setTimeout(keepPlace, 60); }); resolveP(v); };
     buttons.forEach((b) => {
       const el = document.createElement('button');
       el.type = 'button';
@@ -168,7 +177,7 @@ function ask(title, html, buttons = [{ label: 'OK', value: true, kind: 'primary'
     dlg.onclick = (e) => { if (downOut && e.target === dlg && outside(e)) finish(null); downOut = false; };
     const tt = $('#dlgTitle'); tt.tabIndex = -1; tt.autofocus = matchMedia('(pointer: coarse)').matches;
     dlg.classList.toggle('dlg-menu', title === 'Menu');
-    dlg.showModal();
+    if (!dlg.open) dlg.showModal();
     if (onOpen) onOpen(fresh);
   });
 }
@@ -6417,7 +6426,7 @@ async function openMenu(startAt = null) {
     const sec = S.find((x) => x.k === at);
     body.querySelector('.mn-view').innerHTML = sec
       ? `<button type="button" class="mn-back" data-mnback>${ico('fa:chevron-left')} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.filter((x) => !x.inLook).map(row).join('')}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ''}${sec.k === 'about' ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ''}`
-      : `${code}${importCheckLeft().total ? `<div class="mn-it mn-ic-row"><button type="button" class="mn-ic" data-m="importCheck" aria-label="Open the import check">${ico('fa:list-check')}</button><span class="mn-tx"><button type="button" class="mn-ic-t" data-m="importCheck"><b>Import check</b></button><span class="mn-ic-secs">${importCheckLeft().secs.map(([n, l, sec]) => `<button type="button" class="ic-chip" data-m="importCheck:${sec}">${n} ${esc(l)}</button>`).join('')}</span></span></div>` : ''}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? 'disabled' : ''}>${ico(x.icon)}<span>${esc(x.short || x.label.replace(/ with GitHub| of this character/, '').replace('Save a backup', 'Backup').replace('Customise layout', 'Layout'))}</span></button>`).join('')}${S.map((x) => `<button type="button" class="mn-tsec" data-mnsec="${x.k}" title="${esc(x.items.filter((y) => !y.dis).slice(0, 4).map((y) => y.label.replace(/:.*$/, '')).join(' · '))}">${ico(x.icon)}<span>${esc(x.name)}</span></button>`).join('')}</div>`;
+      : `${choicesTop()}${code}${importCheckLeft().total ? `<div class="mn-it mn-ic-row"><button type="button" class="mn-ic" data-m="importCheck" aria-label="Open the import check">${ico('fa:list-check')}</button><span class="mn-tx"><button type="button" class="mn-ic-t" data-m="importCheck"><b>Import check</b></button><span class="mn-ic-secs">${importCheckLeft().secs.map(([n, l, sec]) => `<button type="button" class="ic-chip" data-m="importCheck:${sec}">${n} ${esc(l)}</button>`).join('')}</span></span></div>` : ''}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? 'disabled' : ''}>${ico(x.icon)}<span>${esc(x.short || x.label.replace(/ with GitHub| of this character/, '').replace('Save a backup', 'Backup').replace('Customise layout', 'Layout'))}</span></button>`).join('')}${S.map((x) => `<button type="button" class="mn-tsec" data-mnsec="${x.k}" title="${esc(x.items.filter((y) => !y.dis).slice(0, 4).map((y) => y.label.replace(/:.*$/, '')).join(' · '))}">${ico(x.icon)}<span>${esc(x.name)}</span></button>`).join('')}</div>`;
     if (sec?.extra) syncSpacingUi();
   };
   const v = await ask('Menu', `<input type="search" class="mn-q" placeholder="Search the menu…" aria-label="Search the menu"><div class="mn-view"></div>`,
@@ -6510,6 +6519,7 @@ async function openMenu(startAt = null) {
   if (v === 'dtAbbr') return dtAbbrEdit();
   if (v === 'topbar') return topBarDialog();
   if (v === 'layout') return layoutDialog();
+  if (v === 'choices') return resolveAll();
   if (v === 'importCheck' || String(v).startsWith('importCheck:')) return importCheckDialog({ jump: String(v).split(':')[1] });
   if (v === 'partyOpen') return setPartyOpen(true);
   if (v === 'lockStats') return toggleLock();
@@ -6822,6 +6832,13 @@ function groupTitle(g) {
 const groupWhere = (g) => { if (g[0].kind === 'spells' && g.every((x) => x.classLevel)) { const l = g.map((x) => x.classLevel); return `${g[0].cls} level${l.length > 1 ? 's' : ''} ${Math.min(...l)}${l.length > 1 ? '–' + Math.max(...l) : ''}`; } return [...new Set(g.map(pendingWhereShort))].join(', '); };
 const pendingWhereShort = (p) => p.kind === 'spells' ? (p.classLevel ? `${p.cls} ${p.classLevel}` : p.cls) : p.cls && !p.origin ? `${p.cls}${p.classLevel ? ' ' + p.classLevel : ''}` : ((p.title || '').split(':')[0].replace(/\s*\(.*$/, '') || pendingWhere(p));
 /** One line per group of choices: "7 Bard spells · 2 feats · Expertise". */
+/** Top of the menu: choices not made yet, big and in their own colour, one tap to go through them. */
+function choicesTop() {
+  const left = state.char?.pending || [];
+  if (!left.length) return '';
+  const flags = pendingFlags(left);
+  return `<button type="button" class="mn-choose" data-m="choices">${ico('fa:list-check')}<span><b>Choose: ${left.length} choice${left.length > 1 ? 's' : ''} to make</b><small>${esc(flags.slice(0, 3).join(' · '))}${flags.length > 3 ? ` · and ${flags.length - 3} more` : ''}</small></span></button>`;
+}
 function pendingFlags(list) {
   const seen = new Set(), out = [];
   for (const p of list.slice().sort(pendingSort)) {
@@ -7075,7 +7092,7 @@ async function resolveAll(opts = {}) {
       for (const x of pendingGroup(p, before.pending || [])) seen.add(x.id);
       p = sorted().find((x) => !seen.has(x.id));
     }
-  } finally { state.inFlow = false; state.flowCanBack = false; state.justAdded = null; }
+  } finally { state.inFlow = false; state.flowCanBack = false; state.justAdded = null; if (state.dlgHold) { clearTimeout(state.dlgHold); state.dlgHold = setTimeout(dlgRelease, 150); } }
 }
 
 async function levelDownDialog() {
@@ -9244,8 +9261,12 @@ const toolGroups = (what) => {
   return g;
 };
 const toolGroups0 = (what) => {
-  const parts = String(what || '').split(/\s*(?:,|\bor\b|\band\b)\s*/i).map((x) => fold(x).replace(/[’']/g, "'").trim()).filter(Boolean);
-  const keys = Object.keys(TOOL_SUGGEST).filter((x) => parts.some((k) => k.replace(/s$/, '').includes(x.replace(/s$/, '')) || x.replace(/s$/, '').includes(k.replace(/s$/, ''))));
+  // Both sides folded the same way (fold drops apostrophes), so "Artisan’s Tools" finds "artisan's tools".
+  const parts = String(what || '').split(/\s*(?:,|\bor\b|\band\b)\s*/i).map((x) => fold(x).trim()).filter(Boolean);
+  const keys = Object.keys(TOOL_SUGGEST).filter((x) => { const kx = fold(x).replace(/s$/, ''); return parts.some((k) => k.replace(/s$/, '').includes(kx) || kx.includes(k.replace(/s$/, ''))); });
+  // In the order the text names them: "Artisan’s Tools or Musical Instrument" lists the artisan's tools first.
+  const at = (k) => { const kx = fold(k).replace(/s$/, ''); const i = parts.findIndex((x) => x.includes(kx) || kx.includes(x.replace(/s$/, ''))); return i < 0 ? 99 : i; };
+  keys.sort((a, b) => at(a) - at(b));
   if (keys.length) return keys.map((k) => [k.replace(/\b\w/g, (m) => m.toUpperCase()).replace(/'S\b/, '’s').replace(/'/, '’') + (k === 'gaming set' || k === 'musical instrument' ? 's' : ''), [...TOOL_SUGGEST[k]].sort()]);
   return [["Artisan’s Tools", [...TOOL_SUGGEST["artisan's tools"]].sort()], ['Gaming Sets', [...TOOL_SUGGEST['gaming set']].sort()], ['Musical Instruments', [...TOOL_SUGGEST['musical instrument']].sort()], ['Other tools', ['Disguise Kit', 'Forgery Kit', 'Herbalism Kit', "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"]]];
 };
@@ -9262,7 +9283,8 @@ async function newCharacterDialog() {
   const v = await ask('New character', `<label>Character name <input id="ncName" autocomplete="off"></label><label>Player <input id="ncPlayer" autocomplete="off"></label>
     ${state.dm ? '<p class="small">DM mode: you choose (and can lock) the books this character may use first.</p>' : '<label class="row small"><input type="checkbox" id="ncBooks"> Choose which books to use first (otherwise every book in your library)</label>'}
     <p class="small muted">Next you choose a class and starting level (and subclass, if that level has one), then background, species, ability scores, languages, skills and equipment. Use ◀ Back to change an earlier step. Spells, feats and Expertise are then flagged on your sheet under “Choices to make”, to do in any order.</p>`,
-  [{ label: 'Cancel', value: null }, { label: 'Start', value: 'go', kind: 'primary' }], { onOpen: (b) => b.querySelector('#ncName').focus() });
+  [{ label: 'Cancel', value: null }, { label: 'Start', value: 'go', kind: 'primary' }], { onOpen: (b) => { state.holdOnOk = true; b.querySelector('#ncName').focus(); } });
+  state.holdOnOk = false;
   if (v !== 'go') return;
   const books = $('#ncBooks')?.checked;
   const c = B.startCharacter({ name: $('#ncName').value.trim() || 'New character', player: $('#ncPlayer').value.trim() });

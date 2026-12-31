@@ -3201,6 +3201,7 @@ function logWarn(...args) { ErrorLog.add('warning', args.map(describe).join(' ')
 function logInfo(...args) { safeConsole('info', args); }
 window.addEventListener('error', (e) => {
   const msg = (e.error && e.error.message) || e.message || 'Unknown error';
+  if (/^ResizeObserver loop/.test(msg)) { e.stopImmediatePropagation?.(); return; } // a harmless browser notice, not a fault
   ErrorLog.add('error', msg, (e.error && e.error.stack) || `${e.filename || ''}:${e.lineno || ''}:${e.colno || ''}`);
   toast('Error: ' + msg + (msg === 'Script error.' ? ' (details hidden by the viewer; try a normal browser)' : '') + ' · Settings → Diagnostics', 'err', 9000);
 });
@@ -8904,7 +8905,7 @@ const VList = {
     this.spacer = $('.vspacer', this.el);
     this.box = $('.vrows', this.el);
     this.el.addEventListener('scroll', () => this.paint(), { passive: true });
-    if ('ResizeObserver' in window) new ResizeObserver(() => this.paint(true)).observe(this.el);
+    if ('ResizeObserver' in window) { let q = 0; new ResizeObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; this.paint(true); }); }).observe(this.el); }
   },
   setData(rows) {
     this.rows = rows;
@@ -9630,7 +9631,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.21'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.22'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -14618,7 +14619,7 @@ const Board = {
       };
       st.addEventListener('pointermove', move); st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
     });
-    new ResizeObserver(() => { if (this.isOpen()) this.paint(); }).observe(b);
+    { let q = 0; new ResizeObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; if (this.isOpen()) this.paint(); }); }).observe(b); }
   },
   group: new Set(),
   isBlk(z) { return !!(z && (z.blk || z.mat === 'block')); },

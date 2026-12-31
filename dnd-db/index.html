@@ -1803,11 +1803,16 @@ textarea.pp-notes { display: block; font-family: inherit; font-size: 15px; line-
 .pp-secrets li.done .pp-sin { text-decoration: line-through; color: var(--muted); }
 /* Prep browser: list on the left, the page on the right (the library's layout) */
 .pp-two { display: grid; grid-template-columns: minmax(290px, 370px) minmax(0, 1fr); gap: 0 28px; align-items: start; }
-.pp-lp { position: sticky; top: 62px; max-height: calc(100vh - 180px); overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overscroll-behavior: contain; }
-.pp-lt { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 10px; border-bottom: 1px solid var(--border); }
+.pp-lp { position: sticky; top: 62px; max-height: calc(100vh - 180px); display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+.pp-lp > * { flex: none; }
+.pp-lp > .pp-recent { max-height: 32vh; overflow: auto; }
+.pp-lp > .pp-l { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.pp-l > [hidden] { display: none !important; }
+.pp-lt { z-index: 2; background: var(--panel); padding: 10px; border-bottom: 1px solid var(--border); }
 .pp-lt input[type=search] { font-size: 15px; padding: 8px 10px; border-radius: 8px; }
 .pp-lt2 { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .pp-cnt { font-size: 13px; color: var(--muted); flex: 1; }
+.pp-lfa { font-size: 13px; padding: 5px 10px; border-radius: 8px; white-space: nowrap; }
 .pp-lt2 select { max-width: 64%; padding: 5px 8px; border-radius: 8px; font-size: 13.5px; }
 .pp-lh { position: sticky; top: 0; padding: 14px 12px 6px; font-size: 13px; font-weight: 700; color: var(--text); display: flex; gap: 8px; align-items: baseline; background: var(--panel); }
 .pp-lh span { font-weight: 500; color: var(--muted); font-size: 12px; }
@@ -1865,6 +1870,49 @@ button.pp-rlab.roll:active { transform: scale(.93); }
 .pp-go-arr { flex: none; font-size: 22px; color: var(--accent); padding: 0 10px; }
 .pp-lhroll { margin-left: auto; font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border-color: var(--accent-border); background: var(--accent-dim); color: var(--accent); }
 .pp-lhroll:hover { background: var(--accent); color: var(--accent-text); }
+/* list groups fold: tap a group's name */
+.pp-lh { cursor: pointer; user-select: none; z-index: 1; }
+.pp-lh::before { content: '▾'; color: var(--muted); font-weight: 500; width: 12px; flex: none; transition: transform .15s; }
+.pp-lh.shut::before { transform: rotate(-90deg); }
+.pp-lh:hover, .pp-lh:focus-visible { color: var(--accent); }
+.pp-l.q .pp-lh::before { visibility: hidden; }
+.pp-l.q .pp-lh { cursor: default; }
+/* sub-sections inside a chapter fold too */
+.pp-sub > summary { margin: 14px 0 6px; max-width: 760px; }
+.pp-sub > summary .pp-h3 { margin: 0; }
+.pp-sub > summary:hover .pp-h3 { color: var(--accent); }
+.pp-fseg { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.pp-dacts .pp-fseg button, .pp-dacts .pp-pinbtn { font-size: 13.5px; padding: 6px 11px; border-radius: 8px; white-space: nowrap; }
+/* top bar: undo / redo, and the pinned-page controls */
+.pp-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pp-tools { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.pp-tools button { font-size: 13.5px; padding: 7px 12px; border-radius: 10px; white-space: nowrap; }
+.pp-tools button:disabled { opacity: .6; cursor: default; }
+.pp-step > summary .pp-clr { margin-left: auto; align-self: center; flex: none; font-size: 13px; padding: 4px 11px; border-radius: 999px; }
+.toast .toast-act { margin-left: 12px; font-weight: 700; color: var(--accent); background: none; border: 0; padding: 0 2px; cursor: pointer; font-size: 14px; }
+/* pinned pages side by side, like split view */
+.pp-desk { display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); gap: 0 20px; align-items: start; min-width: 0; }
+.pp-desk.has-max { grid-template-columns: minmax(0, 1fr) !important; }
+.pp-desk.has-max > :not(.max) { display: none; }
+.pp-two.has-pins { grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); gap: 0 20px; }
+.pp-two.list-off { grid-template-columns: minmax(0, 1fr); }
+.pp-two.list-off > .pp-lp { display: none; }
+.pp-pane { position: sticky; top: 62px; max-height: calc(100vh - 180px); overflow: auto; overscroll-behavior: contain; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
+.pp-pbar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 12px; background: var(--panel-2); border-bottom: 1px solid var(--border); font-size: 13px; }
+.pp-pbar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: 600; }
+.pp-pbar button { min-width: 32px; padding: 4px 8px; border-radius: 8px; font-size: 14px; }
+.pp-pb { padding: 2px 16px 18px; }
+.pp-pb .pp-dback { display: none; }
+.pp-pb .pp-dh h2 { font-size: 22px; }
+.pp-dp, .pp-pb { container-type: inline-size; }
+@container (max-width: 560px) { .pp-dhr { flex-direction: column; align-items: stretch; } .pp-dhr .pp-dacts { justify-content: flex-start; } }
+@media (max-width: 999px) {
+  .pp-pane, .pp-pinbtn, .pp-tools .pp-pinonly { display: none !important; }
+  .pp-desk { grid-template-columns: minmax(0, 1fr) !important; }
+  .pp-two.has-pins { grid-template-columns: minmax(290px, 370px) minmax(0, 1fr); }
+  .pp-two.list-off { grid-template-columns: minmax(290px, 370px) minmax(0, 1fr); }
+  .pp-two.list-off > .pp-lp { display: flex; }
+}
 .pp-set { display: grid; gap: 8px; }
 .se-l { font-size: 14px; font-weight: 700; color: var(--muted); padding: 12px 2px 6px; display: flex; align-items: center; gap: 10px; }
 .se-l::after { content: ''; flex: 1; height: 1px; background: var(--border); }
@@ -1924,6 +1972,7 @@ button.pp-rlab.roll:active { transform: scale(.93); }
 .se-lc.big .se-lv { font-size: 26px; font-style: italic; }
 .se-ls { position: absolute; top: 0; right: 0; padding: 2px 7px; border-radius: 8px; font-size: 13px; }
 @media (max-width: 760px) { .se-cols, .se-cols:has(.se-mid), .se-vers, .se-clg, .se-cls { grid-template-columns: minmax(0, 1fr) !important; } .se-mid { transform: rotate(90deg); padding: 0; } }
+@container (max-width: 640px) { .se-cols, .se-cols:has(.se-mid), .se-vers, .se-clg, .se-cls { grid-template-columns: minmax(0, 1fr) !important; } .se-mid { transform: rotate(90deg); padding: 0; } }
 .pp-subn { font-size: 12px; font-weight: 700; color: var(--muted); background: var(--hover); border-radius: 999px; padding: 0 7px; margin-left: 2px; }
 .pp-ra button.done { color: var(--ok); border-color: var(--ok); }
 .pp-snl { display: grid; gap: 6px; margin-top: 16px; font-weight: 600; font-size: 14px; }
@@ -1960,7 +2009,10 @@ button.pp-rlab.roll:active { transform: scale(.93); }
 .pp-rhint { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
 @media (max-width: 760px) {
   .pp-two { grid-template-columns: minmax(0, 1fr); }
-  .pp-lp { position: static; max-height: none !important; border-radius: 12px; }
+  .pp-lp { position: static; max-height: none !important; border-radius: 12px; display: block; }
+  .pp-lp > .pp-l { overflow: visible; }
+  .pp-two.has-pins, .pp-two.list-off { grid-template-columns: minmax(0, 1fr); }
+  .pp-two.list-off > .pp-lp { display: block; }
   .pp-two.show-d .pp-lp, .pp-two:not(.show-d) .pp-dp { display: none; }
   .pp-dback { display: inline-block; }
   .pp-dhr { flex-wrap: wrap; }
@@ -3488,10 +3540,11 @@ function download(filename, text, type = 'application/json') {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
-function toast(msg, kind = 'info', ms = 4000) {
+function toast(msg, kind = 'info', ms = 4000, act = null) {
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
   el.textContent = msg;
+  if (act) { const b = document.createElement('button'); b.className = 'toast-act'; b.textContent = act.label; b.onclick = () => { el.remove(); act.fn(); }; el.append(b); }
   $('#toasts').appendChild(el);
   setTimeout(() => el.remove(), ms);
 }
@@ -9989,7 +10042,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.32'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.33'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11917,14 +11970,27 @@ const Prep = {
   /* ---------- render ---------- */
   render() {
     if (!this.on) return;
+    if (this._ctx) { this._defer = 'render'; return; }
     const el = $('#detail');
+    const ps = new Map([...el.querySelectorAll('.pp-pane')].map((x) => [x.dataset.pane, x.scrollTop]));
+    this.prunePins();
     const ns = (this.st.snaps || []).length;
     const subs = [['prep', '📝', 'Prep'], ['adv', '🧭', 'Adventures'], ['tables', '🎲', 'Tables'], ['guide', '📖', 'Guide'], ['story', '🃏', 'Story'], ['saved', '📌', `Saved${ns ? ` <span class="pp-subn">${ns}</span>` : ''}`]];
     const body = this.sub === 'prep' ? this.prepHtml() : this.sub === 'saved' ? this.savedHtml() : this.sub === 'story' ? this.storyHtml() : !this.books.length ? this.emptyHtml() : this.sub === 'adv' ? this.advHtml() : this.sub === 'tables' ? this.tablesHtml() : this.guideHtml();
-    el.innerHTML = `<div class="pp"><div class="pp-top"><div class="pp-subs" role="tablist">${subs.map(([k, i, l]) => `<button role="tab" aria-selected="${this.sub === k}" class="${this.sub === k ? 'on' : ''}" data-pp="sub" data-k="${k}"><span aria-hidden="true">${i}</span> ${l}</button>`).join('')}</div></div>
-      <div class="pp-body">${body}</div><input type="file" id="ppFile" accept=".json,application/json" hidden></div>`;
-    this.grow(); this.fit();
+    const np = (this.st.pins || []).length;
+    const body2 = this.sub === 'prep' && np ? `<div class="pp-desk prepd${this.pinMax != null ? ' has-max' : ''}" style="grid-template-columns: minmax(440px, 1.5fr) repeat(${np}, minmax(0, 1fr))">${body}${this.panesHtml()}</div>` : body;
+    el.innerHTML = `<div class="pp"><div class="pp-top"><div class="pp-subs" role="tablist">${subs.map(([k, i, l]) => `<button role="tab" aria-selected="${this.sub === k}" class="${this.sub === k ? 'on' : ''}" data-pp="sub" data-k="${k}"><span aria-hidden="true">${i}</span> ${l}</button>`).join('')}</div>${this.toolsHtml()}</div>
+      <div class="pp-body">${body2}</div><input type="file" id="ppFile" accept=".json,application/json" hidden></div>`;
+    for (const x of el.querySelectorAll('.pp-pane')) { const y = ps.get(x.dataset.pane); if (y) x.scrollTop = y; }
+    this.grow(); this.fit(); this.foldList();
   },
+  toolsHtml() {
+    const u = this.undoS[this.undoS.length - 1], r = this.redoS[this.redoS.length - 1], n = (this.st.pins || []).length;
+    return `<div class="pp-tools">${n ? `<button class="pp-pinonly" data-pp="listoff" title="${this.listOff ? 'Show the list again' : 'Hide the list to give the pages more room'}">${this.listOff ? '☰ Show list' : '☰ Hide list'}</button><button class="pp-pinonly" data-pp="pinsclear" title="Close every pinned page">Close pinned (${n})</button>` : ''}`
+      + `<button data-pp="undo"${u ? '' : ' disabled'} title="${u ? esc('Undo: ' + u.label) + ' (⌘/Ctrl+Z)' : 'Nothing to undo in your prep'}">↶ Undo</button>`
+      + `<button data-pp="redo"${r ? '' : ' disabled'} title="${r ? esc('Redo: ' + r.label) + ' (⇧⌘Z / Ctrl+Y)' : 'Nothing to redo'}">↷ Redo</button></div>`;
+  },
+  syncTools() { const t = $('#detail .pp-tools'); if (t) t.outerHTML = this.toolsHtml(); },
   grow() { for (const t of document.querySelectorAll('#detail .pp-notes')) { t.style.height = 'auto'; t.style.height = Math.max(76, t.scrollHeight + 2) + 'px'; } },
   emptyHtml() {
     return `<div class="pp-empty"><div class="pp-empty-i" aria-hidden="true">📚</div><h2>Load your GM book</h2>
@@ -11992,20 +12058,23 @@ const Prep = {
       <span class="pp-rm"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</span>${star ? this.starBtn(star) : ''}</div>`;
   },
   two(list, detail) {
-    return `<div class="pp-two${this.showD ? ' show-d' : ''}"><aside class="pp-lp" id="ppLP">${list}</aside><section class="pp-dp" id="ppD">${detail}</section></div>`;
+    const n = (this.st.pins || []).length;
+    return `<div class="pp-two${this.showD ? ' show-d' : ''}${n ? ' has-pins' : ''}${n && this.listOff ? ' list-off' : ''}"><aside class="pp-lp" id="ppLP">${list}</aside>`
+      + `<div class="pp-desk${n && this.pinMax != null ? ' has-max' : ''}" style="--n:${n + 1}"><section class="pp-dp" id="ppD">${detail}</section>${this.panesHtml()}</div></div>`;
   },
   listTop({ id, ph, val, grp, opts, count }) {
     return `<div class="pp-lt"><span class="clearable"><input id="${id}" type="search" placeholder="${esc(ph)}" value="${esc(val)}" autocomplete="off" spellcheck="false" aria-label="${esc(ph)}"><button type="button" class="clear-x" tabindex="-1" aria-label="Clear">×</button></span>
-      <div class="pp-lt2"><span class="pp-cnt" id="ppCnt">${count}</span>${opts ? `<select id="ppGrp" aria-label="Show">${opts.map((o) => o.group ? `<optgroup label="${esc(o.group)}">${o.items.map((x) => `<option value="${esc(x.k)}"${x.k === grp ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</optgroup>` : `<option value="${esc(o.k)}"${o.k === grp ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}</div></div>`;
+      <div class="pp-lt2"><span class="pp-cnt" id="ppCnt">${count}</span><button class="pp-lfa" data-pp="lfold" data-v="0" title="Fold or unfold every group in the list (tap a group's name for just that one)" hidden>Fold all</button>${opts ? `<select id="ppGrp" aria-label="Show">${opts.map((o) => o.group ? `<optgroup label="${esc(o.group)}">${o.items.map((x) => `<option value="${esc(x.k)}"${x.k === grp ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</optgroup>` : `<option value="${esc(o.k)}"${o.k === grp ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}</div></div>`;
   },
   dHead({ back, eyebrow, title, sub, star, nav = true, extra = '' }) {
     return `<div class="pp-dh"><button class="pp-dback" data-pp="backlist">‹ ${esc(back)}</button>
       <div class="pp-dhr"><div class="pp-dt">${eyebrow ? `<span class="pp-eb">${eyebrow}</span>` : ''}<h2>${esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>
-      <div class="pp-dacts">${nav ? `<button data-pp="step" data-v="-1" title="Previous (↑ / k)" aria-label="Previous">↑</button><button data-pp="step" data-v="1" title="Next (↓ / j)" aria-label="Next">↓</button>` : ''}${extra}${star ? this.starBtn(star, true) : ''}</div></div></div>`;
+      <div class="pp-dacts">${nav && !this._ctx ? `<button data-pp="step" data-v="-1" title="Previous (↑ / k)" aria-label="Previous">↑</button><button data-pp="step" data-v="1" title="Next (↓ / j)" aria-label="Next">↓</button>` : ''}${extra}${star ? this.starBtn(star, true) : ''}</div></div></div>`;
   },
   /** The keys in the current list, in order: for ↑ ↓ and j / k. */
-  order() { return [...document.querySelectorAll('#ppL .pp-row:not(.pp-go)')].map((r) => r.dataset.k); },
+  order() { return [...document.querySelectorAll('#ppL .pp-row:not(.pp-go):not([hidden])')].map((r) => r.dataset.k); },
   select(k, { show = true } = {}) {
+    if (this._ctx) { this.sel[this.sub] = k; const d = $('#ppD'); if (d) { d.innerHTML = this.detailHtml(); this.grow(); d.closest('.pp-pane')?.scrollTo({ top: 0 }); } return; }
     this.sel[this.sub] = k;
     if (show) this.showD = true;
     for (const r of document.querySelectorAll('#ppL .pp-row')) { const on = r.dataset.k === k; r.classList.toggle('on', on); r.setAttribute('aria-current', on); }
@@ -12015,18 +12084,186 @@ const Prep = {
     const det = $('#detail'), top = $('#detail .pp-top'), two2 = $('#detail .pp-two');
     if (two2) { const y = two2.offsetTop - (top ? top.offsetHeight : 0) - 4; if (det.scrollTop > y || this.showD) det.scrollTop = Math.min(det.scrollTop, Math.max(0, y)); }
   },
-  refreshList() { const l = $('#ppL'); if (l) l.innerHTML = this.listHtml(); const c = $('#ppCnt'); if (c) c.textContent = this._cnt || ''; },
+  refreshList() { if (this._ctx) { this._defer = this._defer || 'list'; return; } const l = $('#ppL'); if (l) l.innerHTML = this.listHtml(); const c = $('#ppCnt'); if (c) c.textContent = this._cnt || ''; this.foldList(); },
+  /** Groups in the list fold like sections: tap a group's name. Searching shows everything. */
+  lhKey(h) { return `pplh.${this.sub}.${((h.firstChild && h.firstChild.nodeType === 3 ? h.firstChild.textContent : h.textContent) || '').trim()}`; },
+  curQ() { return ({ tables: this.q, guide: this.gq, adv: this.lf.advQ, saved: this.lf.savedQ, story: this.lf.storyQ }[this.sub] || '').trim(); },
+  foldList() {
+    const L = $('#ppL'); if (!L) return;
+    const q = !!this.curQ(); L.classList.toggle('q', q);
+    let shut = false, n = 0, open = 0;
+    for (const c of L.children) {
+      if (c.classList.contains('pp-lh')) {
+        shut = !q && !Keep.open(this.lhKey(c), true); n++; if (!shut) open++;
+        c.classList.toggle('shut', shut); c.tabIndex = q ? -1 : 0; c.setAttribute('role', 'button'); c.setAttribute('aria-expanded', String(!shut));
+        c.title = q ? '' : shut ? 'Show this group' : 'Fold this group';
+        continue;
+      }
+      c.hidden = shut;
+    }
+    const b = $('#detail .pp-lfa'); if (b) { b.hidden = n < 2 || q; b.textContent = open ? 'Fold all' : 'Unfold all'; b.dataset.v = open ? '0' : '1'; }
+  },
   listHtml() { return this.sub === 'tables' ? this.tList() : this.sub === 'adv' ? this.aList() : this.sub === 'saved' ? this.sList() : this.sub === 'story' ? this.stList() : this.gList(); },
   detailHtml() { return this.sub === 'tables' ? this.tDetail() : this.sub === 'adv' ? this.aDetail() : this.sub === 'saved' ? this.sDetail() : this.sub === 'story' ? this.stDetail() : this.gDetail(); },
   browseHtml(top) {
     const list = this.listHtml();
     return this.two(top + `<div class="pp-l" id="ppL">${list}</div>`, this.detailHtml());
   },
-  fit() { // the list scrolls on its own, under the sticky bar
-    const lp = $('#ppLP'), top = $('#detail .pp-top'), det = $('#detail'); if (!lp || !det) return;
-    const t = top ? top.offsetHeight : 0;
-    lp.style.top = t + 'px'; lp.style.maxHeight = (det.clientHeight - t - 8) + 'px';
+  fit() { // the list and pinned pages scroll on their own, under the sticky bar, and always end inside the window
+    const det = $('#detail'); if (!det) return;
+    const top = $('#detail .pp-top'), t = top ? top.offsetHeight : 0, dr = det.getBoundingClientRect();
+    for (const el of document.querySelectorAll('#ppLP, #detail .pp-pane')) {
+      el.style.top = t + 'px';
+      const r = el.getBoundingClientRect();
+      el.style.maxHeight = Math.max(220, Math.floor(dr.bottom - Math.max(r.top, dr.top + t) - 10)) + 'px';
+    }
   },
+
+  /* ---------- Pinned pages: side by side, like split view ---------- */
+  pinMax: null,
+  listMode: safeLocal.get('dndref.ppList') || '', // '' = automatic: the list steps aside when pinned pages need the room
+  get listOff() {
+    if (this.listMode === 'off') return true; if (this.listMode === 'on') return false;
+    const n = (this.st.pins || []).length, w = ($('#detail .pp-body') || $('#detail') || {}).clientWidth || innerWidth;
+    return n > 0 && (w - 320) / (n + 1) < 400;
+  },
+  subN: { adv: ['🧭', 'Adventures'], tables: ['🎲', 'Tables'], guide: ['📖', 'Guide'], story: ['🃏', 'Story'], saved: ['📌', 'Saved'] },
+  pinOk(p) {
+    if (!p || !this.subN[p.sub] || !p.k) return false;
+    if (p.sub === 'tables') return this.T.has(p.k) || !!this.setOf(p.k);
+    if (p.sub === 'adv') return !!this.adv(p.k);
+    if (p.sub === 'guide') { const [bk, ci] = String(p.k).split(':'), b = this.book(bk); return !!(b && b.chapters[+ci]); }
+    if (p.sub === 'story') return !!(this.pack && this.seMode(p.k));
+    if (p.sub === 'saved') return !!this.snapGet(p.k);
+    return false;
+  },
+  prunePins() {
+    const P = this.st.pins || []; if (!P.length) return;
+    const ok = P.filter((p) => this.pinOk(p)); if (ok.length !== P.length) { this.st.pins = ok; this.pinMax = null; this.saveSt(); }
+  },
+  /** Render `fn` as if the page `sub`/`k` were the main one. */
+  inCtx(sub, k, fn) {
+    const o = { sub: this.sub, v: this.sel[sub], ctx: this._ctx };
+    this.sub = sub; this.sel[sub] = k; this._ctx = this._ctx || { render: true };
+    try { return fn(); } finally { this.sel[sub] = o.v; this.sub = o.sub; this._ctx = o.ctx; }
+  },
+  paneTitle(p) { const d = document.createElement('div'); d.innerHTML = this.inCtx(p.sub, p.k, () => this.detailHtml()); const h = d.querySelector('h2'); return h ? h.textContent.trim() : ''; },
+  panesHtml() {
+    return (this.st.pins || []).map((p, i) => {
+      const [ic, lab] = this.subN[p.sub], mx = this.pinMax === i, html = this.inCtx(p.sub, p.k, () => this.detailHtml());
+      return `<section class="pp-pane${mx ? ' max' : ''}" data-pane="${i}" data-sub="${esc(p.sub)}" data-k="${esc(p.k)}" aria-label="Pinned: ${esc(lab)}">`
+        + `<div class="pp-pbar"><span aria-hidden="true">${ic}</span><b>${esc(lab)}</b>`
+        + `<button data-ppane="main" title="Open this as the main page (the main page takes its place here)" aria-label="Make this the main page">⇱</button>`
+        + `<button data-ppane="max" title="${mx ? 'Back to all pages' : 'Fill the space with this one'}" aria-pressed="${mx}">${mx ? '⤡' : '⤢'}</button>`
+        + `<button data-ppane="x" title="Close this pinned page" aria-label="Close this pinned page">×</button></div>`
+        + `<div class="pp-pb">${html}</div></section>`;
+    }).join('');
+  },
+  pin(sub, k) {
+    if (!matchMedia('(min-width: 1000px)').matches) { if (sub === this.sub) this.select(k); else { this.sub = sub; this.sel[sub] = k; this.showD = true; this.render(); } return; }
+    const P = this.st.pins = this.st.pins || [];
+    let i = P.findIndex((x) => x.sub === sub && x.k === k);
+    if (i < 0) {
+      const cap = this.maxPins(); while (P.length >= cap) { P.shift(); toast(`${cap === 1 ? 'One pinned page fits' : `Up to ${cap} pinned pages fit`} on this screen: the oldest one was closed`, 'info', 3000); }
+      P.push({ sub, k }); i = P.length - 1; this.pinMax = null; this.saveSt(); this.renderKeep();
+    }
+    const el = document.querySelector(`#detail .pp-pane[data-pane="${i}"]`);
+    if (el) { el.classList.remove('pp-flash'); void el.offsetWidth; el.classList.add('pp-flash'); }
+  },
+  /** How many pinned pages fit beside the main one while every page keeps a readable width (about 340px). */
+  maxPins() { const w = ($('#detail .pp-body') || {}).clientWidth || innerWidth, list = 0; return Math.max(1, Math.min(3, Math.floor((w - list) / 360) - 1)); },
+  paneAct(i, act) {
+    const P = this.st.pins || [], p = P[i]; if (!p) return;
+    if (act === 'x') { P.splice(i, 1); this.pinMax = this.pinMax === i ? null : this.pinMax > i ? this.pinMax - 1 : this.pinMax; }
+    else if (act === 'max') this.pinMax = this.pinMax === i ? null : i;
+    else if (act === 'main') { // swap: the main page takes this one's place, nothing is lost
+      const cur = this.sub !== 'prep' && this.sel[this.sub] && this.pinOk({ sub: this.sub, k: this.sel[this.sub] }) ? { sub: this.sub, k: this.sel[this.sub] } : null;
+      if (cur && !(cur.sub === p.sub && cur.k === p.k) && !P.some((x, j) => j !== i && x.sub === cur.sub && x.k === cur.k)) P.splice(i, 1, cur); else P.splice(i, 1);
+      this.pinMax = null; this.sub = p.sub; this.sel[p.sub] = p.k; this.showD = true; safeLocal.set('dndref.prepSub', p.sub);
+      this.saveSt(); this.render(); $('#detail').scrollTop = 0; return;
+    }
+    this.saveSt(); this.renderKeep();
+  },
+  enterPane(pane) {
+    const sub = pane.dataset.sub, k = pane.dataset.k, pb = pane.querySelector('.pp-pb'); if (!sub || !pb) return;
+    this._ctx = { pane, sub, k, mainSub: this.sub, v: this.sel[sub], showD: this.showD };
+    this.sub = sub; this.sel[sub] = k;
+    const m = document.getElementById('ppD'); if (m) m.id = 'ppD-main';
+    pb.id = 'ppD';
+    setTimeout(() => this.exitPane(), 0);
+  },
+  exitPane() {
+    const c = this._ctx; if (!c || c.render) return; this._ctx = null;
+    const pb = c.pane.querySelector('.pp-pb'); if (pb && pb.id === 'ppD') pb.removeAttribute('id');
+    const m = document.getElementById('ppD-main'); if (m) m.id = 'ppD';
+    const navigated = this.sub !== c.sub, nk = this.sel[c.sub];
+    if (navigated) { safeLocal.set('dndref.prepSub', this.sub); this.sel[c.sub] = c.v; }
+    else { this.sel[c.sub] = c.v; this.sub = c.mainSub; this.showD = c.showD; }
+    const i = +c.pane.dataset.pane, p = (this.st.pins || [])[i];
+    if (!navigated && p && nk && nk !== p.k) { p.k = nk; this.saveSt(); c.pane.dataset.k = nk; }
+    const d = this._defer; this._defer = null;
+    if (d === 'render' || navigated) this.renderKeep(); else if (d === 'list') this.refreshList();
+  },
+  syncPanes(src) {
+    if (this._ctx) return;
+    for (const pane of document.querySelectorAll('#detail .pp-pane')) { const i = +pane.dataset.pane; if (i !== src) this.renderPane(i); }
+    const p = (this.st.pins || [])[src], d = $('#ppD');
+    if (p && d && p.sub === this.sub && p.k === this.sel[this.sub]) { d.innerHTML = this.detailHtml(); this.grow(); }
+  },
+  renderPane(i) {
+    const pane = document.querySelector(`#detail .pp-pane[data-pane="${i}"]`), p = (this.st.pins || [])[i]; if (!pane || !p) return;
+    const y = pane.scrollTop; pane.dataset.k = p.k; pane.querySelector('.pp-pb').innerHTML = this.inCtx(p.sub, p.k, () => this.detailHtml()); pane.scrollTop = y;
+  },
+  /** Page-header extras: fold / unfold every section, show every table's rows, and Pin. */
+  decorate() {
+    for (const root of document.querySelectorAll('#detail .pp-dp, #detail .pp-pb')) {
+      const acts = root.querySelector('.pp-dh .pp-dacts'); if (!acts) continue;
+      const folds = root.querySelectorAll('details.pp-fold').length, cards = root.querySelectorAll('.pp-t[data-ppt]:not(.ref)');
+      if (!acts.querySelector('.pp-fseg')) {
+        let h = '';
+        if (folds >= 2) h += '<button data-pp="dfold" data-v="0" title="Fold every section on this page">Fold all</button><button data-pp="dfold" data-v="1" title="Unfold every section on this page">Unfold all</button>';
+        if (cards.length >= 2) h += '<button data-pp="dtabs" title="Show or hide the rows of every table on this page"></button>';
+        acts.insertAdjacentHTML('afterbegin', `<span class="pp-fseg">${h}</span>`);
+      }
+      const tb = acts.querySelector('[data-pp="dtabs"]');
+      if (tb) { const lab = [...cards].every((x) => this.open_.has(x.dataset.ppt)) ? 'Hide all rows' : 'Show all rows'; if (tb.textContent !== lab) tb.textContent = lab; }
+      if (root.id === 'ppD' && root.classList.contains('pp-dp') && !acts.querySelector('.pp-pinbtn')) {
+        const pinned = (this.st.pins || []).some((x) => x.sub === this.sub && x.k === this.sel[this.sub]);
+        if (!pinned) { const star = acts.querySelector('.pp-rs.big'), b = '<button class="pp-pinbtn" data-pp="pin" title="Pin beside: keep this page open next to whatever you open next. Tip: Shift- or ⌘/Ctrl-click a row in the list to open it beside.">⧉ Pin</button>'; if (star) star.insertAdjacentHTML('beforebegin', b); else acts.insertAdjacentHTML('beforeend', b); }
+      }
+    }
+  },
+
+  /* ---------- Undo / redo for the prep sheet ---------- */
+  undoS: [], redoS: [],
+  remember(label, p = this.cur()) {
+    this.undoS.push({ pid: p.id, i: this.preps.indexOf(p), s: JSON.stringify(p), label });
+    if (this.undoS.length > 80) this.undoS.shift();
+    this.redoS = []; this._typ = null; this.syncTools();
+  },
+  /** Typing is remembered in chunks: a pause, or moving to another box, starts a new one. */
+  typed(key, label) {
+    const now = Date.now();
+    if (!this._typ || this._typ.k !== key || now - this._typ.t > 2000) this.remember(label);
+    this._typ = { k: key, t: now };
+  },
+  restore(from, to) {
+    const e = from.pop(); if (!e) return null;
+    const at = this.preps.findIndex((x) => x.id === e.pid), now = at >= 0 ? this.preps[at] : null;
+    to.push({ pid: e.pid, i: at >= 0 ? at : e.i, s: now ? JSON.stringify(now) : null, label: e.label });
+    if (e.s === null) { if (at >= 0) this.preps.splice(at, 1); this.st.cur = (this.preps[0] || {}).id || null; }
+    else { const obj = JSON.parse(e.s); if (at >= 0) this.preps[at] = obj; else this.preps.splice(Math.min(Math.max(0, e.i), this.preps.length), 0, obj); this.st.cur = e.pid; }
+    this.saveSt(); this.savePreps(); this._typ = null;
+    return e;
+  },
+  undo() { this.afterUndo(this.restore(this.undoS, this.redoS), 'Undone'); },
+  redo() { this.afterUndo(this.restore(this.redoS, this.undoS), 'Redone'); },
+  afterUndo(e, verb) {
+    if (!e) { toast(verb === 'Undone' ? 'Nothing to undo' : 'Nothing to redo', 'info', 1400); return; }
+    if (this.sub === 'prep') this.renderKeep(); else this.syncTools();
+    toast(`${verb}: ${e.label}`, 'ok', 2200, verb === 'Undone' ? { label: 'Redo', fn: () => this.redo() } : { label: 'Undo', fn: () => this.undo() });
+  },
+  addedToast(i) { toast(`Added to Prep › ${PREP_STEPS[i].t}`, 'ok', 3500, { label: 'Undo', fn: () => this.undo() }); },
 
   /* ---------- Roll sets: several tables rolled at once ---------- */
   // A set holds slots, so one table can be rolled twice (Sly's "roll twice and mash it up").
@@ -12486,16 +12723,17 @@ const Prep = {
     const c = b.chapters[ci];
     const secs = c.blocks.map((bl, i) => (bl.h2 ? [i, bl.h2] : null)).filter(Boolean);
     const inl = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
-    let html = secs.length > 1 ? `<div class="pp-secs">${secs.length > 2 ? secs.map(([i, h]) => `<button data-pp="sec" data-bi="${i}">${esc(h)}</button>`).join('') : ''}<button class="pp-fa" data-pp="foldall" data-v="0">Fold all</button><button class="pp-fa" data-pp="foldall" data-v="1">Unfold all</button></div>` : '';
-    let ul = false, inSec = false;
+    let html = secs.length > 2 ? `<div class="pp-secs">${secs.map(([i, h]) => `<button data-pp="sec" data-bi="${i}">${esc(h)}</button>`).join('')}</div>` : '';
+    let ul = false, inSec = false, inSub = false;
+    const closeSub = () => { if (inSub) { html += '</details>'; inSub = false; } };
     c.blocks.forEach((bl, i) => {
       if (ul && !bl.li) { html += '</ul>'; ul = false; }
       if (bl.h2) {
-        if (inSec) html += '</details>';
+        closeSub(); if (inSec) html += '</details>';
         const k = `pp.s.${b.id}.${ci}.${i}`; inSec = true;
         html += `<details class="pp-fold pp-sec" data-keep="${esc(k)}"${Keep.open(k, true) ? ' open' : ''}><summary><h3 class="pp-h2" id="ppb-${i}">${esc(bl.h2)}</h3></summary>`;
       }
-      else if (bl.h3) html += `<h4 class="pp-h3" id="ppb-${i}">${esc(bl.h3)}</h4>`;
+      else if (bl.h3) { closeSub(); const k = `pp.s.${b.id}.${ci}.${i}`; inSub = true; html += `<details class="pp-fold pp-sub" data-keep="${esc(k)}"${Keep.open(k, true) ? ' open' : ''}><summary><h4 class="pp-h3" id="ppb-${i}">${esc(bl.h3)}</h4></summary>`; }
       else if (bl.p) html += `<p id="ppb-${i}">${inl(bl.p)}</p>`;
       else if (bl.li) { if (!ul) { html += '<ul>'; ul = true; } html += `<li id="ppb-${i}">${inl(bl.li)}</li>`; }
       else if (bl.box != null) html += `<aside class="pp-box" id="ppb-${i}">${bl.box ? `<b>${esc(bl.box)}</b>` : ''}${bl.text.split('\n').map((x) => `<p>${inl(x)}</p>`).join('')}</aside>`;
@@ -12506,7 +12744,7 @@ const Prep = {
       }
     });
     if (ul) html += '</ul>';
-    if (inSec) html += '</details>';
+    closeSub(); if (inSec) html += '</details>';
     return `<div class="pp-text">${html}</div>`;
   },
 
@@ -12553,7 +12791,7 @@ const Prep = {
           <button class="pp-add" data-pp="addsecret">+ Another</button>`
         : `<textarea class="pp-notes" data-pp-in="step" data-i="${i}" placeholder="Notes…" aria-label="${esc(s.t)}">${esc(p.steps[i] || '')}</textarea>`;
       const fk = 'pp.step.' + i;
-      return `<details class="pp-step${filled(i) ? ' done' : ''}" data-i="${i}" data-keep="${fk}"${Keep.open(fk, true) ? ' open' : ''}><summary><span class="pp-sn">${filled(i) ? '✓' : i + 1}</span><div><h3>${esc(s.t)}</h3><p>${esc(s.q)}</p></div></summary>${body}
+      return `<details class="pp-step${filled(i) ? ' done' : ''}" data-i="${i}" data-keep="${fk}"${Keep.open(fk, true) ? ' open' : ''}><summary><span class="pp-sn">${filled(i) ? '✓' : i + 1}</span><div><h3>${esc(s.t)}</h3><p>${esc(s.q)}</p></div>${filled(i) ? `<button class="pp-clr" data-pp="clrstep" data-i="${i}" title="Empty this box (Undo brings it back)">Clear</button>` : ''}</summary>${body}
         ${rolls.length ? `<div class="pp-rolls">${show.map(chip).join('')}${rolls.length > 7 ? `<button class="pp-more" data-pp="more" data-k="${esc(key)}">${all ? 'Fewer' : `+${rolls.length - 7} more`}</button>` : ''}</div>${anyUsed ? '<p class="pp-rhint">↻ re-rolls that line · + (or ⌘/Ctrl-click) adds another</p>' : ''}` : ''}</details>`;
     }).join('');
     return `<div class="pp-prep"><div class="pp-ph">
@@ -12561,7 +12799,7 @@ const Prep = {
         <input class="pp-name" data-pp-in="name" value="${esc(p.name)}" aria-label="Prep name" placeholder="Session name">
         <input type="date" data-pp-in="date" value="${esc(p.date || '')}" aria-label="Date">
         ${advs.length ? `<select data-pp-in="adv" aria-label="Adventure type"><option value="">Any adventure type</option>${advs.map((a) => `<option value="${esc(a.key)}"${a.key === p.adv ? ' selected' : ''}>${esc(a.title)}</option>`).join('')}</select>` : ''}
-        <span class="pp-pa"><button data-pp="copyprep">Copy as text</button><button data-pp="delprep" title="Delete this prep">Delete</button></span></div>
+        <span class="pp-pa"><button data-pp="copyprep">Copy as text</button><button data-pp="clrprep" title="Empty every box: the name, date and adventure stay (Undo brings it back)">Clear all</button><button data-pp="delprep" title="Delete this prep">Delete</button></span></div>
       <div class="pp-prog" aria-label="${done} of 8 steps"><span style="--w:${done / 8 * 100}%"></span><i>${done} / 8 steps</i>${p.adv && this.adv(p.adv) ? `<button data-pp="adv" data-k="${esc(p.adv)}">${this.icon(this.adv(p.adv).title)} ${esc(this.adv(p.adv).title)} guide ›</button>` : ''}</div>
       ${this.books.length ? '' : '<p class="pp-tip">Load your GM book (Guide tab) to get one-tap rolls under each step.</p>'}
       <div class="pp-fa-row"><button class="pp-fa" data-pp="foldall" data-v="0">Fold all</button><button class="pp-fa" data-pp="foldall" data-v="1">Unfold all</button></div>
@@ -12575,12 +12813,14 @@ const Prep = {
     return (p.steps[i] || '').split('\n').includes('• ' + s) ? s : null;
   },
   replaceLine(p, i, old, line) {
+    this.remember(`Re-rolled a line in ${PREP_STEPS[i].t}`, p);
     if (i === 3) { const x = p.secrets.find((y) => y.t === old); if (x) x.t = line; }
     else { const L = (p.steps[i] || '').split('\n'), k = L.lastIndexOf('• ' + old); if (k >= 0) L[k] = '• ' + line; p.steps[i] = L.join('\n'); }
     this.savePreps();
   },
   addLine(i, line) {
     const p = this.cur();
+    this.remember(`Added to ${PREP_STEPS[i].t}`, p);
     if (i === 3) { const s = p.secrets.find((x) => !x.t.trim()); if (s) s.t = line; else p.secrets.push({ t: line, done: false }); }
     else p.steps[i] = ((p.steps[i] || '').replace(/\s+$/, '') + ((p.steps[i] || '').trim() ? '\n' : '') + '• ' + line);
     this.savePreps();
@@ -12611,13 +12851,64 @@ const Prep = {
 
   /* ---------- events ---------- */
   wire() {
+    // A click (or typing) inside a pinned page runs the same handlers, as if that page were the main one.
+    const enter = (ev) => {
+      if (!this.on || this._ctx || !ev.target.closest) return;
+      const pane = ev.target.closest('#detail .pp-pane'); if (!pane) return;
+      const b = ev.type === 'click' && ev.target.closest('[data-ppane]');
+      if (b) { ev.preventDefault(); ev.stopPropagation(); this.paneAct(+pane.dataset.pane, b.dataset.ppane); return; }
+      this.enterPane(pane);
+    };
+    for (const type of ['click', 'input', 'change']) document.addEventListener(type, enter, true);
+    document.addEventListener('click', (ev) => { // keep the other open pages in step
+      if (!this.on || !(this.st.pins || []).length || !ev.target.closest || !ev.target.closest('#detail .pp [data-pp]')) return;
+      const pane = ev.target.closest('#detail .pp-pane'); setTimeout(() => this.syncPanes(pane ? +pane.dataset.pane : -1), 0);
+    }, true);
+    document.addEventListener('keydown', (ev) => { // ⌘/Ctrl+Z undoes prep changes (the browser keeps its own undo while you type)
+      if (!this.on || !(ev.metaKey || ev.ctrlKey) || ev.altKey || document.querySelector('dialog[open]') || document.body.classList.contains('tool-open')) return;
+      const k = ev.key.toLowerCase(); if (k !== 'z' && k !== 'y') return;
+      const ae = document.activeElement; if (ae && ((ae.tagName === 'TEXTAREA') || (ae.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(ae.type)) || ae.isContentEditable)) return;
+      ev.preventDefault(); if (k === 'y' || ev.shiftKey) this.redo(); else this.undo();
+    });
+    document.addEventListener('scroll', (ev) => { if (this.on && ev.target && ev.target.id === 'detail' && !this._fr) this._fr = requestAnimationFrame(() => { this._fr = 0; this.fit(); }); }, true);
+    const watch = () => { const d = $('#detail'); if (!d) return; new MutationObserver(() => { if (!this.on || this._decQ) return; this._decQ = true; queueMicrotask(() => { this._decQ = false; this.decorate(); }); }).observe(d, { childList: true, subtree: true }); };
+    if ($('#detail')) watch(); else document.addEventListener('DOMContentLoaded', watch);
     document.addEventListener('click', (ev) => {
       const tab = ev.target.closest('[data-prep-tab]');
       if (tab) { ev.preventDefault(); if (this.on) { if (this.showD) { this.showD = false; this.render(); } $('#detail').scrollTo({ top: 0, behavior: 'smooth' }); } else this.open(); return; }
       if (!this.on) return;
+      const lh = ev.target.closest('#detail #ppL .pp-lh');
+      if (lh && !ev.target.closest('button') && !lh.closest('.q')) { const k = this.lhKey(lh); safeLocal.set('dndref.open.' + k, Keep.open(k, true) ? '0' : '1'); this.foldList(); return; }
       const el = ev.target.closest('#detail .pp [data-pp]'); if (!el) return;
       const a = el.dataset.pp, card = el.closest('[data-ppt]'), t = card && this.T.get(card.dataset.ppt);
+      const mod = ev.shiftKey || ev.metaKey || ev.ctrlKey;
       if (a === 'sub') return this.setSub(el.dataset.k);
+      if (a === 'undo') return this.undo();
+      if (a === 'redo') return this.redo();
+      if (a === 'lfold') { const L = $('#ppL'); if (L) for (const h of L.querySelectorAll('.pp-lh')) safeLocal.set('dndref.open.' + this.lhKey(h), el.dataset.v); this.foldList(); return; }
+      if (a === 'dfold') { const root = el.closest('.pp-dp, .pp-pb'); if (root) for (const d of root.querySelectorAll('details.pp-fold')) d.open = el.dataset.v === '1'; this.grow(); return; }
+      if (a === 'dtabs') {
+        const root = el.closest('.pp-dp, .pp-pb'); if (!root) return;
+        const keys = [...new Set([...root.querySelectorAll('.pp-t[data-ppt]:not(.ref)')].map((x) => x.dataset.ppt))], all = keys.every((k) => this.open_.has(k));
+        for (const k of keys) { if (all) this.open_.delete(k); else this.open_.add(k); }
+        for (const x of root.querySelectorAll('.pp-t[data-ppt]:not(.ref)')) x.outerHTML = this.card(this.T.get(x.dataset.ppt), { compact: true });
+        return;
+      }
+      if (a === 'pin') { if (!this._ctx && this.sel[this.sub]) this.pin(this.sub, this.sel[this.sub]); return; }
+      if (a === 'pinsclear') { this.st.pins = []; this.pinMax = null; this.listMode = ''; safeLocal.set('dndref.ppList', ''); this.saveSt(); this.renderKeep(); return; }
+      if (a === 'listoff') { this.listMode = this.listOff ? 'on' : 'off'; safeLocal.set('dndref.ppList', this.listMode); this.renderKeep(); return; }
+      if (mod && !this._ctx && (a === 'adv' || a === 'ch' || a === 'totable')) { ev.preventDefault(); this.pin(a === 'adv' ? 'adv' : a === 'ch' ? 'guide' : 'tables', a === 'ch' ? el.dataset.bk + ':' + el.dataset.ch : el.dataset.k); return; }
+      if (a === 'clrstep') {
+        ev.preventDefault(); const p = this.cur(), i = +el.dataset.i; this.remember(`Cleared ${PREP_STEPS[i].t}`, p);
+        if (i === 3) p.secrets = []; else p.steps[i] = '';
+        for (const r of Object.keys(p.rolls || {})) if (r.startsWith(i + '|')) delete p.rolls[r];
+        this.savePreps(); this.renderKeep(); toast(`Cleared ${PREP_STEPS[i].t}`, 'ok', 3500, { label: 'Undo', fn: () => this.undo() }); return;
+      }
+      if (a === 'clrprep') {
+        const p = this.cur(); if (!p.steps.some((x) => (x || '').trim()) && !p.secrets.some((x) => x.t.trim())) { toast('This prep is already empty', 'info', 1600); return; }
+        this.remember('Cleared the whole prep', p); p.steps = p.steps.map(() => ''); p.secrets = []; p.rolls = {};
+        this.savePreps(); this.renderKeep(); toast('Cleared every box', 'ok', 4000, { label: 'Undo', fn: () => this.undo() }); return;
+      }
       if (a === 'load') return $('#ppFile').click();
       if (a === 'unload') {
         return ask('Remove this book?', '<p>The book is removed from this browser. Your prep sheets stay. You can load the file again at any time.</p>', [{ label: 'Cancel', value: null }, { label: 'Remove', value: true, kind: 'danger' }]).then(async (ok) => {
@@ -12631,6 +12922,7 @@ const Prep = {
       if (a === 'star') { ev.stopPropagation(); this.toggleFav(el.dataset.k); return; }
       if (a === 'sel') {
         const k = el.dataset.k;
+        if (mod && !this._ctx && el.closest('#ppL') && !el.closest('.pp-hist2')) { ev.preventDefault(); this.pin(this.sub, this.sub === 'guide' ? k.split(':').slice(0, 2).join(':') : k); return; }
         if (el.closest('.pp-hist2')) { this.select(k); return; }
         if (this.sub === 'guide' && k.split(':').length === 3) { const [bk, ci, bi] = k.split(':'); this.select(bk + ':' + ci); const tgt = document.getElementById('ppb-' + bi); if (tgt) { this.scrollEl(tgt); tgt.classList.add('pp-flash'); } return; }
         this.select(k); return;
@@ -12641,13 +12933,13 @@ const Prep = {
         const redraw = () => { const d = $('#ppD'); if (d) d.innerHTML = this.stDetail(); };
         if (a === 'seunload') return ask('Remove the card pack?', '<p>The Story Engine cards are removed from this browser. Your saved spreads stay. You can load the pack file again at any time.</p>', [{ label: 'Cancel', value: null }, { label: 'Remove', value: true, kind: 'danger' }]).then(async (ok) => {
           if (!ok) return; this.pack = null; this.seS = {}; this.seL = null; await Store.setMeta('gmStory', null); this.render(); });
-        if (a === 'seprep') { const t = m.id === 'lore' ? this.loreLines().filter((x) => !x.div).map((x) => `${x.t}: ${x.text}`).join(' · ') : this.seText(m); if (!t) return; this.addLine(SE_STEP[m.deck] - 1, `${m.name}: ${t}`); toast(`Added to Prep › ${PREP_STEPS[SE_STEP[m.deck] - 1].t}`, 'ok', 2200); return; }
+        if (a === 'seprep') { const t = m.id === 'lore' ? this.loreLines().filter((x) => !x.div).map((x) => `${x.t}: ${x.text}`).join(' · ') : this.seText(m); if (!t) return; this.addLine(SE_STEP[m.deck] - 1, `${m.name}: ${t}`); this.addedToast(SE_STEP[m.deck] - 1); return; }
         if (a === 'secopy') { const t = m.id === 'lore' ? this.loreLines().map((x) => x.div ? `\n${x.div}` : `${x.t}: ${x.text}`).join('\n').trim() : this.seLines(m).map((x) => x.div ? `\n${x.div}` : `${x.t}: ${x.text}`).join('\n').trim(); if (t) this.copy(`${m.name}\n${t}`); return; }
         if (m.id === 'lore') {
           const L = this.seL = this.seL || { clusters: [], mods: [] };
           const lc = el.closest('[data-se-c]'), lm = el.closest('[data-se-m]');
           const ls = lc ? (() => { const c = L.clusters[+lc.dataset.seC], f = lc.dataset.seF; return f === 'name' ? c.name : f[0] === 't' ? c.traits[+f[1]] : c.bgs[+f[1]]; })() : lm ? L.mods[+lm.dataset.seM].s : null;
-          if (a === 'selore') { const v = ($('#seLoreT') || {}).value || 'random'; this.lf.loreT = v; L.clusters.push(this.loreCluster(v === 'random' ? SE_LORE[ppRnd(SE_LORE.length) - 1] : v)); }
+          if (a === 'selore') { const v = ($('#ppD #seLoreT') || $('#seLoreT') || {}).value || 'random'; this.lf.loreT = v; L.clusters.push(this.loreCluster(v === 'random' ? SE_LORE[ppRnd(SE_LORE.length) - 1] : v)); }
           else if (a === 'semod') L.mods.push({ s: this.seSlot('lm.modifier', 'modifier'), on: null });
           else if (a === 'seclear') { L.clusters = []; L.mods = []; }
           else if (a === 'seclrm') { const ci = +el.dataset.c; L.clusters.splice(ci, 1); for (const x of L.mods) if (x.on === ci) x.on = null; else if (x.on > ci) x.on--; }
@@ -12681,7 +12973,7 @@ const Prep = {
         const x = this.snapGet(this.sel.saved); if (!x) return;
         const line = `${x.name}: ${this.snapText(x)}${x.note ? ` (${x.note})` : ''}`;
         if (a === 'snapcopy') return this.copy(line);
-        if (a === 'snapprep') { this.addLine((x.step || 3) - 1, line); toast(`Added to Prep › ${PREP_STEPS[(x.step || 3) - 1].t}`, 'ok', 2200); return; }
+        if (a === 'snapprep') { this.addLine((x.step || 3) - 1, line); this.addedToast((x.step || 3) - 1); return; }
         if (a === 'snapsrc' && x.src.startsWith('se:')) { this.sel.story = x.src.slice(3); this.setSub('story', true); this.showD = true; this.render(); return; }
         if (a === 'snapsrc') { this.sel.tables = x.src; this.setSub('tables', true); this.showD = true; this.render(); return; }
         if (a === 'snapdel') {
@@ -12691,7 +12983,7 @@ const Prep = {
           });
         }
       }
-      if (a === 'gosets') { this.lf.tablesGrp = 'sets'; const gs = $('#ppGrp'); if (gs) gs.value = 'sets'; this.refreshList(); const l = $('#ppLP'); if (l) l.scrollTop = 0; return; }
+      if (a === 'gosets') { this.lf.tablesGrp = 'sets'; const gs = $('#ppGrp'); if (gs) gs.value = 'sets'; this.refreshList(); const l = $('#ppL'); if (l) l.scrollTop = 0; return; }
       if (a === 'grproll') { ev.stopPropagation(); const set = this.setOf(el.dataset.k); if (!set) return; this.rollSet(set); this.select(set.k); return; }
       if (['setroll', 'setone', 'setkeep', 'setrm', 'settwice', 'setprep', 'setcopy', 'setsave', 'setdel', 'setunkeep'].includes(a)) {
         const set = this.setOf(this.sel.tables); if (!set) return;
@@ -12703,7 +12995,7 @@ const Prep = {
         else if (a === 'setrm') { set.my.keys.splice(rk, 1); this.shiftSlots(set.k, rk, -1); this.saveSt(); this.refreshList(); }
         else if (a === 'settwice') { set.my.keys.splice(rk + 1, 0, set.my.keys[rk]); this.shiftSlots(set.k, rk + 1, 1); this.saveSt(); this.refreshList(); this.rollSet(this.setOf(set.k), rk + 1); }
         else if (a === 'setcopy') { const s2 = this.setText(set); if (s2) this.copy(`${set.name}: ${s2}`); return; }
-        else if (a === 'setprep') { const s2 = this.setText(set); if (!s2) return; const st = this.setStep(set); this.addLine(st - 1, `${set.name}: ${s2}`); toast(`Added to Prep › ${PREP_STEPS[st - 1].t}`, 'ok', 2200); return; }
+        else if (a === 'setprep') { const s2 = this.setText(set); if (!s2) return; const st = this.setStep(set); this.addLine(st - 1, `${set.name}: ${s2}`); this.addedToast(st - 1); return; }
         else if (a === 'setsave') {
           this.st.sets = this.st.sets || []; const my = { id: 's' + Date.now().toString(36), name: set.name + ' (mine)', keys: [...set.keys], ...(set.step ? { step: set.step } : {}) }; this.st.sets.push(my); this.saveSt();
           const R0 = this.sr[set.k] || {}; this.sr['set:my:' + my.id] = Object.fromEntries(set.slots.map((x, j) => [j, R0[x.i]]).filter((x) => x[1])); this.refreshList(); this.select('set:my:' + my.id); toast('Saved: rename it, or take tables out with ×', 'ok', 2600); return;
@@ -12722,9 +13014,9 @@ const Prep = {
       if (a === 'toprep') {
         const t2 = t || this.T.get(el.dataset.k);
         const s = el.dataset.txt || (t2 && this.last[t2.key] && this.text(t2, this.last[t2.key])); if (!s) return;
-        if (t2 && !t) { this.addLine((t2.step || 3) - 1, s); toast(`Added to Prep › ${PREP_STEPS[(t2.step || 3) - 1].t}`, 'ok', 2200); return; }
+        if (t2 && !t) { this.addLine((t2.step || 3) - 1, s); this.addedToast((t2.step || 3) - 1); return; }
         const step = el.dataset.step ? +el.dataset.step : (t && t.step) || 3;
-        this.addLine(step - 1, s); toast(`Added to Prep › ${PREP_STEPS[step - 1].t}`, 'ok', 2200); return;
+        this.addLine(step - 1, s); this.addedToast(step - 1); return;
       }
       if (a === 'rolllink') { const x = this.T.get(el.dataset.k); if (!x) return; const r = this.roll(x); r.fresh = true; this.goTable(x.key); r.fresh = false; return; }
       if (a === 'lvl') { this.st.lvl = el.dataset.v; this.saveSt(); const c = el.closest('[data-ppl]'); c.outerHTML = this.lvlCard(this.book(c.dataset.ppl)); return; }
@@ -12734,7 +13026,7 @@ const Prep = {
       if (a === 'adv') { this.sub = 'adv'; this.sel.adv = el.dataset.k; this.showD = true; safeLocal.set('dndref.prepSub', 'adv'); this.render(); $('#detail').scrollTop = 0; return; }
       if (a === 'ch') { this.sub = 'guide'; this.sel.guide = el.dataset.bk + ':' + el.dataset.ch; this.showD = true; this.gq = ''; safeLocal.set('dndref.prepSub', 'guide'); this.render(); $('#detail').scrollTop = 0; return; }
       if (a === 'foldall') { const on = el.dataset.v === '1'; for (const d of document.querySelectorAll('#detail details.pp-step, #detail details.pp-sec')) d.open = on; this.grow(); return; }
-      if (a === 'sec') { const tgt = document.getElementById('ppb-' + el.dataset.bi); if (tgt) this.scrollEl(tgt); return; }
+      if (a === 'sec') { const tgt = (el.closest('.pp-dp, .pp-pb') || document).querySelector('#ppb-' + el.dataset.bi); if (tgt) this.scrollEl(tgt); return; }
       if (a === 'prepadv') { const p = this.newPrep(el.dataset.k); p.name = this.adv(el.dataset.k).title.replace(/s$/, '') + ' - ' + p.name; this.savePreps(); this.setSub('prep'); toast('New prep started with this adventure\u2019s tables under each step', 'ok'); return; }
       if (a === 'more') { if (this.more.has(el.dataset.k)) this.more.delete(el.dataset.k); else this.more.add(el.dataset.k); this.renderKeep(); return; }
       if (a === 'steproll') {
@@ -12756,7 +13048,7 @@ const Prep = {
       if (a === 'delprep') {
         const p = this.cur();
         return ask('Delete this prep?', `<p>“${esc(p.name)}” and its notes will be deleted.</p>`, [{ label: 'Cancel', value: null }, { label: 'Delete', value: true, kind: 'danger' }]).then((ok) => {
-          if (!ok) return; this.preps = this.preps.filter((x) => x.id !== p.id); this.st.cur = null; this.saveSt(); this.savePreps(); this.render();
+          if (!ok) return; this.remember(`Deleted “${p.name}”`, p); this.preps = this.preps.filter((x) => x.id !== p.id); this.st.cur = null; this.saveSt(); this.savePreps(); this.render();
         });
       }
     });
@@ -12765,6 +13057,8 @@ const Prep = {
     document.addEventListener('keydown', (ev) => { // ↑ ↓ / j k step through the list; Enter on a row opens it
       if (!this.on || this.sub === 'prep' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
       const ae = document.activeElement, typing = ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable);
+      if (ae && ae.closest && ae.closest('.pp-pane')) return;
+      if ((ev.key === 'Enter' || ev.key === ' ') && ae && ae.matches && ae.matches('#ppL .pp-lh')) { ev.preventDefault(); ae.click(); return; }
       if (ev.key === 'Enter' && ae && ae.matches && ae.matches('#ppL .pp-row')) { ev.preventDefault(); if (ae.classList.contains('pp-go')) ae.click(); else this.select(ae.dataset.k); return; }
       if (typing || !['ArrowUp', 'ArrowDown', 'j', 'k'].includes(ev.key) || document.querySelector('dialog[open]')) return;
       ev.preventDefault(); ev.stopPropagation();
@@ -12780,6 +13074,7 @@ const Prep = {
       }
       const k = el.dataset.ppIn; if (!k) return;
       const p = this.cur();
+      if (k === 'step' || k === 'secret' || k === 'name' || k === 'date') this.typed(k + (el.dataset.i || el.dataset.s || ''), k === 'step' ? `Typing in ${PREP_STEPS[+el.dataset.i].t}` : k === 'secret' ? 'Typing a secret' : k === 'name' ? 'Renaming the prep' : 'Changing the date');
       if (k === 'step') { p.steps[+el.dataset.i] = el.value; el.style.height = 'auto'; el.style.height = Math.max(76, el.scrollHeight + 2) + 'px'; this.markStep(+el.dataset.i); }
       else if (k === 'secret') { p.secrets[+el.dataset.s].t = el.value; this.markStep(3); }
       else if (k === 'name') { p.name = el.value; const o = document.querySelector(`#detail [data-pp-in="pick"] option[value="${CSS.escape(p.id)}"]`); if (o) o.textContent = p.name || 'Untitled'; }
@@ -12812,8 +13107,8 @@ const Prep = {
       }
       const k = el.dataset && el.dataset.ppIn; if (!k) return;
       if (k === 'pick') { if (el.value === '__new') this.newPrep(); else { this.st.cur = el.value; this.saveSt(); } this.render(); return; }
-      if (k === 'adv') { this.cur().adv = el.value; this.savePreps(); this.renderKeep(); return; }
-      if (k === 'sdone') { const s = this.cur().secrets[+el.dataset.s]; s.done = el.checked; el.closest('li').classList.toggle('done', s.done); this.savePreps(); }
+      if (k === 'adv') { this.remember('Changed the adventure type'); this.cur().adv = el.value; this.savePreps(); this.renderKeep(); return; }
+      if (k === 'sdone') { this.remember(el.checked ? 'Ticked a secret' : 'Unticked a secret'); const s = this.cur().secrets[+el.dataset.s]; s.done = el.checked; el.closest('li').classList.toggle('done', s.done); this.savePreps(); }
     });
     // clear buttons inside the search boxes
     document.addEventListener('click', (ev) => {
@@ -12844,6 +13139,8 @@ const Prep = {
   scrollTo(key) { const el = document.querySelector(`#detail [data-ppt="${CSS.escape(key)}"]`); if (el) { this.scrollEl(el); el.classList.remove('pp-flash'); void el.offsetWidth; el.classList.add('pp-flash'); } },
   scrollEl(el) {
     for (let p = el.parentElement; p; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
+    const pane = el.closest('.pp-pane');
+    if (pane) { const bar = pane.querySelector('.pp-pbar'); pane.scrollTo({ top: el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop - (bar ? bar.offsetHeight : 0) - 10, behavior: 'smooth' }); return; }
     const d = $('#detail'), top = $('#detail .pp-top');
     d.scrollTo({ top: el.getBoundingClientRect().top - d.getBoundingClientRect().top + d.scrollTop - (top ? top.offsetHeight : 0) - 10, behavior: 'smooth' });
   },

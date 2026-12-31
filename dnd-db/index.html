@@ -1866,6 +1866,64 @@ button.pp-rlab.roll:active { transform: scale(.93); }
 .pp-lhroll { margin-left: auto; font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border-color: var(--accent-border); background: var(--accent-dim); color: var(--accent); }
 .pp-lhroll:hover { background: var(--accent); color: var(--accent-text); }
 .pp-set { display: grid; gap: 8px; }
+.se-l { font-size: 14px; font-weight: 700; color: var(--muted); padding: 12px 2px 6px; display: flex; align-items: center; gap: 10px; }
+.se-l::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.se-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.se-cols { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 10px; align-items: start; margin-top: 6px; }
+.se-cols:has(.se-mid) { grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr) 28px minmax(0, 1fr); }
+.se-cols:has(.se-mid):not(:has(.se-col:nth-of-type(3))) { grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); }
+.se-col { display: grid; gap: 10px; align-content: start; }
+.se-col > .se-l { padding-top: 4px; }
+.se-mid { align-self: center; text-align: center; font-size: 22px; color: var(--muted); }
+.se-card { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--se); border-radius: 12px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.se-card.tucked { border-style: dashed; border-left-style: solid; background: var(--panel-2); }
+.se-card.locked { box-shadow: inset 0 0 0 2px var(--amber-border); background: var(--amber-dim); }
+.se-card.pop { animation: ppPop .28s ease-out; }
+.se-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.se-type { font-size: 13px; font-weight: 800; color: var(--se); }
+.se-type i { font-style: normal; font-weight: 600; color: var(--muted); }
+.se-sub { font-size: 12.5px; color: var(--muted); }
+.se-acts { margin-left: auto; display: flex; gap: 5px; }
+.se-acts button { padding: 3px 9px; border-radius: 8px; font-size: 13px; }
+.se-cue { font-size: 18px; font-weight: 650; line-height: 1.3; }
+.se-on { font-size: 12.5px; color: var(--muted); }
+.se-tucked { display: grid; gap: 3px; font-size: 13.5px; padding: 6px 8px; border-radius: 8px; background: var(--hover); }
+.se-opts { display: flex; flex-wrap: wrap; gap: 5px; }
+.se-opts button { font-size: 13px; padding: 4px 9px; border-radius: 999px; white-space: normal; text-align: left; line-height: 1.3; color: var(--muted); }
+.se-opts button.on { color: var(--text); border-color: var(--se, var(--accent)); box-shadow: inset 0 0 0 1px var(--se, var(--accent)); font-weight: 600; }
+.se-opts button:disabled { opacity: .55; }
+.se-f { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.se-tuck { font-size: 13px; padding: 4px 8px; border-radius: 8px; max-width: 100%; }
+.se-name { display: flex; flex-direction: column; padding: 12px 16px; border-radius: 12px; background: var(--accent-dim); border: 1px solid var(--accent-border); margin-bottom: 4px; }
+.se-name span, .se-meta > span { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.se-name b { font-size: 22px; }
+.se-meta { padding: 10px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); margin-bottom: 6px; }
+.se-meta > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.se-x { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 14px; font-size: 13.5px; color: var(--muted); }
+.se-x button { font-size: 13px; padding: 4px 10px; border-radius: 999px; }
+.se-vers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.se-vers .se-row { grid-template-columns: minmax(0, 1fr); }
+.se-vers .se-cols { grid-template-columns: minmax(0, 1fr) !important; }
+.se-vers .se-mid { display: none; }
+.se-vh { font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 8px; padding-bottom: 4px; border-bottom: 2px solid var(--border); }
+.se-vh button { padding: 0 8px; border-radius: 8px; }
+.se-lbar select { padding: 8px 10px; border-radius: 10px; }
+.se-web { display: grid; gap: 12px; }
+.se-cl { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--se); border-radius: 12px; padding: 10px 12px; }
+.se-clh { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.se-clh b { color: var(--se); }
+.se-clh > span { color: var(--muted); font-size: 13px; }
+.se-clh .se-clm { color: var(--text); font-style: italic; }
+.se-clh button { margin-left: auto; padding: 0 8px; border-radius: 8px; }
+.se-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--se); }
+.se-clg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; }
+.se-cls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.se-ll { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.se-lc { position: relative; padding-right: 30px; }
+.se-lv { font-size: 16px; font-weight: 650; margin: 2px 0 6px; }
+.se-lc.big .se-lv { font-size: 26px; font-style: italic; }
+.se-ls { position: absolute; top: 0; right: 0; padding: 2px 7px; border-radius: 8px; font-size: 13px; }
+@media (max-width: 760px) { .se-cols, .se-cols:has(.se-mid), .se-vers, .se-clg, .se-cls { grid-template-columns: minmax(0, 1fr) !important; } .se-mid { transform: rotate(90deg); padding: 0; } }
 .pp-subn { font-size: 12px; font-weight: 700; color: var(--muted); background: var(--hover); border-radius: 999px; padding: 0 7px; margin-left: 2px; }
 .pp-ra button.done { color: var(--ok); border-color: var(--ok); }
 .pp-snl { display: grid; gap: 6px; margin-top: 16px; font-weight: 600; font-size: 14px; }
@@ -9677,8 +9735,8 @@ const Importer = {
     if (!file) return;
     let payload, raw;
     try { raw = JSON.parse(await file.text()); } catch (err) { toast('Import failed: ' + err.message, 'err', 8000); return; }
-    if (raw && raw.kind === 'gm-book') { // a GM book file belongs in Prep, not the library
-      if (Prep.off) { toast('This copy was made without the Prep tab, so it can\u2019t load a GM book.', 'warn', 6000); return; }
+    if (raw && (raw.kind === 'gm-book' || raw.kind === 'story-pack')) { // a GM book or card pack belongs in Prep, not the library
+      if (Prep.off) { toast('This copy was made without the Prep tab, so it can\u2019t load that file.', 'warn', 6000); return; }
       $('#importDlg').close?.(); if (!Prep.on) Prep.open('guide');
       await Prep.loadFile({ text: async () => JSON.stringify(raw) }); return;
     }
@@ -9931,7 +9989,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.31'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.32'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11712,6 +11770,57 @@ const ppRnd = (n) => {
   try { const a = new Uint32Array(1), lim = Math.floor(0x100000000 / n) * n; let v; do { crypto.getRandomValues(a); v = a[0]; } while (v >= lim); return 1 + (v % n); } catch { return 1 + Math.floor(Math.random() * n); }
 };
 
+/* Story spreads: card layouts for a Story Engine pack. The pack itself (the card text) is loaded locally
+   like the GM book (meta 'gmStory'): never part of this file, exports, backups or shared copies. */
+const seC = (t, o = {}) => ({ t, ...o });
+const SE_LAYOUTS = {
+  seed: [{ cards: [seC('agent', { tg: 'Agent' }), seC('engine', { tg: 'Engine' }), seC('anchor', { tg: 'Anchor' }), seC('conflict', { tg: 'Conflict' })] }, { label: 'Aspect - tuck onto any card', cards: [seC('aspect')] }],
+  character: [{ label: 'Choose one Agent', cards: [seC('agent', { note: 'A', tg: 'Agent A' }), seC('agent', { note: 'B', tg: 'Agent B' })] },
+    { label: 'Choose one Engine', cards: [seC('engine', { note: 'A', tg: 'Engine A' }), seC('engine', { note: 'B', tg: 'Engine B' })] },
+    { label: 'Anchors and Conflict', cards: [seC('anchor', { note: 'A', tg: 'Anchor A' }), seC('anchor', { note: 'B', tg: 'Anchor B' }), seC('conflict', { tg: 'Conflict' })] },
+    { label: 'Aspects - tuck any onto any card', cards: [seC('aspect'), seC('aspect'), seC('aspect'), seC('aspect')] }],
+  item: [{ label: 'Object and setting', cards: [seC('anchor', { note: 'the object', tg: 'Object' }), seC('anchor', { note: 'the setting', tg: 'Setting' })] },
+    { label: 'Effect (read “will”) and story element', cards: [seC('engine', { tg: 'Effect' }), seC('anchor', { note: 'element affected', tg: 'Story element' })] },
+    { label: 'Owner and Conflict (optional)', cards: [seC('agent', { tucked: true, note: 'the owner', tg: 'Owner' }), seC('conflict', { tg: 'Conflict' })] },
+    { label: 'Aspects', cards: [seC('aspect'), seC('aspect'), seC('aspect')] }],
+  fate: [{ cols: [{ label: 'Character 1', cards: [seC('agent', { tg: 'Character 1' }), { lbl: 'Aspect' }, seC('aspect')] },
+    { label: 'Character 1 → Character 2', cards: [seC('engine', { tucked: true, note: '1 → 2' }), seC('conflict', { tucked: true, note: '1 → 2' }), { lbl: 'Character 2 → Character 1' }, seC('engine', { tucked: true, note: '2 → 1' }), seC('conflict', { tucked: true, note: '2 → 1' })] },
+    { label: 'Character 2', cards: [seC('agent', { tg: 'Character 2' }), { lbl: 'Aspect' }, seC('aspect')] }] }],
+  clash: [{ mids: ['⇄', '⇄'], cols: [{ label: 'Character 1', cards: [seC('agent', { tg: 'Character 1' }), seC('engine', { tucked: true, note: '1' }), seC('conflict', { tucked: true, note: '1' }), seC('aspect'), seC('aspect')] },
+    { label: 'The prize', cards: [seC('anchor', { tg: 'Prize' })] },
+    { label: 'Character 2', cards: [seC('agent', { tg: 'Character 2' }), seC('engine', { tucked: true, note: '2' }), seC('conflict', { tucked: true, note: '2' }), seC('aspect'), seC('aspect')] }] }],
+  soul: [{ mids: ['←', '→'], cols: [{ label: 'First desire', cards: [seC('anchor', { tg: 'Desire 1' }), seC('engine', { tucked: true, note: '1' }), seC('conflict', { tucked: true, note: '1' }), seC('aspect'), seC('aspect')] },
+    { label: 'The divided soul', cards: [seC('agent', { tg: 'Character' })] },
+    { label: 'Second desire', cards: [seC('anchor', { tg: 'Desire 2' }), seC('engine', { tucked: true, note: '2' }), seC('conflict', { tucked: true, note: '2' }), seC('aspect'), seC('aspect')] }] }],
+  simple: [{ cards: [seC('region', { tg: 'Region' }), seC('landmark', { tg: 'Landmark' })] }, { label: 'Namesake - gives a nickname', cards: [seC('namesake')] },
+    { label: 'Past · Present · Future', cards: [seC('origin', { sub: 'Past lore' }), seC('attribute', { sub: 'Present' }), seC('advent', { sub: 'Future hook' })] }],
+  complex: [{ cards: [seC('region', { tg: 'Region' }), seC('landmark', { note: 'A', tg: 'Landmark A' }), seC('landmark', { note: 'B', tg: 'Landmark B' })] },
+    { label: 'Namesakes - give each to the Region or a Landmark', cards: [seC('namesake'), seC('namesake')] },
+    { label: 'Past · Present · Future', cards: [seC('origin', { sub: 'Past' }), seC('attribute', { note: 'A' }), seC('attribute', { note: 'B' }), seC('advent', { sub: 'Future' })] }],
+  meta: [{ label: 'Namesakes - choose one for the meta row', cards: [seC('namesake', { meta: true }), seC('namesake', { meta: true })] },
+    { label: 'Origins', cards: [seC('origin', { meta: true }), seC('origin', { meta: true })] },
+    { label: 'Attributes', cards: [seC('attribute', { meta: true }), seC('attribute', { meta: true })] },
+    { label: 'Advents', cards: [seC('advent', { meta: true }), seC('advent', { meta: true })] }],
+  lore: [],
+  entangle: [{ label: 'The two people', cards: [seC('person', { note: 'A', tg: 'Person A' }), seC('person', { note: 'B', tg: 'Person B' })] },
+    { label: 'Bond and State', cards: [seC('bond'), seC('state')] }, { label: 'Trigger - why now', cards: [seC('trigger')] },
+    { label: 'The Ask and Complication', cards: [seC('ask'), seC('complication')] }, { label: 'Flavour', cards: [seC('flavour')] }],
+  occasion: [{ label: 'The two people', cards: [seC('person', { note: 'A' }), seC('person', { note: 'B' })] }, { label: 'Their bond', cards: [seC('bond')] },
+    { label: 'The occasion', cards: [seC('trigger', { sub: 'The life event' })] },
+    { mids: ['≠'], cols: [{ label: 'How A feels about it', cards: [seC('state', { sub: 'Person A' })] }, { label: 'How B feels about it', cards: [seC('state', { sub: 'Person B' })] }] },
+    { label: 'The Ask and Complication', cards: [seC('ask'), seC('complication')] }, { label: 'Flavour', cards: [seC('flavour')] }],
+  history: [{ label: 'The two people', cards: [seC('person', { note: 'A' }), seC('person', { note: 'B' })] }, { label: 'The bond', cards: [seC('bond')] },
+    { mids: ['→', '→'], cols: [{ label: 'Then: how it was', cards: [seC('state', { sub: 'Past state' })] }, { label: 'What changed', cards: [seC('trigger', { sub: 'The turning point' })] }, { label: 'Now: how it is', cards: [seC('state', { sub: 'Present state' })] }] },
+    { label: 'The Ask and Complication', cards: [seC('ask'), seC('complication')] }, { label: 'Flavour', cards: [seC('flavour')] }],
+};
+const SE_COLOURS = { agent: '#d9534f', engine: '#e08a1e', anchor: '#2f8f5b', conflict: '#7a4fc9', aspect: '#2f7fd1', region: '#2f8f5b', landmark: '#8a6d3b', namesake: '#c2477f', origin: '#7a4fc9', attribute: '#2f7fd1', advent: '#e08a1e',
+  faction: '#d9534f', figure: '#e08a1e', event: '#7a4fc9', location: '#2f8f5b', object: '#8a6d3b', material: '#5f7d8c', creature: '#c2477f', modifier: '#6c757d',
+  person: '#d9534f', bond: '#c2477f', state: '#2f7fd1', trigger: '#e08a1e', ask: '#2f8f5b', complication: '#7a4fc9', flavour: '#8a6d3b' };
+const SE_ICONS = { seed: '🌱', character: '🎭', item: '🗝️', fate: '♾️', clash: '⚔️', soul: '💔', simple: '🏞️', complex: '🗺️', meta: '🌍', lore: '🕸️', entangle: '🧶', occasion: '💒', history: '⏳' };
+const SE_EXTRAS = { story: ['agent', 'engine', 'anchor', 'conflict', 'aspect'], worlds: ['region', 'landmark', 'namesake', 'origin', 'attribute', 'advent'] };
+const SE_STEP = { story: 3, worlds: 5, lore: 3, hearts: 6 };
+const SE_LORE = ['faction', 'figure', 'event', 'location', 'object', 'material', 'creature'];
+const SE_LORE_DESC = 'Each cluster is a name, two traits and two backgrounds 🔗. Draw the type a background points to and the web grows. Tuck modifiers onto any cluster.';
 const Prep = {
   on: false, books: [], T: new Map(), sub: 'prep', view: null, q: '', grp: '', gq: '', sel: {}, lf: {}, showD: false,
   open_: new Set(), more: new Set(), last: {},
@@ -11723,6 +11832,7 @@ const Prep = {
       this.books = (await Store.getMeta('gmBooks')) || [];
       this.st = { fav: [], hist: [], cur: null, lvl: '1', ...((await Store.getMeta('gmState')) || {}) };
       this.preps = (await Store.getMeta('gmPreps')) || [];
+      this.pack = (await Store.getMeta('gmStory')) || null;
     } catch (err) { logWarn('Prep: could not read saved data', err); }
     this.sub = safeLocal.get('dndref.prepSub') || 'prep';
     this.index();
@@ -11809,8 +11919,8 @@ const Prep = {
     if (!this.on) return;
     const el = $('#detail');
     const ns = (this.st.snaps || []).length;
-    const subs = [['prep', '📝', 'Prep'], ['adv', '🧭', 'Adventures'], ['tables', '🎲', 'Tables'], ['guide', '📖', 'Guide'], ['saved', '📌', `Saved${ns ? ` <span class="pp-subn">${ns}</span>` : ''}`]];
-    const body = this.sub === 'prep' ? this.prepHtml() : this.sub === 'saved' ? this.savedHtml() : !this.books.length ? this.emptyHtml() : this.sub === 'adv' ? this.advHtml() : this.sub === 'tables' ? this.tablesHtml() : this.guideHtml();
+    const subs = [['prep', '📝', 'Prep'], ['adv', '🧭', 'Adventures'], ['tables', '🎲', 'Tables'], ['guide', '📖', 'Guide'], ['story', '🃏', 'Story'], ['saved', '📌', `Saved${ns ? ` <span class="pp-subn">${ns}</span>` : ''}`]];
+    const body = this.sub === 'prep' ? this.prepHtml() : this.sub === 'saved' ? this.savedHtml() : this.sub === 'story' ? this.storyHtml() : !this.books.length ? this.emptyHtml() : this.sub === 'adv' ? this.advHtml() : this.sub === 'tables' ? this.tablesHtml() : this.guideHtml();
     el.innerHTML = `<div class="pp"><div class="pp-top"><div class="pp-subs" role="tablist">${subs.map(([k, i, l]) => `<button role="tab" aria-selected="${this.sub === k}" class="${this.sub === k ? 'on' : ''}" data-pp="sub" data-k="${k}"><span aria-hidden="true">${i}</span> ${l}</button>`).join('')}</div></div>
       <div class="pp-body">${body}</div><input type="file" id="ppFile" accept=".json,application/json" hidden></div>`;
     this.grow(); this.fit();
@@ -11874,7 +11984,7 @@ const Prep = {
     const n = $('#ppFavN'); if (n) n.textContent = this.favCount();
     if (this.lf[this.sub + 'Grp'] === 'fav') this.refreshList();
   },
-  favCount() { const k = { tables: (x) => this.T.has(x), guide: (x) => x.startsWith('ch:'), adv: (x) => x.startsWith('adv:') }[this.sub]; return k ? this.st.fav.filter(k).length : 0; },
+  favCount() { const k = { tables: (x) => this.T.has(x), guide: (x) => x.startsWith('ch:'), adv: (x) => x.startsWith('adv:'), story: (x) => x.startsWith('se:') }[this.sub]; return k ? this.st.fav.filter(k).length : 0; },
   starBtn(k, big) { const on = this.isFav(k); return `<button class="pp-rs${big ? ' big' : ''}${on ? ' on' : ''}" data-pp="star" data-k="${esc(k)}" title="${on ? 'Unstar' : 'Star'}" aria-label="Star">${on ? '★' : '☆'}</button>`; },
   row({ k, lab, roll, title, sub, star, on, emo }) {
     return `<div class="pp-row${on ? ' on' : ''}" data-pp="sel" data-k="${esc(k)}" tabindex="0" role="button" aria-current="${!!on}">
@@ -11906,8 +12016,8 @@ const Prep = {
     if (two2) { const y = two2.offsetTop - (top ? top.offsetHeight : 0) - 4; if (det.scrollTop > y || this.showD) det.scrollTop = Math.min(det.scrollTop, Math.max(0, y)); }
   },
   refreshList() { const l = $('#ppL'); if (l) l.innerHTML = this.listHtml(); const c = $('#ppCnt'); if (c) c.textContent = this._cnt || ''; },
-  listHtml() { return this.sub === 'tables' ? this.tList() : this.sub === 'adv' ? this.aList() : this.sub === 'saved' ? this.sList() : this.gList(); },
-  detailHtml() { return this.sub === 'tables' ? this.tDetail() : this.sub === 'adv' ? this.aDetail() : this.sub === 'saved' ? this.sDetail() : this.gDetail(); },
+  listHtml() { return this.sub === 'tables' ? this.tList() : this.sub === 'adv' ? this.aList() : this.sub === 'saved' ? this.sList() : this.sub === 'story' ? this.stList() : this.gList(); },
+  detailHtml() { return this.sub === 'tables' ? this.tDetail() : this.sub === 'adv' ? this.aDetail() : this.sub === 'saved' ? this.sDetail() : this.sub === 'story' ? this.stDetail() : this.gDetail(); },
   browseHtml(top) {
     const list = this.listHtml();
     return this.two(top + `<div class="pp-l" id="ppL">${list}</div>`, this.detailHtml());
@@ -11989,6 +12099,164 @@ const Prep = {
     this.saveSt(); return my;
   },
 
+  /* ---------- Story: card spreads from a Story Engine pack (loaded locally like the book, never committed or exported) ---------- */
+  pack: null, seS: {}, seL: null,
+  seMode(id) { const m = this.pack && this.pack.modes[id]; return m && SE_LAYOUTS[id] ? { id, ...m } : null; },
+  seModes() { return this.pack ? Object.keys(SE_LAYOUTS).map((id) => this.seMode(id)).filter(Boolean) : []; },
+  sePool(deck, t) { return deck === 'story' ? 'se.' + t : deck === 'worlds' ? 'dow.' + t : 'h.' + t; },
+  seLabel(t) { return (this.pack.labels || {})[t] || t; },
+  seSamp(key) { const a = [...(this.pack.pools[key] || [])], o = []; while (o.length < 5 && a.length) o.push(a.splice(ppRnd(a.length) - 1, 1)[0]); return o; },
+  seSlot(key, t, spec = {}) { return { t, key, opts: this.seSamp(key), i: 0, lock: false, on: null, ...spec }; },
+  seCue(s) { return s ? s.opts[s.i] || '' : ''; },
+  /** The cards of a layout in order (sections, then columns), each with its spec. */
+  seSpecs(id) {
+    const out = []; for (const sec of SE_LAYOUTS[id]) { if (sec.cols) for (const c of sec.cols) for (const x of c.cards) { if (x.t) out.push(x); } else for (const x of sec.cards) out.push(x); }
+    return out;
+  },
+  seNewVer(m) { return { slots: this.seSpecs(m.id).map((x) => this.seSlot(this.sePool(m.deck, x.t), x.t, { spec: x })), extras: [], meta: [] }; },
+  seDraw(m) {
+    const st = this.seS[m.id];
+    if (!st) { this.seS[m.id] = { vers: [this.seNewVer(m)] }; return; }
+    st.vers = [st.vers[0]];
+    for (const s of [...st.vers[0].slots, ...st.vers[0].extras]) if (!s.lock) { s.opts = this.seSamp(s.key); s.i = 0; }
+    st.fresh = true;
+  },
+  seLockCount(v) { return [...v.slots, ...v.extras].filter((s) => s.lock).length; },
+  seTargets(m, v) { return v.slots.map((s, k) => ({ k, lab: s.spec.tg })).filter((x) => x.lab); },
+  seWorldName(v) {
+    const ns = [...v.slots, ...v.extras].filter((s) => s.t === 'namesake').map((s) => this.seCue(s)).filter(Boolean);
+    const rg = v.slots.find((s) => s.t === 'region'), reg = rg ? this.seCue(rg) : '';
+    if (!ns.length && !reg) return '';
+    const pfx = /^(winter|summer|meandering|sinking|rising|roaming|undaunted|songless|glorious|masterless|first|last|hidden|wild|free|red|blue|green|golden|holy|low|empty|god-touched|quivering|rogue|bleak|narrow|upper|lonely|razor|wanton|rainbow)/i;
+    const j = ns.join(' · ');
+    return reg && j ? (pfx.test(j) ? `The ${j} ${reg}` : `The ${reg} ${j}`) : j || reg;
+  },
+  seCard(m, v, vi, s, ref, tg) {
+    const lab = this.seLabel(s.t), sp = s.spec || {}, tucks = [...v.slots, ...v.extras].filter((x) => x.on === ref);
+    const tuckSel = (s.t === 'aspect' || (s.t === 'namesake' && m.id !== 'meta')) && tg.length
+      ? `<select class="se-tuck" data-se-in="tuck" aria-label="${s.t === 'aspect' ? 'Tuck onto' : 'Names which'}"><option value="">${s.t === 'aspect' ? 'Tuck onto…' : 'Names which…'}</option>${tg.map((x) => `<option value="${x.k}"${s.on === x.k ? ' selected' : ''}>${esc(x.lab)}</option>`).join('')}${s.on != null ? '<option value="-1">Untuck</option>' : ''}</select>` : '';
+    const onLab = s.on != null && tg.find((x) => x.k === s.on);
+    return `<div class="se-card${s.lock ? ' locked' : ''}${sp.tucked ? ' tucked' : ''}${this.seS[m.id] && this.seS[m.id].fresh && !s.lock ? ' pop' : ''}" style="--se:${SE_COLOURS[s.t] || 'var(--accent)'}" data-se-v="${vi}" data-se-k="${ref}">
+      <div class="se-h"><span class="se-type">${esc(lab)}${sp.note ? ` <i>${esc(sp.note)}</i>` : ''}</span>${sp.sub ? `<span class="se-sub">${esc(sp.sub)}</span>` : ''}
+        <span class="se-acts"><button data-pp="seshuf" title="Draw five new options"${s.lock ? ' disabled' : ''}>↻</button><button class="pp-keep${s.lock ? ' on' : ''}" data-pp="selock" title="Lock: keep this card when you draw again" aria-pressed="${s.lock}">${s.lock ? '🔒' : 'Lock'}</button>${String(ref).startsWith('x') ? '<button data-pp="sexrm" title="Remove this card" aria-label="Remove">×</button>' : ''}</span></div>
+      <div class="se-cue">${esc(this.seCue(s))}</div>
+      ${onLab ? `<div class="se-on">${s.t === 'aspect' ? 'Tucked onto' : 'Names'} ${esc(onLab.lab)}</div>` : ''}
+      ${tucks.length ? `<div class="se-tucked">${tucks.map((x) => `<span>${esc(this.seLabel(x.t))}: <b>${esc(this.seCue(x))}</b></span>`).join('')}</div>` : ''}
+      <div class="se-opts" role="radiogroup" aria-label="Options">${s.opts.map((o, i) => `<button class="${i === s.i ? 'on' : ''}" data-pp="sepick" data-o="${i}" role="radio" aria-checked="${i === s.i}"${s.lock ? ' disabled' : ''}>${esc(o)}</button>`).join('')}</div>
+      ${tuckSel || sp.meta ? `<div class="se-f">${tuckSel}${sp.meta ? `<button data-pp="semeta">→ Meta row</button>` : ''}</div>` : ''}</div>`;
+  },
+  seVerHtml(m, v, vi) {
+    const tg = this.seTargets(m, v); let k = 0;
+    const cards = (list) => list.map((x) => x.t ? this.seCard(m, v, vi, v.slots[k], k++, tg) : `<div class="se-l">${esc(x.lbl)}</div>`).join('');
+    let h = '';
+    if (m.deck === 'worlds' && m.id !== 'meta') h += `<div class="se-name"><span>Microsetting name</span><b>${esc(this.seWorldName(v) || '-')}</b></div>`;
+    if (m.id === 'meta' && v.meta.length) h += `<div class="se-meta"><span>Meta row: world-wide cues</span><div>${v.meta.map((x, i) => `<button class="pp-chipb" data-pp="semetarm" data-i="${i}" title="Take it off the meta row">${esc(x)} ×</button>`).join('')}</div></div>`;
+    for (const sec of SE_LAYOUTS[m.id]) {
+      if (sec.cols) h += `<div class="se-cols" style="--n:${sec.cols.length}">${sec.cols.map((c, ci) => `${ci && sec.mids ? `<div class="se-mid" aria-hidden="true">${sec.mids[ci - 1]}</div>` : ''}<div class="se-col">${c.label ? `<div class="se-l">${esc(c.label)}</div>` : ''}${cards(c.cards)}</div>`).join('')}</div>`;
+      else h += `${sec.label ? `<div class="se-l">${esc(sec.label)}</div>` : ''}<div class="se-row">${cards(sec.cards)}</div>`;
+    }
+    if (v.extras.length) h += `<div class="se-l">Extra cards</div><div class="se-row">${v.extras.map((s, i) => this.seCard(m, v, vi, s, 'x' + i, tg)).join('')}</div>`;
+    return h;
+  },
+  seLines(m) {
+    const st = this.seS[m.id]; if (!st) return [];
+    const out = [];
+    st.vers.forEach((v, vi) => {
+      if (st.vers.length > 1) out.push({ div: 'Version ' + 'AB'[vi] });
+      const tg = this.seTargets(m, v);
+      if (m.deck === 'worlds' && m.id !== 'meta') out.push({ t: 'Microsetting name', text: this.seWorldName(v) });
+      if (v.meta.length) out.push({ t: 'Meta row', text: v.meta.join(' · ') });
+      for (const s of [...v.slots, ...v.extras]) {
+        const on = s.on != null && tg.find((x) => x.k === s.on), sp = s.spec || {};
+        out.push({ t: (sp.tg || this.seLabel(s.t) + (sp.note ? ' ' + sp.note : '')) + (on ? ` (on ${on.lab})` : ''), text: this.seCue(s) });
+      }
+    });
+    return out;
+  },
+  seText(m) { return this.seLines(m).filter((x) => !x.div).map((x) => `${x.t}: ${x.text}`).join(' · '); },
+  /* Lore web */
+  loreHtml() {
+    const L = this.seL = this.seL || { clusters: [], mods: [], n: 0 }, types = SE_LORE;
+    const slot = (s, c, f, big) => `<div class="se-lc${big ? ' big' : ''}" data-se-c="${c}" data-se-f="${f}"><div class="se-lv">${esc(this.seCue(s))}</div><div class="se-opts">${s.opts.map((o, i) => `<button class="${i === s.i ? 'on' : ''}" data-pp="sepick" data-o="${i}">${esc(o)}</button>`).join('')}</div><button class="se-ls" data-pp="seshuf" title="Draw five new options">↻</button></div>`;
+    const cl = L.clusters.map((c, ci) => {
+      const mods = L.mods.filter((x) => x.on === ci).map((x) => this.seCue(x.s));
+      return `<div class="se-cl" style="--se:${SE_COLOURS[c.type]}"><div class="se-clh"><span class="se-dot"></span><b>${esc(this.seLabel(c.type))}</b><span>#${ci + 1}</span>${mods.length ? `<span class="se-clm">${esc(mods.join(' · '))}</span>` : ''}<button data-pp="seclrm" data-c="${ci}" title="Remove this cluster" aria-label="Remove">×</button></div>
+        <div class="se-clg"><div class="se-clp"><span class="se-ll">Name</span>${slot(c.name, ci, 'name', true)}</div>
+        <div class="se-cls">${['t0', 't1'].map((f, i) => `<div><span class="se-ll">Trait</span>${slot(c.traits[i], ci, f)}</div>`).join('')}${['b0', 'b1'].map((f, i) => `<div><span class="se-ll">Background 🔗</span>${slot(c.bgs[i], ci, f)}</div>`).join('')}</div></div></div>`;
+    }).join('');
+    const md = L.mods.map((x, mi) => `<div class="se-card se-mod" style="--se:${SE_COLOURS.modifier}" data-se-m="${mi}"><div class="se-h"><span class="se-type">Modifier</span><span class="se-acts"><button data-pp="seshuf" title="Draw five new options">↻</button><button data-pp="semodrm" title="Remove" aria-label="Remove">×</button></span></div>
+      <div class="se-cue">${esc(this.seCue(x.s))}</div><div class="se-opts">${x.s.opts.map((o, i) => `<button class="${i === x.s.i ? 'on' : ''}" data-pp="sepick" data-o="${i}">${esc(o)}</button>`).join('')}</div>
+      <div class="se-f"><select class="se-tuck" data-se-in="modon" aria-label="Tuck onto a cluster"><option value="">${L.clusters.length ? 'Tuck onto a cluster…' : 'Draw a cluster first'}</option>${L.clusters.map((c, ci) => `<option value="${ci}"${x.on === ci ? ' selected' : ''}>#${ci + 1} ${esc(this.seLabel(c.type))}: ${esc(this.seCue(c.name))}</option>`).join('')}</select></div></div>`).join('');
+    return `<div class="pp-rollbar se-lbar"><select id="seLoreT" aria-label="Cluster type"><option value="random">Random type</option>${types.map((t) => `<option value="${t}"${this.lf.loreT === t ? ' selected' : ''}>${esc(this.seLabel(t))}</option>`).join('')}</select><button class="primary pp-big" data-pp="selore">🎴 Draw a cluster</button><button data-pp="semod">+ Modifier</button>${L.clusters.length || L.mods.length ? '<button data-pp="seclear">Clear the web</button>' : ''}</div>`
+      + (cl || md ? `<div class="se-web">${cl}</div>${md ? `<div class="se-l">Modifiers</div><div class="se-row">${md}</div>` : ''}` : '<p class="pp-tip">Draw a cluster to start your lore web.</p>');
+  },
+  loreCluster(type) {
+    const k = (p) => `lm.${type}.${p}`;
+    return { type, name: this.seSlot(k('names'), type), traits: [this.seSlot(k('traits'), type), this.seSlot(k('traits'), type)], bgs: [this.seSlot(k('backgrounds'), type), this.seSlot(k('backgrounds'), type)] };
+  },
+  loreLines() {
+    const L = this.seL; if (!L) return [];
+    const out = [];
+    L.clusters.forEach((c, ci) => {
+      const mods = L.mods.filter((x) => x.on === ci).map((x) => this.seCue(x.s));
+      out.push({ div: `${this.seLabel(c.type)} #${ci + 1}` }, { t: 'Name', text: this.seCue(c.name) + (mods.length ? ` (${mods.join(', ')})` : '') },
+        { t: 'Traits', text: c.traits.map((s) => this.seCue(s)).join(', ') }, { t: 'Backgrounds', text: c.bgs.map((s) => this.seCue(s).replace(/\s*🔗/g, '')).join(', ') });
+    });
+    const free = L.mods.filter((x) => x.on == null); if (free.length) out.push({ t: 'Modifiers', text: free.map((x) => this.seCue(x.s)).join(', ') });
+    return out;
+  },
+  /* list + page */
+  stList() {
+    if (!this.pack) { this._cnt = ''; return '<p class="pp-none">Load your Story Engine pack to start.</p>'; }
+    const toks = fold(this.lf.storyQ || '').split(/\s+/).filter(Boolean), g = this.lf.storyGrp || '';
+    let html = '', deck = null, n = 0;
+    for (const m of this.seModes()) {
+      if (g === 'fav' && !this.isFav('se:' + m.id)) continue;
+      if (toks.length && !toks.every((w) => fold(m.name + ' ' + m.desc + ' ' + this.pack.decks[m.deck]).includes(w))) continue;
+      if (m.deck !== deck) { deck = m.deck; html += `<div class="pp-lh">${esc(this.pack.decks[deck] || deck)}</div>`; }
+      n++; html += this.row({ k: m.id, lab: SE_ICONS[m.id] || '🃏', emo: true, title: esc(m.name), sub: esc(this.seShort(m.id === 'lore' ? SE_LORE_DESC : m.desc)), star: 'se:' + m.id, on: this.sel.story === m.id });
+    }
+    this._cnt = `${n} spread${n === 1 ? '' : 's'}`;
+    return html || '<p class="pp-none">Nothing matches.</p>';
+  },
+  stDetail() {
+    if (!this.pack) return this.seEmpty();
+    const m = this.seMode(this.sel.story); if (!m) return '<p class="pp-none">Pick a spread on the left.</p>';
+    const deckName = this.pack.decks[m.deck] || '', notes = ((this.st.seNotes || {})[m.deck]) || '';
+    const head = this.dHead({ back: 'Story', eyebrow: `${SE_ICONS[m.id] || '🃏'} ${esc(deckName)}`, title: m.name, sub: esc(m.id === 'lore' ? SE_LORE_DESC : m.desc) + ` · goes to Prep › ${esc(PREP_STEPS[SE_STEP[m.deck] - 1].t)}`, star: 'se:' + m.id });
+    const tail = `<div class="pp-ra pp-seta"><button data-pp="seprep">+ Prep</button><button data-pp="snap" data-snap="se" title="Save this spread as a note to come back to">📌 Save</button><button data-pp="secopy">Copy</button></div>
+      <label class="pp-snl">Notes for ${esc(deckName)}<textarea class="pp-snnote" data-pp-in="senotes" placeholder="Interpret your cards here…" rows="3">${esc(notes)}</textarea></label>
+      <p class="pp-foot"><button data-pp="load">Load another pack or book…</button> <button data-pp="seunload">Remove the card pack from this browser</button></p>`;
+    if (m.id === 'lore') return head + this.loreHtml() + tail;
+    if (!this.seS[m.id]) this.seDraw(m);
+    const st = this.seS[m.id], locks = this.seLockCount(st.vers[0]);
+    const body = st.vers.length > 1 ? `<div class="se-vers">${st.vers.map((v, vi) => `<div class="se-ver"><div class="se-vh">Version ${'AB'[vi]}${vi ? ' <button data-pp="seunclone" title="Remove version B" aria-label="Remove version B">×</button>' : ''}</div>${this.seVerHtml(m, v, vi)}</div>`).join('')}</div>` : this.seVerHtml(m, st.vers[0], 0);
+    const extras = SE_EXTRAS[m.deck] || [];
+    st.fresh = false;
+    return head
+      + `<div class="pp-rollbar"><button class="primary pp-big" data-pp="sedraw">🎴 Draw${locks ? ' the rest' : ''}</button>${st.vers.length < 2 ? '<button data-pp="seclone" title="Copy this spread as Version B to try another reading side by side">⧉ Clone</button>' : ''}<span class="hint">${locks ? `${locks} locked · ` : ''}Tap an option to choose it · Lock a card to keep it</span></div>`
+      + body
+      + (extras.length ? `<div class="se-x"><span>Add a card:</span>${extras.map((t) => `<button data-pp="seextra" data-t="${t}">+ ${esc(this.seLabel(t))}</button>`).join('')}</div>` : '')
+      + tail;
+  },
+  seEmpty() {
+    return `<div class="pp-empty"><div class="pp-empty-i" aria-hidden="true">🃏</div><h2>Load your Story Engine pack</h2>
+      <p>Choose the card pack file (.json) made from your Story Engine page. Like the GM book, it stays in this browser only: never in exports, GitHub backups or shared copies.</p>
+      <button class="primary" data-pp="load">Choose pack file…</button></div>`;
+  },
+  storyHtml() {
+    if (this.pack && !this.seMode(this.sel.story)) this.sel.story = this.seModes()[0].id;
+    this.stList();
+    return this.browseHtml(this.listTop({ id: 'ppTQ', ph: 'Find a spread…', val: this.lf.storyQ || '', grp: this.lf.storyGrp || '', opts: [{ k: '', label: 'All spreads' }, { k: 'fav', label: '★ Starred' }], count: this._cnt }));
+  },
+  /** One quick spread as text, for the Prep sheet chips: the first option of every card. */
+  seQuick(id) {
+    const m = this.seMode(id); if (!m) return '';
+    const v = this.seNewVer(m); const save = this.seS[id]; this.seS[id] = { vers: [v] }; const t = this.seText(m); this.seS[id] = save; return t;
+  },
+  seShort(d) { return d.length > 96 ? d.slice(0, 94) + '…' : d; },
+  seRef(v, ref) { return String(ref).startsWith('x') ? v.extras[+String(ref).slice(1)] : v.slots[+ref]; },
+
   /* ---------- Saved: rolled results kept as little notes ---------- */
   // Each snapshot keeps the rolled text itself, so it still reads the same after a re-roll or a book reload.
   // Lives in gmState with stars and sets: never in exports, backups or shared copies.
@@ -12008,7 +12276,7 @@ const Prep = {
     const r = this.last['lvl:' + b.id], t = r && this.T.get(r.tk); if (!r) return;
     this.snapOf('lvl:' + b.id, r.text, [{ t: `${b.levelMatrix.label} ${r.L}`, die: 20, parts: [{ col: '', n: r.a, text: t ? t.title : '' }] }, { t: t ? t.title : '', die: t ? t.die : 20, parts: [{ col: '', n: r.n, text: r.text }] }], 7, 'lvl');
   },
-  snapText(sn) { return sn.lines.map((l) => l.parts.map((p) => (p.col ? p.col + ': ' : '') + p.text).join(' · ')).join(' · '); },
+  snapText(sn) { return sn.lines.filter((l) => !l.div).map((l) => (sn.kind === 'story' ? l.t + ': ' : '') + l.parts.map((p) => (p.col ? p.col + ': ' : '') + p.text).join(' · ')).join(' · '); },
   snapGet(id) { return (this.st.snaps || []).find((x) => x.id === id); },
   dayLabel(at) {
     const d = new Date(at), t = new Date(), y = new Date(); y.setDate(t.getDate() - 1);
@@ -12026,26 +12294,26 @@ const Prep = {
       const d = this.dayLabel(x.at); if (d !== day) { day = d; html += `<div class="pp-lh">${esc(d)}</div>`; }
       const tm = new Date(x.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
       const txt = x.note || this.snapText(x);
-      html += this.row({ k: x.id, lab: x.kind === 'set' ? '✨' : x.kind === 'lvl' ? '⚔️' : '🎲', emo: true, title: esc(x.name), sub: `${tm} · ${esc(txt.length > 90 ? txt.slice(0, 88) + '…' : txt)}`, on: this.sel.saved === x.id });
+      html += this.row({ k: x.id, lab: x.kind === 'set' ? '✨' : x.kind === 'lvl' ? '⚔️' : x.kind === 'story' ? (SE_ICONS[String(x.src).slice(3)] || '🃏') : '🎲', emo: true, title: esc(x.name), sub: `${tm} · ${esc(txt.length > 90 ? txt.slice(0, 88) + '…' : txt)}`, on: this.sel.saved === x.id });
     }
     return html || '<p class="pp-none">Nothing matches.</p>';
   },
   sDetail() {
     const x = this.snapGet(this.sel.saved); if (!x) return (this.st.snaps || []).length ? '<p class="pp-none">Pick a saved roll on the left.</p>' : '';
     const when = new Date(x.at).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    const srcOk = x.src && (this.T.has(x.src) || this.setOf(x.src) || (x.src.startsWith('lvl:') && this.book(x.src.slice(4))));
-    const rows = x.lines.map((l) => `<div class="pp-sr"><div class="pp-srm"><span class="pp-srt">d${l.die} · ${esc(l.t)}</span><div class="pp-srv">${l.parts.map((p) => `<span class="pp-srp">${p.col ? `<i>${esc(p.col)}</i>` : ''}<span class="pp-n">${p.n}</span>${this.linkify(p.text)}</span>`).join('')}</div></div></div>`).join('');
+    const srcOk = x.src && (this.T.has(x.src) || this.setOf(x.src) || (x.src.startsWith('lvl:') && this.book(x.src.slice(4))) || (x.src.startsWith('se:') && this.seMode(x.src.slice(3))));
+    const rows = x.lines.map((l) => l.div ? `<div class="se-l">${esc(l.div)}</div>` : `<div class="pp-sr"><div class="pp-srm"><span class="pp-srt">${x.kind === 'story' ? esc(l.t) : `d${l.die} · ${esc(l.t)}`}</span><div class="pp-srv">${l.parts.map((p) => `<span class="pp-srp">${p.col ? `<i>${esc(p.col)}</i>` : ''}<span class="pp-n">${p.n}</span>${this.linkify(p.text)}</span>`).join('')}</div></div></div>`).join('');
     return this.dHead({ back: 'Saved', eyebrow: `📌 Saved ${esc(when)}`, title: x.name, sub: `Goes to Prep › ${esc(PREP_STEPS[(x.step || 3) - 1].t)}` })
       + `<div class="pp-set">${rows}</div>`
       + `<label class="pp-snl">Note<textarea class="pp-snnote" data-pp-in="snapnote" placeholder="What is this for? Who, where, which session…" rows="3">${esc(x.note || '')}</textarea></label>`
-      + `<div class="pp-ra pp-seta"><button data-pp="snapprep">+ Prep</button><button data-pp="snapcopy">Copy</button>${srcOk ? `<button data-pp="snapsrc">Open ${x.kind === 'set' ? 'the set' : 'the table'} to roll again</button>` : ''}</div>`
+      + `<div class="pp-ra pp-seta"><button data-pp="snapprep">+ Prep</button><button data-pp="snapcopy">Copy</button>${srcOk ? `<button data-pp="snapsrc">Open ${x.kind === 'set' ? 'the set' : x.kind === 'story' ? 'the spread' : 'the table'} to ${x.kind === 'story' ? 'draw' : 'roll'} again</button>` : ''}</div>`
       + `<div class="pp-setown"><label>Name <input data-pp-in="snapname" value="${esc(x.name)}"></label><button data-pp="snapdel">Delete</button></div>`;
   },
   savedHtml() {
     const all = this.st.snaps || [];
     if (!this.snapGet(this.sel.saved)) this.sel.saved = (all[0] || {}).id;
     this.sList();
-    return this.browseHtml(this.listTop({ id: 'ppSQ', ph: 'Search saved rolls and notes…', val: this.lf.savedQ || '', grp: this.lf.savedGrp || '', opts: [{ k: '', label: `All saved (${all.length})` }, { k: 'noted', label: 'With a note' }, { k: 'table', label: 'Single tables' }, { k: 'set', label: 'Roll sets' }, { k: 'lvl', label: 'Monsters by level' }], count: this._cnt }));
+    return this.browseHtml(this.listTop({ id: 'ppSQ', ph: 'Search saved rolls and notes…', val: this.lf.savedQ || '', grp: this.lf.savedGrp || '', opts: [{ k: '', label: `All saved (${all.length})` }, { k: 'noted', label: 'With a note' }, { k: 'table', label: 'Single tables' }, { k: 'set', label: 'Roll sets' }, { k: 'lvl', label: 'Monsters by level' }, { k: 'story', label: 'Story spreads' }], count: this._cnt }));
   },
 
   /* ---------- Tables ---------- */
@@ -12261,6 +12529,7 @@ const Prep = {
     const add = (t, own) => { if (t && !t.ref && !seen.has(t.key)) { seen.add(t.key); out.push({ k: t.key, label: t.title, die: t.die, own }); } };
     if (a) for (const id of [...a.tables, ...(a.related || [])]) { const t = this.T.get(a.bk + ':' + id); if (t && t.step === n) add(t, true); }
     for (const b of this.books) for (const c of b.combos || []) if (c.step === n) out.push({ combo: b.id + ':' + c.name, label: c.name, die: 0 });
+    if (this.pack) for (const [id, step] of [['seed', 3], ['simple', 5], ['entangle', 6]]) { const m = this.seMode(id); if (m && step === n) out.push({ se: id, label: m.name, die: 0 }); }
     if (n === 7) for (const b of this.books) if (b.levelMatrix) out.push({ lvl: b.id, label: 'Monster by dungeon level ' + (this.st.lvl || '1'), die: 20 });
     for (const t of this.T.values()) if (t.step === n && (t.part === 'The eight steps' || t.part === 'Random tables')) add(t, false);
     for (const t of this.T.values()) if (t.step === n) add(t, false);
@@ -12273,12 +12542,12 @@ const Prep = {
     const filled = (i) => (i === 3 ? p.secrets.some((s) => s.t.trim()) : !!(p.steps[i] || '').trim());
     const done = PREP_STEPS.filter((_, i) => filled(i)).length;
     const steps = PREP_STEPS.map((s, i) => {
-      const rolls = this.books.length ? this.stepRolls(p, i + 1) : [], key = p.id + ':' + i, all = this.more.has(key);
+      const rolls = this.books.length || this.pack ? this.stepRolls(p, i + 1) : [], key = p.id + ':' + i, all = this.more.has(key);
       const show = all ? rolls : rolls.slice(0, 7);
       const used = (r) => !!this.lineOf(p, i, this.chipId(r));
       const tip = (r) => used(r) ? 'Click: re-roll the line this added · ⌘/Ctrl-click or +: add another' : 'Roll and add to the notes';
-      const attrs = (r) => r.combo ? `data-combo="${esc(r.combo)}"` : r.lvl ? `data-lvl="${esc(r.lvl)}"` : `data-k="${esc(r.k)}"`;
-      const chip = (r) => `<span class="pp-rlw${used(r) ? ' used' : ''}"><button class="pp-rl${r.combo ? ' combo' : ''}${r.own ? ' own' : ''}" data-pp="steproll" ${attrs(r)} title="${tip(r)}">${r.combo ? '✨ ' : `<span>${used(r) ? '↻' : 'd' + r.die}</span>`}${esc(r.label)}</button>${used(r) ? `<button class="pp-rladd" data-pp="steproll" data-add="1" ${attrs(r)} title="Add another" aria-label="Add another ${esc(r.label)}">+</button>` : ''}</span>`;
+      const attrs = (r) => r.combo ? `data-combo="${esc(r.combo)}"` : r.se ? `data-se="${esc(r.se)}"` : r.lvl ? `data-lvl="${esc(r.lvl)}"` : `data-k="${esc(r.k)}"`;
+      const chip = (r) => `<span class="pp-rlw${used(r) ? ' used' : ''}"><button class="pp-rl${r.combo || r.se ? ' combo' : ''}${r.own ? ' own' : ''}" data-pp="steproll" ${attrs(r)} title="${tip(r)}">${r.combo ? '✨ ' : r.se ? (used(r) ? '<span>↻</span>' : `${SE_ICONS[r.se]} `) : `<span>${used(r) ? '↻' : 'd' + r.die}</span>`}${esc(r.label)}</button>${used(r) ? `<button class="pp-rladd" data-pp="steproll" data-add="1" ${attrs(r)} title="Add another" aria-label="Add another ${esc(r.label)}">+</button>` : ''}</span>`;
       const anyUsed = rolls.some(used);
       const body = i === 3 ? `<ol class="pp-secrets">${p.secrets.map((x, k) => `<li class="${x.done ? 'done' : ''}"><label class="pp-chk" title="Revealed"><input type="checkbox" data-pp-in="sdone" data-s="${k}"${x.done ? ' checked' : ''}></label><input class="pp-sin" data-pp-in="secret" data-s="${k}" value="${esc(x.t)}" placeholder="${k === 0 ? 'Something they could learn…' : ''}" aria-label="Secret or clue ${k + 1}"></li>`).join('')}</ol>
           <button class="pp-add" data-pp="addsecret">+ Another</button>`
@@ -12298,7 +12567,7 @@ const Prep = {
       <div class="pp-fa-row"><button class="pp-fa" data-pp="foldall" data-v="0">Fold all</button><button class="pp-fa" data-pp="foldall" data-v="1">Unfold all</button></div>
       <div class="pp-steps">${steps}</div></div>`;
   },
-  chipId(r) { return r.combo ? 'c:' + r.combo : r.lvl ? 'l:' + r.lvl : r.k; },
+  chipId(r) { return r.combo ? 'c:' + r.combo : r.lvl ? 'l:' + r.lvl : r.se ? 's:' + r.se : r.k; },
   /** The line a chip last added to step i, if it's still there unchanged. */
   lineOf(p, i, id) {
     const s = (p.rolls || {})[i + '|' + id]; if (!s) return null;
@@ -12326,6 +12595,11 @@ const Prep = {
   async loadFile(f) {
     let j;
     try { j = JSON.parse(await f.text()); } catch { toast('That file isn\u2019t valid JSON', 'warn'); return; }
+    if (j && j.kind === 'story-pack' && j.pools && j.modes) {
+      this.pack = j; this.seS = {}; this.seL = null;
+      try { await Store.setMeta('gmStory', j); } catch (err) { toast('Couldn\u2019t store the pack: ' + err.message, 'warn'); }
+      toast(`Loaded ${j.title}: ${Object.values(j.pools).reduce((a, b) => a + b.length, 0)} cues`, 'ok'); this.sub = 'story'; safeLocal.set('dndref.prepSub', 'story'); this.render(); return;
+    }
     if (!j || j.kind !== 'gm-book' || !Array.isArray(j.tables) || !Array.isArray(j.chapters)) { toast('That isn\u2019t a GM book file', 'warn'); return; }
     j.id = j.id || slugify(j.title || 'book');
     this.books = this.books.filter((b) => b.id !== j.id).concat(j);
@@ -12362,8 +12636,43 @@ const Prep = {
         this.select(k); return;
       }
       if (a === 'rowroll') { ev.stopPropagation(); const x = this.T.get(el.dataset.k); if (!x) return; const r = this.roll(x); r.fresh = true; this.select(x.key, { show: !matchMedia('(max-width: 760px)').matches || this.showD }); r.fresh = false; return; }
+      if (a && a.startsWith('se') && this.sub === 'story' && a !== 'sel') {
+        const m = this.seMode(this.sel.story); if (!m) { if (a === 'seunload') {} else return; }
+        const redraw = () => { const d = $('#ppD'); if (d) d.innerHTML = this.stDetail(); };
+        if (a === 'seunload') return ask('Remove the card pack?', '<p>The Story Engine cards are removed from this browser. Your saved spreads stay. You can load the pack file again at any time.</p>', [{ label: 'Cancel', value: null }, { label: 'Remove', value: true, kind: 'danger' }]).then(async (ok) => {
+          if (!ok) return; this.pack = null; this.seS = {}; this.seL = null; await Store.setMeta('gmStory', null); this.render(); });
+        if (a === 'seprep') { const t = m.id === 'lore' ? this.loreLines().filter((x) => !x.div).map((x) => `${x.t}: ${x.text}`).join(' · ') : this.seText(m); if (!t) return; this.addLine(SE_STEP[m.deck] - 1, `${m.name}: ${t}`); toast(`Added to Prep › ${PREP_STEPS[SE_STEP[m.deck] - 1].t}`, 'ok', 2200); return; }
+        if (a === 'secopy') { const t = m.id === 'lore' ? this.loreLines().map((x) => x.div ? `\n${x.div}` : `${x.t}: ${x.text}`).join('\n').trim() : this.seLines(m).map((x) => x.div ? `\n${x.div}` : `${x.t}: ${x.text}`).join('\n').trim(); if (t) this.copy(`${m.name}\n${t}`); return; }
+        if (m.id === 'lore') {
+          const L = this.seL = this.seL || { clusters: [], mods: [] };
+          const lc = el.closest('[data-se-c]'), lm = el.closest('[data-se-m]');
+          const ls = lc ? (() => { const c = L.clusters[+lc.dataset.seC], f = lc.dataset.seF; return f === 'name' ? c.name : f[0] === 't' ? c.traits[+f[1]] : c.bgs[+f[1]]; })() : lm ? L.mods[+lm.dataset.seM].s : null;
+          if (a === 'selore') { const v = ($('#seLoreT') || {}).value || 'random'; this.lf.loreT = v; L.clusters.push(this.loreCluster(v === 'random' ? SE_LORE[ppRnd(SE_LORE.length) - 1] : v)); }
+          else if (a === 'semod') L.mods.push({ s: this.seSlot('lm.modifier', 'modifier'), on: null });
+          else if (a === 'seclear') { L.clusters = []; L.mods = []; }
+          else if (a === 'seclrm') { const ci = +el.dataset.c; L.clusters.splice(ci, 1); for (const x of L.mods) if (x.on === ci) x.on = null; else if (x.on > ci) x.on--; }
+          else if (a === 'semodrm') L.mods.splice(+lm.dataset.seM, 1);
+          else if (a === 'sepick' && ls) ls.i = +el.dataset.o;
+          else if (a === 'seshuf' && ls) { ls.opts = this.seSamp(ls.key); ls.i = 0; }
+          redraw(); if (a === 'selore') { const w = document.querySelectorAll('#ppD .se-cl'); if (w.length) w[w.length - 1].scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } return;
+        }
+        const st = this.seS[m.id], card = el.closest('[data-se-k]'), v = card ? st.vers[+card.dataset.seV] : st && st.vers[0], sl = card ? this.seRef(v, card.dataset.seK) : null;
+        if (a === 'sedraw') this.seDraw(m);
+        else if (a === 'seclone') st.vers[1] = JSON.parse(JSON.stringify(st.vers[0]));
+        else if (a === 'seunclone') st.vers = [st.vers[0]];
+        else if (a === 'seextra') { const t = el.dataset.t; st.vers[0].extras.push(this.seSlot(this.sePool(m.deck, t), t, { spec: {} })); }
+        else if (a === 'sexrm') { const xi = +card.dataset.seK.slice(1), ref = card.dataset.seK; v.extras.splice(xi, 1); for (const s2 of [...v.slots, ...v.extras]) if (s2.on === ref) s2.on = null; }
+        else if (a === 'sepick' && sl && !sl.lock) sl.i = +el.dataset.o;
+        else if (a === 'seshuf' && sl && !sl.lock) { sl.opts = this.seSamp(sl.key); sl.i = 0; }
+        else if (a === 'selock' && sl) sl.lock = !sl.lock;
+        else if (a === 'semeta' && sl) { const t = `${this.seLabel(sl.t)}: ${this.seCue(sl)}`; if (!v.meta.includes(t)) v.meta.push(t); }
+        else if (a === 'semetarm') v.meta.splice(+el.dataset.i, 1);
+        else return;
+        redraw(); return;
+      }
       if (a === 'snap') {
-        if (el.dataset.snap === 'set') { const set = this.setOf(this.sel.tables); if (set) this.snapSet(set); }
+        if (el.dataset.snap === 'se') { const m = this.seMode(this.sel.story); if (m) { const lines = (m.id === 'lore' ? this.loreLines() : this.seLines(m)).map((x) => x.div ? { div: x.div } : { t: x.t, die: 0, parts: [{ col: '', n: '', text: x.text }] }); if (lines.length) this.snapOf('se:' + m.id, m.name, lines, SE_STEP[m.deck], 'story'); } }
+        else if (el.dataset.snap === 'set') { const set = this.setOf(this.sel.tables); if (set) this.snapSet(set); }
         else if (el.dataset.snap === 'lvl') { const b = this.book(el.dataset.bk); if (b) this.snapLvl(b); }
         else { const t3 = t || this.T.get(el.dataset.k); if (t3) this.snapTable(t3); }
         el.textContent = '📌 Saved'; el.classList.add('done'); return;
@@ -12373,6 +12682,7 @@ const Prep = {
         const line = `${x.name}: ${this.snapText(x)}${x.note ? ` (${x.note})` : ''}`;
         if (a === 'snapcopy') return this.copy(line);
         if (a === 'snapprep') { this.addLine((x.step || 3) - 1, line); toast(`Added to Prep › ${PREP_STEPS[(x.step || 3) - 1].t}`, 'ok', 2200); return; }
+        if (a === 'snapsrc' && x.src.startsWith('se:')) { this.sel.story = x.src.slice(3); this.setSub('story', true); this.showD = true; this.render(); return; }
         if (a === 'snapsrc') { this.sel.tables = x.src; this.setSub('tables', true); this.showD = true; this.render(); return; }
         if (a === 'snapdel') {
           return ask('Delete this saved roll?', `<p>“${esc(x.name)}” and its note are deleted.</p>`, [{ label: 'Cancel', value: null }, { label: 'Delete', value: true, kind: 'danger' }]).then((ok) => {
@@ -12431,10 +12741,11 @@ const Prep = {
         const sec = el.closest('.pp-step'), i = +sec.dataset.i;
         let line = '';
         if (el.dataset.combo) { const [bk, ...nm] = el.dataset.combo.split(':'); const b = this.book(bk), c = b && (b.combos || []).find((x) => x.name === nm.join(':')); if (c) line = `${c.name}: ${this.rollCombo(b, c)}`; }
+        else if (el.dataset.se) { const m = this.seMode(el.dataset.se); if (m) line = `${m.name}: ${this.seQuick(m.id)}`; }
         else if (el.dataset.lvl) { const r = this.rollLevel(this.book(el.dataset.lvl)); line = `${r.text} (dungeon level ${r.L})`; }
         else { const x = this.T.get(el.dataset.k); if (x) line = (/secret/i.test(x.title) ? '' : x.title + ': ') + this.text(x, this.roll(x)); }
         if (!line) return;
-        const p = this.cur(), id = el.dataset.combo ? 'c:' + el.dataset.combo : el.dataset.lvl ? 'l:' + el.dataset.lvl : el.dataset.k, old = this.lineOf(p, i, id);
+        const p = this.cur(), id = el.dataset.combo ? 'c:' + el.dataset.combo : el.dataset.lvl ? 'l:' + el.dataset.lvl : el.dataset.se ? 's:' + el.dataset.se : el.dataset.k, old = this.lineOf(p, i, id);
         if (old && !el.dataset.add && !(ev.metaKey || ev.ctrlKey || ev.shiftKey)) this.replaceLine(p, i, old, line); else this.addLine(i, line);
         p.rolls = p.rolls || {}; p.rolls[i + '|' + id] = line; this.savePreps(); this.renderKeep();
         const s2 = document.querySelector(`#detail .pp-step[data-i="${i}"]`); if (s2) { s2.classList.remove('pp-flash'); void s2.offsetWidth; s2.classList.add('pp-flash'); }
@@ -12463,8 +12774,8 @@ const Prep = {
     document.addEventListener('input', (ev) => {
       if (!this.on || !ev.target.closest('#detail .pp')) return;
       const el = ev.target;
-      if (el.id === 'ppQ' || el.id === 'ppGQ' || el.id === 'ppAQ' || el.id === 'ppSQ') {
-        if (el.id === 'ppQ') this.q = el.value; else if (el.id === 'ppGQ') this.gq = el.value; else if (el.id === 'ppSQ') this.lf.savedQ = el.value; else this.lf.advQ = el.value;
+      if (el.id === 'ppQ' || el.id === 'ppGQ' || el.id === 'ppAQ' || el.id === 'ppSQ' || el.id === 'ppTQ') {
+        if (el.id === 'ppQ') this.q = el.value; else if (el.id === 'ppGQ') this.gq = el.value; else if (el.id === 'ppSQ') this.lf.savedQ = el.value; else if (el.id === 'ppTQ') this.lf.storyQ = el.value; else this.lf.advQ = el.value;
         clearTimeout(this._qt); this._qt = setTimeout(() => this.refreshList(), el.id === 'ppGQ' ? 150 : 90); return;
       }
       const k = el.dataset.ppIn; if (!k) return;
@@ -12473,6 +12784,7 @@ const Prep = {
       else if (k === 'secret') { p.secrets[+el.dataset.s].t = el.value; this.markStep(3); }
       else if (k === 'name') { p.name = el.value; const o = document.querySelector(`#detail [data-pp-in="pick"] option[value="${CSS.escape(p.id)}"]`); if (o) o.textContent = p.name || 'Untitled'; }
       else if (k === 'date') p.date = el.value;
+      else if (k === 'senotes') { const m = this.seMode(this.sel.story); if (!m) return; (this.st.seNotes = this.st.seNotes || {})[m.deck] = el.value; clearTimeout(this._sen); this._sen = setTimeout(() => this.saveSt(), 400); return; }
       else if (k === 'snapname' || k === 'snapnote') {
         const x = this.snapGet(this.sel.saved); if (!x) return;
         if (k === 'snapname') { x.name = el.value || 'Saved roll'; const h = $('#ppD .pp-dt h2'); if (h) h.textContent = x.name; } else x.note = el.value;
@@ -12487,6 +12799,13 @@ const Prep = {
       const el = ev.target;
       if (el.id === 'ppFile') { const f = el.files && el.files[0]; el.value = ''; if (f) this.loadFile(f); return; }
       if (el.id === 'ppGrp') { this.lf[this.sub + 'Grp'] = el.value; this.refreshList(); return; }
+      if (el.dataset && (el.dataset.seIn === 'tuck' || el.dataset.seIn === 'modon')) {
+        const m = this.seMode(this.sel.story); if (!m) return;
+        if (el.dataset.seIn === 'modon') { const x = this.seL.mods[+el.closest('[data-se-m]').dataset.seM]; x.on = el.value === '' ? null : +el.value; }
+        else { const card = el.closest('[data-se-k]'), v = this.seS[m.id].vers[+card.dataset.seV], sl = this.seRef(v, card.dataset.seK); sl.on = el.value === '' || el.value === '-1' ? null : +el.value; }
+        const d = $('#ppD'); if (d) d.innerHTML = this.stDetail(); return;
+      }
+      if (el.id === 'seLoreT') { this.lf.loreT = el.value; return; }
       if (el.dataset && el.dataset.ppIn === 'addset') {
         if (!el.value) return; const my = this.addToSet(this.sel.tables, el.value === '__new' ? null : el.value);
         toast(`Added to ${my.name}`, 'ok', 2000); this.refreshList(); const d = $('#ppD'); if (d) d.innerHTML = this.tDetail(); return;

@@ -3791,6 +3791,16 @@ body.ch-locked .mn-lock{display:inline-flex}
 .tag.book { border-color: var(--amber-border, #e0a050); color: var(--amber, #e0a050); }
 
 
+/* A flow step that's done, held open until the next step replaces it (no close-and-reopen flicker). */
+#dlg.dlg-wait .dlg-body, #dlg.dlg-wait .dlg-btns { opacity: .45; pointer-events: none; transition: opacity .15s .1s; }
+
+/* Choices not made yet: the first thing in the menu, filled amber so it can't be missed. */
+.mn-choose { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; margin: 0 0 12px; padding: 12px 16px; border: 0; border-radius: 12px; background: var(--amber); color: var(--bg); text-align: left; cursor: pointer; font-size: 18px; }
+.mn-choose svg { width: 26px; height: 26px; flex: none; }
+.mn-choose span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mn-choose b { font-size: 19px; }
+.mn-choose small { font-size: 13px; opacity: .85; }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -15400,8 +15410,20 @@ ${cleanName(f.name)}: ${p.text}`;
       }
     });
   }
+  function dlgRelease() {
+    if (state.dlgHold) clearTimeout(state.dlgHold);
+    state.dlgHold = null;
+    const d = $("#dlg");
+    d.classList.remove("dlg-wait");
+    if (d.open) d.close();
+  }
   function ask(title, html, buttons = [{ label: "OK", value: true, kind: "primary" }], { onBody, onOpen, check: check2 } = {}) {
     const dlg = $("#dlg");
+    if (state.dlgHold) {
+      clearTimeout(state.dlgHold);
+      state.dlgHold = null;
+    }
+    dlg.classList.remove("dlg-wait");
     $("#dlgTitle").textContent = title;
     const back = title !== "Menu" ? state.menuBack : null;
     state.menuBack = null;
@@ -15426,7 +15448,10 @@ ${cleanName(f.name)}: ${p.text}`;
       const finish = (v) => {
         if (done) return;
         done = true;
-        if (dlg.open) dlg.close();
+        if (dlg.open && (state.inFlow || v && state.holdOnOk)) {
+          dlg.classList.add("dlg-wait");
+          state.dlgHold = setTimeout(dlgRelease, 700);
+        } else if (dlg.open) dlg.close();
         if (document.activeElement && document.activeElement !== document.body && !dlg.contains(document.activeElement)) document.activeElement.blur?.();
         keepPlace();
         requestAnimationFrame(() => {
@@ -15489,7 +15514,7 @@ ${cleanName(f.name)}: ${p.text}`;
       tt.tabIndex = -1;
       tt.autofocus = matchMedia("(pointer: coarse)").matches;
       dlg.classList.toggle("dlg-menu", title === "Menu");
-      dlg.showModal();
+      if (!dlg.open) dlg.showModal();
       if (onOpen) onOpen(fresh);
     });
   }
@@ -24375,7 +24400,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return;
       }
       const sec = S.find((x) => x.k === at);
-      body.querySelector(".mn-view").innerHTML = sec ? `<button type="button" class="mn-back" data-mnback>${ico("fa:chevron-left")} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.filter((x) => !x.inLook).map(row).join("")}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ""}${sec.k === "about" ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ""}` : `${code}${importCheckLeft().total ? `<div class="mn-it mn-ic-row"><button type="button" class="mn-ic" data-m="importCheck" aria-label="Open the import check">${ico("fa:list-check")}</button><span class="mn-tx"><button type="button" class="mn-ic-t" data-m="importCheck"><b>Import check</b></button><span class="mn-ic-secs">${importCheckLeft().secs.map(([n2, l, sec2]) => `<button type="button" class="ic-chip" data-m="importCheck:${sec2}">${n2} ${esc(l)}</button>`).join("")}</span></span></div>` : ""}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? "disabled" : ""}>${ico(x.icon)}<span>${esc(x.short || x.label.replace(/ with GitHub| of this character/, "").replace("Save a backup", "Backup").replace("Customise layout", "Layout"))}</span></button>`).join("")}${S.map((x) => `<button type="button" class="mn-tsec" data-mnsec="${x.k}" title="${esc(x.items.filter((y) => !y.dis).slice(0, 4).map((y) => y.label.replace(/:.*$/, "")).join(" \xB7 "))}">${ico(x.icon)}<span>${esc(x.name)}</span></button>`).join("")}</div>`;
+      body.querySelector(".mn-view").innerHTML = sec ? `<button type="button" class="mn-back" data-mnback>${ico("fa:chevron-left")} Menu</button><h3 class="mn-h">${ico(sec.icon)} ${esc(sec.name)}</h3><div class="mn-list">${sec.items.filter((x) => !x.inLook).map(row).join("")}</div>${sec.extra ? `<div class="mn-look">${lookHtml}</div>` : ""}${sec.k === "about" ? '<p class="small muted mn-credit">Icons: Font Awesome Free (fontawesome.com), CC BY 4.0.</p>' : ""}` : `${choicesTop()}${code}${importCheckLeft().total ? `<div class="mn-it mn-ic-row"><button type="button" class="mn-ic" data-m="importCheck" aria-label="Open the import check">${ico("fa:list-check")}</button><span class="mn-tx"><button type="button" class="mn-ic-t" data-m="importCheck"><b>Import check</b></button><span class="mn-ic-secs">${importCheckLeft().secs.map(([n2, l, sec2]) => `<button type="button" class="ic-chip" data-m="importCheck:${sec2}">${n2} ${esc(l)}</button>`).join("")}</span></span></div>` : ""}<div class="mn-quick">${quick.map((x) => `<button type="button" data-m="${x.m}" ${x.dis ? "disabled" : ""}>${ico(x.icon)}<span>${esc(x.short || x.label.replace(/ with GitHub| of this character/, "").replace("Save a backup", "Backup").replace("Customise layout", "Layout"))}</span></button>`).join("")}${S.map((x) => `<button type="button" class="mn-tsec" data-mnsec="${x.k}" title="${esc(x.items.filter((y) => !y.dis).slice(0, 4).map((y) => y.label.replace(/:.*$/, "")).join(" \xB7 "))}">${ico(x.icon)}<span>${esc(x.name)}</span></button>`).join("")}</div>`;
       if (sec?.extra) syncSpacingUi();
     };
     const v = await ask(
@@ -24672,6 +24697,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (v === "dtAbbr") return dtAbbrEdit();
     if (v === "topbar") return topBarDialog();
     if (v === "layout") return layoutDialog();
+    if (v === "choices") return resolveAll();
     if (v === "importCheck" || String(v).startsWith("importCheck:")) return importCheckDialog({ jump: String(v).split(":")[1] });
     if (v === "partyOpen") return setPartyOpen(true);
     if (v === "lockStats") return toggleLock();
@@ -25158,6 +25184,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return [...new Set(g.map(pendingWhereShort))].join(", ");
   };
   var pendingWhereShort = (p) => p.kind === "spells" ? p.classLevel ? `${p.cls} ${p.classLevel}` : p.cls : p.cls && !p.origin ? `${p.cls}${p.classLevel ? " " + p.classLevel : ""}` : (p.title || "").split(":")[0].replace(/\s*\(.*$/, "") || pendingWhere(p);
+  function choicesTop() {
+    const left = state.char?.pending || [];
+    if (!left.length) return "";
+    const flags = pendingFlags(left);
+    return `<button type="button" class="mn-choose" data-m="choices">${ico("fa:list-check")}<span><b>Choose: ${left.length} choice${left.length > 1 ? "s" : ""} to make</b><small>${esc(flags.slice(0, 3).join(" \xB7 "))}${flags.length > 3 ? ` \xB7 and ${flags.length - 3} more` : ""}</small></span></button>`;
+  }
   function pendingFlags(list) {
     const seen = /* @__PURE__ */ new Set(), out = [];
     for (const p of list.slice().sort(pendingSort)) {
@@ -25454,6 +25486,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       state.inFlow = false;
       state.flowCanBack = false;
       state.justAdded = null;
+      if (state.dlgHold) {
+        clearTimeout(state.dlgHold);
+        state.dlgHold = setTimeout(dlgRelease, 150);
+      }
     }
   }
   async function levelDownDialog() {
@@ -28417,8 +28453,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return g;
   };
   var toolGroups0 = (what) => {
-    const parts2 = String(what || "").split(/\s*(?:,|\bor\b|\band\b)\s*/i).map((x) => fold(x).replace(/[’']/g, "'").trim()).filter(Boolean);
-    const keys = Object.keys(TOOL_SUGGEST).filter((x) => parts2.some((k) => k.replace(/s$/, "").includes(x.replace(/s$/, "")) || x.replace(/s$/, "").includes(k.replace(/s$/, ""))));
+    const parts2 = String(what || "").split(/\s*(?:,|\bor\b|\band\b)\s*/i).map((x) => fold(x).trim()).filter(Boolean);
+    const keys = Object.keys(TOOL_SUGGEST).filter((x) => {
+      const kx = fold(x).replace(/s$/, "");
+      return parts2.some((k) => k.replace(/s$/, "").includes(kx) || kx.includes(k.replace(/s$/, "")));
+    });
+    const at = (k) => {
+      const kx = fold(k).replace(/s$/, "");
+      const i = parts2.findIndex((x) => x.includes(kx) || kx.includes(x.replace(/s$/, "")));
+      return i < 0 ? 99 : i;
+    };
+    keys.sort((a, b) => at(a) - at(b));
     if (keys.length) return keys.map((k) => [k.replace(/\b\w/g, (m) => m.toUpperCase()).replace(/'S\b/, "\u2019s").replace(/'/, "\u2019") + (k === "gaming set" || k === "musical instrument" ? "s" : ""), [...TOOL_SUGGEST[k]].sort()]);
     return [["Artisan\u2019s Tools", [...TOOL_SUGGEST["artisan's tools"]].sort()], ["Gaming Sets", [...TOOL_SUGGEST["gaming set"]].sort()], ["Musical Instruments", [...TOOL_SUGGEST["musical instrument"]].sort()], ["Other tools", ["Disguise Kit", "Forgery Kit", "Herbalism Kit", "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"]]];
   };
@@ -28456,8 +28501,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${state.dm ? '<p class="small">DM mode: you choose (and can lock) the books this character may use first.</p>' : '<label class="row small"><input type="checkbox" id="ncBooks"> Choose which books to use first (otherwise every book in your library)</label>'}
     <p class="small muted">Next you choose a class and starting level (and subclass, if that level has one), then background, species, ability scores, languages, skills and equipment. Use \u25C0 Back to change an earlier step. Spells, feats and Expertise are then flagged on your sheet under \u201CChoices to make\u201D, to do in any order.</p>`,
       [{ label: "Cancel", value: null }, { label: "Start", value: "go", kind: "primary" }],
-      { onOpen: (b) => b.querySelector("#ncName").focus() }
+      { onOpen: (b) => {
+        state.holdOnOk = true;
+        b.querySelector("#ncName").focus();
+      } }
     );
+    state.holdOnOk = false;
     if (v !== "go") return;
     const books = $("#ncBooks")?.checked;
     const c = startCharacter({ name: $("#ncName").value.trim() || "New character", player: $("#ncPlayer").value.trim() });
@@ -30324,7 +30373,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 236;
+  var BUILD = 237;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -567,7 +567,10 @@ button.box { cursor: pointer; }
 .spr .tag.one { color: var(--danger); border-color: rgba(240,112,112,.45); }
 .spr .rng { font-size: 12.5px; }
 .spr .hdc .box { font-size: 12px; min-width: 44px; }
-.spr.unprep > summary { opacity: .55; }
+/* Not prepared: the text stays readable; the cast button is what shows it can't be cast yet. */
+.spr.unprep > summary { opacity: 1; }
+.spr.unprep .nr-cast .lv { opacity: .55; border-style: dashed; }
+.spr.unprep .nr-t .n { color: var(--text); }
 .spr.out > summary { opacity: .5; }
 .spr .body { padding: 4px 0 10px; }
 
@@ -1044,8 +1047,8 @@ body:not(.top-min) .cast-card.pinned { top: 0; }
 .cast-pin { margin-left: auto; align-self: center; min-height: 30px !important; min-width: 30px; font-size: 14px; opacity: .45; filter: grayscale(1); background: none; border: 0; }
 .cast-pin[aria-pressed="true"] { opacity: 1; filter: none; }
 /* Show all: the class list's spells inside each level, to add (+) or swap in (⇄) */
-.sp-avail-h { margin: 8px 4px 2px; padding-top: 6px; border-top: 1px dashed var(--border); color: var(--muted); letter-spacing: .04em; }
-.spr.avail > summary { opacity: .78; }
+.sp-avail-h { margin: 14px 4px 4px; padding-top: 8px; border-top: 1px dashed var(--border); color: var(--muted); letter-spacing: .02em; font-size: 13px; }
+.spr.avail > summary { opacity: 1; }
 .spr.avail > summary:hover, .spr.avail[open] > summary { opacity: 1; }
 .spr.avail .lv.add { background: none; border: 1px dashed var(--free-border, #3fae74); color: var(--free, #3fae74); font-size: 17px; font-weight: 700; }
 .spr.avail .lv.add.swap { border-color: var(--amber-border, #e0a050); color: var(--amber, #e0a050); }
@@ -3754,7 +3757,6 @@ body.ch-locked .mn-lock{display:inline-flex}
 .sp-book p { margin: .2rem 0; }
 .sp-book ul { margin: .3rem 0; padding-left: 1.1rem; }
 .sp-book li { margin: .15rem 0; }
-.tag.book { border-color: var(--border); color: var(--muted); }
 .opt-row.add-sp > .cb-pair { display: flex; gap: 4px; flex: none; width: 92px; }
 .opt-row.add-sp > .cb-pair > .cb-ic { flex: 1 1 0; min-width: 0; width: auto; min-height: 36px; padding: 0; margin: 0; display: flex; align-items: center; justify-content: center; line-height: 1; }
 .cb-ic .ico { display: block; width: 18px; height: 18px; margin: 0; vertical-align: 0; }
@@ -3767,3 +3769,6 @@ body.ch-locked .mn-lock{display:inline-flex}
 .bk-lines > div { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .bk-why { margin: .3rem 0 .4rem; }
 .bk-lines > div > span:last-child { white-space: nowrap; text-align: right; }
+
+.bk-lines > .bk-parts { display: block; border-bottom: 1px solid var(--border); padding: 0 0 6px; }
+.tag.book { border-color: var(--amber-border, #e0a050); color: var(--amber, #e0a050); }

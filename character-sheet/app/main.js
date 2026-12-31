@@ -780,6 +780,9 @@ window.addEventListener('scroll', () => {
 /* Any redraw on the same page keeps your place: Use, Cast, a tick, a roll never jump to the top. Chrome does this by
    itself; Safari on iPhone and iPad can reset the page when the content under it is replaced (the tapped button goes). */
 function render() {
+  // A list box open over the page (a class's spells) can hold the page's redraw until it closes: adding spell after
+  // spell then doesn't redraw the whole Spells page each time.
+  if (state.holdRender) { state.renderHeld = true; return; }
   const tab0 = state.tab, y0 = window.scrollY, anchored = !!scrollAnchor;
   renderNow(); keepScrollAnchor(); warmSearch();
   if (anchored || state.tab !== tab0 || state.keepTop) return;
@@ -4453,9 +4456,11 @@ const bookShort = (list, cls) => { const b = bookInfo(list, cls); return `spellb
 function bookBlock(list, cls) {
   const b = bookInfo(list, cls), l = prepLimits(D)[cls] || {}, n = prepCounts(list, cls);
   const more = b.left ? ` · <b>${b.left}</b> more free` : '';
+  // What the total is made of, so a big number explains itself.
+  const parts = b.free != null ? [`${Math.min(b.own, b.free)} of ${b.free} from your levels`, b.extra ? `${b.extra} from ${esc(b.feature)}` : '', b.copied ? `<span class="amber">${b.copied} beyond your free spells (copied in: 50 GP and 2 hours per spell level)</span>` : ''].filter(Boolean) : [];
   const why = [l.prepared != null ? `<b>Prepared</b>: the table's Prepared Spells column (${l.prepared} at ${esc(cls)} ${b.lvl}).` : '',
     b.free != null ? `<b>Spellbook</b>: not in the table. The Spellcasting rules give ${b.g.start} free at level 1, then ${b.g.per} each level: ${b.free} by level ${b.lvl}${b.extra ? `, plus ${b.extra} from ${esc(b.feature)}` : ''}.` : ''].filter(Boolean).join('<br>');
-  return `<div class="bk-lines"><div><span>Spellbook <span class="muted">(spells you've learnt)</span></span><span><b>${b.total}</b> spell${b.total === 1 ? '' : 's'}${more}</span></div>
+  return `<div class="bk-lines"><div><span>Spellbook <span class="muted">(spells you've learnt)</span></span><span><b>${b.total}</b> spell${b.total === 1 ? '' : 's'}${more}</span></div>${parts.length ? `<div class="bk-parts small muted">${parts.join(' · ')}</div>` : ''}
     <div><span>Prepared <span class="muted">(ready to cast today)</span></span><span><b>${n.prepared}</b> of ${l.prepared ?? '?'}</span></div></div>${why ? `<p class="small muted bk-why">${why}</p>` : ''}`;
 }
 
@@ -4508,7 +4513,10 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
     const byL = new Map();
     for (const e of shown) { const lv = P.spellLevel(e); if (!byL.has(lv)) byL.set(lv, []); byL.get(lv).push(e); }
     for (const xs of byL.values()) xs.sort(bookSort);
-    return [...byL.entries()].sort((a, b) => byOrder(a[0], b[0])).map(([lv, xs]) => `<details class="ps-lvl" open><summary><span class="t">${lv ? `Level ${lv}` : 'Cantrips'}</span><span class="muted">${xs.length}</span><span class="line"></span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => {
+    return [...byL.entries()].sort((a, b) => byOrder(a[0], b[0])).map(([lv, xs]) => `<details class="ps-lvl" open><summary><span class="t">${lv ? `Level ${lv}` : 'Cantrips'}</span><span class="muted">${xs.length}</span><span class="line"></span></summary>${xs.sort((a, b) => a.name.localeCompare(b.name)).map((e) => rowOf(e, lv, have, full)).join('')}</details>`).join('') || '<p class="muted">No matches.</p>';
+  };
+  /** One spell's row (its own, so a tap redraws just that row, not the whole list). */
+  const rowOf = (e, lv, have, full) => {
       const h = have.has(fold(e.name));
       const ob = !h && !allowed(e) ? ` data-offbook="${esc(e.source || 'no book')}"` : '';
       const bk = lv > 0 && bookClass(cls), mineS = h && bk ? (CL().spells || []).find((x) => fold(x.name) === fold(e.name) && fold(x.from || '') === fold(cls)) : null;
@@ -4517,9 +4525,20 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
       const btn = bk && (!h || mineS) ? `<span class="cb-pair"><button type="button" class="cb-ic${mineS ? ' on' : ''}" ${mineS ? 'disabled' : `data-learn="${esc(e.id)}" data-how="book"${ob}`} title="${mineS ? 'In your spellbook' : 'Add to your spellbook'}" aria-label="${mineS ? 'In your spellbook' : 'Add to your spellbook'}">${ico('fa:book-open')}</button><button type="button" class="cb-ic${isPrep ? ' on' : ''}" ${isPrep ? 'disabled' : mineS ? `data-prepi="${mineS.index ?? (CL().spells || []).indexOf(mineS)}"` : `data-learn="${esc(e.id)}" data-how="prep"${ob}`} title="${isPrep ? 'Prepared' : full(lv) ? 'Prepare it (your prepared spells are full: swaps one out)' : 'Prepare it'}" aria-label="${isPrep ? 'Prepared' : 'Prepare it'}">${ico('fa:check')}</button></span>` : h ? '<button type="button" class="sm" disabled>Have</button>' : full(lv) ? `<button type="button" class="sm" data-learn="${esc(e.id)}"${ob} title="Swap it in for one of yours">⇄ Swap</button>` : `<button type="button" class="sm primary-soft" data-learn="${esc(e.id)}"${ob}>+ Add</button>`;
       // In the book but not prepared: not faded, so its tick reads as something to tap.
       const faded = h && !(mineS && !isPrep);
-      return `<div class="opt-row add-sp${faded ? ' have' : ''}${ob ? ' offbook' : ''}">${btn}${spellPickRow(e, { have: faded }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
-    }).join('')}</details>`).join('') || '<p class="muted">No matches.</p>';
+      return `<div class="opt-row add-sp${faded ? ' have' : ''}${ob ? ' offbook' : ''}" data-row="${esc(e.id)}">${btn}${spellPickRow(e, { have: faded }).replace(/^<div class="opt-row[^"]*"><input[^>]*>/, '').replace(/<\/div>$/, '')}</div>`;
   };
+  /** After a tap: that row, the numbers above, and nothing else (fast on a phone). */
+  const refreshRow = (id) => {
+    const row = document.querySelector(`#cbList [data-row="${CSS.escape(id)}"]`), e = lib.byId(id);
+    if (row && e) {
+      const have = new Set((CL().spells || []).map((s) => fold(s.name))), l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
+      const full = (lv) => (lv === 0 ? l.cantrips != null && n.cantrips >= l.cantrips : l.prepared != null && n.prepared >= l.prepared);
+      row.outerHTML = rowOf(e, P.spellLevel(e), have, full);
+    }
+    const hd = $('#cbHead'); if (hd) hd.innerHTML = head();
+    const bt = $('#cbBook'); if (bt) bt.innerHTML = bookTop();
+  };
+  state.holdRender = true;
   const v = await ask(`${cls} spells`, `<div id="cbBook" class="cb-book">${bookTop()}</div><div class="sf-sticky"><p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel, { order: true })}</div></div><div id="cbList" class="choice">${html()}</div>`,
     [{ label: 'Done', value: null, kind: 'primary' }], {
       onOpen: (body) => body.querySelector('#cbQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#cbList').innerHTML = html(); }),
@@ -4531,24 +4550,25 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
           const i = +pb.dataset.prepi, sp = CL().spells[i]; if (!sp) return;
           const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
           if (l.prepared != null && n.prepared >= l.prepared) { toast(`Your prepared spells are full (${n.prepared} of ${l.prepared}): unprepare one first`, 'warn'); return; }
-          const scroller = pb.closest('.dlg-body'), top = scroller?.scrollTop; pb.disabled = true;
-          apply(editSpell(i, (s) => { s.prepared = true; })).then(() => { toast(`${esc(sp.name)} prepared`, '', 2500, true); $('#cbList').innerHTML = html(); $('#cbHead').innerHTML = head(); const bt = $('#cbBook'); if (bt) bt.innerHTML = bookTop(); if (scroller && top != null) scroller.scrollTop = top; });
+          pb.disabled = true; pb.classList.add('on');   // shows at once; the save follows
+          const id = pb.closest('[data-row]')?.dataset.row;
+          apply(editSpell(i, (s) => { s.prepared = true; })).then(() => { toast(`${esc(sp.name)} prepared`, '', 2500, true); if (id) refreshRow(id); });
           return;
         }
         const b = ev.target.closest('[data-learn]'); if (!b || b.disabled) return;
         // Added in place, the list staying open where it is; only a swap (a question of which one goes) needs its own box.
         b.disabled = true;
-        const scroller = b.closest('.dlg-body'), top = scroller?.scrollTop;
+        // Lit at once (the book, and for 'prepare' the tick too); the save and the row's redraw follow.
+        const pair = b.closest('.cb-pair');
+        if (pair) (b.dataset.how === 'prep' ? pair.querySelectorAll('.cb-ic') : [b]).forEach((x) => x.classList.add('on'));
         quickLearn(cls, b.dataset.learn, b.dataset.how).then((done) => {
           if (!done) return finish('learn:' + b.dataset.learn + (b.dataset.how ? '|' + b.dataset.how : ''));
-          const list = $('#cbList');
-          if (list) list.innerHTML = html();
-          const hd = $('#cbHead'); if (hd) hd.innerHTML = head();
-          const bt = $('#cbBook'); if (bt) bt.innerHTML = bookTop();
-          if (scroller && top != null) scroller.scrollTop = top;
+          refreshRow(b.dataset.learn);
         });
       },
     });
+  state.holdRender = false;
+  if (state.renderHeld) { state.renderHeld = false; render(); }
   if (!v || !String(v).startsWith('learn:')) return;
   const [lid, how] = v.slice(6).split('|');
   await learnClassSpell(cls, lid, { how });
@@ -4563,14 +4583,16 @@ async function quickLearn(cls, id, how) {
   const lv = P.spellLevel(e), cantrip = lv === 0;
   const full = cantrip ? l.cantrips != null && n.cantrips >= l.cantrips : l.prepared != null && n.prepared >= l.prepared;
   const book = !cantrip && bookClass(cls);
+  const beyond = book && bookInfo(list, cls).left === 0 && bookInfo(list, cls).free != null;
+  const cost = beyond ? ` Beyond your free spells: copying it costs ${50 * lv} GP and ${2 * lv} hours (take the gold off yourself).` : '';
   if (book && how === 'book') {
     await apply(editSpells((sp) => sp.push({ name: e.name, from: cls, prepared: false, always: false })));
-    toast(`${esc(e.name)} added to your spellbook`, '', 2500, true);
+    toast(`${esc(e.name)} added to your spellbook.${cost}`, beyond ? 'warn' : '', beyond ? 5000 : 2500, true);
     return true;
   }
   if (full) return false;
   await apply(editSpells((sp) => sp.push({ name: e.name, from: cls, prepared: true, always: false })));
-  toast(`${esc(e.name)} ${cantrip ? 'learnt' : book ? 'added to your spellbook and prepared' : 'prepared'}`, '', 2500, true);
+  toast(`${esc(e.name)} ${cantrip ? 'learnt' : book ? 'added to your spellbook and prepared' : 'prepared'}.${cost}`, beyond ? 'warn' : '', beyond ? 5000 : 2500, true);
   return true;
 }
 

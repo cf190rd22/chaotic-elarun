@@ -2613,6 +2613,25 @@ body.board-open { overflow: hidden; }
 .bd-rc small { color: var(--muted); }
 .bd-rsp { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13.5px; } .bd-rsp b { color: var(--text); } .bd-rsp small { color: var(--muted); } .bd-rsp span { margin-left: auto; display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; color: var(--muted); }
 .bd-rmini { min-height: 24px; min-width: 28px; padding: 0 5px; border-radius: 12px; font-size: 11px; font-weight: 700; }
+
+/* soft reach glows instead of hard boxes */
+.bd-haloclip { position: absolute; overflow: hidden; pointer-events: none; border-radius: 4px; }
+.bd-halo { position: absolute; border-radius: 42%; pointer-events: none; }
+.bd-halo.move { background: radial-gradient(closest-side, rgba(255,176,32,.30), rgba(255,176,32,.18) 62%, rgba(255,176,32,.06) 88%, rgba(255,176,32,0)); }
+.bd-halo.reach { background: radial-gradient(closest-side, rgba(255,59,59,.28), rgba(255,59,59,.16) 70%, rgba(255,59,59,0)); }
+.bd-halo span { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); font: 700 22px system-ui, -apple-system, sans-serif; color: rgba(255,192,77,.75); white-space: nowrap; }
+.bd-halo.reach span { color: rgba(255,120,120,.85); bottom: 2%; font-size: 18px; }
+#board#board .bd-zone.blk { border-width: 2px !important; border-color: color-mix(in srgb, var(--tint, #8e8e93) 55%, transparent) !important; box-shadow: inset 0 0 30px -18px var(--tint, #8e8e93); }
+.bd-go.fl { color: #ffb020; }
+.bd-gang { width: 100%; min-height: 38px; border-radius: 12px; font-weight: 650; margin: 4px 0 2px; }
+.bd-shapes-big { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bd-shapes-big button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px; border-radius: 12px; min-height: 0; }
+.bd-shapes-big button b { font-size: 13px; } .bd-shapes-big button small { color: var(--muted); font-size: 11.5px; }
+.bd-shapes-big button.on { border-color: #2b7de9 !important; box-shadow: 0 0 0 1px #2b7de9 inset; }
+.bd-shapes-big button.on small { color: #e6f0ff; }
+.bd-quick { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.bd-quick button { min-width: 0; overflow: hidden; } .bd-quick button b, .bd-quick button small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.bd-emo { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
 /* group orders */
 #board .bd-stage { user-select: none; -webkit-user-select: none; }
 .bd-tok.grp .bd-shape { stroke: #0a84ff; stroke-width: 4.5px; }
@@ -9438,7 +9457,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.9'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.10'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13433,16 +13452,17 @@ const Board = {
     const s = this.sel && this.sel.t === 'tok' ? Tracker.st.list.find((c) => c.cid === this.sel.id) : null, sp = s && m.pos[s.cid];
     b.querySelector('.bd-rings').innerHTML = sp && this.showLines ? [...this.BANDS.slice(0, 4).map(([r, n]) => [r + this.sizeFt(s) / 2 - 2.5, n.toLowerCase()]), [this.speed(s), 'spd']].map(([r, n]) => `<div class="bd-ring bd-b-${n}" style="left:${(sp.x - r) * this.U}px;top:${(sp.y - r) * this.U}px;width:${2 * r * this.U}px;height:${2 * r * this.U}px"></div>`).join('') : '';
     const F = s && sp ? this.reachSets(s) : null; b.classList.toggle('focus', !!F);
-    if (F) { const e = this.extent(), sz = this.sizeFt(s), sq = (half, cls, l) => { const x0 = Math.max(e.x, sp.x - half), y0 = Math.max(e.y, sp.y - half), x1 = Math.min(e.x + e.w, sp.x + half), y1 = Math.min(e.y + e.h, sp.y + half); return x1 > x0 && y1 > y0 ? `<div class="bd-rr ${cls}" style="left:${x0 * this.U}px;top:${y0 * this.U}px;width:${(x1 - x0) * this.U}px;height:${(y1 - y0) * this.U}px"><span>${l}</span></div>` : ''; };
-      b.querySelector('.bd-rings').innerHTML = sq(sz / 2 + 2 * F.spd, 'dash', `Dash ${2 * F.spd} ft`) + sq(sz / 2 + F.spd, 'move', `Move ${F.spd} ft`) + sq(sz / 2 + F.R, 'reach', F.R > 5 ? `Reach ${F.R} ft` : '');
-      if (sz / 2 + 2 * F.spd > 0) { const rs = [...b.querySelectorAll('.bd-rr')]; const key = (r) => r.style.left + r.style.top + r.style.width + r.style.height; if (rs[0] && rs[1] && rs[1].classList.contains('move') && key(rs[0]) === key(rs[1])) rs[0].remove(); } }
+    if (F) { const e = this.extent(), sz = this.sizeFt(s), U = this.U;
+      const halo = (half, cls, l) => `<div class="bd-halo ${cls}" style="left:${(sp.x - half - e.x) * U}px;top:${(sp.y - half - e.y) * U}px;width:${2 * half * U}px;height:${2 * half * U}px">${l ? `<span>${l}</span>` : ''}</div>`;
+      b.querySelector('.bd-rings').innerHTML = `<div class="bd-haloclip" style="left:${e.x * U}px;top:${e.y * U}px;width:${e.w * U}px;height:${e.h * U}px">${halo(sz / 2 + F.spd + F.R, 'move', `Move ${F.spd} ft`)}${F.R > 5 ? halo(sz / 2 + F.R, 'reach', `Reach ${F.R} ft`) : ''}</div>`; }
     const toks = this.toks(), lab = Tracker.labels(), turn = Tracker.st.turn;
     let lines = '';
     if (F) { const placed = [], P0 = this.scr(sp); let ls = '', cs = '';
-      for (const o of [...F.out.values()].sort((a, c) => a.d - c.d)) { if (o.band === 'out') continue; const q = this.scr(m.pos[o.x.cid]), L = Math.hypot(q.x - P0.x, q.y - P0.y) || 1;
+      const near = [...F.out.values()].filter((o) => o.band === 'reach' || o.band === 'move').sort((a, c) => a.d - c.d).slice(0, 3).map((o) => o.x.cid);
+      for (const o of [...F.out.values()].sort((a, c) => a.d - c.d)) { if (o.band === 'out' || !(near.includes(o.x.cid) || o.x.cid === this._hov)) continue; const q = this.scr(m.pos[o.x.cid]), L = Math.hypot(q.x - P0.x, q.y - P0.y) || 1;
         ls += `<g class="bd-fl rg-${o.band}"><line x1="${P0.x}" y1="${P0.y}" x2="${q.x}" y2="${q.y}"/></g>`;
         // the distance sits near the target, clear of the token, and only where it doesn't land on another one
-        for (const t of [1 - 34 / L, 1 - 60 / L, 0.5]) { if (t < 0.2) continue; const x = P0.x + (q.x - P0.x) * t, y = P0.y + (q.y - P0.y) * t; if (placed.some((r) => Math.abs(r.x - x) < 52 && Math.abs(r.y - y) < 24)) continue; placed.push({ x, y }); cs += `<g class="bd-fl rg-${o.band}" transform="translate(${x},${y})"><rect x="-24" y="-11" width="48" height="22" rx="11"/><text text-anchor="middle" dy="4.5">${o.d} ft</text></g>`; break; } }
+        for (const t of [1 - 34 / L, 1 - 60 / L, 0.5]) { if (t < 0.2 || o.d <= 5) continue; const x = P0.x + (q.x - P0.x) * t, y = P0.y + (q.y - P0.y) * t; if (placed.some((r) => Math.abs(r.x - x) < 52 && Math.abs(r.y - y) < 24)) continue; placed.push({ x, y }); cs += `<g class="bd-fl rg-${o.band}" transform="translate(${x},${y})"><rect x="-24" y="-11" width="48" height="22" rx="11"/><text text-anchor="middle" dy="4.5">${o.d} ft</text></g>`; break; } }
       lines += ls + cs; }
     if (this.showLines) for (let i = 0; i < toks.length; i++) for (let j = i + 1; j < toks.length; j++) { // enemies in melee (only while Space is held)
       const a = toks[i], c = toks[j]; if (this.team(a) === this.team(c) || a.dead || c.dead || !m.pos[a.cid] || !m.pos[c.cid]) continue;
@@ -13486,7 +13506,7 @@ const Board = {
     }
     if (this.box) { const p = this.scr(this.box.a), q = this.scr(this.box.b); lines += `<rect class="bd-box" x="${Math.min(p.x, q.x)}" y="${Math.min(p.y, q.y)}" width="${Math.abs(q.x - p.x)}" height="${Math.abs(q.y - p.y)}" rx="6"/>`; }
     if (this.ruler) { const a = this.gsnap(this.ruler.a), z2 = this.gsnap(this.ruler.b), p = this.scr(a), q = this.scr(z2), ft = this.cheb(a, z2); lines += `<g class="bd-ruler"><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><circle cx="${p.x}" cy="${p.y}" r="5"/><g transform="translate(${q.x},${q.y - 22})"><rect x="-38" y="-13" width="76" height="26" rx="13"/><text text-anchor="middle" y="5">${ft} ft</text></g></g>`; }
-    for (const t of m.tpls) { const o = this.tplOrigin(t); if (!o) continue; const c = this.scr(o); const n = this.caught(t).length; lines += `<g class="bd-tpll" transform="translate(${c.x},${c.y - 14})"><text text-anchor="middle">${esc(t.label || this.SHAPES[t.shape])}${n ? ` · ${n} caught` : ''}</text></g>`; }
+    for (const t of m.tpls) { const o = this.tplOrigin(t); if (!o) continue; const c = this.scr(o); const n = this.caught(t).length; lines += `<g class="bd-tpll" transform="translate(${c.x},${c.y - 14})"><text text-anchor="middle">${esc(t.label || (this.SHAPES[t.shape] || 'Area').split(' (')[0])}${n ? ` · ${n}` : ''}</text></g>`; }
     b.querySelector('.bd-lines').innerHTML = lines;
     { const ini = b.querySelector('.bd-init'); if (ini) { const sc = ini.scrollTop; ini.innerHTML = this.initHtml(); ini.scrollTop = sc; } }
     // prop icons stand upright on top of their piece
@@ -13622,8 +13642,9 @@ const Board = {
     box.innerHTML = `<div class="bd-card"><div class="bd-h"><b>Area of effect</b><button data-bd="drawer" class="bd-x2" aria-label="Close">×</button></div>`
       + `<input data-bdtq type="search" placeholder="From a spell or ability: Fireball, Fire Breath…" value="${esc(this.tplQ || '')}">`
       + (spells.length ? `<div class="bd-tplhits">${spells.map((x, i) => `<button data-bdtplhit="${i}">${esc(x.nm ? `${x.e.name}: ${x.nm}` : x.e.name)} <small>${x.a.size} ft ${x.a.shape}</small></button>`).join('')}</div>` : q.length > 1 ? '<p class="hint">No area found in those. Pick a shape below.</p>' : '')
+      + `<div class="bd-h" style="margin-top:10px"><b>Pick a shape</b></div><div class="bd-shapes bd-shapes-big">${Object.entries({ sphere: 20, cone: 15, line: 30, cube: 15, cylinder: 10, emanation: 15 }).map(([k, v]) => `<button data-bdshape="${k}" data-v="${v}" class="${k === 'emanation' && this._emoPick ? 'on' : ''}"><span class="bd-si s-${k}"></span><b>${esc(this.SHAPES[k].split(' (')[0].split(' /')[0])}</b><small>${k === 'emanation' ? 'round a creature' : k === 'line' ? `${v} × 5 ft` : `${v} ft`}</small></button>`).join('')}</div>`
+      + (this._emoPick ? `<div class="bd-emo"><span class="hint">Round who?</span>${(() => { const lab = Tracker.labels(), tags = this.tags(), turn = Tracker.st.turn; return this.toks().filter((c) => !c.dead && this.m.pos[c.cid]).sort((a, b) => (a.cid === turn ? -1 : 0) - (b.cid === turn ? -1 : 0)).map((c) => `<button class="bd-rc" data-bdtemo="${c.cid}"><i style="background:${c.kind === 'pc' ? '#38a3ff' : (this.kcols().get(Tracker.baseName(c)) || '#ff4d4d')}">${esc(tags.get(c.cid) || '?')}</i>${esc(Tracker.nameOf(c, lab))}${c.cid === turn ? ' <small>their turn</small>' : ''}</button>`).join(''); })()}</div>` : '')
       + `<div class="bd-h" style="margin-top:10px"><b>Common ones</b></div><div class="bd-quick">${this.QUICK.map(([nm, sh, sz, dm], i) => `<button data-bdq="${i}" style="--qc:${(this.DMG[dm || 'plain'] || this.DMG.plain)[1]}"><span class="bd-si s-${sh}"></span><b>${esc(nm)}</b><small>${sh === 'line' ? `${sz} × 5 ft` : `${sz} ft`} ${sh === 'sphere' ? 'radius' : sh}</small></button>`).join('')}</div>`
-      + `<div class="bd-h" style="margin-top:10px"><b>Or a shape</b></div><div class="bd-shapes">${Object.entries({ cone: 15, line: 30, sphere: 20, cube: 15, cylinder: 10, emanation: 15 }).map(([k, v]) => `<button data-bdshape="${k}" data-v="${v}"><span class="bd-si s-${k}"></span>${esc(this.SHAPES[k].split(' (')[0])}</button>`).join('')}</div>`
       + `<p class="hint">Drag it to move; drag the round handle to aim a cone or line. Sizes follow the rules: a cone is as wide as it is far.</p></div>`;
     this._tplHits = spells;
   },
@@ -13635,6 +13656,7 @@ const Board = {
     const chip = (c) => { const pc = c.kind === 'pc', sv = S.has(c.cid); return `<button class="bd-hit${sv ? ' saved' : ''}" data-bdtsave="${c.cid}" title="Tap if they saved (half damage)"><span class="bd-hc ${pc ? 'pc' : 'mon'}"${pc ? '' : ` style="background:${kc.get(Tracker.baseName(c))}"`}>${esc(tags.get(c.cid) || '?')}</span>${esc(Tracker.nameOf(c, lab))}${sv ? ' <small>½</small>' : ''}</button>`; };
     box.innerHTML = `<div class="bd-card bd-tplc" style="--qc:${col}"><div class="bd-h"><span class="bd-tdot"></span><input class="bd-bigname" data-bdt="label" value="${esc(t.label || '')}" placeholder="${esc((this.SHAPES[t.shape] || 'Area').split(' (')[0])}" aria-label="Name"></div>`
       + `<div class="bd-shapes2">${Object.keys(this.SHAPES).map((k) => `<button data-bdtshape="${k}" class="${t.shape === k ? 'on' : ''}" title="${esc(this.SHAPES[k])}"><span class="bd-si s-${k}"></span><small>${esc(this.SHAPES[k].split(' ')[0])}</small></button>`).join('')}</div>`
+      + (t.shape === 'emanation' ? `<label class="bd-f">Round <select data-bdtcid>${this.toks().filter((c) => !c.dead && this.m.pos[c.cid]).map((c) => `<option value="${c.cid}"${t.cid === c.cid ? ' selected' : ''}>${esc(Tracker.nameOf(c, lab))}</option>`).join('')}</select></label>` : '')
       + `<div class="bd-steps">${step('size', lenL, t.size)}${t.shape === 'line' ? step('width', 'Width', t.width || 5) : ''}</div>`
       + (t.shape === 'cone' || t.shape === 'line' ? `<div class="bd-row"><span class="hint">Aim</span><button data-bd="tang" data-v="-45">⟲ 45°</button><button data-bd="tang" data-v="-15">⟲ 15°</button><button data-bd="tang" data-v="15">15° ⟳</button><button data-bd="tang" data-v="45">45° ⟳</button></div>` : '')
       + `<div class="bd-dmgs">${Object.entries(this.DMG).filter(([k]) => k).map(([k, [l, c2]]) => `<button data-bdtdmg="${k}" class="${d === k ? 'on' : ''}" style="--dc:${c2}">${esc(l.split(' or ')[0])}</button>`).join('')}</div>`
@@ -13697,14 +13719,50 @@ const Board = {
       out.set(x.cid, { x, d, band }); }
     return { R, spd, rg, out };
   },
+  /** where c should stand to flank t: opposite a teammate who has no partner yet, else a free side that leaves room for the next one */
+  flankSpot(c, t) {
+    const m = this.m, tp = m.pos[t.cid], from = m.pos[c.cid]; if (!tp || !from) return null;
+    const S = this.sizeFt(c), r = (this.sizeFt(t) + S) / 2, e = this.extent(), team = this.team(c);
+    const dirs = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+    const spot = (d) => this.gsnap({ x: tp.x + d[0] * r, y: tp.y + d[1] * r }, S);
+    const mates = this.toks().filter((x) => x !== c && !x.dead && m.pos[x.cid] && this.team(x) === team && this.dist(x, t) <= 5.01);
+    const dirOf = (q) => [Math.abs(q.x - tp.x) < 0.5 ? 0 : Math.sign(q.x - tp.x), Math.abs(q.y - tp.y) < 0.5 ? 0 : Math.sign(q.y - tp.y)];
+    const taken = (d) => mates.some((x) => { const k = dirOf(m.pos[x.cid]); return k[0] === d[0] && k[1] === d[1]; });
+    const free = (g) => !this.clash(c.cid, g) && !this.solid(g) && g.x - S / 2 >= e.x - 0.01 && g.y - S / 2 >= e.y - 0.01 && g.x + S / 2 <= e.x + e.w + 0.01 && g.y + S / 2 <= e.y + e.h + 0.01;
+    if (this.dist(c, t) <= 5.01) { const k = dirOf(from); if (taken([-k[0], -k[1]])) return { already: true, g: from, cost: 0 }; }
+    let best = null;
+    for (const x of mates) { const k = dirOf(m.pos[x.cid]), o = [-k[0], -k[1]]; if (taken(o)) continue; const g = spot(o); if (free(g)) { const cost = this.cheb(from, g); if (!best || cost < best.cost) best = { g, cost, with: x }; } }
+    if (!best) for (const d of dirs) { if (taken(d)) continue; const g = spot(d); if (!free(g)) continue; const o = [-d[0], -d[1]], cost = this.cheb(from, g), k = cost + (free(spot(o)) ? 0 : 1000); if (!best || k < best.k) best = { g, cost, k, with: null }; }
+    return best;
+  },
+  flank(cid, tid, quiet) {
+    const m = this.m, lab = Tracker.labels(), c = Tracker.st.list.find((x) => x.cid === cid), t = Tracker.st.list.find((x) => x.cid === tid); if (!c || !t) return false;
+    const nm = Tracker.nameOf(c, lab), tn = Tracker.nameOf(t, lab), b = this.flankSpot(c, t), spd = this.speed(c);
+    if (!b) { if (!quiet) toast(`No free square next to ${tn}`, 'warn', 1800); return false; }
+    if (b.already) { if (!quiet) toast(`${nm} is already flanking ${tn}`, 'ok', 1600); return false; }
+    if (b.cost > 2 * spd + 0.01) { if (!quiet) toast(`${nm} can’t get there this turn: ${b.cost} ft, Dash is ${2 * spd} ft`, 'warn', 2200); return false; }
+    m.pos[cid] = b.g; this.save(); this.paint(); this.panel();
+    if (!quiet) toast(`${nm} ${b.cost > spd ? 'Dashes' : 'moves'} ${b.cost} ft ${b.with ? `to flank ${tn} with ${Tracker.nameOf(b.with, lab)}` : `next to ${tn}, leaving the far side for a partner`}${b.cost > spd ? ' (no attack after a Dash)' : ''}.`, 'ok', 2600);
+    return { c, b };
+  },
+  /** the nearest two enemies go and flank this creature; again sends the next two round the other side */
+  gang(tid) {
+    const m = this.m, lab = Tracker.labels(), t = Tracker.st.list.find((x) => x.cid === tid); if (!t) return;
+    const foes = this.toks().filter((x) => !x.dead && m.pos[x.cid] && this.team(x) !== this.team(t) && this.dist(x, t) > 5.01)
+      .sort((a, b) => (this.role(a) === 'front' ? 0 : 1) - (this.role(b) === 'front' ? 0 : 1) || this.dist(a, t) - this.dist(b, t));
+    const went = []; for (const x of foes) { if (went.length >= 2) break; const r = this.flank(x.cid, tid, true); if (r) went.push(r); }
+    if (!went.length) return toast(`Nobody else can reach ${Tracker.nameOf(t, lab)} this turn`, 'warn', 2000);
+    toast(`${went.map((r) => `${Tracker.nameOf(r.c, lab)} (${r.b.cost} ft)`).join(' and ')} flank ${Tracker.nameOf(t, lab)}. Flanking is an optional rule: advantage on melee attacks.`, 'ok', 3200);
+  },
   reachPanel(c) {
     const F = this.reachSets(c), m = this.m, lab = Tracker.labels(), tags = this.tags(), kc = this.kcols(), rw = this.rangeWho, name = Tracker.nameOf(c, lab);
     const all = [...F.out.values()].sort((a, b) => a.d - b.d);
-    const go = (o) => { const need = Math.max(0, o.d - F.R); return o.band === 'move' ? `<button class="bd-go" data-bdgo="${o.x.cid}" title="Move into reach of ${esc(Tracker.nameOf(o.x, lab))}">Move</button>` : o.band === 'dash' ? `<button class="bd-go dash" data-bdgo="${o.x.cid}" data-dash="1" title="Dash next to ${esc(Tracker.nameOf(o.x, lab))} (${need} ft)">Dash</button>` : ''; };
+    const go = (o) => { const need = Math.max(0, o.d - F.R); const fl = (o.band === 'move' || o.band === 'dash' || o.band === 'reach') && c.kind !== 'pc' || (o.band !== 'out' && o.band !== 'spell') ? `<button class="bd-go fl" data-bdflank="${o.x.cid}" title="Go and flank ${esc(Tracker.nameOf(o.x, lab))}">Flank</button>` : ''; return fl + (o.band === 'move' ? `<button class="bd-go" data-bdgo="${o.x.cid}" title="Move into reach of ${esc(Tracker.nameOf(o.x, lab))}">Move</button>` : o.band === 'dash' ? `<button class="bd-go dash" data-bdgo="${o.x.cid}" data-dash="1" title="Dash next to ${esc(Tracker.nameOf(o.x, lab))} (${need} ft)">Dash</button>` : ''); };
     const chip = (o, g) => { const col = o.x.kind === 'pc' ? '#38a3ff' : (kc.get(Tracker.baseName(o.x)) || '#ff4d4d'); return `<span class="bd-rcw"><button class="bd-rc" data-pick="${o.x.cid}" title="Jump to ${esc(Tracker.nameOf(o.x, lab))}"><i style="background:${col}">${esc(tags.get(o.x.cid) || '?')}</i>${esc(Tracker.nameOf(o.x, lab))}<small>${o.d} ft</small></button>${g ? go(o) : ''}</span>`; };
     const grp = (band, label, sub, g) => { const l = all.filter((o) => o.band === band); return `<div class="bd-rg rg-${band}"><div class="bd-rgh"><i></i><b>${label}</b><small>${sub}</small></div><div class="bd-rcs">${l.length ? l.map((o) => chip(o, g)).join('') : '<span class="hint">Nobody</span>'}</div></div>`; };
     let h = `<div class="bd-rh"><b>Who ${esc(name)} can reach</b><span class="bd-seg">${[['foes', 'Enemies'], ['allies', 'Allies'], ['all', 'Everyone']].map(([k, l]) => `<button data-bdrw="${k}" class="${rw === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>`;
-    h += grp('reach', 'In reach now', `${F.R} ft${F.R > 5 ? ' reach' : ''}`) + grp('move', 'Move, then attack', `${F.spd} ft move + ${F.R} ft reach`, true) + grp('dash', 'With a Dash', `up to ${2 * F.spd} ft, no attack`, true);
+    h += `<div class="bd-row"><button class="bd-gang" data-bdgang="${c.cid}" title="The nearest two enemies go and flank ${esc(name)}. Press again for two more on the other side.">⚔ Send 2 to flank ${esc(name)}</button></div>`;
+    h += grp('reach', 'In reach now', `${F.R} ft${F.R > 5 ? ' reach' : ''}`, true) + grp('move', 'Move, then attack', `${F.spd} ft move + ${F.R} ft reach`, true) + grp('dash', 'With a Dash', `up to ${2 * F.spd} ft, no attack`, true);
     if (F.rg.length) h += `<div class="bd-rg rg-spell"><div class="bd-rgh"><i></i><b>Ranged and spells</b><small>from where it stands</small></div>${F.rg.slice(0, 8).map((r) => { const l = all.filter((o) => o.d <= r.range + 0.01); return `<div class="bd-rsp"><b>${esc(r.name)}</b><small>${r.range} ft</small><span>${l.length && l.length === all.length ? 'everyone' : l.length ? l.map((o) => `<button class="bd-rmini" data-pick="${o.x.cid}">${esc(tags.get(o.x.cid) || '?')}</button>`).join('') : 'nobody'}</span></div>`; }).join('')}</div>`;
     const far = all.filter((o) => o.band === 'out'); if (far.length) h += grp('out', 'Out of reach', 'not this turn');
     return h + `<p class="hint">Grid distance in a straight line: walls and difficult ground can make the walk longer.${c.kind === 'pc' ? ' Set this PC’s reach and speed above.' : ''}</p>`;
@@ -13936,11 +13994,17 @@ const Board = {
       const nc = ev.target.closest('[data-bdnote]'); if (nc) { const z = m.zones.find((x) => x.id === this.sel?.id); if (z) { z.note = [String(z.note || '').trim(), nc.dataset.bdnote].filter(Boolean).join('\n'); this.save(); this.paint(); this.panel(); } return; }
       const pt = ev.target.closest('[data-bdpatch]'); if (pt) { const z = m.zones.find((x) => x.id === this.sel?.id), T = this.TERRAIN.find((x) => x[0] === pt.dataset.bdpatch), P = this.PATCHES.find((x) => x[0] === pt.dataset.bdpatch); if (z && T) { const n = { id: uid(), name: P[1], area: true, patch: true, kind: T[3], mat: T[2], z: 0, rot: 0, w: 10, h: 10, x: z.x + z.w / 2 - 5, y: z.y + z.h / 2 - 5, note: '' }; this.gridFit(n); m.zones.push(n); this.sel = { t: 'zone', id: n.id }; this.zMore = false; this.save(); this.paint(); this.panel(); toast(`${P[1]} dropped in ${z.name}: drag it into place`, 'ok', 1800); } return; }
       const qk = ev.target.closest('[data-bdq]'); if (qk) { const [nm, sh, sz, dm] = this.QUICK[+qk.dataset.bdq]; const o = { shape: sh, size: sz, label: nm }; if (dm) o.dmg = dm; if (sh === 'line') o.width = 5; this.addTpl(o); this.paint(); this.panel(); return; }
-      const tsh = ev.target.closest('[data-bdtshape]'); if (tsh) { const t = m.tpls.find((x) => x.id === this.sel?.id); if (t) { t.shape = tsh.dataset.bdtshape; this.save(); this.paint(); this.panel(); } return; }
+      const tsh = ev.target.closest('[data-bdtshape]'); if (tsh) { const t = m.tpls.find((x) => x.id === this.sel?.id); if (t) { t.shape = tsh.dataset.bdtshape;
+        if (t.shape === 'emanation' && !t.cid) { const o = this.tplOrigin(t) || this.centre(), near = this.toks().filter((c) => !c.dead && m.pos[c.cid]).sort((a, b) => Math.hypot(m.pos[a.cid].x - o.x, m.pos[a.cid].y - o.y) - Math.hypot(m.pos[b.cid].x - o.x, m.pos[b.cid].y - o.y))[0]; if (near) t.cid = near.cid; }
+        if (t.shape !== 'emanation' && t.cid) { const o = m.pos[t.cid]; if (o) { t.x = o.x; t.y = o.y; } delete t.cid; }
+        this.save(); this.paint(); this.panel(); } return; }
       const tsz = ev.target.closest('[data-bdtsz]'); if (tsz) { const t = m.tpls.find((x) => x.id === this.sel?.id), [k, d] = tsz.dataset.bdtsz.split(':'); if (t) { t[k] = Math.max(5, (+t[k] || 5) + +d); this.save(); this.paint(); this.panel(); } return; }
       const tdm = ev.target.closest('[data-bdtdmg]'); if (tdm) { const t = m.tpls.find((x) => x.id === this.sel?.id); if (t) { t.dmg = tdm.dataset.bdtdmg; this.save(); this.paint(); this.panel(); } return; }
       const tsv = ev.target.closest('[data-bdtsave]'); if (tsv) { const id = this.sel?.id, S = (this.tplSaved[id] ||= new Set()), c2 = tsv.dataset.bdtsave; if (S.has(c2)) S.delete(c2); else S.add(c2); this.panel(); return; }
       const vw = ev.target.closest('[data-bdview]'); if (vw) { this.m.view = vw.dataset.bdview; Tracker.save(); return this.fit(); }
+      const fk = ev.target.closest('[data-bdflank]'); if (fk) { if (this.sel?.t === 'tok') this.flank(this.sel.id, fk.dataset.bdflank); return; }
+      const gg = ev.target.closest('[data-bdgang]'); if (gg) return this.gang(gg.dataset.bdgang);
+      const emo = ev.target.closest('[data-bdtemo]'); if (emo) { this.addTpl({ shape: 'emanation', size: +(this._emoSize || 15), cid: emo.dataset.bdtemo, label: '' }); this._emoPick = false; this.paint(); this.panel(); return; }
       const sl = ev.target.closest('[data-bdstart]'); if (sl) return this.startLayout(sl.dataset.bdstart);
       const sp = ev.target.closest('[data-bdsp]'); if (sp) { const [who, id] = sp.dataset.bdsp.split(':'); if (id === 'tap') { this.pickFor = this.pickFor === who ? null : who; this.pickSpot = false; this.panel(); this.paint(); if (this.pickFor) toast(`Tap the board where ${who === 'party' ? 'the party' : 'the enemies'} start`, 'ok', 1800); return; } this.pickFor = null; return this.startAt(who, null, id); }
       const sw = ev.target.closest('[data-bdsetwho]'); if (sw) { this.setWho = sw.dataset.bdsetwho; return this.panel(); }
@@ -13954,7 +14018,7 @@ const Board = {
       const pb = ev.target.closest('[data-bdpack]'); if (pb) { this.pack = pb.dataset.bdpack; return this.panel(); }
       const pr = ev.target.closest('[data-bdprop]');
       if (pr) { const p = BoardProps.list.find((x) => x.key === pr.dataset.bdprop); const z = this.addPiece({ name: p.name, icon: p.icon, kind: p.kind, w: p.w, h: p.h, z: p.z, round: p.round }); this.sel = { t: 'zone', id: z.id }; this.save(); this.paint(); toast(`${p.icon} ${p.name} added: drag it into place`, 'ok', 1400); return; }
-      const sh = ev.target.closest('[data-bdshape]'); if (sh) { this.addTpl({ shape: sh.dataset.bdshape, size: +sh.dataset.v }); this.paint(); this.panel(); return; }
+      const sh = ev.target.closest('[data-bdshape]'); if (sh) { if (sh.dataset.bdshape === 'emanation') { this._emoPick = !this._emoPick; this._emoSize = +sh.dataset.v; this.panel(); return; } this.addTpl({ shape: sh.dataset.bdshape, size: +sh.dataset.v }); this.paint(); this.panel(); return; }
       const th = ev.target.closest('[data-bdtplhit]'); if (th) { const x = this._tplHits[+th.dataset.bdtplhit]; this.addTpl({ shape: x.a.shape, size: x.a.size, width: x.a.width, label: x.nm || x.e.name }); this.paint(); this.panel(); return; }
       const sn = ev.target.closest('[data-bdscene]'); if (sn) return this.loadScene(sn.dataset.bdscene);
       const mp = ev.target.closest('[data-bdmap]'); if (mp) { const r = (m.maps || []).find((x) => x.id === mp.dataset.bdmap); if (r) this.useMap(r); return; }
@@ -14002,6 +14066,7 @@ const Board = {
       if (t.matches('[data-bdt]')) { const x = m.tpls.find((y) => y.id === this.sel.id); if (!x) return; const k = t.dataset.bdt; x[k] = ['size', 'width'].includes(k) ? Math.max(5, +t.value || 5) : t.value; this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdblk]')) { this.blkSize = +t.value || 30; const m2 = this.m; if (m2.zones.length && m2.zones.every((z) => this.isBlk(z)) && m2.size) { const xs = [...new Set(m2.zones.map((z) => z.x))].length, ys = [...new Set(m2.zones.map((z) => z.y))].length, cols = xs, rows = ys, gap = xs > 1 ? m2.zones.find((z) => z.x > 0).x - m2.zones[0].w : 0; const keep = m2.zones.map((z) => [z.name, z.note, z.color]); this.blocks(cols, rows, this.blkSize, false, Math.max(0, gap)); m2.zones.forEach((z, i) => { if (keep[i]) [z.name, z.note, z.color] = keep[i]; }); this.save(); this.paint(); } return; }
       if (t.matches('[data-bdrole]')) { m.role[this.sel.id] = t.value; this.save(); this.paint(); this.panel(); }
+      if (t.matches('[data-bdtcid]')) { const tp = m.tpls.find((x) => x.id === this.sel?.id); if (tp) { tp.cid = t.value; this.save(); this.paint(); this.panel(); } }
       if (t.matches('[data-bdreach]')) { m.reach ||= {}; m.reach[this.sel.id] = Math.max(5, +t.value || 5); this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdspd]')) { m.spd[this.sel.id] = Math.max(0, +t.value || 30); this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdconc]')) { m.conc[this.sel.id] = t.checked; this.save(); this.paint(); this.panel(); }
@@ -14057,6 +14122,7 @@ const Board = {
       else return;
       ev.preventDefault(); this.save(); this.paint(); this.panel();
     });
+    b.addEventListener('pointerover', (ev) => { if (!b.classList.contains('focus')) return; const t = ev.target.closest('.bd-tok[data-cid], [data-pick]'); const id = t ? (t.dataset.cid || t.dataset.pick) : null; if (id !== this._hov) { this._hov = id; this.paint(); } });
     b.addEventListener('dragstart', (ev) => { const mk = ev.target.closest && ev.target.closest('[data-bdmark]'); if (mk) { ev.dataTransfer.setData('text/plain', 'bdmark:' + mk.dataset.bdmark); ev.dataTransfer.effectAllowed = 'move'; } });
     b.addEventListener('dragover', (ev) => { if (ev.target.closest('.bd-stage')) ev.preventDefault(); });
     b.addEventListener('drop', (ev) => {

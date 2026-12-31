@@ -4342,7 +4342,7 @@ function spellsHtml() {
   const bookCls = showAll ? D.casting.find((x) => bookClass(x.cls) && limits[x.cls]) : null;
   const bookNote = bookCls ? (() => { const bk = bookSpells(list, bookCls.cls), l = limits[bookCls.cls] || {}, n = prepCounts(list, bookCls.cls), un = bk.filter((s) => !s.prepared).length;
     return `<div class="sp-book small">${bookBlock(list, bookCls.cls)}
-      <ul><li><b>Bright rows</b>: prepared, ready to cast.</li><li><b>Faded rows</b> marked <span class="tag book">In spellbook · not prepared</span>: yours, but not ready${un ? ` (${un})` : ''}. Open one and tap <b>Prepare</b>.</li><li>Under <b>Not in your spellbook</b> at each level: ${esc(bookCls.cls)} spells you haven't learnt. <b>+</b> adds one to your book.</li></ul>
+      <ul><li>A solid cast button: prepared, ready to cast.</li><li>A dashed cast button and <span class="tag book">In spellbook · not prepared</span>: yours, but not ready${un ? ` (${un})` : ''}. Open one and tap <b>Prepare</b>.</li><li>Under <b>Not in your spellbook</b> at each level: ${esc(bookCls.cls)} spells you haven't learnt. <b>+</b> adds one to your book.</li></ul>
       <p class="muted">Cantrips aren't kept in the book: you always know them.</p></div>`; })() : '';
   return `${castCardHtml()}<div class="card sp-card nrs v-${listView('sp')}${spHide.map((k) => ' hide-' + k).join('')}" data-cwbox="sp" style="${cwStyle('sp', spHide)}">${tools}${bookNote}${spBarsHtml()}${pact}${groups || '<p class="muted">No spells here.</p>'}</div>`;
 }
@@ -4519,12 +4519,21 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
   // Free spellbook spells left (null: no count): past them, the book icon copies a spell in.
   let bookLeft = null;
   const setBookLeft = () => { bookLeft = bookClass(cls) ? bookInfo(characterSpells(CL(), lib), cls).left : null; };
+  // Which of yours to show: everything, the prepared ones, the ones in your book (or on your sheet) not prepared, or the rest.
+  const bkCls = bookClass(cls);
+  const OWN = [['', 'Everything'], ['prep', 'Prepared'], ['book', bkCls ? 'In spellbook, not prepared' : 'Known, not prepared'], ['new', bkCls ? 'Not in spellbook' : 'Not on your sheet']];
+  const ownHtml = () => `<div class="sf-row" id="cbOwn">${OWN.map(([k, t]) => `<button type="button" class="sf-chip${(sel.own || '') === k ? ' on' : ''}" data-own="${k}">${t}</button>`).join('')}</div>`;
+  const ownOf = (e) => {
+    const mine = (CL().spells || []).filter((x) => fold(x.name) === fold(e.name));
+    if (!mine.length) return 'new';
+    return mine.some((x) => x.prepared || x.always || P.spellLevel(e) === 0) ? 'prep' : 'book';
+  };
   const html = () => {
     setBookLeft();
     const have = new Set((CL().spells || []).map((s) => fold(s.name)));
     const l = prepLimits(D)[cls] || {}, n = prepCounts(characterSpells(CL(), lib), cls);
     const full = (lv) => (lv === 0 ? l.cantrips != null && n.cantrips >= l.cantrips : l.prepared != null && n.prepared >= l.prepared);
-    const shown = filterSpells(all.filter((e) => onBooks(e) && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || P.spellLevel(e) === sel.lv)), sel.f);
+    const shown = filterSpells(all.filter((e) => onBooks(e) && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || P.spellLevel(e) === sel.lv) && (!sel.own || ownOf(e) === sel.own)), sel.f);
     const byL = new Map();
     for (const e of shown) { const lv = P.spellLevel(e); if (!byL.has(lv)) byL.set(lv, []); byL.get(lv).push(e); }
     for (const xs of byL.values()) xs.sort(bookSort);
@@ -4555,11 +4564,13 @@ async function classBrowseDialog(cls, q = '', sel = { lv: null, f: new Set() }) 
     const bt = $('#cbBook'); if (bt) bt.innerHTML = bookTop();
   };
   state.holdRender = true;
-  const v = await ask(`${cls} spells`, `<div id="cbBook" class="cb-book">${bookTop()}</div><div class="sf-sticky"><p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel, { order: true })}</div></div><div id="cbList" class="choice">${html()}</div>`,
+  const v = await ask(`${cls} spells`, `<div id="cbBook" class="cb-book">${bookTop()}</div><div class="sf-sticky"><p id="cbHead" class="pill-line">${head()}</p><input id="cbQ" type="search" placeholder="Search spells" aria-label="Search spells" value="${esc(q)}"><div id="cbBar" class="sf-bar">${finderBarHtml(levels, sel, { order: true })}${ownHtml()}</div></div><div id="cbList" class="choice">${html()}</div>`,
     [{ label: 'Done', value: null, kind: 'primary' }], {
       onOpen: (body) => body.querySelector('#cbQ').addEventListener('input', (e) => { q = e.target.value; body.querySelector('#cbList').innerHTML = html(); }),
       onBody: (ev, finish) => {
-        if (finderClick(ev, sel)) { $('#cbBar').innerHTML = finderBarHtml(levels, sel, { order: true }); $('#cbList').innerHTML = html(); return; }
+        const ow = ev.target.closest('[data-own]');
+        if (ow) { sel.own = ow.dataset.own || null; $('#cbBar').innerHTML = finderBarHtml(levels, sel, { order: true }) + ownHtml(); $('#cbList').innerHTML = html(); return; }
+        if (finderClick(ev, sel)) { $('#cbBar').innerHTML = finderBarHtml(levels, sel, { order: true }) + ownHtml(); $('#cbList').innerHTML = html(); return; }
         // Prepare a spell already in the book, in place.
         const pb = ev.target.closest('[data-prepi]');
         if (pb && !pb.disabled) {

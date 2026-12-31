@@ -3413,7 +3413,7 @@ body.act-meta-l .act-card, body.sp-meta-l .sp-card { --meta-fs: 13px; }
 .nw > * { margin-left: .35em; }
 /* v149: Add spell: spells you already have line up with the rest, greyed out. */
 .opt-row.add-sp > button.sm { width: 92px; min-width: 92px; flex: none; justify-content: center; text-align: center; padding-left: 4px; padding-right: 4px; }
-.opt-row.add-sp.have { opacity: .45; }
+.opt-row.add-sp.have { opacity: .8; }
 .opt-row.add-sp.have > button.sm { border-style: dashed; }
 /* v150: spell level headers (Cantrips, Level 1…) in the text colour, a step bigger. */
 .sp-group > summary, #main .nrs .sp-group > summary { color: var(--text) !important; font-size: 16.5px !important; }
@@ -3775,3 +3775,4 @@ body.ch-locked .mn-lock{display:inline-flex}
 .bk-row.amber > span:last-child, .bk-row.amber > span:first-child { color: var(--amber); }
 
 .tag.book { border-color: var(--amber-border, #e0a050); color: var(--amber, #e0a050); }
+

@@ -3766,9 +3766,12 @@ body.ch-locked .mn-lock{display:inline-flex}
 .cb-key .cb-k .ico { width: .95em; height: .95em; vertical-align: -.12em; }
 .cb-book { display: block; margin-bottom: .25rem; }
 .bk-lines { display: grid; gap: 4px; margin: .2rem 0; }
-.bk-lines > div { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: 4px 0; border-bottom: 1px solid var(--border); }
-.bk-why { margin: .3rem 0 .4rem; }
-.bk-lines > div > span:last-child { white-space: nowrap; text-align: right; }
+.bk-head, .bk-row { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
+.bk-head { padding: 6px 0 2px; border-top: 1px solid var(--border); }
+.bk-head:first-child { border-top: 0; }
+.bk-sub { padding: 0 0 4px 12px; border-left: 2px solid var(--border); margin-left: 2px; }
+.bk-row { padding: 2px 0; font-size: 13px; }
+.bk-head > span:last-child, .bk-row > span:last-child { white-space: nowrap; text-align: right; }
+.bk-row.amber > span:last-child, .bk-row.amber > span:first-child { color: var(--amber); }
 
-.bk-lines > .bk-parts { display: block; border-bottom: 1px solid var(--border); padding: 0 0 6px; }
 .tag.book { border-color: var(--amber-border, #e0a050); color: var(--amber, #e0a050); }

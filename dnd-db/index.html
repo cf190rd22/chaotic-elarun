@@ -2615,8 +2615,43 @@ body.board-open { overflow: hidden; }
 .bd-zone.k-high { background: color-mix(in srgb, #4f7fd0 18%, var(--bd-zone)); border-color: #6c93d8; }
 .bd-zone.k-dark { background: color-mix(in srgb, #20243a 55%, var(--bd-zone)); border-color: #3b4060; }
 .bd-zone.sel { outline: 6px solid var(--accent); outline-offset: 4px; }
-.bd-zgrip { position: absolute; right: -10px; bottom: -10px; width: 34px; height: 34px; border-radius: 50%; background: var(--panel); border: 4px solid var(--accent); cursor: nwse-resize; opacity: 0; }
-.bd-zone:hover .bd-zgrip, .bd-zone.sel .bd-zgrip { opacity: 1; }
+/* resize: drag any edge or corner */
+.bd-zgrip { position: absolute; z-index: 4; }
+.bd-zgrip.e, .bd-zgrip.w { top: 8px; bottom: 8px; width: 14px; cursor: ew-resize; }
+.bd-zgrip.n, .bd-zgrip.s { left: 8px; right: 8px; height: 14px; cursor: ns-resize; }
+.bd-zgrip.e { right: -7px; } .bd-zgrip.w { left: -7px; } .bd-zgrip.n { top: -7px; } .bd-zgrip.s { bottom: -7px; }
+.bd-zgrip.nw, .bd-zgrip.ne, .bd-zgrip.sw, .bd-zgrip.se { width: 20px; height: 20px; border-radius: 50%; background: var(--panel); border: 3px solid var(--accent); opacity: 0; }
+.bd-zgrip.nw { left: -10px; top: -10px; cursor: nwse-resize; } .bd-zgrip.se { right: -10px; bottom: -10px; cursor: nwse-resize; }
+.bd-zgrip.ne { right: -10px; top: -10px; cursor: nesw-resize; } .bd-zgrip.sw { left: -10px; bottom: -10px; cursor: nesw-resize; }
+.bd-zgrip.e::after, .bd-zgrip.w::after, .bd-zgrip.n::after, .bd-zgrip.s::after { content: ''; position: absolute; background: var(--accent); border-radius: 3px; opacity: 0; }
+.bd-zgrip.e::after, .bd-zgrip.w::after { left: 5px; width: 4px; top: 0; bottom: 0; }
+.bd-zgrip.n::after, .bd-zgrip.s::after { top: 5px; height: 4px; left: 0; right: 0; }
+.bd-zone:hover > .bd-zgrip, .bd-zone.sel > .bd-zgrip, .bd-zone:hover > .bd-zgrip::after, .bd-zone.sel > .bd-zgrip::after { opacity: 1; }
+.bd-zgrip:hover::after { opacity: 1 !important; }
+.bd-zone.lk:not(.sel) > .bd-zgrip { display: none; }
+.bd-zone.sel { z-index: 900 !important; }
+#board.drawing .bd-stage { cursor: crosshair; }
+#board.drawing .bd-zone > .bd-zgrip { display: none; }
+.bd-stroke { fill: none; stroke: var(--accent); stroke-linecap: round; stroke-linejoin: round; opacity: .35; }
+.bd-stroke2 { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.bd-drawbar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px); background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 8px 10px 8px 14px; font-size: 14px; }
+.bd-drawbar span.hint { color: var(--muted); font-size: 13px; }
+.bd-drawbar .bd-seg button { padding: 5px 10px; }
+.bd-build { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; }
+.bd-build button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 10px; font-size: 12.5px; cursor: grab; }
+.bd-build svg rect, .bd-build svg ellipse { fill: var(--accent-dim, #dbe7ff); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.bd-build svg .door { fill: #8b5a2b; stroke: #5c3a1a; }
+.bd-shps button { cursor: grab; }
+.bd-place textarea { width: 100%; font: inherit; font-size: 14px; border-radius: 10px; padding: 8px 10px; resize: vertical; }
+/* every section of the side panel folds */
+.bd-foldbar { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: -4px; }
+.bd-foldbar button { font-size: 12.5px; padding: 4px 11px; border-radius: 999px; }
+.bd-fc > :first-child { position: relative; padding-right: 30px; cursor: pointer; }
+.bd-fchev { position: absolute; right: -6px; top: -4px; width: 28px; height: 28px; border-radius: 8px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 15px; line-height: 1; transition: transform .15s; }
+.bd-fchev:hover { background: var(--panel-2); color: var(--text); }
+.bd-fc.shut > .bd-fchev, .bd-fc.shut > :first-child .bd-fchev { transform: rotate(-90deg); }
+.bd-fc.shut > :not(:first-child) { display: none !important; }
+.bd-fc.shut > :first-child { margin-bottom: 0 !important; }
 .bd-ring { position: absolute; border-radius: 50%; border: 4px dashed var(--c); background: color-mix(in srgb, var(--c) 6%, transparent); pointer-events: none; }
 .bd-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .bd-lines .bd-eng { stroke: var(--b-melee); stroke-width: 4; stroke-linecap: round; opacity: .75; }
@@ -10042,7 +10077,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.33'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.34'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -15434,13 +15469,14 @@ const Board = {
       const sh = []; for (let i = 1; i <= n; i++) { const v = down(px * i / n, z.rot); sh.push(`${v.x.toFixed(1)}px ${v.y.toFixed(1)}px 0 var(${i > n * 0.6 ? '--bd-zs2' : '--bd-zs1'})`); }
       const up = down(-px, z.rot), pit = (z.z || 0) < 0;
       const sel = this.sel && this.sel.t === 'zone' && this.sel.id === z.id;
-      return `<div class="bd-zone k-${z.kind || 'plain'} m-${this.matOf(z)}${z.area ? ' area' : ' prop'}${z.round ? ' round' : ''}${pit ? ' pit' : (z.z || 0) > 0 ? ' hi' : ''}${z.color ? ' tinted' : ''}${this.isBlk(z) ? ' blk' : ''}${z.plain ? ' plain' : ''}${sel ? ' sel' : ''}" data-zid="${z.id}" style="left:${z.x * this.U}px;top:${z.y * this.U}px;width:${z.w * this.U}px;height:${z.h * this.U}px;transform:rotate(${z.rot || 0}deg) translate(${up.x.toFixed(1)}px,${up.y.toFixed(1)}px);${sh.length ? `box-shadow:${sh.join(',')}` : ''}${pit ? `;--pit:${Math.min(60, -z.z * 3)}px` : ''}${z.color ? `;--tint:${z.color}` : ''}${z.plain ? `;z-index:${1 + m.zones.indexOf(z)}` : ''}"><span class="bd-zgrip" data-zgrip="${z.id}" title="Drag to resize"></span></div>`;
+      return `<div class="bd-zone k-${z.kind || 'plain'} m-${this.matOf(z)}${z.area ? ' area' : ' prop'}${z.round ? ' round' : ''}${pit ? ' pit' : (z.z || 0) > 0 ? ' hi' : ''}${z.color ? ' tinted' : ''}${this.isBlk(z) ? ' blk' : ''}${z.plain ? ' plain' : ''}${z.lock ? ' lk' : ''}${sel ? ' sel' : ''}" data-zid="${z.id}" style="left:${z.x * this.U}px;top:${z.y * this.U}px;width:${z.w * this.U}px;height:${z.h * this.U}px;transform:rotate(${z.rot || 0}deg) translate(${up.x.toFixed(1)}px,${up.y.toFixed(1)}px);${sh.length ? `box-shadow:${sh.join(',')}` : ''}${pit ? `;--pit:${Math.min(60, -z.z * 3)}px` : ''}${z.color ? `;--tint:${z.color}` : ''}${z.plain ? `;z-index:${1 + m.zones.indexOf(z)}` : ''}">${['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'].map((g) => `<span class="bd-zgrip ${g}" data-zgrip="${z.id}" data-ge="${g}"></span>`).join('')}</div>`;
     };
     // draw back to front so a tall piece hides what's behind it
     const order = [...m.zones].sort((a, c) => (a.area ? 0 : 1) - (c.area ? 0 : 1) || this.scr({ x: a.x + a.w / 2, y: a.y + a.h / 2 }).y - this.scr({ x: c.x + c.w / 2, y: c.y + c.h / 2 }).y);
     b.querySelector('.bd-zones').innerHTML = order.map(slab).join('');
     // templates, in floor space
-    b.querySelector('.bd-tpls').innerHTML = this.DEFS + m.tpls.map((t) => this.tplSvg(t)).join('');
+    b.querySelector('.bd-tpls').innerHTML = this.DEFS + m.tpls.map((t) => this.tplSvg(t)).join('')
+      + (this.stroke ? (() => { const pts = this.stroke.map((q) => `${(q.x * this.U).toFixed(1)},${(q.y * this.U).toFixed(1)}`).join(' '); return `<polyline class="bd-stroke" stroke-width="${(this.drawW || 10) * this.U}" points="${pts}"/><polyline class="bd-stroke2" points="${pts}"/>`; })() : '');
     // rings for the chosen token
     const s = this.sel && this.sel.t === 'tok' ? Tracker.st.list.find((c) => c.cid === this.sel.id) : null, sp = s && m.pos[s.cid];
     b.querySelector('.bd-rings').innerHTML = sp && this.showLines ? [...this.BANDS.slice(0, 4).map(([r, n]) => [r + this.sizeFt(s) / 2 - 2.5, n.toLowerCase()]), [this.speed(s), 'spd']].map(([r, n]) => `<div class="bd-ring bd-b-${n}" style="left:${(sp.x - r) * this.U}px;top:${(sp.y - r) * this.U}px;width:${2 * r * this.U}px;height:${2 * r * this.U}px"></div>`).join('') : '';
@@ -15592,7 +15628,8 @@ const Board = {
   },
 
   /* ---------- the side panel ---------- */
-  panel() {
+  panel() { const r = this.panel0(); this.foldSide(); this.syncDrawBar(); return r; },
+  panel0() {
     const box = $('#board .bd-side'); if (!box) return;
     const m = this.m, sel = this.sel;
     if (this.drawer === 'props') return this.propsPanel(box);
@@ -15602,7 +15639,7 @@ const Board = {
     if (sel && sel.t === 'zone') return this.zonePanel(box);
     let c = sel && sel.t === 'tok' ? Tracker.st.list.find((x) => x.cid === sel.id) : null;
     if (!c && !this.group.size && Tracker.st.turn && !Tracker.st.endedAt) { const cur = Tracker.st.list.find((x) => x.cid === Tracker.st.turn && x.kind !== 'lair' && m.pos[x.cid]); if (cur) c = cur; }
-    if (this.group.size > 1 || !c) { this.sel = null; const gm = [...this.group].map((id) => Tracker.st.list.find((x) => x.cid === id)).filter((x) => x && x.kind !== 'pc'); box.innerHTML = (gm.length ? `<div class="bd-card bd-gcard"><b>${gm.length} monster${gm.length === 1 ? '' : 's'} picked</b><p>${gm.map((x) => esc(Tracker.nameOf(x))).join(', ')}</p><p class="hint">Click a party member (in the list or on the board) to send them to flank. Shift-click more rows to add or remove. Esc clears.</p></div>` : '') + (!m.zones.length && !m.bg ? this.startHtml() : '') + this.ordersHtml() + this.setupHtml() + (this.group.size > 1 ? '' : `<p class="hint bd-tip">Tap a token for its stats, distances and what it could do.</p>`) + this.overview(); return; }
+    if (this.group.size > 1 || !c) { this.sel = null; const gm = [...this.group].map((id) => Tracker.st.list.find((x) => x.cid === id)).filter((x) => x && x.kind !== 'pc'); box.innerHTML = (gm.length ? `<div class="bd-card bd-gcard"><b>${gm.length} monster${gm.length === 1 ? '' : 's'} picked</b><p>${gm.map((x) => esc(Tracker.nameOf(x))).join(', ')}</p><p class="hint">Click a party member (in the list or on the board) to send them to flank. Shift-click more rows to add or remove. Esc clears.</p></div>` : '') + (!m.zones.length && !m.bg ? this.startHtml() : '') + this.ordersHtml() + this.placeHtml() + this.setupHtml() + (this.group.size > 1 ? '' : `<p class="hint bd-tip">Tap a token for its stats, distances and what it could do.</p>`) + this.overview(); return; }
     const lab = Tracker.labels(), name = Tracker.nameOf(c, lab), pc = c.kind === 'pc', P = pc ? Tracker.pc(c) : null, e = this.ent(c);
     const z = this.zoneAt(m.pos[c.cid]), el = this.elev(c), spd = this.speed(c);
     const others = this.toks().filter((x) => x !== c && !x.dead && m.pos[x.cid]).map((x) => ({ x, d: this.dist(c, x) })).sort((a, b2) => a.d - b2.d);
@@ -16154,6 +16191,8 @@ const Board = {
       const keep = (fn) => { const d = this.drawer, sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; fn(); this.drawer = d; this.panel(); const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; };
       const ly = ev.target.closest('[data-bdlay]'); if (ly) { const [c2, r2, g2] = ly.dataset.bdlay.split(',').map(Number); return keep(() => { if (c2) this.blocks(c2, r2, this.blkSize, false, g2 || 0); else this.emptyGrid(); this.m.layKey = ly.dataset.bdlay; }); }
       const shp = ev.target.closest("[data-bdplain]"); if (shp) return keep(() => this.plainShape(shp.dataset.bdplain));
+      const bp = ev.target.closest('[data-bdpiece]'); if (bp) return keep(() => this.addShape(bp.dataset.bdpiece, null));
+      const dw = ev.target.closest('[data-bddw]'); if (dw) { this.drawW = +dw.dataset.bddw; safeLocal.set('dndref.bdDrawW', String(this.drawW)); this.syncDrawBar(); const d = this.drawer, sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; this.panel(); this.drawer = d; const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; return; }
       const shz = ev.target.closest('[data-bdshsz]'); if (shz && (this.m.layKey === 'shape:idea')) { const L = [0.5, 0.75, 1, 1.25, 1.5, 2], i = L.indexOf(this.m.shapeSc || 1), sc = L[Math.max(0, Math.min(L.length - 1, (i < 0 ? 2 : i) + +shz.dataset.bdshsz))]; return keep(() => this.plainShape('idea', sc)); }
       if (shz) { const L = [0.5, 0.75, 1, 1.25, 1.5, 2], i = L.indexOf(this.m.shapeSc || 1), sc = L[Math.max(0, Math.min(L.length - 1, (i < 0 ? 2 : i) + +shz.dataset.bdshsz))], k2 = (this.m.layKey || '').startsWith('shape:') ? this.m.layKey.slice(6) : null; return keep(() => { this.m.shapeSc = sc; if (k2) this.plainShape(k2, sc); }); }
       const su = ev.target.closest('[data-bdsetup]'); if (su) { if (su.dataset.bdsetup === 'spot') { this.pickSpot = !this.pickSpot; this.panel(); if (this.pickSpot) toast('Click the board where they gather', 'ok', 2000); return; } return this.setup(su.dataset.bdsetup); }
@@ -16194,6 +16233,8 @@ const Board = {
       if (a === 'drawer') { this.drawer = null; return this.panel(); }
       if (a === 'packall') { this.scene(this.pack || BoardProps.packs[0]); this.save(); this.fit(); this.panel(); return; }
       if (a === 'zdel') { m.zones = m.zones.filter((z) => z.id !== this.sel.id); this.sel = null; this.save(); return this.render(); }
+      if (a === 'draw') { this.drawMode = !this.drawMode; this.syncDrawBar(); const sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; this.panel(); const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; if (this.drawMode) toast('Drag on the map: a rough line makes a corridor, a loop makes a room', 'ok', 2600); return; }
+      if (a === 'words') { const ta = $('#board [data-bdwords]'); return this.placeWords(ta ? ta.value : this.wordsText || ''); }
       if (a === 'zdup') { const z = m.zones.find((x) => x.id === this.sel.id); const n = { ...z, id: uid(), x: z.x + 5, y: z.y + 5 }; m.zones.push(n); this.sel = { t: 'zone', id: n.id }; this.save(); return this.render(); }
       if (a === 'zrot') { const z = m.zones.find((x) => x.id === this.sel.id); z.rot = ((z.rot || 0) + +t.dataset.v) % 360; this.save(); this.paint(); return; }
       if (a === 'bring') { const z = m.zones.find((x) => x.id === this.sel.id); this.bring(t.dataset.v, z); this.paint(); this.panel(); return; }
@@ -16295,14 +16336,33 @@ const Board = {
     b.addEventListener('pointermove', (ev) => { if (ev.buttons) return; const st = ev.target.closest('.bd-stage'); if (!st || ev.target.closest('.bd-tok, .bd-ctl, [data-tid]')) return this.ghost(null); const r = st.getBoundingClientRect(); this.ghost(this.floorAt(ev.clientX - r.left, ev.clientY - r.top)); });
     b.addEventListener('pointerleave', () => this.ghost(null));
     b.addEventListener('pointerover', (ev) => { if (!b.classList.contains('focus')) return; const t = ev.target.closest('.bd-tok[data-cid], [data-pick]'); const id = t ? (t.dataset.cid || t.dataset.pick) : null; if (id !== this._hov) { this._hov = id; this.paint(); } });
-    b.addEventListener('dragstart', (ev) => { const mk = ev.target.closest && ev.target.closest('[data-bdmark]'); if (mk) { ev.dataTransfer.setData('text/plain', 'bdmark:' + mk.dataset.bdmark); ev.dataTransfer.effectAllowed = 'move'; } });
+    b.addEventListener('dragstart', (ev) => {
+      const mk = ev.target.closest && ev.target.closest('[data-bdmark]'); if (mk) { ev.dataTransfer.setData('text/plain', 'bdmark:' + mk.dataset.bdmark); ev.dataTransfer.effectAllowed = 'move'; return; }
+      const sp = ev.target.closest && ev.target.closest('[data-bdpiece], [data-bdplain]'); if (sp) { ev.dataTransfer.setData('text/plain', 'bdshape:' + (sp.dataset.bdpiece || sp.dataset.bdplain)); ev.dataTransfer.effectAllowed = 'copy'; }
+    });
     b.addEventListener('dragover', (ev) => { if (ev.target.closest('.bd-stage')) ev.preventDefault(); });
     b.addEventListener('drop', (ev) => {
-      const st = ev.target.closest('.bd-stage'); const d = ev.dataTransfer.getData('text/plain'); if (!st || !/^bdmark:/.test(d)) return; ev.preventDefault();
+      const st = ev.target.closest('.bd-stage'); const d = ev.dataTransfer.getData('text/plain');
+      if (st && /^bdshape:/.test(d)) { ev.preventDefault(); const r = st.getBoundingClientRect(); this.addShape(d.slice(8), this.floorAt(ev.clientX - r.left, ev.clientY - r.top)); return; }
+      if (!st || !/^bdmark:/.test(d)) return; ev.preventDefault();
       const r = st.getBoundingClientRect(), p = this.floorAt(ev.clientX - r.left, ev.clientY - r.top), m = this.m, who = d.slice(7);
       const z = m.zones.filter((x) => x.area && this.inside(x, p)).sort((a, c) => (this.isBlk(a) ? 1 : 0) - (this.isBlk(c) ? 1 : 0))[0];
       this.startAt(who === 'party' ? 'party' : 'mons', z ? null : this.gsnap(p), z && z.id);
     });
+    if (!this._wired2) { this._wired2 = true;
+      document.addEventListener('click', (ev) => { // folding the side panel's sections
+        const all = ev.target.closest && ev.target.closest('#board .bd-side [data-bdfoldall]');
+        if (all) { ev.preventDefault(); ev.stopPropagation(); for (const c of $$('#board .bd-side > .bd-fc')) { safeLocal.set(c.dataset.fk, all.dataset.bdfoldall); c.classList.toggle('shut', all.dataset.bdfoldall === '1'); } return; }
+        const h = ev.target.closest && ev.target.closest('#board .bd-side > .bd-fc > :first-child');
+        if (!h || (ev.target.closest('button, input, select, textarea, a, label, kbd') && !ev.target.closest('[data-bdfold]'))) return;
+        ev.preventDefault(); ev.stopPropagation(); const c = h.parentElement, shut = !c.classList.contains('shut'); c.classList.toggle('shut', shut); safeLocal.set(c.dataset.fk, shut ? '1' : '0');
+      }, true);
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && this.drawMode && this.isOpen()) { this.drawMode = false; this.stroke = null; this.syncDrawBar(); this.paint(); this.panel(); ev.stopPropagation(); return; }
+        if (ev.key === 'Enter' && !ev.shiftKey && ev.target.matches && ev.target.matches('#board [data-bdwords]')) { ev.preventDefault(); ev.stopPropagation(); this.placeWords(ev.target.value); }
+      }, true);
+      document.addEventListener('input', (ev) => { if (ev.target.matches && ev.target.matches('#board [data-bdwords]')) this.wordsText = ev.target.value; }, true);
+    }
     b.addEventListener('wheel', (ev) => {
       if (!ev.target.closest('.bd-stage')) return;
       ev.preventDefault(); const m = this.m, r = this.stage.getBoundingClientRect(), before = this.floorAt(ev.clientX - r.left, ev.clientY - r.top);
@@ -16320,41 +16380,51 @@ const Board = {
         if (o) { o[key] = ((((o[key] || 0) + (ev.shiftKey ? -15 : 15)) % 360) + 360) % 360; this.sel = { t: tpl ? 'tpl' : 'zone', id: o.id }; this.drawer = null; this.save(); this.paint(); this.panel(); }
         ev.preventDefault(); return;
       }
-      if (this.rDown || this.rulerMode) { drag = { k: 'ruler', a: tok && m.pos[tok.dataset.cid] ? { ...m.pos[tok.dataset.cid] } : start }; ev.preventDefault(); }
+      if (this.drawMode && !tok && !this.rDown && !this.rulerMode) { drag = { k: 'draw' }; this.stroke = [start]; ev.preventDefault(); }
+      else if (this.rDown || this.rulerMode) { drag = { k: 'ruler', a: tok && m.pos[tok.dataset.cid] ? { ...m.pos[tok.dataset.cid] } : start }; ev.preventDefault(); }
       else if (tok && ev.shiftKey) drag = { k: 'pick', id: tok.dataset.cid };
       else if (tok && this.group.has(tok.dataset.cid) && this.group.size > 1) drag = { k: 'grp', id: tok.dataset.cid, offs: [...this.group].filter((cid) => m.pos[cid]).map((cid) => [cid, m.pos[cid].x - start.x, m.pos[cid].y - start.y]) };
       else if (!tok && ev.shiftKey) { drag = { k: 'box' }; ev.preventDefault(); }
       else if (tok) { const p = m.pos[tok.dataset.cid]; drag = { k: 'tok', id: tok.dataset.cid, ox: p.x - start.x, oy: p.y - start.y, from: { ...p } }; }
-      else if (grip) { const z = m.zones.find((x) => x.id === grip.dataset.zgrip); drag = { k: 'size', z }; }
+      else if (grip) { const z = m.zones.find((x) => x.id === grip.dataset.zgrip); drag = { k: 'size', z, e: grip.dataset.ge || 'se', z0: { ...z } }; ev.preventDefault(); }
       else if (aim) { const t = m.tpls.find((x) => x.id === aim.dataset.taim); drag = { k: 'aim', t }; }
       else if (tpl && ev.target.closest('.bd-tpl') && !ev.target.closest('.bd-orig') && (() => { const t = m.tpls.find((x) => x.id === tpl.dataset.tid); return t && (t.shape === 'cone' || t.shape === 'line'); })()) { const t = m.tpls.find((x) => x.id === tpl.dataset.tid); drag = { k: 'aim', t }; this.sel = { t: 'tpl', id: t.id }; }
       else if (tpl) { const t = m.tpls.find((x) => x.id === tpl.dataset.tid), o = this.tplOrigin(t); drag = { k: 'tpl', t, ox: o.x - start.x, oy: o.y - start.y }; }
       else if (zl && m.zones.find((x) => x.id === zl.dataset.zid)?.lock && !ev.target.closest('.bd-zl')) drag = { k: 'pan', px: m.panX, py: m.panY, zsel: zl.dataset.zid };
-      else if (zl) { const z = m.zones.find((x) => x.id === zl.dataset.zid); drag = { k: 'zone', z, ox: z.x - start.x, oy: z.y - start.y, inside: z.area ? this.toks().filter((c) => m.pos[c.cid] && this.inside(z, m.pos[c.cid])).map((c) => [c.cid, m.pos[c.cid].x - z.x, m.pos[c.cid].y - z.y]) : [] }; }
+      else if (zl) { const z = m.zones.find((x) => x.id === zl.dataset.zid), mates = z.grp ? m.zones.filter((x) => x !== z && x.grp === z.grp) : [], all = [z, ...mates];
+        drag = { k: 'zone', z, ox: z.x - start.x, oy: z.y - start.y, mates: mates.map((x) => [x, x.x - z.x, x.y - z.y]), inside: z.area ? this.toks().filter((c) => m.pos[c.cid] && all.some((q) => this.inside(q, m.pos[c.cid]))).map((c) => [c.cid, m.pos[c.cid].x - z.x, m.pos[c.cid].y - z.y]) : [] }; }
       else drag = { k: 'pan', px: m.panX, py: m.panY };
       st.setPointerCapture(ev.pointerId);
       const move = (e2) => {
         if (!moved && Math.hypot(e2.clientX - sx, e2.clientY - sy) < 4) return;
         moved = true; const p = at(e2);
+        if (drag.k === 'draw') { const l = this.stroke[this.stroke.length - 1]; if (Math.hypot(p.x - l.x, p.y - l.y) >= 1) { this.stroke.push(p); this.paint(); } return; }
         if (drag.k === 'ruler') { this.ruler = { a: drag.a || start, b: p }; this.paint(); return; }
         if (drag.k === 'box') { this.box = { a: start, b: p }; this.paint(); return; }
         if (drag.k === 'pick') return;
         if (drag.k === 'grp') { for (const [cid, dx, dy] of drag.offs) m.pos[cid] = { x: p.x + dx, y: p.y + dy }; this.paint(); return; }
         if (drag.k === 'tok') m.pos[drag.id] = { x: p.x + drag.ox, y: p.y + drag.oy };
-        else if (drag.k === 'size') { // the opposite corner stays put, in the piece's own turned frame
-          const z = drag.z, q = this.local(z, p), a = (z.rot || 0) * Math.PI / 180, R = (x, y) => ({ x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) });
-          const c0 = R(-z.w / 2, -z.h / 2), corner = { x: z.x + z.w / 2 + c0.x, y: z.y + z.h / 2 + c0.y };
-          const nw = Math.max(5, Math.round(q.x / 5) * 5), nh = Math.max(z.icon ? 1 : 5, Math.round(q.y / 5) * 5) || 5, c1 = R(nw / 2, nh / 2);
-          z.w = nw; z.h = nh; z.x = corner.x + c1.x - nw / 2; z.y = corner.y + c1.y - nh / 2; this.gridFit(z);
+        else if (drag.k === 'size') { // the edge or corner you hold moves; the opposite one stays put, in the piece's own turned frame
+          const z = drag.z, z0 = drag.z0, e = drag.e, q = this.local(z0, p), a = (z0.rot || 0) * Math.PI / 180, R = (x, y) => ({ x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) });
+          const sn = (v) => Math.round(v / 5) * 5, minW = z0.w < 5 ? z0.w : 5, minH = z0.h < 5 ? z0.h : 5;
+          let x0 = 0, x1 = z0.w, y0 = 0, y1 = z0.h;
+          if (e.includes('e')) x1 = Math.max(x0 + minW, z0.w < 5 ? Math.max(minW, q.x) : sn(q.x));
+          if (e.includes('w')) x0 = Math.min(x1 - minW, z0.w < 5 ? Math.min(x1 - minW, q.x) : sn(q.x));
+          if (e.includes('s')) y1 = Math.max(y0 + minH, z0.h < 5 ? Math.max(minH, q.y) : sn(q.y));
+          if (e.includes('n')) y0 = Math.min(y1 - minH, z0.h < 5 ? Math.min(y1 - minH, q.y) : sn(q.y));
+          const off = R((x0 + x1) / 2 - z0.w / 2, (y0 + y1) / 2 - z0.h / 2), cx = z0.x + z0.w / 2 + off.x, cy = z0.y + z0.h / 2 + off.y;
+          z.w = x1 - x0; z.h = y1 - y0; z.x = cx - z.w / 2; z.y = cy - z.h / 2;
+          if (!((z.rot || 0) % 90)) { z.x = Math.round(z.x * 2) / 2; z.y = Math.round(z.y * 2) / 2; }
         }
         else if (drag.k === 'aim') { const o = this.tplOrigin(drag.t); drag.t.ang = Math.round(Math.atan2(p.y - o.y, p.x - o.x) * 180 / Math.PI / 5) * 5; }
         else if (drag.k === 'tpl') { if (drag.t.cid && drag.t.shape === 'emanation') return; drag.t.x = p.x + drag.ox; drag.t.y = p.y + drag.oy; delete drag.t.src; this.snapT(drag.t); }
-        else if (drag.k === 'zone') { drag.z.x = Math.round((p.x + drag.ox) / 5) * 5; drag.z.y = Math.round((p.y + drag.oy) / 5) * 5; for (const [cid, dx, dy] of drag.inside) m.pos[cid] = { x: drag.z.x + dx, y: drag.z.y + dy }; } // people in an area go with it
+        else if (drag.k === 'zone') { drag.z.x = Math.round((p.x + drag.ox) / 5) * 5; drag.z.y = Math.round((p.y + drag.oy) / 5) * 5; for (const [q, dx, dy] of drag.mates || []) { q.x = drag.z.x + dx; q.y = drag.z.y + dy; } for (const [cid, dx, dy] of drag.inside) m.pos[cid] = { x: drag.z.x + dx, y: drag.z.y + dy }; } // people in an area go with it; a drawn or dropped piece moves as one
         else { m.panX = drag.px + e2.clientX - sx; m.panY = drag.py + e2.clientY - sy; }
         this.paint(); if (drag.k !== 'pan') this.panel();
       };
       const up = () => {
         st.removeEventListener('pointermove', move); st.removeEventListener('pointerup', up); st.removeEventListener('pointercancel', up);
+        if (drag.k === 'draw') { const sk = this.stroke; this.stroke = null; if (moved && sk && sk.length > 1) this.drawFloor(sk); else this.paint(); return; }
         if (drag.k === 'ruler') { if (!moved) this.ruler = null; this.paint(); return; }
         if (drag.k === 'pick') { const g = this.group; if (g.has(drag.id)) g.delete(drag.id); else g.add(drag.id); if (this.sel && this.sel.t === 'tok' && !g.has(this.sel.id) && g.size) { if (!g.has(this.sel.id) && this.sel.id !== drag.id) g.add(this.sel.id); } this.sel = null; this.drawer = null; this.paint(); this.panel(); return; }
         if (drag.k === 'box') { const a = this.box && this.box.a, z2 = this.box && this.box.b; this.box = null; if (moved && a) { const x0 = Math.min(a.x, z2.x), x1 = Math.max(a.x, z2.x), y0 = Math.min(a.y, z2.y), y1 = Math.max(a.y, z2.y); for (const c of this.toks()) { const q = m.pos[c.cid]; if (q && !c.dead && q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) this.group.add(c.cid); } this.sel = null; this.drawer = null; } this.paint(); this.panel(); return; }
@@ -16645,10 +16715,240 @@ const Board = {
       + `<div class="bd-card"><div class="bd-h"><b>Start simple</b></div><p class="hint">Plain blocks on the 5-ft grid. Tap a block to name it and note what’s in it.</p>`
       + `<div class="bd-lays">${lay.map(([c, r, l, g]) => `<button data-bdlay="${c},${r},${g || 0}" class="${this.m.layKey === `${c},${r},${g || 0}` ? 'on' : ''}">${g ? `<span class="bd-mini" style="grid-template-columns:repeat(${c},1fr);gap:5px">${Array.from({ length: c * r }, (_, i) => `<i style="background:${this.BLKC[i]}"></i>`).join('')}</span>` : mini(c, r)}<span>${l}</span></button>`).join('')}<button data-bdlay="0,0"><span class="bd-mini empty"></span><span>Empty grid</span></button></div>`
       + `<label class="hint bd-blk">Each block <select data-bdblk>${[20, 30, 40, 60].map((v) => `<option value="${v}"${this.blkSize === v ? ' selected' : ''}>${v} × ${v} ft</option>`).join('')}</select></label>`
-      + `<div class="bd-h" style="margin-top:12px"><b>Shapes</b><span class="hint">plain floor, walls are rock</span></div>`
+      + `<div class="bd-h" style="margin-top:12px"><b>Shapes</b><span class="hint">tap to start from one · drag onto the map to add it</span></div>`
       + `<div class="bd-step bd-shsz"><span>Size</span><button data-bdshsz="-1" aria-label="Smaller">−</button><b>${Math.round((this.m.shapeSc || 1) * 100)}%</b><button data-bdshsz="1" aria-label="Bigger">+</button></div>`
-      + `<div class="bd-lays bd-shps">${Object.entries(this.SHAPES2).map(([k, [n, rects]]) => { const W = Math.max(...rects.map((r) => r[0] + r[2])), H = Math.max(...rects.map((r) => r[1] + r[3])), sc = 44 / Math.max(W, H); return `<button data-bdplain="${k}" class="${this.m.layKey === 'shape:' + k ? 'on' : ''}"><svg viewBox="0 0 ${W} ${H}" width="${(W * sc).toFixed(0)}" height="${(H * sc).toFixed(0)}">${rects.map(([x, y, w, h, ex = '']) => ex.includes('R') ? `<ellipse class="${ex.replace(/M\w+/, '').trim()}" cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}"/>` : `<rect class="${ex.replace(/M\w+/, '').trim()}" x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('')}</svg><span>${n}</span></button>`; }).join('')}</div></div>`;
+      + `<div class="bd-lays bd-shps">${Object.entries(this.SHAPES2).map(([k, [n, rects]]) => { const W = Math.max(...rects.map((r) => r[0] + r[2])), H = Math.max(...rects.map((r) => r[1] + r[3])), sc = 44 / Math.max(W, H); return `<button data-bdplain="${k}" draggable="true" class="${this.m.layKey === 'shape:' + k ? 'on' : ''}"><svg viewBox="0 0 ${W} ${H}" width="${(W * sc).toFixed(0)}" height="${(H * sc).toFixed(0)}">${rects.map(([x, y, w, h, ex = '']) => ex.includes('R') ? `<ellipse class="${ex.replace(/M\w+/, '').trim()}" cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}"/>` : `<rect class="${ex.replace(/M\w+/, '').trim()}" x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('')}</svg><span>${n}</span></button>`; }).join('')}</div></div>` + this.buildHtml();
   },
+  /* ---------- building the map: drag pieces in, draw roughly ---------- */
+  BUILD: {
+    corr: ['Corridor', [[0, 0, 30, 10]]], corrl: ['Long corridor', [[0, 0, 60, 10]]], bend: ['Corner', [[0, 0, 20, 10], [10, 10, 10, 10]]],
+    tee: ['T junction', [[0, 0, 30, 10], [10, 10, 10, 15]]], cross: ['Crossroads', [[10, 0, 10, 30], [0, 10, 10, 10], [20, 10, 10, 10]]],
+    sroom: ['Small room', [[0, 0, 20, 20]]], room: ['Room', [[0, 0, 30, 30]]], hall: ['Hall', [[0, 0, 50, 30]]], round: ['Round room', [[0, 0, 30, 30, 'R']]],
+    door: ['Door', [[0, 0, 10, 1, 'D']]],
+  },
+  drawW: +(safeLocal.get('dndref.bdDrawW') || 10) || 10,
+  buildHtml() {
+    const th = (rects) => { const W = Math.max(...rects.map((r) => r[0] + r[2])), H = Math.max(...rects.map((r) => r[1] + r[3]), 6), sc = 40 / Math.max(W, H, 20);
+      return `<svg viewBox="0 ${rects.length === 1 && rects[0][3] < 5 ? -3 : 0} ${W} ${H}" width="${(W * sc).toFixed(0)}" height="${Math.max(8, H * sc).toFixed(0)}">${rects.map(([x, y, w, h, ex = '']) => ex.includes('R') ? `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}"/>` : `<rect class="${ex.includes('D') ? 'door' : ''}" x="${x}" y="${y}" width="${w}" height="${Math.max(h, 2)}"/>`).join('')}</svg>`; };
+    return `<div class="bd-card"><div class="bd-h"><b>Build the map</b><span class="hint">drag a piece onto the map · tap to add it beside</span></div>`
+      + `<div class="bd-build">${Object.entries(this.BUILD).map(([k, [n, r]]) => `<button data-bdpiece="${k}" draggable="true" title="Drag onto the map, or tap to add it beside what's there">${th(r)}<span>${n}</span></button>`).join('')}</div>`
+      + `<div class="bd-row" style="margin-top:10px"><button data-bd="draw" class="${this.drawMode ? 'primary' : ''}">${this.drawMode ? '✓ Done drawing' : '✏️ Draw roughly'}</button><span class="bd-seg">${[5, 10, 15, 20].map((w) => `<button data-bddw="${w}" class="${this.drawW === w ? 'on' : ''}" title="Corridor width">${w} ft</button>`).join('')}</span></div>`
+      + `<p class="hint">Draw with the mouse: a line becomes a corridor of that width, a loop becomes a room. It is straightened and snapped to the 5-ft grid. Drag an edge or corner of any piece to resize it; Space-click turns it.</p></div>`;
+  },
+  syncDrawBar() {
+    const b = $('#board'), st = b && b.querySelector('.bd-stage'); if (!st) return;
+    b.classList.toggle('drawing', !!this.drawMode);
+    let bar = st.querySelector('.bd-drawbar');
+    if (!this.drawMode) { if (bar) bar.remove(); return; }
+    if (!bar) { st.insertAdjacentHTML('beforeend', '<div class="bd-drawbar bd-ctl"></div>'); bar = st.querySelector('.bd-drawbar'); }
+    bar.innerHTML = `<b>✏️ Drawing</b><span class="hint">a line makes a corridor, a loop a room</span><span class="bd-seg">${[5, 10, 15, 20].map((w) => `<button data-bddw="${w}" class="${this.drawW === w ? 'on' : ''}">${w} ft</button>`).join('')}</span><button class="primary" data-bd="draw">Done</button>`;
+  },
+  floorMat() { const z = this.m.zones.find((x) => x.plain && x.area && !x.void && x.kind === 'plain'); return z ? z.mat : 'block'; },
+  /** "Corridor" → "Corridor 2" if there's already one */
+  regName(base) { const ns = this.m.zones.map((z) => z.name || ''); if (!ns.some((n) => n === base || n.startsWith(base + ' '))) return base; let i = 2; while (ns.includes(`${base} ${i}`)) i++; return `${base} ${i}`; },
+  addShape(k, p) {
+    const d = this.BUILD[k] || this.SHAPES2[k]; if (!d) return; const m = this.m, [name, rects] = d, sc = this.BUILD[k] ? 1 : (m.shapeSc || 1);
+    const S = (v, min) => Math.max(min || 0, Math.round(v * sc / 5) * 5), W = S(Math.max(...rects.map((r) => r[0] + r[2]))), H = Math.max(...rects.map((r) => S(r[1]) + Math.max(1, S(r[3]))));
+    if (!p && k === 'door') { const last = [...m.zones].reverse().find((z) => z.area && !z.void && z.kind !== 'block'); if (last) p = { x: last.x + last.w / 2, y: last.y + last.h / 2 }; }
+    if (!p) { const fz = m.zones.filter((z) => z.area); if (fz.length) { const x1 = Math.max(...fz.map((z) => z.x + z.w)), y0 = Math.min(...fz.map((z) => z.y)), y1 = Math.max(...fz.map((z) => z.y + z.h)); p = { x: x1 + W / 2, y: (y0 + y1) / 2 }; } else p = m.bg ? { x: this.extent().x + this.extent().w + 5 + W / 2, y: this.extent().y + this.extent().h / 2 } : this.centre(); }
+    const x0 = Math.round((p.x - W / 2) / 5) * 5, y0 = Math.round((p.y - H / 2) / 5) * 5, grp = uid(), mat = this.floorMat(), made = [];
+    for (const [x, y, w, h, ex = ''] of rects) {
+      const f = ex.split(' ');
+      if (f.includes('D')) { // a door spans the corridor it's dropped in
+        const on = m.zones.filter((q) => q.area && !q.void && q.kind !== 'block' && !((q.rot || 0) % 90) && this.inside(q, p)).sort((a, b) => a.w * a.h - b.w * b.h)[0], sn = (v) => Math.round(v / 5) * 5;
+        let z = { id: uid(), name: this.regName('Door'), icon: '🚪', kind: 'prop', door: true, w: 10, h: 1, z: 8, rot: 0, x: sn(p.x) - 5, y: sn(p.y) - 0.5 };
+        if (on && on.w > on.h) Object.assign(z, { w: 1, h: on.h, x: sn(p.x) - 0.5, y: on.y });
+        else if (on && on.h > on.w) Object.assign(z, { w: on.w, h: 1, x: on.x, y: sn(p.y) - 0.5 });
+        m.zones.push(z); made.push(z); continue; }
+      const z = { id: uid(), name: '', area: true, kind: 'plain', mat: (f.find((t) => t[0] === 'M') || '').slice(1) || mat, plain: true, grp, z: 0, rot: 0, x: x0 + S(x), y: y0 + S(y), w: S(w, 5), h: S(h, 5) };
+      if (f.includes('R')) z.round = true;
+      if (f.includes('W')) Object.assign(z, { mat: 'water', kind: 'difficult' });
+      if (f.includes('V')) Object.assign(z, { void: true, mat: 'dark', z: -20 });
+      if (f.includes('P')) Object.assign(z, { kind: 'block', z: 10, mat: 'stone', grp: undefined });
+      if (f.includes('H')) Object.assign(z, { kind: 'high', z: 5, mat: 'carpet' });
+      m.zones.push(z); made.push(z);
+    }
+    const main = made.filter((z) => z.area && z.kind === 'plain' && !z.void).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    if (main) main.name = this.regName(name === 'Your idea' ? 'Area' : name);
+    if (!m.size) m.size = { w: W, h: H };
+    this.sel = null; this.save(); this.render();
+    toast(`${main ? main.name : made[0] ? made[0].name : name} added: drag its name to move it, its edges to resize`, 'ok', 2600);
+  },
+  /** Ramer-Douglas-Peucker: the few points that matter in a wobbly line */
+  rdp(P, eps) {
+    if (P.length < 3) return P.slice();
+    const a = P[0], b = P[P.length - 1], L = Math.hypot(b.x - a.x, b.y - a.y) || 1; let di = 0, dm = 0;
+    for (let i = 1; i < P.length - 1; i++) { const d = Math.abs((b.y - a.y) * P[i].x - (b.x - a.x) * P[i].y + b.x * a.y - b.y * a.x) / L; if (d > dm) { dm = d; di = i; } }
+    if (dm <= eps) return [a, b];
+    return [...this.rdp(P.slice(0, di + 1), eps).slice(0, -1), ...this.rdp(P.slice(di), eps)];
+  },
+  segD(p, a, b) { const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy; const t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0; return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy); },
+  /** a rough stroke → a tidy floor: straightened, snapped to the grid, then built from as few rectangles as it takes */
+  drawFloor(raw) {
+    const m = this.m, W = this.drawW || 10;
+    let len = 0; for (let i = 1; i < raw.length; i++) len += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y);
+    if (len < 4) { this.paint(); return; }
+    const gapEnd = Math.hypot(raw[0].x - raw[raw.length - 1].x, raw[0].y - raw[raw.length - 1].y);
+    let closed = raw.length > 8 && len > 45 && gapEnd <= Math.max(15, len * 0.18);
+    const o = closed ? 0 : ((W / 5) % 2 ? 2.5 : 0), sn = (v) => Math.round((v - o) / 5) * 5 + o;
+    let P = this.rdp(raw, closed ? 5 : 4).map((q) => ({ x: sn(q.x), y: sn(q.y) }));
+    if (closed) P[P.length - 1] = { ...P[0] };
+    for (let pass = 0; pass < 2; pass++) for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], dx = b.x - a.x, dy = b.y - a.y; if (Math.abs(dy) <= Math.abs(dx) * 0.4) b.y = a.y; else if (Math.abs(dx) <= Math.abs(dy) * 0.4) b.x = a.x; }
+    if (closed) { const a = P[P.length - 2], z = P[P.length - 1]; if (Math.abs(z.y - a.y) <= Math.abs(z.x - a.x) * 0.4) P[P.length - 1].y = a.y; P[0] = { ...P[P.length - 1] }; }
+    P = P.filter((q, i) => !i || q.x !== P[i - 1].x || q.y !== P[i - 1].y);
+    if (closed && P.length < 4) closed = false;
+    const xs = P.map((q) => q.x), ys = P.map((q) => q.y), pad = W + 5;
+    const i0 = Math.floor((Math.min(...xs) - pad) / 5), i1 = Math.ceil((Math.max(...xs) + pad) / 5), j0 = Math.floor((Math.min(...ys) - pad) / 5), j1 = Math.ceil((Math.max(...ys) + pad) / 5);
+    const inPoly = (c) => { let ins = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a.y > c.y) !== (b.y > c.y) && c.x < (b.x - a.x) * (c.y - a.y) / (b.y - a.y) + a.x) ins = !ins; } return ins; };
+    const pathD = (c) => { let d = Infinity; for (let i = 1; i < P.length; i++) d = Math.min(d, this.segD(c, P[i - 1], P[i])); return d; };
+    const cov = (c) => m.zones.some((z) => z.area && !z.void && z.kind !== 'block' && this.inside(z, c));
+    const on = new Set(), key = (i, j) => i + ',' + j;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = { x: i * 5 + 2.5, y: j * 5 + 2.5 }; if (closed ? (inPoly(c) || pathD(c) <= 2.5) : pathD(c) < W / 2 - 0.01 || (P.length === 1 && pathD(c) < W / 2)) on.add(key(i, j)); }
+    if (closed) { // fill any holes left inside
+      const out = new Set(), q = []; for (let i = i0; i <= i1; i++) q.push([i, j0], [i, j1]); for (let j = j0; j <= j1; j++) q.push([i0, j], [i1, j]);
+      while (q.length) { const [i, j] = q.pop(), k = key(i, j); if (i < i0 || i > i1 || j < j0 || j > j1 || out.has(k) || on.has(k)) continue; out.add(k); q.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!out.has(key(i, j))) on.add(key(i, j));
+    }
+    for (const k of [...on]) { const [i, j] = k.split(',').map(Number); if (cov({ x: i * 5 + 2.5, y: j * 5 + 2.5 })) on.delete(k); }
+    if (!on.size) { this.paint(); toast('That’s all floor already', 'info', 1600); return; }
+    // cells → rectangles: runs along each row, stacked while they line up
+    const rects = [], open = new Map();
+    for (let j = j0; j <= j1 + 1; j++) {
+      const runs = []; let st = null; for (let i = i0; i <= i1 + 1; i++) { const h = on.has(key(i, j)); if (h && st === null) st = i; if (!h && st !== null) { runs.push([st, i - 1]); st = null; } }
+      const next = new Map();
+      for (const [a, b] of runs) { const k = a + ':' + b, r = open.get(k); if (r) { r.h++; next.set(k, r); open.delete(k); } else { const n = { i: a, j, w: b - a + 1, h: 1 }; rects.push(n); next.set(k, n); } }
+      open.clear(); for (const [k, v] of next) open.set(k, v);
+    }
+    const grp = uid(), mat = this.floorMat(), made = rects.map((r) => ({ id: uid(), name: '', area: true, kind: 'plain', mat, plain: true, grp, z: 0, rot: 0, x: r.i * 5, y: r.j * 5, w: r.w * 5, h: r.h * 5 }));
+    made.sort((a, b) => b.w * b.h - a.w * a.h)[0].name = this.regName(closed ? 'Room' : 'Corridor');
+    m.zones.push(...made); if (!m.size) m.size = { w: (i1 - i0) * 5, h: (j1 - j0) * 5 };
+    const nm = made[0].name; this.save(); this.render();
+    toast(closed ? `${nm} drawn: ${on.size * 25} sq ft` : `${nm} drawn: ${W} ft wide, about ${Math.round(len / 5) * 5} ft long`, 'ok', 2400);
+  },
+
+  /* ---------- placing people by words: "enemies in the corridor, NPCs beyond the door" ---------- */
+  placeHtml() {
+    if (!this.toks().some((c) => !c.dead)) return '';
+    return `<div class="bd-card bd-place"><div class="bd-h"><b>Place by words</b></div>`
+      + `<textarea data-bdwords rows="2" placeholder="e.g. enemies in the corridor, NPCs other side of the door">${esc(this.wordsText || '')}</textarea>`
+      + `<div class="bd-row"><button class="primary" data-bd="words">Place them</button></div>`
+      + `<p class="hint">Say who (enemies, NPCs, a monster’s name, the party) and where: an area by the name on its label, beyond or this side of a door, or north, south, east or west. The party only moves if you name it.</p></div>`;
+  },
+  isNpc(c) { if (c.kind === 'pc') return false; const e = this.ent(c); return !e || e.type !== 'monster' || (e.tags || []).some((t) => /\bnpc\b/i.test(t)) || /\bnpc\b/i.test(Tracker.nameOf(c) || ''); },
+  wordsWho(t, live) {
+    const lab = Tracker.labels(), esc2 = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const named = live.filter((c) => { const nm = fold(c.kind === 'pc' ? Tracker.nameOf(c, lab) : Tracker.baseName(c)).trim(); return nm.length > 2 && new RegExp(`\\b${esc2(nm)}(e?s)?\\b`).test(t); });
+    const parts = [], list = [...named];
+    if (named.length) { const cnt = new Map(); for (const c of named) { const k = c.kind === 'pc' ? Tracker.nameOf(c, lab) : Tracker.baseName(c); cnt.set(k, (cnt.get(k) || 0) + 1); } parts.push([...cnt].map(([k, n]) => n > 1 ? `${k} ×${n}` : k).join(', ')); }
+    const add = (f, l) => { const x = live.filter((c) => f(c) && !list.includes(c)); if (x.length) { list.push(...x); parts.push(l); } return x.length; };
+    let why = '';
+    if (/\b(party|pcs?|players?|heroes|adventurers)\b/.test(t)) add((c) => c.kind === 'pc', 'the party');
+    if (/\b(npcs?|allies|ally|friendlies|friendly)\b/.test(t) && !add((c) => this.isNpc(c), 'NPCs')) why = 'no NPCs on the board (NPCs are creatures that aren’t from a monster entry, or tagged npc); name them instead';
+    if (/\b(enem(y|ies)|monsters?|foes?|baddies|hostiles?|bad guys)\b/.test(t)) add((c) => c.kind !== 'pc' && !this.isNpc(c), 'enemies');
+    if (/\b(everyone|everybody|all of them)\b/.test(t)) add(() => true, 'everyone');
+    return { list, label: parts.join(' and ').replace(/^./, (x) => x.toUpperCase()), why: why || 'say who: enemies, NPCs, the party, or a name', gap: list.every((c) => c.kind === 'pc') || /\b(together|bunched|huddled|tight)\b/.test(t) ? 0 : 5 };
+  },
+  floorCells() {
+    const m = this.m, e = this.extent(), out = new Map(), floors = m.zones.filter((z) => z.area && !z.void && z.kind !== 'block');
+    for (let y = Math.floor(e.y / 5) * 5 + 2.5; y < e.y + e.h; y += 5) for (let x = Math.floor(e.x / 5) * 5 + 2.5; x < e.x + e.w; x += 5) {
+      const c = { x, y }; if ((floors.length ? floors.some((z) => this.inside(z, c)) : !!m.bg) && !this.solid(c)) out.set(x + ',' + y, c);
+    }
+    return out;
+  },
+  regions() {
+    const m = this.m, out = [];
+    for (const z of m.zones) { if (!z.name || z.void) continue; const zs = z.grp ? m.zones.filter((q) => q.grp === z.grp && q.area) : [z]; out.push({ name: z.name, z, zs, door: !!(z.door || /\b(door|gate|portcullis|doorway)\b/i.test(z.name)) }); }
+    return out;
+  },
+  centroid(list) { const ps = list.map((c) => this.m.pos[c.cid]).filter(Boolean); return ps.length ? { x: ps.reduce((n, p) => n + p.x, 0) / ps.length, y: ps.reduce((n, p) => n + p.y, 0) / ps.length } : null; },
+  wordsWhere(t, floor, prev, who) {
+    const m = this.m, R = this.regions(), cells = [...floor.values()], others = this.toks().filter((c) => !c.dead && m.pos[c.cid] && !who.includes(c));
+    const doorRe = /\b(other|far|opposite) side of (?:the )?(?:\w+ )?(door|gate|portcullis|doorway)|\b(beyond|behind|past|through|outside) (?:the )?(?:\w+ )?(door|gate|portcullis|doorway)|\b(this|near|our) side of (?:the )?(?:\w+ )?(door|gate|portcullis|doorway)|\b(in front of|before|by|at|near|next to) (?:the )?(?:\w+ )?(door|gate|portcullis|doorway)/;
+    const dm = doorRe.exec(t);
+    if (dm) {
+      const doors = R.filter((r) => r.door); if (!doors.length) return { cells: [], why: 'there’s no door on the map yet (add one from Build the map, or name a piece “Door”)' };
+      const ref = this.centroid(prev && prev.length ? prev : others.filter((c) => c.kind === 'pc').length ? others.filter((c) => c.kind === 'pc') : others);
+      const d = ref ? doors.slice().sort((a, b) => Math.hypot(a.z.x + a.z.w / 2 - ref.x, a.z.y + a.z.h / 2 - ref.y) - Math.hypot(b.z.x + b.z.w / 2 - ref.x, b.z.y + b.z.h / 2 - ref.y))[0] : doors[0];
+      const z = d.z, a = (z.rot || 0) * Math.PI / 180, long = z.w >= z.h, u = long ? { x: Math.cos(a), y: Math.sin(a) } : { x: -Math.sin(a), y: Math.cos(a) }, n = { x: -u.y, y: u.x }, dc = { x: z.x + z.w / 2, y: z.y + z.h / 2 }, half = Math.max(z.w, z.h) / 2;
+      const side = (p) => Math.sign((p.x - dc.x) * n.x + (p.y - dc.y) * n.y) || 1;
+      const far = !!(dm[1] || dm[3]), near = !!(dm[5] || dm[7]);
+      let tgt = ref ? (far ? -side(ref) : side(ref)) : 1;
+      if (!ref && near) tgt = 1;
+      const ok = (c) => side(c) === tgt && Math.abs((c.x - dc.x) * n.x + (c.y - dc.y) * n.y) >= 2.5;
+      const seen = new Map(), q = cells.filter((c) => ok(c) && Math.hypot(c.x - dc.x, c.y - dc.y) <= half + 7.6).map((c) => [c, 0]);
+      for (const [c] of q) seen.set(c.x + ',' + c.y, 0);
+      for (let k = 0; k < q.length; k++) { const [c, dd] = q[k]; if (dd >= 45) continue; for (const [dx, dy] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) { const nk = (c.x + dx) + ',' + (c.y + dy), nc = floor.get(nk); if (nc && !seen.has(nk) && ok(nc)) { seen.set(nk, dd + 5); q.push([nc, dd + 5]); } } }
+      const list = q.map((x) => x[0]); if (!list.length) return { cells: [], why: `no floor on that side of ${d.name}` };
+      return { cells: list, label: `${far ? 'beyond' : 'this side of'} ${d.name.toLowerCase().startsWith('door') ? 'the ' + d.name.toLowerCase() : d.name}${ref ? '' : ' (no one to measure from, so I picked a side)'}` };
+    }
+    // a named area: "in the corridor", "Room 2", "the hall"
+    const syn = (w) => ({ hall: 'hall|hallway|corridor|passage', hallway: 'corridor|hallway|passage|hall', passage: 'corridor|passage|hallway|tunnel', tunnel: 'corridor|tunnel|passage', corridor: 'corridor|passage|hallway|tunnel|hall', room: 'room|chamber', chamber: 'room|chamber' }[w] || w);
+    let best = null, bs = 0;
+    for (const r of R) {
+      if (r.door) continue; const words = fold(r.name).split(/\s+/).filter(Boolean), num = words.find((w) => /^\d+$/.test(w)), txt = words.filter((w) => !/^\d+$/.test(w));
+      if (!txt.length) continue; let sc = 0;
+      for (const w of txt) if (new RegExp(`\\b(${syn(w)})s?\\b`).test(t)) sc += 2;
+      if (!sc) continue; const tn = /\b(\d+)\b/.exec(t); if (tn) sc += num === tn[1] ? 3 : -3; else if (!num) sc += 1;
+      if (sc > bs) { bs = sc; best = r; }
+    }
+    if (best) {
+      const inR = cells.filter((c) => best.zs.some((z) => this.inside(z, c))); if (!inR.length) return { cells: [], why: `no clear floor in ${best.name}` };
+      const cx = inR.reduce((n, c) => n + c.x, 0) / inR.length, cy = inR.reduce((n, c) => n + c.y, 0) / inR.length;
+      return { cells: inR.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy)), label: `in ${best.name}` };
+    }
+    const dir = /\b(north|top|south|bottom|east|right|west|left)\b/.exec(t);
+    if (dir) {
+      const e = this.extent(), k = { north: 'n', top: 'n', south: 's', bottom: 's', east: 'e', right: 'e', west: 'w', left: 'w' }[dir[1]];
+      const v = (c) => k === 'n' ? c.y - e.y : k === 's' ? e.y + e.h - c.y : k === 'w' ? c.x - e.x : e.x + e.w - c.x, span = k === 'n' || k === 's' ? e.h : e.w;
+      const list = cells.filter((c) => v(c) <= span / 3).sort((a, b) => v(a) - v(b)); return list.length ? { cells: list, label: `at the ${dir[1]}` } : { cells: [], why: `no floor at the ${dir[1]}` };
+    }
+    const names = R.filter((r) => !r.door).map((r) => r.name).slice(0, 6);
+    return { cells: [], why: `I couldn’t tell where. Name an area${names.length ? ` (${names.join(', ')})` : ''}, a door, or north, south, east or west` };
+  },
+  /** each into the first free cell in order, a clear square between them where there's room */
+  putIn(list, cells, gap) {
+    const m = this.m, set = new Set(cells.map((c) => c.x + ',' + c.y)), prev = {}; list.forEach((c) => { prev[c.cid] = m.pos[c.cid]; delete m.pos[c.cid]; });
+    const placed = [];
+    const fits = (c, g, sz, gp) => { if (this.clash(c.cid, g) || this.solid(g)) return false;
+      for (let x = g.x - sz / 2 + 2.5; x < g.x + sz / 2; x += 5) for (let y = g.y - sz / 2 + 2.5; y < g.y + sz / 2; y += 5) if (!set.has(x + ',' + y)) return false;
+      return placed.every((o) => this.cheb(m.pos[o.cid], g) - (this.sizeFt(o) + sz) / 2 >= gp - 0.01); };
+    for (const c of list) {
+      const sz = this.sizeFt(c); let g = null;
+      for (const gp of gap ? [gap, 0] : [0]) { for (const cell of cells) { const t = this.gsnap(cell, sz); if (fits(c, t, sz, gp)) { g = t; break; } } if (g) break; }
+      if (g) { m.pos[c.cid] = g; placed.push(c); } else if (prev[c.cid]) m.pos[c.cid] = prev[c.cid];
+    }
+    return placed.length;
+  },
+  placeWords(text) {
+    this.wordsText = text; const live = this.toks().filter((c) => !c.dead);
+    const floor = this.floorCells(); if (!floor.size) return toast('Build or draw some floor first', 'warn', 2000);
+    const clauses = String(text || '').split(/[,;.\n]+|\bthen\b/i).map((x) => x.trim()).filter(Boolean);
+    if (!clauses.length) return toast('Type who goes where, e.g. “enemies in the corridor”', 'info', 2200);
+    const said = [], miss = []; let prev = null;
+    for (const cl of clauses) {
+      const t = ' ' + fold(cl).replace(/[^a-z0-9 ]+/g, ' ') + ' ', who = this.wordsWho(t, live);
+      if (!who.list.length) { miss.push(`“${cl}”: ${who.why}`); continue; }
+      const where = this.wordsWhere(t, floor, prev, who.list);
+      if (!where.cells.length) { miss.push(`“${cl}”: ${where.why}`); continue; }
+      const n = this.putIn(who.list, where.cells, who.gap);
+      said.push(`${who.label} ${where.label}${n < who.list.length ? ` (${who.list.length - n} didn’t fit)` : ''}`); prev = who.list;
+    }
+    if (said.length) { this.save(); this.sel = null; this.paint(); this.panel(); }
+    toast([said.length ? said.join(' · ') : '', miss.join(' · ')].filter(Boolean).join(' - '), said.length ? (miss.length ? 'warn' : 'ok') : 'warn', 5000);
+  },
+
+  /* ---------- the side panel: every section folds ---------- */
+  foldSide() {
+    const box = $('#board .bd-side'); if (!box) return;
+    const cards = [...box.children].filter((c) => c.classList.contains('bd-card') && c.children.length > 1);
+    for (const c of cards) {
+      const h = c.firstElementChild, t = ((h.querySelector('b') || h).textContent || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().slice(0, 40); if (!t) continue;
+      c.dataset.fk = 'dndref.bdfold.' + t; c.classList.add('bd-fc'); c.classList.toggle('shut', safeLocal.get(c.dataset.fk) === '1');
+      if (!h.querySelector(':scope > .bd-fchev')) h.insertAdjacentHTML('beforeend', '<button class="bd-fchev" data-bdfold title="Fold or unfold this section" aria-label="Fold or unfold this section">▾</button>');
+    }
+    if (cards.length >= 2 && !box.querySelector(':scope > .bd-foldbar')) box.insertAdjacentHTML('afterbegin', '<div class="bd-foldbar"><button data-bdfoldall="1" title="Fold every section">Fold all</button><button data-bdfoldall="0" title="Unfold every section">Unfold all</button></div>');
+  },
+
   /** one colour per kind of monster: all goblins one, all giants another */
   KCOL: ['#d9483b', '#7c4dcc', '#e07a1f', '#c2185b', '#8d6e63', '#b8860b', '#546e7a', '#8e2a2a'],
   kcols() { const ks = [...new Set(Tracker.sorted().filter((x) => x.kind === 'mon').map((x) => Tracker.baseName(x)))]; return new Map(ks.map((k, i) => [k, this.KCOL[i % this.KCOL.length]])); },

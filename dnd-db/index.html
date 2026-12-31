@@ -2729,6 +2729,9 @@ body.board-open { overflow: hidden; }
 .bd-rng { position: absolute; border-radius: 50%; border: 2px dashed rgba(56,214,255,.75); background: radial-gradient(closest-side, rgba(56,214,255,.06), rgba(56,214,255,.10) 92%, rgba(56,214,255,0)); pointer-events: none; }
 .bd-rng span { position: absolute; left: 50%; top: calc(50% - 74px); transform: translateX(-50%); padding: 2px 9px; border-radius: 999px; background: #0b1017; color: #8fe8ff; font: 700 13px system-ui, sans-serif; white-space: nowrap; }
 .bd-tapme { font-style: normal; color: #8fe8ff; font-size: 12.5px; }
+
+.bd-gcard { border-color: #ffb020 !important; } .bd-gcard p { margin: 4px 0 0; }
+.bd-ini-r.grp { box-shadow: inset 4px 0 0 #ffb020 !important; background: rgba(255,176,32,.10) !important; }
 /* group orders */
 #board .bd-stage { user-select: none; -webkit-user-select: none; }
 .bd-tok.grp .bd-shape { stroke: #0a84ff; stroke-width: 4.5px; }
@@ -9554,7 +9557,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.15'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.16'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -13639,7 +13642,7 @@ const Board = {
       const shape = pc ? '<path class="bd-shape" d="M20 2.5 L38 35.5 L2 35.5 Z" stroke-linejoin="round"/>' : '<circle class="bd-shape" cx="20" cy="20" r="17.5"/>';
       const kcol = pc ? '' : kc.get(Tracker.baseName(c));
       return `<div class="bd-tok ${pc ? 'pc' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.down(c) || c.dead ? ' down' : ''}${m.conc[c.cid] ? ' conc' : ''}${caughtSet.has(c.cid) ? ' hit' : ''}${this.group.has(c.cid) ? ' grp' : ''}${F ? ' rg-' + (c === s ? 'me' : (F.out.get(c.cid) || { band: 'na' }).band) : ''}" data-cid="${c.cid}" style="left:${p.x}px;top:${p.y}px;--s:${sc.toFixed(2)}${kcol ? `;--tc:${kcol}` : ''}${caughtCol.has(c.cid) ? `;--hc:${caughtCol.get(c.cid)}` : ''}">`
-        + `<span class="bd-shadow"></span>${(() => { const o = F && c !== s && F.out.get(c.cid); return o && o.band !== 'out' ? `<b class="bd-dist rg-${o.band}">${o.d}</b>` : ''; })()}<span class="bd-pawn"><svg viewBox="0 0 40 40">${shape}<text x="20" y="${pc ? 29 : 20 + fs * 0.36}" text-anchor="middle" style="font-size:${fs}px">${esc(code)}</text></svg>${pct !== null ? `<span class="bd-hpbar${pct <= 0.5 ? ' bl' : ''}"><i style="width:${(pct * 100).toFixed(0)}%"></i></span>` : ''}</span>`
+        + `<span class="bd-shadow"></span>${(() => { const o = F && c !== s && F.out.get(c.cid); return o && o.band !== 'out' && o.d > 5 ? `<b class="bd-dist rg-${o.band}">${o.d}</b>` : ''; })()}<span class="bd-pawn"><svg viewBox="0 0 40 40">${shape}<text x="20" y="${pc ? 29 : 20 + fs * 0.36}" text-anchor="middle" style="font-size:${fs}px">${esc(code)}</text></svg>${pct !== null ? `<span class="bd-hpbar${pct <= 0.5 ? ' bl' : ''}"><i style="width:${(pct * 100).toFixed(0)}%"></i></span>` : ''}</span>`
         + `<span class="bd-name">${esc(name)}${role}${el ? ` · ${el > 0 ? '+' : ''}${el} ft` : ''}</span></div>`;
     }).join('');
   },
@@ -13714,7 +13717,7 @@ const Board = {
     if (sel && sel.t === 'zone') return this.zonePanel(box);
     let c = sel && sel.t === 'tok' ? Tracker.st.list.find((x) => x.cid === sel.id) : null;
     if (!c && !this.group.size && Tracker.st.turn && !Tracker.st.endedAt) { const cur = Tracker.st.list.find((x) => x.cid === Tracker.st.turn && x.kind !== 'lair' && m.pos[x.cid]); if (cur) c = cur; }
-    if (this.group.size > 1 || !c) { this.sel = null; box.innerHTML = (!m.zones.length && !m.bg ? this.startHtml() : '') + this.ordersHtml() + this.setupHtml() + (this.group.size > 1 ? '' : `<p class="hint bd-tip">Tap a token for its stats, distances and what it could do.</p>`) + this.overview(); return; }
+    if (this.group.size > 1 || !c) { this.sel = null; const gm = [...this.group].map((id) => Tracker.st.list.find((x) => x.cid === id)).filter((x) => x && x.kind !== 'pc'); box.innerHTML = (gm.length ? `<div class="bd-card bd-gcard"><b>${gm.length} monster${gm.length === 1 ? '' : 's'} picked</b><p>${gm.map((x) => esc(Tracker.nameOf(x))).join(', ')}</p><p class="hint">Click a party member (in the list or on the board) to send them to flank. Shift-click more rows to add or remove. Esc clears.</p></div>` : '') + (!m.zones.length && !m.bg ? this.startHtml() : '') + this.ordersHtml() + this.setupHtml() + (this.group.size > 1 ? '' : `<p class="hint bd-tip">Tap a token for its stats, distances and what it could do.</p>`) + this.overview(); return; }
     const lab = Tracker.labels(), name = Tracker.nameOf(c, lab), pc = c.kind === 'pc', P = pc ? Tracker.pc(c) : null, e = this.ent(c);
     const z = this.zoneAt(m.pos[c.cid]), el = this.elev(c), spd = this.speed(c);
     const others = this.toks().filter((x) => x !== c && !x.dead && m.pos[x.cid]).map((x) => ({ x, d: this.dist(c, x) })).sort((a, b2) => a.d - b2.d);
@@ -13929,7 +13932,20 @@ const Board = {
     if (b.cost > 2 * spd + 0.01) { if (!quiet) toast(`${nm} can’t get there this turn: ${b.cost} ft, Dash is ${2 * spd} ft`, 'warn', 2200); return false; }
     const from0 = { ...m.pos[cid] }; m.pos[cid] = b.g; this.save(); this.paint(); this.panel(); const oaT = this.moveNote(c, from0, b.g).oaTxt;
     if (!quiet) toast(`${oaT ? `⚠ ${oaT}. ` : ''}${nm} ${b.cost > spd ? 'Dashes' : 'moves'} ${b.cost} ft ${b.with ? `to flank ${tn} with ${Tracker.nameOf(b.with, lab)}` : `next to ${tn}, leaving the far side for a partner`}${b.cost > spd ? ' (no attack after a Dash)' : ''}.`, 'ok', 2600);
-    return { c, b };
+    return { c, b, from: from0 };
+  },
+  /** with monsters picked, clicking a party member sends them all to flank: pairs on opposite sides, then the next pair round the other way */
+  groupFlank(tid) {
+    const m = this.m, lab = Tracker.labels(), t = Tracker.st.list.find((x) => x.cid === tid);
+    const ids = [...this.group].filter((id) => id !== tid && Tracker.st.list.find((x) => x.cid === id && x.kind !== 'pc' && !x.dead && m.pos[id]));
+    if (!t || t.kind !== 'pc' || !ids.length) return false;
+    const went = [], cant = [], n0 = this.undoS.length;
+    for (const id of ids.sort((a, b) => this.cheb(m.pos[a], m.pos[tid]) - this.cheb(m.pos[b], m.pos[tid]))) { const r = this.flank(id, tid, true); const c = Tracker.st.list.find((x) => x.cid === id); if (r) went.push(r); else if (this.dist(c, t) > 5.01) cant.push(Tracker.nameOf(c, lab)); }
+    if (this.undoS.length > n0 + 1) this.undoS.length = n0 + 1; // one undo for the whole group
+    this.group.clear(); this.sel = { t: 'tok', id: tid }; this.paint(); this.panel();
+    const oa = went.flatMap((r) => this.oaOn(r.c, r.from, r.b.g).map((x) => Tracker.nameOf(x, lab)));
+    toast(`${went.length ? `${went.map((r) => `${Tracker.nameOf(r.c, lab)} (${r.b.cost} ft${r.b.cost > this.speed(r.c) ? ', Dash' : ''})`).join(', ')} flank ${Tracker.nameOf(t, lab)}.` : `Nobody could get next to ${Tracker.nameOf(t, lab)}.`}${cant.length ? ` Too far or no room: ${cant.join(', ')}.` : ''}${oa.length ? ` ⚠ Opportunity attacks from ${[...new Set(oa)].join(', ')}.` : ''}`, cant.length || oa.length ? 'warn' : 'ok', 4200);
+    return true;
   },
   /** the nearest two enemies go and flank this creature; again sends the next two round the other side */
   gang(tid) {
@@ -14167,6 +14183,8 @@ const Board = {
       const m = this.m, t = ev.target.closest('[data-bd]'), pk = ev.target.closest('[data-pick]');
       if (ev.target.closest('[data-bdidmg]')) return;
       const tb = ev.target.closest('[data-bdtab]'); if (tb) { this.sideTab = tb.dataset.bdtab; return this.panel(); }
+      if (pk && ev.shiftKey && pk.closest('.bd-init')) { const id = pk.dataset.pick, g = this.group; if (this.sel?.t === 'tok' && !g.size && this.sel.id !== id) g.add(this.sel.id); if (g.has(id)) g.delete(id); else g.add(id); this.sel = null; this.drawer = null; this.paint(); this.panel(); return; }
+      if (pk && this.groupFlank(pk.dataset.pick)) return;
       if (pk) { this.sel = { t: 'tok', id: pk.dataset.pick }; this.drawer = null; this.paint(); this.panel(); return; }
       const go = ev.target.closest('[data-bdgo]');
       if (go) { if (this.moveTo(this.sel.id, go.dataset.bdgo, !!go.dataset.dash)) { this.paint(); this.panel(); } return; }
@@ -14390,6 +14408,7 @@ const Board = {
         if (!moved && this.pickFor && ['pan', 'zone', 'tok'].includes(drag.k)) { const w = this.pickFor; this.pickFor = null; return this.startAt(w, this.gsnap(start)); }
         if (!moved && this.pickSpot && ['pan', 'zone', 'tok'].includes(drag.k)) { this.pickSpot = false; const tp = drag.k === 'tok' && m.pos[drag.id]; return this.setup('spot', tp ? { ...tp, cid: drag.id } : this.gsnap(start)); }
         if (!moved) {
+          if (drag.k === 'tok' && this.groupFlank(drag.id)) return;
           if (drag.k === 'tok') this.sel = this.sel && this.sel.id === drag.id ? null : { t: 'tok', id: drag.id };
           else if (drag.k === 'zone' || drag.k === 'size') this.sel = { t: 'zone', id: drag.z.id };
           else if (drag.k === 'tpl' || drag.k === 'aim') this.sel = { t: 'tpl', id: drag.t.id };

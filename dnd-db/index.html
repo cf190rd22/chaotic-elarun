@@ -398,8 +398,8 @@ blockquote.quote cite { display: block; font-size: 13px; color: var(--muted); fo
 .nav-hit { animation: navhit 1s ease-out; border-radius: 4px; }
 /* settings: bulk source tool */
 .bulk-src { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-.bulk-src label { display: inline-flex; gap: 6px; align-items: center; }
-.bulk-src select, .bulk-src input { max-width: 100%; }
+.bulk-src label { display: inline-flex; gap: 6px; align-items: center; min-width: 0; max-width: 100%; flex: 1 1 auto; }
+.bulk-src select, .bulk-src input { max-width: 100%; min-width: 0; flex: 1 1 auto; }
 button.linkish { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 /* encounter roller */
 #toolPane { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); background: var(--panel); }
@@ -1095,6 +1095,7 @@ body.combat-right #toolPane .rr-top .tr-close { right: auto; left: 8px; }
 /* source management */
 .src-admin-row { display: grid; grid-template-columns: minmax(0,1fr) 78px auto auto; gap: 8px; align-items: center; margin-bottom: 6px; }
 .src-admin-row .hint { white-space: nowrap; }
+@media (max-width: 560px) { .src-admin-row { grid-template-columns: minmax(0,1fr) auto auto; } .src-admin-row input { grid-column: 1 / -1; } }
 a.xref.local { text-decoration-style: dashed; }
 a.xref { color: var(--accent); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; cursor: pointer; }
 a.xref:hover { text-decoration-style: solid; }
@@ -1888,6 +1889,27 @@ button.pp-rlab.roll:active { transform: scale(.93); }
 .pp-tools { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .pp-tools button { font-size: 13.5px; padding: 7px 12px; border-radius: 10px; white-space: nowrap; }
 .pp-tools button:disabled { opacity: .6; cursor: default; }
+.pp-subs em, .pp-tools em { font-style: normal; }
+.pp-tmin { display: none; }
+/* phone: one row of tabs, small tools, and a bar you can shrink to a strip */
+@media (max-width: 600px) {
+  .pp-top { padding: 6px 0; margin-bottom: 8px; gap: 6px; }
+  .pp-top .pp-subs { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 11px; }
+  .pp-top .pp-subs button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 1px 4px; font-size: 10.5px; line-height: 1.15; min-width: 0; }
+  .pp-top .pp-subs button span { font-size: 17px; line-height: 1.1; }
+  .pp-top .pp-subs button em { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .pp-top .pp-tools { width: 100%; }
+  .pp-top .pp-tools button { padding: 5px 11px; font-size: 13px; min-height: 32px; }
+  .pp-tmin { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; }
+  .pp-top.mini { display: flex; flex-wrap: nowrap; align-items: center; }
+  .pp-top.mini .pp-subs { display: flex; width: auto; flex: 1 1 auto; min-width: 0; padding: 2px; }
+  .pp-top.mini .pp-subs button:not(.on) { display: none; }
+  .pp-top.mini .pp-subs button.on { flex-direction: row; gap: 6px; font-size: 14px; padding: 6px 12px; }
+  .pp-top.mini .pp-subs button.on span { font-size: 15px; }
+  .pp-top.mini .pp-tools { width: auto; flex: 0 0 auto; flex-wrap: nowrap; margin: 0; }
+  .pp-top.mini .pp-tools em, .pp-top.mini .pp-pinonly { display: none; }
+  .pp-top.mini .pp-tools button { padding: 5px 9px; }
+}
 .pp-step > summary .pp-clr { margin-left: auto; align-self: center; flex: none; font-size: 13px; padding: 4px 11px; border-radius: 999px; }
 .toast .toast-act { margin-left: 12px; font-weight: 700; color: var(--accent); background: none; border: 0; padding: 0 2px; cursor: pointer; font-size: 14px; }
 /* pinned pages side by side, like split view */
@@ -2448,7 +2470,9 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 .form-grid label, .stack label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 600; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
-fieldset { border: 1px solid var(--border); border-radius: 8px; margin: 0 0 14px; padding: 10px 14px; }
+fieldset { border: 1px solid var(--border); border-radius: 8px; margin: 0 0 14px; padding: 10px 14px; min-width: 0; } /* a fieldset otherwise never shrinks below its widest line, and the dialog scrolls sideways */
+dialog select, dialog input:not([type=checkbox]):not([type=radio]), dialog textarea { max-width: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* stop iOS blowing up text when something is too wide */
 legend { font-weight: 700; font-family: var(--serif); padding: 0 6px; }
 .field-row { display: grid; grid-template-columns: 180px 1fr auto; gap: 6px; margin-bottom: 6px; }
 .abil-inputs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
@@ -3005,6 +3029,10 @@ body.board-open { overflow: hidden; }
 #board#board .bd-lines .bd-co { fill: rgba(233,238,245,.45); } #board#board .bd-lines .bd-co.big { fill: #e9eef5; opacity: .8; }
 #board#board .bd-help { background: rgba(10,15,22,.92); border-color: #1f2a38; }
 #board#board .bd-tok.pc { --tc: #2f8cf0; } #board#board .bd-tok.mon { --tc: var(--tc-k, #ff4d4d); }
+#board#board .bd-tok.ally .bd-shape { stroke: #fff; stroke-width: 2.5; stroke-dasharray: 5 3; }
+.bd-ally { margin-left: auto; border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+.bd-allyt { color: #1fae63; font-weight: 600; font-size: 11.5px; }
+.bd-ally.on { background: #1fae63; border-color: #1fae63; color: #fff; }
 #board#board .bd-pawn svg { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--tc) 75%, transparent)) drop-shadow(0 3px 4px rgba(0,0,0,.6)); }
 #board#board .bd-name { color: #f1f5f9; text-shadow: 0 1px 3px #000; }
 #board#board .bd-init, #board#board .bd-side { background: #090e14; }
@@ -4050,9 +4078,9 @@ async function adoptCombat(c) {
 
 const stamp = () => { const d = new Date(), pad = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`; };
 /** The whole app as one .html file with your data (entries, collections, icons, party, encounters) built in. */
-function appWithData({ ass = true, screen = true, prep = true } = {}) {
-  // the GM book never goes into a copy (it's someone else's book); the Prep tab and your prep sheets do, if you choose
-  const json = JSON.stringify({ ...exportPayload([...App.entries.values()], { full: true }), prefs: { ass, ...(prep && !Prep.off && Prep.preps.length ? { preps: Prep.preps } : {}) } }).replace(/</g, '\\u003c');
+function appWithData({ ass = true, screen = true, prep = true, mine = null } = {}) {
+  // your own copy carries everything (mine: the GM book, cards, prep state, Forge, the fight and its maps); a friend's copy leaves those out
+  const json = JSON.stringify({ ...exportPayload([...App.entries.values()], { full: true }), prefs: { ass, ...(prep && !Prep.off && Prep.preps.length ? { preps: Prep.preps } : {}) }, ...(mine ? { mine: prep ? mine : { ...mine, prep: undefined } } : {}) }).replace(/</g, '\\u003c');
   let src = APP_SOURCE.replace(/(<html[^>]*?)\s+data-theme="[^"]*"/, '$1');
   if (!ass) {
     // leave the guide out for real: drop its text and lock the tools off in the copy
@@ -4080,6 +4108,37 @@ function appWithData({ ass = true, screen = true, prep = true } = {}) {
   const head = old >= 0 ? src.slice(0, old) : src.slice(0, at);
   return head + `<script id="seedData" type="application/json">${json}<\/script>\n` + src.slice(at);
 }
+/** Everything that otherwise lives only in this browser: the loaded GM book and Story Engine cards, Prep favourites and
+ *  snapshots, Forge states, the current fight and board, and its map images. For your own exports and copies only. */
+async function personalData() {
+  const out = {};
+  if (!Prep.off) out.prep = { books: Prep.books || [], pack: Prep.pack || null, state: Prep.st, preps: Prep.preps || [] };
+  try { out.forge = (await Store.getMeta('forgeStates')) || null; } catch (e) { /* none */ }
+  out.tracker = Tracker.st; out.imgs = {};
+  const mp = Tracker.st.map || {}, ids = new Set([...(mp.maps || []).map((r) => r.id), mp.bg && mp.bg.id].filter(Boolean));
+  for (const id of ids) { try { const d = await Store.getMeta('boardimg:' + id); if (d) out.imgs[id] = d; } catch (e) { /* skip */ } }
+  return out;
+}
+/** Back from a backup: fills in what this browser hasn't got, never overwrites what it has. */
+async function adoptPersonal(p) {
+  if (!p || typeof p !== 'object') return '';
+  const out = [];
+  if (p.prep && !Prep.off) {
+    const nb = (p.prep.books || []).filter((b) => b && b.id && !(Prep.books || []).some((x) => x.id === b.id));
+    if (nb.length) { Prep.books = [...(Prep.books || []), ...nb]; await Store.setMeta('gmBooks', Prep.books); out.push(nb.length === 1 ? `the book “${nb[0].title || nb[0].name || 'GM book'}”` : `${nb.length} GM books`); }
+    if (p.prep.pack && !Prep.pack) { Prep.pack = p.prep.pack; await Store.setMeta('gmStory', Prep.pack); out.push('the Story Engine cards'); }
+    const st0 = (await Store.getMeta('gmState')) || null;
+    if (p.prep.state && (!st0 || (!(st0.fav || []).length && !(st0.snaps || []).length && !(st0.sets || []).length))) { Prep.st = { ...Prep.st, ...p.prep.state }; await Store.setMeta('gmState', Prep.st); out.push('your Prep favourites and snapshots'); }
+    const np = Prep.adopt(p.prep.preps); if (np) out.push(`${np} prep sheet${np === 1 ? '' : 's'}`);
+    if (nb.length || p.prep.pack) Prep.index();
+  }
+  if (p.forge && typeof p.forge === 'object') { const cur = (await Store.getMeta('forgeStates')) || {}; let n = 0; for (const k of Object.keys(p.forge)) if (!(k in cur)) { cur[k] = p.forge[k]; n++; } if (n) { await Store.setMeta('forgeStates', cur); out.push(`${n} Forge state${n === 1 ? '' : 's'}`); } }
+  if (p.imgs) { let n = 0; for (const [id, d] of Object.entries(p.imgs)) { if (!(await Store.getMeta('boardimg:' + id))) { await Store.setMeta('boardimg:' + id, d); n++; } } if (n) out.push(`${n} map image${n === 1 ? '' : 's'}`); }
+  const t = p.tracker, here = Tracker.st;
+  if (t && Array.isArray(t.list) && !here.list.some((c) => c.kind !== 'pc') && !((here.map || {}).zones || []).length && !((here.map || {}).maps || []).length) { Object.assign(here, t); Tracker.syncParty(); Tracker.save(); out.push('the fight and board'); }
+  if (out.length && Prep.on) Prep.render();
+  return out.join(', ');
+}
 /** Save to a place you choose ("Save as…"), or to Downloads where the browser can't ask. */
 async function saveFileAs(name, text, { type = 'text/html', ext = '.html', label = 'D&D Reference (app with your data)' } = {}) {
   if (window.showSaveFilePicker) {
@@ -4101,18 +4160,21 @@ async function saveBackupFile() {
   const box = (id, on, label, hint) => `<label class="cp-opt"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${label}</b><br><span class="hint">${hint}</span></span></label>`;
   const opts = (Feat.locked ? '' : box('cpAss', true, 'The 😈 assholery tools and the Better combat DMing guide', 'Untick for a friend\u2019s copy: the guide and your notes are removed from the file.'))
     + (Screen.off ? '' : box('cpScreen', true, 'The Screen tab', 'Your DM screen: rules, tables, the NPC roller and names.'))
-    + (Prep.off ? '' : box('cpPrep', true, 'The Prep tab and your prep sheets', `Session prep, adventure guides and roll tables${Prep.preps.length ? ` (${Prep.preps.length} prep sheet${Prep.preps.length === 1 ? '' : 's'})` : ''}. A loaded GM book is never included: whoever opens the copy loads their own book file.`));
+    + box('cpMine', true, 'Everything you\u2019ve loaded', `Your GM book${Prep.off ? '' : `${(Prep.books || []).length ? ` (${Prep.books.length} loaded)` : ''}, Story Engine cards, Prep favourites and snapshots`}, Forge states, the current fight and board, and map images. Open the copy anywhere and nothing needs importing again. Untick for a friend\u2019s copy: the book and cards are commercial, so don\u2019t share them.`)
+    + (Prep.off ? '' : box('cpPrep', true, 'The Prep tab and your prep sheets', `Session prep, adventure guides and roll tables${Prep.preps.length ? ` (${Prep.preps.length} prep sheet${Prep.preps.length === 1 ? '' : 's'})` : ''}. Your GM book comes along only with \u201cEverything you\u2019ve loaded\u201d.`));
   if (opts) { if (!(await ask('Save a local copy', `<p>What goes in this copy?</p>${opts}<p class="hint">Anything you untick is taken out of the file and can\u2019t be switched back on there. Your own copy here is not changed.</p>`, [{ label: 'Cancel', value: null }, { label: 'Save the copy', value: true, kind: 'primary' }]))) return; }
   const ass = !Feat.locked && !!($('#cpAss') && $('#cpAss').checked), screen = !Screen.off && !!($('#cpScreen') && $('#cpScreen').checked), prep = !Prep.off && !!($('#cpPrep') && $('#cpPrep').checked);
-  try { html = appWithData({ ass, screen, prep }); } catch (err) { toast('Could not build the copy: ' + err.message, 'err', 6000); return; }
+  const mine = $('#cpMine') && $('#cpMine').checked ? await personalData() : null;
+  try { html = appWithData({ ass, screen, prep, mine }); } catch (err) { toast('Could not build the copy: ' + err.message, 'err', 6000); return; }
   const saved = await saveFileAs(`dnd-reference-${stamp()}.html`, html);
   if (!saved) return;
   safeLocal.set('dndref.lastLocalSave', String(Date.now()));
   const el = $('#lastLocalSave'); if (el) el.textContent = `Last copy saved ${new Date().toLocaleString()}.`;
-  toast(`Saved ${saved}: the app with ${App.entries.size} entries, your party and encounters built in`, 'ok', 5000);
+  toast(`Saved ${saved}: the app with ${App.entries.size} entries, your party and encounters${mine ? ', your book, cards, prep, fight and maps' : ''} built in`, 'ok', 5000);
 }
 async function saveJsonFile() {
-  const saved = await saveFileAs(`dnd-reference-${stamp()}.json`, JSON.stringify(exportPayload([...App.entries.values()], { full: true }), null, 1), { type: 'application/json', ext: '.json', label: 'D&D Reference data (JSON)' });
+  const mine = await personalData();
+  const saved = await saveFileAs(`dnd-reference-${stamp()}.json`, JSON.stringify({ ...exportPayload([...App.entries.values()], { full: true }), prefs: { ...(!Prep.off && Prep.preps.length ? { preps: Prep.preps } : {}) }, mine }), { type: 'application/json', ext: '.json', label: 'D&D Reference data (JSON)' });
   if (saved) toast(`Saved ${saved}`, 'ok', 3000);
 }
 /** Opened from a saved copy: offer (or, in an empty browser, just load) the data built into the file. */
@@ -4125,7 +4187,7 @@ async function loadSeed() {
   if (raw.prefs && raw.prefs.ass === false && safeLocal.get('dndref.seedSeen') !== at) safeLocal.set('dndref.ass', '0');
   if (safeLocal.get('dndref.seedSeen') === at) return;
   safeLocal.set('dndref.seedSeen', at);
-  const empty = App.entries.size <= SAMPLE_ENTRIES.length;
+  const empty = App.entries.size <= SAMPLE_ENTRIES.length || (App.entries.size < 200 && [...App.entries.values()].every((e) => /^SRD/i.test(e.source || ''))); // only the built-in samples: just load it
   if (!empty) {
     const ok = await ask('Saved copy', `<p>This file has your data from <b>${esc(new Date(at).toLocaleString())}</b> (${payload.entries.length} entries${payload.combat?.party?.length ? `, party of ${payload.combat.party.length}` : ''}).</p><p>This browser already has ${App.entries.size} entries. Merge the file’s data in? Newer versions win; nothing is deleted.</p>`,
       [{ label: 'Not now', value: null }, { label: 'Merge', value: true, kind: 'primary' }]);
@@ -4137,7 +4199,8 @@ async function loadSeed() {
   const r = await App.merge(payload.entries);
   const cb = await adoptCombat(payload.combat);
   if (raw.prefs && raw.prefs.preps && !Prep.off) Prep.adopt(raw.prefs.preps);
-  toast(`Loaded the saved copy: ${r.added} new, ${r.updated} updated${cb ? `, ${cb}` : ''}`, 'ok', 5000);
+  const mn = await adoptPersonal(raw.mine);
+  toast(`Loaded the saved copy: ${r.added} new, ${r.updated} updated${cb ? `, ${cb}` : ''}${mn ? `, ${mn}` : ''}`, 'ok', 6000);
 }
 function exportPayload(entries, { full = false } = {}) {
   return {
@@ -9836,7 +9899,9 @@ const Importer = {
     const r = await App.merge(payload.entries);
     try { await SubFix.apply(); } catch (err) { logInfo('subclass tidy failed: ' + err.message); }
     const cb = await adoptCombat(payload.combat);
-    toast(`Imported: ${r.added} new, ${r.updated} updated, ${r.kept} unchanged${nIcons ? `, ${nIcons} custom icons` : ''}${cb ? `, ${cb}` : ''}.`, 'ok', 6000);
+    if (raw.prefs && raw.prefs.preps && !Prep.off) Prep.adopt(raw.prefs.preps);
+    const mn = await adoptPersonal(raw.mine);
+    toast(`Imported: ${r.added} new, ${r.updated} updated, ${r.kept} unchanged${nIcons ? `, ${nIcons} custom icons` : ''}${cb ? `, ${cb}` : ''}${mn ? `, ${mn}` : ''}.`, 'ok', 7000);
   },
 };
 
@@ -10077,7 +10142,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.34'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.35'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11840,7 +11905,7 @@ const Uses = {
    PREP: a game-master book's roll tables, adventure guides and a
    session-prep sheet. The book itself is never part of this file: it is
    loaded from a local book file into browser storage (meta 'gmBooks'),
-   which exports, GitHub backups and copies of the app leave out.
+   which only your own exports and copies carry (GitHub backups and friends' copies leave it out).
    ===================================================================== */
 const PREP_STEPS = [
   { t: 'Review the characters', q: 'Who are they, what do they want, what happened last time?' },
@@ -11859,7 +11924,7 @@ const ppRnd = (n) => {
 };
 
 /* Story spreads: card layouts for a Story Engine pack. The pack itself (the card text) is loaded locally
-   like the GM book (meta 'gmStory'): never part of this file, exports, backups or shared copies. */
+   like the GM book (meta 'gmStory'): never part of this source file; only your own exports and copies carry it (personalData). */
 const seC = (t, o = {}) => ({ t, ...o });
 const SE_LAYOUTS = {
   seed: [{ cards: [seC('agent', { tg: 'Agent' }), seC('engine', { tg: 'Engine' }), seC('anchor', { tg: 'Anchor' }), seC('conflict', { tg: 'Conflict' })] }, { label: 'Aspect - tuck onto any card', cards: [seC('aspect')] }],
@@ -12014,7 +12079,7 @@ const Prep = {
     const body = this.sub === 'prep' ? this.prepHtml() : this.sub === 'saved' ? this.savedHtml() : this.sub === 'story' ? this.storyHtml() : !this.books.length ? this.emptyHtml() : this.sub === 'adv' ? this.advHtml() : this.sub === 'tables' ? this.tablesHtml() : this.guideHtml();
     const np = (this.st.pins || []).length;
     const body2 = this.sub === 'prep' && np ? `<div class="pp-desk prepd${this.pinMax != null ? ' has-max' : ''}" style="grid-template-columns: minmax(440px, 1.5fr) repeat(${np}, minmax(0, 1fr))">${body}${this.panesHtml()}</div>` : body;
-    el.innerHTML = `<div class="pp"><div class="pp-top"><div class="pp-subs" role="tablist">${subs.map(([k, i, l]) => `<button role="tab" aria-selected="${this.sub === k}" class="${this.sub === k ? 'on' : ''}" data-pp="sub" data-k="${k}"><span aria-hidden="true">${i}</span> ${l}</button>`).join('')}</div>${this.toolsHtml()}</div>
+    el.innerHTML = `<div class="pp"><div class="pp-top${safeLocal.get('dndref.ppTopMin') === '1' ? ' mini' : ''}"><div class="pp-subs" role="tablist">${subs.map(([k, i, l]) => `<button role="tab" aria-selected="${this.sub === k}" class="${this.sub === k ? 'on' : ''}" data-pp="sub" data-k="${k}" title="${l}"><span aria-hidden="true">${i}</span> <em>${l}</em></button>`).join('')}</div>${this.toolsHtml()}</div>
       <div class="pp-body">${body2}</div><input type="file" id="ppFile" accept=".json,application/json" hidden></div>`;
     for (const x of el.querySelectorAll('.pp-pane')) { const y = ps.get(x.dataset.pane); if (y) x.scrollTop = y; }
     this.grow(); this.fit(); this.foldList();
@@ -12022,8 +12087,9 @@ const Prep = {
   toolsHtml() {
     const u = this.undoS[this.undoS.length - 1], r = this.redoS[this.redoS.length - 1], n = (this.st.pins || []).length;
     return `<div class="pp-tools">${n ? `<button class="pp-pinonly" data-pp="listoff" title="${this.listOff ? 'Show the list again' : 'Hide the list to give the pages more room'}">${this.listOff ? '☰ Show list' : '☰ Hide list'}</button><button class="pp-pinonly" data-pp="pinsclear" title="Close every pinned page">Close pinned (${n})</button>` : ''}`
-      + `<button data-pp="undo"${u ? '' : ' disabled'} title="${u ? esc('Undo: ' + u.label) + ' (⌘/Ctrl+Z)' : 'Nothing to undo in your prep'}">↶ Undo</button>`
-      + `<button data-pp="redo"${r ? '' : ' disabled'} title="${r ? esc('Redo: ' + r.label) + ' (⇧⌘Z / Ctrl+Y)' : 'Nothing to redo'}">↷ Redo</button></div>`;
+      + `<button data-pp="undo"${u ? '' : ' disabled'} title="${u ? esc('Undo: ' + u.label) + ' (⌘/Ctrl+Z)' : 'Nothing to undo in your prep'}">↶ <em>Undo</em></button>`
+      + `<button data-pp="redo"${r ? '' : ' disabled'} title="${r ? esc('Redo: ' + r.label) + ' (⇧⌘Z / Ctrl+Y)' : 'Nothing to redo'}">↷ <em>Redo</em></button>`
+      + `<button class="pp-tmin" data-pp="tmin" title="Make this bar smaller or bigger" aria-label="Minimise or expand the bar">${safeLocal.get('dndref.ppTopMin') === '1' ? '▾' : '▴'}</button></div>`;
   },
   syncTools() { const t = $('#detail .pp-tools'); if (t) t.outerHTML = this.toolsHtml(); },
   grow() { for (const t of document.querySelectorAll('#detail .pp-notes')) { t.style.height = 'auto'; t.style.height = Math.max(76, t.scrollHeight + 2) + 'px'; } },
@@ -12918,6 +12984,7 @@ const Prep = {
       const a = el.dataset.pp, card = el.closest('[data-ppt]'), t = card && this.T.get(card.dataset.ppt);
       const mod = ev.shiftKey || ev.metaKey || ev.ctrlKey;
       if (a === 'sub') return this.setSub(el.dataset.k);
+      if (a === 'tmin') { const on = safeLocal.get('dndref.ppTopMin') !== '1'; safeLocal.set('dndref.ppTopMin', on ? '1' : '0'); const tp = $('#detail .pp-top'); if (tp) tp.classList.toggle('mini', on); el.textContent = on ? '▾' : '▴'; this.fit(); return; }
       if (a === 'undo') return this.undo();
       if (a === 'redo') return this.redo();
       if (a === 'lfold') { const L = $('#ppL'); if (L) for (const h of L.querySelectorAll('.pp-lh')) safeLocal.set('dndref.open.' + this.lhKey(h), el.dataset.v); this.foldList(); return; }
@@ -15212,7 +15279,8 @@ const Board = {
   },
   band(ft) { return this.BANDS.find(([n]) => ft <= n + 0.01); },
   toks() { return Tracker.st.list.filter((c) => c.kind !== 'lair' && !(c.hidden && !c.dead)); },
-  team(c) { return c.kind === 'pc' ? 'pc' : 'mon'; },
+  team(c) { return c.kind === 'pc' || c.ally ? 'pc' : 'mon'; }, // allies fight on the party's side
+  foe(c) { return c.kind === 'mon' && !c.ally; },
   ft(d) { return d === Infinity ? '?' : `${Math.round(d / 5) * 5} ft`; },
   down(c) { return c.kind === 'pc' ? false : c.hp <= 0; }, // the players run their own hit points
   ent(c) { return c && c.eid ? App.entries.get(c.eid) : null; },
@@ -15561,8 +15629,8 @@ const Board = {
       const role = pc && m.role[c.cid] ? ` · ${esc(this.ROLES[m.role[c.cid]])}` : '', el = this.elev(c);
       const sc = Math.max(0.5, Math.min(3.4, this.sizeFt(c) * this.pxft() * this.kAt(m.pos[c.cid]) * 0.95 / 38)), fs = code.length > 2 ? 12 : code.length > 1 ? 15 : 18;
       const shape = pc ? '<path class="bd-shape" d="M20 2.5 L38 35.5 L2 35.5 Z" stroke-linejoin="round"/>' : '<circle class="bd-shape" cx="20" cy="20" r="17.5"/>';
-      const kcol = pc ? '' : kc.get(Tracker.baseName(c));
-      return `<div class="bd-tok ${pc ? 'pc' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.down(c) || c.dead ? ' down' : ''}${!pc && pct !== null && pct > 0 && pct <= 0.5 ? ' bloody' : ''}${(m.react || {})[c.cid] ? ' reused' : ''}${m.conc[c.cid] ? ' conc' : ''}${caughtSet.has(c.cid) ? ' hit' : ''}${this.group.has(c.cid) ? ' grp' : ''}${F ? ' rg-' + (c === s ? 'me' : (F.out.get(c.cid) || { band: 'na' }).band) : ''}" data-cid="${c.cid}" style="left:${p.x}px;top:${p.y}px;--s:${sc.toFixed(2)}${kcol ? `;--tc:${kcol}` : ''}${caughtCol.has(c.cid) ? `;--hc:${caughtCol.get(c.cid)}` : ''}">`
+      const kcol = pc ? '' : c.ally ? '#1fae63' : kc.get(Tracker.baseName(c));
+      return `<div class="bd-tok ${pc ? 'pc' : 'mon'}${c.ally ? ' ally' : ''}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.down(c) || c.dead ? ' down' : ''}${!pc && pct !== null && pct > 0 && pct <= 0.5 ? ' bloody' : ''}${(m.react || {})[c.cid] ? ' reused' : ''}${m.conc[c.cid] ? ' conc' : ''}${caughtSet.has(c.cid) ? ' hit' : ''}${this.group.has(c.cid) ? ' grp' : ''}${F ? ' rg-' + (c === s ? 'me' : (F.out.get(c.cid) || { band: 'na' }).band) : ''}" data-cid="${c.cid}" style="left:${p.x}px;top:${p.y}px;--s:${sc.toFixed(2)}${kcol ? `;--tc:${kcol}` : ''}${caughtCol.has(c.cid) ? `;--hc:${caughtCol.get(c.cid)}` : ''}">`
         + `<span class="bd-shadow"></span>${(() => { const o = F && c !== s && F.out.get(c.cid); return o && o.band !== 'out' && o.d > 5 ? `<b class="bd-dist rg-${o.band}">${o.d}</b>` : ''; })()}<span class="bd-pawn"><svg viewBox="0 0 40 40">${shape}<text x="20" y="${pc ? 29 : 20 + fs * 0.36}" text-anchor="middle" style="font-size:${fs}px">${esc(code)}</text></svg>${pct !== null ? `<span class="bd-hpbar${pct <= 0.5 ? ' bl' : ''}"><i style="width:${(pct * 100).toFixed(0)}%"></i></span>` : ''}</span>`
         + `<span class="bd-name">${esc(name)}${role}${el ? ` · ${el > 0 ? '+' : ''}${el} ft` : ''}</span></div>`;
     }).join('');
@@ -15639,7 +15707,7 @@ const Board = {
     if (sel && sel.t === 'zone') return this.zonePanel(box);
     let c = sel && sel.t === 'tok' ? Tracker.st.list.find((x) => x.cid === sel.id) : null;
     if (!c && !this.group.size && Tracker.st.turn && !Tracker.st.endedAt) { const cur = Tracker.st.list.find((x) => x.cid === Tracker.st.turn && x.kind !== 'lair' && m.pos[x.cid]); if (cur) c = cur; }
-    if (this.group.size > 1 || !c) { this.sel = null; const gm = [...this.group].map((id) => Tracker.st.list.find((x) => x.cid === id)).filter((x) => x && x.kind !== 'pc'); box.innerHTML = (gm.length ? `<div class="bd-card bd-gcard"><b>${gm.length} monster${gm.length === 1 ? '' : 's'} picked</b><p>${gm.map((x) => esc(Tracker.nameOf(x))).join(', ')}</p><p class="hint">Click a party member (in the list or on the board) to send them to flank. Shift-click more rows to add or remove. Esc clears.</p></div>` : '') + (!m.zones.length && !m.bg ? this.startHtml() : '') + this.ordersHtml() + this.placeHtml() + this.setupHtml() + (this.group.size > 1 ? '' : `<p class="hint bd-tip">Tap a token for its stats, distances and what it could do.</p>`) + this.overview(); return; }
+    if (this.group.size > 1 || !c) { this.sel = null; const gm = [...this.group].map((id) => Tracker.st.list.find((x) => x.cid === id)).filter((x) => x && x.kind !== 'pc'); box.innerHTML = (gm.length ? `<div class="bd-card bd-gcard"><b>${gm.length} creature${gm.length === 1 ? '' : 's'} picked</b><p>${gm.map((x) => esc(Tracker.nameOf(x)) + (x.ally ? ' 🤝' : '')).join(', ')}</p><div class="bd-row"><button class="bd-ally${gm.every((x) => x.ally) ? ' on' : ''}" data-bd="ally" data-grp="1">${gm.every((x) => x.ally) ? '🤝 Allies ✓ (make enemies)' : '🤝 Make them allies / NPCs'}</button></div><p class="hint">Click a party member (in the list or on the board) to send them to flank. Shift-click more rows to add or remove. Esc clears.</p></div>` : '') + (!m.zones.length && !m.bg ? this.startHtml() : '') + this.ordersHtml() + this.placeHtml() + this.setupHtml() + (this.group.size > 1 ? '' : `<p class="hint bd-tip">Tap a token for its stats, distances and what it could do.</p>`) + this.overview(); return; }
     const lab = Tracker.labels(), name = Tracker.nameOf(c, lab), pc = c.kind === 'pc', P = pc ? Tracker.pc(c) : null, e = this.ent(c);
     const z = this.zoneAt(m.pos[c.cid]), el = this.elev(c), spd = this.speed(c);
     const others = this.toks().filter((x) => x !== c && !x.dead && m.pos[x.cid]).map((x) => ({ x, d: this.dist(c, x) })).sort((a, b2) => a.d - b2.d);
@@ -15653,12 +15721,12 @@ const Board = {
     const tab = pc ? 'reach' : (this.sideTab || 'sb'), tags = this.tags(), kc = this.kcols();
     box.innerHTML = (pc ? '' : `<div class="bd-tabbar"><div class="bd-seg bd-tabs"><button data-bdtab="sb" class="${tab === 'sb' ? 'on' : ''}" title="Q switches">Stat block</button><button data-bdtab="reach" class="${tab === 'reach' ? 'on' : ''}" title="Q switches">Reach and moves</button></div><kbd>Q</kbd></div>`)
       + `<div class="bd-card bd-who">`
-      + `<div class="bd-whoh"><span class="bd-whoi ${pc ? 'pc' : 'mon'}"${pc ? '' : ` style="background:${kc.get(Tracker.baseName(c))}"`}>${esc(tags.get(c.cid) || '?')}</span><div class="bd-whon"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${c.cid === Tracker.st.turn ? '<span class="bd-pill">Their turn</span>' : ''}</div>`
+      + `<div class="bd-whoh"><span class="bd-whoi ${pc ? 'pc' : 'mon'}"${pc ? '' : ` style="background:${c.ally ? '#1fae63' : kc.get(Tracker.baseName(c))}"`}>${esc(tags.get(c.cid) || '?')}</span><div class="bd-whon"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${c.cid === Tracker.st.turn ? '<span class="bd-pill">Their turn</span>' : ''}</div>`
       + `<div class="bd-vit"><div class="bd-vac"><small>AC</small><b>${esc((pc ? P.ac : c.ac) || '?')}</b></div><div class="bd-vhp">${pc ? '<div><span>HP: the player tracks it</span></div>' : `<div><b>${Number.isFinite(hpN) ? hpN : '?'}</b><span> / ${Number.isFinite(mxN) ? mxN : '?'} HP</span></div><i class="${pct !== null && pct <= 0.5 ? 'bl' : ''}"><em style="width:${((pct ?? 1) * 100).toFixed(0)}%"></em></i>`}</div><div class="bd-vsp"><small>Speed</small><b>${spd}</b></div></div>`
       + (pc ? '' : `<div class="bd-hpin"><input data-bdhp inputmode="numeric" placeholder="Damage, Enter  (−5 heals)" aria-label="Damage or healing"></div>`)
       + (() => { const L = this.moveLeft(c), u = this.turnUse(), ru = (m.react || {})[c.cid]; const mv = L === null ? '' : `<div class="bd-turn"><div class="bd-tmove"><small>Movement left</small><b>${L}<span> / ${spd * (u.dash ? 2 : 1)} ft</span></b><i><em style="width:${(100 * L / Math.max(1, spd * (u.dash ? 2 : 1))).toFixed(0)}%"></em></i></div><button class="bd-tbtn${u.dash ? ' on' : ''}" data-bdtu="dash" title="Shift+D">Dash</button></div>`;
         return mv + `<div class="bd-row bd-tflags"><button class="bd-tbtn${ru ? ' on' : ''}" data-bdtu="react" title="X">${ru ? 'Reaction used' : 'Reaction ready'}</button></div>`; })()
-      + `<div class="bd-meta">${z ? `<span>In <b>${esc(z.name)}</b></span>` : ''}${el ? `<span>Height <b>${el > 0 ? '+' : ''}${el} ft</b></span>` : ''}<label><input type="checkbox" data-bdconc${m.conc[c.cid] ? ' checked' : ''}> Concentrating</label></div>`
+      + `<div class="bd-meta">${z ? `<span>In <b>${esc(z.name)}</b></span>` : ''}${el ? `<span>Height <b>${el > 0 ? '+' : ''}${el} ft</b></span>` : ''}<label><input type="checkbox" data-bdconc${m.conc[c.cid] ? ' checked' : ''}> Concentrating</label>${pc ? '' : `<button class="bd-ally${c.ally ? ' on' : ''}" data-bd="ally" title="An ally or NPC fights on the party’s side: green on the board, left out of enemy orders and enemy placement">${c.ally ? '🤝 Ally / NPC ✓' : '🤝 Make ally / NPC'}</button>`}</div>`
       + (pc ? `<div class="bd-row bd-pcrow"><select data-bdrole aria-label="Role">${Object.entries(this.ROLES).map(([k, v]) => `<option value="${k}"${(m.role[c.cid] || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select><label class="hint">Speed <input data-bdspd type="number" step="5" min="0" value="${spd}" class="bd-num"></label><label class="hint">Reach <input data-bdreach type="number" step="5" min="5" value="${this.reachOf(c)}" class="bd-num"></label></div>` : '')
       + (areas.length ? `<div class="bd-row">${areas.map((a, i) => `<button data-bd="tplfrom" data-i="${i}" title="Place a ${a.area.size}-ft ${a.area.shape} from ${esc(name)}">◬ ${esc(a.name)} <small>${a.area.size} ft ${a.area.shape}</small></button>`).join('')}</div>` : '')
       + `</div>`
@@ -15681,7 +15749,7 @@ const Board = {
       + (z.area ? `<div class="bd-row bd-wrap"><span class="hint">Bring here:</span><button data-bd="bring" data-v="party">The party</button>${kinds.map((k) => `<button data-bd="bring" data-v="${esc(k)}">${esc(k)} ×${this.monsters().filter((c) => Tracker.baseName(c) === k).length}</button>`).join('')}</div>` : '')
       + `<div class="bd-row"><button data-bd="zdup">Duplicate</button><button data-bd="zdel" class="bd-del">Remove</button>${this.isBlk(z) || z.patch ? '<button data-bdzmore>Fewer settings</button>' : ''}</div></div>` + this.overview();
   },
-  monsters() { return this.toks().filter((c) => c.kind === 'mon' && !c.dead); },
+  monsters() { return this.toks().filter((c) => this.foe(c) && !c.dead); },
   propsPanel(box) {
     const q = fold(this.propQ || ''), pack = this.pack || BoardProps.packs[0];
     const items = BoardProps.list.filter((p) => (q ? fold(`${p.name} ${p.pack} ${p.kind}`).includes(q) : p.pack === pack));
@@ -16140,7 +16208,7 @@ const Board = {
     for (const [n, dx, dy, rot] of L) { const p = get(n); if (!p) continue; this.addPiece({ name: p.name, icon: p.icon, kind: p.kind, w: p.w, h: p.h, z: p.z, round: p.round, rot: rot || 0, x: Math.round(c.x + dx), y: Math.round(c.y + dy) }); }
   },
   bring(which, z) {
-    const m = this.m, list = this.toks().filter((c) => !c.dead && (which === 'party' ? c.kind === 'pc' : which === '*mons' ? c.kind === 'mon' : c.kind === 'mon' && Tracker.baseName(c) === which));
+    const m = this.m, list = this.toks().filter((c) => !c.dead && (which === 'party' ? c.kind === 'pc' : which === '*mons' ? this.foe(c) : c.kind === 'mon' && Tracker.baseName(c) === which));
     const cols = Math.max(1, Math.floor(z.w / 5) - 1), cx = z.x + z.w / 2, cy = z.y + z.h / 2;
     list.forEach((c) => delete m.pos[c.cid]);
     list.forEach((c, i) => { const col = i % cols, row = Math.floor(i / cols), n = Math.min(cols, list.length); const p = { x: z.x + z.w / 2 - (n - 1) * 2.5 + col * 5, y: z.y + 5 + row * 5 }; const a = (z.rot || 0) * Math.PI / 180, dx = p.x - cx, dy = p.y - cy; m.pos[c.cid] = this.freeNear(c.cid, { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) }); });
@@ -16233,6 +16301,7 @@ const Board = {
       if (a === 'drawer') { this.drawer = null; return this.panel(); }
       if (a === 'packall') { this.scene(this.pack || BoardProps.packs[0]); this.save(); this.fit(); this.panel(); return; }
       if (a === 'zdel') { m.zones = m.zones.filter((z) => z.id !== this.sel.id); this.sel = null; this.save(); return this.render(); }
+      if (a === 'ally') { this.toggleAlly(t.dataset.grp ? [...this.group] : [this.sel && this.sel.id]); return; }
       if (a === 'draw') { this.drawMode = !this.drawMode; this.syncDrawBar(); const sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; this.panel(); const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; if (this.drawMode) toast('Drag on the map: a rough line makes a corridor, a loop makes a room', 'ok', 2600); return; }
       if (a === 'words') { const ta = $('#board [data-bdwords]'); return this.placeWords(ta ? ta.value : this.wordsText || ''); }
       if (a === 'zdup') { const z = m.zones.find((x) => x.id === this.sel.id); const n = { ...z, id: uid(), x: z.x + 5, y: z.y + 5 }; m.zones.push(n); this.sel = { t: 'zone', id: n.id }; this.save(); return this.render(); }
@@ -16534,7 +16603,7 @@ const Board = {
   /** one tap: the party (or the enemies) start in this block, or at this spot, in a sensible formation */
   startAt(who, P, zid) {
     const m = this.m, z = zid && m.zones.find((x) => x.id === zid); if (z) P = { x: z.x + z.w / 2, y: z.y + z.h / 2 }; if (!P) return;
-    const live = this.toks().filter((c) => !c.dead), list = live.filter((c) => who === 'party' ? c.kind === 'pc' : c.kind === 'mon'), oth = live.filter((c) => m.pos[c.cid] && (who === 'party' ? c.kind !== 'pc' : c.kind === 'pc'));
+    const live = this.toks().filter((c) => !c.dead), list = live.filter((c) => c.kind !== 'lair' && this.team(c) === (who === 'party' ? 'pc' : 'mon')), oth = live.filter((c) => m.pos[c.cid] && c.kind !== 'lair' && this.team(c) !== (who === 'party' ? 'pc' : 'mon'));
     if (!list.length) return toast(who === 'party' ? 'No party on the board' : 'No monsters on the board', 'warn', 1600);
     const prev = {}; list.forEach((c) => { prev[c.cid] = m.pos[c.cid]; });
     const T = oth.length ? { x: oth.reduce((n, c) => n + m.pos[c.cid].x, 0) / oth.length, y: oth.reduce((n, c) => n + m.pos[c.cid].y, 0) / oth.length } : null;
@@ -16565,7 +16634,7 @@ const Board = {
     const again = this._lastStart === key; this._lastStart = key;
     const J = (p) => again ? { x: p.x + (Math.random() * 2 - 1) * 10, y: p.y + (Math.random() * 2 - 1) * 10 } : p;
     const at = ([fx, fy]) => J({ x: e.x + e.w * fx, y: e.y + e.h * fy }), mix = (a) => again ? a.map((v) => [Math.random(), v]).sort((p, q) => p[0] - q[0]).map((v) => v[1]) : a;
-    const live = this.toks().filter((c) => !c.dead), pcs = live.filter((c) => c.kind === 'pc'), mons = live.filter((c) => c.kind === 'mon');
+    const live = this.toks().filter((c) => !c.dead), pcs = live.filter((c) => c.kind === 'pc' || (c.kind === 'mon' && c.ally)), mons = live.filter((c) => this.foe(c));
     const prev = {}; live.forEach((c) => { prev[c.cid] = m.pos[c.cid]; delete m.pos[c.cid]; });
     const pcP = st.pc.map(at), frP = mix(st.fr.map(at)), bkP = mix((st.bk.length ? st.bk : st.fr).map(at));
     const cen = (ps) => ({ x: ps.reduce((n, p) => n + p.x, 0) / ps.length, y: ps.reduce((n, p) => n + p.y, 0) / ps.length }), E = cen(frP);
@@ -16834,7 +16903,13 @@ const Board = {
       + `<div class="bd-row"><button class="primary" data-bd="words">Place them</button></div>`
       + `<p class="hint">Say who (enemies, NPCs, a monster’s name, the party) and where: an area by the name on its label, beyond or this side of a door, or north, south, east or west. The party only moves if you name it.</p></div>`;
   },
-  isNpc(c) { if (c.kind === 'pc') return false; const e = this.ent(c); return !e || e.type !== 'monster' || (e.tags || []).some((t) => /\bnpc\b/i.test(t)) || /\bnpc\b/i.test(Tracker.nameOf(c) || ''); },
+  toggleAlly(ids) {
+    const list = ids.map((id) => Tracker.st.list.find((x) => x.cid === id)).filter((x) => x && x.kind === 'mon'); if (!list.length) return;
+    const on = !list.every((x) => x.ally); for (const c of list) { if (on) c.ally = true; else delete c.ally; }
+    Tracker.save(); this.save(); this.render();
+    toast(on ? `${list.length > 1 ? list.length + ' creatures are' : Tracker.nameOf(list[0]) + ' is'} on the party’s side now` : `${list.length > 1 ? list.length + ' creatures are' : Tracker.nameOf(list[0]) + ' is'} an enemy again`, 'ok', 1800);
+  },
+  isNpc(c) { if (c.kind === 'pc') return false; if (c.ally) return true; const e = this.ent(c); return !e || e.type !== 'monster' || (e.tags || []).some((t) => /\bnpc\b/i.test(t)) || /\bnpc\b/i.test(Tracker.nameOf(c) || ''); },
   wordsWho(t, live) {
     const lab = Tracker.labels(), esc2 = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const named = live.filter((c) => { const nm = fold(c.kind === 'pc' ? Tracker.nameOf(c, lab) : Tracker.baseName(c)).trim(); return nm.length > 2 && new RegExp(`\\b${esc2(nm)}(e?s)?\\b`).test(t); });
@@ -16843,7 +16918,7 @@ const Board = {
     const add = (f, l) => { const x = live.filter((c) => f(c) && !list.includes(c)); if (x.length) { list.push(...x); parts.push(l); } return x.length; };
     let why = '';
     if (/\b(party|pcs?|players?|heroes|adventurers)\b/.test(t)) add((c) => c.kind === 'pc', 'the party');
-    if (/\b(npcs?|allies|ally|friendlies|friendly)\b/.test(t) && !add((c) => this.isNpc(c), 'NPCs')) why = 'no NPCs on the board (NPCs are creatures that aren’t from a monster entry, or tagged npc); name them instead';
+    if (/\b(npcs?|allies|ally|friendlies|friendly)\b/.test(t) && !add((c) => this.isNpc(c), 'NPCs')) why = 'no NPCs or allies on the board yet: pick a creature and press 🤝 Ally, or name them';
     if (/\b(enem(y|ies)|monsters?|foes?|baddies|hostiles?|bad guys)\b/.test(t)) add((c) => c.kind !== 'pc' && !this.isNpc(c), 'enemies');
     if (/\b(everyone|everybody|all of them)\b/.test(t)) add(() => true, 'everyone');
     return { list, label: parts.join(' and ').replace(/^./, (x) => x.toUpperCase()), why: why || 'say who: enemies, NPCs, the party, or a name', gap: list.every((c) => c.kind === 'pc') || /\b(together|bunched|huddled|tight)\b/.test(t) ? 0 : 5 };
@@ -16972,7 +17047,7 @@ const Board = {
     const m = this.m, lab = Tracker.labels(), tags = this.tags(), code = (c) => tags.get(c.cid) || Tracker.nameOf(c, lab);
     const live = this.toks().filter((c) => !c.dead && m.pos[c.cid]);
     const party = this.setWho === 'party';
-    const mons = live.filter((c) => (party ? c.kind === 'pc' : c.kind === 'mon') && (!this.group.size || this.group.has(c.cid))), pcs = live.filter((c) => (party ? c.kind === 'mon' : c.kind === 'pc'));
+    const mons = live.filter((c) => (party ? c.kind === 'pc' || (c.kind === 'mon' && c.ally) : this.foe(c)) && (!this.group.size || this.group.has(c.cid))), pcs = live.filter((c) => (party ? this.foe(c) : c.kind === 'pc' || (c.kind === 'mon' && c.ally)));
     if (!mons.length) { toast(party ? 'No party on the board' : 'No monsters on the board', 'warn', 1800); return; }
     const roleOf = (c) => party ? (['ranged', 'caster', 'healer'].includes(m.role[c.cid]) ? 'back' : 'front') : this.role(c);
     const cen = (ps) => ({ x: ps.reduce((n, p) => n + p.x, 0) / ps.length, y: ps.reduce((n, p) => n + p.y, 0) / ps.length });
@@ -17021,7 +17096,7 @@ const Board = {
     this.lastOrder = { prev, out }; this.save(); this.sel = null; this.paint(); this.panel();
   },
   setupHtml() {
-    const m = this.m, mons = this.toks().filter((c) => c.kind === 'mon' && !c.dead && m.pos[c.cid]), pcsN = this.toks().filter((c) => c.kind === 'pc' && !c.dead && m.pos[c.cid]).length; if (!mons.length && !pcsN) return '';
+    const m = this.m, mons = this.toks().filter((c) => this.foe(c) && !c.dead && m.pos[c.cid]), pcsN = this.toks().filter((c) => c.kind === 'pc' && !c.dead && m.pos[c.cid]).length; if (!mons.length && !pcsN) return '';
     const party = this.setWho === 'party';
     const areas0 = m.zones.filter((z) => z.area && this.isBlk(z));
     const spRow = (who, l) => `<div class="bd-sp"><span class="bd-spl ${who}">${who === 'party' ? '▲' : '●'} ${l}</span>${areas0.map((z) => `<button data-bdsp="${who}:${z.id}">${esc(z.name)}</button>`).join('')}<button data-bdsp="${who}:tap" class="bd-sptap${this.pickFor === who ? ' on' : ''}">📍 ${this.pickFor === who ? 'Tap the board…' : 'Tap a spot'}</button></div>`;
@@ -17055,7 +17130,7 @@ const Board = {
       const cls = `bd-ini-r ${pc ? 'pc' : lair ? 'lair' : 'mon'}${c.cid === turn ? ' turn' : ''}${this.sel && this.sel.id === c.cid ? ' sel' : ''}${this.group.has(c.cid) ? ' grp' : ''}${c.dead || this.down(c) ? ' down' : ''}`;
       const z = !lair && m.pos[c.cid] && this.zoneAt(m.pos[c.cid]);
       const ac = pc ? P.ac : c.ac;
-      return `<div class="${cls}"${lair ? '' : ` data-pick="${c.cid}"`} role="button" tabindex="-1"><span class="bd-ini-n">${esc(ini ?? '–')}</span><span class="bd-ini-c"${!pc && !lair ? ` style="background:${kc.get(T.baseName(c))}"` : ''}>${esc(code)}</span><span class="bd-ini-nm"><span class="bd-ini-t" title="${esc(T.nameOf(c, lab))}">${esc(T.nameOf(c, lab))}</span><span class="bd-ini-sub">${(m.react || {})[c.cid] ? '<b class="bd-ini-re" title="Reaction used">R</b>' : ''}${pct !== null ? `<i class="bd-ini-hp${pct <= 0.5 ? ' bl' : ''}"><b style="width:${(pct * 100).toFixed(0)}%"></b></i>` : '<i class="bd-ini-hp none"></i>'}${ac ? `<small>AC ${esc(ac)}</small>` : ''}</span></span>`
+      return `<div class="${cls}"${lair ? '' : ` data-pick="${c.cid}"`} role="button" tabindex="-1"><span class="bd-ini-n">${esc(ini ?? '–')}</span><span class="bd-ini-c"${!pc && !lair ? ` style="background:${c.ally ? '#1fae63' : kc.get(T.baseName(c))}"` : ''}>${esc(code)}</span><span class="bd-ini-nm"><span class="bd-ini-t" title="${esc(T.nameOf(c, lab))}${c.ally ? ' (ally)' : ''}">${esc(T.nameOf(c, lab))}</span><span class="bd-ini-sub">${c.ally ? '<b class="bd-allyt">🤝 ally</b>' : ''}${(m.react || {})[c.cid] ? '<b class="bd-ini-re" title="Reaction used">R</b>' : ''}${pct !== null ? `<i class="bd-ini-hp${pct <= 0.5 ? ' bl' : ''}"><b style="width:${(pct * 100).toFixed(0)}%"></b></i>` : '<i class="bd-ini-hp none"></i>'}${ac ? `<small>AC ${esc(ac)}</small>` : ''}</span></span>`
         + (lair ? '' : pc ? `<span></span><span class="bd-ini-pl" title="The player tracks their own HP">player</span>` : `<span class="bd-ini-v${pct !== null && pct <= 0.5 ? ' bl' : ''}${pct === 0 ? ' dn' : ''}"><b>${Number.isFinite(hp) ? hp : '–'}</b></span><input class="bd-ini-d" data-bdidmg="${c.cid}" inputmode="text" placeholder="dmg" aria-label="Damage for ${esc(T.nameOf(c, lab))}. Enter deals it, Shift+Enter heals" title="Enter = damage, Shift+Enter = heal, 5+12 works">`) + `</div>`;
     }).join('');
   },
@@ -17100,7 +17175,7 @@ const Board = {
   order(txt) {
     const m = this.m, lab = Tracker.labels(), tags = this.tags(), nmOf = (c) => Tracker.nameOf(c, lab);
     const live = this.toks().filter((c) => !c.dead && m.pos[c.cid] && !this.down(c));
-    const left = new Set((this.group.size ? live.filter((c) => this.group.has(c.cid)) : live.filter((c) => c.kind === 'mon')).map((c) => c.cid));
+    const left = new Set((this.group.size ? live.filter((c) => this.group.has(c.cid)) : live.filter((c) => this.foe(c))).map((c) => c.cid));
     const prev = {}, out = [], placed = [];
     const clauses = String(txt).split(/\s*(?:[,;\n]|\bthen\b|\band\b(?=\s+(?:\d|the\s+rest|rest|others|all|[a-z]{1,3}\d*\s*[-–]))\s*)\s*/i).map((x) => x.trim()).filter(Boolean);
     if (!clauses.length) return null;
@@ -17156,7 +17231,7 @@ const Board = {
   },
   ordersHtml() {
     const lab = Tracker.labels(), tags = this.tags(), m = this.m;
-    const live = this.toks().filter((c) => !c.dead && m.pos[c.cid] && !this.down(c)), mons = live.filter((c) => c.kind === 'mon'), pcs = live.filter((c) => c.kind === 'pc');
+    const live = this.toks().filter((c) => !c.dead && m.pos[c.cid] && !this.down(c)), mons = live.filter((c) => this.foe(c)), pcs = live.filter((c) => c.kind === 'pc');
     if (!mons.length && !this.group.size) return '';
     const g = live.filter((c) => this.group.has(c.cid)), kinds = [...new Set(mons.map((c) => Tracker.baseName(c)))];
     const codes = (arr) => arr.map((c) => tags.get(c.cid)).join(' ');

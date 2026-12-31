@@ -2802,6 +2802,9 @@ body.board-open { overflow: hidden; }
 #board#board .bd-zone.plain.k-block { background: #c9d3de !important; border: 2px solid #ffffff !important; box-shadow: 0 4px 10px rgba(0,0,0,.6) !important; }
 .bd-lines polyline.bd-gpath { fill: none; stroke: #ffb020; stroke-width: 2.5; stroke-dasharray: 1 7; stroke-linecap: round; stroke-linejoin: round; } .bd-lines polyline.bd-gpath.dash { stroke: #a77bff; }
 #board .bd-zones { isolation: isolate; } /* shape pieces stack among themselves, under areas and shading */
+/* v .21: describe a map */
+.bd-idea textarea { width: 100%; box-sizing: border-box; min-height: 58px; resize: vertical; border-radius: 10px; padding: 8px 10px; font: inherit; background: #0a0f15; color: var(--text); border: 1px solid #2b3a4d; }
+.bd-idea .bd-row { margin-top: 8px; gap: 8px; } .bd-ideasaid b { color: var(--text); }
 /* group orders */
 #board .bd-stage { user-select: none; -webkit-user-select: none; }
 .bd-tok.grp .bd-shape { stroke: #0a84ff; stroke-width: 4.5px; }
@@ -9627,7 +9630,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.20'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.21'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -14391,7 +14394,8 @@ const Board = {
       const keep = (fn) => { const d = this.drawer, sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; fn(); this.drawer = d; this.panel(); const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; };
       const ly = ev.target.closest('[data-bdlay]'); if (ly) { const [c2, r2, g2] = ly.dataset.bdlay.split(',').map(Number); return keep(() => { if (c2) this.blocks(c2, r2, this.blkSize, false, g2 || 0); else this.emptyGrid(); this.m.layKey = ly.dataset.bdlay; }); }
       const shp = ev.target.closest("[data-bdplain]"); if (shp) return keep(() => this.plainShape(shp.dataset.bdplain));
-      const shz = ev.target.closest('[data-bdshsz]'); if (shz) { const L = [0.5, 0.75, 1, 1.25, 1.5, 2], i = L.indexOf(this.m.shapeSc || 1), sc = L[Math.max(0, Math.min(L.length - 1, (i < 0 ? 2 : i) + +shz.dataset.bdshsz))], k2 = (this.m.layKey || '').startsWith('shape:') ? this.m.layKey.slice(6) : null; return keep(() => { this.m.shapeSc = sc; if (k2) this.plainShape(k2, sc); }); }
+      const shz = ev.target.closest('[data-bdshsz]'); if (shz && (this.m.layKey === 'shape:idea')) { const L = [0.5, 0.75, 1, 1.25, 1.5, 2], i = L.indexOf(this.m.shapeSc || 1), sc = L[Math.max(0, Math.min(L.length - 1, (i < 0 ? 2 : i) + +shz.dataset.bdshsz))]; return keep(() => this.plainShape('idea', sc)); }
+      if (shz) { const L = [0.5, 0.75, 1, 1.25, 1.5, 2], i = L.indexOf(this.m.shapeSc || 1), sc = L[Math.max(0, Math.min(L.length - 1, (i < 0 ? 2 : i) + +shz.dataset.bdshsz))], k2 = (this.m.layKey || '').startsWith('shape:') ? this.m.layKey.slice(6) : null; return keep(() => { this.m.shapeSc = sc; if (k2) this.plainShape(k2, sc); }); }
       const su = ev.target.closest('[data-bdsetup]'); if (su) { if (su.dataset.bdsetup === 'spot') { this.pickSpot = !this.pickSpot; this.panel(); if (this.pickSpot) toast('Click the board where they gather', 'ok', 2000); return; } return this.setup(su.dataset.bdsetup); }
       const sa = ev.target.closest('[data-bdsetat]'); if (sa) return this.setup('zone', sa.dataset.bdsetat);
       const zm = ev.target.closest('[data-bdzmore]'); if (zm) { this.zMore = !this.zMore; return this.panel(); }
@@ -14442,6 +14446,9 @@ const Board = {
       if (a === 'flat') { m.flat = !m.flat; this.save(); return this.paint(); }
       if (a === 'fit') return this.fit();
       if (a === 'sb') { this.sbOpen = !this.sbOpen; return this.panel(); }
+      if (a === 'ideabuild' || a === 'ideaagain') { const ta = $('#board [data-bdidea]'), text = (ta ? ta.value : this.m.idea?.text || '').trim(); if (!text) { toast('Write a rough idea first', 'warn', 1400); ta?.focus(); return; }
+        const d0 = this.drawer, sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; this.m.idea = { text, seed: a === 'ideaagain' ? ((this.m.idea?.seed || 1) + 1) : (this.m.idea?.text === text ? this.m.idea.seed : 1) };
+        this.plainShape('idea'); this.drawer = d0; this.panel(); const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; return; }
       if (a === 'sbfold') { this.sbMin = !this.sbMin; try { localStorage.setItem('bd-sbmin', this.sbMin ? '1' : ''); } catch {} return this.panel(); }
       if (a === 'tools') { this.m.tools = !this.m.tools; Tracker.save(); return this.render(); }
       if (a === 'startfight') { Roller.st.activeId = null; Roller.save(); const st = Tracker.st; if (st.endedAt) Object.assign(st, { endedAt: null, startedAt: null, roundAt: null, turnAt: null, pausedAt: null, pausedMs: 0, roundPausedMs: 0, turnPausedMs: 0, roundLog: [] }); st.turn = null; st.round = 1; st.setup = false; Tracker.step(1); if (Tracker.st.turn) this.sel = { t: 'tok', id: Tracker.st.turn }; return this.render(); }
@@ -14780,8 +14787,65 @@ const Board = {
     market: ['Market square', [[0, 0, 80, 60, 'Mcobble'], [15, 15, 10, 5, 'P'], [35, 15, 10, 5, 'P'], [55, 15, 10, 5, 'P'], [15, 40, 10, 5, 'P'], [35, 40, 10, 5, 'P'], [55, 40, 10, 5, 'P']], [5, 25], [70, 25]],
     ledge: ['Cliff ledge', [[0, 0, 90, 50, 'V'], [0, 0, 90, 15, 'Mstone'], [30, 15, 15, 15, 'Mstone'], [60, 15, 5, 20, 'Mwood'], [55, 35, 20, 15, 'Mstone']], [5, 5], [60, 40]],
   },
+  /** a rough description → plain shapes. Keyword reading, not AI: it says what it understood and what it skipped */
+  ideaRead(text) {
+    const t = ` ${fold(text || '').replace(/[^a-z0-9 ]+/g, ' ')} `, N = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, couple: 2, few: 3, several: 4, pair: 2 }, num = (w) => N[w] || (+w > 0 ? Math.min(8, +w) : 0);
+    const S = { rooms: [], said: [], skip: [] }, has = (re) => re.test(t);
+    const re = /(?:\b(\d+|a|an|one|two|three|four|five|six|couple of|few|several|pair of)\s+)?(?:(small|tiny|little|big|large|huge|great|long|round|circular|wide|square)\s+)?(room|chamber|hall|cavern|cave|clearing|courtyard|arena|vault|crypt|cell|shrine|temple|throne room|kitchen|library|barracks)(s?)\b/g;
+    let mm; while ((mm = re.exec(t))) { const n = num((mm[1] || '').split(' ')[0]) || (mm[4] ? 2 : 1), adj = mm[2] || '', base = mm[3];
+      const sz = /small|tiny|little|cell/.test(adj + base) ? 20 : /big|large|huge|great|arena|throne|temple|courtyard|hall/.test(adj + base) ? (/huge|great/.test(adj) ? 60 : 45) : 30;
+      for (let i = 0; i < n && S.rooms.length < 8; i++) S.rooms.push({ w: /long/.test(adj) ? sz + 20 : sz, h: /long/.test(adj) ? Math.max(15, sz - 10) : sz, round: /round|circular|arena|clearing/.test(adj + base), base });
+      S.said.push(`${n > 1 ? n + ' ' : ''}${adj ? adj + ' ' : ''}${base}${n > 1 ? 's' : ''}`); }
+    const ft = /(\d{2,3})\s*(?:ft|feet|foot)?\s*(?:x|by)\s*(\d{2,3})/.exec(t); if (ft && S.rooms[0]) { S.rooms[0].w = Math.round(+ft[1] / 5) * 5; S.rooms[0].h = Math.round(+ft[2] / 5) * 5; S.said.push(`${S.rooms[0].w} × ${S.rooms[0].h} ft`); }
+    S.corr = has(/\b(corridor|passage|hallway|tunnel|path|road|walkway)s?\b/); S.long = has(/\blong (corridor|passage|hallway|tunnel|path|road)/); S.cw = has(/\bnarrow\b/) ? 5 : has(/\bwide (corridor|passage|tunnel|road)/) ? 15 : 10;
+    if (S.corr) S.said.push(`${S.long ? 'long ' : ''}${S.cw === 5 ? 'narrow ' : S.cw === 15 ? 'wide ' : ''}corridor`);
+    S.wind = has(/\b(winding|twisting|zig ?zag|snaking)\b/); if (S.wind) S.said.push('winding');
+    S.river = has(/\b(river|stream|creek|canal|moat)\b/); S.wide = has(/\b(wide|big|broad) (river|moat)\b/); S.ford = has(/\b(ford|shallow)/); S.bridge = has(/\bbridge/);
+    S.chasm = has(/\b(chasm|gorge|ravine|abyss|drop|cliff|pit)\b/) && !has(/fighting pit/);
+    if (S.river) S.said.push(`${S.ford ? 'shallow ' : ''}river${S.bridge ? ' with a bridge' : ''}`); if (S.chasm) S.said.push('chasm with a bridge');
+    S.pool = has(/\b(pool|pond|fountain|lake|well)\b/); if (S.pool) S.said.push('pool');
+    const cnt = (w) => { const r = new RegExp(`\\b(?:(\\d+|two|three|four|five|six|eight|few|several|couple of)\\s+)?(?:[a-z]+\\s+)?${w}`).exec(t); return r ? (num((r[1] || '').split(' ')[0]) || 0) : -1; };
+    const pc = cnt('(pillar|column|statue)s?'); S.pillars = pc < 0 ? 0 : pc || 4; if (S.pillars) S.said.push(`${S.pillars} pillars`);
+    const tc = cnt('(tree|boulder|rock|stone)s\\b'); S.trees = tc < 0 ? 0 : tc || 5; if (S.trees) S.said.push(`${S.trees} trees or boulders`);
+    const st = cnt('(stall|crate|barrel|table|cart|wagon)s?'); S.stalls = st < 0 ? 0 : st || 4; if (S.stalls) S.said.push(`${S.stalls} crates, stalls or tables`);
+    S.dais = has(/\b(dais|throne|altar|stage|platform)\b/); if (S.dais) S.said.push('raised dais at the far end');
+    S.mat = has(/\b(forest|wood(s|land)?|field|meadow|grass|outside|outdoor|glade|clearing|garden|park)\b/) ? 'grass' : has(/\b(desert|beach|sand|dune|arena)\b/) ? 'sand' : has(/\b(tavern|inn|ship|deck|wooden|cabin|barn|mill)\b/) ? 'wood' : has(/\b(temple|palace|marble|throne|castle|manor)\b/) ? 'marble' : has(/\b(street|town|market|village|cobble|square|courtyard)\b/) ? 'cobble' : has(/\b(cave|cavern|mine|dungeon|crypt|tomb|sewer|vault)\b/) ? 'stone' : '';
+    if (S.mat) S.said.push(`${S.mat} floor`);
+    if (!S.rooms.length) { if (S.corr) S.rooms = []; else S.rooms = [{ w: 40, h: 30, round: S.mat === 'grass', base: 'area' }]; }
+    if (S.rooms.length === 1) { const q = S.rooms[0]; q.w = Math.max(q.w, S.river || S.chasm ? 70 : 45); q.h = Math.max(q.h, 40); }
+    S.bar = has(/\b(bar|counter)\b/); if (S.bar) S.said.push('a bar counter');
+    const known = /^(room|rooms|chamber|hall|cavern|cave|clearing|courtyard|arena|vault|crypt|cell|shrine|temple|throne|kitchen|library|barracks|small|tiny|little|big|large|huge|great|long|round|circular|wide|square|corridor|passage|hallway|tunnel|path|road|walkway|narrow|winding|twisting|river|stream|creek|canal|moat|ford|shallow|bridge|chasm|gorge|ravine|abyss|drop|cliff|pool|pond|fountain|lake|well|pillar|pillars|column|columns|statue|statues|tree|trees|boulder|boulders|rock|rocks|stones|stall|stalls|crate|crates|barrel|barrels|table|tables|cart|wagon|dais|altar|stage|platform|forest|woods|woodland|field|meadow|grass|outside|outdoor|glade|garden|park|desert|beach|sand|dune|tavern|inn|ship|deck|wooden|cabin|barn|mill|palace|marble|castle|manor|street|town|market|village|cobble|mine|dungeon|tomb|sewer|broad|feet|foot|joined|connected|linked|between|across|over|middle|centre|center|side|with|and|then|leading|leads|into|from|through|each|both|other|another|some|lots|of|the|a|an|in|on|at|to|by|it|its|is|are|there|that|this|which|where|end|far|near|one|two|three|four|five|six|few|several|couple|pair|plus|also|full|filled|big|lit|bar|counter)$/;
+    S.skip = [...new Set(t.trim().split(/\s+/).filter((w) => w.length > 3 && !/^\d/.test(w) && !known.test(w) && !known.test(w.replace(/s$/, ''))))].slice(0, 8);
+    return S;
+  },
+  ideaDef(text, seed) {
+    const S = this.ideaRead(text); let r = (seed || 1) >>> 0; const rnd = () => { r = (r + 0x6D2B79F5) >>> 0; let x = Math.imul(r ^ (r >>> 15), 1 | r); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+    const f5 = (v) => Math.round(v / 5) * 5, mat = S.mat ? ' M' + S.mat : '', P = [], rooms = [];
+    const H = Math.max(30, ...S.rooms.map((q) => q.h)) + (S.wind ? 30 : 0), cw = S.cw, gap = S.corr ? (S.long ? 40 : 20) : 5;
+    let x = 0;
+    if (!S.rooms.length) { const L = S.long ? 100 : 70; P.push([0, f5(H / 2 - cw / 2), L, cw, mat]); rooms.push({ x: 0, y: f5(H / 2 - cw / 2), w: 15, h: cw }, { x: L - 15, y: f5(H / 2 - cw / 2), w: 15, h: cw }); x = L; }
+    S.rooms.forEach((q, i) => {
+      const y = f5((H - q.h) / 2 + (S.wind ? (rnd() - 0.5) * (H - q.h) : (rnd() - 0.5) * 10)), R = { x, y: Math.max(0, Math.min(H - q.h, y)), w: q.w, h: q.h, round: q.round };
+      if (i > 0) { const a = rooms[rooms.length - 1], lo = Math.max(a.y, R.y) + (a.round || R.round ? 5 : 0), hi = Math.min(a.y + a.h, R.y + R.h) - (a.round || R.round ? 5 : 0), cy = hi - lo >= cw ? f5(lo + (hi - lo - cw) * rnd()) : f5((a.y + a.h / 2 + R.y + R.h / 2) / 2 - cw / 2);
+        if (hi - lo >= cw) P.push([a.x + a.w - (a.round ? 5 : 0), cy, gap + (a.round ? 5 : 0) + (R.round ? 5 : 0), cw, mat]);
+        else { const ay = f5(a.y + a.h / 2 - cw / 2), by = f5(R.y + R.h / 2 - cw / 2), mx = f5(a.x + a.w + gap / 2 - cw / 2); P.push([a.x + a.w - 5, ay, mx - a.x - a.w + cw + 5, cw, mat], [mx, Math.min(ay, by), cw, Math.abs(ay - by) + cw, mat], [mx, by, R.x - mx + 5, cw, mat]); } }
+      P.push([R.x, R.y, R.w, R.h, (R.round ? 'R' : '') + mat]); rooms.push(R); x += q.w + gap; });
+    const W = x - gap, big = rooms.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a), rooms[0]), mid = rooms.length > 1 ? (rooms[0].x + rooms[0].w + rooms[1].x) / 2 : W / 2;
+    const band = (kind) => { const w = kind === 'V' ? 15 : S.wide ? 25 : S.ford ? 15 : 15, bx = f5(mid - w / 2); P.push([bx, -5, w, H + 10, kind]); if (kind === 'V' || S.bridge || !S.ford) { const by = f5((rooms[0].y + rooms[0].h / 2 + (rooms[1] || rooms[0]).y + (rooms[1] || rooms[0]).h / 2) / 2 - 5); P.push([bx, by, w, kind === 'V' ? 5 : 10, 'Mwood']); } };
+    if (S.river) band('W'); if (S.chasm) band('V');
+    if (S.pool) { const d = f5(Math.min(big.w, big.h) / 3); P.push([f5(big.x + big.w / 2 - d / 2), f5(big.y + big.h / 2 - d / 2), d, d, 'R W']); }
+    if (S.pillars) { const n = S.pillars, cols = Math.ceil(n / 2), sx = big.w / (cols + 1); for (let i = 0; i < n; i++) { const c = i % cols, row = i < cols ? 0 : 1; P.push([f5(big.x + sx * (c + 1) - 2.5), f5(big.y + (row ? big.h - 10 : 5)), 5, 5, 'P']); } }
+    const scatter = (n, w, h) => { for (let i = 0, tries = 0; i < n && tries < 200; tries++) { const q = rooms[Math.floor(rnd() * rooms.length)], px = f5(q.x + 5 + rnd() * Math.max(0, q.w - 10 - w)), py = f5(q.y + 5 + rnd() * Math.max(0, q.h - 10 - h)); if (q.w < 20 || P.some((z) => z[4] === 'P' && Math.abs(z[0] - px) < 10 && Math.abs(z[1] - py) < 10) || P.some((z) => /W|V|Mwood/.test(z[4]) && z !== P[0] && px < z[0] + z[2] + 5 && px + w > z[0] - 5 && py < z[1] + z[3] && py + h > z[1])) continue; P.push([px, py, w, h, 'P']); i++; } };
+    if (S.trees) scatter(S.trees, 5, 5); if (S.stalls) scatter(S.stalls, 10, 5);
+    if (S.bar) { const q = rooms[rooms.length - 1]; P.push([q.x + q.w - 15, f5(q.y + 5), 5, Math.max(10, f5(q.h - 20)), 'P']); }
+    if (S.dais) { const q = rooms[rooms.length - 1]; P.push([q.x + q.w - 10, f5(q.y + q.h / 2 - 7.5), 10, 15, 'H']); }
+    const minY = Math.min(...P.map((z) => z[1])); if (minY < 0) P.forEach((z) => { z[1] -= minY; });
+    const a = rooms[0], z = rooms[rooms.length - 1], sh = minY < 0 ? -minY : 0;
+    const Pp = [a.x + 5, a.y + sh + Math.max(5, a.h / 2 - 5)], Mp = rooms.length > 1 ? [z.x + Math.max(5, z.w / 2 - 5), z.y + sh + Math.max(5, z.h / 2 - 5)] : [a.x + a.w - 15, a.y + sh + Math.max(5, a.h / 2 - 5)];
+    return { def: ['Your idea', P, Pp, Mp], S };
+  },
   plainShape(k, sc) {
-    const d = this.SHAPES2[k]; if (!d) return; const m = this.m, [name, rects, P, M] = d; sc = sc || m.shapeSc || 1; m.shapeSc = sc;
+    const d = k === 'idea' ? this.ideaDef(this.m.idea?.text, this.m.idea?.seed).def : this.SHAPES2[k]; if (!d) return; const m = this.m, [name, rects, P, M] = d; sc = sc || m.shapeSc || 1; m.shapeSc = sc;
     m.zones = []; m.tpls = []; m.bg = null; m.sceneId = null; m.floor = ''; m.under = false; m.layKey = 'shape:' + k;
     const S = (v, min) => Math.max(min || 0, Math.round(v * sc / 5) * 5);
     for (const [x, y, w, h, ex = ''] of rects) { const f = ex.split(' '), mat = (f.find((t) => t[0] === 'M') || '').slice(1), z = { id: uid(), name: '', area: true, kind: 'plain', mat: mat || 'block', lock: true, plain: true, z: 0, rot: 0, x: S(x), y: S(y), w: S(w, 5), h: S(h, 5) };
@@ -14793,7 +14857,7 @@ const Board = {
       m.zones.push(z); }
     m.size = { w: S(Math.max(...rects.map((r) => r[0] + r[2]))), h: S(Math.max(...rects.map((r) => r[1] + r[3]))) };
     this.layOut(S(P[0]), S(P[1]), S(M[0]), S(M[1])); this.sel = null; this.lastOrder = null; this.save(); this.render(); this.fit();
-    toast(`${name}: plain floor, nothing in it`, 'ok', 1400);
+    if (k !== 'idea') toast(`${name}: plain floor, nothing in it`, 'ok', 1400);
   },
   emptyGrid() {
     const m = this.m; m.zones = []; m.tpls = []; m.bg = null; m.sceneId = null; m.floor = ''; m.under = false; m.size = { w: 100, h: 70 };
@@ -14802,7 +14866,12 @@ const Board = {
   startHtml() {
     const lay = [[2, 2, '2 × 2'], [2, 1, 'Side by side'], [3, 2, '3 × 2'], [3, 3, '3 × 3'], [3, 2, 'Rooms and passages', 15]];
     const mini = (c, r) => `<span class="bd-mini" style="grid-template-columns:repeat(${c},1fr)">${Array.from({ length: c * r }, (_, i) => `<i style="background:${this.BLKC[i]}"></i>`).join('')}</span>`;
-    return `<div class="bd-card"><div class="bd-h"><b>Start simple</b></div><p class="hint">Plain blocks on the 5-ft grid. Tap a block to name it and note what’s in it.</p>`
+    const idea = this.m.idea || {}, rd = idea.text ? this.ideaRead(idea.text) : null;
+    return `<div class="bd-card bd-idea"><div class="bd-h"><b>Describe a map</b><span class="hint">built from plain shapes</span></div>`
+      + `<textarea data-bdidea rows="2" placeholder="e.g. two small rooms joined by a long corridor, a river with a bridge, pillars in the big hall">${esc(idea.text || '')}</textarea>`
+      + `<div class="bd-row"><button class="primary" data-bd="ideabuild">Build it</button><button data-bd="ideaagain"${idea.text ? '' : ' disabled'} title="Same idea, laid out differently">Another version</button></div>`
+      + (rd ? `<p class="hint bd-ideasaid"><b>Built:</b> ${esc(rd.said.join(', ') || 'one plain room')}${rd.skip.length ? `<br><b>Not used:</b> ${esc(rd.skip.join(', '))}` : ''}</p>` : `<p class="hint">It reads keywords (rooms, corridors, river, bridge, chasm, pool, pillars, trees, crates, dais, forest or temple floors), not full sentences.</p>`) + `</div>`
+      + `<div class="bd-card"><div class="bd-h"><b>Start simple</b></div><p class="hint">Plain blocks on the 5-ft grid. Tap a block to name it and note what’s in it.</p>`
       + `<div class="bd-lays">${lay.map(([c, r, l, g]) => `<button data-bdlay="${c},${r},${g || 0}" class="${this.m.layKey === `${c},${r},${g || 0}` ? 'on' : ''}">${g ? `<span class="bd-mini" style="grid-template-columns:repeat(${c},1fr);gap:5px">${Array.from({ length: c * r }, (_, i) => `<i style="background:${this.BLKC[i]}"></i>`).join('')}</span>` : mini(c, r)}<span>${l}</span></button>`).join('')}<button data-bdlay="0,0"><span class="bd-mini empty"></span><span>Empty grid</span></button></div>`
       + `<label class="hint bd-blk">Each block <select data-bdblk>${[20, 30, 40, 60].map((v) => `<option value="${v}"${this.blkSize === v ? ' selected' : ''}>${v} × ${v} ft</option>`).join('')}</select></label>`
       + `<div class="bd-h" style="margin-top:12px"><b>Shapes</b><span class="hint">plain floor, walls are rock</span></div>`

@@ -1865,6 +1865,7 @@ button.pp-rlab.roll:active { transform: scale(.93); }
 .pp-lhroll { margin-left: auto; font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border-color: var(--accent-border); background: var(--accent-dim); color: var(--accent); }
 .pp-lhroll:hover { background: var(--accent); color: var(--accent-text); }
 .pp-set { display: grid; gap: 8px; }
+.pp-nth { font-size: 12px; color: var(--accent); font-weight: 700; margin-left: 6px; }
 .pp-sr { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
 .pp-sr.kept { border-color: var(--amber-border); background: var(--amber-dim); }
 .pp-sr.pop { animation: ppPop .28s ease-out; }
@@ -9923,7 +9924,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.29'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.30'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -11910,14 +11911,21 @@ const Prep = {
   },
 
   /* ---------- Roll sets: several tables rolled at once ---------- */
+  // A set holds slots, so one table can be rolled twice (Sly's "roll twice and mash it up").
+  // Results and keeps are stored by slot position.
   sr: {}, sl: {},
   setOf(k) {
     const m = /^set:(combo|grp|fav|my):?(.*)$/.exec(k || ''); if (!m) return null;
     const [, kind, r] = m, ok = (x) => this.T.has(x) && !this.T.get(x).ref;
-    if (kind === 'combo') { const i = r.indexOf(':'), bk = r.slice(0, i), b = this.book(bk), c = b && (b.combos || []).find((x) => x.name === r.slice(i + 1)); return c && { k, kind, name: c.name, keys: c.tables.map((id) => bk + ':' + id).filter(ok), step: c.step, note: 'Ready-made set' }; }
-    if (kind === 'grp') { const keys = [...this.T.values()].filter((t) => !t.ref && t.part === 'Random tables' && t.group === r).map((t) => t.key); return keys.length ? { k, kind, name: r, keys, note: 'Every table in this group' } : null; }
-    if (kind === 'fav') return { k, kind, name: 'Starred tables', keys: this.st.fav.filter(ok), note: 'Every table you\u2019ve starred' };
-    const my = (this.st.sets || []).find((x) => x.id === r); return my && { k, kind, name: my.name, keys: my.keys.filter(ok), my, note: 'Your set' };
+    const mk = (src, o) => { const slots = src.map((tk, i) => ({ k: tk, i })).filter((x) => ok(x.k)); return { k, kind, slots, keys: slots.map((x) => x.k), ...o }; };
+    if (kind === 'combo') { const i = r.indexOf(':'), bk = r.slice(0, i), b = this.book(bk), c = b && (b.combos || []).find((x) => x.name === r.slice(i + 1)); return c && mk(c.tables.map((id) => bk + ':' + id), { name: c.name, step: c.step, note: c.from ? 'From the book · ' + c.from : 'Ready-made set', why: c.why || '' }); }
+    if (kind === 'grp') { const keys = [...this.T.values()].filter((t) => !t.ref && t.part === 'Random tables' && t.group === r).map((t) => t.key); return keys.length ? mk(keys, { name: r, note: 'Every table in this group' }) : null; }
+    if (kind === 'fav') return mk(this.st.fav, { name: 'Starred tables', note: 'Every table you\u2019ve starred' });
+    const my = (this.st.sets || []).find((x) => x.id === r); return my && mk(my.keys, { name: my.name, my, step: my.step, note: 'Your set' });
+  },
+  setSum(set) {
+    const seen = new Map(); for (const k of set.keys) seen.set(k, (seen.get(k) || 0) + 1);
+    return [...seen].map(([k, n]) => this.T.get(k).title + (n > 1 ? ` ×${n}` : '')).join(', ');
   },
   allSets() {
     const out = [];
@@ -11933,34 +11941,43 @@ const Prep = {
   },
   rollSet(set, only) {
     const R = this.sr[set.k] = this.sr[set.k] || {}, L = this.sl[set.k] = this.sl[set.k] || new Set();
-    for (const k of set.keys) if (only ? k === only : !L.has(k)) R[k] = this.roll(this.T.get(k), true);
-    this._fresh = only || '*';
+    for (const x of set.slots) if (only != null ? x.i === only : !L.has(x.i)) R[x.i] = this.roll(this.T.get(x.k), true);
+    this._fresh = only != null ? only : '*';
   },
   setText(set) {
     const R = this.sr[set.k] || {};
-    return set.keys.filter((k) => R[k]).map((k) => this.text(this.T.get(k), R[k])).join(' · ');
+    return set.slots.filter((x) => R[x.i]).map((x) => this.text(this.T.get(x.k), R[x.i])).join(' · ');
+  },
+  /** Shift stored results and keeps after a slot is inserted (+1) or removed (-1) at position at. */
+  shiftSlots(sk, at, d) {
+    const R = this.sr[sk] || {}, L = this.sl[sk] || new Set(), R2 = {}, L2 = new Set();
+    for (const [i, v] of Object.entries(R)) { const n = +i; if (d < 0 && n === at) continue; R2[n >= at + (d > 0 ? 0 : 1) ? n + d : n] = v; }
+    for (const n of L) { if (d < 0 && n === at) continue; L2.add(n >= at + (d > 0 ? 0 : 1) ? n + d : n); }
+    this.sr[sk] = R2; this.sl[sk] = L2;
   },
   setDetail(set) {
     const R = this.sr[set.k] || {}, L = this.sl[set.k] || new Set(), fr = this._fresh; this._fresh = null;
-    const rows = set.keys.map((k) => {
-      const t = this.T.get(k), r = R[k], kept = L.has(k);
+    const cnt = new Map(), tot = new Map(); for (const k of set.keys) tot.set(k, (tot.get(k) || 0) + 1);
+    const rows = set.slots.map(({ k, i }) => {
+      const t = this.T.get(k), r = R[i], kept = L.has(i), nth = (cnt.get(k) || 0) + 1; cnt.set(k, nth);
+      const tag = tot.get(k) > 1 ? ` <span class="pp-nth">roll ${nth}</span>` : '';
       const val = r ? r.parts.map((p) => `<span class="pp-srp">${t.cols.length > 1 ? `<i>${esc(p.col)}</i>` : ''}<span class="pp-n">${p.n}</span>${this.linkify(p.text)}</span>`).join('') : '<span class="pp-srp muted">Not rolled yet</span>';
-      return `<div class="pp-sr${kept ? ' kept' : ''}${r && (fr === '*' && !kept || fr === k) ? ' pop' : ''}" data-k="${esc(k)}">
-        <div class="pp-srm"><button class="pp-link pp-srt" data-pp="sel" data-k="${esc(k)}" title="Open this table">d${t.die} · ${esc(t.title)}</button><div class="pp-srv">${val}</div></div>
-        <div class="pp-sra"><button data-pp="setone" title="Re-roll just this one">↻</button><button class="pp-keep${kept ? ' on' : ''}" data-pp="setkeep" title="Keep this result when you roll all again" aria-pressed="${kept}">${kept ? '🔒 Kept' : 'Keep'}</button>${set.my ? `<button data-pp="setrm" title="Take it out of this set" aria-label="Remove">×</button>` : ''}</div></div>`;
+      return `<div class="pp-sr${kept ? ' kept' : ''}${r && (fr === '*' && !kept || fr === i) ? ' pop' : ''}" data-s="${i}">
+        <div class="pp-srm"><button class="pp-link pp-srt" data-pp="sel" data-k="${esc(k)}" title="Open this table">d${t.die} · ${esc(t.title)}</button>${tag}<div class="pp-srv">${val}</div></div>
+        <div class="pp-sra"><button data-pp="setone" title="Re-roll just this one">↻</button><button class="pp-keep${kept ? ' on' : ''}" data-pp="setkeep" title="Keep this result when you roll all again" aria-pressed="${kept}">${kept ? '🔒 Kept' : 'Keep'}</button>${set.my ? `<button data-pp="settwice" title="Roll this table once more as well, to mash the results up">×2</button><button data-pp="setrm" title="Take it out of this set" aria-label="Remove">×</button>` : ''}</div></div>`;
     }).join('');
-    const any = Object.keys(R).length;
-    return this.dHead({ back: 'Tables', eyebrow: `✨ ${esc(set.note)}`, title: set.name, sub: `${set.keys.length} table${set.keys.length === 1 ? '' : 's'}, each rolled separately · results go to Prep › ${esc(PREP_STEPS[this.setStep(set) - 1].t)}`, nav: true })
-      + (set.keys.length ? `<div class="pp-rollbar"><button class="primary pp-big" data-pp="setroll">🎲 Roll all ${set.keys.length}</button><span class="hint">${L.size ? `${L.size} kept · ` : ''}Keep a result you like, then roll the rest again</span></div>` : '<p class="pp-tip">This set is empty. Open any table and use “Add to a set”.</p>')
+    const any = Object.keys(R).length, n = set.slots.length;
+    return this.dHead({ back: 'Tables', eyebrow: `✨ ${esc(set.note)}`, title: set.name, sub: `${set.why ? esc(set.why) + ' ' : ''}${n} roll${n === 1 ? '' : 's'} · results go to Prep › ${esc(PREP_STEPS[this.setStep(set) - 1].t)}`, nav: true })
+      + (n ? `<div class="pp-rollbar"><button class="primary pp-big" data-pp="setroll">🎲 Roll all ${n}</button><span class="hint">${L.size ? `${L.size} kept · ` : ''}Keep a result you like, then roll the rest again</span></div>` : '<p class="pp-tip">This set is empty. Open any table and use “Add to a set”.</p>')
       + `<div class="pp-set">${rows}</div>`
       + (any ? `<div class="pp-ra pp-seta"><button data-pp="setprep">+ Prep</button><button data-pp="setcopy">Copy all</button>${L.size ? '<button data-pp="setunkeep">Unkeep all</button>' : ''}</div>` : '')
-      + `<div class="pp-setown">${set.my ? `<label>Name <input data-pp-in="setname" value="${esc(set.name)}"></label><button data-pp="setdel">Delete this set</button>` : set.keys.length ? `<button data-pp="setsave">Save as my own set…</button><span class="hint">to add or take out tables</span>` : ''}</div>`;
+      + `<div class="pp-setown">${set.my ? `<label>Name <input data-pp-in="setname" value="${esc(set.name)}"></label><button data-pp="setdel">Delete this set</button><span class="hint">×2 rolls a table twice, to mash the results together</span>` : n ? `<button data-pp="setsave">Save as my own set…</button><span class="hint">to add, double up or take out tables</span>` : ''}</div>`;
   },
   addToSet(tk, id) {
     this.st.sets = this.st.sets || [];
     let my = this.st.sets.find((x) => x.id === id);
     if (!my) { my = { id: 's' + Date.now().toString(36), name: 'My set ' + (this.st.sets.length + 1), keys: [] }; this.st.sets.push(my); }
-    if (!my.keys.includes(tk)) my.keys.push(tk);
+    my.keys.push(tk);
     this.saveSt(); return my;
   },
 
@@ -12007,13 +12024,13 @@ const Prep = {
     const g0 = this.lf.tablesGrp || '';
     if (g0 === '' && !toks.length) {
       const sets = this.allSets(), inSet = this.setOf(this.sel.tables);
-      if (inSet) html += `<div class="pp-lh">✨ Roll sets<span>several tables at once</span></div>` + this.row({ k: inSet.k, lab: '✨', emo: true, title: esc(inSet.name), sub: `${inSet.keys.length} table${inSet.keys.length === 1 ? '' : 's'}`, on: true });
+      if (inSet) html += `<div class="pp-lh">✨ Roll sets<span>several tables at once</span></div>` + this.row({ k: inSet.k, lab: '✨', emo: true, title: esc(inSet.name), sub: `${inSet.keys.length} roll${inSet.keys.length === 1 ? '' : 's'}`, on: true });
       html += `<div class="pp-row pp-go" data-pp="gosets" tabindex="0" role="button"><span class="pp-rlab emo">🎲</span><span class="pp-rm"><b>${inSet ? 'All roll sets' : 'Roll several tables at once'}</b><span>${sets.length} sets · ${esc(sets.slice(0, 4).map((x) => x.name).join(', '))}${sets.length > 4 ? '…' : ''}</span></span><span class="pp-go-arr">›</span></div>`;
       this._cnt = `${out.length} tables · ${sets.length} sets`;
     } else if (g0 === 'sets' || toks.length) {
       const sets = this.allSets().filter((x) => !toks.length || toks.every((w) => fold(x.name + ' set').includes(w)));
-      if (sets.length) html += `<div class="pp-lh">✨ Roll sets<span>several tables at once</span></div>` + sets.map((x) => this.row({ k: x.k, lab: x.kind === 'my' ? '🧺' : x.kind === 'fav' ? '★' : '✨', emo: true, title: esc(x.name), sub: esc(`${x.keys.length} table${x.keys.length === 1 ? '' : 's'} · ` + x.keys.slice(0, 4).map((k) => this.T.get(k).title).join(', ') + (x.keys.length > 4 ? '…' : '')), on: this.sel.tables === x.k })).join('');
-      this._cnt = `${out.length} table${out.length === 1 ? '' : 's'}${sets.length ? ` · ${sets.length} set${sets.length === 1 ? '' : 's'}` : ''}`;
+      if (sets.length) html += `<div class="pp-lh">✨ Roll sets<span>several tables at once</span></div>` + sets.map((x) => this.row({ k: x.k, lab: x.kind === 'my' ? '🧺' : x.kind === 'fav' ? '★' : '✨', emo: true, title: esc(x.name), sub: esc(`${x.keys.length} roll${x.keys.length === 1 ? '' : 's'} · ` + this.setSum(x)), on: this.sel.tables === x.k })).join('');
+      this._cnt = g0 === 'sets' ? `${sets.length} set${sets.length === 1 ? '' : 's'}` : `${out.length} table${out.length === 1 ? '' : 's'}${sets.length ? ` · ${sets.length} set${sets.length === 1 ? '' : 's'}` : ''}`;
     }
     if (toks.length && lvlRows) html += lvlRows;
     for (const { t, m } of out) {
@@ -12043,7 +12060,7 @@ const Prep = {
       + (res ? `<div class="pp-hero${res.fresh ? ' pop' : ''}">${res.parts.map((p) => `<div class="pp-rp"><span class="pp-n">${p.n}</span>${t.cols.length > 1 ? `<span class="pp-rc">${esc(p.col)}</span>` : ''}<span class="pp-rt">${this.linkify(p.text)}</span></div>`).join('')}
           <div class="pp-ra"><button data-pp="droll">↻ Again</button><button data-pp="toprep" data-k="${esc(t.key)}">+ Prep · ${esc(PREP_STEPS[(t.step || 3) - 1].t)}</button><button data-pp="copy" data-k="${esc(t.key)}">Copy</button>${links}</div></div>` : (links ? `<div class="pp-ra">${links}</div>` : ''))
       + `<div class="pp-dtab">${this.rowsHtml(t, res, null).replace('<p class="pp-tn">Tap a row to choose it instead of rolling.</p>', '')}</div>`
-      + (t.ref ? '' : `<div class="pp-addset"><select data-pp-in="addset" aria-label="Add to a set"><option value="">✨ Add to a set to roll with others…</option>${(this.st.sets || []).map((x) => `<option value="${esc(x.id)}"${x.keys.includes(t.key) ? ' disabled' : ''}>${esc(x.name)}${x.keys.includes(t.key) ? ' (already in it)' : ''}</option>`).join('')}<option value="__new">＋ New set</option></select>${(this.st.sets || []).filter((x) => x.keys.includes(t.key)).map((x) => `<button class="pp-chipb" data-pp="sel" data-k="set:my:${esc(x.id)}">🧺 ${esc(x.name)}</button>`).join('')}</div>`);
+      + (t.ref ? '' : `<div class="pp-addset"><select data-pp-in="addset" aria-label="Add to a set"><option value="">✨ Add to a set to roll with others…</option>${(this.st.sets || []).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.keys.includes(t.key) ? ' (again: roll it twice)' : ''}</option>`).join('')}<option value="__new">＋ New set</option></select>${(this.st.sets || []).filter((x) => x.keys.includes(t.key)).map((x) => `<button class="pp-chipb" data-pp="sel" data-k="set:my:${esc(x.id)}">🧺 ${esc(x.name)}</button>`).join('')}</div>`);
   },
 
   /* ---------- Adventures ---------- */
@@ -12280,19 +12297,20 @@ const Prep = {
       if (a === 'rowroll') { ev.stopPropagation(); const x = this.T.get(el.dataset.k); if (!x) return; const r = this.roll(x); r.fresh = true; this.select(x.key, { show: !matchMedia('(max-width: 760px)').matches || this.showD }); r.fresh = false; return; }
       if (a === 'gosets') { this.lf.tablesGrp = 'sets'; const gs = $('#ppGrp'); if (gs) gs.value = 'sets'; this.refreshList(); const l = $('#ppLP'); if (l) l.scrollTop = 0; return; }
       if (a === 'grproll') { ev.stopPropagation(); const set = this.setOf(el.dataset.k); if (!set) return; this.rollSet(set); this.select(set.k); return; }
-      if (['setroll', 'setone', 'setkeep', 'setrm', 'setprep', 'setcopy', 'setsave', 'setdel', 'setunkeep'].includes(a)) {
+      if (['setroll', 'setone', 'setkeep', 'setrm', 'settwice', 'setprep', 'setcopy', 'setsave', 'setdel', 'setunkeep'].includes(a)) {
         const set = this.setOf(this.sel.tables); if (!set) return;
-        const rk = el.closest('.pp-sr') && el.closest('.pp-sr').dataset.k, L = this.sl[set.k] = this.sl[set.k] || new Set();
+        const rk = el.closest('.pp-sr') ? +el.closest('.pp-sr').dataset.s : null; let L = this.sl[set.k] = this.sl[set.k] || new Set();
         if (a === 'setroll') this.rollSet(set);
         else if (a === 'setone') this.rollSet(set, rk);
         else if (a === 'setkeep') { if (L.has(rk)) L.delete(rk); else L.add(rk); }
         else if (a === 'setunkeep') L.clear();
-        else if (a === 'setrm') { set.my.keys = set.my.keys.filter((x) => x !== rk); this.saveSt(); this.refreshList(); }
+        else if (a === 'setrm') { set.my.keys.splice(rk, 1); this.shiftSlots(set.k, rk, -1); this.saveSt(); this.refreshList(); }
+        else if (a === 'settwice') { set.my.keys.splice(rk + 1, 0, set.my.keys[rk]); this.shiftSlots(set.k, rk + 1, 1); this.saveSt(); this.refreshList(); this.rollSet(this.setOf(set.k), rk + 1); }
         else if (a === 'setcopy') { const s2 = this.setText(set); if (s2) this.copy(`${set.name}: ${s2}`); return; }
         else if (a === 'setprep') { const s2 = this.setText(set); if (!s2) return; const st = this.setStep(set); this.addLine(st - 1, `${set.name}: ${s2}`); toast(`Added to Prep › ${PREP_STEPS[st - 1].t}`, 'ok', 2200); return; }
         else if (a === 'setsave') {
-          this.st.sets = this.st.sets || []; const my = { id: 's' + Date.now().toString(36), name: set.name + ' (mine)', keys: [...set.keys] }; this.st.sets.push(my); this.saveSt();
-          this.sr['set:my:' + my.id] = { ...(this.sr[set.k] || {}) }; this.refreshList(); this.select('set:my:' + my.id); toast('Saved: rename it, or take tables out with ×', 'ok', 2600); return;
+          this.st.sets = this.st.sets || []; const my = { id: 's' + Date.now().toString(36), name: set.name + ' (mine)', keys: [...set.keys], ...(set.step ? { step: set.step } : {}) }; this.st.sets.push(my); this.saveSt();
+          const R0 = this.sr[set.k] || {}; this.sr['set:my:' + my.id] = Object.fromEntries(set.slots.map((x, j) => [j, R0[x.i]]).filter((x) => x[1])); this.refreshList(); this.select('set:my:' + my.id); toast('Saved: rename it, or take tables out with ×', 'ok', 2600); return;
         }
         else if (a === 'setdel') {
           return ask('Delete this set?', `<p>“${esc(set.name)}” is deleted. The tables themselves stay.</p>`, [{ label: 'Cancel', value: null }, { label: 'Delete', value: true, kind: 'danger' }]).then((ok) => {

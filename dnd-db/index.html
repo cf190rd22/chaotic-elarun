@@ -2805,6 +2805,7 @@ body.board-open { overflow: hidden; }
 /* v .21: describe a map */
 .bd-idea textarea { width: 100%; box-sizing: border-box; min-height: 58px; resize: vertical; border-radius: 10px; padding: 8px 10px; font: inherit; background: #0a0f15; color: var(--text); border: 1px solid #2b3a4d; }
 .bd-idea .bd-row { margin-top: 8px; gap: 8px; } .bd-ideasaid b { color: var(--text); }
+#board#board .bd-zone.plain.round { border-radius: 50% !important; }
 /* group orders */
 #board .bd-stage { user-select: none; -webkit-user-select: none; }
 .bd-tok.grp .bd-shape { stroke: #0a84ff; stroke-width: 4.5px; }
@@ -9631,7 +9632,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.22'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.23'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -14792,12 +14793,18 @@ const Board = {
   ideaRead(text) {
     const t = ` ${fold(text || '').replace(/[^a-z0-9 ]+/g, ' ')} `, N = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, couple: 2, few: 3, several: 4, pair: 2 }, num = (w) => N[w] || (+w > 0 ? Math.min(8, +w) : 0);
     const S = { rooms: [], said: [], skip: [] }, has = (re) => re.test(t);
-    const re = /(?:\b(\d+|a|an|one|two|three|four|five|six|couple of|few|several|pair of)\s+)?(?:(small|tiny|little|big|large|huge|great|long|round|circular|wide|square)\s+)?(room|chamber|hall|cavern|cave|clearing|courtyard|arena|vault|crypt|cell|shrine|temple|throne room|kitchen|library|barracks)(s?)\b/g;
+    const re = /(?:\b(\d+|a|an|one|two|three|four|five|six|couple of|few|several|pair of)\s+)?(?:(small|tiny|little|big|large|huge|great|long|round|circular|wide|square)\s+)?(room|chamber|hall|cavern|cave|clearing|courtyard|arena|vault|crypt|cell|shrine|temple|throne room|kitchen|library|barracks|circle|oval|ring|square|rectangle|area|space|plaza|open area)(s?)\b/g;
     let mm; while ((mm = re.exec(t))) { const n = num((mm[1] || '').split(' ')[0]) || (mm[4] ? 2 : 1), adj = mm[2] || '', base = mm[3];
       const sz = /small|tiny|little|cell/.test(adj + base) ? 20 : /big|large|huge|great|arena|throne|temple|courtyard|hall/.test(adj + base) ? (/huge|great/.test(adj) ? 60 : 45) : 30;
-      for (let i = 0; i < n && S.rooms.length < 8; i++) S.rooms.push({ w: /long/.test(adj) ? sz + 20 : sz, h: /long/.test(adj) ? Math.max(15, sz - 10) : sz, round: /round|circular|arena|clearing/.test(adj + base), base });
+      if (base === 'square' && /^\s*(ft|feet|foot)\b/.test(t.slice(re.lastIndex))) continue;
+      for (let i = 0; i < n && S.rooms.length < 8; i++) S.rooms.push({ w: /long/.test(adj) ? sz + 20 : sz, h: /long/.test(adj) ? Math.max(15, sz - 10) : sz, round: /round|circular|arena|clearing|circle|oval|ring/.test(adj + base), base });
       S.said.push(`${n > 1 ? n + ' ' : ''}${adj ? adj + ' ' : ''}${base}${n > 1 ? 's' : ''}`); }
-    const ft = /(\d{2,3})\s*(?:ft|feet|foot)?\s*(?:x|by)\s*(\d{2,3})/.exec(t); if (ft && S.rooms[0]) { S.rooms[0].w = Math.round(+ft[1] / 5) * 5; S.rooms[0].h = Math.round(+ft[2] / 5) * 5; S.said.push(`${S.rooms[0].w} × ${S.rooms[0].h} ft`); }
+    const cap = (v) => Math.max(10, Math.min(300, Math.round(v / 5) * 5));
+    const ft = /(\d{2,3})\s*(?:ft|feet|foot)?\s*(?:x|by)\s*(\d{2,3})/.exec(t) || /\b(\d{2,3})x(\d{2,3})\b/.exec(t);
+    const one = /\b(?:diameter|across)\s*(?:of\s*)?(\d{2,3})|(\d{2,3})\s*(?:ft|feet|foot)?\s*(?:wide|across|diameter|circle|room|hall|square|area|arena|cave|clearing)/.exec(t), rad = /\bradius\s*(?:of\s*)?(\d{2,3})|(\d{2,3})\s*(?:ft|feet|foot)?\s*radius/.exec(t);
+    if (S.rooms[0] && (ft || one || rad)) { const R0 = S.rooms[0]; if (ft) { R0.w = cap(+ft[1]); R0.h = cap(+ft[2]); } else if (rad) { R0.w = R0.h = cap(2 * +(rad[1] || rad[2])); R0.round = true; } else R0.w = R0.h = cap(+(one[1] || one[2])); R0.sized = true; S.said.push(`${R0.w} × ${R0.h} ft`); }
+    S.dir = /\b(left|west)\b/.test(t) ? 'left' : /\b(down|south|below|beneath|under)\b/.test(t) ? 'down' : /\b(up|north|above)\b/.test(t) ? 'up' : 'right';
+    if (S.dir !== 'right' || /\b(right|east)\b/.test(t)) S.said.push(`running ${S.dir === 'right' ? 'to the right' : S.dir === 'left' ? 'to the left' : S.dir}`);
     S.corr = has(/\b(corridor|passage|hallway|tunnel|path|road|walkway)s?\b/); S.long = has(/\blong (corridor|passage|hallway|tunnel|path|road)/); S.cw = has(/\bnarrow\b/) ? 5 : has(/\bwide (corridor|passage|tunnel|road)/) ? 15 : 10;
     if (S.corr) S.said.push(`${S.long ? 'long ' : ''}${S.cw === 5 ? 'narrow ' : S.cw === 15 ? 'wide ' : ''}corridor`);
     S.wind = has(/\b(winding|twisting|zig ?zag|snaking)\b/); if (S.wind) S.said.push('winding');
@@ -14813,9 +14820,9 @@ const Board = {
     S.mat = has(/\b(forest|wood(s|land)?|field|meadow|grass|outside|outdoor|glade|clearing|garden|park)\b/) ? 'grass' : has(/\b(desert|beach|sand|dune|arena)\b/) ? 'sand' : has(/\b(tavern|inn|ship|deck|wooden|cabin|barn|mill)\b/) ? 'wood' : has(/\b(temple|palace|marble|throne|castle|manor)\b/) ? 'marble' : has(/\b(street|town|market|village|cobble|square|courtyard)\b/) ? 'cobble' : has(/\b(cave|cavern|mine|dungeon|crypt|tomb|sewer|vault)\b/) ? 'stone' : '';
     if (S.mat) S.said.push(`${S.mat} floor`);
     if (!S.rooms.length) { if (S.corr) S.rooms = []; else S.rooms = [{ w: 40, h: 30, round: S.mat === 'grass', base: 'area' }]; }
-    if (S.rooms.length === 1) { const q = S.rooms[0]; q.w = Math.max(q.w, S.river || S.chasm ? 70 : 45); q.h = Math.max(q.h, 40); }
+    if (S.rooms.length === 1 && !S.rooms[0].sized) { const q = S.rooms[0]; q.w = Math.max(q.w, S.river || S.chasm ? 70 : 45); q.h = Math.max(q.h, 40); }
     S.bar = has(/\b(bar|counter)\b/); if (S.bar) S.said.push('a bar counter');
-    const known = /^(room|rooms|chamber|hall|cavern|cave|clearing|courtyard|arena|vault|crypt|cell|shrine|temple|throne|kitchen|library|barracks|small|tiny|little|big|large|huge|great|long|round|circular|wide|square|corridor|passage|hallway|tunnel|path|road|walkway|narrow|winding|twisting|river|stream|creek|canal|moat|ford|shallow|bridge|chasm|gorge|ravine|abyss|drop|cliff|pool|pond|fountain|lake|well|pillar|pillars|column|columns|statue|statues|tree|trees|boulder|boulders|rock|rocks|stones|stall|stalls|crate|crates|barrel|barrels|table|tables|cart|wagon|dais|altar|stage|platform|forest|woods|woodland|field|meadow|grass|outside|outdoor|glade|garden|park|desert|beach|sand|dune|tavern|inn|ship|deck|wooden|cabin|barn|mill|palace|marble|castle|manor|street|town|market|village|cobble|mine|dungeon|tomb|sewer|broad|feet|foot|joined|connected|linked|between|across|over|middle|centre|center|side|with|and|then|leading|leads|into|from|through|each|both|other|another|some|lots|of|the|a|an|in|on|at|to|by|it|its|is|are|there|that|this|which|where|end|far|near|one|two|three|four|five|six|few|several|couple|pair|plus|also|full|filled|big|lit|bar|counter)$/;
+    const known = /^(room|rooms|chamber|hall|cavern|cave|clearing|courtyard|arena|vault|crypt|cell|shrine|temple|throne|kitchen|library|barracks|small|tiny|little|big|large|huge|great|long|round|circular|wide|square|corridor|passage|hallway|tunnel|path|road|walkway|narrow|winding|twisting|river|stream|creek|canal|moat|ford|shallow|bridge|chasm|gorge|ravine|abyss|drop|cliff|pool|pond|fountain|lake|well|pillar|pillars|column|columns|statue|statues|tree|trees|boulder|boulders|rock|rocks|stones|stall|stalls|crate|crates|barrel|barrels|table|tables|cart|wagon|dais|altar|stage|platform|forest|woods|woodland|field|meadow|grass|outside|outdoor|glade|garden|park|desert|beach|sand|dune|tavern|inn|ship|deck|wooden|cabin|barn|mill|palace|marble|castle|manor|street|town|market|village|cobble|mine|dungeon|tomb|sewer|broad|feet|foot|joined|connected|linked|between|across|over|middle|centre|center|side|with|and|then|leading|leads|into|from|through|each|both|other|another|some|lots|of|the|a|an|in|on|at|to|by|it|its|is|are|there|that|this|which|where|end|far|near|one|two|three|four|five|six|few|several|couple|pair|plus|also|full|filled|big|lit|bar|counter|circle|oval|ring|rectangle|area|space|plaza|open|left|right|west|east|north|south|down|below|beneath|under|above|diameter|radius|wide|towards|toward|off|out|leading|runs|running|goes)$/;
     S.skip = [...new Set(t.trim().split(/\s+/).filter((w) => w.length > 3 && !/^\d/.test(w) && !known.test(w) && !known.test(w.replace(/s$/, ''))))].slice(0, 8);
     return S;
   },
@@ -14831,11 +14838,12 @@ const Board = {
         if (hi - lo >= cw) P.push([a.x + a.w - (a.round ? 5 : 0), cy, gap + (a.round ? 5 : 0) + (R.round ? 5 : 0), cw, mat]);
         else { const ay = f5(a.y + a.h / 2 - cw / 2), by = f5(R.y + R.h / 2 - cw / 2), mx = f5(a.x + a.w + gap / 2 - cw / 2); P.push([a.x + a.w - 5, ay, mx - a.x - a.w + cw + 5, cw, mat], [mx, Math.min(ay, by), cw, Math.abs(ay - by) + cw, mat], [mx, by, R.x - mx + 5, cw, mat]); } }
       P.push([R.x, R.y, R.w, R.h, (R.round ? 'R' : '') + mat]); rooms.push(R); x += q.w + gap; });
+    if (S.corr && S.rooms.length === 1) { const a = rooms[0], L = S.long ? 60 : 30, cy = f5(a.y + a.h / 2 - cw / 2); P.push([a.x + a.w - (a.round ? 10 : 0), cy, L + (a.round ? 10 : 0), cw, mat]); x = a.x + a.w + L + gap; }
     const W = x - gap, big = rooms.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a), rooms[0]), mid = rooms.length > 1 ? (rooms[0].x + rooms[0].w + rooms[1].x) / 2 : W / 2;
     const band = (kind) => { const w = kind === 'V' ? 15 : S.wide ? 25 : S.ford ? 15 : 15, bx = f5(mid - w / 2); P.push([bx, -5, w, H + 10, kind]); if (kind === 'V' || S.bridge || !S.ford) { const by = f5((rooms[0].y + rooms[0].h / 2 + (rooms[1] || rooms[0]).y + (rooms[1] || rooms[0]).h / 2) / 2 - 5); P.push([bx, by, w, kind === 'V' ? 5 : 10, 'Mwood']); } };
     if (S.river) band('W'); if (S.chasm) band('V');
     if (S.pool) { const d = f5(Math.min(big.w, big.h) / 3); P.push([f5(big.x + big.w / 2 - d / 2), f5(big.y + big.h / 2 - d / 2), d, d, 'R W']); }
-    if (S.pillars) { const n = S.pillars, cols = Math.ceil(n / 2), sx = big.w / (cols + 1); for (let i = 0; i < n; i++) { const c = i % cols, row = i < cols ? 0 : 1; P.push([f5(big.x + sx * (c + 1) - 2.5), f5(big.y + (row ? big.h - 10 : 5)), 5, 5, 'P']); } }
+    if (S.pillars) { const n = S.pillars, cols = Math.ceil(n / 2), mx = big.round ? big.w * 0.2 : 0, my = big.round ? big.h * 0.22 : 5, sx = (big.w - 2 * mx) / (cols + 1); for (let i = 0; i < n; i++) { const c = i % cols, row = i < cols ? 0 : 1; P.push([f5(big.x + mx + sx * (c + 1) - 2.5), f5(big.y + (row ? big.h - my - 5 : my)), 5, 5, 'P']); } }
     const scatter = (n, w, h) => { for (let i = 0, tries = 0; i < n && tries < 200; tries++) { const q = rooms[Math.floor(rnd() * rooms.length)], px = f5(q.x + 5 + rnd() * Math.max(0, q.w - 10 - w)), py = f5(q.y + 5 + rnd() * Math.max(0, q.h - 10 - h)); if (q.w < 20 || P.some((z) => z[4] === 'P' && Math.abs(z[0] - px) < 10 && Math.abs(z[1] - py) < 10) || P.some((z) => /W|V|Mwood/.test(z[4]) && z !== P[0] && px < z[0] + z[2] + 5 && px + w > z[0] - 5 && py < z[1] + z[3] && py + h > z[1])) continue; P.push([px, py, w, h, 'P']); i++; } };
     if (S.trees) scatter(S.trees, 5, 5); if (S.stalls) scatter(S.stalls, 10, 5);
     if (S.bar) { const q = rooms[rooms.length - 1]; P.push([q.x + q.w - 15, f5(q.y + 5), 5, Math.max(10, f5(q.h - 20)), 'P']); }
@@ -14843,6 +14851,10 @@ const Board = {
     const minY = Math.min(...P.map((z) => z[1])); if (minY < 0) P.forEach((z) => { z[1] -= minY; });
     const a = rooms[0], z = rooms[rooms.length - 1], sh = minY < 0 ? -minY : 0;
     const Pp = [a.x + 5, a.y + sh + Math.max(5, a.h / 2 - 5)], Mp = rooms.length > 1 ? [z.x + Math.max(5, z.w / 2 - 5), z.y + sh + Math.max(5, z.h / 2 - 5)] : [a.x + a.w - 15, a.y + sh + Math.max(5, a.h / 2 - 5)];
+    if (S.dir !== 'right') { const Wd = Math.max(...P.map((z) => z[0] + z[2]));
+      const tr = (x0, y0, w0, h0) => S.dir === 'left' ? [Wd - x0 - w0, y0, w0, h0] : S.dir === 'down' ? [y0, x0, h0, w0] : [y0, Wd - x0 - w0, h0, w0];
+      P.forEach((z) => { const [a1, b1, c1, d1] = tr(z[0], z[1], z[2], z[3]); z[0] = a1; z[1] = b1; z[2] = c1; z[3] = d1; });
+      const tp = (q) => tr(q[0], q[1], 0, 0).slice(0, 2); Pp.splice(0, 2, ...tp(Pp)); Mp.splice(0, 2, ...tp(Mp)); }
     return { def: ['Your idea', P, Pp, Mp], S };
   },
   plainShape(k, sc) {

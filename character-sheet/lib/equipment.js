@@ -525,7 +525,7 @@ export function weaponAttacks(c, lib, ctx) {
     const prof = r.item.proficient === true || r.item.proficient === false ? r.item.proficient : weaponProficient(proficiencies.weapons, w);
     const archery = w.ranged && has('Archery') ? 2 : 0;
     // A mode's bonus for some attacks only (Rage: Strength attacks): by the ability this attack uses, or melee / ranged.
-    const by = (g) => (+((adj[g] || {})[ab]) || 0) + (+((adj[g] || {})[w.ranged ? 'ranged' : 'melee']) || 0);
+    const by = (g) => (+((adj[g] || {})[ab]) || 0) + (+((adj[g] || {})[w.ranged ? 'ranged' : 'melee']) || 0) + (monkWeapon ? +((adj[g] || {}).monk) || 0 : 0);
     const fv = { ...mods, PROF: pb, LVL: (c.levels || []).length };   // the player's +DEX / +PROF fixes
     const attack = mods[ab] + (prof ? pb : 0) + r.bonus + archery + d20 + (+adj.attack || 0) + by('attackBy') + bonusOf(r.item.hitAdj, fv);
     // The player's own numbers for this weapon (Edit on Items): damage dice, type, an extra die, range.
@@ -572,7 +572,7 @@ export function weaponAttacks(c, lib, ctx) {
   // Unarmed Strike: 1 + Strength, or the Martial Arts die with Dexterity if better.
   const uab = monk && mods.DEX > mods.STR ? 'DEX' : 'STR';
   const udice = monk && martialArtsDie ? '1' + martialArtsDie.toLowerCase().replace(/^1?d/, 'd') : '';
-  const uby = (g) => (+((adj[g] || {})[uab]) || 0) + (+((adj[g] || {}).melee) || 0);
+  const uby = (g) => (+((adj[g] || {})[uab]) || 0) + (+((adj[g] || {}).melee) || 0) + (+((adj[g] || {}).unarmed) || 0);
   const ufds = (ctx.featDmg || []).filter((x) => dmgFits(x.tg, { unarmed: true }));
   const uflat = (udice ? mods[uab] : 1 + mods[uab]) + (+adj.damage || 0) + uby('damageBy') + ufds.reduce((t, x) => t + x.v, 0);
   out.push({ key: 'unarmed', name: 'Unarmed Strike', ability: uab, ranged: false, proficient: true, attack: mods[uab] + pb + d20 + (+adj.attack || 0) + uby('attackBy'),

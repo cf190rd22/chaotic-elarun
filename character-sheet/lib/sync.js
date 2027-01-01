@@ -203,7 +203,7 @@ function mergeParts(out, local, remote, base, remoteNewer, notes) {
   out.custom.notesFor = nf;
 }
 /** Stamped play fields that live on the character itself rather than under play. */
-const TOP_LEVEL_PLAY = ['spells', 'companions', 'reminders'];
+const TOP_LEVEL_PLAY = ['spells', 'companions', 'reminders', 'fx', 'reviewed', 'ruleReview'];
 
 /**
  * Sync one character with its file on GitHub. st: what was stored after the last sync ({ sha, savedAt }).

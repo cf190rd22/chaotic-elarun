@@ -4,6 +4,7 @@
 
    Entries are read from the character's own copies first (character.owned), then the
    database. Anything found in neither is reported in `missing`, never guessed. */
+import { fxAdjust, fxMarks, fxNeedsState } from './ownfx.js';
 import { modeAdjust, itemAdjust, modeMarks, modeNotes, onlyKey } from './actions.js';
 import { heldValue } from './hold.js';
 /** Advantage and Disadvantage from a list of [x, why]: both cancel out ('none'). */
@@ -90,7 +91,11 @@ export function derive(c, lib) {
 
   // Permanent adjustments plus temporary ones from play (cleared by a long rest or "end battle"), and the modes switched
   // on in Actions (worked out here, after the ability modifiers, as a mode can add one: Bladesong's AC +INT).
-  const adj = mergeAdjust(mergeAdjust(mergeAdjust(c.adjust || {}, (c.play && c.play.tempAdjust) || {}), modeAdjust(c, { mods, pb })), itemAdjust(c, (it) => !!it.equipped && (gear.resolved.find((r) => r.item === it)?.active ?? true), { mods, pb }));
+  const itemActive = (it) => !!it.equipped && (gear.resolved.find((r) => r.item === it)?.active ?? true);
+  // Effects the player set up for a feature or item; those that hold while Bloodied need the HP worked out first.
+  const fxStates = fxNeedsState(c) && !c.__fxPre ? (derive({ ...c, __fxPre: true }, lib).states || {}) : {};
+  const fxItemOn = (n) => (c.inventory || []).some((it) => it.name === n && itemActive(it));
+  const adj = mergeAdjust(mergeAdjust(mergeAdjust(mergeAdjust(c.adjust || {}, (c.play && c.play.tempAdjust) || {}), modeAdjust(c, { mods, pb })), itemAdjust(c, itemActive, { mods, pb })), fxAdjust(c, { mods, pb }, fxStates, fxItemOn));
 
   /* ----- features (names used for rules such as Jack of All Trades) ----- */
   const features = [];
@@ -248,7 +253,7 @@ export function derive(c, lib) {
   const carry = encumbrance(c, gear.resolved, scores, rnAll.sizeUp);
   const attune = { ...attunement(gear.resolved, attuneLimit(c)), byDm: !!c.attuneSlots };
   // Armour rules hold whichever Armor Class number the player keeps (an old sheet's or the worked-out one).
-  const fx = rulesEffects(c, acCalc.flags, [...modeMarks(c), ...textMarks(c, lib, SKILLS, DFx)]);
+  const fx = rulesEffects(c, acCalc.flags, [...modeMarks(c), ...fxMarks(c, states, fxItemOn), ...textMarks(c, lib, SKILLS, DFx)]);
   fx.notes.push(...modeNotes(c));
   // 2024: Advantage on the check is +5 to its passive score, Disadvantage -5 (your own A / D marks first).
   for (const k of Object.keys(passives)) { const x = (c.adMarks || {})['skill:' + k] || fx.marks['skill:' + k]?.x; if (x === 'adv') passives[k] += 5; else if (x === 'dis') passives[k] -= 5; }

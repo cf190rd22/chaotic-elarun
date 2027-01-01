@@ -3821,3 +3821,26 @@ body.ch-locked .mn-lock{display:inline-flex}
 #rulesCard .rules-blood { border-left: 3px solid #b91c1c; padding: 4px 0 4px 10px; margin: 4px 0 10px; }
 #rulesCard .rules-blood.on { background: color-mix(in srgb, #b91c1c 14%, transparent); border-radius: 0 8px 8px 0; }
 #rulesCard .rules-blood-h { font-weight: 700; margin-bottom: 2px; }
+
+/* Under review: every feature, feat, trait and item until the player checks it; the guided effects builder. */
+.rev-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #a855f7; margin: 0 6px; vertical-align: middle; flex: none; }
+.rev-ok { color: #4ade80; font-size: .8em; margin: 0 6px; }
+.fx-rev { border: 2px solid #a855f7; border-radius: 10px; padding: 10px 12px; margin: 12px 0; background: rgba(168, 85, 247, .08); }
+.fx-rev.done { border-color: rgba(74, 222, 128, .5); background: rgba(74, 222, 128, .05); }
+.fx-rev-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fx-ok { color: #4ade80; font-weight: 700; }
+.fx-rev-l { margin: 8px 0; padding-left: 18px; }
+.fx-rev-l li { margin: 4px 0; }
+.fx-todo { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border: 1px dashed #a855f7; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: .92em; }
+.fx-todo.done { border-color: rgba(74, 222, 128, .5); color: #4ade80; }
+.fx-todo button, .fx-rev button { min-height: 44px; }
+.fx-row { border: 1px solid var(--line, #334); border-radius: 10px; padding: 10px; margin: 10px 0; display: grid; gap: 8px; }
+.fx-row[data-guess="1"] { border-color: #a855f7; }
+.fx-row label { display: grid; gap: 4px; }
+.fx-row select, .fx-row input:not([type=checkbox]) { min-height: 44px; }
+.fx-amtw { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.fx-amtw label.small { display: flex; gap: 6px; align-items: center; min-height: 44px; }
+.fx-prev { background: rgba(255, 255, 255, .04); border-radius: 8px; padding: 8px; }
+.fx-guess { color: #c084fc; font-weight: 600; }
+.fx-row .fx-del { justify-self: start; min-height: 44px; }
+.fx-text { margin: 6px 0 10px; }

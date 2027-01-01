@@ -67,3 +67,26 @@ test('Bruised Ego: Temporary Hit Points when you spend a Focus Point, twice whil
   assert.equal(spendFor(fp, s), null, 'Bruised Ego costs nothing');
   assert.equal(spendFor(fp, 'Whenever a creature deals damage to you, you can take a Reaction and expend 1 Focus Point to target that creature.').n, 1, 'Irrational Retaliation costs one');
 });
+
+import { fxAdjust, fxText, fxSpend } from '../lib/ownfx.js';
+test('your own effects: the numbers they add, in plain words, and Temporary Hit Points on a spend', () => {
+  const c = { fx: { 'Warrior of Pride: Assertive Attacker': { rows: [{ what: 'damage', value: 'WIS', only: 'unarmed', when: 'always' }, { what: 'damage', value: 'WIS', only: 'monk', when: 'bloodied' }] },
+    'Feat: Tough-ish': { rows: [{ what: 'save', sub: 'CON', value: '2xPB min 1', when: 'always' }] },
+    'Warrior of Pride: Bruised Ego': { rows: [{ what: 'tempHp', value: '2xWIS min 1', when: 'spendBloodied', spend: 'Focus Points' }] } } };
+  const ctx = { mods: { WIS: 3 }, pb: 3 };
+  assert.deepEqual(fxAdjust(c, ctx, {}), { damageBy: { unarmed: 3 }, saves: { CON: 6 } }, 'Monk weapons only while Bloodied; nothing for every weapon');
+  assert.deepEqual(fxAdjust(c, ctx, { bloodied: true }).damageBy, { unarmed: 3, monk: 3 });
+  assert.equal(fxText(c.fx['Feat: Tough-ish'].rows[0]), 'Constitution saving throws + twice your Proficiency Bonus (minimum 1), always.');
+  assert.deepEqual(fxSpend(c).map((e) => [e.spend, e.state, e.value]), [['Focus Points', 'bloodied', '2xWIS min 1']]);
+});
+
+import { reconcile } from '../lib/sync.js';
+test('sync: effects you set up and what you checked are kept when both devices changed', () => {
+  const base = { id: 'x', name: 'A', savedAt: '2027-01-01T10:00:00Z' };
+  const local = { ...base, savedAt: '2027-01-01T11:00:00Z', fx: { 'Feat: X': { rows: [{ what: 'ac', value: 1, when: 'always' }] } }, reviewed: { 'Feat: X': '2027-01-01T11:00:00Z' }, stamps: { fx: '2027-01-01T11:00:00Z', reviewed: '2027-01-01T11:00:00Z' } };
+  const remote = { savedAt: '2027-01-01T12:00:00Z', character: { ...base, savedAt: '2027-01-01T12:00:00Z', name: 'B' } };
+  const r = reconcile(local, remote, 'sha2', { sha: 'sha1', savedAt: base.savedAt });
+  assert.equal(r.character.name, 'B');
+  assert.deepEqual(Object.keys(r.character.fx), ['Feat: X']);
+  assert.ok(r.character.reviewed['Feat: X']);
+});

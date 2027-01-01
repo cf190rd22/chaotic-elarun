@@ -426,7 +426,7 @@ export const MODE_AD = [['attack', 'Attack rolls'], ['spellAttack', 'Spell attac
   ['save', 'One saving throw'], ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill']];
 const LEGACY_F = ['ac', 'attack', 'damage', 'saveDc'];
 /** A mode's value taken from the sheet: an ability modifier or the Proficiency Bonus ("INT", "-PB", "INT min 1"). */
-export const isModeRef = (v) => /^\s*[+-]?\s*(STR|DEX|CON|INT|WIS|CHA|PB)(\s*\(?\s*min(?:imum)?\s*(?:of\s*)?[+-]?\d+\s*\)?)?\s*$/i.test(String(v ?? ''));
+export const isModeRef = (v) => /^\s*[+-]?\s*(?:\d+\s*[x×]\s*)?(STR|DEX|CON|INT|WIS|CHA|PB)(\s*\(?\s*min(?:imum)?\s*(?:of\s*)?[+-]?\d+\s*\)?)?\s*$/i.test(String(v ?? ''));
 /** What an "Only for" says, as the sheet can apply it: an ability ('STR'), 'melee' / 'ranged', or a class's spells ('cls:Sorcerer'); null if it can't tell. */
 export function onlyKey(only) {
   const t = String(only || '').trim(); if (!t) return null;
@@ -434,17 +434,20 @@ export function onlyKey(only) {
   let m;
   if ((m = /^(strength|dexterity|constitution|intelligence|wisdom|charisma|str|dex|con|int|wis|cha)\b/i.exec(t))) return AB[m[1].toLowerCase()];
   if (/^melee\b/i.test(t)) return 'melee';
+  if (/^unarmed(?: strikes?)?$/i.test(t)) return 'unarmed';
+  if (/^monk(?: weapons?)?$/i.test(t)) return 'monk';
   if (/^ranged\b/i.test(t)) return 'ranged';
   if ((m = /^(.+?) spells?$/i.exec(t))) return 'cls:' + m[1].trim();
   return null;
 }
 /** The number a reference stands for now. ctx: { mods, pb }. */
 export function modeRefValue(v, ctx = {}) {
-  const m = /^\s*([+-])?\s*(STR|DEX|CON|INT|WIS|CHA|PB)(?:\s*\(?\s*min(?:imum)?\s*(?:of\s*)?([+-]?\d+)\s*\)?)?\s*$/i.exec(String(v ?? ''));
+  const m = /^\s*([+-])?\s*(?:(\d+)\s*[x×]\s*)?(STR|DEX|CON|INT|WIS|CHA|PB)(?:\s*\(?\s*min(?:imum)?\s*(?:of\s*)?([+-]?\d+)\s*\)?)?\s*$/i.exec(String(v ?? ''));
   if (!m) return 0;
-  const k = m[2].toUpperCase();
+  const k = m[3].toUpperCase();
   let n = k === 'PB' ? +ctx.pb || 0 : +(ctx.mods || {})[k] || 0;
-  if (m[3] != null) n = Math.max(+m[3], n);
+  if (m[4] != null) n = Math.max(+m[4], n);   // "at least 1", then doubled ("twice your Wisdom modifier, minimum 1")
+  if (m[2]) n *= +m[2];
   return m[1] === '-' ? -n : n;
 }
 const valueOk = (v) => isModeDie(v) || isModeRef(v) || !!+v;
@@ -479,7 +482,7 @@ export function itemAdjust(c, active, ctx = {}) {
   return out;
 }
 /** One change added into an adjustments object (the shape the engine reads). */
-function addEffect(out, e, n) {
+export function addEffect(out, e, n) {
   if (!n) return;
   const add = (k, v) => { out[k] = (out[k] || 0) + v; };
   const addIn = (g, k, v) => { out[g] = out[g] || {}; out[g][k] = (out[g][k] || 0) + v; };

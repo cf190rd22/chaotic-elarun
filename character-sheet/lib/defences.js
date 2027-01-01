@@ -9,6 +9,7 @@
  *
  * defences(c, lib, d?) -> { resist, immune, vuln, saves, checks, when } ; each [{ what, why, note?, own?, id? }]
  */
+import { fxSources, fxResist, fxMarks, fxSpend, fxNotes, fxButtons } from './ownfx.js';
 import { classLevels } from './engine.js';
 import { featuresUpTo } from './library.js';
 import { speciesTraits } from './build.js';
@@ -333,7 +334,10 @@ export function defences(c, lib, d = null) {
     const e = { kind, what, why, ...(note ? { note } : {}), ...(own ? { own } : {}), ...(id ? { id } : {}), ...(x ? { x } : {}), ...(more || {}) };
     if (when) res.when.push({ ...e, when }); else res[kind].push(e);
   };
+  const mine = fxSources(c);
   const fromText = (text, why, { item = '', activated = null, species = false } = {}) => {
+    // Set up by the player ("Set up effects"): their version is used, not the sheet's reading.
+    if (mine.has(why) || (item && mine.has(`Item: ${item}`))) return;
     const act = activated ?? ACTIVATED.test(String(text || ''));
     let prev = '';
     // Options a feature offers ("Choose one of the following") count only once chosen, as your own feature.
@@ -430,6 +434,13 @@ export function defences(c, lib, d = null) {
     for (const t of m.resist || []) add('resist', t, `${m.label || k} (on)`);
   }
   for (const a of modeMarks(c)) if (/^save:|^allSaves$/.test(a.target)) add('saves', `${a.x === 'adv' ? 'Advantage' : 'Disadvantage'} on ${a.target === 'allSaves' ? 'all' : a.target.slice(5)} saves`, `${a.why} (on)`, { x: a.x });
+  // Set up by the player for a feature, feat or item: resistances, Advantage on saves, Temporary Hit Points on a spend, reminders.
+  const st = d?.states || {}, worn = (n) => (c.inventory || []).some((it) => it.name === n && it.equipped);
+  for (const r of fxResist(c, st, worn)) add('resist', r.what, r.why, r.on ? {} : { when: r.when });
+  for (const a of fxMarks(c, st, worn)) if (/^save:|^allSaves$/.test(a.target)) add('saves', `${a.x === 'adv' ? 'Advantage' : 'Disadvantage'} on ${a.target === 'allSaves' ? 'all' : a.target.slice(5)} saves`, a.why, { x: a.x });
+  res.onSpend.push(...fxSpend(c).filter((e) => !/^Item: /.test(e.why) || worn(e.why.slice(6))));
+  res.ownNotes = fxNotes(c);
+  res.ownButtons = fxButtons(c);
   // Added by hand (or brought from D&D Beyond).
   for (const o of c.defences || []) if (res[o.kind]) add(o.kind, o.what, o.why || 'Added by you', { own: true, id: o.id, x: o.kind === 'saves' ? (/^dis/i.test(o.what) ? 'dis' : /^adv/i.test(o.what) ? 'adv' : 'bonus') : null });
   // What's always on doesn't need saying again under "when".
@@ -545,7 +556,9 @@ export function ownTexts(c, lib) {
  */
 export function ruleNumbers(c, lib, gear = {}, columns = {}) {
   const r = { speed: [], speeds: {}, hp: [], critOn: 20, critWhy: '', sizeUp: 0, sizeWhy: [], bloodiedBelowMax: '', senses: {} };
+  const mine = fxSources(c);
   for (const src of ownTexts(c, lib)) {
+    if (mine.has(src.why)) continue;   // the player's own version of it is used instead
     // A feature you use (Large Form: "as a Bonus Action … For that duration, your Speed increases by 10 feet") changes
     // nothing until used: a sentence after the use is said, in the same paragraph, is part of it.
     {

@@ -1980,7 +1980,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .sv-ic { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; font-size: 10.5px; font-weight: 800; margin-top: 1px; }
 .sv-ic.a { background: color-mix(in srgb, #4fd18b 22%, transparent); color: #4fd18b; }
 .sv-ic.d { background: color-mix(in srgb, #ff6b6b 22%, transparent); color: #ff6b6b; }
-.sv-ic.b { background: color-mix(in srgb, #6ea8ff 22%, transparent); color: #6ea8ff; }
+.sv-ic.b { background: color-mix(in srgb, #b388ff 22%, transparent); color: #b388ff; }
 .df-row { display: grid; grid-template-columns: 112px 1fr; gap: 8px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .df-row:last-of-type { border-bottom: 0; }
 .df-k { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-top: 4px; }
@@ -3896,7 +3896,7 @@ body.ch-locked .mn-lock{display:inline-flex}
 .pin-strip .pin-n { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: rgba(200, 60, 60, .18); color: #f19a9a; }
 .pin-strip .pin-peek { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .pin-strip .pin-car { margin-left: auto; color: var(--muted); }
-.pin-strip .pin-list { padding: 0 12px 8px; max-height: 40vh; overflow: auto; }
+.pin-strip .pin-list { padding: 0 12px 8px; max-height: 60vh; overflow: auto; }
 .pin-strip .pin-i { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13.5px; line-height: 1.35; }
 .pin-strip .pin-i.now .pin-l { color: #f19a9a; }
 .pin-strip .pin-l { font-weight: 700; }
@@ -3911,10 +3911,10 @@ body.tb-no-pins #pinStrip { display: none; }
 .fx-row .fx-prev, .fx-row .fx-whenhelp { max-width: 100%; }
 
 /* A feature's note touches this save, skill or Initiative: a small dot (the note is in the list below). */
-.nt-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #6ea8ff; margin-left: 6px; vertical-align: middle; }
-.nt-dot.a { background: #4fd18b; } .nt-dot.d { background: #ff6b6b; } .nt-dot.b { background: #6ea8ff; }
+.nt-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #b388ff; margin-left: 6px; vertical-align: middle; }
+.nt-dot.a { background: #4fd18b; } .nt-dot.d { background: #ff6b6b; } .nt-dot.b { background: #b388ff; }
 .nt-dot + .nt-dot { margin-left: 3px; }
-.vc.has-note > i::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #6ea8ff; margin-left: 4px; vertical-align: middle; }
+.vc.has-note > i::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #b388ff; margin-left: 4px; vertical-align: middle; }
 
 /* Notes under saves and skills: compact lines; the feature's own words open on a tap. */
 details.sv-n > summary { list-style: none; display: flex; gap: 8px; align-items: flex-start; cursor: pointer; min-height: 32px; }
@@ -3925,6 +3925,8 @@ details.sv-n .sv-more { margin: 4px 0 6px 30px; color: var(--muted); font-style:
 details.sv-n { display: block; }
 details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 #rulesCard .pin-b { min-height: 32px; padding: 2px 8px; font-size: 12px; }
+
+.sv-src { font-style: normal; font-weight: 600; }
 
 </style>
 <script>
@@ -12588,10 +12590,11 @@ ${cleanName(f.name)}: ${p.text}`;
     skills: "Skills",
     passives: "Passives",
     log: "Log",
-    other: "Senses and proficiencies"
+    other: "Senses and proficiencies",
+    rules: "Rules from your features"
   };
-  var SIDE_SHORT = { death: "Death", quick: "Quick", defences: "Defend", spirits: "Spirits", slots: "Slots", abil: "Abil.", saves: "Saves", skills: "Skills", passives: "Passive", log: "Log", other: "Senses" };
-  var SIDE_ICONS = { death: "fa:skull", quick: "fa:gauge", defences: "fa:shield-halved", spirits: "fa:wind", slots: "fa:wand-magic-sparkles", abil: "fa:dumbbell", saves: "fa:dice-d20", skills: "fa:bullseye", passives: "fa:eye", log: "fa:scroll", other: "fa:language" };
+  var SIDE_SHORT = { death: "Death", quick: "Quick", defences: "Defend", spirits: "Spirits", slots: "Slots", abil: "Abil.", saves: "Saves", skills: "Skills", passives: "Passive", log: "Log", other: "Senses", rules: "Rules" };
+  var SIDE_ICONS = { death: "fa:skull", quick: "fa:gauge", defences: "fa:shield-halved", spirits: "fa:wind", slots: "fa:wand-magic-sparkles", abil: "fa:dumbbell", saves: "fa:dice-d20", skills: "fa:bullseye", passives: "fa:eye", log: "fa:scroll", other: "fa:language", rules: "fa:list-check" };
   var BAR_ICONS = { ac: "fa:shield", hp: "fa:heart", speed: "fa:person-running", init: "fa:bolt", dc: "fa:hat-wizard", insp: "fa:star", sr: "fa:hourglass-half", lr: "fa:moon", battle: "fa:khanda", pb: "fa:arrow-trend-up", attacks: "fa:hand-fist", die: "fa:dice-d6", cond: "fa:triangle-exclamation", conc: "x:conc", dice: "fa:dice-d20", adv: "fa:arrows-up-down", turn: "fa:rotate" };
   var DEFAULT_BAR = ["ac", "hp", "speed", "init", "dc", "insp", "sr", "lr", "battle"];
   var DEFAULT_SIDE = Object.keys(SIDE_ITEMS);
@@ -12627,6 +12630,13 @@ ${cleanName(f.name)}: ${p.text}`;
     for (const x of saved.items) {
       if (isGroup(x)) items.push({ id: String(x.id || "g" + items.length), name: String(x.name || "Group"), icon: String(x.icon || "fa:folder"), items: x.items.filter(keep) });
       else if (keep(x)) items.push(x);
+    }
+    if (where === "side" && !seen.has("rules") && !(saved.known || []).includes("rules")) {
+      const at = items.findIndex((x) => x === "other" || isGroup(x) && x.items.includes("other"));
+      if (at >= 0 && !isGroup(items[at])) items.splice(at + 1, 0, "rules");
+      else if (at >= 0) items[at].items.splice(items[at].items.indexOf("other") + 1, 0, "rules");
+      else items.push("rules");
+      seen.add("rules");
     }
     const knew = new Set(saved.known || allIds(where));
     for (const id of defaults(where)) if (!knew.has(id) && !seen.has(id)) {
@@ -18246,7 +18256,6 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   var pinStore = () => "pins:" + (CL()?.id || "");
   var pinList = () => new Set(lsGet(pinStore(), []));
-  var pinKeyX = (o) => "x:" + JSON.stringify(o);
   var pinKeyF = (r) => `f:${cleanName2(r.link || "")}|${fold(r.text || "").slice(0, 60)}`;
   var remPinBtn = (k) => {
     const on = pinList().has(k);
@@ -18350,11 +18359,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const src = String(e.full || [e.ctx, e.note].filter(Boolean).join(" ") || "").replace(/\s+/g, " ").trim();
     const more = src && fold(src) !== fold(e.what) ? src : "";
     const named = String(e.why || "").split(", ").every((w) => words2.includes(w.replace(/^[^:]*:\s*/, "")));
-    const metaBits = [named ? "" : e.why, e.stateLabel || ""].filter(Boolean);
+    const metaBits = [e.stateLabel || ""].filter(Boolean);
     const meta = `${metaBits.length ? `<span class="muted small">\xB7 ${esc(metaBits.join(" \xB7 "))}</span>` : ""}${e.review ? REVIEW_TAG : ""}`;
     const del = e.own && !e.fx && e.id ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">\xD7</button>` : "";
-    const pk = pinKeyX({ l: { a: "Advantage", d: "Disadvantage", b: n2 || "Bonus" }[noteKind(e)], t: words2, s: e.why });
-    return `<details class="sv-n" data-more="1"><summary>${badge}<span>${esc(words2)} ${meta}${del}</span></summary>${more ? `<div class="sv-more small">\u201C${esc(more)}\u201D</div>` : ""}<div class="sv-pin">${remPinBtn(pk)}</div></details>`;
+    return `<details class="sv-n" data-more="1"><summary>${badge}<span>${esc(words2)} ${meta}${del}</span></summary><div class="sv-more small"><span class="sv-src">${esc(e.why)}</span>${more ? `<br>\u201C${esc(more)}\u201D` : ""}</div></details>`;
   }
   var PAST = { deals: "dealt", hits: "hit", misses: "missed", attacks: "attacked", targets: "targeted", forces: "forced", casts: "cast", moves: "moved", enters: "entered", ends: "ended", starts: "started", fails: "failed", succeeds: "succeeded", makes: "made", takes: "took", reduces: "reduced", damages: "damaged", grapples: "grappled", shoves: "shoved", sees: "saw", touches: "touched" };
   function compactNote(what, e, iconSays) {
@@ -18405,11 +18413,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   var noteKind = (e) => e.x === "adv" ? "a" : e.x === "dis" ? "d" : "b";
   var noteDot = (list) => [...new Set(list.map(noteKind))].map((k) => `<span class="nt-dot ${k}" title="${esc(`${{ a: "Advantage", d: "Disadvantage", b: "A bonus" }[k]} from your features (see the list below): ${[...new Set(list.filter((e) => noteKind(e) === k).map((e) => e.why))].join(", ")}`)}" aria-label="${{ a: "Advantage", d: "Disadvantage", b: "A bonus" }[k]} from your features"></span>`).join("");
-  var notesFold = (id, title, rows) => rows.length ? `<details class="sv-fold" data-fold="${id}" ${lsGet("fold:" + id, true) ? "open" : ""}><summary><span class="ft-ar" aria-hidden="true">\u25B8</span> ${esc(title)} <span class="muted small">(${rows.filter((x) => /class="sv-n"/.test(x)).length})</span></summary><div class="sv-notes">${rows.join("")}</div></details>` : "";
+  var notesFold = (id, title, rows) => rows.length ? `<div class="sv-notes" data-notes="${id}" aria-label="${esc(title)}">${rows.join("")}</div>` : "";
   function rollNotesHtml(DF, svIcon) {
     const line = (e) => noteLine(e, svIcon);
     const AUTO = { bloodied: "given when damage you enter makes you Bloodied", long: "given when you finish a Long Rest", short: "given when you finish a rest", nat1: "rolled your own natural 1? tap \u25C7 Insp. yourself (given by itself only for a roll made here)", init: "rolled Initiative at the table? tap \u25C7 Insp. yourself (given by itself only for a roll made here)" };
-    const insp = (DF.insp || []).map((e) => `<div class="sv-n"><span class="sv-ic i" title="Heroic Inspiration">\u25C6</span><span>${esc(e.what || "See the feature")} <span class="muted small">${esc(e.why)}${e.auto ? ` \xB7 ${AUTO[e.auto]}` : " \xB7 tap \u25C7 Insp. yourself"}</span></span></div>`);
+    const insp = (DF.insp || []).map((e) => `<details class="sv-n" data-more="1"><summary><span class="sv-ic i" title="Heroic Inspiration">\u25C6</span><span>${esc(e.what || "See the feature")}</span></summary><div class="sv-more small"><span class="sv-src">${esc(e.why)}</span> \xB7 ${esc(e.auto ? AUTO[e.auto] : "tap \u25C7 Insp. yourself")}</div></details>`);
     const RN = fxRollNotes(CL(), { mods: D.mods, pb: D.pb });
     const whenR = (DF.when || []).filter((e) => ["checks", "init", "attacks"].includes(e.kind)).map((e) => ({ ...e, what: e.kind === "init" && !/Initiative/.test(e.what) ? `${e.x === "dis" ? "Disadvantage" : "Advantage"} on Initiative` : e.what, stateLabel: e.stateLabel || e.when }));
     const rows = [...(DF.checks || []).map((e) => line(e)), ...whenR.map((e) => line(e)), ...RN.rolls.map((e) => line(e)), ...(DF.init || []).map((e) => line({ ...e, what: /^[+-]\d+/.test(e.what) ? e.what : `${e.x === "dis" ? "Disadvantage" : "Advantage"} on Initiative` })), ...(DF.attacks || []).map((e) => line(e)), ...insp.length ? [`<div class="sv-h small muted">Heroic Inspiration when\u2026</div>`, ...insp] : []];
@@ -18435,7 +18443,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const zeroNow = !!D.states?.zeroHp, bloodNowS = !!D.states?.bloodied;
     const isNow = (r) => r.when === "bloodied" && bloodNowS || r.when === "zeroHp" && zeroNow;
     const isAlways = (r) => !r.when || r.when === "always";
-    const mineLi = (r) => `<li>${esc(fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span> ${remPinBtn(pinKeyX({ l: "Rule", t: fxText(r), s: r.src }))}</li>`;
+    const mineLi = (r) => `<li>${esc(fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span></li>`;
     const mineNow = mineRows.filter(isNow), mineAll = mineRows.filter((r) => !isNow(r) && isAlways(r)), mineWhen = mineRows.filter((r) => !isNow(r) && !isAlways(r));
     const chkHtml = unchecked.length ? `<div class="fx-todo">${REVIEW_TAG} <span>${unchecked.length} feature${unchecked.length === 1 ? "" : "s"}, feat${unchecked.length === 1 ? "" : "s"} and item${unchecked.length === 1 ? "" : "s"} not checked yet. Open one from Features or Items to check it, or</span> <button class="sm" data-act="fxNext">Check the next one</button></div>` : '<div class="fx-todo done small">\u2713 Everything on the sheet is checked</div>';
     if (!applied.length && !un.length && !rev.length && !blood.length && !mineRows.length && !unchecked.length) return "";
@@ -18451,7 +18459,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const unHtml = un.length ? `<div class="rules-un"><div class="rules-un-h">\u26A0 ${un.length} rule${un.length === 1 ? "" : "s"} the sheet doesn\u2019t apply: check ${un.length === 1 ? "it" : "them"} yourself</div>
     ${num6.map(unItem).join("")}
     ${keep.length ? `<details class="rules-keep"${num6.length ? "" : " open"}><summary>${keep.length} rule${keep.length === 1 ? "" : "s"} to remember (they don\u2019t change your numbers)</summary>${keep.map(unItem).join("")}</details>` : ""}</div>` : "";
-    const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? " on" : ""}"><div class="rules-blood-h">${bloodNow ? "\u{1FA78} You\u2019re Bloodied: remember" : "While you\u2019re Bloodied"}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ""))}</b>: ${ruleText(x)} ${remPinBtn(pinKeyF({ link: x.why.replace(/^[^:]*:\s*/, ""), text: x.s }))}</div>`).join("")}</div>` : "";
+    const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? " on" : ""}"><div class="rules-blood-h">${bloodNow ? "\u{1FA78} You\u2019re Bloodied: remember" : "While you\u2019re Bloodied"}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ""))}</b>: ${ruleText(x)}</div>`).join("")}</div>` : "";
     const fold2 = (id, title, n2, body) => n2 ? `<details class="sv-fold rules-fold" data-fold="rules:${id}"${lsGet("fold:rules:" + id, false) ? " open" : ""}><summary><span class="ft-ar" aria-hidden="true">\u25B8</span> ${title} <span class="muted small">(${n2})</span></summary>${body}</details>` : "";
     const nowN = (bloodNow ? blood.length : 0) + mineNow.length;
     const nowHtml = `<div class="rules-now"><div class="rules-sec-h">${ico("fa:bolt")} Right now</div>${nowN ? `${bloodNow ? bloodHtml : ""}${mineNow.length ? `<ul class="rules-ok">${mineNow.map(mineLi).join("")}</ul>` : ""}` : '<div class="small muted">Nothing extra right now. Rules that switch on by themselves (like while you\u2019re Bloodied) show here when they count.</div>'}</div>`;
@@ -22531,7 +22539,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(", "))}</dd>` : ""}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(", "))}</dd>` : ""}
     </dl></div>`;
     const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[["Perception", pv.Perception], ["Investigation", pv.Investigation], ["Insight", pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join("")}</div></div>`;
-    return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, rollNotesHtml(DF, svIcon) + "</div>"), passives, log: logCardHtml(), other: other + rulesCardHtml(DF) };
+    return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, rollNotesHtml(DF, svIcon) + "</div>"), passives, log: logCardHtml(), other, rules: rulesCardHtml(DF) };
   }
   function castingShown() {
     const cls = D.casting.filter((x) => x.type !== "other");
@@ -31999,7 +32007,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 246;
+  var BUILD = 248;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

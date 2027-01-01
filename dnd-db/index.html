@@ -2654,6 +2654,10 @@ body.board-open { overflow: hidden; }
 .bd-zgrip:hover::after { opacity: 1 !important; }
 .bd-zone.lk:not(.sel) > .bd-zgrip { display: none; }
 .bd-zone.sel { z-index: 900 !important; }
+/* doors, walls and other thin pieces: a comfortable invisible grab area around them */
+.bd-zone.thin::before { content: ''; position: absolute; inset: calc(-9px * var(--iz, 1)); }
+#board:not(.editing) .bd-zgrip { display: none !important; }
+#board:not(.editing):not(.tools) .bd-zone { cursor: grab; }
 #board.drawing .bd-stage { cursor: crosshair; }
 #board.drawing .bd-zone > .bd-zgrip { display: none; }
 .bd-stroke { fill: none; stroke: var(--accent); stroke-linecap: round; stroke-linejoin: round; opacity: .35; }
@@ -10147,7 +10151,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.39'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.40'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -15571,7 +15575,7 @@ const Board = {
       const sh = []; for (let i = 1; i <= n; i++) { const v = down(px * i / n, z.rot); sh.push(`${v.x.toFixed(1)}px ${v.y.toFixed(1)}px 0 var(${i > n * 0.6 ? '--bd-zs2' : '--bd-zs1'})`); }
       const up = down(-px, z.rot), pit = (z.z || 0) < 0;
       const sel = this.sel && this.sel.t === 'zone' && this.sel.id === z.id;
-      return `<div class="bd-zone k-${z.kind || 'plain'} m-${this.matOf(z)}${z.area ? ' area' : ' prop'}${z.round ? ' round' : ''}${pit ? ' pit' : (z.z || 0) > 0 ? ' hi' : ''}${z.color ? ' tinted' : ''}${this.isBlk(z) ? ' blk' : ''}${z.plain ? ' plain' : ''}${z.lock ? ' lk' : ''}${sel ? ' sel' : ''}" data-zid="${z.id}" style="left:${z.x * this.U}px;top:${z.y * this.U}px;width:${z.w * this.U}px;height:${z.h * this.U}px;transform:rotate(${z.rot || 0}deg) translate(${up.x.toFixed(1)}px,${up.y.toFixed(1)}px);${sh.length ? `box-shadow:${sh.join(',')}` : ''}${pit ? `;--pit:${Math.min(60, -z.z * 3)}px` : ''}${z.color ? `;--tint:${z.color}` : ''}${z.plain ? `;z-index:${1 + (this._zo ? this._zo.get(z.id) ?? m.zones.indexOf(z) : m.zones.indexOf(z))}` : ''}">${['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'].map((g) => `<span class="bd-zgrip ${g}" data-zgrip="${z.id}" data-ge="${g}"></span>`).join('')}</div>`;
+      return `<div class="bd-zone k-${z.kind || 'plain'} m-${this.matOf(z)}${z.area ? ' area' : ' prop'}${z.round ? ' round' : ''}${pit ? ' pit' : (z.z || 0) > 0 ? ' hi' : ''}${z.color ? ' tinted' : ''}${this.isBlk(z) ? ' blk' : ''}${z.plain ? ' plain' : ''}${z.lock ? ' lk' : ''}${Math.min(z.w, z.h) < 4 ? ' thin' : ''}${sel ? ' sel' : ''}" data-zid="${z.id}" style="left:${z.x * this.U}px;top:${z.y * this.U}px;width:${z.w * this.U}px;height:${z.h * this.U}px;transform:rotate(${z.rot || 0}deg) translate(${up.x.toFixed(1)}px,${up.y.toFixed(1)}px);${sh.length ? `box-shadow:${sh.join(',')}` : ''}${pit ? `;--pit:${Math.min(60, -z.z * 3)}px` : ''}${z.color ? `;--tint:${z.color}` : ''};z-index:${1 + (this._zo ? this._zo.get(z.id) ?? m.zones.indexOf(z) : m.zones.indexOf(z))}">${['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'].map((g) => `<span class="bd-zgrip ${g}" data-zgrip="${z.id}" data-ge="${g}"></span>`).join('')}</div>`;
     };
     // draw back to front so a tall piece hides what's behind it
     const order = [...m.zones].sort((a, c) => (a.area ? 0 : 1) - (c.area ? 0 : 1)
@@ -16315,7 +16319,7 @@ const Board = {
       const pk2 = ev.target.closest('[data-bdpickk]'); if (pk2) { const ids = this.toks().filter((c) => c.kind === 'mon' && !c.dead && m.pos[c.cid] && Tracker.baseName(c) === pk2.dataset.bdpickk).map((c) => c.cid); const all = ids.every((id) => this.group.has(id)); ids.forEach((id) => all ? this.group.delete(id) : this.group.add(id)); this.sel = null; this.paint(); this.panel(); return; }
       const pb = ev.target.closest('[data-bdpack]'); if (pb) { this.pack = pb.dataset.bdpack; return this.panel(); }
       const pr = ev.target.closest('[data-bdprop]');
-      if (pr) { const p = BoardProps.list.find((x) => x.key === pr.dataset.bdprop); const z = this.addPiece({ name: p.name, icon: p.icon, kind: p.kind, w: p.w, h: p.h, z: p.z, round: p.round }); this.sel = { t: 'zone', id: z.id }; this.save(); this.paint(); toast(`${p.icon} ${p.name} added: drag it into place`, 'ok', 1400); return; }
+      if (pr) { const p = BoardProps.list.find((x) => x.key === pr.dataset.bdprop); const z = this.addPiece({ name: p.name, icon: p.icon, kind: p.kind, w: p.w, h: p.h, z: p.z, round: p.round }); this.sel = { t: 'zone', id: z.id }; m.tools = true; this.save(); this.render(); toast(`${p.icon} ${p.name} added: drag it into place`, 'ok', 1400); return; }
       const sh = ev.target.closest('[data-bdshape]'); if (sh) { if (sh.dataset.bdshape === 'emanation') { this._emoPick = !this._emoPick; this._emoSize = +sh.dataset.v; this.panel(); return; } this.addTpl({ shape: sh.dataset.bdshape, size: +sh.dataset.v }); this.paint(); this.panel(); return; }
       const th = ev.target.closest('[data-bdtplhit]'); if (th) { const x = this._tplHits[+th.dataset.bdtplhit]; this.addTpl({ shape: x.a.shape, size: x.a.size, width: x.a.width, label: x.nm || x.e.name }); this.paint(); this.panel(); return; }
       const sn = ev.target.closest('[data-bdscene]'); if (sn) { const d = this.drawer, sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; this.loadScene(sn.dataset.bdscene); this.drawer = d; this.panel(); const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; return; }
@@ -16346,7 +16350,7 @@ const Board = {
       if (a === 'packall') { this.scene(this.pack || BoardProps.packs[0]); this.save(); this.fit(); this.panel(); return; }
       if (a === 'zdel') { m.zones = m.zones.filter((z) => z.id !== this.sel.id); this.sel = null; this._grid = null; this.rescue(); this.save(); return this.render(); }
       if (a === 'ally') { this.toggleAlly(t.dataset.grp ? [...this.group] : [this.sel && this.sel.id]); return; }
-      if (a === 'draw') { this.drawMode = !this.drawMode; this.syncDrawBar(); const sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; this.panel(); const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; if (this.drawMode) toast('Drag on the map: a rough line makes a corridor, a loop makes a room', 'ok', 2600); return; }
+      if (a === 'draw') { this.drawMode = !this.drawMode; if (this.drawMode && !m.tools) { m.tools = true; this.render(); } this.syncDrawBar(); const sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; this.panel(); const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; if (this.drawMode) toast('Drag on the map: a rough line makes a corridor, a loop makes a room', 'ok', 2600); return; }
       if (a === 'words') { const ta = $('#board [data-bdwords]'); return this.placeWords(ta ? ta.value : this.wordsText || ''); }
       if (a === 'zdup') { const z = m.zones.find((x) => x.id === this.sel.id); const n = { ...z, id: uid(), x: z.x + 5, y: z.y + 5 }; m.zones.push(n); this.sel = { t: 'zone', id: n.id }; this.save(); return this.render(); }
       if (a === 'zrot') { const z = m.zones.find((x) => x.id === this.sel.id); z.rot = ((z.rot || 0) + +t.dataset.v) % 360; this.save(); this.paint(); return; }
@@ -16499,10 +16503,11 @@ const Board = {
       else if (tok && this.group.has(tok.dataset.cid) && this.group.size > 1) drag = { k: 'grp', id: tok.dataset.cid, offs: [...this.group].filter((cid) => m.pos[cid]).map((cid) => [cid, m.pos[cid].x - start.x, m.pos[cid].y - start.y]) };
       else if (!tok && ev.shiftKey) { drag = { k: 'box' }; ev.preventDefault(); }
       else if (tok) { const p = m.pos[tok.dataset.cid]; drag = { k: 'tok', id: tok.dataset.cid, ox: p.x - start.x, oy: p.y - start.y, from: { ...p } }; }
-      else if (grip) { const z = m.zones.find((x) => x.id === grip.dataset.zgrip); drag = { k: 'size', z, e: grip.dataset.ge || 'se', z0: { ...z } }; ev.preventDefault(); }
+      else if (grip && this.m.tools) { const z = m.zones.find((x) => x.id === grip.dataset.zgrip); drag = { k: 'size', z, e: grip.dataset.ge || 'se', z0: { ...z } }; ev.preventDefault(); }
       else if (aim) { const t = m.tpls.find((x) => x.id === aim.dataset.taim); drag = { k: 'aim', t }; }
       else if (tpl && ev.target.closest('.bd-tpl') && !ev.target.closest('.bd-orig') && (() => { const t = m.tpls.find((x) => x.id === tpl.dataset.tid); return t && (t.shape === 'cone' || t.shape === 'line'); })()) { const t = m.tpls.find((x) => x.id === tpl.dataset.tid); drag = { k: 'aim', t }; this.sel = { t: 'tpl', id: t.id }; }
       else if (tpl) { const t = m.tpls.find((x) => x.id === tpl.dataset.tid), o = this.tplOrigin(t); drag = { k: 'tpl', t, ox: o.x - start.x, oy: o.y - start.y }; }
+      else if (zl && !this.m.tools && m.zones.length) drag = { k: 'pan', px: m.panX, py: m.panY }; // not editing: the map stays put, dragging looks around
       else if (zl && m.zones.find((x) => x.id === zl.dataset.zid)?.lock && !ev.target.closest('.bd-zl')) drag = { k: 'pan', px: m.panX, py: m.panY, zsel: zl.dataset.zid };
       else if (zl) { const z = m.zones.find((x) => x.id === zl.dataset.zid), mates = z.grp ? m.zones.filter((x) => x !== z && x.grp === z.grp) : [], all = [z, ...mates];
         drag = { k: 'zone', z, ox: z.x - start.x, oy: z.y - start.y, mates: mates.map((x) => [x, x.x - z.x, x.y - z.y]), inside: z.area ? this.toks().filter((c) => m.pos[c.cid] && all.some((q) => this.inside(q, m.pos[c.cid])) && !m.zones.some((q) => !all.includes(q) && q.area && !q.void && q.kind !== 'block' && this.inside(q, m.pos[c.cid]))).map((c) => [c.cid, m.pos[c.cid].x - z.x, m.pos[c.cid].y - z.y]) : [] }; }
@@ -16886,7 +16891,7 @@ const Board = {
     const main = made.filter((z) => z.area && z.kind === 'plain' && !z.void).sort((a, b) => b.w * b.h - a.w * a.h)[0];
     if (main) main.name = this.regName(name === 'Your idea' ? 'Area' : name);
     if (!m.size) m.size = { w: W, h: H };
-    const pick = main || made[0]; this.sel = pick ? { t: 'zone', id: pick.id } : null; this.save(); this.render();
+    const pick = main || made[0]; this.sel = pick ? { t: 'zone', id: pick.id } : null; m.tools = true; this.save(); this.render();
     toast(`${main ? main.name : made[0] ? made[0].name : name} added: drag its name to move it, its edges to resize`, 'ok', 2600);
   },
   /** Ramer-Douglas-Peucker: the few points that matter in a wobbly line */
@@ -16937,7 +16942,7 @@ const Board = {
     const grp = uid(), mat = this.floorMat(), made = rects.map((r) => ({ id: uid(), name: '', area: true, kind: 'plain', mat, plain: true, grp, z: 0, rot: 0, x: r.i * 5, y: r.j * 5, w: r.w * 5, h: r.h * 5 }));
     made.sort((a, b) => b.w * b.h - a.w * a.h)[0].name = this.regName(closed ? 'Room' : 'Corridor');
     m.zones.push(...made); if (!m.size) m.size = { w: (i1 - i0) * 5, h: (j1 - j0) * 5 };
-    const nm = made[0].name; this.sel = { t: 'zone', id: made[0].id }; this.save(); this.render();
+    const nm = made[0].name; this.sel = { t: 'zone', id: made[0].id }; m.tools = true; this.save(); this.render();
     toast(closed ? `${nm} drawn: ${on.size * 25} sq ft` : `${nm} drawn: ${W} ft wide, about ${Math.round(len / 5) * 5} ft long`, 'ok', 2400);
   },
 

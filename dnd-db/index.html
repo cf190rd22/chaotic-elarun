@@ -3089,6 +3089,7 @@ body.board-open { overflow: hidden; }
 .bd-rc { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 2px 10px 2px 3px; border-radius: 999px; font-size: 13px; }
 .bd-rc i { font-style: normal; font-weight: 800; font-size: 11px; color: #fff; min-width: 26px; height: 26px; padding: 0 3px; border-radius: 13px; display: grid; place-items: center; }
 .bd-rc small { color: var(--muted); }
+#board .bd-rc:hover { background: var(--sel); color: var(--text); }
 .bd-rsp { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13.5px; } .bd-rsp b { color: var(--text); } .bd-rsp small { color: var(--muted); } .bd-rsp span { margin-left: auto; display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; color: var(--muted); }
 .bd-rmini { min-height: 24px; min-width: 28px; padding: 0 5px; border-radius: 12px; font-size: 11px; font-weight: 700; }
 
@@ -10174,7 +10175,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2027-01-01.44'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2027-01-01.45'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -14383,6 +14384,7 @@ const Tracker = {
       + `<label title="Character level, used for encounter difficulty">Lv <input data-pc="level" data-tid="${t.id}" type="number" min="1" max="20" inputmode="numeric" value="${esc(t.level ?? '')}"></label>`
       + `<label title="Initiative: the number used in the turn order">Init <input data-pc="init" data-tid="${t.id}" inputmode="numeric" value="${esc(t.init ?? '')}"></label>`
       + `<label title="Hit points: current / max. Current stays between fights">HP <input data-pc="hp" data-tid="${t.id}" inputmode="numeric" value="${esc(t.hp ?? '')}"> / <input data-pc="maxHp" data-tid="${t.id}" inputmode="numeric" value="${esc(t.maxHp ?? '')}"></label>`
+      + `<label title="Walking speed in feet: the combat board shows how far they can move and Dash">Speed <input data-pc="speed" data-tid="${t.id}" type="number" min="0" step="5" inputmode="numeric" value="${esc(t.speed ?? '')}" placeholder="30"></label>`
       + `<label title="Spell save DC: on this player's turn, group saves start with this DC">Save DC <input data-pc="dc" data-tid="${t.id}" inputmode="numeric" value="${esc(t.dc ?? '')}"></label>`
       + `<input data-pc="notes" data-tid="${t.id}" value="${esc(t.notes || '')}" placeholder="Notes" class="tr-pnote"><button class="rr-x" data-rr="pcdel" data-tid="${t.id}" aria-label="Remove">×</button></div>`).join('')
       + '<button data-rr="pcadd" class="rr-add">+ Add a party member</button>';
@@ -15339,7 +15341,7 @@ const Board = {
   down(c) { return c.kind === 'pc' ? false : c.hp <= 0; }, // the players run their own hit points
   ent(c) { return c && c.eid ? App.entries.get(c.eid) : null; },
   sizeFt(c) { const e = this.ent(c), s = /\b(tiny|small|medium|large|huge|gargantuan)\b/i.exec(String((e && (e.fields.Size || e.fields.Type || e.fields.Meta || e.fields.Subtitle)) || '') + ' ' + String((e && e.text || '').slice(0, 120))); return s ? this.SIZE[s[1].toLowerCase()] : 5; },
-  speed(c) { if (!c) return 30; if (c.kind === 'pc') return +this.m.spd[c.cid] || 30; const e = this.ent(c); return +(/(\d+)\s*ft/.exec((e && e.fields.Speed) || '') || [])[1] || 30; },
+  speed(c) { if (!c) return 30; if (c.kind === 'pc') return +this.m.spd[c.cid] || +Tracker.pc(c).speed || 30; const e = this.ent(c); return +(/(\d+)\s*ft/.exec((e && e.fields.Speed) || '') || [])[1] || 30; },
 
   /* ---------- geometry ---------- */
   /** a point in a piece's own frame (corner at 0,0, unrotated) */
@@ -15468,11 +15470,13 @@ const Board = {
 
   /* ---------- the view ---------- */
   mat() {
-    const m = this.m, st = this.stage, w = st ? st.clientWidth : 1000, h = st ? st.clientHeight : 700, s = 0.42 * m.zoom;
+    const m = this.m, st = this.stage, w = st ? st.clientWidth : 1000, h = st ? st.clientHeight : 700, tilt = m.view === 'tilt';
+    // tilted, zooming the floor itself past ~2x pushes its near edge behind the camera and the browser draws it over everything: beyond that, the finished picture is enlarged instead
+    const z3 = tilt ? Math.min(m.zoom, 2) : m.zoom, ex = m.zoom / z3, s = 0.42 * z3; this.panK = ex;
     const M2 = new DOMMatrix().translate(w / 2 + m.panX, h / 2 + m.panY).scale(s, s).translate(-60 * this.U, -40 * this.U);
-    if (m.view !== 'tilt') return M2;
+    if (!tilt) return M2;
     const P = new DOMMatrix(); P.m34 = -1 / 1500;
-    return new DOMMatrix().translate(w / 2, h * 0.55).multiply(P).rotate(40, 0, 0).translate(-w / 2, -h * 0.55).multiply(M2);
+    return new DOMMatrix().translate(w / 2, h / 2).scale(ex, ex).translate(-w / 2, -h / 2).translate(w / 2, h * 0.55).multiply(P).rotate(40, 0, 0).translate(-w / 2, -h * 0.55).multiply(M2);
   },
   /** how much bigger or smaller a thing looks at this spot (the tilted view shrinks the far side) */
   kAt(p) { if (this.m.view !== 'tilt' || !p) return 1; const a = this.scr(p), b = this.scr({ x: p.x + 1, y: p.y }); return Math.max(0.4, Math.min(1.8, Math.hypot(b.x - a.x, b.y - a.y) / this.pxft())); },
@@ -16371,7 +16375,7 @@ const Board = {
       const tsz = ev.target.closest('[data-bdtsz]'); if (tsz) { const t = m.tpls.find((x) => x.id === this.sel?.id), [k, d] = tsz.dataset.bdtsz.split(':'); if (t) { t[k] = Math.max(5, (+t[k] || 5) + +d); if (!t.src) this.snapT(t); this.save(); this.paint(); this.panel(); } return; }
       const tdm = ev.target.closest('[data-bdtdmg]'); if (tdm) { const t = m.tpls.find((x) => x.id === this.sel?.id); if (t) { t.dmg = tdm.dataset.bdtdmg; this.save(); this.paint(); this.panel(); } return; }
       const tsv = ev.target.closest('[data-bdtsave]'); if (tsv) { const id = this.sel?.id, S = (this.tplSaved[id] ||= new Set()), c2 = tsv.dataset.bdtsave; if (S.has(c2)) S.delete(c2); else S.add(c2); this.panel(); return; }
-      const vw = ev.target.closest('[data-bdview]'); if (vw) { this.m.view = vw.dataset.bdview; Tracker.save(); return this.fit(); }
+      const vw = ev.target.closest('[data-bdview]'); if (vw) return this.setView(vw.dataset.bdview);
       const rn = ev.target.closest('[data-bdrng]'); if (rn) { const c = this.sel?.t === 'tok' && Tracker.st.list.find((x) => x.cid === this.sel.id); if (c) this.showRange(c, this.rangedOf(c)[+rn.dataset.bdrng]); return; }
       const cs = ev.target.closest('[data-bdcast]'); if (cs) { const c = this.sel?.t === 'tok' && Tracker.st.list.find((x) => x.cid === this.sel.id); if (c) this.cast(c, this.rangedOf(c)[+cs.dataset.bdcast]); return; }
       const fk = ev.target.closest('[data-bdflank]'); if (fk) { if (this.sel?.t === 'tok') this.flank(this.sel.id, fk.dataset.bdflank); return; }
@@ -16439,7 +16443,7 @@ const Board = {
       if (a === 'tang') { const x = m.tpls.find((y) => y.id === this.sel.id); x.ang = ((x.ang || 0) + +t.dataset.v) % 360; this.save(); this.paint(); this.panel(); return; }
       if (a === 'tplfrom') { const c = Tracker.st.list.find((x) => x.cid === this.sel.id), ar = this.acts(this.ent(c)).filter((x) => x.area)[+t.dataset.i]; this.addTpl({ shape: ar.area.shape, size: ar.area.size, width: ar.area.width, label: ar.name, cid: c.cid }); this.paint(); this.panel(); return; }
       if (a === 'rot') { m.rot += +t.dataset.v; this.save(); return this.paint(); }
-      if (a === 'zoom') { m.zoom = Math.max(0.3, Math.min(4, m.zoom * (+t.dataset.v > 0 ? 1.2 : 1 / 1.2))); this.save(); return this.paint(); }
+      if (a === 'zoom') { m.zoom = Math.max(0.3, Math.min(10, m.zoom * (+t.dataset.v > 0 ? 1.2 : 1 / 1.2))); this.save(); return this.paint(); }
       if (a === 'flat') { m.flat = !m.flat; this.save(); return this.paint(); }
       if (a === 'fit') return this.fit();
       if (a === 'sb') { this.sbOpen = !this.sbOpen; return this.panel(); }
@@ -16459,7 +16463,8 @@ const Board = {
       if (t.matches('[data-bdrole]')) { m.role[this.sel.id] = t.value; this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdtcid]')) { const tp = m.tpls.find((x) => x.id === this.sel?.id); if (tp) { tp.cid = t.value; this.save(); this.paint(); this.panel(); } }
       if (t.matches('[data-bdreach]')) { m.reach ||= {}; m.reach[this.sel.id] = Math.max(5, +t.value || 5); this.save(); this.paint(); this.panel(); }
-      if (t.matches('[data-bdspd]')) { m.spd[this.sel.id] = Math.max(0, +t.value || 30); this.save(); this.paint(); this.panel(); }
+      if (t.matches('[data-bdspd]')) { const c = Tracker.st.list.find((x) => x.cid === this.sel.id), P = c && Tracker.pc(c), v = Math.max(0, +t.value || 30);
+        if (P && P.id) { P.speed = v; delete m.spd[this.sel.id]; Roller.save(); } else m.spd[this.sel.id] = v; this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdconc]')) { m.conc[this.sel.id] = t.checked; this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdug]')) { m.under = t.checked; this.save(); this.paint(); this.panel(); }
       if (t.matches('[data-bdceil]')) { m.ceil = +t.value || null; this.save(); }
@@ -16516,7 +16521,7 @@ const Board = {
         if (k1.toLowerCase() === 'c') { this.sbMin = !this.sbMin; try { localStorage.setItem('bd-sbmin', this.sbMin ? '1' : ''); } catch {} return this.panel(); }
         if (k1 === '?') { this.keysOpen = !this.keysOpen; return this.paint(); } }
       if (ev.key.toLowerCase() === 'q' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { this.sideTab = (this.sideTab || 'sb') === 'sb' ? 'reach' : 'sb'; const sd = $('#board .bd-side'); this.panel(); if (sd) sd.scrollTop = 0; return; }
-      if (ev.key.toLowerCase() === 't' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { this.m.view = this.m.view === 'tilt' ? 'flat' : 'tilt'; Tracker.save(); return this.fit(); }
+      if (ev.key.toLowerCase() === 't' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) return this.setView(this.m.view === 'tilt' ? 'flat' : 'tilt');
       if (ev.key.toLowerCase() === 'l' && !ev.metaKey && !ev.ctrlKey) { this.m.linesOn = !this.m.linesOn; Tracker.save(); this.paint(); return; }
       const m = this.m, k = ev.key.toLowerCase(), step = 40;
       if (k === 'escape' && this.keysOpen) { this.keysOpen = false; this.paint(); return; }
@@ -16524,7 +16529,7 @@ const Board = {
       if (k === 'escape') { if (this.drawer) { this.drawer = null; this.panel(); } else if (this.sel) { this.sel = null; this.paint(); this.panel(); } else this.close(); return; }
       if ((k === 'delete' || k === 'backspace') && this.sel && this.sel.t !== 'tok') { if (this.sel.t === 'zone') m.zones = m.zones.filter((z) => z.id !== this.sel.id); else m.tpls = m.tpls.filter((z) => z.id !== this.sel.id); this.sel = null; this.save(); ev.preventDefault(); return this.render(); }
       if (k === 'w') m.panY += step; else if (k === 's') m.panY -= step; else if (k === 'a') m.panX += step; else if (k === 'd') m.panX -= step;
-      else if (k === '+' || k === '=') m.zoom = Math.min(4, m.zoom * 1.2); else if (k === '-') m.zoom = Math.max(0.3, m.zoom / 1.2);
+      else if (k === '+' || k === '=') m.zoom = Math.min(10, m.zoom * 1.2); else if (k === '-') m.zoom = Math.max(0.3, m.zoom / 1.2);
       else if ((k === 'n' || k === '.') && Tracker.st.turn) { Tracker.step(1); this.sel = { t: 'tok', id: Tracker.st.turn }; return this.render(); }
       else return;
       ev.preventDefault(); this.save(); this.paint(); this.panel();
@@ -16563,8 +16568,8 @@ const Board = {
     b.addEventListener('wheel', (ev) => {
       if (!ev.target.closest('.bd-stage')) return;
       ev.preventDefault(); const m = this.m, r = this.stage.getBoundingClientRect(), before = this.floorAt(ev.clientX - r.left, ev.clientY - r.top);
-      m.zoom = Math.max(0.3, Math.min(4, m.zoom * (ev.deltaY < 0 ? 1.1 : 1 / 1.1))); this.M = this.mat();
-      const after = this.scr(before); m.panX += ev.clientX - r.left - after.x; m.panY += ev.clientY - r.top - after.y; // zoom about the pointer
+      m.zoom = Math.max(0.3, Math.min(10, m.zoom * (ev.deltaY < 0 ? 1.1 : 1 / 1.1))); this.M = this.mat();
+      for (let k = 0; k < 3; k++) { const after = this.scr(before), K = this.panK || 1; m.panX += (ev.clientX - r.left - after.x) / K; m.panY += (ev.clientY - r.top - after.y) / K; this.M = this.mat(); } // zoom about the pointer
       this.save(); this.paint();
     }, { passive: false });
     b.addEventListener('pointerdown', (ev) => {
@@ -16621,7 +16626,7 @@ const Board = {
         else if (drag.k === 'aim') { const o = this.tplOrigin(drag.t); drag.t.ang = Math.round(Math.atan2(p.y - o.y, p.x - o.x) * 180 / Math.PI / 5) * 5; }
         else if (drag.k === 'tpl') { if (drag.t.cid && drag.t.shape === 'emanation') return; drag.t.x = p.x + drag.ox; drag.t.y = p.y + drag.oy; delete drag.t.src; this.snapT(drag.t); }
         else if (drag.k === 'zone') { drag.z.x = Math.round((p.x + drag.ox) / 5) * 5; drag.z.y = Math.round((p.y + drag.oy) / 5) * 5; for (const [q, dx, dy] of drag.mates || []) { q.x = drag.z.x + dx; q.y = drag.z.y + dy; } for (const [cid, dx, dy] of drag.inside) m.pos[cid] = { x: drag.z.x + dx, y: drag.z.y + dy }; } // people in an area go with it; a drawn or dropped piece moves as one
-        else { m.panX = drag.px + e2.clientX - sx; m.panY = drag.py + e2.clientY - sy; }
+        else { const K = this.panK || 1; m.panX = drag.px + (e2.clientX - sx) / K; m.panY = drag.py + (e2.clientY - sy) / K; }
         this.paint(); if (drag.k !== 'pan') this.panel();
       };
       const up = () => {
@@ -16638,7 +16643,7 @@ const Board = {
         if (!moved && this.pickSpot && ['pan', 'zone', 'tok'].includes(drag.k)) { this.pickSpot = false; const tp = drag.k === 'tok' && m.pos[drag.id]; return this.setup('spot', tp ? { ...tp, cid: drag.id } : this.gsnap(start)); }
         if (!moved) {
           if (drag.k === 'tok' && this.groupFlank(drag.id)) return;
-          if (drag.k === 'tok') this.sel = this.sel && this.sel.id === drag.id ? null : { t: 'tok', id: drag.id };
+          if (drag.k === 'tok') { const now = Date.now(), dbl = this._tap && this._tap.id === drag.id && now - this._tap.t < 380; this._tap = dbl ? null : { id: drag.id, t: now }; this.sel = { t: 'tok', id: drag.id }; if (dbl) { this.zoomTo(drag.id); this.panel(); return; } }
           else if (drag.k === 'zone' || drag.k === 'size') this.sel = { t: 'zone', id: drag.z.id };
           else if (drag.k === 'tpl' || drag.k === 'aim') this.sel = { t: 'tpl', id: drag.t.id };
           else if (drag.zsel) { this.sel = { t: 'zone', id: drag.zsel }; this.zMore = false; }
@@ -17454,7 +17459,22 @@ const Board = {
       m.pos[cid] = { x: q.x + Math.cos(a) * r, y: q.y + Math.sin(a) * r };
     }
   },
+  /** put a floor point in the middle of the board (the tilted view isn't linear, so a few passes settle it) */
+  centreOn(f) { const m = this.m, W = this.stage.clientWidth, H = this.stage.clientHeight; for (let k = 0; k < 4; k++) { this.M = this.mat(); const q = this.scr(f), K = this.panK || 1; m.panX += (W / 2 - q.x) / K; m.panY += (H / 2 - q.y) / K; } this.M = this.mat(); },
+  /** Flat or Broadcast, keeping the zoom and what's in the middle */
+  setView(v) {
+    const m = this.m; if (!this.stage || m.view === v) { m.view = v; Tracker.save(); return this.paint(); }
+    const f = this.floorAt(this.stage.clientWidth / 2, this.stage.clientHeight / 2); m.view = v; this.centreOn(f); this.save(); this.paint();
+  },
+  /** double-click a creature: a close battle view round it; again goes back */
+  zoomTo(cid) {
+    const m = this.m, p = m.pos[cid]; if (!p || !this.stage) return;
+    if (this._zb && this._zb.cid === cid) { Object.assign(m, this._zb.v); this._zb = null; this.M = this.mat(); this.save(); return this.paint(); }
+    this._zb = { cid, v: { zoom: m.zoom, panX: m.panX, panY: m.panY } };
+    m.zoom = Math.min(10, Math.max(m.zoom * 2.2, 5)); this.centreOn(p); this.save(); this.paint();
+  },
   fit() {
+    this._zb = null;
     const m = this.m, pts = [...Object.values(m.pos), ...(m.size && !m.bg ? [{ x: 0, y: 0 }, { x: m.size.w, y: m.size.h }] : []), ...(m.bg ? [{ x: m.bg.x, y: m.bg.y }, { x: m.bg.x + m.bg.w, y: m.bg.y + m.bg.h }] : []), ...m.zones.flatMap((z) => [{ x: z.x, y: z.y }, { x: z.x + z.w, y: z.y + z.h }, { x: z.x + z.w, y: z.y }, { x: z.x, y: z.y + z.h }])];
     if (!pts.length) return;
     m.zoom = 1; m.panX = 0; m.panY = 0; this.M = this.mat();

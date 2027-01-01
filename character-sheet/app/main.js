@@ -544,6 +544,8 @@ async function concentrationCheck(e) {
 async function restSummary(e) {
   const list = e.changes.length ? `<ul class="changes rest-done ${e.rest === 'long' ? 'lr' : 'sr'}">${e.changes.map((x) => `<li>${ico(/roll .* for charges/.test(x) ? 'fa:dice' : /HP|Hit dice|hit dice/.test(x) ? 'fa:heart' : /slot/i.test(x) ? 'fa:wand-magic-sparkles' : /Exhaustion/.test(x) ? 'fa:bed' : /concentrat/i.test(x) ? 'fa:xmark' : 'fa:rotate')}<span>${esc(x.replace(/:\s*charges back to/i, ' back to'))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing needed resetting.</p>';
   await ask(e.rest === 'long' ? 'Long Rest done' : 'Short Rest done', list + (e.notes ? `<div class="banner"><b>Your rest notes:</b> ${esc(e.notes)}</div>` : ''));
+  // Heroic Inspiration a feature gives as you finish a rest (Human: "whenever you finish a Long Rest").
+  await inspOn(e.rest === 'long' ? 'long' : 'short', e.rest === 'long' ? 'Long Rest' : 'Short Rest');
 }
 
 /* ---------- rolling ---------- */
@@ -563,6 +565,8 @@ function rollTest(label, bonus, extra = null) {
   state.rolls = state.rolls.slice(0, 30);
   toast(`${esc(label)}: <b>${r.total}</b> <span class="muted">(${how} ${sign(bonus)})${special}</span>`, 'roll' + (r.nat1 ? ' bad' : ''), 4500, true);
   const log = $('#rollLog'); if (log) log.innerHTML = rollLogHtml();
+  // A natural 1 on a D20 Test can bring Heroic Inspiration (Faithful).
+  if (r.nat1 && state.char) setTimeout(() => inspOn('nat1', 'Natural 1'), 600);
   return r;
 }
 /* ----- the log: rolls, and what was used (spells, slots, features, items), damage taken, healing, rests ----- */
@@ -1560,21 +1564,33 @@ async function takeDamage(n, { type = '', raw = n, steps = [] } = {}) {
   if (was > d1.hpMax / 2 && now > 0 && now <= d1.hpMax / 2) await bloodiedNow();
   if (was > 0 && now > 0) remindNow(`Took ${n} damage`, RM.remindersAt(CL(), LB(), 'hurt'));
 }
-/** Damage just made you Bloodied (half your Hit Points or lower): what a feature gives then (Grizzled's Heroic
-    Inspiration), once until its rest if it has a use box. Already inspired: nothing is spent. */
-async function bloodiedNow() {
-  const gifts = (dmgDefs()?.bloodied || []);
+/** Under Skills: what the sheet read about checks, Initiative and attack rolls, and the Heroic Inspiration you gain
+    when something happens (the ones it can see happen, it gives itself). */
+function rollNotesHtml(DF, svIcon) {
+  const line = (e, lead = '') => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${lead}${esc(e.what.replace(/^(Advantage|Disadvantage) on /, '').replace(/^\+\d+ on /, ''))} <span class="muted small">${esc(e.why)}</span></span></div>`;
+  const AUTO = { bloodied: 'given when damage makes you Bloodied', long: 'given when you finish a Long Rest', short: 'given when you finish a rest', nat1: 'given when you roll a natural 1', init: 'given when you roll Initiative' };
+  const insp = (DF.insp || []).map((e) => `<div class="sv-n"><span class="sv-ic i" title="Heroic Inspiration">◆</span><span>${esc(e.what || 'See the feature')} <span class="muted small">${esc(e.why)}${e.auto ? ` · ${AUTO[e.auto]}` : ' · tap ◇ Insp. yourself'}</span></span></div>`);
+  const rows = [...(DF.checks || []).map((e) => line(e)), ...(DF.init || []).map((e) => line({ ...e, what: 'Initiative' })), ...(DF.attacks || []).map((e) => line(e)), ...(insp.length ? [`<div class="sv-h small muted">Heroic Inspiration when…</div>`, ...insp] : [])];
+  return rows.length ? `<div class="sv-notes">${rows.join('')}</div>` : '';
+}
+/** Heroic Inspiration a feature gives when something the sheet sees happens (a Long Rest, a natural 1). Once per rest
+    if the feature has a use box; never when you already have it. */
+async function inspOn(auto, lead) {
+  const gifts = (dmgDefs()?.insp || []).filter((g) => g.auto === auto || (auto === 'long' && g.auto === 'short'));
   for (const g of gifts) {
     const name = String(g.why).replace(/^[^:]*:\s*/, '');
-    const t = derive(CL(), LB()).trackers.find((x) => fold(x.link || x.label || '') === fold(name) || fold(x.label || '') === fold(String(g.why)));
-    if (t && t.left <= 0) { toast(`Bloodied. ${esc(name)}: Heroic Inspiration already used until you finish a ${t.reset === 'short' ? 'Short or Long' : 'Long'} Rest.`, 'warn', 6000); continue; }
-    if (CL().play?.inspiration) { toast(`Bloodied. ${esc(name)} would give you Heroic Inspiration, but you already have it (nothing used).`, '', 6000); continue; }
+    const t = derive(CL(), LB()).trackers.find((x) => fold(x.link || x.label || '') === fold(name));
+    if (t && t.left <= 0) { toast(`${lead}. ${esc(name)}: Heroic Inspiration already used until you finish a ${t.reset === 'short' ? 'Short or Long' : 'Long'} Rest.`, 'warn', 6000); continue; }
+    if (CL().play?.inspiration) { if (auto !== 'long' && auto !== 'short') toast(`${lead}. ${esc(name)} would give you Heroic Inspiration, but you already have it (nothing used).`, '', 6000); continue; }
     let next = P.setInspiration(CL(), true).character;
-    if (t) next = P.useTracker(next, LB(), t.key, 1).character;
+    if (t && auto !== 'long' && auto !== 'short') next = P.useTracker(next, LB(), t.key, 1).character;
     await apply({ character: next, events: [] });
-    toast(`<b>Bloodied.</b> ${esc(name)}: you gain Heroic Inspiration${t ? ` (${esc(t.label)} used until you rest)` : ''}.`, 'done', 7000, true);
+    toast(`<b>${esc(lead)}.</b> ${esc(name)}: you gain Heroic Inspiration${t && auto !== 'long' && auto !== 'short' ? ` (${esc(t.label)} used until you rest)` : ''}.`, 'done', 7000, true);
   }
 }
+/** Damage just made you Bloodied (half your Hit Points or lower): what a feature gives then (Grizzled's Heroic
+    Inspiration), once until its rest if it has a use box. Already inspired: nothing is spent. */
+async function bloodiedNow() { await inspOn('bloodied', 'Bloodied'); }
 /** A moment's reminders as a toast ("Start of your turn: …"). */
 function remindNow(title, list, ms = 9000) {
   if (!list.length) return;
@@ -4199,7 +4215,7 @@ function sideCardMap() {
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
   const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[['Perception', pv.Perception], ['Investigation', pv.Investigation], ['Insight', pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join('')}</div></div>`;
-  return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, (DF.checks.length ? `<div class="sv-notes">${DF.checks.map((e) => `<div class="sv-n">${svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, ''))} <span class="muted small">${esc(e.why)}</span></span></div>`).join('')}</div>` : '') + '</div>'), passives, log: logCardHtml(), other };
+  return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, rollNotesHtml(DF, svIcon) + '</div>'), passives, log: logCardHtml(), other };
 }
 
 /* ----- casting header, as the old sheet: CASTING · SAVE DC · ATK · MOD (Spells and Actions tabs) ----- */
@@ -5432,7 +5448,7 @@ async function onClick(ev) {
       return;
     }
     case 'startBattle': lsSet('dockMin', false); lsSet('dockTiny', false); await setPlay({ battle: { round: 1 }, turn: {} }, ['battle', 'turn']); return;
-    case 'rollInit': { const a = [CL().play?.initAdv ? 'adv' : null, D.initAd && D.initAd.x !== 'none' ? D.initAd.x : null].filter(Boolean); rollTest('Initiative', D.initiative, a.length === 2 && a[0] !== a[1] ? null : a[0] || null);
+    case 'rollInit': { const a = [CL().play?.initAdv ? 'adv' : null, D.initAd && D.initAd.x !== 'none' ? D.initAd.x : null].filter(Boolean); rollTest('Initiative', D.initiative, a.length === 2 && a[0] !== a[1] ? null : a[0] || null); setTimeout(() => inspOn('init', 'Initiative'), 600);
       // Rolling Initiative starts a battle: the battle bar comes up (once; a re-roll keeps the round).
       if (!inBattle()) { lsSet('dockMin', false); await setPlay({ battle: { round: 1 }, turn: {} }, ['battle', 'turn']); }
       return; }

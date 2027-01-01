@@ -10,6 +10,7 @@ import { heldValue } from './hold.js';
 export const netAd = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
 import { readDamageBonuses } from './bonuses.js';
 import { fold } from './text.js';
+import { textMarks } from './defences.js';
 import { spiritNumbers } from './spirits.js';
 import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod, ABILITY_FROM_NAME } from './rules-data.js';
 import {
@@ -237,7 +238,7 @@ export function derive(c, lib) {
   const carry = encumbrance(c, gear.resolved, scores);
   const attune = { ...attunement(gear.resolved, attuneLimit(c)), byDm: !!c.attuneSlots };
   // Armour rules hold whichever Armor Class number the player keeps (an old sheet's or the worked-out one).
-  const fx = rulesEffects(c, acCalc.flags, modeMarks(c));
+  const fx = rulesEffects(c, acCalc.flags, [...modeMarks(c), ...textMarks(c, lib, SKILLS)]);
   fx.notes.push(...modeNotes(c));
   // 2024: Advantage on the check is +5 to its passive score, Disadvantage -5 (your own A / D marks first).
   for (const k of Object.keys(passives)) { const x = (c.adMarks || {})['skill:' + k] || fx.marks['skill:' + k]?.x; if (x === 'adv') passives[k] += 5; else if (x === 'dis') passives[k] -= 5; }

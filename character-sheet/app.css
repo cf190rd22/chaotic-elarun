@@ -3798,3 +3798,5 @@ body.ch-locked .mn-lock{display:inline-flex}
 .pb-plus small { font-size: 10.5px; opacity: .75; white-space: nowrap; }
 .pb-plus:not(:disabled) small { color: var(--amber); opacity: 1; }
 .sub-full + button[data-sub] { position: sticky; bottom: 0; width: 100%; min-height: 44px; box-shadow: 0 -8px 12px var(--panel); }
+.sv-ic.i { background: color-mix(in srgb, var(--amber) 22%, transparent); color: var(--amber); }
+.sv-notes .sv-h { margin: 6px 0 2px; }

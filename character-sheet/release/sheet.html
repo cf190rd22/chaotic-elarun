@@ -9326,6 +9326,40 @@ ${cleanName(f.name)}: ${p.text}`;
   function fxSaveExtras(c, ab3, ctx = {}, states = {}, itemOn = null) {
     return fxRows(c).filter((r) => fxIsAgainst(r) && fxOn(r, states, itemOn) && (r.what === "save" && r.sub === ab3 || r.what === "allSaves" || r.what === "conc" && ab3 === "CON" || (r.what === "adv" || r.what === "dis") && (r.sub === `save:${ab3}` || r.sub === "allSaves"))).map((r) => ({ label: againstText(r.only), why: r.src, ...r.what === "adv" || r.what === "dis" ? { x: r.what } : { n: fxValue(r.value, ctx) } }));
   }
+  function fxRollNotes(c, ctx = {}) {
+    const out = { saves: [], rolls: [] };
+    const AD = Object.fromEntries(FX_AD);
+    const target = (what, sub) => {
+      if (what === "save") return ["saves", `${AB[sub] || sub} saves`];
+      if (what === "allSaves") return ["saves", "saves"];
+      if (what === "conc") return ["saves", "Concentration saves"];
+      if (what === "check") return ["rolls", `${AB[sub] || sub} checks`];
+      if (what === "skill") return ["rolls", `${sub} checks`];
+      if (what === "initiative") return ["rolls", "Initiative"];
+      if (what === "attack") return ["rolls", "attack rolls"];
+      if (what === "spellAttack") return ["rolls", "spell attack rolls"];
+      if (what === "d20") return ["rolls", "d20 Tests"];
+      return null;
+    };
+    for (const r of fxRows(c)) {
+      let t;
+      if (r.what === "note") {
+        const m = /^\s*(Advantage|Disadvantage|[+-]\d+)\b[^.]*?\b(saves?|saving throws?|checks?|Initiative|attack rolls?|d20 Tests?)\b/i.exec(r.note || "");
+        if (m) out[/^sav/i.test(m[2]) ? "saves" : "rolls"].push({ what: r.note.trim().replace(/\.$/, ""), .../^[+-]/.test(m[1]) ? {} : { x: /^a/i.test(m[1]) ? "adv" : "dis" }, why: r.src, own: true, fx: true, ...r.when && r.when !== "always" ? { stateLabel: fxWhenText(r) } : {} });
+        continue;
+      }
+      if (r.what === "adv" || r.what === "dis") {
+        const [k, rest] = String(r.sub || "").split(":");
+        t = target(k, rest) || (AD[k] ? ["rolls", AD[k].replace(/^./, (x) => x.toLowerCase())] : null);
+      } else if (NUMERIC.has(r.what)) t = target(r.what, r.sub);
+      if (!t) continue;
+      const onlyT = fxIsAgainst(r) ? ` ${againstText(r.only).replace(/^Saves /, "")}` : r.only ? ` (${(FX_ONLY.find(([k]) => k === r.only) || [0, r.only])[1].toLowerCase()})` : "";
+      const n2 = r.what === "adv" || r.what === "dis" ? null : fxValue(r.value, ctx), how = isModeRef(r.value) ? ` (${fxValueText(r.value)})` : "";
+      const what = n2 == null ? `${r.what === "adv" ? "Advantage" : "Disadvantage"} on ${t[1]}${onlyT}` : `${n2 < 0 ? "" : "+"}${n2} on ${t[1]}${onlyT}${how}`;
+      out[t[0]].push({ what, ...n2 == null ? { x: r.what } : {}, why: r.src, own: true, fx: true, ...r.when && r.when !== "always" ? { stateLabel: fxWhenText(r) } : {} });
+    }
+    return out;
+  }
   var fxNotes = (c) => fxRows(c).filter((r) => r.what === "note" && r.note).map((r) => ({ why: r.src, s: r.note, when: r.when || "always" }));
   var fxButtons = (c) => fxRows(c).filter((r) => r.what === "tempHp" && (r.when === "button" || r.when === "always")).map((r) => ({ why: r.src, value: r.value, rk: `own|${r.src}`, label: fxText(r) }));
   function fxValueText(v) {
@@ -18121,7 +18155,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const line = (e, lead2 = "") => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${lead2}${esc(e.what.replace(/^(Advantage|Disadvantage) on /, "").replace(/^\+\d+ on /, ""))} <span class="muted small">${esc(e.why)}${e.stateLabel ? ` \xB7 ${esc(e.stateLabel)}` : ""}</span>${e.review ? REVIEW_TAG : ""}</span></div>`;
     const AUTO = { bloodied: "given when damage makes you Bloodied", long: "given when you finish a Long Rest", short: "given when you finish a rest", nat1: "given when you roll a natural 1", init: "given when you roll Initiative" };
     const insp = (DF.insp || []).map((e) => `<div class="sv-n"><span class="sv-ic i" title="Heroic Inspiration">\u25C6</span><span>${esc(e.what || "See the feature")} <span class="muted small">${esc(e.why)}${e.auto ? ` \xB7 ${AUTO[e.auto]}` : " \xB7 tap \u25C7 Insp. yourself"}</span></span></div>`);
-    const rows = [...(DF.checks || []).map((e) => line(e)), ...(DF.init || []).map((e) => line({ ...e, what: "Initiative" })), ...(DF.attacks || []).map((e) => line(e)), ...insp.length ? [`<div class="sv-h small muted">Heroic Inspiration when\u2026</div>`, ...insp] : []];
+    const RN = fxRollNotes(CL(), { mods: D.mods, pb: D.pb });
+    const whenR = (DF.when || []).filter((e) => ["checks", "init", "attacks"].includes(e.kind)).map((e) => ({ ...e, what: e.kind === "init" && !/Initiative/.test(e.what) ? `${e.x === "dis" ? "Disadvantage" : "Advantage"} on Initiative` : e.what, stateLabel: e.stateLabel || e.when }));
+    const rows = [...(DF.checks || []).map((e) => line(e)), ...whenR.map((e) => line(e)), ...RN.rolls.map((e) => line(e)), ...(DF.init || []).map((e) => line({ ...e, what: "Initiative" })), ...(DF.attacks || []).map((e) => line(e)), ...insp.length ? [`<div class="sv-h small muted">Heroic Inspiration when\u2026</div>`, ...insp] : []];
     return rows.length ? `<div class="sv-notes">${rows.join("")}</div>` : "";
   }
   function rulesCardHtml(DF) {
@@ -22078,7 +22114,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li${mhl("save:" + k)[0]}" ${mhl("save:" + k)[1] ? `title="${esc(mhl("save:" + k)[1])}"` : ""}><span class="dot ${D.saves[k].prof ? "p1" : ""}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad("save:" + k)}<span class="b num${bcls("save:" + k)}" ${why("save:" + k) ? `title="${esc(why("save:" + k))}"` : ""}>${marks["save:" + k] === "fail" ? "Fail" : sign(D.saves[k].bonus)}</span></div>`).join("")}</div></div>`;
     const DF = defences(c, LB(), D);
     const svIcon = (x) => x === "adv" ? '<span class="sv-ic a" title="Advantage">A</span>' : x === "dis" ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
-    const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, "").replace(/^\+\d+ on /, ""))} <span class="muted small">${esc(e.why)}</span>${e.review ? REVIEW_TAG : ""}${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">\xD7</button>` : ""}</span></div>`).join("")}</div>` : "";
+    const RN = fxRollNotes(c, { mods: D.mods, pb: D.pb });
+    const svList = [...DF.saves, ...(DF.when || []).filter((e) => e.kind === "saves").map((e) => ({ ...e, stateLabel: e.stateLabel || e.when })), ...RN.saves];
+    const svNotes = svList.length ? `<div class="sv-notes">${svList.map((e) => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, "").replace(/^\+\d+ on /, ""))} <span class="muted small">${esc(e.why)}${e.stateLabel ? ` \xB7 ${esc(e.stateLabel)}` : ""}</span>${e.review ? REVIEW_TAG : ""}${e.own && !e.fx ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">\xD7</button>` : ""}</span></div>`).join("")}</div>` : "";
     const savesAll = saves.replace(/<\/div>$/, svNotes + "</div>");
     const dot = (n2, s) => {
       const cls = s.prof === 2 ? "p2" : s.prof ? "p1" : s.half ? "half" : "";
@@ -31525,7 +31563,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 241;
+  var BUILD = 242;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

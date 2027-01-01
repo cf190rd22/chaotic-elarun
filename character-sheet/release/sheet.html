@@ -1987,6 +1987,9 @@ table.ct tr.ct-read td > b { display: inline-block; }
 .df-v { display: flex; flex-wrap: wrap; gap: 6px; }
 .df-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 13.5px; }
 .df-chip small { color: var(--muted); font-size: 11.5px; }
+.df-chip .df-b { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; min-height: 0; }
+.df-chip .df-src { display: none; }
+.df-chip.show .df-src { display: inline; }
 .df-chip.own { border-style: dashed; }
 .x-sm { border: 0; background: none; color: var(--muted); padding: 0 2px; min-height: 0; font-size: 15px; line-height: 1; cursor: pointer; }
 .x-sm:hover { color: #ff6b6b; }
@@ -3880,6 +3883,33 @@ body.ch-locked .mn-lock{display:inline-flex}
 .sv-fold[open] > summary .ft-ar { transform: rotate(90deg); }
 .sv-ctx { display: inline; }
 
+/* Rules from your features: Right now first, then two folds. */
+.rules-now { margin: 8px 0; }
+.rules-sec-h { font-weight: 700; font-size: 14px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+#rulesCard .rules-fold { margin: 6px 0; }
+#rulesCard .rules-fold > summary { min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+/* "When" in Set up effects: what the sheet will do, in words. */
+.fx-whenhelp { margin: -4px 0 8px; line-height: 1.35; }
+/* 📌 Right now strip under the top bar. */
+.pin-strip { border-top: 1px solid var(--border); background: var(--card, var(--bg)); }
+.pin-strip .pin-h { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: none; border: 0; color: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.pin-strip .pin-n { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: rgba(200, 60, 60, .18); color: #f19a9a; }
+.pin-strip .pin-peek { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.pin-strip .pin-car { margin-left: auto; color: var(--muted); }
+.pin-strip .pin-list { padding: 0 12px 8px; max-height: 40vh; overflow: auto; }
+.pin-strip .pin-i { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13.5px; line-height: 1.35; }
+.pin-strip .pin-i.now .pin-l { color: #f19a9a; }
+.pin-strip .pin-l { font-weight: 700; }
+.pin-strip .pin-t { flex: 1 1 60%; }
+body.tb-no-pins #pinStrip { display: none; }
+.rem-pinw { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pin-b.on { color: var(--accent, #8ab4ff); }
+/* Set up effects: long "When" labels must not make a box wider than the screen. */
+.fx-row { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.fx-row label { min-width: 0; max-width: 100%; }
+.fx-row select, .fx-row input:not([type="checkbox"]) { max-width: 100%; min-width: 0; box-sizing: border-box; }
+.fx-row .fx-prev, .fx-row .fx-whenhelp { max-width: 100%; }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -3915,6 +3945,7 @@ body.ch-locked .mn-lock{display:inline-flex}
     <button id="vtShowBtn" class="icon vt-show" data-act="vitalsMin" aria-label="Hide the numbers bar" title="Hide the numbers bar">▴</button>
   </div>
   <div id="vitals" class="vitals" hidden></div>
+  <div id="pinStrip" class="pin-strip" hidden></div>
 </header>
 <div id="searchRow" class="search-row"></div>
 <div class="top-tab"><button data-act="topMin" title="Show the top bar" aria-label="Show the top bar">▾ <span id="topTabName"></span></button><button data-act="search" aria-label="Search">🔍</button></div>
@@ -9312,14 +9343,22 @@ ${cleanName(f.name)}: ${p.text}`;
     ["skill", "One skill"]
   ];
   var FX_WHEN = [
-    ["always", "Always"],
-    ["bloodied", "While you\u2019re Bloodied"],
-    ["zeroHp", "While you\u2019re at 0 Hit Points"],
-    ["spend", "When you spend one of your\u2026"],
-    ["spendBloodied", "When you spend one of your\u2026 while Bloodied"],
-    ["use", "When I use it (its Use button)"],
-    ["button", "Only when I press its button"]
+    ["always", "All the time", "all"],
+    ["bloodied", "While I\u2019m Bloodied (half my Hit Points or fewer)", "state"],
+    ["zeroHp", "While I\u2019m at 0 Hit Points", "state"],
+    ["turn", "At the start of my turn", "moment"],
+    ["turnEnd", "At the end of my turn", "moment"],
+    ["hurt", "When I take damage", "moment"],
+    ["down", "When I drop to 0 Hit Points", "moment"],
+    ["short", "When I finish a Short Rest", "moment"],
+    ["long", "When I finish a Long Rest", "moment"],
+    ["spend", "Each time I spend one of my\u2026 (choose which below)", "do"],
+    ["spendBloodied", "Each time I spend one of my\u2026 while I\u2019m Bloodied", "do"],
+    ["use", "When I press its Use button (in Actions)", "do"],
+    ["button", "Only when I press \u25B6 Do it now (on its panel)", "do"]
   ];
+  var FX_WHEN_GROUPS = { all: "On all the time", state: "While something is true: switches on and off by itself", moment: "At a moment: the sheet reminds you then", do: "When I do something" };
+  var FX_MOMENTS = ["turn", "turnEnd", "hurt", "down", "short", "long"];
   var FX_ONLY = [
     ["", "All weapons"],
     ["melee", "Melee attacks"],
@@ -9418,7 +9457,13 @@ ${cleanName(f.name)}: ${p.text}`;
       spend: `when you spend ${/^[aeiou]/i.test(sp) ? "an" : "a"} ${sp.replace(/s$/, "")}`,
       spendBloodied: `when you spend ${/^[aeiou]/i.test(sp) ? "an" : "a"} ${sp.replace(/s$/, "")} while you\u2019re Bloodied`,
       button: "when you press its button",
-      use: "when you use it"
+      use: "when you use it",
+      turn: "at the start of your turn",
+      turnEnd: "at the end of your turn",
+      hurt: "when you take damage",
+      down: "when you drop to 0 Hit Points",
+      short: "when you finish a Short Rest",
+      long: "when you finish a Long Rest"
     }[r.when || "always"] || "always";
   }
   var subText = (what, sub) => !sub ? "" : what === "save" ? `${AB[sub] || sub} saving throws` : what === "check" ? `${AB[sub] || sub} checks` : what === "passive" ? `Passive ${sub}` : sub;
@@ -9443,7 +9488,7 @@ ${cleanName(f.name)}: ${p.text}`;
     if (r.what === "resist") return `Resistance to ${r.sub || "\u2026"} damage, ${when}.`;
     if (r.what === "adv" || r.what === "dis") {
       const on = (FX_AD.find(([k]) => k === r.sub) || [r.sub, r.sub || "\u2026"])[1];
-      if (fxIsAgainst(r)) return `${r.what === "adv" ? "Advantage" : "Disadvantage"} on ${r.sub === "allSaves" ? "saves" : subText("save", String(r.sub).split(":")[1])} ${againstText(r.only).replace(/^Saves /, "")}, ${when} (offered when you roll the save).`;
+      if (fxIsAgainst(r)) return `${r.what === "adv" ? "Advantage" : "Disadvantage"} on ${r.sub === "allSaves" ? "saves" : subText("save", String(r.sub).split(":")[1])} ${againstText(r.only).replace(/^Saves /, "")}, ${when} (shown under your saving throws).`;
       return `${r.what === "adv" ? "Advantage" : "Disadvantage"} on ${/^(save|check|skill)$/.test(String(r.sub).split(":")[0]) ? subText(String(r.sub).split(":")[0], String(r.sub).split(":")[1]) || on : on}${r.only ? ` (${(FX_ONLY.find(([k]) => k === r.only) || [0, r.only])[1]} only)` : ""}, ${when}.`;
     }
     if (r.what === "tempHp") return `Temporary Hit Points equal to ${fxValueText(r.value)}, ${when}.`;
@@ -9456,7 +9501,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const name = subText(r.what, r.sub) || (FX_WHAT.find(([k]) => k === r.what) || [0, r.what])[1];
     const v = String(r.value ?? "").trim(), ref = isModeRef(v), n2 = ref ? null : +v || 0;
     const amt = ref ? `${/^\s*-/.test(v) ? "\u2212" : "+"} ${fxValueText(v.replace(/^\s*[+-]\s*/, ""))}` : `${n2 < 0 ? "\u2212" : "+"}${Math.abs(n2)}${r.what === "speed" ? " ft." : ""}`;
-    if (fxIsAgainst(r)) return `${r.what === "allSaves" ? "Saving throws" : name} ${amt} ${againstText(r.only).replace(/^Saves /, "")}, ${when} (offered when you roll the save).`;
+    if (fxIsAgainst(r)) return `${r.what === "allSaves" ? "Saving throws" : name} ${amt} ${againstText(r.only).replace(/^Saves /, "")}, ${when} (shown under your saving throws).`;
     return `${name} ${amt}${r.only ? ` (${(FX_ONLY.find(([k]) => k === r.only) || [0, r.only])[1]} only)` : ""}, ${when}.`;
   }
 
@@ -14001,6 +14046,8 @@ ${cleanName(f.name)}: ${p.text}`;
     const conc = c.play?.concentration?.spell || null;
     const own = (c.reminders || []).filter((r) => r && r.text && (r.until !== "conc" || conc && fold(conc) === fold(r.link || "")));
     const out = own.map((r) => ({ ...r }));
+    const MOMENTS = ["turn", "turnEnd", "hurt", "down", "short", "long"];
+    for (const [src, v] of Object.entries(c.fx || {})) for (const r of v?.rows || []) if (r?.what === "note" && r.note && MOMENTS.includes(r.when)) out.push({ id: `fx|${src}|${fold(r.note).slice(0, 40)}`, text: r.note, when: r.when, link: String(src).replace(/^[^:]*:\s*/, ""), auto: true, fx: true });
     if (conc && lib) {
       const e = lib.find?.("spell", conc);
       const mine = new Set(own.filter((r) => fold(r.link || "") === fold(conc)).map((r) => fold(r.text)));
@@ -18167,6 +18214,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     for (const e of DF.stateNotes || []) out.push({ text: e.s, link: nm2(e.why), when: "always", auto: true, state: e.state, label: e.state === "bloodied" ? "While you\u2019re Bloodied" : "At 0 Hit Points", on: e.state === "bloodied" ? bl : false });
     for (const e of DF.ownNotes || []) if (!/^\s*(Advantage|Disadvantage|[+-]\d+)\b[^.]*?\b(saves?|saving throws?|checks?|Initiative|attack rolls?)\b/i.test(e.s)) {
       const w = e.when || "always";
+      if (FX_MOMENTS.includes(w)) continue;
       out.push({ text: e.s, link: nm2(e.why), when: "always", auto: true, state: w === "always" ? null : w, label: w === "always" ? "Always" : fxWhenText({ when: w }).replace(/^./, (x) => x.toUpperCase()), on: w === "always" || w === "bloodied" && bl || w === "zeroHp" && (D.hp?.current ?? 1) <= 0 });
     }
     return out;
@@ -18175,7 +18223,50 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!CL() || !name) return "";
     const list = activeReminders(CL(), LB()).filter((r) => fold(r.link || "") === fold(name));
     const fr = featureReminders().filter((r) => cleanName2(r.link) === cleanName2(name));
-    return `<div class="ov-rem">${fr.map((r) => `<div class="rem-feat${r.on ? " on" : ""}"><span class="rem-l">\u{1F514} ${esc(r.label)}${r.on && r.state ? " (now)" : ""}</span> ${esc(r.text)}<div class="small muted">Shown in the battle box${r.state ? " while it counts" : ""}, and when it starts.</div></div>`).join("")}${list.map((r) => remChip(r, false)).join("")}<button type="button" class="ov-btn" data-act="remAdd" data-link="${esc(name)}">\u{1F514} Remind me</button></div>`;
+    return `<div class="ov-rem">${fr.map((r) => `<div class="rem-feat${r.on ? " on" : ""}"><span class="rem-l">\u{1F514} ${esc(r.label)}${r.on && r.state ? " (now)" : ""}</span> ${esc(r.text)}<div class="small muted">${r.state ? "While it counts, shown at the top of the page under Right now and in the battle box." : "Shown in the battle box all through a battle."}</div>${remPinBtn(pinKeyF(r))}</div>`).join("")}${list.map((r) => `<div class="rem-pinw">${remChip(r, false)}${remPinBtn("r:" + (r.id || fold(r.text).slice(0, 60)))}</div>`).join("")}<button type="button" class="ov-btn" data-act="remAdd" data-link="${esc(name)}">\u{1F514} Remind me</button></div>`;
+  }
+  var pinStore = () => "pins:" + (CL()?.id || "");
+  var pinList = () => new Set(lsGet(pinStore(), []));
+  var pinKeyF = (r) => `f:${cleanName2(r.link || "")}|${fold(r.text || "").slice(0, 60)}`;
+  var remPinBtn = (k) => {
+    const on = pinList().has(k);
+    return `<button type="button" class="sm ghost pin-b${on ? " on" : ""}" data-act="pinTog" data-k="${esc(k)}" aria-pressed="${on}" title="${on ? "Take it off the Right now strip at the top" : "Keep it on the Right now strip at the top of the page"}">${ico("fa:thumbtack")} ${on ? "Pinned" : "Pin to top"}</button>`;
+  };
+  function pinItems() {
+    if (!CL()) return [];
+    const pins = pinList(), out = [], seen = /* @__PURE__ */ new Set();
+    const add = (k, label, text, link, now3) => {
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push({ k, label, text, link, now: now3, pinned: pins.has(k) });
+    };
+    const fr = (() => {
+      try {
+        return featureReminders();
+      } catch {
+        return [];
+      }
+    })();
+    for (const r of fr) if (r.on && r.state) add(pinKeyF(r), r.label, r.text, r.link, true);
+    for (const r of fr) if (pins.has(pinKeyF(r))) add(pinKeyF(r), r.label, r.text, r.link, !!(r.on && r.state));
+    for (const r of activeReminders(CL(), LB())) {
+      const k = "r:" + (r.id || fold(r.text).slice(0, 60));
+      if (pins.has(k)) add(k, whenLabel(r.when), r.text, r.link || "", false);
+    }
+    return out;
+  }
+  function renderPins() {
+    const el = $("#pinStrip");
+    if (!el) return;
+    const items = pinItems();
+    el.hidden = !items.length;
+    if (!items.length) {
+      el.innerHTML = "";
+      return;
+    }
+    const open = lsGet("pinOpen", false), nowN = items.filter((x) => x.now).length;
+    const line = (x) => `<div class="pin-i${x.now ? " now" : ""}"><span class="pin-l">${x.now ? "\u25CF " : ""}${esc(x.label)}</span> <span class="pin-t">${esc(x.text)}</span>${x.link ? ` <span class="muted small">${esc(x.link)}</span>` : ""}${x.pinned ? `<button type="button" class="x-sm" data-act="pinTog" data-k="${esc(x.k)}" aria-label="Unpin">\xD7</button>` : ""}</div>`;
+    el.innerHTML = `<button type="button" class="pin-h" data-act="pinOpen" aria-expanded="${open}" title="${open ? "Fold the Right now strip" : "Show everything on the Right now strip"}">${ico("fa:thumbtack")} <b>Right now</b>${nowN ? ` <span class="pin-n">${nowN} on</span>` : ""}<span class="pin-peek">${open ? "" : esc(items[0].label + ": " + items[0].text)}</span><span class="pin-car" aria-hidden="true">${open ? "\u25B4" : "\u25BE"}</span></button>${open ? `<div class="pin-list">${items.map(line).join("")}</div>` : ""}`;
   }
   function linkText(link) {
     if (!link) return "";
@@ -18234,7 +18325,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var notesFold = (id, title, rows) => rows.length ? `<details class="sv-fold" data-fold="${id}" ${lsGet("fold:" + id, true) ? "open" : ""}><summary><span class="ft-ar" aria-hidden="true">\u25B8</span> ${esc(title)} <span class="muted small">(${rows.filter((x) => /class="sv-n"/.test(x)).length})</span></summary><div class="sv-notes">${rows.join("")}</div></details>` : "";
   function rollNotesHtml(DF, svIcon) {
     const line = (e) => noteLine(e, svIcon);
-    const AUTO = { bloodied: "given when damage makes you Bloodied", long: "given when you finish a Long Rest", short: "given when you finish a rest", nat1: "given when you roll a natural 1", init: "given when you roll Initiative" };
+    const AUTO = { bloodied: "given when damage you enter makes you Bloodied", long: "given when you finish a Long Rest", short: "given when you finish a rest", nat1: "rolled your own natural 1? tap \u25C7 Insp. yourself (given by itself only for a roll made here)", init: "rolled Initiative at the table? tap \u25C7 Insp. yourself (given by itself only for a roll made here)" };
     const insp = (DF.insp || []).map((e) => `<div class="sv-n"><span class="sv-ic i" title="Heroic Inspiration">\u25C6</span><span>${esc(e.what || "See the feature")} <span class="muted small">${esc(e.why)}${e.auto ? ` \xB7 ${AUTO[e.auto]}` : " \xB7 tap \u25C7 Insp. yourself"}</span></span></div>`);
     const RN = fxRollNotes(CL(), { mods: D.mods, pb: D.pb });
     const whenR = (DF.when || []).filter((e) => ["checks", "init", "attacks"].includes(e.kind)).map((e) => ({ ...e, what: e.kind === "init" && !/Initiative/.test(e.what) ? `${e.x === "dis" ? "Disadvantage" : "Advantage"} on Initiative` : e.what, stateLabel: e.stateLabel || e.when }));
@@ -18258,7 +18349,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const un = DF.unread || [];
     const blood = (DF.stateNotes || []).filter((x) => x.state === "bloodied");
     const mineRows = fxRows(CL()), unchecked = fxUnchecked();
-    const mineHtml = mineRows.length ? `<div class="small muted">Your set-ups:</div><ul class="rules-ok">${mineRows.map((r) => `<li>${esc(fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span></li>`).join("")}</ul>` : "";
+    const zeroNow = !!D.states?.zeroHp, bloodNowS = !!D.states?.bloodied;
+    const isNow = (r) => r.when === "bloodied" && bloodNowS || r.when === "zeroHp" && zeroNow;
+    const isAlways = (r) => !r.when || r.when === "always";
+    const mineLi = (r) => `<li>${esc(fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span></li>`;
+    const mineNow = mineRows.filter(isNow), mineAll = mineRows.filter((r) => !isNow(r) && isAlways(r)), mineWhen = mineRows.filter((r) => !isNow(r) && !isAlways(r));
     const chkHtml = unchecked.length ? `<div class="fx-todo">${REVIEW_TAG} <span>${unchecked.length} feature${unchecked.length === 1 ? "" : "s"}, feat${unchecked.length === 1 ? "" : "s"} and item${unchecked.length === 1 ? "" : "s"} not checked yet. Open one from Features or Items to check it, or</span> <button class="sm" data-act="fxNext">Check the next one</button></div>` : '<div class="fx-todo done small">\u2713 Everything on the sheet is checked</div>';
     if (!applied.length && !un.length && !rev.length && !blood.length && !mineRows.length && !unchecked.length) return "";
     const bloodNow = !!D.states?.bloodied;
@@ -18274,9 +18369,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${num6.map(unItem).join("")}
     ${keep.length ? `<details class="rules-keep"${num6.length ? "" : " open"}><summary>${keep.length} rule${keep.length === 1 ? "" : "s"} to remember (they don\u2019t change your numbers)</summary>${keep.map(unItem).join("")}</details>` : ""}</div>` : "";
     const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? " on" : ""}"><div class="rules-blood-h">${bloodNow ? "\u{1FA78} You\u2019re Bloodied: remember" : "While you\u2019re Bloodied"}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ""))}</b>: ${ruleText(x)}</div>`).join("")}</div>` : "";
+    const fold2 = (id, title, n2, body) => n2 ? `<details class="sv-fold rules-fold" data-fold="rules:${id}"${lsGet("fold:rules:" + id, false) ? " open" : ""}><summary><span class="ft-ar" aria-hidden="true">\u25B8</span> ${title} <span class="muted small">(${n2})</span></summary>${body}</details>` : "";
+    const nowN = (bloodNow ? blood.length : 0) + mineNow.length;
+    const nowHtml = `<div class="rules-now"><div class="rules-sec-h">${ico("fa:bolt")} Right now</div>${nowN ? `${bloodNow ? bloodHtml : ""}${mineNow.length ? `<ul class="rules-ok">${mineNow.map(mineLi).join("")}</ul>` : ""}` : '<div class="small muted">Nothing extra right now. Rules that switch on by themselves (like while you\u2019re Bloodied) show here when they count.</div>'}</div>`;
+    const whenN = (bloodNow ? 0 : blood.length) + mineWhen.length;
+    const whenHtml = fold2("when", "When something happens", whenN, `${bloodNow ? "" : bloodHtml}${mineWhen.length ? `<ul class="rules-ok">${mineWhen.map(mineLi).join("")}</ul>` : ""}`);
+    const allN = mineAll.length + applied.length;
+    const allHtml = fold2("always", "All the time", allN, `${mineAll.length ? `<div class="small muted">Your set-ups:</div><ul class="rules-ok">${mineAll.map(mineLi).join("")}</ul>` : ""}${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}`);
     return `<div class="card" id="rulesCard"><h3>Rules from your features</h3>
-    ${chkHtml}${revHtml}${bloodHtml}${mineHtml}
-    ${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}
+    ${nowHtml}${chkHtml}${revHtml}${whenHtml}${allHtml}
     ${unHtml}
   </div>`;
   }
@@ -18310,9 +18411,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const how = (k, e) => {
       if (["resist", "immune", "vuln"].includes(k)) return "In your defences";
       if (k === "dmg") return "In your attacks";
-      if (k === "insp") return "Given automatically when it happens";
-      if (k === "saves") return (e.x === "adv" || e.x === "dis") && new RegExp(`^(?:Advantage|Disadvantage) on (?:(?:${ABW22})(?:,? (?:and|or) (?:${ABW22}))* saves|saves|all saves)$`).test(e.what) ? "On your saving throws" : "Offered when you roll a save";
-      if (k === "checks") return (e.x === "adv" || e.x === "dis") && new RegExp(`^(?:Advantage|Disadvantage) on (?:${ABW22})(?: \\([A-Z][\\w ]+?(?: or [A-Z][\\w ]+?)?\\))? checks?$`).test(e.what) ? "On your rolls" : "Reminder only: the sheet can\u2019t tell when it applies";
+      if (k === "insp") return inspHow(e.auto);
+      if (k === "saves") return (e.x === "adv" || e.x === "dis") && new RegExp(`^(?:Advantage|Disadvantage) on (?:(?:${ABW22})(?:,? (?:and|or) (?:${ABW22}))* saves|saves|all saves)$`).test(e.what) ? "On your saving throws" : "Shown under your saving throws";
+      if (k === "checks") return (e.x === "adv" || e.x === "dis") && new RegExp(`^(?:Advantage|Disadvantage) on (?:${ABW22})(?: \\([A-Z][\\w ]+?(?: or [A-Z][\\w ]+?)?\\))? checks?$`).test(e.what) ? "Shown on your checks" : "Reminder only: the sheet can\u2019t tell when it applies";
       if (k === "init") return e.x === "adv" || e.x === "dis" ? "On your Initiative" : "Reminder only";
       return "Reminder only";
     };
@@ -18359,7 +18460,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
     });
     for (const t of c.trackers || []) if (t.link && same2(t.link) || same2(t.label || "")) out.push({ t: `Tracker: ${t.label}`, how: "In your trackers", sure: 1 });
-    for (const e of DF.when || []) if (has2(e.why)) out.push({ t: `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? "Switches on by itself then" : e.kind === "saves" ? "Offered when you roll a save" : "Reminder only" });
+    for (const e of DF.when || []) if (has2(e.why)) out.push({ t: `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? "Switches on by itself then" : e.kind === "saves" ? "Shown under your saving throws" : "Reminder only" });
     for (const e of DF.onSpend || []) if (has2(e.why) && !e.own) out.push({ t: e.label, review: !!e.review, how: "Given when you spend one" });
     for (const e of DF.stateNotes || []) if (has2(e.why)) out.push({ t: e.s, note: true, how: "Reminder while you\u2019re Bloodied" });
     const inN = "In your numbers";
@@ -18382,7 +18483,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var howPill = (how) => how ? ` <span class="fx-how${/^(Reminder|Not applied)/.test(how) ? " rem" : ""}">${esc(how)}</span>` : "";
   function ownHow(r) {
     if (r.what === "note") return "Reminder only";
-    if (fxIsAgainst(r)) return "Offered when you roll a save";
+    if (fxIsAgainst(r)) return "Shown under your saving throws";
     if (r.what === "tempHp" || r.what === "regain" || r.what === "heal") return r.when === "button" ? "Button on this panel (\u25B6 Do it now)" : r.when === "use" ? "Done when you press its Use button" : r.what === "tempHp" ? "Given when you spend one" : "Needs a moment: choose when";
     if (r.what === "trackerMax") return "In your trackers";
     const on = r.when === "bloodied" || r.when === "zeroHp" ? " (switches on by itself then)" : r.when === "button" ? " (when you press its button)" : "";
@@ -18390,6 +18491,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (r.what === "adv" || r.what === "dis") return `On your rolls${on}`;
     if (r.what === "damage" || r.what === "attack") return `In your attacks${on}`;
     return `In your numbers${on}`;
+  }
+  function inspHow(auto) {
+    if (auto === "bloodied") return "Given automatically when damage you enter makes you Bloodied";
+    if (auto === "long" || auto === "short") return "Given automatically when you finish the rest";
+    if (auto === "nat1" || auto === "init") return "Tap \u25C7 Insp. yourself if you roll at the table (automatic only for a roll made here)";
+    return "Tap \u25C7 Insp. yourself when it happens";
   }
   function fxReviewHtml(key2) {
     if (!key2) return "";
@@ -18436,7 +18543,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <label class="fx-formulaw">How many <input class="fx-formula" value="${esc(r.what === "heal" ? String(r.value ?? "") : "")}" placeholder="e.g. MA + LVL:Monk, or 2d4 + WIS" autocapitalize="characters">
       <span class="small muted">Dice (1d8), MA (your Martial Arts die), LVL (your level), LVL:Monk (a class\u2019s level), PB, or STR, DEX, CON, INT, WIS, CHA. Join them with +.</span></label>
     <label class="fx-notew">What to remember <input class="fx-note" value="${esc(r.note || "")}" placeholder="e.g. Twice the Temporary Hit Points while Bloodied"></label>
-    <label>When <select class="fx-when">${FX_WHEN.map(([k, l]) => `<option value="${k}" ${k === (r.when || "always") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+    <label>When <select class="fx-when">${Object.entries(FX_WHEN_GROUPS).map(([g, gl]) => `<optgroup label="${esc(gl)}">${FX_WHEN.filter((x) => x[2] === g).map(([k, l]) => `<option value="${k}" ${k === (r.when || "always") ? "selected" : ""}>${esc(l)}</option>`).join("")}</optgroup>`).join("")}</select></label>
+    <div class="small fx-whenhelp"></div>
     <label class="fx-spendw">Spend of <select class="fx-spend">${(D.trackers || []).map((t) => `<option value="${esc(trackerName(t.label))}" ${fold(trackerName(t.label)).replace(/s$/, "") === fold(r.spend || "").replace(/s$/, "") ? "selected" : ""}>${esc(trackerName(t.label))}</option>`).join("")}${r.spend && !(D.trackers || []).some((t) => fold(trackerName(t.label)).replace(/s$/, "") === fold(r.spend).replace(/s$/, "")) ? `<option selected>${esc(r.spend)}</option>` : ""}</select></label>
     <div class="fx-prev"></div>
     <button type="button" class="sm danger fx-del">Remove this</button>
@@ -18479,13 +18587,47 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     q(".fx-onlyw").hidden = !(what === "attack" || what === "damage" || (what === "adv" || what === "dis") && q(".fx-sub").value === "attack");
     q(".fx-notew").hidden = what !== "note";
     q(".fx-againstw").hidden = !fxSaveish(what, q(".fx-sub").value);
-    const when = q(".fx-when").value;
+    const ok3 = fxWhenOk(what), ws = q(".fx-when");
+    if (changedWhat && !ok3.includes(ws.value)) ws.value = ok3.includes("always") ? "always" : ok3[0];
+    ws.querySelectorAll("option").forEach((o) => {
+      o.hidden = o.disabled = !ok3.includes(o.value) && o.value !== ws.value;
+    });
+    ws.querySelectorAll("optgroup").forEach((g) => {
+      g.hidden = ![...g.children].some((o) => !o.hidden);
+    });
+    const when = ws.value;
+    q(".fx-whenhelp").innerHTML = fxWhenHelp(what, when);
     q(".fx-spendw").hidden = !(when === "spend" || when === "spendBloodied");
     const r = fxReadRow(el), ctx = { mods: D.mods, pb: D.pb };
     const fctx = fxFormulaCtx(), fx1 = r.what === "heal" ? fxFormula(r.value, fctx) : null;
     const now3 = r.what === "heal" ? r.value ? ` <b>(${esc(fx1.expr)} now)</b>${fx1.bad || !rollExprOk(fx1.expr) ? '<div class="small warn">The sheet can\u2019t read that: use dice, numbers and the words listed, joined with +.</div>' : ""}` : "" : r.what === "regain" || r.what === "trackerMax" ? "" : r.value != null && isNaN(+r.value) ? ` <b>(${fxValue(r.value, ctx)} now)</b>` : "";
     const warn = ["regain", "heal"].includes(r.what) && !["use", "button"].includes(r.when) ? '<div class="small warn">This needs a moment to happen: choose \u201CWhen I use it\u201D or \u201COnly when I press its button\u201D.</div>' : r.what === "tempHp" && !["spend", "spendBloodied", "button", "use"].includes(r.when) ? '<div class="small warn">Temporary Hit Points need a moment to be given: choose \u201CWhen you spend\u2026\u201D or \u201COnly when I press its button\u201D.</div>' : "";
     q(".fx-prev").innerHTML = `<span class="muted small">The sheet will do:</span> ${esc(fxText(r))}${now3}${warn}`;
+  }
+  function fxWhenOk(what) {
+    if (what === "note") return FX_WHEN.map((x) => x[0]);
+    if (what === "regain" || what === "heal") return ["use", "button"];
+    if (what === "tempHp") return ["spend", "spendBloodied", "use", "button"];
+    return ["always", "bloodied", "zeroHp", "button"];
+  }
+  function fxWhenHelp(what, when) {
+    const note = what === "note";
+    const t = {
+      always: note ? "Shown in Rules from your features, under All the time." : "Counts all the time: the sheet adds it now.",
+      bloodied: `Switches on by itself when you\u2019re Bloodied (half your Hit Points or fewer) and off again when you\u2019re not. While it counts it shows under Right now${note ? " and in the battle box" : ""}.`,
+      zeroHp: "Switches on by itself while you\u2019re at 0 Hit Points, and off again when you\u2019re back up.",
+      turn: "In a battle, shown in the battle box at the start of each of your turns.",
+      turnEnd: "In a battle, shown in the battle box at the end of each of your turns.",
+      hurt: "Pops up each time you take damage (when you take it through the HP button).",
+      down: "Pops up when your Hit Points drop to 0.",
+      short: "Shown when you finish a Short Rest, in the rest box.",
+      long: "Shown when you finish a Long Rest, in the rest box.",
+      spend: "Each time any button spends one of the tracker you choose below, the sheet does it then.",
+      spendBloodied: "Each time any button spends one of the tracker you choose below while you\u2019re Bloodied, the sheet does it then.",
+      use: "When you press this feature\u2019s Use button in Actions, the sheet does it then.",
+      button: "Nothing happens by itself: a \u25B6 Do it now button appears on this feature\u2019s panel, and the sheet does it when you press it."
+    }[when] || "";
+    return t ? `<span class="muted">${ico("fa:circle-info")} ${esc(t)}</span>` : "";
   }
   var fxFormulaCtx = () => ({ ma: D.martialArtsDie || "", level: D.totalLevel, pb: D.pb, mods: D.mods, classLevels: Object.fromEntries((D.classes || []).map((k) => [k.cls, k.level])) });
   var rollExprOk = (e) => /^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/i.test(String(e || ""));
@@ -19269,6 +19411,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (pf) pf.innerHTML = c.portrait ? `<button type="button" class="pf" data-act="portrait" title="Portrait: tap to change or remove" aria-label="Portrait"><img src="${esc(c.portrait)}" alt=""></button>` : `<label class="pf pf-add" title="Add a portrait (a square crop of any photo)" aria-label="Add a portrait"><span aria-hidden="true">\uFF0B</span><input type="file" accept="image/*" data-pf hidden></label>`;
     updateSyncDot();
     updateImportBadge();
+    renderPins();
     const vt = $("#vitals");
     if (vt) {
       vt.hidden = false;
@@ -19288,7 +19431,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var TOPBAR_ITEMS = [
     ["Numbers and buttons", [["ac", "AC"], ["hp", "HP (tap: damage, heal, temp)"], ["speed", "Speed"], ["init", "Initiative"], ["dc", "Spell save DC"], ["insp", "Heroic Inspiration"], ["sr", "Short Rest"], ["lr", "Long Rest"], ["battle", "\u2694 Battle (start one; in a battle: the round, tap to show or hide the battle bar)"]]],
     ["Character", [["portrait", "Portrait"], ["line", "Level \xB7 class \xB7 species line"]]],
-    ["Sheet tools", [["search", "Search box (a \u{1F50D} button stays when hidden)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"], ["tbEdit", "\u270E Edit button at the end of the numbers bar"], ["vtTog", "\u25B4 Hide / \u25BE show the numbers bar (when hidden, \u25BE always stays)"]]]
+    ["Sheet tools", [["search", "Search box (a \u{1F50D} button stays when hidden)"], ["saved", "\u201CSaved \u2026\u201D text"], ["syncBtn", "\u21C5 Sync (also in \u22EF menu)"], ["backupBtn", "\u2913 Backup (also in \u22EF menu)"], ["tbEdit", "\u270E Edit button at the end of the numbers bar"], ["pins", "\u{1F4CC} Right now strip (reminders that count now, and ones you pin)"], ["vtTog", "\u25B4 Hide / \u25BE show the numbers bar (when hidden, \u25BE always stays)"]]]
   ];
   function topBarHidden() {
     try {
@@ -22228,7 +22371,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var tkFull = (t) => t?.nick ? `${t.nick} (${trackerName(t.label)})` : trackerName(t?.label || "");
   var resetLabel = (r) => ({ short: "Short Rest", short1: "one back on a Short Rest", long: "Long Rest", dawn: "dawn", dusk: "dusk", midday: "midday" })[String(r).toLowerCase()] || String(r);
   function defencesCardHtml(DF) {
-    const chip = (e) => `<span class="df-chip${e.own ? " own" : ""}" title="${esc(e.why + (e.note ? ": " + e.note : ""))}">${esc(e.what)} <small>${esc(e.why)}</small>${e.own ? `<button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.what)}">\xD7</button>` : ""}</span>`;
+    const chip = (e) => `<span class="df-chip${e.own ? " own" : ""}"><button type="button" class="df-b" data-act="defWhy" data-what="${esc(e.what)}" data-why="${esc(e.why + (e.note ? ": " + e.note : ""))}" title="From ${esc(e.why + (e.note ? ": " + e.note : ""))}" aria-expanded="false">${esc(e.what)}</button><small class="df-src">${esc(e.why)}</small>${e.own ? `<button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.what)}">\xD7</button>` : ""}</span>`;
     const row = (label, list) => `<div class="df-row"><span class="df-k">${label}</span><span class="df-v">${list.length ? list.map(chip).join("") : '<span class="muted">None</span>'}</span></div>`;
     const KIND = { resist: "Resistance", immune: "Immunity", vuln: "Vulnerability", saves: "Saves", checks: "Checks", attacks: "Attacks", init: "Initiative", insp: "Heroic Inspiration", dmg: "Damage", death: "Death Saves" };
     const groups = /* @__PURE__ */ new Map();
@@ -24107,7 +24250,29 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return condSave(el.dataset.name);
       case "remAdd":
         return reminderDialog({ link: el.dataset.link || "", when: el.dataset.when || "" });
+      case "defWhy": {
+        const ch = el.closest(".df-chip");
+        const on = ch.classList.toggle("show");
+        el.setAttribute("aria-expanded", String(on));
+        return;
+      }
+      case "pinTog": {
+        const l = pinList(), k = el.dataset.k;
+        if (l.has(k)) l.delete(k);
+        else l.add(k);
+        lsSet(pinStore(), [...l]);
+        renderPins();
+        document.querySelectorAll(".pin-b").forEach((b) => {
+          if (b.dataset.k === k) b.outerHTML = remPinBtn(k);
+        });
+        toast(l.has(k) ? "\u{1F4CC} Pinned to Right now at the top" : "Taken off Right now", "ok done");
+        return;
+      }
+      case "pinOpen":
+        lsSet("pinOpen", !lsGet("pinOpen", false));
+        return renderPins();
       case "remEdit":
+        if (/^fx\|/.test(el.dataset.id || "")) return fxSetupDialog(el.dataset.id.split("|")[1]);
         return reminderDialog({ id: el.dataset.id, link: el.dataset.link, text: el.dataset.text, when: el.dataset.when });
       case "revive": {
         const p = CL().play || {};
@@ -31746,7 +31911,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 243;
+  var BUILD = 244;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

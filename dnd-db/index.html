@@ -10142,7 +10142,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.36'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.37'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -12019,10 +12019,17 @@ const Prep = {
     if (!quiet) { document.body.classList.remove('show-detail'); setUrlHash(''); App.showDetail(null); }
     App.renderTabs();
   },
+  ys: {}, listY: {}, // where you were: in each tab, and in each list before you opened a page
   setSub(sub, quiet) {
+    const det = $('#detail');
+    if (det && this.sub && this.on) this.ys[this.sub] = this.showD && this.phoneD() ? (this.listY[this.sub] ?? 0) : det.scrollTop;
     this.sub = sub; this.view = null; this.showD = false; safeLocal.set('dndref.prepSub', sub);
-    if (!quiet) { this.render(); $('#detail').scrollTop = 0; }
+    if (!quiet) { this.render(); this.toY(this.ys[sub] || 0); }
   },
+  phoneD() { return matchMedia('(max-width: 760px)').matches; },
+  toY(y) { const det = $('#detail'); if (!det) return; det.scrollTop = y; requestAnimationFrame(() => { det.scrollTop = y; }); },
+  /** back from a page to the list, exactly where you left it */
+  toList() { const two = $('#detail .pp-two'); this.showD = false; if (two) two.classList.remove('show-d'); this.toY(this.listY[this.sub] ?? 0); },
 
   /* ---------- rolling ---------- */
   roll(t, quiet) {
@@ -12179,7 +12186,7 @@ const Prep = {
   swipe(dir) {
     const two = $('#detail .pp-two');
     if (this.showD && two && two.classList.contains('show-d') && matchMedia('(max-width: 760px)').matches) {
-      if (dir === 'r') { this.showD = false; two.classList.remove('show-d'); $('#detail').scrollTop = 0; return 'list'; }
+      if (dir === 'r') { this.toList(); return 'list'; }
       const o = this.order(), i = o.indexOf(this.sel[this.sub]), k = i >= 0 && o[i + 1];
       if (k) { this.select(k); $('#detail').scrollTop = 0; return 'next'; }
       toast('That’s the last one in the list', 'info', 1200); return 'end';
@@ -12191,6 +12198,7 @@ const Prep = {
   select(k, { show = true } = {}) {
     if (this._ctx) { this.sel[this.sub] = k; const d = $('#ppD'); if (d) { d.innerHTML = this.detailHtml(); this.grow(); d.closest('.pp-pane')?.scrollTo({ top: 0 }); } return; }
     this.sel[this.sub] = k;
+    if (show && !this.showD && this.phoneD()) { const det = $('#detail'); if (det) this.listY[this.sub] = det.scrollTop; }
     if (show) this.showD = true;
     for (const r of document.querySelectorAll('#ppL .pp-row')) { const on = r.dataset.k === k; r.classList.toggle('on', on); r.setAttribute('aria-current', on); }
     const two = $('#detail .pp-two'); if (two) two.classList.toggle('show-d', this.showD);
@@ -13125,7 +13133,7 @@ const Prep = {
       }
       if (a === 'droll') { const x = this.T.get(this.sel.tables); if (!x) return; const r = this.roll(x); r.fresh = true; this.refreshCard(x.key); r.fresh = false; return; }
       if (a === 'step') { const o = this.order(), i = o.indexOf(this.sub === 'guide' ? this.sel.guide : this.sel[this.sub]); const k = o[Math.max(0, Math.min(o.length - 1, i + +el.dataset.v))]; if (k) this.select(k); return; }
-      if (a === 'backlist') { this.showD = false; const two = $('#detail .pp-two'); if (two) two.classList.remove('show-d'); $('#detail').scrollTop = 0; return; }
+      if (a === 'backlist') { this.toList(); return; }
       if (a === 'copy') { const x = t || this.T.get(el.dataset.k); const s = el.dataset.txt || (x && this.last[x.key] && this.text(x, this.last[x.key])); if (s) this.copy(s); return; }
       if (a === 'toprep') {
         const t2 = t || this.T.get(el.dataset.k);

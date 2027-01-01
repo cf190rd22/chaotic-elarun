@@ -830,10 +830,28 @@ function render() {
   // spell then doesn't redraw the whole Spells page each time.
   if (state.holdRender) { state.renderHeld = true; return; }
   const tab0 = state.tab, y0 = window.scrollY, anchored = !!scrollAnchor;
-  renderNow(); keepScrollAnchor(); warmSearch();
+  renderNow(); keepScrollAnchor(); warmSearch(); autoTrackers();
   if (anchored || state.tab !== tab0 || state.keepTop) return;
   const back = () => { if (state.tab === tab0 && !state.keepTop && y0 > 8 && window.scrollY < 4) window.scrollTo(0, Math.min(y0, document.documentElement.scrollHeight - innerHeight)); };
   back(); requestAnimationFrame(() => { back(); setTimeout(back, 60); });
+}
+/** Trackers the character's features call for and it doesn't have yet (Uncanny Metabolism: once per Long Rest), added
+    when the character opens, as Trackers' "Look for missing trackers" does. One made at level-up, or built or imported
+    another way, all end up the same. A tracker you deleted stays deleted. Looked at again when its classes, feats or gear change. */
+const TK_SYNCED = new Set();
+function autoTrackers() {
+  const c = state.char, lib = state.lib;
+  if (!c || !lib || !(c.levels || []).length) return;
+  const sig = JSON.stringify([c.id, (c.levels || []).map((l) => l.cls), c.subclasses || {}, (c.feats || []).map((f) => f.name || f), c.species || '', c.background || '', (c.inventory || []).length]);
+  if (TK_SYNCED.has(sig)) return;
+  TK_SYNCED.add(sig);
+  setTimeout(async () => {
+    if (state.char?.id !== c.id) return;
+    let r; try { r = B.syncTrackers(state.char, LB()); } catch { return; }
+    if (!r?.added?.length) return;
+    await apply({ character: r.character, events: [] });
+    toast(`New tracker${r.added.length > 1 ? 's' : ''} from your features: ${r.added.map((t) => esc(trackerName(t.label))).join(', ')}`, 'ok done', 5000);
+  }, 0);
 }
 function renderNow() {
   if (!state.char || !state.lib) { renderEmpty(); return; }
@@ -1844,7 +1862,8 @@ function fxReadings(key) {
     const eco = A.economyOf(words);
     if (!myRows.length && ['action', 'bonus', 'reaction'].includes(eco)) out.push({ t: `Its words say it takes ${({ action: 'an action', bonus: 'a Bonus Action', reaction: 'a Reaction' })[eco]}, but it isn’t in your Actions`, flag: 'act', name: nm0 });
     const hasTr = out.some((x) => /^Tracker: /.test(x.t)) || myRows.some((r) => r.tracker) || !!A.spendFor(D.trackers || [], words);
-    if (!hasTr && LIMITED_USES.test(words)) out.push({ t: 'It has limited uses, but no tracker counts them', flag: 'tr', name: nm0 });
+    const dismissed = (c.trackerDismissed || []).some((k) => k === 'use:' + fold(nm0).replace(/[^a-z0-9]+/g, '-'));
+    if (!hasTr && !dismissed && LIMITED_USES.test(words)) out.push({ t: 'It has limited uses, but no tracker counts them', flag: 'tr', name: nm0 });
   }
   for (const e of DF.when || []) if (has(e.why)) out.push({ t: e.full ? `${e.full} (${e.when})` : `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? 'Switches on by itself then' : e.kind === 'saves' ? 'Shown under your saving throws' : 'Reminder only' });
   for (const e of DF.onSpend || []) if (has(e.why) && !e.own) out.push({ t: e.label, review: !!e.review, how: 'Given when you spend one' });

@@ -61,3 +61,14 @@ test('Check item: brings back a tracker the player deleted, merges a hand-made t
   assert.deepEqual(r1.character.trackers.filter((t) => /Eagle/.test(t.label)).map((t) => t.key), ['item:e:once0']);
   assert.equal(r1.character.play.trackerUsed['item:e:once0'], 1);
 });
+
+test('a tracker the sheet made and you deleted is not added back when the sheet looks for missing trackers again', async () => {
+  const { deleteTracker } = await import('../lib/trackers.js');
+  const c = syncTrackers(base([{ id: 'e', name: 'Eagle Cuirass', qty: 1, equipped: true, attuned: true }]), lib).character;
+  const t = (c.trackers || []).find((x) => /Eagle Cuirass/.test(x.label));
+  assert.ok(t, 'made on the first look');
+  const gone = deleteTracker(c, t.key).character;
+  const again = syncTrackers(gone, lib);
+  assert.equal(again.added.length, 0);
+  assert.ok(!(again.character.trackers || []).some((x) => x.key === t.key));
+});

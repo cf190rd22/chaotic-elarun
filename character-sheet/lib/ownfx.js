@@ -36,11 +36,11 @@ export const FX_MOMENTS = ['turn', 'turnEnd', 'hurt', 'down', 'short', 'long'];
 export const FX_ONLY = [['', 'All weapons'], ['melee', 'Melee attacks'], ['ranged', 'Ranged attacks'], ['unarmed', 'Unarmed Strikes'], ['monk', 'Monk weapons'],
   ['STR', 'Strength attacks'], ['DEX', 'Dexterity attacks']];
 
-/** "Only for" choices for saves: every save, or those against a condition or spells (offered when you roll one). */
+/** "Only for" choices for saves: every save, or those against a condition or spells (listed under saving throws). */
 export const FX_CONDS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Exhaustion'];
 export const FX_AGAINST = [['', 'Every save'], ...FX_CONDS.map((c) => [`against:${c}`, `Saves against the ${c} condition`]), ['against:spells', 'Saves against spells'], ['against:magic', 'Saves against magical effects'], ['against:traps', 'Saves against traps']];
 const againstText = (o) => (FX_AGAINST.find(([k]) => k === o) || [0, String(o).replace(/^against:/, 'against ')])[1];
-/** A row that counts only for some saves: not added to the number, offered when you roll a save. */
+/** A row that counts only for some saves: not added to the number, listed under your saving throws. */
 export const fxIsAgainst = (r) => /^against:/.test(r.only || '');
 const AB = { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' };
 const NUMERIC = new Set(['trackerMax', 'ac', 'attack', 'damage', 'saveDc', 'spellAttack', 'initiative', 'speed', 'hpMax', 'allSaves', 'save', 'conc', 'check', 'skill', 'passive', 'd20']);
@@ -173,7 +173,7 @@ export function fxText(r) {
   if (r.what === 'resist') return `Resistance to ${r.sub || '…'} damage, ${when}.`;
   if (r.what === 'adv' || r.what === 'dis') {
     const on = (FX_AD.find(([k]) => k === r.sub) || [r.sub, r.sub || '…'])[1];
-    if (fxIsAgainst(r)) return `${r.what === 'adv' ? 'Advantage' : 'Disadvantage'} on ${r.sub === 'allSaves' ? 'saves' : subText('save', String(r.sub).split(':')[1])} ${againstText(r.only).replace(/^Saves /, '')}, ${when} (offered when you roll the save).`;
+    if (fxIsAgainst(r)) return `${r.what === 'adv' ? 'Advantage' : 'Disadvantage'} on ${r.sub === 'allSaves' ? 'saves' : subText('save', String(r.sub).split(':')[1])} ${againstText(r.only).replace(/^Saves /, '')}, ${when} (shown under your saving throws).`;
     return `${r.what === 'adv' ? 'Advantage' : 'Disadvantage'} on ${/^(save|check|skill)$/.test(String(r.sub).split(':')[0]) ? subText(String(r.sub).split(':')[0], String(r.sub).split(':')[1]) || on : on}${r.only ? ` (${(FX_ONLY.find(([k]) => k === r.only) || [0, r.only])[1]} only)` : ''}, ${when}.`;
   }
   if (r.what === 'tempHp') return `Temporary Hit Points equal to ${fxValueText(r.value)}, ${when}.`;
@@ -183,6 +183,6 @@ export function fxText(r) {
   const name = subText(r.what, r.sub) || (FX_WHAT.find(([k]) => k === r.what) || [0, r.what])[1];
   const v = String(r.value ?? '').trim(), ref = isModeRef(v), n = ref ? null : +v || 0;
   const amt = ref ? `${/^\s*-/.test(v) ? '−' : '+'} ${fxValueText(v.replace(/^\s*[+-]\s*/, ''))}` : `${n < 0 ? '−' : '+'}${Math.abs(n)}${r.what === 'speed' ? ' ft.' : ''}`;
-  if (fxIsAgainst(r)) return `${r.what === 'allSaves' ? 'Saving throws' : name} ${amt} ${againstText(r.only).replace(/^Saves /, '')}, ${when} (offered when you roll the save).`;
+  if (fxIsAgainst(r)) return `${r.what === 'allSaves' ? 'Saving throws' : name} ${amt} ${againstText(r.only).replace(/^Saves /, '')}, ${when} (shown under your saving throws).`;
   return `${name} ${amt}${r.only ? ` (${(FX_ONLY.find(([k]) => k === r.only) || [0, r.only])[1]} only)` : ''}, ${when}.`;
 }

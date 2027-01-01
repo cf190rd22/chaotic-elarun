@@ -1651,7 +1651,8 @@ const notesFold = (id, title, rows) => rows.length ? `<details class="sv-fold" d
     when something happens (the ones it can see happen, it gives itself). */
 function rollNotesHtml(DF, svIcon) {
   const line = (e) => noteLine(e, svIcon);
-  const AUTO = { bloodied: 'given when damage makes you Bloodied', long: 'given when you finish a Long Rest', short: 'given when you finish a rest', nat1: 'given when you roll a natural 1', init: 'given when you roll Initiative' };
+  // Never count on a roll made here: dice rolled at the table are just as likely. Only what the sheet truly sees is automatic.
+  const AUTO = { bloodied: 'given when damage you enter makes you Bloodied', long: 'given when you finish a Long Rest', short: 'given when you finish a rest', nat1: 'rolled your own natural 1? tap ◇ Insp. yourself (given by itself only for a roll made here)', init: 'rolled Initiative at the table? tap ◇ Insp. yourself (given by itself only for a roll made here)' };
   const insp = (DF.insp || []).map((e) => `<div class="sv-n"><span class="sv-ic i" title="Heroic Inspiration">◆</span><span>${esc(e.what || 'See the feature')} <span class="muted small">${esc(e.why)}${e.auto ? ` · ${AUTO[e.auto]}` : ' · tap ◇ Insp. yourself'}</span></span></div>`);
   const RN = OF.fxRollNotes(CL(), { mods: D.mods, pb: D.pb });
   const whenR = (DF.when || []).filter((e) => ['checks', 'init', 'attacks'].includes(e.kind)).map((e) => ({ ...e, what: e.kind === 'init' && !/Initiative/.test(e.what) ? `${e.x === 'dis' ? 'Disadvantage' : 'Advantage'} on Initiative` : e.what, stateLabel: e.stateLabel || e.when }));
@@ -1734,9 +1735,9 @@ function fxReadings(key) {
   const how = (k, e) => {
     if (['resist', 'immune', 'vuln'].includes(k)) return 'In your defences';
     if (k === 'dmg') return 'In your attacks';
-    if (k === 'insp') return 'Given automatically when it happens';
-    if (k === 'saves') return (e.x === 'adv' || e.x === 'dis') && new RegExp(`^(?:Advantage|Disadvantage) on (?:(?:${ABW2})(?:,? (?:and|or) (?:${ABW2}))* saves|saves|all saves)$`).test(e.what) ? 'On your saving throws' : 'Offered when you roll a save';
-    if (k === 'checks') return (e.x === 'adv' || e.x === 'dis') && new RegExp(`^(?:Advantage|Disadvantage) on (?:${ABW2})(?: \\([A-Z][\\w ]+?(?: or [A-Z][\\w ]+?)?\\))? checks?$`).test(e.what) ? 'On your rolls' : 'Reminder only: the sheet can’t tell when it applies';
+    if (k === 'insp') return inspHow(e.auto);
+    if (k === 'saves') return (e.x === 'adv' || e.x === 'dis') && new RegExp(`^(?:Advantage|Disadvantage) on (?:(?:${ABW2})(?:,? (?:and|or) (?:${ABW2}))* saves|saves|all saves)$`).test(e.what) ? 'On your saving throws' : 'Shown under your saving throws';
+    if (k === 'checks') return (e.x === 'adv' || e.x === 'dis') && new RegExp(`^(?:Advantage|Disadvantage) on (?:${ABW2})(?: \\([A-Z][\\w ]+?(?: or [A-Z][\\w ]+?)?\\))? checks?$`).test(e.what) ? 'Shown on your checks' : 'Reminder only: the sheet can’t tell when it applies';
     if (k === 'init') return e.x === 'adv' || e.x === 'dis' ? 'On your Initiative' : 'Reminder only';
     return 'Reminder only';
   };
@@ -1771,7 +1772,7 @@ function fxReadings(key) {
   });
   // Trackers it keeps (Luck Points, Portent, Arcane Recovery).
   for (const t of c.trackers || []) if ((t.link && same(t.link)) || same(t.label || '')) out.push({ t: `Tracker: ${t.label}`, how: 'In your trackers', sure: 1 });
-  for (const e of DF.when || []) if (has(e.why)) out.push({ t: `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? 'Switches on by itself then' : e.kind === 'saves' ? 'Offered when you roll a save' : 'Reminder only' });
+  for (const e of DF.when || []) if (has(e.why)) out.push({ t: `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? 'Switches on by itself then' : e.kind === 'saves' ? 'Shown under your saving throws' : 'Reminder only' });
   for (const e of DF.onSpend || []) if (has(e.why) && !e.own) out.push({ t: e.label, review: !!e.review, how: 'Given when you spend one' });
   for (const e of DF.stateNotes || []) if (has(e.why)) out.push({ t: e.s, note: true, how: 'Reminder while you’re Bloodied' });
   const inN = 'In your numbers';
@@ -1791,7 +1792,7 @@ const howPill = (how) => how ? ` <span class="fx-how${/^(Reminder|Not applied)/.
 /** The same for a player's own set-up line. */
 function ownHow(r) {
   if (r.what === 'note') return 'Reminder only';
-  if (OF.fxIsAgainst(r)) return 'Offered when you roll a save';
+  if (OF.fxIsAgainst(r)) return 'Shown under your saving throws';
   if (r.what === 'tempHp' || r.what === 'regain' || r.what === 'heal') return r.when === 'button' ? 'Button on this panel (▶ Do it now)' : r.when === 'use' ? 'Done when you press its Use button' : r.what === 'tempHp' ? 'Given when you spend one' : 'Needs a moment: choose when';
   if (r.what === 'trackerMax') return 'In your trackers';
   const on = r.when === 'bloodied' || r.when === 'zeroHp' ? ' (switches on by itself then)' : r.when === 'button' ? ' (when you press its button)' : '';
@@ -1799,6 +1800,13 @@ function ownHow(r) {
   if (r.what === 'adv' || r.what === 'dis') return `On your rolls${on}`;
   if (r.what === 'damage' || r.what === 'attack') return `In your attacks${on}`;
   return `In your numbers${on}`;
+}
+/** How Heroic Inspiration from a feature arrives: only what the sheet sees for itself is automatic. */
+function inspHow(auto) {
+  if (auto === 'bloodied') return 'Given automatically when damage you enter makes you Bloodied';
+  if (auto === 'long' || auto === 'short') return 'Given automatically when you finish the rest';
+  if (auto === 'nat1' || auto === 'init') return 'Tap ◇ Insp. yourself if you roll at the table (automatic only for a roll made here)';
+  return 'Tap ◇ Insp. yourself when it happens';
 }
 /** The review box under a side panel's description. */
 function fxReviewHtml(key) {

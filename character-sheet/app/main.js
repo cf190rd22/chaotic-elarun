@@ -1556,7 +1556,24 @@ async function takeDamage(n, { type = '', raw = n, steps = [] } = {}) {
   if (type && steps.length) toast(`${raw} ${type} → ${n}: ${steps.join(' · ')}`, n < raw ? 'ok' : 'warn', 6000);
   if (!n) return;   // Immune: nothing taken (and nothing to save against)
   await apply(P.damage(CL(), LB(), n));
-  if (was > 0 && P.currentHp(CL(), derive(CL(), LB())) > 0) remindNow(`Took ${n} damage`, RM.remindersAt(CL(), LB(), 'hurt'));
+  const d1 = derive(CL(), LB()), now = P.currentHp(CL(), d1);
+  if (was > d1.hpMax / 2 && now > 0 && now <= d1.hpMax / 2) await bloodiedNow();
+  if (was > 0 && now > 0) remindNow(`Took ${n} damage`, RM.remindersAt(CL(), LB(), 'hurt'));
+}
+/** Damage just made you Bloodied (half your Hit Points or lower): what a feature gives then (Grizzled's Heroic
+    Inspiration), once until its rest if it has a use box. Already inspired: nothing is spent. */
+async function bloodiedNow() {
+  const gifts = (dmgDefs()?.bloodied || []);
+  for (const g of gifts) {
+    const name = String(g.why).replace(/^[^:]*:\s*/, '');
+    const t = derive(CL(), LB()).trackers.find((x) => fold(x.link || x.label || '') === fold(name) || fold(x.label || '') === fold(String(g.why)));
+    if (t && t.left <= 0) { toast(`Bloodied. ${esc(name)}: Heroic Inspiration already used until you finish a ${t.reset === 'short' ? 'Short or Long' : 'Long'} Rest.`, 'warn', 6000); continue; }
+    if (CL().play?.inspiration) { toast(`Bloodied. ${esc(name)} would give you Heroic Inspiration, but you already have it (nothing used).`, '', 6000); continue; }
+    let next = P.setInspiration(CL(), true).character;
+    if (t) next = P.useTracker(next, LB(), t.key, 1).character;
+    await apply({ character: next, events: [] });
+    toast(`<b>Bloodied.</b> ${esc(name)}: you gain Heroic Inspiration${t ? ` (${esc(t.label)} used until you rest)` : ''}.`, 'done', 7000, true);
+  }
 }
 /** A moment's reminders as a toast ("Start of your turn: …"). */
 function remindNow(title, list, ms = 9000) {
@@ -4121,7 +4138,7 @@ const resetLabel = (r) => ({ short: 'Short Rest', short1: 'one back on a Short R
 function defencesCardHtml(DF) {
   const chip = (e) => `<span class="df-chip${e.own ? ' own' : ''}" title="${esc(e.why + (e.note ? ': ' + e.note : ''))}">${esc(e.what)} <small>${esc(e.why)}</small>${e.own ? `<button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.what)}">×</button>` : ''}</span>`;
   const row = (label, list) => `<div class="df-row"><span class="df-k">${label}</span><span class="df-v">${list.length ? list.map(chip).join('') : '<span class="muted">None</span>'}</span></div>`;
-  const KIND = { resist: 'Resistance', immune: 'Immunity', vuln: 'Vulnerability', saves: 'Saves' };
+  const KIND = { resist: 'Resistance', immune: 'Immunity', vuln: 'Vulnerability', saves: 'Saves', checks: 'Checks' };
   const groups = new Map();
   for (const e of DF.when) { const k = `${e.kind}|${e.why}|${e.when}`; if (!groups.has(k)) groups.set(k, { ...e, whats: [] }); groups.get(k).whats.push(e.what); }
   const when = groups.size ? `<details class="df-when"><summary>Only sometimes (${groups.size})</summary>${[...groups.values()].map((g) => `<div class="df-w"><b>${KIND[g.kind]}</b>: ${esc(g.whats.join(', '))} <span class="muted small">· ${esc(g.why)} · ${esc(g.when)}</span></div>`).join('')}</details>` : '';
@@ -4164,7 +4181,7 @@ function sideCardMap() {
   const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li${mhl('save:' + k)[0]}" ${mhl('save:' + k)[1] ? `title="${esc(mhl('save:' + k)[1])}"` : ''}><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
   const DF = defences(c, LB(), D);
   const svIcon = (x) => x === 'adv' ? '<span class="sv-ic a" title="Advantage">A</span>' : x === 'dis' ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
-  const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, ''))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : ''}</span></div>`).join('')}</div>` : '';
+  const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, '').replace(/^\+\d+ on /, ''))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : ''}</span></div>`).join('')}</div>` : '';
   const savesAll = saves.replace(/<\/div>$/, svNotes + '</div>');
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
   const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li${mhl('skill:' + n)[0]}" title="${esc([skillWhy(c, n, s).text, mhl('skill:' + n)[1]].filter(Boolean).join('. '))}">${dot(n, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
@@ -4182,7 +4199,7 @@ function sideCardMap() {
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
   const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[['Perception', pv.Perception], ['Investigation', pv.Investigation], ['Insight', pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join('')}</div></div>`;
-  return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills, passives, log: logCardHtml(), other };
+  return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, (DF.checks.length ? `<div class="sv-notes">${DF.checks.map((e) => `<div class="sv-n">${svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, ''))} <span class="muted small">${esc(e.why)}</span></span></div>`).join('')}</div>` : '') + '</div>'), passives, log: logCardHtml(), other };
 }
 
 /* ----- casting header, as the old sheet: CASTING · SAVE DC · ATK · MOD (Spells and Actions tabs) ----- */
@@ -7200,12 +7217,17 @@ async function changeSubclassDialog(cls) {
   if (v !== 'done') { state.char = before; await persist(); render(); toast(`Kept ${esc(old)}`); }
 }
 
+/** A subclass in full, to read before choosing: its introduction, then every feature with its level and whole text. */
+function subFullHtml(e) {
+  const items = (e.sections || []).flatMap((s) => s.items || []).filter((i) => i.name);
+  return `<div class="sub-full">${e.text ? `<div class="txt rt">${renderDesc(e.text, descCtx())}</div>` : ''}${items.map((i) => `<h4 class="sub-f">${esc(i.name)}${+i.level ? ` <span class="lv">Level ${i.level}</span>` : ''}</h4><div class="txt rt">${renderDesc(i.text || 'No text in your database.', descCtx())}</div>`).join('')}</div>`;
+}
 async function chooseSubclassDialog(p, about, later, opts = {}) {
   const lib = LB();
   const subs = lib.subclassesOf(p.cls).filter(allowed).sort(bySub);
   if (!subs.length) { await ask(p.title, `<p>Your database has no ${esc(p.cls)} subclasses yet.</p>`, later); return 'later'; }
   const v = await ask(p.title, `${about}<div class="choice">${subs.map((e) => `<details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || '')}</span></span></summary>
-      ${e.fields?.Tagline ? `<p class="muted">${esc(e.fields.Tagline)}</p>` : ''}<ul class="small">${(e.sections || []).flatMap((s) => s.items || []).filter((i) => +i.level).map((i) => `<li>${esc(i.name)} <span class="muted">level ${i.level}</span></li>`).join('')}</ul>
+      ${e.fields?.Tagline ? `<p class="muted">${esc(e.fields.Tagline)}</p>` : ''}${subFullHtml(e)}
       <button type="button" class="primary" data-sub="${esc(e.name)}">Choose ${esc(e.name)}</button></details>`).join('')}</div>`, later,
   { onBody: (ev, finish) => { const b = ev.target.closest('[data-sub]'); if (b) finish('sub:' + b.dataset.sub); } });
   if (!v || !v.startsWith('sub:')) return v || 'later';
@@ -9756,7 +9778,7 @@ async function abilitiesDialog(p) {
     } else if (method === 'pointbuy') {
       const spent = B.pointsSpent(pb);
       note = `<p>Points left: <b class="num">${B.POINT_BUDGET - spent}</b> of ${B.POINT_BUDGET} <span class="small muted">(8 to 15; 14 costs 7, 15 costs 9)</span></p>`;
-      rows = ABILITIES.map((a) => `<div class="row"><span style="width:110px">${ABILITY_NAMES[a]}</span><button type="button" data-pb="${a}" data-d="-1" ${pb[a] <= 8 ? 'disabled' : ''} aria-label="Lower">−</button><b class="num" style="width:28px;text-align:center">${pb[a]}</b><button type="button" data-pb="${a}" data-d="1" ${pb[a] >= 15 || B.POINT_COST[pb[a] + 1] - B.POINT_COST[pb[a]] > B.POINT_BUDGET - spent ? 'disabled' : ''} aria-label="Raise">+</button>${fin(a, b)}</div>`).join('');
+      rows = ABILITIES.map((a) => `<div class="row"><span style="width:110px">${ABILITY_NAMES[a]}</span><button type="button" data-pb="${a}" data-d="-1" ${pb[a] <= 8 ? 'disabled' : ''} aria-label="Lower">−</button><b class="num" style="width:28px;text-align:center">${pb[a]}</b>${(() => { const step = pb[a] < 15 ? B.POINT_COST[pb[a] + 1] - B.POINT_COST[pb[a]] : 0; return `<button type="button" class="pb-plus" data-pb="${a}" data-d="1" ${!step || step > B.POINT_BUDGET - spent ? 'disabled' : ''} aria-label="${step ? `Raise to ${pb[a] + 1}: costs ${step} point${step > 1 ? 's' : ''}` : 'Already 15, the highest'}" title="${step ? `Raise to ${pb[a] + 1}: costs ${step}` : '15 is the highest'}"><b>+</b>${step ? `<small>${step} pt${step > 1 ? 's' : ''}</small>` : ''}</button>`; })()}${fin(a, b)}</div>`).join('');
     } else {
       rows = ABILITIES.map((a) => `<label class="row"><span style="width:110px">${ABILITY_NAMES[a]}</span><input type="number" data-man="${a}" value="${manual[a]}" min="1" max="30" style="width:70px">${fin(a, b)}</label>`).join('');
     }

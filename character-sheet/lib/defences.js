@@ -7,7 +7,7 @@
  * Something a feature does only when used (Rage, a Bonus Action, spending points) is listed under "when", with that
  * feature, and never as always on.
  *
- * defences(c, lib, d?) -> { resist, immune, vuln, saves, when } ; each [{ what, why, note?, own?, id? }]
+ * defences(c, lib, d?) -> { resist, immune, vuln, saves, checks, when } ; each [{ what, why, note?, own?, id? }]
  */
 import { classLevels } from './engine.js';
 import { featuresUpTo } from './library.js';
@@ -80,12 +80,30 @@ export function readSentence(s, { itemName = '' } = {}) {
     out.push({ kind: 'saves', what: `${x[1] === 'Advantage' ? 'Advantage' : 'Disadvantage'} on ${rest}`, x: x[1] === 'Advantage' ? 'adv' : 'dis', abs: abs.map((a) => ABN[a]) });
   }
   if ((m = /bonus to (?:all )?(?:your )?saving throws equal to your (\w+) modifier/i.exec(t)) && aboutYou(t, m.index)) out.push({ kind: 'saves', what: `Bonus to saves equal to your ${cap(m[1])} modifier`, x: 'bonus' });
+  // A bonus on saves against one thing: "Whenever you make a saving throw against the Frightened condition, you gain a
+  // bonus to the saving throw equal to your Proficiency Bonus" (Grizzled). Always on: the "whenever" is the save itself.
+  const vsBonus = /saving throws? (?:you make )?against (?:the |being )?([^,.]+?)(?: conditions?)?,\s*you (?:gain|get|have|add) (?:a )?(?:\+(\d+) )?bonus to (?:the|that|those) saving throws?(?: equal to your ([A-Z][\w ]*?(?:Bonus|modifier)))?(?=[.,;]|$)/i.exec(t)
+    || /(?:a )?(?:\+(\d+) )?bonus to saving throws (?:you make )?against (?:the |being )?([^,.]+?)(?: conditions?)?(?: equal to your ([A-Z][\w ]*?(?:Bonus|modifier)))?(?=[.,;]|$)/i.exec(t);
+  if (vsBonus && aboutYou(t, vsBonus.index) || vsBonus && /^whenever you\b/i.test(t)) {
+    const first = /^saving/i.test(vsBonus[0]);
+    const vs = first ? vsBonus[1] : vsBonus[2], n = first ? vsBonus[2] : vsBonus[1], eq = vsBonus[3];
+    out.push({ kind: 'saves', what: `${n ? `+${n}` : eq ? `Bonus equal to your ${eq}` : 'A bonus'} on saves against ${vs.replace(/^the /i, '')}`, x: 'bonus', always: true, eq: eq || '' });
+  }
+  // Something that happens when you become Bloodied: "Immediately after you take damage that causes you to be Bloodied,
+  // you gain Heroic Inspiration" (Grizzled). The sheet gives it when damage takes you to half your Hit Points or lower.
+  if (/\b(?:causes? you to (?:be|become)|you (?:are|become|['’]re) (?:now )?|leaves you)\s*Bloodied\b|\bwhen(?:ever)? you (?:are|become) Bloodied\b/i.test(t) && /\byou (?:gain|regain|get) Heroic Inspiration\b/i.test(t)) out.push({ kind: 'bloodied', what: 'Heroic Inspiration', always: true });
+  // Ability checks and skills: "you have Advantage on Wisdom (Survival) checks made to forage for food and water".
+  for (const x of t.matchAll(/\b(Advantage|Disadvantage) on ((?:any |all )?(?:(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?: \([A-Z][\w ]+\))?|ability|[A-Z][a-z]+ \([A-Z][\w ]+\))(?:,? (?:and|or) (?:(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?: \([A-Z][\w ]+\))?))* checks?\b[^.;]*)/g)) {
+    if (!aboutYou(t, x.index) && !/^you\b/i.test(t.slice(Math.max(0, x.index - 20)))) continue;
+    const rest = x[2].split(/,\s*(?:and|but)\s+(?:you|your|the|a|an|it)\b/)[0].replace(/\s+$/, '');
+    out.push({ kind: 'checks', what: `${x[1]} on ${rest}`, x: x[1] === 'Advantage' ? 'adv' : 'dis' });
+  }
   return out;
 }
 
 /** Every resistance, immunity, vulnerability and saving-throw note the character has, with its reason. */
 export function defences(c, lib, d = null) {
-  const res = { resist: [], immune: [], vuln: [], saves: [], when: [] };
+  const res = { resist: [], immune: [], vuln: [], saves: [], checks: [], bloodied: [], when: [] };
   const seen = new Set();
   const add = (kind, what, why, { note = '', when = '', own = false, id = null, x = null } = {}) => {
     const k = `${kind}|${fold(what)}|${when ? fold(why) : ''}`;
@@ -112,8 +130,10 @@ export function defences(c, lib, d = null) {
           if (ts.length) { for (const d of ts.slice(1)) add(g.kind, d, why, { note: s }); g = { ...g, what: ts[0] }; }
           else g = { ...g, what: `${g.what.ref} damage type (choose your ${g.what.ref})` };
         }
-        const cond = condOf(s);
-        const when = cond || (act || CONDITIONAL.test(s) ? 'when used' : '');
+        // "equal to your Proficiency Bonus": the number now, too.
+        if (g.eq && d) { const v = /proficiency/i.test(g.eq) ? d.pb : (() => { const a = Object.keys(ABN).find((k) => new RegExp(k, 'i').test(g.eq)); return a ? d.mods?.[ABN[a]] : null; })(); if (v != null) g = { ...g, what: g.what.replace(/^Bonus equal to your .*? on /, `${v >= 0 ? '+' : ''}${v} on `) + ` (your ${g.eq})` }; }
+        const cond = g.always ? '' : condOf(s);
+        const when = g.always ? '' : cond || (act || CONDITIONAL.test(s) ? 'when used' : '');
         add(g.kind, g.what, why, { note: s, when, x: g.x });
       }
     }
@@ -156,7 +176,7 @@ export function defences(c, lib, d = null) {
   // Added by hand (or brought from D&D Beyond).
   for (const o of c.defences || []) if (res[o.kind]) add(o.kind, o.what, o.why || 'Added by you', { own: true, id: o.id, x: o.kind === 'saves' ? (/^dis/i.test(o.what) ? 'dis' : /^adv/i.test(o.what) ? 'adv' : 'bonus') : null });
   // What's always on doesn't need saying again under "when".
-  const always = new Set(['resist', 'immune', 'vuln', 'saves'].flatMap((k) => res[k].map((e) => `${k}|${fold(e.what)}`)));
+  const always = new Set(['resist', 'immune', 'vuln', 'saves', 'checks'].flatMap((k) => res[k].map((e) => `${k}|${fold(e.what)}`)));
   res.when = res.when.filter((e) => !always.has(`${e.kind}|${fold(e.what)}`));
   return res;
 }

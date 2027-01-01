@@ -2675,6 +2675,11 @@ body.board-open { overflow: hidden; }
 /* editing the map: creatures fade and let clicks through to the floor, labels and handles under them */
 #board.editing .bd-tok { pointer-events: none !important; opacity: .4; transition: opacity .15s; }
 #board.editing .bd-tok * { pointer-events: none !important; }
+.bd-lblrow { display: flex; align-items: center; gap: 6px; }
+.bd-srot { margin-left: auto; font-size: 12.5px; padding: 4px 11px; border-radius: 999px; }
+.bd-turn { flex-wrap: nowrap; gap: 8px; align-items: center; }
+.bd-turn .bd-seg { display: inline-flex; flex: 0 0 auto; }
+.bd-turn .bd-seg button { white-space: nowrap; padding: 6px 10px; }
 .bd-backb { align-self: flex-start; border: 0; background: none; color: var(--accent); font-weight: 700; font-size: 14.5px; padding: 2px 2px 6px; cursor: pointer; }
 .bd-backb:hover { text-decoration: underline; }
 .bd-foldbar { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: -4px; }
@@ -2856,6 +2861,10 @@ body.board-open { overflow: hidden; }
 
 .bd-ruler line { stroke: #fff; stroke-width: 6; stroke-linecap: round; } .bd-ruler line + line { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 8 6; }
 .bd-ruler circle { fill: var(--accent); stroke: #fff; stroke-width: 2; }
+.bd-ruler.ok line + line, .bd-ruler.ok circle { stroke: #1fae63; } .bd-ruler.ok rect { stroke: #1fae63; }
+.bd-ruler.dash line + line { stroke: #e0a100; } .bd-ruler.dash rect { stroke: #e0a100; }
+.bd-ruler.far line + line { stroke: #8a8fa3; } .bd-ruler.far rect { stroke: #8a8fa3; }
+.bd-ruler { pointer-events: none; }
 .bd-ruler rect { fill: var(--panel); stroke: var(--accent); stroke-width: 2; } .bd-ruler text { font: 700 13px system-ui, sans-serif; fill: var(--text); }
 #board.measuring .bd-stage { cursor: crosshair; } #board.turning .bd-zone, #board.turning .bd-tpl > :first-child { cursor: alias; }
 .bd-ctl button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -10151,7 +10160,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.40'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.41'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -15650,7 +15659,7 @@ const Board = {
       }
     }
     if (this.box) { const p = this.scr(this.box.a), q = this.scr(this.box.b); lines += `<rect class="bd-box" x="${Math.min(p.x, q.x)}" y="${Math.min(p.y, q.y)}" width="${Math.abs(q.x - p.x)}" height="${Math.abs(q.y - p.y)}" rx="6"/>`; }
-    if (this.ruler) { const a = this.gsnap(this.ruler.a), z2 = this.gsnap(this.ruler.b), p = this.scr(a), q = this.scr(z2), ft = this.cheb(a, z2); lines += `<g class="bd-ruler"><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><circle cx="${p.x}" cy="${p.y}" r="5"/><g transform="translate(${q.x},${q.y - 22})"><rect x="-38" y="-13" width="76" height="26" rx="13"/><text text-anchor="middle" y="5">${ft} ft</text></g></g>`; }
+    lines += this.rulerSvg();
     for (const t of m.tpls) { const o = this.tplOrigin(t); if (!o) continue; const a0 = (t.ang || 0) * Math.PI / 180, top = t.shape === 'cone' || t.shape === 'line' ? { x: o.x + Math.cos(a0) * (t.size + 4), y: o.y + Math.sin(a0) * (t.size + 4) } : { x: o.x, y: o.y - (t.shape === 'cube' ? t.size / 2 : t.size) - 2 }; const c = this.scr(top); const n = this.caught(t).length; lines += `<g class="bd-tpll" transform="translate(${c.x},${c.y})"><text text-anchor="middle">${esc(t.label || (this.SHAPES[t.shape] || 'Area').split(' (')[0])}${n ? ` · ${n}` : ''}</text></g>`; }
     b.querySelector('.bd-lines').innerHTML = lines;
     { const ini = b.querySelector('.bd-init'); if (ini) { const sc = ini.scrollTop, a = document.activeElement, keep = a && a.matches?.('[data-bdidmg]') && ini.contains(a) ? [a.dataset.bdidmg, a.value, a.selectionStart] : null;
@@ -15790,7 +15799,7 @@ const Board = {
       + `<div class="bd-grid3"><label>Looks like <select data-bdz="mat">${Object.entries(this.MATS).map(([k, v]) => `<option value="${k}"${(z.mat || '') === k ? ' selected' : ''}>${esc(v)}${k === '' ? ` (${esc(this.MATS[this.matOf({ ...z, mat: '' })] || '')})` : ''}</option>`).join('')}</select></label></div>`
       + `<div class="bd-swatch"><span class="hint">Colour</span>${this.COLOURS.map((c) => `<button data-bdcol="${c}" class="${(z.color || '') === c ? 'on' : ''}" style="--sw:${c || 'transparent'}" title="${c ? 'Tint it' : 'No tint'}" aria-label="${c ? 'Tint ' + c : 'No tint'}">${c ? '' : '∅'}</button>`).join('')}</div>`
       + `<div class="bd-grid3"><label>Width <input data-bdz="w" type="number" step="5" min="1" value="${Math.round(z.w)}"> ft</label><label>Length <input data-bdz="h" type="number" step="5" min="1" value="${Math.round(z.h)}"> ft</label><label title="Positive: raised (a ledge, a tower, a table). Negative: sunk (a pit, a well, a moat).">Height <input data-bdz="z" type="number" step="5" value="${z.z || 0}"> ft</label></div>`
-      + `<div class="bd-row"><span class="hint">Turn</span><button data-bd="zrot" data-v="-90">⟲ 90°</button><button data-bd="zrot" data-v="-15">⟲ 15°</button><button data-bd="zrot" data-v="15">15° ⟳</button><button data-bd="zrot" data-v="90">90° ⟳</button><label class="hint"><input type="checkbox" data-bdz="round"${z.round ? ' checked' : ''}> Round</label></div>`
+      + `<div class="bd-row bd-turn"><span class="hint">Turn</span><span class="bd-seg"><button data-bd="zrot" data-v="-90" title="Turn left 90°">⟲ 90°</button><button data-bd="zrot" data-v="90" title="Turn right 90°">90° ⟳</button></span><span class="bd-seg"><button data-bd="zrot" data-v="-15" title="Turn left 15°">⟲ 15°</button><button data-bd="zrot" data-v="15" title="Turn right 15°">15° ⟳</button></span><label class="hint"><input type="checkbox" data-bdz="round"${z.round ? ' checked' : ''}> Round</label></div>`
       + `<label class="bd-f">What it does <textarea data-bdz="note" rows="2" placeholder="Shove someone in: 2d6 fire…">${esc(z.note || '')}</textarea></label>`
       + `<p class="hint">${inside.length ? `On it: ${inside.join(', ')}.` : 'Nobody on it.'} ${({ hazard: 'Tactics look for ways to shove, pull or drag people into it.', block: 'Blocks movement, and sight if it’s 5 ft or taller.', cover: 'Half cover: +2 AC and Dex saves.', cover3: 'Three-quarters cover: +5 AC and Dex saves.', platform: 'Tactics treat a raised edge as a fall.', difficult: 'Costs double to move through.', water: 'Swimming costs double without a Swim Speed.', dark: 'Heavily obscured: attacks in or out are made blind.' })[z.kind] || ''}${(z.z || 0) < 0 ? ` Falling in: ${Math.min(20, Math.floor(-z.z / 10))}d6.` : ''}</p>`
       + (z.area ? `<div class="bd-row bd-wrap"><span class="hint">Bring here:</span><button data-bd="bring" data-v="party">The party</button>${kinds.map((k) => `<button data-bd="bring" data-v="${esc(k)}">${esc(k)} ×${this.monsters().filter((c) => Tracker.baseName(c) === k).length}</button>`).join('')}</div>` : '')
@@ -16350,6 +16359,7 @@ const Board = {
       if (a === 'packall') { this.scene(this.pack || BoardProps.packs[0]); this.save(); this.fit(); this.panel(); return; }
       if (a === 'zdel') { m.zones = m.zones.filter((z) => z.id !== this.sel.id); this.sel = null; this._grid = null; this.rescue(); this.save(); return this.render(); }
       if (a === 'ally') { this.toggleAlly(t.dataset.grp ? [...this.group] : [this.sel && this.sel.id]); return; }
+      if (a === 'startrot') { m.startRot = ((m.startRot || 0) + 1) % 12; if (this._lastStart) this.startLayout(this._lastStart, true); else { this.save(); this.panel(); } toast(this._startKind === 'path' ? 'Set-up turned: the party starts from another end' : `Set-up turned ${((m.startRot % 4) * 90)}°`, 'ok', 1400); return; }
       if (a === 'draw') { this.drawMode = !this.drawMode; if (this.drawMode && !m.tools) { m.tools = true; this.render(); } this.syncDrawBar(); const sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; this.panel(); const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; if (this.drawMode) toast('Drag on the map: a rough line makes a corridor, a loop makes a room', 'ok', 2600); return; }
       if (a === 'words') { const ta = $('#board [data-bdwords]'); return this.placeWords(ta ? ta.value : this.wordsText || ''); }
       if (a === 'zdup') { const z = m.zones.find((x) => x.id === this.sel.id); const n = { ...z, id: uid(), x: z.x + 5, y: z.y + 5 }; m.zones.push(n); this.sel = { t: 'zone', id: n.id }; this.save(); return this.render(); }
@@ -16475,6 +16485,7 @@ const Board = {
         ev.preventDefault(); ev.stopPropagation(); const c = h.parentElement, shut = !c.classList.contains('shut'); c.classList.toggle('shut', shut); safeLocal.set(c.dataset.fk, shut ? '1' : '0');
       }, true);
       document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && this.ruler && !this.drawMode && this.isOpen()) { this.ruler = null; this.paintRuler(); }
         if (ev.key === 'Escape' && this.drawMode && this.isOpen()) { this.drawMode = false; this.stroke = null; this.syncDrawBar(); this.paint(); this.panel(); ev.stopPropagation(); return; }
         if (ev.key === 'Enter' && !ev.shiftKey && ev.target.matches && ev.target.matches('#board [data-bdwords]')) { ev.preventDefault(); ev.stopPropagation(); this.placeWords(ev.target.value); }
       }, true);
@@ -16498,7 +16509,7 @@ const Board = {
         ev.preventDefault(); return;
       }
       if (this.drawMode && !tok && !this.rDown && !this.rulerMode) { drag = { k: 'draw' }; this.stroke = [start]; ev.preventDefault(); }
-      else if (this.rDown || this.rulerMode) { drag = { k: 'ruler', a: tok && m.pos[tok.dataset.cid] ? { ...m.pos[tok.dataset.cid] } : start }; ev.preventDefault(); }
+      else if (this.rDown || this.rulerMode) { drag = { k: 'ruler', a: tok && m.pos[tok.dataset.cid] ? { ...m.pos[tok.dataset.cid] } : start, cid: tok ? tok.dataset.cid : null }; ev.preventDefault(); }
       else if (tok && ev.shiftKey) drag = { k: 'pick', id: tok.dataset.cid };
       else if (tok && this.group.has(tok.dataset.cid) && this.group.size > 1) drag = { k: 'grp', id: tok.dataset.cid, offs: [...this.group].filter((cid) => m.pos[cid]).map((cid) => [cid, m.pos[cid].x - start.x, m.pos[cid].y - start.y]) };
       else if (!tok && ev.shiftKey) { drag = { k: 'box' }; ev.preventDefault(); }
@@ -16517,7 +16528,7 @@ const Board = {
         if (!moved && Math.hypot(e2.clientX - sx, e2.clientY - sy) < 4) return;
         moved = true; const p = at(e2);
         if (drag.k === 'draw') { const l = this.stroke[this.stroke.length - 1]; if (Math.hypot(p.x - l.x, p.y - l.y) >= 1) { this.stroke.push(p); this.paint(); } return; }
-        if (drag.k === 'ruler') { this.ruler = { a: drag.a || start, b: p }; this.paint(); return; }
+        if (drag.k === 'ruler') { this.ruler = { a: drag.a || start, b: p, cid: drag.cid }; this.paintRuler(); return; }
         if (drag.k === 'box') { this.box = { a: start, b: p }; this.paint(); return; }
         if (drag.k === 'pick') return;
         if (drag.k === 'grp') { for (const [cid, dx, dy] of drag.offs) m.pos[cid] = { x: p.x + dx, y: p.y + dy }; this.paint(); return; }
@@ -16543,7 +16554,7 @@ const Board = {
       const up = () => {
         st.removeEventListener('pointermove', move); st.removeEventListener('pointerup', up); st.removeEventListener('pointercancel', up);
         if (drag.k === 'draw') { const sk = this.stroke; this.stroke = null; if (moved && sk && sk.length > 1) this.drawFloor(sk); else this.paint(); return; }
-        if (drag.k === 'ruler') { if (!moved) this.ruler = null; this.paint(); return; }
+        if (drag.k === 'ruler') { if (!moved) this.ruler = null; this.paintRuler(); return; }
         if (drag.k === 'pick') { const g = this.group; if (g.has(drag.id)) g.delete(drag.id); else g.add(drag.id); if (this.sel && this.sel.t === 'tok' && !g.has(this.sel.id) && g.size) { if (!g.has(this.sel.id) && this.sel.id !== drag.id) g.add(this.sel.id); } this.sel = null; this.drawer = null; this.paint(); this.panel(); return; }
         if (drag.k === 'box') { const a = this.box && this.box.a, z2 = this.box && this.box.b; this.box = null; if (moved && a) { const x0 = Math.min(a.x, z2.x), x1 = Math.max(a.x, z2.x), y0 = Math.min(a.y, z2.y), y1 = Math.max(a.y, z2.y); for (const c of this.toks()) { const q = m.pos[c.cid]; if (q && !c.dead && q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) this.group.add(c.cid); } this.sel = null; this.drawer = null; } this.paint(); this.panel(); return; }
         if (drag.k === 'grp') { if (moved) { const ids = drag.offs.map(([cid]) => cid); const prev = {}; ids.forEach((cid) => { prev[cid] = m.pos[cid]; delete m.pos[cid]; }); for (const cid of ids) m.pos[cid] = this.freeNear(cid, prev[cid]); this.save(); } else { this.sel = { t: 'tok', id: drag.id }; } this.paint(); this.panel(); return; }
@@ -16584,6 +16595,7 @@ const Board = {
     const step = (k, l) => `<div class="bd-step"><span class="hint">${l}</span><button data-bdzs="${k}:-5" aria-label="Smaller">−</button><b>${Math.round(z[k])} ft</b><button data-bdzs="${k}:5" aria-label="Bigger">+</button></div>`;
     box.innerHTML = `<div class="bd-card"><div class="bd-h"><input class="bd-bigname" data-bdz="name" value="${esc(z.name)}" placeholder="${blk ? 'The bar, the bridge…' : 'Lava pool'}" aria-label="Name"></div>`
       + `<div class="bd-steps">${step('w', 'Width')}${step('h', 'Length')}</div>`
+      + (blk ? '' : `<div class="bd-row bd-turn"><span class="hint">Turn</span><span class="bd-seg"><button data-bd="zrot" data-v="-90" title="Turn left 90°">⟲ 90°</button><button data-bd="zrot" data-v="90" title="Turn right 90°">90° ⟳</button></span><span class="bd-seg"><button data-bd="zrot" data-v="-15">⟲ 15°</button><button data-bd="zrot" data-v="15">15° ⟳</button></span></div>`)
       + `<div class="hint bd-lbl">Ground</div><div class="bd-terr">${this.TERRAIN.map(([k, l, mt, , col]) => `<button data-bdterr="${k}" class="${terr === k ? 'on' : ''}" title="${l}"><span class="bd-tsw m-${mt}" style="--sw:${col}"></span><small>${l}</small></button>`).join('')}</div>`
       + (tip ? `<p class="hint bd-tip2">${tip}</p>` : '')
       + `<div class="hint bd-lbl">What’s here</div><div class="bd-nchips">${this.NOTE_CHIPS.map(([i, t]) => `<button data-bdnote="${esc(i + ' ' + t)}">${i} ${esc(t.split(':')[0])}</button>`).join('')}</div>`
@@ -16680,11 +16692,38 @@ const Board = {
     const tri = ([x, y]) => `<path d="M${x * 40 - 4.5} ${y * 40 + 4} L${x * 40} ${y * 40 - 4.5} L${x * 40 + 4.5} ${y * 40 + 4} Z" fill="#2f6fdc"/>`;
     return `<svg viewBox="0 0 40 40" class="bd-spic"><rect x="1" y="1" width="38" height="38" rx="5" fill="none" stroke="currentColor" stroke-opacity=".22"/>${st.fr.map(([x, y]) => `<circle cx="${x * 40}" cy="${y * 40}" r="3.8" fill="#d9483b"/>`).join('')}${st.bk.map(([x, y]) => `<circle cx="${x * 40}" cy="${y * 40}" r="2.6" fill="#e07a1f"/>`).join('')}${st.pc.map(tri).join('')}</svg>`;
   },
-  startLayout(key) {
+  /** the floor as a walking grid: its cells, how full its box is, and its ends (for corridors, bends and junctions) */
+  floorShape() {
+    const F = this.floorCells(), e = this.extent(), cells = [...F.values()], k = (c) => c.x + ',' + c.y;
+    const fill = cells.length * 25 / Math.max(1, e.w * e.h);
+    const bfs = (src) => { const d = new Map([[k(src), 0]]), par = new Map(), q = [src]; for (let i = 0; i < q.length; i++) { const c = q[i]; for (const [dx, dy] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) { const nk = (c.x + dx) + ',' + (c.y + dy), n = F.get(nk); if (n && !d.has(nk)) { d.set(nk, d.get(k(c)) + 5); par.set(nk, c); q.push(n); } } } return { d, par, q }; };
+    return { F, cells, fill, bfs, k, e };
+  },
+  /** a set-up point (fractions of the board, party low) → a spot on the floor. Open rooms: the picture, turned. Corridors and bends: along the walking route between two ends */
+  startMapper(st) {
+    const S = this.floorShape(), rot = ((this.m.startRot || 0) % 4 + 4) % 4, e = S.e;
+    const turn = ([fx, fy]) => { let x = fx - 0.5, y = fy - 0.5; for (let i = 0; i < rot; i++) [x, y] = [-y, x]; return [x + 0.5, y + 0.5]; };
+    const nearest = (p) => { let b = null, bd = Infinity; for (const c of S.cells) { const d = (c.x - p.x) ** 2 + (c.y - p.y) ** 2; if (d < bd) { bd = d; b = c; } } return b || p; };
+    if (!S.cells.length || S.fill >= 0.55) return { kind: 'room', at: (f) => { const [x, y] = turn(f); return nearest({ x: e.x + e.w * x, y: e.y + e.h * y }); } };
+    // winding floor: find its ends, pick a pair by the turn, then walk the route between them
+    const c0 = S.cells[0], A = S.bfs(c0).q.pop(), rA = S.bfs(A), B = rA.q[rA.q.length - 1], rB = S.bfs(B);
+    // a third end (a T's stem, a crossroads arm) is one far from the A-B route itself, not just the far corner of a bend
+    const ab = []; for (let c = B; c; c = rA.par.get(S.k(c))) ab.push(c);
+    const dp = new Map(ab.map((c) => [S.k(c), 0])), q = [...ab]; for (let i = 0; i < q.length; i++) { const c = q[i]; for (const [dx, dy] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) { const nk = (c.x + dx) + ',' + (c.y + dy), n = S.F.get(nk); if (n && !dp.has(nk)) { dp.set(nk, dp.get(S.k(c)) + 5); q.push(n); } } }
+    let C = null, cm = 0; for (const c of S.cells) { const v = dp.get(S.k(c)) ?? 0; if (v > cm) { cm = v; C = c; } }
+    const pairs = [[A, B], [B, A], ...(C && cm >= 25 ? [[C, A], [C, B], [A, C], [B, C]] : [])];
+    const [P0, P1] = pairs[rot % pairs.length], r0 = S.bfs(P0), path = []; for (let c = P1; c; c = r0.par.get(S.k(c))) path.unshift(c);
+    const pts = [...st.pc, ...st.fr, ...st.bk], pcC = st.pc.reduce((a, p) => [a[0] + p[0] / st.pc.length, a[1] + p[1] / st.pc.length], [0, 0]);
+    let ax = [0, 1]; { const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length; let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of pts) { sxx += (x - mx) ** 2; syy += (y - my) ** 2; sxy += (x - mx) * (y - my); } const th = 0.5 * Math.atan2(2 * sxy, sxx - syy); ax = [Math.cos(th), Math.sin(th)]; if (sxx + syy < 1e-6) ax = [0, 1]; }
+    const pr = (p) => p[0] * ax[0] + p[1] * ax[1]; let lo = Math.min(...pts.map(pr)), hi = Math.max(...pts.map(pr)); const flip = pr(pcC) > (lo + hi) / 2;
+    return { kind: 'path', ends: pairs.length, at: (f) => { let t = hi - lo > 1e-6 ? (pr(f) - lo) / (hi - lo) : 0.5; if (flip) t = 1 - t; return path[Math.max(0, Math.min(path.length - 1, Math.round(t * (path.length - 1))))] || P0; } };
+  },
+  startLayout(key, keep) {
     const st = this.STARTS.find((x) => x.k === key), m = this.m, e = this.extent(); if (!st) return;
-    const again = this._lastStart === key; this._lastStart = key;
+    const again = !keep && this._lastStart === key; this._lastStart = key;
     const J = (p) => again ? { x: p.x + (Math.random() * 2 - 1) * 10, y: p.y + (Math.random() * 2 - 1) * 10 } : p;
-    const at = ([fx, fy]) => J({ x: e.x + e.w * fx, y: e.y + e.h * fy }), mix = (a) => again ? a.map((v) => [Math.random(), v]).sort((p, q) => p[0] - q[0]).map((v) => v[1]) : a;
+    const MP = this.startMapper(st); this._startKind = MP.kind;
+    const at = (f) => J(MP.at(f)), mix = (a) => again ? a.map((v) => [Math.random(), v]).sort((p, q) => p[0] - q[0]).map((v) => v[1]) : a;
     const live = this.toks().filter((c) => !c.dead), pcs = live.filter((c) => c.kind === 'pc' || (c.kind === 'mon' && c.ally)), mons = live.filter((c) => this.foe(c));
     const prev = {}; live.forEach((c) => { prev[c.cid] = m.pos[c.cid]; delete m.pos[c.cid]; });
     const pcP = st.pc.map(at), frP = mix(st.fr.map(at)), bkP = mix((st.bk.length ? st.bk : st.fr).map(at));
@@ -16955,6 +16994,19 @@ const Board = {
       + `<p class="hint">Say who (enemies, NPCs, a monster’s name, the party) and where: an area by the name on its label, beyond or this side of a door, or north, south, east or west. The party only moves if you name it.</p></div>`;
   },
   editNote() { if (this.m.tools && this.toks().some((c) => this.m.pos[c.cid])) { toast('Editing the map: creatures are see-through so you can grab the floor under them. Done editing to move them again.', 'info', 3200); } },
+  rulerSvg() {
+    if (!this.ruler) return '';
+    const a = this.gsnap(this.ruler.a), z2 = this.gsnap(this.ruler.b), p = this.scr(a), q = this.scr(z2), ft = this.cheb(a, z2), who = this.ruler.cid && Tracker.st.list.find((c) => c.cid === this.ruler.cid);
+    const sp = who ? this.speed(who) : 0;
+    const txt = `${ft} ft · ${Math.round(ft / 5)} sq${who && sp ? (ft <= sp ? ' · in one move' : ft <= sp * 2 ? ' · needs a Dash' : ' · too far this turn') : ''}`;
+    const w = Math.max(76, txt.length * 7.4 + 22), cls = who && sp ? (ft <= sp ? ' ok' : ft <= sp * 2 ? ' dash' : ' far') : '';
+    return `<g class="bd-ruler${cls}"><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><circle cx="${p.x}" cy="${p.y}" r="5"/><circle class="end" cx="${q.x}" cy="${q.y}" r="4"/><g transform="translate(${q.x},${q.y - 24})"><rect x="${-w / 2}" y="-14" width="${w}" height="28" rx="14"/><text text-anchor="middle" y="5">${txt}</text></g></g>`;
+  },
+  /** while measuring only the ruler is redrawn: redrawing the whole board on every pixel made it flicker */
+  paintRuler() {
+    if (this._rq) return; this._rq = requestAnimationFrame(() => { this._rq = 0; const L = $('#board .bd-lines'); if (!L) return; const old = L.querySelector(':scope > .bd-ruler'), html = this.rulerSvg();
+      if (old) { if (html) old.outerHTML = html; else old.remove(); } else if (html) L.insertAdjacentHTML('beforeend', html); });
+  },
   /** creatures left off the floor by a map edit step onto the nearest floor; the party is never moved, only mentioned */
   rescue() {
     if (!this.floorOnly()) return; this._grid = null; const m = this.m, moved = [], pcs = [];
@@ -17161,7 +17213,7 @@ const Board = {
     const areas0 = m.zones.filter((z) => z.area && this.isBlk(z));
     const spRow = (who, l) => `<div class="bd-sp"><span class="bd-spl ${who}">${who === 'party' ? '▲' : '●'} ${l}</span>${areas0.map((z) => `<button data-bdsp="${who}:${z.id}">${esc(z.name)}</button>`).join('')}<button data-bdsp="${who}:tap" class="bd-sptap${this.pickFor === who ? ' on' : ''}">📍 ${this.pickFor === who ? 'Tap the board…' : 'Tap a spot'}</button></div>`;
     const pics = `<div class="bd-lbl hint">Where they start</div>${pcsN ? spRow('party', 'Party') : ''}${mons.length ? spRow('mons', 'Enemies') : ''}`
-      + `<div class="bd-lbl hint">Or pick a set-up <span>· tap again to shuffle</span></div><div class="bd-starts">${this.STARTS.map((st) => `<button data-bdstart="${st.k}" title="${esc(st.d + '. ' + st.tip)}" class="${this._lastStart === st.k ? 'on' : ''}">${this.startPic(st)}<b>${st.l}</b></button>`).join('')}</div>`;
+      + `<div class="bd-lbl hint bd-lblrow">Or pick a set-up <span>· tap again to shuffle</span><button class="bd-srot" data-bd="startrot" title="Turn the set-up: the party starts from another side (in a corridor or bend, the other end)">↻ Turn</button></div><div class="bd-starts">${this.STARTS.map((st) => `<button data-bdstart="${st.k}" title="${esc(st.d + '. ' + st.tip)}" class="${this._lastStart === st.k ? 'on' : ''}">${this.startPic(st)}<b>${st.l}</b></button>`).join('')}</div>`;
     const seg = `<span class="bd-seg">${[['mons', 'Enemies'], ['party', 'Party']].map(([k, l]) => `<button data-bdsetwho="${k}" class="${(party ? 'party' : 'mons') === k ? 'on' : ''}">${l}</button>`).join('')}</span>`;
     const areas = m.zones.filter((z) => z.area && this.isBlk(z));
     if (party) {

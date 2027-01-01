@@ -1593,19 +1593,14 @@ function pinItems() {
   for (const k of pins) if (k.startsWith('x:')) { try { const o = JSON.parse(k.slice(2)); add(k, o.l, o.t, String(o.s || '').replace(/^[^:]*:\s*/, ''), false); } catch { /* an old pin */ } }
   return out;
 }
-/** "Rules from your features", pinned whole: shown in the Right now strip at the top (kept on this device). */
-const rulesPinned = () => !!lsGet('rulesPinned', false);
-const rulesPinBtn = () => `<button type="button" class="sm ghost pin-b${rulesPinned() ? ' on' : ''}" data-act="rulesPin" aria-pressed="${rulesPinned()}" title="${rulesPinned() ? 'Take this section off the top of the page' : 'Show this whole section at the top of the page, in the Right now strip'}">${ico('fa:thumbtack')} ${rulesPinned() ? 'Pinned to top' : 'Pin to top'}</button>`;
 function renderPins() {
   const el = $('#pinStrip'); if (!el) return;
   const items = pinItems();
-  const rules = rulesPinned() && CL() ? (() => { try { return rulesCardHtml(dmgDefs() || {}).replace('id="rulesCard"', 'id="rulesPinned"'); } catch { return ''; } })() : '';
-  el.hidden = !items.length && !rules;
-  if (!items.length && !rules) { el.innerHTML = ''; return; }
-  if (!items.length) items.push({ k: '', label: 'Rules from your features', text: 'tap to open', link: '', now: false, pinned: false, head: true });
+  el.hidden = !items.length;
+  if (!items.length) { el.innerHTML = ''; return; }
   const open = lsGet('pinOpen', false), nowN = items.filter((x) => x.now).length;
   const line = (x) => `<div class="pin-i${x.now ? ' now' : ''}"><span class="pin-l">${x.now ? '● ' : ''}${esc(x.label)}</span> <span class="pin-t">${esc(x.text)}</span>${x.link ? ` <span class="muted small">${esc(x.link)}</span>` : ''}${x.pinned ? `<button type="button" class="x-sm" data-act="pinTog" data-k="${esc(x.k)}" aria-label="Unpin">×</button>` : ''}</div>`;
-  el.innerHTML = `<button type="button" class="pin-h" data-act="pinOpen" aria-expanded="${open}" title="${open ? 'Fold the Right now strip' : 'Show everything on the Right now strip'}">${ico('fa:thumbtack')} <b>Right now</b>${nowN ? ` <span class="pin-n">${nowN} on</span>` : ''}<span class="pin-peek">${open ? '' : esc(items[0].label + ': ' + items[0].text)}</span><span class="pin-car" aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? `<div class="pin-list">${items.filter((x) => !x.head).map(line).join('')}${rules}</div>` : ''}`;
+  el.innerHTML = `<button type="button" class="pin-h" data-act="pinOpen" aria-expanded="${open}" title="${open ? 'Fold the Right now strip' : 'Show everything on the Right now strip'}">${ico('fa:thumbtack')} <b>Right now</b>${nowN ? ` <span class="pin-n">${nowN} on</span>` : ''}<span class="pin-peek">${open ? '' : esc(items[0].label + ': ' + items[0].text)}</span><span class="pin-car" aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? `<div class="pin-list">${items.map(line).join('')}</div>` : ''}`;
 }
 /** The text a reminder's link points at (spell, feature, item), for suggestions. */
 function linkText(link) {
@@ -1714,7 +1709,8 @@ function noteHits(DF) {
 const noteKind = (e) => (e.x === 'adv' ? 'a' : e.x === 'dis' ? 'd' : 'b');
 const noteDot = (list) => [...new Set(list.map(noteKind))].map((k) => `<span class="nt-dot ${k}" title="${esc(`${{ a: 'Advantage', d: 'Disadvantage', b: 'A bonus' }[k]} from your features (see the list below): ${[...new Set(list.filter((e) => noteKind(e) === k).map((e) => e.why))].join(', ')}`)}" aria-label="${{ a: 'Advantage', d: 'Disadvantage', b: 'A bonus' }[k]} from your features"></span>`).join('');
 /** The notes folded away or open (kept on this device). */
-const notesFold = (id, title, rows) => rows.length ? `<details class="sv-fold" data-fold="${id}" ${lsGet('fold:' + id, true) ? 'open' : ''}><summary><span class="ft-ar" aria-hidden="true">▸</span> ${esc(title)} <span class="muted small">(${rows.filter((x) => /class="sv-n"/.test(x)).length})</span></summary><div class="sv-notes">${rows.join('')}</div></details>` : '';
+// Just the items under the card, no title to open: they are short, and each opens on a tap for more.
+const notesFold = (id, title, rows) => (rows.length ? `<div class="sv-notes" data-notes="${id}" aria-label="${esc(title)}">${rows.join('')}</div>` : '');
 /** Under Skills: what the sheet read about checks, Initiative and attack rolls, and the Heroic Inspiration you gain
     when something happens (the ones it can see happen, it gives itself). */
 function rollNotesHtml(DF, svIcon) {
@@ -1776,7 +1772,7 @@ function rulesCardHtml(DF) {
   const whenHtml = fold2('when', 'When something happens', whenN, `${bloodNow ? '' : bloodHtml}${mineWhen.length ? `<ul class="rules-ok">${mineWhen.map(mineLi).join('')}</ul>` : ''}`);
   const allN = mineAll.length + applied.length;
   const allHtml = fold2('always', 'All the time', allN, `${mineAll.length ? `<div class="small muted">Your set-ups:</div><ul class="rules-ok">${mineAll.map(mineLi).join('')}</ul>` : ''}${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}`);
-  return `<div class="card" id="rulesCard"><h3><span class="grow">Rules from your features</span>${rulesPinBtn()}</h3>
+  return `<div class="card" id="rulesCard"><h3>Rules from your features</h3>
     ${nowHtml}${chkHtml}${revHtml}${whenHtml}${allHtml}
     ${unHtml}
   </div>`;
@@ -4846,7 +4842,7 @@ function sideCardMap() {
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
   const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[['Perception', pv.Perception], ['Investigation', pv.Investigation], ['Insight', pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join('')}</div></div>`;
-  return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, rollNotesHtml(DF, svIcon) + '</div>'), passives, log: logCardHtml(), other: other + rulesCardHtml(DF) };
+  return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, rollNotesHtml(DF, svIcon) + '</div>'), passives, log: logCardHtml(), other, rules: rulesCardHtml(DF) };
 }
 
 /* ----- casting header, as the old sheet: CASTING · SAVE DC · ATK · MOD (Spells and Actions tabs) ----- */
@@ -6038,7 +6034,6 @@ async function onClick(ev) {
     case 'remAdd': return reminderDialog({ link: el.dataset.link || '', when: el.dataset.when || '' });
     case 'defWhy': { const ch = el.closest('.df-chip'); const on = ch.classList.toggle('show'); el.setAttribute('aria-expanded', String(on)); return; }
     case 'pinTog': { const l = pinList(), k = el.dataset.k; if (l.has(k)) l.delete(k); else l.add(k); lsSet(pinStore(), [...l]); renderPins(); document.querySelectorAll('.pin-b').forEach((b) => { if (b.dataset.k === k) b.outerHTML = remPinBtn(k); }); toast(l.has(k) ? '📌 Pinned to Right now at the top' : 'Taken off Right now', 'ok done'); return; }
-    case 'rulesPin': { lsSet('rulesPinned', !rulesPinned()); if (rulesPinned()) lsSet('pinOpen', true); renderPins(); document.querySelectorAll('[data-act="rulesPin"]').forEach((b) => { b.outerHTML = rulesPinBtn(); }); toast(rulesPinned() ? '📌 Rules from your features is pinned to the top' : 'Taken off the top', 'ok done'); return; }
     case 'pinOpen': lsSet('pinOpen', !lsGet('pinOpen', false)); return renderPins();
     case 'remEdit': if (/^fx\|/.test(el.dataset.id || '')) return fxSetupDialog(el.dataset.id.split('|')[1]); return reminderDialog({ id: el.dataset.id, link: el.dataset.link, text: el.dataset.text, when: el.dataset.when });
     case 'revive': {

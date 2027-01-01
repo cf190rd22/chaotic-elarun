@@ -11,11 +11,11 @@ export const BAR_ITEMS = {
 };
 export const SIDE_ITEMS = {
   death: 'Death saves', quick: 'Quick stats', defences: 'Defences', spirits: 'Harmonic Spirits', slots: 'Spell slots',
-  abil: 'Abilities', saves: 'Saving throws', skills: 'Skills', passives: 'Passives', log: 'Log', other: 'Senses and proficiencies',
+  abil: 'Abilities', saves: 'Saving throws', skills: 'Skills', passives: 'Passives', log: 'Log', other: 'Senses and proficiencies', rules: 'Rules from your features',
 };
 /** Short names and icons for Stats column cards pinned to the bar. */
-export const SIDE_SHORT = { death: 'Death', quick: 'Quick', defences: 'Defend', spirits: 'Spirits', slots: 'Slots', abil: 'Abil.', saves: 'Saves', skills: 'Skills', passives: 'Passive', log: 'Log', other: 'Senses' };
-export const SIDE_ICONS = { death: 'fa:skull', quick: 'fa:gauge', defences: 'fa:shield-halved', spirits: 'fa:wind', slots: 'fa:wand-magic-sparkles', abil: 'fa:dumbbell', saves: 'fa:dice-d20', skills: 'fa:bullseye', passives: 'fa:eye', log: 'fa:scroll', other: 'fa:language' };
+export const SIDE_SHORT = { death: 'Death', quick: 'Quick', defences: 'Defend', spirits: 'Spirits', slots: 'Slots', abil: 'Abil.', saves: 'Saves', skills: 'Skills', passives: 'Passive', log: 'Log', other: 'Senses', rules: 'Rules' };
+export const SIDE_ICONS = { death: 'fa:skull', quick: 'fa:gauge', defences: 'fa:shield-halved', spirits: 'fa:wind', slots: 'fa:wand-magic-sparkles', abil: 'fa:dumbbell', saves: 'fa:dice-d20', skills: 'fa:bullseye', passives: 'fa:eye', log: 'fa:scroll', other: 'fa:language', rules: 'fa:list-check' };
 /** Icons for the numbers bar's own items, shown in Customise layout. */
 export const BAR_ICONS = { ac: 'fa:shield', hp: 'fa:heart', speed: 'fa:person-running', init: 'fa:bolt', dc: 'fa:hat-wizard', insp: 'fa:star', sr: 'fa:hourglass-half', lr: 'fa:moon', battle: 'fa:khanda', pb: 'fa:arrow-trend-up', attacks: 'fa:hand-fist', die: 'fa:dice-d6' , cond: 'fa:triangle-exclamation', conc: 'x:conc', dice: 'fa:dice-d20', adv: 'fa:arrows-up-down', turn: 'fa:rotate' };
 
@@ -57,6 +57,13 @@ export function layoutOf(c, where) {
   for (const x of saved.items) {
     if (isGroup(x)) items.push({ id: String(x.id || 'g' + items.length), name: String(x.name || 'Group'), icon: String(x.icon || 'fa:folder'), items: x.items.filter(keep) });
     else if (keep(x)) items.push(x);
+  }
+  // Rules from your features was part of Senses and proficiencies: a layout saved before it was its own card keeps it
+  // just after that card, where it always was.
+  if (where === 'side' && !seen.has('rules') && !(saved.known || []).includes('rules')) {
+    const at = items.findIndex((x) => x === 'other' || (isGroup(x) && x.items.includes('other')));
+    if (at >= 0 && !isGroup(items[at])) items.splice(at + 1, 0, 'rules'); else if (at >= 0) items[at].items.splice(items[at].items.indexOf('other') + 1, 0, 'rules'); else items.push('rules');
+    seen.add('rules');
   }
   const knew = new Set(saved.known || allIds(where));
   for (const id of defaults(where)) if (!knew.has(id) && !seen.has(id)) { items.push(id); seen.add(id); }

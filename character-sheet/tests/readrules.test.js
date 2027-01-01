@@ -164,3 +164,11 @@ test('Effects: a reminder set for a moment shows with your reminders then; When 
   for (const [, , g] of OF.FX_WHEN) assert.ok(OF.FX_WHEN_GROUPS[g], g);
   assert.equal(OF.fxWhenText({ when: 'long' }), 'when you finish a Long Rest');
 });
+
+test('Layout: Rules from your features is its own card; an old saved layout keeps it just after Senses', async () => {
+  const LY = await import('../lib/layout.js');
+  assert.ok(LY.SIDE_ITEMS.rules);
+  const old = { layout: { side: { items: ['abil', 'other', 'saves'], known: ['abil', 'other', 'saves'] } } };
+  assert.deepEqual(LY.layoutOf(old, 'side').items.slice(0, 3), ['abil', 'other', 'rules']);
+  assert.ok(LY.notShown(['ac'], 'bar').includes('card:rules'), 'can be added to the numbers bar');
+});

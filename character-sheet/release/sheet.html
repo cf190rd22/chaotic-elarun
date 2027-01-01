@@ -3911,8 +3911,10 @@ body.tb-no-pins #pinStrip { display: none; }
 .fx-row .fx-prev, .fx-row .fx-whenhelp { max-width: 100%; }
 
 /* A feature's note touches this save, skill or Initiative: a small dot (the note is in the list below). */
-.nt-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e0b04a; margin-left: 6px; vertical-align: middle; }
-.vc.has-note > i::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #e0b04a; margin-left: 4px; vertical-align: middle; }
+.nt-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #6ea8ff; margin-left: 6px; vertical-align: middle; }
+.nt-dot.a { background: #4fd18b; } .nt-dot.d { background: #ff6b6b; } .nt-dot.b { background: #6ea8ff; }
+.nt-dot + .nt-dot { margin-left: 3px; }
+.vc.has-note > i::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #6ea8ff; margin-left: 4px; vertical-align: middle; }
 
 /* Notes under saves and skills: compact lines; the feature's own words open on a tap. */
 details.sv-n > summary { list-style: none; display: flex; gap: 8px; align-items: flex-start; cursor: pointer; min-height: 32px; }
@@ -3921,6 +3923,8 @@ details.sv-n > summary > span:last-child::after { content: ' ▸'; color: var(--
 details.sv-n[open] > summary > span:last-child::after { content: ' ▾'; }
 details.sv-n .sv-more { margin: 4px 0 6px 30px; color: var(--muted); font-style: italic; line-height: 1.4; }
 details.sv-n { display: block; }
+details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
+#rulesCard .pin-b { min-height: 32px; padding: 2px 8px; font-size: 12px; }
 
 </style>
 <script>
@@ -18242,6 +18246,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   var pinStore = () => "pins:" + (CL()?.id || "");
   var pinList = () => new Set(lsGet(pinStore(), []));
+  var pinKeyX = (o) => "x:" + JSON.stringify(o);
   var pinKeyF = (r) => `f:${cleanName2(r.link || "")}|${fold(r.text || "").slice(0, 60)}`;
   var remPinBtn = (k) => {
     const on = pinList().has(k);
@@ -18267,6 +18272,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     for (const r of activeReminders(CL(), LB())) {
       const k = "r:" + (r.id || fold(r.text).slice(0, 60));
       if (pins.has(k)) add(k, whenLabel(r.when), r.text, r.link || "", false);
+    }
+    for (const k of pins) if (k.startsWith("x:")) {
+      try {
+        const o = JSON.parse(k.slice(2));
+        add(k, o.l, o.t, String(o.s || "").replace(/^[^:]*:\s*/, ""), false);
+      } catch {
+      }
     }
     return out;
   }
@@ -18341,13 +18353,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const metaBits = [named ? "" : e.why, e.stateLabel || ""].filter(Boolean);
     const meta = `${metaBits.length ? `<span class="muted small">\xB7 ${esc(metaBits.join(" \xB7 "))}</span>` : ""}${e.review ? REVIEW_TAG : ""}`;
     const del = e.own && !e.fx && e.id ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">\xD7</button>` : "";
-    if (!more) return `<div class="sv-n">${badge}<span>${esc(words2)} ${meta}${del}</span></div>`;
-    return `<details class="sv-n" data-more="1"><summary>${badge}<span>${esc(words2)} ${meta}${del}</span></summary><div class="sv-more small">\u201C${esc(more)}\u201D</div></details>`;
+    const pk = pinKeyX({ l: { a: "Advantage", d: "Disadvantage", b: n2 || "Bonus" }[noteKind(e)], t: words2, s: e.why });
+    return `<details class="sv-n" data-more="1"><summary>${badge}<span>${esc(words2)} ${meta}${del}</span></summary>${more ? `<div class="sv-more small">\u201C${esc(more)}\u201D</div>` : ""}<div class="sv-pin">${remPinBtn(pk)}</div></details>`;
   }
   var PAST = { deals: "dealt", hits: "hit", misses: "missed", attacks: "attacked", targets: "targeted", forces: "forced", casts: "cast", moves: "moved", enters: "entered", ends: "ended", starts: "started", fails: "failed", succeeds: "succeeded", makes: "made", takes: "took", reduces: "reduced", damages: "damaged", grapples: "grappled", shoves: "shoved", sees: "saw", touches: "touched" };
   function compactNote(what, e, iconSays) {
     let w = String(what || "").trim();
     if (iconSays) w = w.replace(/^(?:[+-]\d+\s+on|Advantage on|Disadvantage on)\s+/i, "");
+    w = w.replace(/\s*\((?:twice |three times )?your [^)]*\)/gi, "");
     w = w.replace(/\battack rolls?\b/gi, "attacks").replace(/\bsaving throws?\b/gi, "saves").replace(/\bability checks?\b/gi, "ability checks");
     if (e.full) {
       const feat = String(e.why || "").split(", ")[0].replace(/^[^:]*:\s*/, "");
@@ -18390,7 +18403,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       init: rolls.filter(isInit)
     };
   }
-  var noteDot = (list) => list.length ? `<span class="nt-dot" title="${esc("A note from your features applies (see the list below): " + [...new Set(list.map((e) => e.why))].join(", "))}" aria-label="Has a note from your features"></span>` : "";
+  var noteKind = (e) => e.x === "adv" ? "a" : e.x === "dis" ? "d" : "b";
+  var noteDot = (list) => [...new Set(list.map(noteKind))].map((k) => `<span class="nt-dot ${k}" title="${esc(`${{ a: "Advantage", d: "Disadvantage", b: "A bonus" }[k]} from your features (see the list below): ${[...new Set(list.filter((e) => noteKind(e) === k).map((e) => e.why))].join(", ")}`)}" aria-label="${{ a: "Advantage", d: "Disadvantage", b: "A bonus" }[k]} from your features"></span>`).join("");
   var notesFold = (id, title, rows) => rows.length ? `<details class="sv-fold" data-fold="${id}" ${lsGet("fold:" + id, true) ? "open" : ""}><summary><span class="ft-ar" aria-hidden="true">\u25B8</span> ${esc(title)} <span class="muted small">(${rows.filter((x) => /class="sv-n"/.test(x)).length})</span></summary><div class="sv-notes">${rows.join("")}</div></details>` : "";
   function rollNotesHtml(DF, svIcon) {
     const line = (e) => noteLine(e, svIcon);
@@ -18421,7 +18435,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const zeroNow = !!D.states?.zeroHp, bloodNowS = !!D.states?.bloodied;
     const isNow = (r) => r.when === "bloodied" && bloodNowS || r.when === "zeroHp" && zeroNow;
     const isAlways = (r) => !r.when || r.when === "always";
-    const mineLi = (r) => `<li>${esc(fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span></li>`;
+    const mineLi = (r) => `<li>${esc(fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span> ${remPinBtn(pinKeyX({ l: "Rule", t: fxText(r), s: r.src }))}</li>`;
     const mineNow = mineRows.filter(isNow), mineAll = mineRows.filter((r) => !isNow(r) && isAlways(r)), mineWhen = mineRows.filter((r) => !isNow(r) && !isAlways(r));
     const chkHtml = unchecked.length ? `<div class="fx-todo">${REVIEW_TAG} <span>${unchecked.length} feature${unchecked.length === 1 ? "" : "s"}, feat${unchecked.length === 1 ? "" : "s"} and item${unchecked.length === 1 ? "" : "s"} not checked yet. Open one from Features or Items to check it, or</span> <button class="sm" data-act="fxNext">Check the next one</button></div>` : '<div class="fx-todo done small">\u2713 Everything on the sheet is checked</div>';
     if (!applied.length && !un.length && !rev.length && !blood.length && !mineRows.length && !unchecked.length) return "";
@@ -18437,7 +18451,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const unHtml = un.length ? `<div class="rules-un"><div class="rules-un-h">\u26A0 ${un.length} rule${un.length === 1 ? "" : "s"} the sheet doesn\u2019t apply: check ${un.length === 1 ? "it" : "them"} yourself</div>
     ${num6.map(unItem).join("")}
     ${keep.length ? `<details class="rules-keep"${num6.length ? "" : " open"}><summary>${keep.length} rule${keep.length === 1 ? "" : "s"} to remember (they don\u2019t change your numbers)</summary>${keep.map(unItem).join("")}</details>` : ""}</div>` : "";
-    const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? " on" : ""}"><div class="rules-blood-h">${bloodNow ? "\u{1FA78} You\u2019re Bloodied: remember" : "While you\u2019re Bloodied"}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ""))}</b>: ${ruleText(x)}</div>`).join("")}</div>` : "";
+    const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? " on" : ""}"><div class="rules-blood-h">${bloodNow ? "\u{1FA78} You\u2019re Bloodied: remember" : "While you\u2019re Bloodied"}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ""))}</b>: ${ruleText(x)} ${remPinBtn(pinKeyF({ link: x.why.replace(/^[^:]*:\s*/, ""), text: x.s }))}</div>`).join("")}</div>` : "";
     const fold2 = (id, title, n2, body) => n2 ? `<details class="sv-fold rules-fold" data-fold="rules:${id}"${lsGet("fold:rules:" + id, false) ? " open" : ""}><summary><span class="ft-ar" aria-hidden="true">\u25B8</span> ${title} <span class="muted small">(${n2})</span></summary>${body}</details>` : "";
     const nowN = (bloodNow ? blood.length : 0) + mineNow.length;
     const nowHtml = `<div class="rules-now"><div class="rules-sec-h">${ico("fa:bolt")} Right now</div>${nowN ? `${bloodNow ? bloodHtml : ""}${mineNow.length ? `<ul class="rules-ok">${mineNow.map(mineLi).join("")}</ul>` : ""}` : '<div class="small muted">Nothing extra right now. Rules that switch on by themselves (like while you\u2019re Bloodied) show here when they count.</div>'}</div>`;
@@ -31985,7 +31999,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 245;
+  var BUILD = 246;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

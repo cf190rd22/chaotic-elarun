@@ -1977,7 +1977,7 @@ table.ct tr.ct-read td > b { display: inline-block; }
 /* Saving throw notes (Advantage to end Charmed, +1 on saves) and Defences, each with its reason. */
 .sv-notes { display: grid; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .sv-n { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; font-size: 13.5px; line-height: 1.35; }
-.sv-ic { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 10.5px; font-weight: 800; margin-top: 1px; }
+.sv-ic { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; font-size: 10.5px; font-weight: 800; margin-top: 1px; }
 .sv-ic.a { background: color-mix(in srgb, #4fd18b 22%, transparent); color: #4fd18b; }
 .sv-ic.d { background: color-mix(in srgb, #ff6b6b 22%, transparent); color: #ff6b6b; }
 .sv-ic.b { background: color-mix(in srgb, #6ea8ff 22%, transparent); color: #6ea8ff; }
@@ -3801,6 +3801,27 @@ body.ch-locked .mn-lock{display:inline-flex}
 .mn-choose b { font-size: 19px; }
 .mn-choose small { font-size: 13px; opacity: .85; }
 
+/* A subclass read in full before choosing. */
+.sub-full { margin: 6px 0 10px; }
+.sub-full .sub-f { margin: 14px 0 4px; font-size: 15px; }
+.sub-full .sub-f .lv { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 6px; }
+
+/* Point buy: what the next point costs, on its + button. */
+.pb-plus { min-width: 48px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; padding-top: 3px; padding-bottom: 3px; }
+.pb-plus b { font-size: 16px; }
+.pb-plus small { font-size: 10.5px; opacity: .75; white-space: nowrap; }
+.pb-plus:not(:disabled) small { color: var(--amber); opacity: 1; }
+.sub-full + button[data-sub] { position: sticky; bottom: 0; width: 100%; min-height: 44px; box-shadow: 0 -8px 12px var(--panel); }
+.sv-ic.i { background: color-mix(in srgb, var(--amber) 22%, transparent); color: var(--amber); }
+.sv-notes .sv-h { margin: 6px 0 2px; }
+#rulesCard .rules-ok { margin: 4px 0 8px; padding-left: 18px; }
+#rulesCard .rules-ok li { margin: 2px 0; }
+#rulesCard .rules-un { border-left: 3px solid var(--amber); padding: 4px 0 4px 10px; }
+#rulesCard .rules-un-h { font-weight: 600; color: var(--amber); margin-bottom: 4px; }
+#rulesCard .rules-un-f { margin: 6px 0; }
+#rulesCard .rules-un-f .small { margin: 2px 0 0; line-height: 1.35; }
+#rulesCard .tag { display: inline-block; font-size: 0.75em; padding: 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--amber) 18%, transparent); }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -5598,7 +5619,7 @@ body.ch-locked .mn-lock{display:inline-flex}
     const extraWorn = eq.filter((r) => r.kind === "armor" && r !== body || r.kind === "shield" && r !== shield);
     if (extraWorn.length) notes.push(`Only one armour and one Shield count: ${extraWorn.map((r) => r.item.name).join(", ")} ignored.`);
     for (const r of eq) if (r.needsAttunement && !r.attuned && (r.magic?.acBonus || r.magic?.saveBonus || r.magic?.setScore || r.magic?.checkBonus || r.magic?.spell)) notes.push(`${r.item.name} needs attunement before it works.`);
-    return { ac, parts: parts2, notes, flags, armor: body ? body.item.name : null, shield: shield ? shield.item.name : null, heavySpeedPenalty: !!(body?.rec?.strength && scores.STR < body.rec.strength) };
+    return { ac, parts: parts2, notes, flags, armor: body ? body.item.name : null, armorCategory: body ? body.rec?.category || "armor" : null, shield: shield ? shield.item.name : null, heavySpeedPenalty: !!(body?.rec?.strength && scores.STR < body.rec.strength) };
   }
   var trained = (list, category) => (list || []).some((x) => new RegExp("\\b" + (category === "Shield" ? "shields?" : String(category).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) + "\\b", "i").test(x) || /\ball armor\b/i.test(x));
   function weaponProficient(profs, w) {
@@ -5722,11 +5743,11 @@ body.ch-locked .mn-lock{display:inline-flex}
     return out;
   }
   var dieSize = (d) => +(/d(\d+)/i.exec(d || "") || [0, 0])[1];
-  function encumbrance(c, resolved, scores) {
+  function encumbrance(c, resolved, scores, sizeUp = 0) {
     const items = resolved.reduce((t, r) => t + (r.weight || 0), 0);
     const coins = Object.values(c.currency || {}).reduce((t, n2) => t + (+n2 || 0), 0);
     const total = Math.round((items + coins / 50) * 100) / 100;
-    const capacity = scores.STR * 15 * (/large/i.test(c.size || "") ? 2 : 1);
+    const capacity = scores.STR * 15 * ((/large/i.test(c.size || "") ? 2 : 1) * (sizeUp ? 2 : 1));
     return { items: Math.round(items * 100) / 100, coins, total, capacity, over: total > capacity };
   }
   var attuneLimit = (c) => Number.isInteger(c?.attuneSlots?.n) && c.attuneSlots.n >= 0 ? c.attuneSlots.n : 3;
@@ -9156,10 +9177,815 @@ ${cleanName(f.name)}: ${p.text}`;
     return list;
   }
 
+  // lib/modetext.js
+  var AB = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
+  var AB_RE = "Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma";
+  var SKILL_NAMES = [
+    "Acrobatics",
+    "Animal Handling",
+    "Arcana",
+    "Athletics",
+    "Deception",
+    "History",
+    "Insight",
+    "Intimidation",
+    "Investigation",
+    "Medicine",
+    "Nature",
+    "Perception",
+    "Performance",
+    "Persuasion",
+    "Religion",
+    "Sleight of Hand",
+    "Stealth",
+    "Survival"
+  ];
+  var DAMAGE_TYPES2 = ["Acid", "Bludgeoning", "Cold", "Fire", "Force", "Lightning", "Necrotic", "Piercing", "Poison", "Psychic", "Radiant", "Slashing", "Thunder"];
+  var ab2 = (w) => AB[String(w).toLowerCase()] || null;
+  var short = (s) => {
+    const t = s.trim();
+    return t.length > 120 ? t.slice(0, 117) + "\u2026" : t;
+  };
+  function suggestMode(text, { columns = {} } = {}) {
+    const out = { effects: [], adv: [], resist: [], duration: "", lasts: "", notes: [] };
+    const seen = /* @__PURE__ */ new Set();
+    const eff = (stat, value, why, only = "") => {
+      const k = "e|" + stat;
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.effects.push({ stat, value, why: short(why), ...only ? { only } : {} });
+    };
+    const adv = (target, x, why, only = "") => {
+      const k = "a|" + target;
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.adv.push({ target, x, why: short(why), ...only ? { only } : {} });
+    };
+    const note = (n2) => {
+      if (!out.notes.includes(n2)) out.notes.push(n2);
+    };
+    const col = (re) => {
+      for (const cols of Object.values(columns || {})) for (const [h, v] of Object.entries(cols || {})) if (re.test(h) && v != null && v !== "" && v !== "-") return String(v).replace(/^\+/, "").trim();
+      return null;
+    };
+    const t = String(text || "").replace(/[’‘]/g, "'").replace(/\u2014/g, " - ");
+    const sentences3 = t.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+    for (const s of sentences3) {
+      let m;
+      if (m = new RegExp(`bonus to (?:your |its )?(?:AC|Armor Class) equal to your (${AB_RE}) modifier(?: \\(minimum of \\+?(\\d+)\\))?`, "i").exec(s)) eff("ac", ab2(m[1]) + (m[2] ? ` min ${m[2]}` : ""), s);
+      else if (m = /\+(\d+) bonus to (?:your |its |the target's )?(?:AC|Armor Class)/i.exec(s)) eff("ac", +m[1], s);
+      else if (/(?:add|adds) the number (?:you )?roll(?:ed)?(?: on [^.]*?die)? to your (?:AC|Armor Class)|bonus to (?:your )?(?:AC|Armor Class) equal to the number (?:you )?roll/i.test(s)) eff("ac", "die", s);
+      if (m = /Speed increases by (\d+) feet/i.exec(s)) eff("speed", +m[1], s);
+      if (/Speed (?:is doubled|doubles)|\bdoubles? (?:your|its|their|the target's) (?:walking )?Speed/i.test(s)) eff("speedMul", 2, s);
+      if (m = /spell save DC of your (\w+) spells increases by (\d+)/i.exec(s)) eff("saveDc:" + m[1], +m[2], s);
+      else if ((m = /spell save DC[^.]*?increases by (\d+)/i.exec(s)) || (m = /\+(\d+) bonus to (?:your )?spell save DC/i.exec(s))) eff("saveDc", +m[1], s);
+      if (m = /\+(\d+) bonus to (?:your )?spell attack rolls/i.exec(s)) eff("spellAttack", +m[1], s);
+      else if (m = /\+(\d+) bonus to (?:your )?attack rolls/i.exec(s)) eff("attack", +m[1], s);
+      if (/Rage Damage column/i.test(s)) {
+        const v = col(/rage damage/i);
+        if (v && /^\d+$/.test(v)) eff("damage", +v, s, /using Strength/i.test(t) ? "Strength attacks" : "");
+        else note("Damage bonus from your class table (Rage Damage)");
+      } else if (m = /\+(\d+) bonus to (?:the )?damage rolls?/i.exec(s)) eff("damage", +m[1], s);
+      if (m = new RegExp(`maintain Concentration, you can add your (${AB_RE}) modifier`, "i").exec(s)) eff("conc", ab2(m[1]), s);
+      if (/can't maintain Concentration/i.test(s)) note("Can't keep Concentration");
+      if (/can't cast spells/i.test(s)) note("Can't cast spells");
+      if (m = /gain (\d+d\d+(?:\s*\+\s*\d+)?|\d+) Temporary Hit Points/i.exec(s)) eff("tempHp", /d/i.test(m[1]) ? m[1].replace(/\s+/g, "") : +m[1], s);
+      if (m = /adds? (\d*d\d+) to the (attack roll or (?:the )?sav(?:e|ing throw))/i.exec(s)) note(`Add ${m[1]} to attack rolls and saving throws`);
+      if (m = /subtracts? (\d*d\d+) from the (attack roll or (?:the )?sav(?:e|ing throw))/i.exec(s)) note(`Subtract ${m[1]} from attack rolls and saving throws`);
+      if ((m = /AC can(?:'t| ?not) be less than (\d+)/i.exec(s)) || (m = /Armor Class of (\d+) if its AC is lower/i.exec(s))) note(`AC at least ${m[1]}`);
+      if (m = /(?:Immunity to|immune to) the (\w+) condition/i.exec(s)) note(`Immune to ${m[1]}`);
+      if (m = new RegExp(`Temporary Hit Points equal to your (${AB_RE}|spellcasting ability) modifier at the start of each`, "i").exec(s)) note(`Temporary HP equal to your ${m[1]} modifier at the start of each turn`);
+      if (m = /Resistance to ([A-Za-z, ]+?) damage/i.exec(s)) {
+        const got = DAMAGE_TYPES2.filter((d) => new RegExp(`\\b${d}\\b`, "i").test(m[1]));
+        for (const d of got) if (!out.resist.includes(d)) out.resist.push(d);
+      }
+      if (m = /Resistance to every damage type except ([A-Za-z, ]+)/i.exec(s)) note(`Resistance to every damage type except ${m[1].replace(/\.$/, "")}`);
+      if (/\b(Advantage|Disadvantage)\b/.test(s) && !/\b(your allies|allies have|an ally|enemies have|each creature|other creatures)\b/i.test(s)) {
+        let rest = s;
+        for (const re of [/Opportunity Attacks? against you (?:has|have|are made with|is made with) (Advantage|Disadvantage)/i, /(?:makes|make) an Opportunity Attack against you (?:has|have) (Advantage|Disadvantage)/i, /Opportunity Attacks have (Advantage|Disadvantage) against you/i]) {
+          if (m = re.exec(rest)) {
+            adv("againstOA", /dis/i.test(m[1]) ? "dis" : "adv", s);
+            rest = rest.replace(m[0], "");
+          }
+        }
+        for (const re of [/attack rolls against you have (Advantage|Disadvantage)/i, /(?:has|have) (Advantage|Disadvantage) on attack rolls against you/i, /(Opportunity Attacks) have (Advantage|Disadvantage) against you/i, /attacks? against you (?:have|has|with) (Advantage|Disadvantage)/i]) {
+          if (m = re.exec(rest)) {
+            const x = /dis/i.test(m[m.length - 1]) ? "dis" : "adv";
+            adv("against", x, s, m[1] === "Opportunity Attacks" ? "Opportunity Attacks" : "");
+            rest = rest.replace(m[0], "");
+          }
+        }
+        for (const wm of rest.matchAll(new RegExp(`(${AB_RE}) (saving throws|checks) with (Advantage|Disadvantage)`, "gi"))) {
+          adv((/check/i.test(wm[2]) ? "check:" : "save:") + ab2(wm[1]), /dis/i.test(wm[3]) ? "dis" : "adv", s);
+          rest = rest.replace(wm[0], "");
+        }
+        const xm = /\b(Advantage|Disadvantage)\b/.exec(rest);
+        if (xm) {
+          const x = xm[1] === "Disadvantage" ? "dis" : "adv";
+          const after2 = rest.slice(xm.index);
+          if (/Constitution saving throws? (?:you make )?to maintain Concentration|on Concentration/i.test(after2)) adv("conc", x, s);
+          if (m = /attack rolls of (?:your )?(\w+) spells/i.exec(after2)) adv("spellAttack", x, s, `${m[1]} spells`);
+          else if (/attack rolls of [\w ]*?spells|spell attack rolls/i.test(after2)) adv("spellAttack", x, s);
+          else if (/attack rolls/i.test(after2)) adv("attack", x, s, /using Strength/i.test(after2) ? "Strength attacks" : "");
+          if (/\bInitiative\b/i.test(after2)) adv("initiative", x, s);
+          for (const sk of SKILL_NAMES) if (new RegExp(`\\(${sk}\\)|\\b${sk} checks`, "i").test(after2)) adv("skill:" + sk, x, s);
+          const listRe = new RegExp(`((?:${AB_RE})(?:(?:,\\s*|\\s+(?:and|or)\\s+|,\\s*(?:and|or)\\s+)(?:${AB_RE}))*)\\s+(checks?|saving throws?)`, "gi");
+          for (const lm of after2.matchAll(listRe)) {
+            if (/to maintain Concentration/i.test(after2.slice(lm.index, lm.index + lm[0].length + 30))) continue;
+            for (const w of lm[1].split(/,\s*|\s+(?:and|or)\s+/)) {
+              const a = ab2(w);
+              if (a) adv((/check/i.test(lm[2]) ? "check:" : "save:") + a, x, s);
+            }
+          }
+          if (/(?:Advantage|Disadvantage) on (?:all )?saving throws/i.test(after2)) adv("allSaves", x, s);
+        }
+      }
+      if (/until the start of your next turn/i.test(s)) out.duration = "turn";
+      if (!out.lasts && (m = /(?:lasts? (?:for )?|for )(1 minute|10 minutes|1 hour|8 hours|24 hours)/i.exec(s))) out.lasts = m[1];
+      if (!out.lasts && /lasts until the end of your next turn/i.test(s)) out.lasts = "until the end of your next turn, extended each turn";
+    }
+    if (out.resist.length) note(`Resistance to ${out.resist.join(", ")}`);
+    return out;
+  }
+
+  // lib/richtext.js
+  var CONDITIONS = [
+    "Blinded",
+    "Charmed",
+    "Deafened",
+    "Exhaustion",
+    "Frightened",
+    "Grappled",
+    "Incapacitated",
+    "Invisible",
+    "Paralyzed",
+    "Petrified",
+    "Poisoned",
+    "Prone",
+    "Restrained",
+    "Stunned",
+    "Unconscious"
+  ];
+  var STAT_NAMES = ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"];
+  var STAT_ABBR = { Strength: "STR", Dexterity: "DEX", Constitution: "CON", Intelligence: "INT", Wisdom: "WIS", Charisma: "CHA" };
+  var DMG_TYPES = "acid|cold|fire|lightning|thunder|necrotic|radiant|poison|psychic|bludgeoning|piercing|slashing|force";
+  var DMG_TYPE_SRC = `(?<!\\d\\s)\\b((?:${DMG_TYPES})\\s+damage)\\b`;
+  var MECHANICS = [
+    "Bardic Inspiration",
+    "Sneak Attack",
+    "Channel Divinity",
+    "Divine Smite",
+    "Second Wind",
+    "Action Surge",
+    "Arcane Recovery",
+    "Circle Spells",
+    "Wild Shape",
+    "Lay on Hands",
+    "Pact Magic",
+    "Martial Arts",
+    "Flurry of Blows",
+    "Stunning Strike",
+    "Eldritch Invocations",
+    "Opportunity Attack",
+    "Attack of Opportunity",
+    "Death Saving Throw",
+    "Death Saving Throws",
+    "Death Save",
+    "Passive Perception",
+    "Passive Wisdom",
+    "Temporary Hit Points",
+    "Temporary Hit Point",
+    "Proficiency Bonus",
+    "Armor Class",
+    "Bonus Action",
+    "Fly Speed",
+    "Swim Speed",
+    "Walking Speed",
+    "Climbing Speed",
+    "Burrow Speed",
+    "Temporary HP",
+    "Temp HP",
+    "Sorcery Points",
+    "Focus Points",
+    "Ki Points",
+    "Superiority Dice",
+    "Spell Slots",
+    "Spell Slot",
+    "Long Rest",
+    "Short Rest",
+    "Difficult Terrain",
+    "Concentration",
+    "Initiative",
+    "Hit Points",
+    "Hit Point",
+    "Hit Dice",
+    "Hit Die",
+    "Cantrips",
+    "Cantrip",
+    "Emanation",
+    "Cylinder",
+    "Sphere",
+    "Cone",
+    "Cube",
+    "Line",
+    "Reaction",
+    "Action",
+    "Disengage",
+    "Dash",
+    "Dodge",
+    "Hide",
+    "Help",
+    "Ready",
+    "Search"
+  ];
+  var MECH_RE_SRC = "\\b(" + MECHANICS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\b";
+  var MECH_I_SRC = "\\b(melee\\s+(?:weapon\\s+)?attack|ranged\\s+(?:weapon\\s+)?attack|spell\\s+attack|attack\\s+roll|ability\\s+check|spellcasting\\s+ability\\s+modifier|spellcasting\\s+ability|ability\\s+modifier)\\b";
+  var fmtMod = (n2) => (n2 >= 0 ? "+" : "") + n2;
+  function inlineFmt(s, ctx = null) {
+    if (!s) return "";
+    s = String(s).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+    s = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
+    for (const cond of CONDITIONS) s = s.replace(new RegExp(`\\b(${cond})\\b`, "g"), "<strong><em><u>$1</u></em></strong>");
+    s = s.replace(new RegExp(MECH_RE_SRC, "g"), "<strong><em>$1</em></strong>");
+    s = s.replace(new RegExp(MECH_I_SRC, "gi"), "<strong><em>$1</em></strong>");
+    s = s.replace(/\b((?:[A-Z][a-z]+\s+)?saving\s+throws?)\b/gi, (m) => `<strong><em>${m.replace(/\bsaving\b/i, "Saving").replace(/\bthrow\b/i, "Throw")}</em></strong>`);
+    s = s.replace(/\b(\d+d\d+(?:\s*[+\-]\s*\d+)?(?:\s+(?:of\s+)?(?:\w+\s+)?[Dd]amage)?)\b/g, "<strong><em>$1</em></strong>");
+    s = s.replace(new RegExp(DMG_TYPE_SRC, "gi"), "<strong><em>$1</em></strong>");
+    s = s.replace(/\b(\d+[\s\-]?(?:ft\.?|feet|foot)(?:[\s\-](?:cone|cube|line|sphere|cylinder|radius))?)\b/gi, "<strong><em>$1</em></strong>");
+    const mods = ctx?.mods;
+    if (mods) {
+      const statList = STAT_NAMES.join("|");
+      s = s.replace(new RegExp(`\\b((?:${statList}) or (?:${statList})) modifier\\b`, "g"), (match, pair) => {
+        const toks = pair.split(" or ").filter((st) => mods[st] != null).map((st) => `${STAT_ABBR[st]} ${fmtMod(mods[st])}`);
+        return `${match}${toks.length ? ` (<strong>${toks.join(" / ")}</strong>)` : ""}`;
+      });
+      for (const st of STAT_NAMES) if (mods[st] != null) s = s.replace(new RegExp(`\\b(${st} modifier)\\b(?! \\()`, "g"), `$1 (<strong>${fmtMod(mods[st])}</strong>)`);
+    }
+    return s;
+  }
+  function renderDesc(text, ctx = null) {
+    if (!text) return "";
+    if (/<\/?(?:div|p|br|span|b|i|em|strong|ul|ol|li|h\d)\b[^>]*>|&nbsp;|&amp;/i.test(text)) text = htmlToText(text);
+    if (ctx?.prof != null) text = String(text).replace(/your proficiency bonus(?!\s*\()/gi, (m) => `${m} (${fmtMod(ctx.prof)})`);
+    const f = (x) => inlineFmt(x, ctx);
+    const forced = /* @__PURE__ */ new Set();
+    const lines = String(text).replace(/\\n/g, "\n").split("\n").map((l, k) => {
+      const h = /^\s*#{1,6}\s*(\S.*?)\s*#*\s*$/.exec(l);
+      if (h) {
+        forced.add(k);
+        return h[1];
+      }
+      return l.includes("	") ? "| " + l.split("	").map((x) => x.trim()).join(" | ") + " |" : l;
+    });
+    const isPipe = (l) => /^\s*\|/.test(l) || /^[^|]+\|/.test(l);
+    const isSep = (l) => /^[\s|:\-]+$/.test(l);
+    const isBullet = (l) => /^[-•*]\s/.test(l);
+    const subRe = /^([A-Z][^.]{2,60})\.\s*(.*)/;
+    const SMALL = /* @__PURE__ */ new Set(["of", "the", "and", "a", "an", "to", "in", "on", "with", "for", "or", "at", "by", "from", "into", "vs"]);
+    const isHead = (h) => {
+      const w = h.trim().split(/\s+/);
+      if (w.length > 8 || /^(you|your|when|if|as|this|while|once|each|whenever|until|after|before|it|they|these|those)$/i.test(w[0])) return false;
+      return w.length <= 2 || w.every((x, k) => k === 0 || SMALL.has(x.toLowerCase()) || /^[A-Z0-9(“"'‘]/.test(x));
+    };
+    const collect = (j) => {
+      const rows = [];
+      while (j < lines.length) {
+        const t = lines[j].trim();
+        if (isPipe(t)) {
+          rows.push(t);
+          j++;
+        } else if (!t) {
+          let k = j + 1;
+          while (k < lines.length && !lines[k].trim()) k++;
+          if (k < lines.length && isPipe(lines[k].trim())) j++;
+          else break;
+        } else break;
+      }
+      return { rows, next: j };
+    };
+    const table = (rows) => {
+      const cells = (l) => {
+        const c = l.replace(/\t/g, " ").split("|").map((x) => x.trim());
+        if (c[0] === "") c.shift();
+        if (c[c.length - 1] === "") c.pop();
+        return c;
+      };
+      const sep = rows.findIndex(isSep), head = sep >= 1;
+      return '<table class="fd-table"><tbody>' + rows.map((l, ri) => isSep(l) ? "" : "<tr>" + cells(l).map((c) => {
+        const t = head && ri < sep ? "th" : "td";
+        return `<${t}>${f(c)}</${t}>`;
+      }).join("") + "</tr>").join("") + "</tbody></table>";
+    };
+    const bullets = (i2) => {
+      let h = '<ul class="fd-list">';
+      while (i2 < lines.length && isBullet(lines[i2].trim())) {
+        h += `<li>${f(lines[i2].trim().replace(/^[-•*]\s/, ""))}</li>`;
+        i2++;
+      }
+      return { h: h + "</ul>", i: i2 };
+    };
+    const bareHead = (k) => strictHead(k) || looseHead(k) && lines.some((_, j) => j !== k && strictHead(j));
+    const looseHead = (k) => {
+      const t = (lines[k] || "").trim();
+      if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
+      let j = k + 1;
+      while (j < lines.length && !lines[j].trim()) j++;
+      const n2 = (lines[j] || "").trim();
+      return !t.includes(",") && n2.length >= 12 && n2.split(/\s+/).length >= 3 && /^[A-Z]/.test(n2) && /[.!?”"]$/.test(n2) && !isPipe(n2) && !isHead(n2.replace(/[.!?]$/, ""));
+    };
+    const strictHead = (k) => {
+      if (forced.has(k)) return true;
+      const t = (lines[k] || "").trim();
+      if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
+      let j = k + 1;
+      while (j < lines.length && !lines[j].trim()) j++;
+      const n2 = (lines[j] || "").trim();
+      const listy = (x) => /^[A-Z][^.:]*\((?:\d+(?:st|nd|rd|th)|cantrip|level \d+)[^)]*\)(?:\s*\([^)]*\))?$/i.test(x);
+      return n2.length > 30 && !isPipe(n2) && /[.!?)”"]$/.test(n2) && !(listy(t) && listy(n2));
+    };
+    const chosen = ctx?.chosen ? new Set([...ctx.chosen].map((x) => String(x).toLowerCase())) : null;
+    let html = "", i = 0, pastIntro = false;
+    while (i < lines.length) {
+      const t = lines[i].trim();
+      if (isPipe(t)) {
+        const r = collect(i);
+        i = r.next;
+        html += table(r.rows);
+        continue;
+      }
+      if (isBullet(t)) {
+        const r = bullets(i);
+        i = r.i;
+        html += r.h;
+        continue;
+      }
+      const sm = t.match(subRe);
+      const m = sm && isHead(sm[1]) ? sm : bareHead(i) ? [t, t, ""] : null;
+      if (m) {
+        let body = m[2] ? `<p class="fd-p">${f(m[2])}</p>` : "";
+        i++;
+        while (i < lines.length) {
+          const n2 = lines[i].trim();
+          if (!n2) {
+            i++;
+            continue;
+          }
+          const nm2 = n2.match(subRe);
+          if (nm2 && isHead(nm2[1]) || bareHead(i)) break;
+          if (isBullet(n2)) {
+            const r = bullets(i);
+            i = r.i;
+            body += r.h;
+            continue;
+          }
+          if (isPipe(n2)) {
+            const r = collect(i);
+            i = r.next;
+            body += table(r.rows);
+            continue;
+          }
+          body += `<p class="fd-p">${f(n2)}</p>`;
+          i++;
+        }
+        pastIntro = true;
+        const pick = chosen && chosen.has(m[1].trim().toLowerCase());
+        html += `<details open${pick ? ' class="opt-chosen"' : ""}><summary>${f(m[1])}${pick ? ' <span class="opt-tag">\u2713 Your choice</span>' : ""}</summary><div class="det-body">${body || '<p class="fd-p muted">\u2014</p>'}</div></details>`;
+        continue;
+      }
+      if (!t) {
+        i++;
+        continue;
+      }
+      html += `<p class="${pastIntro ? "fd-p" : "fd-intro"}">${f(t)}</p>`;
+      i++;
+    }
+    return html;
+  }
+  function cleanNote(html) {
+    const s = String(html || "");
+    const escT = (t) => t.replace(/&(?![a-z]+;|#\d+;)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    if (!/<[a-z/]/i.test(s)) return escT(s).replace(/\n/g, "<br>");
+    const keep = [];
+    const marked = s.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/<(\/?)([a-z0-9]+)\b[^<>]*>/gi, (m, close, tag) => {
+      const k = { strong: "b", em: "i" }[tag.toLowerCase()] || tag.toLowerCase();
+      if (!["b", "i", "u", "ul", "ol", "li", "br", "div", "p"].includes(k)) return "";
+      keep.push(k === "br" ? "<br>" : `<${close}${k}>`);
+      return `${keep.length - 1}`;
+    });
+    return escT(marked).replace(/\u0001(\d+)\u0002/g, (m, n2) => keep[+n2]).replace(/<(div|p)><br><\/\1>/g, "<br>").trim();
+  }
+
+  // lib/defences.js
+  var ABN2 = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
+  var ACTIVATED = /\b(Cost: \d+|Bonus Action|Magic action|as an action|take the \w+ action|as a Reaction|you can expend|expend (?:a|one|\d+)|spend (?:a|one|\d+) \w+ Points?|While active|while (?:it|this|the \w+) is active|for 1 minute|for 10 minutes|until the (?:start|end) of)\b/i;
+  var CONDITIONAL = /^(While|When|If|Until|As long as|Whenever|Once|For the duration|During)\b/i;
+  var OTHERS = /\b(a creature|another creature|allies|an ally|each creature|the target|that creature|one creature|willing creature|creatures of your choice)\b/i;
+  var sentences = (t) => String(t || "").split("\n").filter((l) => !l.includes("	")).join(" ").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/).map((s) => s.trim()).filter(Boolean);
+  var typesIn = (s) => DAMAGE_TYPES2.filter((d) => new RegExp(`\\b${d}\\b`, "i").test(s));
+  var cap2 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  var aboutYou = (s, at) => {
+    const pre = s.slice(0, at);
+    if (/\bignor\w*\s+(?:(?:a|the|any) )?(?:target|creature)?(?:s|’s|'s|s’|s')?\s*$/i.test(pre)) return false;
+    if (/^\s*(?:[A-Z][\w' ]+\.\s*)?$/.test(pre)) return true;
+    if (/\byou (?:\w+ )?(?:have|gain|get)\s+(?:a |an )?(?:\+\d+ )?$/i.test(pre)) return true;
+    if (OTHERS.test(pre) && !/\byou and\b/i.test(pre)) return false;
+    return /\b(you|your)\b/i.test(pre);
+  };
+  var condOf = (s) => {
+    const m = /^((?:While|When|If|Until|As long as|Whenever|Once|For the duration|During)[^,]*),/i.exec(s);
+    if (m) return m[1].charAt(0).toLowerCase() + m[1].slice(1);
+    const t = /\b(while (?!(?:you (?:are )?)?(?:wear|wearing|hold|holding|carry|carrying|attuned))[^.,;]+)/i.exec(s);
+    return t ? t[1].trim() : "";
+  };
+  var NOUN = /\b(saving throws?|saves?|checks?|attack rolls?|attacks|rolls?|D20 Tests?)\b/i;
+  var ONEOFF = /\b(?:next|the check|that check|this check|the save|that save|this save|the roll|that roll|against (?:it|that creature|the target|them)|on it)\b/i;
+  var PLAIN_ROLL = /^(?:(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?: \([A-Z][\w ]+(?: or [A-Z][\w ]+)?\))? )?(?:ability )?(?:check|saving throw|save)(?: against (?:the )?(?:[A-Z]\w+(?: condition)?|spells(?: and (?:other )?magical effects)?))?$/i;
+  var START = /^(?:on |to )?(?:(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\b|Initiative|Death|saving|saves?\b|ability|attack|spell attack|D20|[A-Z][\w’']+ \(|Armor Class|AC\b|(?:all|any) )/i;
+  var NEGATED = (t, at) => /(?:n[’']t|\bnot|\bno longer|\bwithout|\bnever)\s+(?:\w+\s+){0,2}$/i.test(t.slice(Math.max(0, at - 40), at));
+  function rollItems(clause) {
+    let c = String(clause).split(/,\s*(?:and|but|as well as|while|if|when|unless|until|provided|which)\b|\s+(?:until|for \d+|for the next|for 1|unless|provided)\b|,\s*(?:you|your|the|it)\b|\s+and (?:can|you|it|is|are|has|have|gain|take|deal|when|its)\b/i)[0];
+    const all = [...c.matchAll(new RegExp(NOUN.source, "gi"))];
+    if (!all.length) return [];
+    const last = all[all.length - 1], end = last.index + last[0].length;
+    const tail = c.slice(end), head = c.slice(0, end).replace(/\(([^)]*)\)/g, (m) => m.replace(/ or /g, " \u2228 ").replace(/, /g, " \u201A "));
+    const parts2 = [];
+    let from = 0;
+    for (const m of head.matchAll(/,\s*(?:and|or)\s+|,\s+|\s+(?:and|or)\s+/gi)) {
+      const right = head.slice(m.index + m[0].length);
+      if (!START.test(right)) continue;
+      parts2.push(head.slice(from, m.index).trim());
+      from = m.index + m[0].length;
+    }
+    parts2.push(head.slice(from).trim());
+    for (let i = 0; i < parts2.length; i++) parts2[i] = parts2[i].replace(/^(?:on|to)\s+/i, "");
+    const out = [];
+    for (let i = parts2.length - 1, noun = ""; i >= 0; i--) {
+      const m = NOUN.exec(parts2[i]);
+      if (m) noun = m[1];
+      out.unshift(m ? parts2[i] : noun ? `${parts2[i]} ${noun}` : parts2[i]);
+    }
+    if (out.length) out[out.length - 1] += tail.replace(/\s+$/, "");
+    return out.map((x) => x.replace(/ \u2228 /g, " or ").replace(/ \u201a /g, ", ").replace(/^(?:your|any|all|on) /i, ""));
+  }
+  var rollKind = (p) => /\binitiative\b/i.test(p) ? "init" : /death sav/i.test(p) ? "death" : /saving throw|\bsaves?\b/i.test(p) ? "saves" : /\bD20 Tests?\b/i.test(p) ? "checks" : /\battack/i.test(p) && !/\bcheck/i.test(p) ? "attacks" : /\bchecks?\b/i.test(p) ? "checks" : null;
+  function readSentence(s, { itemName = "" } = {}) {
+    const out = [];
+    let m;
+    const push = (kind, what) => out.push({ kind, what });
+    const t = s.replace(/,?\s*while (?:you (?:are )?)?(?:wear|wearing|hold|holding|carry|carrying|attuned to) (?:this|the|it|these|them)\b[^,.]*/i, "").replace(/^While (?:this|the) [^,]+? (?:is|are) on your person,\s*/i, "").replace(/^\s*,\s*/, "").replace(/^\w/, (m2) => m2.toUpperCase());
+    for (const x of t.matchAll(/Resistance to ([^.]*?) damage((?:,?\s*(?:and|or)\s+[A-Z][a-z]+ damage)*)/gi)) {
+      if (!aboutYou(t, x.index)) continue;
+      const exc = /^\s*except ([^.]+)/i.exec(t.slice(x.index + x[0].length));
+      if (/^all\b/i.test(x[1]) && exc) push("resist", `All damage except ${typesIn(exc[1]).join(", ") || exc[1]}`);
+      else if (/\ball damage except\b/i.test(x[0])) push("resist", `All damage except ${typesIn(x[1]).join(", ")}`);
+      else if (m = /the damage type (?:determined by|of|chosen for) your ([A-Z][\w’' ]+?) trait/i.exec(x[1] + " damage" + t.slice(x.index + x[0].length))) push("resist", { ref: m[1] });
+      else if (/^an?$/i.test(x[1].trim()) && /^ type\b/i.test(t.slice(x.index + x[0].length))) push("resist", "A damage type (see the feature)");
+      else if (/\bone damage type\b|\bone type\b|the chosen type|of your choice/i.test(t.slice(x.index, x.index + x[0].length + 16))) {
+        const n2 = typesIn(itemName);
+        if (n2.length) n2.forEach((d) => push("resist", d));
+        else push("resist", "One damage type (choose)");
+      } else typesIn(x[1] + (x[2] || "")).forEach((d) => push("resist", d));
+    }
+    for (const x of t.matchAll(/Resistance to the damage (?:of|from|dealt by) spells/gi)) if (aboutYou(t, x.index)) push("resist", "Damage from spells");
+    for (const x of t.matchAll(/Vulnerability to ([^.]*?) damage((?:,?\s*(?:and|or)\s+[A-Z][a-z]+ damage)*)/gi)) if (aboutYou(t, x.index)) typesIn(x[1] + (x[2] || "")).forEach((d) => push("vuln", d));
+    for (const x of t.matchAll(/Immunity to ([^.]*?) damage((?:,?\s*(?:and|or)\s+[A-Z][a-z]+ damage)*)/gi)) if (aboutYou(t, x.index)) typesIn(x[1] + (x[2] || "")).forEach((d) => push("immune", d));
+    for (const x of t.matchAll(/(?:Immunity to|immune to) (?:the )?([A-Z][a-z]+)(?: and ([A-Z][a-z]+))?(?: conditions?)?/g)) {
+      if (!aboutYou(t, x.index)) continue;
+      for (const w of [x[1], x[2]]) if (w && CONDITIONS.includes(cap2(w.toLowerCase()))) push("immune", `${cap2(w.toLowerCase())} (condition)`);
+    }
+    for (const x of t.matchAll(/(?:you )?can(?:'|’)t be (charmed|frightened|poisoned|paralyzed|petrified|stunned|blinded|deafened)/gi)) if (aboutYou(t, x.index) || /^you/i.test(x[0])) push("immune", `${cap2(x[1].toLowerCase())} (condition)`);
+    if (/magic can(?:'|’)t put you to sleep/i.test(t)) push("immune", "Magical sleep");
+    if (/\bimmun\w* to disease\b/i.test(t)) push("immune", "Disease");
+    const advAt = [...t.matchAll(/\b([Aa]dvantage|[Dd]isadvantage) on /g)].map((x) => [x.index, x[1], t.slice(x.index + x[0].length).split(/[.;]/)[0].split(/\b(?:[Aa]dvantage|[Dd]isadvantage) on\b/)[0]]);
+    for (const x of advAt.filter((a) => /[Ss]aving [Tt]hrows?/.test(a[2])).map(([index, a, b]) => Object.assign([null, a, b], { index }))) {
+      if (!aboutYou(t, x.index) || NEGATED(t, x.index)) continue;
+      const rest = x[2].split(/,\s*(?:and|but)\s+(?:you|your|spell|attacks?|it|creatures?)\b|;/)[0].replace(/saving throws? you make to/i, "saves to").replace(/saving throws?/i, "saves").replace(/\s+$/, "");
+      const abs = Object.keys(ABN2).filter((a) => new RegExp(`\\b${a}\\b`, "i").test(rest.split(/\bsaves\b/)[0]));
+      const adv = /^a/i.test(x[1]);
+      out.push({ kind: "saves", what: `${adv ? "Advantage" : "Disadvantage"} on ${rest}`, x: adv ? "adv" : "dis", abs: abs.map((a) => ABN2[a]), ...ONEOFF.test(rest) ? { oneoff: true } : {} });
+    }
+    for (const x of advAt.map(([index, a, b]) => Object.assign([null, a, b], { index }))) {
+      if (!aboutYou(t, x.index) || NEGATED(t, x.index)) continue;
+      const adv = /^a/i.test(x[1]);
+      for (const it of rollItems(x[2])) {
+        const k = rollKind(it);
+        if (!k || k === "saves" || k === "death") continue;
+        if (k === "attacks" && /\bagainst you\b|\bother than you\b/i.test(it)) continue;
+        const what = k === "init" ? `${adv ? "Advantage" : "Disadvantage"} on Initiative` : `${adv ? "Advantage" : "Disadvantage"} on ${it}`;
+        out.push({ kind: k, what, x: adv ? "adv" : "dis", ...ONEOFF.test(it) ? { oneoff: true } : {} });
+      }
+    }
+    const made = /\b(?:When|Whenever|If|Each time) you make (?:a|an|any) ([^,]+?),/i.exec(t);
+    const bonusAt = [];
+    for (const x of t.matchAll(/(?<![Pp]roficiency )(?:\+(\d+) )?bonus (?:to|on) ((?:your |any |all |the )?[^.;]+?)(?: equal to (twice |double )?your ([A-Z][\w ]*?(?:Bonus|modifier|level))(?:\s*\((?:minimum(?: bonus)?(?: of)? \+?(\d+)|round(?:ed)? down)\))?)?(?=[.;]|$| while\b| when\b| if\b| provided\b| as long as\b| for each\b| up to\b)/gi)) bonusAt.push({ at: x.index, n: x[1], tgt: x[2], mult: x[3], eq: x[4], min: x[5] });
+    for (const x of t.matchAll(/\badd (twice |double )?your ([A-Z][\w ]*?(?:Bonus|modifier))(?: \(round(?:ed)? down\))? to (?:the result of )?((?:any |the |your |its )?[^.;,]+?)(?=[.;]|,|$| if\b| while\b| when\b| even\b)/gi)) bonusAt.push({ at: x.index, tgt: x[3], mult: x[1], eq: x[2] });
+    for (const b of bonusAt) {
+      if (!aboutYou(t, b.at) && !/^(?:you|your)\b/i.test(t.slice(Math.max(0, b.at - 6)).trim())) continue;
+      const after2 = t.slice(b.at).split(/[.;]/)[0];
+      if (/\b(?:the beast|the creature|it makes|they make|that creature|the target|an ally|the (?:defender|vestige|grim|bearer|wearer|familiar|companion))\b|\bits\b/i.test(after2)) continue;
+      if (!b.n && !b.eq) continue;
+      let tgt = b.tgt.replace(/^(?:your|any|all) /i, "");
+      if (/^(?:the|that|this|those) (?:check|roll|saving throw|save|ability check)s?$/i.test(tgt)) {
+        if (!made) continue;
+        tgt = made[1];
+      }
+      const val = b.n ? `+${b.n}` : b.eq ? `Bonus equal to ${b.mult ? "twice " : ""}your ${b.eq}` : "A bonus";
+      for (const it of rollItems(tgt)) {
+        const k = rollKind(it);
+        if (k !== "saves" && k !== "checks" && k !== "death") continue;
+        if (/\bDCs?\b|Armor Class|\bAC\b|spell attack/i.test(it)) continue;
+        const w = it.replace(/\bsaving throws?\b/gi, "saves").replace(/\bsave\b/i, "saves").replace(/^(?:the|a|an) /i, "");
+        out.push({
+          kind: k === "checks" ? "checks" : "saves",
+          what: `${val} on ${/^saves\b/i.test(w) ? w : w}`,
+          x: "bonus",
+          ...b.eq ? { eq: b.eq, mult: b.mult ? 2 : 1, min: b.min ? +b.min : null } : {},
+          ...made && PLAIN_ROLL.test(made[1]) && !/^(?:If|When you take|While)\b/i.test(t) ? { always: true } : {},
+          ...ONEOFF.test(it) ? { oneoff: true } : {}
+        });
+      }
+    }
+    if (/(?<!\b(?:of|to|from|with|near|around|than|like) )\byou (?:also |then |immediately )?(?:gain|regain|get|receive) (?:one |a use of )?Heroic Inspiration\b/i.test(t) && (aboutYou(t, t.search(/Heroic Inspiration/)) || /^(?:\w+ly )?(?:When|Whenever|If|After|As|Each time)\b[^,]*\byou\b/i.test(t))) {
+      const trig = (/Heroic Inspiration\b(?: (?:if you don[’']t already have it,? )?)?(?:,\s*)?((?:when|whenever|if|after|each time|as)\b[^.;]+)/i.exec(t)?.[1] || /^((?:\w+ly )?(?:When|Whenever|If|After|As|Each time)\b[^,]+),/i.exec(t)?.[1] || "").trim();
+      const trig2 = /^if you don[’']t already have it$/i.test(trig) ? "" : trig;
+      const auto = /\bBloodied\b/i.test(t) ? "bloodied" : /\bfinish (?:a|your) Short or Long Rest\b|\bfinish (?:a|your) Short Rest\b/i.test(t) ? "short" : /\bfinish (?:a|your) Long Rest\b/i.test(t) ? "long" : /\broll (?:a )?1 on (?:a|the|your) d20\b/i.test(t) ? "nat1" : /\broll Initiative\b/i.test(t) ? "init" : null;
+      out.push({ kind: "insp", what: trig2 ? trig2.charAt(0).toUpperCase() + trig2.slice(1) : "", always: true, ...auto ? { auto } : {}, .../don[’']t already have it/i.test(t) ? { ifNone: true } : {} });
+    }
+    return out;
+  }
+  var RULEISH = [
+    [/\b(?:Advantage|Disadvantage) on\b/, "Advantage or Disadvantage"],
+    [/\b(?:\+\d+ )?bonus (?:to|on) (?!the damage|damage|its damage|one damage)|\bpenalty (?:to|on)\b/i, "A bonus or penalty", /Armor Class|\bAC\b|\bDC\b|spell attack|Proficiency Bonus (?:to|on)/],
+    [/\b(?:Resistance|Immunity|Vulnerability) to\b|\bimmune to\b/i, "A defence"],
+    [/\bHeroic Inspiration\b/, "Heroic Inspiration"],
+    [/\bSpeed (?:increases|is|equals)\b|\b(?:Fly|Swim|Climb|Burrow)(?:ing)? Speed\b/i, "Speed", /\bSpeed increases to \d+ feet\b/],
+    [/\bHit Point maximum increases\b/i, "Hit Point maximum", /\bTough\b|Dwarven Toughness/],
+    [/\bArmor Class (?:equals|increases)|\bbonus to (?:your )?Armor Class\b|\bbonus to AC\b/, "Armor Class", /Armor Class equals 10 plus your Dexterity|gain a \+\d bonus to Armor Class/],
+    [/\bCritical Hit on a roll of\b|\bscore a Critical Hit on\b/i, "Critical Hit range"],
+    [/\bcan(?:'|’)t be (?:Blinded|Charmed|Deafened|Frightened|Grappled|Paralyzed|Petrified|Poisoned|Restrained|Stunned|put to sleep)/, "A condition you can\u2019t have"],
+    [/\btreat (?:a|the|any) (?:d20 )?roll of \d+ or lower\b|\btreat the roll as a \d+\b|\b(?:roll|result) of \d+ or lower (?:as|can be treated)/i, "A lowest roll"],
+    [/\bcarrying capacity\b|\bcount as one size larger\b/i, "Carrying capacity"],
+    [/\byou (?:have|gain) (?:Darkvision|Blindsight|Tremorsense|Truesight)\b/, "A sense", /^$/]
+  ];
+  var alwaysRule = (s) => !ACTIVATED.test(s) && !/\b(?:for \d+ (?:minute|hour|round)s?|until (?:the|your|you)|for the duration|during (?:this|that|the)|when you (?:use|cast|activate|take)|as a (?:Bonus Action|Reaction|Magic action)|you can (?!(?:now )?(?:score|treat))|you may|of your choice|choose|instead|this (?:turn|movement))\b/i.test(s) && (!condOf(s) || /^(?:while|when) you (?:aren(?:'|’)t|are not|are) (?:wearing|wielding)/i.test(condOf(s)) || /^while you aren/i.test(condOf(s)));
+  function ruleSentences(text) {
+    const out = [];
+    let gate = false;
+    for (const para of String(text || "").split(/\n+/)) {
+      let before = "";
+      for (const s of sentences(para)) {
+        out.push({ s, used: gate || ACTIVATED.test(before) });
+        if (/\bfollowing (?:benefits|effects)\b|:$/.test(s) && (ACTIVATED.test(s) || condOf(s))) gate = true;
+        before += " " + s;
+      }
+    }
+    return out;
+  }
+  var PETS = /\byour (?:familiar|companion|steed|beast|mount|vestige|drake|homunculus|defender|spirit|eidolon|construct|servant)\b/i;
+  function ruleLike(s, why = "") {
+    if (s.split(/\s+/).length < 4) return null;
+    for (const [re, label, handled] of RULEISH) {
+      const m = re.exec(s);
+      if (!m) continue;
+      if (handled && (handled.test(s) || handled.test(why))) continue;
+      if (Object.values(RULE_NUMBERS).some((x) => x.test(s))) continue;
+      if (/Archery\b/.test(why) && /Ranged weapons/.test(s)) continue;
+      if (!aboutYou(s, m.index) || NEGATED(s, m.index) || PETS.test(s.slice(0, m.index))) continue;
+      return label;
+    }
+    return null;
+  }
+  function defences(c, lib, d = null) {
+    const res = { resist: [], immune: [], vuln: [], saves: [], checks: [], init: [], attacks: [], insp: [], when: [], unread: [] };
+    const seen = /* @__PURE__ */ new Set();
+    const add = (kind, what, why, { note = "", when = "", own = false, id = null, x = null, more = null } = {}) => {
+      const k = `${kind}|${fold(what)}|${when ? fold(why) : ""}`;
+      if (!when && seen.has(k)) {
+        const e2 = res[kind].find((y) => fold(y.what) === fold(what));
+        if (e2 && why && !e2.why.split(", ").includes(why)) e2.why += `, ${why}`;
+        return;
+      }
+      seen.add(k);
+      const e = { kind, what, why, ...note ? { note } : {}, ...own ? { own } : {}, ...id ? { id } : {}, ...x ? { x } : {}, ...more || {} };
+      if (when) res.when.push({ ...e, when });
+      else res[kind].push(e);
+    };
+    const fromText = (text, why, { item = "", activated = null, species = false } = {}) => {
+      const act = activated ?? ACTIVATED.test(String(text || ""));
+      let prev = "";
+      const optionAt = String(text || "").search(/\bone of the following\b|\bchoose one\b|\bof your choice from the following\b/i);
+      const usedS = new Set(ruleSentences(text).filter((x) => x.used).map((x) => x.s));
+      for (const s of sentences(text)) {
+        const got = readSentence(s, { itemName: item });
+        if (!got.length && !(optionAt >= 0 && String(text).indexOf(s) > optionAt) && !usedS.has(s) && alwaysRule(s)) {
+          const label = ruleLike(s, why);
+          if (label && !(species && label === "A sense")) res.unread.push({ why, label, s });
+        }
+        for (const g0 of got) {
+          let g = g0;
+          if (g.what === "A damage type (see the feature)" && c.play?.landType) {
+            const row = String(text || "").split("\n").find((l) => l.includes("	") && fold(l).startsWith(fold(c.play.landType)));
+            const ts = row ? typesIn(row) : [];
+            if (ts.length) g = { ...g, what: `${ts[0]} (${c.play.landType} land)` };
+          }
+          if (g.what && typeof g.what === "object") {
+            const pick = (c.custom?.features || []).find((f) => fold(f.group || "") === fold(g.what.ref));
+            const ts = pick ? typesIn(`${pick.name} ${pick.text || ""}`) : [];
+            if (ts.length) {
+              for (const d2 of ts.slice(1)) add(g.kind, d2, why, { note: s });
+              g = { ...g, what: ts[0] };
+            } else g = { ...g, what: `${g.what.ref} damage type (choose your ${g.what.ref})` };
+          }
+          if (g.eq && d) {
+            const lv = /level/i.test(g.eq) ? (/(\w+) level/i.exec(g.eq) || [])[1] && classLevels(c).find((x) => fold(x.cls) === fold(/(\w+) level/i.exec(g.eq)[1]))?.level || d.totalLevel : null;
+            const a = Object.keys(ABN2).find((k) => new RegExp(k, "i").test(g.eq));
+            let v = /proficiency/i.test(g.eq) ? d.pb : lv != null && /level/i.test(g.eq) ? lv : a ? d.mods?.[ABN2[a]] : null;
+            if (v != null) {
+              v *= g.mult || 1;
+              if (g.min != null) v = Math.max(g.min, v);
+              g = { ...g, what: g.what.replace(/^Bonus equal to .*? on /, `${v >= 0 ? "+" : ""}${v} on `) + ` (${g.mult === 2 ? "twice " : ""}your ${g.eq})` };
+            }
+          }
+          if (g.kind === "insp" && !g.what) g = { ...g, what: prev.length > 140 ? prev.slice(0, 137).replace(/\s+\S*$/, "") + "\u2026" : prev };
+          const cond = g.always ? "" : condOf(s);
+          const when = g.always ? "" : g.oneoff ? cond || "when used" : cond || (act || CONDITIONAL.test(s) ? "when used" : "");
+          add(g.kind, g.what, why, { note: s, when, x: g.x, more: g.kind === "insp" ? { auto: g.auto || null, ifNone: !!g.ifNone } : null });
+        }
+        prev = s;
+      }
+    };
+    if (!lib) return res;
+    for (const { cls, level } of classLevels(c)) {
+      const ce = lib.find("class", cls), sub = (c.subclasses || {})[cls], se = sub ? lib.find("subclass", sub) : null;
+      for (const f of featuresUpTo(ce, level)) fromText(f.text, `${cls}: ${f.name}`);
+      for (const f of featuresUpTo(se, level)) fromText(f.text, `${sub}: ${f.name}`);
+    }
+    const sp = c.species ? lib.find("species", c.species) : null;
+    if (sp) for (const t of speciesTraits(sp)) fromText(t.text, `${sp.name}: ${t.name}`, { species: true });
+    for (const f of c.feats || []) {
+      const fe = lib.find("feat", String(f.name).replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", f.name);
+      if (fe) fromText(fe.text, `Feat: ${fe.name}`);
+    }
+    for (const f of c.custom?.features || []) fromText(f.text, f.group ? `${f.group}: ${f.name}` : f.name, { species: f.origin === "species" });
+    for (const sp2 of spiritsOnYou(c, lib)) fromText(benefitForYou(sp2), `Spirit: The ${sp2.name}`);
+    const tables = equipmentTables(lib);
+    for (const it of c.inventory || []) {
+      if (!it.equipped) continue;
+      const r = resolveItem(lib, tables, it);
+      if (r.needsAttunement && !r.attuned) continue;
+      if (r.text) fromText(r.text, it.name, { item: it.name });
+      if (r.magic?.saveBonus) add("saves", `+${r.magic.saveBonus} on saves`, it.name, { x: "bonus" });
+    }
+    const p = actionPrefs(c);
+    for (const k of c.play?.activeModes || []) {
+      const m = p.modes[k];
+      if (!m) continue;
+      for (const t of m.resist || []) add("resist", t, `${m.label || k} (on)`);
+    }
+    for (const a of modeMarks(c)) if (/^save:|^allSaves$/.test(a.target)) add("saves", `${a.x === "adv" ? "Advantage" : "Disadvantage"} on ${a.target === "allSaves" ? "all" : a.target.slice(5)} saves`, `${a.why} (on)`, { x: a.x });
+    for (const o of c.defences || []) if (res[o.kind]) add(o.kind, o.what, o.why || "Added by you", { own: true, id: o.id, x: o.kind === "saves" ? /^dis/i.test(o.what) ? "dis" : /^adv/i.test(o.what) ? "adv" : "bonus" : null });
+    const always = new Set(["resist", "immune", "vuln", "saves", "checks", "init", "attacks"].flatMap((k) => res[k].map((e) => `${k}|${fold(e.what)}`)));
+    res.when = res.when.filter((e) => !always.has(`${e.kind}|${fold(e.what)}`));
+    return res;
+  }
+  function parseDdbDefences(text) {
+    const out = [];
+    for (const part of String(text || "").split(/\n+|;\s*/)) {
+      const m = /^\s*(Resistances?|Immunit(?:y|ies)|Vulnerabilit(?:y|ies))\s*[-–•:]\s*(.+)$/i.exec(part);
+      if (!m) continue;
+      const kind = /^res/i.test(m[1]) ? "resist" : /^imm/i.test(m[1]) ? "immune" : "vuln";
+      for (const w of m[2].split(/\s*[,•]\s*/)) if (w.trim()) out.push({ kind, what: w.trim() });
+    }
+    return out;
+  }
+  function damageAfterDefences(n2, type, defs, extra = []) {
+    const amount0 = Math.max(0, Math.floor(+n2 || 0));
+    if (!type || !defs) return { amount: amount0, steps: [], kinds: /* @__PURE__ */ new Set() };
+    const hit = (list) => (list || []).filter((e) => fold(e.what) === fold(type) || typesIn(e.what).some((t) => fold(t) === fold(type)));
+    const im = [...hit(defs.immune), ...extra.filter((e) => e.kind === "immune")];
+    const rs = [...hit(defs.resist), ...extra.filter((e) => e.kind === "resist")];
+    const vu = [...hit(defs.vuln), ...extra.filter((e) => e.kind === "vuln")];
+    const why = (l) => [...new Set(l.map((e) => e.why).filter(Boolean))].join(", ");
+    if (im.length) return { amount: 0, steps: [`Immunity${why(im) ? ` (${why(im)})` : ""}`], kinds: /* @__PURE__ */ new Set(["immune"]) };
+    let a = amount0;
+    const steps = [], kinds = /* @__PURE__ */ new Set();
+    if (rs.length) {
+      a = Math.floor(a / 2);
+      steps.push(`Resistance${why(rs) ? ` (${why(rs)})` : ""}: halved`);
+      kinds.add("resist");
+    }
+    if (vu.length) {
+      a *= 2;
+      steps.push(`Vulnerability${why(vu) ? ` (${why(vu)})` : ""}: doubled`);
+      kinds.add("vuln");
+    }
+    return { amount: a, steps, kinds };
+  }
+  function conditionalAgainst(type, defs) {
+    if (!type || !defs) return [];
+    return (defs.when || []).filter((e) => ["resist", "immune", "vuln"].includes(e.kind) && (fold(e.what) === fold(type) || typesIn(e.what).some((t) => fold(t) === fold(type))));
+  }
+  var MARKS = /* @__PURE__ */ new WeakMap();
+  var ABW = "Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma";
+  function textMarks(c, lib, skills = {}) {
+    if (!lib || !c) return [];
+    const had = MARKS.get(c);
+    if (had && had.lib === lib) return had.v;
+    let r;
+    try {
+      r = defences(c, lib);
+    } catch {
+      return [];
+    }
+    const out = [];
+    for (const e of r.init) if (e.x === "adv" || e.x === "dis") out.push({ target: "initiative", x: e.x, why: e.why });
+    for (const e of r.checks) {
+      const m = new RegExp(`^(?:Advantage|Disadvantage) on (${ABW})(?: \\(([A-Z][\\w ]+?)(?: or ([A-Z][\\w ]+?))?\\))? checks?$`).exec(e.what);
+      if (!m || e.x !== "adv" && e.x !== "dis") continue;
+      const sk = [m[2], m[3]].filter(Boolean);
+      if (sk.length) for (const s of sk) {
+        if (!Object.keys(skills).length || skills[s]) out.push({ target: "skill:" + s, x: e.x, why: e.why });
+      }
+      else out.push({ target: "check:" + ABN2[m[1].toLowerCase()], x: e.x, why: e.why });
+    }
+    for (const e of r.saves) {
+      if (e.x !== "adv" && e.x !== "dis") continue;
+      const rest = e.what.replace(/^(?:Advantage|Disadvantage) on /, "");
+      if (rest === "saves" || rest === "all saves") {
+        out.push({ target: "allSaves", x: e.x, why: e.why });
+        continue;
+      }
+      const m = new RegExp(`^((?:${ABW})(?:,? (?:and|or) (?:${ABW}))*) saves$`).exec(rest);
+      if (m) for (const a of m[1].split(/,? (?:and|or) /)) out.push({ target: "save:" + ABN2[a.toLowerCase()], x: e.x, why: e.why });
+    }
+    MARKS.set(c, { lib, v: out });
+    return out;
+  }
+  var RULE_NUMBERS = {
+    speed: /\byour (?:walking )?speed increases by (\d+) feet(?: while you aren(?:'|’)t wearing (Heavy )?armor( or wielding a Shield)?)?\.?$/i,
+    speeds: /\b(?:gain|have|grants? you) an? ((?:Climb|Swim|Fly|Burrow) Speed(?: and an? (?:Climb|Swim|Fly|Burrow) Speed)?) (?:equal to (twice )?your (?:walking )?Speed|of (\d+) feet)/i,
+    hp: /\byour Hit Point maximum increases by (\d+)(?:, and it increases by (\d+) (?:again )?whenever you gain another (\w+) level)?\.?$/i,
+    crit: /\byour (?:attack rolls|attacks) with weapons(?: and Unarmed Strikes)? can (?:now )?score a Critical Hit on a roll of (\d+)/i,
+    carry: /\bcount as one size larger (?:\([^)]*\) )?when determining your carrying capacity/i
+  };
+  function ownTexts(c, lib) {
+    const out = [];
+    if (!lib) return out;
+    for (const { cls, level } of classLevels(c)) {
+      const ce = lib.find("class", cls), sub = (c.subclasses || {})[cls], se = sub ? lib.find("subclass", sub) : null;
+      for (const f of featuresUpTo(ce, level)) out.push({ text: f.text, why: `${cls}: ${f.name}`, cls, at: f.level, level });
+      for (const f of featuresUpTo(se, level)) out.push({ text: f.text, why: `${sub}: ${f.name}`, cls, at: f.level, level });
+    }
+    const sp = c.species ? lib.find("species", c.species) : null;
+    if (sp) for (const t of speciesTraits(sp)) out.push({ text: t.text, why: `${sp.name}: ${t.name}`, species: true });
+    for (const f of c.feats || []) {
+      const fe = lib.find("feat", String(f.name).replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", f.name);
+      if (fe) out.push({ text: fe.text, why: `Feat: ${fe.name}` });
+    }
+    for (const f of c.custom?.features || []) out.push({ text: f.text, why: f.group ? `${f.group}: ${f.name}` : f.name, species: f.origin === "species" });
+    return out;
+  }
+  function ruleNumbers(c, lib, gear = {}, columns = {}) {
+    const r = { speed: [], speeds: {}, hp: [], critOn: 20, critWhy: "", sizeUp: 0, sizeWhy: [] };
+    for (const src of ownTexts(c, lib)) {
+      {
+        for (const { s, used } of ruleSentences(src.text)) {
+          if (used || !alwaysRule(s)) continue;
+          let m;
+          if (m = RULE_NUMBERS.speed.exec(s)) {
+            if (m[2] && /heavy/i.test(gear.armorCategory || "")) continue;
+            if (!m[2] && /armor/i.test(m[0]) && (gear.armorCategory || m[3] && gear.shield)) continue;
+            const col = src.cls && Object.entries(columns[src.cls] || {}).find(([k]) => fold(k) === fold(src.why.split(": ")[1] || ""));
+            const n2 = col ? +(/\d+/.exec(col[1]) || [0])[0] : +m[1];
+            if (n2) r.speed.push({ n: n2, why: src.why });
+          }
+          if (m = RULE_NUMBERS.speeds.exec(s)) for (const k of m[1].match(/Climb|Swim|Fly|Burrow/g)) {
+            const v = m[3] ? { ft: +m[3] } : { mult: m[2] ? 2 : 1 };
+            const had = r.speeds[k];
+            if (!had || (v.ft || 0) > (had.ft || 0) || (v.mult || 0) > (had.mult || 0)) r.speeds[k] = { ...v, why: src.why };
+          }
+          if (m = RULE_NUMBERS.hp.exec(s)) {
+            const per = m[2] ? +m[2] * Math.max(0, (classLevels(c).find((x) => fold(x.cls) === fold(m[3]))?.level || src.at || 0) - (src.at || 0)) : 0;
+            r.hp.push({ n: +m[1] + per, why: src.why });
+          }
+          if ((m = RULE_NUMBERS.crit.exec(s)) && +m[1] < r.critOn) {
+            r.critOn = +m[1];
+            r.critWhy = src.why;
+          }
+          if (RULE_NUMBERS.carry.test(s) && !r.sizeWhy.includes(src.why)) {
+            r.sizeUp = 1;
+            r.sizeWhy.push(src.why);
+          }
+        }
+      }
+    }
+    return r;
+  }
+
   // lib/grants.js
-  var cap2 = (s) => s.replace(/(^|\s)([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  var cap3 = (s) => s.replace(/(^|\s)([a-z])/g, (m, a, b) => a + b.toUpperCase());
   var cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  var CONDITIONAL = /\b(while|until|if|alternatively|of your choice|choose|whenever|each time|for the duration|when you (?:cast|use|take|hit))\b/i;
+  var CONDITIONAL2 = /\b(while|until|if|alternatively|of your choice|choose|whenever|each time|for the duration|when you (?:cast|use|take|hit))\b/i;
   function grantsFromText(text, { weaponNames = [], level = 20 } = {}) {
     const out = { armor: [], weapons: [], tools: [], skills: [] };
     const t = String(text || "");
@@ -9172,7 +9998,7 @@ ${cleanName(f.name)}: ${p.text}`;
       if (optionAt >= 0 && t.indexOf(s) > optionAt) continue;
       const at = /\bat (\d+)(?:st|nd|rd|th) level\b/i.exec(s);
       if (at && +at[1] > level) continue;
-      if (CONDITIONAL.test(s.replace(/^when you join [^,]+,\s*/i, ""))) continue;
+      if (CONDITIONAL2.test(s.replace(/^when you join [^,]+,\s*/i, ""))) continue;
       const plain = s.replace(/\s*\([^)]*\)/g, "");
       const parts2 = [];
       const them = /you gain ((?:an? [A-Z][\w’' ]+?(?:,\s*| and ))*an? [A-Z][\w’' ]+?),? and you have proficiency with (?:them|it)\b/i.exec(plain);
@@ -9189,7 +10015,7 @@ ${cleanName(f.name)}: ${p.text}`;
         else if (/^shields?$/i.test(p)) out.armor.push("Shields");
         else if (/\bweapons?\b/i.test(p)) out.weapons.push(cap1(p.replace(/\bweapon\b/i, "weapons")));
         else if (weaponSet.has(fold(p)) || weaponSet.has(fold(p.replace(/s$/, "")))) out.weapons.push(weaponSet.get(fold(p)) || weaponSet.get(fold(p.replace(/s$/, ""))));
-        else if (/\b(kit|tools|supplies|utensils|set)\b/i.test(p)) out.tools.push(cap2(p));
+        else if (/\b(kit|tools|supplies|utensils|set)\b/i.test(p)) out.tools.push(cap3(p));
         else if (m = /^(.+?) skills?$/i.exec(p)) for (const k of m[1].split(/,\s*(?:and\s+)?|\s+and\s+/)) {
           const sk = Object.keys(SKILLS).find((x) => fold(x) === fold(k.trim()));
           if (sk) out.skills.push(sk);
@@ -9348,7 +10174,9 @@ ${cleanName(f.name)}: ${p.text}`;
       return { cls: l.cls, method: m, value: m === "roll" ? Math.max(1, Math.min(die, +l.hp.value || 1)) : m === "max" ? die : Math.floor(die / 2) + 1 };
     });
     const perLevelExtra = (hasFeat(/^tough$/i) ? 2 : 0) + (/dwarven toughness/i.test(speciesText) ? 1 : 0);
-    const hpCalc = Math.max(1, sum(hpLevels.map((h) => h.value)) + (mods.CON + perLevelExtra) * totalLevel + (+adj.hpMax || 0));
+    const rnAll = ruleNumbers(c, lib);
+    const hpFeat = sum(rnAll.hp.map((h) => h.n));
+    const hpCalc = Math.max(1, sum(hpLevels.map((h) => h.value)) + (mods.CON + perLevelExtra) * totalLevel + hpFeat + (+adj.hpMax || 0));
     const classUnknown = hpLevels.some((h) => h.note);
     const oldHp = +c.hpFromOldSheet || 0;
     const held = c.play?.held || null;
@@ -9426,9 +10254,9 @@ ${cleanName(f.name)}: ${p.text}`;
       ...(c.custom?.features || []).map((f) => ({ name: f.name, text: f.text, option: true, note: f.note || null })),
       ...feats.map((f) => ({ name: f.name, text: f.entry?.text || "", option: true }))
     ]);
-    const carry = encumbrance(c, gear.resolved, scores);
+    const carry = encumbrance(c, gear.resolved, scores, rnAll.sizeUp);
     const attune = { ...attunement(gear.resolved, attuneLimit(c)), byDm: !!c.attuneSlots };
-    const fx = rulesEffects(c, acCalc.flags, modeMarks(c));
+    const fx = rulesEffects(c, acCalc.flags, [...modeMarks(c), ...textMarks(c, lib, SKILLS)]);
     fx.notes.push(...modeNotes(c));
     for (const k of Object.keys(passives)) {
       const x = (c.adMarks || {})["skill:" + k] || fx.marks["skill:" + k]?.x;
@@ -9443,7 +10271,9 @@ ${cleanName(f.name)}: ${p.text}`;
     const autoAttacks = featNamesAll.reduce((n2, f) => Math.max(n2, /^three extra attacks/i.test(f) ? 4 : /^two extra attacks/i.test(f) ? 3 : /^extra attack\b/i.test(f) ? 2 : 1), 1);
     const attacksPerAction = +c.attacksPerAction > 0 ? +c.attacksPerAction : autoAttacks;
     const optSpeed = Math.max(0, ...(c.custom?.features || []).filter((f) => f.origin === "species").map((f) => +(/Speed increases to (\d+) feet/i.exec(f.text || "") || [])[1] || 0));
-    const speed = fx.speedZero ? 0 : Math.max(0, Math.max(speciesSpeed(species) || +c.speedBase || 30, optSpeed) + (+adj.speed || 0) + spiritFx.speed - 5 * exhaustion - (acCalc.heavySpeedPenalty ? 10 : 0)) * Math.max(1, +adj.speedMul || 1);
+    const rnGear = ruleNumbers(c, lib, { armorCategory: acCalc.armorCategory, shield: acCalc.shield }, columns);
+    const speedFeat = sum(rnGear.speed.map((x) => x.n));
+    const speed = fx.speedZero ? 0 : Math.max(0, Math.max(speciesSpeed(species) || +c.speedBase || 30, optSpeed) + speedFeat + (+adj.speed || 0) + spiritFx.speed - 5 * exhaustion - (acCalc.heavySpeedPenalty ? 10 : 0)) * Math.max(1, +adj.speedMul || 1);
     const levelOf = Object.fromEntries(classes.map((k) => [k.cls, k.level]));
     const baseVars = { LVL: totalLevel, PROF: pb, ...mods };
     const trackers = (c.trackers || []).map((t) => {
@@ -9484,6 +10314,12 @@ ${cleanName(f.name)}: ${p.text}`;
       hpMax,
       hpLevels,
       hpCheck,
+      hpFeat: rnAll.hp,
+      otherSpeeds: Object.entries(rnAll.speeds).map(([kind, v]) => ({ kind, ft: v.ft || speed * (v.mult || 1), why: v.why })),
+      speedFeat: rnGear.speed,
+      critOn: rnAll.critOn,
+      critWhy: rnAll.critWhy,
+      carrySize: rnAll.sizeWhy,
       hitDice,
       exhaustion,
       d20Penalty: d202,
@@ -10496,7 +11332,7 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     return out;
   }
-  var ABW = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
+  var ABW2 = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
   function diceTable(text) {
     const t = String(text || "");
     const lines = t.split("\n");
@@ -10530,8 +11366,8 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     const amount = (s) => {
       let m2;
-      if ((m2 = /^(?:1|one) (?:\+|plus) your (\w+) modifier/i.exec(s)) && ABW[m2[1].toLowerCase()]) return `MAX(1, 1+${ABW[m2[1].toLowerCase()]})`;
-      if ((m2 = /^your (\w+) modifier(?: plus half your \w+ level)?/i.exec(s)) && ABW[m2[1].toLowerCase()]) return /plus half/i.test(m2[0]) ? `MAX(1, ${ABW[m2[1].toLowerCase()]}+FLOOR(LVL/2))` : `MAX(1, ${ABW[m2[1].toLowerCase()]})`;
+      if ((m2 = /^(?:1|one) (?:\+|plus) your (\w+) modifier/i.exec(s)) && ABW2[m2[1].toLowerCase()]) return `MAX(1, 1+${ABW2[m2[1].toLowerCase()]})`;
+      if ((m2 = /^your (\w+) modifier(?: plus half your \w+ level)?/i.exec(s)) && ABW2[m2[1].toLowerCase()]) return /plus half/i.test(m2[0]) ? `MAX(1, ${ABW2[m2[1].toLowerCase()]}+FLOOR(LVL/2))` : `MAX(1, ${ABW2[m2[1].toLowerCase()]})`;
       if (m2 = /^(?:1|one) (?:\+|plus) your (?:\w+ )?level/i.exec(s)) return "1+LVL";
       if (m2 = /^your (?:\w+ )?level\b/i.exec(s)) return "LVL";
       if (m2 = /^your Proficiency Bonus/i.exec(s)) return "PROF";
@@ -10580,7 +11416,7 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     return out;
   }
-  var cap3 = (x) => String(x).charAt(0).toUpperCase() + String(x).slice(1).toLowerCase();
+  var cap4 = (x) => String(x).charAt(0).toUpperCase() + String(x).slice(1).toLowerCase();
   function levelUp(c, lib, cls, hp = { method: "avg" }) {
     const before = derive(c, lib);
     const res = addLevel(c, lib, cls, hp);
@@ -10956,8 +11792,8 @@ ${cleanName(f.name)}: ${p.text}`;
   function applyFeatGrants(next, p, lv, e, increases) {
     const t = [e.text || "", ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text || ""}`))].join("\n");
     const tools = [...t.matchAll(/(?:gain|have) proficiency with (?:the )?([A-Z][\w’' ]*?(?:Tools|Kit|Utensils|Supplies|Set|Instrument))\b/g)].map((m) => m[1].trim());
-    const weapons = [...t.matchAll(/(?:gain|have) proficiency with (Simple|Martial) weapons/gi)].map((m) => `${cap3(m[1])} weapons`);
-    const armor = [...t.matchAll(/(?:gain|have) training with (Light|Medium|Heavy) armor/gi)].map((m) => `${cap3(m[1])} armor`).concat(/(?:gain|have) training with Shields/i.test(t) ? ["Shields"] : []);
+    const weapons = [...t.matchAll(/(?:gain|have) proficiency with (Simple|Martial) weapons/gi)].map((m) => `${cap4(m[1])} weapons`);
+    const armor = [...t.matchAll(/(?:gain|have) training with (Light|Medium|Heavy) armor/gi)].map((m) => `${cap4(m[1])} armor`).concat(/(?:gain|have) training with Shields/i.test(t) ? ["Shields"] : []);
     const got = addProficiencies(next, { tools, weapons, armor });
     record(next, p, lv, "tools", got.tools);
     if (got.weapons.length || got.armor.length) {
@@ -11060,7 +11896,7 @@ ${cleanName(f.name)}: ${p.text}`;
       const t = String(o.text || "");
       const tr = { weapons: [], armor: [] };
       for (const m of t.matchAll(/proficiency with ([A-Z][a-z]+) weapons/g)) tr.weapons.push(`${m[1]} weapons`);
-      for (const m of t.matchAll(/training with (Light|Medium|Heavy) armor/gi)) tr.armor.push(`${cap3(m[1])} armor`);
+      for (const m of t.matchAll(/training with (Light|Medium|Heavy) armor/gi)) tr.armor.push(`${cap4(m[1])} armor`);
       if (tr.weapons.length || tr.armor.length) {
         const got = addProficiencies(next, tr);
         if (lv) {
@@ -12595,137 +13431,6 @@ ${cleanName(f.name)}: ${p.text}`;
   }
   var fileId = (id) => String(id).replace(/[^A-Za-z0-9_-]+/g, "-");
 
-  // lib/modetext.js
-  var AB = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
-  var AB_RE = "Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma";
-  var SKILL_NAMES = [
-    "Acrobatics",
-    "Animal Handling",
-    "Arcana",
-    "Athletics",
-    "Deception",
-    "History",
-    "Insight",
-    "Intimidation",
-    "Investigation",
-    "Medicine",
-    "Nature",
-    "Perception",
-    "Performance",
-    "Persuasion",
-    "Religion",
-    "Sleight of Hand",
-    "Stealth",
-    "Survival"
-  ];
-  var DAMAGE_TYPES2 = ["Acid", "Bludgeoning", "Cold", "Fire", "Force", "Lightning", "Necrotic", "Piercing", "Poison", "Psychic", "Radiant", "Slashing", "Thunder"];
-  var ab2 = (w) => AB[String(w).toLowerCase()] || null;
-  var short = (s) => {
-    const t = s.trim();
-    return t.length > 120 ? t.slice(0, 117) + "\u2026" : t;
-  };
-  function suggestMode(text, { columns = {} } = {}) {
-    const out = { effects: [], adv: [], resist: [], duration: "", lasts: "", notes: [] };
-    const seen = /* @__PURE__ */ new Set();
-    const eff = (stat, value, why, only = "") => {
-      const k = "e|" + stat;
-      if (seen.has(k)) return;
-      seen.add(k);
-      out.effects.push({ stat, value, why: short(why), ...only ? { only } : {} });
-    };
-    const adv = (target, x, why, only = "") => {
-      const k = "a|" + target;
-      if (seen.has(k)) return;
-      seen.add(k);
-      out.adv.push({ target, x, why: short(why), ...only ? { only } : {} });
-    };
-    const note = (n2) => {
-      if (!out.notes.includes(n2)) out.notes.push(n2);
-    };
-    const col = (re) => {
-      for (const cols of Object.values(columns || {})) for (const [h, v] of Object.entries(cols || {})) if (re.test(h) && v != null && v !== "" && v !== "-") return String(v).replace(/^\+/, "").trim();
-      return null;
-    };
-    const t = String(text || "").replace(/[’‘]/g, "'").replace(/\u2014/g, " - ");
-    const sentences3 = t.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
-    for (const s of sentences3) {
-      let m;
-      if (m = new RegExp(`bonus to (?:your |its )?(?:AC|Armor Class) equal to your (${AB_RE}) modifier(?: \\(minimum of \\+?(\\d+)\\))?`, "i").exec(s)) eff("ac", ab2(m[1]) + (m[2] ? ` min ${m[2]}` : ""), s);
-      else if (m = /\+(\d+) bonus to (?:your |its |the target's )?(?:AC|Armor Class)/i.exec(s)) eff("ac", +m[1], s);
-      else if (/(?:add|adds) the number (?:you )?roll(?:ed)?(?: on [^.]*?die)? to your (?:AC|Armor Class)|bonus to (?:your )?(?:AC|Armor Class) equal to the number (?:you )?roll/i.test(s)) eff("ac", "die", s);
-      if (m = /Speed increases by (\d+) feet/i.exec(s)) eff("speed", +m[1], s);
-      if (/Speed (?:is doubled|doubles)|\bdoubles? (?:your|its|their|the target's) (?:walking )?Speed/i.test(s)) eff("speedMul", 2, s);
-      if (m = /spell save DC of your (\w+) spells increases by (\d+)/i.exec(s)) eff("saveDc:" + m[1], +m[2], s);
-      else if ((m = /spell save DC[^.]*?increases by (\d+)/i.exec(s)) || (m = /\+(\d+) bonus to (?:your )?spell save DC/i.exec(s))) eff("saveDc", +m[1], s);
-      if (m = /\+(\d+) bonus to (?:your )?spell attack rolls/i.exec(s)) eff("spellAttack", +m[1], s);
-      else if (m = /\+(\d+) bonus to (?:your )?attack rolls/i.exec(s)) eff("attack", +m[1], s);
-      if (/Rage Damage column/i.test(s)) {
-        const v = col(/rage damage/i);
-        if (v && /^\d+$/.test(v)) eff("damage", +v, s, /using Strength/i.test(t) ? "Strength attacks" : "");
-        else note("Damage bonus from your class table (Rage Damage)");
-      } else if (m = /\+(\d+) bonus to (?:the )?damage rolls?/i.exec(s)) eff("damage", +m[1], s);
-      if (m = new RegExp(`maintain Concentration, you can add your (${AB_RE}) modifier`, "i").exec(s)) eff("conc", ab2(m[1]), s);
-      if (/can't maintain Concentration/i.test(s)) note("Can't keep Concentration");
-      if (/can't cast spells/i.test(s)) note("Can't cast spells");
-      if (m = /gain (\d+d\d+(?:\s*\+\s*\d+)?|\d+) Temporary Hit Points/i.exec(s)) eff("tempHp", /d/i.test(m[1]) ? m[1].replace(/\s+/g, "") : +m[1], s);
-      if (m = /adds? (\d*d\d+) to the (attack roll or (?:the )?sav(?:e|ing throw))/i.exec(s)) note(`Add ${m[1]} to attack rolls and saving throws`);
-      if (m = /subtracts? (\d*d\d+) from the (attack roll or (?:the )?sav(?:e|ing throw))/i.exec(s)) note(`Subtract ${m[1]} from attack rolls and saving throws`);
-      if ((m = /AC can(?:'t| ?not) be less than (\d+)/i.exec(s)) || (m = /Armor Class of (\d+) if its AC is lower/i.exec(s))) note(`AC at least ${m[1]}`);
-      if (m = /(?:Immunity to|immune to) the (\w+) condition/i.exec(s)) note(`Immune to ${m[1]}`);
-      if (m = new RegExp(`Temporary Hit Points equal to your (${AB_RE}|spellcasting ability) modifier at the start of each`, "i").exec(s)) note(`Temporary HP equal to your ${m[1]} modifier at the start of each turn`);
-      if (m = /Resistance to ([A-Za-z, ]+?) damage/i.exec(s)) {
-        const got = DAMAGE_TYPES2.filter((d) => new RegExp(`\\b${d}\\b`, "i").test(m[1]));
-        for (const d of got) if (!out.resist.includes(d)) out.resist.push(d);
-      }
-      if (m = /Resistance to every damage type except ([A-Za-z, ]+)/i.exec(s)) note(`Resistance to every damage type except ${m[1].replace(/\.$/, "")}`);
-      if (/\b(Advantage|Disadvantage)\b/.test(s) && !/\b(your allies|allies have|an ally|enemies have|each creature|other creatures)\b/i.test(s)) {
-        let rest = s;
-        for (const re of [/Opportunity Attacks? against you (?:has|have|are made with|is made with) (Advantage|Disadvantage)/i, /(?:makes|make) an Opportunity Attack against you (?:has|have) (Advantage|Disadvantage)/i, /Opportunity Attacks have (Advantage|Disadvantage) against you/i]) {
-          if (m = re.exec(rest)) {
-            adv("againstOA", /dis/i.test(m[1]) ? "dis" : "adv", s);
-            rest = rest.replace(m[0], "");
-          }
-        }
-        for (const re of [/attack rolls against you have (Advantage|Disadvantage)/i, /(?:has|have) (Advantage|Disadvantage) on attack rolls against you/i, /(Opportunity Attacks) have (Advantage|Disadvantage) against you/i, /attacks? against you (?:have|has|with) (Advantage|Disadvantage)/i]) {
-          if (m = re.exec(rest)) {
-            const x = /dis/i.test(m[m.length - 1]) ? "dis" : "adv";
-            adv("against", x, s, m[1] === "Opportunity Attacks" ? "Opportunity Attacks" : "");
-            rest = rest.replace(m[0], "");
-          }
-        }
-        for (const wm of rest.matchAll(new RegExp(`(${AB_RE}) (saving throws|checks) with (Advantage|Disadvantage)`, "gi"))) {
-          adv((/check/i.test(wm[2]) ? "check:" : "save:") + ab2(wm[1]), /dis/i.test(wm[3]) ? "dis" : "adv", s);
-          rest = rest.replace(wm[0], "");
-        }
-        const xm = /\b(Advantage|Disadvantage)\b/.exec(rest);
-        if (xm) {
-          const x = xm[1] === "Disadvantage" ? "dis" : "adv";
-          const after2 = rest.slice(xm.index);
-          if (/Constitution saving throws? (?:you make )?to maintain Concentration|on Concentration/i.test(after2)) adv("conc", x, s);
-          if (m = /attack rolls of (?:your )?(\w+) spells/i.exec(after2)) adv("spellAttack", x, s, `${m[1]} spells`);
-          else if (/attack rolls of [\w ]*?spells|spell attack rolls/i.test(after2)) adv("spellAttack", x, s);
-          else if (/attack rolls/i.test(after2)) adv("attack", x, s, /using Strength/i.test(after2) ? "Strength attacks" : "");
-          if (/\bInitiative\b/i.test(after2)) adv("initiative", x, s);
-          for (const sk of SKILL_NAMES) if (new RegExp(`\\(${sk}\\)|\\b${sk} checks`, "i").test(after2)) adv("skill:" + sk, x, s);
-          const listRe = new RegExp(`((?:${AB_RE})(?:(?:,\\s*|\\s+(?:and|or)\\s+|,\\s*(?:and|or)\\s+)(?:${AB_RE}))*)\\s+(checks?|saving throws?)`, "gi");
-          for (const lm of after2.matchAll(listRe)) {
-            if (/to maintain Concentration/i.test(after2.slice(lm.index, lm.index + lm[0].length + 30))) continue;
-            for (const w of lm[1].split(/,\s*|\s+(?:and|or)\s+/)) {
-              const a = ab2(w);
-              if (a) adv((/check/i.test(lm[2]) ? "check:" : "save:") + a, x, s);
-            }
-          }
-          if (/(?:Advantage|Disadvantage) on (?:all )?saving throws/i.test(after2)) adv("allSaves", x, s);
-        }
-      }
-      if (/until the start of your next turn/i.test(s)) out.duration = "turn";
-      if (!out.lasts && (m = /(?:lasts? (?:for )?|for )(1 minute|10 minutes|1 hour|8 hours|24 hours)/i.exec(s))) out.lasts = m[1];
-      if (!out.lasts && /lasts until the end of your next turn/i.test(s)) out.lasts = "until the end of your next turn, extended each turn";
-    }
-    if (out.resist.length) note(`Resistance to ${out.resist.join(", ")}`);
-    return out;
-  }
-
   // lib/trackers.js
   var clone11 = (o) => JSON.parse(JSON.stringify(o));
   var newKey = () => "tk-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -12830,10 +13535,10 @@ ${cleanName(f.name)}: ${p.text}`;
     if (x.length > 120) x = x.slice(0, 117).replace(/\s+\S*$/, "") + "\u2026";
     return x;
   }
-  var sentences = (text) => String(text || "").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/);
+  var sentences2 = (text) => String(text || "").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/);
   function hintsFrom(text) {
     const out = [];
-    for (const raw of sentences(text)) {
+    for (const raw of sentences2(text)) {
       const t = raw.trim();
       if (t.length < 20 || t.length > 320) continue;
       let when = null;
@@ -13784,442 +14489,6 @@ ${cleanName(f.name)}: ${p.text}`;
     const t = traceSkills(c, lib, lc);
     t.character.importMatched = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     return { character: t.character, notes };
-  }
-
-  // lib/richtext.js
-  var CONDITIONS = [
-    "Blinded",
-    "Charmed",
-    "Deafened",
-    "Exhaustion",
-    "Frightened",
-    "Grappled",
-    "Incapacitated",
-    "Invisible",
-    "Paralyzed",
-    "Petrified",
-    "Poisoned",
-    "Prone",
-    "Restrained",
-    "Stunned",
-    "Unconscious"
-  ];
-  var STAT_NAMES = ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"];
-  var STAT_ABBR = { Strength: "STR", Dexterity: "DEX", Constitution: "CON", Intelligence: "INT", Wisdom: "WIS", Charisma: "CHA" };
-  var DMG_TYPES = "acid|cold|fire|lightning|thunder|necrotic|radiant|poison|psychic|bludgeoning|piercing|slashing|force";
-  var DMG_TYPE_SRC = `(?<!\\d\\s)\\b((?:${DMG_TYPES})\\s+damage)\\b`;
-  var MECHANICS = [
-    "Bardic Inspiration",
-    "Sneak Attack",
-    "Channel Divinity",
-    "Divine Smite",
-    "Second Wind",
-    "Action Surge",
-    "Arcane Recovery",
-    "Circle Spells",
-    "Wild Shape",
-    "Lay on Hands",
-    "Pact Magic",
-    "Martial Arts",
-    "Flurry of Blows",
-    "Stunning Strike",
-    "Eldritch Invocations",
-    "Opportunity Attack",
-    "Attack of Opportunity",
-    "Death Saving Throw",
-    "Death Saving Throws",
-    "Death Save",
-    "Passive Perception",
-    "Passive Wisdom",
-    "Temporary Hit Points",
-    "Temporary Hit Point",
-    "Proficiency Bonus",
-    "Armor Class",
-    "Bonus Action",
-    "Fly Speed",
-    "Swim Speed",
-    "Walking Speed",
-    "Climbing Speed",
-    "Burrow Speed",
-    "Temporary HP",
-    "Temp HP",
-    "Sorcery Points",
-    "Focus Points",
-    "Ki Points",
-    "Superiority Dice",
-    "Spell Slots",
-    "Spell Slot",
-    "Long Rest",
-    "Short Rest",
-    "Difficult Terrain",
-    "Concentration",
-    "Initiative",
-    "Hit Points",
-    "Hit Point",
-    "Hit Dice",
-    "Hit Die",
-    "Cantrips",
-    "Cantrip",
-    "Emanation",
-    "Cylinder",
-    "Sphere",
-    "Cone",
-    "Cube",
-    "Line",
-    "Reaction",
-    "Action",
-    "Disengage",
-    "Dash",
-    "Dodge",
-    "Hide",
-    "Help",
-    "Ready",
-    "Search"
-  ];
-  var MECH_RE_SRC = "\\b(" + MECHANICS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\b";
-  var MECH_I_SRC = "\\b(melee\\s+(?:weapon\\s+)?attack|ranged\\s+(?:weapon\\s+)?attack|spell\\s+attack|attack\\s+roll|ability\\s+check|spellcasting\\s+ability\\s+modifier|spellcasting\\s+ability|ability\\s+modifier)\\b";
-  var fmtMod = (n2) => (n2 >= 0 ? "+" : "") + n2;
-  function inlineFmt(s, ctx = null) {
-    if (!s) return "";
-    s = String(s).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
-    s = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
-    for (const cond of CONDITIONS) s = s.replace(new RegExp(`\\b(${cond})\\b`, "g"), "<strong><em><u>$1</u></em></strong>");
-    s = s.replace(new RegExp(MECH_RE_SRC, "g"), "<strong><em>$1</em></strong>");
-    s = s.replace(new RegExp(MECH_I_SRC, "gi"), "<strong><em>$1</em></strong>");
-    s = s.replace(/\b((?:[A-Z][a-z]+\s+)?saving\s+throws?)\b/gi, (m) => `<strong><em>${m.replace(/\bsaving\b/i, "Saving").replace(/\bthrow\b/i, "Throw")}</em></strong>`);
-    s = s.replace(/\b(\d+d\d+(?:\s*[+\-]\s*\d+)?(?:\s+(?:of\s+)?(?:\w+\s+)?[Dd]amage)?)\b/g, "<strong><em>$1</em></strong>");
-    s = s.replace(new RegExp(DMG_TYPE_SRC, "gi"), "<strong><em>$1</em></strong>");
-    s = s.replace(/\b(\d+[\s\-]?(?:ft\.?|feet|foot)(?:[\s\-](?:cone|cube|line|sphere|cylinder|radius))?)\b/gi, "<strong><em>$1</em></strong>");
-    const mods = ctx?.mods;
-    if (mods) {
-      const statList = STAT_NAMES.join("|");
-      s = s.replace(new RegExp(`\\b((?:${statList}) or (?:${statList})) modifier\\b`, "g"), (match, pair) => {
-        const toks = pair.split(" or ").filter((st) => mods[st] != null).map((st) => `${STAT_ABBR[st]} ${fmtMod(mods[st])}`);
-        return `${match}${toks.length ? ` (<strong>${toks.join(" / ")}</strong>)` : ""}`;
-      });
-      for (const st of STAT_NAMES) if (mods[st] != null) s = s.replace(new RegExp(`\\b(${st} modifier)\\b(?! \\()`, "g"), `$1 (<strong>${fmtMod(mods[st])}</strong>)`);
-    }
-    return s;
-  }
-  function renderDesc(text, ctx = null) {
-    if (!text) return "";
-    if (/<\/?(?:div|p|br|span|b|i|em|strong|ul|ol|li|h\d)\b[^>]*>|&nbsp;|&amp;/i.test(text)) text = htmlToText(text);
-    if (ctx?.prof != null) text = String(text).replace(/your proficiency bonus(?!\s*\()/gi, (m) => `${m} (${fmtMod(ctx.prof)})`);
-    const f = (x) => inlineFmt(x, ctx);
-    const forced = /* @__PURE__ */ new Set();
-    const lines = String(text).replace(/\\n/g, "\n").split("\n").map((l, k) => {
-      const h = /^\s*#{1,6}\s*(\S.*?)\s*#*\s*$/.exec(l);
-      if (h) {
-        forced.add(k);
-        return h[1];
-      }
-      return l.includes("	") ? "| " + l.split("	").map((x) => x.trim()).join(" | ") + " |" : l;
-    });
-    const isPipe = (l) => /^\s*\|/.test(l) || /^[^|]+\|/.test(l);
-    const isSep = (l) => /^[\s|:\-]+$/.test(l);
-    const isBullet = (l) => /^[-•*]\s/.test(l);
-    const subRe = /^([A-Z][^.]{2,60})\.\s*(.*)/;
-    const SMALL = /* @__PURE__ */ new Set(["of", "the", "and", "a", "an", "to", "in", "on", "with", "for", "or", "at", "by", "from", "into", "vs"]);
-    const isHead = (h) => {
-      const w = h.trim().split(/\s+/);
-      if (w.length > 8 || /^(you|your|when|if|as|this|while|once|each|whenever|until|after|before|it|they|these|those)$/i.test(w[0])) return false;
-      return w.length <= 2 || w.every((x, k) => k === 0 || SMALL.has(x.toLowerCase()) || /^[A-Z0-9(“"'‘]/.test(x));
-    };
-    const collect = (j) => {
-      const rows = [];
-      while (j < lines.length) {
-        const t = lines[j].trim();
-        if (isPipe(t)) {
-          rows.push(t);
-          j++;
-        } else if (!t) {
-          let k = j + 1;
-          while (k < lines.length && !lines[k].trim()) k++;
-          if (k < lines.length && isPipe(lines[k].trim())) j++;
-          else break;
-        } else break;
-      }
-      return { rows, next: j };
-    };
-    const table = (rows) => {
-      const cells = (l) => {
-        const c = l.replace(/\t/g, " ").split("|").map((x) => x.trim());
-        if (c[0] === "") c.shift();
-        if (c[c.length - 1] === "") c.pop();
-        return c;
-      };
-      const sep = rows.findIndex(isSep), head = sep >= 1;
-      return '<table class="fd-table"><tbody>' + rows.map((l, ri) => isSep(l) ? "" : "<tr>" + cells(l).map((c) => {
-        const t = head && ri < sep ? "th" : "td";
-        return `<${t}>${f(c)}</${t}>`;
-      }).join("") + "</tr>").join("") + "</tbody></table>";
-    };
-    const bullets = (i2) => {
-      let h = '<ul class="fd-list">';
-      while (i2 < lines.length && isBullet(lines[i2].trim())) {
-        h += `<li>${f(lines[i2].trim().replace(/^[-•*]\s/, ""))}</li>`;
-        i2++;
-      }
-      return { h: h + "</ul>", i: i2 };
-    };
-    const bareHead = (k) => strictHead(k) || looseHead(k) && lines.some((_, j) => j !== k && strictHead(j));
-    const looseHead = (k) => {
-      const t = (lines[k] || "").trim();
-      if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
-      let j = k + 1;
-      while (j < lines.length && !lines[j].trim()) j++;
-      const n2 = (lines[j] || "").trim();
-      return !t.includes(",") && n2.length >= 12 && n2.split(/\s+/).length >= 3 && /^[A-Z]/.test(n2) && /[.!?”"]$/.test(n2) && !isPipe(n2) && !isHead(n2.replace(/[.!?]$/, ""));
-    };
-    const strictHead = (k) => {
-      if (forced.has(k)) return true;
-      const t = (lines[k] || "").trim();
-      if (!t || t.length > 40 || /[.:;!?,]$/.test(t) || isPipe(t) || isBullet(t) || !/^[A-Z]/.test(t) || t.split(/\s+/).length > 5 || !isHead(t)) return false;
-      let j = k + 1;
-      while (j < lines.length && !lines[j].trim()) j++;
-      const n2 = (lines[j] || "").trim();
-      const listy = (x) => /^[A-Z][^.:]*\((?:\d+(?:st|nd|rd|th)|cantrip|level \d+)[^)]*\)(?:\s*\([^)]*\))?$/i.test(x);
-      return n2.length > 30 && !isPipe(n2) && /[.!?)”"]$/.test(n2) && !(listy(t) && listy(n2));
-    };
-    const chosen = ctx?.chosen ? new Set([...ctx.chosen].map((x) => String(x).toLowerCase())) : null;
-    let html = "", i = 0, pastIntro = false;
-    while (i < lines.length) {
-      const t = lines[i].trim();
-      if (isPipe(t)) {
-        const r = collect(i);
-        i = r.next;
-        html += table(r.rows);
-        continue;
-      }
-      if (isBullet(t)) {
-        const r = bullets(i);
-        i = r.i;
-        html += r.h;
-        continue;
-      }
-      const sm = t.match(subRe);
-      const m = sm && isHead(sm[1]) ? sm : bareHead(i) ? [t, t, ""] : null;
-      if (m) {
-        let body = m[2] ? `<p class="fd-p">${f(m[2])}</p>` : "";
-        i++;
-        while (i < lines.length) {
-          const n2 = lines[i].trim();
-          if (!n2) {
-            i++;
-            continue;
-          }
-          const nm2 = n2.match(subRe);
-          if (nm2 && isHead(nm2[1]) || bareHead(i)) break;
-          if (isBullet(n2)) {
-            const r = bullets(i);
-            i = r.i;
-            body += r.h;
-            continue;
-          }
-          if (isPipe(n2)) {
-            const r = collect(i);
-            i = r.next;
-            body += table(r.rows);
-            continue;
-          }
-          body += `<p class="fd-p">${f(n2)}</p>`;
-          i++;
-        }
-        pastIntro = true;
-        const pick = chosen && chosen.has(m[1].trim().toLowerCase());
-        html += `<details open${pick ? ' class="opt-chosen"' : ""}><summary>${f(m[1])}${pick ? ' <span class="opt-tag">\u2713 Your choice</span>' : ""}</summary><div class="det-body">${body || '<p class="fd-p muted">\u2014</p>'}</div></details>`;
-        continue;
-      }
-      if (!t) {
-        i++;
-        continue;
-      }
-      html += `<p class="${pastIntro ? "fd-p" : "fd-intro"}">${f(t)}</p>`;
-      i++;
-    }
-    return html;
-  }
-  function cleanNote(html) {
-    const s = String(html || "");
-    const escT = (t) => t.replace(/&(?![a-z]+;|#\d+;)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    if (!/<[a-z/]/i.test(s)) return escT(s).replace(/\n/g, "<br>");
-    const keep = [];
-    const marked = s.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/<(\/?)([a-z0-9]+)\b[^<>]*>/gi, (m, close, tag) => {
-      const k = { strong: "b", em: "i" }[tag.toLowerCase()] || tag.toLowerCase();
-      if (!["b", "i", "u", "ul", "ol", "li", "br", "div", "p"].includes(k)) return "";
-      keep.push(k === "br" ? "<br>" : `<${close}${k}>`);
-      return `${keep.length - 1}`;
-    });
-    return escT(marked).replace(/\u0001(\d+)\u0002/g, (m, n2) => keep[+n2]).replace(/<(div|p)><br><\/\1>/g, "<br>").trim();
-  }
-
-  // lib/defences.js
-  var ABN2 = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
-  var ACTIVATED = /\b(Cost: \d+|Bonus Action|Magic action|as an action|take the \w+ action|as a Reaction|you can expend|expend (?:a|one|\d+)|spend (?:a|one|\d+) \w+ Points?|While active|while (?:it|this|the \w+) is active|for 1 minute|for 10 minutes|until the (?:start|end) of)\b/i;
-  var CONDITIONAL2 = /^(While|When|If|Until|As long as|Whenever|Once|For the duration|During)\b/i;
-  var OTHERS = /\b(a creature|another creature|allies|an ally|each creature|the target|that creature|one creature|willing creature|creatures of your choice)\b/i;
-  var sentences2 = (t) => String(t || "").split("\n").filter((l) => !l.includes("	")).join(" ").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/).map((s) => s.trim()).filter(Boolean);
-  var typesIn = (s) => DAMAGE_TYPES2.filter((d) => new RegExp(`\\b${d}\\b`, "i").test(s));
-  var cap4 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  var aboutYou = (s, at) => {
-    const pre = s.slice(0, at);
-    if (/\bignor\w*\s+(?:(?:a|the|any) )?(?:target|creature)?(?:s|’s|'s|s’|s')?\s*$/i.test(pre)) return false;
-    if (/^\s*(?:[A-Z][\w' ]+\.\s*)?$/.test(pre)) return true;
-    if (OTHERS.test(pre) && !/\byou and\b/i.test(pre)) return false;
-    return /\b(you|your)\b/i.test(pre);
-  };
-  var condOf = (s) => {
-    const m = /^((?:While|When|If|Until|As long as|Whenever|Once|For the duration|During)[^,]*),/i.exec(s);
-    if (m) return m[1].charAt(0).toLowerCase() + m[1].slice(1);
-    const t = /\b(while (?!(?:you (?:are )?)?(?:wear|wearing|hold|holding|carry|carrying|attuned))[^.,;]+)/i.exec(s);
-    return t ? t[1].trim() : "";
-  };
-  function readSentence(s, { itemName = "" } = {}) {
-    const out = [];
-    let m;
-    const push = (kind, what) => out.push({ kind, what });
-    const t = s.replace(/,?\s*while (?:you (?:are )?)?(?:wear|wearing|hold|holding|carry|carrying|attuned to) (?:this|the|it)\b[^,.]*/i, "");
-    for (const x of t.matchAll(/Resistance to ([^.]*?) damage((?:,?\s*(?:and|or)\s+[A-Z][a-z]+ damage)*)/gi)) {
-      if (!aboutYou(t, x.index)) continue;
-      const exc = /^\s*except ([^.]+)/i.exec(t.slice(x.index + x[0].length));
-      if (/^all\b/i.test(x[1]) && exc) push("resist", `All damage except ${typesIn(exc[1]).join(", ") || exc[1]}`);
-      else if (/\ball damage except\b/i.test(x[0])) push("resist", `All damage except ${typesIn(x[1]).join(", ")}`);
-      else if (m = /the damage type (?:determined by|of|chosen for) your ([A-Z][\w’' ]+?) trait/i.exec(x[1] + " damage" + t.slice(x.index + x[0].length))) push("resist", { ref: m[1] });
-      else if (/^an?$/i.test(x[1].trim()) && /^ type\b/i.test(t.slice(x.index + x[0].length))) push("resist", "A damage type (see the feature)");
-      else if (/\bone damage type\b|\bone type\b|the chosen type|of your choice/i.test(t.slice(x.index, x.index + x[0].length + 16))) {
-        const n2 = typesIn(itemName);
-        if (n2.length) n2.forEach((d) => push("resist", d));
-        else push("resist", "One damage type (choose)");
-      } else typesIn(x[1] + (x[2] || "")).forEach((d) => push("resist", d));
-    }
-    for (const x of t.matchAll(/Resistance to the damage (?:of|from|dealt by) spells/gi)) if (aboutYou(t, x.index)) push("resist", "Damage from spells");
-    for (const x of t.matchAll(/Vulnerability to ([^.]*?) damage((?:,?\s*(?:and|or)\s+[A-Z][a-z]+ damage)*)/gi)) if (aboutYou(t, x.index)) typesIn(x[1] + (x[2] || "")).forEach((d) => push("vuln", d));
-    for (const x of t.matchAll(/Immunity to ([^.]*?) damage((?:,?\s*(?:and|or)\s+[A-Z][a-z]+ damage)*)/gi)) if (aboutYou(t, x.index)) typesIn(x[1] + (x[2] || "")).forEach((d) => push("immune", d));
-    for (const x of t.matchAll(/(?:Immunity to|immune to) (?:the )?([A-Z][a-z]+)(?: and ([A-Z][a-z]+))?(?: conditions?)?/g)) {
-      if (!aboutYou(t, x.index)) continue;
-      for (const w of [x[1], x[2]]) if (w && CONDITIONS.includes(cap4(w.toLowerCase()))) push("immune", `${cap4(w.toLowerCase())} (condition)`);
-    }
-    for (const x of t.matchAll(/(?:you )?can(?:'|’)t be (charmed|frightened|poisoned|paralyzed|petrified|stunned|blinded|deafened)/gi)) if (aboutYou(t, x.index) || /^you/i.test(x[0])) push("immune", `${cap4(x[1].toLowerCase())} (condition)`);
-    if (/magic can(?:'|’)t put you to sleep/i.test(t)) push("immune", "Magical sleep");
-    if (/\bimmun\w* to disease\b/i.test(t)) push("immune", "Disease");
-    for (const x of t.matchAll(/\b(Advantage|Disadvantage) on ([^.]*?saving throws?[^.]*)/g)) {
-      if (!aboutYou(t, x.index)) continue;
-      const rest = x[2].split(/,\s*(?:and|but)\s+(?:you|your)\b|;/)[0].replace(/saving throws? you make to/i, "saves to").replace(/saving throws?/i, "saves").replace(/\s+$/, "");
-      const abs = Object.keys(ABN2).filter((a) => new RegExp(`\\b${a}\\b`, "i").test(rest.split(/\bsaves\b/)[0]));
-      out.push({ kind: "saves", what: `${x[1] === "Advantage" ? "Advantage" : "Disadvantage"} on ${rest}`, x: x[1] === "Advantage" ? "adv" : "dis", abs: abs.map((a) => ABN2[a]) });
-    }
-    if ((m = /bonus to (?:all )?(?:your )?saving throws equal to your (\w+) modifier/i.exec(t)) && aboutYou(t, m.index)) out.push({ kind: "saves", what: `Bonus to saves equal to your ${cap4(m[1])} modifier`, x: "bonus" });
-    return out;
-  }
-  function defences(c, lib, d = null) {
-    const res = { resist: [], immune: [], vuln: [], saves: [], when: [] };
-    const seen = /* @__PURE__ */ new Set();
-    const add = (kind, what, why, { note = "", when = "", own = false, id = null, x = null } = {}) => {
-      const k = `${kind}|${fold(what)}|${when ? fold(why) : ""}`;
-      if (!when && seen.has(k)) {
-        const e2 = res[kind].find((y) => fold(y.what) === fold(what));
-        if (e2 && why && !e2.why.split(", ").includes(why)) e2.why += `, ${why}`;
-        return;
-      }
-      seen.add(k);
-      const e = { kind, what, why, ...note ? { note } : {}, ...own ? { own } : {}, ...id ? { id } : {}, ...x ? { x } : {} };
-      if (when) res.when.push({ ...e, when });
-      else res[kind].push(e);
-    };
-    const fromText = (text, why, { item = "", activated = null } = {}) => {
-      const act = activated ?? ACTIVATED.test(String(text || ""));
-      for (const s of sentences2(text)) {
-        for (const g0 of readSentence(s, { itemName: item })) {
-          let g = g0;
-          if (g.what === "A damage type (see the feature)" && c.play?.landType) {
-            const row = String(text || "").split("\n").find((l) => l.includes("	") && fold(l).startsWith(fold(c.play.landType)));
-            const ts = row ? typesIn(row) : [];
-            if (ts.length) g = { ...g, what: `${ts[0]} (${c.play.landType} land)` };
-          }
-          if (g.what && typeof g.what === "object") {
-            const pick = (c.custom?.features || []).find((f) => fold(f.group || "") === fold(g.what.ref));
-            const ts = pick ? typesIn(`${pick.name} ${pick.text || ""}`) : [];
-            if (ts.length) {
-              for (const d2 of ts.slice(1)) add(g.kind, d2, why, { note: s });
-              g = { ...g, what: ts[0] };
-            } else g = { ...g, what: `${g.what.ref} damage type (choose your ${g.what.ref})` };
-          }
-          const cond = condOf(s);
-          const when = cond || (act || CONDITIONAL2.test(s) ? "when used" : "");
-          add(g.kind, g.what, why, { note: s, when, x: g.x });
-        }
-      }
-    };
-    if (!lib) return res;
-    for (const { cls, level } of classLevels(c)) {
-      const ce = lib.find("class", cls), sub = (c.subclasses || {})[cls], se = sub ? lib.find("subclass", sub) : null;
-      for (const f of featuresUpTo(ce, level)) fromText(f.text, `${cls}: ${f.name}`);
-      for (const f of featuresUpTo(se, level)) fromText(f.text, `${sub}: ${f.name}`);
-    }
-    const sp = c.species ? lib.find("species", c.species) : null;
-    if (sp) for (const t of speciesTraits(sp)) fromText(t.text, `${sp.name}: ${t.name}`);
-    for (const f of c.feats || []) {
-      const fe = lib.find("feat", String(f.name).replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", f.name);
-      if (fe) fromText(fe.text, `Feat: ${fe.name}`);
-    }
-    for (const f of c.custom?.features || []) fromText(f.text, f.group ? `${f.group}: ${f.name}` : f.name);
-    for (const sp2 of spiritsOnYou(c, lib)) fromText(benefitForYou(sp2), `Spirit: The ${sp2.name}`);
-    const tables = equipmentTables(lib);
-    for (const it of c.inventory || []) {
-      if (!it.equipped) continue;
-      const r = resolveItem(lib, tables, it);
-      if (r.needsAttunement && !r.attuned) continue;
-      if (r.text) fromText(r.text, it.name, { item: it.name });
-      if (r.magic?.saveBonus) add("saves", `+${r.magic.saveBonus} on saves`, it.name, { x: "bonus" });
-    }
-    const p = actionPrefs(c);
-    for (const k of c.play?.activeModes || []) {
-      const m = p.modes[k];
-      if (!m) continue;
-      for (const t of m.resist || []) add("resist", t, `${m.label || k} (on)`);
-    }
-    for (const a of modeMarks(c)) if (/^save:|^allSaves$/.test(a.target)) add("saves", `${a.x === "adv" ? "Advantage" : "Disadvantage"} on ${a.target === "allSaves" ? "all" : a.target.slice(5)} saves`, `${a.why} (on)`, { x: a.x });
-    for (const o of c.defences || []) if (res[o.kind]) add(o.kind, o.what, o.why || "Added by you", { own: true, id: o.id, x: o.kind === "saves" ? /^dis/i.test(o.what) ? "dis" : /^adv/i.test(o.what) ? "adv" : "bonus" : null });
-    const always = new Set(["resist", "immune", "vuln", "saves"].flatMap((k) => res[k].map((e) => `${k}|${fold(e.what)}`)));
-    res.when = res.when.filter((e) => !always.has(`${e.kind}|${fold(e.what)}`));
-    return res;
-  }
-  function parseDdbDefences(text) {
-    const out = [];
-    for (const part of String(text || "").split(/\n+|;\s*/)) {
-      const m = /^\s*(Resistances?|Immunit(?:y|ies)|Vulnerabilit(?:y|ies))\s*[-–•:]\s*(.+)$/i.exec(part);
-      if (!m) continue;
-      const kind = /^res/i.test(m[1]) ? "resist" : /^imm/i.test(m[1]) ? "immune" : "vuln";
-      for (const w of m[2].split(/\s*[,•]\s*/)) if (w.trim()) out.push({ kind, what: w.trim() });
-    }
-    return out;
-  }
-  function damageAfterDefences(n2, type, defs, extra = []) {
-    const amount0 = Math.max(0, Math.floor(+n2 || 0));
-    if (!type || !defs) return { amount: amount0, steps: [], kinds: /* @__PURE__ */ new Set() };
-    const hit = (list) => (list || []).filter((e) => fold(e.what) === fold(type) || typesIn(e.what).some((t) => fold(t) === fold(type)));
-    const im = [...hit(defs.immune), ...extra.filter((e) => e.kind === "immune")];
-    const rs = [...hit(defs.resist), ...extra.filter((e) => e.kind === "resist")];
-    const vu = [...hit(defs.vuln), ...extra.filter((e) => e.kind === "vuln")];
-    const why = (l) => [...new Set(l.map((e) => e.why).filter(Boolean))].join(", ");
-    if (im.length) return { amount: 0, steps: [`Immunity${why(im) ? ` (${why(im)})` : ""}`], kinds: /* @__PURE__ */ new Set(["immune"]) };
-    let a = amount0;
-    const steps = [], kinds = /* @__PURE__ */ new Set();
-    if (rs.length) {
-      a = Math.floor(a / 2);
-      steps.push(`Resistance${why(rs) ? ` (${why(rs)})` : ""}: halved`);
-      kinds.add("resist");
-    }
-    if (vu.length) {
-      a *= 2;
-      steps.push(`Vulnerability${why(vu) ? ` (${why(vu)})` : ""}: doubled`);
-      kinds.add("vuln");
-    }
-    return { amount: a, steps, kinds };
-  }
-  function conditionalAgainst(type, defs) {
-    if (!type || !defs) return [];
-    return (defs.when || []).filter((e) => ["resist", "immune", "vuln"].includes(e.kind) && (fold(e.what) === fold(type) || typesIn(e.what).some((t) => fold(t) === fold(type))));
   }
 
   // lib/ddb.js
@@ -16021,6 +16290,7 @@ ${cleanName(f.name)}: ${p.text}`;
   async function restSummary(e) {
     const list = e.changes.length ? `<ul class="changes rest-done ${e.rest === "long" ? "lr" : "sr"}">${e.changes.map((x) => `<li>${ico(/roll .* for charges/.test(x) ? "fa:dice" : /HP|Hit dice|hit dice/.test(x) ? "fa:heart" : /slot/i.test(x) ? "fa:wand-magic-sparkles" : /Exhaustion/.test(x) ? "fa:bed" : /concentrat/i.test(x) ? "fa:xmark" : "fa:rotate")}<span>${esc(x.replace(/:\s*charges back to/i, " back to"))}</span></li>`).join("")}</ul>` : '<p class="muted">Nothing needed resetting.</p>';
     await ask(e.rest === "long" ? "Long Rest done" : "Short Rest done", list + (e.notes ? `<div class="banner"><b>Your rest notes:</b> ${esc(e.notes)}</div>` : ""));
+    await inspOn(e.rest === "long" ? "long" : "short", e.rest === "long" ? "Long Rest" : "Short Rest");
   }
   var rollMode = (extra = null) => {
     const m = state.char?.play?.rollMode || null;
@@ -16028,16 +16298,18 @@ ${cleanName(f.name)}: ${p.text}`;
     if (!m) return extra;
     return m === extra ? m : "normal";
   };
-  function rollTest(label, bonus, extra = null) {
+  function rollTest(label, bonus, extra = null, critOn = 20) {
     const mode = rollMode(extra);
     const r = d20(bonus, mode);
     const how = r.rolls.length > 1 ? `${mode === "adv" ? "adv" : "dis"} ${r.rolls.join(" / ")}` : `d20 ${r.kept}`;
-    const special = r.nat20 ? " \xB7 natural 20" : r.nat1 ? " \xB7 natural 1" : "";
+    r.crit = r.nat20 || critOn < 20 && r.kept >= critOn;
+    const special = r.nat20 ? " \xB7 natural 20" : r.crit ? ` \xB7 natural ${r.kept}: Critical Hit` : r.nat1 ? " \xB7 natural 1" : "";
     logRoll(`${label}: ${r.total} (${how} ${sign(bonus)})${special}`);
     state.rolls = state.rolls.slice(0, 30);
     toast(`${esc(label)}: <b>${r.total}</b> <span class="muted">(${how} ${sign(bonus)})${special}</span>`, "roll" + (r.nat1 ? " bad" : ""), 4500, true);
     const log = $("#rollLog");
     if (log) log.innerHTML = rollLogHtml();
+    if (r.nat1 && state.char) setTimeout(() => inspOn("nat1", "Natural 1"), 600);
     return r;
   }
   function logRoll(x) {
@@ -17458,7 +17730,59 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (type && steps.length) toast(`${raw} ${type} \u2192 ${n2}: ${steps.join(" \xB7 ")}`, n2 < raw ? "ok" : "warn", 6e3);
     if (!n2) return;
     await apply(damage(CL(), LB(), n2));
-    if (was > 0 && currentHp(CL(), derive(CL(), LB())) > 0) remindNow(`Took ${n2} damage`, remindersAt(CL(), LB(), "hurt"));
+    const d1 = derive(CL(), LB()), now3 = currentHp(CL(), d1);
+    if (was > d1.hpMax / 2 && now3 > 0 && now3 <= d1.hpMax / 2) await bloodiedNow();
+    if (was > 0 && now3 > 0) remindNow(`Took ${n2} damage`, remindersAt(CL(), LB(), "hurt"));
+  }
+  function rollNotesHtml(DF, svIcon) {
+    const line = (e, lead2 = "") => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${lead2}${esc(e.what.replace(/^(Advantage|Disadvantage) on /, "").replace(/^\+\d+ on /, ""))} <span class="muted small">${esc(e.why)}</span></span></div>`;
+    const AUTO = { bloodied: "given when damage makes you Bloodied", long: "given when you finish a Long Rest", short: "given when you finish a rest", nat1: "given when you roll a natural 1", init: "given when you roll Initiative" };
+    const insp = (DF.insp || []).map((e) => `<div class="sv-n"><span class="sv-ic i" title="Heroic Inspiration">\u25C6</span><span>${esc(e.what || "See the feature")} <span class="muted small">${esc(e.why)}${e.auto ? ` \xB7 ${AUTO[e.auto]}` : " \xB7 tap \u25C7 Insp. yourself"}</span></span></div>`);
+    const rows = [...(DF.checks || []).map((e) => line(e)), ...(DF.init || []).map((e) => line({ ...e, what: "Initiative" })), ...(DF.attacks || []).map((e) => line(e)), ...insp.length ? [`<div class="sv-h small muted">Heroic Inspiration when\u2026</div>`, ...insp] : []];
+    return rows.length ? `<div class="sv-notes">${rows.join("")}</div>` : "";
+  }
+  function rulesCardHtml(DF) {
+    const applied = [
+      ...(D.speedFeat || []).map((x) => `Speed +${x.n} ft. <span class="muted small">${esc(x.why)}</span>`),
+      ...(D.otherSpeeds || []).map((x) => `${esc(x.kind)} Speed ${x.ft} ft. <span class="muted small">${esc(x.why)}</span>`),
+      ...(D.hpFeat || []).map((x) => `Hit Point maximum +${x.n} <span class="muted small">${esc(x.why)}</span>`),
+      ...D.critOn < 20 ? [`Critical Hit on ${D.critOn}\u201320 <span class="muted small">${esc(D.critWhy)}</span>`] : [],
+      ...D.carrySize?.length ? [`Carrying capacity as one size larger <span class="muted small">${esc(D.carrySize.join(", "))}</span>`] : []
+    ];
+    const un = DF.unread || [];
+    if (!applied.length && !un.length) return "";
+    const byWhy = /* @__PURE__ */ new Map();
+    for (const u of un) {
+      if (!byWhy.has(u.why)) byWhy.set(u.why, []);
+      byWhy.get(u.why).push(u);
+    }
+    return `<div class="card" id="rulesCard"><h3>Rules from your features</h3>
+    ${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}
+    ${un.length ? `<div class="rules-un"><div class="rules-un-h">\u26A0 ${un.length} rule${un.length === 1 ? "" : "s"} the sheet doesn\u2019t apply: check ${un.length === 1 ? "it" : "them"} yourself</div>
+      ${[...byWhy].map(([why, l]) => `<div class="rules-un-f"><b>${esc(why)}</b>${l.map((u) => `<div class="small"><span class="tag">${esc(u.label)}</span> ${esc(u.s)}</div>`).join("")}</div>`).join("")}</div>` : ""}
+  </div>`;
+  }
+  async function inspOn(auto, lead2) {
+    const gifts = (dmgDefs()?.insp || []).filter((g) => g.auto === auto || auto === "long" && g.auto === "short");
+    for (const g of gifts) {
+      const name = String(g.why).replace(/^[^:]*:\s*/, "");
+      const t = derive(CL(), LB()).trackers.find((x) => fold(x.link || x.label || "") === fold(name));
+      if (t && t.left <= 0) {
+        toast(`${lead2}. ${esc(name)}: Heroic Inspiration already used until you finish a ${t.reset === "short" ? "Short or Long" : "Long"} Rest.`, "warn", 6e3);
+        continue;
+      }
+      if (CL().play?.inspiration) {
+        if (auto !== "long" && auto !== "short") toast(`${lead2}. ${esc(name)} would give you Heroic Inspiration, but you already have it (nothing used).`, "", 6e3);
+        continue;
+      }
+      let next = setInspiration(CL(), true).character;
+      if (t && auto !== "long" && auto !== "short") next = useTracker(next, LB(), t.key, 1).character;
+      await apply({ character: next, events: [] });
+      toast(`<b>${esc(lead2)}.</b> ${esc(name)}: you gain Heroic Inspiration${t && auto !== "long" && auto !== "short" ? ` (${esc(t.label)} used until you rest)` : ""}.`, "done", 7e3, true);
+    }
+  }
+  async function bloodiedNow() {
+    await inspOn("bloodied", "Bloodied");
   }
   function remindNow(title, list, ms = 9e3) {
     if (!list.length) return;
@@ -20501,12 +20825,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (e.attackKey) {
       const a = D.attacks.find((x) => x.key === e.attackKey);
       if (a) {
-        const crit2 = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name);
+        const crit2 = state.rolls[0] && /natural 20|Critical Hit/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name);
         rollDamage(a, !!e.two, !!crit2);
       }
       return;
     }
-    const crit = e.type !== "heal" && state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(r.name);
+    const crit = e.type !== "heal" && state.rolls[0] && /natural 20|Critical Hit/.test(state.rolls[0]) && state.rolls[0].startsWith(r.name);
     if (e.pick) r = { ...r, name: `${r.name} \xB7 ${e.pick.source}` };
     const expr = crit ? e.dice.replace(/(\d+)d(\d+)/g, (_, n2, d) => `${2 * n2}d${d}`) : e.dice;
     const res = rollExpr(expr);
@@ -20924,7 +21248,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function defencesCardHtml(DF) {
     const chip = (e) => `<span class="df-chip${e.own ? " own" : ""}" title="${esc(e.why + (e.note ? ": " + e.note : ""))}">${esc(e.what)} <small>${esc(e.why)}</small>${e.own ? `<button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.what)}">\xD7</button>` : ""}</span>`;
     const row = (label, list) => `<div class="df-row"><span class="df-k">${label}</span><span class="df-v">${list.length ? list.map(chip).join("") : '<span class="muted">None</span>'}</span></div>`;
-    const KIND = { resist: "Resistance", immune: "Immunity", vuln: "Vulnerability", saves: "Saves" };
+    const KIND = { resist: "Resistance", immune: "Immunity", vuln: "Vulnerability", saves: "Saves", checks: "Checks" };
     const groups = /* @__PURE__ */ new Map();
     for (const e of DF.when) {
       const k = `${e.kind}|${e.why}|${e.when}`;
@@ -20970,7 +21294,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li${mhl("save:" + k)[0]}" ${mhl("save:" + k)[1] ? `title="${esc(mhl("save:" + k)[1])}"` : ""}><span class="dot ${D.saves[k].prof ? "p1" : ""}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad("save:" + k)}<span class="b num${bcls("save:" + k)}" ${why("save:" + k) ? `title="${esc(why("save:" + k))}"` : ""}>${marks["save:" + k] === "fail" ? "Fail" : sign(D.saves[k].bonus)}</span></div>`).join("")}</div></div>`;
     const DF = defences(c, LB(), D);
     const svIcon = (x) => x === "adv" ? '<span class="sv-ic a" title="Advantage">A</span>' : x === "dis" ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
-    const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, ""))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">\xD7</button>` : ""}</span></div>`).join("")}</div>` : "";
+    const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, "").replace(/^\+\d+ on /, ""))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">\xD7</button>` : ""}</span></div>`).join("")}</div>` : "";
     const savesAll = saves.replace(/<\/div>$/, svNotes + "</div>");
     const dot = (n2, s) => {
       const cls = s.prof === 2 ? "p2" : s.prof ? "p1" : s.half ? "half" : "";
@@ -20984,13 +21308,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const other = `<div class="card"><h3><span class="grow">Senses and proficiencies</span>${locked ? "" : '<button data-act="profEdit">\u270E Edit</button>'}</h3>
     <dl class="kv">
     ${sensesList(c).length ? `<dt>Senses</dt><dd>${esc(sensesList(c).join(", "))}</dd>` : ""}
+    <dt>Speed</dt><dd>${D.speed} ft.${(D.otherSpeeds || []).map((x) => `, ${esc(x.kind)} ${x.ft} ft.`).join("")}${(D.speedFeat || []).length || (D.otherSpeeds || []).length ? ` <span class="muted small">(${esc([.../* @__PURE__ */ new Set([...(D.speedFeat || []).map((x) => `${x.why} +${x.n} ft.`), ...(D.otherSpeeds || []).map((x) => x.why)])].join("; "))})</span>` : ""}</dd>
+    ${D.critOn < 20 ? `<dt>Critical Hit</dt><dd>${D.critOn}\u201320 with weapons and Unarmed Strikes <span class="muted small">(${esc(D.critWhy)})</span></dd>` : ""}
     ${casting}
     ${pr.armor?.length ? `<dt>Armour</dt><dd>${esc(pr.armor.join(", "))}</dd>` : ""}${pr.weapons?.length ? `<dt>Weapons</dt><dd>${esc(pr.weapons.join(", "))}</dd>` : ""}
     ${masteries.length ? `<dt>Weapon Mastery</dt><dd>${esc(masteries.join(", "))}</dd>` : ""}
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(", "))}</dd>` : ""}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(", "))}</dd>` : ""}
     </dl></div>`;
     const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[["Perception", pv.Perception], ["Investigation", pv.Investigation], ["Insight", pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join("")}</div></div>`;
-    return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills, passives, log: logCardHtml(), other };
+    return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, rollNotesHtml(DF, svIcon) + "</div>"), passives, log: logCardHtml(), other: other + rulesCardHtml(DF) };
   }
   function castingShown() {
     const cls = D.casting.filter((x) => x.type !== "other");
@@ -22332,8 +22658,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         const r = actRow(el.dataset.key);
         if (r && r.hit) {
           const ad = r.kind === "spell" ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === "none" ? null : D.attackAd?.x || null;
-          const t = rollTest(`${r.name}`, r.hit.attack, ad);
-          if (t.nat20) toast("Natural 20: tap the damage for critical damage (dice doubled)", "alert", 4e3);
+          const t = rollTest(`${r.name}`, r.hit.attack, ad, r.attackKey ? D.critOn || 20 : 20);
+          if (t.crit) toast(`${t.nat20 ? "Natural 20" : `Critical Hit on ${t.kept} (${esc(D.critWhy)})`}: tap the damage for critical damage (dice doubled)`, "alert", 4e3);
           if (r.attackKey && r.group === "action") await markAttack(D.attacks.find((x) => x.key === r.attackKey));
           else await markEco(r.group);
         }
@@ -22465,8 +22791,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "atkRoll": {
         const a = D.attacks.find((x) => x.key === el.dataset.key);
         if (a) {
-          const r = rollTest(`${a.name} attack`, a.attack, atkAdFor(a));
-          if (r.nat20) toast("Natural 20: tap the damage for critical damage (dice doubled)", "alert", 4e3);
+          const r = rollTest(`${a.name} attack`, a.attack, atkAdFor(a), D.critOn || 20);
+          if (r.crit) toast(`${r.nat20 ? "Natural 20" : `Critical Hit on ${r.kept} (${esc(D.critWhy)})`}: tap the damage for critical damage (dice doubled)`, "alert", 4e3);
           const g = (state.actRows?.length ? state.actRows : actionRows(CL(), LB(), D)).find((x) => x.attackKey === a.key)?.group || "action";
           await (g === "action" ? markAttack(a) : markEco(g));
         }
@@ -22475,7 +22801,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "dmgRoll": {
         const a = D.attacks.find((x) => x.key === el.dataset.key);
         if (!a) return;
-        const crit = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name) ? true : false;
+        const crit = state.rolls[0] && /natural 20|Critical Hit/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name) ? true : false;
         rollDamage(a, !!el.dataset.two, crit);
         {
           const g = (state.actRows?.length ? state.actRows : actionRows(CL(), LB(), D)).find((r) => r.attackKey === a.key)?.group || "action";
@@ -22956,6 +23282,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "rollInit": {
         const a = [CL().play?.initAdv ? "adv" : null, D.initAd && D.initAd.x !== "none" ? D.initAd.x : null].filter(Boolean);
         rollTest("Initiative", D.initiative, a.length === 2 && a[0] !== a[1] ? null : a[0] || null);
+        setTimeout(() => inspOn("init", "Initiative"), 600);
         if (!inBattle()) {
           lsSet("dockMin", false);
           await setPlay({ battle: { round: 1 }, turn: {} }, ["battle", "turn"]);
@@ -25655,6 +25982,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       toast(`Kept ${esc(old)}`);
     }
   }
+  function subFullHtml(e) {
+    const items = (e.sections || []).flatMap((s) => s.items || []).filter((i) => i.name);
+    return `<div class="sub-full">${e.text ? `<div class="txt rt">${renderDesc(e.text, descCtx())}</div>` : ""}${items.map((i) => `<h4 class="sub-f">${esc(i.name)}${+i.level ? ` <span class="lv">Level ${i.level}</span>` : ""}</h4><div class="txt rt">${renderDesc(i.text || "No text in your database.", descCtx())}</div>`).join("")}</div>`;
+  }
   async function chooseSubclassDialog(p, about, later, opts = {}) {
     const lib = LB();
     const subs = lib.subclassesOf(p.cls).filter(allowed).sort(bySub);
@@ -25665,7 +25996,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const v = await ask(
       p.title,
       `${about}<div class="choice">${subs.map((e) => `<details class="opt"><summary><span><b>${esc(e.name)}</b> <span class="muted small">${esc(e.source || "")}</span></span></summary>
-      ${e.fields?.Tagline ? `<p class="muted">${esc(e.fields.Tagline)}</p>` : ""}<ul class="small">${(e.sections || []).flatMap((s) => s.items || []).filter((i) => +i.level).map((i) => `<li>${esc(i.name)} <span class="muted">level ${i.level}</span></li>`).join("")}</ul>
+      ${e.fields?.Tagline ? `<p class="muted">${esc(e.fields.Tagline)}</p>` : ""}${subFullHtml(e)}
       <button type="button" class="primary" data-sub="${esc(e.name)}">Choose ${esc(e.name)}</button></details>`).join("")}</div>`,
       later,
       { onBody: (ev, finish) => {
@@ -29156,7 +29487,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       } else if (method === "pointbuy") {
         const spent = pointsSpent(pb);
         note = `<p>Points left: <b class="num">${POINT_BUDGET - spent}</b> of ${POINT_BUDGET} <span class="small muted">(8 to 15; 14 costs 7, 15 costs 9)</span></p>`;
-        rows = ABILITIES.map((a) => `<div class="row"><span style="width:110px">${ABILITY_NAMES[a]}</span><button type="button" data-pb="${a}" data-d="-1" ${pb[a] <= 8 ? "disabled" : ""} aria-label="Lower">\u2212</button><b class="num" style="width:28px;text-align:center">${pb[a]}</b><button type="button" data-pb="${a}" data-d="1" ${pb[a] >= 15 || POINT_COST[pb[a] + 1] - POINT_COST[pb[a]] > POINT_BUDGET - spent ? "disabled" : ""} aria-label="Raise">+</button>${fin(a, b2)}</div>`).join("");
+        rows = ABILITIES.map((a) => `<div class="row"><span style="width:110px">${ABILITY_NAMES[a]}</span><button type="button" data-pb="${a}" data-d="-1" ${pb[a] <= 8 ? "disabled" : ""} aria-label="Lower">\u2212</button><b class="num" style="width:28px;text-align:center">${pb[a]}</b>${(() => {
+          const step = pb[a] < 15 ? POINT_COST[pb[a] + 1] - POINT_COST[pb[a]] : 0;
+          return `<button type="button" class="pb-plus" data-pb="${a}" data-d="1" ${!step || step > POINT_BUDGET - spent ? "disabled" : ""} aria-label="${step ? `Raise to ${pb[a] + 1}: costs ${step} point${step > 1 ? "s" : ""}` : "Already 15, the highest"}" title="${step ? `Raise to ${pb[a] + 1}: costs ${step}` : "15 is the highest"}"><b>+</b>${step ? `<small>${step} pt${step > 1 ? "s" : ""}</small>` : ""}</button>`;
+        })()}${fin(a, b2)}</div>`).join("");
       } else {
         rows = ABILITIES.map((a) => `<label class="row"><span style="width:110px">${ABILITY_NAMES[a]}</span><input type="number" data-man="${a}" value="${manual[a]}" min="1" max="30" style="width:70px">${fin(a, b2)}</label>`).join("");
       }
@@ -30373,7 +30707,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 237;
+  var BUILD = 238;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

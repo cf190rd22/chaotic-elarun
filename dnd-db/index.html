@@ -3224,7 +3224,7 @@ body.board-open { overflow: hidden; }
 .bd-cells rect { fill: var(--tc) !important; opacity: .30; }
 .bd-tpl.sel ~ .bd-cells rect, .bd-cells.sel rect { opacity: .4; }
 /* top bar: building tools tucked away */
-#board:not(.tools) .bd-top [data-bd="maps"], #board:not(.tools) .bd-top [data-bd="zone"], #board:not(.tools) .bd-top [data-bd="props"], #board:not(.tools) .bd-top .bd-ug, #board:not(.tools) .bd-top .bd-viewseg { display: none !important; }
+#board:not(.tools) .bd-top [data-bd="maps"], #board:not(.tools) .bd-top [data-bd="zone"], #board:not(.tools) .bd-top [data-bd="props"], #board:not(.tools) .bd-top .bd-ug{ display: none !important; }
 .bd-toolsbtn.on { background: #2b7de9 !important; color: #fff !important; border-color: #2b7de9 !important; }
 /* turn strip */
 .bd-turn { display: flex; gap: 8px; align-items: stretch; margin: 2px 0 6px; }
@@ -3244,8 +3244,15 @@ body.board-open { overflow: hidden; }
 .bd-keys { position: absolute; right: 16px; bottom: 70px; z-index: 20; width: 340px; padding: 14px 16px; border-radius: 14px; background: #0b1017f2; border: 1px solid #2b3a4d; box-shadow: 0 10px 40px rgba(0,0,0,.5); font-size: 13px; }
 .bd-keys dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 8px 0; } .bd-keys dt { font-weight: 700; color: #fff; white-space: nowrap; } .bd-keys dd { margin: 0; color: #c7d2de; }
 /* v .18b: softer walk glow, one set of turn buttons, no shouting labels */
-#board#board .bd-halo.move { background: radial-gradient(closest-side, rgba(255,176,32,.16), rgba(255,176,32,.11) 70%, rgba(255,176,32,.05) 90%, rgba(255,176,32,0)); }
-#board#board .bd-halo.reach { background: radial-gradient(closest-side, rgba(255,59,59,.15), rgba(255,59,59,.08) 70%, rgba(255,59,59,0)); }
+/* the move and Dash areas: clear edges you can see over any floor colour. Square, because a diagonal step is 5 ft like any other */
+#board#board .bd-halo { border-radius: 10px; box-sizing: border-box; mix-blend-mode: normal; }
+#board#board .bd-halo.move { background: rgba(255,176,32,.13); border: 2.5px solid rgba(255,176,32,.9); }
+#board#board .bd-halo.dashh { background: rgba(167,123,255,.08); border: 2.5px dashed rgba(167,123,255,.85); }
+#board#board .bd-halo.reach { background: rgba(255,59,59,.10); border: 2px solid rgba(255,59,59,.7); }
+#board#board .bd-halo span { top: 4px; bottom: auto; font: 700 12px system-ui, -apple-system, sans-serif; padding: 1px 8px; border-radius: 999px; background: rgba(12,14,20,.78); color: #ffc04d; }
+#board#board .bd-halo.dashh span { color: #c4a6ff; }
+.bd-wc.w { background: rgba(255,176,32,.24); box-shadow: inset 0 0 0 1px rgba(255,176,32,.35); }
+.bd-wc.d { background: rgba(167,123,255,.17); }
 #board .bd-top .bd-turnbtns { display: none; }
 #board .bd-sbx, #board .bd-sbx * { text-transform: none !important; letter-spacing: normal !important; }
 /* v .19 */
@@ -10167,7 +10174,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2027-01-01.43'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2027-01-01.44'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -15648,7 +15655,7 @@ const Board = {
       if (this.floorOnly()) { const fl = this.flood(sp), g = this.grid(), L = anc ? anc.L : this.moveLeft(s), u = this.turnUse(), walk = L === null ? F.spd : L, dash = L === null ? 2 * F.spd : (u.dash ? L : L + F.spd); let cells = '';
         if (fl) for (let k = 0; k < fl.d.length; k++) { const d = fl.d[k]; if (!d || d > dash) continue; cells += `<i class="bd-wc ${d <= walk ? 'w' : 'd'}" style="left:${(g.x0 + k % g.W) * 5 * U}px;top:${(g.y0 + ((k / g.W) | 0)) * 5 * U}px;width:${5 * U}px;height:${5 * U}px"></i>`; }
         RH = cells; }
-      else RH = `<div class="bd-haloclip" style="left:${e.x * U}px;top:${e.y * U}px;width:${e.w * U}px;height:${e.h * U}px">${halo(sz / 2 + 2 * F.spd, 'dashh', '')}${halo(sz / 2 + F.spd, 'move', '')}${F.R > 5 ? halo(sz / 2 + F.R - 5, 'reach', '') : ''}</div>`; }
+      else RH = `<div class="bd-haloclip" style="left:${e.x * U}px;top:${e.y * U}px;width:${e.w * U}px;height:${e.h * U}px">${halo(sz / 2 + 2 * F.spd, 'dashh', `Dash ${2 * F.spd} ft`)}${halo(sz / 2 + F.spd, 'move', `Move ${F.spd} ft`)}${F.R > 5 ? halo(sz / 2 + F.R - 5, 'reach', '') : ''}</div>`; }
     if (this._rng && (!s || s.cid !== this._rng.cid)) this._rng = null;
     if (this._rng && sp) { const e = this.extent(), U = this.U, R = this.sizeFt(s) / 2 + this._rng.r; RH += (`<div class="bd-haloclip" style="left:${e.x * U}px;top:${e.y * U}px;width:${e.w * U}px;height:${e.h * U}px"><div class="bd-rng" style="left:${(sp.x - R - e.x) * U}px;top:${(sp.y - R - e.y) * U}px;width:${2 * R * U}px;height:${2 * R * U}px"><span>${esc(this._rng.name)} · ${this._rng.r} ft</span></div></div>`); }
     this.setH(b.querySelector('.bd-rings'), RH);
@@ -16575,7 +16582,8 @@ const Board = {
       else if (tok && ev.shiftKey) drag = { k: 'pick', id: tok.dataset.cid };
       else if (tok && this.group.has(tok.dataset.cid) && this.group.size > 1) drag = { k: 'grp', id: tok.dataset.cid, offs: [...this.group].filter((cid) => m.pos[cid]).map((cid) => [cid, m.pos[cid].x - start.x, m.pos[cid].y - start.y]) };
       else if (!tok && ev.shiftKey) { drag = { k: 'box' }; ev.preventDefault(); }
-      else if (tok) { const p = m.pos[tok.dataset.cid]; drag = { k: 'tok', id: tok.dataset.cid, ox: p.x - start.x, oy: p.y - start.y, from: { ...p } }; }
+      else if (tok) { const p = m.pos[tok.dataset.cid], id = tok.dataset.cid; drag = { k: 'tok', id, ox: p.x - start.x, oy: p.y - start.y, from: { ...p }, prevSel: this.sel };
+        if (!ev.altKey && !this.pickFor && !this.pickSpot) { const c = Tracker.st.list.find((x) => x.cid === id); this.sel = { t: 'tok', id }; this.anchor = { cid: id, p: { ...p }, L: this.moveLeft(c) }; drag.anc = true; this.paint(); } }
       else if (grip && this.m.tools) { const z = m.zones.find((x) => x.id === grip.dataset.zgrip); drag = { k: 'size', z, e: grip.dataset.ge || 'se', z0: { ...z } }; ev.preventDefault(); }
       else if (aim) { const t = m.tpls.find((x) => x.id === aim.dataset.taim); drag = { k: 'aim', t }; }
       else if (tpl && ev.target.closest('.bd-tpl') && !ev.target.closest('.bd-orig') && (() => { const t = m.tpls.find((x) => x.id === tpl.dataset.tid); return t && (t.shape === 'cone' || t.shape === 'line'); })()) { const t = m.tpls.find((x) => x.id === tpl.dataset.tid); drag = { k: 'aim', t }; this.sel = { t: 'tpl', id: t.id }; }
@@ -16623,7 +16631,7 @@ const Board = {
         if (drag.k === 'pick') { const g = this.group; if (g.has(drag.id)) g.delete(drag.id); else g.add(drag.id); if (this.sel && this.sel.t === 'tok' && !g.has(this.sel.id) && g.size) { if (!g.has(this.sel.id) && this.sel.id !== drag.id) g.add(this.sel.id); } this.sel = null; this.drawer = null; this.paint(); this.panel(); return; }
         if (drag.k === 'box') { const a = this.box && this.box.a, z2 = this.box && this.box.b; this.box = null; if (moved && a) { const x0 = Math.min(a.x, z2.x), x1 = Math.max(a.x, z2.x), y0 = Math.min(a.y, z2.y), y1 = Math.max(a.y, z2.y); for (const c of this.toks()) { const q = m.pos[c.cid]; if (q && !c.dead && q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) this.group.add(c.cid); } this.sel = null; this.drawer = null; } this.paint(); this.panel(); return; }
         if (drag.k === 'grp') { if (moved) { const ids = drag.offs.map(([cid]) => cid); const prev = {}; ids.forEach((cid) => { prev[cid] = m.pos[cid]; delete m.pos[cid]; }); for (const cid of ids) m.pos[cid] = this.freeNear(cid, prev[cid]); this.save(); } else { this.sel = { t: 'tok', id: drag.id }; } this.paint(); this.panel(); return; }
-        if (drag.k === 'tok' && drag.anc) { this.anchor = null; if (!this.rulerMode) this.ruler = null; }
+        if (drag.k === 'tok' && drag.anc) { this.anchor = null; if (!this.rulerMode) this.ruler = null; if (!moved) this.sel = drag.prevSel; }
         if (drag.k === 'tok' && moved) { this.snap(drag.id); this.report(drag.id, drag.from); }
         if (!moved && this.sel?.t === 'tok' && (drag.k === 'pan' || drag.k === 'zone') && !this.pickFor && !this.pickSpot && this.clickMove(start)) return;
         if (!moved && this.pickFor && ['pan', 'zone', 'tok'].includes(drag.k)) { const w = this.pickFor; this.pickFor = null; return this.startAt(w, this.gsnap(start)); }

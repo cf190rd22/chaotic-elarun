@@ -3913,3 +3913,7 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 #rulesCard .pin-b { min-height: 32px; padding: 2px 8px; font-size: 12px; }
 
 .sv-src { font-style: normal; font-weight: 600; }
+/* The feature check: a line that needs a look (no Actions row, no tracker), with its fix next to it. */
+.fx-rev-l li.fx-flag { color: var(--text); }
+.fx-rev-l .tag.chk { background: rgba(255, 183, 77, .16); color: #ffb74d; border: 1px solid rgba(255, 183, 77, .45); }
+.fx-rev-l li.fx-flag button { min-height: 44px; margin: 4px 0 0; display: block; }

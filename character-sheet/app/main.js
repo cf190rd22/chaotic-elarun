@@ -1807,7 +1807,7 @@ function fxReadings(key) {
   };
   for (const k of ['resist', 'immune', 'vuln', 'saves', 'checks', 'init', 'attacks', 'insp', 'dmg']) for (const e of DF[k] || []) if (has(e.why)) out.push({ t: `${({ resist: 'Resistance: ', immune: 'Immunity: ', vuln: 'Vulnerability: ', insp: 'Heroic Inspiration: ' })[k] || ''}${e.full || e.what}${e.stateLabel ? ` (${e.stateLabel})` : ''}`, review: !!e.review, how: how(k, e) });
   // What the choices made for it gave you: proficiencies, Expertise, tools, spells, ability increases, options.
-  const nm = cleanName(key.replace(/^[^:]*:\s*/, '')), same = (x) => cleanName(x) === nm, c = CL();
+  const nm0 = key.replace(/^[^:]*:\s*/, ''), nm = cleanName(nm0), same = (x) => cleanName(x) === nm, c = CL();
   for (const lv of c.levels || []) {
     const ch = lv.choices || {};
     for (const [f, got] of Object.entries(ch.by || {})) if (same(f)) { for (const x of got.skills || []) out.push({ t: `Proficiency: ${x}`, how: 'In your skills', sure: 1 }); for (const x of got.expertise || []) out.push({ t: `Expertise: ${x}`, how: 'In your skills', sure: 1 }); for (const x of got.tools || []) out.push({ t: `Tool proficiency: ${x}`, how: 'In your proficiencies', sure: 1 }); }
@@ -1836,6 +1836,16 @@ function fxReadings(key) {
   });
   // Trackers it keeps (Luck Points, Portent, Arcane Recovery).
   for (const t of c.trackers || []) if ((t.link && same(t.link)) || same(t.label || '')) out.push({ t: `Tracker: ${t.label}`, how: 'In your trackers', sure: 1 });
+  // Its row in Actions (and what that row spends), or a flag when the words say it should have one and there isn't.
+  const rowsA = actRowsFor(), myRows = rowsA.filter((r) => ['feature', 'item', 'custom'].includes(r.kind) && (same(r.name) || (r.part && same(r.part))));
+  for (const r of myRows) out.push({ t: `In Actions: ${r.name} (${A.GROUPS.find(([g]) => g === r.group)?.[1] || 'Other'})${r.tracker ? `, uses ${trackerName(r.tracker.label)}` : ''}`, how: 'In your actions', info: true });
+  const words = String(me?.text || '');
+  if (words) {
+    const eco = A.economyOf(words);
+    if (!myRows.length && ['action', 'bonus', 'reaction'].includes(eco)) out.push({ t: `Its words say it takes ${({ action: 'an action', bonus: 'a Bonus Action', reaction: 'a Reaction' })[eco]}, but it isn’t in your Actions`, flag: 'act', name: nm0 });
+    const hasTr = out.some((x) => /^Tracker: /.test(x.t)) || myRows.some((r) => r.tracker) || !!A.spendFor(D.trackers || [], words);
+    if (!hasTr && LIMITED_USES.test(words)) out.push({ t: 'It has limited uses, but no tracker counts them', flag: 'tr', name: nm0 });
+  }
   for (const e of DF.when || []) if (has(e.why)) out.push({ t: e.full ? `${e.full} (${e.when})` : `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? 'Switches on by itself then' : e.kind === 'saves' ? 'Shown under your saving throws' : 'Reminder only' });
   for (const e of DF.onSpend || []) if (has(e.why) && !e.own) out.push({ t: e.label, review: !!e.review, how: 'Given when you spend one' });
   for (const e of DF.stateNotes || []) if (has(e.why)) out.push({ t: e.s, note: true, how: 'Reminder while you’re Bloodied' });
@@ -1851,6 +1861,11 @@ function fxReadings(key) {
   const seenT = new Set();   // the same pick recorded twice (at its level and for the feature) is one line
   return out.filter((x) => { const k = fold(x.t); if (seenT.has(k)) return false; seenT.add(k); return true; });
 }
+/** Words that mean a feature has a set number of uses, which a tracker should count. Not "once per turn": that resets by itself. */
+const LIMITED_USES = /\b(?:(?:can(?:not|’t|'t)|can not) (?:do so|use (?:it|this (?:feature|trait|benefit|property))|regain this benefit) again until you finish an? (?:Short or Long|Short|Long) Rest|a number of times equal to|regain all (?:of )?(?:your |its )?expended uses|once per (?:Short or Long|Short|Long) Rest|you can use (?:it|this (?:feature|trait)) (?:once|twice|\w+ times) (?:per|before))/i;
+/** The Actions page's rows, worked out once per render. */
+const ACTROWS = new WeakMap();
+function actRowsFor() { let r = ACTROWS.get(D); if (!r) { try { r = A.actionRows(CL(), LB(), D); } catch { r = []; } ACTROWS.set(D, r); } return r; }
 /** What the sheet does with a line: applied to a number, offered on a roll, or only a reminder. One pill, used everywhere. */
 const howPill = (how) => how ? ` <span class="fx-how${/^(Reminder|Not applied)/.test(how) ? ' rem' : ''}">${esc(how)}</span>` : '';
 /** The same for a player's own set-up line. */
@@ -1879,7 +1894,7 @@ function fxReviewHtml(key) {
   const rd = mine.length || none ? [] : fxReadings(key);
   const list = mine.length ? mine.map((r) => `<li>${esc(OF.fxText(r))}${howPill(ownHow(r))}</li>`).join('')
     : none ? '<li>Nothing: you said it doesn’t change anything on the sheet.</li>'
-    : rd.length ? rd.map((x) => `<li>${x.un ? `<span class="tag">Not applied</span> ${esc(x.t)}${x.guess ? `<div class="small muted">Sheet’s reading: ${esc(x.guess)}</div>` : ''}` : `${esc(x.t)}${x.review && done ? ` ${REVIEW_TAG}` : ''}${howPill(x.how)}`}</li>`).join('')
+    : rd.length ? rd.map((x) => `<li${x.flag ? ' class="fx-flag"' : ''}>${x.flag ? `<span class="tag chk">Check</span> ${esc(x.t)} <button class="sm" data-act="${x.flag === 'act' ? 'ftToActions' : 'tAddFor'}" data-name="${esc(x.name)}">${x.flag === 'act' ? '＋ Add to Actions' : '＋ Add a tracker'}</button>` : x.un ? `<span class="tag">Not applied</span> ${esc(x.t)}${x.guess ? `<div class="small muted">Sheet’s reading: ${esc(x.guess)}</div>` : ''}` : `${esc(x.t)}${x.review && done ? ` ${REVIEW_TAG}` : ''}${howPill(x.how)}`}</li>`).join('')
     : '<li class="muted">Nothing yet: the sheet doesn’t apply anything from it. If it should change something, set up its effects; if nothing needs changing, tick it.</li>';
   return `<div class="fx-rev${done ? ' done' : ''}" data-fxk="${esc(key)}">
     <div class="fx-rev-h">${sure ? '<span class="fx-ok">✓ Set by your choices</span>' : done ? '<span class="fx-ok">✓ Checked</span>' : REVIEW_TAG}<b>${mine.length || none ? 'Your set-up' : 'What the sheet does with it'}</b></div>
@@ -2160,7 +2175,7 @@ function fxAllKeys() {
 const SURE = new WeakMap();
 function fxSure(key) {
   let m = SURE.get(D); if (!m) SURE.set(D, (m = new Map()));
-  if (!m.has(key)) { let v = false; try { const rd = fxReadings(key); v = rd.length > 0 && rd.every((x) => x.sure); } catch { /* */ } m.set(key, v); }
+  if (!m.has(key)) { let v = false; try { const rd = fxReadings(key).filter((x) => !x.info); v = rd.length > 0 && rd.every((x) => x.sure); /* an Actions row alone doesn't mean its rules are applied */ } catch { /* */ } m.set(key, v); }
   return m.get(key);
 }
 const fxDone = (key) => !!CL().reviewed?.[key] || fxSure(key);
@@ -3891,7 +3906,7 @@ function tkActsHtml(t, ub) {
 const tkUsedBy = (t) => (state.actRows && state.actRows.length ? state.actRows : (() => { try { return A.actionRows(CL(), LB(), D); } catch { return []; } })()).filter((r) => r.tracker && r.tracker.key === t.key && r.key);
 
 /** Add or edit a tracker by hand, as the old sheet's tracker editor. */
-async function trackerEditDialog(key) {
+async function trackerEditDialog(key, pre = null) {
   const c = CL(), t = key ? (c.trackers || []).find((x) => x.key === key) : null;
   const d = key ? D.trackers.find((x) => x.key === key) : null;
   const usesFormula = !!(t && (t.maxFormula || t.column));
@@ -3899,7 +3914,7 @@ async function trackerEditDialog(key) {
     ${t && !t.custom ? `<label>Friendly name <input id="teNick" value="${esc(t.nick || '')}" placeholder="${esc(trackerName(t.label))}"></label>
     <p class="small muted">What the sheet shows for it. Leave empty to use its own name. The sheet still knows it as <b>${esc(t.label)}</b>, so it keeps working with its feature.</p>
     <input id="teLabel" type="hidden" value="${esc(t.label)}">`
-    : `<label>Name <input id="teLabel" value="${esc(t?.label || '')}" placeholder="e.g. Bardic Inspiration"></label>`}
+    : `<label>Name <input id="teLabel" value="${esc(t?.label || pre?.label || '')}" placeholder="e.g. Bardic Inspiration"></label>`}
     <div class="row wrap"><label class="grow">Uses <input id="teMax" type="number" min="0" value="${t ? (t.column ? d?.max ?? 0 : +t.max || d?.max || 0) : 1}" ${usesFormula ? 'disabled' : ''}></label>
       <label class="grow">or a formula <input id="teFormula" value="${esc(t?.maxFormula || '')}" placeholder="PROF, CHA, MAX(1, WIS), LVL*5"></label></div>
     ${t?.column ? `<p class="small muted">Follows the ${esc(t.column.name)} column of the ${esc(t.column.cls)} table. Typing a number or formula replaces that.</p>` : ''}
@@ -3917,7 +3932,7 @@ async function trackerEditDialog(key) {
       <label class="grow">From level <input id="teMin" type="number" min="1" max="20" value="${t?.minLevel || ''}" placeholder="any"></label></div>
     <p id="teNow" class="small fb-now"></p>
     ${formulaHelperHtml()}
-    <label>◆ Details link: what its Details button shows ${linkPickerHtml(t?.link || t?.actionLink || '', t?.label || '')}</label>
+    <label>◆ Details link: what its Details button shows ${linkPickerHtml(t?.link || t?.actionLink || pre?.link || '', t?.label || pre?.label || '')}</label>
     <p class="small muted">Formulas by hand: PROF (proficiency bonus), STR…CHA (modifiers), LVL (level), e.g. <code>MAX(1, CHA)</code> or <code>LVL>=17?3:LVL>=13?2:1</code>.</p>`,
   [...(t ? [{ label: 'Delete', value: 'del', kind: 'danger' }] : []), { label: 'Cancel', value: null }, { label: t ? 'Save' : 'Add', value: 'save', kind: 'primary' }], {
     onOpen: (b) => {
@@ -6097,6 +6112,7 @@ async function onClick(ev) {
     case 'tkDel': return trackerDelete(el.dataset.key);
     case 'tEdit': return trackerEditDialog(el.dataset.key);
     case 'tAdd': return trackerEditDialog(null);
+    case 'tAddFor': return trackerEditDialog(null, { label: el.dataset.name, link: el.dataset.name });
     case 'tkCatAdd': { let n = ''; const v = await ask('New category', '<label>Name <input id="tcName" placeholder="e.g. Items, Chaos, Class"></label>', [{ label: 'Cancel', value: null }, { label: 'Add', value: 'add', kind: 'primary' }], { onOpen: (b) => { const i = b.querySelector('#tcName'); i.focus(); i.addEventListener('input', () => { n = i.value.trim(); }); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); b.closest('dialog').querySelector('#dlgBtns .primary')?.click(); } }); } }); if (v !== 'add') return; if (!n) return toast('A category needs a name', 'warn'); await apply(T.addCategory(CL(), n)); toast(`Category “${esc(n)}” added. Drag trackers into it, or use a tracker’s ⋯ menu.`); return; }
     case 'tkCatMove': return apply(T.moveCategory(CL(), el.dataset.id, +el.dataset.d));
     case 'tkCatMenu': return trackerCategoryMenu(el.dataset.id);
@@ -11114,7 +11130,7 @@ async function boot() {
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Offline copy not available:', err));
 }
 boot().catch((err) => { console.error(err); document.body.insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin:10px">The sheet could not start${window.__elarunBoot?.build ? ` (v${window.__elarunBoot.build})` : ''}: ${esc(err.message)}</div>`); });
-window.__sheet = { state, derive: () => D, render: () => render(), apply: (x, o) => apply(x, o), unchecked: () => fxUnchecked(), readings: (k) => fxReadings(k) };   // for checks in tests and the console
+window.__sheet = { state, derive: () => D, render: () => render(), apply: (x, o) => apply(x, o), unchecked: () => fxUnchecked(), allKeys: () => fxAllKeys(), readings: (k) => fxReadings(k) };   // for checks in tests and the console
 
 /* ----- phone: swipe the details page down (from its top) or to the right to close it. While it's open the page
    underneath stays where it is: the drag is the panel's own, never a scroll of the sheet. ----- */

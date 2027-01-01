@@ -1593,14 +1593,19 @@ function pinItems() {
   for (const k of pins) if (k.startsWith('x:')) { try { const o = JSON.parse(k.slice(2)); add(k, o.l, o.t, String(o.s || '').replace(/^[^:]*:\s*/, ''), false); } catch { /* an old pin */ } }
   return out;
 }
+/** "Rules from your features", pinned whole: shown in the Right now strip at the top (kept on this device). */
+const rulesPinned = () => !!lsGet('rulesPinned', false);
+const rulesPinBtn = () => `<button type="button" class="sm ghost pin-b${rulesPinned() ? ' on' : ''}" data-act="rulesPin" aria-pressed="${rulesPinned()}" title="${rulesPinned() ? 'Take this section off the top of the page' : 'Show this whole section at the top of the page, in the Right now strip'}">${ico('fa:thumbtack')} ${rulesPinned() ? 'Pinned to top' : 'Pin to top'}</button>`;
 function renderPins() {
   const el = $('#pinStrip'); if (!el) return;
   const items = pinItems();
-  el.hidden = !items.length;
-  if (!items.length) { el.innerHTML = ''; return; }
+  const rules = rulesPinned() && CL() ? (() => { try { return rulesCardHtml(dmgDefs() || {}).replace('id="rulesCard"', 'id="rulesPinned"'); } catch { return ''; } })() : '';
+  el.hidden = !items.length && !rules;
+  if (!items.length && !rules) { el.innerHTML = ''; return; }
+  if (!items.length) items.push({ k: '', label: 'Rules from your features', text: 'tap to open', link: '', now: false, pinned: false, head: true });
   const open = lsGet('pinOpen', false), nowN = items.filter((x) => x.now).length;
   const line = (x) => `<div class="pin-i${x.now ? ' now' : ''}"><span class="pin-l">${x.now ? '● ' : ''}${esc(x.label)}</span> <span class="pin-t">${esc(x.text)}</span>${x.link ? ` <span class="muted small">${esc(x.link)}</span>` : ''}${x.pinned ? `<button type="button" class="x-sm" data-act="pinTog" data-k="${esc(x.k)}" aria-label="Unpin">×</button>` : ''}</div>`;
-  el.innerHTML = `<button type="button" class="pin-h" data-act="pinOpen" aria-expanded="${open}" title="${open ? 'Fold the Right now strip' : 'Show everything on the Right now strip'}">${ico('fa:thumbtack')} <b>Right now</b>${nowN ? ` <span class="pin-n">${nowN} on</span>` : ''}<span class="pin-peek">${open ? '' : esc(items[0].label + ': ' + items[0].text)}</span><span class="pin-car" aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? `<div class="pin-list">${items.map(line).join('')}</div>` : ''}`;
+  el.innerHTML = `<button type="button" class="pin-h" data-act="pinOpen" aria-expanded="${open}" title="${open ? 'Fold the Right now strip' : 'Show everything on the Right now strip'}">${ico('fa:thumbtack')} <b>Right now</b>${nowN ? ` <span class="pin-n">${nowN} on</span>` : ''}<span class="pin-peek">${open ? '' : esc(items[0].label + ': ' + items[0].text)}</span><span class="pin-car" aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? `<div class="pin-list">${items.filter((x) => !x.head).map(line).join('')}${rules}</div>` : ''}`;
 }
 /** The text a reminder's link points at (spell, feature, item), for suggestions. */
 function linkText(link) {
@@ -1651,11 +1656,11 @@ function noteLine(e, svIcon) {
   const more = src && fold(src) !== fold(e.what) ? src : '';
   // The source once: not again after "(after Irrational Retaliation)".
   const named = String(e.why || '').split(', ').every((w) => words.includes(w.replace(/^[^:]*:\s*/, '')));
-  const metaBits = [named ? '' : e.why, e.stateLabel || ''].filter(Boolean);
+  // Collapsed: only when it counts. The source (and the feature's words) open on a tap.
+  const metaBits = [e.stateLabel || ''].filter(Boolean); void named;
   const meta = `${metaBits.length ? `<span class="muted small">· ${esc(metaBits.join(' · '))}</span>` : ''}${e.review ? REVIEW_TAG : ''}`;
   const del = e.own && !e.fx && e.id ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : '';
-  const pk = pinKeyX({ l: { a: 'Advantage', d: 'Disadvantage', b: n || 'Bonus' }[noteKind(e)], t: words, s: e.why });
-  return `<details class="sv-n" data-more="1"><summary>${badge}<span>${esc(words)} ${meta}${del}</span></summary>${more ? `<div class="sv-more small">“${esc(more)}”</div>` : ''}<div class="sv-pin">${remPinBtn(pk)}</div></details>`;
+  return `<details class="sv-n" data-more="1"><summary>${badge}<span>${esc(words)} ${meta}${del}</span></summary><div class="sv-more small"><span class="sv-src">${esc(e.why)}</span>${more ? `<br>“${esc(more)}”` : ''}</div></details>`;
 }
 /** A note line said short, so it stands alone next to its icon. The icon already says Advantage, Disadvantage or the
  *  bonus, so those words go ("Advantage on attack rolls against that creature" → "Attacks against creature that
@@ -1716,7 +1721,7 @@ function rollNotesHtml(DF, svIcon) {
   const line = (e) => noteLine(e, svIcon);
   // Never count on a roll made here: dice rolled at the table are just as likely. Only what the sheet truly sees is automatic.
   const AUTO = { bloodied: 'given when damage you enter makes you Bloodied', long: 'given when you finish a Long Rest', short: 'given when you finish a rest', nat1: 'rolled your own natural 1? tap ◇ Insp. yourself (given by itself only for a roll made here)', init: 'rolled Initiative at the table? tap ◇ Insp. yourself (given by itself only for a roll made here)' };
-  const insp = (DF.insp || []).map((e) => `<div class="sv-n"><span class="sv-ic i" title="Heroic Inspiration">◆</span><span>${esc(e.what || 'See the feature')} <span class="muted small">${esc(e.why)}${e.auto ? ` · ${AUTO[e.auto]}` : ' · tap ◇ Insp. yourself'}</span></span></div>`);
+  const insp = (DF.insp || []).map((e) => `<details class="sv-n" data-more="1"><summary><span class="sv-ic i" title="Heroic Inspiration">◆</span><span>${esc(e.what || 'See the feature')}</span></summary><div class="sv-more small"><span class="sv-src">${esc(e.why)}</span> · ${esc(e.auto ? AUTO[e.auto] : 'tap ◇ Insp. yourself')}</div></details>`);
   const RN = OF.fxRollNotes(CL(), { mods: D.mods, pb: D.pb });
   const whenR = (DF.when || []).filter((e) => ['checks', 'init', 'attacks'].includes(e.kind)).map((e) => ({ ...e, what: e.kind === 'init' && !/Initiative/.test(e.what) ? `${e.x === 'dis' ? 'Disadvantage' : 'Advantage'} on Initiative` : e.what, stateLabel: e.stateLabel || e.when }));
   const rows = [...(DF.checks || []).map((e) => line(e)), ...whenR.map((e) => line(e)), ...RN.rolls.map((e) => line(e)), ...(DF.init || []).map((e) => line({ ...e, what: /^[+-]\d+/.test(e.what) ? e.what : `${e.x === 'dis' ? 'Disadvantage' : 'Advantage'} on Initiative` })), ...(DF.attacks || []).map((e) => line(e)), ...(insp.length ? [`<div class="sv-h small muted">Heroic Inspiration when…</div>`, ...insp] : [])];
@@ -1745,7 +1750,7 @@ function rulesCardHtml(DF) {
   const zeroNow = !!D.states?.zeroHp, bloodNowS = !!D.states?.bloodied;
   const isNow = (r) => (r.when === 'bloodied' && bloodNowS) || (r.when === 'zeroHp' && zeroNow);
   const isAlways = (r) => !r.when || r.when === 'always';
-  const mineLi = (r) => `<li>${esc(OF.fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span> ${remPinBtn(pinKeyX({ l: 'Rule', t: OF.fxText(r), s: r.src }))}</li>`;
+  const mineLi = (r) => `<li>${esc(OF.fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span></li>`;
   const mineNow = mineRows.filter(isNow), mineAll = mineRows.filter((r) => !isNow(r) && isAlways(r)), mineWhen = mineRows.filter((r) => !isNow(r) && !isAlways(r));
   const chkHtml = unchecked.length ? `<div class="fx-todo">${REVIEW_TAG} <span>${unchecked.length} feature${unchecked.length === 1 ? '' : 's'}, feat${unchecked.length === 1 ? '' : 's'} and item${unchecked.length === 1 ? '' : 's'} not checked yet. Open one from Features or Items to check it, or</span> <button class="sm" data-act="fxNext">Check the next one</button></div>` : '<div class="fx-todo done small">✓ Everything on the sheet is checked</div>';
   if (!applied.length && !un.length && !rev.length && !blood.length && !mineRows.length && !unchecked.length) return '';
@@ -1761,7 +1766,7 @@ function rulesCardHtml(DF) {
   const unHtml = un.length ? `<div class="rules-un"><div class="rules-un-h">⚠ ${un.length} rule${un.length === 1 ? '' : 's'} the sheet doesn’t apply: check ${un.length === 1 ? 'it' : 'them'} yourself</div>
     ${num.map(unItem).join('')}
     ${keep.length ? `<details class="rules-keep"${num.length ? '' : ' open'}><summary>${keep.length} rule${keep.length === 1 ? '' : 's'} to remember (they don’t change your numbers)</summary>${keep.map(unItem).join('')}</details>` : ''}</div>` : '';
-  const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? ' on' : ''}"><div class="rules-blood-h">${bloodNow ? '🩸 You’re Bloodied: remember' : 'While you’re Bloodied'}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ''))}</b>: ${ruleText(x)} ${remPinBtn(pinKeyF({ link: x.why.replace(/^[^:]*:\s*/, ''), text: x.s }))}</div>`).join('')}</div>` : '';
+  const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? ' on' : ''}"><div class="rules-blood-h">${bloodNow ? '🩸 You’re Bloodied: remember' : 'While you’re Bloodied'}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ''))}</b>: ${ruleText(x)}</div>`).join('')}</div>` : '';
   // Three parts: what counts right now (open), then what waits for a moment and what is on all the time, each folded.
   const fold2 = (id, title, n, body) => (n ? `<details class="sv-fold rules-fold" data-fold="rules:${id}"${lsGet('fold:rules:' + id, false) ? ' open' : ''}><summary><span class="ft-ar" aria-hidden="true">▸</span> ${title} <span class="muted small">(${n})</span></summary>${body}</details>` : '');
   const nowN = (bloodNow ? blood.length : 0) + mineNow.length;
@@ -1771,7 +1776,7 @@ function rulesCardHtml(DF) {
   const whenHtml = fold2('when', 'When something happens', whenN, `${bloodNow ? '' : bloodHtml}${mineWhen.length ? `<ul class="rules-ok">${mineWhen.map(mineLi).join('')}</ul>` : ''}`);
   const allN = mineAll.length + applied.length;
   const allHtml = fold2('always', 'All the time', allN, `${mineAll.length ? `<div class="small muted">Your set-ups:</div><ul class="rules-ok">${mineAll.map(mineLi).join('')}</ul>` : ''}${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}`);
-  return `<div class="card" id="rulesCard"><h3>Rules from your features</h3>
+  return `<div class="card" id="rulesCard"><h3><span class="grow">Rules from your features</span>${rulesPinBtn()}</h3>
     ${nowHtml}${chkHtml}${revHtml}${whenHtml}${allHtml}
     ${unHtml}
   </div>`;
@@ -6033,6 +6038,7 @@ async function onClick(ev) {
     case 'remAdd': return reminderDialog({ link: el.dataset.link || '', when: el.dataset.when || '' });
     case 'defWhy': { const ch = el.closest('.df-chip'); const on = ch.classList.toggle('show'); el.setAttribute('aria-expanded', String(on)); return; }
     case 'pinTog': { const l = pinList(), k = el.dataset.k; if (l.has(k)) l.delete(k); else l.add(k); lsSet(pinStore(), [...l]); renderPins(); document.querySelectorAll('.pin-b').forEach((b) => { if (b.dataset.k === k) b.outerHTML = remPinBtn(k); }); toast(l.has(k) ? '📌 Pinned to Right now at the top' : 'Taken off Right now', 'ok done'); return; }
+    case 'rulesPin': { lsSet('rulesPinned', !rulesPinned()); if (rulesPinned()) lsSet('pinOpen', true); renderPins(); document.querySelectorAll('[data-act="rulesPin"]').forEach((b) => { b.outerHTML = rulesPinBtn(); }); toast(rulesPinned() ? '📌 Rules from your features is pinned to the top' : 'Taken off the top', 'ok done'); return; }
     case 'pinOpen': lsSet('pinOpen', !lsGet('pinOpen', false)); return renderPins();
     case 'remEdit': if (/^fx\|/.test(el.dataset.id || '')) return fxSetupDialog(el.dataset.id.split('|')[1]); return reminderDialog({ id: el.dataset.id, link: el.dataset.link, text: el.dataset.text, when: el.dataset.when });
     case 'revive': {

@@ -3803,27 +3803,27 @@ body.ch-locked .mn-lock{display:inline-flex}
 .sub-full + button[data-sub] { position: sticky; bottom: 0; width: 100%; min-height: 44px; box-shadow: 0 -8px 12px var(--panel); }
 .sv-ic.i { background: color-mix(in srgb, var(--amber) 22%, transparent); color: var(--amber); }
 .sv-notes .sv-h { margin: 6px 0 2px; }
-#rulesCard .rules-ok { margin: 4px 0 8px; padding-left: 18px; }
-#rulesCard .rules-ok li { margin: 2px 0; }
-#rulesCard .rules-un { border-left: 3px solid var(--amber); padding: 4px 0 4px 10px; }
-#rulesCard .rules-un-h { font-weight: 600; color: var(--amber); margin-bottom: 4px; }
-#rulesCard .rules-un-f { margin: 6px 0; }
-#rulesCard .rules-un-f .small { margin: 2px 0 0; line-height: 1.35; }
-#rulesCard .tag { display: inline-block; font-size: 0.75em; padding: 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--amber) 18%, transparent); }
+:is(#rulesCard, #rulesPinned) .rules-ok { margin: 4px 0 8px; padding-left: 18px; }
+:is(#rulesCard, #rulesPinned) .rules-ok li { margin: 2px 0; }
+:is(#rulesCard, #rulesPinned) .rules-un { border-left: 3px solid var(--amber); padding: 4px 0 4px 10px; }
+:is(#rulesCard, #rulesPinned) .rules-un-h { font-weight: 600; color: var(--amber); margin-bottom: 4px; }
+:is(#rulesCard, #rulesPinned) .rules-un-f { margin: 6px 0; }
+:is(#rulesCard, #rulesPinned) .rules-un-f .small { margin: 2px 0 0; line-height: 1.35; }
+:is(#rulesCard, #rulesPinned) .tag { display: inline-block; font-size: 0.75em; padding: 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--amber) 18%, transparent); }
 .rev-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: 0.68em; font-weight: 700; letter-spacing: 0.04em; background: #7c3aed; color: #fff; vertical-align: middle; }
-#rulesCard .rules-rev { border: 2px solid #7c3aed; border-radius: 10px; padding: 8px 10px; margin: 4px 0 10px; background: color-mix(in srgb, #7c3aed 10%, transparent); }
-#rulesCard .rules-rev-h { font-weight: 700; margin-bottom: 2px; }
-#rulesCard .rules-rev-h .rev-tag { margin-left: 0; }
-#rulesCard .rules-rev-i { padding: 6px 0; border-top: 1px solid color-mix(in srgb, #7c3aed 35%, transparent); }
-#rulesCard .rules-q { margin: 2px 0 4px; font-style: italic; }
-#rulesCard .rules-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
-#rulesCard .rules-btns button { min-height: 44px; padding: 0 12px; }
-#rulesCard .rules-guess { margin-top: 3px; }
-#rulesCard .rules-guess .rev-tag { margin-left: 0; margin-right: 4px; }
-#rulesCard .rules-keep summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: 0.9em; }
-#rulesCard .rules-blood { border-left: 3px solid #b91c1c; padding: 4px 0 4px 10px; margin: 4px 0 10px; }
-#rulesCard .rules-blood.on { background: color-mix(in srgb, #b91c1c 14%, transparent); border-radius: 0 8px 8px 0; }
-#rulesCard .rules-blood-h { font-weight: 700; margin-bottom: 2px; }
+:is(#rulesCard, #rulesPinned) .rules-rev { border: 2px solid #7c3aed; border-radius: 10px; padding: 8px 10px; margin: 4px 0 10px; background: color-mix(in srgb, #7c3aed 10%, transparent); }
+:is(#rulesCard, #rulesPinned) .rules-rev-h { font-weight: 700; margin-bottom: 2px; }
+:is(#rulesCard, #rulesPinned) .rules-rev-h .rev-tag { margin-left: 0; }
+:is(#rulesCard, #rulesPinned) .rules-rev-i { padding: 6px 0; border-top: 1px solid color-mix(in srgb, #7c3aed 35%, transparent); }
+:is(#rulesCard, #rulesPinned) .rules-q { margin: 2px 0 4px; font-style: italic; }
+:is(#rulesCard, #rulesPinned) .rules-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+:is(#rulesCard, #rulesPinned) .rules-btns button { min-height: 44px; padding: 0 12px; }
+:is(#rulesCard, #rulesPinned) .rules-guess { margin-top: 3px; }
+:is(#rulesCard, #rulesPinned) .rules-guess .rev-tag { margin-left: 0; margin-right: 4px; }
+:is(#rulesCard, #rulesPinned) .rules-keep summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: 0.9em; }
+:is(#rulesCard, #rulesPinned) .rules-blood { border-left: 3px solid #b91c1c; padding: 4px 0 4px 10px; margin: 4px 0 10px; }
+:is(#rulesCard, #rulesPinned) .rules-blood.on { background: color-mix(in srgb, #b91c1c 14%, transparent); border-radius: 0 8px 8px 0; }
+:is(#rulesCard, #rulesPinned) .rules-blood-h { font-weight: 700; margin-bottom: 2px; }
 
 /* Under review: every feature, feat, trait and item until the player checks it; the guided effects builder. */
 .rev-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #a855f7; margin: 0 6px; vertical-align: middle; flex: none; }
@@ -3872,8 +3872,8 @@ body.ch-locked .mn-lock{display:inline-flex}
 /* Rules from your features: Right now first, then two folds. */
 .rules-now { margin: 8px 0; }
 .rules-sec-h { font-weight: 700; font-size: 14px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
-#rulesCard .rules-fold { margin: 6px 0; }
-#rulesCard .rules-fold > summary { min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+:is(#rulesCard, #rulesPinned) .rules-fold { margin: 6px 0; }
+:is(#rulesCard, #rulesPinned) .rules-fold > summary { min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
 /* "When" in Set up effects: what the sheet will do, in words. */
 .fx-whenhelp { margin: -4px 0 8px; line-height: 1.35; }
 /* 📌 Right now strip under the top bar. */
@@ -3882,7 +3882,7 @@ body.ch-locked .mn-lock{display:inline-flex}
 .pin-strip .pin-n { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: rgba(200, 60, 60, .18); color: #f19a9a; }
 .pin-strip .pin-peek { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .pin-strip .pin-car { margin-left: auto; color: var(--muted); }
-.pin-strip .pin-list { padding: 0 12px 8px; max-height: 40vh; overflow: auto; }
+.pin-strip .pin-list { padding: 0 12px 8px; max-height: 60vh; overflow: auto; }
 .pin-strip .pin-i { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13.5px; line-height: 1.35; }
 .pin-strip .pin-i.now .pin-l { color: #f19a9a; }
 .pin-strip .pin-l { font-weight: 700; }
@@ -3910,4 +3910,8 @@ details.sv-n[open] > summary > span:last-child::after { content: ' ▾'; }
 details.sv-n .sv-more { margin: 4px 0 6px 30px; color: var(--muted); font-style: italic; line-height: 1.4; }
 details.sv-n { display: block; }
 details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
-#rulesCard .pin-b { min-height: 32px; padding: 2px 8px; font-size: 12px; }
+:is(#rulesCard, #rulesPinned) .pin-b { min-height: 32px; padding: 2px 8px; font-size: 12px; }
+
+#rulesPinned { margin: 8px 0 0; padding: 8px 0 0; border: 0; border-top: 1px solid var(--border); background: none; box-shadow: none; }
+#rulesPinned h3 { font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.sv-src { font-style: normal; font-weight: 600; }

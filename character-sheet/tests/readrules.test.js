@@ -28,3 +28,13 @@ test('Heroic Inspiration when something happens', () => {
   assert.deepEqual(k('You gain Heroic Inspiration if you don’t already have it.'), ['insp: [always]'], 'what brings it is in the sentence before');
   assert.deepEqual(k('Up to six creatures of your choice within 60 feet of you gain Heroic Inspiration.'), [], 'theirs, not yours');
 });
+
+import { ruleLike } from '../lib/defences.js';
+test('rules the sheet does not apply are flagged, the ones it does or that are used are not', () => {
+  assert.equal(ruleLike('You are Immune to the Grappled, Paralyzed, and Restrained conditions.'), 'A defence');
+  assert.equal(ruleLike('While you aren’t wearing any armor, you gain a +1 bonus to AC.'), 'Armor Class');
+  assert.equal(ruleLike('Your speed increases by 10 feet while you aren’t wearing Heavy armor.'), null, 'worked out (ruleNumbers)');
+  assert.equal(ruleLike('Your Hit Point maximum increases by 3, and it increases by 1 whenever you gain another Sorcerer level.'), null, 'worked out (ruleNumbers)');
+  assert.equal(ruleLike('Your familiar has Resistance to the chosen damage type.'), null, 'the familiar’s');
+  assert.equal(ruleLike('Climb Speed.'), null, 'a heading');
+});

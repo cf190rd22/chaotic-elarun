@@ -3800,3 +3800,10 @@ body.ch-locked .mn-lock{display:inline-flex}
 .sub-full + button[data-sub] { position: sticky; bottom: 0; width: 100%; min-height: 44px; box-shadow: 0 -8px 12px var(--panel); }
 .sv-ic.i { background: color-mix(in srgb, var(--amber) 22%, transparent); color: var(--amber); }
 .sv-notes .sv-h { margin: 6px 0 2px; }
+#rulesCard .rules-ok { margin: 4px 0 8px; padding-left: 18px; }
+#rulesCard .rules-ok li { margin: 2px 0; }
+#rulesCard .rules-un { border-left: 3px solid var(--amber); padding: 4px 0 4px 10px; }
+#rulesCard .rules-un-h { font-weight: 600; color: var(--amber); margin-bottom: 4px; }
+#rulesCard .rules-un-f { margin: 6px 0; }
+#rulesCard .rules-un-f .small { margin: 2px 0 0; line-height: 1.35; }
+#rulesCard .tag { display: inline-block; font-size: 0.75em; padding: 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--amber) 18%, transparent); }

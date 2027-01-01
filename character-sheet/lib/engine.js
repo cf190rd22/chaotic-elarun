@@ -10,7 +10,7 @@ import { heldValue } from './hold.js';
 export const netAd = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
 import { readDamageBonuses } from './bonuses.js';
 import { fold } from './text.js';
-import { textMarks } from './defences.js';
+import { textMarks, ruleNumbers } from './defences.js';
 import { spiritNumbers } from './spirits.js';
 import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod, ABILITY_FROM_NAME } from './rules-data.js';
 import {
@@ -159,7 +159,10 @@ export function derive(c, lib) {
     return { cls: l.cls, method: m, value: m === 'roll' ? Math.max(1, Math.min(die, +l.hp.value || 1)) : m === 'max' ? die : Math.floor(die / 2) + 1 };
   });
   const perLevelExtra = (hasFeat(/^tough$/i) ? 2 : 0) + (/dwarven toughness/i.test(speciesText) ? 1 : 0);
-  const hpCalc = Math.max(1, sum(hpLevels.map((h) => h.value)) + (mods.CON + perLevelExtra) * totalLevel + (+adj.hpMax || 0));
+  // What a feature adds to the Hit Point maximum (Draconic Resilience, Boon of Fortitude), read from its text.
+  const rnAll = ruleNumbers(c, lib);
+  const hpFeat = sum(rnAll.hp.map((h) => h.n));
+  const hpCalc = Math.max(1, sum(hpLevels.map((h) => h.value)) + (mods.CON + perLevelExtra) * totalLevel + hpFeat + (+adj.hpMax || 0));
   // A character brought over from the old sheet with a class not yet in the database keeps the old sheet's
   // HP total until that class arrives; then the sheet asks the player which number to keep (hpCheck).
   const classUnknown = hpLevels.some((h) => h.note);
@@ -235,7 +238,7 @@ export function derive(c, lib) {
     ...(c.custom?.features || []).map((f) => ({ name: f.name, text: f.text, option: true, note: f.note || null })),
     ...feats.map((f) => ({ name: f.name, text: f.entry?.text || '', option: true })),
   ]);
-  const carry = encumbrance(c, gear.resolved, scores);
+  const carry = encumbrance(c, gear.resolved, scores, rnAll.sizeUp);
   const attune = { ...attunement(gear.resolved, attuneLimit(c)), byDm: !!c.attuneSlots };
   // Armour rules hold whichever Armor Class number the player keeps (an old sheet's or the worked-out one).
   const fx = rulesEffects(c, acCalc.flags, [...modeMarks(c), ...textMarks(c, lib, SKILLS)]);
@@ -250,7 +253,10 @@ export function derive(c, lib) {
   // A species option can raise it ("Your Speed increases to 35 feet": Wood Elf).
   const optSpeed = Math.max(0, ...(c.custom?.features || []).filter((f) => f.origin === 'species').map((f) => +(/Speed increases to (\d+) feet/i.exec(f.text || '') || [])[1] || 0));
   // A mode or item that multiplies Speed (Boots of Speed: doubled) works on the Speed worked out with everything else.
-  const speed = fx.speedZero ? 0 : Math.max(0, (Math.max(speciesSpeed(species) || +c.speedBase || 30, optSpeed)) + (+adj.speed || 0) + spiritFx.speed - 5 * exhaustion - (acCalc.heavySpeedPenalty ? 10 : 0)) * Math.max(1, +adj.speedMul || 1);
+  // A feature that raises it ("Your speed increases by 10 feet while you aren't wearing Heavy armor"; the Monk's by its table).
+  const rnGear = ruleNumbers(c, lib, { armorCategory: acCalc.armorCategory, shield: acCalc.shield }, columns);
+  const speedFeat = sum(rnGear.speed.map((x) => x.n));
+  const speed = fx.speedZero ? 0 : Math.max(0, (Math.max(speciesSpeed(species) || +c.speedBase || 30, optSpeed)) + speedFeat + (+adj.speed || 0) + spiritFx.speed - 5 * exhaustion - (acCalc.heavySpeedPenalty ? 10 : 0)) * Math.max(1, +adj.speedMul || 1);
 
   /* ----- trackers ----- */
   const levelOf = Object.fromEntries(classes.map((k) => [k.cls, k.level]));
@@ -287,7 +293,7 @@ export function derive(c, lib) {
     proficiencies: profs, featureGrants: grants.list,
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
-    hpMax, hpLevels, hpCheck, hitDice, exhaustion, d20Penalty: d20, spiritFx, casting, slots, pact, initiative, speed, ac, columns,
+    hpMax, hpLevels, hpCheck, hpFeat: rnAll.hp, otherSpeeds: Object.entries(rnAll.speeds).map(([kind, v]) => ({ kind, ft: v.ft || speed * (v.mult || 1), why: v.why })), speedFeat: rnGear.speed, critOn: rnAll.critOn, critWhy: rnAll.critWhy, carrySize: rnAll.sizeWhy, hitDice, exhaustion, d20Penalty: d20, spiritFx, casting, slots, pact, initiative, speed, ac, columns,
     acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, attackAdLists: fx.attackLists, checkBonus: Object.fromEntries(ABILITIES.map((ab) => [ab, mods[ab] + d20 + (+((adj.checks || {})[ab]) || 0)])), spellAttackAd: fx.spellAttack, spellAttackAdBy: fx.spellAttackBy, concBonus: saves.CON.bonus + (+adj.conc || 0), concAd: (() => { const x = fx.marks['save:CON']?.x; const a = [fx.conc?.x, x].filter((v) => v === 'adv' || v === 'dis'); return a.includes('adv') && a.includes('dis') ? null : a[0] || null; })(), initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
     attacks, dmgBonus, carry, attune, itemSaves: gear.saveBonus, itemChecks: gear.checkBonus, itemSpell: gear.spell,
     features: features.map(({ text, ...f }) => f), trackers, missing,

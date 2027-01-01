@@ -480,7 +480,7 @@ export function armorClass(c, lib, ctx) {
   const extraWorn = eq.filter((r) => (r.kind === 'armor' && r !== body) || (r.kind === 'shield' && r !== shield));
   if (extraWorn.length) notes.push(`Only one armour and one Shield count: ${extraWorn.map((r) => r.item.name).join(', ')} ignored.`);
   for (const r of eq) if (r.needsAttunement && !r.attuned && (r.magic?.acBonus || r.magic?.saveBonus || r.magic?.setScore || r.magic?.checkBonus || r.magic?.spell)) notes.push(`${r.item.name} needs attunement before it works.`);
-  return { ac, parts, notes, flags, armor: body ? body.item.name : null, shield: shield ? shield.item.name : null, heavySpeedPenalty: !!(body?.rec?.strength && scores.STR < body.rec.strength) };
+  return { ac, parts, notes, flags, armor: body ? body.item.name : null, armorCategory: body ? (body.rec?.category || 'armor') : null, shield: shield ? shield.item.name : null, heavySpeedPenalty: !!(body?.rec?.strength && scores.STR < body.rec.strength) };
 }
 const trained = (list, category) => (list || []).some((x) => new RegExp('\\b' + (category === 'Shield' ? 'shields?' : String(category).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) + '\\b', 'i').test(x) || /\ball armor\b/i.test(x));
 
@@ -578,11 +578,11 @@ export function weaponAttacks(c, lib, ctx) {
 const dieSize = (d) => +(/d(\d+)/i.exec(d || '') || [0, 0])[1];
 
 /** Weight carried (items and coins: 50 coins weigh a pound) against carrying capacity (Strength × 15; ×2 for Large). */
-export function encumbrance(c, resolved, scores) {
+export function encumbrance(c, resolved, scores, sizeUp = 0) {
   const items = resolved.reduce((t, r) => t + (r.weight || 0), 0);
   const coins = Object.values(c.currency || {}).reduce((t, n) => t + (+n || 0), 0);
   const total = Math.round((items + coins / 50) * 100) / 100;
-  const capacity = scores.STR * 15 * (/large/i.test(c.size || '') ? 2 : 1);
+  const capacity = scores.STR * 15 * ((/large/i.test(c.size || '') ? 2 : 1) * (sizeUp ? 2 : 1));   // Large doubles; a size larger again (Powerful Build) doubles again
   return { items: Math.round(items * 100) / 100, coins, total, capacity, over: total > capacity };
 }
 

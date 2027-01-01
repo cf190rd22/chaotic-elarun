@@ -169,8 +169,56 @@ export function readSentence(s, { itemName = '' } = {}) {
 }
 
 /** Every resistance, immunity, vulnerability and saving-throw note the character has, with its reason. */
+/* A rule the sheet could act on but none of its readers did: flagged so the player checks it, never dropped quietly.
+   [pattern, what it is, handled elsewhere (by another part of the sheet) when this matches]. */
+const RULEISH = [
+  [/\b(?:Advantage|Disadvantage) on\b/, 'Advantage or Disadvantage'],
+  [/\b(?:\+\d+ )?bonus (?:to|on) (?!the damage|damage|its damage|one damage)|\bpenalty (?:to|on)\b/i, 'A bonus or penalty', /Armor Class|\bAC\b|\bDC\b|spell attack|Proficiency Bonus (?:to|on)/],
+  [/\b(?:Resistance|Immunity|Vulnerability) to\b|\bimmune to\b/i, 'A defence'],
+  [/\bHeroic Inspiration\b/, 'Heroic Inspiration'],
+  [/\bSpeed (?:increases|is|equals)\b|\b(?:Fly|Swim|Climb|Burrow)(?:ing)? Speed\b/i, 'Speed', /\bSpeed increases to \d+ feet\b/],
+  [/\bHit Point maximum increases\b/i, 'Hit Point maximum', /\bTough\b|Dwarven Toughness/],
+  [/\bArmor Class (?:equals|increases)|\bbonus to (?:your )?Armor Class\b|\bbonus to AC\b/, 'Armor Class', /Armor Class equals 10 plus your Dexterity|gain a \+\d bonus to Armor Class/],
+  [/\bCritical Hit on a roll of\b|\bscore a Critical Hit on\b/i, 'Critical Hit range'],
+  [/\bcan(?:'|’)t be (?:Blinded|Charmed|Deafened|Frightened|Grappled|Paralyzed|Petrified|Poisoned|Restrained|Stunned|put to sleep)/, 'A condition you can’t have'],
+  [/\btreat (?:a|the|any) (?:d20 )?roll of \d+ or lower\b|\btreat the roll as a \d+\b|\b(?:roll|result) of \d+ or lower (?:as|can be treated)/i, 'A lowest roll'],
+  [/\bcarrying capacity\b|\bcount as one size larger\b/i, 'Carrying capacity'],
+  [/\byou (?:have|gain) (?:Darkvision|Blindsight|Tremorsense|Truesight)\b/, 'A sense', /^$/],
+];
+/** A rule that holds all the time (or while you wear or don't wear armour, which the sheet knows), not one you use
+    or that lasts a while: those are yours to play from the feature. */
+const alwaysRule = (s) => !ACTIVATED.test(s) && !/\b(?:for \d+ (?:minute|hour|round)s?|until (?:the|your|you)|for the duration|during (?:this|that|the)|when you (?:use|cast|activate|take)|as a (?:Bonus Action|Reaction|Magic action)|you can (?!(?:now )?(?:score|treat))|you may|of your choice|choose|instead|this (?:turn|movement))\b/i.test(s)
+  && (!condOf(s) || /^(?:while|when) you (?:aren(?:'|’)t|are not|are) (?:wearing|wielding)/i.test(condOf(s)) || /^while you aren/i.test(condOf(s)));
+/** Each sentence of a feature with whether it's part of something you use: after "as a Bonus Action …" in the same
+    paragraph, or anywhere after "While your Rage is active, you gain the following benefits". */
+function ruleSentences(text) {
+  const out = []; let gate = false;
+  for (const para of String(text || '').split(/\n+/)) {
+    let before = '';
+    for (const s of sentences(para)) {
+      out.push({ s, used: gate || ACTIVATED.test(before) });
+      if (/\bfollowing (?:benefits|effects)\b|:$/.test(s) && (ACTIVATED.test(s) || condOf(s))) gate = true;
+      before += ' ' + s;
+    }
+  }
+  return out;
+}
+const PETS = /\byour (?:familiar|companion|steed|beast|mount|vestige|drake|homunculus|defender|spirit|eidolon|construct|servant)\b/i;
+export function ruleLike(s, why = '') {
+  if (s.split(/\s+/).length < 4) return null;   // a heading left over ("Climb Speed.")
+  for (const [re, label, handled] of RULEISH) {
+    const m = re.exec(s); if (!m) continue;
+    if (handled && (handled.test(s) || handled.test(why))) continue;
+    if (Object.values(RULE_NUMBERS).some((x) => x.test(s))) continue;   // worked out by ruleNumbers
+    if (/Archery\b/.test(why) && /Ranged weapons/.test(s)) continue;     // the Archery fighting style: in the attacks
+    if (!aboutYou(s, m.index) || NEGATED(s, m.index) || PETS.test(s.slice(0, m.index))) continue;
+    return label;
+  }
+  return null;
+}
+
 export function defences(c, lib, d = null) {
-  const res = { resist: [], immune: [], vuln: [], saves: [], checks: [], init: [], attacks: [], insp: [], when: [] };
+  const res = { resist: [], immune: [], vuln: [], saves: [], checks: [], init: [], attacks: [], insp: [], when: [], unread: [] };
   const seen = new Set();
   const add = (kind, what, why, { note = '', when = '', own = false, id = null, x = null, more = null } = {}) => {
     const k = `${kind}|${fold(what)}|${when ? fold(why) : ''}`;
@@ -179,11 +227,16 @@ export function defences(c, lib, d = null) {
     const e = { kind, what, why, ...(note ? { note } : {}), ...(own ? { own } : {}), ...(id ? { id } : {}), ...(x ? { x } : {}), ...(more || {}) };
     if (when) res.when.push({ ...e, when }); else res[kind].push(e);
   };
-  const fromText = (text, why, { item = '', activated = null } = {}) => {
+  const fromText = (text, why, { item = '', activated = null, species = false } = {}) => {
     const act = activated ?? ACTIVATED.test(String(text || ''));
     let prev = '';
+    // Options a feature offers ("Choose one of the following") count only once chosen, as your own feature.
+    const optionAt = String(text || '').search(/\bone of the following\b|\bchoose one\b|\bof your choice from the following\b/i);
+    const usedS = new Set(ruleSentences(text).filter((x) => x.used).map((x) => x.s));
     for (const s of sentences(text)) {
-      for (const g0 of readSentence(s, { itemName: item })) {
+      const got = readSentence(s, { itemName: item });
+      if (!got.length && !(optionAt >= 0 && String(text).indexOf(s) > optionAt) && !usedS.has(s) && alwaysRule(s)) { const label = ruleLike(s, why); if (label && !(species && label === 'A sense')) res.unread.push({ why, label, s }); }
+      for (const g0 of got) {
         // "the damage type determined by your Draconic Ancestry trait": the ancestry you chose.
         let g = g0;
         // "a damage type associated with your current land choice": the land picked today, from the feature's own table.
@@ -223,14 +276,14 @@ export function defences(c, lib, d = null) {
   }
   // Species traits (a trait's own text; the lineage or legacy option is the one chosen, below).
   const sp = c.species ? lib.find('species', c.species) : null;
-  if (sp) for (const t of speciesTraits(sp)) fromText(t.text, `${sp.name}: ${t.name}`);
+  if (sp) for (const t of speciesTraits(sp)) fromText(t.text, `${sp.name}: ${t.name}`, { species: true });
   // Feats.
   for (const f of c.feats || []) {
     const fe = lib.find('feat', String(f.name).replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', f.name);
     if (fe) fromText(fe.text, `Feat: ${fe.name}`);
   }
   // Options chosen and your own features (a Tiefling's legacy, an invocation, a fighting style).
-  for (const f of c.custom?.features || []) fromText(f.text, f.group ? `${f.group}: ${f.name}` : f.name);
+  for (const f of c.custom?.features || []) fromText(f.text, f.group ? `${f.group}: ${f.name}` : f.name, { species: f.origin === 'species' });
   // A Sojourner's spirits with them (or anywhere, with Harmonic Nexus).
   for (const sp of spiritsOnYou(c, lib)) fromText(benefitForYou(sp), `Spirit: The ${sp.name}`);
   // Items worn (attuned when they need it).
@@ -324,4 +377,71 @@ export function textMarks(c, lib, skills = {}) {
   }
   MARKS.set(c, { lib, v: out });
   return out;
+}
+
+/* ----- Numbers a feature changes outright, read from its text (so none is missed whatever the class or feat) ----- */
+export const RULE_NUMBERS = {
+  speed: /\byour (?:walking )?speed increases by (\d+) feet(?: while you aren(?:'|’)t wearing (Heavy )?armor( or wielding a Shield)?)?\.?$/i,
+  speeds: /\b(?:gain|have|grants? you) an? ((?:Climb|Swim|Fly|Burrow) Speed(?: and an? (?:Climb|Swim|Fly|Burrow) Speed)?) (?:equal to (twice )?your (?:walking )?Speed|of (\d+) feet)/i,
+  hp: /\byour Hit Point maximum increases by (\d+)(?:, and it increases by (\d+) (?:again )?whenever you gain another (\w+) level)?\.?$/i,
+  crit: /\byour (?:attack rolls|attacks) with weapons(?: and Unarmed Strikes)? can (?:now )?score a Critical Hit on a roll of (\d+)/i,
+  carry: /\bcount as one size larger (?:\([^)]*\) )?when determining your carrying capacity/i,
+};
+/** Every text of the character's own: class and subclass features up to their level, species traits, feats, options chosen. */
+export function ownTexts(c, lib) {
+  const out = [];
+  if (!lib) return out;
+  for (const { cls, level } of classLevels(c)) {
+    const ce = lib.find('class', cls), sub = (c.subclasses || {})[cls], se = sub ? lib.find('subclass', sub) : null;
+    for (const f of featuresUpTo(ce, level)) out.push({ text: f.text, why: `${cls}: ${f.name}`, cls, at: f.level, level });
+    for (const f of featuresUpTo(se, level)) out.push({ text: f.text, why: `${sub}: ${f.name}`, cls, at: f.level, level });
+  }
+  const sp = c.species ? lib.find('species', c.species) : null;
+  if (sp) for (const t of speciesTraits(sp)) out.push({ text: t.text, why: `${sp.name}: ${t.name}`, species: true });
+  for (const f of c.feats || []) {
+    const fe = lib.find('feat', String(f.name).replace(/\s*\([^)]*\)\s*$/, '')) || lib.find('feat', f.name);
+    if (fe) out.push({ text: fe.text, why: `Feat: ${fe.name}` });
+  }
+  for (const f of c.custom?.features || []) out.push({ text: f.text, why: f.group ? `${f.group}: ${f.name}` : f.name, species: f.origin === 'species' });
+  return out;
+}
+/**
+ * Speed, other speeds, Hit Point maximum, Critical Hit range and carrying capacity from the character's own features:
+ * "Your speed increases by 10 feet while you aren't wearing Heavy armor" (Barbarian, Ranger; Monk by its class table),
+ * "You gain a Climb Speed equal to your Speed" (Athlete, Thief), "Your Hit Point maximum increases by 3, and it increases
+ * by 1 whenever you gain another Sorcerer level" (Draconic Resilience), "can score a Critical Hit on a roll of 19 or 20"
+ * (Champion). Tough and Dwarven Toughness are worked out in the engine already. gear: { armorCategory, shield }.
+ */
+export function ruleNumbers(c, lib, gear = {}, columns = {}) {
+  const r = { speed: [], speeds: {}, hp: [], critOn: 20, critWhy: '', sizeUp: 0, sizeWhy: [] };
+  for (const src of ownTexts(c, lib)) {
+    // A feature you use (Large Form: "as a Bonus Action … For that duration, your Speed increases by 10 feet") changes
+    // nothing until used: a sentence after the use is said, in the same paragraph, is part of it.
+    {
+    for (const { s, used } of ruleSentences(src.text)) {
+      if (used || !alwaysRule(s)) continue;
+      let m;
+      if ((m = RULE_NUMBERS.speed.exec(s))) {
+        if (m[2] && /heavy/i.test(gear.armorCategory || '')) continue;
+        if (!m[2] && /armor/i.test(m[0]) && (gear.armorCategory || (m[3] && gear.shield))) continue;
+        // The Monk's grows with level: its class table says how much ("+15 ft.").
+        const col = src.cls && Object.entries(columns[src.cls] || {}).find(([k]) => fold(k) === fold(src.why.split(': ')[1] || ''));
+        const n = col ? +(/\d+/.exec(col[1]) || [0])[0] : +m[1];
+        if (n) r.speed.push({ n, why: src.why });
+      }
+      if ((m = RULE_NUMBERS.speeds.exec(s))) for (const k of m[1].match(/Climb|Swim|Fly|Burrow/g)) {
+        const v = m[3] ? { ft: +m[3] } : { mult: m[2] ? 2 : 1 };
+        const had = r.speeds[k];
+        if (!had || (v.ft || 0) > (had.ft || 0) || (v.mult || 0) > (had.mult || 0)) r.speeds[k] = { ...v, why: src.why };
+      }
+      if ((m = RULE_NUMBERS.hp.exec(s))) {
+        const per = m[2] ? +m[2] * Math.max(0, (classLevels(c).find((x) => fold(x.cls) === fold(m[3]))?.level || src.at || 0) - (src.at || 0)) : 0;
+        r.hp.push({ n: +m[1] + per, why: src.why });
+      }
+      if ((m = RULE_NUMBERS.crit.exec(s)) && +m[1] < r.critOn) { r.critOn = +m[1]; r.critWhy = src.why; }
+      if (RULE_NUMBERS.carry.test(s) && !r.sizeWhy.includes(src.why)) { r.sizeUp = 1; r.sizeWhy.push(src.why); }
+    }
+    }
+  }
+  return r;
 }

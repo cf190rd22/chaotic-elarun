@@ -556,11 +556,13 @@ const rollMode = (extra = null) => {
   if (!m) return extra;
   return m === extra ? m : 'normal';   // advantage and disadvantage cancel out
 };
-function rollTest(label, bonus, extra = null) {
+function rollTest(label, bonus, extra = null, critOn = 20) {
   const mode = rollMode(extra);
   const r = d20(bonus, mode);
   const how = r.rolls.length > 1 ? `${mode === 'adv' ? 'adv' : 'dis'} ${r.rolls.join(' / ')}` : `d20 ${r.kept}`;
-  const special = r.nat20 ? ' · natural 20' : r.nat1 ? ' · natural 1' : '';
+  // A weapon attack can score a Critical Hit on less than 20 (Champion's Improved Critical: 19 or 20).
+  r.crit = r.nat20 || (critOn < 20 && r.kept >= critOn);
+  const special = r.nat20 ? ' · natural 20' : r.crit ? ` · natural ${r.kept}: Critical Hit` : r.nat1 ? ' · natural 1' : '';
   logRoll(`${label}: ${r.total} (${how} ${sign(bonus)})${special}`);
   state.rolls = state.rolls.slice(0, 30);
   toast(`${esc(label)}: <b>${r.total}</b> <span class="muted">(${how} ${sign(bonus)})${special}</span>`, 'roll' + (r.nat1 ? ' bad' : ''), 4500, true);
@@ -1572,6 +1574,25 @@ function rollNotesHtml(DF, svIcon) {
   const insp = (DF.insp || []).map((e) => `<div class="sv-n"><span class="sv-ic i" title="Heroic Inspiration">◆</span><span>${esc(e.what || 'See the feature')} <span class="muted small">${esc(e.why)}${e.auto ? ` · ${AUTO[e.auto]}` : ' · tap ◇ Insp. yourself'}</span></span></div>`);
   const rows = [...(DF.checks || []).map((e) => line(e)), ...(DF.init || []).map((e) => line({ ...e, what: 'Initiative' })), ...(DF.attacks || []).map((e) => line(e)), ...(insp.length ? [`<div class="sv-h small muted">Heroic Inspiration when…</div>`, ...insp] : [])];
   return rows.length ? `<div class="sv-notes">${rows.join('')}</div>` : '';
+}
+/** What the sheet read from the character's features and put in the numbers, and the rules in them it doesn't apply:
+    those are listed so the player checks them, never dropped quietly. */
+function rulesCardHtml(DF) {
+  const applied = [
+    ...(D.speedFeat || []).map((x) => `Speed +${x.n} ft. <span class="muted small">${esc(x.why)}</span>`),
+    ...(D.otherSpeeds || []).map((x) => `${esc(x.kind)} Speed ${x.ft} ft. <span class="muted small">${esc(x.why)}</span>`),
+    ...(D.hpFeat || []).map((x) => `Hit Point maximum +${x.n} <span class="muted small">${esc(x.why)}</span>`),
+    ...(D.critOn < 20 ? [`Critical Hit on ${D.critOn}–20 <span class="muted small">${esc(D.critWhy)}</span>`] : []),
+    ...(D.carrySize?.length ? [`Carrying capacity as one size larger <span class="muted small">${esc(D.carrySize.join(', '))}</span>`] : []),
+  ];
+  const un = DF.unread || [];
+  if (!applied.length && !un.length) return '';
+  const byWhy = new Map(); for (const u of un) { if (!byWhy.has(u.why)) byWhy.set(u.why, []); byWhy.get(u.why).push(u); }
+  return `<div class="card" id="rulesCard"><h3>Rules from your features</h3>
+    ${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
+    ${un.length ? `<div class="rules-un"><div class="rules-un-h">⚠ ${un.length} rule${un.length === 1 ? '' : 's'} the sheet doesn’t apply: check ${un.length === 1 ? 'it' : 'them'} yourself</div>
+      ${[...byWhy].map(([why, l]) => `<div class="rules-un-f"><b>${esc(why)}</b>${l.map((u) => `<div class="small"><span class="tag">${esc(u.label)}</span> ${esc(u.s)}</div>`).join('')}</div>`).join('')}</div>` : ''}
+  </div>`;
 }
 /** Heroic Inspiration a feature gives when something the sheet sees happens (a Long Rest, a natural 1). Once per rest
     if the feature has a use box; never when you already have it. */
@@ -3823,8 +3844,8 @@ const actRow = (key) => (state.actRows && state.actRows.length ? state.actRows :
 function rollEffect(r, i) {
   const e = r.effects[i];
   if (!e || !e.dice) return;
-  if (e.attackKey) { const a = D.attacks.find((x) => x.key === e.attackKey); if (a) { const crit = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name); rollDamage(a, !!e.two, !!crit); } return; }
-  const crit = e.type !== 'heal' && state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(r.name);
+  if (e.attackKey) { const a = D.attacks.find((x) => x.key === e.attackKey); if (a) { const crit = state.rolls[0] && /natural 20|Critical Hit/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name); rollDamage(a, !!e.two, !!crit); } return; }
+  const crit = e.type !== 'heal' && state.rolls[0] && /natural 20|Critical Hit/.test(state.rolls[0]) && state.rolls[0].startsWith(r.name);
   if (e.pick) r = { ...r, name: `${r.name} · ${e.pick.source}` };
   const expr = crit ? e.dice.replace(/(\d+)d(\d+)/g, (_, n, d) => `${2 * n}d${d}`) : e.dice;
   const res = rollExpr(expr);
@@ -4209,13 +4230,15 @@ function sideCardMap() {
   const other = `<div class="card"><h3><span class="grow">Senses and proficiencies</span>${locked ? '' : '<button data-act="profEdit">✎ Edit</button>'}</h3>
     <dl class="kv">
     ${sensesList(c).length ? `<dt>Senses</dt><dd>${esc(sensesList(c).join(', '))}</dd>` : ''}
+    <dt>Speed</dt><dd>${D.speed} ft.${(D.otherSpeeds || []).map((x) => `, ${esc(x.kind)} ${x.ft} ft.`).join('')}${(D.speedFeat || []).length || (D.otherSpeeds || []).length ? ` <span class="muted small">(${esc([...new Set([...(D.speedFeat || []).map((x) => `${x.why} +${x.n} ft.`), ...(D.otherSpeeds || []).map((x) => x.why)])].join('; '))})</span>` : ''}</dd>
+    ${D.critOn < 20 ? `<dt>Critical Hit</dt><dd>${D.critOn}–20 with weapons and Unarmed Strikes <span class="muted small">(${esc(D.critWhy)})</span></dd>` : ''}
     ${casting}
     ${pr.armor?.length ? `<dt>Armour</dt><dd>${esc(pr.armor.join(', '))}</dd>` : ''}${pr.weapons?.length ? `<dt>Weapons</dt><dd>${esc(pr.weapons.join(', '))}</dd>` : ''}
     ${masteries.length ? `<dt>Weapon Mastery</dt><dd>${esc(masteries.join(', '))}</dd>` : ''}
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
   const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[['Perception', pv.Perception], ['Investigation', pv.Investigation], ['Insight', pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join('')}</div></div>`;
-  return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, rollNotesHtml(DF, svIcon) + '</div>'), passives, log: logCardHtml(), other };
+  return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, rollNotesHtml(DF, svIcon) + '</div>'), passives, log: logCardHtml(), other: other + rulesCardHtml(DF) };
 }
 
 /* ----- casting header, as the old sheet: CASTING · SAVE DC · ATK · MOD (Spells and Actions tabs) ----- */
@@ -5200,7 +5223,7 @@ async function onClick(ev) {
     case 'aWeapon': return addItemDialog({ cat: 'weapon', equip: true, title: 'Add a weapon' });
     case 'aInfo': { const r = actRow(el.dataset.key); return r && actionInfo(r); }
     case 'aEdit': { const r = actRow(el.dataset.key); return r && actionEdit(r); }
-    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === 'none' ? null : D.attackAd?.x || null; const t = rollTest(`${r.name}`, r.hit.attack, ad); if (t.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'alert', 4000); if (r.attackKey && r.group === 'action') await markAttack(D.attacks.find((x) => x.key === r.attackKey)); else await markEco(r.group); } return; }
+    case 'aHit': { const r = actRow(el.dataset.key); if (r && r.hit) { const ad = r.kind === 'spell' ? spAdFor(r.from || D.casting[0]?.cls) : r.attackKey ? atkAdFor(D.attacks.find((x) => x.key === r.attackKey)) : D.attackAd?.x === 'none' ? null : D.attackAd?.x || null; const t = rollTest(`${r.name}`, r.hit.attack, ad, r.attackKey ? D.critOn || 20 : 20); if (t.crit) toast(`${t.nat20 ? 'Natural 20' : `Critical Hit on ${t.kept} (${esc(D.critWhy)})`}: tap the damage for critical damage (dice doubled)`, 'alert', 4000); if (r.attackKey && r.group === 'action') await markAttack(D.attacks.find((x) => x.key === r.attackKey)); else await markEco(r.group); } return; }
     case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(sp?.entry || e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'spOwn': return spellOwnDialog(+el.dataset.i);
     case 'aDmg': { const r = actRow(el.dataset.key); if (!r) return; await rollEffect(r, +el.dataset.i); return r.attackKey && r.group === 'action' ? markAttack(D.attacks.find((x) => x.key === r.attackKey), 'dmg') : markEco(r.group); }
@@ -5247,10 +5270,10 @@ async function onClick(ev) {
       if (el.dataset.keep === 'calc') next.acBonuses = (next.acBonuses || []).filter((b) => b.manual);
       return apply({ character: next, events: [] }, { snapshot: 'Before Armor Class check' });
     }
-    case 'atkRoll': { const a = D.attacks.find((x) => x.key === el.dataset.key); if (a) { const r = rollTest(`${a.name} attack`, a.attack, atkAdFor(a)); if (r.nat20) toast('Natural 20: tap the damage for critical damage (dice doubled)', 'alert', 4000); const g = (state.actRows?.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((x) => x.attackKey === a.key)?.group || 'action'; await (g === 'action' ? markAttack(a) : markEco(g)); } return; }
+    case 'atkRoll': { const a = D.attacks.find((x) => x.key === el.dataset.key); if (a) { const r = rollTest(`${a.name} attack`, a.attack, atkAdFor(a), D.critOn || 20); if (r.crit) toast(`${r.nat20 ? 'Natural 20' : `Critical Hit on ${r.kept} (${esc(D.critWhy)})`}: tap the damage for critical damage (dice doubled)`, 'alert', 4000); const g = (state.actRows?.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((x) => x.attackKey === a.key)?.group || 'action'; await (g === 'action' ? markAttack(a) : markEco(g)); } return; }
     case 'dmgRoll': {
       const a = D.attacks.find((x) => x.key === el.dataset.key); if (!a) return;
-      const crit = state.rolls[0] && /natural 20/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name) ? true : false;
+      const crit = state.rolls[0] && /natural 20|Critical Hit/.test(state.rolls[0]) && state.rolls[0].startsWith(a.name) ? true : false;
       rollDamage(a, !!el.dataset.two, crit); { const g = (state.actRows?.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((r) => r.attackKey === a.key)?.group || 'action'; return g === 'action' ? markAttack(a, 'dmg') : markEco(g); }
     }
     case 'itAdd': return addItemDialog();

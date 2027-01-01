@@ -1642,9 +1642,65 @@ async function takeDamage(n, { type = '', raw = n, steps = [] } = {}) {
 function noteLine(e, svIcon) {
   const n = /^[+-]\d+ on /.test(e.what) ? e.what.match(/^[+-]\d+/)[0] : null;
   const badge = n ? `<span class="sv-ic b" title="Bonus">${esc(n)}</span>` : svIcon(e.x);
-  const words = n ? e.what.replace(/^[+-]\d+ on /, 'on ') : e.what;
-  return `<div class="sv-n">${badge}<span>${esc(words)}${e.ctx ? `<span class="sv-ctx small muted"> (${esc(String(e.ctx).replace(/\s+/g, ' ').slice(0, 160))})</span>` : ''} <span class="muted small">· ${esc(e.why)}${e.stateLabel ? ` · ${esc(e.stateLabel)}` : ''}</span>${e.review ? REVIEW_TAG : ''}${e.own && !e.fx && e.id ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : ''}</span></div>`;
+  const words = compactNote(e.what, e, !!n || e.x === 'adv' || e.x === 'dis');
+  // Compact: one line that makes sense alone. The feature's own words open on a tap, only when they say more.
+  const src = String(e.full || [e.ctx, e.note].filter(Boolean).join(' ') || '').replace(/\s+/g, ' ').trim();
+  const more = src && fold(src) !== fold(e.what) ? src : '';
+  // The source once: not again after "(after Irrational Retaliation)".
+  const named = String(e.why || '').split(', ').every((w) => words.includes(w.replace(/^[^:]*:\s*/, '')));
+  const metaBits = [named ? '' : e.why, e.stateLabel || ''].filter(Boolean);
+  const meta = `${metaBits.length ? `<span class="muted small">· ${esc(metaBits.join(' · '))}</span>` : ''}${e.review ? REVIEW_TAG : ''}`;
+  const del = e.own && !e.fx && e.id ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : '';
+  if (!more) return `<div class="sv-n">${badge}<span>${esc(words)} ${meta}${del}</span></div>`;
+  return `<details class="sv-n" data-more="1"><summary>${badge}<span>${esc(words)} ${meta}${del}</span></summary><div class="sv-more small">“${esc(more)}”</div></details>`;
 }
+/** A note line said short, so it stands alone next to its icon. The icon already says Advantage, Disadvantage or the
+ *  bonus, so those words go ("Advantage on attack rolls against that creature" → "Attacks against creature that
+ *  damaged you (after Irrational Retaliation)"). A creature pointed back to is named from the sentence before. */
+const PAST = { deals: 'dealt', hits: 'hit', misses: 'missed', attacks: 'attacked', targets: 'targeted', forces: 'forced', casts: 'cast', moves: 'moved', enters: 'entered', ends: 'ended', starts: 'started', fails: 'failed', succeeds: 'succeeded', makes: 'made', takes: 'took', reduces: 'reduced', damages: 'damaged', grapples: 'grappled', shoves: 'shoved', sees: 'saw', touches: 'touched' };
+function compactNote(what, e, iconSays) {
+  let w = String(what || '').trim();
+  if (iconSays) w = w.replace(/^(?:[+-]\d+\s+on|Advantage on|Disadvantage on)\s+/i, '');
+  w = w.replace(/\battack rolls?\b/gi, 'attacks').replace(/\bsaving throws?\b/gi, 'saves').replace(/\bability checks?\b/gi, 'ability checks');
+  if (e.full) {
+    const feat = String(e.why || '').split(', ')[0].replace(/^[^:]*:\s*/, '');
+    // "Whenever a creature deals damage to you, …" → "creature that damaged you".
+    const m = /\b(?:whenever|when|after|if)\s+(?:a|an|another|one)\s+(creature|target|enemy|foe|attacker|ally)(?:\s+you can see)?(?:\s+within [\w ]+? of you)?\s+([a-z]+)\b([^,.;]*)/i.exec(e.prev || '');
+    let who = '';
+    if (m) { const v = m[2].toLowerCase(), rest = m[3].trim(); who = v === 'deals' && /^damage to you\b/i.test(rest) ? `${m[1]} that damaged you` : PAST[v] ? `${m[1]} that ${PAST[v]}${rest ? ' ' + rest : ''}` : ''; }
+    const re = /\b(?:that|this|the same|the triggering|the chosen|the marked|those|these)\s+(creatures?|targets?|enem(?:y|ies)|foes?|attackers?|all(?:y|ies)|objects?)\b/i;
+    if (re.test(w)) w = w.replace(re, (x, noun) => who || `the ${noun} from ${feat}`) + (who ? ` (after ${feat})` : '');
+    else if (/\b(?:that|those|it|its|this|these|them|instead|the same)\b/i.test(w)) w += ` (see ${feat})`;
+  }
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+/** Notes from features that touch a save, a skill or Initiative, so that row can carry a small dot. */
+function noteHits(DF) {
+  if (!DF) return { save: () => [], skill: () => [], init: [], saveAny: [], skillAny: [] };
+  const RN = OF.fxRollNotes(CL(), { mods: D.mods, pb: D.pb });
+  const txt = (e) => String(e.full || e.what || '');
+  const names = Object.values(ABILITY_NAMES), nameIn = (t) => names.filter((n) => new RegExp(`\\b${n}\\b`).test(t));
+  const saves = [...(DF.saves || []), ...(DF.when || []).filter((e) => e.kind === 'saves'), ...RN.saves];
+  const rolls = [...(DF.checks || []), ...(DF.when || []).filter((e) => e.kind === 'checks' || e.kind === 'init'), ...(DF.init || []).map((e) => ({ ...e, init: 1 })), ...RN.rolls];
+  const isInit = (e) => e.init || e.kind === 'init' || /\bInitiative\b/.test(txt(e));
+  const checks = rolls.filter((e) => !isInit(e) && !/\battack rolls?\b/i.test(txt(e)));
+  return {
+    // A save note with no ability named counts for every save (Fey Ancestry against Charmed); Concentration is Constitution.
+    // A save note naming no ability (Fey Ancestry, against Charmed) goes on the heading, not on all six rows.
+    save: (k) => saves.filter((e) => nameIn(txt(e).replace(/\bConcentration\b/, 'Constitution')).includes(ABILITY_NAMES[k])),
+    saveAny: saves.filter((e) => !nameIn(txt(e).replace(/\bConcentration\b/, 'Constitution')).length),
+    skillAny: checks.filter((e) => { const t = txt(e); return /\bd20 Tests?\b/i.test(t) || (/\bability checks?\b/i.test(t) && !nameIn(t).length) || (!nameIn(t).length && !Object.keys(D.skills || {}).some((n) => new RegExp(`\\b${n}\\b`, 'i').test(t))); }),
+    skill: (n, ab) => checks.filter((e) => {
+      const t = txt(e);
+      if (new RegExp(`\\b${n}\\b`, 'i').test(t)) return true;
+      if (/\([A-Z][\w ]+\)/.test(t)) return false;   // names its skills: only those
+      return new RegExp(`\\b${ABILITY_NAMES[ab]} checks?\\b`).test(t);
+    }),
+    init: rolls.filter(isInit),
+  };
+}
+/** A small dot on a row a feature's note touches: the notes themselves are in the list below. */
+const noteDot = (list) => (list.length ? `<span class="nt-dot" title="${esc('A note from your features applies (see the list below): ' + [...new Set(list.map((e) => e.why))].join(', '))}" aria-label="Has a note from your features"></span>` : '');
 /** The notes folded away or open (kept on this device). */
 const notesFold = (id, title, rows) => rows.length ? `<details class="sv-fold" data-fold="${id}" ${lsGet('fold:' + id, true) ? 'open' : ''}><summary><span class="ft-ar" aria-hidden="true">▸</span> ${esc(title)} <span class="muted small">(${rows.filter((x) => /class="sv-n"/.test(x)).length})</span></summary><div class="sv-notes">${rows.join('')}</div></details>` : '';
 /** Under Skills: what the sheet read about checks, Initiative and attack rolls, and the Heroic Inspiration you gain
@@ -1741,7 +1797,7 @@ function fxReadings(key) {
     if (k === 'init') return e.x === 'adv' || e.x === 'dis' ? 'On your Initiative' : 'Reminder only';
     return 'Reminder only';
   };
-  for (const k of ['resist', 'immune', 'vuln', 'saves', 'checks', 'init', 'attacks', 'insp', 'dmg']) for (const e of DF[k] || []) if (has(e.why)) out.push({ t: `${({ resist: 'Resistance: ', immune: 'Immunity: ', vuln: 'Vulnerability: ', insp: 'Heroic Inspiration: ' })[k] || ''}${e.what}${e.stateLabel ? ` (${e.stateLabel})` : ''}`, review: !!e.review, how: how(k, e) });
+  for (const k of ['resist', 'immune', 'vuln', 'saves', 'checks', 'init', 'attacks', 'insp', 'dmg']) for (const e of DF[k] || []) if (has(e.why)) out.push({ t: `${({ resist: 'Resistance: ', immune: 'Immunity: ', vuln: 'Vulnerability: ', insp: 'Heroic Inspiration: ' })[k] || ''}${e.full || e.what}${e.stateLabel ? ` (${e.stateLabel})` : ''}`, review: !!e.review, how: how(k, e) });
   // What the choices made for it gave you: proficiencies, Expertise, tools, spells, ability increases, options.
   const nm = cleanName(key.replace(/^[^:]*:\s*/, '')), same = (x) => cleanName(x) === nm, c = CL();
   for (const lv of c.levels || []) {
@@ -1772,7 +1828,7 @@ function fxReadings(key) {
   });
   // Trackers it keeps (Luck Points, Portent, Arcane Recovery).
   for (const t of c.trackers || []) if ((t.link && same(t.link)) || same(t.label || '')) out.push({ t: `Tracker: ${t.label}`, how: 'In your trackers', sure: 1 });
-  for (const e of DF.when || []) if (has(e.why)) out.push({ t: `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? 'Switches on by itself then' : e.kind === 'saves' ? 'Shown under your saving throws' : 'Reminder only' });
+  for (const e of DF.when || []) if (has(e.why)) out.push({ t: e.full ? `${e.full} (${e.when})` : `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? 'Switches on by itself then' : e.kind === 'saves' ? 'Shown under your saving throws' : 'Reminder only' });
   for (const e of DF.onSpend || []) if (has(e.why) && !e.own) out.push({ t: e.label, review: !!e.review, how: 'Given when you spend one' });
   for (const e of DF.stateNotes || []) if (has(e.why)) out.push({ t: e.s, note: true, how: 'Reminder while you’re Bloodied' });
   const inN = 'In your numbers';
@@ -2655,7 +2711,7 @@ function vitalsHtml() {
     ac: () => on('ac') && cell(D.ac, 'AC', `data-act="acInfo" aria-label="Armor Class ${D.ac}${acT ? ', changed by a mode' : ''}"`, acC, acT),
     hp: () => on('hp') && `<button type="button" class="vc hp has-vi${hp === 0 ? ' down' : ''} ${hpBand(pct)}" data-act="hpPad" aria-label="Hit points ${hp} of ${D.hpMax}${temp ? `, ${temp} temporary` : ''}: take damage, heal or add temp HP"><span class="vi" aria-hidden="true">${ico('fa:heart')}</span><b class="num">${hp}<small>/${D.hpMax}</small>${temp ? `<em>+${temp}</em>` : ''}</b><i>HP</i><span class="vbar ${hpBand(pct)}"><s style="width:${pct}%"></s></span></button>${condBadge()}`,
     speed: () => on('speed') && cell(`${D.speed}<small>ft</small>`, 'Spd', '', spC, spT),
-    init: () => on('init') && cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"', inC, inT),
+    init: () => { if (!on('init')) return false; const ni = noteHits(dmgDefs()).init; return cell(sign(D.initiative), p.initAdv ? 'Init ▲' : 'Init', 'data-act="rollInit" aria-label="Roll initiative"', inC + (ni.length ? ' has-note' : ''), [inT, ni.length ? `A note from your features: ${[...new Set(ni.map((e) => e.why))].join(', ')} (listed under Skills)` : ''].filter(Boolean).join('. ')); },
     dc: () => on('dc') && dc ? (dcMulti()
       ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(', ')}): save DC ${g.dc}, attack ${sign(g.attack)}`).join('\n'))}"><b class="num">${dcGroups().map((g, gi) => `<span class="dcl${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</b><i>DC</i></div>`
       : cell(dc.dc, 'DC', '', ' dc' + dcC, dcT)) : '',
@@ -4752,7 +4808,8 @@ function sideCardMap() {
   const ad = (k) => { const h = ad0(k); return why(k) ? `<span class="ad-auto" title="${esc(why(k))}">${h}</span>` : h; };
   const bcls = (k) => (marks[k] === 'adv' ? ' adv' : marks[k] === 'dis' || marks[k] === 'fail' ? ' dis' : '');
   const abil = `<div class="card" id="abilCard"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">🔒</span>' : ''}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join('')}</div></div>`;
-  const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li${mhl('save:' + k)[0]}" ${mhl('save:' + k)[1] ? `title="${esc(mhl('save:' + k)[1])}"` : ''}><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
+  const NH = noteHits(dmgDefs());
+  const saves = `<div class="card" id="savesCard"><h3>Saving throws${noteDot(NH.saveAny)}</h3><div class="list">${ABILITIES.map((k) => `<div class="li${mhl('save:' + k)[0]}" ${mhl('save:' + k)[1] ? `title="${esc(mhl('save:' + k)[1])}"` : ''}><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}${noteDot(NH.save(k))}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
   const DF = defences(c, LB(), D);
   const svIcon = (x) => x === 'adv' ? '<span class="sv-ic a" title="Advantage">A</span>' : x === 'dis' ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
   const RN = OF.fxRollNotes(c, { mods: D.mods, pb: D.pb });
@@ -4760,7 +4817,7 @@ function sideCardMap() {
   const svNotes = notesFold('saveNotes', 'From your features: saving throws', svList.map((e) => noteLine(e, svIcon)));
   const savesAll = saves.replace(/<\/div>$/, svNotes + '</div>');
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
-  const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li${mhl('skill:' + n)[0]}" title="${esc([skillWhy(c, n, s).text, mhl('skill:' + n)[1]].filter(Boolean).join('. '))}">${dot(n, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
+  const skills = `<div class="card" id="skillsCard"><h3>Skills${noteDot(NH.skillAny)}<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li${mhl('skill:' + n)[0]}" title="${esc([skillWhy(c, n, s).text, mhl('skill:' + n)[1]].filter(Boolean).join('. '))}">${dot(n, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}${noteDot(NH.skill(n, s.ab))}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
   const pv = D.passives, pr = D.proficiencies || c.proficiencies || {};
   // One line per way of casting: each class, then each feat or species trait that gives spells (Magic Initiate, Elven
   // Lineage), named "<source> spells", even when its numbers match a class's.

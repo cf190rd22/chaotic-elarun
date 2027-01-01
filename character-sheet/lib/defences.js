@@ -393,7 +393,10 @@ export function defences(c, lib, d = null) {
         const more = { ...(g.kind === 'insp' ? { auto: g.auto || null, ifNone: !!g.ifNone } : {}),
           ...(g.kind === 'dmg' ? { ab: g.ab || null, n: g.n || 0, min: g.min ?? null, tg: g.tg, sure: g.sure } : {}),
           ...(g.state ? { state: g.state, stateLabel: g.stateLabel, on: !!d?.states?.[g.state] } : {}),
-          ...(g.review && said !== 'ok' ? { review: true, rk, ctx: BACKREF.test(s) ? prev : '' } : {}) };
+          ...(g.review && said !== 'ok' ? { review: true, rk, ctx: BACKREF.test(s) ? prev : '' } : {}),
+          // "Advantage on attack rolls against that creature": a reading that points back needs the sentence it points to,
+          // so it is shown in the feature's own words (the sentence before, then this one).
+          ...(prev && BACKREF.test(g.what || '') ? { full: `${prev} ${s}`.replace(/\s+/g, ' ').trim(), prev } : {}) };
         add(g.kind, g.what, why, { note: s, when, x: g.x, more: Object.keys(more).length ? more : null });
       }
       prev = s;

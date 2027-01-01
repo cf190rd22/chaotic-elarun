@@ -2675,6 +2675,12 @@ body.board-open { overflow: hidden; }
 /* editing the map: creatures fade and let clicks through to the floor, labels and handles under them */
 #board.editing .bd-tok { pointer-events: none !important; opacity: .4; transition: opacity .15s; }
 #board.editing .bd-tok * { pointer-events: none !important; }
+.bd-go.safe { color: #1fae63; background: rgba(31,174,99,.12); }
+.bd-go.run.risk { color: #e0a100; background: rgba(224,161,0,.13); }
+.rg-out .bd-rcw { display: flex; flex-wrap: wrap; width: 100%; gap: 4px; }
+.rg-out .bd-go { font-size: 12.5px; padding: 4px 9px; }
+.bd-keep { gap: 6px; align-items: center; flex-wrap: wrap; }
+.bd-keep button { width: 30px; padding: 4px 0; }
 .bd-lblrow { display: flex; align-items: center; gap: 6px; }
 .bd-srot { margin-left: auto; font-size: 12.5px; padding: 4px 11px; border-radius: 999px; }
 .bd-turn { flex-wrap: nowrap; gap: 8px; align-items: center; }
@@ -10160,7 +10166,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.41'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2027-01-01.42'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -15519,6 +15525,43 @@ const Board = {
   redo() { if (!this.redoS.length) return toast('Nothing to redo', 'warn', 1200); this.undoS.push(this.snapStr()); this.restore(this.redoS.pop()); toast('Redone', 'ok', 900); },
   undoBtns() { const u = $('#board [data-bd="undo"]'), r = $('#board [data-bd="redo"]'); if (u) u.disabled = !this.undoS.length; if (r) r.disabled = !this.redoS.length; },
   /** walk a creature up to another: stop 5 ft short (or at the edge of a big one) if its Speed (or a Dash) reaches */
+  /** squares c could end on this turn (a Dash at most): where, how far the walk is, the route */
+  landings(c, B0) {
+    const m = this.m, p = m.pos[c.cid], sz = this.sizeFt(c), spd = this.speed(c), B = B0 || spd * 2, fo = this.floorOnly(), out = [];
+    for (let dx = -B; dx <= B; dx += 5) for (let dy = -B; dy <= B; dy += 5) { const g = this.gsnap({ x: p.x + dx, y: p.y + dy }, sz), ft = fo ? this.walkFt(p, g) : this.cheb(p, g);
+      if (!(ft <= B + 0.01) || (dx || dy) && (this.clash(c.cid, g) || this.solid(g) || !this.standOk(g, sz))) continue; out.push({ g, ft }); }
+    return out;
+  },
+  /** the gap between a square (for a creature of size sc) and another creature: 5 = next to it */
+  gapTo(g, sc, x) { const q = this.m.pos[x.cid]; return Math.max(Math.abs(g.x - q.x), Math.abs(g.y - q.y)) - (sc + this.sizeFt(x)) / 2 + 5; },
+  /** out of reach: run as close as possible. 'safe' keeps clear of other enemies and provokes nothing; 'direct' takes the shortest route and names who gets a swing */
+  approachPlan(cid, tid, mode) {
+    const m = this.m, c = Tracker.st.list.find((x) => x.cid === cid), t = Tracker.st.list.find((x) => x.cid === tid); if (!c || !t || !m.pos[cid] || !m.pos[tid]) return null;
+    const p = m.pos[cid], sc = this.sizeFt(c), keep = m.keepOff ?? 10, fo = this.floorOnly(), spd = this.speed(c);
+    const others = this.toks().filter((x) => x !== c && x !== t && !x.dead && !this.down(x) && m.pos[x.cid] && this.team(x) !== this.team(c));
+    const now = this.gapTo(p, sc, t); let best = null;
+    // Disengage costs the action, so only a walk, unless a bonus-action Disengage (Nimble Escape, Cunning Action) leaves the Dash
+    const e = this.ent(c), quick = !!e && /Nimble Escape|Cunning Action/i.test((e.text || '') + JSON.stringify(e.sections || '') + JSON.stringify(e.fields || '')), budget = mode === 'diseng' && !quick ? spd : spd * 2;
+    const L = this.landings(c, budget).map((o) => ({ ...o, d: this.gapTo(o.g, sc, t) })).filter((o) => o.d < now).map((o) => ({ ...o, e: Math.hypot(o.g.x - m.pos[tid].x, o.g.y - m.pos[tid].y) })).sort((a, b) => a.d - b.d || a.e - b.e || a.ft - b.ft);
+    for (const o of L) {
+      if (mode !== 'direct' && others.some((x) => this.gapTo(o.g, sc, x) <= keep)) continue;
+      const pts = fo ? this.walkPts(p, o.g) : null, oa = mode === 'diseng' ? [] : this.oaOn(c, p, o.g, pts);
+      if (mode === 'safe' && oa.length) continue;
+      best = { ...o, oa, dash: o.ft > spd + 0.01 }; break;
+    }
+    const held = others.filter((x) => this.gapTo(p, sc, x) <= this.reachOf(x) + 0.01);
+    return best ? { ...best, c, t, now, keep, held, quick } : { c, t, now, keep, held, quick, none: true };
+  },
+  approach(cid, tid, mode) {
+    const r = this.approachPlan(cid, tid, mode), lab = Tracker.labels(); if (!r) return false;
+    const who = Tracker.nameOf(r.c, lab), tn = Tracker.nameOf(r.t, lab);
+    if (r.none && mode === 'safe' && r.held.length) { toast(`${who} is in ${r.held.map((x) => Tracker.nameOf(x, lab)).join(' and ')}’s reach, so any step away provokes. Use Disengage and close in, or run for it.`, 'warn', 4200); return false; }
+    if (r.none) { toast(mode !== 'direct' ? `${who} can't get any closer to ${tn} without coming within ${r.keep} ft of another enemy or provoking an opportunity attack. Try a smaller distance, or run straight there.` : `${who} can't get any closer to ${tn} this turn`, 'warn', 3600); return false; }
+    this.m.pos[cid] = r.g; this.save();
+    const left = r.d <= this.reachOf(r.c) + 0.01 ? `in reach of ${tn}` : `${r.d} ft from ${tn}`;
+    toast(`${who} ${mode === 'diseng' ? `takes the Disengage${r.quick ? ' (bonus action)' : ' action'} and ` : ''}${r.dash ? 'dashes' : 'moves'} ${r.ft} ft, now ${left}${mode !== 'direct' ? `, more than ${r.keep} ft from every other enemy` : ''}.${r.oa.length ? ` ⚠ Opportunity attack${r.oa.length > 1 ? 's' : ''} from ${r.oa.map((x) => Tracker.nameOf(x, lab)).join(', ')}.` : ' No opportunity attacks.'}`, r.oa.length ? 'warn' : 'ok', 4200);
+    return true;
+  },
   moveTo(cid, tid, dash) {
     const m = this.m, c = Tracker.st.list.find((x) => x.cid === cid), t = Tracker.st.list.find((x) => x.cid === tid);
     if (!c || !t) return false;
@@ -16042,14 +16085,18 @@ const Board = {
   reachPanel(c) {
     const F = this.reachSets(c), m = this.m, lab = Tracker.labels(), tags = this.tags(), kc = this.kcols(), rw = this.rangeWho, name = Tracker.nameOf(c, lab);
     const all = [...F.out.values()].sort((a, b) => a.d - b.d);
-    const go = (o) => { const need = Math.max(0, o.d - F.R); const fl = c.kind !== 'pc' && o.x.kind === 'pc' && (o.band === 'move' || o.band === 'dash' || o.band === 'reach') ? `<button class="bd-go fl" data-bdflank="${o.x.cid}" title="Go and flank ${esc(Tracker.nameOf(o.x, lab))}">Flank</button>` : ''; return fl + (o.band === 'move' ? `<button class="bd-go" data-bdgo="${o.x.cid}" title="Move into reach of ${esc(Tracker.nameOf(o.x, lab))}">Move</button>` : o.band === 'dash' ? `<button class="bd-go dash" data-bdgo="${o.x.cid}" data-dash="1" title="Dash next to ${esc(Tracker.nameOf(o.x, lab))} (${need} ft)">Dash</button>` : ''); };
+    const goOut = (o) => { const d = this.approachPlan(c.cid, o.x.cid, 'direct'), lab2 = lab; if (!d || d.none) return '';
+      const oaN = d.oa.map((x) => Tracker.nameOf(x, lab2));
+      const dis = d.held && d.held.length ? `<button class="bd-go safe" data-bdapp="${o.x.cid}" data-mode="diseng" title="Disengage${d.quick ? ' as a bonus action, then up to a Dash' : ' (its action), then walk'}: no opportunity attacks, and stays more than ${m.keepOff ?? 10} ft from other enemies">🛡 Disengage, close in</button>` : '';
+      return dis + `<button class="bd-go safe" data-bdapp="${o.x.cid}" data-mode="safe" title="Get as close as possible to ${esc(Tracker.nameOf(o.x, lab))} without coming within ${m.keepOff ?? 10} ft of another enemy, and without provoking an opportunity attack">🛡 Close in</button><button class="bd-go run${oaN.length ? ' risk' : ''}" data-bdapp="${o.x.cid}" data-mode="direct" title="Shortest route: ends ${d.d} ft away after ${d.ft} ft${d.dash ? ' (Dash)' : ''}. ${oaN.length ? 'Provokes opportunity attacks from ' + esc(oaN.join(', ')) : 'Provokes no opportunity attacks'}">${oaN.length ? `⚠ Run · ${oaN.length} OA` : '🏃 Run'}</button>`; };
+    const go = (o) => { if (o.band === 'out' || o.band === 'spell') return goOut(o); const need = Math.max(0, o.d - F.R); const fl = c.kind !== 'pc' && o.x.kind === 'pc' && (o.band === 'move' || o.band === 'dash' || o.band === 'reach') ? `<button class="bd-go fl" data-bdflank="${o.x.cid}" title="Go and flank ${esc(Tracker.nameOf(o.x, lab))}">Flank</button>` : ''; return fl + (o.band === 'move' ? `<button class="bd-go" data-bdgo="${o.x.cid}" title="Move into reach of ${esc(Tracker.nameOf(o.x, lab))}">Move</button>` : o.band === 'dash' ? `<button class="bd-go dash" data-bdgo="${o.x.cid}" data-dash="1" title="Dash next to ${esc(Tracker.nameOf(o.x, lab))} (${need} ft)">Dash</button>` : ''); };
     const chip = (o, g) => { const col = o.x.kind === 'pc' ? '#38a3ff' : (kc.get(Tracker.baseName(o.x)) || '#ff4d4d'); return `<span class="bd-rcw"><button class="bd-rc" data-pick="${o.x.cid}" title="Jump to ${esc(Tracker.nameOf(o.x, lab))}"><i style="background:${col}">${esc(tags.get(o.x.cid) || '?')}</i>${esc(Tracker.nameOf(o.x, lab))}<small>${o.d} ft</small></button>${g ? go(o) : ''}</span>`; };
-    const grp = (band, label, sub, g) => { const l = all.filter((o) => o.band === band); return `<div class="bd-rg rg-${band}"><div class="bd-rgh"><i></i><b>${label}</b><small>${sub}</small></div><div class="bd-rcs">${l.length ? l.map((o) => chip(o, g)).join('') : '<span class="hint">Nobody</span>'}</div></div>`; };
+    const grp = (band, label, sub, g) => { const l = all.filter((o) => o.band === band || (band === 'out' && o.band === 'spell')); return `<div class="bd-rg rg-${band}"><div class="bd-rgh"><i></i><b>${label}</b><small>${sub}</small></div><div class="bd-rcs">${l.length ? l.map((o) => chip(o, g)).join('') : '<span class="hint">Nobody</span>'}</div></div>`; };
     let h = `<div class="bd-rh"><b>Who ${esc(name)} can reach</b><span class="bd-seg">${[['foes', 'Enemies'], ['allies', 'Allies'], ['all', 'Everyone']].map(([k, l]) => `<button data-bdrw="${k}" class="${rw === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>`;
     if (c.kind === 'pc') h += `<div class="bd-row"><button class="bd-gang" data-bdgang="${c.cid}" title="The nearest two monsters go and flank ${esc(name)}. Press again for two more on the other side.">⚔ Two monsters flank ${esc(name)}</button></div>`;
     h += grp('reach', 'In reach now', `${F.R} ft${F.R > 5 ? ' reach' : ''}`, true) + grp('move', 'Move, then attack', `${F.spd} ft move + ${F.R} ft reach`, true) + grp('dash', 'With a Dash', `up to ${2 * F.spd} ft, no attack`, true);
     if (F.rg.length) h += `<div class="bd-rg rg-spell"><div class="bd-rgh"><i></i><b>Ranged and spells</b><small>from where it stands</small></div>${F.rg.slice(0, 10).map((r, ri) => { const l = all.filter((o) => o.d <= Math.max(r.range, r.area && !r.range ? r.area.size : 0) + 0.01); return `<div class="bd-rsp">${r.area ? `<button class="bd-cast" data-bdcast="${ri}" title="Place its ${r.area.size}-ft ${r.area.shape} on the board"><span class="bd-si s-${r.area.shape === 'emanation' ? 'emanation' : r.area.shape}"></span>${esc(r.name)}</button>` : `<b>${esc(r.name)}</b>`}<small>${r.range ? `${r.range} ft` : 'Self'}${r.area ? ` · ${r.area.size} ft ${r.area.shape}` : ''}</small><span>${r.area ? '<em class="bd-tapme">tap to place</em>' : l.length && l.length === all.length ? 'everyone in range' : l.length ? l.map((o) => `<button class="bd-rmini" data-pick="${o.x.cid}">${esc(tags.get(o.x.cid) || '?')}</button>`).join('') : 'nobody'}</span></div>`; }).join('')}</div>`;
-    const far = all.filter((o) => o.band === 'out'); if (far.length) h += grp('out', 'Out of reach', 'not this turn');
+    const far = all.filter((o) => o.band === 'out' || o.band === 'spell'); if (far.length) h += grp('out', 'Out of reach', 'not this turn', true) + `<div class="bd-row bd-keep"><span class="hint">Close in stays</span><button data-bd="keepoff" data-v="-5" aria-label="Closer">−</button><b>${m.keepOff ?? 10} ft</b><button data-bd="keepoff" data-v="5" aria-label="Further">+</button><span class="hint">clear of others</span></div>`;
     return h + `<p class="hint">Grid distance in a straight line: walls and difficult ground can make the walk longer.${c.kind === 'pc' ? ' Set this PC’s reach and speed above.' : ''}</p>`;
   },
   /** dangers near a point: hazards, pits and raised edges to fall from */
@@ -16281,6 +16328,8 @@ const Board = {
       if (pk && ev.shiftKey && pk.closest('.bd-init')) { const id = pk.dataset.pick, g = this.group; if (this.sel?.t === 'tok' && !g.size && this.sel.id !== id) g.add(this.sel.id); if (g.has(id)) g.delete(id); else g.add(id); this.sel = null; this.drawer = null; this.paint(); this.panel(); return; }
       if (pk && this.groupFlank(pk.dataset.pick)) return;
       if (pk) { this.sel = { t: 'tok', id: pk.dataset.pick }; this.drawer = null; this.paint(); this.panel(); return; }
+      const ap = ev.target.closest('[data-bdapp]');
+      if (ap) { if (this.approach(this.sel.id, ap.dataset.bdapp, ap.dataset.mode)) { this.paint(); this.panel(); } return; }
       const go = ev.target.closest('[data-bdgo]');
       if (go) { if (this.moveTo(this.sel.id, go.dataset.bdgo, !!go.dataset.dash)) { this.paint(); this.panel(); } return; }
       const tg = ev.target.closest('[data-bdtgo]');
@@ -16359,6 +16408,7 @@ const Board = {
       if (a === 'packall') { this.scene(this.pack || BoardProps.packs[0]); this.save(); this.fit(); this.panel(); return; }
       if (a === 'zdel') { m.zones = m.zones.filter((z) => z.id !== this.sel.id); this.sel = null; this._grid = null; this.rescue(); this.save(); return this.render(); }
       if (a === 'ally') { this.toggleAlly(t.dataset.grp ? [...this.group] : [this.sel && this.sel.id]); return; }
+      if (a === 'keepoff') { m.keepOff = Math.max(0, Math.min(60, (m.keepOff ?? 10) + +t.dataset.v)); this.save(); this.panel(); return; }
       if (a === 'startrot') { m.startRot = ((m.startRot || 0) + 1) % 12; if (this._lastStart) this.startLayout(this._lastStart, true); else { this.save(); this.panel(); } toast(this._startKind === 'path' ? 'Set-up turned: the party starts from another end' : `Set-up turned ${((m.startRot % 4) * 90)}°`, 'ok', 1400); return; }
       if (a === 'draw') { this.drawMode = !this.drawMode; if (this.drawMode && !m.tools) { m.tools = true; this.render(); } this.syncDrawBar(); const sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; this.panel(); const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; if (this.drawMode) toast('Drag on the map: a rough line makes a corridor, a loop makes a room', 'ok', 2600); return; }
       if (a === 'words') { const ta = $('#board [data-bdwords]'); return this.placeWords(ta ? ta.value : this.wordsText || ''); }

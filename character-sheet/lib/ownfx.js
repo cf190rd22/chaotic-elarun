@@ -14,6 +14,7 @@ export const FX_WHAT = [
   ['initiative', 'Initiative'], ['speed', 'Speed'], ['hpMax', 'Hit Point maximum'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'],
   ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill'], ['passive', 'One passive score'],
   ['d20', 'Every d20 Test'], ['tempHp', 'Temporary Hit Points'], ['adv', 'Advantage'], ['dis', 'Disadvantage'], ['resist', 'Resistance to a damage type'],
+  ['trackerMax', 'A tracker’s total (more or fewer uses)'], ['regain', 'Regain uses of a tracker'], ['heal', 'Regain Hit Points'],
   ['note', 'Nothing: just a reminder'],
 ];
 /** What Advantage / Disadvantage can be on. */
@@ -21,7 +22,7 @@ export const FX_AD = [['attack', 'Attack rolls'], ['spellAttack', 'Spell attack 
   ['initiative', 'Initiative'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'], ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill']];
 /** When a row counts. */
 export const FX_WHEN = [['always', 'Always'], ['bloodied', 'While you’re Bloodied'], ['zeroHp', 'While you’re at 0 Hit Points'],
-  ['spend', 'When you spend one of your…'], ['spendBloodied', 'When you spend one of your… while Bloodied'], ['button', 'Only when I press its button']];
+  ['spend', 'When you spend one of your…'], ['spendBloodied', 'When you spend one of your… while Bloodied'], ['use', 'When I use it (its Use button)'], ['button', 'Only when I press its button']];
 /** "Only for" choices for attacks and damage. */
 export const FX_ONLY = [['', 'All weapons'], ['melee', 'Melee attacks'], ['ranged', 'Ranged attacks'], ['unarmed', 'Unarmed Strikes'], ['monk', 'Monk weapons'],
   ['STR', 'Strength attacks'], ['DEX', 'Dexterity attacks']];
@@ -33,7 +34,7 @@ const againstText = (o) => (FX_AGAINST.find(([k]) => k === o) || [0, String(o).r
 /** A row that counts only for some saves: not added to the number, offered when you roll a save. */
 export const fxIsAgainst = (r) => /^against:/.test(r.only || '');
 const AB = { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' };
-const NUMERIC = new Set(['ac', 'attack', 'damage', 'saveDc', 'spellAttack', 'initiative', 'speed', 'hpMax', 'allSaves', 'save', 'conc', 'check', 'skill', 'passive', 'd20']);
+const NUMERIC = new Set(['trackerMax', 'ac', 'attack', 'damage', 'saveDc', 'spellAttack', 'initiative', 'speed', 'hpMax', 'allSaves', 'save', 'conc', 'check', 'skill', 'passive', 'd20']);
 
 /** Every row the player set up, with its source. */
 export function fxRows(c) {
@@ -134,9 +135,27 @@ export function fxValueText(v) {
 export function fxWhenText(r) {
   const sp = r.spend || 'one';
   return { always: 'always', bloodied: 'while you’re Bloodied', zeroHp: 'while you’re at 0 Hit Points', spend: `when you spend ${/^[aeiou]/i.test(sp) ? 'an' : 'a'} ${sp.replace(/s$/, '')}`,
-    spendBloodied: `when you spend ${/^[aeiou]/i.test(sp) ? 'an' : 'a'} ${sp.replace(/s$/, '')} while you’re Bloodied`, button: 'when you press its button' }[r.when || 'always'] || 'always';
+    spendBloodied: `when you spend ${/^[aeiou]/i.test(sp) ? 'an' : 'a'} ${sp.replace(/s$/, '')} while you’re Bloodied`, button: 'when you press its button', use: 'when you use it' }[r.when || 'always'] || 'always';
 }
 const subText = (what, sub) => (!sub ? '' : what === 'save' ? `${AB[sub] || sub} saving throws` : what === 'check' ? `${AB[sub] || sub} checks` : what === 'passive' ? `Passive ${sub}` : sub);
+/** A healing formula in words: "MA + LVL:Monk" → "your Martial Arts die + your Monk level". */
+export function fxFormulaText(v) {
+  return String(v || '…').replace(/\bMA\b/g, 'your Martial Arts die').replace(/\bLVL:([A-Za-z]+)/g, 'your $1 level').replace(/\bLVL\b/g, 'your level')
+    .replace(/\bPB\b/g, 'your Proficiency Bonus').replace(/\b(STR|DEX|CON|INT|WIS|CHA)\b/g, (m) => `your ${AB[m]} modifier`).replace(/\s*\+\s*/g, ' + ');
+}
+/** The formula made a dice expression: { expr, words } ("MA + LVL:Monk" at Monk 7 with a d8 → "1d8+7"). */
+export function fxFormula(v, ctx = {}) {
+  let bad = '';
+  const expr = String(v || '').replace(/\s+/g, '').replace(/\bMA\b/g, () => { const d = String(ctx.ma || ''); if (!d) bad = 'no Martial Arts die'; return /^d/.test(d) ? '1' + d : d || '0'; })
+    .replace(/\bLVL:([A-Za-z]+)/g, (m, k) => String((ctx.classLevels || {})[Object.keys(ctx.classLevels || {}).find((x) => x.toLowerCase() === k.toLowerCase())] || 0))
+    .replace(/\bLVL\b/g, String(ctx.level || 0)).replace(/\bPB\b/g, String(ctx.pb || 0))
+    .replace(/\b(STR|DEX|CON|INT|WIS|CHA)\b/g, (m) => String((ctx.mods || {})[m] || 0)).replace(/\+-/g, '-');
+  return { expr, bad };
+}
+/** What a source does when used or its button is pressed: [{ src, what, tracker?, n?, all?, formula? }]. */
+export function fxOnUse(c, src, when = 'use') {
+  return fxRows(c).filter((r) => r.src === src && r.when === when && ['regain', 'heal', 'tempHp'].includes(r.what));
+}
 /** One row in plain words: "Weapon damage + your Wisdom modifier on Unarmed Strikes, while you’re Bloodied." */
 export function fxText(r) {
   const when = fxWhenText(r);
@@ -148,6 +167,9 @@ export function fxText(r) {
     return `${r.what === 'adv' ? 'Advantage' : 'Disadvantage'} on ${/^(save|check|skill)$/.test(String(r.sub).split(':')[0]) ? subText(String(r.sub).split(':')[0], String(r.sub).split(':')[1]) || on : on}${r.only ? ` (${(FX_ONLY.find(([k]) => k === r.only) || [0, r.only])[1]} only)` : ''}, ${when}.`;
   }
   if (r.what === 'tempHp') return `Temporary Hit Points equal to ${fxValueText(r.value)}, ${when}.`;
+  if (r.what === 'regain') return `Regain ${String(r.value) === 'all' ? 'all' : +r.value || 1} ${r.subLabel || 'uses'}${String(r.value) === 'all' ? '' : ' (uses)'}, ${when}.`;
+  if (r.what === 'heal') return `Regain Hit Points: ${fxFormulaText(r.value)}, ${when}.`;
+  if (r.what === 'trackerMax') { const n = +r.value || 0; return `${r.subLabel || 'Tracker'}: ${n < 0 ? '−' : '+'}${Math.abs(n)} to its total, ${when}.`; }
   const name = subText(r.what, r.sub) || (FX_WHAT.find(([k]) => k === r.what) || [0, r.what])[1];
   const v = String(r.value ?? '').trim(), ref = isModeRef(v), n = ref ? null : +v || 0;
   const amt = ref ? `${/^\s*-/.test(v) ? '−' : '+'} ${fxValueText(v.replace(/^\s*[+-]\s*/, ''))}` : `${n < 0 ? '−' : '+'}${Math.abs(n)}${r.what === 'speed' ? ' ft.' : ''}`;

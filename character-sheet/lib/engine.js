@@ -277,7 +277,8 @@ export function derive(c, lib) {
     const vars = t.levelFrom && levelOf[t.levelFrom] !== undefined ? { ...baseVars, LVL: levelOf[t.levelFrom] } : baseVars;
     // A tracker tied to a class table column (Rages, Second Wind, Wild Shape...) follows that column.
     const colVal = t.column ? parseInt(((columns[t.column.cls] || {})[t.column.name]), 10) || 0 : null;
-    const max = heldValue(held, 'trackers', t.key, t.column ? colVal : t.maxFormula ? evaluate(t.maxFormula, vars) : Math.max(0, +t.max || 0));
+    // A feature's set-up can add uses ("A tracker's total" in Set up effects).
+    const max = Math.max(0, heldValue(held, 'trackers', t.key, t.column ? colVal : t.maxFormula ? evaluate(t.maxFormula, vars) : Math.max(0, +t.max || 0)) + (+(adj.trackerMax || {})[t.key] || 0));
     const lvlForRange = t.levelFrom && levelOf[t.levelFrom] !== undefined ? levelOf[t.levelFrom] : totalLevel;
     // An item's tracker (its charges) is there only while the item is in use: attuned if it needs it, otherwise equipped.
     const ofItem = (c.inventory || []).find((it) => (t.item && it.id === t.item) || (it.chargesKey && it.chargesKey === t.key));
@@ -308,7 +309,7 @@ export function derive(c, lib) {
     hpMax, featSenses: rnAll.senses, states, bloodiedWhy: rnAll.bloodiedBelowMax, featDmg, onSpend: DFx?.onSpend || [], hpLevels, hpCheck, hpFeat: rnAll.hp, otherSpeeds: Object.entries(rnAll.speeds).map(([kind, v]) => ({ kind, ft: v.ft || speed * (v.mult || 1), why: v.why })), speedFeat: rnGear.speed, critOn: rnAll.critOn, critWhy: rnAll.critWhy, carrySize: rnAll.sizeWhy, hitDice, exhaustion, d20Penalty: d20, spiritFx, casting, slots, pact, initiative, speed, ac, columns,
     acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, attackAdLists: fx.attackLists, checkBonus: Object.fromEntries(ABILITIES.map((ab) => [ab, mods[ab] + d20 + (+((adj.checks || {})[ab]) || 0)])), spellAttackAd: fx.spellAttack, spellAttackAdBy: fx.spellAttackBy, concBonus: saves.CON.bonus + (+adj.conc || 0), concAd: (() => { const x = fx.marks['save:CON']?.x; const a = [fx.conc?.x, x].filter((v) => v === 'adv' || v === 'dis'); return a.includes('adv') && a.includes('dis') ? null : a[0] || null; })(), initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
     attacks, dmgBonus, carry, attune, itemSaves: gear.saveBonus, itemChecks: gear.checkBonus, itemSpell: gear.spell,
-    features: features.map(({ text, ...f }) => f), trackers, missing,
+    features: features.map(({ text, ...f }) => f), trackers, missing, martialArtsDie: gctx.martialArtsDie,
   };
 }
 

@@ -3853,3 +3853,15 @@ body.ch-locked .mn-lock{display:inline-flex}
 #dlg label.sv-ex-i { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; }
 #dlg label.sv-ex-i > input { flex: none; width: 22px; height: 22px; margin: 0; }
 #dlg label.sv-ex-i > span { flex: 1; min-width: 0; }
+
+.rem-feat { border: 1px solid var(--line, #334); border-radius: 10px; padding: 8px 10px; margin: 0 0 8px; font-size: .95em; }
+.rem-feat.on { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); }
+.rem-feat .rem-l { font-weight: 700; color: var(--amber); }
+.fx-todo-l { color: #d8b4fe; margin: 2px 0 6px; }
+
+.sv-fold { margin-top: 8px; }
+.sv-fold > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--mute, #9aa); text-transform: none; }
+.sv-fold > summary::-webkit-details-marker { display: none; }
+.sv-fold > summary .ft-ar { transition: transform .15s; display: inline-block; }
+.sv-fold[open] > summary .ft-ar { transform: rotate(90deg); }
+.sv-ctx { display: inline; }

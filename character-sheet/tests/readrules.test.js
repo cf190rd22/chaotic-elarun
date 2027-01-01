@@ -117,3 +117,28 @@ test('own effects about rolls are listed under Saving throws and Skills, with wh
     ['Advantage on Dexterity saves', 'adv', 'while you’re Bloodied']]);
   assert.deepEqual(n.rolls.map((e) => [e.what, e.x]), [['Advantage on Wisdom (Survival) checks made to forage for food and water', 'adv']]);
 });
+
+test('own effects: a tracker total, regaining uses and Hit Points with a formula', async () => {
+  const OF = await import('../lib/ownfx.js');
+  const c = { fx: { 'Monk: Uncanny Metabolism': { rows: [
+    { what: 'trackerMax', sub: 'use:focus-points', value: 1, when: 'always', subLabel: 'Focus Points' },
+    { what: 'regain', sub: 'use:focus-points', value: 'all', when: 'use', subLabel: 'Focus Points' },
+    { what: 'heal', value: 'MA + LVL:Monk', when: 'use' }] } } };
+  const adj = OF.fxAdjust(c, { mods: {}, pb: 3 }, {});
+  assert.equal(adj.trackerMax['use:focus-points'], 1, 'the key keeps its colon');
+  assert.deepEqual(OF.fxOnUse(c, 'Monk: Uncanny Metabolism').map((r) => r.what), ['regain', 'heal']);
+  assert.equal(OF.fxFormula('MA + LVL:Monk', { ma: 'd8', classLevels: { Monk: 7 } }).expr, '1d8+7');
+  assert.equal(OF.fxFormula('2d4 + WIS + PB', { mods: { WIS: 3 }, pb: 3 }).expr, '2d4+3+3');
+  assert.match(OF.fxText({ ...c.fx['Monk: Uncanny Metabolism'].rows[2] }), /your Martial Arts die \+ your Monk level, when you use it/);
+  assert.match(OF.fxText({ ...c.fx['Monk: Uncanny Metabolism'].rows[1] }), /^Regain all Focus Points, when you use it/);
+});
+
+test('species: a list opened by a later paragraph stays with its trait (Celestial Revelation), and "each time" options are no build choice', async () => {
+  const { speciesTraits } = await import('../lib/build.js');
+  const e = { name: 'Aasimar', text: 'As an Aasimar, you have these special traits.\nDarkvision. You have Darkvision.\nCelestial Revelation. You can transform using one of the options below (choose the option each time you transform).\nThe type is Necrotic for Necrotic Shroud or Radiant for Heavenly Wings.\nHere are the transformation options:\nHeavenly Wings. You have a Fly Speed.\nNecrotic Shroud. Creatures must succeed on a save.' };
+  const t = speciesTraits(e);
+  assert.deepEqual(t.map((x) => x.name), ['Darkvision', 'Celestial Revelation']);
+  assert.deepEqual(t[1].options.map((o) => o.name), ['Heavenly Wings', 'Necrotic Shroud']);
+  assert.ok(t[1].eachTime && /Heavenly Wings\. You have a Fly Speed/.test(t[1].full));
+  assert.ok(!/Fly Speed/.test(t[1].text), 'an option is not read as always on');
+});

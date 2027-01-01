@@ -70,7 +70,7 @@ export function speciesTraits(entry) {
     if (!l || /^\uFFFC$/.test(l)) continue;
     const li = leadIn(l);
     const last = out[out.length - 1];
-    if (li && opener && (/\(/.test(li.name) || (opener.options.length && li.name.split(' ').pop() === opener.options[0].name.split(' ').pop()) || new RegExp('\\b' + String(entry.name || '#').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(li.name))) {
+    if (li && opener && (/\(/.test(li.name) || new RegExp('\\b' + li.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(opener.text) || (opener.options.length && li.name.split(' ').pop() === opener.options[0].name.split(' ').pop()) || new RegExp('\\b' + String(entry.name || '#').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(li.name))) {
       opener.options.push(li);
       continue;
     }
@@ -78,8 +78,14 @@ export function speciesTraits(entry) {
       const t = { name: li.name, text: li.text, options: [] };
       out.push(t);
       opener = /:\s*$/.test(li.text) ? t : null;
-    } else if (last) { (opener ? opener : last).text += '\n' + l; opener = null; }
+    } else if (last) {
+      // A later paragraph that opens a list ("Here are the transformation options:"): what follows are its options.
+      const t = opener || last; t.text += '\n' + l; opener = /:\s*$/.test(l) && !opener ? t : null;
+    }
   }
+  // Its whole text with the options, for showing it (Celestial Revelation with its three transformations); options
+  // you pick "each time" are not a choice made once when building.
+  for (const t of out) { t.full = [t.text, ...t.options.map((o) => `${o.name}. ${o.text}`)].join('\n'); t.eachTime = /\beach time\b/i.test(t.text); }
   return out;
 }
 
@@ -112,7 +118,7 @@ export function speciesChoices(entry) {
       const table = textTable(entry.text, tbl[2]);
       if (table) out.push({ ...base, kind: 'choice', title: `${t.name}: choose a ${tbl[1]}`, feature: t.name, text: t.text, count: 1, what: tbl[1],
         options: table.rows.map((r) => ({ name: r[0], text: table.headers.slice(1).map((h, k) => `${h}: ${r[k + 1] || '—'}`).join('\n'), row: r, headers: table.headers })) });
-    } else if (t.options.length >= 2) {
+    } else if (t.options.length >= 2 && !t.eachTime) {
       out.push({ ...base, kind: 'choice', title: `${t.name}: choose one`, feature: t.name, text: t.text, count: 1, what: t.name, options: t.options });
     } else if ((m = /proficiency in the ([A-Z][A-Za-z ]+(?:, [A-Z][A-Za-z ]+)*,? or [A-Z][A-Za-z ]+) skill/.exec(t.text))) {
       out.push({ ...base, kind: 'skills', title: `${t.name}: choose a skill`, feature: t.name, text: t.text, count: 1, from: Object.keys(SKILLS).filter((s) => new RegExp('\\b' + s + '\\b').test(m[1])) });

@@ -486,8 +486,9 @@ export function addEffect(out, e, n) {
   if (!n) return;
   const add = (k, v) => { out[k] = (out[k] || 0) + v; };
   const addIn = (g, k, v) => { out[g] = out[g] || {}; out[g][k] = (out[g][k] || 0) + v; };
-  const [st, arg] = String(e.stat).split(':');
+  const i0 = String(e.stat).indexOf(':'), st = i0 < 0 ? String(e.stat) : String(e.stat).slice(0, i0), arg = i0 < 0 ? undefined : String(e.stat).slice(i0 + 1);   // a tracker's key has colons
   const ok = onlyKey(e.only);
+  if (st === 'trackerMax' && arg) return addIn('trackerMax', arg, n);
   if (st === 'saveDc' && (arg || ok?.startsWith('cls:'))) addIn('saveDcBy', arg || ok.slice(4), n);   // one class's spells only (Innate Sorcery: Sorcerer spells)
   else if ((st === 'attack' || st === 'spellAttack') && ok?.startsWith('cls:')) addIn('spellAttackBy', ok.slice(4), n);
   else if ((st === 'attack' || st === 'damage') && ok && !ok.startsWith('cls:')) addIn(st + 'By', ok, n);   // Rage: Strength attacks only
@@ -617,7 +618,7 @@ export function actionRows(c, lib, d) {
     // A trait that starts later ("Starting at character level 5…": Large Form, Draconic Flight) isn't an action before then.
     const lvl = (c.levels || []).length;
     const startsAt = (t) => +((/^\s*(?:when you reach|starting at|once you reach) character level (\d+)/i.exec(t || '') || [])[1]) || 0;
-    for (const i of items.length ? items : speciesTraits(e)) if (!(lvl && startsAt(i.text) > lvl)) feats.push({ name: i.name, text: i.text || '', from: c.species });
+    for (const i of items.length ? items : speciesTraits(e)) if (!(lvl && startsAt(i.text) > lvl)) feats.push({ name: i.name, text: i.full || i.text || '', from: c.species });
   }
   for (const f of c.feats || []) {
     const e = resolve(c, lib, 'feat', f.name).entry || resolve(c, lib, 'feat', f.name.replace(/\s*\([^)]*\)\s*$/, '')).entry;
@@ -756,6 +757,11 @@ export function actionRows(c, lib, d) {
 
 /* ----- the player's choices (each returns { character, events }) ----- */
 const withPrefs = (c, fn) => { const next = JSON.parse(JSON.stringify(c)); next.actionPrefs = JSON.parse(JSON.stringify(ownPrefs(c))); fn(next.actionPrefs, next); return { character: next, events: [] }; };
+/** A feature the player put in Actions themselves (Evasion as a Reaction): shown there from then on, and taken out again. */
+export const featureKey = (name) => keyOf('f', cleanName(name));
+export const addFeatureRow = (c, name, group) => withPrefs(c, (p) => { const k = featureKey(name); p.group[k] = group || 'other'; p.hidden = p.hidden.filter((x) => x !== k); p.added = [...new Set([...(p.added || []), k])]; });
+export const removeFeatureRow = (c, name) => withPrefs(c, (p) => { const k = featureKey(name); delete p.group[k]; p.added = (p.added || []).filter((x) => x !== k); });
+export const isAddedRow = (c, key) => (ownPrefs(c).added || []).includes(key);
 export const toggleStar = (c, key) => withPrefs(c, (p) => { p.starred = p.starred.includes(key) ? p.starred.filter((k) => k !== key) : [...p.starred, key]; });
 export const toggleQuick = (c, key) => withPrefs(c, (p) => { p.quick = p.quick.includes(key) ? p.quick.filter((k) => k !== key) : [...p.quick, key]; });
 export const setGroup = (c, key, group) => withPrefs(c, (p) => { if (group === 'hidden') { if (!p.hidden.includes(key)) p.hidden.push(key); } else { p.hidden = p.hidden.filter((k) => k !== key); if (group) p.group[key] = group; else delete p.group[key]; } });

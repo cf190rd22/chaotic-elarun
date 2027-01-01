@@ -2681,6 +2681,9 @@ body.board-open { overflow: hidden; }
 .rg-out .bd-go { font-size: 12.5px; padding: 4px 9px; }
 .bd-keep { gap: 6px; align-items: center; flex-wrap: wrap; }
 .bd-keep button { width: 30px; padding: 4px 0; }
+.bd-setuph { justify-content: space-between; align-items: center; }
+.bd-setuph b { font-size: 16px; }
+#board#board .bd-top .bd-setupb.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 .bd-lblrow { display: flex; align-items: center; gap: 6px; }
 .bd-srot { margin-left: auto; font-size: 12.5px; padding: 4px 11px; border-radius: 999px; }
 .bd-turn { flex-wrap: nowrap; gap: 8px; align-items: center; }
@@ -3024,7 +3027,8 @@ body.board-open { overflow: hidden; }
 .bd-spl { font-weight: 650; font-size: 13px; min-width: 70px; }
 .bd-spl.party { color: #2f6fdc; } .bd-spl.mons { color: #b23a2e; }
 .bd-lbl span { font-weight: 400; }
-.bd-starts { grid-template-columns: repeat(4, 1fr) !important; gap: 6px !important; }
+.bd-starts { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; }
+.bd-starts button { min-width: 0; } .bd-starts button b { white-space: normal; overflow-wrap: normal; font-size: 11px; letter-spacing: -.1px; }
 .bd-starts button { padding: 7px 2px !important; font-size: 11.5px !important; line-height: 1.15; text-align: center; }
 .bd-starts button.on { border-color: var(--accent, #0a84ff); box-shadow: 0 0 0 1px var(--accent, #0a84ff) inset; }
 .bd-starts .bd-spic { width: 38px; height: 38px; }
@@ -10175,7 +10179,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2027-01-01.45'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2027-01-01.46'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -15597,7 +15601,7 @@ const Board = {
       b.innerHTML = `<div class="bd-top"><button class="bd-back" data-bd="close" title="Back to the tracker (Esc)">‹ Tracker</button><button class="bd-undo" data-bd="undo" title="Undo (Ctrl+Z)">↶ Undo</button><button class="bd-undo" data-bd="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button><b class="bd-title">Combat board</b><span class="bd-round"></span><span class="bd-turnbtns"></span>`
         + `<span class="bd-legend" title="Distances for theatre of the mind. One grid square is 5 ft.">${this.BANDS.map(([, n, f]) => `<span class="bd-lg bd-b-${n.toLowerCase()}"><i></i>${n} <small>${f}</small></span>`).join('')}<span class="bd-lg"><i class="sq"></i>Square <small>5 ft</small></span></span>`
         + `<span class="bd-gap"></span><span class="bd-seg bd-viewseg" title="T switches"><button data-bdview="flat">Flat</button><button data-bdview="tilt">Broadcast</button></span><button data-bd="maps" title="Simple blocks, an empty grid, your own map image, or a ready-made place">🗺️ Layout</button><button data-bd="zone" title="Add an area: name it, give it a height, drag it, resize it from the corner">+ Area</button>`
-        + `<button data-bd="props" title="Walls, columns, water, barrels, trees, a whole tavern…">+ Props</button><button data-bd="tpl" title="Mark a spell or breath area: cone, line, sphere, cube, cylinder, emanation">+ Area of effect</button>`
+        + `<button data-bd="props" title="Walls, columns, water, barrels, trees, a whole tavern…">+ Props</button><button data-bd="setup" class="bd-setupb" title="Where everyone starts: move the party or the enemies to an area, or pick a set-up (U)">⚑ Set-up</button><button data-bd="tpl" title="Mark a spell or breath area: cone, line, sphere, cube, cylinder, emanation">+ Area of effect</button>`
         + `<label class="bd-ug" title="Underground: stone floor, and a ceiling height for flyers and falls"><input type="checkbox" data-bdug> Underground</label>`
         + `<button data-bd="tools" class="bd-toolsbtn" title="Show the map-building tools (M)">Edit map</button><button data-bd="fit" title="Fit everything in view">Fit</button><button data-bd="close" class="bd-x" title="Back to the tracker (Esc)" aria-label="Close the board">×</button></div>`
         + `<div class="bd-body"><aside class="bd-init" aria-label="Initiative order"></aside><div class="bd-stage" tabindex="0" aria-label="Board: drag tokens and pieces. Drag empty space or WASD to pan, scroll to zoom">`
@@ -15628,7 +15632,7 @@ const Board = {
     gl.hidden = true;
     { const e = this.extent(), gt = b.querySelector('.bd-gridtop'); Object.assign(gt.style, { left: `${e.x * U}px`, top: `${e.y * U}px`, width: `${e.w * U}px`, height: `${e.h * U}px` }); gt.hidden = !!(bg && bg.grid === false); }
     { const gd = b.querySelector('.bd-grid'), e = this.extent(), ox = (((e.x * U - gd.offsetLeft) % 250) + 250) % 250, oy = (((e.y * U - gd.offsetTop) % 250) + 250) % 250, mx = ((-gd.offsetLeft % 50) + 50) % 50, my = ((-gd.offsetTop % 50) + 50) % 50; gd.style.backgroundPosition = `${ox}px ${oy}px, ${ox}px ${oy}px, ${mx}px ${my}px, ${mx}px ${my}px`; }
-    b.classList.toggle('hasmap', !!bg); b.classList.toggle('measuring', !!(this.rDown || this.rulerMode)); b.classList.toggle('turning', !!this.spaceDown);
+    b.querySelector('.bd-setupb')?.classList.toggle('on', this.drawer === 'setup'); b.classList.toggle('hasmap', !!bg); b.classList.toggle('measuring', !!(this.rDown || this.rulerMode)); b.classList.toggle('turning', !!this.spaceDown);
     b.querySelectorAll('[data-bd="ruler"]').forEach((x) => x.classList.toggle('on', !!this.rulerMode)); b.querySelectorAll('[data-bd="lines"]').forEach((x) => x.classList.toggle('on', !!m.linesOn));
     floor.style.transform = M.toString(); floor.style.setProperty('--iz', (1 / Math.max(0.05, 0.42 * (m.zoom || 1))).toFixed(3)); b.classList.toggle('flat', false); b.classList.toggle('tilt', m.view === 'tilt'); b.querySelectorAll('[data-bdview]').forEach((x) => x.classList.toggle('on', (m.view || 'flat') === x.dataset.bdview)); b.classList.toggle('under', !!m.under); b.classList.toggle('lines', this.showLines); b.dataset.floor = m.floor || '';
     // a slab's sides: a screen-downward offset, in each piece's own (rotated) frame
@@ -15829,7 +15833,8 @@ const Board = {
     if (sel && sel.t === 'zone') return this.zonePanel(box);
     let c = sel && sel.t === 'tok' ? Tracker.st.list.find((x) => x.cid === sel.id) : null;
     if (!c && !this.group.size && Tracker.st.turn && !Tracker.st.endedAt) { const cur = Tracker.st.list.find((x) => x.cid === Tracker.st.turn && x.kind !== 'lair' && m.pos[x.cid]); if (cur) c = cur; }
-    if (this.group.size > 1 || !c) { this.sel = null; const gm = [...this.group].map((id) => Tracker.st.list.find((x) => x.cid === id)).filter((x) => x && x.kind !== 'pc'); box.innerHTML = (gm.length ? `<div class="bd-card bd-gcard"><b>${gm.length} creature${gm.length === 1 ? '' : 's'} picked</b><p>${gm.map((x) => esc(Tracker.nameOf(x)) + (x.ally ? ' 🤝' : '')).join(', ')}</p><div class="bd-row"><button class="bd-ally${gm.every((x) => x.ally) ? ' on' : ''}" data-bd="ally" data-grp="1">${gm.every((x) => x.ally) ? '🤝 Allies ✓ (make enemies)' : '🤝 Make them allies / NPCs'}</button></div><p class="hint">Click a party member (in the list or on the board) to send them to flank. Shift-click more rows to add or remove. Esc clears.</p></div>` : '') + (!m.zones.length && !m.bg ? this.startHtml() : '') + this.ordersHtml() + this.placeHtml() + this.setupHtml() + (this.group.size > 1 ? '' : `<p class="hint bd-tip">Tap a token for its stats, distances and what it could do.</p>`) + this.overview(); return; }
+    if (this.drawer === 'setup') { c = null; this.group.clear(); }
+    if (this.group.size > 1 || !c) { this.sel = null; const gm = [...this.group].map((id) => Tracker.st.list.find((x) => x.cid === id)).filter((x) => x && x.kind !== 'pc'); box.innerHTML = (gm.length ? `<div class="bd-card bd-gcard"><b>${gm.length} creature${gm.length === 1 ? '' : 's'} picked</b><p>${gm.map((x) => esc(Tracker.nameOf(x)) + (x.ally ? ' 🤝' : '')).join(', ')}</p><div class="bd-row"><button class="bd-ally${gm.every((x) => x.ally) ? ' on' : ''}" data-bd="ally" data-grp="1">${gm.every((x) => x.ally) ? '🤝 Allies ✓ (make enemies)' : '🤝 Make them allies / NPCs'}</button></div><p class="hint">Click a party member (in the list or on the board) to send them to flank. Shift-click more rows to add or remove. Esc clears.</p></div>` : '') + (this.drawer === 'setup' ? `<div class="bd-row bd-setuph"><b>Set-up</b><button data-bd="setup" class="bd-backb">Done ✓</button></div>` + this.setupHtml() + this.placeHtml() + this.ordersHtml() : (!m.zones.length && !m.bg ? this.startHtml() : '') + this.ordersHtml() + this.placeHtml() + this.setupHtml()) + (this.group.size > 1 ? '' : `<p class="hint bd-tip">Tap a token for its stats, distances and what it could do.</p>`) + this.overview(); return; }
     const lab = Tracker.labels(), name = Tracker.nameOf(c, lab), pc = c.kind === 'pc', P = pc ? Tracker.pc(c) : null, e = this.ent(c);
     const z = this.zoneAt(m.pos[c.cid]), el = this.elev(c), spd = this.speed(c);
     const others = this.toks().filter((x) => x !== c && !x.dead && m.pos[x.cid]).map((x) => ({ x, d: this.dist(c, x) })).sort((a, b2) => a.d - b2.d);
@@ -16425,6 +16430,7 @@ const Board = {
       if (a === 'next' || a === 'prev') { Tracker.step(a === 'next' ? 1 : -1); if (Tracker.st.turn) this.sel = { t: 'tok', id: Tracker.st.turn }; return this.render(); }
       if (a === 'zone') { this.zMore = false; }
       if (a === 'zone') { const z = this.addPiece({ name: `Area ${m.zones.filter((x) => x.area).length + 1}`, kind: 'plain', w: 40, h: 30, area: true }); this.sel = { t: 'zone', id: z.id }; this.drawer = null; this.save(); this.render(); $('#board [data-bdz="name"]')?.select(); return; }
+      if (a === 'setup') { this.drawer = this.drawer === 'setup' ? null : 'setup'; if (this.drawer) { this.sel = null; this.paint(); } this.panel(); const sd = $('#board .bd-side'); if (sd) sd.scrollTop = 0; return; }
       if (a === 'props') { this.drawer = this.drawer === 'props' ? null : 'props'; return this.panel(); }
       if (a === 'tpl') { this.drawer = this.drawer === 'tpl' ? null : 'tpl'; this.panel(); $('#board [data-bdtq]')?.focus(); return; }
       if (a === 'drawer') { this.drawer = null; return this.panel(); }
@@ -16521,6 +16527,7 @@ const Board = {
         if (k1.toLowerCase() === 'c') { this.sbMin = !this.sbMin; try { localStorage.setItem('bd-sbmin', this.sbMin ? '1' : ''); } catch {} return this.panel(); }
         if (k1 === '?') { this.keysOpen = !this.keysOpen; return this.paint(); } }
       if (ev.key.toLowerCase() === 'q' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { this.sideTab = (this.sideTab || 'sb') === 'sb' ? 'reach' : 'sb'; const sd = $('#board .bd-side'); this.panel(); if (sd) sd.scrollTop = 0; return; }
+      if (ev.key.toLowerCase() === 'u' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { this.drawer = this.drawer === 'setup' ? null : 'setup'; if (this.drawer) this.sel = null; this.paint(); return this.panel(); }
       if (ev.key.toLowerCase() === 't' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) return this.setView(this.m.view === 'tilt' ? 'flat' : 'tilt');
       if (ev.key.toLowerCase() === 'l' && !ev.metaKey && !ev.ctrlKey) { this.m.linesOn = !this.m.linesOn; Tracker.save(); this.paint(); return; }
       const m = this.m, k = ev.key.toLowerCase(), step = 40;
@@ -16593,7 +16600,7 @@ const Board = {
       else if (aim) { const t = m.tpls.find((x) => x.id === aim.dataset.taim); drag = { k: 'aim', t }; }
       else if (tpl && ev.target.closest('.bd-tpl') && !ev.target.closest('.bd-orig') && (() => { const t = m.tpls.find((x) => x.id === tpl.dataset.tid); return t && (t.shape === 'cone' || t.shape === 'line'); })()) { const t = m.tpls.find((x) => x.id === tpl.dataset.tid); drag = { k: 'aim', t }; this.sel = { t: 'tpl', id: t.id }; }
       else if (tpl) { const t = m.tpls.find((x) => x.id === tpl.dataset.tid), o = this.tplOrigin(t); drag = { k: 'tpl', t, ox: o.x - start.x, oy: o.y - start.y }; }
-      else if (zl && !this.m.tools && m.zones.length) drag = { k: 'pan', px: m.panX, py: m.panY }; // not editing: the map stays put, dragging looks around
+      else if (zl && !this.m.tools && m.zones.length) drag = { k: 'pan', px: m.panX, py: m.panY, zsel: this.sel?.t === 'tok' ? null : zl.dataset.zid }; // a plain click still opens the block's menu (who's here, bring the party here) // not editing: the map stays put, dragging looks around
       else if (zl && m.zones.find((x) => x.id === zl.dataset.zid)?.lock && !ev.target.closest('.bd-zl')) drag = { k: 'pan', px: m.panX, py: m.panY, zsel: zl.dataset.zid };
       else if (zl) { const z = m.zones.find((x) => x.id === zl.dataset.zid), mates = z.grp ? m.zones.filter((x) => x !== z && x.grp === z.grp) : [], all = [z, ...mates];
         drag = { k: 'zone', z, ox: z.x - start.x, oy: z.y - start.y, mates: mates.map((x) => [x, x.x - z.x, x.y - z.y]), inside: z.area ? this.toks().filter((c) => m.pos[c.cid] && all.some((q) => this.inside(q, m.pos[c.cid])) && !m.zones.some((q) => !all.includes(q) && q.area && !q.void && q.kind !== 'block' && this.inside(q, m.pos[c.cid]))).map((c) => [c.cid, m.pos[c.cid].x - z.x, m.pos[c.cid].y - z.y]) : [] }; }

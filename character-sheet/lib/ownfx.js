@@ -21,8 +21,17 @@ export const FX_WHAT = [
 export const FX_AD = [['attack', 'Attack rolls'], ['spellAttack', 'Spell attack rolls'], ['against', 'Attack rolls against you'], ['againstOA', 'Opportunity Attacks against you'],
   ['initiative', 'Initiative'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'], ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill']];
 /** When a row counts. */
-export const FX_WHEN = [['always', 'Always'], ['bloodied', 'While you’re Bloodied'], ['zeroHp', 'While you’re at 0 Hit Points'],
-  ['spend', 'When you spend one of your…'], ['spendBloodied', 'When you spend one of your… while Bloodied'], ['use', 'When I use it (its Use button)'], ['button', 'Only when I press its button']];
+/** When a row counts, grouped so the choice reads plainly: [key, label, group]. Moments ('turn' … 'long') are reminders
+ *  only: the sheet shows them at that moment, as your own reminders are. */
+export const FX_WHEN = [
+  ['always', 'All the time', 'all'],
+  ['bloodied', 'While I’m Bloodied (half my Hit Points or fewer)', 'state'], ['zeroHp', 'While I’m at 0 Hit Points', 'state'],
+  ['turn', 'At the start of my turn', 'moment'], ['turnEnd', 'At the end of my turn', 'moment'], ['hurt', 'When I take damage', 'moment'],
+  ['down', 'When I drop to 0 Hit Points', 'moment'], ['short', 'When I finish a Short Rest', 'moment'], ['long', 'When I finish a Long Rest', 'moment'],
+  ['spend', 'Each time I spend one of my… (choose which below)', 'do'], ['spendBloodied', 'Each time I spend one of my… while I’m Bloodied', 'do'],
+  ['use', 'When I press its Use button (in Actions)', 'do'], ['button', 'Only when I press ▶ Do it now (on its panel)', 'do']];
+export const FX_WHEN_GROUPS = { all: 'On all the time', state: 'While something is true: switches on and off by itself', moment: 'At a moment: the sheet reminds you then', do: 'When I do something' };
+export const FX_MOMENTS = ['turn', 'turnEnd', 'hurt', 'down', 'short', 'long'];
 /** "Only for" choices for attacks and damage. */
 export const FX_ONLY = [['', 'All weapons'], ['melee', 'Melee attacks'], ['ranged', 'Ranged attacks'], ['unarmed', 'Unarmed Strikes'], ['monk', 'Monk weapons'],
   ['STR', 'Strength attacks'], ['DEX', 'Dexterity attacks']];
@@ -135,7 +144,8 @@ export function fxValueText(v) {
 export function fxWhenText(r) {
   const sp = r.spend || 'one';
   return { always: 'always', bloodied: 'while you’re Bloodied', zeroHp: 'while you’re at 0 Hit Points', spend: `when you spend ${/^[aeiou]/i.test(sp) ? 'an' : 'a'} ${sp.replace(/s$/, '')}`,
-    spendBloodied: `when you spend ${/^[aeiou]/i.test(sp) ? 'an' : 'a'} ${sp.replace(/s$/, '')} while you’re Bloodied`, button: 'when you press its button', use: 'when you use it' }[r.when || 'always'] || 'always';
+    spendBloodied: `when you spend ${/^[aeiou]/i.test(sp) ? 'an' : 'a'} ${sp.replace(/s$/, '')} while you’re Bloodied`, button: 'when you press its button', use: 'when you use it', turn: 'at the start of your turn', turnEnd: 'at the end of your turn',
+    hurt: 'when you take damage', down: 'when you drop to 0 Hit Points', short: 'when you finish a Short Rest', long: 'when you finish a Long Rest' }[r.when || 'always'] || 'always';
 }
 const subText = (what, sub) => (!sub ? '' : what === 'save' ? `${AB[sub] || sub} saving throws` : what === 'check' ? `${AB[sub] || sub} checks` : what === 'passive' ? `Passive ${sub}` : sub);
 /** A healing formula in words: "MA + LVL:Monk" → "your Martial Arts die + your Monk level". */

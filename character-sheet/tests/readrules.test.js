@@ -153,3 +153,14 @@ test('Actions: options you choose between stay one row; separate uses stay apart
   assert.ok(!isChoiceOfOptions('Each time you use this class’s Channel Divinity, choose which Channel Divinity effect from this class to create.'), 'Channel Divinity');
   assert.ok(!isChoiceOfOptions('Your Replicate Magic Item feature gains the following options.'), 'Magic Item Tinker');
 });
+
+test('Effects: a reminder set for a moment shows with your reminders then; When choices are grouped', async () => {
+  const RM = await import('../lib/reminders.js');
+  const OF = await import('../lib/ownfx.js');
+  const c = { fx: { 'Feat: Tough Guy': { rows: [{ what: 'note', note: 'Roll a d4', when: 'turn' }, { what: 'note', note: 'Always this', when: 'always' }] } }, reminders: [] };
+  const at = RM.remindersAt(c, null, 'turn');
+  assert.equal(at.length, 1); assert.equal(at[0].text, 'Roll a d4'); assert.equal(at[0].link, 'Tough Guy');
+  assert.equal(RM.remindersAt(c, null, 'always').length, 0, 'an always note is not a battle reminder');
+  for (const [, , g] of OF.FX_WHEN) assert.ok(OF.FX_WHEN_GROUPS[g], g);
+  assert.equal(OF.fxWhenText({ when: 'long' }), 'when you finish a Long Rest');
+});

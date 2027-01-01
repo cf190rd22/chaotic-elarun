@@ -1562,6 +1562,7 @@ function featureReminders() {
   for (const e of DF.stateNotes || []) out.push({ text: e.s, link: nm(e.why), when: 'always', auto: true, state: e.state, label: e.state === 'bloodied' ? 'While you’re Bloodied' : 'At 0 Hit Points', on: e.state === 'bloodied' ? bl : false });
   for (const e of DF.ownNotes || []) if (!/^\s*(Advantage|Disadvantage|[+-]\d+)\b[^.]*?\b(saves?|saving throws?|checks?|Initiative|attack rolls?)\b/i.test(e.s)) {
     const w = e.when || 'always';
+    if (OF.FX_MOMENTS.includes(w)) continue;   // shown at their moment, with your own reminders
     out.push({ text: e.s, link: nm(e.why), when: 'always', auto: true, state: w === 'always' ? null : w, label: w === 'always' ? 'Always' : OF.fxWhenText({ when: w }).replace(/^./, (x) => x.toUpperCase()), on: w === 'always' || (w === 'bloodied' && bl) || (w === 'zeroHp' && (D.hp?.current ?? 1) <= 0) });
   }
   return out;
@@ -1571,7 +1572,32 @@ function remindBlock(name) {
   if (!CL() || !name) return '';
   const list = RM.activeReminders(CL(), LB()).filter((r) => fold(r.link || '') === fold(name));
   const fr = featureReminders().filter((r) => cleanName(r.link) === cleanName(name));
-  return `<div class="ov-rem">${fr.map((r) => `<div class="rem-feat${r.on ? ' on' : ''}"><span class="rem-l">🔔 ${esc(r.label)}${r.on && r.state ? ' (now)' : ''}</span> ${esc(r.text)}<div class="small muted">Shown in the battle box${r.state ? ' while it counts' : ''}, and when it starts.</div></div>`).join('')}${list.map((r) => remChip(r, false)).join('')}<button type="button" class="ov-btn" data-act="remAdd" data-link="${esc(name)}">🔔 Remind me</button></div>`;
+  return `<div class="ov-rem">${fr.map((r) => `<div class="rem-feat${r.on ? ' on' : ''}"><span class="rem-l">🔔 ${esc(r.label)}${r.on && r.state ? ' (now)' : ''}</span> ${esc(r.text)}<div class="small muted">${r.state ? 'While it counts, shown at the top of the page under Right now and in the battle box.' : 'Shown in the battle box all through a battle.'}</div>${remPinBtn(pinKeyF(r))}</div>`).join('')}${list.map((r) => `<div class="rem-pinw">${remChip(r, false)}${remPinBtn('r:' + (r.id || fold(r.text).slice(0, 60)))}</div>`).join('')}<button type="button" class="ov-btn" data-act="remAdd" data-link="${esc(name)}">🔔 Remind me</button></div>`;
+}
+/* ----- 📌 Right now: a strip under the top bar, for players who don't keep the side panel open. It shows the feature
+   reminders that count now (Redoubled Efforts while Bloodied) and any reminder you pinned. Pins are kept on this device. ----- */
+const pinStore = () => 'pins:' + (CL()?.id || '');
+const pinList = () => new Set(lsGet(pinStore(), []));
+const pinKeyF = (r) => `f:${cleanName(r.link || '')}|${fold(r.text || '').slice(0, 60)}`;
+const remPinBtn = (k) => { const on = pinList().has(k); return `<button type="button" class="sm ghost pin-b${on ? ' on' : ''}" data-act="pinTog" data-k="${esc(k)}" aria-pressed="${on}" title="${on ? 'Take it off the Right now strip at the top' : 'Keep it on the Right now strip at the top of the page'}">${ico('fa:thumbtack')} ${on ? 'Pinned' : 'Pin to top'}</button>`; };
+function pinItems() {
+  if (!CL()) return [];
+  const pins = pinList(), out = [], seen = new Set();
+  const add = (k, label, text, link, now) => { if (seen.has(k)) return; seen.add(k); out.push({ k, label, text, link, now, pinned: pins.has(k) }); };
+  const fr = (() => { try { return featureReminders(); } catch { return []; } })();
+  for (const r of fr) if (r.on && r.state) add(pinKeyF(r), r.label, r.text, r.link, true);
+  for (const r of fr) if (pins.has(pinKeyF(r))) add(pinKeyF(r), r.label, r.text, r.link, !!(r.on && r.state));
+  for (const r of RM.activeReminders(CL(), LB())) { const k = 'r:' + (r.id || fold(r.text).slice(0, 60)); if (pins.has(k)) add(k, RM.whenLabel(r.when), r.text, r.link || '', false); }
+  return out;
+}
+function renderPins() {
+  const el = $('#pinStrip'); if (!el) return;
+  const items = pinItems();
+  el.hidden = !items.length;
+  if (!items.length) { el.innerHTML = ''; return; }
+  const open = lsGet('pinOpen', false), nowN = items.filter((x) => x.now).length;
+  const line = (x) => `<div class="pin-i${x.now ? ' now' : ''}"><span class="pin-l">${x.now ? '● ' : ''}${esc(x.label)}</span> <span class="pin-t">${esc(x.text)}</span>${x.link ? ` <span class="muted small">${esc(x.link)}</span>` : ''}${x.pinned ? `<button type="button" class="x-sm" data-act="pinTog" data-k="${esc(x.k)}" aria-label="Unpin">×</button>` : ''}</div>`;
+  el.innerHTML = `<button type="button" class="pin-h" data-act="pinOpen" aria-expanded="${open}" title="${open ? 'Fold the Right now strip' : 'Show everything on the Right now strip'}">${ico('fa:thumbtack')} <b>Right now</b>${nowN ? ` <span class="pin-n">${nowN} on</span>` : ''}<span class="pin-peek">${open ? '' : esc(items[0].label + ': ' + items[0].text)}</span><span class="pin-car" aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? `<div class="pin-list">${items.map(line).join('')}</div>` : ''}`;
 }
 /** The text a reminder's link points at (spell, feature, item), for suggestions. */
 function linkText(link) {
@@ -1652,7 +1678,11 @@ function rulesCardHtml(DF) {
   const un = DF.unread || [];
   const blood = (DF.stateNotes || []).filter((x) => x.state === 'bloodied');
   const mineRows = OF.fxRows(CL()), unchecked = fxUnchecked();
-  const mineHtml = mineRows.length ? `<div class="small muted">Your set-ups:</div><ul class="rules-ok">${mineRows.map((r) => `<li>${esc(OF.fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span></li>`).join('')}</ul>` : '';
+  const zeroNow = !!D.states?.zeroHp, bloodNowS = !!D.states?.bloodied;
+  const isNow = (r) => (r.when === 'bloodied' && bloodNowS) || (r.when === 'zeroHp' && zeroNow);
+  const isAlways = (r) => !r.when || r.when === 'always';
+  const mineLi = (r) => `<li>${esc(OF.fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span></li>`;
+  const mineNow = mineRows.filter(isNow), mineAll = mineRows.filter((r) => !isNow(r) && isAlways(r)), mineWhen = mineRows.filter((r) => !isNow(r) && !isAlways(r));
   const chkHtml = unchecked.length ? `<div class="fx-todo">${REVIEW_TAG} <span>${unchecked.length} feature${unchecked.length === 1 ? '' : 's'}, feat${unchecked.length === 1 ? '' : 's'} and item${unchecked.length === 1 ? '' : 's'} not checked yet. Open one from Features or Items to check it, or</span> <button class="sm" data-act="fxNext">Check the next one</button></div>` : '<div class="fx-todo done small">✓ Everything on the sheet is checked</div>';
   if (!applied.length && !un.length && !rev.length && !blood.length && !mineRows.length && !unchecked.length) return '';
   const bloodNow = !!D.states?.bloodied;
@@ -1668,9 +1698,17 @@ function rulesCardHtml(DF) {
     ${num.map(unItem).join('')}
     ${keep.length ? `<details class="rules-keep"${num.length ? '' : ' open'}><summary>${keep.length} rule${keep.length === 1 ? '' : 's'} to remember (they don’t change your numbers)</summary>${keep.map(unItem).join('')}</details>` : ''}</div>` : '';
   const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? ' on' : ''}"><div class="rules-blood-h">${bloodNow ? '🩸 You’re Bloodied: remember' : 'While you’re Bloodied'}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ''))}</b>: ${ruleText(x)}</div>`).join('')}</div>` : '';
+  // Three parts: what counts right now (open), then what waits for a moment and what is on all the time, each folded.
+  const fold2 = (id, title, n, body) => (n ? `<details class="sv-fold rules-fold" data-fold="rules:${id}"${lsGet('fold:rules:' + id, false) ? ' open' : ''}><summary><span class="ft-ar" aria-hidden="true">▸</span> ${title} <span class="muted small">(${n})</span></summary>${body}</details>` : '');
+  const nowN = (bloodNow ? blood.length : 0) + mineNow.length;
+  const nowHtml = `<div class="rules-now"><div class="rules-sec-h">${ico('fa:bolt')} Right now</div>${nowN ? `${bloodNow ? bloodHtml : ''}${mineNow.length ? `<ul class="rules-ok">${mineNow.map(mineLi).join('')}</ul>` : ''}`
+    : '<div class="small muted">Nothing extra right now. Rules that switch on by themselves (like while you’re Bloodied) show here when they count.</div>'}</div>`;
+  const whenN = (bloodNow ? 0 : blood.length) + mineWhen.length;
+  const whenHtml = fold2('when', 'When something happens', whenN, `${bloodNow ? '' : bloodHtml}${mineWhen.length ? `<ul class="rules-ok">${mineWhen.map(mineLi).join('')}</ul>` : ''}`);
+  const allN = mineAll.length + applied.length;
+  const allHtml = fold2('always', 'All the time', allN, `${mineAll.length ? `<div class="small muted">Your set-ups:</div><ul class="rules-ok">${mineAll.map(mineLi).join('')}</ul>` : ''}${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}`);
   return `<div class="card" id="rulesCard"><h3>Rules from your features</h3>
-    ${chkHtml}${revHtml}${bloodHtml}${mineHtml}
-    ${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
+    ${nowHtml}${chkHtml}${revHtml}${whenHtml}${allHtml}
     ${unHtml}
   </div>`;
 }
@@ -1812,7 +1850,8 @@ function fxRowHtml(r = {}) {
     <label class="fx-formulaw">How many <input class="fx-formula" value="${esc(r.what === 'heal' ? String(r.value ?? '') : '')}" placeholder="e.g. MA + LVL:Monk, or 2d4 + WIS" autocapitalize="characters">
       <span class="small muted">Dice (1d8), MA (your Martial Arts die), LVL (your level), LVL:Monk (a class’s level), PB, or STR, DEX, CON, INT, WIS, CHA. Join them with +.</span></label>
     <label class="fx-notew">What to remember <input class="fx-note" value="${esc(r.note || '')}" placeholder="e.g. Twice the Temporary Hit Points while Bloodied"></label>
-    <label>When <select class="fx-when">${OF.FX_WHEN.map(([k, l]) => `<option value="${k}" ${k === (r.when || 'always') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <label>When <select class="fx-when">${Object.entries(OF.FX_WHEN_GROUPS).map(([g, gl]) => `<optgroup label="${esc(gl)}">${OF.FX_WHEN.filter((x) => x[2] === g).map(([k, l]) => `<option value="${k}" ${k === (r.when || 'always') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <div class="small fx-whenhelp"></div>
     <label class="fx-spendw">Spend of <select class="fx-spend">${(D.trackers || []).map((t) => `<option value="${esc(trackerName(t.label))}" ${fold(trackerName(t.label)).replace(/s$/, '') === fold(r.spend || '').replace(/s$/, '') ? 'selected' : ''}>${esc(trackerName(t.label))}</option>`).join('')}${r.spend && !(D.trackers || []).some((t) => fold(trackerName(t.label)).replace(/s$/, '') === fold(r.spend).replace(/s$/, '')) ? `<option selected>${esc(r.spend)}</option>` : ''}</select></label>
     <div class="fx-prev"></div>
     <button type="button" class="sm danger fx-del">Remove this</button>
@@ -1848,7 +1887,13 @@ function fxRowSync(el, changedWhat = false) {
   q('.fx-onlyw').hidden = !(what === 'attack' || what === 'damage' || ((what === 'adv' || what === 'dis') && q('.fx-sub').value === 'attack'));
   q('.fx-notew').hidden = what !== 'note';
   q('.fx-againstw').hidden = !fxSaveish(what, q('.fx-sub').value);
-  const when = q('.fx-when').value;
+  // Only the moments that mean something for what it changes; a saved choice stays shown so nothing changes by itself.
+  const ok = fxWhenOk(what), ws = q('.fx-when');
+  if (changedWhat && !ok.includes(ws.value)) ws.value = ok.includes('always') ? 'always' : ok[0];
+  ws.querySelectorAll('option').forEach((o) => { o.hidden = o.disabled = !ok.includes(o.value) && o.value !== ws.value; });
+  ws.querySelectorAll('optgroup').forEach((g) => { g.hidden = ![...g.children].some((o) => !o.hidden); });
+  const when = ws.value;
+  q('.fx-whenhelp').innerHTML = fxWhenHelp(what, when);
   q('.fx-spendw').hidden = !(when === 'spend' || when === 'spendBloodied');
   const r = fxReadRow(el), ctx = { mods: D.mods, pb: D.pb };
   const fctx = fxFormulaCtx(), fx1 = r.what === 'heal' ? OF.fxFormula(r.value, fctx) : null;
@@ -1857,6 +1902,33 @@ function fxRowSync(el, changedWhat = false) {
   const warn = ['regain', 'heal'].includes(r.what) && !['use', 'button'].includes(r.when) ? '<div class="small warn">This needs a moment to happen: choose “When I use it” or “Only when I press its button”.</div>'
     : r.what === 'tempHp' && !['spend', 'spendBloodied', 'button', 'use'].includes(r.when) ? '<div class="small warn">Temporary Hit Points need a moment to be given: choose “When you spend…” or “Only when I press its button”.</div>' : '';
   q('.fx-prev').innerHTML = `<span class="muted small">The sheet will do:</span> ${esc(OF.fxText(r))}${now}${warn}`;
+}
+/** The "When" choices that mean something for what a row changes. */
+function fxWhenOk(what) {
+  if (what === 'note') return OF.FX_WHEN.map((x) => x[0]);
+  if (what === 'regain' || what === 'heal') return ['use', 'button'];
+  if (what === 'tempHp') return ['spend', 'spendBloodied', 'use', 'button'];
+  return ['always', 'bloodied', 'zeroHp', 'button'];
+}
+/** What the sheet will do with a "When", in plain words, under the choice. */
+function fxWhenHelp(what, when) {
+  const note = what === 'note';
+  const t = {
+    always: note ? 'Shown in Rules from your features, under All the time.' : 'Counts all the time: the sheet adds it now.',
+    bloodied: `Switches on by itself when you’re Bloodied (half your Hit Points or fewer) and off again when you’re not. While it counts it shows under Right now${note ? ' and in the battle box' : ''}.`,
+    zeroHp: 'Switches on by itself while you’re at 0 Hit Points, and off again when you’re back up.',
+    turn: 'In a battle, shown in the battle box at the start of each of your turns.',
+    turnEnd: 'In a battle, shown in the battle box at the end of each of your turns.',
+    hurt: 'Pops up each time you take damage (when you take it through the HP button).',
+    down: 'Pops up when your Hit Points drop to 0.',
+    short: 'Shown when you finish a Short Rest, in the rest box.',
+    long: 'Shown when you finish a Long Rest, in the rest box.',
+    spend: 'Each time any button spends one of the tracker you choose below, the sheet does it then.',
+    spendBloodied: 'Each time any button spends one of the tracker you choose below while you’re Bloodied, the sheet does it then.',
+    use: 'When you press this feature’s Use button in Actions, the sheet does it then.',
+    button: 'Nothing happens by itself: a ▶ Do it now button appears on this feature’s panel, and the sheet does it when you press it.',
+  }[when] || '';
+  return t ? `<span class="muted">${ico('fa:circle-info')} ${esc(t)}</span>` : '';
 }
 /** What a healing formula's words stand for now. */
 const fxFormulaCtx = () => ({ ma: D.martialArtsDie || '', level: D.totalLevel, pb: D.pb, mods: D.mods, classLevels: Object.fromEntries((D.classes || []).map((k) => [k.cls, k.level])) });
@@ -2460,7 +2532,7 @@ function renderHeader() {
   const pf = $('#pfSlot'); if (pf) pf.innerHTML = c.portrait
     ? `<button type="button" class="pf" data-act="portrait" title="Portrait: tap to change or remove" aria-label="Portrait"><img src="${esc(c.portrait)}" alt=""></button>`
     : `<label class="pf pf-add" title="Add a portrait (a square crop of any photo)" aria-label="Add a portrait"><span aria-hidden="true">＋</span><input type="file" accept="image/*" data-pf hidden></label>`;
-  updateSyncDot(); updateImportBadge();
+  updateSyncDot(); updateImportBadge(); renderPins();
   const vt = $('#vitals'); if (vt) { vt.hidden = false; vt.innerHTML = vitalsHtml(); vt.style.setProperty('--vhalf', Math.max(1, Math.ceil([...vt.children].filter((x) => !x.classList.contains('vt-min') && !x.classList.contains('vt-edit')).length / 2))); }
   renderBarDrop();
   document.body.classList.toggle('ch-locked', !!c.locked);
@@ -2470,7 +2542,7 @@ function renderHeader() {
 const TOPBAR_ITEMS = [
   ['Numbers and buttons', [['ac', 'AC'], ['hp', 'HP (tap: damage, heal, temp)'], ['speed', 'Speed'], ['init', 'Initiative'], ['dc', 'Spell save DC'], ['insp', 'Heroic Inspiration'], ['sr', 'Short Rest'], ['lr', 'Long Rest'], ['battle', '⚔ Battle (start one; in a battle: the round, tap to show or hide the battle bar)']]],
   ['Character', [['portrait', 'Portrait'], ['line', 'Level · class · species line']]],
-  ['Sheet tools', [['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)'], ['tbEdit', '✎ Edit button at the end of the numbers bar'], ['vtTog', '▴ Hide / ▾ show the numbers bar (when hidden, ▾ always stays)']]],
+  ['Sheet tools', [['search', 'Search box (a 🔍 button stays when hidden)'], ['saved', '“Saved …” text'], ['syncBtn', '⇅ Sync (also in ⋯ menu)'], ['backupBtn', '⤓ Backup (also in ⋯ menu)'], ['tbEdit', '✎ Edit button at the end of the numbers bar'], ['pins', '📌 Right now strip (reminders that count now, and ones you pin)'], ['vtTog', '▴ Hide / ▾ show the numbers bar (when hidden, ▾ always stays)']]],
 ];
 function topBarHidden() { try { return new Set(JSON.parse(localStorage.getItem('elarun.sheet.topbar') || '[]')); } catch { return new Set(); } }
 function applyTopBar() {
@@ -4629,7 +4701,8 @@ const resetLabel = (r) => ({ short: 'Short Rest', short1: 'one back on a Short R
 /* ----- stats column ----- */
 /** Resistances, Immunities, Vulnerabilities (each with why), and what they are only when a feature is used. */
 function defencesCardHtml(DF) {
-  const chip = (e) => `<span class="df-chip${e.own ? ' own' : ''}" title="${esc(e.why + (e.note ? ': ' + e.note : ''))}">${esc(e.what)} <small>${esc(e.why)}</small>${e.own ? `<button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.what)}">×</button>` : ''}</span>`;
+  // Just the name; where it comes from on hover, or on a tap.
+  const chip = (e) => `<span class="df-chip${e.own ? ' own' : ''}"><button type="button" class="df-b" data-act="defWhy" data-what="${esc(e.what)}" data-why="${esc(e.why + (e.note ? ': ' + e.note : ''))}" title="From ${esc(e.why + (e.note ? ': ' + e.note : ''))}" aria-expanded="false">${esc(e.what)}</button><small class="df-src">${esc(e.why)}</small>${e.own ? `<button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.what)}">×</button>` : ''}</span>`;
   const row = (label, list) => `<div class="df-row"><span class="df-k">${label}</span><span class="df-v">${list.length ? list.map(chip).join('') : '<span class="muted">None</span>'}</span></div>`;
   const KIND = { resist: 'Resistance', immune: 'Immunity', vuln: 'Vulnerability', saves: 'Saves', checks: 'Checks', attacks: 'Attacks', init: 'Initiative', insp: 'Heroic Inspiration', dmg: 'Damage', death: 'Death Saves' };
   const groups = new Map();
@@ -5886,7 +5959,10 @@ async function onClick(ev) {
     case 'condSaveSet': return condSaveSet(el.dataset.name);
     case 'condSave': return condSave(el.dataset.name);
     case 'remAdd': return reminderDialog({ link: el.dataset.link || '', when: el.dataset.when || '' });
-    case 'remEdit': return reminderDialog({ id: el.dataset.id, link: el.dataset.link, text: el.dataset.text, when: el.dataset.when });
+    case 'defWhy': { const ch = el.closest('.df-chip'); const on = ch.classList.toggle('show'); el.setAttribute('aria-expanded', String(on)); return; }
+    case 'pinTog': { const l = pinList(), k = el.dataset.k; if (l.has(k)) l.delete(k); else l.add(k); lsSet(pinStore(), [...l]); renderPins(); document.querySelectorAll('.pin-b').forEach((b) => { if (b.dataset.k === k) b.outerHTML = remPinBtn(k); }); toast(l.has(k) ? '📌 Pinned to Right now at the top' : 'Taken off Right now', 'ok done'); return; }
+    case 'pinOpen': lsSet('pinOpen', !lsGet('pinOpen', false)); return renderPins();
+    case 'remEdit': if (/^fx\|/.test(el.dataset.id || '')) return fxSetupDialog(el.dataset.id.split('|')[1]); return reminderDialog({ id: el.dataset.id, link: el.dataset.link, text: el.dataset.text, when: el.dataset.when });
     case 'revive': {
       const p = CL().play || {};
       const v = await ask('Revive', `<p>${p.dead ? 'Brought back from the dead (Revivify, Raise Dead…)' : 'Back up from 0 HP (healing, a potion, Spare the Dying is only stable)'}: death saves are cleared and Dead taken off.</p><label>HP to come back with <input id="rvHp" type="number" inputmode="numeric" min="1" value="1" style="width:80px"></label>${+p.exhaustion >= 6 ? '<p class="small">Exhaustion goes down to 5, or you would die again straight away.</p>' : ''}`,

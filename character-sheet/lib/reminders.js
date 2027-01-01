@@ -56,6 +56,9 @@ export function activeReminders(c, lib = null) {
   const conc = c.play?.concentration?.spell || null;
   const own = (c.reminders || []).filter((r) => r && r.text && (r.until !== 'conc' || (conc && fold(conc) === fold(r.link || ''))));
   const out = own.map((r) => ({ ...r }));
+  // Reminders set up in a feature's effects for a moment (start of turn, taking damage, a rest): shown then, as your own.
+  const MOMENTS = ['turn', 'turnEnd', 'hurt', 'down', 'short', 'long'];
+  for (const [src, v] of Object.entries(c.fx || {})) for (const r of v?.rows || []) if (r?.what === 'note' && r.note && MOMENTS.includes(r.when)) out.push({ id: `fx|${src}|${fold(r.note).slice(0, 40)}`, text: r.note, when: r.when, link: String(src).replace(/^[^:]*:\s*/, ''), auto: true, fx: true });
   if (conc && lib) {
     const e = lib.find?.('spell', conc);
     const mine = new Set(own.filter((r) => fold(r.link || '') === fold(conc)).map((r) => fold(r.text)));

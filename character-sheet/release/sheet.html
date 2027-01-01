@@ -3868,6 +3868,18 @@ body.ch-locked .mn-lock{display:inline-flex}
 #dlg label.sv-ex-i > input { flex: none; width: 22px; height: 22px; margin: 0; }
 #dlg label.sv-ex-i > span { flex: 1; min-width: 0; }
 
+.rem-feat { border: 1px solid var(--line, #334); border-radius: 10px; padding: 8px 10px; margin: 0 0 8px; font-size: .95em; }
+.rem-feat.on { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); }
+.rem-feat .rem-l { font-weight: 700; color: var(--amber); }
+.fx-todo-l { color: #d8b4fe; margin: 2px 0 6px; }
+
+.sv-fold { margin-top: 8px; }
+.sv-fold > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--mute, #9aa); text-transform: none; }
+.sv-fold > summary::-webkit-details-marker { display: none; }
+.sv-fold > summary .ft-ar { transition: transform .15s; display: inline-block; }
+.sv-fold[open] > summary .ft-ar { transform: rotate(90deg); }
+.sv-ctx { display: inline; }
+
 </style>
 <script>
   /* Appearance before first paint, as the old sheet: dark unless chosen otherwise, high contrast, font size. */
@@ -7729,7 +7741,7 @@ ${it.text || ""}`)])];
       if (!l || /^\uFFFC$/.test(l)) continue;
       const li = leadIn(l);
       const last = out[out.length - 1];
-      if (li && opener && (/\(/.test(li.name) || opener.options.length && li.name.split(" ").pop() === opener.options[0].name.split(" ").pop() || new RegExp("\\b" + String(entry.name || "#").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(li.name))) {
+      if (li && opener && (/\(/.test(li.name) || new RegExp("\\b" + li.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(opener.text) || opener.options.length && li.name.split(" ").pop() === opener.options[0].name.split(" ").pop() || new RegExp("\\b" + String(entry.name || "#").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(li.name))) {
         opener.options.push(li);
         continue;
       }
@@ -7738,9 +7750,14 @@ ${it.text || ""}`)])];
         out.push(t);
         opener = /:\s*$/.test(li.text) ? t : null;
       } else if (last) {
-        (opener ? opener : last).text += "\n" + l;
-        opener = null;
+        const t = opener || last;
+        t.text += "\n" + l;
+        opener = /:\s*$/.test(l) && !opener ? t : null;
       }
+    }
+    for (const t of out) {
+      t.full = [t.text, ...t.options.map((o) => `${o.name}. ${o.text}`)].join("\n");
+      t.eachTime = /\beach time\b/i.test(t.text);
     }
     return out;
   }
@@ -7778,7 +7795,7 @@ ${it.text || ""}`)])];
           what: tbl[1],
           options: table.rows.map((r) => ({ name: r[0], text: table.headers.slice(1).map((h, k) => `${h}: ${r[k + 1] || "\u2014"}`).join("\n"), row: r, headers: table.headers }))
         });
-      } else if (t.options.length >= 2) {
+      } else if (t.options.length >= 2 && !t.eachTime) {
         out.push({ ...base, kind: "choice", title: `${t.name}: choose one`, feature: t.name, text: t.text, count: 1, what: t.name, options: t.options });
       } else if (m = /proficiency in the ([A-Z][A-Za-z ]+(?:, [A-Z][A-Za-z ]+)*,? or [A-Z][A-Za-z ]+) skill/.exec(t.text)) {
         out.push({ ...base, kind: "skills", title: `${t.name}: choose a skill`, feature: t.name, text: t.text, count: 1, from: Object.keys(SKILLS).filter((s) => new RegExp("\\b" + s + "\\b").test(m[1])) });
@@ -8522,6 +8539,11 @@ ${it.text || ""}`)])];
     }
     return best ? { tracker: best.tracker, n: best.n, ...best.vary ? { vary: true } : {} } : null;
   }
+  function isChoiceOfOptions(text) {
+    const t = String(text || "").replace(/\s+/g, " ");
+    if (/\bgains? the following options\b/i.test(t)) return false;
+    return /\b(?:choose one of the following|(?:do|gain|create|radiates?|take) one of the following|one of the following (?:benefits|effects|options|auras|armor models|forms)|options? of your choice|with the following options|choose (?:one|the option|an option)[^.]{0,60}each time|(?:based on|depends on) the [\w ]{3,30}? (?:you chose|chosen|you have))\b/i.test(t);
+  }
   function featureParts(text, trackers = [], parent = "") {
     const parts2 = [], rest = [];
     const self = (n2) => {
@@ -8813,8 +8835,9 @@ ${it.text || ""}`)])];
       out[g] = out[g] || {};
       out[g][k] = (out[g][k] || 0) + v;
     };
-    const [st, arg] = String(e.stat).split(":");
+    const i0 = String(e.stat).indexOf(":"), st = i0 < 0 ? String(e.stat) : String(e.stat).slice(0, i0), arg = i0 < 0 ? void 0 : String(e.stat).slice(i0 + 1);
     const ok3 = onlyKey(e.only);
+    if (st === "trackerMax" && arg) return addIn("trackerMax", arg, n2);
     if (st === "saveDc" && (arg || ok3?.startsWith("cls:"))) addIn("saveDcBy", arg || ok3.slice(4), n2);
     else if ((st === "attack" || st === "spellAttack") && ok3?.startsWith("cls:")) addIn("spellAttackBy", ok3.slice(4), n2);
     else if ((st === "attack" || st === "damage") && ok3 && !ok3.startsWith("cls:")) addIn(st + "By", ok3, n2);
@@ -8981,7 +9004,7 @@ ${it.text || ""}`)])];
       const e = resolve(c, lib, "species", c.species).entry, items = (e?.sections || []).flatMap((s) => s.items || []);
       const lvl = (c.levels || []).length;
       const startsAt = (t) => +(/^\s*(?:when you reach|starting at|once you reach) character level (\d+)/i.exec(t || "") || [])[1] || 0;
-      for (const i of items.length ? items : speciesTraits(e)) if (!(lvl && startsAt(i.text) > lvl)) feats.push({ name: i.name, text: i.text || "", from: c.species });
+      for (const i of items.length ? items : speciesTraits(e)) if (!(lvl && startsAt(i.text) > lvl)) feats.push({ name: i.name, text: i.full || i.text || "", from: c.species });
     }
     for (const f of c.feats || []) {
       const e = resolve(c, lib, "feat", f.name).entry || resolve(c, lib, "feat", f.name.replace(/\s*\([^)]*\)\s*$/, "")).entry;
@@ -9045,7 +9068,7 @@ ${it.text || ""}`)])];
     const numbersOf = (text, from) => featureNumbers(text, { level: d.totalLevel, classLevel: d.classes?.find((k) => fold(k.cls) === fold(from || ""))?.level ?? null, chosen: c.custom?.features || [], vars: ownVars, cast: castFor(from), classDc: dcOf(from) });
     for (const f of feats) {
       if (/^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
-      const { parts: parts2, rest } = featureParts(f.text, d.trackers, cleanName(f.name));
+      const { parts: parts2, rest } = isChoiceOfOptions(f.text) ? { parts: [], rest: f.text } : featureParts(f.text, d.trackers, cleanName(f.name));
       for (const p of parts2) {
         const sp2 = spendFor(d.trackers, p.text), tr2 = trackerFor(d.trackers, p.name) || sp2?.tracker || null;
         const bare2 = /^(?:Advantage|Disadvantage|Reroll|Bonus|Reaction|Attack|Damage|Defen[cs]e|Healing)$/i.test(p.name);
@@ -9169,6 +9192,19 @@ ${cleanName(f.name)}: ${p.text}`;
     fn(next.actionPrefs, next);
     return { character: next, events: [] };
   };
+  var featureKey = (name) => keyOf("f", cleanName(name));
+  var addFeatureRow = (c, name, group) => withPrefs(c, (p) => {
+    const k = featureKey(name);
+    p.group[k] = group || "other";
+    p.hidden = p.hidden.filter((x) => x !== k);
+    p.added = [.../* @__PURE__ */ new Set([...p.added || [], k])];
+  });
+  var removeFeatureRow = (c, name) => withPrefs(c, (p) => {
+    const k = featureKey(name);
+    delete p.group[k];
+    p.added = (p.added || []).filter((x) => x !== k);
+  });
+  var isAddedRow = (c, key2) => (ownPrefs(c).added || []).includes(key2);
   var toggleStar = (c, key2) => withPrefs(c, (p) => {
     p.starred = p.starred.includes(key2) ? p.starred.filter((k) => k !== key2) : [...p.starred, key2];
   });
@@ -9258,6 +9294,9 @@ ${cleanName(f.name)}: ${p.text}`;
     ["adv", "Advantage"],
     ["dis", "Disadvantage"],
     ["resist", "Resistance to a damage type"],
+    ["trackerMax", "A tracker\u2019s total (more or fewer uses)"],
+    ["regain", "Regain uses of a tracker"],
+    ["heal", "Regain Hit Points"],
     ["note", "Nothing: just a reminder"]
   ];
   var FX_AD = [
@@ -9278,6 +9317,7 @@ ${cleanName(f.name)}: ${p.text}`;
     ["zeroHp", "While you\u2019re at 0 Hit Points"],
     ["spend", "When you spend one of your\u2026"],
     ["spendBloodied", "When you spend one of your\u2026 while Bloodied"],
+    ["use", "When I use it (its Use button)"],
     ["button", "Only when I press its button"]
   ];
   var FX_ONLY = [
@@ -9294,7 +9334,7 @@ ${cleanName(f.name)}: ${p.text}`;
   var againstText = (o) => (FX_AGAINST.find(([k]) => k === o) || [0, String(o).replace(/^against:/, "against ")])[1];
   var fxIsAgainst = (r) => /^against:/.test(r.only || "");
   var AB = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
-  var NUMERIC = /* @__PURE__ */ new Set(["ac", "attack", "damage", "saveDc", "spellAttack", "initiative", "speed", "hpMax", "allSaves", "save", "conc", "check", "skill", "passive", "d20"]);
+  var NUMERIC = /* @__PURE__ */ new Set(["trackerMax", "ac", "attack", "damage", "saveDc", "spellAttack", "initiative", "speed", "hpMax", "allSaves", "save", "conc", "check", "skill", "passive", "d20"]);
   function fxRows(c) {
     return Object.entries(c?.fx || {}).flatMap(([src, v]) => (v?.rows || []).map((r) => ({ ...r, src })));
   }
@@ -9377,10 +9417,26 @@ ${cleanName(f.name)}: ${p.text}`;
       zeroHp: "while you\u2019re at 0 Hit Points",
       spend: `when you spend ${/^[aeiou]/i.test(sp) ? "an" : "a"} ${sp.replace(/s$/, "")}`,
       spendBloodied: `when you spend ${/^[aeiou]/i.test(sp) ? "an" : "a"} ${sp.replace(/s$/, "")} while you\u2019re Bloodied`,
-      button: "when you press its button"
+      button: "when you press its button",
+      use: "when you use it"
     }[r.when || "always"] || "always";
   }
   var subText = (what, sub) => !sub ? "" : what === "save" ? `${AB[sub] || sub} saving throws` : what === "check" ? `${AB[sub] || sub} checks` : what === "passive" ? `Passive ${sub}` : sub;
+  function fxFormulaText(v) {
+    return String(v || "\u2026").replace(/\bMA\b/g, "your Martial Arts die").replace(/\bLVL:([A-Za-z]+)/g, "your $1 level").replace(/\bLVL\b/g, "your level").replace(/\bPB\b/g, "your Proficiency Bonus").replace(/\b(STR|DEX|CON|INT|WIS|CHA)\b/g, (m) => `your ${AB[m]} modifier`).replace(/\s*\+\s*/g, " + ");
+  }
+  function fxFormula(v, ctx = {}) {
+    let bad = "";
+    const expr = String(v || "").replace(/\s+/g, "").replace(/\bMA\b/g, () => {
+      const d = String(ctx.ma || "");
+      if (!d) bad = "no Martial Arts die";
+      return /^d/.test(d) ? "1" + d : d || "0";
+    }).replace(/\bLVL:([A-Za-z]+)/g, (m, k) => String((ctx.classLevels || {})[Object.keys(ctx.classLevels || {}).find((x) => x.toLowerCase() === k.toLowerCase())] || 0)).replace(/\bLVL\b/g, String(ctx.level || 0)).replace(/\bPB\b/g, String(ctx.pb || 0)).replace(/\b(STR|DEX|CON|INT|WIS|CHA)\b/g, (m) => String((ctx.mods || {})[m] || 0)).replace(/\+-/g, "-");
+    return { expr, bad };
+  }
+  function fxOnUse(c, src, when = "use") {
+    return fxRows(c).filter((r) => r.src === src && r.when === when && ["regain", "heal", "tempHp"].includes(r.what));
+  }
   function fxText(r) {
     const when = fxWhenText(r);
     if (r.what === "note") return `Reminder (${when}): ${r.note || "\u2026"}`;
@@ -9391,6 +9447,12 @@ ${cleanName(f.name)}: ${p.text}`;
       return `${r.what === "adv" ? "Advantage" : "Disadvantage"} on ${/^(save|check|skill)$/.test(String(r.sub).split(":")[0]) ? subText(String(r.sub).split(":")[0], String(r.sub).split(":")[1]) || on : on}${r.only ? ` (${(FX_ONLY.find(([k]) => k === r.only) || [0, r.only])[1]} only)` : ""}, ${when}.`;
     }
     if (r.what === "tempHp") return `Temporary Hit Points equal to ${fxValueText(r.value)}, ${when}.`;
+    if (r.what === "regain") return `Regain ${String(r.value) === "all" ? "all" : +r.value || 1} ${r.subLabel || "uses"}${String(r.value) === "all" ? "" : " (uses)"}, ${when}.`;
+    if (r.what === "heal") return `Regain Hit Points: ${fxFormulaText(r.value)}, ${when}.`;
+    if (r.what === "trackerMax") {
+      const n3 = +r.value || 0;
+      return `${r.subLabel || "Tracker"}: ${n3 < 0 ? "\u2212" : "+"}${Math.abs(n3)} to its total, ${when}.`;
+    }
     const name = subText(r.what, r.sub) || (FX_WHAT.find(([k]) => k === r.what) || [0, r.what])[1];
     const v = String(r.value ?? "").trim(), ref = isModeRef(v), n2 = ref ? null : +v || 0;
     const amt = ref ? `${/^\s*-/.test(v) ? "\u2212" : "+"} ${fxValueText(v.replace(/^\s*[+-]\s*/, ""))}` : `${n2 < 0 ? "\u2212" : "+"}${Math.abs(n2)}${r.what === "speed" ? " ft." : ""}`;
@@ -10655,7 +10717,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const trackers = (c.trackers || []).map((t) => {
       const vars = t.levelFrom && levelOf[t.levelFrom] !== void 0 ? { ...baseVars, LVL: levelOf[t.levelFrom] } : baseVars;
       const colVal = t.column ? parseInt((columns[t.column.cls] || {})[t.column.name], 10) || 0 : null;
-      const max = heldValue(held, "trackers", t.key, t.column ? colVal : t.maxFormula ? evaluate(t.maxFormula, vars) : Math.max(0, +t.max || 0));
+      const max = Math.max(0, heldValue(held, "trackers", t.key, t.column ? colVal : t.maxFormula ? evaluate(t.maxFormula, vars) : Math.max(0, +t.max || 0)) + (+(adj.trackerMax || {})[t.key] || 0));
       const lvlForRange = t.levelFrom && levelOf[t.levelFrom] !== void 0 ? levelOf[t.levelFrom] : totalLevel;
       const ofItem = (c.inventory || []).find((it) => t.item && it.id === t.item || it.chargesKey && it.chargesKey === t.key);
       const itemReady = !ofItem || !itemOff(lib, ofItem);
@@ -10744,7 +10806,8 @@ ${cleanName(f.name)}: ${p.text}`;
       itemSpell: gear.spell,
       features: features.map(({ text, ...f }) => f),
       trackers,
-      missing
+      missing,
+      martialArtsDie: gctx.martialArtsDie
     };
   }
   var ABILITY_NAMES_LONG = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
@@ -17464,7 +17527,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const c = CL(), p = c.play || {}, t = p.turn || {}, min = !full && lsGet("dockMin", false);
     if (!full && lsGet("dockTiny", false)) return `<button type="button" class="dk-pop" data-act="dockTiny" aria-label="Show the battle box, round ${p.battle?.round || 1}" title="Show the battle box">\u2694 <b>R${p.battle?.round || 1}</b> <span aria-hidden="true">\u25B4</span></button>`;
     const ticks = DOCK_TICKS.map(([k, l, full2]) => `<button type="button" class="tt${t[k] ? " used" : ""}" data-act="turnTick" data-k="${k}" aria-pressed="${!!t[k]}" aria-label="${full2}" title="${full2}: tap when used this turn${k === "action" && t.atk ? ` (${t.atk} of ${D.attacksPerAction || 1} attacks made${t.lightExtra === "nick" ? ", and the Nick extra attack" : ""})` : ""}">${t[k] ? "\u2713 " : ""}${min && k === "move" ? "M" : l}${k === "action" && t.atk && (D.attacksPerAction || 1) > 1 ? ` <span class="tt-n">${t.atk}/${D.attacksPerAction}${t.lightExtra === "nick" ? "+1" : ""}</span>` : ""}</button>`).join("") + (t.surge ? `<button type="button" class="tt tt-a2${t.action2 ? " used" : ""}" data-act="turnTick" data-k="action2" aria-pressed="${!!t.action2}" aria-label="Second Action (Action Surge)" title="Action Surge: your second Action, not the Magic action${t.atk2 ? ` (${t.atk2} of ${D.attacksPerAction || 1} attacks made)` : ""}">${t.action2 ? "\u2713 " : ""}A2${t.atk2 && (D.attacksPerAction || 1) > 1 ? ` <span class="tt-n">${t.atk2}/${D.attacksPerAction}</span>` : ""}</button>` : "");
-    const start = remindersAt(c, LB(), "turn"), end = remindersAt(c, LB(), "turnEnd"), all = remindersAt(c, LB(), "always");
+    const start = remindersAt(c, LB(), "turn"), end = remindersAt(c, LB(), "turnEnd"), all = [...remindersAt(c, LB(), "always"), ...featureReminders().filter((r) => r.on).map((r) => ({ ...r, text: r.state ? `${r.label}: ${r.text}` : r.text }))];
     const conds = (p.conditions || []).map((x) => typeof x === "string" ? x : x.name).filter((n2) => !["Prone", "Grappled"].includes(n2));
     const cs = p.condSaves || {};
     const condRows = conds.filter((n2) => cs[n2]).map((n2) => `<div class="dk-row"><button type="button" class="dk-save" data-act="condSave" data-name="${esc(n2)}">\u{1F3B2} ${esc(cs[n2].ab)} save DC ${cs[n2].dc} to end <b>${esc(n2)}</b></button><button type="button" class="sm ghost" data-act="condSaveSet" data-name="${esc(n2)}" aria-label="Change">\u270E</button></div>`).join("");
@@ -18098,10 +18161,21 @@ ${cleanName(f.name)}: ${p.text}`;
   var remChip = (r, withLink = true) => `<button type="button" class="rem${r.auto ? " auto" : ""}" data-act="remEdit" data-id="${esc(r.id || "")}" data-link="${esc(r.link || "")}" data-text="${esc(r.auto ? r.text : "")}" data-when="${esc(r.when)}" title="${esc(r.auto ? `${r.full || r.text}
 
 From the spell you concentrate on (gone when it ends). Tap to keep or change it.` : "Tap to change or delete")}"><span class="rw">\u{1F514} ${esc(r.when === "always" ? r.auto ? "While it lasts" : "All battle" : whenLabel(r.when))}</span>${withLink && r.link ? `<b>${esc(r.link)}:</b> ` : ""}${esc(r.text)}</button>`;
+  function featureReminders() {
+    const DF = dmgDefs() || {}, out = [], bl = !!D?.states?.bloodied;
+    const nm2 = (why) => String(why || "").replace(/^[^:]*:\s*/, "");
+    for (const e of DF.stateNotes || []) out.push({ text: e.s, link: nm2(e.why), when: "always", auto: true, state: e.state, label: e.state === "bloodied" ? "While you\u2019re Bloodied" : "At 0 Hit Points", on: e.state === "bloodied" ? bl : false });
+    for (const e of DF.ownNotes || []) if (!/^\s*(Advantage|Disadvantage|[+-]\d+)\b[^.]*?\b(saves?|saving throws?|checks?|Initiative|attack rolls?)\b/i.test(e.s)) {
+      const w = e.when || "always";
+      out.push({ text: e.s, link: nm2(e.why), when: "always", auto: true, state: w === "always" ? null : w, label: w === "always" ? "Always" : fxWhenText({ when: w }).replace(/^./, (x) => x.toUpperCase()), on: w === "always" || w === "bloodied" && bl || w === "zeroHp" && (D.hp?.current ?? 1) <= 0 });
+    }
+    return out;
+  }
   function remindBlock(name) {
     if (!CL() || !name) return "";
     const list = activeReminders(CL(), LB()).filter((r) => fold(r.link || "") === fold(name));
-    return `<div class="ov-rem">${list.map((r) => remChip(r, false)).join("")}<button type="button" class="ov-btn" data-act="remAdd" data-link="${esc(name)}">\u{1F514} Remind me</button></div>`;
+    const fr = featureReminders().filter((r) => cleanName2(r.link) === cleanName2(name));
+    return `<div class="ov-rem">${fr.map((r) => `<div class="rem-feat${r.on ? " on" : ""}"><span class="rem-l">\u{1F514} ${esc(r.label)}${r.on && r.state ? " (now)" : ""}</span> ${esc(r.text)}<div class="small muted">Shown in the battle box${r.state ? " while it counts" : ""}, and when it starts.</div></div>`).join("")}${list.map((r) => remChip(r, false)).join("")}<button type="button" class="ov-btn" data-act="remAdd" data-link="${esc(name)}">\u{1F514} Remind me</button></div>`;
   }
   function linkText(link) {
     if (!link) return "";
@@ -18151,14 +18225,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!wasBloodied && d1.states?.bloodied) await bloodiedNow();
     if (was > 0 && now3 > 0) remindNow(`Took ${n2} damage`, remindersAt(CL(), LB(), "hurt"));
   }
+  function noteLine(e, svIcon) {
+    const n2 = /^[+-]\d+ on /.test(e.what) ? e.what.match(/^[+-]\d+/)[0] : null;
+    const badge = n2 ? `<span class="sv-ic b" title="Bonus">${esc(n2)}</span>` : svIcon(e.x);
+    const words2 = n2 ? e.what.replace(/^[+-]\d+ on /, "on ") : e.what;
+    return `<div class="sv-n">${badge}<span>${esc(words2)}${e.ctx ? `<span class="sv-ctx small muted"> (${esc(String(e.ctx).replace(/\s+/g, " ").slice(0, 160))})</span>` : ""} <span class="muted small">\xB7 ${esc(e.why)}${e.stateLabel ? ` \xB7 ${esc(e.stateLabel)}` : ""}</span>${e.review ? REVIEW_TAG : ""}${e.own && !e.fx && e.id ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">\xD7</button>` : ""}</span></div>`;
+  }
+  var notesFold = (id, title, rows) => rows.length ? `<details class="sv-fold" data-fold="${id}" ${lsGet("fold:" + id, true) ? "open" : ""}><summary><span class="ft-ar" aria-hidden="true">\u25B8</span> ${esc(title)} <span class="muted small">(${rows.filter((x) => /class="sv-n"/.test(x)).length})</span></summary><div class="sv-notes">${rows.join("")}</div></details>` : "";
   function rollNotesHtml(DF, svIcon) {
-    const line = (e, lead2 = "") => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${lead2}${esc(e.what.replace(/^(Advantage|Disadvantage) on /, "").replace(/^\+\d+ on /, ""))} <span class="muted small">${esc(e.why)}${e.stateLabel ? ` \xB7 ${esc(e.stateLabel)}` : ""}</span>${e.review ? REVIEW_TAG : ""}</span></div>`;
+    const line = (e) => noteLine(e, svIcon);
     const AUTO = { bloodied: "given when damage makes you Bloodied", long: "given when you finish a Long Rest", short: "given when you finish a rest", nat1: "given when you roll a natural 1", init: "given when you roll Initiative" };
     const insp = (DF.insp || []).map((e) => `<div class="sv-n"><span class="sv-ic i" title="Heroic Inspiration">\u25C6</span><span>${esc(e.what || "See the feature")} <span class="muted small">${esc(e.why)}${e.auto ? ` \xB7 ${AUTO[e.auto]}` : " \xB7 tap \u25C7 Insp. yourself"}</span></span></div>`);
     const RN = fxRollNotes(CL(), { mods: D.mods, pb: D.pb });
     const whenR = (DF.when || []).filter((e) => ["checks", "init", "attacks"].includes(e.kind)).map((e) => ({ ...e, what: e.kind === "init" && !/Initiative/.test(e.what) ? `${e.x === "dis" ? "Disadvantage" : "Advantage"} on Initiative` : e.what, stateLabel: e.stateLabel || e.when }));
-    const rows = [...(DF.checks || []).map((e) => line(e)), ...whenR.map((e) => line(e)), ...RN.rolls.map((e) => line(e)), ...(DF.init || []).map((e) => line({ ...e, what: "Initiative" })), ...(DF.attacks || []).map((e) => line(e)), ...insp.length ? [`<div class="sv-h small muted">Heroic Inspiration when\u2026</div>`, ...insp] : []];
-    return rows.length ? `<div class="sv-notes">${rows.join("")}</div>` : "";
+    const rows = [...(DF.checks || []).map((e) => line(e)), ...whenR.map((e) => line(e)), ...RN.rolls.map((e) => line(e)), ...(DF.init || []).map((e) => line({ ...e, what: /^[+-]\d+/.test(e.what) ? e.what : `${e.x === "dis" ? "Disadvantage" : "Advantage"} on Initiative` })), ...(DF.attacks || []).map((e) => line(e)), ...insp.length ? [`<div class="sv-h small muted">Heroic Inspiration when\u2026</div>`, ...insp] : []];
+    return notesFold("rollNotes", "From your features: checks, Initiative and attacks", rows);
   }
   function rulesCardHtml(DF) {
     const applied = [
@@ -18240,20 +18321,20 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     for (const lv of c.levels || []) {
       const ch = lv.choices || {};
       for (const [f, got] of Object.entries(ch.by || {})) if (same2(f)) {
-        for (const x of got.skills || []) out.push({ t: `Proficiency: ${x}`, how: "In your skills" });
-        for (const x of got.expertise || []) out.push({ t: `Expertise: ${x}`, how: "In your skills" });
-        for (const x of got.tools || []) out.push({ t: `Tool proficiency: ${x}`, how: "In your proficiencies" });
+        for (const x of got.skills || []) out.push({ t: `Proficiency: ${x}`, how: "In your skills", sure: 1 });
+        for (const x of got.expertise || []) out.push({ t: `Expertise: ${x}`, how: "In your skills", sure: 1 });
+        for (const x of got.tools || []) out.push({ t: `Tool proficiency: ${x}`, how: "In your proficiencies", sure: 1 });
       }
-      for (const [f, got] of Object.entries(ch)) if (same2(f) && Array.isArray(got) && got.length) out.push({ t: `Chosen: ${got.join(", ")}`, how: "On your sheet" });
+      for (const [f, got] of Object.entries(ch)) if (same2(f) && Array.isArray(got) && got.length) out.push({ t: `Chosen: ${got.join(", ")}`, how: "On your sheet", sure: 1 });
     }
     for (const o of Object.values(c.origins || {})) for (const [f, got] of Object.entries(o.by || {})) if (same2(f)) {
-      for (const x of got.skills || []) out.push({ t: `Proficiency: ${x}`, how: "In your skills" });
-      for (const x of got.expertise || []) out.push({ t: `Expertise: ${x}`, how: "In your skills" });
-      for (const x of got.tools || []) out.push({ t: `Tool proficiency: ${x}`, how: "In your proficiencies" });
+      for (const x of got.skills || []) out.push({ t: `Proficiency: ${x}`, how: "In your skills", sure: 1 });
+      for (const x of got.expertise || []) out.push({ t: `Expertise: ${x}`, how: "In your skills", sure: 1 });
+      for (const x of got.tools || []) out.push({ t: `Tool proficiency: ${x}`, how: "In your proficiencies", sure: 1 });
     }
     const featToo = !/^Feat:/.test(key2) && (c.feats || []).some((f) => same2(f.name || f));
-    for (const b of c.abilities?.bonuses || []) if (!featToo && same2(b.source || "")) out.push({ t: `${ABILITY_NAMES[b.ab]} +${b.value}`, how: "In your ability scores" });
-    for (const f of c.custom?.features || []) if (f.group && same2(f.group)) out.push({ t: `Chosen: ${f.name}`, how: "On your sheet" });
+    for (const b of c.abilities?.bonuses || []) if (!featToo && same2(b.source || "")) out.push({ t: `${ABILITY_NAMES[b.ab]} +${b.value}`, how: "In your ability scores", sure: 1 });
+    for (const f of c.custom?.features || []) if (f.group && same2(f.group)) out.push({ t: `Chosen: ${f.name}`, how: "On your sheet", sure: 1 });
     const pre = cleanName2(key2.split(":")[0]), isLineage = /lineage|legacy|ancestry/i.test(key2) && !/^Item:/.test(key2);
     const own = (() => {
       try {
@@ -18266,18 +18347,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const mySp = (c.spells || []).filter((sp) => sp.from && (same2(sp.from) || same2(sp.from.replace(/\s*\([^)]*\)\s*$/, "")) || isLineage && (cleanName2(sp.from) === pre || Object.entries(c.origins || {}).some(([k, o2]) => k === "species" && cleanName2(sp.from) === cleanName2(c.species || o2.name || ""))) && (!me || /spell|cantrip/i.test(me.text || ""))));
     if (spellKey) {
       const n2 = (c.spells || []).filter((sp) => cleanName2(sp.from || "") === pre).length;
-      if (n2) out.push({ t: `${n2} ${key2.split(":")[0]} spells on your sheet`, how: "In your spells" });
-    } else for (const sp of mySp) out.push({ t: `Spell: ${sp.name}`, how: "In your spells" });
+      if (n2) out.push({ t: `${n2} ${key2.split(":")[0]} spells on your sheet`, how: "In your spells", sure: 1 });
+    } else for (const sp of mySp) out.push({ t: `Spell: ${sp.name}`, how: "In your spells", sure: 1 });
     (c.levels || []).forEach((lv, i) => {
       const ch = lv.choices || {}, lvl = (c.levels || []).slice(0, i + 1).filter((x) => x.cls === lv.cls).length;
       if (!me || me.cls !== lv.cls || me.at !== lvl) return;
-      if (/\bExpertise\b/.test(me.text || "")) for (const x of ch.expertise || []) out.push({ t: `Expertise: ${x}`, how: "In your skills" });
+      if (/\bExpertise\b/.test(me.text || "")) for (const x of ch.expertise || []) out.push({ t: `Expertise: ${x}`, how: "In your skills", sure: 1 });
       if (/\bproficiency\b/i.test(me.text || "") && lvl > 1) {
-        for (const x of ch.skills || []) out.push({ t: `Proficiency: ${x}`, how: "In your skills" });
-        for (const x of ch.tools || []) out.push({ t: `Tool proficiency: ${x}`, how: "In your proficiencies" });
+        for (const x of ch.skills || []) out.push({ t: `Proficiency: ${x}`, how: "In your skills", sure: 1 });
+        for (const x of ch.tools || []) out.push({ t: `Tool proficiency: ${x}`, how: "In your proficiencies", sure: 1 });
       }
     });
-    for (const t of c.trackers || []) if (t.link && same2(t.link) || same2(t.label || "")) out.push({ t: `Tracker: ${t.label}`, how: "In your trackers" });
+    for (const t of c.trackers || []) if (t.link && same2(t.link) || same2(t.label || "")) out.push({ t: `Tracker: ${t.label}`, how: "In your trackers", sure: 1 });
     for (const e of DF.when || []) if (has2(e.why)) out.push({ t: `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? "Switches on by itself then" : e.kind === "saves" ? "Offered when you roll a save" : "Reminder only" });
     for (const e of DF.onSpend || []) if (has2(e.why) && !e.own) out.push({ t: e.label, review: !!e.review, how: "Given when you spend one" });
     for (const e of DF.stateNotes || []) if (has2(e.why)) out.push({ t: e.s, note: true, how: "Reminder while you\u2019re Bloodied" });
@@ -18290,13 +18371,20 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     for (const [k, v] of Object.entries(D.featSenses || {})) if (has2(v.why)) out.push({ t: `${k} ${v.ft} ft.`, how: "In your senses" });
     for (const u of DF.unread || []) if (has2(u.why)) out.push({ t: u.s, un: true, guess: u.guess });
     for (const x of out) if (!x.how && !x.un) x.how = "Reminder only";
-    return out;
+    const seenT = /* @__PURE__ */ new Set();
+    return out.filter((x) => {
+      const k = fold(x.t);
+      if (seenT.has(k)) return false;
+      seenT.add(k);
+      return true;
+    });
   }
   var howPill = (how) => how ? ` <span class="fx-how${/^(Reminder|Not applied)/.test(how) ? " rem" : ""}">${esc(how)}</span>` : "";
   function ownHow(r) {
     if (r.what === "note") return "Reminder only";
     if (fxIsAgainst(r)) return "Offered when you roll a save";
-    if (r.what === "tempHp") return r.when === "button" ? "Button on this panel" : "Given when you spend one";
+    if (r.what === "tempHp" || r.what === "regain" || r.what === "heal") return r.when === "button" ? "Button on this panel (\u25B6 Do it now)" : r.when === "use" ? "Done when you press its Use button" : r.what === "tempHp" ? "Given when you spend one" : "Needs a moment: choose when";
+    if (r.what === "trackerMax") return "In your trackers";
     const on = r.when === "bloodied" || r.when === "zeroHp" ? " (switches on by itself then)" : r.when === "button" ? " (when you press its button)" : "";
     if (r.what === "resist" || r.what === "immune" || r.what === "vuln") return `In your defences${on}`;
     if (r.what === "adv" || r.what === "dis") return `On your rolls${on}`;
@@ -18305,21 +18393,24 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   function fxReviewHtml(key2) {
     if (!key2) return "";
-    const c = CL(), done = !!c.reviewed?.[key2], mine = fxRows(c).filter((r) => r.src === key2), none = !!c.fx?.[key2]?.none;
+    const c = CL(), sure = !c.reviewed?.[key2] && fxSure(key2), done = !!c.reviewed?.[key2] || sure, mine = fxRows(c).filter((r) => r.src === key2), none = !!c.fx?.[key2]?.none;
     const rd = mine.length || none ? [] : fxReadings(key2);
-    const list = mine.length ? mine.map((r) => `<li>${esc(fxText(r))}${howPill(ownHow(r))}</li>`).join("") : none ? "<li>Nothing: you said it doesn\u2019t change anything on the sheet.</li>" : rd.length ? rd.map((x) => `<li>${x.un ? `<span class="tag">Not applied</span> ${esc(x.t)}${x.guess ? `<div class="small muted">Sheet\u2019s reading: ${esc(x.guess)}</div>` : ""}` : `${esc(x.t)}${x.review && done ? ` ${REVIEW_TAG}` : ""}${howPill(x.how)}`}</li>`).join("") : '<li class="muted">Nothing: the sheet doesn\u2019t change anything for it.</li>';
+    const list = mine.length ? mine.map((r) => `<li>${esc(fxText(r))}${howPill(ownHow(r))}</li>`).join("") : none ? "<li>Nothing: you said it doesn\u2019t change anything on the sheet.</li>" : rd.length ? rd.map((x) => `<li>${x.un ? `<span class="tag">Not applied</span> ${esc(x.t)}${x.guess ? `<div class="small muted">Sheet\u2019s reading: ${esc(x.guess)}</div>` : ""}` : `${esc(x.t)}${x.review && done ? ` ${REVIEW_TAG}` : ""}${howPill(x.how)}`}</li>`).join("") : '<li class="muted">Nothing yet: the sheet doesn\u2019t apply anything from it. If it should change something, set up its effects; if nothing needs changing, tick it.</li>';
     return `<div class="fx-rev${done ? " done" : ""}" data-fxk="${esc(key2)}">
-    <div class="fx-rev-h">${done ? '<span class="fx-ok">\u2713 Checked</span>' : REVIEW_TAG}<b>${mine.length || none ? "Your set-up" : "What the sheet does with it"}</b></div>
+    <div class="fx-rev-h">${sure ? '<span class="fx-ok">\u2713 Set by your choices</span>' : done ? '<span class="fx-ok">\u2713 Checked</span>' : REVIEW_TAG}<b>${mine.length || none ? "Your set-up" : "What the sheet does with it"}</b></div>
+    ${!done && !mine.length && !none ? '<div class="small fx-todo-l">Not checked yet: read the feature, then tick if this is right, or set up what it should do.</div>' : ""}
     ${/^Item: /.test(key2) ? '<div class="small muted">Its damage, AC and magic bonus come from the item\u2019s own details (\u270E Edit on the item). This is for anything more it does.</div>' : ""}
     <ul class="fx-rev-l">${list}</ul>
+    ${fxOnUse(c, key2, "button").some((r) => r.what !== "tempHp") ? `<div class="small"><button class="sm" data-act="fxRun" data-k="${esc(key2)}">\u25B6 Do it now</button></div>` : ""}
     ${mine.some((r) => r.what === "tempHp") ? `<div class="small">${[...new Map([...fxButtons(c), ...fxSpend(c)].filter((e) => e.why === key2 && (e.state !== "bloodied" || D.states?.bloodied)).map((e) => [e.rk, e])).values()].map(tempBtnHtml).join(" ")}</div>` : ""}
-    <div class="rules-btns">${done ? `<button data-act="fxUncheck" data-k="${esc(key2)}">Mark for review again</button>` : `<button data-act="fxCheck" data-k="${esc(key2)}">\u2713 I\u2019ve checked this</button>`}<button data-act="fxSetup" data-k="${esc(key2)}">\u270E ${mine.length || none ? "Change effects" : "Set up effects"}</button></div>
+    <div class="rules-btns">${sure ? "" : done ? `<button data-act="fxUncheck" data-k="${esc(key2)}">Mark for review again</button>` : `<button data-act="fxCheck" data-k="${esc(key2)}">\u2713 I\u2019ve checked this</button>`}<button data-act="fxSetup" data-k="${esc(key2)}">\u270E ${mine.length || none ? "Change effects" : "Set up effects"}</button></div>
   </div>`;
   }
   var FX_AD_ALL = () => [...FX_AD.filter(([k]) => !["save", "check", "skill"].includes(k)), ...ABILITIES.map((a) => [`save:${a}`, `${ABILITY_NAMES[a]} saving throws`]), ...ABILITIES.map((a) => [`check:${a}`, `${ABILITY_NAMES[a]} checks`]), ...Object.keys(SKILLS).map((n2) => [`skill:${n2}`, n2])];
   function fxSubOptions(what, sub) {
     const o = (list) => list.map(([v, l]) => `<option value="${esc(v)}" ${v === sub ? "selected" : ""}>${esc(l)}</option>`).join("");
     if (what === "save" || what === "check") return o(ABILITIES.map((a) => [a, ABILITY_NAMES[a]]));
+    if (what === "trackerMax" || what === "regain") return o((D.trackers || []).filter((t) => t.active !== false).map((t) => [t.key, t.label]));
     if (what === "skill") return o(Object.keys(SKILLS).map((n2) => [n2, n2]));
     if (what === "passive") return o([["Perception", "Perception"], ["Insight", "Insight"], ["Investigation", "Investigation"]]);
     if (what === "adv" || what === "dis") return o(FX_AD_ALL());
@@ -18341,6 +18432,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <label class="fx-refw small"><input type="checkbox" class="fx-neg" ${neg ? "checked" : ""}> Take it away (minus)</label></div>
     <label class="fx-onlyw">Only for <select class="fx-only">${FX_ONLY.map(([k, l]) => `<option value="${k}" ${k === (r.only || "") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
     <label class="fx-againstw">Only for <select class="fx-against">${FX_AGAINST.map(([k, l]) => `<option value="${esc(k)}" ${k === (/^against:/.test(r.only || "") ? r.only : "") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+    <label class="fx-allw small"><input type="checkbox" class="fx-all" ${String(r.value) === "all" ? "checked" : ""}> All of them</label>
+    <label class="fx-formulaw">How many <input class="fx-formula" value="${esc(r.what === "heal" ? String(r.value ?? "") : "")}" placeholder="e.g. MA + LVL:Monk, or 2d4 + WIS" autocapitalize="characters">
+      <span class="small muted">Dice (1d8), MA (your Martial Arts die), LVL (your level), LVL:Monk (a class\u2019s level), PB, or STR, DEX, CON, INT, WIS, CHA. Join them with +.</span></label>
     <label class="fx-notew">What to remember <input class="fx-note" value="${esc(r.note || "")}" placeholder="e.g. Twice the Temporary Hit Points while Bloodied"></label>
     <label>When <select class="fx-when">${FX_WHEN.map(([k, l]) => `<option value="${k}" ${k === (r.when || "always") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
     <label class="fx-spendw">Spend of <select class="fx-spend">${(D.trackers || []).map((t) => `<option value="${esc(trackerName(t.label))}" ${fold(trackerName(t.label)).replace(/s$/, "") === fold(r.spend || "").replace(/s$/, "") ? "selected" : ""}>${esc(trackerName(t.label))}</option>`).join("")}${r.spend && !(D.trackers || []).some((t) => fold(trackerName(t.label)).replace(/s$/, "") === fold(r.spend).replace(/s$/, "")) ? `<option selected>${esc(r.spend)}</option>` : ""}</select></label>
@@ -18351,11 +18445,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function fxReadRow(el) {
     const q = (s) => el.querySelector(s), what = q(".fx-what").value, amt = q(".fx-amt").value;
     const r = { what, when: q(".fx-when").value };
-    if (["save", "check", "skill", "passive", "adv", "dis", "resist"].includes(what)) r.sub = q(".fx-sub").value;
+    if (["save", "check", "skill", "passive", "adv", "dis", "resist", "trackerMax", "regain"].includes(what)) r.sub = q(".fx-sub").value;
+    if (what === "trackerMax" || what === "regain") {
+      const t = (D.trackers || []).find((x) => x.key === r.sub);
+      if (t) r.subLabel = t.label;
+    }
     if (!["adv", "dis", "resist", "note"].includes(what)) r.value = amt === "num" ? +q(".fx-num").value || 0 : `${q(".fx-neg").checked ? "-" : ""}${q(".fx-mult").value !== "1" ? q(".fx-mult").value + "x" : ""}${amt}${q(".fx-min").checked ? " min 1" : ""}`;
     if (["attack", "damage", "adv", "dis"].includes(what) && q(".fx-only").value && (what === "attack" || what === "damage" || r.sub === "attack")) r.only = q(".fx-only").value;
     if (fxSaveish(what, r.sub) && q(".fx-against").value) r.only = q(".fx-against").value;
     if (what === "note") r.note = q(".fx-note").value.trim();
+    if (what === "heal") r.value = q(".fx-formula").value.trim().toUpperCase().replace(/LVL:([A-Z]+)/g, (m, k) => `LVL:${k[0]}${k.slice(1).toLowerCase()}`).replace(/(\d)D(\d)/g, "$1d$2").replace(/^D(\d)/, "d$1");
+    if (what === "regain") r.value = q(".fx-all").checked ? "all" : Math.max(1, +q(".fx-num").value || 1);
+    if (what === "trackerMax") r.value = +q(".fx-num").value || 0;
     if (r.when === "spend" || r.when === "spendBloodied") r.spend = q(".fx-spend").value;
     return r;
   }
@@ -18366,21 +18467,62 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       q(".fx-sub").innerHTML = h;
     }
     q(".fx-subw").hidden = !fxSubOptions(what, "");
-    q(".fx-amtw").hidden = ["adv", "dis", "resist", "note"].includes(what);
-    q(".fx-num").hidden = amt !== "num";
+    const numOnly = what === "regain" || what === "trackerMax";
+    q(".fx-amtw").hidden = ["adv", "dis", "resist", "note", "heal"].includes(what);
+    q(".fx-amt").closest("label").hidden = numOnly;
+    q(".fx-num").hidden = numOnly ? what === "regain" && q(".fx-all").checked : amt !== "num";
     el.querySelectorAll(".fx-refw").forEach((x) => {
-      x.hidden = amt === "num";
+      x.hidden = numOnly || amt === "num";
     });
+    q(".fx-allw").hidden = what !== "regain";
+    q(".fx-formulaw").hidden = what !== "heal";
     q(".fx-onlyw").hidden = !(what === "attack" || what === "damage" || (what === "adv" || what === "dis") && q(".fx-sub").value === "attack");
     q(".fx-notew").hidden = what !== "note";
     q(".fx-againstw").hidden = !fxSaveish(what, q(".fx-sub").value);
     const when = q(".fx-when").value;
     q(".fx-spendw").hidden = !(when === "spend" || when === "spendBloodied");
     const r = fxReadRow(el), ctx = { mods: D.mods, pb: D.pb };
-    const now3 = r.value != null && isNaN(+r.value) ? ` <b>(${fxValue(r.value, ctx)} now)</b>` : "";
-    const warn = r.what === "tempHp" && !["spend", "spendBloodied", "button"].includes(r.when) ? '<div class="small warn">Temporary Hit Points need a moment to be given: choose \u201CWhen you spend\u2026\u201D or \u201COnly when I press its button\u201D.</div>' : "";
+    const fctx = fxFormulaCtx(), fx1 = r.what === "heal" ? fxFormula(r.value, fctx) : null;
+    const now3 = r.what === "heal" ? r.value ? ` <b>(${esc(fx1.expr)} now)</b>${fx1.bad || !rollExprOk(fx1.expr) ? '<div class="small warn">The sheet can\u2019t read that: use dice, numbers and the words listed, joined with +.</div>' : ""}` : "" : r.what === "regain" || r.what === "trackerMax" ? "" : r.value != null && isNaN(+r.value) ? ` <b>(${fxValue(r.value, ctx)} now)</b>` : "";
+    const warn = ["regain", "heal"].includes(r.what) && !["use", "button"].includes(r.when) ? '<div class="small warn">This needs a moment to happen: choose \u201CWhen I use it\u201D or \u201COnly when I press its button\u201D.</div>' : r.what === "tempHp" && !["spend", "spendBloodied", "button", "use"].includes(r.when) ? '<div class="small warn">Temporary Hit Points need a moment to be given: choose \u201CWhen you spend\u2026\u201D or \u201COnly when I press its button\u201D.</div>' : "";
     q(".fx-prev").innerHTML = `<span class="muted small">The sheet will do:</span> ${esc(fxText(r))}${now3}${warn}`;
   }
+  var fxFormulaCtx = () => ({ ma: D.martialArtsDie || "", level: D.totalLevel, pb: D.pb, mods: D.mods, classLevels: Object.fromEntries((D.classes || []).map((k) => [k.cls, k.level])) });
+  var rollExprOk = (e) => /^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/i.test(String(e || ""));
+  async function fxRun(src, when) {
+    const rows = fxOnUse(CL(), src, when);
+    if (!rows.length) return false;
+    const said = [];
+    for (const r of rows) {
+      if (r.what === "regain") {
+        const t = derive(CL(), LB()).trackers.find((x) => x.key === r.sub);
+        if (!t) {
+          said.push(`${esc(r.subLabel || "Tracker")}: not found`);
+          continue;
+        }
+        const n2 = String(r.value) === "all" ? t.used : Math.min(t.used, +r.value || 1);
+        if (n2 > 0) await apply(useTracker(CL(), LB(), t.key, -n2));
+        said.push(n2 > 0 ? `${esc(t.label)} +${n2} (back to ${t.left + n2}/${t.max})` : `${esc(t.label)} already full`);
+      } else if (r.what === "heal") {
+        const f = fxFormula(r.value, fxFormulaCtx()), rr = rollExpr(f.expr);
+        if (!rr) {
+          said.push("Hit Points: the formula can\u2019t be read (\u270E Set up effects)");
+          continue;
+        }
+        await apply(heal(CL(), LB(), rr.total));
+        said.push(`regained <b>${rr.total} Hit Points</b> (${esc(f.expr)}: ${rr.parts.map((p) => p.rolls ? `[${p.rolls.join(", ")}]` : p.flat != null ? p.flat < 0 ? `\u2212 ${-p.flat}` : `+ ${p.flat}` : "").join(" ")})`);
+      } else if (r.what === "tempHp") {
+        const n2 = fxValue(r.value, { mods: D.mods, pb: D.pb }), had = +CL().play?.temp || 0;
+        if (n2 > had) {
+          await apply(setTempHp(CL(), n2));
+          said.push(`${n2} Temporary Hit Points`);
+        } else said.push(`Temporary Hit Points: you already have ${had}`);
+      }
+    }
+    toast(`<b>${esc(src.replace(/^[^:]*:\s*/, ""))}:</b> ${said.join("; ")}`, "ok done", 6e3, true);
+    return true;
+  }
+  var fxSourcesOfTracker = (t) => [...new Set(fxRows(CL()).filter((r) => r.when === "use").map((r) => r.src))].filter((src) => cleanName2(src.replace(/^[^:]*:\s*/, "")) === cleanName2(t.link || "") || cleanName2(src.replace(/^[^:]*:\s*/, "")) === cleanName2(t.label || ""));
   var fxSaveish = (what, sub) => ["save", "allSaves", "conc"].includes(what) || (what === "adv" || what === "dis") && /^(save:|allSaves$|conc$)/.test(sub || "");
   function fxEqValue(e) {
     if (!e.eq) {
@@ -18534,15 +18676,35 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const x = xs.has("adv") && xs.has("dis") ? "normal" : xs.has("adv") ? "adv" : xs.has("dis") ? "dis" : null;
     rollTest(picked.length ? `${label} (${picked.map((e) => e.label).join(", ")})` : label, base + add, x);
   }
-  function fxUnchecked() {
+  function fxAllKeys() {
     const c = CL(), keys = /* @__PURE__ */ new Set();
     try {
       for (const o of ownTexts(c, LB())) keys.add(o.why);
     } catch {
     }
     for (const it of c.inventory || []) if (it.equipped) keys.add(`Item: ${it.name}`);
-    return [...keys].filter((k) => !c.reviewed?.[k]);
+    return [...keys];
   }
+  var SURE = /* @__PURE__ */ new WeakMap();
+  function fxSure(key2) {
+    let m = SURE.get(D);
+    if (!m) SURE.set(D, m = /* @__PURE__ */ new Map());
+    if (!m.has(key2)) {
+      let v = false;
+      try {
+        const rd = fxReadings(key2);
+        v = rd.length > 0 && rd.every((x) => x.sure);
+      } catch {
+      }
+      m.set(key2, v);
+    }
+    return m.get(key2);
+  }
+  var fxDone = (key2) => !!CL().reviewed?.[key2] || fxSure(key2);
+  function fxUnchecked() {
+    return fxAllKeys().filter((k) => !fxDone(k));
+  }
+  var fxDoneName = (name) => fxAllKeys().some((k) => cleanName2(k.replace(/^[^:]*:\s*/, "")) === cleanName2(name) && fxDone(k));
   var tempBtnHtml = (e) => {
     const r = spendTempAmount(e);
     return `<button class="sm temp-btn" data-act="spendTemp" data-k="${esc(e.rk)}" title="${esc(`${r.n} Temporary Hit Points (${r.how})`)}">+${r.n} Temp HP</button>`;
@@ -18558,7 +18720,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
     return `${x.ctx ? `<span class="muted">${now3(x.ctx)}</span> ` : ""}${now3(x.s ?? x.note ?? "")}${extra}`;
   }
-  var REVIEW_TAG = '<span class="rev-tag" title="The sheet\u2019s own reading: check it against the feature">UNDER REVIEW</span>';
+  var REVIEW_TAG = '<span class="rev-tag" title="The sheet\u2019s own reading: check it against the feature">NOT CHECKED YET</span>';
   async function inspOn(auto, lead2) {
     const gifts = (dmgDefs()?.insp || []).filter((g) => g.auto === auto || auto === "long" && g.auto === "short");
     for (const g of gifts) {
@@ -18772,7 +18934,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           desc: renderDesc(text, { ...descCtx(), chosen: (d.dataset.chosen || "").split("|").filter(Boolean) }) || '<p class="muted">No description.</p>',
           descFold: true,
           pins: r ? starQuickBtns(r) + pinBtn(bKey(r)) : "",
-          buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : "") + (op ? `<button class="ov-btn${op.classList.contains("primary") ? " primary" : ""}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : "") + (D.onSpend || []).filter((e) => fold(e.why.replace(/^[^:]*:\s*/, "")) === fold(cleanName2(title))).map((e) => tempBtnHtml(e).replace('class="sm temp-btn"', 'class="ov-btn temp-btn"')).join("") + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">\u2715 Remove feat</button>` : "") + (ex ? `<button class="ov-btn" data-act="exChange" data-i="${esc(ex.dataset.i)}">${ex.innerHTML}</button>` : "") + [...d.querySelectorAll('[data-act="optRedo"]')].map((b) => `<button class="ov-btn" data-act="optRedo" data-i="${esc(b.dataset.i)}" data-f="${esc(b.dataset.f)}">${b.innerHTML}</button>`).join("") + (pc ? `<button class="ov-btn" data-act="profChange" data-i="${esc(pc.dataset.i)}" data-o="${esc(pc.dataset.o || "")}" data-f="${esc(pc.dataset.f)}">${pc.innerHTML}</button>` : "") + (ct ? `<div class="ct-side">${ct.outerHTML}</div>` : "")
+          buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">\u270E Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">\u26A1 ${r.mode ? "Edit Mode" : "Set up as Mode"}</button>` : "") + (!r ? `<button class="ov-btn" data-act="ftToActions" data-name="${esc(title)}">\uFF0B Add to Actions</button>` : isAddedRow(CL(), r.key) ? `<button class="ov-btn" data-act="ftFromActions" data-name="${esc(title)}">\u2715 Take out of Actions</button>` : "") + (op ? `<button class="ov-btn${op.classList.contains("primary") ? " primary" : ""}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : "") + (D.onSpend || []).filter((e) => fold(e.why.replace(/^[^:]*:\s*/, "")) === fold(cleanName2(title))).map((e) => tempBtnHtml(e).replace('class="sm temp-btn"', 'class="ov-btn temp-btn"')).join("") + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">\u2715 Remove feat</button>` : "") + (ex ? `<button class="ov-btn" data-act="exChange" data-i="${esc(ex.dataset.i)}">${ex.innerHTML}</button>` : "") + [...d.querySelectorAll('[data-act="optRedo"]')].map((b) => `<button class="ov-btn" data-act="optRedo" data-i="${esc(b.dataset.i)}" data-f="${esc(b.dataset.f)}">${b.innerHTML}</button>`).join("") + (pc ? `<button class="ov-btn" data-act="profChange" data-i="${esc(pc.dataset.i)}" data-o="${esc(pc.dataset.o || "")}" data-f="${esc(pc.dataset.f)}">${pc.innerHTML}</button>` : "") + (ct ? `<div class="ct-side">${ct.outerHTML}</div>` : "")
         }) };
       }
       const sub = sum2.querySelector(".src, .sub, .lv");
@@ -21743,7 +21905,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (se) out.push(...featuresUpTo(se, k.level).map((f) => ({ ...f, from: k.subclass })));
     }
     const sp = c.species ? resolve(c, lib, "species", c.species).entry : null;
-    if (sp) out.push(...speciesTraits(sp).map((x) => ({ name: x.name, text: x.text, from: c.species })));
+    if (sp) out.push(...speciesTraits(sp).map((x) => ({ name: x.name, text: x.full || x.text, from: c.species })));
     for (const f of c.feats || []) {
       const e = lib.find("feat", String(f.name).replace(/\s*\([^)]*\)\s*$/, "")) || lib.find("feat", f.name);
       if (e) out.push({ name: e.name, text: featText(e) || e.text || "", from: "Feat" });
@@ -22116,7 +22278,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const svIcon = (x) => x === "adv" ? '<span class="sv-ic a" title="Advantage">A</span>' : x === "dis" ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
     const RN = fxRollNotes(c, { mods: D.mods, pb: D.pb });
     const svList = [...DF.saves, ...(DF.when || []).filter((e) => e.kind === "saves").map((e) => ({ ...e, stateLabel: e.stateLabel || e.when })), ...RN.saves];
-    const svNotes = svList.length ? `<div class="sv-notes">${svList.map((e) => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, "").replace(/^\+\d+ on /, ""))} <span class="muted small">${esc(e.why)}${e.stateLabel ? ` \xB7 ${esc(e.stateLabel)}` : ""}</span>${e.review ? REVIEW_TAG : ""}${e.own && !e.fx ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">\xD7</button>` : ""}</span></div>`).join("")}</div>` : "";
+    const svNotes = notesFold("saveNotes", "From your features: saving throws", svList.map((e) => noteLine(e, svIcon)));
     const savesAll = saves.replace(/<\/div>$/, svNotes + "</div>");
     const dot = (n2, s) => {
       const cls = s.prof === 2 ? "p2" : s.prof ? "p1" : s.half ? "half" : "";
@@ -22749,7 +22911,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (type === "species") {
       const e = c.species ? resolve(c, LB(), "species", c.species).entry : null;
       const t = e ? speciesTraits(e).find((x) => x.name === feature) : null;
-      return t ? { name: t.name, text: t.text } : null;
+      return t ? { name: t.name, text: t.full || t.text } : null;
     }
     const k = D.classes.find((x) => fold(x.cls) === fold(cls));
     if (!k) return null;
@@ -23073,7 +23235,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const text = [f.text, ...(ch || []).filter((x) => !inText(x)).map((x) => `${x.name}. ${x.text}`)].filter(Boolean).join("\n\n");
       const lvOf2 = (x) => x.levelIndex != null ? ` (level ${x.levelIndex + 1})` : "";
       const chips = [...rec ? picked.filter((x) => !rec.expertise.includes(x)) : picked, ...recChips, ...(ch || []).map((x) => x.name + ((ch || []).some((y) => y.levelIndex !== x.levelIndex) ? lvOf2(x) : ""))];
-      return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}" data-chosen="${esc((ch || []).map((x) => x.name).join("|"))}"><summary><span class="ft-ar" aria-hidden="true">\u25B6</span><span class="ft-lv num">${f.level || "\u2013"}</span><span class="nm"><b>${esc(f.name)}</b>${Object.keys(CL().reviewed || {}).some((k) => cleanName2(k.replace(/^[^:]*:\s*/, "")) === cleanName2(f.name)) ? fxAnyLeft() ? '<span class="rev-ok" title="Checked">\u2713</span>' : "" : '<span class="rev-dot" title="Under review: not checked yet (open it to check)"></span>'}${chips.length ? `<span class="ft-ch">${esc(chips.join(", "))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ""}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.extraHtml || ""}${exBtn}${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ""}${spec ? `<p><button class="sm${ch ? "" : " primary"}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === "species" ? "species" : "class"}" data-cls="${esc(cls2 || "")}">${ch ? "Change choice" : "Choose"}</button></p>` : ""}</details>`;
+      return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}" data-chosen="${esc((ch || []).map((x) => x.name).join("|"))}"><summary><span class="ft-ar" aria-hidden="true">\u25B6</span><span class="ft-lv num">${f.level || "\u2013"}</span><span class="nm"><b>${esc(f.name)}</b>${fxDoneName(f.name) ? fxAnyLeft() ? '<span class="rev-ok" title="Checked">\u2713</span>' : "" : '<span class="rev-dot" title="Under review: not checked yet (open it to check)"></span>'}${chips.length ? `<span class="ft-ch">${esc(chips.join(", "))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ""}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.extraHtml || ""}${exBtn}${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ""}${spec ? `<p><button class="sm${ch ? "" : " primary"}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === "species" ? "species" : "class"}" data-cls="${esc(cls2 || "")}">${ch ? "Change choice" : "Choose"}</button></p>` : ""}</details>`;
     };
     const rows = (title, src, items, cls2, type) => items.map(row(title, src, cls2, type)).join("");
     const missingNote = (name) => `<p class="small muted ft-miss">${esc(name)}: not in your database yet.</p>`;
@@ -24012,8 +24174,25 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           return;
         }
         await apply(useTracker(CL(), LB(), el.dataset.key, +el.dataset.d));
+        if (tk && +el.dataset.d > 0) for (const src of fxSourcesOfTracker(tk)) await fxRun(src, "use");
         return eco ? markEco(eco) : void 0;
       }
+      case "fxRun":
+        return fxRun(el.dataset.k, "button");
+      case "ftToActions": {
+        const name = el.dataset.name;
+        const g = await ask(
+          `Add ${name} to Actions`,
+          '<p class="small">Which part of the Actions page should it go in? Its description, uses and notes come with it, and you can star it or pin it to Quick ref there.</p>',
+          [...GROUPS2.filter(([k]) => k !== "additional").map(([k, l]) => ({ label: l, value: k })), { label: "Cancel", value: null }]
+        );
+        if (!g) return;
+        await apply(addFeatureRow(CL(), name, g));
+        return toast(`${esc(name)} is in Actions (${esc(GROUPS2.find(([k]) => k === g)[1])})`, "ok done", 3500);
+      }
+      case "ftFromActions":
+        await apply(removeFeatureRow(CL(), el.dataset.name));
+        return toast(`${esc(el.dataset.name)} taken out of Actions`, "done", 3e3);
       case "hmMove": {
         if (!hmActive()) return toast("Hunter\u2019s Mark isn\u2019t on", "warn", 3e3);
         if (inBattle() && CL().play?.turn?.bonus) return toast("BA already used this turn", "warn", 3e3);
@@ -31397,6 +31576,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
     });
     document.addEventListener("toggle", (ev) => {
+      const f = ev.target?.dataset?.fold;
+      if (f && ev.target.classList?.contains("sv-fold")) lsSet("fold:" + f, ev.target.open);
+    }, true);
+    document.addEventListener("toggle", (ev) => {
       const d = ev.target;
       if (d.classList?.contains("ps-lvl")) {
         state.psClosed = state.psClosed || /* @__PURE__ */ new Set();
@@ -31563,7 +31746,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 242;
+  var BUILD = 243;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -3897,8 +3897,10 @@ body.tb-no-pins #pinStrip { display: none; }
 .fx-row .fx-prev, .fx-row .fx-whenhelp { max-width: 100%; }
 
 /* A feature's note touches this save, skill or Initiative: a small dot (the note is in the list below). */
-.nt-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e0b04a; margin-left: 6px; vertical-align: middle; }
-.vc.has-note > i::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #e0b04a; margin-left: 4px; vertical-align: middle; }
+.nt-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #6ea8ff; margin-left: 6px; vertical-align: middle; }
+.nt-dot.a { background: #4fd18b; } .nt-dot.d { background: #ff6b6b; } .nt-dot.b { background: #6ea8ff; }
+.nt-dot + .nt-dot { margin-left: 3px; }
+.vc.has-note > i::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #6ea8ff; margin-left: 4px; vertical-align: middle; }
 
 /* Notes under saves and skills: compact lines; the feature's own words open on a tap. */
 details.sv-n > summary { list-style: none; display: flex; gap: 8px; align-items: flex-start; cursor: pointer; min-height: 32px; }
@@ -3907,3 +3909,5 @@ details.sv-n > summary > span:last-child::after { content: ' ▸'; color: var(--
 details.sv-n[open] > summary > span:last-child::after { content: ' ▾'; }
 details.sv-n .sv-more { margin: 4px 0 6px 30px; color: var(--muted); font-style: italic; line-height: 1.4; }
 details.sv-n { display: block; }
+details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
+#rulesCard .pin-b { min-height: 32px; padding: 2px 8px; font-size: 12px; }

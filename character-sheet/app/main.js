@@ -1578,6 +1578,7 @@ function remindBlock(name) {
    reminders that count now (Redoubled Efforts while Bloodied) and any reminder you pinned. Pins are kept on this device. ----- */
 const pinStore = () => 'pins:' + (CL()?.id || '');
 const pinList = () => new Set(lsGet(pinStore(), []));
+const pinKeyX = (o) => 'x:' + JSON.stringify(o);
 const pinKeyF = (r) => `f:${cleanName(r.link || '')}|${fold(r.text || '').slice(0, 60)}`;
 const remPinBtn = (k) => { const on = pinList().has(k); return `<button type="button" class="sm ghost pin-b${on ? ' on' : ''}" data-act="pinTog" data-k="${esc(k)}" aria-pressed="${on}" title="${on ? 'Take it off the Right now strip at the top' : 'Keep it on the Right now strip at the top of the page'}">${ico('fa:thumbtack')} ${on ? 'Pinned' : 'Pin to top'}</button>`; };
 function pinItems() {
@@ -1588,6 +1589,8 @@ function pinItems() {
   for (const r of fr) if (r.on && r.state) add(pinKeyF(r), r.label, r.text, r.link, true);
   for (const r of fr) if (pins.has(pinKeyF(r))) add(pinKeyF(r), r.label, r.text, r.link, !!(r.on && r.state));
   for (const r of RM.activeReminders(CL(), LB())) { const k = 'r:' + (r.id || fold(r.text).slice(0, 60)); if (pins.has(k)) add(k, RM.whenLabel(r.when), r.text, r.link || '', false); }
+  // Rules pinned from Saving throws, Skills or Rules from your features: they carry their own words.
+  for (const k of pins) if (k.startsWith('x:')) { try { const o = JSON.parse(k.slice(2)); add(k, o.l, o.t, String(o.s || '').replace(/^[^:]*:\s*/, ''), false); } catch { /* an old pin */ } }
   return out;
 }
 function renderPins() {
@@ -1651,8 +1654,8 @@ function noteLine(e, svIcon) {
   const metaBits = [named ? '' : e.why, e.stateLabel || ''].filter(Boolean);
   const meta = `${metaBits.length ? `<span class="muted small">· ${esc(metaBits.join(' · '))}</span>` : ''}${e.review ? REVIEW_TAG : ''}`;
   const del = e.own && !e.fx && e.id ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : '';
-  if (!more) return `<div class="sv-n">${badge}<span>${esc(words)} ${meta}${del}</span></div>`;
-  return `<details class="sv-n" data-more="1"><summary>${badge}<span>${esc(words)} ${meta}${del}</span></summary><div class="sv-more small">“${esc(more)}”</div></details>`;
+  const pk = pinKeyX({ l: { a: 'Advantage', d: 'Disadvantage', b: n || 'Bonus' }[noteKind(e)], t: words, s: e.why });
+  return `<details class="sv-n" data-more="1"><summary>${badge}<span>${esc(words)} ${meta}${del}</span></summary>${more ? `<div class="sv-more small">“${esc(more)}”</div>` : ''}<div class="sv-pin">${remPinBtn(pk)}</div></details>`;
 }
 /** A note line said short, so it stands alone next to its icon. The icon already says Advantage, Disadvantage or the
  *  bonus, so those words go ("Advantage on attack rolls against that creature" → "Attacks against creature that
@@ -1661,6 +1664,8 @@ const PAST = { deals: 'dealt', hits: 'hit', misses: 'missed', attacks: 'attacked
 function compactNote(what, e, iconSays) {
   let w = String(what || '').trim();
   if (iconSays) w = w.replace(/^(?:[+-]\d+\s+on|Advantage on|Disadvantage on)\s+/i, '');
+  // "(your Proficiency Bonus)", "(twice your Wisdom modifier)": the badge shows the number; the words are on a tap.
+  w = w.replace(/\s*\((?:twice |three times )?your [^)]*\)/gi, '');
   w = w.replace(/\battack rolls?\b/gi, 'attacks').replace(/\bsaving throws?\b/gi, 'saves').replace(/\bability checks?\b/gi, 'ability checks');
   if (e.full) {
     const feat = String(e.why || '').split(', ')[0].replace(/^[^:]*:\s*/, '');
@@ -1700,7 +1705,9 @@ function noteHits(DF) {
   };
 }
 /** A small dot on a row a feature's note touches: the notes themselves are in the list below. */
-const noteDot = (list) => (list.length ? `<span class="nt-dot" title="${esc('A note from your features applies (see the list below): ' + [...new Set(list.map((e) => e.why))].join(', '))}" aria-label="Has a note from your features"></span>` : '');
+// Coloured as its icon below: green Advantage, red Disadvantage, blue a bonus (one dot per kind there is).
+const noteKind = (e) => (e.x === 'adv' ? 'a' : e.x === 'dis' ? 'd' : 'b');
+const noteDot = (list) => [...new Set(list.map(noteKind))].map((k) => `<span class="nt-dot ${k}" title="${esc(`${{ a: 'Advantage', d: 'Disadvantage', b: 'A bonus' }[k]} from your features (see the list below): ${[...new Set(list.filter((e) => noteKind(e) === k).map((e) => e.why))].join(', ')}`)}" aria-label="${{ a: 'Advantage', d: 'Disadvantage', b: 'A bonus' }[k]} from your features"></span>`).join('');
 /** The notes folded away or open (kept on this device). */
 const notesFold = (id, title, rows) => rows.length ? `<details class="sv-fold" data-fold="${id}" ${lsGet('fold:' + id, true) ? 'open' : ''}><summary><span class="ft-ar" aria-hidden="true">▸</span> ${esc(title)} <span class="muted small">(${rows.filter((x) => /class="sv-n"/.test(x)).length})</span></summary><div class="sv-notes">${rows.join('')}</div></details>` : '';
 /** Under Skills: what the sheet read about checks, Initiative and attack rolls, and the Heroic Inspiration you gain
@@ -1738,7 +1745,7 @@ function rulesCardHtml(DF) {
   const zeroNow = !!D.states?.zeroHp, bloodNowS = !!D.states?.bloodied;
   const isNow = (r) => (r.when === 'bloodied' && bloodNowS) || (r.when === 'zeroHp' && zeroNow);
   const isAlways = (r) => !r.when || r.when === 'always';
-  const mineLi = (r) => `<li>${esc(OF.fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span></li>`;
+  const mineLi = (r) => `<li>${esc(OF.fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span> ${remPinBtn(pinKeyX({ l: 'Rule', t: OF.fxText(r), s: r.src }))}</li>`;
   const mineNow = mineRows.filter(isNow), mineAll = mineRows.filter((r) => !isNow(r) && isAlways(r)), mineWhen = mineRows.filter((r) => !isNow(r) && !isAlways(r));
   const chkHtml = unchecked.length ? `<div class="fx-todo">${REVIEW_TAG} <span>${unchecked.length} feature${unchecked.length === 1 ? '' : 's'}, feat${unchecked.length === 1 ? '' : 's'} and item${unchecked.length === 1 ? '' : 's'} not checked yet. Open one from Features or Items to check it, or</span> <button class="sm" data-act="fxNext">Check the next one</button></div>` : '<div class="fx-todo done small">✓ Everything on the sheet is checked</div>';
   if (!applied.length && !un.length && !rev.length && !blood.length && !mineRows.length && !unchecked.length) return '';
@@ -1754,7 +1761,7 @@ function rulesCardHtml(DF) {
   const unHtml = un.length ? `<div class="rules-un"><div class="rules-un-h">⚠ ${un.length} rule${un.length === 1 ? '' : 's'} the sheet doesn’t apply: check ${un.length === 1 ? 'it' : 'them'} yourself</div>
     ${num.map(unItem).join('')}
     ${keep.length ? `<details class="rules-keep"${num.length ? '' : ' open'}><summary>${keep.length} rule${keep.length === 1 ? '' : 's'} to remember (they don’t change your numbers)</summary>${keep.map(unItem).join('')}</details>` : ''}</div>` : '';
-  const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? ' on' : ''}"><div class="rules-blood-h">${bloodNow ? '🩸 You’re Bloodied: remember' : 'While you’re Bloodied'}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ''))}</b>: ${ruleText(x)}</div>`).join('')}</div>` : '';
+  const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? ' on' : ''}"><div class="rules-blood-h">${bloodNow ? '🩸 You’re Bloodied: remember' : 'While you’re Bloodied'}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ''))}</b>: ${ruleText(x)} ${remPinBtn(pinKeyF({ link: x.why.replace(/^[^:]*:\s*/, ''), text: x.s }))}</div>`).join('')}</div>` : '';
   // Three parts: what counts right now (open), then what waits for a moment and what is on all the time, each folded.
   const fold2 = (id, title, n, body) => (n ? `<details class="sv-fold rules-fold" data-fold="rules:${id}"${lsGet('fold:rules:' + id, false) ? ' open' : ''}><summary><span class="ft-ar" aria-hidden="true">▸</span> ${title} <span class="muted small">(${n})</span></summary>${body}</details>` : '');
   const nowN = (bloodNow ? blood.length : 0) + mineNow.length;

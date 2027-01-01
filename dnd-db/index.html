@@ -10142,7 +10142,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.35'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.36'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -12174,6 +12174,20 @@ const Prep = {
   },
   /** The keys in the current list, in order: for ↑ ↓ and j / k. */
   order() { return [...document.querySelectorAll('#ppL .pp-row:not(.pp-go):not([hidden])')].map((r) => r.dataset.k); },
+  SUBS: ['prep', 'adv', 'tables', 'guide', 'story', 'saved'],
+  /** Touch swipes. On a page (phone): right goes back to the list, left opens the next item. Otherwise: between the tabs. */
+  swipe(dir) {
+    const two = $('#detail .pp-two');
+    if (this.showD && two && two.classList.contains('show-d') && matchMedia('(max-width: 760px)').matches) {
+      if (dir === 'r') { this.showD = false; two.classList.remove('show-d'); $('#detail').scrollTop = 0; return 'list'; }
+      const o = this.order(), i = o.indexOf(this.sel[this.sub]), k = i >= 0 && o[i + 1];
+      if (k) { this.select(k); $('#detail').scrollTop = 0; return 'next'; }
+      toast('That’s the last one in the list', 'info', 1200); return 'end';
+    }
+    const subs = this.SUBS, i = subs.indexOf(this.sub), j = i + (dir === 'l' ? 1 : -1);
+    if (i < 0 || j < 0 || j >= subs.length) return '';
+    this.setSub(subs[j]); return 'tab';
+  },
   select(k, { show = true } = {}) {
     if (this._ctx) { this.sel[this.sub] = k; const d = $('#ppD'); if (d) { d.innerHTML = this.detailHtml(); this.grow(); d.closest('.pp-pane')?.scrollTo({ top: 0 }); } return; }
     this.sel[this.sub] = k;
@@ -19594,13 +19608,16 @@ const Swipe = {
       if (t.clientX < 18 || t.clientX > innerWidth - 18) return;
       if (tg.closest('input, textarea, select, [contenteditable], .tbl-wrap, .toc') || sideScroller(tg)) return;
       if (!tg.closest('#detail, #list, .list-pane, main')) return;
-      st = { x: t.clientX, y: t.clientY, t: Date.now(), dir: 0 };
+      const prep = typeof Prep !== 'undefined' && Prep.on && !Prep.off && !!tg.closest('#detail .pp') && !tg.closest('.pp-pane, .pp-desk.prepd');
+      if (typeof Prep !== 'undefined' && Prep.on && tg.closest('#detail') && !prep) return; // a pinned pane, or the wide desk: leave it be
+      st = { x: t.clientX, y: t.clientY, t: Date.now(), dir: 0, prep };
     }, { passive: true });
     document.addEventListener('touchmove', (e) => {
       if (!st) return;
       const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
       if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) { st = null; hint.hidden = true; return; } // scrolling
-      const can = dx > 0 ? (App.backStack.length || document.body.classList.contains('show-detail')) : App.forwardStack.length;
+      const can = st.prep ? (() => { const two = $('#detail .pp-two'), pg = Prep.showD && two && two.classList.contains('show-d') && matchMedia('(max-width: 760px)').matches, i = Prep.SUBS.indexOf(Prep.sub); return pg || (dx > 0 ? i > 0 : i < Prep.SUBS.length - 1); })()
+        : dx > 0 ? (App.backStack.length || document.body.classList.contains('show-detail')) : App.forwardStack.length;
       if (Math.abs(dx) > 24 && can) {
         hint.hidden = false;
         hint.textContent = dx > 0 ? '‹' : '›';
@@ -19609,9 +19626,10 @@ const Swipe = {
     }, { passive: true });
     document.addEventListener('touchend', (e) => {
       if (!st) return;
-      const t = e.changedTouches[0], dx = t.clientX - st.x, dy = t.clientY - st.y, dt = Date.now() - st.t;
+      const t = e.changedTouches[0], dx = t.clientX - st.x, dy = t.clientY - st.y, dt = Date.now() - st.t, st0 = st;
       st = null; hint.hidden = true;
       if (Math.abs(dx) < 70 || Math.abs(dy) > 60 || Math.abs(dy) > Math.abs(dx) * 0.6 || dt > 900) return;
+      if (st0.prep) { Prep.swipe(dx > 0 ? 'r' : 'l'); return; }
       if (dx > 0) App.goBack(); else App.goForward();
     }, { passive: true });
     document.addEventListener('touchcancel', () => { st = null; hint.hidden = true; }, { passive: true });

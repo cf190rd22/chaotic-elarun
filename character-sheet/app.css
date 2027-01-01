@@ -3844,3 +3844,9 @@ body.ch-locked .mn-lock{display:inline-flex}
 .fx-guess { color: #c084fc; font-weight: 600; }
 .fx-row .fx-del { justify-self: start; min-height: 44px; }
 .fx-text { margin: 6px 0 10px; }
+
+.mn-choose:hover, .mn-choose:focus-visible { background: var(--amber); color: var(--bg); filter: brightness(1.08); }
+.fx-how { display: inline-block; font-size: .75em; padding: 1px 7px; border-radius: 999px; background: rgba(74, 222, 128, .14); color: #86efac; margin-left: 4px; vertical-align: 1px; }
+.fx-how.rem { background: rgba(251, 191, 36, .14); color: #fcd34d; }
+.sv-ex-i { min-height: 44px; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line, #334); }
+.sv-ex-i input { width: 22px; height: 22px; flex: none; }

@@ -26,6 +26,12 @@ export const FX_WHEN = [['always', 'Always'], ['bloodied', 'While you’re Blood
 export const FX_ONLY = [['', 'All weapons'], ['melee', 'Melee attacks'], ['ranged', 'Ranged attacks'], ['unarmed', 'Unarmed Strikes'], ['monk', 'Monk weapons'],
   ['STR', 'Strength attacks'], ['DEX', 'Dexterity attacks']];
 
+/** "Only for" choices for saves: every save, or those against a condition or spells (offered when you roll one). */
+export const FX_CONDS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Exhaustion'];
+export const FX_AGAINST = [['', 'Every save'], ...FX_CONDS.map((c) => [`against:${c}`, `Saves against the ${c} condition`]), ['against:spells', 'Saves against spells'], ['against:magic', 'Saves against magical effects'], ['against:traps', 'Saves against traps']];
+const againstText = (o) => (FX_AGAINST.find(([k]) => k === o) || [0, String(o).replace(/^against:/, 'against ')])[1];
+/** A row that counts only for some saves: not added to the number, offered when you roll a save. */
+export const fxIsAgainst = (r) => /^against:/.test(r.only || '');
 const AB = { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' };
 const NUMERIC = new Set(['ac', 'attack', 'damage', 'saveDc', 'spellAttack', 'initiative', 'speed', 'hpMax', 'allSaves', 'save', 'conc', 'check', 'skill', 'passive', 'd20']);
 
@@ -50,14 +56,14 @@ export const fxValue = (v, ctx) => (isModeRef(v) ? modeRefValue(v, ctx) : +v || 
 export function fxAdjust(c, ctx = {}, states = {}, itemOn = null) {
   const out = {};
   for (const r of fxRows(c)) {
-    if (!NUMERIC.has(r.what) || !fxOn(r, states, itemOn)) continue;
+    if (!NUMERIC.has(r.what) || fxIsAgainst(r) || !fxOn(r, states, itemOn)) continue;
     addEffect(out, { stat: r.sub ? `${r.what}:${r.sub}` : r.what, only: r.only || '' }, fxValue(r.value, ctx));
   }
   return out;
 }
 /** Advantage / Disadvantage from the rows on now, as Modes give them: [{ target, x, why }]. */
 export function fxMarks(c, states = {}, itemOn = null) {
-  return fxRows(c).filter((r) => (r.what === 'adv' || r.what === 'dis') && r.sub && fxOn(r, states, itemOn))
+  return fxRows(c).filter((r) => (r.what === 'adv' || r.what === 'dis') && r.sub && !fxIsAgainst(r) && fxOn(r, states, itemOn))
     .map((r) => ({ target: r.sub, x: r.what, why: r.src, ...(r.only ? { only: r.only } : {}) }));
 }
 /** Resistances from the rows: [{ what, why, on, when }]. */
@@ -68,6 +74,13 @@ export function fxResist(c, states = {}, itemOn = null) {
 export function fxSpend(c) {
   return fxRows(c).filter((r) => r.what === 'tempHp' && (r.when === 'spend' || r.when === 'spendBloodied') && r.spend)
     .map((r) => ({ spend: r.spend, value: r.value, own: true, why: r.src, rk: `own|${r.src}`, ...(r.when === 'spendBloodied' ? { state: 'bloodied' } : {}), label: fxText(r) }));
+}
+/** Save extras for one ability, offered when you roll it: [{ label, n, x, why }]. */
+export function fxSaveExtras(c, ab, ctx = {}, states = {}, itemOn = null) {
+  return fxRows(c).filter((r) => fxIsAgainst(r) && fxOn(r, states, itemOn) && (
+    ((r.what === 'save' && r.sub === ab) || r.what === 'allSaves' || (r.what === 'conc' && ab === 'CON')) ||
+    ((r.what === 'adv' || r.what === 'dis') && (r.sub === `save:${ab}` || r.sub === 'allSaves'))))
+    .map((r) => ({ label: againstText(r.only), why: r.src, ...(r.what === 'adv' || r.what === 'dis' ? { x: r.what } : { n: fxValue(r.value, ctx) }) }));
 }
 /** Reminders: [{ why, s, when }]. */
 export const fxNotes = (c) => fxRows(c).filter((r) => r.what === 'note' && r.note).map((r) => ({ why: r.src, s: r.note, when: r.when || 'always' }));
@@ -95,11 +108,13 @@ export function fxText(r) {
   if (r.what === 'resist') return `Resistance to ${r.sub || '…'} damage, ${when}.`;
   if (r.what === 'adv' || r.what === 'dis') {
     const on = (FX_AD.find(([k]) => k === r.sub) || [r.sub, r.sub || '…'])[1];
+    if (fxIsAgainst(r)) return `${r.what === 'adv' ? 'Advantage' : 'Disadvantage'} on ${r.sub === 'allSaves' ? 'saves' : subText('save', String(r.sub).split(':')[1])} ${againstText(r.only).replace(/^Saves /, '')}, ${when} (offered when you roll the save).`;
     return `${r.what === 'adv' ? 'Advantage' : 'Disadvantage'} on ${/^(save|check|skill)$/.test(String(r.sub).split(':')[0]) ? subText(String(r.sub).split(':')[0], String(r.sub).split(':')[1]) || on : on}${r.only ? ` (${(FX_ONLY.find(([k]) => k === r.only) || [0, r.only])[1]} only)` : ''}, ${when}.`;
   }
   if (r.what === 'tempHp') return `Temporary Hit Points equal to ${fxValueText(r.value)}, ${when}.`;
   const name = subText(r.what, r.sub) || (FX_WHAT.find(([k]) => k === r.what) || [0, r.what])[1];
   const v = String(r.value ?? '').trim(), ref = isModeRef(v), n = ref ? null : +v || 0;
   const amt = ref ? `${/^\s*-/.test(v) ? '−' : '+'} ${fxValueText(v.replace(/^\s*[+-]\s*/, ''))}` : `${n < 0 ? '−' : '+'}${Math.abs(n)}${r.what === 'speed' ? ' ft.' : ''}`;
+  if (fxIsAgainst(r)) return `${r.what === 'allSaves' ? 'Saving throws' : name} ${amt} ${againstText(r.only).replace(/^Saves /, '')}, ${when} (offered when you roll the save).`;
   return `${name} ${amt}${r.only ? ` (${(FX_ONLY.find(([k]) => k === r.only) || [0, r.only])[1]} only)` : ''}, ${when}.`;
 }

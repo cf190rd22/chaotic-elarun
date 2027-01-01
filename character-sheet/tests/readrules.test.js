@@ -90,3 +90,16 @@ test('sync: effects you set up and what you checked are kept when both devices c
   assert.deepEqual(Object.keys(r.character.fx), ['Feat: X']);
   assert.ok(r.character.reviewed['Feat: X']);
 });
+
+test('own effects: a save bonus only against a condition stays off the number and is offered on the roll', async () => {
+  const OF = await import('../lib/ownfx.js');
+  const c = { fx: { 'Feat: Grizzled': { rows: [{ what: 'allSaves', value: 'PB', only: 'against:Frightened', when: 'always' }, { what: 'adv', sub: 'save:WIS', only: 'against:Charmed', when: 'always' }] } } };
+  const ctx = { mods: { STR: 0, DEX: 0, CON: 0, INT: 0, WIS: 3, CHA: 0 }, pb: 4 };
+  const adj = OF.fxAdjust(c, ctx, {});
+  assert.ok(!adj.allSaves && !(adj.save && adj.save.WIS), 'not added to every save');
+  assert.equal(OF.fxMarks(c, {}).length, 0, 'no Advantage mark on every Wisdom save');
+  const wis = OF.fxSaveExtras(c, 'WIS', ctx, {});
+  assert.deepEqual(wis.map((e) => [e.n ?? e.x, e.label]), [[4, 'Saves against the Frightened condition'], ['adv', 'Saves against the Charmed condition']]);
+  assert.equal(OF.fxSaveExtras(c, 'STR', ctx, {}).length, 1, 'the Wisdom-only Advantage is not offered on a Strength save');
+  assert.match(OF.fxText(c.fx['Feat: Grizzled'].rows[0] && { ...c.fx['Feat: Grizzled'].rows[0], src: 'Feat: Grizzled' }), /against the Frightened condition/);
+});

@@ -2668,6 +2668,9 @@ body.board-open { overflow: hidden; }
 .bd-shps button { cursor: grab; }
 .bd-place textarea { width: 100%; font: inherit; font-size: 14px; border-radius: 10px; padding: 8px 10px; resize: vertical; }
 /* every section of the side panel folds */
+/* editing the map: creatures fade and let clicks through to the floor, labels and handles under them */
+#board.editing .bd-tok { pointer-events: none !important; opacity: .4; transition: opacity .15s; }
+#board.editing .bd-tok * { pointer-events: none !important; }
 .bd-backb { align-self: flex-start; border: 0; background: none; color: var(--accent); font-weight: 700; font-size: 14.5px; padding: 2px 2px 6px; cursor: pointer; }
 .bd-backb:hover { text-decoration: underline; }
 .bd-foldbar { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: -4px; }
@@ -10144,7 +10147,7 @@ const Theme = {
   toggle() { this.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); },
 };
 
-const APP_VERSION = '2026-12-31.38'; // shown in Settings so you can tell which copy of the file is open
+const APP_VERSION = '2026-12-31.39'; // shown in Settings so you can tell which copy of the file is open
 /* ---------- Tidy-up of older imports (runs once per version; undoable) ---------- */
 const TIDY_VERSION = 12;
 const Tidy = {
@@ -15538,7 +15541,7 @@ const Board = {
     b.querySelector('.bd-round').innerHTML = `Round <b>${T.st.round}</b>${cur ? ` · <span class="bd-now">${esc(T.nameOf(cur))}’s turn</span>` : ''}`;
     b.querySelector('.bd-turnbtns').innerHTML = inFight ? '<button data-bd="prev" title="Previous turn">◀</button><button data-bd="next" class="primary" title="Next turn (N)">Next ▶</button>' : '';
     b.querySelector('[data-bdug]').checked = !!this.m.under;
-    b.classList.toggle('tools', !!this.m.tools || !this.m.zones.length); const tb = b.querySelector('.bd-toolsbtn'); if (tb) { tb.textContent = this.m.tools ? 'Done editing' : 'Edit map'; tb.classList.toggle('on', !!this.m.tools); }
+    b.classList.toggle('tools', !!this.m.tools || !this.m.zones.length); b.classList.toggle('editing', !!this.m.tools && (this.m.zones.length > 0 || !!this.m.bg)); const tb = b.querySelector('.bd-toolsbtn'); if (tb) { tb.textContent = this.m.tools ? 'Done editing' : 'Edit map'; tb.classList.toggle('on', !!this.m.tools); }
     this.paint(); this.panel();
   },
   /** the table itself: floor, pieces, templates, rings, lines and tokens */
@@ -16361,7 +16364,7 @@ const Board = {
         const d0 = this.drawer, sd = $('#board .bd-side'), y = sd ? sd.scrollTop : 0; this.m.idea = { text, seed: a === 'ideaagain' ? ((this.m.idea?.seed || 1) + 1) : (this.m.idea?.text === text ? this.m.idea.seed : 1) };
         this.plainShape('idea'); this.drawer = d0; this.panel(); const sd2 = $('#board .bd-side'); if (sd2) sd2.scrollTop = y; return; }
       if (a === 'sbfold') { this.sbMin = !this.sbMin; try { localStorage.setItem('bd-sbmin', this.sbMin ? '1' : ''); } catch {} return this.panel(); }
-      if (a === 'tools') { this.m.tools = !this.m.tools; Tracker.save(); return this.render(); }
+      if (a === 'tools') { this.m.tools = !this.m.tools; Tracker.save(); this.editNote(); return this.render(); }
       if (a === 'startfight') { Roller.st.activeId = null; Roller.save(); const st = Tracker.st; if (st.endedAt) Object.assign(st, { endedAt: null, startedAt: null, roundAt: null, turnAt: null, pausedAt: null, pausedMs: 0, roundPausedMs: 0, turnPausedMs: 0, roundLog: [] }); st.turn = null; st.round = 1; st.setup = false; Tracker.step(1); if (Tracker.st.turn) this.sel = { t: 'tok', id: Tracker.st.turn }; return this.render(); }
     });
     b.addEventListener('change', (ev) => {
@@ -16423,7 +16426,7 @@ const Board = {
       if (!ev.metaKey && !ev.ctrlKey && !ev.altKey) { const k1 = ev.key;
         if (k1 === 'D' && ev.shiftKey) { this.turnFlag('dash'); return; }
         if (k1.toLowerCase() === 'x') { this.turnFlag('react'); return; }
-        if (k1.toLowerCase() === 'm') { this.m.tools = !this.m.tools; Tracker.save(); return this.render(); }
+        if (k1.toLowerCase() === 'm') { this.m.tools = !this.m.tools; Tracker.save(); this.editNote(); return this.render(); }
         if (k1.toLowerCase() === 'p' || k1 === ',') { if (Tracker.st.turn) { Tracker.step(-1); this.sel = { t: 'tok', id: Tracker.st.turn }; this.render(); } return; }
         if (k1 === '[' || k1 === ']') { const L = Tracker.sorted().filter((c) => c.kind !== 'lair' && !c.hidden && this.m.pos[c.cid]); if (!L.length) return; const i = L.findIndex((c) => c.cid === this.sel?.id); const n2 = L[((i < 0 ? (k1 === ']' ? -1 : 0) : i) + (k1 === ']' ? 1 : -1) + L.length) % L.length]; this.sel = { t: 'tok', id: n2.cid }; this.drawer = null; this.paint(); this.panel(); return; }
         if (/^[1-9]$/.test(k1) && this.sel?.t === 'tok') { const c = Tracker.st.list.find((x) => x.cid === this.sel.id), r = c && this.rangedOf(c).filter((x) => x.area)[+k1 - 1]; if (r) this.cast(c, r); return; }
@@ -16946,6 +16949,7 @@ const Board = {
       + `<div class="bd-row"><button class="primary" data-bd="words">Place them</button></div>`
       + `<p class="hint">Say who (enemies, NPCs, a monster’s name, the party) and where: an area by the name on its label, beyond or this side of a door, or north, south, east or west. The party only moves if you name it.</p></div>`;
   },
+  editNote() { if (this.m.tools && this.toks().some((c) => this.m.pos[c.cid])) { toast('Editing the map: creatures are see-through so you can grab the floor under them. Done editing to move them again.', 'info', 3200); } },
   /** creatures left off the floor by a map edit step onto the nearest floor; the party is never moved, only mentioned */
   rescue() {
     if (!this.floorOnly()) return; this._grid = null; const m = this.m, moved = [], pcs = [];

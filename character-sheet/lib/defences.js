@@ -21,7 +21,7 @@ import { spiritsOnYou, benefitForYou } from './spirits.js';
 
 const ABN = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 // A feature used now and then, not always on: what it does belongs to "when it's used".
-const ACTIVATED = /\b(Cost: \d+|Bonus Action|Magic action|as an action|take the \w+ action|as a Reaction|you can expend|expend (?:a|one|\d+)|spend (?:a|one|\d+) \w+ Points?|While active|while (?:it|this|the \w+) is active|for 1 minute|for 10 minutes|until the (?:start|end) of)\b/i;
+const ACTIVATED = /\b(Cost: \d+|Bonus Action|Magic action|as an action|take the \w+ action|as a Reaction|take a Reaction|use your Reaction|Once per turn|Once on each of your turns|you can expend|expend (?:a|one|\d+)|spend (?:a|one|\d+) \w+ Points?|While active|while (?:it|this|the \w+) is active|for 1 minute|for 10 minutes|until the (?:start|end) of)\b/i;
 const CONDITIONAL = /^(While|When|If|Until|As long as|Whenever|Once|For the duration|During)\b/i;
 const OTHERS = /\b(a creature|another creature|allies|an ally|each creature|the target|that creature|one creature|willing creature|creatures of your choice)\b/i;
 
@@ -79,7 +79,52 @@ const rollKind = (p) => (/\binitiative\b/i.test(p) ? 'init' : /death sav/i.test(
   : /\bD20 Tests?\b/i.test(p) ? 'checks' : /\battack/i.test(p) && !/\bcheck/i.test(p) ? 'attacks' : /\bchecks?\b/i.test(p) ? 'checks' : null);
 
 /** What one sentence gives. kind: resist | immune | vuln | saves. */
-export function readSentence(s, { itemName = '' } = {}) {
+/* A state the sheet can see (your Hit Points say whether you're Bloodied): what follows it is read as usual and holds
+   only while that's so. The reading is new, so it's marked for the player to check. */
+const STATES = [
+  [/^While you (?:are|’re|'re) Bloodied,\s*/i, 'bloodied', 'while Bloodied'],
+  [/^While you have 0 Hit Points,\s*/i, 'zeroHp', 'while at 0 Hit Points'],
+];
+export const stateKeys = STATES.map((x) => x[1]);
+const up1 = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+/** Damage a feature adds to your weapon attacks: "you add your Wisdom modifier to the damage you deal with Unarmed
+    Strikes and Monk weapons", "a +1 bonus to attack and damage rolls made with the special weapon". Spells and
+    cantrips are read in bonuses.js. tg: which attacks; sure: every word of the target understood. */
+function dmgTargets(t) {
+  const x = String(t).toLowerCase(), tg = {};
+  if (/unarmed strikes?/.test(x)) tg.unarmed = 1;
+  if (/monk weapons?/.test(x)) tg.monk = 1;
+  if (/\bmelee (?:weapons?|(?:weapon )?attacks?)\b/.test(x)) tg.melee = 1;
+  if (/\branged (?:weapons?|(?:weapon )?attacks?)\b/.test(x)) tg.ranged = 1;
+  if (/\bheavy weapons?\b/.test(x)) tg.heavy = 1;
+  if (/\bfinesse weapons?\b/.test(x)) tg.finesse = 1;
+  if (/\bthrown weapons?\b/.test(x)) tg.thrown = 1;
+  if (!Object.keys(tg).length && /\b(?:weapons?|weapon attacks?)\b/.test(x)) tg.weapon = 1;
+  const left = x.replace(/unarmed strikes?|monk weapons?|melee|ranged|heavy|finesse|thrown|weapons?|attacks?|\b(?:and|or|any|your|the|a|with|that|you|make|made|rolls?|deal|using|wield|wielding)\b|[,()]/g, '').trim();
+  return { tg, sure: !left && Object.keys(tg).length > 0 };
+}
+function readDamage(s) {
+  const t = s;
+  if (/\b(?:spells?|cantrips?)\b/i.test(t) || /\bone damage roll\b/i.test(t) || !aboutYou(t, 0)) return [];
+  let m;
+  if ((m = /\badd your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier(?: \(minimum of \+?(\d)\))? to (?:the )?damage (?:you deal |rolls? (?:you make )?)?(?:with|of|for) ([^.;]+)/i.exec(t))) {
+    const { tg, sure } = dmgTargets(m[3]); if (!Object.keys(tg).length) return [];
+    return [{ kind: 'dmg', what: `+ your ${m[1]} modifier to damage with ${m[3].trim()}`, ab: ABN[m[1].toLowerCase()], min: m[2] ? +m[2] : null, tg, sure }];
+  }
+  if ((m = /\+(\d+) bonus to (?:attack and )?damage rolls (?:you make |made )?with ([^.;]+)/i.exec(t))) {
+    const { tg, sure } = dmgTargets(m[2]); if (!Object.keys(tg).length) return [];
+    return [{ kind: 'dmg', what: `+${m[1]} damage with ${m[2].trim()}`, n: +m[1], tg, sure }];
+  }
+  return [];
+}
+export function readSentence(s, opts = {}) {
+  for (const [re, state, stateLabel] of STATES) {
+    const m = re.exec(s);
+    if (m) { const rest = up1(s.slice(m[0].length)); return [...readSentence0(rest, opts), ...readDamage(rest)].map((g) => ({ ...g, state, stateLabel, always: true, review: true })); }
+  }
+  return [...readSentence0(s, opts), ...readDamage(s)].map((g) => (g.kind === 'dmg' ? { ...g, review: true } : g));
+}
+function readSentence0(s, { itemName = '' } = {}) {
   const out = [];
   let m;
   const push = (kind, what) => out.push({ kind, what });
@@ -184,15 +229,26 @@ const RULEISH = [
   [/\btreat (?:a|the|any) (?:d20 )?roll of \d+ or lower\b|\btreat the roll as a \d+\b|\b(?:roll|result) of \d+ or lower (?:as|can be treated)/i, 'A lowest roll'],
   [/\bcarrying capacity\b|\bcount as one size larger\b/i, 'Carrying capacity'],
   [/\byou (?:have|gain) (?:Darkvision|Blindsight|Tremorsense|Truesight)\b/, 'A sense', /^$/],
+  // Anything else that changes a number or a roll: flagged whatever its wording, so nothing new slips by.
+  [/\badd (?:your|a|an|\d|twice|half)\b[^.]*?\bto (?:the |its |your |one )?(?:damage|roll|total|result|check|save|attack)|\b(?:extra|additional) (?:\d+d\d+|\d+|die|dice|damage)\b|\bbonus to damage\b/i, 'Damage or a roll'],
+  [/\bTemporary Hit Points\b/i, 'Temporary Hit Points'],
+  [/\breroll\b|\broll (?:one |an )?additional\b|\broll (?:it |the die |the dice )?twice\b/i, 'A reroll or extra die'],
+  [/\b(?:are|is) considered\b|\bcounts? as (?:having|being|a|an)\b/i, 'Counts as'],
+  [/\breach (?:is|increases|becomes)\b|\bjump distance\b/i, 'Reach or movement'],
+  [/\b(?:increases?|decreases?|reduces?|doubles?|halves?) (?:by|to)\b[^.]*\b(?:your|its)\b/i, 'A number changes'],
 ];
 /** A rule that holds all the time (or while you wear or don't wear armour, which the sheet knows), not one you use
     or that lasts a while: those are yours to play from the feature. */
-const alwaysRule = (s) => !ACTIVATED.test(s) && !/\b(?:for \d+ (?:minute|hour|round)s?|until (?:the|your|you)|for the duration|during (?:this|that|the)|when you (?:use|cast|activate|take)|as a (?:Bonus Action|Reaction|Magic action)|you can (?!(?:now )?(?:score|treat))|you may|of your choice|choose|instead|this (?:turn|movement))\b/i.test(s)
-  && (!condOf(s) || /^(?:while|when) you (?:aren(?:'|’)t|are not|are) (?:wearing|wielding)/i.test(condOf(s)) || /^while you aren/i.test(condOf(s)));
+const alwaysRule = (s) => !ACTIVATED.test(s) && !/\b(?:for \d+ (?:minute|hour|round)s?|until (?:the|your|you)|for the duration|during (?:this|that|the)|when you (?:use|cast|activate|take)|as a (?:Bonus Action|Reaction|Magic action)|of your choice|your choice|choose|instead|this (?:turn|movement))\b/i.test(s)
+  && (!condOf(s) || /^(?:while|when) you (?:aren(?:'|’)t|are not|are) (?:wearing|wielding)/i.test(condOf(s)) || /^while you aren/i.test(condOf(s)) || /^while you (?:are|’re|'re) Bloodied|^while you have 0 Hit Points|^while you (?:are|have the) (?:Blinded|Charmed|Deafened|Exhausted|Frightened|Grappled|Incapacitated|Invisible|Paralyzed|Petrified|Poisoned|Prone|Restrained|Stunned|Unconscious)\b|^(?:when|whenever) you finish a (?:Short|Long) Rest/i.test(condOf(s)));
 /** Each sentence of a feature with whether it's part of something you use: after "as a Bonus Action …" in the same
     paragraph, or anywhere after "While your Rage is active, you gain the following benefits". */
 function ruleSentences(text) {
-  const out = []; let gate = false;
+  const out = [];
+  // A feature whose first rule is one you use (Sneak Attack: "Once per turn, you can deal an extra 1d6 damage") is
+  // used as a whole: its later sentences say how it works, not what's always on.
+  const first = sentences(text).find((x) => GAME.test(x) && RULEVERB.test(x));
+  let gate = !!first && ACTIVATED.test(first) && !/\bfollowing benefits\b/i.test(String(text || ''));
   for (const para of String(text || '').split(/\n+/)) {
     let before = '';
     for (const s of sentences(para)) {
@@ -204,8 +260,43 @@ function ruleSentences(text) {
   return out;
 }
 const PETS = /\byour (?:familiar|companion|steed|beast|mount|vestige|drake|homunculus|defender|spirit|eidolon|construct|servant)\b/i;
+/** The sheet's best reading of a rule it doesn't apply, for the player to check ("Exhaustion −1 when you finish a
+    Short Rest"). null when it has none. */
+export function guessRule(s) {
+  let m;
+  const t = String(s);
+  if ((m = /(Short|Long) Rest, your Exhaustion level(?:, if any,)? decreases by (\d+)/i.exec(t))) return `Exhaustion −${m[2]} when you finish a ${m[1]} Rest`;
+  if ((m = /(?:doesn(?:'|’)t|don(?:'|’)t|does not|do not) (?:impose|have) Disadvantage on ([^.;]+)/i.exec(t))) return `No Disadvantage on ${m[1].trim()}`;
+  if ((m = /^([A-Z][\w ]*?attacks?|Attack rolls) (?:against you )?have (Advantage|Disadvantage) against you/i.exec(t)) || (m = /^([A-Z][\w ]*?attacks?) have (Advantage|Disadvantage)/i.exec(t))) return `${m[1]} against you have ${m[2]}`;
+  if ((m = /\+(\d+) (?:bonus )?(?:on|to) (?:all )?([^.;]+?checks)(.*?\bfor each\b[^.;]*)?/i.exec(t))) return `+${m[1]} on ${m[2].trim()}${m[3] ? ` (${m[3].trim()})` : ''}`;
+  if ((m = /\b(?:are|is) immune to (?:the )?([A-Z][\w, ]+?(?: and [A-Z]\w+)?) conditions?/i.exec(t)) || (m = /\bImmune to the ([A-Z][\w, ]+?(?: and [A-Z]\w+)?) conditions?/.exec(t))) return `Immune to ${m[1]}`;
+  if ((m = /\bwhile you aren(?:'|’)t wearing (?:any )?armor, you gain a \+(\d+) bonus to (?:AC|Armor Class)/i.exec(t))) return `+${m[1]} Armor Class without armour`;
+  if ((m = /\bTemporary Hit Points equal to ([^.;]+)/i.exec(t))) return `Temporary Hit Points equal to ${m[1].trim()}`;
+  if ((m = /\bwield (?:a|any) ([^.;]*?Two-Handed property) in one hand/i.exec(t))) return `Can hold a weapon with the Two-Handed property in one hand`;
+  return null;
+}
+/* A sentence that leans on the one before ("you gain twice that amount instead"): shown with it, so it reads whole. */
+const BACKREF = /\b(?:that|those|it|its|this|these|them|instead|the bonus|the extra|the same|the roll|the number)\b/i;
+export const ruleKey = (why, s) => `${fold(why)}|${fold(s).slice(0, 90)}`;
+/* A sentence with game terms in it is a rule; one without ("You are small and thin for your species") is colour. */
+/* A sentence that tells you what you can do or have, not colour ("Damage dealt to you is damage dealt to your pride"). */
+const RULEVERB = /\b(?:you|your \w+) (?:can|can't|can’t|have|gain|are|add|roll|take|deal|regain|make|know|learn|use|ignore|count|score|need|don't|don’t|lose|become|move|get)\b|\b(?:Whenever|When|Once|As an?|If|While|Until|Each time|Starting at|increases?|decreases?|equals?|Advantage|Disadvantage|Resistance|Immunity|bonus|penalty|against you)\b|\d/i;
+const GAME = /\b(?:Advantage|Disadvantage|bonus|penalty|damage|Hit Points?|Hit Dice|Speed|Armor Class|AC|saving throws?|saves?|checks?|attacks?|attack rolls?|rolls?|d20|\d*d\d+|Exhaustion|Blinded|Charmed|Deafened|Frightened|Grappled|Incapacitated|Invisible|Paralyzed|Petrified|Poisoned|Prone|Restrained|Stunned|Unconscious|Resistance|Immun\w*|Vulnerab\w*|Initiative|Critical Hit|weapons?|armor|Shield|feet|reach|Rest|food|water|breathe|sleep|carrying|size|Temporary|Inspiration|Concentration|difficult terrain|modifier)\b/;
+/* Handled elsewhere in the sheet, so not flagged: ability score increases (the feat picker), proficiencies and
+   Expertise (grants and pickers), spells and cantrips (the Spells page), uses and rests of a feature (trackers). */
+const NUMBERISH = /\b(?:Advantage|Disadvantage|bonus|penalty|damage|Hit Points?|Speed|Armor Class|AC|saving throws?|checks?|attack rolls?|d20|\d*d\d+|Resistance|Immun\w*|Initiative|Critical Hit|modifier|Temporary|Exhaustion|reach|\+\d+)\b/;
+const CLAIMED = /^For example\b|\badditional uses?\b|\bpool of\b|\breplenish|Armor Class equals 10 plus your Dexterity|still gain this benefit|Features table|\bcolumn of\b|\btable shows\b|represented by your|half your Proficiency Bonus to (?:the|any) (?:ability )?check|weapon choices|kinds? of weapons|\buse this (?:feature|trait) (?:twice|three times|\w+ times)\b|times before a (?:Long|Short) Rest|regain (?:one of |all of )?(?:your )?expended|regain all of them|additional uses|don(?:'|’)t benefit from this feature|\bforms?\b[^.]*\b(?:Challenge Rating|Fly Speed)\b|adopt a form|^(?:The|That|Each|A|An|Any|One) (?:target|creature|ally|enemy|object)\b|require (?:your|the) target|\bcan(?:'|’)t use this (?:feature|trait|benefit)\b|\byou can (?:change|replace|swap)\b|\b(?:record|foretelling rolls?|expended Luck Points)\b|^(?:Increase (?:your |one )?|Your \w+ score increases)|\b(?:proficiency|proficient|Expertise|training with)\b|\b(?:spells?|cantrips?|spell slots?|spellcasting)\b|\b(?:expended uses|all expended|uses of this|number of times equal|once you use this|you can't use (?:it|this feature) again|regain (?:all|one|\d+|a) (?:expended )?uses?)\b/i;
 export function ruleLike(s, why = '') {
   if (s.split(/\s+/).length < 4) return null;   // a heading left over ("Climb Speed.")
+  if (/\*/.test(s) || Object.values(RULE_NUMBERS).some((x) => x.test(s)) || /\bforms?\b[^.]*\b(?:Challenge Rating|Fly Speed)\b|adopt a form|^For example\b/i.test(s)) return null;   // a table row; a number worked out
+  if (/Darkvision/.test(s) && /^[^:]+: Darkvision$/.test(why)) return null;   // the species' senses: shown under Senses
+  const label = ruleLike0(s, why);
+  if (label) return label;
+  // Anything else with game terms in it that no part of the sheet handles: flagged too, so nothing slips by.
+  if (GAME.test(s) && RULEVERB.test(s) && !CLAIMED.test(s) && aboutYou(s, 0) && !PETS.test(s) && /\b(?:you|your)\b/i.test(s)) return NUMBERISH.test(s) ? 'Could change a number or roll' : 'A rule to remember';
+  return null;
+}
+function ruleLike0(s, why = '') {
   for (const [re, label, handled] of RULEISH) {
     const m = re.exec(s); if (!m) continue;
     if (handled && (handled.test(s) || handled.test(why))) continue;
@@ -218,10 +309,13 @@ export function ruleLike(s, why = '') {
 }
 
 export function defences(c, lib, d = null) {
-  const res = { resist: [], immune: [], vuln: [], saves: [], checks: [], init: [], attacks: [], insp: [], when: [], unread: [] };
+  const res = { resist: [], immune: [], vuln: [], saves: [], checks: [], init: [], attacks: [], insp: [], dmg: [], when: [], unread: [], stateNotes: [] };
+  const review = c.ruleReview || {};
   const seen = new Set();
-  const add = (kind, what, why, { note = '', when = '', own = false, id = null, x = null, more = null } = {}) => {
-    const k = `${kind}|${fold(what)}|${when ? fold(why) : ''}`;
+  const add = (kind, what, why, { note = '', when: when0 = '', own = false, id = null, x = null, more = null } = {}) => {
+    // A reading that holds only while Bloodied (or at 0 HP) is on only then; otherwise it waits under "when".
+    const when = more?.state && !more.on ? more.stateLabel : when0;
+    const k = `${kind}|${fold(what)}|${when ? fold(why) : ''}|${more?.state || ''}`;
     if (!when && seen.has(k)) { const e = res[kind].find((y) => fold(y.what) === fold(what)); if (e && why && !e.why.split(', ').includes(why)) e.why += `, ${why}`; return; }
     seen.add(k);
     const e = { kind, what, why, ...(note ? { note } : {}), ...(own ? { own } : {}), ...(id ? { id } : {}), ...(x ? { x } : {}), ...(more || {}) };
@@ -235,7 +329,10 @@ export function defences(c, lib, d = null) {
     const usedS = new Set(ruleSentences(text).filter((x) => x.used).map((x) => x.s));
     for (const s of sentences(text)) {
       const got = readSentence(s, { itemName: item });
-      if (!got.length && !(optionAt >= 0 && String(text).indexOf(s) > optionAt) && !usedS.has(s) && alwaysRule(s)) { const label = ruleLike(s, why); if (label && !(species && label === 'A sense')) res.unread.push({ why, label, s }); }
+      if (!got.length && !(optionAt >= 0 && String(text).indexOf(s) > optionAt) && !usedS.has(s) && alwaysRule(s)) { const label = ruleLike(s, why); if (label && !(species && label === 'A sense') && !res.unread.some((u) => u.why === why && u.s === s)) res.unread.push({ why, label, s, ctx: BACKREF.test(s) ? prev : '', guess: guessRule(s) }); }
+      // What a feature does while you're Bloodied that the sheet can't put in a number (Bruised Ego: twice the
+      // Temporary Hit Points): shown as a reminder while you are.
+      if (!got.length && /\b(?:while you (?:are|’re|'re) Bloodied|you are Bloodied|while Bloodied)\b/i.test(s) && !RULE_NUMBERS.bloodied.test(s)) res.stateNotes.push({ state: 'bloodied', why, s, ctx: BACKREF.test(s) ? prev : '' });
       for (const g0 of got) {
         // "the damage type determined by your Draconic Ancestry trait": the ancestry you chose.
         let g = g0;
@@ -262,7 +359,14 @@ export function defences(c, lib, d = null) {
         if (g.kind === 'insp' && !g.what) g = { ...g, what: prev.length > 140 ? prev.slice(0, 137).replace(/\s+\S*$/, '') + '…' : prev };
         const cond = g.always ? '' : condOf(s);
         const when = g.always ? '' : g.oneoff ? (cond || 'when used') : cond || (act || CONDITIONAL.test(s) ? 'when used' : '');
-        add(g.kind, g.what, why, { note: s, when, x: g.x, more: g.kind === 'insp' ? { auto: g.auto || null, ifNone: !!g.ifNone } : null });
+        // A reading marked for review: the player's "that's right" takes the mark off; "that's wrong" takes it out.
+        const rk = ruleKey(why, s), said = review[rk];
+        if (g.review && said === 'no') { res.unread.push({ why, label: 'You said the sheet’s reading was wrong', s, rk, guess: g.what }); continue; }
+        const more = { ...(g.kind === 'insp' ? { auto: g.auto || null, ifNone: !!g.ifNone } : {}),
+          ...(g.kind === 'dmg' ? { ab: g.ab || null, n: g.n || 0, min: g.min ?? null, tg: g.tg, sure: g.sure } : {}),
+          ...(g.state ? { state: g.state, stateLabel: g.stateLabel, on: !!d?.states?.[g.state] } : {}),
+          ...(g.review && said !== 'ok' ? { review: true, rk, ctx: BACKREF.test(s) ? prev : '' } : {}) };
+        add(g.kind, g.what, why, { note: s, when, x: g.x, more: Object.keys(more).length ? more : null });
       }
       prev = s;
     }
@@ -355,20 +459,21 @@ export function conditionalAgainst(type, defs) {
  */
 const MARKS = new WeakMap();
 const ABW = 'Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma';
-export function textMarks(c, lib, skills = {}) {
+export function textMarks(c, lib, skills = {}, df = null) {
   if (!lib || !c) return [];
-  const had = MARKS.get(c); if (had && had.lib === lib) return had.v;
-  let r; try { r = defences(c, lib); } catch { return []; }
+  const had = MARKS.get(c); if (!df && had && had.lib === lib) return had.v;
+  let r = df; if (!r) { try { r = defences(c, lib); } catch { return []; } }
+  const on = (e) => !e.state || e.on;
   const out = [];
-  for (const e of r.init) if (e.x === 'adv' || e.x === 'dis') out.push({ target: 'initiative', x: e.x, why: e.why });
-  for (const e of r.checks) {
+  for (const e of r.init.filter(on)) if (e.x === 'adv' || e.x === 'dis') out.push({ target: 'initiative', x: e.x, why: e.why });
+  for (const e of r.checks.filter(on)) {
     const m = new RegExp(`^(?:Advantage|Disadvantage) on (${ABW})(?: \\(([A-Z][\\w ]+?)(?: or ([A-Z][\\w ]+?))?\\))? checks?$`).exec(e.what);
     if (!m || (e.x !== 'adv' && e.x !== 'dis')) continue;
     const sk = [m[2], m[3]].filter(Boolean);
     if (sk.length) for (const s of sk) { if (!Object.keys(skills).length || skills[s]) out.push({ target: 'skill:' + s, x: e.x, why: e.why }); }
     else out.push({ target: 'check:' + ABN[m[1].toLowerCase()], x: e.x, why: e.why });
   }
-  for (const e of r.saves) {
+  for (const e of r.saves.filter(on)) {
     if (e.x !== 'adv' && e.x !== 'dis') continue;
     const rest = e.what.replace(/^(?:Advantage|Disadvantage) on /, '');
     if (rest === 'saves' || rest === 'all saves') { out.push({ target: 'allSaves', x: e.x, why: e.why }); continue; }
@@ -385,6 +490,8 @@ export const RULE_NUMBERS = {
   speeds: /\b(?:gain|have|grants? you) an? ((?:Climb|Swim|Fly|Burrow) Speed(?: and an? (?:Climb|Swim|Fly|Burrow) Speed)?) (?:equal to (twice )?your (?:walking )?Speed|of (\d+) feet)/i,
   hp: /\byour Hit Point maximum increases by (\d+)(?:, and it increases by (\d+) (?:again )?whenever you gain another (\w+) level)?\.?$/i,
   crit: /\byour (?:attack rolls|attacks) with weapons(?: and Unarmed Strikes)? can (?:now )?score a Critical Hit on a roll of (\d+)/i,
+  sense: /\byou (?:have|gain) (Darkvision|Blindsight|Tremorsense|Truesight) (?:with a range of|out to|to a range of) (\d+) feet/i,
+  bloodied: /\byou are considered Bloodied if your current Hit Points are below your Hit Point maximum/i,
   carry: /\bcount as one size larger (?:\([^)]*\) )?when determining your carrying capacity/i,
 };
 /** Every text of the character's own: class and subclass features up to their level, species traits, feats, options chosen. */
@@ -413,7 +520,7 @@ export function ownTexts(c, lib) {
  * (Champion). Tough and Dwarven Toughness are worked out in the engine already. gear: { armorCategory, shield }.
  */
 export function ruleNumbers(c, lib, gear = {}, columns = {}) {
-  const r = { speed: [], speeds: {}, hp: [], critOn: 20, critWhy: '', sizeUp: 0, sizeWhy: [] };
+  const r = { speed: [], speeds: {}, hp: [], critOn: 20, critWhy: '', sizeUp: 0, sizeWhy: [], bloodiedBelowMax: '', senses: {} };
   for (const src of ownTexts(c, lib)) {
     // A feature you use (Large Form: "as a Bonus Action … For that duration, your Speed increases by 10 feet") changes
     // nothing until used: a sentence after the use is said, in the same paragraph, is part of it.
@@ -439,6 +546,8 @@ export function ruleNumbers(c, lib, gear = {}, columns = {}) {
         r.hp.push({ n: +m[1] + per, why: src.why });
       }
       if ((m = RULE_NUMBERS.crit.exec(s)) && +m[1] < r.critOn) { r.critOn = +m[1]; r.critWhy = src.why; }
+      if (RULE_NUMBERS.bloodied.test(s)) r.bloodiedBelowMax = src.why;
+      if ((m = RULE_NUMBERS.sense.exec(s)) && +m[2] > (r.senses[m[1]]?.ft || 0)) r.senses[m[1]] = { ft: +m[2], why: src.why };
       if (RULE_NUMBERS.carry.test(s) && !r.sizeWhy.includes(src.why)) { r.sizeUp = 1; r.sizeWhy.push(src.why); }
     }
     }

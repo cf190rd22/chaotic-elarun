@@ -532,7 +532,10 @@ export function weaponAttacks(c, lib, ctx) {
     const own = r.item, ownDice = /^\d*d\d+$/i.test(String(own.dmgDice || '').trim()) ? String(own.dmgDice).trim().toLowerCase() : '';
     let dice = ownDice || w.damage;
     if (monkWeapon && martialArtsDie && dieSize(martialArtsDie) > dieSize(dice)) dice = '1' + martialArtsDie.replace(/^1?/, '').toLowerCase().replace(/^d/, 'd');
-    const flat = mods[ab] + r.bonus + (+adj.damage || 0) + by('damageBy') + (w.thrown && has('Thrown Weapon Fighting') ? 2 : 0) + bonusOf(r.item.dmgAdj, fv);
+    // Damage a feature adds to these attacks (read from its text; a new reading is marked for review).
+    const monkW = !w.ranged && (w.category === 'Simple' || (w.category === 'Martial' && w.light));
+    const fds = (ctx.featDmg || []).filter((x) => dmgFits(x.tg, { ranged: !!w.ranged, monkW, heavy: !!w.heavy || /\bHeavy\b/.test((w.properties || []).join(' ')), finesse: !!w.finesse, thrown: !!w.thrown }));
+    const flat = fds.reduce((t, x) => t + x.v, 0) + mods[ab] + r.bonus + (+adj.damage || 0) + by('damageBy') + (w.thrown && has('Thrown Weapon Fighting') ? 2 : 0) + bonusOf(r.item.dmgAdj, fv);
     const extras = [];
     if (!w.ranged && !w.twoHanded && has('Dueling')) extras.push('+2 damage with Dueling when it’s your only weapon');
     if (has('Great Weapon Fighting') && !w.ranged && (w.twoHanded || w.versatile)) extras.push('Great Weapon Fighting: treat 1s and 2s on damage dice as 3s (two-handed)');
@@ -548,7 +551,7 @@ export function weaponAttacks(c, lib, ctx) {
       damage: dice ? `${dice}${flat ? (flat > 0 ? '+' : '−') + Math.abs(flat) : ''}${xDice ? '+' + xDice : ''}` : '', damageType: own.dmgType || w.damageType,
       versatile: '', grip, gripChoice: !!w.versatile && !ownDice, oneHand: w.damage, twoHand: w.versatile || '',
       range: own.atkRange || (w.ranged || w.thrown ? w.range : (w.reach ? 'reach 10 ft' : '5 ft')),
-      properties: w.properties, mastery, notes: [...extras, ...(prof ? [] : ['not proficient: no Proficiency Bonus'])],
+      properties: w.properties, mastery, notes: [...extras, ...fds.map(fdNote), ...(prof ? [] : ['not proficient: no Proficiency Bonus'])], review: fds.filter((x) => x.review).map((x) => x.why),
       dice, flat, itemId: r.item.id,
     });
     // Magic ammunition carried for this weapon (Arrows +2, a Bolt of Slaying with a +1): its bonus to the attack and
@@ -570,12 +573,19 @@ export function weaponAttacks(c, lib, ctx) {
   const uab = monk && mods.DEX > mods.STR ? 'DEX' : 'STR';
   const udice = monk && martialArtsDie ? '1' + martialArtsDie.toLowerCase().replace(/^1?d/, 'd') : '';
   const uby = (g) => (+((adj[g] || {})[uab]) || 0) + (+((adj[g] || {}).melee) || 0);
-  const uflat = (udice ? mods[uab] : 1 + mods[uab]) + (+adj.damage || 0) + uby('damageBy');
+  const ufds = (ctx.featDmg || []).filter((x) => dmgFits(x.tg, { unarmed: true }));
+  const uflat = (udice ? mods[uab] : 1 + mods[uab]) + (+adj.damage || 0) + uby('damageBy') + ufds.reduce((t, x) => t + x.v, 0);
   out.push({ key: 'unarmed', name: 'Unarmed Strike', ability: uab, ranged: false, proficient: true, attack: mods[uab] + pb + d20 + (+adj.attack || 0) + uby('attackBy'),
-    damage: udice ? `${udice}${uflat ? (uflat > 0 ? '+' : '−') + Math.abs(uflat) : ''}` : String(Math.max(1, uflat)), damageType: 'Bludgeoning', versatile: '', range: '5 ft', properties: [], mastery: '', notes: [], dice: udice, flat: udice ? uflat : Math.max(1, uflat) });
+    damage: udice ? `${udice}${uflat ? (uflat > 0 ? '+' : '−') + Math.abs(uflat) : ''}` : String(Math.max(1, uflat)), damageType: 'Bludgeoning', versatile: '', range: '5 ft', properties: [], mastery: '', notes: ufds.map(fdNote), review: ufds.filter((x) => x.review).map((x) => x.why), dice: udice, flat: udice ? uflat : Math.max(1, uflat) });
   return out;
 }
 const dieSize = (d) => +(/d(\d+)/i.exec(d || '') || [0, 0])[1];
+/** Does a feature's damage target ("Unarmed Strikes and Monk weapons", "melee weapons") take in this attack? */
+function dmgFits(tg = {}, a = {}) {
+  if (a.unarmed) return !!(tg.unarmed || tg.melee);
+  return !!((tg.weapon) || (tg.monk && a.monkW) || (tg.melee && !a.ranged) || (tg.ranged && a.ranged) || (tg.heavy && a.heavy) || (tg.finesse && a.finesse) || (tg.thrown && a.thrown));
+}
+const fdNote = (x) => `${x.v >= 0 ? '+' : ''}${x.v} damage: ${x.why}${x.state ? ` (${x.state})` : ''}${x.review ? ' · under review' : ''}`;
 
 /** Weight carried (items and coins: 50 coins weigh a pound) against carrying capacity (Strength × 15; ×2 for Large). */
 export function encumbrance(c, resolved, scores, sizeUp = 0) {

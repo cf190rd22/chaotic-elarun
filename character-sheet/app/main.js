@@ -1558,18 +1558,19 @@ async function reminderDialog({ id = '', link = '', text = '', when = '' } = {})
 }
 /** Damage, then what you asked to be reminded of when hit (while still standing: dropping to 0 has its own). */
 async function takeDamage(n, { type = '', raw = n, steps = [] } = {}) {
-  const was = P.currentHp(CL(), D);
+  const was = P.currentHp(CL(), D), wasBloodied = !!D?.states?.bloodied;
   if (type && steps.length) toast(`${raw} ${type} → ${n}: ${steps.join(' · ')}`, n < raw ? 'ok' : 'warn', 6000);
   if (!n) return;   // Immune: nothing taken (and nothing to save against)
   await apply(P.damage(CL(), LB(), n));
   const d1 = derive(CL(), LB()), now = P.currentHp(CL(), d1);
-  if (was > d1.hpMax / 2 && now > 0 && now <= d1.hpMax / 2) await bloodiedNow();
+  // Bloodied now and not before (half HP or lower; below your maximum with Egotistical).
+  if (!wasBloodied && d1.states?.bloodied) await bloodiedNow();
   if (was > 0 && now > 0) remindNow(`Took ${n} damage`, RM.remindersAt(CL(), LB(), 'hurt'));
 }
 /** Under Skills: what the sheet read about checks, Initiative and attack rolls, and the Heroic Inspiration you gain
     when something happens (the ones it can see happen, it gives itself). */
 function rollNotesHtml(DF, svIcon) {
-  const line = (e, lead = '') => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${lead}${esc(e.what.replace(/^(Advantage|Disadvantage) on /, '').replace(/^\+\d+ on /, ''))} <span class="muted small">${esc(e.why)}</span></span></div>`;
+  const line = (e, lead = '') => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${lead}${esc(e.what.replace(/^(Advantage|Disadvantage) on /, '').replace(/^\+\d+ on /, ''))} <span class="muted small">${esc(e.why)}${e.stateLabel ? ` · ${esc(e.stateLabel)}` : ''}</span>${e.review ? REVIEW_TAG : ''}</span></div>`;
   const AUTO = { bloodied: 'given when damage makes you Bloodied', long: 'given when you finish a Long Rest', short: 'given when you finish a rest', nat1: 'given when you roll a natural 1', init: 'given when you roll Initiative' };
   const insp = (DF.insp || []).map((e) => `<div class="sv-n"><span class="sv-ic i" title="Heroic Inspiration">◆</span><span>${esc(e.what || 'See the feature')} <span class="muted small">${esc(e.why)}${e.auto ? ` · ${AUTO[e.auto]}` : ' · tap ◇ Insp. yourself'}</span></span></div>`);
   const rows = [...(DF.checks || []).map((e) => line(e)), ...(DF.init || []).map((e) => line({ ...e, what: 'Initiative' })), ...(DF.attacks || []).map((e) => line(e)), ...(insp.length ? [`<div class="sv-h small muted">Heroic Inspiration when…</div>`, ...insp] : [])];
@@ -1584,16 +1585,45 @@ function rulesCardHtml(DF) {
     ...(D.hpFeat || []).map((x) => `Hit Point maximum +${x.n} <span class="muted small">${esc(x.why)}</span>`),
     ...(D.critOn < 20 ? [`Critical Hit on ${D.critOn}–20 <span class="muted small">${esc(D.critWhy)}</span>`] : []),
     ...(D.carrySize?.length ? [`Carrying capacity as one size larger <span class="muted small">${esc(D.carrySize.join(', '))}</span>`] : []),
+    ...(D.bloodiedWhy ? [`Bloodied whenever you’re below your Hit Point maximum <span class="muted small">${esc(D.bloodiedWhy)}</span>`] : []),
+    ...Object.entries(D.featSenses || {}).map(([k, v]) => `${esc(k)} ${v.ft} ft. <span class="muted small">${esc(v.why)}</span>`),
   ];
+  // Readings the sheet is using on its best guess: marked until the player says they're right.
+  const kinds = ['saves', 'checks', 'init', 'attacks', 'insp', 'dmg', 'resist', 'immune', 'vuln'];
+  const rev = [...kinds.flatMap((k) => DF[k] || []), ...(DF.when || [])].filter((e) => e.review);
   const un = DF.unread || [];
-  if (!applied.length && !un.length) return '';
-  const byWhy = new Map(); for (const u of un) { if (!byWhy.has(u.why)) byWhy.set(u.why, []); byWhy.get(u.why).push(u); }
+  const blood = (DF.stateNotes || []).filter((x) => x.state === 'bloodied');
+  if (!applied.length && !un.length && !rev.length && !blood.length) return '';
+  const bloodNow = !!D.states?.bloodied;
+  const revHtml = rev.length ? `<div class="rules-rev"><div class="rules-rev-h">${REVIEW_TAG} ${rev.length} reading${rev.length === 1 ? '' : 's'} under review</div>
+    <p class="small">The sheet is using its best reading of ${rev.length === 1 ? 'this rule' : 'these rules'}. Check each against the feature’s words and say if it’s right.</p>
+    ${rev.map((e) => `<div class="rules-rev-i"><div><b>${esc(e.what)}</b> <span class="muted small">${esc(e.why)}${e.stateLabel ? ` · ${esc(e.stateLabel)}${e.on ? ' (on now)' : ' (off now)'}` : ''}</span></div>
+      <div class="small rules-q">“${ruleText({ ctx: e.ctx, s: e.note || '' })}”</div>
+      <div class="rules-btns"><button data-act="ruleOk" data-k="${esc(e.rk)}">✓ That’s right</button><button data-act="ruleNo" data-k="${esc(e.rk)}">✗ That’s wrong</button></div></div>`).join('')}</div>` : '';
+  const num = un.filter((u) => u.label !== 'A rule to remember'), keep = un.filter((u) => u.label === 'A rule to remember');
+  const unItem = (u) => `<div class="rules-un-f"><b>${esc(u.why)}</b> <span class="tag">${esc(u.label)}</span><div class="small">${ruleText(u)}</div>${u.guess ? `<div class="small rules-guess">${REVIEW_TAG} Sheet’s reading (not applied): <b>${esc(u.guess)}</b></div>` : ''}${u.rk ? `<div class="rules-btns"><button data-act="ruleReset" data-k="${esc(u.rk)}">Use the sheet’s reading again</button></div>` : ''}</div>`;
+  const unHtml = un.length ? `<div class="rules-un"><div class="rules-un-h">⚠ ${un.length} rule${un.length === 1 ? '' : 's'} the sheet doesn’t apply: check ${un.length === 1 ? 'it' : 'them'} yourself</div>
+    ${num.map(unItem).join('')}
+    ${keep.length ? `<details class="rules-keep"${num.length ? '' : ' open'}><summary>${keep.length} rule${keep.length === 1 ? '' : 's'} to remember (they don’t change your numbers)</summary>${keep.map(unItem).join('')}</details>` : ''}</div>` : '';
+  const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? ' on' : ''}"><div class="rules-blood-h">${bloodNow ? '🩸 You’re Bloodied: remember' : 'While you’re Bloodied'}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ''))}</b>: ${ruleText(x)}</div>`).join('')}</div>` : '';
   return `<div class="card" id="rulesCard"><h3>Rules from your features</h3>
+    ${revHtml}${bloodHtml}
     ${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
-    ${un.length ? `<div class="rules-un"><div class="rules-un-h">⚠ ${un.length} rule${un.length === 1 ? '' : 's'} the sheet doesn’t apply: check ${un.length === 1 ? 'it' : 'them'} yourself</div>
-      ${[...byWhy].map(([why, l]) => `<div class="rules-un-f"><b>${esc(why)}</b>${l.map((u) => `<div class="small"><span class="tag">${esc(u.label)}</span> ${esc(u.s)}</div>`).join('')}</div>`).join('')}</div>` : ''}
+    ${unHtml}
   </div>`;
 }
+/** A rule's words with the sentence it leans on before it, and "your Wisdom modifier" given its number now
+    ("your Wisdom modifier (+4 now)"), so a line like "you gain twice that amount instead" reads on its own. */
+function ruleText(x) {
+  const ab = { Strength: 'STR', Dexterity: 'DEX', Constitution: 'CON', Intelligence: 'INT', Wisdom: 'WIS', Charisma: 'CHA' };
+  const now = (t) => esc(t).replace(/your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier/g, (m, a) => `${m} <b>(${sign(D.mods?.[ab[a]] ?? 0)} now)</b>`).replace(/your Proficiency Bonus/g, (m) => `${m} <b>(+${D.pb} now)</b>`);
+  // "twice that amount" after "equal to your Wisdom modifier (minimum of 1 …)": the number it comes to now.
+  let extra = '';
+  const m = /equal to your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier(?: \(minimum of (\d+))?/.exec(x.ctx || ''), k = /\b(twice|three times|half) that amount\b/i.exec(x.s || '');
+  if (m && k) { const base = Math.max(+(m[2] || -99), D.mods?.[ab[m[1]]] ?? 0), f = { twice: 2, 'three times': 3, half: 0.5 }[k[1].toLowerCase()]; extra = ` <b>(${k[1].toLowerCase()} that amount: ${Math.floor(base * f)} now)</b>`; }
+  return `${x.ctx ? `<span class="muted">${now(x.ctx)}</span> ` : ''}${now(x.s ?? x.note ?? '')}${extra}`;
+}
+const REVIEW_TAG = '<span class="rev-tag" title="The sheet’s own reading: check it against the feature">UNDER REVIEW</span>';
 /** Heroic Inspiration a feature gives when something the sheet sees happens (a Long Rest, a natural 1). Once per rest
     if the feature has a use box; never when you already have it. */
 async function inspOn(auto, lead) {
@@ -1611,7 +1641,14 @@ async function inspOn(auto, lead) {
 }
 /** Damage just made you Bloodied (half your Hit Points or lower): what a feature gives then (Grizzled's Heroic
     Inspiration), once until its rest if it has a use box. Already inspired: nothing is spent. */
-async function bloodiedNow() { await inspOn('bloodied', 'Bloodied'); }
+async function bloodiedNow() {
+  // What your features do while you're Bloodied: the ones in your numbers now, and the ones to remember.
+  const df = dmgDefs() || {}, d = derive(CL(), LB());
+  const live = [...(d.featDmg || []).filter((x) => x.state).map((x) => `${sign(x.v)} damage (${x.why})`), ...['saves', 'checks', 'init', 'attacks', 'resist', 'immune'].flatMap((k) => (df[k] || []).filter((e) => e.state === 'bloodied').map((e) => `${e.what} (${e.why})`))];
+  const notes = (df.stateNotes || []).filter((x) => x.state === 'bloodied');
+  if (live.length || notes.length) toast(`<b>Bloodied.</b> ${live.length ? `Now on: ${esc(live.join('; '))}.` : ''}${notes.length ? ` Remember: ${notes.map((x) => `<b>${esc(x.why.replace(/^[^:]*:\s*/, ''))}</b>: ${ruleText(x)}`).join(' ')}` : ''}`, 'alert', 10000, true);
+  await inspOn('bloodied', 'Bloodied');
+}
 /** A moment's reminders as a toast ("Start of your turn: …"). */
 function remindNow(title, list, ms = 9000) {
   if (!list.length) return;
@@ -1869,7 +1906,10 @@ function weaponTogglesHtml(inv) {
 function sensesList(c = CL()) {
   if (Array.isArray(c.senses)) return c.senses;
   const e = c.species ? resolve(c, state.lib, 'species', c.species).entry : null;
-  if (!e) return [];
+  // Senses a class feature or feat gives for good (Shadow Arts: Darkvision 60 ft.; Skulker: Blindsight 10 ft.).
+  const feat = (() => { try { return (c === state.char && D ? D : derive(c, LB())).featSenses || {}; } catch { return {}; } })();
+  const merge = (list) => { const m = new Map(list.map((x) => [/^\w+/.exec(x)[0], x])); for (const [k, v] of Object.entries(feat)) { const had = +(/(\d+)/.exec(m.get(k) || '') || [0, 0])[1]; if (v.ft > had) m.set(k, `${k} ${v.ft} ft.`); } return [...m.values()]; };
+  if (!e) return merge([]);
   const t = [e.text || '', ...(e.sections || []).flatMap((s) => (s.items || []).map((i) => `${i.name}. ${i.text || ''}`))].join('\n');
   const out = new Map();
   // Only what you always have ("You have Darkvision with a range of 60 feet"), not a sense a trait gives for a while.
@@ -1878,7 +1918,7 @@ function sensesList(c = CL()) {
   }
   // A lineage can extend it ("The range of your Darkvision increases to 120 feet": Drow).
   for (const f of (c.custom?.features || []).filter((x) => x.origin === 'species')) for (const m of String(f.text || '').matchAll(/range of your (Darkvision|Blindsight|Tremorsense|Truesight) increases to (\d+) feet/gi)) { const k = cap1(m[1].toLowerCase()); out.set(k, `${k} ${m[2]} ft.`); }
-  return [...out.values()];
+  return merge([...out.values()]);
 }
 /** The character's proficiencies with what their features give outright (College of Swords' Scimitar) added. */
 function profsOf(c = CL()) {
@@ -4218,7 +4258,7 @@ function sideCardMap() {
   const saves = `<div class="card" id="savesCard"><h3>Saving throws</h3><div class="list">${ABILITIES.map((k) => `<div class="li${mhl('save:' + k)[0]}" ${mhl('save:' + k)[1] ? `title="${esc(mhl('save:' + k)[1])}"` : ''}><span class="dot ${D.saves[k].prof ? 'p1' : ''}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}</span>${ad('save:' + k)}<span class="b num${bcls('save:' + k)}" ${why('save:' + k) ? `title="${esc(why('save:' + k))}"` : ''}>${marks['save:' + k] === 'fail' ? 'Fail' : sign(D.saves[k].bonus)}</span></div>`).join('')}</div></div>`;
   const DF = defences(c, LB(), D);
   const svIcon = (x) => x === 'adv' ? '<span class="sv-ic a" title="Advantage">A</span>' : x === 'dis' ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
-  const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, '').replace(/^\+\d+ on /, ''))} <span class="muted small">${esc(e.why)}</span>${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : ''}</span></div>`).join('')}</div>` : '';
+  const svNotes = DF.saves.length ? `<div class="sv-notes">${DF.saves.map((e) => `<div class="sv-n">${/^\+\d+ on /.test(e.what) ? `<span class="sv-ic b" title="Bonus">${esc(e.what.match(/^\+\d+/)[0])}</span>` : svIcon(e.x)}<span>${esc(e.what.replace(/^(Advantage|Disadvantage) on /, '').replace(/^\+\d+ on /, ''))} <span class="muted small">${esc(e.why)}</span>${e.review ? REVIEW_TAG : ''}${e.own ? ` <button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : ''}</span></div>`).join('')}</div>` : '';
   const savesAll = saves.replace(/<\/div>$/, svNotes + '</div>');
   const dot = (n, s) => { const cls = s.prof === 2 ? 'p2' : s.prof ? 'p1' : s.half ? 'half' : ''; const what = s.prof === 2 ? 'expertise' : s.prof ? 'proficient' : 'not proficient'; return locked ? `<span class="dot ${cls}" title="${esc(n)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n)}" aria-label="${esc(n)}: ${what}. Change"></button>`; };
   const skills = `<div class="card" id="skillsCard"><h3>Skills<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">○ none · ● prof · ⊙ exp. A / D: has Advantage / Disadvantage. ${locked ? 'Locked: unlock at the top of the ⋯ menu to change these.' : 'Tap a circle or A / D to change it.'}</p>` : ''}<div class="list">${Object.entries(D.skills).map(([n, s]) => `<div class="li${mhl('skill:' + n)[0]}" title="${esc([skillWhy(c, n, s).text, mhl('skill:' + n)[1]].filter(Boolean).join('. '))}">${dot(n, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n)}"><b class="ab">${s.ab}</b> ${esc(n)}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(', '))}</span>` : ''}</span>${ad('skill:' + n)}<span class="b num${bcls('skill:' + n)}">${sign(s.bonus)}</span></div>`).join('')}</div></div>`;
@@ -5227,6 +5267,14 @@ async function onClick(ev) {
     case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(sp?.entry || e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'spOwn': return spellOwnDialog(+el.dataset.i);
     case 'aDmg': { const r = actRow(el.dataset.key); if (!r) return; await rollEffect(r, +el.dataset.i); return r.attackKey && r.group === 'action' ? markAttack(D.attacks.find((x) => x.key === r.attackKey), 'dmg') : markEco(r.group); }
+    case 'ruleOk': case 'ruleNo': case 'ruleReset': {
+      // The player's verdict on one of the sheet's readings: kept with the character, so it's asked once.
+      const rr = { ...(CL().ruleReview || {}) };
+      if (act === 'ruleReset') delete rr[el.dataset.k]; else rr[el.dataset.k] = act === 'ruleOk' ? 'ok' : 'no';
+      await apply({ character: { ...CL(), ruleReview: rr }, events: [] });
+      toast(act === 'ruleOk' ? 'Marked right: no longer under review' : act === 'ruleNo' ? 'Taken out: listed under “check yourself”' : 'The sheet’s reading is back, under review', 'done', 3500);
+      return;
+    }
     case 'spellAtk': rollTest(`${el.dataset.cls} spell attack`, +el.dataset.v, spAdFor(el.dataset.cls)); return;
     case 'characters': return openCharacters();
     case 'loadLib': return loadLibrary();

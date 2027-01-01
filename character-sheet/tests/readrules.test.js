@@ -38,3 +38,20 @@ test('rules the sheet does not apply are flagged, the ones it does or that are u
   assert.equal(ruleLike('Your familiar has Resistance to the chosen damage type.'), null, 'the familiar’s');
   assert.equal(ruleLike('Climb Speed.'), null, 'a heading');
 });
+
+import { guessRule } from '../lib/defences.js';
+test('while Bloodied: read as usual, on only then, and under review; damage to weapon attacks', () => {
+  const g = readSentence('While you are Bloodied, you add your Wisdom modifier to the damage you deal with Unarmed Strikes and Monk weapons.');
+  assert.equal(g.length, 1);
+  assert.deepEqual({ kind: g[0].kind, ab: g[0].ab, tg: g[0].tg, sure: g[0].sure, state: g[0].state, review: g[0].review }, { kind: 'dmg', ab: 'WIS', tg: { unarmed: 1, monk: 1 }, sure: true, state: 'bloodied', review: true });
+  assert.deepEqual(readSentence('When you cast a spell, you can add your Intelligence modifier to one damage roll of that spell.').filter((x) => x.kind === 'dmg'), [], 'spells: bonuses.js');
+  assert.equal(readSentence('While you are Bloodied, you have Advantage on Strength saving throws.')[0].state, 'bloodied');
+});
+test('anything else that changes a number or roll is flagged, with the sheet’s reading where it has one; colour is not', () => {
+  assert.equal(ruleLike('Opportunity Attacks have Disadvantage against you.'), 'Could change a number or roll');
+  assert.equal(guessRule('Opportunity Attacks have Disadvantage against you.'), 'Opportunity Attacks against you have Disadvantage');
+  assert.equal(guessRule('Whenever you finish a Short Rest, your Exhaustion level, if any, decreases by 1.'), 'Exhaustion −1 when you finish a Short Rest');
+  assert.equal(ruleLike('Damage dealt to you is damage dealt to your pride, and that is something you simply can’t allow.'), null, 'colour');
+  assert.equal(ruleLike('You can finish a Long Rest in 4 hours if you spend those hours in a trancelike meditation.'), 'A rule to remember');
+  assert.equal(ruleLike('Increase your Strength or Dexterity score by 1, to a maximum of 20.'), null, 'the feat picker does it');
+});

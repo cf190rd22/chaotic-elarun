@@ -10,7 +10,7 @@ import { heldValue } from './hold.js';
 export const netAd = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
 import { readDamageBonuses } from './bonuses.js';
 import { fold } from './text.js';
-import { textMarks, ruleNumbers } from './defences.js';
+import { textMarks, ruleNumbers, defences } from './defences.js';
 import { spiritNumbers } from './spirits.js';
 import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod, ABILITY_FROM_NAME } from './rules-data.js';
 import {
@@ -170,6 +170,13 @@ export function derive(c, lib) {
   // A maximum an update changed is held at the old number until the next long rest (lib/hold.js).
   const held = c.play?.held || null;
   const hpMax = heldValue(held, 'hpMax', null, oldHp && classUnknown ? oldHp : hpCalc);
+  // Bloodied (half your Hit Points or lower; below your maximum with Egotistical) and 0 HP: what a feature gives
+  // "while you are Bloodied" holds only then.
+  const hpNow = c.play?.hp == null ? hpMax : Math.min(+c.play.hp, hpMax);
+  const states = { bloodied: hpNow > 0 && (rnAll.bloodiedBelowMax ? hpNow < hpMax : hpNow <= hpMax / 2), zeroHp: hpNow <= 0 };
+  let DFx = null; try { DFx = defences(c, lib, { pb, mods, totalLevel, states }); } catch { DFx = null; }
+  // Damage a feature adds to weapon attacks and Unarmed Strikes (Assertive Attacker: + Wisdom while Bloodied).
+  const featDmg = (DFx?.dmg || []).filter((e) => !e.state || e.on).map((e) => ({ v: e.ab ? Math.max(e.min ?? -99, mods[e.ab]) : e.n, tg: e.tg || {}, why: e.why, review: !!e.review, state: e.stateLabel || '' }));
   const hpCheck = oldHp && !classUnknown ? { oldSheet: oldHp, calculated: hpCalc } : null;
   const hitDice = {};
   for (const k of classes) { const d = dieOf.get(k.cls); if (d) hitDice[d] = (hitDice[d] || 0) + k.level; }
@@ -221,7 +228,7 @@ export function derive(c, lib) {
 
   /* ----- equipment: Armor Class, attacks, weight, attunement ----- */
   const featNames = feats.map((f) => f.name.replace(/\s*\([^)]*\)\s*$/, ''));
-  const gctx = { mods, scores, pb, d20, adj, resolved: gear.resolved, featureTexts: features, featNames, proficiencies: profs,
+  const gctx = { featDmg, mods, scores, pb, d20, adj, resolved: gear.resolved, featureTexts: features, featNames, proficiencies: profs,
     masteries: (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || '')).map((f) => f.name),
     martialArtsDie: Object.values(columns).map((cols) => Object.entries(cols).find(([h]) => /martial arts/i.test(h))?.[1]).find(Boolean) || null };
   const acCalc = armorClass(c, lib, gctx);
@@ -241,7 +248,7 @@ export function derive(c, lib) {
   const carry = encumbrance(c, gear.resolved, scores, rnAll.sizeUp);
   const attune = { ...attunement(gear.resolved, attuneLimit(c)), byDm: !!c.attuneSlots };
   // Armour rules hold whichever Armor Class number the player keeps (an old sheet's or the worked-out one).
-  const fx = rulesEffects(c, acCalc.flags, [...modeMarks(c), ...textMarks(c, lib, SKILLS)]);
+  const fx = rulesEffects(c, acCalc.flags, [...modeMarks(c), ...textMarks(c, lib, SKILLS, DFx)]);
   fx.notes.push(...modeNotes(c));
   // 2024: Advantage on the check is +5 to its passive score, Disadvantage -5 (your own A / D marks first).
   for (const k of Object.keys(passives)) { const x = (c.adMarks || {})['skill:' + k] || fx.marks['skill:' + k]?.x; if (x === 'adv') passives[k] += 5; else if (x === 'dis') passives[k] -= 5; }
@@ -293,7 +300,7 @@ export function derive(c, lib) {
     proficiencies: profs, featureGrants: grants.list,
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
-    hpMax, hpLevels, hpCheck, hpFeat: rnAll.hp, otherSpeeds: Object.entries(rnAll.speeds).map(([kind, v]) => ({ kind, ft: v.ft || speed * (v.mult || 1), why: v.why })), speedFeat: rnGear.speed, critOn: rnAll.critOn, critWhy: rnAll.critWhy, carrySize: rnAll.sizeWhy, hitDice, exhaustion, d20Penalty: d20, spiritFx, casting, slots, pact, initiative, speed, ac, columns,
+    hpMax, featSenses: rnAll.senses, states, bloodiedWhy: rnAll.bloodiedBelowMax, featDmg, hpLevels, hpCheck, hpFeat: rnAll.hp, otherSpeeds: Object.entries(rnAll.speeds).map(([kind, v]) => ({ kind, ft: v.ft || speed * (v.mult || 1), why: v.why })), speedFeat: rnGear.speed, critOn: rnAll.critOn, critWhy: rnAll.critWhy, carrySize: rnAll.sizeWhy, hitDice, exhaustion, d20Penalty: d20, spiritFx, casting, slots, pact, initiative, speed, ac, columns,
     acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, attackAdLists: fx.attackLists, checkBonus: Object.fromEntries(ABILITIES.map((ab) => [ab, mods[ab] + d20 + (+((adj.checks || {})[ab]) || 0)])), spellAttackAd: fx.spellAttack, spellAttackAdBy: fx.spellAttackBy, concBonus: saves.CON.bonus + (+adj.conc || 0), concAd: (() => { const x = fx.marks['save:CON']?.x; const a = [fx.conc?.x, x].filter((v) => v === 'adv' || v === 'dis'); return a.includes('adv') && a.includes('dis') ? null : a[0] || null; })(), initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
     attacks, dmgBonus, carry, attune, itemSaves: gear.saveBonus, itemChecks: gear.checkBonus, itemSpell: gear.spell,
     features: features.map(({ text, ...f }) => f), trackers, missing,

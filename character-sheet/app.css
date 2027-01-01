@@ -3807,3 +3807,17 @@ body.ch-locked .mn-lock{display:inline-flex}
 #rulesCard .rules-un-f { margin: 6px 0; }
 #rulesCard .rules-un-f .small { margin: 2px 0 0; line-height: 1.35; }
 #rulesCard .tag { display: inline-block; font-size: 0.75em; padding: 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--amber) 18%, transparent); }
+.rev-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: 0.68em; font-weight: 700; letter-spacing: 0.04em; background: #7c3aed; color: #fff; vertical-align: middle; }
+#rulesCard .rules-rev { border: 2px solid #7c3aed; border-radius: 10px; padding: 8px 10px; margin: 4px 0 10px; background: color-mix(in srgb, #7c3aed 10%, transparent); }
+#rulesCard .rules-rev-h { font-weight: 700; margin-bottom: 2px; }
+#rulesCard .rules-rev-h .rev-tag { margin-left: 0; }
+#rulesCard .rules-rev-i { padding: 6px 0; border-top: 1px solid color-mix(in srgb, #7c3aed 35%, transparent); }
+#rulesCard .rules-q { margin: 2px 0 4px; font-style: italic; }
+#rulesCard .rules-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+#rulesCard .rules-btns button { min-height: 44px; padding: 0 12px; }
+#rulesCard .rules-guess { margin-top: 3px; }
+#rulesCard .rules-guess .rev-tag { margin-left: 0; margin-right: 4px; }
+#rulesCard .rules-keep summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: 0.9em; }
+#rulesCard .rules-blood { border-left: 3px solid #b91c1c; padding: 4px 0 4px 10px; margin: 4px 0 10px; }
+#rulesCard .rules-blood.on { background: color-mix(in srgb, #b91c1c 14%, transparent); border-radius: 0 8px 8px 0; }
+#rulesCard .rules-blood-h { font-weight: 700; margin-bottom: 2px; }

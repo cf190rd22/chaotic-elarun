@@ -270,6 +270,12 @@ async function apply(result, { snapshot } = {}) {
     const bare = I.dropItemSpells({ ...character, spells: state.char.spells || [] }, state.char);
     droppedSpells = (state.char.spells || []).length - (bare.spells || []).length;
   }
+  // "When you expend a Focus Point, you can also gain Temporary Hit Points …" (Bruised Ego): given as you spend one,
+  // in the same Undo step, when it's more than the Temporary Hit Points you have (they don't add up).
+  let spendTemp = null;
+  if (character && state.char && character.id === state.char.id && !state.undoing && (D.onSpend || []).length) {
+    try { const r = spendTempFor(state.char, character); if (r) { character = P.setTempHp(character, r.n).character; spendTemp = r; } } catch { /* never stops play */ }
+  }
   if (character && character !== state.char) {
     if (snapshot) await Store.snapshot(state.char, snapshot);
     // Quick undo: the last changes to this character, in memory (History keeps the long-term copies).
@@ -290,9 +296,31 @@ async function apply(result, { snapshot } = {}) {
   }
   const lg = $('#rollLog'); if (lg && (before || events.length)) lg.innerHTML = rollLogHtml();
   await handleEvents(events);
+  if (spendTemp) toast(spendTemp.got ? `${esc(spendTemp.why.replace(/^[^:]*:\s*/, ''))}: <b>${spendTemp.n} Temporary Hit Points</b> (${esc(spendTemp.how)}). Undo takes them back.` : `${esc(spendTemp.why.replace(/^[^:]*:\s*/, ''))}: ${spendTemp.n} Temporary Hit Points, but you already have ${spendTemp.had} (they don’t add up), so no change.`, 'ok done', 6000, true);
   if (droppedSpells) toast(`${droppedSpells} spell${droppedSpells > 1 ? 's' : ''} from the item taken off Spells too`, 'ok done');
   if (newGrip) await askGrip(newGrip.id);
   if (newItems.length) await autoItemSpells(newItems);
+}
+/** The Temporary Hit Points a rule gives now: { n, how } ("twice your Wisdom modifier, Bloodied"). */
+function spendTempAmount(e) {
+  const base = e.ab ? Math.max(e.min ?? -99, D.mods?.[e.ab] ?? 0) : e.pb ? D.pb : (e.n ?? 0), blood = !!(e.bloodiedMult && D.states?.bloodied);
+  const name = e.ab ? `your ${ABILITY_NAMES[e.ab]} modifier` : e.pb ? 'your Proficiency Bonus' : String(e.n);
+  return { n: Math.max(0, base * (blood ? e.bloodiedMult : 1)), how: blood ? `${e.bloodiedMult === 2 ? 'twice' : 'three times'} ${name}, as you’re Bloodied` : name };
+}
+/** A tracker just spent (from any button) that a rule gives Temporary Hit Points for: the biggest such gift, or null. */
+function spendTempFor(was, now) {
+  const a = was.play?.trackerUsed || {}, b = now.play?.trackerUsed || {}, one = (x) => fold(String(x)).replace(/s$/, '');
+  const spent = D.trackers.filter((t) => (+b[t.key] || 0) > (+a[t.key] || 0));
+  if (!spent.length) return null;
+  let best = null;
+  for (const e of D.onSpend || []) {
+    if (!spent.some((t) => one(trackerName(t.label)) === one(e.spend) || one(t.label).startsWith(one(e.spend)))) continue;
+    const r = spendTempAmount(e);
+    if (r.n > 0 && (!best || r.n > best.n)) best = { ...r, why: e.why };
+  }
+  if (!best) return null;
+  const had = +now.play?.temp || 0;
+  return best.n > had ? { ...best, got: true } : { ...best, had, got: false, n: best.n };
 }
 /** Items you've just added (from Items, the shop, a pasted list, a DM's gift you accepted) that cast spells: their
     spells go straight into Spells, from the item, with one Undo step. Never for a sync, an import or a library update. */
@@ -1590,7 +1618,9 @@ function rulesCardHtml(DF) {
   ];
   // Readings the sheet is using on its best guess: marked until the player says they're right.
   const kinds = ['saves', 'checks', 'init', 'attacks', 'insp', 'dmg', 'resist', 'immune', 'vuln'];
-  const rev = [...kinds.flatMap((k) => DF[k] || []), ...(DF.when || [])].filter((e) => e.review);
+  const onSp = (DF.onSpend || []).map((e) => ({ ...e, what: e.label, note: e.s, tempBtn: true }));
+  const rev = [...kinds.flatMap((k) => DF[k] || []), ...(DF.when || []), ...onSp].filter((e) => e.review);
+  for (const e of onSp.filter((x) => !x.review)) applied.push(`${esc(e.label)} <span class="muted small">${esc(e.why)}</span> ${tempBtnHtml(e)}`);
   const un = DF.unread || [];
   const blood = (DF.stateNotes || []).filter((x) => x.state === 'bloodied');
   if (!applied.length && !un.length && !rev.length && !blood.length) return '';
@@ -1599,6 +1629,7 @@ function rulesCardHtml(DF) {
     <p class="small">The sheet is using its best reading of ${rev.length === 1 ? 'this rule' : 'these rules'}. Check each against the feature’s words and say if it’s right.</p>
     ${rev.map((e) => `<div class="rules-rev-i"><div><b>${esc(e.what)}</b> <span class="muted small">${esc(e.why)}${e.stateLabel ? ` · ${esc(e.stateLabel)}${e.on ? ' (on now)' : ' (off now)'}` : ''}</span></div>
       <div class="small rules-q">“${ruleText({ ctx: e.ctx, s: e.note || '' })}”</div>
+      ${e.tempBtn ? `<div class="small">Given as you spend one (any button that spends it). ${tempBtnHtml(e)}</div>` : ''}
       <div class="rules-btns"><button data-act="ruleOk" data-k="${esc(e.rk)}">✓ That’s right</button><button data-act="ruleNo" data-k="${esc(e.rk)}">✗ That’s wrong</button></div></div>`).join('')}</div>` : '';
   const num = un.filter((u) => u.label !== 'A rule to remember'), keep = un.filter((u) => u.label === 'A rule to remember');
   const unItem = (u) => `<div class="rules-un-f"><b>${esc(u.why)}</b> <span class="tag">${esc(u.label)}</span><div class="small">${ruleText(u)}</div>${u.guess ? `<div class="small rules-guess">${REVIEW_TAG} Sheet’s reading (not applied): <b>${esc(u.guess)}</b></div>` : ''}${u.rk ? `<div class="rules-btns"><button data-act="ruleReset" data-k="${esc(u.rk)}">Use the sheet’s reading again</button></div>` : ''}</div>`;
@@ -1612,6 +1643,8 @@ function rulesCardHtml(DF) {
     ${unHtml}
   </div>`;
 }
+/** A button to take a rule's Temporary Hit Points by hand (the spend was rolled at the table, or missed). */
+const tempBtnHtml = (e) => { const r = spendTempAmount(e); return `<button class="sm temp-btn" data-act="spendTemp" data-k="${esc(e.rk)}" title="${esc(`${r.n} Temporary Hit Points (${r.how})`)}">+${r.n} Temp HP</button>`; };
 /** A rule's words with the sentence it leans on before it, and "your Wisdom modifier" given its number now
     ("your Wisdom modifier (+4 now)"), so a line like "you gain twice that amount instead" reads on its own. */
 function ruleText(x) {
@@ -1806,6 +1839,7 @@ function detailContent(s) {
       return { label: 'Feature', title, html: ovHtml({ label: grp && r.group !== 'other' && r.group !== 'additional' ? grp : 'Feature', name: title, use: useBtn(t), tag: 'Feature', src: src.replace(/\s+\d+$/, ''), notesKey: s.id, desc: renderDesc(text, { ...descCtx(), chosen: (d.dataset.chosen || '').split('|').filter(Boolean) }) || '<p class="muted">No description.</p>', descFold: true,
         pins: r ? starQuickBtns(r) + pinBtn(bKey(r)) : '', buttons: (r ? `<button class="ov-btn" data-act="aEdit" data-key="${esc(r.key)}">✎ Edit</button><button class="ov-btn mode" data-act="aModeSetup" data-key="${esc(r.key)}">⚡ ${r.mode ? 'Edit Mode' : 'Set up as Mode'}</button>` : '')
           + (op ? `<button class="ov-btn${op.classList.contains('primary') ? ' primary' : ''}" data-act="ftOpt" data-f="${esc(op.dataset.f)}" data-t="${esc(op.dataset.t)}" data-cls="${esc(op.dataset.cls)}">${esc(op.textContent)}</button>` : '')
+          + (D.onSpend || []).filter((e) => fold(e.why.replace(/^[^:]*:\s*/, '')) === fold(cleanName(title))).map((e) => tempBtnHtml(e).replace('class="sm temp-btn"', 'class="ov-btn temp-btn"')).join('')
           + (rm ? `<button class="ov-btn danger" data-act="ftRemove" data-name="${esc(rm.dataset.name)}">✕ Remove feat</button>` : '')
           + (ex ? `<button class="ov-btn" data-act="exChange" data-i="${esc(ex.dataset.i)}">${ex.innerHTML}</button>` : '')
           + [...d.querySelectorAll('[data-act="optRedo"]')].map((b) => `<button class="ov-btn" data-act="optRedo" data-i="${esc(b.dataset.i)}" data-f="${esc(b.dataset.f)}">${b.innerHTML}</button>`).join('')
@@ -3856,6 +3890,7 @@ function actionRowNew(r, hide = new Set()) {
     isHM(r.name) && hmActive() ? `<button class="sm nr-hmmove" data-act="hmMove" title="Move the mark to a new creature (a Bonus Action): when its target drops to 0 Hit Points">Move (BA)</button>` : '',
     // A weapon: Use counts one attack of your Attack action (for dice rolled at the table), as its Hit roll does.
     r.kind === 'weapon' && r.attackKey && !tr ? `<button class="sm" data-act="atkUse" data-key="${k}" title="Count one attack (rolled your own dice)">Use</button>` : '',
+    ...(D.onSpend || []).filter((e) => fold(e.why.replace(/^[^:]*:\s*/, '')) === fold(r.name)).map(tempBtnHtml),
     r.mode ? `<button class="sm mode-btn nr-mode" data-act="aMode" data-key="${k}" aria-pressed="${r.modeOn}" title="${r.modeOn ? 'Mode on: tap to switch off' : 'Switch this mode on'}">${ico('fa:bolt')}<span>Mode</span></button>` : '',
   ].join('');
   const cell = { range: `<span class="c-range${rng || r.area ? '' : ' empty'}">${rng}${areaNice(r.area)}</span>`, hit: `<span class="c-hit${hit ? '' : ' empty'}">${hit || '<span class="nil">—</span>'}</span>`, eff: `<span class="c-eff${eff ? '' : ' empty'}">${eff || '<span class="nil">—</span>'}</span>` };
@@ -4215,10 +4250,10 @@ const resetLabel = (r) => ({ short: 'Short Rest', short1: 'one back on a Short R
 function defencesCardHtml(DF) {
   const chip = (e) => `<span class="df-chip${e.own ? ' own' : ''}" title="${esc(e.why + (e.note ? ': ' + e.note : ''))}">${esc(e.what)} <small>${esc(e.why)}</small>${e.own ? `<button class="x-sm" data-act="defDel" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.what)}">×</button>` : ''}</span>`;
   const row = (label, list) => `<div class="df-row"><span class="df-k">${label}</span><span class="df-v">${list.length ? list.map(chip).join('') : '<span class="muted">None</span>'}</span></div>`;
-  const KIND = { resist: 'Resistance', immune: 'Immunity', vuln: 'Vulnerability', saves: 'Saves', checks: 'Checks' };
+  const KIND = { resist: 'Resistance', immune: 'Immunity', vuln: 'Vulnerability', saves: 'Saves', checks: 'Checks', attacks: 'Attacks', init: 'Initiative', insp: 'Heroic Inspiration', dmg: 'Damage', death: 'Death Saves' };
   const groups = new Map();
   for (const e of DF.when) { const k = `${e.kind}|${e.why}|${e.when}`; if (!groups.has(k)) groups.set(k, { ...e, whats: [] }); groups.get(k).whats.push(e.what); }
-  const when = groups.size ? `<details class="df-when"><summary>Only sometimes (${groups.size})</summary>${[...groups.values()].map((g) => `<div class="df-w"><b>${KIND[g.kind]}</b>: ${esc(g.whats.join(', '))} <span class="muted small">· ${esc(g.why)} · ${esc(g.when)}</span></div>`).join('')}</details>` : '';
+  const when = groups.size ? `<details class="df-when"><summary>Only sometimes (${groups.size})</summary>${[...groups.values()].map((g) => `<div class="df-w"><b>${KIND[g.kind] || esc(String(g.kind || 'Rule').replace(/^./, (m) => m.toUpperCase()))}</b>: ${esc(g.whats.join(', '))} <span class="muted small">· ${esc(g.why)} · ${esc(g.when)}</span></div>`).join('')}</details>` : '';
   return `<div class="card" id="defCard"><h3><span class="grow">Defences</span><button class="sm" data-act="defAdd">+ Add</button></h3>
     ${row('Resistances', DF.resist)}${row('Immunities', DF.immune)}${row('Vulnerabilities', DF.vuln)}${when}</div>`;
 }
@@ -5267,6 +5302,13 @@ async function onClick(ev) {
     case 'spDmg': { const e = LB().byId(el.dataset.id); if (!e) return; const cast = D.casting.find((x) => x.cls === el.dataset.cls) || D.casting[0]; const sl = characterSpells(CL(), LB()), sp = el.dataset.si !== '' && el.dataset.si != null ? sl.find((x) => x.index === +el.dataset.si) : null; const { effects } = A.spellEffect(sp?.entry || e, D.totalLevel, cast ? D.mods[cast.ability] : 0, sp ? spellDamageBonus(D, sp, e, sl) : null, null); return rollEffect({ name: e.name, effects }, +el.dataset.i); }
     case 'spOwn': return spellOwnDialog(+el.dataset.i);
     case 'aDmg': { const r = actRow(el.dataset.key); if (!r) return; await rollEffect(r, +el.dataset.i); return r.attackKey && r.group === 'action' ? markAttack(D.attacks.find((x) => x.key === r.attackKey), 'dmg') : markEco(r.group); }
+    case 'spendTemp': {
+      const e = (D.onSpend || []).find((x) => x.rk === el.dataset.k); if (!e) return;
+      const r = spendTempAmount(e), had = +CL().play?.temp || 0;
+      if (r.n <= had) return toast(`You already have ${had} Temporary Hit Points; ${r.n} would not add to them (they don’t add up).`, 'warn');
+      await apply(P.setTempHp(CL(), r.n));
+      return toast(`${esc(e.why.replace(/^[^:]*:\s*/, ''))}: <b>${r.n} Temporary Hit Points</b> (${esc(r.how)})`, 'ok done', 4000, true);
+    }
     case 'ruleOk': case 'ruleNo': case 'ruleReset': {
       // The player's verdict on one of the sheet's readings: kept with the character, so it's asked once.
       const rr = { ...(CL().ruleReview || {}) };

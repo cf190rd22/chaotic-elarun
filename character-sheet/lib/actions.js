@@ -182,7 +182,9 @@ export function spendFor(trackers, text) {
     if (!tr.active) continue;
     const words = trackerWords(tr.label); if (!words) continue;
     const re = new RegExp(`\\b(?:expend|expends|expending|spend|spends|spending)(?:\\s+and\\s+roll)?\\s+(?:(\\d+|a|an|one|two|three|four|five|six)\\s+)?(?:or more\\s+)?(?:single\\s+)?(?:(?:use|uses|charge|charges|die|dice|point|points)\\s+(?:of|from)\\s+)?(?:your\\s+|the\\s+|those\\s+|this class[’']s\\s+|your\\s+[A-Z][a-z]+[’']s\\s+)?${words}\\b`, 'i');
-    const m = re.exec(t);
+    let m = re.exec(t);
+    // "When you expend a Focus Point, you can also gain …" (Bruised Ego): what happens when you spend one, not a cost.
+    if (m && /\b(?:When|Whenever|Each time|If) you\s*$/i.test(t.slice(Math.max(0, m.index - 20), m.index))) m = null;
     if (m && (!best || m.index < best.at)) best = { tracker: tr, n: m[1] ? (+m[1] || NUMW[m[1].toLowerCase()] || 1) : 1, at: m.index };
     // A cost you choose: "spend the number of Sorcery Points that it costs", "expend 1 to 5 Sorcery Points", "spend at least 1 Sorcery Point".
     const v = new RegExp(`\\b(?:expend|spend)s?\\s+(?:the number of|any number of|a number of|at least \\d+|\\d+ to \\d+|one or more|(?:\\d+|one) or more)\\s+(?:of\\s+)?(?:your\\s+)?${words}\\b`, 'i').exec(t);

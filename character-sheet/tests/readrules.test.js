@@ -55,3 +55,15 @@ test('anything else that changes a number or roll is flagged, with the sheet’s
   assert.equal(ruleLike('You can finish a Long Rest in 4 hours if you spend those hours in a trancelike meditation.'), 'A rule to remember');
   assert.equal(ruleLike('Increase your Strength or Dexterity score by 1, to a maximum of 20.'), null, 'the feat picker does it');
 });
+
+import { readSpendTemp } from '../lib/defences.js';
+import { spendFor } from '../lib/actions.js';
+test('Bruised Ego: Temporary Hit Points when you spend a Focus Point, twice while Bloodied; the trigger is not a cost', () => {
+  const s = 'When you expend a Focus Point, you can also gain Temporary Hit Points equal to your Wisdom modifier (minimum of 1 Temporary Hit Point).';
+  const r = readSpendTemp(s, 'While you are Bloodied, you gain twice that amount instead.');
+  assert.deepEqual({ spend: r.spend, ab: r.ab, min: r.min, m: r.bloodiedMult }, { spend: 'Focus Point', ab: 'WIS', min: 1, m: 2 });
+  assert.equal(readSpendTemp('You can expend 1 Focus Point to take the Dash action.'), null);
+  const fp = [{ active: true, label: 'Focus Points' }];
+  assert.equal(spendFor(fp, s), null, 'Bruised Ego costs nothing');
+  assert.equal(spendFor(fp, 'Whenever a creature deals damage to you, you can take a Reaction and expend 1 Focus Point to target that creature.').n, 1, 'Irrational Retaliation costs one');
+});

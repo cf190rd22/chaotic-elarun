@@ -277,6 +277,18 @@ export function guessRule(s) {
 }
 /* A sentence that leans on the one before ("you gain twice that amount instead"): shown with it, so it reads whole. */
 const BACKREF = /\b(?:that|those|it|its|this|these|them|instead|the bonus|the extra|the same|the roll|the number)\b/i;
+/** "When you expend a Focus Point, you can also gain Temporary Hit Points equal to your Wisdom modifier (minimum of 1
+    Temporary Hit Point)." → { spend: 'Focus Point', ab: 'WIS', min: 1, bloodiedMult: 2 (from the next sentence), label }. */
+export function readSpendTemp(s, next = '') {
+  const m = /^(?:When|Whenever|Each time) you (?:expend|spend) (?:(?:a|an|one|any number of|one or more|\d+(?: or more)?) )?(?:of your )?([A-Z][\w’' ]*?)s?,(?: you can)?(?: also)? gain (?:a number of )?Temporary Hit Points equal to (?:your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier|your (Proficiency Bonus)|(\d+))(?: \(minimum of (\d+)[^)]*\))?/i.exec(String(s).trim());
+  if (!m) return null;
+  const ab = m[2] ? ABN[Object.keys(ABN).find((k) => new RegExp(k, 'i').test(m[2]))] : null;
+  const k = /^While you (?:are|’re|'re) Bloodied, you gain (twice|three times) that amount instead\.?$/i.exec(String(next).trim());
+  const mult = k ? (/twice/i.test(k[1]) ? 2 : 3) : 0;
+  const base = ab ? `your ${m[2]} modifier${m[5] ? ` (minimum ${m[5]})` : ''}` : m[3] ? 'your Proficiency Bonus' : m[4];
+  return { spend: m[1].trim(), ab, pb: !!m[3], n: m[4] ? +m[4] : null, min: m[5] ? +m[5] : null, bloodiedMult: mult,
+    label: `Temporary Hit Points equal to ${base} when you spend a ${m[1].trim()}${mult ? `; ${mult === 2 ? 'twice' : 'three times'} that while Bloodied` : ''}` };
+}
 export const ruleKey = (why, s) => `${fold(why)}|${fold(s).slice(0, 90)}`;
 /* A sentence with game terms in it is a rule; one without ("You are small and thin for your species") is colour. */
 /* A sentence that tells you what you can do or have, not colour ("Damage dealt to you is damage dealt to your pride"). */
@@ -309,7 +321,7 @@ function ruleLike0(s, why = '') {
 }
 
 export function defences(c, lib, d = null) {
-  const res = { resist: [], immune: [], vuln: [], saves: [], checks: [], init: [], attacks: [], insp: [], dmg: [], when: [], unread: [], stateNotes: [] };
+  const res = { resist: [], immune: [], vuln: [], saves: [], checks: [], init: [], attacks: [], insp: [], dmg: [], when: [], unread: [], stateNotes: [], onSpend: [] };
   const review = c.ruleReview || {};
   const seen = new Set();
   const add = (kind, what, why, { note = '', when: when0 = '', own = false, id = null, x = null, more = null } = {}) => {
@@ -327,7 +339,19 @@ export function defences(c, lib, d = null) {
     // Options a feature offers ("Choose one of the following") count only once chosen, as your own feature.
     const optionAt = String(text || '').search(/\bone of the following\b|\bchoose one\b|\bof your choice from the following\b/i);
     const usedS = new Set(ruleSentences(text).filter((x) => x.used).map((x) => x.s));
-    for (const s of sentences(text)) {
+    const all = sentences(text), skip = new Set();
+    for (const [si, s] of all.entries()) {
+      if (skip.has(si)) { prev = s; continue; }
+      // "When you expend a Focus Point, you can also gain Temporary Hit Points equal to your Wisdom modifier": given
+      // when you spend one (and "While you are Bloodied, you gain twice that amount instead" right after it).
+      const sp = readSpendTemp(s, all[si + 1] || '');
+      if (sp) {
+        const rk = ruleKey(why, s), said = review[rk];
+        if (sp.bloodiedMult) skip.add(si + 1);
+        if (said === 'no') res.unread.push({ why, label: 'You said the sheet’s reading was wrong', s: sp.bloodiedMult ? `${s} ${all[si + 1]}` : s, rk, guess: sp.label });
+        else res.onSpend.push({ ...sp, why, s: sp.bloodiedMult ? `${s} ${all[si + 1]}` : s, rk, ...(said !== 'ok' ? { review: true } : {}) });
+        prev = s; continue;
+      }
       const got = readSentence(s, { itemName: item });
       if (!got.length && !(optionAt >= 0 && String(text).indexOf(s) > optionAt) && !usedS.has(s) && alwaysRule(s)) { const label = ruleLike(s, why); if (label && !(species && label === 'A sense') && !res.unread.some((u) => u.why === why && u.s === s)) res.unread.push({ why, label, s, ctx: BACKREF.test(s) ? prev : '', guess: guessRule(s) }); }
       // What a feature does while you're Bloodied that the sheet can't put in a number (Bruised Ego: twice the

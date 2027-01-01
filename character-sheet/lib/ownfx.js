@@ -82,6 +82,42 @@ export function fxSaveExtras(c, ab, ctx = {}, states = {}, itemOn = null) {
     ((r.what === 'adv' || r.what === 'dis') && (r.sub === `save:${ab}` || r.sub === 'allSaves'))))
     .map((r) => ({ label: againstText(r.only), why: r.src, ...(r.what === 'adv' || r.what === 'dis' ? { x: r.what } : { n: fxValue(r.value, ctx) }) }));
 }
+/** A player's own rows about d20 rolls, in the shape the sheet's notes under Saving throws and Skills use, so a player who
+    rolls real dice sees every one: { saves: [{ what, x, why, stateLabel, own }], rolls: [...] }. */
+export function fxRollNotes(c, ctx = {}) {
+  const out = { saves: [], rolls: [] };
+  const AD = Object.fromEntries(FX_AD);
+  const target = (what, sub) => {
+    if (what === 'save') return ['saves', `${AB[sub] || sub} saves`];
+    if (what === 'allSaves') return ['saves', 'saves'];
+    if (what === 'conc') return ['saves', 'Concentration saves'];
+    if (what === 'check') return ['rolls', `${AB[sub] || sub} checks`];
+    if (what === 'skill') return ['rolls', `${sub} checks`];
+    if (what === 'initiative') return ['rolls', 'Initiative'];
+    if (what === 'attack') return ['rolls', 'attack rolls'];
+    if (what === 'spellAttack') return ['rolls', 'spell attack rolls'];
+    if (what === 'd20') return ['rolls', 'd20 Tests'];
+    return null;
+  };
+  for (const r of fxRows(c)) {
+    let t;
+    if (r.what === 'note') {   // a reminder about a roll ("Advantage on Wisdom (Survival) checks made to forage…") is listed there too
+      const m = /^\s*(Advantage|Disadvantage|[+-]\d+)\b[^.]*?\b(saves?|saving throws?|checks?|Initiative|attack rolls?|d20 Tests?)\b/i.exec(r.note || '');
+      if (m) out[/^sav/i.test(m[2]) ? 'saves' : 'rolls'].push({ what: r.note.trim().replace(/\.$/, ''), ...(/^[+-]/.test(m[1]) ? {} : { x: /^a/i.test(m[1]) ? 'adv' : 'dis' }), why: r.src, own: true, fx: true, ...(r.when && r.when !== 'always' ? { stateLabel: fxWhenText(r) } : {}) });
+      continue;
+    }
+    if (r.what === 'adv' || r.what === 'dis') {
+      const [k, rest] = String(r.sub || '').split(':');
+      t = target(k, rest) || (AD[k] ? ['rolls', AD[k].replace(/^./, (x) => x.toLowerCase())] : null);
+    } else if (NUMERIC.has(r.what)) t = target(r.what, r.sub);
+    if (!t) continue;
+    const onlyT = fxIsAgainst(r) ? ` ${againstText(r.only).replace(/^Saves /, '')}` : r.only ? ` (${((FX_ONLY.find(([k]) => k === r.only) || [0, r.only])[1]).toLowerCase()})` : '';
+    const n = r.what === 'adv' || r.what === 'dis' ? null : fxValue(r.value, ctx), how = isModeRef(r.value) ? ` (${fxValueText(r.value)})` : '';
+    const what = n == null ? `${r.what === 'adv' ? 'Advantage' : 'Disadvantage'} on ${t[1]}${onlyT}` : `${n < 0 ? '' : '+'}${n} on ${t[1]}${onlyT}${how}`;
+    out[t[0]].push({ what, ...(n == null ? { x: r.what } : {}), why: r.src, own: true, fx: true, ...(r.when && r.when !== 'always' ? { stateLabel: fxWhenText(r) } : {}) });
+  }
+  return out;
+}
 /** Reminders: [{ why, s, when }]. */
 export const fxNotes = (c) => fxRows(c).filter((r) => r.what === 'note' && r.note).map((r) => ({ why: r.src, s: r.note, when: r.when || 'always' }));
 /** Temporary Hit Points taken by a button: [{ why, value, label }]. */

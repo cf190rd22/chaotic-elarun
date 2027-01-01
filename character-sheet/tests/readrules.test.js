@@ -103,3 +103,17 @@ test('own effects: a save bonus only against a condition stays off the number an
   assert.equal(OF.fxSaveExtras(c, 'STR', ctx, {}).length, 1, 'the Wisdom-only Advantage is not offered on a Strength save');
   assert.match(OF.fxText(c.fx['Feat: Grizzled'].rows[0] && { ...c.fx['Feat: Grizzled'].rows[0], src: 'Feat: Grizzled' }), /against the Frightened condition/);
 });
+
+test('own effects about rolls are listed under Saving throws and Skills, with when they count', async () => {
+  const OF = await import('../lib/ownfx.js');
+  const c = { fx: { 'Feat: Grizzled': { rows: [
+    { what: 'allSaves', value: 'PB', only: 'against:Frightened', when: 'always' },
+    { what: 'adv', sub: 'save:DEX', when: 'bloodied' },
+    { what: 'note', note: 'Advantage on Wisdom (Survival) checks made to forage for food and water', when: 'always' },
+    { what: 'speed', value: 10, when: 'always' }] } } };
+  const n = OF.fxRollNotes(c, { mods: { STR: 0, DEX: 0, CON: 0, INT: 0, WIS: 3, CHA: 0 }, pb: 4 });
+  assert.deepEqual(n.saves.map((e) => [e.what, e.x || '', e.stateLabel || '']), [
+    ['+4 on saves against the Frightened condition (your Proficiency Bonus)', '', ''],
+    ['Advantage on Dexterity saves', 'adv', 'while you’re Bloodied']]);
+  assert.deepEqual(n.rolls.map((e) => [e.what, e.x]), [['Advantage on Wisdom (Survival) checks made to forage for food and water', 'adv']]);
+});

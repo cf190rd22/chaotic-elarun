@@ -200,6 +200,12 @@ export function spendFor(trackers, text) {
  * two Unarmed Strikes as a Bonus Action." Only ones you take (an action, Bonus Action or Reaction) or that spend
  * from a tracker. [{ name, text }], and the text left over for the feature itself.
  */
+/** A feature whose named parts are options to choose between, not separate uses. */
+export function isChoiceOfOptions(text) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  if (/\bgains? the following options\b/i.test(t)) return false;   // new uses added to another feature (Magic Item Tinker)
+  return /\b(?:choose one of the following|(?:do|gain|create|radiates?|take) one of the following|one of the following (?:benefits|effects|options|auras|armor models|forms)|options? of your choice|with the following options|choose (?:one|the option|an option)[^.]{0,60}each time|(?:based on|depends on) the [\w ]{3,30}? (?:you chose|chosen|you have))\b/i.test(t);
+}
 export function featureParts(text, trackers = [], parent = '') {
   const parts = [], rest = [];
   // A lead-in that is the feature itself ("Using Bardic Inspiration." in Bardic Inspiration, "Dual Shot." in Dual Shot) stays in it: the feature's own row takes its action.
@@ -669,7 +675,9 @@ export function actionRows(c, lib, d) {
   for (const f of feats) {
     if (/^(spellcasting|pact magic|ability score improvement|epic boon)$/i.test(cleanName(f.name))) continue;
     // The named uses inside it (Monk's Focus: Flurry of Blows, Patient Defense, Step of the Wind): each its own row.
-    const { parts, rest } = featureParts(f.text, d.trackers, cleanName(f.name));
+    // Options you choose between (Armor Model, Charger, Final Night Catharsis): one row with all of them, never a row each as
+    // if you had them all. Uses you pick as you go, each its own action (Monk's Focus, Channel Divinity), stay apart.
+    const { parts, rest } = isChoiceOfOptions(f.text) ? { parts: [], rest: f.text } : featureParts(f.text, d.trackers, cleanName(f.name));
     for (const p of parts) {
       const sp = spendFor(d.trackers, p.text), tr = trackerFor(d.trackers, p.name) || sp?.tracker || null;
       // A use headed with a bare rules word (Lucky's "Advantage." and "Disadvantage."): not a name to show. Uses like that

@@ -142,3 +142,14 @@ test('species: a list opened by a later paragraph stays with its trait (Celestia
   assert.ok(t[1].eachTime && /Heavenly Wings\. You have a Fly Speed/.test(t[1].full));
   assert.ok(!/Fly Speed/.test(t[1].text), 'an option is not read as always on');
 });
+
+test('Actions: options you choose between stay one row; separate uses stay apart', async () => {
+  const { isChoiceOfOptions } = await import('../lib/actions.js');
+  assert.ok(isChoiceOfOptions('When you do so, choose one of the following armor models: Dreadnaught, Guardian, or Infiltrator.'));
+  assert.ok(isChoiceOfOptions('You gain one of the following options of your choice.\nJealousy. …\nTerror. …'));
+  assert.ok(isChoiceOfOptions('The effect is based on the environment you chose for your Storm Aura.\nDesert. …'));
+  assert.ok(isChoiceOfOptions('The effect depends on the rune you have inscribed. Blood. … Frost. …'));
+  assert.ok(!isChoiceOfOptions('Your focus and martial training allow you to harness extraordinary energy. Flurry of Blows. … Patient Defense. …'), "Monk's Focus");
+  assert.ok(!isChoiceOfOptions('Each time you use this class’s Channel Divinity, choose which Channel Divinity effect from this class to create.'), 'Channel Divinity');
+  assert.ok(!isChoiceOfOptions('Your Replicate Magic Item feature gains the following options.'), 'Magic Item Tinker');
+});

@@ -16,6 +16,13 @@ export function fakeGitHub({ isPrivate = true, token = 'tok', tokens = [token] }
     if (rest === '/commits') { const p = u.searchParams.get('path'); return json(200, commits.filter((c) => c.path === p).reverse().map((c) => ({ sha: 'c' + c.sha, commit: { message: c.message, committer: { date: c.date } } }))); }
     if (!rest.startsWith('/contents/')) return json(404, {});
     const path = decodeURIComponent(rest.slice(10));
+    if (init.method === 'DELETE') {
+      const body = JSON.parse(init.body), cur = files.get(path);
+      if (!cur) return json(404, {});
+      if (body.sha !== cur.sha) return json(409, { message: 'does not match' });
+      files.delete(path); commits.push({ sha: sha(), path, b64: '', date: new Date().toISOString(), message: body.message });
+      return json(200, { commit: {} });
+    }
     if ((init.method || 'GET') === 'PUT') {
       const body = JSON.parse(init.body), cur = files.get(path);
       if (cur && body.sha !== cur.sha) return json(409, { message: 'does not match' });

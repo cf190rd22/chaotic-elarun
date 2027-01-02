@@ -70,6 +70,11 @@ export function github(cfg, fetchImpl = globalThis.fetch) {
       if (!j) throw new SyncError(noWrite(), 404);
       return j.content.sha;
     },
+    /** Delete a file (sha: the version being deleted). False if it was already gone. */
+    async remove(p, sha, message) {
+      const j = await call(`${base}/contents/${path(p)}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, sha, ...(cfg.branch ? { branch: cfg.branch } : {}) }) });
+      return !!j;
+    },
     /** Files in a folder: [{ name, path, sha }]. */
     async list(p) { const j = await call(`${base}/contents/${path(p)}${ref}`); return Array.isArray(j) ? j.filter((x) => x.type === 'file').map((x) => ({ name: x.name, path: x.path, sha: x.sha })) : []; },
     /** Earlier versions of a file, newest first: [{ sha, date, message }]. */
@@ -248,6 +253,36 @@ export async function syncCharacter(gh, folder, local, st = {}, device = '', kno
       throw e;
     }
   }
+}
+
+/** The characters wiped everywhere: { [fileId]: { name, at } }, kept in <folder>/deleted.json so no device
+    sends them back or fetches them again. A copy saved after the wipe (imported again, changed offline) is kept. */
+export const deletedPath = (folder) => `${folder || 'sheet-data'}/deleted.json`;
+export async function readDeleted(gh, folder) {
+  const got = await gh.read(deletedPath(folder));
+  if (!got) return { sha: null, list: {} };
+  try { const j = JSON.parse(got.text); return { sha: got.sha, list: j && typeof j.deleted === 'object' ? j.deleted : {} }; } catch { return { sha: got.sha, list: {} }; }
+}
+/** Was this character wiped everywhere (and not saved again since)? */
+export const isWiped = (list, c) => { const t = list && list[fileId(c.id)]; return !!t && !(c.savedAt && t.at && c.savedAt > t.at); };
+/** Wipe characters from GitHub: their files, their inboxes, and a note in deleted.json. chars: [{ id, name }].
+    Returns { removed: [names], failed: [{ name, why }] }. */
+export async function wipeCharacters(gh, folder, chars, device = '') {
+  const at = new Date().toISOString(), out = { removed: [], failed: [] };
+  for (let attempt = 0; ; attempt++) {   // the note first, so a device syncing meanwhile can't put a file back
+    const d = await readDeleted(gh, folder), list = { ...d.list };
+    for (const c of chars) list[fileId(c.id)] = { name: c.name || '', at };
+    try { await gh.write(deletedPath(folder), JSON.stringify({ format: 'elarun-deleted', deleted: list }, null, 1), d.sha, `Deleted ${chars.map((c) => c.name || c.id).join(', ')}${device ? ` on ${device}` : ''}`); break; }
+    catch (e) { if (e.message === 'conflict' && attempt < 2) continue; throw e; }
+  }
+  const files = [...await gh.list(`${folder || 'sheet-data'}/characters`), ...await gh.list(`${folder || 'sheet-data'}/library`)];
+  for (const c of chars) {
+    try {
+      for (const p of [charPath(folder, c.id), libPath(folder, c.id)]) { const f = files.find((x) => x.path === p); if (f) await gh.remove(p, f.sha, `${c.name || 'Character'}: deleted${device ? ` on ${device}` : ''}`); }
+      out.removed.push(c.name || c.id);
+    } catch (e) { out.failed.push({ name: c.name || c.id, why: e.message }); }
+  }
+  return out;
 }
 
 /** Ids from the files in the characters folder: [{ id, sha, path }]. */

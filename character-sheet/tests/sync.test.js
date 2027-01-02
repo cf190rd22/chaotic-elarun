@@ -98,3 +98,19 @@ test('a save that changes nothing sent (only device fields) makes no commit', as
   assert.equal(again.action, 'none');
   assert.equal(fake.commits.length, 1);
 });
+
+test('wiping characters removes their files and notes them, so no device sends or fetches them again', async () => {
+  const { wipeCharacters, readDeleted, isWiped, libPath } = await import('../lib/sync.js');
+  const fake = fakeGitHub(), gh = github(cfg, fake.fetch);
+  const a = char(), b = char({ id: 'c2', name: 'Bo' });
+  await syncCharacter(gh, 'sheet-data', a, {}); await syncCharacter(gh, 'sheet-data', b, {});
+  await gh.write(libPath('sheet-data', 'c1'), '{}', null, 'inbox');
+  const r = await wipeCharacters(gh, 'sheet-data', [{ id: 'c1', name: 'Ves' }, { id: 'c2', name: 'Bo' }], 'Tablet');
+  assert.deepEqual(r, { removed: ['Ves', 'Bo'], failed: [] });
+  assert.deepEqual((await listCharacters(gh, 'sheet-data')).length, 0);
+  assert.equal(fake.text(libPath('sheet-data', 'c1')), null);
+  const { list } = await readDeleted(gh, 'sheet-data');
+  assert.ok(isWiped(list, a) && isWiped(list, b));
+  assert.equal(isWiped(list, char({ savedAt: '2999-01-01T00:00:00.000Z' })), false, 'a copy saved after the wipe is kept');
+  assert.equal(isWiped(list, char({ id: 'c3' })), false);
+});

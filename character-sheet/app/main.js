@@ -7426,10 +7426,74 @@ async function lookReset() {
   for (const k of ['font', 'density', 'hspacing', 'detail', 'areaSize', 'tabIcons', 'tabSize', 'tabShow', 'tabZoom', 'tabPlace', 'pageSpacing', 'listView', 'vtInline', 'vtFlow', 'dockColours', 'boxColours', 'levelHeadCols', 'barIcons', 'iconColours', 'dockNudge', 'dockPos', 'dockFold', 'ovStyle', 'lookOpen']) { try { localStorage.removeItem('elarun.sheet.' + k); } catch { /* blocked */ } }
   location.reload();
 }
-async function deletePickDialog() {
-  const v = await ask('Delete a character', `<p>Pick the character to delete. You'll be asked again before anything goes.</p><div class="choice">${state.chars.map((c) => `<button type="button" data-del="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>`, [{ label: 'Cancel', value: null }],
-    { onBody: (ev, finish) => { const d = ev.target.closest('[data-del]'); if (d) finish(d.dataset.del); } });
-  if (v) return deleteCharacterDialog(v);
+/** Delete characters: pick one or many, from this device and (when synced) GitHub too, after one password.
+    GitHub keeps a note of them (deleted.json), so no device sends them back or fetches them again. */
+async function deletePickDialog(pre = []) {
+  const synced = syncOn();
+  let remoteOnly = [];
+  if (synced && navigator.onLine) {
+    try { remoteOnly = (await Y.listCharacters(ghFor(), state.sync.folder)).filter((f) => !state.chars.some((c) => Y.fileId(c.id) === f.id)).map((f) => ({ id: f.id, name: state.partyCache?.[f.id]?.name || f.id, remote: true })); } catch { remoteOnly = []; }
+  }
+  const all = [...state.chars.map((c) => ({ id: c.id, name: c.name || 'Unnamed' })), ...remoteOnly];
+  if (!all.length) { toast('No characters to delete'); return; }
+  const row = (x) => `<label class="row del-row"><input type="checkbox" data-wipe="${esc(x.id)}" ${pre.includes(x.id) ? 'checked' : ''}> <span class="grow">${esc(x.name)}${x.remote ? ' <span class="muted small">(only on GitHub)</span>' : ''}</span></label>`;
+  let el = null;
+  const v = await ask('Delete characters', `<p>Tick the characters to delete. You’ll be asked for a password once, then they all go.</p>
+    <label class="row del-row"><input type="checkbox" id="wipeAll"> <b>Select all</b></label>
+    <div class="del-list">${all.map(row).join('')}</div>
+    ${synced ? '<label class="row"><input type="checkbox" id="wipeGh" checked> Delete from GitHub too, so no device brings them back</label>' : ''}
+    <label class="row"><input type="checkbox" id="wipeCopy" ${synced ? '' : 'checked'}> Save a copy of each first (you can import it again)</label>`,
+  [{ label: 'Cancel', value: null }, { label: 'Delete…', value: 'go', kind: 'danger' }],
+  { onOpen: (d) => { el = d; const boxes = () => [...d.querySelectorAll('[data-wipe]')];
+    d.querySelector('#wipeAll').addEventListener('change', (e) => boxes().forEach((b) => { b.checked = e.target.checked; }));
+    d.addEventListener('change', (e) => { if (e.target.dataset.wipe != null) d.querySelector('#wipeAll').checked = boxes().every((b) => b.checked); }); } });
+  if (v !== 'go' || !el) return;
+  const ids = [...el.querySelectorAll('[data-wipe]:checked')].map((b) => b.dataset.wipe);
+  const fromGh = synced && !!el.querySelector('#wipeGh')?.checked, withCopy = !!el.querySelector('#wipeCopy')?.checked;
+  const pick = all.filter((x) => ids.includes(x.id)), here = pick.filter((x) => !x.remote);
+  if (!pick.length) { toast('Nothing ticked', 'warn'); return deletePickDialog(); }
+  if (!fromGh && !here.length) { toast('Those are only on GitHub: tick “Delete from GitHub too”', 'warn'); return deletePickDialog(ids); }
+  if (!(await wipePasswordOk(pick, fromGh))) return;
+  if (fromGh && !navigator.onLine) { toast('Not deleted: no connection to GitHub. Try again when you’re online, or untick “Delete from GitHub too”.', 'warn', 6000); return; }
+  // Nothing else syncing meanwhile, so no device-side round puts a file back between the steps.
+  clearTimeout(syncRun.timer);
+  for (let i = 0; syncRun.busy && i < 100; i++) await new Promise((r) => setTimeout(r, 200));
+  syncRun.busy = true;
+  let gone = null;
+  try {
+    if (fromGh) {
+      try { gone = await Y.wipeCharacters(ghFor(), state.sync.folder, pick.map((x) => ({ id: x.id, name: x.name })), state.sync.device || guessDevice()); }
+      catch (err) { await ask('Not deleted', `<p>GitHub couldn’t be changed, so nothing was deleted: ${esc(err.message)}</p>`); return; }
+    }
+    const copies = withCopy ? here.map((x) => characterFile(state.chars.find((c) => c.id === x.id))) : [];
+    copies.forEach((f, i) => setTimeout(() => saveBlob(f.text, f.name), 300 + i * 400));
+    const states = (await Store.getMeta('syncState')) || {};
+    for (const x of here) { await Store.deleteCharacter(x.id); delete states[x.id]; }
+    await Store.setMeta('syncState', states);
+    if (state.partyCache) { for (const x of pick) delete state.partyCache[Y.fileId(x.id)]; await Store.setMeta('partyCache', state.partyCache); }
+    state.chars = state.chars.filter((c) => !ids.includes(c.id));
+    if (state.char && ids.includes(state.char.id)) { state.char = state.chars[0] || null; state.savedAt = state.char?.savedAt || null; await Store.setMeta('lastChar', state.char?.id || null); }
+  } finally { syncRun.busy = false; }
+  render(); renderParty();
+  const names = pick.map((x) => x.name).join(', ');
+  if (gone?.failed.length) await ask('Partly deleted', `<p>Deleted: ${esc(names)}. GitHub wouldn’t remove the file of ${esc(gone.failed.map((f) => f.name).join(', '))} (${esc(gone.failed[0].why)}), but it’s marked as deleted, so no device will fetch it again.</p>`);
+  else toast(`Deleted${fromGh ? ' here and from GitHub' : ' from this device'}: ${esc(names)}`, '', 5000);
+}
+/** One password before deleting: the books password or the party password kept on this device; with neither, type DELETE. */
+async function wipePasswordOk(pick, fromGh) {
+  const what = `<p>${pick.length === 1 ? `<b>${esc(pick[0].name)}</b> goes` : `These ${pick.length} go`} from this device${fromGh ? ' and from GitHub' : ''}: ${esc(pick.map((x) => x.name).join(', '))}.</p>`;
+  const books = await Store.getMeta('booksLock'), party = state.sync?.libKey && state.sync.libKey !== NO_LOCK ? state.sync.libKey : null;
+  if (!books?.hash && !party) {
+    let el = null;
+    const v = await ask('Delete for good?', `${what}<label>Type DELETE to confirm <input id="wipeWord" data-enter autocomplete="off"></label>`, [{ label: 'Cancel', value: null }, { label: 'Delete', value: 'ok', kind: 'danger' }], { onOpen: (d) => { el = d; d.querySelector('#wipeWord').focus(); } });
+    if (v !== 'ok') return false;
+    if ((el?.querySelector('#wipeWord')?.value || '').trim() !== 'DELETE') { toast('Not deleted: type DELETE in capitals', 'warn'); return false; }
+    return true;
+  }
+  const pw = await askPassword('Delete for good?', `${what}<p class="small muted">Your ${books?.hash && party ? 'books password or party password' : books?.hash ? 'books password' : 'party password'}, please.</p>`);
+  if (pw == null) return false;
+  if ((party && pw === party) || (books?.hash && (await pwHash(pw, books.salt)) === books.hash)) return true;
+  toast('Wrong password: nothing deleted', 'warn'); return false;
 }
 /** The single-file sheet keeps itself up to date from GitHub (tools/boot.js): which copy is running, check now, or use the file's own copy. */
 async function sheetVersionDialog() {
@@ -7480,7 +7544,7 @@ async function openMenu(startAt = null) {
       it('carry', 'fa:weight-hanging', `Carrying capacity: ${lsGet('carry', false) ? 'on' : 'off'}`, 'Show weight carried on Items'),
       it('restNotes', 'fa:moon', 'Rest notes', 'What to remember on a Short or Long Rest', { dis: !C }),
       it('history', 'fa:clock-rotate-left', 'History', 'Restore an earlier version', { dis: !C }),
-      it('delete', 'fa:trash-can', 'Delete a character…', '', { dis: !state.chars.length, danger: true }),
+      it('delete', 'fa:trash-can', 'Delete characters…', '', { dis: !state.chars.length, danger: true }),
     ] },
     { k: 'files', icon: 'fa:cloud-arrow-up', name: 'Save, sync and files', items: [
       it('sync', 'fa:arrows-rotate', 'Sync with GitHub', syncStateText() || 'Off'),
@@ -7880,31 +7944,12 @@ async function booksPasswordDialog() {
 async function openCharacters() {
   if (!state.chars.length) return newCharacterDialog();
   const rows = () => state.chars.map((c) => { let line = ''; try { const d = derive(c, state.lib); line = `Level ${d.totalLevel} ${d.classes.map((k) => k.cls).join('/')}`; } catch { /* ignore */ } return `<div class="opt-row"><button type="button" class="grow" data-open="${esc(c.id)}"><span><b>${esc(c.name)}</b> <span class="muted small">${esc(line)} · code ${codeOf(c.id)}</span></span><span class="muted small">${dateTime(c.savedAt)}</span></button></div>`; }).join('');
-  const v = await ask('Characters', `<div class="choice" id="chList">${rows()}</div><p class="small muted">To delete a character: Menu ⋯ → Delete a character.</p>`, [{ label: 'New character', value: 'new' }, { label: 'Import character', value: 'import' }, { label: 'Close', value: null }],
+  const v = await ask('Characters', `<div class="choice" id="chList">${rows()}</div><p class="small muted">To delete characters: Menu ⋯ → Delete characters.</p>`, [{ label: 'New character', value: 'new' }, { label: 'Import character', value: 'import' }, { label: 'Close', value: null }],
     { onBody: (ev, finish) => { const b = ev.target.closest('[data-open]'); if (b) finish('open:' + b.dataset.open); const d = ev.target.closest('[data-del]'); if (d) finish('del:' + d.dataset.del); } });
   if (v === 'import') return importCharacter();
   if (v === 'new') return newCharacterDialog();
-  if (v && v.startsWith('del:')) { await deleteCharacterDialog(v.slice(4)); return openCharacters(); }
+  if (v && v.startsWith('del:')) { await deletePickDialog([v.slice(4)]); return openCharacters(); }
   if (v && v.startsWith('open:')) { state.char = state.chars.find((c) => c.id === v.slice(5)); state.savedAt = state.char.savedAt; await Store.setMeta('lastChar', state.char.id); state.tab = 'features'; $('#main').style.display = ''; render(); }
-}
-
-async function deleteCharacterDialog(id) {
-  const c = state.chars.find((x) => x.id === id); if (!c) return;
-  const ok = await ask(`Delete ${c.name}?`, `<p>This removes <b>${esc(c.name)}</b> and its history from this device.</p>
-    <label class="row"><input type="checkbox" id="delCopy" ${state.sync?.token ? '' : 'checked'}> Save a copy of the file first (you can import it again)</label>
-    ${state.sync?.token ? '<p class="small muted">Its file on GitHub is left alone: delete that on GitHub if you want it gone everywhere, or another device will bring it back.</p>' : ''}`,
-  [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, kind: 'danger' }]);
-  if (!ok) return;
-  // The copy in the same form as Backup (it imports anywhere), offered through the phone's share sheet ("Save to
-  // Files") where it can be; otherwise downloaded once the character is gone, so leaving the page can't stop the delete.
-  const copy = $('#delCopy')?.checked ? characterFile(c) : null;
-  if (copy) { const r = await shareFile(copy.text, copy.name); if (r === 'cancelled') return toast(`${esc(c.name)} not deleted: the copy wasn’t saved`, 'warn', 5000); copy.done = r === true; }
-  await Store.deleteCharacter(id);
-  state.chars = state.chars.filter((x) => x.id !== id);
-  if (state.char?.id === id) { state.char = state.chars[0] || null; state.savedAt = state.char?.savedAt || null; await Store.setMeta('lastChar', state.char?.id || null); }
-  render();
-  toast(`${esc(c.name)} deleted`);
-  if (copy && !copy.done) setTimeout(() => saveBlob(copy.text, copy.name), 300);
 }
 
 async function openHistory() {
@@ -9697,7 +9742,17 @@ async function runSync({ pullAll = false, quiet = true } = {}) {
   try {
     const states = (await Store.getMeta('syncState')) || {};
     const remote = new Map((await Y.listCharacters(gh, folder)).map((x) => [x.id, x]));
+    // Deleted everywhere from another device: gone here too, rather than sent back (kept if changed here since).
+    const wiped = (await Y.readDeleted(gh, folder)).list;
+    report.wiped = [];
     let current = null;
+    for (const local of [...state.chars]) {
+      if (remote.has(Y.fileId(local.id)) || !Y.isWiped(wiped, local)) continue;
+      await Store.snapshot(local, 'Before it was deleted everywhere');
+      await Store.deleteCharacter(local.id); delete states[local.id];
+      state.chars = state.chars.filter((x) => x.id !== local.id); report.wiped.push(local.name);
+      if (state.char?.id === local.id) { state.char = state.chars[0] || null; state.savedAt = state.char?.savedAt || null; await Store.setMeta('lastChar', state.char?.id || null); current = state.char || true; }
+    }
     for (const local of [...state.chars]) {
       const known = remote.get(Y.fileId(local.id));
       const r = await Y.syncCharacter(gh, folder, local, states[local.id] || {}, cfg.device || guessDevice(), known ? known.sha : null, partySummary);
@@ -9722,6 +9777,7 @@ async function runSync({ pullAll = false, quiet = true } = {}) {
         const got = await gh.read(f.path);
         if (!got) continue;
         const c = Y.readSyncFile(got.text).character;
+        if (Y.isWiped(wiped, c)) continue;
         await Store.saveCharacter(c, { keepTime: true });
         state.chars.push(c); states[c.id] = { sha: got.sha, savedAt: c.savedAt, at: new Date().toISOString() };
         report.added.push(c.name);
@@ -9739,7 +9795,8 @@ async function runSync({ pullAll = false, quiet = true } = {}) {
     else await pullDmMessages(gh, folder).catch(() => {});   // players' messages to the DM
     syncRun.status = 'ok'; syncRun.at = new Date().toISOString(); syncRun.msg = '';
     for (const c of state.chars) markBackedUp(c);
-    if (current || report.added.length || report.library || partyChanged) render(); else renderSaveState();
+    if (current || report.added.length || report.wiped.length || report.library || partyChanged) render(); else renderSaveState();
+    if (report.wiped.length) toast(`Deleted on another device, so gone here too: ${report.wiped.join(', ')}`, 'warn', 6000);
     if (report.merged.length) toast(`${report.merged.join(', ')}: changed here and on another device, so both were put together. The version from before is in History.`, 'warn', 7000);
     else if (report.taken.length && !quiet) toast(`Updated from GitHub: ${report.taken.join(', ')}`);
     if (report.added.length) toast(`From GitHub: ${report.added.join(', ')}`, '', 5000);

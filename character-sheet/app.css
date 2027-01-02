@@ -3970,3 +3970,4 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 .fx-rev.fx-fold:not([open]) { padding-top: 4px; padding-bottom: 4px; }
 .fx-box-wrap { flex-basis: 100%; }
 .fx-todo-btn { background: rgba(168, 85, 247, .10); }
+.fx-done-btn { border-color: #4ade80 !important; color: #86efac; background: rgba(74, 222, 128, .08); }

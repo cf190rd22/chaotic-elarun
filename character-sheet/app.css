@@ -3917,3 +3917,5 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 .fx-rev-l li.fx-flag { color: var(--text); }
 .fx-rev-l .tag.chk { background: rgba(255, 183, 77, .16); color: #ffb74d; border: 1px solid rgba(255, 183, 77, .45); }
 .fx-rev-l li.fx-flag button { min-height: 44px; margin: 4px 0 0; display: block; }
+/* A mode's "gives back uses … How many": room for the number and its arrow. */
+#aeOnRegN, #aeAfRegN { min-width: 88px; }

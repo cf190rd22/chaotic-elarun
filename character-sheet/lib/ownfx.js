@@ -11,10 +11,11 @@ import { addEffect, modeRefValue, isModeRef } from './actions.js';
 /** What a row can change. Numbers use the same keys as Modes (AC, saves, damage…). */
 export const FX_WHAT = [
   ['ac', 'AC'], ['attack', 'Attack rolls'], ['damage', 'Weapon damage'], ['saveDc', 'Spell save DC'], ['spellAttack', 'Spell attack rolls'],
-  ['initiative', 'Initiative'], ['speed', 'Speed'], ['hpMax', 'Hit Point maximum'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'],
+  ['initiative', 'Initiative'], ['speed', 'Speed'], ['speedMul', 'Speed multiplied (2 = doubled)'], ['hpMax', 'Hit Point maximum'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'],
   ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill'], ['passive', 'One passive score'],
   ['d20', 'Every d20 Test'], ['tempHp', 'Temporary Hit Points'], ['adv', 'Advantage'], ['dis', 'Disadvantage'], ['resist', 'Resistance to a damage type'],
   ['trackerMax', 'A tracker’s total (more or fewer uses)'], ['regain', 'Regain uses of a tracker'], ['heal', 'Regain Hit Points'],
+  ['insp', 'Heroic Inspiration'], ['cond', 'A condition'], ['exh', 'Exhaustion levels'],
   ['note', 'Nothing: just a reminder'],
 ];
 /** What Advantage / Disadvantage can be on. */
@@ -26,10 +27,14 @@ export const FX_AD = [['attack', 'Attack rolls'], ['spellAttack', 'Spell attack 
 export const FX_WHEN = [
   ['always', 'All the time', 'all'],
   ['bloodied', 'While I’m Bloodied (half my Hit Points or fewer)', 'state'], ['zeroHp', 'While I’m at 0 Hit Points', 'state'],
+  ['mode', 'While one of my modes is on (choose which below)', 'state'],
   ['turn', 'At the start of my turn', 'moment'], ['turnEnd', 'At the end of my turn', 'moment'], ['hurt', 'When I take damage', 'moment'],
   ['down', 'When I drop to 0 Hit Points', 'moment'], ['short', 'When I finish a Short Rest', 'moment'], ['long', 'When I finish a Long Rest', 'moment'],
   ['spend', 'Each time I spend one of my… (choose which below)', 'do'], ['spendBloodied', 'Each time I spend one of my… while I’m Bloodied', 'do'],
-  ['use', 'When I press its Use button (in Actions)', 'do'], ['button', 'Only when I press ▶ Do it now (on its panel)', 'do']];
+  ['use', 'When I press its Use button (in Actions)', 'do'], ['button', 'Only when I press ▶ Do it now (on its panel)', 'do'],
+  ['modeOn', 'When one of my modes comes on (choose which below)', 'do'], ['modeOff', 'When one of my modes goes off (choose which below)', 'do']];
+/** The "When"s that name one of your modes. */
+export const FX_MODE_WHENS = ['mode', 'modeOn', 'modeOff'];
 export const FX_WHEN_GROUPS = { all: 'On all the time', state: 'While something is true: switches on and off by itself', moment: 'At a moment: the sheet reminds you then', do: 'When I do something' };
 export const FX_MOMENTS = ['turn', 'turnEnd', 'hurt', 'down', 'short', 'long'];
 /** "Only for" choices for attacks and damage. */
@@ -43,7 +48,7 @@ const againstText = (o) => (FX_AGAINST.find(([k]) => k === o) || [0, String(o).r
 /** A row that counts only for some saves: not added to the number, listed under your saving throws. */
 export const fxIsAgainst = (r) => /^against:/.test(r.only || '');
 const AB = { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' };
-const NUMERIC = new Set(['trackerMax', 'ac', 'attack', 'damage', 'saveDc', 'spellAttack', 'initiative', 'speed', 'hpMax', 'allSaves', 'save', 'conc', 'check', 'skill', 'passive', 'd20']);
+const NUMERIC = new Set(['speedMul', 'trackerMax', 'ac', 'attack', 'damage', 'saveDc', 'spellAttack', 'initiative', 'speed', 'hpMax', 'allSaves', 'save', 'conc', 'check', 'skill', 'passive', 'd20']);
 
 /** Every row the player set up, with its source. */
 export function fxRows(c) {
@@ -58,7 +63,8 @@ const itemOk = (r, itemOn) => !/^Item: /.test(r.src) || !itemOn || itemOn(r.src.
 /** A row counts now: Always, or while Bloodied / at 0 HP when you are. */
 export function fxOn(r, states = {}, itemOn = null) {
   if (!itemOk(r, itemOn)) return false;
-  return r.when === 'always' || !r.when ? true : r.when === 'bloodied' ? !!states.bloodied : r.when === 'zeroHp' ? !!states.zeroHp : false;
+  return r.when === 'always' || !r.when ? true : r.when === 'bloodied' ? !!states.bloodied : r.when === 'zeroHp' ? !!states.zeroHp
+    : r.when === 'mode' ? !!r.mode && (states.modes || []).includes(r.mode) : false;
 }
 /** The number a value stands for now: "+2", "WIS", "2xWIS min 1", "PB". */
 export const fxValue = (v, ctx) => (isModeRef(v) ? modeRefValue(v, ctx) : +v || 0);
@@ -145,7 +151,8 @@ export function fxWhenText(r) {
   const sp = r.spend || 'one';
   return { always: 'always', bloodied: 'while you’re Bloodied', zeroHp: 'while you’re at 0 Hit Points', spend: `when you spend ${/^[aeiou]/i.test(sp) ? 'an' : 'a'} ${sp.replace(/s$/, '')}`,
     spendBloodied: `when you spend ${/^[aeiou]/i.test(sp) ? 'an' : 'a'} ${sp.replace(/s$/, '')} while you’re Bloodied`, button: 'when you press its button', use: 'when you use it', turn: 'at the start of your turn', turnEnd: 'at the end of your turn',
-    hurt: 'when you take damage', down: 'when you drop to 0 Hit Points', short: 'when you finish a Short Rest', long: 'when you finish a Long Rest' }[r.when || 'always'] || 'always';
+    hurt: 'when you take damage', down: 'when you drop to 0 Hit Points', short: 'when you finish a Short Rest', long: 'when you finish a Long Rest',
+    mode: `while ${r.modeLabel || 'the mode'} is on`, modeOn: `when ${r.modeLabel || 'the mode'} comes on`, modeOff: `when ${r.modeLabel || 'the mode'} goes off` }[r.when || 'always'] || 'always';
 }
 const subText = (what, sub) => (!sub ? '' : what === 'save' ? `${AB[sub] || sub} saving throws` : what === 'check' ? `${AB[sub] || sub} checks` : what === 'passive' ? `Passive ${sub}` : sub);
 /** A healing formula in words: "MA + LVL:Monk" → "your Martial Arts die + your Monk level". */
@@ -164,8 +171,11 @@ export function fxFormula(v, ctx = {}) {
 }
 /** What a source does when used or its button is pressed: [{ src, what, tracker?, n?, all?, formula? }]. */
 export function fxOnUse(c, src, when = 'use') {
-  return fxRows(c).filter((r) => r.src === src && r.when === when && ['regain', 'heal', 'tempHp'].includes(r.what));
+  return fxRows(c).filter((r) => r.src === src && r.when === when && DOES.includes(r.what));
 }
+const DOES = ['regain', 'heal', 'tempHp', 'insp', 'cond', 'exh'];
+/** Rows (any source) that happen as a mode comes on ('modeOn') or goes off ('modeOff'). */
+export const fxOnMode = (c, modeKey, when) => fxRows(c).filter((r) => r.when === when && r.mode === modeKey && DOES.includes(r.what));
 /** One row in plain words: "Weapon damage + your Wisdom modifier on Unarmed Strikes, while you’re Bloodied." */
 export function fxText(r) {
   const when = fxWhenText(r);
@@ -179,6 +189,10 @@ export function fxText(r) {
   if (r.what === 'tempHp') return `Temporary Hit Points equal to ${fxValueText(r.value)}, ${when}.`;
   if (r.what === 'regain') return `Regain ${String(r.value) === 'all' ? 'all' : +r.value || 1} ${r.subLabel || 'uses'}${String(r.value) === 'all' ? '' : ' (uses)'}, ${when}.`;
   if (r.what === 'heal') return `Regain Hit Points: ${fxFormulaText(r.value)}, ${when}.`;
+  if (r.what === 'insp') return `Heroic Inspiration, ${when}.`;
+  if (r.what === 'cond') return `The ${r.sub || '…'} condition, ${when}.`;
+  if (r.what === 'exh') { const n = Math.max(1, +r.value || 1); return `${n} level${n > 1 ? 's' : ''} of Exhaustion, ${when}.`; }
+  if (r.what === 'speedMul') return `Speed ×${+r.value || 1}, ${when}.`;
   if (r.what === 'trackerMax') { const n = +r.value || 0; return `${r.subLabel || 'Tracker'}: ${n < 0 ? '−' : '+'}${Math.abs(n)} to its total, ${when}.`; }
   const name = subText(r.what, r.sub) || (FX_WHAT.find(([k]) => k === r.what) || [0, r.what])[1];
   const v = String(r.value ?? '').trim(), ref = isModeRef(v), n = ref ? null : +v || 0;

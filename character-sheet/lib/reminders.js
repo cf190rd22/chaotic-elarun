@@ -10,6 +10,7 @@
  * Pure: no DOM.
  */
 import { fold } from './text.js';
+import { actionPrefs } from './actions.js';
 
 // Rests have their own notes (Quick stats → Adjustments), so a new reminder can't be set for one; old ones still show.
 export const WHEN = [['turn', 'Start of my turn'], ['turnEnd', 'End of my turn'], ['cast', 'When I cast it'], ['always', 'All through a battle'], ['hurt', 'When I take damage'], ['down', 'When I drop to 0 HP'], ['deathSave', 'While I make death saves']];
@@ -59,6 +60,9 @@ export function activeReminders(c, lib = null) {
   // Reminders set up in a feature's effects for a moment (start of turn, taking damage, a rest): shown then, as your own.
   const MOMENTS = ['turn', 'turnEnd', 'hurt', 'down', 'short', 'long'];
   for (const [src, v] of Object.entries(c.fx || {})) for (const r of v?.rows || []) if (r?.what === 'note' && r.note && MOMENTS.includes(r.when)) out.push({ id: `fx|${src}|${fold(r.note).slice(0, 40)}`, text: r.note, when: r.when, link: String(src).replace(/^[^:]*:\s*/, ''), auto: true, fx: true });
+  // A mode's own reminders (Rage: "ends unless you attacked"), at their moment, only while the mode is on.
+  { const modes = (() => { try { return actionPrefs(c).modes || {}; } catch { return {}; } })();
+    for (const k of c.play?.activeModes || []) { const m = modes[k]; for (const [w, t] of Object.entries(m?.remind || {})) if (t && MOMENTS.includes(w)) out.push({ id: `mode|${k}|${w}`, text: `${m.label || k}: ${t}`, when: w, auto: true, mode: k }); } }
   if (conc && lib) {
     const e = lib.find?.('spell', conc);
     const mine = new Set(own.filter((r) => fold(r.link || '') === fold(conc)).map((r) => fold(r.text)));

@@ -1543,9 +1543,9 @@ async function nextTurn() {
   r.character.stamps = { ...(r.character.stamps || {}), turn: new Date().toISOString(), battle: new Date().toISOString() };
   await apply({ character: r.character, events: [] });
   const ended = r.events[0].ended;
-  if (inBattle()) { if (lsGet('dockMin', false) && (RM.remindersAt(CL(), LB(), 'turn').length || RM.remindersAt(CL(), LB(), 'turnEnd').length)) { lsSet('dockMin', false); renderDock(); } if (ended.length) toast(`${ended.length} mode${ended.length > 1 ? 's' : ''} switched off`); showAfter(afT.lines); return; }
+  if (inBattle()) { if (lsGet('dockMin', false) && (RM.remindersAt(CL(), LB(), 'turn').length || RM.remindersAt(CL(), LB(), 'turnEnd').length)) { lsSet('dockMin', false); renderDock(); } if (ended.length) toast(`${ended.length} mode${ended.length > 1 ? 's' : ''} switched off`); showAfter(afT); return; }
   toast(ended.length ? `New turn: ${ended.length} mode${ended.length > 1 ? 's' : ''} switched off` : 'New turn. No turn-long modes were on.');
-  showAfter(afT.lines);
+  showAfter(afT);
 }
 /** A save that ends a condition at the end of your turn (Hold Person: WIS): set it once, roll it each turn. */
 async function condSaveSet(name) {
@@ -1872,6 +1872,11 @@ function fxReadings(key) {
     const label = e.what === 'regain' ? `When you use it: ${e.all ? 'all' : e.n} ${trackerName(e.tracker.label)} back` : `When you use it: ${e.what === 'heal' ? 'Hit Points back' : 'Temporary Hit Points'} (${wordsNow(e.s).text.replace(/\.$/, '')})`;
     if (myTr) out.push({ t: label, how: e.what === 'regain' ? 'Done when you use it' : /\broll|\dd\d|\bdie\b/i.test(e.s) ? 'Asks what you rolled when you use it' : wordsNow(e.s).amount != null ? 'Done when you use it' : 'Asks the amount when you use it', sure: 1 });
   }
+  // What its words say happens as one of your modes comes on (Vitality of the Tree: "When you activate your Rage").
+  for (const [, md] of Object.entries(A.actionPrefs(c).modes || {})) for (const w of wordsOnModeOn(md.label || '', c)) if (w.src === key) for (const e of w.eff) {
+    const what = e.what === 'regain' ? `${e.all ? 'all' : e.n} ${trackerName(e.tracker.label)} back` : `${e.what === 'heal' ? 'Hit Points back' : 'Temporary Hit Points'} (${wordsNow(e.s).text.replace(/^When you do so,\s*/i, '').replace(/\.$/, '')})`;
+    out.push({ t: `When ⚡ ${md.label} comes on: ${what}`, how: e.what === 'regain' || wordsNow(e.s).amount != null ? `Done when ${md.label} comes on` : `Asks what you rolled when ${md.label} comes on`, sure: 1 });
+  }
   for (const e of DF.when || []) if (has(e.why)) out.push({ t: e.full ? `${e.full} (${e.when})` : `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? 'Switches on by itself then' : e.kind === 'saves' ? 'Shown under your saving throws' : 'Reminder only' });
   for (const e of DF.onSpend || []) if (has(e.why) && !e.own) out.push({ t: e.label, review: !!e.review, how: 'Given when you spend one' });
   for (const e of DF.stateNotes || []) if (has(e.why)) out.push({ t: e.s, note: true, how: 'Reminder while you’re Bloodied' });
@@ -1898,9 +1903,12 @@ const howPill = (how) => how ? ` <span class="fx-how${/^(Reminder|Not applied)/.
 function ownHow(r) {
   if (r.what === 'note') return 'Reminder only';
   if (OF.fxIsAgainst(r)) return 'Shown under your saving throws';
+  const ml = r.modeLabel || 'the mode';
+  if (['tempHp', 'regain', 'heal', 'insp', 'cond', 'exh'].includes(r.what) && (r.when === 'modeOn' || r.when === 'modeOff')) return `Done when ⚡ ${ml} ${r.when === 'modeOn' ? 'comes on' : 'goes off'}`;
+  if (['insp', 'cond', 'exh'].includes(r.what)) return r.when === 'button' ? 'Button on this panel (▶ Do it now)' : 'Done when you press its Use button';
   if (r.what === 'tempHp' || r.what === 'regain' || r.what === 'heal') return r.when === 'button' ? 'Button on this panel (▶ Do it now)' : r.when === 'use' ? 'Done when you press its Use button' : r.what === 'tempHp' ? 'Given when you spend one' : 'Needs a moment: choose when';
   if (r.what === 'trackerMax') return 'In your trackers';
-  const on = r.when === 'bloodied' || r.when === 'zeroHp' ? ' (switches on by itself then)' : r.when === 'button' ? ' (when you press its button)' : '';
+  const on = r.when === 'bloodied' || r.when === 'zeroHp' ? ' (switches on by itself then)' : r.when === 'button' ? ' (when you press its button)' : r.when === 'mode' ? ` (while ⚡ ${ml} is on)` : '';
   if (r.what === 'resist' || r.what === 'immune' || r.what === 'vuln') return `In your defences${on}`;
   if (r.what === 'adv' || r.what === 'dis') return `On your rolls${on}`;
   if (r.what === 'damage' || r.what === 'attack') return `In your attacks${on}`;
@@ -1942,8 +1950,11 @@ function fxSubOptions(what, sub) {
   if (what === 'passive') return o([['Perception', 'Perception'], ['Insight', 'Insight'], ['Investigation', 'Investigation']]);
   if (what === 'adv' || what === 'dis') return o(FX_AD_ALL());
   if (what === 'resist') return o(DAMAGE_TYPES.map((d) => [d, d]));
+  if (what === 'cond') return o(CONDITIONS.map((x) => [x, x]));
   return '';
 }
+/** Your modes, to choose one for "While one of my modes is on" and "When it comes on / goes off". */
+const fxModeList = () => Object.entries(A.actionPrefs(CL()).modes || {}).map(([k, m]) => [k, m.label || cleanName(k.replace(/^[a-z]+:/, ''))]);
 function fxRowHtml(r = {}) {
   const what = r.what || 'ac', v = String(r.value ?? '');
   const m = /^\s*(-)?\s*(?:(\d+)\s*[x×]\s*)?(STR|DEX|CON|INT|WIS|CHA|PB)(?:\s*min\s*(\d+))?\s*$/i.exec(v);
@@ -1964,6 +1975,7 @@ function fxRowHtml(r = {}) {
       <span class="small muted">Dice (1d8), MA (your Martial Arts die), LVL (your level), LVL:Monk (a class’s level), PB, or STR, DEX, CON, INT, WIS, CHA. Join them with +.</span></label>
     <label class="fx-notew">What to remember <input class="fx-note" value="${esc(r.note || '')}" placeholder="e.g. Twice the Temporary Hit Points while Bloodied"></label>
     <label>When <select class="fx-when">${Object.entries(OF.FX_WHEN_GROUPS).map(([g, gl]) => `<optgroup label="${esc(gl)}">${OF.FX_WHEN.filter((x) => x[2] === g).map(([k, l]) => `<option value="${k}" ${k === (r.when || 'always') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label class="fx-modew">Which mode <select class="fx-mode">${fxModeList().map(([k, l]) => `<option value="${esc(k)}" ${k === r.mode ? 'selected' : ''}>⚡ ${esc(l)}</option>`).join('') || '<option value="">You have no modes yet: set one up in Actions (⚡)</option>'}</select></label>
     <div class="small fx-whenhelp"></div>
     <label class="fx-spendw">Spend of <select class="fx-spend">${(D.trackers || []).map((t) => `<option value="${esc(trackerName(t.label))}" ${fold(trackerName(t.label)).replace(/s$/, '') === fold(r.spend || '').replace(/s$/, '') ? 'selected' : ''}>${esc(trackerName(t.label))}</option>`).join('')}${r.spend && !(D.trackers || []).some((t) => fold(trackerName(t.label)).replace(/s$/, '') === fold(r.spend).replace(/s$/, '')) ? `<option selected>${esc(r.spend)}</option>` : ''}</select></label>
     <div class="fx-prev"></div>
@@ -1973,7 +1985,7 @@ function fxRowHtml(r = {}) {
 function fxReadRow(el) {
   const q = (s) => el.querySelector(s), what = q('.fx-what').value, amt = q('.fx-amt').value;
   const r = { what, when: q('.fx-when').value };
-  if (['save', 'check', 'skill', 'passive', 'adv', 'dis', 'resist', 'trackerMax', 'regain'].includes(what)) r.sub = q('.fx-sub').value;
+  if (['save', 'check', 'skill', 'passive', 'adv', 'dis', 'resist', 'trackerMax', 'regain', 'cond'].includes(what)) r.sub = q('.fx-sub').value;
   if (what === 'trackerMax' || what === 'regain') { const t = (D.trackers || []).find((x) => x.key === r.sub); if (t) r.subLabel = t.label; }
   if (!['adv', 'dis', 'resist', 'note'].includes(what)) r.value = amt === 'num' ? (+q('.fx-num').value || 0) : `${q('.fx-neg').checked ? '-' : ''}${q('.fx-mult').value !== '1' ? q('.fx-mult').value + 'x' : ''}${amt}${q('.fx-min').checked ? ' min 1' : ''}`;
   if (['attack', 'damage', 'adv', 'dis'].includes(what) && q('.fx-only').value && (what === 'attack' || what === 'damage' || r.sub === 'attack')) r.only = q('.fx-only').value;
@@ -1983,6 +1995,10 @@ function fxReadRow(el) {
   if (what === 'regain') r.value = q('.fx-all').checked ? 'all' : Math.max(1, +q('.fx-num').value || 1);
   if (what === 'trackerMax') r.value = +q('.fx-num').value || 0;
   if (r.when === 'spend' || r.when === 'spendBloodied') r.spend = q('.fx-spend').value;
+  if (OF.FX_MODE_WHENS.includes(r.when) && q('.fx-mode').value) { r.mode = q('.fx-mode').value; r.modeLabel = (fxModeList().find(([k]) => k === r.mode) || [0, ''])[1]; }
+  if (what === 'cond') { r.sub = q('.fx-sub').value; delete r.value; }
+  if (what === 'insp') delete r.value;
+  if (what === 'exh') r.value = Math.max(1, +q('.fx-num').value || 1);
   return r;
 }
 /** Show only the parts a row needs, and its preview in plain words. */
@@ -1990,8 +2006,8 @@ function fxRowSync(el, changedWhat = false) {
   const q = (s) => el.querySelector(s), what = q('.fx-what').value, amt = q('.fx-amt').value;
   if (changedWhat) { const h = fxSubOptions(what, ''); q('.fx-sub').innerHTML = h; }
   q('.fx-subw').hidden = !fxSubOptions(what, '');
-  const numOnly = what === 'regain' || what === 'trackerMax';
-  q('.fx-amtw').hidden = ['adv', 'dis', 'resist', 'note', 'heal'].includes(what);
+  const numOnly = ['regain', 'trackerMax', 'exh', 'speedMul'].includes(what);
+  q('.fx-amtw').hidden = ['adv', 'dis', 'resist', 'note', 'heal', 'insp', 'cond'].includes(what);
   q('.fx-amt').closest('label').hidden = numOnly;
   q('.fx-num').hidden = numOnly ? (what === 'regain' && q('.fx-all').checked) : amt !== 'num';
   el.querySelectorAll('.fx-refw').forEach((x) => { x.hidden = numOnly || amt === 'num'; });
@@ -2008,20 +2024,23 @@ function fxRowSync(el, changedWhat = false) {
   const when = ws.value;
   q('.fx-whenhelp').innerHTML = fxWhenHelp(what, when);
   q('.fx-spendw').hidden = !(when === 'spend' || when === 'spendBloodied');
+  q('.fx-modew').hidden = !OF.FX_MODE_WHENS.includes(when);
   const r = fxReadRow(el), ctx = { mods: D.mods, pb: D.pb };
   const fctx = fxFormulaCtx(), fx1 = r.what === 'heal' ? OF.fxFormula(r.value, fctx) : null;
   const now = r.what === 'heal' ? (r.value ? ` <b>(${esc(fx1.expr)} now)</b>${fx1.bad || !rollExprOk(fx1.expr) ? '<div class="small warn">The sheet can’t read that: use dice, numbers and the words listed, joined with +.</div>' : ''}` : '')
     : r.what === 'regain' || r.what === 'trackerMax' ? '' : r.value != null && isNaN(+r.value) ? ` <b>(${OF.fxValue(r.value, ctx)} now)</b>` : '';
-  const warn = ['regain', 'heal'].includes(r.what) && !['use', 'button'].includes(r.when) ? '<div class="small warn">This needs a moment to happen: choose “When I use it” or “Only when I press its button”.</div>'
-    : r.what === 'tempHp' && !['spend', 'spendBloodied', 'button', 'use'].includes(r.when) ? '<div class="small warn">Temporary Hit Points need a moment to be given: choose “When you spend…” or “Only when I press its button”.</div>' : '';
+  const DO = ['use', 'button', 'modeOn', 'modeOff'];
+  const warn = ['regain', 'heal', 'insp', 'cond', 'exh'].includes(r.what) && !DO.includes(r.when) ? '<div class="small warn">This needs a moment to happen: choose “When I use it”, “When a mode comes on / goes off” or “Only when I press its button”.</div>'
+    : r.what === 'tempHp' && ![...DO, 'spend', 'spendBloodied'].includes(r.when) ? '<div class="small warn">Temporary Hit Points need a moment to be given: choose “When you spend…”, “When I use it”, a mode coming on, or “Only when I press its button”.</div>'
+    : OF.FX_MODE_WHENS.includes(r.when) && !r.mode ? '<div class="small warn">Choose which mode.</div>' : '';
   q('.fx-prev').innerHTML = `<span class="muted small">The sheet will do:</span> ${esc(OF.fxText(r))}${now}${warn}`;
 }
 /** The "When" choices that mean something for what a row changes. */
 function fxWhenOk(what) {
   if (what === 'note') return OF.FX_WHEN.map((x) => x[0]);
-  if (what === 'regain' || what === 'heal') return ['use', 'button'];
-  if (what === 'tempHp') return ['spend', 'spendBloodied', 'use', 'button'];
-  return ['always', 'bloodied', 'zeroHp', 'button'];
+  if (['regain', 'heal', 'insp', 'cond', 'exh'].includes(what)) return ['use', 'button', 'modeOn', 'modeOff'];
+  if (what === 'tempHp') return ['spend', 'spendBloodied', 'use', 'button', 'modeOn', 'modeOff'];
+  return ['always', 'bloodied', 'zeroHp', 'mode', 'button'];
 }
 /** What the sheet will do with a "When", in plain words, under the choice. */
 function fxWhenHelp(what, when) {
@@ -2040,6 +2059,9 @@ function fxWhenHelp(what, when) {
     spendBloodied: 'Each time any button spends one of the tracker you choose below while you’re Bloodied, the sheet does it then.',
     use: 'When you press this feature’s Use button in Actions, the sheet does it then.',
     button: 'Nothing happens by itself: a ▶ Do it now button appears on this feature’s panel, and the sheet does it when you press it.',
+    mode: 'Counts only while the mode you choose below is switched on (⚡ Modes), and stops when it goes off.',
+    modeOn: 'Done each time the mode you choose below is switched on.',
+    modeOff: 'Done each time the mode you choose below goes off: switched off, ended by the Turn button, or at the end of a battle.',
   }[when] || '';
   return t ? `<span class="muted">${ico('fa:circle-info')} ${esc(t)}</span>` : '';
 }
@@ -2047,10 +2069,10 @@ function fxWhenHelp(what, when) {
 const fxFormulaCtx = () => ({ ma: D.martialArtsDie || '', level: D.totalLevel, pb: D.pb, mods: D.mods, classLevels: Object.fromEntries((D.classes || []).map((k) => [k.cls, k.level])) });
 const rollExprOk = (e) => /^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/i.test(String(e || ''));
 /** Do what a source's set-up says for a moment: "use" (its Use button was pressed) or "button". */
-async function fxRun(src, when) {
-  const rows = OF.fxOnUse(CL(), src, when);
+async function fxRun(src, when, rows0 = null, title = null) {
+  const rows = rows0 || OF.fxOnUse(CL(), src, when);
   if (!rows.length) return false;
-  const said = [];
+  const said = [], nm = title || String(src || '').replace(/^[^:]*:\s*/, '');
   for (const r of rows) {
     if (r.what === 'regain') {
       const t = derive(CL(), LB()).trackers.find((x) => x.key === r.sub);
@@ -2062,16 +2084,22 @@ async function fxRun(src, when) {
       const f = OF.fxFormula(r.value, fxFormulaCtx());
       // No dice: the number it comes to. Dice: what you rolled at the table, never assumed ("Roll for me" if you tap it).
       const flat = /\dd\d/.test(f.expr) ? null : rollExpr(f.expr);
-      const got = flat ? flat.total : await askRolled(`${src.replace(/^[^:]*:\s*/, '')}: Hit Points back`, `Regain ${OF.fxFormulaText(r.value)} (${f.expr}).`, f.expr);
+      const got = flat ? flat.total : await askRolled(`${nm}: Hit Points back`, `Regain ${OF.fxFormulaText(r.value)} (${f.expr}).`, f.expr);
       if (got == null) { said.push('Hit Points: skipped'); continue; }
       await apply(P.heal(CL(), LB(), got));
       said.push(`regained <b>${got} Hit Points</b>`);
+    } else if (r.what === 'insp') {
+      if (!CL().play?.inspiration) await apply(P.setInspiration(CL(), true)); said.push('Heroic Inspiration');
+    } else if (r.what === 'cond') {
+      if (r.sub && !(CL().play?.conditions || []).some((x) => condName(x) === r.sub)) { await apply(P.toggleCondition(CL(), r.sub)); said.push(esc(r.sub)); }
+    } else if (r.what === 'exh') {
+      const before = +CL().play?.exhaustion || 0; await apply(P.setExhaustion(CL(), before + Math.max(1, +r.value || 1))); said.push(`Exhaustion ${before} → ${+CL().play?.exhaustion || 0}`);
     } else if (r.what === 'tempHp') {
       const n = OF.fxValue(r.value, { mods: D.mods, pb: D.pb }), had = +CL().play?.temp || 0;
       if (n > had) { await apply(P.setTempHp(CL(), n)); said.push(`${n} Temporary Hit Points`); } else said.push(`Temporary Hit Points: you already have ${had}`);
     }
   }
-  toast(`<b>${esc(src.replace(/^[^:]*:\s*/, ''))}:</b> ${said.join('; ')}`, 'ok done', 6000, true);
+  toast(`<b>${esc(title || src.replace(/^[^:]*:\s*/, ''))}:</b> ${said.join('; ')}`, 'ok done', 6000, true);
   return true;
 }
 const wordsOnUse = (text, own) => wordsOnUse0(text, D.trackers || [], own?.key, trackerName);
@@ -2095,8 +2123,13 @@ async function useTrackerNow(key, n = 1) {
   for (const src of srcs) await fxRun(src, 'use');
   if (srcs.length) return;
   const f = ownOf(tk); if (!f) return;
+  await runWordEffects(f.name, wordsOnUse(f.text, tk));
+}
+/** Do what a feature's words say (read by wordsOnUse): uses given back straight away, Hit Points asked for when it's a roll. */
+async function runWordEffects(name, effects) {
+  const f = { name };
   const said = [];
-  for (const e of wordsOnUse(f.text, tk)) {
+  for (const e of effects) {
     if (e.what === 'regain') {
       const t = derive(CL(), LB()).trackers.find((x) => x.key === e.tracker.key); if (!t) continue;
       const k = e.all ? t.used : Math.min(t.used, e.n);
@@ -2112,6 +2145,22 @@ async function useTrackerNow(key, n = 1) {
     }
   }
   if (said.length) toast(`<b>${esc(f.name)}:</b> ${said.join('; ')}`, 'ok done', 6000, true);
+}
+/** What features' words say happens as one of your modes comes on: "When you activate your Rage, you gain a number of
+    Temporary Hit Points equal to your Barbarian level" (Vitality of the Tree). Not where you set it up yourself. */
+function wordsOnModeOn(label, c = CL()) {
+  const out = []; let list = []; try { list = ownTexts(c, LB()); } catch { return out; }
+  const lab = cleanName(label || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (lab.length < 3) return out;
+  const re = new RegExp(`\\bWhen(?:ever)? you (?:activate|enter|start|assume|use|go into) (?:your |a |an |the )?${lab}\\b`, 'i');
+  for (const o of list) {
+    if ((c.fx?.[o.why]?.rows || []).length) continue;   // your own set-up for it replaces its words
+    for (const s0 of String(o.text || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/)) if (re.test(s0)) {
+      const eff = wordsOnUse(s0.replace(re, 'When you do so'), null);
+      if (eff.length) out.push({ src: o.why, name: o.why.replace(/^[^:]*:\s*/, ''), eff });
+    }
+  }
+  return out;
 }
 /** The feature a tracker counts (its link, or its own name). */
 function ownOf(t) {
@@ -4257,23 +4306,32 @@ function gearBack(c, keys) {
 }
 /** What modes do as they go off (exhaustion, a condition, a reminder, items back): on the character given, with the lines to show. */
 function modesAfter(c, keys, prefs = A.actionPrefs(c)) {
-  const lines = [];
+  const lines = [], heals = [];
   { const gb = gearBack(c, keys); c = gb.character; if (gb.names.length) toast(esc(gb.names.join(', '))); }
   for (const k of keys) {
     const m = prefs.modes[k], af = m?.after; if (!af) continue;
     const label = m.label || k, bits = [];
+    // Uses given back as it ends: straight away. Hit Points back: asked for once it's off (showAfter).
+    if (af.regain?.tracker) { const t = derive(c, LB()).trackers.find((x) => x.key === af.regain.tracker); if (t) { const n = af.regain.n === 'all' ? t.used : Math.min(t.used, +af.regain.n || 1); if (n > 0) { c = P.useTracker(c, LB(), t.key, -n).character; bits.push(`${trackerName(t.label)} +${n}`); } } }
+    if (af.heal) heals.push({ label, heal: af.heal });
     if (+af.exh) { const before = +c.play?.exhaustion || 0; c = P.setExhaustion(c, before + +af.exh).character; bits.push(`Exhaustion ${before} → ${+c.play?.exhaustion || 0}`); }
     if (af.cond && !(c.play?.conditions || []).some((x) => condName(x) === af.cond)) { c = P.toggleCondition(c, af.cond).character; bits.push(af.cond); }
     if (af.note) bits.push(af.note);
     if (bits.length) lines.push(`<p><b>⚡ ${esc(label)} ended:</b> ${bits.map(esc).join('. ')}</p>`);
   }
-  return { character: c, lines };
+  return { character: c, lines, heals, keys: keys.map((k) => [k, prefs.modes[k]?.label || k]) };
 }
-const showAfter = (lines) => lines.length ? ask('Mode ended', lines.join(''), [{ label: 'OK', value: null, kind: 'primary' }]) : null;
+/** What modes that just ended do: Hit Points back (asked for), then what else happened, in one box. */
+const showAfter = async (af) => {
+  for (const h of af?.heals || []) await modeRegainRun(h.label, null, h.heal);
+  for (const [k, l] of af?.keys || []) await fxRun(null, 'modeOff', OF.fxOnMode(CL(), k, 'modeOff'), `⚡ ${l} ended`);
+  const lines = af?.lines || [];
+  return lines.length ? ask('Mode ended', lines.join(''), [{ label: 'OK', value: null, kind: 'primary' }]) : null;
+};
 
 async function modeToggle(key) {
   const c = CL(), m = A.actionPrefs(c).modes[key] || {}, on = (c.play?.activeModes || []).includes(key), label = m.label || key;
-  if (on) { const af = modesAfter(A.toggleMode(c, key).character, [key]); await apply({ character: af.character, events: [] }); toast(`⚡ ${esc(label)} off`); return showAfter(af.lines); }
+  if (on) { const af = modesAfter(A.toggleMode(c, key).character, [key]); await apply({ character: af.character, events: [] }); toast(`⚡ ${esc(label)} off`); return showAfter(af); }
   // A number its text says you roll (Defensive Flourish: "add the number rolled to your AC") that the mode doesn't have
   // yet: asked for all the same, and kept in the mode from now on.
   const row = actRow(key), fromText = row?.text ? suggestMode(row.text, { columns: D.columns }).effects.filter((e) => e.value === 'die' && !A.modeEffects(m).some((x) => x.stat === e.stat)) : [];
@@ -4316,6 +4374,10 @@ async function modeToggle(key) {
   const temp = A.modeEffects(m).filter((e) => e.stat === 'tempHp').reduce((n, e) => Math.max(n, A.effNow(e, values || {}, ctx)), 0);
   if (temp > 0) next = P.setTempHp(next, temp).character;
   await apply({ character: next, events: [] });
+  if (m.onRegain || m.onHeal) await modeRegainRun(label, m.onRegain, m.onHeal);
+  // Effects set up on a feature for "When this mode comes on" (the builder), and read from a feature's words.
+  await fxRun(null, 'modeOn', OF.fxOnMode(CL(), key, 'modeOn'), `⚡ ${label}`);
+  for (const w of wordsOnModeOn(label)) await runWordEffects(w.name, w.eff);
   const what = A.modeNowText(mode, values || {}, ctx), u = until ?? mode.duration ?? '';
   // On, but nothing changes: say so plainly, rather than look as if it did nothing.
   const cur = A.actionPrefs(CL()).modes[key] || mode;
@@ -4326,15 +4388,42 @@ async function modeToggle(key) {
 }
 /** One row of a mode's changes (kind 'num': a stat and a number; kind 'ad': Advantage / Disadvantage on something). */
 function modeRowHtml(kind, st = '', val = '', why = '', only = '') {
-  const [k, arg] = String(st).split(':');
+  const i0 = String(st).indexOf(':'), k = i0 < 0 ? String(st) : String(st).slice(0, i0), arg = i0 < 0 ? undefined : String(st).slice(i0 + 1);   // a tracker's key has colons
   const list = kind === 'num' ? A.MODE_STATS : A.MODE_AD;
   const sub = modeSubOptions(k, arg);
   return `<div class="row me-row${why ? ' me-new' : ''}" data-me="${kind}"${why ? ` title="From its text: ${esc(why)}"` : ''}><select class="me-stat">${list.map(([x, l]) => `<option value="${x}" ${x === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select class="me-sub" ${sub ? '' : 'hidden'}>${sub}</select>${kind === 'num' ? `<input class="me-val" value="${esc(val || '')}" placeholder="+2, INT, PB, 1d8" list="meVals" autocomplete="off">` : `<select class="me-val"><option value="adv" ${val !== 'dis' ? 'selected' : ''}>Advantage</option><option value="dis" ${val === 'dis' ? 'selected' : ''}>Disadvantage</option></select>`}<label class="me-only"><span>Only for</span><input value="${esc(only || '')}" placeholder="optional, e.g. Strength attacks, melee attacks, Sorcerer spells"></label><button type="button" class="sm" data-me-del aria-label="Remove">✕</button></div>`;
 }
 function modeSubOptions(k, arg) {
+  if (k === 'trackerMax') return (D?.trackers || []).filter((t) => t.active !== false).map((t) => `<option value="${esc(t.key)}" ${t.key === arg ? 'selected' : ''}>${esc(tkFull(t))}</option>`).join('');
   if (k === 'saveDc') return [['', 'All my spells'], ...(D?.casting || []).filter((x) => x.type !== 'other').map((x) => [x.cls, `${x.cls} spells only`])].map(([v, l]) => `<option value="${esc(v)}" ${v === (arg || '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
   const opts = k === 'save' || k === 'check' ? ABILITIES.map((a) => [a, ABILITY_NAMES[a]]) : k === 'skill' ? Object.keys(SKILLS).map((n) => [n, n]) : k === 'passive' ? [['Perception', 'Perception'], ['Insight', 'Insight'], ['Investigation', 'Investigation']] : null;
   return opts ? opts.map(([v, l]) => `<option value="${esc(v)}" ${v === arg ? 'selected' : ''}>${esc(l)}</option>`).join('') : '';
+}
+/** A mode's "gives back uses of a tracker" and "Hit Points back" (as it comes on, or as it goes off). */
+function modeRegainHtml(id, regain = null, heal = '') {
+  const tks = (D.trackers || []).filter((t) => t.active !== false);
+  return `<div class="row wrap small"><label>Gives back uses of <select id="${id}Reg"><option value="">Nothing</option>${tks.map((t) => `<option value="${esc(t.key)}" ${regain?.tracker === t.key ? 'selected' : ''}>${esc(tkFull(t))}</option>`).join('')}</select></label>
+    <label>How many <select id="${id}RegN">${[['all', 'All'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']].map(([v, l]) => `<option value="${v}" ${String(regain?.n ?? 'all') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <label class="small">Hit Points back <input id="${id}Heal" value="${esc(heal || '')}" placeholder="e.g. 1d10+LVL:Fighter, or CON"></label>`;
+}
+function modeRegainRead(id) {
+  const v = (x) => document.getElementById(id + x)?.value ?? '';
+  return { regain: v('Reg') ? { tracker: v('Reg'), n: v('RegN') === 'all' ? 'all' : +v('RegN') || 1 } : null, heal: v('Heal').trim() };
+}
+/** Do a mode's "gives back uses" and "Hit Points back": the uses straight away, the Hit Points asked for when it's a roll. */
+async function modeRegainRun(label, regain, heal) {
+  const said = [];
+  if (regain?.tracker) {
+    const t = derive(CL(), LB()).trackers.find((x) => x.key === regain.tracker);
+    if (t) { const k = regain.n === 'all' ? t.used : Math.min(t.used, +regain.n || 1); if (k > 0) await apply(P.useTracker(CL(), LB(), t.key, -k)); said.push(k > 0 ? `${esc(trackerName(t.label))} +${k} (${t.left + k}/${t.max})` : `${esc(trackerName(t.label))} already full`); }
+  }
+  if (heal) {
+    const f = OF.fxFormula(heal, fxFormulaCtx());
+    const flat = /\dd\d/.test(f.expr) ? null : rollExpr(f.expr);
+    const got = flat ? flat.total : await askRolled(`${label}: Hit Points back`, `Regain ${OF.fxFormulaText(heal)} (${f.expr}).`, f.expr);
+    if (got == null) said.push('Hit Points: skipped'); else { await apply(P.heal(CL(), LB(), got)); said.push(`+${got} Hit Points`); }
+  }
+  if (said.length) toast(`<b>⚡ ${esc(label)}:</b> ${said.join('; ')}`, 'ok done', 6000, true);
 }
 function readModeRows(root) {
   const effects = [], adv = [];
@@ -4690,6 +4779,7 @@ async function actionEdit(r, { mode = false } = {}) {
         <label class="row small me-ck"><input type="checkbox" id="aeInsp" ${m.onInsp ? 'checked' : ''}> Gives me Heroic Inspiration</label>
         <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? 'selected' : ''}>${esc(tkFull(t))} (${t.left}/${t.max})</option>`).join('')}<option value="__new">+ A new tracker for ${esc(r.name)}</option></select></label>
         <div id="aeNewTk" class="row wrap small" hidden><label>Uses <input id="aeNewMax" type="number" min="1" value="1" style="width:64px"></label><label>Comes back on <select id="aeNewReset"><option value="long">Long Rest</option><option value="short">Short Rest</option><option value="dawn">Dawn</option></select></label></div>
+        ${modeRegainHtml('aeOn', m.onRegain, m.onHeal)}
         <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
       <section class="me-sec"><h4>Items while it’s on</h4>
         <div id="aeGear" class="me-shows">${[['unequip', 'Takes off'], ['equip', 'Puts on']].flatMap(([w, l]) => (m[w] || []).map((id) => { const it = (CL().inventory || []).find((x) => x.id === id); return it ? `<span class="chip-x" data-gear="${w}" data-gid="${esc(id)}">${l}: ${esc(it.name)} <button type="button" data-show-del aria-label="Take it off the list">✕</button></span>` : ''; })).join('')}</div>
@@ -4699,8 +4789,12 @@ async function actionEdit(r, { mode = false } = {}) {
       <section class="me-sec"><h4>When it goes off</h4>
         <div class="row wrap small"><label>Exhaustion <select id="aeAfExh">${[0, 1, 2, 3].map((n) => `<option value="${n}" ${(+m.after?.exh || 0) === n ? 'selected' : ''}>${n ? `+${n} level${n > 1 ? 's' : ''}` : 'None'}</option>`).join('')}</select></label>
         <label>A condition <select id="aeAfCond"><option value="">None</option>${CONDITIONS.map((x) => `<option ${m.after?.cond === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+        ${modeRegainHtml('aeAf', m.after?.regain, m.after?.heal)}
         <label class="small">A reminder <input id="aeAfNote" value="${esc(m.after?.note || '')}" placeholder="e.g. Can't use it again until a Short Rest"></label>
         <p class="small muted">Done when you switch it off, when the Turn button ends it, or when you end the battle. Not on a rest.</p></section>
+      <section class="me-sec"><h4>Reminders while it’s on</h4>
+        ${[['turn', 'At the start of my turn'], ['turnEnd', 'At the end of my turn'], ['hurt', 'When I take damage']].map(([w, l]) => `<label class="small">${l} <input id="aeRm-${w}" value="${esc(m.remind?.[w] || '')}" placeholder="${w === 'turnEnd' ? 'e.g. Rage ends unless you attacked or forced a save' : w === 'hurt' ? 'e.g. Concentration save' : 'e.g. Extend it with a Bonus Action'}"></label>`).join('')}
+        <p class="small muted">Shown at that moment, only while the mode is on, with your other reminders.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div></section>
       <section class="me-sec"><h4>How long</h4>
@@ -4755,7 +4849,9 @@ async function actionEdit(r, { mode = false } = {}) {
       const rr = T.addTracker(c, { label: r.name, max: Math.max(1, +val('aeNewMax') || 1), reset: val('aeNewReset') || 'long', actionLink: r.name, ...(r.itemId ? { item: r.itemId } : {}) });
       c = rr.character; spendKey = rr.events[0].key;
     }
-    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, ...(res.length ? { resist: res } : {}), ...(shows.length ? { shows } : {}), ...(document.getElementById('aeInsp')?.checked ? { onInsp: true } : {}), ...(spendKey ? { spend: spendKey } : {}), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}), ...(() => { const g = (w) => [...document.querySelectorAll(`#aeGear [data-gear="${w}"]`)].map((x) => x.dataset.gid); return { ...(g('unequip').length ? { unequip: g('unequip') } : {}), ...(g('equip').length ? { equip: g('equip') } : {}) }; })(), ...(() => { const af = { ...(+val('aeAfExh') ? { exh: +val('aeAfExh') } : {}), ...(val('aeAfCond') ? { cond: val('aeAfCond') } : {}), ...(val('aeAfNote').trim() ? { note: val('aeAfNote').trim() } : {}) }; return Object.keys(af).length ? { after: af } : {}; })() }).character;
+    c = A.setMode(c, r.key, { label: val('aeLabel').trim() || r.name, effects, adv, ...(res.length ? { resist: res } : {}), ...(shows.length ? { shows } : {}), ...(document.getElementById('aeInsp')?.checked ? { onInsp: true } : {}), ...(spendKey ? { spend: spendKey } : {}), notes: val('aeNotes').trim(), ...(val('aeDur') ? { duration: val('aeDur') } : {}), ...(() => { const g = (w) => [...document.querySelectorAll(`#aeGear [data-gear="${w}"]`)].map((x) => x.dataset.gid); return { ...(g('unequip').length ? { unequip: g('unequip') } : {}), ...(g('equip').length ? { equip: g('equip') } : {}) }; })(), ...(() => { const af = { ...(+val('aeAfExh') ? { exh: +val('aeAfExh') } : {}), ...(val('aeAfCond') ? { cond: val('aeAfCond') } : {}), ...(val('aeAfNote').trim() ? { note: val('aeAfNote').trim() } : {}) }; const rg = modeRegainRead('aeAf'); Object.assign(af, rg.regain ? { regain: rg.regain } : {}, rg.heal ? { heal: rg.heal } : {}); return Object.keys(af).length ? { after: af } : {}; })(),
+      ...(() => { const rg = modeRegainRead('aeOn'); return { ...(rg.regain ? { onRegain: rg.regain } : {}), ...(rg.heal ? { onHeal: rg.heal } : {}) }; })(),
+      ...(() => { const rm = Object.fromEntries(['turn', 'turnEnd', 'hurt'].map((w) => [w, val(`aeRm-${w}`).trim()]).filter(([, t]) => t)); return Object.keys(rm).length ? { remind: rm } : {}; })() }).character;
   } else if (r.mode) c = A.setMode(c, r.key, null).character;
   await apply({ character: c, events: [] });
   // DM: the mode for everyone (kept with the rulings, sent with the library).
@@ -6066,16 +6162,19 @@ async function onClick(ev) {
     case 'itAttune': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { attuned: !it.attuned, ...(!it.attuned ? { equipped: true } : {}) })); }
     case 'itQty': { const it = CL().inventory.find((x) => x.id === el.dataset.id); return apply(I.updateItem(CL(), LB(), it.id, { qty: it.qty + +el.dataset.d })); }
     case 'itDrink': {
-      const it = CL().inventory.find((x) => x.id === el.dataset.id), expr = I.potionHealing(LB(), it), r = rollExpr(expr);
+      // What it heals is rolled at the table: asked for, never assumed (Roll for me only if tapped).
+      const it = CL().inventory.find((x) => x.id === el.dataset.id), expr = I.potionHealing(LB(), it);
+      const n = /\dd\d/.test(expr || '') ? await askRolled(`${it.name}: Hit Points back`, `Roll ${expr} for the Hit Points it gives back.`, expr) : (rollExpr(expr || '0')?.total ?? null);
+      if (n == null) return;
       let next = I.updateItem(CL(), LB(), it.id, { qty: it.qty - 1 }).character;
-      const healed = P.heal(next, LB(), r.total);
+      const healed = P.heal(next, LB(), n);
       await apply({ character: healed.character, events: healed.events });
-      toast(`${esc(it.name)}: healed <b>${r.total}</b> <span class="muted">(${esc(expr)})</span>`, 'roll', 4500, true); return;
+      toast(`${esc(it.name)}: healed <b>${n}</b> <span class="muted">(${esc(expr)})</span>`, 'roll', 4500, true); return;
     }
     case 'gold': return goldDialog(+el.dataset.d);
     case 'shortRest': closeBarDrop(); return shortRestDialog();
     case 'longRest': closeBarDrop(); return longRestDialog();
-    case 'endBattle': { const wasOn = CL().play?.activeModes || [], r = P.endBattle(CL()), afB = modesAfter(r.character, wasOn); r.character = afB.character; setTimeout(() => showAfter(afB.lines), 400); r.character.play = { ...(r.character.play || {}), turn: {}, battle: null, condSaves: {} }; r.character.stamps = { ...(r.character.stamps || {}), turn: new Date().toISOString(), battle: new Date().toISOString(), condSaves: new Date().toISOString() }; return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => toast('Battle over: temporary adjustments cleared')); }
+    case 'endBattle': { const wasOn = CL().play?.activeModes || [], r = P.endBattle(CL()), afB = modesAfter(r.character, wasOn); r.character = afB.character; r.character.play = { ...(r.character.play || {}), turn: {}, battle: null, condSaves: {} }; r.character.stamps = { ...(r.character.stamps || {}), turn: new Date().toISOString(), battle: new Date().toISOString(), condSaves: new Date().toISOString() }; return apply({ ...r, character: RM.endBattleReminders(r.character) }, { snapshot: 'Before end of battle' }).then(() => { toast('Battle over: temporary adjustments cleared'); return showAfter(afB); }); }
     case 'undo': return undoLast();
     case 'oaMade': { const on = !CL().play?.turn?.oaMade; return setTurn(on ? { oaMade: true, reaction: true } : { oaMade: false }); }
     case 'battlePin': return toggleBattlePin(el.dataset.key);
@@ -9035,7 +9134,9 @@ async function companionClick(act, el) {
       return;
     }
     case 'cRecharge': {
-      const roll = rollDie(6), ok = roll >= +el.dataset.r;
+      const roll = await askRolled(`${el.dataset.item}: Recharge`, `Roll a d6: it recharges on a ${el.dataset.r} or higher.`, '1d6');
+      if (roll == null) return;
+      const ok = roll >= +el.dataset.r;
       toast(`${esc(el.dataset.item)}: rolled ${roll}, ${ok ? 'recharged' : 'not yet'}`, ok ? 'roll' : 'roll bad');
       if (ok) await apply(C.useCompanionAbility(CL(), id, el.dataset.item, -99, 99));
       return;

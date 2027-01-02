@@ -93,7 +93,7 @@ export function derive(c, lib) {
   // on in Actions (worked out here, after the ability modifiers, as a mode can add one: Bladesong's AC +INT).
   const itemActive = (it) => !!it.equipped && (gear.resolved.find((r) => r.item === it)?.active ?? true);
   // Effects the player set up for a feature or item; those that hold while Bloodied need the HP worked out first.
-  const fxStates = fxNeedsState(c) && !c.__fxPre ? (derive({ ...c, __fxPre: true }, lib).states || {}) : {};
+  const fxStates = { ...(fxNeedsState(c) && !c.__fxPre ? (derive({ ...c, __fxPre: true }, lib).states || {}) : {}), modes: c.play?.activeModes || [] };
   const fxItemOn = (n) => (c.inventory || []).some((it) => it.name === n && itemActive(it));
   const adj = mergeAdjust(mergeAdjust(mergeAdjust(mergeAdjust(c.adjust || {}, (c.play && c.play.tempAdjust) || {}), modeAdjust(c, { mods, pb })), itemAdjust(c, itemActive, { mods, pb })), fxAdjust(c, { mods, pb }, fxStates, fxItemOn));
 
@@ -178,7 +178,7 @@ export function derive(c, lib) {
   // Bloodied (half your Hit Points or lower; below your maximum with Egotistical) and 0 HP: what a feature gives
   // "while you are Bloodied" holds only then.
   const hpNow = c.play?.hp == null ? hpMax : Math.min(+c.play.hp, hpMax);
-  const states = { bloodied: hpNow > 0 && (rnAll.bloodiedBelowMax ? hpNow < hpMax : hpNow <= hpMax / 2), zeroHp: hpNow <= 0 };
+  const states = { bloodied: hpNow > 0 && (rnAll.bloodiedBelowMax ? hpNow < hpMax : hpNow <= hpMax / 2), zeroHp: hpNow <= 0, modes: c.play?.activeModes || [] };
   let DFx = null; try { DFx = defences(c, lib, { pb, mods, totalLevel, states }); } catch { DFx = null; }
   // Damage a feature adds to weapon attacks and Unarmed Strikes (Assertive Attacker: + Wisdom while Bloodied).
   const featDmg = (DFx?.dmg || []).filter((e) => !e.state || e.on).map((e) => ({ v: e.ab ? Math.max(e.min ?? -99, mods[e.ab]) : e.n, tg: e.tg || {}, why: e.why, review: !!e.review, state: e.stateLabel || '' }));

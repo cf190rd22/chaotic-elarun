@@ -426,7 +426,7 @@ function ownPrefs(c) {
 export const MODE_STATS = [['ac', 'AC'], ['attack', 'Attack rolls (weapons and spells)'], ['spellAttack', 'Spell attack only'], ['damage', 'Weapon damage'], ['saveDc', 'Spell save DC'],
   ['initiative', 'Initiative'], ['speed', 'Speed'], ['speedMul', 'Speed multiplied (2 = doubled)'], ['hpMax', 'Hit Point maximum'], ['tempHp', 'Temporary HP when it comes on'], ['allSaves', 'All saving throws'], ['save', 'One saving throw'],
   ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill'], ['passive', 'One passive score'],
-  ['d20', 'Every d20 Test (attacks, checks, saves)']];
+  ['d20', 'Every d20 Test (attacks, checks, saves)'], ['trackerMax', 'A tracker’s total (more or fewer uses)']];
 /** What a mode can give Advantage / Disadvantage on. */
 export const MODE_AD = [['attack', 'Attack rolls'], ['spellAttack', 'Spell attack rolls'], ['against', 'Attack rolls against you'], ['againstOA', 'Opportunity Attacks against you'], ['initiative', 'Initiative'], ['allSaves', 'All saving throws'],
   ['save', 'One saving throw'], ['conc', 'Concentration saves'], ['check', 'Ability checks of one ability'], ['skill', 'One skill']];
@@ -530,7 +530,7 @@ export function modeMarks(c) {
 }
 /** Short text of what a switched-on mode is doing now ("AC +2, STR saves Adv"). */
 export function modeNowText(m, got = {}, ctx = {}) {
-  const lab = (st) => { const [s, a] = String(st).split(':'); return a ? `${a}${s === 'save' ? ' saves' : s === 'check' ? ' checks' : s === 'passive' ? ' passive' : s === 'saveDc' ? ' save DC' : ''}` : ({ ac: 'AC', attack: 'Attack', spellAttack: 'Spell attack', damage: 'Damage', saveDc: 'Save DC', initiative: 'Init', speed: 'Speed', hpMax: 'Max HP', allSaves: 'Saves', conc: 'Concentration', tempHp: 'Temp HP' }[s] || s); };
+  const lab = (st) => { const i0 = String(st).indexOf(':'), s = i0 < 0 ? String(st) : String(st).slice(0, i0), a = i0 < 0 ? '' : String(st).slice(i0 + 1); if (s === 'trackerMax') return `${String(a).replace(/^use:/, '').replace(/-/g, ' ')} uses`; return a ? `${a}${s === 'save' ? ' saves' : s === 'check' ? ' checks' : s === 'passive' ? ' passive' : s === 'saveDc' ? ' save DC' : ''}` : ({ ac: 'AC', attack: 'Attack', spellAttack: 'Spell attack', damage: 'Damage', saveDc: 'Save DC', initiative: 'Init', speed: 'Speed', hpMax: 'Max HP', allSaves: 'Saves', conc: 'Concentration', tempHp: 'Temp HP' }[s] || s); };
   const nums = modeEffects(m).map((e) => { const n = effNow(e, got, ctx); if (e.stat === 'speedMul') return n > 1 ? `Speed ×${n}` : ''; return n ? `${lab(e.stat)} ${n > 0 ? '+' : ''}${n}${e.only ? ` (${e.only} only)` : ''}` : ''; }).filter(Boolean);
   const ads = (m.adv || []).filter((a) => a && a.target).map((a) => (a.target === 'against' ? `attacks against you ${a.x === 'dis' ? 'Dis' : 'Adv'}` : a.target === 'againstOA' ? `Opportunity Attacks against you ${a.x === 'dis' ? 'Dis' : 'Adv'}` : `${lab(a.target)} ${a.x === 'dis' ? 'Dis' : 'Adv'}`) + (a.only ? ` (${a.only} only)` : ''));
   return [...nums, ...ads, ...(m.resist?.length ? [`Resistance: ${m.resist.join(', ')}`] : [])].join(', ');
